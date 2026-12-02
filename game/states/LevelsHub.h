@@ -218,6 +218,11 @@ private:
     static const char* const kSourceLabels[2];
     std::string playerName_;
     std::unordered_map<std::string, SDL_Texture*> pictureTex_;  // server pictures by file (drawing only)
+    std::unordered_map<std::string, int> pictureUsed_;          // file -> frame_ last drawn (oldest go first past the cap)
+    int pictureLoads_ = 0, pictureLoadFrame_ = -1;              // picture files read this frame (a budget: scrolling stays smooth)
+    std::string prefetchId_;                                    // the ONLINE row focused, for the level prefetch after a short look
+    int prefetchFrames_ = 0;
+    void tickOnlineSpeed();                                     // background list swap + level prefetch (update())
     mutable std::unordered_map<std::string, pixelart::Bitmap> iconCache_;  // decoded creator icons by stage id (drawing only)
     std::shared_ptr<OnlineLevelStore> store_;  // clear proofs, online ids and edit keys of the player's own levels
 

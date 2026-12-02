@@ -197,6 +197,32 @@ void LevelsHub::ensureOnline(bool force) {
         onlinePreview_.push_back(s.previewFile.empty() ? LevelInfo{} : levelInfoFor(s.previewFile, LevelSource::Game, ""));
 }
 
+// Discord tab speed (Anthony: "way way way faster"): a list the service refreshed in the background replaces the shown one
+// (from memory, focus kept), and a row looked at for a quarter of a second has its level file fetched so Play starts at once.
+void LevelsHub::tickOnlineSpeed() {
+    if (tab_ != Tab::Online) { prefetchId_.clear(); return; }
+    const std::shared_ptr<IStageService> svc = listService();
+    if (!svc) return;
+    if (onlineFetched_ && !job_ && svc->takeListUpdated()) {
+        const StageMeta* f = focusedStage();
+        const std::string keep = f ? f->id : std::string();
+        std::vector<StageMeta> list;
+        std::string err;
+        if (svc->fetchList(list, err)) {  // memory: no network on this thread
+            online_ = std::move(list);
+            onlinePreview_.assign(online_.size(), LevelInfo{});
+            applyFilter();
+            for (size_t i = 0; i < shown_.size() && !keep.empty(); ++i)
+                if (online_[shown_[i]].id == keep) { focus_ = static_cast<int>(i); clampView(); break; }
+        }
+        if (std::string n = svc->takeListNotice(); !n.empty()) showToast(n);
+    }
+    const StageMeta* s = popup_ == Popup::None || popup_ == Popup::Detail ? focusedStage() : nullptr;
+    if (!s) { prefetchId_.clear(); return; }
+    if (s->id != prefetchId_) { prefetchId_ = s->id; prefetchFrames_ = 0; return; }
+    if (++prefetchFrames_ == 15) svc->prefetch(*s);
+}
+
 void LevelsHub::onlineServerChanged() {
     online_.clear();
     onlinePreview_.clear();
@@ -572,6 +598,7 @@ LevelsHub::Action LevelsHub::update(const UiInput& in) {
         ensureOnline();
         applyFilter();
     }
+    tickOnlineSpeed();
     if (pending_ != Action::None) {
         const Action a = pending_;
         pending_ = Action::None;
@@ -1344,6 +1371,8 @@ bool LevelsHub::padButton(int button) {
         case PadButton::RightShoulder: setTab(static_cast<Tab>((static_cast<int>(tab_) + 1) % kTabCount)); sound_ = MenuSound::Move; return true;
         case PadButton::X: openSearch(); return true;
         case PadButton::Y: openFilter(); return true;
+        case PadButton::LeftTrigger: zone_ = Zone::List; moveFocus(-std::max(1, visRows_)); return true;   // a page up
+        case PadButton::RightTrigger: zone_ = Zone::List; moveFocus(std::max(1, visRows_)); return true;   // a page down
         default: return false;
     }
 }
@@ -1725,10 +1754,21 @@ bool LevelsHub::drawPicture(SDL_Renderer* r, const StageMeta& s, FRect rc, float
     if (auto it = pictureTex_.find(file); it != pictureTex_.end()) {
         t = it->second;
     } else {
-        if (pictureTex_.size() >= 96) {  // a long scroll: start over rather than keep every picture in memory
-            for (auto& [f, tex] : pictureTex_)
-                if (tex) SDL_DestroyTexture(tex);
-            pictureTex_.clear();
+        // Speed: the service hands over small pictures (256x144, shrunk on its worker thread); still only a few are read per
+        // frame so a fast scroll never stalls, and the least recently drawn go first past the cap (was: all 96 dropped at once).
+        if (pictureLoadFrame_ != frame_) { pictureLoadFrame_ = frame_; pictureLoads_ = 0; }
+        if (pictureLoads_ >= 3) return false;  // next frame
+        ++pictureLoads_;
+        if (pictureTex_.size() >= 160) {
+            std::string oldest;
+            int when = INT32_MAX;
+            for (const auto& [f, used] : pictureUsed_)
+                if (used < when) { when = used; oldest = f; }
+            if (auto o = pictureTex_.find(oldest); o != pictureTex_.end()) {
+                if (o->second) SDL_DestroyTexture(o->second);
+                pictureTex_.erase(o);
+            }
+            pictureUsed_.erase(oldest);
         }
         if (SDL_Surface* sf = IMG_Load(file.c_str())) {
             t = SDL_CreateTextureFromSurface(r, sf);
@@ -1736,6 +1776,7 @@ bool LevelsHub::drawPicture(SDL_Renderer* r, const StageMeta& s, FRect rc, float
         }
         pictureTex_[file] = t;  // a broken file stays null: not loaded again every frame
     }
+    pictureUsed_[file] = frame_;
     if (!t) return false;
     int tw = 0, th = 0;
     SDL_QueryTexture(t, nullptr, nullptr, &tw, &th);
@@ -1927,6 +1968,11 @@ void LevelsHub::drawList(SDL_Renderer* r) {
         drawRow(r, v, rc, foc, hov, pressDown_ && !dragging_ && pressRow_ == v ? 1.0f : 0.0f);
         if (v == focus_) rimTarget_ = rc;
     }
+    // One page ahead: the service starts fetching those pictures now, so they are there when the player scrolls on.
+    if (tab_ == Tab::Online && onNeoarc())
+        if (const auto svc = listService())
+            for (int v = v0 + visRows_ + 2; v < n && v <= v0 + 2 * visRows_ + 2; ++v)
+                if (const int i = indexOfRow(v); i >= 0) svc->picturePath(online_[shown_[static_cast<size_t>(i)]]);
     // Soft edges where more cards wait, then the scroll bar.
     if (n > visRows_) {
         const float maxFirst = static_cast<float>(n - visRows_);
