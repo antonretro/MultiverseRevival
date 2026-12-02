@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-02 01:52",
+ "updated": "2026-12-02 03:01",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -625,11 +625,27 @@
      ]
     },
     {
-     "title": "Ship 65: building",
+     "title": "Batch 11: ships 66-67 installed, all green (ship 67 = the Beta 5 build)",
      "items": [
       {
-       "text": "Ship 65 (contents to follow)",
-       "state": "progress"
+       "text": "Ship 67: per-style hurt box; SMB Deluxe world map in Adventure",
+       "state": "done"
+      },
+      {
+       "text": "Ship 66: crouch lock, shells hit blocks, Thwomp Caves camera fix",
+       "state": "done"
+      },
+      {
+       "text": "Ship 66: Spotlight one-hero intro, Toad style sheets, costume descriptions",
+       "state": "done"
+      },
+      {
+       "text": "Ship 66: theme decorations + Save As, UI size, $ coin glyph",
+       "state": "done"
+      },
+      {
+       "text": "Ship 66: run GAME OVER, pause level card, pipe edges, Report a bug, Baby Yoshi",
+       "state": "done"
       }
      ]
     },
@@ -739,8 +755,8 @@
        "state": "todo"
       },
       {
-       "text": "World maps from Anthony's ROMs",
-       "state": "todo"
+       "text": "World maps from Anthony's ROMs (SMB Deluxe world map in Adventure)",
+       "state": "done"
       },
       {
        "text": "Power-up movement",
@@ -760,8 +776,8 @@
      "title": "Release",
      "items": [
       {
-       "text": "Release builds for all platforms (staged locally; Anthony gives the final go to publish)",
-       "state": "todo"
+       "text": "Release builds for all platforms (Windows zip packaged and staged; publishing is Anthony's call)",
+       "state": "progress"
       }
      ]
     }
