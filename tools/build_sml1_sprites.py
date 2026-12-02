@@ -53,6 +53,16 @@ KNOWN_SHA1 = {
     "418203621b887caa090215d97e3f509b79affd3e": "Super Mario Land (World) - the disassembly's baserom.gb",
 }
 
+# Pixel scale of every sprite: the style's tiles (build_sml1_style) and backgrounds are the Game Boy's 8 px tiles drawn at 16 px,
+# i.e. 2 x 2 screen pixels per Game Boy pixel, so Mario, items, enemies and the superball must be drawn at 2 x as well (Anthony:
+# "Mario is not the same size as the blocks"). Small Mario (12 GB px tall) is then 24 px = 1.5 blocks tall, as in the real game.
+SCALE = 2
+
+
+def up(im: "Image.Image") -> "Image.Image":
+    return im if SCALE == 1 else im.resize((im.width * SCALE, im.height * SCALE), Image.NEAREST)
+
+
 # Shade 1..3 colours per style (shade 0 is transparent on OBJ, as on the Game Boy).
 PALETTES = {
     "SML1GB": [(155, 188, 15), (139, 172, 15), (48, 98, 48), (15, 56, 15)],     # DMG greens (as build_sml1_style)
@@ -173,12 +183,13 @@ NEAREST = {"CarryIdle": "Idle", "CarryRun": "Walk", "CarryJump": "Jump", "CarryC
            "ToGiant": "Idle", "ThrowFire": "Jump", "Die": "Idle", "DieFreeze": "Idle"}
 
 
-def mario_frame(rom: Sml1Rom, vram: bytes, anim, colours) -> Image.Image:
+def mario_frame(rom: Sml1Rom, vram: bytes, anim, colours, scaled: bool = True) -> Image.Image:
     if anim == "die":
         pieces = [(-7, -8, 0x0F, 0), (-7, 0, 0x0F, 0x20), (1, -8, 0x1F, 0), (1, 0, 0x1F, 0x20)]
     else:
         pieces = rom.mario_pieces(anim)
-    return compose(vram, pieces, colours)
+    im = compose(vram, pieces, colours)
+    return up(im) if scaled else im  # the HUD head is cut from the 1 x picture
 
 
 def build_mario(rom: Sml1Rom, vram: bytes, colours, table: dict, demo_sheet: dict, out_png: Path) -> None:
@@ -200,13 +211,14 @@ def build_mario(rom: Sml1Rom, vram: bytes, colours, table: dict, demo_sheet: dic
     for n, seq in anims.items():
         for a in seq:
             sub_for.setdefault(a, demo_sheet["Frames"][demo_first[n]].get("SubPositions", []))
-    strip = Image.new("RGBA", (17 * len(order), 17))
+    cell = 16 * SCALE
+    strip = Image.new("RGBA", ((cell + 1) * len(order), cell + 1))
     frames = []
     for i, a in enumerate(order):
         im = mario_frame(rom, vram, a, colours)
-        strip.alpha_composite(im, (i * 17, 1))
-        frames.append({"FaceAngle": 0, "FaceDirection": 0, "Offset": "8 16",
-                       "Rect": f"{i * 17} 1 {i * 17 + 16} 17", "SubPositions": sub_for.get(a, [])})
+        strip.alpha_composite(im, (i * (cell + 1), 1))
+        frames.append({"FaceAngle": 0, "FaceDirection": 0, "Offset": f"{8 * SCALE} {16 * SCALE}",
+                       "Rect": f"{i * (cell + 1)} 1 {i * (cell + 1) + cell} {cell + 1}", "SubPositions": sub_for.get(a, [])})
     sheet = {"Frames": frames,
              "NamedAnimations": [{"Name": n, "Frames": ",".join(str(order.index(a)) for a in seq)}
                                  for n, seq in anims.items()],
@@ -240,9 +252,12 @@ def frame_box(sheet: dict, i: int):
     return x1, y1, x2, y2, ox, oy
 
 
-def paste_at(png: Image.Image, sheet: dict, i: int, art: Image.Image, bottom: bool = True) -> None:
-    """Clear frame i and draw art centred on its anchor (feet on the anchor when bottom, else centred)."""
+def paste_at(png: Image.Image, sheet: dict, i: int, art: Image.Image, bottom: bool = True, small: Image.Image = None) -> None:
+    """Clear frame i and draw art centred on its anchor (feet on the anchor when bottom, else centred). An art that does not fit
+    the frame (a scaled sprite taller than the Demo's cell) falls back to `small`, the 1 x picture."""
     x1, y1, x2, y2, ox, oy = frame_box(sheet, i)
+    if small is not None and (art.width > x2 - x1 or art.height > y2 - y1):
+        art = small
     png.paste((0, 0, 0, 0), (x1, y1, x2, y2))
     ax = x1 + round(ox) - art.width // 2
     ay = y1 + round(oy) - (art.height if bottom else art.height // 2)
@@ -307,30 +322,33 @@ def build_style(rom: Sml1Rom, demo_sprite: Path, style_dir: Path, colours) -> No
     x1, y1, x2, y2, *_ = frame_box(hud_sheet, 26)
     hud.paste((0, 0, 0, 0), (x1, y1, x2, y2))
     hud.alpha_composite(tile(font, 0x2B, colours).crop((0, 0, x2 - x1, y2 - y1)), (x1, y1))
-    head = mario_frame(rom, vram, 0x00, colours).crop((2, 3, 14, 15))
+    head = mario_frame(rom, vram, 0x00, colours, scaled=False).crop((2, 3, 14, 15))
     x1, y1, x2, y2, *_ = frame_box(hud_sheet, 25)
     hud.paste((0, 0, 0, 0), (x1, y1, x2, y2))
     hud.alpha_composite(head, (x1, y1))
     hud.save(sprite / "Hud.png", optimize=True)
 
     def obj(fid: int) -> Image.Image:
+        return up(compose(vram, rom.object_pieces(fid), colours))
+
+    def obj1(fid: int) -> Image.Image:
         return compose(vram, rom.object_pieces(fid), colours)
 
     item_sheet = load("Item")
     item = recolour(Image.open(demo_sprite / "ItemOverworld.png"), colours)
     for i, f in ITEMS.items():
-        paste_at(item, item_sheet, i, obj(f))
+        paste_at(item, item_sheet, i, obj(f), small=obj1(f))
     save_all(item, demo_sprite, sprite, "Item")
 
     enemy_sheet = load("Enemy")
     enemy = recolour(Image.open(demo_sprite / "EnemyOverworld.png"), colours)
     for i, f in ENEMIES.items():
-        paste_at(enemy, enemy_sheet, i, obj(f))
+        paste_at(enemy, enemy_sheet, i, obj(f), small=obj1(f))
     save_all(enemy, demo_sprite, sprite, "Enemy")
 
     bullet_sheet = load("Bullet")
     bullet = recolour(Image.open(demo_sprite / "Bullet.png"), colours)
-    ball = compose(vram, rom.mario_pieces(0x0F), colours)  # the superball ($0F, tile $62)
+    ball = up(compose(vram, rom.mario_pieces(0x0F), colours))  # the superball ($0F, tile $62), at the common scale
     for i in range(4):
         paste_at(bullet, bullet_sheet, i, ball, bottom=False)
     bullet.save(sprite / "Bullet.png", optimize=True)
