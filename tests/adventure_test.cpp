@@ -260,6 +260,26 @@ int main(int argc, char** argv) {
         int area = -1;
         std::string node;
         check(worldmap::parseLink("1:start", area, node) && area == 1 && node == "start" && !worldmap::parseLink("x", area, node), "pipe links");
+        {  // a data-driven picture map (WorldMaps/<id>/map.json): one picture per area instead of terrain, hidden exit nodes
+            const auto pm = worldmap::parse(R"({"MapId": "test", "Name": "Test map", "Areas": [{"World": 1, "Image": "world1.png",
+                "DoneImage": "world1_done.png", "ImageX": 3, "ImageY": 3, "ImageScale": 2, "Cols": 26, "Rows": 13,
+                "Nodes": [{"Id": "1-1", "Type": "Level", "Course": "1-1", "X": 4, "Y": 7},
+                          {"Id": "next", "Type": "Pipe", "X": 5, "Y": 7, "To": "1:2-1", "Hidden": true}],
+                "Paths": [{"Id": "pn", "From": "1-1", "To": "next", "Cells": [], "Unlock": {"Node": "1-1", "Exit": "Normal"}}]}]})");
+            check(pm.id == "test" && pm.name == "Test map" && pm.areas.size() == 1, "picture map: id and name");
+            const worldmap::Area& pa = pm.areas[0];
+            check(pa.picture() && pa.image == "world1.png" && pa.doneImage == "world1_done.png" && pa.imageX == 3 && pa.imageScale == 2,
+                  "picture map: the area picture");
+            check(pa.width() == 26 && pa.height() == 13, "picture map: its size in cells without terrain");
+            check(pa.nodes.size() == 2 && pa.nodes[1].hidden && !pa.nodes[0].hidden, "picture map: a hidden exit node");
+            worldmap::Progress pp;
+            pp.node = "1-1";
+            worldmap::clearNode(pm, 0, "1-1", "Normal", pp);
+            bool rev = false;
+            check(worldmap::pathFrom(pa, pp, "1-1", 1, rev) == 0 && !rev, "picture map: an exit right next to its node is walkable");
+            const auto back = worldmap::parse(worldmap::toJson(pm).dump());
+            check(back.id == "test" && back.areas[0].picture() && back.areas[0].nodes[1].hidden, "picture map: JSON round trip");
+        }
         worldmap::Progress synced;
         worldmap::syncFromCleared(wm, {"1-1", "1-2"}, synced);
         check(synced.revealed.count("p2") && synced.revealed.count("p3") && !synced.revealed.count("ps"), "re-sync from cleared courses");

@@ -575,6 +575,20 @@ int main(int, char**) {
             CHECK(StageIntroCard::layoutName("World 8-13") == L{"WORLD 8-13"}, "intro: a world label is in capitals");
             CHECK(StageIntroCard::layoutName("Level 0534") == L{"LEVEL 0534"}, "intro: a level label is in capitals");
             CHECK(StageIntroCard::layoutName("World of Fun") == L{"World of Fun"}, "intro: a real name starting with World stays as it is");
+            // Spotlight look (1.0): the "WORLD 1-3" strip label, and the backdrop's slow eased pan.
+            CHECK(StageIntroCard::worldLabelFor("1-3", "Mushroom Gorge") == "WORLD 1-3", "intro: a numbered level gets the WORLD label");
+            CHECK(StageIntroCard::worldLabelFor("1-3", "World 1-3").empty(), "intro: no label when the title already says it");
+            CHECK(StageIntroCard::worldLabelFor("my_level", "Mushroom Gorge").empty(), "intro: no label for a named file");
+            {
+                StageIntroCard pan;
+                pan.open("Mushroom Gorge", 5);
+                CHECK(pan.panOffset(0) == 0, "intro pan: starts on the start view");
+                for (int i = 0; i < StageIntroCard::kHoldFrames / 2; ++i) pan.update(UiInput{});
+                const double mid = pan.panOffset(0);
+                CHECK(mid > 0 && mid < StageIntroCard::kPanPx, "intro pan: drifting halfway");
+                for (int i = 0; i < StageIntroCard::kHoldFrames; ++i) pan.update(UiInput{});
+                CHECK(pan.panOffset(0) == StageIntroCard::kPanPx, "intro pan: ends kPanPx to the right and holds there");
+            }
             const L longName = StageIntroCard::layoutName("The Incredibly Long Level Name That Goes On And On, Part 2: Return of the Extremely Long Subtitle");
             bool fits = !longName.empty() && longName.size() <= static_cast<size_t>(StageIntroCard::kMaxLines);
             for (const std::string& line : longName) fits = fits && line.size() <= static_cast<size_t>(StageIntroCard::kMaxChars) && !line.empty();

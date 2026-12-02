@@ -77,6 +77,8 @@ Map parse(std::string_view text) {
     Map m;
     const json j = json::parse(text, nullptr, false);
     if (!j.is_object() || !j.contains("Areas") || !j["Areas"].is_array()) return m;
+    m.id = val<std::string>(j, "MapId", "");
+    m.name = val<std::string>(j, "Name", "");
     for (const json& aj : j["Areas"]) {
         if (!aj.is_object()) continue;
         Area a;
@@ -85,6 +87,13 @@ Map parse(std::string_view text) {
         if (aj.contains("Terrain") && aj["Terrain"].is_array())
             for (const auto& r : aj["Terrain"])
                 if (r.is_string()) a.terrain.push_back(r.get<std::string>());
+        a.image = val<std::string>(aj, "Image", "");
+        a.doneImage = val<std::string>(aj, "DoneImage", "");
+        a.imageX = val<int>(aj, "ImageX", 0);
+        a.imageY = val<int>(aj, "ImageY", 0);
+        a.imageScale = std::max(1, val<int>(aj, "ImageScale", 2));
+        a.cols = val<int>(aj, "Cols", 0);
+        a.rows = val<int>(aj, "Rows", 0);
         if (aj.contains("Decor") && aj["Decor"].is_array())
             for (const auto& d : aj["Decor"]) a.decor.push_back({val<std::string>(d, "Type", ""), val<int>(d, "X", 0), val<int>(d, "Y", 0)});
         if (aj.contains("Nodes") && aj["Nodes"].is_array())
@@ -98,6 +107,7 @@ Map parse(std::string_view text) {
                 n.secret = val<bool>(nj, "Secret", false);
                 n.to = val<std::string>(nj, "To", "");
                 n.color = val<std::string>(nj, "Color", "");
+                n.hidden = val<bool>(nj, "Hidden", false);
                 if (!n.id.empty()) a.nodes.push_back(n);
             }
         if (aj.contains("Paths") && aj["Paths"].is_array())
@@ -125,6 +135,15 @@ json toJson(const Map& m) {
     json areas = json::array();
     for (const Area& a : m.areas) {
         json aj = {{"World", a.world}, {"Name", a.name}, {"Terrain", a.terrain}};
+        if (a.picture()) {
+            aj["Image"] = a.image;
+            if (!a.doneImage.empty()) aj["DoneImage"] = a.doneImage;
+            aj["ImageX"] = a.imageX;
+            aj["ImageY"] = a.imageY;
+            aj["ImageScale"] = a.imageScale;
+            aj["Cols"] = a.cols;
+            aj["Rows"] = a.rows;
+        }
         json decor = json::array(), nodes = json::array(), paths = json::array();
         for (const Decor& d : a.decor) decor.push_back({{"Type", d.type}, {"X", d.x}, {"Y", d.y}});
         for (const Node& n : a.nodes) {
@@ -133,6 +152,7 @@ json toJson(const Map& m) {
             if (n.secret) nj["Secret"] = true;
             if (!n.to.empty()) nj["To"] = n.to;
             if (!n.color.empty()) nj["Color"] = n.color;
+            if (n.hidden) nj["Hidden"] = true;
             nodes.push_back(nj);
         }
         for (const Path& p : a.paths) {
@@ -145,7 +165,10 @@ json toJson(const Map& m) {
         aj["Paths"] = paths;
         areas.push_back(aj);
     }
-    return {{"Version", 1}, {"Areas", areas}};
+    json out = {{"Version", 1}, {"Areas", areas}};
+    if (!m.id.empty()) out["MapId"] = m.id;
+    if (!m.name.empty()) out["Name"] = m.name;
+    return out;
 }
 
 bool load(const std::vector<std::string>& dirs, const std::string& file, Map& out) {
@@ -154,6 +177,21 @@ bool load(const std::vector<std::string>& dirs, const std::string& file, Map& ou
         if (!vfs::readText(fs::path(d) / "WorldMap" / file, text)) continue;
         out = parse(text);
         if (!out.areas.empty()) return true;
+    }
+    return false;
+}
+
+bool loadById(const std::vector<std::string>& dirs, const std::string& mapId, Map& out) {
+    if (mapId.empty()) return false;
+    for (const std::string& d : dirs) {
+        const fs::path dir = fs::path(d) / "WorldMaps" / mapId;
+        std::string text;
+        if (!vfs::readText(dir / "map.json", text)) continue;
+        out = parse(text);
+        if (out.areas.empty()) continue;
+        out.dir = dir.string();
+        if (out.id.empty()) out.id = mapId;
+        return true;
     }
     return false;
 }
