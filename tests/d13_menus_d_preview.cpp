@@ -6,6 +6,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -78,7 +79,9 @@ int main(int argc, char** argv) {
             if (!changes.empty()) break;
         }
         worldmap::Map map;
-        const bool haveMap = worldmap::load(ours, "classic.json", map);
+        // MVR_MAP_ID=smbdx: a data-driven map from the game data folder (argv[1]) instead of our classic.json.
+        const char* mapId = std::getenv("MVR_MAP_ID");
+        const bool haveMap = mapId ? worldmap::loadById({dataDir}, mapId, map) : worldmap::load(ours, "classic.json", map);
         if (!haveMap) std::printf("no classic.json found in the given folders\n");
 
         const struct {

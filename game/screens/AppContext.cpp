@@ -842,8 +842,11 @@ void AppContext::playCourse(int course) {
 void AppContext::openMap() {
     if (!worldMapTried) {
         worldMapTried = true;
-        if (!mvr::worldmap::load(mvr::changelog::searchDirs(), "classic.json", worldMap))
-            SDL_Log("World map not found (Ours/WorldMap/classic.json): playing courses in order");
+        // The data-driven map first: Super Mario Bros. Deluxe's world map, ripped from the player's own ROM into a game data
+        // folder (WorldMaps/smbdx/map.json, tools/worldmap/smbdx_rip); else our own classic map. Later a stage pack names its own.
+        if (!mvr::worldmap::loadById(args.dataDirs, "smbdx", worldMap) &&
+            !mvr::worldmap::load(mvr::changelog::searchDirs(), "classic.json", worldMap))
+            SDL_Log("World map not found (WorldMaps/smbdx or Ours/WorldMap/classic.json): playing courses in order");
         mapScreen.loadArt(window.renderer(), mvr::changelog::searchDirs());
         mapScreen.loadMario(spriteDir);
         mapScreen.setPreview([&](const std::string& stem) {

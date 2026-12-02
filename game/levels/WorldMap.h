@@ -39,6 +39,7 @@ struct Node {
     bool secret = false;  // a second (secret) exit: drawn red
     std::string to;       // Pipe (or a Start that leads back): "<area>:<node>"
     std::string color;    // Switch: "Yellow", "Green", "Red", "Blue"
+    bool hidden = false;  // drawn by nobody (a picture map's way on to the next area: walk off the edge)
     bool playable() const { return type == NodeType::Level || type == NodeType::Castle || type == NodeType::Fortress; }
 };
 struct Path {
@@ -57,14 +58,22 @@ struct Area {
     std::vector<Decor> decor;
     std::vector<Node> nodes;
     std::vector<Path> paths;
-    int width() const { return terrain.empty() ? 0 : static_cast<int>(terrain.front().size()); }
-    int height() const { return static_cast<int>(terrain.size()); }
+    // A picture map (data-driven, e.g. a map ripped from another game): the area is one picture instead of Terrain / Decor,
+    // drawn at imageScale with its top-left at cell (imageX, imageY); doneImage (optional) is the same picture with every
+    // level cleared, shown over a node's cell once it is done. Paths: <map dir>/<image>. cols x rows = the area in cells.
+    std::string image, doneImage;
+    int imageX = 0, imageY = 0, imageScale = 2, cols = 0, rows = 0;
+    bool picture() const { return !image.empty(); }
+    int width() const { return terrain.empty() ? cols : static_cast<int>(terrain.front().size()); }
+    int height() const { return terrain.empty() ? rows : static_cast<int>(terrain.size()); }
     char cell(int x, int y) const;  // '~' outside
     int nodeIndex(const std::string& id) const;  // -1
     int nodeAt(int x, int y) const;              // -1
     int startNode() const;                       // first Start node (0 when none)
 };
 struct Map {
+    std::string id, name;  // "MapId" / "Name" of a data-driven map ("smbdx")
+    std::string dir;       // the folder its file was read from (pictures are relative to it)
     std::vector<Area> areas;
     // The area and node holding course `stem` (false when no node has it).
     bool findCourse(const std::string& stem, int& area, int& node) const;
@@ -74,6 +83,9 @@ Map parse(std::string_view text);
 nlohmann::json toJson(const Map& m);
 // Reads <dir>/WorldMap/<file> from the first of `dirs` that has it.
 bool load(const std::vector<std::string>& dirs, const std::string& file, Map& out);
+// A data-driven map by id: <dir>/WorldMaps/<mapId>/map.json from the first of `dirs` that has it (the game data folders:
+// maps ripped from the player's own games live there, never in git). Sets out.dir. Later: stage packs pick one by id.
+bool loadById(const std::vector<std::string>& dirs, const std::string& mapId, Map& out);
 
 // A save slot's map state (stored in the slot, game/levels/Adventure.h).
 struct Progress {

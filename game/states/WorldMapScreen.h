@@ -61,6 +61,8 @@ public:
 private:
     const worldmap::Area& areaRef() const { return map_->areas[static_cast<size_t>(progress_->area)]; }
     bool startWalk(int dir);
+    void drawPictureArea(SDL_Renderer* r, const worldmap::Area& a) const;  // a data-driven picture map's area
+    mutable std::map<std::string, SDL_Texture*> pictures_;  // its pictures by path (loaded on first draw)
     void drawPiece(SDL_Renderer* r, const std::string& name, int x, int y, bool flip = false) const;
     // Terrain + paths are drawn into one picture at the Super Mario Bros. Deluxe's own pixel size (8 px per cell: rounded
     // coasts with the scalloped black outline, striped cliffs with foam, sand paths with brown edges, bridges and

@@ -96,6 +96,10 @@ void WorldMapScreen::loadMario(const std::string& spriteDir, const std::string& 
 }
 
 void WorldMapScreen::drawSea(SDL_Renderer* r, int w, int h, int ox, int oy) const {
+    if (map_ && progress_ && !map_->areas.empty() && areaRef().picture()) {  // a picture map: the same dark backdrop as its canvas
+        fill(r, SDL_Color{0x10, 0x10, 0x18, 255}, 0, 0, w, h);
+        return;
+    }
     if (!tex_ && !artPng_.empty()) tex_ = vfs::loadTexture(r, artPng_);
     const auto it = pieces_.find("water");
     if (!tex_ || it == pieces_.end()) {
@@ -500,6 +504,39 @@ void WorldMapScreen::drawNode(SDL_Renderer* r, const UiSkin& skin, const worldma
     }
 }
 
+// A picture map's area (data-driven maps, e.g. one ripped from the player's own game): a dark backdrop, the area picture at a
+// whole-number scale on its cell, and for every node that is done its cleared look cut from DoneImage (a 3 x 3 cell patch
+// around the node: a dot changes colour, a castle its flag). The picture already shows the dots, castles and paths.
+void WorldMapScreen::drawPictureArea(SDL_Renderer* r, const worldmap::Area& a) const {
+    fill(r, SDL_Color{0x10, 0x10, 0x18, 255}, 0, 0, kW, 240);
+    auto picture = [&](const std::string& file) -> SDL_Texture* {
+        if (file.empty() || !map_) return nullptr;
+        const std::string path = (fs::path(map_->dir) / file).string();
+        auto it = pictures_.find(path);
+        if (it == pictures_.end()) it = pictures_.emplace(path, vfs::loadTexture(r, path)).first;
+        if (it->second) SDL_SetTextureScaleMode(it->second, SDL_ScaleModeNearest);
+        return it->second;
+    };
+    SDL_Texture* t = picture(a.image);
+    if (!t) return;
+    int w = 0, h = 0;
+    SDL_QueryTexture(t, nullptr, nullptr, &w, &h);
+    const int s = a.imageScale, ox = cellX(a.imageX), oy = cellY(a.imageY);
+    const SDL_Rect dst{ox, oy, w * s, h * s};
+    SDL_RenderCopy(r, t, nullptr, &dst);
+    SDL_Texture* d = picture(a.doneImage);
+    if (!d || !progress_) return;
+    const int cell = kCell / s;  // one cell in picture pixels
+    for (const worldmap::Node& n : a.nodes) {
+        if (n.hidden || progress_->done.count(n.id) == 0) continue;
+        SDL_Rect src{(n.x - a.imageX - 1) * cell, (n.y - a.imageY - 2) * cell, 3 * cell, 3 * cell};
+        SDL_Rect clip{0, 0, w, h};
+        if (!SDL_IntersectRect(&src, &clip, &src)) continue;
+        const SDL_Rect to{ox + src.x * s, oy + src.y * s, src.w * s, src.h * s};
+        SDL_RenderCopy(r, d, &src, &to);
+    }
+}
+
 void WorldMapScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // The whole map (terrain, sprites, HUD) is drawn into one 416 x 240 picture first, then shown at the largest whole-number
     // pixel scale that fits the window, centred, with the sea tiled around it: crisp pixels, no seams between cells.
@@ -562,6 +599,9 @@ void WorldMapScreen::drawCanvas(SDL_Renderer* r, const UiSkin& skin) const {
         seaTex_ = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 8, 8);
         if (seaTex_) SDL_UpdateTexture(seaTex_, nullptr, tile.data(), 32);
     }
+    if (a.picture()) {
+        drawPictureArea(r, a);
+    } else {
     if (seaTex_)
         for (int y = 0; y < 240; y += kCell)
             for (int x = 0; x < kW; x += kCell) {
@@ -586,6 +626,7 @@ void WorldMapScreen::drawCanvas(SDL_Renderer* r, const UiSkin& skin) const {
         const int w = d.type == "HillBig" ? 2 : 1, h = d.type == "Rock" ? 1 : 2;
         if (!pieces_.empty()) drawPiece(r, name, cellX(d.x) + w * kCell / 2, cellY(d.y) + h * kCell);
         else fill(r, d.type == "Rock" ? SDL_Color{255, 180, 60, 255} : kDark, cellX(d.x) + 2, cellY(d.y) + 2, w * kCell - 4, h * kCell - 4);
+    }
     }
     // Mario: the map sprite, flipped every few frames while he walks; a 1 px bob when he stands (ours).
     const auto m = marioPixel();
