@@ -71,6 +71,7 @@
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
 #include "game/screens/AppContext.h"
+#include "game/player/Character.h"
 #include "game/screens/Boot.h"
 
 namespace mvr {
@@ -81,6 +82,7 @@ namespace {
 std::unique_ptr<TextureCache> makeMenuTextures(SDL_Renderer* r, const std::string& spriteDir) {
     auto tex = std::make_unique<TextureCache>(r);
     tex->setSearchPaths({spriteDir});
+    tex->setHd(true);  // load @2x partners where a menu sheet has one: only drawUiPicture(hd = true) uses them (an HD style's intro art), the rest stays 1x
     return tex;
 }
 }  // namespace
@@ -508,6 +510,12 @@ void AppContext::tickAttract() {
 }
 
 void AppContext::showIntro() {
+    {  // the row of heroes uses the playing style's own sheets (the ones the level draws them with)
+        SpriteSheet heads[4];
+        for (size_t i = 0; i < character::kNames.size(); ++i) heads[i] = viewer.characterHead(character::kNames[i]);
+        intro.setHeads(heads, viewer.textures());
+    }
+    intro.setHd(StyleCatalog::isHdStyle(viewer.dataDirs(), viewer.styleName()));  // HD style: the character art is smooth (hd-ui-art)
     intro.open(viewer.worldTitle(), viewer.lives(), viewer.infiniteLives(), viewer.level().creator, viewer.character());
     intro.setAbilities(viewer.abilityFlags());  // ability cards along the bottom (GameStateStageIntro FUN_005e6c30)
     screen = config.skipStageIntro ? ScreenId::Play : ScreenId::Intro;

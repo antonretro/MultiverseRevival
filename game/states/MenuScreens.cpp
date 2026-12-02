@@ -29,14 +29,14 @@ constexpr unsigned kHeading = UiColor::TextFocus;  // section headings in lists;
 constexpr unsigned kHint = 0xFFB0B0B0;             // hint lines under menus; placed by eye
 
 // Draws one frame of any sheet at its anchor, like UiSkin::frame does for UIElement.
-void drawSprite(SDL_Renderer* r, TextureCache& tex, const SpriteSheet& sheet, int index, int x, int y) {
+void drawSprite(SDL_Renderer* r, TextureCache& tex, const SpriteSheet& sheet, int index, int x, int y, bool hd = false) {
     if (index < 0 || index >= static_cast<int>(sheet.frames.size())) return;
     SDL_Texture* t = tex.get(sheet.image);
     if (!t) return;
     const SpriteFrame& f = sheet.frames[index];
     SDL_Rect src{f.x, f.y, f.w, f.h};
     SDL_Rect dst{x - static_cast<int>(f.ox), y - static_cast<int>(f.oy), f.w, f.h};
-    SDL_RenderCopy(r, t, &src, &dst);
+    drawUiPicture(r, t, &src, &dst, hd);  // hd: the @2x partner, smooth (hd-ui-art); otherwise the 1x picture, crisp
 }
 
 // A 16 x 16 avatar at (x, y), one rectangle per painted pixel (ours; no texture needed).
@@ -1360,10 +1360,12 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     constexpr int kPitch = 36;
     const int rowX = W / 2 - (3 * kPitch) / 2;
     for (int i = 0; i < 4; ++i) {
-        const SpriteSheet& sh = heads_[i].frames.empty() ? character_ : heads_[i];
-        SDL_Texture* t = sh.frames.empty() ? nullptr : tex.get(sh.image);
+        const bool own = headTex_ && !styleHeads_[i].frames.empty();  // the playing style's own sheet (NSMBU's Mario...)
+        const SpriteSheet& sh = own ? styleHeads_[i] : heads_[i].frames.empty() ? character_ : heads_[i];
+        TextureCache& headCache = own ? *headTex_ : tex;
+        SDL_Texture* t = sh.frames.empty() ? nullptr : headCache.get(sh.image);
         if (t) SDL_SetTextureAlphaMod(t, i == selected_ ? 255 : 110);
-        drawSprite(r, tex, sh, 0, rowX + i * kPitch, rowY);
+        drawSprite(r, headCache, sh, 0, rowX + i * kPitch, rowY, hd_);
         if (t) SDL_SetTextureAlphaMod(t, 255);
     }
     {  // the red arrow (a 7 x 4 pixel triangle) over the chosen hero

@@ -1750,14 +1750,15 @@ void LevelViewer::warmFormSheet() {
 }
 
 // "LuigiSmall" for Luigi; a character without its own sheet in the data (Peach has none) wears Mario's sheet.
-SpriteSheet LevelViewer::loadCharacterSheet(const char* marioSheet) {
+SpriteSheet LevelViewer::loadCharacterSheet(const char* marioSheet, const std::string& whoArg) {
+    const std::string& who = whoArg.empty() ? character_ : whoArg;
     auto hasSheet = [&](const std::string& name) {
         for (const auto& root : dataDirs_)
             if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / (name + ".sprite"))) return true;
         return false;
     };
     std::string name = marioSheet;
-    if (character_ != "Mario" && hasSheet(character::sheetFor(character_, marioSheet))) name = character::sheetFor(character_, marioSheet);
+    if (who != "Mario" && hasSheet(character::sheetFor(who, marioSheet))) name = character::sheetFor(who, marioSheet);
     SpriteSheet s;
     if (const SpriteSheet* found = objectSheet(name)) s = *found;
     if (s.animations.empty())

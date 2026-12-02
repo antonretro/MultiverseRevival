@@ -595,6 +595,11 @@ public:
     // All confirmed. Bit i -> card i in bit order (the loop pushes i for bit 1 << i) [C]; the 14th card (SuperJump,
     // Demo 2.1 only) follows the same rule [I].
     void setAbilities(int flags) { abilities_ = flags; }
+    // HD style (hd-ui-art): the character row draws the @2x partners of its sprites smoothly when they exist (StyleCatalog::isHdStyle).
+    void setHd(bool on) { hd_ = on; }
+    // The four heroes as the playing style draws them (LevelViewer::characterHead) and the texture cache that holds their images;
+    // empty / null: the shared Resources/Sprite sheets loaded by load().
+    void setHeads(const SpriteSheet (&sheets)[4], TextureCache* tex) { for (int i = 0; i < 4; ++i) styleHeads_[i] = sheets[i]; headTex_ = tex; }
     void setCards(SpriteSheet s) { cards_ = std::move(s); }  // the improved card sheet (abilities::loadImprovedSheet)
     int abilities() const { return abilities_; }
     static constexpr int kCardStart = 0x18, kCardStep = 0x18 + 0x10, kCardLift = 0x18, kCardFade = 0x10;
@@ -616,9 +621,12 @@ public:
 private:
     std::vector<std::string> lines_;
     SpriteSheet character_;
-    SpriteSheet heads_[4];  // Mario / Luigi / Toad / Peach, small (frame 0), for the character row
+    SpriteSheet heads_[4];  // Mario / Luigi / Toad / Peach, small (frame 0), for the character row (the shared sheets)
+    SpriteSheet styleHeads_[4];  // the same, as the playing style draws them (setHeads)
+    TextureCache* headTex_ = nullptr;
     std::string creator_;
     int selected_ = 0;
+    bool hd_ = false;
     std::string chosen_;
     SpriteSheet cards_;  // AbilityFlag.sprite
     BitmapFont fixed_ = BitmapFont::fixedGrid();
