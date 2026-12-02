@@ -1596,6 +1596,8 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     f.push_back({"InitialLifeCount", "Lives (-1 = inf)", Field::Int, {}, {}, 1, -1, 99});
     f.push_back({"RestartBGMMethod", "BGM after death", Field::Enum, kRestartBgm});
     f.push_back({"MaxHP", "Max HP", Field::Int, {}, {}, 1, 0, 99});
+    // "PlayableCharacters" (Demo 2.1 Stage key [C]): who may play this stage, a comma list ("Luigi", "Mario,Toad"); empty = anyone.
+    f.push_back({"PlayableCharacters", "Playable characters", Field::Text});
     f.push_back({"MVRMusic", "Music", Field::Music});  // music library song (ours); empty = the style's BGM
     // Ability cards: the original editor's "Select ability flags" dialog as rows. Its Presets list first (values from
     // MarioMapEditor v7.8 [C]; another mix shows as its number), then one checkbox per bit (engine/assets/AbilityFlag.h).
@@ -1912,7 +1914,7 @@ void Editor::settingsChanged(const std::string& key) {
         clearSelection();
         region_ = {};
         selItemCell_ = -1;
-    } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic" || key == "BackgroundTheme") {
+    } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic" || key == "BackgroundTheme" || key == "PlayableCharacters") {
         viewer_.applySettings();
     } else if (key == "AbilityFlag") {
         viewer_.applyAbilities();

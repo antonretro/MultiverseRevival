@@ -310,6 +310,7 @@ void LevelViewer::setupLevel() {
     layerSheets_.clear();
     loadPlayerSprites();
     }
+    else if (stageCharacter() != character_) loadPlayerSprites();  // same style, but this stage limits the characters (F37)
     laps.lap("playerSprites");
     // A theme with no track in any data folder gets the closest one (SoundLibrary::resolveBgm): never silence (ours).
     {
@@ -1820,9 +1821,36 @@ const SpriteSheet* LevelViewer::objectSheet(const std::string& name) {
 
 // Mario sheets from the style folder. Old text-format sheets have no animation names; every style uses the same
 // frame layout (MarioSpriteVersion 3), so they borrow the named animations of the shared sheet.
+// The character this stage plays as. The stage key "PlayableCharacters" (Demo 2.1 Stage key, a comma list such as "Luigi" or
+// "Mario,Toad"; 15 of the 94 Demo maps set it [C]) limits who can play: the chosen character when listed, else the first
+// listed one the style allows. The Demo's select screen for 2+ names is not built: the Options choice stands in for it.
+// No key / an empty list: the chosen character. Either way the style's SupportedCharacters still applies, else Mario.
+std::string LevelViewer::stageCharacter() const {
+    std::vector<std::string> listed;
+    if (auto it = level_.raw.find("PlayableCharacters"); it != level_.raw.end() && it->is_string()) {
+        const std::string s = it->get<std::string>();
+        size_t i = 0;
+        while (i <= s.size()) {
+            size_t c = s.find(',', i);
+            if (c == std::string::npos) c = s.size();
+            std::string name = s.substr(i, c - i);
+            name.erase(0, name.find_first_not_of(" \t"));
+            name.erase(name.find_last_not_of(" \t") + 1);
+            for (const char* n : character::kNames)
+                if (name == n) listed.push_back(name);
+            i = c + 1;
+        }
+    }
+    if (listed.empty() || std::find(listed.begin(), listed.end(), chosenCharacter_) != listed.end())
+        return styleRules_.characterAllowed(chosenCharacter_) ? chosenCharacter_ : std::string("Mario");
+    for (const std::string& n : listed)
+        if (styleRules_.characterAllowed(n)) return n;
+    return "Mario";
+}
+
 void LevelViewer::loadPlayerSprites() {
-    // The character in play: the chosen one when the style allows it, else Mario (StyleRules "SupportedCharacters").
-    character_ = styleRules_.characterAllowed(chosenCharacter_) ? chosenCharacter_ : std::string("Mario");
+    // The character in play: stageCharacter() (the choice, limited by the stage and the style).
+    character_ = stageCharacter();
     const nlohmann::json& tj = themeSettings_.raw();
     player_.setProperties(PhysicalProperties::forCharacter(character_, tj.value("ToadJumpsSameHeightAsMario", false)));
     // (The big box height, Toad's 24 included, is set by fitBoxToSprites below.)

@@ -47,7 +47,7 @@ std::string categoryOf(const std::string& key, bool stage) {
         if (key.rfind("AutoScroll", 0) == 0 || key == "CanGoBack") return "Scroll";
         if (key == "GameTheme" || key == "Theme" || key == "BackgroundTheme" || key == "MVRMusic" || key == "RestartBGMMethod") return "Theme";
         if (key == "Environment" || key == "Gravity" || key.rfind("LiquidLayer", 0) == 0) return "Environment";
-        if (key == "HideHUD" || key == "InitialLifeCount" || key == "MaxHP") return "Advanced setting";
+        if (key == "HideHUD" || key == "InitialLifeCount" || key == "MaxHP" || key == "PlayableCharacters") return "Advanced setting";
         return "Stage";
     }
     if (key.rfind("MVR", 0) == 0) return "Revival";
@@ -75,6 +75,7 @@ const char* tipFor(const std::string& key) {
         {"NextStageName", "The stage that follows when this one is cleared."},
         {"CanGoBack", "Off: the camera never scrolls back left (like SMB)."},
         {"HideHUD", "Hide the score, coins and time."},
+        {"PlayableCharacters", "Who may play this stage, e.g. Luigi or Mario,Toad. Empty = anyone."},
         {"InitialLifeCount", "Lives at the start. -1: infinite."},
         {"RestartBGMMethod", "What the music does after Mario dies."},
         {"MaxHP", "Hit points (0: the classic power-up system)."},

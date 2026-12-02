@@ -222,6 +222,8 @@ public:
     void setCharacter(const std::string& name);
     // The character in play (after the style's limit) and its small sheet (tests: the image name shows the sheet).
     const std::string& character() const { return character_; }
+    // Who this stage plays as: the choice, limited by the stage's "PlayableCharacters" and the style (F37).
+    std::string stageCharacter() const;
     const SpriteSheet& smallPlayerSheet() const { return mario_; }
     void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
     // Show hitboxes (ours; Options, F3, MVR_SHOW_HITBOX): collision boxes of Mario, enemies and items, the tile columns a head
