@@ -215,10 +215,23 @@ bool LevelViewer::updateSpeech() {
     for (SpeechPoint& s : speechPoints_) {
         // The original overlaps Mario's box with the area; Mario's centre is used here (inferred, same for 1-tile areas).
         const bool inside = !s.gone() && dyingTicks_ == 0 && s.contains(px, py - ph * 0.5f);
-        s.tick(inside);
+        s.tick(inside, pressToTalk_, talkPress_);  // Press to talk: waits for Up / a tap (cutscenes stay automatic)
         if (s.pausing()) pause = true;
     }
     return pause;
+}
+
+LevelViewer::TalkPrompt LevelViewer::talkPrompt() const {
+    TalkPrompt p;
+    if (!playing_ || dyingTicks_ > 0 || dlg_.on) return p;
+    for (const NonPlayerCharacter& npc : b3_.npcs) {
+        if (npc.isTalking() || !npc.inRange() || !npc.waitsForPress(pressToTalk_)) continue;
+        return {true, static_cast<int>(npc.x() - camX_), static_cast<int>(npc.y() - 32.0f - camY_)};  // over a 2-tile speaker
+    }
+    if (!pressToTalk_) return p;
+    for (const SpeechPoint& s : speechPoints_)
+        if (s.waitingForPress()) return {true, static_cast<int>(s.x() - camX_), static_cast<int>(s.top() - camY_)};
+    return p;
 }
 
 void LevelViewer::updateBoomerangs(bool runPressed) {

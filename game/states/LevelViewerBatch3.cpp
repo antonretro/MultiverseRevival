@@ -1487,7 +1487,7 @@ void LevelViewer::updateBatch3() {
     // NPCs (6032, 6052).
     for (NonPlayerCharacter& npc : b3_.npcs) {
         // Talking: the box, its typewriter, pages and closing are the shared dialogue (tickDialogue); play waits meanwhile.
-        if (!npc.isTalking()) npc.checkTrigger(px, py, player_.halfWidth() * 2.0f, ph, input_.up);
+        if (!npc.isTalking()) npc.checkTrigger(px, py, player_.halfWidth() * 2.0f, ph, talkHeld_, pressToTalk_);
     }
     for (MessageBlock& mb : b3_.messageBlocks) {  // the popup opens after the block's hop, with the "MessageBlock" sound [C]
         const bool was = mb.activePopup();

@@ -334,6 +334,14 @@ public:
     // The player's profile name for {UserName} / {USERNAME} in level text (fillDialogueTokens).
     void setPlayerName(const std::string& name) { playerName_ = name; }
     std::string fillTextTokens(const std::string& text) const;  // {Name}, {UserName}, ... filled in (DialogueBox.h)
+    // Options > Game > Dialogue: Press to talk (true) makes touch NPCs and Speech Points wait for Up / a tap; cutscene
+    // Speech Points (PauseGame) and Message Blocks stay automatic.
+    void setPressToTalk(bool on) { pressToTalk_ = on; }
+    bool pressToTalk() const { return pressToTalk_; }
+    // A talk prompt over the speaker Mario can talk to now (screen = world view pixels, the speaker's top centre).
+    struct TalkPrompt { bool on = false; int screenX = 0, screenY = 0; };
+    TalkPrompt talkPrompt() const;
+    void requestTalk() { talkTap_ = true; }  // a click / tap while a prompt shows: talks on the next tick
     void killForTests() { hurtPlayer(true); }
     Player& playerForTests() { return player_; }
     void setTileForTests(int tx, int ty, uint16_t id) { setTile(tx, ty, id); }
@@ -839,6 +847,11 @@ private:
     bool dlgReleased_ = false;         // Jump let go since the box opened (holding then types fast)
     bool classicDialogue_ = false;
     std::string playerName_;           // the profile name ({UserName})
+    bool pressToTalk_ = false;         // Options > Game > Dialogue (the app sets it every frame; its default is on)
+    bool talkTap_ = false;             // requestTalk() since the last tick
+    bool talkUpPrev_ = false;          // Up held last tick
+    bool talkPress_ = false;           // this tick: a fresh Up or a tap (Speech Points)
+    bool talkHeld_ = false;            // this tick: Up held or a tap (NPCs keep their own fresh-press edge)
     void tickDialogue();              // typewriter + the press: whole page, next page, close
     void closeDialogue();
     PendingMessage pendingMsg_;

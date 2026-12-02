@@ -269,6 +269,29 @@ static void expandedBatch3() {
     CHECK(!npc.checkTrigger(150, 200, 12, 16, false), "NPC: closing the box while Mario still stands there does not reopen it");
     npc.checkTrigger(400, 200, 12, 16, false);  // Mario walks away...
     CHECK(npc.checkTrigger(150, 200, 12, 16, false), "...and talks again when he comes back");
+    {  // Press to talk (Options > Game > Dialogue): a touch NPC waits for a fresh press; the author's Up NPC stays Up
+        NonPlayerCharacter p(150, 200, 0, NonPlayerCharacter::Trigger::Touch, "HI");
+        CHECK(!p.checkTrigger(150, 200, 12, 16, false, true) && p.inRange() && p.waitsForPress(true),
+              "Press to talk: touching a touch NPC only shows the prompt");
+        CHECK(p.checkTrigger(150, 200, 12, 16, true, true) && p.isTalking(), "Press to talk: Up (or a tap) talks");
+        p.finishTalk();
+        CHECK(!p.checkTrigger(150, 200, 12, 16, true, true), "Press to talk: holding Up does not reopen it");
+        CHECK(p.checkTrigger(150, 200, 12, 16, false, true) == false && p.checkTrigger(150, 200, 12, 16, true, true),
+              "Press to talk: a new press talks again");
+        NonPlayerCharacter up(150, 200, 0, NonPlayerCharacter::Trigger::UpButton, "HI");
+        CHECK(!up.checkTrigger(150, 200, 12, 16, false, false) && up.waitsForPress(false),
+              "Automatic: an Up NPC still waits for Up, as its author set");
+        CHECK(!NonPlayerCharacter(0, 0).waitsForPress(false), "Automatic: a touch NPC shows no prompt");
+    }
+    {  // Speech Points: press to talk waits for the press; a PauseGame point (the level's cutscene) stays automatic
+        SpeechPoint hint(100, 160, 1, 1, "Hi", 0, true, false, 2, false);
+        CHECK(!hint.tick(true, true, false) && hint.waitingForPress(), "Press to talk: a Speech Point waits for the press");
+        CHECK(hint.tick(true, true, true) && hint.active() && !hint.waitingForPress(), "Press to talk: the press starts it");
+        SpeechPoint scene(100, 160, 1, 1, "Hi", 0, true, false, 2, true);
+        CHECK(scene.cutscene() && scene.tick(true, true, false), "Press to talk: a PauseGame Speech Point still starts on touch");
+        SpeechPoint orig(100, 160, 1, 1, "Hi", 0, true, false, 2, false);
+        CHECK(orig.tick(true), "Automatic: a Speech Point starts on touch, as the original");
+    }
     CHECK(npc.facesPlayer() && NonPlayerCharacter(0, 0, 1).facesPlayer(), "NPC: characters (neoarc, Toad) turn to face Mario");
     CHECK(!NonPlayerCharacter(0, 0, NonPlayerCharacter::kNpcSignBoard).facesPlayer(), "NPC: a Sign Board never flips with Mario");
     CHECK(!NonPlayerCharacter(0, 0, 0, NonPlayerCharacter::Trigger::Touch, "", 0, true).facesPlayer(),
