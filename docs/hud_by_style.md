@@ -139,9 +139,15 @@ Classic HUD `FUN_00480030` (2019 build) draws the text under WORLD from a player
 name: it walks the chain from Stage+0xAC through the +0x460 links to the last object and reads a string at +0x408 from it
 (**inferred**: the string's meaning is not decoded). A short string is padded with '&' (length 4) and a long one is split
 over two lines. The HUD object's own slots at +0x54 / +0x74 / +0x94 / +0xB4 / +0xD4 (0x20 bytes each, filled by `FUN_0047ff00`) hold the
-other lines' text. So there is no evidence that the original prints the file name, the stage title or a pack world name.
-Until the +0x408 string is decoded, the remake shows a world text only when the level's file name is a real world-level number
-("1-1"), else nothing (`LevelViewer::hudWorldName`, **ours**). Every HUD text is cut to its slot with ".." (`Hud::fit`).
+other lines' text.
+
+**Decoded (2026-12-02, v7.8 Mario78 `_global.c` @00549c.. + Stage.c [C]; Demo 2.1 same shape [I])**: the object at the end of the chain is the
+ROOT STAGE (chain = the stage's parent links, +0x3a4 in v7.8), and the string read is its NaString at +0x34c: the stage's *Name*, the same
+field the engine logs as "Stage::EnsureReadyToPlay ... Name = %s" (a plain property table has Title at +0x360, Creator +0x250, NextStageName
++0x20c; +0x34c is not serialised, it is the name the stage was loaded under, i.e. what NextStageName refers to: the file name without the
+extension). Short names are shown whole, long ones split over two lines at 5 characters (modes >= 5, "%s\n%s"); modes < 4 print " %s", mode 4
+"&%s". So the WORLD text is the level's file name without the extension, not a parsed N-N number: `LevelViewer::hudWorldName` returns it (minus the
+" [thread id]" our Discord download appends), cut to its slot with ".." (`Hud::fit`) instead of the original's two-line split.
 
 ## Text treatment: one per style (ours)
 

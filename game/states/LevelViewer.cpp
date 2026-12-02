@@ -2300,13 +2300,20 @@ std::string LevelViewer::worldName() const {
 }
 
 std::string LevelViewer::hudWorldName() const {
-    const std::string n = worldName();
-    size_t i = 0;
-    while (i < n.size() && std::isdigit(static_cast<unsigned char>(n[i]))) ++i;
-    const bool worldNum = i > 0 && i < n.size() && n[i] == '-';
-    size_t k = i + 1;
-    while (worldNum && k < n.size() && std::isdigit(static_cast<unsigned char>(n[k]))) ++k;
-    return worldNum && k > i + 1 && k == n.size() ? n : std::string();
+    // What the original prints after "WORLD" is the stage's Name string, not a parsed number: Mario78 HUD (_global.c @00549c..) prints
+    // `local_44 + 0x34c` of the root stage; Stage + 0x34c is the "Name = %s" of Stage::EnsureReadyToPlay's log lines, and NextStageName
+    // refers to these names (file names without the extension); the Title is a separate field (+0x360). Demo 2.1 prints " %s" of the same
+    // kind of name string [I for Demo]. So: the level's file name without the extension, cut to its slot by Hud::fit.
+    // Ours: the " [thread id]" our Discord download adds to the file name is not part of the name.
+    std::string n = worldName();
+    if (n.size() > 3 && n.back() == ']') {
+        const size_t b = n.rfind(" [");
+        bool digits = b != std::string::npos && b + 2 < n.size() - 1;
+        for (size_t i = b + 2; digits && i + 1 < n.size(); ++i) digits = std::isdigit(static_cast<unsigned char>(n[i])) != 0;
+        if (digits) n.erase(b);
+    }
+    while (!n.empty() && n.back() == ' ') n.pop_back();
+    return n;
 }
 
 void LevelViewer::handleEvent(const SDL_Event& e) {
