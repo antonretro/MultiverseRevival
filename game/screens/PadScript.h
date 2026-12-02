@@ -20,7 +20,8 @@ namespace mvr {
 //                             or the overlay over it (Keyboard, Stats, Workshop, KitDemo)
 //   until <Screen> <frames>   wait up to that long for <Screen> (fades, irises); FAIL when it never comes
 //   log <text>
-//   shot <name>               saves the screen to <file>.<name>.bmp
+//   tap <x> <y>               a stylus tap at that pixel of a 320x240 touch screen (3DS bottom screen)
+//   shot <name>               saves the screen to <file>.<name>.bmp (3DS: both screens, 400x480)
 // Buttons: A B X Y Back Start LB RB LT RT LS RS Up Down Left Right. The run ends with "pad script: N passed, M failed"
 // on stdout and in <file>.log, and the game quits (exit code 1 when anything failed).
 class PadScript {

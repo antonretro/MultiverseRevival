@@ -205,6 +205,12 @@ void Window::toUi(SDL_Event& e) const {
     int ww = 1, wh = 1, ow = 1, oh = 1;
     SDL_GetWindowSize(window_, &ww, &wh);
     SDL_GetRendererOutputSize(renderer_, &ow, &oh);
+#ifdef __3DS__
+    // 3DS: the stylus already arrives in screen pixels (n3ds::touchToMouse) and the window keeps SDL's 1280x720 default
+    // size, so the window -> output ratio would shrink every tap (a tap on Back at 20,16 landed at 6,5).
+    ww = ow;
+    wh = oh;
+#endif
     const double u = screenLayout().uiScale;  // may be a half step (the editor's Medium)
     auto conv = [&](Sint32& x, Sint32& y) {
         x = static_cast<Sint32>(static_cast<double>(x) * ow / (ww > 0 ? ww : 1) / u);
