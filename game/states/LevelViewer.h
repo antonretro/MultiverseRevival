@@ -311,8 +311,9 @@ public:
     void giveBig() { player_.setBig(true); fitBoxToSprites(); }  // plain Super Mario, no form (tests/hitbox_snapshot.cpp)
     void editTiles(const std::vector<std::array<int, 3>>& edits);  // many tiles at once {tx, ty, id}, one re-shape
     void stopPlaytest();
-    // Saves the open level as .sfmb_map. Throws std::runtime_error.
-    void saveLevelAs(const std::string& path);
+    // Saves the open level as .sfmb_map (vfs::writeFileSafe). Throws std::runtime_error. refreshBackup false: the .bak
+    // stays as it is (frequent auto-saves).
+    void saveLevelAs(const std::string& path, bool refreshBackup = true);
     // Saves as plain JSON (.map): the format the original editor writes and the original game reads, for sharing.
     void saveLevelJson(const std::string& path);
     // Draws tile `id` from the open theme's tile sheet at screen (x, y) (16x16); false if the sheet lacks it.

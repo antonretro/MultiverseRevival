@@ -3054,7 +3054,11 @@ bool Editor::autoSaveNow() {
     try {
         const fs::path dir = fs::path(saveDir_) / ".AutoSave";
         fs::create_directories(dir);
-        viewer_.saveLevelAs((dir / (viewer_.worldName() + ".sfmb_map")).string());
+        // The auto-save file itself is written whole every time; its .bak is refreshed at most every 30 s (reading and
+        // rewriting the old copy is slow on 3DS SD cards).
+        const bool refreshBak = lastAutoBak_ == 0 || ticks_ - lastAutoBak_ >= 30 * 60;
+        if (refreshBak) lastAutoBak_ = ticks_ == 0 ? 1 : ticks_;
+        viewer_.saveLevelAs((dir / (viewer_.worldName() + ".sfmb_map")).string(), refreshBak);
         return true;
     } catch (const std::exception&) {
         return false;

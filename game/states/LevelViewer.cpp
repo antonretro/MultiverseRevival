@@ -2146,13 +2146,14 @@ void LevelViewer::editTiles(const std::vector<std::array<int, 3>>& edits) {
     display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
 }
 
-void LevelViewer::saveLevelAs(const std::string& path) {
+void LevelViewer::saveLevelAs(const std::string& path, bool refreshBackup) {
     // The main stage with every sub-stage (the open one as edited), LevelViewerStages.cpp.
     const nlohmann::json doc = documentForSave();
     const std::vector<uint8_t> bytes = encodeBJson(doc);
     // tmp + flush + rename (Vfs.h): a kill mid-save never leaves an empty or half-written level; the previous readable
     // copy stays as "<path>.bak" and loadLevel opens it if the file is ever damaged.
-    if (!vfs::writeFileSafe(path, bytes.data(), bytes.size(), [](std::string_view s) { return levelBytesReadable(s.data(), s.size()); }))
+    if (!vfs::writeFileSafe(path, bytes.data(), bytes.size(), [](std::string_view s) { return levelBytesReadable(s.data(), s.size()); },
+                            {}, refreshBackup))
         throw std::runtime_error("cannot write " + path);
 }
 
