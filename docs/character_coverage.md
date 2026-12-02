@@ -83,3 +83,16 @@ Note: a style listed `own` here has the sheet in its own folder; whether the she
 3. Luigi: the style's Mario with the game-accurate Luigi palette swap (taller where the series did that).
 4. Toad / Peach: a redraw in the style's palette and proportions from the style's Mario frames, same frame set and animation names.
 5. Before / after contact sheet: all styles x 4 characters.
+
+## Per-style letter fonts (extracted from Anthony's own ROMs)
+
+`Font.png` in the style's Sprite folder, the Demo 2.1 layout (128x128, 16x16 grid of 8x8 cells by character code, white on transparent;
+a character the game has no tile for stays empty and falls back to the Demo font). Derived art: data folders only, never git.
+
+| Style | Source | Tool | Status |
+|---|---|---|---|
+| SMB, SMBLL | Super Mario Bros. (JU) PRG 1 (NES), CHR pattern table 2: digits, A-Z, `-`, `x` | `tools/build_nes_fonts.py --game smb1` | written into Demo 2.1 / SMB and v7.25 / SMBLL |
+| SMW | Super Mario World (SNES), LC_LZ2 graphics | next | todo |
+| SMB2 (Toad + Peach sheets) | Super Mario Bros. 2 (U) (NES) | next | todo |
+| SMB3 (font + Luigi) | Super Mario Bros. 3 (U) (NES) | next | todo |
+| SML1 / SML2 | Super Mario Land 1 / 2 (GB); J, X and others are not in the $9032 tile run | last | todo |
