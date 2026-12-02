@@ -145,30 +145,31 @@
 
 <script>
 const SHOTS = [
+  ['smw_peach', 'Super Mario World', 'Overworld, playing as Peach'],
+  ['map_new', 'Adventure', 'SMB Deluxe world map'],
   ['nsmbu_overworld', 'New Super Mario Bros. U', 'Overworld'],
   ['smb_water', 'Super Mario Bros.', 'Overworld, water'],
   ['nsmbwii_overworld', 'New Super Mario Bros. Wii', 'Overworld'],
   ['sml1', 'Super Mario Land', 'Overworld (DX colours)'],
   ['nsmbu_water', 'New Super Mario Bros. U', 'Water'],
   ['sml1_gb', 'Super Mario Land', 'Original Game Boy'],
-  ['dialogue', 'Super Mario Bros. 3', 'Castle, with a dialogue box'],
-  ['map_smb', 'Adventure', 'SMB Deluxe world map'],
-  ['title_nsmbu', 'Title screen', 'New Super Mario Bros. U menus'],
-  ['title_smb', 'Title screen', 'Super Mario Bros. menus'],
+  ['dialogue', 'Super Mario Bros. 3', 'Castle, Press to talk dialogue'],
+  ['title_new', 'Title screen', 'Beta 5 title'],
   ['stage_clear', 'Stage Clear', 'Records and NEW BEST'],
 ];
 const FEATURES = [
-  ['map_nsmbu', 'SMB Deluxe world map + Shop', 'Classic Adventure now plays on the world map from Super Mario Bros. Deluxe, with a Shop.'],
-  ['intro', 'Luigi, Blue Toad, Yellow Toad, Peach', 'Pick your hero in every style. Peach joins wherever the style has her art.'],
+  ['map_new', 'SMB Deluxe world map + Shop', 'Classic Adventure now plays on the world map from Super Mario Bros. Deluxe, with a Shop.'],
+  ['char_pick', 'Luigi, Blue Toad, Yellow Toad, Peach', 'Pick your hero in every style. Peach joins wherever the style has her art.'],
   ['cartridges', 'All the ability cards', 'Flight, spin jump, air spin, ground pound, item box and more, with a new card grid in the editor.'],
   [null, 'Clear conditions', 'Give a level its own goal: collect the coins, beat the enemies, and more.', '!'],
   [null, 'Custom Blocks', 'Your own blocks, made in the editor.', '?'],
   [null, 'Yoshi + Baby Yoshi', 'Yoshi with art for each style, and Baby Yoshi too.', 'Y'],
   ['messages', 'Online levels + preset messages', 'Share and play levels online; talk with friendly preset phrases and stamps.'],
   ['options', 'World languages', 'Japanese, Chinese, Korean and Arabic, picked first in Options.'],
+  ['dialogue', 'Press to talk', 'Message boxes and characters now talk when you press a button, in a clean new dialogue box.'],
   [null, 'Report a bug button', 'One button packs everything AntonRetro needs to fix a problem.', '!'],
-  ['title_smb', 'Sharp pixels, new intro, UI scale', 'Crisp pixel scaling at any size, a new stage intro and a UI scale slider.'],
-  ['nsmbwii_play', 'Hitboxes from the real games', 'Mario, enemies and items use the collision boxes of the games they come from.'],
+  ['title_new', 'Sharp pixels, new intro, UI scale', 'Crisp pixel scaling at any size, a new stage intro and a UI size slider.'],
+  ['smw_peach', 'Hitboxes from the real games', 'Mario, enemies and items use the collision boxes of the games they come from.'],
 ];
 const IMG = n => 'img/beta5/' + n + '.jpg';
 document.getElementById('track').innerHTML = SHOTS.map(([f, s, t]) =>
