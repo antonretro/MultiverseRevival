@@ -96,8 +96,9 @@ void Editor::loadUiPrefs() {
     const int version = get("Version", 1);
     classic_ = get("Classic", false);
     // v1 saved the old, too small default; v2-v4 could hold a Large set by accident (Ctrl + used to change the UI size):
-    // those start at Medium once (Anthony 2026-12-02: "it should be just shown as medium").
-    if (version >= 5) uiScale_ = std::clamp(get("Scale", 2), 1, 3);
+    // those start at the default, Small, once (Anthony 2026-12-02: "why is everything huge... I want the default to be
+    // way smaller"). The preset sizes themselves (3.25 / 3.5 / 4 at 1080p) are unchanged.
+    if (version >= 5) uiScale_ = std::clamp(get("Scale", 1), 1, 3);
     try { if (j.contains("Favourites")) favs_ = j["Favourites"].get<std::vector<int>>(); } catch (const std::exception&) {}
     try { if (j.contains("Recent")) recent_ = j["Recent"].get<std::vector<int>>(); } catch (const std::exception&) {}
     showRecent_ = get("ShowRecent", false);
