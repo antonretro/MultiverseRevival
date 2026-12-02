@@ -137,6 +137,8 @@ private:
     void moveX(const CollisionFn& c);
     void moveY(const CollisionFn& c);
     bool groundAhead(const CollisionFn& c) const;
+    bool slopeSurface(const CollisionFn& c, float& surface) const;  // slope top under the feet centre, near the feet (ours)
+    bool onSlope(const CollisionFn& c) const;
     bool hasShell() const { return kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa || kind_ == Kind::Buzzy; }
 
     SpikeTopCrawler crawler_;
