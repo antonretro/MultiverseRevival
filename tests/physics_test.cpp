@@ -728,6 +728,49 @@ int main() {
         std::printf("propeller: %d rising ticks\n", rising);
         CHECK(rising >= 25, "Propeller: the jump spins upward for a while");
     }
+    // Crouch state (Demo 2.1 FUN_005d7be0 [C]): Down + Left / Right does not move him; a crouch from a run slides to a stop.
+    {
+        for (int big = 0; big < 2; ++big)
+            for (int dir = -1; dir <= 1; dir += 2) {
+                Player p;
+                p.setBig(big != 0);
+                p.spawn(100, 320);
+                PlayerInput none, duck;
+                duck.down = true;
+                duck.right = dir > 0;
+                duck.left = dir < 0;
+                for (int i = 0; i < 3; ++i) p.tick(none, floorAt, 0.33f);
+                const int face0 = p.facing();
+                for (int i = 0; i < 60; ++i) p.tick(duck, floorAt, 0.33f);
+                CHECK(p.crouching() && p.x() == 100.0f && p.vx() == 0.0f && p.facing() == face0,
+                      big ? "Crouch (big): Down + Left / Right does not walk or turn him" : "Crouch (small): Down + Left / Right does not walk or turn him");
+            }
+        Player p;
+        p.setBig(true);
+        p.spawn(100, 320);
+        PlayerInput runR, duckR;
+        runR.right = runR.run = true;
+        duckR.down = duckR.right = duckR.run = true;
+        for (int i = 0; i < 90; ++i) p.tick(runR, floorAt, 0.33f);
+        const float v0 = p.vx();
+        bool monotone = true, never = true;
+        float prev = v0;
+        int ticks = 0;
+        for (; ticks < 200 && p.vx() > 0.0f; ++ticks) {
+            p.tick(duckR, floorAt, 0.33f);
+            monotone = monotone && p.vx() <= prev;
+            never = never && p.vx() >= 0.0f;
+            prev = p.vx();
+        }
+        std::printf("crouch slide from %.2f px/tick: stopped after %d ticks\n", v0, ticks);
+        CHECK(v0 > 2.0f && p.vx() == 0.0f && monotone && never, "Crouch slide: from a run he only slows down (Right + Run held) and stops at 0");
+        CHECK(std::abs(ticks - static_cast<int>(std::ceil(v0 / Player::kCrouchFriction))) <= 1, "Crouch slide: 0.05 a tick of friction (0x3d4ccccd)");
+        PlayerInput none;
+        for (int i = 0; i < 2; ++i) p.tick(none, floorAt, 0.33f);
+        CHECK(!p.crouching(), "Crouch: letting go of Down stands him up");
+        for (int i = 0; i < 30; ++i) p.tick(runR, floorAt, 0.33f);
+        CHECK(p.vx() > 1.0f, "Crouch: after standing up he walks / runs again");
+    }
     std::printf(failures ? "%d check(s) FAILED\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;
 }
