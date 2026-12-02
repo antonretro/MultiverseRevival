@@ -767,20 +767,24 @@ static void inGame(const std::vector<std::string>& dirs) {
         ticks(30);
         CHECK(v.cameraX() >= 300.0 - 0.01, "Camera Boundary in play: camera clamped to the area's left edge");
 
-        // Yoshi: Mario falls onto him and mounts, Run + Down dismounts.
+        // Yoshi: Mario falls onto him and mounts, Up + Jump gets off (Demo FUN_005e8540 controller option 1 [C]).
         v.newLevel("b3yoshi");
         put(v, "Vehicle", {{"Type", 8001}, {"X", 200.0}, {"Y", 208.0}});
         v.startPlaytest(200, 150);
         for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
         CHECK(v.batch3().yoshiRider == 0 && v.batch3().yoshis[0].mounted(), "Yoshi in play: Mario falling onto him mounts");
         ticks(5);
-        CHECK(std::fabs(v.batch3().yoshis[0].x() - v.playerX()) < 0.5f && std::fabs(v.batch3().yoshis[0].y() - v.playerY()) < 0.5f,
-              "Yoshi in play: Yoshi moves with Mario");
-        key(SDLK_x, true); key(SDLK_DOWN, true);
+        {
+            // Yoshi stays under Mario, 1 px ahead of him (rider x = Yoshi x -1 facing right / +1 facing left, FUN_00506a40 [C]).
+            const YoshiVehicle& yv = v.batch3().yoshis[0];
+            CHECK(std::fabs(yv.x() - (v.playerX() + yv.facing())) < 0.5f && std::fabs(yv.y() - v.playerY()) < 0.5f,
+                  "Yoshi in play: Yoshi moves with Mario (1 px ahead of him)");
+        }
+        key(SDLK_UP, true); key(SDLK_z, true);
         ticks(2);
-        key(SDLK_x, false); key(SDLK_DOWN, false);
+        key(SDLK_UP, false); key(SDLK_z, false);
         CHECK(v.batch3().yoshiRider < 0 && !v.batch3().yoshis[0].mounted() && v.playerY() < 208.0f - 0.5f,
-              "Yoshi in play: Run + Down dismounts with a hop");
+              "Yoshi in play: Up + Jump gets off with a jump");
         ticks(5);
 
         // Hurt while mounted: Yoshi runs away, small Mario lives.
