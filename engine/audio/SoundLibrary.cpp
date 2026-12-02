@@ -70,8 +70,13 @@ std::vector<std::string> SoundLibrary::bgmFallbacks(const std::string& theme) {
     if (base != theme) add(base);
     auto has = [&](const char* k) { return l.find(k) != std::string::npos; };
     // families
+    // Airships first: "InsideAirship" / "WoodenAirShip" used to match the sky family on "air" and play the Sky / Overworld track
+    // (mvr_bgm_sweep: SMA4 / SMW InsideAirship -> Sky, WL2 InsideAirShip -> Athletic).
+    if (has("airship")) { add("InsideAirship"); add("AirShip"); add("Castle"); }
+    if (has("bowser") || has("koopa")) add("Castle");
+    if (has("pyramid") || has("tomb")) { add("Desert"); add("Underground"); }
     if (has("snow") || has("ice") || has("frozen") || has("winter")) { add("Snow"); add("IceCave"); }
-    if (has("sky") || has("cloud") || has("air")) { add("Sky"); add("SkyLand"); add("Athletic"); }
+    if (has("sky") || has("cloud") || (has("air") && !has("airship"))) { add("Sky"); add("SkyLand"); add("Athletic"); }
     if (has("water") || has("sea") || has("ocean") || has("beach")) { add("Underwater"); add("Beach"); }
     if (has("cave") || has("underground") || has("mine")) add("Underground");
     if (has("castle") || has("fortress") || has("tower")) add("Castle");

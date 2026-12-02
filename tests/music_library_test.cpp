@@ -151,6 +151,12 @@ int main(int, char**) {
         CHECK(first("Mushroom") == "Athletic");
         CHECK(first("3DWorld") == "Athletic");
         CHECK(first("SnowNight") == "Snow");
+        // Airships are not the sky family (InsideAirship played Sky, WoodenAirShip... matched "air"): an airship track first
+        CHECK(first("InsideAirship") == "InsideAirship" && f("InsideAirship")[1] == "AirShip");
+        CHECK(first("WoodenAirShip") == "InsideAirship" && f("WoodenAirShip")[1] == "AirShip");
+        for (const std::string& n : f("WoodenAirShip")) CHECK(n != "Sky");
+        CHECK(first("BowserWorld") == "Castle");
+        CHECK(first("InsidePyramid") == "Desert");
         for (const char* t : {"IceLand", "Sky", "Gray", "Whatever"}) CHECK(f(t).back() == "Overworld");
     }
     // base64
