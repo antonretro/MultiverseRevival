@@ -5,8 +5,8 @@
 //
 // Level data (main stage, ours; old levels have none = clear as usual):
 //   "MVRClearCondition": [{"Type": "Coins", "Target": 50, "Object": 0}, ...]
-// Object: the enemy type id (DefeatType), power-up form (AsForm: -1 small, 0 Super, else powerup::Form), helmet type
-// (Holding: 0 any), vehicle (Riding: 0 any, 1 Yoshi, 8004 Goomba's Shoe, 8003 Clown Car). The rules are pure logic
+// Object: the enemy type id (DefeatType), power-up form (AsForm: -1 small, 0 Super, else powerup::Form), carried
+// object (Holding: 0 any), helmet type (Wearing: 0 any), vehicle (Riding: 0 any, 1 Yoshi, 8004 Goomba's Shoe, 8003 Clown Car). The rules are pure logic
 // (no SDL): LevelViewer feeds the events and the live state, tests/clear_condition_test.cpp checks them.
 #include <map>
 #include <string>
@@ -31,9 +31,10 @@ enum class Type {
     NoDamage,    // ... without taking damage
     NoLanding,   // ... without landing after leaving the ground
     AsForm,      // ... as a power-up form (Object)
-    Holding,     // ... wearing a helmet (Object: its type, 0 any); the game has no carry, the helmet is what Mario holds on
+    Holding,     // ... carrying an object (Object: its type, 0 any): the "Carry objects" ability card (AbilityFlag 0x1)
     Riding,      // ... riding a vehicle (Object)
     TimeLeft,    // ... with at least N seconds left
+    Wearing,     // ... wearing a helmet (Object: 9001 Buzzy Shell, 9002 Spiny Shell, 0 any)
 };
 
 struct Condition {
@@ -80,6 +81,7 @@ struct Progress {
 struct Live {
     int form = -1;       // -1 small, 0 Super, else powerup::Form
     int helmet = -1;     // worn helmet type, -1 none
+    int held = -1;       // carried object type (a shell's enemy type ...), -1 none: the game has no carry yet
     int vehicle = -1;    // 1 Yoshi, 8004 shoe, 8003 clown car, -1 none
     int timeLeft = -1;   // seconds, -1 = the stage has no timer
 };

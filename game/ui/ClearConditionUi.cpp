@@ -18,7 +18,8 @@ kit::Icon iconFor(Type t) {
         case Type::NoDamage: return kit::Icon::Heart;
         case Type::NoLanding: return kit::Icon::ArrowsV;
         case Type::AsForm: return kit::Icon::Fire;
-        case Type::Holding: return kit::Icon::Trophy;
+        case Type::Holding: return kit::Icon::Hand;
+        case Type::Wearing: return kit::Icon::Trophy;
         case Type::Riding: return kit::Icon::Egg;
         case Type::TimeLeft: return kit::Icon::Goal;
         default: return kit::Icon::Flag;

@@ -28,11 +28,15 @@ constexpr Kind kKinds[] = {
     {Type::OneUps, "Collect 1-UPs"},         {Type::Keys, "Collect keys"},            {Type::Stars, "Collect Super Stars"},
     {Type::Enemies, "Defeat enemies"},       {Type::DefeatType, "Defeat one enemy kind"}, {Type::NoJump, "Goal without jumping"},
     {Type::NoDamage, "Goal without damage"}, {Type::NoLanding, "Goal without landing"}, {Type::AsForm, "Goal as a power-up form"},
-    {Type::Holding, "Goal wearing a helmet"}, {Type::Riding, "Goal riding"},           {Type::TimeLeft, "Goal with time left"},
+    {Type::Wearing, "Goal wearing a helmet"}, {Type::Riding, "Goal riding"},           {Type::TimeLeft, "Goal with time left"},
+    // Type::Holding ("Goal carrying an item") joins this list when the game has the "Carry objects" card's carry: the
+    // runtime already checks it (ClearCondition.h Live::held), but nothing can be carried yet, so it could never be met.
 };
 
 bool needsNumber(Type t) { return clearcond::counts(t) || t == Type::TimeLeft; }
-bool needsObject(Type t) { return t == Type::DefeatType || t == Type::AsForm || t == Type::Holding || t == Type::Riding; }
+bool needsObject(Type t) {
+    return t == Type::DefeatType || t == Type::AsForm || t == Type::Holding || t == Type::Wearing || t == Type::Riding;
+}
 
 // "MVRCC<slot><Part>": slot 0..2, Part Type / Target / Object; "MVRCCAdd": slot -1.
 bool ccKey(const std::string& key, int& slot, std::string& part) {
@@ -63,9 +67,13 @@ void Editor::clearCondObjects(Type t, std::vector<std::string>& labels, std::vec
             labels = {"Small Mario", "Super Mario", "Fire Mario", "Boomerang Mario", "Ice Mario", "Raccoon Mario", "Tanooki Mario"};
             values = {-1, 0, 1, 2, 3, 4, 5};
             break;
-        case Type::Holding:
+        case Type::Wearing:
             labels = {"Any helmet", "Buzzy Shell", "Spiny Shell"};
             values = {0, 9001, 9002};
+            break;
+        case Type::Holding:
+            labels = {"Anything"};
+            values = {0};
             break;
         case Type::Riding:
             labels = {"Anything", "Yoshi", "Goomba's Shoe", "Clown Car"};
@@ -166,6 +174,7 @@ bool Editor::clearCondValue(const Field& f, const nlohmann::json& data, std::str
     if (part == "Type") {
         for (const Kind& k : kKinds)
             if (k.type == c.type) out = k.label;
+        if (out.empty()) out = clearcond::describe(c);  // a kind the list does not offer yet (carrying), from a file
     } else if (part == "Target") {
         out = std::to_string(c.target);
     } else {  // Object

@@ -11,7 +11,7 @@ constexpr Name kNames[] = {
     {Type::Coins, "Coins"},         {Type::KeyCoins, "KeyCoins"},   {Type::OneUps, "OneUps"},       {Type::Keys, "Keys"},
     {Type::Stars, "Stars"},         {Type::Enemies, "Enemies"},     {Type::DefeatType, "DefeatType"}, {Type::NoJump, "NoJump"},
     {Type::NoDamage, "NoDamage"},   {Type::NoLanding, "NoLanding"}, {Type::AsForm, "AsForm"},       {Type::Holding, "Holding"},
-    {Type::Riding, "Riding"},       {Type::TimeLeft, "TimeLeft"},
+    {Type::Riding, "Riding"},       {Type::TimeLeft, "TimeLeft"},   {Type::Wearing, "Wearing"},
 };
 
 std::string plural(int n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
@@ -97,7 +97,8 @@ std::string describe(const Condition& c) {
         case Type::NoDamage: return "Reach the goal without taking damage";
         case Type::NoLanding: return "Reach the goal without landing after leaving the ground";
         case Type::AsForm: return "Reach the goal as " + formName(c.object);
-        case Type::Holding: return "Reach the goal wearing a helmet";
+        case Type::Holding: return "Reach the goal carrying an item";
+        case Type::Wearing: return "Reach the goal wearing a helmet";
         case Type::Riding: return "Reach the goal riding " + vehicleName(c.object);
         case Type::TimeLeft: return "Reach the goal with " + plural(c.target, "second", "seconds") + " left";
         default: return {};
@@ -134,7 +135,8 @@ bool met(const Condition& c, const Progress& p, const Live& live) {
     if (keepsUp(c.type)) return !failed(c, p);
     switch (c.type) {
         case Type::AsForm: return live.form == c.object;
-        case Type::Holding: return live.helmet >= 0 && (c.object == 0 || live.helmet == c.object);
+        case Type::Holding: return live.held >= 0 && (c.object == 0 || live.held == c.object);
+        case Type::Wearing: return live.helmet >= 0 && (c.object == 0 || live.helmet == c.object);
         case Type::Riding: return live.vehicle >= 0 && (c.object == 0 || live.vehicle == c.object);
         case Type::TimeLeft: return live.timeLeft < 0 || live.timeLeft >= c.target;  // no timer: nothing to fail
         default: return true;
