@@ -238,6 +238,8 @@ int main(int, char**) {
         o.update(press(&UiInput::right));
         o.update(press(&UiInput::right));
         CHECK(o.config.character == "YellowToad", "Right x3 from Mario: Yellow Toad (the 4th character)");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.character == "Peach",
+              "Right x4 from Mario: Peach");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None && o.config.character == "Peach",
               "Peach is the last (5th) character");
         o.update(press(&UiInput::left));
@@ -491,7 +493,7 @@ int main(int, char**) {
         CHECK(c.capture(SDLK_z) == ControlsScreen::Action::Changed && c.config.keys[GameConfig::kJump] == SDLK_z &&
                   c.config.keys[GameConfig::kRun] == SDLK_x,
               "Binding Run's key to Jump swaps the two");
-        for (int i = 0; i < 3; ++i) c.update(press(&UiInput::down));  // Reset to defaults
+        for (int i = 0; i < GameConfig::kActionCount - GameConfig::kJump; ++i) c.update(press(&UiInput::down));  // Reset to defaults (past Run, Pause, Item)
         CHECK(c.update(press(&UiInput::confirm)) == ControlsScreen::Action::Changed &&
                   c.config.keys == GameConfig::defaultKeys(),
               "Reset to defaults restores every key");

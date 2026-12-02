@@ -281,9 +281,7 @@ int main(int, char**) {
         CHECK(s.update(press(&UiInput::confirm)) == ControlsScreen::Action::Changed && s.config.pad == GameConfig::defaultPad(),
               "Reset to defaults resets the pad tab");
         s.update(press(&UiInput::left));
-        s.update(press(&UiInput::up));
-        s.update(press(&UiInput::up));
-        s.update(press(&UiInput::up));  // Jump row
+        for (int i = 0; i < GameConfig::kActionCount - GameConfig::kJump; ++i) s.update(press(&UiInput::up));  // Jump row (up past Item, Pause, Run)
         s.update(press(&UiInput::confirm));
         CHECK(s.capturePad(Y) == ControlsScreen::Action::None && s.waiting(), "Pad buttons don't bind on the KEYBOARD tab");
         CHECK(s.capture(SDLK_c) == ControlsScreen::Action::Changed && s.config.keys[GameConfig::kJump] == SDLK_c,
