@@ -576,7 +576,10 @@ void TitleScreen::drawChip(SDL_Renderer* r, FRect rc, float lit, float alpha) co
 
 // The logo, mapped from its 416 x 240 anchors into [top, bottom] on a canvas cw wide (never scaled up).
 void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, float dy) const {
-    if (!logoTex_ && (imageLogo_ || !etc_.frames.empty())) logoTex_ = vfs::loadTexture(r, logoPng_);
+    if (!logoTex_ && (imageLogo_ || !etc_.frames.empty())) {
+        logoTex_ = vfs::loadTexture(r, logoPng_);
+        if (logoTex_) SDL_SetTextureScaleMode(logoTex_, imageLogo_ ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);  // hi-res logo: smooth (hd-ui-art)
+    }
     struct Piece { SDL_Rect src; float x, y; int w, h; };  // x, y: design anchors (top-left)
     std::vector<Piece> pieces;
     if (logoTex_ && imageLogo_) {

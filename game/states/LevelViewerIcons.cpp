@@ -92,6 +92,12 @@ bool LevelViewer::computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
         const SpriteSheet* sheet = objectSheet("Item");
         return sheet && frameOf(sheet, themedTexture("Item", sheet), fi);
     }
+    if (type == 9500) {  // Pumpkin Head helmet: Helmet.sprite frame 8 (HelmetPumpkin::vfunction238 @005b2120 [C]); most
+        // styles' Helmet sheets stop at frame 7, so the shared sheet's frame is used (sheetWithFrame)
+        const SpriteSheet* sheet = nullptr;
+        SDL_Texture* t = nullptr;
+        return sheetWithFrame("Helmet", 8, sheet, t) && frameOf(sheet, t, 8);
+    }
     const char* group = type >= 6000 && type < 7000 ? "EventObject" : type >= 8000 && type < 9000 ? "Vehicle"
                       : type >= 9000 && type < 10000 ? "Helmet" : nullptr;
     if (!group) return false;  // map objects (pipes, platforms...) are drawn from tiles: the DesignPalette icon stays

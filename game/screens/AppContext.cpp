@@ -256,6 +256,7 @@ void AppContext::start() {
     else if (args.startInLevels >= 0) {
         levelsHub->open();
         levelsHub->setTab(static_cast<mvr::LevelsHub::Tab>(std::min(args.startInLevels, mvr::LevelsHub::kTabCount - 1)));
+        if (args.startOnDiscord) levelsHub->setOnlineSource(true);
         screen = ScreenId::Levels;
     }
     else transition(Fx::FadeIn, 40, nullptr);  // ours: the title fades in from black
@@ -266,6 +267,17 @@ void AppContext::start() {
     options.setPreviewDrawer([&](SDL_Renderer* r, const SDL_Rect& box, int item) {
         mvr::drawOptionsPreview(r, window.worldTarget(), viewer, box, item);
     });
+    if (args.classicMenus) config.classicMenus = true;  // --classic-menus (screenshots)
+    if (!args.startDialogueShot.empty()) {  // --dialogue-shot <level>: beside its first NPC / sign / Message Block, the box open
+        viewer.openLevel(viewer.addLevelFile(args.startDialogueShot));
+        if (viewer.showFirstDialogueForShots()) screen = ScreenId::Play;
+    }
+    if (!args.startIntro.empty()) {  // --intro <level>: its stage intro card (screenshots)
+        viewer.openLevel(viewer.addLevelFile(args.startIntro));
+        viewer.setPlaying(true);
+        viewer.releaseInput();
+        showIntro();
+    }
     if (!args.startStageClear.empty()) {  // --stage-clear <level>: its STAGE CLEAR card, 6:24.98 played (screenshots)
         viewer.openLevel(viewer.addLevelFile(args.startStageClear));
         viewer.setPlaying(false);
@@ -399,6 +411,7 @@ void AppContext::applyWindow() {
         SDL_SetWindowFullscreen(w, 0);
         SDL_SetWindowSize(w, args.forceW, args.forceH);
         SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        if (args.hidden) SDL_HideWindow(w);  // --hidden: a screenshot run does not show a window on the desktop
     } else if (!config.fullscreen) {
         SDL_SetWindowSize(w, mvr::Window::kVirtualWidth * config.zoom, mvr::Window::kVirtualHeight * config.zoom);
         SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
@@ -495,7 +508,7 @@ void AppContext::tickAttract() {
 }
 
 void AppContext::showIntro() {
-    intro.open(viewer.worldTitle(), viewer.lives());
+    intro.open(viewer.worldTitle(), viewer.lives(), viewer.infiniteLives(), viewer.level().creator, viewer.character());
     intro.setAbilities(viewer.abilityFlags());  // ability cards along the bottom (GameStateStageIntro FUN_005e6c30)
     screen = config.skipStageIntro ? ScreenId::Play : ScreenId::Intro;
     // StageIntro starts with a 40-frame fade in (GameStateTitle.c:293, confirmed).
@@ -533,7 +546,7 @@ mvr::LevelViewer::Event AppContext::clearCheckEvent(mvr::LevelViewer::Event ev) 
         viewer.setStopAtGoal(false);
         transition(Fx::FadeOut, 30, [&, rec, file, idx] {
             std::string msg, code, err, why;
-            if (!mvr::levelFileToCode(file, code, err)) {
+            if (!mvr::levelFileToCode(file, code, err, mvr::kLatestLevelCodeVersion, mvr::profile::uploadName())) {
                 msg = "Clear check passed, but the level could not be read: " + err;
             } else {
                 mvr::ClearProof proof;
@@ -919,7 +932,8 @@ void AppContext::syncCreator() {
     bool painted = false;
     for (int i = 0; i < pr.avatar.w * pr.avatar.h && !painted; ++i)
         painted = mvr::pixelart::channel(pr.avatar.get(i % pr.avatar.w, i / pr.avatar.w), 3) != 0;
-    onlineService->setCreator(painted ? mvr::pixelart::encode(pr.avatar) : std::string(), mvr::profile::avatarBgArgb(pr.avatarBg));
+    onlineService->setCreator(painted ? mvr::pixelart::encode(pr.avatar) : std::string(), mvr::profile::avatarBgArgb(pr.avatarBg),
+                             mvr::profile::uploadName());
 }
 
 void AppContext::saveConfig() {
@@ -1007,8 +1021,11 @@ UiSkin& AppContext::playSkin() {
         try {
             packUiTex = std::make_unique<TextureCache>(window.renderer());
             packUiTex->setSearchPaths({dir, spriteDir});
+            const bool packHd = vfs::exists(fs::path(dir) / "UIElement@2x.png");  // an HD pack skin: native, smooth
+            if (packHd) packUiTex->setHd(true);
             BitmapFont font = vfs::exists(fs::path(dir) / "FontPP.sprite") ? BitmapFont::load(dir) : BitmapFont::load(spriteDir);
             packUiSkin = std::make_unique<UiSkin>(*packUiTex, loadSprite(dir, "UIElement"), std::move(font));
+            packUiSkin->setHd(vfs::exists(fs::path(dir) / "UIElement@2x.png"));
         } catch (const std::exception& ex) {
             SDL_Log("style UI skin %s: %s", dir.c_str(), ex.what());
         }

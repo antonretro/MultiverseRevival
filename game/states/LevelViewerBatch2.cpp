@@ -51,6 +51,13 @@ void LevelViewer::setStructureSolid(int tx, int ty, bool solid) {
     if (i < structureSolid_.size()) structureSolid_[i] = solid ? 1 : 0;
 }
 
+bool LevelViewer::waterTileAt(float x, float y) const {
+    const int tx = static_cast<int>(std::floor(x / Level::kTileSize)), ty = static_cast<int>(std::floor(y / Level::kTileSize));
+    if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return false;
+    const uint16_t id = level_.tileAt(tx, ty);
+    return id == 85 || id == 101;
+}
+
 bool LevelViewer::inBatch2Water(float x, float y) const {
     for (const WaterRect& w : b2_.water)
         if (w.contains(x, y)) return true;
@@ -135,8 +142,9 @@ void LevelViewer::spawnBatch2() {
             }
         }
     }
-    if (!b.arts.empty())
-        if (auto it = level_.raw.find("Texture"); it != level_.raw.end()) b.images = loadPixelArtImages(*it);
+    // The level's pictures, for Pixel Art 6040 and the gizmos that show them (Animated Pixel Art 6044, Pixel Art Wall 6063):
+    // a level with only 6044 waterfalls had none loaded (placeholders).
+    if (auto it = level_.raw.find("Texture"); it != level_.raw.end() && it->is_array() && !it->empty()) b.images = loadPixelArtImages(*it);
     b.artTextures.assign(b.images.size(), nullptr);
 
     if (auto it = level_.raw.find("MapObject"); it != level_.raw.end() && it->is_array()) {
@@ -535,7 +543,9 @@ bool LevelViewer::drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy) {
     SDL_Rect src{0, 0, im.width, im.height};
     if (ce.frozen()) SDL_SetTextureColorMod(tex, 150, 200, 255);
     if (ce.flashing()) SDL_SetTextureAlphaMod(tex, 110);
-    drawTextureEx(renderer_, tex, &src, dst, ce.rotation(), (ce.flipX() ? SDL_FLIP_HORIZONTAL : 0) | (ce.flipY() ? SDL_FLIP_VERTICAL : 0));
+    // The placed flip (FlipH / FlipV): the picture fills the box, so mirroring it in place keeps the box.
+    drawTextureEx(renderer_, tex, &src, dst, ce.rotation(),
+                  (ce.flipX() != ce.artFlipH() ? SDL_FLIP_HORIZONTAL : 0) | (ce.flipY() != ce.artFlipV() ? SDL_FLIP_VERTICAL : 0));
     if (ce.frozen()) SDL_SetTextureColorMod(tex, 255, 255, 255);
     if (ce.flashing()) SDL_SetTextureAlphaMod(tex, 255);
     return true;
@@ -555,7 +565,7 @@ void LevelViewer::drawBatch2Front(int cx, int cy) {
             std::string text;  // "\n" in the file is a literal backslash-n (game/ui/LevelText.h); wrapped to the screen
             for (const std::string& l : wrapLevelText(speechFont_, unescapeLevelText(b2_.thanks), screenLayout().worldW - 32))
                 text += (text.empty() ? "" : "\n") + l;
-            drawLevelMessage(&b2_.thanks, unescapeLevelText(b2_.thanks), -1, -1, false);  // the shared message box (no tail)
+            drawLevelMessage(&b2_.thanks, unescapeLevelText(b2_.thanks), -1, -1, false, DialogueView::Kind::Princess, "Princess", false);  // the shared message box (no tail)
             (void)text;
         }
     }

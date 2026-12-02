@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "engine/assets/Level.h"
+#include "engine/assets/Sprite.h"
 
 // Ability cards as small cartridges (the stage-start lives screen inserts them one by one into a holder).
 // Interface agreed with the HUD session (per-style lives screen, 1.0 B2/B9): this file owns the card list, the per-stage data
@@ -29,6 +30,11 @@ CardKind kindOf(int bit);
 std::vector<Card> stageCards(const Level& level);
 std::vector<Card> cardsForFlags(int flags);
 
+// The improved (hi-res cartridge) card sheet: the first data folder whose Resources/Sprite/AbilityFlag.sprite has the 14 named
+// card animations (the Demo 2.1 sheet; the v7.8 / Classic 2019 one is 13 small static vignettes with no SuperJump and is NOT
+// used). False when no folder has it. The art stays in the data folders, never in git.
+bool loadImprovedSheet(const std::vector<std::string>& dataDirs, SpriteSheet& out);
+
 struct Size { int w, h; };
 Size cartridgeSize();  // 40 x 52 u
 
@@ -36,6 +42,12 @@ Size cartridgeSize();  // 40 x 52 u
 // calls it for the 36 x 36 u art area. Without it a plain glyph is drawn.
 using ArtDrawer = std::function<void(SDL_Renderer*, int bit, const SDL_Rect& dst)>;
 void setArtDrawer(ArtDrawer fn);
+
+// The improved card picture itself (one sprite frame of the improved sheet, drawn nearest-neighbour at `scale` px per sprite
+// pixel, centred in the 40 x 52 u cartridge cell whose top-left is x, y at UI scale `uiScale`). `turn` 0..1 picks the spin frame
+// (0 = face-on). Use this where the sheet is loaded; false when the sheet has no such card.
+bool drawImprovedCard(SDL_Renderer* r, SDL_Texture* tex, const SpriteSheet& sheet, const Card& c, int x, int y, float uiScale,
+                      float scale, float turn = 0.0f);
 
 // x, y = top-left of the 40 x 52 u card, in pixels.
 void drawCartridge(SDL_Renderer* r, const Card& c, int x, int y, float scale);

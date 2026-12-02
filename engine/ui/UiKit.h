@@ -76,6 +76,8 @@ public:
 
     const BitmapFont& font() const { return font_; }
     TextureCache& textures() const { return tex_; }
+    // HD skin (a style pack's UIElement@2x.png; the texture cache needs setHd(true)): panels draw from the @2x sheet, smoothly.
+    void setHd(bool on) { hd_ = on; }
 
     void panel(SDL_Renderer* r, UiRect rc, PanelStyle style, unsigned argb = 0xFFFFFFFF) const;
     void frame(SDL_Renderer* r, int index, int x, int y, unsigned argb = 0xFFFFFFFF) const;
@@ -92,6 +94,7 @@ public:
     void scrollbar(SDL_Renderer* r, UiRect area, int first, int visible, int total) const;
 
 private:
+    bool hd_ = false;
     void piece(SDL_Renderer* r, int index, int x, int y, int w, int h) const;
 
     TextureCache& tex_;

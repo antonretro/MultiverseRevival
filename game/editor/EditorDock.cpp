@@ -320,7 +320,16 @@ bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
             if (art >= 0 && viewer_.drawTile(static_cast<uint16_t>(art), x, y)) return true;
         }
     }
-    const bool drawn = drawIcon(e.icon, x, y, 16, off ? 90 : 255);
+    SDL_Texture* frameTex = nullptr;
+    SDL_Rect frameSrc{};
+    bool drawn = false;
+    if (e.type == 9500 && !off && viewer_.typeIconFrame(e.type, frameTex, frameSrc)) {  // Pumpkin Head: its own sprite (cell 173 is the Buzzy shell)
+        const SDL_Rect dst{x + (16 - frameSrc.w) / 2, y + (16 - frameSrc.h) / 2, frameSrc.w, frameSrc.h};
+        drawTexture(r_, frameTex, &frameSrc, &dst);
+        drawn = true;
+    } else {
+        drawn = drawIcon(e.icon, x, y, 16, off ? 90 : 255);
+    }
     if (off) fill(r_, {x, y, 16, 16}, L().bg, 0x90);  // greyed: not in the game yet
     else if (e.type >= 1000 && objectStatus(e.type) == ObjectStatus::Partial) fill(r_, {x, y + 13, 3, 3}, L().marker);  // partly built
     else if (unfinished(e.type)) fill(r_, {x, y + 13, 3, 3}, L().danger);  // unfinished, placeable for testing

@@ -70,6 +70,7 @@
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
 #include "game/screens/AppContext.h"
+#include "engine/assets/StyleCatalog.h"
 
 namespace mvr {
 
@@ -158,6 +159,7 @@ void AppContext::render(double alpha) {
         if (!thumbViewer) thumbViewer = std::make_unique<mvr::LevelViewer>(r, args.dataDirs, /*previewOnly=*/true);
         thumbs->work(*thumbViewer, 1);
     }
+    viewer.setClassicDialogue(config.classicMenus);  // Options > Menu look: Classic keeps the Beta 4 pixel message box
     window.beginWorld();
     current().drawWorld(alpha);  // the level (AppScreen default); Intro / Result: black; Editor: its own
     if (flags().attractFade)
@@ -199,6 +201,7 @@ void AppContext::render(double alpha) {
     if (kitDemo.active()) kitDemo.draw(r, skin);
     if (statsScreen.active()) {
         mvr::kit::setStyle(args.profileStyle.empty() ? viewer.styleName() : args.profileStyle, 0, config.uiAccent);
+        statsScreen.setHd(mvr::StyleCatalog::isHdStyle(viewer.dataDirs(), args.profileStyle.empty() ? viewer.styleName() : args.profileStyle));  // HD style: smooth art
         if (mvr::Window::hasBottomScreen()) statsScreen.drawTop(r, skin);  // 3DS: the bottom screen is drawn below
         else statsScreen.draw(r, skin);
     }

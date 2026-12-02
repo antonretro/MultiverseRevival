@@ -1,6 +1,7 @@
 #pragma once
 #include <SDL_rect.h>
 #include "game/profile/Stats.h"  // D3: lifetime counters bumped from play code
+#include <algorithm>
 #include <array>
 #include <set>
 #include <cmath>
@@ -51,6 +52,7 @@
 #include "game/states/StyleRules.h"
 #include "game/ui/Hud.h"
 #include "game/ui/StyleHud.h"
+#include "game/ui/DialogueBox.h"
 
 struct SDL_Renderer;
 struct SDL_Texture;
@@ -90,6 +92,7 @@ public:
     size_t levelCount() const { return levelFiles_.size(); }
     size_t currentLevel() const { return current_; }
     int lives() const { return lives_; }
+    bool infiniteLives() const { return infiniteLives_; }  // the stage's InitialLifeCount is -1: the lives screen draws an infinity mark
     // The level's display name for the editor and menus (title, else a clean file name; never a bare number). worldName() stays the file stem.
     std::string worldTitle() const;
     std::string worldName() const;  // shown on the stage intro card
@@ -281,10 +284,23 @@ public:
     void startPlaytest(float feetX = -1, float feetY = -1);  // from (feetX, feetY), else the start point
     // tests: free items standing in the level (placed in cells with no block), out and not yet collected
     int freeItemsInPlay() const;
+    float firstFreeItemX(int type, int fromTx = -1) const;  // tests: where a free item of a type (placed at tile fromTx) is now (-1 = none)
     // tests: a block hit from below (Message Blocks...), a Message Block's box, the death sequence
     void hitBlockForTests(int tx, int ty) { hitBlock(tx, ty); }
     bool messagePopupOpen() const;
+    // The in-level dialogue box (game/ui/DialogueBox.h): what shows this frame; the UI pass draws it and reports back how many
+    // pages it needs and how long the shown page is. advanceDialogue(): a click / tap (Jump / A press the same).
+    const DialogueView& dialogue() const { return dlg_; }
+    void setDialogueLayout(const DialogueLayout& l) { dlgPages_ = std::max(1, l.pages); dlgPageChars_ = l.pageChars; dlgPageText_ = l.pageText; }
+    void advanceDialogue() { dlgClick_ = true; }
+    bool dialogueBlocking() const;  // play waits for a press (a Message Block's or an NPC's text)
+    // Screenshots (--dialogue-shot): play from beside the first NPC / sign / Message Block that has text, and open it.
+    bool showFirstDialogueForShots();
+    // Options > Menu look: Classic draws the Beta 4 pixel box in the world pass (game/ui/MessageBox.h), closed by one press.
+    void setClassicDialogue(bool on) { classicDialogue_ = on; }
     void killForTests() { hurtPlayer(true); }
+    Player& playerForTests() { return player_; }
+    void setTileForTests(int tx, int ty, uint16_t id) { setTile(tx, ty, id); }
     int dyingTicksForTests() const { return dyingTicks_; }
     // Screenshot / test hook (ours): puts Mario straight into a power-up form (tests/powerup_snapshot.cpp).
     void giveForm(powerup::Form form);
@@ -323,6 +339,9 @@ public:
     static constexpr int kStageCount = 5;  // Main, Sub1..Sub4
     int stage() const { return stage_; }
     static std::string stageName(int stage) { return stage == 0 ? "Main" : "Sub" + std::to_string(stage); }
+    // True for the names levels use for the main stage: the editor writes "MainStage" (1,273 pipes / doors in the Discord archive), older
+    // levels and ours "Main"; also "Main Stage", "Mainstage", "Main_Stage" and stray spaces.
+    static bool isMainStageName(const std::string& name);
     bool stageExists(int stage) const;  // Main always; a sub-stage when the level has one by that name
     // Opens a stage for editing (a missing sub-stage is created blank). The open stage's edits are kept.
     void switchStage(int stage);
@@ -360,6 +379,7 @@ public:
     // Mario's pose now (plain sheets, no costume): animation name, frame shown, the animation's frame count and its delay.
     struct MarioPose { std::string anim; int frame = -1, slot = 0, frames = 0, delay = 0; };  // frame: sheet frame; slot: place in the animation
     MarioPose marioPose() const;
+    bool marioHasSwimFrames() const { return marioLook().animation("Swim") != nullptr; }  // tests: the sheet has swim frames
     std::string playerAnimName(const SpriteSheet& look) const;   // the animation Mario shows now (before any costume renaming)
     MarioPose poseFor(const SpriteSheet& look, const std::string& marioAnim, const std::string& sheetAnim) const;
     float marioMinRun() const { return marioMinRun_; }
@@ -636,9 +656,24 @@ private:
     int timePercent_ = 100;
     std::string clearedNext_;
     // The shared level message box (game/ui/MessageBox.h): which popup is showing and since when (pop-in).
-    void drawLevelMessage(const void* owner, const std::string& text, int sx, int sy, bool prompt);
+    void drawLevelMessage(const void* owner, const std::string& text, int sx, int sy, bool prompt,
+                          DialogueView::Kind kind = DialogueView::Kind::Message, std::string speaker = {}, bool blocking = true);
     void flushLevelMessage();  // draws the queued box on top of everything in the world pass
-    struct PendingMessage { bool on = false; const void* owner = nullptr; std::string text; int sx = -1, sy = -1; bool prompt = false; };
+    struct PendingMessage {
+        bool on = false; const void* owner = nullptr; std::string text; int sx = -1, sy = -1; bool prompt = false;
+        DialogueView::Kind kind = DialogueView::Kind::Message; std::string speaker; bool blocking = true;
+    };
+    DialogueView dlg_;                 // the box this frame (dialogue())
+    int dlgPage_ = 0;                  // the page shown
+    float dlgReveal_ = 0;              // characters typed on that page
+    int dlgPages_ = 1, dlgPageChars_ = 1 << 20;  // from the UI's layout (setDialogueLayout); until then nothing is fully typed
+    bool dlgClick_ = false;            // a click / tap since the last tick
+    std::string dlgPageText_;          // the shown page's characters (punctuation pauses)
+    int dlgWait_ = 0;                  // ticks until the next character
+    bool dlgReleased_ = false;         // Jump let go since the box opened (holding then types fast)
+    bool classicDialogue_ = false;
+    void tickDialogue();               // typewriter + the press: whole page, next page, close
+    void closeDialogue();
     PendingMessage pendingMsg_;
     const void* msgOwner_ = nullptr;
     uint64_t msgOpenTick_ = 0, msgSeenTick_ = 0;
@@ -655,7 +690,8 @@ private:
 
     // Blocks and items. Level "Item" entries sit inside blocks: Index = ty * width + tx.
     std::unordered_map<int, int> blockContents_;  // tile index -> item type (2001 coin, 2002 mushroom, …)
-    std::vector<std::pair<int, int>> looseItems_;  // Item-list entries in cells with no block: (tile index, type)
+    struct LooseItem { int index = 0, type = 0; bool still = false; };
+    std::vector<LooseItem> looseItems_;  // Item-list entries in cells with no block ("MVRStill": stays still, ours)
     void spawnLooseItems();                         // they stand in the level as free items (respawn / edits)
     Item::Kind itemKindFor(int itemType) const;     // the item a type gives (progressive ones by Mario's size)
     std::unordered_map<int, int> coinBrickHits_;  // multi-coin bricks: coins given so far
@@ -729,6 +765,7 @@ private:
         return WorldLerpScope(ox, oy);
     }
     float stageGravity_ = 0.33f;
+    bool waterTileAt(float x, float y) const;  // a placed Water tile (85 / 101) at this world point
     float waterSurfaceY_ = 1e9f;  // world y where the liquid layer's water starts (1e9 = no water)
     // Mario's animation counters (game/player/PlayerAnim.h): ticks since the animation group began (the original's
     // state age, reset on a state change), and the walk step counter that rises with speed.
@@ -870,6 +907,10 @@ private:
     bool wearableAbsorbHit();  // hurtPlayer hook after yoshiAbsorbHit: a ridden car / shoe or a worn helmet takes one hit
     bool wearingSpinyHelmet() const;  // a worn Spiny helmet lets Mario stomp Spiny enemies
     void drawBatch3(int cx, int cy);
+    void drawPlayerSprite(int cx, int cy, double alpha);
+    void drawWornHelmet(int cx, int cy);  // after the player sprite, only when it was drawn (not while blinking / hidden)
+    bool playerSpriteDrawn_ = false;
+    double helmetAtX_ = 0, helmetAtY_ = 0;  // the drawn frame's "Helmet" point (world px)
     void drawDarkness(int cx, int cy);  // Environment 1 / 6 (dark cave): dark layer with lit discs, play only (ours)
     // Last object batch (game/states/LevelViewerFinal.cpp): Vine item 2017, Sky Exit 1015, Frozen Ice 6036, Loop Resetter 6060.
     FinalObjectsState fin_;

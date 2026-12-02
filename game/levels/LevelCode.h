@@ -38,7 +38,10 @@ struct DecodedLevelCode {
 // File bytes of a .sfmb_map (as the writer produces them) -> code. Empty string when the bytes are not a readable level.
 std::string encodeLevelCode(const std::vector<uint8_t>& sfmbMapBytes, int version = kLatestLevelCodeVersion);
 // A level of any version (.map or .sfmb_map) -> code, through the level writer. False + error on a read problem.
-bool levelFileToCode(const std::string& path, std::string& code, std::string& error, int version = kLatestLevelCodeVersion);
+// creator: non-empty = the code says this Creator (the uploader's profile name: a level goes online under the player's
+// name, never one typed into the file such as "Nintendo"). The clear proof and the upload must pass the same one.
+bool levelFileToCode(const std::string& path, std::string& code, std::string& error, int version = kLatestLevelCodeVersion,
+                     const std::string& creator = {});
 
 DecodedLevelCode decodeLevelCode(std::string_view text);
 

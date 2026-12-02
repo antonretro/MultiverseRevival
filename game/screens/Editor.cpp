@@ -88,6 +88,14 @@ void Editor::update(const UiInput& in) {
         const size_t idx = a.editor->playLevelIndex();
         a.playFrom = AppContext::PlayFrom::Editor;  // Back goes to the editor
         a.transition(Fx::CircleClose, 30, [&, idx] { a.viewer.newGame(); a.startLevel(idx); });
+    } else if (act == mvr::Editor::Action::Exit && a.editor->takeGoHome()) {  // the title bar's Home: the title screen
+        a.editorToMyLevels = false;
+        a.fadeThrough([&] {
+            a.viewer.setPlaying(false);
+            a.openAttract();
+            a.title->showMenu();
+            a.screen = ScreenId::Title;
+        });
     } else if (act == mvr::Editor::Action::Exit && a.editorToMyLevels) {  // back to MY LEVELS, on the level just edited
         a.editorToMyLevels = false;
         const std::string edited = a.viewer.currentFile();

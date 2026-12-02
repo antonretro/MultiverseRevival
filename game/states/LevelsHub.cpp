@@ -1,5 +1,6 @@
 #include <thread>
 #include "game/states/LevelsHub.h"
+#include "game/profile/Profile.h"
 #include "game/profile/Stats.h"
 #include "engine/platform/Vfs.h"
 #include <SDL.h>
@@ -664,7 +665,12 @@ LevelsHub::Action LevelsHub::detailButton(int k) {
     if (const StageMeta* s = focusedStage()) {
         const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), *s));
         if (k == 0) return runAction(have ? "Play stage" : "Download & Play stage");
-        if (k == 1) return runAction("Like this stage");
+        if (k == 1) {
+            if (!listReadOnly()) return runAction("Like this stage");
+            if (sameCreator(playerName_, s->creator)) return runAction("These are mine: import");
+            if (!s->creator.empty()) return runAction("Search stages made by '" + s->creator + "'");
+            return Action::None;
+        }
         openDetail();
     }
     return Action::None;
@@ -736,7 +742,7 @@ void LevelsHub::openActions() {
     popMenu_.add("Copy level code");
     if (remote() && lv->source == LevelSource::Mine) {
         std::string code, err;
-        const bool cleared = store_ && levelFileToCode(lv->path, code, err) && store_->proof(levelCodeCrc(code)).has_value();
+        const bool cleared = store_ && levelFileToCode(lv->path, code, err, kLatestLevelCodeVersion, profile::uploadName()) && store_->proof(levelCodeCrc(code)).has_value();
         const auto rec = store_ ? store_->upload(fs::path(lv->path).filename().string()) : std::nullopt;
         popMenu_.add(cleared ? "Clear check (done, play again)" : "Clear check (unlocks upload)");
         popMenu_.add(!cleared ? "Upload online (clear it first)" : rec ? "Update online" : "Upload online");
@@ -1120,7 +1126,7 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
         closePopup();
         if (job_) { showToast("Please wait, still working..."); return true; }
         std::string code, error;
-        if (!store_ || !levelFileToCode(actionPath_, code, error)) { showToast(store_ ? error : "Online upload is not available here"); return true; }
+        if (!store_ || !levelFileToCode(actionPath_, code, error, kLatestLevelCodeVersion, profile::uploadName())) { showToast(store_ ? error : "Online upload is not available here"); return true; }
         uploadLabel_ = label;
         openUploadPopup(label == "Update online" ? "Updating" : "Uploading", "Sending your level to the server...", {"Hide"});
         const std::shared_ptr<OnlineLevelStore> store = store_;
@@ -1653,7 +1659,7 @@ void LevelsHub::layout(float W, float H, bool pixel) {
     float x = right;
     const bool source = tab_ == Tab::Online && neoarc_;
     const int order[4] = {kBarReset, kBarShare, kBarRandom, kBarSource};
-    const char* labels[4] = {"Reload", tab_ == Tab::Online && onNeoarc() ? "My levels" : "Codes", "Random", ""};
+    const char* labels[4] = {"Reload", tab_ == Tab::Online && onNeoarc() ? "My levels" : "Codes", "Random", ""};  // widths: "Reload" is wider
     barRects_[kBarSource] = {};
     for (int i = 0; i < (source ? 4 : 3); ++i) {
         float w = compact_ ? ib : kit::textW(labels[i], kBody, kit::Weight::Bold) + 12 + kBody * 1.15f + 2.7f;
@@ -1983,8 +1989,14 @@ void LevelsHub::drawDetailPanel(SDL_Renderer* r) {
         const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), *st));
         l0 = have ? "Play" : "Download";
         i0 = have ? Icon::Play : Icon::Cloud;
-        l1 = "Like";
-        i1 = Icon::Heart;
+        if (listReadOnly()) {  // Discord server: no likes here; mine -> import, else the creator's other levels
+            const bool mine = sameCreator(playerName_, st->creator);
+            l1 = mine ? "These are mine" : st->creator.empty() ? "" : "Creator";
+            i1 = mine ? Icon::Import : Icon::Search;
+        } else {
+            l1 = "Like";
+            i1 = Icon::Heart;
+        }
     } else {
         l2.clear();
     }
@@ -2256,7 +2268,8 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
         std::string hint = PadPrompts::active  // device-aware glyphs (pad parity 3/6)
                                ? Prompt::label(Prompt::Confirm) + " open   " + Prompt::label(Prompt::Alt) + " search   " + Prompt::label(Prompt::Alt2) +
                                      " filter   " + Prompt::tabs() + " tabs   " + Prompt::label(Prompt::Back) + " back"
-                               : std::string("Enter open   / search   F3 filter   Q/E tabs   Esc back");  // shortcuts of on-screen buttons
+                               : std::string("Enter open   / search   F3 filter   Q/E tabs   Esc back");
+        if (tab_ == Tab::Online && !PadPrompts::active) hint = "Enter open   / search   F3 filter   F5 reload   Q/E tabs";
         if (!compact_) kit::textMid(r, kit::fit(hint, 3.8f, maxW, kit::Weight::Bold), left, fcy, lh, 3.8f, L.textDim, kit::Align::Left, kit::Weight::Bold);
     }
 }

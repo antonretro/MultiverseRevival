@@ -73,4 +73,10 @@ Profile fromJson(const nlohmann::json& j);
 const Profile& current();
 void setCurrent(const Profile& p);  // sanitized first
 
+// The name a level goes online under: the profile's name, or "" while it is still the default "Player".
+inline std::string uploadName() {
+    const std::string& n = current().name;
+    return n == kDefaultName ? std::string() : n;
+}
+
 }  // namespace mvr::profile

@@ -20,6 +20,7 @@
 #include "game/editor/EditorLook.h"
 #include "game/player/Costume.h"
 #include "game/profile/Profile.h"
+#include "game/levels/DesignFingerprint.h"
 #include "engine/audio/Audio.h"
 #include "game/states/LevelViewer.h"
 
@@ -356,6 +357,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             ed.handleEvent(u);
         };
         key(ed, SDLK_n, KMOD_LCTRL);  // a fresh 16-page level: room to scroll, so the camera is not clamped below
+        if (ed.askOpen()) key(ed, SDLK_d);  // unsaved edits: "Don't save" (the prompt is checked below)
         const auto tilesBefore = viewer.level().tiles;
         key(ed, SDLK_a, KMOD_LCTRL);
         key(ed, SDLK_DELETE);
@@ -461,6 +463,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
 
         // --- play-test from START by default (Anthony), "Test from here" on request ---
         key(ed, SDLK_n, KMOD_LCTRL);  // fresh 16-page level, start point at the left
+        if (ed.askOpen()) key(ed, SDLK_d);
         for (int i = 0; i < 150; ++i) { ed.handleEvent(keyDown(SDLK_RIGHT)); ed.tick(); }
         {
             SDL_Event rel{};
@@ -840,6 +843,35 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         click(ed, sx(gx), sy(gy - 4), SDL_BUTTON_RIGHT);
         CHECK(press("ctx:props") && ed.dockLayout().visible(dock::Panel::Properties) && ed.findButton("prop:cat:Object", x, y),
               "Menu > Properties shows the enemy's settings");
+        {  // Flip upside down / left-right (Anthony): the row toggles the level's FlipV, the enemy draws flipped, its box stays
+            // addObject snaps an enemy to its tile (X = the tile's middle, Y = its bottom): find it where it was put.
+            const double ex = viewer.levelData()["Enemy"].back().value("X", 0.0), ey = viewer.levelData()["Enemy"].back().value("Y", 0.0);
+            auto placed = [&]() -> const nlohmann::json* {
+                for (const auto& o : viewer.levelData()["Enemy"])
+                    if (o.value("Type", 0) == 3001 && o.value("X", 0.0) == ex && o.value("Y", 0.0) == ey) return &o;
+                return nullptr;
+            };
+            auto live = [&]() -> const Enemy* {
+                for (const Enemy& e : viewer.enemies())
+                    if (e.type() == 3001 && std::abs(e.x() - ex) < 1 && std::abs(e.y() - ey) < 1) return &e;
+                return nullptr;
+            };
+            const float h0 = live() ? live()->height() : -1;
+            ed.renderUi();
+            const bool row = ed.findButton("prop:FlipV", x, y) && ed.findButton("prop:FlipH", x, y);
+            press("prop:FlipV");
+            viewer.objectsChanged();
+            const nlohmann::json* o = placed();
+            const Enemy* e = live();
+            if (!(row && o && o->value("FlipV", false) && e && e->artFlipV()))
+                std::printf("  flip: row %d placed %d FlipV %d live %d artFlipV %d\n", row, o != nullptr, o && o->value("FlipV", false),
+                            e != nullptr, e && e->artFlipV());
+            CHECK(row && o && o->value("FlipV", false) && e && e->artFlipV() && !e->artFlipH() && e->height() == h0,
+                  "An enemy's Flip upside down: saved as FlipV, drawn flipped, same box");
+            press("prop:FlipV");
+            viewer.objectsChanged();
+            CHECK(placed() && !placed()->value("FlipV", false) && live() && !live()->artFlipV(), "...and off again");
+        }
         ed.selectNone();
         CHECK(ed.findButton("rtab:5", x, y) || ed.findButton("rtab:4", x, y), "The ribbon lists the palette tabs");
         // Stage size from Home, the TEST flag (right-click clears it), zoom in from an off-step zoom.
@@ -1050,7 +1082,12 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         viewer.tick();
         keyEv(true);
         viewer.tick();
-        CHECK(!viewer.messagePopupOpen(), "...a fresh jump press closes it");
+        CHECK(viewer.messagePopupOpen() && viewer.dialogueBlocking(), "...a fresh press while it types shows the whole text (play still waits)");
+        keyEv(false);
+        viewer.tick();
+        keyEv(true);
+        viewer.tick();
+        CHECK(!viewer.messagePopupOpen(), "...the next fresh press closes it (D14 dialogue)");
         keyEv(false);
         viewer.tick();
         viewer.hitBlockForTests(tx, ty);
@@ -1083,6 +1120,31 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         viewer.stopPlaytest();
         viewer.setItemAt(fx, fy, 0);
         viewer.setItemAt(fx + 2, fy, 0);
+    }
+    {  // a free mushroom set to "Stays still" (MVRStill) does not walk in play; the default walks, as the original
+        const int fx = static_cast<int>(viewer.cameraX()) / 16 + 6, fy = 10;
+        for (int y = fy - 1; y <= fy; ++y) viewer.editTile(fx, y, 0);
+        viewer.editTile(fx, fy + 1, 121);  // something to stand on
+        viewer.setItemAt(fx, fy, 2002);
+        auto walked = [&](bool still) {
+            for (auto& o : viewer.levelData()["Item"])
+                if (o.value("Index", -1) == fy * viewer.level().widthTiles + fx) {
+                    if (still) o["MVRStill"] = true;
+                    else o.erase("MVRStill");
+                }
+            viewer.objectsChanged();
+            viewer.startPlaytest();
+            const float x0 = viewer.firstFreeItemX(2002, fx);
+            for (int i = 0; i < 60; ++i) viewer.tick();
+            const float x1 = viewer.firstFreeItemX(2002, fx);
+            std::printf("  free mushroom x %.1f -> %.1f (in play: %d)\n", x0, x1, viewer.freeItemsInPlay());
+            viewer.stopPlaytest();
+            return std::fabs(x1 - x0);
+        };
+        const float moves = walked(false), stays = walked(true);
+        std::printf("  free mushroom: moving one went %.1f px, still one %.1f px\n", moves, stays);
+        CHECK(moves > 4 && stays < 0.01f, "A free mushroom set to Stays still sits in place; the default walks");
+        viewer.setItemAt(fx, fy, 0);
     }
     {  // the START marker's Character row: the player's choice, never a level key
         std::string chosen = "Mario";
@@ -1174,13 +1236,81 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         ed.saveAsForTests("creator check");
         const bool theirs = !file.empty() && fs::path(file).parent_path() != saveDir;
         const nlohmann::json& after = viewer.levelData();
-        const std::string me = profile::current().name;
-        CHECK(after.value("Creator", std::string()) == (theirs ? me : std::string("Pixelcraftian")) &&
+        const std::string me = profile::uploadName();  // "" for the unnamed default
+        CHECK(after.value("Creator", std::string()) == me &&
                   (!theirs || (after.contains("MvrCopiedFrom") && after["MvrCopiedFrom"].value("creator", std::string()) == "Pixelcraftian")),
               "Saving someone else's level into MyLevels: the player is its Creator, the original's creator is in MvrCopiedFrom");
         viewer.levelData()["Creator"] = "";
         ed.saveAsForTests("creator check");
         CHECK(viewer.levelData().value("Creator", std::string()) == me, "A level without a creator is saved with the player's name");
+    }
+    {  // the title bar's Home: unsaved changes ask first (Esc cancels), a saved level goes straight to the title
+        int hx = 0, hy = 0;
+        CHECK(ed.findButton("home", hx, hy), "The title bar has a Home button where the M was");
+        viewer.editTile(static_cast<int>(viewer.cameraX()) / 16 + 4, 4, 1);  // an unsaved change
+        ed.markDirtyForTests();
+        click(ed, hx, hy);
+        const bool asked = ed.homeAskOpen();
+        key(ed, SDLK_ESCAPE);
+        CHECK(asked && !ed.homeAskOpen() && !ed.takeGoHome(), "Home with unsaved changes asks Save / Don't save / Cancel; Esc cancels");
+        viewer.editTile(static_cast<int>(viewer.cameraX()) / 16 + 4, 4, 0);
+    }
+    {  // every way out with unsaved edits asks first (Anthony lost edits): File > Exit, File > New; Esc cancels, Don't save leaves
+        ed.markDirtyForTests();
+        const bool exitAsks = press("menu:0") && press("item:exit") && ed.askOpen();
+        key(ed, SDLK_ESCAPE);
+        const bool cancelled = !ed.askOpen() && ed.hasUnsaved() && ed.tick() != Editor::Action::Exit;
+        CHECK(exitAsks && cancelled, "File > Exit with unsaved changes asks Save / Don't save / Cancel; Cancel stays");
+        const bool newAsks = press("menu:0") && press("item:new") && ed.askOpen();
+        key(ed, SDLK_ESCAPE);
+        CHECK(newAsks && !ed.askOpen() && ed.hasUnsaved(), "File > New with unsaved changes asks first");
+        press("menu:0");
+        press("item:exit");
+        key(ed, SDLK_d);  // Don't save
+        CHECK(!ed.hasUnsaved() && ed.tick() == Editor::Action::Exit, "Don't save leaves the editor");
+        ed.tick();
+        const fs::path autosave = saveDir / ".AutoSave" / (viewer.worldName() + ".sfmb_map");
+        CHECK(!fs::exists(autosave), "Don't save sets the auto-save aside (no restore offer next time)");
+        // Closing the window mid-test: the test ends, then the question (never a silent quit).
+        ed.markDirtyForTests();
+        key(ed, SDLK_F5);
+        const bool testing = ed.playtesting();
+        bool quit = false;
+        ed.askLeave([&] { quit = true; });
+        CHECK(testing && !ed.playtesting() && ed.askOpen() && !quit, "Closing the window during a play test ends it and asks Save changes");
+        key(ed, SDLK_ESCAPE);
+        // The classic layout asks too.
+        ed.setClassicLayout(true);
+        ed.tick();
+        ed.markDirtyForTests();
+        quit = false;
+        ed.askLeave([&] { quit = true; });
+        const bool classicAsks = ed.askOpen() && !quit;
+        ed.renderUi();
+        key(ed, SDLK_ESCAPE);
+        CHECK(classicAsks && !ed.askOpen() && !quit, "The classic layout asks Save changes too; Esc cancels");
+        ed.setClassicLayout(false);
+        ed.tick();
+    }
+    {  // Creator rules: an unnamed profile writes no "Player"; someone else's level already in MyLevels keeps its author
+        const profile::Profile real = profile::current();
+        profile::Profile unnamed = real;
+        unnamed.name = profile::kDefaultName;
+        profile::setCurrent(unnamed);
+        viewer.levelData()["Creator"] = "";
+        viewer.levelData().erase(design::kCopiedFromKey);
+        ed.saveAsForTests("creator unnamed");
+        CHECK(viewer.levelData().value("Creator", std::string()).empty(), "An unnamed profile saves no \"Player\" creator");
+        profile::Profile named = real;
+        named.name = "Tester";
+        profile::setCurrent(named);
+        viewer.levelData()["Creator"] = "Pixelcraftian";  // a level code / import: already in MyLevels
+        ed.saveAsForTests("creator unnamed");
+        const nlohmann::json& d = viewer.levelData();
+        CHECK(d.value("Creator", std::string()) == "Tester" && d.contains(design::kCopiedFromKey) &&
+                  d[design::kCopiedFromKey].value("creator", std::string()) == "Pixelcraftian",
+              "Someone else's level in MyLevels: the player is Creator, the author stays in MvrCopiedFrom");
+        profile::setCurrent(real);
     }
     {  // View > Theme: the docked editor's chrome takes the chosen look (it draws through the kit)
         const int was = edlook::index();
@@ -1451,6 +1581,39 @@ static void menuIconSheet(const UiSkin& skin, SDL_Renderer* r, const std::string
     SDL_DestroyTexture(target);
     screenLayout() = saved;
     std::printf("  shot %s/menu_icons_before_after.png\n", dir.c_str());
+}
+
+// MVR_EDITOR_SHOTS: File > Exit with unsaved edits: the "Save changes?" box (1920x1080).
+static void saveAskShot(Editor& ed, SDL_Renderer* r, const std::string& dir) {
+    constexpr int W = 1920, H = 1080;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) return;
+    const ScreenLayout saved = screenLayout();
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(W, H);
+    for (int i = 0; i < 3; ++i) ed.tick();
+    ed.markDirtyForTests();
+    int x = 0, y = 0;
+    if (ed.findButton("menu:0", x, y)) click(ed, x, y);
+    if (ed.findButton("item:exit", x, y)) click(ed, x, y);
+    const ScreenLayout& l = screenLayout();
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+    SDL_RenderClear(r);
+    SDL_RenderSetScale(r, static_cast<float>(l.worldPx), static_cast<float>(l.worldPx));
+    ed.renderWorld(1.0);
+    SDL_RenderSetScale(r, l.uiScale, l.uiScale);
+    ed.renderUi();
+    SDL_RenderSetScale(r, 1, 1);
+    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+    IMG_SavePNG(shot, (dir + "/save_changes_prompt.png").c_str());
+    SDL_FreeSurface(shot);
+    std::printf("  shot %s/save_changes_prompt.png (asking: %d)\n", dir.c_str(), ed.askOpen() ? 1 : 0);
+    key(ed, SDLK_ESCAPE);
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
+    ed.tick();
 }
 
 // MVR_EDITOR_SHOTS: the START marker selected with its Character list open (SMB, 1280x720).
@@ -1942,6 +2105,7 @@ int main(int argc, char** argv) {
             editorShots(ed, viewer, r, dir);
             menuIconSheet(skin, r, dir);
             characterListShot(ed, viewer, r, dir);
+            saveAskShot(ed, r, dir);
         }
     }
     fs::remove_all(saveDir);

@@ -4,6 +4,7 @@
 //   no data folders: %USERPROFILE%/Downloads/SFMB-DEMO2.1 and recovery/data/v5.22 (the in-game part FAILS, never skips, without data)
 #include <SDL.h>
 #include <SDL_image.h>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -323,6 +324,83 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             }
             CHECK(samePic && !pic.empty(), "frozen custom enemy: holds one picture while frozen");
             CHECK(carried, "frozen custom enemy: Mario stands on its top every tick");
+        }
+
+        // 7. Water (Anthony: "none of the themes' water works"). Every style: each underwater theme (whole stage water), a LiquidLayer 2
+        // level (water at the bottom), placed water tiles. Mario dropped in mid-stage must be in the water, sink slowly (vy <= 2), and a
+        // stroke must push him up.
+        {
+            struct Case { std::string style, theme, kind; bool water = false, slowSink = false, stroke = false, frames = false; float vy = 0; };
+            std::vector<Case> cases;
+            auto run = [&](Case& c, float x, float y) {
+                v.startPlaytest(x, y);
+                float maxVy = -99.0f;
+                for (int i = 0; i < 50; ++i) { v.tick(); maxVy = std::max(maxVy, v.playerVy()); }
+                c.water = v.playerInWater();
+                c.vy = maxVy;
+                c.slowSink = maxVy <= 2.05f;
+                // Strokes every 6 ticks (a fresh press each time) must carry him up: the swim the player does.
+                v.startPlaytest(x, y);
+                for (int i = 0; i < 6; ++i) v.tick();
+                const float y0 = v.playerY();
+                bool swimFrame = false;
+                for (int i = 0; i < 36; ++i) {
+                    PlayerInput in; in.jump = i % 6 == 0;
+                    v.setTestInput(in);
+                    v.tick();
+                    const std::string a = v.marioPose().anim;
+                    swimFrame |= a == "Swim" || a == "SwimIdle";
+                    if (i == 20 && c.kind == "water tiles" && (c.style == "SMB" || c.style == "SMW" || c.style == "NSMBU"))
+                        shot(r, target, v, shots, "water_" + c.style);
+                }
+                v.setTestInput({});
+                c.stroke = v.playerY() < y0 - 8.0f;
+                c.frames = swimFrame || !v.marioHasSwimFrames();
+            };
+            for (const std::string& st : v.catalog().styles()) {
+                for (const std::string& th : v.catalog().themes(st)) {
+                    v.newLevel("water");
+                    v.levelData()["GameTheme"] = st;
+                    std::string low = th;
+                    for (char& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                    if (low.find("underwater") == std::string::npos) continue;  // Underwater, CastleUnderWater, UnderwaterNight ... (not Waterfall)
+                    v.levelData()["Theme"] = th;
+                    v.applySettings();
+                    Case c{st, th, "underwater theme"};
+                    run(c, 120, 120);
+                    cases.push_back(c);
+                }
+                v.newLevel("water");
+                v.levelData()["GameTheme"] = st;
+                v.levelData()["LiquidLayer"] = 2;
+                v.levelData()["LiquidLayerHeight"] = 6;  // surface y = (H - 6) * 16 - 8
+                v.applySettings();
+                {
+                    // dig a pit under x 120..200 so the water there is deep
+                    for (int tx = 6; tx <= 12; ++tx) for (int ty = 13; ty < v.level().heightTiles; ++ty) v.editTile(tx, ty, 0);
+                    Case c{st, "(first)", "LiquidLayer 2"};
+                    run(c, 150, static_cast<float>((v.level().heightTiles - 2) * 16));
+                    cases.push_back(c);
+                }
+                v.newLevel("water");
+                v.levelData()["GameTheme"] = st;
+                v.applySettings();
+                {
+                    // a pool of water tiles standing on the ground (ground top y 208): surface row 8, body rows 9..12
+                    for (int tx = 6; tx <= 12; ++tx) { v.editTile(tx, 8, 85); for (int ty = 9; ty <= 12; ++ty) v.editTile(tx, ty, 101); }
+                    Case c{st, "(first)", "water tiles"};
+                    run(c, 150, 176.0f);
+                    cases.push_back(c);
+                }
+            }
+            int bad = 0;
+            for (const Case& c : cases) {
+                const bool ok = c.water && c.slowSink && c.stroke && c.frames;
+                if (!ok) { ++bad; std::printf("      water BAD: %-18s %-22s %-16s in %d sinkVy %.2f stroke %d frames %d\n", c.style.c_str(), c.theme.c_str(), c.kind.c_str(), c.water, c.vy, c.stroke, c.frames); }
+            }
+            const std::string m = "water: Mario swims (in water, sinks at most 2, strokes carry him up, swim frames) in " + std::to_string(cases.size() - bad) + " of " +
+                                  std::to_string(cases.size()) + " style / theme cases";
+            CHECK(bad == 0 && !cases.empty(), m.c_str());
         }
 
         // 4. Music: after the star the level's OWN track comes back, not the style's default theme track.

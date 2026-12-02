@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <future>
 #include <map>
@@ -10,6 +11,7 @@
 #include <string_view>
 #include <vector>
 #include <nlohmann/json.hpp>
+#include "engine/assets/Sprite.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
@@ -151,6 +153,18 @@ public:
     bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
     bool themeListView() const { return themeList_; }
     bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
+    void selectItemCellForTests(int cell) { selItemCell_ = cell; selected_ = {}; }
+    // The title bar's Home button (ours, replaces the red "M"): back to the title screen, after Save / Don't save /
+    // Cancel when there are unsaved changes. The app reads takeGoHome() with Action::Exit.
+    bool takeGoHome() { const bool h = goHome_; goHome_ = false; return h; }
+    bool homeAskOpen() const { return ask_.open; }
+    // Leaving the editor with unsaved edits (Anthony lost edits): "Save changes to <level>?" Save / Don't save / Cancel,
+    // for every way out (Exit, Home, Esc menu > Exit, File > Open / New, closing the window). The edits are also written
+    // to MyLevels/.AutoSave first. `then` runs after Save or Don't save; Cancel stays.
+    void askLeave(std::function<void()> then);
+    bool hasUnsaved() const { return dirty_; }
+    bool askOpen() const { return ask_.open; }
+    void markDirtyForTests() { dirty_ = true; }
     bool saveAsForTests(const std::string& name) { return saveTo(name); }  // tests: Save as, no prompt
     void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
     // The START marker's Character row (ours): the player's choice (GameConfig "Character", the same setting as Options >
@@ -384,6 +398,23 @@ private:
     std::function<std::string()> getCharacter_;
     std::function<void(const std::string&)> setCharacter_;
     std::string currentCharacter() const;
+    bool goHome_ = false;
+    struct Ask {  // the editor's question box (kit look): title, a line, buttons left to right; done(index); the last cancels
+        bool open = false;
+        std::string title, line;
+        std::vector<std::string> labels;
+        std::function<void(int)> done;
+    } ask_;
+    void pressHome();
+    void drawHomeAsk();
+    bool handleHomeAsk(const SDL_Event& e);
+    UiRect homeAskRect() const;
+    UiRect homeAskButton(int k) const;
+    void offerRestore();
+    std::filesystem::path autoSavePath() const;  // MyLevels/.AutoSave/<world>.sfmb_map  // Editor::open: an auto-save newer than the level's file -> "Restore unsaved changes?"
+    nlohmann::json* itemEntry(int cell);          // the Item-list entry in a cell (EditorRibbon.cpp)
+    bool freeItemCell(int cell) const;  // the cell has no block: its item stands free
+    static UiRect itemMoveRect(UiRect rc, int k);  // the Movement row's Moves (0) / Stays still (1) buttons
     // View > Theme in the kit look (the docked editor draws through kit::look()): the chosen EditorLook becomes the
     // kit's base while the editor draws; the game's own look comes back when the editor closes.
     int kitLook_ = -1;
@@ -620,6 +651,8 @@ private:
     std::map<int, int> variant_;  // chosen variant per palette button (key tab*10000 + panel*100 + button)
     // DesignPalette.png of the open style (style folder, BaseTheme, then Resources/Sprite; docs/editor.md)
     std::unique_ptr<TextureCache> paletteTex_;
+    SpriteSheet abilitySheet_;      // the improved ability-card sheet (abilities::loadImprovedSheet), loaded on first use
+    bool abilitySheetTried_ = false;
     std::string paletteKey_;
 
     // canvas state

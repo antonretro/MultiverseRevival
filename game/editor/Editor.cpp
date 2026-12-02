@@ -1,6 +1,7 @@
 #include "engine/core/Prof.h"
 #include "game/editor/Editor.h"
 #include "engine/assets/AbilityFlag.h"
+#include "game/abilities/AbilityCards.h"
 #include "game/player/Character.h"
 #include "game/profile/AvatarPresets.h"
 #include "game/profile/Stats.h"
@@ -212,6 +213,7 @@ void Editor::open() {
     scrollX_ = scrollY_ = 0;
     viewer_.setHidden(hideTiles_, hideObjects_);
     toast("Editing: " + viewer_.worldTitle());
+    offerRestore();
 }
 
 void Editor::toast(std::string text) {
@@ -463,8 +465,14 @@ bool Editor::saveTo(const std::string& name) {
         nlohmann::json& d = viewer_.levelData();
         const std::string file = viewer_.currentFile();
         const bool theirs = !file.empty() && fs::path(file).parent_path() != fs::path(saveDir_);
-        if (theirs && !design::isCopy(d)) design::markCopy(d, file, d);
-        if (theirs || d.value("Creator", std::string()).empty()) d["Creator"] = profile::current().name;
+        // A level made by someone else that is already in MyLevels (a level code, an import) keeps its author as the
+        // remix credit too: any other creator than the player (or the unnamed default) marks it a copy first.
+        const std::string me = profile::current().name, was = d.value("Creator", std::string());
+        const bool named = me != profile::kDefaultName;
+        const bool otherAuthor = !was.empty() && was != me && was != profile::kDefaultName;
+        if ((theirs || otherAuthor) && !design::isCopy(d)) design::markCopy(d, file.empty() ? viewer_.worldName() : file, d);
+        if (named) d["Creator"] = me;  // the player (Anthony: "creator should always say your player name"); no "Player"
+        else if (otherAuthor) d["Creator"] = "";  // an unnamed profile never passes someone else's level off as theirs
         viewer_.saveLevelAs(out.string());
         if (isNew) stats::bump(stats::StagesMade);
         viewer_.setCurrentFile(viewer_.addLevelFile(out.string()));
@@ -551,9 +559,9 @@ void Editor::copyLevelCode() {
 // Upload the open level to the online server. The hook starts the upload on a worker thread and returns at once.
 void Editor::uploadLevelCode() {
     if (!uploadHook_) { toast("Online upload is not available here"); return; }
-    // A level without a creator goes up under the player's profile name (ours, 1.0 Beta 4); a name typed in the level stays.
-    if (nlohmann::json& d = viewer_.levelData(); d.value("Creator", std::string()).empty() && profile::current().name != profile::kDefaultName)
-        d["Creator"] = profile::current().name;
+    // A level always goes up under the player's profile name (a level online showed "Nintendo" from the file); an
+    // unnamed profile ("Player") sends none.
+    if (profile::current().name != profile::kDefaultName) viewer_.levelData()["Creator"] = profile::current().name;
     const fs::path tmp = fs::temp_directory_path() / "mvr_levelcode_up.sfmb_map";
     std::string code, error;
     bool ok = false;
@@ -702,7 +710,7 @@ void Editor::switchStage(int stage) {
 }
 
 void Editor::command(const std::string& id) {
-    if (id == "new") newLevel();
+    if (id == "new") askLeave([this] { newLevel(); });
     else if (id == "open") {
         std::vector<std::string> labels;
         for (size_t i = 0; i < viewer_.levelCount(); ++i) labels.push_back(std::to_string(i + 1) + ". " + viewer_.levelLabel(i));
@@ -737,7 +745,7 @@ void Editor::command(const std::string& id) {
     else if (id == "inputs") showInputs_ = !showInputs_;
     else if (id == "trail") showTrail_ = !showTrail_;
     else if (id == "boundary") showBoundary_ = !showBoundary_;
-    else if (id == "exit") exit_ = true;
+    else if (id == "exit") askLeave([this] { exit_ = true; });
     else if (id == "modern") setClassicLayout(false);
     else if (id == "select") tool_ = Tool::Select;
     else if (id == "erase") tool_ = Tool::Erase;
@@ -1449,10 +1457,21 @@ std::vector<std::string> Editor::stageNameChoices() const {
     return out;
 }
 
+bool enemyKind(int type, Enemy::Kind& kind);  // LevelViewer.cpp: the enemies the Enemy class draws
+
 std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     const int type = o.value("Type", 0);
     std::vector<Field> f;
     auto add = [&](Field x) { if (x.label.empty()) x.label = x.key; f.push_back(std::move(x)); };
+    // Flip (Anthony: "a setting to flip enemies upside down... in the properties"): every enemy (custom ones too), Pixel
+    // Art, Animated Pixel Art and the Pixel Art Wall. The original's own keys (PixelArt reads FlipH / FlipV, decomp [C]).
+    // Shown only where the drawing follows it so far: the enemies the Enemy class draws, the Custom Enemy and the pixel art.
+    Enemy::Kind flipKind;
+    const bool flips = enemyKind(type, flipKind) || type == 3068 || type == 6040 || type == 6044 || type == 6063;
+    if (flips) {
+        add({"FlipV", "Flip upside down", Field::Bool});
+        add({"FlipH", "Flip left/right", Field::Bool});
+    }
     if (type == 1001 || type == 1009 || type == 1010) {
         add({"Length", "", Field::Int, {}, {}, 1, 1, 64});
         add({"Direction", "", Field::Enum, kPipeDirs, kPipeDirValues});
@@ -1587,6 +1606,8 @@ std::string Editor::currentCharacter() const {
 }
 
 std::string Editor::fieldValue(const Field& f, const json& data) const {
+    if (f.key == "Creator" && profile::current().name != profile::kDefaultName)
+        return profile::current().name;  // set from the profile on every save (read-only)
     if (f.key == "MVRCharacter") {  // the player's choice, not a level key
         const std::string cur = currentCharacter();
         for (const std::string& o : f.options)
@@ -1655,6 +1676,7 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
 }
 
 void Editor::editField(const Field& f, json* data, std::function<void(const std::string&)> changed) {
+    if (f.key == "Creator") { toast("Creator is your profile name (set when you save)"); return; }
     const std::string key = f.key;
     prompt(f.label, fieldValue(f, *data), [this, data, key, changed](const std::string& text) {
         pushUndo();
@@ -2181,6 +2203,7 @@ void Editor::handleEvent(const SDL_Event& event) {
         if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) { e.button.x -= s.menuX; e.button.y -= s.menuY; }
     }
     if (fx_.blocksInput() && (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN)) return;  // covered by a fade
+    if (ask_.open && !modern()) { handleHomeAsk(e); return; }  // the classic layout asks in the same box
     const SDL_Keycode key = e.type == SDL_KEYDOWN ? e.key.keysym.sym : 0;
     const bool ctrl = (SDL_GetModState() & KMOD_CTRL) != 0, shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
 
@@ -2259,9 +2282,14 @@ void Editor::handleEvent(const SDL_Event& event) {
             else if (key == SDLK_RETURN || key == SDLK_z || key == SDLK_SPACE) in.confirm = true;
             else if (key == SDLK_ESCAPE || key == SDLK_x) in.cancel = true;
             switch (openList_.update(in)) {
-                case StageSelectScreen::Action::Play:
-                    viewer_.openLevel(static_cast<size_t>(openList_.selected()));
-                    open();
+                case StageSelectScreen::Action::Play: {
+                    const size_t pickIndex = static_cast<size_t>(openList_.selected());
+                    mode_ = Mode::Edit;
+                    askLeave([this, pickIndex] {
+                        viewer_.openLevel(pickIndex);
+                        open();
+                    });
+                }
                     break;
                 case StageSelectScreen::Action::Back: mode_ = Mode::Edit; break;
                 default: break;
@@ -3428,7 +3456,17 @@ void Editor::drawPanel(const char* title, const std::vector<Field>& fields, cons
         if (y + kRow > rc.y + rc.h) break;
         const bool f = static_cast<int>(i) == focus;
         if (f) fillRect(r_, {rc.x + 3, y - 1, rc.w - 6, kRow}, L().hover);
-        skin_.text(r_, fields[i].label, rc.x + 6, y, f ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
+        int labelX = rc.x + 6;
+        if (fields[i].kind == Field::Bit && !fields[i].values.empty()) {  // ability row: the improved card (face-on frame) as an icon
+            if (!abilitySheetTried_) { abilitySheetTried_ = true; abilities::loadImprovedSheet(viewer_.dataDirs(), abilitySheet_); }
+            if (paletteTex_ && !abilitySheet_.frames.empty())
+                if (SDL_Texture* t = paletteTex_->get(abilitySheet_.image)) {
+                    const int ih = kRow - 1, iw = std::max(1, ih * 34 / 42);
+                    abilities::Card card{fields[i].values[0], abilities::kindOf(fields[i].values[0]), fields[i].label};
+                    if (abilities::drawImprovedCard(r_, t, abilitySheet_, card, rc.x + 4, y - 1, static_cast<float>(iw) / 40.0f, static_cast<float>(ih) / 42.0f)) labelX += iw + 4;
+                }
+        }
+        skin_.text(r_, fields[i].label, labelX, y, f ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
         std::string v = fieldValue(fields[i], data);
         if (v.size() > 18) v = v.substr(0, 17) + "~";
         if ((fields[i].kind != Field::Text && fields[i].kind != Field::Music) || !fields[i].options.empty()) v = "< " + v + " >";
@@ -3447,6 +3485,10 @@ void Editor::renderWorld(double alpha) {
 
 void Editor::renderUi() {
     drawUi();
+    if (ask_.open && !modern()) {  // the classic layout: the question box over the game-style UI
+        kit::setMinTextScale(0);
+        drawHomeAsk();
+    }
     if (fx_.active()) fx_.draw(r_, uiW(), uiH());
 }
 
@@ -3458,6 +3500,8 @@ void Editor::drawUi() {
     } textFloor(modern() ? screenLayout().editorTextScale : 0.0f);
     if (mode_ == Mode::Playtest) {
         viewer_.renderHud();
+        if (viewer_.dialogue().on)  // the dialogue box (D14, kit), as in the game
+            viewer_.setDialogueLayout(drawDialogue(r_, skin_, viewer_.dialogue(), anim::reduceMotion()));
         if (showInputs_) drawInputs();
         const std::string back = PadPrompts::active ? std::string(padButtonLabel(PadButton::Start, PadPrompts::style)) + ": back to editor"
                                                     : "F5 / Esc: back to editor";

@@ -250,6 +250,7 @@ add_library(mvr_game STATIC
     game/ui/MenuPane.cpp
     game/ui/LevelText.cpp
     game/ui/MessageBox.cpp
+    game/ui/DialogueBox.cpp
     game/ui/OnScreenKeyboard.cpp
     game/ui/SceneTransition.cpp
 )
@@ -687,6 +688,18 @@ if(MINGW)
     target_link_options(mvr_audio_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Nothing that comes out of a block shows under it (every block content, ? block and brick, bump included):
+# Every pipe with a destination can be entered: build/mvr_pipe_entry_test <data folders> --file <level>
+add_executable(mvr_pipe_entry_test tests/pipe_entry_test.cpp)
+target_link_libraries(mvr_pipe_entry_test PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_pipe_entry_test PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Mario never starts inside solid tiles: build/mvr_spawn_tests <game data folder> [more folders]
+add_executable(mvr_spawn_tests tests/spawn_test.cpp)
+target_link_libraries(mvr_spawn_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_spawn_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # build/mvr_emerge_clip_tests <game data folder> [more folders]
 add_executable(mvr_emerge_clip_tests tests/emerge_clip_test.cpp)
 target_link_libraries(mvr_emerge_clip_tests PRIVATE mvr_game SDL2::SDL2main)

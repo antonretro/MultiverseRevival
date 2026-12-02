@@ -6,10 +6,12 @@
 #include <SDL_image.h>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 #include "engine/audio/NoteSynth.h"
 #include "game/objects/NoteBlock.h"
+#include "engine/audio/Audio.h"
 #include "game/states/LevelViewer.h"
 
 using namespace mvr;
@@ -223,6 +225,64 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.startPlaytest(168, 120);
         for (int i = 0; i < 60; ++i) v.tick();
         CHECK(!v.notes().log.empty() && v.notes().log[0].kind == NoteKind::Marimba && v.notes().log[0].program == note::kMarimba, "Marimba Block: always the Marimba, the Tuner does not change it");
+
+        // Every style (Anthony: "the right sounds in all the themes, and they work correctly"): Note 4, Music 168, Marimba 256,
+        // on land and under water. Landing hits it and bounces Mario 40+ px, a jump from below hits it, the Note Block's
+        // "HitBlock" is found in the style's sound folders, and a Music / Marimba note renders through the style's SoundFont.
+        {
+            int runs = 0, bad = 0;
+            for (const std::string& st : v.catalog().styles()) {
+                for (int water = 0; water < 2; ++water) {
+                    for (int id : {4, 168, 256}) {
+                        auto setup = [&](const char* name) {
+                            v.newLevel(name);
+                            v.levelData()["GameTheme"] = st;
+                            if (water) { v.levelData()["LiquidLayer"] = 2; v.levelData()["LiquidLayerHeight"] = v.level().heightTiles - 2; }
+                            v.applySettings();
+                        };
+                        ++runs;
+                        setup("noteland");
+                        v.editTile(10, 11, static_cast<uint16_t>(id));
+                        v.startPlaytest(168, 120);
+                        const float minY = minYAfter(v, 150, 60);
+                        bool landed = false;
+                        for (const NoteState::Hit& h : v.notes().log) landed = landed || (h.dir == 1 && h.tx == 10 && h.ty == 11);
+                        const bool bounced = minY < 176 - (water ? 8 : 40);
+
+                        setup("notebelow");
+                        v.editTile(10, 10, static_cast<uint16_t>(id));  // underside at y = 176
+                        v.startPlaytest(168, 208);
+                        for (int i = 0; i < 5; ++i) v.tick();
+                        bool below = false;
+                        for (int t = 0; t < 4 && !below; ++t) {
+                            key(v, SDLK_z, true);
+                            for (int i = 0; i < 25; ++i) v.tick();
+                            key(v, SDLK_z, false);
+                            for (int i = 0; i < 25; ++i) v.tick();
+                            for (const NoteState::Hit& h : v.notes().log) below = below || (h.dir == -1 && h.tx == 10 && h.ty == 10);
+                        }
+
+                        bool sound = false;
+                        if (id == 4) sound = !Audio::get().sePath("HitBlock").empty();
+                        else {
+                            bool sf = false;
+                            const std::vector<int16_t> pcm = Audio::get().notePcm(id == 256 ? note::kMarimba : 0, 60, 500, 100, &sf);
+                            int peak = 0;
+                            for (int16_t x : pcm) peak = std::max(peak, std::abs(static_cast<int>(x)));
+                            sound = sf && peak > 200;
+                        }
+                        if (!(landed && bounced && below && sound)) {
+                            ++bad;
+                            std::printf("      note BAD: %-14s %-5s tile %3d landed %d bounced %d (minY %.0f) below %d sound %d\n", st.c_str(),
+                                        water ? "water" : "land", id, landed, bounced, minY, below, sound);
+                        }
+                    }
+                }
+            }
+            const std::string m = "note blocks: land / bounce / hit from below / own sound in " + std::to_string(runs - bad) + " of " +
+                                  std::to_string(runs) + " style x land/water x tile cases";
+            CHECK(bad == 0 && runs > 0, m.c_str());
+        }
 
         // Plain tiles do nothing.
         v.newLevel("noteplain");

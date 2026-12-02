@@ -23,8 +23,9 @@ public:
     bool upload(const UploadRequest& req, UploadResult& out) override;
     bool findByCode(const std::string& code, StageMeta& out, std::string& error) override;
 
-    // The profile icon every upload carries (empty = none); call again when the profile changes. Thread-safe.
-    void setCreator(std::string iconData, uint32_t bg);
+    // The profile icon and name every upload carries (empty = none); call again when the profile changes. Thread-safe.
+    // The name goes as "player_name": the server uses it when the file's Creator fails its name rules.
+    void setCreator(std::string iconData, uint32_t bg, std::string playerName = {});
     // Points the service at another server (Options > Server). Thread-safe; later requests use it.
     void setBase(std::string baseUrl);
     std::string base() const;
@@ -40,7 +41,7 @@ private:
     std::string base_, key_;
     int timeoutMs_;
     mutable std::mutex creatorMu_;
-    std::string creatorIcon_;
+    std::string creatorIcon_, playerName_;
     uint32_t creatorBg_ = 0;
 };
 

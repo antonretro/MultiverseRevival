@@ -9,6 +9,12 @@
   approve ID              show it in the public list (clears its reports)
   hide ID / unhide ID     hide it (owner cannot update it) / back to approved
   remove ID               take it down for good (code and id answer "level not available")
+  set-creator ID NAME     change the creator shown for a level (e.g. a file that said "Nintendo"); NAME must pass the name rules
+                          except impersonation (admin only: "AntonRetro" is allowed here)
+  reserve-owner NAME UPLOADER_ID   only that uploader may publish as NAME (e.g. AntonRetro); everyone else gets their player name
+                          or "Player". UPLOADER_ID: `show ID` / `list` on one of their uploads, or on their PC in the game folder:
+                          python -c "import hashlib,json;print(hashlib.sha256(json.load(open('config.json'))['DeviceKey'].encode()).hexdigest()[:16])"
+  unreserve-owner NAME / reserved   remove one / list them
   versions ID             version history;  rollback ID VERSION  puts an old version back (goes to pending)
   ban-ip IP / unban-ip IP / ban-creator NAME / unban-creator NAME
   export FILE.json[.gz] [--with-keys] [--all]    dump every approved level (+ preview, icon, proof) for another server
@@ -102,6 +108,7 @@ elif cmd == "show":
     if not rows:
         print("no such level"); sys.exit(1)
     print(row(rows[0]))
+    print(f"  uploader id: {rows[0].get('uploader_id') or '- (uploaded before uploader ids were kept, or no device key)'}")
     for v in s.versions(lid):
         print(f"  version {v['version']} at {time.strftime('%Y-%m-%d %H:%M', time.localtime(v['updated'] or 0))}")
     for r in s.report_rows(lid):
@@ -112,6 +119,35 @@ elif cmd in ("approve", "hide", "unhide", "remove"):
     ok = s.set_status(lid, status, clear_reports=cmd in ("approve", "unhide"))
     print("done" if ok else "no such level")
     sys.exit(0 if ok else 1)
+elif cmd == "set-creator":
+    from mvr_server import names
+    if len(rest) < 2 or not rest[0].isdigit():
+        print('usage: set-creator ID "NAME"'); sys.exit(2)
+    name = " ".join(rest[1:])
+    ok_name, why = names.check(name, allow_impersonation=True)
+    if not ok_name:
+        print(f"that name fails the name rules ({why})"); sys.exit(2)
+    ok = s.set_creator(int(rest[0]), name.strip())
+    print("done" if ok else "no such level")
+    sys.exit(0 if ok else 1)
+elif cmd in ("reserve-owner", "unreserve-owner", "reserved"):
+    from mvr_server import names
+    if cmd == "reserved":
+        for r in s.reserved_rows():
+            print(f"{r['name']!r} -> uploader {r['uploader_id']}")
+        sys.exit(0)
+    if not rest or (cmd == "reserve-owner" and len(rest) < 2):
+        print("usage: reserve-owner NAME UPLOADER_ID  |  unreserve-owner NAME"); sys.exit(2)
+    if cmd == "unreserve-owner":
+        print("done" if s.unreserve_owner(names.normalise(" ".join(rest))) else "not reserved")
+        sys.exit(0)
+    name, uid = " ".join(rest[:-1]), rest[-1].lower()
+    if not (len(uid) == 16 and all(c in "0123456789abcdef" for c in uid)):
+        print("UPLOADER_ID is 16 hex digits"); sys.exit(2)
+    if not names.check(name, allow_impersonation=True)[0]:
+        print("that name fails the name rules"); sys.exit(2)
+    s.reserve_owner(name.strip(), uid, names.normalise(name.strip()))
+    print(f"done: only uploader {uid} may publish as {name.strip()!r}")
 elif cmd == "versions":
     for v in s.versions(need_id()):
         print(f"version {v['version']} clear={(v['clear_ms'] or 0) / 1000:.1f}s")

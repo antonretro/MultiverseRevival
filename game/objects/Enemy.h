@@ -106,8 +106,14 @@ public:
     int surfaceDirection() const { return crawler_.direction; }
     bool flipX() const;
     bool flipY() const { return state_ == State::KnockedAway; }
+    // Placed flip (the level's "FlipH" / "FlipV", the keys the original gives Pixel Art; ours on enemies, Anthony: "a
+    // setting to flip enemies upside down"): only the drawing is mirrored, around the enemy's box; the box never changes.
+    void setArtFlip(bool h, bool v) { artFlipH_ = h; artFlipV_ = v; }
+    bool artFlipH() const { return artFlipH_; }
+    bool artFlipV() const { return artFlipV_; }
 
 private:
+    bool artFlipH_ = false, artFlipV_ = false;
     void moveX(const CollisionFn& c);
     void moveY(const CollisionFn& c);
     bool groundAhead(const CollisionFn& c) const;

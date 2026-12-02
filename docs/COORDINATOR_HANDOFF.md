@@ -2,6 +2,18 @@
 
 The old coordinator session reached about 700k tokens of context, so this file holds everything a fresh coordinator needs.
 
+## RESTART RESUME LIST 3 (2026-12-01 ~20:30; supersedes the lists below)
+Play copy = ship 55 (20:00), feature = fb9c4ef, tag ship-55. Pagefile hit 33 GB -> C: 2 GB -> restart.
+**Rules (Anthony):** max 4 active workers + coordinator; ONE build at a time (lock slot B off); write a batch of changes, then one build;
+bundle 3-5 green branches per ship; workers don't build when C: is tight: the ship builds their branches in C:\mvr\ship;
+push after every step; shots for his phone in C:\mvr\shots\<ship>\ (hidden, --pad-script shot / --intro / --hidden); never run exes from
+C:\mvr\ship\build while a ship runs; packaging / staging on E:. Wonder + SM64 = Experimental (post-1.0, own tab in the style picker).
+**Ship 56 queue:** lives-title c7c209f (intro uses the style's own heroes, HD), 3ds-beta5 2548078 (PC side: make_release add-on list fix,
+stylus Window::toUi), d7-flip 80feecd (dup of fb9c4ef), + whatever of these is green: design-pass-3 (+ Experimental tab, uses
+wonder-grassland-b5 styleExperimental()), controller pad-walk fix + prompts, QA archive panorama compare.
+**1.0 areas (slots):** platforms (3DS CIA + Azahar retest + release on E: -> Wii -> Android / Wii U), controller, design (design-pass-3 ->
+Profile hub follow-ups -> ability cards), bugs (QA -> HD art -> note blocks done). Don't call it 1.0 until all green.
+
 ## RESTART RESUME LIST 2 (2026-12-01 ~17:00; supersedes the 15:45 list below)
 Play copy = ship 48 (batch 14, 16:13). Feature = 23c320e+ (batch 14 + ship.ps1 compares with origin's tip).
 **Ship next, in order** (C:\mvr\ship, reset ObjectStatus.cpp / objects.js, checkout --detach, tools\ship.ps1 -NoBackup):

@@ -302,7 +302,7 @@ bool loadMeta(LevelInfo& lv) {
         const Level level = loadLevel(lv.path);
         lv.title = level.title;
         lv.creator = level.creator;
-        if (lv.creator.empty()) lv.creator = creditedCreator(lv.path);  // a level from neoarc's server: its forum author
+        if (std::string c = creditedCreator(lv.path); !c.empty()) lv.creator = c;  // from the Discord server: credit its forum author
         lv.style = level.gameTheme.empty() ? "SMB" : level.gameTheme;  // the viewer's default style
         lv.theme = level.theme;
         lv.pagesW = level.widthTiles / Level::kPageTiles;
@@ -480,7 +480,7 @@ FileResult copyForEditing(const std::string& src, const std::string& myDir, cons
         if (auto& m = lv.raw[design::kCopiedFromKey]; m.is_object() && m.value("title", std::string()).empty())
             m["title"] = fs::path(src).stem().string();  // a level without a Title: credit it by its file name
         // The copy is the player's: its Creator is the player (the original's is kept in the MvrCopiedFrom credit).
-        lv.raw["Creator"] = profile::current().name;
+        lv.raw["Creator"] = profile::current().name != profile::kDefaultName ? profile::current().name : std::string();
         std::error_code ec;
         fs::create_directories(myDir, ec);
         r.path = copyLevelPath(myDir, sanitizeLevelName(fs::path(src).stem().string()), ".sfmb_map");
