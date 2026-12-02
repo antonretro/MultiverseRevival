@@ -389,8 +389,8 @@ void AppContext::openProfile(int tab) {  // the default face follows Options > C
 void AppContext::openStats() { openProfile(ProfileHub::kStats); }
 
 void AppContext::applyWindow() {
-    mvr::screenLayout().uiSize = config.uiSize;
-    mvr::kit::setUiSize(config.uiSize);  // the kit menus follow Options > UI size too (they used a fixed 240-unit canvas)
+    mvr::screenLayout().uiPercent = config.uiScalePercent;  // Options > UI size (%): HUD / pixel menus
+    mvr::kit::setUiPercent(config.uiScalePercent);           // ...and the kit menus, live while the slider moves
     mvr::screenLayout().viewMode = config.viewMode;  // Options > View (Original / Fill / Large)
     window.setHdWorld(config.hdTextures);  // Options > HD textures: 2x world target + @2x pictures
     editor->setReduceMotion(config.reduceMotion);  // Options > Reduce motion: no editor style-switch sweep

@@ -158,8 +158,8 @@ OptionsScreen::OptionsScreen() {
 
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
-    case kBGM: case kSE: return Kind::Slider;
-    case kZoom: case kUiSize: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kUiTheme: case kLanguage: case kShake: case kDialogue: return Kind::Choice;
+    case kBGM: case kSE: case kUiSize: return Kind::Slider;
+    case kZoom: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kUiTheme: case kLanguage: case kShake: case kDialogue: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
     default: return Kind::Switch;
@@ -186,6 +186,14 @@ std::string OptionsScreen::valueText(int item) const {
     return valueTextOf(config, item);
 }
 
+int& OptionsScreen::sliderValue(int item) {
+    return item == kUiSize ? config.uiScalePercent : item == kBGM ? config.volumeBGM : config.volumeSE;
+}
+void OptionsScreen::sliderRange(int item, int& lo, int& hi, int& step) {
+    if (item == kUiSize) { lo = ScreenLayout::kUiPercentMin; hi = ScreenLayout::kUiPercentMax; step = ScreenLayout::kUiPercentStep; }
+    else { lo = 0; hi = 100; step = kStep; }
+}
+
 std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     switch (item) {
     case kBGM: return std::to_string(c.volumeBGM);
@@ -195,7 +203,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kFullscreen: return c.stereo3d ? "On" : "Off";
 #else
     case kZoom: return std::to_string(c.zoom) + "x";
-    case kUiSize: return c.uiSize == 1 ? "Large" : c.uiSize == 2 ? "Small" : "Normal";
+    case kUiSize: return std::to_string(c.uiScalePercent) + "%";
     case kView: return c.viewMode == 1 ? "Fill window" : c.viewMode == 2 ? "Large" : "Original";
     case kFullscreen: return c.fullscreen ? "On" : "Off";
 #endif
@@ -240,7 +248,6 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
         for (int z = 1; z <= GameConfig::kMaxZoom; ++z) v.push_back(std::to_string(z) + "x");
         return v;
     }
-    case kUiSize: return {"Small", "Normal", "Large"};
     case kView: return {"Original", "Fill", "Large"};
 #endif
     case kFrameRate: return {"60", "Monitor", "Unlimited"};
@@ -274,7 +281,6 @@ int OptionsScreen::choiceIndex(int item) const {
     case kZoom: return config.stereoDepth - 1;
 #else
     case kZoom: return config.zoom - 1;
-    case kUiSize: return config.uiSize == 2 ? 0 : config.uiSize == 0 ? 1 : 2;
     case kView: return config.viewMode;
 #endif
     case kFrameRate: return config.frameRate;
@@ -313,7 +319,7 @@ void OptionsScreen::resetItem(int item) {
     case kFullscreen: config.stereo3d = d.stereo3d; break;
 #else
     case kZoom: config.zoom = d.zoom; break;
-    case kUiSize: config.uiSize = d.uiSize; break;
+    case kUiSize: config.uiScalePercent = d.uiScalePercent; break;  // the row's reset: 100%
     case kView: config.viewMode = d.viewMode; break;
     case kFullscreen: config.fullscreen = d.fullscreen; break;
 #endif
@@ -353,7 +359,7 @@ std::string OptionsScreen::description(int item) const {
     case kZoom: return PadPrompts::active ? "The window is the game's 416x240 screen times this."
                                           : "The window is the game's 416x240 screen times this. Press F11 for full screen any time.";
     case kFullscreen: return "Fills the whole monitor. The game keeps its shape, with bars if the shapes differ.";
-    case kUiSize: return "Makes menus, the HUD and the editor bigger or smaller. Large helps on small screens.";
+    case kUiSize: return "How big menus and the HUD are, 50% to 125%. 100% is a normal PC game's size; the reset arrow goes back to it.";
     case kView:
         return config.viewMode == 1   ? "Fill: 240 tall and as wide as the window, so there are no side bars."
                : config.viewMode == 2 ? "Large: see more of the level at once."
@@ -490,8 +496,10 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         default: break;
         }
     } else if (k == Kind::Slider && dir != 0) {
-        int& v = item == kBGM ? config.volumeBGM : config.volumeSE;
-        v = std::clamp((v + dir * kStep) / kStep * kStep, 0, 100);
+        int lo = 0, hi = 100, step = kStep;
+        sliderRange(item, lo, hi, step);
+        int& v = sliderValue(item);
+        v = std::clamp((v + dir * step) / step * step, lo, hi);
     } else if (k == Kind::Choice || k == Kind::Accent) {
         const int n = k == Kind::Accent ? kit::kAccentCount : static_cast<int>(choices(item).size());
         const int cur = k == Kind::Accent ? config.uiAccent : choiceIndex(item);
@@ -504,7 +512,6 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kZoom: config.stereoDepth = next + 1; break;
 #else
         case kZoom: config.zoom = next + 1; break;
-        case kUiSize: config.uiSize = next == 0 ? 2 : next == 1 ? 0 : 1; break;  // Small < Normal < Large
         case kView: config.viewMode = next; break;
 #endif
         case kFrameRate: config.frameRate = next; break;
@@ -553,8 +560,11 @@ void OptionsScreen::pointer(int x, int y, bool click) {
     const bool held = (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0;
     auto sliderSet = [&](int item, const FRect& tr) {
         const float p = std::clamp((px - tr.x) / std::max(1.0f, tr.w), 0.0f, 1.0f);
-        int& v = item == kBGM ? config.volumeBGM : config.volumeSE;
-        const int nv = static_cast<int>(std::lround(p * 100));
+        int lo = 0, hi = 100, step = 1;
+        sliderRange(item, lo, hi, step);
+        if (item != kUiSize) step = 1;  // the volumes drag by 1 (as before); UI size snaps to its 5 % steps
+        int& v = sliderValue(item);
+        const int nv = lo + static_cast<int>(std::lround(p * (hi - lo) / step)) * step;
         if (nv != v) { v = nv; pendingChanged_ = true; pendingSfx_ = UiSfx::Move; }
     };
     if (dragItem_ >= 0) {
@@ -1011,13 +1021,16 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             break;
         }
         case Kind::Slider: {
-            const int v = item == kBGM ? config.volumeBGM : config.volumeSE;
+            const int v = item == kUiSize ? config.uiScalePercent : item == kBGM ? config.volumeBGM : config.volumeSE;
+            int lo = 0, hi = 100, step = kStep;
+            sliderRange(item, lo, hi, step);
+            const float frac = hi > lo ? static_cast<float>(v - lo) / static_cast<float>(hi - lo) : 0.0f;
             const float valW = 46.0f / 3;
             kit::textMid(r, std::to_string(v) + "%", right, rc.y, rc.h, kBody, L.text, kit::Align::Right, kit::Weight::Bold);
             const float tw = std::min(210.0f / 3, rowW * 0.32f);
             hit.control = {right - valW - 10.0f / 3 - tw, rc.cy() - 1, tw, 2};
             // the value bubble floats ~11 u above the knob: only where it isn't cut by the top of the list
-            kit::slider(r, cid, hit.control, v / 100.0f, focused && rc.y - 12 >= rowsArea.y, std::to_string(v) + "%");
+            kit::slider(r, cid, hit.control, frac, focused && rc.y - 12 >= rowsArea.y, std::to_string(v) + "%");
             break;
         }
         case Kind::Choice: {
@@ -1100,7 +1113,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             SDL_RenderSetClipRect(r, nullptr);
         }
         // volume: a live level meter over the scene, its height following the slider
-        if (kind(pitem) == Kind::Slider) {
+        if (pitem == kBGM || pitem == kSE) {  // the UI size slider previews the live menus themselves
             const float v = (pitem == kBGM ? config.volumeBGM : config.volumeSE) / 100.0f;
             const float vv = anim::ease(anim::id("opt.pvvol"), v, anim::kSnappy);
             const int bars = 24;
@@ -1158,7 +1171,8 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 const FRect b{pv.x + k * (bw + 8.0f / 3), py, bw, bh};
                 kit::roundFill(r, b, kit::rSmall, L.panelAlt);
                 kit::roundFrame(r, b, kit::rSmall, k == 1 ? 2.0f / 3 : px1, k == 1 ? L.accent : L.border);
-                kit::textMid(r, k == 0 ? (kind(pitem) == Kind::Slider ? before + "%" : before) : (kind(pitem) == Kind::Slider ? nowV + "%" : nowV),
+                const bool pct = pitem == kBGM || pitem == kSE;  // volumes are bare numbers; UI size has its own "%"
+                kit::textMid(r, k == 0 ? (pct ? before + "%" : before) : (pct ? nowV + "%" : nowV),
                              b.cx(), b.y, b.h, kSmall, L.text, kit::Align::Center, kit::Weight::Bold);
                 kit::text(r, k == 0 ? "Before" : "Now", b.cx(), b.b() + 4.0f / 3, 11.0f / 3, L.textDim, kit::Align::Center, kit::Weight::Bold);
             }

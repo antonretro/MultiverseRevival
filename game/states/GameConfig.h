@@ -22,9 +22,15 @@ struct GameConfig {
     int volumeSE = 100;    // 0..100
     int zoom = 3;          // window = 416x240 times this (1..kMaxZoom)
     bool fullscreen = false;
-    // UI size: 0 Normal (UI scale = world scale - 1), 1 Large (= world scale), 2 Small (world scale - 2); always at
-    // least 1 (engine/platform/Screen.h). Key "UiScale" is ours, not the original's.
-    int uiSize = 0;
+    // UI size, a plain percentage (Options slider 50..125, steps of 5; Anthony: "why can't we just have a slider for
+    // percentages" and "why does it keep changing the values"): saved as "UiScalePercent" and read back as is, never
+    // remapped. 100 = the menus at a normal PC game's size (1080p: ~17 px body text), 125 = the largest (the menus' own
+    // 240-unit design). The old "UiScale" preset (0 Normal, 1 Large, 2 Small) is read only when there is no
+    // UiScalePercent yet (migrateUiScale), and never written again. Ours, not the original's.
+    int uiScalePercent = 100;
+    // Old "UiScale" -> the percentage that looks like it did before ship 66 (the HUD's whole-number scale: Small 100,
+    // Normal 125, Large 125 - the largest that fits).
+    static int migrateUiScale(int oldUiScale) { return oldUiScale == 2 ? 100 : 125; }
     // World view: 0 Original 416x240, 1 Fill (240 tall, window's aspect), 2 Large (engine/platform/Screen.h ViewMode).
     // Key "AspectRatio" is v7.8's option name (confirmed as a string); its value format is not traced, these are ours.
     // Default Fill (ours, 1.0 Beta 3): Original leaves black bars at the sides on 16:9 screens.

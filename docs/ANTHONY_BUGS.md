@@ -31,3 +31,4 @@ Rule: a row is DONE only with an in-game screenshot from the installed build (pa
 | 24 | Challenge Game Over: Main Menu or Continue | modals-kit | in ship 66 | |
 | 25 | Adventure world map looks bad (SMB Deluxe map) | ui-design | in ship 67 | |
 | 26 | Adventure Shop button (coins buy cards + lives) | ui-design | coding | |
+| 30 | UI scale "Medium" looks huge; wants a % slider; "why does it keep changing the values" | modals-kit | coding (claude/ui-scale-percent) | |

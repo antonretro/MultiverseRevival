@@ -26,9 +26,12 @@ struct ScreenLayout {
     static constexpr int kMaxViewW = 960;               // Fill / Large never widen past this (ours)
     static constexpr int kLargeMinH = 270, kLargeMaxH = 360;  // Large view height range (ours: 16:9 tiers 480x270..640x360)
 
-    enum UiSize { Normal = 0, Large = 1, Small = 2 };  // UI scale = world scale / one more / one less (at least 1), see pickUiScale
     enum ViewMode { ViewOriginal = 0, ViewFill = 1, ViewLarge = 2 };
-    int uiSize = Normal;
+    // Options > UI size as a percentage (GameConfig "UiScalePercent", 50..125, Anthony: "a slider for percentages"). The
+    // whole-number UI scale (HUD, pixel menus) is the world scale x percent / 125, so 125 is the world's own scale (the old
+    // Normal), at least 1 and never so big that the 416x240 menus stop fitting. The kit menus follow it too (kit::setUiPercent).
+    static constexpr int kUiPercentMin = 50, kUiPercentMax = 125, kUiPercentStep = 5, kUiPercentDefault = 100;
+    int uiPercent = 125;  // the struct default keeps the identity layouts tests rely on (UI scale = world scale)
     int viewMode = ViewFill;  // the game sets it from Options (default Fill, GameConfig.h); at 416x240 it is the identity
     int zoomPct = 100;  // editor zoom (100, 75, 50, 25); play and menus always use 100
     bool pixelPerfect = true;  // the struct default keeps the integer layout; the game sets it from Options
@@ -128,13 +131,13 @@ struct ScreenLayout {
     }
 
 private:
-    // UI scale from the world scale: Normal = the world's own scale (HUD, message boxes and menus are as big as the game
-    // view, so a 1661x990 window is not left with a 2x UI over a 3x world); Small = one less; Large = one more where the
-    // 416x240 menus still fit, else the same as Normal.
+    // UI scale from the world scale and the UI size percent: 125% = the world's own scale (HUD, message boxes and menus as
+    // big as the game view), less below it, in whole pixels; at least 1, and only as big as lets the 416x240 menus fit.
     int pickUiScale() const {
-        int u = worldScale;
-        if (uiSize == Small) u = worldScale - 1;
-        else if (uiSize == Large && outW / (worldScale + 1) >= kWorldW && outH / (worldScale + 1) >= kWorldH) u = worldScale + 1;
+        const int p = uiPercent < kUiPercentMin ? kUiPercentMin : uiPercent > kUiPercentMax ? kUiPercentMax : uiPercent;
+        int u = (worldScale * p + 62) / 125;  // rounded
+        const int fit = std::min(outW / kWorldW, outH / kWorldH);
+        if (u > fit) u = fit;
         return u < 1 ? 1 : u;
     }
     void finishUi() {

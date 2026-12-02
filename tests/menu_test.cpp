@@ -307,18 +307,32 @@ int main(int, char**) {
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.fullscreen,
               "Confirm toggles full screen");
         o.update(press(&UiInput::down));  // UI size
-        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.uiSize == 1,
-              "Right makes the UI Large");
-        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None, "Large is the largest UI size");
-        o.update(press(&UiInput::left));
-        o.update(press(&UiInput::left));
-        CHECK(o.config.uiSize == 2 && o.choices(OptionsScreen::kUiSize)[static_cast<size_t>(o.choiceIndex(OptionsScreen::kUiSize))] == "Small",
-              "Left twice from Large gives Small");
+        // UI size is a percentage slider (Anthony: "why can't we just have a slider for percentages")
+        CHECK(o.kind(OptionsScreen::kUiSize) == OptionsScreen::Kind::Slider && o.config.uiScalePercent == 100 &&
+                  o.valueText(OptionsScreen::kUiSize) == "100%",
+              "UI size: a slider, 100% by default");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.uiScalePercent == 105,
+              "UI size: Right adds 5%");
+        for (int i = 0; i < 10; ++i) o.update(press(&UiInput::right));
+        CHECK(o.config.uiScalePercent == 125, "UI size: stops at 125% (the menus' own design size, the most that fits)");
+        for (int i = 0; i < 20; ++i) o.update(press(&UiInput::left));
+        CHECK(o.config.uiScalePercent == 50, "UI size: stops at 50%");
+        o.config.uiScalePercent = 75;
         {
             GameConfig back;
             back.fromJson(o.config.toJson());
-            CHECK(back.uiSize == 2, "UiScale is saved and loaded");
+            CHECK(back.uiScalePercent == 75 && o.config.toJson().find("\"UiScale\"") == std::string::npos,
+                  "UI size: saved as a plain UiScalePercent and read back unchanged (the old UiScale is not written)");
+            GameConfig old;
+            old.fromJson("{\"UiScale\": 2}");
+            GameConfig oldNormal;
+            oldNormal.fromJson("{\"UiScale\": 0}");
+            CHECK(old.uiScalePercent == 100 && oldNormal.uiScalePercent == 125, "UI size: an old UiScale is migrated once (Small 100%, Normal 125%)");
+            GameConfig both;
+            both.fromJson("{\"UiScale\": 2, \"UiScalePercent\": 85}");
+            CHECK(both.uiScalePercent == 85, "UI size: once UiScalePercent exists, the old UiScale is never read again");
         }
+        o.config.uiScalePercent = 100;
         o.update(press(&UiInput::down));  // View
         CHECK(o.valueText(OptionsScreen::kView) == "Fill window", "View starts at Fill window (no side bars)");
         CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.config.viewMode == 0,
@@ -653,35 +667,40 @@ int main(int, char**) {
                       "dialogue: WordWrap off breaks only at the text's own new lines");
                 CHECK(layoutDialogue(longText, 120, 2, 0, 6 * 0.75f).pages <= layoutDialogue(longText, 120, 2, 0, 6 * 1.25f).pages,
                       "dialogue: Tiny text needs no more pages than ThemeFont text");
-                {  // Options > UI size (saved UiScale: 0 Normal, 1 Large, 2 Small) reaches the kit menus: Small < Normal < Large
-                    const int before = kit::uiSize();
-                    float px[3] = {};
-                    const int order[3] = {ScreenLayout::Small, ScreenLayout::Normal, ScreenLayout::Large};
+                {  // Options > UI size (%) reaches the kit menus and the HUD: a bigger percent is bigger, up to 125%
+                    const int before = kit::uiPercent();
+                    const int pcts[4] = {50, 75, 100, 125};
                     for (int h : {720, 1080, 1440}) {
-                        for (int i = 0; i < 3; ++i) { kit::setUiSize(order[i]); px[i] = kit::scaleFor(h); }
-                        CHECK(px[0] < px[1] && px[1] < px[2], "UI size: Small < Normal < Large px per unit (720p / 1080p / 1440p)");
+                        float px[4] = {};
+                        for (int i = 0; i < 4; ++i) { kit::setUiPercent(pcts[i]); px[i] = kit::scaleFor(h); }
+                        CHECK(px[0] < px[1] && px[1] < px[2] && px[2] < px[3], "UI size: 50% < 75% < 100% < 125% px per unit (720p / 1080p / 1440p)");
                     }
-                    kit::setUiSize(ScreenLayout::Small);
-                    CHECK(std::fabs(kit::scaleFor(1080) - 3.0f) < 0.01f, "UI size: Small at 1080p is 3 px per unit (360-unit canvas)");
-                    kit::setUiSize(ScreenLayout::Large);
-                    CHECK(std::fabs(kit::scaleFor(1080) - 4.5f) < 0.01f, "UI size: Large at 1080p keeps the old 240-unit canvas");
-                    kit::setUiSize(ScreenLayout::Small);
+                    kit::setUiPercent(100);
+                    CHECK(std::fabs(kit::scaleFor(1080) - 3.6f) < 0.01f, "UI size: 100% at 1080p is 3.6 px per unit (300-unit canvas)");
+                    kit::setUiPercent(125);
+                    CHECK(std::fabs(kit::scaleFor(1080) - 4.5f) < 0.01f, "UI size: 125% at 1080p is the menus' own 240-unit canvas");
+                    kit::setUiPercent(200);
+                    CHECK(kit::uiPercent() == 125, "UI size: the kit never goes past 125% (the menus would not fit)");
+                    kit::setUiPercent(50);
                     CHECK(kit::scaleFor(240) == 1.0f && std::fabs(kit::scaleFor(400) - 400.0f / 240.0f) < 0.001f,
                           "UI size: the 3DS / small windows keep the 240-unit canvas");
-                    // The world-scale UI (HUD, pixel menus) follows the same order.
+                    // The whole-number UI (HUD, pixel menus) follows the same order and always fits the 416x240 menus.
                     for (int h : {720, 1080, 1440}) {
-                        int u[3] = {};
-                        for (int i = 0; i < 3; ++i) {
+                        int u[4] = {};
+                        bool fits = true;
+                        for (int i = 0; i < 4; ++i) {
                             ScreenLayout sl;
-                            sl.uiSize = order[i];
+                            sl.uiPercent = pcts[i];
                             sl.update(h * 16 / 9, h);
                             u[i] = static_cast<int>(sl.uiScale);
+                            fits = fits && sl.uiW >= ScreenLayout::kWorldW && sl.uiH >= ScreenLayout::kWorldH;
                         }
-                        CHECK(u[0] <= u[1] && u[1] <= u[2] && u[0] < u[2], "UI size: HUD scale Small <= Normal <= Large (720p / 1080p / 1440p)");
+                        CHECK(u[0] <= u[1] && u[1] <= u[2] && u[2] <= u[3] && u[0] < u[3] && fits,
+                              "UI size: HUD scale grows with the percent and the menus always fit (720p / 1080p / 1440p)");
                     }
                     GameConfig c;
-                    CHECK(c.uiSize == ScreenLayout::Normal, "UI size: the default is Normal");
-                    kit::setUiSize(before);
+                    CHECK(c.uiScalePercent == 100, "UI size: the default is 100%");
+                    kit::setUiPercent(before);
                 }
                 kit::forcePixelText(false);
             }

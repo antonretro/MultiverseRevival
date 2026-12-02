@@ -101,7 +101,7 @@ std::string GameConfig::toJson() const {
     j["BorderlessWindow"] = fullscreen;
     j["WallJump"] = wallJump;
     j["SpentBlocksVanish"] = spentBlocksVanish;
-    j["UiScale"] = uiSize;
+    j["UiScalePercent"] = uiScalePercent;  // a plain number, read back as is (the old "UiScale" is no longer written)
     j["AspectRatio"] = viewMode;
     j["SkipStageIntro"] = skipStageIntro;
     j["loadHDTexture"] = hdTextures;
@@ -166,7 +166,13 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("BorderlessWindow", fullscreen);
     flag("WallJump", wallJump);
     flag("SpentBlocksVanish", spentBlocksVanish);
-    num("UiScale", uiSize, 0, 2);
+    if (j.contains("UiScalePercent")) {
+        num("UiScalePercent", uiScalePercent, 50, 125);
+    } else if (int old = -1; j.contains("UiScale")) {  // once: a config from before the slider
+        num("UiScale", old, 0, 2);
+        if (old >= 0) uiScalePercent = migrateUiScale(old);
+    }
+    uiScalePercent = std::clamp((uiScalePercent + 2) / 5 * 5, 50, 125);  // the slider's steps
     num("AspectRatio", viewMode, 0, 2);
     int version = 1;
     num("ConfigVersion", version, 1, 1000);

@@ -124,11 +124,12 @@ void end(SDL_Renderer* r);
 const Canvas& canvas();
 // px per u for an output of outH pixels (at least 1).
 float scaleFor(int outH);
-// Options > UI size for the kit menus (ScreenLayout::UiSize: 0 Normal, 1 Large, 2 Small). The canvas is canvasHeight()
-// units tall: Large 240 (the old fixed size), Normal 300, Small 360, so Small shows the menus smaller. Outputs under
-// 480 px tall (the 3DS, tiny windows) keep 240 whatever the size. The editor (beginScaled) has its own sizes.
-void setUiSize(int size);
-int uiSize();
+// Options > UI size for the kit menus, a percentage (50..125, GameConfig "UiScalePercent"). The canvas is canvasHeight()
+// units tall: 300 x 100 / percent, so 100% = 300 units (1080p: 3.6 px per unit, ~17 px body text) and 125% = 240, the
+// menus' designed height and the most that fits. Outputs under 480 px tall (the 3DS, tiny windows) keep 240 whatever the
+// size. The editor (beginScaled) has its own sizes.
+void setUiPercent(int percent);
+int uiPercent();
 float canvasHeight(int outH);
 
 // Fonts: the smooth UI face (regular + bold) and the game's pixel font. loadFonts finds Segoe UI on Windows or

@@ -453,12 +453,13 @@ const Look& look() {
 
 // Options > UI size (Anthony, ship 62: "UI scale small is like UI scale large ... why are they huge"): the kit canvas was
 // always outH / 240, so the setting never reached the kit menus and 1080p drew them at 4.5 px per unit.
-static int gUiSize = 0;
-void setUiSize(int size) { gUiSize = size == 1 || size == 2 ? size : 0; }
-int uiSize() { return gUiSize; }
+// Then (Anthony: "why can't we just have a slider for percentages"): a percentage, 100% = a 300-unit canvas.
+static int gUiPercent = 100;
+void setUiPercent(int percent) { gUiPercent = std::clamp(percent, 50, 125); }
+int uiPercent() { return gUiPercent; }
 float canvasHeight(int outH) {
     if (outH < 480) return 240.0f;  // the 3DS / a small window: the designed 240 (pixel mode)
-    return gUiSize == 1 ? 240.0f : gUiSize == 2 ? 360.0f : 300.0f;  // Large / Small / Normal
+    return std::max(240.0f, 300.0f * 100.0f / static_cast<float>(gUiPercent));  // never under the menus' designed 240
 }
 float scaleFor(int outH) { return std::max(1.0f, static_cast<float>(outH) / canvasHeight(outH)); }
 

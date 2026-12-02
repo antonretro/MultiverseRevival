@@ -333,7 +333,7 @@ int main() {
     // pixel column and row, at odd window sizes, every UI size, pixel-perfect and free layouts.
     {
         const int sizes[][2] = {{1920, 1080}, {1366, 768}, {2560, 1440}, {1280, 720}, {1777, 999}};
-        const int uiSizes[] = {ScreenLayout::Small, ScreenLayout::Normal, ScreenLayout::Large};
+        const int uiSizes[] = {50, 75, 100, 115, 125};  // Options > UI size (%)
         bool uiOk = true, kitOk = true;
         for (const auto& wh : sizes) {
             const int w = wh[0], h = wh[1];
@@ -354,7 +354,7 @@ int main() {
             for (int us : uiSizes) {
                 for (bool perfect : {true, false}) {
                     ScreenLayout sl;
-                    sl.uiSize = us;
+                    sl.uiPercent = us;
                     sl.pixelPerfect = perfect;
                     sl.update(w, h);
                     SDL_SetRenderDrawColor(r, 255, 0, 0, 255);  // "what is behind": red
@@ -365,7 +365,7 @@ int main() {
                     SDL_RenderFillRect(r, &all);
                     if (!edgesBlack()) { uiOk = false; std::printf("  sliver: UI canvas %dx%d size %d %s\n", w, h, us, perfect ? "pixel" : "free"); }
                 }
-                kit::setUiSize(us);
+                kit::setUiPercent(us);
                 SDL_SetRenderDrawColor(r, 255, 0, 0, 255);
                 SDL_RenderClear(r);
                 const kit::Canvas cv = kit::begin(r);
@@ -376,9 +376,9 @@ int main() {
             SDL_DestroyRenderer(r);
             SDL_FreeSurface(surf);
         }
-        kit::setUiSize(ScreenLayout::Normal);
-        CHECK(uiOk, "no slivers: a full UI-canvas fill covers the last pixel column and row (5 sizes x 3 UI sizes x 2 layouts)");
-        CHECK(kitOk, "no slivers: a full kit-canvas fill covers the last pixel column and row (5 sizes x 3 UI sizes)");
+        kit::setUiPercent(100);
+        CHECK(uiOk, "no slivers: a full UI-canvas fill covers the last pixel column and row (5 sizes x 5 UI sizes x 2 layouts)");
+        CHECK(kitOk, "no slivers: a full kit-canvas fill covers the last pixel column and row (5 sizes x 5 UI sizes)");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

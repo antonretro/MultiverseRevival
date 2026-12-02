@@ -68,12 +68,12 @@ int main(int argc, char** argv) {
         s.update(1920, 1080);  // letterboxed: 4x world = 1664x960
         CHECK(s.worldScale == 4 && s.worldX == 128 && s.worldY == 60, "1080p: 4x world, letterboxed");
         CHECK(!s.uiToWorld(10, 10, wx, wy), "Letterbox bars are outside the world");
-        s.uiSize = ScreenLayout::Large;
+        s.uiPercent = 125;
         s.update(1248, 720);
-        CHECK(s.uiScale == 3, "Large UI = world scale");
-        s.uiSize = ScreenLayout::Small;
+        CHECK(s.uiScale == 3, "UI size 125% = world scale");
+        s.uiPercent = 50;
         s.update(832, 480);
-        CHECK(s.uiScale == 1, "Small UI never goes below 1x");
+        CHECK(s.uiScale == 1, "UI size 50% never goes below 1x");
     }
     {
         // Options > View (saved as "AspectRatio"): Original stays 416x240; Fill widens to the window; Large shows more.
@@ -420,11 +420,11 @@ int main(int argc, char** argv) {
         for (const auto& sz : sizes)
             for (int pp = 0; pp < 2; ++pp)
                 for (int vm = 0; vm < 3; ++vm)
-                    for (int us = 0; us < 3; ++us) {
+                    for (int us : {50, 100, 125}) {  // Options > UI size (%)
                         ScreenLayout s;
                         s.pixelPerfect = pp == 1;
                         s.viewMode = vm;
-                        s.uiSize = us;
+                        s.uiPercent = us;
                         s.update(sz[0], sz[1]);
                         if (s.screenW > s.outW || s.screenH > s.outH || s.worldX < 0 || s.worldY < 0) fits = false;
                         const double ax = s.screenW / static_cast<double>(s.viewW), ay = s.screenH / static_cast<double>(s.viewH);

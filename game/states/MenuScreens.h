@@ -423,6 +423,9 @@ public:
     const std::string& label(int item) const { return labels_[static_cast<size_t>(item)]; }
     std::string valueText(int item) const;
     static std::string valueTextOf(const GameConfig& c, int item);
+    // Slider rows: the setting they move, and its range / step (volumes 0..100 by kStep, UI size 50..125 % by 5).
+    int& sliderValue(int item);
+    static void sliderRange(int item, int& lo, int& hi, int& step);
     std::vector<std::string> choices(int item) const;
     int choiceIndex(int item) const;
     bool changed(int item) const;  // differs from GameConfig's default
