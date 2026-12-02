@@ -3,6 +3,7 @@
 // Run: build/mvr_batch3_tests [game data folder ...]   (exit code 0 = all passed; the folders add the in-game checks)
 #include <SDL.h>
 #include <SDL_image.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -679,12 +680,24 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.startPlaytest(60, 208);
         ticks(90);
         {
-            const auto& gz = v.batch3().gizmos;
-            const bool three = gz.size() == 3;
-            CHECK(three && nearf(gz[0].left(), 176.0f) && nearf(gz[0].top(), 160.0f) && nearf(gz[0].bottom(), 208.0f),
+            // Found by place, not by list index (the gizmo list's order is not the level file's order after the batch-29
+            // merges): at X 200 the lower crate is the one on the ground, the upper one was dropped; X 248 is beside it.
+            std::vector<const StageGizmo*> at200, at248;
+            for (const StageGizmo& g : v.batch3().gizmos) {
+                if (g.type != 6065) continue;
+                const float mid = (g.left() + g.right()) * 0.5f;
+                if (nearf(mid, 200.0f)) at200.push_back(&g);
+                else if (nearf(mid, 248.0f)) at248.push_back(&g);
+                std::printf("   crate box x %.1f..%.1f y %.1f..%.1f\n", g.left(), g.right(), g.top(), g.bottom());
+            }
+            std::sort(at200.begin(), at200.end(), [](const StageGizmo* a, const StageGizmo* b) { return a->bottom() > b->bottom(); });
+            const StageGizmo* ground = at200.size() == 2 ? at200[0] : nullptr;
+            const StageGizmo* dropped = at200.size() == 2 ? at200[1] : nullptr;
+            const StageGizmo* beside = at248.size() == 1 ? at248[0] : nullptr;
+            CHECK(ground && nearf(ground->left(), 176.0f) && nearf(ground->top(), 160.0f) && nearf(ground->bottom(), 208.0f),
                   "Crate on the ground: 48 x 48 box, x 176..224, y 160..208");
-            CHECK(three && nearf(gz[1].bottom(), 208.0f) && nearf(gz[1].left(), 224.0f), "Crate beside it: on the same ground, flush");
-            CHECK(three && nearf(gz[2].bottom(), 160.0f), "Crate dropped onto a crate: rests on its top");
+            CHECK(beside && nearf(beside->bottom(), 208.0f) && nearf(beside->left(), 224.0f), "Crate beside it: on the same ground, flush");
+            CHECK(dropped && nearf(dropped->bottom(), 160.0f), "Crate dropped onto a crate: rests on its top");
         }
 
         // Camera Boundary (6053, guess): the view cannot go left of the area while Mario is inside it.
