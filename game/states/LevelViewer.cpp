@@ -3865,6 +3865,22 @@ void LevelViewer::renderHudPreview(int screenW) {
 
 void LevelViewer::renderHud() {
     if (playing_ && hudLoaded_) {
+        // The HUD ignores Options > UI size (row 33): drawn on the world-locked HUD layout, the menus' layout restored after.
+        struct HudScale {
+            SDL_Renderer* r;
+            ScreenLayout saved;
+            explicit HudScale(SDL_Renderer* rr) : r(rr), saved(screenLayout()) {
+                const ScreenLayout hud = saved.forHud();
+                if (hud.uiScale != saved.uiScale) {
+                    screenLayout() = hud;
+                    SDL_RenderSetScale(r, hud.uiScale, hud.uiScale);
+                }
+            }
+            ~HudScale() {
+                if (screenLayout().uiScale != saved.uiScale) SDL_RenderSetScale(r, saved.uiScale, saved.uiScale);
+                screenLayout() = saved;
+            }
+        } hudScale(renderer_);
         const ScreenLayout& s = screenLayout();
         HudValues hv;
         hv.character = static_cast<HudValues::Character>(character::hudIndex(character_));  // Hud heads: Mario/Luigi/Toad/Peach

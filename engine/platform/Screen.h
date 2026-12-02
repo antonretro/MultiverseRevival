@@ -27,11 +27,13 @@ struct ScreenLayout {
     static constexpr int kLargeMinH = 270, kLargeMaxH = 360;  // Large view height range (ours: 16:9 tiers 480x270..640x360)
 
     enum ViewMode { ViewOriginal = 0, ViewFill = 1, ViewLarge = 2 };
-    // Options > UI size as a percentage (GameConfig "UiScalePercent", 50..125, Anthony: "a slider for percentages"). The
-    // whole-number UI scale (HUD, pixel menus) is the world scale x percent / 125, so 125 is the world's own scale (the old
-    // Normal), at least 1 and never so big that the 416x240 menus stop fitting. The kit menus follow it too (kit::setUiPercent).
+    // Options > UI size as a percentage (GameConfig "UiScalePercent", 50..125, Anthony: "a slider for percentages"). One
+    // rule (rows 33 / 33b): the percent is a fixed number of screen pixels per UI unit, whatever the window size, zoom or
+    // full screen ("when I press F11 and hit Zoom, it goes ... to really, really large UI"): the whole-number UI (pixel
+    // menus) is 4 x percent / 125 px per unit (100% = 3, 125% = 4), at least 1 and never so big that the 416x240 menus stop
+    // fitting; the kit menus follow kit::setUiPercent. Only the world (and the HUD, locked to it: forHud) grows with zoom.
     static constexpr int kUiPercentMin = 50, kUiPercentMax = 125, kUiPercentStep = 5, kUiPercentDefault = 100;
-    int uiPercent = 125;  // the struct default keeps the identity layouts tests rely on (UI scale = world scale)
+    int uiPercent = 0;  // 0 = no UI size: the UI at the world's own scale (the struct default tests rely on; forHud)
     int viewMode = ViewFill;  // the game sets it from Options (default Fill, GameConfig.h); at 416x240 it is the identity
     int zoomPct = 100;  // editor zoom (100, 75, 50, 25); play and menus always use 100
     bool pixelPerfect = true;  // the struct default keeps the integer layout; the game sets it from Options
@@ -63,6 +65,18 @@ struct ScreenLayout {
     // World-target pixel -> UI units (top-left of that pixel).
     int worldToUiX(int wx) const { return static_cast<int>((worldX + wx * worldPx) / uiScale); }
     int worldToUiY(int wy) const { return static_cast<int>((worldY + wy * worldPx) / uiScale); }
+
+    // The gameplay HUD's layout (MARIO x1, score, coins, time): the UI size % never touches it (Anthony, row 33: the
+    // slider scales menus only; the HUD stays at the original's pixel size, locked to the game view), so it is this
+    // layout with no UI size (uiPercent 0) = the world's own scale. The editor's play-test keeps its own sizes (editorUi).
+    ScreenLayout forHud() const {
+        ScreenLayout h = *this;
+        if (editorUi == 0 && uiPercent != 0) {
+            h.uiPercent = 0;  // the world's own scale, as the original's HUD
+            h.update(outW, outH);
+        }
+        return h;
+    }
 
     // Editor zoom: re-lays out for the same window.
     void setZoom(int pct) {
@@ -134,8 +148,11 @@ private:
     // UI scale from the world scale and the UI size percent: 125% = the world's own scale (HUD, message boxes and menus as
     // big as the game view), less below it, in whole pixels; at least 1, and only as big as lets the 416x240 menus fit.
     int pickUiScale() const {
-        const int p = uiPercent < kUiPercentMin ? kUiPercentMin : uiPercent > kUiPercentMax ? kUiPercentMax : uiPercent;
-        int u = (worldScale * p + 62) / 125;  // rounded
+        int u = worldScale;  // uiPercent 0: the world's own scale (the HUD, tests)
+        if (uiPercent > 0) {
+            const int p = uiPercent < kUiPercentMin ? kUiPercentMin : uiPercent > kUiPercentMax ? kUiPercentMax : uiPercent;
+            u = (4 * p + 62) / 125;  // fixed px per unit, rounded: the window's size or zoom never changes it
+        }
         const int fit = std::min(outW / kWorldW, outH / kWorldH);
         if (u > fit) u = fit;
         return u < 1 ? 1 : u;

@@ -72,8 +72,40 @@ int main(int argc, char** argv) {
         s.update(1248, 720);
         CHECK(s.uiScale == 3, "UI size 125% = world scale");
         s.uiPercent = 50;
-        s.update(832, 480);
+        s.update(416, 240);
         CHECK(s.uiScale == 1, "UI size 50% never goes below 1x");
+        s.uiPercent = 100;
+        s.update(2560, 1440);
+        CHECK(s.uiScale == 3 && s.worldScale == 6, "UI size 100% = 3 px per unit even on a 6x world (zoom enlarges the world only)");
+    }
+    {
+        // Row 33: the UI size % scales menus only. The gameplay HUD's layout (scale, canvas, safe inset, so every HUD
+        // rect: MARIO x1, score, coins, time) is the same at 50%, 100% and 125%, at the world's own scale.
+        const int sizes[][2] = {{1920, 1080}, {1280, 720}, {2560, 1440}, {1366, 768}, {1664, 960}, {1777, 999}};
+        bool same = true, worldLocked = true;
+        for (const auto& sz : sizes)
+            for (int pp = 0; pp < 2; ++pp) {
+                ScreenLayout base;
+                base.pixelPerfect = pp == 1;
+                base.uiPercent = 125;
+                base.update(sz[0], sz[1]);
+                const ScreenLayout ref = base.forHud();
+                for (int pct : {50, 75, 100, 125}) {
+                    ScreenLayout s;
+                    s.pixelPerfect = pp == 1;
+                    s.uiPercent = pct;
+                    s.update(sz[0], sz[1]);
+                    const ScreenLayout h = s.forHud();
+                    if (h.uiScale != ref.uiScale || h.uiW != ref.uiW || h.uiH != ref.uiH || h.hudInsetX() != ref.hudInsetX() ||
+                        h.hudInsetY() != ref.hudInsetY())
+                        same = false;
+                    if (s.uiPercent == 50 && h.uiScale < s.uiScale) worldLocked = false;
+                }
+                if (ref.uiScale != std::min(base.worldScale, std::min(sz[0] / ScreenLayout::kWorldW, sz[1] / ScreenLayout::kWorldH)))
+                    worldLocked = false;
+            }
+        CHECK(same, "HUD layout (and so its rects) is identical at UI size 50% / 75% / 100% / 125% (6 window sizes, both layouts)");
+        CHECK(worldLocked, "HUD layout stays at the world's own scale, whatever the UI size");
     }
     {
         // Options > View (saved as "AspectRatio"): Original stays 416x240; Fill widens to the window; Large shows more.
