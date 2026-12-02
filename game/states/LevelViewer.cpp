@@ -2723,10 +2723,16 @@ static uint32_t envBlend(uint32_t a, uint32_t b, int pct) {
 LevelViewer::EnvLook LevelViewer::environmentLook(uint32_t sky) const {
     EnvLook out;
     out.sky = sky;
+    if (playing_) {  // inside a Rain area (WithDarkSky): the sky fades toward 0x303030 (FUN_00587f00: (sky * (100 - p) + 0x30 * p) / 100)
+        int p = 0;
+        for (const RainArea& r : b3_.weather.rains)
+            if (r.darkSky) p = std::max(p, r.level * 10);
+        if (p > 0) out.sky = envBlend(0x303030, sky, p);
+    }
     const int env = playing_ ? level_.raw.value("Environment", 0) : 0;
     const int flashPct = static_cast<int>(static_cast<float>(std::min(stormFlash_, 60)) / 60.0f * 100.0f);
     if (env == 3 || env == 5) {
-        uint32_t s = envBlend(sky, 0x3a3a3a, flashPct);  // dark grey, the level's own sky when the flash is at its strongest
+        uint32_t s = envBlend(out.sky, 0x3a3a3a, flashPct);  // dark grey, the level's own sky when the flash is at its strongest
         if (stormFlash_ >= 51) s = envBlend(s, 0xFFFFFF, static_cast<int>(static_cast<float>(70 - std::min(stormFlash_, 70)) / 20.0f * 100.0f));
         out.sky = s;
         out.layers = envBlend(0xFFFFFF, 0x464646, flashPct);
@@ -2735,12 +2741,41 @@ LevelViewer::EnvLook LevelViewer::environmentLook(uint32_t sky) const {
             out.tiles = envBlend(0xFFFFFF, 0x0f0f0f, flashPct);
         }
     } else if (env == 4) {
-        out.sky = envBlend(sky, 0x505050, 50);
+        out.sky = envBlend(out.sky, 0x505050, 50);
         out.layers = 0xaaaaaa;
         out.objects = 0x222222;
         out.tiles = 0x000000;
     }
     return out;
+}
+
+void LevelViewer::addRainArea(const nlohmann::json& o) {
+    RainArea a;
+    a.x = static_cast<float>(o.value("X", 0.0));
+    a.y = static_cast<float>(o.value("Y", 0.0));
+    a.w = o.value("Width", 0);
+    a.h = o.value("Height", 0);
+    a.darkSky = !o.contains("WithDarkSky") || !o["WithDarkSky"].is_boolean() || o["WithDarkSky"].get<bool>();
+    a.soft = o.contains("IsSoftRain") && o["IsSoftRain"].is_boolean() && o["IsSoftRain"].get<bool>();
+    b3_.weather.rains.push_back(a);
+}
+
+// Rain::vfunction38 [C]: every 20 ticks the counter goes up by 1 (to 10) while Mario is in the area, down by 1 (to 0) while he is out.
+void LevelViewer::tickRain() {
+    if (b3_.weather.rains.empty() || tick_ % 20 != 0) return;
+    for (RainArea& r : b3_.weather.rains) {
+        const bool inX = r.w <= 0 || std::fabs(player_.x() - r.x) <= r.w * 8.0f;
+        const bool inY = r.h <= 0 || (player_.y() <= r.y + 0.5f && player_.y() >= r.y - r.h * 16.0f);
+        const bool inside = inX && inY;
+        if (inside) r.level = std::min(10, r.level + 1);
+        else r.level = std::max(0, r.level - 1);
+    }
+}
+
+int LevelViewer::rainIntensity() const {
+    int best = 0;
+    for (const RainArea& r : b3_.weather.rains) best = std::max(best, playing_ ? r.level : 10);
+    return best;
 }
 
 // The lightning of Environment 3 / 5: FUN_00583ef0 strikes when its counter is over 30 and rand() % 100 == 4 (timer = 70). The counter's reset

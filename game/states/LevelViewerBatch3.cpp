@@ -400,7 +400,7 @@ void LevelViewer::spawnBatch3() {
                     b3_.weather.windActive = true;
                     break;
                 case 6039:
-                    b3_.weather.rainActive = true;
+                    b3_.weather.rainActive = true; addRainArea(o);
                     break;
                 case 6044:
                 case 6063:
@@ -695,6 +695,7 @@ void LevelViewer::updateBatch3() {
 
     if (b3_.quakeTimer > 0) --b3_.quakeTimer;
 
+    tickRain();  // Weather Rain (6039) areas: the counters follow Mario in / out of them
     // Weather Wind (6038).
     if (b3_.weather.windActive) {
         player_.spawn(player_.x() + b3_.weather.windVx, player_.y());
@@ -1591,10 +1592,10 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Weather Rain (6039).
-    if (b3_.weather.rainActive) {
+    if (rainIntensity() > 0) {
         SDL_SetRenderDrawColor(renderer_, 170, 205, 255, 160);
         const int w = screenLayout().worldW, h = screenLayout().worldH;
-        for (int i = 0; i < 48; ++i) {
+        for (int i = 0; i < 48 * rainIntensity() / 10; ++i) {
             const int rx = ((i * 53 + static_cast<int>(tick_ * 4)) % (w + 32)) - 16;
             const int ry = ((i * 37 + static_cast<int>(tick_ * 9)) % (h + 32)) - 16;
             SDL_RenderDrawLine(renderer_, rx, ry, rx - 3, ry + 10);
