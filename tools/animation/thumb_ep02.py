@@ -200,14 +200,23 @@ def option_b():
     # huge face close-up (cropped by the frame: chin + body below the edge)
     fh = 940
     face = sprite('MarioWeird', 'SMB3', 'Idle', fh, flip=True)
-    face, _ = lit(face, light=(220, 200, 255), glow=(170, 90, 255), rim=12, glow_r=40, dx=-1, dy=-1, shade=0.45)
-    face = glitch(face, 12)
-    img.alpha_composite(face, (W - face.size[0] + 150, 40))
+    fw = face.size[0]
+    if STICKER:                                   # Anthony's pick: white sticker outlines instead of the glow lighting
+        r = 14
+        face = T1.outline(face, r)
+        img.alpha_composite(face, (W - fw + 58 - (r + 2), 120 - (r + 2)))   # sprite lands exactly where it was
+    else:
+        face, _ = lit(face, light=(220, 200, 255), glow=(170, 90, 255), rim=12, glow_r=40, dx=-1, dy=-1, shade=0.45)
+        face = glitch(face, 12)
+        img.alpha_composite(face, (W - face.size[0] + 150, 40))
     # transformation trail behind the Goomba
     trail = [('MarioBig', 'SMB3', 90, 420, 270), ('MarioBig', 'SMB3', 50, 520, 200), ('MarioWeird', 'SMB3', 130, 640, 210),
              ('MarioBig', 'WarioLand', 160, 760, 300)]
     for sh, th, h_, x, y in trail:
         s = sprite(sh, th, 'Jump', h_, flip=True)
+        if STICKER:
+            place(img, T1.outline(s, 5), x, y)
+            continue
         s, _ = lit(s, light=(255, 255, 255), glow=(255, 200, 120), rim=4, glow_r=12)
         s.putalpha(s.getchannel('A').point(lambda v: int(v * 0.9)))
         place(img, s.filter(ImageFilter.GaussianBlur(1.5)), x, y)
@@ -219,7 +228,7 @@ def option_b():
             d.ellipse((x - 5, y - 5, x + 5, y + 5), fill=(255, 255, 255, 220))
     # Goomba mid-jump in front, close to the camera
     g = goomba(380).rotate(8, expand=True, resample=Image.NEAREST)
-    gl, _ = lit(g, light=(255, 230, 150), glow=(255, 150, 50), rim=10, glow_r=24, dx=1, dy=-1)
+    gl = T1.outline(g, 10) if STICKER else lit(g, light=(255, 230, 150), glow=(255, 150, 50), rim=10, glow_r=24, dx=1, dy=-1)[0]
     gx, gy = 260, 500
     speed_lines(img, gx, gy + 30, spread=(math.pi * 0.4, math.pi * 0.9), seed=5)
     motion_ghosts(img, gl, gx, gy, -10, 34)
@@ -229,8 +238,136 @@ def option_b():
     return img
 
 
+# ---- Ep 1 recipe (Anthony: the Ep 1 thumbnail is "a perfect thumbnail"): slanted game-style stripes, big yellow 2-line
+# title top-left, a dotted jump arc through the stripes, white sticker outlines, red arrow at the weirdest Mario. 1920x1080.
+import thumb_ep01 as T1
+
+FW, FH = 1920, 1080
+GROUND = 905                                     # where feet stand in T1.scene() at scale 6
+
+
+def stripes():
+    img = Image.new('RGBA', (FW, FH), (0, 0, 0, 255))
+    n, slant = len(T1.STYLES), 160
+    sw = FW // n
+    for i, th in enumerate(T1.STYLES):
+        s = T1.scene(th, sw + slant * 2 + 40, FH, 6)
+        m = Image.new('L', (FW, FH), 0)
+        x0 = i * sw
+        L0, L1 = (x0 + slant, x0 - slant) if i else (0, 0)
+        R0, R1 = (x0 + sw + slant + 4, x0 + sw - slant + 4) if i < n - 1 else (FW, FW)
+        ImageDraw.Draw(m).polygon([(L0, 0), (R0, 0), (R1, FH), (L1, FH)], fill=255)
+        layer = Image.new('RGBA', (FW, FH), (0, 0, 0, 0))
+        layer.paste(s, (max(0, x0 - slant - 20) if i < n - 1 else FW - s.size[0], 0))
+        img.paste(layer, (0, 0), m)
+    d = ImageDraw.Draw(img)
+    for i in range(1, n):
+        x0 = i * sw
+        d.line([(x0 + slant, 0), (x0 - slant, FH)], fill=(255, 255, 255, 255), width=12)
+        d.line([(x0 + slant, 0), (x0 - slant, FH)], fill=(20, 20, 30, 255), width=4)
+    img.alpha_composite(Image.new('RGBA', (FW, FH), (0, 0, 0, 40)))
+    return img
+
+
+def weird_marios():
+    """Mario getting weirder, one per stripe: normal -> Weird Mushroom -> upside down -> squashed HD -> giant Wario."""
+    normal = T1.mario(None, 'Idle', 190)
+    weird = sprite('MarioWeird', 'SMB3', 'Idle', 250)
+    upside = T1.mario('SMW', 'Idle', 250).rotate(180)
+    hd = T1.mario('NSMBU', 'Idle', 300)
+    hd = hd.resize((int(hd.size[0] * 1.9), int(hd.size[1] * 0.62)), Image.LANCZOS)   # flattened like a pancake
+    wario = T1.mario('WarioLand', 'Idle', 540)
+    return [normal, weird, upside, hd], wario
+
+
+def stick(img, spr, cx, feet=None, cy=None, r=10):
+    sp = T1.outline(spr, r)
+    y = (feet - sp.size[1] + r + 2) if feet is not None else cy - sp.size[1] / 2
+    img.alpha_composite(sp, (int(cx - sp.size[0] / 2), int(y)))
+    return sp
+
+
+def dots(img, path, lift=110):
+    d = ImageDraw.Draw(img)
+    for (x0, y0), (x1, y1) in zip(path, path[1:]):
+        for k in range(1, 12):
+            u = k / 12
+            x = x0 + (x1 - x0) * u
+            y = y0 + (y1 - y0) * u - lift * 4 * u * (1 - u)
+            d.ellipse((x - 9, y - 9, x + 9, y + 9), fill=(255, 255, 255, 230), outline=(20, 20, 30, 255), width=3)
+
+
+def arrow(img, at=(1080, 700), angle=-28):
+    ar = Image.new('RGBA', (420, 200), (0, 0, 0, 0))
+    ImageDraw.Draw(ar).polygon([(10, 75), (270, 75), (270, 20), (410, 100), (270, 180), (270, 125), (10, 125)],
+                               fill=(235, 30, 30, 255), outline=(255, 255, 255, 255), width=10)
+    img.alpha_composite(ar.rotate(angle, expand=True, resample=Image.BICUBIC), at)
+
+
+def title2(img, l1, l2, s1=140, s2=180):
+    t1 = X.label(l1, s1, X.YELLOW, 'impact', stroke=14)
+    t2 = X.label(l2, s2, X.YELLOW, 'impact', stroke=16)
+    img.alpha_composite(t1, (60, 20))
+    img.alpha_composite(t2, (60, 20 + t1.size[1] - 30))
+    return 20 + t1.size[1] - 30 + t2.size[1]
+
+
+def goomba_jump(h):
+    return goomba(h).rotate(-8, expand=True, resample=Image.NEAREST)
+
+
+def recipe_a():
+    """The Goomba hops along the dotted arc, one hop per stripe; under each hop Mario (on the ground) is weirder."""
+    img = stripes()
+    marios, wario = weird_marios()
+    xs = [210, 560, 930, 1270]
+    gpts = [(xs[0] - 30, 560), (xs[1] - 10, 470), (xs[2], 470), (xs[3] + 20, 440)]
+    wx = 1660
+    dots(img, gpts + [(wx - 120, 330)], lift=90)
+    for (gx, gy), mx, m in zip(gpts, xs, marios):
+        stick(img, goomba_jump(120), gx, cy=gy, r=8)
+        stick(img, m, mx, feet=GROUND)
+    wsp = T1.outline(wario, 14)
+    img.alpha_composite(wsp, (int(wx - wsp.size[0] / 2), FH - 30 - wsp.size[1]))
+    stick(img, goomba_jump(140), wx - 120, cy=330, r=8)
+    arrow(img)
+    title2(img, 'EVERY GOOMBA JUMP =', 'WEIRDER MARIO?!', 118, 160)
+    return img
+
+
+def recipe_b():
+    """Ep 1's layout exactly: one Goomba launches bottom-left, the arc carries Mario through weirder and weirder forms."""
+    img = stripes()
+    marios, wario = weird_marios()
+    hops = [(560, 640), (930, 640), (1270, 600)]
+    g = goomba_jump(170)
+    pts = [(210, 800)] + hops
+    wx = 1660
+    dots(img, pts + [(wx - 140, FH - 30 - 540 / 2 - 180)])
+    stick(img, g, 210, cy=800, r=10)
+    for (cx, cy), m in zip(hops, marios[1:]):
+        stick(img, m, cx, cy=cy)
+    wsp = T1.outline(wario, 14)
+    img.alpha_composite(wsp, (int(wx - wsp.size[0] / 2), FH - 30 - wsp.size[1]))
+    arrow(img)
+    title2(img, 'EVERY GOOMBA JUMP =', 'WEIRDER MARIO?!', 118, 160)
+    return img
+
+
+STICKER = False
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
+    if 'final' in sys.argv:                       # Anthony's pick: cinematic B with white sticker outlines
+        STICKER = True
+        p = os.path.join(OUT, 'ep02_thumb_final.png')
+        option_b().convert('RGB').save(p)
+        print('saved', p)
+        sys.exit(0)
+    for name, fn in (('ep1style_A', recipe_a), ('ep1style_B', recipe_b)):
+        p = os.path.join(OUT, f'ep02_thumb_{name}.png')
+        fn().convert('RGB').save(p)
+        print('saved', p)
     for name, fn in (('A', option_a), ('B', option_b)):
         p = os.path.join(OUT, f'ep02_thumb_{name}.png')
         fn().convert('RGB').save(p)
