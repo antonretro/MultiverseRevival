@@ -226,11 +226,13 @@ int main(int, char**) {
         OptionsScreen o;
         o.open();
         CHECK(o.tab() == OptionsScreen::kTabGame && o.zone() == OptionsScreen::Zone::Rows &&
-                  o.focusItem() == OptionsScreen::kSkipIntro,
-              "Options open on the Game tab, first row");
+                  o.focusItem() == OptionsScreen::kLanguage,
+              "Options open on the Game tab, first row: Language");
+        o.update(press(&UiInput::down));
+        CHECK(o.focusItem() == OptionsScreen::kSkipIntro, "Skip stage intro follows Language");
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::down));
-        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is the third Game row");
+        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is the fourth Game row");
         CHECK(o.valueText(OptionsScreen::kCharacter) == "Mario", "Character starts at Mario");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.character == "Luigi",
               "Right: Character = Luigi");

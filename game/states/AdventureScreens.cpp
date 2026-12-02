@@ -8,6 +8,7 @@
 #include "game/levels/LevelLibrary.h"
 #include "game/ui/Hud.h"
 #include "engine/ui/Kit.h"
+#include "engine/ui/Lang.h"
 
 namespace mvr {
 
@@ -875,6 +876,7 @@ void ChangelogScreen::pointer(int x, int y, bool click) {
         else { barTo(py_); return; }
     }
     if (!click) return;
+    if (mode_ == Mode::Welcome && hits_.lang.w > 0 && hits_.lang.contains(px_, py_)) { pendingLang_ = 1; return; }  // next language
     if (!hits_.win.contains(px_, py_) || hits_.done.contains(px_, py_)) { pendingDone_ = true; return; }
     if (maxScroll_ > 0 && hits_.track.inset(-6, 0).contains(px_, py_)) { dragBar_ = true; barTo(py_); }
 }
@@ -889,6 +891,27 @@ ChangelogScreen::Action ChangelogScreen::update(const UiInput& in) {
     if (pendingWheel_ != 0) {
         target_ -= 36.0f * static_cast<float>(pendingWheel_);
         pendingWheel_ = 0;
+    }
+    // The first-launch welcome picks the language first: its button (click / tap), Left / Right or L / R step through
+    // lang::available() and apply at once (lang::set). Elsewhere Left / Right page the text.
+    int langStep = pendingLang_;
+    pendingLang_ = 0;
+    if (mode_ == Mode::Welcome && frame_ >= 20) {
+        if (in.left || in.prevTab) langStep = -1;
+        if (in.right || in.nextTab) langStep = 1;
+    }
+    if (mode_ == Mode::Welcome && langStep != 0) {
+        const auto langs = lang::available();
+        if (langs.size() > 1) {
+            int cur = 0;
+            for (size_t i = 0; i < langs.size(); ++i)
+                if (langs[i].code == lang::current()) cur = static_cast<int>(i);
+            const int n = static_cast<int>(langs.size());
+            lang::set(langs[static_cast<size_t>(((cur + langStep) % n + n) % n)].code);
+            laidW_ = -1;  // lay the text out again
+            sound_ = MenuSound::Move;
+            return Action::Language;
+        }
     }
     if (frame_ < 20) return Action::None;  // a held key from the screen before does not close it
     if (in.confirm || in.cancel || click) {
@@ -1052,19 +1075,37 @@ void ChangelogScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const bool welcome = mode_ == Mode::Welcome;
     float hintR = f.foot.r() - 10;
     if (welcome) {
+        // Language first (Anthony): a button left of "Let's play" steps through the languages (click / tap); Left / Right,
+        // L / R do the same. The change applies at once and is saved (Changelog.cpp); Options > Game > Language has it too.
+        std::string langName = "English";
+        for (const lang::Language& l : lang::available())
+            if (l.code == lang::current()) langName = l.name;
+        const bool manyLangs = lang::available().size() > 1;
+        const pane::Btn lb{"Language: " + langName, kit::Icon::Comment, false};
         const pane::Btn db{"Let's play", kit::Icon::Play, true};
-        const auto rc = pane::layoutButtons({db}, {f.foot.x + 8, f.foot.y, f.foot.w - 16, f.foot.h}, bh, 4, true);
-        h.done = rc[0];
+        std::vector<pane::Btn> btns;
+        if (manyLangs) btns.push_back(lb);
+        btns.push_back(db);
+        const auto rc = pane::layoutButtons(btns, {f.foot.x + 8, f.foot.y, f.foot.w - 16, f.foot.h}, bh, 4, true);
+        h.done = rc.back();
+        h.lang = manyLangs ? rc.front() : kit::FRect{};
+        if (manyLangs) {
+            const bool lhov = hits_.valid && h.lang.contains(px_, py_);
+            kit::button(r, anim::id("chg.lang"), h.lang, lb.label, false, {lhov, lhov && pane::mouseHeld(), false, false}, lb.icon);
+        }
         const bool hov = hits_.valid && h.done.contains(px_, py_);
         kit::button(r, anim::id("chg.done"), h.done, db.label, true, {hov, hov && pane::mouseHeld(), true, false}, db.icon);
-        hintR = h.done.x - 8;
+        hintR = (manyLangs ? h.lang.x : h.done.x) - 8;
     } else {
         h.done = kit::backRect(f.compact);
         const bool hov = hits_.valid && h.done.contains(px_, py_);
         chrome_.backState({hov, hov && pane::mouseHeld(), false, false});
     }
     if (!pixel && hintR - f.foot.x > 170)
-        kit::textMid(r, (PadPrompts::active ? "Scroll with the D-Pad   " + Prompt::label(Prompt::Back) + ": back" : std::string("Scroll with the wheel or arrow keys")), f.foot.x + 10, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+        kit::textMid(r, kit::fit(welcome && h.lang.w > 0 ? std::string("Left / Right: language   Up / Down: scroll")
+                                 : PadPrompts::active ? "Scroll with the D-Pad   " + Prompt::label(Prompt::Back) + ": back" : std::string("Scroll with the wheel or arrow keys"),
+                                 pane::kSmall, hintR - f.foot.x - 12, kit::Weight::Bold),
+                     f.foot.x + 10, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     h.valid = true;
     hits_ = h;
     chrome_.finish(r, f);

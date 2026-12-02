@@ -35,6 +35,7 @@ struct RowDef {
 const std::vector<RowDef>& rowDefs() {
     using O = OptionsScreen;
     static const std::vector<RowDef> rows = {
+        {O::kLanguage, O::kTabGame, "GENERAL"},  // the very first row (Anthony: wherever the language is changed, it is in Options, easy to find)
         {O::kSkipIntro, O::kTabGame, "GENERAL"},
         {O::kCamera, O::kTabGame, "PLAY"},
         {O::kCharacter, O::kTabGame, "PLAY"},
@@ -68,7 +69,6 @@ const std::vector<RowDef>& rowDefs() {
         {O::kReduceMotion, O::kTabAccess, "COMFORT"},
         {O::kHelper, O::kTabAccess, "COMFORT"},
         {O::kTextOutline, O::kTabAccess, "COMFORT"},
-        {O::kLanguage, O::kTabAccess, "LANGUAGE"},
     };
     return rows;
 }
