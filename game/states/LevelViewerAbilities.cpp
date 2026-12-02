@@ -139,6 +139,8 @@ void LevelViewer::dropCarry() {
     heldBobomb_ = -1;
     if (heldPow_ >= 0 && heldPow_ < static_cast<int>(b3_.powBlocks.size())) b3_.powBlocks[static_cast<size_t>(heldPow_)].throwBlock(0, 0, false);  // dropped: no slam (PowBlock.h)
     heldPow_ = -1;
+    if (heldPSwitch_ >= 0 && heldPSwitch_ < static_cast<int>(pSwitches_.size())) pSwitches_[static_cast<size_t>(heldPSwitch_)].release(0, 0);
+    heldPSwitch_ = -1;
 }
 
 void LevelViewer::updateCarry() {

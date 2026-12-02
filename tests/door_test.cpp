@@ -190,7 +190,14 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(v.pSwitchTicks() == 0, "P-switch: the timer starts off");
         v.setTestInput({});
         v.tick();
-        CHECK(v.pSwitchTicks() == 720, "P-switch: stepping on it sets 720 ticks");
+        CHECK(v.pSwitchTicks() == 0, "P-switch: standing in it is not a press (0x38 is the stomp) [I]");
+        v.startPlaytest(100, 150);  // drop onto it from above
+        v.setTestInput({});
+        for (int i = 0; i < 60 && v.pSwitchTicks() == 0; ++i) v.tick();
+        CHECK(v.pSwitchTicks() == 720, "P-switch: stomping it sets 720 ticks");
+        CHECK(!v.pSwitches().empty() && v.pSwitches()[0].pressed, "P-switch: it stays pressed");
+        for (int i = 0; i < 40; ++i) v.tick();  // land beside the door
+        CHECK(v.pSwitchTicks() > 600, "P-switch: pressed once only (no second 720 on landing)");
         v.setTestInput(up);
         v.tick();
         CHECK(nearf(v.playerX(), 300), "P door: with the switch timer running Mario travels");

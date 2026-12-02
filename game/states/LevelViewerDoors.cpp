@@ -82,6 +82,8 @@ void LevelViewer::resetDoors() {
     releasePBlocks();  // back to inactive before the timer is cleared (the tiles are still this level's)
     pSwitchTicks_ = 0;
     pSwitchArmed_ = true;
+    pSwitches_ = parsePSwitches(level_.raw);  // the stage restarts: switches back where placed, not pressed
+    heldPSwitch_ = -1;
     doorCooldown_ = 0;
     prevUp_ = false;
 }
@@ -125,23 +127,53 @@ void LevelViewer::updateDoors() {
     if (pSwitchTicks_ > 0 && --pSwitchTicks_ == 0) releasePBlocks();  // the P timer ran out
     if (doorCooldown_ > 0) --doorCooldown_;
 
-    bool onSwitch = false;
-    if (dyingTicks_ == 0) {
-        const float ml = player_.x() - player_.halfWidth(), mr = player_.x() + player_.halfWidth();
-        const float mt = player_.y() - player_.height(), mb = player_.y();
-        for (const PSwitchInfo& s : pSwitches_)
-            if (ml <= s.x + 8.0f && s.x - 8.0f <= mr && mt <= s.y && s.y - 16.0f <= mb) {
-                onSwitch = true;
-                break;
+    // P-Switch (Door.h PSwitchInfo): carried like the POW, falls and bounces (CarryBody), pressed once by a stomp.
+    if (heldPSwitch_ >= static_cast<int>(pSwitches_.size()) || (heldPSwitch_ >= 0 && !pSwitches_[static_cast<size_t>(heldPSwitch_)].carried))
+        heldPSwitch_ = -1;
+    const float hw = player_.halfWidth(), px = player_.x(), py = player_.y(), ph = player_.height();
+    if (heldPSwitch_ >= 0) {
+        PSwitchInfo& hs = pSwitches_[static_cast<size_t>(heldPSwitch_)];
+        const float handX = px + player_.facing() * (hw + 8.0f);  // hand spot ours, as the POW's
+        if (!canCarry()) {
+            const float f = static_cast<float>(player_.facing());
+            if (input_.down) { hs.x = handX; hs.y = py; hs.release(0.0f, 0.0f); }  // 0x6a place
+            else if (input_.up) hs.release(f * 1.0f, -8.0f);                         // 0x6b kick up
+            else { hs.release(f * 3.3f, -2.0f); kickPoseTicks_ = 8; }               // 0x37 kick
+            playSE("Kicked");
+            heldPSwitch_ = -1;
+            carryCooldown_ = 16;
+        } else {
+            hs.x = handX;
+            hs.y = py;
+        }
+    }
+    const CarryBody::SolidFn solid = [this](int tx, int ty) {
+        const TileCollision c = collisionAt(tx, ty);
+        return c == TileCollision::Solid || c == TileCollision::SemiSolid;
+    };
+    const float stageH = static_cast<float>(level_.heightTiles * Level::kTileSize);
+    for (size_t i = 0; i < pSwitches_.size(); ++i) {
+        PSwitchInfo& s = pSwitches_[i];
+        if (s.carried) continue;
+        const bool overX = px - hw <= s.x + 8.0f && s.x - 8.0f <= px + hw;
+        if (dyingTicks_ == 0 && overX && !s.pressed) {
+            // Stomp: falling, feet within the top few pixels of the 16 px switch (0x38) [I band]. Once per switch [C].
+            if (player_.vy() > 0.0f && py >= s.y - 16.0f && py <= s.y - 16.0f + 6.0f) {
+                s.pressed = true;
+                pSwitchTicks_ = kPSwitchTicks;
+                pressPBlocks();
+                playSE("Cannon");  // PSwitch::vfunction53 case 0x38 / vfunction204 (confirmed)
+                continue;
             }
+            // Pick up from the side, like a shell (card CarryObject 0x1) [I: the P-Switch answers the carry messages].
+            if (!holding() && carryCooldown_ == 0 && !s.airborne() && canCarry() && py > s.y - 16.0f + 2.0f && py - ph < s.y) {
+                s.hold();
+                heldPSwitch_ = static_cast<int>(i);
+                continue;
+            }
+        }
+        if (s.move(stageGravity_, stageH, solid)) s.bounce();
     }
-    if (onSwitch && pSwitchTicks_ <= 0 && pSwitchArmed_) {
-        pSwitchTicks_ = kPSwitchTicks;
-        pSwitchArmed_ = false;
-        pressPBlocks();
-        playSE("Cannon");  // PSwitch::vfunction204 (confirmed)
-    }
-    if (!onSwitch) pSwitchArmed_ = true;
 }
 
 // Up on a door. Locked doors need a key (spent on the pair); P doors need the stage P timer. Pairing and the
@@ -314,7 +346,7 @@ void LevelViewer::drawDoors(int cx, int cy) {
         drawFrame(mo, tex, frame, d.x, d.y, cx, cy);
     }
     for (const PSwitchInfo& s : pSwitches_) {
-        const int frame = pSwitchTicks_ > 0 ? 56 : 54 + static_cast<int>((tick_ / 12) % 2);
+        const int frame = s.pressed ? 56 : 54 + static_cast<int>((tick_ / 12) % 2);  // a pressed switch stays flat [I]
         drawFrame(mo, tex, frame, s.x, s.y, cx, cy);
     }
 }

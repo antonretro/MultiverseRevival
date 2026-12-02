@@ -788,7 +788,7 @@ void LevelViewer::updateBatch3() {
                     b2_.chomps.back().setLevelBottom(stageH);
                     break;
                 case 8002: b1_.clouds.emplace_back(sx, sy); break;           // Lakitu's Cloud (a vehicle)
-                case 6020: pSwitches_.push_back(PSwitchInfo{sx, sy}); break;  // a P-Switch
+                case 6020: pSwitches_.push_back(PSwitchInfo::at(sx, sy)); break;  // a P-Switch
                 default: b1_.dryBones.emplace_back(sx, sy); b1_.dryBones.back().setLevelBottom(stageH); break;  // 3025
             }
             continue;

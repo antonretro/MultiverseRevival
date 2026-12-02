@@ -247,7 +247,8 @@ public:
     PlayerInput abilityInput(PlayerInput in) const;
     // Carrying (card CarryObject 0x1, LevelViewerAbilities.cpp): the index in enemies() of the shell Mario holds, or -1.
     int heldEnemy() const { return heldEnemy_; }
-    bool holding() const { return heldEnemy_ >= 0 || heldBobomb_ >= 0 || heldPow_ >= 0; }  // a shell, a lit Bob-omb or a POW
+    bool holding() const { return heldEnemy_ >= 0 || heldBobomb_ >= 0 || heldPow_ >= 0 || heldPSwitch_ >= 0; }  // a shell, a lit Bob-omb, a POW or a P-Switch
+    const std::vector<PSwitchInfo>& pSwitches() const { return pSwitches_; }
     int heldBobomb() const { return heldBobomb_; }
     bool canCarry() const;
     int cameraMode() const { return cameraMode_; }
@@ -551,6 +552,7 @@ private:
     int heldEnemy_ = -1;            // carried shell (index in enemies_), -1 = hands empty
     int heldBobomb_ = -1;           // carried lit Bob-omb (index in b3_.bobombs), -1 = none (LevelViewerBatch3.cpp)
     int heldPow_ = -1;              // carried POW block (index in b3_.powBlocks), -1 = none
+    int heldPSwitch_ = -1;          // carried P-Switch (index in pSwitches_), -1 = none
     int carryCooldown_ = 0;         // after a release: no pickup for 16 ticks (ControllableObject +0xc = 0x10 [C value])
     int kickPoseTicks_ = 0;         // "Kick" frame after a kick / throw
     int releasedEnemy_ = -1;        // the shell just let go: Mario does not touch it while carryCooldown_ runs

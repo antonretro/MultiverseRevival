@@ -46,7 +46,7 @@ std::vector<PSwitchInfo> parsePSwitches(const nlohmann::json& stage) {
     if (it == stage.end() || !it->is_array()) return out;
     for (const auto& o : *it) {
         if (!o.is_object() || o.value("Type", 0) != 6020) continue;
-        out.push_back({number(o, "X", 0), number(o, "Y", 0)});
+        out.push_back(PSwitchInfo::at(number(o, "X", 0), number(o, "Y", 0)));
     }
     return out;
 }
