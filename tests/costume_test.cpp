@@ -7,6 +7,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 #include <filesystem>
 #include <set>
 #include <string>
@@ -215,7 +218,26 @@ static void savePng(SDL_Renderer* r, SDL_Texture* target, const fs::path& file) 
     std::printf("shot: %s\n", file.string().c_str());
 }
 
+#ifdef _WIN32
+// Crash report (an intermittent access violation at exit was hunted with this): the fault address and the stack's return
+// addresses relative to the exe, for addr2line.
+static LONG WINAPI crashReport(EXCEPTION_POINTERS* ep) {
+    const char* base = reinterpret_cast<const char*>(GetModuleHandleA(nullptr));
+    std::printf("CRASH code %08lx at +0x%llx accessing %p\n", ep->ExceptionRecord->ExceptionCode,
+                static_cast<unsigned long long>(reinterpret_cast<const char*>(ep->ExceptionRecord->ExceptionAddress) - base),
+                ep->ExceptionRecord->NumberParameters > 1 ? reinterpret_cast<void*>(ep->ExceptionRecord->ExceptionInformation[1]) : nullptr);
+    void* st[32];
+    const USHORT n = CaptureStackBackTrace(0, 32, st, nullptr);
+    for (USHORT i = 0; i < n; ++i) std::printf("  frame %u +0x%llx\n", i, static_cast<unsigned long long>(reinterpret_cast<const char*>(st[i]) - base));
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+#endif
+
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    SetUnhandledExceptionFilter(crashReport);
+#endif
+    std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash must not lose the output (an intermittent access violation was hunted this way)
     std::vector<std::string> dirs;
     std::string shots;
     for (int i = 1; i < argc; ++i) {
@@ -424,9 +446,12 @@ int main(int argc, char** argv) {
         }
     }
     std::printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
+    std::printf("teardown: start\n");
     SDL_DestroyTexture(target);
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
+    std::printf("teardown: before SDL_Quit\n");
     SDL_Quit();
+    std::printf("teardown: after SDL_Quit\n");
     return failures ? 1 : 0;
 }
