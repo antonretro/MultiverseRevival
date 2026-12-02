@@ -43,6 +43,8 @@ SETTINGS = {
     "DefaultTheme": THEME,
     "ThemeVersion": 2,
     "BaseTheme": "NSMBU",
+    "MvrExperimental": True,      # Anthony 2026-12-01: Wonder is an experimental style, worked on after 1.0 (the
+                                  # style picker doesn't read this yet: a small engine change shows the tag)
     "PhysicsMode": "smw",
     "EnemySpriteVersion": 2,
     "MarioSpriteVersion": 3,
