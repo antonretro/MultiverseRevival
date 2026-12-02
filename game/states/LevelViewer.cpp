@@ -3015,6 +3015,11 @@ void LevelViewer::tickEnvironment() {
 void LevelViewer::tick() {
     restoreEntranceInput();  // the CommonEntrance walk-in hands the player's keys back (LevelViewerStages.cpp)
     if (recorder_) recorder_->push_back(inputMask(input_));
+    // Press to talk: a fresh Up this tick, or a click / tap on the play screen while a talk prompt shows (requestTalk).
+    talkPress_ = (input_.up && !talkUpPrev_) || talkTap_;
+    talkHeld_ = input_.up || talkTap_;
+    talkUpPrev_ = input_.up;
+    talkTap_ = false;
     ++tick_;
     lastTickMs_ = SDL_GetTicks64();
     prevCamX_ = camX_;

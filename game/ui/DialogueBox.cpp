@@ -104,6 +104,33 @@ DialogueLayout layoutDialogue(const std::string& text, float maxTextW, int lines
     return paginate(text, maxTextW, linesPerPage, page, textSize, wordWrap).layout;
 }
 
+void drawTalkPrompt(SDL_Renderer* r, const UiSkin& skin, int worldX, int worldY, const std::string& key, int tick, bool reduceMotion) {
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& L = kit::look();
+    const ScreenLayout& sl = screenLayout();
+    const float k = static_cast<float>(sl.uiScale) / cv.scale;  // UI units -> kit units
+    const bool pixel = cv.pixel;
+    const float ts = pixel ? pane::kSmall : 4.6f, h = pixel ? 13.0f : 11.0f;
+    const char* word = "Talk";
+    const float keyW = std::max(h - 3, kit::textW(key, ts, kit::Weight::Bold) + 5);
+    const float w = 3 + keyW + 4 + kit::textW(word, ts, kit::Weight::Bold) + 6;
+    const float bob = reduceMotion ? 0.0f : std::round(std::sin(static_cast<float>(tick) * 0.12f) * 1.5f);
+    const float sx = static_cast<float>(sl.worldToUiX(worldX)) * k, sy = static_cast<float>(sl.worldToUiY(worldY)) * k;
+    kit::FRect b{std::round(sx - w / 2), std::round(sy - h - 6 + bob), w, h};
+    b.x = std::clamp(b.x, 2.0f, cv.w - w - 2);
+    b.y = std::clamp(b.y, 2.0f, cv.h - h - 2);
+    kit::shadow(r, b, h / 2, 2);
+    kit::roundFill(r, b, h / 2, kit::argb(0x14182C));  // solid, as the dialogue box
+    kit::roundFrame(r, b, h / 2, pixel ? 1.0f : 0.5f, L.accent);
+    const float tx = std::clamp(sx, b.x + h / 2, b.r() - h / 2);
+    kit::triangle(r, tx - 3, b.b() - 0.5f, tx + 3, b.b() - 0.5f, tx, b.b() + 3, L.accent);
+    kit::badge(r, {b.x + 3, b.y + 1.5f, keyW, h - 3}, key, L.accent, L.inkDark);
+    kit::textMid(r, word, b.x + 3 + keyW + 4, b.y, b.h, ts, kit::argb(0xFFFFFF), kit::Align::Left, kit::Weight::Bold);
+    kit::end(r);
+}
+
 DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueView& d, bool reduceMotion) {
     if (!d.on) return {};
     kit::loadFonts(r);

@@ -77,8 +77,10 @@ public:
     }
 
     // Checks proximity and trigger condition against Mario
-    bool checkTrigger(float mx, float my, float mw, float mh, bool pressUp) {
+    // pressToTalk (Options > Game > Dialogue, ours): a Touch NPC waits for a press like an Up NPC; the author's Up stays Up.
+    bool checkTrigger(float mx, float my, float mw, float mh, bool pressUp, bool pressToTalk = false) {
         if (talking_) return false;
+        const Trigger trigger = pressToTalk ? Trigger::UpButton : trigger_;
         const float nx1 = x_ - 12.0f, nx2 = x_ + 12.0f;
         const float ny1 = y_ - 24.0f, ny2 = y_;
         const float mx1 = mx - mw * 0.5f, mx2 = mx + mw * 0.5f;
@@ -89,7 +91,7 @@ public:
         // box used to reopen at once, Anthony: "it never wants to leave"]; Up talks on each press.
         const bool enter = isNear && !wasNear_;
         wasNear_ = isNear;
-        if (isNear && ((trigger_ == Trigger::Touch && enter) || (trigger_ == Trigger::UpButton && pressUp && !upHeld_))) {
+        if (isNear && ((trigger == Trigger::Touch && enter) || (trigger == Trigger::UpButton && pressUp && !upHeld_))) {
             upHeld_ = pressUp;
             startTalk();
             return true;
@@ -97,6 +99,9 @@ public:
         upHeld_ = pressUp;
         return false;
     }
+    // Mario stands in the talk area (as of the last checkTrigger): the press-to-talk prompt shows over this NPC.
+    bool inRange() const { return wasNear_; }
+    bool waitsForPress(bool pressToTalk) const { return pressToTalk || trigger_ == Trigger::UpButton; }
 
 private:
     float x_ = 0;

@@ -44,6 +44,10 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
 // The same wrap / pagination without drawing (tests; a fixed size in kit units).
 DialogueLayout layoutDialogue(const std::string& text, float maxTextW, int linesPerPage, int page, float textSize, bool wordWrap = true);
 
+// Press to talk (Options > Game > Dialogue, ours): a small "Talk" bubble over the speaker (worldX / worldY: its top centre
+// on the world view, world pixels) with the button to press: `key` drawn as a badge ("Up", the bound key, "Tap").
+void drawTalkPrompt(SDL_Renderer* r, const UiSkin& skin, int worldX, int worldY, const std::string& key, int tick, bool reduceMotion);
+
 // Text tokens a level's text may hold, as Demo 2.1 fills them (FUN_00556590 [C]): {Name} the character being played (Mario,
 // Luigi, Toad, Peach, or the costume's name), {UserName} / {USERNAME} the player's name (the demo had "Demo User"; ours: the
 // profile name, the second in capitals), {FPS} {FPS.1} {FPS.2} the frame rate with 0 / 1 / 2 decimals, {SpriteCount} the

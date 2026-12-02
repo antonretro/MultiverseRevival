@@ -39,6 +39,11 @@ bool Play::event(SDL_Event& e) {
         a.viewer.advanceDialogue();
         return true;
     }
+    // Press to talk: a click or a tap while a "Talk" prompt shows talks (as Up does).
+    if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT && a.viewer.talkPrompt().on) {
+        a.viewer.requestTalk();
+        return true;
+    }
     return false;
 }
 
@@ -183,6 +188,15 @@ void Play::update([[maybe_unused]] const UiInput& in) {
 
 void Play::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
     if (!mvr::Window::hasBottomScreen()) a.viewer.renderHud();  // 3DS: on the bottom screen
+    if (const mvr::LevelViewer::TalkPrompt tp = a.viewer.talkPrompt(); tp.on) {  // Press to talk: "Talk" + the button
+#if defined(__ANDROID__)
+        const std::string key = mvr::PadPrompts::active ? std::string("Up") : std::string("Tap");
+#else
+        const std::string key = mvr::PadPrompts::active ? std::string("Up")
+                                                         : std::string(SDL_GetKeyName(a.config.keys[mvr::GameConfig::kUp]));
+#endif
+        mvr::drawTalkPrompt(r, a.skin, tp.screenX, tp.screenY, key, static_cast<int>(SDL_GetTicks() / 16), a.config.reduceMotion);
+    }
     if (a.viewer.dialogue().on)  // the dialogue box (D14, kit), above the HUD; it reports its pages back to the level
         a.viewer.setDialogueLayout(mvr::drawDialogue(r, a.skin, a.viewer.dialogue(), a.config.reduceMotion));
     if (a.run == Run::Tutorial && a.tutTip >= 0 && a.tutTip < static_cast<int>(a.tutScript.tips.size())) {
