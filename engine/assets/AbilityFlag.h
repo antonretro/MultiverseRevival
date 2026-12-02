@@ -57,7 +57,7 @@ inline constexpr Info kAll[] = {
     {AirSpin, "AirSpin", "Air spin", "You can perform mid-air Spin by pressing JUMP button in the air", true},  // LevelViewer tick
     {NoAccel, "NoAccel", "No run", "You can't run even if you press the Run button", true},
     {HealthPoint, "HealthPoint", "Health points", "Use Health Point mode", true},
-    {SuperJump, "SuperJump", "Super jump", "Use super jump by holding crouch", false},
+    {SuperJump, "SuperJump", "Super jump", "Use super jump by holding crouch", true},  // LevelViewer tick (jump start)
 };
 inline constexpr int kCount = static_cast<int>(sizeof kAll / sizeof kAll[0]);
 

@@ -2958,6 +2958,9 @@ void LevelViewer::tick() {
             // Spin jump (card SpinJump 0x2): Up held as the jump starts, hands empty (ControllableObject.c:7583, vfunction30(2)
             // and +0xd8 == 0 [C]) -> state 0x1b: vy -4.0 (DAT_007917e0) and "JumpSpin" (l.3773) [C]. That it starts from the
             // ground jump like this is [I] (the caller is reached through a vtable slot).
+            // Super jump (card SuperJump 0x2000, Demo 2.1 only): the jump entry (l.348709) takes 1.0 more off vy (DAT_00c32638)
+            // when the crouch state (005d7be0) has counted more than 60 ticks; every other state's entry zeroes that count [C].
+            if (hasAbility(ability::SuperJump) && superCrouchTicks_ > 60) player_.push(player_.vx(), player_.vy() - 1.0f);
             if (hasAbility(ability::SpinJump) && input_.up && input_.jump && heldEnemy_ < 0 && form_ != powerup::Form::Propeller) {
                 player_.setSpinJump(true);
                 player_.push(player_.vx(), -4.0f);
@@ -2982,6 +2985,9 @@ void LevelViewer::tick() {
             playSE("JumpSpin");
         }
         updateGroundPound(wasOnGround);  // card GroundPound 0x200 (LevelViewerAbilities.cpp)
+        // Super jump charge: one tick per tick crouched on the ground (crouch state counter param[0x59], card 0x2000) [C].
+        superCrouchTicks_ = hasAbility(ability::SuperJump) && player_.crouching() && player_.onGround() && !player_.swimming()
+                                ? superCrouchTicks_ + 1 : 0;
         prevJumpHeld_ = input_.jump;
         if (updateCustomBlocks()) return;  // a Custom Block that kills / hurts on touch (LevelViewerBatch2.cpp)
         if (enterPipe()) return;

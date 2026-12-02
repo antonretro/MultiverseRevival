@@ -558,6 +558,7 @@ private:
     // Item box (card ItemBox 0x20, LevelViewerAbilities.cpp): the stored item type, -1 = empty (Player +0x154 [C]).
     int reserveItem_ = -1;
     bool itemHeld_ = false;
+    int superCrouchTicks_ = 0;  // card SuperJump 0x2000: ticks crouched (a jump after 60+ is 1.0 stronger)
     void stashForItemBox(int newType);
     void updateItemBox();
 public:

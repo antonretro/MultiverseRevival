@@ -652,6 +652,29 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(v.reserveItem() < 0, "item box: with the card off nothing is stored");
         }
 
+        // 20. Super jump (card SuperJump 0x2000): a jump after crouching 60+ ticks starts 1.0 faster (Demo l.348709 [C]).
+        {
+            auto jumpVy = [&](int crouchTicks) {
+                v.newLevel("super jump");
+                v.levelData()["AbilityFlag"] = 0x2000;
+                v.startPlaytest(60, 208);
+                v.applyAbilities();
+                PlayerInput down;
+                down.down = true;
+                v.setTestInput(down);
+                for (int i = 0; i < crouchTicks; ++i) v.tick();
+                PlayerInput dj = down;
+                dj.jump = true;
+                v.setTestInput(dj);
+                float vy = 0;
+                for (int i = 0; i < 4 && vy >= 0; ++i) { v.tick(); vy = v.playerForTests().vy(); }
+                v.setTestInput({});
+                return vy;
+            };
+            const float shortCrouch = jumpVy(10), longCrouch = jumpVy(80);
+            CHECK(longCrouch < shortCrouch - 0.9f, "super jump: a jump after 60+ ticks crouched starts 1.0 faster");
+        }
+
         // 13. Carrying (card CarryObject 0x1): Run + touch picks a shell up (FUN_004cc650 [C]); letting go of Run kicks it at 3.3,
         // Up throws it up (vy -8.0), Down puts it down; a held shell knocks out an enemy; with the card off a touch just kicks.
         {
