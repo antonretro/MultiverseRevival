@@ -1,15 +1,15 @@
 # args: --stage-clear recovery\data\v5.22\Resources\Map\AdventurersPath\1-1.map
-# Walk 9: the STAGE CLEAR card: A shows every row at once, Left / Right pick Back / Retry / Edit, B goes back.
+# Walk 9: the STAGE CLEAR card: Left / Right pick Go to Title / Retry / Edit level (the hints switch to the pad's buttons
+# on the first press), B goes back. (A on a finished card presses the focused button: it is not used here.)
 until StageClear 300
 wait 120
-shot stage_clear
-press A
-wait 30
+shot stage_clear_keys
 press Right
-wait 10
+wait 20
+expect StageClear
+shot stage_clear_pad
 press Left
 wait 10
-shot stage_clear_buttons
 press B
 wait 120
 until Title 600
