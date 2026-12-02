@@ -317,6 +317,38 @@ int behindGroundCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, cons
     return failed;
 }
 
+// A sideways pipe in front of the ground on a wall's edge column (Anthony, NSMBWii 1-1 Goomba Plains): the wall column
+// right of the pipe must get an edge piece, not the interior it gets when the hidden column still counts as ground.
+// Saves pipewall_<style>.png with --out. Returns failures.
+int pipeWallEdgeCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string& style, const std::string& theme,
+                      const std::string& outDir) {
+    auto stage = [&](bool withPipe) {
+        v.newLevel("Pipe wall test");
+        v.levelData()["GameTheme"] = style;
+        v.levelData()["Theme"] = theme;
+        v.applySettings();
+        const int ground = v.level().heightTiles - 3;
+        for (int ty = ground - 4; ty < ground; ++ty)  // a wall 6 tiles wide on the ground, its left edge at column 12
+            for (int tx = 12; tx <= 17; ++tx) v.setTileForTests(tx, ty, mvr::GroundAutoTile::kGround);
+        if (withPipe)  // mouth facing left on the wall's edge column, in front of the ground
+            v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 12}, {"Y", ground - 3}, {"Direction", 2}, {"Length", 1}, {"Layer", 2}});
+        v.objectsChanged();
+        return ground;
+    };
+    const int ground = stage(false);
+    const uint16_t interior = v.displayTileForTests(13, ground - 2);
+    stage(true);
+    const uint16_t next = v.displayTileForTests(13, ground - 2);
+    const bool ok = next != interior;
+    if (!outDir.empty()) {
+        v.setCamera(0, 1e9);
+        savePng(grab(r, target, v), fs::path(outDir) / ("pipewall_" + style + ".png"));
+    }
+    std::printf("%-10s %-18s %s  wall column next to the pipe: piece %d (interior %d)\n", style.c_str(), "pipe meets wall",
+                ok ? "ok  " : "FAIL", next, interior);
+    return ok ? 0 : 1;
+}
+
 // Layer order (Anthony: "the layers are probably one of the bigger issues"). 1) render()'s pass list never goes down in
 // Demo 2.1 priority. 2) A decoration tile (0x20) in the main layer is behind a Semi Solid body (22 < 32): inside the body
 // the frame equals the Semi Solid alone. Returns failures.
@@ -466,6 +498,8 @@ int main(int argc, char** argv) {
         ++checked;
         failed += layerOrderCheck(r, target, v, style, theme, style == styles.front());
         checked += style == styles.front() ? 2 : 1;
+        failed += pipeWallEdgeCheck(r, target, v, style, theme, outDir);
+        ++checked;
         failed += behindGroundCheck(r, target, v, style, theme, outDir);
         checked += 6;
         const std::set<int> hidden = v.noArtTypes();

@@ -99,9 +99,11 @@ uint16_t variant(uint16_t id, int x, int y, int seed) {
 }
 
 // FUN_005993d0: x outside the level -> nothing; y clamped into the level.
-bool groundAt(const Level& lv, int x, int y) {
+bool groundAt(const Level& lv, int x, int y, const std::vector<uint8_t>* hidden = nullptr) {
     if (x < 0 || x >= lv.widthTiles) return false;
     y = std::clamp(y, 0, lv.heightTiles - 1);
+    const size_t cell = static_cast<size_t>(y) * lv.widthTiles + x;
+    if (hidden && cell < hidden->size() && (*hidden)[cell]) return false;  // covered (ours): not a neighbour
     return GroundAutoTile::isGround(lv.tileAt(x, y));
 }
 
@@ -120,30 +122,30 @@ int match(const GroundRule<N> (&rules)[M], const std::array<bool, N>& cells, siz
 
 }  // namespace
 
-uint16_t GroundAutoTile::shapeAt(const Level& lv, int x, int y, int seed) {
+uint16_t GroundAutoTile::shapeAt(const Level& lv, int x, int y, int seed, const std::vector<uint8_t>* hidden) {
     // Pass 1: 3x3 around (x, y), row-major, centre = index 4.
     std::array<bool, 9> c9{};
     for (int dy = -1, i = 0; dy <= 1; ++dy)
-        for (int dx = -1; dx <= 1; ++dx, ++i) c9[i] = (dx == 0 && dy == 0) || groundAt(lv, x + dx, y + dy);
+        for (int dx = -1; dx <= 1; ++dx, ++i) c9[i] = (dx == 0 && dy == 0) || groundAt(lv, x + dx, y + dy, hidden);
     int r = match(kPass1, c9, 4);
     if (r >= 0) return variant(static_cast<uint16_t>(r), x, y, seed);
 
     // Pass 2: row above (x-1..x+1), own row (x-2..x+2, centre = index 5), row below (x-1..x+1).
     std::array<bool, 11> c11{};
     int i = 0;
-    for (int dx = -1; dx <= 1; ++dx) c11[i++] = groundAt(lv, x + dx, y - 1);
-    for (int dx = -2; dx <= 2; ++dx) c11[i++] = dx == 0 || groundAt(lv, x + dx, y);
-    for (int dx = -1; dx <= 1; ++dx) c11[i++] = groundAt(lv, x + dx, y + 1);
+    for (int dx = -1; dx <= 1; ++dx) c11[i++] = groundAt(lv, x + dx, y - 1, hidden);
+    for (int dx = -2; dx <= 2; ++dx) c11[i++] = dx == 0 || groundAt(lv, x + dx, y, hidden);
+    for (int dx = -1; dx <= 1; ++dx) c11[i++] = groundAt(lv, x + dx, y + 1, hidden);
     r = match(kPass2, c11, 5);
     return r >= 0 ? variant(static_cast<uint16_t>(r), x, y, seed) : 0;  // original returns 0xFF (no shape)
 }
 
-std::vector<uint16_t> GroundAutoTile::shape(const Level& lv, int seed) {
+std::vector<uint16_t> GroundAutoTile::shape(const Level& lv, int seed, const std::vector<uint8_t>* hidden) {
     std::vector<uint16_t> out = lv.tiles;
     for (int y = 0; y < lv.heightTiles; ++y)
         for (int x = 0; x < lv.widthTiles; ++x)
             if (lv.tileAt(x, y) == kGround) {
-                uint16_t s = shapeAt(lv, x, y, seed);
+                uint16_t s = shapeAt(lv, x, y, seed, hidden);
                 out[static_cast<size_t>(y) * lv.widthTiles + x] = s ? s : 246;  // 246 = plain fill if nothing matched
             }
     return out;

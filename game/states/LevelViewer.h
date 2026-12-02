@@ -353,6 +353,11 @@ public:
     void killForTests() { hurtPlayer(true); }
     Player& playerForTests() { return player_; }
     void setTileForTests(int tx, int ty, uint16_t id) { setTile(tx, ty, id); }
+    // The drawn tile at (tx, ty): the ground's picked piece (184..254) for ground cells.
+    uint16_t displayTileForTests(int tx, int ty) const {
+        const size_t cell = static_cast<size_t>(ty) * level_.widthTiles + tx;
+        return tx >= 0 && ty >= 0 && tx < level_.widthTiles && cell < display_.size() ? static_cast<uint16_t>(display_[cell]) : 0;
+    }
     int dyingTicksForTests() const { return dyingTicks_; }
     // Screenshot / test hook (ours): puts Mario straight into a power-up form (tests/powerup_snapshot.cpp).
     void giveForm(powerup::Form form);
@@ -367,6 +372,11 @@ public:
     void saveLevelJson(const std::string& path);
     // Draws tile `id` from the open theme's tile sheet at screen (x, y) (16x16); false if the sheet lacks it.
     bool drawTile(uint16_t id, int x, int y);
+    // A tile the level's own sheet has no picture for (a blank cell, or an id past the sheet's end like the Marimba Block
+    // 256 in a 16-row sheet): the first sheet in the fallback chain that has one (Anthony: "do they have Wii? then just
+    // use them"). NSMB family (NSMBU, NSMBWii, NSMBR, NSMB): the sibling styles in that order, then the shared Demo 2.1 /
+    // data-folder sheets; other styles: the shared sheets. Each tries the theme's sheet, then TileOverworld. Ours.
+    bool fallbackTile(int id, SDL_Texture*& tex, SDL_Rect& src);
     // Editor (Custom blocks list): draws tile `id`'s level picture - a Custom Block's PixelArtID or the tile's override - at screen
     // (x, y), 16x16; false when it has none.
     bool drawTilePicturePreview(int id, int x, int y) { return !custom_.pictureFor(id).empty() && drawTilePicture(id, x, y); }
@@ -645,6 +655,14 @@ private:
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
     std::vector<PipeTile> backTiles_;
+    // Ground cells covered by a pipe drawn in front of the ground (1 = covered), for the ground's pieces: see
+    // GroundAutoTile::shape's hidden. Empty when no pipe covers ground.
+    std::vector<uint8_t> pipeCoveredGround_;
+    // fallbackTile: the chain's sheets (a cache per folder group + the sheet names to try) and the answer per tile id.
+    struct TileFallbackSource { std::unique_ptr<TextureCache> cache; std::vector<std::string> names; };
+    std::vector<TileFallbackSource> tileFallbacks_;
+    std::string tileFallbackKey_;
+    std::unordered_map<int, std::pair<int, std::string>> tileFallbackHit_;  // id -> (source index or -1, sheet name)
     // Enterable pipes. Down: stand on the head and press Down. Right: walk into a sideways mouth.
     // StageName set -> go there (spawn at its PipeExit with ExitIndex); empty + PipeType 1 -> back to where you came from.
     struct Warp { enum Dir { Down, Right, Up, Left } dir = Down; int x = 0, y = 0; std::string stage; int exitIndex = 0, pipeType = 0; };

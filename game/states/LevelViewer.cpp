@@ -168,7 +168,7 @@ void LevelViewer::setupLevel() {
     } else if (stage_ == 0 && !keepPower_) {
         infiniteLives_ = false;
     }
-    display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
+    display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0), pipeCoveredGround_.empty() ? nullptr : &pipeCoveredGround_);
     buildStructures();
     laps.lap("shape");
 
@@ -591,7 +591,7 @@ void LevelViewer::respawn() {
     // Restore the level as loaded: used blocks, broken bricks and collected items come back.
     if (!pristineTiles_.empty() && level_.tiles != pristineTiles_) {
         level_.tiles = pristineTiles_;
-        display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
+        display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0), pipeCoveredGround_.empty() ? nullptr : &pipeCoveredGround_);
     }
     loadBlockContents();
     keyCoinMax_ = 0;  // counted once: hitBlock erases the contents as they come out
@@ -1365,6 +1365,22 @@ void LevelViewer::buildStructures() {
         for (PipeTile& pt : pipeTiles_)
             if (pt.obj >= 0 && buried[pt.obj]) pt.overGround = true;
     }
+    // Ground under a pipe drawn in front of it is covered: it does not count as a neighbour when the ground picks its
+    // pieces, so the wall a pipe runs into shows its side edge where the pipe meets it (Anthony, NSMBWii 1-1 Goomba Plains:
+    // the pipe at X 43 sits on the wall's edge column, which left the visible wall without a side). Ours.
+    {
+        std::vector<uint8_t> covered(level_.tiles.size(), 0);
+        bool any = false;
+        for (const PipeTile& pt : pipeTiles_)
+            if (pt.overGround && pt.tx >= 0 && pt.ty >= 0 && pt.tx < level_.widthTiles && pt.ty < level_.heightTiles) {
+                covered[static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx] = 1;
+                any = true;
+            }
+        if (any || !pipeCoveredGround_.empty()) {
+            pipeCoveredGround_ = any ? std::move(covered) : std::vector<uint8_t>{};
+            display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0), pipeCoveredGround_.empty() ? nullptr : &pipeCoveredGround_);
+        }
+    }
     for (const auto& [exIdx, pos] : rawPipeExits) {
         const int exX = pos.first, exY = pos.second;
         PipeExit resolved{exX, exY + 1, 1};
@@ -1513,7 +1529,9 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
         }
         if (!sheet) continue;
         SDL_Rect src{col * T, row * T, T, T};
-        SDL_Rect dst{pt.tx * T - cx, pt.ty * T - cy, T, T};
+        // bumpOffset: a Message Block (MapObject 1022, tile 0x14, drawn here, not by the tile layer) hops when hit, like a ?
+        // block (Anthony: the NSMBU / NSMBWii "speaker" block gave no sign it was hit; its bump was set but not drawn).
+        SDL_Rect dst{pt.tx * T - cx, pt.ty * T - cy + bumpOffset(pt.tx, pt.ty), T, T};
         if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) continue;
         drawTexture(renderer_, sheet, &src, &dst);
     }
@@ -2137,7 +2155,7 @@ void LevelViewer::restore(const Snapshot& s) {
         return;
     }
     pristineTiles_ = level_.tiles;
-    display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
+    display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0), pipeCoveredGround_.empty() ? nullptr : &pipeCoveredGround_);
     objectsChanged();
 }
 
@@ -2331,7 +2349,7 @@ void LevelViewer::editTile(int tx, int ty, uint16_t id) {
     if (level_.tiles[i] == id) return;
     level_.tiles[i] = id;
     pristineTiles_ = level_.tiles;
-    display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
+    display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0), pipeCoveredGround_.empty() ? nullptr : &pipeCoveredGround_);
     slopeShapeTick_ = ~0ull;
 }
 
@@ -2379,7 +2397,7 @@ void LevelViewer::editTiles(const std::vector<std::array<int, 3>>& edits) {
     }
     if (!any) return;
     pristineTiles_ = level_.tiles;
-    display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0));
+    display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0), pipeCoveredGround_.empty() ? nullptr : &pipeCoveredGround_);
 }
 
 void LevelViewer::saveLevelAs(const std::string& path, bool refreshBackup) {
@@ -2438,6 +2456,60 @@ void LevelViewer::drawSlopeSpill(int slopeIdx, int x, int y) {
     drawTexture(renderer_, ov, &s, &d);
 }
 
+bool LevelViewer::fallbackTile(int id, SDL_Texture*& tex, SDL_Rect& src) {
+    if (id <= 0 || !renderer_) return false;
+    const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
+    const std::string key = style + "|" + theme_.tileImage;
+    if (key != tileFallbackKey_) {  // the chain for this style and sheet
+        tileFallbackKey_ = key;
+        tileFallbacks_.clear();
+        tileFallbackHit_.clear();
+        std::vector<std::string> names{theme_.tileImage};
+        if (theme_.tileImage != "TileOverworld") names.push_back("TileOverworld");
+        auto source = [&](const std::vector<std::string>& dirs) {
+            if (dirs.empty()) return;
+            TileFallbackSource s;
+            s.cache = std::make_unique<TextureCache>(renderer_);
+            s.cache->setSearchPaths(dirs);
+            s.names = names;
+            tileFallbacks_.push_back(std::move(s));
+        };
+        static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
+        const bool hd = std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) != std::end(kHd);
+        if (hd)
+            for (const char* sibling : kHd) {
+                if (style == sibling) continue;
+                std::vector<std::string> dirs;
+                for (const std::string& root : dataDirs_) {
+                    const fs::path d = fs::path(root) / "Resources" / "GameThemes" / sibling / "Sprite";
+                    if (vfs::exists(d)) dirs.push_back(d.string());
+                }
+                source(dirs);
+            }
+        std::vector<std::string> shared;
+        for (const std::string& root : dataDirs_) {
+            const fs::path d = fs::path(root) / "Resources" / "Sprite";
+            if (vfs::exists(d)) shared.push_back(d.string());
+        }
+        source(shared);
+    }
+    auto hit = tileFallbackHit_.find(id);
+    if (hit == tileFallbackHit_.end()) {
+        std::pair<int, std::string> found{-1, std::string()};
+        for (size_t i = 0; i < tileFallbacks_.size() && found.first < 0; ++i)
+            for (const std::string& name : tileFallbacks_[i].names)
+                if (tileFallbacks_[i].cache->exists(name) && tileFallbacks_[i].cache->tileHasArt(name, id)) {
+                    found = {static_cast<int>(i), name};
+                    break;
+                }
+        hit = tileFallbackHit_.emplace(id, found).first;
+    }
+    if (hit->second.first < 0) return false;
+    tex = tileFallbacks_[static_cast<size_t>(hit->second.first)].cache->get(hit->second.second);
+    src = {(id % 16) * T, (id / 16) * T, T, T};
+    return tex != nullptr;
+}
+
 bool LevelViewer::drawTile(uint16_t id, int x, int y) {
     // The logical ground tile has no picture of its own: show a ground-top shape from the level (a ground tile with
     // ground left and right and none above), else the first drawn ground shape.
@@ -2467,7 +2539,15 @@ bool LevelViewer::drawTile(uint16_t id, int x, int y) {
     int sheetW = 0, sheetH = 0;
     SDL_QueryTexture(sheet, nullptr, nullptr, &sheetW, &sheetH);
     const int perRow = std::max(1, sheetW / T);
-    if (id >= perRow * (sheetH / T)) return false;
+    if (id >= perRow * (sheetH / T) || (noteKind(id) != NoteKind::None && !textures_->tileHasArt(theme_.tileImage, id))) {
+        // Not in this sheet: the fallback chain's picture, so the palette icon is what the level draws (Marimba Block 256).
+        SDL_Texture* ft = nullptr;
+        SDL_Rect fsrc{};
+        if (!fallbackTile(id, ft, fsrc)) return false;
+        const SDL_Rect fdst{x, y, T, T};
+        drawTexture(renderer_, ft, &fsrc, &fdst);
+        return true;
+    }
     SDL_Rect src{(id % perRow) * T, (id / perRow) * T, T, T};
     SDL_Rect dst{x, y, T, T};
     if (slope) {
@@ -3601,7 +3681,18 @@ void LevelViewer::render(double alpha) {
                 if (id != 0 && (CustomBlocks::isCustom(id) || !custom_.overrides.empty()) &&
                     drawTilePicture(id, tx * T - cx, ty * T - cy + bumpOffset(tx, ty)))
                     continue;
-                if (id == 0 || id >= maxId) continue;
+                if (id == 0) continue;
+                // No picture in this sheet (past its end, like the Marimba Block 256 in a 16-row sheet, or a blank note-block
+                // cell): the fallback chain's (fallbackTile). Anthony: the NSMBU Marimba Block was invisible, so a hit showed nothing.
+                if (id >= maxId || (noteKind(static_cast<uint16_t>(id)) != NoteKind::None && !textures_->tileHasArt(theme_.tileImage, id))) {
+                    SDL_Texture* ft = nullptr;
+                    SDL_Rect fsrc{};
+                    if (fallbackTile(id, ft, fsrc)) {
+                        const SDL_Rect fdst{tx * T - cx, ty * T - cy + bumpOffset(tx, ty), T, T};
+                        drawTexture(renderer_, ft, &fsrc, &fdst);
+                    }
+                    continue;
+                }
                 if (id == 82 || id == 83 || id == 85 || id == 98 || id == 99 || id == 101) continue;
                 if (id == 3 && playing_) continue;  // hidden blocks are invisible in play
                 int art = id;
