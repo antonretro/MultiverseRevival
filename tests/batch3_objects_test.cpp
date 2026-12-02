@@ -310,6 +310,11 @@ static void expandedBatch3() {
     CHECK(gy.canMount(100, 190, 2.0f) && !gy.canMount(100, 190, -1.0f) && !gy.canMount(100, 196, 2.0f) && !gy.canMount(100, 182, 2.0f) &&
               !gy.canMount(109, 190, 2.0f),
           "Yoshi: mounts when Mario falls with his feet in the upper half of the box (FUN_00563290)");
+    {
+        YoshiVehicle baby(100, 200);
+        baby.setBaby(true);
+        CHECK(baby.baby() && !baby.canMount(100, 190, 2.0f), "Baby Yoshi (IsBaby): cannot be ridden (Yoshi::vfunction194)");
+    }
     gy.mount();
     gy.syncRider(120, 190, -1);
     CHECK(gy.mounted() && nearf(gy.x(), 119) && nearf(gy.y(), 190) && gy.facing() == -1, "Yoshi: rider sits 1 px toward his back (FUN_00506a40)");

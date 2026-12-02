@@ -130,10 +130,16 @@ public:
     // Rider y = Yoshi y - this (FUN_00506a40): 8 while crouching or with the tongue out, else 13.
     float riderLift(bool crouching) const { return crouching || tongueOut() ? kRiderLiftLow : kRiderLift; }
 
+    // Baby Yoshi ("IsBaby", Mario78 Yoshi.c property table [C]): cannot be ridden (Yoshi::vfunction194 returns false for a baby [C]),
+    // drawn as ONE frame of the Vehicle sheet (Yoshi::vfunction238 [C]: 3 / 5 every 12 ticks, 5 eating), box 12 x 16 (vfunction248 [C]).
+    // Its own walk (vfunction64: speeds up, stops at a limit) is not built: it stands / moves like a riderless Yoshi [guess].
+    bool baby() const { return baby_; }
+    void setBaby(bool b) { baby_ = b; }
+
     // TryBoardVehicle geometry: Mario (feet mx, my) falling, feet in the upper half of the box, x inside it.
     bool canMount(float mx, float my, float mvy) const {
         const float top = y_ - kHeight;
-        return !mounted_ && !gone_ && remount_ == 0 && mvy > 0 && mx >= x_ - kHalfWidth && mx <= x_ + kHalfWidth &&
+        return !baby_ && !mounted_ && !gone_ && remount_ == 0 && mvy > 0 && mx >= x_ - kHalfWidth && mx <= x_ + kHalfWidth &&
                my >= top && my - top < kHeight * 0.5f;
     }
 
@@ -280,6 +286,7 @@ private:
     float vx_ = 0;
     float vy_ = 0;
     Color color_ = Color::Green;
+    bool baby_ = false;
     bool mounted_ = false;
     bool runaway_ = false;
     bool gone_ = false;

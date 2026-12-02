@@ -392,6 +392,9 @@ void LevelViewer::spawnBatch3() {
                 case 8003: b3_.clownCars.emplace_back(x, y); break;
                 default: break;
             }
+            // Yoshi "IsBaby" (Mario78 Yoshi.c [C]): a Baby Yoshi (1-1 Goomba Plains), see YoshiVehicle::baby().
+            if ((type == 8001 || type == 8005 || type == 8006 || type == 8007) && o.contains("IsBaby") && o["IsBaby"].is_boolean())
+                b3_.yoshis.back().setBaby(o["IsBaby"].get<bool>());
         }
     }
 
@@ -1797,7 +1800,14 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (yv.runaway() && !ridden && (anim == "Walk" || anim == "Jump" || anim == "Fall")) anim += "Panic";
         const SpriteAnimation* a = ysh ? ysh->animation(anim) : nullptr;
         if (ysh && ytex && !a) a = ysh->animation("Idle");
-        if (twoPart) {
+        if (yv.baby()) {
+            // Baby Yoshi: one frame of a Vehicle sheet with real Yoshi art (Yoshi::vfunction238 [C]: 3 / 5 every 12 ticks, 5 while eating);
+            // a style with only a V_Yoshi sheet shows its Idle at three quarters size [guess: those sheets have no baby frames].
+            const bool left = yv.facing() < 0;
+            if (vs && vt) drawFrame(vs, vt, yv.tongueOut() ? 5 : (tick_ % 24 < 12 ? 3 : 5), yv.x(), yv.y(), cx, cy, left);
+            else if (ysh && ytex && a && !a->frames.empty()) drawFrame(ysh, ytex, a->frames.front(), yv.x(), yv.y(), cx, cy, left, 0.0, 0.75f);
+            else if (playing_) noteFallback("PLACEHOLDER", "Baby Yoshi: no Yoshi art in this style, its family or the shared folders (nothing drawn)");
+        } else if (twoPart) {
             const YoshiPose pose = ridden && player_.crouching() ? YoshiPose::Crouch
                                    : air ? (avy < 0.0f ? YoshiPose::Jump : YoshiPose::Fall)
                                    : std::fabs(avx) > 0.05f ? YoshiPose::Walk : YoshiPose::Idle;
