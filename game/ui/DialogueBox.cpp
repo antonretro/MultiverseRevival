@@ -8,6 +8,7 @@
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
 #include "engine/ui/Anim.h"
+#include "engine/ui/ButtonGlyph.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
 #include "game/ui/MenuPane.h"
@@ -73,7 +74,7 @@ kit::Icon speakerIcon(DialogueView::Kind k) {
 }  // namespace
 
 std::string fillDialogueTokens(const std::string& text, const DialogueTokens& t) {
-    if (text.find('{') == std::string::npos) return text;
+    if (text.find_first_of("{$") == std::string::npos) return text;
     auto fixed = [](double v, int decimals) {
         char buf[32];
         SDL_snprintf(buf, sizeof buf, "%.*f", decimals, v);
@@ -94,6 +95,11 @@ std::string fillDialogueTokens(const std::string& text, const DialogueTokens& t)
                 const size_t n = std::char_traits<char>::length(tok);
                 if (text.compare(i, n, tok) == 0) { out += value; i += n; hit = true; break; }
             }
+        }
+        if (!hit && text[i] == '$') {  // the original's coin icon (Demo 2.1 @0060df00: '$' = Font glyph 3 [C])
+            out += glyph::utf8(glyph::kCoin);
+            ++i;
+            hit = true;
         }
         if (!hit) out += text[i++];  // not a token: as typed
     }

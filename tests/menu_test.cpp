@@ -12,6 +12,8 @@
 #include "game/levels/StageRecords.h"
 #include "game/ui/SceneTransition.h"
 #include "game/ui/DialogueBox.h"
+#include "engine/platform/Screen.h"
+#include "engine/ui/ButtonGlyph.h"
 
 using namespace mvr;
 
@@ -171,6 +173,9 @@ int main(int, char**) {
     }
     {
         PauseMenu p;
+        p.setLevelInfo("Toad Wants to Jump Higher", "neoarc", "Stage pack: Demo  -  Sub-area 1");
+        CHECK(p.levelTitle() == "Toad Wants to Jump Higher" && p.levelBy() == "neoarc" && p.levelWhere().find("Sub-area 1") != std::string::npos,
+              "Pause shows which level this is (title, creator, pack and sub-area)");
         p.open();
         CHECK(p.sound() == MenuSound::Pause, "Opening the pause cues the Pause sound");
         CHECK(p.update(press(&UiInput::cancel)) == PauseMenu::Action::Continue, "Back resumes (Esc in the original)");
@@ -618,6 +623,15 @@ int main(int, char**) {
                     CHECK(fillDialogueTokens("Hey {Name}! {UserName} {USERNAME} {FPS} {FPS.1} {SpriteCount} {Coin} {", tk) ==
                               "Hey Peach! Anton ANTON 60 60.0 7 {Coin} {",
                           "dialogue: {Name} {UserName} {USERNAME} {FPS} {SpriteCount} filled, unknown tokens kept");
+                    // Anthony's Toad (ship 62): the '$' at the end is the original's coin icon, never a raw '$'
+                    const std::string toad = fillDialogueTokens(
+                        "Toads will be around explaining certain things about this game. Enjoy! $", tk);
+                    CHECK(toad == "Toads will be around explaining certain things about this game. Enjoy! " + glyph::utf8(glyph::kCoin) &&
+                              toad.find('$') == std::string::npos,
+                          "dialogue: '$' is the coin icon (Demo 2.1 text renderer: Font glyph 3), not a printed '$'");
+                    CHECK(glyph::at(toad, toad.size() - 3) == glyph::kCoin && glyph::isGlyph(glyph::kCoin),
+                          "dialogue: the coin travels as an inline glyph the kit and pixel fonts draw");
+                    CHECK(fillDialogueTokens("#@^ stay", tk) == "#@^ stay", "dialogue: '#', '@', '^' print as typed (no code in the original)");
                 }
                 // NPC TextRendering: WordWrap off keeps each "\n" paragraph on one line (2 lines -> 1 page); a smaller TextFont
                 // (Tiny) fits more per line than ThemeFont.
@@ -625,6 +639,36 @@ int main(int, char**) {
                       "dialogue: WordWrap off breaks only at the text's own new lines");
                 CHECK(layoutDialogue(longText, 120, 2, 0, 6 * 0.75f).pages <= layoutDialogue(longText, 120, 2, 0, 6 * 1.25f).pages,
                       "dialogue: Tiny text needs no more pages than ThemeFont text");
+                {  // Options > UI size (saved UiScale: 0 Normal, 1 Large, 2 Small) reaches the kit menus: Small < Normal < Large
+                    const int before = kit::uiSize();
+                    float px[3] = {};
+                    const int order[3] = {ScreenLayout::Small, ScreenLayout::Normal, ScreenLayout::Large};
+                    for (int h : {720, 1080, 1440}) {
+                        for (int i = 0; i < 3; ++i) { kit::setUiSize(order[i]); px[i] = kit::scaleFor(h); }
+                        CHECK(px[0] < px[1] && px[1] < px[2], "UI size: Small < Normal < Large px per unit (720p / 1080p / 1440p)");
+                    }
+                    kit::setUiSize(ScreenLayout::Small);
+                    CHECK(std::fabs(kit::scaleFor(1080) - 3.0f) < 0.01f, "UI size: Small at 1080p is 3 px per unit (360-unit canvas)");
+                    kit::setUiSize(ScreenLayout::Large);
+                    CHECK(std::fabs(kit::scaleFor(1080) - 4.5f) < 0.01f, "UI size: Large at 1080p keeps the old 240-unit canvas");
+                    kit::setUiSize(ScreenLayout::Small);
+                    CHECK(kit::scaleFor(240) == 1.0f && std::fabs(kit::scaleFor(400) - 400.0f / 240.0f) < 0.001f,
+                          "UI size: the 3DS / small windows keep the 240-unit canvas");
+                    // The world-scale UI (HUD, pixel menus) follows the same order.
+                    for (int h : {720, 1080, 1440}) {
+                        int u[3] = {};
+                        for (int i = 0; i < 3; ++i) {
+                            ScreenLayout sl;
+                            sl.uiSize = order[i];
+                            sl.update(h * 16 / 9, h);
+                            u[i] = static_cast<int>(sl.uiScale);
+                        }
+                        CHECK(u[0] <= u[1] && u[1] <= u[2] && u[0] < u[2], "UI size: HUD scale Small <= Normal <= Large (720p / 1080p / 1440p)");
+                    }
+                    GameConfig c;
+                    CHECK(c.uiSize == ScreenLayout::Normal, "UI size: the default is Normal");
+                    kit::setUiSize(before);
+                }
                 kit::forcePixelText(false);
             }
             {  // STAGE CLEAR: records (first clear is new; slower / lower is not; faster is) and the card's flow
@@ -700,6 +744,25 @@ int main(int, char**) {
         CHECK(b.update(press(&UiInput::cancel)) == ResultBanner::Action::Exit, "Back exits");
         b.open(ResultBanner::Kind::TimeUp, "Back to Levels");
         CHECK(!b.choices(), "TIME UP never has the choice");
+        // A run's GAME OVER (Challenge / Adventure / Stage pack): Continue, Back to its list, Main menu (Anthony: "why are we
+        // forcing people?"); 7.8 plays challenges as single stages, whose GAME OVER is this menu.
+        b.open(ResultBanner::Kind::GameOver, "Back to Challenge", "Main menu");
+        CHECK(b.choices() && b.buttonCount() == 3 && b.menuLabel() == "Main menu", "Challenge GAME OVER: three choices");
+        b.update(press(&UiInput::confirm));
+        CHECK(b.focus() == 0 && b.update(press(&UiInput::confirm)) == ResultBanner::Action::Continue, "Challenge GAME OVER: Continue first");
+        b.open(ResultBanner::Kind::GameOver, "Back to Challenge", "Main menu");
+        b.update(press(&UiInput::confirm));
+        b.update(press(&UiInput::right));
+        b.update(press(&UiInput::right));
+        CHECK(b.focus() == 2 && b.update(press(&UiInput::confirm)) == ResultBanner::Action::MainMenu, "Challenge GAME OVER: Main menu");
+        b.open(ResultBanner::Kind::GameOver, "Back to World map", "Main menu");
+        b.update(press(&UiInput::confirm));
+        b.update(press(&UiInput::left));
+        CHECK(b.focus() == 2, "GAME OVER: Left from Continue wraps to the last pill");
+        b.update(press(&UiInput::left));
+        CHECK(b.update(press(&UiInput::confirm)) == ResultBanner::Action::Exit, "Adventure GAME OVER: Back to World map");
+        b.open(ResultBanner::Kind::GameOver, "Back to Levels");
+        CHECK(b.buttonCount() == 2 && b.menuLabel().empty(), "Free-play GAME OVER: two choices (its exit names the place)");
     }
     {
         // Title animation (ours): the logo lands and rests within 1 px; disabled stubs get no tile; the five tiles sit in one

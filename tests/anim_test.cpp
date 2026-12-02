@@ -13,6 +13,7 @@
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include "engine/platform/GamePad.h"
+#include "engine/platform/Screen.h"
 
 using namespace mvr;
 
@@ -315,6 +316,59 @@ int main() {
         CHECK(green(levels) > 40 && green(adventure) < -40, "Levels' accent is green, Adventure's is red");
         kit::setArea(kit::Area::None);
         anim::setReduceMotion(false);
+    }
+
+    // --- no slivers (Anthony: "I can see slivers of behind it at the bottom and the right side"): a fill over the whole UI
+    // canvas (the game's whole-number UI scale) and over the whole kit canvas (its float scale) reaches the window's last
+    // pixel column and row, at odd window sizes, every UI size, pixel-perfect and free layouts.
+    {
+        const int sizes[][2] = {{1920, 1080}, {1366, 768}, {2560, 1440}, {1280, 720}, {1777, 999}};
+        const int uiSizes[] = {ScreenLayout::Small, ScreenLayout::Normal, ScreenLayout::Large};
+        bool uiOk = true, kitOk = true;
+        for (const auto& wh : sizes) {
+            const int w = wh[0], h = wh[1];
+            SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_Renderer* r = surf ? SDL_CreateSoftwareRenderer(surf) : nullptr;
+            if (!r) { CHECK(false, "software renderer for the sliver test"); if (surf) SDL_FreeSurface(surf); continue; }
+            auto edgesBlack = [&] {
+                SDL_RenderSetScale(r, 1, 1);
+                SDL_RenderSetViewport(r, nullptr);
+                const SDL_Point pts[] = {{w - 1, h - 1}, {w - 1, 0}, {0, h - 1}, {w - 1, h / 2}, {w / 2, h - 1}};
+                for (const SDL_Point& p : pts) {
+                    Uint32 px = 0;
+                    const SDL_Rect one{p.x, p.y, 1, 1};
+                    if (SDL_RenderReadPixels(r, &one, SDL_PIXELFORMAT_ARGB8888, &px, 4) != 0 || (px & 0xFFFFFF) != 0) return false;
+                }
+                return true;
+            };
+            for (int us : uiSizes) {
+                for (bool perfect : {true, false}) {
+                    ScreenLayout sl;
+                    sl.uiSize = us;
+                    sl.pixelPerfect = perfect;
+                    sl.update(w, h);
+                    SDL_SetRenderDrawColor(r, 255, 0, 0, 255);  // "what is behind": red
+                    SDL_RenderClear(r);
+                    SDL_RenderSetScale(r, sl.uiScale, sl.uiScale);
+                    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+                    const SDL_Rect all{0, 0, sl.uiW, sl.uiH};
+                    SDL_RenderFillRect(r, &all);
+                    if (!edgesBlack()) { uiOk = false; std::printf("  sliver: UI canvas %dx%d size %d %s\n", w, h, us, perfect ? "pixel" : "free"); }
+                }
+                kit::setUiSize(us);
+                SDL_SetRenderDrawColor(r, 255, 0, 0, 255);
+                SDL_RenderClear(r);
+                const kit::Canvas cv = kit::begin(r);
+                kit::fill(r, {0, 0, cv.w, cv.h}, kit::argb(0x000000));
+                kit::end(r);
+                if (!edgesBlack()) { kitOk = false; std::printf("  sliver: kit canvas %dx%d size %d\n", w, h, us); }
+            }
+            SDL_DestroyRenderer(r);
+            SDL_FreeSurface(surf);
+        }
+        kit::setUiSize(ScreenLayout::Normal);
+        CHECK(uiOk, "no slivers: a full UI-canvas fill covers the last pixel column and row (5 sizes x 3 UI sizes x 2 layouts)");
+        CHECK(kitOk, "no slivers: a full kit-canvas fill covers the last pixel column and row (5 sizes x 3 UI sizes)");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

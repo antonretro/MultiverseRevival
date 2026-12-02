@@ -282,6 +282,13 @@ static void expandedBatch3() {
         CHECK(!up.checkTrigger(150, 200, 12, 16, false, false) && up.waitsForPress(false),
               "Automatic: an Up NPC still waits for Up, as its author set");
         CHECK(!NonPlayerCharacter(0, 0).waitsForPress(false), "Automatic: a touch NPC shows no prompt");
+        // Signs (Anthony: "when I walk into signs I also get a spiel"): a Sign Board waits for the press too
+        NonPlayerCharacter sign(150, 200, NonPlayerCharacter::kNpcSignBoard, NonPlayerCharacter::Trigger::Touch, "READ ME");
+        CHECK(!sign.checkTrigger(150, 200, 12, 16, false, true) && sign.inRange() && sign.waitsForPress(true),
+              "Press to talk: walking into a sign only shows the prompt");
+        CHECK(sign.checkTrigger(150, 200, 12, 16, true, true) && sign.isTalking(), "Press to talk: Up (or a tap) reads the sign");
+        NonPlayerCharacter autoSign(150, 200, NonPlayerCharacter::kNpcSignBoard, NonPlayerCharacter::Trigger::Touch, "READ ME");
+        CHECK(autoSign.checkTrigger(150, 200, 12, 16, false, false), "Automatic: walking into a sign reads it, as the original");
     }
     {  // Speech Points: press to talk waits for the press; a PauseGame point (the level's cutscene) stays automatic
         SpeechPoint hint(100, 160, 1, 1, "Hi", 0, true, false, 2, false);

@@ -199,6 +199,15 @@ void drawButtonGlyph(SDL_Renderer* r, unsigned cp, int x, int y, unsigned argb) 
             SDL_RenderDrawRect(r, &box);
             break;
         }
+        case glyph::kCoin: {  // the font's coin (Font.png glyph 3, a level text's '$'): a gold oval with a darker slot
+            const SDL_Rect body[] = {{x + 2, y, 3, 7}, {x + 1, y + 1, 5, 5}};
+            for (const SDL_Rect& b : body) SDL_RenderFillRect(r, &b);
+            if (argb != BitmapFont::kShadowArgb) {
+                SDL_SetRenderDrawColor(r, 0xB0, 0x60, 0x10, a ? a : 255);
+                SDL_RenderDrawLine(r, x + 3, y + 2, x + 3, y + 4);
+            }
+            break;
+        }
         default:  // triangle
             SDL_RenderDrawLine(r, x + 3, y, x, y + 6);
             SDL_RenderDrawLine(r, x + 3, y, x + 6, y + 6);

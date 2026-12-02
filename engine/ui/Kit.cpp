@@ -446,7 +446,16 @@ const Look& look() {
 
 // ================================================================ canvas
 
-float scaleFor(int outH) { return std::max(1.0f, static_cast<float>(outH) / 240.0f); }
+// Options > UI size (Anthony, ship 62: "UI scale small is like UI scale large ... why are they huge"): the kit canvas was
+// always outH / 240, so the setting never reached the kit menus and 1080p drew them at 4.5 px per unit.
+static int gUiSize = 0;
+void setUiSize(int size) { gUiSize = size == 1 || size == 2 ? size : 0; }
+int uiSize() { return gUiSize; }
+float canvasHeight(int outH) {
+    if (outH < 480) return 240.0f;  // the 3DS / a small window: the designed 240 (pixel mode)
+    return gUiSize == 1 ? 240.0f : gUiSize == 2 ? 360.0f : 300.0f;  // Large / Small / Normal
+}
+float scaleFor(int outH) { return std::max(1.0f, static_cast<float>(outH) / canvasHeight(outH)); }
 
 Canvas begin(SDL_Renderer* r, int outW, int outH) {
     State& g = st();
@@ -619,6 +628,10 @@ void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Arg
             ring(r, cx, cy, d / 2, t, gc);
         } else if (cp == glyph::kSquare) {
             roundFrame(r, {cx - d / 2, cy - d / 2, d, d}, 0, t, gc);
+        } else if (cp == glyph::kCoin) {  // a level text's '$': a gold coin with a darker slot (the original's Font glyph 3)
+            const float cw = d * 0.7f, chh = d * 1.05f;
+            roundFill(r, {cx - cw / 2, cy - chh / 2, cw, chh}, cw / 2, gc);
+            line(r, cx, cy - chh * 0.25f, cx, cy + chh * 0.25f, t, withAlpha(argb(0xB06010, static_cast<uint8_t>(ch(c, 24))), 1.0f));
         } else {
             line(r, cx, cy - d / 2, cx - d / 2, cy + d / 2, t, gc);
             line(r, cx, cy - d / 2, cx + d / 2, cy + d / 2, t, gc);
