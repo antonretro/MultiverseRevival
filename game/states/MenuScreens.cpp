@@ -1352,7 +1352,7 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         fill(x, bandTop, 1, zigzagY(x, 0), 255);                              // teeth hanging from the top mask
         fill(x, bandBottom - 8 + (8 - zigzagY(x, 0)), 1, H, 255);             // the bottom mask, teeth pointing up
     }
-    fill(kMargin, bandTop + 8, W - 2 * kMargin, std::max(0, bandBottom - bandTop - 8), 150);  // the dim
+    fill(kMargin, bandTop + 8, W - 2 * kMargin, std::max(0, bandBottom - bandTop - 8), 80);  // the dim: light, the picture stays clear
     paintTitle();
 
     // Character row: the four heroes, the chosen one drawn solid with a red arrow over it.
@@ -1364,7 +1364,7 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const SpriteSheet& sh = own ? styleHeads_[i] : heads_[i].frames.empty() ? character_ : heads_[i];
         TextureCache& headCache = own ? *headTex_ : tex;
         SDL_Texture* t = sh.frames.empty() ? nullptr : headCache.get(sh.image);
-        if (t) SDL_SetTextureAlphaMod(t, i == selected_ ? 255 : 110);
+        if (t) SDL_SetTextureAlphaMod(t, i == selected_ ? 255 : 170);
         drawSprite(r, headCache, sh, 0, rowX + i * kPitch, rowY, hd_);
         if (t) SDL_SetTextureAlphaMod(t, 255);
     }
