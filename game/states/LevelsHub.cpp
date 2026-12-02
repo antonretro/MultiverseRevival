@@ -1083,7 +1083,7 @@ std::vector<std::string> LevelsHub::filterRows() const {
     if (tab_ == Tab::Online) {
         const std::vector<std::string> sorts = onlineSortNames();
         rows.push_back("Sort by " + sorts[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(sorts.size()) - 1))]);
-        rows.push_back("Jump to letter: A-Z");
+        rows.push_back("Jump to: A-Z");  // short: "Jump to letter" ran into its arrow in pixel mode (ship 57)
         rows.push_back("Version: " + versionNames()[static_cast<size_t>(std::clamp(versionPick_, 0, static_cast<int>(versionNames().size()) - 1))]);
         if (!checkByKey_.empty())
             rows.push_back(std::string("Check: ") + (checkPick_ == 1 ? "Works in Revival" : checkPick_ == 2 ? "Has missing objects" : "All"));
@@ -1148,7 +1148,7 @@ LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
         saveState();
         return Action::None;
     }
-    if (lab.rfind("Jump to letter", 0) == 0) {  // A-Z: sort by title, then each press moves on to the next letter
+    if (lab.rfind("Jump to: ", 0) == 0) {  // A-Z: sort by title, then each press moves on to the next letter
         if (onlineSortNames()[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(onlineSortNames().size()) - 1))] != "A-Z") {
             onlineSortPick_ = 2;
             applyFilter();
@@ -1944,6 +1944,9 @@ std::string LevelsHub::summary() const {
         const std::vector<std::string> sorts = onlineSortNames();
         s = "Sort by " + sorts[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(sorts.size()) - 1))];
         if (onlineShow_ != kShowAll) s += "  " + std::string(showName(onlineShow_));
+        // a remembered filter that hides most of the list says so (ship 57: "Works in Revival" alone showed "No results")
+        if (versionPick_ > 0) s += "  " + versionNames()[static_cast<size_t>(std::clamp(versionPick_, 0, static_cast<int>(versionNames().size()) - 1))];
+        if (checkPick_ > 0 && !checkByKey_.empty()) s += checkPick_ == 1 ? "  Works in Revival" : "  Has missing objects";
         if (!creatorIdName_.empty()) s += "  Levels by " + creatorIdName_;
     } else {
         s = "Sort by " + levelSortLabel(localSort_[tab_ == Tab::Game ? 1 : 0]);
@@ -2662,7 +2665,7 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
     if (at >= 0 && shown > 0) {
         pos = std::to_string(at + 1) + " / " + std::to_string(shown);
         if (shown != static_cast<int>(totalCount())) pos += " of " + std::to_string(totalCount());
-        const int per = std::max(1, visRows_);
+        const int per = std::max(1, visRows_ * cols_);  // grid: cards, not lines
         if (shown > per) pos += "   Page " + std::to_string(at / per + 1) + " of " + std::to_string((shown + per - 1) / per);
     }
     if (tab_ == Tab::Online) pos += onNeoarc() ? "  Discord server" : listRemote() ? "  Online" : "  Local test list";
