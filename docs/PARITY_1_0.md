@@ -17,15 +17,15 @@ Compared against: Demo 2.1 (`recovery/export/MarioDemo21`), v7.8 (`recovery/expo
 1. **Lift riders are not carried.** Enemies and items on a lift fall off. Lifts are in 268 levels. [I] `game/objects/Lift.h`
 2. **Lift types 10-14 stand still** (5 of 15). Editor names them "Fall (after once)", "D->U", "R->L", "U->D", "L->R". [C] `Editor.cpp:76-79`, `Lift.h` default branch.
 3. **`BackgroundTheme` level key is never read.** About 85 v5.22, 80 v7.8, 1 demo level set it. Effect in play still unknown. [C] `LevelViewer.cpp:1574` reads only `BackgroundColor`.
-4. **[IN PROGRESS: contact-fixes session] Cannon ignores Chance, FireType and Ignited** (32 levels). [C] `LevelViewerBatch3.cpp:257`.
-5. **[IN PROGRESS: contact-fixes session] Object Generator ignores Range** (29 levels). [C] `LevelViewerBatch3.cpp:218-230`.
-6. **[IN PROGRESS: contact-fixes session] Conveyor Belt ignores Design** (20 levels). [C] `LevelViewerBatch3.cpp:254`.
+4. **[DONE, contact-fixes, claude/objects-b4 @ 36cc560] Cannon: Chance / FireType / Ignited.** Were already handled (row was stale). Default Chance fixed to 30 (v5.22 ctor). `Ignited` is not a Cannon key in v5.22 (only the v7.8 3047 shot uses it). [C] `LevelViewerBatch3.cpp:257`.
+5. **[PARTLY DONE, contact-fixes, claude/objects-b4 @ 36cc560] Object Generator.** Range built: only `Range 1` rides the camera + 128 px and stops at the stage end [C]. The real gap was the GenerateType table (27 entries vs our 7), so most shipped generators spawned nothing; fixed for coins and most enemies. Still not spawnable: 2018, 2021, 3008, 3021, 6020, 8002. [C] `LevelViewerBatch3.cpp:218-230`.
+6. **[N/A: not used by any level / no data, contact-fixes] Conveyor Belt Design.** Draw-time key; values not in the decomp; used by 0 of 479 decoded shipped levels. [C] `LevelViewerBatch3.cpp:254`.
 7. **Yoshi (23 levels):** mounted Yoshi does not raise Mario; colours have no art and no original colour abilities; the Yoshi egg never hatches Yoshi (`LevelViewerFinal.cpp:45-56`); Fire Mario fires and the tongue on one press. Mount trigger and tongue length are guesses. [C] `docs/parity_beta5.md` section 2.
 8. **Enemy fidelity:** Bowser Jr. (11 levels), Boo (10), Boom Boom (8), Goombrat (8), Monty Mole (7), Magikoopa (7) still carry guessed numbers. Rex, Eerie and Rugby Ball cannot be checked with the current decomp. [C] `docs/parity_beta5.md` section 3.
 9. **Goomba Shoe (10 levels):** riding rules are guesses; `ShoeType`, `Winged`, `PowerUp` keys ignored. [C] `LevelViewerBatch3.cpp:171-186`.
 10. **Luigi and Toad play like Mario.** Luigi slides about 3x longer (decel 0.025 vs 0.075) and jumps about 15 px higher (-4.5); Toad walks 1.75 (Revival 1.5), runs 3.15 / 3.75, jumps -3.5, hitbox 24 (duck) vs 31. [C] `docs/parity_beta5.md` section 1.
 11. **Donut, flip, ice, P, on/off blocks are solid only.** `DonutLiftState` and `FlipBlockState` are declared but unused. [C] `TileCollision.cpp:15-17`, `docs/AUDIT.md:30`.
-12. **[IN PROGRESS: contact-fixes session] Burner ignores Action and Bullet** (8 levels). [C] `GizmosBatch4.h:39-44`.
+12. **[N/A: not used by any level / no data, contact-fixes] Burner Action and Bullet.** Draw-time keys; values not in the decomp; used by 0 of 479 decoded shipped levels. [C] `GizmosBatch4.h:39-44`.
 13. **Level `EntranceType`** not read (8-9 levels per set). **Sky stages** (`SkyStageName`, sky enter, sky intro) not built (about 5 levels per set). [C] `docs/parity_beta5.md` section 5.
 14. **`HideHUD` and `InitialLifeCount` are editable but never read** by `LevelViewer` (`lives_` is hard-coded to 3). [C] `Editor.cpp:1162-1163`, F12/F13 in section 6.
 15. **Ability flags picker (F36) and per-stage Playable Characters picker (F37)** not built; only bit `0x1000` is checked. [C] `LevelViewerObjects.cpp:70`.
@@ -59,10 +59,10 @@ Compared against: Demo 2.1 (`recovery/export/MarioDemo21`), v7.8 (`recovery/expo
 | Lift types 10-14 | Missing | [C] see Missing #2 | `game/objects/Lift.h` |
 | Lift riders (enemies and items) | Missing | [I] see Missing #1 | `game/objects/Lift.h` |
 | Sky Lift 6010 | Done | [C] SkyBridge.c keys Length, Design | `game/objects/Lift.h` |
-| Cannon 6024 | In progress | [C] Missing #4 (contact-fixes) | `game/states/LevelViewerBatch3.cpp:257` |
-| Conveyor Belt 6030 | In progress | [C] Missing #6 (contact-fixes) | `LevelViewerBatch3.cpp:254` |
-| Burner 6033 | In progress | [C] Missing #12 (contact-fixes) | `GizmosBatch4.h:39-44` |
-| Object Generator 6035 | In progress | [C] Missing #5 (contact-fixes) | `LevelViewerBatch3.cpp:218` |
+| Cannon 6024 | Done (Chance default 30; Ignited not a v5.22 key) | [C] Missing #4 (contact-fixes, claude/objects-b4) | `game/states/LevelViewerBatch3.cpp:257` |
+| Conveyor Belt 6030 | N/A: not used by any level / no data | [C] Missing #6 (contact-fixes) | `LevelViewerBatch3.cpp:254` |
+| Burner 6033 | N/A: not used by any level / no data (Bullet, Action) | [C] Missing #12 (contact-fixes) | `GizmosBatch4.h:39-44` |
+| Object Generator 6035 | Partly done (Range built; 6 types still not spawnable) | [C] Missing #5 (contact-fixes, claude/objects-b4) | `LevelViewerBatch3.cpp:218` |
 | Enemy Generator 6012 | Done (loads from levels) | [C] not in palette of either original build | `game/objects/EnemyGenerator.h` |
 | NPC 6032 | Done | [C] 40 / 40 / 20 levels | `game/states/LevelViewerBatch3.cpp` |
 | Message / Speech / NPC talk states | Done | [C] GameStateSpeech, NPC (parity_demo21 section A) | `game/objects/SpeechPoint.cpp` |
