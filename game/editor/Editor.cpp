@@ -1494,7 +1494,7 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         // with "(not in this style)": the level then plays as Mario (StyleRules::characterAllowed).
         Field ch{"MVRCharacter", "Character", Field::Choice};
         for (const char* n : character::kNames)
-            ch.options.push_back(viewer_.styleRules().characterAllowed(n) ? std::string(n) : std::string(n) + " (not in this style)");
+            ch.options.push_back(viewer_.styleRules().characterAllowed(n) && viewer_.characterAvailable(n) ? std::string(n) : std::string(n) + " (not in this style)");
         add(std::move(ch));
     } else if (type == 1006) {
         add({"ExitIndex", "", Field::Int, {}, {}, 1, 0, 99});

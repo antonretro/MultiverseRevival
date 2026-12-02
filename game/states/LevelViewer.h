@@ -221,6 +221,7 @@ public:
     void setCharacter(const std::string& name);
     // The character in play (after the style's limit) and its small sheet (tests: the image name shows the sheet).
     const std::string& character() const { return character_; }
+    bool characterAvailable(const std::string& name) const;  // Peach only where the style has a real Peach sheet
     const SpriteSheet& smallPlayerSheet() const { return mario_; }
     void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
     // Show hitboxes (ours; Options, F3, MVR_SHOW_HITBOX): collision boxes of Mario, enemies and items, the tile columns a head

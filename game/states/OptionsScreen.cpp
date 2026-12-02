@@ -235,7 +235,11 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
         return v;
     }
     case kCamera: return {"Original", "Revival"};
-    case kCharacter: return {character::kNames.begin(), character::kNames.begin() + 4};
+    case kCharacter: {
+        std::vector<std::string> v;
+        for (const char* n : character::kNames) v.push_back(character::displayName(n));  // Peach plays only in styles that have her
+        return v;
+    }
     default: return {};
     }
 }
@@ -255,7 +259,7 @@ int OptionsScreen::choiceIndex(int item) const {
     case kMenuLook: return config.classicMenus ? 1 : 0;
     case kUiTheme: return config.uiTheme;
     case kCharacter:
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < character::kCount; ++i)
             if (config.character == character::kNames[static_cast<size_t>(i)]) return i;
         return 0;
     default: return 0;

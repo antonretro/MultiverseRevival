@@ -237,10 +237,12 @@ int main(int, char**) {
         CHECK(!o.sound().empty(), "a change plays a sound");
         o.update(press(&UiInput::right));
         o.update(press(&UiInput::right));
+        CHECK(o.config.character == "YellowToad", "Right x3 from Mario: Yellow Toad (the 4th character)");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None && o.config.character == "Peach",
-              "Peach is the last character");
+              "Peach is the last (5th) character");
         o.update(press(&UiInput::left));
-        CHECK(o.config.character == "Toad", "Left: back to Toad");
+        o.update(press(&UiInput::left));
+        CHECK(o.config.character == "Toad", "Left x2: back to Toad (Blue Toad)");
         CHECK(o.changed(OptionsScreen::kCharacter), "a changed row is marked (warn dot)");
         o.resetItem(OptionsScreen::kCharacter);
         CHECK(o.config.character == "Mario" && !o.changed(OptionsScreen::kCharacter), "the row reset arrow restores the default");

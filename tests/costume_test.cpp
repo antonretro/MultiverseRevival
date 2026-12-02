@@ -277,9 +277,14 @@ int main(int argc, char** argv) {
             viewer.setCharacter("Luigi");
             CHECK(viewer.character() == "Luigi" && viewer.smallPlayerSheet().image == "LuigiSmall",
                   "Luigi plays with LuigiSmall");
+            // Peach is a roster option only where the STYLE has her own sheet: the shared Demo 2.1 one does not count.
             viewer.setCharacter("Peach");
-            CHECK(viewer.character() == "Peach" && viewer.smallPlayerSheet().image == "PeachSmall",
-                  "Peach plays with PeachSmall (demo data has it)");
+            CHECK(viewer.characterAvailable("Peach") == (viewer.character() == "Peach"),
+                  "Peach plays only when the style has a real Peach sheet, else Mario");
+            CHECK(viewer.characterAvailable("YellowToad") && viewer.characterAvailable("Toad"), "Blue and Yellow Toad are always on the roster");
+            viewer.setCharacter("YellowToad");
+            CHECK(viewer.character() == "YellowToad", "Yellow Toad can be chosen");
+            CHECK(viewer.playerBoxHeight() > 0, "Yellow Toad has a hitbox like Toad");
             viewer.setCharacter("Toad");
             CHECK(viewer.character() == "Toad" && viewer.smallPlayerSheet().image == "ToadSmall",
                   "Toad plays with ToadSmall (v5.22 data has it)");

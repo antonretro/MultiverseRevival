@@ -1758,9 +1758,9 @@ const SpriteSheet* LevelViewer::objectSheet(const std::string& name) {
 // frame layout (MarioSpriteVersion 3), so they borrow the named animations of the shared sheet.
 void LevelViewer::loadPlayerSprites() {
     // The character in play: the chosen one when the style allows it, else Mario (StyleRules "SupportedCharacters").
-    character_ = styleRules_.characterAllowed(chosenCharacter_) ? chosenCharacter_ : std::string("Mario");
+    character_ = styleRules_.characterAllowed(chosenCharacter_) && characterAvailable(chosenCharacter_) ? chosenCharacter_ : std::string("Mario");
     const nlohmann::json& tj = themeSettings_.raw();
-    player_.setProperties(PhysicalProperties::forCharacter(character_, tj.value("ToadJumpsSameHeightAsMario", false)));
+    player_.setProperties(PhysicalProperties::forCharacter(character::baseName(character_), tj.value("ToadJumpsSameHeightAsMario", false)));
     // (The big box height, Toad's 24 included, is set by fitBoxToSprites below.)
     mario_ = loadCharacterSheet("MarioSmall");
     marioBig_ = loadCharacterSheet("MarioBig");
@@ -1803,6 +1803,7 @@ SpriteSheet LevelViewer::loadCharacterSheet(const char* marioSheet, const std::s
     };
     std::string name = marioSheet;
     if (who != "Mario" && hasSheet(character::sheetFor(who, marioSheet))) name = character::sheetFor(who, marioSheet);
+    else if (who == "YellowToad" && hasSheet(character::sheetFor("Toad", marioSheet))) name = character::sheetFor("Toad", marioSheet);  // no yellow sheet: the blue one
     SpriteSheet s;
     if (const SpriteSheet* found = objectSheet(name)) s = *found;
     if (s.animations.empty())
@@ -1820,6 +1821,20 @@ SpriteSheet LevelViewer::loadCharacterSheet(const char* marioSheet, const std::s
 // View) keeps the same 16-pixel row hidden; a level shorter than the view sits on the screen bottom (camera Y < 0, ours).
 static double cameraMaxY(int levelH) { return levelH - (screenLayout().worldH + 16); }
 static double cameraMinY(int levelH) { return std::min(0.0, cameraMaxY(levelH)); }
+
+// Peach is offered only where the style (or its base theme) ships a real Peach sheet: the shared Resources/Sprite one does not count.
+// Everyone else is always on the roster (a missing sheet wears Mario's, a missing Yellow Toad the Blue Toad).
+bool LevelViewer::characterAvailable(const std::string& name) const {
+    if (name != "Peach") return true;
+    for (const std::string& dir : spriteDirs_) {
+        std::string d = dir;
+        std::replace(d.begin(), d.end(), '\\', '/');
+        while (!d.empty() && d.back() == '/') d.pop_back();
+        if (d.size() >= 16 && d.compare(d.size() - 16, 16, "Resources/Sprite") == 0) continue;  // the shared folder
+        if (vfs::exists(fs::path(dir) / "PeachSmall.sprite")) return true;
+    }
+    return false;
+}
 
 void LevelViewer::setCharacter(const std::string& name) {
     chosenCharacter_ = character::normalize(name);

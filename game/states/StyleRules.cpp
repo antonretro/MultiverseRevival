@@ -52,11 +52,12 @@ const char* StyleRules::powerUpOf(int type) {
 
 bool StyleRules::supportsPowerUp(const std::string& name, const std::string& character) const {
     if (allPowerUps) return true;
-    return powerUps.count(character == "Mario" ? name : character + ":" + name) > 0;
+    const std::string base = character == "YellowToad" ? std::string("Toad") : character;  // Yellow Toad plays by Toad's list
+    return powerUps.count(base == "Mario" ? name : base + ":" + name) > 0;
 }
 
 bool StyleRules::characterAllowed(const std::string& character) const {
-    return allCharacters || characters.count(character) > 0;
+    return allCharacters || characters.count(character == "YellowToad" ? std::string("Toad") : character) > 0;  // Yellow Toad: Toad's permission
 }
 
 bool StyleRules::allows(int type, const std::string& character) const {

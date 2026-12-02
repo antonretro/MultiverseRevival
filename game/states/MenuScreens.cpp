@@ -1257,7 +1257,12 @@ void StageIntroCard::open(std::string worldName, int lives, bool infiniteLives, 
     lives_ = lives;
     infinite_ = infiniteLives;
     creator_ = std::move(creator);
-    selected_ = std::clamp(character::hudIndex(characterName), 0, 3);
+    {
+        const int want = character::index(characterName);
+        selected_ = 0;
+        for (size_t i = 0; i < roster_.size(); ++i)
+            if (roster_[i] == want) selected_ = static_cast<int>(i);
+    }
     chosen_.clear();
     frame_ = 0;
     sound_.clear();
@@ -1266,10 +1271,10 @@ void StageIntroCard::open(std::string worldName, int lives, bool infiniteLives, 
 StageIntroCard::Action StageIntroCard::update(const UiInput& in) {
     sound_.clear();
     if (in.left || in.right) {  // the character row (ours): Left / Right move the red arrow and pick that character
-        const int to = std::clamp(selected_ + (in.right ? 1 : -1), 0, 3);
+        const int to = std::clamp(selected_ + (in.right ? 1 : -1), 0, static_cast<int>(roster_.size()) - 1);
         if (to != selected_) {
             selected_ = to;
-            chosen_ = character::kNames[static_cast<size_t>(to)];
+            chosen_ = character::kNames[static_cast<size_t>(roster_[static_cast<size_t>(to)])];
             sound_ = "MenuTok";
         }
     }
@@ -1362,18 +1367,21 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // Character row: the four heroes, the chosen one drawn solid with a red arrow over it.
     const int rowY = (bandTop + bandBottom) / 2 + 4;
     constexpr int kPitch = 36;
-    const int rowX = W / 2 - (3 * kPitch) / 2;
-    for (int i = 0; i < 4; ++i) {
-        const bool own = headTex_ && !styleHeads_[i].frames.empty();  // the playing style's own sheet (NSMBU's Mario...)
-        const SpriteSheet& sh = own ? styleHeads_[i] : heads_[i].frames.empty() ? character_ : heads_[i];
+    const int nHeads = static_cast<int>(roster_.size());
+    const int pitch = std::min(kPitch, std::max(20, (W - 2 * kMargin) / std::max(1, nHeads)));  // 4 or 5 heads, fitted to the window
+    const int rowX = W / 2 - ((nHeads - 1) * pitch) / 2;
+    for (int i = 0; i < nHeads; ++i) {
+        const int ci = roster_[static_cast<size_t>(i)];
+        const bool own = headTex_ && !styleHeads_[ci].frames.empty();  // the playing style's own sheet (NSMBU's Mario...)
+        const SpriteSheet& sh = own ? styleHeads_[ci] : heads_[ci].frames.empty() ? character_ : heads_[ci];
         TextureCache& headCache = own ? *headTex_ : tex;
         SDL_Texture* t = sh.frames.empty() ? nullptr : headCache.get(sh.image);
         if (t) SDL_SetTextureAlphaMod(t, i == selected_ ? 255 : 110);
-        drawSprite(r, headCache, sh, 0, rowX + i * kPitch, rowY, hd_);
+        drawSprite(r, headCache, sh, 0, rowX + i * pitch, rowY, hd_);
         if (t) SDL_SetTextureAlphaMod(t, 255);
     }
     {  // the red arrow (a 7 x 4 pixel triangle) over the chosen hero
-        const int ax = rowX + selected_ * kPitch - 3, ay = rowY - 32;
+        const int ax = rowX + selected_ * pitch - 3, ay = rowY - 32;
         SDL_SetRenderDrawColor(r, 0xE6, 0x20, 0x20, 255);
         for (int row = 0; row < 4; ++row) {
             const SDL_Rect rc{ax + row, ay + row, 7 - 2 * row, 1};
