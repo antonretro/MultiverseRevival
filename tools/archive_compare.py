@@ -12,7 +12,7 @@ from scipy.signal import fftconvolve
 
 out = sys.argv[1]
 only = int(sys.argv[sys.argv.index('--only') + 1]) if '--only' in sys.argv else 0
-scales = [float(s) for s in (sys.argv[sys.argv.index('--scales') + 1] if '--scales' in sys.argv else '2,2.5,3,4,5,6,8').split(',')]
+scales = [float(s) for s in (sys.argv[sys.argv.index('--scales') + 1] if '--scales' in sys.argv else '1.5,2,2.5,3,3.5,4,5,6,7,8,10,12').split(',')]
 HALF = 2  # both pictures are matched at 1/HALF resolution
 
 
@@ -49,6 +49,8 @@ def ncc_map(P, T):
 def match(P, A):
     best = (-1.0, None, None)
     for k in scales:
+        if A.width / k < 160 or A.height / k < 96:  # a template of a few game tiles correlates with anything: not a screenshot at this scale
+            continue
         t = A.resize((max(8, int(A.width / k * 1.0 * 1.0)), max(8, int(A.height / k))), Image.BILINEAR)  # to game pixels
         t = t.resize((max(4, t.width // HALF), max(4, t.height // HALF)), Image.BILINEAR)
         m = ncc_map(P, gray(t))
@@ -80,7 +82,7 @@ for jp in jsons:
         P = gray(Pim.resize((Pim.width // HALF, Pim.height // HALF), Image.BILINEAR))
         v, k, loc = match(P, Aim)
         row = {'slug': slug, 'file': r.get('file'), 'title': r.get('title'), 'picture': pic, 'ncc': round(v, 3), 'scale': k, 'x': None, 'y': None, 'diff': None}
-        if loc is not None and v > 0.3:
+        if loc is not None and v > 0.45:
             gw, gh = int(Aim.width / k), int(Aim.height / k)
             row['x'], row['y'] = int(loc[0]), int(loc[1])
             crop = Pim.crop((loc[0], loc[1], loc[0] + gw, loc[1] + gh))
