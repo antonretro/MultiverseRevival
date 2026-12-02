@@ -113,13 +113,14 @@ void shot(LevelViewer& v, const fs::path& file) {
 
 int main(int argc, char** argv) {
     std::vector<std::string> pos, dirs;
-    std::string file, srcRoot;
+    std::string file, srcRoot, panorama;
     int ticks = 900;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--file" && i + 1 < argc) file = argv[++i];
         else if (a == "--ticks" && i + 1 < argc) ticks = std::atoi(argv[++i]);
         else if (a == "--noshots") gNoShots = true;
+        else if (a == "--panorama" && i + 1 < argc) panorama = argv[++i];  // the whole main stage in one PNG (tools/archive_compare.py)
         else if (a == "--src" && i + 1 < argc) srcRoot = argv[++i];  // the repo root: object numbers the code knows
         else pos.push_back(a);
     }
@@ -219,6 +220,30 @@ int main(int argc, char** argv) {
             const std::string name = "pan" + std::to_string(p) + ".png";
             shot(v, shots / name);
             res["shots"].push_back(name);
+        }
+
+        // Panorama: the whole main stage (editor view, no UI) stitched from W x H frames, for the comparison with the authors' pictures
+        if (!panorama.empty() && lw >= W && lh >= H && static_cast<long long>(lw) * lh <= 40000000LL) {
+            std::vector<uint32_t> big(static_cast<size_t>(lw) * lh, 0);
+            std::vector<uint32_t> px(static_cast<size_t>(W) * H);
+            for (int y0 = 0; y0 < lh; y0 += H)
+                for (int x0 = 0; x0 < lw; x0 += W) {
+                    const int cx = std::min(x0, lw - W), cy = std::min(y0, lh - H);
+                    v.setCamera(cx, cy);
+                    SDL_SetRenderTarget(gR, gTarget);
+                    v.render(1.0);
+                    SDL_RenderReadPixels(gR, nullptr, SDL_PIXELFORMAT_ARGB8888, px.data(), W * 4);
+                    SDL_SetRenderTarget(gR, nullptr);
+                    for (int y = 0; y < H && cy + y < lh; ++y)
+                        for (int x = 0; x < W && cx + x < lw; ++x) {
+                            const int gx = cx + x, gy = cy + y;
+                            if (gx >= x0 && gy >= y0) big[static_cast<size_t>(gy) * lw + gx] = px[static_cast<size_t>(y) * W + x];
+                        }
+                }
+            SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormatFrom(big.data(), lw, lh, 32, lw * 4, SDL_PIXELFORMAT_ARGB8888);
+            IMG_SavePNG(sf, panorama.c_str());
+            SDL_FreeSurface(sf);
+            res["panorama"] = fs::path(panorama).filename().string();
         }
 
         // Auto-play: run right with jumps; collect what the game itself says is missing
