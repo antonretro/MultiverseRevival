@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 20:05",
+ "updated": "2026-12-02 01:14",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -571,6 +571,56 @@
      ]
     },
     {
+     "title": "Batch 9: ship 62 installed (2 tests still red: crate size, carrying a lit Bob-omb; fixes in ship 63 / 64)",
+     "items": [
+      {
+       "text": "Carry; all 7 ability-card moves (P-meter flight, spin jump / spin stomp, air spin, ground pound, item box)",
+       "state": "done"
+      },
+      {
+       "text": "Bowser Jr. / Boom Boom; lifts 11-14; POW / P-Switch; sky stages",
+       "state": "done"
+      },
+      {
+       "text": "5-character roster: Mario, Luigi, Blue Toad, Yellow Toad, Peach where the style has art",
+       "state": "done"
+      },
+      {
+       "text": "Intro fixes; translation groundwork",
+       "state": "done"
+      },
+      {
+       "text": "Level true / false keys now read (lit Bob-ombs, winged Boom Booms, angry Wigglers, Bowser Jr. keys)",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Ship 63: next",
+     "items": [
+      {
+       "text": "Yoshi",
+       "state": "progress"
+      },
+      {
+       "text": "BackgroundTheme, PlayableCharacters, realtime timer, screen shake",
+       "state": "progress"
+      },
+      {
+       "text": "Language in Options + Welcome; world languages (ja / zh / ko / ar)",
+       "state": "progress"
+      },
+      {
+       "text": "Costume ids 1000+",
+       "state": "progress"
+      },
+      {
+       "text": "Game-over menu",
+       "state": "progress"
+      }
+     ]
+    },
+    {
      "title": "In progress",
      "items": [
       {
@@ -649,11 +699,11 @@
       },
       {
        "text": "Spin jump / airspin (S)",
-       "state": "todo"
+       "state": "done"
       },
       {
        "text": "Item stack: A releases a stored item",
-       "state": "todo"
+       "state": "done"
       },
       {
        "text": "Options / Controls redesign",
