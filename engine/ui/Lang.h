@@ -175,5 +175,13 @@ inline const char* tr(const char* english) {
     return it == m.end() ? english : it->second.c_str();
 }
 inline std::string tr(const std::string& english) { return tr(english.c_str()); }
+// The same for a view, without a copy (the kit's text calls translate through this: every kit string equal to a table
+// key shows in the current language; English and untranslated text pass through).
+inline std::string_view trv(std::string_view english) {
+    const auto& m = detail::state().utf8;
+    if (m.empty() || english.empty()) return english;
+    auto it = m.find(english);
+    return it == m.end() ? english : std::string_view(it->second);
+}
 
 }  // namespace mvr::lang

@@ -560,6 +560,7 @@ float glyphW(float g) { return g * 0.95f; }  // a button shape's advance, in u a
 }  // namespace
 
 float textW(std::string_view s, float size, Weight w) {
+    s = lang::trv(s);  // UI language (engine/ui/Lang.h)
     if (pixelText()) {
         // The pixel font is ASCII only: UTF-8 text (a translation) is folded for it (lang::pixelSafe).
         const std::string p = lang::pixelSafe(s);
@@ -578,6 +579,7 @@ float lineH(float size) {
 }
 
 void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Argb c, Align a, Weight w) {
+    s = lang::trv(s);  // UI language (engine/ui/Lang.h)
     c = withAlpha(c, st().alpha);
     if (s.empty() || ch(c, 24) == 0) return;
     const float tw = textW(s, size, w);
@@ -625,14 +627,16 @@ void textMid(SDL_Renderer* r, std::string_view s, float x, float y, float h, flo
 }
 
 float textSpacedW(std::string_view s, float size, float trackingEm, Weight w) {
-    if (pixelText()) return textW(s, size, w);
+    s = lang::trv(s);
+    if (pixelText() || text::hasMultibyte(s)) return textW(s, size, w);  // tracking is per byte: ASCII only
     float x = 0;
     for (size_t i = 0; i < s.size(); ++i) x += textW(s.substr(i, 1), size, w) + (i + 1 < s.size() ? trackingEm * size : 0);
     return x;
 }
 
 void textSpaced(SDL_Renderer* r, std::string_view s, float x, float y, float size, Argb c, float trackingEm, Weight w) {
-    if (pixelText()) { text(r, s, x, y, size, c, Align::Left, w); return; }
+    s = lang::trv(s);
+    if (pixelText() || text::hasMultibyte(s)) { text(r, s, x, y, size, c, Align::Left, w); return; }  // CJK / Arabic: no tracking
     for (size_t i = 0; i < s.size(); ++i) {
         text(r, s.substr(i, 1), x, y, size, c, Align::Left, w);
         x += textW(s.substr(i, 1), size, w) + trackingEm * size;
@@ -640,6 +644,7 @@ void textSpaced(SDL_Renderer* r, std::string_view s, float x, float y, float siz
 }
 
 std::string fit(std::string_view s, float size, float maxW, Weight w) {
+    s = lang::trv(s);
     if (textW(s, size, w) <= maxW) return std::string(s);
     std::string t(s);
     while (!t.empty() && textW(t + "...", size, w) > maxW) {  // whole UTF-8 characters (and button glyphs)
@@ -653,7 +658,7 @@ TitleFit fitTitle(std::string_view text, float maxW, float size, Weight w, int m
     TitleFit out;
     out.size = size;
     maxLines = std::max(1, maxLines);
-    const std::string t(text);
+    const std::string t(lang::trv(text));
     // 1. One line, shrinking from `size` to size * minScale in 5 % steps (smooth font only).
     const bool smooth = !pixelText();
     const float lo = smooth ? size * std::clamp(minScale, 0.3f, 1.0f) : size;
