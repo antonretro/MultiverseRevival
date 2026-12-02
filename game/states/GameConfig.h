@@ -36,6 +36,10 @@ struct GameConfig {
     // HD textures: load "<name>@2x.png" next to a picture and draw it at half size (Demo path "%s\%s@2x.png" and
     // config key "loadHDTexture", both confirmed as strings; default on is ours).
     bool hdTextures = true;
+    // Demo 2.1 MarioConfig options [C strings]: "ShowRealtimeTimer" (Never / Show: the stage's play time in the HUD) and
+    // "ScreenShakeStrength" (0 no shake, 50 default, 100 twice as strong).
+    bool showRealtimeTimer = false;
+    int screenShakeStrength = 50;
     bool wallJump = true;  // "WallJump" (ours: a player option): allows the wall slide + wall jump that a stage turns on with AbilityFlag bit 0x40 (original, v7.8 FUN_0068e9e0); off = never
     bool spentBlocksVanish = true;  // "SpentBlocksVanish" (ours): SM64 style - a hit ! box / brick breaks away (true) or leaves a grey used block (false)
     bool showHitboxes = false;  // "ShowHitboxes" (ours): draw collision boxes (Options > Show hitboxes, F3, MVR_SHOW_HITBOX)
@@ -94,6 +98,10 @@ struct GameConfig {
     // (the kit, default); true = Classic, the Beta 4 orange-box pixel menus where a screen still has them (Adventure save
     // files, Select World). Saved as "Modern" / "Classic".
     bool classicMenus = false;
+    // "Dialogue" (ours, Anthony: "a button to press for dialogue ... or a setting"): Options > Game > Dialogue. true = Press
+    // to talk (default): NPCs set to talk on touch and Speech Points wait for Up / a tap; false = Automatic (original).
+    // Saved as "PressToTalk" / "Automatic".
+    bool pressToTalk = true;
     std::array<int, kActionCount> keys = defaultKeys();  // SDL_Keycode per action
     // Pad buttons per action (engine/platform/GamePad.h PadButton ids, -1 = none). Slot 0 is the one rebinding sets.
     static constexpr int kPadSlots = 2;

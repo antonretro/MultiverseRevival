@@ -93,7 +93,7 @@ Cast: Mario, Luigi (always loses, gets the "EZ" wins), Toad (dies first, has a 1
   per-part outlines, rounded corners, true face normals (limb ends show when they swing), face wraps the head when turning.
   Extra anims: Front, Back, Turn, Wave, TPose, Dance, Oof (lying flat), Shock. Forms: Big, Small, Fire, Star1-3
   (flash Star1/2/3/Fire every 0.07 s for a star). Power-ups work on him (Anthony's call). Regenerate with `python -I art/noob3d.py`
-  (also writes game costume `data/ours/Resources/Sprite/Costumes/Costume165`). Colours live in `PALETTE`.
+  (also writes game costume `data/ours/Resources/Sprite/Costumes/Costume1003`). Colours live in `PALETTE`.
 - New characters: model them in 3D the same way (copy noob3d.py) so they can turn around; never hand-draw single frames.
 - Anthony may drop reference art in `art/source/`: sample its colours/face into the model rather than tracing it.
 

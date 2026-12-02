@@ -73,7 +73,17 @@ public:
     // else becomes '?'. Plain ASCII passes through unchanged.
     static unsigned nextCode(std::string_view text, size_t& i);
 
+    // World languages (ours): with a Unicode pixel font set (Unifont, an OTF with 64 units per em = pixel-exact at 16 px), a
+    // line that is real multi-byte UTF-8 is decoded, shaped and put in display order (engine/ui/TextShape.h): ASCII and
+    // button glyphs still come from Font.png, every other character from Unifont at its 16 px drawn into the 8-unit line
+    // (crisp at UI scale 2+). Lines without multi-byte UTF-8 keep the old Latin-1 frame codes (icons in 128-255).
+    static void setUnicodeFont(const std::string& path);
+    static bool unicodeReady();
+
 private:
+    // A code from a Unicode line drawn by the Unicode font (flag + code point).
+    static constexpr unsigned kUni = 0x40000000u;
+    std::vector<unsigned> codes(std::string_view line) const;
     static unsigned remap(unsigned code) { return code == '$' ? 3u : code; }
     int lineWidth(std::string_view line) const;
     void drawRun(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y, unsigned argb,

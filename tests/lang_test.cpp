@@ -36,15 +36,26 @@ int main(int argc, char** argv) {
     const std::filesystem::path repo = argc > 1 ? argv[1] : ".";
     lang::setDirectory((repo / "data" / "ours" / "lang").string());
     const auto langs = lang::available();
-    CHECK(langs.size() >= 7 && langs[0].code == "en", "the shipped files: English plus at least 6 languages");
+    CHECK(langs.size() >= 12 && langs[0].code == "en", "the shipped files: English plus 11 languages");
+    for (const char* code : {"ja", "zh-Hans", "zh-Hant", "ko", "ar"}) {
+        bool found = false;
+        for (const auto& l : langs) found = found || l.code == code;
+        CHECK(found, (std::string("world language listed: ") + code).c_str());
+    }
+    CHECK(lang::set("ja") && std::strcmp(lang::tr("Save"), "\xE3\x82\xBB\xE3\x83\xBC\xE3\x83\x96") == 0, "Japanese: Save -> セーブ");
+    CHECK(lang::trv("OPTIONS") == "\xE3\x82\xAA\xE3\x83\x97\xE3\x82\xB7\xE3\x83\xA7\xE3\x83\xB3", "Japanese: the title's OPTIONS (kit text path, trv)");
+    CHECK(!lang::rtl(), "Japanese is left to right");
+    CHECK(lang::set("ar") && lang::rtl() && std::string(lang::tr("Save")) == "\xD8\xAD\xD9\x81\xD8\xB8", "Arabic: Save -> حفظ, right to left");
+    CHECK(lang::set("zh-Hant") && std::string(lang::tr("Save")) == "\xE5\x84\xB2\xE5\xAD\x98", "Traditional Chinese: Save -> 儲存");
     bool haveDe = false;
     for (const auto& l : langs) haveDe = haveDe || (l.code == "de" && lang::foldText(l.name) == "Deutsch");
     CHECK(haveDe, "German is listed by its own name");
 
     CHECK(lang::set("de") && lang::current() == "de", "German loads");
     CHECK(std::strcmp(lang::tr("Save"), "Speichern") == 0, "German: Save -> Speichern");
-    CHECK(std::strcmp(lang::tr("Open"), "Offnen") == 0, "German: Open -> Offnen (accent folded for the font)");
-    CHECK(lang::trUtf8("Open") == "\xC3\x96" "ffnen", "German: trUtf8 keeps the real text");
+    CHECK(std::strcmp(lang::tr("Open"), "\xC3\x96" "ffnen") == 0, "German: Open -> real UTF-8 (the kit's TrueType face draws it)");
+    CHECK(lang::pixelSafe(lang::tr("Open")) == "Offnen", "German: the ASCII pixel font gets it folded (pixelSafe)");
+    CHECK(lang::pixelSafe("a\x80" "b") == "a\x80" "b", "pixelSafe: a lone high byte (a pixel-font icon code) is kept");
     CHECK(std::strcmp(lang::tr("Not a translated string"), "Not a translated string") == 0, "untranslated text stays English");
     CHECK(!lang::set("xx") && lang::current() == "en" && std::strcmp(lang::tr("Save"), "Save") == 0, "a missing language falls back to English");
     for (const auto& l : langs) {

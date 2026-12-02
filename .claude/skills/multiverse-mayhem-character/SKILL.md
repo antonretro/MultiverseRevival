@@ -5,7 +5,7 @@ description: Build an original or crossover character for Multiverse Mayhem as a
 
 # 3D-modelled characters
 
-Reference implementation: `tools/animation/art/noob3d.py` (writes `art/Noob<Form>.png/.sprite` + game costume 165).
+Reference implementation: `tools/animation/art/noob3d.py` (writes `art/Noob<Form>.png/.sprite` + game costume 1003; Revival costumes are 1000+).
 Characters in `tools/animation/art/` load before any game art and look the same in every style (`ep.char(name, 'Noob', x)`).
 
 ## Recipe

@@ -87,9 +87,11 @@ struct Batch3State {
     int loops = 0;      // how many times a maze loop has sent Mario back (tests)
     int quakeTimer = 0; // screen earthquake shake ticks triggered by POW block
     int yoshiRider = -1;          // index in yoshis of the Yoshi Mario rides, or -1
-    bool yoshiPrevDown = false;   // Down / Run held last tick (edge detection for dismount, tongue, ground-pound)
+    bool yoshiPrevDown = false;   // Down / Run / Jump held last tick (edges for the tongue, spit, dismount, flutter)
     bool yoshiPrevRun = false;
-    int yoshiFlightLift = 0;      // test counter: ticks a Blue Yoshi lifted Mario
+    bool yoshiPrevJump = false;
+    bool yoshiWasOnGround = true; // landing edge for the Yellow Yoshi's shock waves
+    int yoshiFlightLift = 0;      // test counter: ticks a Blue Yoshi fluttered
     int shoeRider = -1;           // index in shoes of the Goomba's Shoe Mario wears, or -1 [guess rules]
     int clownRider = -1;          // index in clownCars of the Clown Car Mario flies, or -1
     int helmetWorn = -1;          // index in helmets of the helmet Mario wears, or -1
@@ -98,7 +100,8 @@ struct Batch3State {
 
     void reset() {
         yoshiRider = -1;
-        yoshiPrevDown = yoshiPrevRun = false;
+        yoshiPrevDown = yoshiPrevRun = yoshiPrevJump = false;
+        yoshiWasOnGround = true;
         yoshiFlightLift = 0;
         shoeRider = clownRider = helmetWorn = -1;
         vehPrevDown = vehPrevRun = false;

@@ -285,29 +285,73 @@ struct StageGizmo {
     float left() const { return x; }
     float top() const { return y; }
     float width() const {
-        if (type == 6065) return 16.0f;
+        if (type == 6065) return wTiles * 16.0f;  // Crate: Width x Height tiles (Demo 2.1 box FUN_00503f80 [C], default 3 x 3)
         return wPx > 0 ? wPx : wTiles * 16.0f;
     }
     float height() const {
-        if (type == 6065) return 16.0f;
+        if (type == 6065) return hTiles * 16.0f;
         return hPx > 0 ? hPx : hTiles * 16.0f;
     }
     float right() const { return x + width(); }
     float bottom() const { return y + height(); }
 
-    // 6053 Camera Boundary: is the point inside the rectangle (Mario's centre). [guess]
-    bool contains(float px, float py) const { return px >= left() && px < right() && py >= top() && py < bottom(); }
+    // 6053 Camera Boundary: Demo 2.1 class CameraBoundary [C] (factory case 0x17a5; keys Width / Height / Direction /
+    // UnlockCondition, Width and Height default 1). Direction options "Right ->", "Left <-", "Bottom", UnlockCondition options
+    // "Destroy any attached block", "Destroy all attached block", "Touch boundary" [C: Mario.exe strings; the index order is
+    // inferred from the option tables]. Its methods are not in the export, so the lock rule below is [guess]: until it unlocks,
+    // the view may not scroll past the boundary in its Direction. (It used to be a rectangle the view was pinned inside: a
+    // 1 x 3 boundary centred the view on a 16 px strip whenever Mario crossed it - the "camera froze" in Thwomp Caves.)
+    int camDir = 0;      // 0 Right, 1 Left, 2 Bottom
+    int unlockCond = 0;  // 0 any attached block destroyed, 1 all destroyed, 2 Mario touches it
+    bool unlocked = false;
+    bool blocksScanned = false;
+    std::vector<std::pair<int, int>> blocks;  // the solid tiles inside it when the level started ("attached blocks", [guess])
 
-    // 6053: clamp the camera's top-left so the view stays inside the rectangle; a rectangle smaller than the view
-    // centres the view on it. Only call while Mario is inside. [guess; the 1011 Camera Stop writes the camera limit
-    // as field*16 / field*16+16 in the original, this is the Revival rectangle version]
-    void clampCamera(double& camX, double& camY, int viewW, int viewH) const {
-        auto fit = [](double c, double lo, double hi, double view) {
-            if (hi - lo <= view) return lo + (hi - lo - view) * 0.5;
-            return std::min(std::max(c, lo), hi - view);
-        };
-        camX = fit(camX, left(), right(), viewW);
-        camY = fit(camY, top(), bottom(), viewH);
+    bool contains(float px, float py) const { return px >= left() && px < right() && py >= top() && py < bottom(); }
+    bool touches(float l, float t, float r, float b) const { return l < right() && r > left() && t < bottom() && b > top(); }
+    // Mario's centre is beyond it in its Direction (walked under / over it without touching): that opens it too (ours), so
+    // the view never stays held back and then has to catch up a whole screen.
+    bool passedBy(float marioX, float marioY) const {
+        return camDir == 2 ? marioY > bottom() : camDir == 1 ? marioX < left() : marioX > right();
+    }
+
+    // While locked: keep the view on Mario's side of the boundary. Only while the boundary's span overlaps the view across
+    // its direction, and only from the side Mario is on (he may already be past it, e.g. after a pipe). [guess]
+    // Once open, the held view catches up at most kCatchStep px a tick past the camera's own easing (ours: no whoosh across
+    // a screen); `held` is where the view was held, `catching` until the view's own follow is slower than that.
+    static constexpr double kCatchStep = 8.0;
+    bool catching = false;
+    double held = 0;
+    void lockCamera(double& camX, double& camY, int viewW, int viewH, float marioX, float marioY) {
+        if (unlocked) {
+            if (!catching) return;
+            double& v = camDir == 2 ? camY : camX;
+            const double sign = camDir == 1 ? -1.0 : 1.0;  // Left catches up leftwards
+            if ((v - held) * sign > kCatchStep) {
+                v = held + sign * kCatchStep;
+                held = v;
+            } else {
+                catching = false;
+            }
+            return;
+        }
+        if (camDir == 2) {  // Bottom: the view's bottom edge stays at or above the boundary's bottom
+            if (marioY > bottom() || camX + viewW <= left() || camX >= right()) return;
+            camY = std::min(camY, static_cast<double>(bottom()) - viewH);
+            held = camY;
+            catching = true;
+            return;
+        }
+        if (camY + viewH <= top() || camY >= bottom()) return;
+        if (camDir == 1) {  // Left: the view's left edge stays at or right of the boundary's left edge
+            if (marioX < left()) return;
+            camX = std::max(camX, static_cast<double>(left()));
+        } else {  // Right: the view's right edge stays at or left of the boundary's right edge
+            if (marioX > right()) return;
+            camX = std::min(camX, static_cast<double>(right()) - viewW);
+        }
+        held = camX;
+        catching = true;
     }
 
     // 6059 Magnet: horizontal pull in px per tick on something whose centre is (tx, ty); 0 outside the range.

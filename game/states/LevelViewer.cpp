@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -312,6 +313,7 @@ void LevelViewer::setupLevel() {
     layerSheets_.clear();
     loadPlayerSprites();
     }
+    else if (stageCharacter() != character_) loadPlayerSprites();  // same style, but this stage limits the characters (F37)
     laps.lap("playerSprites");
     // A theme with no track in any data folder gets the closest one (SoundLibrary::resolveBgm): never silence (ours).
     {
@@ -322,8 +324,10 @@ void LevelViewer::setupLevel() {
             theme_.bgm = bgm;
         }
     }
-    // Only the 2019 int-Theme maps: a named (Demo-era) Theme keeps the theme's own decoration set [I].
-    if (auto bt = level_.raw.find("BackgroundTheme"); bt != level_.raw.end() && bt->is_number_integer() && level_.raw.contains("Theme") && level_.raw["Theme"].is_number()) {
+    // "BackgroundTheme" picks the decoration set apart from the tile Theme, for any Theme form (the Demo / v7.8 editors rebuild
+    // only the background when it changes [C]). None of the 94 Demo 2.1 maps sets it on a named Theme (scan), so they look as before.
+    // A class the style has no BgObjectSetDefinition for keeps the theme's own set (Backdrop::load).
+    if (auto bt = level_.raw.find("BackgroundTheme"); bt != level_.raw.end() && bt->is_number_integer() && bt->get<int>() >= 0) {
         static const int kSetClass[] = {-1, 0, 9, 10, 3, 11, 12, 5, 2};  // ThemeSet 1..8 forces its own class (FUN_00537840) [C]
         theme_.backgroundClass = level_.themeSet >= 1 && level_.themeSet <= 8 ? kSetClass[level_.themeSet] : bt->get<int>();
     }
@@ -474,16 +478,47 @@ void LevelViewer::spawnAllObjects() {
     spawnV78Objects();
 }
 
+int LevelViewer::migrateOurCostumes() {
+    int changed = 0;
+    if (!level_.raw.is_object()) return 0;
+    if (auto p = level_.raw.find("CostumePool"); p != level_.raw.end() && p->is_array())
+        for (auto& v : *p)
+            if (v.is_number_integer() && costume::migrateLegacy(v.get<int>()) != v.get<int>()) {
+                v = costume::migrateLegacy(v.get<int>());
+                ++changed;
+            }
+    auto it = level_.raw.find("Item");
+    if (it == level_.raw.end() || !it->is_array()) return changed;
+    std::vector<int> originals;
+    bool looked = false;
+    for (auto& o : *it) {
+        if (!o.is_object()) continue;
+        const int type = o.value("Type", 0);
+        if (type < costume::kFirstSpecific + 164 || type > costume::kFirstSpecific + 167) continue;
+        if (!looked) { originals = costume::available(dataDirs_); looked = true; }
+        const int id = costume::migrateItemType(type, originals);
+        if (id < 0) continue;
+        o["Type"] = costume::kMysteryType;
+        o["MVRCostume"] = id;
+        ++changed;
+    }
+    return changed;
+}
+
 void LevelViewer::loadBlockContents() {
     blockContents_.clear();
     coinBrickHits_.clear();
     looseItems_.clear();
+    migrateOurCostumes();
     auto it = level_.raw.find("Item");
     if (it == level_.raw.end() || !it->is_array()) return;
     const int w = std::max(1, level_.widthTiles);
     for (const auto& o : *it) {
         if (!o.is_object() || !o.contains("Index")) continue;
-        const int index = o.value("Index", -1), type = o.value("Type", 0);
+        const int index = o.value("Index", -1);
+        // One of ours (1000+): a Random shroom in the file with "MVRCostume"; in play it carries its own number (Costume.h).
+        const int ours = costume::itemCostumeOf(o);
+        const int type = ours >= 0 ? costume::kOursRuntimeType + ours : o.value("Type", 0);
         if (index < 0) continue;
         // In a block: its contents (comes out when hit). In an empty cell: a free item standing there (Anthony: "Why
         // can't power-ups just be placed?"; loose coins were not drawn either).
@@ -589,6 +624,7 @@ void LevelViewer::respawn() {
     timeLeft_ = level_.raw.value("Time", 0) > 0 ? level_.raw.value("Time", 300) : 300;  // level "Time" or 300 (inferred default)
     if (timePercent_ != 100) timeLeft_ = std::max(1, timeLeft_ * timePercent_ / 100);  // Challenge time rule (ours)
     timeTicks_ = 0;
+    playClock_ = 0;
     goalTicks_ = 0;
     goalWatch_ = 0;
     goalSkipHeld_ = false;
@@ -667,7 +703,7 @@ void LevelViewer::setTile(int tx, int ty, uint16_t id) {
 
 // Block hit from below. Status: inferred — tile ids (1 brick, 2 "?", 3 hidden, 5 used) from the tile sheet and the
 // level data; contents from the level's Item list (Index = ty * width + tx); multi-coin bricks give up to 10 coins.
-void LevelViewer::hitBlock(int tx, int ty) {
+void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
     hitFlashTx_ = tx; hitFlashTy_ = ty; hitFlashTicks_ = 12;  // hitbox overlay flash (cheap, always recorded)
     const uint16_t id = level_.tileAt(tx, ty);
     if (noteKind(id) != NoteKind::None) { noteHit(tx, ty, -1); return; }  // Note / Music / Marimba block (NoteBlock.h)
@@ -708,7 +744,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
     };
     for (MessageBlock& mb : b3_.messageBlocks)
         if (mb.tileX() == tx && mb.tileY() == ty) {
-            if (!mb.message().empty()) {  // an empty message shows nothing, so it opens (and pauses) nothing
+            if (!mb.message().empty() && !byShell) {  // an empty message shows nothing, so it opens (and pauses) nothing; a shell only bumps it
                 mb.bonkFromBelow();
                 msgJumpHeld_ = true;
             }
@@ -719,7 +755,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
     };
 
     if (const CustomBlockDef* cb = custom_.def(id)) {  // Custom Block 900-907 (CustomBlock.h) [I]
-        if (cb->strength == 1 && player_.big()) {  // Weak Brick: breaks like a brick
+        if (cb->strength == 1 && (player_.big() || byShell)) {  // Weak Brick: breaks like a brick
             setTile(tx, ty, 0);
             playSE("BreakBlock");
             for (int k = 0; k < 4; ++k)
@@ -747,7 +783,12 @@ void LevelViewer::hitBlock(int tx, int ty) {
         spawnItem(hasItem ? type : 2001);
         if (hasItem) blockContents_.erase(content);
     } else if (id == 1) {  // brick
-        if (hasItem && (type == 2001 || type == 2036)) {
+        if (hasItem && (type == 2001 || type == 2036) && byShell) {  // shell: one coin, then the used block (Anthony's SMB3 rule)
+            setTile(tx, ty, spent);
+            bump();
+            spawnItem(type);
+            blockContents_.erase(content);
+        } else if (hasItem && (type == 2001 || type == 2036)) {
             bump();
             spawnItem(type);
             if (++coinBrickHits_[index] >= 10) { setTile(tx, ty, spent); blockContents_.erase(content); }
@@ -756,7 +797,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
             bump();
             spawnItem(type);
             blockContents_.erase(content);
-        } else if (player_.big()) {
+        } else if (player_.big() || byShell) {  // a shell breaks an empty brick whatever Mario's size (ours, SMB3 rule)
             setTile(tx, ty, 0);  // break
             playSE("BreakBlock");  // ControllableObject::vfunction77 (confirmed name and caller)
             for (int k = 0; k < 4; ++k)
@@ -992,7 +1033,9 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
 // Goombas/Koopas and pop; they vanish off-screen.
 void LevelViewer::updateFireballs(bool runPressed) {
     if (throwTicks_ > 0) --throwTicks_;
-    if (form_ == powerup::Form::Fire && runPressed && fireballs_.size() < 2 && dyingTicks_ == 0) {
+    // Not on Yoshi: Mario's attack gate FUN_005d5170 is off in state 0x37 with vehicle kind 0x37 (Yoshi), so Run is the
+    // tongue (Demo 2.1 [C]).
+    if (form_ == powerup::Form::Fire && runPressed && fireballs_.size() < 2 && dyingTicks_ == 0 && !yoshiMounted()) {
         const float dir = static_cast<float>(player_.facing());
         fireballs_.emplace_back(player_.x() + dir * 8.0f, player_.y() - player_.height() * 0.6f, player_.facing());
         stats::bump(stats::Fireballs);
@@ -1835,9 +1878,43 @@ const SpriteSheet* LevelViewer::objectSheet(const std::string& name) {
 
 // Mario sheets from the style folder. Old text-format sheets have no animation names; every style uses the same
 // frame layout (MarioSpriteVersion 3), so they borrow the named animations of the shared sheet.
+// The character this stage plays as. The stage key "PlayableCharacters" (Demo 2.1 Stage key, a comma list such as "Luigi" or
+// "Mario,Toad"; 15 of the 94 Demo maps set it [C]) limits who can play: the chosen character when listed, else the first
+// listed one the style allows. The Demo's select screen for 2+ names is not built: the Options choice stands in for it.
+// No key / an empty list: the chosen character. Either way the style's SupportedCharacters still applies, else Mario.
+std::string LevelViewer::stageCharacter() const {
+    std::vector<std::string> listed;
+    if (auto it = level_.raw.find("PlayableCharacters"); it != level_.raw.end() && it->is_string()) {
+        const std::string s = it->get<std::string>();
+        size_t i = 0;
+        while (i <= s.size()) {
+            size_t c = s.find(',', i);
+            if (c == std::string::npos) c = s.size();
+            std::string name = s.substr(i, c - i);
+            name.erase(0, name.find_first_not_of(" \t"));
+            name.erase(name.find_last_not_of(" \t") + 1);
+            for (const char* n : character::kNames)
+                if (name == n) listed.push_back(name);
+            i = c + 1;
+        }
+    }
+    // Roster rule (Anthony): the 5-character roster's own check (characterAvailable: Peach only with a real Peach sheet;
+    // Yellow Toad plays by Toad's style permission). Not available: the next listed name, else Mario.
+    auto playable = [&](const std::string& who) {
+        return styleRules_.characterAllowed(who) && characterAvailable(who);
+    };
+    // A stage that lists "Toad" lets either Toad play (Yellow Toad is a Toad).
+    const std::string chosenAs = chosenCharacter_ == "YellowToad" ? std::string("Toad") : chosenCharacter_;
+    if (listed.empty() || std::find(listed.begin(), listed.end(), chosenAs) != listed.end())
+        if (playable(chosenCharacter_)) return chosenCharacter_;
+    for (const std::string& n : listed)
+        if (playable(n)) return n;
+    return "Mario";
+}
+
 void LevelViewer::loadPlayerSprites() {
-    // The character in play: the chosen one when the style allows it, else Mario (StyleRules "SupportedCharacters").
-    character_ = styleRules_.characterAllowed(chosenCharacter_) && characterAvailable(chosenCharacter_) ? chosenCharacter_ : std::string("Mario");
+    // The character in play: stageCharacter() (the choice, limited by the stage, the style and the roster).
+    character_ = stageCharacter();
     const nlohmann::json& tj = themeSettings_.raw();
     player_.setProperties(PhysicalProperties::forCharacter(character::baseName(character_), tj.value("ToadJumpsSameHeightAsMario", false)));
     // (The big box height, Toad's 24 included, is set by fitBoxToSprites below.)
@@ -1880,9 +1957,31 @@ SpriteSheet LevelViewer::loadCharacterSheet(const char* marioSheet, const std::s
             if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / (name + ".sprite"))) return true;
         return false;
     };
+    // The style's own art wins over the shared SMB1 sheets (Anthony, ship 62: "in NSMBU Toad is still the 8-bit Toad"). Many styles
+    // ship only ToadSmall (NSMB, NSMBU, NSMBR, NSMBWii ...): big / fire Toad used to fall through to the shared 8-bit ToadBig. Now a
+    // character with its own small sheet in the style keeps wearing that for a form the style has no sheet for.
+    auto ownSheet = [&](const std::string& nm) {  // the style or its BaseTheme, not the shared Resources/Sprite
+        for (const std::string& dir : spriteDirs_) {
+            std::string d = fs::path(dir).generic_string();
+            while (!d.empty() && d.back() == '/') d.pop_back();
+            if (d.size() >= 16 && d.compare(d.size() - 16, 16, "Resources/Sprite") == 0) continue;
+            if (vfs::exists(fs::path(dir) / (nm + ".sprite"))) return true;
+        }
+        return false;
+    };
     std::string name = marioSheet;
-    if (who != "Mario" && hasSheet(character::sheetFor(who, marioSheet))) name = character::sheetFor(who, marioSheet);
-    else if (who == "YellowToad" && hasSheet(character::sheetFor("Toad", marioSheet))) name = character::sheetFor("Toad", marioSheet);  // no yellow sheet: the blue one
+    if (who != "Mario") {
+        std::vector<std::string> tries{character::sheetFor(who, marioSheet), character::sheetFor(who, "MarioSmall")};  // own art first
+        if (who == "YellowToad")  // no yellow sheet: the blue one
+            for (const char* f : {marioSheet, "MarioSmall"}) tries.push_back(character::sheetFor("Toad", f));
+        bool found = false;
+        for (const std::string& t : tries)
+            if (ownSheet(t)) { name = t; found = true; break; }
+        if (!found) {  // then the shared sheets (the SMB1 heroes)
+            if (hasSheet(character::sheetFor(who, marioSheet))) name = character::sheetFor(who, marioSheet);
+            else if (who == "YellowToad" && hasSheet(character::sheetFor("Toad", marioSheet))) name = character::sheetFor("Toad", marioSheet);
+        }
+    }
     SpriteSheet s;
     if (const SpriteSheet* found = objectSheet(name)) s = *found;
     if (s.animations.empty())
@@ -2025,7 +2124,8 @@ void LevelViewer::restore(const Snapshot& s) {
     const bool resized = s.widthTiles != level_.widthTiles || s.heightTiles != level_.heightTiles;
     const bool restyled = s.raw.value("Theme", std::string()) != level_.raw.value("Theme", std::string()) ||
                           s.raw.value("GameTheme", std::string()) != level_.raw.value("GameTheme", std::string()) ||
-                          s.raw.value("BackgroundColor", -1) != level_.raw.value("BackgroundColor", -1);
+                          s.raw.value("BackgroundColor", -1) != level_.raw.value("BackgroundColor", -1) ||
+                          s.raw.value("BackgroundTheme", -1) != level_.raw.value("BackgroundTheme", -1);
     level_.tiles = s.tiles;
     level_.raw = s.raw;
     hiddenObjects_ = nlohmann::json::object();  // the snapshot holds every object; the style hides its own again
@@ -2121,15 +2221,31 @@ int LevelViewer::itemAt(int tx, int ty) const {
 }
 
 // Items sit in a tile cell (Index = row * width + column), inside a block or floating like coins.
-void LevelViewer::setItemAt(int tx, int ty, int type) {
+void LevelViewer::setItemAt(int tx, int ty, int type, int oursCostume) {
     if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return;
     const int index = ty * level_.widthTiles + tx;
     nlohmann::json& list = level_.raw["Item"];
     if (!list.is_array()) list = nlohmann::json::array();
     for (size_t i = list.size(); i-- > 0;)
         if (list[i].is_object() && list[i].value("Index", -1) == index) list.erase(i);
-    if (type > 0) list.push_back({{"Index", index}, {"Type", type}});
+    if (type > 0) {
+        nlohmann::json e = {{"Index", index}, {"Type", type}};
+        if (type == costume::kMysteryType && costume::isOurs(oursCostume)) e["MVRCostume"] = oursCostume;
+        list.push_back(std::move(e));
+    }
     objectsChanged();
+}
+
+int LevelViewer::itemCostumeAt(int tx, int ty) const {
+    auto it = level_.raw.find("Item");
+    if (it == level_.raw.end() || !it->is_array()) return -1;
+    const int index = ty * level_.widthTiles + tx;
+    for (const auto& o : *it)
+        if (o.is_object() && o.value("Index", -1) == index) {
+            if (const int ours = costume::itemCostumeOf(o); ours >= 0) return ours;
+            return costume::specificCostume(o.value("Type", 0));
+        }
+    return -1;
 }
 
 std::vector<std::string> LevelViewer::themeNames() const {
@@ -2492,6 +2608,10 @@ void LevelViewer::followCamera(bool snap) {
         c.lookDir = revival_.lookDir;
         c.anchorY = revival_.anchorY;
         c.lead = revival_.lead;
+        {  // SMB3 family: Mario 3's vertical scroll (StageCamera::smb3Vertical); other styles keep following each landing height
+            const std::string& st = styleName();
+            c.smb3Vertical = st == "SMB3" || st == "SMB3E" || st == "SMB3v3" || st == "SMA4";
+        }
         if (snap) c.startRevival(player_.x(), player_.y(), player_.facing());
         else c.followRevival(player_.x(), player_.y(), player_.vx(), player_.onGround(), legacyFallCamera_ ? 0.0f : player_.vy());
         revival_ = c;
@@ -2502,13 +2622,31 @@ void LevelViewer::followCamera(bool snap) {
     }
     camX_ = c.x;
     camY_ = c.y;
-    // Camera Boundary (6053, Revival-only [guess]): while Mario is inside the rectangle the view stays inside it.
+    // Camera Boundary (6053, CameraBoundary [C]; lock rule [guess], GizmosBatch4.h): until it unlocks, the view does not
+    // scroll past it in its Direction. Unlock: Mario touches it (2), or any (0) / all (1) of the solid tiles inside it at the
+    // start are gone; a boundary with no such tiles is open.
     if (playing_)
-        for (const StageGizmo& g : b3_.gizmos)
-            if (g.active && g.type == 6053 && g.contains(player_.x(), player_.y() - player_.height() * 0.5f)) {
-                g.clampCamera(camX_, camY_, c.viewW, c.viewH);
-                break;
+        for (StageGizmo& g : b3_.gizmos) {
+            if (!g.active || g.type != 6053) continue;
+            if (!g.unlocked && g.passedBy(player_.x(), player_.y() - player_.height() * 0.5f)) g.unlocked = true;
+            if (!g.unlocked) {
+                if (g.unlockCond == 2) {
+                    const float hw = player_.halfWidth();
+                    g.unlocked = g.touches(player_.x() - hw, player_.y() - player_.height(), player_.x() + hw, player_.y());
+                } else {
+                    if (!g.blocksScanned) {
+                        g.blocksScanned = true;
+                        for (int ty = static_cast<int>(g.top()) / T; ty * T < g.bottom(); ++ty)
+                            for (int tx = static_cast<int>(g.left()) / T; tx * T < g.right(); ++tx)
+                                if (level_.tileAt(tx, ty)) g.blocks.emplace_back(tx, ty);
+                    }
+                    int gone = 0;
+                    for (const auto& [tx, ty] : g.blocks) gone += level_.tileAt(tx, ty) ? 0 : 1;
+                    g.unlocked = g.blocks.empty() || (g.unlockCond == 0 ? gone > 0 : gone == static_cast<int>(g.blocks.size()));
+                }
             }
+            g.lockCamera(camX_, camY_, c.viewW, c.viewH, player_.x(), player_.y());
+        }
 }
 
 // Auto-scroll push (ours, [guess]): while the view scrolls right, Mario is carried along at its left edge. If a solid
@@ -2540,7 +2678,18 @@ void LevelViewer::updateEnemies() {
         if (!e.active() && e.x() > camX_ - T && e.x() < camX_ + screenLayout().worldW + T) e.activate(player_.x());
     for (Enemy& e : enemies_) {
         e.tick(collide, stageGravity_, player_.x());
-        if (e.takeWallBump()) playSE("HitBlock");  // a sliding shell bumps a block / wall: bounce + "HitBlock", nothing breaks (confirmed)
+        // A sliding shell bumps a block / wall: bounce + "HitBlock" (the original's whole rule: v5.22 Turtle::vfunction46 case
+        // 0x37, v7.8 Turtle::vfunction155 / 116 only hit enemies; no shell path breaks or opens a block [C]). Ours, Anthony's
+        // SMB3 rule (2026-12-02): the shell also hits the block it slid into, as a head bump would: a brick with contents
+        // gives them (coins count for Mario) and turns used, an empty brick breaks, ? blocks pop their item, note and
+        // on / off blocks trigger. Plain ground just bounces.
+        if (e.takeWallBump()) {
+            const int tx = e.wallTx(), ty = e.wallTy();
+            const uint16_t id = level_.tileAt(tx, ty);
+            const bool block = id == 1 || id == 2 || id == 0xB0 || id == 152 || noteKind(id) != NoteKind::None || custom_.def(id) != nullptr;
+            if (block && tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles) hitBlock(tx, ty, true);
+            else playSE("HitBlock");
+        }
     }
 
     // Sliding shells knock out every other enemy they touch.
@@ -2948,6 +3097,11 @@ void LevelViewer::tickEnvironment() {
 void LevelViewer::tick() {
     restoreEntranceInput();  // the CommonEntrance walk-in hands the player's keys back (LevelViewerStages.cpp)
     if (recorder_) recorder_->push_back(inputMask(input_));
+    // Press to talk: a fresh Up this tick, or a click / tap on the play screen while a talk prompt shows (requestTalk).
+    talkPress_ = (input_.up && !talkUpPrev_) || talkTap_;
+    talkHeld_ = input_.up || talkTap_;
+    talkUpPrev_ = input_.up;
+    talkTap_ = false;
     ++tick_;
     lastTickMs_ = SDL_GetTicks64();
     prevCamX_ = camX_;
@@ -3058,6 +3212,8 @@ void LevelViewer::tick() {
         if (updateSpeech()) return;
         if (costume_ >= 0) player_.setCostume(costumeStand_, costumeCrouch_, costumeWidth_);  // every costume change clears it below
         else if (!roadmapCharacter_) player_.setCostume(0, 0);
+        if (yoshiMounted()) player_.setRide(YoshiVehicle::kRideHeight, YoshiVehicle::kRideCrouch, YoshiVehicle::kRideWidth);  // Yoshi + rider body [C]
+        else if (player_.riding()) player_.setRide(0, 0, 0);
         const bool wasOnGround = player_.onGround();
         const float prevVy = player_.vy();
         // Frozen by an ice ball: no control, the body still falls (inferred).
@@ -3141,6 +3297,7 @@ void LevelViewer::tick() {
         if (player_.y() > level_.heightTiles * T + 48) { if (skyExitFall()) return; loseLife(); reportDeath(); return; }  // fell into a pit (a Sky Exit sends him back instead)
         if (hitFlashTicks_ > 0) --hitFlashTicks_;
         for (int hx, hy; player_.takeHeadHit(hx, hy);) hitBlock(hx, hy);  // every block the head bump hit (Player.cpp)
+        ++playClock_;  // Options > Show realtime timer: the stage's play time in ticks
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
             if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); clearForm(); hp_.hp = 1; hurtPlayer(); return; }
@@ -3213,6 +3370,13 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (dashTicks_ > 0 && form_ == powerup::Form::Shell) return "ShellSlide";
     if (dashTicks_ > 0 && form_ == powerup::Form::Penguin) return "PenguinSlide";
     if (player_.spinning() && form_ == powerup::Form::Propeller) return "PropellerJump";
+    // On Yoshi (Mario state 0x37): the sheet's "Ride", "RideCommand" while Yoshi's tongue / spit pose runs (MarioSmall /
+    // MarioBig .sprite have both [C names]; which pose when is [I]).
+    if (yoshiMounted()) {
+        const YoshiVehicle& yv = b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)];
+        if (yv.attackPose() && look.animation("RideCommand")) return "RideCommand";
+        if (look.animation("Ride")) return "Ride";
+    }
     if (b1_.vine >= 0) {
         // Climb frames (v5.22 animation picker, _global.c:253070-253120 [C]): state 0x22 (holding still) -> "ClimbIdle", or
         // "ClimbBackIdle" when the back view is on; 0x23 (moving) -> "Climb" (5 ticks a frame) or "ClimbBack". The back view is
@@ -3326,7 +3490,9 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     // A jump longer than kSnapPx in one tick (warp, pipe exit, door, respawn) snaps instead of sliding (Interp.h).
     if (std::fabs(player_.x() - prevPX_) > kSnapPx || std::fabs(player_.y() - prevPY_) > kSnapPx) alpha = 1.0;
     const double px = prevPX_ + (player_.x() - prevPX_) * alpha;
-    const double py = prevPY_ + (player_.y() - prevPY_) * alpha;
+    double py = prevPY_ + (player_.y() - prevPY_) * alpha;
+    // On Yoshi: drawn on his back, 13 px above the feet (8 crouching or with the tongue out) (FUN_00506a40 [C]).
+    if (yoshiMounted()) py -= b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)].riderLift(player_.crouching());
     const bool flip = facingLeft;
     const float ox = flip ? f.w - f.ox : f.ox;
     SDL_Rect src{f.x, f.y, f.w, f.h};
@@ -3384,7 +3550,14 @@ void LevelViewer::render(double alpha) {
     if (std::fabs(camX_ - prevCamX_) > kSnapPx || std::fabs(camY_ - prevCamY_) > kSnapPx) alpha = 1.0;
     int cx = cameraPixel(prevCamX_, camX_, alpha);
     int cy = cameraPixel(prevCamY_, camY_, alpha);
-    const double camFX = prevCamX_ + (camX_ - prevCamX_) * alpha, camFY = prevCamY_ + (camY_ - prevCamY_) * alpha;
+    // Screen shake (POW, Yoshi's ground pound, Sledge Bros' landing: b3_.quakeTimer): the world view jumps up and down by
+    // 2 px every 2 ticks at the default strength. Options > Screen shake (Demo 2.1 config "ScreenShakeStrength": 0 none,
+    // 50 default, 100 twice as strong [C strings]); 0 is exactly no offset. The HUD is drawn apart and never shakes.
+    const int shakeY = playing_ && b3_.quakeTimer > 0 && shakeStrength_ > 0
+                           ? ((b3_.quakeTimer >> 1) & 1 ? 1 : -1) * std::max(1, static_cast<int>(std::lround(2.0 * shakeStrength_ / 50.0)))
+                           : 0;
+    cy += shakeY;
+    const double camFX = prevCamX_ + (camX_ - prevCamX_) * alpha, camFY = prevCamY_ + (camY_ - prevCamY_) * alpha + shakeY;
     camDrawX_ = camFX;
     const bool freeCam = worldFree() && playing_;
     // Pixel mode, playing: every worldDst picture snaps relative to the exact camera (TextureCache.h setWorldCamera), the same
@@ -3570,6 +3743,13 @@ void LevelViewer::renderHud() {
                 const SDL_Rect idst{s.uiW / 2 - isrc.w / 2, 26 - isrc.h / 2, isrc.w, isrc.h};
                 SDL_RenderCopy(renderer_, itex, &isrc, &idst);
             }
+        }
+        if (showRealtimeTimer_ && !hideHud_ && textures_) {  // Demo 2.1 "Show realtime timer: show stage playtime in HUD" [C strings]
+            const uint64_t cs = playClock_ * 100 / 60;  // 60 ticks a second -> hundredths
+            char buf[32];
+            std::snprintf(buf, sizeof buf, "%llu:%02llu.%02llu", static_cast<unsigned long long>(cs / 6000),
+                          static_cast<unsigned long long>(cs / 100 % 60), static_cast<unsigned long long>(cs % 100));
+            speechFont_.draw(renderer_, *textures_, buf, 6, s.uiH - 14, 0xFFFFFFFF, BitmapFont::Align::Left, true);  // bottom-left
         }
         if (goal_ == Goal::Walk || goal_ == Goal::Done)
             styleHud_.drawBanner(renderer_, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);

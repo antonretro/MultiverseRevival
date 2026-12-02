@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include "engine/platform/Screen.h"
+#include "engine/ui/TextShape.h"
 #include "engine/ui/UiKit.h"
 
 namespace mvr::pane {
@@ -110,23 +111,18 @@ std::vector<FRect> layoutButtons(const std::vector<Btn>& b, FRect area, float h,
 }
 
 std::vector<std::string> wrap(std::string_view s, float size, float maxW, int maxLines, kit::Weight w) {
-    std::vector<std::string> words, out;
-    {
-        std::string cur;
-        for (char c : s) {
-            if (c == ' ') { if (!cur.empty()) words.push_back(cur); cur.clear(); }
-            else cur.push_back(c);
-        }
-        if (!cur.empty()) words.push_back(cur);
-    }
+    // Break units: words at spaces, each CJK character on its own (engine/ui/TextShape.h).
+    const std::vector<text::Token> words = text::tokens(s);
+    std::vector<std::string> out;
+    auto join = [&](const std::string& a, const text::Token& t) { return a.empty() ? t.text : a + (t.spaceBefore ? " " : "") + t.text; };
     std::string cur;
     for (size_t i = 0; i < words.size(); ++i) {
-        const std::string next = cur.empty() ? words[i] : cur + " " + words[i];
+        const std::string next = join(cur, words[i]);
         if (!cur.empty() && kit::textW(next, size, w) > maxW) {
             out.push_back(cur);
-            cur = words[i];
+            cur = words[i].text;
             if (maxLines > 0 && static_cast<int>(out.size()) == maxLines - 1) {  // the rest goes on the last line, ellipsised
-                for (size_t k = i + 1; k < words.size(); ++k) cur += " " + words[k];
+                for (size_t k = i + 1; k < words.size(); ++k) cur = join(cur, words[k]);
                 break;
             }
         } else {

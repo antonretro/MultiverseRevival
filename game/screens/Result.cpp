@@ -7,8 +7,16 @@ namespace mvr::screens {
 
 using Run = AppContext::Run;
 
+using Fx = AppContext::Fx;
+
 bool Result::event(SDL_Event& e) {
-    if (e.type == SDL_MOUSEWHEEL || e.type == SDL_MOUSEMOTION) return true;
+    if (e.type == SDL_MOUSEWHEEL) return true;
+    if (a.result.choices() && (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN)) {  // the GAME OVER pills
+        const MenuPointer p = menuPointer(e);
+        a.result.pointer(p.mx + mvr::screenLayout().menuX, p.my + mvr::screenLayout().menuY, p.click);
+        return true;
+    }
+    if (e.type == SDL_MOUSEMOTION) return true;
     if (e.type == SDL_MOUSEBUTTONDOWN) {  // mouse or a tap (SDL turns touches into mouse events): skip, as confirm does
         a.result.click();
         return true;
@@ -17,9 +25,20 @@ bool Result::event(SDL_Event& e) {
 }
 
 void Result::update(const UiInput& in) {
-    if (a.result.update(in) == mvr::ResultBanner::Action::Done) {
+    const mvr::ResultBanner::Action act = a.result.update(in);
+    if (act == mvr::ResultBanner::Action::Continue) {  // the stage again from its start, fresh lives (InitialLifeCount or 3)
+        a.transition(Fx::FadeOut, 20, [&] { a.viewer.newGame(); a.startLevel(a.viewer.currentLevel()); });
+        return;
+    }
+    if (act == mvr::ResultBanner::Action::Exit) {  // where the stage was started from (the label names it)
+        a.viewer.newGame();
+        if (a.playFrom == AppContext::PlayFrom::Title) a.toTitle(true);
+        else a.leavePlay();
+        return;
+    }
+    if (act == mvr::ResultBanner::Action::Done) {
         if (a.result.kind() == mvr::ResultBanner::Kind::TimeUp && a.viewer.lives() < 0) {
-            a.result.open(mvr::ResultBanner::Kind::GameOver);  // GameStateTimeUp -> GameOver
+            a.result.open(mvr::ResultBanner::Kind::GameOver, a.gameOverExit());  // GameStateTimeUp -> GameOver
         } else if (a.result.kind() == mvr::ResultBanner::Kind::TimeUp) {
             a.viewer.continueAfterDeath();  // GameStateTimeUp -> StageIntro
             a.showIntro();

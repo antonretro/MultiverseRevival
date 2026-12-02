@@ -547,7 +547,12 @@ bool AppContext::pollEvents() {
             padEvents.clear();
             continue;
         }
-        if (e.type == SDL_KEYDOWN || e.type == SDL_MOUSEBUTTONDOWN) mvr::PadPrompts::keyboardUsed();
+        // A key or click switches the hints to keyboard words; a lone modifier (Win / Alt / Shift / Ctrl) or Print Screen
+        // does not: an OS screenshot (Win+Shift+S, Game Bar) taken while playing on a pad kept showing "Enter" (Anthony).
+        if (e.type == SDL_MOUSEBUTTONDOWN ||
+            (e.type == SDL_KEYDOWN && !(e.key.keysym.sym >= SDLK_LCTRL && e.key.keysym.sym <= SDLK_RGUI) &&
+             e.key.keysym.sym != SDLK_PRINTSCREEN))
+            mvr::PadPrompts::keyboardUsed();
         if (current().event(e)) continue;  // the screen's own input (game/screens/<Name>.cpp)
         if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
         const SDL_Keycode sym = e.key.keysym.sym;

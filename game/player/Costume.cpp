@@ -1,5 +1,6 @@
 #include "game/player/Costume.h"
 #include "engine/platform/Vfs.h"
+#include "engine/ui/Lang.h"
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -184,23 +185,76 @@ const std::vector<Entry>& table() {
     return t;
 }
 
-bool isCostumeItem(int type) { return type == 2800 || (type >= kFirstSpecific && type <= kLastType); }
+static bool oursRuntime(int type) { return type >= kOursRuntimeType + kOursFirst && type <= kOursRuntimeType + kOursLast; }
 
-int specificCostume(int type) { return type >= kFirstSpecific && type <= kLastType ? type - kFirstSpecific : -1; }
+bool isCostumeItem(int type) { return type == 2800 || (type >= kFirstSpecific && type <= kLastType) || oursRuntime(type); }
 
-int itemTypeFor(int costume) { return costume < 0 ? kMysteryType : std::min(kFirstSpecific + costume, kLastType); }
+int specificCostume(int type) {
+    if (oursRuntime(type)) return type - kOursRuntimeType;
+    return type >= kFirstSpecific && type <= kLastType ? type - kFirstSpecific : -1;
+}
+
+int itemTypeFor(int costume) {
+    if (costume < 0 || isOurs(costume)) return kMysteryType;  // ours: a Random shroom in the file, the number in "MVRCostume"
+    return std::min(kFirstSpecific + costume, kLastType);
+}
+
+int migrateLegacy(int costume) {
+    switch (costume) {
+        case 164: return kPaintra;
+        case 165: return kNoob;
+        case 166: return kYumetaro;
+        case 167: return kHotelMario;
+        default: return costume;
+    }
+}
+
+int migrateItemType(int itemType, const std::vector<int>& originalNumbers) {
+    const int n = itemType >= kFirstSpecific && itemType <= kLastType ? itemType - kFirstSpecific : -1;
+    if (n < 164 || n > 167) return -1;
+    if (std::find(originalNumbers.begin(), originalNumbers.end(), n) != originalNumbers.end()) return -1;  // neoarc's own now
+    return migrateLegacy(n);
+}
+
+int itemCostumeOf(const nlohmann::json& itemEntry) {
+    if (!itemEntry.is_object()) return -1;
+    const auto it = itemEntry.find("MVRCostume");
+    if (it == itemEntry.end() || !it->is_number_integer()) return -1;
+    const int id = it->get<int>();
+    return isOurs(id) ? id : -1;
+}
+
+std::string description(int costume) {
+    static const nlohmann::json table = [] {
+        std::string text;
+        const std::string ours = oursDir();
+        const fs::path file = fs::path(ours.empty() ? std::string("data/ours") : ours) / "costume_descriptions.json";
+        if (vfs::readText(file, text)) {
+            nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+            if (j.is_object()) return j;
+        }
+        return nlohmann::json::object();
+    }();
+    const auto it = table.find(std::to_string(costume));
+    const std::string s = it != table.end() && it->is_string() ? it->get<std::string>() : std::string("A costume from Mario Multiverse's original collection.");
+    return lang::tr(s);
+}
 
 const char* name(int costume) {
-    if (costume == kPaintra) return "Tomataro";  // ours: Tomataro, from Anthony's game Paintra
-    if (costume == kHotelMario) return "Hotel Mario";  // ours: Mario of the CD-i Hotel Mario (sheet ships in data/ours)
-    if (costume == kYumetaro) return "Yumetaro";  // ours: Yumetaro, from Gimmick! (sheet made from the player's ROM)
+    switch (costume) {
+        case kPaintra: return "Tomataro";       // ours: Tomataro, from Anthony's game Paintra
+        case kHotelMario: return "Hotel Mario";  // ours: Mario of the CD-i Hotel Mario (sheet ships in data/ours)
+        case kYumetaro: return "Yumetaro";       // ours: Yumetaro, from Gimmick! (sheet made from the player's ROM)
+        case kNoob: return "Noob";               // ours: Anthony's own art
+        default: break;
+    }
     const auto& t = table();
     if (costume >= 0 && costume < static_cast<int>(t.size())) return t[static_cast<size_t>(costume)].name;
-    static std::vector<std::string> made(kLastType - kFirstSpecific + 1);  // ours: "Costume NNN" past the table
-    if (costume < 0 || costume >= static_cast<int>(made.size())) return "Costume";
-    std::string& s = made[static_cast<size_t>(costume)];
+    static std::map<int, std::string> made;  // "Costume NNN" for a number past the table (a newer original, or an unnamed one of ours)
+    if (costume < 0 || costume > kOursLast) return "Costume";
+    std::string& s = made[costume];
     if (s.empty()) {
-        char buf[16];
+        char buf[24];
         std::snprintf(buf, sizeof buf, "Costume %03d", costume);
         s = buf;
     }
@@ -230,8 +284,8 @@ std::vector<int> readPool(const nlohmann::json& level) {
     if (!level.is_object()) return out;
     const auto p = level.find("CostumePool");
     if (p == level.end() || !p->is_array()) return out;
-    for (const auto& v : *p)
-        if (v.is_number_integer() && poolCostume(v.get<int>())) out.push_back(v.get<int>());
+    for (const auto& v : *p)  // CostumePool is ours (Revival only): 164-167 in it can only be a Beta 5 number of ours
+        if (v.is_number_integer() && poolCostume(migrateLegacy(v.get<int>()))) out.push_back(migrateLegacy(v.get<int>()));
     return out;
 }
 
@@ -292,6 +346,16 @@ std::string fileStem(int id) {
     std::snprintf(buf, sizeof buf, "Costume%03d", id);
     return buf;
 }
+
+// One of ours in our folder: Costume<id> (1000+), else the Beta 5 file a player built before the renumbering (Yumetaro was
+// Costume166, made on the player's PC from their own ROM: it is not in the shipped folder, so it keeps its old name there).
+std::string oursStem(const fs::path& dir, int id) {
+    const std::string st = fileStem(id);
+    if (vfs::exists(dir / (st + ".png"))) return st;
+    for (int old = 164; old <= 167; ++old)
+        if (migrateLegacy(old) == id && vfs::exists(dir / (fileStem(old) + ".png"))) return fileStem(old);
+    return st;
+}
 }  // namespace
 
 std::vector<int> available(const std::vector<std::string>& dataDirs) {
@@ -322,20 +386,21 @@ std::string oursDir() {
 std::vector<int> oursAvailable() {
     const std::string d = oursDir();
     if (d.empty()) return {};
-    std::vector<int> ids{kPaintra, kHotelMario};  // both ship in data/ours (no disc or ROM needed)
-    // Yumetaro only when the player has built its sheet from their own ROM (tools/build_gimmick_costume.py).
-    if (vfs::exists(costumeDir(d) / (fileStem(kYumetaro) + ".png")) && vfs::exists(costumeDir(d) / (fileStem(kYumetaro) + ".sprite")))
-        ids.push_back(kYumetaro);
+    std::vector<int> ids;  // Tomataro, Hotel Mario and Noob ship in data/ours; Yumetaro only when the player has built its sheet
+    for (int id : {kPaintra, kHotelMario, kYumetaro, kNoob}) {  // from their own ROM (tools/build_gimmick_costume.py)
+        const std::string st = oursStem(costumeDir(d), id);
+        if (vfs::exists(costumeDir(d) / (st + ".png")) && vfs::exists(costumeDir(d) / (st + ".sprite"))) ids.push_back(id);
+    }
     return ids;
 }
 
 bool load(const std::vector<std::string>& dataDirs, int id, Sheet& out) {
     if (id < 0) return false;
-    if (id >= kPaintra) {  // ours: its own folder and layout
+    if (isOurs(id)) {  // ours (1000+): only from our folder, with its own layout. 0-999 come from the data folders.
         const std::string d = oursDir();
         if (d.empty()) return false;
         const fs::path dir = costumeDir(d);
-        const std::string st = fileStem(id);
+        const std::string st = oursStem(dir, id);
         Sheet s;
         s.id = id;
         s.dataDir = d;

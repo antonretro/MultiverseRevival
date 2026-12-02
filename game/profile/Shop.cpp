@@ -38,7 +38,7 @@ std::vector<Item> catalogue(const std::vector<int>& costumeNumbers) {
         it.kind = Kind::Costume;
         it.costume = n;
         it.name = costume::name(n);
-        it.text = "A Mystery shroom costume made for Multiverse Revival. Once bought it is yours to pick in the editor.";
+        it.text = costume::description(n) + " Once bought, it is yours to pick in the editor.";  // each costume its own line (Anthony)
         it.price = kOursCostumePrice;
         out.push_back(std::move(it));
     }
@@ -107,7 +107,8 @@ State fromJson(const nlohmann::json& j) {
     s.coupons = num("Coupons");
     if (auto it = j.find("Costumes"); it != j.end() && it->is_array())
         for (const auto& v : *it)
-            if (v.is_number_integer() && v.get<int>() >= 0) s.costumes.insert(v.get<int>());
+            if (v.is_number_integer() && v.get<int>() >= 0)  // only ours were ever sold: a Beta 5 number (164-167) is ours, renumbered
+                s.costumes.insert(costume::migrateLegacy(v.get<int>()));  // (written back with the new number on the next save)
     return s;
 }
 

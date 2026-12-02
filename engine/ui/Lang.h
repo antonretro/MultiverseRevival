@@ -2,12 +2,14 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <string>
 #include <string_view>
 #include <vector>
 #include <nlohmann/json.hpp>
 #include "engine/platform/Vfs.h"
+#include "engine/ui/BitmapFont.h"
 
 namespace mvr::lang {
 
@@ -18,9 +20,14 @@ namespace mvr::lang {
 // Keys are the English text itself, so a string nobody translated yet shows in English and adding a language is only
 // a new file. English ("en") has no file.
 //
-// Font: the game's own Font.png is ASCII only (codes 128-255 are icons, box pieces, Greek and faces; checked
-// 2026-12-02), so until a Unicode pixel font is added, tr() gives the font-safe form: Latin accents folded to plain
-// letters (é -> e, ß -> ss) and anything else as '?'. trUtf8() keeps the real text for when that font exists.
+// Fonts (checked 2026-12-02):
+//   - the editor kit's smooth text (engine/ui/TrueTypeFont, Segoe UI / Resources/Font/ui.ttf) decodes UTF-8 and bakes
+//     U+0000-017F (Latin-1 + Latin Extended-A), so Western, Central European and Turkish accents draw for real;
+//   - the game's own Font.png (BitmapFont, the kit's pixel mode, the HUD) is ASCII only: codes 128-255 are icons, box
+//     pieces, Greek and faces. Kit pixel text passes through pixelSafe(), which folds accents (é -> e, ß -> ss).
+//   - Cyrillic, Greek, CJK, ...: neither font has them yet (TrueTypeFont bakes only up to U+017F; CJK needs a font
+//     file). That is the open font decision.
+// tr() gives the real UTF-8 text.
 struct Language {
     std::string code, name;
 };
@@ -29,7 +36,7 @@ namespace detail {
 struct State {
     std::string dir;
     std::string code = "en";
-    std::map<std::string, std::string, std::less<>> utf8, safe;
+    std::map<std::string, std::string, std::less<>> utf8;
 };
 inline State& state() {
     static State s;
@@ -91,6 +98,24 @@ inline std::string foldText(std::string_view s) {
     return out;
 }
 
+// For the ASCII pixel font: valid UTF-8 with multi-byte characters is folded; anything else is returned as it is (single
+// high bytes in old text are the font's own icon codes, e.g. '$' style glyphs, and must survive).
+inline std::string pixelSafe(std::string_view s) {
+    if (BitmapFont::unicodeReady()) return std::string(s);  // Unifont draws it as it is
+    bool multi = false;
+    for (size_t i = 0; i < s.size();) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c < 0x80) { ++i; continue; }
+        const int n = (c >> 5) == 6 ? 1 : (c >> 4) == 14 ? 2 : (c >> 3) == 30 ? 3 : -1;
+        if (n < 0 || i + static_cast<size_t>(n) >= s.size()) return std::string(s);
+        for (int k = 1; k <= n; ++k)
+            if ((static_cast<unsigned char>(s[i + static_cast<size_t>(k)]) & 0xC0) != 0x80) return std::string(s);
+        multi = true;
+        i += static_cast<size_t>(n) + 1;
+    }
+    return multi ? foldText(s) : std::string(s);
+}
+
 // Where the language files are (the "Ours" folder + "/lang"). Call once at start-up.
 inline void setDirectory(std::string dir) { detail::state().dir = std::move(dir); }
 
@@ -115,41 +140,48 @@ inline std::vector<Language> available() {
     return out;
 }
 
+// Called after every switch with the language now in use (the kit picks its fallback fonts there).
+inline std::function<void(const std::string&)>& onChange() {
+    static std::function<void(const std::string&)> f;
+    return f;
+}
+
 // Switches the UI language. "en" (or a missing / broken file) is English. True when the language is now `code`.
 inline bool set(const std::string& code) {
     detail::State& s = detail::state();
     s.utf8.clear();
-    s.safe.clear();
     s.code = "en";
-    if (code.empty() || code == "en" || s.dir.empty()) return code.empty() || code == "en";
+    auto done = [&](bool ok) { if (onChange()) onChange()(s.code); return ok; };
+    if (code.empty() || code == "en" || s.dir.empty()) return done(code.empty() || code == "en");
     std::string text;
-    if (!vfs::readText((std::filesystem::path(s.dir) / (code + ".json")).string(), text)) return false;
+    if (!vfs::readText((std::filesystem::path(s.dir) / (code + ".json")).string(), text)) return done(false);
     const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
-    if (!j.is_object()) return false;
+    if (!j.is_object()) return done(false);
     if (auto it = j.find("strings"); it != j.end() && it->is_object())
         for (auto kv = it->begin(); kv != it->end(); ++kv)
-            if (kv.value().is_string() && !kv.value().get<std::string>().empty()) {
-                s.utf8[kv.key()] = kv.value().get<std::string>();
-                s.safe[kv.key()] = foldText(kv.value().get<std::string>());
-            }
+            if (kv.value().is_string() && !kv.value().get<std::string>().empty()) s.utf8[kv.key()] = kv.value().get<std::string>();
     s.code = code;
-    return true;
+    return done(true);
 }
+// Right-to-left languages (Arabic): their strings draw right to left (engine/ui/TextShape.h).
+inline bool rtl() { return current() == "ar"; }
 
-// The UI text for `english` in the current language, as the font can draw it; `english` itself when untranslated.
+// The UI text for `english` in the current language (UTF-8); `english` itself when untranslated. The kit's pixel mode
+// folds it for the ASCII font (pixelSafe); a caller drawing straight with BitmapFont should do the same.
 inline const char* tr(const char* english) {
-    const auto& m = detail::state().safe;
+    const auto& m = detail::state().utf8;
     if (m.empty() || !english) return english;
     auto it = m.find(std::string_view(english));
     return it == m.end() ? english : it->second.c_str();
 }
 inline std::string tr(const std::string& english) { return tr(english.c_str()); }
-
-// The real (UTF-8) translation, for a renderer that has a Unicode font.
-inline std::string trUtf8(const std::string& english) {
+// The same for a view, without a copy (the kit's text calls translate through this: every kit string equal to a table
+// key shows in the current language; English and untranslated text pass through).
+inline std::string_view trv(std::string_view english) {
     const auto& m = detail::state().utf8;
+    if (m.empty() || english.empty()) return english;
     auto it = m.find(english);
-    return it == m.end() ? english : it->second;
+    return it == m.end() ? english : std::string_view(it->second);
 }
 
 }  // namespace mvr::lang

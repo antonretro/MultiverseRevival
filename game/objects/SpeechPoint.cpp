@@ -14,10 +14,12 @@ SpeechPoint::SpeechPoint(float feetX, float feetY, int widthTiles, int heightTil
     }
 }
 
-bool SpeechPoint::tick(bool touching) {
+bool SpeechPoint::tick(bool touching, bool pressToTalk, bool pressed) {
     if (gone_) return false;
     bool started = false;
-    if (touching && !active_) {
+    touching_ = touching;
+    // Press to talk (ours): wait for a press while touching; a PauseGame point (the level's cutscene) still starts on touch.
+    if (touching && !active_ && (!pressToTalk || cutscene() || pressed)) {
         active_ = true;
         started = true;
         shown_ = 0;

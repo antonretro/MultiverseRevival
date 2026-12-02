@@ -43,6 +43,17 @@ void Player::push(float vx, float vy) {
 // Walk state (Demo 2.1 005d80a0). Status: confirmed, except the surface friction hook (vfunc+0x4d0, 00569930: x0.2
 // on tile 0x78 / slippery stages, x0.5 on some stages). Ice (B15): the x0.2 is applied to accel and decel on ground
 // only [guess: which quantity the hook scales]; the x0.5 stages are not modelled.
+// Crouch state on the ground, Demo 2.1 FUN_005d7be0 [C]: the state never reads Left / Right (no crouch-walk, not even a
+// turn), in every PhysicsMode and for every size. A moving crouch slides: the speed drops by 0.05 a tick (0.025 on the
+// other ground the state probes, vfunc +0x60; taken here as ice [I]) and stops at 0 without reversing. Releasing Down
+// goes back to stand (speed 0) or walk. (The Penguin / Shell belly slides leave this state for their own; LevelViewer.)
+void Player::crouchSlide() {
+    if (vx_ == 0.0f) return;
+    const float friction = slippery_ ? kCrouchFrictionSlippery : kCrouchFriction;
+    if (vx_ > 0.0f) vx_ = std::max(0.0f, vx_ - friction);
+    else vx_ = std::min(0.0f, vx_ + friction);
+}
+
 void Player::walk(const PlayerInput& in, bool water) {
     const bool smb3 = mode_ == PhysicsMode::SMB3;
     const bool run = !water && in.run;
@@ -201,6 +212,7 @@ void Player::fitHeight(const PlayerInput& in, const SolidFn& isSolid) {
         }
     }
     crouching_ = target <= duck && stand > duck;
+    crouchByDown_ = crouching_ && want;  // ducked by holding Down (not only held down by a ceiling)
     curH_ = target;
 }
 
@@ -267,7 +279,10 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
 
     if (onGround_) {
         swimming_ = false;
-        if (skidState_) skid();
+        // No crouch-walk while Down is held (Demo crouch state [C]). A duck forced only by a low ceiling (or a ramp's fill
+        // block beside the body) keeps walking: ours, so a big Mario under a 1-tile gap is never stuck [I].
+        if (crouchByDown_ && !water) { skidState_ = false; crouchSlide(); }
+        else if (skidState_) skid();
         else walk(in, water);
         if (skidState_) skidding_ = true;
 

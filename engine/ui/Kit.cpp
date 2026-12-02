@@ -8,6 +8,8 @@
 #include "engine/platform/Vfs.h"
 #include "engine/ui/ButtonGlyph.h"
 #include "engine/ui/IconFont.h"
+#include "engine/ui/Lang.h"
+#include "engine/ui/TextShape.h"
 #include "engine/ui/TrueTypeFont.h"
 #include "engine/ui/UiKit.h"
 
@@ -511,6 +513,10 @@ void loadFonts(SDL_Renderer* r) {
     // Menu headers (Anthony, 2026-12-01: "find a better font for headers, or make it bold"): Segoe UI Black, else the
     // bold faces (Android / 3DS: the bundled bold).
     g.fonts.display = TrueTypeFont::load(r, {dir + "seguibl.ttf", own + "ui-black.ttf", dir + "segoeuib.ttf", own + "ui-bold.ttf", own + "ui.ttf"}, 56);
+    if (g.fonts.bold) g.fonts.bold->setBold(true);
+    if (g.fonts.heavy) g.fonts.heavy->setBold(true);
+    setTextLanguage(lang::current());
+    lang::onChange() = [](const std::string& code) { setTextLanguage(code); };
 }
 
 void shutdown() {
@@ -560,7 +566,12 @@ float glyphW(float g) { return g * 0.95f; }  // a button shape's advance, in u a
 }  // namespace
 
 float textW(std::string_view s, float size, Weight w) {
-    if (pixelText()) return st().skin ? static_cast<float>(st().skin->font().textWidth(s)) : s.size() * 6.0f;
+    s = lang::trv(s);  // UI language (engine/ui/Lang.h)
+    if (pixelText()) {
+        // The pixel font is ASCII only: UTF-8 text (a translation) is folded for it (lang::pixelSafe).
+        const std::string p = lang::pixelSafe(s);
+        return st().skin ? static_cast<float>(st().skin->font().textWidth(p)) : p.size() * 6.0f;
+    }
     const TrueTypeFont* f = face(w);
     const float g = glyphSize(size), px = ttfSize(f, g);
     float total = 0;
@@ -574,6 +585,7 @@ float lineH(float size) {
 }
 
 void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Argb c, Align a, Weight w) {
+    s = lang::trv(s);  // UI language (engine/ui/Lang.h)
     c = withAlpha(c, st().alpha);
     if (s.empty() || ch(c, 24) == 0) return;
     const float tw = textW(s, size, w);
@@ -581,7 +593,7 @@ void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Arg
     if (pixelText()) {
         if (!st().skin) return;
         const float top = y + (lineH(size) - BitmapFont::kCell) / 2;
-        st().skin->text(r, s, static_cast<int>(std::lround(left)), static_cast<int>(std::lround(top)), c, Align::Left,
+        st().skin->text(r, lang::pixelSafe(s), static_cast<int>(std::lround(left)), static_cast<int>(std::lround(top)), c, Align::Left,
                         BitmapFont::Style::Plain);
         return;
     }
@@ -716,14 +728,16 @@ void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h,
 }
 
 float textSpacedW(std::string_view s, float size, float trackingEm, Weight w) {
-    if (pixelText()) return textW(s, size, w);
+    s = lang::trv(s);
+    if (pixelText() || text::hasMultibyte(s)) return textW(s, size, w);  // tracking is per byte: ASCII only
     float x = 0;
     for (size_t i = 0; i < s.size(); ++i) x += textW(s.substr(i, 1), size, w) + (i + 1 < s.size() ? trackingEm * size : 0);
     return x;
 }
 
 void textSpaced(SDL_Renderer* r, std::string_view s, float x, float y, float size, Argb c, float trackingEm, Weight w) {
-    if (pixelText()) { text(r, s, x, y, size, c, Align::Left, w); return; }
+    s = lang::trv(s);
+    if (pixelText() || text::hasMultibyte(s)) { text(r, s, x, y, size, c, Align::Left, w); return; }  // CJK / Arabic: no tracking
     for (size_t i = 0; i < s.size(); ++i) {
         text(r, s.substr(i, 1), x, y, size, c, Align::Left, w);
         x += textW(s.substr(i, 1), size, w) + trackingEm * size;
@@ -731,6 +745,7 @@ void textSpaced(SDL_Renderer* r, std::string_view s, float x, float y, float siz
 }
 
 std::string fit(std::string_view s, float size, float maxW, Weight w) {
+    s = lang::trv(s);
     if (textW(s, size, w) <= maxW) return std::string(s);
     std::string t(s);
     while (!t.empty() && textW(t + "...", size, w) > maxW) {  // whole UTF-8 characters (and button glyphs)
@@ -744,7 +759,7 @@ TitleFit fitTitle(std::string_view text, float maxW, float size, Weight w, int m
     TitleFit out;
     out.size = size;
     maxLines = std::max(1, maxLines);
-    const std::string t(text);
+    const std::string t(lang::trv(text));
     // 1. One line, shrinking from `size` to size * minScale in 5 % steps (smooth font only).
     const bool smooth = !pixelText();
     const float lo = smooth ? size * std::clamp(minScale, 0.3f, 1.0f) : size;
@@ -756,22 +771,18 @@ TitleFit fitTitle(std::string_view text, float maxW, float size, Weight w, int m
     out.size = lo;
     std::vector<std::string> lines;
     std::string cur;
-    size_t pos = 0;
     auto flush = [&] { if (!cur.empty()) { lines.push_back(cur); cur.clear(); } };
-    while (pos < t.size()) {
-        size_t end = t.find(' ', pos);
-        if (end == std::string::npos) end = t.size();
-        std::string word = t.substr(pos, end - pos);
-        pos = end + 1;
-        while (!word.empty() && textW(word, lo, w) > maxW) {  // a word wider than a line is cut where it stops fitting
-            size_t n = word.size();
-            while (n > 1 && textW(word.substr(0, n), lo, w) > maxW) --n;
+    // Break units: words at spaces, and each CJK character on its own (engine/ui/TextShape.h).
+    for (const text::Token& tok : text::tokens(t)) {
+        std::string word = tok.text;
+        while (!word.empty() && textW(word, lo, w) > maxW) {  // a unit wider than a line is cut between whole characters
+            const size_t n = text::fittingPrefix(word, [&](std::string_view p) { return textW(p, lo, w) <= maxW; });
             flush();
             lines.push_back(word.substr(0, n));
             word.erase(0, n);
         }
         if (word.empty()) continue;
-        const std::string next = cur.empty() ? word : cur + " " + word;
+        const std::string next = cur.empty() ? word : cur + (tok.spaceBefore ? " " : "") + word;
         if (!cur.empty() && textW(next, lo, w) > maxW) { flush(); cur = word; }
         else cur = next;
     }
@@ -1151,14 +1162,57 @@ void addIconDir(const std::string& dir) {
 }
 
 namespace {
+std::vector<std::string> fontDirs() {
+    std::vector<std::string> dirs = st().fonts.iconDirs;
+    const std::string base = vfs::baseDir();
+    for (const char* d : {"Ours/", "../data/ours/", "data/ours/", ""}) dirs.push_back(base + d);
+    dirs.push_back("data/ours/");
+    return dirs;
+}
+}  // namespace
+
+std::string fontFile(const std::string& file) {
+    for (std::string d : fontDirs()) {
+        if (!d.empty() && d.back() != '/' && d.back() != '\\') d += '/';
+        const std::string p = d + "Resources/Font/" + file;
+        if (vfs::isFile(p)) return p;
+    }
+    return {};
+}
+
+void setTextLanguage(const std::string& code) {
+    // The pixel font's Unicode fallback (every platform; on 3DS / Wii the only one, see setFallbacks below).
+    std::string uni = fontFile("unifont-17.0.05.otf");
+    if (uni.empty()) uni = fontFile("unifont.otf");
+    BitmapFont::setUnicodeFont(uni);
+#if defined(__3DS__) || defined(__wii__)
+    // 3DS / Wii: no Noto (39 MB of CJK outlines will not fit their RAM); smooth text falls back to Unifont too.
+    TrueTypeFont::setFallbacks(0, uni.empty() ? std::vector<std::string>{} : std::vector<std::string>{uni});
+    TrueTypeFont::setFallbacks(1, uni.empty() ? std::vector<std::string>{} : std::vector<std::string>{uni});
+    (void)code;
+#else
+    const char* face = code == "ko" ? "#1" : code == "zh-Hans" ? "#2" : code == "zh-Hant" ? "#3" : "#0";
+    for (int bold = 0; bold < 2; ++bold) {
+        std::vector<std::string> files;
+        // Resources/Font/Noto/ (its own folder so the 3DS / Wii paks can leave it out; tools/make_release.ps1).
+        const std::string cjk = fontFile(bold ? "Noto/NotoSansCJK-Bold.ttc" : "Noto/NotoSansCJK-Regular.ttc");
+        const std::string ar = fontFile(bold ? "Noto/NotoSansArabic-Bold.ttf" : "Noto/NotoSansArabic-Regular.ttf");
+        if (!cjk.empty()) files.push_back(cjk + face);
+        else if (const std::string reg = fontFile("Noto/NotoSansCJK-Regular.ttc"); !reg.empty()) files.push_back(reg + face);
+        if (!ar.empty()) files.push_back(ar);
+        else if (const std::string reg = fontFile("Noto/NotoSansArabic-Regular.ttf"); !reg.empty()) files.push_back(reg);
+        if (const std::string uni = fontFile("unifont-17.0.05.otf"); !uni.empty()) files.push_back(uni);  // last resort
+        TrueTypeFont::setFallbacks(bold, files);
+    }
+#endif
+}
+
+namespace {
 void loadIcons() {
     Fonts& f = st().fonts;
     if (f.iconsTried) return;
     f.iconsTried = true;
-    std::vector<std::string> dirs = f.iconDirs;
-    const std::string base = vfs::baseDir();
-    for (const char* d : {"Ours/", "../data/ours/", "data/ours/", ""}) dirs.push_back(base + d);
-    dirs.push_back("data/ours/");
+    const std::vector<std::string> dirs = fontDirs();
     auto tryLoad = [&](const char* file) -> std::unique_ptr<IconFont> {
         for (std::string d : dirs) {
             if (!d.empty() && d.back() != '/' && d.back() != '\\') d += '/';

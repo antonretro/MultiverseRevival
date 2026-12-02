@@ -6,38 +6,100 @@
 
 namespace mvr {
 
+// The 2019 / v7.8 Yoshi art: the style's Vehicle.sprite (no animation names) holds Yoshi as two parts, a body and a
+// head drawn on top at an offset (v7.8 Yoshi::vfunction48 @005aaa90 draws FUN_005a7c50's body frame, then FUN_005a7f70's
+// head frame at FUN_005a8220's offset) [C]. Frames of that sheet: 0 Lakitu's cloud, 1-2 the egg, 3-6 the hatchling,
+// 7-13 bodies, 14-24 heads (every 2019 sheet and Demo 2.1's share this layout; checked 2026-12-02).
+//   body   ridden: stand 8, walk 9 / 10 / 8 by the walk counter % 3, jump 12, fall 9, crouch 7; riderless stand 7,
+//          walk 9 / 10 / 8 by (tick % 6) / 2
+//   head   14; riderless idle blinks 14 / 16 every 12 ticks; walking riderless 15; in the air ridden 15; mouth full 18
+//          (+0xf8 > 0); 19 in states 0x29 / 0x2b, used here for the tongue out [I]
+//   offset from Yoshi's feet: (6, -16); body 7 / 13 -> -12 (-7 crouched), 9 -> -14, 10 -> -15, 11 -> (8, -8);
+//          head 19 -> (7, -14); mirrored when he faces left
+struct YoshiParts {
+    int body = 8, head = 14;
+    int hx = 6, hy = -16;
+};
+enum class YoshiPose { Idle, Walk, Jump, Fall, Crouch };
+inline YoshiParts yoshiParts(YoshiPose pose, bool ridden, int tick, int walkStep, bool mouthFull, bool tongue) {
+    YoshiParts p;
+    static constexpr int kWalk[3] = {9, 10, 8};
+    switch (pose) {
+        case YoshiPose::Idle: p.body = ridden ? 8 : 7; break;
+        case YoshiPose::Walk: p.body = kWalk[ridden ? walkStep % 3 : (tick % 6) / 2]; break;
+        case YoshiPose::Jump: p.body = 12; break;
+        case YoshiPose::Fall: p.body = 9; break;
+        case YoshiPose::Crouch: p.body = 7; break;
+    }
+    if (pose == YoshiPose::Idle && !ridden) p.head = tick % 24 < 12 ? 14 : 16;
+    else if (pose == YoshiPose::Walk) p.head = ridden ? 14 : 15;
+    else if (pose == YoshiPose::Jump || pose == YoshiPose::Fall) p.head = ridden ? 15 : 14;
+    if (mouthFull) p.head = 18;
+    if (tongue) p.head = 19;
+    switch (p.body) {
+        case 7: case 13: p.hy = pose == YoshiPose::Crouch ? -7 : -12; break;
+        case 9: p.hy = -14; break;
+        case 10: p.hy = -15; break;
+        case 11: p.hx = 8; p.hy = -8; break;
+        default: break;
+    }
+    if (p.head == 19) { p.hx = 7; p.hy = -14; }
+    return p;
+}
+
 // 8001 Yoshi / 8005 Red Yoshi / 8006 Yellow Yoshi / 8007 Blue Yoshi: mountable dinosaur companion.
 // Original: class Yoshi, ctor FUN_005ace40 @ 0x005ace40 (v5.22), shared by 8001/8005/8006/8007 (vftable 0x007da3bc);
 // YoshiTongue ctor @ 0x005b9780; YoshiFire is a separate class; YoshiEgg hatches 8001 via FUN_0048c4d0(x, y, 0x1f41, 0).
 // (The old addresses 0x00668a00 / 0x00669420 / 0x00669b10 in this header do not exist in the decomp; docs/object_index.md
 // "8001 Yoshi (vehicle)" has the real ones.)
-// Status per rule:
-//   Tongue      +4 px per tick out, -4 per tick back (YoshiTongue.c:137-160)                     [confirmed]
-//   Knocked     msg 0x37 while mounted: x-speed +-3.0, y-speed -2.0, plays "Kicked" (Yoshi.c:515) [confirmed]
-//   Mount       Mario landing on Yoshi from above (falling) mounts; Mario keeps his own physics,
-//               Yoshi follows him                                                                [guess] (trigger not recovered)
-//   Dismount    Run + Down; Mario hops off                                                        [guess]
-//   Hurt        a hit while mounted scares Yoshi away (flung like Knocked, then runs), Mario keeps his
-//               power-up and gets brief invincibility                                             [guess] (rider-damage route not recovered)
-//   Tongue max  48 px                                                                             [guess]
-//   Edible      Goomba, Koopas, Buzzy; shells go in the mouth. Spiny/Piranha/Bullet Bill are not [guess]
-//   Colours     8005 Red: 3 fireballs when spitting [guess]; 8006 Yellow: ground-pound quake [guess];
-//               8007 Blue: flight while a shell is held [guess]. No colour branch exists in Yoshi.c; the colour likely
-//               comes from the spawn parameter (not traced).
+// Rules from the Demo 2.1 decomp (MarioDemo21 _global.c = D:, spec with every address in the shared notes
+// yoshi_decomp_spec.md, 2026-12-02); [C] unless marked:
+//   Mount       ControllableObject::TryBoardVehicle FUN_00563290 (D:261972): Mario falling, feet in the UPPER half of
+//               Yoshi's 16 x 16 box, x inside it; Yoshi hatched, adult, riderless. Sound "YoshiRide", Mario takes Yoshi's
+//               facing. No button.
+//   Riding      FUN_00506a40: rider x = Yoshi x -1 (facing right) / +1, rider y = Yoshi y - 13 (-8 crouching or tongue
+//               out; -12 on walk / fall frames, not kept here). The collision body is Yoshi + rider: 12 x 28 (24
+//               crouched) (FUN_0050bbd0; v7.8 Yoshi.c:303-331 agrees). Here Mario stays the moving body and takes that box.
+//   Tongue      Run pressed (button 5), empty mouth, no tongue out: object 0xfa4 at x +-19, y - 10; +4 px a tick for 8
+//               ticks (max 32), holds to tick 12, -4 a tick from 13, gone at tick 21 (FUN_004532f0). Attack pose 22 ticks.
+//               Catches the first catchable thing (vtable +0x418: every enemy kind here except Piranha 0xbcc, all items).
+//               At tick 21: Koopa / Red Koopa / Spiny / Buzzy (and Podoboo, Dry Bones, hostile fireballs) stay in the
+//               mouth for 0x16a = 362 ticks, then are swallowed; anything else is swallowed at once ("YoshiSwallow",
+//               20-tick cooldown) (FUN_005087a0, FUN_00508980, FUN_00506110). Tongue hit box: not found ([I] 4 px).
+//   Spit        Run with a full mouth: the held thing comes out at x +-19, y - 10, state 0x69 (0x6a with Down held);
+//               "YoshiSpit", pose 12 ticks (FUN_005091f0). What 0x69 / 0x6a do to an enemy: not found ([I] a kicked /
+//               placed shell).
+//   Fireball    Mario's fireball is gated off while riding Yoshi (FUN_005d5170: vehicle kind 0x37), so Run is the tongue.
+//   Colours     8005-8007 share Yoshi's vtable; only the type id is tested. Sheets V_Yoshi / V_YoshiRed / V_YoshiYellow /
+//               V_YoshiBlue, same animation names. Red: a held 3000-4999 thing is spat as YoshiFire 0xfa5, three of
+//               them when the rider is Fire Mario. Yellow: landing while holding an enemy sends two shock waves 0x178b
+//               (+-2 px a tick) and shakes the camera 24 ticks (FUN_00509e10). Blue: jumping while holding an enemy
+//               flutters (state 0x58: vy + 1.5 clamped to -1.5, then 0.1 / max 4 for 12 ticks, 0.25 / max 2 after;
+//               Jump again after 12 restarts it; ends when the mouth empties) (FUN_00505ca0 / FUN_005072e0).
+//   Dismount    Up held + Jump pressed (controller option 1; option 0 is a button 8 we do not have): Mario jumps off
+//               with Yoshi's speed, Yoshi stays and can be ridden again (FUN_005e0890 / FUN_005e8540).
+//   Hurt        a hit while riding: Mario takes no damage, Yoshi drops him and runs off (state 4: at least 1 px a tick in
+//               his facing), "YoshiDamaged", timer 60; he is not destroyed (FUN_005e5d30 / FUN_00506c70).
+//   Knocked     msg 0x37: x-speed +-3.0, y-speed -2.0, plays "Kicked" (v5.22 Yoshi.c:515).
 class YoshiVehicle {
 public:
     enum class Color { Green = 8001, Red = 8005, Yellow = 8006, Blue = 8007 };
 
-    static constexpr float kHalfWidth = 8.0f;       // [guess]
-    static constexpr float kHeight = 20.0f;         // [guess]
-    static constexpr float kTongueSpeed = 4.0f;     // [confirmed]
-    static constexpr float kTongueMax = 48.0f;      // [guess]
-    static constexpr float kKnockVx = 3.0f;         // [confirmed] msg 0x37
-    static constexpr float kKnockVy = -2.0f;        // [confirmed] msg 0x37
-    static constexpr int kRunawayTicks = 150;       // [guess]
-    static constexpr int kFlightMax = 180;          // [guess]
-    static constexpr float kFlightVy = -1.5f;       // [guess]
-    static constexpr float kPoundVy = 6.0f;         // [guess]
+    static constexpr float kHalfWidth = 8.0f, kHeight = 16.0f;                       // 16 x 16 riderless [C]
+    static constexpr float kRideHeight = 28.0f, kRideCrouch = 24.0f, kRideWidth = 12.0f;  // with a rider [C]
+    static constexpr float kRiderLift = 13.0f, kRiderLiftLow = 8.0f;                 // rider y = Yoshi y - 13 / - 8 [C]
+    static constexpr float kTongueSpeed = 4.0f, kTongueMax = 32.0f;                  // [C]
+    static constexpr float kTongueX = 19.0f, kTongueY = 10.0f, kTongueReach = 4.0f;  // spawn [C]; catch box [I]
+    static constexpr int kTongueOut = 8, kTongueBack = 13, kTongueEnd = 21;          // ticks [C]
+    static constexpr int kMouthTicks = 0x16a, kSwallowCooldown = 20;                 // [C]
+    static constexpr int kTonguePose = 22, kSpitPose = 12;                           // attack pose ticks [C]
+    static constexpr float kKnockVx = 3.0f, kKnockVy = -2.0f;                        // msg 0x37 [C]
+    static constexpr float kRunVx = 1.0f;                                            // state 4 riderless [C]
+    static constexpr float kFlutterKick = 1.5f, kFlutterStart = -1.5f;               // state 0x58 entry [C]
+    static constexpr int kFlutterEarly = 12;                                         // [C]
+    static constexpr float kFlutterAccel1 = 0.1f, kFlutterMax1 = 4.0f, kFlutterAccel2 = 0.25f, kFlutterMax2 = 2.0f;  // [C]
+    static constexpr float kShockSpeed = 2.0f;                                       // shock waves 0x178b [C]
+    static constexpr int kShockShake = 24;                                           // camera shake ticks [C]
 
     // Solid ground test in tile coordinates (null: only floorY stops the fall).
     using SolidFn = std::function<bool(int tx, int ty)>;
@@ -54,87 +116,143 @@ public:
     bool mounted() const { return mounted_; }
     bool runaway() const { return runaway_; }
     bool gone() const { return gone_; }
-    bool tongueOut() const { return tongueState_ != 0; }
-    bool tongueExtending() const { return tongueState_ == 1; }
+    bool tongueOut() const { return tongueTick_ >= 0; }
+    bool tongueCatching() const { return tongueTick_ >= 0 && caught_ == 0; }  // the tip can still catch
     float tongueLength() const { return tongueLen_; }
-    float tongueTipX() const { return x_ + facing_ * (kHalfWidth + tongueLen_); }
-    float tongueTipY() const { return y_ - kHeight * 0.55f; }
+    float tongueTipX() const { return x_ + facing_ * (kTongueX + tongueLen_); }
+    float tongueTipY() const { return y_ - kTongueY; }
     bool hasMouthItem() const { return mouthItem_ != 0; }
     int mouthItem() const { return mouthItem_; }
-    bool pounding() const { return pounding_; }
+    int mouthKind() const { return mouthKind_; }
+    int mouthTimer() const { return mouthTimer_; }
+    bool attackPose() const { return attackPose_ > 0; }
+    bool fluttering() const { return flutterTick_ >= 0; }
+    // Rider y = Yoshi y - this (FUN_00506a40): 8 while crouching or with the tongue out, else 13.
+    float riderLift(bool crouching) const { return crouching || tongueOut() ? kRiderLiftLow : kRiderLift; }
 
-    // Mario (feet at mx, my, vertical speed mvy) lands on Yoshi from above.
+    // TryBoardVehicle geometry: Mario (feet mx, my) falling, feet in the upper half of the box, x inside it.
     bool canMount(float mx, float my, float mvy) const {
-        return !mounted_ && !runaway_ && !gone_ && cooldown_ == 0 && mvy > 0 &&
-               std::fabs(mx - x_) < kHalfWidth + 6.0f && my > y_ - kHeight && my < y_ - kHeight + 10.0f;
+        const float top = y_ - kHeight;
+        return !mounted_ && !gone_ && remount_ == 0 && mvy > 0 && mx >= x_ - kHalfWidth && mx <= x_ + kHalfWidth &&
+               my >= top && my - top < kHeight * 0.5f;
     }
 
-    void mount() { mounted_ = true; runaway_ = false; vx_ = vy_ = 0; pounding_ = false; }
+    void mount() { mounted_ = true; runaway_ = false; vx_ = vy_ = 0; }
+    // Up + Jump: Mario jumps off; Yoshi stays and can be ridden again. The short wait before a remount is ours [I].
     void dismount() {
         mounted_ = false;
         vx_ = vy_ = 0;
-        tongueState_ = 0; tongueLen_ = 0;
-        pounding_ = false;
-        cooldown_ = 30;  // so the hop does not land straight back on him
+        flutterTick_ = -1;
+        remount_ = 30;
     }
 
-    // Hurt while riding: Yoshi is flung (Knocked numbers, confirmed) and then runs away (guess).
-    void scareAway(bool faceLeft) {
+    // A hit while riding (FUN_00506c70): Mario is dropped unharmed, Yoshi runs off at state 4 in his facing.
+    void hurtRunOff() {
         mounted_ = false;
         runaway_ = true;
-        runawayTicks_ = 0;
-        tongueState_ = 0; tongueLen_ = 0;
-        pounding_ = false;
+        flutterTick_ = -1;
+        vx_ = facing_ * kRunVx;
+        vy_ = 0.0f;
+        remount_ = 30;  // [I] as dismount
+    }
+    // msg 0x37 (kicked): flung with the confirmed knock numbers.
+    void knock(bool faceLeft) {
+        mounted_ = false;
         vx_ = faceLeft ? -kKnockVx : kKnockVx;
         vy_ = kKnockVy;
         facing_ = faceLeft ? -1 : 1;
     }
 
-    // Tongue out: +4 per tick until the maximum or until something is eaten, then -4 per tick back in.
-    void startTongue() {
-        if (tongueState_ == 0 && mouthItem_ == 0) { tongueState_ = 1; tongueLen_ = 0.0f; }
-    }
-    // Something was caught: the tongue pulls back.
-    void retractTongue() { if (tongueState_ == 1) tongueState_ = 2; }
-    // Eaten: held in the mouth (any non-zero id), the tongue pulls back.
-    void eat(int id) { mouthItem_ = id ? id : -1; retractTongue(); }
-    // Spit what is held; returns its id (0 = nothing).
-    int spit() { const int id = mouthItem_; mouthItem_ = 0; return id; }
-
-    bool canFly() const { return color_ == Color::Blue && mouthItem_ != 0; }
-    bool spitsTripleFire() const { return color_ == Color::Red; }
-    bool causesStompQuake() const { return color_ == Color::Yellow; }
-
-    // Blue: true on a tick Mario should be lifted (jump held in the air with a shell, limited time).
-    bool flightTick(bool jumpHeld, bool onGround) {
-        if (onGround) { flightTicks_ = 0; return false; }
-        if (!canFly() || !jumpHeld || flightTicks_ >= kFlightMax) return false;
-        ++flightTicks_;
+    // Run with an empty mouth: the tongue (none already out, not in the swallow cooldown).
+    bool startTongue() {
+        if (tongueTick_ >= 0 || mouthItem_ != 0 || cooldown_ > 0) return false;
+        tongueTick_ = 0;
+        tongueLen_ = 0.0f;
+        caught_ = 0;
+        attackPose_ = kTonguePose;
         return true;
     }
+    // The tip caught something (`type` its id, `kind` the caller's own kind number). `hold`: it stays in the mouth.
+    void catchWithTongue(int type, int kind, bool hold) {
+        if (!tongueCatching()) return;
+        caught_ = type ? type : -1;
+        caughtKind_ = kind;
+        caughtHold_ = hold;
+    }
+    // Run with a full mouth: what comes out (0 = nothing).
+    int spit() {
+        const int id = mouthItem_;
+        if (id) { mouthItem_ = 0; mouthTimer_ = 0; attackPose_ = kSpitPose; flutterTick_ = -1; }
+        return id;
+    }
+    // True once after something was swallowed (sound "YoshiSwallow").
+    bool takeSwallow() { const bool s = swallowed_; swallowed_ = false; return s; }
 
-    // Yellow: Down in the air starts a ground-pound; landing returns true once (the quake).
-    void startPound() { if (causesStompQuake() && mounted_) pounding_ = true; }
-    bool landQuake(bool onGround) {
-        if (pounding_ && onGround) { pounding_ = false; return true; }
-        return false;
+    // Colours (type id tests in the Demo; same vtable).
+    static bool isEnemyType(int t) { return t >= 3000 && t <= 3999; }
+    static bool isFireType(int t) { return t == 0xbbc || t == 0xbbd || t == 0xbbf || t == 0xfa1 || t == 0xfa2; }
+    // Spat as YoshiFire 0xfa5: Red with any 3000-4999 thing, every colour with a fire thing.
+    bool spitsFire(int held) const { return isFireType(held) || (color_ == Color::Red && held >= 3000 && held <= 4999); }
+    static int fireCount(bool riderIsFire) { return riderIsFire ? 3 : 1; }
+    // Yellow: landing while holding an enemy sends the shock waves.
+    bool shocksOnLanding() const { return color_ == Color::Yellow && isEnemyType(mouthItem_); }
+    // Blue: jumping (or Jump again after 12 ticks) while holding an enemy flutters.
+    bool canFlutter() const { return color_ == Color::Blue && isEnemyType(mouthItem_); }
+    // State 0x58 entry: the vertical speed to take now.
+    float startFlutter(float vy) {
+        if (!canFlutter()) return vy;
+        if (vy > -4.0f) vy += kFlutterKick;
+        if (vy > 0.0f) vy = kFlutterStart;
+        flutterTick_ = 0;
+        flutterVy_ = vy;
+        return vy;
+    }
+    bool flutterRestartable() const { return flutterTick_ >= kFlutterEarly; }
+    // State 0x58 tick: the vertical speed for this tick; ends on the ground or when the mouth empties.
+    float flutterStep(bool onGround) {
+        if (onGround || !canFlutter()) { flutterTick_ = -1; return flutterVy_; }
+        const bool early = flutterTick_ < kFlutterEarly;
+        ++flutterTick_;
+        flutterVy_ = std::min(flutterVy_ + (early ? kFlutterAccel1 : kFlutterAccel2), early ? kFlutterMax1 : kFlutterMax2);
+        return flutterVy_;
     }
 
-    void setMouthItem(int id) { mouthItem_ = id; }
+    void setMouthItem(int id, int kind = 0) { mouthItem_ = id; mouthKind_ = kind; mouthTimer_ = id ? kMouthTicks : 0; }
 
     void tick(float gravity, float floorY, const SolidFn& solid = nullptr) {
         if (cooldown_ > 0) --cooldown_;
-        if (tongueState_ == 1) {
-            tongueLen_ += kTongueSpeed;
-            if (tongueLen_ >= kTongueMax) { tongueLen_ = kTongueMax; tongueState_ = 2; }
-        } else if (tongueState_ == 2) {
-            tongueLen_ -= kTongueSpeed;
-            if (tongueLen_ <= 0) { tongueLen_ = 0; tongueState_ = 0; }
+        if (remount_ > 0) --remount_;
+        if (attackPose_ > 0) --attackPose_;
+        if (tongueTick_ >= 0) {  // FUN_004532f0
+            const int t = tongueTick_++;
+            if (t < kTongueOut && caught_ == 0) tongueLen_ = std::min(tongueLen_ + kTongueSpeed, kTongueMax);
+            else if (t >= kTongueBack) tongueLen_ = std::max(0.0f, tongueLen_ - kTongueSpeed);
+            if (tongueTick_ > kTongueEnd) {  // tick 21: eat what was caught
+                if (caught_ != 0) {
+                    if (caughtHold_) setMouthItem(caught_, caughtKind_);
+                    else { swallowed_ = true; cooldown_ = kSwallowCooldown; }
+                }
+                caught_ = 0;
+                tongueTick_ = -1;
+                tongueLen_ = 0.0f;
+            }
+        }
+        if (mouthItem_ != 0 && mouthTimer_ > 0 && --mouthTimer_ == 0) {  // held too long: swallowed (FUN_00506110)
+            mouthItem_ = 0;
+            swallowed_ = true;
+            cooldown_ = kSwallowCooldown;
         }
         if (mounted_) return;
-        if (runaway_ && ++runawayTicks_ > kRunawayTicks) gone_ = true;
         if (gone_) return;
+        if (runaway_) vx_ = facing_ * std::max(std::fabs(vx_), kRunVx);  // state 4 riderless [C]
 
+        if (runaway_ && solid && vx_ != 0) {  // a wall turns the running Yoshi round [I]
+            const float front = x_ + vx_ + (vx_ > 0 ? kHalfWidth : -kHalfWidth);
+            if (solid(static_cast<int>(std::floor(front / 16.0f)), static_cast<int>(std::floor((y_ - 8.0f) / 16.0f)))) {
+                facing_ = -facing_;
+                vx_ = -vx_;
+            }
+        }
         x_ += vx_;
         if (vx_ != 0) facing_ = vx_ < 0 ? -1 : 1;
         const float prev = y_;
@@ -147,13 +265,13 @@ public:
         if (y_ >= floorY) { y_ = floorY; vy_ = 0.0f; }
     }
 
-    // Mounted: Yoshi stands where Mario's feet are.
+    // Ridden: Mario (feet rx, ry) is the moving body; Yoshi is 1 px ahead of him (rider x = Yoshi x -1 facing right,
+    // FUN_00506a40 [C]), feet on Mario's feet (the 28-high body's bottom), facing Mario's way.
     void syncRider(float rx, float ry, int facing = 0) {
-        if (mounted_) {
-            x_ = rx;
-            y_ = ry;
-            if (facing) facing_ = facing < 0 ? -1 : 1;
-        }
+        if (!mounted_) return;
+        if (facing) facing_ = facing < 0 ? -1 : 1;
+        x_ = rx + static_cast<float>(facing_);
+        y_ = ry;
     }
 
 private:
@@ -165,14 +283,18 @@ private:
     bool mounted_ = false;
     bool runaway_ = false;
     bool gone_ = false;
-    bool pounding_ = false;
     int facing_ = 1;
-    int tongueState_ = 0;  // 0 in, 1 extending, 2 retracting
-    int runawayTicks_ = 0;
-    int flightTicks_ = 0;
-    int cooldown_ = 0;
+    int tongueTick_ = -1;        // ticks since the tongue came out, -1 = no tongue
     float tongueLen_ = 0.0f;
-    int mouthItem_ = 0;
+    int caught_ = 0, caughtKind_ = 0;
+    bool caughtHold_ = false;
+    int mouthItem_ = 0, mouthKind_ = 0, mouthTimer_ = 0;
+    bool swallowed_ = false;
+    int cooldown_ = 0;           // swallow cooldown (no new tongue)
+    int remount_ = 0;
+    int attackPose_ = 0;
+    int flutterTick_ = -1;
+    float flutterVy_ = 0.0f;
 };
 
 // 8004 Shoe (Goomba's Shoe / Kuribo's Shoe): hopping boot vehicle immune to spikes and munchers.

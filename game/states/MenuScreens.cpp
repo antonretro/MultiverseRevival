@@ -14,6 +14,7 @@
 #include "engine/platform/GamePad.h"
 #include "engine/render/TextureCache.h"
 #include "game/player/Character.h"
+#include "engine/ui/TextShape.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/LevelThumbnails.h"
 #include "engine/assets/Level.h"
@@ -30,13 +31,13 @@ constexpr unsigned kHeading = UiColor::TextFocus;  // section headings in lists;
 constexpr unsigned kHint = 0xFFB0B0B0;             // hint lines under menus; placed by eye
 
 // Draws one frame of any sheet at its anchor, like UiSkin::frame does for UIElement.
-void drawSprite(SDL_Renderer* r, TextureCache& tex, const SpriteSheet& sheet, int index, int x, int y, bool hd = false) {
+void drawSprite(SDL_Renderer* r, TextureCache& tex, const SpriteSheet& sheet, int index, int x, int y, bool hd = false, int scale = 1) {
     if (index < 0 || index >= static_cast<int>(sheet.frames.size())) return;
     SDL_Texture* t = tex.get(sheet.image);
     if (!t) return;
     const SpriteFrame& f = sheet.frames[index];
     SDL_Rect src{f.x, f.y, f.w, f.h};
-    SDL_Rect dst{x - static_cast<int>(f.ox), y - static_cast<int>(f.oy), f.w, f.h};
+    SDL_Rect dst{x - static_cast<int>(f.ox) * scale, y - static_cast<int>(f.oy) * scale, f.w * scale, f.h * scale};
     drawUiPicture(r, t, &src, &dst, hd);  // hd: the @2x partner, smooth (hd-ui-art); otherwise the 1x picture, crisp
 }
 
@@ -1000,9 +1001,18 @@ CreditsScreen::CreditsScreen() {
     add(K::Note, "Mario Multiverse by neoarc.");
     add(K::Note, "Not affiliated with or endorsed by Nintendo.");
     add(K::Gap);
-    add(K::Heading, "Costumes");
-    add(K::Name, "Hotel Mario (Philips / Fantasy Factory, 1994)");
-    add(K::Note, "A celebration of Mario");
+    // The owners of the non-Nintendo characters our own costumes are based on (Anthony, 2026-12-02).
+    add(K::Heading, "Guest characters & costumes");
+    add(K::Label, "Yumetaro");
+    add(K::Name, "from Gimmick! (c) Sunsoft");
+    add(K::Label, "Hotel Mario");
+    add(K::Name, "from Hotel Mario (c) Philips Interactive Media / Fantasy Factory");
+    add(K::Note, "Mario (c) Nintendo");
+    add(K::Label, "The Noob");
+    add(K::Name, "a Roblox-style character, Roblox (c) Roblox Corporation");
+    add(K::Label, "Tomataro");
+    add(K::Name, "from Paintra by AntonRetro");
+    add(K::Note, "All trademarks belong to their respective owners; this is a non-commercial fan project.");
     // Music library credits (ours): each Music/<Game>/credits.json (hack authors, song porters).
     const auto music = musiclib::creditsScreenLines();
     if (!music.empty()) add(K::Gap);
@@ -1011,6 +1021,13 @@ CreditsScreen::CreditsScreen() {
     add(K::Heading, "Icons");
     add(K::Name, "Phosphor Icons");
     add(K::Note, "MIT license");
+    add(K::Gap);
+    // World-language fonts (shipped in the data pak with their licence files, Ours/Resources/Font).
+    add(K::Heading, "Fonts");
+    add(K::Name, "Noto Sans CJK, Noto Sans Arabic");
+    add(K::Note, "Google / Adobe, SIL Open Font License 1.1");
+    add(K::Name, "GNU Unifont");
+    add(K::Note, "Unifoundry, SIL Open Font License 1.1 / GPL with font exception");
     add(K::Gap);
     add(K::Note, "Thank you for playing!");
 }
@@ -1227,28 +1244,29 @@ std::vector<std::string> StageIntroCard::layoutName(const std::string& name, int
         }
     }
     // Greedy word wrap; a word longer than a line is split.
+    // Counted in characters, not bytes (UTF-8 names); words at spaces, each CJK character its own unit (TextShape.h).
+    auto chars = [](std::string_view s) { return text::decode(s).size(); };
+    auto cutChars = [](const std::string& s, size_t n) { return s.substr(0, text::fittingPrefix(s, [&](std::string_view p) { return text::decode(p).size() <= n; })); };
     std::vector<std::string> lines;
     std::string cur;
-    size_t pos = 0;
-    while (pos < t.size()) {
-        size_t end = t.find(' ', pos);
-        if (end == std::string::npos) end = t.size();
-        std::string word = t.substr(pos, end - pos);
-        pos = end + 1;
-        while (word.size() > static_cast<size_t>(kMaxChars)) {  // split a very long word
+    for (const text::Token& tok : text::tokens(t)) {
+        std::string word = tok.text;
+        while (chars(word) > static_cast<size_t>(kMaxChars)) {  // split a very long word
             if (!cur.empty()) { lines.push_back(cur); cur.clear(); }
-            lines.push_back(word.substr(0, kMaxChars));
-            word.erase(0, kMaxChars);
+            const std::string head = cutChars(word, kMaxChars);
+            lines.push_back(head);
+            word.erase(0, head.size());
         }
         if (word.empty()) continue;
-        if (!cur.empty() && cur.size() + 1 + word.size() > static_cast<size_t>(kMaxChars)) { lines.push_back(cur); cur.clear(); }
-        cur += (cur.empty() ? "" : " ") + word;
+        const size_t gap = cur.empty() || !tok.spaceBefore ? 0 : 1;
+        if (!cur.empty() && chars(cur) + gap + chars(word) > static_cast<size_t>(kMaxChars)) { lines.push_back(cur); cur.clear(); }
+        cur += (cur.empty() || !tok.spaceBefore ? "" : " ") + word;
     }
     if (!cur.empty()) lines.push_back(cur);
     if (lines.size() > static_cast<size_t>(kMaxLines)) {  // too long even wrapped: end the last line with "..."
         lines.resize(kMaxLines);
         std::string& last = lines.back();
-        if (last.size() > static_cast<size_t>(kMaxChars - 3)) last.resize(kMaxChars - 3);
+        if (chars(last) > static_cast<size_t>(kMaxChars - 3)) last = cutChars(last, kMaxChars - 3);
         while (!last.empty() && last.back() == ' ') last.pop_back();
         last += "...";
     }
@@ -1270,18 +1288,38 @@ void StageIntroCard::open(std::string worldName, int lives, bool infiniteLives, 
     chosen_.clear();
     frame_ = 0;
     sound_.clear();
+    slidePrev_ = -1;
+    slideDir_ = slideT_ = pendingStep_ = 0;
+    arrowL_ = arrowR_ = HitBox{};
+}
+
+void StageIntroCard::step(int dir) {
+    const int to = std::clamp(selected_ + dir, 0, static_cast<int>(roster_.size()) - 1);
+    if (to == selected_) return;
+    slidePrev_ = selected_;
+    slideDir_ = dir;
+    slideT_ = kSlideFrames;
+    selected_ = to;
+    chosen_ = character::kNames[static_cast<size_t>(roster_[static_cast<size_t>(to)])];
+    sound_ = "MenuTok";
+}
+
+void StageIntroCard::pointer(int uiX, int uiY, bool click) {
+    if (!click || roster_.size() < 2) return;
+    const float k = static_cast<float>(screenLayout().uiScale) / kit::scaleFor(screenLayout().outH);  // window-UI -> kit units
+    const float px = uiX * k, py = uiY * k;
+    if (arrowL_.contains(px, py)) pendingStep_ = -1;
+    else if (arrowR_.contains(px, py)) pendingStep_ = 1;
 }
 
 StageIntroCard::Action StageIntroCard::update(const UiInput& in) {
     sound_.clear();
-    if (in.left || in.right) {  // the character row (ours): Left / Right move the red arrow and pick that character
-        const int to = std::clamp(selected_ + (in.right ? 1 : -1), 0, static_cast<int>(roster_.size()) - 1);
-        if (to != selected_) {
-            selected_ = to;
-            chosen_ = character::kNames[static_cast<size_t>(roster_[static_cast<size_t>(to)])];
-            sound_ = "MenuTok";
-        }
+    if (slideT_ > 0) --slideT_;
+    if (roster_.size() > 1) {  // more than one hero allowed: Left / Right (or a click / tap on an arrow) switch
+        if (in.left || in.right) step(in.right ? 1 : -1);
+        else if (pendingStep_) step(pendingStep_);
     }
+    pendingStep_ = 0;
     if (frame_ < kHoldFrames) ++frame_;
     // A card clicking into place makes a small click (ours; the motion is abilities::cardInsertAnim).
     for (const CardPos& c : cardLayout(abilities_, kW, kH))
@@ -1369,28 +1407,56 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     paintTitle();
 
-    // Character row: the four heroes, the chosen one drawn solid with a red arrow over it.
+    // The hero: only the one being played (see below); rowY is his feet.
     const int rowY = (bandTop + bandBottom) / 2 + 4;
-    constexpr int kPitch = 36;
-    const int nHeads = static_cast<int>(roster_.size());
-    const int pitch = std::min(kPitch, std::max(20, (W - 2 * kMargin) / std::max(1, nHeads)));  // 4 or 5 heads, fitted to the window
-    const int rowX = W / 2 - ((nHeads - 1) * pitch) / 2;
-    for (int i = 0; i < nHeads; ++i) {
-        const int ci = roster_[static_cast<size_t>(i)];
+    // The hero being played, alone and a bit bigger (a whole-number scale: small sheets x2, big / HD ones x1), centred above the lives.
+    // A change slides the new hero in from the side it was picked from while the old one slides out (kSlideFrames).
+    auto heroSheet = [&](int pos, TextureCache*& cache) -> const SpriteSheet& {
+        const int ci = roster_[static_cast<size_t>(std::clamp(pos, 0, static_cast<int>(roster_.size()) - 1))];
         const bool own = headTex_ && !styleHeads_[ci].frames.empty();  // the playing style's own sheet (NSMBU's Mario...)
-        const SpriteSheet& sh = own ? styleHeads_[ci] : heads_[ci].frames.empty() ? character_ : heads_[ci];
-        TextureCache& headCache = own ? *headTex_ : tex;
-        SDL_Texture* t = sh.frames.empty() ? nullptr : headCache.get(sh.image);
-        if (t) SDL_SetTextureAlphaMod(t, i == selected_ ? 255 : 110);
-        drawSprite(r, headCache, sh, 0, rowX + i * pitch, rowY, hd_);
-        if (t) SDL_SetTextureAlphaMod(t, 255);
+        cache = own ? headTex_ : &tex;
+        return own ? styleHeads_[ci] : heads_[ci].frames.empty() ? character_ : heads_[ci];
+    };
+    int heroH = 16, heroW = 12;
+    {
+        TextureCache* cache = nullptr;
+        const SpriteSheet& sh = heroSheet(selected_, cache);
+        if (!sh.frames.empty()) { heroH = sh.frames[0].h; heroW = sh.frames[0].w; }
     }
-    {  // the red arrow (a 7 x 4 pixel triangle) over the chosen hero
-        const int ax = rowX + selected_ * pitch - 3, ay = rowY - 32;
-        SDL_SetRenderDrawColor(r, 0xE6, 0x20, 0x20, 255);
-        for (int row = 0; row < 4; ++row) {
-            const SDL_Rect rc{ax + row, ay + row, 7 - 2 * row, 1};
-            SDL_RenderFillRect(r, &rc);
+    const int heroScale = heroH <= 20 ? 2 : 1;
+    const float slide = slideT_ > 0 ? static_cast<float>(slideT_) / kSlideFrames : 0.0f;  // 1 -> 0
+    const int slideDist = std::max(24, heroW * heroScale + 8);
+    auto drawHero = [&](int pos, int dx, Uint8 alpha) {
+        TextureCache* cache = nullptr;
+        const SpriteSheet& sh = heroSheet(pos, cache);
+        SDL_Texture* t = sh.frames.empty() ? nullptr : cache->get(sh.image);
+        if (t) SDL_SetTextureAlphaMod(t, alpha);
+        drawSprite(r, *cache, sh, 0, W / 2 + dx, rowY, hd_, heroScale);
+        if (t) SDL_SetTextureAlphaMod(t, 255);
+    };
+    if (slideT_ > 0 && slidePrev_ >= 0)
+        drawHero(slidePrev_, static_cast<int>(std::lround(-slideDir_ * slideDist * (1.0f - slide))), static_cast<Uint8>(255 * slide));
+    drawHero(selected_, static_cast<int>(std::lround(slideDir_ * slideDist * slide)), 255);
+    arrowL_ = arrowR_ = HitBox{};
+    if (roster_.size() > 1) {  // more than one hero allowed in this level: < > beside him, with the key / pad words under them
+        const int midY = rowY - heroH * heroScale / 2;
+        const int gap = heroW * heroScale / 2 + 10;
+        const bool pad = PadPrompts::active;
+        const std::string lk = pad ? padButtonLabel(PadButton::DpadLeft, PadPrompts::style) : std::string("Left");
+        const std::string rk = pad ? padButtonLabel(PadButton::DpadRight, PadPrompts::style) : std::string("Right");
+        for (int side = -1; side <= 1; side += 2) {
+            const bool can = side < 0 ? selected_ > 0 : selected_ + 1 < static_cast<int>(roster_.size());
+            const int ax = W / 2 + side * gap;  // the triangle's flat side, pointing outwards
+            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(r, 0xFF, 0xFF, 0xFF, can ? 255 : 90);
+            for (int c = 0; c < 5; ++c) {  // a 5 x 9 triangle
+                const SDL_Rect rc{side < 0 ? ax - c : ax + c, midY - 4 + c, 1, 9 - 2 * c};
+                SDL_RenderFillRect(r, &rc);
+            }
+            kit::text(r, side < 0 ? lk : rk, static_cast<float>(side < 0 ? ax - 2 : ax + 2), static_cast<float>(midY + 7), 7.0f,
+                      can ? 0xFFDDDDDD : 0x80DDDDDD, side < 0 ? kit::Align::Right : kit::Align::Left, kit::Weight::Regular);
+            HitBox& hb = side < 0 ? arrowL_ : arrowR_;  // generous: the arrow and its word (a finger on a phone / 3DS stylus)
+            hb = HitBox{static_cast<float>(side < 0 ? ax - 28 : ax - 2), static_cast<float>(midY - 12), 30.0f, 28.0f};
         }
     }
     // Lives: "x 5", or "x" and an infinity mark.
@@ -1441,15 +1507,51 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
 // --- ResultBanner ---
 
-void ResultBanner::open(Kind k) {
+void ResultBanner::open(Kind k, std::string exitLabel) {
     kind_ = k;
     frame_ = 0;
     done_ = false;
-    pendingClick_ = false;
+    pendingClick_ = pendingMove_ = false;
+    exitLabel_ = k == Kind::GameOver ? std::move(exitLabel) : std::string();
+    focus_ = 0;
+    ptrX_ = ptrY_ = -1;
+    px_ = py_ = -1;
+    hit_.clear();
+    rim_.hide();
     sound_.clear();
 }
 
+void ResultBanner::pointer(int x, int y, bool click) {
+    const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
+    ptrX_ = x;
+    ptrY_ = y;
+    pane::toKit(x, y, px_, py_);
+    if (!choicesShown()) { if (click) pendingClick_ = true; return; }  // a click first shows the choice, as confirm does
+    if (!moved && !click) return;
+    for (size_t i = 0; i < hit_.size(); ++i) {
+        if (!hit_[i].contains(px_, py_)) continue;
+        if (static_cast<int>(i) != focus_) { focus_ = static_cast<int>(i); pendingMove_ = true; }
+        if (click) pendingClick_ = true;
+    }
+}
+
 ResultBanner::Action ResultBanner::update(const UiInput& in) {
+    if (choices()) {  // single-stage GAME OVER: wait for Continue / the exit (no time-out)
+        const bool click = pendingClick_, moved = pendingMove_;
+        pendingClick_ = pendingMove_ = false;
+        sound_.clear();
+        if (moved) sound_ = MenuSound::Move;
+        if (!choicesShown()) {
+            if (in.confirm || click) frame_ = kHintAfter;  // the skip: the choice at once
+            else ++frame_;
+            return Action::None;
+        }
+        if (frame_ < kHintAfter + 20) ++frame_;  // the pills' fade-in
+        if (in.cancel) { sound_ = MenuSound::Confirm; return Action::Exit; }
+        if (in.left || in.right || in.up || in.down) { focus_ = 1 - focus_; sound_ = MenuSound::Move; }
+        if (in.confirm || click) { sound_ = MenuSound::Confirm; return focus_ == 0 ? Action::Continue : Action::Exit; }
+        return Action::None;
+    }
     if (done_) return Action::Done;
     // GameStateTimeUp / GameStateGameOver::vfunction4: a jump or confirm press skips to the end (a click / tap too, ours).
     const bool click = pendingClick_;
@@ -1478,7 +1580,33 @@ void ResultBanner::draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud, boo
     if (frame_ < kHintAfter) return;
     // The "Continue" pill (ours): kit canvas over the whole output, centred under the banner.
     const kit::Canvas cv = kit::begin(r);
-    {
+    if (choices()) {  // single-stage GAME OVER: Continue | <exit>, labelled pills in a row (stacked on a narrow screen)
+        const kit::Opacity op(anim::reduceMotion() ? 1.0f : std::clamp((frame_ - kHintAfter) / 20.0f, 0.0f, 1.0f));
+        const bool pixel = cv.pixel;
+        const float bh = pixel ? 20.0f : 17.0f, W = std::min(cv.w - (pixel ? 12.0f : 32.0f), pixel ? 300.0f : 280.0f);
+        const std::vector<pane::Btn> bs{{"Continue", kit::Icon::Reset, false}, {exitLabel_, kit::Icon::Home, false}};
+        const kit::FRect area{std::round((cv.w - W) / 2), std::round(cv.h * 0.58f), W, pane::buttonsHeight(bs, W, bh, 6)};
+        const auto rects = pane::layoutButtons(bs, area, bh, 6, false);
+        float total = 0;
+        for (const kit::FRect& rc : rects) total = std::max(total, rc.r() - area.x);
+        const float shift = rects.size() > 1 && rects[0].y == rects.back().y ? (W - total) / 2 : 0.0f;  // one row: centred
+        hit_.clear();
+        for (size_t i = 0; i < rects.size(); ++i) {
+            kit::FRect rc = rects[i];
+            rc.x += shift;
+            hit_.push_back(rc);
+            const bool hov = rc.contains(px_, py_);
+            kit::button(r, anim::id("go.b", static_cast<uint32_t>(i) + 1), rc, bs[i].label, static_cast<int>(i) == focus_,
+                        {hov, hov && pane::mouseHeld(), false, false}, bs[i].icon);
+        }
+        if (focus_ < static_cast<int>(hit_.size())) {
+            rim_.to(hit_[static_cast<size_t>(focus_)], !rim_.shown());
+            rim_.draw(r, kit::pressR(hit_[static_cast<size_t>(focus_)]), pixel);
+        }
+        const kit::Look& L = kit::look();
+        kit::textMid(r, Prompt::fmt(pixel ? "{OK} select  {BACK} exit" : "{MOVE}  choose      {OK}  select      {BACK}  exit"), cv.w / 2,
+                     cv.h - (pixel ? 14.0f : 18.0f), 9, pane::kSmall, L.textDim, kit::Align::Center, kit::Weight::Bold);
+    } else {
         const kit::Look& L = kit::look();
         const kit::Opacity op(std::clamp((frame_ - kHintAfter) / 20.0f, 0.0f, 1.0f));
         const float h = cv.pixel ? 16.0f : 14.0f, ic = cv.pixel ? 10.0f : 7.0f, ts = pane::kSmall;

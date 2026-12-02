@@ -2,6 +2,7 @@
 // D1b: was the `Changelog` code of app/main.cpp (tick, frame, event loop).
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
+#include "engine/ui/Lang.h"
 
 namespace mvr::screens {
 
@@ -19,7 +20,14 @@ bool Changelog::event(SDL_Event& e) {
 }
 
 void Changelog::update(const UiInput& in) {
-    if (a.changelogScreen.update(in) == mvr::ChangelogScreen::Action::Done) {
+    const auto act = a.changelogScreen.update(in);
+    if (act == mvr::ChangelogScreen::Action::Language) {  // the welcome's language pick: keep it (Options > Language shows the same)
+        a.config.language = mvr::lang::current();
+        a.options.config.language = a.config.language;
+        a.saveConfig();
+        return;
+    }
+    if (act == mvr::ChangelogScreen::Action::Done) {
         if (a.changelogReturn == ScreenId::Options) { a.options.resume(); a.screen = ScreenId::Options; }
         else if (a.changelogScreen.mode() == mvr::ChangelogScreen::Mode::Welcome) {  // first launch: name, then icon
             a.firstRunSetup = true;

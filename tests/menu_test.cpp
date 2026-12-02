@@ -226,11 +226,13 @@ int main(int, char**) {
         OptionsScreen o;
         o.open();
         CHECK(o.tab() == OptionsScreen::kTabGame && o.zone() == OptionsScreen::Zone::Rows &&
-                  o.focusItem() == OptionsScreen::kSkipIntro,
-              "Options open on the Game tab, first row");
+                  o.focusItem() == OptionsScreen::kLanguage,
+              "Options open on the Game tab, first row: Language");
+        o.update(press(&UiInput::down));
+        CHECK(o.focusItem() == OptionsScreen::kSkipIntro, "Skip stage intro follows Language");
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::down));
-        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is the third Game row");
+        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is the fourth Game row");
         CHECK(o.valueText(OptionsScreen::kCharacter) == "Mario", "Character starts at Mario");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.character == "Luigi",
               "Right: Character = Luigi");
@@ -410,6 +412,7 @@ int main(int, char**) {
     {
         OptionsScreen o;
         o.open();
+        o.update(press(&UiInput::down));   // past Language (the first Game row)
         o.update(press(&UiInput::right));  // Skip stage intro
         CHECK(o.config.skipStageIntro, "Right toggles Skip stage intro");
         o.update(press(&UiInput::down));  // Camera
@@ -434,7 +437,7 @@ int main(int, char**) {
             loaded.fromJson(saved.toJson());
             CHECK(loaded.showHitboxes, "Show hitboxes is saved and loaded");
         }
-        o.update(press(&UiInput::down));  // What's new
+        for (int i = 0; i < 8 && o.focusItem() != OptionsScreen::kWhatsNew; ++i) o.update(press(&UiInput::down));  // past Realtime timer, Dialogue
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::WhatsNew, "What's new opens the changelog (Beta 4)");
         o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Tutorial, "Tutorial replays the tutorial (Beta 4)");
@@ -547,6 +550,25 @@ int main(int, char**) {
         CHECK(c.update(press(&UiInput::cancel)) == CreditsScreen::Action::Back, "Back leaves the credits");
     }
     {
+        {  // the hero (Anthony: only the one being played): Left / Right switch only when the level allows more than one
+            StageIntroCard one;
+            one.setRoster({0});
+            one.open("Test", 3, false, {}, "Mario");
+            UiInput right;
+            right.right = true;
+            one.update(right);
+            CHECK(one.selectedCharacter() == 0 && one.takeCharacterChange().empty(), "intro: one hero allowed: Right changes nothing");
+            StageIntroCard four;
+            four.setRoster({0, 1, 2, 3});
+            four.open("Test", 3, false, {}, "Luigi");
+            CHECK(four.selectedCharacter() == 1, "intro: opens on the hero being played");
+            four.update(right);
+            CHECK(four.selectedCharacter() == 2 && four.takeCharacterChange() == "Toad", "intro: Right switches to the next hero");
+            UiInput left;
+            left.left = true;
+            for (int i = 0; i < 5; ++i) four.update(left);
+            CHECK(four.selectedCharacter() == 0 && four.takeCharacterChange() == "Mario", "intro: Left stops at the first hero");
+        }
         {  // the name block: drawable text, wrapped, never numeric-only junk
             using L = std::vector<std::string>;
             CHECK(StageIntroCard::layoutName("Mushroom Forest") == L{"Mushroom Forest"}, "intro: a short name is one line");
@@ -588,6 +610,15 @@ int main(int, char**) {
                 CHECK(p0.pages >= 2 && p0.pageChars == static_cast<int>(p0.pageText.size()) && p0.pageText.rfind("Hello Mario!", 0) == 0 &&
                           pLast.pageChars > 0 && layoutDialogue("Hi", 120, 2, 0, 6).pages == 1,
                       "dialogue: long text pages (2 lines a page here), short text one page");
+                {  // Demo 2.1's text tokens (FUN_00556590): filled; unknown ones stay as typed
+                    DialogueTokens tk;
+                    tk.name = "Peach";
+                    tk.userName = "Anton";
+                    tk.spriteCount = 7;
+                    CHECK(fillDialogueTokens("Hey {Name}! {UserName} {USERNAME} {FPS} {FPS.1} {SpriteCount} {Coin} {", tk) ==
+                              "Hey Peach! Anton ANTON 60 60.0 7 {Coin} {",
+                          "dialogue: {Name} {UserName} {USERNAME} {FPS} {SpriteCount} filled, unknown tokens kept");
+                }
                 // NPC TextRendering: WordWrap off keeps each "\n" paragraph on one line (2 lines -> 1 page); a smaller TextFont
                 // (Tiny) fits more per line than ThemeFont.
                 CHECK(layoutDialogue(longText, 120, 2, 0, 6, false).pages == 1 && layoutDialogue(longText, 120, 1, 0, 6, true).pages > 2,
@@ -652,6 +683,23 @@ int main(int, char**) {
         CHECK(b.update(kIdle) == ResultBanner::Action::Done, "A click / tap skips the banner too");
         b.open(ResultBanner::Kind::TimeUp);
         CHECK(b.update(kIdle) == ResultBanner::Action::None, "open() forgets a click from before");
+        // Single-stage GAME OVER (free play): no time-out, Continue first, the exit names the place.
+        b.open(ResultBanner::Kind::GameOver, "Back to My Levels");
+        CHECK(b.choices() && b.exitLabel() == "Back to My Levels", "Free-play GAME OVER offers a named exit");
+        frames = 0;
+        while (b.update(kIdle) == ResultBanner::Action::None && frames < 1000) ++frames;
+        CHECK(frames == 1000, "Free-play GAME OVER waits for a choice");
+        CHECK(b.choicesShown() && b.focus() == 0, "Continue is focused first");
+        CHECK(b.update(press(&UiInput::confirm)) == ResultBanner::Action::Continue, "Confirm on Continue continues");
+        b.open(ResultBanner::Kind::GameOver, "Back to editor");
+        CHECK(b.update(press(&UiInput::confirm)) == ResultBanner::Action::None && b.choicesShown(), "Confirm first shows the choice");
+        b.update(press(&UiInput::right));
+        CHECK(b.focus() == 1 && b.update(press(&UiInput::confirm)) == ResultBanner::Action::Exit, "Right then confirm exits");
+        b.open(ResultBanner::Kind::GameOver, "Back to Levels");
+        b.update(press(&UiInput::confirm));
+        CHECK(b.update(press(&UiInput::cancel)) == ResultBanner::Action::Exit, "Back exits");
+        b.open(ResultBanner::Kind::TimeUp, "Back to Levels");
+        CHECK(!b.choices(), "TIME UP never has the choice");
     }
     {
         // Title animation (ours): the logo lands and rests within 1 px; disabled stubs get no tile; the five tiles sit in one

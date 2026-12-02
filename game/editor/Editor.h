@@ -743,6 +743,7 @@ private:
     std::vector<int> costumeIds_;  // -1 (Random), then every costume sheet number
     std::map<int, CostumeThumb> costumeThumbs_;
     int costumeFocus_ = 0, costumeScroll_ = 0, costumeCell_ = -1;
+    int armedCostume_ = -1;  // one of ours (1000+) picked for the armed Mystery shroom: placed items get "MVRCostume"
     std::string costumeQuery_;        // kit picker: search by name or number
     bool costumeSearch_ = false;      // typing into it
     bool costumePoolTab_ = false;     // the "Random pool" tab (click ticks) instead of "Pick one"

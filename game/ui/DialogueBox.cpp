@@ -1,7 +1,9 @@
 #include "game/ui/DialogueBox.h"
 #include <SDL.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <utility>
 #include <vector>
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
@@ -70,8 +72,63 @@ kit::Icon speakerIcon(DialogueView::Kind k) {
 
 }  // namespace
 
+std::string fillDialogueTokens(const std::string& text, const DialogueTokens& t) {
+    if (text.find('{') == std::string::npos) return text;
+    auto fixed = [](double v, int decimals) {
+        char buf[32];
+        SDL_snprintf(buf, sizeof buf, "%.*f", decimals, v);
+        return std::string(buf);
+    };
+    std::string upper = t.userName;
+    for (char& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    const std::pair<const char*, std::string> tokens[] = {
+        {"{Name}", t.name},          {"{UserName}", t.userName},      {"{USERNAME}", upper},
+        {"{FPS}", fixed(t.fps, 0)},  {"{FPS.1}", fixed(t.fps, 1)},    {"{FPS.2}", fixed(t.fps, 2)},
+        {"{SpriteCount}", std::to_string(t.spriteCount)}};
+    std::string out;
+    out.reserve(text.size());
+    for (size_t i = 0; i < text.size();) {
+        bool hit = false;
+        if (text[i] == '{') {
+            for (const auto& [tok, value] : tokens) {
+                const size_t n = std::char_traits<char>::length(tok);
+                if (text.compare(i, n, tok) == 0) { out += value; i += n; hit = true; break; }
+            }
+        }
+        if (!hit) out += text[i++];  // not a token: as typed
+    }
+    return out;
+}
+
 DialogueLayout layoutDialogue(const std::string& text, float maxTextW, int linesPerPage, int page, float textSize, bool wordWrap) {
     return paginate(text, maxTextW, linesPerPage, page, textSize, wordWrap).layout;
+}
+
+void drawTalkPrompt(SDL_Renderer* r, const UiSkin& skin, int worldX, int worldY, const std::string& key, int tick, bool reduceMotion) {
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::Look& L = kit::look();
+    const ScreenLayout& sl = screenLayout();
+    const float k = static_cast<float>(sl.uiScale) / cv.scale;  // UI units -> kit units
+    const bool pixel = cv.pixel;
+    const float ts = pixel ? pane::kSmall : 4.6f, h = pixel ? 13.0f : 11.0f;
+    const char* word = "Talk";
+    const float keyW = std::max(h - 3, kit::textW(key, ts, kit::Weight::Bold) + 5);
+    const float w = 3 + keyW + 4 + kit::textW(word, ts, kit::Weight::Bold) + 6;
+    const float bob = reduceMotion ? 0.0f : std::round(std::sin(static_cast<float>(tick) * 0.12f) * 1.5f);
+    const float sx = static_cast<float>(sl.worldToUiX(worldX)) * k, sy = static_cast<float>(sl.worldToUiY(worldY)) * k;
+    kit::FRect b{std::round(sx - w / 2), std::round(sy - h - 6 + bob), w, h};
+    b.x = std::clamp(b.x, 2.0f, cv.w - w - 2);
+    b.y = std::clamp(b.y, 2.0f, cv.h - h - 2);
+    kit::shadow(r, b, h / 2, 2);
+    kit::roundFill(r, b, h / 2, kit::argb(0x14182C));  // solid, as the dialogue box
+    kit::roundFrame(r, b, h / 2, pixel ? 1.0f : 0.5f, L.accent);
+    const float tx = std::clamp(sx, b.x + h / 2, b.r() - h / 2);
+    kit::triangle(r, tx - 3, b.b() - 0.5f, tx + 3, b.b() - 0.5f, tx, b.b() + 3, L.accent);
+    kit::badge(r, {b.x + 3, b.y + 1.5f, keyW, h - 3}, key, L.accent, L.inkDark);
+    kit::textMid(r, word, b.x + 3 + keyW + 4, b.y, b.h, ts, kit::argb(0xFFFFFF), kit::Align::Left, kit::Weight::Bold);
+    kit::end(r);
 }
 
 DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueView& d, bool reduceMotion) {
@@ -112,7 +169,8 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     const kit::FRect b = box.moved(0, (1 - ease) * -4);
 
     const bool cream = smbEraStyle(d.style);
-    const kit::Argb fill = cream ? kit::argb(0xFCF4DA) : kit::withAlpha(kit::argb(0x14182C), 0.95f);
+    // Solid: a see-through box let bright blocks behind it read as drawn over the box (Anthony's NSMBU shot).
+    const kit::Argb fill = cream ? kit::argb(0xFCF4DA) : kit::argb(0x14182C);
     const kit::Argb ink = cream ? kit::argb(0x2E2E4B) : kit::argb(0xFFFFFF);
     const kit::Argb rim = cream ? kit::argb(0x2E2E4B) : kit::withAlpha(kit::argb(0xF0F0FF), 0.55f);
     const float rad = pixel ? 3.0f : 4.0f, px1 = 1.0f / cv.scale;

@@ -68,10 +68,9 @@ void Editor::openCostumePicker(int cellIndex) {
         for (int id : costume::oursAvailable()) costumeIds_.push_back(id);  // ours: Paintra, Yumetaro
     }
     costumeCell_ = cellIndex;
-    const int type = cellIndex >= 0 ? viewer_.itemAt(cellIndex % std::max(1, viewer_.level().widthTiles),
-                                                     cellIndex / std::max(1, viewer_.level().widthTiles))
-                                    : current_.type;
-    const int now = costume::specificCostume(type);
+    const int now = cellIndex >= 0 ? viewer_.itemCostumeAt(cellIndex % std::max(1, viewer_.level().widthTiles),
+                                                           cellIndex / std::max(1, viewer_.level().widthTiles))
+                    : armedCostume_ >= 0 ? armedCostume_ : costume::specificCostume(current_.type);
     auto it = std::find(costumeIds_.begin(), costumeIds_.end(), now);
     costumeFocus_ = it == costumeIds_.end() ? 0 : static_cast<int>(it - costumeIds_.begin());
     costumeScroll_ = std::max(0, costumeFocus_ / kCols - kRows / 2);
@@ -91,10 +90,12 @@ void Editor::applyCostume(int id) {
     if (costumeCell_ >= 0) {
         const int w = std::max(1, viewer_.level().widthTiles);
         pushUndo();
-        viewer_.setItemAt(costumeCell_ % w, costumeCell_ / w, type);
+        viewer_.setItemAt(costumeCell_ % w, costumeCell_ / w, type, id);  // ours: a Random shroom + "MVRCostume"
         dirty_ = true;
     } else if (const PaletteEntry* e = editorEntry(type)) {
         current_ = *e;
+        armedCostume_ = costume::isOurs(id) ? id : -1;  // placing it stores the number on the item (Editor::placeAt)
+        if (armedCostume_ >= 0) current_.name = costume::name(id);  // also marks the armed entry as this costume (any other pick drops it)
         tool_ = Tool::Draw;
     }
     const size_t pooled = costumePool().size();
@@ -541,6 +542,14 @@ void Editor::drawCostumeKit() {
                                  : std::string(num),
                       px, y, kSmall, K.textDim);
             y += 11;
+            if (id >= 0) {  // the costume's own little description (costume::description; Anthony: "each and every single costume")
+                const kit::TitleFit d = kit::fitTitle(costume::description(id), pw, kTiny, kit::Weight::Regular, 3, 1.0f);
+                for (const std::string& line : d.lines) {
+                    kit::text(r_, line, px, y, d.size, K.text);
+                    y += d.size + 3;
+                }
+                y += 3;
+            }
             kit::text(r_, Prompt::pick("Click or Enter: use it", "{OK}: use it"), px, y, kTiny, K.textDim);
         }
     } else {

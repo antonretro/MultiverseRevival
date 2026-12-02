@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <map>
+#include <tuple>
 #include <utility>
 #include "engine/assets/AbilityFlag.h"
 
@@ -9,6 +11,58 @@ namespace mvr::abilities {
 
 namespace {
 ArtDrawer g_art;
+
+// One card frame copied 1:1 into a texture of its own (Anthony, ship 62: "green lines on the ability cards"). Drawn straight from the
+// sheet, a scaled card (the 1/k art scale, the kit canvas's fractional render scale, the insert animation) samples the neighbouring
+// frame's edge pixels: thin green lines along the borders. A frame that is alone in its texture has no neighbour to bleed in.
+// Cached per (sheet texture, frame rect); a render-target copy at scale 1, so the copy itself is exact.
+SDL_Texture* isolatedFrame(SDL_Renderer* r, SDL_Texture* sheet, const SDL_Rect& src) {
+    struct Key {
+        SDL_Renderer* r; SDL_Texture* t; int x, y, w, h;
+        bool operator<(const Key& o) const { return std::tie(r, t, x, y, w, h) < std::tie(o.r, o.t, o.x, o.y, o.w, o.h); }
+    };
+    static std::map<Key, SDL_Texture*> cache;
+    const Key k{r, sheet, src.x, src.y, src.w, src.h};
+    if (auto it = cache.find(k); it != cache.end()) return it->second;
+    SDL_Texture* out = nullptr;
+    if (SDL_RenderTargetSupported(r)) out = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, src.w, src.h);
+    if (out) {
+        SDL_Texture* prevTarget = SDL_GetRenderTarget(r);
+        float sx = 1, sy = 1;
+        SDL_RenderGetScale(r, &sx, &sy);
+        SDL_Rect vp, clip;
+        SDL_RenderGetViewport(r, &vp);
+        SDL_RenderGetClipRect(r, &clip);
+        const SDL_bool clipped = SDL_RenderIsClipEnabled(r);
+        SDL_BlendMode sheetBlend = SDL_BLENDMODE_BLEND;
+        SDL_GetTextureBlendMode(sheet, &sheetBlend);
+        Uint8 am = 255, cr = 255, cg = 255, cb = 255;
+        SDL_GetTextureAlphaMod(sheet, &am);
+        SDL_GetTextureColorMod(sheet, &cr, &cg, &cb);
+        SDL_SetRenderTarget(r, out);
+        SDL_RenderSetScale(r, 1, 1);
+        SDL_RenderSetViewport(r, nullptr);
+        SDL_RenderSetClipRect(r, nullptr);
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
+        SDL_RenderClear(r);
+        SDL_SetTextureBlendMode(sheet, SDL_BLENDMODE_NONE);  // copy the pixels as they are, alpha included
+        SDL_SetTextureAlphaMod(sheet, 255);
+        SDL_SetTextureColorMod(sheet, 255, 255, 255);
+        const SDL_Rect dst{0, 0, src.w, src.h};
+        SDL_RenderCopy(r, sheet, &src, &dst);
+        SDL_SetTextureBlendMode(sheet, sheetBlend);
+        SDL_SetTextureAlphaMod(sheet, am);
+        SDL_SetTextureColorMod(sheet, cr, cg, cb);
+        SDL_SetRenderTarget(r, prevTarget);
+        SDL_RenderSetScale(r, sx, sy);
+        SDL_RenderSetViewport(r, &vp);
+        SDL_RenderSetClipRect(r, clipped ? &clip : nullptr);
+        SDL_SetTextureBlendMode(out, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(out, SDL_ScaleModeNearest);
+    }
+    cache[k] = out;  // null: no render targets here, the caller draws from the sheet
+    return out;
+}
 
 SDL_Rect box(int x, int y, float u0, float v0, float uw, float vh, float s) {
     return SDL_Rect{x + static_cast<int>(std::lround(u0 * s)), y + static_cast<int>(std::lround(v0 * s)),
@@ -72,7 +126,17 @@ bool drawImprovedCard(SDL_Renderer* r, SDL_Texture* tex, const SpriteSheet& shee
     SDL_Rect src{f.x, f.y, f.w, f.h};
     const int w = std::max(1, static_cast<int>(std::lround(f.w * scale))), h = std::max(1, static_cast<int>(std::lround(f.h * scale)));
     SDL_Rect dst{x + (static_cast<int>(std::lround(cell.w * uiScale)) - w) / 2, y + (static_cast<int>(std::lround(cell.h * uiScale)) - h) / 2, w, h};
-    SDL_RenderCopy(r, tex, &src, &dst);
+    if (SDL_Texture* own = isolatedFrame(r, tex, src)) {  // no neighbour frame to bleed in (green lines)
+        Uint8 am = 255;
+        SDL_GetTextureAlphaMod(tex, &am);  // the caller's fade (insert animation) is set on the sheet
+        SDL_SetTextureAlphaMod(own, am);
+        SDL_ScaleMode sm = SDL_ScaleModeNearest;
+        SDL_GetTextureScaleMode(tex, &sm);
+        SDL_SetTextureScaleMode(own, sm);
+        SDL_RenderCopy(r, own, nullptr, &dst);
+    } else {
+        SDL_RenderCopy(r, tex, &src, &dst);
+    }
     return true;
 }
 

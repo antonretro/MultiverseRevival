@@ -58,6 +58,7 @@ struct StageCamera {
     double catchV = 0;         // the camera's fall speed while Mario dives (Revival, ours): ramps up so a fall scrolls steadily
     double anchorY = 0;        // feet height the view is following
     double lead = 0;           // current look-ahead in pixels (eases toward lookDir * viewW * kLead)
+    bool smb3Vertical = false;  // SMB3-style vertical scroll (ours, SMB3 family): landing higher inside the band does not move the view
     static constexpr double kLead = 0.12, kLeadGain = 0.5;  // up to ~50 px ahead in a 416 view, built over ~100 px of running (ours)
     static constexpr double kMiddleZone = 0.04, kFollowX = 0.15;  // Revival: he stays within 4% of the middle at full run
     static constexpr double kFeetAt = 0.62, kBandTop = 0.20, kBandBottom = 0.80, kEaseY = 1.0 / 12, kUpMax = 6, kDownMax = 8;
@@ -134,7 +135,11 @@ struct StageCamera {
             // A real drop, not a jump's descent: deeper than kDiveDepth below the height the view follows; once started (catchV > 0)
             // it carries on until he lands or stops falling.
             const bool diving = !onGround && vy > kDiveVy && (catchV > 0 || py > anchorY + kDiveDepth);
-            if (onGround || outside || diving) anchorY = py;
+            // SMB3 family (Anthony: "like how Mario 3 does it, if you get above a certain amount then the camera will shift"):
+            // landing HIGHER inside the band keeps the view where it is; only leaving the band (above its top / below its bottom),
+            // a real drop, or landing LOWER moves it. Other styles: the view follows every landing height.
+            const bool land = onGround && (!smb3Vertical || py > anchorY);
+            if (land || outside || diving) anchorY = py;
             double dy = (anchorY - viewH * kFeetAt) - y;
             if (!canGoDown && dy > 0) dy = 0;
             const bool falling = (py > bottom || diving) && dy > 0;

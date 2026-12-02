@@ -133,6 +133,7 @@ json fieldDefault(const std::string& key) {
     if (key == "LiquidLayerHeight") return 1;
     if (key == "Gravity") return 0.33;
     if (key == "Direction") return 1;
+    if (key == "BackgroundTheme") return -1;  // absent: the theme's own background set
     if (key == "PlayerCanJumpOver") return true;
     if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
     return nullptr;
@@ -160,7 +161,7 @@ const char* editorCommandLabel(const std::string& id) { return commandLabel(id);
 Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::string saveDir)
     : r_(r), viewer_(viewer), skin_(skin), saveDir_(std::move(saveDir)) {
     for (const char* label : {"Resume", "Start test", "Stage settings", "Save", "Save as", "Open", "New", "Exit editor"})
-        menu_.add(lang::tr(label));
+        menu_.add(lang::pixelSafe(lang::tr(label)));  // UiMenu draws with the ASCII pixel font
     menu_.layoutCentered(skin_.font(), W / 2, 52, 12, 6);
     {
         std::vector<std::string> faces;
@@ -1139,7 +1140,10 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
         placeSound(current_.type);
     }
     if (g == ObjectGroup::Item) {
-        viewer_.setItemAt(tx, ty, current_.type);
+        // ours: "MVRCostume", only while the armed entry is still the one the costume picker set (its name is the costume's)
+        const bool armedOurs = current_.type == costume::kMysteryType && armedCostume_ >= 0 &&
+                               std::string(current_.name ? current_.name : "") == costume::name(armedCostume_);
+        viewer_.setItemAt(tx, ty, current_.type, armedOurs ? armedCostume_ : -1);
         return true;
     }
     const std::string group = groupName(g);
@@ -1432,7 +1436,11 @@ void Editor::copySelection(bool cut) {
         for (const json& o : *it) {
             const int idx = o.value("Index", -1), x = idx % lv.widthTiles, y = idx / lv.widthTiles;
             const bool inside = idx >= 0 && x >= region_.x0 && x <= region_.x1 && y >= region_.y0 && y <= region_.y1;
-            if (inside) clip_.objects["Item"].push_back({{"DX", x - region_.x0}, {"DY", y - region_.y0}, {"Type", o.value("Type", 0)}});
+            if (inside) {
+                json c = {{"DX", x - region_.x0}, {"DY", y - region_.y0}, {"Type", o.value("Type", 0)}};
+                if (const int ours = costume::itemCostumeOf(o); ours >= 0) c["MVRCostume"] = ours;  // one of our costumes
+                clip_.objects["Item"].push_back(std::move(c));
+            }
             if (!(inside && cut && !lockItems_)) kept.push_back(o);
         }
         *it = std::move(kept);
@@ -1465,7 +1473,9 @@ void Editor::paste(int tx, int ty, bool undoable) {
                 if (x < 0 || y < 0 || x >= w || y >= h) continue;
                 for (size_t i = items.size(); i-- > 0;)  // one item per cell
                     if (items[i].is_object() && items[i].value("Index", -1) == y * w + x) items.erase(i);
-                items.push_back({{"Index", y * w + x}, {"Type", c.value("Type", 0)}});
+                json e = {{"Index", y * w + x}, {"Type", c.value("Type", 0)}};
+                if (const int ours = costume::itemCostumeOf(c); ours >= 0) e["MVRCostume"] = ours;  // one of our costumes
+                items.push_back(std::move(e));
             }
             continue;
         }
@@ -1614,12 +1624,20 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     f.push_back({"LiquidLayer", "Liquid", Field::Enum, kLiquid});
     f.push_back({"LiquidLayerHeight", "Liquid height", Field::Int, {}, {}, 1, 1, 256});
     f.push_back({"Environment", "Environment", Field::Enum, kEnvironment});
+    // "BackgroundTheme" (v5.22 Stage +0x180 [C]; v7.8 / Demo rebuild only the background when it changes [C]): the background
+    // decoration set apart from the tile Theme. Values are the FUN_00542ab0 classes (engine/assets/Theme.h backgroundSetName).
+    f.push_back({"BackgroundTheme", "Background", Field::Enum,
+                 {"Theme's own", "Mountain", "Cloud", "None (Athletic)", "Underwater", "Fence", "Snow fence", "Mountain 2", "Snow fence 2",
+                  "Red cloud", "Underground", "Castle", "Ghost house", "Airship"},
+                 {-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}});
     f.push_back({"NextStageName", "Next stage", Field::Text});
     f.push_back({"CanGoBack", "Can go back", Field::Bool});
     f.push_back({"HideHUD", "Hide HUD", Field::Bool});
     f.push_back({"InitialLifeCount", "Lives (-1 = inf)", Field::Int, {}, {}, 1, -1, 99});
     f.push_back({"RestartBGMMethod", "BGM after death", Field::Enum, kRestartBgm});
     f.push_back({"MaxHP", "Max HP", Field::Int, {}, {}, 1, 0, 99});
+    // "PlayableCharacters" (Demo 2.1 Stage key [C]): who may play this stage, a comma list ("Luigi", "Mario,Toad"); empty = anyone.
+    f.push_back({"PlayableCharacters", "Playable characters", Field::Text});
     f.push_back({"MVRMusic", "Music", Field::Music});  // music library song (ours); empty = the style's BGM
     // The theme's ground decorations (bushes, fences ...): on as in the original; off = none on this stage (ours, ship 62).
     f.push_back({"MVRThemeDecorations", "Theme decorations", Field::Bool});
@@ -1869,6 +1887,7 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
             i = ((i + dir) % n + n) % n;
             data[f.key] = f.values.empty() ? i : f.values[i];
             if (f.key == "Layer" && data[f.key] == 0) data.erase("Layer");  // Default is not stored
+            if (f.key == "BackgroundTheme" && data[f.key].get<int>() < 0) data.erase("BackgroundTheme");  // "Theme's own" = key absent
             break;
         }
         case Field::Music: break;
@@ -1941,7 +1960,7 @@ void Editor::settingsChanged(const std::string& key) {
         clearSelection();
         region_ = {};
         selItemCell_ = -1;
-    } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic") {
+    } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic" || key == "BackgroundTheme" || key == "PlayableCharacters") {
         viewer_.applySettings();
     } else if (key == "AbilityFlag") {
         viewer_.applyAbilities();

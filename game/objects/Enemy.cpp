@@ -294,7 +294,10 @@ void Enemy::moveX(const CollisionFn& c) {
             vx_ = -vx_;  // walkers and shells bounce off walls
             // One "HitBlock" per contact: a shell wedged in a narrow gap hits a wall every tick or two; it stays quiet
             // until 8 ticks pass with no hit (Revival rule).
-            if (state_ == State::ShellSliding) { if (bumpQuiet_ == 0) wallBump_ = true; bumpQuiet_ = 8; }
+            if (state_ == State::ShellSliding) {
+                if (bumpQuiet_ == 0) { wallBump_ = true; wallTx_ = tx; wallTy_ = ty; }
+                bumpQuiet_ = 8;
+            }
             break;
         }
 }

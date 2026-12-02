@@ -45,16 +45,34 @@ constexpr int kLastType = 2990;       // 0xbae
 constexpr int kRandomRange = 163;     // rand() % 0xa3: the last table entry (163) never comes up at random
 constexpr int kMysteryItemFrame = 27; // Item.sprite frame 0x1b
 constexpr int kPoints = 1000;
-// Ours (not in any original build): costumes past the original 164 live in our own data folder (data/ours, shipped as
-// "Ours" next to the exe), drawn from Anthony's own art. 164 = Tomataro, from Anthony's game Paintra (tools/make_paintra_costume.py).
-constexpr int kPaintra = 164;
-// 166 = Yumetaro, the star-horned hero of Sunsoft's Gimmick! (NES). Its sheet is built on the player's PC from their own
-// Gimmick! ROM by tools/build_gimmick_costume.py and is never in git; without it the costume is simply not listed.
-constexpr int kYumetaro = 166;
-// 167 = Hotel Mario, Mario from the Philips CD-i game. Ships in data/ours like Tomataro; the sheet was cut from frames of the
-// game by tools/build_hotelmario_costume.py (kept as the record of how).
-constexpr int kHotelMario = 167;
-std::string oursDir();                      // the folder holding Resources/Sprite/Costumes/Costume164.png, or ""
+// NUMBERING RULE (Anthony, 2026-12-02): 0-999 are reserved for neoarc's original numbering (the game's own table is 0-163 today;
+// any 164-999 a data folder ships is loaded as an original costume, so future neoarc costumes just work). Revival's own costumes
+// are 1000 and up and come ONLY from our data folder (data/ours, shipped as "Ours" next to the exe):
+//   1000 Tomataro (Anthony's game Paintra, tools/make_paintra_costume.py)
+//   1001 Hotel Mario (Philips CD-i; sheet cut by tools/build_hotelmario_costume.py, ships in data/ours)
+//   1002 Yumetaro (Sunsoft's Gimmick!; built on the player's PC from their own ROM by tools/build_gimmick_costume.py, never in git)
+//   1003 Noob (Anthony's own art)
+// They used to be 164-167 (Beta 5); migrateLegacy maps old numbers on load (profile, level pools and items) and the new number is
+// written back on the next save.
+constexpr int kOursFirst = 1000;
+constexpr int kPaintra = 1000;
+constexpr int kHotelMario = 1001;
+constexpr int kYumetaro = 1002;
+constexpr int kNoob = 1003;
+constexpr int kOursLast = 1999;
+inline bool isOurs(int costume) { return costume >= kOursFirst && costume <= kOursLast; }
+// The Beta 5 number of one of ours (164 Paintra, 165 Noob, 166 Yumetaro, 167 Hotel Mario) -> its Revival number; else unchanged.
+// Only for places where 164-167 can only have meant ours (a profile's bought costumes, a level's CostumePool); a placed item
+// (2801 + 164..167) is migrated by migrateItemType, which first checks that no data folder has an original costume of that number.
+int migrateLegacy(int costume);
+// A level's item type: 2801 + 164..167 placed by Beta 5 for ours -> ours, unless a data folder now ships that original costume.
+// Returns the Revival costume number (>= 1000) or -1 when the item is not a Beta 5 "ours" item.
+int migrateItemType(int itemType, const std::vector<int>& originalNumbers);
+// Ours placed in a level: the item is stored as a Random Mystery shroom (2800, so the original game reads a valid item) with
+// "MVRCostume": <number> in its Item entry; in play the item carries kOursRuntimeType + number (never written to a file).
+constexpr int kOursRuntimeType = 100000;
+int itemCostumeOf(const nlohmann::json& itemEntry);  // MVRCostume when it is one of ours, else -1
+std::string oursDir();                      // the folder holding Resources/Sprite/Costumes/Costume1000.png, or ""
 std::vector<int> oursAvailable();           // our extra costume numbers that exist on disk
 
 struct Entry {
@@ -62,12 +80,15 @@ struct Entry {
     const char* name;  // the original's name
     bool random;       // can come up from the Mystery Mushroom
 };
-const std::vector<Entry>& table();  // 164 entries, entry i = costume i
+const std::vector<Entry>& table();  // 164 entries, entry i = costume i (the original's own table)
 
-bool isCostumeItem(int type);                // 2800..2990
-int specificCostume(int type);               // N for 2801+N, -1 for 2800 (random) or anything else
-int itemTypeFor(int costume);                // -1 -> 2800, N -> 2801 + N
+bool isCostumeItem(int type);                // 2800..2990, and ours in play (kOursRuntimeType + number)
+int specificCostume(int type);               // N for 2801+N (or ours in play), -1 for 2800 (random) or anything else
+int itemTypeFor(int costume);                // -1 -> 2800, N -> 2801 + N; ours -> 2800 (the number goes in "MVRCostume")
 const char* name(int costume);               // the table's name, or "Costume NNN" past the table
+// A one- or two-line description (ours, 1.0): <ours>/costume_descriptions.json keyed by costume number, translated
+// (lang::tr). A number with no entry gets a neutral line. Shown in the Shop and the editor's costume picker.
+std::string description(int costume);
 // The pick rule. rng: like rand() (0..RAND_MAX). Returns the costume number for this item type.
 int pick(int itemType, const std::function<int()>& rng);
 // Ours (D7 C4b): a stage's "Random pool" (level JSON "CostumePool": costume numbers, "CostumePoolOnce": one pick for

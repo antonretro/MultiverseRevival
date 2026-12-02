@@ -184,7 +184,10 @@ public:
     void restore(const Snapshot& s);
     // Items by tile cell (Index). type 0 removes.
     int itemAt(int tx, int ty) const;
-    void setItemAt(int tx, int ty, int type);
+    // oursCostume: one of our costumes (1000+) for a Mystery shroom item, stored as "MVRCostume" on the entry (costume::itemTypeFor
+    // gives 2800 for ours); -1 = none.
+    void setItemAt(int tx, int ty, int type, int oursCostume = -1);
+    int itemCostumeAt(int tx, int ty) const;  // the costume a placed item gives: ours (MVRCostume), 2801+N -> N, else -1
     std::vector<std::string> themeNames() const;  // the open style's themes (ThemeDefinition, or the legacy list)
     // What the open theme found on disk (theme sweep, tests/theme_sweep.cpp).
     struct SheetReport { std::string prefix; TextureCache::Found found; bool sheetLoaded = false; };
@@ -241,8 +244,13 @@ public:
     // The character in play (after the style's limit) and its small sheet (tests: the image name shows the sheet).
     const std::string& character() const { return character_; }
     bool characterAvailable(const std::string& name) const;  // Peach only where the style has a real Peach sheet
+    // Who this stage plays as: the choice, limited by the stage's "PlayableCharacters" and the style (F37).
+    std::string stageCharacter() const;
     const SpriteSheet& smallPlayerSheet() const { return mario_; }
+    const SpriteSheet& bigPlayerSheet() const { return marioBig_; }  // tests: the big form's sheet (ToadBig, or the style's own ToadSmall)
     void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
+    void setShowRealtimeTimer(bool on) { showRealtimeTimer_ = on; }  // GameConfig "ShowRealtimeTimer" (Demo 2.1 config)
+    void setShakeStrength(int s) { shakeStrength_ = s < 0 ? 0 : s > 100 ? 100 : s; }  // GameConfig "ScreenShakeStrength" (Demo 2.1)
     // Show hitboxes (ours; Options, F3, MVR_SHOW_HITBOX): collision boxes of Mario, enemies and items, the tile columns a head
     // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
     void setShowHitboxes(bool on) { showHitboxes_ = on; }
@@ -269,6 +277,9 @@ public:
     int heldEnemy() const { return heldEnemy_; }
     bool holding() const { return heldEnemy_ >= 0 || heldBobomb_ >= 0 || heldPow_ >= 0 || heldPSwitch_ >= 0; }  // a shell, a lit Bob-omb, a POW or a P-Switch
     const std::vector<PSwitchInfo>& pSwitches() const { return pSwitches_; }
+    bool yoshiMounted() const {  // Mario rides a Yoshi (Mario state 0x37)
+        return b3_.yoshiRider >= 0 && b3_.yoshiRider < static_cast<int>(b3_.yoshis.size()) && b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)].mounted();
+    }
     int heldBobomb() const { return heldBobomb_; }
     bool canCarry() const;
     int cameraMode() const { return cameraMode_; }
@@ -328,6 +339,17 @@ public:
     bool showFirstDialogueForShots();
     // Options > Menu look: Classic draws the Beta 4 pixel box in the world pass (game/ui/MessageBox.h), closed by one press.
     void setClassicDialogue(bool on) { classicDialogue_ = on; }
+    // The player's profile name for {UserName} / {USERNAME} in level text (fillDialogueTokens).
+    void setPlayerName(const std::string& name) { playerName_ = name; }
+    std::string fillTextTokens(const std::string& text) const;  // {Name}, {UserName}, ... filled in (DialogueBox.h)
+    // Options > Game > Dialogue: Press to talk (true) makes touch NPCs and Speech Points wait for Up / a tap; cutscene
+    // Speech Points (PauseGame) and Message Blocks stay automatic.
+    void setPressToTalk(bool on) { pressToTalk_ = on; }
+    bool pressToTalk() const { return pressToTalk_; }
+    // A talk prompt over the speaker Mario can talk to now (screen = world view pixels, the speaker's top centre).
+    struct TalkPrompt { bool on = false; int screenX = 0, screenY = 0; };
+    TalkPrompt talkPrompt() const;
+    void requestTalk() { talkTap_ = true; }  // a click / tap while a prompt shows: talks on the next tick
     void killForTests() { hurtPlayer(true); }
     Player& playerForTests() { return player_; }
     void setTileForTests(int tx, int ty, uint16_t id) { setTile(tx, ty, id); }
@@ -729,6 +751,9 @@ private:
     bool flagCanJumpOver_ = true;  // 6001 FlagPole "PlayerCanJumpOver" (default true; false blocks jumping over the top)
     bool goalBigCastle_ = false;
     bool hideHud_ = false;         // stage "HideHUD"
+    bool showRealtimeTimer_ = false;  // Options > Show realtime timer (GameConfig "ShowRealtimeTimer")
+    int shakeStrength_ = 50;          // Options > Screen shake (GameConfig "ScreenShakeStrength", 0..100)
+    uint64_t playClock_ = 0;          // ticks played in this stage run (the realtime timer)
     bool infiniteLives_ = false;   // stage "InitialLifeCount" == -1
     int restartBgmMethod_ = 0;     // stage "RestartBGMMethod": 0 Default, 1 Force restart, 2 Force continue
     enum class Goal { None, Slide, Walk, Done } goal_ = Goal::None;
@@ -829,7 +854,13 @@ private:
     int dlgWait_ = 0;                  // ticks until the next character
     bool dlgReleased_ = false;         // Jump let go since the box opened (holding then types fast)
     bool classicDialogue_ = false;
-    void tickDialogue();               // typewriter + the press: whole page, next page, close
+    std::string playerName_;           // the profile name ({UserName})
+    bool pressToTalk_ = false;         // Options > Game > Dialogue (the app sets it every frame; its default is on)
+    bool talkTap_ = false;             // requestTalk() since the last tick
+    bool talkUpPrev_ = false;          // Up held last tick
+    bool talkPress_ = false;           // this tick: a fresh Up or a tap (Speech Points)
+    bool talkHeld_ = false;            // this tick: Up held or a tap (NPCs keep their own fresh-press edge)
+    void tickDialogue();              // typewriter + the press: whole page, next page, close
     void closeDialogue();
     PendingMessage pendingMsg_;
     const void* msgOwner_ = nullptr;
@@ -867,8 +898,12 @@ private:
     bool perGameHud_ = true;  // GameConfig "HudStyle": Per game (default) or Multiverse (ours)
     int score_ = 0, timeLeft_ = 300, timeTicks_ = 0;
     void loadBlockContents();
+    // Beta 5 numbers of our costumes (164-167) in the open level -> Revival numbers (1000+): CostumePool entries, and set-costume
+    // items (2801 + 164..167, unless a data folder now ships that original) become a Random shroom with "MVRCostume". The level
+    // is saved with the new numbers next time. Returns how many entries changed.
+    int migrateOurCostumes();
     void setTile(int tx, int ty, uint16_t id);
-    void hitBlock(int tx, int ty);
+    void hitBlock(int tx, int ty, bool byShell = false);  // byShell: a sliding shell's side hit (breaks bricks at any Mario size)
     // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
     bool pressOnOff();  // swaps every 178/179 and 182/183 tile when the switch is idle; false if busy
     void updateOnOff();  // busy timer and the 6062 button landing check
@@ -1022,6 +1057,10 @@ private:
     bool sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex);
     struct WideSheet { SpriteSheet sheet; std::unique_ptr<TextureCache> tex; };
     std::unordered_map<std::string, WideSheet> wideSheets_;
+    // Yoshi's art (LevelViewerBatch3.cpp yoshiVehicleArt): the first Vehicle sheet that really holds Yoshi frames, from
+    // the style, its family, then the shared folders. Never the cloud / egg frames. Cached per style + theme.
+    bool yoshiVehicleArt(const SpriteSheet*& sheet, SDL_Texture*& tex);
+    std::string yoshiArtKey_, yoshiArtDir_;
     void drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, float x, float y, int cx, int cy,
                    bool flipX = false, double angle = 0, float scale = 1.0f);
     // Power level for the HP rules: 0 small, 1 big, 2 flower form.
@@ -1138,6 +1177,7 @@ public:
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
     void testMakeShell(size_t i) { if (i < enemies_.size()) enemies_[i].testMakeShell(); }
     void testPlaceItem(Item::Kind kind, int tx, int ty, int type) { items_.push_back(Item::placed(kind, tx, ty, type, true)); }
+    int testMigrateOurCostumes() { return migrateOurCostumes(); }  // tests: the Beta 5 -> 1000+ costume renumbering of the open level
 };
 
 }  // namespace mvr
