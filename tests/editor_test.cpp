@@ -103,8 +103,11 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     int x = 0, y = 0;
     ed.setClassicLayout(false);
     ed.tick();
-    CHECK(!ed.classicLayout() && ed.uiScale() == 2 && screenLayout().editorUi == 2 && screenLayout().uiScale == 1,
-          "New layout: UI scale Medium by default (1 px per unit in a 240-line window)");
+    CHECK(!ed.classicLayout() && ed.uiScale() == 1 && screenLayout().editorUi == 1,
+          "New layout: UI scale Small by default (Anthony 2026-12-02)");
+    ed.setUiScale(2);  // the checks below were laid out at Medium
+    CHECK(ed.uiScale() == 2 && screenLayout().editorUi == 2 && screenLayout().uiScale == 1,
+          "UI scale Medium: 1 px per unit in a 240-line window");
     auto press = [&](const std::string& id) {
         const bool found = ed.findButton(id, x, y);
         if (found) click(ed, x, y);

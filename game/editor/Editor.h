@@ -187,7 +187,7 @@ public:
     // Modern layout (View > Classic layout off).
     void setClassicLayout(bool on);
     bool classicLayout() const { return classic_; }
-    void setUiScale(int s);  // 1 Small, 2 Medium (default), 3 Large
+    void setUiScale(int s);  // 1 Small (default), 2 Medium, 3 Large
     int uiScale() const { return uiScale_; }
     // Centre (UI units) of a modern-layout button, for tests and pad hints: "menu:N" (title), "item:<id>" (open drop-down),
     // "tool:<id>", a dock command ("dock:1", "search", "cat:3", "stage1", ...), "ctx:<id>" (an open right-click menu's
@@ -597,7 +597,7 @@ private:
 
     // modern layout
     bool classic_ = false;
-    int uiScale_ = 2;  // Medium
+    int uiScale_ = 1;  // Small (Anthony 2026-12-02: "I want the default to be way smaller")
     int menuOpen_ = -1;                // open drop-down (0 File .. 4 Play), -1 none
     int dockTab_ = 0;                  // 0 / 1 Props, 2 Layers (Objects is always the left palette)
     bool dockShut_ = false;            // collapsed to a thin strip
