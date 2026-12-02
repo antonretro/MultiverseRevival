@@ -64,6 +64,18 @@ struct ScreenLayout {
     int worldToUiX(int wx) const { return static_cast<int>((worldX + wx * worldPx) / uiScale); }
     int worldToUiY(int wy) const { return static_cast<int>((worldY + wy * worldPx) / uiScale); }
 
+    // The gameplay HUD's layout (MARIO x1, score, coins, time): the UI size % never touches it (Anthony, row 33: the
+    // slider scales menus only; the HUD stays at the original's pixel size, locked to the game view), so it is this
+    // layout at 125% = the world's own scale. The editor's play-test keeps its own sizes (editorUi).
+    ScreenLayout forHud() const {
+        ScreenLayout h = *this;
+        if (editorUi == 0 && uiPercent != kUiPercentMax) {
+            h.uiPercent = kUiPercentMax;
+            h.update(outW, outH);
+        }
+        return h;
+    }
+
     // Editor zoom: re-lays out for the same window.
     void setZoom(int pct) {
         zoomPct = pct < 10 ? 10 : pct > 200 ? 200 : pct;  // the editor zooms in up to 200%
