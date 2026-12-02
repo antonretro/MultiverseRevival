@@ -377,6 +377,9 @@ public:
     // use them"). NSMB family (NSMBU, NSMBWii, NSMBR, NSMB): the sibling styles in that order, then the shared Demo 2.1 /
     // data-folder sheets; other styles: the shared sheets. Each tries the theme's sheet, then TileOverworld. Ours.
     bool fallbackTile(int id, SDL_Texture*& tex, SDL_Rect& src);
+    // The Marimba Block (256) in a NSMB-family style, which has none in any sheet: the style's own Music Block (168)
+    // tinted to the Marimba's red-orange (the shared 8-bit one is 247, 57, 16), drawn at dst. False when not applicable.
+    bool drawDerivedMarimba(int id, const SDL_Rect& dst);
     // Editor (Custom blocks list): draws tile `id`'s level picture - a Custom Block's PixelArtID or the tile's override - at screen
     // (x, y), 16x16; false when it has none.
     bool drawTilePicturePreview(int id, int x, int y) { return !custom_.pictureFor(id).empty() && drawTilePicture(id, x, y); }
