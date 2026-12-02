@@ -8,6 +8,7 @@
 #include "engine/platform/Vfs.h"
 #include "engine/ui/ButtonGlyph.h"
 #include "engine/ui/IconFont.h"
+#include "engine/ui/Lang.h"
 #include "engine/ui/TrueTypeFont.h"
 #include "engine/ui/UiKit.h"
 
@@ -554,7 +555,11 @@ float glyphW(float g) { return g * 0.95f; }  // a button shape's advance, in u a
 }  // namespace
 
 float textW(std::string_view s, float size, Weight w) {
-    if (pixelText()) return st().skin ? static_cast<float>(st().skin->font().textWidth(s)) : s.size() * 6.0f;
+    if (pixelText()) {
+        // The pixel font is ASCII only: UTF-8 text (a translation) is folded for it (lang::pixelSafe).
+        const std::string p = lang::pixelSafe(s);
+        return st().skin ? static_cast<float>(st().skin->font().textWidth(p)) : p.size() * 6.0f;
+    }
     const TrueTypeFont* f = face(w);
     const float g = glyphSize(size), px = ttfSize(f, g);
     float total = 0;
@@ -575,7 +580,7 @@ void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Arg
     if (pixelText()) {
         if (!st().skin) return;
         const float top = y + (lineH(size) - BitmapFont::kCell) / 2;
-        st().skin->text(r, s, static_cast<int>(std::lround(left)), static_cast<int>(std::lround(top)), c, Align::Left,
+        st().skin->text(r, lang::pixelSafe(s), static_cast<int>(std::lround(left)), static_cast<int>(std::lround(top)), c, Align::Left,
                         BitmapFont::Style::Plain);
         return;
     }

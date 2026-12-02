@@ -158,7 +158,7 @@ const char* editorCommandLabel(const std::string& id) { return commandLabel(id);
 Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::string saveDir)
     : r_(r), viewer_(viewer), skin_(skin), saveDir_(std::move(saveDir)) {
     for (const char* label : {"Resume", "Start test", "Stage settings", "Save", "Save as", "Open", "New", "Exit editor"})
-        menu_.add(lang::tr(label));
+        menu_.add(lang::pixelSafe(lang::tr(label)));  // UiMenu draws with the ASCII pixel font
     menu_.layoutCentered(skin_.font(), W / 2, 52, 12, 6);
     {
         std::vector<std::string> faces;

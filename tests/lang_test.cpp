@@ -43,8 +43,9 @@ int main(int argc, char** argv) {
 
     CHECK(lang::set("de") && lang::current() == "de", "German loads");
     CHECK(std::strcmp(lang::tr("Save"), "Speichern") == 0, "German: Save -> Speichern");
-    CHECK(std::strcmp(lang::tr("Open"), "Offnen") == 0, "German: Open -> Offnen (accent folded for the font)");
-    CHECK(lang::trUtf8("Open") == "\xC3\x96" "ffnen", "German: trUtf8 keeps the real text");
+    CHECK(std::strcmp(lang::tr("Open"), "\xC3\x96" "ffnen") == 0, "German: Open -> real UTF-8 (the kit's TrueType face draws it)");
+    CHECK(lang::pixelSafe(lang::tr("Open")) == "Offnen", "German: the ASCII pixel font gets it folded (pixelSafe)");
+    CHECK(lang::pixelSafe("a\x80" "b") == "a\x80" "b", "pixelSafe: a lone high byte (a pixel-font icon code) is kept");
     CHECK(std::strcmp(lang::tr("Not a translated string"), "Not a translated string") == 0, "untranslated text stays English");
     CHECK(!lang::set("xx") && lang::current() == "en" && std::strcmp(lang::tr("Save"), "Save") == 0, "a missing language falls back to English");
     for (const auto& l : langs) {
