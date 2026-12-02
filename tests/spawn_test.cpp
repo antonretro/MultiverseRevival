@@ -72,7 +72,28 @@ int main(int argc, char** argv) {
             SDL_FreeSurface(sf);
         }
         v.stopPlaytest();
+
+        // (Also here: the level's own sky colour.) BackgroundColor is a signed ARGB int: black is -16777216 and must give a black sky;
+        // a positive colour is used as it is; no key = the style's colour.
+        v.newLevel("Sky colour");
+        v.applySettings();
+        const int styleSky = v.themeReport().bgColor;
+        v.levelData()["BackgroundColor"] = -16777216;
+        v.applySettings();
+        CHECK(v.themeReport().bgColor == 0, "BackgroundColor -16777216 (opaque black) gives a black sky");
+        v.levelData()["BackgroundColor"] = 0xB56B00 | 0;
+        v.applySettings();
+        CHECK(v.themeReport().bgColor == 0xB56B00, "A positive BackgroundColor is used as it is");
+        v.levelData().erase("BackgroundColor");
+        v.applySettings();
+        CHECK(v.themeReport().bgColor == styleSky, "No BackgroundColor: the style's sky");
     }
+    // (And the environments' dark layer, Demo 2.1 FUN_00583ba0: 1 Dark cave max(65, 95 - n)%, 6 less max(45, 75 - n)%, 2 Lighthouse sine.)
+    CHECK(LevelViewer::darknessAlpha(1, 0, 0) == 95 * 255 / 100 && LevelViewer::darknessAlpha(1, 1, 0) == 94 * 255 / 100 && LevelViewer::darknessAlpha(1, 60, 0) == 65 * 255 / 100,
+          "Dark cave: 95% black with no light, one point less per light, never under 65%");
+    CHECK(LevelViewer::darknessAlpha(6, 0, 0) == 75 * 255 / 100 && LevelViewer::darknessAlpha(6, 100, 0) == 45 * 255 / 100, "Dark cave (less): 75% down to 45%");
+    CHECK(LevelViewer::darknessAlpha(2, 0, 0) == 95 * 255 / 100 && LevelViewer::darknessAlpha(2, 40, 0) == 165 && LevelViewer::darknessAlpha(0, 5, 0) == 0,
+          "Lighthouse: 95% at the sine's zero, 165 when the lights pull it under 65%; Normal has no dark layer");
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     std::fflush(stdout);
     std::_Exit(failures ? 1 : 0);

@@ -239,17 +239,22 @@ bool GameConfig::fromJson(std::string_view text) {
     return true;
 }
 
+namespace {
+// config.json (settings + the profile) is good when it parses as a JSON object.
+bool jsonObjectText(std::string_view s) { return nlohmann::json::parse(s.begin(), s.end(), nullptr, false).is_object(); }
+}  // namespace
+
 bool GameConfig::load(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) return false;
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return fromJson(ss.str());
+    // A damaged config.json (crash, power loss) falls back to config.json.bak, the last good copy (Vfs.h).
+    std::string text;
+    if (!vfs::readFileSafe(path, text, jsonObjectText)) return false;
+    return fromJson(text);
 }
 
 bool GameConfig::save(const std::string& path) const {
-    // tmp + flush + rename (Vfs.h): a kill mid-save (Android in the background, a crash, power loss) never empties it.
-    return vfs::writeFileAtomic(path, toJson());
+    // tmp + flush + rename (Vfs.h): a kill mid-save (Android in the background, a crash, power loss) never empties it;
+    // the previous good copy stays as config.json.bak.
+    return vfs::writeFileSafe(path, toJson(), jsonObjectText);
 }
 
 }  // namespace mvr

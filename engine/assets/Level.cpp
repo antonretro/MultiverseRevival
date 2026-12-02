@@ -2,6 +2,7 @@
 #include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Codec.h"
 #include <cctype>
+#include <filesystem>
 #include <stdexcept>
 
 namespace mvr {
@@ -152,7 +153,25 @@ void refreshObjects(Level& lv) {
 }
 
 Level loadLevel(const std::string& path) {
-    return levelFromJson(parseLevelFile(codec::readFile(path)), path);
+    try {
+        return levelFromJson(parseLevelFile(codec::readFile(path)), path);
+    } catch (const std::exception&) {
+        // Save safety (ours): a level damaged by a crash or power loss opens from "<path>.bak", the copy before its last
+        // save. No backup: the first error stands.
+        const std::string bak = path + ".bak";
+        std::error_code ec;
+        if (!std::filesystem::exists(bak, ec)) throw;
+        return levelFromJson(parseLevelFile(codec::readFile(bak)), path);
+    }
+}
+
+bool levelBytesReadable(const void* data, size_t size) {
+    try {
+        const auto* p = static_cast<const uint8_t*>(data);
+        return size > 0 && parseLevelFile(std::vector<uint8_t>(p, p + size)).is_object();
+    } catch (...) {
+        return false;
+    }
 }
 
 std::string readLevelVersion(const std::string& path) {

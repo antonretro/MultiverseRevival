@@ -1683,7 +1683,7 @@ void LevelViewer::drawWornHelmet(int cx, int cy) {
 void LevelViewer::drawDarkness(int cx, int cy) {
     if (!playing_ || !error_.empty()) return;
     const int env = level_.raw.value("Environment", 0);
-    const int alpha = env == 1 ? 200 : env == 6 ? 120 : 0;  // [guess]
+    const int alpha = (env == 1 || env == 2 || env == 6) ? 1 : 0;  // 1 Dark cave, 2 Lighthouse, 6 Dark cave (less): the strength is darknessAlpha()
     if (alpha == 0) return;
     constexpr float kMarioRadius = 80.0f;  // [guess]
     std::vector<LightSource> lights;
@@ -1699,7 +1699,7 @@ void LevelViewer::drawDarkness(int cx, int cy) {
     }
     const ScreenLayout& s = screenLayout();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, static_cast<Uint8>(alpha));
+    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, static_cast<Uint8>(darknessAlpha(env, lights.size(), tick_)));
     for (int y = 0; y < s.worldH; ++y)
         for (const auto& [x0, x1] : darkSpans(y, s.worldW, lights)) {
             const SDL_Rect r{x0, y, x1 - x0, 1};

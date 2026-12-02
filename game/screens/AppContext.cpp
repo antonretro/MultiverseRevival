@@ -321,9 +321,9 @@ void AppContext::start() {
             const std::string seen = config.lastVersionSeen.empty() ? std::string(mvr::changelog::kBeforeTracking) : config.lastVersionSeen;
             const auto news = mvr::changelog::since(changes, show == Show::Welcome ? std::string() : seen, MVR_VERSION);
             if (show == Show::Welcome || !news.empty()) {
-                std::vector<mvr::changelog::Entry> first(news.begin(), news.begin() + std::min<size_t>(news.size(), 1));
+                // The very first run gets the welcome and the how-to tips only: no "what's new" entries (there is nothing new to a new player).
                 changelogScreen.open(show == Show::Welcome ? mvr::ChangelogScreen::Mode::Welcome : mvr::ChangelogScreen::Mode::WhatsNew,
-                                     MVR_VERSION, show == Show::Welcome ? first : news);
+                                     MVR_VERSION, show == Show::Welcome ? std::vector<mvr::changelog::Entry>{} : news);
                 changelogReturn = ScreenId::Title;
                 screen = ScreenId::Changelog;
             }
