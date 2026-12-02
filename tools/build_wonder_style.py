@@ -43,6 +43,8 @@ SETTINGS = {
     "DefaultTheme": THEME,
     "ThemeVersion": 2,
     "BaseTheme": "NSMBU",
+    "MvrExperimental": True,      # Anthony 2026-12-01: Wonder is an experimental style, worked on after 1.0 (the
+                                  # style picker doesn't read this yet: a small engine change shows the tag)
     "PhysicsMode": "smw",
     "EnemySpriteVersion": 2,
     "MarioSpriteVersion": 3,
@@ -50,7 +52,6 @@ SETTINGS = {
     "ControllableObjectSmallHeight": 16,
     "MarioMinimumSpeedForRun": 3.109999895095825,
     "MarioUsesSameSpeedForRunAnimation": True,
-    "SupportedCharacters": "Mario,Costume",
     "SupportedPowerUps": "Ice,Ice",
     "UnsupportedTypes": "2042,3049,3054,3064",
     "UseClimbBackForVine": True,
