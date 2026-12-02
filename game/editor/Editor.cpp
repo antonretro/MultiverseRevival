@@ -126,6 +126,7 @@ void defaultsFor(int type, json& o) {
 
 // Shown for keys a level/object doesn't have yet (MaxPage 16, MaxVerticalPage 1, Time 300, Gravity 0.33).
 json fieldDefault(const std::string& key) {
+    if (key == "MVRThemeDecorations") return true;  // the theme's decorations show unless a level turns them off (ours)
     if (key == "MaxPage") return 16;
     if (key == "MaxVerticalPage") return 1;
     if (key == "Time") return 300;
@@ -1178,6 +1179,13 @@ void Editor::eraseAt(int wx, int wy) {
         viewer_.editTile(tx, ty, 0);
         return;
     }
+    // An empty cell over one of the theme's decorations (bush, fence ...): the eraser hides just that one (ours, ship 62;
+    // stored in the stage's MVRHiddenDecorations, undone like any edit).
+    if (!ref.valid() && viewer_.hideDecorationAt(wx, wy)) {
+        puff(tx * T, ty * T);
+        dirty_ = true;
+        return;
+    }
     if (body) {  // a sized body goes only from its anchor tile (or its own menu / Del when selected)
         const Box b = extentOf(ref).box;
         if (tx == b.x / T && ty == b.y / T) removeObject(ref);
@@ -1606,6 +1614,8 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     f.push_back({"RestartBGMMethod", "BGM after death", Field::Enum, kRestartBgm});
     f.push_back({"MaxHP", "Max HP", Field::Int, {}, {}, 1, 0, 99});
     f.push_back({"MVRMusic", "Music", Field::Music});  // music library song (ours); empty = the style's BGM
+    // The theme's ground decorations (bushes, fences ...): on as in the original; off = none on this stage (ours, ship 62).
+    f.push_back({"MVRThemeDecorations", "Theme decorations", Field::Bool});
     // Ability cards: the original editor's "Select ability flags" dialog as rows. Its Presets list first (values from
     // MarioMapEditor v7.8 [C]; another mix shows as its number), then one checkbox per bit (engine/assets/AbilityFlag.h).
     f.push_back({"AbilityFlag", "Ability preset", Field::Enum,

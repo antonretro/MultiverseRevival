@@ -94,6 +94,13 @@ public:
     size_t levelCount() const { return levelFiles_.size(); }
     size_t currentLevel() const { return current_; }
     int lives() const { return lives_; }
+    // Theme decorations (ours, Anthony ship 62): the stage's "MVRThemeDecorations" (false = none; absent = on, as the
+    // original) and "MVRHiddenDecorations" ([[tx, ty], ...] single ones hidden with the editor's eraser).
+    bool decorationShown(int tx, int ty) const;
+    int decorationsShown() const { return backdrop_.shownCount(); }
+    const Backdrop& backdrop() const { return backdrop_; }  // tests
+    // The editor's eraser over a decoration: hides that one (stored in MVRHiddenDecorations). False: none there.
+    bool hideDecorationAt(int px, int py);
     // Clear conditions (game/levels/ClearCondition.h): the main stage's list, this attempt's progress, Mario now.
     std::vector<clearcond::Condition> clearConditions() const;
     const clearcond::Progress& clearProgress() const { return cc_; }

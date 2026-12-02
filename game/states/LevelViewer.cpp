@@ -328,6 +328,8 @@ void LevelViewer::setupLevel() {
         theme_.backgroundClass = level_.themeSet >= 1 && level_.themeSet <= 8 ? kSetClass[level_.themeSet] : bt->get<int>();
     }
     else theme_.backgroundClass = -1;
+    // ours: the stage can turn the theme's decorations off or hide single ones (Stage settings, the editor's eraser).
+    backdrop_.setShowFn([this](int tx, int ty) { return decorationShown(tx, ty); });
     backdrop_.load(settings.definitions(), theme_, level_.widthTiles, level_.heightTiles,
                    [this](int tx, int ty) {
                        if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return -1;
@@ -1990,6 +1992,26 @@ void LevelViewer::objectsChanged() {
     spawnEnemies();
 }
 
+bool LevelViewer::decorationShown(int tx, int ty) const {
+    const nlohmann::json& d = level_.raw;
+    if (auto on = d.find("MVRThemeDecorations"); on != d.end() && on->is_boolean() && !on->get<bool>()) return false;
+    if (auto hid = d.find("MVRHiddenDecorations"); hid != d.end() && hid->is_array())
+        for (const auto& c : *hid)
+            if (c.is_array() && c.size() == 2 && c[0].is_number() && c[1].is_number() && c[0].get<int>() == tx && c[1].get<int>() == ty)
+                return false;
+    return true;
+}
+
+bool LevelViewer::hideDecorationAt(int px, int py) {
+    const int i = backdrop_.decorationAt(px, py);
+    if (i < 0) return false;
+    const Backdrop::Decoration& dec = backdrop_.decorations()[static_cast<size_t>(i)];
+    nlohmann::json& list = level_.raw["MVRHiddenDecorations"];
+    if (!list.is_array()) list = nlohmann::json::array();
+    list.push_back({dec.tx, dec.ty});
+    return true;
+}
+
 LevelViewer::Snapshot LevelViewer::snapshot() const {
     Snapshot s;
     s.tiles = pristineTiles_.empty() ? level_.tiles : pristineTiles_;
@@ -2151,7 +2173,7 @@ LevelViewer::ThemeReport LevelViewer::themeReport() {
     for (const auto& name : backdrop_.missingLayers()) {
         r.layersMissing.push_back(name);
     }
-    r.decorations = static_cast<int>(backdrop_.decorations().size());
+    r.decorations = backdrop_.shownCount();  // the ones showing now (ground under them, not off / hidden)
     for (const char* p : {"Enemy", "Item", "Effect", "MapObject", "Hud", "Helmet"}) {
         const SpriteSheet* sheet = objectSheet(p);
         if (!sheet) { r.sheets.push_back({p, {}, false}); continue; }

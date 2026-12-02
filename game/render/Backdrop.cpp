@@ -47,6 +47,7 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
     layers_.clear();
     missing_.clear();
     decorations_.clear();
+    tileAt_ = tileAt;  // kept: the ground rule is checked live (shown())
     levelW_ = widthTiles * T;
     levelH_ = heightTiles * T;
 
@@ -137,14 +138,42 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
         for (int base = 0; base < widthTiles; base += 48) {
             const int tx = base + px;
             if (tx >= widthTiles) break;
-            if (placement == 1) {  // only on top of plain ground, every column under the object
-                bool ok = true;
-                for (int c = 0; c < width && ok; ++c) ok = tileAt(tx + c, ty) == kGroundTile;
-                if (!ok) continue;
-            }
-            decorations_.push_back({animName, tx * T + width * 8, ty * T});
+            // Placement 1: only on top of plain ground, every column under the object (FUN_00614eb0 [C]); checked when
+            // drawn, against the tiles as they are then (shown()).
+            decorations_.push_back({animName, tx * T + width * 8, ty * T, tx, ty, width, placement == 1});
         }
     }
+}
+
+bool Backdrop::shown(const Decoration& d) const {
+    if (show_ && !show_(d.tx, d.ty)) return false;
+    if (!d.ground) return true;
+    if (!tileAt_) return false;
+    for (int c = 0; c < d.width; ++c)
+        if (tileAt_(d.tx + c, d.ty) != kGroundTile) return false;
+    return true;
+}
+
+int Backdrop::shownCount() const {
+    int n = 0;
+    for (const Decoration& d : decorations_) n += shown(d);
+    return n;
+}
+
+int Backdrop::decorationAt(int px, int py) const {
+    if (!decoSheet_) return -1;
+    for (size_t i = 0; i < decorations_.size(); ++i) {
+        const Decoration& d = decorations_[i];
+        if (!shown(d)) continue;
+        const SpriteAnimation* a = decoSheet_->animation(d.anim);
+        if (!a || a->frames.empty()) continue;
+        const int fi = a->frames[0];
+        if (fi < 0 || fi >= static_cast<int>(decoSheet_->frames.size())) continue;
+        const SpriteFrame& f = decoSheet_->frames[static_cast<size_t>(fi)];
+        const int left = d.x - f.ox, top = d.y - f.oy;
+        if (px >= left && px < left + f.w && py >= top && py < top + f.h) return static_cast<int>(i);
+    }
+    return -1;
 }
 
 void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick, uint32_t tint) const {
@@ -230,6 +259,7 @@ void Backdrop::drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int
     SDL_SetTextureColorMod(img, (tint >> 16) & 255, (tint >> 8) & 255, tint & 255);
     const int W = screenLayout().worldW, H = screenLayout().worldH;
     for (const Decoration& d : decorations_) {
+        if (!shown(d)) continue;  // ground gone / changed under it, turned off or hidden by the level (live)
         const SpriteAnimation* a = decoSheet_->animation(d.anim);
         if (!a || a->frames.empty()) continue;
         // Animated ones (Lava, Water, Poison) step every Delay frames; 8 when unspecified (placed by eye).

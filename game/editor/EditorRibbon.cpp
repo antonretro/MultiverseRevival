@@ -46,7 +46,8 @@ std::string categoryOf(const std::string& key, bool stage) {
     if (stage) {
         if (key == "Title" || key == "Creator") return "MetaInfo";
         if (key.rfind("AutoScroll", 0) == 0 || key == "CanGoBack") return "Scroll";
-        if (key == "GameTheme" || key == "Theme" || key == "MVRMusic" || key == "RestartBGMMethod") return "Theme";
+        if (key == "GameTheme" || key == "Theme" || key == "MVRMusic" || key == "RestartBGMMethod" || key == "MVRThemeDecorations")
+            return "Theme";
         if (key == "Environment" || key == "Gravity" || key.rfind("LiquidLayer", 0) == 0) return "Environment";
         if (key == "HideHUD" || key == "InitialLifeCount" || key == "MaxHP") return "Advanced setting";
         if (key.rfind("MVRCC", 0) == 0) return "Clear condition";  // MM2-style goals (EditorClearCondition.cpp)
@@ -63,6 +64,7 @@ const char* tipFor(const std::string& key) {
         {"Creator", "Your profile name: filled in every time you save (change it in your profile)."},
         {"GameTheme", "The game style: graphics, sounds and physics (SMB, SMW, NSMB...)."},
         {"Theme", "The theme inside the style: overworld, underground, castle..."},
+        {"MVRThemeDecorations", "The theme's bushes, fences and flowers on the ground. Off: none. The eraser hides a single one."},
         {"MaxPage", "Stage width in pages (16 tiles each)."},
         {"MaxVerticalPage", "Stage height in pages."},
         {"Time", "Seconds on the clock. -1: no time limit."},

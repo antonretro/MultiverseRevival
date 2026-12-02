@@ -435,3 +435,4 @@ Not one big 2.0: small updates that keep players coming back, each a themed bund
       then the object-by-object sprite list from art_needs.md, then generate and clean the art, then wire it in as a
       style and run the snapshot check.
 - [ ] E21 **Seesaw (Mario Maker 2 style, Anthony 2026-11-30):** a tilting platform that leans toward the weight on it (Mario, enemies, items), adjustable length and pivot; sized object in the editor; ours, art per style or a style-neutral fallback.
+- [ ] E22 **Movable / placeable theme decorations (Anthony, ship 62: "why can't those be moved or adjusted?"):** the theme's ground decorations (bushes, fences, flowers from the BgObjectSet) as editor objects: place any of the theme's decorations anywhere, move and delete them like objects. 1.0 has the rest: they follow the tiles live, Stage settings "Theme decorations" on / off, and the eraser hides a single one (claude/d7-decor).

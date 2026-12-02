@@ -1268,6 +1268,37 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         screenLayout() = savedLayout;
         ed.tick();
     }
+    {  // Theme decorations follow the tiles live (Anthony, ship 62): ground deleted -> gone; Stage settings off -> none;
+       // the eraser hides a single one. Plain ground (0x79) on the decoration row so the theme's pattern has a place.
+        const int w = viewer.level().widthTiles, row = viewer.level().heightTiles - 3;
+        std::vector<std::pair<int, uint16_t>> was;
+        for (int x = 0; x < w; ++x) {
+            was.push_back({x, viewer.level().tileAt(x, row)});
+            viewer.editTile(x, row, 0x79);
+        }
+        const auto& decos = viewer.backdrop().decorations();
+        const Backdrop::Decoration* deco = nullptr;
+        for (const auto& d : decos)
+            if (d.ground && viewer.backdrop().shown(d)) { deco = &d; break; }
+        if (!deco) {
+            std::printf("  decorations: this theme has no ground decorations (%zu candidates): checks skipped\n", decos.size());
+        } else {
+            const int n0 = viewer.decorationsShown();
+            const int dtx = deco->tx, dty = deco->ty, dpx = deco->x, dpy = deco->y - 2;
+            viewer.editTile(dtx, dty, 0);  // the ground under it goes
+            CHECK(viewer.decorationsShown() == n0 - 1, "Deleting the ground under a theme decoration removes it at once");
+            viewer.editTile(dtx, dty, 0x79);
+            CHECK(viewer.decorationsShown() == n0, "...and it comes back with the ground (undo puts the tile back)");
+            viewer.levelData()["MVRThemeDecorations"] = false;
+            CHECK(viewer.decorationsShown() == 0, "Stage settings: Theme decorations off shows none");
+            viewer.levelData().erase("MVRThemeDecorations");
+            CHECK(viewer.hideDecorationAt(dpx, dpy) && viewer.decorationsShown() == n0 - 1 &&
+                      viewer.levelData().contains("MVRHiddenDecorations"),
+                  "The eraser over a decoration hides just that one (MVRHiddenDecorations)");
+            viewer.levelData().erase("MVRHiddenDecorations");
+        }
+        for (const auto& [x, t] : was) viewer.editTile(x, row, t);
+    }
     {  // Creator: saving someone else's level into MyLevels makes it the player's copy (credit kept in MvrCopiedFrom)
         nlohmann::json& d = viewer.levelData();
         const std::string file = viewer.currentFile();
