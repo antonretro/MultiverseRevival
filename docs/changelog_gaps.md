@@ -101,6 +101,7 @@ Columns: feature | version | Revival status | decomp location | size | priority 
 
 - **Corrections to FEATURES.md (stale):** F1 (enemy kill now exists), F12 and F13 (read at runtime), F14 (read at runtime),
   F35 (PlayerCanJumpOver read, barrier drawn). Re-check F4, F11, F5 before ranking them.
+- **F29 AutoScroll 14 "Dynamic": matches the original (no-op in Demo 2.1).** Demo 2.1's auto-scroll speed function FUN_00587a80 has cases 1-13 only, so mode 14 gives speed 0 [C]; ours does the same (StageCamera::autoSpeed). No catch-up mode (coordinator decision 2026-12-01).
 - **Not in the B5 list:** F39 (Custom Blocks). It is a real Demo 2.1 feature with its own editor panel. Suggest adding it to B5.
 - **Not in any 1.0 item:** F43 (Resource Committer, probably out of scope), F52, F53 (costumes; check whether the B-list
   costume work covers it).

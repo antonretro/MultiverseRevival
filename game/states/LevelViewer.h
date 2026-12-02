@@ -484,6 +484,8 @@ private:
     bool isOwnStage(const std::string& stage) const;  // "Sub1".."Sub4" (or the main stage) of this level
 
     TileCollision collisionAt(int tx, int ty) const;
+    static constexpr int kMoverPlayer = 1, kMoverEnemy = 2;  // a Custom Block's CollideWith bits
+    TileCollision collisionFor(int tx, int ty, int moverBit) const;  // collisionAt with CollideWith for this mover
     void respawn();
     void findSpawn();       // start point from MapObject 1003 / Design.PlayBot
     void setupLevel();

@@ -625,6 +625,16 @@ TileCollision LevelViewer::collisionAt(int tx, int ty) const {
     return tileCollision(id);
 }
 
+// The same for one kind of mover: a Custom Block is solid only for the movers its CollideWith names (bit 1 Player, bit 2 Enemy).
+// Mario's physics and the walking enemies use it; other objects keep collisionAt (solid when any bit is set) [I].
+TileCollision LevelViewer::collisionFor(int tx, int ty, int moverBit) const {
+    if (tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles &&
+        !structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx])
+        if (const CustomBlockDef* d = custom_.def(level_.tileAt(tx, ty)))
+            return (d->collideWith & moverBit) ? TileCollision::Solid : TileCollision::None;
+    return collisionAt(tx, ty);
+}
+
 void LevelViewer::setTile(int tx, int ty, uint16_t id) {
     if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return;
     const size_t i = static_cast<size_t>(ty) * level_.widthTiles + tx;
@@ -2415,7 +2425,7 @@ void LevelViewer::updateEnemies() {
     auto collide = [this](int tx, int ty) {
         for (const auto& es : b3_.enemyStops)
             if (es.contains(tx, ty)) return TileCollision::Solid;
-        return collisionAt(tx, ty);
+        return collisionFor(tx, ty, kMoverEnemy);  // a Custom Block's CollideWith: the enemy bit
     };
     // Wake enemies once they are within a tile of the screen. Status: inferred activation range.
     for (Enemy& e : enemies_)
@@ -2818,7 +2828,7 @@ void LevelViewer::tick() {
             player_.setSlippery(onIce() || onSlipperyCustomBlock());  // Ice 120 / a Custom Block with Friction < 1 under the feet
             PlayerInput in = abilityInput(frozenTicks_ > 0 ? PlayerInput{} : input_);
             if (swallowJump_) in.jump = false;  // the press that closed a message box
-            player_.tick(in, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
+            player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
             if (player_.skidding() && player_.onGround() && tick_ % 4 == 0)  // RunBreak (FUN_005d2b50) -> Dust [I] cadence
                 spawnEffect(FxKind::Dust, player_.x() - (player_.facing() > 0 ? 4.0f : -4.0f), player_.y() - 4.0f);
         }

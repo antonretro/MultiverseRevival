@@ -210,7 +210,8 @@ public:
     int savedZoom_ = 0;  // the zoom last chosen (editor_ui.json "Zoom"); 0 = none yet
 
 private:
-    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt, EnemyTemplate, Music };
+    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt, EnemyTemplate, Music,
+                      CustomBlocks };
     enum class Tool { Select, Draw, Erase, Fill, PlayBot, Pick, Pan };
     enum class Drag { None, Object, Region, RegionMove, Resize, TestFlag };
     struct ObjRef {
@@ -557,6 +558,14 @@ private:
     SDL_Texture* paletteSheet();
     UiRect propertyRect() const;
     UiRect settingsRect() const;
+    // Custom blocks panel (Mode::CustomBlocks; game/editor/CustomBlocksEdit.h): one block's properties, chosen by "Block", and the
+    // Import TileSet / Clear overrides actions. cbView_ is the working copy the field panel edits.
+    std::vector<Field> customBlockFields() const;
+    void openCustomBlocks();
+    void customBlockChanged(const std::string& key);
+    void importTileSetFromFile();
+    nlohmann::json cbView_;
+    int cbFocus_ = 0;
 
     SDL_Renderer* r_;
     LevelViewer& viewer_;

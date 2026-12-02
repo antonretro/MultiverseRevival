@@ -16,6 +16,7 @@
 #include "game/player/Contact.h"
 #include "game/states/BgmChoice.h"
 #include "game/states/LevelViewer.h"
+#include "game/editor/CustomBlocksEdit.h"
 #include "engine/audio/Audio.h"
 
 using namespace mvr;
@@ -458,6 +459,38 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             for (int i = 0; i < 40; ++i) v.tick();
             v.setTestInput({});
             CHECK(v.level().tileAt(10, 9) == 0, "custom blocks: Strength 1 (Weak Brick) breaks under big Mario's head");
+
+            // CollideWith per mover: 2 (Enemy only) lets Mario through, 1 (Player only) holds him.
+            setup("cb_enemyonly", {{{"Type", 903}, {"CollideWith", 2}}, {{"Type", 904}, {"CollideWith", 1}}});
+            v.editTile(10, 11, 903);
+            v.editTile(20, 11, 904);
+            v.startPlaytest(168, 120);
+            for (int i = 0; i < 60; ++i) v.tick();
+            const float throughY = v.playerY();
+            v.startPlaytest(328, 120);
+            for (int i = 0; i < 60; ++i) v.tick();
+            CHECK(std::fabs(throughY - 208.0f) < 0.5f && std::fabs(v.playerY() - 176.0f) < 0.5f,
+                  "custom blocks: CollideWith 2 (Enemy) lets Mario through, 1 (Player) holds him");
+
+            // Editor side (CustomBlocksEdit.h): a block's entry is made with the defaults, the panel's copy round-trips, an import
+            // writes TileSet_* pictures + overrides and Clear removes them.
+            nlohmann::json lvl = nlohmann::json::object();
+            nlohmann::json view = customedit::viewOf(lvl, 2);
+            CHECK(view.value("Block", -1) == 2 && view.value("CollideWith", -1) == 3 && lvl["MVRCustomBlocks"].size() == 1 &&
+                      lvl["MVRCustomBlocks"][0].value("Type", 0) == 902,
+                  "custom blocks editor: opening block #3 makes its entry (Type 902) with the defaults");
+            view["CanKillPlayer"] = true;
+            customedit::applyView(lvl, view);
+            CustomBlocks loaded;
+            loaded.load(lvl);
+            CHECK(loaded.def(902) && loaded.def(902)->canKillPlayer, "custom blocks editor: an edited property is saved and read back");
+            const int n = customedit::importTileSet(lvl, sheet, [](int, const PixelArtImage&) { return false; });
+            loaded.load(lvl);
+            CHECK(n == 2 && loaded.overrides.size() == 2 && lvl["Texture"].size() == 2 && !loadPixelArtImages(lvl["Texture"]).empty(),
+                  "custom blocks editor: Import TileSet adds the pictures (Texture) and the overrides");
+            customedit::clearOverrides(lvl);
+            loaded.load(lvl);
+            CHECK(loaded.overrides.empty() && lvl["Texture"].empty(), "custom blocks editor: Clear tile overrides removes them and their pictures");
         }
 
         // 4. Music: after the star the level's OWN track comes back, not the style's default theme track.

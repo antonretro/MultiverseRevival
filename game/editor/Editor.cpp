@@ -18,6 +18,8 @@
 #include "engine/audio/Audio.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/FileDialog.h"
+#include "game/editor/CustomBlocksEdit.h"
+#include <cstring>
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
 #include "game/levels/DesignFingerprint.h"
@@ -742,6 +744,7 @@ void Editor::command(const std::string& id) {
     else if (id == "teststart") togglePlaytest(true);
     else if (id == "ingame") playInGame();
     else if (id == "settings") { settingsFocus_ = 0; mode_ = Mode::Settings; }
+    else if (id == "customblocks") openCustomBlocks();
     else if (id == "manage") {
         if (viewer_.stage() != 0) switchStage(0);  // templates and pixel art belong to the main stage
         manageFocus_ = 0;
@@ -1598,6 +1601,97 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     return f;
 }
 
+// ---------------------------------------------------------------- Custom blocks (game/editor/CustomBlocksEdit.h)
+// The original's "Manage Custom Blocks v0.1" as one field panel: the block (Custom Block #1-#8), its CustomTile properties in the
+// dialog's order (devlog screenshot [doc]) and the actions Import TileSet / Clear tile overrides. Values [I] (CustomBlock.h).
+
+std::vector<Editor::Field> Editor::customBlockFields() const {
+    std::vector<Field> f;
+    std::vector<std::string> blocks;
+    for (int i = 1; i <= 8; ++i) blocks.push_back("Custom Block #" + std::to_string(i) + " (" + std::to_string(899 + i) + ")");
+    f.push_back({"Block", "Block", Field::Enum, blocks});
+    f.push_back({"Name", "Name", Field::Text});
+    f.push_back({"BounceOnHit", "Bounce on hit", Field::Bool});
+    f.push_back({"CanHurtPlayer", "Can hurt player", Field::Bool});
+    f.push_back({"CanKillEnemy", "Can kill enemy", Field::Bool});
+    f.push_back({"CanKillPlayer", "Can kill player", Field::Bool});
+    f.push_back({"CollideWith", "Collide with", Field::Enum, {"None", "Player", "Enemy", "Player & Enemy"}});
+    f.push_back({"Friction", "Friction", Field::Float, {}, {}, 0.1, 0, 4});
+    std::vector<std::string> pics{""};  // "" = no picture
+    if (auto t = viewer_.levelData().find("Texture"); t != viewer_.levelData().end() && t->is_array())
+        for (const json& e : *t)
+            if (e.is_object() && e.contains("ID") && e["ID"].is_string()) pics.push_back(e["ID"].get<std::string>());
+    f.push_back({"PixelArtID", "Picture", Field::Choice, pics});
+    f.push_back({"Strength", "Strength", Field::Enum, {"Solid", "Weak Brick", "Hard"}});
+    f.push_back({"Action", "Tile set", Field::Enum, {"-", "Import TileSet...", "Clear tile overrides"}});
+    return f;
+}
+
+void Editor::openCustomBlocks() {
+    if (viewer_.stage() != 0) switchStage(0);  // the blocks and the tile set belong to the main stage, like pixel art
+    cbView_ = customedit::viewOf(viewer_.levelData(), 0);
+    cbFocus_ = 0;
+    mode_ = Mode::CustomBlocks;
+}
+
+void Editor::customBlockChanged(const std::string& key) {
+    json& raw = viewer_.levelData();
+    if (key == "Block") { cbView_ = customedit::viewOf(raw, cbView_.value("Block", 0)); return; }
+    if (key == "Action") {
+        const int a = cbView_.value("Action", 0);
+        cbView_["Action"] = 0;
+        if (a == 1) importTileSetFromFile();
+        else if (a == 2) {
+            pushUndo();
+            customedit::clearOverrides(raw);
+            viewer_.objectsChanged();
+            dirty_ = true;
+            toast("Tile overrides cleared");
+        }
+        return;
+    }
+    pushUndo();
+    customedit::applyView(raw, cbView_);
+    viewer_.objectsChanged();  // the play rules and pictures are re-read (LevelViewer::spawnBatch2 -> CustomBlocks::load)
+    dirty_ = true;
+}
+
+// Import TileSet: a PNG in the theme sheet's 16-wide layout; the cells that change a tile become overrides (CustomBlocksEdit.h).
+void Editor::importTileSetFromFile() {
+    const std::string path = openFileDialog("Import TileSet", std::string("PNG images (*.png)") + '\0' + "*.png" + '\0' + '\0');
+    if (path.empty()) return;
+    auto loadRgba = [](const std::string& p, PixelArtImage& out) {
+        SDL_Surface* raw = IMG_Load(p.c_str());
+        if (!raw) return false;
+        SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+        SDL_FreeSurface(raw);
+        if (!s) return false;
+        out.width = s->w;
+        out.height = s->h;
+        out.rgba.resize(static_cast<size_t>(s->w) * s->h * 4);
+        for (int y = 0; y < s->h; ++y)
+            std::memcpy(&out.rgba[static_cast<size_t>(y) * s->w * 4], static_cast<const uint8_t*>(s->pixels) + y * s->pitch, static_cast<size_t>(s->w) * 4);
+        SDL_FreeSurface(s);
+        return true;
+    };
+    PixelArtImage sheet, theme;
+    if (!loadRgba(path, sheet)) { toast("Could not read that picture"); return; }
+    if (TextureCache* tc = viewer_.textures()) loadRgba(tc->pathOf(viewer_.tileImageName()), theme);
+    auto sameAsTheme = [&theme](int id, const PixelArtImage& cell) {
+        const int sx = (id % 16) * 16, sy = (id / 16) * 16;
+        if (theme.rgba.empty() || sx + 16 > theme.width || sy + 16 > theme.height) return false;
+        for (int y = 0; y < 16; ++y)
+            if (std::memcmp(&cell.rgba[static_cast<size_t>(y) * 64], &theme.rgba[(static_cast<size_t>(sy + y) * theme.width + sx) * 4], 64) != 0)
+                return false;
+        return true;
+    };
+    pushUndo();
+    const int n = customedit::importTileSet(viewer_.levelData(), sheet, sameAsTheme);
+    viewer_.objectsChanged();
+    dirty_ = true;
+    toast("Tile set imported: " + std::to_string(n) + " tile" + (n == 1 ? "" : "s") + " replaced");
+}
+
 // The character's head (profile::characterFace: the top 16 px of frame 0 of <Name>Small, as the avatar picker), made once.
 SDL_Texture* Editor::characterHead(const std::string& name) {
     if (auto it = charHeads_.find(name); it != charHeads_.end()) return it->second;
@@ -2316,6 +2410,14 @@ void Editor::handleEvent(const SDL_Event& event) {
             if (e.type == SDL_MOUSEBUTTONDOWN && !settingsRect().contains(e.button.x, e.button.y)) { mode_ = Mode::Edit; return; }
             handlePanelEvent(e, settingsFields(), viewer_.levelData(), settingsFocus_, settingsRect(),
                              [this](const std::string& k) { settingsChanged(k); });
+            return;
+        }
+
+        case Mode::CustomBlocks: {  // the Custom blocks panel (same field panel as Stage settings)
+            if (e.type == SDL_KEYDOWN && key == SDLK_ESCAPE) { mode_ = Mode::Edit; return; }
+            if (e.type == SDL_MOUSEBUTTONDOWN && !settingsRect().contains(e.button.x, e.button.y)) { mode_ = Mode::Edit; return; }
+            handlePanelEvent(e, customBlockFields(), cbView_, cbFocus_, settingsRect(),
+                             [this](const std::string& k) { customBlockChanged(k); });
             return;
         }
 
@@ -3592,6 +3694,7 @@ void Editor::drawUi() {
         case Mode::ObjectList: drawObjectList(); break;
         case Mode::Costume: if (modern()) drawCostumeKit(); else drawCostumePicker(); break;
         case Mode::Manage: drawManage(); break;
+        case Mode::CustomBlocks: drawPanel("Custom blocks", customBlockFields(), cbView_, cbFocus_, settingsRect()); break;
         case Mode::PixelArt: drawPixelArt(); break;
         case Mode::EnemyTemplate: drawEnemyTemplate(); break;
         case Mode::Music: musicPicker_.draw(r_, skin_); break;
