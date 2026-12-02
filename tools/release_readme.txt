@@ -17,6 +17,14 @@ Credits
 - Super Mario Bros. and its characters belong to Nintendo. This is a free,
   non-commercial fan project. Don't sell it.
 
+Guest characters & costumes
+- Yumetaro, from Gimmick! (c) Sunsoft.
+- Hotel Mario, from Hotel Mario (c) Philips Interactive Media / Fantasy Factory;
+  Mario (c) Nintendo.
+- The Noob, a Roblox-style character; Roblox (c) Roblox Corporation.
+- Tomataro, from Paintra by Anthony (AntonRetro).
+All trademarks belong to their respective owners; this is a non-commercial fan project.
+
 Files
 -----
 MultiverseRevival-{TAG}-Windows.zip   Windows 10/11, 64-bit (the exe with the game data inside, plus

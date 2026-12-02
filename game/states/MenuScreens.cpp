@@ -1001,9 +1001,18 @@ CreditsScreen::CreditsScreen() {
     add(K::Note, "Mario Multiverse by neoarc.");
     add(K::Note, "Not affiliated with or endorsed by Nintendo.");
     add(K::Gap);
-    add(K::Heading, "Costumes");
-    add(K::Name, "Hotel Mario (Philips / Fantasy Factory, 1994)");
-    add(K::Note, "A celebration of Mario");
+    // The owners of the non-Nintendo characters our own costumes are based on (Anthony, 2026-12-02).
+    add(K::Heading, "Guest characters & costumes");
+    add(K::Label, "Yumetaro");
+    add(K::Name, "from Gimmick! (c) Sunsoft");
+    add(K::Label, "Hotel Mario");
+    add(K::Name, "from Hotel Mario (c) Philips Interactive Media / Fantasy Factory");
+    add(K::Note, "Mario (c) Nintendo");
+    add(K::Label, "The Noob");
+    add(K::Name, "a Roblox-style character, Roblox (c) Roblox Corporation");
+    add(K::Label, "Tomataro");
+    add(K::Name, "from Paintra by AntonRetro");
+    add(K::Note, "All trademarks belong to their respective owners; this is a non-commercial fan project.");
     // Music library credits (ours): each Music/<Game>/credits.json (hack authors, song porters).
     const auto music = musiclib::creditsScreenLines();
     if (!music.empty()) add(K::Gap);
