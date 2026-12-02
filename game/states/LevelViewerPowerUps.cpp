@@ -123,7 +123,9 @@ void LevelViewer::freezeEnemies(int ticks) {
 //    (vtable 0x394; Raccoon / Tanooki here [I]) and the meter is 70+; its entry sets vy = -3.0 (l.349468).
 //  - flight tick (FUN_005dd420): the first 13 ticks the meter is topped up each tick; after that, while not falling, on 2 of
 //    every 3 ticks (meter < 61) or 5 of 6 (61+), so with the -1 a tick it runs down; at 0 he drops (state 9). From tick 13 the
-//    fall is capped at 2.0 while the meter lasts (vfunc 0x138(0.25, 2.0)); the 0.1 / 0.25 gravity itself is not modelled (ours).
+//    fall is capped at 2.0 while the meter lasts (vfunc 0x138(0.25, 2.0)). The state's own gravity: 0.1 a tick (fall cap 4.0)
+//    for the first 12 ticks, then 0.25 (cap 2.0) (FUN_005072e0, the same state 0x58 tick read for Yoshi's flutter [C]); here
+//    it replaces the normal gravity Player::tick used, through flyVy_.
 //  - a fresh Jump in flight flaps (case 0x58 again, l.349473): vy -1.5 unless already rising at 4.0+, never down after a
 //    flap (-1.5), "TailAttack". The decomp prints the step as vy - (-1.5); read as an upward flap [I].
 //  - no faster "P-speed" run: the walk state's run cap never reads the meter [C].
@@ -139,7 +141,8 @@ void LevelViewer::updateFlight() {
         if (wasGround && !grounded && player_.vy() < 0 && input_.jump && player_.pMeter() >= Player::kPMeterFly) {
             flying_ = true;
             flyTicks_ = 0;
-            player_.push(player_.vx(), -3.0f);
+            flyVy_ = -3.0f;
+            player_.push(player_.vx(), flyVy_);
         }
         return;
     }
@@ -147,16 +150,19 @@ void LevelViewer::updateFlight() {
     ++flyTicks_;
     int m = player_.pMeter();
     if (flyTicks_ < 13) ++m;
-    else if (player_.vy() <= 0.0f && flyTicks_ % (m < 61 ? 3 : 6) != 0) ++m;
+    else if (flyVy_ <= 0.0f && flyTicks_ % (m < 61 ? 3 : 6) != 0) ++m;
     player_.setPMeter(m);
     if (m <= 0) { flying_ = false; return; }
-    float vy = player_.vy();
+    if (player_.vy() == 0.0f && flyVy_ < 0.0f) flyVy_ = 0.0f;  // a ceiling stopped the rise
+    const bool early = flyTicks_ <= 12;
+    float vy = std::min(flyVy_ + (early ? 0.1f : 0.25f), early ? 4.0f : 2.0f);
     if (press) {
         if (vy > -4.0f) vy -= 1.5f;
         if (vy > 0.0f) vy = -1.5f;
         playSE("TailAttack");
     }
     if (flyTicks_ >= 13 && vy > 2.0f) vy = 2.0f;
+    flyVy_ = vy;
     if (vy != player_.vy()) player_.push(player_.vx(), vy);
 }
 

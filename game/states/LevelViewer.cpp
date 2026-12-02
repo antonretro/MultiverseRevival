@@ -832,7 +832,9 @@ void LevelViewer::updateItems() {
         it.collect();
         if (it.type() == 2024) { ++keyCoinCur_; ++cc_.keyCoins; }
         if (it.kind() == Item::Kind::Suit || it.kind() == Item::Kind::Mushroom || it.kind() == Item::Kind::FireFlower)
-            stashForItemBox(it.type());  // card ItemBox: what he had goes in the box, before the new item applies
+            // card ItemBox: what he had goes in the box, before the new item applies. An item made from its kind alone has
+            // type 0 (block contents, preview items): its kind's item id stands in (Mushroom 2002, Fire Flower 2004).
+            stashForItemBox(it.type() ? it.type() : it.kind() == Item::Kind::Mushroom ? 2002 : it.kind() == Item::Kind::FireFlower ? 2004 : 0);
         if (it.kind() == Item::Kind::Clock) {  // Clock: enemies stand still (duration ours: 10 s)
             playSE("Clock");                   // name confirmed (Resources/Sound/Clock)
             score_ += 1000;
