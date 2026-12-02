@@ -10,6 +10,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "engine/platform/Screen.h"
 #include "game/physics/TileCollision.h"
 #include "game/objects/Bobomb.h"
 #include "game/objects/CustomEnemy.h"
@@ -793,12 +794,18 @@ static void inGame(const std::vector<std::string>& dirs) {
             CHECK(dropped && nearf(dropped->bottom(), 160.0f), "Crate dropped onto a crate: rests on its top");
         }
 
-        // Camera Boundary (6053, guess): the view cannot go left of the area while Mario is inside it.
+        // Camera Boundary (6053, CameraBoundary scroll lock, GizmosBatch4.h): Direction 1 (Left) keeps the view's left edge at
+        // or right of it; Direction 0 (Right) keeps the view's right edge at or left of it, while Mario is on his side.
         v.newLevel("b3camb");
-        put(v, "EventObject", {{"Type", 6053}, {"X", 300.0}, {"Y", 0.0}, {"Width", 40}, {"Height", 15}});
+        put(v, "EventObject", {{"Type", 6053}, {"X", 300.0}, {"Y", 0.0}, {"Width", 1}, {"Height", 15}, {"Direction", 1}});
+        v.startPlaytest(350, 208);
+        ticks(30);
+        CHECK(v.cameraX() >= 300.0 - 0.01, "Camera Boundary in play (Left): the view's left edge stays at the boundary");
+        v.newLevel("b3camb2");
+        put(v, "EventObject", {{"Type", 6053}, {"X", 600.0}, {"Y", 0.0}, {"Width", 1}, {"Height", 15}, {"Direction", 0}});
         v.startPlaytest(500, 208);
         ticks(30);
-        CHECK(v.cameraX() >= 300.0 - 0.01, "Camera Boundary in play: camera clamped to the area's left edge");
+        CHECK(v.cameraX() + screenLayout().worldW <= 616.0 + 0.01, "Camera Boundary in play (Right): the view's right edge stays at the boundary");
 
         // Yoshi: Mario falls onto him and mounts, Up + Jump gets off (Demo FUN_005e8540 controller option 1 [C]).
         v.newLevel("b3yoshi");
