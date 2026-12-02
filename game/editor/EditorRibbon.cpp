@@ -48,6 +48,7 @@ std::string categoryOf(const std::string& key, bool stage) {
         if (key == "GameTheme" || key == "Theme" || key == "MVRMusic" || key == "RestartBGMMethod") return "Theme";
         if (key == "Environment" || key == "Gravity" || key.rfind("LiquidLayer", 0) == 0) return "Environment";
         if (key == "HideHUD" || key == "InitialLifeCount" || key == "MaxHP") return "Advanced setting";
+        if (key.rfind("MVRCC", 0) == 0) return "Clear condition";  // MM2-style goals (EditorClearCondition.cpp)
         return "Stage";
     }
     if (key.rfind("MVR", 0) == 0) return "Revival";
@@ -94,6 +95,13 @@ const char* tipFor(const std::string& key) {
         {"BGM", "The music that plays inside this area."},
         {"MVRFrozen", "Starts frozen in an ice block (Revival)."},
     };
+    if (key == "MVRCCAdd") return "A goal to meet before the flag clears the level (up to 3, all must be met). Mario Maker 2 style.";
+    if (key.rfind("MVRCC", 0) == 0 && key.size() > 6) {
+        const std::string part = key.substr(6);
+        if (part == "Type") return "What the player must do. None removes this condition.";
+        if (part == "Target") return "How many (or the seconds left on the clock). A warning shows when the level holds fewer.";
+        if (part == "Object") return "Which enemy / power-up form / helmet / vehicle it must be.";
+    }
     auto it = kTips.find(key);
     return it == kTips.end() ? "" : it->second;
 }
@@ -870,6 +878,8 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
                     return true;
                 }
                 apply(f, [&](json& d) {
+                    // The clear condition rows keep their list (virtual keys, EditorClearCondition.cpp).
+                    if (clearCondSet(f.key, d, f.values.empty() ? i : f.values[static_cast<size_t>(i)])) return;
                     if (f.kind == Field::Enum) d[f.key] = f.values.empty() ? i : f.values[static_cast<size_t>(i)];
                     if (f.kind == Field::Enum && f.key == "Layer" && d[f.key] == 0) d.erase("Layer");  // Default is not stored
                     else d[f.key] = f.options[static_cast<size_t>(i)];
@@ -943,7 +953,8 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
                     json& d = o && !stage ? *o : viewer_.levelData();
                     undoWhat_ = "Change " + key;
                     pushUndo();
-                    if (isFloat) d[key] = std::clamp(v, lo, hi);
+                    if (clearCondSet(key, d, static_cast<int>(std::clamp(v, lo, hi)))) {}  // a clear condition's number
+                    else if (isFloat) d[key] = std::clamp(v, lo, hi);
                     else d[key] = static_cast<int>(std::clamp(v, lo, hi));
                     changed(key);
                 });

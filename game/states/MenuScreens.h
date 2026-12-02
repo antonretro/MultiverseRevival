@@ -9,6 +9,7 @@
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Kit.h"
 #include "game/editor/PixelArtEditor.h"
+#include "game/levels/ClearCondition.h"
 #include "game/ui/MenuPane.h"
 #include "game/states/GameConfig.h"
 #include "game/levels/LevelLibrary.h"
@@ -597,6 +598,8 @@ public:
     // All confirmed. Bit i -> card i in bit order (the loop pushes i for bit 1 << i) [C]; the 14th card (SuperJump,
     // Demo 2.1 only) follows the same rule [I].
     void setAbilities(int flags) { abilities_ = flags; }
+    // The level's clear conditions (ours, MM2): a "CLEAR CONDITION" card above the ability cards ("Collect 50 coins!").
+    void setClearConditions(std::vector<clearcond::Condition> list) { clearConds_ = std::move(list); }
     // HD style (hd-ui-art): the character row draws the @2x partners of its sprites smoothly when they exist (StyleCatalog::isHdStyle).
     void setHd(bool on) { hd_ = on; }
     // The four heroes as the playing style draws them (LevelViewer::characterHead) and the texture cache that holds their images;
@@ -636,6 +639,7 @@ private:
     int lives_ = 0;
     bool infinite_ = false;
     int abilities_ = 0;
+    std::vector<clearcond::Condition> clearConds_;
     int frame_ = 0;
 };
 

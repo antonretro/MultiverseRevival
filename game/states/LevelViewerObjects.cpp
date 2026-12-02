@@ -512,6 +512,7 @@ void LevelViewer::collectV78Item(const Item& it) {
             break;
         case Item::Kind::BigCoin:  // 10 / 30 / 50 Coin: BigCoin::vf87 @ 0x0055cbb0 hands its value (0xa / 0x1e / 0x32) to the coin counter
             playSE("Coin");        // sound inferred (no sound call is visible in vf87)
+            cc_.coins += it.coinValue();  // clear conditions: a 10 / 30 / 50 coin counts its value
             for (int i = 0; i < it.coinValue(); ++i) {
                 stats::bump(stats::Coins);
                 if (++coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }

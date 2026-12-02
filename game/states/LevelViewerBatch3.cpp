@@ -812,16 +812,29 @@ void LevelViewer::updateBatch3() {
         break;
     }
 
-    // Goal Boxes (6028) & Magic Orbs (2050).
+    // Goal Boxes (6028) & Magic Orbs (2050). A clear condition not met (ours): the box / orb stays, goalAllowed() buzzes.
+    const bool goalBlocked = !clearConditionsMet();
+    const float goalMw = player_.halfWidth() * 2.0f;
     for (GoalBox& gb : b3_.goalBoxes) {
         gb.tick(static_cast<uint64_t>(tick_));
-        if (gb.checkHit(px, py, player_.halfWidth() * 2.0f, ph)) {
+        if (goalBlocked) {
+            if (!gb.hit() && px + goalMw * 0.5f > gb.x() - 8.0f && px - goalMw * 0.5f < gb.x() + 8.0f && py > gb.y() - 16.0f && py - ph < gb.y())
+                goalAllowed();
+            continue;
+        }
+        if (gb.checkHit(px, py, goalMw, ph)) {
+            goalAllowed();  // met: keeps Mario's state for the STAGE CLEAR rows
             playSE("Goal");
             beginGoalEnd("HitGoalBox", true);
         }
     }
     for (MagicOrb& orb : b3_.magicOrbs) {
-        if (orb.checkCollect(px, py, player_.halfWidth() * 2.0f, ph)) {
+        if (goalBlocked) {
+            if (std::fabs(px - orb.x()) < goalMw * 0.5f + 8.0f && std::fabs((py - ph * 0.5f) - (orb.y() - 8.0f)) < ph * 0.5f + 8.0f) goalAllowed();
+            continue;
+        }
+        if (orb.checkCollect(px, py, goalMw, ph)) {
+            goalAllowed();  // met: keeps Mario's state for the STAGE CLEAR rows
             playSE("Goal");
             // BGM\HitGoalOrb.ogg exists in the Demo 2.1 data only [C: Data/*/Resources/BGM]; a style without it plays the Goal Box jingle [guess].
             beginGoalEnd(Audio::get().bgmPath("HitGoalOrb").empty() ? "HitGoalBox" : "HitGoalOrb", true);

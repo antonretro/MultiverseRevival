@@ -334,6 +334,15 @@ private:
     // --- panels ---
     std::vector<Field> objectFields(const nlohmann::json& o) const;
     std::vector<Field> settingsFields() const;
+    // Stage settings > Clear condition (EditorClearCondition.cpp): the level's MVRClearCondition list as rows with
+    // virtual keys "MVRCC<slot>Type / Target / Object" and "MVRCCAdd"; the value / step / edit hooks take them.
+    void addClearConditionFields(std::vector<Field>& f) const;
+    bool clearCondValue(const Field& f, const nlohmann::json& data, std::string& out) const;
+    bool clearCondStep(const Field& f, nlohmann::json& data, int dir, bool big);
+    bool clearCondSet(const std::string& key, nlohmann::json& data, int value);  // a picked / typed value
+    bool clearCondEdit(const Field& f, nlohmann::json* data, std::function<void(const std::string&)> changed);
+    void clearCondObjects(clearcond::Type t, std::vector<std::string>& labels, std::vector<int>& values) const;
+    int clearCondPlaced(const clearcond::Condition& c) const;  // how many the level can give, -1 = not counted
     int abilityValue(const nlohmann::json& data) const;  // AbilityFlag as shown (settingsFields)
     std::string fieldValue(const Field& f, const nlohmann::json& data) const;
     void stepField(const Field& f, nlohmann::json& data, int dir, bool big);

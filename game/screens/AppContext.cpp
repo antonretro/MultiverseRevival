@@ -520,6 +520,7 @@ void AppContext::showIntro() {
     intro.setHd(StyleCatalog::isHdStyle(viewer.dataDirs(), viewer.styleName()));  // HD style: the character art is smooth (hd-ui-art)
     intro.open(viewer.worldTitle(), viewer.lives(), viewer.infiniteLives(), viewer.level().creator, viewer.character());
     intro.setAbilities(viewer.abilityFlags());  // ability cards along the bottom (GameStateStageIntro FUN_005e6c30)
+    intro.setClearConditions(viewer.clearConditions());  // the clear condition card above them (ours, MM2)
     screen = config.skipStageIntro ? ScreenId::Play : ScreenId::Intro;
     // StageIntro starts with a 40-frame fade in (GameStateTitle.c:293, confirmed).
     if (screen == ScreenId::Intro) fx.start(Fx::FadeIn, 40);
@@ -638,6 +639,12 @@ void AppContext::openStageClear() {
     if (title.empty()) title = fs::path(file).stem().string();
     const std::string back = backLabel();  // where the stage was started from (Anthony)
     stageClear.open(title, ms, viewer.score(), rec, back, !file.empty());
+    {  // the clear conditions' results ("Collect 50 coins   50 / 50"), as Mario was at the goal (ours, MM2)
+        std::vector<mvr::clearui::ResultRow> rows;
+        for (const mvr::clearcond::Condition& c : viewer.clearConditions())
+            rows.push_back(mvr::clearui::resultRow(c, viewer.clearProgress(), viewer.clearGoalLive()));
+        stageClear.setConditionRows(std::move(rows));
+    }
     screen = ScreenId::StageClear;
 }
 
