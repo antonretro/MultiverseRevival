@@ -34,6 +34,10 @@ void Pause::update(const UiInput& in) {
             a.screen = ScreenId::Play;
             a.screenshotQueued = true;
             break;
+        case mvr::PauseMenu::Action::BugReport:  // Report a bug (Shift+F12): close the pause, zip the next (clean) frame + level + log, toast
+            a.screen = ScreenId::Play;
+            a.bugReportQueued = true;
+            break;
         case mvr::PauseMenu::Action::GoToTitle:  // "Back to ...": where the stage was started from (AppContext::leavePlay)
             a.leavePlay();
             break;

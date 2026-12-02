@@ -621,6 +621,7 @@ PauseMenu::PauseMenu() {
     menu_.add("Sound settings");
     menu_.add("Edit level");  // ours (Open in Editor)
     menu_.add("Screenshot");  // ours: F12 for pad / touch players (the Gallery lists them)
+    menu_.add("Report a bug");  // ours (Shift+F12): a BugReport zip to send to AntonRetro (game/screens/BugReport.h)
     menu_.add("Go to Title");
     menu_.layout(kW / 2 - kMenuW / 2, 64, kMenuW, 12, 8);
 }
@@ -674,6 +675,7 @@ PauseMenu::Action PauseMenu::update(const UiInput& input) {
     case kSoundSettings: return Action::SoundSettings;
     case kEditLevel: return Action::EditLevel;
     case kScreenshot: return Action::Screenshot;
+    case kBugReport: return Action::BugReport;
     case kGoToTitle: return Action::GoToTitle;
     default: return Action::None;
     }
@@ -683,7 +685,7 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
     const kit::Canvas cv = chrome_.start(r, skin);
     const kit::Look& L = kit::look();
     const bool pixel = cv.pixel;
-    static const kit::Icon kIcons[kItemCount] = {kit::Icon::Play, kit::Icon::Reset, kit::Icon::Skull, kit::Icon::Sound, kit::Icon::Pencil, kit::Icon::Picture, kit::Icon::Home};
+    static const kit::Icon kIcons[kItemCount] = {kit::Icon::Play, kit::Icon::Reset, kit::Icon::Skull, kit::Icon::Sound, kit::Icon::Pencil, kit::Icon::Picture, kit::Icon::Warning, kit::Icon::Home};
     pane::Btn kBtns[kItemCount];  // labels from the menu (the last one follows where the stage came from: setBackLabel)
     for (int i = 0; i < kItemCount; ++i) kBtns[i] = {menu_.items[static_cast<size_t>(i)].label, kIcons[i], false};
     if (kBtns[kGoToTitle].label != "Go to Title") kBtns[kGoToTitle].icon = kit::Icon::Back;
@@ -693,6 +695,7 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
                        : menu_.focus() == kGiveUp ? "Continue from CheckPoint"
                        : menu_.focus() == kEditLevel ? (editCopy_ ? "Opens a copy in My Levels" : "Opens this level in the editor")
                        : menu_.focus() == kScreenshot ? "Saves the game picture to the Gallery"
+                       : menu_.focus() == kBugReport ? "Saves a report file to send to AntonRetro (Shift+F12)"
                                                      : "";
     const float pad = pixel ? 6.0f : 10.0f, bh = pane::buttonH(), gap = pixel ? 3.0f : 4.0f;
     const float headH = pixel ? 18.0f : 20.0f, hintH = kit::lineH(pane::kSmall) + (pixel ? 4.0f : 6.0f);
