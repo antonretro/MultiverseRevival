@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Yellow Toad in the Peach slot, for styles with no real Peach art (the NSMBWii / NSMBU 4th player). The style's own REAL Toad sheets
-are copied as Peach<Form> with the saturated red and blue (cap, spots, vest) turned yellow; white, skin and browns stay.
+are copied as Peach<Form> with ONLY the blue turned yellow (Anthony: just the blue); red, white, skin and browns stay.
 Styles that already have a Peach sheet (real art) are left alone. Derived art: data folders only, never git. --log lists created files.
   python tools/make_yellow_toad.py --data "<Data/Classic 2019>" [--data ...] --log made.txt [--dry-run]
 """
@@ -15,7 +15,7 @@ def yellow(img):
             r, g, b, a = px[x, y]
             if a == 0: continue
             h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
-            if s > 0.35 and (h < 0.05 or h > 0.9 or 0.5 < h < 0.72):  # red or blue
+            if s > 0.3 and 0.5 < h < 0.72:  # only the blue (cap / vest): the red spots, white, skin and browns stay
                 nr, ng, nb = colorsys.hsv_to_rgb(0.15, min(1.0, 0.85 + 0.0 * s), min(1.0, v * 1.05 + 0.1))
                 px[x, y] = (round(nr * 255), round(ng * 255), round(nb * 255), a)
     return img
