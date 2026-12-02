@@ -13,19 +13,19 @@ Compared against: Demo 2.1 (`recovery/export/MarioDemo21`), v7.8 (`recovery/expo
 
 ## Missing for 1.0 (sorted by how visible each is to a player)
 
-0. **Angry Sun 3061 (missing, first on the list at Anthony's request).** Palette id 3061 is named in the demo editor but has no class or factory case; props (sprites 196-197, CanRespawn, CirclingCount/Radius, DelayAfterDive/BeforeDive, DiveDepth, DiveDuration, DelayUntilFirstDive, StartFromLeft, StartMovement) are in `docs/parity_beta5.md` section 6 (F42). Revival has only avatar icon 196 [C] (`grep 3061` in `game/`: no palette or object). Also in 7.6 as "pending".
+0. **[DONE, ship 61, objects-b2] Angry Sun 3061 (was missing, first on the list at Anthony's request).** Palette id 3061 is named in the demo editor but has no class or factory case; props (sprites 196-197, CanRespawn, CirclingCount/Radius, DelayAfterDive/BeforeDive, DiveDepth, DiveDuration, DelayUntilFirstDive, StartFromLeft, StartMovement) are in `docs/parity_beta5.md` section 6 (F42). Revival has only avatar icon 196 [C] (`grep 3061` in `game/`: no palette or object). Also in 7.6 as "pending".
 1. **Lift riders are not carried.** Enemies and items on a lift fall off. Lifts are in 268 levels. [I] `game/objects/Lift.h`
 2. **Lift types 10-14 stand still** (5 of 15). Editor names them "Fall (after once)", "D->U", "R->L", "U->D", "L->R". [C] `Editor.cpp:76-79`, `Lift.h` default branch.
 3. **`BackgroundTheme` level key is never read.** About 85 v5.22, 80 v7.8, 1 demo level set it. Effect in play still unknown. [C] `LevelViewer.cpp:1574` reads only `BackgroundColor`.
-4. **Cannon ignores Chance, FireType and Ignited** (32 levels). [C] `LevelViewerBatch3.cpp:257`.
-5. **Object Generator ignores Range** (29 levels). [C] `LevelViewerBatch3.cpp:218-230`.
-6. **Conveyor Belt ignores Design** (20 levels). [C] `LevelViewerBatch3.cpp:254`.
+4. **[IN PROGRESS: contact-fixes session] Cannon ignores Chance, FireType and Ignited** (32 levels). [C] `LevelViewerBatch3.cpp:257`.
+5. **[IN PROGRESS: contact-fixes session] Object Generator ignores Range** (29 levels). [C] `LevelViewerBatch3.cpp:218-230`.
+6. **[IN PROGRESS: contact-fixes session] Conveyor Belt ignores Design** (20 levels). [C] `LevelViewerBatch3.cpp:254`.
 7. **Yoshi (23 levels):** mounted Yoshi does not raise Mario; colours have no art and no original colour abilities; the Yoshi egg never hatches Yoshi (`LevelViewerFinal.cpp:45-56`); Fire Mario fires and the tongue on one press. Mount trigger and tongue length are guesses. [C] `docs/parity_beta5.md` section 2.
 8. **Enemy fidelity:** Bowser Jr. (11 levels), Boo (10), Boom Boom (8), Goombrat (8), Monty Mole (7), Magikoopa (7) still carry guessed numbers. Rex, Eerie and Rugby Ball cannot be checked with the current decomp. [C] `docs/parity_beta5.md` section 3.
 9. **Goomba Shoe (10 levels):** riding rules are guesses; `ShoeType`, `Winged`, `PowerUp` keys ignored. [C] `LevelViewerBatch3.cpp:171-186`.
 10. **Luigi and Toad play like Mario.** Luigi slides about 3x longer (decel 0.025 vs 0.075) and jumps about 15 px higher (-4.5); Toad walks 1.75 (Revival 1.5), runs 3.15 / 3.75, jumps -3.5, hitbox 24 (duck) vs 31. [C] `docs/parity_beta5.md` section 1.
 11. **Donut, flip, ice, P, on/off blocks are solid only.** `DonutLiftState` and `FlipBlockState` are declared but unused. [C] `TileCollision.cpp:15-17`, `docs/AUDIT.md:30`.
-12. **Burner ignores Action and Bullet** (8 levels). [C] `GizmosBatch4.h:39-44`.
+12. **[IN PROGRESS: contact-fixes session] Burner ignores Action and Bullet** (8 levels). [C] `GizmosBatch4.h:39-44`.
 13. **Level `EntranceType`** not read (8-9 levels per set). **Sky stages** (`SkyStageName`, sky enter, sky intro) not built (about 5 levels per set). [C] `docs/parity_beta5.md` section 5.
 14. **`HideHUD` and `InitialLifeCount` are editable but never read** by `LevelViewer` (`lives_` is hard-coded to 3). [C] `Editor.cpp:1162-1163`, F12/F13 in section 6.
 15. **Ability flags picker (F36) and per-stage Playable Characters picker (F37)** not built; only bit `0x1000` is checked. [C] `LevelViewerObjects.cpp:70`.
@@ -59,10 +59,10 @@ Compared against: Demo 2.1 (`recovery/export/MarioDemo21`), v7.8 (`recovery/expo
 | Lift types 10-14 | Missing | [C] see Missing #2 | `game/objects/Lift.h` |
 | Lift riders (enemies and items) | Missing | [I] see Missing #1 | `game/objects/Lift.h` |
 | Sky Lift 6010 | Done | [C] SkyBridge.c keys Length, Design | `game/objects/Lift.h` |
-| Cannon 6024 | Partial | [C] Missing #4 | `game/states/LevelViewerBatch3.cpp:257` |
-| Conveyor Belt 6030 | Partial | [C] Missing #6 | `LevelViewerBatch3.cpp:254` |
-| Burner 6033 | Partial | [C] Missing #12 | `GizmosBatch4.h:39-44` |
-| Object Generator 6035 | Partial | [C] Missing #5 | `LevelViewerBatch3.cpp:218` |
+| Cannon 6024 | In progress | [C] Missing #4 (contact-fixes) | `game/states/LevelViewerBatch3.cpp:257` |
+| Conveyor Belt 6030 | In progress | [C] Missing #6 (contact-fixes) | `LevelViewerBatch3.cpp:254` |
+| Burner 6033 | In progress | [C] Missing #12 (contact-fixes) | `GizmosBatch4.h:39-44` |
+| Object Generator 6035 | In progress | [C] Missing #5 (contact-fixes) | `LevelViewerBatch3.cpp:218` |
 | Enemy Generator 6012 | Done (loads from levels) | [C] not in palette of either original build | `game/objects/EnemyGenerator.h` |
 | NPC 6032 | Done | [C] 40 / 40 / 20 levels | `game/states/LevelViewerBatch3.cpp` |
 | Message / Speech / NPC talk states | Done | [C] GameStateSpeech, NPC (parity_demo21 section A) | `game/objects/SpeechPoint.cpp` |
@@ -138,7 +138,7 @@ Compared against: Demo 2.1 (`recovery/export/MarioDemo21`), v7.8 (`recovery/expo
 | Encrypted maps (8 renamed 7.8 levels, same key as ThemeSettings) | Done [U] | [C] v78_findings; Codec decodes | `engine/assets/Codec.cpp` |
 | Keys: Gravity, MaxHP, LiquidLayer, Environment (1, 6), AutoScroll 1-13 | Done | [C] parity_beta5 "Covered" | `game/states/LevelViewer.cpp`, `StageCamera.h` |
 | AutoScroll modes 14, 15 | Partial | [I] speed 0; 0 levels use them | `game/states/StageCamera.h:71-73` |
-| `AutoScrollX/YSpeed` in editor | Missing | [C] F29 | `game/editor/Editor.cpp` settings |
+| `AutoScrollX/YSpeed` in editor | Done (ship 61, objects-b2) | [C] rows show when AutoScroll = 13; 14 Dynamic matches the original (no-op in Demo 2.1, FUN_00587a80) | `game/editor/Editor.cpp` settings |
 | `BackgroundTheme` | Missing | [C] Missing #3 | — |
 | `InitialX` / `InitialY` (7.8, 2 levels) | Missing | [C] parity_beta5 section 5 | — |
 | `InitialShape` (7.8 `GameStateShapeChange`) | Missing | [C] no shipped level sets a real shape | — |
@@ -182,7 +182,7 @@ Dialogs and ribbon: full row list in `docs/demo21_parity.md` sections I and J (3
 | Live Text Editor (410), Edit Text (400) | Partial | [C] F40 aliases and symbol grid missing | `game/editor/Editor.cpp:1256` |
 | Supported type management (406) | Partial | [I] | `game/states/LevelViewer.h:196` |
 | Ability flags picker (331) | Missing | [C] F36 | — |
-| Custom Blocks v0.1 and TileSet import (F39) | Missing | [C] devlog section 6 | — |
+| Custom Blocks v0.1 and TileSet import (F39) | Done (ship 61, objects-b3 / p2 / p3) | [C] devlog section 6 | — |
 | Auto-save | Partial | [C] silent `.AutoSave` every 60 s; no recovery screen | `game/editor/Editor.cpp:39` |
 | Backup / restore (7.8 strings) | Missing | [C] 7.8 "Backup map", "Restore failed" | — |
 | Copy between levels; Copy from Slot | Missing | [C] docs/editor.md | — |
@@ -277,10 +277,10 @@ Anthony ruled (QUEUE.md 2d): **all 43 open changelog items are 1.0; none is Afte
 | F36 Ability flags picker (checkboxes, presets) | Missing | [C] only HP bit 0x1000 read; no picker | `game/states/LevelViewerObjects.cpp:70` |
 | F37 Per-stage playable characters picker | Missing | [C] global 4-character select only | `game/player/Character.h:15` |
 | F38 Custom Enemy WeaponPosition and 9 Baseball | Partial | [C] 7 conditions, Weapon, Chance, Interval work | `game/objects/CustomEnemy.h:45-125` |
-| F39 Custom Blocks 900-907 and TileSet import / tile sprite overrides | Missing | [C] no code | — |
+| F39 Custom Blocks 900-907 and TileSet import / tile sprite overrides | Done (ship 61, objects-b3 / p2 / p3) | [C] no code before ship 61 | — |
 | F40 Live Text Editor aliases and symbol picker | Partial | [C] F2 live text exists | `game/editor/Editor.cpp:1260` |
 | F41 Editor dark mode; Show and Lock per layer | Partial | [C] lock for semi solids, liquids, pixel arts missing | `game/editor/EditorDock.cpp:55` |
-| F42 Angry Sun 3061 with swoop / circling config | Missing | [C] see item 0 | — |
+| F42 Angry Sun 3061 with swoop / circling config | Done (ship 61, objects-b2) | [C] see item 0 | — |
 | F43 Resource Committer tool | Dropped-on-purpose | [C] changelog_gaps says out of scope for 1.0; **conflicts with QUEUE 2d ("all 43 are 1.0") — needs Anthony's ruling** | — |
 | F44 Pixel-shader effects (super jump charge, SuperStar) | Missing | [C] check star flash path first | — |
 | F45 Property description footer | Missing | [C] hover tooltips only | `game/editor/EditorDock.cpp:894` |
@@ -334,7 +334,7 @@ All rows here are named in the demo editor with no code, unless marked otherwise
 | Enemy 3055 Sumo Bro | Missing | [C] 0 hits | — |
 | Enemy 3057 Spike | Missing | [C] | — |
 | Enemy 3058 Spike Ball | Missing | [C] 0 hits | — |
-| Enemy 3061 Angry Sun | Missing | [C] item 0 at top | — |
+| Enemy 3061 Angry Sun | Done (ship 61, objects-b2) | [C] item 0 at top | — |
 | Enemy 3062 Blue Koopa, 3063 Yellow Koopa | Missing | [C] 0 hits | — |
 | Enemy 3065 Mecha Koopa | Missing | [C] 0 hits | — |
 | Enemy 3066 Fire Snake, 3067 Object Holder | Missing | [C] 0 hits | — |
@@ -470,7 +470,7 @@ Source: one read-only fetch of the page; it runs through 9.7 and reads complete.
 | 7.6 BGM Area | Done | [C] | `game/objects/BgmArea.cpp` |
 | 7.6 Poison and Rotten Mushroom, Rotten + Wing | Done | [C] Poison/Rotten items; Rotten + Wing Partial | `game/objects/Item.cpp:35-36` |
 | 7.6 Magic Ball (pending) | Partial [U] | [I] Magic Orb exists | `game/objects/GizmosBatch4.h:171` |
-| 7.6 Angry Sun (pending) | Missing | [C] item 0 | — |
+| 7.6 Angry Sun (pending) | Done (ship 61, objects-b2) | [C] item 0 | — |
 | 7.7 Challenge Mode | Partial | [C] screen exists; leaderboard missing | `game/screens/Challenge.cpp` |
 | 7.8 Aspect ratio, borderless, fullscreen | Done | [C] keys | `game/states/GameConfig.cpp` |
 | 7.8 Sprite load mode, WindowPlacement | Missing | [C] | — |
@@ -519,7 +519,7 @@ Source: one read-only fetch of the page; it runs through 9.7 and reads complete.
 | 8.3 Performance improvement | Partial [U] | [I] | — |
 | 9.0 GameTheme separation (core and default theme updated separately) | Missing | [C] no separation | — |
 | 9.0 GameTheme Gallery, re-download removed themes | Partial | [C] RoadmapHub gallery; re-download missing | `game/states/RoadmapHub.cpp` |
-| 9.1 Tile customisation (PixelArtBlock, CustomBlock) | Missing | [C] F39 | — |
+| 9.1 Tile customisation (PixelArtBlock, CustomBlock) | Done (ship 61, objects-b3 / p2 / p3) | [C] F39 | — |
 | 9.2 Movable background objects | Missing | [C] 1 name hit only | `game/render/Backdrop.cpp` |
 | 9.3 CustomEnemy SFX | Partial [U] | [I] | `game/objects/CustomEnemy.h` |
 | 9.4 SuperBall, TurnAround, BG IsFront | Missing | [C] 0 hits | — |
