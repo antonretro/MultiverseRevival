@@ -237,6 +237,7 @@ void LevelViewer::setupLevel() {
     spriteDirs_.clear();
     styleSpriteDirs_.clear();
     enemySheets_.clear();
+    siblingEnemyTex_.clear();
     sharedSheets_.clear();
     for (const std::string& st : {style, base})
         if (!st.empty())
@@ -3023,6 +3024,34 @@ const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
                 es.tex = textures_->get(img.empty() ? es.sheet.image : img);
             } catch (const std::exception& ex) { SDL_Log("%s.sprite: %s", key, ex.what()); }
             break;
+        }
+        // A NSMB-family style without this E_ sheet (NSMBR has 2 of the ~40, NSMB / NSMBU / NSMBWii lack a few) borrows
+        // the sibling HD style's, NSMBU > NSMBWii > NSMBR > NSMB, before the shared 8-bit Enemy.sprite frame (Anthony,
+        // rows 27-28: the Bros were low-res pixel art). Ours.
+        if (es.sheet.frames.empty()) {
+            static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
+            const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
+            const bool hd = std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) != std::end(kHd);
+            for (size_t si = 0; hd && si < std::size(kHd) && es.sheet.frames.empty(); ++si) {
+                if (style == kHd[si]) continue;
+                for (const std::string& root : dataDirs_) {
+                    const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / kHd[si] / "Sprite";
+                    if (!vfs::exists(dir / (std::string(key) + ".sprite"))) continue;
+                    try {
+                        SpriteSheet sheet = loadSprite(dir.string(), key);
+                        auto cache = std::make_unique<TextureCache>(renderer_);
+                        cache->setSearchPaths({dir.string()});
+                        const std::string img = cache->findThemed(key, theme_.suffixes("Enemy"), sheet.image, "_").image;
+                        SDL_Texture* tex = cache->get(img.empty() ? sheet.image : img);
+                        if (tex && !sheet.frames.empty()) {
+                            es.sheet = std::move(sheet);
+                            es.tex = tex;
+                            siblingEnemyTex_.push_back(std::move(cache));
+                        }
+                    } catch (const std::exception& ex) { SDL_Log("%s.sprite: %s", key, ex.what()); }
+                    if (!es.sheet.frames.empty()) break;
+                }
+            }
         }
         it = enemySheets_.emplace(type, std::move(es)).first;
     }
