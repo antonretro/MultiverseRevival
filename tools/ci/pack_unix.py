@@ -3,11 +3,12 @@
   linux: MultiverseRevival-<tag>-Linux.tar.gz  = one-file MultiverseRevival (program + pack, like the Windows exe, mode 755)
                                                  + add-on paks + README.txt
   macos: MultiverseRevival-<tag>-macOS.zip     = the CI's MultiverseRevival.app with MultiverseRevival.pak and the add-on
-                                                 paks in Contents/MacOS (next to the program: engine/platform/Vfs.cpp)
+                                                 paks in Contents/Resources (SDL's base folder: engine/platform/Vfs.cpp)
                                                  + README.txt. The CI's zip entries are kept as they are (Unix modes).
 
   python -I tools/ci/pack_unix.py --kind linux|macos --ci <ci archive> --play <play folder> --ours data/ours
-         --out <file> [--addon Data/Wonder ...] [--readme README.txt]
+         --out <file> [--addon Data/Wonder ...] [--no-addon-paks] [--readme README.txt]
+  --addon folders always stay out of the main pack; --no-addon-paks only skips making their own paks (like make_release.ps1).
 """
 import argparse
 import os
@@ -46,6 +47,7 @@ def main():
     ap.add_argument("--ours")
     ap.add_argument("--out", required=True)
     ap.add_argument("--addon", action="append", default=[])
+    ap.add_argument("--no-addon-paks", action="store_true")
     ap.add_argument("--readme")
     a = ap.parse_args()
     if os.path.exists(a.out):
@@ -55,7 +57,7 @@ def main():
         empty = os.path.join(tmp, "empty.bin")
         open(empty, "wb").close()
         addon_paks = []
-        for f in addons:
+        for f in ([] if a.no_addon_paks else addons):
             p = os.path.join(tmp, "MultiverseRevival.%s.pak" % f.rstrip("/").split("/")[-1])
             pack(empty, a.play, None, p, only=f)
             addon_paks.append(p)
@@ -78,7 +80,7 @@ def main():
                 for info in src.infolist():  # copied entry by entry: keeps the program's exec bit
                     dst.writestr(info, src.read(info), compress_type=zipfile.ZIP_DEFLATED)
                 for p in [main_pak] + addon_paks:
-                    dst.write(p, "MultiverseRevival.app/Contents/MacOS/" + os.path.basename(p), zipfile.ZIP_STORED)
+                    dst.write(p, "MultiverseRevival.app/Contents/Resources/" + os.path.basename(p), zipfile.ZIP_STORED)
                 if a.readme:
                     dst.write(a.readme, "README.txt", zipfile.ZIP_DEFLATED)
     print("%s: %s (%d MB)" % (a.kind, a.out, os.path.getsize(a.out) // (1 << 20)))

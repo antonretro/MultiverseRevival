@@ -61,7 +61,8 @@ Remove-Item (Join-Path $root 'stage') -Recurse -Force -ErrorAction SilentlyConti
 # 3. Linux / macOS (same names as make_release.ps1: MultiverseRevival-<1.0-Beta5>-<Platform>).
 $ver = ([regex]'MVR_VERSION "([^"]+)"').Match((Get-Content "$repoDir\app\Version.h" -Raw)).Groups[1].Value
 $tag = ($ver -replace 'Beta (\d+)', 'Beta$1') -replace ' ', '-'
-$addonArgs = if ($NoAddonPaks) { @() } else { @('--addon', 'Data/Wonder') }
+# Add-on folders always stay out of the main data; -NoAddonPaks only leaves their own paks out (as in make_release.ps1).
+$addonArgs = @('--addon', 'Data/Wonder') + $(if ($NoAddonPaks) { @('--no-addon-paks') } else { @() })
 $readmeArgs = if (Test-Path "$root\README.txt") { @('--readme', "$root\README.txt") } else { @() }
 if (& $has 'linux') {
     python -I "$PSScriptRoot\ci\pack_unix.py" --kind linux --ci "$ci\linux\MultiverseRevival-linux-x86_64.tar.gz" --play $PlayFolder `

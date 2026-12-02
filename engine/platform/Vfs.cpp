@@ -142,7 +142,7 @@ fs::path exePath() {
     const DWORD n = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(std::size(buf)));
     return n ? fs::path(std::wstring(buf, n)) : fs::path();
 #elif defined(__APPLE__)
-    // The .app's Contents/MacOS/MultiverseRevival: the pak goes next to it (tools/package_from_ci.ps1).
+    // The .app's Contents/MacOS/MultiverseRevival (its paks are in Contents/Resources: mountSelf).
     char buf[4096];
     uint32_t size = sizeof(buf);
     if (_NSGetExecutablePath(buf, &size) != 0) return fs::path();
@@ -359,7 +359,15 @@ bool mountSelf() {
     // mountAddons() (as the 3DS, Wii U and Wii branches do).
     const fs::path exe = exePath();
     if (exe.empty()) return false;
+#ifdef __APPLE__
+    // .app bundle: the paks sit in Contents/Resources, the folder baseDir() (SDL_GetBasePath) gives the game's lookups,
+    // so the mount base and the lookup base agree (tools/ci/pack_unix.py).
+    fs::path dir = fs::path(baseDir());
+    if (!dir.has_filename()) dir = dir.parent_path();  // SDL_GetBasePath ends in '/'
+    if (dir.empty()) return false;
+#else
     const fs::path dir = exe.parent_path();
+#endif
     // The one-file build: the pack is appended to this exe. Else the split build (docs/updates.md): a small exe plus its
     // data in MultiverseRevival.pak next to it, so an update that only changes the exe is a ~10 MB download.
     if (!mount(exe, dir)) {
