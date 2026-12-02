@@ -154,6 +154,8 @@ public:
     // the 10 / 7 frame test [C; constants c32814 / c32820 read from the exe]. Never above one tile (16).
     bool crouching() const { return crouching_; }
     static constexpr float kCrouchHeight = 14.0f;
+    // Crouch-slide friction a tick (Demo FUN_005d7be0: 0x3d4ccccd = 0.05, 0x3ccccccd = 0.025 on the other ground) [C].
+    static constexpr float kCrouchFriction = 0.05f, kCrouchFrictionSlippery = 0.025f;
     // Stand-up rule (Demo FUN_005e7940 -> FUN_00561b80, [C]): he leaves the duck once 13 px are free above the duck box.
     // The original then stands with the full box and may overlap the ceiling by up to 5 px; ours clamps the box to the
     // free room instead (collision-safe, "walks out, never stuck"; ours, [I]).
@@ -189,6 +191,8 @@ public:
 private:
     void walk(const PlayerInput& in, bool water);
     void skid();
+    // Crouch state on the ground (Demo FUN_005d7be0 [C]): Left / Right are not read; he only slows down.
+    void crouchSlide();
     void airControl(const PlayerInput& in, bool water);
     void swimControl(const PlayerInput& in);
     void stroke(const PlayerInput& in, bool onBottom);
@@ -220,6 +224,7 @@ private:
     float costumeStand_ = 0, costumeCrouch_ = 0, halfW_ = kHalfWidth, widenedBy_ = 0;
     float rideStand_ = 0, rideCrouch_ = 0;  // Yoshi rider body (setRide)
     bool crouching_ = false;
+    bool crouchByDown_ = false;  // the duck comes from holding Down (crouch state rules apply)
     float standHeight() const {
         if (rideStand_ > 0) return rideStand_;
         const float s = giant_ ? 2.0f : 1.0f;
