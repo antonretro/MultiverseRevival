@@ -587,10 +587,12 @@ static std::string lowerText(std::string s) {
     return s;
 }
 
-// QA's level check (tools/check_levels.ps1): MyLevels/.levelcheck.json, else the script's default output folder.
+// QA's level check (tools/check_levels.ps1 results.json): MyLevels/.levelcheck.json. Dev only: MVR_LEVELCHECK=<results.json>
+// (e.g. C:/mvr_tmp/levelcheck/results.json, the script's default output) is read instead.
 void LevelsHub::loadLevelCheck() {
     checkLoaded_ = true;
-    for (const fs::path p : {fs::path(myDir_) / ".levelcheck.json", fs::path("C:/mvr_tmp/levelcheck/results.json")}) {
+    const char* dev = std::getenv("MVR_LEVELCHECK");
+    for (const fs::path p : {dev && *dev ? fs::path(dev) : fs::path(myDir_) / ".levelcheck.json"}) {
         std::ifstream f(p, std::ios::binary);
         if (!f) continue;
         std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
