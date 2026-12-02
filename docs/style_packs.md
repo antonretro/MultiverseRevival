@@ -123,6 +123,7 @@ for 1.0.
 | `Hud.png` + `Hud.sprite` | The in-level HUD: digits, clock, coin, heads, reserve box, arrows, banners (GAME OVER, TIME UP, STAGE CLEAR, HURRY UP), HP pieces. Same frame numbers as the shared sheet (`docs/ui_assets.md`); a sheet with fewer frames borrows the missing ones from the shared sheet. | confirmed (the original loads a per-style Hud sheet) |
 | `Hud<Suffix>.png` | A per-theme HUD picture. Name the suffix in the theme's `"HudSprite"` (for example `HudUnderground.png`); the sheet's `Hud.sprite` is shared. | confirmed (`HudSprite` is a Demo 2.1 theme key) |
 | ThemeSettings `"HUDTextWidth"` | Pitch of HUD digits and letters in pixels (default 8; NSMB-style 9-10 px digits use 9-10). | confirmed key; the effect is inferred |
+| `Hud@2x.png` (next to `Hud.png`) or ThemeSettings `"MvrHdUi"` | HD art: the HUD pictures are drawn from the @2x sheet at native resolution with smooth (linear) scaling, not pixel-doubled. `"MvrHdUi": true` / `false` overrides the automatic choice (HD when an @2x sheet exists). Pixel-art styles ship no @2x and stay crisp. | ours |
 | ThemeSettings `"HUDHPSectionHeight"` | Height of one heart-row section in HP mode. | confirmed |
 | ThemeSettings `"HideHUD"` | Hides the HUD (stage setting). | confirmed |
 | `UIElement.png` + `UIElement.sprite` | The panels of the pause menu, its confirm box and the stage-clear screen (same 184 frames as the shared `UIElement.sprite`). Menus outside a level keep the shared look. | ours |

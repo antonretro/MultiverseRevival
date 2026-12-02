@@ -70,6 +70,7 @@
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
 #include "game/screens/AppContext.h"
+#include "engine/assets/StyleCatalog.h"
 
 namespace mvr {
 
@@ -195,6 +196,7 @@ void AppContext::render(double alpha) {
     if (kitDemo.active()) kitDemo.draw(r, skin);
     if (statsScreen.active()) {
         mvr::kit::setStyle(args.profileStyle.empty() ? viewer.styleName() : args.profileStyle, 0, config.uiAccent);
+        statsScreen.setHd(mvr::StyleCatalog::isHdStyle(viewer.dataDirs(), args.profileStyle.empty() ? viewer.styleName() : args.profileStyle));  // HD style: smooth art
         if (mvr::Window::hasBottomScreen()) statsScreen.drawTop(r, skin);  // 3DS: the bottom screen is drawn below
         else statsScreen.draw(r, skin);
     }
