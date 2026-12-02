@@ -7,6 +7,13 @@ namespace mvr::screens {
 
 using Fx = AppContext::Fx;
 
+bool Intro::event(SDL_Event& e) {
+    if (e.type != SDL_MOUSEBUTTONDOWN) return false;
+    const MenuPointer p = menuPointer(e);  // menu-area units; + the menu offset = window-UI units (like the Shop)
+    a.intro.pointer(p.mx + mvr::screenLayout().menuX, p.my + mvr::screenLayout().menuY, p.click);
+    return true;
+}
+
 void Intro::update(const UiInput& in) {
     // StageIntro -> Play: 30-frame fade out, then a cut (FUN_004EDBE0, confirmed).
     const mvr::StageIntroCard::Action act = a.intro.update(in);

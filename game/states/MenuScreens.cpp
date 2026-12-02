@@ -31,13 +31,13 @@ constexpr unsigned kHeading = UiColor::TextFocus;  // section headings in lists;
 constexpr unsigned kHint = 0xFFB0B0B0;             // hint lines under menus; placed by eye
 
 // Draws one frame of any sheet at its anchor, like UiSkin::frame does for UIElement.
-void drawSprite(SDL_Renderer* r, TextureCache& tex, const SpriteSheet& sheet, int index, int x, int y, bool hd = false) {
+void drawSprite(SDL_Renderer* r, TextureCache& tex, const SpriteSheet& sheet, int index, int x, int y, bool hd = false, int scale = 1) {
     if (index < 0 || index >= static_cast<int>(sheet.frames.size())) return;
     SDL_Texture* t = tex.get(sheet.image);
     if (!t) return;
     const SpriteFrame& f = sheet.frames[index];
     SDL_Rect src{f.x, f.y, f.w, f.h};
-    SDL_Rect dst{x - static_cast<int>(f.ox), y - static_cast<int>(f.oy), f.w, f.h};
+    SDL_Rect dst{x - static_cast<int>(f.ox) * scale, y - static_cast<int>(f.oy) * scale, f.w * scale, f.h * scale};
     drawUiPicture(r, t, &src, &dst, hd);  // hd: the @2x partner, smooth (hd-ui-art); otherwise the 1x picture, crisp
 }
 
@@ -1288,18 +1288,38 @@ void StageIntroCard::open(std::string worldName, int lives, bool infiniteLives, 
     chosen_.clear();
     frame_ = 0;
     sound_.clear();
+    slidePrev_ = -1;
+    slideDir_ = slideT_ = pendingStep_ = 0;
+    arrowL_ = arrowR_ = HitBox{};
+}
+
+void StageIntroCard::step(int dir) {
+    const int to = std::clamp(selected_ + dir, 0, static_cast<int>(roster_.size()) - 1);
+    if (to == selected_) return;
+    slidePrev_ = selected_;
+    slideDir_ = dir;
+    slideT_ = kSlideFrames;
+    selected_ = to;
+    chosen_ = character::kNames[static_cast<size_t>(roster_[static_cast<size_t>(to)])];
+    sound_ = "MenuTok";
+}
+
+void StageIntroCard::pointer(int uiX, int uiY, bool click) {
+    if (!click || roster_.size() < 2) return;
+    const float k = static_cast<float>(screenLayout().uiScale) / kit::scaleFor(screenLayout().outH);  // window-UI -> kit units
+    const float px = uiX * k, py = uiY * k;
+    if (arrowL_.contains(px, py)) pendingStep_ = -1;
+    else if (arrowR_.contains(px, py)) pendingStep_ = 1;
 }
 
 StageIntroCard::Action StageIntroCard::update(const UiInput& in) {
     sound_.clear();
-    if (in.left || in.right) {  // the character row (ours): Left / Right move the red arrow and pick that character
-        const int to = std::clamp(selected_ + (in.right ? 1 : -1), 0, static_cast<int>(roster_.size()) - 1);
-        if (to != selected_) {
-            selected_ = to;
-            chosen_ = character::kNames[static_cast<size_t>(roster_[static_cast<size_t>(to)])];
-            sound_ = "MenuTok";
-        }
+    if (slideT_ > 0) --slideT_;
+    if (roster_.size() > 1) {  // more than one hero allowed: Left / Right (or a click / tap on an arrow) switch
+        if (in.left || in.right) step(in.right ? 1 : -1);
+        else if (pendingStep_) step(pendingStep_);
     }
+    pendingStep_ = 0;
     if (frame_ < kHoldFrames) ++frame_;
     // A card clicking into place makes a small click (ours; the motion is abilities::cardInsertAnim).
     for (const CardPos& c : cardLayout(abilities_, kW, kH))
@@ -1387,28 +1407,56 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     paintTitle();
 
-    // Character row: the four heroes, the chosen one drawn solid with a red arrow over it.
+    // The hero: only the one being played (see below); rowY is his feet.
     const int rowY = (bandTop + bandBottom) / 2 + 4;
-    constexpr int kPitch = 36;
-    const int nHeads = static_cast<int>(roster_.size());
-    const int pitch = std::min(kPitch, std::max(20, (W - 2 * kMargin) / std::max(1, nHeads)));  // 4 or 5 heads, fitted to the window
-    const int rowX = W / 2 - ((nHeads - 1) * pitch) / 2;
-    for (int i = 0; i < nHeads; ++i) {
-        const int ci = roster_[static_cast<size_t>(i)];
+    // The hero being played, alone and a bit bigger (a whole-number scale: small sheets x2, big / HD ones x1), centred above the lives.
+    // A change slides the new hero in from the side it was picked from while the old one slides out (kSlideFrames).
+    auto heroSheet = [&](int pos, TextureCache*& cache) -> const SpriteSheet& {
+        const int ci = roster_[static_cast<size_t>(std::clamp(pos, 0, static_cast<int>(roster_.size()) - 1))];
         const bool own = headTex_ && !styleHeads_[ci].frames.empty();  // the playing style's own sheet (NSMBU's Mario...)
-        const SpriteSheet& sh = own ? styleHeads_[ci] : heads_[ci].frames.empty() ? character_ : heads_[ci];
-        TextureCache& headCache = own ? *headTex_ : tex;
-        SDL_Texture* t = sh.frames.empty() ? nullptr : headCache.get(sh.image);
-        if (t) SDL_SetTextureAlphaMod(t, i == selected_ ? 255 : 110);
-        drawSprite(r, headCache, sh, 0, rowX + i * pitch, rowY, hd_);
-        if (t) SDL_SetTextureAlphaMod(t, 255);
+        cache = own ? headTex_ : &tex;
+        return own ? styleHeads_[ci] : heads_[ci].frames.empty() ? character_ : heads_[ci];
+    };
+    int heroH = 16, heroW = 12;
+    {
+        TextureCache* cache = nullptr;
+        const SpriteSheet& sh = heroSheet(selected_, cache);
+        if (!sh.frames.empty()) { heroH = sh.frames[0].h; heroW = sh.frames[0].w; }
     }
-    {  // the red arrow (a 7 x 4 pixel triangle) over the chosen hero
-        const int ax = rowX + selected_ * pitch - 3, ay = rowY - 32;
-        SDL_SetRenderDrawColor(r, 0xE6, 0x20, 0x20, 255);
-        for (int row = 0; row < 4; ++row) {
-            const SDL_Rect rc{ax + row, ay + row, 7 - 2 * row, 1};
-            SDL_RenderFillRect(r, &rc);
+    const int heroScale = heroH <= 20 ? 2 : 1;
+    const float slide = slideT_ > 0 ? static_cast<float>(slideT_) / kSlideFrames : 0.0f;  // 1 -> 0
+    const int slideDist = std::max(24, heroW * heroScale + 8);
+    auto drawHero = [&](int pos, int dx, Uint8 alpha) {
+        TextureCache* cache = nullptr;
+        const SpriteSheet& sh = heroSheet(pos, cache);
+        SDL_Texture* t = sh.frames.empty() ? nullptr : cache->get(sh.image);
+        if (t) SDL_SetTextureAlphaMod(t, alpha);
+        drawSprite(r, *cache, sh, 0, W / 2 + dx, rowY, hd_, heroScale);
+        if (t) SDL_SetTextureAlphaMod(t, 255);
+    };
+    if (slideT_ > 0 && slidePrev_ >= 0)
+        drawHero(slidePrev_, static_cast<int>(std::lround(-slideDir_ * slideDist * (1.0f - slide))), static_cast<Uint8>(255 * slide));
+    drawHero(selected_, static_cast<int>(std::lround(slideDir_ * slideDist * slide)), 255);
+    arrowL_ = arrowR_ = HitBox{};
+    if (roster_.size() > 1) {  // more than one hero allowed in this level: < > beside him, with the key / pad words under them
+        const int midY = rowY - heroH * heroScale / 2;
+        const int gap = heroW * heroScale / 2 + 10;
+        const bool pad = PadPrompts::active;
+        const std::string lk = pad ? padButtonLabel(PadButton::DpadLeft, PadPrompts::style) : std::string("Left");
+        const std::string rk = pad ? padButtonLabel(PadButton::DpadRight, PadPrompts::style) : std::string("Right");
+        for (int side = -1; side <= 1; side += 2) {
+            const bool can = side < 0 ? selected_ > 0 : selected_ + 1 < static_cast<int>(roster_.size());
+            const int ax = W / 2 + side * gap;  // the triangle's flat side, pointing outwards
+            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(r, 0xFF, 0xFF, 0xFF, can ? 255 : 90);
+            for (int c = 0; c < 5; ++c) {  // a 5 x 9 triangle
+                const SDL_Rect rc{side < 0 ? ax - c : ax + c, midY - 4 + c, 1, 9 - 2 * c};
+                SDL_RenderFillRect(r, &rc);
+            }
+            kit::text(r, side < 0 ? lk : rk, static_cast<float>(side < 0 ? ax - 2 : ax + 2), static_cast<float>(midY + 7), 7.0f,
+                      can ? 0xFFDDDDDD : 0x80DDDDDD, side < 0 ? kit::Align::Right : kit::Align::Left, kit::Weight::Regular);
+            HitBox& hb = side < 0 ? arrowL_ : arrowR_;  // generous: the arrow and its word (a finger on a phone / 3DS stylus)
+            hb = HitBox{static_cast<float>(side < 0 ? ax - 28 : ax - 2), static_cast<float>(midY - 12), 30.0f, 28.0f};
         }
     }
     // Lives: "x 5", or "x" and an infinity mark.

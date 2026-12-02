@@ -337,6 +337,7 @@ public:
 class Intro : public AppScreen {
 public:
     using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;  // a click / tap on the hero's arrows
     void update(const UiInput& in) override;
     void music() override;
     const MenuScreenBase* menu() override;

@@ -550,6 +550,25 @@ int main(int, char**) {
         CHECK(c.update(press(&UiInput::cancel)) == CreditsScreen::Action::Back, "Back leaves the credits");
     }
     {
+        {  // the hero (Anthony: only the one being played): Left / Right switch only when the level allows more than one
+            StageIntroCard one;
+            one.setRoster({0});
+            one.open("Test", 3, false, {}, "Mario");
+            UiInput right;
+            right.right = true;
+            one.update(right);
+            CHECK(one.selectedCharacter() == 0 && one.takeCharacterChange().empty(), "intro: one hero allowed: Right changes nothing");
+            StageIntroCard four;
+            four.setRoster({0, 1, 2, 3});
+            four.open("Test", 3, false, {}, "Luigi");
+            CHECK(four.selectedCharacter() == 1, "intro: opens on the hero being played");
+            four.update(right);
+            CHECK(four.selectedCharacter() == 2 && four.takeCharacterChange() == "Toad", "intro: Right switches to the next hero");
+            UiInput left;
+            left.left = true;
+            for (int i = 0; i < 5; ++i) four.update(left);
+            CHECK(four.selectedCharacter() == 0 && four.takeCharacterChange() == "Mario", "intro: Left stops at the first hero");
+        }
         {  // the name block: drawable text, wrapped, never numeric-only junk
             using L = std::vector<std::string>;
             CHECK(StageIntroCard::layoutName("Mushroom Forest") == L{"Mushroom Forest"}, "intro: a short name is one line");
