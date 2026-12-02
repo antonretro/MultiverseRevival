@@ -38,7 +38,7 @@ std::vector<Item> catalogue(const std::vector<int>& costumeNumbers) {
         it.kind = Kind::Costume;
         it.costume = n;
         it.name = costume::name(n);
-        it.text = "A Mystery shroom costume made for Multiverse Revival. Once bought it is yours to pick in the editor.";
+        it.text = costume::description(n) + " Once bought, it is yours to pick in the editor.";  // each costume its own line (Anthony)
         it.price = kOursCostumePrice;
         out.push_back(std::move(it));
     }

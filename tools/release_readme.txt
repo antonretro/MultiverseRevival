@@ -13,7 +13,7 @@ Credits
 -------
 - Mario Multiverse, its levels and its game data: neoarc.
   This is the new official version of Mario Multiverse.
-- Rebuilt by Anthony (AntonRetro).
+- Rebuilt by AntonRetro.
 - Super Mario Bros. and its characters belong to Nintendo. This is a free,
   non-commercial fan project. Don't sell it.
 
@@ -22,7 +22,7 @@ Guest characters & costumes
 - Hotel Mario, from Hotel Mario (c) Philips Interactive Media / Fantasy Factory;
   Mario (c) Nintendo.
 - The Noob, a Roblox-style character; Roblox (c) Roblox Corporation.
-- Tomataro, from Paintra by Anthony (AntonRetro).
+- Tomataro, from AntonRetro's game Paintra.
 All trademarks belong to their respective owners; this is a non-commercial fan project.
 
 Files
@@ -106,7 +106,7 @@ The code already builds with CMake + SDL2, which work on macOS. To make a Mac bu
   Option A: build it on a Mac (a borrowed one is fine): install Xcode tools +
             Homebrew SDL2, run CMake, then pack the data into the .app bundle.
   Option B: GitHub Actions macOS runner: push the code to a PRIVATE GitHub
-            repository (only Anthony can do this; the game data must stay out
+            repository (only AntonRetro can do this; the game data must stay out
             of the repo and be added in the build from a private download),
             and a workflow builds a universal .app and zips it.
 Either way it would need a test on a real Mac before release.

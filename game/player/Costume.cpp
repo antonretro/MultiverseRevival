@@ -1,5 +1,6 @@
 #include "game/player/Costume.h"
 #include "engine/platform/Vfs.h"
+#include "engine/ui/Lang.h"
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -221,6 +222,22 @@ int itemCostumeOf(const nlohmann::json& itemEntry) {
     if (it == itemEntry.end() || !it->is_number_integer()) return -1;
     const int id = it->get<int>();
     return isOurs(id) ? id : -1;
+}
+
+std::string description(int costume) {
+    static const nlohmann::json table = [] {
+        std::string text;
+        const std::string ours = oursDir();
+        const fs::path file = fs::path(ours.empty() ? std::string("data/ours") : ours) / "costume_descriptions.json";
+        if (vfs::readText(file, text)) {
+            nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+            if (j.is_object()) return j;
+        }
+        return nlohmann::json::object();
+    }();
+    const auto it = table.find(std::to_string(costume));
+    const std::string s = it != table.end() && it->is_string() ? it->get<std::string>() : std::string("A costume from Mario Multiverse's original collection.");
+    return lang::tr(s);
 }
 
 const char* name(int costume) {

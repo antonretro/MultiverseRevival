@@ -86,6 +86,9 @@ bool isCostumeItem(int type);                // 2800..2990, and ours in play (kO
 int specificCostume(int type);               // N for 2801+N (or ours in play), -1 for 2800 (random) or anything else
 int itemTypeFor(int costume);                // -1 -> 2800, N -> 2801 + N; ours -> 2800 (the number goes in "MVRCostume")
 const char* name(int costume);               // the table's name, or "Costume NNN" past the table
+// A one- or two-line description (ours, 1.0): <ours>/costume_descriptions.json keyed by costume number, translated
+// (lang::tr). A number with no entry gets a neutral line. Shown in the Shop and the editor's costume picker.
+std::string description(int costume);
 // The pick rule. rng: like rand() (0..RAND_MAX). Returns the costume number for this item type.
 int pick(int itemType, const std::function<int()>& rng);
 // Ours (D7 C4b): a stage's "Random pool" (level JSON "CostumePool": costume numbers, "CostumePoolOnce": one pick for
