@@ -557,6 +557,24 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.tick();
             v.setTestInput({});
             CHECK(!v.playerForTests().spinJump(), "spin jump: with the card off Up + Jump is a plain jump");
+            // Spin stomp = the Yoshi stomp (attack kind 4): a Goomba is finished outright (gone, not squashed); a Spiny is
+            // bounced off unhurt.
+            for (const int type : {3001, 3018}) {  // Goomba, Spiny
+                v.newLevel(type == 3001 ? "spin goomba" : "spin spiny");
+                put(v, "Enemy", {{"Type", type}, {"X", 100.0}, {"Y", 208.0}});
+                v.startPlaytest(60, 208);
+                PlayerInput upJumpR = upJump;
+                upJumpR.right = true;
+                v.setTestInput(upJumpR);
+                bool dead = false;
+                for (int i = 0; i < 90; ++i) { v.tick(); dead |= v.dyingTicksForTests() > 0; }
+                v.setTestInput({});
+                const Enemy* e = enemyOfType(v, type);
+                if (type == 3001)
+                    CHECK(!dead && e && e->state() == Enemy::State::Gone, "spin jump: a spin stomp finishes a Goomba outright (YoshiStomp, kind 4 [C])");
+                else
+                    CHECK(!dead && e && e->state() != Enemy::State::Gone, "spin jump: a spin onto a Spiny bounces off unhurt (YoshiStompImmune [C])");
+            }
         }
 
         // 17. Air spin (card AirSpin 0x400): a fresh Jump in mid-air gives a small hop (vy -0.5), once per air time.

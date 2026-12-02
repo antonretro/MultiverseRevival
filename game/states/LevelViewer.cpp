@@ -2525,6 +2525,25 @@ void LevelViewer::updateEnemies() {
         }
         const bool fromAbove = fallingAtStart && prevPY_ <= e.y() - e.height() * 0.5f;
         if (!fromAbove && stompedThisTick && e.stompable()) continue;  // still bouncing off the neighbour: no side hit from a stompable walker
+        // Spin-jump stomp: in state 0x1b Mario's stomp is attack kind 4, the Yoshi stomp (ControllableObject.c:868 [C]). Goomba /
+        // Koopa handlers (Goomba.c:144, Turtle.c:313): finished outright, no shell, puff (vfunction123(1): 4 star bits + spin puff)
+        // and "YoshiStomp" [C]. Spiny / Piranha / Podoboo ... (Spiny.c:114): unharmed, puff, "YoshiStompImmune" [C]; that
+        // Mario bounces off them unhurt is [I]. A Bullet Bill / Spike Top here follows the walker / immune split by stompable() [I].
+        if (fromAbove && player_.spinJump() && e.harmful()) {
+            if (e.stompable()) {
+                e.remove();
+                awardKill(100);
+                playSE("YoshiStomp");
+                for (const float dx : {-6.0f, 6.0f}) spawnEffect(FxKind::Twinkle, e.x() + dx, e.y() - e.height() * 0.5f);
+            } else {
+                playSE("YoshiStompImmune");
+            }
+            spawnEffect(FxKind::Hit, e.x(), e.y() - e.height());
+            player_.bounce(input_.jump);
+            stompedThisTick = true;
+            stompTick_ = tick_;
+            continue;
+        }
         if (fromAbove) {
             // Stomp: "Pressed" (Goomba/Turtle/... vfunction53, the stomped handler; confirmed name and caller).
             const float top = e.y() - e.height();  // before stomp(): a squashed enemy is shorter
