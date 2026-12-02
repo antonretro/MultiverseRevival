@@ -34,9 +34,9 @@ void LevelViewer::spawnFinal() {
 }
 
 // A block that held item 2017 was hit: a vine grows out of its top.
-void LevelViewer::growVine(int tx, int ty) {
+void LevelViewer::growVine(int tx, int ty, int maxLen) {
     const float x = tx * T + T / 2.0f, y = static_cast<float>(ty * T);
-    const int maxTiles = std::min(GrowingVine::kDefaultTiles, std::max(1, ty));
+    const int maxTiles = std::min(maxLen < 0 ? GrowingVine::kDefaultTiles : maxLen, std::max(1, ty));
     b1_.vines.emplace_back(x, y, 1);
     fin_.growing.push_back({GrowingVine(x, y, maxTiles), b1_.vines.size() - 1});
     playSE("Vine");
@@ -78,6 +78,11 @@ void LevelViewer::updateFinal() {
 
 // Fell out of the bottom of a stage with a Sky Exit: back at the exit column, no life lost. True when it handled the fall.
 bool LevelViewer::skyExitFall() {
+    if (skyFallBack()) return true;  // out of a sky stage: back to the stage that sent him (LevelViewerStages.cpp)
+    // The original gates this on "stage mode 3" (SkyExit.h), i.e. a sky stage (EntranceType 3) [I]: a pit in 2-1 itself,
+    // which holds the Sky Exit, kills as usual. A sky stage opened on its own (no stage sent him) with its own Sky Exit
+    // still lands there.
+    if (entranceType() != SkyStage::kEntranceSky) return false;
     if (!fin_.hasSkyExit) return false;
     player_.spawn(fin_.skyExit.exitX, SkyExit::kReturnY);
     const double maxCam = std::max(0.0, static_cast<double>(level_.widthTiles * T - screenLayout().worldW));

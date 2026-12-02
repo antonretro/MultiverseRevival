@@ -29,6 +29,17 @@ static void skyExit() {
     const SkyExit s = SkyExit::fromObject(1000);
     CHECK(s.exitX == 62 * 16 + 8, "Sky Exit x = tile * 16 + 8");
     CHECK(s.cameraX() == s.exitX - 80, "camera goes to exit - 80");
+
+    // Sky stages (SkyExit.h SkyStage, v7.8 FUN_0067d2b0 / GameStateEnterSky / GameStateSkyIntro [C]).
+    CHECK(SkyStage::shouldEnter(true, 31.0f, true), "Sky: Up on a vine with the box top above y 32 enters the sky stage");
+    CHECK(!SkyStage::shouldEnter(true, 32.0f, true), "Sky: at y 32 not yet (top < 0x20)");
+    CHECK(!SkyStage::shouldEnter(false, 10.0f, true), "Sky: needs Up held");
+    CHECK(!SkyStage::shouldEnter(true, 10.0f, false), "Sky: needs a SkyStageName");
+    CHECK(SkyStage::sideX(100, false) == 94 && SkyStage::sideX(100, true) == 106, "Sky: EnterSky keeps Mario 6 px beside the vine");
+    CHECK(SkyStage::kEnterTicks == 60 && SkyStage::kEntranceSky == 3 && SkyStage::kVineItem == 2017, "Sky: opens at tick 0x3c; sky stages are EntranceType 3 with vine 0x7e1");
+    CHECK(SkyStage::kClimbVy == -1.0f && SkyStage::kRiderY == 15.0f, "Sky: intro climb vy -1 from vine y + 15");
+    CHECK(SkyStage::introClimbing(199) && !SkyStage::introClimbing(200), "Sky: climbs by himself until tick 200");
+    CHECK(!SkyStage::introDone(223) && SkyStage::introDone(224), "Sky: the stage plays on from tick 0xe0");
 }
 
 static void ice() {

@@ -626,6 +626,18 @@ private:
     void startEntrance();
     bool tickEntranceStage();       // true: this tick was the walk-in's (skip pressed)
     void leaveEntranceStage();
+    // Sky stages (LevelViewerStages.cpp, rules in game/objects/SkyExit.h SkyStage): SkyStageName, GameStateEnterSky 0x26,
+    // GameStateSkyIntro 0x27, the fall back to the Sky Exit.
+    int skyEnterTicks_ = 0;         // > 0 while EnterSky runs (ticks so far)
+    int skyIntroTicks_ = -1;        // >= 0 while SkyIntro runs
+    int skyVine_ = -1;              // during EnterSky / SkyIntro: the vine Mario is on (b1_.vines index)
+    int skyFrom_ = -1;              // level file index of the stage that sent Mario up, -1 none
+    bool skyHasExit_ = false;       // that stage's Sky Exit 1015 column (where a fall out of the sky stage lands)
+    float skyExitX_ = 0;
+    int skyEntries_ = 0;            // counter for tests
+    bool tickSky();                 // true: this tick belongs to EnterSky / SkyIntro (replaces Mario's tick)
+    void openSkyStage();
+    bool skyFallBack();             // fell out of a sky stage: back to the stage that sent him
 
     // Doors (game/states/LevelViewerDoors.cpp): EventObject 6023, keys (Item 2025), P-switches (6020).
     std::vector<DoorInfo> doors_;
@@ -1037,7 +1049,7 @@ private:
     void spawnFinal();
     void updateFinal();
     void drawFinal(int cx, int cy);
-    void growVine(int tx, int ty);
+    void growVine(int tx, int ty, int maxTiles = -1);  // maxTiles < 0: GrowingVine::kDefaultTiles
     void spawnYoshiEgg(int tx, int ty);
     bool skyExitFall();
     // Platforms (game/states/LevelViewerPlatforms.cpp): Semi Solid, River Bridge, Solid (tiles), Lift, Sky Lift (moving).

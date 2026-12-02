@@ -88,6 +88,10 @@ void LevelViewer::openLevel(size_t index) {
     setupLevel();
     entrancePending_ = true;  // EntranceType runs on the first play tick (startEntrance)
     entranceFrom_ = -1;
+    skyEnterTicks_ = 0;  // openSkyStage / skyFallBack set the sky state again after they open a stage
+    skyIntroTicks_ = -1;
+    skyVine_ = -1;
+    skyFrom_ = -1;
 }
 
 // Old style names (v3 copies, E add-ons, renamed themes) are shown as the merged style / theme (StyleCatalog); the
@@ -2952,7 +2956,7 @@ void LevelViewer::tick() {
         const bool wasOnGround = player_.onGround();
         const float prevVy = player_.vy();
         // Frozen by an ice ball: no control, the body still falls (inferred).
-        if (!climbVine()) { // Hanging on a vine replaces the physics tick.
+        if (!tickSky() && !climbVine()) { // EnterSky / SkyIntro or hanging on a vine replaces the physics tick.
             player_.setSlippery(onIce() || onSlipperyCustomBlock());  // Ice 120 / a Custom Block with Friction < 1 under the feet
             PlayerInput in = abilityInput(frozenTicks_ > 0 ? PlayerInput{} : input_);
             if (swallowJump_) in.jump = false;  // the press that closed a message box
