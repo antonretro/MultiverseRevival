@@ -2223,10 +2223,15 @@ void LevelViewer::updateEnemies() {
     const bool grounded = player_.onGround();
     if (contact::resetsChain(grounded && !comboGrounded_, starTicks_)) combo_.reset();
     comboGrounded_ = grounded;
+    // Contact uses the hurt box (per style family, game/player/HurtBox.h); the frozen-enemy push below keeps the terrain width.
+    float hurtL, hurtT, hurtR;
+    hurtBox(hurtL, hurtT, hurtR);
     for (Enemy& e : enemies_) {
         if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
-        const bool overlapX = std::fabs(e.x() - px) < e.halfWidth() + Player::kHalfWidth;
-        const bool overlapY = py > e.y() - e.height() && py - player_.height() < e.y();
+        const bool frozenSolid = e.frozen();  // frozen enemies are solid: the terrain box touches them
+        const bool overlapX = frozenSolid ? std::fabs(e.x() - px) < e.halfWidth() + Player::kHalfWidth
+                                          : e.x() + e.halfWidth() > hurtL && e.x() - e.halfWidth() < hurtR;
+        const bool overlapY = py > e.y() - e.height() && (frozenSolid ? py - player_.height() : hurtT) < e.y();
         if (!overlapX || !overlapY) continue;
         if (starTicks_ > 0 && !e.frozen()) {  // Starman: flip, fall off screen, "Kicked", combo score
             e.knockAway(px);

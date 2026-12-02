@@ -189,7 +189,10 @@ void LevelViewer::updateBatch2() {
     Batch2State& b = b2_;
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     const float px = player_.x(), py = player_.y(), ph = player_.height();
-    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    // fl / ft / fr: the terrain box (axe, goal, rescue); ml / mt / mr: the hurt box for enemies and hazards.
+    const float fl = px - Player::kHalfWidth, fr = px + Player::kHalfWidth, ft = py - ph, mb = py;
+    float ml, mt, mr;
+    hurtBox(ml, mt, mr);
     const bool alive = dyingTicks_ == 0;
     const float stageH = static_cast<float>(level_.heightTiles * T);
     const float levelW = static_cast<float>(level_.widthTiles * T);
@@ -226,7 +229,7 @@ void LevelViewer::updateBatch2() {
 
     // Axe -> cut the nearest bridge (GameStateCutBridge).
     for (BossBridgeAxe& axe : b.axes) {
-        if (axe.used || !alive || !axe.touches(ml, mt, mr, mb)) continue;
+        if (axe.used || !alive || !axe.touches(fl, ft, fr, mb)) continue;
         axe.used = true;
         b.seq = Batch2State::Seq::Cut;
         b.seqTicks = 0;
@@ -245,7 +248,7 @@ void LevelViewer::updateBatch2() {
     // Goal post bar -> HitGoalPost.
     for (GoalPost& g : b.goalPosts) {
         g.tick();
-        if (!alive || !g.touch(ml, mt, mr, mb)) continue;
+        if (!alive || !g.touch(fl, ft, fr, mb)) continue;
         score_ += g.score();
         b.seq = Batch2State::Seq::PostHit;
         b.seqTicks = 0;
@@ -255,7 +258,7 @@ void LevelViewer::updateBatch2() {
     }
     // Princess -> rescue.
     for (Princess& p : b.princesses) {
-        if (p.rescued || !alive || !p.touches(ml, mt, mr, mb)) continue;
+        if (p.rescued || !alive || !p.touches(fl, ft, fr, mb)) continue;
         p.rescued = true;
         b.seq = Batch2State::Seq::Rescue;
         b.seqTicks = 0;

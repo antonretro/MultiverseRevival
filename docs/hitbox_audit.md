@@ -330,3 +330,38 @@ Applied: big box height = min(32, sprite top - 2) per style x form (costume::big
 | SMWv3 | Frog | 19 | 23 | 0 | 26 | 26 | 19 | 32 | 24 | 12 | 63% | shorter -8 |
 | SMWv3 | Hammer | 18 | 34 | 0 | 34 | 34 | 16 | 32 | 32 | 12 | 67% | same |
 | SMWv3 | Cloud | 19 | 38 | 0 | 38 | 38 | 28 | 32 | 32 | 12 | 63% | same |
+
+## Hurt box (enemy contact) per style family, from the real games
+
+Anthony (2026-12-02): the box was as tall as the sprite (16 small, 32 big) and also used for enemy hits; in the real games
+the enemy box is smaller than the sprite. Numbers below were read from public disassemblies (fetched 2026-12-02), never
+from memory. Coordinates: the games place Mario in a 16 x 32 cell whose bottom (y + 32) is his feet.
+
+| game | source (file:line) | raw data | meaning |
+|---|---|---|---|
+| SMB1 | smbdis.asm (doppelganger, gist 1wErt3r/4048722) 12764-12769 `BoundBoxCtrlData` | `$02,$08,$0e,$20` / `$03,$14,$0d,$20` / `$02,$14,$0e,$20` | left, top, right, bottom: row 0 big = x 2..14, y 8..32 (**12 x 24**); row 1 small = 3..13, 20..32 (**10 x 12**); row 2 big crouch = 2..14, 20..32 (**12 x 12**) |
+| SMB1 | smbdis.asm 5590-5598 (`SizeChk` .. `ChkMoveDir: sty Player_BoundBoxCtrl`) | `ldy #$01` small, `ldy #$00` big, `ldy #$02` big + crouching | which row the player uses; swimming has no row of its own (same as standing) |
+| SMB1 | smbdis.asm 13027-13041 `BlockBufferAdderData` / `BlockBuffer_X_Adder` / `BlockBuffer_Y_Adder`; row pick 11929-11939 `ChkCollSize` | adder 0 (big): head (8, $04), feet ($03/$0c, $20), sides x $02 / $0d at y $08, $18; adder 7 (big swimming): head y $02; adder 14 (small or crouching): head y $12, sides y $18 | block points: big head check 4 px under the cell top (28 above the feet), small / crouch head 14 above the feet |
+| SMB3 | captainsouthbird/smb3 PRG/prg000.asm 5190-5193 `Player_BoundBox`; used at 5242-5269 (`Object_HitTest`) | `4, 8, 17, 13` small / ducking; `3, 10, 5, 25` otherwise | x offset, width, y offset, height (the code adds +0 to X and +2 to Y; the header comment's "Left Right Bot Top" names do not match the use): small / ducking x 4..12 (**8 wide**), y 17..30 (top **15** above the feet); big x 3..13 (**10 wide**), y 5..30 (top **27** above the feet) |
+| SMB3 | PRG/prg008.asm 1419, 1427 | `LDY #20` ducking or small, `LDY #10` otherwise | head check offset for blocks (not used by us, see decisions) |
+| SMW | IsoFrieze/SMWDisX bank_03.asm 6941-6945 `MairoClipDispY` / `MarioClippingHeight`; `GetMarioClipping` 6947-6981 | Y disp `$06,$14,$10,$18`, height `$1A,$0C,$20,$18`; X + `$02`, width `$0C` | index 0 big, 1 small or ducking, +2 on Yoshi: big y 6..32 (**12 x 26**), small / ducking 20..32 (**12 x 12**), on Yoshi big 16..48 (12 x 32), small on Yoshi 24..48 (12 x 24) |
+| SMW | bank_00.asm 11671 `PlayerXHitboxPoints`, 11687-11701 `PlayerYHitboxPoints` / `DATA_00E8A4`; index pick 12042-12069 `NormalCollision`; point names 12074-12386 | small (index 0): center (8,$18), side body ($0E/$02,$1A), side head ($0E/$02,$16), head (8,$10), feet ($05/$0B,$20); big (index $18): head (8,$08), side head y $0F, center y $12 | block points: small head 16 above the feet, big head 24 above the feet; sides x 2..14 |
+| SML | kaspermeerts/supermarioland bank0.asm `Call_84E` | top = Y, bottom = Y + 6, left = X - 3, right = X + 2 | one box for small and big, but the routine's coordinate base was not traced; **not used** |
+
+### Decisions (recorded)
+
+1. **Terrain box unchanged** (Player::height(), 12 wide, ControllableObjectSmall/BigHeight): levels were built on Multiverse's
+   numbers, so blocks, gaps and head bumps stay as the original Multiverse plays.
+2. **Block head points not changed**, although SMB1 (head 28 above the feet), SMW (24) and SMB3 sit lower than our box top:
+   lowering the head changes which blocks a jump reaches in levels built for Multiverse (decision 1 wins). Logged here only.
+3. **New hurt box** (game/player/HurtBox.h, LevelViewer::hurtBox): used for enemies (LevelViewer.cpp enemy loop),
+   hazards and enemy shots (updateBatch1 / updateBatch2 / updateV78Objects). Centred on Mario, bottom at his feet (the
+   real boxes end 0-2 px above the feet; kept at the feet so stomps work exactly as before), never taller than the terrain box.
+   - SMB1 family (style names SMB*, SMAS*, SML*, MegaSMM*, Classic physics): big 12 x 24, small 10 x 12, big crouch 12 x 12.
+   - SMB3 family (PhysicsMode SMB3): big 10 wide, top 27; small / ducking 8 wide, top 15.
+   - SMW family (PhysicsMode SMW): 12 wide; big 26, small / ducking 12. Yoshi rows not used (no Yoshi riding yet).
+   - Default (NSMB, HD, Odyssey, arcade, custom styles; ours): 12 wide, terrain height - 6 big, terrain height - 4 small / ducking.
+   - SML styles use the SMB1 family (SML's routine not traced). Giant (Mega) Mario keeps the terrain box.
+4. **Still on the terrain box** (not enemy hits): goal / checkpoint flags, axe, goal gate, rescue, Thwomp sensing, Lakitu's
+   cloud, bumpers, frozen enemies (solid), items, doors, pipes, vines.
+5. Debug overlay (Options > Show hitboxes, F3, MVR_SHOW_HITBOX=1): the hurt box is drawn cyan inside the magenta terrain box.

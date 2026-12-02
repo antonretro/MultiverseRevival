@@ -216,6 +216,9 @@ public:
     // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
     void setShowHitboxes(bool on) { showHitboxes_ = on; }
     bool showHitboxes() const;
+    // Mario's enemy / hurt box (game/player/HurtBox.h, per style family from the real games): left, top, right; the bottom is
+    // his feet. The terrain box is unchanged. Giant Mario keeps the terrain box. (LevelViewerHitboxes.cpp)
+    void hurtBox(float& l, float& t, float& r) const;
     // Options > Display > HUD style (GameConfig "HudStyle", ours): true = each game's own arrangement, false = the original
     // Multiverse one. Both use the style's own HUD art.
     void setPerGameHud(bool on) { perGameHud_ = on; }

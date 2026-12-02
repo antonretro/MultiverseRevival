@@ -177,7 +177,10 @@ void LevelViewer::updateBatch1() {
     Batch1State& b = b1_;
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     const float px = player_.x(), py = player_.y(), ph = player_.height();
-    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    // fl / ft / fr: the terrain box (flags, Thwomp sensing, Lakitu's cloud); ml / mt / mr: the hurt box for enemies and hazards.
+    const float fl = px - Player::kHalfWidth, fr = px + Player::kHalfWidth, ft = py - ph, mb = py;
+    float ml, mt, mr;
+    hurtBox(ml, mt, mr);
     const bool alive = dyingTicks_ == 0;
     const float stageH = static_cast<float>(level_.heightTiles * T);
     const float nearL = static_cast<float>(camX_) - 4 * T, nearR = static_cast<float>(camX_) + screenLayout().worldW + 4 * T;
@@ -199,7 +202,7 @@ void LevelViewer::updateBatch1() {
     const bool classic = player_.classicPack();
     for (CheckPointFlag& f : b.flags) {
         f.tick();
-        if (alive && !f.touched() && f.touches(ml, mt, mr, mb, classic)) {
+        if (alive && !f.touched() && f.touches(fl, ft, fr, mb, classic)) {
             if (!classic && (f.x() != spawnX_ || f.y() != spawnY_)) playSE("CheckPoint");  // sound name confirmed (vf32)
             spawnX_ = f.x();
             spawnY_ = f.y();
@@ -221,7 +224,7 @@ void LevelViewer::updateBatch1() {
     }
     for (Thwomp& t : b.thwomps) {
         if (t.x() < nearL - 4 * T || t.x() > nearR + 4 * T) continue;
-        t.tick(collide, stageGravity_, ml, mt, mr, mb);
+        t.tick(collide, stageGravity_, fl, ft, fr, mb);
         float l, tp, r, bt;
         t.box(l, tp, r, bt);
         if (alive && boxesOverlap(ml, mt, mr, mb, l, tp, r, bt) && hazard()) return;
@@ -507,7 +510,7 @@ void LevelViewer::updateBatch1() {
 
     // 8002 Lakitu's Cloud
     for (LakituCloud& c : b.clouds) {
-        const bool touch = alive && boxesOverlap(ml, mt, mr, mb, c.x() - c.halfWidth(), c.y() - c.height(), c.x() + c.halfWidth(), c.y());
+        const bool touch = alive && boxesOverlap(fl, ft, fr, mb, c.x() - c.halfWidth(), c.y() - c.height(), c.x() + c.halfWidth(), c.y());
         const float mx = (input_.right ? 1.5f : 0.0f) - (input_.left ? 1.5f : 0.0f);
         const float my = (input_.down ? 1.5f : 0.0f) - (input_.up ? 1.5f : 0.0f);
         c.tick(touch, mx, my);

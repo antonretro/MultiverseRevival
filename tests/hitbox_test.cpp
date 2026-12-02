@@ -14,6 +14,7 @@
 #include "engine/assets/Sprite.h"
 #include "engine/platform/Vfs.h"
 #include "game/player/Costume.h"
+#include "game/player/HurtBox.h"
 #include "game/player/Player.h"
 
 using namespace mvr;
@@ -61,6 +62,29 @@ int main(int argc, char** argv) {
     World open;
     // Heights by form.
     CHECK(settled(open, false).height() == 16.0f, "small Mario is 16 tall (ControllableObjectSmallHeight, confirmed)");
+    {  // Hurt box per style family, from the real games (docs/hitbox_audit.md "Hurt box")
+        using namespace hurtbox;
+        CHECK(familyFor("SMB", 0) == Family::SMB1 && familyFor("SMBLL", 0) == Family::SMB1 && familyFor("SML2", 0) == Family::SMB1,
+              "SMB / Lost Levels / SML styles use the SMB1 box");
+        CHECK(familyFor("SMB3", 1) == Family::SMB3 && familyFor("SMW", 2) == Family::SMW && familyFor("NSMBU", 0) == Family::Default,
+              "SMB3 / SMW physics pick their game's box; NSMB gets the default");
+        const Box sb = forPlayer(Family::SMB1, true, false, 32), ss = forPlayer(Family::SMB1, false, false, 16),
+                  sc = forPlayer(Family::SMB1, true, true, 14);
+        CHECK(sb.halfWidth == 6 && sb.top == 24, "SMB1 big: 12 x 24 (BoundBoxCtrlData row 0: 2,8,14,32)");
+        CHECK(ss.halfWidth == 5 && ss.top == 12, "SMB1 small: 10 x 12 (row 1: 3,20,13,32)");
+        CHECK(sc.halfWidth == 6 && sc.top == 12, "SMB1 big crouching: 12 x 12 (row 2: 2,20,14,32)");
+        const Box tb = forPlayer(Family::SMB3, true, false, 28), ts = forPlayer(Family::SMB3, false, false, 16);
+        CHECK(tb.halfWidth == 5 && tb.top == 27, "SMB3 big: 10 wide, top 27 above the feet (Player_BoundBox 3,10,5,25)");
+        CHECK(ts.halfWidth == 4 && ts.top == 15, "SMB3 small / ducking: 8 wide, top 15 (Player_BoundBox 4,8,17,13)");
+        const Box wb = forPlayer(Family::SMW, true, false, 29), wd = forPlayer(Family::SMW, true, true, 14);
+        CHECK(wb.halfWidth == 6 && wb.top == 26, "SMW big: 12 x 26 (MarioClippingHeight $1A)");
+        CHECK(wd.top == 12, "SMW ducking: 12 tall (MarioClippingHeight $0C)");
+        CHECK(forPlayer(Family::Default, true, false, 32).top == 26 && forPlayer(Family::Default, false, false, 16).top == 12,
+              "default (NSMB / HD): 6 px under a big head, 4 under a small one");
+        CHECK(forPlayer(Family::SMB3, true, false, 24).top == 24, "the hurt box is never taller than the terrain box (Toad, Frog)");
+        CHECK(forPlayer(Family::SMB1, true, false, 32).top < 32 && forPlayer(Family::SMB1, false, false, 16).top < 16,
+              "the hurt box is smaller than the terrain box (Anthony: enemies hit a box smaller than the sprite)");
+    }
     CHECK(settled(open, true).height() == 32.0f, "big Mario defaults to 32 (Demo PlayableCharacterDefine)");
     CHECK(settled(open, true, 28).height() == 28.0f, "big Mario in SMB3 is 28 tall");
     CHECK(settled(open, true, 29).height() == 29.0f, "big Mario in SMW is 29 tall");

@@ -7,6 +7,7 @@
 //   Hit flash   the block a head bump just hit flashes white for 12 ticks
 // Gizmos / map objects have no common box accessor: they draw nothing here (listed in the commit message, not guessed).
 #include "game/states/LevelViewer.h"
+#include "game/player/HurtBox.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -23,6 +24,14 @@ bool LevelViewer::showHitboxes() const {
     return showHitboxes_ || env;
 }
 
+void LevelViewer::hurtBox(float& l, float& t, float& r) const {
+    const float px = player_.x(), py = player_.y(), h = player_.height();
+    if (player_.giant()) { l = px - Player::kHalfWidth; r = px + Player::kHalfWidth; t = py - h; return; }
+    const hurtbox::Box b = hurtbox::forPlayer(hurtbox::familyFor(styleName(), static_cast<int>(player_.physicsMode())),
+                                              player_.big(), player_.crouching(), h);
+    l = px - b.halfWidth; r = px + b.halfWidth; t = py - b.top;
+}
+
 void LevelViewer::drawHitboxes(int cx, int cy) {
     if (!renderer_ || !playing_) return;
     SDL_BlendMode old = SDL_BLENDMODE_NONE;
@@ -35,6 +44,11 @@ void LevelViewer::drawHitboxes(int cx, int cy) {
         SDL_RenderDrawRect(renderer_, &rc);
     };
     for (const Enemy& e : enemies_) box(e.x() - e.halfWidth(), e.y() - e.height(), e.halfWidth() * 2, e.height(), 255, 40, 40, 255);
+    {  // Mario's hurt box (enemy contact), cyan; the magenta terrain box is drawn by drawPlayer
+        float hl, ht, hr;
+        hurtBox(hl, ht, hr);
+        box(hl, ht, hr - hl, player_.y() - ht, 40, 230, 255, 255);
+    }
     for (const Item& it : items_) box(it.x() - it.halfWidth(), it.y() - T, it.halfWidth() * 2, T, 255, 220, 40, 255);
     // Head-bump columns: the tile columns under the box width, in the row just above the head, while he rises.
     if (player_.vy() < 0) {

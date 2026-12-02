@@ -89,6 +89,10 @@ def main():
         if abs(feet) > 1: verdict += ' (feet %+d)' % round(feet)
         out.append('| %s | %s | %d | %d | %d | %d | %d | %s | %d | %d | %d | %d%% | %s |' % (style, form, round(w), round(head), round(feet), round(top3), round(hmax), '' if crouch is None else round(crouch), box, newbox, bw, round(100.0 * bw / max(w, 1)), verdict))
     p = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'docs', 'hitbox_audit.md')
+    if os.path.exists(p):  # keep the hand-written hurt box section (cited ROM numbers) below the table
+        old = open(p, encoding='utf-8').read()
+        k = old.find('\n## Hurt box')
+        if k >= 0: out.append(old[k:].rstrip('\n'))
     open(p, 'w', newline='\n').write('\n'.join(out) + '\n')
     bad = sum(1 for r in rows if r[9] != 0)
     print('%d rows, %d changed -> %s' % (len(rows), bad, p))

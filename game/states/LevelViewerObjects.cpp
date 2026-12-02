@@ -262,7 +262,10 @@ void LevelViewer::updateBoomerangs(bool runPressed) {
 void LevelViewer::updateV78Objects() {
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     const float px = player_.x(), py = player_.y(), ph = player_.height();
-    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    // fl / ft / fr: the terrain box (bumpers); ml / mt / mr: the hurt box for enemies and hazards.
+    const float fl = px - Player::kHalfWidth, fr = px + Player::kHalfWidth, ft = py - ph, mb = py;
+    float ml, mt, mr;
+    hurtBox(ml, mt, mr);
     const bool alive = dyingTicks_ == 0;
 
     // Frozen Mario: 120 ticks, counting twice as fast in the last 60 (FrozenIce @ 0x0045e640, confirmed).
@@ -338,7 +341,7 @@ void LevelViewer::updateV78Objects() {
         b.tick(objRand());
         float l, t, r, bt;
         b.hitbox(l, t, r, bt);
-        if (!alive || !boxesOverlap(ml, mt, mr, mb, l, t, r, bt)) continue;
+        if (!alive || !boxesOverlap(fl, ft, fr, mb, l, t, r, bt)) continue;
         Bumper::Push p;
         if (b.touch(px, py - ph * 0.5f, player_.vx(), player_.vy(), player_.facing(), p)) {
             player_.push(p.vx, p.vy);
