@@ -11,6 +11,7 @@ struct PlacedObject {
     std::string group;  // "Enemy", "Item", "MapObject", "EventObject", "Vehicle", "Helmet"
     int type = 0;       // numeric type id (e.g. 3001 = Goomba family, 1001 = map object)
     double x = 0, y = 0;
+    int layer = 0;      // "Layer" (ours): 0 the type's own layer, 1 behind the ground, 2 in front of the ground, 3 over Mario
 };
 
 // A stage loaded from any supported version:

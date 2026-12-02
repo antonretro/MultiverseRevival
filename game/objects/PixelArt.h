@@ -41,6 +41,9 @@ public:
     float x() const { return x_; }
     float y() const { return y_; }
     bool front() const { return front_; }
+    // "Layer" (ours): 0 = by IsFront, 1 behind the ground, 2 in front of the ground, 3 over Mario.
+    void setLayer(int l) { layer_ = l; }
+    int layer() const { return layer_; }
     int opacity() const { return opacity_; }
     int alpha() const { return opacity_ * 255 / 100; }
     int drawScale() const { return scale_ < 2 ? 2 : scale_ > 16 ? 16 : scale_; }
@@ -57,6 +60,7 @@ private:
     float x_, y_;
     std::string id_;
     bool front_;
+    int layer_ = 0;
     int opacity_, scale_;
     bool flipH_, flipV_;
     float angle_;

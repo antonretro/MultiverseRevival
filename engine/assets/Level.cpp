@@ -145,6 +145,7 @@ void refreshObjects(Level& lv) {
             p.type = integer(o, "Type", 0);
             p.x = o.value("X", 0.0);
             p.y = o.value("Y", 0.0);
+            p.layer = integer(o, "Layer", 0);
             lv.objects.push_back(p);
         }
     }

@@ -1461,7 +1461,6 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"StageName", "", Field::Text, stageNameChoices()});  // left/right: Main, Sub1..4; click: type a level name
         add({"ExitIndex", "", Field::Int, {}, {}, 1, 0, 99});
         add({"UseAsExitIndex", "", Field::Int, {}, {}, 1, -1, 99});
-        add({"IsFront", "In front of the ground", Field::Bool});  // ours: pipes are drawn behind the ground (Anthony)
     } else if (type == 1003) {
         // The original's start point has no properties of its own (MapObjectStartPoint: vfunction4 / 5 / 9 only, no
         // property list; Mario2019 decomp [C]). Ours: who you play as. Characters the style does not allow are listed
@@ -1511,6 +1510,11 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"Width", "", Field::Int, {}, {}, 1, 1, 64});
         add({"Height", "", Field::Int, {}, {}, 1, 1, 64});
     }
+    // Layer (ours, Anthony: "each object type goes on a layer"): pipes, platforms, pixel art, waterfalls, enemies. Default
+    // is the type's own layer and is not stored (the key is removed), so levels stay as they were.
+    if (type == 1001 || type == 1009 || type == 1010 || type == 1027 || type == 1021 || type == 1013 || type == 1019 ||
+        type == 1016 || type == 6040 || type == 6044 || type == 6063 || (type >= 3000 && type < 4000))
+        add({"Layer", "Layer", Field::Enum, {"Default", "Behind the ground", "In front of the ground", "Over Mario"}, {0, 1, 2, 3}});
     // Every other key the object already has (levels made with the original editor carry many).
     for (auto it = o.begin(); it != o.end(); ++it) {
         if (it.key() == "Type" || it.key() == "X" || it.key() == "Y") continue;
@@ -1639,6 +1643,7 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
             const int n = static_cast<int>(f.options.size());
             i = ((i + dir) % n + n) % n;
             data[f.key] = f.values.empty() ? i : f.values[i];
+            if (f.key == "Layer" && data[f.key] == 0) data.erase("Layer");  // Default is not stored
             break;
         }
         case Field::Music: break;

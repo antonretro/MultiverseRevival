@@ -254,8 +254,9 @@ int behindGroundCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, cons
     int failed = 0;
     // 0 pipe in the ground, 2 waterfall. (1, the ground painted again after the pipe, is the same data: the tile layer and
     // the pipe objects are separate, so the drawing does not depend on the order; repainting by setTile left holes.)
-    // 3: a pipe buried whole in the ground (stays in front), 4: a sunk pipe with "IsFront" ticked: both must show.
-    for (int which : {0, 2, 3, 4}) {
+    // 3: a pipe buried whole in the ground (stays in front), 4: a sunk pipe on Layer 2 "In front of the ground": both must
+    // show. 5: the buried pipe on Layer 1 "Behind the ground": hidden. 6: a Semi Solid on Layer 2 over a ground column.
+    for (int which : {0, 2, 3, 4, 5, 6}) {
         auto stage = [&](bool withThing) {
             v.newLevel("Behind test");
             v.levelData()["GameTheme"] = style;
@@ -267,7 +268,11 @@ int behindGroundCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, cons
             if (withThing && which < 2) v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", ground - 2}, {"Length", 5}});
             if (withThing && which == 3) v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", ground}, {"Length", 2}});
             if (withThing && which == 4)
-                v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", ground - 2}, {"Length", 5}, {"IsFront", true}});
+                v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", ground - 2}, {"Length", 5}, {"Layer", 2}});
+            if (withThing && which == 5)
+                v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", ground}, {"Length", 2}, {"Layer", 1}});
+            if (withThing && which == 6)
+                v.levelData()["MapObject"].push_back({{"Type", 1021}, {"X", 9}, {"Y", ground}, {"Width", 4}, {"Height", 2}, {"Layer", 2}});
             if (withThing && which == 2) {
                 for (int k = 0; k < 6; ++k)
                     v.levelData()["EventObject"].push_back({{"Type", 6044}, {"X", 10 * 16}, {"Y", (ground - 3 + k) * 16}, {"PixelArtID", "Fall"}, {"Behavior", 4}, {"Scale", 1}});
@@ -301,8 +306,9 @@ int behindGroundCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, cons
         for (int y = std::max(0, y0); y < std::min(kH, y1); ++y)
             for (int x = std::max(0, x0); x < std::min(kW, x1); ++x)
                 if (dist(alone.first.at(x, y), both.first.at(x, y)) > 6) ++diffEdit;
-        const char* names[] = {"pipe in ground", "pipe, then ground", "waterfall", "buried pipe shows", "IsFront pipe shows"};
-        const bool mustShow = which >= 3;
+        const char* names[] = {"pipe in ground", "pipe, then ground", "waterfall", "buried pipe shows", "Layer 2 pipe shows",
+                               "Layer 1 pipe hidden", "Layer 2 platform shows"};
+        const bool mustShow = which == 3 || which == 4 || which == 6;
         if (!outDir.empty()) savePng(both.first, fs::path(outDir) / ("behind_" + style + "_" + std::to_string(which) + ".png"));
         const bool ok = mustShow ? diffEdit > 0 : diffEdit == 0;
         std::printf("%-10s %-18s %s  %d px of the ground covered (editor)\n", style.c_str(), names[which], ok ? "ok  " : "FAIL", diffEdit);
@@ -461,7 +467,7 @@ int main(int argc, char** argv) {
         failed += layerOrderCheck(r, target, v, style, theme, style == styles.front());
         checked += style == styles.front() ? 2 : 1;
         failed += behindGroundCheck(r, target, v, style, theme, outDir);
-        checked += 4;
+        checked += 6;
         const std::set<int> hidden = v.noArtTypes();
         for (const Kind& k : kKinds) {
             Img icon;

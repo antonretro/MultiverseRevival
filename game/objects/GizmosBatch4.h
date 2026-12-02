@@ -231,6 +231,7 @@ struct StageGizmo {
     // 6044 / 6063 picture
     std::vector<std::string> ids;  // PixelArtID split at commas
     bool front = true;
+    int layer = 0;  // "Layer" (ours): 0 = by IsFront, 1 behind the ground, 2 in front of the ground, 3 over Mario
     int opacity = 100;
     int scale = 1;
     bool flipH = false, flipV = false;

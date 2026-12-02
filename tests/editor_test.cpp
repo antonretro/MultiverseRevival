@@ -654,6 +654,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             click(ed, sx((stx + 2) * 16 + 8), sy((sty + 1) * 16 + 8));
             ed.renderUi();
             CHECK(ed.findButton("prop:cat:Object", x, y), "A sized object is selected by a click on any of its tiles");
+            CHECK(ed.findButton("prop:Layer", x, y), "Its Properties have the Layer box (Default / behind / in front of the ground / over Mario)");
             // Its right-edge handle: drag 2 tiles right -> Width 5; the left edge: drag 1 left -> X - 1, Width 6.
             const int hy = sy((sty + 1) * 16);
             drag(ed, sx((stx + 3) * 16 - 1), hy, sx((stx + 5) * 16 - 1), hy);

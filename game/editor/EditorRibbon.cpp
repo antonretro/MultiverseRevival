@@ -824,6 +824,7 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
                 }
                 apply(f, [&](json& d) {
                     if (f.kind == Field::Enum) d[f.key] = f.values.empty() ? i : f.values[static_cast<size_t>(i)];
+                    if (f.kind == Field::Enum && f.key == "Layer" && d[f.key] == 0) d.erase("Layer");  // Default is not stored
                     else d[f.key] = f.options[static_cast<size_t>(i)];
                 });
             }

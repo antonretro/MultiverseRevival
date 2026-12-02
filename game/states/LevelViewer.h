@@ -318,12 +318,14 @@ public:
             {"items coming out of blocks", 32},
             {"Piranha Plants moving in / out of a pipe", 32},
             {"main tile layer, platform tops", 33},
+            {"objects set to Layer 'In front of the ground' (ours)", 33},
             {"PipeBody / PipeHorz, Bill Blaster tops", 33},
             {"hazards (Thwomp, FireBar, Podoboo...), then NPCs, gizmos, Yoshi, helmets", 36},
             {"lifts and platforms", 46},
             {"items, coins", 47},
             {"enemies", 59},
             {"Mario (worn helmet 69 with him)", 67},
+            {"objects set to Layer 'Over Mario' (ours)", 68},
             {"MapObjectPipe 1001", 71},
             {"pixel art IsFront", 76},
             {"effects", 81},
@@ -532,7 +534,7 @@ private:
     // overGround: a pipe piece the ground is not drawn over (the pipe's "IsFront" box, or a pipe buried whole in terrain);
     // obj: the pipe object it belongs to (index in the MapObject list), -1 for other pieces.
     struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0;
-                      bool overGround = false; int obj = -1; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
+                      bool overGround = false; int obj = -1; int layer = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
@@ -623,7 +625,14 @@ private:
     bool keepPower_ = false;  // carry power-up state into the next stage
     std::vector<uint8_t> structureSolid_;  // per tile: 1 = solid because of a map object (pipes), 2 = one-way floor (Semi Solid, River Bridge)
     void buildStructures();
-    void drawBackStructures(int cx, int cy);
+    // The per-object Layer box (ours, Anthony: "each object type goes on a layer"): 0 the type's own layer, 1 behind the
+    // ground, 2 in front of the ground, 3 over Mario. Passes: Back (before the main tile layer), Mid (right after it),
+    // Front (right after Mario; front pixel art after the pipes).
+    enum class LayerPass { Back, Mid, Front };
+    static LayerPass passFor(int layer, LayerPass byDefault) {
+        return layer == 1 ? LayerPass::Back : layer == 2 ? LayerPass::Mid : layer == 3 ? LayerPass::Front : byDefault;
+    }
+    void drawBackStructures(int cx, int cy, LayerPass pass);
     void drawStructures(int cx, int cy, bool front = false);  // front: pipe pieces (priority 45), drawn above Mario / enemies / items
     void drawObjects(int cx, int cy);
     const SpriteSheet* objectSheet(const std::string& name);  // cached Resources/Sprite/<name>.sprite
@@ -666,7 +675,7 @@ private:
     void spawnEnemies();
     void spawnAllObjects();  // spawnEnemies minus the style's hidden types (ours)
     void updateEnemies();
-    void drawEnemies(int cx, int cy, bool behindScenery);
+    void drawEnemies(int cx, int cy, LayerPass pass);  // Back: Piranha Plants moving + Layer 1; Mid: the rest; Front: Layer 3
     int dyingTicks_ = 0;  // > 0 while Mario's death animation plays
     Event event_ = Event::None;
     bool deathReported_ = false;  // death reported; frozen until continueAfterDeath()
@@ -891,8 +900,8 @@ private:
     bool runBatch2Sequence();     // the castle / goal post / princess endings; true while one runs
     void drawBatch2(int cx, int cy);
     void drawBatch2Front(int cx, int cy);  // front-layer Pixel Art and the princess's thanks, above Mario
-    void drawPixelArt(int cx, int cy, bool front);
-    void drawGizmoArt(int cx, int cy, bool front);  // 6044 Animated Pixel Art and 6063 Pixel Art Wall pictures
+    void drawPixelArt(int cx, int cy, LayerPass pass);
+    void drawGizmoArt(int cx, int cy, LayerPass pass);  // 6044 Animated Pixel Art and 6063 Pixel Art Wall pictures
     bool drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy);  // 3068 picture (current frame, flip, rolling); false when it has none (placeholder drawn)
     void updateCustomEnemies();                                       // 3068 (LevelViewerCustomEnemy.cpp): Mario, projectiles, weapons, sounds
     void drawCustomEnemyExtras(const CustomEnemy& ce, int cx, int cy);  // wings (stand-in) and the HP bar
