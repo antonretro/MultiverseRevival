@@ -15,7 +15,8 @@ namespace mvr {
 // Several fingers at once are fine: each finger holds its own button and a button is held while any finger is on it.
 //
 // Pure logic, no SDL events in here: the app feeds finger down / motion / up and maps the returned edges.
-enum class TouchButton : int { Left, Right, Up, Down, Jump, Run, Start, Back, Count };
+// Item: the Item Box's button (above Run), there only while setItemButton(true) (stages with the Item Box card).
+enum class TouchButton : int { Left, Right, Up, Down, Jump, Run, Start, Back, Item, Count };
 
 constexpr uint32_t touchBit(TouchButton b) { return 1u << static_cast<int>(b); }
 
@@ -48,6 +49,9 @@ public:
     int controlFingers() const;
 
     bool hasTouched() const { return touched_; }
+    // The Item button (TouchButton::Item) is shown and pressable only while on (the app: a stage with the Item Box card).
+    void setItemButton(bool on) { itemButton_ = on; }
+    bool itemButton() const { return itemButton_; }
     uint32_t lastTouchMs() const { return lastTouch_; }
 
     // Directions under a point of the d-pad (0 outside the cross or inside its centre dead zone).
@@ -73,6 +77,7 @@ private:
     Finger fingers_[kMaxFingers]{};
     uint32_t state_ = 0;
     bool touched_ = false;
+    bool itemButton_ = false;
     uint32_t lastTouch_ = 0;
 };
 

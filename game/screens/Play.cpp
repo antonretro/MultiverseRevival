@@ -63,6 +63,7 @@ bool Play::touch(const TouchEdge& t) {
         case TouchButton::Down: a.viewer.handleEvent(a.keyEvent(a.defaultKeys[GameConfig::kDown], t.down)); break;
         case TouchButton::Jump: a.viewer.handleEvent(a.keyEvent(a.defaultKeys[GameConfig::kJump], t.down)); break;
         case TouchButton::Run: a.viewer.handleEvent(a.keyEvent(a.defaultKeys[GameConfig::kRun], t.down)); break;
+        case TouchButton::Item: a.viewer.handleEvent(a.keyEvent(a.defaultKeys[GameConfig::kItem], t.down)); break;  // the Item Box
         case TouchButton::Start:
         case TouchButton::Back: if (t.down) a.openPause(); break;
         default: break;

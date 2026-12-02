@@ -68,6 +68,7 @@ std::vector<Page> pages(const GameConfig& cfg) {
                            {key(K::kJump), "Jump (hold it to jump higher)"},
                            {key(K::kRun), "Run, and throw fireballs as Fire Mario"},
                            {key(K::kPause), "Pause"},
+                           {key(K::kItem), "Use the stored item (stages with the Item Box)"},
                            {"Enter / Z / Space", "Confirm in menus"},
                            {"Esc / X / Backspace", "Back"},
                            {"Q / E", "Previous / next tab"},
@@ -77,13 +78,15 @@ std::vector<Page> pages(const GameConfig& cfg) {
                            {padNames(cfg, K::kJump), "Jump"},
                            {padNames(cfg, K::kRun), "Run, and throw fireballs"},
                            {padNames(cfg, K::kPause), "Pause"},
+                           {padNames(cfg, K::kItem), "Use the stored item (stages with the Item Box)"},
                            {"A", "Confirm in menus"},
                            {"B / Back", "Back"},
                            {"LB / RB", "Previous / next tab"}}});
     c.sections.push_back({"Touch screens (Android)",
                           {{"", "A d-pad on the left: slide a finger across it, even two directions at once."},
                            {"", "On the right, the big button jumps and the other one runs and throws fireballs."},
-                           {"", "Start (top right) pauses, Back (top left) goes back. Use as many fingers as you like."}}});
+                           {"", "Start (top right) pauses, Back (top left) goes back. Use as many fingers as you like."},
+                           {"", "In stages with the Item Box, an ITEM button above Run uses the stored item."}}});
     c.sections.push_back({"New Nintendo 3DS",
                           {{"", "The Circle Pad or the D-pad moves; the buttons follow the controller layout above."},
                            {"", "The bottom screen shows the HUD in a stage, and in the editor it is a touch copy of the top screen: the stylus is the mouse."}}});

@@ -853,8 +853,10 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const bool pixel = cv.pixel;
     const int nA = GameConfig::kActionCount;
     const float headH = pixel ? 20.0f : 64.0f / 3, bh = pane::buttonH(), footH = bh + 12;
-    const float rowH = pixel ? 18.0f : 17.0f, capH = pixel ? 12.0f : 11.0f, hintH = 14;
-    const float W = pixel ? cv.w - 16 : 320, H = std::min(cv.h - (pixel ? 8.0f : 24.0f), headH + 8 + nA * rowH + 4 + hintH + 6 + footH);
+    const float capH = pixel ? 12.0f : 11.0f, hintH = 14, maxH = cv.h - (pixel ? 8.0f : 24.0f);
+    // Rows shrink (down to 14) so every action fits the screen (8 since the Item Box's Item).
+    const float rowH = std::max(14.0f, std::min(pixel ? 18.0f : 17.0f, (maxH - (headH + 8 + 4 + hintH + 6 + footH)) / nA));
+    const float W = pixel ? cv.w - 16 : 320, H = std::min(maxH, headH + 8 + nA * rowH + 4 + hintH + 6 + footH);
     chrome_.setBack(true);  // the shared Back, top-left, replaces "Done" (design pass)
     const pane::Frame f = chrome_.shell(r, W, H, headH, footH);
     chrome_.title(r, f, kit::Icon::Pad, "Controls");

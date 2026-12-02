@@ -14,7 +14,9 @@ namespace mvr {
 // (Demo 2.1 names, confirmed as strings; its own value layout is not traced). Buttons are stored by SDL's mapping
 // names ("a", "dpleft", "leftshoulder"), up to two per action, e.g. "Run": ["x", "b"].
 struct GameConfig {
-    enum Action { kLeft, kRight, kUp, kDown, kJump, kRun, kPause, kActionCount };
+    // kItem (1.0): the Item Box's stored item (stage card ItemBox, 0x20); LevelViewer's own key is A. Last, so a saved
+    // config.json from before it keeps every other action as it was.
+    enum Action { kLeft, kRight, kUp, kDown, kJump, kRun, kPause, kItem, kActionCount };
 
     int volumeBGM = 100;   // 0..100
     int volumeSE = 100;    // 0..100

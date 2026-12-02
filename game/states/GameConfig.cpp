@@ -17,13 +17,13 @@ namespace mvr {
 std::array<int, GameConfig::kActionCount> GameConfig::defaultKeys() {
     // neoarc's original readme (Anthony, 2026-12-01): arrows move, X jumps, Z runs / attacks, Esc pauses. Later: A releases the held item
     // and S spins (they come with the item stack / spin jump). Only NEW configs get these: a saved config.json keeps its keys.
-    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_x, SDLK_z, SDLK_ESCAPE};
+    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_x, SDLK_z, SDLK_ESCAPE, SDLK_a};
 }
 
 std::array<int, GameConfig::kActionCount> GameConfig::viewerKeys() {
     // The level code's own keys (LevelViewer::handleEvent): arrows, Z jump, X run; Enter pauses. Play passes a bound key on as the viewer
     // key of its action, so these stay as they are whatever the defaults above are.
-    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_z, SDLK_x, SDLK_RETURN};
+    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_z, SDLK_x, SDLK_RETURN, SDLK_a};  // A: the Item Box (LevelViewer)
 }
 
 int GameConfig::levelKey(int keycode) const {
@@ -37,10 +37,11 @@ int GameConfig::levelKey(int keycode) const {
 
 std::array<GameConfig::PadBinding, GameConfig::kActionCount> GameConfig::defaultPad() {
     // Ours (the original's default ButtonMap is filled at run time, not traced): d-pad moves (the left stick too),
-    // A jumps, X or B runs (B on the right like SMB's run, X on the left like SMW's Y), Start pauses, Back pauses too
-    // (the original has no map screen to open).
+    // A jumps, X or B runs (B on the right like SMB's run, X on the left like SMW's Y), Start pauses. Item (the Item Box):
+    // Select / Back, like SMW's reserve item, or Y. (Back paused too before the Item Box; a saved config that still has
+    // Back on Pause keeps it, and Item then has Y: the loader never lets one button drive two actions.)
     using namespace PadButton;
-    return {{{DpadLeft, -1}, {DpadRight, -1}, {DpadUp, -1}, {DpadDown, -1}, {A, -1}, {X, B}, {Start, Back}}};
+    return {{{DpadLeft, -1}, {DpadRight, -1}, {DpadUp, -1}, {DpadDown, -1}, {A, -1}, {X, B}, {Start, -1}, {Back, Y}}};
 }
 
 int GameConfig::actionForPad(int button) const {
@@ -74,7 +75,7 @@ void GameConfig::bindPad(int action, int button) {
 }
 
 const char* GameConfig::actionName(int action) {
-    static const char* names[kActionCount] = {"Left", "Right", "Up", "Down", "Jump", "Run", "Pause"};
+    static const char* names[kActionCount] = {"Left", "Right", "Up", "Down", "Jump", "Run", "Pause", "Item"};
     return action >= 0 && action < kActionCount ? names[action] : "?";
 }
 
