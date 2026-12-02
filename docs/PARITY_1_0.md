@@ -14,28 +14,28 @@ Compared against: Demo 2.1 (`recovery/export/MarioDemo21`), v7.8 (`recovery/expo
 ## Missing for 1.0 (sorted by how visible each is to a player)
 
 0. **[DONE, ship 61, objects-b2] Angry Sun 3061 (was missing, first on the list at Anthony's request).** Palette id 3061 is named in the demo editor but has no class or factory case; props (sprites 196-197, CanRespawn, CirclingCount/Radius, DelayAfterDive/BeforeDive, DiveDepth, DiveDuration, DelayUntilFirstDive, StartFromLeft, StartMovement) are in `docs/parity_beta5.md` section 6 (F42). Revival has only avatar icon 196 [C] (`grep 3061` in `game/`: no palette or object). Also in 7.6 as "pending".
-1. **[OWNER: contact-fixes, local_27355388, after #9 Goomba Shoe] Carrying: the Demo 2.1 shell-carry ability flag, carryable objects, holding and throwing items.** Missing. Found by the d7 editor session. Very visible in play. Not in any row above before this.
-1a. **[DONE per contact-fixes, claude/objects-b6, all 7 in AbilityFlag.h as inRevival = true; code only, not built] 7 of the 14 ability-card moves did not exist in Revival.** `engine/assets/AbilityFlag.h` has `inRevival = false` for: Carry, Spin jump, Ground pound, Item box, Air spin, Super jump, Items from shells. Ability flags are read only as the HP bit, so these cards do nothing in play [C]. Ranked above the lift and enemy-fidelity rows (coordinator #3).
-1. **Lift riders are not carried.** Enemies and items on a lift fall off. Lifts are in 268 levels. [I] `game/objects/Lift.h`
-2. **Lift types 10-14 stand still** (5 of 15). Editor names them "Fall (after once)", "D->U", "R->L", "U->D", "L->R". [C] `Editor.cpp:76-79`, `Lift.h` default branch.
+1. **[DONE, claude/objects-b6 up to f9aef15 (carry), reported by coordinator #3] Carrying: the Demo 2.1 shell-carry ability flag, carryable objects, holding and throwing items.** Missing. Found by the d7 editor session. Very visible in play. Not in any row above before this.
+1a. **[DONE, claude/objects-b6 up to f9aef15; all 7 in AbilityFlag.h as inRevival = true; code only, not built] 7 of the 14 ability-card moves did not exist in Revival.** `engine/assets/AbilityFlag.h` has `inRevival = false` for: Carry, Spin jump, Ground pound, Item box, Air spin, Super jump, Items from shells. Ability flags are read only as the HP bit, so these cards do nothing in play [C]. Ranked above the lift and enemy-fidelity rows (coordinator #3).
+1. **[DONE, claude/objects-b6 a00216a, parity worker local_44f1af9f] Lift riders are not carried.** Enemies and items on a lift fall off. Lifts are in 268 levels. [I] `game/objects/Lift.h`
+2. **[DONE, claude/objects-b6 a00216a, parity worker local_44f1af9f: type 10, types 11-14 per FUN_004d7b50] Lift types 10-14 stand still** (5 of 15). Editor names them "Fall (after once)", "D->U", "R->L", "U->D", "L->R". [C] `Editor.cpp:76-79`, `Lift.h` default branch.
 3. **`BackgroundTheme` level key is never read.** About 85 v5.22, 80 v7.8, 1 demo level set it. Effect in play still unknown. [C] `LevelViewer.cpp:1574` reads only `BackgroundColor`.
 4. **[DONE, reported by contact-fixes; ship 61, objects-b4 36cc560] Cannon: Chance / FireType / Ignited.** Were already handled (row was stale). Default Chance fixed to 30 (v5.22 ctor). `Ignited` is not a Cannon key in v5.22 (only the v7.8 3047 shot uses it). [C] `LevelViewerBatch3.cpp:257`.
 5. **[DONE, objects-b5 08743a1] Object Generator.** Range and the GenerateType table were done in objects-b4 36cc560; every GenerateType target now spawns, including 2018 / 2021 / 3008 / 3021 / 6020 / 8002.
 6. **[not used by any level (draw-time keys only), reported by contact-fixes] Conveyor Belt Design.** Draw-time key; values not in the decomp; used by 0 of 479 decoded shipped levels. [C] `LevelViewerBatch3.cpp:254`.
 7. **[Yoshi egg hatch DONE, objects-b5 08743a1: hatches into a green Yoshi, FUN_0048c4d0(x, y, 0x1f41)] Yoshi (23 levels):** mounted Yoshi does not raise Mario; colours have no art and no original colour abilities; Fire Mario fires and the tongue on one press. Mount trigger and tongue length are guesses. [C] `docs/parity_beta5.md` section 2.
-8. **[PARTLY DONE, contact-fixes f6d2f48: Bowser Jr. walk and stomp, Boom Boom walk speed now from the decomp] Enemy fidelity.** Still open: Bowser Jr. fireball attacks (0xfa1 / 0xfa3); Boom Boom faster phases and winged jump; Goombrat (only in Demo 2.1, not read); Monty Mole pop-out wait (not found in the decomp). Boo (10 levels), Magikoopa (7) still carry guessed numbers. Rex, Eerie and Rugby Ball cannot be checked with the current decomp. [C] `docs/parity_beta5.md` section 3.
+8. **[DONE for Bowser Jr. throws, Boom Boom phases and enemy numbers, reported by coordinator #3 (claude/objects-b6; f6d2f48 earlier)] Enemy fidelity.** Still open: Bowser Jr. fireball attacks (0xfa1 / 0xfa3); Boom Boom faster phases and winged jump; Goombrat (only in Demo 2.1, not read); Monty Mole pop-out wait (not found in the decomp). Boo (10 levels), Magikoopa (7) still carry guessed numbers. Rex, Eerie and Rugby Ball cannot be checked with the current decomp. [C] `docs/parity_beta5.md` section 3.
 9. **[DONE per contact-fixes, claude/objects-b6 15a9d9b + 925db7a (key 3 = Down fix); code only, not built. ShoeType 1 = Stiletto is stored but nothing reads it, so it rides like a normal shoe] Goomba Shoe (10 levels):** riding rules are guesses; `ShoeType`, `Winged`, `PowerUp` keys ignored. [C] `LevelViewerBatch3.cpp:171-186`.
 10. **[DONE, reported by contact-fixes; already in code: Physics.h PhysicalProperties::forCharacter, set at LevelViewer.cpp:1765; not re-verified here] Luigi and Toad play like Mario.** Was: Luigi slides about 3x longer (decel 0.025 vs 0.075) and jumps about 15 px higher (-4.5); Toad walks 1.75 (Revival 1.5), runs 3.15 / 3.75, jumps -3.5, hitbox 24 (duck) vs 31. [C] `docs/parity_beta5.md` section 1.
 11. **[DONE, reported by contact-fixes; already in code: DonutLiftState and FlipBlockState used in LevelViewerBlockTiles.cpp; not re-verified here] Donut, flip, ice, P, on/off blocks** were solid only. [C] `TileCollision.cpp:15-17`, `docs/AUDIT.md:30`.
 12. **[not used by any level (draw-time keys only), reported by contact-fixes] Burner Action and Bullet.** Draw-time keys; values not in the decomp; used by 0 of 479 decoded shipped levels. [C] `GizmosBatch4.h:39-44`.
-13. **[DONE in code, claude/objects-b6 @ 8420dc9, not built yet] Level `EntranceType`** was not read (8-9 levels per set). Values: 1 = CommonEntrance walk-in, 2 = pipe exit 0, 3 and 0 = plain start [C] GameStateStageIntro.c:415. **Sky stages** (`SkyStageName`, sky enter, sky intro) not built (about 5 levels per set). [C] `docs/parity_beta5.md` section 5.
+13. **[DONE in code, claude/objects-b6 @ 8420dc9, not built yet; sky stages DONE, claude/objects-b6 9d51e6a: vine out of the top -> EnterSky -> the SkyStageName level, falling out returns to the Sky Exit, v7.8 [C]] Level `EntranceType`** was not read (8-9 levels per set). Values: 1 = CommonEntrance walk-in, 2 = pipe exit 0, 3 and 0 = plain start [C] GameStateStageIntro.c:415. **Sky stages** (`SkyStageName`, sky enter, sky intro) not built (about 5 levels per set). [C] `docs/parity_beta5.md` section 5.
 14. **[DONE, reported by contact-fixes; already in code: read at LevelViewer.cpp:146-154; not re-verified here] `HideHUD` and `InitialLifeCount`** were editable but never read by `LevelViewer` (`lives_` was hard-coded to 3). [C] `Editor.cpp:1162-1163`, F12/F13 in section 6.
 15. **Ability flags picker (F36) and per-stage Playable Characters picker (F37)** not built; only bit `0x1000` is checked. [C] `LevelViewerObjects.cpp:70`.
-16. **Config v2 options** missing: Lower FrameRate, Rough movement, Limit Sprite count, LightEngine quality, Screen shake strength, Show realtime timer, Language code. [C] `GameConfig.cpp` keys list.
-17. **Safe Block 138** (enemy-only instant-kill) is solid only. [C] `LevelViewer` / `TileCollision.cpp:16`.
+16. **Config v2 options** missing: Lower FrameRate, Rough movement, Limit Sprite count, LightEngine quality, Screen shake strength, Show realtime timer, Language code. **i18n groundwork (1.0):** the Language code key and string lookup go into 1.0 as groundwork only; full translations are 1.x (coordinator #3). [C] `GameConfig.cpp` keys list.
+17. **[DONE, already built in B5 batch 2, reported by coordinator #3] Safe Block 138** (enemy-only instant-kill) was solid only. [C] `LevelViewer` / `TileCollision.cpp:16`.
 18. **Gradation / lighting cycle, Lighthouse and other environments (ThunderStorm, Silhouette)** not built. 0 shipped levels use 3, 4, 5; Lighthouse is in 3 levels. [C] `docs/parity_beta5.md` section 5.
 19. **Auto-save recovery screen** and **Editor cross-level copy** missing. [C] `docs/AUDIT.md`, `docs/editor.md`.
-20. **Custom Enemy `WeaponPosition` and Baseball** (F38) missing. [C] `CustomEnemy.h`.
+20. **[POST-1.0 (1.x), per the freeze rule "no decomp = 1.x": neither string exists in any exe we have (Demo 2.1, v5.22, v7.8); devlog-only; coordinator #3] Custom Enemy `WeaponPosition` and Baseball** (F38) missing. [C] `CustomEnemy.h`.
 
 ## 1. Objects (palette: enemies, items, gizmos, blocks, events)
 
@@ -52,14 +52,14 @@ Compared against: Demo 2.1 (`recovery/export/MarioDemo21`), v7.8 (`recovery/expo
 | Magnet, Crate, Pixel Art Wall, Camera Boundary, Banzai Bill Blaster and Bill | Done (Revival-only) | [C] no original class in 2019 or 7.8 (parity_beta5 section 4) | `game/objects/GizmosBatch4.h:137-290` |
 | On/Off Button 6062 | Partial | [C] press on landing only (guess) | `game/states/LevelViewerOnOff.cpp`, `GizmosBatch4.h:233` |
 | Music Block Tuner 6061 (single Instrument key; F27 dialog missing) | Partial | [C] parity_beta5 section 4; F27 | `game/states/LevelViewerNotes.cpp:19`, `NoteBlock.h:20-30` |
-| Red / Yellow POW 6047 / 6048 | Partial | [C] Yellow in-play effect not verified (parity_beta5) | `game/objects/PowBlock.h:13-18, 66-76` |
+| Red / Yellow POW 6047 / 6048 | Done (POW physics fixed, claude/objects-b6 9d51e6a) | [C] Yellow in-play effect not verified (parity_beta5) | `game/objects/PowBlock.h:13-18, 66-76` |
 | Message Block 1022 | Done | [C] built (GizmosBatch4.h:14-20); popup look not compared | `game/objects/GizmosBatch4.h:11-20` |
 | Animated Pixel Art 6044 (frame loop and Behavior guessed) | Partial | [C] parity_beta5 section 4 | `game/objects/GizmosBatch4.h:204-209` |
 | Pixel Art `6040` Brightness glow (F11) | Missing | [C] devlog section 6 | `LevelViewerBatch3.cpp:1466` |
 | Snow 6046 (class exists; 0 palette entry, 0 levels) | Missing (palette) | [C] `game/editor/PaletteData.cpp` has no 6046 | `game/objects/Snow.h` |
 | Lift types 0-9 | Done | [C] Lift.h setSpeed | `game/objects/Lift.h`, `LevelViewerPlatforms.cpp` |
-| Lift types 10-14 | Missing | [C] see Missing #2 | `game/objects/Lift.h` |
-| Lift riders (enemies and items) | Missing | [I] see Missing #1 | `game/objects/Lift.h` |
+| Lift types 10-14 | Done (claude/objects-b6 a00216a) | [C] see Missing #2 | `game/objects/Lift.h` |
+| Lift riders (enemies and items) | Done (claude/objects-b6 a00216a) | [I] see Missing #1 | `game/objects/Lift.h` |
 | Sky Lift 6010 | Done | [C] SkyBridge.c keys Length, Design | `game/objects/Lift.h` |
 | Cannon 6024 | Done (Chance default 30; objects-b4 36cc560, ship 61) | [C] Missing #4 (contact-fixes, claude/objects-b4) | `game/states/LevelViewerBatch3.cpp:257` |
 | Conveyor Belt 6030 | not used by any level (draw keys only) | [C] Missing #6 (contact-fixes) | `LevelViewerBatch3.cpp:254` |
@@ -278,7 +278,7 @@ Anthony ruled (QUEUE.md 2d): **all 43 open changelog items are 1.0; none is Afte
 | F35 FlagPole PlayerCanJumpOver + red X barrier | Done | [C] corrected: `LevelViewer.cpp:938-941`, barrier `:1253` | `game/states/LevelViewer.cpp` |
 | F36 Ability flags picker (checkboxes, presets) | Missing | [C] only HP bit 0x1000 read; no picker | `game/states/LevelViewerObjects.cpp:70` |
 | F37 Per-stage playable characters picker | Missing | [C] global 4-character select only | `game/player/Character.h:15` |
-| F38 Custom Enemy WeaponPosition and 9 Baseball | Partial | [C] 7 conditions, Weapon, Chance, Interval work | `game/objects/CustomEnemy.h:45-125` |
+| F38 Custom Enemy WeaponPosition and 9 Baseball | POST-1.0 (1.x): devlog-only, no decomp string | [C] 7 conditions, Weapon, Chance, Interval work | `game/objects/CustomEnemy.h:45-125` |
 | F39 Custom Blocks 900-907 and TileSet import / tile sprite overrides | Done (ship 61, objects-b3 / p2 / p3) | [C] no code before ship 61 | — |
 | F40 Live Text Editor aliases and symbol picker | Partial | [C] F2 live text exists | `game/editor/Editor.cpp:1260` |
 | F41 Editor dark mode; Show and Lock per layer | Partial | [C] lock for semi solids, liquids, pixel arts missing | `game/editor/EditorDock.cpp:55` |
