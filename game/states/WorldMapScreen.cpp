@@ -129,8 +129,12 @@ void WorldMapScreen::open(const worldmap::Map& map, worldmap::Progress& progress
     revealCells_ = revealTick_ = 0;
     menu_ = UiMenu{};
     menu_.add("Save");
+    menu_.add("Shop");
     menu_.add("Continue");
     menu_.add("Quit");
+    shopOpen_ = false;
+    shopClickRow_ = -1;
+    shopPillClick_ = shopCloseClick_ = false;
     menuClick_ = confirmClick_ = false;
     hits_.valid = false;
     rim_.hide();
@@ -171,6 +175,54 @@ bool WorldMapScreen::startWalk(int dir) {
     walkFrame_ = 0;
     if (route_.size() >= 2 && route_[1][0] != route_[0][0]) facing_ = route_[1][0] > route_[0][0] ? 1 : -1;
     return walking_;
+}
+
+int WorldMapScreen::world() const { return map_ && progress_ && !map_->areas.empty() ? std::max(1, areaRef().world) : 1; }
+
+void WorldMapScreen::openShop() {
+    if (!shop_) return;
+    shopOpen_ = true;
+    menuOpen_ = false;
+    shopRow_ = shopCol_ = 0;
+    shopClickRow_ = -1;
+    shopMsg_.clear();
+    sound_ = MenuSound::Confirm;
+}
+
+WorldMapScreen::Action WorldMapScreen::shopAct(int row, int col) {
+    const std::vector<mapshop::Item>& items = mapshop::catalog();
+    if (!shop_ || row < 0 || row >= static_cast<int>(items.size())) return Action::None;
+    const mapshop::Item& it = items[static_cast<size_t>(row)];
+    auto say = [&](std::string text, bool bad) {
+        shopMsg_ = std::move(text);
+        shopMsgBad_ = bad;
+        shopMsgAt_ = anim::now();
+    };
+    if (col == 1 && it.kind == mapshop::Kind::Card) {  // Use: pick the card for the next course (again = put it back)
+        if (!mapshop::arm(*shop_, shop_->armedCard == it.bit ? 0 : it.bit)) {
+            say("Buy a " + it.name + " card first", true);
+            sound_ = MenuSound::Move;
+            return Action::None;
+        }
+        say(shop_->armedCard ? it.name + " is ready for your next course!" : "No card picked", false);
+        sound_ = MenuSound::Confirm;
+        return Action::ShopChanged;
+    }
+    const std::string why = mapshop::whyNot(*shop_, it, world());
+    if (!why.empty()) {
+        say(why, true);
+        sound_ = MenuSound::Move;
+        return Action::None;
+    }
+    bankBefore_ = shop_->bank;
+    spendAmount_ = mapshop::price(it, world());
+    spendRow_ = row;
+    spendAt_ = anim::now();
+    mapshop::buy(*shop_, it, world());
+    hud_.lives = shop_->lives;
+    say(it.kind == mapshop::Kind::Life ? "1UP!" : "Got a " + it.name + " card! Pick Use to take it along.", false);
+    sound_ = it.kind == mapshop::Kind::Life ? "1UP" : "Coin";
+    return Action::ShopChanged;
 }
 
 WorldMapScreen::Action WorldMapScreen::update(const UiInput& in) {
@@ -226,12 +278,48 @@ WorldMapScreen::Action WorldMapScreen::update(const UiInput& in) {
         if (e != UiMenu::Event::Activated) return Action::None;
         menuOpen_ = false;
         if (menu_.focus() == 0) return Action::Save;
-        if (menu_.focus() == 2) return Action::Quit;
+        if (menu_.focus() == 1) { openShop(); return Action::None; }
+        if (menu_.focus() == 3) return Action::Quit;
+        return Action::None;
+    }
+    if (shopOpen_) {  // the Shop panel has the input
+        const int rows = static_cast<int>(mapshop::catalog().size());
+        if (in.cancel || shopCloseClick_) {
+            shopOpen_ = shopCloseClick_ = false;
+            shopClickRow_ = -1;
+            sound_ = MenuSound::Move;
+            return Action::None;
+        }
+        if (shopClickRow_ >= 0) {
+            const int row = shopClickRow_, col = shopClickCol_;
+            shopClickRow_ = -1;
+            shopRow_ = row;
+            shopCol_ = col;
+            return shopAct(row, col);
+        }
+        auto isCard = [&](int row) { return mapshop::catalog()[static_cast<size_t>(row)].kind == mapshop::Kind::Card; };
+        if (in.up || in.down) {
+            shopRow_ = (shopRow_ + (in.down ? 1 : -1) + rows) % rows;
+            if (!isCard(shopRow_)) shopCol_ = 0;
+            sound_ = MenuSound::Move;
+        } else if ((in.left || in.right) && isCard(shopRow_) && shopCol_ != (in.right ? 1 : 0)) {
+            shopCol_ = in.right ? 1 : 0;
+            sound_ = MenuSound::Move;
+        } else if (in.confirm) {
+            return shopAct(shopRow_, shopCol_);
+        } else if (sound_.empty()) {
+            sound_ = hover;
+        }
+        return Action::None;
+    }
+    if (shopPillClick_) {
+        shopPillClick_ = false;
+        openShop();
         return Action::None;
     }
     if (in.cancel) {
         menuOpen_ = true;
-        menu_.setFocus(1);
+        menu_.setFocus(2);
         sound_ = "Pause";
         return Action::None;
     }
@@ -290,9 +378,22 @@ WorldMapScreen::Action WorldMapScreen::update(const UiInput& in) {
 void WorldMapScreen::pointer(int x, int y, bool click) {
     advui::toKit(x, y, ptrX_, ptrY_);
     if (walking_ || !revealQueue_.empty()) return;
+    if (shopOpen_) {  // the Shop's buttons: hover moves the focus, a click acts; Close
+        if (!hits_.valid) return;
+        for (int i = 0; i < hits_.shopRows; ++i)
+            for (int c = 0; c < 2; ++c) {
+                const kit::FRect& b = c == 0 ? hits_.shopBuy[i] : hits_.shopUse[i];
+                if (b.w <= 0 || !b.contains(ptrX_, ptrY_)) continue;
+                if (shopRow_ != i || shopCol_ != c) { shopRow_ = i; shopCol_ = c; hoverSound_ = MenuSound::Move; }
+                if (click) { shopClickRow_ = i; shopClickCol_ = c; }
+                return;
+            }
+        if (click && hits_.shopClose.contains(ptrX_, ptrY_)) shopCloseClick_ = true;
+        return;
+    }
     if (menuOpen_) {  // the map menu's buttons: hover focuses, a click activates
         if (!hits_.valid) return;
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < kMenuItems; ++i)
             if (hits_.btn[i].contains(ptrX_, ptrY_)) {
                 if (menu_.focus() != i) { menu_.setFocus(i); hoverSound_ = MenuSound::Move; }
                 if (click) menuClick_ = true;
@@ -301,6 +402,10 @@ void WorldMapScreen::pointer(int x, int y, bool click) {
         return;
     }
     if (!click) return;
+    if (hits_.valid && hits_.shopPill.w > 0 && hits_.shopPill.contains(ptrX_, ptrY_)) {  // the Shop pill
+        shopPillClick_ = true;
+        return;
+    }
     if (hits_.valid && hits_.card.w > 0 && hits_.card.contains(ptrX_, ptrY_)) {  // the card of the level Mario stands on
         confirmClick_ = true;
         return;
@@ -727,7 +832,7 @@ void WorldMapScreen::drawOverlay(SDL_Renderer* r, const UiSkin& skin, int mx, in
 
     // --- the card of the level Mario stands on
     bool card = false;
-    if (!walking_ && node && revealQueue_.empty() && !menuOpen_) {
+    if (!walking_ && node && revealQueue_.empty() && !menuOpen_ && !shopOpen_) {
         const worldmap::Node& n = *node;
         std::string line;
         const bool cleared = progress_->done.count(n.id) > 0;
@@ -774,14 +879,24 @@ void WorldMapScreen::drawOverlay(SDL_Renderer* r, const UiSkin& skin, int mx, in
     }
     if (!card) cardNode_.clear();
 
-    // --- the map menu: Save / Continue / Quit
+    // --- the Shop pill under the top bar, with the banked coins
+    if (shop_ && !menuOpen_ && !shopOpen_) {
+        const std::string label = "Shop  " + std::to_string(shop_->bank);
+        const float pw = kit::textW(label, kSmall, kit::Weight::Bold) + 26;
+        const FRect pill{std::round(map.r() - 6 - pw), std::round(map.y + 4 + std::min(22.0f, kTop * unit - 6) + 4), pw, 15};
+        h.shopPill = pill;
+        kit::button(r, anim::id("map.shop"), pill, label, false, {pill.contains(ptrX_, ptrY_), false, false, false}, Icon::Shop, kSmall);
+    }
+    if (shopOpen_) drawShop(r, map);
+
+    // --- the map menu: Save / Shop / Continue / Quit
     const float o = anim::ease(anim::id("map.menu"), menuOpen_ ? 1.0f : 0.0f, anim::kGentle);
     if (o > 0.01f) {
         const float oc = std::clamp(o, 0.0f, 1.0f);
         kit::Opacity op(oc);
         kit::scrim(r, 0.5f);
         const float W = std::min(168.0f, cv.w - 24), btnH = 17, gap = 4, topH = 22, footH = 16;
-        const float H = topH + 8 + 3 * btnH + 2 * gap + 6 + footH;
+        const float H = topH + 8 + kMenuItems * btnH + (kMenuItems - 1) * gap + 6 + footH;
         const FRect win{std::round(map.cx() - W / 2), std::round(cv.h / 2 - H / 2 + (1 - oc) * 4), W, H};
         kit::window(r, win, oc);
         kit::roundFill(r, {win.x, win.y, W, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
@@ -791,24 +906,131 @@ void WorldMapScreen::drawOverlay(SDL_Renderer* r, const UiSkin& skin, int mx, in
         kit::textMid(r, "Map", win.x + 24, win.y, topH, 20.0f / 3, L.text, kit::Align::Left, kit::Weight::Heavy);
         const float cw = kit::textW(a.name, kSmall, kit::Weight::Bold) + 8;
         kit::chip(r, win.r() - 8 - cw, win.y + topH / 2 - 5, a.name, 0, kSmall);
-        static const char* const labels[3] = {"Save", "Continue", "Quit"};
-        const Icon glyphs[3] = {Icon::Check, Icon::Play, Icon::Exit};
-        for (int i = 0; i < 3; ++i) {
+        static const char* const labels[kMenuItems] = {"Save", "Shop", "Continue", "Quit"};
+        const Icon glyphs[kMenuItems] = {Icon::Check, Icon::Shop, Icon::Play, Icon::Exit};
+        for (int i = 0; i < kMenuItems; ++i) {
             const FRect b{win.x + 12, win.y + topH + 8 + static_cast<float>(i) * (btnH + gap), W - 24, btnH};
             h.btn[i] = b;
             const bool hov = b.contains(ptrX_, ptrY_) || menu_.focus() == i;
-            kit::button(r, anim::id("map.btn", static_cast<uint32_t>(i) + 1), b, labels[i], i == 1, {hov, false, false, false}, glyphs[i], kBody);
+            kit::button(r, anim::id("map.btn", static_cast<uint32_t>(i) + 1), b, labels[i], i == 2, {hov, false, false, false}, glyphs[i], kBody);
         }
         kit::textMid(r, Prompt::fmt("{BACK}  back to the map"), win.cx(), win.b() - footH, footH, kSmall, L.textDim, kit::Align::Center, kit::Weight::Bold);
         if (menuOpen_) {
-            rim_.to(h.btn[std::clamp(menu_.focus(), 0, 2)], !rim_.shown());
+            rim_.to(h.btn[std::clamp(menu_.focus(), 0, kMenuItems - 1)], !rim_.shown());
             rim_.draw(r, kit::rSmall, cv.pixel);
         }
     }
-    if (!menuOpen_ && o < 0.5f) rim_.hide();
+    if (!menuOpen_ && !shopOpen_ && o < 0.5f) rim_.hide();
     h.valid = true;
+    if (shopOpen_) {  // drawShop filled these into hits_ (it runs before h is copied): keep them
+        h.shopWin = hits_.shopWin;
+        h.shopClose = hits_.shopClose;
+        h.shopRows = hits_.shopRows;
+        for (int i = 0; i < kShopMaxRows; ++i) { h.shopBuy[i] = hits_.shopBuy[i]; h.shopUse[i] = hits_.shopUse[i]; }
+    }
     hits_ = h;
     kit::end(r);
+}
+
+// The Shop panel (ours, 1.0 Beta 5.1): a kit window over the map. Header: "Shop", the world's prices note and the banked
+// coins (counting down when something is bought); a row per item: its icon, name, how many are owned, the price chip, Buy,
+// and for cards Use (Picked when it is the card for the next course). Footer: the last message, or how cards work. Buying
+// sends a few coins flying from the bank to the row and flashes it.
+void WorldMapScreen::drawShop(SDL_Renderer* r, const kit::FRect& map) const {
+    const kit::Canvas& cv = kit::canvas();
+    const kit::Look& L = kit::look();
+    const std::vector<mapshop::Item>& items = mapshop::catalog();
+    const int rows = std::min(static_cast<int>(items.size()), kShopMaxRows);
+    const float now = anim::now(), since = now - spendAt_;
+    kit::scrim(r, 0.55f);
+    const float W = std::min(268.0f, cv.w - 16), rowH = cv.h < 260 ? 14.0f : 15.0f, topH = 22, footH = 18;
+    const float H = topH + 4 + rows * rowH + 4 + footH;
+    const FRect win{std::round(map.cx() - W / 2), std::round(std::max(4.0f, cv.h / 2 - H / 2)), W, H};
+    kit::window(r, win, 1);
+    kit::roundFill(r, {win.x, win.y, W, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
+    kit::fill(r, {win.x, win.y + topH, W, win.h - topH - kit::rWindow}, L.window);
+    kit::icon(r, Icon::Shop, win.x + 13, win.y + topH / 2, 9, L.accent, true);
+    kit::textMid(r, "Shop", win.x + 23, win.y, topH, 20.0f / 3, L.text, kit::Align::Left, kit::Weight::Heavy);
+    kit::textMid(r, "World " + std::to_string(world()) + " prices", win.x + 23 + kit::textW("Shop", 20.0f / 3, kit::Weight::Heavy) + 8, win.y, topH,
+                 kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+    // The bank: counts down after a purchase, the coin icon pops.
+    const bool spending = since >= 0 && since < 0.45f;
+    const int shown = spending ? bankBefore_ - static_cast<int>(std::lround(spendAmount_ * anim::kOut.at(since / 0.45f))) : shop_->bank;
+    const std::string bank = std::to_string(std::max(0, shown));
+    const float bw = kit::textW(bank, kBody, kit::Weight::Heavy) + 22;
+    const FRect bankChip{std::round(win.r() - 30 - bw), win.y + topH / 2 - 7, bw, 14};
+    kit::roundFill(r, bankChip, 7, kit::withAlpha(L.warn, 0.18f));
+    const float pop = spending ? 1.0f + 0.35f * std::sin(std::min(1.0f, since / 0.2f) * 3.14159f) : 1.0f;
+    kit::icon(r, Icon::Coin, bankChip.x + 8, bankChip.cy(), 8 * pop, L.warn, true);
+    kit::textMid(r, bank, bankChip.x + 15, bankChip.y, bankChip.h, kBody, L.text, kit::Align::Left, kit::Weight::Heavy);
+    const FRect close{win.r() - 22, win.y + topH / 2 - 8, 16, 16};
+    hits_.shopClose = close;
+    kit::icon(r, Icon::Close, close.cx(), close.cy(), 9, close.contains(ptrX_, ptrY_) ? L.text : L.textDim, true);
+
+    hits_.shopRows = rows;
+    for (int i = 0; i < rows; ++i) {
+        const mapshop::Item& it = items[static_cast<size_t>(i)];
+        const FRect row{win.x + 6, win.y + topH + 4 + i * rowH, W - 12, rowH - 1};
+        const bool focused = i == shopRow_;
+        if (focused) kit::roundFill(r, row, kit::rSmall, kit::withAlpha(L.text, 0.07f));
+        if (i == spendRow_ && since >= 0 && since < 0.35f) kit::roundFill(r, row, kit::rSmall, kit::withAlpha(L.ok, 0.3f * (1 - since / 0.35f)));
+        const bool card = it.kind == mapshop::Kind::Card;
+        kit::icon(r, card ? Icon::Star : Icon::Heart, row.x + 8, row.cy(), 8, card ? L.accent : L.danger, true);
+        const int owned = card ? mapshop::cardCount(*shop_, it.bit) : shop_->lives;
+        const std::string ownedText = card ? (owned ? "x" + std::to_string(owned) : "") : "x" + std::to_string(owned);
+        // Right to left: Use (cards), Buy, the price.
+        float x = row.r() - 2;
+        hits_.shopUse[i] = {};
+        if (card) {
+            const bool picked = shop_->armedCard == it.bit;
+            const FRect use{x - 40, row.y + 1, 40, row.h - 2};
+            hits_.shopUse[i] = use;
+            kit::button(r, anim::id("shop.use", static_cast<uint32_t>(i) + 1), use, picked ? "Picked" : "Use", picked,
+                        {use.contains(ptrX_, ptrY_) || (focused && shopCol_ == 1), false, false, owned == 0}, picked ? Icon::Check : Icon::None, kSmall);
+            x = use.x - 4;
+        }
+        const std::string why = mapshop::whyNot(*shop_, it, world());
+        const FRect buy{x - 36, row.y + 1, 36, row.h - 2};
+        hits_.shopBuy[i] = buy;
+        kit::button(r, anim::id("shop.buy", static_cast<uint32_t>(i) + 1), buy, "Buy", why.empty(),
+                    {buy.contains(ptrX_, ptrY_) || (focused && shopCol_ == 0), false, false, !why.empty()}, Icon::None, kSmall);
+        const std::string price = std::to_string(mapshop::price(it, world()));
+        const float pw = kit::textW(price, kSmall, kit::Weight::Heavy) + 14;
+        const float px = buy.x - 6 - pw;
+        kit::icon(r, Icon::Coin, px + 5, row.cy(), 6.5f, L.warn, true);
+        kit::textMid(r, price, px + 11, row.y, row.h, kSmall, shop_->bank >= mapshop::price(it, world()) ? L.text : L.danger, kit::Align::Left,
+                     kit::Weight::Heavy);
+        const float nameX = row.x + 17, nameW = px - 8 - nameX - (ownedText.empty() ? 0 : kit::textW(ownedText, kSmall, kit::Weight::Bold) + 6);
+        const std::string name = kit::fit(it.name, kBody, nameW, kit::Weight::Bold);
+        kit::textMid(r, name, nameX, row.y, row.h, kBody, L.text, kit::Align::Left, kit::Weight::Bold);
+        if (!ownedText.empty())
+            kit::textMid(r, ownedText, nameX + kit::textW(name, kBody, kit::Weight::Bold) + 5, row.y, row.h, kSmall, L.textDim, kit::Align::Left,
+                         kit::Weight::Bold);
+    }
+    // Coins flying from the bank to the row just bought (a few, one after another, on an arc).
+    if (since >= 0 && since < 0.6f && spendRow_ >= 0 && spendRow_ < rows) {
+        const FRect& to = hits_.shopBuy[spendRow_];
+        const int n = std::clamp(spendAmount_ / 10 + 2, 3, 7);
+        for (int k = 0; k < n; ++k) {
+            const float t = std::clamp((since - 0.05f * k) / 0.3f, 0.0f, 1.0f);
+            if (t <= 0 || t >= 1) continue;
+            const float e = anim::kOut.at(t);
+            const float fx = bankChip.x + 8 + (to.cx() - bankChip.x - 8) * e, fy = bankChip.cy() + (to.cy() - bankChip.cy()) * e - std::sin(t * 3.14159f) * 18;
+            kit::Opacity op(1 - t * 0.4f);
+            kit::icon(r, Icon::Coin, fx, fy, 7, L.warn, true);
+        }
+    }
+    // Footer: the last message (fades after 2.5 s), else how cards work.
+    const FRect foot{win.x + 8, win.b() - footH, W - 16, footH};
+    const bool fresh = !shopMsg_.empty() && now - shopMsgAt_ < 2.5f;
+    const std::string line = fresh ? shopMsg_ : "Cards are used up when the course starts. Levels with their own rules keep them.";
+    kit::textMid(r, kit::fit(line, kSmall, foot.w, kit::Weight::Bold), foot.cx(), foot.y, foot.h, kSmall,
+                 fresh ? (shopMsgBad_ ? L.danger : L.ok) : L.textDim, kit::Align::Center, kit::Weight::Bold);
+    hits_.shopWin = win;
+    rim_.to(shopCol_ == 1 && hits_.shopUse[std::clamp(shopRow_, 0, rows - 1)].w > 0 ? hits_.shopUse[std::clamp(shopRow_, 0, rows - 1)]
+                                                                                     : hits_.shopBuy[std::clamp(shopRow_, 0, rows - 1)],
+            !rim_.shown());
+    rim_.draw(r, kit::rSmall, cv.pixel);
 }
 
 }  // namespace mvr

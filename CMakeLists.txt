@@ -150,6 +150,7 @@ add_library(mvr_game STATIC
     game/levels/Adventure.cpp
     game/levels/Tutorial.cpp
     game/levels/WorldMap.cpp
+    game/levels/MapShop.cpp
     game/levels/LevelThumbnails.cpp
     game/levels/StageService.cpp
     game/objects/BallNChain.cpp

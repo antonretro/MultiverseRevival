@@ -51,6 +51,12 @@ void Map::update(const UiInput& in) {
             a.saveAdventure(false);
             mvr::playSE(mvr::MenuSound::Confirm);
             break;
+        case mvr::WorldMapScreen::Action::ShopChanged: {  // a purchase / a card picked: saved at once (the screen played its sound)
+            a.saveAdventure(false);
+            const mvr::adventure::Slot& s = a.saves.slot(a.advSlot);
+            a.mapScreen.setHud({"MARIO", s.lives, s.coins, s.score});
+            break;
+        }
         case mvr::WorldMapScreen::Action::Quit:
             a.saveAdventure(false);
             a.openSlots();

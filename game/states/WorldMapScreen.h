@@ -8,6 +8,8 @@
 #include "engine/assets/Sprite.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
+#include "game/levels/Adventure.h"
+#include "game/levels/MapShop.h"
 #include "game/levels/WorldMap.h"
 #include "game/states/MenuScreens.h"
 
@@ -20,13 +22,21 @@ namespace mvr {
 //   - Jump / Enter on a level, castle or fortress plays it; on a pipe (or a start that leads back) warps to that area;
 //     on a Toad house: +1 life, once.
 //   - Paths an event reveals draw in one cell at a time (reveal()).
-//   - Start / Esc opens the map menu: Save / Continue / Quit.
+//   - Start / Esc opens the map menu: Save / Shop / Continue / Quit.
 //   - Top bar: "WORLD 1-3" (the node under Mario), lives, coins, score; bottom: a preview of the level under Mario.
+//   - A Shop pill under the top bar (ours, 1.0 Beta 5.1, game/levels/MapShop.h): banked coins buy extra lives and single-use
+//     ability cards; a card bought can be picked for the next course. Up / Down pick an item, Left / Right Buy or Use.
 // Mouse / touch: a click on the node at the end of an open path walks there; a click on Mario's node is Enter.
 class WorldMapScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Play, Warp, ToadHouse, Save, Quit };
+    enum class Action { None, Play, Warp, ToadHouse, Save, Quit, ShopChanged };
     struct Hud { std::string player; int lives = 0, coins = 0, score = 0; };
+    // The slot the Shop spends from (bank, lives, cards); null = no Shop pill.
+    void setShop(adventure::Slot* slot) { shop_ = slot; }
+    bool shopOpen() const { return shopOpen_; }
+    void openShop();
+    // Tests: act on shop row `row` (catalog order), column 0 Buy / 1 Use, as Confirm would.
+    Action shopAct(int row, int col);
 
     // Art sheet (png + json). False when missing (code-drawn fallback).
     bool loadArt(SDL_Renderer* r, const std::vector<std::string>& oursDirs);
@@ -108,9 +118,13 @@ private:
     std::string course_;
     int clickX_ = -1, clickY_ = -1;
     // Kit overlay state.
+    static constexpr int kMenuItems = 4;  // Save / Shop / Continue / Quit
+    static constexpr int kShopMaxRows = 12;
     struct Hits {
         bool valid = false;
-        kit::FRect card, btn[3];
+        kit::FRect card, btn[kMenuItems];
+        kit::FRect shopPill, shopWin, shopClose, shopBuy[kShopMaxRows], shopUse[kShopMaxRows];
+        int shopRows = 0;
     };
     mutable Hits hits_;
     mutable kit::FocusRim rim_;
@@ -119,6 +133,20 @@ private:
     float ptrX_ = -1, ptrY_ = -1;  // the pointer in kit units
     bool menuClick_ = false, confirmClick_ = false;
     std::string hoverSound_;  // set by pointer(), played once by update()
+    // Shop (game/levels/MapShop.h).
+    adventure::Slot* shop_ = nullptr;
+    bool shopOpen_ = false;
+    int shopRow_ = 0, shopCol_ = 0;
+    int shopClickRow_ = -1, shopClickCol_ = 0;  // a click on a Buy / Use button, acted on by update()
+    bool shopPillClick_ = false, shopCloseClick_ = false;
+    // The juice: coins flying from the bank to the item bought, the bank counting down, a short message.
+    float spendAt_ = -10;
+    int spendRow_ = 0, spendAmount_ = 0, bankBefore_ = 0;
+    std::string shopMsg_;
+    float shopMsgAt_ = -10;
+    bool shopMsgBad_ = false;
+    int world() const;
+    void drawShop(SDL_Renderer* r, const kit::FRect& map) const;
 };
 
 }  // namespace mvr

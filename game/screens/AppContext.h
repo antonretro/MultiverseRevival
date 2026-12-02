@@ -21,6 +21,7 @@
 #include "game/editor/Editor.h"
 #include "game/editor/PixelArtEditor.h"
 #include "game/levels/Adventure.h"
+#include "game/levels/MapShop.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/OnlineLevelStore.h"
 #include "game/levels/OnlineProbe.h"

@@ -272,6 +272,12 @@ public:
     int abilityFlags() const { return abilityFlags_; }
     bool hasAbility(int bit) const { return (abilityFlags_ & bit) == bit; }
     void applyAbilities();
+    // The Shop card (ours, game/levels/MapShop.h): one extra ability for this play, kept through sub-stages; newGame clears it.
+    void grantAbility(int bit) { bonusAbility_ = bit; applyAbilities(); }
+    // The stage sets its own ability cards (an "AbilityFlag" other than the default set): Shop cards are not used there.
+    bool abilitiesRestricted() const;
+    // Coins collected in this course (a 10 / 30 / 50 coin counts its value): the Shop banks them when the course is cleared.
+    int courseCoins() const { return cc_.coins; }
     // The input Mario's physics gets (v7.8 Player::vfunction5 @00548740, the controller's button read):
     // AutoWalk holds right and drops left, NoJump drops jump (v7.8 buttons 4 and 8), AutoAccel holds run and NoAccel
     // drops it (ControllableObject vfunction61 / 90: run = button 5 || bit 4, then && !bit 0x800). Confirmed.
@@ -606,6 +612,7 @@ private:
     bool autoScrollRight_ = false;  // this stage's camera moves right by itself (set by followCamera)
     bool wallJumpOption_ = true, styleWallJump_ = false;
     int abilityFlags_ = 0;          // the stage's AbilityFlag in play (applyAbilities)
+    int bonusAbility_ = 0;          // a Shop card's bit for this play (grantAbility)
     int heldEnemy_ = -1;            // carried shell (index in enemies_), -1 = hands empty
     int heldBobomb_ = -1;           // carried lit Bob-omb (index in b3_.bobombs), -1 = none (LevelViewerBatch3.cpp)
     int heldPow_ = -1;              // carried POW block (index in b3_.powBlocks), -1 = none

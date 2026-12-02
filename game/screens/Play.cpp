@@ -111,6 +111,7 @@ void Play::update([[maybe_unused]] const UiInput& in) {
             } else if (a.run == Run::Adventure && a.advSlot >= 0) {
                 // Autosave after each cleared course; the map's event reveals the paths it opens.
                 mvr::adventure::Slot& slot = a.saves.slot(a.advSlot);
+                mvr::mapshop::bankCoins(slot, a.viewer.courseCoins());  // the coins of a cleared course go to the Shop's bank
                 mvr::adventure::clearCourse(slot, a.advPath, a.advCourse);
                 std::vector<std::string> opened;
                 bool castle = false;
