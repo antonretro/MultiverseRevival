@@ -536,6 +536,8 @@ int LevelViewer::freeItemsInPlay() const {
 void LevelViewer::respawn() {
     dropCarry();
     kickPoseTicks_ = carryCooldown_ = 0;
+    player_.setPMeter(0);
+    flying_ = false;
     resetRoadmap();
     // Restore the level as loaded: used blocks, broken bricks and collected items come back.
     if (!pristineTiles_.empty() && level_.tiles != pristineTiles_) {
@@ -3353,7 +3355,7 @@ void LevelViewer::renderHud() {
         hv.coins = coins_;
         hv.score = score_;
         hv.time = timeLeft_;
-        hv.pMeter = static_cast<int>(std::fabs(player_.vx()) / 3.0f * 70.0f);  // P-meter from run speed (inferred scale)
+        hv.pMeter = player_.pMeter();  // the real run meter, Demo +0x13c (Player.h) [C]; the HUD lights one arrow per 10, all at 70
         hv.worldName = hudWorldName();
         if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
         if (hp_.meter && textures_) hv.powerMeter = textures_->get("PowerMeter" + std::to_string(std::clamp(hp_.hp, 0, 8)));

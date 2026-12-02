@@ -104,6 +104,11 @@ public:
     static constexpr float kIceGrip = 0.2f;  // x0.2 surface friction on tile 0x78 (Player.cpp walk note) [C]
     int facing() const { return facing_; }
     void setFacing(int dir) { if (dir != 0) facing_ = dir > 0 ? 1 : -1; }  // vine grab turns him toward the vine
+    // Run meter (P-meter), Demo 2.1 ControllableObject +0x13c [C]: +3 a tick in the walk state while run pushes him over
+    // the run cap, -1 every tick, capped at 80. 70+ lets a flying form take off (LevelViewerPowerUps.cpp).
+    static constexpr int kPMeterMax = 80, kPMeterFly = 70;
+    int pMeter() const { return pMeter_; }
+    void setPMeter(int m) { pMeter_ = std::max(0, m); }
     bool skidding() const { return skidding_; }
     bool inWater() const { return inWater_; }
     bool swimming() const { return swimming_; }
@@ -216,6 +221,7 @@ private:
     static constexpr int kMaxHeadTiles = 4;
     int headTiles_[kMaxHeadTiles] = {0, 0, 0, 0}, headCount_ = 0, headTy_ = 0;
     int facing_ = 1;
+    int pMeter_ = 0;
     bool wallJump_ = false, wallSliding_ = false;
     bool highWaterJump_ = true;  // ability card HighJumpOutOfWater
     int wallLock_ = 0, wallLockDir_ = 0;  // ticks left / direction (-1 left, 1 right) steering is blocked after a kick

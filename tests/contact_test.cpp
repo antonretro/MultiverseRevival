@@ -488,6 +488,52 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(bad == 0 && total > 0, m.c_str());
         }
 
+        // 15. Run meter (Demo +0x13c [C]): running flat out fills it (+3 over the cap, -1 a tick, max 80), stopping drains it,
+        // and a Raccoon with 70+ takes off into flight on a jump (vy -3.0, state 0x58).
+        {
+            v.newLevel("p-meter");
+            v.startPlaytest(40, 208);
+            PlayerInput runR;
+            runR.run = runR.right = true;
+            v.setTestInput(runR);
+            int peak = 0;
+            for (int i = 0; i < 240; ++i) { v.tick(); peak = std::max(peak, v.playerForTests().pMeter()); }
+            CHECK(peak >= Player::kPMeterFly && peak < Player::kPMeterMax, "p-meter: running flat out fills the meter to 70+ (never past 80)");
+            v.setTestInput({});
+            for (int i = 0; i < 100; ++i) v.tick();
+            CHECK(v.playerForTests().pMeter() == 0, "p-meter: it drains to 0 once he stops running");
+
+            v.newLevel("flight");
+            v.startPlaytest(40, 208);
+            v.giveForm(powerup::Form::Raccoon);
+            v.setTestInput(runR);
+            for (int i = 0; i < 200 && v.playerForTests().pMeter() < Player::kPMeterFly; ++i) v.tick();
+            PlayerInput runJump = runR;
+            runJump.jump = true;
+            v.setTestInput(runJump);
+            v.tick();
+            v.tick();
+            CHECK(v.flying(), "p-meter: a Raccoon with a full meter takes off into flight on a jump");
+            float topY = v.playerY();
+            for (int i = 0; i < 60; ++i) {
+                PlayerInput in = runR;
+                in.jump = (i % 8) < 4;  // flap
+                v.setTestInput(in);
+                v.tick();
+                topY = std::min(topY, v.playerY());
+            }
+            v.setTestInput({});
+            CHECK(topY < 208 - 48, "p-meter: flapping keeps him up (above 3 tiles)");
+            v.newLevel("no flight");
+            v.startPlaytest(40, 208);
+            v.giveForm(powerup::Form::Raccoon);
+            v.setTestInput(runJump);
+            v.tick();
+            v.tick();
+            v.setTestInput({});
+            CHECK(!v.flying(), "p-meter: an empty meter gives a plain jump, no flight");
+        }
+
         // 13. Carrying (card CarryObject 0x1): Run + touch picks a shell up (FUN_004cc650 [C]); letting go of Run kicks it at 3.3,
         // Up throws it up (vy -8.0), Down puts it down; a held shell knocks out an enemy; with the card off a touch just kicks.
         {

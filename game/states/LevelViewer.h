@@ -884,6 +884,13 @@ private:
     int giantTicks_ = 0;   // Mega Mushroom time left
     int clockTicks_ = 0;   // Clock item: enemies stand still
     void updateFormAbilities(bool runPressed);
+    // Flight on a full run meter (Raccoon / Tanooki; LevelViewerPowerUps.cpp).
+    void updateFlight();
+    bool flying_ = false, flyJumpHeld_ = false, flyWasGround_ = false;
+    int flyTicks_ = 0;
+public:
+    bool flying() const { return flying_; }
+private:
     void updateFormProjectiles();
     void drawFormProjectiles(int cx, int cy);
     void freezeEnemies(int ticks);  // Clock item
