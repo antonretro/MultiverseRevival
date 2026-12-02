@@ -262,8 +262,16 @@ int main(int argc, char** argv) {
         CHECK(hub.runAction("Play stage") == LevelsHub::Action::Play && fs::last_write_time(hub.chosenPath()) == when,
               "Played again from disk, not downloaded again");
         hub.update(press(&UiInput::confirm));
-        hub.runAction("Search stages made by '" + hub.focusedStage()->creator + "'");
-        CHECK(!hub.filter().creator.empty() && hub.shownCount() >= 1, "Search stages made by the creator");
+        // The creator page: by author id when the server gives one (names change), else by name in the Creator filter.
+        const std::string byWho = hub.focusedStage()->creator;
+        hub.runAction("Search stages made by '" + byWho + "'");
+        bool allTheirs = hub.shownCount() >= 1;
+        for (int row = 0; row < static_cast<int>(hub.shownCount()) && allTheirs; ++row) {
+            hub.setFocusRow(row);
+            allTheirs = hub.focusedStage() && hub.focusedStage()->creator == byWho;
+        }
+        CHECK(allTheirs, "Search stages made by the creator");
+        hub.setFocusRow(0);
         hub.setTab(LevelsHub::Tab::Mine);
         hub.resume();
         CHECK(std::any_of(hub.myLevels().begin(), hub.myLevels().end(),
