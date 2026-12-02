@@ -19,6 +19,7 @@ param(
     [switch]$NoAddonPaks
 )
 $ErrorActionPreference = 'Stop'
+$Platforms = @($Platforms | ForEach-Object { $_ -split ',' } | Where-Object { $_ })  # "-Platforms macos,linux" via -File
 $repoDir = Split-Path $PSScriptRoot -Parent
 $root = Join-Path $StagingRoot $Name
 if ($root.TrimEnd('\', '/') -match 'Multiverse Revival Release') { throw "Refusing to write into the published release folder ($root)." }
@@ -58,7 +59,16 @@ if ($mr.Windows -or $mr.N3DS -or $mr.Wii -or $mr.WiiU -or $mr.Android) {
 }
 Remove-Item (Join-Path $root 'stage') -Recurse -Force -ErrorAction SilentlyContinue
 
-# 3. Linux / macOS (same names as make_release.ps1: MultiverseRevival-<1.0-Beta5>-<Platform>).
+# 3. Linux / macOS. World-language fonts into data\ours first (make_release.ps1 does the same; git-ignored, never committed).
+$fontOut = "$repoDir\data\ours\Resources\Font"
+if (Test-Path 'E:\mvr_fonts') {
+    New-Item -ItemType Directory -Force "$fontOut\Noto" | Out-Null
+    foreach ($f in Get-ChildItem 'E:\mvr_fonts' -File) {
+        $dest = if ($f.Name -like 'Noto*') { "$fontOut\Noto\$($f.Name)" } else { "$fontOut\$($f.Name)" }
+        if (-not (Test-Path $dest) -or (Get-Item $dest).Length -ne $f.Length) { Copy-Item $f.FullName $dest -Force }
+    }
+}
+# Same names as make_release.ps1 as make_release.ps1: MultiverseRevival-<1.0-Beta5>-<Platform>).
 $ver = ([regex]'MVR_VERSION "([^"]+)"').Match((Get-Content "$repoDir\app\Version.h" -Raw)).Groups[1].Value
 $tag = ($ver -replace 'Beta (\d+)', 'Beta$1') -replace ' ', '-'
 # Add-on folders always stay out of the main data; -NoAddonPaks only leaves their own paks out (as in make_release.ps1).
