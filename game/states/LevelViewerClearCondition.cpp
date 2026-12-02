@@ -23,6 +23,17 @@ bool downNow(const T& e) {
     else if constexpr (requires { e.gone(); }) return e.gone();
     else return false;  // a class with no way to be defeated (it never counts)
 }
+// The carried shell's enemy type, -1 hands empty. Carrying (LevelViewer::heldEnemy, claude/objects-b6) is read only
+// when the viewer has it, so this file builds with or without that branch merged.
+template <class V>
+int heldType(const V& v) {
+    if constexpr (requires { v.heldEnemy(); v.enemies(); }) {
+        const int i = v.heldEnemy();
+        return i >= 0 && i < static_cast<int>(v.enemies().size()) ? v.enemies()[static_cast<size_t>(i)].type() : -1;
+    } else {
+        return -1;
+    }
+}
 // The enemy's type id: its own when it keeps one, else the list's.
 int typeOf(const CustomEnemy&, int listType) { return listType; }
 template <class T>
@@ -68,6 +79,7 @@ clearcond::Live LevelViewer::clearLive() const {
     else if (b3_.shoeRider >= 0) l.vehicle = 8004;
     else if (b3_.clownRider >= 0) l.vehicle = 8003;
     l.timeLeft = timeLeft_;
+    l.held = heldType(*this);  // a carried Koopa / Buzzy shell ("Carry objects" card)
     return l;
 }
 

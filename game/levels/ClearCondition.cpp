@@ -97,7 +97,7 @@ std::string describe(const Condition& c) {
         case Type::NoDamage: return "Reach the goal without taking damage";
         case Type::NoLanding: return "Reach the goal without landing after leaving the ground";
         case Type::AsForm: return "Reach the goal as " + formName(c.object);
-        case Type::Holding: return "Reach the goal carrying an item";
+        case Type::Holding: return "Reach the goal carrying a shell";
         case Type::Wearing: return "Reach the goal wearing a helmet";
         case Type::Riding: return "Reach the goal riding " + vehicleName(c.object);
         case Type::TimeLeft: return "Reach the goal with " + plural(c.target, "second", "seconds") + " left";
