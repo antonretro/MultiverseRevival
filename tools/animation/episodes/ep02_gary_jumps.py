@@ -176,10 +176,12 @@ def build(portrait=False):
     ep.effect(t, 'coinpop', 342, G - 30, dur=0.4)
     ep.music(t + 0.4, 'Overworld', theme=BASE, vol=0.5)
     ep.emote(luigi, t + 0.3, t + 1.3, ':D')
-    ep.emote(toad, t + 1.3, t + 2.4, "THAT WAS MARIO", voice=('Toad', 'scream2'))   # shocked scream (Anthony), not "I'm the best"
-    ep.emote(luigi, t + 2.5, t + 3.4, '!!!')
-    luigi.shiver(t + 2.5, 0.8, 2)
-    t += 3.6
+    # Toad's full over-the-top shriek (Anthony picked the funny one): kept WHOLE, the next beats wait for it
+    s1 = ep.emote(toad, t + 1.3, t + 2.4, "THAT WAS MARIO", voice=('Toad', 'shriek'))   # bubble stretches to the clip
+    toad.shiver(t + 1.4, s1 - t - 1.6, 2)
+    luigi.shiver(t + 2.5, 0.8, 2)                 # Luigi realises what he just pocketed
+    ep.emote(luigi, s1 + 0.1, s1 + 1.0, '!!!')
+    t = s1 + 1.2
     w = hop(t, h=10)
     mario.become(w); mario.show(w); mario.at(w, 340, G - 30)
     mario.jump(w, x=310, y=G, h=26, dur=0.5, sfx=None)
