@@ -61,7 +61,7 @@ void Name::update(const UiInput& in) {
             a.avatarPick.open(a.avatarIcons, mvr::profile::current().avatar, mvr::profile::current().slots, mvr::profile::current().activeSlot);
             a.screen = ScreenId::PickIcon;
         } else {
-            a.profileScreen.open();
+            a.profileScreen.resume();
             a.screen = ScreenId::Profile;
         }
     }

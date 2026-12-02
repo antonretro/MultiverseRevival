@@ -95,7 +95,7 @@ static mvr::kit::Area areaFor(mvr::ScreenId id) {
 
 void AppContext::tick() {
     if (padScript.active()) {  // --pad-script: one step a tick; the walk over -> quit
-        const char* over = osk.active() ? "Keyboard" : statsScreen.active() ? "Stats" : workshop.active() ? "Workshop" : kitDemo.active() ? "KitDemo" : "";
+        const char* over = osk.active() ? "Keyboard" : workshop.active() ? "Workshop" : kitDemo.active() ? "KitDemo" : "";
         if (padScript.step(screen, over)) quit = true;
     }
     mvr::Audio::get().pump();  // a song waiting for its background decode starts here, on any screen
@@ -188,7 +188,7 @@ void AppContext::render(double alpha) {
         }
     }
     // The area's accent colour (design pass), once per frame: overlays count (two changes a frame would restart the fade).
-    mvr::kit::setArea(statsScreen.active() ? mvr::kit::Area::Options : workshop.active() ? mvr::kit::Area::Editor : areaFor(screen));
+    mvr::kit::setArea(workshop.active() ? mvr::kit::Area::Editor : areaFor(screen));
     const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
     if (flags().kitAccent)
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
@@ -199,12 +199,6 @@ void AppContext::render(double alpha) {
     fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
     if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen
     if (kitDemo.active()) kitDemo.draw(r, skin);
-    if (statsScreen.active()) {
-        mvr::kit::setStyle(args.profileStyle.empty() ? viewer.styleName() : args.profileStyle, 0, config.uiAccent);
-        statsScreen.setHd(mvr::StyleCatalog::isHdStyle(viewer.dataDirs(), args.profileStyle.empty() ? viewer.styleName() : args.profileStyle));  // HD style: smooth art
-        if (mvr::Window::hasBottomScreen()) statsScreen.drawTop(r, skin);  // 3DS: the bottom screen is drawn below
-        else statsScreen.draw(r, skin);
-    }
     if (osk.active()) osk.draw(r, skin);  // the on-screen keyboard over everything (3DS: also on the touch screen)
     if (flags().savesStats && mvr::stats::takeDirty()) saveConfig();  // the counters are saved between stages (D3)
     if (flags().savesStats && mvr::mail::takeDirty()) saveConfig();   // read / deleted mail

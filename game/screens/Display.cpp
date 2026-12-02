@@ -44,7 +44,6 @@ constexpr int kScaledY = (240 - kScaledH) / 2;
 }  // namespace
 
 Display::Bottom Display::bottomMode() const {
-    if (a.statsScreen.active()) return Bottom::Top;  // the stats cards have their own top / bottom pair
     if (a.osk.active()) return Bottom::Top;          // the on-screen keyboard owns the touch screen; the menu stays on top
     switch (a.screen) {
         case ScreenId::Play: case ScreenId::Intro: case ScreenId::Result: case ScreenId::Map: case ScreenId::Editor:
@@ -143,10 +142,6 @@ void Display::drawSecondary([[maybe_unused]] SDL_Renderer* r, [[maybe_unused]] c
         } else if (a.screen == ScreenId::Options) {  // D17: the Options panel on the touch screen
             a.options.setBottomScreen(320, 240);
             a.options.draw(r, a.skin);
-        } else if (a.statsScreen.active()) {  // D3 / D17: the tappable card grid and Back
-            lay.uiW = 320, lay.uiH = 240, lay.uiScale = 1;
-            a.statsScreen.drawBottom(r, a.skin);
-            lay = saved;
         } else if (inPlay) {
             lay.uiW = 320, lay.uiH = 220, lay.uiScale = 1;
             a.viewer.renderHud();

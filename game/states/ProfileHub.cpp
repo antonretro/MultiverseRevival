@@ -4,6 +4,7 @@
 #include <cmath>
 #include <set>
 #include "engine/platform/Screen.h"
+#include "engine/platform/Vfs.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
 #include "game/player/Costume.h"
@@ -54,6 +55,16 @@ void circleAvatar(SDL_Renderer* r, const pixelart::Bitmap& b, uint32_t bg, float
         }
 }
 
+// A small rounded label with an icon, right-aligned to `right`; returns its left edge. (kit::chip draws a coloured dot, not an icon.)
+float pill(SDL_Renderer* r, float right, float cy, const std::string& label, Icon ic, kit::Argb ink, kit::Argb fill) {
+    const float h = 12, w = kit::textW(label, kSmall, kit::Weight::Bold) + 22;
+    const FRect rc{right - w, cy - h / 2, w, h};
+    kit::roundFill(r, rc, h / 2, fill);
+    kit::icon(r, ic, rc.x + 7, rc.cy(), 7, ink);
+    kit::textMid(r, label, rc.x + 14, rc.y, rc.h, kSmall, ink, kit::Align::Left, kit::Weight::Bold);
+    return rc.x;
+}
+
 std::string withCommas(uint64_t v) {
     std::string s = std::to_string(v), out;
     for (size_t i = 0; i < s.size(); ++i) {
@@ -66,6 +77,36 @@ std::string withCommas(uint64_t v) {
 
 void ProfileHub::load(const std::string& spriteDir) { flags_ = tryLoad(spriteDir, "WorldFlag"); }
 
+// Frame 0 of the costume's sheet, cut out once and kept as a texture (like the Shop's picture).
+SDL_Texture* ProfileHub::costumeThumb(SDL_Renderer* r, int id) {
+    if (auto it = thumbs_.find(id); it != thumbs_.end()) return it->second.tex;
+    Thumb th;
+    costume::Sheet sheet;
+    if (costume::load(dataDirs_, id, sheet) && !sheet.sheet.frames.empty())
+        if (SDL_Surface* png = vfs::loadSurface(sheet.sheet.image + ".png")) {
+            const SpriteFrame& f = sheet.sheet.frames[0];
+            if (SDL_Surface* cut = SDL_CreateRGBSurfaceWithFormat(0, std::max(1, f.w), std::max(1, f.h), 32, SDL_PIXELFORMAT_ARGB8888)) {
+                SDL_Rect src{f.x, f.y, f.w, f.h};
+                SDL_SetSurfaceBlendMode(png, SDL_BLENDMODE_NONE);
+                SDL_BlitSurface(png, &src, cut, nullptr);
+                th.tex = SDL_CreateTextureFromSurface(r, cut);
+                if (th.tex) SDL_SetTextureBlendMode(th.tex, SDL_BLENDMODE_BLEND);
+                th.w = f.w;
+                th.h = f.h;
+                SDL_FreeSurface(cut);
+            }
+            SDL_FreeSurface(png);
+        }
+    thumbs_[id] = th;
+    return th.tex;
+}
+
+void ProfileHub::close() {
+    for (auto& kv : thumbs_)
+        if (kv.second.tex) SDL_DestroyTexture(kv.second.tex);
+    thumbs_.clear();
+}
+
 void ProfileHub::setAvatar(const pixelart::Bitmap& avatar) {
     profile::Profile p = profile::current();
     p.avatar = avatar;
@@ -74,12 +115,19 @@ void ProfileHub::setAvatar(const pixelart::Bitmap& avatar) {
 
 void ProfileHub::open(int tab) {
     tab_ = std::clamp(tab, 0, static_cast<int>(kTabCount) - 1);
-    group_ = tab_ == kStats ? kGroupContent : kGroupContent;
+    group_ = kGroupContent;
     row_ = 0;
+    px_ = py_ = -1;
     pendingBack_ = pendingShop_ = false;
     pendingTab_ = pendingRow_ = -1;
     if (tab_ == kStats && stats_) stats_->openEmbedded();
     anim::cue(UiSfx::Pop);
+}
+
+void ProfileHub::resume() {
+    pendingBack_ = pendingShop_ = false;
+    pendingTab_ = pendingRow_ = -1;
+    px_ = py_ = -1;  // the pointer moved while another screen was up
 }
 
 void ProfileHub::setTab(int t) {
@@ -115,6 +163,7 @@ ProfileHub::Action ProfileHub::adjust(int dir) {
         const int n = static_cast<int>(presets_.size());
         preset_ = preset_ < 0 ? (dir < 0 ? n - 1 : 0) : (preset_ + dir + n) % n;
         p.avatar = presets_[static_cast<size_t>(preset_)].second;
+        p.activeSlot = -1;  // a built-in icon is not one of the saved slots (like the icon picker)
         profile::setCurrent(p);
         anim::cue(UiSfx::Move);
         return Action::Changed;
@@ -260,8 +309,9 @@ void ProfileHub::drawProfileTab(SDL_Renderer* r, const UiSkin& skin, FRect area)
         kit::textMid(r, labels[i], rc.x + 24, rc.y, rc.h, 6.0f, ink, kit::Align::Left, kit::Weight::Bold);
         const float right = rc.r() - 8;
         if (i == kRowName) {
-            kit::textMid(r, kit::fit(p.name, 6.5f, rc.w * 0.45f, kit::Weight::Heavy), right - 52, rc.y, rc.h, 6.5f, ink, kit::Align::Right, kit::Weight::Heavy);
-            kit::chip(r, right - 48, rc.cy() - 5, shop::state().coupons > 0 ? "Rename" : "Rename: coupon", on ? L.accentText : L.accent);
+            const float pl = pill(r, right, rc.cy(), shop::state().coupons > 0 ? "Rename" : "Rename: 1 coupon", Icon::Pencil, on ? L.accent : L.accentText,
+                                  on ? L.accentText : L.accent);
+            kit::textMid(r, kit::fit(p.name, 6.5f, pl - rc.x - 40, kit::Weight::Heavy), pl - 8, rc.y, rc.h, 6.5f, ink, kit::Align::Right, kit::Weight::Heavy);
         } else if (i == kRowFlag) {
             if (p.flag == profile::kNoFlag) {
                 kit::textMid(r, "None", right, rc.y, rc.h, 6.0f, ink, kit::Align::Right, kit::Weight::Bold);
@@ -278,8 +328,8 @@ void ProfileHub::drawProfileTab(SDL_Renderer* r, const UiSkin& skin, FRect area)
             if (on) { kit::icon(r, Icon::Left, rc.r() - 44, rc.cy(), 5, ink); kit::icon(r, Icon::Right, rc.r() - 5, rc.cy(), 5, ink); }
         } else if (i == kRowAvatar) {
             const pixelart::Bitmap& face = blank(p.avatar) && fallback_.w > 0 ? fallback_ : p.avatar;
-            circleAvatar(r, face, profile::avatarBgArgb(p.avatarBg), right - 48, rc.cy(), 8, on ? L.accentText : L.accent);
-            kit::chip(r, right - 34, rc.cy() - 5, "Pick or paint", on ? L.accentText : L.accent);
+            const float pl = pill(r, right, rc.cy(), "Pick or paint", Icon::Palette, on ? L.accent : L.accentText, on ? L.accentText : L.accent);
+            circleAvatar(r, face, profile::avatarBgArgb(p.avatarBg), pl - 14, rc.cy(), 8, on ? L.accentText : L.accent);
         } else {
             const uint32_t c = profile::avatarBgArgb(p.avatarBg);
             if (!c) kit::textMid(r, "None", right - 12, rc.y, rc.h, 6.0f, ink, kit::Align::Right, kit::Weight::Bold);
@@ -317,13 +367,28 @@ void ProfileHub::drawItemsTab(SDL_Renderer* r, FRect area) {
         kit::textMid(r, kit::fit("None yet. The original game's costumes are free; ours are sold in the Shop.", kBody, area.w - 20), area.x + 10, y, 12, kBody, L.textDim);
     } else {
         float x = area.x + 10;
+        const float ch = 26;  // a card: the costume's front frame, then its name
+        const float limit = area.b() - 30;  // the Open Shop button lives below this line
+        int hidden = 0;
         for (int n : owned) {
             const std::string nm = costume::name(n);
-            const float w = kit::textW(nm, kSmall, kit::Weight::Bold) + 12;
-            if (x + w > area.r() - 8) { x = area.x + 10; y += 15; }
-            kit::chip(r, x, y, nm, L.accent);
+            const float w = ch + 8 + kit::textW(nm, kSmall, kit::Weight::Bold) + 8;
+            if (x + w > area.r() - 8) { x = area.x + 10; y += ch + 4; }
+            if (y + ch > limit) { ++hidden; continue; }
+            const FRect card{x, y, w, ch};
+            kit::roundFill(r, card, kit::rCard, kit::withAlpha(L.bg, 0.55f));
+            if (SDL_Texture* tex = costumeThumb(r, n)) {
+                const Thumb& th = thumbs_[n];
+                const float sc = std::min((ch - 4) / th.w, (ch - 4) / th.h);
+                const SDL_FRect dst{card.x + ch / 2 - th.w * sc / 2, card.cy() - th.h * sc / 2, th.w * sc, th.h * sc};
+                SDL_RenderCopyF(r, tex, nullptr, &dst);
+            } else {
+                kit::icon(r, Icon::Char, card.x + ch / 2, card.cy(), 12, L.textDim);
+            }
+            kit::textMid(r, nm, card.x + ch + 4, card.y, card.h, kSmall, L.text, kit::Align::Left, kit::Weight::Bold);
             x += w + 4;
         }
+        if (hidden > 0) kit::text(r, "+" + std::to_string(hidden) + " more", area.x + 10, limit + 4, kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     }
     shop_ = {area.r() - 86, area.b() - 24, 78, 18};
     kit::button(r, anim::id("profile.shop"), shop_, "Open Shop", true, {shop_.contains(px_, py_), false, group_ == kGroupContent, false}, Icon::Shop);

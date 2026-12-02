@@ -1,5 +1,6 @@
 // The Profile screen (1.0): tabs Profile | Stats | Items, opened by the title's player card and by Options > Profile.
 // D1b: was the `Profile` code of app/main.cpp (tick, frame, event loop). The screen itself is game/states/ProfileHub.
+#include "engine/assets/StyleCatalog.h"
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
 #include "game/profile/Shop.h"
@@ -38,11 +39,13 @@ void Profile::update(const UiInput& in) {
             a.screen = ScreenId::Name;
             break;
         case mvr::ProfileHub::Action::OpenShop:  // the Items tab's button
+            a.profileScreen.close();
             a.shopScreen.open(a.args.dataDirs);
             a.shopReturn = ScreenId::Profile;
             a.screen = ScreenId::Shop;
             break;
         case mvr::ProfileHub::Action::Back:
+            a.profileScreen.close();
             if (a.profileNav.leave() == ScreenId::Title) {  // opened from the title's player card: back to the title
                 a.screen = ScreenId::Title;
                 a.title->showMenu();
@@ -61,6 +64,9 @@ void Profile::music() {
 }
 
 void Profile::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
+    const std::string& style = a.args.profileStyle.empty() ? a.viewer.styleName() : a.args.profileStyle;
+    mvr::kit::setStyle(style, 0, a.config.uiAccent);
+    a.statsScreen.setHd(mvr::StyleCatalog::isHdStyle(a.viewer.dataDirs(), style));  // HD style: the stat art scales smoothly
     a.profileScreen.draw(r, a.skin);
 }
 
