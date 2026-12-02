@@ -72,8 +72,11 @@ int main(int argc, char** argv) {
         s.update(1248, 720);
         CHECK(s.uiScale == 3, "UI size 125% = world scale");
         s.uiPercent = 50;
-        s.update(832, 480);
+        s.update(416, 240);
         CHECK(s.uiScale == 1, "UI size 50% never goes below 1x");
+        s.uiPercent = 100;
+        s.update(2560, 1440);
+        CHECK(s.uiScale == 3 && s.worldScale == 6, "UI size 100% = 3 px per unit even on a 6x world (zoom enlarges the world only)");
     }
     {
         // Row 33: the UI size % scales menus only. The gameplay HUD's layout (scale, canvas, safe inset, so every HUD

@@ -124,10 +124,10 @@ void end(SDL_Renderer* r);
 const Canvas& canvas();
 // px per u for an output of outH pixels (at least 1).
 float scaleFor(int outH);
-// Options > UI size for the kit menus, a percentage (50..125, GameConfig "UiScalePercent"). The canvas is canvasHeight()
-// units tall: 300 x 100 / percent, so 100% = 300 units (1080p: 3.6 px per unit, ~17 px body text) and 125% = 240, the
-// menus' designed height and the most that fits. Outputs under 480 px tall (the 3DS, tiny windows) keep 240 whatever the
-// size. The editor (beginScaled) has its own sizes.
+// Options > UI size for the kit menus, a percentage (50..125, GameConfig "UiScalePercent"): a fixed number of screen
+// pixels per unit, 3.6 x percent / 100 (100% = 3.6 px, ~17 px body text), whatever the window size, zoom or full screen;
+// only a window too short for the menus' designed 240 units caps it (canvasHeight never under 240). Outputs under 480 px
+// tall (the 3DS, tiny windows) keep 240. The editor (beginScaled) has its own sizes.
 void setUiPercent(int percent);
 int uiPercent();
 float canvasHeight(int outH);

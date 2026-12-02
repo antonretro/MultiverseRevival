@@ -673,7 +673,27 @@ int main(int, char**) {
                     for (int h : {720, 1080, 1440}) {
                         float px[4] = {};
                         for (int i = 0; i < 4; ++i) { kit::setUiPercent(pcts[i]); px[i] = kit::scaleFor(h); }
-                        CHECK(px[0] < px[1] && px[1] < px[2] && px[2] < px[3], "UI size: 50% < 75% < 100% < 125% px per unit (720p / 1080p / 1440p)");
+                        // 720p caps 100% / 125% at its 240-unit canvas (3 px per unit); taller windows grow all the way
+                        CHECK(px[0] < px[1] && px[1] <= px[2] && px[2] <= px[3] && (h < 1080 || (px[1] < px[2] && px[2] < px[3])),
+                              "UI size: 50% < 75% < 100% < 125% px per unit (720p capped at the 240-unit canvas)");
+                    }
+                    // Row 33b: the window's zoom / full screen never makes the menus bigger: the same px per unit at every
+                    // window tall enough for the menus (4x 960, 1080p, 5x 1200, 1440p), kit and pixel menus alike.
+                    for (int pct : {50, 75, 100, 125}) {
+                        kit::setUiPercent(pct);
+                        const float k = kit::scaleFor(1080);
+                        bool kitSame = true, pixSame = true;
+                        ScreenLayout first;
+                        first.uiPercent = pct;
+                        first.update(1664, 960);
+                        for (const auto& wh : {std::pair<int, int>{1664, 960}, {1920, 1080}, {2080, 1200}, {2560, 1440}}) {
+                            if (std::fabs(kit::scaleFor(wh.second) - k) > 0.001f) kitSame = false;
+                            ScreenLayout sl;
+                            sl.uiPercent = pct;
+                            sl.update(wh.first, wh.second);
+                            if (sl.uiScale != first.uiScale) pixSame = false;
+                        }
+                        CHECK(kitSame && pixSame, "UI size: the same UI pixels at window zoom 4x / 5x / 1080p / 1440p (zoom enlarges the world only)");
                     }
                     kit::setUiPercent(100);
                     CHECK(std::fabs(kit::scaleFor(1080) - 3.6f) < 0.01f, "UI size: 100% at 1080p is 3.6 px per unit (300-unit canvas)");
