@@ -40,7 +40,18 @@ int main(int argc, char** argv) {
         if (!l.empty() && l[0] != '#') dirs.push_back((fs::path(base) / l).string());
     }
     check(dirs.size() >= 3, "data folders", std::to_string(dirs.size()));
-    for (const auto& d : dirs) check(vfs::isDir(fs::path(d) / "Resources"), "  Resources in", d);
+    // Add-on folders (make_release.ps1 -AddonFolders, e.g. Data/Wonder) ship as their own .pak beside the exe, never in
+    // the main pack: the extra arguments name them (their last folder part), and they are not checked here.
+    auto isAddon = [&](const std::string& d) {
+        const std::string leaf = fs::path(d).filename().string();
+        for (int i = 2; i < argc; ++i)
+            if (leaf == fs::path(argv[i]).filename().string()) return true;
+        return false;
+    };
+    for (const auto& d : dirs) {
+        if (isAddon(d)) { std::printf("skip add-on %s\n", d.c_str()); continue; }
+        check(vfs::isDir(fs::path(d) / "Resources"), "  Resources in", d);
+    }
 
     StyleCatalog cat;
     cat.setDataDirs(dirs);

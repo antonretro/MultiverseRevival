@@ -130,7 +130,7 @@ if ($Windows) {
     $tmp = if ($StageDir) { "$StageDir\MultiverseRevival_release.exe" } else { "$repo\build\MultiverseRevival_release.exe" }
     python -I "$repo\tools\make_pack.py" --exe "$repo\build\MultiverseRevival.exe" --src $PlayFolder --ours "$repo\data\ours" --out $tmp @excludeArgs
     if ($LASTEXITCODE) { throw 'make_pack failed' }
-    & "$repo\build\mvr_vfs_check.exe" $tmp | Select-Object -Last 1
+    & "$repo\build\mvr_vfs_check.exe" $tmp @addons | Select-Object -Last 1  # add-on folders are their own paks: not checked in the main one
     if ($LASTEXITCODE) { throw 'vfs check failed' }
     $addonPaks = New-AddonPaks (Split-Path $tmp -Parent) $PlayFolder $null
     $zipPath = "$work\MultiverseRevival-$tag-Windows.zip"
