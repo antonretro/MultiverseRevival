@@ -339,6 +339,9 @@ public:
     static constexpr int kStageCount = 5;  // Main, Sub1..Sub4
     int stage() const { return stage_; }
     static std::string stageName(int stage) { return stage == 0 ? "Main" : "Sub" + std::to_string(stage); }
+    // True for the names levels use for the main stage: the editor writes "MainStage" (1,273 pipes / doors in the Discord archive), older
+    // levels and ours "Main"; also "Main Stage", "Mainstage", "Main_Stage" and stray spaces.
+    static bool isMainStageName(const std::string& name);
     bool stageExists(int stage) const;  // Main always; a sub-stage when the level has one by that name
     // Opens a stage for editing (a missing sub-stage is created blank). The open stage's edits are kept.
     void switchStage(int stage);
