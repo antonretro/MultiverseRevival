@@ -99,6 +99,8 @@ wait 30
 press B
 press B
 press B
+wait 20
+press B
 until Title 120
 wait 30
 
