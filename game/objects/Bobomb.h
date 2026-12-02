@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 namespace mvr {
@@ -81,11 +82,20 @@ public:
             }
         }
 
-        // Gravity
-        if (y_ < stageFloor) {
+        // Gravity: lands on a solid tile under its feet (the stage floor is only the last stop). It used to fall straight to
+        // stageFloor (the stage height), so a Bob-omb placed on the ground sank out of reach at once (ship 62 carry check).
+        const auto tileAtFeet = [&](float feet) {
+            return collide(static_cast<int>(std::floor(x_ / 16.0f)), static_cast<int>(std::floor(feet / 16.0f)));
+        };
+        if (y_ < stageFloor && !(vy_ >= 0.0f && tileAtFeet(y_))) {
             vy_ += gravity;
+            const float prevY = y_;
             y_ += vy_;
-            if (y_ >= stageFloor) {
+            if (vy_ > 0.0f && tileAtFeet(y_ - 0.01f) && !tileAtFeet(prevY - 0.01f)) {
+                y_ = std::floor((y_ - 0.01f) / 16.0f) * 16.0f;  // the top of the tile it fell into
+                vy_ = 0.0f;
+                vx_ *= 0.8f;
+            } else if (y_ >= stageFloor) {
                 y_ = stageFloor;
                 vy_ = 0.0f;
                 vx_ *= 0.8f;
