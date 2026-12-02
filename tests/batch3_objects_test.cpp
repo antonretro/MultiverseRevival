@@ -172,6 +172,32 @@ static void expandedBatch3() {
     for (int i = 0; i < 60 && !slammed; ++i) slammed = bluePow.tick(0.3f, 200.0f);
     CHECK(slammed && bluePow.isSpent(), "PowBlock: landing from throw triggers quake and spends Blue POW");
     CHECK(redPow.triggerQuake() && redPow.hitsLeft() == 2 && !redPow.isSpent(), "PowBlock: Red POW survives 1st hit with 2 left");
+    {
+        // Tiles: a floor at row 10 (top y 160), stage floor far below at 400 (PowBlock.h: v7.8 vfunction101 / 131).
+        const PowBlock::SolidFn floor10 = [](int, int ty) { return ty == 10; };
+        PowBlock placed(100, 150, PowBlock::Color::Blue);
+        bool q = false;
+        for (int i = 0; i < 60; ++i) q = placed.tick(0.3f, 400.0f, floor10) || q;
+        CHECK(nearf(placed.y(), 160.0f) && !q && !placed.isSpent(), "PowBlock: a placed POW lands on the tile floor, not the stage bottom, and does not slam");
+        PowBlock kicked(100, 160, PowBlock::Color::Blue);
+        kicked.throwBlock(3.3f, -2.0f);
+        q = false;
+        for (int i = 0; i < 60 && !q; ++i) q = kicked.tick(0.3f, 400.0f, floor10);
+        CHECK(q && nearf(kicked.y(), 160.0f) && kicked.isSpent(), "PowBlock: a kicked POW slams where it lands on tiles");
+        PowBlock put(100, 160, PowBlock::Color::Red);
+        put.throwBlock(0.0f, 0.0f, false);
+        q = false;
+        for (int i = 0; i < 60; ++i) q = put.tick(0.3f, 400.0f, floor10) || q;
+        CHECK(!q && put.hitsLeft() == 3 && nearf(put.y(), 160.0f), "PowBlock: a put-down POW stays where it is and does not slam");
+        PowBlock up(100, 160, PowBlock::Color::Blue);
+        up.throwBlock(1.0f, -8.0f, false);
+        float top = 160;
+        for (int i = 0; i < 200; ++i) {
+            up.tick(0.3f, 400.0f, floor10);
+            top = std::min(top, up.y());
+        }
+        CHECK(top < 160.0f && nearf(up.y(), 160.0f) && !up.isAirborne() && !up.isSpent(), "PowBlock: a throw up rises, bounces down to rest on the floor, no slam");
+    }
 
     // 6041 Light Block
     LightBlock lb(100, 100, 96.0f);

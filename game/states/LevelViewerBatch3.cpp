@@ -849,8 +849,10 @@ void LevelViewer::updateBatch3() {
         const float handX = player_.x() + player_.facing() * (player_.halfWidth() + 8.0f);
         if (!canCarry()) {
             const float f = static_cast<float>(player_.facing());
-            if (input_.down) { hp.setPosition(handX, player_.y()); hp.throwBlock(0.0f, 0.0f); }  // 0x6a place
-            else if (input_.up) hp.throwBlock(f * 1.0f, -8.0f);                                     // 0x6b kick up
+            // Only the kick (0x37) sets the POW's throw flag; 0x6b clears it (PowBlock::vfunction53 [C]), so a put-down or
+            // a throw up lands without slamming (PowBlock.h).
+            if (input_.down) { hp.setPosition(handX, player_.y()); hp.throwBlock(0.0f, 0.0f, false); }  // 0x6a place
+            else if (input_.up) hp.throwBlock(f * 1.0f, -8.0f, false);                                     // 0x6b kick up
             else { hp.throwBlock(f * 3.3f, -2.0f); kickPoseTicks_ = 8; }                           // 0x37 kick
             playSE("Kicked");
             heldPow_ = -1;
@@ -859,6 +861,10 @@ void LevelViewer::updateBatch3() {
             hp.setPosition(handX, player_.y());
         }
     }
+    const PowBlock::SolidFn powSolid = [this](int tx, int ty) {
+        const TileCollision c = collisionAt(tx, ty);
+        return c == TileCollision::Solid || c == TileCollision::SemiSolid;
+    };
     for (PowBlock& pow : b3_.powBlocks) {
         if (!holding() && carryCooldown_ == 0 && !pow.isCarried() && !pow.isAirborne() && !pow.isSpent() && canCarry() &&
             std::fabs(pow.x() - px) < player_.halfWidth() + 8.0f && pow.y() > py - ph - 2.0f && pow.y() - 16.0f < py) {
@@ -866,7 +872,7 @@ void LevelViewer::updateBatch3() {
             heldPow_ = static_cast<int>(&pow - b3_.powBlocks.data());
             continue;
         }
-        if (pow.tick(stageGravity_, stageH)) {
+        if (pow.tick(stageGravity_, stageH, powSolid)) {
             playSE("Cannon");
             b3_.quakeTimer = 24;
             for (Enemy& e : enemies_) {
