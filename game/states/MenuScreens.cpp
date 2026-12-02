@@ -1437,15 +1437,23 @@ ResultBanner::Action ResultBanner::update(const UiInput& in) {
     return done_ ? Action::Done : Action::None;
 }
 
-void ResultBanner::draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud) const {
+void ResultBanner::draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud, bool ownBanner) const {
     fillBlack(r);
     // Hud::drawBanner centres on cy; the banners are 12 px tall, so cy = bottom - 6.
-    hud.drawBanner(r, skin.textures(), kind_ == Kind::GameOver ? Hud::Banner::GameOver : Hud::Banner::TimeUp,
-                   kW / 2, kBottomY - 6);
-    if (frame_ < kHintAfter) return;
-    // The "Continue" pill (ours): kit canvas over the whole output, centred under the banner.
+    if (ownBanner)
+        hud.drawBanner(r, skin.textures(), kind_ == Kind::GameOver ? Hud::Banner::GameOver : Hud::Banner::TimeUp,
+                       kW / 2, kBottomY - 6);
     kit::loadFonts(r);
     kit::setPixelFont(&skin);
+    if (!ownBanner) {  // the style has no banner picture: its own letters, big (kit::headline), where the banner sits
+        const kit::Canvas hc = kit::begin(r);
+        const float k = static_cast<float>(screenLayout().uiScale) / hc.scale;  // menu-area UI units -> kit units
+        kit::headline(r, kind_ == Kind::GameOver ? "GAME OVER" : "TIME UP", hc.w / 2,
+                      (static_cast<float>(screenLayout().menuY) + kBottomY - 6) * k, 14.0f * k, hc.w - 16);
+        kit::end(r);
+    }
+    if (frame_ < kHintAfter) return;
+    // The "Continue" pill (ours): kit canvas over the whole output, centred under the banner.
     const kit::Canvas cv = kit::begin(r);
     {
         const kit::Look& L = kit::look();

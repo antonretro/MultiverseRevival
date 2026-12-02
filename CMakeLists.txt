@@ -247,6 +247,7 @@ add_library(mvr_game STATIC
     game/ui/OptionsPreview.cpp
     game/ui/StyleHud.cpp
     game/ui/Changelog.cpp
+    game/ui/HeadlineFonts.cpp
     game/ui/MenuPane.cpp
     game/ui/LevelText.cpp
     game/ui/MessageBox.cpp

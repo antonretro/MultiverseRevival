@@ -39,6 +39,7 @@ struct State {
     Fonts fonts;
     bool fontsTried = false;
     const UiSkin* skin = nullptr;
+    std::vector<HeadlineFont> headFonts;  // setHeadlineFonts: the theme's own letters first
     bool forcePixel = false;
     bool geomOk = true;
     float alpha = 1;
@@ -633,6 +634,8 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
     return headline(r, s, cx, cy, height, maxW, headlineColoursFor(st().style));
 }
 
+void setHeadlineFonts(std::vector<HeadlineFont> chain) { st().headFonts = std::move(chain); }
+
 float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float height, float maxW, HeadlineColours colours) {
     State& g = st();
     if (g.alpha < 0.01f || s.empty()) return 0;
@@ -641,11 +644,29 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
         displayText(r, s, cx, cy - lineH(size) / 2, lineH(size), size, Align::Center);
         return textW(s, size, Weight::Display);
     }
-    const BitmapFont& f = g.skin->font();
     std::string up(s);
     for (char& ch : up) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    // Which font draws each character: the theme's own letters first (setHeadlineFonts), else the skin's (Demo 2.1).
+    struct Pick {
+        size_t at, len;
+        unsigned code;
+        const BitmapFont* font;
+        TextureCache* tex;
+    };
+    std::vector<Pick> picks;
+    int textPx = 2;  // font pixels, the outline included
+    for (size_t i = 0; i < up.size();) {
+        size_t j = i;
+        const unsigned code = BitmapFont::nextCode(up, j);
+        Pick p{i, j - i, code, &g.skin->font(), &g.skin->textures()};
+        if (code < 256)
+            for (const HeadlineFont& hf : g.headFonts)
+                if (hf.font && hf.tex && hf.has[code]) { p.font = hf.font; p.tex = hf.tex; break; }
+        textPx += p.font->advance(code);
+        picks.push_back(p);
+        i = j;
+    }
     const float scale = g.canvas.scale;  // device pixels per u
-    const int textPx = f.textWidth(up) + 2;  // font pixels, the outline included
     // Whole device pixels per font pixel, so the letters stay crisp; one step smaller until the line fits.
     int n = std::max(1, static_cast<int>(std::lround(height * scale / BitmapFont::kCell)));
     if (maxW > 0)
@@ -660,19 +681,19 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
         return (std::max(1u, a) << 24) | (c & 0xFFFFFF);
     };
     static constexpr unsigned kRainbow[4] = {0xFFE62828, 0xFFF8C818, 0xFF3CB446, 0xFF288CE6};
-    TextureCache& tex = g.skin->textures();
-    // The drop shadow (the whole line, outlined, one font pixel down-right), then each letter in its colour.
-    f.draw(r, tex, up, x0 + 1, y0 + 1, faded(0xC0000000), Align::Left, BitmapFont::Style::Outline);
-    int x = x0, k = 0;
-    for (size_t i = 0; i < up.size();) {
-        size_t j = i;
-        const unsigned code = BitmapFont::nextCode(up, j);
-        const unsigned col = colours == HeadlineColours::Gold ? 0xFFF8D838u
-                             : colours == HeadlineColours::Rainbow ? kRainbow[k % 4] : 0xFFFFFFFFu;
-        if (code != ' ') ++k;
-        f.draw(r, tex, std::string_view(up).substr(i, j - i), x, y0, faded(col), Align::Left, BitmapFont::Style::Outline);
-        x += f.advance(code);
-        i = j;
+    // The drop shadow (outlined, one font pixel down-right), then each letter in its colour, each from its own font.
+    for (int pass = 0; pass < 2; ++pass) {
+        int x = x0, k = 0;
+        for (const Pick& p : picks) {
+            const std::string_view ch = std::string_view(up).substr(p.at, p.len);
+            unsigned col = 0xC0000000u;
+            if (pass == 1)
+                col = colours == HeadlineColours::Gold ? 0xFFF8D838u : colours == HeadlineColours::Rainbow ? kRainbow[k % 4] : 0xFFFFFFFFu;
+            if (p.code != ' ') ++k;
+            p.font->draw(r, *p.tex, ch, x + (pass == 0 ? 1 : 0), y0 + (pass == 0 ? 1 : 0), faded(col), Align::Left,
+                         BitmapFont::Style::Outline);
+            x += p.font->advance(p.code);
+        }
     }
     SDL_RenderSetScale(r, sx, sy);
     return static_cast<float>(textPx * n) / scale;

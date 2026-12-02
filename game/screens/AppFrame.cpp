@@ -189,6 +189,8 @@ void AppContext::render(double alpha) {
     }
     // The area's accent colour (design pass), once per frame: overlays count (two changes a frame would restart the fade).
     mvr::kit::setArea(workshop.active() ? mvr::kit::Area::Editor : areaFor(screen));
+    // The played style's own letters for the headlines (Stage Clear, Pause, intro); cheap when the style is unchanged.
+    headlineFonts.select(r, viewer.catalog(), args.dataDirs, viewer.styleName());
     const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
     if (flags().kitAccent)
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind

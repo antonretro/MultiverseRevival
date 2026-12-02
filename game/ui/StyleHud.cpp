@@ -8,6 +8,7 @@
 #include "engine/platform/Screen.h"
 #include "engine/platform/Vfs.h"
 #include "engine/render/TextureCache.h"
+#include "engine/ui/Kit.h"
 
 namespace mvr {
 
@@ -401,8 +402,34 @@ void StyleHud::draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, in
     if (ix) SDL_RenderSetViewport(r, &old);
 }
 
+bool StyleHud::hasOwnBanner(Hud::Banner b) const {
+    if (!own_) return false;
+    const auto& frames = own_->sheet().frames;
+    const size_t i = static_cast<size_t>(b);
+    return i < frames.size() && frames[i].w > 0 && frames[i].h > 0;
+}
+
+const char* StyleHud::bannerText(Hud::Banner b) {
+    switch (b) {
+        case Hud::Banner::GameOver: return "GAME OVER";
+        case Hud::Banner::TimeUp: return "TIME UP";
+        case Hud::Banner::StageClear: return "COURSE CLEAR!";
+        case Hud::Banner::HurryUp: return "HURRY UP!";
+    }
+    return "";
+}
+
 void StyleHud::drawBanner(SDL_Renderer* r, Hud::Banner b, int cx, int cy) const {
     if (!shared_ || !sharedTex_) return;
+    if (!hasOwnBanner(b)) {  // no picture of its own: the style's own letters, big (kit::headline)
+        // (cx, cy) are UI units under the UI pass's render scale; the kit canvas has its own scale.
+        const float uiScale = static_cast<float>(screenLayout().uiScale);
+        const kit::Canvas cv = kit::begin(r);
+        const float k = uiScale / cv.scale;  // UI units -> kit units
+        kit::headline(r, bannerText(b), cx * k, cy * k, 14.0f * k, cv.w - 16);
+        kit::end(r);
+        return;
+    }
     const TreatmentScope outline(treatmentFor(false), letterTreatment(false));
     hud().drawBanner(r, tex(), b, cx, cy);
 }

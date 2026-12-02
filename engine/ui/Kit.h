@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -14,6 +15,7 @@ namespace mvr {
 
 class TrueTypeFont;
 class UiSkin;
+class TextureCache;
 
 // The shared UI kit (D1, ours): the design system in docs/ui_design_system.md drawn with SDL2's renderer.
 // Mockups: site/mockups/ (mockup.css + juice.js hold the reference values).
@@ -169,6 +171,15 @@ TitleFit fitTitle(std::string_view text, float maxW, float size, Weight w = Weig
 //  - Menu headers (window titles, hub headers): displayText, the Display weight with a dark outline and a soft shadow.
 enum class HeadlineColours { Classic, Gold, Rainbow };
 HeadlineColours headlineColoursFor(std::string_view style);  // from the style the kit follows (setStyle)
+// Each theme's own letters (Anthony: headers "in each theme's own font"): the game hands the kit the fonts to try first,
+// in order (the style's Sprite/Font.png, then its BaseTheme's; game/ui/HeadlineFonts). A character whose cell is empty
+// in all of them uses the skin's font (Demo 2.1). An empty chain = the skin's font only.
+struct HeadlineFont {
+    const BitmapFont* font = nullptr;
+    TextureCache* tex = nullptr;  // finds that font's image ("Font") in its own folder
+    std::array<bool, 256> has{};  // the cell has pixels
+};
+void setHeadlineFonts(std::vector<HeadlineFont> chain);
 // `height` is the wanted letter height in u (8 font pixels); it shrinks to whole steps until the line fits `maxW` u
 // (0 = no limit). Centred on (cx, cy). Without a pixel font it falls back to displayText. Returns the width used (u).
 float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float height, float maxW = 0);
