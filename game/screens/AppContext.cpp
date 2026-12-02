@@ -272,6 +272,12 @@ void AppContext::start() {
         viewer.openLevel(viewer.addLevelFile(args.startDialogueShot));
         if (viewer.showFirstDialogueForShots()) screen = ScreenId::Play;
     }
+    if (!args.startIntro.empty()) {  // --intro <level>: its stage intro card (screenshots)
+        viewer.openLevel(viewer.addLevelFile(args.startIntro));
+        viewer.setPlaying(true);
+        viewer.releaseInput();
+        showIntro();
+    }
     if (!args.startStageClear.empty()) {  // --stage-clear <level>: its STAGE CLEAR card, 6:24.98 played (screenshots)
         viewer.openLevel(viewer.addLevelFile(args.startStageClear));
         viewer.setPlaying(false);
@@ -405,6 +411,7 @@ void AppContext::applyWindow() {
         SDL_SetWindowFullscreen(w, 0);
         SDL_SetWindowSize(w, args.forceW, args.forceH);
         SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        if (args.hidden) SDL_HideWindow(w);  // --hidden: a screenshot run does not show a window on the desktop
     } else if (!config.fullscreen) {
         SDL_SetWindowSize(w, mvr::Window::kVirtualWidth * config.zoom, mvr::Window::kVirtualHeight * config.zoom);
         SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);

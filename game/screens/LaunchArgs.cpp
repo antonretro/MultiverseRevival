@@ -59,6 +59,8 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
         else if (a == "--stage-clear" && i + 1 < args.size()) la.startStageClear = args[++i];
         else if (a == "--dialogue-shot" && i + 1 < args.size()) la.startDialogueShot = args[++i];
         else if (a == "--classic-menus") la.classicMenus = true;
+        else if (a == "--intro" && i + 1 < args.size()) la.startIntro = args[++i];
+        else if (a == "--hidden") la.hidden = true;
         else if (a == "--play" && i + 1 < args.size()) startPlayStyle = args[++i];
         else if (a == "--hud-style" && i + 1 < args.size()) forceHudStyle = args[++i];
         else if (a == "--attract-style" && i + 1 < args.size()) attractStyle = args[++i];
