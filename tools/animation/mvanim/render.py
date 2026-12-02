@@ -54,7 +54,13 @@ def mix(ep, length):
             seg[:f] *= ramp
             seg[-f:] *= ramp[::-1]
         buf[a:b] += seg * vol
-    heard = [(t, p, v) for t, who, p, v in getattr(ep, 'speech', []) if ep.on_camera(who, t + 0.05)]
+    fade = getattr(ep, 'music_fade_end', 0)         # end screen: music fades out instead of stopping dead (Anthony)
+    if fade:
+        e = int(length * SR)
+        f = min(e, int(fade * SR))
+        buf[e - f:e] *= np.linspace(1, 0, f, dtype=np.float32)[:, None]
+        buf[e:] = 0
+    heard =[(t, p, v) for t, who, p, v in getattr(ep, 'speech', []) if ep.on_camera(who, t + 0.05)]
     for snd in list(ep.sounds) + heard:
         t, path, vol = snd[:3]
         src = decode(path)
