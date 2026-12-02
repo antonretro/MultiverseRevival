@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 18:20",
+ "updated": "2026-12-01 20:05",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -530,22 +530,55 @@
      ]
     },
     {
-     "title": "In progress",
+     "title": "Batch 8: ships 53-55 shipped",
      "items": [
       {
-       "text": "D4 lives / intro screen (title fits, cartridge cards, character pick)",
-       "state": "progress"
+       "text": "D14 dialogue box in the kit",
+       "state": "done"
       },
+      {
+       "text": "D4 stage intro (level window, character pick, infinite lives, cartridges)",
+       "state": "done"
+      },
+      {
+       "text": "Water works in every style; MainStage pipes / doors",
+       "state": "done"
+      },
+      {
+       "text": "HD UI art for HD styles",
+       "state": "done"
+      },
+      {
+       "text": "Music Blocks via the SoundFont",
+       "state": "done"
+      },
+      {
+       "text": "Editor: Save changes? prompt, Creator = profile name, Flip V / H",
+       "state": "done"
+      },
+      {
+       "text": "Pipes / waterfalls behind terrain; pumpkin helmet",
+       "state": "done"
+      },
+      {
+       "text": "Spawn-in-ground fix + coin spin",
+       "state": "done"
+      },
+      {
+       "text": "Server creator filter; Discord tab follow-ups",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "In progress",
+     "items": [
       {
        "text": "Demo 2.1 cartridge ability cards everywhere",
        "state": "progress"
       },
       {
        "text": "Open a level file (drag / double-click / Add)",
-       "state": "progress"
-      },
-      {
-       "text": "HD UI art for HD styles",
        "state": "progress"
       },
       {
@@ -562,10 +595,6 @@
       },
       {
        "text": "Wii release zip",
-       "state": "progress"
-      },
-      {
-       "text": "Wonder HUD",
        "state": "progress"
       }
      ]
@@ -659,10 +688,6 @@
        "state": "todo"
       },
       {
-       "text": "Super Mario Bros. Wonder style (own add-on pak; Luigi / Toad / Peach, goal, sounds, layered background shipped; baked shading works on all platforms)",
-       "state": "progress"
-      },
-      {
        "text": "Palette regroup leftovers",
        "state": "todo"
       }
@@ -717,6 +742,10 @@
     {
      "title": "",
      "items": [
+      {
+       "text": "Experimental styles: Super Mario Bros. Wonder and Super Mario 64 (own Experimental tab in the style picker; Wonder add-on pak and Grassland teaser already built)",
+       "state": "todo"
+      },
       {
        "text": "Custom blocks 900-907",
        "state": "todo"

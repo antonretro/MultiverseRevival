@@ -136,6 +136,18 @@ bool PadScript::step(ScreenId current, const char* overlay) {
         shot_ = path_ + "." + name + ".bmp";
         say(std::string("[") + here + "] shot " + shot_);
         wait_ = 2;
+    } else if (cmd == "tap") {  // tap <x> <y>: a stylus tap at that pixel of a 320x240 screen (the 3DS touch screen)
+        float x = 0, y = 0;
+        in >> x >> y;
+        for (const Uint32 type : {static_cast<Uint32>(SDL_FINGERDOWN), static_cast<Uint32>(SDL_FINGERUP)}) {
+            SDL_Event e{};
+            e.type = type;
+            e.tfinger.x = x / 320.0f;
+            e.tfinger.y = y / 240.0f;
+            SDL_PushEvent(&e);
+        }
+        say(std::string("[") + here + "] " + line);
+        wait_ = 8;
     } else if (cmd == "log") {
         say("-- " + line.substr(4));
     } else {

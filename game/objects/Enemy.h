@@ -70,6 +70,9 @@ public:
     State state() const { return state_; }
     bool active() const { return active_; }
     void setLevelBottom(float y) { levelBottom_ = y; }
+    // "Layer" (ours, the editor's Layer box): 0 default, 1 behind the ground, 2 in front of the ground, 3 over Mario.
+    void setLayer(int l) { layer_ = l; }
+    int layer() const { return layer_; }
     bool harmful() const;
     bool stompable() const { return kind_ != Kind::SpikeTop && kind_ != Kind::Spiny && kind_ != Kind::Piranha; }
     bool fireproof() const { return kind_ == Kind::SpikeTop || kind_ == Kind::BulletBill || (kind_ == Kind::Buzzy && isShell()); }
@@ -106,8 +109,14 @@ public:
     int surfaceDirection() const { return crawler_.direction; }
     bool flipX() const;
     bool flipY() const { return state_ == State::KnockedAway; }
+    // Placed flip (the level's "FlipH" / "FlipV", the keys the original gives Pixel Art; ours on enemies, Anthony: "a
+    // setting to flip enemies upside down"): only the drawing is mirrored, around the enemy's box; the box never changes.
+    void setArtFlip(bool h, bool v) { artFlipH_ = h; artFlipV_ = v; }
+    bool artFlipH() const { return artFlipH_; }
+    bool artFlipV() const { return artFlipV_; }
 
 private:
+    bool artFlipH_ = false, artFlipV_ = false;
     void moveX(const CollisionFn& c);
     void moveY(const CollisionFn& c);
     bool groundAhead(const CollisionFn& c) const;
@@ -119,6 +128,7 @@ private:
     float x_, y_, vx_ = -0.5f, vy_ = 0;
     float sink_ = 0;  // Piranha: how far below its out position (0 = fully out)
     float levelBottom_ = 4096;
+    int layer_ = 0;
     bool onGround_ = false, active_ = false;
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
     int frozenTicks_ = 0;

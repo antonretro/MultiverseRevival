@@ -27,6 +27,8 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include "engine/assets/Codec.h"
+#include "engine/assets/GroundAutoTile.h"
 #include "engine/platform/Vfs.h"
 #include "game/states/LevelViewer.h"
 
@@ -121,12 +123,36 @@ bool paletteIcon(LevelViewer& v, int icon, Img& out) {
 }
 
 struct Kind { int type; const char* name; int icon; const char* group; };
+
+// The palette's sprite-frame icon (Editor::drawEntryIconAt -> LevelViewer::typeIconFrame), read back at 1x.
+bool frameIcon(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, int type, Img& out) {
+    SDL_Texture* tex = nullptr;
+    SDL_Rect src{};
+    if (!v.typeIconFrame(type, tex, src) || !tex || src.w <= 0 || src.h <= 0) return false;
+    SDL_SetRenderTarget(r, target);
+    SDL_RenderSetViewport(r, nullptr);  // the viewer leaves its own viewport / clip / scale: the clear must cover the frame
+    SDL_RenderSetClipRect(r, nullptr);
+    SDL_RenderSetScale(r, 1.0f, 1.0f);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
+    SDL_RenderClear(r);
+    const SDL_Rect dst{0, 0, src.w, src.h};
+    SDL_RenderCopy(r, tex, &src, &dst);
+    out.w = src.w;
+    out.h = src.h;
+    out.px.resize(static_cast<size_t>(src.w) * src.h);
+    SDL_RenderReadPixels(r, &dst, SDL_PIXELFORMAT_ARGB8888, out.px.data(), src.w * 4);
+    SDL_SetRenderTarget(r, nullptr);
+    return true;
+}
 const Kind kKinds[] = {
     {1027, "Solid", 195, "MapObject"},      {1021, "Semi Solid", 27, "MapObject"},  {1013, "Island", 19, "MapObject"},
     {1019, "Mushroom Island", 25, "MapObject"}, {6003, "Lift", 89, "EventObject"},  {6010, "Sky Lift", 90, "EventObject"},
     {1016, "River Bridge", 22, "MapObject"}, {6005, "Boss Bridge", 92, "EventObject"},
     // Gizmos with no original art: drawn as their palette icon on their own cell (Anthony's stray white squares).
     {6059, "Magnet", 194, "EventObject"},   {6061, "Music Tuner", 196, "EventObject"}, {6062, "On/Off Button", 199, "EventObject"},
+    // icon -1: the palette shows the object's own sprite frame (LevelViewer::typeIconFrame), not a DesignPalette cell.
+    {9500, "Pumpkin Helmet", -1, "Helmet"},
 };
 bool isGizmo(int type) { return type == 6059 || type == 6061 || type == 6062; }
 
@@ -217,16 +243,148 @@ int overlapCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std
     return diff == 0 ? 0 : 1;
 }
 
+// Things that go behind the ground (Anthony): a pipe sunk 3 tiles into the ground (placed after the ground, and with the
+// ground painted again after it), and an Animated Pixel Art 6044 waterfall (no IsFront) crossing the ground. Inside the
+// ground rows the frame must equal the ground alone. Writes behind_<style>_<case>.png with --out. Returns failures.
+int behindGroundCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string& style, const std::string& theme, const std::string& outDir) {
+    // a 16 x 16 bright magenta picture, ZippedBase64 RGBA like the level files
+    std::vector<uint8_t> rgba(16 * 16 * 4);
+    for (size_t i = 0; i < rgba.size(); i += 4) { rgba[i] = 255; rgba[i + 1] = 0; rgba[i + 2] = 255; rgba[i + 3] = 255; }
+    const std::string pic = mvr::codec::base64Encode(mvr::codec::zlibDeflate(rgba));
+    int failed = 0;
+    // 0 pipe in the ground, 2 waterfall. (1, the ground painted again after the pipe, is the same data: the tile layer and
+    // the pipe objects are separate, so the drawing does not depend on the order; repainting by setTile left holes.)
+    // 3: a pipe buried whole in the ground (stays in front), 4: a sunk pipe on Layer 2 "In front of the ground": both must
+    // show. 5: the buried pipe on Layer 1 "Behind the ground": hidden. 6: a Semi Solid on Layer 2 over a ground column.
+    for (int which : {0, 2, 3, 4, 5, 6}) {
+        auto stage = [&](bool withThing) {
+            v.newLevel("Behind test");
+            v.levelData()["GameTheme"] = style;
+            v.levelData()["Theme"] = theme;
+            if (withThing && which == 2)
+                v.levelData()["Texture"] = nlohmann::json::array({{{"ID", "Fall"}, {"Width", 16}, {"Height", 16}, {"DataType", "ZippedBase64"}, {"Data", pic}}});
+            v.applySettings();
+            const int ground = v.level().heightTiles - 3;
+            if (withThing && which < 2) v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", ground - 2}, {"Length", 5}});
+            if (withThing && which == 3) v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", ground}, {"Length", 2}});
+            if (withThing && which == 4)
+                v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", ground - 2}, {"Length", 5}, {"Layer", 2}});
+            if (withThing && which == 5)
+                v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", ground}, {"Length", 2}, {"Layer", 1}});
+            if (withThing && which == 6)
+                v.levelData()["MapObject"].push_back({{"Type", 1021}, {"X", 9}, {"Y", ground}, {"Width", 4}, {"Height", 2}, {"Layer", 2}});
+            if (withThing && which == 2) {
+                for (int k = 0; k < 6; ++k)
+                    v.levelData()["EventObject"].push_back({{"Type", 6044}, {"X", 10 * 16}, {"Y", (ground - 3 + k) * 16}, {"PixelArtID", "Fall"}, {"Behavior", 4}, {"Scale", 1}});
+            }
+            v.objectsChanged();
+            if (withThing && which == 1)  // the ground painted again over the pipe's cells (the editor's other order)
+                for (int ty = ground; ty < v.level().heightTiles; ++ty)
+                    for (int tx = 9; tx <= 12; ++tx) v.setTileForTests(tx, ty, mvr::GroundAutoTile::kGround);
+            if (withThing && which == 1) v.objectsChanged();  // shapes and structures rebuilt after the paint
+            v.setCamera(0, 1e9);
+            v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, false);
+            v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, false);
+            Img edit = grab(r, target, v);
+            gEditCamX = static_cast<int>(std::lround(v.cameraX()));
+            gEditCamY = static_cast<int>(std::lround(v.cameraY()));
+            v.startPlaytest();
+            for (int t = 0; t < 3; ++t) v.tick();
+            v.setCamera(0, 1e9);
+            Img play = grab(r, target, v);
+            v.stopPlaytest();
+            v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, true);
+            v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, true);
+            return std::make_pair(edit, play);
+        };
+        stage(false);  // warm-up
+        const auto alone = stage(false);
+        const auto both = stage(true);
+        const int ground = v.level().heightTiles - 3;
+        const int x0 = 9 * 16 - gEditCamX, x1 = 13 * 16 - gEditCamX, y0 = ground * 16 - gEditCamY, y1 = (ground + 2) * 16 - gEditCamY;
+        int diffEdit = 0;
+        for (int y = std::max(0, y0); y < std::min(kH, y1); ++y)
+            for (int x = std::max(0, x0); x < std::min(kW, x1); ++x)
+                if (dist(alone.first.at(x, y), both.first.at(x, y)) > 6) ++diffEdit;
+        const char* names[] = {"pipe in ground", "pipe, then ground", "waterfall", "buried pipe shows", "Layer 2 pipe shows",
+                               "Layer 1 pipe hidden", "Layer 2 platform shows"};
+        const bool mustShow = which == 3 || which == 4 || which == 6;
+        if (!outDir.empty()) savePng(both.first, fs::path(outDir) / ("behind_" + style + "_" + std::to_string(which) + ".png"));
+        const bool ok = mustShow ? diffEdit > 0 : diffEdit == 0;
+        std::printf("%-10s %-18s %s  %d px of the ground covered (editor)\n", style.c_str(), names[which], ok ? "ok  " : "FAIL", diffEdit);
+        failed += ok ? 0 : 1;
+    }
+    return failed;
+}
+
+// Layer order (Anthony: "the layers are probably one of the bigger issues"). 1) render()'s pass list never goes down in
+// Demo 2.1 priority. 2) A decoration tile (0x20) in the main layer is behind a Semi Solid body (22 < 32): inside the body
+// the frame equals the Semi Solid alone. Returns failures.
+int layerOrderCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string& style, const std::string& theme, bool listToo) {
+    int failed = 0;
+    if (listToo) {
+        int last = -1;
+        for (const auto& p : LevelViewer::layerPasses()) {
+            if (p.priority < last) { std::printf("layer list FAIL  %s (%d) is drawn after priority %d\n", p.name, p.priority, last); ++failed; }
+            last = std::max(last, p.priority);
+        }
+        std::printf("layer list       %s  %zu passes in Demo 2.1 order\n", failed ? "FAIL" : "ok  ", LevelViewer::layerPasses().size());
+    }
+    auto stage = [&](bool withDecoration) {
+        v.newLevel("Layer test");
+        v.levelData()["GameTheme"] = style;
+        v.levelData()["Theme"] = theme;
+        v.applySettings();
+        const int ground = v.level().heightTiles - 3;
+        if (withDecoration)
+            for (int ty = ground - 3; ty < ground; ++ty)
+                for (int tx = 9; tx <= 11; ++tx) v.setTileForTests(tx, ty, 0x20);
+        v.levelData()["MapObject"].push_back({{"Type", 1021}, {"X", 8}, {"Y", ground - 4}, {"Width", 6}, {"SubType", 0}});
+        v.objectsChanged();
+        v.setCamera(0, 1e9);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, false);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, false);
+        Img img = grab(r, target, v);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, true);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, true);
+        gEditCamX = static_cast<int>(std::lround(v.cameraX()));
+        gEditCamY = static_cast<int>(std::lround(v.cameraY()));
+        return img;
+    };
+    stage(false);
+    const Img alone = stage(false);
+    const Img both = stage(true);
+    const int ground = v.level().heightTiles - 3;
+    const int x0 = 9 * 16 - gEditCamX, x1 = 12 * 16 - gEditCamX, y0 = (ground - 3) * 16 - gEditCamY, y1 = ground * 16 - gEditCamY;
+    int diff = 0, opaque = 0;
+    for (int y = std::max(0, y0); y < std::min(kH, y1); ++y)
+        for (int x = std::max(0, x0); x < std::min(kW, x1); ++x) {
+            if (dist(alone.at(x, y), both.at(x, y)) > 6) ++diff;
+            ++opaque;
+        }
+    // Only where the body is drawn at all: a style whose Semi Solid body is see-through shows the decoration through it.
+    std::printf("%-10s %-18s %s  %d of %d px of the Semi Solid body changed by a decoration tile behind it\n", style.c_str(), "decoration tile",
+                diff == 0 ? "ok  " : "FAIL", diff, opaque);
+    return failed + (diff == 0 ? 0 : 1);
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> dirs;
     std::string outDir, stylesArg = "SMB,SMB3,SMW,NSMB", levelPart;
     std::vector<std::string> files;  // --file: level files shot like --level (Anthony's challenge level)
+    bool wornShots = false;
+    std::set<int> shotTypes;  // --worn: the Pumpkin / Buzzy / Spiny helmet worn by small and big Mario (with --out)
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--out" && i + 1 < argc) outDir = argv[++i];
         else if (a == "--styles" && i + 1 < argc) stylesArg = argv[++i];
         else if (a == "--level" && i + 1 < argc) levelPart = argv[++i];
         else if (a == "--file" && i + 1 < argc) files.push_back(argv[++i]);
+        else if (a == "--types" && i + 1 < argc) {  // --level / --file: which object types to shoot (default: the platforms)
+            std::stringstream ss(argv[++i]);
+            for (std::string t; std::getline(ss, t, ',');) shotTypes.insert(std::atoi(t.c_str()));
+        }
+        else if (a == "--worn") wornShots = true;
         else dirs.push_back(a);
     }
     std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -260,6 +418,38 @@ int main(int argc, char** argv) {
     {  // the viewer (and its textures) goes before the renderer: destroying them after SDL_Quit crashed on exit
     LevelViewer v(r, dirs);
     v.setHideNoArt(false);
+    if (wornShots) {  // a helmet placed on Mario's start spot is worn at once; 48 x 56 crop around him, small then big
+        for (const int type : {9500, 9001, 9002})
+            for (const bool big : {false, true}) {
+                v.newLevel("Helmet test");
+                v.levelData()["GameTheme"] = "SMB";
+                v.levelData()["Theme"] = "Overworld";
+                v.applySettings();
+                v.startPlaytest();
+                const double px = v.playerForTests().x(), py = v.playerForTests().y();
+                v.stopPlaytest();
+                v.levelData()["Helmet"].push_back({{"Type", type}, {"X", px}, {"Y", py}});
+                v.objectsChanged();
+                v.startPlaytest();
+                v.playerForTests().setBig(big);
+                for (int t = 0; t < 4; ++t) v.tick();
+                const Img img = grab(r, target, v);
+                const int x0 = static_cast<int>(std::lround(v.playerForTests().x() - v.cameraX())) - 24;
+                const int y0 = static_cast<int>(std::lround(v.playerForTests().y() - v.cameraY())) - 52;
+                Img crop;
+                crop.w = 48;
+                crop.h = 56;
+                crop.px.assign(static_cast<size_t>(crop.w) * crop.h, 0xff000000u);
+                for (int y = 0; y < crop.h; ++y)
+                    for (int x = 0; x < crop.w; ++x)
+                        if (x0 + x >= 0 && x0 + x < kW && y0 + y >= 0 && y0 + y < kH) crop.px[static_cast<size_t>(y) * crop.w + x] = img.at(x0 + x, y0 + y);
+                const double h = v.playerForTests().height();
+                v.stopPlaytest();
+                const std::string name = "worn_" + std::to_string(type) + (big ? "_big.png" : "_small.png");
+                if (!outDir.empty()) savePng(crop, fs::path(outDir) / name);
+                std::printf("worn %d %s: player h %.0f\n", type, big ? "big" : "small", h);
+            }
+    }
     std::vector<std::string> styles;
     if (stylesArg == "all") styles = v.catalog().styles();
     else {
@@ -274,10 +464,14 @@ int main(int argc, char** argv) {
         shot(r, target, v, style, theme, nullptr);  // warm-up: the first frames after a style switch are not settled
         failed += overlapCheck(r, target, v, style, theme, outDir);
         ++checked;
+        failed += layerOrderCheck(r, target, v, style, theme, style == styles.front());
+        checked += style == styles.front() ? 2 : 1;
+        failed += behindGroundCheck(r, target, v, style, theme, outDir);
+        checked += 6;
         const std::set<int> hidden = v.noArtTypes();
         for (const Kind& k : kKinds) {
             Img icon;
-            bool haveIcon = paletteIcon(v, k.icon, icon) && std::any_of(icon.px.begin(), icon.px.end(), [](uint32_t c) { return A(c) > 8; });
+            bool haveIcon = (k.icon < 0 ? frameIcon(r, target, v, k.type, icon) : paletteIcon(v, k.icon, icon)) && std::any_of(icon.px.begin(), icon.px.end(), [](uint32_t c) { return A(c) > 8; });
             if (hidden.count(k.type)) { std::printf("%-10s %-16s hidden in this style (no art)\n", style.c_str(), k.name); ++skipped; continue; }
             // A gizmo with a blank palette cell in this style is hidden from the palette (Mario Maker rule) and draws nothing.
             if (isGizmo(k.type) && !haveIcon) { std::printf("%-10s %-16s no palette icon in this style (hidden)\n", style.c_str(), k.name); ++skipped; continue; }
@@ -420,7 +614,9 @@ int main(int argc, char** argv) {
                 if (bl && (blocks == 0 || static_cast<double>(fo) / bl > static_cast<double>(found) / blocks)) { blocks = bl; found = fo; }
             }
             const double sFrac = blocks ? static_cast<double>(found) / blocks : 1.0;
-            const bool ok = gFrac >= 0.85 && iFrac >= 0.85 && sFrac >= 0.5;
+            // A sprite-frame icon (icon -1) is the very frame the game draws: the colour checks prove it; the piece count
+            // read the sky around the masked crop and flickered between runs.
+            const bool ok = gFrac >= 0.85 && iFrac >= 0.85 && (k.icon < 0 || sFrac >= 0.5);
             std::printf("%-10s %-16s %s  colours game->icon %3.0f%%  icon->game %3.0f%%  icon pieces found %d/%d\n", style.c_str(), k.name,
                         ok ? "ok  " : "FAIL", gFrac * 100, iFrac * 100, found, blocks);
             failed += !ok;
@@ -442,7 +638,7 @@ int main(int argc, char** argv) {
                 std::vector<nlohmann::json> list(it->begin(), it->end());
                 for (const auto& o : list) {
                     const int t = o.value("Type", 0);
-                    if (t != 1013 && t != 6003 && t != 6010 && t != 1021 && t != 1019) continue;
+                    if (shotTypes.empty() ? (t != 1013 && t != 6003 && t != 6010 && t != 1021 && t != 1019) : !shotTypes.count(t)) continue;
                     double x = o.value("X", 0.0), y = o.value("Y", 0.0);
                     if (std::string(g) == "MapObject") { x = x * 16 + 8; y = y * 16; }
                     v.startPlaytest(static_cast<float>(x - 40), static_cast<float>(y - 1));

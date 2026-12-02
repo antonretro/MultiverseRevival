@@ -99,8 +99,11 @@ void Editor::loadUiPrefs() {
     try { if (j.contains("Recent")) recent_ = j["Recent"].get<std::vector<int>>(); } catch (const std::exception&) {}
     showRecent_ = get("ShowRecent", false);
     showUnfinished_ = get("ShowUnfinished", false);
-    // View > Theme: the UI theme is app-wide now (Options > UI theme, config.json uiTheme); the editor file no longer
+    // View > Theme: the UI theme is app-wide now (Options > UI theme, config.json UiTheme); the editor file no longer
     // overrides it when the editor opens. Picking one here still applies everywhere (AppFrame saves it).
+    // One-time move (review): a theme picked before the app-wide setting existed is applied once, then AppFrame saves it
+    // as the UI theme; "ThemeMoved" stops it from overriding a later Options choice.
+    if (!get("ThemeMoved", false) && get("Theme", 0) != 0) edlook::set(get("Theme", 0));
     smoothFont_ = get("SmoothFont", true);
     try {
         if (j.contains("SceneLayers") && j["SceneLayers"].is_array())
@@ -130,7 +133,7 @@ void Editor::saveUiPrefs() const {
         json layers=json::array(); for (int i=0;i<9;++i) layers.push_back(viewer_.sceneLayerVisible(static_cast<LevelViewer::SceneLayer>(i)));
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
             << json{{"Version", 4}, {"SceneLayers", layers}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
-                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
+                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"ThemeMoved", true}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
                   {"ShowUnavailable", showUnavailable_}, {"ShowBoundary", showBoundary_}, {"ShowTrail", showTrail_}, {"ThemeList", themeList_},
                   {"Preset", shellPreset_}, {"HotbarOn", hotbarOn_}, {"Hotbar", hotbar_.save()}, {"RibbonTab", tab_},
                   {"Dock", !focusSaved_.is_null() ? focusSaved_ : dock_ ? dock_->save() : json()}}.dump(1);
@@ -317,7 +320,16 @@ bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
             if (art >= 0 && viewer_.drawTile(static_cast<uint16_t>(art), x, y)) return true;
         }
     }
-    const bool drawn = drawIcon(e.icon, x, y, 16, off ? 90 : 255);
+    SDL_Texture* frameTex = nullptr;
+    SDL_Rect frameSrc{};
+    bool drawn = false;
+    if (e.type == 9500 && !off && viewer_.typeIconFrame(e.type, frameTex, frameSrc)) {  // Pumpkin Head: its own sprite (cell 173 is the Buzzy shell)
+        const SDL_Rect dst{x + (16 - frameSrc.w) / 2, y + (16 - frameSrc.h) / 2, frameSrc.w, frameSrc.h};
+        drawTexture(r_, frameTex, &frameSrc, &dst);
+        drawn = true;
+    } else {
+        drawn = drawIcon(e.icon, x, y, 16, off ? 90 : 255);
+    }
     if (off) fill(r_, {x, y, 16, 16}, L().bg, 0x90);  // greyed: not in the game yet
     else if (e.type >= 1000 && objectStatus(e.type) == ObjectStatus::Partial) fill(r_, {x, y + 13, 3, 3}, L().marker);  // partly built
     else if (unfinished(e.type)) fill(r_, {x, y + 13, 3, 3}, L().danger);  // unfinished, placeable for testing

@@ -64,11 +64,42 @@ const std::set<int>& codeNumbers(const std::string& srcRoot) {
     return nums;
 }
 
+// Quoted strings in game/ and engine/ sources: a level key (top level or on an object) that is in none of them is read by nothing.
+const std::set<std::string>& codeStrings(const std::string& srcRoot) {
+    static std::set<std::string> strs;
+    static bool loaded = false;
+    if (loaded) return strs;
+    loaded = true;
+    for (const char* dir : {"game", "engine"}) {
+        std::error_code ec;
+        const fs::path d = fs::path(srcRoot) / dir;
+        if (!fs::is_directory(d, ec)) continue;
+        for (const auto& e : fs::recursive_directory_iterator(d, ec)) {
+            const std::string ext = e.path().extension().string();
+            if (ext != ".cpp" && ext != ".h") continue;
+            std::ifstream in(e.path(), std::ios::binary);
+            std::stringstream ss;
+            ss << in.rdbuf();
+            const std::string s = ss.str();
+            for (size_t i = 0; i < s.size(); ++i) {
+                if (s[i] != '"') continue;
+                size_t j = i + 1;
+                while (j < s.size() && s[j] != '"' && s[j] != '\n') j += s[j] == '\\' ? 2 : 1;
+                if (j < s.size() && s[j] == '"' && j - i - 1 < 48) strs.insert(s.substr(i + 1, j - i - 1));
+                i = j;
+            }
+        }
+    }
+    return strs;
+}
+
 constexpr int W = 416, H = 240;
+bool gNoShots = false;
 SDL_Renderer* gR = nullptr;
 SDL_Texture* gTarget = nullptr;
 
 void shot(LevelViewer& v, const fs::path& file) {
+    if (gNoShots) return;
     std::vector<uint32_t> px(static_cast<size_t>(W) * H);
     SDL_SetRenderTarget(gR, gTarget);
     v.render(1.0);
@@ -82,12 +113,14 @@ void shot(LevelViewer& v, const fs::path& file) {
 
 int main(int argc, char** argv) {
     std::vector<std::string> pos, dirs;
-    std::string file, srcRoot;
+    std::string file, srcRoot, panorama;
     int ticks = 900;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--file" && i + 1 < argc) file = argv[++i];
         else if (a == "--ticks" && i + 1 < argc) ticks = std::atoi(argv[++i]);
+        else if (a == "--noshots") gNoShots = true;
+        else if (a == "--panorama" && i + 1 < argc) panorama = argv[++i];  // the whole main stage in one PNG (tools/archive_compare.py)
         else if (a == "--src" && i + 1 < argc) srcRoot = argv[++i];  // the repo root: object numbers the code knows
         else pos.push_back(a);
     }
@@ -104,7 +137,7 @@ int main(int argc, char** argv) {
 
     json res = {{"file", fs::path(file).filename().string()}, {"loadOk", false}, {"error", ""}, {"objects", json::object()}, {"unknown", json::object()},
                 {"unbuilt", json::object()}, {"partial", json::object()}, {"notInPalette", json::object()}, {"missingArt", json::array()}, {"fallbacks", json::array()},
-                {"logs", json::array()}, {"shots", json::array()}, {"ticks", 0}, {"deaths", 0}, {"stages", 1}};
+                {"logs", json::array()}, {"unreadKeys", json::object()}, {"tilesNoArt", json::object()}, {"shots", json::array()}, {"ticks", 0}, {"deaths", 0}, {"stages", 1}};
     auto save = [&] {
         std::ofstream o(outJson);
         o << res.dump(2);
@@ -155,6 +188,23 @@ int main(int argc, char** argv) {
             if (s > 0) v.switchStage(0);
         }
         res["stages"] = stages;
+        // Level keys nothing reads: top level and per object type ("Type<N>.<Key>")
+        if (!srcRoot.empty() && !codeStrings(srcRoot).empty()) {
+            const auto& strs = codeStrings(srcRoot);
+            for (const auto& [key, val] : v.level().raw.items()) {
+                if (!val.is_array()) { if (!strs.count(key)) res["unreadKeys"]["level." + key] = 1; continue; }
+                for (const json& o : val)
+                    if (o.is_object() && o.contains("Type"))
+                        for (const auto& [k2, v2] : o.items())
+                            if (!strs.count(k2)) { const std::string kk = "Type" + std::to_string(o.value("Type", 0)) + "." + k2; res["unreadKeys"][kk] = res["unreadKeys"].value(kk, 0) + 1; }
+            }
+        }
+        // Raw tile ids the theme's tile sheet has no picture for (ground shapes 0x79 and 0xB8..0xFE are drawn by the auto-shaper)
+        {
+            std::map<int, int> cnt;
+            for (uint16_t t : v.level().tiles) if (t && t != 0x79 && !(t >= 0xB8 && t <= 0xFE) && !v.tileHasArt(t)) ++cnt[t];
+            for (const auto& [t, n] : cnt) res["tilesNoArt"][std::to_string(t)] = n;
+        }
         if (v.themeBgm().empty()) res["missingArt"].push_back("music: no BGM name for " + tr.style + "/" + tr.theme);
         else if (Audio::get().bgmPath(v.themeBgm()).empty()) res["missingArt"].push_back("music: \"" + v.themeBgm() + "\" (" + tr.style + "/" + tr.theme + ")");
 
@@ -170,6 +220,30 @@ int main(int argc, char** argv) {
             const std::string name = "pan" + std::to_string(p) + ".png";
             shot(v, shots / name);
             res["shots"].push_back(name);
+        }
+
+        // Panorama: the whole main stage (editor view, no UI) stitched from W x H frames, for the comparison with the authors' pictures
+        if (!panorama.empty() && lw >= W && lh >= H && static_cast<long long>(lw) * lh <= 40000000LL) {
+            std::vector<uint32_t> big(static_cast<size_t>(lw) * lh, 0);
+            std::vector<uint32_t> px(static_cast<size_t>(W) * H);
+            for (int y0 = 0; y0 < lh; y0 += H)
+                for (int x0 = 0; x0 < lw; x0 += W) {
+                    const int cx = std::min(x0, lw - W), cy = std::min(y0, lh - H);
+                    v.setCamera(cx, cy);
+                    SDL_SetRenderTarget(gR, gTarget);
+                    v.render(1.0);
+                    SDL_RenderReadPixels(gR, nullptr, SDL_PIXELFORMAT_ARGB8888, px.data(), W * 4);
+                    SDL_SetRenderTarget(gR, nullptr);
+                    for (int y = 0; y < H && cy + y < lh; ++y)
+                        for (int x = 0; x < W && cx + x < lw; ++x) {
+                            const int gx = cx + x, gy = cy + y;
+                            if (gx >= x0 && gy >= y0) big[static_cast<size_t>(gy) * lw + gx] = px[static_cast<size_t>(y) * W + x];
+                        }
+                }
+            SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormatFrom(big.data(), lw, lh, 32, lw * 4, SDL_PIXELFORMAT_ARGB8888);
+            IMG_SavePNG(sf, panorama.c_str());
+            SDL_FreeSurface(sf);
+            res["panorama"] = fs::path(panorama).filename().string();
         }
 
         // Auto-play: run right with jumps; collect what the game itself says is missing
@@ -199,6 +273,7 @@ int main(int argc, char** argv) {
         for (const auto& f : v.fallbacks())
             if (seen.insert(f.kind + f.what).second) res["fallbacks"].push_back({{"kind", f.kind}, {"what", f.what}});
         for (const std::string& m : gLogs) {
+            if (m.rfind("spawn: the start point is inside solid tiles", 0) == 0) { res["startInSolid"] = m; continue; }
             if (m.rfind("PLACEHOLDER: ", 0) == 0 || m.rfind("MISSING_ART: ", 0) == 0 || m.rfind("STANDIN: ", 0) == 0) continue;  // already in fallbacks
             if (m.find("Texture not found") != std::string::npos || m.find(".sprite") != std::string::npos || m.find("not loaded") != std::string::npos ||
                 m.find("rror") != std::string::npos || m.find("no BGM") != std::string::npos || m.rfind("Stage '", 0) == 0)

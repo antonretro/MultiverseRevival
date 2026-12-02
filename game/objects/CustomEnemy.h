@@ -229,6 +229,12 @@ public:
     const CustomEnemySpec& spec() const { return spec_; }
     bool flipX() const { return spec_.ableToFlip && !faceLeft_; }  // the art faces left [guess]
     bool flipY() const { return mode_ == Mode::Knocked; }
+    // Placed flip (the level's "FlipH" / "FlipV", the keys the original gives Pixel Art; ours on enemies, Anthony: "a
+    // setting to flip enemies upside down"): only the drawing is mirrored, around the enemy's box; the box never changes.
+    void setArtFlip(bool h, bool v) { artFlipH_ = h; artFlipV_ = v; }
+    bool artFlipH() const { return artFlipH_; }
+    bool artFlipV() const { return artFlipV_; }
+    bool artFlipH_ = false, artFlipV_ = false;
     float rotation() const { return rotation_; }                  // degrees: rolling / homing
     float squashScale() const { return mode_ == Mode::Squashed ? 0.4f : 1.0f; }
     int age() const { return age_; }

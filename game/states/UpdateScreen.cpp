@@ -12,7 +12,7 @@ void UpdateScreen::open(const update::Info& info, const std::string& link, bool 
     canOpen_ = canOpenLink && !link.empty();
     menu_ = UiMenu{};
     if (canOpen_) menu_.add("Open download page");
-    menu_.add(canOpen_ ? "Later" : "Back");
+    menu_.add("Later");  // a choice (ask again next time); leaving is the shared Back (design pass: Back is never a footer row)
     menu_.add("Turn off update checks");
     menu_.setFocus(0);
     ptrX_ = ptrY_ = -1;
@@ -89,8 +89,14 @@ void UpdateScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const float W = pixel ? cv.w - 16 : 300;
     const float footInner = pane::buttonsHeight(btns, W - 16, bh, gap);
     const float footH = footInner + 12;
+    chrome_.setBack(true);  // the shared Back, top-left (design pass)
     const pane::Frame f = chrome_.shell(r, W, pixel ? cv.h - 8 : 208.0f, headH, footH);
     chrome_.title(r, f, kit::Icon::Cloud, "Update available");
+    {
+        const kit::FRect br = kit::backRect(f.compact);
+        const bool bh2 = hits_.valid && br.contains(px_, py_);
+        chrome_.backState({bh2, bh2 && pane::mouseHeld(), false, false});
+    }
 
     // the version line: big version, date chip, the release title
     float y = f.body.y + 8;

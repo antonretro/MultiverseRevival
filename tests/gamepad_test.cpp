@@ -63,6 +63,18 @@ int main(int, char**) {
         r.onEvent({A, true}, 6000);
         r.poll(9000, out);
         CHECK(out.empty(), "Face buttons never repeat");
+        // Held long, it speeds up (long lists): count the repeats in each second of a 3 s hold, one poll per 60 Hz frame.
+        PadRepeat fast;
+        std::vector<PadEvent> evs;
+        fast.onEvent({DpadDown, true}, 0);
+        int perSecond[3] = {};
+        for (uint32_t t = 0; t < 3000; t += 16) {
+            evs.clear();
+            fast.poll(t, evs);
+            perSecond[t / 1000] += static_cast<int>(evs.size());
+        }
+        CHECK(perSecond[0] < perSecond[1] && perSecond[1] < perSecond[2] && perSecond[2] >= 50,
+              "Holding a direction accelerates: about 9, then 25, then 60 steps a second");
     }
     // --- Shared on-screen keyboard ---
     {

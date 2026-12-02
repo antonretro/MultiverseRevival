@@ -21,10 +21,11 @@ Item::Item(Kind kind, int blockTx, int blockTy)
     if (kind_ == Kind::Coin) vy_ = -4.0f;  // coin pops up out of the block (inferred height)
 }
 
-Item Item::placed(Kind kind, int tx, int ty, int type) {
+Item Item::placed(Kind kind, int tx, int ty, int type, bool still) {
     Item it(kind, tx, ty);
     it.type_ = type;
     it.placed_ = true;
+    it.still_ = still;
     it.state_ = State::Active;
     it.y_ = it.startY_ = static_cast<float>((ty + 1) * T);  // feet on the cell's bottom
     it.vy_ = 0;
@@ -38,7 +39,14 @@ Item Item::placed(Kind kind, int tx, int ty, int type) {
 int Item::frame(uint64_t tick) const {
     // Frames placed by eye from Item.sprite (85 frames).
     switch (kind_) {
-        case Kind::Coin: { static const int spin[] = {1, 13, 14, 13}; return spin[(tick / 4) % 4]; }
+        // StaticCoin::vfunction223 @00555dc0 (2019 build, confirmed): t % 48 -> frame 1 for 24 ticks, then 13, 14, 13 for 8 ticks each. It used to
+        // step a frame every 4 ticks (a 16-tick cycle, three times too fast: the coin whirled).
+        // A coin popped out of a block (not placed) keeps the quick spin: that is a different class (its timing is not traced).
+        case Kind::Coin: {
+            if (!placed_) { static const int spin[] = {1, 13, 14, 13}; return spin[(tick / 4) % 4]; }
+            const int t = static_cast<int>(tick % 48);
+            return t < 24 ? 1 : t < 32 ? 13 : t < 40 ? 14 : 13;
+        }
         case Kind::Mushroom: return 2;
         case Kind::OneUp: return type_ == 2051 ? 80 : 3;  // 3UP Moon: Item.sprite index 80 (neoarc devlog 2023-12-31)
         case Kind::FireFlower: return 4 + static_cast<int>(tick / 4) % 4;
@@ -73,7 +81,7 @@ void Item::tick(const CollisionFn& c, float stageGravity) {
     if (state_ == State::Gone) return;
     ++timer_;
 
-    if (kind_ == Kind::Coin && placed_) return;  // a placed coin: stays until touched
+    if ((kind_ == Kind::Coin && placed_) || still_) return;  // a placed coin / a "stays still" item: stays until touched
     if (kind_ == Kind::Coin) {  // pop up and vanish: a counted coin, not a pickup
         vy_ += stageGravity;
         y_ += vy_;

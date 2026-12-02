@@ -233,9 +233,12 @@ class ApiCase(unittest.TestCase):
         self.srv.shutdown()
         self.srv.server_close()
 
-    def req(self, method, path, body=None, ip="10.0.0.1", ctype="application/json"):
+    def req(self, method, path, body=None, ip="10.0.0.1", ctype="application/json", device_key=None):
         data = json.dumps(body).encode() if isinstance(body, (dict, list)) else body
-        r = urllib.request.Request(self.base + path, data=data, method=method, headers={"Content-Type": ctype, "X-Forwarded-For": ip})
+        headers = {"Content-Type": ctype, "X-Forwarded-For": ip}
+        if device_key:
+            headers["X-Device-Key"] = device_key
+        r = urllib.request.Request(self.base + path, data=data, method=method, headers=headers)
         try:
             with urllib.request.urlopen(r) as resp:
                 if resp.headers.get("Content-Type", "").startswith("image/"):
@@ -318,12 +321,60 @@ class UploadTests(ApiCase):
 
     def test_text_rules(self):
         for kw in ({"title": "Visit www.evil.com"}, {"title": "Sh1t"}, {"title": "x" * 41}, {"desc": "y" * 201}, {"desc": "http://bad"},
-                   {"desc": "you fuck"}, {"Creator": "a" * 25}, {"Creator": "evil.com"}):
+                   {"desc": "you fuck"}):
             args = dict(kw)
             title = args.pop("title", "Okay")
             desc = args.pop("desc", "")
             s, j, _ = self.upload(title, desc=desc, **args)
             self.assertEqual(s, 400, kw)
+
+    def test_creator_names_follow_the_name_rules(self):
+        # Beta 5: a level file's Creator ("Nintendo" in a remake, a link, a slur, too long) is replaced by the uploader's player name,
+        # or "Player"; the level itself still uploads.
+        def up(title, creator, player=None):
+            code = make_code(Title=title, Creator=creator)
+            body = {"code": code, "proof": make_proof(code)}
+            if player is not None:
+                body["player_name"] = player
+            s, j, _ = self.req("POST", "/api/levels", body, "10.0.0.%d" % (len(title) % 200 + 20))
+            self.assertEqual(s, 201, (creator, j))
+            return self.req("GET", f"/api/levels/{j['id']}")[1]["creator"]
+        self.assertEqual(up("Kept", "Anton"), "Anton")
+        self.assertEqual(up("Remake", "Nintendo", "Pixelcraftian"), "Pixelcraftian")
+        self.assertEqual(up("Remake two", "N1nt3nd0 Co", "Pixelcraftian"), "Pixelcraftian")
+        self.assertEqual(up("No name sent", "Nintendo"), "Player")
+        self.assertEqual(up("Bad player", "neoarc", "admin"), "Player")
+        self.assertEqual(up("Mod word", "Mod 7"), "Player")
+        self.assertEqual(up("Model is fine", "Model Maker"), "Model Maker")
+        self.assertEqual(up("Too long", "a" * 25, "Anton"), "Anton")
+        self.assertEqual(up("Link", "evil.com", "Anton"), "Anton")
+        self.assertEqual(up("Slur", "sh1t head", "Anton"), "Anton")
+
+    def test_reserved_owner_only_for_its_uploader(self):
+        # Anthony's player name is "AntonRetro" (an impersonation word): reserved to his install's uploader id, everyone else
+        # who claims it gets their player name or "Player".
+        from mvr_server import names
+        anthony, other = "a" * 20 + "anthonyskey", "b" * 20 + "someoneelse"
+        self.store.reserve_owner("AntonRetro", names.uploader_id(anthony), names.normalise("AntonRetro"))
+
+        def up(title, creator, key, player=None):
+            code = make_code(Title=title, Creator=creator)
+            body = {"code": code, "proof": make_proof(code)}
+            if player:
+                body["player_name"] = player
+            s, j, _ = self.req("POST", "/api/levels", body, "10.0.1.%d" % (len(title) + 1), device_key=key)
+            self.assertEqual(s, 201, j)
+            return self.req("GET", f"/api/levels/{j['id']}")[1]["creator"], j["id"]
+        self.assertEqual(up("Mine", "AntonRetro", anthony)[0], "AntonRetro")
+        self.assertEqual(up("Mine via name", "Nintendo", anthony, "AntonRetro")[0], "AntonRetro")
+        self.assertEqual(up("Not his", "AntonRetro", other)[0], "Player")
+        self.assertEqual(up("Not his either", "Anton Retro", other, "Pixel Fan")[0], "Pixel Fan")
+        self.assertEqual(up("No key", "AntonRetro", None)[0], "Player")
+        creator, lid = up("Kept id", "AntonRetro", anthony)
+        self.assertEqual(self.store.admin_rows("l.id=?", (lid,))[0]["uploader_id"], names.uploader_id(anthony))
+        self.assertTrue(names.check("AntonRetro", allow_impersonation=True)[0])   # admin.py set-creator rule
+        self.assertFalse(names.check("Sh1t Head", allow_impersonation=True)[0])  # bad words still count
+        self.assertTrue(self.store.set_creator(lid, "AntonRetro"))
 
     def test_banned_creator_and_ip(self):
         self.store.ban("creator", "Anton")

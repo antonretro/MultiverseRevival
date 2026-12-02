@@ -140,6 +140,8 @@ void AppContext::onEditorPad(const mvr::PadEvent& p) {
         SDL_Keycode k = padDirKey(p.button);
         if (p.button == A) k = SDLK_RETURN;
         if (p.button == B || p.button == Back || p.button == Start) k = SDLK_ESCAPE;
+        if (p.button == LeftShoulder) k = SDLK_PAGEUP;     // tabs (the theme picker's Styles / Experimental)
+        if (p.button == RightShoulder) k = SDLK_PAGEDOWN;
         if (k != SDLK_UNKNOWN && p.down) editor->handleEvent(keyEvent(k, true));
         return;
     }
@@ -365,6 +367,7 @@ void AppContext::backEsc(SDL_Event& e) {
 }
 
 bool AppContext::pollEvents() {
+    if (quitNow) return false;
     SDL_Event e;
 #ifdef __3DS__
     {
@@ -387,7 +390,15 @@ bool AppContext::pollEvents() {
     }
 #endif
     while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT) return false;
+        if (e.type == SDL_QUIT) {
+            // Closing the window with unsaved editor changes asks Save / Don't save / Cancel first (a second close
+            // while it asks quits; the edits are auto-saved either way).
+            if (screen == ScreenId::Editor && editor && editor->hasUnsaved() && !editor->askOpen()) {
+                editor->askLeave([this] { quitNow = true; });
+                continue;
+            }
+            return false;
+        }
         if (e.type == SDL_APP_WILLENTERBACKGROUND) {  // Android: SDL keeps pumping until this has been read, then blocks
             enterBackground();
             continue;
@@ -503,7 +514,7 @@ bool AppContext::pollEvents() {
         if (current().earlyEvent(e)) continue;  // before F6 / the workshop (Options' text boxes)
         if(e.type==SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym==SDLK_F6 && !fx.blocksInput()){
             if(workshop.active())workshop.key(SDLK_F6);
-            else if(flags().allowsWorkshop)workshop.open();
+            else if(flags().allowsWorkshop&&flags().allowsDevOverlays)workshop.open();  // dev tool: hidden F6 only
             continue;
         }
         if(workshop.active()){

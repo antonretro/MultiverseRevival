@@ -1,4 +1,7 @@
 #include "game/levels/NeoarcStageService.h"
+#include <SDL.h>
+#include <SDL_image.h>
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <ctime>
@@ -116,6 +119,7 @@ bool NeoarcStageService::parseList(const std::string& text, std::vector<Entry>& 
         if (namefilter::looksOffensive(s.creator)) s.creator.clear();
         if (s.creator.size() > 32) s.creator.resize(32);
         s.creatorId = e.authorId;
+        s.hasPicture = !e.pictureUrl.empty();
         s.likes = jumpCount(t.contains("reactions") ? t["reactions"] : json());
         // Not shown (preset-message rule): description, reaction emoji, avatar.
         out.push_back(std::move(e));
@@ -150,11 +154,48 @@ bool NeoarcStageService::loadList(std::vector<Entry>& out, std::string& error, b
     return false;
 }
 
+void NeoarcStageService::setList(std::vector<Entry> list) {
+    list_ = std::move(list);
+    byId_.clear();
+    for (size_t i = 0; i < list_.size(); ++i) byId_[list_[i].meta.id] = i;
+}
+
 bool NeoarcStageService::fetchList(std::vector<StageMeta>& out, std::string& error) {
     out.clear();
     {
         std::lock_guard<std::mutex> lock(mu_);
-        if (fetchedAt_ != 0 && !list_.empty()) {  // once per session: the hub's reload calls forgetList() first
+        if (!list_.empty() && (fetchedAt_ != 0 || refreshing_ || savedFresh_)) {  // once per session: the hub's reload calls forgetList() first
+            out.reserve(list_.size());
+            for (const Entry& e : list_) out.push_back(e.meta);
+            return true;
+        }
+    }
+    // Speed (Anthony: "way way way faster"): the list saved last time opens at once (1.2 MB / 1600 levels took ~1.6 s from
+    // the server); a list older than kCacheFreshSeconds is refreshed on the worker thread and the hub picks the new one up
+    // through takeListUpdated().
+    const fs::path cache = fs::path(cacheDir_) / "stages.json";
+    std::error_code ec;
+    bool reload = false;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        reload = reload_;
+        reload_ = false;
+    }
+    if (!reload && fs::exists(cache, ec)) {
+        std::vector<Entry> saved;
+        if (parseList(readFile(cache), saved) && !saved.empty()) {
+            const auto age = fs::file_time_type::clock::now() - fs::last_write_time(cache, ec);
+            const bool fresh = !ec && age < std::chrono::seconds(kCacheFreshSeconds);
+            std::lock_guard<std::mutex> lock(mu_);
+            setList(std::move(saved));
+            if (fresh) {
+                savedFresh_ = true;  // used as it is; a reload (forgetList) still asks the server
+            } else {
+                fetchedAt_ = 0;
+                refreshing_ = wantRefresh_ = true;
+                cv_.notify_one();
+            }
+            out.reserve(list_.size());
             for (const Entry& e : list_) out.push_back(e.meta);
             return true;
         }
@@ -163,19 +204,78 @@ bool NeoarcStageService::fetchList(std::vector<StageMeta>& out, std::string& err
     bool fromCache = false;
     if (!loadList(list, error, fromCache)) return false;
     std::lock_guard<std::mutex> lock(mu_);
-    list_ = std::move(list);
-    byId_.clear();
-    for (size_t i = 0; i < list_.size(); ++i) byId_[list_[i].meta.id] = i;
+    setList(std::move(list));
     fetchedAt_ = fromCache ? 0 : steadySeconds();  // a cached list is tried again next time
     if (fromCache) notice_ = "Offline: showing the saved list from neoarc's server";
+    out.reserve(list_.size());
     for (const Entry& e : list_) out.push_back(e.meta);
     return true;
+}
+
+std::string NeoarcStageService::thumbPath(const std::string& id) const {
+    return (fs::path(cacheDir_) / "pictures" / (id + ".small.png")).string();
+}
+
+std::string NeoarcStageService::localLevelFile(const StageMeta& stage) const {
+    const std::string p = levelCachePath(stage.id);
+    std::error_code ec;
+    return !p.empty() && std::filesystem::exists(p, ec) ? p : std::string();
+}
+
+std::string NeoarcStageService::levelCachePath(const std::string& id) const {
+    return (fs::path(cacheDir_) / "levels" / (id + ".level")).string();
+}
+
+void NeoarcStageService::prefetch(const StageMeta& stage) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (levelAsked_.count(stage.id)) return;
+    const auto it = byId_.find(stage.id);
+    if (it == byId_.end()) return;
+    levelAsked_.insert(stage.id);
+    std::error_code ec;
+    const std::string file = levelCachePath(stage.id);
+    if (fs::exists(file, ec)) return;
+    levelQueue_.push_front({stage.id, list_[it->second].mapUrl, file});
+    if (levelQueue_.size() > 8) {  // only the last few the player looked at
+        levelAsked_.erase(levelQueue_.back().id);
+        levelQueue_.pop_back();
+    }
+    cv_.notify_one();
+}
+
+// Decodes a downloaded picture and saves it shrunk to fit kThumbW x kThumbH (the hub then loads a small PNG on the main
+// thread instead of decoding an 80 KB+ forum picture there). Worker thread only: no renderer involved.
+bool NeoarcStageService::makeThumb(const std::string& bytes, const std::string& thumb) {
+    SDL_RWops* rw = SDL_RWFromConstMem(bytes.data(), static_cast<int>(bytes.size()));
+    SDL_Surface* src = rw ? IMG_Load_RW(rw, 1) : nullptr;
+    if (!src) return false;
+    const float k = std::min(1.0f, std::min(static_cast<float>(kThumbW) / src->w, static_cast<float>(kThumbH) / src->h));
+    const int w = std::max(1, static_cast<int>(src->w * k)), h = std::max(1, static_cast<int>(src->h * k));
+    SDL_Surface* dst = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    bool ok = false;
+    if (dst) {
+        SDL_SetSurfaceBlendMode(src, SDL_BLENDMODE_NONE);
+        SDL_Surface* conv = SDL_ConvertSurfaceFormat(src, SDL_PIXELFORMAT_ARGB8888, 0);
+        if (conv) {
+            SDL_Rect to{0, 0, w, h};
+            ok = SDL_BlitScaled(conv, nullptr, dst, &to) == 0;
+            SDL_FreeSurface(conv);
+        }
+        std::error_code ec;
+        fs::create_directories(fs::path(thumb).parent_path(), ec);
+        ok = ok && IMG_SavePNG(dst, thumb.c_str()) == 0;
+        SDL_FreeSurface(dst);
+    }
+    SDL_FreeSurface(src);
+    return ok;
 }
 
 void NeoarcStageService::forgetList() {
     std::lock_guard<std::mutex> lock(mu_);
     if (fetchedAt_ != 0 && steadySeconds() - fetchedAt_ < kMinRefreshSeconds) return;  // gentle: keep a list under a minute old
     fetchedAt_ = 0;
+    savedFresh_ = false;
+    reload_ = true;  // the player asked: the server, not the saved list
 }
 
 std::string NeoarcStageService::takeListNotice() {
@@ -196,16 +296,28 @@ bool NeoarcStageService::entryFor(const std::string& id, Entry& out) {
 bool NeoarcStageService::download(const StageMeta& stage, const std::string& destDir, std::string& outPath, std::string& error) {
     Entry e;
     if (!entryFor(stage.id, e)) { error = "That level is no longer on neoarc's server."; return false; }
-    net::HttpResponse r = fetch_(e.mapUrl, timeoutMs_);
+    net::HttpResponse r;
+    {  // fetched in the background while the row was focused (prefetch): no wait
+        const std::string cached = readFile(levelCachePath(stage.id));
+        if (!cached.empty() && cached.size() <= kMaxLevelBytes && looksLikeLevel(cached)) {
+            r.status = 200;
+            r.body = cached;
+        }
+    }
+    if (r.body.empty()) r = fetch_(e.mapUrl, timeoutMs_);
     if (!r.ok() || !looksLikeLevel(r.body)) {
         // Discord's file links expire after about a day: ask for the list again (once) and retry with the fresh link.
-        {
-            std::lock_guard<std::mutex> lock(mu_);
-            fetchedAt_ = 0;
-        }
-        std::vector<StageMeta> ignored;
+        std::vector<Entry> fresh;
         std::string listError;
-        if (!fetchList(ignored, listError) || !entryFor(stage.id, e)) {
+        bool fromCache = false;
+        if (loadList(fresh, listError, fromCache) && !fromCache) {  // the server itself, never the saved list (old links)
+            std::lock_guard<std::mutex> lock(mu_);
+            setList(std::move(fresh));
+            fetchedAt_ = steadySeconds();
+        } else if (listError.empty()) {
+            listError = "Can't reach neoarc's server right now.";
+        }
+        if (fromCache || !listError.empty() || !entryFor(stage.id, e)) {
             error = listError.empty() ? "That level is no longer on neoarc's server." : listError;
             return false;
         }
@@ -214,6 +326,7 @@ bool NeoarcStageService::download(const StageMeta& stage, const std::string& des
     if (r.status == 0) { error = tlsProblemMessage(r.error).empty() ? "Can't download right now. Try again later." : tlsProblemMessage(r.error); return false; }
     if (!r.ok()) { error = "The level file is not available (" + std::to_string(r.status) + ")."; return false; }
     if (r.body.size() > kMaxLevelBytes || !looksLikeLevel(r.body)) { error = "That download is not a level file."; return false; }
+    writeFile(levelCachePath(stage.id), r.body);  // a second Play of the same level needs no network either
     outPath = downloadedPath(destDir, stage);
     if (!writeFile(outPath, r.body)) { error = "Could not save " + outPath; return false; }
     const json credit = {{"source", "neoarc"}, {"server", base_}, {"thread_id", stage.id}, {"title", stage.title},
@@ -233,40 +346,97 @@ bool NeoarcStageService::rate(const StageMeta&, int, double&, std::string& error
     return false;
 }
 
+// Called for every card on screen (and one page ahead) every frame, so it must be cheap: a set lookup once the small picture
+// is known to be on disk; the disk is checked once per level per session.
 std::string NeoarcStageService::picturePath(const StageMeta& stage) {
     if (!pictures_) return {};
-    Entry e;
-    if (!entryFor(stage.id, e) || e.pictureUrl.empty()) return {};
-    const fs::path file = fs::path(cacheDir_) / "pictures" / (stage.id + pictureExt(e.pictureUrl));
-    std::error_code ec;
-    if (fs::exists(file, ec)) return file.string();
-    std::lock_guard<std::mutex> lock(mu_);
-    if (!asked_.count(file.string())) {
-        asked_[file.string()] = true;
-        queue_.emplace_front(e.pictureUrl, file.string());  // newest request first: the cards on screen now
-        if (queue_.size() > 64) {                            // a long scroll forgets the old ones (asked again later)
-            asked_.erase(queue_.back().second);
-            queue_.pop_back();
-        }
-        cv_.notify_one();
+    const std::string thumb = thumbPath(stage.id);
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (ready_.count(stage.id)) return thumb;
+        if (asked_.count(stage.id)) return {};
+        asked_[stage.id] = true;
     }
+    std::error_code ec;
+    if (fs::exists(thumb, ec)) {
+        std::lock_guard<std::mutex> lock(mu_);
+        ready_.insert(stage.id);
+        return thumb;
+    }
+    std::lock_guard<std::mutex> lock(mu_);
+    const auto it = byId_.find(stage.id);
+    if (it == byId_.end() || list_[it->second].pictureUrl.empty()) return {};
+    const std::string& url = list_[it->second].pictureUrl;
+    const std::string big = (fs::path(cacheDir_) / "pictures" / (stage.id + pictureExt(url))).string();
+    const bool haveBig = fs::exists(big, ec);  // saved full size by an older build: only shrink it
+    queue_.push_front({stage.id, haveBig ? std::string() : url, big, thumb});  // newest request first: the cards on screen now
+    if (queue_.size() > 64) {                                                   // a long scroll forgets the old ones
+        asked_.erase(queue_.back().id);
+        queue_.pop_back();
+    }
+    cv_.notify_one();
     return {};
 }
 
 void NeoarcStageService::pictureWorker() {
     for (;;) {
-        std::pair<std::string, std::string> job;
+        enum { kRefresh, kLevel, kPicture } kind = kPicture;
+        LevelJob level;
+        PicJob pic;
         {
             std::unique_lock<std::mutex> lock(mu_);
-            cv_.wait(lock, [this] { return stop_ || !queue_.empty(); });
+            cv_.wait(lock, [this] { return stop_ || wantRefresh_ || !levelQueue_.empty() || !queue_.empty(); });
             if (stop_) return;
-            job = queue_.front();
-            queue_.pop_front();
+            if (wantRefresh_) {
+                wantRefresh_ = false;
+                kind = kRefresh;
+            } else if (!levelQueue_.empty()) {
+                kind = kLevel;
+                level = levelQueue_.front();
+                levelQueue_.pop_front();
+            } else {
+                kind = kPicture;
+                pic = queue_.front();
+                queue_.pop_front();
+            }
+        }
+        if (kind == kRefresh) {  // the saved list was old: ask the server once, swap the list in when it answers
+            std::vector<Entry> list;
+            std::string error;
+            bool fromCache = false;
+            const bool ok = loadList(list, error, fromCache) && !fromCache;
+            std::lock_guard<std::mutex> lock(mu_);
+            refreshing_ = false;
+            fetchedAt_ = steadySeconds();  // either way: not again for a while (gentle)
+            if (ok) {
+                setList(std::move(list));
+                listUpdated_ = true;
+            } else {
+                notice_ = "Offline: showing the saved list from neoarc's server";
+                listUpdated_ = true;  // the hub shows the notice
+            }
+            continue;
+        }
+        if (kind == kLevel) {  // Play is instant: the file is already here
+            const net::HttpResponse r = fetch_(level.url, timeoutMs_);
+            if (r.ok() && r.body.size() <= kMaxLevelBytes && looksLikeLevel(r.body)) writeFile(level.file, r.body);
+            continue;  // an expired link is refreshed by download() when the player really plays it
         }
         if (!pictures_) continue;
-        const net::HttpResponse r = fetch_(job.first, timeoutMs_);  // Discord's CDN, one at a time
-        if (r.ok() && !r.body.empty() && r.body.size() <= kMaxPictureBytes) writeFile(job.second, r.body);
-        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        std::string bytes;
+        if (pic.url.empty()) {
+            bytes = readFile(pic.big);
+        } else {
+            const net::HttpResponse r = fetch_(pic.url, timeoutMs_);  // Discord's CDN, one at a time
+            if (r.ok() && !r.body.empty() && r.body.size() <= kMaxPictureBytes) bytes = r.body;
+        }
+        bool done = false;
+        if (!bytes.empty()) done = makeThumb(bytes, pic.thumb) || writeFile(pic.thumb, bytes);  // undecodable: the raw file (the hub skips it)
+        if (done) {
+            std::lock_guard<std::mutex> lock(mu_);
+            ready_.insert(pic.id);
+        }
+        if (!pic.url.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(40));
     }
 }
 

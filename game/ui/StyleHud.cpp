@@ -217,6 +217,8 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
     own_.reset();
     ownTex_.reset();
     baked_ = false;
+    hd_ = false;
+    hdSetting_ = -1;
     styleOutline_ = -1;
     style_ = style;
     sheetDir_.clear();
@@ -239,6 +241,7 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
             pitch_ = std::clamp(it->get<int>(), 4, 16);
             havePitch = true;
         }
+        if (auto it = j.find("MvrHdUi"); hdSetting_ < 0 && it != j.end() && it->is_boolean()) hdSetting_ = it->get<bool>() ? 1 : 0;  // per-style HD flag (ours)
         if (auto it = j.find("MvrHudText"); !haveOutline && it != j.end() && it->is_string()) {  // per-style override (ours)
             const std::string n = it->get<std::string>();
             for (HudTreatment t : {HudTreatment::None, HudTreatment::Shadow, HudTreatment::Outline, HudTreatment::OutlineShadow})
@@ -287,6 +290,10 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
                 }
                 ownTex_ = std::make_unique<TextureCache>(r);
                 ownTex_->setSearchPaths(dirs);
+                // HD style (hd-ui-art): the style's own HUD sheet has an @2x partner (NSMBU, NSMBWii...), or its ThemeSettings say
+                // "MvrHdUi": true. Pixel-art styles ship none and stay crisp nearest.
+                hd_ = hdSetting_ >= 0 ? hdSetting_ == 1 : vfs::exists(fs::path(sheetDir_) / (image_ + "@2x.png"));
+                if (hd_) { ownTex_->setHd(true); own_->setHd(true); }
             }
         } catch (const std::exception& e) {
             SDL_Log("StyleHud: %s/Hud.sprite: %s", sheetDir_.c_str(), e.what());

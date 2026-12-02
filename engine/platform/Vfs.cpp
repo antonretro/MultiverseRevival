@@ -9,6 +9,7 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #ifdef __3DS__
@@ -53,6 +54,11 @@ struct Pack {
     std::unordered_map<std::string, File> files;  // lower-case relative path -> blob
     std::unordered_map<std::string, std::vector<Child>> dirs;  // lower-case relative folder ("" = base) -> children
     std::unordered_set<std::string> knownDirs{""};  // folders already listed in their parent (across all packs)
+    std::unordered_map<std::string, size_t> childAt;  // file key -> its entry in dirs[parent] (an add-on replacing it: O(1))
+    // The index is read without a lock once loader threads run, so packs are mounted only on the thread that called
+    // mountSelf (the main thread, before any loader starts); mount() from another thread is refused.
+    std::thread::id owner;
+    bool ownerSet = false;
 };
 Pack& pack() { static Pack p; return p; }
 
@@ -176,13 +182,15 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
         const std::string leaf = slash == std::string::npos ? rel : rel.substr(slash + 1);
         if (auto old = pk.files.find(key); old != pk.files.end()) {  // an add-on replacing a file: same folder entry, new size
             old->second = fl;
-            for (Child& c : pk.dirs[parent])
-                if (!c.dir && lower(c.name) == lower(leaf)) c.size = static_cast<int64_t>(fl.raw);
+            if (auto at = pk.childAt.find(key); at != pk.childAt.end())
+                pk.dirs[parent][at->second].size = static_cast<int64_t>(fl.raw);
             continue;
         }
         pk.files[key] = fl;
         // Register the file in its folder and every folder up to the base (once each, across all packs).
-        pk.dirs[parent].push_back({leaf, false, static_cast<int64_t>(fl.raw)});
+        std::vector<Child>& siblings = pk.dirs[parent];
+        pk.childAt[key] = siblings.size();
+        siblings.push_back({leaf, false, static_cast<int64_t>(fl.raw)});
         while (!parent.empty() && pk.knownDirs.insert(parent).second) {
             slash = parent.rfind('/');
             const std::string up = slash == std::string::npos ? "" : parent.substr(0, slash);
@@ -198,6 +206,10 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
 
 bool mount(const fs::path& file, const fs::path& base) {
     Pack& pk = pack();
+    if (pk.ownerSet && pk.owner != std::this_thread::get_id()) {
+        SDL_Log("vfs: %s not mounted: packs are mounted only on the thread that called mountSelf", file.string().c_str());
+        return false;
+    }
     pk.tried = true;
     const std::string b = genericBase(base);
     if (pk.on && b != pk.baseKey) {  // every pack's paths are relative to the same folder
@@ -225,18 +237,19 @@ bool mount(const fs::path& file, const fs::path& base) {
 
 // Add-on packs next to the main data (Beta 5): every "MultiverseRevival.<Name>.pak" in `dir`, in name order, laid over
 // what is mounted (an add-on path wins over the main pak's). A missing or unreadable add-on is skipped silently.
+const std::vector<std::string>& addonNames() {
+    // The add-ons the game knows, in mount order. Only these are mounted: a stray MultiverseRevival.old.pak or
+    // .backup.pak (a copy of the main data) must never lay itself over the main files. A new add-on adds its name here.
+    static const std::vector<std::string> names{"Wonder"};
+    return names;
+}
+
 int mountAddons(const fs::path& dir, const fs::path& base) {
-    std::vector<fs::path> found;
-    std::error_code ec;
-    for (fs::directory_iterator d(dir, ec), end; !ec && d != end; d.increment(ec)) {
-        const std::string n = lower(d->path().filename().string());
-        if (n.size() > 22 && n.rfind("multiverserevival.", 0) == 0 && n.compare(n.size() - 4, 4, ".pak") == 0)
-            found.push_back(d->path());
-    }
-    std::sort(found.begin(), found.end());
     int mounted = 0;
-    for (const fs::path& p : found)
-        if (mount(p, base)) ++mounted;
+    // No directory listing and no fs::exists() first: mount() opens the file and says no when it isn't there. That is
+    // one cheap open per name on the 3DS SD card, and libfat (Wii) can fail status() for files that open fine.
+    for (const std::string& name : addonNames())
+        if (mount(dir / ("MultiverseRevival." + name + ".pak"), base)) ++mounted;
     return mounted;
 }
 
@@ -244,6 +257,8 @@ int addonCount() { return pack().sources.size() > 1 ? static_cast<int>(pack().so
 
 bool mountSelf() {
     if (pack().tried) return pack().on;
+    pack().owner = std::this_thread::get_id();  // see Pack::owner: mount only here, before loader threads start
+    pack().ownerSet = true;
 #ifdef __3DS__
     // On 3DS, loose FAT32 files incur an FS IPC round-trip per stat/open (10-30 s boot).
     // Mounting a single MultiverseRevival.pak in sdmc:/3ds/MultiverseRevival/ keeps the whole index in RAM.
@@ -311,16 +326,26 @@ bool mountSelf() {
         std::string text(static_cast<size_t>(std::max<Sint64>(0, SDL_RWsize(list))), '\0');
         if (!text.empty()) SDL_RWread(list, text.data(), 1, text.size());
         SDL_RWclose(list);
+        if (text.rfind("\xEF\xBB\xBF", 0) == 0) text.erase(0, 3);  // a UTF-8 BOM from an editor
+        auto blank = [](char c) { return c == ' ' || c == '\t' || c == '\r'; };
         for (size_t start = 0, end; start < text.size(); start = end + 1) {
             end = text.find('\n', start);
             if (end == std::string::npos) end = text.size();
             std::string line = text.substr(start, end - start);
-            while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
-            if (!line.empty() && line.front() != '#') mountAsset(line);
+            while (!line.empty() && blank(line.back())) line.pop_back();
+            while (!line.empty() && blank(line.front())) line.erase(0, 1);
+            if (line.empty() || line.front() == '#') continue;
+            // Only known add-ons (mvr.<Name>.pack, Name in addonNames()), like mountAddons on the other platforms.
+            bool known = false;
+            for (const std::string& name : addonNames()) known = known || lower(line) == lower("mvr." + name + ".pack");
+            if (known) mountAsset(line);
+            else SDL_Log("vfs: %s in mvr_addons.txt is not a known add-on, skipped", line.c_str());
         }
     }
     return pk.on;
 #else
+    // A port with no exe path (/proc/self/exe) needs its own branch above that mounts its main pak and then calls
+    // mountAddons() (as the 3DS, Wii U and Wii branches do).
     const fs::path exe = exePath();
     if (exe.empty()) return false;
     const fs::path dir = exe.parent_path();

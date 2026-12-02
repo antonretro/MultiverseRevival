@@ -87,7 +87,12 @@ if (-not $SkipPack -or -not (Test-Path "$stage\assets\mvr.pack")) {
         $names = @()
         foreach ($f in $addons) {
             $name = "mvr.$(Split-Path $f -Leaf).pack"
-            python -I "$repo\tools\make_pack.py" --exe $empty --src $PlayFolder --list $list --out "$stage\assets\$name" --only-folder $f
+            # Same PNG recompression (and -NoHd) as the main pack; stored uncompressed in the APK like mvr.pack
+            # (build.gradle noCompress 'pack' matches mvr.<Name>.pack too).
+            $addonArgs = @('--exe', $empty, '--src', $PlayFolder, '--list', $list, '--out', "$stage\assets\$name", '--only-folder', $f,
+                           '--optimize-png', "$env:LOCALAPPDATA\mvr_png_cache")
+            if ($NoHd) { $addonArgs += '--no-hd' }
+            python -I "$repo\tools\make_pack.py" @addonArgs
             if ($LASTEXITCODE) { throw "make_pack (add-on $f) failed" }
             $names += $name
         }

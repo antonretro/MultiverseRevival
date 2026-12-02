@@ -121,13 +121,7 @@ press B
 until Title 120
 wait 30
 expect Title
-log --- title Back: Workshop overlay
+log --- title Back: no workshop (a dev tool now: F6 only, never on the pad)
 press Back
-until Workshop 60
-wait 30
-shot workshop
-press RB
-press LB
-press B
 wait 30
 expect Title

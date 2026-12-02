@@ -446,6 +446,7 @@ void StatsScreen::drawPreview(SDL_Renderer* r, const UiSkin&, FRect area, bool b
         if (sc >= 1.0f) sc = std::floor(sc);
         const float w = tw * sc, h = th * sc;
         const SDL_FRect dst{std::floor(pic.cx() - w / 2), std::floor(pic.cy() - h / 2), w, h};
+        SDL_SetTextureScaleMode(tex, hd_ ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);  // HD style: smooth; pixel art: crisp
         SDL_RenderCopyF(r, tex, nullptr, &dst);
     } else {  // no art file (a pack without data/ours/Profile): the kit glyph
         kit::icon(r, d.icon, pic.cx(), pic.cy(), std::min(pic.w, pic.h) * 0.4f, kit::withAlpha(L.textDim, 0.8f));

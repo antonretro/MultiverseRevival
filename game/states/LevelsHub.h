@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -218,6 +219,11 @@ private:
     static const char* const kSourceLabels[2];
     std::string playerName_;
     std::unordered_map<std::string, SDL_Texture*> pictureTex_;  // server pictures by file (drawing only)
+    std::unordered_map<std::string, int> pictureUsed_;          // file -> frame_ last drawn (oldest go first past the cap)
+    int pictureLoads_ = 0, pictureLoadFrame_ = -1;              // picture files read this frame (a budget: scrolling stays smooth)
+    std::string prefetchId_;                                    // the ONLINE row focused, for the level prefetch after a short look
+    int prefetchFrames_ = 0;
+    void tickOnlineSpeed();                                     // background list swap + level prefetch (update())
     mutable std::unordered_map<std::string, pixelart::Bitmap> iconCache_;  // decoded creator icons by stage id (drawing only)
     std::shared_ptr<OnlineLevelStore> store_;  // clear proofs, online ids and edit keys of the player's own levels
 
@@ -250,7 +256,46 @@ private:
 
     std::vector<LevelInfo> mine_, game_;
     std::vector<StageMeta> online_;
-    bool onlineMineOnly_ = false;   // ONLINE filter "Show: My uploads"
+    // ONLINE navigation (Anthony, Beta 5: "more navigation options since it's a lot"), in the Filter pop-up (mouse, touch, pad):
+    enum OnlineShow { kShowAll, kShowMine, kShowFavourites, kShowNotPlayed, kShowPlayed, kShowPicture, kShowCount };
+    int onlineShow_ = kShowAll;     // "Show:" (was the My uploads switch)
+    int onlineSortPick_ = 0;        // index into onlineSortNames(): Newest, Oldest, A-Z, Creator, Most liked, Most played, Random
+    uint32_t shuffleSeed_ = 1;      // "Random" order: a new one each time it is picked
+    std::string creatorIdFilter_, creatorIdName_;  // the creator page: one author (by id, names change), name shown
+    std::set<std::string> favourites_;            // "server:<id>" / "discord:<id>" (MyLevels/.favourites.json)
+    bool stateLoaded_ = false;
+    std::vector<std::string> onlineSortNames() const;
+    static const char* showName(int show);
+    bool isFavourite(const StageMeta& s) const;
+    void toggleFavourite(const StageMeta& s);
+    void loadState();
+    void saveState() const;
+    void liveSearch();              // the search pop-up filters as you type
+    // "Version:" (Demo 1 / Demo 2 / Demo 2.1 / Full game): read from each downloaded / cached level file's header, a file a frame,
+    // kept in MyLevels/.level_versions.json (path, size -> label) so each file is read once.
+    struct VersionFact { uintmax_t size = 0; std::string label; };
+    std::unordered_map<std::string, VersionFact> versionCache_;
+    std::vector<std::string> versionQueue_;
+    std::set<std::string> versionQueued_;
+    bool versionsLoaded_ = false, versionsDirty_ = false;
+    int versionPick_ = 0, versionsReadSinceFilter_ = 0;
+    static const std::vector<std::string>& versionNames();
+    std::string stageFile(const StageMeta& s) const;   // downloaded copy, else the service's cached copy, else ""
+    std::string versionOf(const StageMeta& s);         // a versionNames() label, "" while not read yet
+    void tickVersions();
+    void saveVersions();
+    // "Check:" Works in Revival / Has missing objects, from QA's level check (tools/check_levels.ps1 results.json); the row only
+    // shows when that file exists.
+    std::unordered_map<std::string, int> checkByKey_;  // lower-case path or file name -> 1 works, 2 missing objects / errors
+    bool checkLoaded_ = false;
+    int checkPick_ = 0;
+    void loadLevelCheck();
+    int checkOf(const StageMeta& s) const;             // 0 not checked
+    // Grid / List view (ONLINE): the grid shows big pictures, cols_ cards a line. first_ / scroll_ / visRows_ count lines.
+    bool gridView_ = false;
+    int cols_ = 1;
+    int lineCount() const { return (rowCount() + cols_ - 1) / std::max(1, cols_); }
+    void drawTile(SDL_Renderer* r, int row, kit::FRect rc, bool focused, bool hover, float press);
     std::string uploadMsg_;         // the upload pop-up's line (Uploading / Uploaded / why it failed)
     std::string uploadLabel_;       // what Retry repeats
     void openUploadPopup(const std::string& title, const std::string& msg, std::vector<std::string> buttons);

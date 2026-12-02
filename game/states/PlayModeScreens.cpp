@@ -43,7 +43,7 @@ struct Frame {
 // The window: centred, wantW x wantH u at most; the whole canvas on a phone held upright. footH 0 = no footer strip.
 Frame makeFrame(const kit::Canvas& cv, float wantW, float wantH, float footH, bool back = false) {
     Frame f;
-    f.compact = cv.w < 300;
+    f.compact = cv.w <= 320;  // the 3DS bottom screen too: the compact Back (circle) and a full-screen window (review)
     f.back = back;
     // With the shared Back in the top-left corner, a full window starts under it (compact: the title moves right).
     const float topMin = back && !f.compact ? kit::kBackY + kit::kBackH + 3 : 6;
@@ -649,6 +649,14 @@ void ChallengeScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 kit::roundFill(r, {rc.x + 0.5f, rc.y + rc.h * 0.2f, 1.5f, rc.h * 0.6f}, 0.75f, lk.accent);
             }
             const std::string dn = nice(challengeDifficultyName(diff));
+            if (rh < kit::lineH(kBody) + kit::lineH(kSmall) + 2) {
+                // Short rows (the 3DS bottom screen: the board sits under the setup): one line each, the name and the
+                // result, no date, so the rows never overlap (design pass 3DS fit).
+                kit::textMid(r, dn, rc.x + 6, rc.y, rc.h, kBody, cur ? lk.text : lk.textSoft, kit::Align::Left, kit::Weight::Bold);
+                kit::textMid(r, rec.date.empty() ? std::string("-") : std::to_string(rec.cleared) + " cleared", rc.r() - 6, rc.y, rc.h, kBody,
+                             rec.date.empty() ? lk.textDim : cur ? lk.accent : lk.text, kit::Align::Right, kit::Weight::Bold);
+                continue;
+            }
             kit::text(r, dn, rc.x + 6, rc.y + 2, kBody, cur ? lk.text : lk.textSoft, kit::Align::Left, kit::Weight::Bold);
             if (rec.date.empty()) {
                 kit::text(r, "No run yet", rc.x + 6, rc.y + 2 + kit::lineH(kBody) + (cv.pixel ? 1 : 0), kSmall, lk.textDim);
@@ -902,7 +910,7 @@ void RunSummaryScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     {
         kit::Opacity op(a);
         kit::button(r, anim::id("sum.cont"), b, "Continue", true, {true, false, false, false}, Icon::Right);
-        kit::focusRing(r, b, kit::rSmall, a);
+        kit::focusRing(r, b, kit::pressR(b), a);
     }
     paneEnd(r, layer_, layered, openAt_, f);
     kit::end(r);

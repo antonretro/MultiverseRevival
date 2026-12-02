@@ -86,7 +86,7 @@ function New-AddonPaks($dir, $src, $list) {
         $pak = "$dir\MultiverseRevival.$name.pak"
         $packArgs = @('--exe', $empty, '--src', $src, '--out', $pak, '--only-folder', $f)
         if ($list) { $packArgs += @('--list', $list) }
-        python -I "$repo\tools\make_pack.py" @packArgs
+        python -I "$repo\tools\make_pack.py" @packArgs | Out-Host  # its lines must not join the returned list of paks
         if ($LASTEXITCODE) { throw "make_pack (add-on $name) failed" }
         Remove-Item $empty
         $out += $pak

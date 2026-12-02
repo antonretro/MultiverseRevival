@@ -69,6 +69,10 @@ void setWorldHdScale(int scale);
 int worldHdScale();
 // SDL_RenderCopy / SDL_RenderCopyEx that pick the @2x partner when the world is drawn at 2x. Same arguments.
 int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst);
+// A UI picture (ours, hd-ui-art): `src` is in the 1x sheet's units, `dst` in the current drawing units. With hd on and an @2x partner
+// loaded (TextureCache::setHd), it draws the partner at native resolution with LINEAR smoothing (colour / alpha mods carried over);
+// otherwise it is exactly SDL_RenderCopy of the 1x texture (nearest: crisp pixel art). The UI pass never picks the @2x partner by itself.
+int drawUiPicture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, bool hd);
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, double angle, int flip);
 
 // Free rendering (Options > Pixel-perfect off, the default; ours): the world target is the window's real size and
