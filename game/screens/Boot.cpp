@@ -77,11 +77,14 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
     const char* snap = snapshotDir.c_str();
     SDL_Renderer* r = window.renderer();
     std::string index;
-    // The world is drawn into the 416x240 target and read back from it (one pixel per game pixel).
+    // The world is drawn into the world target and the top-left 416x240 is read back (one pixel per game pixel). Only
+    // that rectangle: the target can be bigger than the surface now (HD / taller views), and reading all of it
+    // (nullptr) wrote past the surface - heap corruption 0xC0000374 / access violation in --snapshot (ship 67).
     auto renderWorld = [&](SDL_Surface* s) {
         window.beginWorld();
         viewer.render(1.0);
-        SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+        const SDL_Rect area{0, 0, s->w, s->h};
+        SDL_RenderReadPixels(r, &area, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
         window.endWorld();
     };
     for (size_t i = 0; i < viewer.levelCount(); ++i) {
