@@ -810,6 +810,8 @@ void LevelViewer::updateItems() {
         }
         it.collect();
         if (it.type() == 2024) ++keyCoinCur_;
+        if (it.kind() == Item::Kind::Suit || it.kind() == Item::Kind::Mushroom || it.kind() == Item::Kind::FireFlower)
+            stashForItemBox(it.type());  // card ItemBox: what he had goes in the box, before the new item applies
         if (it.kind() == Item::Kind::Clock) {  // Clock: enemies stand still (duration ours: 10 s)
             playSE("Clock");                   // name confirmed (Resources/Sound/Clock)
             score_ += 1000;
@@ -2364,6 +2366,7 @@ void LevelViewer::handleEvent(const SDL_Event& e) {
         case SDLK_DOWN: input_.down = down; scrollY_ = down ? 1 : 0; break;
         case SDLK_z: case SDLK_SPACE: input_.jump = down; break;
         case SDLK_x: case SDLK_LSHIFT: case SDLK_RSHIFT: input_.run = down; break;
+        case SDLK_a: input_.item = down; break;  // item box release (card 0x20); the readme's "A item" key
         case SDLK_TAB: if (down) playing_ = !playing_; break;
         case SDLK_r: if (down) respawn(); break;
         case SDLK_F3: if (down) showHitboxes_ = !showHitboxes_; break;  // Show hitboxes (Options > Show hitboxes is the saved setting)
@@ -3021,6 +3024,7 @@ void LevelViewer::tick() {
         if (invincibleTicks_ > 0) --invincibleTicks_;
         if (starTicks_ > 0) --starTicks_;
         updateRoadmap();
+        updateItemBox();  // button 6 / A drops the item box's item (LevelViewerAbilities.cpp)
         updateCarry();  // the held shell follows Mario or is let go (LevelViewerAbilities.cpp)
         updateEnemies();
         if (dyingTicks_ == 0) updateV78Objects();
@@ -3427,7 +3431,16 @@ void LevelViewer::renderHud() {
             hv.collected = keys_;
             hv.collectMax = std::max(keyNeeded, keys_);
         }
+        hv.showReserve = hasAbility(ability::ItemBox);  // the item box (card 0x20)
         if (!hideHud_) styleHud_.draw(renderer_, hv, static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, s.uiW);
+        if (!hideHud_ && hv.showReserve && reserveItem_ >= 0) {  // the stored item, centred in the box (box 28x28 at W/2, bottom 40; ours)
+            SDL_Texture* itex = nullptr;
+            SDL_Rect isrc{};
+            if (computeIconFrame(reserveItem_, itex, isrc) && itex) {
+                const SDL_Rect idst{s.uiW / 2 - isrc.w / 2, 26 - isrc.h / 2, isrc.w, isrc.h};
+                SDL_RenderCopy(renderer_, itex, &isrc, &idst);
+            }
+        }
         if (goal_ == Goal::Walk || goal_ == Goal::Done)
             styleHud_.drawBanner(renderer_, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);
         else if (dyingTicks_ > 0 && timeLeft_ <= 0)

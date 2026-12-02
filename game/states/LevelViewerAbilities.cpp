@@ -3,9 +3,57 @@
 #include <cmath>
 #include "engine/assets/AbilityFlag.h"
 #include "engine/audio/Audio.h"
+#include "engine/platform/Screen.h"
 #include "game/states/LevelViewer.h"
 
 namespace mvr {
+
+static constexpr int T = Level::kTileSize;
+
+// ---- Item box (card ItemBox 0x20) ----
+// Demo 2.1 [C]: getting one of these items with the card on calls FUN_005b5e60 (pickup switch l.359262):
+//   Mushroom 2002, Fire Flower 2004, the suits 2021 2022 2026 2027 2029-2033 2042 2044 2045 2052, Cloud 2034.
+// FUN_005b5e60: a Mushroom goes in only when the box is empty and Mario is already big; any other item puts what Mario had
+// (his form's item; a plain big Mario counts as a Mushroom) in the box, but a Mushroom never replaces a stored item.
+// "ItemStackStore". Button 6 pressed (FUN_005b5f10 via l.345714) drops the stored item from the top of the view, centred
+// on the camera, and empties the box; "ItemStackRelease" [C]. The item falls like a placed item (ours).
+static int itemForForm(powerup::Form f) {
+    if (f == powerup::Form::Fire) return 2004;
+    for (const int id : {2021, 2022, 2026, 2027, 2029, 2030, 2031, 2032, 2033, 2034, 2042, 2052})
+        if (powerup::formForItem(id) == f) return id;
+    return -1;
+}
+
+void LevelViewer::stashForItemBox(int newType) {
+    if (!hasAbility(ability::ItemBox)) return;
+    static constexpr int kBoxItems[] = {2002, 2004, 2021, 2022, 2026, 2027, 2029, 2030, 2031, 2032, 2033, 2034, 2042, 2044, 2045, 2052};
+    if (std::find(std::begin(kBoxItems), std::end(kBoxItems), newType) == std::end(kBoxItems)) return;
+    int stored = -1;
+    if (newType == 2002) {
+        if (player_.big() && reserveItem_ < 0) stored = 2002;
+    } else {
+        const int had = form_ != powerup::Form::None ? itemForForm(form_) : (player_.big() ? 2002 : -1);
+        if (had >= 0 && !(had == 2002 && reserveItem_ >= 0)) stored = had;
+    }
+    if (stored < 0) return;
+    reserveItem_ = stored;
+    playSE("ItemStackStore");
+}
+
+void LevelViewer::useItemBox() {
+    if (reserveItem_ < 0 || !playing_ || dyingTicks_ > 0) return;
+    const int tx = static_cast<int>((camX_ + screenLayout().worldW * 0.5) / T);
+    const int ty = std::max(0, static_cast<int>(camY_ / T));
+    items_.push_back(Item::placed(itemKindFor(reserveItem_), tx, ty, reserveItem_));
+    reserveItem_ = -1;
+    playSE("ItemStackRelease");
+}
+
+void LevelViewer::updateItemBox() {
+    const bool press = input_.item && !itemHeld_;
+    itemHeld_ = input_.item;
+    if (press && hasAbility(ability::ItemBox)) useItemBox();
+}
 
 // ---- Ground pound (card GroundPound 0x200) ----
 // Start [C]: in the air, Down newly pressed, and the gate FUN_005e7c20 (Demo): card 0x200, hands empty (+0x110), no re-pound

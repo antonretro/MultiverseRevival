@@ -624,6 +624,34 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                   "ground pound: a fast drop (up to 5.0) that ends on the ground");
         }
 
+        // 19. Item box (card ItemBox 0x20): a Fire Flower taken by big Mario stores a Mushroom; a second Mushroom does not replace
+        // it; Item drops it from the top of the view and empties the box.
+        {
+            v.newLevel("item box");
+            v.levelData()["AbilityFlag"] = 0x20;
+            v.startPlaytest(60, 208);
+            v.applyAbilities();
+            v.giveBig();
+            v.addPreviewItem(Item::Kind::FireFlower, 3, 12, 0);
+            for (int i = 0; i < 90 && v.reserveItem() < 0; ++i) v.tick();
+            CHECK(v.reserveItem() == 2002, "item box: big Mario taking a Fire Flower stores a Mushroom (FUN_005b5e60 [C])");
+            const size_t items0 = v.items().size();
+            PlayerInput item;
+            item.item = true;
+            v.setTestInput(item);
+            v.tick();
+            v.setTestInput({});
+            CHECK(v.reserveItem() < 0 && v.items().size() == items0 + 1, "item box: Item drops the stored item and empties the box");
+            v.newLevel("item box off");
+            v.levelData()["AbilityFlag"] = 0;
+            v.startPlaytest(60, 208);
+            v.applyAbilities();
+            v.giveBig();
+            v.addPreviewItem(Item::Kind::FireFlower, 3, 12, 0);
+            for (int i = 0; i < 90; ++i) v.tick();
+            CHECK(v.reserveItem() < 0, "item box: with the card off nothing is stored");
+        }
+
         // 13. Carrying (card CarryObject 0x1): Run + touch picks a shell up (FUN_004cc650 [C]); letting go of Run kicks it at 3.3,
         // Up throws it up (vy -8.0), Down puts it down; a held shell knocks out an enemy; with the card off a touch just kicks.
         {

@@ -49,7 +49,7 @@ inline constexpr Info kAll[] = {
     {AutoWalk, "AutoWalk", "Auto run", "Auto Run", true},
     {HighJumpOutOfWater, "HighJumpOutOfWater", "High jump out of water",
      "When Mario comes out of the water, you can jump higher", true},
-    {ItemBox, "ItemBox", "Item box", "You can keep one item and use it whenever you want", false},
+    {ItemBox, "ItemBox", "Item box", "You can keep one item and use it whenever you want", true},  // LevelViewerAbilities.cpp
     {WallJump, "WallJump", "Wall jump & slide", "Wall Jump & Wall Slide", true},
     {GetItemByShell, "GetItemByShell", "Items from shells", "You can get items by kicking shell", false},
     {NoJump, "NoJump", "No jump", "No Jump Mode", true},

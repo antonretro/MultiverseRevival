@@ -9,6 +9,7 @@ namespace mvr {
 
 struct PlayerInput {
     bool left = false, right = false, up = false, run = false, jump = false, down = false;
+    bool item = false;  // button 6: release the item box's item (card ItemBox 0x20); the physics never reads it
 };
 
 // Small Mario: walking, running, skidding, jumping and swimming with the Demo 2.1 rules and constants, and

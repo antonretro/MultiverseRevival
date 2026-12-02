@@ -555,8 +555,15 @@ private:
     int poundTicks_ = 0, poundCooldown_ = 0;
     float poundVy_ = 0;
     void updateGroundPound(bool wasOnGround);
+    // Item box (card ItemBox 0x20, LevelViewerAbilities.cpp): the stored item type, -1 = empty (Player +0x154 [C]).
+    int reserveItem_ = -1;
+    bool itemHeld_ = false;
+    void stashForItemBox(int newType);
+    void updateItemBox();
 public:
     bool pounding() const { return pounding_; }
+    int reserveItem() const { return reserveItem_; }
+    void useItemBox();  // releases the stored item (button 6, or a tap on the HUD box)
 private:
     int airSpinTicks_ = 0;          // AirSpin frames showing
     void pickUp(int index);
