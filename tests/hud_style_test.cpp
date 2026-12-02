@@ -101,6 +101,7 @@ int main(int argc, char** argv) {
     SDL_Surface* frame = SDL_CreateRGBSurfaceWithFormat(0, kW, kH, 32, SDL_PIXELFORMAT_ARGB8888);
     SDL_Renderer* r = SDL_CreateSoftwareRenderer(frame);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    {  // everything that owns textures of `r` lives in this block: it is destroyed before the renderer below
     TextureCache sharedTex(r);
     sharedTex.setSearchPaths(sharedDirs);
     const Hud shared = Hud::load(sharedDirs.front());
@@ -193,6 +194,7 @@ int main(int argc, char** argv) {
     // Labels: drawn with the software renderer onto each sheet.
     for (int m = 0; m < 2; ++m) {
         SDL_Renderer* sr = SDL_CreateSoftwareRenderer(sheets[m]);
+        {  // labelTex must be gone before its renderer: destroying a texture after its renderer is a use-after-free (the intermittent crash)
         TextureCache labelTex(sr);
         labelTex.setSearchPaths(sharedDirs);
         for (size_t i = 0; i < styles.size(); ++i) {
@@ -201,11 +203,13 @@ int main(int argc, char** argv) {
             font.draw(sr, labelTex, text, x, y, 0xFFFFFFFF);
         }
         SDL_RenderPresent(sr);
+        }
         SDL_DestroyRenderer(sr);
         const std::string path = outDir + (m == 0 ? "/hud_styles_pergame_" : "/hud_styles_multiverse_") + std::to_string(kW) + ".png";
         if (IMG_SavePNG(sheets[m], path.c_str()) == 0) std::printf("wrote %s\n", path.c_str());
         SDL_FreeSurface(sheets[m]);
     }
+    }  // sharedTex, shared, font and the sheets' users are gone: now the renderer
     SDL_DestroyRenderer(r);
     SDL_FreeSurface(frame);
     if (failures) std::printf("\n%d check(s) FAILED\n", failures);
