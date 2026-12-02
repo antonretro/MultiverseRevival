@@ -11,6 +11,8 @@ pickers, Config v2 options, Safe Block, auto-save recovery, Custom Enemy WeaponP
 **After 1.0 (1.x):** devlog-only changelog extras with no decomp (NPC voices, shader effects, Halloween costumes, Resource Committer,
 theme manager ...), proper per-style Toad / Peach redraws, Adventure Maker, Wonder, SM64, the themes shop, any new idea from now on.
 **Done rule:** PARITY_1_0.md has no Missing rows (except agreed Dropped) + every platform build passes.
+**HARD LOCK (Anthony, same evening):** "let's lock in everything we have and not add any more things. Everything we have is good to
+finish and fix up." Only bug fixes + finishing the list above go into ships. Anything new from any session goes to the 1.x list here.
 
 The old coordinator session reached about 700k tokens of context, so this file holds everything a fresh coordinator needs.
 
