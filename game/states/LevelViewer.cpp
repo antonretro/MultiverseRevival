@@ -1793,6 +1793,10 @@ void LevelViewer::warmFormSheet() {
 SpriteSheet LevelViewer::loadCharacterSheet(const char* marioSheet, const std::string& whoArg) {
     const std::string& who = whoArg.empty() ? character_ : whoArg;
     auto hasSheet = [&](const std::string& name) {
+        // The style's own sheet counts first (the style, its BaseTheme, then the shared folders: spriteDirs_), so a style that ships
+        // PeachSmall / ToadSmall wears them even when no shared sheet exists (v7.8 / Classic 2019 have no shared Peach).
+        for (const std::string& dir : spriteDirs_)
+            if (vfs::exists(fs::path(dir) / (name + ".sprite"))) return true;
         for (const auto& root : dataDirs_)
             if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / (name + ".sprite"))) return true;
         return false;
