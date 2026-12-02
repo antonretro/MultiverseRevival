@@ -1030,7 +1030,17 @@ void LevelViewer::updateBatch3() {
         // Crates fall and get pushed; walls and crates are solid for Mario.
         for (StageGizmo& c : gz) {
             if (!c.active || c.type != 6065) continue;
+            const float before = c.bottom();
             c.tickCrate(stageGravity_, stageH, crateSolid);
+            // A crate lands on another crate it falls onto (stacked crates) [I: crates are solid to each other].
+            for (const StageGizmo& d : gz) {
+                if (&d == &c || !d.active || d.type != 6065) continue;
+                if (c.left() < d.right() && c.right() > d.left() && before <= d.top() + 0.01f && c.bottom() > d.top()) {
+                    c.y = d.top() - c.height();
+                    c.vy = 0;
+                    c.onGround = true;
+                }
+            }
         }
         for (StageGizmo& g : gz) {
             if (!g.active || (g.type != 6063 && g.type != 6065)) continue;
