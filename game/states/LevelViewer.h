@@ -576,6 +576,18 @@ private:
     std::vector<std::pair<int, int>> checkpoints_;            // MapObject 1008 (tiles)
     std::string returnStage_;                                 // stage to go back to through a PipeType-1 pipe
     int returnExit_ = 0;
+    // Stage EntranceType (LevelViewerStages.cpp): 1 = the CommonEntrance walk-in first, 2 = out of the pipe with ExitIndex 0.
+    bool entrancePending_ = false;  // set when a stage is opened fresh; used on the first play tick (not after a death)
+    int entranceFrom_ = -1;         // while in CommonEntrance: the index of the real stage to go back to, else -1
+    bool entranceJumpHeld_ = true;  // Jump skips the walk-in: needs a fresh press
+    // The walk-in drives Mario for one tick at a time; the player's own keys are kept aside and given back next tick
+    // (input_ is fed by key events, so a key let go during the walk-in must not be lost).
+    bool entranceOverride_ = false;
+    PlayerInput entranceRealInput_, entranceForced_;
+    void restoreEntranceInput();
+    void startEntrance();
+    bool tickEntranceStage();       // true: this tick was the walk-in's (skip pressed)
+    void leaveEntranceStage();
 
     // Doors (game/states/LevelViewerDoors.cpp): EventObject 6023, keys (Item 2025), P-switches (6020).
     std::vector<DoorInfo> doors_;
@@ -994,6 +1006,8 @@ private:
 public:
     const NoteState& notes() const { return notes_; }
     const Batch1State& batch1() const { return b1_; }  // read-only, for tests
+    bool inEntranceStage() const { return entranceFrom_ >= 0; }
+    int entranceType() const { auto it = level_.raw.find("EntranceType"); return it != level_.raw.end() && it->is_number_integer() ? it->get<int>() : 0; }
     const Batch2State& batch2() const { return b2_; }
     const Batch3State& batch3() const { return b3_; }
     const FinalObjectsState& finalObjects() const { return fin_; }

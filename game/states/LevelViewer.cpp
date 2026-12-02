@@ -85,6 +85,8 @@ void LevelViewer::openLevel(size_t index) {
     pristineTiles_.clear();
     showMergedStyle();
     setupLevel();
+    entrancePending_ = true;  // EntranceType runs on the first play tick (startEntrance)
+    entranceFrom_ = -1;
 }
 
 // Old style names (v3 copies, E add-ons, renamed themes) are shown as the merged style / theme (StyleCatalog); the
@@ -1027,6 +1029,7 @@ void LevelViewer::continueAfterDeath() {
     event_ = Event::None;
     if (restartBgmMethod_ == 1) Audio::get().stopBGM();  // 1 (Force restart)
     resetDoors();  // keys are items in the stage: a lost life starts with none and every door closed
+    if (entranceFrom_ >= 0) { leaveEntranceStage(); return; }  // a life lost in the walk-in: the real stage, plain start (ours)
     if (stage_ != 0) switchStage(0);  // a life lost in a sub-stage starts again from the main stage (inferred)
     respawn();
 }
@@ -1521,7 +1524,7 @@ bool LevelViewer::enterPipe() {
             inside = input_.left && player_.onGround() && std::fabs(player_.y() - (w.y + 2) * T) < 0.5f &&
                      player_.x() - player_.halfWidth() <= (w.x + 1) * T + 0.5f && player_.x() > (w.x + 1) * T;
         if (!inside) continue;
-        if (w.stage.empty() && !(w.pipeType == 1 && !returnStage_.empty())) continue;
+        if (w.stage.empty() && !(w.pipeType == 1 && !returnStage_.empty()) && entranceFrom_ < 0) continue;
         pipeWarp_ = w;
         pipeEnterTicks_ = kPipeAnimTicks;
         pipeAnimHorz_ = (w.dir == Warp::Right || w.dir == Warp::Left);
@@ -1663,6 +1666,7 @@ bool LevelViewer::goToStage(const std::string& stage, int exitIndex) {
         const powerup::Form form = form_;
         keepPower_ = true;
         openLevel(i);
+        entrancePending_ = false;  // arriving through a pipe: the PipeExit below places Mario, not the stage's EntranceType
         spawnAtPipeExit(exitIndex, big, form);
         return true;
         if (false) {
@@ -2124,6 +2128,7 @@ void LevelViewer::startPlaytest(float feetX, float feetY) {
         spawnY_ = feetY;
     }
     poolPick_ = -1;  // each test is a new play
+    entrancePending_ = false;  // the editor's test starts where it was asked to (ours)
     respawn();
 }
 
@@ -2757,6 +2762,7 @@ void LevelViewer::tickEnvironment() {
 }
 
 void LevelViewer::tick() {
+    restoreEntranceInput();  // the CommonEntrance walk-in hands the player's keys back (LevelViewerStages.cpp)
     if (recorder_) recorder_->push_back(inputMask(input_));
     ++tick_;
     lastTickMs_ = SDL_GetTicks64();
@@ -2772,6 +2778,8 @@ void LevelViewer::tick() {
         stepPlayerAnim();
         if (!demo_) updateMusic();  // the title's demo play leaves the music to the menu
         if (deathReported_) return;  // frozen until continueAfterDeath()
+        if (entrancePending_) { entrancePending_ = false; startEntrance(); }
+        if (entranceFrom_ >= 0 && tickEntranceStage()) return;
         if (swallowJump_ && !input_.jump) swallowJump_ = false;  // the closing press was let go
         if (dyingTicks_ > 0 && dialogueBlocking()) closeDialogue();  // death goes on (a box opened in the same tick closes)
         // Message Block popup: the original shows it in a game state of its own (GameStateMessageBlock @ 0x005ffc10), so
@@ -2794,7 +2802,8 @@ void LevelViewer::tick() {
             player_.spawn(pipeStartX_ + (pipeEndX_ - pipeStartX_) * t, pipeStartY_ + (pipeEndY_ - pipeStartY_) * t);
             if (pipeEnterTicks_ == 0) {
                 const Warp w = pipeWarp_;
-                if (!w.stage.empty()) {
+                if (entranceFrom_ >= 0) leaveEntranceStage();  // CommonEntrance's pipe leads back to the real stage
+                else if (!w.stage.empty()) {
                     returnStage_ = stage_ != 0 ? stageName(stage_) : fs::path(levelFiles_[current_]).stem().string();
                     goToStage(w.stage, w.exitIndex);
                 } else if (w.pipeType == 1 && !returnStage_.empty()) {

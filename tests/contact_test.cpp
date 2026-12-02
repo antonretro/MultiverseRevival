@@ -430,6 +430,49 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(v.batch3().yoshis.size() == yoshis0 + 1, "Yoshi egg: hatches into a Yoshi");
         }
 
+        // 11. Stage EntranceType (GameStateStageIntro::vfunction16 [C]): 1 = the CommonEntrance walk-in, 2 = out of pipe exit 0.
+        {
+            namespace fs = std::filesystem;
+            const fs::path classic = fs::path("recovery/data/v5.22/Resources/Map/Classic");
+            auto stem = [&]() { return fs::path(v.currentFile()).stem().string(); };
+            if (fs::exists(classic / "1-2.map") && fs::exists(classic / "CommonEntrance.map")) {
+                v.setTestInput({});
+                v.openLevel(v.addLevelFile((classic / "1-2.map").string()));
+                v.setPlaying(true);
+                CHECK(v.entranceType() == 1, "entrance: Classic 1-2 has EntranceType 1");
+                v.tick();
+                CHECK(v.inEntranceStage() && stem() == "CommonEntrance", "entrance: 1-2 starts in CommonEntrance (FUN_00441600 [C])");
+                const float x0 = v.playerX();
+                int t = 0;
+                for (; t < 900 && v.inEntranceStage(); ++t) {
+                    v.tick();
+                    if (t == 40) shot(r, target, v, shots, "entrance_walk_in");
+                }
+                CHECK(v.playerX() > x0 || !v.inEntranceStage(), "entrance: Mario walks right by himself");
+                CHECK(!v.inEntranceStage() && stem() == "1-2", "entrance: through the side pipe Mario is back in 1-2");
+                for (int i = 0; i < 10; ++i) v.tick();
+                shot(r, target, v, shots, "entrance_back_in_1-2");
+                // A fresh Jump skips the walk-in.
+                v.openLevel(v.addLevelFile((classic / "1-2.map").string()));
+                v.tick();
+                PlayerInput jump;
+                jump.jump = true;
+                v.setTestInput(jump);
+                v.tick();
+                v.setTestInput({});
+                CHECK(!v.inEntranceStage() && stem() == "1-2", "entrance: Jump skips the walk-in");
+            }
+            if (fs::exists(classic / "CommonExit.map")) {
+                v.openLevel(v.addLevelFile((classic / "CommonExit.map").string()));
+                v.setPlaying(true);
+                v.tick();
+                v.tick();
+                CHECK(v.playerY() > 11 * 16 + 4, "entrance: EntranceType 2 starts inside the pipe of exit 0 (GameStateExitPipe [C])");
+                for (int i = 0; i < 60; ++i) v.tick();
+                CHECK(std::fabs(v.playerY() - 11 * 16) < 1.0f, "entrance: ... and climbs out onto its head");
+            }
+        }
+
         // 4. Music: after the star the level's OWN track comes back, not the style's default theme track.
         v.newLevel("star music");
         const std::string style = v.styleName();
