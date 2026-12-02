@@ -81,6 +81,7 @@ namespace {
 std::unique_ptr<TextureCache> makeMenuTextures(SDL_Renderer* r, const std::string& spriteDir) {
     auto tex = std::make_unique<TextureCache>(r);
     tex->setSearchPaths({spriteDir});
+    tex->setHd(true);  // load @2x partners where a menu sheet has one: only drawUiPicture(hd = true) uses them (an HD style's intro art), the rest stays 1x
     return tex;
 }
 }  // namespace
@@ -495,6 +496,7 @@ void AppContext::tickAttract() {
 }
 
 void AppContext::showIntro() {
+    intro.setHd(StyleCatalog::isHdStyle(viewer.dataDirs(), viewer.styleName()));  // HD style: the character art is smooth (hd-ui-art)
     intro.open(viewer.worldTitle(), viewer.lives(), viewer.infiniteLives(), viewer.level().creator, viewer.character());
     intro.setAbilities(viewer.abilityFlags());  // ability cards along the bottom (GameStateStageIntro FUN_005e6c30)
     screen = config.skipStageIntro ? ScreenId::Play : ScreenId::Intro;
