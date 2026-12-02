@@ -151,7 +151,7 @@ private:
 //   stomp kill   the decomp stomp never kills; the stomp that reaches the limit kills here (Revival rule)                 [guess]
 //   shell        60 ticks hidden between stomps (vf57 charge gate: timer > 0x3c = 60) comes out with a 16 tick flash     [guess]
 //   spikes       stomping the spiked shell hurts Mario (spiked-shell draw vf93 @ 0x00581770 runs at timer 80 / 160)       [guess]
-//   winged       leaps 20 px every 90 ticks while walking                                                                  [guess]
+//   winged       jumps like phase 2: vy -6.0 after 60+ ticks on the ground (vf115 l.448 [C]; was 20 px every 90 ticks [guess])
 //   walk         accel 0.1 per tick (DAT_0078f89c) and turn decel 0.04 (DAT_007ccde8) toward Mario, vf52 @ 0x00581d00;
 //                the cap is not read (DAT_00790e8c = 1.5 is the only value in that function)                             [I]
 //   charge       vx 3.0 px/tick (DAT_00790278) toward Mario and vy -6.0 jump (DAT_007a2300) when grounded after 60 ticks,
@@ -160,9 +160,12 @@ private:
 class BoomBoom {
 public:
     enum class State { Charge, SpikedShell, Defeated };
-    static constexpr int kStompStep = 3, kFlash = 16, kShellTicks = 60, kLeapTicks = 90, kStompPoints = 100, kKillPoints = 2000;
-    // kWalk: phase-0 walk 1.5 (DAT_00790e8c; vf52 l.697-705: 2.0 in phase 1, 2.5 in phase 2) [C, #8 parity; was 1.4 guess].
-    static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f, kWalk = 1.5f, kLeapVy = -2.0f;
+    static constexpr int kStompStep = 3, kFlash = 16, kShellTicks = 60, kJumpAfter = 60, kStompPoints = 100, kKillPoints = 2000;
+    // Walk speed by phase (vf52 l.697-705 [C]): 1.5 (DAT_00790e8c), 2.0 (DAT_007899f8), 2.5 (DAT_007b8d90); each stomp he survives
+    // moves him to the next phase.
+    float walkSpeed() const { return phase_ == 0 ? 1.5f : phase_ == 1 ? 2.0f : 2.5f; }
+    int phase() const { return phase_; }
+    static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f;
     static constexpr float kChargeSpeed = 3.0f, kChargeVy = -6.0f, kGravity = 0.15f, kDeathVy = -3.0f;  // [confirmed]
 
     BoomBoom(float x, float y, bool winged = false) : x_(x), y_(y), baseY_(y), winged_(winged) {}
@@ -207,18 +210,21 @@ public:
             if (--shellTimer_ <= 0) {
                 state_ = State::Charge;
                 flash_ = kFlash;
+                phase_ = std::min(phase_ + 1, 2);  // out of the shell after a stomp: the next phase (vf93 l.538 [C])
             }
             return;
         }
         const float dir = (marioX < x_) ? -1.0f : 1.0f;
-        x_ += dir * kWalk;
-        if (winged_) {
-            if (vy_ == 0 && y_ == baseY_ && ++leapTimer_ >= kLeapTicks) {
+        x_ += dir * walkSpeed();
+        // Jump (vf115 l.448-451 [C]): in phase 2, or Winged, after 60+ ticks on the ground: vy -6.0 (DAT_007a2300), gravity 0.15.
+        // [I]: the 60 ticks count from each landing (the decomp counts the state's age and also wants him standing still).
+        if (phase_ >= 2 || winged_) {
+            if (vy_ == 0 && y_ == baseY_ && ++leapTimer_ > kJumpAfter) {
                 leapTimer_ = 0;
-                vy_ = kLeapVy;
+                vy_ = kChargeVy;
             }
             if (vy_ != 0) {
-                vy_ += 0.1f;
+                vy_ += kGravity;
                 y_ += vy_;
                 if (y_ >= baseY_) {
                     y_ = baseY_;
@@ -239,6 +245,7 @@ private:
     int flash_ = 0;
     int shellTimer_ = 0;
     int leapTimer_ = 0;
+    int phase_ = 0;
     bool winged_ = false;
     bool gone_ = false;
     State state_ = State::Charge;

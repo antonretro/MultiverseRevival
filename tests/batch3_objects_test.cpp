@@ -416,11 +416,19 @@ static void expandedBatch3() {
         BoomBoom bm(200, 200);
         CHECK(bm.stomp() && bm.spiked() && bm.counter() == 3 && !bm.stomp(), "BoomBoom: a stomp hides him in the spiked shell; no stomp there");
         wait(bm, 60);
-        CHECK(bm.state() == BoomBoom::State::Charge && bm.flash() == 16, "BoomBoom: comes out of the shell flashing");
+        CHECK(bm.state() == BoomBoom::State::Charge && bm.flash() == 16 && bm.phase() == 1 && nearf(bm.walkSpeed(), 2.0f),
+              "BoomBoom: comes out of the shell flashing, in phase 1 (walk 2.0, vf52 [C])");
         CHECK(!bm.stomp() && bm.counter() == 3, "BoomBoom: a stomp during the flash does not count");
         wait(bm, 16);
         bm.stomp(); wait(bm, 60); wait(bm, 16);
-        CHECK(bm.counter() == 6 && !bm.defeated(), "BoomBoom: second stomp, counter 6");
+        CHECK(bm.counter() == 6 && !bm.defeated() && bm.phase() == 2 && nearf(bm.walkSpeed(), 2.5f),
+              "BoomBoom: second stomp, counter 6, phase 2 (walk 2.5)");
+        {
+            BoomBoom jumper = bm;  // phase 2 jumps after 60+ ticks on the ground (vy -6.0)
+            float top = jumper.y();
+            for (int i = 0; i < 80; ++i) { jumper.tick(100.0f, 0.4f, 240.0f); top = std::min(top, jumper.y()); }
+            CHECK(top < 200 - 40, "BoomBoom: in phase 2 he jumps (vy -6.0 after 60 ticks on the ground, vf115 [C])");
+        }
         bm.stomp();
         CHECK(bm.defeated() && bm.counter() == 9, "BoomBoom: the 3rd stomp defeats him (counter 9)");
         BoomBoom wing(200, 200, true);
