@@ -123,7 +123,7 @@ def build(portrait=False):
     mario.set_form(w, 'Weird'); ep.sfx(w, 'PowerUpWeird')
     t = w + 0.8
     mario.set_anim(t, 'LookUp')
-    ep.emote(mario, t, t + 1.0, '?')
+    ep.emote(mario, t, t + 1.0, '?', voice=('Mario', 'hmm'))
     luigi.hop(t + 0.6, h=6); luigi.hop(t + 0.9, h=6)
     ep.emote(luigi, t + 0.6, t + 1.8, 'HA HA')
     t += 2.2
@@ -175,17 +175,19 @@ def build(portrait=False):
     mario.hide(t); ep.sfx(t, 'Coin')
     ep.effect(t, 'coinpop', 342, G - 30, dur=0.4)
     ep.music(t + 0.4, 'Overworld', theme=BASE, vol=0.5)
-    ep.emote(luigi, t + 0.3, t + 1.3, ':D')
-    ep.emote(toad, t + 1.3, t + 2.4, "THAT WAS MARIO")
-    ep.emote(luigi, t + 2.5, t + 3.4, '!!!')
-    luigi.shiver(t + 2.5, 0.8, 2)
-    t += 3.6
+    ep.emote(luigi, t + 0.3, t + 1.3, ':D', voice=('Luigi', 'bingo'))   # happy "Bingo, ho ho ho!" (was Mamma mia)
+    # Toad's full over-the-top shriek (Anthony picked the funny one): kept WHOLE, the next beats wait for it
+    s1 = ep.emote(toad, t + 1.3, t + 2.4, "THAT WAS MARIO", voice=('Toad', 'shriek'))   # bubble stretches to the clip
+    toad.shiver(t + 1.4, s1 - t - 1.6, 2)
+    luigi.shiver(t + 2.5, 0.8, 2)                 # Luigi realises what he just pocketed
+    ep.emote(luigi, s1 + 0.1, s1 + 1.0, '!!!')
+    t = s1 + 1.2
     w = hop(t, h=10)
     mario.become(w); mario.show(w); mario.at(w, 340, G - 30)
     mario.jump(w, x=310, y=G, h=26, dur=0.5, sfx=None)
     ep.sfx(w, 'ItemPop')
     t = w + 0.6
-    ep.emote(mario, t, t + 1.2, '@_@')
+    ep.emote(mario, t, t + 1.2, '@_@', voice=('Mario', 'ugh'))      # dizzy
     mario.face(t, 1)
     t += 1.4
     M['coin_end'] = t
@@ -209,7 +211,7 @@ def build(portrait=False):
     mario.set_anim(hit, 5)
     ep.sfx(hit, 'HitBlock'); ep.sfx(hit + 0.03, 'Coin')
     ep.effect(hit, 'coinpop', mx, G - 64, dur=0.45)
-    ep.emote(mario, hit + 0.15, hit + 1.3, 'OW')
+    ep.emote(mario, hit + 0.15, hit + 1.3, 'OW', voice=('Mario', 'ouch'))
     ep.emote(toad, hit + 0.5, hit + 1.6, ':D')
     toad.walk(hit + 1.0, mx - 40, speed=60)
     t = hit + 2.4
@@ -262,7 +264,7 @@ def build(portrait=False):
 
     # 5b. Luigi's plan: hold Gary up so he can't jump. He wiggles anyway.
     M['hold'] = t
-    ep.emote(luigi, t, t + 1.6, "DON'T LET IT JUMP!")
+    ep.emote(luigi, t, t + 1.6, "DON'T LET IT JUMP!", voice=('Luigi', 'letsgo'))
     gx, _ = gary.xy(t)
     t = luigi.walk(t + 0.3, gx - 4, speed=70, end_anim='CarryIdle')
     ep.sfx(t, 'ItemStackStore')
@@ -271,7 +273,7 @@ def build(portrait=False):
     t += 0.4
     t = luigi.walk(t, gx - 40, speed=40, anim='CarryRun', end_anim='CarryIdle')
     luigi.face(t, 1)
-    ep.emote(luigi, t, t + 1.0, 'EZ')
+    ep.emote(luigi, t, t + 1.0, 'EZ', voice=('Luigi', 'ohyeah'))
     t += 1.2
     ep.emote(gary, t, t + 0.6, '...')
     w = hop(t + 0.6, move=False)              # a tiny wiggle is enough
@@ -307,7 +309,7 @@ def build(portrait=False):
     mario.lock_theme(w, 'NSMBU'); ep.sfx(w, 'PowerUp')
     t = w + 0.5
     ep.cam_move(t, 0.3, cx=262, z=2.2)
-    ep.emote(luigi, t + 0.4, t + 1.9, 'NOT AGAIN...')
+    ep.emote(luigi, t + 0.4, t + 1.9, 'NOT AGAIN...', voice=('Luigi', 'ohno'))
     t = ep.cam_move(t + 2.1, 0.3, cx=312, z=Z)
 
     # 8. Wario
@@ -351,7 +353,7 @@ def build(portrait=False):
     mario.face(t + 0.7, 1 if lx > kx else -1)     # then turns to the others
     t += 0.9
     gary.set_anim(t, ([0], 99))
-    ep.emote(gary, t, t + 1.2, '>:(')
+    ep.emote(gary, t, t + 1.2, '>:(', voice=('Goomba', 'ouch'))     # just got spat out
     t += 1.3
     M['kirby_end'] = t
 
@@ -370,7 +372,7 @@ def build(portrait=False):
     mario.become(w, 'enemy', species='goomba'); mario.lock_theme(w, 'world')
     gary.become(w, 'char', who='Mario')
     t += 1.0
-    ep.emote(gary, t + 0.3, t + 1.4, '!!!')
+    ep.emote(gary, t + 0.3, t + 1.4, '!!!', voice=('Mario', 'ooooh'))   # amazed in his new body
     ep.emote(mario, t + 1.0, t + 2.4, 'AAAAA!', voice=('Goomba', 'scream'))
     t += 2.4
     ep.emote(gary, t, t + 1.2, ':)')

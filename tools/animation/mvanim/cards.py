@@ -232,6 +232,7 @@ def end_card(ep, t0, dur, next_title=None, preview=None, **_old):
     Use end_screen_guide for approximate placement, then check the overlays in YouTube Studio."""
     from PIL import ImageFilter
     ep.sfx(t0 + 0.15, 'ItemPop'); ep.sfx(t0 + 0.45, 'ItemPop'); ep.sfx(t0 + 0.75, 'Coin')
+    ep.music_fade_end = 2.0                        # the music fades out over the last 2 s instead of stopping dead
 
     def slot_box(w, h, k, a):
         box = Image.new('RGBA', (w, h), (0, 0, 0, 0))
