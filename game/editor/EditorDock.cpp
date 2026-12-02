@@ -95,7 +95,9 @@ void Editor::loadUiPrefs() {
     };
     const int version = get("Version", 1);
     classic_ = get("Classic", false);
-    if (version >= 2) uiScale_ = std::clamp(get("Scale", 2), 1, 3);  // v1 saved the old, too small default
+    // v1 saved the old, too small default; v2-v4 could hold a Large set by accident (Ctrl + used to change the UI size):
+    // those start at Medium once (Anthony 2026-12-02: "it should be just shown as medium").
+    if (version >= 5) uiScale_ = std::clamp(get("Scale", 2), 1, 3);
     try { if (j.contains("Favourites")) favs_ = j["Favourites"].get<std::vector<int>>(); } catch (const std::exception&) {}
     try { if (j.contains("Recent")) recent_ = j["Recent"].get<std::vector<int>>(); } catch (const std::exception&) {}
     showRecent_ = get("ShowRecent", false);
@@ -133,7 +135,7 @@ void Editor::saveUiPrefs() const {
         fs::create_directories(saveDir_);
         json layers=json::array(); for (int i=0;i<9;++i) layers.push_back(viewer_.sceneLayerVisible(static_cast<LevelViewer::SceneLayer>(i)));
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
-            << json{{"Version", 4}, {"SceneLayers", layers}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
+            << json{{"Version", 5}, {"SceneLayers", layers}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
                   {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"ThemeMoved", true}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
                   {"ShowUnavailable", showUnavailable_}, {"ShowBoundary", showBoundary_}, {"ShowTrail", showTrail_}, {"ThemeList", themeList_},
                   {"Preset", shellPreset_}, {"HotbarOn", hotbarOn_}, {"Hotbar", hotbar_.save()}, {"RibbonTab", tab_},

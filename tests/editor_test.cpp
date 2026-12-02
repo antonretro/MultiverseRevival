@@ -449,10 +449,10 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(ed.zoom() == 100, "= zooms back in");
         key(ed, SDLK_EQUALS);
         CHECK(ed.zoom() == 200, "= zooms past 100% (whole pixels: 2x here)");
+        key(ed, SDLK_MINUS, KMOD_LCTRL);  // Anthony 2026-12-02: Ctrl +/- zoom; they no longer change the UI size
+        CHECK(ed.uiScale() == 2 && ed.zoom() == 100, "Ctrl+- zooms out; the editor UI size stays Medium");
         key(ed, SDLK_EQUALS, KMOD_LCTRL);
-        CHECK(ed.uiScale() == 3, "Ctrl+= makes the editor UI bigger (Large)");
-        key(ed, SDLK_MINUS, KMOD_LCTRL);
-        CHECK(ed.uiScale() == 2 && ed.zoom() == 200, "Ctrl+- back to Medium; the canvas zoom is untouched");
+        CHECK(ed.uiScale() == 2 && ed.zoom() == 200, "Ctrl+= zooms back in; the editor UI size stays Medium");
         key(ed, SDLK_KP_MINUS);
         key(ed, SDLK_0, KMOD_LCTRL);
         CHECK(ed.zoom() == 100, "Ctrl+0: 100%");
