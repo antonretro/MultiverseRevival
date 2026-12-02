@@ -13,6 +13,7 @@ Compared against: Demo 2.1 (`recovery/export/MarioDemo21`), v7.8 (`recovery/expo
 
 ## Missing for 1.0 (sorted by how visible each is to a player)
 
+0. **Angry Sun 3061 (missing, first on the list at Anthony's request).** Palette id 3061 is named in the demo editor but has no class or factory case; props (sprites 196-197, CanRespawn, CirclingCount/Radius, DelayAfterDive/BeforeDive, DiveDepth, DiveDuration, DelayUntilFirstDive, StartFromLeft, StartMovement) are in `docs/parity_beta5.md` section 6 (F42). Revival has only avatar icon 196 [C] (`grep 3061` in `game/`: no palette or object). Also in 7.6 as "pending".
 1. **Lift riders are not carried.** Enemies and items on a lift fall off. Lifts are in 268 levels. [I] `game/objects/Lift.h`
 2. **Lift types 10-14 stand still** (5 of 15). Editor names them "Fall (after once)", "D->U", "R->L", "U->D", "L->R". [C] `Editor.cpp:76-79`, `Lift.h` default branch.
 3. **`BackgroundTheme` level key is never read.** About 85 v5.22, 80 v7.8, 1 demo level set it. Effect in play still unknown. [C] `LevelViewer.cpp:1574` reads only `BackgroundColor`.
@@ -232,9 +233,308 @@ Revival has a local mock service and a server screen; the original server (`neoa
 | Offline message ("Server is offline") | Done [U] | Revival online tab talks to mock | `game/states/ServerScreen.cpp` |
 | Stage protected by server due to ratings | Dropped-on-purpose [I] | Requires the original server | — |
 
+## 8. Changelog gaps (`docs/changelog_gaps.md`, F1-F57)
+
+Anthony ruled (QUEUE.md 2d): **all 43 open changelog items are 1.0; none is After-1.0.** Status below is the doc's own status, mapped as: have / done = Done, partial = Partial, missing = Missing, check = Partial [U] (not verified). Items the doc corrected (F1, F12, F13, F14, F35, F54) are shown as the corrected status. F-items that are not open (done) are listed as Done for completeness.
+
+| Item | Status | Evidence | Revival file |
+|---|---|---|---|
+| F1 Safe Block (enemy-only kill, star-dust puffs) | Done | [C] changelog_gaps: B5 batch 2 | `game/states/LevelViewerBlockTiles.cpp` |
+| F2 Goomba variants (Galoomba, Goombrat, Goombud) | Done | [C] changelog_gaps | `game/editor/PaletteData.cpp:84`, `ExtendedEnemies.h` |
+| F3 Toad playable: own physics, hitbox, flags | Partial | [C] parity_beta5 section 1 | `game/player/Costume.cpp:15` |
+| F4 Object Generator spawners (Range, count) | Done | [C] changelog_gaps: B5 batch 2; on/off stop and item 2018 not built | `game/states/LevelViewerBatch3.cpp:218` |
+| F5 NPC after-event, look-at | Partial | [C] ItemAfterEvent read; ActionAfterEvent, LookAt not re-checked | `game/states/LevelViewerBatch3.cpp:293` |
+| F6 NPC text options (font sizes, proportional, word wrap) | Missing | [C] one bitmap font | `game/ui/MessageBox.h` |
+| F7 NPC voice (General MIDI voice + octave) | Missing | [C] flat "Text" SE | `game/states/LevelViewerBatch3.cpp:1067` |
+| F8 Message block (long text box) | Done | [C] | `game/objects/GizmosBatch4.h:14` |
+| F9 Themed solid blocks (pink, pumpkin, grate, glass, crate kinds) | Partial | [C] only 1027 Solid, 120 Ice | `game/physics/TileCollision.cpp` |
+| F10 Dark cave environment | Done | [C] | `game/states/LevelViewerBatch3.cpp:1458-1475` |
+| F11 Pixel Art 6040 Brightness glow in dark caves | Done | [C] changelog_gaps: B5 batch 2 | `LevelViewerBatch3.cpp` drawDarkness |
+| F12 HideHUD stage setting | Done | [C] corrected: read at `LevelViewer.cpp:122`, HUD skipped `:2706` | `game/states/LevelViewer.cpp` |
+| F13 InitialLifeCount (-1 = infinite) | Done | [C] corrected: `LevelViewer.cpp:131-132`; editor range lacks -1 check | `game/states/LevelViewer.cpp` |
+| F14 RestartBGMMethod stage setting | Done | [C] corrected: `LevelViewer.cpp:123-126`, `Editor.cpp:1175` | `game/states/LevelViewer.cpp` |
+| F15 Config: continue BGM on difficult levels | Missing | [C] not in `GameConfig.h` | `game/states/GameConfig.h` |
+| F16 Config "For Game" options (skip intro, warnings, timer, shake, Discord) | Partial | [C] SkipStageIntro, ReduceMotion only | `game/states/GameConfig.h:33,38` |
+| F17 Game theme gallery (metadata, download, info) | Partial | [I] from FEATURES.md | `game/states/RoadmapHub.cpp` |
+| F18 Title top-bar buttons (gallery, music, mail, profile, shop, help, exit) | Partial | [C] title icon row being built (QUEUE 2e) | `game/states/MenuScreens.h:54-66` |
+| F19 Manage ThemeSettings: list, properties, clone | Missing | [C] read-only ThemeSettings; clone missing | `game/editor/EditorTheme.cpp:194` |
+| F20 Stage World online browser (difficulty, W/L, likes, tags) | Partial | [C] ONLINE tab + mock service | `game/states/LevelsHub.h`, `game/levels/StageService.h` |
+| F21 Stage filter toggles and hide filters | Partial | [C] sorts and search only | `game/levels/StageService.cpp:16-59` |
+| F22 Locked stage (missing theme shows a lock) | Missing | [C] missing themes fall back to SMB | `game/states/LevelViewer.cpp:125` |
+| F23 Mixed-theme stages, "updated by creator (rN)" comment, stage download | Partial | [C] download and revision exist; no multi-theme stages | `game/levels/OnlineStageService.cpp` |
+| F24 Magic Orb item (sprite 76-79, HitGoalOrb.ogg) | Done | [C] changelog_gaps: B5 batch 2; styles without the ogg use HitGoalBox [guess] | `game/objects/Item.cpp` |
+| F25 3UP Moon (sprite 80, Effect 151, 1UP sound x3) | Partial | [C] +3 lives at `LevelViewer.cpp:495`; no effect 151 | `game/states/LevelViewer.cpp:495` |
+| F26 P-Block (tiles 80/81, 720 ticks) | Done | [C] | `game/objects/StageTiles.h:127-154` |
+| F27 Music Block Tuner dialog (per-instrument octave) | Partial | [C] one Instrument property | `game/objects/NoteBlock.h:23-69` |
+| F28 Pixel Art Wall tiles Width x Height; Animated Pixel Art | Partial | [C] 6063 draws one image | `game/objects/GizmosBatch4.h:202-280` |
+| F29 AutoScroll Custom X/Y speed; mode 14 Dynamic | Partial | [C] mode 13 runs; 14 unimplemented; editor fields missing | `game/states/StageCamera.h:51-73` |
+| F30 PixelArt manager, favorites, file import, 32-colour quantiser | Partial | [C] basic 16-colour editor | `game/editor/PixelArtEditor.h` |
+| F31 Custom Enemy patrol (FlyStyle 7) | Done | [C] | `game/objects/CustomEnemy.h:41,100-103` |
+| F32 Config v2 retro display (Lower FrameRate, Rough movement, Limit Sprite count, LightEngine quality) | Partial | [C] four options missing | `game/states/GameConfig.h:36,51-55` |
+| F33 Localised tile names 272-277 | Partial | [C] 138/168/256 exist; 272-277 absent | `docs/data/tile_names.txt` |
+| F34 Upload validation, CustomEnemy Gallery, Music Block helper, PlayableCharacters | Partial | [C] template manager only | `game/editor/EnemyTemplateEditor.h` |
+| F35 FlagPole PlayerCanJumpOver + red X barrier | Done | [C] corrected: `LevelViewer.cpp:938-941`, barrier `:1253` | `game/states/LevelViewer.cpp` |
+| F36 Ability flags picker (checkboxes, presets) | Missing | [C] only HP bit 0x1000 read; no picker | `game/states/LevelViewerObjects.cpp:70` |
+| F37 Per-stage playable characters picker | Missing | [C] global 4-character select only | `game/player/Character.h:15` |
+| F38 Custom Enemy WeaponPosition and 9 Baseball | Partial | [C] 7 conditions, Weapon, Chance, Interval work | `game/objects/CustomEnemy.h:45-125` |
+| F39 Custom Blocks 900-907 and TileSet import / tile sprite overrides | Missing | [C] no code | — |
+| F40 Live Text Editor aliases and symbol picker | Partial | [C] F2 live text exists | `game/editor/Editor.cpp:1260` |
+| F41 Editor dark mode; Show and Lock per layer | Partial | [C] lock for semi solids, liquids, pixel arts missing | `game/editor/EditorDock.cpp:55` |
+| F42 Angry Sun 3061 with swoop / circling config | Missing | [C] see item 0 | — |
+| F43 Resource Committer tool | Dropped-on-purpose | [C] changelog_gaps says out of scope for 1.0; **conflicts with QUEUE 2d ("all 43 are 1.0") — needs Anthony's ruling** | — |
+| F44 Pixel-shader effects (super jump charge, SuperStar) | Missing | [C] check star flash path first | — |
+| F45 Property description footer | Missing | [C] hover tooltips only | `game/editor/EditorDock.cpp:894` |
+| F46 SMW-styled SMB1 tilesets | Partial [U] | [C] check: assets not compared | style packs |
+| F47 Game Boy green background set | Partial [U] | [C] check | style packs |
+| F48 SMW background tile grid and enemy overworld sheet | Partial [U] | [C] check | style packs |
+| F49 Player profile / stats screen | Partial [U] | [C] profile exists; layout not compared | `game/profile/` |
+| F50 Title top-bar redesign (profile chip, icon row, credit line) | Partial [U] | [C] profile chip exists | `game/states/MenuScreens.cpp` |
+| F51 In-play HUD of the new SMB1 theme (hearts, reserve box, ms timer) | Partial [U] | [C] check against `game/ui/Hud.*` | `game/ui/Hud.cpp` |
+| F52 Translucent panel gizmo with cloud handles | Partial [U] | [C] purpose unclear | — |
+| F53 Halloween costumes (pumpkin Mario, Boo, blue Toads) | Missing | [C] check costume list | `game/player/Costume.cpp` |
+| F54 Enemy PowerUp / Winged common properties | Done | [C] corrected: `Editor.cpp:1106-1107` | `game/editor/Editor.cpp` |
+| F55 Stage intro screen (creator, tags, characters, ability card) | Missing | [C] | — |
+| F56 Stage clear screen (top-3 times, NEW!, comments, rating) | Missing | [C] | — |
+| F57 Pause screen (ability card row, toolbar) | Missing | [C] | `game/states/MenuScreens.h:296` |
+
+## 9. neoarc wiki notes (`docs/official_wiki_notes.md`)
+
+| Item | Status | Evidence | Revival file |
+|---|---|---|---|
+| Version history dates (section 11 has the per-version rows) | Partial | see section 11 | — |
+| Technologies: HD `@2x` textures drawn at 50% (todo for us) | Missing | [C] `docs/v78_findings.md`: `@2x.png` not loaded | `engine/render/TextureCache.cpp` |
+| Technologies: pixel shaders (colour conversion) | Missing [U] | wiki note | — |
+| Technologies: separate SFX channels | Missing [U] | wiki roadmap | `engine/audio` |
+| Technologies: sprites drawn sorted by Z-order | Done | [C] layer order work (`docs/layer_order`, 2026-11-30 merge) | `game/states/LevelViewer.cpp` |
+| Roadmap: world maps (SMB1 / SMB3 / SMW style + editor) | Partial | [C] Revival world map and presets (roadmap_features) | `game/states/WorldMapScreen.cpp` |
+| Roadmap: online stage packs | Partial | [C] mock service only | `game/levels/OnlineStageService.cpp` |
+| Roadmap: ghost-run mode | Partial | [C] local ghost runs (roadmap) | `game/levels/ClearReplay.cpp` |
+| Roadmap: galleries (themes, enemies, users, PixelArt) | Partial | [C] RoadmapHub gallery | `game/states/RoadmapHub.cpp` |
+| Roadmap: Spike Top | Done | [C] Revival addition (`game/objects/SpikeTop.h`) | `game/objects/SpikeTop.h` |
+| Roadmap: frozen objects | Partial | [C] FrozenIce | `game/objects/FrozenIce.h` |
+| Roadmap: tracks | Partial [U] | [C] Track name only in 51 hits (BGM tracks, not the 6049 object) | — |
+| Roadmap: shop / avatar extras | Missing | [C] AUDIT: shop missing | — |
+| Roadmap: mini games | Missing | [C] see section 10 | — |
+| Roadmap: PixelArt-based custom objects, enemies, blocks, costumes | Partial | [C] CustomEnemy, PixelArt object | `game/objects/CustomEnemy.h` |
+| Roadmap: playable Peach | Partial | [C] parity_beta5 section 1 | `game/player/Costume.cpp` |
+| Roadmap: playable Wario, Yoshi | Dropped-on-purpose | [C] not original playable; Revival roadmap characters | `game/states/RoadmapHub.cpp` |
+| Roadmap: aspect-ratio and borderless display | Done | [C] AspectRatio, BorderlessWindow keys | `game/states/GameConfig.cpp` |
+
+## 10. Hidden and named-but-uncoded content (`docs/hidden_content.md`)
+
+All rows here are named in the demo editor with no code, unless marked otherwise. Anthony's 1.0 scope applies: these are missing unless the doc says he excluded them.
+
+| Item | Status | Evidence | Revival file |
+|---|---|---|---|
+| Enemy 3038 Bloober Baby | Missing | [C] name only | — |
+| Enemy 3040 Anger | Missing | [C] name only | — |
+| Enemy 3050 SpikeTopGuide (Collision) | Missing | [C] compiled out in demo | — |
+| Enemy 3052 Cooligan | Missing | [C] 0 hits | — |
+| Enemy 3053 Red Bullet Bill | Missing | [C] | — |
+| Enemy 3055 Sumo Bro | Missing | [C] 0 hits | — |
+| Enemy 3057 Spike | Missing | [C] | — |
+| Enemy 3058 Spike Ball | Missing | [C] 0 hits | — |
+| Enemy 3061 Angry Sun | Missing | [C] item 0 at top | — |
+| Enemy 3062 Blue Koopa, 3063 Yellow Koopa | Missing | [C] 0 hits | — |
+| Enemy 3065 Mecha Koopa | Missing | [C] 0 hits | — |
+| Enemy 3066 Fire Snake, 3067 Object Holder | Missing | [C] 0 hits | — |
+| Enemy 3059 "UNUSED_3059" | Dropped-on-purpose | [C] marked unused in demo | — |
+| Item 2043 Thunder Flower | Missing | [C] 0 hits | — |
+| Item 2044 Mini shroom, 2045 Wide shroom | Missing | [C] 0 hits | — |
+| Item 2046 Unknown shroom | Dropped-on-purpose | [C] no name in 7.8 either | — |
+| Event 6049 Track | Missing | [C] object not placeable (the word "track" is BGM only) | — |
+| Event 6051 Custom Object | Partial | [I] covered by CustomEnemy 3068 | `game/objects/CustomEnemy.h` |
+| Event 6055 Environment Switcher | Missing | [C] | — |
+| Event 6057 Dummy SolidBox | Missing | [C] | — |
+| Event 6058 Teleporter | Missing | [C] 0 hits | — |
+| Helmet 9003 ItemBlock, 9004 PropellerBlock | Missing | [C] | — |
+| Bullet 4013 ClownCarFire, 4014 ClownCarBigFire | Missing | [C] Clown Car fire variant not built | `game/objects/Vehicles.h` |
+| Bullet 4015 YoshiBabyTongue | Missing | [C] | — |
+| Snow 6046 (class coded, no palette entry, 0 levels) | Missing | [C] parity_beta5 section 5 | `game/objects/Snow.h` |
+| CloudItem 2020 (coded in 2019, dropped from demo palette) | Missing | [C] 0 hits | — |
+| CheepCheepFly 3013 (coded; reached only by hand-edited levels) | Partial | [C] | `game/objects/CheepCheep.h:8` |
+| MapObjectRiver 1014 (coded; not in demo palette) | Partial | [C] | `game/objects/MapObjectTiles.h:56` |
+| Helmet Pumpkin 9500 (coded) | Done | [C] Revival palette Etc > Helmets | `game/objects/Vehicles.h` |
+| Helmet Santa 9501 (coded) | Missing | [C] no palette entry | — |
+| EnemyGenerator 6012 (coded; not in palette) | Done | [C] loads from levels | `game/objects/EnemyGenerator.h` |
+| Pre-1.0 coloured objects, MiniGame1 picture | Missing | [C] MiniGame shell unreachable; see 7.13 | — |
+| `GameStateMiniGame` (line-up mini game, 7.13) | Missing | [C] shell only in demo; nothing creates it | — |
+| `GameStateSelfSpeech` | Partial | [C] only reachable via GameStateTest; Revival speech exists | `game/objects/SpeechPoint.h` |
+| `GameStateShowcase` (2019 online showcase) | Dropped-on-purpose | [C] online only; demo has no class | — |
+| Costume #153 "Shaun the Sheep" (random roll always skips) | Missing [U] | [C] check costume table | `game/player/Costume.cpp` |
+| NyleLuigi (costume 6, only small sprites) | Partial | [C] | `game/player/Character.h:10` |
+| Peach frog / tanooki sprites | Partial | [C] Mario sheets used | `game/player/Costume.cpp` |
+| Boomerang item 2042 | Done | [C] BoomerangFlower | `game/objects/Item.cpp:34` |
+| Bubble item 2052 (sprites for all four characters) | Partial | [C] BubbleFlower | `game/player/PowerUp.h:15` |
+| HP mode (hearts, GameStateLoseHP) | Done | [C] | `game/player/HealthPoint.h` |
+| Challenge mode (states, profile keys, Challenge music) | Partial | [C] `game/screens/Challenge.cpp`; leaderboard missing | `game/screens/Challenge.cpp` |
+| Overworld map (art only in originals) | Partial | [C] Revival adds its own world map | `game/states/WorldMapScreen.cpp` |
+| Sonic style (character moves, no folder) | Missing | [C] Sonic has 1 hit (name only) | — |
+| GOOBERTOWN style (8.0 theme) | Missing | [C] 0 hits | — |
+| SML, MarioBros styles (no folder in any package) | Missing | [C] Mario Bros theme 7.27 also missing | — |
+| Theme names SMBLL "Dream", YoshiIsland "Mountain" | Missing | [C] no folder in packages | — |
+| Demo cut online layer (online stages, profile, avatar painter, auto-updater) | Dropped-on-purpose | [C] see section 7 | — |
+| Editor-only groups "Alpha testing", "Developer only" | Dropped-on-purpose | [C] contents not listed | — |
+| Debug switches (`-19820315` etc.), Shift+F1 signature | Dropped-on-purpose | [C] developer paths, not player content | — |
+
+## 11. neoarc version history (https://neoarc.github.io/wiki/sfmb_version_history/, read-only, fetched 2026-12-01)
+
+Source: one read-only fetch of the page; it runs through 9.7 and reads complete. Entries with no feature bullets are omitted. Status is about what a player meets in Revival.
+
+| Version / feature | Status | Evidence | Revival file |
+|---|---|---|---|
+| 2.0 Custom Game Theme system | Done | [C] themes | `engine/assets/Theme.cpp` |
+| 3.0 Stage World stage sharing | Partial | [C] mock service only | `game/levels/OnlineStageService.cpp` |
+| 3.2 Far-background | Done | [C] | `game/render/Backdrop.cpp` |
+| 3.2.0.610 Show death marks | Missing | [I] no code found | — |
+| 3.3 In-game updater | Partial | [C] update screen; server offline | `game/states/UpdateScreen.cpp` |
+| 3.4 Login and auth | Partial | [C] mock | `game/levels/ServerList.cpp` |
+| 3.5 Search in StageWorld | Done | [C] search | `game/states/LevelsHub.cpp` |
+| 3.6 Raccoon, Weird, Propeller | Partial | [C] Weird partial (AUDIT); Raccoon and Propeller Done | `game/player/PowerUp.cpp` |
+| 3.7 Helmet | Done | [C] | `game/objects/Vehicles.h` |
+| 4.0 Enemies carry items | Partial [U] | [I] | `game/objects/Enemy.cpp` |
+| 4.1 StageWorld UI button | Done | [C] | `game/states/MenuScreens.cpp` |
+| 4.2 New physics engine | Done | [C] | `game/objects/Physics.h` |
+| 4.2 Moderator's rating | Dropped-on-purpose | [C] online moderation | — |
+| 4.2 Bob-omb sliding | Partial [U] | [I] | `game/objects/Bobomb.h` |
+| 4.6 Direct play without relaunch; draw enemies by drag | Partial [U] | [I] | `game/editor/Editor.cpp` |
+| 4.7 Gamepad (DirectInput) | Done | [C] SDL gamepad | `engine/platform/GamePad.h` |
+| 4.7 Tooltips on UI | Partial | [I] | `engine/ui/UiKit.h` |
+| 4.7 Galoomba, Boo Buddies, Ignited Bob-omb, Stretch, Burner, Skewer, Bumper | Partial | Galoomba and Skewer and Bumper Done; Boo Buddies Missing; Ignited Bob-omb Missing (3047); Stretch and Burner Partial | `game/objects/ExtendedEnemies.h` |
+| 4.8 ThemeSetting manager | Partial | [C] view and remove only | `game/editor/EditorTheme.cpp` |
+| 4.9 AbilityFlag icon in stage intro | Partial | [I] | `game/states/MenuScreens.h:573` |
+| 4.9 Object shadow config | Missing | [C] ObjectShadow not in GameConfig | `game/states/GameConfig.cpp` |
+| 4.10 StageClear and GameOver UI | Partial | [C] clear screen missing (F56) | `game/states/MenuScreens.cpp:1690` |
+| 4.10 Pink coin HUD (over 6) | Missing [U] | [I] | `game/ui/Hud.cpp` |
+| 4.10 PSwitch timer in editor | Partial | [I] | `game/editor/Editor.cpp` |
+| 4.10 ResetDoor | Partial [U] | [I] | `game/states/LevelViewerDoors.cpp` |
+| 4.10 IceBlock | Done | [C] ice tile 120 | `game/states/LevelViewer.cpp:2536` |
+| 4.11 CharacterSelection | Done | [C] four-character select | `game/player/Character.h` |
+| 4.11 Luigi, Toad, CostumeCharacter | Partial | [C] Mario physics for Luigi and Toad | `game/player/Costume.cpp` |
+| 4.12 Caching StageWorld | Partial [U] | [I] | `game/levels/StageService.cpp` |
+| 4.13 Click to toggle property | Partial [U] | [I] | `game/editor/Editor.cpp` |
+| 4.15 PSwitchDoor | Done | [C] | `game/objects/Door.h:20` |
+| 4.15 FireClownCar | Missing | [C] IsFireClownCar not built | `game/objects/Vehicles.h` |
+| 4.15 Vine Head | Partial [U] | [I] | `game/objects/GrowingVine.h` |
+| 4.15 PaintBucket (editor fill) | Done | [C] Fill tool | `game/editor/Editor.cpp:55` |
+| 4.15 Undo and redo | Done | [C] | `game/editor/Editor.cpp:625-626` |
+| 4.15 AirShip autoscroll background | Missing [U] | [I] | — |
+| 4.15 Image UI for GAME OVER, TIME UP, STAGE, CLEAR, HURRY UP | Partial | [C] GAME OVER and TIME UP drawn; HURRY UP Partial | `game/states/MenuScreens.cpp:1690` |
+| 4.15 Extra time from Baby Yoshi | Missing | [C] 0 hits | — |
+| 5.0 Named animation | Done | [C] Sprite v2 | `engine/assets/Sprite.cpp` |
+| 5.0 GroundPound and AirSpin | Partial | [I] animation names only (`PlayerAnim.h:60`) | `game/player/PlayerAnim.h` |
+| 5.1 PNG support | Done | [C] | `engine/render/TextureCache.cpp` |
+| 5.2 Discord rich presence | Missing | [C] 0 hits | — |
+| 5.3 Profile menu (country) | Done | [C] local profile | `game/profile/Profile.cpp` |
+| 5.4 Discord login | Missing | [C] 0 hits; Discord tab replaces it if built | — |
+| 5.5 Separated servers | Partial | [C] server list | `game/levels/ServerList.cpp` |
+| 5.6 Joypad config | Done | [C] | `engine/platform/GamePad.h` |
+| 5.7 Cache server integration | Dropped-on-purpose | [I] online only | — |
+| 5.8 Ice / Cloud flower, Penguin suit | Done | [C] | `game/player/PowerUp.cpp` |
+| 5.9 Security (NaPP) | Dropped-on-purpose | anti-tamper | — |
+| 5.10 New pause menu | Done | [C] | `game/states/MenuScreens.h:296` |
+| 5.11 New stage filters | Partial | [C] sorts only | `game/levels/StageService.cpp` |
+| 5.12 Performance (mem-pool) | Dropped-on-purpose [I] | engine internal | — |
+| 5.13 Custom BGM | Partial | [I] music library | `game/editor/MusicPicker.cpp` |
+| 5.14 PixelArt object | Done | [C] | `game/objects/PixelArt.h` |
+| 5.15 Light engine | Missing | [C] Missing #18 | — |
+| 5.16 On/off block | Partial | [C] | `game/states/LevelViewerOnOff.cpp` |
+| 5.17 DirectX HD | Dropped-on-purpose | SDL2 renderer | — |
+| 5.18 Tags | Partial | [C] tag picker | `game/editor/MusicPicker.cpp:143` |
+| 5.19 Stage list cache | Partial [U] | [I] | `game/levels/StageService.cpp` |
+| 5.20 Flip block | Partial | [C] `LevelViewerBlockTiles.cpp:30` | `game/states/LevelViewerBlockTiles.cpp` |
+| 5.20 Big coins | Done | [C] 2039/2038 | `game/objects/Item.cpp:39-40` |
+| 5.20 NSMB-Wii style | Partial [U] | [I] style packs | `engine/assets/StyleCatalog.cpp` |
+| 5.21 Updater improvement | Partial | [I] | `game/states/UpdateScreen.cpp` |
+| 5.22 Avatar painter | Done | [C] profile avatar painter | `game/profile/Profile.cpp` |
+| 5.23 Extended enemy sprite | Partial [U] | [I] | `game/objects/CustomEnemy.h` |
+| 5.24 DirectInput handling | Done | [C] SDL input | `engine/platform/GamePad.h` |
+| 6.0 New MapEditor UI (ribbon) | Partial | [C] 25 of 37 ribbon commands | `game/editor/Editor.cpp:612-653` |
+| 6.0 Multi-selection | Partial [U] | [I] | `game/editor/Editor.cpp` |
+| 6.1 Speech point | Done | [C] | `game/objects/SpeechPoint.cpp` |
+| 6.2 HP system | Done | [C] | `game/player/HealthPoint.h` |
+| 6.3 Theme setting improvements | Partial | [C] ThemeSettings read-only editor | `game/editor/EditorTheme.cpp` |
+| 7.0 Network code rework | Partial | [C] mock | `game/levels/OnlineStageService.cpp` |
+| 7.1 PixelArtX (8 count limit, 32 colours, scale 1-4) | Partial | [C] F30 | `game/editor/PixelArtEditor.h` |
+| 7.1 Do-nothing behaviour option | Partial [U] | [I] | `game/objects/PixelArt.h` |
+| 7.2 Liquid drawable, LavaSink, Podoboo movement | Done | [C] AUDIT | `game/states/LevelViewer.cpp:317` |
+| 7.3 Shop and inventory | Missing | [C] AUDIT | — |
+| 7.4 Avatar extended | Missing | [C] | — |
+| 7.5 Sideways and upside-down plants | Missing [U] | [I] | — |
+| 7.5 Semi-solids with custom height | Partial [U] | [I] | `game/objects/Platforms.h` |
+| 7.5 IceBro(s) | Done | [C] | `game/objects/IceBrothers.h` |
+| 7.5 Spinning waffle | Missing | [C] 0 hits | — |
+| 7.5 Ball and chain | Done | [C] | `game/objects/BallNChain.cpp` |
+| 7.5 Boomerang Mario | Partial | [C] 3 hits | `game/player/PowerUp.h` |
+| 7.5 Liquid layers, SubStage door | Done | [C] | `game/states/LevelViewerStages.cpp` |
+| 7.6 BGM Area | Done | [C] | `game/objects/BgmArea.cpp` |
+| 7.6 Poison and Rotten Mushroom, Rotten + Wing | Done | [C] Poison/Rotten items; Rotten + Wing Partial | `game/objects/Item.cpp:35-36` |
+| 7.6 Magic Ball (pending) | Partial [U] | [I] Magic Orb exists | `game/objects/GizmosBatch4.h:171` |
+| 7.6 Angry Sun (pending) | Missing | [C] item 0 | — |
+| 7.7 Challenge Mode | Partial | [C] screen exists; leaderboard missing | `game/screens/Challenge.cpp` |
+| 7.8 Aspect ratio, borderless, fullscreen | Done | [C] keys | `game/states/GameConfig.cpp` |
+| 7.8 Sprite load mode, WindowPlacement | Missing | [C] | — |
+| 7.9 Environments: Thunderstorm, Silhouette | Missing | [C] Missing #18 | — |
+| 7.10 Camera improvement, camera boundary | Done | [C] | `game/states/StageCamera.h` |
+| 7.11 PixelArt NPC | Missing | [C] 0 hits | — |
+| 7.12 Quick resize (anchor, resize many objects) | Missing | [C] 0 hits | — |
+| 7.13 Mini game (line-up) | Missing | [C] section 10 | — |
+| 7.14 Memory handling | Dropped-on-purpose | engine internal | — |
+| 7.15 Alternative menu BGM | Missing | [C] 0 hits | — |
+| 7.16 Joypad improvement | Done | [C] | `engine/platform/GamePad.h` |
+| 7.17 Banzai Bill and Blaster | Partial | [C] Revival-only, no original class (parity_beta5) | `game/objects/GizmosBatch4.h:137-142` |
+| 7.18 Super Jump (ability flag) | Missing | [C] 0 hits | — |
+| 7.19 Bill Blaster and Bullet Bill improvements | Partial | [C] | `game/objects/BillBlaster.h` |
+| 7.20 Coloured variants (pipe, Blue/Red/Yellow Yoshi, blue lift, Yellow and Red POW) | Partial | [C] POW colours partial; Yoshi colours no art; blue lift partial | `game/objects/PowBlock.h` |
+| 7.21 Live Text Editor | Partial | [C] F40 | `game/editor/Editor.cpp:1260` |
+| 7.22 Multiple key and joypad bindings, playtest button | Partial [U] | [I] | `game/states/GameConfig.cpp` |
+| 7.23 Death block | Partial | [C] instant death; safe block Missing | `game/states/LevelViewerBlockTiles.cpp:81` |
+| 7.24 Chargin' Chuck | Partial | [C] parity_beta5 E4 | `game/objects/ExtendedEnemies.h:740` |
+| 7.25 Boundary warp | Done | [C] | `game/objects/WarpZone.h:51` |
+| 7.26 Stage Intro V4 | Partial [U] | [I] intro card exists | `game/states/MenuScreens.h:573` |
+| 7.27 Mega Mario | Missing | [C] 0 hits | — |
+| 7.27 WarioLand update | Partial | [C] WL2 styles partial | `engine/assets/StyleCatalog.cpp` |
+| 7.27 Mario Bros theme | Missing | [C] no folder | — |
+| 7.28 Engine internal (remove raw pointers) | Dropped-on-purpose | engine internal | — |
+| 7.29 Marimba blocks | Done | [C] | `game/states/LevelViewerNotes.cpp:43` |
+| 7.29 Pokey | Partial | [C] parity_beta5 E6 | `game/objects/ExtendedEnemies.h:838` |
+| 7.29 Heavy Bros | Partial | [C] tick and draw only for two | `game/objects/HeavyBrothers.h` |
+| 7.30 Protected StagePack | Partial [U] | [I] | `game/states/LevelViewer.h:91` |
+| 7.30 Sonic theme | Missing | [C] see section 10 | — |
+| 7.31 MusicBlock | Done | [C] | `game/states/LevelViewerNotes.cpp:43` |
+| 7.31 NPC voice | Missing | [C] F7 | — |
+| 7.32 Magnet | Done | [C] Revival object (no original class) | `game/objects/GizmosBatch4.h:281` |
+| 8.0 CustomEnemy | Partial | [C] walker only | `game/objects/CustomEnemy.h` |
+| 8.0 PixelArt token system | Partial | [C] 256-token budget missing (F30) | `game/editor/PixelArtEditor.h` |
+| 8.0 Custom scroll | Done | [C] AutoScroll 13 | `game/states/StageCamera.h:51-73` |
+| 8.0 GOOBERTOWN theme | Missing | [C] 0 hits | — |
+| 8.1 Physics improvements | Partial [U] | [I] | `game/objects/Physics.h` |
+| 8.2 Eerie | Partial | [C] parity_beta5 E5 | `game/objects/CustomEnemy.h:104` |
+| 8.2 JumpingPiranhaPlant | Partial | [C] launch confirmed, gravity guessed | `game/objects/ExtendedEnemies.h:915` |
+| 8.2 FlagPole barrier | Done | [C] F35 | `game/states/LevelViewer.cpp:1253` |
+| 8.2 Breakable Crate | Partial | [C] stand-in | `game/objects/GizmosBatch4.h:290` |
+| 8.2 Bubble power-up | Partial | [C] | `game/player/PowerUp.h:15` |
+| 8.2 Peach | Partial | [C] | `game/player/Costume.cpp` |
+| 8.2 Toad buff | Partial | [C] | `game/player/Costume.cpp` |
+| 8.3 Performance improvement | Partial [U] | [I] | — |
+| 9.0 GameTheme separation (core and default theme updated separately) | Missing | [C] no separation | — |
+| 9.0 GameTheme Gallery, re-download removed themes | Partial | [C] RoadmapHub gallery; re-download missing | `game/states/RoadmapHub.cpp` |
+| 9.1 Tile customisation (PixelArtBlock, CustomBlock) | Missing | [C] F39 | — |
+| 9.2 Movable background objects | Missing | [C] 1 name hit only | `game/render/Backdrop.cpp` |
+| 9.3 CustomEnemy SFX | Partial [U] | [I] | `game/objects/CustomEnemy.h` |
+| 9.4 SuperBall, TurnAround, BG IsFront | Missing | [C] 0 hits | — |
+| 9.5 New PixelArt Editor (zoom, pan, region, clipboard) | Partial | [C] 16-colour basic editor | `game/editor/PixelArtEditor.cpp` |
+| 9.6 Slopes | Done | [C] 768-772 | `game/physics/TileCollision.cpp:6` |
+| 9.6 Wiggler redeveloped for slopes | Partial [U] | [I] | `game/objects/Bosses.h:9` |
+| 9.7 Sidestepper enemy | Missing | [C] only a costume name (`Costume.cpp:38`) | — |
+| 9.7 Optional front-facing sprite when entering pipes | Missing | [C] | — |
+| 9.7 Run button acts as back in menus | Partial [U] | [I] | `game/states/MenuScreens.cpp` |
+| 9.7 Blue lifts not triggered by projectiles | Partial [U] | [I] | `game/objects/Lift.h` |
+| 9.7 CustomEnemy OnSlide, SpriteEditor SD from HD and ping-pong | Missing | [C] | — |
+
 ## Counts
 
-Counted from the status column of the tables above (159 rows). Replaced = online only, where our server or Discord tab takes the 7.8 feature's place.
+Counted from the status column of the tables above (432 rows across sections 1-11). Replaced = online only, where our server or Discord tab takes the 7.8 feature's place. Section 8 F-items are the 57 devlog rows; QUEUE 2d says the 43 open ones are all 1.0.
 
 | Section | Done | Partial | Missing | Dropped-on-purpose | Replaced |
 |---|---|---|---|---|---|
@@ -242,9 +542,13 @@ Counted from the status column of the tables above (159 rows). Replaced = online
 | 2. Power-ups and forms | 8 | 12 | 2 | 1 | 0 |
 | 3. Styles, themes, music | 5 | 7 | 6 | 0 | 0 |
 | 4. Level format | 11 | 2 | 10 | 0 | 0 |
-| 5. Editor (dialog and ribbon summary rows) | 3 | 10 | 10 | 0 | 0 |
+| 5. Editor (summary rows) | 3 | 10 | 10 | 0 | 0 |
 | 6. Game flow | 9 | 5 | 3 | 4 | 0 |
 | 7. Online | 1 | 4 | 2 | 3 | 2 |
-| **Total** | **52** | **59** | **38** | **8** | **2** |
+| 8. Changelog gaps (F1-F57) | 14 | 27 | 15 | 1 | 0 |
+| 9. neoarc wiki notes | 3 | 9 | 5 | 1 | 0 |
+| 10. Hidden and named-but-uncoded content | 4 | 9 | 31 | 6 | 0 |
+| 11. neoarc version history | 40 | 68 | 33 | 7 | 0 |
+| **Total** | **113** | **172** | **122** | **23** | **2** |
 
 Rows marked [U] (unverified: no run, no per-theme check) are counted under their stated status. Counts are a first pass from this document, not an audit line by line.
