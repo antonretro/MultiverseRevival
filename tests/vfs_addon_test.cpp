@@ -115,8 +115,7 @@ int main() {
         for (const vfs::Entry& e : big) sizes = sizes && e.size == 3;
         CHECK(sizes, "4000 entries listed once, each with the add-on's size");
         CHECK(text(dir / "Big/f3999.txt") == "add", "the last replaced file reads from the add-on");
-        std::printf("4000 replacements: %.0f ms
-", ms);
+        std::printf("4000 replacements: %.0f ms\n", ms);
     }
     CHECK(!vfs::mount(dir / "other" / "MultiverseRevival.Other.pak", dir / "other"), "a pack with another base is refused");
     CHECK(vfs::addonCount() == 3, "one add-on plus the two big test packs");
