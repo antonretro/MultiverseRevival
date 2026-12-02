@@ -18,16 +18,16 @@ Compared against: Demo 2.1 (`recovery/export/MarioDemo21`), v7.8 (`recovery/expo
 2. **Lift types 10-14 stand still** (5 of 15). Editor names them "Fall (after once)", "D->U", "R->L", "U->D", "L->R". [C] `Editor.cpp:76-79`, `Lift.h` default branch.
 3. **`BackgroundTheme` level key is never read.** About 85 v5.22, 80 v7.8, 1 demo level set it. Effect in play still unknown. [C] `LevelViewer.cpp:1574` reads only `BackgroundColor`.
 4. **[DONE, ship 61, objects-b4 36cc560] Cannon: Chance / FireType / Ignited.** Were already handled (row was stale). Default Chance fixed to 30 (v5.22 ctor). `Ignited` is not a Cannon key in v5.22 (only the v7.8 3047 shot uses it). [C] `LevelViewerBatch3.cpp:257`.
-5. **[DONE for Range and the GenerateType table, objects-b4 36cc560] Object Generator.** Remaining targets 2018 / 2021 / 3008 / 3021 / 6020 / 8002 are in the next batch. Range built: only `Range 1` rides the camera + 128 px and stops at the stage end [C]. The real gap was the GenerateType table (27 entries vs our 7), so most shipped generators spawned nothing; fixed for coins and most enemies. Still not spawnable: 2018, 2021, 3008, 3021, 6020, 8002. [C] `LevelViewerBatch3.cpp:218-230`.
+5. **[DONE, objects-b5 08743a1] Object Generator.** Range and the GenerateType table were done in objects-b4 36cc560; every GenerateType target now spawns, including 2018 / 2021 / 3008 / 3021 / 6020 / 8002.
 6. **[not used by any level (draw keys only)] Conveyor Belt Design.** Draw-time key; values not in the decomp; used by 0 of 479 decoded shipped levels. [C] `LevelViewerBatch3.cpp:254`.
-7. **Yoshi (23 levels):** mounted Yoshi does not raise Mario; colours have no art and no original colour abilities; the Yoshi egg never hatches Yoshi (`LevelViewerFinal.cpp:45-56`); Fire Mario fires and the tongue on one press. Mount trigger and tongue length are guesses. [C] `docs/parity_beta5.md` section 2.
+7. **[Yoshi egg hatch DONE, objects-b5 08743a1: hatches into a green Yoshi, FUN_0048c4d0(x, y, 0x1f41)] Yoshi (23 levels):** mounted Yoshi does not raise Mario; colours have no art and no original colour abilities; Fire Mario fires and the tongue on one press. Mount trigger and tongue length are guesses. [C] `docs/parity_beta5.md` section 2.
 8. **Enemy fidelity:** Bowser Jr. (11 levels), Boo (10), Boom Boom (8), Goombrat (8), Monty Mole (7), Magikoopa (7) still carry guessed numbers. Rex, Eerie and Rugby Ball cannot be checked with the current decomp. [C] `docs/parity_beta5.md` section 3.
 9. **Goomba Shoe (10 levels):** riding rules are guesses; `ShoeType`, `Winged`, `PowerUp` keys ignored. [C] `LevelViewerBatch3.cpp:171-186`.
-10. **Luigi and Toad play like Mario.** Luigi slides about 3x longer (decel 0.025 vs 0.075) and jumps about 15 px higher (-4.5); Toad walks 1.75 (Revival 1.5), runs 3.15 / 3.75, jumps -3.5, hitbox 24 (duck) vs 31. [C] `docs/parity_beta5.md` section 1.
-11. **Donut, flip, ice, P, on/off blocks are solid only.** `DonutLiftState` and `FlipBlockState` are declared but unused. [C] `TileCollision.cpp:15-17`, `docs/AUDIT.md:30`.
+10. **[DONE per contact-fixes: Physics.h PhysicalProperties::forCharacter, set at LevelViewer.cpp:1765; not re-verified here] Luigi and Toad play like Mario.** Was: Luigi slides about 3x longer (decel 0.025 vs 0.075) and jumps about 15 px higher (-4.5); Toad walks 1.75 (Revival 1.5), runs 3.15 / 3.75, jumps -3.5, hitbox 24 (duck) vs 31. [C] `docs/parity_beta5.md` section 1.
+11. **[DONE per contact-fixes: DonutLiftState and FlipBlockState used in LevelViewerBlockTiles.cpp; not re-verified here] Donut, flip, ice, P, on/off blocks** were solid only. [C] `TileCollision.cpp:15-17`, `docs/AUDIT.md:30`.
 12. **[not used by any level (draw keys only)] Burner Action and Bullet.** Draw-time keys; values not in the decomp; used by 0 of 479 decoded shipped levels. [C] `GizmosBatch4.h:39-44`.
 13. **Level `EntranceType`** not read (8-9 levels per set). **Sky stages** (`SkyStageName`, sky enter, sky intro) not built (about 5 levels per set). [C] `docs/parity_beta5.md` section 5.
-14. **`HideHUD` and `InitialLifeCount` are editable but never read** by `LevelViewer` (`lives_` is hard-coded to 3). [C] `Editor.cpp:1162-1163`, F12/F13 in section 6.
+14. **[DONE per contact-fixes: read at LevelViewer.cpp:146-154; not re-verified here] `HideHUD` and `InitialLifeCount`** were editable but never read by `LevelViewer` (`lives_` was hard-coded to 3). [C] `Editor.cpp:1162-1163`, F12/F13 in section 6.
 15. **Ability flags picker (F36) and per-stage Playable Characters picker (F37)** not built; only bit `0x1000` is checked. [C] `LevelViewerObjects.cpp:70`.
 16. **Config v2 options** missing: Lower FrameRate, Rough movement, Limit Sprite count, LightEngine quality, Screen shake strength, Show realtime timer, Language code. [C] `GameConfig.cpp` keys list.
 17. **Safe Block 138** (enemy-only instant-kill) is solid only. [C] `LevelViewer` / `TileCollision.cpp:16`.
@@ -62,13 +62,13 @@ Compared against: Demo 2.1 (`recovery/export/MarioDemo21`), v7.8 (`recovery/expo
 | Cannon 6024 | Done (Chance default 30; objects-b4 36cc560, ship 61) | [C] Missing #4 (contact-fixes, claude/objects-b4) | `game/states/LevelViewerBatch3.cpp:257` |
 | Conveyor Belt 6030 | not used by any level (draw keys only) | [C] Missing #6 (contact-fixes) | `LevelViewerBatch3.cpp:254` |
 | Burner 6033 | not used by any level (draw keys only) | [C] Missing #12 (contact-fixes) | `GizmosBatch4.h:39-44` |
-| Object Generator 6035 | Done for Range and GenerateType (objects-b4); 6 targets in next batch | [C] Missing #5 (contact-fixes, claude/objects-b4) | `LevelViewerBatch3.cpp:218` |
+| Object Generator 6035 | Done (Range, GenerateType; all targets spawn, objects-b5 08743a1) | [C] Missing #5 (contact-fixes, claude/objects-b4) | `LevelViewerBatch3.cpp:218` |
 | Enemy Generator 6012 | Done (loads from levels) | [C] not in palette of either original build | `game/objects/EnemyGenerator.h` |
 | NPC 6032 | Done | [C] 40 / 40 / 20 levels | `game/states/LevelViewerBatch3.cpp` |
 | Message / Speech / NPC talk states | Done | [C] GameStateSpeech, NPC (parity_demo21 section A) | `game/objects/SpeechPoint.cpp` |
 | Solid, semi-solid, island, mushroom island, river bridge, wall, boss bridge | Done | [C] AUDIT | `game/states/LevelViewerPlatforms.cpp`, `LevelViewerBatch2.cpp` |
 | Slopes 768-772 (Revival) | Done | [C] AUDIT | `game/physics/TileCollision.cpp:6` |
-| Donut 64, flip 152, ice 120, P 80/81, on/off 176/178/183 | Partial | [C] Missing #11 | `TileCollision.cpp:15-17` |
+| Donut 64, flip 152, ice 120, P 80/81, on/off 176/178/183 | Done per contact-fixes (not re-verified) | [C] Missing #11 | `TileCollision.cpp:15-17` |
 | Spike 66 | Done | [C] hurts on contact (guess on Shoe immunity) | `LevelViewerBlockTiles.cpp:81-86` |
 | Death 136, Safe 138 | Partial | [C] Missing #17 | `LevelViewerBlockTiles.cpp:81` |
 | Goal Box, Goal Post, Magic Orb axe, Princess, flagpole, castle | Done | [C] AUDIT goals line | `LevelViewerBatch2.cpp`, `LevelViewer.cpp:921` |
@@ -89,14 +89,14 @@ Compared against: Demo 2.1 (`recovery/export/MarioDemo21`), v7.8 (`recovery/expo
 | Turtle Shell (ride) | Partial | [I] | `game/player/PowerUp.h:13` |
 | Power-up allow lists per style and character | Done | [C] `StyleRules::supportsPowerUp` | `game/states/StyleRules.cpp` |
 | Mario | Done | [C] physics values match (parity_beta5 section 1) | `game/objects/Physics.h` |
-| Luigi (slide, jump, flutter) | Partial | [C] Missing #10; flutter only in SMB2, not built (low impact) | `game/player/Costume.cpp:15` |
-| Toad (walk, run, jump, hitbox, jump-same-height in WL2) | Partial | [C] Missing #10 | `game/player/Costume.cpp:15` |
+| Luigi (slide, jump, flutter) | Done per contact-fixes (forCharacter, not re-verified); flutter not built | [C] Missing #10; flutter only in SMB2, not built (low impact) | `game/player/Costume.cpp:15` |
+| Toad (walk, run, jump, hitbox, jump-same-height in WL2) | Done per contact-fixes (not re-verified) | [C] Missing #10 | `game/player/Costume.cpp:15` |
 | Peach (demo factory = Mario numbers; float unknown) | Partial | [C] parity_beta5 section 1 | `game/player/Costume.cpp` |
 | Peach sprites (v5.22 has none; demo only) | Partial | [C] Mario sheets used | `game/player/Character.h` |
 | Wario, Yoshi as playable | Dropped-on-purpose | [C] not original playable characters; Revival roadmap characters | `game/states/RoadmapHub.cpp` |
 | Yoshi mount (23 levels) | Partial | [C] Missing #7 | `game/states/LevelViewerBatch3.cpp:332-368` |
 | Yoshi colours (4) | Partial | [C] no original colour abilities; no tint art | `LevelViewerBatch3.cpp:1336-1341` |
-| Yoshi egg hatch | Missing | [C] Missing #7 | `game/states/LevelViewerFinal.cpp:45-56` |
+| Yoshi egg hatch | Done (objects-b5 08743a1, green Yoshi) | [C] Missing #7 | `game/states/LevelViewerFinal.cpp:45-56` |
 | Goomba Shoe (riding rules) | Partial | [C] Missing #9 | `LevelViewerBatch3.cpp:447-486` |
 | Clown Car | Partial | [C] fire variant (`IsFireClownCar`) not built | `LevelViewerBatch3.cpp:486-516` |
 | Lakitu's Cloud | Done | [C] movement numbers from Revival, not decomp | `game/objects/Lakitu.h:51-66` |
@@ -143,7 +143,7 @@ Compared against: Demo 2.1 (`recovery/export/MarioDemo21`), v7.8 (`recovery/expo
 | `InitialX` / `InitialY` (7.8, 2 levels) | Missing | [C] parity_beta5 section 5 | — |
 | `InitialShape` (7.8 `GameStateShapeChange`) | Missing | [C] no shipped level sets a real shape | — |
 | `EntranceType` | Missing | [C] Missing #13 | — |
-| `HideHUD`, `InitialLifeCount` | Missing | [C] Missing #14 | `game/editor/Editor.cpp:1162-1163` |
+| `HideHUD`, `InitialLifeCount` | Done per contact-fixes (LevelViewer.cpp:146-154) | [C] Missing #14 | `game/editor/Editor.cpp:1162-1163` |
 | `RestartBGMMethod` | Missing | [C] Missing (F14) | — |
 | `AbilityFlag` bit 0x1000 (HP mode) | Done | [C] read | `LevelViewerObjects.cpp:70` |
 | `AbilityFlag` full picker (shell carry, spin jump, wall jump, etc.) | Missing | [C] F36 | — |
