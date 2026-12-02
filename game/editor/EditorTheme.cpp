@@ -25,6 +25,9 @@
 #include "engine/render/RenderTarget.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
+#include "engine/assets/StyleCatalog.h"
+#include "engine/assets/Theme.h"
+#include <map>
 
 namespace mvr {
 
@@ -146,6 +149,23 @@ const char* styleFullName(const std::string& code) {
     for (const auto& [c, n] : kNames)
         if (code == c) return n;
     return "";
+}
+// A style marked experimental (ThemeSettings "MvrExperimental": true, ours; Anthony 2026-12-01: Wonder and SM64 are
+// experimental, worked on after 1.0): the picker shows an "Experimental" chip on its row. Read once per style.
+bool styleExperimental(const StyleCatalog& catalog, const std::string& style) {
+    static std::map<std::string, bool> cache;
+    if (auto it = cache.find(style); it != cache.end()) return it->second;
+    bool on = false;
+    for (const std::filesystem::path& dir : StyleCatalog::styleFolders(catalog.dataDirs(), style)) {
+        ThemeSettings settings;
+        settings.load(dir.string());
+        const nlohmann::json& j = settings.raw();
+        if (auto it = j.is_object() ? j.find("MvrExperimental") : j.end(); j.is_object() && it != j.end()) {
+            on = it->is_boolean() && it->get<bool>();
+            break;
+        }
+    }
+    return cache[style] = on;
 }
 std::string key(const std::string& style, const std::string& theme) { return style + "|" + theme; }
 // The kit header (modern): search field, Grid / List switch, close.
@@ -899,6 +919,12 @@ void Editor::drawThemeKit() {
         const kit::Argb dim = f && !themeGrid_ ? kit::withAlpha(K.accentText, 0.8f) : K.textDim;
         const float tx = pic.x + iconW + 5;
         const char* full = styleFullName(st);
+        if (styleExperimental(viewer_.catalog(), st)) {  // the "Experimental" chip, right of the code
+            const char* chip = "Experimental";
+            const float cw = kit::textW(chip, kTiny, kit::Weight::Bold) + 6, cx = row.x + row.w - cw - 3;
+            kit::roundFill(r_, {cx, y + 2.5f, cw, 8.5f}, 4, kit::withAlpha(K.accent, f && !themeGrid_ ? 0.35f : 0.85f));
+            kit::text(r_, chip, cx + 3, y + 3.0f, kTiny, K.accentText, kit::Align::Left, kit::Weight::Bold);
+        }
         if (full[0]) {
             kit::text(r_, st, tx, y + 2.5f, kTxt, on, kit::Align::Left, kit::Weight::Bold);
             kit::text(r_, kit::fit(full, kTiny, row.x + row.w - tx - 3), tx, y + 11.5f, kTiny, dim);
