@@ -136,7 +136,8 @@ private:
 class ChangelogScreen : public MenuScreenBase {
 public:
     enum class Mode { Welcome, WhatsNew, History };
-    enum class Action { None, Done };
+    // Language: the welcome's language button / Left / Right / L / R switched the UI language (lang::current()); the caller saves it.
+    enum class Action { None, Done, Language };
     static constexpr int kWinX = 12, kWinY = 10, kVisible = 15, kPitch = 11;
     void open(Mode mode, const std::string& version, const std::vector<changelog::Entry>& entries);
     Action update(const UiInput& in);
@@ -164,7 +165,7 @@ private:
     std::vector<bool> heading_;
     size_t intro_ = 0;  // the welcome's own lines before the version entries
     mutable float target_ = 0;
-    int frame_ = 0, pendingWheel_ = 0;
+    int frame_ = 0, pendingWheel_ = 0, pendingLang_ = 0;
     bool pendingDone_ = false, dragBar_ = false;
     mutable pane::Chrome chrome_;
     mutable anim::SpringValue pos_;
@@ -173,7 +174,7 @@ private:
     mutable bool laidPixel_ = false;
     struct Hits {
         bool valid = false;
-        kit::FRect win, view, track, done;
+        kit::FRect win, view, track, done, lang;  // lang: the welcome's language button
     };
     mutable Hits hits_;
     mutable float px_ = -1, py_ = -1;
