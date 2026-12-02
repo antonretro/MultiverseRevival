@@ -95,7 +95,12 @@ bool LevelViewer::computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
         it.setType(type);
         const int fi = type == 2800 ? costume::kMysteryItemFrame : it.frame(0);
         const SpriteSheet* sheet = objectSheet("Item");
-        return sheet && frameOf(sheet, themedTexture("Item", sheet), fi);
+        if (sheet && frameOf(sheet, themedTexture("Item", sheet), fi)) return true;
+        // A frame the style's sheet lacks (NSMBWii's Poison Mushroom 74): the same sheet play draws it from (sheetWithFrame:
+        // the sibling HD styles, then the shared sheets), so the palette icon matches the level.
+        const SpriteSheet* wsh = nullptr;
+        SDL_Texture* wtex = nullptr;
+        return sheetWithFrame("Item", fi, wsh, wtex) && frameOf(wsh, wtex, fi);
     }
     if (type == 9500) {  // Pumpkin Head helmet: Helmet.sprite frame 8 (HelmetPumpkin::vfunction238 @005b2120 [C]); most
         // styles' Helmet sheets stop at frame 7, so the shared sheet's frame is used (sheetWithFrame)

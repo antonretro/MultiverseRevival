@@ -2457,6 +2457,25 @@ void LevelViewer::drawSlopeSpill(int slopeIdx, int x, int y) {
     drawTexture(renderer_, ov, &s, &d);
 }
 
+bool LevelViewer::drawDerivedMarimba(int id, const SDL_Rect& dst) {
+    if (id != 256 || !textures_ || theme_.tileImage.empty()) return false;
+    static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
+    const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
+    if (std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) == std::end(kHd)) return false;
+    if (!textures_->tileHasArt(theme_.tileImage, 168)) return false;
+    SDL_Texture* sheet = textures_->get(theme_.tileImage);
+    if (!sheet) return false;
+    // Anthony, ship 67: "still 8-bit" in NSMBWii; no HD Marimba exists, so the style's own HD Music Block is recoloured
+    // (multiplied: its peach face turns red-orange, the black note stays black). Any tint already on the sheet is kept.
+    Uint8 r0 = 255, g0 = 255, b0 = 255;
+    SDL_GetTextureColorMod(sheet, &r0, &g0, &b0);
+    SDL_SetTextureColorMod(sheet, static_cast<Uint8>(r0 * 255 / 255), static_cast<Uint8>(g0 * 80 / 255), static_cast<Uint8>(b0 * 40 / 255));
+    const SDL_Rect src{(168 % 16) * T, (168 / 16) * T, T, T};
+    drawTexture(renderer_, sheet, &src, &dst);
+    SDL_SetTextureColorMod(sheet, r0, g0, b0);
+    return true;
+}
+
 bool LevelViewer::fallbackTile(int id, SDL_Texture*& tex, SDL_Rect& src) {
     if (id <= 0 || !renderer_) return false;
     const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
@@ -2542,6 +2561,7 @@ bool LevelViewer::drawTile(uint16_t id, int x, int y) {
     const int perRow = std::max(1, sheetW / T);
     if (id >= perRow * (sheetH / T) || (noteKind(id) != NoteKind::None && !textures_->tileHasArt(theme_.tileImage, id))) {
         // Not in this sheet: the fallback chain's picture, so the palette icon is what the level draws (Marimba Block 256).
+        if (drawDerivedMarimba(id, SDL_Rect{x, y, T, T})) return true;  // NSMB family: its own Music Block, recoloured
         SDL_Texture* ft = nullptr;
         SDL_Rect fsrc{};
         if (!fallbackTile(id, ft, fsrc)) return false;
@@ -3691,12 +3711,11 @@ void LevelViewer::render(double alpha) {
                 // No picture in this sheet (past its end, like the Marimba Block 256 in a 16-row sheet, or a blank note-block
                 // cell): the fallback chain's (fallbackTile). Anthony: the NSMBU Marimba Block was invisible, so a hit showed nothing.
                 if (id >= maxId || (noteKind(static_cast<uint16_t>(id)) != NoteKind::None && !textures_->tileHasArt(theme_.tileImage, id))) {
+                    const SDL_Rect fdst{tx * T - cx, ty * T - cy + bumpOffset(tx, ty), T, T};
+                    if (drawDerivedMarimba(id, fdst)) continue;  // NSMB family: its own Music Block, recoloured
                     SDL_Texture* ft = nullptr;
                     SDL_Rect fsrc{};
-                    if (fallbackTile(id, ft, fsrc)) {
-                        const SDL_Rect fdst{tx * T - cx, ty * T - cy + bumpOffset(tx, ty), T, T};
-                        drawTexture(renderer_, ft, &fsrc, &fdst);
-                    }
+                    if (fallbackTile(id, ft, fsrc)) drawTexture(renderer_, ft, &fsrc, &fdst);
                     continue;
                 }
                 if (id == 82 || id == 83 || id == 85 || id == 98 || id == 99 || id == 101) continue;
