@@ -1,8 +1,8 @@
 # Walk 4: adventure slots -> map -> its menu; stage pack; profile -> name / icon / painter; options -> controls.
 until Title 600
-wait 60
+wait 90
 press A
-wait 120
+wait 200
 log --- NEW GAME: adventure slots -> map
 press A
 until Adventure 200
@@ -31,7 +31,7 @@ wait 90
 log --- STAGE PACK (tile 3)
 press Right
 press Right
-wait 10
+wait 30
 press A
 wait 150
 shot tile3

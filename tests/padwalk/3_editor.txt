@@ -1,11 +1,11 @@
 # Walk 3: My Levels -> New level -> editor (tips, place, test, menu, exit); adventure map; stage pack.
 until Title 600
-wait 60
+wait 90
 press A
-wait 120
+wait 200
 log --- MY LEVELS: New level -> editor
 press Right
-wait 10
+wait 30
 press A
 until Levels 200
 wait 30

@@ -1,8 +1,8 @@
 # Walk 5: profile -> icon picker -> painter (paint by pad, save); options -> controls (bind a pad button).
 until Title 600
-wait 60
+wait 90
 press A
-wait 120
+wait 200
 press Up
 press Left
 press Left

@@ -1,11 +1,11 @@
 # Walk 2: Levels hub -> a game level -> pause -> title.
 until Title 600
-wait 60
+wait 90
 press A
-wait 120
+wait 200
 log --- LEVELS hub: GAME LEVELS tab, first stage
 press Right
-wait 10
+wait 30
 press A
 until Levels 200
 wait 30

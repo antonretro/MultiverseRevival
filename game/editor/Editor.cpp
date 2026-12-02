@@ -572,9 +572,17 @@ void Editor::uploadLevelCode() {
 
 // Enter a level code: read the clipboard, check it, save the level into MyLevels and open it. A bad code only toasts.
 void Editor::enterLevelCode() {
+    if (PadPrompts::active) {  // a pad can't fill the clipboard: type the code (the app's on-screen keyboard takes prompts)
+        prompt("Level code (MVR2-...)", "", [this](const std::string& t) { useLevelCode(t); });
+        return;
+    }
     char* clip = SDL_GetClipboardText();
     const std::string text = clip ? clip : "";
     if (clip) SDL_free(clip);
+    useLevelCode(text);
+}
+
+void Editor::useLevelCode(const std::string& text) {
     const DecodedLevelCode d = decodeLevelCode(text);
     if (!d.ok) { toast(d.error); return; }
     if (dirty_ && !viewer_.previewing()) {

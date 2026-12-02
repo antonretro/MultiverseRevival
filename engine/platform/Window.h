@@ -26,6 +26,7 @@ public:
     void close();
     SDL_Renderer* renderer() const { return renderer_; }
     SDL_Window* sdlWindow() const { return window_; }
+    static inline bool startHidden = false;  // set before open(): the window is never shown (tests: --pad-script)
 
     void beginWorld();   // updates screenLayout() (and resizes the world target to match)
     void endWorld();     // puts the world on the window

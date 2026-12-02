@@ -1,4 +1,5 @@
 #include "game/states/WorldMapScreen.h"
+#include "engine/platform/GamePad.h"
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -757,7 +758,7 @@ void WorldMapScreen::drawOverlay(SDL_Renderer* r, const UiSkin& skin, int mx, in
             const bool hov = b.contains(ptrX_, ptrY_) || menu_.focus() == i;
             kit::button(r, anim::id("map.btn", static_cast<uint32_t>(i) + 1), b, labels[i], i == 1, {hov, false, false, false}, glyphs[i], kBody);
         }
-        kit::textMid(r, "Esc  back to the map", win.cx(), win.b() - footH, footH, kSmall, L.textDim, kit::Align::Center, kit::Weight::Bold);
+        kit::textMid(r, Prompt::fmt("{BACK}  back to the map"), win.cx(), win.b() - footH, footH, kSmall, L.textDim, kit::Align::Center, kit::Weight::Bold);
         if (menuOpen_) {
             rim_.to(h.btn[std::clamp(menu_.focus(), 0, 2)], !rim_.shown());
             rim_.draw(r, kit::rSmall, cv.pixel);
