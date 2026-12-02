@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare our render of every archive level with the author's own picture.png.
+r"""Compare our render of every archive level with the author's own picture.png.
 usage: python tools/archive_compare.py <out dir> [--only N] [--scales 2,2.5,3,4,5,6,8]
 Needs <out>\pano\<thread>__<name>.png (tools/check_archive.ps1 -Panorama) and <out>\json\*.json (for the picture path).
 For each level: finds where the author's picture sits in our whole-stage panorama (multi-scale normalised cross-correlation on grayscale, half
