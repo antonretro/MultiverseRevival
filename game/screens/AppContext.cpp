@@ -21,6 +21,8 @@
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
+#include "engine/ui/Lang.h"
+#include "game/player/Costume.h"
 #include "engine/platform/FileDialog.h"
 #include "game/levels/ImportOld.h"
 #include "game/states/KitDemo.h"
@@ -208,6 +210,11 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
+    {   // UI language (engine/ui/Lang.h): <ours>/lang/<code>.json
+        const std::string ours = mvr::costume::oursDir();
+        mvr::lang::setDirectory((fs::path(ours.empty() ? std::string("data/ours") : ours) / "lang").string());
+        mvr::lang::set(config.language);
+    }
     if (neoarcService) neoarcService->setPicturesEnabled(config.neoarcPictures);
     records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard
     stageRecords.load((fs::path(configPath).parent_path() / "stage_records.json").string());  // STAGE CLEAR best time / score

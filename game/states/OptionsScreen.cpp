@@ -10,6 +10,7 @@
 #include "engine/platform/GamePad.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
+#include "engine/ui/Lang.h"
 #include "game/player/Character.h"
 #include "game/states/MenuScreens.h"
 
@@ -67,6 +68,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kReduceMotion, O::kTabAccess, "COMFORT"},
         {O::kHelper, O::kTabAccess, "COMFORT"},
         {O::kTextOutline, O::kTabAccess, "COMFORT"},
+        {O::kLanguage, O::kTabAccess, "LANGUAGE"},
     };
     return rows;
 }
@@ -137,6 +139,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kUpdates] = "Check for updates";
     labels_[kNeoarcPictures] = "Discord server pictures";
     labels_[kTextOutline] = "Text outline";
+    labels_[kLanguage] = "Language";
     labels_[kAccent] = "Accent colour";
     labels_[kMenuLook] = "Menu look";
     labels_[kUiTheme] = "UI theme";
@@ -150,7 +153,7 @@ OptionsScreen::OptionsScreen() {
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
     case kBGM: case kSE: return Kind::Slider;
-    case kZoom: case kUiSize: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kUiTheme: return Kind::Choice;
+    case kZoom: case kUiSize: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kUiTheme: case kLanguage: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
     default: return Kind::Switch;
@@ -204,6 +207,10 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kTextOutline: return c.textOutline == 1 ? "On" : c.textOutline == 2 ? "Off" : "Auto";
     case kMenuLook: return c.classicMenus ? "Classic" : "Modern";
     case kUiTheme: return edlook::at(c.uiTheme).name;
+    case kLanguage:
+        for (const lang::Language& l : lang::available())
+            if (l.code == c.language) return lang::foldText(l.name);
+        return "English";
     case kVSync: return c.vsync ? "On" : "Off";
     case kHudStyle: return c.perGameHud ? "Per game" : "Multiverse";
     case kAccent: return kit::accentName(c.uiAccent);
@@ -236,6 +243,11 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     }
     case kCamera: return {"Original", "Revival"};
     case kCharacter: return {character::kNames.begin(), character::kNames.begin() + 4};
+    case kLanguage: {
+        std::vector<std::string> v;
+        for (const lang::Language& l : lang::available()) v.push_back(lang::foldText(l.name));
+        return v;
+    }
     default: return {};
     }
 }
@@ -258,6 +270,12 @@ int OptionsScreen::choiceIndex(int item) const {
         for (int i = 0; i < 4; ++i)
             if (config.character == character::kNames[static_cast<size_t>(i)]) return i;
         return 0;
+    case kLanguage: {
+        const auto langs = lang::available();
+        for (size_t i = 0; i < langs.size(); ++i)
+            if (langs[i].code == config.language) return static_cast<int>(i);
+        return 0;
+    }
     default: return 0;
     }
 }
@@ -298,6 +316,7 @@ void OptionsScreen::resetItem(int item) {
     case kAccent: config.uiAccent = d.uiAccent; break;
     case kMenuLook: config.classicMenus = d.classicMenus; break;
     case kUiTheme: config.uiTheme = d.uiTheme; break;
+    case kLanguage: config.language = d.language; lang::set(config.language); break;
     default: break;
     }
 }
@@ -338,6 +357,7 @@ std::string OptionsScreen::description(int item) const {
     case kUpdates: return "Looks for a new version when the game starts (needs the online server).";
     case kNeoarcPictures: return "LEVELS > ONLINE > Discord server: show each level's picture from neoarc's level-sharing forum.";
     case kTextOutline: return "A black outline round text over the game. Auto: each game style decides (retro styles have none).";
+    case kLanguage: return "The language of the editor and menus. Text not translated yet stays in English.";
     case kAccent: return "The colour of everything selected. \"Follow style\" uses each game style's own colour.";
     case kUiTheme: return "The colours of every menu and the editor. Each part of the game keeps its own accent on top.";
     case kMenuLook: return "Modern: the new menus. Classic: the original orange pixel boxes and font where a menu has them.";
@@ -468,6 +488,14 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kMenuLook: config.classicMenus = next == 1; break;
         case kUiTheme: config.uiTheme = next; break;
         case kCharacter: config.character = character::kNames[static_cast<size_t>(next)]; break;
+        case kLanguage: {
+            const auto langs = lang::available();
+            if (next >= 0 && next < static_cast<int>(langs.size())) {
+                config.language = langs[static_cast<size_t>(next)].code;
+                lang::set(config.language);  // takes effect at once
+            }
+            break;
+        }
         case kAccent: config.uiAccent = next; break;
         default: break;
         }
