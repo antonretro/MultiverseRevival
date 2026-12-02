@@ -85,7 +85,7 @@ void LevelViewer::updateCustomEnemies() {
             const CustomEnemyContact c = ce.checkMario(px, py, mw, ph, player_.vy(), prevPY_, player_.spinning());
             if (starTicks_ > 0 && c.touched && !c.standOn && ce.alive()) {
                 ce.knockOut(px);
-                awardKill(200);  // star kills share Mario's combo chain (Contact.h)
+                awardKill(200, -1);  // star kills share Mario's combo chain (Contact.h); counted by updateClearConditions
             } else if (c.standOn) {
                 player_.shift(c.carryDx, 0.0f);
                 player_.standOn(c.standY);

@@ -18,6 +18,7 @@
 #include "engine/render/TextureCache.h"
 #include "game/objects/DoorKey.h"
 #include "game/objects/Enemy.h"
+#include "game/levels/ClearCondition.h"
 #include "game/levels/RoadmapData.h"
 #include "game/objects/Fireball.h"
 #include "game/objects/Item.h"
@@ -92,6 +93,15 @@ public:
     size_t levelCount() const { return levelFiles_.size(); }
     size_t currentLevel() const { return current_; }
     int lives() const { return lives_; }
+    // Clear conditions (game/levels/ClearCondition.h): the main stage's list, this attempt's progress, Mario now.
+    std::vector<clearcond::Condition> clearConditions() const;
+    const clearcond::Progress& clearProgress() const { return cc_; }
+    clearcond::Live clearLive() const;
+    bool clearConditionsMet() const { return clearcond::allMet(clearConditions(), cc_, clearLive()); }
+    // The last "not met" at a goal: its message and the ticks it still shows (0 = none).
+    const std::string& clearNotMetText() const { return ccNotMetText_; }
+    int clearNotMetTicks() const { return ccNotMetTicks_; }
+    clearcond::Progress& clearProgressForTests() { return cc_; }
     bool infiniteLives() const { return infiniteLives_; }  // the stage's InitialLifeCount is -1: the lives screen draws an infinity mark
     // The level's display name for the editor and menus (title, else a clean file name; never a bare number). worldName() stays the file stem.
     std::string worldTitle() const;
@@ -582,6 +592,15 @@ private:
     std::vector<PSwitchInfo> pSwitches_;
     std::vector<std::pair<int, int>> unlockedDoors_;  // (stage, PairIndex) opened with a key, kept across stages
     int keys_ = 0, pSwitchTicks_ = 0, doorCooldown_ = 0;
+    // Clear conditions: progress of this attempt (reset with the doors: new level, death, play-test), the enemies of
+    // the Enemy class already counted as defeated (by index), and the goal's "not met" feedback.
+    clearcond::Progress cc_;
+    std::vector<uint8_t> ccDefeated_, ccCustomDown_;
+    std::string ccNotMetText_;
+    int ccNotMetTicks_ = 0, ccBuzzCooldown_ = 0;
+    // A goal was touched: true = it may clear. Unmet: the "not met" buzzer + message (once a second), no clear.
+    bool goalAllowed();
+    void updateClearConditions();  // each play tick: ground contact, Enemy-class defeats, the feedback timers
     int keyCoinCur_ = 0, keyCoinMax_ = 0;  // KeyCoin (2024): "CurKeyCoin: %d / Max: %d" (ControllableObject, 7.8) [C]
     std::vector<KeyFlight> keyFlights_;  // keys on their way to a locked door (DoorKey.h)
     void updateKeyFlights();
@@ -875,7 +894,9 @@ private:
     bool comboGrounded_ = false;   // Mario stood on the ground last tick (landing edge for combo_)
     uint64_t stompTick_ = ~0ull;   // tick_ of the last stomp in the main enemy loop: later loops this tick still see Mario as falling
     // One kill worth `base` points: combo score, or a 1UP at the end of the chain. Returns the points shown.
-    void awardKill(int base);
+    // defeatedType: the enemy's type id for the clear conditions (0 = an enemy of no known type); -1 = not counted here
+    // (Enemy-class enemies count themselves in updateClearConditions).
+    void awardKill(int base, int defeatedType = 0);
     SDL_Texture* flakeTex_ = nullptr;
     BitmapFont speechFont_;   // world font for Speech Point bubbles (FontPP)
     bool speechFontTried_ = false;

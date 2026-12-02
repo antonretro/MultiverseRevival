@@ -237,6 +237,7 @@ void LevelViewer::updateBatch2() {
     // Axe -> cut the nearest bridge (GameStateCutBridge).
     for (BossBridgeAxe& axe : b.axes) {
         if (axe.used || !alive || !axe.touches(ml, mt, mr, mb)) continue;
+        if (!goalAllowed()) continue;  // a clear condition not met (ours): the axe stays, a buzzer and its words
         axe.used = true;
         b.seq = Batch2State::Seq::Cut;
         b.seqTicks = 0;
@@ -255,7 +256,10 @@ void LevelViewer::updateBatch2() {
     // Goal post bar -> HitGoalPost.
     for (GoalPost& g : b.goalPosts) {
         g.tick();
-        if (!alive || !g.touch(ml, mt, mr, mb)) continue;
+        if (!alive || g.hit()) continue;
+        // A clear condition not met (ours): the bar is not taken (touch() would use it up), a buzzer and its words.
+        if (ml <= g.x() + 24 && g.x() - 24 <= mr && mt <= g.barY() && g.barY() - 6 <= mb && !goalAllowed()) continue;
+        if (!g.touch(ml, mt, mr, mb)) continue;
         score_ += g.score();
         b.seq = Batch2State::Seq::PostHit;
         b.seqTicks = 0;

@@ -659,9 +659,10 @@ void LevelViewer::hitBlock(int tx, int ty) {
         const Item::Kind kind = itemKindFor(itemType);
         // Sounds: "Coin" (EffectCoin::vfunction38, confirmed), "ItemPop" when an item rises out
         // (ItemObjectBase::vfunction38, confirmed), "1UP" at 100 coins (file name; call point inferred).
-        if (itemType == 2024) ++keyCoinCur_;  // a KeyCoin out of a block counts toward the stage counter
+        if (itemType == 2024) { ++keyCoinCur_; ++cc_.keyCoins; }  // a KeyCoin out of a block counts toward the stage counter
         if (kind == Item::Kind::Coin) {
             ++coins_;
+            ++cc_.coins;  // clear conditions
             stats::bump(stats::Coins);
             score_ += 200;
             playSE("Coin");
@@ -761,6 +762,7 @@ void LevelViewer::updateItems() {
         if (it.kind() == Item::Kind::Coin) {  // a placed coin (Item::placed): counted like a block's coin
             it.collect();
             ++coins_;
+            ++cc_.coins;  // clear conditions
             score_ += 200;
             playSE("Coin");
             if (coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }
@@ -769,11 +771,12 @@ void LevelViewer::updateItems() {
         if (it.kind() == Item::Kind::Key) {
             it.collect();
             ++keys_;
+            ++cc_.keys;  // clear conditions
             playSE("DoorKey");  // ControllableObject pickup case 0x7e9 (confirmed name and caller)
             continue;
         }
         it.collect();
-        if (it.type() == 2024) ++keyCoinCur_;
+        if (it.type() == 2024) { ++keyCoinCur_; ++cc_.keyCoins; }
         if (it.kind() == Item::Kind::Clock) {  // Clock: enemies stand still (duration ours: 10 s)
             playSE("Clock");                   // name confirmed (Resources/Sound/Clock)
             score_ += 1000;
@@ -822,8 +825,8 @@ void LevelViewer::updateItems() {
                 score_ += 1000;
                 if (form_ != powerup::Form::Fire) beginShapeChange(true, powerup::Form::Fire);
                 break;
-            case Item::Kind::OneUp: lives_ += it.type() == 2051 ? 3 : 1; break;  // 3-UP Moon gives three
-            case Item::Kind::Star: score_ += 1000; invincibleTicks_ = starTicks_ = contact::kStarTicks; break;  // 768 ticks, +1000 (ControllableObject::vfunction158 @ 0x005ff250, confirmed)
+            case Item::Kind::OneUp: lives_ += it.type() == 2051 ? 3 : 1; cc_.oneUps += it.type() == 2051 ? 3 : 1; break;  // 3-UP Moon gives three
+            case Item::Kind::Star: ++cc_.stars; score_ += 1000; invincibleTicks_ = starTicks_ = contact::kStarTicks; break;  // 768 ticks, +1000 (ControllableObject::vfunction158 @ 0x005ff250, confirmed)
             default: break;
         }
     }
@@ -944,7 +947,8 @@ void LevelViewer::updateFireballs(bool runPressed) {
     fireballs_.erase(std::remove_if(fireballs_.begin(), fireballs_.end(), [](const Fireball& f) { return !f.alive(); }), fireballs_.end());
 }
 
-void LevelViewer::awardKill(int base) {
+void LevelViewer::awardKill(int base, int defeatedType) {
+    if (defeatedType >= 0) cc_.defeat(defeatedType);  // clear conditions: "Defeat N enemies"
     const contact::Award a = combo_.next(base);
     if (a.oneUp) { ++lives_; playSE("1UP"); }
     else score_ += a.score;
@@ -959,6 +963,7 @@ void LevelViewer::hurtPlayer(bool lethal) {
         return;
     }
     if (invincibleTicks_ > 0) return;
+    cc_.damaged = true;  // clear conditions: "without taking damage" (a hit Yoshi / shoe / helmet takes counts too)
     if (yoshiAbsorbHit()) return;  // a mounted Yoshi takes the hit (LevelViewerBatch3.cpp)
     if (wearableAbsorbHit()) return;  // a ridden car / shoe or a worn helmet takes the hit (LevelViewerBatch3.cpp)
     if (hp_.enabled) {  // HP mode (game/player/HealthPoint.h): one heart per hit, the power-up drops only at 1-2 HP
@@ -2461,7 +2466,7 @@ void LevelViewer::updateEnemies() {
         if (!overlapX || !overlapY) continue;
         if (starTicks_ > 0 && !e.frozen()) {  // Starman: flip, fall off screen, "Kicked", combo score
             e.knockAway(px);
-            awardKill(100);
+            awardKill(100, -1);  // counted by updateClearConditions
             playSE("Kicked");
             continue;
         }
@@ -2503,7 +2508,7 @@ void LevelViewer::updateEnemies() {
                     if (feet > top && headClear(top)) feet = top;
                     player_.shift(0.0f, feet - player_.y());
                 }
-                player_.bounce(input_.jump); stompedThisTick = true; stompTick_ = tick_; awardKill(100); playSE("Pressed"); stats::bump(stats::Stomps);
+                player_.bounce(input_.jump); stompedThisTick = true; stompTick_ = tick_; awardKill(100, -1); playSE("Pressed"); stats::bump(stats::Stomps);  // -1: counted by updateClearConditions
                 spawnEffect(FxKind::Hit, e.x(), e.y() - e.height() * 0.5f);  // Hit sparkle: spawn point [I]
             }
             else if (e.harmful() && e.kind() == Enemy::Kind::Spiny && wearingSpinyHelmet()) {  // worn Spiny helmet: stomp it [guess]
@@ -2882,8 +2887,10 @@ void LevelViewer::tick() {
             if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");
         } else if (wasOnGround && !player_.onGround() && player_.vy() < 0) {
             playSE(player_.big() ? "JumpBig" : "JumpSmall");
+            if (input_.jump) cc_.jumped = true;  // clear conditions: "without jumping" (a spring launch without the button is no jump)
         }
         prevJumpHeld_ = input_.jump;
+        updateClearConditions();  // ground contact, defeated enemies, the "not met" timers (LevelViewerClearCondition.cpp)
         if (enterPipe()) return;
         updateKeyFlights();
         if (enterDoor()) return;  // Up on a door / P door (LevelViewerDoors.cpp)
@@ -2897,8 +2904,9 @@ void LevelViewer::tick() {
                 spawnY_ = sy;
             }
         // Touching the flagpole starts the goal sequence (when PlayerCanJumpOver == false, jumping above the top also triggers it).
+        // A clear condition not met yet (ours, MM2 rule): no clear, a buzzer and its words; Mario plays on (goalAllowed).
         if (flagX_ >= 0 && std::fabs(player_.x() - flagX_) < player_.halfWidth() + 1 &&
-            (!flagCanJumpOver_ || player_.y() > flagBaseY_ - 10 * T)) {
+            (!flagCanJumpOver_ || player_.y() > flagBaseY_ - 10 * T) && goalAllowed()) {
             playSE("FlagDown");  // name confirmed (preload list); played on touching the pole: inferred
             goal_ = Goal::Slide;
             stats::bump(stats::StagesCleared);

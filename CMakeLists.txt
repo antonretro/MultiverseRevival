@@ -143,6 +143,7 @@ add_library(mvr_game STATIC
     game/levels/LevelLibrary.cpp
     game/levels/DesignFingerprint.cpp
     game/levels/StageRecords.cpp
+    game/levels/ClearCondition.cpp
     game/levels/ImportOld.cpp
     game/levels/PlayModes.cpp
     game/levels/Adventure.cpp
@@ -191,6 +192,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewer.cpp
     game/states/LevelViewerBatch1.cpp
     game/states/LevelViewerDoors.cpp
+    game/states/LevelViewerClearCondition.cpp
     game/states/LevelViewerBatch2.cpp
     game/states/LevelViewerBatch3.cpp
     game/states/LevelViewerCustomEnemy.cpp
@@ -588,6 +590,12 @@ add_executable(mvr_gamepad_tests tests/gamepad_test.cpp)
 target_link_libraries(mvr_gamepad_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_gamepad_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Clear conditions (MM2-style goals): round trip, every kind, the goal blocked / allowed: build/mvr_clear_condition_tests
+add_executable(mvr_clear_condition_tests tests/clear_condition_test.cpp)
+target_link_libraries(mvr_clear_condition_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_clear_condition_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Atomic saves (tmp + flush + rename): config + level files never left empty: build/mvr_atomic_save_tests
 add_executable(mvr_atomic_save_tests tests/atomic_save_test.cpp)
