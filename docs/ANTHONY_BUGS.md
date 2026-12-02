@@ -1,0 +1,33 @@
+# Anthony's reported bugs: the Beta 5.1 gate
+
+Rule: a row is DONE only with an in-game screenshot from the installed build (path in the Proof column).
+"Coded" or "tests pass" is NOT done. Beta 5.1 ships only when every row is DONE or Anthony moves it.
+
+| # | Bug (his report) | Owner session | Status | Proof (shot path) |
+|---|---|---|---|---|
+| 1 | Delete button is square (My Levels / Levels hub pop-up) | modals-kit | coded c5612857 | |
+| 2 | Menu accent flashes red to blue entering Shop / Mail | modals-kit | coded f149131 | |
+| 3 | Marimba Block 8-bit in NSMBWii (and HD styles) | platform-art | not done | |
+| 4 | Sign low-res in NSMBWii | platform-art | not done | |
+| 5 | Poison Mushroom 8-bit in NSMBWii | platform-art | not done | |
+| 6 | Toad low-res in NSMBWii / HD styles | platform-art | blocked: no HD Toad art exists; needs a rip from his game copy | |
+| 7 | Koopas don't turn at walls | parity-objects | not done | |
+| 8 | Solid tile 1027 invisible / glitched | parity-objects | not checked | |
+| 9 | Kicked shells break / hit blocks (SMB3 rule) | parity-objects | test fix only; behaviour unverified | |
+| 10 | Mario hitbox too big (use real ROM boxes) | hitboxes | in ship 67, reviewed | |
+| 11 | Airship plays overworld music (NSMBWii) | qa-bughunt | not done (sweep tool only) | |
+| 12 | Theme picker slow | theme-picker-lag | not done | |
+| 13 | Invisible platforms | (needs his level) | waiting on Anthony | |
+| 14 | Mario pushed out from under a block | (needs his level + inputs) | waiting on Anthony | |
+| 15 | Crouch-walk removed (Down + Left/Right) | crouch-lock | in ship 66 | |
+| 16 | Camera froze in Thwomp Caves | camera-boundary | in ship 66 | |
+| 17 | Decorations follow the ground, deleted with it | d7-decor | in ship 66 | |
+| 18 | Save As doesn't show in My Levels / keeps the old title | d7-decor | in ship 66 | |
+| 19 | UI scale inverted + slivers at the bottom/right | modals-kit | in ship 66 | |
+| 20 | Signs auto-talk (needs Press to talk) | modals-kit | in ship 64 | |
+| 21 | Yoshi drawn as a cloud | yoshi | in ship 64 | |
+| 22 | Blurry cards, green lines on cards | sharp-scale / card-bleed | in ship 64 | |
+| 23 | Bob-omb / POW fall through the floor; crates wrong size | batch 32 | in ship 64 | |
+| 24 | Challenge Game Over: Main Menu or Continue | modals-kit | in ship 66 | |
+| 25 | Adventure world map looks bad (SMB Deluxe map) | ui-design | in ship 67 | |
+| 26 | Adventure Shop button (coins buy cards + lives) | ui-design | coding | |
