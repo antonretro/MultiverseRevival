@@ -24,6 +24,7 @@
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/OnlineLevelStore.h"
 #include "game/levels/OnlineProbe.h"
+#include "game/levels/NeoarcStageService.h"
 #include "game/levels/OnlineStageService.h"
 #include "game/levels/OnlineUploader.h"
 #include "game/levels/PlayModes.h"
@@ -48,6 +49,8 @@
 #include "game/states/MusicScreen.h"
 #include "game/states/SocialScreen.h"
 #include "game/states/MyLevelsScreen.h"
+#include "game/states/StageClearScreen.h"
+#include "game/levels/StageRecords.h"
 #include "game/states/NavReturn.h"
 #include "game/states/PlayModeScreens.h"
 #include "game/states/RoadmapHub.h"
@@ -124,6 +127,8 @@ struct AppContext {
     void playCourse(int course);
     void openMap();
     void askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then);
+    // Import from an older version (B3d): pick the old game's Mario.exe, copy its levels into MyLevels, say what happened.
+    void importOldLevels();
     bool tutorialReady();
     void startTutorial(std::function<void()> then);
     void offerTutorial(std::function<void()> then);
@@ -202,6 +207,7 @@ struct AppContext {
     std::string onlineCfgPath;
     bool hadConfig = false;  // a settings file existed before this run (else: the first launch, the welcome screen)
     std::shared_ptr<OnlineStageService> onlineService;
+    std::shared_ptr<mvr::NeoarcStageService> neoarcService;  // LEVELS > ONLINE > Server: neoarc (docs/neoarc_server.md)
     std::unique_ptr<LevelsHub> levelsHub;
     std::shared_ptr<OnlineLevelStore> onlineStore;
     std::unique_ptr<OnlineUploader> uploader;
@@ -209,6 +215,12 @@ struct AppContext {
     std::unique_ptr<LevelThumbnails> thumbs;
     std::unique_ptr<LevelViewer> thumbViewer;
     bool fromHub = false;  // the level being played / edited was started from LEVELS (going back returns there)
+    // Where a free-play stage was started from (Anthony: "Back to ..." must follow where you came from; "to title" only
+    // from the title). A run (Adventure, Stage pack, Challenge, Tutorial) goes back to its own list first.
+    enum class PlayFrom { Title, Levels, MyLevels, Editor };
+    PlayFrom playFrom = PlayFrom::Title;
+    std::string backLabel() const;  // "Back to Levels" / "Back to Online" / "Back to My Levels" / "Back to editor" / "Back to World map" / ... / "Go to Title"
+    void leavePlay();               // goes there (the list position kept); the stage stops
     PauseMenu pause;
     ConfirmDialog confirm;
     OptionsScreen options;
@@ -234,12 +246,20 @@ struct AppContext {
     ShopScreen shopScreen;        // the title's Shop icon
     ScreenId shopReturn = ScreenId::Title;  // where the Shop's Back goes: the title, or Profile when the rename coupon sent the player here
     bool nameNeedsCoupon = false;   // the name screen was opened from the profile (not the first launch): a changed name spends one coupon
+    mvr::kit::Toasts gameToasts;  // short notes over any screen ("Saved to Gallery"), bottom right
     bool screenshotQueued = false;  // F12: the next frame is saved to <user dir>/Screenshots (game/screens/Screenshot.h)
     std::vector<mail::Mail> mailAll;  // the inbox, built from the changelog (and the player's name)
     bool mailBuilt = false;
-    MyLevelsScreen myLevels;  // MY LEVELS (title > Create): the player's levels as cards
+    MyLevelsScreen myLevels;
+    StageClearScreen stageClear;  // STAGE CLEAR result card (free play)
+    StageRecords stageRecords;    // best time / score per stage (stage_records.json next to config.json)
+    int stageFrames = 0;          // play ticks since the stage started (its CLEAR TIME); deaths keep counting  // MY LEVELS (title > Create): the player's levels as cards
     bool editorToMyLevels = false;  // leaving the editor goes back to MY LEVELS (set when it was opened from there)
     void openMyLevels(const std::string& focusPath = {});
+    // STAGE CLEAR (free play): records this clear (stage_records.json) and shows the card. leaveClearedStage() goes back where
+    // the stage was opened from (LEVELS, MY LEVELS or the title).
+    void openStageClear();
+    void leaveClearedStage();
     // Update check (game/update/UpdateCheck.h): one silent background ask at startup; a newer version puts a notice on the title.
     UpdateScreen updateScreen;
     ServerScreen serverScreen;  // Options > Server: pick or type the level server

@@ -114,6 +114,8 @@ endif()
 add_library(mvr_game STATIC
     game/editor/Editor.cpp
     game/levels/OnlineStageService.cpp
+    game/levels/NeoarcStageService.cpp
+    game/levels/NeoarcImport.cpp
     game/levels/OnlineLevelStore.cpp
     game/levels/ClearReplay.cpp
     game/levels/ServerList.cpp
@@ -140,6 +142,7 @@ add_library(mvr_game STATIC
     game/levels/LevelCode.cpp
     game/levels/LevelLibrary.cpp
     game/levels/DesignFingerprint.cpp
+    game/levels/StageRecords.cpp
     game/levels/ImportOld.cpp
     game/levels/PlayModes.cpp
     game/levels/Adventure.cpp
@@ -234,6 +237,7 @@ add_library(mvr_game STATIC
     game/states/HelpContent.cpp
     game/states/HelpScreen.cpp
     game/states/MyLevelsScreen.cpp
+    game/states/StageClearScreen.cpp
     game/states/MusicScreen.cpp
     game/states/SocialScreen.cpp
     game/profile/AvatarPresets.cpp
@@ -299,6 +303,7 @@ set(MVR_APP_SOURCES
     game/screens/Help.cpp
     game/screens/Mail.cpp
     game/screens/MyLevels.cpp
+    game/screens/StageClear.cpp
 )
 if(ANDROID)
     # Android: SDLActivity loads libmain.so (platform/android, tools/build_android.ps1). SDL is linked in statically.
@@ -852,6 +857,14 @@ add_executable(mvr_levels_tests tests/levels_test.cpp)
 target_link_libraries(mvr_levels_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_levels_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# neoarc's server (docs/neoarc_server.md): list parser, session cache, expired links, credits, "These are mine", hub switch:
+# build/mvr_neoarc_tests (no network)
+add_executable(mvr_neoarc_tests tests/neoarc_test.cpp)
+target_link_libraries(mvr_neoarc_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_neoarc_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # Level text: backslash-n escapes and banner wrapping (Message Block / NPC / Speech Point): build/mvr_level_text_tests [Demo 2.1 data]

@@ -76,6 +76,40 @@ void LevelViewer::setForm(powerup::Form f) {
     if (!giant) tailTicks_ = dashTicks_ = 0;
 }
 
+// GameStateShapeChange (v5.22 class, game state 0x17). Pushed by every size / suit change: the Mushroom and the Fire Flower
+// (ControllableObject::vfunction158 @005ff250 cases 0x7d2 / 0x7d4: vfunction38(new shape) then FUN_004405a0(0x17)), the other suits
+// (vfunction38 with 6..0x11), and damage (power-down @00605190 / @00605277: shape 3 or 1, then 0x17, "PowerDown"). [C]
+// While it runs only Mario's shape tick runs (GameStateShapeChange::vfunction4 calls the player alone): enemies, items, timer and
+// camera stand still [C]. The player's shape tick applies the new shape at tick 0x3c = 60 (vfunction39 at param 0x3c, then the
+// shape field goes back to -1 and the state ends) [C]. Draw (MarioBase draw @00617xxx): growing (shape 3) shows one pose for
+// the first 8 ticks, then switches every 4 ticks (t % 8 < 4 / >= 4) [C]; which pose is old / new is [I]: old first. Shrinking
+// (shape 1) is drawn only on even ticks [C], with the same switching [I]. Suit changes switch the same way [I] and puff smoke at
+// tick 0 (FUN_00547ee0 for shapes 7..10, 0xd) [C]. No style branch in the state [C]: the same in every style.
+void LevelViewer::beginShapeChange(bool toBig, powerup::Form toForm) {
+    shapeFrom_ = {player_.big(), form_};
+    shapeTo_ = {toBig || toForm != powerup::Form::None, toForm};
+    shapeTick_ = 0;
+    shapeActive_ = true;
+}
+
+void LevelViewer::showShape(const Shape& s) {
+    if (s.form != form_) setForm(s.form);
+    if (player_.big() != s.big) { player_.setBig(s.big); fitBoxToSprites(); }
+}
+
+bool LevelViewer::stepShapeChange() {
+    if (!shapeActive_) return false;
+    const int t = shapeTick_++;
+    if (t >= 60) {  // vfunction39 at 0x3c: the new shape for good
+        showShape(shapeTo_);
+        shapeActive_ = false;
+        return false;
+    }
+    const bool newPose = t >= 8 && t % 8 >= 4;
+    showShape(newPose ? shapeTo_ : shapeFrom_);
+    return true;
+}
+
 // The Clock item: every enemy on the stage stands still. In the original the Clock is a class of its own (frame 0x24)
 // and the enemies stop for a while; the length is ours (10 s).
 void LevelViewer::freezeEnemies(int ticks) {

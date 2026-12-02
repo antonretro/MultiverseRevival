@@ -122,34 +122,6 @@ std::string withCommas(long long v) {
     return neg ? "-" + out : out;
 }
 
-// The shared Back (design pass, sheet c): a pill top-left, a white circle with a chevron, "Back" and the device's key.
-// Stand-in until kit::backButton lands (ui-design-system, claude/design-pass): same place and size; then these two go.
-FRect backPillRect(const kit::Canvas& cv) {
-    const float h = cv.pixel ? 18.0f : 44.0f / 3, x = cv.pixel ? 6.0f : 32.0f / 3, y = cv.pixel ? 6.0f : 28.0f / 3;
-    const std::string key = PadPrompts::active ? Prompt::label(Prompt::Back) : std::string("Esc");
-    const float tw = kit::textW("Back", 6.0f, kit::Weight::Bold), kw = kit::textW(key, 4.0f, kit::Weight::Bold) + 5;
-    return {x, y, h + 4 + tw + 5 + kw + 5, h};
-}
-
-void backPill(SDL_Renderer* r, const kit::Canvas& cv, bool hover) {
-    const kit::Look& L = kit::look();
-    const FRect b = backPillRect(cv);
-    const float h = b.h, cy = b.cy();
-    kit::roundFill(r, b, h / 2, kit::withAlpha(kit::argb(0x14141C), 0.92f));
-    kit::roundFrame(r, b, h / 2, cv.pixel ? 1.0f : 2.0f / 3, hover ? L.accent : kit::withAlpha(kit::argb(0xFFFFFF), 0.22f));
-    const float cr = h / 2 - (cv.pixel ? 2.0f : 4.0f / 3);
-    kit::circle(r, b.x + h / 2, cy, cr, kit::argb(0xFFFFFF));
-    kit::icon(r, Icon::Left, b.x + h / 2, cy, cr * 1.3f, kit::argb(0x1A1A22), true);
-    float x = b.x + h + 4;
-    kit::textMid(r, "Back", x, b.y, h, 6.0f, kit::argb(0xFFFFFF), kit::Align::Left, kit::Weight::Bold);
-    x += kit::textW("Back", 6.0f, kit::Weight::Bold) + 5;
-    const std::string key = PadPrompts::active ? Prompt::label(Prompt::Back) : std::string("Esc");
-    const float kw = kit::textW(key, 4.0f, kit::Weight::Bold) + 5;
-    const FRect chip{x, cy - 3.5f, kw, 7};
-    kit::roundFill(r, chip, 3.5f, kit::withAlpha(kit::argb(0xFFFFFF), 0.16f));
-    kit::textMid(r, key, chip.cx(), chip.y, chip.h, 4.0f, kit::argb(0xD8D8E0), kit::Align::Center, kit::Weight::Bold);
-}
-
 struct Shell::Impl {
     float openAt = 0;
     kit::Layer layer;
@@ -157,6 +129,7 @@ struct Shell::Impl {
     FRect win;
     float pOpen = 1;
     bool backHover = false;
+    bool compact = false;
 };
 
 Shell::Shell() : d_(std::make_unique<Impl>()) {}
@@ -174,8 +147,8 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
     const float now = anim::now();
     d_->pOpen = anim::reduceMotion() ? 1.0f : std::clamp((now - d_->openAt) / 0.26f, 0.0f, 1.0f);
     kit::scrim(r, 0.45f * anim::kOut.at(std::clamp((now - d_->openAt) / anim::tMove, 0.0f, 1.0f)));
-    // The shared Back pill sits top-left (design pass, sheet c); the window stays below it.
-    const FRect backR = backPillRect(cv);
+    // The shared Back (kit::backButton, design pass sheet c) sits top-left; the window stays below it.
+    const FRect backR = kit::backRect(cv.pixel);  // compact (the circle) on the 3DS canvas, as pane::Chrome
     const float topMin = backR.b() + 3;
     const float W = std::min(maxW, cv.w - 24), H = std::min(maxH, cv.h - topMin - 6);
     const float topH = 22, footH = 22;
@@ -202,6 +175,7 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
     const float cy = f.head.cy();
     f.back = backR;
     d_->backHover = backHover;
+    d_->compact = cv.pixel;
     float x = f.win.x + 9;
     kit::icon(r, icon, x + 4.5f, cy, 9, L.accent, true);
     x += 9 + 4;
@@ -218,7 +192,7 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
 void Shell::end(SDL_Renderer* r) {
     kit::roundFrame(r, d_->win, kit::rWindow, 1.0f / kit::canvas().scale, kit::look().rim);  // the glass rim over the strips
     if (d_->layered) d_->layer.end(r, anim::kOut.at(d_->pOpen), 0.94f + 0.06f * anim::kSnap.at(d_->pOpen), 0);
-    backPill(r, kit::canvas(), d_->backHover);  // outside the window's open motion: Back never moves
+    kit::backButton(r, {d_->backHover, d_->backHover && (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0, false, false}, d_->compact);  // outside the open motion: Back never moves
 }
 
 }  // namespace advui

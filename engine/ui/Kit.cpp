@@ -639,6 +639,55 @@ std::string fit(std::string_view s, float size, float maxW, Weight w) {
     return t + "...";
 }
 
+TitleFit fitTitle(std::string_view text, float maxW, float size, Weight w, int maxLines, float minScale) {
+    TitleFit out;
+    out.size = size;
+    maxLines = std::max(1, maxLines);
+    const std::string t(text);
+    // 1. One line, shrinking from `size` to size * minScale in 5 % steps (smooth font only).
+    const bool smooth = !pixelText();
+    const float lo = smooth ? size * std::clamp(minScale, 0.3f, 1.0f) : size;
+    for (float s = size; s >= lo - 0.001f; s -= std::max(0.05f * size, 0.01f)) {
+        if (textW(t, s, w) <= maxW) { out.lines = {t}; out.size = s; return out; }
+        if (!smooth) break;
+    }
+    // 2. Wrap at the smallest size.
+    out.size = lo;
+    std::vector<std::string> lines;
+    std::string cur;
+    size_t pos = 0;
+    auto flush = [&] { if (!cur.empty()) { lines.push_back(cur); cur.clear(); } };
+    while (pos < t.size()) {
+        size_t end = t.find(' ', pos);
+        if (end == std::string::npos) end = t.size();
+        std::string word = t.substr(pos, end - pos);
+        pos = end + 1;
+        while (!word.empty() && textW(word, lo, w) > maxW) {  // a word wider than a line is cut where it stops fitting
+            size_t n = word.size();
+            while (n > 1 && textW(word.substr(0, n), lo, w) > maxW) --n;
+            flush();
+            lines.push_back(word.substr(0, n));
+            word.erase(0, n);
+        }
+        if (word.empty()) continue;
+        const std::string next = cur.empty() ? word : cur + " " + word;
+        if (!cur.empty() && textW(next, lo, w) > maxW) { flush(); cur = word; }
+        else cur = next;
+    }
+    flush();
+    // 3. Too many lines: keep the first maxLines and end the last one in "..." (the rest of the text goes into that line to be cut).
+    if (static_cast<int>(lines.size()) > maxLines) {
+        std::string last = lines[static_cast<size_t>(maxLines) - 1];
+        for (size_t i = static_cast<size_t>(maxLines); i < lines.size(); ++i) last += " " + lines[i];
+        lines.resize(static_cast<size_t>(maxLines));
+        lines.back() = fit(last, lo, maxW, w);
+    }
+    for (std::string& l : lines) if (textW(l, lo, w) > maxW) l = fit(l, lo, maxW, w);  // belt and braces: never wider than maxW
+    out.lines = lines.empty() ? std::vector<std::string>{std::string()} : lines;
+    return out;
+}
+
+
 // ================================================================ shapes
 
 void fill(SDL_Renderer* r, FRect rc, Argb c) { fallbackRect(r, rc, c); }

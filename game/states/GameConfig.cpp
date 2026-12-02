@@ -119,6 +119,7 @@ std::string GameConfig::toJson() const {
     j["OnlineServer"] = onlineServer;
     j["DeviceKey"] = deviceKey;
     j["CheckForUpdates"] = checkUpdates;
+    j["NeoarcPictures"] = neoarcPictures;
     j["LastVersionSeen"] = lastVersionSeen;
     j["TutorialOffered"] = tutorialOffered;
     j["EditorTipsShown"] = editorTipsShown;
@@ -174,6 +175,7 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("Stereo3D", stereo3d);
     num("Stereo3DDepth", stereoDepth, 1, 5);
     flag("CheckForUpdates", checkUpdates);
+    flag("NeoarcPictures", neoarcPictures);
     flag("PixelGrid", pixelPerfect);
     num("FrameRate", frameRate, 0, 2);
     flag("VSync", vsync);

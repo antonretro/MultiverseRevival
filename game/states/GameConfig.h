@@ -70,6 +70,8 @@ struct GameConfig {
     std::string deviceKey;
     // "CheckForUpdates" (ours): ask <OnlineServer>/version.json once at startup (game/update/UpdateCheck.h). Options > Update check.
     bool checkUpdates = true;
+    // "NeoarcPictures" (ours): LEVELS > ONLINE > neoarc's server shows each level's forum picture (from Discord's CDN). Options.
+    bool neoarcPictures = true;
     // Beta 4 player-experience flags (ours). "LastVersionSeen": the MVR_VERSION whose What's new / welcome screen was shown
     // ("" = never: first launch, or a Beta 1-3 config). "TutorialOffered": the tutorial was offered once (Play / Adventure).
     // "EditorTipsShown": the first-time editor tips were shown.

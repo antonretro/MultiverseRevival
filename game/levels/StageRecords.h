@@ -1,0 +1,38 @@
+#pragma once
+// Local best time / best score per stage (1.0; parity with 7.8 GameStateSingleStageClear: "BEST TIME", "BEST SCORE",
+// a yellow "NEW!" on a record [C]; the original keeps them in the profile ("Game.StageClear.AddLocalRecord") [C], ours in
+// stage_records.json next to config.json [ours]). Keyed by the level's file name (lower case), so a copied or moved file keeps
+// its records.
+#include <cstdint>
+#include <map>
+#include <string>
+
+namespace mvr {
+
+class StageRecords {
+public:
+    struct Record {
+        int64_t timeMs = -1;  // -1 = none yet
+        int score = -1;
+    };
+    struct Result {
+        Record best;          // after this clear
+        bool newTime = false, newScore = false;
+    };
+    static std::string keyFor(const std::string& levelPath);
+    bool load(const std::string& path);  // a missing file is an empty store (true)
+    bool save() const;
+    Record get(const std::string& key) const;
+    // Records a clear: a shorter time / a higher score replaces the best (the first clear sets both, and is "new").
+    Result add(const std::string& key, int64_t timeMs, int score);
+
+private:
+    std::string path_;
+    std::map<std::string, Record> map_;
+};
+
+// "1:02:03.45" (h:mm:ss.cc, hours only when there are any) / "--:--.--" for none. The original prints %02d:%02d:%02d.%02d
+// with a one-digit hundredths quirk [C]; ours shows real hundredths.
+std::string formatClearTime(int64_t ms);
+
+}  // namespace mvr

@@ -44,8 +44,9 @@ void Result::update(const UiInput& in) {
             a.openAttract();
             a.finishChallenge("Challenge over");  // GameStateChallengeSummary
         } else {
-            a.viewer.newGame();  // GameStateGameOver -> Title
-            a.toTitle(true);
+            a.viewer.newGame();  // GameStateGameOver -> Title; a stage from LEVELS / MY LEVELS / the editor goes back there (ours)
+            if (a.playFrom == AppContext::PlayFrom::Title) a.toTitle(true);
+            else a.leavePlay();
         }
     }
 }

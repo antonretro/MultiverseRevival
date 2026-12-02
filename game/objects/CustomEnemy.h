@@ -270,6 +270,7 @@ private:
     int invuln_ = 0, frozen_ = 0, paralyzed_ = 0, pushTimer_ = 0;
     float pushVx_ = 0;
     int age_ = 0, animTick_ = 0;
+    mutable std::string heldPicture_;  // the picture it froze on (shown until it thaws)
     int throwTimer_ = 0, weaponTimer_ = 0, jumpTimer_ = 0, aiTimer_ = 0, patrolPause_ = 0, transformHold_ = 0;
     float flyDir_ = 1.0f, flyTravel_ = 0, waveT_ = 0, heading_ = 180.0f, rotation_ = 0, svx_ = 0, svy_ = 0;
     float lastMarioY_ = 0;
