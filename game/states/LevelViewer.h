@@ -401,6 +401,7 @@ public:
     // True for the names levels use for the main stage: the editor writes "MainStage" (1,273 pipes / doors in the Discord archive), older
     // levels and ours "Main"; also "Main Stage", "Mainstage", "Main_Stage" and stray spaces.
     static bool isMainStageName(const std::string& name);
+    int rainNow() const { return rainIntensity(); }  // tests: the Rain areas' counter, 0..10
     static int darknessAlpha(int env, size_t lights, uint64_t tick);  // the black layer's alpha of Environment 1 / 2 / 6 (tests/spawn_test.cpp)
     bool stageExists(int stage) const;  // Main always; a sub-stage when the level has one by that name
     // Opens a stage for editing (a missing sub-stage is created blank). The open stage's edits are kept.
@@ -1057,6 +1058,9 @@ private:
     struct EnvLook { uint32_t sky = 0; uint32_t layers = 0xFFFFFF, objects = 0xFFFFFF, tiles = 0xFFFFFF; };
     EnvLook environmentLook(uint32_t sky) const;
     void tickEnvironment();            // the lightning of 3 / 5 (render-only state: nothing in the simulation reads it)
+    void addRainArea(const nlohmann::json& o);  // Rain 6039 (area)
+    void tickRain();
+    int rainIntensity() const;                  // 0..10: the fullest area's counter (the editor shows them at full)
     int stormFlash_ = 0, stormSince_ = 31;
     uint32_t stormRng_ = 20241201u;
     // Last object batch (game/states/LevelViewerFinal.cpp): Vine item 2017, Sky Exit 1015, Frozen Ice 6036, Loop Resetter 6060.

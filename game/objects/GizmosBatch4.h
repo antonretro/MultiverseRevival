@@ -207,10 +207,22 @@ private:
 
 // 6038 Wind & 6039 Rain: environmental stage weather effects.
 // Original: Wind (case 6038 / 0x1796), Rain (case 6039 / 0x1797).
+// 6039 Rain is an AREA (Mario78 decomp Rain.c [C]): properties Width, Height, WithDarkSky, IsSoftRain; the editor rectangle is
+// (X - Width * 8, Y - Height * 16) .. (X + Width * 8, Y), X the centre and Y the bottom. While Mario is inside, a counter rises by 1 every 20 ticks up to
+// 10 (and falls back by 1 every 20 ticks outside); with WithDarkSky (written to files only when false: the default is true, 321 of 355 archive
+// Rains) the sky colour is blended toward 0x303030 by counter * 10 percent (Demo 2.1 sky function FUN_00587f00 [C]; the link counter -> percent is [I]).
+// A Width or Height of 0 / absent is treated as unlimited [guess: Nether's Rain has no Height and rains at its start].
+struct RainArea {
+    float x = 0, y = 0;
+    int w = 0, h = 0;
+    bool darkSky = true, soft = false;
+    int level = 0;  // 0..10
+};
 struct WeatherEffect {
     bool windActive = false;
     float windVx = 0.6f;
     bool rainActive = false;
+    std::vector<RainArea> rains;
 };
 
 // 6044 Animated Pixel Art, 6063 Pixel Art Wall, 6059 Magnet, 6065 Crate, 6053 Camera Boundary,

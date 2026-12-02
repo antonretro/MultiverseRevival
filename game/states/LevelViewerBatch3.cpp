@@ -418,7 +418,7 @@ void LevelViewer::spawnBatch3() {
                     b3_.weather.windActive = true;
                     break;
                 case 6039:
-                    b3_.weather.rainActive = true;
+                    b3_.weather.rainActive = true; addRainArea(o);
                     break;
                 case 6044:
                 case 6063:
@@ -436,7 +436,7 @@ void LevelViewer::spawnBatch3() {
                     g.layer = num(o, "Layer", 0);
                     g.opacity = num(o, "Opacity", 100);
                     g.scale = std::max(1, num(o, "Scale", type == 6063 ? 2 : 1));
-                    if (type == 6063) g.scale = std::min(16, std::max(2, g.scale));  // like 6040's clamp [guess]
+                    if (type == 6063) g.scale = std::min(16, g.scale);  // an ABSENT Scale is 2 (8x8 art fills a tile), an explicit 1 is 1: a minimum of 2 doubled Into the Nether's 16x16 obsidian / planks (the author's picture shows 16 px tiles)
                     if (auto f = o.find("FlipH"); f != o.end() && f->is_boolean()) g.flipH = f->get<bool>();
                     if (auto f = o.find("FlipV"); f != o.end() && f->is_boolean()) g.flipV = f->get<bool>();
                     g.behavior = num(o, "Behavior", 0);
@@ -717,6 +717,7 @@ void LevelViewer::updateBatch3() {
 
     if (b3_.quakeTimer > 0) --b3_.quakeTimer;
 
+    tickRain();  // Weather Rain (6039) areas: the counters follow Mario in / out of them
     // Weather Wind (6038).
     if (b3_.weather.windActive) {
         player_.spawn(player_.x() + b3_.weather.windVx, player_.y());
@@ -1690,10 +1691,10 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Weather Rain (6039).
-    if (b3_.weather.rainActive) {
+    if (rainIntensity() > 0) {
         SDL_SetRenderDrawColor(renderer_, 170, 205, 255, 160);
         const int w = screenLayout().worldW, h = screenLayout().worldH;
-        for (int i = 0; i < 48; ++i) {
+        for (int i = 0; i < 48 * rainIntensity() / 10; ++i) {
             const int rx = ((i * 53 + static_cast<int>(tick_ * 4)) % (w + 32)) - 16;
             const int ry = ((i * 37 + static_cast<int>(tick_ * 9)) % (h + 32)) - 16;
             SDL_RenderDrawLine(renderer_, rx, ry, rx - 3, ry + 10);

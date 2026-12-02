@@ -88,6 +88,21 @@ int main(int argc, char** argv) {
         v.applySettings();
         CHECK(v.themeReport().bgColor == styleSky, "No BackgroundColor: the style's sky");
     }
+    {  // Rain 6039 is an area: the counter rises 1 per 20 ticks while Mario is inside, falls outside
+        LevelViewer v(r, dirs);
+        v.newLevel("Rain area");
+        v.applySettings();
+        v.levelData()["EventObject"].push_back({{"Type", 6039}, {"X", 24.0}, {"Y", 1000.0}, {"Width", 10}});         // around Mario's start, no Height
+        v.levelData()["EventObject"].push_back({{"Type", 6039}, {"X", 2000.0}, {"Y", 1000.0}, {"Width", 4}, {"Height", 5}});  // far away
+        v.objectsChanged();
+        v.startPlaytest();
+        CHECK(v.rainNow() == 0, "Rain: nothing falls before Mario has been in the area a while");
+        for (int i = 0; i < 41; ++i) v.tick();
+        CHECK(v.rainNow() >= 1 && v.rainNow() <= 3, "Rain: the counter climbs 1 per 20 ticks while Mario is inside");
+        for (int i = 0; i < 400; ++i) v.tick();
+        CHECK(v.rainNow() == 10, "Rain: it tops out at 10 (full rain, sky fully dark)");
+        v.stopPlaytest();
+    }
     // (And the environments' dark layer, Demo 2.1 FUN_00583ba0: 1 Dark cave max(65, 95 - n)%, 6 less max(45, 75 - n)%, 2 Lighthouse sine.)
     CHECK(LevelViewer::darknessAlpha(1, 0, 0) == 95 * 255 / 100 && LevelViewer::darknessAlpha(1, 1, 0) == 94 * 255 / 100 && LevelViewer::darknessAlpha(1, 60, 0) == 65 * 255 / 100,
           "Dark cave: 95% black with no light, one point less per light, never under 65%");
