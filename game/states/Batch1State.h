@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include "game/objects/AngrySun.h"
 #include "game/objects/Blooper.h"
 #include "game/objects/Boomerang.h"
 #include "game/objects/BoomerangBrothers.h"
@@ -40,6 +41,7 @@ struct Batch1State {
     std::vector<CheepCheep> cheepCheeps;
     std::vector<Lakitu> lakitus;
     std::vector<LakituCloud> clouds;
+    std::vector<AngrySun> suns;  // 3061
     std::vector<CheckPointFlag> flags;
     std::vector<VineLadder> vines;
     std::vector<SignArrow> signs;       // 6022

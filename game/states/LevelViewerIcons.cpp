@@ -70,6 +70,11 @@ bool LevelViewer::computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
         src = {f.x, f.y, f.w, f.h};
         return true;
     };
+    if (type == 3061) {  // Angry Sun (AngrySun.h): Enemy.sprite frame 196 of the 2019 / v7.8 sheets [doc]
+        const SpriteSheet* sheet = nullptr;
+        SDL_Texture* t = nullptr;
+        return sheetWithFrame("Enemy", 196, sheet, t) && frameOf(sheet, t, 196);
+    }
     if (type >= 3000 && type < 4000) {
         Enemy::Kind kind;
         if (!enemyKind(type, kind)) return false;

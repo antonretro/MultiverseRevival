@@ -1575,8 +1575,13 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     f.push_back({"Time", "Time (-1 = none)", Field::Int, {}, {}, 10, -1, 999});
     f.push_back({"Gravity", "Gravity", Field::Float, {}, {}, 0.01, 0.01, 2});
     f.push_back({"AutoScroll", "Auto scroll", Field::Enum, kAutoScroll});
-    f.push_back({"AutoScrollXSpeed", "Scroll X speed", Field::Float, {}, {}, 0.1, -10, 10});
-    f.push_back({"AutoScrollYSpeed", "Scroll Y speed", Field::Float, {}, {}, 0.1, -10, 10});
+    // The speed rows show once AutoScroll is 13 (Custom), as in the original editor (devlog screenshots
+    // stage-settings_autoscroll-13-custom-dropdown / -custom-xy-speed [doc]); the other modes have fixed speeds.
+    const auto as = viewer_.levelData().find("AutoScroll");
+    if (as != viewer_.levelData().end() && as->is_number_integer() && as->get<int>() == 13) {
+        f.push_back({"AutoScrollXSpeed", "Scroll X speed", Field::Float, {}, {}, 0.1, -10, 10});
+        f.push_back({"AutoScrollYSpeed", "Scroll Y speed", Field::Float, {}, {}, 0.1, -10, 10});
+    }
     f.push_back({"LiquidLayer", "Liquid", Field::Enum, kLiquid});
     f.push_back({"LiquidLayerHeight", "Liquid height", Field::Int, {}, {}, 1, 1, 256});
     f.push_back({"Environment", "Environment", Field::Enum, kEnvironment});
