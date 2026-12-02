@@ -644,6 +644,23 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(!v.batch3().gizmos.empty() && v.batch3().gizmos[0].x > 210.0f && v.playerX() < v.batch3().gizmos[0].x,
               "Crate in play: Mario pushes it and stays behind it");
 
+        // Crates on flat ground (Demo 2.1 [C]: 3 x 3 tiles, centred on X, bottom at Y): one, one beside it, one dropped onto
+        // the first. Each rests on what is under it (ground top y = 208): Anthony's "half a tile off".
+        v.newLevel("b3crates");
+        put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "EventObject", {{"Type", 6065}, {"X", 248.0}, {"Y", 208.0}});
+        put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 120.0}});
+        v.startPlaytest(60, 208);
+        ticks(90);
+        {
+            const auto& gz = v.batch3().gizmos;
+            const bool three = gz.size() == 3;
+            CHECK(three && nearf(gz[0].left(), 176.0f) && nearf(gz[0].top(), 160.0f) && nearf(gz[0].bottom(), 208.0f),
+                  "Crate on the ground: 48 x 48 box, x 176..224, y 160..208");
+            CHECK(three && nearf(gz[1].bottom(), 208.0f) && nearf(gz[1].left(), 224.0f), "Crate beside it: on the same ground, flush");
+            CHECK(three && nearf(gz[2].bottom(), 160.0f), "Crate dropped onto a crate: rests on its top");
+        }
+
         // Camera Boundary (6053, guess): the view cannot go left of the area while Mario is inside it.
         v.newLevel("b3camb");
         put(v, "EventObject", {{"Type", 6053}, {"X", 300.0}, {"Y", 0.0}, {"Width", 40}, {"Height", 15}});

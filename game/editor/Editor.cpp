@@ -119,6 +119,7 @@ void defaultsFor(int type, json& o) {
     if (type == 1001) { o["Length"] = 2; o["Direction"] = 1; o["Color"] = 0; o["PipeType"] = 0; }
     if (type == 1010) o["Length"] = 2;
     if (type == 6003 || type == 6010) { o["Length"] = 3; o["BridgeType"] = 0; }
+    if (type == 6065) { o["Width"] = 3; o["Height"] = 3; o["SubType"] = 0; o["DamageState"] = 0; }  // Demo 2.1 Crate ctor [C]
     if (type == 1027 || type == 1021 || type == 1013 || type == 1019 || type == 1016 || type == 1026) { o["Width"] = 3; o["Height"] = 1; }
 }
 
@@ -921,6 +922,10 @@ Editor::Extent Editor::extentOf(const ObjRef& ref) {
             e.horizontal = true;
             e.resizable = true;
         }
+        if (type == 6065) {  // Crate (Demo 2.1 [C]): Width x Height tiles, default 3 x 3, centred on X, bottom at Y
+            const int w = std::max(1, o->value("Width", 3)), h = std::max(1, o->value("Height", 3));
+            e.box = {x - w * T / 2, y - h * T, w * T, h * T};
+        }
     }
     return e;
 }
@@ -1536,6 +1541,11 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     } else if (type == 6056) {
         add({"Index", "", Field::Int, {}, {}, 1, 0, 99});
         add({"TargetIndex", "", Field::Int, {}, {}, 1, 0, 99});
+    } else if (type == 6065) {  // Crate (Demo 2.1 FUN_0041c180 [C])
+        add({"SubType", "Kind", Field::Enum, {"Wooden", "Pumpkin", "Metal", "Ice", "Crystal"}, {0, 1, 2, 3, 4}});
+        add({"DamageState", "Damage (Ice / Crystal)", Field::Enum, {"None", "Less", "More"}, {0, 1, 2}});
+        add({"Width", "", Field::Int, {}, {}, 1, 1, 32});
+        add({"Height", "", Field::Int, {}, {}, 1, 1, 32});
     } else if (type == 1027 || type == 1021 || type == 1013 || type == 1019 || type == 1016 || type == 1026) {
         add({"Width", "", Field::Int, {}, {}, 1, 1, 64});
         add({"Height", "", Field::Int, {}, {}, 1, 1, 64});
