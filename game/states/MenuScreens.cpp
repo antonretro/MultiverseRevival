@@ -1327,19 +1327,21 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     constexpr int kMargin = 16;
     const kit::TitleFit title = kit::fitTitle(cleanForFont(world_).empty() ? std::string("Untitled level") : cleanForFont(world_), cw - 2.0f * kMargin,
                                              cv.pixel ? 8.0f : 18.0f, kit::Weight::Bold, 2);
-    float y = 12;
-    {
+    float y = 12;  // the height the title block takes (measured here, drawn after the level window's masks so they never cover it)
+    for (size_t i = 0; i < title.lines.size(); ++i) y += kit::lineH(title.size) + 1;
+    if (!creator_.empty()) y += kit::lineH(10.0f) + 3;
+    auto paintTitle = [&] {
         const kit::Opacity op(fade);
+        float ty = 12;
         for (const std::string& line : title.lines) {
-            kit::text(r, line, cw / 2, y, title.size, 0xFFFFFFFF, kit::Align::Center, kit::Weight::Bold);
-            y += kit::lineH(title.size) + 1;
+            kit::text(r, line, cw / 2, ty, title.size, 0xFFFFFFFF, kit::Align::Center, kit::Weight::Bold);
+            ty += kit::lineH(title.size) + 1;
         }
         if (!creator_.empty()) {
             const std::string by = kit::fit("by " + cleanForFont(creator_), 10.0f, cw - 2.0f * kMargin, kit::Weight::Regular);
-            kit::text(r, by, cw / 2, y + 2, 10.0f, 0xFFC8C8D0, kit::Align::Center, kit::Weight::Regular);
-            y += kit::lineH(10.0f) + 3;
+            kit::text(r, by, cw / 2, ty + 2, 10.0f, 0xFFC8C8D0, kit::Align::Center, kit::Weight::Regular);
         }
-    }
+    };
     // The level window: black above and below it with zigzag edges, black side margins, and a dim over the picture.
     const int bandTop = std::max(static_cast<int>(y) + 6, static_cast<int>(ch * 0.24f));
     const int bandBottom = std::min(H - 12 - 52 - 10, static_cast<int>(ch * 0.80f));
@@ -1351,6 +1353,7 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         fill(x, bandBottom - 8 + (8 - zigzagY(x, 0)), 1, H, 255);             // the bottom mask, teeth pointing up
     }
     fill(kMargin, bandTop + 8, W - 2 * kMargin, std::max(0, bandBottom - bandTop - 8), 150);  // the dim
+    paintTitle();
 
     // Character row: the four heroes, the chosen one drawn solid with a red arrow over it.
     const int rowY = (bandTop + bandBottom) / 2 + 4;
