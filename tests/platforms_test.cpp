@@ -251,23 +251,26 @@ static void afterOnce() {
     for (int i = 0; i < 5; ++i) v[0].step(v);
     CHECK(v[0].y() > y1 + 10 && nearf(v[0].dy(), 3.0f, 0.01f), "Type 10: keeps falling after the rider leaves");
 
-    // 11 up, 12 left, 13 down, 14 right (names from the editor; 1 px per tick is a guess).
-    struct Dir { int type; bool horizontal; float sign; };
-    const Dir dirs[] = {{11, false, -1.0f}, {12, true, -1.0f}, {13, false, 1.0f}, {14, true, 1.0f}};
-    for (const Dir& d : dirs) {
-        std::vector<Lift> u = {make(d.type)};
+    // 11-14 = the sine of types 3-6 once ridden (Demo FUN_004d7b50 cases 10-13 [C]): after the trigger, the lift traces
+    // exactly the path a type 3-6 lift traces from its first tick, and never stops.
+    for (int t = 11; t <= 14; ++t) {
+        std::vector<Lift> u = {make(t)}, ref = {make(t - 8)};
         const float x0 = u[0].x(), y0 = u[0].y();
         u[0].riders = 0;
-        for (int i = 0; i < 3; ++i) u[0].step(u);
+        for (int i = 0; i < 30; ++i) u[0].step(u);
         CHECK(nearf(u[0].x(), x0) && nearf(u[0].y(), y0), "Type 11-14: still until something stands on it");
         u[0].riders = 1;
         u[0].step(u);
-        const float first = d.horizontal ? u[0].dx() : u[0].dy();
-        CHECK(nearf(first, d.sign) && nearf(d.horizontal ? u[0].dy() : u[0].dx(), 0.0f), "Type 11-14: once ridden, moves in its named direction");
-        u[0].riders = 0;
-        for (int i = 0; i < 9; ++i) u[0].step(u);
-        const float moved = d.horizontal ? u[0].x() - x0 : u[0].y() - y0;
-        CHECK(nearf(moved, 10 * d.sign), "Type 11-14: keeps going after the rider leaves");
+        ref[0].step(ref);
+        u[0].riders = 0;  // rider leaves: keeps going
+        bool same = true;
+        for (int i = 0; i < 500; ++i) {
+            u[0].step(u);
+            ref[0].step(ref);
+            if (!nearf(u[0].x(), ref[0].x(), 0.01f) || !nearf(u[0].y(), ref[0].y(), 0.01f)) same = false;
+        }
+        CHECK(same, "Type 11-14: once ridden, follows type 3-6's sine and keeps going after the rider leaves");
+        CHECK(u[0].onceDeck() && !ref[0].onceDeck(), "Type 11-14: drawn with the after-once deck frames 0x86-0x88");
     }
 }
 
