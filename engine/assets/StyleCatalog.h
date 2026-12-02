@@ -56,6 +56,10 @@ public:
     Pair real(const std::string& style, const std::string& theme) const;
     std::vector<std::string> themes(const std::string& style) const;  // merged theme list of a shown style
     const ThemeSettings& settings(const std::string& style) const;    // newest folder's ThemeSettings ("" = none)
+    // An experimental style (Anthony, 2026-12-01: "experimental should be like a tab in the themes"): ThemeSettings
+    // "MvrExperimental": true, or a built-in list (SM64, until its data carries the key). Pickers list these in their
+    // own Experimental tab, never in the main list.
+    bool experimental(const std::string& style) const;
     std::vector<std::string> spriteDirs(const std::string& style) const;  // existing <root>/.../<style>/Sprite, newest first
     std::string baseOf(const std::string& addOn) const;  // "SMW" for "SMWE", else ""
     // A style's own picture folders (ours, the Super Mario Maker rule): its GameThemes/<style>/Sprite in every data

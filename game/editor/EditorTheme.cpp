@@ -151,14 +151,22 @@ std::string key(const std::string& style, const std::string& theme) { return sty
 // The kit header (modern): search field, Grid / List switch, close.
 struct ThemeHeader {
     UiRect search, grid, list, close;
+    UiRect tabs[2];  // Styles / Experimental (zero when no experimental style is installed)
 };
-ThemeHeader themeHeader(const ThemeLayout& l) {
+ThemeHeader themeHeader(const ThemeLayout& l, bool expTab = false) {
     ThemeHeader h;
     h.close = {l.win.x + l.win.w - 17, l.win.y + 5, 12, 12};
     h.list = {h.close.x - 8 - 22, l.win.y + 5, 22, 12};
     h.grid = {h.list.x - 22, l.win.y + 5, 22, 12};
     const int sw = std::clamp(l.win.w / 4, 80, 140);
     h.search = {h.grid.x - 8 - sw, l.win.y + 4, sw, 14};
+    if (expTab) {  // between the title and the search: two pills, "Styles" and "Experimental"
+        const int x0 = l.win.x + 82, w0 = 30, w1 = 50;  // room for the kit tab track (drawn from x0; clicks use its rects)
+        if (x0 + w0 + w1 + 6 <= h.search.x) {
+            h.tabs[0] = {x0, l.win.y + 5, w0, 12};
+            h.tabs[1] = {x0 + w0, l.win.y + 5, w1, 12};
+        }
+    }
     return h;
 }
 std::string lowerTheme(std::string s) {
@@ -209,9 +217,14 @@ std::string Editor::commandText(const std::string& id) const {
 
 void Editor::openThemeMenu() {
     if (mode_ == Mode::Playtest) return;
-    themeStyles_ = viewer_.styleNames();
-    if (themeStyles_.empty()) { toast("No game styles found"); return; }
+    // Experimental styles (Wonder, SM64 ...) have their own tab, never the main list (Anthony, 2026-12-01).
+    themeMain_.clear();
+    themeExpList_.clear();
+    for (const std::string& st : viewer_.styleNames()) (viewer_.catalog().experimental(st) ? themeExpList_ : themeMain_).push_back(st);
     const std::string cur = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
+    themeExp_ = !themeExpList_.empty() && std::find(themeExpList_.begin(), themeExpList_.end(), cur) != themeExpList_.end();
+    themeStyles_ = themeExp_ ? themeExpList_ : themeMain_;
+    if (themeStyles_.empty()) { toast("No game styles found"); return; }
     auto it = std::find(themeStyles_.begin(), themeStyles_.end(), cur);
     themeStyle_ = it == themeStyles_.end() ? 0 : static_cast<int>(it - themeStyles_.begin());
     themeCard_ = themeScroll_ = 0;
@@ -229,6 +242,19 @@ void Editor::openThemeMenu() {
     themeCard_ = t == themes.end() ? 0 : static_cast<int>(t - themes.begin());
     mode_ = Mode::Theme;
     playSE(MenuSound::Confirm);
+}
+
+void Editor::setThemeTab(bool experimental) {
+    if (experimental == themeExp_ || (experimental && themeExpList_.empty()) || (!experimental && themeMain_.empty())) return;
+    themeExp_ = experimental;
+    themeStyles_ = experimental ? themeExpList_ : themeMain_;
+    const std::string cur = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
+    auto it = std::find(themeStyles_.begin(), themeStyles_.end(), cur);
+    themeStyle_ = it == themeStyles_.end() ? 0 : static_cast<int>(it - themeStyles_.begin());
+    themeCard_ = themeScroll_ = 0;
+    styleScroll_ = std::max(0, themeStyle_ - 3);
+    themeGrid_ = false;  // the style list of the new tab takes the focus
+    playSE(MenuSound::Move);
 }
 
 void Editor::closeThemeMenu() {
@@ -552,6 +578,8 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
                 return;
             }
             if (h.close.contains(x, y)) { closeThemeMenu(); return; }
+            for (int k = 0; k < 2; ++k)
+                if (themeTabHits_[k].w > 0 && themeTabHits_[k].contains(x, y)) { setThemeTab(k == 1); return; }
             setThemeSearch(false);  // a click anywhere else stops typing (the filter stays)
         }
     }
@@ -627,6 +655,8 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
     switch (e.key.keysym.sym) {
         case SDLK_ESCAPE: case SDLK_x: closeThemeMenu(); return;
         case SDLK_TAB: themeGrid_ = !themeGrid_; return;
+        case SDLK_PAGEUP: case SDLK_q: setThemeTab(false); return;    // the tabs: pad LB / RB, Q / E
+        case SDLK_PAGEDOWN: case SDLK_e: setThemeTab(true); return;
         case SDLK_UP:
             if (!themeGrid_) pickStyle(themeStyle_ - 1);
             else if (themeCard_ >= l.cols) themeCard_ -= l.cols;
@@ -817,7 +847,7 @@ void Editor::drawThemeMenu() {
 void Editor::drawThemeKit() {
     kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
     const ThemeLayout l = themeLayout(true, themeList_);
-    const ThemeHeader hd = themeHeader(l);
+    const ThemeHeader hd = themeHeader(l, !themeExpList_.empty());
     const kit::Look& K = kit::look();
     const float sc = std::max(1.0f, screenLayout().uiScale);
     constexpr float kTxt = 6.0f, kSmall = 5.5f, kTiny = 5.0f;
@@ -841,6 +871,19 @@ void Editor::drawThemeKit() {
         const bool hot = hd.close.contains(mouseX_, mouseY_);
         if (hot) kit::roundFill(r_, FR(hd.close), kit::rSmall, K.hover);
         kit::icon(r_, kit::Icon::Close, hd.close.x + 6.0f, hd.close.y + 6.0f, 7, hot ? K.text : K.textDim);
+    }
+    if (hd.tabs[0].w > 0) {  // Styles / Experimental: the kit's tab track (pill / box per the skin)
+        const kit::FRect track{static_cast<float>(hd.tabs[0].x) - 1, static_cast<float>(hd.tabs[0].y) - 1,
+                               static_cast<float>(hd.tabs[0].w + hd.tabs[1].w) + 2, static_cast<float>(hd.tabs[0].h) + 2};
+        int hov = -1;
+        for (int k = 0; k < 2; ++k) if (themeTabHits_[k].w > 0 && themeTabHits_[k].contains(mouseX_, mouseY_)) hov = k;
+        std::vector<kit::FRect> out;
+        kit::tabs(r_, 0x7E5E0002u, track, {{"Styles", kit::Icon::None}, {"Experimental", kit::Icon::None}}, themeExp_ ? 1 : 0, hov, &out,
+                  kTiny);
+        for (int k = 0; k < 2 && k < static_cast<int>(out.size()); ++k)
+            themeTabHits_[k] = {static_cast<int>(out[k].x), static_cast<int>(out[k].y), static_cast<int>(std::ceil(out[k].w)), static_cast<int>(std::ceil(out[k].h))};
+    } else {
+        themeTabHits_[0] = themeTabHits_[1] = UiRect{};
     }
     kit::divider(r_, l.win.x + 1.0f, l.win.y + 21.0f, l.win.w - 2.0f);
 

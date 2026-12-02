@@ -363,6 +363,7 @@ private:
     // --- Theme menu (Ctrl+T, Home > Theme): styles on the left, preview cards of the style's themes on the right ---
     void openThemeMenu();
     void closeThemeMenu();
+    void setThemeTab(bool experimental);  // the picker's Styles / Experimental tabs
     void tickThemeMenu();
     void handleThemeEvent(const SDL_Event& e);
     void drawThemeMenu();
@@ -695,7 +696,10 @@ private:
     void handleCostumeKit(const SDL_Event& e);
     void drawCostumeKit();
     // theme menu
-    std::vector<std::string> themeStyles_;
+    std::vector<std::string> themeStyles_;  // the shown tab's styles
+    std::vector<std::string> themeMain_, themeExpList_;  // Styles / Experimental (StyleCatalog::experimental)
+    bool themeExp_ = false;                              // the Experimental tab is shown
+    UiRect themeTabHits_[2]{};                           // the two tabs as last drawn (clicks)
     std::map<std::string, std::vector<std::string>> styleThemes_;
     std::map<std::string, SDL_Texture*> previews_;  // "style|theme" -> card picture
     std::set<std::string> previewFailed_, previewQueued_, previewSeen_;

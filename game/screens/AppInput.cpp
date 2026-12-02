@@ -140,6 +140,8 @@ void AppContext::onEditorPad(const mvr::PadEvent& p) {
         SDL_Keycode k = padDirKey(p.button);
         if (p.button == A) k = SDLK_RETURN;
         if (p.button == B || p.button == Back || p.button == Start) k = SDLK_ESCAPE;
+        if (p.button == LeftShoulder) k = SDLK_PAGEUP;     // tabs (the theme picker's Styles / Experimental)
+        if (p.button == RightShoulder) k = SDLK_PAGEDOWN;
         if (k != SDLK_UNKNOWN && p.down) editor->handleEvent(keyEvent(k, true));
         return;
     }
