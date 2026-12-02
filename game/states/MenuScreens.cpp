@@ -1352,7 +1352,7 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         fill(x, bandTop, 1, zigzagY(x, 0), 255);                              // teeth hanging from the top mask
         fill(x, bandBottom - 8 + (8 - zigzagY(x, 0)), 1, H, 255);             // the bottom mask, teeth pointing up
     }
-    fill(kMargin, bandTop + 8, W - 2 * kMargin, std::max(0, bandBottom - bandTop - 8), 80);  // the dim: light, the picture stays clear
+    fill(kMargin, bandTop + 8, W - 2 * kMargin, std::max(0, bandBottom - bandTop - 8), 150);  // the dim
     paintTitle();
 
     // Character row: the four heroes, the chosen one drawn solid with a red arrow over it.
@@ -1364,7 +1364,7 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const SpriteSheet& sh = own ? styleHeads_[i] : heads_[i].frames.empty() ? character_ : heads_[i];
         TextureCache& headCache = own ? *headTex_ : tex;
         SDL_Texture* t = sh.frames.empty() ? nullptr : headCache.get(sh.image);
-        if (t) SDL_SetTextureAlphaMod(t, i == selected_ ? 255 : 170);
+        if (t) SDL_SetTextureAlphaMod(t, i == selected_ ? 255 : 110);
         drawSprite(r, headCache, sh, 0, rowX + i * kPitch, rowY, hd_);
         if (t) SDL_SetTextureAlphaMod(t, 255);
     }
@@ -1387,14 +1387,15 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     if (!cards_.frames.empty()) {
         SDL_Texture* t = tex.get(cards_.image);
         if (t) {
-            SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);  // hi-res card art drawn smaller: smooth (never nearest-pixelated)
+            SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);  // pixelated: crisp, never smoothed
             const std::vector<abilities::Card> cards = abilities::cardsForFlags(abilities_);
             const int n = static_cast<int>(cards.size());
             const int step = 44;
             const int x0 = W / 2 - (n * step - (step - abilities::cartridgeSize().w)) / 2;
             int maxDim = 1;
             for (const SpriteFrame& f : cards_.frames) maxDim = std::max(maxDim, std::max(f.w, f.h));
-            const float artScale = 36.0f / static_cast<float>(maxDim);
+            // a whole-number scale only (about 36 px tall): 1/k for big art, x k for small art, so every pixel stays square
+            const float artScale = maxDim >= 36 ? 1.0f / static_cast<float>(std::max(1, static_cast<int>(std::lround(maxDim / 36.0)))) : static_cast<float>(36 / maxDim);
             for (int i = 0; i < n; ++i) {
                 const int cx = x0 + i * step;
                 const int age = frame_ - kCardStart - std::abs(W / 2 - (cx + 20)) / 0x14;
