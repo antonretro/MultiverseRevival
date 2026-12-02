@@ -514,8 +514,13 @@ void AppContext::tickAttract() {
 
 void AppContext::showIntro() {
     {  // the row of heroes uses the playing style's own sheets (the ones the level draws them with)
-        SpriteSheet heads[4];
-        for (size_t i = 0; i < character::kNames.size(); ++i) heads[i] = viewer.characterHead(character::kNames[i]);
+        SpriteSheet heads[5];
+        std::vector<int> roster;  // Mario, Luigi, Blue Toad, Yellow Toad, and Peach only where the style has a real Peach sheet
+        for (size_t i = 0; i < character::kNames.size(); ++i) {
+            heads[i] = viewer.characterHead(character::kNames[i]);
+            if (viewer.characterAvailable(character::kNames[i]) && viewer.styleRules().characterAllowed(character::kNames[i])) roster.push_back(static_cast<int>(i));
+        }
+        intro.setRoster(roster);
         intro.setHeads(heads, viewer.textures());
     }
     intro.setHd(StyleCatalog::isHdStyle(viewer.dataDirs(), viewer.styleName()));  // HD style: the character art is smooth (hd-ui-art)
