@@ -9,6 +9,7 @@
 #include "engine/ui/ButtonGlyph.h"
 #include "engine/ui/IconFont.h"
 #include "engine/ui/Lang.h"
+#include "engine/ui/TextShape.h"
 #include "engine/ui/TrueTypeFont.h"
 #include "engine/ui/UiKit.h"
 
@@ -664,22 +665,18 @@ TitleFit fitTitle(std::string_view text, float maxW, float size, Weight w, int m
     out.size = lo;
     std::vector<std::string> lines;
     std::string cur;
-    size_t pos = 0;
     auto flush = [&] { if (!cur.empty()) { lines.push_back(cur); cur.clear(); } };
-    while (pos < t.size()) {
-        size_t end = t.find(' ', pos);
-        if (end == std::string::npos) end = t.size();
-        std::string word = t.substr(pos, end - pos);
-        pos = end + 1;
-        while (!word.empty() && textW(word, lo, w) > maxW) {  // a word wider than a line is cut where it stops fitting
-            size_t n = word.size();
-            while (n > 1 && textW(word.substr(0, n), lo, w) > maxW) --n;
+    // Break units: words at spaces, and each CJK character on its own (engine/ui/TextShape.h).
+    for (const text::Token& tok : text::tokens(t)) {
+        std::string word = tok.text;
+        while (!word.empty() && textW(word, lo, w) > maxW) {  // a unit wider than a line is cut between whole characters
+            const size_t n = text::fittingPrefix(word, [&](std::string_view p) { return textW(p, lo, w) <= maxW; });
             flush();
             lines.push_back(word.substr(0, n));
             word.erase(0, n);
         }
         if (word.empty()) continue;
-        const std::string next = cur.empty() ? word : cur + " " + word;
+        const std::string next = cur.empty() ? word : cur + (tok.spaceBefore ? " " : "") + word;
         if (!cur.empty() && textW(next, lo, w) > maxW) { flush(); cur = word; }
         else cur = next;
     }
