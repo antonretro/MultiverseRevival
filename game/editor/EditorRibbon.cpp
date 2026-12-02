@@ -58,7 +58,7 @@ std::string categoryOf(const std::string& key, bool stage) {
 const char* tipFor(const std::string& key) {
     static const std::map<std::string, const char*> kTips = {
         {"Title", "The stage's name, shown on the stage intro and in level lists."},
-        {"Creator", "Who made the stage."},
+        {"Creator", "Your profile name: filled in every time you save (change it in your profile)."},
         {"GameTheme", "The game style: graphics, sounds and physics (SMB, SMW, NSMB...)."},
         {"Theme", "The theme inside the style: overworld, underground, castle..."},
         {"MaxPage", "Stage width in pages (16 tiles each)."},
@@ -602,6 +602,19 @@ void Editor::drawPropertyGrid(UiRect rc) {
                 kit::icon(r_, kit::Icon::Char, b.x + 8.0f, b.y + b.h / 2.0f, 7, K().accentText);
                 kit::textMid(r_, "Choose costume...  [C]", b.x + 15.0f, b.y, b.h, kSmall, K().accentText, kit::Align::Left, kit::Weight::Bold);
                 kit::text(r_, "A costume, or Random", rc.x + 6.0f, rc.y + 36.0f, kTiny, K().textDim);
+            } else if (const json* entry = itemEntry(selItemCell_); entry && freeItemCell(selItemCell_)) {
+                // A free item (in an empty cell): Movement, Moves (as the original) / Stays still (ours, "MVRStill")
+                const bool still = entry->value("MVRStill", false);
+                kit::text(r_, "Movement", rc.x + 6.0f, rc.y + 20.0f, kSmall, K().textDim);
+                for (int k = 0; k < 2; ++k) {
+                    const UiRect b = itemMoveRect(rc, k);
+                    const bool on = (k == 1) == still, h = b.contains(mouseX_, mouseY_);
+                    kit::roundFill(r_, F(b), kit::rSmall, on ? K().accent : h ? K().hover : K().button);
+                    kit::textMid(r_, k == 0 ? "Moves" : "Stays still", b.x + b.w / 2.0f, static_cast<float>(b.y), static_cast<float>(b.h), kSmall,
+                                 on ? K().accentText : K().text, kit::Align::Center, kit::Weight::Bold);
+                }
+                kit::text(r_, still ? "Sits where it is until collected." : "Walks and falls, like the original.", rc.x + 6.0f, rc.y + 46.0f,
+                          kTiny, K().textDim);
             } else {
                 kit::text(r_, "Items have no settings. Right-click for more.", rc.x + 6.0f, rc.y + 20.0f, kTiny, K().textDim);
             }
@@ -687,7 +700,8 @@ void Editor::drawPropertyGrid(UiRect rc) {
                 const json raw = data.contains(f.key) ? data[f.key] : json();
                 if (raw.is_number()) shown = std::to_string(raw.get<int>()) + " (" + v + ")";
             }
-            kit::textMid(r_, kit::fit(shown, kSmall, vw - (list ? 8 : 0)), vx, row.rc.y, row.rc.h, kSmall, v.empty() ? K().textDim : K().text);
+            kit::textMid(r_, kit::fit(shown, kSmall, vw - (list ? 8 : 0)), vx, row.rc.y, row.rc.h, kSmall,
+                         v.empty() || f.key == "Creator" ? K().textDim : K().text);  // Creator: read-only (greyed)
             if (list) kit::triangle(r_, vx + vw - 5, row.rc.y + 4.5f, vx + vw - 1, row.rc.y + 4.5f, vx + vw - 3, row.rc.y + 6.8f, hover ? K().accent : K().icon);
         }
     }
@@ -745,6 +759,24 @@ void Editor::drawPropDrop() {
     }
 }
 
+// A cell's Item-list entry (nullptr when the cell holds none), whether that cell is empty (a free item), and the
+// Movement row's two buttons.
+json* Editor::itemEntry(int cell) {
+    auto it = viewer_.levelData().find("Item");
+    if (it == viewer_.levelData().end() || !it->is_array()) return nullptr;
+    for (json& o : *it)
+        if (o.is_object() && o.value("Index", -1) == cell) return &o;
+    return nullptr;
+}
+bool Editor::freeItemCell(int cell) const {
+    const int w = std::max(1, viewer_.level().widthTiles);
+    return viewer_.level().tileAt(cell % w, cell / w) == 0;
+}
+UiRect Editor::itemMoveRect(UiRect rc, int k) {
+    const int bw = (rc.w - 14) / 2;
+    return {rc.x + 6 + k * (bw + 2), rc.y + 30, bw, 13};
+}
+
 bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
     json* obj = objectJson(selected_);
     if (!obj && selItemCell_ >= 0) {  // an item: the costume button
@@ -753,6 +785,19 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
             if (UiRect{rc.x + 6, rc.y + 18, rc.w - 12, 14}.contains(e.button.x, e.button.y) &&
                 costume::isCostumeItem(viewer_.itemAt(selItemCell_ % w, selItemCell_ / w)))
                 openCostumePicker(selItemCell_);
+            else if (json* entry = itemEntry(selItemCell_); entry && freeItemCell(selItemCell_))
+                for (int k = 0; k < 2; ++k)
+                    if (itemMoveRect(rc, k).contains(e.button.x, e.button.y) && entry->value("MVRStill", false) != (k == 1)) {
+                        undoWhat_ = "Item movement";
+                        pushUndo();
+                        if (json* again = itemEntry(selItemCell_)) {  // (pushUndo may copy the level: look it up again)
+                            if (k == 1) (*again)["MVRStill"] = true;
+                            else again->erase("MVRStill");  // the default writes nothing (the original's file stays as it was)
+                        }
+                        markDirty();
+                        viewer_.objectsChanged();
+                        playSE("DesignToggleProperty");
+                    }
             return true;
         }
         if (viewer_.itemAt(selItemCell_ % std::max(1, viewer_.level().widthTiles), selItemCell_ / std::max(1, viewer_.level().widthTiles)))
@@ -824,6 +869,7 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
                 }
                 apply(f, [&](json& d) {
                     if (f.kind == Field::Enum) d[f.key] = f.values.empty() ? i : f.values[static_cast<size_t>(i)];
+                    if (f.kind == Field::Enum && f.key == "Layer" && d[f.key] == 0) d.erase("Layer");  // Default is not stored
                     else d[f.key] = f.options[static_cast<size_t>(i)];
                 });
             }

@@ -38,6 +38,8 @@ public:
 
     // The game's Sprite folder: WorldFlag (the flag) and Item (the fallback coin).
     void load(const std::string& spriteDir);
+    // The played style's UI art is HD (StyleCatalog::isHdStyle): the big art preview scales smoothly instead of nearest (ours).
+    void setHd(bool on) { hd_ = on; }
     // Folders that may hold Profile/stat_*.png (the first that has a file wins): the game's "ours" data folders.
     void setArtDirs(std::vector<std::string> dirs) { artDirs_ = std::move(dirs); }
     // Shown in the circle while the profile has no painted avatar (the character's face, like Options > Profile).
@@ -56,6 +58,12 @@ public:
     void drawTop(SDL_Renderer* r, const UiSkin& skin);     // 3DS top screen / TV
     void drawBottom(SDL_Renderer* r, const UiSkin& skin);  // 3DS bottom screen / GamePad
 
+    // Embedded in the Profile screen's Stats tab: no header, no Back, no overlay. open the tab, draw into `area`, forward the keys
+    // (Up / Down / PageUp / PageDown / Home / End) and the pointer / wheel; the list and the preview stack when the area is narrow.
+    void openEmbedded();
+    void drawEmbedded(SDL_Renderer* r, const UiSkin& skin, kit::FRect area);
+    bool atTop() const { return sel_ == 0; }
+
     int selected() const { return sel_; }  // an index into the stat table (list order)
     bool detailsOpen() const { return details_; }
     bool rowMode() const { return rowMode_; }  // the last draw was the list-only layout (tests, screenshots)
@@ -67,6 +75,7 @@ public:
     static const char* nameAt(int index);
 
 private:
+    bool hd_ = false;
     struct Insets {
         float l = 0, t = 0, r = 0, b = 0;
     };

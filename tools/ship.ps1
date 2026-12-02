@@ -17,7 +17,13 @@ $v522 = "$root\recovery\data\v5.22"
 # copies and Downloads\MultiverseRevival.exe. A worktree that is behind builds a test copy in C:\mvr_test instead, so an older
 # build never replaces a newer one.
 $mainBranch = 'feature/multiverse-mayhem-animation'
-& $git merge-base --is-ancestor $mainBranch HEAD 2>$null
+# Compare with origin's tip (fetched now), not the local branch: a session once committed straight onto the main checkout's
+# local feature branch, so every ship looked "behind" and never refreshed the play copies (2026-12-01).
+& $git fetch -q origin $mainBranch 2>$null
+$mainRef = "origin/$mainBranch"
+& $git rev-parse -q --verify $mainRef 2>$null | Out-Null
+if ($LASTEXITCODE -ne 0) { $mainRef = $mainBranch }
+& $git merge-base --is-ancestor $mainRef HEAD 2>$null
 $isCurrent = ($LASTEXITCODE -eq 0)
 $testDir = "C:\mvr_test\$(Split-Path $root -Leaf)"  # everything on C: (Anthony)
 if (-not $isCurrent) { "behind $mainBranch - play copies NOT updated; test copy goes to $testDir"; $NoCopy = $true }
@@ -47,7 +53,7 @@ $skipTests = @{}
 foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
     if ($skipTests.ContainsKey($exe.BaseName)) { "SKIP $($exe.BaseName): $($skipTests[$exe.BaseName])"; continue }
     $args2 = @()
-    if ($exe.Name -match 'editor|level_writer|levelcode|levels|costume|playmodes|batch1|batch2|batch3|platforms|smooth|noteblock|mario_anim|door|clear|emerge|level_text|theme_fallback|goal_flow|contact|determinism') { $args2 = @($demo, $v522) }
+    if ($exe.Name -match 'editor|level_writer|levelcode|levels|costume|playmodes|batch1|batch2|batch3|platforms|smooth|noteblock|mario_anim|door|clear|emerge|level_text|theme_fallback|goal_flow|contact|determinism|spawn|standin') { $args2 = @($demo, $v522) }
     if ($exe.Name -match 'tutorial') { $args2 = @("$root\data\ours", $demo, $v522) }
     if ($exe.Name -match 'adventure') { $args2 = @("$root\data\ours", "$demo\Resources\Sprite") }
     # HUD sheets per style live in the 2019 GameThemes (the play copy's Data\Classic 2019); output stays in build\.

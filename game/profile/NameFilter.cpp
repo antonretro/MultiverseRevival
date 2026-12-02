@@ -16,7 +16,7 @@ constexpr std::array kBadSubstrings = {
 // Short or ambiguous words: only as a whole word of the name (with an optional number after it), or stretched ("cooom"). Substring matching
 // would reject Falcon, Document, Torpedo, Montenegro, Therapist, Spicy, Hospice and Shiitake.
 constexpr std::array kBadWords = {
-    "shit", "cunt", "slut", "pussy", "nazi", "porn", "tits", "twat", "kkk", "paedo", "pedo", "cum", "spic", "kike", "chink", "coon", "negro",
+    "shit", "cunt", "slut", "pussy", "nazi", "porn", "tits", "twat", "kkk", "paedo", "pedo", "cum", "spic", "kike", "chink", "coon",
     "rapist", "rape", "molest",
 };
 // Those that also count at the START of a word ("ShitHead", "Cunty"), because nothing innocent starts with them.
@@ -137,6 +137,25 @@ Result check(const std::string& raw) {
             if (form.compare(0, std::string(bad).size(), bad) == 0) return {false, Reason::BadWord};
     }
     return {};
+}
+
+bool looksOffensive(const std::string& raw) {
+    const std::string flat = leetLower(raw);
+    if (contains(flat, "http") || contains(flat, "www") || contains(flat, "dotcom") || contains(flat, "dotnet") || contains(flat, "dotorg")) return true;
+    const std::string n = collapse(flat);
+    for (const char* w : kBadSubstrings)
+        if (contains(n, collapse(w))) return true;
+    std::string spaced = raw;  // punctuation splits words too ("Level!" -> "Level")
+    for (char& c : spaced)
+        if (!isAlnumAscii(static_cast<unsigned char>(c)) && c != '@' && c != '$') c = ' ';
+    for (const std::string& w : wordsOf(spaced)) {
+        const std::string form = wordForm(w);
+        for (const char* bad : kBadWords)
+            if (isWord(form, bad)) return true;
+        for (const char* bad : kBadPrefixes)
+            if (form.compare(0, std::string(bad).size(), bad) == 0) return true;
+    }
+    return false;
 }
 
 namespace {

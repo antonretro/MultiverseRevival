@@ -23,6 +23,13 @@ static const json* findSub(const json& list, const std::string& name) {
     return nullptr;
 }
 
+bool LevelViewer::isMainStageName(const std::string& name) {
+    std::string s;
+    for (const char c : name)
+        if (c != ' ' && c != '_' && c != '-') s += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s == "main" || s == "mainstage";
+}
+
 void LevelViewer::takeSubStages() {
     stage_ = 0;
     mainStage_ = Level{};
@@ -144,6 +151,7 @@ bool LevelViewer::goToSubStage(const std::string& stage, int exitIndex) {
     int target = -1;
     for (int s = 0; s < kStageCount; ++s)
         if (stage == stageName(s) && stageExists(s)) target = s;
+    if (target < 0 && isMainStageName(stage)) target = 0;  // "MainStage" (what the editor writes), "Main", ...
     if (target < 0 && stage_ != 0 && current_ < levelFiles_.size() && fs::path(levelFiles_[current_]).stem().string() == stage)
         target = 0;
     if (target < 0) return false;

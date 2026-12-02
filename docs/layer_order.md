@@ -1,5 +1,42 @@
 # Draw order (layers) of the original engine
 
+## Demo 2.1 (the base) [C] - Revival follows this
+Read from the Demo 2.1 decomp (`recovery/export/MarioDemo21`, vtables from `bin/demo2.1/Mario.exe`; priority virtual = vtable +0x500).
+Queue `FUN_005a6590` / `FUN_005a6770` (priority argument), flush `FUN_005c7fa0` with a stable ascending sort (`*a <= *b`):
+low = back, equal priorities keep call order. Drop shadows are copies at 16. The numbers differ from 2019 (below): Mario moved
+above the enemies.
+
+| Priority | What (function) |
+|---|---|
+| 2 | backdrop layers (BgLayer FUN_00610620) |
+| 14 | backdrop objects, underwater layer (BgObject 0060c280, BgUnderWater 0060c3e0) |
+| 18-20 | tile layers 3 / 2 |
+| 22 | main-layer decoration tiles (FUN_00585fb0; set FUN_004930d0: 0x20-0x22, 0x36, 0x46-0x4f, 0x52, 0x53, 0x55, 0x57-0x5f, 0x62, 0x63, 0x65, 0x67-0x6f) |
+| 32 | vines; Semi Solid / Island / Mushroom / Bill Blaster bodies; Wall; Water / Poison / Lava map objects; pixel art 6040 / 6044 / 6063 not IsFront; items and enemies coming out of blocks; Piranha Plant moving in / out (states 0x56 / 0x57) |
+| 33 | main tile layer (ground, blocks, hidden block 3); platform tops; River; PipeBody 1010; PipeHorz 1009; MessageBlock; FlipBlock |
+| 35 | a bouncing tile |
+| 36 | Thwomp, FireBar, Podoboo, Skewer, Magnet, Ball'n'Chain, RotoDisc (body) |
+| 38 / 39 | GoalPoint / NPC |
+| 46 | event default (Bill Blaster, Burner, Cannon, Bridge, P-Switch, Donut, Princess); Piranha Plant (normal) |
+| 47 | items, coins |
+| 59 | enemies (generic); Wiggler 58 |
+| 61 | Yoshi |
+| 67 | **Mario** and every character (pipe states 29; state 0x46: 80) |
+| 69 / 70 | helmets, Clown Car, Shoe / projectiles, Bullet Bill, Banzai Bill |
+| 71 | **MapObjectPipe 1001** (every piece), PipeExit, SkyExit |
+| 72 | editor markers (start, checkpoint, camera / enemy stop) |
+| 73 / 74 | liquid tiles in the main layer (0x52, 0x53, 0x55, 0x62...) / the stage-wide liquid layer (BgLiquidBase 0060c820) - body art alpha 64: a tint over Mario |
+| 75 | Boo, Bumper, Grinder, FireBar / RotoDisc arms |
+| 76 | pixel art IsFront |
+| 79 / 81 | bubbles / effects (dust, score, debris, splash) |
+| 10002+ / 10014 / 10020 | UI widgets / HUD text / scene fade |
+
+Revival's render passes and their priorities: `LevelViewer::layerPasses()` (checked by mvr_platicon_tests: never goes down).
+Approximations kept: the objects pass (hazards 36 .. Yoshi 61, helmets on the ground 69, projectiles 70, Boo 75) is one
+block between the structures and the items.
+
+## 2019 / 7.8 (older numbers, same family)
+
 Evidence labels: [C] read from the decompiled code, [I] inferred. Source: 2019 / v5.22 (`recovery/export/Mario2019`, RTTI names) and 7.8
 (`recovery/export/Mario78`). **Demo 2.1 has no game-class decomp (only MFC/editor code), so its numbers are unknown**; the 2019 numbers are
 assumed to be the same family [I]. 7.8 shifts most layers up by 13 but keeps the same relative order.

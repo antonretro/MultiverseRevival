@@ -93,6 +93,8 @@ public:
     void setFallback(const Hud* hud, TextureCache* tex) { fallback_ = hud; fallbackTex_ = tex; }
     // The sheet's art already carries a dark outline (StyleHud detects it): no soft shadow is added under its pictures. Ours.
     void setBakedOutline(bool on) { bakedOutline_ = on; }
+    // HD art (hd-ui-art): draw the pictures from their @2x partners with linear smoothing (the texture cache must have setHd(true)).
+    void setHd(bool on) { hd_ = on; }
     const SpriteSheet& sheet() const { return sheet_; }
     const BitmapFont& font() const { return font_; }
     // Draws one Hud.sprite frame at its anchor (falls back to the shared HUD when this sheet lacks it).
@@ -124,6 +126,7 @@ private:
     BitmapFont font_;
     int pitch_ = kPitch;
     bool bakedOutline_ = false;
+    bool hd_ = false;
     const Hud* fallback_ = nullptr;
     TextureCache* fallbackTex_ = nullptr;
 };

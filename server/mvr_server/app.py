@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import os
 
-from . import avatar as avatarmod, content, db as dbm, levelcode, proof as proofmod, thumb as thumbmod, version as versionmod
+from . import avatar as avatarmod, content, db as dbm, levelcode, names, proof as proofmod, thumb as thumbmod, version as versionmod
 from .db import Store
 
 MAX_BODY = 3 << 20  # raw HTTP body; a code is at most levelcode.MAX_CODE_CHARS
@@ -33,7 +33,9 @@ class Settings:
     writes_per_minute: int = 30       # likes and reports, per IP
     hide_after: int = 4               # distinct reporters that auto-hide a level
     impossible_after: int = 3         # distinct "impossible" reports that auto-hide it
-    auto_approve: bool = False        # False: new levels wait in the quiet "new" list until a moderator approves them
+    # True (Anthony, Beta 5): new levels are public at once, protected by the clear proof, the text filter, report auto-hide
+    # and admin.py. False (run.py --moderate): they wait in the quiet "new" list until a moderator approves them.
+    auto_approve: bool = True
     update_needs_review: bool = True  # an update sends an approved level back to pending (stops approve-then-swap)
     require_proof: bool = True        # clear proof required on upload and update
 
@@ -239,12 +241,26 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             try:
                 info = levelcode.parse(code)
                 title = flt.clean(info.title, "title", content.MAX_TITLE, allow_empty=False)
-                creator = flt.clean(info.creator, "creator name", content.MAX_CREATOR)
+                # The creator shown online (Beta 5, Anthony): a level file's "Creator" can be anything ("Nintendo" in a remake).
+                # Names follow the game's NameFilter rules (names.py); one that fails becomes the uploader's player name, or
+                # "Player". The level itself is never refused for its creator name.
+                file_creator = info.creator
+                try:
+                    creator = flt.clean(info.creator, "creator name", content.MAX_CREATOR)
+                except content.TextError:
+                    creator = ""
+                player = j.get("player_name") if isinstance(j.get("player_name"), str) else ""
+                try:
+                    player = flt.clean(player, "player name", content.MAX_CREATOR)
+                except content.TextError:
+                    player = ""
+                uploader = names.uploader_id(self.headers.get("X-Device-Key"))
+                creator = names.creator_for_upload(creator, player, uploader, store.reserved_owners())
                 desc = flt.clean(j.get("description", ""), "description", content.MAX_DESCRIPTION)
                 png = thumbmod.check_b64(j["thumbnail"]) if j.get("thumbnail") else None
                 icon, icon_bg = avatarmod.check(j.get("creator_icon"), j.get("creator_bg"))
                 info.title, info.creator = title, creator
-                if store.is_banned(ip, creator):
+                if store.is_banned(ip, creator) or (file_creator and store.is_banned(ip, file_creator)):
                     return self._err(403, "Uploads are blocked for this user.")
                 if cfg.require_proof:
                     pr = proofmod.check(j.get("proof"), info.level_crc)
@@ -262,7 +278,7 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
                 return self._err(429, "Too many uploads. Try again later.")
             store.record("upload", ip)
             if lid is None:
-                new_id, code9, key = store.add(info, desc, pr, ip, dbm.APPROVED if cfg.auto_approve else dbm.PENDING)
+                new_id, code9, key = store.add(info, desc, pr, ip, dbm.APPROVED if cfg.auto_approve else dbm.PENDING, uploader)
                 store.set_thumb(new_id, png)
                 store.set_icon(new_id, icon, icon_bg)
                 st = dbm.APPROVED if cfg.auto_approve else dbm.PENDING

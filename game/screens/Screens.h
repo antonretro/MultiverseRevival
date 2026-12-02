@@ -66,6 +66,16 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
+// STAGE CLEAR result card after a free-play clear (game/states/StageClearScreen.h): Back / Retry / Edit level.
+class StageClear : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
 // MY LEVELS (title > Create): the player's levels as cards; Edit / Play / Duplicate / Rename / Delete.
 class MyLevels : public AppScreen {
 public:
@@ -157,7 +167,7 @@ public:
     bool event(SDL_Event& e) override;
     void update(const UiInput& in) override;
     void music() override;
-    const MenuScreenBase* menu() override;
+    // no menu(): the ProfileHub plays its own cues (anim::cue), it is not a MenuScreenBase
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
@@ -369,6 +379,7 @@ public:
 class Play : public AppScreen {
 public:
     using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;  // a click / tap presses a waiting dialogue box
     void key(SDL_Event& e, int action) override;
     bool pad(const PadEvent& p) override;
     bool touch(const TouchEdge& t) override;

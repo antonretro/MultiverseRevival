@@ -47,7 +47,7 @@ public:
     // A free item placed in the level (an Item-list entry in a cell with no block): out already, standing on that
     // cell's bottom; a placed coin stays where it is and is picked up by touch. [I]: the editor shows these and the
     // original's levels use them (loose coins), the spawn code itself was not located in the decomp.
-    static Item placed(Kind kind, int tx, int ty, int type);
+    static Item placed(Kind kind, int tx, int ty, int type, bool still = false);
     bool isPlaced() const { return placed_; }
 
     void tick(const CollisionFn& collisionAt, float stageGravity);
@@ -103,6 +103,7 @@ private:
     bool onGround_ = false, blocked_ = false;
     bool winged_ = false, flee_ = false;
     bool placed_ = false;  // placed()
+    bool still_ = false;   // placed(still): no walk, no fall until collected (the level's "MVRStill", ours)
     float targetX_ = 0;
 };
 

@@ -88,9 +88,9 @@ int main() {
     for (const char* ok : {"Connor", "Conan", "Falcon", "Bacon", "Icon", "Contra", "Document", "Cucumber", "Torpedo", "Montenegro", "Therapist", "Spicy", "Hospice",
                            "Shiitake", "Much Ink", "Staffordshire", "Officially", "Cassandra", "Mario Bassist", "Sussex", "Scunthorpe", "Classic", "Dickson", "Assam",
                            "Bassett", "Analyst", "Grape", "Cockpit", "Essex", "Con", "Toadette", "Koopa Troopa", "Princess Peach", "Donkey Kong", "Wario64", "Waluigi",
-                           "Modern Art", "Model Maker", "Adminton", "Peacock"})
+                           "Modern Art", "Model Maker", "Adminton", "Peacock", "Negro", "Il Negro"})
         if (!check(ok).ok) wrongly += std::string(" ") + ok;
-    CHECK(wrongly.empty(), "40 ordinary names pass (Connor, Falcon, Document, Torpedo, Spicy, Shiitake, Much Ink, Staffordshire ...)");
+    CHECK(wrongly.empty(), "42 ordinary names pass (Italian Negro = black is fine) (Connor, Falcon, Document, Torpedo, Spicy, Shiitake, Much Ink, Staffordshire ...)");
     if (!wrongly.empty()) std::printf("  wrongly rejected:%s\n", wrongly.c_str());
     CHECK(!check("Shit Head").ok && !check("ShitHead").ok && !check("s h i t").ok && !check("Cum42").ok && !check("cooon").ok && !check("Nazi").ok && !check("Admin1").ok &&
               !check("Mod").ok && !check("Staff Bob").ok,

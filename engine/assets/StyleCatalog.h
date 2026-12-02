@@ -42,6 +42,10 @@ public:
     // A style's GameTheme folders that exist, newest first: <root>/Resources/GameThemes/<style> per data folder, or the
     // pack's own folder for a pack style. The one place that knows both layouts.
     static std::vector<std::filesystem::path> styleFolders(const std::vector<std::string>& roots, const std::string& style);
+    // Is this style's UI art HD (ours, hd-ui-art)? Its ThemeSettings "MvrHdUi" (true / false), else its folder ships a Hud@2x.png
+    // next to Hud.png. HD styles draw their UI pictures from the @2x files with linear smoothing; pixel-art styles stay crisp
+    // nearest-neighbour. Cached per style.
+    static bool isHdStyle(const std::vector<std::string>& roots, const std::string& style);
     // Is this path inside a style's folder (GameThemes/<style> or a pack folder)?
     static bool insideStyleFolder(const std::string& path);
 

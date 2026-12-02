@@ -137,6 +137,15 @@ def prepare_sdl(out):
           "#if SDL_VIDEO_RENDER_N3DS_C3D\n    &N3DS_C3D_RenderDriver,\n#endif\n#if SDL_VIDEO_RENDER_SW\n    &SW_RenderDriver")
     patch(os.path.join(srcdst, "render", "SDL_sysrender.h"), "extern SDL_RenderDriver PSP_RenderDriver;",
           "extern SDL_RenderDriver PSP_RenderDriver;\nextern SDL_RenderDriver N3DS_C3D_RenderDriver;")
+    # The 3DS pad takes a real joystick instance id (SDL's driver uses 0 without asking, so the next joystick, such as the
+    # --pad-script virtual pad, got 0 too and its buttons went to the 3DS pad's controller).
+    js = os.path.join(srcdst, "joystick", "n3ds", "SDL_sysjoystick.c")
+    patch(js, "static int N3DS_JoystickInit(void)\n{\n    hidInit();",
+          "static SDL_JoystickID n3ds_instance_id = -1;\n\nstatic int N3DS_JoystickInit(void)\n{\n    hidInit();\n"
+          "    n3ds_instance_id = SDL_GetNextJoystickInstanceID();")
+    patch(js, "static SDL_JoystickID N3DS_JoystickGetDeviceInstanceID(int device_index)\n{\n    return device_index;",
+          "static SDL_JoystickID N3DS_JoystickGetDeviceInstanceID(int device_index)\n{\n    return n3ds_instance_id;")
+    patch(js, "    joystick->instance_id = device_index;", "    joystick->instance_id = n3ds_instance_id;")
     # Vertex shader -> embedded header.
     shbin = os.path.join(out, "render.shbin")
     pica = os.path.join(PLAT, "sdl", "render.v.pica")

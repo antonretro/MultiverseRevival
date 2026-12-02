@@ -17,6 +17,8 @@ struct SDL_Renderer;
 namespace mvr::vfs {
 
 // Reads the pack appended to this exe, if any (call once at start; later calls do nothing). True when mounted.
+// Call it on the main thread before any loader thread starts: the index is read without a lock afterwards, and
+// packs are mounted only on the thread that called mountSelf (mount() from another thread is refused).
 bool mountSelf();
 // Mounts the pack appended to `file` with `base` as the folder its paths are relative to. Mounts stack (Beta 5): the
 // first is the main data, later ones are add-ons laid over it (an add-on's path replaces the same path, new paths are
@@ -24,14 +26,21 @@ bool mountSelf();
 // "MultiverseRevival.<Name>.pak" next to it (Android: the assets named in mvr_addons.txt); a missing add-on is silent.
 bool mount(const std::filesystem::path& file, const std::filesystem::path& base);
 int addonCount();  // packs mounted after the first
-// Mounts every "MultiverseRevival.<Name>.pak" in `dir` (name order) over what is mounted, paths relative to `base`.
-// Returns how many mounted. mountSelf() calls it on each platform; a new platform branch only needs this call.
+// Mounts "MultiverseRevival.<Name>.pak" from `dir` for each known add-on name (addonNames(), in that order) over what
+// is mounted, paths relative to `base`. Other .pak files (a stray MultiverseRevival.old.pak) are never mounted. Returns
+// how many mounted. mountSelf() calls it on each platform; a new platform branch only needs this call.
 int mountAddons(const std::filesystem::path& dir, const std::filesystem::path& base);
+const std::vector<std::string>& addonNames();  // known add-ons, e.g. "Wonder"
 bool mounted();
 size_t packFileCount();
 
 // The exe's folder (SDL_GetBasePath), with a trailing separator.
 std::string baseDir();
+#ifdef __WII__
+// Wii: the folder boot.dol was started from ("sd:/apps/MultiverseRevival/"), from argv[0]. Set it before the first baseDir().
+void setWiiAppDir(const char* argv0);
+const std::string& wiiAppDir();
+#endif
 // Where writable files go: the exe's folder when it can be written, else %APPDATA%\MultiverseRevival (made on demand).
 std::string userDir();
 

@@ -82,6 +82,7 @@ void MyLevels::update(const UiInput& in) {
             break;
         case mvr::MyLevelsScreen::Action::Play:
             a.fromHub = false;
+            a.playFrom = AppContext::PlayFrom::MyLevels;
             a.clearCheck = false;
             a.startFromTitle(a.viewer.addLevelFile(a.myLevels.chosenPath()));
             break;

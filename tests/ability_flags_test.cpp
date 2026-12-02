@@ -118,6 +118,11 @@ static void waterJump() {
 
 // --- Inside the game ---
 static void inGame(const std::vector<std::string>& dirs) {
+    {   // The improved card sheet is found (Demo 2.1 format, 14 named cards) and points at its own PNG.
+        SpriteSheet cards;
+        CHECK(mvr::abilities::loadImprovedSheet(dirs, cards) && cards.animation("SuperJump") && cards.image.find("AbilityFlag") != std::string::npos,
+              "The improved ability-card sheet (14 cards incl. SuperJump) loads from the data folders");
+    }
     SDL_Init(SDL_INIT_VIDEO);
     IMG_Init(IMG_INIT_PNG);
     SDL_Window* win = SDL_CreateWindow("ability test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);

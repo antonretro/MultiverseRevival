@@ -81,6 +81,9 @@ std::string displayNameFor(const std::string& fileStem, const std::string& title
 inline std::string displayName(const LevelInfo& lv) { return displayNameFor(lv.name, lv.title); }
 // A LevelInfo for one file (name, size, time; no metadata yet).
 LevelInfo levelInfoFor(const std::string& path, LevelSource source, const std::string& group);
+// The creator named in "<levelPath>.credit.json" (a level downloaded from the Discord server, NeoarcStageService), or "". It wins over the
+// level file's own Creator.
+std::string creditedCreator(const std::string& levelPath);
 // Fills the file-based fields (title, creator, style, theme, size) by loading the level. False (and broken = true)
 // when the file cannot be read.
 bool loadMeta(LevelInfo& lv);

@@ -89,7 +89,7 @@ void LevelViewer::resetDoors() {
 // The StageName of a pipe or door ("Main", "Sub1".."Sub4", or this level file's own name).
 int LevelViewer::findStageIndex(const std::string& name) const {
     if (name.empty()) return -1;
-    if (name == "Main") return 0;
+    if (isMainStageName(name)) return 0;  // "MainStage" (what the editor writes) or "Main"
     for (int s = 1; s < kStageCount; ++s)
         if (name == stageName(s) && stageExists(s)) return s;
     if (current_ < levelFiles_.size() && fs::path(levelFiles_[current_]).stem().string() == name) return 0;

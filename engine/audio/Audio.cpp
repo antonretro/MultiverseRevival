@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <thread>
 #include <cstring>
+#include <cstdlib>
 
 #include "engine/audio/MidiSynth.h"
 #include "engine/audio/MusicLibrary.h"
@@ -52,8 +53,8 @@ struct Audio::Music {
 namespace {
 SDL_mutex* g_lock = nullptr;
 constexpr int kSeChannels = 16;    // inferred: the original's FMOD system is created for 32 channels in all
-#ifdef __3DS__
-constexpr size_t kMusicCache = 1;  // 3DS: a decoded track is ~10 MB even at 22 kHz; keep only the one playing
+#if defined(__3DS__) || defined(__WII__)
+constexpr size_t kMusicCache = 1;  // 3DS / Wii (~88 MB): a decoded track is ~10 MB even at 22 kHz; keep only the one playing
 constexpr int kRate = 22050;       // 3DS: half the PCM (tracks are decoded whole) and half the mixing work
 #else
 constexpr size_t kMusicCache = 4;  // star / hurry-up / jingles come back to the stage track without decoding again
@@ -166,13 +167,55 @@ void Audio::playSE(const std::string& name) {
 }
 
 // Music-block notes: rendered once (mono), then expanded to the device format. Not cut off by the same note again.
+// A one-note Standard MIDI File: program change, note on, note off after lengthMs (120 bpm, 480 ticks per quarter).
+static std::vector<uint8_t> oneNoteMidi(int program, int note, int lengthMs, int velocity) {
+    std::vector<uint8_t> trk;
+    auto vlq = [&](uint32_t v) {
+        uint8_t b[5]; int n = 0;
+        b[n++] = v & 0x7f;
+        while (v >>= 7) b[n++] = 0x80 | (v & 0x7f);
+        while (n) trk.push_back(b[--n]);
+    };
+    vlq(0); trk.insert(trk.end(), {0xC0, static_cast<uint8_t>(program & 127)});
+    vlq(0); trk.insert(trk.end(), {0x90, static_cast<uint8_t>(note & 127), static_cast<uint8_t>(std::clamp(velocity, 1, 127))});
+    vlq(static_cast<uint32_t>(std::max(1, lengthMs) * 480 / 500)); trk.insert(trk.end(), {0x80, static_cast<uint8_t>(note & 127), 0});
+    vlq(0); trk.insert(trk.end(), {0xFF, 0x2F, 0x00});
+    std::vector<uint8_t> m = {'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xE0, 'M', 'T', 'r', 'k'};
+    const uint32_t len = static_cast<uint32_t>(trk.size());
+    m.insert(m.end(), {static_cast<uint8_t>(len >> 24), static_cast<uint8_t>(len >> 16), static_cast<uint8_t>(len >> 8), static_cast<uint8_t>(len)});
+    m.insert(m.end(), trk.begin(), trk.end());
+    return m;
+}
+
+// Music / Marimba Block notes (game/objects/NoteBlock.h): the original sends them to a BASS MIDI stream played through the
+// SoundFont (FUN_0060be00, Resources/Soundfont) [C]; ours renders the note through the style's SoundFont (soundFontFor), so
+// each style sounds like its own music, and falls back to NoteSynth when no SoundFont loads [O].
+std::vector<int16_t> Audio::notePcm(int program, int note, int lengthMs, int velocity, bool* soundFont) const {
+    const int rate = freq_ > 0 ? freq_ : 44100;
+    if (soundFont) *soundFont = false;
+    if (auto sf = musiclib::loadSoundFont(soundFontFor(""))) {
+        const MidiRender r = renderMidi(oneNoteMidi(program, note, lengthMs, velocity), sf, rate, 5);
+        if (r.frames > 0) {
+            std::vector<int16_t> mono(static_cast<size_t>(r.frames));
+            for (int64_t i = 0; i < r.frames; ++i)
+                mono[static_cast<size_t>(i)] = static_cast<int16_t>((static_cast<int>(r.pcm[2 * i]) + r.pcm[2 * i + 1]) / 2);
+            size_t end = mono.size();  // trim the silent part of the release tail
+            while (end > 0 && std::abs(mono[end - 1]) < 8) --end;
+            mono.resize(std::max<size_t>(end, 1));
+            if (soundFont) *soundFont = true;
+            return mono;
+        }
+    }
+    return renderNote(program, note, lengthMs, velocity, rate);
+}
+
 void Audio::playNote(int program, int note, int lengthMs, int velocity) {
     if (!open_ || volumeSE_ == 0) return;
-    const uint64_t key = (static_cast<uint64_t>(program & 127) << 40) | (static_cast<uint64_t>(note & 127) << 32) |
-                         (static_cast<uint64_t>(lengthMs & 0xFFFF) << 16) | static_cast<uint64_t>(velocity & 127);
+    const std::string key = soundFontFor("") + "|" + std::to_string(program & 127) + "|" + std::to_string(note & 127) + "|" +
+                            std::to_string(lengthMs) + "|" + std::to_string(velocity & 127);
     Mix_Chunk*& c = notes_[key];
     if (!c) {
-        const std::vector<int16_t> mono = renderNote(program, note, lengthMs, velocity, freq_);
+        const std::vector<int16_t> mono = notePcm(program, note, lengthMs, velocity);
         const int ch = std::max(1, channels_);
         c = static_cast<Mix_Chunk*>(SDL_calloc(1, sizeof(Mix_Chunk)));
         if (!c) return;

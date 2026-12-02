@@ -63,6 +63,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kProfile, O::kTabOnline, "ACCOUNT"},
         {O::kOnline, O::kTabOnline, "ACCOUNT"},
         {O::kUpdates, O::kTabOnline, "ACCOUNT"},
+        {O::kNeoarcPictures, O::kTabOnline, "LEVELS"},
         {O::kReduceMotion, O::kTabAccess, "COMFORT"},
         {O::kTextOutline, O::kTabAccess, "COMFORT"},
     };
@@ -132,6 +133,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kCamera] = "Camera";
     labels_[kCharacter] = "Character";
     labels_[kUpdates] = "Check for updates";
+    labels_[kNeoarcPictures] = "Discord server pictures";
     labels_[kTextOutline] = "Text outline";
     labels_[kAccent] = "Accent colour";
     labels_[kMenuLook] = "Menu look";
@@ -195,6 +197,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kCamera: return c.cameraMode == 0 ? "Original" : "Revival";
     case kCharacter: return c.character;
     case kUpdates: return c.checkUpdates ? "On" : "Off";
+    case kNeoarcPictures: return c.neoarcPictures ? "On" : "Off";
     case kTextOutline: return c.textOutline == 1 ? "On" : c.textOutline == 2 ? "Off" : "Auto";
     case kMenuLook: return c.classicMenus ? "Classic" : "Modern";
     case kUiTheme: return edlook::at(c.uiTheme).name;
@@ -286,6 +289,7 @@ void OptionsScreen::resetItem(int item) {
     case kCamera: config.cameraMode = d.cameraMode; break;
     case kCharacter: config.character = d.character; break;
     case kUpdates: config.checkUpdates = d.checkUpdates; break;
+    case kNeoarcPictures: config.neoarcPictures = d.neoarcPictures; break;
     case kTextOutline: config.textOutline = d.textOutline; break;
     case kAccent: config.uiAccent = d.uiAccent; break;
     case kMenuLook: config.classicMenus = d.classicMenus; break;
@@ -327,6 +331,7 @@ std::string OptionsScreen::description(int item) const {
     case kCamera: return config.cameraMode == 0 ? "Original: Demo 2.1's camera." : "Revival: looks ahead and stays calm when you jump.";
     case kCharacter: return "Who you play as: sprites and the HUD head. A style can limit who plays.";
     case kUpdates: return "Looks for a new version when the game starts (needs the online server).";
+    case kNeoarcPictures: return "LEVELS > ONLINE > Discord server: show each level's picture from neoarc's level-sharing forum.";
     case kTextOutline: return "A black outline round text over the game. Auto: each game style decides (retro styles have none).";
     case kAccent: return "The colour of everything selected. \"Follow style\" uses each game style's own colour.";
     case kUiTheme: return "The colours of every menu and the editor. Each part of the game keeps its own accent on top.";
@@ -430,6 +435,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kVSync: config.vsync = !config.vsync; break;
         case kHudStyle: config.perGameHud = !config.perGameHud; break;
         case kUpdates: config.checkUpdates = !config.checkUpdates; break;
+        case kNeoarcPictures: config.neoarcPictures = !config.neoarcPictures; break;
         default: break;
         }
     } else if (k == Kind::Slider && dir != 0) {

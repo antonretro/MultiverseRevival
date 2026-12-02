@@ -236,7 +236,7 @@ void SocialScreen::drawFoot(SDL_Renderer* r, const kit::Canvas& cv, float footH)
     const FRect foot{0, cv.h - footH, cv.w, footH};
     kit::fill(r, foot, kit::withAlpha(L.panel, 0.92f));
     kit::fill(r, {0, foot.y, cv.w, 0.4f}, L.border);
-    settings_ = {kM + 52, foot.y + 4, 74, footH - 8};
+    settings_ = {kM, foot.y + 4, 74, footH - 8};  // the shared Back is top-left now
     const bool chat = kind_ == Kind::Chat;
     const bool footFocus = !chat || group_ == kFoot;
     back_ = kit::backRect();  // the shared Back, top-left (design pass)

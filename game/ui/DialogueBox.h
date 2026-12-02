@@ -1,0 +1,45 @@
+#pragma once
+// The in-level dialogue box (1.0 D14, Anthony: "the dialogue system still isn't redeveloped, like I said a lot of times").
+// One box for every text a level shows while you play: Message Blocks (1022), NPCs and signs (6032 / 6052), the princess's
+// thanks. The level (LevelViewer) decides WHAT shows and WHEN (and pauses play while a box waits for you); this draws it in
+// the UI pass with the kit, so the text is crisp at every window size, on the 3DS and on a TV.
+// Behaviour (Anthony, docs/QUEUE.md item 51): always at the top of the screen under the HUD, never moves, never goes below
+// Mario; compact (only as tall as the text, at most a third of the screen); long text is split into pages with a small
+// blinking arrow; the text types out ("Text" sound, the NPC's original typewriter [C]) and a press shows the whole page,
+// the next press goes to the next page, the last one closes it; Jump / A, Enter, a click or a tap all press; a visible
+// close hint. Look: a style-aware card (cream with dark ink for the SMB-era styles, dark with white text for the rest),
+// the speaker's name plate with an icon, a tail to the speaker when it is on screen, a short pop-in (none with Reduce
+// motion). Options > Menu look: Classic keeps the Beta 4 pixel box (game/ui/MessageBox.h), drawn in the world pass.
+#include <string>
+
+struct SDL_Renderer;
+
+namespace mvr {
+
+class UiSkin;
+
+struct DialogueView {
+    bool on = false;
+    enum class Kind { Message, Npc, Sign, Princess } kind = Kind::Message;
+    std::string speaker;   // the name plate ("Toad", "neoarc", "Sign", "Princess"); empty = none
+    std::string text;      // the whole text, unescaped ("\n" = a new line)
+    int srcX = -1, srcY = -1;  // the speaker on the world view (world pixels), -1 = off screen / none
+    bool blocking = false; // play waits: a press pages / closes; false = shown while it lasts (the princess)
+    int page = 0;          // the page shown
+    int reveal = 0;        // characters of that page typed so far (a large number = all)
+    int openTicks = 0;     // ticks since this box opened (pop-in)
+    std::string style;     // the game style (frame colours)
+};
+
+struct DialogueLayout {
+    int pages = 1;      // pages the text needs at this window size
+    int pageChars = 0;  // characters on the shown page (the typewriter's end)
+    std::string pageText;  // that page's characters in order (the typewriter's pauses look at them)
+};
+
+// Draws the box; returns the layout so the level knows when a page is fully typed and how many pages there are.
+DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueView& d, bool reduceMotion);
+// The same wrap / pagination without drawing (tests; a fixed size in kit units).
+DialogueLayout layoutDialogue(const std::string& text, float maxTextW, int linesPerPage, int page, float textSize);
+
+}  // namespace mvr

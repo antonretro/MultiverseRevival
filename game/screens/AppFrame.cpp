@@ -70,6 +70,7 @@
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
 #include "game/screens/AppContext.h"
+#include "engine/assets/StyleCatalog.h"
 
 namespace mvr {
 
@@ -158,6 +159,7 @@ void AppContext::render(double alpha) {
         if (!thumbViewer) thumbViewer = std::make_unique<mvr::LevelViewer>(r, args.dataDirs, /*previewOnly=*/true);
         thumbs->work(*thumbViewer, 1);
     }
+    viewer.setClassicDialogue(config.classicMenus);  // Options > Menu look: Classic keeps the Beta 4 pixel message box
     window.beginWorld();
     current().drawWorld(alpha);  // the level (AppScreen default); Intro / Result: black; Editor: its own
     if (flags().attractFade)
@@ -186,12 +188,16 @@ void AppContext::render(double alpha) {
     const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
     if (flags().kitAccent)
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
+#ifdef __3DS__
+    if (!display.menuOnBottom())  // 3DS (Beta 5): most menus are on the touch screen, the game stays up here
+#endif
     current().drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
     fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
     if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen
     if (kitDemo.active()) kitDemo.draw(r, skin);
     if (statsScreen.active()) {
         mvr::kit::setStyle(args.profileStyle.empty() ? viewer.styleName() : args.profileStyle, 0, config.uiAccent);
+        statsScreen.setHd(mvr::StyleCatalog::isHdStyle(viewer.dataDirs(), args.profileStyle.empty() ? viewer.styleName() : args.profileStyle));  // HD style: smooth art
         if (mvr::Window::hasBottomScreen()) statsScreen.drawTop(r, skin);  // 3DS: the bottom screen is drawn below
         else statsScreen.draw(r, skin);
     }
@@ -205,13 +211,27 @@ void AppContext::render(double alpha) {
 #endif
     display.drawTouchOverlay(r, flags());  // the on-screen touch controls (game/screens/Display.cpp)
     display.drawSecondary(r, flags());     // the 3DS bottom screen
+#ifdef __WII__
+    if (wiiInput.takeShot()) screenshotQueued = true;  // wii_script.txt (platform/wii/WiiScript.h)
+#endif
     if (screenshotQueued) {  // F12: this finished frame, before it is presented
         screenshotQueued = false;
         const std::string shot = mvr::saveScreenshot(r);
         SDL_Log("Screenshot: %s", shot.empty() ? "could not be saved" : shot.c_str());
         if (!shot.empty()) mvr::anim::cue(mvr::UiSfx::Pop);
+        gameToasts.push(shot.empty() ? "The screenshot could not be saved" : "Saved to Gallery", shot.empty());  // from the next frame on
+    }
+    if (gameToasts.size() > 0) {  // the game's toasts, over everything (the screenshot above never shows them)
+        mvr::kit::loadFonts(r);
+        const mvr::kit::Canvas cv = mvr::kit::begin(r);
+        gameToasts.update(1.0f / 60);
+        gameToasts.draw(r, cv.w - 8, cv.h - 8);
+        mvr::kit::end(r);
     }
     if (const std::string shot = padScript.takeShot(); !shot.empty()) {  // --pad-script "shot": this frame to a BMP
+#ifdef __3DS__
+        mvr::n3ds::saveScreens(shot);  // both screens, as last shown (the 3DS framebuffers)
+#else
         int w = 0, h = 0;
         SDL_GetRendererOutputSize(r, &w, &h);
         if (SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888)) {
@@ -219,6 +239,7 @@ void AppContext::render(double alpha) {
             SDL_SaveBMP(s, shot.c_str());
             SDL_FreeSurface(s);
         }
+#endif
     }
     window.present();
 }

@@ -42,7 +42,7 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
         // Solid 1027 in a style whose tile sheet has no art at its cells (desert sheets: Anthony's invisible 8x8 block; the palette
         // icon, cell 195, is blank too): the chain in solidArtTile, so an already placed Solid is never invisible.
         if (type == 1027) tile = solidArtTile(c.tile, c.ty == y, darker);
-        backTiles_.push_back({c.tx, c.ty, tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14, false, darker});
+        backTiles_.push_back({c.tx, c.ty, tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14, false, darker, y, false, -1, num("Layer", 0)});
         uint8_t& s = structureSolid_[static_cast<size_t>(c.ty) * level_.widthTiles + c.tx];
         if (c.coll == PlatformCell::Coll::Solid) s = 1;
         else if (c.coll == PlatformCell::Coll::Semi && s == 0) s = 2;

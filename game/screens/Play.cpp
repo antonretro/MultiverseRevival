@@ -12,6 +12,12 @@ using Fx = AppContext::Fx;
 using Run = AppContext::Run;
 
 void Play::key(SDL_Event& e, int action) {
+    // A dialogue box waiting for you: Enter / Space press it (page / close), as Jump / A, a click and a tap do (D14).
+    if (e.type == SDL_KEYDOWN && !e.key.repeat && a.viewer.dialogueBlocking() &&
+        (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_KP_ENTER || e.key.keysym.sym == SDLK_SPACE)) {
+        a.viewer.advanceDialogue();
+        return;
+    }
     if (e.type == SDL_KEYDOWN && !e.key.repeat && (e.key.keysym.sym == SDLK_ESCAPE || action == mvr::GameConfig::kPause)) {
         a.openPause();
         return;
@@ -25,6 +31,15 @@ void Play::key(SDL_Event& e, int action) {
         return;
     }
     a.viewer.handleEvent(e);
+}
+
+bool Play::event(SDL_Event& e) {
+    // A click or a tap (SDL turns taps into mouse events) presses a waiting dialogue box (D14).
+    if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT && a.viewer.dialogueBlocking()) {
+        a.viewer.advanceDialogue();
+        return true;
+    }
+    return false;
 }
 
 bool Play::pad(const PadEvent& p) {
@@ -57,6 +72,7 @@ bool Play::touch(const TouchEdge& t) {
 
 void Play::update([[maybe_unused]] const UiInput& in) {
     a.viewer.tick();
+    ++a.stageFrames;  // the STAGE CLEAR card's CLEAR TIME (60 ticks a second)
     if (a.run == Run::Adventure) ++a.advFrames;
     if (a.run == Run::Tutorial)  // tip boxes by Mario's column, main stage only (the pipe room has none)
         a.tutTip = a.viewer.stage() == 0 ? a.tutTracker.update(a.tutScript, static_cast<int>(a.viewer.playerX()) / 16) : -1;
@@ -143,8 +159,12 @@ void Play::update([[maybe_unused]] const UiInput& in) {
                     a.openAttract();
                     a.openPlanet();
                 });
+            } else if (a.run == Run::None) {
+                // Free play (Levels hub, My Levels, Stage Select, editor "In game"): the STAGE CLEAR card over the stopped stage,
+                // with CLEAR TIME / BEST TIME / BEST SCORE (7.8 GameStateSingleStageClear [C]); it leaves from there.
+                a.openStageClear();
             } else {
-                // Free play (Levels hub, Stage Select, editor "In game") or a run whose list is gone: the stage is cleared. Fade out and go
+                // A run whose list is gone: the stage is cleared. Fade out and go
                 // back where it was opened from; Mario never stands in the finished stage (castle soft-lock fix). Stop-gap for the
                 // SingleStageClear result screen (docs/gameflow_parity.md, batch 2), which replaces this hop.
                 a.transition(Fx::FadeOut, 30, [&] {
@@ -162,6 +182,8 @@ void Play::update([[maybe_unused]] const UiInput& in) {
 
 void Play::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
     if (!mvr::Window::hasBottomScreen()) a.viewer.renderHud();  // 3DS: on the bottom screen
+    if (a.viewer.dialogue().on)  // the dialogue box (D14, kit), above the HUD; it reports its pages back to the level
+        a.viewer.setDialogueLayout(mvr::drawDialogue(r, a.skin, a.viewer.dialogue(), a.config.reduceMotion));
     if (a.run == Run::Tutorial && a.tutTip >= 0 && a.tutTip < static_cast<int>(a.tutScript.tips.size())) {
         const mvr::tutorial::Tip& tip = a.tutScript.tips[static_cast<size_t>(a.tutTip)];
         const std::string text = mvr::tutorial::fillKeys(tip.text, [&](const std::string& act) {

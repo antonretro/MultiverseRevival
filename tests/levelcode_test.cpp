@@ -72,6 +72,12 @@ int main(int argc, char** argv) {
             Level lv;
             try { lv = loadLevel(path); } catch (const std::exception&) { continue; }
             ++levels;
+            if (levels == 1) {  // an upload carries the uploader's name, never the file's ("Nintendo" showed online)
+                std::string up, err;
+                const bool made = levelFileToCode(path, up, err, kLatestLevelCodeVersion, "ProfileName");
+                const DecodedLevelCode d = decodeLevelCode(up);
+                check(made && d.ok && d.info.creator == "ProfileName", "upload code says the profile name as Creator " + path);
+            }
             const std::vector<uint8_t> bytes = encodeBJson(levelToJson(lv));
             if (ext == ".sfmb_map") {
                 ++orig;

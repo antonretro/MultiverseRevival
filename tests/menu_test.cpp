@@ -2,12 +2,16 @@
 // stage intro and result screens, screen transitions, plus the settings file (no window).
 // Run: build/mvr_menu_tests   (exit code 0 = all passed)
 #define SDL_MAIN_HANDLED  // plain main(): only SDL key codes are used here
+#include "game/states/ProfileHub.h"
 #include <cmath>
 #include <SDL.h>
 #include <cstdio>
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
+#include "game/states/StageClearScreen.h"
+#include "game/levels/StageRecords.h"
 #include "game/ui/SceneTransition.h"
+#include "game/ui/DialogueBox.h"
 
 using namespace mvr;
 
@@ -184,6 +188,9 @@ int main(int, char**) {
         p.open();
         p.update(press(&UiInput::up));
         CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GoToTitle, "Up from Continue wraps to Go to Title");
+        p.setBackLabel("Back to My Levels");
+        CHECK(p.menu().items[PauseMenu::kGoToTitle].label == "Back to My Levels", "the last item names where the stage came from");
+        p.setBackLabel("Go to Title");
         p.setEditable(true, true);
         p.open();
         for (int i = 0; i < 4; ++i) p.update(press(&UiInput::down));
@@ -191,7 +198,7 @@ int main(int, char**) {
         p.setEditable(false, false);
         p.open();
         for (int i = 0; i < 4; ++i) p.update(press(&UiInput::down));
-        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GoToTitle, "Edit level is skipped when it cannot apply");
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::Screenshot, "Edit level is skipped when it cannot apply (Screenshot is next)");
         p.setEditable(true, false);
         p.open();
         int prev = p.dimLevel(), frames = 0;
@@ -514,10 +521,18 @@ int main(int, char**) {
         CHECK(fresh.levelKey(SDLK_RETURN) == -1, "level keys: a level-code key no action uses any more (Enter) is dropped");
     }
     {
-        ProfileScreen p;
+        ProfileHub p;
         p.open();
-        for (int i = 0; i < ProfileScreen::kStats; ++i) p.update(press(&UiInput::down));
-        CHECK(p.menu().focus() == ProfileScreen::kStats && p.update(press(&UiInput::confirm)) == ProfileScreen::Action::Stats, "Profile: the Stats button opens the stats screen");
+        CHECK(p.tab() == ProfileHub::kProfile && p.focusGroup() == ProfileHub::kGroupContent && p.row() == 0, "Profile opens on the Profile tab, first row");
+        p.update(press(&UiInput::nextTab));
+        CHECK(p.tab() == ProfileHub::kStats, "E / R switches to the Stats tab");
+        p.update(press(&UiInput::nextTab));
+        CHECK(p.tab() == ProfileHub::kItems && p.update(press(&UiInput::confirm)) == ProfileHub::Action::OpenShop, "the Items tab has a Shop button");
+        p.update(press(&UiInput::prevTab));
+        p.update(press(&UiInput::prevTab));
+        p.update(press(&UiInput::up));
+        p.update(press(&UiInput::up));
+        CHECK(p.focusGroup() == ProfileHub::kGroupBack && p.update(press(&UiInput::confirm)) == ProfileHub::Action::Back, "Up reaches the shared Back (top-left), Enter goes back");
     }
     {
         CreditsScreen c;
@@ -542,6 +557,58 @@ int main(int, char**) {
             const L tooLong = StageIntroCard::layoutName(std::string(60, 'w') + " " + std::string(60, 'x') + " " + std::string(60, 'y') + " " + std::string(60, 'z'));
             CHECK(tooLong.size() == 3 && tooLong.back().size() <= static_cast<size_t>(StageIntroCard::kMaxChars) && tooLong.back().substr(tooLong.back().size() - 3) == "...",
                   "intro: a name too long even wrapped ends in ...");
+            {  // a 60-character title never draws wider than the screen: 416 px card, a 400 px top screen, a narrow 320 px UI
+                const std::string sixty = "1-1 Blast From The Past (Mario Multiverse Edition) by A";
+                for (int uiW : {416, 400, 320, 480}) {
+                    const int maxChars = StageIntroCard::charsFor(uiW);
+                    const L lines = StageIntroCard::layoutName(sixty, maxChars);
+                    bool ok = !lines.empty() && lines.size() <= static_cast<size_t>(StageIntroCard::kMaxLines);
+                    for (const std::string& line : lines) ok = ok && static_cast<int>(line.size()) * BitmapFont::kCell <= std::min(416, uiW) - 2 * StageIntroCard::kTitleMargin;
+                    CHECK(ok, ("intro: a 60-character title fits inside the screen width at uiW " + std::to_string(uiW)).c_str());
+                }
+            }
+            {  // kit::fitTitle: never wider than maxW, at most maxLines lines, in the pixel font (6 px a character with no skin)
+                kit::forcePixelText(true);
+                const std::string t60 = "1-1 Blast From The Past (Mario Multiverse Edition) by A";
+                for (float maxW : {400.0f, 300.0f, 120.0f, 40.0f}) {
+                    const kit::TitleFit f = kit::fitTitle(t60, maxW, 12.0f, kit::Weight::Bold, 2);
+                    bool ok = !f.lines.empty() && f.lines.size() <= 2;
+                    for (const std::string& line : f.lines) ok = ok && kit::textW(line, f.size, kit::Weight::Bold) <= maxW;
+                    CHECK(ok, ("kit::fitTitle: every line within maxW " + std::to_string(static_cast<int>(maxW))).c_str());
+                }
+                CHECK(kit::fitTitle("Short", 300, 12.0f).lines == std::vector<std::string>{"Short"}, "kit::fitTitle: a short title stays one line");
+                // D14 dialogue box: long text is split into pages; "\n" starts a new line; each page reports its text
+                const std::string longText = "Hello Mario! The princess is in another castle.\nPress Up at the door to go in. Watch out for the Goombas on the bridge, they come in threes.";
+                const DialogueLayout p0 = layoutDialogue(longText, 120, 2, 0, 6);
+                const DialogueLayout pLast = layoutDialogue(longText, 120, 2, p0.pages - 1, 6);
+                CHECK(p0.pages >= 2 && p0.pageChars == static_cast<int>(p0.pageText.size()) && p0.pageText.rfind("Hello Mario!", 0) == 0 &&
+                          pLast.pageChars > 0 && layoutDialogue("Hi", 120, 2, 0, 6).pages == 1,
+                      "dialogue: long text pages (2 lines a page here), short text one page");
+                kit::forcePixelText(false);
+            }
+            {  // STAGE CLEAR: records (first clear is new; slower / lower is not; faster is) and the card's flow
+                StageRecords rs;
+                const StageRecords::Result r1 = rs.add("1-1.sfmb_map", 384980, 57970);
+                const StageRecords::Result r2 = rs.add("1-1.sfmb_map", 400000, 50000);
+                const StageRecords::Result r3 = rs.add("1-1.sfmb_map", 300000, 60000);
+                CHECK(r1.newTime && r1.newScore && !r2.newTime && !r2.newScore && r2.best.timeMs == 384980 && r3.newTime && r3.newScore &&
+                          r3.best.score == 60000 && formatClearTime(384980) == "06:24.98" && formatClearTime(3723450) == "1:02:03.45",
+                      "stage records: best time / best score, NEW only on a record; times read mm:ss.cc");
+                StageClearScreen sc;
+                sc.open("1-1 Blast From The Past (Mario Multiverse Edition)", 384980, 57970, r1, "Back to title", true);
+                UiInput conf, right, back;
+                conf.confirm = true;
+                right.right = true;
+                back.cancel = true;
+                CHECK(!sc.allShown() && sc.update(conf) == StageClearScreen::Action::None && sc.allShown(),
+                      "STAGE CLEAR: confirm before the rows are in shows them all (no button yet)");
+                CHECK(sc.buttonCount() == 3 && sc.focus() == 0, "STAGE CLEAR: Back to title, Retry, Edit level; Back to title first");
+                sc.update(right);
+                CHECK(sc.update(conf) == StageClearScreen::Action::Retry, "STAGE CLEAR: Retry");
+                sc.update(right);
+                CHECK(sc.update(conf) == StageClearScreen::Action::Edit, "STAGE CLEAR: Edit level");
+                CHECK(sc.update(back) == StageClearScreen::Action::Back, "STAGE CLEAR: Back leaves at any time");
+            }
             const L word = StageIntroCard::layoutName(std::string(120, 'A'));
             CHECK(word.size() == 3 && word[0].size() == StageIntroCard::kMaxChars, "intro: a word longer than a line is split");
             CHECK(StageIntroCard::layoutName("Bad\x1B[31m\x07Name\x01\x02 with\ttabs") == L{"BadName with tabs"}, "intro: escape sequences and control codes dropped, tabs become spaces");

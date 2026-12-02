@@ -33,6 +33,8 @@ struct StageMeta {
     std::string creatorIcon; // ours: the uploader's 16x16 profile icon, base64(zlib(RGBA)) as the game stores it ("" = none)
     uint32_t creatorBg = 0;  // ours: its background colour 0xAARRGGBB (0 = none)
     std::string shareCode;   // ours: the online share code "XXX-XXX-XXX" ("" = not an online level)
+    bool mine = false;       // ours: uploaded by this player (a share code in MyLevels/.online.json)
+    bool pending = false;    // ours: not in the public list yet (waiting for a moderator); fetched by its code
     std::string previewFile; // ours: a local level file the hub can draw a picture from ("" = none yet)
 };
 
@@ -83,6 +85,16 @@ public:
     virtual bool upload(const UploadRequest&, UploadResult& out) { out.message = "Uploading is not available here"; return false; }
     // Finds a level by its share code (any case, dashes and spaces optional).
     virtual bool findByCode(const std::string& /*code*/, StageMeta& /*out*/, std::string& error) { error = "Level codes are not available here"; return false; }
+
+    // Other servers (NeoarcStageService, docs/neoarc_server.md).
+    // True for a browse-and-download-only server: the hub hides like, rate, report, codes and upload.
+    virtual bool readOnly() const { return false; }
+    // The hub's reload: drop any list kept in memory so the next fetchList asks the server again.
+    virtual void forgetList() {}
+    // A line for the hub's toast after a list load ("Offline: showing the saved list"), once; "" = nothing to say.
+    virtual std::string takeListNotice() { return {}; }
+    // A local picture file (PNG / JPEG) for the stage, or "" (none, or not loaded yet: the service may fetch it meanwhile).
+    virtual std::string picturePath(const StageMeta& /*stage*/) { return {}; }
 };
 
 // Sorting for the ONLINE tab: the original's ten sort options, five keys each ascending ("+") or descending ("-").

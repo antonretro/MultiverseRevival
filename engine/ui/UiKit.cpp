@@ -29,7 +29,7 @@ void UiSkin::piece(SDL_Renderer* r, int index, int x, int y, int w, int h) const
     const SpriteFrame& f = sheet_.frames[index];
     SDL_Rect src{f.x, f.y, f.w, f.h};
     SDL_Rect dst{x, y, w, h};
-    SDL_RenderCopy(r, t, &src, &dst);
+    drawUiPicture(r, t, &src, &dst, hd_);
 }
 
 void UiSkin::frame(SDL_Renderer* r, int index, int x, int y, unsigned argb) const {

@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <sstream>
 #include <string_view>
 #include <nlohmann/json.hpp>
 #include "engine/assets/Level.h"
@@ -286,12 +287,22 @@ LevelInfo levelInfoFor(const std::string& path, LevelSource source, const std::s
     return infoFor(fs::path(path), source, group);
 }
 
+std::string creditedCreator(const std::string& levelPath) {
+    std::ifstream f(levelPath + ".credit.json", std::ios::binary);
+    if (!f) return {};
+    std::stringstream ss;
+    ss << f.rdbuf();
+    const nlohmann::json j = nlohmann::json::parse(ss.str(), nullptr, false);
+    return j.is_object() && j.contains("author_name") && j["author_name"].is_string() ? j["author_name"].get<std::string>() : std::string();
+}
+
 bool loadMeta(LevelInfo& lv) {
     lv.metaLoaded = true;
     try {
         const Level level = loadLevel(lv.path);
         lv.title = level.title;
         lv.creator = level.creator;
+        if (std::string c = creditedCreator(lv.path); !c.empty()) lv.creator = c;  // from the Discord server: credit its forum author
         lv.style = level.gameTheme.empty() ? "SMB" : level.gameTheme;  // the viewer's default style
         lv.theme = level.theme;
         lv.pagesW = level.widthTiles / Level::kPageTiles;
@@ -426,6 +437,8 @@ FileResult deleteLevel(const std::string& path, const std::string& trashDir) {
     const std::string dst = uniqueLevelPath(trashDir, src.stem().string(), src.extension().string());
     fs::rename(src, dst, ec);
     if (ec) { r.error = "Delete failed: " + ec.message(); return r; }
+    std::error_code ec2;  // its credit file goes with it (neoarc's server downloads)
+    if (fs::exists(path + ".credit.json", ec2)) fs::rename(path + ".credit.json", dst + ".credit.json", ec2);
     r.ok = true;
     r.path = dst;
     return r;
@@ -467,7 +480,7 @@ FileResult copyForEditing(const std::string& src, const std::string& myDir, cons
         if (auto& m = lv.raw[design::kCopiedFromKey]; m.is_object() && m.value("title", std::string()).empty())
             m["title"] = fs::path(src).stem().string();  // a level without a Title: credit it by its file name
         // The copy is the player's: its Creator is the player (the original's is kept in the MvrCopiedFrom credit).
-        lv.raw["Creator"] = profile::current().name;
+        lv.raw["Creator"] = profile::current().name != profile::kDefaultName ? profile::current().name : std::string();
         std::error_code ec;
         fs::create_directories(myDir, ec);
         r.path = copyLevelPath(myDir, sanitizeLevelName(fs::path(src).stem().string()), ".sfmb_map");
