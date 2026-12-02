@@ -841,14 +841,16 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(press("ctx:props") && ed.dockLayout().visible(dock::Panel::Properties) && ed.findButton("prop:cat:Object", x, y),
               "Menu > Properties shows the enemy's settings");
         {  // Flip upside down / left-right (Anthony): the row toggles the level's FlipV, the enemy draws flipped, its box stays
+            // addObject snaps an enemy to its tile (X = the tile's middle, Y = its bottom): find it where it was put.
+            const double ex = viewer.levelData()["Enemy"].back().value("X", 0.0), ey = viewer.levelData()["Enemy"].back().value("Y", 0.0);
             auto placed = [&]() -> const nlohmann::json* {
                 for (const auto& o : viewer.levelData()["Enemy"])
-                    if (o.value("Type", 0) == 3001 && o.value("X", 0.0) == gx && o.value("Y", 0.0) == gy) return &o;
+                    if (o.value("Type", 0) == 3001 && o.value("X", 0.0) == ex && o.value("Y", 0.0) == ey) return &o;
                 return nullptr;
             };
             auto live = [&]() -> const Enemy* {
                 for (const Enemy& e : viewer.enemies())
-                    if (e.type() == 3001 && std::abs(e.x() - gx) < 1 && std::abs(e.y() - gy) < 1) return &e;
+                    if (e.type() == 3001 && std::abs(e.x() - ex) < 1 && std::abs(e.y() - ey) < 1) return &e;
                 return nullptr;
             };
             const float h0 = live() ? live()->height() : -1;
@@ -858,6 +860,10 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             viewer.objectsChanged();
             const nlohmann::json* o = placed();
             const Enemy* e = live();
+            if (!(row && o && o->value("FlipV", false) && e && e->artFlipV()))
+                std::printf("  flip: row %d placed %d FlipV %d live %d artFlipV %d
+", row, o != nullptr, o && o->value("FlipV", false),
+                            e != nullptr, e && e->artFlipV());
             CHECK(row && o && o->value("FlipV", false) && e && e->artFlipV() && !e->artFlipH() && e->height() == h0,
                   "An enemy's Flip upside down: saved as FlipV, drawn flipped, same box");
             press("prop:FlipV");
