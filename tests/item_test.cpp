@@ -108,6 +108,14 @@ int main() {
               "Unknown characters become Mario");
         CHECK(mvr::character::hudIndex("Toad") == 2 && mvr::character::hudIndex("Peach") == 3,
               "HUD heads: Mario 0, Luigi 1, Toad 2, Peach 3");
+        CHECK(mvr::character::kCount == 5 && mvr::character::index("YellowToad") == 3 && mvr::character::index("Peach") == mvr::character::kPeach,
+              "Roster: Mario, Luigi, Toad (Blue), YellowToad, Peach");
+        CHECK(mvr::character::normalize("YellowToad") == "YellowToad" && mvr::character::isName("YellowToad"), "Yellow Toad is a character name");
+        CHECK(mvr::character::sheetFor("YellowToad", "MarioSmall") == "YellowToadSmall", "YellowToadSmall sheet name");
+        CHECK(mvr::character::baseName("YellowToad") == "Toad" && mvr::character::baseName("Luigi") == "Luigi", "Yellow Toad plays by Toad's rules");
+        CHECK(mvr::character::hudIndex("YellowToad") == 2, "Yellow Toad wears Toad's HUD head");
+        CHECK(std::string(mvr::character::displayName("Toad")) == "Blue Toad" && std::string(mvr::character::displayName("YellowToad")) == "Yellow Toad",
+              "Display names: Blue Toad, Yellow Toad");
     }
 
     // ---- Power-up forms (game/player/PowerUp.h): every suit item id, its frame and the sheet it wears ----

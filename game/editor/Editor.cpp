@@ -27,6 +27,7 @@
 #include "engine/render/TextureCache.h"
 #include "engine/ui/TrueTypeFont.h"
 #include "engine/ui/Kit.h"
+#include "engine/ui/Lang.h"
 #include "engine/ui/Anim.h"
 #include "game/ui/MenuPane.h"
 
@@ -77,7 +78,7 @@ const Command* findCommand(const std::string& id) {
 }
 const char* commandLabel(const std::string& id) {
     const Command* c = findCommand(id);
-    return c ? c->label : "";
+    return c ? lang::tr(c->label) : "";  // UI language (engine/ui/Lang.h)
 }
 
 // Enum labels from the editor's own tables (docs/data/editor_enums.txt).
@@ -119,6 +120,7 @@ void defaultsFor(int type, json& o) {
     if (type == 1001) { o["Length"] = 2; o["Direction"] = 1; o["Color"] = 0; o["PipeType"] = 0; }
     if (type == 1010) o["Length"] = 2;
     if (type == 6003 || type == 6010) { o["Length"] = 3; o["BridgeType"] = 0; }
+    if (type == 6065) { o["Width"] = 3; o["Height"] = 3; o["SubType"] = 0; o["DamageState"] = 0; }  // Demo 2.1 Crate ctor [C]
     if (type == 1027 || type == 1021 || type == 1013 || type == 1019 || type == 1016 || type == 1026) { o["Width"] = 3; o["Height"] = 1; }
 }
 
@@ -130,6 +132,7 @@ json fieldDefault(const std::string& key) {
     if (key == "LiquidLayerHeight") return 1;
     if (key == "Gravity") return 0.33;
     if (key == "Direction") return 1;
+    if (key == "BackgroundTheme") return -1;  // absent: the theme's own background set
     if (key == "PlayerCanJumpOver") return true;
     if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
     return nullptr;
@@ -157,7 +160,7 @@ const char* editorCommandLabel(const std::string& id) { return commandLabel(id);
 Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::string saveDir)
     : r_(r), viewer_(viewer), skin_(skin), saveDir_(std::move(saveDir)) {
     for (const char* label : {"Resume", "Start test", "Stage settings", "Save", "Save as", "Open", "New", "Exit editor"})
-        menu_.add(label);
+        menu_.add(lang::pixelSafe(lang::tr(label)));  // UiMenu draws with the ASCII pixel font
     menu_.layoutCentered(skin_.font(), W / 2, 52, 12, 6);
     {
         std::vector<std::string> faces;
@@ -921,6 +924,10 @@ Editor::Extent Editor::extentOf(const ObjRef& ref) {
             e.horizontal = true;
             e.resizable = true;
         }
+        if (type == 6065) {  // Crate (Demo 2.1 [C]): Width x Height tiles, default 3 x 3, centred on X, bottom at Y
+            const int w = std::max(1, o->value("Width", 3)), h = std::max(1, o->value("Height", 3));
+            e.box = {x - w * T / 2, y - h * T, w * T, h * T};
+        }
     }
     return e;
 }
@@ -1125,7 +1132,10 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
         placeSound(current_.type);
     }
     if (g == ObjectGroup::Item) {
-        viewer_.setItemAt(tx, ty, current_.type);
+        // ours: "MVRCostume", only while the armed entry is still the one the costume picker set (its name is the costume's)
+        const bool armedOurs = current_.type == costume::kMysteryType && armedCostume_ >= 0 &&
+                               std::string(current_.name ? current_.name : "") == costume::name(armedCostume_);
+        viewer_.setItemAt(tx, ty, current_.type, armedOurs ? armedCostume_ : -1);
         return true;
     }
     const std::string group = groupName(g);
@@ -1411,7 +1421,11 @@ void Editor::copySelection(bool cut) {
         for (const json& o : *it) {
             const int idx = o.value("Index", -1), x = idx % lv.widthTiles, y = idx / lv.widthTiles;
             const bool inside = idx >= 0 && x >= region_.x0 && x <= region_.x1 && y >= region_.y0 && y <= region_.y1;
-            if (inside) clip_.objects["Item"].push_back({{"DX", x - region_.x0}, {"DY", y - region_.y0}, {"Type", o.value("Type", 0)}});
+            if (inside) {
+                json c = {{"DX", x - region_.x0}, {"DY", y - region_.y0}, {"Type", o.value("Type", 0)}};
+                if (const int ours = costume::itemCostumeOf(o); ours >= 0) c["MVRCostume"] = ours;  // one of our costumes
+                clip_.objects["Item"].push_back(std::move(c));
+            }
             if (!(inside && cut && !lockItems_)) kept.push_back(o);
         }
         *it = std::move(kept);
@@ -1444,7 +1458,9 @@ void Editor::paste(int tx, int ty, bool undoable) {
                 if (x < 0 || y < 0 || x >= w || y >= h) continue;
                 for (size_t i = items.size(); i-- > 0;)  // one item per cell
                     if (items[i].is_object() && items[i].value("Index", -1) == y * w + x) items.erase(i);
-                items.push_back({{"Index", y * w + x}, {"Type", c.value("Type", 0)}});
+                json e = {{"Index", y * w + x}, {"Type", c.value("Type", 0)}};
+                if (const int ours = costume::itemCostumeOf(c); ours >= 0) e["MVRCostume"] = ours;  // one of our costumes
+                items.push_back(std::move(e));
             }
             continue;
         }
@@ -1497,7 +1513,7 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         // with "(not in this style)": the level then plays as Mario (StyleRules::characterAllowed).
         Field ch{"MVRCharacter", "Character", Field::Choice};
         for (const char* n : character::kNames)
-            ch.options.push_back(viewer_.styleRules().characterAllowed(n) ? std::string(n) : std::string(n) + " (not in this style)");
+            ch.options.push_back(viewer_.styleRules().characterAllowed(n) && viewer_.characterAvailable(n) ? std::string(n) : std::string(n) + " (not in this style)");
         add(std::move(ch));
     } else if (type == 1006) {
         add({"ExitIndex", "", Field::Int, {}, {}, 1, 0, 99});
@@ -1536,6 +1552,11 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     } else if (type == 6056) {
         add({"Index", "", Field::Int, {}, {}, 1, 0, 99});
         add({"TargetIndex", "", Field::Int, {}, {}, 1, 0, 99});
+    } else if (type == 6065) {  // Crate (Demo 2.1 FUN_0041c180 [C])
+        add({"SubType", "Kind", Field::Enum, {"Wooden", "Pumpkin", "Metal", "Ice", "Crystal"}, {0, 1, 2, 3, 4}});
+        add({"DamageState", "Damage (Ice / Crystal)", Field::Enum, {"None", "Less", "More"}, {0, 1, 2}});
+        add({"Width", "", Field::Int, {}, {}, 1, 1, 32});
+        add({"Height", "", Field::Int, {}, {}, 1, 1, 32});
     } else if (type == 1027 || type == 1021 || type == 1013 || type == 1019 || type == 1016 || type == 1026) {
         add({"Width", "", Field::Int, {}, {}, 1, 1, 64});
         add({"Height", "", Field::Int, {}, {}, 1, 1, 64});
@@ -1588,12 +1609,20 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     f.push_back({"LiquidLayer", "Liquid", Field::Enum, kLiquid});
     f.push_back({"LiquidLayerHeight", "Liquid height", Field::Int, {}, {}, 1, 1, 256});
     f.push_back({"Environment", "Environment", Field::Enum, kEnvironment});
+    // "BackgroundTheme" (v5.22 Stage +0x180 [C]; v7.8 / Demo rebuild only the background when it changes [C]): the background
+    // decoration set apart from the tile Theme. Values are the FUN_00542ab0 classes (engine/assets/Theme.h backgroundSetName).
+    f.push_back({"BackgroundTheme", "Background", Field::Enum,
+                 {"Theme's own", "Mountain", "Cloud", "None (Athletic)", "Underwater", "Fence", "Snow fence", "Mountain 2", "Snow fence 2",
+                  "Red cloud", "Underground", "Castle", "Ghost house", "Airship"},
+                 {-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}});
     f.push_back({"NextStageName", "Next stage", Field::Text});
     f.push_back({"CanGoBack", "Can go back", Field::Bool});
     f.push_back({"HideHUD", "Hide HUD", Field::Bool});
     f.push_back({"InitialLifeCount", "Lives (-1 = inf)", Field::Int, {}, {}, 1, -1, 99});
     f.push_back({"RestartBGMMethod", "BGM after death", Field::Enum, kRestartBgm});
     f.push_back({"MaxHP", "Max HP", Field::Int, {}, {}, 1, 0, 99});
+    // "PlayableCharacters" (Demo 2.1 Stage key [C]): who may play this stage, a comma list ("Luigi", "Mario,Toad"); empty = anyone.
+    f.push_back({"PlayableCharacters", "Playable characters", Field::Text});
     f.push_back({"MVRMusic", "Music", Field::Music});  // music library song (ours); empty = the style's BGM
     // Ability cards: the original editor's "Select ability flags" dialog as rows. Its Presets list first (values from
     // MarioMapEditor v7.8 [C]; another mix shows as its number), then one checkbox per bit (engine/assets/AbilityFlag.h).
@@ -1841,6 +1870,7 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
             i = ((i + dir) % n + n) % n;
             data[f.key] = f.values.empty() ? i : f.values[i];
             if (f.key == "Layer" && data[f.key] == 0) data.erase("Layer");  // Default is not stored
+            if (f.key == "BackgroundTheme" && data[f.key].get<int>() < 0) data.erase("BackgroundTheme");  // "Theme's own" = key absent
             break;
         }
         case Field::Music: break;
@@ -1913,7 +1943,7 @@ void Editor::settingsChanged(const std::string& key) {
         clearSelection();
         region_ = {};
         selItemCell_ = -1;
-    } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic") {
+    } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic" || key == "BackgroundTheme" || key == "PlayableCharacters") {
         viewer_.applySettings();
     } else if (key == "AbilityFlag") {
         viewer_.applyAbilities();

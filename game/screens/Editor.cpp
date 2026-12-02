@@ -56,6 +56,7 @@ bool Editor::touch(const TouchEdge& t) {
         case TouchButton::Down: k = a.defaultKeys[GameConfig::kDown]; break;
         case TouchButton::Jump: k = a.defaultKeys[GameConfig::kJump]; break;
         case TouchButton::Run: k = a.defaultKeys[GameConfig::kRun]; break;
+        case TouchButton::Item: k = a.defaultKeys[GameConfig::kItem]; break;  // the Item Box
         case TouchButton::Start:
         case TouchButton::Back: k = SDLK_ESCAPE; break;
         default: break;

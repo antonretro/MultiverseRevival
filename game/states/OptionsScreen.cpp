@@ -10,6 +10,7 @@
 #include "engine/platform/GamePad.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
+#include "engine/ui/Lang.h"
 #include "game/player/Character.h"
 #include "game/states/MenuScreens.h"
 
@@ -34,10 +35,12 @@ struct RowDef {
 const std::vector<RowDef>& rowDefs() {
     using O = OptionsScreen;
     static const std::vector<RowDef> rows = {
+        {O::kLanguage, O::kTabGame, "GENERAL"},  // the very first row (Anthony: wherever the language is changed, it is in Options, easy to find)
         {O::kSkipIntro, O::kTabGame, "GENERAL"},
         {O::kCamera, O::kTabGame, "PLAY"},
         {O::kCharacter, O::kTabGame, "PLAY"},
         {O::kShowHitboxes, O::kTabGame, "PLAY"},
+        {O::kRealtimeTimer, O::kTabGame, "PLAY"},
         {O::kWhatsNew, O::kTabGame, "HELP"},
         {O::kTutorial, O::kTabGame, "HELP"},
 #ifdef __3DS__
@@ -67,6 +70,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kReduceMotion, O::kTabAccess, "COMFORT"},
         {O::kHelper, O::kTabAccess, "COMFORT"},
         {O::kTextOutline, O::kTabAccess, "COMFORT"},
+        {O::kShake, O::kTabAccess, "COMFORT"},
     };
     return rows;
 }
@@ -128,6 +132,8 @@ OptionsScreen::OptionsScreen() {
     labels_[kReduceMotion] = "Reduce motion";
     labels_[kHelper] = "Helper tips (Bloq)";
     labels_[kShowHitboxes] = "Show hitboxes";
+    labels_[kRealtimeTimer] = "Show realtime timer";
+    labels_[kShake] = "Screen shake";
     labels_[kPixelPerfect] = "Pixel grid";
     labels_[kFrameRate] = "Frame rate";
     labels_[kVSync] = "VSync";
@@ -137,6 +143,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kUpdates] = "Check for updates";
     labels_[kNeoarcPictures] = "Discord server pictures";
     labels_[kTextOutline] = "Text outline";
+    labels_[kLanguage] = "Language";
     labels_[kAccent] = "Accent colour";
     labels_[kMenuLook] = "Menu look";
     labels_[kUiTheme] = "UI theme";
@@ -150,7 +157,7 @@ OptionsScreen::OptionsScreen() {
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
     case kBGM: case kSE: return Kind::Slider;
-    case kZoom: case kUiSize: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kUiTheme: return Kind::Choice;
+    case kZoom: case kUiSize: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kUiTheme: case kLanguage: case kShake: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
     default: return Kind::Switch;
@@ -195,6 +202,9 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kReduceMotion: return c.reduceMotion ? "On" : "Off";
     case kHelper: return c.helperTips ? "On" : "Off";
     case kShowHitboxes: return c.showHitboxes ? "On" : "Off";
+    case kRealtimeTimer: return c.showRealtimeTimer ? "On" : "Off";
+    case kShake: return c.screenShakeStrength <= 0 ? "Off" : c.screenShakeStrength <= 25 ? "Weak" : c.screenShakeStrength <= 50 ? "Normal"
+                        : c.screenShakeStrength <= 75 ? "Strong" : "Double";
     case kPixelPerfect: return c.pixelPerfect ? "Retro" : "Smooth";
     case kFrameRate: return c.frameRate == GameConfig::Fps60 ? "60" : c.frameRate == GameConfig::FpsUnlimited ? "Unlimited" : "Monitor";
     case kCamera: return c.cameraMode == 0 ? "Original" : "Revival";
@@ -204,6 +214,10 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kTextOutline: return c.textOutline == 1 ? "On" : c.textOutline == 2 ? "Off" : "Auto";
     case kMenuLook: return c.classicMenus ? "Classic" : "Modern";
     case kUiTheme: return edlook::at(c.uiTheme).name;
+    case kLanguage:
+        for (const lang::Language& l : lang::available())
+            if (l.code == c.language) return l.name;  // UTF-8: the kit draws it (folded in pixel mode)
+        return "English";
     case kVSync: return c.vsync ? "On" : "Off";
     case kHudStyle: return c.perGameHud ? "Per game" : "Multiverse";
     case kAccent: return kit::accentName(c.uiAccent);
@@ -228,6 +242,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
 #endif
     case kFrameRate: return {"60", "Monitor", "Unlimited"};
     case kTextOutline: return {"Auto", "On", "Off"};
+    case kShake: return {"Off", "Weak", "Normal", "Strong", "Double"};  // ScreenShakeStrength 0, 25, 50, 75, 100
     case kMenuLook: return {"Modern", "Classic"};
     case kUiTheme: {
         std::vector<std::string> v;
@@ -235,7 +250,16 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
         return v;
     }
     case kCamera: return {"Original", "Revival"};
-    case kCharacter: return {character::kNames.begin(), character::kNames.begin() + 4};
+    case kCharacter: {
+        std::vector<std::string> v;
+        for (const char* n : character::kNames) v.push_back(character::displayName(n));  // Peach plays only in styles that have her
+        return v;
+    }
+    case kLanguage: {
+        std::vector<std::string> v;
+        for (const lang::Language& l : lang::available()) v.push_back(l.name);
+        return v;
+    }
     default: return {};
     }
 }
@@ -252,12 +276,19 @@ int OptionsScreen::choiceIndex(int item) const {
     case kFrameRate: return config.frameRate;
     case kCamera: return config.cameraMode;
     case kTextOutline: return config.textOutline;
+    case kShake: return std::clamp((config.screenShakeStrength + 12) / 25, 0, 4);
     case kMenuLook: return config.classicMenus ? 1 : 0;
     case kUiTheme: return config.uiTheme;
     case kCharacter:
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < character::kCount; ++i)
             if (config.character == character::kNames[static_cast<size_t>(i)]) return i;
         return 0;
+    case kLanguage: {
+        const auto langs = lang::available();
+        for (size_t i = 0; i < langs.size(); ++i)
+            if (langs[i].code == config.language) return static_cast<int>(i);
+        return 0;
+    }
     default: return 0;
     }
 }
@@ -286,6 +317,8 @@ void OptionsScreen::resetItem(int item) {
     case kReduceMotion: config.reduceMotion = d.reduceMotion; break;
     case kHelper: config.helperTips = d.helperTips; break;
     case kShowHitboxes: config.showHitboxes = d.showHitboxes; break;
+    case kRealtimeTimer: config.showRealtimeTimer = d.showRealtimeTimer; break;
+    case kShake: config.screenShakeStrength = d.screenShakeStrength; break;
     case kPixelPerfect: config.pixelPerfect = d.pixelPerfect; break;
     case kFrameRate: config.frameRate = d.frameRate; break;
     case kVSync: config.vsync = d.vsync; break;
@@ -298,6 +331,7 @@ void OptionsScreen::resetItem(int item) {
     case kAccent: config.uiAccent = d.uiAccent; break;
     case kMenuLook: config.classicMenus = d.classicMenus; break;
     case kUiTheme: config.uiTheme = d.uiTheme; break;
+    case kLanguage: config.language = d.language; lang::set(config.language); break;
     default: break;
     }
 }
@@ -323,6 +357,8 @@ std::string OptionsScreen::description(int item) const {
     case kHdTextures: return "Uses sharper @2x pictures where a style has them.";
     case kShowHitboxes: return "Draws the collision boxes of Mario, enemies, items and objects, the blocks a head bump would hit and a flash on the block that was hit." + std::string(PadPrompts::active ? "" : " F3 toggles it in a stage.");
     case kReduceMotion: return "No sliding, bouncing or sweeps: changes fade instead. Sounds stay.";
+    case kRealtimeTimer: return "Shows how long you have been playing the stage, in the bottom-left corner (Demo 2.1 \"Show realtime timer\").";
+    case kShake: return "How hard the screen shakes for a POW block, a ground pound or a heavy landing. Off: no shake at all.";
     case kHelper: return "Bloq, a friendly ?-block, pops up now and then with a tip about the setting you are on.";
     case kPixelPerfect:
         return config.pixelPerfect ? "Retro: everything sits on the game's own pixels, like an old TV."
@@ -338,6 +374,7 @@ std::string OptionsScreen::description(int item) const {
     case kUpdates: return "Looks for a new version when the game starts (needs the online server).";
     case kNeoarcPictures: return "LEVELS > ONLINE > Discord server: show each level's picture from neoarc's level-sharing forum.";
     case kTextOutline: return "A black outline round text over the game. Auto: each game style decides (retro styles have none).";
+    case kLanguage: return "The language of the editor and menus. Text not translated yet stays in English.";
     case kAccent: return "The colour of everything selected. \"Follow style\" uses each game style's own colour.";
     case kUiTheme: return "The colours of every menu and the editor. Each part of the game keeps its own accent on top.";
     case kMenuLook: return "Modern: the new menus. Classic: the original orange pixel boxes and font where a menu has them.";
@@ -437,6 +474,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
         case kHelper: config.helperTips = !config.helperTips; break;
         case kShowHitboxes: config.showHitboxes = !config.showHitboxes; break;
+        case kRealtimeTimer: config.showRealtimeTimer = !config.showRealtimeTimer; break;
         case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
         case kVSync: config.vsync = !config.vsync; break;
         case kHudStyle: config.perGameHud = !config.perGameHud; break;
@@ -465,9 +503,18 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kFrameRate: config.frameRate = next; break;
         case kCamera: config.cameraMode = next; break;
         case kTextOutline: config.textOutline = next; break;
+        case kShake: config.screenShakeStrength = next * 25; break;
         case kMenuLook: config.classicMenus = next == 1; break;
         case kUiTheme: config.uiTheme = next; break;
         case kCharacter: config.character = character::kNames[static_cast<size_t>(next)]; break;
+        case kLanguage: {
+            const auto langs = lang::available();
+            if (next >= 0 && next < static_cast<int>(langs.size())) {
+                config.language = langs[static_cast<size_t>(next)].code;
+                lang::set(config.language);  // takes effect at once
+            }
+            break;
+        }
         case kAccent: config.uiAccent = next; break;
         default: break;
         }

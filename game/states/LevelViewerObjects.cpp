@@ -222,7 +222,7 @@ bool LevelViewer::updateSpeech() {
 }
 
 void LevelViewer::updateBoomerangs(bool runPressed) {
-    if (form_ == powerup::Form::Boomerang && runPressed && boomerangs_.empty() && dyingTicks_ == 0 && frozenTicks_ == 0) {
+    if (form_ == powerup::Form::Boomerang && runPressed && boomerangs_.empty() && dyingTicks_ == 0 && frozenTicks_ == 0 && !yoshiMounted()) {
         const float dir = static_cast<float>(player_.facing());
         boomerangs_.emplace_back(player_.x() + dir * 8.0f, player_.y() - player_.height() * 0.6f, player_.facing(), player_.vx());
         throwTicks_ = 8;

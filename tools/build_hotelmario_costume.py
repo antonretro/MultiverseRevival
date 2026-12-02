@@ -1,5 +1,5 @@
-# Builds the Hotel Mario costume (ours, id 167) from Mario's real frames out of the CD-i game Hotel Mario:
-#   data/ours/Resources/Sprite/Costumes/Costume167.png + .sprite   (these ship in the repo; Anthony approved it)
+# Builds the Hotel Mario costume (ours, id 1001; was 167) from Mario's real frames out of the CD-i game Hotel Mario:
+#   data/ours/Resources/Sprite/Costumes/Costume1001.png + .sprite   (these ship in the repo; Anthony approved it)
 #
 # The frames come from HotelMario-Decomp/tools/dump_mario_sprites.py. On the CD-i Mario is not a picture: every frame is a
 # *compiled sprite*, 68000 code in the streamed module mario_set_sub.o that paints pixels with move.l/move.w/move.b stores.
@@ -22,7 +22,7 @@ import sys
 
 from PIL import Image
 
-ID = 167
+ID = 1001
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "ours", "Resources", "Sprite", "Costumes")
 CELL_W, CELL_H, ANCHOR_X = 32, 30, 16     # the game's draw block: feet on row 30, centre at column 16
 

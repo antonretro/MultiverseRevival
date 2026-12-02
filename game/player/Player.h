@@ -140,6 +140,14 @@ public:
         halfW_ = hw;
         curH_ = standHeight();
     }
+    // Riding a Yoshi: the moving body is Yoshi + rider, 12 x 28 (24 crouched) for every form (Demo FUN_0050bbd0 [C]).
+    // Set every tick after setCostume; 0 clears it.
+    void setRide(float stand, float crouch, float width) {
+        rideStand_ = stand; rideCrouch_ = crouch;
+        if (stand > 0 && width > 0) halfW_ = width * 0.5f;
+        curH_ = crouching_ ? crouchHeight() : standHeight();
+    }
+    bool riding() const { return rideStand_ > 0; }
     float halfWidth() const { return halfW_; }  // half the box width: 6 for Mario, the costume's own when worn
     // Crouching (Down on the ground; also forced while a ceiling leaves no room to stand). The Demo's duck box is 12 x 14
     // for every form: FUN_0061c7d0 (0x530) returns obj[0x3d] * 12.0 x obj[0x3e] * 14.0 on the duck frame (FUN_0061bbd0), before
@@ -210,13 +218,16 @@ private:
     int extraJumps_ = 0, extraJumpsMax_ = 0, spinTicks_ = 0;
     float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, curH_ = kSmallHeight;
     float costumeStand_ = 0, costumeCrouch_ = 0, halfW_ = kHalfWidth, widenedBy_ = 0;
+    float rideStand_ = 0, rideCrouch_ = 0;  // Yoshi rider body (setRide)
     bool crouching_ = false;
     float standHeight() const {
+        if (rideStand_ > 0) return rideStand_;
         const float s = giant_ ? 2.0f : 1.0f;
         return (big_ ? (costumeStand_ > 0 ? costumeStand_ : bigHeight_) : smallHeight_) * s;
     }
     float crouchHeight() const {
         // The Demo scales the whole box by the object's scale (+0xf8, FUN_005e91f0 / FUN_0061c7d0 [C]): Giant ducks to 28.
+        if (rideCrouch_ > 0) return rideCrouch_;
         const float base = costumeCrouch_ > 0 ? costumeCrouch_ : kCrouchHeight;
         return std::min(base, 16.0f) * (giant_ ? 2.0f : 1.0f);
     }

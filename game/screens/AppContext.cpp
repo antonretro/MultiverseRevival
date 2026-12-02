@@ -21,6 +21,8 @@
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
+#include "engine/ui/Lang.h"
+#include "game/player/Costume.h"
 #include "engine/platform/FileDialog.h"
 #include "game/levels/ImportOld.h"
 #include "game/levels/LevelLibrary.h"
@@ -209,6 +211,11 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
+    {   // UI language (engine/ui/Lang.h): <ours>/lang/<code>.json
+        const std::string ours = mvr::costume::oursDir();
+        mvr::lang::setDirectory((fs::path(ours.empty() ? std::string("data/ours") : ours) / "lang").string());
+        mvr::lang::set(config.language);
+    }
     if (neoarcService) neoarcService->setPicturesEnabled(config.neoarcPictures);
     records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard
     stageRecords.load((fs::path(configPath).parent_path() / "stage_records.json").string());  // STAGE CLEAR best time / score
@@ -410,6 +417,8 @@ void AppContext::applyWindow() {
     viewer.setWallJumpOption(config.wallJump);
     viewer.setSpentBlocksVanish(config.spentBlocksVanish);
     viewer.setShowHitboxes(config.showHitboxes);
+    viewer.setShowRealtimeTimer(config.showRealtimeTimer);  // Options > Show realtime timer
+    viewer.setShakeStrength(config.screenShakeStrength);     // Options > Screen shake
     viewer.setPerGameHud(config.perGameHud);               // Options > Display > HUD style
     viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
     viewer.setCharacter(config.character);                   // Options > Character (Mario / Luigi / Toad / Peach)
@@ -521,8 +530,13 @@ void AppContext::tickAttract() {
 
 void AppContext::showIntro() {
     {  // the row of heroes uses the playing style's own sheets (the ones the level draws them with)
-        SpriteSheet heads[4];
-        for (size_t i = 0; i < character::kNames.size(); ++i) heads[i] = viewer.characterHead(character::kNames[i]);
+        SpriteSheet heads[5];
+        std::vector<int> roster;  // Mario, Luigi, Blue Toad, Yellow Toad, and Peach only where the style has a real Peach sheet
+        for (size_t i = 0; i < character::kNames.size(); ++i) {
+            heads[i] = viewer.characterHead(character::kNames[i]);
+            if (viewer.characterAvailable(character::kNames[i]) && viewer.styleRules().characterAllowed(character::kNames[i])) roster.push_back(static_cast<int>(i));
+        }
+        intro.setRoster(roster);
         intro.setHeads(heads, viewer.textures());
     }
     intro.setHd(StyleCatalog::isHdStyle(viewer.dataDirs(), viewer.styleName()));  // HD style: the character art is smooth (hd-ui-art)

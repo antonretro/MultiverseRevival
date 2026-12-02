@@ -2,6 +2,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
+#include "game/objects/CarryBody.h"
 
 namespace mvr {
 
@@ -19,7 +20,14 @@ struct DoorInfo {
 
 // EventObject 6020 P-Switch. PSwitch::vfunction204 @ 0x0059dd20 sets the stage P timer (+0x11c) to 0x2d0 = 720 ticks
 // and plays "Cannon" (confirmed). The timer counts down once per tick (FUN_0047fd30 @ 0x0047fd30, confirmed).
-struct PSwitchInfo { float x = 0, y = 0; };
+// It is a physics object (v7.8 PSwitch): carried like a shell and let go with the same messages as the POW (0x37 kick,
+// 0x6c / 0x6d, 0x56 / 0x57; PSwitch::vfunction53 @00456ed0 [C]), falling and bouncing as CarryBody [C]. It is pressed
+// by message 0x38 only while its flag this[1]+4 is 0, which the press sets: once per switch [C]; that 0x38 is the stomp
+// from above is [I]. A throw does not press it (vfunction131 sends 0x5a / 2, never 0x38) [C].
+struct PSwitchInfo : CarryBody {
+    bool pressed = false;
+    static PSwitchInfo at(float px, float py) { PSwitchInfo s; s.x = px; s.y = py; return s; }
+};
 
 std::vector<DoorInfo> parseDoors(const nlohmann::json& stage);
 std::vector<PSwitchInfo> parsePSwitches(const nlohmann::json& stage);

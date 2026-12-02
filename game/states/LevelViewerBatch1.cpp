@@ -175,6 +175,15 @@ bool LevelViewer::climbVine() {
     }
     const float dy = static_cast<float>((input_.down ? 1 : 0) - (input_.up ? 1 : 0));
     float ny = py + dy * VineLadder::kClimbSpeed;
+    // Sky stage: Up with the top of his box above y 32 and a SkyStageName -> GameStateEnterSky (SkyExit.h SkyStage) [C].
+    if (skyEnterTicks_ == 0 && skyIntroTicks_ < 0 &&
+        SkyStage::shouldEnter(input_.up, std::max(ny, v.top()) - ph, !level_.raw.value("SkyStageName", std::string()).empty())) {
+        skyEnterTicks_ = 1;
+        skyVine_ = b.vine;
+        b.vine = -1;
+        b.climbMoving = true;
+        return true;
+    }
     // Top: feet stop at the vine's top so he can step or hop onto a platform there (ours; the original's top-of-vine rule
     // was not found in the decomp, so this stays as it was).
     ny = std::max(ny, v.top());
@@ -393,6 +402,7 @@ void LevelViewer::updateBatch1() {
         if (out.quake) {
             playSE("Cannon");
             if (player_.onGround()) player_.bounce(false);
+            b3_.quakeTimer = std::max(b3_.quakeTimer, 16);  // the landing shakes the screen (Options > Screen shake)
         }
         if (!alive || sb.knockedAway()) continue;
         if (fireballHit(sb.x(), sb.y(), sb.halfWidth(), sb.height())) {
@@ -436,6 +446,7 @@ void LevelViewer::updateBatch1() {
         if (out.quake) {
             playSE("Cannon");
             if (player_.onGround()) player_.bounce(false);
+            b3_.quakeTimer = std::max(b3_.quakeTimer, 16);  // the landing shakes the screen (Options > Screen shake)
         }
         if (!alive || sb.knockedAway()) continue;
         if (fireballHit(sb.x(), sb.y(), sb.halfWidth(), sb.height())) {

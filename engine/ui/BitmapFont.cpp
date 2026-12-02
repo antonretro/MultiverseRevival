@@ -4,10 +4,147 @@
 #include <tuple>
 #include <vector>
 #include <SDL.h>
+#include <cmath>
+#include <unordered_map>
+#include "engine/platform/Vfs.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/ButtonGlyph.h"
+#include "engine/ui/TextShape.h"
+#include "engine/third_party/stb_truetype.h"  // declarations; the implementation is in TrueTypeFont.cpp
 
 namespace mvr {
+
+namespace {
+// The Unicode pixel font (BitmapFont::setUnicodeFont): Unifont rasterised at 16 px (64 units per em -> 0.25, pixel-exact),
+// coverage snapped to on / off, one 512 x 512 page after another, per renderer.
+struct UniGlyph {
+    bool ok = false;
+    int page = -1, x = 0, y = 0, w = 0, h = 0;
+    float ox = 0, oy = 0;  // from the pen and the line top, in 16 px units
+    float adv = 0;
+};
+struct Unifont {
+    std::string path;
+    bool tried = false, ok = false;
+    std::vector<uint8_t> data;
+    stbtt_fontinfo info{};
+    float scale = 0.25f, ascent = 14;
+    SDL_Renderer* r = nullptr;
+    std::vector<SDL_Texture*> pages;
+    int penX = 1, penY = 1, rowH = 0;
+    std::unordered_map<uint32_t, UniGlyph> glyphs;
+    void reset() {
+        for (SDL_Texture* p : pages) SDL_DestroyTexture(p);
+        pages.clear();
+        glyphs.clear();
+        penX = penY = 1;
+        rowH = 0;
+    }
+};
+Unifont& uni() {
+    static Unifont u;
+    return u;
+}
+bool uniLoad() {
+    Unifont& u = uni();
+    if (u.tried) return u.ok;
+    u.tried = true;
+    if (u.path.empty() || !vfs::read(u.path, u.data) || u.data.size() < 1024) return false;
+    const int off = stbtt_GetFontOffsetForIndex(u.data.data(), 0);
+    if (off < 0 || !stbtt_InitFont(&u.info, u.data.data(), off)) return false;
+    u.scale = stbtt_ScaleForMappingEmToPixels(&u.info, 16.0f);
+    int asc = 0, desc = 0, gap = 0;
+    stbtt_GetFontVMetrics(&u.info, &asc, &desc, &gap);
+    u.ascent = std::round(asc * u.scale);
+    u.ok = true;
+    return true;
+}
+const UniGlyph* uniGlyph(SDL_Renderer* r, uint32_t cp) {
+    Unifont& u = uni();
+    if (!uniLoad()) return nullptr;
+    if (r && u.r != r) { u.reset(); u.r = r; }
+    if (auto it = u.glyphs.find(cp); it != u.glyphs.end()) return it->second.ok ? &it->second : nullptr;
+    UniGlyph& g = u.glyphs[cp];
+    if (!stbtt_FindGlyphIndex(&u.info, static_cast<int>(cp))) return nullptr;
+    int adv = 0, lsb = 0, gw = 0, gh = 0, xo = 0, yo = 0;
+    stbtt_GetCodepointHMetrics(&u.info, static_cast<int>(cp), &adv, &lsb);
+    g.ok = true;
+    g.adv = std::round(adv * u.scale);
+    unsigned char* bmp = stbtt_GetCodepointBitmap(&u.info, 0, u.scale, static_cast<int>(cp), &gw, &gh, &xo, &yo);
+    g.ox = static_cast<float>(xo);
+    g.oy = u.ascent + static_cast<float>(yo);
+    g.w = gw;
+    g.h = gh;
+    constexpr int W = 512, H = 512;
+    if (bmp && gw > 0 && gh > 0 && u.r) {
+        if (u.penX + gw + 1 > W) { u.penX = 1; u.penY += u.rowH + 1; u.rowH = 0; }
+        if (u.pages.empty() || u.penY + gh + 1 > H) {
+            if (SDL_Texture* t = SDL_CreateTexture(u.r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, W, H)) {
+                std::vector<uint32_t> clear(static_cast<size_t>(W) * H, 0x00FFFFFFu);
+                SDL_UpdateTexture(t, nullptr, clear.data(), W * 4);
+                SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+                SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);  // drawn at half size: keep the strokes readable
+                u.pages.push_back(t);
+            }
+            u.penX = u.penY = 1;
+            u.rowH = 0;
+        }
+        if (!u.pages.empty()) {
+            // On / off pixels, thickened one pixel to the right: Unifont's 1 px strokes would turn grey at half size next
+            // to Font.png's bold 2 px ones; with the extra column they stay solid (a synthetic bold).
+            std::vector<uint32_t> px(static_cast<size_t>(gw) * gh);
+            for (int y = 0; y < gh; ++y)
+                for (int x = 0; x < gw; ++x) {
+                    const bool on = bmp[y * gw + x] >= 128 || (x > 0 && bmp[y * gw + x - 1] >= 128);
+                    px[static_cast<size_t>(y * gw + x)] = on ? 0xFFFFFFFFu : 0x00FFFFFFu;
+                }
+            const SDL_Rect dst{u.penX, u.penY, gw, gh};
+            SDL_UpdateTexture(u.pages.back(), &dst, px.data(), gw * 4);
+            g.page = static_cast<int>(u.pages.size()) - 1;
+            g.x = u.penX;
+            g.y = u.penY;
+            u.penX += gw + 1;
+            u.rowH = std::max(u.rowH, gh);
+        }
+    }
+    if (bmp) stbtt_FreeBitmap(bmp, nullptr);
+    return &g;
+}
+// Draws a Unicode-font glyph into the 8-unit line: half its 16 px size.
+void uniDraw(SDL_Renderer* r, const UniGlyph& g, float pen, float top, unsigned argb) {
+    Unifont& u = uni();
+    if (g.page < 0 || g.page >= static_cast<int>(u.pages.size())) return;
+    SDL_Texture* t = u.pages[static_cast<size_t>(g.page)];
+    setTextureTint(t, argb);
+    const SDL_Rect src{g.x, g.y, g.w, g.h};
+    const SDL_FRect dst{pen + g.ox * 0.5f, top + g.oy * 0.5f, g.w * 0.5f, g.h * 0.5f};
+    SDL_RenderCopyF(r, t, &src, &dst);
+    setTextureTint(t, 0xFFFFFFFF);
+}
+}  // namespace
+
+void BitmapFont::setUnicodeFont(const std::string& path) {
+    Unifont& u = uni();
+    if (u.path == path) return;
+    u.reset();
+    u.path = path;
+    u.tried = u.ok = false;
+    u.data.clear();
+}
+bool BitmapFont::unicodeReady() { return uniLoad(); }
+
+std::vector<unsigned> BitmapFont::codes(std::string_view line) const {
+    std::vector<unsigned> out;
+    if (text::hasMultibyte(line) && uniLoad()) {
+        for (uint32_t cp : text::visual(line)) {
+            if (cp < 0x80 || glyph::isGlyph(cp)) out.push_back(cp);
+            else out.push_back(kUni | cp);
+        }
+        return out;
+    }
+    for (size_t i = 0; i < line.size();) out.push_back(nextCode(line, i));
+    return out;
+}
 
 void setTextureTint(SDL_Texture* t, unsigned argb) {
     const unsigned a = argb >> 24;
@@ -72,6 +209,10 @@ void drawButtonGlyph(SDL_Renderer* r, unsigned cp, int x, int y, unsigned argb) 
 }  // namespace
 
 int BitmapFont::advance(unsigned code) const {
+    if (code & kUni) {  // half the Unicode font's 16 px advance: 4 for a narrow character, 8 for a wide (CJK) one
+        const UniGlyph* g = uniGlyph(nullptr, code & ~kUni);
+        return g ? static_cast<int>(std::lround(g->adv * 0.5f)) : advance('?');
+    }
     if (glyph::isGlyph(code)) return 9;  // a 7 px shape and a gap
     if (!proportional_) return kCell;
     const SpriteFrame* g = glyph(code);
@@ -99,7 +240,7 @@ unsigned BitmapFont::nextCode(std::string_view s, size_t& i) {
 
 int BitmapFont::lineWidth(std::string_view line) const {
     int w = 0;
-    for (size_t i = 0; i < line.size();) w += advance(nextCode(line, i));
+    for (unsigned code : codes(line)) w += advance(code);
     return w;
 }
 
@@ -131,8 +272,12 @@ void BitmapFont::drawRun(SDL_Renderer* r, TextureCache& tex, std::string_view te
         int pen = x;
         if (align == Align::Center) pen -= lineWidth(line) / 2;
         else if (align == Align::Right) pen -= lineWidth(line);
-        for (size_t i = 0; i < line.size();) {
-            const unsigned code = nextCode(line, i);
+        for (const unsigned code : codes(line)) {
+            if (code & kUni) {
+                if (const UniGlyph* u = uniGlyph(r, code & ~kUni)) uniDraw(r, *u, static_cast<float>(pen), static_cast<float>(y), argb);
+                pen += advance(code);
+                continue;
+            }
             if (glyph::isGlyph(code)) { drawButtonGlyph(r, code, pen, y, argb); pen += advance(code); continue; }
             const SpriteFrame* g = glyph(code);
             if (!g) g = glyph('?');
@@ -289,8 +434,15 @@ bool BitmapFont::drawOutlineRun(SDL_Renderer* r, TextureCache& tex, std::string_
         int pen = x;
         if (align == Align::Center) pen -= lineWidth(line) / 2;
         else if (align == Align::Right) pen -= lineWidth(line);
-        for (size_t i = 0; i < line.size();) {
-            const unsigned code = nextCode(line, i);
+        for (const unsigned code : codes(line)) {
+            if (code & kUni) {  // a Unicode-font glyph: its outline is the glyph itself at the 8 one-pixel offsets
+                if (const UniGlyph* u = uniGlyph(r, code & ~kUni))
+                    for (int dy = -1; dy <= 1; ++dy)
+                        for (int dx = -1; dx <= 1; ++dx)
+                            if (dx || dy) uniDraw(r, *u, static_cast<float>(pen + dx), static_cast<float>(y + dy), argb);
+                pen += advance(code);
+                continue;
+            }
             if (glyph::isGlyph(code)) { pen += advance(code); continue; }  // shapes have no outline
             const SpriteFrame* g = glyph(code);
             if (!g) g = glyph('?');

@@ -177,7 +177,10 @@ public:
     void restore(const Snapshot& s);
     // Items by tile cell (Index). type 0 removes.
     int itemAt(int tx, int ty) const;
-    void setItemAt(int tx, int ty, int type);
+    // oursCostume: one of our costumes (1000+) for a Mystery shroom item, stored as "MVRCostume" on the entry (costume::itemTypeFor
+    // gives 2800 for ours); -1 = none.
+    void setItemAt(int tx, int ty, int type, int oursCostume = -1);
+    int itemCostumeAt(int tx, int ty) const;  // the costume a placed item gives: ours (MVRCostume), 2801+N -> N, else -1
     std::vector<std::string> themeNames() const;  // the open style's themes (ThemeDefinition, or the legacy list)
     // What the open theme found on disk (theme sweep, tests/theme_sweep.cpp).
     struct SheetReport { std::string prefix; TextureCache::Found found; bool sheetLoaded = false; };
@@ -233,8 +236,13 @@ public:
     void setCharacter(const std::string& name);
     // The character in play (after the style's limit) and its small sheet (tests: the image name shows the sheet).
     const std::string& character() const { return character_; }
+    bool characterAvailable(const std::string& name) const;  // Peach only where the style has a real Peach sheet
+    // Who this stage plays as: the choice, limited by the stage's "PlayableCharacters" and the style (F37).
+    std::string stageCharacter() const;
     const SpriteSheet& smallPlayerSheet() const { return mario_; }
     void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
+    void setShowRealtimeTimer(bool on) { showRealtimeTimer_ = on; }  // GameConfig "ShowRealtimeTimer" (Demo 2.1 config)
+    void setShakeStrength(int s) { shakeStrength_ = s < 0 ? 0 : s > 100 ? 100 : s; }  // GameConfig "ScreenShakeStrength" (Demo 2.1)
     // Show hitboxes (ours; Options, F3, MVR_SHOW_HITBOX): collision boxes of Mario, enemies and items, the tile columns a head
     // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
     void setShowHitboxes(bool on) { showHitboxes_ = on; }
@@ -259,6 +267,12 @@ public:
     PlayerInput abilityInput(PlayerInput in) const;
     // Carrying (card CarryObject 0x1, LevelViewerAbilities.cpp): the index in enemies() of the shell Mario holds, or -1.
     int heldEnemy() const { return heldEnemy_; }
+    bool holding() const { return heldEnemy_ >= 0 || heldBobomb_ >= 0 || heldPow_ >= 0 || heldPSwitch_ >= 0; }  // a shell, a lit Bob-omb, a POW or a P-Switch
+    const std::vector<PSwitchInfo>& pSwitches() const { return pSwitches_; }
+    bool yoshiMounted() const {  // Mario rides a Yoshi (Mario state 0x37)
+        return b3_.yoshiRider >= 0 && b3_.yoshiRider < static_cast<int>(b3_.yoshis.size()) && b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)].mounted();
+    }
+    int heldBobomb() const { return heldBobomb_; }
     bool canCarry() const;
     int cameraMode() const { return cameraMode_; }
     // Classic styles scroll forward only with the Revival camera (ours): SMB, SMB1E, SMBLL.
@@ -564,6 +578,9 @@ private:
     bool wallJumpOption_ = true, styleWallJump_ = false;
     int abilityFlags_ = 0;          // the stage's AbilityFlag in play (applyAbilities)
     int heldEnemy_ = -1;            // carried shell (index in enemies_), -1 = hands empty
+    int heldBobomb_ = -1;           // carried lit Bob-omb (index in b3_.bobombs), -1 = none (LevelViewerBatch3.cpp)
+    int heldPow_ = -1;              // carried POW block (index in b3_.powBlocks), -1 = none
+    int heldPSwitch_ = -1;          // carried P-Switch (index in pSwitches_), -1 = none
     int carryCooldown_ = 0;         // after a release: no pickup for 16 ticks (ControllableObject +0xc = 0x10 [C value])
     int kickPoseTicks_ = 0;         // "Kick" frame after a kick / throw
     int releasedEnemy_ = -1;        // the shell just let go: Mario does not touch it while carryCooldown_ runs
@@ -639,6 +656,18 @@ private:
     void startEntrance();
     bool tickEntranceStage();       // true: this tick was the walk-in's (skip pressed)
     void leaveEntranceStage();
+    // Sky stages (LevelViewerStages.cpp, rules in game/objects/SkyExit.h SkyStage): SkyStageName, GameStateEnterSky 0x26,
+    // GameStateSkyIntro 0x27, the fall back to the Sky Exit.
+    int skyEnterTicks_ = 0;         // > 0 while EnterSky runs (ticks so far)
+    int skyIntroTicks_ = -1;        // >= 0 while SkyIntro runs
+    int skyVine_ = -1;              // during EnterSky / SkyIntro: the vine Mario is on (b1_.vines index)
+    int skyFrom_ = -1;              // level file index of the stage that sent Mario up, -1 none
+    bool skyHasExit_ = false;       // that stage's Sky Exit 1015 column (where a fall out of the sky stage lands)
+    float skyExitX_ = 0;
+    int skyEntries_ = 0;            // counter for tests
+    bool tickSky();                 // true: this tick belongs to EnterSky / SkyIntro (replaces Mario's tick)
+    void openSkyStage();
+    bool skyFallBack();             // fell out of a sky stage: back to the stage that sent him
 
     // Doors (game/states/LevelViewerDoors.cpp): EventObject 6023, keys (Item 2025), P-switches (6020).
     std::vector<DoorInfo> doors_;
@@ -706,6 +735,9 @@ private:
     bool flagCanJumpOver_ = true;  // 6001 FlagPole "PlayerCanJumpOver" (default true; false blocks jumping over the top)
     bool goalBigCastle_ = false;
     bool hideHud_ = false;         // stage "HideHUD"
+    bool showRealtimeTimer_ = false;  // Options > Show realtime timer (GameConfig "ShowRealtimeTimer")
+    int shakeStrength_ = 50;          // Options > Screen shake (GameConfig "ScreenShakeStrength", 0..100)
+    uint64_t playClock_ = 0;          // ticks played in this stage run (the realtime timer)
     bool infiniteLives_ = false;   // stage "InitialLifeCount" == -1
     int restartBgmMethod_ = 0;     // stage "RestartBGMMethod": 0 Default, 1 Force restart, 2 Force continue
     enum class Goal { None, Slide, Walk, Done } goal_ = Goal::None;
@@ -845,6 +877,10 @@ private:
     bool perGameHud_ = true;  // GameConfig "HudStyle": Per game (default) or Multiverse (ours)
     int score_ = 0, timeLeft_ = 300, timeTicks_ = 0;
     void loadBlockContents();
+    // Beta 5 numbers of our costumes (164-167) in the open level -> Revival numbers (1000+): CostumePool entries, and set-costume
+    // items (2801 + 164..167, unless a data folder now ships that original) become a Random shroom with "MVRCostume". The level
+    // is saved with the new numbers next time. Returns how many entries changed.
+    int migrateOurCostumes();
     void setTile(int tx, int ty, uint16_t id);
     void hitBlock(int tx, int ty);
     // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
@@ -939,6 +975,7 @@ private:
     void updateFlight();
     bool flying_ = false, flyJumpHeld_ = false, flyWasGround_ = false;
     int flyTicks_ = 0;
+    float flyVy_ = 0;  // flight state 0x58: its own vertical speed (its own gravity, see updateFlight)
 public:
     bool flying() const { return flying_; }
 private:
@@ -1073,7 +1110,7 @@ private:
     void spawnFinal();
     void updateFinal();
     void drawFinal(int cx, int cy);
-    void growVine(int tx, int ty);
+    void growVine(int tx, int ty, int maxTiles = -1);  // maxTiles < 0: GrowingVine::kDefaultTiles
     void spawnYoshiEgg(int tx, int ty);
     bool skyExitFall();
     // Platforms (game/states/LevelViewerPlatforms.cpp): Semi Solid, River Bridge, Solid (tiles), Lift, Sky Lift (moving).
@@ -1115,6 +1152,7 @@ public:
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
     void testMakeShell(size_t i) { if (i < enemies_.size()) enemies_[i].testMakeShell(); }
     void testPlaceItem(Item::Kind kind, int tx, int ty, int type) { items_.push_back(Item::placed(kind, tx, ty, type, true)); }
+    int testMigrateOurCostumes() { return migrateOurCostumes(); }  // tests: the Beta 5 -> 1000+ costume renumbering of the open level
 };
 
 }  // namespace mvr

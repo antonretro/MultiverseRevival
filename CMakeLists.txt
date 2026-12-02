@@ -751,6 +751,18 @@ target_link_libraries(mvr_final_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_final_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# UI languages (engine/ui/Lang.h): folding, the data/ours/lang files, English fallback: build/mvr_lang_tests [repo dir]
+add_executable(mvr_lang_tests tests/lang_test.cpp)
+target_link_libraries(mvr_lang_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_lang_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# World-language text (engine/ui/TextShape.h): UTF-8, Arabic shaping, RTL order, CJK line breaks: build/mvr_text_shape_tests
+add_executable(mvr_text_shape_tests tests/text_shape_test.cpp)
+target_link_libraries(mvr_text_shape_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_text_shape_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # v7.8 objects in real levels: play each level that uses them, then a PNG next to each object (original art: keep local)
 # build/mvr_v78_snapshot <out folder> <game data folder> [more folders]
 add_executable(mvr_v78_snapshot tests/v78_snapshot.cpp)

@@ -226,21 +226,27 @@ int main(int, char**) {
         OptionsScreen o;
         o.open();
         CHECK(o.tab() == OptionsScreen::kTabGame && o.zone() == OptionsScreen::Zone::Rows &&
-                  o.focusItem() == OptionsScreen::kSkipIntro,
-              "Options open on the Game tab, first row");
+                  o.focusItem() == OptionsScreen::kLanguage,
+              "Options open on the Game tab, first row: Language");
+        o.update(press(&UiInput::down));
+        CHECK(o.focusItem() == OptionsScreen::kSkipIntro, "Skip stage intro follows Language");
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::down));
-        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is the third Game row");
+        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is the fourth Game row");
         CHECK(o.valueText(OptionsScreen::kCharacter) == "Mario", "Character starts at Mario");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.character == "Luigi",
               "Right: Character = Luigi");
         CHECK(!o.sound().empty(), "a change plays a sound");
         o.update(press(&UiInput::right));
         o.update(press(&UiInput::right));
+        CHECK(o.config.character == "YellowToad", "Right x3 from Mario: Yellow Toad (the 4th character)");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.character == "Peach",
+              "Right x4 from Mario: Peach");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None && o.config.character == "Peach",
-              "Peach is the last character");
+              "Peach is the last (5th) character");
         o.update(press(&UiInput::left));
-        CHECK(o.config.character == "Toad", "Left: back to Toad");
+        o.update(press(&UiInput::left));
+        CHECK(o.config.character == "Toad", "Left x2: back to Toad (Blue Toad)");
         CHECK(o.changed(OptionsScreen::kCharacter), "a changed row is marked (warn dot)");
         o.resetItem(OptionsScreen::kCharacter);
         CHECK(o.config.character == "Mario" && !o.changed(OptionsScreen::kCharacter), "the row reset arrow restores the default");
@@ -489,7 +495,7 @@ int main(int, char**) {
         CHECK(c.capture(SDLK_z) == ControlsScreen::Action::Changed && c.config.keys[GameConfig::kJump] == SDLK_z &&
                   c.config.keys[GameConfig::kRun] == SDLK_x,
               "Binding Run's key to Jump swaps the two");
-        for (int i = 0; i < 3; ++i) c.update(press(&UiInput::down));  // Reset to defaults
+        for (int i = 0; i < GameConfig::kActionCount - GameConfig::kJump; ++i) c.update(press(&UiInput::down));  // Reset to defaults (past Run, Pause, Item)
         CHECK(c.update(press(&UiInput::confirm)) == ControlsScreen::Action::Changed &&
                   c.config.keys == GameConfig::defaultKeys(),
               "Reset to defaults restores every key");

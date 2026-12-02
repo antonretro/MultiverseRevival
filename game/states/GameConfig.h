@@ -14,7 +14,9 @@ namespace mvr {
 // (Demo 2.1 names, confirmed as strings; its own value layout is not traced). Buttons are stored by SDL's mapping
 // names ("a", "dpleft", "leftshoulder"), up to two per action, e.g. "Run": ["x", "b"].
 struct GameConfig {
-    enum Action { kLeft, kRight, kUp, kDown, kJump, kRun, kPause, kActionCount };
+    // kItem (1.0): the Item Box's stored item (stage card ItemBox, 0x20); LevelViewer's own key is A. Last, so a saved
+    // config.json from before it keeps every other action as it was.
+    enum Action { kLeft, kRight, kUp, kDown, kJump, kRun, kPause, kItem, kActionCount };
 
     int volumeBGM = 100;   // 0..100
     int volumeSE = 100;    // 0..100
@@ -34,6 +36,10 @@ struct GameConfig {
     // HD textures: load "<name>@2x.png" next to a picture and draw it at half size (Demo path "%s\%s@2x.png" and
     // config key "loadHDTexture", both confirmed as strings; default on is ours).
     bool hdTextures = true;
+    // Demo 2.1 MarioConfig options [C strings]: "ShowRealtimeTimer" (Never / Show: the stage's play time in the HUD) and
+    // "ScreenShakeStrength" (0 no shake, 50 default, 100 twice as strong).
+    bool showRealtimeTimer = false;
+    int screenShakeStrength = 50;
     bool wallJump = true;  // "WallJump" (ours: a player option): allows the wall slide + wall jump that a stage turns on with AbilityFlag bit 0x40 (original, v7.8 FUN_0068e9e0); off = never
     bool spentBlocksVanish = true;  // "SpentBlocksVanish" (ours): SM64 style - a hit ! box / brick breaks away (true) or leaves a grey used block (false)
     bool showHitboxes = false;  // "ShowHitboxes" (ours): draw collision boxes (Options > Show hitboxes, F3, MVR_SHOW_HITBOX)
@@ -45,6 +51,8 @@ struct GameConfig {
     // "Character" (ours): Mario, Luigi, Toad or Peach (game/player/Character.h). A style can still limit it
     // (ThemeSettings "SupportedCharacters"); the level then plays as Mario.
     std::string character = "Mario";
+    // "Language" (ours): the UI language code, "en" or a file in <ours>/lang (engine/ui/Lang.h).
+    std::string language = "en";
     // "Profile" (ours, R6): the local player profile is not a field here; it is profile::current() (game/profile/Profile.h),
     // saved and loaded with the rest of this file.
     // "PixelGrid" (ours; Options > Pixel grid): on (default, "Retro") = the world at a whole-number scale of its

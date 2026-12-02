@@ -374,7 +374,7 @@ public:
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
                 kFrameRate, kVSync, kHudStyle, kCamera, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
-                kTutorial, kControls, kUiTheme, kNeoarcPictures, kHelper, kItemCount };  // kUiTheme: GameConfig "UiTheme" (edlook list)
+                kTutorial, kControls, kUiTheme, kNeoarcPictures, kHelper, kLanguage, kRealtimeTimer, kShake, kItemCount };  // kUiTheme: GameConfig "UiTheme" (edlook list); kLanguage: GameConfig "Language" (engine/ui/Lang.h); kRealtimeTimer / kShake: Demo 2.1 config
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };
     enum class Zone { Tabs, Rows, Footer, Search };
@@ -583,7 +583,11 @@ public:
     Action update(const UiInput& in);
     // The character picked since the last call ("" when none): the caller sets the player's character to it.
     std::string takeCharacterChange() { std::string c = std::move(chosen_); chosen_.clear(); return c; }
-    int selectedCharacter() const { return selected_; }
+    int selectedCharacter() const { return selected_; }  // position in the roster
+    // Who is on the character row, as indices into character::kNames (the caller leaves Peach out where the style has no real one);
+    // 4 or 5 heads, centred. Default: Mario, Luigi, Toad, Yellow Toad.
+    void setRoster(std::vector<int> roster) { if (!roster.empty()) roster_ = std::move(roster); }
+    const std::vector<int>& roster() const { return roster_; }
     // Draws the card. The caller draws the HUD on top if wanted (the original does).
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
@@ -604,7 +608,7 @@ public:
     void setHd(bool on) { hd_ = on; }
     // The four heroes as the playing style draws them (LevelViewer::characterHead) and the texture cache that holds their images;
     // empty / null: the shared Resources/Sprite sheets loaded by load().
-    void setHeads(const SpriteSheet (&sheets)[4], TextureCache* tex) { for (int i = 0; i < 4; ++i) styleHeads_[i] = sheets[i]; headTex_ = tex; }
+    void setHeads(const SpriteSheet (&sheets)[5], TextureCache* tex) { for (int i = 0; i < 5; ++i) styleHeads_[i] = sheets[i]; headTex_ = tex; }
     void setCards(SpriteSheet s) { cards_ = std::move(s); }  // the improved card sheet (abilities::loadImprovedSheet)
     int abilities() const { return abilities_; }
     static constexpr int kCardStart = 0x18, kCardStep = 0x18 + 0x10, kCardLift = 0x18, kCardFade = 0x10;
@@ -626,8 +630,9 @@ public:
 private:
     std::vector<std::string> lines_;
     SpriteSheet character_;
-    SpriteSheet heads_[4];  // Mario / Luigi / Toad / Peach, small (frame 0), for the character row (the shared sheets)
-    SpriteSheet styleHeads_[4];  // the same, as the playing style draws them (setHeads)
+    SpriteSheet heads_[5];  // by character::kNames (Mario / Luigi / Toad / Yellow Toad / Peach), small (frame 0), for the character row (the shared sheets)
+    SpriteSheet styleHeads_[5];  // the same, as the playing style draws them (setHeads)
+    std::vector<int> roster_{0, 1, 2, 3};  // the heads on the row, indices into character::kNames (setRoster)
     TextureCache* headTex_ = nullptr;
     std::string creator_;
     int selected_ = 0;

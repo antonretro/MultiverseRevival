@@ -14,6 +14,7 @@
 #include "engine/platform/GamePad.h"
 #include "engine/render/TextureCache.h"
 #include "game/player/Character.h"
+#include "engine/ui/TextShape.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/LevelThumbnails.h"
 #include "engine/assets/Level.h"
@@ -855,8 +856,10 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const bool pixel = cv.pixel;
     const int nA = GameConfig::kActionCount;
     const float headH = pixel ? 20.0f : 64.0f / 3, bh = pane::buttonH(), footH = bh + 12;
-    const float rowH = pixel ? 18.0f : 17.0f, capH = pixel ? 12.0f : 11.0f, hintH = 14;
-    const float W = pixel ? cv.w - 16 : 320, H = std::min(cv.h - (pixel ? 8.0f : 24.0f), headH + 8 + nA * rowH + 4 + hintH + 6 + footH);
+    const float capH = pixel ? 12.0f : 11.0f, hintH = 14, maxH = cv.h - (pixel ? 8.0f : 24.0f);
+    // Rows shrink (down to 14) so every action fits the screen (8 since the Item Box's Item).
+    const float rowH = std::max(14.0f, std::min(pixel ? 18.0f : 17.0f, (maxH - (headH + 8 + 4 + hintH + 6 + footH)) / nA));
+    const float W = pixel ? cv.w - 16 : 320, H = std::min(maxH, headH + 8 + nA * rowH + 4 + hintH + 6 + footH);
     chrome_.setBack(true);  // the shared Back, top-left, replaces "Done" (design pass)
     const pane::Frame f = chrome_.shell(r, W, H, headH, footH);
     chrome_.title(r, f, kit::Icon::Pad, "Controls");
@@ -1009,6 +1012,13 @@ CreditsScreen::CreditsScreen() {
     add(K::Heading, "Icons");
     add(K::Name, "Phosphor Icons");
     add(K::Note, "MIT license");
+    add(K::Gap);
+    // World-language fonts (shipped in the data pak with their licence files, Ours/Resources/Font).
+    add(K::Heading, "Fonts");
+    add(K::Name, "Noto Sans CJK, Noto Sans Arabic");
+    add(K::Note, "Google / Adobe, SIL Open Font License 1.1");
+    add(K::Name, "GNU Unifont");
+    add(K::Note, "Unifoundry, SIL Open Font License 1.1 / GPL with font exception");
     add(K::Gap);
     add(K::Note, "Thank you for playing!");
 }
@@ -1225,28 +1235,29 @@ std::vector<std::string> StageIntroCard::layoutName(const std::string& name, int
         }
     }
     // Greedy word wrap; a word longer than a line is split.
+    // Counted in characters, not bytes (UTF-8 names); words at spaces, each CJK character its own unit (TextShape.h).
+    auto chars = [](std::string_view s) { return text::decode(s).size(); };
+    auto cutChars = [](const std::string& s, size_t n) { return s.substr(0, text::fittingPrefix(s, [&](std::string_view p) { return text::decode(p).size() <= n; })); };
     std::vector<std::string> lines;
     std::string cur;
-    size_t pos = 0;
-    while (pos < t.size()) {
-        size_t end = t.find(' ', pos);
-        if (end == std::string::npos) end = t.size();
-        std::string word = t.substr(pos, end - pos);
-        pos = end + 1;
-        while (word.size() > static_cast<size_t>(kMaxChars)) {  // split a very long word
+    for (const text::Token& tok : text::tokens(t)) {
+        std::string word = tok.text;
+        while (chars(word) > static_cast<size_t>(kMaxChars)) {  // split a very long word
             if (!cur.empty()) { lines.push_back(cur); cur.clear(); }
-            lines.push_back(word.substr(0, kMaxChars));
-            word.erase(0, kMaxChars);
+            const std::string head = cutChars(word, kMaxChars);
+            lines.push_back(head);
+            word.erase(0, head.size());
         }
         if (word.empty()) continue;
-        if (!cur.empty() && cur.size() + 1 + word.size() > static_cast<size_t>(kMaxChars)) { lines.push_back(cur); cur.clear(); }
-        cur += (cur.empty() ? "" : " ") + word;
+        const size_t gap = cur.empty() || !tok.spaceBefore ? 0 : 1;
+        if (!cur.empty() && chars(cur) + gap + chars(word) > static_cast<size_t>(kMaxChars)) { lines.push_back(cur); cur.clear(); }
+        cur += (cur.empty() || !tok.spaceBefore ? "" : " ") + word;
     }
     if (!cur.empty()) lines.push_back(cur);
     if (lines.size() > static_cast<size_t>(kMaxLines)) {  // too long even wrapped: end the last line with "..."
         lines.resize(kMaxLines);
         std::string& last = lines.back();
-        if (last.size() > static_cast<size_t>(kMaxChars - 3)) last.resize(kMaxChars - 3);
+        if (chars(last) > static_cast<size_t>(kMaxChars - 3)) last = cutChars(last, kMaxChars - 3);
         while (!last.empty() && last.back() == ' ') last.pop_back();
         last += "...";
     }
@@ -1259,7 +1270,12 @@ void StageIntroCard::open(std::string worldName, int lives, bool infiniteLives, 
     lives_ = lives;
     infinite_ = infiniteLives;
     creator_ = std::move(creator);
-    selected_ = std::clamp(character::hudIndex(characterName), 0, 3);
+    {
+        const int want = character::index(characterName);
+        selected_ = 0;
+        for (size_t i = 0; i < roster_.size(); ++i)
+            if (roster_[i] == want) selected_ = static_cast<int>(i);
+    }
     chosen_.clear();
     frame_ = 0;
     sound_.clear();
@@ -1268,10 +1284,10 @@ void StageIntroCard::open(std::string worldName, int lives, bool infiniteLives, 
 StageIntroCard::Action StageIntroCard::update(const UiInput& in) {
     sound_.clear();
     if (in.left || in.right) {  // the character row (ours): Left / Right move the red arrow and pick that character
-        const int to = std::clamp(selected_ + (in.right ? 1 : -1), 0, 3);
+        const int to = std::clamp(selected_ + (in.right ? 1 : -1), 0, static_cast<int>(roster_.size()) - 1);
         if (to != selected_) {
             selected_ = to;
-            chosen_ = character::kNames[static_cast<size_t>(to)];
+            chosen_ = character::kNames[static_cast<size_t>(roster_[static_cast<size_t>(to)])];
             sound_ = "MenuTok";
         }
     }
@@ -1365,18 +1381,21 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // Character row: the four heroes, the chosen one drawn solid with a red arrow over it.
     const int rowY = (bandTop + bandBottom) / 2 + 4;
     constexpr int kPitch = 36;
-    const int rowX = W / 2 - (3 * kPitch) / 2;
-    for (int i = 0; i < 4; ++i) {
-        const bool own = headTex_ && !styleHeads_[i].frames.empty();  // the playing style's own sheet (NSMBU's Mario...)
-        const SpriteSheet& sh = own ? styleHeads_[i] : heads_[i].frames.empty() ? character_ : heads_[i];
+    const int nHeads = static_cast<int>(roster_.size());
+    const int pitch = std::min(kPitch, std::max(20, (W - 2 * kMargin) / std::max(1, nHeads)));  // 4 or 5 heads, fitted to the window
+    const int rowX = W / 2 - ((nHeads - 1) * pitch) / 2;
+    for (int i = 0; i < nHeads; ++i) {
+        const int ci = roster_[static_cast<size_t>(i)];
+        const bool own = headTex_ && !styleHeads_[ci].frames.empty();  // the playing style's own sheet (NSMBU's Mario...)
+        const SpriteSheet& sh = own ? styleHeads_[ci] : heads_[ci].frames.empty() ? character_ : heads_[ci];
         TextureCache& headCache = own ? *headTex_ : tex;
         SDL_Texture* t = sh.frames.empty() ? nullptr : headCache.get(sh.image);
         if (t) SDL_SetTextureAlphaMod(t, i == selected_ ? 255 : 110);
-        drawSprite(r, headCache, sh, 0, rowX + i * kPitch, rowY, hd_);
+        drawSprite(r, headCache, sh, 0, rowX + i * pitch, rowY, hd_);
         if (t) SDL_SetTextureAlphaMod(t, 255);
     }
     {  // the red arrow (a 7 x 4 pixel triangle) over the chosen hero
-        const int ax = rowX + selected_ * kPitch - 3, ay = rowY - 32;
+        const int ax = rowX + selected_ * pitch - 3, ay = rowY - 32;
         SDL_SetRenderDrawColor(r, 0xE6, 0x20, 0x20, 255);
         for (int row = 0; row < 4; ++row) {
             const SDL_Rect rc{ax + row, ay + row, 7 - 2 * row, 1};

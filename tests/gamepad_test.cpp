@@ -207,9 +207,14 @@ int main(int, char**) {
               "D-pad moves");
         CHECK(c.actionForPad(A) == GameConfig::kJump, "A / Cross jumps");
         CHECK(c.actionForPad(X) == GameConfig::kRun && c.actionForPad(B) == GameConfig::kRun, "X / Square and B run");
-        CHECK(c.actionForPad(Start) == GameConfig::kPause && c.actionForPad(Back) == GameConfig::kPause,
-              "Start and Back pause");
-        CHECK(c.actionForPad(Y) == -1 && c.actionForPad(-1) == -1, "Unbound button: -1");
+        CHECK(c.actionForPad(Start) == GameConfig::kPause, "Start pauses");
+        CHECK(c.actionForPad(Back) == GameConfig::kItem && c.actionForPad(Y) == GameConfig::kItem, "Select / Back or Y: the Item Box");
+        CHECK(c.keys[GameConfig::kItem] == SDLK_a && GameConfig::viewerKeys()[GameConfig::kItem] == SDLK_a, "Item: key A (the readme's)");
+        CHECK(c.actionForPad(LeftStick) == -1 && c.actionForPad(-1) == -1, "Unbound button: -1");
+        GameConfig old;  // a config.json from before the Item Box: Back still pauses there, and Item keeps Y
+        CHECK(old.fromJson(R"({"InputJoyCode": {"Pause": ["start", "back"]}})") && old.actionForPad(Back) == GameConfig::kPause &&
+                  old.pad[GameConfig::kItem][0] == Y && old.actionForPad(Y) == GameConfig::kItem,
+              "Old config: Back keeps pausing, Item moves to Y (one button never drives two actions)");
     }
     // --- Rebinding ---
     {
@@ -221,9 +226,8 @@ int main(int, char**) {
                   c.pad[GameConfig::kRun][1] == -1,
               "Taking a button from an action with two keeps its other one");
         GameConfig d;
-        d.bindPad(GameConfig::kJump, Start);  // Pause keeps Back
-        d.bindPad(GameConfig::kJump, Back);   // now Pause has nothing: it gets Jump's old button (Start)
-        CHECK(d.pad[GameConfig::kJump][0] == Back && d.actionForPad(Start) == GameConfig::kPause,
+        d.bindPad(GameConfig::kJump, Start);  // Pause had only Start: it gets Jump's old button (A)
+        CHECK(d.pad[GameConfig::kJump][0] == Start && d.actionForPad(A) == GameConfig::kPause,
               "Taking an action's last button swaps");
         GameConfig e;
         e.bindPad(GameConfig::kRun, B);
@@ -277,9 +281,7 @@ int main(int, char**) {
         CHECK(s.update(press(&UiInput::confirm)) == ControlsScreen::Action::Changed && s.config.pad == GameConfig::defaultPad(),
               "Reset to defaults resets the pad tab");
         s.update(press(&UiInput::left));
-        s.update(press(&UiInput::up));
-        s.update(press(&UiInput::up));
-        s.update(press(&UiInput::up));  // Jump row
+        for (int i = 0; i < GameConfig::kActionCount - GameConfig::kJump; ++i) s.update(press(&UiInput::up));  // Jump row (up past Item, Pause, Run)
         s.update(press(&UiInput::confirm));
         CHECK(s.capturePad(Y) == ControlsScreen::Action::None && s.waiting(), "Pad buttons don't bind on the KEYBOARD tab");
         CHECK(s.capture(SDLK_c) == ControlsScreen::Action::Changed && s.config.keys[GameConfig::kJump] == SDLK_c,

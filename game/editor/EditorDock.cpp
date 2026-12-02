@@ -13,6 +13,7 @@
 #include <fstream>
 #include "engine/platform/Screen.h"
 #include "engine/ui/Kit.h"
+#include "engine/ui/Lang.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
 #include "game/physics/TileCollision.h"
@@ -282,7 +283,7 @@ UiRect Editor::menuTitleRect(int menu) const {
 
 std::vector<Editor::MenuItem> Editor::menuItems(int menu) const {
     std::vector<MenuItem> out;
-    for (const DockItem& i : kMenuItems[menu]) out.push_back({i.id, i.label, i.key});
+    for (const DockItem& i : kMenuItems[menu]) out.push_back({i.id, lang::tr(i.label), i.key});  // UI language (Lang.h)
     return out;
 }
 

@@ -505,18 +505,23 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         {
             v.newLevel("p-meter");
             v.startPlaytest(40, 208);
+            // Sections 15-19: one idle tick after each start. On the first tick he is not on the ground yet, so a Jump held
+            // from tick 1 is spent there and never reads as a fresh press (found in ship 62).
+            v.setTestInput({}); v.tick();
             PlayerInput runR;
             runR.run = runR.right = true;
             v.setTestInput(runR);
             int peak = 0;
             for (int i = 0; i < 240; ++i) { v.tick(); peak = std::max(peak, v.playerForTests().pMeter()); }
-            CHECK(peak >= Player::kPMeterFly && peak < Player::kPMeterMax, "p-meter: running flat out fills the meter to 70+ (never past 80)");
+            // Each tick caps it at 80 and takes 1, then the walk state adds 3, so read after a tick it tops out at 82 [C order].
+            CHECK(peak >= Player::kPMeterFly && peak <= Player::kPMeterMax + 2, "p-meter: running flat out fills the meter to 70+ (80 cap, +3 after it)");
             v.setTestInput({});
             for (int i = 0; i < 100; ++i) v.tick();
             CHECK(v.playerForTests().pMeter() == 0, "p-meter: it drains to 0 once he stops running");
 
             v.newLevel("flight");
             v.startPlaytest(40, 208);
+            v.setTestInput({}); v.tick();
             v.giveForm(powerup::Form::Raccoon);
             v.setTestInput(runR);
             for (int i = 0; i < 200 && v.playerForTests().pMeter() < Player::kPMeterFly; ++i) v.tick();
@@ -538,6 +543,7 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(topY < 208 - 48, "p-meter: flapping keeps him up (above 3 tiles)");
             v.newLevel("no flight");
             v.startPlaytest(40, 208);
+            v.setTestInput({}); v.tick();
             v.giveForm(powerup::Form::Raccoon);
             v.setTestInput(runJump);
             v.tick();
@@ -551,6 +557,7 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         {
             v.newLevel("spin");
             v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
             PlayerInput upJump;
             upJump.up = upJump.jump = true;
             v.setTestInput(upJump);
@@ -563,6 +570,7 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.newLevel("spin off");
             v.levelData()["AbilityFlag"] = 0;
             v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
             v.applyAbilities();
             v.setTestInput(upJump);
             v.tick();
@@ -575,6 +583,7 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                 v.newLevel(type == 3001 ? "spin goomba" : "spin spiny");
                 put(v, "Enemy", {{"Type", type}, {"X", 100.0}, {"Y", 208.0}});
                 v.startPlaytest(60, 208);
+                v.setTestInput({}); v.tick();
                 PlayerInput upJumpR = upJump;
                 upJumpR.right = true;
                 v.setTestInput(upJumpR);
@@ -594,6 +603,7 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.newLevel("air spin");
             v.levelData()["AbilityFlag"] = 0x400;
             v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
             v.applyAbilities();
             PlayerInput jump;
             jump.jump = true;
@@ -619,6 +629,7 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.newLevel("pound");
             v.levelData()["AbilityFlag"] = 0x200;
             v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
             v.applyAbilities();
             PlayerInput jr;
             jr.jump = jr.right = true;
@@ -642,11 +653,13 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.newLevel("item box");
             v.levelData()["AbilityFlag"] = 0x20;
             v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
             v.applyAbilities();
             v.giveBig();
             v.addPreviewItem(Item::Kind::FireFlower, 3, 12, 0);
             for (int i = 0; i < 90 && v.reserveItem() < 0; ++i) v.tick();
             CHECK(v.reserveItem() == 2002, "item box: big Mario taking a Fire Flower stores a Mushroom (FUN_005b5e60 [C])");
+            for (int i = 0; i < 80; ++i) v.tick();  // the Fire Flower's shape change (GameStateShapeChange) freezes play for 60 ticks
             const size_t items0 = v.items().size();
             PlayerInput item;
             item.item = true;
@@ -767,6 +780,21 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(!setup("carry off", false, true) && v.enemies()[0].state() == Enemy::State::ShellSliding,
                   "carry: with the card off the touch kicks the shell, no pickup");
             v.setTestInput({});
+        }
+
+        // 13b. Carrying a lit Bob-omb: Run + touch picks it up; letting go of Run throws it forward.
+        {
+            v.newLevel("carry bobomb");
+            put(v, "Enemy", {{"Type", 3022}, {"X", 120.0}, {"Y", 208.0}, {"Ignited", true}});
+            v.startPlaytest(60, 208);
+            PlayerInput runRight;
+            runRight.run = runRight.right = true;
+            v.setTestInput(runRight);
+            for (int i = 0; i < 60 && v.heldBobomb() < 0; ++i) v.tick();
+            CHECK(v.heldBobomb() == 0 && v.holding(), "carry: Run + touch picks up a lit Bob-omb");
+            v.setTestInput({});
+            v.tick();
+            CHECK(v.heldBobomb() < 0 && !v.batch3().bobombs[0].isCarried(), "carry: letting go of Run throws the Bob-omb");
         }
 
         // 12. Goomba Shoe level keys (GoombaShoe::vfunction2 [C]): ShoeType / Winged / PowerUp reach the shoe; the PowerUp shoe leaps on Run.

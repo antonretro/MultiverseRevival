@@ -1,6 +1,6 @@
 #pragma once
-#include <algorithm>
 #include <cstdint>
+#include "game/objects/CarryBody.h"
 
 namespace mvr {
 
@@ -16,48 +16,45 @@ namespace mvr {
 class PowBlock {
 public:
     enum class Color { Blue = 6026, Red = 6047, Yellow = 6048 };
+    using SolidFn = CarryBody::SolidFn;
 
     PowBlock(float x, float y, Color color = Color::Blue)
-        : x_(x), y_(y), color_(color),
-          hitsLeft_(color == Color::Red ? 3 : 1) {}
+        : color_(color), hitsLeft_(color == Color::Red ? 3 : 1) { body_.x = x; body_.y = y; }
 
-    float x() const { return x_; }
-    float y() const { return y_; }
+    float x() const { return body_.x; }
+    float y() const { return body_.y; }
     Color color() const { return color_; }
     int hitsLeft() const { return hitsLeft_; }
     bool isSpent() const { return hitsLeft_ <= 0; }
-    bool isCarried() const { return carried_; }
-    bool isAirborne() const { return vy_ != 0.0f || vx_ != 0.0f; }
+    bool isCarried() const { return body_.carried; }
+    bool isAirborne() const { return body_.airborne(); }
 
-    void setCarried(bool c) { carried_ = c; if (c) { vx_ = 0; vy_ = 0; } }
-    void setPosition(float x, float y) { x_ = x; y_ = y; }
+    void setCarried(bool c) { if (c) { body_.hold(); thrown_ = false; } else body_.carried = false; }
+    void setPosition(float x, float y) { body_.x = x; body_.y = y; }
+    bool thrown() const { return thrown_; }
 
-    // Throws the POW block with initial horizontal and vertical velocity
-    void throwBlock(float vx, float vy) {
-        carried_ = false;
-        vx_ = vx;
-        vy_ = vy;
+    // Lets go of the POW. `slam` is the throw flag `this[1].field_0x4` of v7.8 PowBlock::vfunction53 @00459660: set by
+    // the kick messages 0x37 / 0x6d / 0x56, cleared by 0x6b [C]; a put-down never sets it [I]. Only a POW with the flag
+    // set slams when it lands (vfunction131 sends 0x70 when the flag is set [C]).
+    void throwBlock(float vx, float vy, bool slam = true) {
+        body_.release(vx, vy);
+        thrown_ = slam;
     }
 
-    // Ticks physics and checks for ground impact. Returns true if ground impact triggered earthquake.
-    bool tick(float gravity, float floorY) {
-        if (carried_ || isSpent()) return false;
-
-        bool slammed = false;
-        if (vx_ != 0.0f || vy_ != 0.0f || y_ < floorY) {
-            x_ += vx_;
-            vy_ += gravity;
-            y_ += vy_;
-
-            if (y_ >= floorY) {
-                y_ = floorY;
-                vx_ = 0.0f;
-                vy_ = 0.0f;
-                // Ground impact triggers quake!
-                slammed = triggerQuake();
-            }
+    // Motion: CarryBody (v7.8 PowBlock vfunction101 / 131 [C]). On landing with the throw flag set it enters state 0x70
+    // (vfunction54: vx = vy = 0) whose tick vfunction158 @00459e50 plays "Cannon" and hits every grounded enemy [C];
+    // without it, it bounces. Before the tile probe it fell to `floorY` only, so a placed or put-down POW dropped to
+    // the stage bottom and slammed there (contact-fixes hand-over, 2026-12-02).
+    // Returns true when a landing triggered the quake.
+    bool tick(float gravity, float floorY, const SolidFn& solid = nullptr) {
+        if (isSpent() || !body_.move(gravity, floorY, solid)) return false;
+        if (thrown_) {  // state 0x70: stop and slam
+            thrown_ = false;
+            body_.vx = body_.vy = 0.0f;
+            return triggerQuake();
         }
-        return slammed;
+        body_.bounce();
+        return false;
     }
 
     // Triggered on ground impact or head bonk from below
@@ -80,13 +77,10 @@ public:
     }
 
 private:
-    float x_ = 0;
-    float y_ = 0;
-    float vx_ = 0;
-    float vy_ = 0;
+    CarryBody body_;
     Color color_ = Color::Blue;
     int hitsLeft_ = 1;
-    bool carried_ = false;
+    bool thrown_ = false;
 };
 
 }  // namespace mvr
