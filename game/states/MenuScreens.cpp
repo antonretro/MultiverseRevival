@@ -1390,8 +1390,12 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
             SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);  // hi-res card art drawn smaller: smooth (never nearest-pixelated)
             const std::vector<abilities::Card> cards = abilities::cardsForFlags(abilities_);
             const int n = static_cast<int>(cards.size());
-            const int step = 44;
-            const int x0 = W / 2 - (n * step - (step - abilities::cartridgeSize().w)) / 2;
+            // The row always fits the screen: 44 u apart while that fits (the 40 u card + a 4 u gap), else the step shrinks so the cards overlap
+            // like a fanned hand (never below 14 u; 14 cards on a 416 wide screen: 27 u, on 320: 19 u), centred, 8 u margins.
+            const int cardW = abilities::cartridgeSize().w;
+            const int avail = std::max(cardW, W - 16);
+            const int step = n <= 1 ? 44 : std::clamp((avail - cardW) / (n - 1), 14, 44);
+            const int x0 = W / 2 - ((n - 1) * step + cardW) / 2;
             int maxDim = 1;
             for (const SpriteFrame& f : cards_.frames) maxDim = std::max(maxDim, std::max(f.w, f.h));
             const float artScale = 36.0f / static_cast<float>(maxDim);
