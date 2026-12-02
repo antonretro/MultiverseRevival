@@ -147,7 +147,7 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
     }
 }
 
-void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick) const {
+void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick, uint32_t tint) const {
     // Free rendering: the layers are placed from the float camera themselves, so no extra sub-pixel shift.
     const bool free = worldFree();
     double subX = 0, subY = 0;
@@ -159,6 +159,11 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
     for (const Layer& l : layers_) {
         SDL_Texture* img = tex.get(l.imageName);
         if (!img) continue;
+        struct TintReset {
+            SDL_Texture* t;
+            ~TintReset() { SDL_SetTextureColorMod(t, 255, 255, 255); }
+        } tintReset{img};
+        SDL_SetTextureColorMod(img, (tint >> 16) & 255, (tint >> 8) & 255, tint & 255);
         // 3DS 3D: a layer's depth from its scroll ratio (fixed sky = farthest, moving with the level = the screen; ours).
         setStereoDepth(static_cast<float>(std::clamp(1.0 - l.ratioX, -0.5, 1.0)));
         SDL_Rect src{0, 0, 0, 0};
@@ -214,10 +219,15 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
     setStereoDepth(0);
 }
 
-void Backdrop::drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const {
+void Backdrop::drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick, uint32_t tint) const {
     if (!decoSheet_ || decorations_.empty()) return;
     SDL_Texture* img = tex.get(decoSheet_->image);
     if (!img) return;
+    struct TintReset {
+        SDL_Texture* t;
+        ~TintReset() { SDL_SetTextureColorMod(t, 255, 255, 255); }
+    } tintReset{img};
+    SDL_SetTextureColorMod(img, (tint >> 16) & 255, (tint >> 8) & 255, tint & 255);
     const int W = screenLayout().worldW, H = screenLayout().worldH;
     for (const Decoration& d : decorations_) {
         const SpriteAnimation* a = decoSheet_->animation(d.anim);
@@ -230,7 +240,11 @@ void Backdrop::drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int
         const WorldDst dst = worldDst(d.x - f.ox, d.y - f.oy, f.w, f.h, camX, camY);
         if (dst.ix > W || dst.ix + dst.iw < 0 || dst.iy > H || dst.iy + dst.ih < 0) continue;
         SDL_Rect src{f.x, f.y, f.w, f.h};
+        // Lava stays lit (FUN_00583a80 [C]: a BgLava object is drawn white while the other background objects take the tint).
+        const bool lava = d.anim.find("Lava") != std::string::npos;
+        if (lava) SDL_SetTextureColorMod(img, 255, 255, 255);
         drawTexture(r, img, &src, dst);
+        if (lava) SDL_SetTextureColorMod(img, (tint >> 16) & 255, (tint >> 8) & 255, tint & 255);
     }
 }
 

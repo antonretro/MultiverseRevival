@@ -178,13 +178,21 @@ void request(const std::vector<std::filesystem::path>& files) {
 }
 SDL_Surface* take(const std::filesystem::path& file) {
 #ifndef __3DS__
-    return pool().take(file);
+    // Nothing was ever requested: nothing to take. Do not create the pool (two worker threads) just to answer "no": every
+    // TextureCache::get() asks first, so programs that never preview a style (tests, a plain level) used to start the workers
+    // and leave them running into exit, where they were joined during static destruction after SDL_Quit. That is the
+    // intermittent access violation after "ALL PASSED" in mvr_costume_tests / mvr_hud_style_tests (about 1 run in 25).
+    auto& p = poolRef();
+    return p ? p->take(file) : nullptr;
 #else
     (void)file;
     return nullptr;
 #endif
 }
 void shutdown() { poolRef().reset(); }
-Stats stats() { return pool().stats(); }
+Stats stats() {
+    auto& p = poolRef();
+    return p ? p->stats() : Stats{};
+}
 
 }  // namespace mvr::prefetch

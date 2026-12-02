@@ -92,6 +92,9 @@ void Player::walk(const PlayerInput& in, bool water) {
         }
     }
     if (max < vx_ * f) {
+        // Above the cap with run in effect (Run / AutoAccel, not NoAccel, not in water): the run meter +3 (walk state
+        // 005d80a0, l.352174 [C]). Running flat out keeps poking over the cap, so the meter climbs while he runs.
+        if (run) pMeter_ += ground_.pMeterStep;
         const float excess = vx_ * f - max;
         vx_ -= (excess <= ground_.easeSmallExcess ? accel * ground_.easeAccelFactor : excess * 0.5f) * f;
     }
@@ -111,7 +114,7 @@ void Player::airControl(const PlayerInput& in, bool water) {
     float max = props_.maxSpeedOnAirClassic;
     if (!classicPack_) {
         accel = props_.maxAccelOnAir - std::fabs(vx_) / air_.accelPerSpeed;
-        max = props_.maxSpeedOnAirNormalJump;  // spin jump (state 0x1b) would use MaxSpeedOnAirSpinJump
+        max = spinJump_ ? props_.maxSpeedOnAirSpinJump : props_.maxSpeedOnAirNormalJump;  // spin jump = state 0x1b
         if (mode_ == PhysicsMode::SMW) { max *= air_.smwFactor; accel *= air_.smwFactor; }
         if (!water && in.run) max = (max + props_.maxRunSpeedNonClassic) * air_.runBlend;
     }
@@ -212,6 +215,8 @@ int Player::wallSide(const SolidFn& isSolid, const PlayerInput& in) const {
 
 void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGravity) {
     PlayerInput in = in0;
+    // Run meter (Demo 2.1 +0x13c, every tick, _global.c l.348140 [C]): capped at 80, then down 1. The walk state adds 3 (below).
+    if (pMeter_ > 0) pMeter_ = std::min(pMeter_, kPMeterMax) - 1;
     fitHeight(in, isSolid);
     if (widenedBy_ > 0) {
         // A costume change just widened the box: if a side now sits inside a wall, push him out at once (not 2 px inside).

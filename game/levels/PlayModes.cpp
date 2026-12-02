@@ -181,10 +181,13 @@ bool ChallengeRun::skip() {
 void ChallengeRecords::load(const std::string& file) {
     file_ = file;
     for (auto& row : best_) for (auto& r : row) r = {};
-    std::ifstream in(file);
-    if (!in) return;
+    std::string text;  // a damaged file falls back to the .bak (Vfs.h)
+    if (!vfs::readFileSafe(file, text, [](std::string_view s) {
+            return nlohmann::json::parse(s.begin(), s.end(), nullptr, false).is_object();
+        }))
+        return;
     try {
-        const nlohmann::json j = nlohmann::json::parse(in);
+        const nlohmann::json j = nlohmann::json::parse(text);
         for (const auto& e : j.value("records", nlohmann::json::array())) {
             const int d = e.value("difficulty", -1), m = e.value("lifeMode", -1);
             if (d < 0 || d >= kChallengeDifficulties || m < 0 || m > 1) continue;
@@ -201,10 +204,10 @@ bool ChallengeRecords::save() const {
         for (int m = 0; m < 2; ++m)
             if (best_[d][m].cleared > 0 || !best_[d][m].date.empty())
                 rows.push_back({{"difficulty", d}, {"lifeMode", m}, {"cleared", best_[d][m].cleared}, {"date", best_[d][m].date}});
-    std::ofstream out(file_, std::ios::trunc);
-    if (!out) return false;
-    out << nlohmann::json{{"records", rows}}.dump(2);
-    return static_cast<bool>(out);
+    // tmp + flush + rename, the last good copy as .bak (Vfs.h)
+    return vfs::writeFileSafe(file_, nlohmann::json{{"records", rows}}.dump(2), [](std::string_view s) {
+        return nlohmann::json::parse(s.begin(), s.end(), nullptr, false).is_object();
+    });
 }
 
 bool ChallengeRecords::submit(ChallengeDifficulty d, ChallengeLifeMode m, int cleared, const std::string& date) {

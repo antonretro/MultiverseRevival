@@ -189,6 +189,8 @@ void AppContext::render(double alpha) {
     }
     // The area's accent colour (design pass), once per frame: overlays count (two changes a frame would restart the fade).
     mvr::kit::setArea(workshop.active() ? mvr::kit::Area::Editor : areaFor(screen));
+    // The played style's own letters for the headlines (Stage Clear, Pause, intro); cheap when the style is unchanged.
+    headlineFonts.select(r, viewer.catalog(), args.dataDirs, viewer.styleName());
     const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
     if (flags().kitAccent)
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
@@ -219,6 +221,8 @@ void AppContext::render(double alpha) {
         if (!shot.empty()) mvr::anim::cue(mvr::UiSfx::Pop);
         gameToasts.push(shot.empty() ? "The screenshot could not be saved" : "Saved to Gallery", shot.empty());  // from the next frame on
     }
+    for (const std::string& name : mvr::vfs::takeRecovered())  // save safety: a damaged file was opened from its .bak
+        gameToasts.push("Recovered " + name + " from its backup (the last save was damaged)", true);
     if (gameToasts.size() > 0) {  // the game's toasts, over everything (the screenshot above never shows them)
         mvr::kit::loadFonts(r);
         const mvr::kit::Canvas cv = mvr::kit::begin(r);

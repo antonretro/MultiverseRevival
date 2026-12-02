@@ -19,7 +19,9 @@ namespace mvr {
 //     "Cannon" sound at age 0; not built).
 // Where the original spawns them (call sites of FUN_0055e080, Demo 2.1): Dust 50, Twinkle 43 (18 in FUN_004bd640), Hit 12,
 // FireBoom 8. Our spawn points are [I] and listed where they are wired (LevelViewerEffects.cpp).
-enum class FxKind { Dust, Twinkle, Hit, FireBoom };
+//   Moon3Up   the 3UP Moon's "3UP" sign: Effect.sprite frame 151 (devlog 2023-12-31, neoarc: "effect in Effect.sprite index 151")
+//     [doc]; it rises 0.5 px a tick for 48 ticks from above Mario's head [I] (the Moon3UP class body is not in the Demo export).
+enum class FxKind { Dust, Twinkle, Hit, FireBoom, Moon3Up };
 
 struct Effect {
     FxKind kind = FxKind::Dust;
@@ -32,9 +34,11 @@ struct Effect {
             case FxKind::Twinkle: return 18;
             case FxKind::Hit: return 13;
             case FxKind::FireBoom: return 7;
+            case FxKind::Moon3Up: return 48;
         }
         return 0;
     }
+    float rise() const { return kind == FxKind::Moon3Up && age > 0 ? age * 0.5f : 0.0f; }  // px above the spawn point
     void tick() { ++age; }
     bool done() const { return age >= life(kind); }
     bool visible() const { return age >= 0 && !done(); }
@@ -48,6 +52,7 @@ struct Effect {
             case FxKind::Twinkle: return 0x2e + kTwinkle[age];
             case FxKind::Hit: return 0x28;
             case FxKind::FireBoom: return 0x0f + std::min(age / 2, 2);
+            case FxKind::Moon3Up: return 151;
         }
         return -1;
     }

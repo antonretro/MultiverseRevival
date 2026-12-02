@@ -14,6 +14,7 @@
 #include <fstream>
 #include <random>
 #include <nlohmann/json.hpp>
+#include "engine/assets/StyleCatalog.h"
 #include "engine/platform/FileDialog.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
@@ -103,6 +104,7 @@ std::vector<std::string> wrapText(const std::string& text, float size, float max
 }
 
 Icon iconForAction(const std::string& label) {
+    if (label.rfind("You need '", 0) == 0) return Icon::Lock;  // a locked stage (stageLockReason)
     if (label.find("Play") != std::string::npos) return Icon::Play;
     if (label == "Edit" || label == "Edit a copy") return Icon::Pencil;  // Open in Editor
     if (label == "Duplicate" || label == "Save to My Levels") return Icon::Plus;
@@ -964,7 +966,19 @@ LevelsHub::Action LevelsHub::pickRandom() {
     return Action::Play;
 }
 
+// Locked stage (devlog screenshot online_stage-locked-needs-yoshiisland-theme.png [doc]): a stage whose game theme (style) is not
+// installed cannot be played; its page shows a lock with "You need '<style>' game theme to play this stage" (the original's
+// wording). Installed = the style has a folder in a data folder or a pack (StyleCatalog::styleFolders). "" = playable.
+std::string LevelsHub::stageLockReason(const std::vector<std::string>& dataDirs, const std::string& style) {
+    if (style.empty() || !StyleCatalog::styleFolders(dataDirs, style).empty()) return {};
+    return "You need '" + style + "' game theme to play this stage";
+}
+
 LevelsHub::Action LevelsHub::playStage(const StageMeta& s) {
+    if (const std::string lock = stageLockReason(dataDirs_, s.style); !lock.empty()) {  // never fall back to another style's art
+        showToast(lock);
+        return Action::None;
+    }
     const std::string dlDir = (fs::path(myDir_) / "Downloaded").string();
     const std::string path = downloadedPath(dlDir, s);
     if (!fs::exists(path) && listRemote()) {
@@ -1060,7 +1074,8 @@ void LevelsHub::openDetail() {
     popTitle_ = s->title;
     const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), *s));
     popMenu_ = UiMenu{};
-    popMenu_.add(have ? "Play stage" : "Download & Play stage");
+    const std::string lock = stageLockReason(dataDirs_, s->style);
+    popMenu_.add(!lock.empty() ? lock : have ? "Play stage" : "Download & Play stage");  // a locked stage shows the lock instead of Play
     if (listReadOnly()) {  // neoarc's server: browse and download only (likes are its forum reactions)
         if (!s->creator.empty()) popMenu_.add("Search stages made by '" + s->creator + "'");
         popMenu_.add(isFavourite(*s) ? "Remove from favourites" : "Add to favourites");
@@ -1290,6 +1305,7 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
     const StageMeta* s = focusedStage();
     if (!s) { closePopup(); return Action::None; }
     if (label == "Play stage" || label == "Download & Play stage") return playStage(*s);
+    if (label.rfind("You need '", 0) == 0) { showToast(label); return Action::None; }  // the lock: says why, plays nothing
     if (label == "Report this stage...") { openReport(); return Action::None; }
     if (label == "These are mine: import") { importMine(*s); return Action::None; }
     if (label == "Copy level code") {
@@ -2623,9 +2639,8 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
     if (!compact_) {
         kit::icon(r, Icon::Gallery, x + 4, cy, 8, kit::argb(0xFFFFFF), true);
         x += 12;
-        kit::textMid(r, "Levels", x + 0.4f, safe_.t + 0.6f, headerR_.h - safe_.t, titleSize, kit::argb(0x0D3D14, 0xC0), kit::Align::Left, kit::Weight::Heavy);
-        kit::textMid(r, "Levels", x, safe_.t, headerR_.h - safe_.t, titleSize, kit::argb(0xFFFFFF), kit::Align::Left, kit::Weight::Heavy);
-        x += kit::textW("Levels", titleSize, kit::Weight::Heavy) + (pixel_ ? 6.0f : 9.0f);
+        kit::displayText(r, "Levels", x, safe_.t, headerR_.h - safe_.t, titleSize * 1.12f);  // the menu header look
+        x += kit::textW("Levels", titleSize * 1.12f, kit::Weight::Display) + (pixel_ ? 6.0f : 9.0f);
     }
     static const char* const kTabNames[kTabCount] = {"My levels", "Game levels", "Online"};
     static const Icon kTabIcons[kTabCount] = {Icon::Build, Icon::Gallery, Icon::Cloud};

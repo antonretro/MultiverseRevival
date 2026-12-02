@@ -30,6 +30,15 @@ public:
     int itemAfterEvent() const { return itemAfter_; }
     bool isPixelArt() const { return pixelArt_; }
 
+    // TextRendering (the editor's property group, devlog screenshot npc_textfont-*.png [doc]): TextFont 1 Small / 2 Tiny /
+    // 3 ThemeFont, ProportionalPitch, WordWrap. Key names and values from the devlog [doc]; how each draws is ours [I]:
+    // Tiny = 0.75x the text, ThemeFont = 1.25x; ProportionalPitch off = the fixed-width font (Classic box); WordWrap off =
+    // lines break only at the message's own new lines.
+    struct TextOptions { int font = 1; bool proportional = true, wordWrap = true; };
+    const TextOptions& textOptions() const { return text_; }
+    void setTextOptions(const TextOptions& t) { text_ = t; text_.font = std::clamp(t.font, 1, 3); }
+    float textScale() const { return text_.font == 2 ? 0.75f : text_.font == 3 ? 1.25f : 1.0f; }
+
     // NpcType values, the editor's list in Demo 2.1 (Mario.exe, the option array after the ActionAfterEvent one) [C]:
     // 0 neoarc, 1 Toad, 2 Sign Board. Only the Sign Board is not a character.
     static constexpr int kNpcSignBoard = 2;
@@ -97,6 +106,7 @@ private:
     std::string message_;
     int itemAfter_ = 0;
     bool pixelArt_ = false;
+    TextOptions text_;
 
     bool talking_ = false;
     bool wasNear_ = false;  // Mario was in the talk area last check (Touch talks on entering it)

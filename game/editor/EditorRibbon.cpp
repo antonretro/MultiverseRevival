@@ -48,6 +48,7 @@ std::string categoryOf(const std::string& key, bool stage) {
         if (key == "GameTheme" || key == "Theme" || key == "MVRMusic" || key == "RestartBGMMethod") return "Theme";
         if (key == "Environment" || key == "Gravity" || key.rfind("LiquidLayer", 0) == 0) return "Environment";
         if (key == "HideHUD" || key == "InitialLifeCount" || key == "MaxHP") return "Advanced setting";
+        if (key.rfind("MVRCC", 0) == 0) return "Clear condition";  // MM2-style goals (EditorClearCondition.cpp)
         return "Stage";
     }
     if (key.rfind("MVR", 0) == 0) return "Revival";
@@ -94,6 +95,13 @@ const char* tipFor(const std::string& key) {
         {"BGM", "The music that plays inside this area."},
         {"MVRFrozen", "Starts frozen in an ice block (Revival)."},
     };
+    if (key == "MVRCCAdd") return "A goal to meet before the flag clears the level (up to 3, all must be met). Mario Maker 2 style.";
+    if (key.rfind("MVRCC", 0) == 0 && key.size() > 6) {
+        const std::string part = key.substr(6);
+        if (part == "Type") return "What the player must do. None removes this condition.";
+        if (part == "Target") return "How many (or the seconds left on the clock). A warning shows when the level holds fewer.";
+        if (part == "Object") return "Which enemy / power-up form / helmet / vehicle it must be.";
+    }
     auto it = kTips.find(key);
     return it == kTips.end() ? "" : it->second;
 }
@@ -109,7 +117,7 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
         out.push_back({"File", {big("new", "New"), big("open", "Open"), big("save", "Save"), small("saveas", "Save as..."),
                                 small("import", "Import..."), small("export", "Export...")}});
         out.push_back({"Edit", {big("undo", "Undo"), big("redo", "Redo"), small("manage", "Pixel art"),
-                                small("manage#2", "Enemy templates"), small("theme", "Game themes")}});
+                                small("manage#2", "Enemy templates"), small("customblocks", "Custom blocks")}});
         out.push_back({"Play test", {big("test", "Start test"), small("fromcursor", "From cursor"),
                                      small("teststart", "From StartPoint"), small("ingame", "In game")}});
         out.push_back({"Options", {small("inputs", "Show inputs"), small("trail", "Show trail"), small("boundary", "Show boundary"),
@@ -126,8 +134,10 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
         out.push_back({"Stage size", {small("pagew+", "Wider"), small("pagew-", "Narrower"), small("pageh+", "Taller"),
                                       small("pageh-", "Shorter")}});
     } else if (tab == 2) {  // View (ours, modern layout; the classic layout's tab 2 is its Themes strip)
+        // Game themes lives here (it was Home > Edit): Custom blocks took its place so Home fits at 1280x720 (ship 61).
         out.push_back({"View", {small("zoomin", "Zoom in"), small("zoomout", "Zoom out"), small("zoom100", "Zoom 100%"),
-                                small("grid", "Grid"), small("objects", "Object list"), small("keys", "Shortcuts")}});
+                                small("grid", "Grid"), small("objects", "Object list"), small("keys", "Shortcuts"),
+                                small("theme", "Game themes")}});
         out.push_back({"UI size", {small("uismall", "Small"), small("uimed", "Medium"), small("uilarge", "Large")}});
         out.push_back({"Etc", {big("about", "About")}});
     } else if (tab >= 3) {  // a palette tab: its panels, the style's sprites
@@ -258,6 +268,7 @@ kit::Icon ribbonIcon(const std::string& id) {
         {"new", kit::Icon::FileNew},        {"open", kit::Icon::Folder},       {"import", kit::Icon::Import},
         {"save", kit::Icon::Save},          {"saveas", kit::Icon::SaveAs},     {"export", kit::Icon::Export},
         {"undo", kit::Icon::Undo},          {"redo", kit::Icon::Redo},         {"manage", kit::Icon::Squares},
+        {"customblocks", kit::Icon::Grid},
         {"theme", kit::Icon::Palette},      {"test", kit::Icon::Play},         {"fromcursor", kit::Icon::Crosshair},
         {"teststart", kit::Icon::Flag},     {"ingame", kit::Icon::Pad},        {"inputs", kit::Icon::Keyboard},
         {"trail", kit::Icon::PathLine},     {"boundary", kit::Icon::Bounds},   {"settings", kit::Icon::Gear},
@@ -868,9 +879,14 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
                     return true;
                 }
                 apply(f, [&](json& d) {
-                    if (f.kind == Field::Enum) d[f.key] = f.values.empty() ? i : f.values[static_cast<size_t>(i)];
-                    if (f.kind == Field::Enum && f.key == "Layer" && d[f.key] == 0) d.erase("Layer");  // Default is not stored
-                    else d[f.key] = f.options[static_cast<size_t>(i)];
+                    // The clear condition rows keep their list (virtual keys, EditorClearCondition.cpp).
+                    if (clearCondSet(f.key, d, f.values.empty() ? i : f.values[static_cast<size_t>(i)])) return;
+                    if (f.kind == Field::Enum) {  // the stored number (the label used to overwrite it: every enum list)
+                        d[f.key] = f.values.empty() ? i : f.values[static_cast<size_t>(i)];
+                        if (f.key == "Layer" && d[f.key] == 0) d.erase("Layer");  // Default is not stored
+                    } else {
+                        d[f.key] = f.options[static_cast<size_t>(i)];  // Choice / Text suggestions: the text itself
+                    }
                 });
             }
             return true;
@@ -941,7 +957,8 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
                     json& d = o && !stage ? *o : viewer_.levelData();
                     undoWhat_ = "Change " + key;
                     pushUndo();
-                    if (isFloat) d[key] = std::clamp(v, lo, hi);
+                    if (clearCondSet(key, d, static_cast<int>(std::clamp(v, lo, hi)))) {}  // a clear condition's number
+                    else if (isFloat) d[key] = std::clamp(v, lo, hi);
                     else d[key] = static_cast<int>(std::clamp(v, lo, hi));
                     changed(key);
                 });

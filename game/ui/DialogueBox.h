@@ -29,6 +29,8 @@ struct DialogueView {
     int reveal = 0;        // characters of that page typed so far (a large number = all)
     int openTicks = 0;     // ticks since this box opened (pop-in)
     std::string style;     // the game style (frame colours)
+    float textScale = 1.0f;  // an NPC's TextFont: 1 Small, 0.75 Tiny, 1.25 ThemeFont (NonPlayerCharacter.h)
+    bool wordWrap = true;    // false: lines break only at the text's own "\n"
 };
 
 struct DialogueLayout {
@@ -40,6 +42,6 @@ struct DialogueLayout {
 // Draws the box; returns the layout so the level knows when a page is fully typed and how many pages there are.
 DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueView& d, bool reduceMotion);
 // The same wrap / pagination without drawing (tests; a fixed size in kit units).
-DialogueLayout layoutDialogue(const std::string& text, float maxTextW, int linesPerPage, int page, float textSize);
+DialogueLayout layoutDialogue(const std::string& text, float maxTextW, int linesPerPage, int page, float textSize, bool wordWrap = true);
 
 }  // namespace mvr

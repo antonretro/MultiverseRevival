@@ -427,6 +427,10 @@ FileResult renameLevel(const std::string& path, const std::string& newName) {
     if (fs::exists(dst, ec) && !fs::equivalent(src, dst, ec)) { r.error = "A level called " + name + " already exists"; return r; }
     fs::rename(src, dst, ec);
     if (ec) { r.error = "Rename failed: " + ec.message(); return r; }
+    // Its backup (vfs::writeFileSafe) goes with it; a leftover backup under the new name is never the level's.
+    std::error_code ec2;
+    if (!fs::equivalent(src, dst, ec2)) fs::remove(vfs::backupPathOf(dst), ec2);
+    if (fs::exists(vfs::backupPathOf(src), ec2)) fs::rename(vfs::backupPathOf(src), vfs::backupPathOf(dst), ec2);
     r.ok = true;
     r.path = dst.string();
     return r;
@@ -439,6 +443,7 @@ FileResult duplicateLevel(const std::string& path) {
     std::error_code ec;
     fs::copy_file(src, dst, ec);
     if (ec) { r.error = "Copy failed: " + ec.message(); return r; }
+    fs::remove(vfs::backupPathOf(dst), ec);  // a fresh copy: no backup left from a deleted level of the same name
     r.ok = true;
     r.path = dst;
     return r;
@@ -454,6 +459,8 @@ FileResult deleteLevel(const std::string& path, const std::string& trashDir) {
     if (ec) { r.error = "Delete failed: " + ec.message(); return r; }
     std::error_code ec2;  // its credit file goes with it (neoarc's server downloads)
     if (fs::exists(path + ".credit.json", ec2)) fs::rename(path + ".credit.json", dst + ".credit.json", ec2);
+    // ... and its backup (vfs::writeFileSafe): a deleted level never comes back through loadLevel's .bak fallback.
+    if (fs::exists(vfs::backupPathOf(src), ec2)) fs::rename(vfs::backupPathOf(src), vfs::backupPathOf(dst), ec2);
     r.ok = true;
     r.path = dst;
     return r;

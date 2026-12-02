@@ -75,6 +75,10 @@ void LevelViewer::releasePBlocks() {
 }
 
 void LevelViewer::resetDoors() {
+    cc_ = {};  // clear conditions start again with every attempt (new level, lost life, play-test)
+    ccDown_.clear();
+    ccNotMetTicks_ = ccBuzzCooldown_ = 0;
+    ccMetMask_ = 0;
     keys_ = 0;
     keyFlights_.clear();
     unlockedDoors_.clear();

@@ -44,7 +44,7 @@ Columns: feature | version | Revival status | decomp location | size | priority 
 | F3 | Toad playable: own physics, 24 px hitbox, Toad flags | devlog 2023 | partial, from FEATURES.md; `docs/parity_beta5.md:49-56` says Toad uses Mario physics (`game/states/LevelViewer.cpp:1481`, re-checked) | parity: `Toad` | M | 2 | B5 (F3) / B3 physics |
 | F4 | Object Generator spawners (count / reset / range) | devlog 2022 | **done (B5 batch 2)**: Range 1 rides the camera (already built); GenerateType items 2002-2005 now spawn as Items; enemy 3019 plays Cannon [C]. Not built: on/off-switch stop (tiles 0xb2/0xb6), item 2018 | `EnemyGenerator::vfunction49` @00598e40 (v5.22) | S | 2 | B5 (F4) |
 | F5 | NPC object (message, trigger, look-at, after-event) | devlog | partial: message / trigger / bubble work; `ItemAfterEvent` now read (`game/states/LevelViewerBatch3.cpp:293`, re-checked); `ActionAfterEvent` and `LookAt` not re-checked | `NonPlayerCharacter` [not looked up] | M | 2 | B5 (F5) |
-| F6 | NPC text options (font sizes, proportional, word wrap) | devlog | missing: one bitmap font (`MessageBox.h`, from FEATURES.md) | - | M | 3 | B5 (F6) |
+| F6 | NPC text options (font sizes, proportional, word wrap) | devlog | **done (objects-b1)**: TextFont 1/2/3 (text 1x / 0.75x / 1.25x), ProportionalPitch (fixed-width Classic font), WordWrap (NonPlayerCharacter.h, DialogueBox) [doc keys, I drawing] | - | M | 3 | B5 (F6) |
 | F7 | NPC voice (General MIDI voice type + octave) | devlog | missing: flat "Text" SE (`LevelViewerBatch3.cpp:1067`, from FEATURES.md) | - | M | 3 | B5 (F7) |
 | F8 | Message block (long text box) | devlog | have (`GizmosBatch4.h:14`, `MessageBox.h`) | - | - | - | done |
 | F9 | Themed solid blocks (pink, pumpkin, grate, glass; crate kinds) | devlog | partial: 1027 Solid, 120 Ice, stand-in 6065 Crate; rest missing (from FEATURES.md) | not looked up | M | 2 | B5 (F9) |
@@ -60,14 +60,14 @@ Columns: feature | version | Revival status | decomp location | size | priority 
 | F19 | Manage ThemeSettings (editor): list, properties, clone theme | devlog | missing: ThemeSettings read-only (`EditorTheme.cpp:194`, from FEATURES.md) | - | M | 3 | B5 (F19) |
 | F20 | Stage World online browser (difficulty, W/L, likes, tags, icons) | devlog | partial: ONLINE tab + service (`LevelsHub.h`, `StageService.h`); difficulty badges and "my"/"#" missing | - | M | 2 | D8 |
 | F21 | Stage filter (difficulty / theme toggles, hide undesired) | devlog | partial: sorts + search (`StageService.cpp:16-59`); toggles and hide filters missing | - | M | 3 | D8 |
-| F22 | Locked stage (missing theme shows a lock) | devlog | missing: missing themes fall back to SMB (`LevelViewer.cpp:125`, from FEATURES.md) | - | S | 2 | D8 (lock) / B5 (F22) |
+| F22 | Locked stage (missing theme shows a lock) | devlog | **done (objects-b1)**: online stage page shows "You need '<style>' game theme to play this stage" with a lock instead of Play (LevelsHub::stageLockReason) | - | S | 2 | D8 (lock) / B5 (F22) |
 | F23 | Mixed-theme stages; "updated by creator (rN)" comment; stage download | devlog | partial: download and revision exist; no multi-theme stages | - | M | 3 | D8 |
 | F24 | Magic Orb item (sprite 76-79, HitGoalOrb.ogg) | devlog | **done (B5 batch 2)**: frames 76-79 and HitGoalOrb already in; styles without `HitGoalOrb.ogg` (only Demo 2.1 has it) play HitGoalBox [guess]; collect SE "Goal" has no decomp source | `MagicOrb` item case 0x802 (Demo 2.1) | S | 2 | B5 (F24) / B8 |
-| F25 | 3UP Moon item (sprite 80, Effect 151, 1UP sound x3) | devlog | partial: 2051 gives +3 lives (`LevelViewer.cpp:495`); reuses 1UP sprite, no effect 151 | `Moon3UP` (parity: missing) | S | 2 | B5 (F25) |
+| F25 | 3UP Moon item (sprite 80, Effect 151, 1UP sound x3) | devlog | **done (objects-b1)**: +3 lives, sprite 80, "1UP" x3 (12 ticks apart [I]), Effect 151 rising [doc] | `Moon3UP` (parity: missing) | S | 2 | B5 (F25) |
 | F26 | P-Block (tiles 80/81, 720 ticks) | devlog 2024 | have (`StageTiles.h:127-154`) | - | - | - | done |
 | F27 | Music Block Tuner (per-instrument octave dialog) | devlog | partial: one Instrument property (`NoteBlock.h:23-69`); no dialog | `MusicBlockTuner` | M | 3 | B5 (F27) |
-| F28 | Pixel Art Wall (6063 tiled Width x Height), Animated Pixel Art | devlog | partial: 6063 draws one image, does not tile | not looked up | S | 3 | B5 (F28) |
-| F29 | AutoScroll Custom X/Y speed; 14 Dynamic | devlog | partial: 13 Custom runs (`StageCamera.h:51-73`); 14 Dynamic unimplemented; editor fields missing | not looked up | S | 3 | B5 (F29) |
+| F28 | Pixel Art Wall (6063 tiled Width x Height), Animated Pixel Art | devlog | **done**: tiles Width x Height (`LevelViewerBatch2.cpp`), solid over the area (test batch3 "3 x 2") | Demo 2.1 `PixelArtWall` (factory case 0x17af) | S | 3 | B5 (F28) |
+| F29 | AutoScroll Custom X/Y speed; 14 Dynamic | devlog | **13 Custom done (objects-b2)**: runs (StageCamera) and the X/Y speed rows show in Stage settings once AutoScroll is 13, as in the original; test batch3. 14 Dynamic still unimplemented (no spec) | not looked up | S | 3 | B5 (F29) |
 | F30 | PixelArt manager, favorites, file import, 32-colour quantiser | devlog | partial: basic 16-colour editor (`PixelArtEditor.h`) | - | L | 3 | B6 |
 | F31 | Custom Enemy patrol (FlyStyle 7) | devlog | have (`CustomEnemy.h:41,100-103`) | - | - | - | done |
 | F32 | Config v2 retro display (Lower FrameRate, Rough movement, Limit Sprite count, LightEngine quality) | devlog | partial: `hdTextures`, `pixelPerfect`, `frameRate` (`GameConfig.h:36,51-55`); four options missing | - | M | 3 | B7 / D8 |
@@ -77,10 +77,10 @@ Columns: feature | version | Revival status | decomp location | size | priority 
 | F36 | Ability flags picker (checkboxes + presets) | devlog | partial: only HP bit `0x1000` read (`LevelViewerObjects.cpp:70`, `HealthPoint.h`); no picker | parity row 331 | L | 2 | B5 (F36) |
 | F37 | Per-stage playable characters picker (common + costume, NyleLuigi) | devlog | partial: global 4-character select (`Character.h:15`); no per-stage picker | - | M | 2 | B5 (F37) |
 | F38 | Custom Enemy transform conditions and WeaponPosition / 9 Baseball | devlog | partial: 7 conditions, Weapon, Chance, Interval work (`CustomEnemy.h:45-125`); WeaponPosition and Baseball missing | - | S | 3 | B5 (F38) |
-| F39 | Custom Blocks 900-907 and TileSet import / tile sprite overrides | devlog | missing | - | L | 2 | **not in B5 list**: add it (see note) |
+| F39 | Custom Blocks 900-907 and TileSet import / tile sprite overrides | devlog | **phase 1 done (objects-b3)**: runtime + level keys MVRCustomBlocks / MVRTileOverrides, palette, TileSet cutter (game/objects/CustomBlock.h); phase 2 = the Manage Custom Blocks editor panel | - | L | 2 | **not in B5 list**: add it (see note) |
 | F40 | Live Text Editor (aliases, symbol picker) | devlog | partial: F2 live text editor exists (`Editor.cpp:1260`, `Editor.h:61`); aliases and symbol grid not checked | parity row 400 | M | 3 | B5 (F40) |
 | F41 | Editor dark mode and Show / Lock options per layer | devlog | partial: dark mode, Show inputs / trail / boundary, lock for tiles / items / objects (`EditorLook.cpp:14`, `EditorDock.cpp:55`); lock for semi solids, liquids, pixel arts missing | - | S | 3 | B6 |
-| F42 | Angry Sun (3061) with swoop / circling config | devlog | missing: no `3061` in `game/` (re-checked); only avatar icon 196 | not looked up | M | 2 | B5 (F42) |
+| F42 | Angry Sun (3061) with swoop / circling config | devlog | **done (objects-b2), [I]**: game/objects/AngrySun.h (SMB3 rule: screen-fixed corner, warning shake, U-dive to the other corner; Starman / shell kill; timings in AngrySunTuning); palette Enemy tab; test batch3 | not looked up | M | 2 | B5 (F42) |
 | F43 | Resource Committer tool | devlog | missing; out of scope for 1.0 | - | L | 4 | none: decide, probably skip |
 | F44 | Pixel-shader effects (super jump charge, SuperStar) | devlog 2024 | missing [check star flash path first] | - | M | 3 | B5 (F44) |
 | F45 | Property description footer | devlog 2024 | missing: hover tooltips only (`EditorDock.cpp:894`) | - | S | 3 | B5 (F45) |
@@ -101,6 +101,7 @@ Columns: feature | version | Revival status | decomp location | size | priority 
 
 - **Corrections to FEATURES.md (stale):** F1 (enemy kill now exists), F12 and F13 (read at runtime), F14 (read at runtime),
   F35 (PlayerCanJumpOver read, barrier drawn). Re-check F4, F11, F5 before ranking them.
+- **F29 AutoScroll 14 "Dynamic": matches the original (no-op in Demo 2.1).** Demo 2.1's auto-scroll speed function FUN_00587a80 has cases 1-13 only, so mode 14 gives speed 0 [C]; ours does the same (StageCamera::autoSpeed). No catch-up mode (coordinator decision 2026-12-01).
 - **Not in the B5 list:** F39 (Custom Blocks). It is a real Demo 2.1 feature with its own editor panel. Suggest adding it to B5.
 - **Not in any 1.0 item:** F43 (Resource Committer, probably out of scope), F52, F53 (costumes; check whether the B-list
   costume work covers it).

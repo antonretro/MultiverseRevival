@@ -1,4 +1,5 @@
 #include "game/levels/OnlineLevelStore.h"
+#include "engine/platform/Vfs.h"
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -57,15 +58,8 @@ void OnlineLevelStore::save() const {
     try {
         const fs::path p(path_);
         if (p.has_parent_path()) fs::create_directories(p.parent_path());
-        std::ofstream f(path_ + ".tmp", std::ios::binary | std::ios::trunc);
-        f << doc_.dump(2);
-        f.close();
-        std::error_code ec;
-        fs::rename(path_ + ".tmp", path_, ec);
-        if (ec) {  // Windows: replace the old file
-            fs::remove(path_, ec);
-            fs::rename(path_ + ".tmp", path_, ec);
-        }
+        // tmp + flush + rename in one step (Vfs.h): the old remove-then-rename could lose the file in between.
+        vfs::writeFileAtomic(p, doc_.dump(2));
     } catch (const std::exception&) {}
 }
 

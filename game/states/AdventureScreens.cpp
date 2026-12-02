@@ -798,6 +798,10 @@ void ChangelogScreen::open(Mode mode, const std::string& version, const std::vec
                  "LEVELS  600+ levels, yours and online",
                  "EDITOR  build and share your levels",
                  "OPTIONS  controls, profile, What's new",
+                 "",
+                 "HOW TO PLAY  walk and jump to the flag, stomp enemies from above, grab coins and power-ups",
+                 "HOW TO MAKE A LEVEL  open EDITOR, pick things from the palette, place them, then Play to test it",
+                 "TIP  the tutorial level is offered when you first press Play (and lives in Options > Tutorial); Options > Controls shows your buttons",
                  ""};
         intro = lines.size();
     } else {

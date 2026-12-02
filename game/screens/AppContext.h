@@ -60,6 +60,7 @@
 #include "game/states/UpdateScreen.h"
 #include "game/states/WorldMapScreen.h"
 #include "game/ui/Changelog.h"
+#include "game/ui/HeadlineFonts.h"
 #include "game/ui/Hud.h"
 #include "game/ui/OnScreenKeyboard.h"
 #include "game/screens/PadScript.h"
@@ -185,6 +186,7 @@ struct AppContext {
     std::string spriteDir;
     std::unique_ptr<TextureCache> menuTex;
     UiSkin skin;
+    HeadlineFonts headlineFonts;  // each theme's own letters for kit::headline (AppFrame picks them per style)
     // B9 (ours): the pause menu, confirm box and stage-clear screen use the played style's own UIElement.sprite / FontPP.sprite
     // when it ships them (docs/style_packs.md); otherwise the shared skin above.
     UiSkin& playSkin();

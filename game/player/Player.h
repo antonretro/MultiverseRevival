@@ -9,6 +9,7 @@ namespace mvr {
 
 struct PlayerInput {
     bool left = false, right = false, up = false, run = false, jump = false, down = false;
+    bool item = false;  // button 6: release the item box's item (card ItemBox 0x20); the physics never reads it
 };
 
 // Small Mario: walking, running, skidding, jumping and swimming with the Demo 2.1 rules and constants, and
@@ -57,6 +58,10 @@ public:
     static constexpr int kSpinTicks = 45;
     static constexpr float kSpinRiseSpeed = -1.5f;
     bool spinning() const { return spinTicks_ > 0; }
+    // Spin jump (card SpinJump 0x2, state 0x1b; LevelViewerAbilities.cpp): while set, air control caps at
+    // MaxSpeedOnAirSpinJump instead of MaxSpeedOnAirNormalJump (FUN_005fe470 reads another field in 0x1b [C]; which one [I]).
+    void setSpinJump(bool on) { spinJump_ = on; }
+    bool spinJump() const { return spinJump_; }
     //   Weird (2026 / 2103): lanky high-jump form. Ground and cloud jumps start at jumpSpeed x 1.25 and airborne
     //         gravity is x 0.78 ("floaty"). Both numbers are [guess]: the original's Weird jump was not decoded (the
     //         WeirdMushroom class only holds the item's frame and sound; ControllableObject's jump table is unread).
@@ -103,6 +108,12 @@ public:
     bool slippery() const { return slippery_; }
     static constexpr float kIceGrip = 0.2f;  // x0.2 surface friction on tile 0x78 (Player.cpp walk note) [C]
     int facing() const { return facing_; }
+    void setFacing(int dir) { if (dir != 0) facing_ = dir > 0 ? 1 : -1; }  // vine grab turns him toward the vine
+    // Run meter (P-meter), Demo 2.1 ControllableObject +0x13c [C]: +3 a tick in the walk state while run pushes him over
+    // the run cap, -1 every tick, capped at 80. 70+ lets a flying form take off (LevelViewerPowerUps.cpp).
+    static constexpr int kPMeterMax = 80, kPMeterFly = 70;
+    int pMeter() const { return pMeter_; }
+    void setPMeter(int m) { pMeter_ = std::max(0, m); }
     bool skidding() const { return skidding_; }
     bool inWater() const { return inWater_; }
     bool swimming() const { return swimming_; }
@@ -215,6 +226,8 @@ private:
     static constexpr int kMaxHeadTiles = 4;
     int headTiles_[kMaxHeadTiles] = {0, 0, 0, 0}, headCount_ = 0, headTy_ = 0;
     int facing_ = 1;
+    int pMeter_ = 0;
+    bool spinJump_ = false;
     bool wallJump_ = false, wallSliding_ = false;
     bool highWaterJump_ = true;  // ability card HighJumpOutOfWater
     int wallLock_ = 0, wallLockDir_ = 0;  // ticks left / direction (-1 left, 1 right) steering is blocked after a kick

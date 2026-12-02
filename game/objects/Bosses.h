@@ -32,11 +32,16 @@ inline bool bossFall(float& y, float& vy, float stageGravity, float levelBottom)
 //                @ 0x005d6080 and returns 0x6a4 (1700), halved when the +0x60 flag is set. The stomp (0x38) calls vf161 too.
 //                3 hits kill (5000 -> 3300 -> 1600 -> -100)                                                       [confirmed]
 //   flash        16 ticks after a hit (vf161 +0x8 = 0x10); during it a stomp bounces Mario but does not count     [confirmed] 0x0057cba0
-//   walk         0.75 px/tick toward Mario [guess]. Decomp: vf46 event 7 cycles a 4-phase hop: vx -1.0 / +1.0 (DAT_00790eb0 /
+//   walk         toward Mario, +0.1 a tick (DAT_0078f89c) up to 1.8 (DAT_007cbbc8 / 7cbbcc) (vf107 l.933-952)              [confirmed]
+//                (#8 parity, 2026-12-02; was 0.75 flat [guess]). The 0.05 slow-down is not ported.
+//   stomp        ignored while in states 0x34 / 0x35 / 0x38 (vf45 l.188-203): no counted stomp during ShellSpin       [C; mapping I]
+//   fireball     0xfa1 aimed at Mario at 1.0 when the 120-tick timer reaches 60 (l.998-1012) and 0xfa3 every 20 ticks
+//                in 20..120 (vf52 l.1076): NOT built yet (needs the projectile's art); the charge below stands in
+//   hop          Decomp: vf46 event 7 cycles a 4-phase hop: vx -1.0 / +1.0 (DAT_00790eb0 /
 //                DAT_00785d2c), vy -3.0 (DAT_007917dc) on phases 0-2 and vy -5.0 (DAT_007b463c) on phase 3, timing not recovered
 //   charge       after 120 walk ticks he charges for 60 ticks at 2.5 px/tick [guess]; the 120 reload is the decomp timer
 //                (0x78, or 0x50 outside classic) at vf36 / vf57 [confirmed value, meaning inferred]
-//   shell        a counted stomp puts him in the shell for 90 ticks [guess]: the decomp stomp (0x38) sets no shell state
+//   shell        a stomp does NOT put him in the shell: the decomp stomp (0x38) sets no shell state [C] (kShellTicks unused now)
 //   death        vy -3.0 (DAT_007917dc) and vx -1.0 / +1.0 away from Mario (DAT_00790eb0 / DAT_00785d2c, sign from the
 //                facing flag +0xc0) [confirmed values, direction convention inferred]; "Kicked", 5000 points [confirmed]
 class BowserJr {
@@ -45,7 +50,7 @@ public:
     // kStompDamage / kFireDamage: both 1700 (the decomp hit amount, see above).
     static constexpr int kHp = 5000, kStompDamage = 1700, kFireDamage = 1700, kFlash = 16, kCycle = 120, kChargeTicks = 60,
                          kShellTicks = 90, kDeathPoints = 5000;
-    static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f, kWalk = 0.75f, kCharge = 2.5f;
+    static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f, kWalkAccel = 0.1f, kWalkMax = 1.8f, kCharge = 2.5f;
     static constexpr float kDeathVy = -3.0f, kDeathVx = 1.0f;  // [confirmed] DAT_007917dc, DAT_00785d2c
 
     BowserJr(float x, float y) : x_(x), y_(y) {}
@@ -61,11 +66,8 @@ public:
 
     // Mario lands on him. Returns true if the stomp counted (not during the flash). Mario bounces either way.
     bool stomp() {
-        if (defeated() || flash_ > 0) return false;
-        if (!hurt(kStompDamage)) {
-            state_ = State::ShellSpin;
-            spinTimer_ = kShellTicks;
-        }
+        if (defeated() || flash_ > 0 || state_ == State::ShellSpin) return false;  // shell states ignore stomps [C]
+        hurt(kStompDamage);  // the decomp stomp (0x38) only takes HP and flashes: no shell state [C] (was: 90 ticks in the shell [guess])
         return true;
     }
 
@@ -98,20 +100,36 @@ public:
             }
             return;
         }
-        x_ += dir * kWalk;
-        if (++cycle_ >= kCycle) {  // charge [guess]
-            state_ = State::ShellSpin;
-            spinTimer_ = kChargeTicks;
-            cycle_ = 0;
+        walkVx_ = std::clamp(walkVx_ + dir * kWalkAccel, -kWalkMax, kWalkMax);
+        x_ += walkVx_;
+        // Fireball (vf57 l.998-1012 [C]): with CanFire the timer reloads to 120 (80 with PowerUp) at 0, counts down, and throws
+        // at 60. The old "charge every 120 ticks" guess is gone: the 120 timer is this.
+        if (canFire_ && fireTimer_ == 0) fireTimer_ = powerUp_ ? kFireReloadPowerUp : kCycle;
+        if (fireTimer_ > 0 && --fireTimer_ == kFireAt) fireNow_ = true;
+        // Hammers (vf52 l.1076-1081 [C]): with CanThrowHammer, one 0xfa3 ThrowingHammer each 20th tick of 20..120 in a 160-tick
+        // attack phase; the phase follows his walk back to back here [I: the hop states 5 / 6 it lives in are not modelled].
+        if (canHammer_) {
+            hammerAge_ = (hammerAge_ + 1) % kHammerPhase;
+            if (hammerAge_ > 20 && hammerAge_ < 120 && hammerAge_ % 20 == 0) hammerNow_ = true;
         }
     }
 
+    // Level keys (BowserJunior vf2 [C]): CanFire (default on, ctor +0x14 = 1), CanThrowHammer (default off), PowerUp.
+    void setAttacks(bool canFire, bool canHammer, bool powerUp) { canFire_ = canFire; canHammer_ = canHammer; powerUp_ = powerUp; }
+    // True once on the tick he throws (the viewer spawns the projectile, LevelViewerBatch3.cpp).
+    bool takeFireball() { const bool f = fireNow_; fireNow_ = false; return f; }
+    bool takeHammer() { const bool h = hammerNow_; hammerNow_ = false; return h; }
+    static constexpr int kFireAt = 60, kFireReloadPowerUp = 80, kHammerPhase = 160;
+
 private:
+    bool canFire_ = true, canHammer_ = false, powerUp_ = false, fireNow_ = false, hammerNow_ = false;
+    int fireTimer_ = 0, hammerAge_ = 0;
     float x_ = 0;
     float y_ = 0;
     float vx_ = 0;
     float vy_ = 0;
     float lastMarioX_ = 0;
+    float walkVx_ = 0;
     int hp_ = kHp;
     int flash_ = 0;
     int spinTimer_ = 0;
@@ -133,7 +151,7 @@ private:
 //   stomp kill   the decomp stomp never kills; the stomp that reaches the limit kills here (Revival rule)                 [guess]
 //   shell        60 ticks hidden between stomps (vf57 charge gate: timer > 0x3c = 60) comes out with a 16 tick flash     [guess]
 //   spikes       stomping the spiked shell hurts Mario (spiked-shell draw vf93 @ 0x00581770 runs at timer 80 / 160)       [guess]
-//   winged       leaps 20 px every 90 ticks while walking                                                                  [guess]
+//   winged       jumps like phase 2: vy -6.0 after 60+ ticks on the ground (vf115 l.448 [C]; was 20 px every 90 ticks [guess])
 //   walk         accel 0.1 per tick (DAT_0078f89c) and turn decel 0.04 (DAT_007ccde8) toward Mario, vf52 @ 0x00581d00;
 //                the cap is not read (DAT_00790e8c = 1.5 is the only value in that function)                             [I]
 //   charge       vx 3.0 px/tick (DAT_00790278) toward Mario and vy -6.0 jump (DAT_007a2300) when grounded after 60 ticks,
@@ -142,8 +160,12 @@ private:
 class BoomBoom {
 public:
     enum class State { Charge, SpikedShell, Defeated };
-    static constexpr int kStompStep = 3, kFlash = 16, kShellTicks = 60, kLeapTicks = 90, kStompPoints = 100, kKillPoints = 2000;
-    static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f, kWalk = 1.4f, kLeapVy = -2.0f;
+    static constexpr int kStompStep = 3, kFlash = 16, kShellTicks = 60, kJumpAfter = 60, kStompPoints = 100, kKillPoints = 2000;
+    // Walk speed by phase (vf52 l.697-705 [C]): 1.5 (DAT_00790e8c), 2.0 (DAT_007899f8), 2.5 (DAT_007b8d90); each stomp he survives
+    // moves him to the next phase.
+    float walkSpeed() const { return phase_ == 0 ? 1.5f : phase_ == 1 ? 2.0f : 2.5f; }
+    int phase() const { return phase_; }
+    static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f;
     static constexpr float kChargeSpeed = 3.0f, kChargeVy = -6.0f, kGravity = 0.15f, kDeathVy = -3.0f;  // [confirmed]
 
     BoomBoom(float x, float y, bool winged = false) : x_(x), y_(y), baseY_(y), winged_(winged) {}
@@ -188,18 +210,21 @@ public:
             if (--shellTimer_ <= 0) {
                 state_ = State::Charge;
                 flash_ = kFlash;
+                phase_ = std::min(phase_ + 1, 2);  // out of the shell after a stomp: the next phase (vf93 l.538 [C])
             }
             return;
         }
         const float dir = (marioX < x_) ? -1.0f : 1.0f;
-        x_ += dir * kWalk;
-        if (winged_) {
-            if (vy_ == 0 && y_ == baseY_ && ++leapTimer_ >= kLeapTicks) {
+        x_ += dir * walkSpeed();
+        // Jump (vf115 l.448-451 [C]): in phase 2, or Winged, after 60+ ticks on the ground: vy -6.0 (DAT_007a2300), gravity 0.15.
+        // [I]: the 60 ticks count from each landing (the decomp counts the state's age and also wants him standing still).
+        if (phase_ >= 2 || winged_) {
+            if (vy_ == 0 && y_ == baseY_ && ++leapTimer_ > kJumpAfter) {
                 leapTimer_ = 0;
-                vy_ = kLeapVy;
+                vy_ = kChargeVy;
             }
             if (vy_ != 0) {
-                vy_ += 0.1f;
+                vy_ += kGravity;
                 y_ += vy_;
                 if (y_ >= baseY_) {
                     y_ = baseY_;
@@ -220,6 +245,7 @@ private:
     int flash_ = 0;
     int shellTimer_ = 0;
     int leapTimer_ = 0;
+    int phase_ = 0;
     bool winged_ = false;
     bool gone_ = false;
     State state_ = State::Charge;

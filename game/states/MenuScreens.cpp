@@ -3,6 +3,7 @@
 #include "engine/assets/AbilityFlag.h"
 #include "game/abilities/AbilityCards.h"
 #include "game/abilities/CardInsert.h"
+#include "game/ui/ClearConditionUi.h"
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Screen.h"
 #include <algorithm>
@@ -709,7 +710,8 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
         skin.panel(r, plate, PanelStyle::Block);
         skin.text(r, "PAUSE", plate.x + plate.w / 2, plate.y + 4, UiColor::Text, BitmapFont::Align::Center);
     } else {
-        chrome_.title(r, f, kit::Icon::Pause, "Paused");
+        // An in-game headline: the game's own Mario letters (kit::headline; Anthony: "a Mario looking font").
+        kit::headline(r, "PAUSE", f.head.cx(), f.head.cy(), f.head.h * 0.72f, f.head.w - 12);
     }
     const float x0 = f.win.x + pad, y0 = f.body.y + pad, w0 = W - 2 * pad;
     for (int i = 0; i < n; ++i) {
@@ -1339,7 +1341,8 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const kit::Opacity op(fade);
         float ty = 12;
         for (const std::string& line : title.lines) {
-            kit::text(r, line, cw / 2, ty, title.size, 0xFFFFFFFF, kit::Align::Center, kit::Weight::Bold);
+            // The game's own Mario letters, white like the classic "WORLD 1-1" card (kit::headline; Anthony: "a Mario looking font").
+            kit::headline(r, line, cw / 2, ty + kit::lineH(title.size) / 2, title.size * 0.85f, cw - 2.0f * kMargin, kit::HeadlineColours::Classic);
             ty += kit::lineH(title.size) + 1;
         }
         if (!creator_.empty()) {
@@ -1402,8 +1405,12 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
             SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);  // pixelated: crisp, never smoothed
             const std::vector<abilities::Card> cards = abilities::cardsForFlags(abilities_);
             const int n = static_cast<int>(cards.size());
-            const int step = 44;
-            const int x0 = W / 2 - (n * step - (step - abilities::cartridgeSize().w)) / 2;
+            // The row always fits the screen: 44 u apart while that fits (the 40 u card + a 4 u gap), else the step shrinks so the cards overlap
+            // like a fanned hand (never below 14 u; 14 cards on a 416 wide screen: 27 u, on 320: 19 u), centred, 8 u margins.
+            const int cardW = abilities::cartridgeSize().w;
+            const int avail = std::max(cardW, W - 16);
+            const int step = n <= 1 ? 44 : std::clamp((avail - cardW) / (n - 1), 14, 44);
+            const int x0 = W / 2 - ((n - 1) * step + cardW) / 2;
             int maxDim = 1;
             for (const SpriteFrame& f : cards_.frames) maxDim = std::max(maxDim, std::max(f.w, f.h));
             // a whole-number scale only (about 36 px tall): 1/k for big art, x k for small art, so every pixel stays square
@@ -1419,6 +1426,13 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
             }
             SDL_SetTextureAlphaMod(t, 0xFF);
         }
+    }
+    // The clear conditions (ours, MM2 "Collect 50 coins!"): a card above the ability cards, fading in with them.
+    if (!clearConds_.empty()) {
+        const bool cardsShown = !cards_.frames.empty() && !abilities::cardsForFlags(abilities_).empty();
+        const float bottom = static_cast<float>(cardsShown ? H - 12 - 52 - 6 : H - 12);
+        const float a = std::clamp(static_cast<float>(frame_ - kCardStart) / 16.0f, 0.0f, 1.0f);
+        clearui::drawIntroCard(r, clearConds_, W / 2.0f, bottom, a);
     }
     kit::end(r);
 }
@@ -1444,15 +1458,23 @@ ResultBanner::Action ResultBanner::update(const UiInput& in) {
     return done_ ? Action::Done : Action::None;
 }
 
-void ResultBanner::draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud) const {
+void ResultBanner::draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud, bool ownBanner) const {
     fillBlack(r);
     // Hud::drawBanner centres on cy; the banners are 12 px tall, so cy = bottom - 6.
-    hud.drawBanner(r, skin.textures(), kind_ == Kind::GameOver ? Hud::Banner::GameOver : Hud::Banner::TimeUp,
-                   kW / 2, kBottomY - 6);
-    if (frame_ < kHintAfter) return;
-    // The "Continue" pill (ours): kit canvas over the whole output, centred under the banner.
+    if (ownBanner)
+        hud.drawBanner(r, skin.textures(), kind_ == Kind::GameOver ? Hud::Banner::GameOver : Hud::Banner::TimeUp,
+                       kW / 2, kBottomY - 6);
     kit::loadFonts(r);
     kit::setPixelFont(&skin);
+    if (!ownBanner) {  // the style has no banner picture: its own letters, big (kit::headline), where the banner sits
+        const kit::Canvas hc = kit::begin(r);
+        const float k = static_cast<float>(screenLayout().uiScale) / hc.scale;  // menu-area UI units -> kit units
+        kit::headline(r, kind_ == Kind::GameOver ? "GAME OVER" : "TIME UP", hc.w / 2,
+                      (static_cast<float>(screenLayout().menuY) + kBottomY - 6) * k, 14.0f * k, hc.w - 16);
+        kit::end(r);
+    }
+    if (frame_ < kHintAfter) return;
+    // The "Continue" pill (ours): kit canvas over the whole output, centred under the banner.
     const kit::Canvas cv = kit::begin(r);
     {
         const kit::Look& L = kit::look();

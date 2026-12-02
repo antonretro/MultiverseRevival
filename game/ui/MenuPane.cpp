@@ -51,7 +51,8 @@ void Chrome::title(SDL_Renderer* r, const Frame& f, Icon icon, std::string_view 
         kit::icon(r, icon, x + 11.0f / 3, cy, 22.0f / 3, L.accent, true);
         x += 22.0f / 3 + 10.0f / 3;
     }
-    kit::textMid(r, text, x, f.head.y, f.head.h, kTitle, L.text, kit::Align::Left, kit::Weight::Heavy);
+    // Menu headers: the Display weight (Segoe UI Black), outlined (Anthony: "find a better font for headers, or make it bold").
+    kit::displayText(r, text, x, f.head.y, f.head.h, kTitle * 1.08f, kit::Align::Left, L.textBright);
     if (!note.empty()) {
         const std::string n = kit::fit(note, kSmall, f.head.w * 0.5f, kit::Weight::Bold);
         kit::textMid(r, n, f.head.r() - 8, f.head.y, f.head.h, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);

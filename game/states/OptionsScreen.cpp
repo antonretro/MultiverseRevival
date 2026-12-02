@@ -810,8 +810,8 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         kit::icon(r, Icon::Gear, blk.cx() - 0.4f, blk.cy() - 0.4f, 18.0f / 3, kit::argb(0xFFFFFF), true);
         x += bs + 10.0f / 3;
     }
-    kit::textMid(r, "Options", x, win.y, topH, titleSize, L.text, kit::Align::Left, kit::Weight::Heavy);
-    x += kit::textW("Options", titleSize, kit::Weight::Heavy) + 16.0f / 3;
+    kit::displayText(r, "Options", x, win.y, topH, titleSize * 1.08f, kit::Align::Left, L.textBright);  // the menu header look
+    x += kit::textW("Options", titleSize * 1.08f, kit::Weight::Display) + 16.0f / 3;
     }
     std::vector<kit::TabItem> tabItems;
     for (int t = 0; t < kTabCount; ++t) tabItems.push_back({tabName(t), kTabIcons[t]});

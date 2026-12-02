@@ -12,6 +12,7 @@
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
 #include "game/levels/StageRecords.h"
+#include "game/ui/ClearConditionUi.h"
 #include "game/states/MenuScreens.h"
 
 struct SDL_Renderer;
@@ -29,7 +30,11 @@ public:
     void pointer(int x, int y, bool click);  // window-UI coordinates (menu-area units + the menu offset)
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
-    bool allShown() const { return frame_ >= kBestScoreAt; }
+    // The level's clear conditions and how they went (ours, MM2): one row each after BEST SCORE, kCondStep frames apart.
+    void setConditionRows(std::vector<clearui::ResultRow> rows) { condRows_ = std::move(rows); }
+    static constexpr int kCondStep = 12;
+    int lastRowAt() const { return kBestScoreAt + kCondStep * static_cast<int>(condRows_.size()); }
+    bool allShown() const { return frame_ >= lastRowAt(); }
     int buttonCount() const { return static_cast<int>(buttons_.size()); }
     int focus() const { return focus_; }
 
@@ -40,6 +45,7 @@ private:
     int score_ = 0;
     StageRecords::Result rec_;
     std::vector<Btn> buttons_;
+    std::vector<clearui::ResultRow> condRows_;
     int focus_ = 0, frame_ = 0;
     bool pendingClick_ = false, pendingMove_ = false;
     int ptrX_ = -1, ptrY_ = -1;
