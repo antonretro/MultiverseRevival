@@ -542,6 +542,14 @@ void Editor::drawCostumeKit() {
                                  : std::string(num),
                       px, y, kSmall, K.textDim);
             y += 11;
+            if (id >= 0) {  // the costume's own little description (costume::description; Anthony: "each and every single costume")
+                const kit::TitleFit d = kit::fitTitle(costume::description(id), pw, kTiny, kit::Weight::Regular, 3, 1.0f);
+                for (const std::string& line : d.lines) {
+                    kit::text(r_, line, px, y, d.size, K.text);
+                    y += d.size + 3;
+                }
+                y += 3;
+            }
             kit::text(r_, Prompt::pick("Click or Enter: use it", "{OK}: use it"), px, y, kTiny, K.textDim);
         }
     } else {
