@@ -342,8 +342,11 @@ void ProfileHub::drawProfileTab(SDL_Renderer* r, const UiSkin& skin, FRect area)
         }
         y += kRowH + 4;
     }
-    kit::textMid(r, "Renaming costs one Name change coupon (the first name is free). You have " + std::to_string(shop::state().coupons) + ".",
-                 area.x + 10, area.b() - 18, 12, kSmall, L.textDim);
+    const std::string have = std::to_string(shop::state().coupons);
+    const std::string full = "Renaming costs one Name change coupon (the first name is free). You have " + have + ".";
+    const std::string shortText = "Rename: 1 coupon (first name free). You have " + have + ".";
+    const float room = area.w - 20;
+    kit::textMid(r, kit::textW(full, kSmall) <= room ? full : kit::fit(shortText, kSmall, room), area.x + 10, area.b() - 18, 12, kSmall, L.textDim);
 }
 
 void ProfileHub::drawItemsTab(SDL_Renderer* r, FRect area) {
@@ -405,7 +408,7 @@ void ProfileHub::draw(SDL_Renderer* r, const UiSkin& skin) {
     drawHeader(r, skin, {hx, 8, cv.w - hx - kM, 30});
     const std::vector<kit::TabItem> items = {{"Profile", Icon::Char}, {"Stats", Icon::Trophy}, {"Items", Icon::Shop}};
     const bool iconsOnly = kit::tabsWidth(items, kBody, false) > cv.w - 2 * kM - 8;
-    const FRect track{kM, 38 + kGap, std::min(cv.w - 2 * kM, kit::tabsWidth(items, kBody, iconsOnly) + 6), 17};
+    const FRect track{kM, 38 + kGap, std::min(cv.w - 2 * kM, kit::tabsWidth(items, kBody, iconsOnly) + (cv.pixel ? 18.0f : 6.0f)), 17};  // pixel canvases: a little more room per label
     tabRects_.clear();
     kit::tabs(r, anim::id("profile.tabs"), track, items, tab_, -1, &tabRects_, kBody, iconsOnly, group_ == kGroupTabs);
     {  // what the keys / buttons do (pad parity): tabs, choose, back; the Stats list pages with LT / RT
