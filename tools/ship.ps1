@@ -100,6 +100,14 @@ if (-not $NoCopy) {
             }
             New-Item -ItemType Directory -Force "$d\Ours" | Out-Null
             Copy-Item "$root\data\ours\*" "$d\Ours" -Recurse -Force  # our own costumes (Paintra)
+            # World-language fonts (OFL, not in git): from E:\mvr_fonts into the play copy, Noto in Resources\Font\Noto.
+            if (Test-Path 'E:\mvr_fonts') {
+                New-Item -ItemType Directory -Force "$d\Ours\Resources\Font\Noto" | Out-Null
+                foreach ($f in Get-ChildItem 'E:\mvr_fonts' -File) {
+                    $dest = if ($f.Name -like 'Noto*') { "$d\Ours\Resources\Font\Noto\$($f.Name)" } else { "$d\Ours\Resources\Font\$($f.Name)" }
+                    if (-not (Test-Path $dest) -or (Get-Item $dest).Length -ne $f.Length) { Copy-Item $f.FullName $dest -Force }
+                }
+            }
         }
     }
     "play copies updated"

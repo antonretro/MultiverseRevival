@@ -29,10 +29,25 @@ param([switch]$Windows, [switch]$Android, [switch]$WiiU, [switch]$N3DS, [switch]
       [string[]]$AddonFolders = @('Data/Wonder'),
       # The one switch for 1.0+ "bring your own copy": leave the add-on paks out of every package (the main data still
       # leaves those folders out, so a user's own MultiverseRevival.Wonder.pak dropped in later is picked up).
-      [switch]$NoAddonPaks)
+      [switch]$NoAddonPaks,
+      # World-language fonts (OFL; never in git): Noto Sans CJK / Arabic and Unifont with their licence files. They are
+      # copied into data\ours\Resources\Font (git-ignored) so every pak carries them; 3DS / Wii keep only Unifont.
+      [string]$FontDir = 'E:\mvr_fonts')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 if (-not $WiiBuild) { $WiiBuild = "$repo\build\wii" }
+
+# Fonts for the world languages (engine/ui/Kit.cpp setTextLanguage): Noto in Resources/Font/Noto, Unifont beside it.
+$fontOut = "$repo\data\ours\Resources\Font"
+if (Test-Path $FontDir) {
+    New-Item -ItemType Directory -Force "$fontOut\Noto" | Out-Null
+    foreach ($f in Get-ChildItem $FontDir -File) {
+        $dest = if ($f.Name -like 'Noto*') { "$fontOut\Noto\$($f.Name)" } else { "$fontOut\$($f.Name)" }
+        if (-not (Test-Path $dest) -or (Get-Item $dest).Length -ne $f.Length) { Copy-Item $f.FullName $dest -Force }
+    }
+} else {
+    Write-Warning "No $FontDir: Japanese / Chinese / Korean / Arabic text will show only where Unifont or the system font has it"
+}
 if (-not ($Windows -or $Android -or $WiiU -or $N3DS -or $Wii)) {
     $Windows = $Android = $WiiU = $true
     $N3DS = Test-Path "$N3dsBuild\MultiverseRevival.cia"  # only when a 3DS build is there
@@ -189,6 +204,9 @@ if ($N3DS) {
     if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
     python -I "$repo\tools\make_3ds_data.py" --folder $stage --play-folder $PlayFolder --ours "$repo\data\ours" --cache "$N3dsBuild\shrunk"
     if ($LASTEXITCODE) { throw 'make_3ds_data failed' }
+    # 3DS: Unifont only (Noto CJK is ~20 MB a weight; the 3DS has 64 / 128 MB in all).
+    $noto = "$stage\3ds\MultiverseRevival\Ours\Resources\Font\Noto"
+    if (Test-Path $noto) { Remove-Item $noto -Recurse -Force }
     $empty = "$N3dsBuild\empty.bin"
     New-Item -ItemType File -Force $empty | Out-Null
     $pak = "$N3dsBuild\MultiverseRevival.pak"
@@ -226,6 +244,9 @@ if ($Wii) {
     python -I "$repo\tools\make_3ds_data.py" --folder $stage --play-folder $PlayFolder --ours "$repo\data\ours" `
         --cache "$WiiBuild\shrunk" --max 1024x1024 --app apps/MultiverseRevival
     if ($LASTEXITCODE) { throw 'make_3ds_data (Wii) failed' }
+    # Wii: Unifont only (88 MB of RAM in all).
+    $noto = "$stage\apps\MultiverseRevival\Ours\Resources\Font\Noto"
+    if (Test-Path $noto) { Remove-Item $noto -Recurse -Force }
     $empty = "$WiiBuild\empty.bin"
     New-Item -ItemType File -Force $empty | Out-Null
     $pak = "$WiiBuild\MultiverseRevival.pak"

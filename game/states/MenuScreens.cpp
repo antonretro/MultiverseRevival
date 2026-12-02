@@ -1009,6 +1009,13 @@ CreditsScreen::CreditsScreen() {
     add(K::Name, "Phosphor Icons");
     add(K::Note, "MIT license");
     add(K::Gap);
+    // World-language fonts (shipped in the data pak with their licence files, Ours/Resources/Font).
+    add(K::Heading, "Fonts");
+    add(K::Name, "Noto Sans CJK, Noto Sans Arabic");
+    add(K::Note, "Google / Adobe, SIL Open Font License 1.1");
+    add(K::Name, "GNU Unifont");
+    add(K::Note, "Unifoundry, SIL Open Font License 1.1 / GPL with font exception");
+    add(K::Gap);
     add(K::Note, "Thank you for playing!");
 }
 

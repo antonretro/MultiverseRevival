@@ -1088,12 +1088,14 @@ void setTextLanguage(const std::string& code) {
     const char* face = code == "ko" ? "#1" : code == "zh-Hans" ? "#2" : code == "zh-Hant" ? "#3" : "#0";
     for (int bold = 0; bold < 2; ++bold) {
         std::vector<std::string> files;
-        const std::string cjk = fontFile(bold ? "NotoSansCJK-Bold.ttc" : "NotoSansCJK-Regular.ttc");
-        const std::string ar = fontFile(bold ? "NotoSansArabic-Bold.ttf" : "NotoSansArabic-Regular.ttf");
+        // Resources/Font/Noto/ (its own folder so the 3DS / Wii paks can leave it out; tools/make_release.ps1).
+        const std::string cjk = fontFile(bold ? "Noto/NotoSansCJK-Bold.ttc" : "Noto/NotoSansCJK-Regular.ttc");
+        const std::string ar = fontFile(bold ? "Noto/NotoSansArabic-Bold.ttf" : "Noto/NotoSansArabic-Regular.ttf");
         if (!cjk.empty()) files.push_back(cjk + face);
-        else if (const std::string reg = fontFile("NotoSansCJK-Regular.ttc"); !reg.empty()) files.push_back(reg + face);
+        else if (const std::string reg = fontFile("Noto/NotoSansCJK-Regular.ttc"); !reg.empty()) files.push_back(reg + face);
         if (!ar.empty()) files.push_back(ar);
-        else if (const std::string reg = fontFile("NotoSansArabic-Regular.ttf"); !reg.empty()) files.push_back(reg);
+        else if (const std::string reg = fontFile("Noto/NotoSansArabic-Regular.ttf"); !reg.empty()) files.push_back(reg);
+        if (const std::string uni = fontFile("unifont-17.0.05.otf"); !uni.empty()) files.push_back(uni);  // last resort
         TrueTypeFont::setFallbacks(bold, files);
     }
 #endif
