@@ -22,11 +22,11 @@ Compared against: Demo 2.1 (`recovery/export/MarioDemo21`), v7.8 (`recovery/expo
 6. **[not used by any level (draw keys only)] Conveyor Belt Design.** Draw-time key; values not in the decomp; used by 0 of 479 decoded shipped levels. [C] `LevelViewerBatch3.cpp:254`.
 7. **[Yoshi egg hatch DONE, objects-b5 08743a1: hatches into a green Yoshi, FUN_0048c4d0(x, y, 0x1f41)] Yoshi (23 levels):** mounted Yoshi does not raise Mario; colours have no art and no original colour abilities; Fire Mario fires and the tongue on one press. Mount trigger and tongue length are guesses. [C] `docs/parity_beta5.md` section 2.
 8. **Enemy fidelity:** Bowser Jr. (11 levels), Boo (10), Boom Boom (8), Goombrat (8), Monty Mole (7), Magikoopa (7) still carry guessed numbers. Rex, Eerie and Rugby Ball cannot be checked with the current decomp. [C] `docs/parity_beta5.md` section 3.
-9. **Goomba Shoe (10 levels):** riding rules are guesses; `ShoeType`, `Winged`, `PowerUp` keys ignored. [C] `LevelViewerBatch3.cpp:171-186`.
+9. **[IN PROGRESS: contact-fixes worker] Goomba Shoe (10 levels):** riding rules are guesses; `ShoeType`, `Winged`, `PowerUp` keys ignored. [C] `LevelViewerBatch3.cpp:171-186`.
 10. **[DONE per contact-fixes: Physics.h PhysicalProperties::forCharacter, set at LevelViewer.cpp:1765; not re-verified here] Luigi and Toad play like Mario.** Was: Luigi slides about 3x longer (decel 0.025 vs 0.075) and jumps about 15 px higher (-4.5); Toad walks 1.75 (Revival 1.5), runs 3.15 / 3.75, jumps -3.5, hitbox 24 (duck) vs 31. [C] `docs/parity_beta5.md` section 1.
 11. **[DONE per contact-fixes: DonutLiftState and FlipBlockState used in LevelViewerBlockTiles.cpp; not re-verified here] Donut, flip, ice, P, on/off blocks** were solid only. [C] `TileCollision.cpp:15-17`, `docs/AUDIT.md:30`.
 12. **[not used by any level (draw keys only)] Burner Action and Bullet.** Draw-time keys; values not in the decomp; used by 0 of 479 decoded shipped levels. [C] `GizmosBatch4.h:39-44`.
-13. **Level `EntranceType`** not read (8-9 levels per set). **Sky stages** (`SkyStageName`, sky enter, sky intro) not built (about 5 levels per set). [C] `docs/parity_beta5.md` section 5.
+13. **[DONE in code, claude/objects-b6 @ 8420dc9, not built yet] Level `EntranceType`** was not read (8-9 levels per set). Values: 1 = CommonEntrance walk-in, 2 = pipe exit 0, 3 and 0 = plain start [C] GameStateStageIntro.c:415. **Sky stages** (`SkyStageName`, sky enter, sky intro) not built (about 5 levels per set). [C] `docs/parity_beta5.md` section 5.
 14. **[DONE per contact-fixes: read at LevelViewer.cpp:146-154; not re-verified here] `HideHUD` and `InitialLifeCount`** were editable but never read by `LevelViewer` (`lives_` was hard-coded to 3). [C] `Editor.cpp:1162-1163`, F12/F13 in section 6.
 15. **Ability flags picker (F36) and per-stage Playable Characters picker (F37)** not built; only bit `0x1000` is checked. [C] `LevelViewerObjects.cpp:70`.
 16. **Config v2 options** missing: Lower FrameRate, Rough movement, Limit Sprite count, LightEngine quality, Screen shake strength, Show realtime timer, Language code. [C] `GameConfig.cpp` keys list.
@@ -142,7 +142,7 @@ Compared against: Demo 2.1 (`recovery/export/MarioDemo21`), v7.8 (`recovery/expo
 | `BackgroundTheme` | Missing | [C] Missing #3 | — |
 | `InitialX` / `InitialY` (7.8, 2 levels) | Missing | [C] parity_beta5 section 5 | — |
 | `InitialShape` (7.8 `GameStateShapeChange`) | Missing | [C] no shipped level sets a real shape | — |
-| `EntranceType` | Missing | [C] Missing #13 | — |
+| `EntranceType` | Done in code (claude/objects-b6 @ 8420dc9, not built yet) | [C] Missing #13; values from GameStateStageIntro.c:415 | — |
 | `HideHUD`, `InitialLifeCount` | Done per contact-fixes (LevelViewer.cpp:146-154) | [C] Missing #14 | `game/editor/Editor.cpp:1162-1163` |
 | `RestartBGMMethod` | Missing | [C] Missing (F14) | — |
 | `AbilityFlag` bit 0x1000 (HP mode) | Done | [C] read | `LevelViewerObjects.cpp:70` |
