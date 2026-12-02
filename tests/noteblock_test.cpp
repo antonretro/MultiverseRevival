@@ -164,18 +164,81 @@ static void inGame(const std::vector<std::string>& dirs) {
         put(v, "MapObject", {{"Type", 1022}, {"X", 10}, {"Y", 10}, {"Message", "Hi"}});
         v.startPlaytest(168, 208);
         for (int i = 0; i < 5; ++i) v.tick();
+        // What is drawn just above the block (world y 156..159, x 160..175): sky at rest, the block while it hops. The
+        // bump used to be set but not drawn (the block is a structure piece, not a tile): Anthony's silent "speaker" block.
+        SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+        auto aboveBlock = [&]() {
+            std::vector<uint32_t> px(416 * 240);
+            SDL_SetRenderTarget(r, target);
+            v.render(1.0);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, px.data(), 416 * 4);
+            SDL_SetRenderTarget(r, nullptr);
+            std::vector<uint32_t> strip;
+            const int sx = 160 - static_cast<int>(v.cameraX()), sy = 156 - static_cast<int>(v.cameraY());
+            for (int y = sy; y < sy + 4; ++y)
+                for (int x = sx; x < sx + 16; ++x)
+                    strip.push_back(x >= 0 && x < 416 && y >= 0 && y < 240 ? px[static_cast<size_t>(y) * 416 + x] : 0);
+            return strip;
+        };
+        const std::vector<uint32_t> atRest = aboveBlock();
+        bool drawnHop = false;
         key(v, SDLK_z, true);
         int deepest = 0, bumpTick = -1, popupTick = -1;
         for (int i = 0; i < 40; ++i) {
             v.tick();
             deepest = std::min(deepest, v.blockBump(10, 10));
             if (bumpTick < 0 && v.blockBump(10, 10) < 0) bumpTick = i;
+            if (v.blockBump(10, 10) <= -4 && !drawnHop) drawnHop = aboveBlock() != atRest;
             if (popupTick < 0 && !v.batch3().messageBlocks.empty() && v.batch3().messageBlocks[0].activePopup()) popupTick = i;
         }
         key(v, SDLK_z, false);
+        SDL_DestroyTexture(target);
         CHECK(popupTick >= 0, "Hitting a Message Block from below opens its message");
         CHECK(deepest <= -2 && bumpTick >= 0, "...the block bounces up (bump offset <= -2 px) like a ? block");
+        CHECK(drawnHop, "...and the hop is drawn: the block shows above its cell while it bounces");
         CHECK(popupTick >= bumpTick + 4, "...and the message opens only after the hop has started and run (about 8 ticks)");
+
+        // Marimba Block (256) in NSMBU: tile 256 is past the end of every 16-row NSMB-family sheet, so it was not drawn at
+        // all (Anthony: hitting it showed nothing). Now it comes from the fallback chain and hops when hit from below.
+        if (!v.catalog().themes("NSMBU").empty()) {
+            SDL_Texture* tgt = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+            auto cellPixels = [&](int wx, int wy, int w, int h) {
+                std::vector<uint32_t> px(416 * 240);
+                SDL_SetRenderTarget(r, tgt);
+                v.render(1.0);
+                SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, px.data(), 416 * 4);
+                SDL_SetRenderTarget(r, nullptr);
+                std::vector<uint32_t> out;
+                const int sx = wx - static_cast<int>(v.cameraX()), sy = wy - static_cast<int>(v.cameraY());
+                for (int y = sy; y < sy + h; ++y)
+                    for (int x = sx; x < sx + w; ++x) out.push_back(x >= 0 && x < 416 && y >= 0 && y < 240 ? px[static_cast<size_t>(y) * 416 + x] : 0);
+                return out;
+            };
+            auto stage = [&](bool withBlock) {
+                v.newLevel("marimba");
+                v.levelData()["GameTheme"] = "NSMBU";
+                v.levelData()["Theme"] = "Overworld";
+                v.applySettings();
+                if (withBlock) v.editTile(10, 10, 256);
+                v.startPlaytest(168, 208);
+                for (int i = 0; i < 5; ++i) v.tick();
+            };
+            stage(false);
+            const auto empty = cellPixels(160, 160, 16, 16);
+            stage(true);
+            const auto block = cellPixels(160, 160, 16, 16);
+            CHECK(block != empty, "Marimba Block in NSMBU is drawn (the fallback chain's picture), not left invisible");
+            const auto above = cellPixels(160, 156, 16, 4);
+            key(v, SDLK_z, true);
+            bool hop = false;
+            for (int i = 0; i < 40 && !hop; ++i) {
+                v.tick();
+                if (v.blockBump(10, 10) <= -4) hop = cellPixels(160, 156, 16, 4) != above;
+            }
+            key(v, SDLK_z, false);
+            SDL_DestroyTexture(tgt);
+            CHECK(hop, "...and hitting it from below makes it hop on screen, like a ? block");
+        }
 
         // Costume Mario hit by a Goomba: the costume flies off (ours) and is gone again later.
         v.newLevel("costhit");

@@ -538,8 +538,21 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
         tex = themedTexture(name, sheet);
         return tex != nullptr;
     }
-    for (const std::string& root : dataDirs_) {
-        const fs::path dir = fs::path(root) / "Resources" / "Sprite";
+    // Where the style's own sheet has no such frame: the sibling HD styles first (NSMBU, NSMBWii, NSMBR, NSMB, in that
+    // order, Anthony: the NSMBWii Poison Mushroom was the 8-bit one; "do they have Wii? then just use them"), then the
+    // shared Resources/Sprite of each data folder (the original's order for the rest). Ours for the siblings.
+    std::vector<fs::path> dirs;
+    {
+        static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
+        const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
+        if (std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) != std::end(kHd))
+            for (const char* sibling : kHd)
+                if (style != sibling)
+                    for (const std::string& root : dataDirs_) dirs.push_back(fs::path(root) / "Resources" / "GameThemes" / sibling / "Sprite");
+        for (const std::string& root : dataDirs_) dirs.push_back(fs::path(root) / "Resources" / "Sprite");
+    }
+    for (const fs::path& dir : dirs) {
+        if (!vfs::exists(dir)) continue;
         const std::string key = dir.string() + "|" + name;
         auto it = wideSheets_.find(key);
         if (it == wideSheets_.end()) {

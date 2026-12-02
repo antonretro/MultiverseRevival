@@ -21,10 +21,13 @@ public:
     static bool isGround(uint16_t id) { return id == kGround || static_cast<uint16_t>(id - 184) < 71 || static_cast<uint16_t>(id - 0x300) < 6; }  // 0x300.. = our slopes (they count as ground for the neighbours' shapes)
 
     // Returns the display tiles for the whole level (same size as level.tiles).
-    static std::vector<uint16_t> shape(const Level& level, int randomSeed);
+    // hidden (ours, optional, same size as level.tiles): ground cells covered by something drawn over them (a pipe in front
+    // of the ground) count as "no ground" for their neighbours, so the visible ground next to them gets its edge piece
+    // (Anthony: a sideways pipe ending in a wall left the wall without its side). The covered cells keep their own shape.
+    static std::vector<uint16_t> shape(const Level& level, int randomSeed, const std::vector<uint8_t>* hidden = nullptr);
 
     // Shape for one ground cell, or 0 if no rule matches.
-    static uint16_t shapeAt(const Level& level, int x, int y, int randomSeed);
+    static uint16_t shapeAt(const Level& level, int x, int y, int randomSeed, const std::vector<uint8_t>* hidden = nullptr);
 };
 
 }  // namespace mvr
