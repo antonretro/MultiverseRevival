@@ -132,6 +132,7 @@ json fieldDefault(const std::string& key) {
     if (key == "LiquidLayerHeight") return 1;
     if (key == "Gravity") return 0.33;
     if (key == "Direction") return 1;
+    if (key == "BackgroundTheme") return -1;  // absent: the theme's own background set
     if (key == "PlayerCanJumpOver") return true;
     if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
     return nullptr;
@@ -1599,12 +1600,20 @@ std::vector<Editor::Field> Editor::settingsFields() const {
     f.push_back({"LiquidLayer", "Liquid", Field::Enum, kLiquid});
     f.push_back({"LiquidLayerHeight", "Liquid height", Field::Int, {}, {}, 1, 1, 256});
     f.push_back({"Environment", "Environment", Field::Enum, kEnvironment});
+    // "BackgroundTheme" (v5.22 Stage +0x180 [C]; v7.8 / Demo rebuild only the background when it changes [C]): the background
+    // decoration set apart from the tile Theme. Values are the FUN_00542ab0 classes (engine/assets/Theme.h backgroundSetName).
+    f.push_back({"BackgroundTheme", "Background", Field::Enum,
+                 {"Theme's own", "Mountain", "Cloud", "None (Athletic)", "Underwater", "Fence", "Snow fence", "Mountain 2", "Snow fence 2",
+                  "Red cloud", "Underground", "Castle", "Ghost house", "Airship"},
+                 {-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}});
     f.push_back({"NextStageName", "Next stage", Field::Text});
     f.push_back({"CanGoBack", "Can go back", Field::Bool});
     f.push_back({"HideHUD", "Hide HUD", Field::Bool});
     f.push_back({"InitialLifeCount", "Lives (-1 = inf)", Field::Int, {}, {}, 1, -1, 99});
     f.push_back({"RestartBGMMethod", "BGM after death", Field::Enum, kRestartBgm});
     f.push_back({"MaxHP", "Max HP", Field::Int, {}, {}, 1, 0, 99});
+    // "PlayableCharacters" (Demo 2.1 Stage key [C]): who may play this stage, a comma list ("Luigi", "Mario,Toad"); empty = anyone.
+    f.push_back({"PlayableCharacters", "Playable characters", Field::Text});
     f.push_back({"MVRMusic", "Music", Field::Music});  // music library song (ours); empty = the style's BGM
     // Ability cards: the original editor's "Select ability flags" dialog as rows. Its Presets list first (values from
     // MarioMapEditor v7.8 [C]; another mix shows as its number), then one checkbox per bit (engine/assets/AbilityFlag.h).
@@ -1852,6 +1861,7 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
             i = ((i + dir) % n + n) % n;
             data[f.key] = f.values.empty() ? i : f.values[i];
             if (f.key == "Layer" && data[f.key] == 0) data.erase("Layer");  // Default is not stored
+            if (f.key == "BackgroundTheme" && data[f.key].get<int>() < 0) data.erase("BackgroundTheme");  // "Theme's own" = key absent
             break;
         }
         case Field::Music: break;
@@ -1924,7 +1934,7 @@ void Editor::settingsChanged(const std::string& key) {
         clearSelection();
         region_ = {};
         selItemCell_ = -1;
-    } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic") {
+    } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic" || key == "BackgroundTheme" || key == "PlayableCharacters") {
         viewer_.applySettings();
     } else if (key == "AbilityFlag") {
         viewer_.applyAbilities();

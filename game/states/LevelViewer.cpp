@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -312,6 +313,7 @@ void LevelViewer::setupLevel() {
     layerSheets_.clear();
     loadPlayerSprites();
     }
+    else if (stageCharacter() != character_) loadPlayerSprites();  // same style, but this stage limits the characters (F37)
     laps.lap("playerSprites");
     // A theme with no track in any data folder gets the closest one (SoundLibrary::resolveBgm): never silence (ours).
     {
@@ -322,8 +324,10 @@ void LevelViewer::setupLevel() {
             theme_.bgm = bgm;
         }
     }
-    // Only the 2019 int-Theme maps: a named (Demo-era) Theme keeps the theme's own decoration set [I].
-    if (auto bt = level_.raw.find("BackgroundTheme"); bt != level_.raw.end() && bt->is_number_integer() && level_.raw.contains("Theme") && level_.raw["Theme"].is_number()) {
+    // "BackgroundTheme" picks the decoration set apart from the tile Theme, for any Theme form (the Demo / v7.8 editors rebuild
+    // only the background when it changes [C]). None of the 94 Demo 2.1 maps sets it on a named Theme (scan), so they look as before.
+    // A class the style has no BgObjectSetDefinition for keeps the theme's own set (Backdrop::load).
+    if (auto bt = level_.raw.find("BackgroundTheme"); bt != level_.raw.end() && bt->is_number_integer() && bt->get<int>() >= 0) {
         static const int kSetClass[] = {-1, 0, 9, 10, 3, 11, 12, 5, 2};  // ThemeSet 1..8 forces its own class (FUN_00537840) [C]
         theme_.backgroundClass = level_.themeSet >= 1 && level_.themeSet <= 8 ? kSetClass[level_.themeSet] : bt->get<int>();
     }
@@ -587,6 +591,7 @@ void LevelViewer::respawn() {
     timeLeft_ = level_.raw.value("Time", 0) > 0 ? level_.raw.value("Time", 300) : 300;  // level "Time" or 300 (inferred default)
     if (timePercent_ != 100) timeLeft_ = std::max(1, timeLeft_ * timePercent_ / 100);  // Challenge time rule (ours)
     timeTicks_ = 0;
+    playClock_ = 0;
     goalTicks_ = 0;
     goalWatch_ = 0;
     goalSkipHeld_ = false;
@@ -1835,9 +1840,43 @@ const SpriteSheet* LevelViewer::objectSheet(const std::string& name) {
 
 // Mario sheets from the style folder. Old text-format sheets have no animation names; every style uses the same
 // frame layout (MarioSpriteVersion 3), so they borrow the named animations of the shared sheet.
+// The character this stage plays as. The stage key "PlayableCharacters" (Demo 2.1 Stage key, a comma list such as "Luigi" or
+// "Mario,Toad"; 15 of the 94 Demo maps set it [C]) limits who can play: the chosen character when listed, else the first
+// listed one the style allows. The Demo's select screen for 2+ names is not built: the Options choice stands in for it.
+// No key / an empty list: the chosen character. Either way the style's SupportedCharacters still applies, else Mario.
+std::string LevelViewer::stageCharacter() const {
+    std::vector<std::string> listed;
+    if (auto it = level_.raw.find("PlayableCharacters"); it != level_.raw.end() && it->is_string()) {
+        const std::string s = it->get<std::string>();
+        size_t i = 0;
+        while (i <= s.size()) {
+            size_t c = s.find(',', i);
+            if (c == std::string::npos) c = s.size();
+            std::string name = s.substr(i, c - i);
+            name.erase(0, name.find_first_not_of(" \t"));
+            name.erase(name.find_last_not_of(" \t") + 1);
+            for (const char* n : character::kNames)
+                if (name == n) listed.push_back(name);
+            i = c + 1;
+        }
+    }
+    // Roster rule (Anthony): the 5-character roster's own check (characterAvailable: Peach only with a real Peach sheet;
+    // Yellow Toad plays by Toad's style permission). Not available: the next listed name, else Mario.
+    auto playable = [&](const std::string& who) {
+        return styleRules_.characterAllowed(who) && characterAvailable(who);
+    };
+    // A stage that lists "Toad" lets either Toad play (Yellow Toad is a Toad).
+    const std::string chosenAs = chosenCharacter_ == "YellowToad" ? std::string("Toad") : chosenCharacter_;
+    if (listed.empty() || std::find(listed.begin(), listed.end(), chosenAs) != listed.end())
+        if (playable(chosenCharacter_)) return chosenCharacter_;
+    for (const std::string& n : listed)
+        if (playable(n)) return n;
+    return "Mario";
+}
+
 void LevelViewer::loadPlayerSprites() {
-    // The character in play: the chosen one when the style allows it, else Mario (StyleRules "SupportedCharacters").
-    character_ = styleRules_.characterAllowed(chosenCharacter_) && characterAvailable(chosenCharacter_) ? chosenCharacter_ : std::string("Mario");
+    // The character in play: stageCharacter() (the choice, limited by the stage, the style and the roster).
+    character_ = stageCharacter();
     const nlohmann::json& tj = themeSettings_.raw();
     player_.setProperties(PhysicalProperties::forCharacter(character::baseName(character_), tj.value("ToadJumpsSameHeightAsMario", false)));
     // (The big box height, Toad's 24 included, is set by fitBoxToSprites below.)
@@ -2005,7 +2044,8 @@ void LevelViewer::restore(const Snapshot& s) {
     const bool resized = s.widthTiles != level_.widthTiles || s.heightTiles != level_.heightTiles;
     const bool restyled = s.raw.value("Theme", std::string()) != level_.raw.value("Theme", std::string()) ||
                           s.raw.value("GameTheme", std::string()) != level_.raw.value("GameTheme", std::string()) ||
-                          s.raw.value("BackgroundColor", -1) != level_.raw.value("BackgroundColor", -1);
+                          s.raw.value("BackgroundColor", -1) != level_.raw.value("BackgroundColor", -1) ||
+                          s.raw.value("BackgroundTheme", -1) != level_.raw.value("BackgroundTheme", -1);
     level_.tiles = s.tiles;
     level_.raw = s.raw;
     hiddenObjects_ = nlohmann::json::object();  // the snapshot holds every object; the style hides its own again
@@ -3123,6 +3163,7 @@ void LevelViewer::tick() {
         if (player_.y() > level_.heightTiles * T + 48) { if (skyExitFall()) return; loseLife(); reportDeath(); return; }  // fell into a pit (a Sky Exit sends him back instead)
         if (hitFlashTicks_ > 0) --hitFlashTicks_;
         for (int hx, hy; player_.takeHeadHit(hx, hy);) hitBlock(hx, hy);  // every block the head bump hit (Player.cpp)
+        ++playClock_;  // Options > Show realtime timer: the stage's play time in ticks
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
             if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); clearForm(); hp_.hp = 1; hurtPlayer(); return; }
@@ -3375,7 +3416,14 @@ void LevelViewer::render(double alpha) {
     if (std::fabs(camX_ - prevCamX_) > kSnapPx || std::fabs(camY_ - prevCamY_) > kSnapPx) alpha = 1.0;
     int cx = cameraPixel(prevCamX_, camX_, alpha);
     int cy = cameraPixel(prevCamY_, camY_, alpha);
-    const double camFX = prevCamX_ + (camX_ - prevCamX_) * alpha, camFY = prevCamY_ + (camY_ - prevCamY_) * alpha;
+    // Screen shake (POW, Yoshi's ground pound, Sledge Bros' landing: b3_.quakeTimer): the world view jumps up and down by
+    // 2 px every 2 ticks at the default strength. Options > Screen shake (Demo 2.1 config "ScreenShakeStrength": 0 none,
+    // 50 default, 100 twice as strong [C strings]); 0 is exactly no offset. The HUD is drawn apart and never shakes.
+    const int shakeY = playing_ && b3_.quakeTimer > 0 && shakeStrength_ > 0
+                           ? ((b3_.quakeTimer >> 1) & 1 ? 1 : -1) * std::max(1, static_cast<int>(std::lround(2.0 * shakeStrength_ / 50.0)))
+                           : 0;
+    cy += shakeY;
+    const double camFX = prevCamX_ + (camX_ - prevCamX_) * alpha, camFY = prevCamY_ + (camY_ - prevCamY_) * alpha + shakeY;
     camDrawX_ = camFX;
     const bool freeCam = worldFree() && playing_;
     // Pixel mode, playing: every worldDst picture snaps relative to the exact camera (TextureCache.h setWorldCamera), the same
@@ -3561,6 +3609,13 @@ void LevelViewer::renderHud() {
                 const SDL_Rect idst{s.uiW / 2 - isrc.w / 2, 26 - isrc.h / 2, isrc.w, isrc.h};
                 SDL_RenderCopy(renderer_, itex, &isrc, &idst);
             }
+        }
+        if (showRealtimeTimer_ && !hideHud_ && textures_) {  // Demo 2.1 "Show realtime timer: show stage playtime in HUD" [C strings]
+            const uint64_t cs = playClock_ * 100 / 60;  // 60 ticks a second -> hundredths
+            char buf[32];
+            std::snprintf(buf, sizeof buf, "%llu:%02llu.%02llu", static_cast<unsigned long long>(cs / 6000),
+                          static_cast<unsigned long long>(cs / 100 % 60), static_cast<unsigned long long>(cs % 100));
+            speechFont_.draw(renderer_, *textures_, buf, 6, s.uiH - 14, 0xFFFFFFFF, BitmapFont::Align::Left, true);  // bottom-left
         }
         if (goal_ == Goal::Walk || goal_ == Goal::Done)
             styleHud_.drawBanner(renderer_, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);

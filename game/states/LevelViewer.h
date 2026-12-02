@@ -234,8 +234,12 @@ public:
     // The character in play (after the style's limit) and its small sheet (tests: the image name shows the sheet).
     const std::string& character() const { return character_; }
     bool characterAvailable(const std::string& name) const;  // Peach only where the style has a real Peach sheet
+    // Who this stage plays as: the choice, limited by the stage's "PlayableCharacters" and the style (F37).
+    std::string stageCharacter() const;
     const SpriteSheet& smallPlayerSheet() const { return mario_; }
     void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
+    void setShowRealtimeTimer(bool on) { showRealtimeTimer_ = on; }  // GameConfig "ShowRealtimeTimer" (Demo 2.1 config)
+    void setShakeStrength(int s) { shakeStrength_ = s < 0 ? 0 : s > 100 ? 100 : s; }  // GameConfig "ScreenShakeStrength" (Demo 2.1)
     // Show hitboxes (ours; Options, F3, MVR_SHOW_HITBOX): collision boxes of Mario, enemies and items, the tile columns a head
     // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
     void setShowHitboxes(bool on) { showHitboxes_ = on; }
@@ -725,6 +729,9 @@ private:
     bool flagCanJumpOver_ = true;  // 6001 FlagPole "PlayerCanJumpOver" (default true; false blocks jumping over the top)
     bool goalBigCastle_ = false;
     bool hideHud_ = false;         // stage "HideHUD"
+    bool showRealtimeTimer_ = false;  // Options > Show realtime timer (GameConfig "ShowRealtimeTimer")
+    int shakeStrength_ = 50;          // Options > Screen shake (GameConfig "ScreenShakeStrength", 0..100)
+    uint64_t playClock_ = 0;          // ticks played in this stage run (the realtime timer)
     bool infiniteLives_ = false;   // stage "InitialLifeCount" == -1
     int restartBgmMethod_ = 0;     // stage "RestartBGMMethod": 0 Default, 1 Force restart, 2 Force continue
     enum class Goal { None, Slide, Walk, Done } goal_ = Goal::None;

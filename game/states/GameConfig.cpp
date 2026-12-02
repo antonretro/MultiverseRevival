@@ -106,6 +106,8 @@ std::string GameConfig::toJson() const {
     j["SkipStageIntro"] = skipStageIntro;
     j["loadHDTexture"] = hdTextures;
     j["ShowHitboxes"] = showHitboxes;
+    j["ShowRealtimeTimer"] = showRealtimeTimer;
+    j["ScreenShakeStrength"] = screenShakeStrength;
     j["ReduceMotion"] = reduceMotion;
     j["HelperTips"] = helperTips;
     j["TouchControls"] = touchControls;
@@ -171,6 +173,8 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("SkipStageIntro", skipStageIntro);
     flag("loadHDTexture", hdTextures);
     flag("ShowHitboxes", showHitboxes);
+    flag("ShowRealtimeTimer", showRealtimeTimer);
+    num("ScreenShakeStrength", screenShakeStrength, 0, 100);
     flag("ReduceMotion", reduceMotion);
     flag("HelperTips", helperTips);
     flag("TouchControls", touchControls);

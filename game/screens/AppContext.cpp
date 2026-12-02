@@ -410,6 +410,8 @@ void AppContext::applyWindow() {
     viewer.setWallJumpOption(config.wallJump);
     viewer.setSpentBlocksVanish(config.spentBlocksVanish);
     viewer.setShowHitboxes(config.showHitboxes);
+    viewer.setShowRealtimeTimer(config.showRealtimeTimer);  // Options > Show realtime timer
+    viewer.setShakeStrength(config.screenShakeStrength);     // Options > Screen shake
     viewer.setPerGameHud(config.perGameHud);               // Options > Display > HUD style
     viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
     viewer.setCharacter(config.character);                   // Options > Character (Mario / Luigi / Toad / Peach)
