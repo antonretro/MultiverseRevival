@@ -507,6 +507,10 @@ void loadFonts(SDL_Renderer* r) {
     g.fonts.regular = TrueTypeFont::load(r, {dir + "segoeui.ttf", own + "ui.ttf", dir + "arial.ttf"}, 56);
     g.fonts.bold = TrueTypeFont::load(r, {dir + "seguisb.ttf", own + "ui-semibold.ttf", dir + "segoeuib.ttf", own + "ui.ttf"}, 56);
     g.fonts.heavy = TrueTypeFont::load(r, {dir + "segoeuib.ttf", own + "ui-bold.ttf", dir + "seguisb.ttf", own + "ui.ttf"}, 56);
+    if (g.fonts.bold) g.fonts.bold->setBold(true);
+    if (g.fonts.heavy) g.fonts.heavy->setBold(true);
+    setTextLanguage(lang::current());
+    lang::onChange() = [](const std::string& code) { setTextLanguage(code); };
 }
 
 void shutdown() {
@@ -1055,14 +1059,55 @@ void addIconDir(const std::string& dir) {
 }
 
 namespace {
+std::vector<std::string> fontDirs() {
+    std::vector<std::string> dirs = st().fonts.iconDirs;
+    const std::string base = vfs::baseDir();
+    for (const char* d : {"Ours/", "../data/ours/", "data/ours/", ""}) dirs.push_back(base + d);
+    dirs.push_back("data/ours/");
+    return dirs;
+}
+}  // namespace
+
+std::string fontFile(const std::string& file) {
+    for (std::string d : fontDirs()) {
+        if (!d.empty() && d.back() != '/' && d.back() != '\\') d += '/';
+        const std::string p = d + "Resources/Font/" + file;
+        if (vfs::isFile(p)) return p;
+    }
+    return {};
+}
+
+void setTextLanguage(const std::string& code) {
+    // The pixel font's Unicode fallback (every platform; on 3DS / Wii the only one, see setFallbacks below).
+    std::string uni = fontFile("unifont-17.0.05.otf");
+    if (uni.empty()) uni = fontFile("unifont.otf");
+    BitmapFont::setUnicodeFont(uni);
+#if defined(__3DS__) || defined(__wii__)
+    // 3DS / Wii: no Noto (39 MB of CJK outlines will not fit their RAM); smooth text falls back to Unifont too.
+    TrueTypeFont::setFallbacks(0, uni.empty() ? std::vector<std::string>{} : std::vector<std::string>{uni});
+    TrueTypeFont::setFallbacks(1, uni.empty() ? std::vector<std::string>{} : std::vector<std::string>{uni});
+    (void)code;
+#else
+    const char* face = code == "ko" ? "#1" : code == "zh-Hans" ? "#2" : code == "zh-Hant" ? "#3" : "#0";
+    for (int bold = 0; bold < 2; ++bold) {
+        std::vector<std::string> files;
+        const std::string cjk = fontFile(bold ? "NotoSansCJK-Bold.ttc" : "NotoSansCJK-Regular.ttc");
+        const std::string ar = fontFile(bold ? "NotoSansArabic-Bold.ttf" : "NotoSansArabic-Regular.ttf");
+        if (!cjk.empty()) files.push_back(cjk + face);
+        else if (const std::string reg = fontFile("NotoSansCJK-Regular.ttc"); !reg.empty()) files.push_back(reg + face);
+        if (!ar.empty()) files.push_back(ar);
+        else if (const std::string reg = fontFile("NotoSansArabic-Regular.ttf"); !reg.empty()) files.push_back(reg);
+        TrueTypeFont::setFallbacks(bold, files);
+    }
+#endif
+}
+
+namespace {
 void loadIcons() {
     Fonts& f = st().fonts;
     if (f.iconsTried) return;
     f.iconsTried = true;
-    std::vector<std::string> dirs = f.iconDirs;
-    const std::string base = vfs::baseDir();
-    for (const char* d : {"Ours/", "../data/ours/", "data/ours/", ""}) dirs.push_back(base + d);
-    dirs.push_back("data/ours/");
+    const std::vector<std::string> dirs = fontDirs();
     auto tryLoad = [&](const char* file) -> std::unique_ptr<IconFont> {
         for (std::string d : dirs) {
             if (!d.empty() && d.back() != '/' && d.back() != '\\') d += '/';

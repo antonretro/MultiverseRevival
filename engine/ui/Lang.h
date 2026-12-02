@@ -2,12 +2,14 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <string>
 #include <string_view>
 #include <vector>
 #include <nlohmann/json.hpp>
 #include "engine/platform/Vfs.h"
+#include "engine/ui/BitmapFont.h"
 
 namespace mvr::lang {
 
@@ -99,6 +101,7 @@ inline std::string foldText(std::string_view s) {
 // For the ASCII pixel font: valid UTF-8 with multi-byte characters is folded; anything else is returned as it is (single
 // high bytes in old text are the font's own icon codes, e.g. '$' style glyphs, and must survive).
 inline std::string pixelSafe(std::string_view s) {
+    if (BitmapFont::unicodeReady()) return std::string(s);  // Unifont draws it as it is
     bool multi = false;
     for (size_t i = 0; i < s.size();) {
         const unsigned char c = static_cast<unsigned char>(s[i]);
@@ -137,22 +140,31 @@ inline std::vector<Language> available() {
     return out;
 }
 
+// Called after every switch with the language now in use (the kit picks its fallback fonts there).
+inline std::function<void(const std::string&)>& onChange() {
+    static std::function<void(const std::string&)> f;
+    return f;
+}
+
 // Switches the UI language. "en" (or a missing / broken file) is English. True when the language is now `code`.
 inline bool set(const std::string& code) {
     detail::State& s = detail::state();
     s.utf8.clear();
     s.code = "en";
-    if (code.empty() || code == "en" || s.dir.empty()) return code.empty() || code == "en";
+    auto done = [&](bool ok) { if (onChange()) onChange()(s.code); return ok; };
+    if (code.empty() || code == "en" || s.dir.empty()) return done(code.empty() || code == "en");
     std::string text;
-    if (!vfs::readText((std::filesystem::path(s.dir) / (code + ".json")).string(), text)) return false;
+    if (!vfs::readText((std::filesystem::path(s.dir) / (code + ".json")).string(), text)) return done(false);
     const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
-    if (!j.is_object()) return false;
+    if (!j.is_object()) return done(false);
     if (auto it = j.find("strings"); it != j.end() && it->is_object())
         for (auto kv = it->begin(); kv != it->end(); ++kv)
             if (kv.value().is_string() && !kv.value().get<std::string>().empty()) s.utf8[kv.key()] = kv.value().get<std::string>();
     s.code = code;
-    return true;
+    return done(true);
 }
+// Right-to-left languages (Arabic): their strings draw right to left (engine/ui/TextShape.h).
+inline bool rtl() { return current() == "ar"; }
 
 // The UI text for `english` in the current language (UTF-8); `english` itself when untranslated. The kit's pixel mode
 // folds it for the ASCII font (pixelSafe); a caller drawing straight with BitmapFont should do the same.

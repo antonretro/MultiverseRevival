@@ -221,6 +221,12 @@ bool iconFontLoaded();
 bool iconAt(SDL_Renderer* r, Icon i, float cx, float cy, float size, Argb c, float pxPerUnit, bool on = false);
 // Extra folders to look in for Resources/Font/Phosphor*.ttf (the game passes its data folders named "ours").
 void addIconDir(const std::string& dir);
+// World languages: the fallback faces for characters the UI font lacks, from the same folders (Resources/Font):
+// Noto Sans CJK (.ttc, the face of the language: ja JP, ko KR, zh-Hans SC, zh-Hant TC; JP for every other language)
+// and Noto Sans Arabic, regular and bold. Called at font load and on every language switch (lang::set).
+void setTextLanguage(const std::string& code);
+// Resources/Font/<file> in the first icon / ours folder that has it, or "" when none does.
+std::string fontFile(const std::string& file);
 
 // ---------------------------------------------------------------- components
 

@@ -71,3 +71,7 @@ press/screenshots/
 # pad walk outputs (tools/padwalk.ps1): logs and screens with original art
 tests/padwalk/*.log
 tests/padwalk/*.bmp
+
+# World-language fonts (OFL, shipped through the data pak, never git): Noto Sans CJK / Arabic, Unifont
+data/ours/Resources/Font/NotoSans*
+data/ours/Resources/Font/unifont*
