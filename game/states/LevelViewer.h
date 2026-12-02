@@ -923,6 +923,7 @@ private:
     void updateFlight();
     bool flying_ = false, flyJumpHeld_ = false, flyWasGround_ = false;
     int flyTicks_ = 0;
+    float flyVy_ = 0;  // flight state 0x58: its own vertical speed (its own gravity, see updateFlight)
 public:
     bool flying() const { return flying_; }
 private:
