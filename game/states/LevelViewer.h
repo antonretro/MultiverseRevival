@@ -628,11 +628,11 @@ private:
     // The per-object Layer box (ours, Anthony: "each object type goes on a layer"): 0 the type's own layer, 1 behind the
     // ground, 2 in front of the ground, 3 over Mario. Passes: Back (before the main tile layer), Mid (right after it),
     // Front (right after Mario; front pixel art after the pipes).
-    enum class LayerPass { Back, Mid, Front };
-    static LayerPass passFor(int layer, LayerPass byDefault) {
-        return layer == 1 ? LayerPass::Back : layer == 2 ? LayerPass::Mid : layer == 3 ? LayerPass::Front : byDefault;
+    enum class DrawPass { Back, Mid, Front };
+    static DrawPass passFor(int layer, DrawPass byDefault) {
+        return layer == 1 ? DrawPass::Back : layer == 2 ? DrawPass::Mid : layer == 3 ? DrawPass::Front : byDefault;
     }
-    void drawBackStructures(int cx, int cy, LayerPass pass);
+    void drawBackStructures(int cx, int cy, DrawPass pass);
     void drawStructures(int cx, int cy, bool front = false);  // front: pipe pieces (priority 45), drawn above Mario / enemies / items
     void drawObjects(int cx, int cy);
     const SpriteSheet* objectSheet(const std::string& name);  // cached Resources/Sprite/<name>.sprite
@@ -675,7 +675,7 @@ private:
     void spawnEnemies();
     void spawnAllObjects();  // spawnEnemies minus the style's hidden types (ours)
     void updateEnemies();
-    void drawEnemies(int cx, int cy, LayerPass pass);  // Back: Piranha Plants moving + Layer 1; Mid: the rest; Front: Layer 3
+    void drawEnemies(int cx, int cy, DrawPass pass);  // Back: Piranha Plants moving + Layer 1; Mid: the rest; Front: Layer 3
     int dyingTicks_ = 0;  // > 0 while Mario's death animation plays
     Event event_ = Event::None;
     bool deathReported_ = false;  // death reported; frozen until continueAfterDeath()
@@ -900,8 +900,8 @@ private:
     bool runBatch2Sequence();     // the castle / goal post / princess endings; true while one runs
     void drawBatch2(int cx, int cy);
     void drawBatch2Front(int cx, int cy);  // front-layer Pixel Art and the princess's thanks, above Mario
-    void drawPixelArt(int cx, int cy, LayerPass pass);
-    void drawGizmoArt(int cx, int cy, LayerPass pass);  // 6044 Animated Pixel Art and 6063 Pixel Art Wall pictures
+    void drawPixelArt(int cx, int cy, DrawPass pass);
+    void drawGizmoArt(int cx, int cy, DrawPass pass);  // 6044 Animated Pixel Art and 6063 Pixel Art Wall pictures
     bool drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy);  // 3068 picture (current frame, flip, rolling); false when it has none (placeholder drawn)
     void updateCustomEnemies();                                       // 3068 (LevelViewerCustomEnemy.cpp): Mario, projectiles, weapons, sounds
     void drawCustomEnemyExtras(const CustomEnemy& ce, int cx, int cy);  // wings (stand-in) and the HP bar

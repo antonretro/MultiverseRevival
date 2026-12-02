@@ -1238,11 +1238,11 @@ void LevelViewer::buildStructures() {
 // (head row 0, body row 1), horizontal pipe in columns 0–2. Status: placed by eye; Color 1/2/3 -> orange/blue/red is a guess.
 // Water, one-way platforms and bridges: drawn after the backdrop and before the tiles, so the level's ground always
 // covers them (Anthony's Athletic tree/platform was sitting in front of the ground when this was in pipeTiles_).
-void LevelViewer::drawBackStructures(int cx, int cy, LayerPass pass) {
+void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass) {
     SDL_Texture* tiles = textures_->get(theme_.tileImage);
     if (!tiles) return;
     for (int priority : {14, 15}) for (const PipeTile& pt : backTiles_) {
-        if (pt.priority != priority || passFor(pt.layer, LayerPass::Back) != pass) continue;
+        if (pt.priority != priority || passFor(pt.layer, DrawPass::Back) != pass) continue;
         if (pt.tileId == 82 || pt.tileId == 83 || pt.tileId == 85 || pt.tileId == 98 || pt.tileId == 99 || pt.tileId == 101) continue;
         int art = pt.tileId;
         if (art < 0) {  // Solid 1027 with no art at all in the sheet: a stand-in square (never invisible)
@@ -2480,13 +2480,13 @@ void LevelViewer::updateEnemies() {
     }
 }
 
-void LevelViewer::drawEnemies(int cx, int cy, LayerPass pass) {
+void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
     const SpriteSheet* sheet = objectSheet("Enemy");
     if (!sheet) return;
     SDL_Texture* tex = themedTexture("Enemy", sheet);
     if (!tex) return;
     for (const Enemy& e : enemies_) { const auto lerpHere = lerpScope(enemies_, e);
-        if (passFor(e.layer(), e.behindScenery() ? LayerPass::Back : LayerPass::Mid) != pass) continue;
+        if (passFor(e.layer(), e.behindScenery() ? DrawPass::Back : DrawPass::Mid) != pass) continue;
         if (e.kind()==Enemy::Kind::SpikeTop && e.state()!=Enemy::State::Gone) {
             // Procedural shell artwork (ours); points follow the contact surface.
             if (playing_) noteFallback("STANDIN", "Enemy SpikeTop shell drawn by us (no original sprite)");
@@ -3071,11 +3071,11 @@ void LevelViewer::render(double alpha) {
     // Background pixel art (6040 / 6044 / 6063 without IsFront): layer 0xE, the Semi Solid body's layer, behind the tiles
     // (PixelArt.h; confirmed layer numbers, relative order inferred). It used to be drawn after the tiles and could
     // cover the ground (tests/layer_order_audit.cpp).
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, LayerPass::Back); drawGizmoArt(cx, cy, LayerPass::Back); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, DrawPass::Back); drawGizmoArt(cx, cy, DrawPass::Back); }
     // Vines: priority 14 like the map objects below, but Stage::vfunction9 @00499de0 submits the event list (6000s, Vine) before the
     // map objects, and equal priorities keep call order, so Semi Solid bodies / Wall / Water (14) cover the vines (docs/layer_order.md).
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);  // vines: priority 14, behind the tiles
-    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy, LayerPass::Back); }  // water / one-way platforms sit behind the tile layer
+    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy, DrawPass::Back); }  // water / one-way platforms sit behind the tile layer
 
     // Liquids: map-object water (32), then the main-layer / stage liquid. Demo 2.1 draws the latter at 73-74, over Mario and
     // the pipes [C]; held back here (both passes behind the tiles, as before) until checked against real levels: on the
@@ -3086,11 +3086,11 @@ void LevelViewer::render(double alpha) {
     // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
     MVR_PROF(4, "tiles+rest");
     // Piranha Plants moving in / out of a pipe: 32 in Demo 2.1 (FUN_0046d530 [C]), behind the tile layer (33) and every pipe.
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); drawEnemies(cx, cy, LayerPass::Back); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); drawEnemies(cx, cy, DrawPass::Back); }
     { MVR_PROF(11, "tiles"); tilePass(false); }
     // Objects whose Layer box says "In front of the ground" (ours).
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, LayerPass::Mid); drawGizmoArt(cx, cy, LayerPass::Mid); }
-    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, LayerPass::Mid);
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, DrawPass::Mid); drawGizmoArt(cx, cy, DrawPass::Mid); }
+    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Mid);
 
     if (!hideObjects_) {
         if (showSceneLayer(SceneLayer::Objects)) {
@@ -3108,7 +3108,7 @@ void LevelViewer::render(double alpha) {
     // 71, (main-layer / stage liquid 73-74: held back, see the liquid pass), front pixel art 76, effects 81. (2019 had Mario 28
     // under items and enemies.)
     if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(15, "enemiesF"); drawEnemies(cx, cy, LayerPass::Mid); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(15, "enemiesF"); drawEnemies(cx, cy, DrawPass::Mid); }
     if (playing_) {
         // Frozen Mario: tinted ice blue (stand-in for the FrozenIce block, placed by eye).
         if (frozenTicks_ > 0) noteFallback("STANDIN", "frozen Mario: blue tint instead of the FrozenIce block art");
@@ -3129,8 +3129,8 @@ void LevelViewer::render(double alpha) {
                 if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, 255, 255, 255);
     }
     // Objects whose Layer box says "Over Mario" (ours); front pixel art comes after the pipes (76, drawBatch2Front).
-    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, LayerPass::Front);
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, LayerPass::Front);
+    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Front);
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, DrawPass::Front);
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawStructures(cx, cy, true);  // pipes: 71, above Mario (67) and enemies (59)
     if (showSceneLayer(SceneLayer::Foreground)) {
         MVR_PROF(14, "front");

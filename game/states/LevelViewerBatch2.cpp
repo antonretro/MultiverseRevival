@@ -453,7 +453,7 @@ static SDL_Texture* artTexture(SDL_Renderer* r, Batch2State& b, size_t i) {
     return b.artTextures[i];
 }
 
-void LevelViewer::drawPixelArt(int cx, int cy, LayerPass pass) {
+void LevelViewer::drawPixelArt(int cx, int cy, DrawPass pass) {
     Batch2State& b = b2_;
     if (b.arts.empty()) return;
     // Picture id -> index once per call (levels can hold hundreds of pictures; a search per picture per frame was slow).
@@ -467,7 +467,7 @@ void LevelViewer::drawPixelArt(int cx, int cy, LayerPass pass) {
     }
     const float right = static_cast<float>(cx + screenLayout().worldW + 2), bottom = static_cast<float>(cy + screenLayout().worldH + 2);
     for (const PixelArt& a : b.arts) {
-        if (passFor(a.layer(), a.front() ? LayerPass::Front : LayerPass::Back) != pass || !a.visible()) continue;
+        if (passFor(a.layer(), a.front() ? DrawPass::Front : DrawPass::Back) != pass || !a.visible()) continue;
         if (a.angle() == 0.0f) {  // rotated pictures can reach further; they skip this quick test
             const float sc = static_cast<float>(a.drawScale());
             if (a.x() > right || a.y() > bottom || a.x() + maxW * sc < cx - 2 || a.y() + maxH * sc < cy - 2) continue;
@@ -489,10 +489,10 @@ void LevelViewer::drawPixelArt(int cx, int cy, LayerPass pass) {
 
 // 6044 shows frame animFrame() of its PixelArtID list; 6063 shows the first picture. Same drawing as 6040 (scaled picture,
 // top-left at X/Y, alpha = Opacity). Returns nothing if the picture does not exist (the placeholder is drawn instead).
-void LevelViewer::drawGizmoArt(int cx, int cy, LayerPass pass) {
+void LevelViewer::drawGizmoArt(int cx, int cy, DrawPass pass) {
     Batch2State& b = b2_;
     for (const StageGizmo& g : b3_.gizmos) {
-        if (!g.active || (g.type != 6044 && g.type != 6063) || passFor(g.layer, g.front ? LayerPass::Front : LayerPass::Back) != pass) continue;
+        if (!g.active || (g.type != 6044 && g.type != 6063) || passFor(g.layer, g.front ? DrawPass::Front : DrawPass::Back) != pass) continue;
         const std::string& id = g.type == 6044 ? g.currentId() : (g.ids.empty() ? std::string() : g.ids[0]);
         size_t idx = b.images.size();
         for (size_t i = 0; i < b.images.size(); ++i)
@@ -546,8 +546,8 @@ bool LevelViewer::drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy) {
 
 void LevelViewer::drawBatch2Front(int cx, int cy) {
     if (hideObjects_) return;
-    { MVR_PROF(20, "pixelartF"); drawPixelArt(cx, cy, LayerPass::Front); }
-    drawGizmoArt(cx, cy, LayerPass::Front);
+    { MVR_PROF(20, "pixelartF"); drawPixelArt(cx, cy, DrawPass::Front); }
+    drawGizmoArt(cx, cy, DrawPass::Front);
     // The princess's thanks.
     if (b2_.seq == Batch2State::Seq::Rescue && !b2_.thanks.empty()) {
         if (!speechFontTried_) {
