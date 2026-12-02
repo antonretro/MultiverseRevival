@@ -861,8 +861,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             const nlohmann::json* o = placed();
             const Enemy* e = live();
             if (!(row && o && o->value("FlipV", false) && e && e->artFlipV()))
-                std::printf("  flip: row %d placed %d FlipV %d live %d artFlipV %d
-", row, o != nullptr, o && o->value("FlipV", false),
+                std::printf("  flip: row %d placed %d FlipV %d live %d artFlipV %d\n", row, o != nullptr, o && o->value("FlipV", false),
                             e != nullptr, e && e->artFlipV());
             CHECK(row && o && o->value("FlipV", false) && e && e->artFlipV() && !e->artFlipH() && e->height() == h0,
                   "An enemy's Flip upside down: saved as FlipV, drawn flipped, same box");
