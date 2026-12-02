@@ -185,6 +185,7 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
     const int W = screenLayout().worldW, H = screenLayout().worldH;
     const double LH = levelH_;
     const double t = static_cast<double>(tick);
+    bool sky = true;  // the first layer drawn is the back-most one (the sky)
     for (const Layer& l : layers_) {
         SDL_Texture* img = tex.get(l.imageName);
         if (!img) continue;
@@ -242,7 +243,22 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
             for (double yy = y; yy + h >= 0; yy -= h) row(yy);
         } else {
             row(y);
+            // Ours (Anthony, 2026-12-02): a sky picture shorter than a tall view (SMAS at 1080p) left a flat band of
+            // the clear colour above it. Its top pixel row is stretched up to the screen top, so the sky continues.
+            // It ends exactly where the picture starts: an overlap draws a half-transparent sky twice (a dark seam).
+            if (sky && y > 0) {
+                const SDL_Rect top{src.x, src.y, w, 1};
+                for (double xx = x; xx < W; xx += w) {
+                    if (free) {
+                        drawTexture(r, img, &top, worldDst(xx, 0, w, y, 0, 0));
+                        continue;
+                    }
+                    SDL_Rect dst{static_cast<int>(std::floor(xx)), 0, w, static_cast<int>(std::floor(y))};
+                    drawTexture(r, img, &top, &dst);
+                }
+            }
         }
+        sky = false;
     }
     if (free) setWorldSubpixel(subX, subY);
     setStereoDepth(0);

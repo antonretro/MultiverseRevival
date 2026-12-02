@@ -2603,14 +2603,10 @@ void Editor::handleEvent(const SDL_Event& event) {
                 case SDLK_f: openObjectList(); return;
                 case SDLK_t: openThemeMenu(); return;
                 case SDLK_0: case SDLK_KP_0: setZoom(100); return;
-                case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_PLUS:
-                    if (modern()) { setUiScale(uiScale_ + 1); toast(uiScale_ == 3 ? "UI size: Large" : "UI size: Medium"); }
-                    else zoomStep(1);
-                    return;
-                case SDLK_MINUS: case SDLK_KP_MINUS:
-                    if (modern()) { setUiScale(uiScale_ - 1); toast(uiScale_ == 1 ? "UI size: Small" : "UI size: Medium"); }
-                    else zoomStep(-1);
-                    return;
+                // Ctrl +/- zoom the level in both layouts (Anthony 2026-12-02: the editor kept showing Large; Ctrl +
+                // changed the saved UI size). The UI size changes only from View > UI size.
+                case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_PLUS: zoomStep(1); return;
+                case SDLK_MINUS: case SDLK_KP_MINUS: zoomStep(-1); return;
                 default: break;
             }
         }
