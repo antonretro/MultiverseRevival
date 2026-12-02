@@ -685,7 +685,9 @@ void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h,
     }
     const float o = std::max(1.0f / st().canvas.scale, size * 0.07f);  // outline width
     textMid(r, s, x + o * 0.6f, y + o * 1.6f, h, size, withAlpha(0xFF000000u, 0.45f), a, Weight::Display);  // soft shadow
-    const Argb ink = argb(0x10121E, 0xE6);
+    // A dark outline round light text (dark themes, over art); a light one round dark text (light themes).
+    const float lum = (0.2126f * ((c >> 16) & 0xFF) + 0.7152f * ((c >> 8) & 0xFF) + 0.0722f * (c & 0xFF)) / 255.0f;
+    const Argb ink = lum > 0.5f ? argb(0x10121E, 0xE6) : argb(0xFFFFFF, 0xB0);
     for (int dx = -1; dx <= 1; ++dx)
         for (int dy = -1; dy <= 1; ++dy)
             if (dx || dy) textMid(r, s, x + dx * o, y + dy * o, h, size, ink, a, Weight::Display);

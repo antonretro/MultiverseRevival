@@ -2623,9 +2623,8 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
     if (!compact_) {
         kit::icon(r, Icon::Gallery, x + 4, cy, 8, kit::argb(0xFFFFFF), true);
         x += 12;
-        kit::textMid(r, "Levels", x + 0.4f, safe_.t + 0.6f, headerR_.h - safe_.t, titleSize, kit::argb(0x0D3D14, 0xC0), kit::Align::Left, kit::Weight::Heavy);
-        kit::textMid(r, "Levels", x, safe_.t, headerR_.h - safe_.t, titleSize, kit::argb(0xFFFFFF), kit::Align::Left, kit::Weight::Heavy);
-        x += kit::textW("Levels", titleSize, kit::Weight::Heavy) + (pixel_ ? 6.0f : 9.0f);
+        kit::displayText(r, "Levels", x, safe_.t, headerR_.h - safe_.t, titleSize * 1.12f);  // the menu header look
+        x += kit::textW("Levels", titleSize * 1.12f, kit::Weight::Display) + (pixel_ ? 6.0f : 9.0f);
     }
     static const char* const kTabNames[kTabCount] = {"My levels", "Game levels", "Online"};
     static const Icon kTabIcons[kTabCount] = {Icon::Build, Icon::Gallery, Icon::Cloud};

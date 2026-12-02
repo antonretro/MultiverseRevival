@@ -101,11 +101,12 @@ void StageClearScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     kit::roundFill(r, {card.x, card.y, W, headH + kit::rWindow}, kit::rWindow, L.accent);
     kit::fill(r, {card.x, card.y + headH, W, kit::rWindow}, kit::mix(L.window, L.accent, 0.16f));
     kit::roundFrame(r, card, kit::rWindow, px1, kit::withAlpha(L.accent, 0.8f));
-    // Heading (a little bounce in, then still).
+    // Heading (a little bounce in, then still): the game's own Mario letters, big, outlined, in the style's colours
+    // (kit::headline; Anthony: "for stage clear, that should be like a Mario looking font").
     {
         const float pop = anim::reduceMotion() ? 1.0f : anim::kBack.at(std::clamp(since / 0.35f, 0.0f, 1.0f));
-        const float s = headSize * (0.7f + 0.3f * pop);
-        kit::textMid(r, "STAGE CLEAR!", card.cx(), card.y, headH, s, L.accentText, kit::Align::Center, kit::Weight::Heavy);
+        kit::headline(r, "STAGE CLEAR!", card.cx(), card.y + headH / 2, headH * 0.8f * (0.7f + 0.3f * pop), W - 8);
+        (void)headSize;
     }
     // The stage title: shrunk to fit, then two centred lines; never clipped.
     float y = card.y + headH + pad;
