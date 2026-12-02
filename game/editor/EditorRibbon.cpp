@@ -878,9 +878,12 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
                 apply(f, [&](json& d) {
                     // The clear condition rows keep their list (virtual keys, EditorClearCondition.cpp).
                     if (clearCondSet(f.key, d, f.values.empty() ? i : f.values[static_cast<size_t>(i)])) return;
-                    if (f.kind == Field::Enum) d[f.key] = f.values.empty() ? i : f.values[static_cast<size_t>(i)];
-                    if (f.kind == Field::Enum && f.key == "Layer" && d[f.key] == 0) d.erase("Layer");  // Default is not stored
-                    else d[f.key] = f.options[static_cast<size_t>(i)];
+                    if (f.kind == Field::Enum) {  // the stored number (the label used to overwrite it: every enum list)
+                        d[f.key] = f.values.empty() ? i : f.values[static_cast<size_t>(i)];
+                        if (f.key == "Layer" && d[f.key] == 0) d.erase("Layer");  // Default is not stored
+                    } else {
+                        d[f.key] = f.options[static_cast<size_t>(i)];  // Choice / Text suggestions: the text itself
+                    }
                 });
             }
             return true;

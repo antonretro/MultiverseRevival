@@ -466,6 +466,11 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
         const UiRect pr = panelContent(dock_->groupOf(dock::Panel::Properties));
         return at({pr.x + 4, pr.y + 13, pr.w - 8, 11});
     }
+    if (propDrop_.open && id.rfind("pdrop:", 0) == 0) {  // entry N of an open property value list (the pick's own math)
+        const int k = std::atoi(id.c_str() + 6) - propDrop_.scroll;
+        if (k < 0 || 2 + (k + 1) * kRow > propDrop_.rc.h) return false;  // scrolled out
+        return at({propDrop_.rc.x + 2, propDrop_.rc.y + 2 + k * kRow, propDrop_.rc.w - 4, kRow});
+    }
     if (id.rfind("prop:", 0) == 0 && dock_->visible(dock::Panel::Properties)) {  // a property row's value: "prop:<key>"
         const UiRect pr = panelContent(dock_->groupOf(dock::Panel::Properties));
         json* o = const_cast<Editor*>(this)->objectJson(selected_);
