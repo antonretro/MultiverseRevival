@@ -22,6 +22,8 @@
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
 #include "game/screens/Screenshot.h"
+#include "game/screens/BugReport.h"
+#include <filesystem>
 #include "game/profile/Shop.h"
 #include "game/states/KitDemo.h"
 #include "game/ui/OptionsPreview.h"
@@ -226,6 +228,24 @@ void AppContext::render(double alpha) {
         SDL_Log("Screenshot: %s", shot.empty() ? "could not be saved" : shot.c_str());
         if (!shot.empty()) mvr::anim::cue(mvr::UiSfx::Pop);
         gameToasts.push(shot.empty() ? "The screenshot could not be saved" : "Saved to Gallery", shot.empty());  // from the next frame on
+    }
+    if (bugReportQueued) {  // Shift+F12 / Pause > Report a bug: this finished frame + the level + the log, one zip (game/screens/BugReport.h)
+        bugReportQueued = false;
+#ifdef MVR_BUILD
+        const std::string build = std::string(MVR_VERSION MVR_PRERELEASE " build ") + MVR_BUILD;
+#else
+        const std::string build = MVR_VERSION MVR_PRERELEASE;
+#endif
+        const std::string zip = mvr::bugreport::save(r, viewer, build, workshop.active() ? "editor" : viewer.playing() ? "play" : "menu");
+        if (zip.empty()) {
+            gameToasts.push("The bug report could not be saved", true);
+        } else {
+            mvr::anim::cue(mvr::UiSfx::Pop);
+            const std::filesystem::path p(zip);
+            gameToasts.push("Saved " + p.filename().string() + " in BugReports: send this file to AntonRetro", false);
+            const std::string url = "file:///" + p.parent_path().generic_string();  // opens the folder (the toast's "Open folder")
+            SDL_OpenURL(url.c_str());
+        }
     }
     for (const std::string& name : mvr::vfs::takeRecovered())  // save safety: a damaged file was opened from its .bak
         gameToasts.push("Recovered " + name + " from its backup (the last save was damaged)", true);

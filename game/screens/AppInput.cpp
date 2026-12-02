@@ -441,6 +441,10 @@ bool AppContext::pollEvents() {
             backPressArmed = false;
             continue;  // the click became Esc on the way down: its release belongs to nobody
         }
+        if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F12 && (e.key.keysym.mod & KMOD_SHIFT)) {  // Shift+F12: a bug report, anywhere
+            bugReportQueued = true;
+            continue;
+        }
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F12) {  // a screenshot of the next frame, anywhere (the Gallery lists them)
             screenshotQueued = true;
             continue;

@@ -306,6 +306,7 @@ set(MVR_APP_SOURCES
     game/screens/Gallery.cpp
     game/screens/Shop.cpp
     game/screens/Screenshot.cpp
+    game/screens/BugReport.cpp
     game/screens/Help.cpp
     game/screens/Mail.cpp
     game/screens/MyLevels.cpp

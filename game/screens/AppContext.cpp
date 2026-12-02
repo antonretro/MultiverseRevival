@@ -67,6 +67,7 @@
 #include "game/ui/Hud.h"
 #include "game/ui/SceneTransition.h"
 #include "app/Version.h"
+#include "game/screens/BugReport.h"
 #ifdef __3DS__
 #include "platform/3ds/N3dsRender.h"
 #include "platform/3ds/N3dsSystem.h"
@@ -137,6 +138,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
             if (!card) card = title->loadEditorCard((d / "EditorCard.png").string());  // the user's Editor card picture
         }
     }
+    mvr::bugreport::installLogRing();  // the last 200 log lines for Report a bug (game/screens/BugReport.h)
 #ifdef MVR_BUILD
     title->setVersion("Revival " MVR_VERSION MVR_PRERELEASE " (build " MVR_BUILD ")");
 #else
