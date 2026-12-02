@@ -1,0 +1,243 @@
+# Builds the game PROGRAMS for every platform. Code only: no game data (Nintendo / neoarc) ever enters CI.
+# Packaging with data happens on Anthony's PC: tools/package_from_ci.ps1 downloads these artifacts.
+#   push (code paths)        -> Windows + Linux
+#   tag v* / release-*, or Actions > Build > Run workflow -> all platforms (macOS, 3DS, Wii, Wii U, Android too)
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*', 'release-*']
+    paths: ['app/**', 'engine/**', 'game/**', 'platform/**', 'CMakeLists.txt', 'tests/**', 'tools/ci/**', '.github/workflows/**']
+  workflow_dispatch:
+    inputs:
+      wii_ref:
+        description: 'Branch/commit for the Wii job. Empty = this commit, or claude/beta5-wii while tools/build_wii.py is not merged.'
+        default: ''
+
+concurrency:
+  group: build-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  CCACHE_MAXSIZE: 400M
+  CCACHE_COMPRESS: 'true'
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults: { run: { shell: msys2 {0} } }
+    env: { CCACHE_DIR: '${{ github.workspace }}\.ccache', CCACHE_BASEDIR: '${{ github.workspace }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # the build number is the commit count
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          cache: true
+          install: git mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-ccache
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .ccache
+            build/_deps/*-src
+          key: win-${{ github.sha }}
+          restore-keys: win-
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
+      - name: Build
+        run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check && ccache -s
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            build/MultiverseRevival.exe
+            build/mvr_vfs_check.exe
+          retention-days: 14
+
+  linux:
+    runs-on: ubuntu-24.04
+    env: { CCACHE_DIR: '${{ github.workspace }}/.ccache', CCACHE_BASEDIR: '${{ github.workspace }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build ccache libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+            libxss-dev libxfixes-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev \
+            libgl1-mesa-dev libgles2-mesa-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .ccache
+            build/_deps/*-src
+          key: linux-${{ github.sha }}
+          restore-keys: linux-
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
+      - name: Build
+        run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check && ccache -s
+      - name: Archive
+        run: tar -C build -czf MultiverseRevival-linux-x86_64.tar.gz MultiverseRevival mvr_vfs_check
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: MultiverseRevival-linux-x86_64.tar.gz, retention-days: 14 }
+
+  # ---- release / manual only below ----
+
+  macos:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: macos-14
+    env: { CCACHE_DIR: '${{ github.workspace }}/.ccache', CCACHE_BASEDIR: '${{ github.workspace }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: brew install ninja ccache
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .ccache
+            build/_deps/*-src
+          key: mac-${{ github.sha }}
+          restore-keys: mac-
+      - name: Configure (universal arm64 + x86_64)
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
+          "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+      - name: Build
+        run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check && ccache -s
+      - name: Archive (unsigned; ad-hoc signed by the linker)
+        run: |
+          lipo -info build/MultiverseRevival.app/Contents/MacOS/MultiverseRevival
+          ditto -c -k --keepParent build/MultiverseRevival.app MultiverseRevival-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: 'MultiverseRevival-macOS.zip', retention-days: 14 }
+
+  n3ds:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    container: devkitpro/devkitarm:latest
+    steps:
+      - run: apt-get update -qq && apt-get install -y -qq git python3 python3-pil unzip curl
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Tools
+        run: |
+          sh tools/ci/devkitpro_shims.sh 3ds
+          sh tools/ci/fetch_deps.sh build/_deps
+      - name: Build 3dsx + cia
+        env: { DEVKITPRO_WIN: /opt/devkitpro, MVR_DEPS: '${{ github.workspace }}/build/_deps' }
+        run: python3 tools/build_3ds.py --out out3ds -j "$(nproc)" --cia --play-folder /nonexistent
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 3ds
+          path: |
+            out3ds/MultiverseRevival.3dsx
+            out3ds/MultiverseRevival.cia
+            out3ds/MultiverseRevival.elf
+          retention-days: 14
+
+  wii:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    container: devkitpro/devkitppc:latest
+    steps:
+      - run: apt-get update -qq && apt-get install -y -qq git python3 python3-pil unzip curl
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Tools + Wii source
+        env: { WII_REF: '${{ inputs.wii_ref }}' }
+        run: |
+          cp -r tools/ci "$RUNNER_TEMP/ci"   # helper scripts from this run's own commit
+          ref="$WII_REF"
+          if [ -z "$ref" ] && [ ! -f tools/build_wii.py ]; then ref=claude/beta5-wii; fi
+          if [ -n "$ref" ]; then git checkout -q "origin/$ref" 2>/dev/null || git checkout -q "$ref"; fi
+          git log -1 --oneline
+          PM=$(command -v dkp-pacman || command -v pacman)
+          $PM -Sy --noconfirm --needed wii-dev wii-sdl2
+          sh "$RUNNER_TEMP/ci/devkitpro_shims.sh"
+          sh "$RUNNER_TEMP/ci/fetch_deps.sh" build/_deps
+      - name: Build boot.dol
+        env: { DEVKITPRO_WIN: /opt/devkitpro }
+        run: python3 tools/build_wii.py -j "$(nproc)" --play-folder /nonexistent
+      - uses: actions/upload-artifact@v4
+        with: { name: wii, path: build/wii/apps, retention-days: 14 }
+
+  wiiu:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    container: devkitpro/devkitppc:latest
+    steps:
+      - run: apt-get update -qq && apt-get install -y -qq git python3 unzip curl
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Tools
+        run: |
+          PM=$(command -v dkp-pacman || command -v pacman)
+          $PM -Sy --noconfirm --needed wiiu-dev wiiu-sdl2
+          sh tools/ci/devkitpro_shims.sh
+          sh tools/ci/fetch_deps.sh build/_deps
+      - name: Build wuhb
+        env: { DEVKITPRO_WIN: /opt/devkitpro }
+        run: python3 tools/build_wiiu.py
+      - uses: actions/upload-artifact@v4
+        with: { name: wiiu, path: build/wiiu/MultiverseRevival.wuhb, retention-days: 14 }
+
+  android:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    env: { CCACHE_DIR: '${{ github.workspace }}/.ccache', CCACHE_BASEDIR: '${{ github.workspace }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - run: sudo apt-get install -y -qq ninja-build ccache python3-pil
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .ccache
+            stage/cmake-arm64-v8a/_deps/*-src
+          key: android-${{ github.sha }}
+          restore-keys: android-
+      - name: libmain.so (arm64-v8a)
+        run: |
+          cmake -S . -B stage/cmake-arm64-v8a -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_UPDATES_DISCONNECTED=ON \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=21 -DANDROID_STL=c++_static \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build stage/cmake-arm64-v8a -j 4 --target MultiverseRevival
+          mkdir -p stage/jniLibs/arm64-v8a stage/assets
+          "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded \
+            -o stage/jniLibs/arm64-v8a/libmain.so stage/cmake-arm64-v8a/libmain.so
+      - name: Placeholder TV banner / icon (the real ones come from game art, on Anthony's PC)
+        run: |
+          python3 -c "from PIL import Image, ImageDraw; im = Image.new('RGBA', (320, 120)); ImageDraw.Draw(im).text((10, 50), 'Multiverse Revival', fill=(255, 255, 255, 255)); im.save('stage/logo.png')"
+          python3 -I tools/android_art.py --logo stage/logo.png --out stage/res
+      - name: APK (release key from secrets if set, else debug key)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          count=$(git rev-list --count HEAD); hash=$(git rev-parse --short HEAD)
+          args="-PmvrStage=$PWD/stage -PmvrVersionCode=$count"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/release.jks" \
+              "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > "$RUNNER_TEMP/keystore.properties"
+            args="$args -PmvrKeyProps=$RUNNER_TEMP/keystore.properties"
+          fi
+          cd platform/android
+          gradle --no-daemon -q assembleRelease $args "-PmvrVersionName=0.1.$count ($hash)"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/MultiverseRevival-nodata.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: |
+            MultiverseRevival-nodata.apk
+            stage/jniLibs
+          retention-days: 14

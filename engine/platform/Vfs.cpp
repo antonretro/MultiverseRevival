@@ -23,6 +23,9 @@
 #elif defined(__ANDROID__) || defined(__linux__) || defined(__APPLE__)
 #include <unistd.h>  // fsync (writeFileAtomic)
 #endif
+#ifdef __APPLE__
+#include <mach-o/dyld.h>  // _NSGetExecutablePath (exePath: macOS has no /proc/self/exe)
+#endif
 
 namespace fs = std::filesystem;
 
@@ -138,6 +141,14 @@ fs::path exePath() {
     wchar_t buf[MAX_PATH * 4];
     const DWORD n = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(std::size(buf)));
     return n ? fs::path(std::wstring(buf, n)) : fs::path();
+#elif defined(__APPLE__)
+    // The .app's Contents/MacOS/MultiverseRevival: the pak goes next to it (tools/package_from_ci.ps1).
+    char buf[4096];
+    uint32_t size = sizeof(buf);
+    if (_NSGetExecutablePath(buf, &size) != 0) return fs::path();
+    std::error_code ec;
+    const fs::path p = fs::canonical(fs::path(buf), ec);
+    return ec ? fs::path(buf) : p;
 #else
     std::error_code ec;
     return fs::read_symlink("/proc/self/exe", ec);
