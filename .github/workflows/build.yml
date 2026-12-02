@@ -105,7 +105,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
           "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
       - name: Build
-        run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check && ccache -s
+        run: cmake --build build -j 4 --target MultiverseRevival mvr_vfs_check -- -k 0 && ccache -s
       - name: Archive (unsigned; ad-hoc signed by the linker)
         run: |
           lipo -info build/MultiverseRevival.app/Contents/MacOS/MultiverseRevival
