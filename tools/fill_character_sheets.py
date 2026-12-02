@@ -93,6 +93,7 @@ def main():
     ap.add_argument('--data', action='append', required=True, help='a data folder with Resources/GameThemes (repeatable)')
     ap.add_argument('--packs', help='the Styles folder (packs, used as sources; their own gaps are filled too)')
     ap.add_argument('--log'); ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--direct-only', action='store_true', help='only rule 1 (same-game real art as it is); the rest is left to make_yellow_toad.py')
     a = ap.parse_args()
     st = {}
     for d in a.data:
@@ -120,6 +121,7 @@ def main():
             direct = DIRECT.get((tgt, ch))
             sd = src_dir(direct, ch) if direct else None
             mapped = False
+            if not sd and a.direct_only: continue
             if not sd:
                 sd = src_dir('Creepers_NSMBU', ch) if tgt in NSMB_FAMILY else src_dir('SMASSMB3', ch)
                 mapped = True
