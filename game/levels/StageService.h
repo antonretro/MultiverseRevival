@@ -95,6 +95,11 @@ public:
     virtual std::string takeListNotice() { return {}; }
     // A local picture file (PNG / JPEG) for the stage, or "" (none, or not loaded yet: the service may fetch it meanwhile).
     virtual std::string picturePath(const StageMeta& /*stage*/) { return {}; }
+    // True once after the service replaced its list in the background (a cached list refreshed): the hub asks fetchList again,
+    // which answers from memory.
+    virtual bool takeListUpdated() { return false; }
+    // A hint that the player is looking at this stage: fetch its level file in the background so Play starts at once.
+    virtual void prefetch(const StageMeta& /*stage*/) {}
 };
 
 // Sorting for the ONLINE tab: the original's ten sort options, five keys each ascending ("+") or descending ("-").

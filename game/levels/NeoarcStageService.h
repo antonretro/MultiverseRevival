@@ -4,6 +4,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <set>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -50,6 +51,10 @@ public:
     std::string takeListNotice() override;
     // The level's picture as a local file once it is cached; "" until then (the first call queues it when pictures are on).
     std::string picturePath(const StageMeta& stage) override;
+    bool takeListUpdated() override { return listUpdated_.exchange(false); }
+    void prefetch(const StageMeta& stage) override;
+    static constexpr int kCacheFreshSeconds = 600;  // ours: a saved list younger than this is used without asking the server
+    static constexpr int kThumbW = 256, kThumbH = 144;  // ours: pictures are shrunk to this on the worker thread
     void setPicturesEnabled(bool on) { pictures_ = on; }
     bool picturesEnabled() const { return pictures_; }
 
@@ -72,6 +77,10 @@ private:
     bool loadList(std::vector<Entry>& out, std::string& error, bool& fromCache);
     bool entryFor(const std::string& id, Entry& out);
     void pictureWorker();
+    void setList(std::vector<Entry> list);           // caller holds mu_
+    std::string thumbPath(const std::string& id) const;
+    std::string levelCachePath(const std::string& id) const;
+    bool makeThumb(const std::string& bytes, const std::string& thumb);  // decode + shrink + save (worker thread)
 
     std::string base_, cacheDir_;
     Fetch fetch_;
@@ -82,9 +91,18 @@ private:
     std::map<std::string, size_t> byId_;  // thread_id -> index into list_
     int64_t fetchedAt_ = 0;               // steady seconds of the last network fetch (0 = never)
     std::string notice_;                  // for the hub's toast once ("Offline: showing the saved list")
-    // Pictures: one worker, one request at a time.
-    std::deque<std::pair<std::string, std::string>> queue_;  // (url, file)
-    std::map<std::string, bool> asked_;                      // file -> queued or failed (asked once per session)
+    // One worker, one request at a time, in this order: the list refresh, level prefetches, pictures.
+    struct PicJob { std::string id, url, big, thumb; };      // url "" = shrink the picture already saved at `big`
+    std::deque<PicJob> queue_;
+    std::map<std::string, bool> asked_;                      // id -> queued or failed (asked once per session)
+    std::set<std::string> ready_;                            // ids whose small picture is on disk (no disk check per frame)
+    struct LevelJob { std::string id, url, file; };
+    std::deque<LevelJob> levelQueue_;
+    std::set<std::string> levelAsked_;
+    bool wantRefresh_ = false, refreshing_ = false;          // a cached list is being refreshed from the server
+    bool reload_ = false;                                    // forgetList(): the next fetchList asks the server
+    bool savedFresh_ = false;                                // the list came from a saved list younger than kCacheFreshSeconds
+    std::atomic<bool> listUpdated_{false};
     std::condition_variable cv_;
     bool stop_ = false;
     std::thread worker_;
