@@ -2839,7 +2839,9 @@ void LevelsHub::drawButtonList(SDL_Renderer* r, FRect area, float btnH) {
         if (danger) {
             const float hv = anim::fade(anim::id("lv.pb", static_cast<uint32_t>(i) + 100), h ? 1.0f : 0.0f, anim::tHover);
             const FRect b = rc.scaled(pr ? 0.96f : 1.0f);
-            kit::roundFill(r, b, kit::rSmall, kit::mix(kit::withAlpha(L.danger, 0.8f), L.danger, hv));
+            // The skin's button shape (pill), as every kit::button beside it and the focus ring (Anthony, ship 67: "why is the
+            // delete a square button?" - it was the small card radius).
+            kit::roundFill(r, b, kit::pressR(b), kit::mix(kit::withAlpha(L.danger, 0.8f), L.danger, hv));
             const float tw = kit::textW(shown, kSmall + 0.3f, kit::Weight::Bold) + (ic != Icon::None ? 9.0f : 0.0f);
             float x = b.cx() - tw / 2;
             if (ic != Icon::None) { kit::icon(r, ic, x + 3.5f, b.cy(), 6.5f, kit::argb(0xFFFFFF)); x += 9; }

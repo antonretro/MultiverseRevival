@@ -412,6 +412,11 @@ void setArea(Area a) {
     g.started = true;
     g.style += '\x01';  // force setStyle to rebuild with the new area
     setStyle(style, g.tint, g.accentChoice);
+    // A new area is a new screen: its colours from its first frame, no fade from the last area's (Anthony, ship 67: "it
+    // goes from red to like blue, and I can see it change when I go into the menu"). Style / tint changes still ease.
+    g.from = g.to;
+    g.cur = g.to;
+    g.fadeStart = -10;
 }
 
 void setStyle(std::string_view style, uint32_t tintRgb, int accentChoice) {

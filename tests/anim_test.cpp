@@ -314,6 +314,16 @@ int main() {
         const auto green = [](kit::Argb c) { return static_cast<int>((c >> 8) & 0xFF) - static_cast<int>((c >> 16) & 0xFF); };
         CHECK(kit::area() == kit::Area::Adventure, "setArea remembers the area");
         CHECK(green(levels) > 40 && green(adventure) < -40, "Levels' accent is green, Adventure's is red");
+        // With motion on, entering an area shows its accent on the very first frame (Anthony, ship 67: red -> blue fade).
+        anim::setReduceMotion(false);
+        kit::setArea(kit::Area::Adventure);
+        (void)kit::look();
+        kit::setArea(kit::Area::Levels);
+        CHECK(kit::look().accent == levels,
+              "Entering an area: its accent from the first frame (no fade from the last area's)");
+        kit::setArea(kit::Area::Options);
+        kit::setArea(kit::Area::Adventure);
+        CHECK(kit::look().accent == adventure, "Two area changes in one frame still land on the last area's accent at once");
         kit::setArea(kit::Area::None);
         anim::setReduceMotion(false);
     }
