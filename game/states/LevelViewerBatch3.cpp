@@ -191,9 +191,13 @@ bool LevelViewer::isBatch3Object(const std::string& group, int type) {
 
 void LevelViewer::spawnBatch3() {
     b3_.reset();
+    // Level keys are numbers or booleans (the shipped maps store Ignited / Winged / IsAnger / CanFire / CanThrowHammer / PowerUp
+    // as true / false): a boolean reads as 1 / 0. It used to read only numbers, so every boolean key fell back to its default.
     auto num = [](const nlohmann::json& o, const char* key, int def) {
         auto f = o.find(key);
-        return f != o.end() && f->is_number() ? static_cast<int>(f->get<double>()) : def;
+        if (f == o.end()) return def;
+        if (f->is_boolean()) return f->get<bool>() ? 1 : 0;
+        return f->is_number() ? static_cast<int>(f->get<double>()) : def;
     };
     auto str = [](const nlohmann::json& o, const char* key, const char* def) {
         auto f = o.find(key);
