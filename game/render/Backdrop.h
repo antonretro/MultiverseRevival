@@ -30,8 +30,9 @@ public:
     void load(const nlohmann::json& defs, const ResolvedTheme& theme, int widthTiles, int heightTiles,
               const TileFn& tileAt, const SheetFn& sheet, const ImageFn& imageExists = {}, const LayerFn& layer = {});
     // camX / camY: the drawn camera (whole pixels when pixel-perfect, the exact float camera when free).
-    void drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick) const;
-    void drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const;
+    // tint: 0xRRGGBB colour modulation of the pictures (Environment 3 / 4 / 5 darken the backdrop this way); white = none.
+    void drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick, uint32_t tint = 0xFFFFFF) const;
+    void drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick, uint32_t tint = 0xFFFFFF) const;
 
     // FixedTo enum strings from the exe (PTR_00c9ce54).
     enum FixedTo { TopAndBottom = 0, Bottom = 1, BottomRepeat = 2, Slide2019 = 100 };  // Slide2019: ours, see .cpp
