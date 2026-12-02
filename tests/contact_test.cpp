@@ -430,6 +430,67 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(v.batch3().yoshis.size() == yoshis0 + 1, "Yoshi egg: hatches into a Yoshi");
         }
 
+        // 13. Carrying (card CarryObject 0x1): Run + touch picks a shell up (FUN_004cc650 [C]); letting go of Run kicks it at 3.3,
+        // Up throws it up (vy -8.0), Down puts it down; a held shell knocks out an enemy; with the card off a touch just kicks.
+        {
+            PlayerInput runRight;
+            runRight.run = runRight.right = true;
+            auto setup = [&](const char* name, bool goomba, bool cardOff) {
+                v.newLevel(name);
+                put(v, "Enemy", {{"Type", 3002}, {"X", 120.0}, {"Y", 208.0}});
+                if (goomba) put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
+                if (cardOff) v.levelData()["AbilityFlag"] = 0;
+                v.startPlaytest(60, 208);
+                v.applyAbilities();
+                v.testMakeShell(0);
+                v.setTestInput(runRight);
+                for (int i = 0; i < 90 && v.heldEnemy() < 0 && v.enemies()[0].state() == Enemy::State::Shell; ++i) v.tick();
+                return v.heldEnemy() >= 0;
+            };
+            CHECK(setup("carry kick", false, false), "carry: Run + touching a resting shell picks it up");
+            for (int i = 0; i < 6; ++i) v.tick();
+            CHECK(v.heldEnemy() == 0 && v.enemies()[0].held() && std::fabs(v.enemies()[0].x() - v.playerX()) < 20, "carry: the shell stays in his hands");
+            shot(r, target, v, shots, "carry_hold");
+            v.setTestInput({});
+            v.tick();
+            CHECK(v.heldEnemy() < 0 && v.enemies()[0].state() == Enemy::State::ShellSliding && std::fabs(v.enemies()[0].vx() - 3.3f) < 0.01f,
+                  "carry: letting go of Run kicks it forward at 3.3 (message 0x37 [C])");
+            for (int i = 0; i < 3; ++i) v.tick();
+            shot(r, target, v, shots, "carry_kick");
+
+            setup("carry up", false, false);
+            PlayerInput up;
+            up.up = true;
+            v.setTestInput(up);
+            const float y0 = v.enemies()[0].y();
+            v.tick();
+            for (int i = 0; i < 4; ++i) v.tick();
+            CHECK(v.heldEnemy() < 0 && v.enemies()[0].y() < y0 - 15, "carry: Up + let go throws it up (vy -8.0, message 0x6b [C])");
+
+            setup("carry place", false, false);
+            PlayerInput down;
+            down.down = true;
+            v.setTestInput(down);
+            v.tick();
+            v.tick();
+            CHECK(v.heldEnemy() < 0 && v.enemies()[0].state() == Enemy::State::Shell && v.enemies()[0].vx() == 0.0f,
+                  "carry: Down + let go puts it down (message 0x6a [C])");
+            v.setTestInput({});
+
+            setup("carry kill", true, false);
+            bool killed = false;
+            for (int i = 0; i < 240 && !killed; ++i) {
+                v.tick();
+                killed = knocked(enemyOfType(v, 3001));
+            }
+            v.setTestInput({});
+            CHECK(killed && knocked(&v.enemies()[0]) && v.heldEnemy() < 0, "carry: a held shell knocks out a Goomba and breaks (SMW rule [guess])");
+
+            CHECK(!setup("carry off", false, true) && v.enemies()[0].state() == Enemy::State::ShellSliding,
+                  "carry: with the card off the touch kicks the shell, no pickup");
+            v.setTestInput({});
+        }
+
         // 12. Goomba Shoe level keys (GoombaShoe::vfunction2 [C]): ShoeType / Winged / PowerUp reach the shoe; the PowerUp shoe leaps on Run.
         {
             v.newLevel("shoe keys");
@@ -441,14 +502,14 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             for (int i = 0; i < 60 && v.batch3().shoeRider < 0; ++i) v.tick();
             CHECK(v.batch3().shoeRider == 0, "shoe: Mario dropping on it gets in");
             for (int i = 0; i < 20; ++i) v.tick();
-            PlayerInput run;
-            run.run = true;
-            v.setTestInput(run);
+            PlayerInput down;
+            down.down = true;
+            v.setTestInput(down);
             v.tick();
             v.setTestInput({});
             bool rose = false;
             for (int i = 0; i < 6; ++i) { v.tick(); rose |= v.playerY() < 208 - 4; }
-            CHECK(rose, "shoe: the PowerUp shoe leaps up on Run (vy -3.0, state 0xe [C])");
+            CHECK(rose, "shoe: the PowerUp shoe leaps up on Down (vy -3.0, state 0xe [C])");
         }
 
         // 11. Stage EntranceType (GameStateStageIntro::vfunction16 [C]): 1 = the CommonEntrance walk-in, 2 = out of pipe exit 0.

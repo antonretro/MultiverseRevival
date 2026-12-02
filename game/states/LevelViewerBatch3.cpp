@@ -606,8 +606,8 @@ void LevelViewer::updateVehicles() {
                 gs.dismount();
                 player_.push(player_.vx(), -4.5f);  // hop off [guess]
                 b3_.shoeRider = -1;
-            } else if (gs.powerUp() && runEdge && !input_.down) {
-                player_.push(0.0f, GoombaShoe::kPowerLeapVy);  // PowerUp shoe: Run leaps straight up (state 0xe; no SE there) [C numbers]
+            } else if (gs.powerUp() && downEdge && !input_.run) {
+                player_.push(0.0f, GoombaShoe::kPowerLeapVy);  // PowerUp shoe: Down leaps straight up (state 0xe; no SE there) [C numbers]
             } else if (const float fv = gs.flutter(player_.vy(), player_.onGround(), input_.jump); fv != player_.vy()) {
                 player_.push(player_.vx(), fv);  // Winged shoe: Jump held slows the fall (state 0x46) [C numbers]
             } else if (gs.hopDue(player_.onGround())) {

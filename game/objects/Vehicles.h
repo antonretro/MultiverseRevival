@@ -193,8 +193,9 @@ public:
     // Ridden tick, GoombaShoe::vfunction60 (GoombaShoe.c:945-962) [C]:
     //   Winged:  falling at vy >= 1.5 (DAT_00790e8c) with Jump held (key 4) -> state 0x46, whose entry sets vy = 1.0
     //            (DAT_00785d2c, GoombaShoe.c:804): held Jump turns the fall into a slow flutter [C numbers, meaning I].
-    //   PowerUp: Run pressed (key 3) -> state 0xe, entry vx = 0, vy = -3.0 (DAT_007917dc, GoombaShoe.c:800) [C numbers];
-    //            a straight-up leap [I]. Key 4 = Jump and key 3 = Run are [I] (ControllableObject: key 4 held sets the jump rise).
+    //   PowerUp: Down pressed (key 3) -> state 0xe, entry vx = 0, vy = -3.0 (DAT_007917dc, GoombaShoe.c:800) [C numbers];
+    //            a straight-up leap [I]. Keys: 0 / 1 left / right (AutoWalk), 4 Jump (NoJump), 5 Run (AutoAccel) [C]; so 2 / 3 =
+    //            Up / Down [I]. Run + Down still gets out of the shoe (ours).
     static constexpr float kFlutterFrom = 1.5f, kFlutterVy = 1.0f;
     static constexpr float kPowerLeapVy = -3.0f;
 

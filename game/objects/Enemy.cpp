@@ -178,7 +178,33 @@ void Enemy::kick(float marioX) {
     kickGrace_ = kKickGraceTicks;
 }
 
+void Enemy::releaseKick(bool right) {
+    held_ = false;
+    state_ = State::ShellSliding;
+    vx_ = right ? kShellSpeed : -kShellSpeed;  // 3.3 (DAT_007a22f0) [C]
+    vy_ = -2.0f;                               // DAT_00790eb4 [C]
+    kickGrace_ = 16;                           // the carrier's no-touch window +0xc = 0x10 [C value, role I]
+}
+
+void Enemy::releaseUp(bool right) {
+    held_ = false;
+    state_ = State::Shell;
+    vx_ = right ? 1.0f : -1.0f;  // DAT_00785d2c / DAT_00790eb0 [C]
+    vy_ = -8.0f;                 // DAT_007a2304 [C]
+    shellAge_ = kCarryAfterStomp;  // can be caught again (ours)
+}
+
+void Enemy::releasePlace(float x, float feetY) {
+    held_ = false;
+    state_ = State::Shell;
+    x_ = x;
+    y_ = feetY;
+    vx_ = vy_ = 0;
+    shellAge_ = kCarryAfterStomp;
+}
+
 void Enemy::knockAway(float fromX) {
+    held_ = false;
     state_ = State::KnockedAway;
     y_ += sink_;
     sink_ = 0;
@@ -193,6 +219,8 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
         --frozenTicks_; // Thaw resumes the original state (including resting/sliding shells).
         return;
     }
+    if (held_) return;  // carried: the viewer places it every tick
+    shellAge_ = state_ == State::Shell ? shellAge_ + 1 : 0;
     if (vx_ != 0) faceLeft_ = vx_ < 0;
     if (kickGrace_ > 0) --kickGrace_;
 
@@ -242,6 +270,7 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
     vy_ = std::min(vy_ + stageGravity, kMaxFall);
     moveX(c);
     moveY(c);
+    if (state_ == State::Shell && onGround_) vx_ = 0;  // a shell thrown up stops where it lands (ours)
     if (y_ > levelBottom_ + 64) state_ = State::Gone;
 }
 
