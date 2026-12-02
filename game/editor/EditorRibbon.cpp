@@ -117,8 +117,7 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
         out.push_back({"File", {big("new", "New"), big("open", "Open"), big("save", "Save"), small("saveas", "Save as..."),
                                 small("import", "Import..."), small("export", "Export...")}});
         out.push_back({"Edit", {big("undo", "Undo"), big("redo", "Redo"), small("manage", "Pixel art"),
-                                small("manage#2", "Enemy templates"), small("customblocks", "Custom blocks"),
-                                small("theme", "Game themes")}});
+                                small("manage#2", "Enemy templates"), small("customblocks", "Custom blocks")}});
         out.push_back({"Play test", {big("test", "Start test"), small("fromcursor", "From cursor"),
                                      small("teststart", "From StartPoint"), small("ingame", "In game")}});
         out.push_back({"Options", {small("inputs", "Show inputs"), small("trail", "Show trail"), small("boundary", "Show boundary"),
@@ -135,8 +134,10 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
         out.push_back({"Stage size", {small("pagew+", "Wider"), small("pagew-", "Narrower"), small("pageh+", "Taller"),
                                       small("pageh-", "Shorter")}});
     } else if (tab == 2) {  // View (ours, modern layout; the classic layout's tab 2 is its Themes strip)
+        // Game themes lives here (it was Home > Edit): Custom blocks took its place so Home fits at 1280x720 (ship 61).
         out.push_back({"View", {small("zoomin", "Zoom in"), small("zoomout", "Zoom out"), small("zoom100", "Zoom 100%"),
-                                small("grid", "Grid"), small("objects", "Object list"), small("keys", "Shortcuts")}});
+                                small("grid", "Grid"), small("objects", "Object list"), small("keys", "Shortcuts"),
+                                small("theme", "Game themes")}});
         out.push_back({"UI size", {small("uismall", "Small"), small("uimed", "Medium"), small("uilarge", "Large")}});
         out.push_back({"Etc", {big("about", "About")}});
     } else if (tab >= 3) {  // a palette tab: its panels, the style's sprites
