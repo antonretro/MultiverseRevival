@@ -164,6 +164,7 @@ public:
 class Profile : public AppScreen {
 public:
     using AppScreen::AppScreen;
+    bool pad(const PadEvent& p) override;  // LT / RT page the Stats tab's list
     bool event(SDL_Event& e) override;
     void update(const UiInput& in) override;
     void music() override;

@@ -2,6 +2,7 @@
 // D1b: was the `Profile` code of app/main.cpp (tick, frame, event loop). The screen itself is game/states/ProfileHub.
 #include "engine/assets/StyleCatalog.h"
 #include "game/screens/AppContext.h"
+#include "engine/platform/GamePad.h"
 #include "game/screens/Screens.h"
 #include "game/profile/Shop.h"
 
@@ -17,6 +18,13 @@ bool Profile::event(SDL_Event& e) {
         a.profileScreen.pointer(p.mx + mvr::screenLayout().menuX, p.my + mvr::screenLayout().menuY, e.type == SDL_MOUSEBUTTONDOWN, e.type == SDL_MOUSEBUTTONUP);
         return true;
     }
+    return false;
+}
+
+bool Profile::pad(const PadEvent& p) {
+    if (!p.down || a.profileScreen.tab() != mvr::ProfileHub::kStats) return false;
+    if (p.button == PadButton::LeftTrigger) { a.statsScreen.key(SDLK_PAGEUP); return true; }
+    if (p.button == PadButton::RightTrigger) { a.statsScreen.key(SDLK_PAGEDOWN); return true; }
     return false;
 }
 

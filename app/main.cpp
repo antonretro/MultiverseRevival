@@ -83,7 +83,13 @@ int main(int argc, char** argv) {
     const std::vector<std::string>& dataDirs = args.dataDirs;
 
     mvr::Window window;
-    if (!window.open("Multiverse Revival", 3, /*vsync=*/true)) return 1;
+    // --pad-script (tests): never on anyone's screen. A window that is never shown, software drawing (the shots read it
+    // back), no vsync; tools/padwalk.ps1 also starts the game on a never-shown desktop.
+    if (!args.padScript.empty()) {
+        mvr::Window::startHidden = true;
+        SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    }
+    if (!window.open("Multiverse Revival", 3, /*vsync=*/args.padScript.empty())) return 1;
     IMG_Init(IMG_INIT_PNG);
 #ifdef __WII__
     mvr::wii::mark("window open");

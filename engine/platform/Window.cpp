@@ -34,14 +34,16 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
 #else
     window_ = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                kVirtualWidth * scale, kVirtualHeight * scale,
-                               SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+                               (startHidden ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN) | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
 #endif
     if (!window_) {
         SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
         return false;
     }
-    SDL_ShowWindow(window_);
-    SDL_RaiseWindow(window_);
+    if (!startHidden) {  // tests (--pad-script) never show or raise a window
+        SDL_ShowWindow(window_);
+        SDL_RaiseWindow(window_);
+    }
     Uint32 flags = SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE | (vsync ? SDL_RENDERER_PRESENTVSYNC : 0);
 #if defined(__WIIU__) || defined(__WII__)
     mvr::screenLayout().tvSafe = true;  // the TV picture: keep the HUD inside the overscan margin

@@ -24,7 +24,8 @@ const char* PadScript::screenName(ScreenId s) {
     static const char* const kNames[kScreenCount] = {
         "Title", "StageSelect", "Levels", "Options", "Controls", "Credits", "Intro", "Play", "Pause", "Confirm", "Result", "Editor",
         "StagePack", "Challenge", "Planet", "Summary", "Profile", "Avatar", "Adventure", "Worlds", "Changelog", "Ask", "Update", "Map",
-        "PickIcon", "Name", "Server", "Music", "Social", "Mail", "Help", "Gallery", "Shop", "MyLevels"};
+        "PickIcon", "Name", "Server", "Music", "Social", "Mail", "Help", "Gallery", "Shop", "MyLevels", "StageClear"};
+    static_assert(static_cast<int>(ScreenId::StageClear) == kScreenCount - 1, "a new ScreenId needs its name here");
     const int i = static_cast<int>(s);
     return i >= 0 && i < kScreenCount ? kNames[i] : "?";
 }

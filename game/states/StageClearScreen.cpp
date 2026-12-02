@@ -162,9 +162,8 @@ void StageClearScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     } else {
         kit::textMid(r, Prompt::fmt("{OK}  show all"), card.cx(), y, bh, pane::kSmall, L.textDim, kit::Align::Center, kit::Weight::Bold);
     }
-    if (!pixel)
-        kit::textMid(r, Prompt::fmt("{MOVE}  choose      {OK}  select      {BACK}  back"), card.cx(), card.b() - 11, 9, pane::kSmall, L.textDim,
-                     kit::Align::Center, kit::Weight::Bold);
+    kit::textMid(r, Prompt::fmt(pixel ? "{OK} select  {BACK} back" : "{MOVE}  choose      {OK}  select      {BACK}  back"), card.cx(), card.b() - 11, 9,
+                 pane::kSmall, L.textDim, kit::Align::Center, kit::Weight::Bold);  // the pixel canvas too (pad parity)
     kit::end(r);
 }
 

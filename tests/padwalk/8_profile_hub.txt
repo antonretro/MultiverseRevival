@@ -1,0 +1,46 @@
+# Walk 8: the title's player card -> Profile hub: tabs Profile / Stats / Items (LB / RB), the Stats list paged with LT / RT,
+# Items -> Open Shop -> back to the hub; B -> title.
+until Title 600
+wait 60
+press A
+wait 120
+press Up
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press Left
+press A
+until Profile 120
+wait 30
+shot profile_tab
+press RB
+wait 20
+expect Profile
+press Down
+press Down
+press RT
+wait 10
+press RT
+wait 10
+press LT
+wait 10
+shot stats_tab
+press RB
+wait 20
+shot items_tab
+press Down
+wait 10
+press A
+until Shop 120
+wait 30
+shot shop
+press B
+until Profile 120
+wait 30
+press B
+until Title 120

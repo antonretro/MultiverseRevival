@@ -1716,6 +1716,13 @@ bool LevelsHub::padButton(int button) {
         case PadButton::Y: openFilter(); return true;
         case PadButton::LeftTrigger: zone_ = Zone::List; moveFocus(-std::max(1, visRows_) * cols_); return true;   // a page up
         case PadButton::RightTrigger: zone_ = Zone::List; moveFocus(std::max(1, visRows_) * cols_); return true;   // a page down
+        case PadButton::Back:  // reload the Online list (F5)
+            if (tab_ != Tab::Online) return false;
+            if (const auto svc = listService()) svc->forgetList();
+            ensureOnline(true);
+            applyFilter();
+            sound_ = MenuSound::Confirm;
+            return true;
         default: return false;
     }
 }
@@ -2715,7 +2722,8 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
         kit::textMid(r, kit::fit((pos.empty() ? std::string() : pos + "   ") + summary(), kSmall, maxW, kit::Weight::Bold), left, fcy - lh, lh, kSmall, L.textSoft, kit::Align::Left, kit::Weight::Bold);
         std::string hint = PadPrompts::active  // device-aware glyphs (pad parity 3/6)
                                ? Prompt::label(Prompt::Confirm) + " open   " + Prompt::label(Prompt::Alt) + " search   " + Prompt::label(Prompt::Alt2) +
-                                     " filter   " + Prompt::tabs() + " tabs   " + Prompt::label(Prompt::Back) + " back"
+                                     " filter   " + (tab_ == Tab::Online ? std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + " reload   " : std::string()) +
+                                     Prompt::tabs() + " tabs   " + Prompt::label(Prompt::Back) + " back"
                                : std::string("Enter open   / search   F3 filter   Q/E tabs   Esc back");
         if (tab_ == Tab::Online && !PadPrompts::active) hint = "Enter open   / search   F3 filter   F5 reload   Q/E tabs";
         if (!compact_) kit::textMid(r, kit::fit(hint, 3.8f, maxW, kit::Weight::Bold), left, fcy, lh, 3.8f, L.textDim, kit::Align::Left, kit::Weight::Bold);

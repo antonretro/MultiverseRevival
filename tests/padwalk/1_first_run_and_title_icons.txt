@@ -96,8 +96,13 @@ press Down
 press LB
 press Y
 wait 30
+log the search box on the on-screen keyboard: Back cancels it; B leaves the search box, B leaves Options
+expect Keyboard
+press Back
+wait 20
+expect Options
 press B
-press B
+wait 20
 press B
 until Title 120
 wait 30

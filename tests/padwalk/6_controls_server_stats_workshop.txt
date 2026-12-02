@@ -1,5 +1,5 @@
 # Walk 6: Options -> Controls (rebind Jump on the pad tab, then back to A); Options -> Server -> custom address on the
-# on-screen keyboard; Options -> Updates; title X -> Stats; title Back -> Workshop.
+# on-screen keyboard; Options -> Updates; title X -> Profile hub (Stats tab) and its tabs; title Back -> Workshop.
 until Title 600
 wait 60
 press A
@@ -98,14 +98,27 @@ wait 30
 press B
 until Title 200
 wait 90
-log --- title X: Stats overlay
+log --- title X: the Profile hub on its Stats tab; LB / RB through Profile / Stats / Items; B back
 press X
-until Stats 60
+until Profile 60
 wait 30
 shot stats
-press Right
 press Down
+press Down
+press RB
+wait 20
+shot profile_items
+press RB
+wait 20
+press LB
+wait 10
+press LB
+wait 10
+press LB
+wait 20
+shot profile_tab
 press B
+until Title 120
 wait 30
 expect Title
 log --- title Back: no workshop (a dev tool now: F6 only, never on the pad)

@@ -1,4 +1,5 @@
 #include "game/states/ProfileHub.h"
+#include "engine/platform/GamePad.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -407,6 +408,12 @@ void ProfileHub::draw(SDL_Renderer* r, const UiSkin& skin) {
     const FRect track{kM, 38 + kGap, std::min(cv.w - 2 * kM, kit::tabsWidth(items, kBody, iconsOnly) + 6), 17};
     tabRects_.clear();
     kit::tabs(r, anim::id("profile.tabs"), track, items, tab_, -1, &tabRects_, kBody, iconsOnly, group_ == kGroupTabs);
+    {  // what the keys / buttons do (pad parity): tabs, choose, back; the Stats list pages with LT / RT
+        const std::string hint = tab_ == kStats ? Prompt::fmt("{TABS} tabs   {MOVE} scroll   {LT:PgUp} / {RT:PgDn} page   {BACK} back")
+                                                : Prompt::fmt("{TABS} tabs   {MOVE} choose   {OK} select   {BACK} back");
+        const float hx0 = track.r() + 8, hw = cv.w - kM - hx0;
+        if (hw > 40) kit::textMid(r, kit::fit(hint, kSmall, hw, kit::Weight::Bold), cv.w - kM, track.y, track.h, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
+    }
     content_ = {kM, track.b() + kGap, cv.w - 2 * kM, cv.h - kM - track.b() - kGap};
     rowRects_.clear();
     shop_ = {};

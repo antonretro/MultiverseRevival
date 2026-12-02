@@ -292,8 +292,8 @@ void MyLevelsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
     // --- footer: what to do, or the last result ---
     const std::string foot = !status_.empty() ? status_
-                             : focus_ == 0     ? "Confirm: new level    I: import from an older version    Back: title"
-                                               : "Confirm: Edit / Play / Duplicate / Rename / Delete    Back: title";
+                             : focus_ == 0     ? Prompt::fmt("{OK}: new level    {Y:I}: import from an older version    {BACK}: title")
+                                               : Prompt::fmt("{OK}: Edit / Play / Duplicate / Rename / Delete    {BACK}: title");
     kit::textMid(r, kit::fit(foot, pane::kSmall, f.foot.w - 16), f.foot.x + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim);
 
     chrome_.finish(r, f);

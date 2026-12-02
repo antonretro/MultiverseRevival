@@ -526,7 +526,7 @@ void StatsScreen::render(SDL_Renderer* r, const UiSkin& skin, Layout want) {
         kit::fill(r, {0, bar.y, cv.w, 0.4f}, L.border);
         back_ = kit::backRect();
         kit::backButton(r, {back_.contains(px_, py_), down_ && back_.contains(px_, py_), false, false});
-        const std::string hint = rowMode_ ? std::string("Drag or arrows, tap a row for details")
+        const std::string hint = rowMode_ ? Prompt::pick("Drag or arrows, tap a row for details", "{MOVE} choose   {OK} details   {BACK} back")
                                           : (cv.pixel ? Prompt::move() + " choose, " + Prompt::label(Prompt::Back) + " back" : std::string("Counted from your play: saved in your save file"));
         if (cv.w >= 200) kit::textMid(r, hint, cv.w - m - sr, bar.y, 22, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     }
