@@ -2470,6 +2470,10 @@ void LevelViewer::followCamera(bool snap) {
         c.lookDir = revival_.lookDir;
         c.anchorY = revival_.anchorY;
         c.lead = revival_.lead;
+        {  // SMB3 family: Mario 3's vertical scroll (StageCamera::smb3Vertical); other styles keep following each landing height
+            const std::string& st = styleName();
+            c.smb3Vertical = st == "SMB3" || st == "SMB3E" || st == "SMB3v3" || st == "SMA4";
+        }
         if (snap) c.startRevival(player_.x(), player_.y(), player_.facing());
         else c.followRevival(player_.x(), player_.y(), player_.vx(), player_.onGround(), legacyFallCamera_ ? 0.0f : player_.vy());
         revival_ = c;

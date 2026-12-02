@@ -230,6 +230,34 @@ int main(int argc, char** argv) {
                 lo = std::min(lo, j.y); hi = std::max(hi, j.y);
             }
             CHECK(hi - lo < 1.0, "Revival: a jump on flat ground does not bob the view");
+            // SMB3 family (smb3Vertical): standing on a step 3 tiles higher keeps the view; climbing above the band's top
+            // scrolls up; coming back down to the ground brings it back.
+            {
+                StageCamera s;
+                s.levelW = 256 * 16;
+                s.levelH = 1600;
+                s.smb3Vertical = true;
+                s.startRevival(1000, 800, 1);
+                const double base = s.y;
+                for (int i = 0; i < 120; ++i) s.followRevival(1000, 800 - 48, 0, true, 0);  // a step 3 tiles up
+                CHECK(std::fabs(s.y - base) < 0.5, "SMB3 camera: landing on a step inside the band does not move the view");
+                StageCamera r = s;  // the other styles follow it
+                r.smb3Vertical = false;
+                for (int i = 0; i < 120; ++i) r.followRevival(1000, 800 - 48, 0, true, 0);
+                CHECK(r.y < base - 40, "other styles: the view follows the landing height");
+                for (int i = 0; i < 120; ++i) s.followRevival(1000, 800 - 160, 0, true, 0);  // 10 tiles up: above the band's top
+                const double high = s.y;
+                CHECK(high < base - 100, "SMB3 camera: climbing above the threshold scrolls up");
+                double maxStep = 0;
+                double prev = s.y;
+                for (int i = 0; i < 200; ++i) {
+                    s.followRevival(1000, 800, 0, true, 0);  // back on the ground
+                    maxStep = std::max(maxStep, std::fabs(s.y - prev));
+                    prev = s.y;
+                }
+                CHECK(std::fabs(s.y - base) < 1.0, "SMB3 camera: landing back on the ground returns the view");
+                CHECK(maxStep <= 2 * StageCamera::kDownMax + 0.01, "SMB3 camera: it eases back (no snap)");
+            }
         }
         {
             StageCamera c;  // look-ahead: Mario behind the middle in his walk direction
