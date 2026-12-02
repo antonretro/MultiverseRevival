@@ -575,8 +575,8 @@ public:
     void load(const std::string& spriteDir, const std::string& character = "MarioSmall");
     // creator: the level's author, drawn under the title. infiniteLives: draw an infinity mark instead of the number.
     void open(std::string worldName, int lives, bool infiniteLives = false, std::string creator = {}, std::string character = "Mario");
-    // 1.0 (ours, D4 stage intro): Left / Right pick the character (the row of four, a red arrow over the chosen one), Confirm
-    // starts the stage at once. The original card cannot be skipped; its 150-frame hold stays when nothing is pressed.
+    // 1.0 (ours, D4 stage intro): Left / Right pick the character (the row of four, a red arrow over the chosen one). Confirm does
+    // NOT skip: the original card cannot be skipped [C], it always holds 150 frames.
     Action update(const UiInput& in);
     // The character picked since the last call ("" when none): the caller sets the player's character to it.
     std::string takeCharacterChange() { std::string c = std::move(chosen_); chosen_.clear(); return c; }

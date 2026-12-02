@@ -1273,7 +1273,6 @@ StageIntroCard::Action StageIntroCard::update(const UiInput& in) {
             sound_ = "MenuTok";
         }
     }
-    if (in.confirm) frame_ = kHoldFrames;  // start now (ours)
     if (frame_ < kHoldFrames) ++frame_;
     // A card clicking into place makes a small click (ours; the motion is abilities::cardInsertAnim).
     for (const CardPos& c : cardLayout(abilities_, kW, kH))
