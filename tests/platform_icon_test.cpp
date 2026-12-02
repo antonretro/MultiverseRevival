@@ -29,7 +29,9 @@
 #include <vector>
 #include "engine/assets/Codec.h"
 #include "engine/assets/GroundAutoTile.h"
+#include "engine/audio/Audio.h"
 #include "engine/platform/Vfs.h"
+#include "engine/render/TexturePrefetch.h"
 #include "game/states/LevelViewer.h"
 
 namespace fs = std::filesystem;
@@ -696,6 +698,11 @@ int main(int argc, char** argv) {
     std::printf("\n%d checked, %d failed, %d skipped\n", checked, failed, skipped);
     exitCode = failed ? 1 : 0;
     }
+    // The playtests start music (a MIDI render thread) and sound decodes (worker threads) in the Audio singleton; left to
+    // static destruction they were torn down after SDL_Quit while still running: the flaky access violation (exit
+    // -1073741819) in ship 65. Stopped here, before SDL goes, like app/main.cpp and theme_apply_perf_test.
+    Audio::get().shutdown();
+    prefetch::shutdown();
     SDL_DestroyTexture(target);
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
