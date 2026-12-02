@@ -187,7 +187,7 @@ FOG = (250.0, 420.0, 0.55)                      # palette: 180..550 / 0.85; the 
 
 def render(course_main: Path, cam, size, fov_v_deg, haze=(190, 228, 248), haze_dist=None,
            sky=SKY, ss=2, light=DV_LIGHT, exposure=1.15, yc=0.5, extra=(), saturation=1.4, zband=None, focal=None,
-           transparent=False, zref=None, env=None):
+           transparent=False, zref=None, env=None, mag=1.0):
     """zband = (zmin, zmax): only that depth slice (one parallax layer); focal: px per unit at distance 1 (overrides
     the FOV); transparent: no sky behind, alpha = coverage (for layers drawn over each other)."""
     """cam = (x, y, z) looking down -Z. Returns an RGBA picture of size (W, H)."""
@@ -225,8 +225,9 @@ def render(course_main: Path, cam, size, fov_v_deg, haze=(190, 228, 248), haze_d
                 wp = wp.copy()
                 wp[:, 0] -= dxw
                 shift = dxw * f / (cz - zref)
-            sx = Ws / 2 + (wp[:, 0] - cx) * f / dz + shift
-            sy = Hs * yc - (wp[:, 1] - cy) * f / dz          # yc: where the camera's centre lands (off-centre lens)
+            fs = f * (mag(model) if callable(mag) else mag)  # mag: size only (Wonder's DV camera shows far things big)
+            sx = Ws / 2 + (wp[:, 0] - cx) * fs / dz + shift
+            sy = Hs * yc - (wp[:, 1] - cy) * fs / dz         # yc: where the camera's centre lands (off-centre lens)
             if sx.max() < 0 or sx.min() > Ws or sy.max() < 0 or sy.min() > Hs:
                 continue
             ah, aw = (alpha.shape if alpha is not None else (1, 1))
@@ -371,6 +372,10 @@ def panorama(course_main: Path, k: int = 1, cam=(100.0, 8.0, 30.0), fov_v=26.0, 
 CAM_D = 110.0                    # camera distance to the play plane (units; telephoto like Wonder, fitted by eye, guess)
 CAM_Y = 7.0                      # camera height (units)
 X_RANGE = (-24.0, 460.0)         # W1-1's x span
+# Size boost per band (Anthony: far things "should be bigger, but still far"; the W1-1 frame shows the castle about
+# half the screen tall): sizes only, the scroll ratio stays the band's depth. Fitted to that frame.
+MAG = {"WonderFar": 2.0, "WonderMid": 1.4, "WonderNear": 1.0}
+FLOWER_MAG = 0.75                # flower clumps: a fine carpet of small flowers in the W1-1 frame (Anthony: smaller)
 BANDS = (  # name, z range (back, front], reference depth for the scroll ratio
     ("WonderFar", (-1e9, -230.0), -300.0),
     ("WonderMid", (-230.0, -110.0), -160.0),
@@ -384,7 +389,10 @@ def ratio(z_ref: float) -> float:
     return CAM_D / (CAM_D - z_ref)
 
 
-def layer(course_main: Path, name: str, k: int = 1, H: int = 432, yc: float = 0.667):
+# yc 0.667 -> 0.718 (+22 px at 1x): measured against a real W1-1 frame, the horizon sat ~0.34 screen heights above
+# the ground (Wonder: ~0.24) and a green strip showed between the meadow and the ground (Anthony: "everything should
+# be lowered quite a bit"). A planar pinhole picture: a pure shift, the same for every band.
+def layer(course_main: Path, name: str, k: int = 1, H: int = 432, yc: float = 0.718):
     """One depth band as a transparent picture: (image, scroll ratio)."""
     for n, zb, zr in BANDS:
         if n == name:
@@ -397,7 +405,7 @@ def layer(course_main: Path, name: str, k: int = 1, H: int = 432, yc: float = 0.
     cx = (x0 + x1) / 2                                   # the camera in the middle: a planar picture, so x is linear
     extra = CLOUDS if name == "WonderFar" else ()
     im = render(course_main, (cx, CAM_Y, CAM_D), (W, H * k), 0, yc=yc, focal=16 * CAM_D * k, zband=zb,
-                extra=extra, transparent=True, zref=zr, env=DV_ENV)
+                extra=extra, transparent=True, zref=zr, env=DV_ENV, mag=lambda m, b=MAG.get(name, 1.0): b * (FLOWER_MAG if "Hana" in m else 1.0))
     return post(im, name, k), r
 
 
