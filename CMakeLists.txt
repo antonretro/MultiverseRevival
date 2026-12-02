@@ -705,6 +705,12 @@ target_link_libraries(mvr_pipe_entry_test PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_pipe_entry_test PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Which music each style x theme plays: build/mvr_bgm_sweep <out.tsv> [data folders]
+add_executable(mvr_bgm_sweep tests/bgm_sweep.cpp)
+target_link_libraries(mvr_bgm_sweep PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_bgm_sweep PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Mario never starts inside solid tiles: build/mvr_spawn_tests <game data folder> [more folders]
 add_executable(mvr_spawn_tests tests/spawn_test.cpp)
 target_link_libraries(mvr_spawn_tests PRIVATE mvr_game SDL2::SDL2main)
