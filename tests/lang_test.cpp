@@ -36,7 +36,17 @@ int main(int argc, char** argv) {
     const std::filesystem::path repo = argc > 1 ? argv[1] : ".";
     lang::setDirectory((repo / "data" / "ours" / "lang").string());
     const auto langs = lang::available();
-    CHECK(langs.size() >= 7 && langs[0].code == "en", "the shipped files: English plus at least 6 languages");
+    CHECK(langs.size() >= 12 && langs[0].code == "en", "the shipped files: English plus 11 languages");
+    for (const char* code : {"ja", "zh-Hans", "zh-Hant", "ko", "ar"}) {
+        bool found = false;
+        for (const auto& l : langs) found = found || l.code == code;
+        CHECK(found, (std::string("world language listed: ") + code).c_str());
+    }
+    CHECK(lang::set("ja") && std::strcmp(lang::tr("Save"), "\xE3\x82\xBB\xE3\x83\xBC\xE3\x83\x96") == 0, "Japanese: Save -> セーブ");
+    CHECK(lang::trv("OPTIONS") == "\xE3\x82\xAA\xE3\x83\x97\xE3\x82\xB7\xE3\x83\xA7\xE3\x83\xB3", "Japanese: the title's OPTIONS (kit text path, trv)");
+    CHECK(!lang::rtl(), "Japanese is left to right");
+    CHECK(lang::set("ar") && lang::rtl() && std::string(lang::tr("Save")) == "\xD8\xAD\xD9\x81\xD8\xB8", "Arabic: Save -> حفظ, right to left");
+    CHECK(lang::set("zh-Hant") && std::string(lang::tr("Save")) == "\xE5\x84\xB2\xE5\xAD\x98", "Traditional Chinese: Save -> 儲存");
     bool haveDe = false;
     for (const auto& l : langs) haveDe = haveDe || (l.code == "de" && lang::foldText(l.name) == "Deutsch");
     CHECK(haveDe, "German is listed by its own name");
