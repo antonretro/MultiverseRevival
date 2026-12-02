@@ -2600,13 +2600,31 @@ void LevelViewer::followCamera(bool snap) {
     }
     camX_ = c.x;
     camY_ = c.y;
-    // Camera Boundary (6053, Revival-only [guess]): while Mario is inside the rectangle the view stays inside it.
+    // Camera Boundary (6053, CameraBoundary [C]; lock rule [guess], GizmosBatch4.h): until it unlocks, the view does not
+    // scroll past it in its Direction. Unlock: Mario touches it (2), or any (0) / all (1) of the solid tiles inside it at the
+    // start are gone; a boundary with no such tiles is open.
     if (playing_)
-        for (const StageGizmo& g : b3_.gizmos)
-            if (g.active && g.type == 6053 && g.contains(player_.x(), player_.y() - player_.height() * 0.5f)) {
-                g.clampCamera(camX_, camY_, c.viewW, c.viewH);
-                break;
+        for (StageGizmo& g : b3_.gizmos) {
+            if (!g.active || g.type != 6053) continue;
+            if (!g.unlocked && g.passedBy(player_.x(), player_.y() - player_.height() * 0.5f)) g.unlocked = true;
+            if (!g.unlocked) {
+                if (g.unlockCond == 2) {
+                    const float hw = player_.halfWidth();
+                    g.unlocked = g.touches(player_.x() - hw, player_.y() - player_.height(), player_.x() + hw, player_.y());
+                } else {
+                    if (!g.blocksScanned) {
+                        g.blocksScanned = true;
+                        for (int ty = static_cast<int>(g.top()) / T; ty * T < g.bottom(); ++ty)
+                            for (int tx = static_cast<int>(g.left()) / T; tx * T < g.right(); ++tx)
+                                if (level_.tileAt(tx, ty)) g.blocks.emplace_back(tx, ty);
+                    }
+                    int gone = 0;
+                    for (const auto& [tx, ty] : g.blocks) gone += level_.tileAt(tx, ty) ? 0 : 1;
+                    g.unlocked = g.blocks.empty() || (g.unlockCond == 0 ? gone > 0 : gone == static_cast<int>(g.blocks.size()));
+                }
             }
+            g.lockCamera(camX_, camY_, c.viewW, c.viewH, player_.x(), player_.y());
+        }
 }
 
 // Auto-scroll push (ours, [guess]): while the view scrolls right, Mario is carried along at its left edge. If a solid

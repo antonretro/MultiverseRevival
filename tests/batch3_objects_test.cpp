@@ -600,23 +600,44 @@ static void stageGizmos() {
     StageGizmo none{6044, 0, 0, true};
     CHECK(none.animFrame() == -1, "Animated Pixel Art: no frames -> nothing to draw");
 
-    // Camera Boundary: area 10x8 tiles at (160, 0); a 416x240 view is clamped inside it.
-    StageGizmo cb{6053, 160, 0, true};
-    cb.wTiles = 40;
-    cb.hTiles = 20;
-    CHECK(cb.contains(200, 100) && !cb.contains(100, 100), "Camera Boundary: inside test");
-    double cx = 100, cy = -30;
-    cb.clampCamera(cx, cy, 416, 240);
-    CHECK(nearf(static_cast<float>(cx), 160.0f) && nearf(static_cast<float>(cy), 0.0f), "Camera Boundary: view pushed in from the left/top");
-    cx = 900;
+    // Camera Boundary (CameraBoundary [C]): a 1 x 3 boundary at x 552 (Thwomp Caves). Locked, the view's right edge stops at
+    // it; Mario crossing it never pins the view on the 16 px strip (the old rectangle clamp did: "the camera froze").
+    StageGizmo cb{6053, 552, 32, true};
+    cb.hTiles = 3;
+    cb.camDir = 0;
+    cb.unlockCond = 2;
+    double cx = 300, cy = 0;
+    cb.lockCamera(cx, cy, 416, 240, 400, 200);
+    CHECK(nearf(static_cast<float>(cx), 568.0f - 416.0f), "Camera Boundary (Right): locked, the view's right edge stops at it");
+    cx = 100;
+    cb.lockCamera(cx, cy, 416, 240, 400, 200);
+    CHECK(nearf(static_cast<float>(cx), 100.0f), "Camera Boundary: a view already left of it is not moved");
+    cx = 500;
+    cb.lockCamera(cx, cy, 416, 240, 700, 200);
+    CHECK(nearf(static_cast<float>(cx), 500.0f), "Camera Boundary: Mario already past it: the view is free");
+    CHECK(cb.touches(548, 40, 560, 72) && !cb.touches(500, 40, 540, 72), "Camera Boundary: touch test");
+    CHECK(!cb.passedBy(560, 200) && cb.passedBy(569, 200), "Camera Boundary: walking past it (under it, untouched) opens it");
+    cb.unlocked = true;  // opened while the view was held at 152: it catches up at most 8 px a tick, never a whole screen
+    cb.held = 152;
+    cb.catching = true;
+    cx = 330;
+    cb.lockCamera(cx, cy, 416, 240, 570, 60);
+    CHECK(nearf(static_cast<float>(cx), 160.0f), "Camera Boundary: once open the view catches up smoothly (8 px a tick)");
+    cx = 162;
+    cb.lockCamera(cx, cy, 416, 240, 572, 60);
+    CHECK(nearf(static_cast<float>(cx), 162.0f) && !cb.catching, "Camera Boundary: caught up, the view scrolls on freely");
+    StageGizmo left{6053, 100, 0, true};
+    left.hTiles = 15;
+    left.camDir = 1;
+    cx = 40;
+    left.lockCamera(cx, cy, 416, 240, 300, 200);
+    CHECK(nearf(static_cast<float>(cx), 100.0f), "Camera Boundary (Left): the view's left edge stays at it");
+    StageGizmo bottom{6053, 0, 300, true};
+    bottom.wTiles = 40;
+    bottom.camDir = 2;
     cy = 200;
-    cb.clampCamera(cx, cy, 416, 240);
-    CHECK(nearf(static_cast<float>(cx), 160.0f + 640.0f - 416.0f) && nearf(static_cast<float>(cy), 320.0f - 240.0f), "Camera Boundary: view pushed in from the right/bottom");
-    StageGizmo small{6053, 0, 0, true};
-    cx = 0;
-    cy = 0;
-    small.clampCamera(cx, cy, 416, 240);
-    CHECK(nearf(static_cast<float>(cx), 8.0f - 208.0f), "Camera Boundary: area smaller than the view centres it");
+    bottom.lockCamera(cx, cy, 416, 240, 300, 250);
+    CHECK(nearf(static_cast<float>(cy), 316.0f - 240.0f), "Camera Boundary (Bottom): the view's bottom edge stays at it");
 
     // Pixel Art Wall is solid.
     StageGizmo wall{6063, 100, 100, true};
