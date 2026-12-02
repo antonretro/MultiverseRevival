@@ -329,9 +329,6 @@ def save(frames, names, form='Big', extras=True):
     json.dump(meta, open(os.path.join(HERE, f'Noob{form}.sprite'), 'w', newline='\n'), indent='\t')
     if not extras:
         return sheet
-    os.makedirs(COSTUME_DIR, exist_ok=True)
-    for ext in ('png', 'sprite'):
-        shutil.copy(os.path.join(HERE, f'NoobBig.{ext}'), os.path.join(COSTUME_DIR, f'Costume{COSTUME_ID:03d}.{ext}'))
     S = 4
     order = list(names.items())
     pw = max(len(v) for k, v in order) * (FW + 2) * S + 200
@@ -373,8 +370,48 @@ def build_form(form):
         PALETTE, U, LEG = dict(BASE_PALETTE), 7, 14
 
 
+# The GAME costume (Costume1003) is its own, smaller render: the video sheets above stay as they are. A worn costume stands about as
+# tall as the original ones: Demo 2.1 Costume000-010 Idle frames are 15-23 px tall (most 16), MarioSmall 16, MarioBig 32 (measured
+# 2026-12-02). At 7 px a stud the noob was 41 px tall ("way too big", Anthony); GAME_UNIT 3 makes him about 18.
+GAME_UNIT = 3
+
+
+def build_game():
+    global U, LEG, FW, FH, OX, OY
+    saved = U, LEG, FW, FH, OX, OY
+    k = GAME_UNIT / 7
+    U, LEG = GAME_UNIT, 2 * GAME_UNIT
+    FW, FH = max(16, round(54 * k) + 2), max(16, round(46 * k) + 2)  # the cell keeps the T-pose arms, scaled with the stud
+    OX, OY = FW // 2, FH - 2
+    try:
+        return build()
+    finally:
+        U, LEG, FW, FH, OX, OY = saved
+
+
+def save_game():
+    global FW, FH, OX, OY
+    f, n = build_game()
+    saved = FW, FH, OX, OY
+    k = GAME_UNIT / 7
+    FW, FH = max(16, round(54 * k) + 2), max(16, round(46 * k) + 2)
+    OX, OY = FW // 2, FH - 2
+    try:
+        sh = save(f, n, 'Game', extras=False)
+    finally:
+        FW, FH, OX, OY = saved
+    os.makedirs(COSTUME_DIR, exist_ok=True)
+    for ext in ('png', 'sprite'):
+        shutil.copy(os.path.join(HERE, f'NoobGame.{ext}'), os.path.join(COSTUME_DIR, f'Costume{COSTUME_ID:03d}.{ext}'))
+    h = f[n['Idle'][0]].getbbox()
+    print(f'game costume Costume{COSTUME_ID}: {len(f)} frames, Idle {h[3] - h[1]} px tall, sheet {sh.size}')
+
+
 if __name__ == '__main__':
-    for form in FORMS:
-        f, n = build_form(form)
-        sh = save(f, n, form, extras=(form == 'Big'))
-        print(f'Noob{form}: {len(f)} frames, {len(n)} animations, sheet {sh.size}')
+    import sys
+    if '--game-only' not in sys.argv:
+        for form in FORMS:
+            f, n = build_form(form)
+            sh = save(f, n, form, extras=(form == 'Big'))
+            print(f'Noob{form}: {len(f)} frames, {len(n)} animations, sheet {sh.size}')
+    save_game()
