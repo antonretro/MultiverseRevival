@@ -73,6 +73,10 @@ int main(int argc, char** argv) {
             v.setCamera(0, 1e9);
             v.startPlaytest();
             for (int t = 0; t < 40; ++t) { v.tick(); if (t % 4 == 0) { SDL_SetRenderTarget(r, target); v.render(1.0); SDL_SetRenderTarget(r, nullptr); } }
+            for (const auto& g : v.batch3().gizmos)  // Crate (Demo 2.1): a 3 x 3 box resting on the ground row (Anthony: "half a tile off")
+                if (g.type == 6065)
+                    std::printf("  %-8s crate kind %d  box x %.0f..%.0f  y %.0f..%.0f  (ground row top y %d, camera y %.0f)\n", style.c_str(),
+                                g.crateKind, g.left(), g.right(), g.top(), g.bottom(), ground * 16, v.cameraY());
             if (!outDir.empty()) {
                 SDL_SetRenderTarget(r, target);
                 v.render(1.0);

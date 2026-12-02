@@ -428,6 +428,13 @@ void LevelViewer::spawnBatch3() {
                     g.animBase = num(o, "AnimationBase", 0);
                     g.wTiles = std::max(1, num(o, "Width", 1));
                     g.hTiles = std::max(1, num(o, "Height", 1));
+                    if (type == 6065) {  // Demo 2.1 Crate [C] (factory case 0x17b1, box FUN_00503f80): Width x Height tiles,
+                        // default 3 x 3; X is the box's centre, Y its bottom. Kept here as the top-left corner.
+                        g.wTiles = std::max(1, num(o, "Width", 3));
+                        g.hTiles = std::max(1, num(o, "Height", 3));
+                        g.x = x - g.wTiles * 8.0f;
+                        g.y = y - g.hTiles * 16.0f;
+                    }
                     const std::string list = str(o, "PixelArtID", "");
                     for (size_t s = 0; s <= list.size();) {
                         size_t e = list.find(',', s);
@@ -1018,7 +1025,7 @@ void LevelViewer::updateBatch3() {
             if (pull != 0 && !(collisionAt(static_cast<int>(std::floor((pcx + (pull > 0 ? 1 : -1) * player_.halfWidth()) / T)), static_cast<int>(std::floor(pcy / T))) == TileCollision::Solid))
                 player_.shift(pull, 0);
             for (StageGizmo& c : gz)
-                if (c.active && c.type == 6065) c.pushX(m.magnetPull(c.x + 8.0f, c.y + 8.0f), crateSolid);
+                if (c.active && c.type == 6065) c.pushX(m.magnetPull(c.x + c.width() * 0.5f, c.y + c.height() * 0.5f), crateSolid);
         }
         // Crates fall and get pushed; walls and crates are solid for Mario.
         for (StageGizmo& c : gz) {
@@ -1561,15 +1568,29 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             for (const PixelArtImage& im : b2_.images) found = found || im.id == id;
             if (found || playing_) continue;
         }
-        if (gz.type == 6065) {  // Crate: Demo 2.1 Resources/Sprite/Crate.png (no .sprite): 48x48 cells every 64 px; row 0 Wooden / Pumpkin /
-            // Metal, row 1 Ice and row 2 Crystal with columns none / less / more damage [I]. Drawn into the 16x16 box the crate collides as [guess].
+        if (gz.type == 6065) {
+            // Crate, Demo 2.1 draw FUN_005015f0 [C]: Width x Height pieces of 16 px at scale 1 from Crate.png (16 frames a row),
+            // a 9-slice: piece frame = base + row part (0 top, 16 middle, 32 bottom) + column part (0 left, 1 middle, 2 right).
+            // Base by kind (FUN_00503e80): Wooden 0, Pumpkin 4, Metal 8; Ice 0x30 / Crystal 0x60, + 4 at HP 3-4 and + 8 at HP <= 2
+            // (DamageState None / Less / More = HP 6 / 4 / 2). A Pumpkin also gets its stem, frame base + 3, on top of the
+            // middle. It used to be one 48 px cell squeezed into 16 px, a tile low and half a tile right (Anthony).
             SDL_Texture* ct = textures_ ? textures_->get("Crate") : nullptr;
             if (ct) {
-                const int col = gz.crateKind >= 3 ? gz.crateDamage : gz.crateKind, row = gz.crateKind >= 3 ? gz.crateKind - 2 : 0;
-                SDL_Rect src{col * 64, row * 48, 48, 48};
-                const WorldDst d = worldDst(gz.x, gz.y, 16, 16, cx, cy);
-                SDL_Rect dst{d.ix, d.iy, d.iw, d.ih};
-                SDL_RenderCopy(renderer_, ct, &src, &dst);
+                const int kind = std::clamp(gz.crateKind, 0, 4);
+                const int base = kind <= 2 ? kind * 4 : (kind == 3 ? 0x30 : 0x60) + 4 * std::clamp(gz.crateDamage, 0, 2);
+                auto piece = [&](int frame, float wx, float wy) {
+                    const SDL_Rect src{(frame % 16) * 16, (frame / 16) * 16, 16, 16};
+                    drawTexture(renderer_, ct, &src, worldDst(wx, wy, 16, 16, cx, cy));
+                };
+                const int w = std::max(1, gz.wTiles), h = std::max(1, gz.hTiles);
+                for (int row = 0; row < h; ++row)
+                    for (int col = 0; col < w; ++col) {
+                        const int rowPart = row == 0 ? 0 : row == h - 1 ? 32 : 16;
+                        const int colPart = col == 0 ? 0 : col == w - 1 ? 2 : 1;
+                        piece(base + rowPart + colPart, gz.x + col * 16.0f, gz.y + row * 16.0f);
+                    }
+                if (kind == 1)  // the stem: bottom-centre at (X, Y - 44) for a 3 x 3 crate, i.e. 4 px into the top row
+                    piece(base + 3, gz.x + w * 8.0f - 8.0f, gz.y - 12.0f);
             } else if (playing_) noteFallback("MISSING_ART", "EventObject 6065 Crate: no Crate.png in any data folder");
             continue;
         }
