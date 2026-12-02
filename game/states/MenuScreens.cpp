@@ -1352,7 +1352,11 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         fill(x, bandTop, 1, zigzagY(x, 0), 255);                              // teeth hanging from the top mask
         fill(x, bandBottom - 8 + (8 - zigzagY(x, 0)), 1, H, 255);             // the bottom mask, teeth pointing up
     }
-    fill(kMargin, bandTop + 8, W - 2 * kMargin, std::max(0, bandBottom - bandTop - 8), 150);  // the dim
+    // The dim follows the zigzag too: the picture seen between the teeth is dimmed like the rest (a bright strip of tiles showed there)
+    for (int x = kMargin; x < W - kMargin; ++x) {
+        const int z = zigzagY(x, 0), top = bandTop + z, bot = bandBottom - 8 + (8 - z);
+        fill(x, top, 1, std::max(0, bot - top), 150);
+    }
     paintTitle();
 
     // Character row: the four heroes, the chosen one drawn solid with a red arrow over it.
