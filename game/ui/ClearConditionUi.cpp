@@ -73,15 +73,27 @@ void drawHud(SDL_Renderer* r, const std::vector<Condition>& list, const clearcon
     }
 }
 
+namespace {
+constexpr float kIntroRowH = 12, kIntroSize = 7, kIntroIcon = 9, kIntroPad = 6, kIntroHeadH = 11;
+}
+
+float introCardWidth(const std::vector<Condition>& list) {
+    float w = kit::textW("CLEAR CONDITION", 6, kit::Weight::Heavy);
+    for (const Condition& c : list) w = std::max(w, kIntroIcon + 4 + kit::textW(clearcond::describe(c) + "!", kIntroSize, kit::Weight::Bold));
+    return w + 2 * kIntroPad;
+}
+
+float introCardHeight(const std::vector<Condition>& list) {
+    return kIntroHeadH + kIntroRowH * static_cast<float>(list.size()) + kIntroPad;
+}
+
 void drawIntroCard(SDL_Renderer* r, const std::vector<Condition>& list, float cx, float bottom, float alpha) {
     if (list.empty() || alpha <= 0) return;
     const kit::Look& L = kit::look();
     kit::Opacity op(alpha);
-    constexpr float rowH = 12, size = 7, iconSize = 9, pad = 6, headH = 11;
-    float w = kit::textW("CLEAR CONDITION", 6, kit::Weight::Heavy);
-    for (const Condition& c : list) w = std::max(w, iconSize + 4 + kit::textW(clearcond::describe(c) + "!", size, kit::Weight::Bold));
-    w += 2 * pad;
-    const float h = headH + rowH * static_cast<float>(list.size()) + pad;
+    constexpr float rowH = kIntroRowH, size = kIntroSize, iconSize = kIntroIcon, pad = kIntroPad, headH = kIntroHeadH;
+    const float w = introCardWidth(list);
+    const float h = introCardHeight(list);
     const kit::FRect card{std::round(cx - w / 2), std::round(bottom - h), w, h};
     kit::shadow(r, card, kit::rCard, 2);
     kit::roundFill(r, card, kit::rCard, kit::mix(L.window, L.accent, 0.18f));

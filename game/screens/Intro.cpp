@@ -2,6 +2,7 @@
 // D1b: was the `Intro` code of app/main.cpp (tick, frame).
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
+#include "engine/ui/Anim.h"
 
 namespace mvr::screens {
 
@@ -33,7 +34,16 @@ const MenuScreenBase* Intro::menu() {
     return &a.intro;
 }
 
-void Intro::drawWorld(double alpha) { a.viewer.render(alpha); }  // the level's start view: the intro dims and masks it into its window
+// The level's start view behind the card (it dims it), drifting slowly right (StageIntroCard::panOffset); still with Reduce motion.
+// The camera is moved for this draw only and put back, so Play starts from the start view.
+void Intro::drawWorld(double alpha) {
+    const double dx = mvr::anim::reduceMotion() ? 0.0 : a.intro.panOffset(alpha);
+    if (dx <= 0) { a.viewer.render(alpha); return; }
+    const double x = a.viewer.cameraX(), y = a.viewer.cameraY();
+    a.viewer.setCamera(x + dx, y);
+    a.viewer.render(1.0);
+    a.viewer.setCamera(x, y);
+}
 
 void Intro::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
     a.intro.draw(r, a.skin);  // draws on the kit canvas over the whole screen (no 416 px menu area)

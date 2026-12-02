@@ -597,6 +597,14 @@ public:
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
     int frame() const { return frame_; }
+    // The backdrop's slow pan (Anthony: "if the background can pan, it would look really nice"): how far right of the start view the
+    // level is drawn, in world pixels, eased in and out over the hold (alpha: the draw's fraction of the next frame). The Intro
+    // screen shifts the camera by it for its draw only; 0 with Reduce motion is the caller's rule. The fade to Play hides the cut back.
+    static constexpr double kPanPx = 96;  // six tiles in 2.5 s: a gentle drift
+    double panOffset(double alpha) const {
+        const double t = std::clamp((frame_ + (frame_ < kHoldFrames ? alpha : 0.0)) / kHoldFrames, 0.0, 1.0);
+        return kPanPx * t * t * (3 - 2 * t);
+    }
 
     // Pause: no ability-card row (the pause screen has no slot for one; Anthony / coordinator decision, 2026-12-01).
     // Ability cards (stage "AbilityFlag", engine/assets/AbilityFlag.h): one spinning EffectAbilityFlagCard per set
@@ -609,6 +617,12 @@ public:
     void setAbilities(int flags) { abilities_ = flags; }
     // The level's clear conditions (ours, MM2): a "CLEAR CONDITION" card above the ability cards ("Collect 50 coins!").
     void setClearConditions(std::vector<clearcond::Condition> list) { clearConds_ = std::move(list); }
+    // The small label in the top strip ("WORLD 1-3", ours): the level's numbered name; empty = none. Call after open().
+    void setWorldLabel(std::string label) { worldLabel_ = std::move(label); }
+    // "WORLD 1-3" for a level whose name (file name, LevelViewer::hudWorldName) is a number like "1-3" and whose title doesn't
+    // already say it; else "".
+    static std::string worldLabelFor(const std::string& levelName, const std::string& title);
+    const std::string& worldLabel() const { return worldLabel_; }
     // HD style (hd-ui-art): the character row draws the @2x partners of its sprites smoothly when they exist (StyleCatalog::isHdStyle).
     void setHd(bool on) { hd_ = on; }
     // The four heroes as the playing style draws them (LevelViewer::characterHead) and the texture cache that holds their images;
@@ -655,6 +669,7 @@ private:
     bool infinite_ = false;
     int abilities_ = 0;
     std::vector<clearcond::Condition> clearConds_;
+    std::string worldLabel_;
     int frame_ = 0;
 };
 

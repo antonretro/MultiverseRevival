@@ -23,6 +23,9 @@ void drawHud(SDL_Renderer* r, const std::vector<clearcond::Condition>& list, con
              const clearcond::Live& live, float cx, float y);
 // Stage intro: a card listing the conditions in words with their icons, bottom edge at `bottom`; alpha 0..1.
 void drawIntroCard(SDL_Renderer* r, const std::vector<clearcond::Condition>& list, float cx, float bottom, float alpha);
+// That card's size in kit units (the intro lays it out beside or above the ability cartridges).
+float introCardWidth(const std::vector<clearcond::Condition>& list);
+float introCardHeight(const std::vector<clearcond::Condition>& list);
 // The "not met" banner (MM2): a danger-coloured pill with the words, centred at (cx, cy); alpha 0..1.
 void drawNotMet(SDL_Renderer* r, const std::string& text, float cx, float cy, float alpha);
 
