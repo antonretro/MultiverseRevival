@@ -11,7 +11,9 @@
 #include <cstdlib>
 #include <iterator>
 #include <string>
+#include "engine/assets/AbilityFlag.h"
 #include "game/levels/Adventure.h"
+#include "game/levels/MapShop.h"
 #include "game/levels/Tutorial.h"
 #include "game/levels/WorldMap.h"
 #include "game/states/AdventureScreens.h"
@@ -279,6 +281,38 @@ int main(int argc, char** argv) {
             check(worldmap::pathFrom(pa, pp, "1-1", 1, rev) == 0 && !rev, "picture map: an exit right next to its node is walkable");
             const auto back = worldmap::parse(worldmap::toJson(pm).dump());
             check(back.id == "test" && back.areas[0].picture() && back.areas[0].nodes[1].hidden, "picture map: JSON round trip");
+        }
+        {  // the world map Shop (game/levels/MapShop.h)
+            const auto& items = mapshop::catalog();
+            check(!items.empty() && items[0].kind == mapshop::Kind::Life, "shop: the extra life comes first");
+            const mapshop::Item* wall = nullptr;
+            for (const auto& it : items)
+                if (it.bit == ability::WallJump) wall = &it;
+            check(wall != nullptr && wall->kind == mapshop::Kind::Card, "shop: sells the wall jump card");
+            for (const auto& it : items) check(it.bit != ability::NoJump && it.bit != ability::NoAccel, "shop: no rule cards on the shelf");
+            check(mapshop::price(items[0], 1) == 30 && mapshop::price(items[0], 2) == 45 && mapshop::price(items[0], 8) > mapshop::price(items[0], 7),
+                  "shop: prices go up per world");
+            adventure::Slot s;
+            s.lives = 3;
+            check(!mapshop::buy(s, items[0], 1) && mapshop::whyNot(s, items[0], 1) == "Not enough coins", "shop: no coins, no sale");
+            mapshop::bankCoins(s, 100);
+            check(s.bank == 100, "shop: cleared-course coins are banked");
+            check(mapshop::buy(s, items[0], 1) && s.lives == 4 && s.bank == 70, "shop: an extra life costs its price");
+            check(mapshop::buy(s, *wall, 1) && mapshop::cardCount(s, ability::WallJump) == 1 && s.bank == 70 - mapshop::price(*wall, 1), "shop: a card goes in the inventory");
+            check(!mapshop::arm(s, ability::SpinJump) && s.armedCard == 0, "shop: can't pick a card you don't have");
+            check(mapshop::arm(s, ability::WallJump) && s.armedCard == ability::WallJump, "shop: pick a card for the next course");
+            check(!mapshop::cardUsable(ability::WallJump, true, false, 0), "shop: no card on a level with its own ability rules");
+            check(!mapshop::cardUsable(ability::WallJump, false, true, 0), "shop: no card on a level with clear conditions");
+            check(!mapshop::cardUsable(ability::WallJump, false, false, ability::WallJump), "shop: no card for a move the level already has");
+            check(mapshop::cardUsable(ability::WallJump, false, false, 0), "shop: a card works on a plain level");
+            const auto saved = adventure::fromJson(adventure::toJson(std::vector<adventure::Slot>{[&] { auto c = s; c.used = true; return c; }()}));
+            check(saved[0].bank == s.bank && mapshop::cardCount(saved[0], ability::WallJump) == 1 && saved[0].armedCard == ability::WallJump,
+                  "shop: bank, cards and the picked card are saved in the slot");
+            check(mapshop::useArmed(s) == ability::WallJump && mapshop::cardCount(s, ability::WallJump) == 0 && s.armedCard == 0,
+                  "shop: a card is used up when its course starts");
+            s.lives = mapshop::kMaxLives;
+            s.bank = 1000;
+            check(!mapshop::buy(s, items[0], 1) && mapshop::whyNot(s, items[0], 1) == "Lives are full", "shop: lives can't go past 99");
         }
         worldmap::Progress synced;
         worldmap::syncFromCleared(wm, {"1-1", "1-2"}, synced);

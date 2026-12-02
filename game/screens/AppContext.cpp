@@ -833,6 +833,14 @@ void AppContext::playCourse(int course) {
         viewer.setRunStats(s.lives, s.coins, s.score);
         openRunStage(path, false);
         viewer.setPowerState(s.big, s.form);
+        // The Shop card picked on the map (ours): used up here when this course allows it, else it stays in the inventory.
+        mvr::adventure::Slot& live = saves.slot(advSlot);
+        if (live.armedCard &&
+            mvr::mapshop::cardUsable(live.armedCard, viewer.abilitiesRestricted(), !viewer.clearConditions().empty(), viewer.abilityFlags())) {
+            viewer.grantAbility(mvr::mapshop::useArmed(live));
+            intro.setAbilities(viewer.abilityFlags());  // the intro's cartridge row shows the card too
+            saveAdventure(false);
+        }
     });
 }
 // The slot's world map: cleared courses re-sync the revealed paths (older saves), Mario on his saved node.
@@ -863,6 +871,7 @@ void AppContext::openMap() {
     mvr::worldmap::syncFromCleared(worldMap, s.cleared, s.map);
     run = Run::None;
     mapScreen.open(worldMap, s.map, {"MARIO", s.lives, s.coins, s.score});
+    mapScreen.setShop(&s);  // the Shop spends this slot's banked coins (game/levels/MapShop.h)
     screen = ScreenId::Map;
 }
 // A yes / no question over the current screen; `then` gets the answer (the screen it sets is the next one).

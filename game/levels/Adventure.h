@@ -10,6 +10,7 @@
 //   ours: three slots (not four), the file format below, worlds grouped by the "<world>-<level>" names, time played,
 //       last played, the backup file, the world select list and the map-node fields kept for a later world map.
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -71,6 +72,12 @@ struct Slot {
     int64_t lastPlayed = 0;      // unix seconds (ours)
     bool finished = false;       // the last course was cleared (ours)
     worldmap::Progress map;      // where Mario stands on the world map, revealed paths, done nodes ("Map", ours)
+    // The world map Shop (ours, 1.0 Beta 5.1, game/levels/MapShop.h): coins banked from cleared courses (the HUD coin counter
+    // wraps at 100 into a life, so the shop keeps its own), the ability cards bought (bit -> count, single use) and the card
+    // picked for the next course (0 = none).
+    int bank = 0;                // "ShopCoins"
+    std::map<int, int> cards;    // "ShopCards"
+    int armedCard = 0;           // "ArmedCard"
 
     bool hasCleared(const std::string& stem) const;
     void markCleared(const std::string& stem);

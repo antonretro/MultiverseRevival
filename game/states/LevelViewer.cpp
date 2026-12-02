@@ -1145,6 +1145,7 @@ void LevelViewer::continueAfterDeath() {
 
 void LevelViewer::newGame() {
     poolPick_ = -1;
+    bonusAbility_ = 0;  // a Shop card lasts one play
     lives_ = 3;
     coins_ = 0;
     score_ = 0;

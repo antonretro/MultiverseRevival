@@ -171,6 +171,12 @@ nlohmann::json toJson(const std::vector<Slot>& slots) {
         o["LastPlayed"] = s.lastPlayed;
         o["Finished"] = s.finished;
         o["Map"] = worldmap::progressToJson(s.map);
+        o["ShopCoins"] = s.bank;
+        nlohmann::ordered_json cards = nlohmann::ordered_json::object();
+        for (const auto& [bit, n] : s.cards)
+            if (n > 0) cards[std::to_string(bit)] = n;
+        o["ShopCards"] = cards;
+        o["ArmedCard"] = s.armedCard;
         arr.push_back(o);
     }
     j["Slots"] = arr;
@@ -216,6 +222,15 @@ std::vector<Slot> fromJson(const nlohmann::json& j, int* fromVersion) {
         s.lastPlayed = std::max<int64_t>(0, get<int64_t>(o, "LastPlayed", 0));
         s.finished = get<bool>(o, "Finished", false);
         if (o.contains("Map") && o["Map"].is_object()) s.map = worldmap::progressFromJson(o["Map"]);
+        s.bank = std::clamp(get<int>(o, "ShopCoins", 0), 0, 999999);
+        if (o.contains("ShopCards") && o["ShopCards"].is_object())
+            for (auto it = o["ShopCards"].begin(); it != o["ShopCards"].end(); ++it) {
+                int bit = 0;
+                try { bit = std::stoi(it.key()); } catch (...) { continue; }
+                if (bit > 0 && it->is_number_integer() && it->get<int>() > 0) s.cards[bit] = std::min(99, it->get<int>());
+            }
+        s.armedCard = std::max(0, get<int>(o, "ArmedCard", 0));
+        if (s.armedCard && (s.cards.count(s.armedCard) == 0 || s.cards[s.armedCard] <= 0)) s.armedCard = 0;
         out[i] = s;
     }
     return out;
