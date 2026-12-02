@@ -556,10 +556,16 @@ static void stageGizmos() {
     cb.lockCamera(cx, cy, 416, 240, 700, 200);
     CHECK(nearf(static_cast<float>(cx), 500.0f), "Camera Boundary: Mario already past it: the view is free");
     CHECK(cb.touches(548, 40, 560, 72) && !cb.touches(500, 40, 540, 72), "Camera Boundary: touch test");
-    cb.unlocked = true;
-    cx = 300;
-    cb.lockCamera(cx, cy, 416, 240, 560, 60);
-    CHECK(nearf(static_cast<float>(cx), 300.0f), "Camera Boundary: unlocked, the view scrolls on");
+    CHECK(!cb.passedBy(560, 200) && cb.passedBy(569, 200), "Camera Boundary: walking past it (under it, untouched) opens it");
+    cb.unlocked = true;  // opened while the view was held at 152: it catches up at most 8 px a tick, never a whole screen
+    cb.held = 152;
+    cb.catching = true;
+    cx = 330;
+    cb.lockCamera(cx, cy, 416, 240, 570, 60);
+    CHECK(nearf(static_cast<float>(cx), 160.0f), "Camera Boundary: once open the view catches up smoothly (8 px a tick)");
+    cx = 162;
+    cb.lockCamera(cx, cy, 416, 240, 572, 60);
+    CHECK(nearf(static_cast<float>(cx), 162.0f) && !cb.catching, "Camera Boundary: caught up, the view scrolls on freely");
     StageGizmo left{6053, 100, 0, true};
     left.hTiles = 15;
     left.camDir = 1;

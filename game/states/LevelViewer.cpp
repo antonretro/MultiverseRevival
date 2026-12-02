@@ -2490,6 +2490,7 @@ void LevelViewer::followCamera(bool snap) {
     if (playing_)
         for (StageGizmo& g : b3_.gizmos) {
             if (!g.active || g.type != 6053) continue;
+            if (!g.unlocked && g.passedBy(player_.x(), player_.y() - player_.height() * 0.5f)) g.unlocked = true;
             if (!g.unlocked) {
                 if (g.unlockCond == 2) {
                     const float hw = player_.halfWidth();

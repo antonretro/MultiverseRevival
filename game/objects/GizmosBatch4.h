@@ -309,14 +309,37 @@ struct StageGizmo {
 
     bool contains(float px, float py) const { return px >= left() && px < right() && py >= top() && py < bottom(); }
     bool touches(float l, float t, float r, float b) const { return l < right() && r > left() && t < bottom() && b > top(); }
+    // Mario's centre is beyond it in its Direction (walked under / over it without touching): that opens it too (ours), so
+    // the view never stays held back and then has to catch up a whole screen.
+    bool passedBy(float marioX, float marioY) const {
+        return camDir == 2 ? marioY > bottom() : camDir == 1 ? marioX < left() : marioX > right();
+    }
 
     // While locked: keep the view on Mario's side of the boundary. Only while the boundary's span overlaps the view across
     // its direction, and only from the side Mario is on (he may already be past it, e.g. after a pipe). [guess]
-    void lockCamera(double& camX, double& camY, int viewW, int viewH, float marioX, float marioY) const {
-        if (unlocked) return;
+    // Once open, the held view catches up at most kCatchStep px a tick past the camera's own easing (ours: no whoosh across
+    // a screen); `held` is where the view was held, `catching` until the view's own follow is slower than that.
+    static constexpr double kCatchStep = 8.0;
+    bool catching = false;
+    double held = 0;
+    void lockCamera(double& camX, double& camY, int viewW, int viewH, float marioX, float marioY) {
+        if (unlocked) {
+            if (!catching) return;
+            double& v = camDir == 2 ? camY : camX;
+            const double sign = camDir == 1 ? -1.0 : 1.0;  // Left catches up leftwards
+            if ((v - held) * sign > kCatchStep) {
+                v = held + sign * kCatchStep;
+                held = v;
+            } else {
+                catching = false;
+            }
+            return;
+        }
         if (camDir == 2) {  // Bottom: the view's bottom edge stays at or above the boundary's bottom
             if (marioY > bottom() || camX + viewW <= left() || camX >= right()) return;
             camY = std::min(camY, static_cast<double>(bottom()) - viewH);
+            held = camY;
+            catching = true;
             return;
         }
         if (camY + viewH <= top() || camY >= bottom()) return;
@@ -327,6 +350,8 @@ struct StageGizmo {
             if (marioX > right()) return;
             camX = std::min(camX, static_cast<double>(right()) - viewW);
         }
+        held = camX;
+        catching = true;
     }
 
     // 6059 Magnet: horizontal pull in px per tick on something whose centre is (tx, ty); 0 outside the range.
