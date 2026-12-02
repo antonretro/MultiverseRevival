@@ -2,6 +2,7 @@
 // clamping, the profile screen's typing and flag steps. Writes only to the temp folder.
 // Run: build/mvr_profile_tests
 #define SDL_MAIN_HANDLED  // plain main(): only SDL key codes are used here (as in menu_test.cpp)
+#include "game/states/ProfileHub.h"
 #include "game/profile/NameFilter.h"
 #include <SDL.h>
 #include <cstdio>
@@ -116,13 +117,13 @@ int main() {
     fs::remove_all(dir);
 
     // Profile screen: type a name, step the flag, open the painter.
-    ProfileScreen screen;
+    ProfileHub screen;
     profile::setCurrent(Profile{});
     screen.open();
     UiInput enter;
     enter.confirm = true;
     // Name (1.0 Beta 4): Enter on the row opens the name screen (keyboard or on-screen keys); typing happens there.
-    CHECK(screen.update(enter) == ProfileScreen::Action::EditName, "Enter on the name row opens the name screen");
+    CHECK(screen.update(enter) == ProfileHub::Action::EditName, "Enter on the name row opens the name screen");
     NamePromptScreen names;
     names.open(profile::current().name, false);
     CHECK(!names.name().empty() && namefilter::check(names.name()).ok, "the default name starts as a random suggestion that passes the name filter");
@@ -167,13 +168,13 @@ int main() {
     UiInput left;
     left.left = true;
     screen.update(down);  // Flag
-    CHECK(screen.update(right) == ProfileScreen::Action::Changed && profile::current().flag == 0,
+    CHECK(screen.update(right) == ProfileHub::Action::Changed && profile::current().flag == 0,
           "right on Flag steps from None to frame 0");
-    CHECK(screen.update(left) == ProfileScreen::Action::Changed && profile::current().flag == profile::kNoFlag,
+    CHECK(screen.update(left) == ProfileHub::Action::Changed && profile::current().flag == profile::kNoFlag,
           "left on Flag steps back to None");
-    CHECK(screen.update(left) == ProfileScreen::Action::None, "None cannot go lower");
+    CHECK(screen.update(left) == ProfileHub::Action::None, "None cannot go lower");
     screen.update(down);  // Avatar
-    CHECK(screen.update(enter) == ProfileScreen::Action::PaintAvatar, "Enter on Avatar asks for the painter");
+    CHECK(screen.update(enter) == ProfileHub::Action::PaintAvatar, "Enter on Avatar asks for the painter");
     screen.setAvatar(av);
     CHECK(profile::current().avatar.px == av.px, "setAvatar stores the painted picture");
 

@@ -320,6 +320,8 @@ void LevelViewer::spawnBatch3() {
                     if (auto f = o.find("FlipH"); f != o.end() && f->is_boolean()) g.flipH = f->get<bool>();
                     if (auto f = o.find("FlipV"); f != o.end() && f->is_boolean()) g.flipV = f->get<bool>();
                     g.behavior = num(o, "Behavior", 0);
+                    g.crateKind = std::clamp(num(o, "SubType", 0), 0, 4);
+                    g.crateDamage = std::clamp(num(o, "DamageState", 0), 0, 2);
                     g.delay = num(o, "Delay", 8);
                     g.animBase = num(o, "AnimationBase", 0);
                     g.wTiles = std::max(1, num(o, "Width", 1));
@@ -1344,9 +1346,13 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         enemyFrame(3031, "Run", 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), player_.x() > cc.x());
     }
     for (const RugbyBallEnemy& rb : b3_.rugbyBalls) { const auto lerpHere = lerpScope(b3_.rugbyBalls, rb);
-        // Placeholder art: the Boulder frame, spun [guess]; no Rugby Ball frame is mapped yet.
-        if (playing_) noteFallback("STANDIN", "Enemy 3076 Rugby Ball: Boulder frame, spun (no Rugby Ball frame mapped)");
-        enemyFrame(3076, "Idle", 0xb5, rb.x(), rb.y(), false, std::fmod(tick_ * 10.0, 360.0));
+        // The football is on the Chargin' Chuck sheet (E_CharginChuck frames 20, 21: animation "PassinBall"), the one the engine already maps
+        // 3076 to (Enemy::sheetKey) [I]: the style's own sheet, else any shared one (Demo 2.1).
+        const ESheet* es = enemySheet(3076);
+        if (!es) es = sharedSheet("E_CharginChuck");
+        const SpriteAnimation* a = es ? es->sheet.animation("PassinBall") : nullptr;
+        if (a && !a->frames.empty()) drawFrame(&es->sheet, es->tex, a->frames[static_cast<size_t>((tick_ / 4) % a->frames.size())], rb.x(), rb.y(), cx, cy, false);
+        else if (playing_) noteFallback("MISSING_ART", "Enemy 3076 Rugby Ball: no E_CharginChuck 'PassinBall' animation in the style or the data");
     }
     for (const BoulderEnemy& bl : b3_.boulders) { const auto lerpHere = lerpScope(b3_.boulders, bl);
         enemyFrame(3075, "Idle", 0xb5, bl.x(), bl.y(), false, std::fmod(tick_ * 6.0, 360.0));
@@ -1460,16 +1466,16 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             for (const PixelArtImage& im : b2_.images) found = found || im.id == id;
             if (found || playing_) continue;
         }
-        if (gz.type == 6065) {  // Crate: a plain wooden box (placed by eye; no original sprite known)
-            if (playing_) noteFallback("STANDIN", "EventObject 6065 Crate: brown box drawn by us (no original sprite known)");
-            const WorldDst d = worldDst(gz.x, gz.y, 16, 16, cx, cy);
-            SDL_Rect box{d.ix, d.iy, d.iw, d.ih};
-            SDL_SetRenderDrawColor(renderer_, 150, 100, 50, 255);
-            SDL_RenderFillRect(renderer_, &box);
-            SDL_SetRenderDrawColor(renderer_, 90, 55, 25, 255);
-            SDL_RenderDrawRect(renderer_, &box);
-            SDL_RenderDrawLine(renderer_, box.x, box.y, box.x + box.w - 1, box.y + box.h - 1);
-            SDL_RenderDrawLine(renderer_, box.x + box.w - 1, box.y, box.x, box.y + box.h - 1);
+        if (gz.type == 6065) {  // Crate: Demo 2.1 Resources/Sprite/Crate.png (no .sprite): 48x48 cells every 64 px; row 0 Wooden / Pumpkin /
+            // Metal, row 1 Ice and row 2 Crystal with columns none / less / more damage [I]. Drawn into the 16x16 box the crate collides as [guess].
+            SDL_Texture* ct = textures_ ? textures_->get("Crate") : nullptr;
+            if (ct) {
+                const int col = gz.crateKind >= 3 ? gz.crateDamage : gz.crateKind, row = gz.crateKind >= 3 ? gz.crateKind - 2 : 0;
+                SDL_Rect src{col * 64, row * 48, 48, 48};
+                const WorldDst d = worldDst(gz.x, gz.y, 16, 16, cx, cy);
+                SDL_Rect dst{d.ix, d.iy, d.iw, d.ih};
+                SDL_RenderCopy(renderer_, ct, &src, &dst);
+            } else if (playing_) noteFallback("MISSING_ART", "EventObject 6065 Crate: no Crate.png in any data folder");
             continue;
         }
         if (gz.type == 6053) {  // editor only: outline of the area

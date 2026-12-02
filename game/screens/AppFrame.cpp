@@ -208,11 +208,22 @@ void AppContext::render(double alpha) {
 #endif
     display.drawTouchOverlay(r, flags());  // the on-screen touch controls (game/screens/Display.cpp)
     display.drawSecondary(r, flags());     // the 3DS bottom screen
+#ifdef __WII__
+    if (wiiInput.takeShot()) screenshotQueued = true;  // wii_script.txt (platform/wii/WiiScript.h)
+#endif
     if (screenshotQueued) {  // F12: this finished frame, before it is presented
         screenshotQueued = false;
         const std::string shot = mvr::saveScreenshot(r);
         SDL_Log("Screenshot: %s", shot.empty() ? "could not be saved" : shot.c_str());
         if (!shot.empty()) mvr::anim::cue(mvr::UiSfx::Pop);
+        gameToasts.push(shot.empty() ? "The screenshot could not be saved" : "Saved to Gallery", shot.empty());  // from the next frame on
+    }
+    if (gameToasts.size() > 0) {  // the game's toasts, over everything (the screenshot above never shows them)
+        mvr::kit::loadFonts(r);
+        const mvr::kit::Canvas cv = mvr::kit::begin(r);
+        gameToasts.update(1.0f / 60);
+        gameToasts.draw(r, cv.w - 8, cv.h - 8);
+        mvr::kit::end(r);
     }
     if (const std::string shot = padScript.takeShot(); !shot.empty()) {  // --pad-script "shot": this frame to a BMP
 #ifdef __3DS__

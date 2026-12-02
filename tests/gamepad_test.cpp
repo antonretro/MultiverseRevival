@@ -11,6 +11,7 @@
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
 #include "game/ui/OnScreenKeyboard.h"
+#include "platform/wii/WiiInputMap.h"
 
 using namespace mvr;
 
@@ -135,7 +136,11 @@ int main(int, char**) {
     CHECK(std::string(padButtonLabel(A, PadStyle::PlayStation)) == glyph::utf8(glyph::kCross) &&
               std::string(padButtonLabel(B, PadStyle::PlayStation)) == glyph::utf8(glyph::kCircle) &&
               std::string(padButtonLabel(A, PadStyle::Xbox)) == "A" &&
-              std::string(padButtonLabel(RightTrigger, PadStyle::Nintendo)) == "ZR",
+              std::string(padButtonLabel(RightTrigger, PadStyle::Nintendo)) == "ZR" &&
+              std::string(padButtonLabel(A, PadStyle::WiiRemote)) == "2" &&  // sideways: 2 jumps, 1 runs
+              std::string(padButtonLabel(B, PadStyle::WiiRemote)) == "1" &&
+              std::string(padButtonLabel(X, PadStyle::WiiNunchuk)) == "Z" &&
+              std::string(padButtonLabel(RightShoulder, PadStyle::GameCube)) == "Z",
           "Prompt labels per pad style");
     CHECK(padStyleFromType(SDL_CONTROLLER_TYPE_PS5) == PadStyle::PlayStation &&
               padStyleFromType(SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO) == PadStyle::Nintendo &&
@@ -332,6 +337,43 @@ int main(int, char**) {
         pad.shutdown();
     }
     SDL_Quit();
+
+    // --- Wii controllers (platform/wii/WiiInputMap.h; the libogc side runs only on a Wii) ---
+    {
+        using namespace mvr::wii;
+        auto on = [](uint32_t pad, int b) { return (pad >> b & 1u) != 0; };
+        Raw side;  // sideways Remote: the Remote's Up points left; 2 jumps (A), 1 runs (B), + pauses
+        side.remote = Remote::Up | Remote::Two | Remote::One | Remote::Plus;
+        Mapped m = mapInput(side);
+        CHECK(on(m.pad, DpadLeft) && !on(m.pad, DpadUp) && on(m.pad, A) && on(m.pad, B) && on(m.pad, Start) && !m.clickLeft,
+              "Wii Remote sideways: Up = left, 2 = A, 1 = B, + = Start");
+        Raw point;  // pointing at the screen: upright D-pad, A / B are the pointer's clicks, not pad buttons
+        point.pointer = true;
+        point.remote = Remote::Up | Remote::A | Remote::B;
+        m = mapInput(point);
+        CHECK(on(m.pad, DpadUp) && m.clickLeft && m.clickRight && !on(m.pad, A) && !on(m.pad, B),
+              "Wii Remote pointer: D-pad upright, A = left click, B = right click");
+        Raw nun;  // Nunchuk: stick moves, Z = X (run), C = Y, A jumps
+        nun.nunchuk = true;
+        nun.nx = 0.9f;
+        nun.remote = Remote::Z | Remote::C | Remote::A;
+        m = mapInput(nun);
+        CHECK(on(m.pad, DpadRight) && on(m.pad, X) && on(m.pad, Y) && on(m.pad, A), "Nunchuk: stick right, Z = X, C = Y, A = A");
+        Raw cc;  // Classic: by label; stick down; Home quits
+        cc.classic = true;
+        cc.classicButtons = Classic::B | Classic::ZR | Classic::Home;
+        cc.cy = -0.8f;
+        m = mapInput(cc);
+        CHECK(on(m.pad, B) && on(m.pad, RightTrigger) && on(m.pad, DpadDown) && m.home, "Classic: B, ZR, stick down, Home quits");
+        Raw gc;
+        gc.cube = Cube::Z | Cube::Start;
+        m = mapInput(gc);
+        CHECK(on(m.pad, RightShoulder) && on(m.pad, Start), "GameCube: Z = RB, Start");
+        CHECK(styleFor(cc, Raw{}, PadStyle::WiiRemote) == PadStyle::WiiClassic &&
+                  styleFor(nun, Raw{}, PadStyle::WiiRemote) == PadStyle::WiiNunchuk &&
+                  styleFor(Raw{}, Raw{}, PadStyle::GameCube) == PadStyle::GameCube,
+              "Wii prompt style follows the controller that pressed last");
+    }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;

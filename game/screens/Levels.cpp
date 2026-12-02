@@ -57,14 +57,17 @@ void Levels::update(const UiInput& in) {
     if (a.levelsHub->wantsText() && a.wantsOsk() && !a.osk.active()) textField(0);  // search / rename / online code: shared keyboard
     switch (a.levelsHub->update(in)) {
         case mvr::LevelsHub::Action::Back: a.title->showMenu(); a.screen = ScreenId::Title; break;
+        case mvr::LevelsHub::Action::ImportOld: a.importOldLevels(); break;
         case mvr::LevelsHub::Action::ClearCheck:
             a.fromHub = true;
+            a.playFrom = AppContext::PlayFrom::Levels;
             a.clearCheck = true;
             a.clearCheckFile = fs::path(a.levelsHub->chosenPath()).string();
             a.startFromTitle(a.viewer.addLevelFile(a.levelsHub->chosenPath()));
             break;
         case mvr::LevelsHub::Action::Play:
             a.fromHub = true;
+            a.playFrom = AppContext::PlayFrom::Levels;
             a.clearCheck = false;
             a.startFromTitle(a.viewer.addLevelFile(a.levelsHub->chosenPath()));
             break;

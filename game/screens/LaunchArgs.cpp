@@ -1,6 +1,7 @@
 // Command line of MultiverseRevival (D1b: was the top of main() in app/main.cpp).
 #include "game/screens/LaunchArgs.h"
 #include <SDL.h>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
@@ -35,6 +36,16 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
 #ifdef __3DS__
     for (const std::string& a : mvr::n3ds::sdArgs()) args.push_back(a);  // args.txt on the SD card (no command line there)
 #endif
+#ifdef __WII__
+    // args.txt next to boot.dol (Dolphin's -e passes no arguments; the Homebrew Channel's meta.xml <arguments> work too):
+    // e.g. "--editor" or "--play SMB" for the emulator checks (tools/dolphin_hidden.ps1). Words; '#' skips one.
+    if (FILE* f = std::fopen((vfs::baseDir() + "args.txt").c_str(), "r")) {
+        char word[512];
+        while (std::fscanf(f, "%511s", word) == 1)
+            if (word[0] != '#') args.push_back(word);
+        std::fclose(f);
+    }
+#endif
     for (size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
         if (a == "--snapshot" && i + 1 < args.size()) snapshotDir = args[++i];
@@ -44,6 +55,7 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
         else if (a == "--levels" && i + 1 < args.size()) startInLevels = std::atoi(args[++i].c_str());
         else if (a == "--options") startInOptions = true;
         else if (a == "--my-levels") la.startInMyLevels = true;
+        else if (a == "--stage-clear" && i + 1 < args.size()) la.startStageClear = args[++i];
         else if (a == "--play" && i + 1 < args.size()) startPlayStyle = args[++i];
         else if (a == "--hud-style" && i + 1 < args.size()) forceHudStyle = args[++i];
         else if (a == "--attract-style" && i + 1 < args.size()) attractStyle = args[++i];

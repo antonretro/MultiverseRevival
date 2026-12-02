@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 #include "game/levels/ClearReplay.h"
@@ -349,13 +350,14 @@ std::string causeAt(LevelViewer& v, const Result& r) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::vector<std::string> pos, dirs, only;
+    std::vector<std::string> pos, dirs, only, files;  // files: level files outside the data folders (tools/check_levels.ps1)
     int onlyRoot = -1, attempts = 6, maxTicks = 7200, repairSeconds = 40;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--root" && i + 1 < argc) onlyRoot = std::atoi(argv[++i]);
         else if (a == "--attempts" && i + 1 < argc) attempts = std::clamp(std::atoi(argv[++i]), 1, 8);
         else if (a == "--ticks" && i + 1 < argc) maxTicks = std::atoi(argv[++i]);
+        else if (a == "--file" && i + 1 < argc) files.push_back(argv[++i]);
         else if (a == "--repair" && i + 1 < argc) repairSeconds = std::atoi(argv[++i]);  // seconds of death-repair search per level (0 = off)
         else if (a == "--only" && i + 1 < argc) {
             std::string s = argv[++i], cur;
@@ -373,13 +375,16 @@ int main(int argc, char** argv) {
     SDL_Renderer* rr = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
     SDL_Texture* target = SDL_CreateTexture(rr, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
     LevelViewer v(rr, dirs);
+    std::set<size_t> fileIdx;
+    for (const std::string& f : files) fileIdx.insert(v.addLevelFile(f));
 
     struct Row { std::string folder, level, status, detail, replay, shot; int attempts = 0; int ticks = 0; int percent = 0; };
     std::vector<Row> rows;
     int cleared = 0, total = 0;
     std::map<std::string, int> deathTally;  // death cause (without the position) -> levels whose best attempt died of it
     for (size_t i = 0; i < v.levelCount(); ++i) {
-        if (onlyRoot >= 0 && static_cast<int>(v.levelRoot(i)) != onlyRoot) continue;
+        if (!fileIdx.empty()) { if (!fileIdx.count(i)) continue; }
+        else if (onlyRoot >= 0 && static_cast<int>(v.levelRoot(i)) != onlyRoot) continue;
         const std::string label = v.levelLabel(i);
         if (!only.empty() && std::none_of(only.begin(), only.end(), [&](const std::string& o) { return label.find(o) != std::string::npos; })) continue;
         ++total;

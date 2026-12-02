@@ -2,6 +2,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 #include <nlohmann/json.hpp>
 #include "game/levels/StageService.h"
 
@@ -25,6 +26,7 @@ struct UploadRecord {
     int64_t id = 0;
     std::string shareCode, editKey;
     int version = 1;
+    bool pending = false;  // waiting for a moderator (the server's "status": "pending"); cleared once ONLINE lists it
 };
 
 // The CRC32 a level code carries (8 lowercase hex digits), "" if `code` is not a level code. The server's clear proof refers to it.
@@ -41,7 +43,11 @@ public:
     std::string proofJson(const std::string& crc) const;
 
     std::optional<UploadRecord> upload(const std::string& levelKey) const;
+    // Every upload of this player (the ONLINE tab's "Yours" / "My uploads").
+    std::vector<UploadRecord> uploads() const;
     void saveUpload(const std::string& levelKey, const UploadRecord& rec);
+    // ONLINE listed this code publicly: the upload is approved (the Pending pill goes).
+    void markApproved(const std::string& shareCode);
     void renameLevel(const std::string& from, const std::string& to);  // keep the edit key when a level is renamed
     void forgetUpload(const std::string& levelKey);
 

@@ -189,8 +189,12 @@ bool OnlineStageService::upload(const UploadRequest& req, UploadResult& out) {
     out.editKey = r.body.value("edit_key", std::string());
     out.status = r.body.value("status", std::string());
     out.version = r.body.value("version", 1);
-    const std::string wait = out.status == "pending" ? " It shows in the public list once a moderator approves it." : "";
-    out.message = (update ? "Updated to version " + std::to_string(out.version) + ". Code " : "Uploaded! Code ") + out.shareCode + "." + wait;
+    // Beta 5 (Anthony): say plainly that a new level waits for a moderator, or the player thinks nothing happened.
+    if (out.status == "pending")
+        out.message = std::string(update ? "Updated" : "Uploaded") + "! Waiting for approval - it appears in Online once approved. Code " +
+                      out.shareCode + ".";
+    else
+        out.message = (update ? "Updated to version " + std::to_string(out.version) + ". Code " : "Uploaded! Code ") + out.shareCode + ".";
     return true;
 }
 

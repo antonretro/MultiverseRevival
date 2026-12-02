@@ -105,6 +105,17 @@ HttpResponse httpRequest(const std::string& method, const std::string& url, cons
     return httpRequestWiiU(method, url, body, headers, timeoutMs);
 }
 }  // namespace mvr::net
+#elif defined(__WII__)
+// Wii: online is off for Beta 5 (libogc has net_* sockets but no TLS; docs gaps_wii.md). Every request answers "not available".
+namespace mvr::net {
+HttpResponse httpRequest(const std::string&, const std::string&, const std::string&,
+                         const std::vector<std::pair<std::string, std::string>>&, int) {
+    HttpResponse res;
+    res.status = 0;
+    res.error = "online is not available on the Wii yet";
+    return res;
+}
+}  // namespace mvr::net
 #elif defined(__3DS__)
 // 3DS: the console's httpc service and TLS stack (HttpN3ds.cpp defines httpRequest).
 #else
