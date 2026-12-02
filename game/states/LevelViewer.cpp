@@ -443,6 +443,7 @@ void LevelViewer::spawnAllObjects() {
         if (o.group == "Enemy" && enemyKind(o.type, kind)) {
             enemies_.emplace_back(kind, static_cast<float>(o.x), static_cast<float>(o.y));
             enemies_.back().setType(o.type);
+            enemies_.back().setLayer(o.layer);
             if (const ESheet* es = enemySheet(o.type)) {  // box at least as tall as the drawn walking sprite
                 const float walk = costume::headHeight(es->sheet, "Walk", styleSpriteDirs_);
                 if (walk > 14.0f && walk <= 32.0f) enemies_.back().setWalkHeight(walk);
@@ -1101,13 +1102,23 @@ void LevelViewer::buildStructures() {
     for (const auto& o : *it)
         if (o.is_object() && o.value("Type", 0) == 1010) bodyColumns.push_back(o.value("X", 0));
 
+    int objIndex = -1;
     for (const auto& o : *it) {
+        ++objIndex;
         if (!o.is_object()) continue;
         const int type = o.value("Type", 0);
         const int x = o.value("X", 0), y = o.value("Y", 0);
         const int color = o.value("Color", 0);
         const bool frontPipe = type == 1001;  // MapObjectPipe pieces draw at priority 45; PipeBody / PipeHorz at 15 (docs/layer_order.md)
-        auto add = [&](int tx, int ty, int tileId) { pipeTiles_.push_back({tx, ty, tileId, color, 14, frontPipe}); solidify(tx, ty); };
+        const bool isPipe = type == 1001 || type == 1009 || type == 1010;
+        // The pipe's Layer box (ours): 2 / 3 over the ground, 1 behind it even when buried, 0 the default (behind the ground
+        // unless the pipe is buried whole, below). "IsFront" (the first version of the box) still reads as 2.
+        const int pipeLayer = isPipe ? (o.value("Layer", 0) != 0 ? o.value("Layer", 0) : o.value("IsFront", false) ? 2 : 0) : 0;
+        const bool overGround = isPipe && pipeLayer >= 2;
+        auto add = [&](int tx, int ty, int tileId) {
+            pipeTiles_.push_back({tx, ty, tileId, color, 14, frontPipe, false, 0, overGround, isPipe && pipeLayer == 0 ? objIndex : -1});
+            solidify(tx, ty);
+        };
 
         if (type == 1006) { rawPipeExits.push_back({o.value("ExitIndex", 0), {x, y}}); continue; }  // MapObjectPipeExit marker
         if (type == 1008) { checkpoints_.push_back({x, y}); continue; }                 // MapObjectCheckPoint
@@ -1210,6 +1221,29 @@ void LevelViewer::buildStructures() {
     // SemiSolid::draw @005f6b50), then in this order; placement order decided it before, so a higher platform placed
     // later drew its body (side edges) over the lower one's body.
     std::stable_sort(backTiles_.begin(), backTiles_.end(), [](const PipeTile& a, const PipeTile& b) { return a.order < b.order; });
+    // A pipe buried whole in terrain (every piece on a ground / slope tile or a platform cell: nothing of it would show)
+    // was put there to be seen: levels made for the original, which draws pipes over the ground (Abacta's Collection,
+    // CandyArcade 2-2...). It stays in front of the ground, as if its "In front" box were ticked.
+    {
+        std::set<size_t> platformCells;
+        for (const PipeTile& bt : backTiles_)
+            if ((bt.priority == 14 || bt.priority == 15) && bt.tx >= 0 && bt.ty >= 0 && bt.tx < level_.widthTiles && bt.ty < level_.heightTiles)
+                platformCells.insert(static_cast<size_t>(bt.ty) * level_.widthTiles + bt.tx);
+        std::map<int, bool> buried;  // pipe object -> every piece on terrain so far
+        for (const PipeTile& pt : pipeTiles_) {
+            if (pt.obj < 0) continue;
+            bool terrain = false;
+            if (pt.tx >= 0 && pt.ty >= 0 && pt.tx < level_.widthTiles && pt.ty < level_.heightTiles) {
+                const uint16_t id = level_.tileAt(pt.tx, pt.ty);
+                terrain = GroundAutoTile::isGround(id) || isSlopeTile(id) ||
+                          platformCells.count(static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx) != 0;
+            }
+            auto [b, fresh] = buried.emplace(pt.obj, terrain);
+            if (!fresh) b->second = b->second && terrain;
+        }
+        for (PipeTile& pt : pipeTiles_)
+            if (pt.obj >= 0 && buried[pt.obj]) pt.overGround = true;
+    }
     for (const auto& [exIdx, pos] : rawPipeExits) {
         const int exX = pos.first, exY = pos.second;
         PipeExit resolved{exX, exY + 1, 1};
@@ -1235,11 +1269,11 @@ void LevelViewer::buildStructures() {
 // (head row 0, body row 1), horizontal pipe in columns 0–2. Status: placed by eye; Color 1/2/3 -> orange/blue/red is a guess.
 // Water, one-way platforms and bridges: drawn after the backdrop and before the tiles, so the level's ground always
 // covers them (Anthony's Athletic tree/platform was sitting in front of the ground when this was in pipeTiles_).
-void LevelViewer::drawBackStructures(int cx, int cy) {
+void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass) {
     SDL_Texture* tiles = textures_->get(theme_.tileImage);
     if (!tiles) return;
     for (int priority : {14, 15}) for (const PipeTile& pt : backTiles_) {
-        if (pt.priority != priority) continue;
+        if (pt.priority != priority || passFor(pt.layer, DrawPass::Back) != pass) continue;
         if (pt.tileId == 82 || pt.tileId == 83 || pt.tileId == 85 || pt.tileId == 98 || pt.tileId == 99 || pt.tileId == 101) continue;
         int art = pt.tileId;
         if (art < 0) {  // Solid 1027 with no art at all in the sheet: a stand-in square (never invisible)
@@ -1281,9 +1315,14 @@ bool LevelViewer::drawLiquidTile(int id, int x, int y, int worldTileX) {
     return drawTile(static_cast<uint16_t>(id), x, y);
 }
 
-void LevelViewer::drawLiquids(int cx, int cy) {
+// Two passes (Demo 2.1 [C], docs/layer_order.md): Water / Poison / Lava map objects (1023-1025) draw at 32 with the Semi
+// Solid bodies, behind the tiles (front = false). Liquid tiles in the main tile layer (0x52, 0x53, 0x55, 0x62, 0x63, 0x65:
+// Stage tile draw FUN_00585fb0, 73) and the stage-wide liquid layer (BgLiquidBase @0060c820, 74) draw in front of Mario
+// (67), the enemies and the pipes (71) (front = true); their body art is see-through (alpha 64), a tint over what swims in it.
+void LevelViewer::drawLiquids(int cx, int cy, bool front) {
     // A cell map removes overlapping pool submissions and prevents inner surface seams.
     std::map<std::pair<int,int>, int> cells;
+    std::set<std::pair<int,int>> fromTiles;  // cells that come from the main tile layer (front pass)
     auto liquid = [](int id) { return id == 82 || id == 83 || id == 85 || id == 98 || id == 99 || id == 101; };
     const int vx0 = cx / T - 1, vy0 = cy / T - 1;
     const int vx1 = (cx + screenLayout().worldW) / T + 2, vy1 = (cy + screenLayout().worldH) / T + 2;
@@ -1291,10 +1330,10 @@ void LevelViewer::drawLiquids(int cx, int cy) {
         if (t.tx >= vx0 && t.tx < vx1 && t.ty >= vy0 && t.ty < vy1 && liquid(t.tileId)) cells[{t.tx,t.ty}] = t.tileId;
     for (int y = std::max(0,cy / T - 1); y < std::min(level_.heightTiles,(cy + screenLayout().worldH) / T + 2); ++y)
         for (int x = std::max(0,cx / T - 1); x < std::min(level_.widthTiles,(cx + screenLayout().worldW) / T + 2); ++x) {
-            const int id = level_.tileAt(x,y); if (liquid(id)) cells[{x,y}] = id;
+            const int id = level_.tileAt(x,y); if (liquid(id)) { cells[{x,y}] = id; fromTiles.insert({x,y}); }
         }
     const int layer = level_.raw.value("LiquidLayer",0);
-    if (layer >= 2 && layer <= 4) {
+    if (front && layer >= 2 && layer <= 4) {
         // BgLiquidBase rect @0060ce80; the surface art starts eight pixels above the swim zone.
         const int top = layer == 2 ? 85 : layer == 3 ? 82 : 83;
         const int surfaceY = (level_.heightTiles - std::max(1,level_.raw.value("LiquidLayerHeight",1))) * T - T;
@@ -1305,6 +1344,7 @@ void LevelViewer::drawLiquids(int cx, int cy) {
     for (const auto& [pos, id] : cells) {
         const auto [x,y] = pos;
         if (x*T+T < cx || x*T > cx+screenLayout().worldW || y*T+T < cy || y*T > cy+screenLayout().worldH) continue;
+        if ((fromTiles.count(pos) != 0) != front) continue;
         int drawId = id;
         if (id == 82 || id == 83 || id == 85) {
             auto above = cells.find({x,y-1});
@@ -1370,7 +1410,7 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
                 bt.tileId != 98 && bt.tileId != 99 && bt.tileId != 101 && bt.tx >= 0 && bt.ty >= 0)
                 platformAt[static_cast<size_t>(bt.ty) * level_.widthTiles + bt.tx].push_back(&bt);
         for (const PipeTile& pt : pipeTiles_) {
-            if (pt.front != front || pt.tx < 0 || pt.ty < 0 || pt.tx >= level_.widthTiles || pt.ty >= level_.heightTiles) continue;
+            if (pt.front != front || pt.overGround || pt.tx < 0 || pt.ty < 0 || pt.tx >= level_.widthTiles || pt.ty >= level_.heightTiles) continue;
             const size_t cell = static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx;
             const int x = pt.tx * T - cx, y = pt.ty * T - cy;
             if (x + T < 0 || x > screenLayout().worldW || y + T < 0 || y > screenLayout().worldH) continue;
@@ -2476,13 +2516,13 @@ void LevelViewer::updateEnemies() {
     }
 }
 
-void LevelViewer::drawEnemies(int cx, int cy, bool behindScenery) {
+void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
     const SpriteSheet* sheet = objectSheet("Enemy");
     if (!sheet) return;
     SDL_Texture* tex = themedTexture("Enemy", sheet);
     if (!tex) return;
     for (const Enemy& e : enemies_) { const auto lerpHere = lerpScope(enemies_, e);
-        if (e.behindScenery() != behindScenery) continue;
+        if (passFor(e.layer(), e.behindScenery() ? DrawPass::Back : DrawPass::Mid) != pass) continue;
         if (e.kind()==Enemy::Kind::SpikeTop && e.state()!=Enemy::State::Gone) {
             // Procedural shell artwork (ours); points follow the contact surface.
             if (playing_) noteFallback("STANDIN", "Enemy SpikeTop shell drawn by us (no original sprite)");
@@ -3034,30 +3074,22 @@ void LevelViewer::render(double alpha) {
 
     if (showSceneLayer(SceneLayer::Background)) { MVR_PROF(0, "layers"); backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_); }
     if (showSceneLayer(SceneLayer::Decorations)) { MVR_PROF(1, "decor"); backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_); }
-    // Background pixel art (6040 / 6044 / 6063 without IsFront): layer 0xE, the Semi Solid body's layer, behind the tiles
-    // (PixelArt.h; confirmed layer numbers, relative order inferred). It used to be drawn after the tiles and could
-    // cover the ground (tests/layer_order_audit.cpp).
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, false); drawGizmoArt(cx, cy, false); }
-    // Vines: priority 14 like the map objects below, but Stage::vfunction9 @00499de0 submits the event list (6000s, Vine) before the
-    // map objects, and equal priorities keep call order, so Semi Solid bodies / Wall / Water (14) cover the vines (docs/layer_order.md).
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);  // vines: priority 14, behind the tiles
-    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy); }  // water / one-way platforms sit behind the tile layer
-
-    if (showSceneLayer(SceneLayer::Liquids)) { MVR_PROF(3, "liquids"); drawLiquids(cx, cy); }
-    if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
-    if (playing_ && (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0)) drawPlayer(cx, cy, alpha);  // sliding inside a pipe: drawn behind tiles and pipe structures
-    // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
-    MVR_PROF(4, "tiles+rest");
-    if (SDL_Texture* sheet = (hideTiles_ || !showSceneLayer(SceneLayer::Tiles)) ? nullptr : textures_->get(theme_.tileImage)) {
+    // The main tile layer in two passes. Stage::vfunction14 @0049add0 [C] draws a main-layer tile whose id is in the
+    // decoration set (FUN_004930d0 @004930d0 [C]: 0x20-0x22, 0x36, 0x46-0x4f, 0x52, 0x53, 0x55, 0x57-0x5f, 0x62, 0x63, 0x65,
+    // 0x67-0x6f) at priority 7 instead of 15: behind back pixel art, vines, Semi Solid bodies and water (14), so those cover
+    // it. The rest of the layer (ground, blocks: 15) comes after them, as before.
+    auto tilePass = [&](bool decorationSet) {
+        SDL_Texture* sheet = (hideTiles_ || !showSceneLayer(SceneLayer::Tiles)) ? nullptr : textures_->get(theme_.tileImage);
+        if (!sheet) return;
         int sheetW = 0, sheetH = 0;
         SDL_QueryTexture(sheet, nullptr, nullptr, &sheetW, &sheetH);
         const int perRow = std::max(1, sheetW / T);
         const int maxId = perRow * (sheetH / T);
-        MVR_PROF(11, "tiles");
         for (int ty = cy / T; ty <= (cy + screenLayout().worldH) / T; ++ty)
             for (int tx = cx / T; tx <= (cx + screenLayout().worldW) / T; ++tx) {
                 if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) continue;
                 const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
+                if (isDecorationTile(id) != decorationSet) continue;
                 if (isSlopeTile(static_cast<uint16_t>(id))) { drawTile(static_cast<uint16_t>(id), tx * T - cx, ty * T - cy); continue; }
                 if (id == 0 || id >= maxId) continue;
                 if (id == 82 || id == 83 || id == 85 || id == 98 || id == 99 || id == 101) continue;
@@ -3072,10 +3104,33 @@ void LevelViewer::render(double alpha) {
                     if (isSlopeTile(static_cast<uint16_t>(above))) drawSlopeSpill(above - 768, dst.x, dst.y);
                 }
             }
-    }
+    };
+    { MVR_PROF(11, "tiles7"); tilePass(true); }
+    // Background pixel art (6040 / 6044 / 6063 without IsFront): layer 0xE, the Semi Solid body's layer, behind the tiles
+    // (PixelArt.h; confirmed layer numbers, relative order inferred). It used to be drawn after the tiles and could
+    // cover the ground (tests/layer_order_audit.cpp).
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, DrawPass::Back); drawGizmoArt(cx, cy, DrawPass::Back); }
+    // Vines: priority 14 like the map objects below, but Stage::vfunction9 @00499de0 submits the event list (6000s, Vine) before the
+    // map objects, and equal priorities keep call order, so Semi Solid bodies / Wall / Water (14) cover the vines (docs/layer_order.md).
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);  // vines: priority 14, behind the tiles
+    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy, DrawPass::Back); }  // water / one-way platforms sit behind the tile layer
+
+    // Liquids: map-object water (32), then the main-layer / stage liquid. Demo 2.1 draws the latter at 73-74, over Mario and
+    // the pipes [C]; held back here (both passes behind the tiles, as before) until checked against real levels: on the
+    // Discord archive levels it put lava rows over grass and tint over ground rows (layer audit 2026-12-01).
+    if (showSceneLayer(SceneLayer::Liquids)) { MVR_PROF(3, "liquids"); drawLiquids(cx, cy, false); drawLiquids(cx, cy, true); }
+    if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
+    if (playing_ && (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0)) drawPlayer(cx, cy, alpha);  // sliding inside a pipe: drawn behind tiles and pipe structures
+    // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
+    MVR_PROF(4, "tiles+rest");
+    // Piranha Plants moving in / out of a pipe: 32 in Demo 2.1 (FUN_0046d530 [C]), behind the tile layer (33) and every pipe.
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); drawEnemies(cx, cy, DrawPass::Back); }
+    { MVR_PROF(11, "tiles"); tilePass(false); }
+    // Objects whose Layer box says "In front of the ground" (ours).
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, DrawPass::Mid); drawGizmoArt(cx, cy, DrawPass::Mid); }
+    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Mid);
 
     if (!hideObjects_) {
-        if (showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); drawEnemies(cx, cy, true); }  // Piranha Plants behind pipes
         if (showSceneLayer(SceneLayer::Objects)) {
             { MVR_PROF(6, "structures"); drawStructures(cx, cy); }
             { MVR_PROF(7, "objects"); drawObjects(cx, cy); }
@@ -3087,6 +3142,11 @@ void LevelViewer::render(double alpha) {
         drawPlatforms(cx, cy);
         drawRoadmap(cx, cy);
     }
+    // Demo 2.1 order [C] (docs/layer_order.md): items 47, enemies 59, Mario 67 (his worn helmet 69 with him), MapObjectPipe
+    // 71, (main-layer / stage liquid 73-74: held back, see the liquid pass), front pixel art 76, effects 81. (2019 had Mario 28
+    // under items and enemies.)
+    if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(15, "enemiesF"); drawEnemies(cx, cy, DrawPass::Mid); }
     if (playing_) {
         // Frozen Mario: tinted ice blue (stand-in for the FrozenIce block, placed by eye).
         if (frozenTicks_ > 0) noteFallback("STANDIN", "frozen Mario: blue tint instead of the FrozenIce block art");
@@ -3106,10 +3166,10 @@ void LevelViewer::render(double alpha) {
             for (SpriteSheet* sh : {&mario_, &marioBig_, wornForm, &costumeSheets_[0].sheet, &costumeSheets_[1].sheet})
                 if (SDL_Texture* t = sh->frames.empty() ? nullptr : textures_->get(sh->image)) SDL_SetTextureColorMod(t, 255, 255, 255);
     }
-    // Original order (docs/layer_order.md): Mario 28, items 29, enemies 41, pipes 45 -- so items and enemies draw over Mario.
-    if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(15, "enemiesF"); drawEnemies(cx, cy, false); }
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawStructures(cx, cy, true);  // pipes: priority 45, above Mario (28), items (29), enemies (41)
+    // Objects whose Layer box says "Over Mario" (ours); front pixel art comes after the pipes (76, drawBatch2Front).
+    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Front);
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, DrawPass::Front);
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawStructures(cx, cy, true);  // pipes: 71, above Mario (67) and enemies (59)
     if (showSceneLayer(SceneLayer::Foreground)) {
         MVR_PROF(14, "front");
         drawWarpZoneText(cx, cy, true);  // IsFront text and art stay above actors
@@ -3118,6 +3178,7 @@ void LevelViewer::render(double alpha) {
         drawFireworks(cx, cy);
         drawSnow(cx, cy);
     }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawEffects(cx, cy);  // effects: 81, above everything in the level
     if (!hideObjects_) drawSpeech(cx, cy);
     { MVR_PROF(10, "darkness"); drawDarkness(cx, cy); }
     if (showHitboxes()) drawHitboxes(cx, cy);

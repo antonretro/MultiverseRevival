@@ -317,6 +317,42 @@ public:
     void saveLevelJson(const std::string& path);
     // Draws tile `id` from the open theme's tile sheet at screen (x, y) (16x16); false if the sheet lacks it.
     bool drawTile(uint16_t id, int x, int y);
+    // Main-layer tile ids drawn at priority 7 (behind Semi Solid bodies / water / vines / back pixel art), not 15: the
+    // decoration set of FUN_004930d0 @004930d0 [C].
+    // The passes of render(), in the order it draws them, with the Demo 2.1 priority of what each draws (docs/layer_order.md,
+    // [C] from the Demo 2.1 decomp). A pass drawn later must not have a lower priority: mvr_platicon_tests checks the list.
+    struct LayerPass { const char* name; int priority; };
+    static const std::vector<LayerPass>& layerPasses() {
+        static const std::vector<LayerPass> passes = {
+            {"backdrop layers (BgLayer)", 2},
+            {"backdrop decorations (BgObject)", 14},
+            {"main-layer decoration tiles", 22},
+            {"pixel art 6040 / 6044 / 6063, not IsFront", 32},
+            {"vines", 32},
+            {"Semi Solid / Island / Mushroom bodies, Wall, Bill Blaster bodies", 32},
+            {"Water / Poison / Lava map objects", 32},
+            {"main-layer and stage liquid (Demo 2.1: 73; held at 32 for now)", 32},
+            {"items coming out of blocks", 32},
+            {"Piranha Plants moving in / out of a pipe", 32},
+            {"main tile layer, platform tops", 33},
+            {"objects set to Layer 'In front of the ground' (ours)", 33},
+            {"PipeBody / PipeHorz, Bill Blaster tops", 33},
+            {"hazards (Thwomp, FireBar, Podoboo...), then NPCs, gizmos, Yoshi, helmets", 36},
+            {"lifts and platforms", 46},
+            {"items, coins", 47},
+            {"enemies", 59},
+            {"Mario (worn helmet 69 with him)", 67},
+            {"objects set to Layer 'Over Mario' (ours)", 68},
+            {"MapObjectPipe 1001", 71},
+            {"pixel art IsFront", 76},
+            {"effects", 81},
+        };
+        return passes;
+    }
+    static bool isDecorationTile(int id) {
+        return (id >= 0x20 && id <= 0x22) || id == 0x36 || (id >= 0x46 && id <= 0x4f) || id == 0x52 || id == 0x53 || id == 0x55 ||
+               (id >= 0x57 && id <= 0x5f) || id == 0x62 || id == 0x63 || id == 0x65 || (id >= 0x67 && id <= 0x6f);
+    }
     // The sprite frame a palette type shows in the open style (LevelViewerIcons.cpp): enemies, items, object looks.
     // False when it has none here (the editor keeps the DesignPalette icon).
     bool typeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src);
@@ -488,7 +524,7 @@ private:
     bool styleBlocksVanish_ = false, vanishOption_ = true;  // ours: style flag "MvrBlocksVanish" (SM64: a hit ! box breaks away, no used block) and GameConfig "SpentBlocksVanish" (off: a grey used block)
     std::array<bool, 9> sceneLayers_ = {true,true,true,true,true,true,true,true,true};
     bool drawLiquidTile(int id, int x, int y, int worldTileX);
-    void drawLiquids(int cx, int cy);
+    void drawLiquids(int cx, int cy, bool front);
 
     std::function<bool(const PlacedObject&, int, int)> placeholder_;
     std::vector<Fallback> fallbacks_;  // this level's fallbacks (noteFallback), cleared by setupLevel
@@ -516,7 +552,10 @@ private:
     std::vector<Pipe> pipes_;  // pipes not drawn yet (other directions), outlined
     // order: platforms' top row (tiles): within a priority a higher platform draws first, so a lower one overlapping it is
     // in front (Anthony: a narrow semi solid stacked on a wide one showed its side edges through the wide one's body).
-    struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
+    // overGround: a pipe piece the ground is not drawn over (the pipe's "IsFront" box, or a pipe buried whole in terrain);
+    // obj: the pipe object it belongs to (index in the MapObject list), -1 for other pieces.
+    struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0;
+                      bool overGround = false; int obj = -1; int layer = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
@@ -607,7 +646,14 @@ private:
     bool keepPower_ = false;  // carry power-up state into the next stage
     std::vector<uint8_t> structureSolid_;  // per tile: 1 = solid because of a map object (pipes), 2 = one-way floor (Semi Solid, River Bridge)
     void buildStructures();
-    void drawBackStructures(int cx, int cy);
+    // The per-object Layer box (ours, Anthony: "each object type goes on a layer"): 0 the type's own layer, 1 behind the
+    // ground, 2 in front of the ground, 3 over Mario. Passes: Back (before the main tile layer), Mid (right after it),
+    // Front (right after Mario; front pixel art after the pipes).
+    enum class DrawPass { Back, Mid, Front };
+    static DrawPass passFor(int layer, DrawPass byDefault) {
+        return layer == 1 ? DrawPass::Back : layer == 2 ? DrawPass::Mid : layer == 3 ? DrawPass::Front : byDefault;
+    }
+    void drawBackStructures(int cx, int cy, DrawPass pass);
     void drawStructures(int cx, int cy, bool front = false);  // front: pipe pieces (priority 45), drawn above Mario / enemies / items
     void drawObjects(int cx, int cy);
     const SpriteSheet* objectSheet(const std::string& name);  // cached Resources/Sprite/<name>.sprite
@@ -650,7 +696,7 @@ private:
     void spawnEnemies();
     void spawnAllObjects();  // spawnEnemies minus the style's hidden types (ours)
     void updateEnemies();
-    void drawEnemies(int cx, int cy, bool behindScenery);
+    void drawEnemies(int cx, int cy, DrawPass pass);  // Back: Piranha Plants moving + Layer 1; Mid: the rest; Front: Layer 3
     int dyingTicks_ = 0;  // > 0 while Mario's death animation plays
     Event event_ = Event::None;
     bool deathReported_ = false;  // death reported; frozen until continueAfterDeath()
@@ -892,8 +938,8 @@ private:
     bool runBatch2Sequence();     // the castle / goal post / princess endings; true while one runs
     void drawBatch2(int cx, int cy);
     void drawBatch2Front(int cx, int cy);  // front-layer Pixel Art and the princess's thanks, above Mario
-    void drawPixelArt(int cx, int cy, bool front);
-    void drawGizmoArt(int cx, int cy, bool front);  // 6044 Animated Pixel Art and 6063 Pixel Art Wall pictures
+    void drawPixelArt(int cx, int cy, DrawPass pass);
+    void drawGizmoArt(int cx, int cy, DrawPass pass);  // 6044 Animated Pixel Art and 6063 Pixel Art Wall pictures
     bool drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy);  // 3068 picture (current frame, flip, rolling); false when it has none (placeholder drawn)
     void updateCustomEnemies();                                       // 3068 (LevelViewerCustomEnemy.cpp): Mario, projectiles, weapons, sounds
     void drawCustomEnemyExtras(const CustomEnemy& ce, int cx, int cy);  // wings (stand-in) and the HP bar

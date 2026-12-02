@@ -415,6 +415,7 @@ void LevelViewer::spawnBatch3() {
                     // over the cliffs). The others keep their old default.
                     g.front = type != 6044;
                     if (auto f = o.find("IsFront"); f != o.end() && f->is_boolean()) g.front = f->get<bool>();
+                    g.layer = num(o, "Layer", 0);
                     g.opacity = num(o, "Opacity", 100);
                     g.scale = std::max(1, num(o, "Scale", type == 6063 ? 2 : 1));
                     if (type == 6063) g.scale = std::min(16, std::max(2, g.scale));  // like 6040's clamp [guess]
