@@ -840,8 +840,32 @@ void LevelViewer::updateBatch3() {
         }
     }
 
-    // POW Blocks (6026, 6047, 6048).
+    // POW Blocks (6026, 6047, 6048). Carried like a shell (card CarryObject 0x1): PowBlock answers the "can be carried" query
+    // (vf181 true for params 5 / 9 [C]; that the carry asks one of those is [I]); a throw lands and slams. Hand spot ours.
+    if (heldPow_ >= static_cast<int>(b3_.powBlocks.size()) || (heldPow_ >= 0 && !b3_.powBlocks[static_cast<size_t>(heldPow_)].isCarried()))
+        heldPow_ = -1;
+    if (heldPow_ >= 0) {
+        PowBlock& hp = b3_.powBlocks[static_cast<size_t>(heldPow_)];
+        const float handX = player_.x() + player_.facing() * (player_.halfWidth() + 8.0f);
+        if (!canCarry()) {
+            const float f = static_cast<float>(player_.facing());
+            if (input_.down) { hp.setPosition(handX, player_.y()); hp.throwBlock(0.0f, 0.0f); }  // 0x6a place
+            else if (input_.up) hp.throwBlock(f * 1.0f, -8.0f);                                     // 0x6b kick up
+            else { hp.throwBlock(f * 3.3f, -2.0f); kickPoseTicks_ = 8; }                           // 0x37 kick
+            playSE("Kicked");
+            heldPow_ = -1;
+            carryCooldown_ = 16;
+        } else {
+            hp.setPosition(handX, player_.y());
+        }
+    }
     for (PowBlock& pow : b3_.powBlocks) {
+        if (!holding() && carryCooldown_ == 0 && !pow.isCarried() && !pow.isAirborne() && !pow.isSpent() && canCarry() &&
+            std::fabs(pow.x() - px) < player_.halfWidth() + 8.0f && pow.y() > py - ph - 2.0f && pow.y() - 16.0f < py) {
+            pow.setCarried(true);
+            heldPow_ = static_cast<int>(&pow - b3_.powBlocks.data());
+            continue;
+        }
         if (pow.tick(stageGravity_, stageH)) {
             playSE("Cannon");
             b3_.quakeTimer = 24;
