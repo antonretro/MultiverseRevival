@@ -76,7 +76,9 @@ void LevelViewer::flushLevelMessage() {
         const std::string shown = m.blocking ? m.text.substr(0, std::min(m.text.size(), static_cast<size_t>(dlgReveal_))) : m.text;
         p.prompt = m.prompt && (!m.blocking || static_cast<size_t>(dlgReveal_) >= m.text.size());
         p.tick = static_cast<int>(tick_);
-        if (speechFont_.loaded()) drawMessageBox(renderer_, *textures_, speechFont_, shown, messageBoxStyle(level_.gameTheme), p);
+        if (!m.wordWrap) p.maxTextWidth = 1 << 16;  // WordWrap off: only the text's own new lines break it
+        const BitmapFont& font = !m.proportional && speechFontMono_.loaded() ? speechFontMono_ : speechFont_;
+        if (font.loaded()) drawMessageBox(renderer_, *textures_, font, shown, messageBoxStyle(level_.gameTheme), p);
         return;
     }
     dlg_.on = true;
@@ -90,6 +92,8 @@ void LevelViewer::flushLevelMessage() {
     dlg_.reveal = m.blocking ? static_cast<int>(dlgReveal_) : 1 << 20;
     dlg_.openTicks = static_cast<int>(tick_ - msgOpenTick_);
     dlg_.style = level_.gameTheme;
+    dlg_.textScale = m.textScale;
+    dlg_.wordWrap = m.wordWrap;
 }
 
 bool LevelViewer::dialogueBlocking() const {
@@ -242,7 +246,10 @@ void LevelViewer::spawnBatch3() {
                 case 3039: b3_.wigglers.emplace_back(x, y, num(o, "IsAnger", 0) != 0); break;
                 case 3022: b3_.bobombs.emplace_back(x, y, num(o, "Ignited", 0) != 0); break;
                 case 3045: b3_.skewers.emplace_back(x, y, num(o, "Direction", 1), num(o, "Length", 6)); break;
-                case 3032: b3_.bowserJrs.emplace_back(x, y); break;
+                case 3032:
+                    b3_.bowserJrs.emplace_back(x, y);
+                    b3_.bowserJrs.back().setAttacks(num(o, "CanFire", 1) != 0, num(o, "CanThrowHammer", 0) != 0, num(o, "PowerUp", 0) != 0);
+                    break;
                 case 3042: b3_.boomBooms.emplace_back(x, y, num(o, "Winged", 0) != 0); break;
                 case 3082:  // Dry Bowser: the Bowser class, bones as hammers, fire breath [guess]
                     b3_.dryBowsers.emplace_back(x, y, true, true, false, 8, true, 3082u);
@@ -303,7 +310,13 @@ void LevelViewer::spawnBatch3() {
                 case 8005: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Red); break;
                 case 8006: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Yellow); break;
                 case 8007: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Blue); break;
-                case 8004: b3_.shoes.emplace_back(x, y); break;
+                case 8004: {  // keys "ShoeType", "Winged", "PowerUp" (Vehicles.h)
+                    auto flag = [&](const char* k) { auto f = o.find(k); return f != o.end() && (f->is_boolean() ? f->get<bool>() : f->is_number() && f->get<double>() != 0); };
+                    auto st = o.find("ShoeType");
+                    const bool stiletto = st != o.end() && st->is_number() && st->get<int>() == 1;
+                    b3_.shoes.emplace_back(x, y, stiletto ? GoombaShoe::Type::Stiletto : GoombaShoe::Type::Goomba, flag("Winged"), flag("PowerUp"));
+                    break;
+                }
                 case 8003: b3_.clownCars.emplace_back(x, y); break;
                 default: break;
             }
@@ -376,8 +389,8 @@ void LevelViewer::spawnBatch3() {
                 case 6030:
                     b3_.conveyors.emplace_back(x, y, num(o, "Length", 2), num(o, "Direction", 0), num(o, "Speed", 1), num(o, "Design", 0));
                     break;
-                case 6024:
-                    b3_.cannons.emplace_back(x, y, num(o, "Direction", 4), num(o, "Interval", 3), num(o, "Chance", 100), num(o, "FireType", 1),
+                case 6024:  // an absent Chance is 30 (v5.22 Cannon ctor: offset 0x18 = 0x1e [C]; 109 shipped cannons leave it out)
+                    b3_.cannons.emplace_back(x, y, num(o, "Direction", 4), num(o, "Interval", 3), num(o, "Chance", 30), num(o, "FireType", 1),
                                              o.value("Ignited", false));
                     break;
                 case 6033:
@@ -404,13 +417,18 @@ void LevelViewer::spawnBatch3() {
                                                                 : NonPlayerCharacter::Trigger::Touch;
                     b3_.npcs.emplace_back(x, y, num(o, "NpcType", 0), trig, unescapeLevelText(str(o, "Message", "")),
                                           num(o, "ItemAfterEvent", 0), type == 6052);
+                    NonPlayerCharacter::TextOptions to;  // TextRendering group (NonPlayerCharacter.h)
+                    to.font = num(o, "TextFont", 1);
+                    if (auto f = o.find("ProportionalPitch"); f != o.end() && f->is_boolean()) to.proportional = f->get<bool>();
+                    if (auto f = o.find("WordWrap"); f != o.end() && f->is_boolean()) to.wordWrap = f->get<bool>();
+                    b3_.npcs.back().setTextOptions(to);
                     break;
                 }
                 case 6038:
                     b3_.weather.windActive = true;
                     break;
                 case 6039:
-                    b3_.weather.rainActive = true;
+                    b3_.weather.rainActive = true; addRainArea(o);
                     break;
                 case 6044:
                 case 6063:
@@ -428,7 +446,7 @@ void LevelViewer::spawnBatch3() {
                     g.layer = num(o, "Layer", 0);
                     g.opacity = num(o, "Opacity", 100);
                     g.scale = std::max(1, num(o, "Scale", type == 6063 ? 2 : 1));
-                    if (type == 6063) g.scale = std::min(16, std::max(2, g.scale));  // like 6040's clamp [guess]
+                    if (type == 6063) g.scale = std::min(16, g.scale);  // an ABSENT Scale is 2 (8x8 art fills a tile), an explicit 1 is 1: a minimum of 2 doubled Into the Nether's 16x16 obsidian / planks (the author's picture shows 16 px tiles)
                     if (auto f = o.find("FlipH"); f != o.end() && f->is_boolean()) g.flipH = f->get<bool>();
                     if (auto f = o.find("FlipV"); f != o.end() && f->is_boolean()) g.flipV = f->get<bool>();
                     g.behavior = num(o, "Behavior", 0);
@@ -610,6 +628,10 @@ void LevelViewer::updateVehicles() {
                 gs.dismount();
                 player_.push(player_.vx(), -4.5f);  // hop off [guess]
                 b3_.shoeRider = -1;
+            } else if (gs.powerUp() && downEdge && !input_.run) {
+                player_.push(0.0f, GoombaShoe::kPowerLeapVy);  // PowerUp shoe: Down leaps straight up (state 0xe; no SE there) [C numbers]
+            } else if (const float fv = gs.flutter(player_.vy(), player_.onGround(), input_.jump); fv != player_.vy()) {
+                player_.push(player_.vx(), fv);  // Winged shoe: Jump held slows the fall (state 0x46) [C numbers]
             } else if (gs.hopDue(player_.onGround())) {
                 player_.push(player_.vx(), -4.5f);  // the shoe hops with Mario [guess]
                 playSE("Kicked");
@@ -705,6 +727,7 @@ void LevelViewer::updateBatch3() {
 
     if (b3_.quakeTimer > 0) --b3_.quakeTimer;
 
+    tickRain();  // Weather Rain (6039) areas: the counters follow Mario in / out of them
     // Weather Wind (6038).
     if (b3_.weather.windActive) {
         player_.spawn(player_.x() + b3_.weather.windVx, player_.y());
@@ -714,18 +737,38 @@ void LevelViewer::updateBatch3() {
     for (EnemyGenerator& g : b3_.generators) {
         const int id = g.spawnId();
         Enemy::Kind kind;
-        // GenerateType items (table DAT_008773e0.. [C]): Mushroom / 1UP / Fire Flower / Star come out as Items. 2018 (Yoshi
-        // Egg / other) is not built here [I].
+        // GenerateType items (table DAT_008773e0.. [C]): Mushroom / 1UP / Fire Flower / Star, Mega Mushroom 2018 and Blue Shell
+        // 2021 come out as Items, the kind the block items use (itemKindFor).
         Item::Kind itemKind = Item::Kind::Mushroom;
-        const bool isItem = id >= 2002 && id <= 2005;
-        if (isItem) itemKind = id == 2002 ? Item::Kind::Mushroom : id == 2003 ? Item::Kind::OneUp : id == 2004 ? Item::Kind::FireFlower : Item::Kind::Star;
-        else if (!enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }
+        const bool isItem = (id >= 2002 && id <= 2005) || id == 2018 || id == 2021;
+        // 2023: the generator's coin (the original swaps 2001 for 0x7e7 at spawn, vf49 [C]); a loose coin that falls and is
+        // picked up by touch (Item::placed) [I: its class was not traced].
+        const bool isCoin = id == 2023;
+        // Enemies that live in the batch lists, made here the way the level loader makes them (LevelViewerBatch1 / 3).
+        const bool isBatch = id == 3007 || id == 3010 || id == 3011 || id == 3012 || id == 3015 || id == 3022 || id == 3023 || id == 3025 ||
+                             id == 3008 || id == 3021 || id == 8002 || id == 6020;  // + Bowser, Chain Chomp, Cloud, P-Switch
+        if (isItem) itemKind = itemKindFor(id);
+        else if (!isCoin && !isBatch && !enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }
         const int pos = g.params().position;
         if ((pos == 0 || pos == 3) && g.params().range != 1 && (g.x() < camL - 256 || g.x() > camR + 256)) continue;
         int alive = 0;
-        if (isItem) {
+        if (isItem || isCoin) {
             for (const Item& it : items_)
                 if (it.type() == id && it.state() != Item::State::Gone) ++alive;
+        } else if (isBatch) {
+            switch (id) {
+                case 3007: alive = static_cast<int>(b1_.podoboos.size()); break;
+                case 3010: alive = static_cast<int>(b1_.bloopers.size()); break;
+                case 3011: case 3012: alive = static_cast<int>(b1_.cheepCheeps.size()); break;
+                case 3015: alive = static_cast<int>(b1_.hammerBros.size()); break;
+                case 3022: alive = static_cast<int>(b3_.bobombs.size()); break;
+                case 3023: alive = static_cast<int>(b1_.sledgeBros.size()); break;
+                case 3008: alive = static_cast<int>(b2_.bowsers.size()); break;
+                case 3021: alive = static_cast<int>(b2_.chomps.size()); break;
+                case 8002: alive = static_cast<int>(b1_.clouds.size()); break;
+                case 6020: alive = static_cast<int>(pSwitches_.size()); break;
+                default: alive = static_cast<int>(b1_.dryBones.size()); break;  // 3025
+            }
         } else {
             for (const Enemy& e : enemies_)
                 if (e.type() == id && e.state() != Enemy::State::Gone) ++alive;
@@ -740,6 +783,34 @@ void LevelViewer::updateBatch3() {
             items_.emplace_back(itemKind, static_cast<int>(g.spawnX() / 16.0f), static_cast<int>(g.spawnY() / 16.0f) + 1);  // [guess] emerges at the spot
             items_.back().setType(id);
             playSE("ItemPop");
+            continue;
+        }
+        if (isCoin) {
+            items_.push_back(Item::placed(Item::Kind::Coin, static_cast<int>(g.spawnX() / 16.0f), static_cast<int>(g.spawnY() / 16.0f) - 1, id));
+            continue;
+        }
+        if (isBatch) {
+            const float sx = g.spawnX(), sy = g.spawnY();
+            const unsigned seed = static_cast<unsigned>(objRand());
+            switch (id) {
+                case 3007: b1_.podoboos.emplace_back(sx, sy, player_.classicPack(), seed); break;
+                case 3010: b1_.bloopers.emplace_back(sx, sy); b1_.bloopers.back().setLevelBottom(stageH); break;
+                case 3011: case 3012: b1_.cheepCheeps.emplace_back(sx, sy, id); b1_.cheepCheeps.back().setLevelBottom(stageH); break;
+                case 3015: b1_.hammerBros.emplace_back(sx, sy, 3015 + seed); b1_.hammerBros.back().setLevelBottom(stageH); break;
+                case 3022: b3_.bobombs.emplace_back(sx, sy, false); break;
+                case 3023: b1_.sledgeBros.emplace_back(sx, sy, 3023 + seed); b1_.sledgeBros.back().setLevelBottom(stageH); break;
+                case 3008:  // Bowser with the loader's defaults (no fire, no hammers, no power-up, RealType 8)
+                    b2_.bowsers.emplace_back(sx, sy, false, false, false, 8, player_.classicPack(), seed);
+                    b2_.bowsers.back().setLevelBottom(stageH);
+                    break;
+                case 3021:  // a Chain Chomp on its stake (the loader's default ChainedToStake)
+                    b2_.chomps.emplace_back(sx, sy, true, false, 3021 + seed);
+                    b2_.chomps.back().setLevelBottom(stageH);
+                    break;
+                case 8002: b1_.clouds.emplace_back(sx, sy); break;           // Lakitu's Cloud (a vehicle)
+                case 6020: pSwitches_.push_back(PSwitchInfo{sx, sy}); break;  // a P-Switch
+                default: b1_.dryBones.emplace_back(sx, sy); b1_.dryBones.back().setLevelBottom(stageH); break;  // 3025
+            }
             continue;
         }
         if (id == 3019) playSE("Cannon");  // spawning enemy 0xbcb (Bullet Bill) plays "Cannon" (vf49 @0x00598e40) [C]
@@ -765,16 +836,29 @@ void LevelViewer::updateBatch3() {
         break;
     }
 
-    // Goal Boxes (6028) & Magic Orbs (2050).
+    // Goal Boxes (6028) & Magic Orbs (2050). A clear condition not met (ours): the box / orb stays, goalAllowed() buzzes.
+    const bool goalBlocked = !clearConditionsMet();
+    const float goalMw = player_.halfWidth() * 2.0f;
     for (GoalBox& gb : b3_.goalBoxes) {
         gb.tick(static_cast<uint64_t>(tick_));
-        if (gb.checkHit(px, py, player_.halfWidth() * 2.0f, ph)) {
+        if (goalBlocked) {
+            if (!gb.hit() && px + goalMw * 0.5f > gb.x() - 8.0f && px - goalMw * 0.5f < gb.x() + 8.0f && py > gb.y() - 16.0f && py - ph < gb.y())
+                goalAllowed();
+            continue;
+        }
+        if (gb.checkHit(px, py, goalMw, ph)) {
+            goalAllowed();  // met: keeps Mario's state for the STAGE CLEAR rows
             playSE("Goal");
             beginGoalEnd("HitGoalBox", true);
         }
     }
     for (MagicOrb& orb : b3_.magicOrbs) {
-        if (orb.checkCollect(px, py, player_.halfWidth() * 2.0f, ph)) {
+        if (goalBlocked) {
+            if (std::fabs(px - orb.x()) < goalMw * 0.5f + 8.0f && std::fabs((py - ph * 0.5f) - (orb.y() - 8.0f)) < ph * 0.5f + 8.0f) goalAllowed();
+            continue;
+        }
+        if (orb.checkCollect(px, py, goalMw, ph)) {
+            goalAllowed();  // met: keeps Mario's state for the STAGE CLEAR rows
             playSE("Goal");
             // BGM\HitGoalOrb.ogg exists in the Demo 2.1 data only [C: Data/*/Resources/BGM]; a style without it plays the Goal Box jingle [guess].
             beginGoalEnd(Audio::get().bgmPath("HitGoalOrb").empty() ? "HitGoalBox" : "HitGoalOrb", true);
@@ -874,6 +958,15 @@ void LevelViewer::updateBatch3() {
         for (BowserJr& bj : b3_.bowserJrs) {
             bj.tick(px, stageGravity_, stageH);
             if (bj.defeated()) continue;
+            // His throws go in the shared enemy projectile lists (moved, drawn and hurting Mario in LevelViewerBatch1.cpp).
+            // 0xfa1 is the FireBall class, the same bouncing fireball a Fire Bro throws [C]; the decomp aims it at Mario's
+            // height (one of 4 rows at random), here only toward his side [I]. "ThrowFireball" [C].
+            const int toMario = px < bj.x() ? -1 : 1;
+            if (bj.takeFireball()) {
+                b1_.fireBalls.emplace_back(bj.x() + toMario * 8.0f, bj.y() - BowserJr::kHeight * 0.6f, toMario);
+                playSE("ThrowFireball");
+            }
+            if (bj.takeHammer()) b1_.hammers.emplace_back(bj.x(), bj.y() - BowserJr::kHeight, toMario);  // 0xfa3 ThrowingHammer [C]
             if (fireballHit(bj.x(), bj.y(), BowserJr::kHalfWidth, BowserJr::kHeight)) {
                 if (bj.hurt(BowserJr::kFireDamage)) { score_ += 5000; playSE("Kicked"); } else playSE("HitBlock");
                 continue;
@@ -1544,12 +1637,19 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                 speechFontTried_ = true;
                 try { speechFont_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
             }
+            if (!npc.textOptions().proportional && !speechFontMonoTried_) {  // ProportionalPitch off: the fixed-width font
+                speechFontMonoTried_ = true;
+                try { speechFontMono_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), false); } catch (...) {}
+            }
             // The dialogue box (kit, UI pass; Classic: the pixel box): typed out, paged, a tail to the NPC, its name plate.
             static const char* const kNpcNames[] = {"neoarc", "Toad", "Sign"};  // NpcType 0 / 1 / 2 (Demo 2.1's list [C])
             const bool sign = npc.npcType() == NonPlayerCharacter::kNpcSignBoard;
             const std::string name = npc.isPixelArt() ? std::string() : npc.npcType() >= 0 && npc.npcType() <= 2 ? kNpcNames[npc.npcType()] : std::string();
             drawLevelMessage(&npc, unescapeLevelText(npc.message()), static_cast<int>(npc.x()) - cx, static_cast<int>(npc.y()) - cy - 24, true,
                              sign ? DialogueView::Kind::Sign : DialogueView::Kind::Npc, name, true);
+            pendingMsg_.textScale = npc.textScale();  // TextRendering (NonPlayerCharacter.h)
+            pendingMsg_.wordWrap = npc.textOptions().wordWrap;
+            pendingMsg_.proportional = npc.textOptions().proportional;
         }
     }
     for (const MessageBlock& mb : b3_.messageBlocks) {
@@ -1601,10 +1701,10 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Weather Rain (6039).
-    if (b3_.weather.rainActive) {
+    if (rainIntensity() > 0) {
         SDL_SetRenderDrawColor(renderer_, 170, 205, 255, 160);
         const int w = screenLayout().worldW, h = screenLayout().worldH;
-        for (int i = 0; i < 48; ++i) {
+        for (int i = 0; i < 48 * rainIntensity() / 10; ++i) {
             const int rx = ((i * 53 + static_cast<int>(tick_ * 4)) % (w + 32)) - 16;
             const int ry = ((i * 37 + static_cast<int>(tick_ * 9)) % (h + 32)) - 16;
             SDL_RenderDrawLine(renderer_, rx, ry, rx - 3, ry + 10);

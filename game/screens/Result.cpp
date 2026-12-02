@@ -81,7 +81,9 @@ const MenuScreenBase* Result::menu() {
 void Result::drawWorld([[maybe_unused]] double alpha) {}
 
 void Result::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
-    a.menuArea([&] { a.result.draw(r, a.playSkin(), a.hud); });
+    const bool own = a.viewer.styleHasBanner(a.result.kind() == mvr::ResultBanner::Kind::GameOver ? mvr::Hud::Banner::GameOver
+                                                                                                 : mvr::Hud::Banner::TimeUp);
+    a.menuArea([&] { a.result.draw(r, a.playSkin(), a.hud, own); });  // no banner art of its own: the style's letters
 }
 
 }  // namespace mvr::screens

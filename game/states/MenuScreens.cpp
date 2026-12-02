@@ -3,6 +3,7 @@
 #include "engine/assets/AbilityFlag.h"
 #include "game/abilities/AbilityCards.h"
 #include "game/abilities/CardInsert.h"
+#include "game/ui/ClearConditionUi.h"
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Screen.h"
 #include <algorithm>
@@ -709,7 +710,8 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
         skin.panel(r, plate, PanelStyle::Block);
         skin.text(r, "PAUSE", plate.x + plate.w / 2, plate.y + 4, UiColor::Text, BitmapFont::Align::Center);
     } else {
-        chrome_.title(r, f, kit::Icon::Pause, "Paused");
+        // An in-game headline: the game's own Mario letters (kit::headline; Anthony: "a Mario looking font").
+        kit::headline(r, "PAUSE", f.head.cx(), f.head.cy(), f.head.h * 0.72f, f.head.w - 12);
     }
     const float x0 = f.win.x + pad, y0 = f.body.y + pad, w0 = W - 2 * pad;
     for (int i = 0; i < n; ++i) {
@@ -1334,7 +1336,8 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const kit::Opacity op(fade);
         float ty = 12;
         for (const std::string& line : title.lines) {
-            kit::text(r, line, cw / 2, ty, title.size, 0xFFFFFFFF, kit::Align::Center, kit::Weight::Bold);
+            // The game's own Mario letters, white like the classic "WORLD 1-1" card (kit::headline; Anthony: "a Mario looking font").
+            kit::headline(r, line, cw / 2, ty + kit::lineH(title.size) / 2, title.size * 0.85f, cw - 2.0f * kMargin, kit::HeadlineColours::Classic);
             ty += kit::lineH(title.size) + 1;
         }
         if (!creator_.empty()) {
@@ -1352,7 +1355,11 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         fill(x, bandTop, 1, zigzagY(x, 0), 255);                              // teeth hanging from the top mask
         fill(x, bandBottom - 8 + (8 - zigzagY(x, 0)), 1, H, 255);             // the bottom mask, teeth pointing up
     }
-    fill(kMargin, bandTop + 8, W - 2 * kMargin, std::max(0, bandBottom - bandTop - 8), 150);  // the dim
+    // The dim follows the zigzag too: the picture seen between the teeth is dimmed like the rest (a bright strip of tiles showed there)
+    for (int x = kMargin; x < W - kMargin; ++x) {
+        const int z = zigzagY(x, 0), top = bandTop + z, bot = bandBottom - 8 + (8 - z);
+        fill(x, top, 1, std::max(0, bot - top), 150);
+    }
     paintTitle();
 
     // Character row: the four heroes, the chosen one drawn solid with a red arrow over it.
@@ -1387,7 +1394,7 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     if (!cards_.frames.empty()) {
         SDL_Texture* t = tex.get(cards_.image);
         if (t) {
-            SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);  // hi-res card art drawn smaller: smooth (never nearest-pixelated)
+            SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);  // pixelated: crisp, never smoothed
             const std::vector<abilities::Card> cards = abilities::cardsForFlags(abilities_);
             const int n = static_cast<int>(cards.size());
             // The row always fits the screen: 44 u apart while that fits (the 40 u card + a 4 u gap), else the step shrinks so the cards overlap
@@ -1398,7 +1405,8 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
             const int x0 = W / 2 - ((n - 1) * step + cardW) / 2;
             int maxDim = 1;
             for (const SpriteFrame& f : cards_.frames) maxDim = std::max(maxDim, std::max(f.w, f.h));
-            const float artScale = 36.0f / static_cast<float>(maxDim);
+            // a whole-number scale only (about 36 px tall): 1/k for big art, x k for small art, so every pixel stays square
+            const float artScale = maxDim >= 36 ? 1.0f / static_cast<float>(std::max(1, static_cast<int>(std::lround(maxDim / 36.0)))) : static_cast<float>(36 / maxDim);
             for (int i = 0; i < n; ++i) {
                 const int cx = x0 + i * step;
                 const int age = frame_ - kCardStart - std::abs(W / 2 - (cx + 20)) / 0x14;
@@ -1410,6 +1418,13 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
             }
             SDL_SetTextureAlphaMod(t, 0xFF);
         }
+    }
+    // The clear conditions (ours, MM2 "Collect 50 coins!"): a card above the ability cards, fading in with them.
+    if (!clearConds_.empty()) {
+        const bool cardsShown = !cards_.frames.empty() && !abilities::cardsForFlags(abilities_).empty();
+        const float bottom = static_cast<float>(cardsShown ? H - 12 - 52 - 6 : H - 12);
+        const float a = std::clamp(static_cast<float>(frame_ - kCardStart) / 16.0f, 0.0f, 1.0f);
+        clearui::drawIntroCard(r, clearConds_, W / 2.0f, bottom, a);
     }
     kit::end(r);
 }
@@ -1471,15 +1486,23 @@ ResultBanner::Action ResultBanner::update(const UiInput& in) {
     return done_ ? Action::Done : Action::None;
 }
 
-void ResultBanner::draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud) const {
+void ResultBanner::draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud, bool ownBanner) const {
     fillBlack(r);
     // Hud::drawBanner centres on cy; the banners are 12 px tall, so cy = bottom - 6.
-    hud.drawBanner(r, skin.textures(), kind_ == Kind::GameOver ? Hud::Banner::GameOver : Hud::Banner::TimeUp,
-                   kW / 2, kBottomY - 6);
-    if (frame_ < kHintAfter) return;
-    // The "Continue" pill (ours): kit canvas over the whole output, centred under the banner.
+    if (ownBanner)
+        hud.drawBanner(r, skin.textures(), kind_ == Kind::GameOver ? Hud::Banner::GameOver : Hud::Banner::TimeUp,
+                       kW / 2, kBottomY - 6);
     kit::loadFonts(r);
     kit::setPixelFont(&skin);
+    if (!ownBanner) {  // the style has no banner picture: its own letters, big (kit::headline), where the banner sits
+        const kit::Canvas hc = kit::begin(r);
+        const float k = static_cast<float>(screenLayout().uiScale) / hc.scale;  // menu-area UI units -> kit units
+        kit::headline(r, kind_ == Kind::GameOver ? "GAME OVER" : "TIME UP", hc.w / 2,
+                      (static_cast<float>(screenLayout().menuY) + kBottomY - 6) * k, 14.0f * k, hc.w - 16);
+        kit::end(r);
+    }
+    if (frame_ < kHintAfter) return;
+    // The "Continue" pill (ours): kit canvas over the whole output, centred under the banner.
     const kit::Canvas cv = kit::begin(r);
     if (choices()) {  // single-stage GAME OVER: Continue | <exit>, labelled pills in a row (stacked on a narrow screen)
         const kit::Opacity op(anim::reduceMotion() ? 1.0f : std::clamp((frame_ - kHintAfter) / 20.0f, 0.0f, 1.0f));

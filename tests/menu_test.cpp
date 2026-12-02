@@ -593,6 +593,12 @@ int main(int, char**) {
                               "Hey Peach! Anton ANTON 60 60.0 7 {Coin} {",
                           "dialogue: {Name} {UserName} {USERNAME} {FPS} {SpriteCount} filled, unknown tokens kept");
                 }
+                // NPC TextRendering: WordWrap off keeps each "\n" paragraph on one line (2 lines -> 1 page); a smaller TextFont
+                // (Tiny) fits more per line than ThemeFont.
+                CHECK(layoutDialogue(longText, 120, 2, 0, 6, false).pages == 1 && layoutDialogue(longText, 120, 1, 0, 6, true).pages > 2,
+                      "dialogue: WordWrap off breaks only at the text's own new lines");
+                CHECK(layoutDialogue(longText, 120, 2, 0, 6 * 0.75f).pages <= layoutDialogue(longText, 120, 2, 0, 6 * 1.25f).pages,
+                      "dialogue: Tiny text needs no more pages than ThemeFont text");
                 kit::forcePixelText(false);
             }
             {  // STAGE CLEAR: records (first clear is new; slower / lower is not; faster is) and the card's flow

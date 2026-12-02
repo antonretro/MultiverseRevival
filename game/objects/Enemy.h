@@ -37,6 +37,20 @@ public:
     bool stomp(float marioX);
     // Mario touched a resting shell from the side: kick it away from him.
     void kick(float marioX);
+    // Carrying (ability card 0x1, LevelViewerAbilities.cpp). A resting Koopa / Buzzy shell can be picked up once it has rested
+    // kCarryAfterStomp ticks (Turtle::vfunction181: a stomped shell, state 0x24, says no below timer 0x20 [C; 0x24 = stomped is I]).
+    static constexpr int kCarryAfterStomp = 32;
+    bool canBePickedUp() const { return hasShell() && state_ == State::Shell && !held_ && !frozen() && shellAge_ >= kCarryAfterStomp; }
+    bool held() const { return held_; }
+    // Tests: a shelled enemy becomes a resting shell that may be carried at once.
+    void testMakeShell() { if (hasShell()) { state_ = State::Shell; vx_ = 0; shellAge_ = kCarryAfterStomp; active_ = true; } }
+    // Held: the viewer puts it at (x, feetY) every tick; it does not move or fall by itself.
+    void hold(float x, float feetY) { held_ = true; state_ = State::Shell; x_ = x; y_ = feetY; vx_ = vy_ = 0; onGround_ = false; }
+    // Release (GameObjectBase::vfunction46 messages [C]): 0x37 kick = slides at 3.3 with vy -2.0; 0x6b kick up = vy -8.0,
+    // vx +-1.0; 0x6a place = set down where it is.
+    void releaseKick(bool right);
+    void releaseUp(bool right);
+    void releasePlace(float x, float feetY);
     // Hit by a sliding shell, fireball, bumped block … knocks it away (flipped, falls off screen).
     void knockAway(float fromX);
     // First activation: Bullet Bills fly toward Mario.
@@ -87,7 +101,7 @@ public:
     float height() const;
     // Can stand on a lift and be carried (Lift.h claimRiders): walking or a shell, not a plant / flying Bill / falling.
     bool carriable() const {
-        return active_ && (state_ == State::Walk || state_ == State::Shell || state_ == State::ShellSliding) &&
+        return active_ && !held_ && (state_ == State::Walk || state_ == State::Shell || state_ == State::ShellSliding) &&
                kind_ != Kind::Piranha && kind_ != Kind::BulletBill;
     }
     // Lift carry: moved by the deck's dx, feet put on the deck's top (Lift.h carryRiders).
@@ -137,6 +151,8 @@ private:
     bool wallBump_ = false;
     int bumpQuiet_ = 0;  // ticks left before a wall hit makes the bump sound again (wedged shell)
     int age_ = 0, spikeCountdown_ = 0, pendingBurst_ = 0;
+    bool held_ = false;
+    int shellAge_ = 0;  // ticks resting as a shell (carriable() gate)
     bool spikeDiagonal_ = false;
     int type_ = 0;
     float walkH_ = 0;

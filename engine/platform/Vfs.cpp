@@ -682,24 +682,57 @@ fs::path backupPathOf(const fs::path& path) {
     return b;
 }
 
-bool writeFileSafe(const fs::path& path, const void* data, size_t size, const FileCheck& valid, const fs::path& backup) {
+bool writeFileSafe(const fs::path& path, const void* data, size_t size, const FileCheck& valid, const fs::path& backup,
+                   bool refreshBackup) {
     const fs::path bak = backup.empty() ? backupPathOf(path) : backup;
-    std::string old;
-    // The copy on disk becomes the backup only while it is still good (atomically too: a crash here keeps the old one).
-    if (readDiskFile(path, old) && passes(valid, old)) writeFileAtomic(bak, old.data(), old.size());
+    std::error_code ec;
+    if (!fs::exists(path, ec)) {
+        fs::remove(bak, ec);  // a new file: a backup left by an older file of the same name is not its own
+    } else if (refreshBackup) {
+        std::string old;
+        // The copy on disk becomes the backup only while it is still good (atomically too: a crash here keeps the old).
+        if (readDiskFile(path, old) && passes(valid, old)) writeFileAtomic(bak, old.data(), old.size());
+    }
     return writeFileAtomic(path, data, size);
 }
 
 bool readFileSafe(const fs::path& path, std::string& out, const FileCheck& valid, bool* usedBackup, const fs::path& backup) {
     if (usedBackup) *usedBackup = false;
+    std::error_code ec;
+    if (!fs::exists(path, ec)) { out.clear(); return false; }  // missing is not damaged: a deleted file stays gone
     if (readDiskFile(path, out) && passes(valid, out)) return true;
     const fs::path bak = backup.empty() ? backupPathOf(path) : backup;
     if (readDiskFile(bak, out) && passes(valid, out)) {
         if (usedBackup) *usedBackup = true;
+        noteRecovered(path);
         return true;
     }
     out.clear();
     return false;
+}
+
+namespace {
+std::mutex& recoveredMu() {
+    static std::mutex m;
+    return m;
+}
+std::vector<std::string>& recoveredList() {
+    static std::vector<std::string> v;
+    return v;
+}
+}  // namespace
+
+void noteRecovered(const fs::path& path) {
+    std::lock_guard<std::mutex> lock(recoveredMu());
+    const auto name = path.filename().u8string();  // C++20: std::u8string
+    recoveredList().emplace_back(reinterpret_cast<const char*>(name.data()), name.size());
+}
+
+std::vector<std::string> takeRecovered() {
+    std::lock_guard<std::mutex> lock(recoveredMu());
+    std::vector<std::string> out;
+    out.swap(recoveredList());
+    return out;
 }
 
 std::vector<Entry> listRecursive(const fs::path& dir) {

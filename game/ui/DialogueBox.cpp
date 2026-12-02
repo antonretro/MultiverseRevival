@@ -17,14 +17,14 @@ namespace mvr {
 
 namespace {
 
-// Lines of the whole text: each "\n" paragraph word-wrapped to maxW at `size` (kit text).
-std::vector<std::string> wrapAll(const std::string& text, float maxW, float size) {
+// Lines of the whole text: each "\n" paragraph word-wrapped to maxW at `size` (kit text); wrap false: one line each.
+std::vector<std::string> wrapAll(const std::string& text, float maxW, float size, bool wrap = true) {
     std::vector<std::string> out;
     size_t start = 0;
     while (start <= text.size()) {
         const size_t nl = text.find('\n', start);
         const std::string para = text.substr(start, nl == std::string::npos ? std::string::npos : nl - start);
-        if (para.empty()) out.emplace_back();
+        if (para.empty() || !wrap) out.push_back(para);
         else for (std::string& l : pane::wrap(para, size, maxW)) out.push_back(std::move(l));
         if (nl == std::string::npos) break;
         start = nl + 1;
@@ -47,8 +47,8 @@ struct Paged {
     DialogueLayout layout;
 };
 
-Paged paginate(const std::string& text, float maxW, int perPage, int page, float size) {
-    const std::vector<std::string> all = wrapAll(text, maxW, size);
+Paged paginate(const std::string& text, float maxW, int perPage, int page, float size, bool wrap = true) {
+    const std::vector<std::string> all = wrapAll(text, maxW, size, wrap);
     Paged p;
     perPage = std::max(1, perPage);
     p.layout.pages = std::max(1, static_cast<int>((all.size() + static_cast<size_t>(perPage) - 1) / static_cast<size_t>(perPage)));
@@ -100,8 +100,8 @@ std::string fillDialogueTokens(const std::string& text, const DialogueTokens& t)
     return out;
 }
 
-DialogueLayout layoutDialogue(const std::string& text, float maxTextW, int linesPerPage, int page, float textSize) {
-    return paginate(text, maxTextW, linesPerPage, page, textSize).layout;
+DialogueLayout layoutDialogue(const std::string& text, float maxTextW, int linesPerPage, int page, float textSize, bool wordWrap) {
+    return paginate(text, maxTextW, linesPerPage, page, textSize, wordWrap).layout;
 }
 
 DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueView& d, bool reduceMotion) {
@@ -115,14 +115,15 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     const bool pixel = cv.pixel;
 
     // Size: text big enough to read (16 px at 720p), the box at most a third of the screen.
-    const float size = pixel ? pane::kBody : 6.0f, lineH = kit::lineH(size) + (pixel ? 1.0f : 1.5f);
+    const float size = (pixel ? pane::kBody : 6.0f) * std::clamp(d.textScale, 0.5f, 2.0f);  // an NPC's TextFont
+    const float lineH = kit::lineH(size) + (pixel ? 1.0f : 1.5f);
     const float pad = pixel ? 6.0f : 9.0f, nameH = d.speaker.empty() ? 0.0f : (pixel ? 12.0f : 11.0f);
     const float hintH = d.blocking ? (pixel ? 10.0f : 9.0f) : 0.0f;
     const float inset = static_cast<float>(sl.hudInsetX()) * k;  // TV-safe margins follow the HUD's
     const float W = std::min(cv.w - 2 * std::max(pixel ? 6.0f : 20.0f, inset), pixel ? cv.w - 12 : 300.0f);
     const float textW = W - 2 * pad;
     const int perPage = std::max(2, static_cast<int>(std::floor((cv.h / 3 - 2 * pad - nameH / 2 - hintH) / lineH)));
-    const Paged pg = paginate(d.text, textW, perPage, d.page, size);
+    const Paged pg = paginate(d.text, textW, perPage, d.page, size, d.wordWrap);
     const int nLines = static_cast<int>(pg.lines.size());
     // Compact: as wide as the longest line of this page (at least a third of the screen), as tall as its lines.
     float longest = 0;

@@ -9,12 +9,17 @@ namespace mvr {
 // @ 0x00598e40, editor box vf40 @ 0x00599530 (v5.22). Status: confirmed unless marked.
 //   properties   EnemyType (default -1), GenerateType (-1), Interval (1), Chance (100), MaxCount (3), Range (0),
 //                GeneratePosition (0)                                                                              (confirmed)
-//   what         EnemyType n -> enemy id 3000 + n; with no EnemyType, GenerateType indexes the table
-//                {-1, 2002, 2003, 2004, 2005, 2018, 2019} (DAT_008773e0..f8: items, not enemies)                   (confirmed)
+//   what         EnemyType n -> enemy id 3000 + n; with no EnemyType, GenerateType indexes the 27-entry table at
+//                DAT_008773e0 (v5.22, read with read_consts; a 0 ends it after 6020): {-1, 2002, 2003, 2004, 2005, 2018, 2019,
+//                8002, 2021, 2023, 3001, 3002, 3004, ?, 3017, 3018, 3007, 3008, 3010, 3011, 3012, 3015, 3021, 3022, 3023,
+//                3025, 6020}; entry 13 reads 134074, not an object id: nothing                                       (confirmed)
+//                (The shipped levels use 9 = 2023 coins most, then 10 Goomba, 19 / 20 Cheep Cheeps, 25 Dry Bone ...; the old
+//                table stopped at 6, so those generators made nothing.)
 //   when         every Interval * 24 ticks of its age (Interval < 1 counts as 1), when rand % 100 <= Chance, and only while
 //                fewer than MaxCount of that enemy are alive                                                        (confirmed)
-//   Range 1      the generator rides along with the camera: x = camera left + 128 (DAT_007a5db0), at most the stage width
-//                                                                                                                   (confirmed)
+//   Range 1      the generator rides along with the camera: x = camera left + 128 (DAT_007a5db0), at most the stage width;
+//                once it reaches the stage width it sends itself message 0x76 (the removed state) and generates no more
+//                (vf49 @0x00598e40, EnemyGenerator.c:288)                                                             (confirmed)
 //   GeneratePosition 0 / 3   spawns at the generator's own spot (the original adds half the box width: taken as 0)    (confirmed / [I])
 //   GeneratePosition 1       a random x across the screen, at the top edge                                           (shape confirmed; edges [I])
 //   GeneratePosition 2       32 px past the right screen edge, a random y from 48 px below the top down              (shape confirmed; edges [I])
@@ -30,21 +35,27 @@ public:
     // The id it makes: 3000 + EnemyType, else the GenerateType table, else 0 (nothing).
     int spawnId() const {
         if (p_.enemyType != -1) return 3000 + p_.enemyType;
-        static constexpr int kTable[] = {-1, 2002, 2003, 2004, 2005, 2018, 2019};
-        if (p_.generateType >= 0 && p_.generateType < 7 && kTable[p_.generateType] > 0) return kTable[p_.generateType];
+        static constexpr int kTable[] = {-1,   2002, 2003, 2004, 2005, 2018, 2019, 8002, 2021, 2023, 3001, 3002, 3004, 0,
+                                         3017, 3018, 3007, 3008, 3010, 3011, 3012, 3015, 3021, 3022, 3023, 3025, 6020};
+        constexpr int n = static_cast<int>(sizeof(kTable) / sizeof(kTable[0]));
+        if (p_.generateType >= 0 && p_.generateType < n && kTable[p_.generateType] > 0) return kTable[p_.generateType];
         return 0;
     }
     int period() const { return std::max(p_.interval, 1) * 24; }
     // One step. roll: a random number; alive: how many of spawnId() exist now. True on the tick it spawns.
     bool tick(int roll, int alive) {
         const int age = age_++;
-        if (spawnId() == 0 || age % period() != 0) return false;
+        if (finished_ || spawnId() == 0 || age % period() != 0) return false;
         if (roll % 100 > p_.chance) return false;
         return alive < p_.maxCount;
     }
+    bool finished() const { return finished_; }  // a Range 1 generator that reached the stage's end
     // Where it spawns (feet) given the camera box; also moves a Range 1 generator along with the camera.
     void place(float camL, float camT, float camR, float camB, float stageW, int rollA, int rollB) {
-        if (p_.range == 1) x_ = std::min(camL + 128.0f, stageW);
+        if (p_.range == 1) {
+            x_ = camL + 128.0f;
+            if (x_ >= stageW) { x_ = stageW; finished_ = true; }  // message 0x76: removed [C]
+        }
         switch (p_.position) {
             case 1: sx_ = camL + static_cast<float>(rollA % std::max(1, static_cast<int>(camR - camL))); sy_ = camT; break;
             case 2: sx_ = camR + 32.0f; sy_ = camT + 48.0f + static_cast<float>(rollB % std::max(1, static_cast<int>(camB - camT) - 48)); break;
@@ -62,6 +73,7 @@ private:
     float x_, y_, sx_ = 0, sy_ = 0;
     Params p_;
     int age_ = 0;
+    bool finished_ = false;
 };
 
 }  // namespace mvr

@@ -210,7 +210,8 @@ public:
     int savedZoom_ = 0;  // the zoom last chosen (editor_ui.json "Zoom"); 0 = none yet
 
 private:
-    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt, EnemyTemplate, Music };
+    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt, EnemyTemplate, Music,
+                      CustomBlocks };
     enum class Tool { Select, Draw, Erase, Fill, PlayBot, Pick, Pan };
     enum class Drag { None, Object, Region, RegionMove, Resize, TestFlag };
     struct ObjRef {
@@ -333,6 +334,15 @@ private:
     // --- panels ---
     std::vector<Field> objectFields(const nlohmann::json& o) const;
     std::vector<Field> settingsFields() const;
+    // Stage settings > Clear condition (EditorClearCondition.cpp): the level's MVRClearCondition list as rows with
+    // virtual keys "MVRCC<slot>Type / Target / Object" and "MVRCCAdd"; the value / step / edit hooks take them.
+    void addClearConditionFields(std::vector<Field>& f) const;
+    bool clearCondValue(const Field& f, const nlohmann::json& data, std::string& out) const;
+    bool clearCondStep(const Field& f, nlohmann::json& data, int dir, bool big);
+    bool clearCondSet(const std::string& key, nlohmann::json& data, int value);  // a picked / typed value
+    bool clearCondEdit(const Field& f, nlohmann::json* data, std::function<void(const std::string&)> changed);
+    void clearCondObjects(clearcond::Type t, std::vector<std::string>& labels, std::vector<int>& values) const;
+    int clearCondPlaced(const clearcond::Condition& c) const;  // how many the level can give, -1 = not counted
     int abilityValue(const nlohmann::json& data) const;  // AbilityFlag as shown (settingsFields)
     std::string fieldValue(const Field& f, const nlohmann::json& data) const;
     void stepField(const Field& f, nlohmann::json& data, int dir, bool big);
@@ -557,6 +567,20 @@ private:
     SDL_Texture* paletteSheet();
     UiRect propertyRect() const;
     UiRect settingsRect() const;
+    // Custom blocks panel (Mode::CustomBlocks; game/editor/CustomBlocksEdit.h): one block's properties, chosen by "Block", and the
+    // Import TileSet / Clear overrides actions. cbView_ is the working copy the field panel edits.
+    std::vector<Field> customBlockFields() const;
+    void openCustomBlocks();
+    void customBlockChanged(const std::string& key);
+    void importTileSetFromFile();
+    nlohmann::json cbView_;
+    int cbFocus_ = 0;
+    // The dialog's left list (every tile, then 900-907): Index, the tile's own picture, its override picture (green = none).
+    int cbListTop_ = 0;                 // first row shown
+    UiRect cbListRect() const;          // the list, left of the panel
+    UiRect cbPanelRect() const;         // the field panel in this mode (settingsRect moved right for the list)
+    void drawCustomBlocksList();
+    bool customBlocksListEvent(const SDL_Event& e);  // true when the list used the event
 
     SDL_Renderer* r_;
     LevelViewer& viewer_;
@@ -768,6 +792,7 @@ private:
     std::array<std::vector<LevelViewer::Snapshot>, LevelViewer::kStageCount> stageUndo_, stageRedo_;
     bool dirty_ = false;
     uint64_t lastAutoSave_ = 0;
+    uint64_t lastAutoBak_ = 0;  // when the auto-save's .bak was last refreshed (0 = never): at most every 30 s
 
     SceneTransition fx_;
     std::function<void()> afterFx_;  // runs once a fade out has covered the screen

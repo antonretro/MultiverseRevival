@@ -1,6 +1,7 @@
 #include "engine/assets/Level.h"
 #include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Codec.h"
+#include "engine/platform/Vfs.h"
 #include <cctype>
 #include <filesystem>
 #include <stdexcept>
@@ -157,11 +158,14 @@ Level loadLevel(const std::string& path) {
         return levelFromJson(parseLevelFile(codec::readFile(path)), path);
     } catch (const std::exception&) {
         // Save safety (ours): a level damaged by a crash or power loss opens from "<path>.bak", the copy before its last
-        // save. No backup: the first error stands.
+        // save. Only for a file that is there but damaged: a missing (deleted) level never comes back. No backup: the
+        // first error stands.
         const std::string bak = path + ".bak";
         std::error_code ec;
-        if (!std::filesystem::exists(bak, ec)) throw;
-        return levelFromJson(parseLevelFile(codec::readFile(bak)), path);
+        if (!std::filesystem::exists(path, ec) || !std::filesystem::exists(bak, ec)) throw;
+        Level lv = levelFromJson(parseLevelFile(codec::readFile(bak)), path);
+        vfs::noteRecovered(path);  // the game says so once (a toast)
+        return lv;
     }
 }
 

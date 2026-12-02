@@ -63,7 +63,7 @@ inline Timing timing(const std::string& name, int sheetDelay, bool usesSameSpeed
     else if (name == "SwimIdle") d(8);
     else if (name == "Climb") d(5);
     else if (name == "ClimbIdle" || name == "WallSlide" || name == "SpinJump") d(2);
-    else if (name == "ClimbBack") d(4);
+    else if (name == "ClimbBack") d(5);  // 5 while climbing up / down, 4 only moving sideways (picker state 0x23 [C]); we climb vertically
     else if (name == "AirSpin") d(4);
     else if (name == "DieFreeze" || name == "Die") d(6);
     else if (name == "CarryRun") d(1);

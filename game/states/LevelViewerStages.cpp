@@ -174,4 +174,83 @@ bool LevelViewer::goToSubStage(const std::string& stage, int exitIndex) {
     return true;
 }
 
+// Stage key EntranceType (PARITY #13). Stage+0x2dc, default 0 [C v5.22 Stage::vfunction2, Stage.c:346]. Read by
+// GameStateStageIntro::vfunction16 @ GameStateStageIntro.c:415, only when the previous state was not Die / TimeUp [C]: a lost life
+// starts plainly, so here it runs once, on the first play tick after a stage is opened fresh (openLevel), not on respawns.
+//   1  FUN_00441600 opens the stage "CommonEntrance" (chained to this one, Stage+0x45c) and goes to GameStateEnterStage [C].
+//      Classic 1-2 / 4-2: CommonEntrance.map is the short walk into a side pipe. EnterStage sets the player's control mode 1 on
+//      enter and 5 on a key press (FUN_00445b00(0x20)) [C]; that mode 1 is "walks right by itself" and the press skips is [I].
+//      Through its pipe Mario goes back to the real stage, at its start point [I: the return through +0x45c is not traced].
+//   2  FUN_004690b0(0) = GameStateBase::FindPipeExit(0) [C, its log string]: found -> GameStateExitPipe (out of that pipe),
+//      not found -> plain start [C]. Classic 8-4Underwater, CommonExit.
+//   3  (sky stages) plain start from StageIntro [C]; only GameStateEnterSky and the fall-out check read it.
+//   0 / other: plain start [C].
+void LevelViewer::startEntrance() {
+    const int type = entranceType();
+    if (type == 2) {
+        if (pipeExits_.count(0) == 0) return;
+        const float sx = spawnX_, sy = spawnY_;
+        spawnAtPipeExit(0, player_.big(), form_);
+        spawnX_ = sx;  // a lost life starts at the start point (the death path skips the entrance) [C]
+        spawnY_ = sy;
+        return;
+    }
+    if (type != 1 || levelFiles_.empty()) return;
+    const fs::path dir = fs::path(levelFiles_[current_]).parent_path();
+    size_t idx = levelFiles_.size();
+    for (size_t i = 0; i < levelFiles_.size(); ++i)
+        if (fs::path(levelFiles_[i]).parent_path() == dir && fs::path(levelFiles_[i]).stem() == "CommonEntrance") { idx = i; break; }
+    if (idx == levelFiles_.size()) {
+        std::error_code ec;
+        const fs::path p = dir / "CommonEntrance.map";
+        if (!fs::exists(p, ec)) { SDL_Log("EntranceType 1: no CommonEntrance next to %s, plain start", levelFiles_[current_].c_str()); return; }
+        idx = addLevelFile(p.string());
+    }
+    const size_t from = current_;
+    openNextStage(idx);
+    entrancePending_ = false;
+    entranceFrom_ = static_cast<int>(from);
+    entranceJumpHeld_ = true;  // the press that started the stage does not skip
+}
+
+// The walk-in: Mario walks right on his own (no player control) into CommonEntrance's pipe [I]. A fresh Jump skips it [I].
+bool LevelViewer::tickEntranceStage() {
+    const bool jump = input_.jump;
+    const bool skip = jump && !entranceJumpHeld_;
+    entranceJumpHeld_ = jump;
+    if (skip && pipeEnterTicks_ == 0) { leaveEntranceStage(); return true; }
+    entranceRealInput_ = input_;
+    entranceForced_ = {};
+    entranceForced_.right = true;
+    input_ = entranceForced_;
+    entranceOverride_ = true;
+    return false;
+}
+
+// Start of each tick: the player's keys come back, with every key event since the walk-in's tick applied to them.
+void LevelViewer::restoreEntranceInput() {
+    if (!entranceOverride_) return;
+    entranceOverride_ = false;
+    PlayerInput real = entranceRealInput_;
+    const PlayerInput& now = input_;
+    const PlayerInput& was = entranceForced_;
+    if (now.left != was.left) real.left = now.left;
+    if (now.right != was.right) real.right = now.right;
+    if (now.up != was.up) real.up = now.up;
+    if (now.run != was.run) real.run = now.run;
+    if (now.jump != was.jump) real.jump = now.jump;
+    if (now.down != was.down) real.down = now.down;
+    if (now.item != was.item) real.item = now.item;
+    input_ = real;
+}
+
+void LevelViewer::leaveEntranceStage() {
+    if (entranceFrom_ < 0) return;
+    const size_t back = static_cast<size_t>(entranceFrom_);
+    entranceFrom_ = -1;
+    if (back >= levelFiles_.size()) return;
+    openNextStage(back);  // keeps Mario's power-up
+    entrancePending_ = false;
+}
+
 }  // namespace mvr

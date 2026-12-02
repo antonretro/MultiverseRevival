@@ -52,7 +52,10 @@ void LevelViewer::updateFinal() {
     for (auto& g : fin_.growing)
         if (g.vine.tick() && g.index < b1_.vines.size()) b1_.vines[g.index] = VineLadder(g.vine.x(), g.vine.y(), g.vine.tiles());
     for (YoshiEgg& e : fin_.eggs)
-        if (e.tick()) ++fin_.eggsHatched;  // hatches into Yoshi (8001), which is not built yet
+        if (e.tick()) {  // hatch: FUN_0048c4d0(x, y, 0x1f41, 0) makes Vehicle 8001, a green Yoshi, where the egg is [C]
+            ++fin_.eggsHatched;
+            b3_.yoshis.emplace_back(e.x(), e.y(), YoshiVehicle::Color::Green);
+        }
     fin_.eggs.erase(std::remove_if(fin_.eggs.begin(), fin_.eggs.end(), [](const YoshiEgg& e) { return e.hatched(); }), fin_.eggs.end());
     if (dyingTicks_ > 0) return;
     const float px = player_.x(), py = player_.y(), ph = player_.height();

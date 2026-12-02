@@ -179,7 +179,13 @@ std::string displayNameFor(const std::string& fileStem, const std::string& title
         if (a == std::string::npos) return std::string();
         return t.substr(a, t.find_last_not_of(" \t\r\n") - a + 1);
     };
-    const std::string t = cleanForFont(title), stem = cleanForFont(fileStem);
+    auto noId = [&trim](std::string n) {  // a downloaded level's "<Title> [<thread id>]" file name: never show the id
+        n = trim(n);
+        const size_t at = n.rfind(" [");
+        if (at != std::string::npos && at > 0 && n.back() == ']' && n.find_first_not_of("0123456789", at + 2) == n.size() - 1) n.resize(at);
+        return n;
+    };
+    const std::string t = cleanForFont(noId(title)), stem = cleanForFont(noId(fileStem));
     if (!t.empty() && !looksNumeric(t)) return t;
     if (!stem.empty() && !looksNumeric(stem)) return stem;
     const std::string num = !stem.empty() ? stem : t;
@@ -294,6 +300,15 @@ std::string creditedCreator(const std::string& levelPath) {
     ss << f.rdbuf();
     const nlohmann::json j = nlohmann::json::parse(ss.str(), nullptr, false);
     return j.is_object() && j.contains("author_name") && j["author_name"].is_string() ? j["author_name"].get<std::string>() : std::string();
+}
+
+std::string creditedTitle(const std::string& levelPath) {
+    std::ifstream f(levelPath + ".credit.json", std::ios::binary);
+    if (!f) return {};
+    std::stringstream ss;
+    ss << f.rdbuf();
+    const nlohmann::json j = nlohmann::json::parse(ss.str(), nullptr, false);
+    return j.is_object() && j.contains("title") && j["title"].is_string() ? j["title"].get<std::string>() : std::string();
 }
 
 bool loadMeta(LevelInfo& lv) {
@@ -412,6 +427,10 @@ FileResult renameLevel(const std::string& path, const std::string& newName) {
     if (fs::exists(dst, ec) && !fs::equivalent(src, dst, ec)) { r.error = "A level called " + name + " already exists"; return r; }
     fs::rename(src, dst, ec);
     if (ec) { r.error = "Rename failed: " + ec.message(); return r; }
+    // Its backup (vfs::writeFileSafe) goes with it; a leftover backup under the new name is never the level's.
+    std::error_code ec2;
+    if (!fs::equivalent(src, dst, ec2)) fs::remove(vfs::backupPathOf(dst), ec2);
+    if (fs::exists(vfs::backupPathOf(src), ec2)) fs::rename(vfs::backupPathOf(src), vfs::backupPathOf(dst), ec2);
     r.ok = true;
     r.path = dst.string();
     return r;
@@ -424,6 +443,7 @@ FileResult duplicateLevel(const std::string& path) {
     std::error_code ec;
     fs::copy_file(src, dst, ec);
     if (ec) { r.error = "Copy failed: " + ec.message(); return r; }
+    fs::remove(vfs::backupPathOf(dst), ec);  // a fresh copy: no backup left from a deleted level of the same name
     r.ok = true;
     r.path = dst;
     return r;
@@ -439,6 +459,8 @@ FileResult deleteLevel(const std::string& path, const std::string& trashDir) {
     if (ec) { r.error = "Delete failed: " + ec.message(); return r; }
     std::error_code ec2;  // its credit file goes with it (neoarc's server downloads)
     if (fs::exists(path + ".credit.json", ec2)) fs::rename(path + ".credit.json", dst + ".credit.json", ec2);
+    // ... and its backup (vfs::writeFileSafe): a deleted level never comes back through loadLevel's .bak fallback.
+    if (fs::exists(vfs::backupPathOf(src), ec2)) fs::rename(vfs::backupPathOf(src), vfs::backupPathOf(dst), ec2);
     r.ok = true;
     r.path = dst;
     return r;

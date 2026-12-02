@@ -237,6 +237,75 @@
               }
             ]
           ]
+        },
+        {
+          "panel": "Custom Blocks",
+          "buttons": [
+            [
+              {
+                "type": 900,
+                "name": "Custom Block #1 (ours)",
+                "icon": -1,
+                "cmd": 0
+              }
+            ],
+            [
+              {
+                "type": 901,
+                "name": "Custom Block #2 (ours)",
+                "icon": -1,
+                "cmd": 0
+              }
+            ],
+            [
+              {
+                "type": 902,
+                "name": "Custom Block #3 (ours)",
+                "icon": -1,
+                "cmd": 0
+              }
+            ],
+            [
+              {
+                "type": 903,
+                "name": "Custom Block #4 (ours)",
+                "icon": -1,
+                "cmd": 0
+              }
+            ],
+            [
+              {
+                "type": 904,
+                "name": "Custom Block #5 (ours)",
+                "icon": -1,
+                "cmd": 0
+              }
+            ],
+            [
+              {
+                "type": 905,
+                "name": "Custom Block #6 (ours)",
+                "icon": -1,
+                "cmd": 0
+              }
+            ],
+            [
+              {
+                "type": 906,
+                "name": "Custom Block #7 (ours)",
+                "icon": -1,
+                "cmd": 0
+              }
+            ],
+            [
+              {
+                "type": 907,
+                "name": "Custom Block #8 (ours)",
+                "icon": -1,
+                "cmd": 0
+              }
+            ]
+          ]
         }
       ]
     },
@@ -841,6 +910,14 @@
                 "name": "Spiny",
                 "icon": 117,
                 "cmd": 33029
+              }
+            ],
+            [
+              {
+                "type": 3061,
+                "name": "Angry Sun (ours)",
+                "icon": -1,
+                "cmd": 0
               }
             ],
             [

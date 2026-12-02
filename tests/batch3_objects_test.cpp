@@ -13,6 +13,7 @@
 #include "game/objects/Bobomb.h"
 #include "game/objects/CustomEnemy.h"
 #include "game/objects/Bosses.h"
+#include "game/objects/AngrySun.h"
 #include "game/objects/Bowser.h"
 #include "game/objects/Cannon.h"
 #include "game/objects/ConveyorBelt.h"
@@ -82,8 +83,17 @@ static void generator() {
     EnemyGenerator rg(496, 64, r);
     rg.place(100, 0, 516, 240, 3000, 5, 7);
     CHECK(nearf(rg.x(), 228) && nearf(rg.spawnX(), 548), "Generator: Range 1 rides at camera + 128; position 2 spawns 32 px past the right edge");
+    CHECK(!rg.finished(), "Generator: Range 1 still running inside the stage");
     rg.place(2900, 0, 3316, 240, 3000, 5, 7);
     CHECK(nearf(rg.x(), 3000), "Generator: Range 1 stops at the stage width");
+    bool more = false;
+    for (int i = 0; i < 100; ++i) more = more || rg.tick(0, 0);
+    CHECK(rg.finished() && !more, "Generator: Range 1 at the stage end removes itself (message 0x76) and makes nothing more");
+    // The full GenerateType table (DAT_008773e0, 27 entries [C]): the values the shipped levels use most.
+    auto idOf = [](int gt) { EnemyGenerator::Params pp; pp.generateType = gt; return EnemyGenerator(0, 0, pp).spawnId(); };
+    CHECK(idOf(9) == 2023 && idOf(10) == 3001 && idOf(19) == 3011 && idOf(20) == 3012 && idOf(25) == 3025 && idOf(26) == 6020,
+          "Generator: GenerateType 9 coin 2023, 10 Goomba, 19 / 20 Cheep Cheeps, 25 Dry Bone, 26 P-Switch");
+    CHECK(idOf(13) == 0 && idOf(27) == 0, "Generator: entry 13 (not an id) and past the table make nothing");
     r.position = 1;
     EnemyGenerator top(0, 0, r);
     top.place(100, 16, 516, 240, 3000, 10, 0);
@@ -330,6 +340,14 @@ static void expandedBatch3() {
     bsh.mount();
     bsh.breakOff();
     CHECK(bsh.broken() && !bsh.mounted() && !bsh.spikeImmune() && !bsh.canMount(100, 193, 2.0f), "Goomba's Shoe: one hit breaks it for good");
+    GoombaShoe wsh(100, 208, GoombaShoe::Type::Stiletto, true, true);
+    CHECK(wsh.type() == GoombaShoe::Type::Stiletto && wsh.winged() && wsh.powerUp(), "Goomba's Shoe: ShoeType 1 = Stiletto, Winged, PowerUp kept");
+    CHECK(wsh.flutter(2.0f, false, true) == 2.0f, "Winged shoe: no flutter while not ridden");
+    wsh.mount();
+    CHECK(wsh.flutter(2.0f, false, true) == 1.0f && wsh.flutter(1.4f, false, true) == 1.4f && wsh.flutter(2.0f, false, false) == 2.0f &&
+              wsh.flutter(2.0f, true, true) == 2.0f,
+          "Winged shoe: Jump held while falling at 1.5+ sets the fall to 1.0 (state 0x46 [C])");
+    CHECK(GoombaShoe(0, 0).flutter(2.0f, false, true) == 2.0f, "plain shoe: no flutter");
     ClownCar cr(100, 200);
     CHECK(cr.canMount(100, 185, 2.0f) && !cr.canMount(100, 185, -1.0f) && !cr.canMount(130, 185, 2.0f),
           "Clown Car: mounts only when Mario lands on it from above");
@@ -364,8 +382,8 @@ static void expandedBatch3() {
         CHECK(BowserJr::kDeathVy == -3.0f && BowserJr::kDeathPoints == 5000 && nearf(BowserJr::kDeathVx, 1.0f),
               "BowserJr: death vy -3.0, vx +-1.0, 5000 points");
         BowserJr bj(200, 200);
-        CHECK(bj.hp() == 5000 && bj.stomp() && bj.state() == BowserJr::State::ShellSpin && bj.hp() == 3300 && bj.flash() == 16,
-              "BowserJr: 1st stomp takes 1700 of 5000 HP, enters the shell and flashes");
+        CHECK(bj.hp() == 5000 && bj.stomp() && bj.state() == BowserJr::State::Patrol && bj.hp() == 3300 && bj.flash() == 16,
+              "BowserJr: 1st stomp takes 1700 of 5000 HP and flashes; no shell state (decomp 0x38)");
         CHECK(!bj.stomp() && bj.hp() == 3300, "BowserJr: a stomp during the flash does not count");
         wait(bj, 16);
         CHECK(bj.stomp() && bj.hp() == 1600, "BowserJr: stomp after the flash: 1600 HP left");
@@ -373,13 +391,23 @@ static void expandedBatch3() {
         CHECK(bj.stomp() && bj.defeated() && bj.flipY(), "BowserJr: the 3rd hit defeats him (5000 - 3 x 1700 < 0)");
         for (int i = 0; i < 200 && !bj.gone(); ++i) bj.tick(100.0f, 0.5f, 240.0f);
         CHECK(bj.gone(), "BowserJr: falls out of the level after death");
+        BowserJr runner(50, 200);
+        wait(runner, 30);  // +0.1 a tick to 1.8 (18 ticks, 17.1 px), then 12 x 1.8 = 21.6 px: 38.7 px
+        CHECK(std::fabs(runner.x() - 50.0f - 38.7f) < 0.5f, "BowserJr: walks toward Mario, +0.1 a tick up to 1.8 (vf107 [C])");
         BowserJr fire(0, 0);
         CHECK(!fire.hurt(BowserJr::kFireDamage) && fire.hp() == 3300, "BowserJr: a fireball takes 1700");
-        BowserJr walker(100, 200);
-        wait(walker, BowserJr::kCycle - 1);
-        CHECK(walker.state() == BowserJr::State::Patrol, "BowserJr: walks for 119 ticks");
-        wait(walker, 1);
-        CHECK(walker.state() == BowserJr::State::ShellSpin, "BowserJr: charges in the shell on tick 120");
+        // Throws (vf57 / vf52 [C]): a fireball every 120 ticks (the first at tick 60), none without CanFire; with
+        // CanThrowHammer, hammers on ticks 40, 60, 80, 100 of each 160-tick phase.
+        BowserJr thrower(100, 200);
+        int firstFire = -1, fires = 0;
+        for (int i = 1; i <= 300; ++i) { thrower.tick(100.0f, 0.4f, 240.0f); if (thrower.takeFireball()) { ++fires; if (firstFire < 0) firstFire = i; } }
+        CHECK(firstFire == 60 && fires == 3 && thrower.state() == BowserJr::State::Patrol,
+              "BowserJr: throws a fireball at tick 60, then every 120 ticks (timer 0x78, fire at 0x3c)");
+        BowserJr quiet(100, 200);
+        quiet.setAttacks(false, true, false);
+        int hammers = 0, quietFires = 0;
+        for (int i = 0; i < 160; ++i) { quiet.tick(100.0f, 0.4f, 240.0f); quietFires += quiet.takeFireball(); hammers += quiet.takeHammer(); }
+        CHECK(quietFires == 0 && hammers == 4, "BowserJr: CanFire off throws no fireball; CanThrowHammer throws 4 hammers a phase");
 
         // Recovered (2019 decomp vf45 @ 0x00580a70): stomp +3 and 100 points, hit +1, kill 2000 points, death vy -3.0.
         CHECK(BoomBoom::kStompStep == 3 && BoomBoom::kStompPoints == 100 && BoomBoom::kKillPoints == 2000 && BoomBoom::kFlash == 16,
@@ -389,11 +417,19 @@ static void expandedBatch3() {
         BoomBoom bm(200, 200);
         CHECK(bm.stomp() && bm.spiked() && bm.counter() == 3 && !bm.stomp(), "BoomBoom: a stomp hides him in the spiked shell; no stomp there");
         wait(bm, 60);
-        CHECK(bm.state() == BoomBoom::State::Charge && bm.flash() == 16, "BoomBoom: comes out of the shell flashing");
+        CHECK(bm.state() == BoomBoom::State::Charge && bm.flash() == 16 && bm.phase() == 1 && nearf(bm.walkSpeed(), 2.0f),
+              "BoomBoom: comes out of the shell flashing, in phase 1 (walk 2.0, vf52 [C])");
         CHECK(!bm.stomp() && bm.counter() == 3, "BoomBoom: a stomp during the flash does not count");
         wait(bm, 16);
         bm.stomp(); wait(bm, 60); wait(bm, 16);
-        CHECK(bm.counter() == 6 && !bm.defeated(), "BoomBoom: second stomp, counter 6");
+        CHECK(bm.counter() == 6 && !bm.defeated() && bm.phase() == 2 && nearf(bm.walkSpeed(), 2.5f),
+              "BoomBoom: second stomp, counter 6, phase 2 (walk 2.5)");
+        {
+            BoomBoom jumper = bm;  // phase 2 jumps after 60+ ticks on the ground (vy -6.0)
+            float top = jumper.y();
+            for (int i = 0; i < 80; ++i) { jumper.tick(100.0f, 0.4f, 240.0f); top = std::min(top, jumper.y()); }
+            CHECK(top < 200 - 40, "BoomBoom: in phase 2 he jumps (vy -6.0 after 60 ticks on the ground, vf115 [C])");
+        }
         bm.stomp();
         CHECK(bm.defeated() && bm.counter() == 9, "BoomBoom: the 3rd stomp defeats him (counter 9)");
         BoomBoom wing(200, 200, true);
@@ -590,6 +626,13 @@ static void inGame(const std::vector<std::string>& dirs) {
         ticks(150);
         key(SDLK_RIGHT, false);
         CHECK(v.playerX() < 200.0f && v.playerX() > 150.0f, "Pixel Art Wall in play: Mario stops at the wall");
+
+        // Pixel Art Wall tiled 3 x 2 (F28): the whole Width x Height area is the wall; Mario dropped over the third column stands on its top.
+        v.newLevel("b3wall3");
+        put(v, "EventObject", {{"Type", 6063}, {"X", 200.0}, {"Y", 144.0}, {"Width", 3}, {"Height", 2}});
+        v.startPlaytest(240, 100);
+        ticks(60);
+        CHECK(std::fabs(v.playerY() - 144.0f) < 0.5f, "Pixel Art Wall 3 x 2: Mario stands on top of its third column (y 144)");
 
         // Crate (6065, guess): Mario pushes it along the floor.
         v.newLevel("b3crate");
@@ -1497,6 +1540,32 @@ static void blockTiles() {
 
 // R2 (ours): auto-scroll modes 14/15 have no speed, auto-scroll moves the view and the push carries Mario to the edge;
 // the dark-cave spans leave a lit disc round a light and dark everywhere else.
+// 3061 Angry Sun (AngrySun.h, classic SMB3 rule [I]): asleep until the view reaches it, then fixed in the top-right corner of the
+// view; after its first delay and the warning shake it dives in a U to the top-left corner and rests there; knocked out it falls away.
+static void angrySun() {
+    using T = AngrySunTuning;
+    AngrySun sun(300.0f, 40.0f);
+    sun.tick(1000.0f, 0, 416, 240);  // the view is far away: still asleep
+    CHECK(!sun.awake(), "Angry Sun: asleep until the view reaches where it was placed");
+    sun.tick(0, 0, 416, 240);
+    CHECK(sun.awake() && std::fabs(sun.x() - (416 - T::kCornerX)) <= T::kCircleRadius + 0.01f && std::fabs(sun.y() - T::kCornerY) <= T::kCircleRadius + 0.01f,
+          "Angry Sun: wakes in the top-right corner of the view");
+    sun.tick(100, 0, 416, 240);
+    CHECK(std::fabs(sun.x() - (100 + 416 - T::kCornerX)) <= T::kCircleRadius + 0.01f, "Angry Sun: stays fixed on the screen when the view moves");
+    int t = 0;
+    while (sun.state() != AngrySun::State::Dive && t++ < 1000) sun.tick(100, 0, 416, 240);
+    CHECK(t >= T::kFirstDelay + T::kDelayBeforeDive - 3 && t <= T::kFirstDelay + T::kDelayBeforeDive + 3, "Angry Sun: dives after its first delay and the warning");
+    float lowest = 0;
+    while (sun.state() == AngrySun::State::Dive && t++ < 2000) { sun.tick(100, 0, 416, 240); lowest = std::max(lowest, sun.y()); }
+    CHECK(lowest > T::kCornerY + T::kDiveDepth * 0.9f, "Angry Sun: the dive goes DiveDepth down (the bottom of the U)");
+    CHECK(sun.restingLeft() && std::fabs(sun.x() - (100 + T::kCornerX)) <= T::kCircleRadius + 1.0f && std::fabs(sun.y() - T::kCornerY) <= T::kCircleRadius + 1.0f,
+          "Angry Sun: ends in the other (top-left) corner");
+    CHECK(sun.harmful(), "Angry Sun: hurts on touch while it waits");
+    sun.knockAway(0);
+    for (int i = 0; i < 400 && !sun.gone(); ++i) sun.tick(100, 0, 416, 240);
+    CHECK(sun.gone(), "Angry Sun: knocked out (Starman / shell) it falls off the screen");
+}
+
 static void autoScrollAndLight() {
     StageCamera cam;
     cam.viewW = 416;
@@ -1514,6 +1583,16 @@ static void autoScrollAndLight() {
     cam.y = 0;
     cam.follow(50, 120);
     CHECK(nearf(static_cast<float>(cam.x), 101), "AutoScroll 3 moves the view 1 px a frame whatever Mario does");
+    // 13 Custom: the stage's AutoScrollXSpeed / AutoScrollYSpeed, added straight (devlog screenshot stage-settings_autoscroll-custom).
+    cam.autoScroll = 13;
+    cam.customX = 1.75;
+    cam.customY = 0;
+    cam.autoSpeed(sx, sy);
+    CHECK(nearf(static_cast<float>(sx), 1.75f) && sy == 0, "AutoScroll 13 Custom: the speed is the stage's AutoScrollXSpeed");
+    cam.x = 100;
+    cam.follow(50, 120);
+    CHECK(nearf(static_cast<float>(cam.x), 101.75f), "AutoScroll 13 Custom moves the view by AutoScrollXSpeed a frame");
+    cam.customX = 0;
     cam.autoScroll = 0;
     CHECK(cam.scrollsRight() == false, "AutoScroll 0: the view does not scroll by itself");
     cam.autoScroll = 6;
@@ -1631,6 +1710,7 @@ int main(int argc, char** argv) {
     pBlocks();
     blockTiles();
     autoScrollAndLight();
+    angrySun();
     b5Batch2();
     effectsBatch1();
     costumeFlyOff();

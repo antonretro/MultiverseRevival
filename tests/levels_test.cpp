@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <filesystem>
 #include "engine/assets/Level.h"
+#include "engine/assets/StyleCatalog.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/OnlineStageService.h"
@@ -249,7 +250,17 @@ int main(int argc, char** argv) {
         CHECK(hub.shownCount() == 2, "Search by creator online");
         hub.filter() = {};
         hub.applyFilter();
-        hub.setFocusRow(0);
+        // A stage whose game style is installed in the test's data folder: one that is not is locked ("You need '<style>'
+        // game theme", objects batch 1) and is never downloaded.
+        std::error_code styleEc;
+        fs::create_directories(data / "Resources" / "GameThemes" / "SMB", styleEc);  // SMB "installed" in the fake data
+        int playable = 0;
+        for (int row = 0; row < static_cast<int>(hub.shownCount()); ++row) {
+            hub.setFocusRow(row);
+            const std::string style = hub.focusedStage() ? hub.focusedStage()->style : std::string();
+            if (style.empty() || !StyleCatalog::styleFolders({data.string()}, style).empty()) { playable = row; break; }
+        }
+        hub.setFocusRow(playable);
         const std::string title = hub.focusedStage()->title;
         hub.update(press(&UiInput::confirm));
         CHECK(hub.popupOpen(), "Confirm opens the stage detail");
@@ -280,6 +291,17 @@ int main(int argc, char** argv) {
         // Bar: down past the last row reaches the icon bar; Back leaves
         for (int i = 0; i < 20; ++i) hub.update(press(&UiInput::down));
         CHECK(hub.update(press(&UiInput::cancel)) == LevelsHub::Action::Back, "Back leaves the hub");
+    }
+
+    // --- Locked stage (F22): a stage whose style is not installed shows the original's lock text instead of playing ---
+    {
+        const fs::path lockData = root / "Lock Data";
+        fs::create_directories(lockData / "Resources" / "GameThemes" / "SMB3");
+        const std::vector<std::string> lockDirs{lockData.string()};
+        CHECK(LevelsHub::stageLockReason(lockDirs, "SMB3").empty() && LevelsHub::stageLockReason(lockDirs, "").empty(),
+              "Locked stage: an installed style (and no style) plays");
+        CHECK(LevelsHub::stageLockReason(lockDirs, "YoshiIsland") == "You need 'YoshiIsland' game theme to play this stage",
+              "Locked stage: a missing style shows \"You need 'YoshiIsland' game theme to play this stage\"");
     }
 
     // --- real data: speed with 600+ levels ---
