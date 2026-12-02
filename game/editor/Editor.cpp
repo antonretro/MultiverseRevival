@@ -27,6 +27,7 @@
 #include "engine/render/TextureCache.h"
 #include "engine/ui/TrueTypeFont.h"
 #include "engine/ui/Kit.h"
+#include "engine/ui/Lang.h"
 #include "engine/ui/Anim.h"
 #include "game/ui/MenuPane.h"
 
@@ -77,7 +78,7 @@ const Command* findCommand(const std::string& id) {
 }
 const char* commandLabel(const std::string& id) {
     const Command* c = findCommand(id);
-    return c ? c->label : "";
+    return c ? lang::tr(c->label) : "";  // UI language (engine/ui/Lang.h)
 }
 
 // Enum labels from the editor's own tables (docs/data/editor_enums.txt).
@@ -158,7 +159,7 @@ const char* editorCommandLabel(const std::string& id) { return commandLabel(id);
 Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::string saveDir)
     : r_(r), viewer_(viewer), skin_(skin), saveDir_(std::move(saveDir)) {
     for (const char* label : {"Resume", "Start test", "Stage settings", "Save", "Save as", "Open", "New", "Exit editor"})
-        menu_.add(label);
+        menu_.add(lang::tr(label));
     menu_.layoutCentered(skin_.font(), W / 2, 52, 12, 6);
     {
         std::vector<std::string> faces;

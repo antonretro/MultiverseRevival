@@ -12,6 +12,7 @@
 #include "engine/audio/Audio.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
+#include "engine/ui/Lang.h"
 #include "game/editor/Editor.h"
 #include "game/player/Costume.h"
 
@@ -111,8 +112,9 @@ const char* tipFor(const std::string& key) {
 
 std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
     std::vector<RibbonGroup> out;
-    auto big = [](std::string id, std::string label) { return RibbonItem{std::move(id), std::move(label), 0}; };
-    auto small = [](std::string id, std::string label) { return RibbonItem{std::move(id), std::move(label), 1}; };
+    // Labels in the UI language (engine/ui/Lang.h; English when untranslated). Ids stay English.
+    auto big = [](std::string id, const std::string& label) { return RibbonItem{std::move(id), lang::tr(label), 0}; };
+    auto small = [](std::string id, const std::string& label) { return RibbonItem{std::move(id), lang::tr(label), 1}; };
     if (tab == 0) {  // Home (original groups and buttons; View is ours)
         out.push_back({"File", {big("new", "New"), big("open", "Open"), big("save", "Save"), small("saveas", "Save as..."),
                                 small("import", "Import..."), small("export", "Export...")}});

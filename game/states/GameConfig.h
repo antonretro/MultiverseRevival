@@ -47,6 +47,8 @@ struct GameConfig {
     // "Character" (ours): Mario, Luigi, Toad or Peach (game/player/Character.h). A style can still limit it
     // (ThemeSettings "SupportedCharacters"); the level then plays as Mario.
     std::string character = "Mario";
+    // "Language" (ours): the UI language code, "en" or a file in <ours>/lang (engine/ui/Lang.h).
+    std::string language = "en";
     // "Profile" (ours, R6): the local player profile is not a field here; it is profile::current() (game/profile/Profile.h),
     // saved and loaded with the rest of this file.
     // "PixelGrid" (ours; Options > Pixel grid): on (default, "Retro") = the world at a whole-number scale of its

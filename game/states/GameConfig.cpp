@@ -117,6 +117,7 @@ std::string GameConfig::toJson() const {
     j["HudStyle"] = perGameHud ? "PerGame" : "Multiverse";
     j["CameraMode"] = cameraMode;
     j["Character"] = character;
+    j["Language"] = language;
     j["OnlineServer"] = onlineServer;
     j["DeviceKey"] = deviceKey;
     j["CheckForUpdates"] = checkUpdates;
@@ -199,6 +200,8 @@ bool GameConfig::fromJson(std::string_view text) {
     if (auto it = j.find("MenuLook"); it != j.end() && it->is_string()) classicMenus = it->get<std::string>() == "Classic";
     if (auto it = j.find("Character"); it != j.end() && it->is_string() && character::isName(it->get<std::string>()))
         character = it->get<std::string>();
+    if (auto it = j.find("Language"); it != j.end() && it->is_string() && !it->get<std::string>().empty())
+        language = it->get<std::string>();
     if (auto it = j.find("Profile"); it != j.end() && it->is_object()) profile::setCurrent(profile::fromJson(*it));
     if (auto it = j.find("Stats"); it != j.end()) stats::setCurrent(stats::fromJson(*it));
     if (auto it = j.find("Mail"); it != j.end()) mail::setState(mail::fromJson(*it));
