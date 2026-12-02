@@ -109,6 +109,7 @@ static void inGame(const std::vector<std::string>& dirs) {
             key(v, SDLK_z, false);
             (held ? high : low) = minY;
             CHECK(!v.notes().log.empty() && v.notes().log[0].kind == NoteKind::Note && v.notes().log[0].dir == 1, held ? "Landing on a Note Block hits it (jump held)" : "Landing on a Note Block hits it");
+            CHECK(!v.notes().log.empty() && v.notes().log[0].key == 0 && v.notes().log[0].program == 0, "A Note Block (tile 4) sends no MIDI note: only the HitBlock bump (FUN_0058cc60, C)");
         }
         CHECK(low < 176 - 40, "Landing bounces Mario up (vy -7.4, about 4 tiles)");
         CHECK(high < low - 20, "Holding jump bounces him higher (-10.7)");

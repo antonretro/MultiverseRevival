@@ -24,6 +24,9 @@ namespace mvr {
 //     "Piano 1" ... "Gun Shot" (list in the function @004293c0).                                                      (C names)
 // What the decomp does not give us, so it is ours:
 //   - Landing bounce: vy = -7.4 (-10.7 with jump held), the Spring's numbers (nearest confirmed bounce).               (I)
+//     Rechecked 2026-12: a fall onto tile 4/0xA8 with open space above (@005706bd) only calls the lander's vtable +8 with
+//     code 3 at the block; no vy constant sits there, so the Spring numbers stay. "Marimba" appears in Demo 2.1 only as
+//     General MIDI name #12 in the Tuner list (@004293c0); v7.8 / v5.22 have no note, music or marimba strings.
 //   - Which blocks a Tuner tunes: the nearest Tuner at or to the left of the block (any row), none = Piano 1.        (O)
 //   - The Tuner's property name: "Instrument" (a name or a number); "Name" and "Program" are read too.               (O)
 //   - Marimba Block 256: the editor names it so (v7.8 tile table) and the wiki dates it to 7.29; it plays like a Music
