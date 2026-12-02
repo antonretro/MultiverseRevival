@@ -130,7 +130,7 @@ void loadFonts(SDL_Renderer* r);
 void shutdown();
 void setPixelFont(const UiSkin* skin);
 void forcePixelText(bool on);  // tests / previews
-enum class Weight { Regular, Bold, Heavy };  // Segoe UI, Semibold, Bold
+enum class Weight { Regular, Bold, Heavy, Display };  // Segoe UI, Semibold, Bold, Black (menu headers)
 using Align = BitmapFont::Align;
 // The smallest text: glyphs are never drawn under `pxPerUnit` real pixels per unit of size (0 = off). The editor's
 // Small UI sets Medium's scale so its text stays readable while the boxes shrink; lines keep their box height.
@@ -159,6 +159,23 @@ struct TitleFit {
     float size = 0;  // the size to draw every line at
 };
 TitleFit fitTitle(std::string_view text, float maxW, float size, Weight w = Weight::Bold, int maxLines = 2, float minScale = 0.6f);
+
+// ---------------------------------------------------------------- headers (Anthony, 2026-12-01: "a Mario looking font")
+// The ONE header treatment, two flavours:
+//  - In-game headlines (Stage Clear, Pause, the stage intro title, Game Over ...): the game's own Mario pixel font (the
+//    skin's BitmapFont: Demo 2.1's Font / FontPP; no style ships a letter font, docs/hud_by_style.md), upper case, drawn
+//    at a whole number of device pixels per font pixel (always crisp), with a dark 1-pixel outline and a drop shadow,
+//    coloured per style: classic white (SMB ...), gold (SMW, Yoshi), one colour per letter (NSMB, Mario Maker-like).
+//  - Menu headers (window titles, hub headers): displayText, the Display weight with a dark outline and a soft shadow.
+enum class HeadlineColours { Classic, Gold, Rainbow };
+HeadlineColours headlineColoursFor(std::string_view style);  // from the style the kit follows (setStyle)
+// `height` is the wanted letter height in u (8 font pixels); it shrinks to whole steps until the line fits `maxW` u
+// (0 = no limit). Centred on (cx, cy). Without a pixel font it falls back to displayText. Returns the width used (u).
+float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float height, float maxW = 0);
+float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float height, float maxW, HeadlineColours colours);
+// Menu header text: the Display weight, white (or `c`), a dark outline and a soft drop shadow. Same box rules as textMid.
+void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Align a = Align::Left,
+                 Argb c = 0xFFFFFFFF);
 
 // Group opacity: every kit draw (shapes and text) is multiplied by it, for fading whole rows / panels in and out.
 float opacity();

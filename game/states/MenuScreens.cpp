@@ -709,7 +709,8 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
         skin.panel(r, plate, PanelStyle::Block);
         skin.text(r, "PAUSE", plate.x + plate.w / 2, plate.y + 4, UiColor::Text, BitmapFont::Align::Center);
     } else {
-        chrome_.title(r, f, kit::Icon::Pause, "Paused");
+        // An in-game headline: the game's own Mario letters (kit::headline; Anthony: "a Mario looking font").
+        kit::headline(r, "PAUSE", f.head.cx(), f.head.cy(), f.head.h * 0.72f, f.head.w - 12);
     }
     const float x0 = f.win.x + pad, y0 = f.body.y + pad, w0 = W - 2 * pad;
     for (int i = 0; i < n; ++i) {
@@ -1334,7 +1335,8 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const kit::Opacity op(fade);
         float ty = 12;
         for (const std::string& line : title.lines) {
-            kit::text(r, line, cw / 2, ty, title.size, 0xFFFFFFFF, kit::Align::Center, kit::Weight::Bold);
+            // The game's own Mario letters, white like the classic "WORLD 1-1" card (kit::headline; Anthony: "a Mario looking font").
+            kit::headline(r, line, cw / 2, ty + kit::lineH(title.size) / 2, title.size * 0.85f, cw - 2.0f * kMargin, kit::HeadlineColours::Classic);
             ty += kit::lineH(title.size) + 1;
         }
         if (!creator_.empty()) {

@@ -17,7 +17,7 @@ namespace {
 constexpr float kPi = 3.14159265f;
 
 struct Fonts {
-    std::unique_ptr<TrueTypeFont> regular, bold, heavy;
+    std::unique_ptr<TrueTypeFont> regular, bold, heavy, display;  // display: menu headers (Segoe UI Black)
     std::unique_ptr<IconFont> iconOutline, iconFill, iconBold;  // Phosphor regular / fill / bold
     std::vector<std::string> iconDirs;
     bool iconsTried = false;
@@ -245,7 +245,8 @@ void fallbackRect(SDL_Renderer* r, FRect rc, Argb c) {
 
 const TrueTypeFont* face(Weight w) {
     Fonts& f = st().fonts;
-    const TrueTypeFont* p = w == Weight::Heavy ? (f.heavy ? f.heavy.get() : f.bold.get()) : w == Weight::Bold ? f.bold.get() : nullptr;
+    const TrueTypeFont* p = w == Weight::Display ? (f.display ? f.display.get() : f.heavy ? f.heavy.get() : f.bold.get())
+                            : w == Weight::Heavy ? (f.heavy ? f.heavy.get() : f.bold.get()) : w == Weight::Bold ? f.bold.get() : nullptr;
     return p ? p : f.regular.get();
 }
 bool pixelText() {
@@ -506,6 +507,9 @@ void loadFonts(SDL_Renderer* r) {
     g.fonts.regular = TrueTypeFont::load(r, {dir + "segoeui.ttf", own + "ui.ttf", dir + "arial.ttf"}, 56);
     g.fonts.bold = TrueTypeFont::load(r, {dir + "seguisb.ttf", own + "ui-semibold.ttf", dir + "segoeuib.ttf", own + "ui.ttf"}, 56);
     g.fonts.heavy = TrueTypeFont::load(r, {dir + "segoeuib.ttf", own + "ui-bold.ttf", dir + "seguisb.ttf", own + "ui.ttf"}, 56);
+    // Menu headers (Anthony, 2026-12-01: "find a better font for headers, or make it bold"): Segoe UI Black, else the
+    // bold faces (Android / 3DS: the bundled bold).
+    g.fonts.display = TrueTypeFont::load(r, {dir + "seguibl.ttf", own + "ui-black.ttf", dir + "segoeuib.ttf", own + "ui-bold.ttf", own + "ui.ttf"}, 56);
 }
 
 void shutdown() {
@@ -513,6 +517,7 @@ void shutdown() {
     f.regular.reset();
     f.bold.reset();
     f.heavy.reset();
+    f.display.reset();
     f.iconOutline.reset();
     f.iconFill.reset();
     f.iconBold.reset();
@@ -612,6 +617,81 @@ void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Arg
 
 void textMid(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Argb c, Align a, Weight w) {
     text(r, s, x, y + (h - lineH(size)) / 2, size, c, a, w);
+}
+
+// ---------------------------------------------------------------- headers
+
+HeadlineColours headlineColoursFor(std::string_view style) {
+    auto starts = [&](std::string_view p) { return style.substr(0, p.size()) == p; };
+    if (starts("SMW") || starts("Yoshi")) return HeadlineColours::Gold;  // Super Mario World's yellow letters
+    if (starts("NSMB") || style == "SMO" || style == "SM64" || style == "Wonder" || starts("MegaSMM"))
+        return HeadlineColours::Rainbow;  // the 3D-era / Maker look: a colour per letter
+    return HeadlineColours::Classic;    // SMB, SMB3, Land, arcade ...: white
+}
+
+float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float height, float maxW) {
+    return headline(r, s, cx, cy, height, maxW, headlineColoursFor(st().style));
+}
+
+float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float height, float maxW, HeadlineColours colours) {
+    State& g = st();
+    if (g.alpha < 0.01f || s.empty()) return 0;
+    if (!g.skin || !g.skin->font().loaded()) {  // no pixel font: the menu header look
+        const float size = height * 0.9f;
+        displayText(r, s, cx, cy - lineH(size) / 2, lineH(size), size, Align::Center);
+        return textW(s, size, Weight::Display);
+    }
+    const BitmapFont& f = g.skin->font();
+    std::string up(s);
+    for (char& ch : up) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    const float scale = g.canvas.scale;  // device pixels per u
+    const int textPx = f.textWidth(up) + 2;  // font pixels, the outline included
+    // Whole device pixels per font pixel, so the letters stay crisp; one step smaller until the line fits.
+    int n = std::max(1, static_cast<int>(std::lround(height * scale / BitmapFont::kCell)));
+    if (maxW > 0)
+        while (n > 1 && static_cast<float>(textPx * n) > maxW * scale) --n;
+    float sx = 1, sy = 1;
+    SDL_RenderGetScale(r, &sx, &sy);
+    SDL_RenderSetScale(r, static_cast<float>(n), static_cast<float>(n));
+    const int x0 = static_cast<int>(std::lround(cx * scale / n - (textPx - 2) / 2.0f));
+    const int y0 = static_cast<int>(std::lround(cy * scale / n - BitmapFont::kCell / 2.0f));
+    auto faded = [&](unsigned c) {
+        const unsigned a = static_cast<unsigned>(std::lround(((c >> 24) & 0xFF) * g.alpha));
+        return (std::max(1u, a) << 24) | (c & 0xFFFFFF);
+    };
+    static constexpr unsigned kRainbow[4] = {0xFFE62828, 0xFFF8C818, 0xFF3CB446, 0xFF288CE6};
+    TextureCache& tex = g.skin->textures();
+    // The drop shadow (the whole line, outlined, one font pixel down-right), then each letter in its colour.
+    f.draw(r, tex, up, x0 + 1, y0 + 1, faded(0xC0000000), Align::Left, BitmapFont::Style::Outline);
+    int x = x0, k = 0;
+    for (size_t i = 0; i < up.size();) {
+        size_t j = i;
+        const unsigned code = BitmapFont::nextCode(up, j);
+        const unsigned col = colours == HeadlineColours::Gold ? 0xFFF8D838u
+                             : colours == HeadlineColours::Rainbow ? kRainbow[k % 4] : 0xFFFFFFFFu;
+        if (code != ' ') ++k;
+        f.draw(r, tex, std::string_view(up).substr(i, j - i), x, y0, faded(col), Align::Left, BitmapFont::Style::Outline);
+        x += f.advance(code);
+        i = j;
+    }
+    SDL_RenderSetScale(r, sx, sy);
+    return static_cast<float>(textPx * n) / scale;
+}
+
+void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Align a, Argb c) {
+    if (pixelText()) {  // the pixel screens: the pixel font already reads as a header
+        textMid(r, s, x, y, h, size, c, a, Weight::Bold);
+        return;
+    }
+    const float o = std::max(1.0f / st().canvas.scale, size * 0.07f);  // outline width
+    textMid(r, s, x + o * 0.6f, y + o * 1.6f, h, size, withAlpha(0xFF000000u, 0.45f), a, Weight::Display);  // soft shadow
+    // A dark outline round light text (dark themes, over art); a light one round dark text (light themes).
+    const float lum = (0.2126f * ((c >> 16) & 0xFF) + 0.7152f * ((c >> 8) & 0xFF) + 0.0722f * (c & 0xFF)) / 255.0f;
+    const Argb ink = lum > 0.5f ? argb(0x10121E, 0xE6) : argb(0xFFFFFF, 0xB0);
+    for (int dx = -1; dx <= 1; ++dx)
+        for (int dy = -1; dy <= 1; ++dy)
+            if (dx || dy) textMid(r, s, x + dx * o, y + dy * o, h, size, ink, a, Weight::Display);
+    textMid(r, s, x, y, h, size, c, a, Weight::Display);
 }
 
 float textSpacedW(std::string_view s, float size, float trackingEm, Weight w) {
