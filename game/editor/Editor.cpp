@@ -1449,13 +1449,17 @@ std::vector<std::string> Editor::stageNameChoices() const {
     return out;
 }
 
+bool enemyKind(int type, Enemy::Kind& kind);  // LevelViewer.cpp: the enemies the Enemy class draws
+
 std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     const int type = o.value("Type", 0);
     std::vector<Field> f;
     auto add = [&](Field x) { if (x.label.empty()) x.label = x.key; f.push_back(std::move(x)); };
     // Flip (Anthony: "a setting to flip enemies upside down... in the properties"): every enemy (custom ones too), Pixel
     // Art, Animated Pixel Art and the Pixel Art Wall. The original's own keys (PixelArt reads FlipH / FlipV, decomp [C]).
-    const bool flips = (type >= 3000 && type < 4000) || type == 6040 || type == 6044 || type == 6063;
+    // Shown only where the drawing follows it so far: the enemies the Enemy class draws, the Custom Enemy and the pixel art.
+    Enemy::Kind flipKind;
+    const bool flips = enemyKind(type, flipKind) || type == 3068 || type == 6040 || type == 6044 || type == 6063;
     if (flips) {
         add({"FlipV", "Flip upside down", Field::Bool});
         add({"FlipH", "Flip left/right", Field::Bool});
