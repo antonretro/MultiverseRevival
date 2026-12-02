@@ -254,7 +254,8 @@ int behindGroundCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, cons
     int failed = 0;
     // 0 pipe in the ground, 2 waterfall. (1, the ground painted again after the pipe, is the same data: the tile layer and
     // the pipe objects are separate, so the drawing does not depend on the order; repainting by setTile left holes.)
-    for (int which : {0, 2}) {
+    // 3: a pipe buried whole in the ground (stays in front), 4: a sunk pipe with "IsFront" ticked: both must show.
+    for (int which : {0, 2, 3, 4}) {
         auto stage = [&](bool withThing) {
             v.newLevel("Behind test");
             v.levelData()["GameTheme"] = style;
@@ -264,6 +265,9 @@ int behindGroundCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, cons
             v.applySettings();
             const int ground = v.level().heightTiles - 3;
             if (withThing && which < 2) v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", ground - 2}, {"Length", 5}});
+            if (withThing && which == 3) v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", ground}, {"Length", 2}});
+            if (withThing && which == 4)
+                v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", ground - 2}, {"Length", 5}, {"IsFront", true}});
             if (withThing && which == 2) {
                 for (int k = 0; k < 6; ++k)
                     v.levelData()["EventObject"].push_back({{"Type", 6044}, {"X", 10 * 16}, {"Y", (ground - 3 + k) * 16}, {"PixelArtID", "Fall"}, {"Behavior", 4}, {"Scale", 1}});
@@ -297,12 +301,65 @@ int behindGroundCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, cons
         for (int y = std::max(0, y0); y < std::min(kH, y1); ++y)
             for (int x = std::max(0, x0); x < std::min(kW, x1); ++x)
                 if (dist(alone.first.at(x, y), both.first.at(x, y)) > 6) ++diffEdit;
-        const char* names[] = {"pipe in ground", "pipe, then ground", "waterfall"};
+        const char* names[] = {"pipe in ground", "pipe, then ground", "waterfall", "buried pipe shows", "IsFront pipe shows"};
+        const bool mustShow = which >= 3;
         if (!outDir.empty()) savePng(both.first, fs::path(outDir) / ("behind_" + style + "_" + std::to_string(which) + ".png"));
-        std::printf("%-10s %-18s %s  %d px of the ground covered (editor)\n", style.c_str(), names[which], diffEdit == 0 ? "ok  " : "FAIL", diffEdit);
-        failed += diffEdit == 0 ? 0 : 1;
+        const bool ok = mustShow ? diffEdit > 0 : diffEdit == 0;
+        std::printf("%-10s %-18s %s  %d px of the ground covered (editor)\n", style.c_str(), names[which], ok ? "ok  " : "FAIL", diffEdit);
+        failed += ok ? 0 : 1;
     }
     return failed;
+}
+
+// Layer order (Anthony: "the layers are probably one of the bigger issues"). 1) render()'s pass list never goes down in
+// Demo 2.1 priority. 2) A decoration tile (0x20) in the main layer is behind a Semi Solid body (22 < 32): inside the body
+// the frame equals the Semi Solid alone. Returns failures.
+int layerOrderCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string& style, const std::string& theme, bool listToo) {
+    int failed = 0;
+    if (listToo) {
+        int last = -1;
+        for (const auto& p : LevelViewer::layerPasses()) {
+            if (p.priority < last) { std::printf("layer list FAIL  %s (%d) is drawn after priority %d\n", p.name, p.priority, last); ++failed; }
+            last = std::max(last, p.priority);
+        }
+        std::printf("layer list       %s  %zu passes in Demo 2.1 order\n", failed ? "FAIL" : "ok  ", LevelViewer::layerPasses().size());
+    }
+    auto stage = [&](bool withDecoration) {
+        v.newLevel("Layer test");
+        v.levelData()["GameTheme"] = style;
+        v.levelData()["Theme"] = theme;
+        v.applySettings();
+        const int ground = v.level().heightTiles - 3;
+        if (withDecoration)
+            for (int ty = ground - 3; ty < ground; ++ty)
+                for (int tx = 9; tx <= 11; ++tx) v.setTileForTests(tx, ty, 0x20);
+        v.levelData()["MapObject"].push_back({{"Type", 1021}, {"X", 8}, {"Y", ground - 4}, {"Width", 6}, {"SubType", 0}});
+        v.objectsChanged();
+        v.setCamera(0, 1e9);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, false);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, false);
+        Img img = grab(r, target, v);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, true);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, true);
+        gEditCamX = static_cast<int>(std::lround(v.cameraX()));
+        gEditCamY = static_cast<int>(std::lround(v.cameraY()));
+        return img;
+    };
+    stage(false);
+    const Img alone = stage(false);
+    const Img both = stage(true);
+    const int ground = v.level().heightTiles - 3;
+    const int x0 = 9 * 16 - gEditCamX, x1 = 12 * 16 - gEditCamX, y0 = (ground - 3) * 16 - gEditCamY, y1 = ground * 16 - gEditCamY;
+    int diff = 0, opaque = 0;
+    for (int y = std::max(0, y0); y < std::min(kH, y1); ++y)
+        for (int x = std::max(0, x0); x < std::min(kW, x1); ++x) {
+            if (dist(alone.at(x, y), both.at(x, y)) > 6) ++diff;
+            ++opaque;
+        }
+    // Only where the body is drawn at all: a style whose Semi Solid body is see-through shows the decoration through it.
+    std::printf("%-10s %-18s %s  %d of %d px of the Semi Solid body changed by a decoration tile behind it\n", style.c_str(), "decoration tile",
+                diff == 0 ? "ok  " : "FAIL", diff, opaque);
+    return failed + (diff == 0 ? 0 : 1);
 }
 
 int main(int argc, char** argv) {
@@ -401,8 +458,10 @@ int main(int argc, char** argv) {
         shot(r, target, v, style, theme, nullptr);  // warm-up: the first frames after a style switch are not settled
         failed += overlapCheck(r, target, v, style, theme, outDir);
         ++checked;
+        failed += layerOrderCheck(r, target, v, style, theme, style == styles.front());
+        checked += style == styles.front() ? 2 : 1;
         failed += behindGroundCheck(r, target, v, style, theme, outDir);
-        checked += 2;
+        checked += 4;
         const std::set<int> hidden = v.noArtTypes();
         for (const Kind& k : kKinds) {
             Img icon;

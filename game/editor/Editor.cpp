@@ -1461,6 +1461,7 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"StageName", "", Field::Text, stageNameChoices()});  // left/right: Main, Sub1..4; click: type a level name
         add({"ExitIndex", "", Field::Int, {}, {}, 1, 0, 99});
         add({"UseAsExitIndex", "", Field::Int, {}, {}, 1, -1, 99});
+        add({"IsFront", "In front of the ground", Field::Bool});  // ours: pipes are drawn behind the ground (Anthony)
     } else if (type == 1003) {
         // The original's start point has no properties of its own (MapObjectStartPoint: vfunction4 / 5 / 9 only, no
         // property list; Mario2019 decomp [C]). Ours: who you play as. Characters the style does not allow are listed

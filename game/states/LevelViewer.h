@@ -300,6 +300,40 @@ public:
     void saveLevelJson(const std::string& path);
     // Draws tile `id` from the open theme's tile sheet at screen (x, y) (16x16); false if the sheet lacks it.
     bool drawTile(uint16_t id, int x, int y);
+    // Main-layer tile ids drawn at priority 7 (behind Semi Solid bodies / water / vines / back pixel art), not 15: the
+    // decoration set of FUN_004930d0 @004930d0 [C].
+    // The passes of render(), in the order it draws them, with the Demo 2.1 priority of what each draws (docs/layer_order.md,
+    // [C] from the Demo 2.1 decomp). A pass drawn later must not have a lower priority: mvr_platicon_tests checks the list.
+    struct LayerPass { const char* name; int priority; };
+    static const std::vector<LayerPass>& layerPasses() {
+        static const std::vector<LayerPass> passes = {
+            {"backdrop layers (BgLayer)", 2},
+            {"backdrop decorations (BgObject)", 14},
+            {"main-layer decoration tiles", 22},
+            {"pixel art 6040 / 6044 / 6063, not IsFront", 32},
+            {"vines", 32},
+            {"Semi Solid / Island / Mushroom bodies, Wall, Bill Blaster bodies", 32},
+            {"Water / Poison / Lava map objects", 32},
+            {"main-layer and stage liquid (Demo 2.1: 73; held at 32 for now)", 32},
+            {"items coming out of blocks", 32},
+            {"Piranha Plants moving in / out of a pipe", 32},
+            {"main tile layer, platform tops", 33},
+            {"PipeBody / PipeHorz, Bill Blaster tops", 33},
+            {"hazards (Thwomp, FireBar, Podoboo...), then NPCs, gizmos, Yoshi, helmets", 36},
+            {"lifts and platforms", 46},
+            {"items, coins", 47},
+            {"enemies", 59},
+            {"Mario (worn helmet 69 with him)", 67},
+            {"MapObjectPipe 1001", 71},
+            {"pixel art IsFront", 76},
+            {"effects", 81},
+        };
+        return passes;
+    }
+    static bool isDecorationTile(int id) {
+        return (id >= 0x20 && id <= 0x22) || id == 0x36 || (id >= 0x46 && id <= 0x4f) || id == 0x52 || id == 0x53 || id == 0x55 ||
+               (id >= 0x57 && id <= 0x5f) || id == 0x62 || id == 0x63 || id == 0x65 || (id >= 0x67 && id <= 0x6f);
+    }
     // The sprite frame a palette type shows in the open style (LevelViewerIcons.cpp): enemies, items, object looks.
     // False when it has none here (the editor keeps the DesignPalette icon).
     bool typeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src);
@@ -467,7 +501,7 @@ private:
     bool styleBlocksVanish_ = false, vanishOption_ = true;  // ours: style flag "MvrBlocksVanish" (SM64: a hit ! box breaks away, no used block) and GameConfig "SpentBlocksVanish" (off: a grey used block)
     std::array<bool, 9> sceneLayers_ = {true,true,true,true,true,true,true,true,true};
     bool drawLiquidTile(int id, int x, int y, int worldTileX);
-    void drawLiquids(int cx, int cy);
+    void drawLiquids(int cx, int cy, bool front);
 
     std::function<bool(const PlacedObject&, int, int)> placeholder_;
     std::vector<Fallback> fallbacks_;  // this level's fallbacks (noteFallback), cleared by setupLevel
@@ -495,7 +529,10 @@ private:
     std::vector<Pipe> pipes_;  // pipes not drawn yet (other directions), outlined
     // order: platforms' top row (tiles): within a priority a higher platform draws first, so a lower one overlapping it is
     // in front (Anthony: a narrow semi solid stacked on a wide one showed its side edges through the wide one's body).
-    struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
+    // overGround: a pipe piece the ground is not drawn over (the pipe's "IsFront" box, or a pipe buried whole in terrain);
+    // obj: the pipe object it belongs to (index in the MapObject list), -1 for other pieces.
+    struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0;
+                      bool overGround = false; int obj = -1; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
