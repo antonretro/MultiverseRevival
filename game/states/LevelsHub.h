@@ -224,6 +224,12 @@ private:
     std::string prefetchId_;                                    // the ONLINE row focused, for the level prefetch after a short look
     int prefetchFrames_ = 0;
     void tickOnlineSpeed();                                     // background list swap + level prefetch (update())
+    // Fast scrolling (ship 57): how many new pictures may be read this frame (3 at rest, 1 while the list moves, none while it
+    // flies past), and the "Saved" check per card kept by stage id instead of a file check per card every frame.
+    int pictureBudget() const;
+    bool scrollingFast() const;
+    std::unordered_map<std::string, bool> savedCache_;
+    bool isSaved(const StageMeta& s);
     mutable std::unordered_map<std::string, pixelart::Bitmap> iconCache_;  // decoded creator icons by stage id (drawing only)
     std::shared_ptr<OnlineLevelStore> store_;  // clear proofs, online ids and edit keys of the player's own levels
 

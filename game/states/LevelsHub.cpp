@@ -201,6 +201,26 @@ void LevelsHub::ensureOnline(bool force) {
         onlinePreview_.push_back(s.previewFile.empty() ? LevelInfo{} : levelInfoFor(s.previewFile, LevelSource::Game, ""));
 }
 
+// How far the drawn list still is from where it is going (lines), or the finger's speed: the list is moving fast.
+bool LevelsHub::scrollingFast() const {
+    return std::fabs(static_cast<float>(first_) - scroll_) > 0.5f || (dragging_ && std::fabs(dragVel_) > 0.15f);
+}
+
+int LevelsHub::pictureBudget() const {
+    const float behind = std::fabs(static_cast<float>(first_) - scroll_);
+    if (behind > 2.0f || (dragging_ && std::fabs(dragVel_) > 0.6f)) return 0;  // flying past: these cards are gone next frame
+    if (scrollingFast()) return (frame_ & 1) ? 1 : 0;                           // moving: one every other frame
+    return 3;                                                                   // at rest: fill in quickly
+}
+
+bool LevelsHub::isSaved(const StageMeta& s) {
+    if (const auto it = savedCache_.find(s.id); it != savedCache_.end()) return it->second;
+    std::error_code ec;
+    const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), s), ec);
+    savedCache_.emplace(s.id, have);
+    return have;
+}
+
 // Discord tab speed (Anthony: "way way way faster"): a list the service refreshed in the background replaces the shown one
 // (from memory, focus kept), and a row looked at for a quarter of a second has its level file fetched so Play starts at once.
 void LevelsHub::tickOnlineSpeed() {
@@ -315,6 +335,7 @@ LevelsHub::Action LevelsHub::finishJob() {
     const JobKind kind = jobKind_;
     job_.reset();
     jobKind_ = JobKind::None;
+    savedCache_.clear();  // a download (or delete) may have changed what is saved
     switch (kind) {
         case JobKind::List:
             onlineFetched_ = true;
@@ -635,6 +656,7 @@ void LevelsHub::liveSearch() {
 }
 
 void LevelsHub::applyFilter() {
+    savedCache_.clear();
     // Keep the focused entry focused when it is still shown.
     std::string keepPath, keepId;
     if (const LevelInfo* lv = focusedLevel()) keepPath = lv->path;
@@ -2093,7 +2115,7 @@ bool LevelsHub::drawPicture(SDL_Renderer* r, const StageMeta& s, FRect rc, float
         // Speed: the service hands over small pictures (256x144, shrunk on its worker thread); still only a few are read per
         // frame so a fast scroll never stalls, and the least recently drawn go first past the cap (was: all 96 dropped at once).
         if (pictureLoadFrame_ != frame_) { pictureLoadFrame_ = frame_; pictureLoads_ = 0; }
-        if (pictureLoads_ >= 3) return false;  // next frame
+        if (pictureLoads_ >= pictureBudget()) return false;  // next frame (none while the list flies past)
         ++pictureLoads_;
         if (pictureTex_.size() >= 160) {
             std::string oldest;
@@ -2181,7 +2203,7 @@ void LevelsHub::drawTile(SDL_Renderer* r, int row, FRect base, bool focused, boo
         kit::chip(r, cx - w, pic.y + 2, tag, dot, kSmall - 0.3f);
         cx -= w + 3;
     };
-    if (fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), s))) corner("Saved", L.ok);
+    if (isSaved(s)) corner("Saved", L.ok);
     if (s.mine) corner(s.pending ? "Waiting" : "Yours", kit::argb(0x2F7FE0));
     if (isFavourite(s)) corner("Favourite", kit::argb(0xF2B705));
     const float sT = pixel_ ? 5.0f : 5.6f, bh = textH / 2;
@@ -2226,7 +2248,7 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
                 drawThumb(r, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, thumb, 2.0f, s.style);
             }
         }
-        const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), s));
+        const bool have = isSaved(s);
         float tr = right;
         if (have) {
             const float w = chipW("Saved", true, kSmall - 0.3f);
@@ -2347,7 +2369,7 @@ void LevelsHub::drawList(SDL_Renderer* r) {
         if (v == focus_) rimTarget_ = rc;
     }
     // One page ahead: the service starts fetching those pictures now, so they are there when the player scrolls on.
-    if (tab_ == Tab::Online && onNeoarc())
+    if (tab_ == Tab::Online && onNeoarc() && !scrollingFast())
         if (const auto svc = listService())
             for (int v = v0 + (visRows_ + 2) * cols_; v < n && v <= v0 + (2 * visRows_ + 2) * cols_; ++v)
                 if (const int i = indexOfRow(v); i >= 0) svc->picturePath(online_[shown_[static_cast<size_t>(i)]]);
