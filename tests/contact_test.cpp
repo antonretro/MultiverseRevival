@@ -416,6 +416,215 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(v.lives() == lives0 + 3, "3UP Moon: taking it gives three lives");
         }
 
+        // 10. Object Generators of the shipped levels (GenerateType table DAT_008773e0 [C]) and the Yoshi egg hatch.
+        {
+            auto gen = [&](const char* name, int generateType) {
+                v.newLevel(name);
+                put(v, "EventObject", {{"Type", 6035}, {"X", 200.0}, {"Y", 208.0}, {"GenerateType", generateType}, {"Interval", 1},
+                                       {"Chance", 100}, {"MaxCount", 3}});
+                v.startPlaytest(120, 208);
+                for (int i = 0; i < 60; ++i) v.tick();
+            };
+            gen("gen_coin", 9);
+            int coins = 0;
+            for (const Item& it : v.items()) coins += it.type() == 2023;
+            CHECK(coins >= 1, "generator: GenerateType 9 makes coins (id 2023) - 70 shipped levels");
+            gen("gen_drybone", 25);
+            CHECK(!v.batch1().dryBones.empty(), "generator: GenerateType 25 makes Dry Bones");
+            gen("gen_chomp", 22);
+            CHECK(!v.batch2().chomps.empty(), "generator: GenerateType 22 makes a Chain Chomp");
+            // Yoshi egg (item 2019 in a block): hatches into a green Yoshi where it lands (FUN_0048c4d0(x, y, 0x1f41) [C]).
+            v.newLevel("egg");
+            v.startPlaytest(60, 208);
+            v.testPlaceBlock(10, 9, 2, 2019);  // after the start: startPlaytest's respawn puts the level back as loaded
+            const size_t yoshis0 = v.batch3().yoshis.size();
+            v.testHitBlock(10, 9);
+            for (int i = 0; i < 120; ++i) v.tick();
+            CHECK(v.batch3().yoshis.size() == yoshis0 + 1, "Yoshi egg: hatches into a Yoshi");
+        }
+
+        // 14. Vine climbing contact sheet (--shots): one row per style, columns Mario / Luigi / Toad / Peach x small / big / fire, each
+        // climbing a 6-tile vine (6019) with a red line on the vine's centre. Every case must hold the vine on its centre line.
+        {
+            const char* chars[] = {"Mario", "Luigi", "Toad", "Peach"};
+            const std::vector<std::string> styles = v.catalog().styles();
+            constexpr int cw = 40, ch = 80, cols = 12;
+            SDL_Surface* sheet = shots.empty() ? nullptr
+                                               : SDL_CreateRGBSurfaceWithFormat(0, cw * cols, ch * static_cast<int>(styles.size()), 32, SDL_PIXELFORMAT_ARGB8888);
+            if (sheet) SDL_FillRect(sheet, nullptr, 0xff202020u);
+            int bad = 0, total = 0;
+            std::string firstBad;
+            for (size_t row = 0; row < styles.size(); ++row) {
+                for (int col = 0; col < cols; ++col) {
+                    v.newLevel("vine sheet");
+                    v.levelData()["GameTheme"] = styles[row];
+                    v.applySettings();
+                    v.setCharacter(chars[col / 3]);
+                    put(v, "EventObject", {{"Type", 6019}, {"X", 120.0}, {"Y", 208.0}, {"Length", 6}});
+                    v.startPlaytest(120, 208);
+                    if (col % 3 == 1) v.giveBig();
+                    if (col % 3 == 2) v.giveForm(powerup::Form::Fire);
+                    PlayerInput up;
+                    up.up = true;
+                    v.setTestInput(up);
+                    for (int i = 0; i < 40; ++i) v.tick();
+                    v.setTestInput({});
+                    v.tick();
+                    ++total;
+                    if (v.batch1().vine < 0 || std::fabs(v.playerX() - 120.0f) > 0.01f) {
+                        ++bad;
+                        if (firstBad.empty()) firstBad = styles[row] + "/" + chars[col / 3];
+                    }
+                    if (!sheet) continue;
+                    SDL_SetRenderTarget(r, target);
+                    v.render(1.0);
+                    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 416, 240, 32, SDL_PIXELFORMAT_ARGB8888);
+                    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+                    SDL_SetRenderTarget(r, nullptr);
+                    const LevelViewer::PlayerDraw& pd = v.lastPlayerDraw();
+                    const int vineSx = 120 - pd.camPx;  // world x 120 on screen (1:1 at 416 x 240)
+                    SDL_Rect src{vineSx - cw / 2, static_cast<int>(v.playerY()) - ch + 8, cw, ch};
+                    SDL_Rect dst{col * cw, static_cast<int>(row) * ch, cw, ch};
+                    SDL_BlitSurface(s, &src, sheet, &dst);
+                    SDL_Rect line{dst.x + cw / 2, dst.y, 1, ch};
+                    SDL_FillRect(sheet, &line, 0xffff3030u);
+                    SDL_FreeSurface(s);
+                }
+            }
+            if (sheet) {
+                IMG_SavePNG(sheet, (std::filesystem::path(shots) / "vine_climb_sheet.png").string().c_str());
+                SDL_FreeSurface(sheet);
+            }
+            const std::string m = "vine: every style x character x size holds the vine on its centre line (" + std::to_string(total - bad) + " of " +
+                                  std::to_string(total) + (firstBad.empty() ? "" : ", first miss " + firstBad) + ")";
+            CHECK(bad == 0 && total > 0, m.c_str());
+        }
+
+        // 13. Carrying (card CarryObject 0x1): Run + touch picks a shell up (FUN_004cc650 [C]); letting go of Run kicks it at 3.3,
+        // Up throws it up (vy -8.0), Down puts it down; a held shell knocks out an enemy; with the card off a touch just kicks.
+        {
+            PlayerInput runRight;
+            runRight.run = runRight.right = true;
+            auto setup = [&](const char* name, bool goomba, bool cardOff) {
+                v.newLevel(name);
+                put(v, "Enemy", {{"Type", 3002}, {"X", 120.0}, {"Y", 208.0}});
+                if (goomba) put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
+                if (cardOff) v.levelData()["AbilityFlag"] = 0;
+                v.startPlaytest(60, 208);
+                v.applyAbilities();
+                v.testMakeShell(0);
+                v.setTestInput(runRight);
+                for (int i = 0; i < 90 && v.heldEnemy() < 0 && v.enemies()[0].state() == Enemy::State::Shell; ++i) v.tick();
+                return v.heldEnemy() >= 0;
+            };
+            CHECK(setup("carry kick", false, false), "carry: Run + touching a resting shell picks it up");
+            for (int i = 0; i < 6; ++i) v.tick();
+            CHECK(v.heldEnemy() == 0 && v.enemies()[0].held() && std::fabs(v.enemies()[0].x() - v.playerX()) < 20, "carry: the shell stays in his hands");
+            shot(r, target, v, shots, "carry_hold");
+            v.setTestInput({});
+            v.tick();
+            CHECK(v.heldEnemy() < 0 && v.enemies()[0].state() == Enemy::State::ShellSliding && std::fabs(v.enemies()[0].vx() - 3.3f) < 0.01f,
+                  "carry: letting go of Run kicks it forward at 3.3 (message 0x37 [C])");
+            for (int i = 0; i < 3; ++i) v.tick();
+            shot(r, target, v, shots, "carry_kick");
+
+            setup("carry up", false, false);
+            PlayerInput up;
+            up.up = true;
+            v.setTestInput(up);
+            const float y0 = v.enemies()[0].y();
+            v.tick();
+            for (int i = 0; i < 4; ++i) v.tick();
+            CHECK(v.heldEnemy() < 0 && v.enemies()[0].y() < y0 - 15, "carry: Up + let go throws it up (vy -8.0, message 0x6b [C])");
+
+            setup("carry place", false, false);
+            PlayerInput down;
+            down.down = true;
+            v.setTestInput(down);
+            v.tick();
+            v.tick();
+            CHECK(v.heldEnemy() < 0 && v.enemies()[0].state() == Enemy::State::Shell && v.enemies()[0].vx() == 0.0f,
+                  "carry: Down + let go puts it down (message 0x6a [C])");
+            v.setTestInput({});
+
+            setup("carry kill", true, false);
+            bool killed = false;
+            for (int i = 0; i < 240 && !killed; ++i) {
+                v.tick();
+                killed = knocked(enemyOfType(v, 3001));
+            }
+            v.setTestInput({});
+            CHECK(killed && knocked(&v.enemies()[0]) && v.heldEnemy() < 0, "carry: a held shell knocks out a Goomba and breaks (SMW rule [guess])");
+
+            CHECK(!setup("carry off", false, true) && v.enemies()[0].state() == Enemy::State::ShellSliding,
+                  "carry: with the card off the touch kicks the shell, no pickup");
+            v.setTestInput({});
+        }
+
+        // 12. Goomba Shoe level keys (GoombaShoe::vfunction2 [C]): ShoeType / Winged / PowerUp reach the shoe; the PowerUp shoe leaps on Run.
+        {
+            v.newLevel("shoe keys");
+            put(v, "Vehicle", {{"Type", 8004}, {"X", 120.0}, {"Y", 208.0}, {"ShoeType", 1}, {"Winged", true}, {"PowerUp", true}});
+            v.startPlaytest(120, 160);
+            CHECK(v.batch3().shoes.size() == 1 && v.batch3().shoes[0].type() == GoombaShoe::Type::Stiletto && v.batch3().shoes[0].winged() &&
+                      v.batch3().shoes[0].powerUp(),
+                  "shoe: ShoeType 1, Winged and PowerUp are read from the level");
+            for (int i = 0; i < 60 && v.batch3().shoeRider < 0; ++i) v.tick();
+            CHECK(v.batch3().shoeRider == 0, "shoe: Mario dropping on it gets in");
+            for (int i = 0; i < 20; ++i) v.tick();
+            PlayerInput down;
+            down.down = true;
+            v.setTestInput(down);
+            v.tick();
+            v.setTestInput({});
+            bool rose = false;
+            for (int i = 0; i < 6; ++i) { v.tick(); rose |= v.playerY() < 208 - 4; }
+            CHECK(rose, "shoe: the PowerUp shoe leaps up on Down (vy -3.0, state 0xe [C])");
+        }
+
+        // 11. Stage EntranceType (GameStateStageIntro::vfunction16 [C]): 1 = the CommonEntrance walk-in, 2 = out of pipe exit 0.
+        {
+            namespace fs = std::filesystem;
+            const fs::path classic = fs::path("recovery/data/v5.22/Resources/Map/Classic");
+            auto stem = [&]() { return fs::path(v.currentFile()).stem().string(); };
+            if (fs::exists(classic / "1-2.map") && fs::exists(classic / "CommonEntrance.map")) {
+                v.setTestInput({});
+                v.openLevel(v.addLevelFile((classic / "1-2.map").string()));
+                v.setPlaying(true);
+                CHECK(v.entranceType() == 1, "entrance: Classic 1-2 has EntranceType 1");
+                v.tick();
+                CHECK(v.inEntranceStage() && stem() == "CommonEntrance", "entrance: 1-2 starts in CommonEntrance (FUN_00441600 [C])");
+                const float x0 = v.playerX();
+                int t = 0;
+                for (; t < 900 && v.inEntranceStage(); ++t) {
+                    v.tick();
+                    if (t == 40) shot(r, target, v, shots, "entrance_walk_in");
+                }
+                CHECK(v.playerX() > x0 || !v.inEntranceStage(), "entrance: Mario walks right by himself");
+                CHECK(!v.inEntranceStage() && stem() == "1-2", "entrance: through the side pipe Mario is back in 1-2");
+                for (int i = 0; i < 10; ++i) v.tick();
+                shot(r, target, v, shots, "entrance_back_in_1-2");
+                // A fresh Jump skips the walk-in.
+                v.openLevel(v.addLevelFile((classic / "1-2.map").string()));
+                v.tick();
+                PlayerInput jump;
+                jump.jump = true;
+                v.setTestInput(jump);
+                v.tick();
+                v.setTestInput({});
+                CHECK(!v.inEntranceStage() && stem() == "1-2", "entrance: Jump skips the walk-in");
+            }
+            if (fs::exists(classic / "CommonExit.map")) {
+                v.openLevel(v.addLevelFile((classic / "CommonExit.map").string()));
+                v.setPlaying(true);
+                v.tick();
+                v.tick();
+                CHECK(v.playerY() > 11 * 16 + 4, "entrance: EntranceType 2 starts inside the pipe of exit 0 (GameStateExitPipe [C])");
+                for (int i = 0; i < 60; ++i) v.tick();
+                CHECK(std::fabs(v.playerY() - 11 * 16) < 1.0f, "entrance: ... and climbs out onto its head");
+            }
+        }
+
         // 9. Custom Blocks 900-907 + tile overrides (CustomBlock.h, spec custom_blocks_spec.md) [I]
         {
             // Pure: the TileSet cutter keeps opaque cells that differ from the theme, skips transparent / identical ones.
@@ -457,19 +666,23 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.startPlaytest(160, 208);
             PlayerInput rightIn; rightIn.right = true;
             v.setTestInput(rightIn);
-            bool killed = false;
-            for (int i = 0; i < 120 && !killed; ++i) { v.tick(); killed = died(v); }
+            bool killed = false;  // the death starts on the touch (the Died event itself only comes after the 180-tick fall)
+            for (int i = 0; i < 120 && !killed; ++i) { v.tick(); killed = v.dyingTicksForTests() > 0; }
             v.setTestInput({});
             CHECK(killed, "custom blocks: CanKillPlayer kills Mario on touch");
             // Strength 1 (Weak Brick): big Mario's head breaks it.
             setup("cb_weak", {{{"Type", 902}, {"Strength", 1}}});
-            v.editTile(10, 9, 902);  // underside at y 160
             v.startPlaytest(168, 208);
+            v.editTile(10, 9, 902);  // underside at y 160 (after the start, like the egg)
             v.giveBig();
             PlayerInput jumpIn2; jumpIn2.jump = true;
             v.setTestInput(jumpIn2);
-            for (int i = 0; i < 40; ++i) v.tick();
+            float topHead = 1e9f;
+            for (int i = 0; i < 40; ++i) { v.tick(); topHead = std::min(topHead, v.playerY() - v.playerBoxHeight()); }
             v.setTestInput({});
+            if (v.level().tileAt(10, 9) != 0)
+                std::printf("      weak brick: tile %d, big %d, highest head y %.1f (block bottom 160)\n", v.level().tileAt(10, 9),
+                            v.playerForTests().big() ? 1 : 0, topHead);
             CHECK(v.level().tileAt(10, 9) == 0, "custom blocks: Strength 1 (Weak Brick) breaks under big Mario's head");
 
             // CollideWith per mover: 2 (Enemy only) lets Mario through, 1 (Player only) holds him.
@@ -514,76 +727,6 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             loaded.load(lvl);
             CHECK(set && customedit::overrideOf(lvl, 121).empty() && loaded.pictureFor(121).empty(),
                   "custom blocks editor: a tile's picture set by hand is used, and \"\" puts the theme's own back");
-        }
-
-        // 10. Object Generators of the shipped levels (GenerateType table DAT_008773e0 [C]) and the Yoshi egg hatch.
-        {
-            auto gen = [&](const char* name, int generateType) {
-                v.newLevel(name);
-                put(v, "EventObject", {{"Type", 6035}, {"X", 200.0}, {"Y", 208.0}, {"GenerateType", generateType}, {"Interval", 1},
-                                       {"Chance", 100}, {"MaxCount", 3}});
-                v.startPlaytest(120, 208);
-                for (int i = 0; i < 60; ++i) v.tick();
-            };
-            gen("gen_coin", 9);
-            int coins = 0;
-            for (const Item& it : v.items()) coins += it.type() == 2023;
-            CHECK(coins >= 1, "generator: GenerateType 9 makes coins (id 2023) - 70 shipped levels");
-            gen("gen_drybone", 25);
-            CHECK(!v.batch1().dryBones.empty(), "generator: GenerateType 25 makes Dry Bones");
-            gen("gen_chomp", 22);
-            CHECK(!v.batch2().chomps.empty(), "generator: GenerateType 22 makes a Chain Chomp");
-            // Yoshi egg (item 2019 in a block): hatches into a green Yoshi where it lands (FUN_0048c4d0(x, y, 0x1f41) [C]).
-            v.newLevel("egg");
-            v.testPlaceBlock(10, 9, 2, 2019);
-            v.startPlaytest(60, 208);
-            const size_t yoshis0 = v.batch3().yoshis.size();
-            v.testHitBlock(10, 9);
-            for (int i = 0; i < 120; ++i) v.tick();
-            CHECK(v.batch3().yoshis.size() == yoshis0 + 1, "Yoshi egg: hatches into a Yoshi");
-        }
-
-        // 11. Stage EntranceType (GameStateStageIntro::vfunction16 [C]): 1 = the CommonEntrance walk-in, 2 = out of pipe exit 0.
-        {
-            namespace fs = std::filesystem;
-            const fs::path classic = fs::path("recovery/data/v5.22/Resources/Map/Classic");
-            auto stem = [&]() { return fs::path(v.currentFile()).stem().string(); };
-            if (fs::exists(classic / "1-2.map") && fs::exists(classic / "CommonEntrance.map")) {
-                v.setTestInput({});
-                v.openLevel(v.addLevelFile((classic / "1-2.map").string()));
-                v.setPlaying(true);
-                CHECK(v.entranceType() == 1, "entrance: Classic 1-2 has EntranceType 1");
-                v.tick();
-                CHECK(v.inEntranceStage() && stem() == "CommonEntrance", "entrance: 1-2 starts in CommonEntrance (FUN_00441600 [C])");
-                const float x0 = v.playerX();
-                int t = 0;
-                for (; t < 900 && v.inEntranceStage(); ++t) {
-                    v.tick();
-                    if (t == 40) shot(r, target, v, shots, "entrance_walk_in");
-                }
-                CHECK(v.playerX() > x0 || !v.inEntranceStage(), "entrance: Mario walks right by himself");
-                CHECK(!v.inEntranceStage() && stem() == "1-2", "entrance: through the side pipe Mario is back in 1-2");
-                for (int i = 0; i < 10; ++i) v.tick();
-                shot(r, target, v, shots, "entrance_back_in_1-2");
-                // A fresh Jump skips the walk-in.
-                v.openLevel(v.addLevelFile((classic / "1-2.map").string()));
-                v.tick();
-                PlayerInput jump;
-                jump.jump = true;
-                v.setTestInput(jump);
-                v.tick();
-                v.setTestInput({});
-                CHECK(!v.inEntranceStage() && stem() == "1-2", "entrance: Jump skips the walk-in");
-            }
-            if (fs::exists(classic / "CommonExit.map")) {
-                v.openLevel(v.addLevelFile((classic / "CommonExit.map").string()));
-                v.setPlaying(true);
-                v.tick();
-                v.tick();
-                CHECK(v.playerY() > 11 * 16 + 4, "entrance: EntranceType 2 starts inside the pipe of exit 0 (GameStateExitPipe [C])");
-                for (int i = 0; i < 60; ++i) v.tick();
-                CHECK(std::fabs(v.playerY() - 11 * 16) < 1.0f, "entrance: ... and climbs out onto its head");
-            }
         }
 
         // 4. Music: after the star the level's OWN track comes back, not the style's default theme track.

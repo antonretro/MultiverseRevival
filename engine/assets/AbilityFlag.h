@@ -43,7 +43,7 @@ struct Info {
 // Bit order = the pause screen's icon order and the stage-intro card order (v7.8 FUN_005c8e90 / FUN_005e6f?? state
 // 0x18: bit i -> index i). [C]
 inline constexpr Info kAll[] = {
-    {CarryObject, "CarryObject", "Carry objects", "You can grab Objects (or Shells)", false},
+    {CarryObject, "CarryObject", "Carry objects", "You can grab Objects (or Shells)", true},  // shells (LevelViewerAbilities.cpp)
     {SpinJump, "SpinJump", "Spin jump", "You can spin jump by pressing UP + JUMP button", false},
     {AutoAccel, "AutoAccel", "Always run", "Mario runs faster without pressing the accelerator button", true},
     {AutoWalk, "AutoWalk", "Auto run", "Auto Run", true},

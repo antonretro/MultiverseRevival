@@ -186,10 +186,31 @@ public:
     static constexpr int kHopInterval = 30;       // [guess] ticks between hops while ridden on the ground
     static constexpr int kDismountCooldown = 30;  // [guess] so the hop does not land straight back in it
 
-    GoombaShoe(float x, float y) : x_(x), y_(y) {}
+    // Level keys, v5.22 GoombaShoe::vfunction2 (GoombaShoe.c:107-114): "PowerUp" -> +0x60, "Winged" -> +0x61, "ShoeType" -> +0x180 [C].
+    // ShoeType choices (editor table PTR 0x00877074): 0 "Goomba's Shoe", 1 "Stiletto" [C]. No reader of +0x180 was found in
+    // v5.22 or v7.8 GoombaShoe / VehicleObjectBase, so the Stiletto is kept but rides like the Goomba's Shoe (not found).
+    enum class Type { Goomba = 0, Stiletto = 1 };
+    // Ridden tick, GoombaShoe::vfunction60 (GoombaShoe.c:945-962) [C]:
+    //   Winged:  falling at vy >= 1.5 (DAT_00790e8c) with Jump held (key 4) -> state 0x46, whose entry sets vy = 1.0
+    //            (DAT_00785d2c, GoombaShoe.c:804): held Jump turns the fall into a slow flutter [C numbers, meaning I].
+    //   PowerUp: Down pressed (key 3) -> state 0xe, entry vx = 0, vy = -3.0 (DAT_007917dc, GoombaShoe.c:800) [C numbers];
+    //            a straight-up leap [I]. Keys: 0 / 1 left / right (AutoWalk), 4 Jump (NoJump), 5 Run (AutoAccel) [C]; so 2 / 3 =
+    //            Up / Down [I]. Run + Down still gets out of the shoe (ours).
+    static constexpr float kFlutterFrom = 1.5f, kFlutterVy = 1.0f;
+    static constexpr float kPowerLeapVy = -3.0f;
+
+    GoombaShoe(float x, float y, Type type = Type::Goomba, bool winged = false, bool powerUp = false)
+        : x_(x), y_(y), type_(type), winged_(winged), powerUp_(powerUp) {}
 
     float x() const { return x_; }
     float y() const { return y_; }
+    Type type() const { return type_; }
+    bool winged() const { return winged_; }
+    bool powerUp() const { return powerUp_; }
+    // The flutter: the rider's new vertical speed, or vy unchanged.
+    float flutter(float vy, bool onGround, bool jumpHeld) const {
+        return mounted_ && winged_ && !onGround && jumpHeld && vy >= kFlutterFrom ? kFlutterVy : vy;
+    }
     bool mounted() const { return mounted_; }
     bool broken() const { return broken_; }
     bool spikeImmune() const { return mounted_; }  // [guess] spike blocks (tile 66) do not hurt a shoe rider
@@ -222,6 +243,8 @@ public:
 private:
     float x_ = 0;
     float y_ = 0;
+    Type type_ = Type::Goomba;
+    bool winged_ = false, powerUp_ = false;
     bool mounted_ = false;
     bool broken_ = false;
     int cooldown_ = 0;

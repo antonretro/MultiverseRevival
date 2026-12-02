@@ -257,6 +257,9 @@ public:
     // AutoWalk holds right and drops left, NoJump drops jump (v7.8 buttons 4 and 8), AutoAccel holds run and NoAccel
     // drops it (ControllableObject vfunction61 / 90: run = button 5 || bit 4, then && !bit 0x800). Confirmed.
     PlayerInput abilityInput(PlayerInput in) const;
+    // Carrying (card CarryObject 0x1, LevelViewerAbilities.cpp): the index in enemies() of the shell Mario holds, or -1.
+    int heldEnemy() const { return heldEnemy_; }
+    bool canCarry() const;
     int cameraMode() const { return cameraMode_; }
     // Classic styles scroll forward only with the Revival camera (ours): SMB, SMB1E, SMBLL.
     static bool classicForwardStyle(const std::string& style);
@@ -556,6 +559,14 @@ private:
     bool autoScrollRight_ = false;  // this stage's camera moves right by itself (set by followCamera)
     bool wallJumpOption_ = true, styleWallJump_ = false;
     int abilityFlags_ = 0;          // the stage's AbilityFlag in play (applyAbilities)
+    int heldEnemy_ = -1;            // carried shell (index in enemies_), -1 = hands empty
+    int carryCooldown_ = 0;         // after a release: no pickup for 16 ticks (ControllableObject +0xc = 0x10 [C value])
+    int kickPoseTicks_ = 0;         // "Kick" frame after a kick / throw
+    int releasedEnemy_ = -1;        // the shell just let go: Mario does not touch it while carryCooldown_ runs
+    void pickUp(int index);
+    void updateCarry();             // each play tick before updateEnemies: hold, release, held-shell hits
+    void releaseCarry();
+    void dropCarry();               // lost without a throw (death, respawn, stage change)
     int marioSpriteVersion_ = 3;    // ThemeSettings "MarioSpriteVersion": wall jump needs >= 2 (FUN_0068e9e0) [C]
     bool showHitboxes_ = false;
     float costumeStand_ = 0, costumeCrouch_ = 0, costumeWidth_ = 0;  // the worn costume's measured hitbox (costume::boxFor), 0 = none
@@ -1070,6 +1081,7 @@ public:
         if (content == 2024) ++keyCoinMax_;  // the real count is made when the stage loads
     }
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
+    void testMakeShell(size_t i) { if (i < enemies_.size()) enemies_[i].testMakeShell(); }
 };
 
 }  // namespace mvr

@@ -536,6 +536,8 @@ int LevelViewer::freeItemsInPlay() const {
 }
 
 void LevelViewer::respawn() {
+    dropCarry();
+    kickPoseTicks_ = carryCooldown_ = 0;
     resetRoadmap();
     // Restore the level as loaded: used blocks, broken bricks and collected items come back.
     if (!pristineTiles_.empty() && level_.tiles != pristineTiles_) {
@@ -2508,6 +2510,8 @@ void LevelViewer::updateEnemies() {
     comboGrounded_ = grounded;
     for (Enemy& e : enemies_) {
         if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
+        if (e.held()) continue;  // the shell in his hands (updateCarry)
+        if (carryCooldown_ > 0 && releasedEnemy_ == static_cast<int>(&e - enemies_.data())) continue;  // just let go: 16 ticks untouched [C]
         const bool overlapX = std::fabs(e.x() - px) < e.halfWidth() + player_.halfWidth();
         const bool overlapY = py > e.y() - e.height() && py - player_.height() < e.y();
         if (!overlapX || !overlapY) continue;
@@ -2527,6 +2531,11 @@ void LevelViewer::updateEnemies() {
             if (input_.run) { e.knockAway(px); score_ += 200; playSE("Kicked"); continue; }
             if (px < e.x()) player_.shift(e.x() - e.halfWidth() - player_.halfWidth() - px, 0);
             else player_.shift(e.x() + e.halfWidth() + player_.halfWidth() - px, 0);
+            continue;
+        }
+        // Carry before stomp / kick (FUN_004cc650 [C]): a carriable shell touched with Run held is picked up.
+        if (e.canBePickedUp() && heldEnemy_ < 0 && carryCooldown_ == 0 && canCarry()) {
+            pickUp(static_cast<int>(&e - enemies_.data()));
             continue;
         }
         const bool fromAbove = fallingAtStart && prevPY_ <= e.y() - e.height() * 0.5f;
@@ -2984,6 +2993,7 @@ void LevelViewer::tick() {
         if (invincibleTicks_ > 0) --invincibleTicks_;
         if (starTicks_ > 0) --starTicks_;
         updateRoadmap();
+        updateCarry();  // the held shell follows Mario or is let go (LevelViewerAbilities.cpp)
         updateEnemies();
         if (dyingTicks_ == 0) updateV78Objects();
         followCamera();
@@ -3041,7 +3051,30 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (dashTicks_ > 0 && form_ == powerup::Form::Shell) return "ShellSlide";
     if (dashTicks_ > 0 && form_ == powerup::Form::Penguin) return "PenguinSlide";
     if (player_.spinning() && form_ == powerup::Form::Propeller) return "PropellerJump";
-    if (b1_.vine >= 0) return b1_.climbMoving ? "Climb" : "ClimbIdle";
+    if (b1_.vine >= 0) {
+        // Climb frames (v5.22 animation picker, _global.c:253070-253120 [C]): state 0x22 (holding still) -> "ClimbIdle", or
+        // "ClimbBackIdle" when the back view is on; 0x23 (moving) -> "Climb" (5 ticks a frame) or "ClimbBack". The back view is
+        // the style's ThemeSettings "UseClimbBackForVine" (ThemeSetting +0x116 [C]; that the picker's vtable test 0x448 reads it is [I]).
+        // A sheet without a frame keeps the plain one; never the walk / jump frames.
+        const auto it = themeSettings_.raw().find("UseClimbBackForVine");
+        const bool back = it != themeSettings_.raw().end() && (it->is_boolean() ? it->get<bool>() : it->is_number() && it->get<double>() != 0);
+        const char* name = back ? (b1_.climbMoving ? "ClimbBack" : "ClimbBackIdle") : (b1_.climbMoving ? "Climb" : "ClimbIdle");
+        if (look.animation(name)) return name;
+        if (back && look.animation(b1_.climbMoving ? "Climb" : "ClimbIdle")) return b1_.climbMoving ? "Climb" : "ClimbIdle";
+        return look.animation("ClimbIdle") || !look.animation("Climb") ? "ClimbIdle" : "Climb";
+    }
+    // Carrying: the style's Carry* frames (MarioSmall / MarioBig ... .sprite have CarryIdle / CarryRun / CarryJump / CarryCrouch /
+    // CarryLookUp / CarrySwim and Kick [C]); a sheet without one falls back to the plain pose. Which pose when is ours [I].
+    if (heldEnemy_ >= 0) {
+        auto pick = [&](const char* carry, std::string plain) { return look.animation(carry) ? std::string(carry) : plain; };
+        if (player_.swimming() && !player_.onGround()) return pick("CarrySwim", "Swim");
+        if (!player_.onGround()) return pick("CarryJump", player_.vy() < 0 ? "Jump" : "JumpDown");
+        if (player_.crouching()) return pick("CarryCrouch", "Crouch");
+        if (std::fabs(player_.vx()) > 0.05f) return pick("CarryRun", playeranim::groundAnim(player_.vx(), input_.run, marioMinRun_));
+        if (input_.up) return pick("CarryLookUp", "Idle");
+        return pick("CarryIdle", "Idle");
+    }
+    if (kickPoseTicks_ > 0 && look.animation("Kick")) return "Kick";
     // Swimming (Demo Mario frame function, states 0x15 / 0x16): sinking (vy > 0) "SwimIdle", rising / stroking "Swim" [C]. Before,
     // Mario showed his jump / fall frames under water.
     if (player_.swimming() && !player_.onGround() && look.animation("Swim"))

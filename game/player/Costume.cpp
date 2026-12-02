@@ -260,6 +260,14 @@ std::string animationFor(const std::string& a) {
     // Mario's names are the original's (FUN_0063b240): "Walk" below speed 2.0, "Run" above, "RunMax" at full speed. The
     // costume sheet has Walk and Run; RunMax has no counterpart there, so it uses Run (inferred).
     if (a == "RunMax") return "Run";
+    // Poses a costume sheet has no own frames for use the nearest plain one (ours): back-view climbing -> Climb / ClimbIdle,
+    // carrying -> the same move without the shell.
+    if (a == "ClimbBack") return "Climb";
+    if (a == "ClimbBackIdle") return "ClimbIdle";
+    if (a == "CarryRun") return "Run";
+    if (a == "CarryJump") return "Jump";
+    if (a == "CarryCrouch") return "Crouch";
+    if (a == "CarrySwim") return "Swim";
     for (const char* same : {"Walk", "Run", "Skid", "Jump", "JumpDown", "Crouch", "Swim", "SwimIdle", "Climb", "ClimbIdle", "Victory"})
         if (a == same) return a;
     return "Idle";
