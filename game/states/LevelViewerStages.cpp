@@ -240,6 +240,7 @@ void LevelViewer::restoreEntranceInput() {
     if (now.run != was.run) real.run = now.run;
     if (now.jump != was.jump) real.jump = now.jump;
     if (now.down != was.down) real.down = now.down;
+    if (now.item != was.item) real.item = now.item;
     input_ = real;
 }
 

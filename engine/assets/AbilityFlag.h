@@ -44,20 +44,20 @@ struct Info {
 // 0x18: bit i -> index i). [C]
 inline constexpr Info kAll[] = {
     {CarryObject, "CarryObject", "Carry objects", "You can grab Objects (or Shells)", true},  // shells (LevelViewerAbilities.cpp)
-    {SpinJump, "SpinJump", "Spin jump", "You can spin jump by pressing UP + JUMP button", false},
+    {SpinJump, "SpinJump", "Spin jump", "You can spin jump by pressing UP + JUMP button", true},  // LevelViewer tick (jump start)
     {AutoAccel, "AutoAccel", "Always run", "Mario runs faster without pressing the accelerator button", true},
     {AutoWalk, "AutoWalk", "Auto run", "Auto Run", true},
     {HighJumpOutOfWater, "HighJumpOutOfWater", "High jump out of water",
      "When Mario comes out of the water, you can jump higher", true},
-    {ItemBox, "ItemBox", "Item box", "You can keep one item and use it whenever you want", false},
+    {ItemBox, "ItemBox", "Item box", "You can keep one item and use it whenever you want", true},  // LevelViewerAbilities.cpp
     {WallJump, "WallJump", "Wall jump & slide", "Wall Jump & Wall Slide", true},
-    {GetItemByShell, "GetItemByShell", "Items from shells", "You can get items by kicking shell", false},
+    {GetItemByShell, "GetItemByShell", "Items from shells", "You can get items by kicking shell", true},  // LevelViewer::updateItems
     {NoJump, "NoJump", "No jump", "No Jump Mode", true},
-    {GroundPound, "GroundPound", "Ground pound", "You can perform Ground pound skill by pressing DOWN in the air", false},
-    {AirSpin, "AirSpin", "Air spin", "You can perform mid-air Spin by pressing JUMP button in the air", false},
+    {GroundPound, "GroundPound", "Ground pound", "You can perform Ground pound skill by pressing DOWN in the air", true},  // LevelViewerAbilities.cpp
+    {AirSpin, "AirSpin", "Air spin", "You can perform mid-air Spin by pressing JUMP button in the air", true},  // LevelViewer tick
     {NoAccel, "NoAccel", "No run", "You can't run even if you press the Run button", true},
     {HealthPoint, "HealthPoint", "Health points", "Use Health Point mode", true},
-    {SuperJump, "SuperJump", "Super jump", "Use super jump by holding crouch", false},
+    {SuperJump, "SuperJump", "Super jump", "Use super jump by holding crouch", true},  // LevelViewer tick (jump start)
 };
 inline constexpr int kCount = static_cast<int>(sizeof kAll / sizeof kAll[0]);
 

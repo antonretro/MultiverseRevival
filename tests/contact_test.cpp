@@ -500,6 +500,214 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(bad == 0 && total > 0, m.c_str());
         }
 
+        // 15. Run meter (Demo +0x13c [C]): running flat out fills it (+3 over the cap, -1 a tick, max 80), stopping drains it,
+        // and a Raccoon with 70+ takes off into flight on a jump (vy -3.0, state 0x58).
+        {
+            v.newLevel("p-meter");
+            v.startPlaytest(40, 208);
+            PlayerInput runR;
+            runR.run = runR.right = true;
+            v.setTestInput(runR);
+            int peak = 0;
+            for (int i = 0; i < 240; ++i) { v.tick(); peak = std::max(peak, v.playerForTests().pMeter()); }
+            CHECK(peak >= Player::kPMeterFly && peak < Player::kPMeterMax, "p-meter: running flat out fills the meter to 70+ (never past 80)");
+            v.setTestInput({});
+            for (int i = 0; i < 100; ++i) v.tick();
+            CHECK(v.playerForTests().pMeter() == 0, "p-meter: it drains to 0 once he stops running");
+
+            v.newLevel("flight");
+            v.startPlaytest(40, 208);
+            v.giveForm(powerup::Form::Raccoon);
+            v.setTestInput(runR);
+            for (int i = 0; i < 200 && v.playerForTests().pMeter() < Player::kPMeterFly; ++i) v.tick();
+            PlayerInput runJump = runR;
+            runJump.jump = true;
+            v.setTestInput(runJump);
+            v.tick();
+            v.tick();
+            CHECK(v.flying(), "p-meter: a Raccoon with a full meter takes off into flight on a jump");
+            float topY = v.playerY();
+            for (int i = 0; i < 60; ++i) {
+                PlayerInput in = runR;
+                in.jump = (i % 8) < 4;  // flap
+                v.setTestInput(in);
+                v.tick();
+                topY = std::min(topY, v.playerY());
+            }
+            v.setTestInput({});
+            CHECK(topY < 208 - 48, "p-meter: flapping keeps him up (above 3 tiles)");
+            v.newLevel("no flight");
+            v.startPlaytest(40, 208);
+            v.giveForm(powerup::Form::Raccoon);
+            v.setTestInput(runJump);
+            v.tick();
+            v.tick();
+            v.setTestInput({});
+            CHECK(!v.flying(), "p-meter: an empty meter gives a plain jump, no flight");
+        }
+
+        // 16. Spin jump (card SpinJump 0x2): Up + Jump from the ground -> state 0x1b (vy -4.0, "JumpSpin"), ends on landing; the
+        // card off gives a plain jump.
+        {
+            v.newLevel("spin");
+            v.startPlaytest(60, 208);
+            PlayerInput upJump;
+            upJump.up = upJump.jump = true;
+            v.setTestInput(upJump);
+            v.tick();
+            v.tick();
+            CHECK(v.playerForTests().spinJump(), "spin jump: Up + Jump starts a spin jump (state 0x1b [C])");
+            v.setTestInput({});
+            for (int i = 0; i < 120; ++i) v.tick();
+            CHECK(!v.playerForTests().spinJump() && v.playerForTests().onGround(), "spin jump: it ends when he lands");
+            v.newLevel("spin off");
+            v.levelData()["AbilityFlag"] = 0;
+            v.startPlaytest(60, 208);
+            v.applyAbilities();
+            v.setTestInput(upJump);
+            v.tick();
+            v.tick();
+            v.setTestInput({});
+            CHECK(!v.playerForTests().spinJump(), "spin jump: with the card off Up + Jump is a plain jump");
+            // Spin stomp = the Yoshi stomp (attack kind 4): a Goomba is finished outright (gone, not squashed); a Spiny is
+            // bounced off unhurt.
+            for (const int type : {3001, 3018}) {  // Goomba, Spiny
+                v.newLevel(type == 3001 ? "spin goomba" : "spin spiny");
+                put(v, "Enemy", {{"Type", type}, {"X", 100.0}, {"Y", 208.0}});
+                v.startPlaytest(60, 208);
+                PlayerInput upJumpR = upJump;
+                upJumpR.right = true;
+                v.setTestInput(upJumpR);
+                bool dead = false;
+                for (int i = 0; i < 90; ++i) { v.tick(); dead |= v.dyingTicksForTests() > 0; }
+                v.setTestInput({});
+                const Enemy* e = enemyOfType(v, type);
+                if (type == 3001)
+                    CHECK(!dead && e && e->state() == Enemy::State::Gone, "spin jump: a spin stomp finishes a Goomba outright (YoshiStomp, kind 4 [C])");
+                else
+                    CHECK(!dead && e && e->state() != Enemy::State::Gone, "spin jump: a spin onto a Spiny bounces off unhurt (YoshiStompImmune [C])");
+            }
+        }
+
+        // 17. Air spin (card AirSpin 0x400): a fresh Jump in mid-air gives a small hop (vy -0.5), once per air time.
+        {
+            v.newLevel("air spin");
+            v.levelData()["AbilityFlag"] = 0x400;
+            v.startPlaytest(60, 208);
+            v.applyAbilities();
+            PlayerInput jump;
+            jump.jump = true;
+            v.setTestInput(jump);
+            for (int i = 0; i < 20; ++i) v.tick();  // up, then on the way down
+            v.setTestInput({});
+            for (int i = 0; i < 6 && v.playerForTests().vy() < 0.5f; ++i) v.tick();  // falling
+            v.setTestInput(jump);
+            v.tick();
+            const float vyAfter = v.playerForTests().vy();
+            v.setTestInput({});
+            v.tick();
+            v.setTestInput(jump);
+            v.tick();
+            const float vySecond = v.playerForTests().vy();
+            v.setTestInput({});
+            CHECK(vyAfter < 0.0f && vyAfter > -1.0f, "air spin: a mid-air Jump gives a small hop (vy -0.5, state 0x11 [C])");
+            CHECK(vySecond > -0.4f, "air spin: only once per air time");
+        }
+
+        // 18. Ground pound (card GroundPound 0x200): Down in the air stops him (vx 0) and drops him fast (up to 5.0); he lands.
+        {
+            v.newLevel("pound");
+            v.levelData()["AbilityFlag"] = 0x200;
+            v.startPlaytest(60, 208);
+            v.applyAbilities();
+            PlayerInput jr;
+            jr.jump = jr.right = true;
+            v.setTestInput(jr);
+            for (int i = 0; i < 12; ++i) v.tick();
+            PlayerInput down;
+            down.down = true;
+            v.setTestInput(down);
+            v.tick();
+            CHECK(v.pounding() && v.playerForTests().vx() == 0.0f, "ground pound: Down in the air starts it, sideways speed 0 (state 0xe [C])");
+            float maxVy = 0;
+            for (int i = 0; i < 60 && v.pounding(); ++i) { v.tick(); maxVy = std::max(maxVy, v.playerForTests().vy()); }
+            v.setTestInput({});
+            CHECK(!v.pounding() && v.playerForTests().onGround() && maxVy > 4.0f && maxVy <= 5.0f,
+                  "ground pound: a fast drop (up to 5.0) that ends on the ground");
+        }
+
+        // 19. Item box (card ItemBox 0x20): a Fire Flower taken by big Mario stores a Mushroom; a second Mushroom does not replace
+        // it; Item drops it from the top of the view and empties the box.
+        {
+            v.newLevel("item box");
+            v.levelData()["AbilityFlag"] = 0x20;
+            v.startPlaytest(60, 208);
+            v.applyAbilities();
+            v.giveBig();
+            v.addPreviewItem(Item::Kind::FireFlower, 3, 12, 0);
+            for (int i = 0; i < 90 && v.reserveItem() < 0; ++i) v.tick();
+            CHECK(v.reserveItem() == 2002, "item box: big Mario taking a Fire Flower stores a Mushroom (FUN_005b5e60 [C])");
+            const size_t items0 = v.items().size();
+            PlayerInput item;
+            item.item = true;
+            v.setTestInput(item);
+            v.tick();
+            v.setTestInput({});
+            CHECK(v.reserveItem() < 0 && v.items().size() == items0 + 1, "item box: Item drops the stored item and empties the box");
+            v.newLevel("item box off");
+            v.levelData()["AbilityFlag"] = 0;
+            v.startPlaytest(60, 208);
+            v.applyAbilities();
+            v.giveBig();
+            v.addPreviewItem(Item::Kind::FireFlower, 3, 12, 0);
+            for (int i = 0; i < 90; ++i) v.tick();
+            CHECK(v.reserveItem() < 0, "item box: with the card off nothing is stored");
+        }
+
+        // 20. Super jump (card SuperJump 0x2000): a jump after crouching 60+ ticks starts 1.0 faster (Demo l.348709 [C]).
+        {
+            auto jumpVy = [&](int crouchTicks) {
+                v.newLevel("super jump");
+                v.levelData()["AbilityFlag"] = 0x2000;
+                v.startPlaytest(60, 208);
+                v.applyAbilities();
+                PlayerInput down;
+                down.down = true;
+                v.setTestInput(down);
+                for (int i = 0; i < crouchTicks; ++i) v.tick();
+                PlayerInput dj = down;
+                dj.jump = true;
+                v.setTestInput(dj);
+                float vy = 0;
+                for (int i = 0; i < 4 && vy >= 0; ++i) { v.tick(); vy = v.playerForTests().vy(); }
+                v.setTestInput({});
+                return vy;
+            };
+            const float shortCrouch = jumpVy(10), longCrouch = jumpVy(80);
+            CHECK(longCrouch < shortCrouch - 0.9f, "super jump: a jump after 60+ ticks crouched starts 1.0 faster");
+        }
+
+        // 21. Items from shells (card GetItemByShell 0x80): a kicked shell sliding through a coin gives Mario the coin.
+        {
+            for (const int flags : {0x80, 0}) {
+                v.newLevel("shell coin");
+                v.levelData()["AbilityFlag"] = flags;
+                put(v, "Enemy", {{"Type", 3002}, {"X", 100.0}, {"Y", 208.0}});
+                v.startPlaytest(60, 208);
+                v.applyAbilities();
+                v.testMakeShell(0);
+                v.testPlaceItem(Item::Kind::Coin, 15, 12, 2023);  // a still coin in the shell's path, far from Mario
+                const int coins0 = v.coins();
+                PlayerInput right;
+                right.right = true;
+                v.setTestInput(right);  // walk into the resting shell: a side touch kicks it (card 0x1 is off here)
+                for (int i = 0; i < 80; ++i) v.tick();
+                v.setTestInput({});
+                if (flags) CHECK(v.coins() > coins0, "items from shells: a kicked shell through a coin gives it to Mario (FUN_005b7830 [C])");
+                else CHECK(v.coins() == coins0, "items from shells: with the card off the shell passes the coin");
+            }
+        }
+
         // 13. Carrying (card CarryObject 0x1): Run + touch picks a shell up (FUN_004cc650 [C]); letting go of Run kicks it at 3.3,
         // Up throws it up (vy -8.0), Down puts it down; a held shell knocks out an enemy; with the card off a touch just kicks.
         {

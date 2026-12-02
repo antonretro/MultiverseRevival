@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include "engine/assets/GroundAutoTile.h"
+#include "engine/assets/AbilityFlag.h"
 #include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
@@ -538,6 +539,13 @@ int LevelViewer::freeItemsInPlay() const {
 void LevelViewer::respawn() {
     dropCarry();
     kickPoseTicks_ = carryCooldown_ = 0;
+    player_.setPMeter(0);
+    player_.setSpinJump(false);
+    flying_ = false;
+    airSpinUsed_ = false;
+    airSpinTicks_ = 0;
+    pounding_ = false;
+    poundCooldown_ = 0;
     resetRoadmap();
     // Restore the level as loaded: used blocks, broken bricks and collected items come back.
     if (!pristineTiles_.empty() && level_.tiles != pristineTiles_) {
@@ -775,7 +783,19 @@ void LevelViewer::updateItems() {
         if (!it.collectable()) continue;
         const bool touch = std::fabs(it.x() - player_.x()) < 7 + player_.halfWidth() &&
                            it.y() > player_.y() - player_.height() && it.y() - 14 < player_.y();
-        if (!(touch || (!it.harmful() && yoshiTongueReaches(it.x(), it.y() - 7.0f))) || dyingTicks_ > 0) continue;  // Yoshi's tongue picks items up too
+        // Card GetItemByShell 0x80 (Demo FUN_005b7830 [C]): coins 2001 / 2023, KeyCoin 2024, key 2025, 2028 and 2037-2039 are Mario's
+        // when one of his kicked Koopa / Buzzy shells (0xbba 0xbbc 0xbc9 0xbca) touches them. All sliding shells here are his.
+        auto shellGets = [&]() {
+            if (!hasAbility(ability::GetItemByShell)) return false;
+            const int t = it.type();
+            if (!(t == 2001 || t == 2023 || t == 2024 || t == 2025 || t == 2028 || (t >= 2037 && t <= 2039))) return false;
+            for (const Enemy& s : enemies_)
+                if (s.state() == Enemy::State::ShellSliding && std::fabs(it.x() - s.x()) < 7 + s.halfWidth() && it.y() > s.y() - s.height() &&
+                    it.y() - 14 < s.y())
+                    return true;
+            return false;
+        };
+        if (!(touch || (!it.harmful() && yoshiTongueReaches(it.x(), it.y() - 7.0f)) || shellGets()) || dyingTicks_ > 0) continue;  // Yoshi's tongue picks items up too
         if (it.harmful()) {
             // Poison / Rotten Mushroom: 1 damage, the item is gone, no score or sound (v7.8 vfunction263 @ 0x005a5fc0,
             // Rotten vfunction265 @ 0x005a6f10; confirmed). Only while Mario can be hurt; a starred Mario kills the
@@ -807,6 +827,8 @@ void LevelViewer::updateItems() {
         }
         it.collect();
         if (it.type() == 2024) { ++keyCoinCur_; ++cc_.keyCoins; }
+        if (it.kind() == Item::Kind::Suit || it.kind() == Item::Kind::Mushroom || it.kind() == Item::Kind::FireFlower)
+            stashForItemBox(it.type());  // card ItemBox: what he had goes in the box, before the new item applies
         if (it.kind() == Item::Kind::Clock) {  // Clock: enemies stand still (duration ours: 10 s)
             playSE("Clock");                   // name confirmed (Resources/Sound/Clock)
             score_ += 1000;
@@ -2379,6 +2401,7 @@ void LevelViewer::handleEvent(const SDL_Event& e) {
         case SDLK_DOWN: input_.down = down; scrollY_ = down ? 1 : 0; break;
         case SDLK_z: case SDLK_SPACE: input_.jump = down; break;
         case SDLK_x: case SDLK_LSHIFT: case SDLK_RSHIFT: input_.run = down; break;
+        case SDLK_a: input_.item = down; break;  // item box release (card 0x20); the readme's "A item" key
         case SDLK_TAB: if (down) playing_ = !playing_; break;
         case SDLK_r: if (down) respawn(); break;
         case SDLK_F3: if (down) showHitboxes_ = !showHitboxes_; break;  // Show hitboxes (Options > Show hitboxes is the saved setting)
@@ -2540,6 +2563,25 @@ void LevelViewer::updateEnemies() {
         }
         const bool fromAbove = fallingAtStart && prevPY_ <= e.y() - e.height() * 0.5f;
         if (!fromAbove && stompedThisTick && e.stompable()) continue;  // still bouncing off the neighbour: no side hit from a stompable walker
+        // Spin-jump stomp: in state 0x1b Mario's stomp is attack kind 4, the Yoshi stomp (ControllableObject.c:868 [C]). Goomba /
+        // Koopa handlers (Goomba.c:144, Turtle.c:313): finished outright, no shell, puff (vfunction123(1): 4 star bits + spin puff)
+        // and "YoshiStomp" [C]. Spiny / Piranha / Podoboo ... (Spiny.c:114): unharmed, puff, "YoshiStompImmune" [C]; that
+        // Mario bounces off them unhurt is [I]. A Bullet Bill / Spike Top here follows the walker / immune split by stompable() [I].
+        if (fromAbove && player_.spinJump() && e.harmful()) {
+            if (e.stompable()) {
+                e.remove();
+                awardKill(100);
+                playSE("YoshiStomp");
+                for (const float dx : {-6.0f, 6.0f}) spawnEffect(FxKind::Twinkle, e.x() + dx, e.y() - e.height() * 0.5f);
+            } else {
+                playSE("YoshiStompImmune");
+            }
+            spawnEffect(FxKind::Hit, e.x(), e.y() - e.height());
+            player_.bounce(input_.jump);
+            stompedThisTick = true;
+            stompTick_ = tick_;
+            continue;
+        }
         if (fromAbove) {
             // Stomp: "Pressed" (Goomba/Turtle/... vfunction53, the stomped handler; confirmed name and caller).
             const float top = e.y() - e.height();  // before stomp(): a squashed enemy is shorter
@@ -2943,12 +2985,45 @@ void LevelViewer::tick() {
         }
         // Jump sounds (ControllableObject::vfunction54, the jump state: "JumpBig" / "JumpSmall" by size, "SwimJump"
         // for a stroke; names and caller confirmed, the size test inferred).
+        if (player_.spinJump() && player_.onGround()) player_.setSpinJump(false);  // a spin jump ends on landing
         if (player_.swimming() || player_.inWater()) {
+            player_.setSpinJump(false);
             if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");
         } else if (wasOnGround && !player_.onGround() && player_.vy() < 0) {
-            playSE(player_.big() ? "JumpBig" : "JumpSmall");
+            // Spin jump (card SpinJump 0x2): Up held as the jump starts, hands empty (ControllableObject.c:7583, vfunction30(2)
+            // and +0xd8 == 0 [C]) -> state 0x1b: vy -4.0 (DAT_007917e0) and "JumpSpin" (l.3773) [C]. That it starts from the
+            // ground jump like this is [I] (the caller is reached through a vtable slot).
+            // Super jump (card SuperJump 0x2000, Demo 2.1 only): the jump entry (l.348709) takes 1.0 more off vy (DAT_00c32638)
+            // when the crouch state (005d7be0) has counted more than 60 ticks; every other state's entry zeroes that count [C].
+            if (hasAbility(ability::SuperJump) && superCrouchTicks_ > 60) player_.push(player_.vx(), player_.vy() - 1.0f);
+            if (hasAbility(ability::SpinJump) && input_.up && input_.jump && heldEnemy_ < 0 && form_ != powerup::Form::Propeller) {
+                player_.setSpinJump(true);
+                player_.push(player_.vx(), -4.0f);
+                playSE("JumpSpin");
+            } else {
+                playSE(player_.big() ? "JumpBig" : "JumpSmall");
+            }
             if (input_.jump) cc_.jumped = true;  // clear conditions: "without jumping" (a spring launch without the button is no jump)
         }
+        // Air spin (card AirSpin 0x400): a fresh Jump in mid-air -> state 0x11: vy -0.5 (DAT_00790eac) and "JumpSpin"
+        // (ControllableObject.c:3667) [C]; once per air time (FUN_005fa9b0 gates on a counter +0x108 < 1 [C]; that landing
+        // resets it is [I]). Not with a form that has its own mid-air Jump (cloud / bubble extra jump, propeller, flight).
+        if (player_.onGround() || player_.swimming()) airSpinUsed_ = false;
+        if (airSpinTicks_ > 0) --airSpinTicks_;
+        if (!player_.onGround() && !wasOnGround && input_.jump && !prevJumpHeld_ && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
+            !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && heldEnemy_ < 0 && !hasAbility(ability::NoJump) &&
+            !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
+
+            form_ != powerup::Form::Propeller && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
+            airSpinUsed_ = true;
+            airSpinTicks_ = 16;  // how long the AirSpin frames show (ours)
+            player_.push(player_.vx(), -0.5f);
+            playSE("JumpSpin");
+        }
+        updateGroundPound(wasOnGround);  // card GroundPound 0x200 (LevelViewerAbilities.cpp)
+        // Super jump charge: one tick per tick crouched on the ground (crouch state counter param[0x59], card 0x2000) [C].
+        superCrouchTicks_ = hasAbility(ability::SuperJump) && player_.crouching() && player_.onGround() && !player_.swimming()
+                                ? superCrouchTicks_ + 1 : 0;
         prevJumpHeld_ = input_.jump;
         updateClearConditions();  // ground contact, defeated enemies, the "not met" timers (LevelViewerClearCondition.cpp)
         if (updateCustomBlocks()) return;  // a Custom Block that kills / hurts on touch (LevelViewerBatch2.cpp)
@@ -2993,6 +3068,7 @@ void LevelViewer::tick() {
         if (invincibleTicks_ > 0) --invincibleTicks_;
         if (starTicks_ > 0) --starTicks_;
         updateRoadmap();
+        updateItemBox();  // button 6 / A drops the item box's item (LevelViewerAbilities.cpp)
         updateCarry();  // the held shell follows Mario or is let go (LevelViewerAbilities.cpp)
         updateEnemies();
         if (dyingTicks_ == 0) updateV78Objects();
@@ -3075,6 +3151,10 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
         return pick("CarryIdle", "Idle");
     }
     if (kickPoseTicks_ > 0 && look.animation("Kick")) return "Kick";
+    // Spin jump (state 0x1b): the style's "SpinJump" (anim picker _global.c:252923 [C]); a sheet without it keeps the jump frames.
+    if (player_.spinJump() && !player_.onGround() && look.animation("SpinJump")) return "SpinJump";
+    if (airSpinTicks_ > 0 && !player_.onGround() && look.animation("AirSpin")) return "AirSpin";  // state 0x11 frames [C name]
+    if (pounding_ && look.animation("GroundPound")) return "GroundPound";  // state 0xe frames [C name]; else the fall frames
     // Swimming (Demo Mario frame function, states 0x15 / 0x16): sinking (vy > 0) "SwimIdle", rising / stroking "Swim" [C]. Before,
     // Mario showed his jump / fall frames under water.
     if (player_.swimming() && !player_.onGround() && look.animation("Swim"))
@@ -3379,7 +3459,7 @@ void LevelViewer::renderHud() {
         hv.coins = coins_;
         hv.score = score_;
         hv.time = timeLeft_;
-        hv.pMeter = static_cast<int>(std::fabs(player_.vx()) / 3.0f * 70.0f);  // P-meter from run speed (inferred scale)
+        hv.pMeter = player_.pMeter();  // the real run meter, Demo +0x13c (Player.h) [C]; the HUD lights one arrow per 10, all at 70
         hv.worldName = hudWorldName();
         if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
         if (hp_.meter && textures_) hv.powerMeter = textures_->get("PowerMeter" + std::to_string(std::clamp(hp_.hp, 0, 8)));
@@ -3395,7 +3475,16 @@ void LevelViewer::renderHud() {
             hv.collected = keys_;
             hv.collectMax = std::max(keyNeeded, keys_);
         }
+        hv.showReserve = hasAbility(ability::ItemBox);  // the item box (card 0x20)
         if (!hideHud_) styleHud_.draw(renderer_, hv, static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, s.uiW);
+        if (!hideHud_ && hv.showReserve && reserveItem_ >= 0) {  // the stored item, centred in the box (box 28x28 at W/2, bottom 40; ours)
+            SDL_Texture* itex = nullptr;
+            SDL_Rect isrc{};
+            if (computeIconFrame(reserveItem_, itex, isrc) && itex) {
+                const SDL_Rect idst{s.uiW / 2 - isrc.w / 2, 26 - isrc.h / 2, isrc.w, isrc.h};
+                SDL_RenderCopy(renderer_, itex, &isrc, &idst);
+            }
+        }
         if (goal_ == Goal::Walk || goal_ == Goal::Done)
             styleHud_.drawBanner(renderer_, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);
         else if (dyingTicks_ > 0 && timeLeft_ <= 0)

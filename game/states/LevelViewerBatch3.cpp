@@ -236,7 +236,10 @@ void LevelViewer::spawnBatch3() {
                 case 3039: b3_.wigglers.emplace_back(x, y, num(o, "IsAnger", 0) != 0); break;
                 case 3022: b3_.bobombs.emplace_back(x, y, num(o, "Ignited", 0) != 0); break;
                 case 3045: b3_.skewers.emplace_back(x, y, num(o, "Direction", 1), num(o, "Length", 6)); break;
-                case 3032: b3_.bowserJrs.emplace_back(x, y); break;
+                case 3032:
+                    b3_.bowserJrs.emplace_back(x, y);
+                    b3_.bowserJrs.back().setAttacks(num(o, "CanFire", 1) != 0, num(o, "CanThrowHammer", 0) != 0, num(o, "PowerUp", 0) != 0);
+                    break;
                 case 3042: b3_.boomBooms.emplace_back(x, y, num(o, "Winged", 0) != 0); break;
                 case 3082:  // Dry Bowser: the Bowser class, bones as hammers, fire breath [guess]
                     b3_.dryBowsers.emplace_back(x, y, true, true, false, 8, true, 3082u);
@@ -944,6 +947,15 @@ void LevelViewer::updateBatch3() {
         for (BowserJr& bj : b3_.bowserJrs) {
             bj.tick(px, stageGravity_, stageH);
             if (bj.defeated()) continue;
+            // His throws go in the shared enemy projectile lists (moved, drawn and hurting Mario in LevelViewerBatch1.cpp).
+            // 0xfa1 is the FireBall class, the same bouncing fireball a Fire Bro throws [C]; the decomp aims it at Mario's
+            // height (one of 4 rows at random), here only toward his side [I]. "ThrowFireball" [C].
+            const int toMario = px < bj.x() ? -1 : 1;
+            if (bj.takeFireball()) {
+                b1_.fireBalls.emplace_back(bj.x() + toMario * 8.0f, bj.y() - BowserJr::kHeight * 0.6f, toMario);
+                playSE("ThrowFireball");
+            }
+            if (bj.takeHammer()) b1_.hammers.emplace_back(bj.x(), bj.y() - BowserJr::kHeight, toMario);  // 0xfa3 ThrowingHammer [C]
             if (fireballHit(bj.x(), bj.y(), BowserJr::kHalfWidth, BowserJr::kHeight)) {
                 if (bj.hurt(BowserJr::kFireDamage)) { score_ += 5000; playSE("Kicked"); } else playSE("HitBlock");
                 continue;

@@ -117,9 +117,52 @@ void LevelViewer::freezeEnemies(int ticks) {
     for (Enemy& e : enemies_) e.freeze(ticks);
 }
 
+// Flight with a full run meter (Demo 2.1 [C] unless marked):
+//  - take-off: the jump state switch (case 7, _global.c l.348516) turns a jump into state 0x58 when the form can fly
+//    (vtable 0x394; Raccoon / Tanooki here [I]) and the meter is 70+; its entry sets vy = -3.0 (l.349468).
+//  - flight tick (FUN_005dd420): the first 13 ticks the meter is topped up each tick; after that, while not falling, on 2 of
+//    every 3 ticks (meter < 61) or 5 of 6 (61+), so with the -1 a tick it runs down; at 0 he drops (state 9). From tick 13 the
+//    fall is capped at 2.0 while the meter lasts (vfunc 0x138(0.25, 2.0)); the 0.1 / 0.25 gravity itself is not modelled (ours).
+//  - a fresh Jump in flight flaps (case 0x58 again, l.349473): vy -1.5 unless already rising at 4.0+, never down after a
+//    flap (-1.5), "TailAttack". The decomp prints the step as vy - (-1.5); read as an upward flap [I].
+//  - no faster "P-speed" run: the walk state's run cap never reads the meter [C].
+void LevelViewer::updateFlight() {
+    const bool canFly = form_ == powerup::Form::Raccoon || form_ == powerup::Form::Tanooki;
+    const bool press = input_.jump && !flyJumpHeld_;
+    flyJumpHeld_ = input_.jump;
+    const bool grounded = player_.onGround();
+    const bool wasGround = flyWasGround_;
+    flyWasGround_ = grounded;
+    if (!canFly || player_.swimming() || b1_.vine >= 0 || frozenTicks_ > 0) { flying_ = false; return; }
+    if (!flying_) {
+        if (wasGround && !grounded && player_.vy() < 0 && input_.jump && player_.pMeter() >= Player::kPMeterFly) {
+            flying_ = true;
+            flyTicks_ = 0;
+            player_.push(player_.vx(), -3.0f);
+        }
+        return;
+    }
+    if (grounded) { flying_ = false; return; }
+    ++flyTicks_;
+    int m = player_.pMeter();
+    if (flyTicks_ < 13) ++m;
+    else if (player_.vy() <= 0.0f && flyTicks_ % (m < 61 ? 3 : 6) != 0) ++m;
+    player_.setPMeter(m);
+    if (m <= 0) { flying_ = false; return; }
+    float vy = player_.vy();
+    if (press) {
+        if (vy > -4.0f) vy -= 1.5f;
+        if (vy > 0.0f) vy = -1.5f;
+        playSE("TailAttack");
+    }
+    if (flyTicks_ >= 13 && vy > 2.0f) vy = 2.0f;
+    if (vy != player_.vy()) player_.push(player_.vx(), vy);
+}
+
 // Run / jump button abilities for the current form, and the form's projectiles.
 void LevelViewer::updateFormAbilities(bool runPressed) {
     if (dyingTicks_ > 0) return;
+    updateFlight();
     if (tailTicks_ > 0) --tailTicks_;
     if (dashTicks_ > 0) --dashTicks_;
     if (clockTicks_ > 0) --clockTicks_;

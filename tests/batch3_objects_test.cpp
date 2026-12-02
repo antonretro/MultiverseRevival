@@ -382,8 +382,8 @@ static void expandedBatch3() {
         CHECK(BowserJr::kDeathVy == -3.0f && BowserJr::kDeathPoints == 5000 && nearf(BowserJr::kDeathVx, 1.0f),
               "BowserJr: death vy -3.0, vx +-1.0, 5000 points");
         BowserJr bj(200, 200);
-        CHECK(bj.hp() == 5000 && bj.stomp() && bj.state() == BowserJr::State::ShellSpin && bj.hp() == 3300 && bj.flash() == 16,
-              "BowserJr: 1st stomp takes 1700 of 5000 HP, enters the shell and flashes");
+        CHECK(bj.hp() == 5000 && bj.stomp() && bj.state() == BowserJr::State::Patrol && bj.hp() == 3300 && bj.flash() == 16,
+              "BowserJr: 1st stomp takes 1700 of 5000 HP and flashes; no shell state (decomp 0x38)");
         CHECK(!bj.stomp() && bj.hp() == 3300, "BowserJr: a stomp during the flash does not count");
         wait(bj, 16);
         CHECK(bj.stomp() && bj.hp() == 1600, "BowserJr: stomp after the flash: 1600 HP left");
@@ -391,13 +391,23 @@ static void expandedBatch3() {
         CHECK(bj.stomp() && bj.defeated() && bj.flipY(), "BowserJr: the 3rd hit defeats him (5000 - 3 x 1700 < 0)");
         for (int i = 0; i < 200 && !bj.gone(); ++i) bj.tick(100.0f, 0.5f, 240.0f);
         CHECK(bj.gone(), "BowserJr: falls out of the level after death");
+        BowserJr runner(50, 200);
+        wait(runner, 30);  // +0.1 a tick to 1.8 (18 ticks, 17.1 px), then 12 x 1.8 = 21.6 px: 38.7 px
+        CHECK(std::fabs(runner.x() - 50.0f - 38.7f) < 0.5f, "BowserJr: walks toward Mario, +0.1 a tick up to 1.8 (vf107 [C])");
         BowserJr fire(0, 0);
         CHECK(!fire.hurt(BowserJr::kFireDamage) && fire.hp() == 3300, "BowserJr: a fireball takes 1700");
-        BowserJr walker(100, 200);
-        wait(walker, BowserJr::kCycle - 1);
-        CHECK(walker.state() == BowserJr::State::Patrol, "BowserJr: walks for 119 ticks");
-        wait(walker, 1);
-        CHECK(walker.state() == BowserJr::State::ShellSpin, "BowserJr: charges in the shell on tick 120");
+        // Throws (vf57 / vf52 [C]): a fireball every 120 ticks (the first at tick 60), none without CanFire; with
+        // CanThrowHammer, hammers on ticks 40, 60, 80, 100 of each 160-tick phase.
+        BowserJr thrower(100, 200);
+        int firstFire = -1, fires = 0;
+        for (int i = 1; i <= 300; ++i) { thrower.tick(100.0f, 0.4f, 240.0f); if (thrower.takeFireball()) { ++fires; if (firstFire < 0) firstFire = i; } }
+        CHECK(firstFire == 60 && fires == 3 && thrower.state() == BowserJr::State::Patrol,
+              "BowserJr: throws a fireball at tick 60, then every 120 ticks (timer 0x78, fire at 0x3c)");
+        BowserJr quiet(100, 200);
+        quiet.setAttacks(false, true, false);
+        int hammers = 0, quietFires = 0;
+        for (int i = 0; i < 160; ++i) { quiet.tick(100.0f, 0.4f, 240.0f); quietFires += quiet.takeFireball(); hammers += quiet.takeHammer(); }
+        CHECK(quietFires == 0 && hammers == 4, "BowserJr: CanFire off throws no fireball; CanThrowHammer throws 4 hammers a phase");
 
         // Recovered (2019 decomp vf45 @ 0x00580a70): stomp +3 and 100 points, hit +1, kill 2000 points, death vy -3.0.
         CHECK(BoomBoom::kStompStep == 3 && BoomBoom::kStompPoints == 100 && BoomBoom::kKillPoints == 2000 && BoomBoom::kFlash == 16,
@@ -407,11 +417,19 @@ static void expandedBatch3() {
         BoomBoom bm(200, 200);
         CHECK(bm.stomp() && bm.spiked() && bm.counter() == 3 && !bm.stomp(), "BoomBoom: a stomp hides him in the spiked shell; no stomp there");
         wait(bm, 60);
-        CHECK(bm.state() == BoomBoom::State::Charge && bm.flash() == 16, "BoomBoom: comes out of the shell flashing");
+        CHECK(bm.state() == BoomBoom::State::Charge && bm.flash() == 16 && bm.phase() == 1 && nearf(bm.walkSpeed(), 2.0f),
+              "BoomBoom: comes out of the shell flashing, in phase 1 (walk 2.0, vf52 [C])");
         CHECK(!bm.stomp() && bm.counter() == 3, "BoomBoom: a stomp during the flash does not count");
         wait(bm, 16);
         bm.stomp(); wait(bm, 60); wait(bm, 16);
-        CHECK(bm.counter() == 6 && !bm.defeated(), "BoomBoom: second stomp, counter 6");
+        CHECK(bm.counter() == 6 && !bm.defeated() && bm.phase() == 2 && nearf(bm.walkSpeed(), 2.5f),
+              "BoomBoom: second stomp, counter 6, phase 2 (walk 2.5)");
+        {
+            BoomBoom jumper = bm;  // phase 2 jumps after 60+ ticks on the ground (vy -6.0)
+            float top = jumper.y();
+            for (int i = 0; i < 80; ++i) { jumper.tick(100.0f, 0.4f, 240.0f); top = std::min(top, jumper.y()); }
+            CHECK(top < 200 - 40, "BoomBoom: in phase 2 he jumps (vy -6.0 after 60 ticks on the ground, vf115 [C])");
+        }
         bm.stomp();
         CHECK(bm.defeated() && bm.counter() == 9, "BoomBoom: the 3rd stomp defeats him (counter 9)");
         BoomBoom wing(200, 200, true);

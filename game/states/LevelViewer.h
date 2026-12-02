@@ -563,6 +563,23 @@ private:
     int carryCooldown_ = 0;         // after a release: no pickup for 16 ticks (ControllableObject +0xc = 0x10 [C value])
     int kickPoseTicks_ = 0;         // "Kick" frame after a kick / throw
     int releasedEnemy_ = -1;        // the shell just let go: Mario does not touch it while carryCooldown_ runs
+    bool airSpinUsed_ = false;      // card AirSpin 0x400: one air spin per air time
+    bool pounding_ = false, poundDownHeld_ = false;  // card GroundPound 0x200 (LevelViewerAbilities.cpp)
+    int poundTicks_ = 0, poundCooldown_ = 0;
+    float poundVy_ = 0;
+    void updateGroundPound(bool wasOnGround);
+    // Item box (card ItemBox 0x20, LevelViewerAbilities.cpp): the stored item type, -1 = empty (Player +0x154 [C]).
+    int reserveItem_ = -1;
+    bool itemHeld_ = false;
+    int superCrouchTicks_ = 0;  // card SuperJump 0x2000: ticks crouched (a jump after 60+ is 1.0 stronger)
+    void stashForItemBox(int newType);
+    void updateItemBox();
+public:
+    bool pounding() const { return pounding_; }
+    int reserveItem() const { return reserveItem_; }
+    void useItemBox();  // releases the stored item (button 6, or a tap on the HUD box)
+private:
+    int airSpinTicks_ = 0;          // AirSpin frames showing
     void pickUp(int index);
     void updateCarry();             // each play tick before updateEnemies: hold, release, held-shell hits
     void releaseCarry();
@@ -913,6 +930,13 @@ private:
     int giantTicks_ = 0;   // Mega Mushroom time left
     int clockTicks_ = 0;   // Clock item: enemies stand still
     void updateFormAbilities(bool runPressed);
+    // Flight on a full run meter (Raccoon / Tanooki; LevelViewerPowerUps.cpp).
+    void updateFlight();
+    bool flying_ = false, flyJumpHeld_ = false, flyWasGround_ = false;
+    int flyTicks_ = 0;
+public:
+    bool flying() const { return flying_; }
+private:
     void updateFormProjectiles();
     void drawFormProjectiles(int cx, int cy);
     void freezeEnemies(int ticks);  // Clock item
@@ -1082,6 +1106,7 @@ public:
     }
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
     void testMakeShell(size_t i) { if (i < enemies_.size()) enemies_[i].testMakeShell(); }
+    void testPlaceItem(Item::Kind kind, int tx, int ty, int type) { items_.push_back(Item::placed(kind, tx, ty, type, true)); }
 };
 
 }  // namespace mvr
