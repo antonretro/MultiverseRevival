@@ -459,10 +459,7 @@ void setUiPercent(int percent) { gUiPercent = std::clamp(percent, 50, 125); }
 int uiPercent() { return gUiPercent; }
 float canvasHeight(int outH) {
     if (outH < 480) return 240.0f;  // the 3DS / a small window: the designed 240 (pixel mode)
-    // Fixed screen pixels per unit (row 33b: the window's zoom / full screen never makes the menus bigger): 100% = 3.6 px
-    // per unit (1080p's 300-unit canvas), whatever the window; never under the menus' designed 240 units.
-    const float px = 3.6f * static_cast<float>(gUiPercent) / 100.0f;
-    return std::max(240.0f, static_cast<float>(outH) / px);
+    return std::max(240.0f, 300.0f * 100.0f / static_cast<float>(gUiPercent));  // never under the menus' designed 240
 }
 float scaleFor(int outH) { return std::max(1.0f, static_cast<float>(outH) / canvasHeight(outH)); }
 
