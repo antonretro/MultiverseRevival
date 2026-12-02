@@ -286,12 +286,15 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             typeText(ed, "ability");
             ed.handleEvent(keyDown(SDLK_RETURN));
             ed.renderUi();
-            const int before = viewer.levelData().value("AbilityFlag", -1);
+            // The cards as shown before the click: the stage's own value, else what it plays with (read now: the click
+            // applies the new flags to the viewer, so viewer.abilityFlags() afterwards is the new value).
+            const int stored = viewer.levelData().value("AbilityFlag", -1);
+            const int before = stored < 0 ? viewer.abilityFlags() : stored;
             int cx = 0, cy = 0;
             const bool tile = ed.findButton("card:2", cx, cy);  // Spin jump
             press("card:2");
             const int after = viewer.levelData().value("AbilityFlag", -1);
-            CHECK(tile && after >= 0 && ((before < 0 ? viewer.abilityFlags() : before) ^ after) == 2,
+            CHECK(tile && after >= 0 && (before ^ after) == 2,
                   "Ability cards: clicking the Spin jump card toggles just its bit");
             key(ed, SDLK_z, KMOD_LCTRL);
             press("psearch");
