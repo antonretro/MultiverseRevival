@@ -1,11 +1,11 @@
 # Builds our Paintra costume (Anthony's own art from his GameMaker game "Paintra") in the Multiverse costume layout:
-# data/ours/Resources/Sprite/Costumes/Costume164.png + .sprite. Source is read-only.
+# data/ours/Resources/Sprite/Costumes/Costume1000.png + .sprite. Source is read-only.
 # One shared crop box (union of every used frame's visible pixels) so frames stay aligned; feet at its bottom-centre.
 import json, re, os, sys
 from PIL import Image
 SRC = r"C:\Users\Anthony\GameMakerProjects\Paintra\sprites"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "ours", "Resources", "Sprite", "Costumes")
-ID = 164
+ID = 1000
 def frames(name):
     t = open(os.path.join(SRC, name, name + ".yy"), encoding="utf-8-sig").read()
     j = json.loads(re.sub(r",(\s*[}\]])", r"\1", t))

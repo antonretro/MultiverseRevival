@@ -177,7 +177,10 @@ public:
     void restore(const Snapshot& s);
     // Items by tile cell (Index). type 0 removes.
     int itemAt(int tx, int ty) const;
-    void setItemAt(int tx, int ty, int type);
+    // oursCostume: one of our costumes (1000+) for a Mystery shroom item, stored as "MVRCostume" on the entry (costume::itemTypeFor
+    // gives 2800 for ours); -1 = none.
+    void setItemAt(int tx, int ty, int type, int oursCostume = -1);
+    int itemCostumeAt(int tx, int ty) const;  // the costume a placed item gives: ours (MVRCostume), 2801+N -> N, else -1
     std::vector<std::string> themeNames() const;  // the open style's themes (ThemeDefinition, or the legacy list)
     // What the open theme found on disk (theme sweep, tests/theme_sweep.cpp).
     struct SheetReport { std::string prefix; TextureCache::Found found; bool sheetLoaded = false; };
@@ -841,6 +844,10 @@ private:
     bool perGameHud_ = true;  // GameConfig "HudStyle": Per game (default) or Multiverse (ours)
     int score_ = 0, timeLeft_ = 300, timeTicks_ = 0;
     void loadBlockContents();
+    // Beta 5 numbers of our costumes (164-167) in the open level -> Revival numbers (1000+): CostumePool entries, and set-costume
+    // items (2801 + 164..167, unless a data folder now ships that original) become a Random shroom with "MVRCostume". The level
+    // is saved with the new numbers next time. Returns how many entries changed.
+    int migrateOurCostumes();
     void setTile(int tx, int ty, uint16_t id);
     void hitBlock(int tx, int ty);
     // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
@@ -1111,6 +1118,7 @@ public:
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
     void testMakeShell(size_t i) { if (i < enemies_.size()) enemies_[i].testMakeShell(); }
     void testPlaceItem(Item::Kind kind, int tx, int ty, int type) { items_.push_back(Item::placed(kind, tx, ty, type, true)); }
+    int testMigrateOurCostumes() { return migrateOurCostumes(); }  // tests: the Beta 5 -> 1000+ costume renumbering of the open level
 };
 
 }  // namespace mvr

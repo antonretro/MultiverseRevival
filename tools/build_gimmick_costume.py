@@ -1,5 +1,5 @@
-# Builds the Yumetaro costume (ours, id 166) from YOUR OWN copy of Sunsoft's Gimmick! (NES, Japan) ROM:
-#   data/ours/Resources/Sprite/Costumes/Costume166.png + .sprite
+# Builds the Yumetaro costume (ours, id 1002; was 166 before the 1000+ renumbering) from YOUR OWN copy of Sunsoft's Gimmick! (NES, Japan) ROM:
+#   data/ours/Resources/Sprite/Costumes/Costume1002.png + .sprite
 # The ROM and the PNG it makes are never committed (asset rule); only this tool is. Usage:
 #   python tools/build_gimmick_costume.py "<path to Gimmick!.nes>" [--preview out.png]
 #
@@ -17,7 +17,7 @@
 import argparse, hashlib, json, os, sys, zlib
 from PIL import Image, ImageDraw
 
-ID = 166
+ID = 1002
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "ours", "Resources", "Sprite", "Costumes")
 CRC = 0xDACBD948
 FRAME_TABLE, FRAME_BANK, FRAME_COUNT = 0x3B4A8, 0x3A000, 22

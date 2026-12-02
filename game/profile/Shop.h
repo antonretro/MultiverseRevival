@@ -2,9 +2,9 @@
 // The local shop and inventory (title Shop icon, ours). The original's shop (7.3: ShopItemData / InventoryData, RPCs getShopItemList /
 // buyShopItem, docs/v78_findings.md) lives on the server; here the shop is local and uses the coins you collected while playing:
 //   wallet   = coins collected in play so far (game/profile/Stats.h, Coins) minus what you spent here
-//   items    a Name change coupon and our own costumes (number 164 and up: Paintra, Hotel Mario, Yumetaro ...), real names from game/player/Costume.h
+//   items    a Name change coupon and our own costumes (number 1000 and up: Paintra, Hotel Mario, Yumetaro, Noob; 0-999 are neoarc's numbering), real names from game/player/Costume.h
 //   prices   coupon 500, our costumes 500
-// Rules (Anthony, 2026-12-01): the original game's costumes (below 164) are free to wear and not sold; ours must be bought before they can be
+// Rules (Anthony, 2026-12-01): the original game's costumes (0-999) are free to wear and not sold; ours must be bought before they can be
 // worn (the editor's costume picker shows them locked with the price); renaming your profile costs one coupon, the first name is free.
 // What you own is saved in the settings file (config.json key "Shop"). Owning is recorded here; what an owned item unlocks elsewhere
 // (renaming: Profile / Name screens; wearing: the editor's costume picker) is wired by those screens. Logic only, no drawing.
@@ -28,14 +28,14 @@ struct Item {
 };
 
 constexpr int kCouponPrice = 500, kOursCostumePrice = 500;
-constexpr int kOursFirstCostume = 164;  // costume::kPaintra
+constexpr int kOursFirstCostume = 1000;  // costume::kOursFirst: 0-999 are neoarc's numbering, Revival = 1000+
 
-// Free to wear: the original game's costumes. Ours (164 and up) need buying.
+// Free to wear: the original game's costumes. Ours (1000 and up) need buying.
 bool costumeFree(int costume);
 bool costumeUnlocked(int costume);  // free, or bought
 int costumePrice(int costume);      // 0 for a free one
 
-// The coupon first, then the given costume numbers that are ours (sorted, unique, 164 and up); the original's are free and not listed.
+// The coupon first, then the given costume numbers that are ours (sorted, unique, 1000 and up); the original's are free and not listed.
 std::vector<Item> catalogue(const std::vector<int>& costumeNumbers);
 
 struct State {

@@ -97,7 +97,7 @@ Anthony's ideas (queued):
   pan along the lines (the costume variety IS the joke), a charge, the classic cartoon dust-cloud brawl, a tiny
   standoff payoff (two leaders, one Goomba in the middle). Kit work it needs first:
   - **Costumes as actors:** the game has 165 costume sheets (`recovery/data/v7.8/Resources/Sprite/Costumes/Costume000-164.png`,
-    plus our `Costume165` in `data/ours`). Add `ep.char(name, 'Mario', x, costume=N)` that draws Mario's frame layout from
+    plus our `Costume1003` (Noob) in `data/ours`). Add `ep.char(name, 'Mario', x, costume=N)` that draws Mario's frame layout from
     that sheet (check every costume uses Mario's layout; skip/flag any that don't), and a `costumes()` list for picking.
   - **Crowds:** an `ep.army(side, n, x0, spacing, rows)` helper that spawns dozens of actors in staggered rows (depth = z
     order + small y offsets), with staggered walk/run starts so they don't move in lockstep.

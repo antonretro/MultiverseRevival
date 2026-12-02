@@ -4,7 +4,7 @@ Every frame is a real 3D pose seen from any angle, so he can turn around (front 
 in depth. Each part is drawn flat-shaded (front = base colour, sides = shade) with its own dark outline, like the
 hand-drawn reference. Colours / face can be swapped for ones sampled from Anthony's art (see PALETTE).
 
-    python -I tools/animation/art/noob3d.py      -> art/NoobBig.png + .sprite, game Costume165, out/noob_preview.png
+    python -I tools/animation/art/noob3d.py      -> art/NoobBig.png + .sprite, game Costume1003, out/noob_preview.png
 """
 import json, math, os, shutil
 from PIL import Image, ImageDraw, ImageFilter
@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFilter
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
 COSTUME_DIR = os.path.join(ROOT, 'data', 'ours', 'Resources', 'Sprite', 'Costumes')
-COSTUME_ID = 165
+COSTUME_ID = 1003  # ours: Revival costumes are 1000+ (was 165)
 
 PALETTE = {
     'outline': (24, 22, 30),
