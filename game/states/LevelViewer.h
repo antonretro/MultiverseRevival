@@ -1036,6 +1036,10 @@ private:
     bool sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex);
     struct WideSheet { SpriteSheet sheet; std::unique_ptr<TextureCache> tex; };
     std::unordered_map<std::string, WideSheet> wideSheets_;
+    // Yoshi's art (LevelViewerBatch3.cpp yoshiVehicleArt): the first Vehicle sheet that really holds Yoshi frames, from
+    // the style, its family, then the shared folders. Never the cloud / egg frames. Cached per style + theme.
+    bool yoshiVehicleArt(const SpriteSheet*& sheet, SDL_Texture*& tex);
+    std::string yoshiArtKey_, yoshiArtDir_;
     void drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, float x, float y, int cx, int cy,
                    bool flipX = false, double angle = 0, float scale = 1.0f);
     // Power level for the HP rules: 0 small, 1 big, 2 flower form.

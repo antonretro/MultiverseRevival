@@ -357,6 +357,25 @@ static void expandedBatch3() {
     CHECK(nearf(v1, 2.0f), "Yoshi Blue: then 0.25 a tick up to a 2.0 fall");
     by.flutterStep(true);
     CHECK(!by.fluttering(), "Yoshi Blue: landing ends the flutter");
+    // 2019 / v7.8 two-part Yoshi art (Vehicles.h yoshiParts, v7.8 FUN_005a7c50 / FUN_005a7f70 / FUN_005a8220): never the
+    // cloud (frame 0) or the egg (1-2), bodies 7-13, heads 14-24.
+    {
+        bool sane = true;
+        for (int pose = 0; pose < 5; ++pose)
+            for (int ridden = 0; ridden < 2; ++ridden)
+                for (int t = 0; t < 30; ++t) {
+                    const YoshiParts q = yoshiParts(static_cast<YoshiPose>(pose), ridden != 0, t, t, t % 7 == 0, t % 11 == 0);
+                    sane = sane && q.body >= 7 && q.body <= 13 && q.head >= 14 && q.head <= 24;
+                }
+        CHECK(sane, "Yoshi art: every pose uses body frames 7-13 and head frames 14-24, never the cloud or the egg");
+        const YoshiParts stand = yoshiParts(YoshiPose::Idle, true, 0, 0, false, false);
+        CHECK(stand.body == 8 && stand.head == 14 && stand.hx == 6 && stand.hy == -16, "Yoshi art: ridden stand = body 8, head 14 at (6, -16)");
+        const YoshiParts jump = yoshiParts(YoshiPose::Jump, true, 0, 0, false, false);
+        CHECK(jump.body == 12 && jump.head == 15, "Yoshi art: ridden jump = body 12, head 15");
+        CHECK(yoshiParts(YoshiPose::Walk, true, 0, 1, false, false).body == 10 && yoshiParts(YoshiPose::Walk, true, 0, 1, false, false).hy == -15,
+              "Yoshi art: walk cycle 9 / 10 / 8 with the head following the body");
+        CHECK(yoshiParts(YoshiPose::Idle, true, 0, 0, true, false).head == 18, "Yoshi art: mouth full = head 18");
+    }
 
     GoombaShoe shoe(100, 200);
     shoe.mount();

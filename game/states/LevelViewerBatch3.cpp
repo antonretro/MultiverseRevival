@@ -19,10 +19,76 @@
 #include <cmath>
 #include <filesystem>
 #include "engine/audio/Audio.h"
+#include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
+#include "engine/render/TextureCache.h"
 #include "game/render/LightMask.h"
 
 namespace mvr {
+
+namespace {
+// True when `dir`'s Vehicle.png has Yoshi pixels where Vehicle.sprite puts body frame 8 and head frame 14 (NSMBU's
+// sheet lists those frames but the picture holds only Lakitu's cloud there).
+bool vehicleHasYoshi(const std::string& dir, const SpriteSheet& sheet) {
+    if (sheet.frames.size() <= 24) return false;
+    SDL_Surface* raw = vfs::loadSurface((std::filesystem::path(dir) / ((sheet.image.empty() ? std::string("Vehicle") : sheet.image) + ".png")).string());
+    if (!raw) return false;
+    SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(raw);
+    if (!s) return false;
+    auto opaque = [&](const SpriteFrame& f) {
+        for (int y = std::max(0, f.y); y < std::min(s->h, f.y + f.h); ++y)
+            for (int x = std::max(0, f.x); x < std::min(s->w, f.x + f.w); ++x)
+                if (static_cast<const uint8_t*>(s->pixels)[y * s->pitch + x * 4 + 3] > 0) return true;
+        return false;
+    };
+    const bool ok = opaque(sheet.frames[8]) && opaque(sheet.frames[14]);
+    SDL_FreeSurface(s);
+    return ok;
+}
+// The styles whose Yoshi stands in when a style has none, nearest look first: the HD NSMB family borrows the NSMB Wii /
+// NSMB R / NSMB one, every other style the SMW one (ours; the original has a Yoshi in every sheet it uses).
+std::vector<std::string> yoshiFamily(const std::string& style) {
+    std::string u;
+    for (const char c : style) u += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    if (u.find("NSMB") != std::string::npos || u == "SMO" || u == "SMBS") return {"NSMBWii", "NSMBR", "NSMB", "SMW"};
+    return {"SMW", "SMWv3", "NSMB"};
+}
+}  // namespace
+
+bool LevelViewer::yoshiVehicleArt(const SpriteSheet*& sheet, SDL_Texture*& tex) {
+    sheet = nullptr;
+    tex = nullptr;
+    const std::string key = level_.gameTheme + "|" + level_.theme;
+    if (key != yoshiArtKey_) {
+        yoshiArtKey_ = key;
+        yoshiArtDir_.clear();
+        std::vector<std::string> dirs = styleSpriteDirs_;
+        for (const std::string& fam : yoshiFamily(level_.gameTheme))
+            for (const std::string& root : dataDirs_) dirs.push_back((std::filesystem::path(root) / "Resources" / "GameThemes" / fam / "Sprite").string());
+        for (const std::string& d : spriteDirs_) dirs.push_back(d);
+        for (const std::string& d : dirs) {
+            if (!vfs::exists(std::filesystem::path(d) / "Vehicle.sprite")) continue;
+            SpriteSheet s;
+            try { s = loadSprite(d, "Vehicle"); } catch (...) { continue; }
+            if (vehicleHasYoshi(d, s)) { yoshiArtDir_ = d; break; }
+        }
+    }
+    if (yoshiArtDir_.empty()) return false;
+    const std::string wkey = "yoshi|" + yoshiArtDir_;
+    auto it = wideSheets_.find(wkey);
+    if (it == wideSheets_.end()) {
+        WideSheet w;
+        try { w.sheet = loadSprite(yoshiArtDir_, "Vehicle"); } catch (...) {}
+        w.tex = std::make_unique<TextureCache>(renderer_);
+        w.tex->setSearchPaths({yoshiArtDir_});
+        it = wideSheets_.emplace(wkey, std::move(w)).first;
+    }
+    WideSheet& w = it->second;
+    sheet = &w.sheet;
+    tex = w.tex->get(w.sheet.image.empty() ? std::string("Vehicle") : w.sheet.image);
+    return tex != nullptr && w.sheet.frames.size() > 24;
+}
 
 // Message Blocks, signs / NPCs and the princess's thanks share one box (game/ui/MessageBox.h): style by the level's game
 // style, placed away from Mario, a tail to the source (sx, sy on screen; -1 = none), popping in when `owner` first shows.
@@ -1704,7 +1770,16 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                                 : yv.color() == YoshiVehicle::Color::Yellow ? "V_YoshiYellow"
                                 : yv.color() == YoshiVehicle::Color::Blue   ? "V_YoshiBlue"
                                                                             : "V_Yoshi";
-        const SpriteSheet* ysh = objectSheet(sheetName);
+        // Which art: a V_Yoshi sheet in the style's own folder (custom styles, Demo-built ones); else the Vehicle sheet with
+        // real Yoshi frames (the style's, its family's, the shared one: yoshiVehicleArt, drawn in two parts as v7.8 does);
+        // else the shared Demo V_Yoshi sheets. Never Vehicle frames 0 / 1 (the cloud and the egg: Anthony, "why is Yoshi
+        // a cloud?", ship 62).
+        bool styleOwn = false;
+        for (const std::string& d : styleSpriteDirs_) styleOwn = styleOwn || vfs::exists(std::filesystem::path(d) / (std::string(sheetName) + ".sprite"));
+        const SpriteSheet* vs = nullptr;
+        SDL_Texture* vt = nullptr;
+        const bool twoPart = !styleOwn && yoshiVehicleArt(vs, vt);
+        const SpriteSheet* ysh = twoPart ? nullptr : objectSheet(sheetName);
         SDL_Texture* ytex = ysh ? sheetTexture(sheetName, ysh) : nullptr;
         const bool ridden = yv.mounted() && yoshiMounted() && &yv == &b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)];
         const float avx = ridden ? player_.vx() : yv.vx(), avy = ridden ? player_.vy() : yv.vy();
@@ -1716,12 +1791,22 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (yv.runaway() && !ridden && (anim == "Walk" || anim == "Jump" || anim == "Fall")) anim += "Panic";
         const SpriteAnimation* a = ysh ? ysh->animation(anim) : nullptr;
         if (ysh && ytex && !a) a = ysh->animation("Idle");
-        if (ysh && ytex && a && !a->frames.empty()) {
+        if (twoPart) {
+            const YoshiPose pose = ridden && player_.crouching() ? YoshiPose::Crouch
+                                   : air ? (avy < 0.0f ? YoshiPose::Jump : YoshiPose::Fall)
+                                   : std::fabs(avx) > 0.05f ? YoshiPose::Walk : YoshiPose::Idle;
+            const YoshiParts p = yoshiParts(pose, ridden, static_cast<int>(tick_), static_cast<int>(tick_ / 6), yv.hasMouthItem(), yv.tongueOut());
+            const bool left = yv.facing() < 0;
+            drawFrame(vs, vt, p.body, yv.x(), yv.y(), cx, cy, left);
+            drawFrame(vs, vt, p.head, yv.x() + (left ? -p.hx : p.hx), yv.y() + p.hy, cx, cy, left);
+        } else if (ysh && ytex && a && !a->frames.empty()) {
             const int fi = a->frames[static_cast<size_t>((tick_ / std::max(1, a->delay)) % static_cast<int>(a->frames.size()))];
             drawFrame(ysh, ytex, fi, yv.x(), yv.y(), cx, cy, yv.facing() < 0);
-        } else if (sheetWithFrame("Vehicle", 0, s, t)) {
-            drawFrame(s, t, static_cast<int>((tick_ / 12) & 1), yv.x(), yv.y(), cx, cy, yv.facing() < 0);
+        } else if (playing_) {
+            noteFallback("PLACEHOLDER", "Yoshi: no Yoshi art in this style, its family or the shared folders (nothing drawn)");
         }
+        (void)s;
+        (void)t;
         if (yv.tongueOut() && yv.tongueLength() > 0) {  // tongue: a pink bar to the tip (the 4 px segment art, FUN_00453eb0, is not decoded)
             if (playing_) noteFallback("STANDIN", "Vehicle Yoshi tongue: pink bar drawn by us");
             const int x0 = worldScreenX(yv.x() + yv.facing() * YoshiVehicle::kTongueX, cx);
