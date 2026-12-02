@@ -366,8 +366,8 @@ void LevelViewer::spawnBatch3() {
                 case 6030:
                     b3_.conveyors.emplace_back(x, y, num(o, "Length", 2), num(o, "Direction", 0), num(o, "Speed", 1), num(o, "Design", 0));
                     break;
-                case 6024:
-                    b3_.cannons.emplace_back(x, y, num(o, "Direction", 4), num(o, "Interval", 3), num(o, "Chance", 100), num(o, "FireType", 1),
+                case 6024:  // an absent Chance is 30 (v5.22 Cannon ctor: offset 0x18 = 0x1e [C]; 109 shipped cannons leave it out)
+                    b3_.cannons.emplace_back(x, y, num(o, "Direction", 4), num(o, "Interval", 3), num(o, "Chance", 30), num(o, "FireType", 1),
                                              o.value("Ignited", false));
                     break;
                 case 6033:
@@ -708,14 +708,29 @@ void LevelViewer::updateBatch3() {
         // Egg / other) is not built here [I].
         Item::Kind itemKind = Item::Kind::Mushroom;
         const bool isItem = id >= 2002 && id <= 2005;
+        // 2023: the generator's coin (the original swaps 2001 for 0x7e7 at spawn, vf49 [C]); a loose coin that falls and is
+        // picked up by touch (Item::placed) [I: its class was not traced].
+        const bool isCoin = id == 2023;
+        // Enemies that live in the batch lists, made here the way the level loader makes them (LevelViewerBatch1 / 3).
+        const bool isBatch = id == 3007 || id == 3010 || id == 3011 || id == 3012 || id == 3015 || id == 3022 || id == 3023 || id == 3025;
         if (isItem) itemKind = id == 2002 ? Item::Kind::Mushroom : id == 2003 ? Item::Kind::OneUp : id == 2004 ? Item::Kind::FireFlower : Item::Kind::Star;
-        else if (!enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }
+        else if (!isCoin && !isBatch && !enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }  // not built: 2018, 2021, 3008, 3021, 6020, 8002
         const int pos = g.params().position;
         if ((pos == 0 || pos == 3) && g.params().range != 1 && (g.x() < camL - 256 || g.x() > camR + 256)) continue;
         int alive = 0;
-        if (isItem) {
+        if (isItem || isCoin) {
             for (const Item& it : items_)
                 if (it.type() == id && it.state() != Item::State::Gone) ++alive;
+        } else if (isBatch) {
+            switch (id) {
+                case 3007: alive = static_cast<int>(b1_.podoboos.size()); break;
+                case 3010: alive = static_cast<int>(b1_.bloopers.size()); break;
+                case 3011: case 3012: alive = static_cast<int>(b1_.cheepCheeps.size()); break;
+                case 3015: alive = static_cast<int>(b1_.hammerBros.size()); break;
+                case 3022: alive = static_cast<int>(b3_.bobombs.size()); break;
+                case 3023: alive = static_cast<int>(b1_.sledgeBros.size()); break;
+                default: alive = static_cast<int>(b1_.dryBones.size()); break;  // 3025
+            }
         } else {
             for (const Enemy& e : enemies_)
                 if (e.type() == id && e.state() != Enemy::State::Gone) ++alive;
@@ -730,6 +745,24 @@ void LevelViewer::updateBatch3() {
             items_.emplace_back(itemKind, static_cast<int>(g.spawnX() / 16.0f), static_cast<int>(g.spawnY() / 16.0f) + 1);  // [guess] emerges at the spot
             items_.back().setType(id);
             playSE("ItemPop");
+            continue;
+        }
+        if (isCoin) {
+            items_.push_back(Item::placed(Item::Kind::Coin, static_cast<int>(g.spawnX() / 16.0f), static_cast<int>(g.spawnY() / 16.0f) - 1, id));
+            continue;
+        }
+        if (isBatch) {
+            const float sx = g.spawnX(), sy = g.spawnY();
+            const unsigned seed = static_cast<unsigned>(objRand());
+            switch (id) {
+                case 3007: b1_.podoboos.emplace_back(sx, sy, player_.classicPack(), seed); break;
+                case 3010: b1_.bloopers.emplace_back(sx, sy); b1_.bloopers.back().setLevelBottom(stageH); break;
+                case 3011: case 3012: b1_.cheepCheeps.emplace_back(sx, sy, id); b1_.cheepCheeps.back().setLevelBottom(stageH); break;
+                case 3015: b1_.hammerBros.emplace_back(sx, sy, 3015 + seed); b1_.hammerBros.back().setLevelBottom(stageH); break;
+                case 3022: b3_.bobombs.emplace_back(sx, sy, false); break;
+                case 3023: b1_.sledgeBros.emplace_back(sx, sy, 3023 + seed); b1_.sledgeBros.back().setLevelBottom(stageH); break;
+                default: b1_.dryBones.emplace_back(sx, sy); b1_.dryBones.back().setLevelBottom(stageH); break;  // 3025
+            }
             continue;
         }
         if (id == 3019) playSE("Cannon");  // spawning enemy 0xbcb (Bullet Bill) plays "Cannon" (vf49 @0x00598e40) [C]

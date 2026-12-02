@@ -82,8 +82,17 @@ static void generator() {
     EnemyGenerator rg(496, 64, r);
     rg.place(100, 0, 516, 240, 3000, 5, 7);
     CHECK(nearf(rg.x(), 228) && nearf(rg.spawnX(), 548), "Generator: Range 1 rides at camera + 128; position 2 spawns 32 px past the right edge");
+    CHECK(!rg.finished(), "Generator: Range 1 still running inside the stage");
     rg.place(2900, 0, 3316, 240, 3000, 5, 7);
     CHECK(nearf(rg.x(), 3000), "Generator: Range 1 stops at the stage width");
+    bool more = false;
+    for (int i = 0; i < 100; ++i) more = more || rg.tick(0, 0);
+    CHECK(rg.finished() && !more, "Generator: Range 1 at the stage end removes itself (message 0x76) and makes nothing more");
+    // The full GenerateType table (DAT_008773e0, 27 entries [C]): the values the shipped levels use most.
+    auto idOf = [](int gt) { EnemyGenerator::Params pp; pp.generateType = gt; return EnemyGenerator(0, 0, pp).spawnId(); };
+    CHECK(idOf(9) == 2023 && idOf(10) == 3001 && idOf(19) == 3011 && idOf(20) == 3012 && idOf(25) == 3025 && idOf(26) == 6020,
+          "Generator: GenerateType 9 coin 2023, 10 Goomba, 19 / 20 Cheep Cheeps, 25 Dry Bone, 26 P-Switch");
+    CHECK(idOf(13) == 0 && idOf(27) == 0, "Generator: entry 13 (not an id) and past the table make nothing");
     r.position = 1;
     EnemyGenerator top(0, 0, r);
     top.place(100, 16, 516, 240, 3000, 10, 0);
