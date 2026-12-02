@@ -160,6 +160,7 @@ def build(art: Path, demo: Path, out: Path) -> None:
         "MvrThemeMap": [list(kv) for kv in THEME_MAP],
         "MvrThemeDefault": DEFAULT_THEME,
         "BaseTheme": "SMB",
+        "MvrExperimental": True,  # Anthony 2026-12-01: SM64 is an experimental style, worked on after 1.0 (picker chip)
         "ColorSky": 0x5C94FC,
         "ColorWater": 0x2038EC,
         "ColorUnderground": 0x000000,

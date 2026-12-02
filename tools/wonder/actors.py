@@ -102,7 +102,8 @@ class Actor:
             sk = self.skel_of(m)
             p, n = sk.skin(m["attrs"], W if sk is self.sk else sk.world({}), m["palette"], m["skin"])
             p = p + np.array([0.0, self.lift, 0.0])
-            parts.append((p @ Ry.T, n @ Ry.T, m["attrs"]["_u0"][:, :2], np.ones((len(p), 4)), m["tris"], mid))
+            uv = m["attrs"]["_u0"][:, :2] if "_u0" in m["attrs"] else np.zeros((len(p), 2))  # some pieces have no UVs
+            parts.append((p @ Ry.T, n @ Ry.T, uv, np.ones((len(p), 4)), m["tris"], mid))
             tint = next((v for k, v in TINT.items() if k in m["material"]), (1, 1, 1))
             alb = self._albedo(m["material"])
             if alb is not None and tint != (1, 1, 1):           # grey mask coloured by the shader (the coin)
