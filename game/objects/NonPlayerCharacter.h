@@ -75,12 +75,12 @@ public:
         const float mx1 = mx - mw * 0.5f, mx2 = mx + mw * 0.5f;
         const float my1 = my - mh, my2 = my;
 
-        const bool near = mx2 > nx1 && mx1 < nx2 && my2 > ny1 && my1 < ny2;
+        const bool isNear = mx2 > nx1 && mx1 < nx2 && my2 > ny1 && my1 < ny2;
         // Touch talks when Mario walks up (not again and again while he still stands there after closing it) [ours: the
         // box used to reopen at once, Anthony: "it never wants to leave"]; Up talks on each press.
-        const bool enter = near && !wasNear_;
-        wasNear_ = near;
-        if (near && ((trigger_ == Trigger::Touch && enter) || (trigger_ == Trigger::UpButton && pressUp && !upHeld_))) {
+        const bool enter = isNear && !wasNear_;
+        wasNear_ = isNear;
+        if (isNear && ((trigger_ == Trigger::Touch && enter) || (trigger_ == Trigger::UpButton && pressUp && !upHeld_))) {
             upHeld_ = pressUp;
             startTalk();
             return true;

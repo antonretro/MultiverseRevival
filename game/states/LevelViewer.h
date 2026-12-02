@@ -658,7 +658,7 @@ private:
     DialogueView dlg_;                 // the box this frame (dialogue())
     int dlgPage_ = 0;                  // the page shown
     float dlgReveal_ = 0;              // characters typed on that page
-    int dlgPages_ = 1, dlgPageChars_ = 0;  // from the UI's layout (setDialogueLayout)
+    int dlgPages_ = 1, dlgPageChars_ = 1 << 20;  // from the UI's layout (setDialogueLayout); until then nothing is fully typed
     bool dlgClick_ = false;            // a click / tap since the last tick
     std::string dlgPageText_;          // the shown page's characters (punctuation pauses)
     int dlgWait_ = 0;                  // ticks until the next character
