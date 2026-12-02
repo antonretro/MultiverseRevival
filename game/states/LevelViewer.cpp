@@ -2534,7 +2534,7 @@ void LevelViewer::updateEnemies() {
             continue;
         }
         // Carry before stomp / kick (FUN_004cc650 [C]): a carriable shell touched with Run held is picked up.
-        if (e.canBePickedUp() && heldEnemy_ < 0 && carryCooldown_ == 0 && canCarry()) {
+        if (e.canBePickedUp() && !holding() && carryCooldown_ == 0 && canCarry()) {
             pickUp(static_cast<int>(&e - enemies_.data()));
             continue;
         }
@@ -2973,7 +2973,7 @@ void LevelViewer::tick() {
             // Super jump (card SuperJump 0x2000, Demo 2.1 only): the jump entry (l.348709) takes 1.0 more off vy (DAT_00c32638)
             // when the crouch state (005d7be0) has counted more than 60 ticks; every other state's entry zeroes that count [C].
             if (hasAbility(ability::SuperJump) && superCrouchTicks_ > 60) player_.push(player_.vx(), player_.vy() - 1.0f);
-            if (hasAbility(ability::SpinJump) && input_.up && input_.jump && heldEnemy_ < 0 && form_ != powerup::Form::Propeller) {
+            if (hasAbility(ability::SpinJump) && input_.up && input_.jump && !holding() && form_ != powerup::Form::Propeller) {
                 player_.setSpinJump(true);
                 player_.push(player_.vx(), -4.0f);
                 playSE("JumpSpin");
@@ -2987,7 +2987,7 @@ void LevelViewer::tick() {
         if (player_.onGround() || player_.swimming()) airSpinUsed_ = false;
         if (airSpinTicks_ > 0) --airSpinTicks_;
         if (!player_.onGround() && !wasOnGround && input_.jump && !prevJumpHeld_ && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
-            !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && heldEnemy_ < 0 && !hasAbility(ability::NoJump) &&
+            !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !hasAbility(ability::NoJump) &&
             !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
 
             form_ != powerup::Form::Propeller && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
@@ -3115,7 +3115,7 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     }
     // Carrying: the style's Carry* frames (MarioSmall / MarioBig ... .sprite have CarryIdle / CarryRun / CarryJump / CarryCrouch /
     // CarryLookUp / CarrySwim and Kick [C]); a sheet without one falls back to the plain pose. Which pose when is ours [I].
-    if (heldEnemy_ >= 0) {
+    if (holding()) {
         auto pick = [&](const char* carry, std::string plain) { return look.animation(carry) ? std::string(carry) : plain; };
         if (player_.swimming() && !player_.onGround()) return pick("CarrySwim", "Swim");
         if (!player_.onGround()) return pick("CarryJump", player_.vy() < 0 ? "Jump" : "JumpDown");

@@ -247,6 +247,8 @@ public:
     PlayerInput abilityInput(PlayerInput in) const;
     // Carrying (card CarryObject 0x1, LevelViewerAbilities.cpp): the index in enemies() of the shell Mario holds, or -1.
     int heldEnemy() const { return heldEnemy_; }
+    bool holding() const { return heldEnemy_ >= 0 || heldBobomb_ >= 0; }  // a shell or a lit Bob-omb in his hands
+    int heldBobomb() const { return heldBobomb_; }
     bool canCarry() const;
     int cameraMode() const { return cameraMode_; }
     // Classic styles scroll forward only with the Revival camera (ours): SMB, SMB1E, SMBLL.
@@ -547,6 +549,7 @@ private:
     bool wallJumpOption_ = true, styleWallJump_ = false;
     int abilityFlags_ = 0;          // the stage's AbilityFlag in play (applyAbilities)
     int heldEnemy_ = -1;            // carried shell (index in enemies_), -1 = hands empty
+    int heldBobomb_ = -1;           // carried lit Bob-omb (index in b3_.bobombs), -1 = none (LevelViewerBatch3.cpp)
     int carryCooldown_ = 0;         // after a release: no pickup for 16 ticks (ControllableObject +0xc = 0x10 [C value])
     int kickPoseTicks_ = 0;         // "Kick" frame after a kick / throw
     int releasedEnemy_ = -1;        // the shell just let go: Mario does not touch it while carryCooldown_ runs

@@ -1137,9 +1137,37 @@ void LevelViewer::updateBatch3() {
     }
 
     // Bob-ombs (3022).
+    // Carrying a lit Bob-omb (card CarryObject 0x1): Bobomb handles the carry messages 0x37 / 0x6a / 0x6b (Bobomb.c:285, 431 [C])
+    // and a lit one may be carried (Bobomb.h [C]); same pick-up / release rules as a shell (LevelViewerAbilities.cpp).
+    if (heldBobomb_ >= static_cast<int>(b3_.bobombs.size()) || (heldBobomb_ >= 0 && !b3_.bobombs[static_cast<size_t>(heldBobomb_)].isCarried()))
+        heldBobomb_ = -1;
+    if (heldBobomb_ >= 0) {
+        Bobomb& hb = b3_.bobombs[static_cast<size_t>(heldBobomb_)];
+        const float handX = player_.x() + player_.facing() * (player_.halfWidth() + 7.0f);
+        if (hb.isExploding() || hb.isDead()) {
+            hb.throwBomb(0, 0);
+            heldBobomb_ = -1;
+        } else if (!canCarry()) {
+            const float f = static_cast<float>(player_.facing());
+            if (input_.down) { hb.setPosition(handX, player_.y()); hb.throwBomb(0.0f, 0.0f); }  // 0x6a place
+            else if (input_.up) hb.throwBomb(f * 1.0f, -8.0f);                                    // 0x6b kick up
+            else { hb.throwBomb(f * 3.3f, -2.0f); kickPoseTicks_ = 8; }                          // 0x37 kick
+            playSE("Kicked");
+            heldBobomb_ = -1;
+            carryCooldown_ = 16;
+        } else {
+            hb.setPosition(handX, player_.y());
+        }
+    }
     for (Bobomb& b : b3_.bobombs) {
         if (b.tick(solidCheck, stageGravity_, stageH)) {
             playSE("Cannon");
+        }
+        if (heldBobomb_ < 0 && heldEnemy_ < 0 && carryCooldown_ == 0 && b.isIgnited() && !b.isCarried() && canCarry() &&
+            std::fabs(b.x() - px) < player_.halfWidth() + 8.0f && b.y() > py - ph - 2.0f && b.y() - 16.0f < py) {
+            b.setCarried(true);
+            heldBobomb_ = static_cast<int>(&b - b3_.bobombs.data());
+            continue;
         }
         bool stomp = false, hurt = false;
         if (b.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt)) {

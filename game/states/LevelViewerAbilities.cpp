@@ -85,7 +85,7 @@ void LevelViewer::updateGroundPound(bool wasOnGround) {
         player_.push(0.0f, poundVy_);
         return;
     }
-    if (!downEdge || wasOnGround || player_.onGround() || !hasAbility(ability::GroundPound) || heldEnemy_ >= 0 || poundCooldown_ > 0) return;
+    if (!downEdge || wasOnGround || player_.onGround() || !hasAbility(ability::GroundPound) || holding() || poundCooldown_ > 0) return;
     if (player_.swimming() || player_.inWater() || b1_.vine >= 0 || flying_ || form_ == powerup::Form::Propeller) return;
     pounding_ = true;
     poundTicks_ = 0;
@@ -135,6 +135,8 @@ void LevelViewer::dropCarry() {
         s.releasePlace(s.x(), s.y());
     }
     heldEnemy_ = -1;
+    if (heldBobomb_ >= 0 && heldBobomb_ < static_cast<int>(b3_.bobombs.size())) b3_.bobombs[static_cast<size_t>(heldBobomb_)].throwBomb(0, 0);
+    heldBobomb_ = -1;
 }
 
 void LevelViewer::updateCarry() {
