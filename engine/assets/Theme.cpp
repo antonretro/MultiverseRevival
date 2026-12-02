@@ -189,9 +189,9 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
             r.background = str(*def, "Background");
             r.layers = str(*def, "Layers");
             r.environment = def->value("Environment", 0);
-            // A definition without an Environment key whose name says underwater (NSMBU "UnderwaterNight") is a water stage, like the
-            // built-in Underwater theme (Environment 1) [I].
-            if (!def->contains("Environment") && lower(r.name).find("underwater") != std::string::npos) r.environment = 1;
+            // A theme whose name says underwater (NSMBU "UnderwaterNight") is a water stage even when its definition gives
+            // Environment 0 or none, like the built-in Underwater theme (Environment 1) [I].
+            if (r.environment == 0 && lower(r.name).find("underwater") != std::string::npos) r.environment = 1;
             r.smbLayers = def->value("MvrSmbLayers", false);
             if (std::string bgm = str(*def, "BGM"); !bgm.empty()) r.bgm = bgm;
         }

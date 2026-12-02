@@ -386,10 +386,10 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                 v.levelData()["GameTheme"] = st;
                 v.applySettings();
                 {
-                    for (int tx = 6; tx <= 12; ++tx) for (int ty = 13; ty < v.level().heightTiles; ++ty) v.editTile(tx, ty, 0);
-                    for (int tx = 6; tx <= 12; ++tx) { v.editTile(tx, 13, 85); for (int ty = 14; ty < v.level().heightTiles - 1; ++ty) v.editTile(tx, ty, 101); }
+                    // a pool of water tiles standing on the ground (ground top y 208): surface row 8, body rows 9..12
+                    for (int tx = 6; tx <= 12; ++tx) { v.editTile(tx, 8, 85); for (int ty = 9; ty <= 12; ++ty) v.editTile(tx, ty, 101); }
                     Case c{st, "(first)", "water tiles"};
-                    run(c, 150, static_cast<float>((v.level().heightTiles - 3) * 16));
+                    run(c, 150, 176.0f);
                     cases.push_back(c);
                 }
             }
