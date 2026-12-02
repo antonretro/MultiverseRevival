@@ -349,6 +349,21 @@ int main(int argc, char** argv) {
             CHECK(viewer.playerBoxHeight() != 24.0f, "big Mario's box is not Toad's 24");
             CHECK(viewer.character() == "Mario" && viewer.smallPlayerSheet().image == "MarioSmall", "Mario is back");
         }
+        {  // ship 62 (Anthony): NSMBU ships only ToadSmall; big Toad must keep the style's own art, never the shared 8-bit ToadBig
+            const std::string before = viewer.styleName();
+            viewer.levelData()["GameTheme"] = "NSMBU";
+            viewer.applySettings();
+            viewer.setCharacter("Toad");
+            if (viewer.styleName() == "NSMBU" && viewer.character() == "Toad") {
+                CHECK(viewer.bigPlayerSheet().image == "ToadSmall", "NSMBU big Toad wears the style's own Toad (no shared SMB1 ToadBig)");
+                viewer.setCharacter("YellowToad");
+                CHECK(viewer.bigPlayerSheet().image.rfind("YellowToad", 0) == 0 || viewer.bigPlayerSheet().image == "ToadSmall",
+                      "NSMBU big Yellow Toad: its own yellow sheet (or the style's blue one), never the shared one");
+            }
+            viewer.setCharacter("Mario");
+            viewer.levelData()["GameTheme"] = before;
+            viewer.applySettings();
+        }
         const fs::path saveDir = fs::temp_directory_path() / "mvr_costume_test";
         Editor ed(r, viewer, skin, saveDir.string());
         ed.setClassicLayout(true);  // the canvas starts at x = 0 (the modern layout puts the dock on the left)

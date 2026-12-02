@@ -1950,9 +1950,31 @@ SpriteSheet LevelViewer::loadCharacterSheet(const char* marioSheet, const std::s
             if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / (name + ".sprite"))) return true;
         return false;
     };
+    // The style's own art wins over the shared SMB1 sheets (Anthony, ship 62: "in NSMBU Toad is still the 8-bit Toad"). Many styles
+    // ship only ToadSmall (NSMB, NSMBU, NSMBR, NSMBWii ...): big / fire Toad used to fall through to the shared 8-bit ToadBig. Now a
+    // character with its own small sheet in the style keeps wearing that for a form the style has no sheet for.
+    auto ownSheet = [&](const std::string& nm) {  // the style or its BaseTheme, not the shared Resources/Sprite
+        for (const std::string& dir : spriteDirs_) {
+            std::string d = fs::path(dir).generic_string();
+            while (!d.empty() && d.back() == '/') d.pop_back();
+            if (d.size() >= 16 && d.compare(d.size() - 16, 16, "Resources/Sprite") == 0) continue;
+            if (vfs::exists(fs::path(dir) / (nm + ".sprite"))) return true;
+        }
+        return false;
+    };
     std::string name = marioSheet;
-    if (who != "Mario" && hasSheet(character::sheetFor(who, marioSheet))) name = character::sheetFor(who, marioSheet);
-    else if (who == "YellowToad" && hasSheet(character::sheetFor("Toad", marioSheet))) name = character::sheetFor("Toad", marioSheet);  // no yellow sheet: the blue one
+    if (who != "Mario") {
+        std::vector<std::string> tries{character::sheetFor(who, marioSheet), character::sheetFor(who, "MarioSmall")};  // own art first
+        if (who == "YellowToad")  // no yellow sheet: the blue one
+            for (const char* f : {marioSheet, "MarioSmall"}) tries.push_back(character::sheetFor("Toad", f));
+        bool found = false;
+        for (const std::string& t : tries)
+            if (ownSheet(t)) { name = t; found = true; break; }
+        if (!found) {  // then the shared sheets (the SMB1 heroes)
+            if (hasSheet(character::sheetFor(who, marioSheet))) name = character::sheetFor(who, marioSheet);
+            else if (who == "YellowToad" && hasSheet(character::sheetFor("Toad", marioSheet))) name = character::sheetFor("Toad", marioSheet);
+        }
+    }
     SpriteSheet s;
     if (const SpriteSheet* found = objectSheet(name)) s = *found;
     if (s.animations.empty())
