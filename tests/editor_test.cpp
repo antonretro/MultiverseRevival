@@ -281,6 +281,22 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             press("psearch");
             ed.handleEvent(keyDown(SDLK_ESCAPE));
         }
+        {  // Stage settings > Ability cards: a grid of card tiles; a click toggles the card's AbilityFlag bit (Anthony)
+            CHECK(press("psearch"), "Properties: search for the ability cards");
+            typeText(ed, "ability");
+            ed.handleEvent(keyDown(SDLK_RETURN));
+            ed.renderUi();
+            const int before = viewer.levelData().value("AbilityFlag", -1);
+            int cx = 0, cy = 0;
+            const bool tile = ed.findButton("card:2", cx, cy);  // Spin jump
+            press("card:2");
+            const int after = viewer.levelData().value("AbilityFlag", -1);
+            CHECK(tile && after >= 0 && ((before < 0 ? viewer.abilityFlags() : before) ^ after) == 2,
+                  "Ability cards: clicking the Spin jump card toggles just its bit");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            press("psearch");
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+        }
         {  // Stage settings > Clear condition (MM2-style): "+ Add condition" adds 10 coins, its rows show, None removes it
             viewer.levelData().erase(mvr::clearcond::kKey);
             CHECK(press("psearch"), "Properties: search for the clear condition");
@@ -1697,6 +1713,44 @@ static void saveAskShot(Editor& ed, SDL_Renderer* r, const std::string& dir) {
     ed.tick();
 }
 
+// MVR_EDITOR_SHOTS: Stage settings > Ability cards, the card grid (1920x1080; the proof shot for Anthony's request).
+static void abilityCardsShot(Editor& ed, SDL_Renderer* r, const std::string& dir) {
+    constexpr int W = 1920, H = 1080;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) return;
+    const ScreenLayout saved = screenLayout();
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(W, H);
+    ed.selectNone();
+    for (int i = 0; i < 3; ++i) ed.tick();
+    ed.renderUi();
+    int x = 0, y = 0;
+    if (ed.findButton("psearch", x, y)) click(ed, x, y);
+    typeText(ed, "ability");
+    ed.handleEvent(keyDown(SDLK_RETURN));
+    ed.renderUi();
+    if (ed.findButton("card:2", x, y)) ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y));  // hover: the footer says what it does
+    const ScreenLayout& l = screenLayout();
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+    SDL_RenderClear(r);
+    SDL_RenderSetScale(r, static_cast<float>(l.worldPx), static_cast<float>(l.worldPx));
+    ed.renderWorld(1.0);
+    SDL_RenderSetScale(r, l.uiScale, l.uiScale);
+    ed.renderUi();
+    SDL_RenderSetScale(r, 1, 1);
+    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+    IMG_SavePNG(shot, (dir + "/ability_cards.png").c_str());
+    SDL_FreeSurface(shot);
+    std::printf("  shot %s/ability_cards.png\n", dir.c_str());
+    if (ed.findButton("psearch", x, y)) click(ed, x, y);
+    ed.handleEvent(keyDown(SDLK_ESCAPE));
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
+    ed.tick();
+}
+
 // MVR_EDITOR_SHOTS: the START marker selected with its Character list open (SMB, 1280x720).
 static void characterListShot(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std::string& dir) {
     constexpr int W = 1280, H = 720;
@@ -2187,6 +2241,7 @@ int main(int argc, char** argv) {
             menuIconSheet(skin, r, dir);
             characterListShot(ed, viewer, r, dir);
             saveAskShot(ed, r, dir);
+            abilityCardsShot(ed, r, dir);
         }
     }
     fs::remove_all(saveDir);
