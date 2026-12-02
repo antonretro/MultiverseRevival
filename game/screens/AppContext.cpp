@@ -1,6 +1,7 @@
 // AppContext: what main() used to own, and the shared helpers that were its lambdas (D1b, docs/screens_refactor.md).
 #include <SDL.h>
 #include <SDL_image.h>
+#include "game/abilities/AbilityCards.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -200,7 +201,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     for (auto& p : mvr::profile::avatarPresets(avatarDirs)) avatarIcons.emplace_back(p.name, p.bitmap);
     profileScreen.setAvatarPresets(avatarIcons);
     if (onlineCfg.checkUpdates) updateChecker.start(onlineCfg.onlineServer, MVR_VERSION);
-    intro.load(spriteDir);
+    intro.load(spriteDir); { SpriteSheet cards; if (mvr::abilities::loadImprovedSheet(args.dataDirs, cards)) intro.setCards(std::move(cards)); }  // improved Demo ability cartridges in every mode
     changes = mvr::changelog::load(mvr::changelog::searchDirs());
     // Settings: config.json next to the exe (Demo 2.1 field names, see game/states/GameConfig.h).
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
