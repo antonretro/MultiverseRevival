@@ -960,7 +960,8 @@ void ChangelogScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Look& L = kit::look();
     const bool pixel = cv.pixel;
     const float headH = pixel ? 20.0f : 64.0f / 3, bh = pane::buttonH(), footH = bh + 12;
-    const pane::Frame f = chrome_.shell(r, pixel ? cv.w - 16 : 320, pixel ? cv.h - 8 : 216.0f, headH, footH);
+    chrome_.setBack(mode_ != Mode::Welcome);  // What's new from Options / Help leaves through the shared Back (design pass)
+    const pane::Frame f = chrome_.shell(r, pixel ? cv.w - 16 : 340, pixel ? cv.h - 8 : 216.0f, headH, footH);
     const kit::Icon ic = mode_ == Mode::Welcome ? kit::Icon::Star : kit::Icon::Info;
     chrome_.title(r, f, ic, title_);
 
@@ -1003,7 +1004,10 @@ void ChangelogScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 break;
             }
             case Block::Version: {
-                kit::line(r, x0, by - 1.5f, view.r() - 10, by - 1.5f, 0.5f, L.border);
+                // Each release is a card with an accent bar on its left (design pass, sheet e).
+                const kit::FRect card{x0 - 4, by - 2, view.r() - 10 - (maxScroll_ > 0 ? 6.0f : 0.0f) - (x0 - 4), b.h + 1};
+                kit::roundFill(r, card, kit::rCard, L.panelAlt);
+                kit::roundFill(r, {card.x, card.y, 1.6f, card.h}, 0.8f, L.accent);
                 kit::text(r, b.lines[0], x0, by + 1, 7.0f, L.accent, kit::Align::Left, kit::Weight::Heavy);
                 if (!b.lines[2].empty()) {
                     const float dw = kit::textW(b.lines[2], pane::kSmall, kit::Weight::Bold) + 10;
@@ -1018,7 +1022,11 @@ void ChangelogScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             }
             case Block::Bullet: {
                 float y = by;
-                kit::circle(r, x0 + 2.5f, y + lh / 2 - 0.4f, 1.1f, L.accent);
+                {   // A tiny ?-block bullet (design pass): gold face, brown rim.
+                    const float q = 3.6f, qx = x0 + 0.7f, qy = y + (lh - q) / 2 - 0.4f;
+                    kit::roundFill(r, {qx, qy, q, q}, 0.5f, kit::argb(0x8A4B00));
+                    kit::roundFill(r, {qx + 0.5f, qy + 0.5f, q - 1, q - 1}, 0.3f, kit::argb(0xF8B818));
+                }
                 for (const std::string& s : b.lines) {
                     kit::text(r, s, x0 + 8, y, kChSize, L.textSoft);
                     y += lh;
@@ -1036,16 +1044,23 @@ void ChangelogScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     h.view = view;
     h.track = {view.r() - 7, view.y + 6, pixel ? 4.0f : 3.0f, view.h - 12};
     pane::scrollbar(r, h.track, scroll, view.h, totalH_, dragBar_ || (hits_.valid && hits_.track.inset(-6, 0).contains(px_, py_)));
-    const pane::Btn db{mode_ == Mode::Welcome ? "Continue" : "Done", kit::Icon::Check, true};
-    const auto rc = pane::layoutButtons({db}, {f.foot.x + 8, f.foot.y, f.foot.w - 16, f.foot.h}, bh, 4, true);
-    h.done = rc[0];
-    const bool hov = hits_.valid && h.done.contains(px_, py_);
-    kit::button(r, anim::id("chg.done"), h.done, db.label, true, {hov, hov && pane::mouseHeld(), false, false}, db.icon);
-    if (!pixel && h.done.x - f.foot.x > 170)
+    // The first-boot welcome ends on one primary "Let's play"; from Options / Help the shared Back closes it (no "Done").
+    const bool welcome = mode_ == Mode::Welcome;
+    float hintR = f.foot.r() - 10;
+    if (welcome) {
+        const pane::Btn db{"Let's play", kit::Icon::Play, true};
+        const auto rc = pane::layoutButtons({db}, {f.foot.x + 8, f.foot.y, f.foot.w - 16, f.foot.h}, bh, 4, true);
+        h.done = rc[0];
+        const bool hov = hits_.valid && h.done.contains(px_, py_);
+        kit::button(r, anim::id("chg.done"), h.done, db.label, true, {hov, hov && pane::mouseHeld(), true, false}, db.icon);
+        hintR = h.done.x - 8;
+    } else {
+        h.done = kit::backRect(f.compact);
+        const bool hov = hits_.valid && h.done.contains(px_, py_);
+        chrome_.backState({hov, hov && pane::mouseHeld(), false, false});
+    }
+    if (!pixel && hintR - f.foot.x > 170)
         kit::textMid(r, (PadPrompts::active ? "Scroll with the D-Pad   " + Prompt::label(Prompt::Back) + ": back" : std::string("Scroll with the wheel or arrow keys")), f.foot.x + 10, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
-    kit::FocusRim ring;
-    ring.to(h.done, true);
-    ring.draw(r, kit::rSmall, pixel);
     h.valid = true;
     hits_ = h;
     chrome_.finish(r, f);

@@ -65,6 +65,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kUpdates, O::kTabOnline, "ACCOUNT"},
         {O::kNeoarcPictures, O::kTabOnline, "LEVELS"},
         {O::kReduceMotion, O::kTabAccess, "COMFORT"},
+        {O::kHelper, O::kTabAccess, "COMFORT"},
         {O::kTextOutline, O::kTabAccess, "COMFORT"},
     };
     return rows;
@@ -125,6 +126,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kSkipIntro] = "Skip stage intro";
     labels_[kHdTextures] = "HD textures";
     labels_[kReduceMotion] = "Reduce motion";
+    labels_[kHelper] = "Helper tips (Bloq)";
     labels_[kShowHitboxes] = "Show hitboxes";
     labels_[kPixelPerfect] = "Pixel grid";
     labels_[kFrameRate] = "Frame rate";
@@ -191,6 +193,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kSkipIntro: return c.skipStageIntro ? "On" : "Off";
     case kHdTextures: return c.hdTextures ? "On" : "Off";
     case kReduceMotion: return c.reduceMotion ? "On" : "Off";
+    case kHelper: return c.helperTips ? "On" : "Off";
     case kShowHitboxes: return c.showHitboxes ? "On" : "Off";
     case kPixelPerfect: return c.pixelPerfect ? "Retro" : "Smooth";
     case kFrameRate: return c.frameRate == GameConfig::Fps60 ? "60" : c.frameRate == GameConfig::FpsUnlimited ? "Unlimited" : "Monitor";
@@ -281,6 +284,7 @@ void OptionsScreen::resetItem(int item) {
     case kSkipIntro: config.skipStageIntro = d.skipStageIntro; break;
     case kHdTextures: config.hdTextures = d.hdTextures; break;
     case kReduceMotion: config.reduceMotion = d.reduceMotion; break;
+    case kHelper: config.helperTips = d.helperTips; break;
     case kShowHitboxes: config.showHitboxes = d.showHitboxes; break;
     case kPixelPerfect: config.pixelPerfect = d.pixelPerfect; break;
     case kFrameRate: config.frameRate = d.frameRate; break;
@@ -319,6 +323,7 @@ std::string OptionsScreen::description(int item) const {
     case kHdTextures: return "Uses sharper @2x pictures where a style has them.";
     case kShowHitboxes: return "Draws the collision boxes of Mario, enemies, items and objects, the blocks a head bump would hit and a flash on the block that was hit." + std::string(PadPrompts::active ? "" : " F3 toggles it in a stage.");
     case kReduceMotion: return "No sliding, bouncing or sweeps: changes fade instead. Sounds stay.";
+    case kHelper: return "Bloq, a friendly ?-block, pops up now and then with a tip about the setting you are on.";
     case kPixelPerfect:
         return config.pixelPerfect ? "Retro: everything sits on the game's own pixels, like an old TV."
                                    : "Smooth: things move between pixels and fill the window.";
@@ -430,6 +435,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kSkipIntro: config.skipStageIntro = !config.skipStageIntro; break;
         case kHdTextures: config.hdTextures = !config.hdTextures; break;
         case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
+        case kHelper: config.helperTips = !config.helperTips; break;
         case kShowHitboxes: config.showHitboxes = !config.showHitboxes; break;
         case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
         case kVSync: config.vsync = !config.vsync; break;
@@ -1167,6 +1173,43 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     kit::roundFrame(r, win, kit::rWindow, px1, L.rim);  // the glass rim over the strips
     if (layered) layer_.end(r, anim::kOut.at(pOpen), 0.94f + 0.06f * anim::kSnap.at(pOpen), 0);
     kit::backButton(r, {hoverFooter_ == 1, false, false, false}, touch);
+    // Bloq (design pass, Options > Helper tips; off by default): our own ?-block helper hops in at the window's lower
+    // right every 4th focus move with the focused row's tip in a bubble, for 4 s.
+    if (config.helperTips && !touch && focus >= 0) {
+        if (focus != bloqItem_) {
+            bloqItem_ = focus;
+            if (++bloqMoves_ % 4 == 1) bloqAt_ = now;
+        }
+        const float t = now - bloqAt_;
+        if (t >= 0 && t < 4.0f) {
+            const float in = anim::reduceMotion() ? 1.0f : std::min(1.0f, anim::kBack.at(std::clamp(t / 0.35f, 0.0f, 1.0f)));
+            const float out = std::clamp((4.0f - t) / 0.3f, 0.0f, 1.0f);
+            kit::Opacity op(std::clamp(t / 0.15f, 0.0f, 1.0f) * out);
+            // Just outside the window's lower right corner (never over a button), hopping up into place.
+            const float bs = 22, bx = std::min(win.r() + 3, cv.w - bs - 2), by = win.b() - bs + (1 - in) * 10;
+            // The body: a gold ?-block with a brown rim and shade, two eyes and a smile; little brown feet.
+            kit::fill(r, {bx + 4, by + bs, 5, 4}, kit::argb(0x7A3A10));
+            kit::fill(r, {bx + bs - 9, by + bs, 5, 4}, kit::argb(0x7A3A10));
+            kit::roundFill(r, {bx, by, bs, bs}, 1.5f, kit::argb(0x8A4B00));
+            kit::roundFill(r, {bx + 1, by + 1, bs - 2, bs - 2}, 1.0f, kit::argb(0xC67B00));
+            kit::roundFill(r, {bx + 1, by + 1, bs - 3.5f, bs - 3.5f}, 1.0f, kit::argb(0xF8B818));
+            kit::fill(r, {bx + 6, by + 6, 2.5f, 4.5f}, kit::argb(0x111111));
+            kit::fill(r, {bx + bs - 9.5f, by + 6, 2.5f, 4.5f}, kit::argb(0x111111));
+            kit::fill(r, {bx + 7.5f, by + 14, bs - 15, 1.8f}, kit::argb(0x8A4B00));
+            // The bubble, above Bloq, its tail pointing down at it.
+            const std::vector<std::string> lines = wrap(description(focus), 13.0f / 3, 120, 3);
+            const float lh = kit::lineH(13.0f / 3), bw = 128, bh = static_cast<float>(lines.size()) * lh + 8;
+            const FRect bub{bx + bs - bw, by - bh - 5, bw, bh};
+            kit::shadow(r, bub, 4, 2);
+            kit::roundFill(r, bub, 4, kit::argb(0xFFFFFF));
+            kit::triangle(r, bx + bs / 2 - 3, bub.b(), bx + bs / 2 + 3, bub.b(), bx + bs / 2, bub.b() + 4, kit::argb(0xFFFFFF));
+            float ty = bub.y + 4;
+            for (const std::string& ln : lines) {
+                kit::text(r, ln, bub.x + 5, ty, 13.0f / 3, kit::argb(0x222222));
+                ty += lh;
+            }
+        }
+    }
     hits.valid = true;
     hits_ = std::move(hits);
     kit::end(r);

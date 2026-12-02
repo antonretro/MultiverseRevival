@@ -110,6 +110,10 @@ public:
     void setSizeFocus(int which) { sizeFocus_ = which; }
     // The right column's parts (tools, palette, colour, R G B A sliders, commands) never overlap (tests).
     static bool layoutClean();
+    // The painter's width in UI units (416 menu area; 400 / 320 on the 3DS screens): the right column hugs the edge.
+    // The screen that shows it sets this before input and drawing (Avatar, the editor).
+    static void setLayoutWidth(int w);
+    static int layoutWidth();
     int sizeW() const { return sizeW_; }
     int sizeH() const { return sizeH_; }
 

@@ -99,8 +99,11 @@ void Editor::loadUiPrefs() {
     try { if (j.contains("Recent")) recent_ = j["Recent"].get<std::vector<int>>(); } catch (const std::exception&) {}
     showRecent_ = get("ShowRecent", false);
     showUnfinished_ = get("ShowUnfinished", false);
-    // View > Theme: the UI theme is app-wide now (Options > UI theme, config.json uiTheme); the editor file no longer
+    // View > Theme: the UI theme is app-wide now (Options > UI theme, config.json UiTheme); the editor file no longer
     // overrides it when the editor opens. Picking one here still applies everywhere (AppFrame saves it).
+    // One-time move (review): a theme picked before the app-wide setting existed is applied once, then AppFrame saves it
+    // as the UI theme; "ThemeMoved" stops it from overriding a later Options choice.
+    if (!get("ThemeMoved", false) && get("Theme", 0) != 0) edlook::set(get("Theme", 0));
     smoothFont_ = get("SmoothFont", true);
     try {
         if (j.contains("SceneLayers") && j["SceneLayers"].is_array())
@@ -130,7 +133,7 @@ void Editor::saveUiPrefs() const {
         json layers=json::array(); for (int i=0;i<9;++i) layers.push_back(viewer_.sceneLayerVisible(static_cast<LevelViewer::SceneLayer>(i)));
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
             << json{{"Version", 4}, {"SceneLayers", layers}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
-                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
+                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"ThemeMoved", true}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
                   {"ShowUnavailable", showUnavailable_}, {"ShowBoundary", showBoundary_}, {"ShowTrail", showTrail_}, {"ThemeList", themeList_},
                   {"Preset", shellPreset_}, {"HotbarOn", hotbarOn_}, {"Hotbar", hotbar_.save()}, {"RibbonTab", tab_},
                   {"Dock", !focusSaved_.is_null() ? focusSaved_ : dock_ ? dock_->save() : json()}}.dump(1);

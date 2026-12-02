@@ -173,6 +173,10 @@ void AppContext::render(double alpha) {
     mvr::kit::backFrameReset();  // the shared Back: what this frame draws is what the next click can hit
     {   // The UI theme: one list for the menus and the editor (Options > UI theme, or the editor's View > Theme).
         static int applied = -1;
+        if (applied < 0 && config.uiTheme == 0 && mvr::edlook::index() != 0) {  // the editor's old theme, moved once (review)
+            config.uiTheme = mvr::edlook::index();
+            saveConfig();
+        }
         if (applied >= 0 && mvr::edlook::index() != applied && config.uiTheme == applied) {
             config.uiTheme = mvr::edlook::index();  // the editor picked one: the menus follow and it is saved
             saveConfig();

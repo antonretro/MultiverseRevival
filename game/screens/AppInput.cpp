@@ -140,6 +140,8 @@ void AppContext::onEditorPad(const mvr::PadEvent& p) {
         SDL_Keycode k = padDirKey(p.button);
         if (p.button == A) k = SDLK_RETURN;
         if (p.button == B || p.button == Back || p.button == Start) k = SDLK_ESCAPE;
+        if (p.button == LeftShoulder) k = SDLK_PAGEUP;     // tabs (the theme picker's Styles / Experimental)
+        if (p.button == RightShoulder) k = SDLK_PAGEDOWN;
         if (k != SDLK_UNKNOWN && p.down) editor->handleEvent(keyEvent(k, true));
         return;
     }
@@ -512,7 +514,7 @@ bool AppContext::pollEvents() {
         if (current().earlyEvent(e)) continue;  // before F6 / the workshop (Options' text boxes)
         if(e.type==SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym==SDLK_F6 && !fx.blocksInput()){
             if(workshop.active())workshop.key(SDLK_F6);
-            else if(flags().allowsWorkshop)workshop.open();
+            else if(flags().allowsWorkshop&&flags().allowsDevOverlays)workshop.open();  // dev tool: hidden F6 only
             continue;
         }
         if(workshop.active()){

@@ -734,6 +734,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         }
     } else {
         // --- the tile row: rises in one after another, the focused one lifts and glows
+        if (zone_ != Zone::Row) coinItem_ = -1;  // back on the row: the same tile pops its coin again (review)
         int order = 0;
         for (Item it : kModes) {
             if (!menu_.items[it].enabled) continue;
@@ -742,14 +743,13 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             const float s = easeOutCubic(std::clamp(local / kMenuSlideFrames, 0.0f, 1.0f));
             const bool sel = it == menu_.focus();
             const bool lit = sel && zone_ == Zone::Row;
-            const float sc = anim::ease(anim::id("title.tile", static_cast<uint32_t>(it)), lit ? 1.08f : sel ? 1.04f : 1.0f, anim::kBouncy);
+            const float sc = anim::ease(anim::id("title.tile", static_cast<uint32_t>(it)), lit ? 1.03f : 1.0f, anim::kBouncy);  // the slight lift (was 1.08: it reached the neighbours)
             const float op = anim::fade(anim::id("title.tileop", static_cast<uint32_t>(it)), sel ? 1.0f : 0.78f);
             // Focus hops the tile like a hit ?-block: a bouncy spring overshoots up, then settles (design pass, sheet b).
             const float lift = anim::ease(anim::id("title.lift", static_cast<uint32_t>(it)), lit ? -3.0f : 0.0f, anim::kBouncy);
             const FRect base = rects_[it].moved(0, (1.0f - s) * 60 + lift);
             const FRect rc = base.scaled(sc);
             kit::Opacity o(s * op);
-            if (lit && !anim::light()) kit::glow(r, rc, kit::rCard, tileColour(it), 0.8f);
             drawTile(r, it, rc, lit ? 1.0f : sel ? 0.6f : 0.0f);
             if (lit) {
                 focusRc = rc;
@@ -822,11 +822,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         } else {
             noticeRect_ = {};
         }
-        if (!pix)
-            line(PadPrompts::active ? std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + "  Revival workshop    " +
-                                          Prompt::label(Prompt::Alt) + "  Stats"
-                                    : std::string("F6  Revival workshop    F8  Stats"),
-                 6, y, kit::Align::Left, kit::withAlpha(kFoot, 0.55f));
+        // No key hints in the footer (Anthony, 2026-12-01): Stats is the player card; the workshop is a dev tool (dev builds only).
         line(pix ? "Made by neoarc" : "Original game by neoarc  -  Revival by AntonRetro", W - 6, H - 14.5f, kit::Align::Right, ink);
         line(pix ? "Original game (c) 1985 Nintendo" : "Original game \xC2\xA9 1985 Nintendo", W - 6, H - 8.5f, kit::Align::Right, ink);
         if (!pressStart_ && leave_ >= kLeaveFrames) {
@@ -861,9 +857,10 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     if (haveFocus && !pressStart_ && leave_ >= kLeaveFrames) {
         rim_.to(focusRc.inset(-0.5f), !rim_.shown());
-        const bool onIcon = zone_ == Zone::Top && top_ != kTopProfile;  // the 9 icons: red corner brackets + glow, no ring line
-        if (onIcon && !anim::light()) kit::glow(r, focusRc, kit::rCard, L.accent, 0.7f);
-        rim_.draw(r, zone_ == Zone::Top && top_ == kTopProfile ? focusRc.h / 2 : kit::rCard, onIcon);
+        // One grey wash in the focused control's shape: the chip and the icons are round, the tiles are cards (no
+        // brackets, no glow; Anthony).
+        // The mode tiles show focus by themselves (they brighten, lift 1.03 and pop a coin): no wash over their art.
+        if (zone_ != Zone::Row) rim_.draw(r, kit::pressR(focusRc), false);
     } else {
         rim_.hide();
     }

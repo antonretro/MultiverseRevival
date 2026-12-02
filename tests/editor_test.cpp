@@ -1363,6 +1363,28 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
             SDL_FreeSurface(shot);
             std::printf("  shot %s\n", file.c_str());
         }
+    {  // the theme picker's Experimental tab (Anthony: "experimental should be like a tab in the themes")
+        ed.switchStyle("SMB");
+        ed.tick();
+        key(ed, SDLK_t, KMOD_LCTRL);
+        ed.handleEvent(keyDown(SDLK_PAGEDOWN));  // pad RB / E: the Experimental tab
+        anim::setReduceMotion(true);  // the tab pill and the pictures settle at once for the shot
+        for (int i = 0; i < 3; ++i) ed.tick();
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+        SDL_RenderClear(r);
+        SDL_RenderSetScale(r, static_cast<float>(screenLayout().uiScale), static_cast<float>(screenLayout().uiScale));
+        ed.renderUi();
+        SDL_RenderSetScale(r, 1, 1);
+        SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+        const std::string file = dir + "/theme_experimental.png";
+        IMG_SavePNG(shot, file.c_str());
+        SDL_FreeSurface(shot);
+        std::printf("  shot %s\n", file.c_str());
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        anim::setReduceMotion(false);
+        ed.tick();
+    }
     {  // play-test at 1080p: the game's own scale while playing, the editor's again after (Anthony: "after playing the
        // level the UI went all weird, and really huge")
         auto dump = [&](const char* when) {

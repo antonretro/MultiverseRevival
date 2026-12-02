@@ -279,6 +279,16 @@ int main() {
             CHECK(!kit::backHit(640, 360), "a click in the middle of the screen is not Back");
             kit::backFrameReset();  // a frame where the screen drew no Back
             CHECK(!kit::backHit(40, 50), "a screen without the Back gets its corner clicks back");
+            // The 3DS bottom screen (320x240, 1 px per u, pixel mode): a stylus tap arrives as whole UI pixels (window.toUi
+            // truncates; uiScale 1), before the on-screen keyboard or any screen sees it (AppContext::pollEvents, review).
+            kit::begin(r, 320, 240);
+            const kit::FRect c = kit::backRect(true);
+            CHECK(kit::canvas().pixel && c.w == c.h && std::fabs(c.h - kit::kBackH) < 0.01f, "3DS bottom: the compact Back is a circle");
+            kit::backButton(r, {}, true);
+            kit::end(r);
+            kit::backFrameReset();
+            CHECK(kit::backHit(10, 10) && kit::backHit(18, 17) && kit::backHit(26, 25), "3DS bottom: stylus taps on the circle hit it");
+            CHECK(!kit::backHit(31, 17) && !kit::backHit(18, 30), "3DS bottom: taps beside it do not");
             // Accented Latin in the smooth font (coordinator, 2026-12-01): "Cafe" with an e-acute is wider than "Caf".
             kit::loadFonts(r);
             kit::begin(r, 1280, 720);
