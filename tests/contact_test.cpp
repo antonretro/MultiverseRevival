@@ -430,6 +430,27 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(v.batch3().yoshis.size() == yoshis0 + 1, "Yoshi egg: hatches into a Yoshi");
         }
 
+        // 12. Goomba Shoe level keys (GoombaShoe::vfunction2 [C]): ShoeType / Winged / PowerUp reach the shoe; the PowerUp shoe leaps on Run.
+        {
+            v.newLevel("shoe keys");
+            put(v, "Vehicle", {{"Type", 8004}, {"X", 120.0}, {"Y", 208.0}, {"ShoeType", 1}, {"Winged", true}, {"PowerUp", true}});
+            v.startPlaytest(120, 160);
+            CHECK(v.batch3().shoes.size() == 1 && v.batch3().shoes[0].type() == GoombaShoe::Type::Stiletto && v.batch3().shoes[0].winged() &&
+                      v.batch3().shoes[0].powerUp(),
+                  "shoe: ShoeType 1, Winged and PowerUp are read from the level");
+            for (int i = 0; i < 60 && v.batch3().shoeRider < 0; ++i) v.tick();
+            CHECK(v.batch3().shoeRider == 0, "shoe: Mario dropping on it gets in");
+            for (int i = 0; i < 20; ++i) v.tick();
+            PlayerInput run;
+            run.run = true;
+            v.setTestInput(run);
+            v.tick();
+            v.setTestInput({});
+            bool rose = false;
+            for (int i = 0; i < 6; ++i) { v.tick(); rose |= v.playerY() < 208 - 4; }
+            CHECK(rose, "shoe: the PowerUp shoe leaps up on Run (vy -3.0, state 0xe [C])");
+        }
+
         // 11. Stage EntranceType (GameStateStageIntro::vfunction16 [C]): 1 = the CommonEntrance walk-in, 2 = out of pipe exit 0.
         {
             namespace fs = std::filesystem;

@@ -339,6 +339,14 @@ static void expandedBatch3() {
     bsh.mount();
     bsh.breakOff();
     CHECK(bsh.broken() && !bsh.mounted() && !bsh.spikeImmune() && !bsh.canMount(100, 193, 2.0f), "Goomba's Shoe: one hit breaks it for good");
+    GoombaShoe wsh(100, 208, GoombaShoe::Type::Stiletto, true, true);
+    CHECK(wsh.type() == GoombaShoe::Type::Stiletto && wsh.winged() && wsh.powerUp(), "Goomba's Shoe: ShoeType 1 = Stiletto, Winged, PowerUp kept");
+    CHECK(wsh.flutter(2.0f, false, true) == 2.0f, "Winged shoe: no flutter while not ridden");
+    wsh.mount();
+    CHECK(wsh.flutter(2.0f, false, true) == 1.0f && wsh.flutter(1.4f, false, true) == 1.4f && wsh.flutter(2.0f, false, false) == 2.0f &&
+              wsh.flutter(2.0f, true, true) == 2.0f,
+          "Winged shoe: Jump held while falling at 1.5+ sets the fall to 1.0 (state 0x46 [C])");
+    CHECK(GoombaShoe(0, 0).flutter(2.0f, false, true) == 2.0f, "plain shoe: no flutter");
     ClownCar cr(100, 200);
     CHECK(cr.canMount(100, 185, 2.0f) && !cr.canMount(100, 185, -1.0f) && !cr.canMount(130, 185, 2.0f),
           "Clown Car: mounts only when Mario lands on it from above");

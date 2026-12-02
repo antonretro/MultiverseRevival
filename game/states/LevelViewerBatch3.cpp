@@ -293,7 +293,13 @@ void LevelViewer::spawnBatch3() {
                 case 8005: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Red); break;
                 case 8006: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Yellow); break;
                 case 8007: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Blue); break;
-                case 8004: b3_.shoes.emplace_back(x, y); break;
+                case 8004: {  // keys "ShoeType", "Winged", "PowerUp" (Vehicles.h)
+                    auto flag = [&](const char* k) { auto f = o.find(k); return f != o.end() && (f->is_boolean() ? f->get<bool>() : f->is_number() && f->get<double>() != 0); };
+                    auto st = o.find("ShoeType");
+                    const bool stiletto = st != o.end() && st->is_number() && st->get<int>() == 1;
+                    b3_.shoes.emplace_back(x, y, stiletto ? GoombaShoe::Type::Stiletto : GoombaShoe::Type::Goomba, flag("Winged"), flag("PowerUp"));
+                    break;
+                }
                 case 8003: b3_.clownCars.emplace_back(x, y); break;
                 default: break;
             }
@@ -600,6 +606,10 @@ void LevelViewer::updateVehicles() {
                 gs.dismount();
                 player_.push(player_.vx(), -4.5f);  // hop off [guess]
                 b3_.shoeRider = -1;
+            } else if (gs.powerUp() && runEdge && !input_.down) {
+                player_.push(0.0f, GoombaShoe::kPowerLeapVy);  // PowerUp shoe: Run leaps straight up (state 0xe; no SE there) [C numbers]
+            } else if (const float fv = gs.flutter(player_.vy(), player_.onGround(), input_.jump); fv != player_.vy()) {
+                player_.push(player_.vx(), fv);  // Winged shoe: Jump held slows the fall (state 0x46) [C numbers]
             } else if (gs.hopDue(player_.onGround())) {
                 player_.push(player_.vx(), -4.5f);  // the shoe hops with Mario [guess]
                 playSE("Kicked");
