@@ -175,7 +175,7 @@ def build(portrait=False):
     mario.hide(t); ep.sfx(t, 'Coin')
     ep.effect(t, 'coinpop', 342, G - 30, dur=0.4)
     ep.music(t + 0.4, 'Overworld', theme=BASE, vol=0.5)
-    ep.emote(luigi, t + 0.3, t + 1.3, ':D')
+    ep.emote(luigi, t + 0.3, t + 1.3, ':D', voice=('Luigi', 'bingo'))   # happy "Bingo, ho ho ho!" (was Mamma mia)
     # Toad's full over-the-top shriek (Anthony picked the funny one): kept WHOLE, the next beats wait for it
     s1 = ep.emote(toad, t + 1.3, t + 2.4, "THAT WAS MARIO", voice=('Toad', 'shriek'))   # bubble stretches to the clip
     toad.shiver(t + 1.4, s1 - t - 1.6, 2)
