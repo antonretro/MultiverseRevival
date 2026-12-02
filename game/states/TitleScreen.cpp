@@ -513,10 +513,15 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
     kit::fill(r, strip, kit::mix(col, kit::argb(0x000000), 0.10f * (1 - lit)));
     kit::fill(r, {strip.x, strip.b() - 1, strip.w, 1}, kit::mix(col, kit::argb(0x000000), 0.35f));
     const bool pix = kit::canvas().pixel;
-    // The name fits its tile: smaller tiles (the 3DS touch screen, 320 px) shrink the text instead of running into the next one.
+    // The name fits its tile: smaller tiles shrink the text instead of running into the next one. The pixel font (3DS touch
+    // screen, 320 px) cannot get smaller, so a name that does not fit is left off: the tile is its picture, and the caption
+    // under the row names the focused mode.
     float size = pix ? 4.4f : 4.8f;
     const float w = kit::textW(modeName(item), size, kit::Weight::Heavy), room = art.w - 2.0f;
-    if (w > room && w > 0) size *= room / w;
+    if (w > room && w > 0) {
+        if (pix) return;
+        size *= room / w;
+    }
     kit::textMid(r, modeName(item), rc.cx() + 0.3f, strip.y + 0.4f, stripH - 1, size, kit::argb(0x000000, 0x60), kit::Align::Center,
                  kit::Weight::Heavy);
     kit::textMid(r, modeName(item), rc.cx(), strip.y, stripH - 1, size, kit::argb(0xFFFFFF), kit::Align::Center,
