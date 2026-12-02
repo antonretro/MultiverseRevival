@@ -318,10 +318,12 @@ private:
 // own); dimmed and skipped where it cannot apply (a Challenge run, a stage with no file).
 class PauseMenu : public MenuScreenBase {
 public:
-    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, EditLevel, GoToTitle };
-    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kEditLevel, kGoToTitle, kItemCount };
+    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, EditLevel, Screenshot, GoToTitle };
+    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kEditLevel, kScreenshot, kGoToTitle, kItemCount };
     // Before open(): can the stage be edited, and would that make a copy (changes the hint).
     void setEditable(bool canEdit, bool makesCopy);
+    // The last item's text: "Go to Title" (Demo 2.1) only from the title; else where the stage came from ("Back to Levels" ...).
+    void setBackLabel(const std::string& label) { menu_.items[kGoToTitle].label = label; }
 
     static constexpr int kDimTarget = 0x30;  // alpha 0x90 at the end; placed by eye
 
@@ -371,7 +373,7 @@ public:
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
                 kFrameRate, kVSync, kHudStyle, kCamera, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
-                kTutorial, kControls, kUiTheme, kItemCount };  // kUiTheme: GameConfig "UiTheme" (edlook list)
+                kTutorial, kControls, kUiTheme, kNeoarcPictures, kItemCount };  // kUiTheme: GameConfig "UiTheme" (edlook list)
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };
     enum class Zone { Tabs, Rows, Footer, Search };

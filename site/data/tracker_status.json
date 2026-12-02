@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 17:13",
+ "updated": "2026-12-01 18:20",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -505,14 +505,35 @@
      ]
     },
     {
+     "title": "Batch 7: ships 51-52 shipped",
+     "items": [
+      {
+       "text": "Ship 51: original power-up transform (world freeze + size flicker), Wonder topiary",
+       "state": "done"
+      },
+      {
+       "text": "Ship 52: F56 Stage Clear card (records, NEW BEST)",
+       "state": "done"
+      },
+      {
+       "text": "Ship 52: Back follows the stage's origin; Pause > Screenshot",
+       "state": "done"
+      },
+      {
+       "text": "Ship 52: upload fix, Create goes to My Levels, Import; Discord server tab",
+       "state": "done"
+      },
+      {
+       "text": "Ship 52: frozen enemies solid; Wonder relight",
+       "state": "done"
+      }
+     ]
+    },
+    {
      "title": "In progress",
      "items": [
       {
        "text": "D4 lives / intro screen (title fits, cartridge cards, character pick)",
-       "state": "progress"
-      },
-      {
-       "text": "F56 Stage Clear",
        "state": "progress"
       },
       {
@@ -525,10 +546,6 @@
       },
       {
        "text": "HD UI art for HD styles",
-       "state": "progress"
-      },
-      {
-       "text": "Screenshot button in pause",
        "state": "progress"
       },
       {
@@ -635,7 +652,7 @@
       },
       {
        "text": "Power-up movement",
-       "state": "todo"
+       "state": "done"
       },
       {
        "text": "Home button",
