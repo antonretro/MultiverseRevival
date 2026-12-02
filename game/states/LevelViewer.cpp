@@ -623,7 +623,18 @@ TileCollision LevelViewer::collisionAt(int tx, int ty) const {
     }
     const uint16_t id = level_.tileAt(tx, ty);
     if (id == 3) return TileCollision::Hidden;  // hidden block (passable in the original table; revealed by a head-hit)
+    if (CustomBlocks::isCustom(id)) return custom_.solid(id) ? TileCollision::Solid : TileCollision::None;  // 900-907 (CustomBlock.h)
     return tileCollision(id);
+}
+
+// The same for one kind of mover: a Custom Block is solid only for the movers its CollideWith names (bit 1 Player, bit 2 Enemy).
+// Mario's physics and the walking enemies use it; other objects keep collisionAt (solid when any bit is set) [I].
+TileCollision LevelViewer::collisionFor(int tx, int ty, int moverBit) const {
+    if (tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles &&
+        !structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx])
+        if (const CustomBlockDef* d = custom_.def(level_.tileAt(tx, ty)))
+            return (d->collideWith & moverBit) ? TileCollision::Solid : TileCollision::None;
+    return collisionAt(tx, ty);
 }
 
 void LevelViewer::setTile(int tx, int ty, uint16_t id) {
@@ -686,6 +697,19 @@ void LevelViewer::hitBlock(int tx, int ty) {
     if (false) {
     };
 
+    if (const CustomBlockDef* cb = custom_.def(id)) {  // Custom Block 900-907 (CustomBlock.h) [I]
+        if (cb->strength == 1 && player_.big()) {  // Weak Brick: breaks like a brick
+            setTile(tx, ty, 0);
+            playSE("BreakBlock");
+            for (int k = 0; k < 4; ++k)
+                debris_.push_back({tx * T + (k % 2 ? 12.0f : 4.0f), ty * T + (k < 2 ? 4.0f : 12.0f), k % 2 ? 1.0f : -1.0f, k < 2 ? -6.0f : -4.0f});
+            for (Enemy& e : enemies_)
+                if (std::fabs(e.x() - (tx * T + T / 2.0f)) < T && std::fabs(e.y() - ty * T) < 2) e.knockAway(tx * T + T / 2.0f);
+        } else if (cb->bounceOnHit) {
+            bump();
+        }
+        return;
+    }
     if (id == 152) {  // Flip Block (B15, LevelViewerBlockTiles.cpp): bounces and spins
         hitFlipBlock(tx, ty);
         return;
@@ -2416,7 +2440,7 @@ void LevelViewer::updateEnemies() {
     auto collide = [this](int tx, int ty) {
         for (const auto& es : b3_.enemyStops)
             if (es.contains(tx, ty)) return TileCollision::Solid;
-        return collisionAt(tx, ty);
+        return collisionFor(tx, ty, kMoverEnemy);  // a Custom Block's CollideWith: the enemy bit
     };
     // Wake enemies once they are within a tile of the screen. Status: inferred activation range.
     for (Enemy& e : enemies_)
@@ -2880,10 +2904,10 @@ void LevelViewer::tick() {
         const float prevVy = player_.vy();
         // Frozen by an ice ball: no control, the body still falls (inferred).
         if (!climbVine()) { // Hanging on a vine replaces the physics tick.
-            player_.setSlippery(onIce());  // Ice 120 under the feet (LevelViewerBlockTiles.cpp)
+            player_.setSlippery(onIce() || onSlipperyCustomBlock());  // Ice 120 / a Custom Block with Friction < 1 under the feet
             PlayerInput in = abilityInput(frozenTicks_ > 0 ? PlayerInput{} : input_);
             if (swallowJump_) in.jump = false;  // the press that closed a message box
-            player_.tick(in, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
+            player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
             if (player_.skidding() && player_.onGround() && tick_ % 4 == 0)  // RunBreak (FUN_005d2b50) -> Dust [I] cadence
                 spawnEffect(FxKind::Dust, player_.x() - (player_.facing() > 0 ? 4.0f : -4.0f), player_.y() - 4.0f);
         }
@@ -2895,6 +2919,7 @@ void LevelViewer::tick() {
             playSE(player_.big() ? "JumpBig" : "JumpSmall");
         }
         prevJumpHeld_ = input_.jump;
+        if (updateCustomBlocks()) return;  // a Custom Block that kills / hurts on touch (LevelViewerBatch2.cpp)
         if (enterPipe()) return;
         updateKeyFlights();
         if (enterDoor()) return;  // Up on a door / P door (LevelViewerDoors.cpp)
@@ -3176,6 +3201,10 @@ void LevelViewer::render(double alpha) {
                 const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
                 if (isDecorationTile(id) != decorationSet) continue;
                 if (isSlopeTile(static_cast<uint16_t>(id))) { drawTile(static_cast<uint16_t>(id), tx * T - cx, ty * T - cy); continue; }
+                // Custom Blocks 900-907 and tile overrides (Import TileSet): drawn from their level picture (CustomBlock.h).
+                if (id != 0 && (CustomBlocks::isCustom(id) || !custom_.overrides.empty()) &&
+                    drawTilePicture(id, tx * T - cx, ty * T - cy + bumpOffset(tx, ty)))
+                    continue;
                 if (id == 0 || id >= maxId) continue;
                 if (id == 82 || id == 83 || id == 85 || id == 98 || id == 99 || id == 101) continue;
                 if (id == 3 && playing_) continue;  // hidden blocks are invisible in play

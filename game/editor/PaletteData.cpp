@@ -42,6 +42,16 @@ const std::vector<PaletteTab>& paletteTabs() {
                 {{{145, "Vertical Line", 7}}},
                 {{{1026, "Wall", 26}}},
             }},
+            {"Custom Blocks", {
+                {{{900, "Custom Block #1 (ours)", -1}}},
+                {{{901, "Custom Block #2 (ours)", -1}}},
+                {{{902, "Custom Block #3 (ours)", -1}}},
+                {{{903, "Custom Block #4 (ours)", -1}}},
+                {{{904, "Custom Block #5 (ours)", -1}}},
+                {{{905, "Custom Block #6 (ours)", -1}}},
+                {{{906, "Custom Block #7 (ours)", -1}}},
+                {{{907, "Custom Block #8 (ours)", -1}}},
+            }},
         }},
         {"Slopes", "Slopes", {
             {"Slopes", {

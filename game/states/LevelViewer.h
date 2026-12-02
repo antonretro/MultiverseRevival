@@ -16,6 +16,7 @@
 #include "engine/assets/Theme.h"
 #include "engine/core/Interp.h"
 #include "engine/render/TextureCache.h"
+#include "game/objects/CustomBlock.h"
 #include "game/objects/DoorKey.h"
 #include "game/objects/Enemy.h"
 #include "game/levels/RoadmapData.h"
@@ -318,6 +319,9 @@ public:
     void saveLevelJson(const std::string& path);
     // Draws tile `id` from the open theme's tile sheet at screen (x, y) (16x16); false if the sheet lacks it.
     bool drawTile(uint16_t id, int x, int y);
+    // Editor (Custom blocks list): draws tile `id`'s level picture - a Custom Block's PixelArtID or the tile's override - at screen
+    // (x, y), 16x16; false when it has none.
+    bool drawTilePicturePreview(int id, int x, int y) { return !custom_.pictureFor(id).empty() && drawTilePicture(id, x, y); }
     // Main-layer tile ids drawn at priority 7 (behind Semi Solid bodies / water / vines / back pixel art), not 15: the
     // decoration set of FUN_004930d0 @004930d0 [C].
     // The passes of render(), in the order it draws them, with the Demo 2.1 priority of what each draws (docs/layer_order.md,
@@ -485,6 +489,8 @@ private:
     bool isOwnStage(const std::string& stage) const;  // "Sub1".."Sub4" (or the main stage) of this level
 
     TileCollision collisionAt(int tx, int ty) const;
+    static constexpr int kMoverPlayer = 1, kMoverEnemy = 2;  // a Custom Block's CollideWith bits
+    TileCollision collisionFor(int tx, int ty, int moverBit) const;  // collisionAt with CollideWith for this mover
     void respawn();
     void findSpawn();       // start point from MapObject 1003 / Design.PlayBot
     void setupLevel();
@@ -605,6 +611,11 @@ private:
     void updateBlockTiles();  // donut / flip timers, Death Block and Spike Block contact
     void hitFlipBlock(int tx, int ty);  // head hit on tile 152
     bool onIce() const;  // tile 120 under the feet
+    // Custom Blocks 900-907 and tile overrides (game/objects/CustomBlock.h; LevelViewerBatch2.cpp)
+    CustomBlocks custom_;
+    bool drawTilePicture(int id, int x, int y);  // a custom block / overridden tile from its level picture; false = draw the sheet tile
+    bool onSlipperyCustomBlock() const;          // Friction < 1 under the feet
+    bool updateCustomBlocks();                   // touch rules (hurt / kill / kill enemy); true when Mario died
     void drawBlockTiles(int cx, int cy);
     void pressPBlocks();    // P-Switch press: inactive P blocks become solid
     void releasePBlocks();  // P timer ran out (or a reset): those tiles go back to inactive
@@ -999,6 +1010,7 @@ private:
 public:
     const NoteState& notes() const { return notes_; }
     const Batch2State& batch2() const { return b2_; }
+    const CustomBlocks& customBlocks() const { return custom_; }  // read-only, for tests
     const Batch3State& batch3() const { return b3_; }
     const FinalObjectsState& finalObjects() const { return fin_; }
     const PlatformState& platforms() const { return plat_; }

@@ -147,6 +147,7 @@ void LevelViewer::spawnBatch2() {
     // The level's pictures, for Pixel Art 6040 and the gizmos that show them (Animated Pixel Art 6044, Pixel Art Wall 6063):
     // a level with only 6044 waterfalls had none loaded (placeholders).
     if (auto it = level_.raw.find("Texture"); it != level_.raw.end() && it->is_array() && !it->empty()) b.images = loadPixelArtImages(*it);
+    custom_.load(level_.raw);  // Custom Blocks 900-907 + tile overrides (CustomBlock.h)
     b.artTextures.assign(b.images.size(), nullptr);
 
     if (auto it = level_.raw.find("MapObject"); it != level_.raw.end() && it->is_array()) {
@@ -458,6 +459,64 @@ static SDL_Texture* artTexture(SDL_Renderer* r, Batch2State& b, size_t i) {
         if (b.artTextures[i]) SDL_SetTextureBlendMode(b.artTextures[i], SDL_BLENDMODE_BLEND);
     }
     return b.artTextures[i];
+}
+
+// A Custom Block (900-907) or an overridden tile (Import TileSet) drawn from its level picture, scaled to one tile (CustomBlock.h).
+// A Custom Block with no picture shows a magenta frame so it is not invisible. False: draw the sheet tile as usual.
+bool LevelViewer::drawTilePicture(int id, int x, int y) {
+    const std::string pic = custom_.pictureFor(id);
+    if (!pic.empty())
+        for (size_t i = 0; i < b2_.images.size(); ++i)
+            if (b2_.images[i].id == pic) {
+                if (SDL_Texture* tex = artTexture(renderer_, b2_, i)) {
+                    SDL_Rect d{x, y, T, T};
+                    drawTexture(renderer_, tex, nullptr, &d);
+                    return true;
+                }
+                break;
+            }
+    if (!CustomBlocks::isCustom(id)) return false;
+    SDL_SetRenderDrawColor(renderer_, 255, 0, 255, 255);
+    SDL_Rect r{x + 1, y + 1, T - 2, T - 2};
+    SDL_RenderDrawRect(renderer_, &r);
+    return true;
+}
+
+// Friction below 1 under Mario's feet: slippery like ice (CustomBlock.h) [I].
+bool LevelViewer::onSlipperyCustomBlock() const {
+    const int tx = static_cast<int>(std::floor(player_.x() / T)), ty = static_cast<int>(std::floor((player_.y() + 1.0f) / T));
+    if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return false;
+    const CustomBlockDef* d = custom_.def(level_.tileAt(tx, ty));
+    return d && d->friction < 1.0f;
+}
+
+// Touch rules of Custom Blocks (CustomBlock.h) [I]: a block Mario touches (standing on it, beside it or under it, 1 px reach) with
+// CanKillPlayer kills him, with CanHurtPlayer hurts him; an enemy touching one with CanKillEnemy is knocked out. True when Mario died.
+bool LevelViewer::updateCustomBlocks() {
+    if (!playing_ || dyingTicks_ > 0) return false;
+    auto touching = [&](float l, float t, float r, float b, auto pred) {
+        const int x0 = static_cast<int>(std::floor((l - 1) / T)), x1 = static_cast<int>(std::floor((r + 1) / T));
+        const int y0 = static_cast<int>(std::floor((t - 1) / T)), y1 = static_cast<int>(std::floor((b + 1) / T));
+        for (int ty = y0; ty <= y1; ++ty)
+            for (int tx = x0; tx <= x1; ++tx) {
+                if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) continue;
+                if (const CustomBlockDef* d = custom_.def(level_.tileAt(tx, ty)); d && pred(*d)) return true;
+            }
+        return false;
+    };
+    const float ml = player_.x() - player_.halfWidth(), mr = player_.x() + player_.halfWidth() - 0.01f;
+    const float mt = player_.y() - player_.height(), mb = player_.y() - 0.01f;
+    for (Enemy& e : enemies_) {
+        if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
+        if (touching(e.x() - e.halfWidth(), e.y() - e.height(), e.x() + e.halfWidth() - 0.01f, e.y() - 0.01f,
+                     [](const CustomBlockDef& d) { return d.canKillEnemy; })) {
+            e.knockAway(e.x());
+            playSE("Kicked");
+        }
+    }
+    if (touching(ml, mt, mr, mb, [](const CustomBlockDef& d) { return d.canKillPlayer; })) { hurtPlayer(true); return dyingTicks_ > 0; }
+    if (touching(ml, mt, mr, mb, [](const CustomBlockDef& d) { return d.canHurtPlayer; })) { hurtPlayer(); return dyingTicks_ > 0; }
+    return false;
 }
 
 void LevelViewer::drawPixelArt(int cx, int cy, DrawPass pass) {
