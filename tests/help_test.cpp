@@ -52,7 +52,8 @@ int main() {
     CHECK(hasLine(c.sections[0], "Left / Right", "Walk") && hasLine(c.sections[0], "X", "Jump") && hasLine(c.sections[0], "Z", "Run") &&
               hasLine(c.sections[0], "Esc", "Pause"),
           "the keyboard section shows the default keys");
-    CHECK(hasLine(c.sections[1], "A", "Jump") && hasLine(c.sections[1], "X / B", "Run") && hasLine(c.sections[1], "Start / Back", "Pause"),
+    CHECK(hasLine(c.sections[1], "A", "Jump") && hasLine(c.sections[1], "X / B", "Run") && hasLine(c.sections[1], "Start", "Pause") &&
+              hasLine(c.sections[1], "Back / Y", "Item Box") && hasLine(c.sections[0], "A", "Item Box"),
           "the controller section shows the default pad bindings");
     // a rebound key shows up
     GameConfig re;

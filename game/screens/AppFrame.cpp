@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 #include <sys/stat.h>
+#include "engine/assets/AbilityFlag.h"
 #include "engine/audio/Audio.h"
 #include "engine/core/GameLoop.h"
 #include "engine/platform/GamePad.h"
@@ -98,6 +99,9 @@ void AppContext::tick() {
         const char* over = osk.active() ? "Keyboard" : workshop.active() ? "Workshop" : kitDemo.active() ? "KitDemo" : "";
         if (padScript.step(screen, over)) quit = true;
     }
+    // The touch overlay's ITEM button: only in a stage with the Item Box card (or while play-testing one in the editor).
+    touch.setItemButton((screen == ScreenId::Play || (screen == ScreenId::Editor && editor->playtesting())) &&
+                        viewer.hasAbility(mvr::ability::ItemBox));
     mvr::Audio::get().pump();  // a song waiting for its background decode starts here, on any screen
     if(int launch=workshop.takeLaunch();launch>=0){
         endRun();run=Run::None;fromHub=false;viewer.newGame();viewer.openLevel((size_t)launch);workshop.started();viewer.setStopAtGoal(true);viewer.setPlaying(true);viewer.releaseInput();screen=ScreenId::Play;ui={};return;
