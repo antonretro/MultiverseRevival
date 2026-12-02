@@ -102,14 +102,28 @@ public:
         }
         walkVx_ = std::clamp(walkVx_ + dir * kWalkAccel, -kWalkMax, kWalkMax);
         x_ += walkVx_;
-        if (++cycle_ >= kCycle) {  // charge [guess]
-            state_ = State::ShellSpin;
-            spinTimer_ = kChargeTicks;
-            cycle_ = 0;
+        // Fireball (vf57 l.998-1012 [C]): with CanFire the timer reloads to 120 (80 with PowerUp) at 0, counts down, and throws
+        // at 60. The old "charge every 120 ticks" guess is gone: the 120 timer is this.
+        if (canFire_ && fireTimer_ == 0) fireTimer_ = powerUp_ ? kFireReloadPowerUp : kCycle;
+        if (fireTimer_ > 0 && --fireTimer_ == kFireAt) fireNow_ = true;
+        // Hammers (vf52 l.1076-1081 [C]): with CanThrowHammer, one 0xfa3 ThrowingHammer each 20th tick of 20..120 in a 160-tick
+        // attack phase; the phase follows his walk back to back here [I: the hop states 5 / 6 it lives in are not modelled].
+        if (canHammer_) {
+            hammerAge_ = (hammerAge_ + 1) % kHammerPhase;
+            if (hammerAge_ > 20 && hammerAge_ < 120 && hammerAge_ % 20 == 0) hammerNow_ = true;
         }
     }
 
+    // Level keys (BowserJunior vf2 [C]): CanFire (default on, ctor +0x14 = 1), CanThrowHammer (default off), PowerUp.
+    void setAttacks(bool canFire, bool canHammer, bool powerUp) { canFire_ = canFire; canHammer_ = canHammer; powerUp_ = powerUp; }
+    // True once on the tick he throws (the viewer spawns the projectile, LevelViewerBatch3.cpp).
+    bool takeFireball() { const bool f = fireNow_; fireNow_ = false; return f; }
+    bool takeHammer() { const bool h = hammerNow_; hammerNow_ = false; return h; }
+    static constexpr int kFireAt = 60, kFireReloadPowerUp = 80, kHammerPhase = 160;
+
 private:
+    bool canFire_ = true, canHammer_ = false, powerUp_ = false, fireNow_ = false, hammerNow_ = false;
+    int fireTimer_ = 0, hammerAge_ = 0;
     float x_ = 0;
     float y_ = 0;
     float vx_ = 0;

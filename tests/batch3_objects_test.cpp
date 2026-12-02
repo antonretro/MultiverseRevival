@@ -395,11 +395,18 @@ static void expandedBatch3() {
         CHECK(std::fabs(runner.x() - 50.0f - 38.7f) < 0.5f, "BowserJr: walks toward Mario, +0.1 a tick up to 1.8 (vf107 [C])");
         BowserJr fire(0, 0);
         CHECK(!fire.hurt(BowserJr::kFireDamage) && fire.hp() == 3300, "BowserJr: a fireball takes 1700");
-        BowserJr walker(100, 200);
-        wait(walker, BowserJr::kCycle - 1);
-        CHECK(walker.state() == BowserJr::State::Patrol, "BowserJr: walks for 119 ticks");
-        wait(walker, 1);
-        CHECK(walker.state() == BowserJr::State::ShellSpin, "BowserJr: charges in the shell on tick 120");
+        // Throws (vf57 / vf52 [C]): a fireball every 120 ticks (the first at tick 60), none without CanFire; with
+        // CanThrowHammer, hammers on ticks 40, 60, 80, 100 of each 160-tick phase.
+        BowserJr thrower(100, 200);
+        int firstFire = -1, fires = 0;
+        for (int i = 1; i <= 300; ++i) { thrower.tick(100.0f, 0.4f, 240.0f); if (thrower.takeFireball()) { ++fires; if (firstFire < 0) firstFire = i; } }
+        CHECK(firstFire == 60 && fires == 3 && thrower.state() == BowserJr::State::Patrol,
+              "BowserJr: throws a fireball at tick 60, then every 120 ticks (timer 0x78, fire at 0x3c)");
+        BowserJr quiet(100, 200);
+        quiet.setAttacks(false, true, false);
+        int hammers = 0, quietFires = 0;
+        for (int i = 0; i < 160; ++i) { quiet.tick(100.0f, 0.4f, 240.0f); quietFires += quiet.takeFireball(); hammers += quiet.takeHammer(); }
+        CHECK(quietFires == 0 && hammers == 4, "BowserJr: CanFire off throws no fireball; CanThrowHammer throws 4 hammers a phase");
 
         // Recovered (2019 decomp vf45 @ 0x00580a70): stomp +3 and 100 points, hit +1, kill 2000 points, death vy -3.0.
         CHECK(BoomBoom::kStompStep == 3 && BoomBoom::kStompPoints == 100 && BoomBoom::kKillPoints == 2000 && BoomBoom::kFlash == 16,
