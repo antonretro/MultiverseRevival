@@ -46,7 +46,7 @@ if (Test-Path $FontDir) {
         if (-not (Test-Path $dest) -or (Get-Item $dest).Length -ne $f.Length) { Copy-Item $f.FullName $dest -Force }
     }
 } else {
-    Write-Warning "No $FontDir: Japanese / Chinese / Korean / Arabic text will show only where Unifont or the system font has it"
+    Write-Warning "No ${FontDir}: Japanese / Chinese / Korean / Arabic text will show only where Unifont or the system font has it"
 }
 if (-not ($Windows -or $Android -or $WiiU -or $N3DS -or $Wii)) {
     $Windows = $Android = $WiiU = $true
