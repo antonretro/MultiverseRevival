@@ -403,6 +403,63 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(bad == 0 && !cases.empty(), m.c_str());
         }
 
+        // 9. Custom Blocks 900-907 + tile overrides (CustomBlock.h, spec custom_blocks_spec.md) [I]
+        {
+            // Pure: the TileSet cutter keeps opaque cells that differ from the theme, skips transparent / identical ones.
+            PixelArtImage sheet;
+            sheet.width = 48;
+            sheet.height = 16;
+            sheet.rgba.assign(48 * 16 * 4, 0);
+            for (int y = 0; y < 16; ++y)
+                for (int x = 0; x < 16; ++x) {
+                    sheet.rgba[(y * 48 + x) * 4 + 3] = 255;       // cell 0 opaque
+                    sheet.rgba[(y * 48 + 32 + x) * 4 + 3] = 255;  // cell 2 opaque, but "the same as the theme"
+                }
+            std::map<int, std::string> ov;
+            const auto cut = cutTileSet(sheet, [](int id, const PixelArtImage&) { return id == 2; }, ov);
+            CHECK(cut.size() == 1 && ov.size() == 1 && ov.count(0) && ov[0] == "TileSet_0",
+                  "custom blocks: Import TileSet keeps the changed opaque cell only (transparent and unchanged cells skipped)");
+
+            auto setup = [&](const char* name, nlohmann::json blocks) {
+                v.newLevel(name);
+                v.levelData()["MVRCustomBlocks"] = std::move(blocks);
+                v.levelData()["MVRTileOverrides"] = {{"1", "BrickPic"}};
+            };
+            // Solid by default (CollideWith 3): Mario lands on a 900 block; the level's keys are read.
+            setup("cb_solid", nlohmann::json::array());
+            v.editTile(10, 11, 900);  // top at y 176
+            v.startPlaytest(168, 120);
+            for (int i = 0; i < 60; ++i) v.tick();
+            CHECK(std::fabs(v.playerY() - 176.0f) < 0.5f && v.customBlocks().overrides.count(1) == 1,
+                  "custom blocks: a Custom Block is solid (CollideWith 3), Mario stands on it; MVRTileOverrides read");
+            // CollideWith 0: passable.
+            setup("cb_pass", {{{"Type", 900}, {"CollideWith", 0}}});
+            v.editTile(10, 11, 900);
+            v.startPlaytest(168, 120);
+            for (int i = 0; i < 60; ++i) v.tick();
+            CHECK(std::fabs(v.playerY() - 208.0f) < 0.5f, "custom blocks: CollideWith 0 lets Mario through to the ground");
+            // CanKillPlayer: walking into it kills Mario.
+            setup("cb_kill", {{{"Type", 901}, {"CanKillPlayer", true}}});
+            v.editTile(12, 12, 901);  // on the ground row, in front of Mario
+            v.startPlaytest(160, 208);
+            PlayerInput rightIn; rightIn.right = true;
+            v.setTestInput(rightIn);
+            bool killed = false;
+            for (int i = 0; i < 120 && !killed; ++i) { v.tick(); killed = died(v); }
+            v.setTestInput({});
+            CHECK(killed, "custom blocks: CanKillPlayer kills Mario on touch");
+            // Strength 1 (Weak Brick): big Mario's head breaks it.
+            setup("cb_weak", {{{"Type", 902}, {"Strength", 1}}});
+            v.editTile(10, 9, 902);  // underside at y 160
+            v.startPlaytest(168, 208);
+            v.giveBig();
+            PlayerInput jumpIn2; jumpIn2.jump = true;
+            v.setTestInput(jumpIn2);
+            for (int i = 0; i < 40; ++i) v.tick();
+            v.setTestInput({});
+            CHECK(v.level().tileAt(10, 9) == 0, "custom blocks: Strength 1 (Weak Brick) breaks under big Mario's head");
+        }
+
         // 4. Music: after the star the level's OWN track comes back, not the style's default theme track.
         v.newLevel("star music");
         const std::string style = v.styleName();
