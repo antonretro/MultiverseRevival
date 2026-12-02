@@ -2691,12 +2691,76 @@ void LevelViewer::saveInterp() {
     interp_.save(skulls_);
 }
 
+// The dark layer of Environments 1 / 2 / 6: black at alpha% * 255 / 100 (Demo 2.1 Stage draw FUN_00583ba0, end of the function [C]), n = the number
+// of light sources:  1 Dark cave: max(65, 95 - n);  6 Dark cave (less): max(45, 75 - n);
+// 2 Lighthouse: p = sin(t / 40) * 8 + 95 - n, alpha 165 when p < 65 else min(255, p * 255 / 100)  (t = the stage's tick counter; period constant 40.0,
+// amplitude 8.0, offset 95.0 read from the exe; the sine itself follows the x87 call FUN_00460970 [I]).
+int LevelViewer::darknessAlpha(int env, size_t lights, uint64_t tick) {
+    const int n = static_cast<int>(lights);
+    if (env == 1) return std::max(65, 95 - n) * 255 / 100;
+    if (env == 6) return std::max(45, 75 - n) * 255 / 100;
+    if (env == 2) {
+        const int p = static_cast<int>(std::sin(static_cast<float>(tick) / 40.0f) * 8.0f + 95.0f - static_cast<float>(n));
+        return p < 65 ? 165 : std::min(255, p * 255 / 100);
+    }
+    return 0;
+}
+
+// Per-channel blend of two 0xRRGGBB colours: out = (b * (100 - pct) + a * pct) / 100 (Demo 2.1 FUN_0059dcb0 [C]).
+static uint32_t envBlend(uint32_t a, uint32_t b, int pct) {
+    pct = std::clamp(pct, 0, 100);
+    uint32_t out = 0;
+    for (int shift : {16, 8, 0}) out |= static_cast<uint32_t>((((b >> shift) & 255) * (100 - pct) + ((a >> shift) & 255) * pct) / 100) << shift;
+    return out;
+}
+
+// Environment looks. Stage::draw FUN_00583ba0 / sky colour / FUN_00588120 / FUN_005881f0 / FUN_00583a80 (Demo 2.1) [C]:
+//  3 ThunderStorm   sky 0x3a3a3a; backdrop layers x 0x464646; backdrop objects x 0x323232; tiles x 0x0f0f0f
+//  5 ThunderStorm (far)  the same sky and layer tint, objects and tiles untouched
+//  4 Silhouette     sky = half way to 0x505050; layers x 0xaaaaaa; objects x 0x222222; tiles black (0x000000)
+// A lightning flash (timer stormFlash_, set to 70 by a strike) blends each tint toward white by min(timer, 60) / 60 [I: the blend direction
+// follows from the helper's constants; the white peak of the sky is FUN_*: timer 70 -> pure white, back to the sky colour by timer 51].
+LevelViewer::EnvLook LevelViewer::environmentLook(uint32_t sky) const {
+    EnvLook out;
+    out.sky = sky;
+    const int env = playing_ ? level_.raw.value("Environment", 0) : 0;
+    const int flashPct = static_cast<int>(static_cast<float>(std::min(stormFlash_, 60)) / 60.0f * 100.0f);
+    if (env == 3 || env == 5) {
+        uint32_t s = envBlend(sky, 0x3a3a3a, flashPct);  // dark grey, the level's own sky when the flash is at its strongest
+        if (stormFlash_ >= 51) s = envBlend(s, 0xFFFFFF, static_cast<int>(static_cast<float>(70 - std::min(stormFlash_, 70)) / 20.0f * 100.0f));
+        out.sky = s;
+        out.layers = envBlend(0xFFFFFF, 0x464646, flashPct);
+        if (env == 3) {
+            out.objects = envBlend(0xFFFFFF, 0x323232, flashPct);
+            out.tiles = envBlend(0xFFFFFF, 0x0f0f0f, flashPct);
+        }
+    } else if (env == 4) {
+        out.sky = envBlend(sky, 0x505050, 50);
+        out.layers = 0xaaaaaa;
+        out.objects = 0x222222;
+        out.tiles = 0x000000;
+    }
+    return out;
+}
+
+// The lightning of Environment 3 / 5: FUN_00583ef0 strikes when its counter is over 30 and rand() % 100 == 4 (timer = 70). The counter's reset
+// and the timer's decay (one per tick) are not traced [guess].
+void LevelViewer::tickEnvironment() {
+    const int env = level_.raw.value("Environment", 0);
+    if (env != 3 && env != 5) { stormFlash_ = 0; return; }
+    if (stormFlash_ > 0) --stormFlash_;
+    ++stormSince_;
+    stormRng_ = stormRng_ * 1664525u + 1013904223u;  // our own generator: the level's random numbers are untouched
+    if (stormSince_ > 30 && (stormRng_ >> 16) % 100 == 4) { stormFlash_ = 70; stormSince_ = 0; }
+}
+
 void LevelViewer::tick() {
     if (recorder_) recorder_->push_back(inputMask(input_));
     ++tick_;
     lastTickMs_ = SDL_GetTicks64();
     prevCamX_ = camX_;
     prevCamY_ = camY_;
+    if (playing_ && error_.empty()) tickEnvironment();
     if (!error_.empty()) return;
 
     if (playing_) {
@@ -3040,7 +3104,8 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
 
 void LevelViewer::render(double alpha) {
     warmFormSheet();
-    const int bg = clearOverride_ >= 0 ? clearOverride_ : theme_.bgColor;
+    const EnvLook envLook = environmentLook(static_cast<uint32_t>((clearOverride_ >= 0 ? clearOverride_ : theme_.bgColor) & 0xFFFFFF));  // Environment 3 / 4 / 5
+    const int bg = static_cast<int>(envLook.sky);
     SDL_SetRenderDrawColor(renderer_, (bg >> 16) & 0xff, (bg >> 8) & 0xff, bg & 0xff, 255);
     SDL_RenderClear(renderer_);
     if (!error_.empty()) return;
@@ -3074,19 +3139,8 @@ void LevelViewer::render(double alpha) {
         ~SubpixelReset() { setWorldSubpixel(0, 0); }
     } subpixelReset;
 
-    if (showSceneLayer(SceneLayer::Background)) { MVR_PROF(0, "layers"); backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_); }
-    if (showSceneLayer(SceneLayer::Decorations)) { MVR_PROF(1, "decor"); backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_); }
-    // Environment 3 "ThunderStorm" / 5 "ThunderStorm (far)": the sky and backdrop are dark grey, the level in front is lit (authors' pictures of
-    // Thunder Storm Highlands). Only the dimming is built [guess: strength; no lightning flashes yet]; 2 Lighthouse and 4 Silhouette are not built.
-    if (playing_) {
-        const int env = level_.raw.value("Environment", 0);
-        if (env == 3 || env == 5) {
-            SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer_, 0, 0, 0, env == 3 ? 170 : 140);
-            const SDL_Rect all{0, 0, screenLayout().worldW, screenLayout().worldH};
-            SDL_RenderFillRect(renderer_, &all);
-        }
-    }
+    if (showSceneLayer(SceneLayer::Background)) { MVR_PROF(0, "layers"); backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_, envLook.layers); }
+    if (showSceneLayer(SceneLayer::Decorations)) { MVR_PROF(1, "decor"); backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_, envLook.objects); }
     // The main tile layer in two passes. Stage::vfunction14 @0049add0 [C] draws a main-layer tile whose id is in the
     // decoration set (FUN_004930d0 @004930d0 [C]: 0x20-0x22, 0x36, 0x46-0x4f, 0x52, 0x53, 0x55, 0x57-0x5f, 0x62, 0x63, 0x65,
     // 0x67-0x6f) at priority 7 instead of 15: behind back pixel art, vines, Semi Solid bodies and water (14), so those cover
@@ -3098,6 +3152,11 @@ void LevelViewer::render(double alpha) {
         SDL_QueryTexture(sheet, nullptr, nullptr, &sheetW, &sheetH);
         const int perRow = std::max(1, sheetW / T);
         const int maxId = perRow * (sheetH / T);
+        struct TileTintReset {
+            SDL_Texture* t;
+            ~TileTintReset() { SDL_SetTextureColorMod(t, 255, 255, 255); }
+        } tileTintReset{sheet};
+        SDL_SetTextureColorMod(sheet, (envLook.tiles >> 16) & 255, (envLook.tiles >> 8) & 255, envLook.tiles & 255);  // Environment 3 / 4: dark tile layer
         for (int ty = cy / T; ty <= (cy + screenLayout().worldH) / T; ++ty)
             for (int tx = cx / T; tx <= (cx + screenLayout().worldW) / T; ++tx) {
                 if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) continue;

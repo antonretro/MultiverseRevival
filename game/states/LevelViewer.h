@@ -381,6 +381,7 @@ public:
     // True for the names levels use for the main stage: the editor writes "MainStage" (1,273 pipes / doors in the Discord archive), older
     // levels and ours "Main"; also "Main Stage", "Mainstage", "Main_Stage" and stray spaces.
     static bool isMainStageName(const std::string& name);
+    static int darknessAlpha(int env, size_t lights, uint64_t tick);  // the black layer's alpha of Environment 1 / 2 / 6 (tests/spawn_test.cpp)
     bool stageExists(int stage) const;  // Main always; a sub-stage when the level has one by that name
     // Opens a stage for editing (a missing sub-stage is created blank). The open stage's edits are kept.
     void switchStage(int stage);
@@ -960,7 +961,14 @@ private:
     void drawWornHelmet(int cx, int cy);  // after the player sprite, only when it was drawn (not while blinking / hidden)
     bool playerSpriteDrawn_ = false;
     double helmetAtX_ = 0, helmetAtY_ = 0;  // the drawn frame's "Helmet" point (world px)
-    void drawDarkness(int cx, int cy);  // Environment 1 / 6 (dark cave): dark layer with lit discs, play only (ours)
+    void drawDarkness(int cx, int cy);  // Environment 1 / 2 / 6 (dark cave, lighthouse): dark layer with lit discs, play only
+    // Environment 3 / 4 / 5 (Demo 2.1 stage draw FUN_00583ba0 and its colour helpers FUN_00588120 / FUN_005881f0 / FUN_00583a80 / sky FUN_00588*): the
+    // sky colour and the 0xRRGGBB tints of the backdrop layers, backdrop objects and tile layer, with the thunder flash timer (Stage +0x24).
+    struct EnvLook { uint32_t sky = 0; uint32_t layers = 0xFFFFFF, objects = 0xFFFFFF, tiles = 0xFFFFFF; };
+    EnvLook environmentLook(uint32_t sky) const;
+    void tickEnvironment();            // the lightning of 3 / 5 (render-only state: nothing in the simulation reads it)
+    int stormFlash_ = 0, stormSince_ = 31;
+    uint32_t stormRng_ = 20241201u;
     // Last object batch (game/states/LevelViewerFinal.cpp): Vine item 2017, Sky Exit 1015, Frozen Ice 6036, Loop Resetter 6060.
     FinalObjectsState fin_;
     static bool isFinalObject(const std::string& group, int type);
