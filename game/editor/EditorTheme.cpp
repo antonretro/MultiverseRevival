@@ -151,17 +151,18 @@ const char* styleFullName(const std::string& code) {
     return "";
 }
 // A style marked experimental (ThemeSettings "MvrExperimental": true, ours; Anthony 2026-12-01: Wonder and SM64 are
-// experimental, worked on after 1.0): the picker shows an "Experimental" chip on its row. Read once per style.
+// experimental, worked on after 1.0): the picker lists it in its own Experimental tab, never the main list. SM64 counts
+// even where its data has no key yet (older play copies). Read once per style.
 bool styleExperimental(const StyleCatalog& catalog, const std::string& style) {
     static std::map<std::string, bool> cache;
     if (auto it = cache.find(style); it != cache.end()) return it->second;
-    bool on = false;
+    bool on = style == "SM64";
     for (const std::filesystem::path& dir : StyleCatalog::styleFolders(catalog.dataDirs(), style)) {
         ThemeSettings settings;
         settings.load(dir.string());
         const nlohmann::json& j = settings.raw();
         if (auto it = j.is_object() ? j.find("MvrExperimental") : j.end(); j.is_object() && it != j.end()) {
-            on = it->is_boolean() && it->get<bool>();
+            on = on || (it->is_boolean() && it->get<bool>());
             break;
         }
     }
@@ -240,7 +241,7 @@ void Editor::openThemeMenu() {
     // Experimental styles (Wonder, SM64 ...) have their own tab, never the main list (Anthony, 2026-12-01).
     themeMain_.clear();
     themeExpList_.clear();
-    for (const std::string& st : viewer_.styleNames()) (viewer_.catalog().experimental(st) ? themeExpList_ : themeMain_).push_back(st);
+    for (const std::string& st : viewer_.styleNames()) (styleExperimental(viewer_.catalog(), st) ? themeExpList_ : themeMain_).push_back(st);
     const std::string cur = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
     themeExp_ = !themeExpList_.empty() && std::find(themeExpList_.begin(), themeExpList_.end(), cur) != themeExpList_.end();
     themeStyles_ = themeExp_ ? themeExpList_ : themeMain_;
@@ -598,8 +599,7 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
                 return;
             }
             if (h.close.contains(x, y)) { closeThemeMenu(); return; }
-            for (int k = 0; k < 2; ++k)
-                if (themeTabHits_[k].w > 0 && themeTabHits_[k].contains(x, y)) { setThemeTab(k == 1); return; }
+
             setThemeSearch(false);  // a click anywhere else stops typing (the filter stays)
         }
     }
@@ -635,6 +635,8 @@ void Editor::handleThemeEvent(const SDL_Event& e) {
     if (e.type == SDL_MOUSEBUTTONUP) { themeBarDrag_ = 0; return; }
     if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
         const int x = e.button.x, y = e.button.y;
+        for (int k = 0; k < 2; ++k)  // the Styles / Experimental tabs (kit and classic looks)
+            if (themeTabHits_[k].w > 0 && themeTabHits_[k].contains(x, y)) { setThemeTab(k == 1); return; }
         if (maxStyle > 0 && x >= l.styles.x + l.styles.w - 8 && x < l.styles.x + l.styles.w && l.styles.contains(x, y)) {
             themeBarDrag_ = 1; barScroll(1, y); return;
         }
@@ -709,6 +711,21 @@ void Editor::drawThemeMenu() {
     const EditorLook& L = edlook::cur();
     const float sc = std::max(1.0f, screenLayout().uiScale);
     edlook::window(r_, skin_, l.win, "Style and theme");
+    if (!themeExpList_.empty()) {  // Styles / Experimental: the kit's tab track at the right of the title bar
+        kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
+        const std::vector<kit::TabItem> items{{"Styles", kit::Icon::None}, {"Experimental", kit::Icon::None}};
+        const float tw = kit::tabsWidth(items, 5.0f, false);
+        const kit::FRect track{static_cast<float>(l.win.x + l.win.w) - tw - 6, static_cast<float>(l.win.y) + 2, tw, 12};
+        int hov = -1;
+        for (int k = 0; k < 2; ++k) if (themeTabHits_[k].w > 0 && themeTabHits_[k].contains(mouseX_, mouseY_)) hov = k;
+        std::vector<kit::FRect> out;
+        kit::tabs(r_, 0x7E5E0003u, track, items, themeExp_ ? 1 : 0, hov, &out, 5.0f);
+        for (int k = 0; k < 2 && k < static_cast<int>(out.size()); ++k)
+            themeTabHits_[k] = {static_cast<int>(out[k].x), static_cast<int>(out[k].y), static_cast<int>(std::ceil(out[k].w)), static_cast<int>(std::ceil(out[k].h))};
+        kit::end(r_);
+    } else {
+        themeTabHits_[0] = themeTabHits_[1] = UiRect{};
+    }
     const int shimmer = static_cast<int>(ticks_ % 40);
     auto loading = [&](SDL_FRect rc) {  // a soft light band moving across a picture that is not made yet
         edlook::fill(r_, {static_cast<int>(rc.x), static_cast<int>(rc.y), static_cast<int>(rc.w), static_cast<int>(rc.h)}, L.bg);
@@ -962,12 +979,6 @@ void Editor::drawThemeKit() {
         const kit::Argb dim = f && !themeGrid_ ? kit::withAlpha(K.accentText, 0.8f) : K.textDim;
         const float tx = pic.x + iconW + 5;
         const char* full = styleFullName(st);
-        if (styleExperimental(viewer_.catalog(), st)) {  // the "Experimental" chip, right of the code
-            const char* chip = "Experimental";
-            const float cw = kit::textW(chip, kTiny, kit::Weight::Bold) + 6, cx = row.x + row.w - cw - 3;
-            kit::roundFill(r_, {cx, y + 2.5f, cw, 8.5f}, 4, kit::withAlpha(K.accent, f && !themeGrid_ ? 0.35f : 0.85f));
-            kit::text(r_, chip, cx + 3, y + 3.0f, kTiny, K.accentText, kit::Align::Left, kit::Weight::Bold);
-        }
         if (full[0]) {
             kit::text(r_, st, tx, y + 2.5f, kTxt, on, kit::Align::Left, kit::Weight::Bold);
             kit::text(r_, kit::fit(full, kTiny, row.x + row.w - tx - 3), tx, y + 11.5f, kTiny, dim);

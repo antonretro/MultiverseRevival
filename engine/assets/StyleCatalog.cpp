@@ -272,14 +272,6 @@ bool StyleCatalog::smbClone(const ThemeSettings& s, const std::string& style) co
 // The settings a style plays with: the newest version that is not a theme-pack copy of SMB supplies the gameplay
 // keys (physics, power-ups, sprite versions, colours); the theme list is every version's themes, newest real version
 // first, then the themes the other versions add (ThemeSettings::mergeThemes). Ours: "newest wins, keep every theme".
-bool StyleCatalog::experimental(const std::string& style) const {
-    if (style == "SM64") return true;  // its data has no MvrExperimental key yet
-    const nlohmann::json& j = settings(style).raw();
-    if (!j.is_object()) return false;
-    const auto it = j.find("MvrExperimental");
-    return it != j.end() && it->is_boolean() && it->get<bool>();
-}
-
 const ThemeSettings& StyleCatalog::settings(const std::string& style) const {
     auto it = settings_.find(style);
     if (it != settings_.end()) return it->second;
