@@ -325,6 +325,16 @@ public:
     void setEditable(bool canEdit, bool makesCopy);
     // The last item's text: "Go to Title" (Demo 2.1) only from the title; else where the stage came from ("Back to Levels" ...).
     void setBackLabel(const std::string& label) { menu_.items[kGoToTitle].label = label; }
+    // The stage being played, shown under PAUSE (Anthony: "he often doesn't know which level he's playing"): its title,
+    // "by <creator>", and where it is from / where Mario is ("Stage pack: ...", "Online", "Sub-area 1"), any may be empty.
+    void setLevelInfo(std::string title, std::string by, std::string where) {
+        levelTitle_ = std::move(title);
+        levelBy_ = std::move(by);
+        levelWhere_ = std::move(where);
+    }
+    const std::string& levelTitle() const { return levelTitle_; }
+    const std::string& levelBy() const { return levelBy_; }
+    const std::string& levelWhere() const { return levelWhere_; }
 
     static constexpr int kDimTarget = 0x30;  // alpha 0x90 at the end; placed by eye
 
@@ -353,6 +363,7 @@ private:
     mutable kit::FRect hit_[kItemCount];
     mutable float px_ = -1, py_ = -1;
     bool editCopy_ = false;
+    std::string levelTitle_, levelBy_, levelWhere_;
 };
 
 // Options (D1 restyle, docs/ui_design_system.md section 18.1, mockup site/mockups/options.html): a wide kit window over
@@ -666,15 +677,19 @@ private:
 class ResultBanner : public MenuScreenBase {
 public:
     enum class Kind { GameOver, TimeUp };
-    enum class Action { None, Done, Continue, Exit };
+    // MainMenu: the third pill of a run's GAME OVER (Adventure / Stage pack / Challenge; Anthony: "it should say main menu
+    // or continue ... why are we forcing people?"). 7.8 plays challenges as single stages (modes 4 / 5), whose GAME OVER is
+    // this Retry / Back menu [C].
+    enum class Action { None, Done, Continue, Exit, MainMenu };
 
     static constexpr int kTimeUpFrames = 180;   // confirmed (0xB4)
     static constexpr int kGameOverFrames = 360;  // confirmed (0x168)
     static constexpr int kBottomY = 120;         // banner bottom edge (anchor), confirmed
     static constexpr int kHintAfter = 45;        // ours: the "Continue" pill fades in after 0.75 s
 
-    // exitLabel (GAME OVER only): non-empty gives the Continue / exit choice instead of the timed banner.
-    void open(Kind k, std::string exitLabel = {});
+    // exitLabel (GAME OVER only): non-empty gives the Continue / exit choice instead of the timed banner; menuLabel
+    // non-empty adds a third pill (Main menu).
+    void open(Kind k, std::string exitLabel = {}, std::string menuLabel = {});
     void click() { pendingClick_ = true; }  // mouse / tap: the next update skips, as confirm does
     void pointer(int x, int y, bool click);  // window-UI coordinates (menu-area units + the menu offset)
     Action update(const UiInput& in);
@@ -687,6 +702,8 @@ public:
     bool choices() const { return !exitLabel_.empty(); }
     bool choicesShown() const { return choices() && frame_ >= kHintAfter; }
     const std::string& exitLabel() const { return exitLabel_; }
+    const std::string& menuLabel() const { return menuLabel_; }
+    int buttonCount() const { return choices() ? (menuLabel_.empty() ? 2 : 3) : 0; }
     int focus() const { return focus_; }
 
 private:
@@ -694,8 +711,8 @@ private:
     int frame_ = 0;
     bool done_ = false;
     bool pendingClick_ = false;
-    std::string exitLabel_;
-    int focus_ = 0;  // 0 Continue (first, as the original's Retry), 1 the exit
+    std::string exitLabel_, menuLabel_;
+    int focus_ = 0;  // 0 Continue (first, as the original's Retry), 1 the exit, 2 Main menu
     bool pendingMove_ = false;
     int ptrX_ = -1, ptrY_ = -1;
     mutable float px_ = -1, py_ = -1;

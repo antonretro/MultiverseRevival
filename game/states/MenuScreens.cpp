@@ -699,7 +699,24 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
     float bw = 0;
     for (const pane::Btn& b : kBtns) bw = std::max(bw, pane::buttonW(b, bh));
     const float W = std::max(bw + 24, pixel ? 150.0f : 140.0f) + 2 * pad;
-    const float H = headH + pad + n * bh + (n - 1) * gap + hintH + pad;
+    // The level card under PAUSE: title (up to 2 lines, fitted), then "by creator", then where it is from / the sub-area.
+    const float infoW = W - 2 * pad;
+    // A short canvas (3DS, UI size Large: 240 units) gets the compact card: one title line, "by X - from Y" on one line.
+    const bool compact = cv.h < 300;
+    const kit::TitleFit tf = kit::fitTitle(levelTitle_, infoW, pixel ? 8.0f : 7.0f, kit::Weight::Bold, compact ? 1 : 2);
+    const float smallH = kit::lineH(pane::kSmall);
+    std::string byLine = levelBy_.empty() ? std::string() : "by " + levelBy_;
+    std::string whereLine = levelWhere_;
+    if (compact && !whereLine.empty()) {
+        byLine = byLine.empty() ? whereLine : byLine + "  -  " + whereLine;
+        whereLine.clear();
+    }
+    float infoH = 0;
+    if (!levelTitle_.empty()) infoH += static_cast<float>(tf.lines.size()) * kit::lineH(tf.size);
+    if (!byLine.empty()) infoH += smallH;
+    if (!whereLine.empty()) infoH += smallH;
+    if (infoH > 0) infoH += pixel ? 4.0f : 6.0f;
+    const float H = headH + pad + infoH + n * bh + (n - 1) * gap + hintH + pad;
     // The original's dim (alpha 3 * v, v easing to kDimTarget) is the scrim; the kit fades the window in over it.
     const pane::Frame f = chrome_.shell(r, W, H, headH, 0, std::min(255, dim_ * 3) / 255.0f);
     if (styleSkin) {  // the style's own panel art behind the kit layout (B9, docs/style_packs.md)
@@ -714,7 +731,24 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
         // An in-game headline: the game's own Mario letters (kit::headline; Anthony: "a Mario looking font").
         kit::headline(r, "PAUSE", f.head.cx(), f.head.cy(), f.head.h * 0.72f, f.head.w - 12);
     }
-    const float x0 = f.win.x + pad, y0 = f.body.y + pad, w0 = W - 2 * pad;
+    const float x0 = f.win.x + pad, w0 = W - 2 * pad;
+    if (infoH > 0) {
+        const kit::Argb tc = styleSkin ? kit::argb(0xFFFFFF) : L.text, dc = styleSkin ? kit::argb(0xE8E8E8) : L.textDim;
+        float iy = f.body.y + pad;
+        for (const std::string& line : tf.lines) {
+            kit::text(r, line, f.win.cx(), iy, tf.size, tc, kit::Align::Center, kit::Weight::Bold);
+            iy += kit::lineH(tf.size);
+        }
+        if (!byLine.empty()) {
+            kit::text(r, kit::fit(byLine, pane::kSmall, infoW, kit::Weight::Regular), f.win.cx(), iy, pane::kSmall, dc,
+                      kit::Align::Center, kit::Weight::Regular);
+            iy += smallH;
+        }
+        if (!whereLine.empty())
+            kit::text(r, kit::fit(whereLine, pane::kSmall, infoW, kit::Weight::Bold), f.win.cx(), iy, pane::kSmall, L.accent,
+                      kit::Align::Center, kit::Weight::Bold);
+    }
+    const float y0 = f.body.y + pad + infoH;
     for (int i = 0; i < n; ++i) {
         hit_[i] = {x0, y0 + i * (bh + gap), w0, bh};
         const bool off = !menu_.items[i].enabled, hov = !off && hit_[i].contains(px_, py_);
@@ -1332,7 +1366,8 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     kit::setPixelFont(&skin);
     const kit::Canvas cv = kit::begin(r);
     const float cw = cv.w, ch = cv.h;
-    const int W = static_cast<int>(cw), H = static_cast<int>(ch);
+    // Rounded up: the masks reach the window's last pixel column / row (floored, a sliver of the stage showed there).
+    const int W = static_cast<int>(std::ceil(cw)), H = static_cast<int>(std::ceil(ch));
     auto fill = [&](int x, int y, int w, int h, int a) {
         if (w <= 0 || h <= 0) return;
         SDL_SetRenderDrawColor(r, 0, 0, 0, static_cast<Uint8>(a));
@@ -1450,12 +1485,13 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
 // --- ResultBanner ---
 
-void ResultBanner::open(Kind k, std::string exitLabel) {
+void ResultBanner::open(Kind k, std::string exitLabel, std::string menuLabel) {
     kind_ = k;
     frame_ = 0;
     done_ = false;
     pendingClick_ = pendingMove_ = false;
     exitLabel_ = k == Kind::GameOver ? std::move(exitLabel) : std::string();
+    menuLabel_ = exitLabel_.empty() ? std::string() : std::move(menuLabel);
     focus_ = 0;
     ptrX_ = ptrY_ = -1;
     px_ = py_ = -1;
@@ -1491,8 +1527,13 @@ ResultBanner::Action ResultBanner::update(const UiInput& in) {
         }
         if (frame_ < kHintAfter + 20) ++frame_;  // the pills' fade-in
         if (in.cancel) { sound_ = MenuSound::Confirm; return Action::Exit; }
-        if (in.left || in.right || in.up || in.down) { focus_ = 1 - focus_; sound_ = MenuSound::Move; }
-        if (in.confirm || click) { sound_ = MenuSound::Confirm; return focus_ == 0 ? Action::Continue : Action::Exit; }
+        const int n = buttonCount();
+        if (in.left || in.up) { focus_ = (focus_ + n - 1) % n; sound_ = MenuSound::Move; }
+        if (in.right || in.down) { focus_ = (focus_ + 1) % n; sound_ = MenuSound::Move; }
+        if (in.confirm || click) {
+            sound_ = MenuSound::Confirm;
+            return focus_ == 0 ? Action::Continue : focus_ == 1 ? Action::Exit : Action::MainMenu;
+        }
         return Action::None;
     }
     if (done_) return Action::Done;
@@ -1527,7 +1568,9 @@ void ResultBanner::draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud, boo
         const kit::Opacity op(anim::reduceMotion() ? 1.0f : std::clamp((frame_ - kHintAfter) / 20.0f, 0.0f, 1.0f));
         const bool pixel = cv.pixel;
         const float bh = pixel ? 20.0f : 17.0f, W = std::min(cv.w - (pixel ? 12.0f : 32.0f), pixel ? 300.0f : 280.0f);
-        const std::vector<pane::Btn> bs{{"Continue", kit::Icon::Reset, false}, {exitLabel_, kit::Icon::Home, false}};
+        std::vector<pane::Btn> bs{{"Continue", kit::Icon::Reset, false},
+                                  {exitLabel_, menuLabel_.empty() ? kit::Icon::Home : kit::Icon::Exit, false}};
+        if (!menuLabel_.empty()) bs.push_back({menuLabel_, kit::Icon::Home, false});
         const kit::FRect area{std::round((cv.w - W) / 2), std::round(cv.h * 0.58f), W, pane::buttonsHeight(bs, W, bh, 6)};
         const auto rects = pane::layoutButtons(bs, area, bh, 6, false);
         float total = 0;

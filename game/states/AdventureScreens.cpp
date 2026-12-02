@@ -447,7 +447,9 @@ void AdventureSlotScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                         h.act[s][k] = b;
                         kit::button(r, anim::id("adv.act", static_cast<uint32_t>(s * kColumns + k) + 1), b, acts[k].label, k == kPlay,
                                     {b.contains(ptrX_, ptrY_), false, false, false}, acts[k].g, kSmall);
-                        if (k == kDelete) kit::roundFrame(r, b, kit::rSmall, px1, kit::withAlpha(L.danger, 0.55f));
+                        // Delete's danger edge follows the button's own shape (pill / rounded: pressR), on its edge, not
+                        // a square box (Anthony, ship 64: "why is delete like this").
+                        if (k == kDelete) kit::roundFrame(r, b, kit::pressR(b), px1, kit::withAlpha(L.danger, 0.55f));
                     }
                 } else {
                     const FRect b{aX - 4, cr.cy() - 8, actW + 4, 16};

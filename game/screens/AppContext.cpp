@@ -388,6 +388,7 @@ void AppContext::openStats() { openProfile(ProfileHub::kStats); }
 
 void AppContext::applyWindow() {
     mvr::screenLayout().uiSize = config.uiSize;
+    mvr::kit::setUiSize(config.uiSize);  // the kit menus follow Options > UI size too (they used a fixed 240-unit canvas)
     mvr::screenLayout().viewMode = config.viewMode;  // Options > View (Original / Fill / Large)
     window.setHdWorld(config.hdTextures);  // Options > HD textures: 2x world target + @2x pictures
     editor->setReduceMotion(config.reduceMotion);  // Options > Reduce motion: no editor style-switch sweep
@@ -1038,6 +1039,19 @@ void AppContext::openPause() {
         const std::string file = viewer.currentFile();
         pause.setEditable(!file.empty() && run != Run::Challenge, !file.empty() && !mvr::isInFolder(file, saveDir));
         pause.setBackLabel(backLabel());  // "Back to Levels" / "Back to My Levels" / ... / "Go to Title"
+        // The level card under PAUSE (which level this is): title, creator, where it is from and the sub-area Mario is in.
+        std::string title = viewer.level().title;
+        if (title.empty() && !file.empty()) title = fs::path(file).stem().string();
+        const std::string credited = file.empty() ? std::string() : creditedCreator(file);  // a Discord level: its forum author
+        std::string where;
+        if (run == Run::Pack && packIndex < packs.size()) where = "Stage pack: " + packs[packIndex].name;
+        else if (run == Run::Adventure) where = "Adventure: " + advPath.packName;
+        else if (run == Run::Challenge) where = "Challenge";
+        else if (run == Run::Tutorial) where = "Tutorial";
+        else if (!file.empty() && mvr::isInFolder(file, (fs::path(saveDir) / "Downloaded").string())) where = "Online level";
+        else if (playFrom == PlayFrom::MyLevels) where = "My Levels";
+        if (viewer.stage() > 0) where += (where.empty() ? "" : "  -  ") + std::string("Sub-area ") + std::to_string(viewer.stage());
+        pause.setLevelInfo(title, credited.empty() ? viewer.level().creator : credited, where);
     }
     pause.open();
     mvr::playSE(pause.sound());  // "Pause" (GameStatePause::vfunction3, confirmed)

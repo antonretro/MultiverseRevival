@@ -34,7 +34,7 @@ void LevelViewer::drawLevelMessage(const void* owner, const std::string& text, i
 }
 
 std::string LevelViewer::fillTextTokens(const std::string& text) const {
-    if (text.find('{') == std::string::npos) return text;
+    if (text.find_first_of("{$") == std::string::npos) return text;  // tokens, or '$' (the coin icon)
     DialogueTokens t;
     t.name = costume_ >= 0 ? std::string(costume::name(costume_)) : character_;  // the costume's own name, as the demo [C]
     t.userName = playerName_.empty() ? std::string("Player") : playerName_;
@@ -73,7 +73,9 @@ void LevelViewer::flushLevelMessage() {
         p.sourceY = m.sy;
         p.openFrames = static_cast<int>(tick_ - msgOpenTick_);
         p.reduceMotion = reduceMotion_;
-        const std::string shown = m.blocking ? m.text.substr(0, std::min(m.text.size(), static_cast<size_t>(dlgReveal_))) : m.text;
+        size_t cut = std::min(m.text.size(), static_cast<size_t>(dlgReveal_));
+        while (cut > 0 && cut < m.text.size() && (static_cast<unsigned char>(m.text[cut]) & 0xC0) == 0x80) --cut;  // whole characters (the coin)
+        const std::string shown = m.blocking ? m.text.substr(0, cut) : m.text;
         p.prompt = m.prompt && (!m.blocking || static_cast<size_t>(dlgReveal_) >= m.text.size());
         p.tick = static_cast<int>(tick_);
         if (!m.wordWrap) p.maxTextWidth = 1 << 16;  // WordWrap off: only the text's own new lines break it

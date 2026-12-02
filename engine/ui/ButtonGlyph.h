@@ -9,8 +9,11 @@
 namespace mvr::glyph {
 
 constexpr unsigned kCross = 0xE100, kCircle = 0xE101, kSquare = 0xE102, kTriangle = 0xE103;
+// The coin icon of the original's text (Demo 2.1 text renderer @0060df00 [C]: '$' draws Font.png glyph 3, the coin):
+// a level's text turns '$' into this (fillDialogueTokens).
+constexpr unsigned kCoin = 0xE104;
 
-constexpr bool isGlyph(unsigned cp) { return cp >= kCross && cp <= kTriangle; }
+constexpr bool isGlyph(unsigned cp) { return cp >= kCross && cp <= kCoin; }
 
 // UTF-8 of a glyph character ("\xEE\x84\x80" for the cross).
 inline std::string utf8(unsigned cp) {
@@ -24,7 +27,8 @@ inline unsigned at(const std::string_view s, size_t i) {
 }
 // PlayStation's own colours (0xAARRGGBB): blue cross, red circle, pink square, green triangle.
 constexpr uint32_t colour(unsigned cp) {
-    return cp == kCross ? 0xFF7CB2E8u : cp == kCircle ? 0xFFFF6B6Bu : cp == kSquare ? 0xFFE89AD6u : 0xFF4FD9A8u;
+    return cp == kCross ? 0xFF7CB2E8u : cp == kCircle ? 0xFFFF6B6Bu : cp == kSquare ? 0xFFE89AD6u : cp == kCoin ? 0xFFF8C030u
+                                                                                                                : 0xFF4FD9A8u;
 }
 
 }  // namespace mvr::glyph
