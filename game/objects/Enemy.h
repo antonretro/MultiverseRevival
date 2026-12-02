@@ -78,6 +78,9 @@ public:
     // sliding; it never breaks a brick, opens a ? block or bumps a note block (Turtle::vfunction46 case 0x37; FUN_0048c560 is not called from
     // Turtle / RedTurtle / BuzzyBeetle / TurtleShell; confirmed v5.22).
     bool takeWallBump() { const bool b = wallBump_; wallBump_ = false; return b; }
+    // The tile a sliding shell last bounced off (set with the wall bump), for the shell-hits-block rule.
+    int wallTx() const { return wallTx_; }
+    int wallTy() const { return wallTy_; }
     int takeSpikeBurst() { const int b = pendingBurst_; pendingBurst_ = 0; return b; }
 
     Kind kind() const { return kind_; }
@@ -149,6 +152,7 @@ private:
     mutable uint64_t heldTick_ = 0;
     mutable bool heldTickSet_ = false;
     bool wallBump_ = false;
+    int wallTx_ = -1, wallTy_ = -1;
     int bumpQuiet_ = 0;  // ticks left before a wall hit makes the bump sound again (wedged shell)
     int age_ = 0, spikeCountdown_ = 0, pendingBurst_ = 0;
     bool held_ = false;

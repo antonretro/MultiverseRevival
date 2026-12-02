@@ -882,7 +882,7 @@ private:
     // is saved with the new numbers next time. Returns how many entries changed.
     int migrateOurCostumes();
     void setTile(int tx, int ty, uint16_t id);
-    void hitBlock(int tx, int ty);
+    void hitBlock(int tx, int ty, bool byShell = false);  // byShell: a sliding shell's side hit (breaks bricks at any Mario size)
     // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
     bool pressOnOff();  // swaps every 178/179 and 182/183 tile when the switch is idle; false if busy
     void updateOnOff();  // busy timer and the 6062 button landing check

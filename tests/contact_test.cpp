@@ -721,6 +721,38 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             }
         }
 
+        // 21b. A kicked shell hits the block it slides into (Anthony's SMB3 rule; the original only bounces, Turtle.c [C]):
+        // an empty brick breaks even with small Mario, a coin brick gives Mario the coin and turns used, an item brick
+        // pops its item and turns used, a ? block pops its item; plain ground only bounces the shell.
+        {
+            struct Case { uint16_t tile; int content; const char* what; };
+            const Case cases[] = {{1, 0, "empty brick"}, {1, 2001, "coin brick"}, {1, 2002, "item brick"}, {2, 2002, "? block"}, {0, 0, "ground"}};
+            for (const Case& c : cases) {
+                v.newLevel("shell block");
+                put(v, "Enemy", {{"Type", 3002}, {"X", 100.0}, {"Y", 208.0}});
+                const int bx = 15, by = 12;  // the shell's row (feet 208 -> body 192..208)
+                v.editTile(bx, by, c.tile ? c.tile : 0x79);  // 0x79: a ground tile, a plain wall
+                if (c.content) put(v, "Item", {{"Index", by * v.level().widthTiles + bx}, {"Type", c.content}});
+                v.startPlaytest(60, 208);
+                v.setTestInput({}); v.tick();
+                v.testMakeShell(0);
+                const int coins0 = v.coins();
+                const size_t items0 = v.items().size();
+                PlayerInput right;
+                right.right = true;
+                v.setTestInput(right);  // walk into the resting shell: a side touch kicks it toward the block
+                for (int i = 0; i < 4; ++i) v.tick();
+                v.setTestInput({});
+                for (int i = 0; i < 60; ++i) v.tick();
+                const uint16_t after = v.level().tileAt(bx, by);
+                const std::string m = std::string("shell vs block: ") + c.what;
+                if (c.content == 0 && c.tile == 1) CHECK(after == 0, (m + " breaks (small Mario)").c_str());
+                if (c.content == 2001) CHECK(after == 5 && v.coins() == coins0 + 1, (m + ": one coin for Mario, then the used block").c_str());
+                if (c.content == 2002) CHECK(after == 5 && v.items().size() > items0, (m + ": the item pops out, then the used block").c_str());
+                if (c.tile == 0) CHECK(after == 0x79, (m + ": the shell only bounces").c_str());
+            }
+        }
+
         // 13. Carrying (card CarryObject 0x1): Run + touch picks a shell up (FUN_004cc650 [C]); letting go of Run kicks it at 3.3,
         // Up throws it up (vy -8.0), Down puts it down; a held shell knocks out an enemy; with the card off a touch just kicks.
         {

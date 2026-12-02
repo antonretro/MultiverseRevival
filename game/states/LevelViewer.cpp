@@ -701,7 +701,7 @@ void LevelViewer::setTile(int tx, int ty, uint16_t id) {
 
 // Block hit from below. Status: inferred — tile ids (1 brick, 2 "?", 3 hidden, 5 used) from the tile sheet and the
 // level data; contents from the level's Item list (Index = ty * width + tx); multi-coin bricks give up to 10 coins.
-void LevelViewer::hitBlock(int tx, int ty) {
+void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
     hitFlashTx_ = tx; hitFlashTy_ = ty; hitFlashTicks_ = 12;  // hitbox overlay flash (cheap, always recorded)
     const uint16_t id = level_.tileAt(tx, ty);
     if (noteKind(id) != NoteKind::None) { noteHit(tx, ty, -1); return; }  // Note / Music / Marimba block (NoteBlock.h)
@@ -742,7 +742,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
     };
     for (MessageBlock& mb : b3_.messageBlocks)
         if (mb.tileX() == tx && mb.tileY() == ty) {
-            if (!mb.message().empty()) {  // an empty message shows nothing, so it opens (and pauses) nothing
+            if (!mb.message().empty() && !byShell) {  // an empty message shows nothing, so it opens (and pauses) nothing; a shell only bumps it
                 mb.bonkFromBelow();
                 msgJumpHeld_ = true;
             }
@@ -753,7 +753,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
     };
 
     if (const CustomBlockDef* cb = custom_.def(id)) {  // Custom Block 900-907 (CustomBlock.h) [I]
-        if (cb->strength == 1 && player_.big()) {  // Weak Brick: breaks like a brick
+        if (cb->strength == 1 && (player_.big() || byShell)) {  // Weak Brick: breaks like a brick
             setTile(tx, ty, 0);
             playSE("BreakBlock");
             for (int k = 0; k < 4; ++k)
@@ -781,7 +781,12 @@ void LevelViewer::hitBlock(int tx, int ty) {
         spawnItem(hasItem ? type : 2001);
         if (hasItem) blockContents_.erase(content);
     } else if (id == 1) {  // brick
-        if (hasItem && (type == 2001 || type == 2036)) {
+        if (hasItem && (type == 2001 || type == 2036) && byShell) {  // shell: one coin, then the used block (Anthony's SMB3 rule)
+            setTile(tx, ty, spent);
+            bump();
+            spawnItem(type);
+            blockContents_.erase(content);
+        } else if (hasItem && (type == 2001 || type == 2036)) {
             bump();
             spawnItem(type);
             if (++coinBrickHits_[index] >= 10) { setTile(tx, ty, spent); blockContents_.erase(content); }
@@ -790,7 +795,7 @@ void LevelViewer::hitBlock(int tx, int ty) {
             bump();
             spawnItem(type);
             blockContents_.erase(content);
-        } else if (player_.big()) {
+        } else if (player_.big() || byShell) {  // a shell breaks an empty brick whatever Mario's size (ours, SMB3 rule)
             setTile(tx, ty, 0);  // break
             playSE("BreakBlock");  // ControllableObject::vfunction77 (confirmed name and caller)
             for (int k = 0; k < 4; ++k)
@@ -2607,7 +2612,18 @@ void LevelViewer::updateEnemies() {
         if (!e.active() && e.x() > camX_ - T && e.x() < camX_ + screenLayout().worldW + T) e.activate(player_.x());
     for (Enemy& e : enemies_) {
         e.tick(collide, stageGravity_, player_.x());
-        if (e.takeWallBump()) playSE("HitBlock");  // a sliding shell bumps a block / wall: bounce + "HitBlock", nothing breaks (confirmed)
+        // A sliding shell bumps a block / wall: bounce + "HitBlock" (the original's whole rule: v5.22 Turtle::vfunction46 case
+        // 0x37, v7.8 Turtle::vfunction155 / 116 only hit enemies; no shell path breaks or opens a block [C]). Ours, Anthony's
+        // SMB3 rule (2026-12-02): the shell also hits the block it slid into, as a head bump would: a brick with contents
+        // gives them (coins count for Mario) and turns used, an empty brick breaks, ? blocks pop their item, note and
+        // on / off blocks trigger. Plain ground just bounces.
+        if (e.takeWallBump()) {
+            const int tx = e.wallTx(), ty = e.wallTy();
+            const uint16_t id = level_.tileAt(tx, ty);
+            const bool block = id == 1 || id == 2 || id == 0xB0 || id == 152 || noteKind(id) != NoteKind::None || custom_.def(id) != nullptr;
+            if (block && tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles) hitBlock(tx, ty, true);
+            else playSE("HitBlock");
+        }
     }
 
     // Sliding shells knock out every other enemy they touch.
