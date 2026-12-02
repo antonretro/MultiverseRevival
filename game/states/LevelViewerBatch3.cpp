@@ -145,6 +145,10 @@ void LevelViewer::closeDialogue() {
         if (n.isTalking()) n.finishTalk();
     dlgPage_ = 0;
     dlgReveal_ = 0;
+    dlgPages_ = 1;
+    dlgPageChars_ = 1 << 20;  // the next box starts untyped even before the UI lays it out (tests, a box with no frame drawn)
+    dlgWait_ = 0;
+    dlgReleased_ = false;
     swallowJump_ = true;  // the closing press does not make Mario jump
 }
 static constexpr int T = Level::kTileSize;
