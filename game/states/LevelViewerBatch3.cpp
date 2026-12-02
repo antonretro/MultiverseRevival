@@ -704,17 +704,18 @@ void LevelViewer::updateBatch3() {
     for (EnemyGenerator& g : b3_.generators) {
         const int id = g.spawnId();
         Enemy::Kind kind;
-        // GenerateType items (table DAT_008773e0.. [C]): Mushroom / 1UP / Fire Flower / Star come out as Items. 2018 (Yoshi
-        // Egg / other) is not built here [I].
+        // GenerateType items (table DAT_008773e0.. [C]): Mushroom / 1UP / Fire Flower / Star, Mega Mushroom 2018 and Blue Shell
+        // 2021 come out as Items, the kind the block items use (itemKindFor).
         Item::Kind itemKind = Item::Kind::Mushroom;
-        const bool isItem = id >= 2002 && id <= 2005;
+        const bool isItem = (id >= 2002 && id <= 2005) || id == 2018 || id == 2021;
         // 2023: the generator's coin (the original swaps 2001 for 0x7e7 at spawn, vf49 [C]); a loose coin that falls and is
         // picked up by touch (Item::placed) [I: its class was not traced].
         const bool isCoin = id == 2023;
         // Enemies that live in the batch lists, made here the way the level loader makes them (LevelViewerBatch1 / 3).
-        const bool isBatch = id == 3007 || id == 3010 || id == 3011 || id == 3012 || id == 3015 || id == 3022 || id == 3023 || id == 3025;
-        if (isItem) itemKind = id == 2002 ? Item::Kind::Mushroom : id == 2003 ? Item::Kind::OneUp : id == 2004 ? Item::Kind::FireFlower : Item::Kind::Star;
-        else if (!isCoin && !isBatch && !enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }  // not built: 2018, 2021, 3008, 3021, 6020, 8002
+        const bool isBatch = id == 3007 || id == 3010 || id == 3011 || id == 3012 || id == 3015 || id == 3022 || id == 3023 || id == 3025 ||
+                             id == 3008 || id == 3021 || id == 8002 || id == 6020;  // + Bowser, Chain Chomp, Cloud, P-Switch
+        if (isItem) itemKind = itemKindFor(id);
+        else if (!isCoin && !isBatch && !enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }
         const int pos = g.params().position;
         if ((pos == 0 || pos == 3) && g.params().range != 1 && (g.x() < camL - 256 || g.x() > camR + 256)) continue;
         int alive = 0;
@@ -729,6 +730,10 @@ void LevelViewer::updateBatch3() {
                 case 3015: alive = static_cast<int>(b1_.hammerBros.size()); break;
                 case 3022: alive = static_cast<int>(b3_.bobombs.size()); break;
                 case 3023: alive = static_cast<int>(b1_.sledgeBros.size()); break;
+                case 3008: alive = static_cast<int>(b2_.bowsers.size()); break;
+                case 3021: alive = static_cast<int>(b2_.chomps.size()); break;
+                case 8002: alive = static_cast<int>(b1_.clouds.size()); break;
+                case 6020: alive = static_cast<int>(pSwitches_.size()); break;
                 default: alive = static_cast<int>(b1_.dryBones.size()); break;  // 3025
             }
         } else {
@@ -761,6 +766,16 @@ void LevelViewer::updateBatch3() {
                 case 3015: b1_.hammerBros.emplace_back(sx, sy, 3015 + seed); b1_.hammerBros.back().setLevelBottom(stageH); break;
                 case 3022: b3_.bobombs.emplace_back(sx, sy, false); break;
                 case 3023: b1_.sledgeBros.emplace_back(sx, sy, 3023 + seed); b1_.sledgeBros.back().setLevelBottom(stageH); break;
+                case 3008:  // Bowser with the loader's defaults (no fire, no hammers, no power-up, RealType 8)
+                    b2_.bowsers.emplace_back(sx, sy, false, false, false, 8, player_.classicPack(), seed);
+                    b2_.bowsers.back().setLevelBottom(stageH);
+                    break;
+                case 3021:  // a Chain Chomp on its stake (the loader's default ChainedToStake)
+                    b2_.chomps.emplace_back(sx, sy, true, false, 3021 + seed);
+                    b2_.chomps.back().setLevelBottom(stageH);
+                    break;
+                case 8002: b1_.clouds.emplace_back(sx, sy); break;           // Lakitu's Cloud (a vehicle)
+                case 6020: pSwitches_.push_back(PSwitchInfo{sx, sy}); break;  // a P-Switch
                 default: b1_.dryBones.emplace_back(sx, sy); b1_.dryBones.back().setLevelBottom(stageH); break;  // 3025
             }
             continue;

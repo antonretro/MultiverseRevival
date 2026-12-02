@@ -993,6 +993,7 @@ private:
     void bounceEnemies();  // enemies standing on a note block hop (LevelViewerNotes.cpp)      // dir: -1 from below, 0 side, +1 landed on
 public:
     const NoteState& notes() const { return notes_; }
+    const Batch1State& batch1() const { return b1_; }  // read-only, for tests
     const Batch2State& batch2() const { return b2_; }
     const Batch3State& batch3() const { return b3_; }
     const FinalObjectsState& finalObjects() const { return fin_; }
