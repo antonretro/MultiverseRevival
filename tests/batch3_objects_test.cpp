@@ -381,8 +381,8 @@ static void expandedBatch3() {
         CHECK(BowserJr::kDeathVy == -3.0f && BowserJr::kDeathPoints == 5000 && nearf(BowserJr::kDeathVx, 1.0f),
               "BowserJr: death vy -3.0, vx +-1.0, 5000 points");
         BowserJr bj(200, 200);
-        CHECK(bj.hp() == 5000 && bj.stomp() && bj.state() == BowserJr::State::ShellSpin && bj.hp() == 3300 && bj.flash() == 16,
-              "BowserJr: 1st stomp takes 1700 of 5000 HP, enters the shell and flashes");
+        CHECK(bj.hp() == 5000 && bj.stomp() && bj.state() == BowserJr::State::Patrol && bj.hp() == 3300 && bj.flash() == 16,
+              "BowserJr: 1st stomp takes 1700 of 5000 HP and flashes; no shell state (decomp 0x38)");
         CHECK(!bj.stomp() && bj.hp() == 3300, "BowserJr: a stomp during the flash does not count");
         wait(bj, 16);
         CHECK(bj.stomp() && bj.hp() == 1600, "BowserJr: stomp after the flash: 1600 HP left");
@@ -390,6 +390,9 @@ static void expandedBatch3() {
         CHECK(bj.stomp() && bj.defeated() && bj.flipY(), "BowserJr: the 3rd hit defeats him (5000 - 3 x 1700 < 0)");
         for (int i = 0; i < 200 && !bj.gone(); ++i) bj.tick(100.0f, 0.5f, 240.0f);
         CHECK(bj.gone(), "BowserJr: falls out of the level after death");
+        BowserJr runner(50, 200);
+        wait(runner, 30);  // +0.1 a tick to 1.8 (18 ticks, 17.1 px), then 12 x 1.8 = 21.6 px: 38.7 px
+        CHECK(std::fabs(runner.x() - 50.0f - 38.7f) < 0.5f, "BowserJr: walks toward Mario, +0.1 a tick up to 1.8 (vf107 [C])");
         BowserJr fire(0, 0);
         CHECK(!fire.hurt(BowserJr::kFireDamage) && fire.hp() == 3300, "BowserJr: a fireball takes 1700");
         BowserJr walker(100, 200);

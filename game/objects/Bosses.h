@@ -32,11 +32,16 @@ inline bool bossFall(float& y, float& vy, float stageGravity, float levelBottom)
 //                @ 0x005d6080 and returns 0x6a4 (1700), halved when the +0x60 flag is set. The stomp (0x38) calls vf161 too.
 //                3 hits kill (5000 -> 3300 -> 1600 -> -100)                                                       [confirmed]
 //   flash        16 ticks after a hit (vf161 +0x8 = 0x10); during it a stomp bounces Mario but does not count     [confirmed] 0x0057cba0
-//   walk         0.75 px/tick toward Mario [guess]. Decomp: vf46 event 7 cycles a 4-phase hop: vx -1.0 / +1.0 (DAT_00790eb0 /
+//   walk         toward Mario, +0.1 a tick (DAT_0078f89c) up to 1.8 (DAT_007cbbc8 / 7cbbcc) (vf107 l.933-952)              [confirmed]
+//                (#8 parity, 2026-12-02; was 0.75 flat [guess]). The 0.05 slow-down is not ported.
+//   stomp        ignored while in states 0x34 / 0x35 / 0x38 (vf45 l.188-203): no counted stomp during ShellSpin       [C; mapping I]
+//   fireball     0xfa1 aimed at Mario at 1.0 when the 120-tick timer reaches 60 (l.998-1012) and 0xfa3 every 20 ticks
+//                in 20..120 (vf52 l.1076): NOT built yet (needs the projectile's art); the charge below stands in
+//   hop          Decomp: vf46 event 7 cycles a 4-phase hop: vx -1.0 / +1.0 (DAT_00790eb0 /
 //                DAT_00785d2c), vy -3.0 (DAT_007917dc) on phases 0-2 and vy -5.0 (DAT_007b463c) on phase 3, timing not recovered
 //   charge       after 120 walk ticks he charges for 60 ticks at 2.5 px/tick [guess]; the 120 reload is the decomp timer
 //                (0x78, or 0x50 outside classic) at vf36 / vf57 [confirmed value, meaning inferred]
-//   shell        a counted stomp puts him in the shell for 90 ticks [guess]: the decomp stomp (0x38) sets no shell state
+//   shell        a stomp does NOT put him in the shell: the decomp stomp (0x38) sets no shell state [C] (kShellTicks unused now)
 //   death        vy -3.0 (DAT_007917dc) and vx -1.0 / +1.0 away from Mario (DAT_00790eb0 / DAT_00785d2c, sign from the
 //                facing flag +0xc0) [confirmed values, direction convention inferred]; "Kicked", 5000 points [confirmed]
 class BowserJr {
@@ -45,7 +50,7 @@ public:
     // kStompDamage / kFireDamage: both 1700 (the decomp hit amount, see above).
     static constexpr int kHp = 5000, kStompDamage = 1700, kFireDamage = 1700, kFlash = 16, kCycle = 120, kChargeTicks = 60,
                          kShellTicks = 90, kDeathPoints = 5000;
-    static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f, kWalk = 0.75f, kCharge = 2.5f;
+    static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f, kWalkAccel = 0.1f, kWalkMax = 1.8f, kCharge = 2.5f;
     static constexpr float kDeathVy = -3.0f, kDeathVx = 1.0f;  // [confirmed] DAT_007917dc, DAT_00785d2c
 
     BowserJr(float x, float y) : x_(x), y_(y) {}
@@ -61,11 +66,8 @@ public:
 
     // Mario lands on him. Returns true if the stomp counted (not during the flash). Mario bounces either way.
     bool stomp() {
-        if (defeated() || flash_ > 0) return false;
-        if (!hurt(kStompDamage)) {
-            state_ = State::ShellSpin;
-            spinTimer_ = kShellTicks;
-        }
+        if (defeated() || flash_ > 0 || state_ == State::ShellSpin) return false;  // shell states ignore stomps [C]
+        hurt(kStompDamage);  // the decomp stomp (0x38) only takes HP and flashes: no shell state [C] (was: 90 ticks in the shell [guess])
         return true;
     }
 
@@ -98,7 +100,8 @@ public:
             }
             return;
         }
-        x_ += dir * kWalk;
+        walkVx_ = std::clamp(walkVx_ + dir * kWalkAccel, -kWalkMax, kWalkMax);
+        x_ += walkVx_;
         if (++cycle_ >= kCycle) {  // charge [guess]
             state_ = State::ShellSpin;
             spinTimer_ = kChargeTicks;
@@ -112,6 +115,7 @@ private:
     float vx_ = 0;
     float vy_ = 0;
     float lastMarioX_ = 0;
+    float walkVx_ = 0;
     int hp_ = kHp;
     int flash_ = 0;
     int spinTimer_ = 0;
@@ -143,7 +147,8 @@ class BoomBoom {
 public:
     enum class State { Charge, SpikedShell, Defeated };
     static constexpr int kStompStep = 3, kFlash = 16, kShellTicks = 60, kLeapTicks = 90, kStompPoints = 100, kKillPoints = 2000;
-    static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f, kWalk = 1.4f, kLeapVy = -2.0f;
+    // kWalk: phase-0 walk 1.5 (DAT_00790e8c; vf52 l.697-705: 2.0 in phase 1, 2.5 in phase 2) [C, #8 parity; was 1.4 guess].
+    static constexpr float kHalfWidth = 12.0f, kHeight = 24.0f, kWalk = 1.5f, kLeapVy = -2.0f;
     static constexpr float kChargeSpeed = 3.0f, kChargeVy = -6.0f, kGravity = 0.15f, kDeathVy = -3.0f;  // [confirmed]
 
     BoomBoom(float x, float y, bool winged = false) : x_(x), y_(y), baseY_(y), winged_(winged) {}
