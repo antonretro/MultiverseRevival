@@ -114,7 +114,7 @@ void Player::airControl(const PlayerInput& in, bool water) {
     float max = props_.maxSpeedOnAirClassic;
     if (!classicPack_) {
         accel = props_.maxAccelOnAir - std::fabs(vx_) / air_.accelPerSpeed;
-        max = props_.maxSpeedOnAirNormalJump;  // spin jump (state 0x1b) would use MaxSpeedOnAirSpinJump
+        max = spinJump_ ? props_.maxSpeedOnAirSpinJump : props_.maxSpeedOnAirNormalJump;  // spin jump = state 0x1b
         if (mode_ == PhysicsMode::SMW) { max *= air_.smwFactor; accel *= air_.smwFactor; }
         if (!water && in.run) max = (max + props_.maxRunSpeedNonClassic) * air_.runBlend;
     }

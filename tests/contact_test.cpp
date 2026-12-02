@@ -534,6 +534,31 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(!v.flying(), "p-meter: an empty meter gives a plain jump, no flight");
         }
 
+        // 16. Spin jump (card SpinJump 0x2): Up + Jump from the ground -> state 0x1b (vy -4.0, "JumpSpin"), ends on landing; the
+        // card off gives a plain jump.
+        {
+            v.newLevel("spin");
+            v.startPlaytest(60, 208);
+            PlayerInput upJump;
+            upJump.up = upJump.jump = true;
+            v.setTestInput(upJump);
+            v.tick();
+            v.tick();
+            CHECK(v.playerForTests().spinJump(), "spin jump: Up + Jump starts a spin jump (state 0x1b [C])");
+            v.setTestInput({});
+            for (int i = 0; i < 120; ++i) v.tick();
+            CHECK(!v.playerForTests().spinJump() && v.playerForTests().onGround(), "spin jump: it ends when he lands");
+            v.newLevel("spin off");
+            v.levelData()["AbilityFlag"] = 0;
+            v.startPlaytest(60, 208);
+            v.applyAbilities();
+            v.setTestInput(upJump);
+            v.tick();
+            v.tick();
+            v.setTestInput({});
+            CHECK(!v.playerForTests().spinJump(), "spin jump: with the card off Up + Jump is a plain jump");
+        }
+
         // 13. Carrying (card CarryObject 0x1): Run + touch picks a shell up (FUN_004cc650 [C]); letting go of Run kicks it at 3.3,
         // Up throws it up (vy -8.0), Down puts it down; a held shell knocks out an enemy; with the card off a touch just kicks.
         {

@@ -57,6 +57,10 @@ public:
     static constexpr int kSpinTicks = 45;
     static constexpr float kSpinRiseSpeed = -1.5f;
     bool spinning() const { return spinTicks_ > 0; }
+    // Spin jump (card SpinJump 0x2, state 0x1b; LevelViewerAbilities.cpp): while set, air control caps at
+    // MaxSpeedOnAirSpinJump instead of MaxSpeedOnAirNormalJump (FUN_005fe470 reads another field in 0x1b [C]; which one [I]).
+    void setSpinJump(bool on) { spinJump_ = on; }
+    bool spinJump() const { return spinJump_; }
     //   Weird (2026 / 2103): lanky high-jump form. Ground and cloud jumps start at jumpSpeed x 1.25 and airborne
     //         gravity is x 0.78 ("floaty"). Both numbers are [guess]: the original's Weird jump was not decoded (the
     //         WeirdMushroom class only holds the item's frame and sound; ControllableObject's jump table is unread).
@@ -222,6 +226,7 @@ private:
     int headTiles_[kMaxHeadTiles] = {0, 0, 0, 0}, headCount_ = 0, headTy_ = 0;
     int facing_ = 1;
     int pMeter_ = 0;
+    bool spinJump_ = false;
     bool wallJump_ = false, wallSliding_ = false;
     bool highWaterJump_ = true;  // ability card HighJumpOutOfWater
     int wallLock_ = 0, wallLockDir_ = 0;  // ticks left / direction (-1 left, 1 right) steering is blocked after a kick

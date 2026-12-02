@@ -44,7 +44,7 @@ struct Info {
 // 0x18: bit i -> index i). [C]
 inline constexpr Info kAll[] = {
     {CarryObject, "CarryObject", "Carry objects", "You can grab Objects (or Shells)", true},  // shells (LevelViewerAbilities.cpp)
-    {SpinJump, "SpinJump", "Spin jump", "You can spin jump by pressing UP + JUMP button", false},
+    {SpinJump, "SpinJump", "Spin jump", "You can spin jump by pressing UP + JUMP button", true},  // LevelViewer tick (jump start)
     {AutoAccel, "AutoAccel", "Always run", "Mario runs faster without pressing the accelerator button", true},
     {AutoWalk, "AutoWalk", "Auto run", "Auto Run", true},
     {HighJumpOutOfWater, "HighJumpOutOfWater", "High jump out of water",

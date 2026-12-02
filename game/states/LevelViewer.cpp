@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include "engine/assets/GroundAutoTile.h"
+#include "engine/assets/AbilityFlag.h"
 #include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
@@ -537,6 +538,7 @@ void LevelViewer::respawn() {
     dropCarry();
     kickPoseTicks_ = carryCooldown_ = 0;
     player_.setPMeter(0);
+    player_.setSpinJump(false);
     flying_ = false;
     resetRoadmap();
     // Restore the level as loaded: used blocks, broken bricks and collected items come back.
@@ -2922,10 +2924,21 @@ void LevelViewer::tick() {
         }
         // Jump sounds (ControllableObject::vfunction54, the jump state: "JumpBig" / "JumpSmall" by size, "SwimJump"
         // for a stroke; names and caller confirmed, the size test inferred).
+        if (player_.spinJump() && player_.onGround()) player_.setSpinJump(false);  // a spin jump ends on landing
         if (player_.swimming() || player_.inWater()) {
+            player_.setSpinJump(false);
             if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");
         } else if (wasOnGround && !player_.onGround() && player_.vy() < 0) {
-            playSE(player_.big() ? "JumpBig" : "JumpSmall");
+            // Spin jump (card SpinJump 0x2): Up held as the jump starts, hands empty (ControllableObject.c:7583, vfunction30(2)
+            // and +0xd8 == 0 [C]) -> state 0x1b: vy -4.0 (DAT_007917e0) and "JumpSpin" (l.3773) [C]. That it starts from the
+            // ground jump like this is [I] (the caller is reached through a vtable slot).
+            if (hasAbility(ability::SpinJump) && input_.up && input_.jump && heldEnemy_ < 0 && form_ != powerup::Form::Propeller) {
+                player_.setSpinJump(true);
+                player_.push(player_.vx(), -4.0f);
+                playSE("JumpSpin");
+            } else {
+                playSE(player_.big() ? "JumpBig" : "JumpSmall");
+            }
         }
         prevJumpHeld_ = input_.jump;
         if (updateCustomBlocks()) return;  // a Custom Block that kills / hurts on touch (LevelViewerBatch2.cpp)
@@ -3051,6 +3064,8 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
         return pick("CarryIdle", "Idle");
     }
     if (kickPoseTicks_ > 0 && look.animation("Kick")) return "Kick";
+    // Spin jump (state 0x1b): the style's "SpinJump" (anim picker _global.c:252923 [C]); a sheet without it keeps the jump frames.
+    if (player_.spinJump() && !player_.onGround() && look.animation("SpinJump")) return "SpinJump";
     // Swimming (Demo Mario frame function, states 0x15 / 0x16): sinking (vy > 0) "SwimIdle", rising / stroking "Swim" [C]. Before,
     // Mario showed his jump / fall frames under water.
     if (player_.swimming() && !player_.onGround() && look.animation("Swim"))
