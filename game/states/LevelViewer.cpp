@@ -974,7 +974,9 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
 // Goombas/Koopas and pop; they vanish off-screen.
 void LevelViewer::updateFireballs(bool runPressed) {
     if (throwTicks_ > 0) --throwTicks_;
-    if (form_ == powerup::Form::Fire && runPressed && fireballs_.size() < 2 && dyingTicks_ == 0) {
+    // Not on Yoshi: Mario's attack gate FUN_005d5170 is off in state 0x37 with vehicle kind 0x37 (Yoshi), so Run is the
+    // tongue (Demo 2.1 [C]).
+    if (form_ == powerup::Form::Fire && runPressed && fireballs_.size() < 2 && dyingTicks_ == 0 && !yoshiMounted()) {
         const float dir = static_cast<float>(player_.facing());
         fireballs_.emplace_back(player_.x() + dir * 8.0f, player_.y() - player_.height() * 0.6f, player_.facing());
         stats::bump(stats::Fireballs);
@@ -2955,6 +2957,8 @@ void LevelViewer::tick() {
         if (updateSpeech()) return;
         if (costume_ >= 0) player_.setCostume(costumeStand_, costumeCrouch_, costumeWidth_);  // every costume change clears it below
         else if (!roadmapCharacter_) player_.setCostume(0, 0);
+        if (yoshiMounted()) player_.setRide(YoshiVehicle::kRideHeight, YoshiVehicle::kRideCrouch, YoshiVehicle::kRideWidth);  // Yoshi + rider body [C]
+        else if (player_.riding()) player_.setRide(0, 0, 0);
         const bool wasOnGround = player_.onGround();
         const float prevVy = player_.vy();
         // Frozen by an ice ball: no control, the body still falls (inferred).
@@ -3107,6 +3111,13 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (dashTicks_ > 0 && form_ == powerup::Form::Shell) return "ShellSlide";
     if (dashTicks_ > 0 && form_ == powerup::Form::Penguin) return "PenguinSlide";
     if (player_.spinning() && form_ == powerup::Form::Propeller) return "PropellerJump";
+    // On Yoshi (Mario state 0x37): the sheet's "Ride", "RideCommand" while Yoshi's tongue / spit pose runs (MarioSmall /
+    // MarioBig .sprite have both [C names]; which pose when is [I]).
+    if (yoshiMounted()) {
+        const YoshiVehicle& yv = b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)];
+        if (yv.attackPose() && look.animation("RideCommand")) return "RideCommand";
+        if (look.animation("Ride")) return "Ride";
+    }
     if (b1_.vine >= 0) {
         // Climb frames (v5.22 animation picker, _global.c:253070-253120 [C]): state 0x22 (holding still) -> "ClimbIdle", or
         // "ClimbBackIdle" when the back view is on; 0x23 (moving) -> "Climb" (5 ticks a frame) or "ClimbBack". The back view is
@@ -3220,7 +3231,9 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     // A jump longer than kSnapPx in one tick (warp, pipe exit, door, respawn) snaps instead of sliding (Interp.h).
     if (std::fabs(player_.x() - prevPX_) > kSnapPx || std::fabs(player_.y() - prevPY_) > kSnapPx) alpha = 1.0;
     const double px = prevPX_ + (player_.x() - prevPX_) * alpha;
-    const double py = prevPY_ + (player_.y() - prevPY_) * alpha;
+    double py = prevPY_ + (player_.y() - prevPY_) * alpha;
+    // On Yoshi: drawn on his back, 13 px above the feet (8 crouching or with the tongue out) (FUN_00506a40 [C]).
+    if (yoshiMounted()) py -= b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)].riderLift(player_.crouching());
     const bool flip = facingLeft;
     const float ox = flip ? f.w - f.ox : f.ox;
     SDL_Rect src{f.x, f.y, f.w, f.h};

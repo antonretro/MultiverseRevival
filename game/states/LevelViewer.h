@@ -249,6 +249,9 @@ public:
     int heldEnemy() const { return heldEnemy_; }
     bool holding() const { return heldEnemy_ >= 0 || heldBobomb_ >= 0 || heldPow_ >= 0 || heldPSwitch_ >= 0; }  // a shell, a lit Bob-omb, a POW or a P-Switch
     const std::vector<PSwitchInfo>& pSwitches() const { return pSwitches_; }
+    bool yoshiMounted() const {  // Mario rides a Yoshi (Mario state 0x37)
+        return b3_.yoshiRider >= 0 && b3_.yoshiRider < static_cast<int>(b3_.yoshis.size()) && b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)].mounted();
+    }
     int heldBobomb() const { return heldBobomb_; }
     bool canCarry() const;
     int cameraMode() const { return cameraMode_; }

@@ -273,70 +273,88 @@ static void expandedBatch3() {
           "NPC: the picture NPC (6052) never flips with Mario");
 
     // 8001 / 8005 / 8006 / 8007 Yoshi, 8004 Shoe, 8003 Clown Car, 9001/9002 Helmets
-    YoshiVehicle redYoshi(100, 200, YoshiVehicle::Color::Red);
-    YoshiVehicle blueYoshi(100, 200, YoshiVehicle::Color::Blue);
-    blueYoshi.setMouthItem(3002);
-    CHECK(redYoshi.spitsTripleFire() && blueYoshi.canFly(), "Yoshi: Red spits triple fire, Blue flies with shell in mouth");
-    // Yoshi mount / dismount (Mario lands from above; mount trigger is a guess, see Vehicles.h)
+    // Yoshi (Demo 2.1 rules, Vehicles.h). Mount: falling, feet in the upper half of his 16 x 16 box, x inside it [C].
     YoshiVehicle gy(100, 200);
-    CHECK(gy.canMount(100, 185, 2.0f) && !gy.canMount(100, 185, -1.0f) && !gy.canMount(100, 150, 2.0f) && !gy.canMount(140, 185, 2.0f),
-          "Yoshi: mounts only when Mario falls onto his back");
+    CHECK(gy.canMount(100, 190, 2.0f) && !gy.canMount(100, 190, -1.0f) && !gy.canMount(100, 196, 2.0f) && !gy.canMount(100, 182, 2.0f) &&
+              !gy.canMount(109, 190, 2.0f),
+          "Yoshi: mounts when Mario falls with his feet in the upper half of the box (FUN_00563290)");
     gy.mount();
     gy.syncRider(120, 190, -1);
-    CHECK(gy.mounted() && nearf(gy.x(), 120) && nearf(gy.y(), 190) && gy.facing() == -1, "Yoshi: mounted Yoshi follows Mario's feet");
+    CHECK(gy.mounted() && nearf(gy.x(), 119) && nearf(gy.y(), 190) && gy.facing() == -1, "Yoshi: rider sits 1 px toward his back (FUN_00506a40)");
+    CHECK(nearf(gy.riderLift(false), 13.0f) && nearf(gy.riderLift(true), 8.0f), "Yoshi: rider drawn 13 px up, 8 crouching");
+    CHECK(nearf(YoshiVehicle::kRideHeight, 28.0f) && nearf(YoshiVehicle::kRideCrouch, 24.0f) && nearf(YoshiVehicle::kRideWidth, 12.0f),
+          "Yoshi: Yoshi + rider body is 12 x 28, 24 crouched (FUN_0050bbd0)");
     gy.dismount();
-    CHECK(!gy.mounted() && !gy.canMount(120, 175, 2.0f), "Yoshi: dismount frees him and blocks an instant re-mount");
+    CHECK(!gy.mounted() && !gy.canMount(gy.x(), gy.y() - 12, 2.0f), "Yoshi: Up + Jump frees him; no instant re-mount");
     for (int i = 0; i < 31; ++i) gy.tick(0.0f, 1000.0f);
-    CHECK(gy.canMount(gy.x(), gy.y() - 15, 2.0f), "Yoshi: can be mounted again after the cooldown");
-    // Hurt while mounted: knocked with the confirmed msg 0x37 numbers, then runs off and is gone
+    CHECK(gy.canMount(gy.x(), gy.y() - 12, 2.0f), "Yoshi: can be ridden again");
+    // Hit while riding: Yoshi runs off (state 4, at least 1 px a tick) and stays catchable (FUN_00506c70)
     YoshiVehicle hy(100, 200);
     hy.mount();
-    hy.scareAway(true);
-    CHECK(!hy.mounted() && hy.runaway() && nearf(hy.vx(), -3.0f) && nearf(hy.vy(), -2.0f), "Yoshi: scared away with x-speed 3, y-speed -2 (confirmed Knocked numbers)");
-    CHECK(!hy.canMount(hy.x(), hy.y() - 15, 2.0f), "Yoshi: a scared Yoshi cannot be mounted");
-    for (int i = 0; i < 200; ++i) hy.tick(0.0f, 1000.0f);
-    CHECK(hy.gone(), "Yoshi: scared Yoshi is gone after running away");
+    hy.syncRider(100, 200, -1);
+    hy.hurtRunOff();
+    for (int i = 0; i < 40; ++i) hy.tick(0.0f, 200.0f);
+    CHECK(!hy.mounted() && hy.runaway() && nearf(hy.vx(), -1.0f) && hy.x() < 70.0f && !hy.gone(), "Yoshi: a hit sends him running off, not gone");
+    CHECK(hy.canMount(hy.x(), hy.y() - 12, 2.0f), "Yoshi: a running Yoshi can be caught and ridden again");
+    YoshiVehicle ky(100, 200);
+    ky.knock(true);
+    CHECK(nearf(ky.vx(), -3.0f) && nearf(ky.vy(), -2.0f), "Yoshi: knocked with x-speed 3, y-speed -2 (msg 0x37)");
     // Ground: lands on a solid tile row
     YoshiVehicle fy(40, 100);
     for (int i = 0; i < 200; ++i) fy.tick(0.15f, 1000.0f, [](int, int ty) { return ty >= 13; });
     CHECK(nearf(fy.y(), 208.0f), "Yoshi: falls onto solid ground");
-    // Tongue: +4 per tick out, -4 per tick back, max 48
+    // Tongue (FUN_004532f0): +4 a tick for 8 ticks (32), holds to 12, -4 from 13, gone at 21
     YoshiVehicle ty(100, 200);
+    CHECK(ty.startTongue() && !ty.startTongue(), "Yoshi tongue: one at a time");
+    CHECK(nearf(ty.tongueTipX(), 119.0f) && nearf(ty.tongueTipY(), 190.0f), "Yoshi tongue: starts at x + 19, y - 10");
+    ty.tick(0.0f, 1000.0f);
+    CHECK(ty.tongueOut() && nearf(ty.tongueLength(), 4.0f), "Yoshi tongue: +4 per tick");
+    for (int i = 0; i < 12; ++i) ty.tick(0.0f, 1000.0f);
+    CHECK(nearf(ty.tongueLength(), 32.0f), "Yoshi tongue: 32 px at most, held to tick 12");
+    ty.tick(0.0f, 1000.0f);
+    CHECK(nearf(ty.tongueLength(), 28.0f), "Yoshi tongue: -4 per tick from tick 13");
+    for (int i = 0; i < 8; ++i) ty.tick(0.0f, 1000.0f);
+    CHECK(!ty.tongueOut() && nearf(ty.tongueLength(), 0.0f), "Yoshi tongue: gone at tick 21");
+    // A Koopa stays in the mouth (362 ticks); a Goomba is swallowed at once (20-tick cooldown)
     ty.startTongue();
     ty.tick(0.0f, 1000.0f);
-    CHECK(ty.tongueOut() && nearf(ty.tongueLength(), 4.0f), "Yoshi tongue: extends +4 per tick (confirmed)");
-    for (int i = 0; i < 11; ++i) ty.tick(0.0f, 1000.0f);
-    CHECK(nearf(ty.tongueLength(), 48.0f) && !ty.tongueExtending(), "Yoshi tongue: stops at 48 and turns back");
-    ty.tick(0.0f, 1000.0f);
-    CHECK(nearf(ty.tongueLength(), 44.0f), "Yoshi tongue: retracts -4 per tick (confirmed)");
-    for (int i = 0; i < 11; ++i) ty.tick(0.0f, 1000.0f);
-    CHECK(!ty.tongueOut() && nearf(ty.tongueLength(), 0.0f), "Yoshi tongue: fully back in");
-    ty.startTongue();
-    ty.tick(0.0f, 1000.0f); ty.tick(0.0f, 1000.0f);
-    ty.eat(3002);
-    ty.tick(0.0f, 1000.0f);
-    CHECK(ty.hasMouthItem() && !ty.tongueExtending() && nearf(ty.tongueLength(), 4.0f), "Yoshi tongue: eating something pulls it back with the food in the mouth");
-    for (int i = 0; i < 5; ++i) ty.tick(0.0f, 1000.0f);
-    ty.startTongue();
-    CHECK(!ty.tongueOut(), "Yoshi tongue: no new tongue while the mouth is full");
-    CHECK(ty.spit() == 3002 && !ty.hasMouthItem(), "Yoshi: spit empties the mouth");
-    // Colour abilities
-    YoshiVehicle yy(100, 200, YoshiVehicle::Color::Yellow);
-    YoshiVehicle gn(100, 200, YoshiVehicle::Color::Green);
-    yy.mount(); gn.mount();
-    yy.startPound(); gn.startPound();
-    CHECK(yy.pounding() && !gn.pounding() && !yy.landQuake(false) && yy.landQuake(true) && !yy.pounding(),
-          "Yoshi Yellow: ground-pound quake on landing, Green has none");
-    YoshiVehicle by(100, 200, YoshiVehicle::Color::Blue);
-    CHECK(!by.flightTick(true, false), "Yoshi Blue: no flight without a shell");
-    by.eat(3002);
-    CHECK(by.flightTick(true, false) && !by.flightTick(false, false) && !by.flightTick(true, true), "Yoshi Blue: flies in the air with a shell while Jump is held");
-    int lifts = 0;
-    for (int i = 0; i < 400; ++i) lifts += by.flightTick(true, false);
-    CHECK(lifts == YoshiVehicle::kFlightMax, "Yoshi Blue: flight time is limited");
-    YoshiVehicle ry(100, 200, YoshiVehicle::Color::Red);
-    YoshiVehicle gy2(100, 200, YoshiVehicle::Color::Green);
-    CHECK(ry.spitsTripleFire() && !gy2.spitsTripleFire() && !ry.canFly(), "Yoshi Red: triple fire only for Red");
+    ty.catchWithTongue(3002, 1, true);
+    for (int i = 0; i < 25; ++i) ty.tick(0.0f, 1000.0f);
+    CHECK(ty.hasMouthItem() && ty.mouthItem() == 3002 && ty.mouthKind() == 1 && ty.mouthTimer() > 300, "Yoshi: a caught Koopa stays in the mouth");
+    CHECK(!ty.startTongue(), "Yoshi tongue: no tongue with a full mouth (Run spits)");
+    CHECK(ty.spit() == 3002 && !ty.hasMouthItem() && ty.attackPose(), "Yoshi: spit empties the mouth");
+    YoshiVehicle sy(100, 200);
+    sy.startTongue();
+    sy.tick(0.0f, 1000.0f);
+    sy.catchWithTongue(3001, 0, false);
+    for (int i = 0; i < 25; ++i) sy.tick(0.0f, 1000.0f);
+    CHECK(!sy.hasMouthItem() && sy.takeSwallow() && !sy.startTongue(), "Yoshi: a Goomba is swallowed at once, then a short cooldown");
+    for (int i = 0; i < 20; ++i) sy.tick(0.0f, 1000.0f);
+    CHECK(sy.startTongue(), "Yoshi: the tongue is back after the 20-tick swallow cooldown");
+    YoshiVehicle ay(100, 200);
+    ay.setMouthItem(3002, 1);
+    for (int i = 0; i < YoshiVehicle::kMouthTicks; ++i) ay.tick(0.0f, 1000.0f);
+    CHECK(!ay.hasMouthItem() && ay.takeSwallow(), "Yoshi: a held enemy is swallowed after 362 ticks");
+    // Colours (type id tests, Demo FUN_005091f0 / FUN_00509e10 / FUN_00505bf0)
+    YoshiVehicle ry(100, 200, YoshiVehicle::Color::Red), gn(100, 200, YoshiVehicle::Color::Green);
+    YoshiVehicle yy(100, 200, YoshiVehicle::Color::Yellow), by(100, 200, YoshiVehicle::Color::Blue);
+    CHECK(ry.spitsFire(3002) && !gn.spitsFire(3002) && gn.spitsFire(0xbbf), "Yoshi Red: enemies come out as fire; any colour spits a Podoboo as fire");
+    CHECK(YoshiVehicle::fireCount(true) == 3 && YoshiVehicle::fireCount(false) == 1, "Yoshi Red: three fireballs for a Fire Mario rider");
+    CHECK(!yy.shocksOnLanding(), "Yoshi Yellow: no shock waves with an empty mouth");
+    yy.setMouthItem(3002, 1);
+    gn.setMouthItem(3002, 1);
+    CHECK(yy.shocksOnLanding() && !gn.shocksOnLanding(), "Yoshi Yellow: landing with an enemy in the mouth shakes the ground");
+    CHECK(!by.canFlutter(), "Yoshi Blue: no flutter with an empty mouth");
+    by.setMouthItem(3002, 1);
+    const float fv = by.startFlutter(2.0f);
+    CHECK(by.canFlutter() && by.fluttering() && nearf(fv, -1.5f), "Yoshi Blue: a jump with an enemy flutters (vy +1.5, clamped to -1.5)");
+    float v1 = fv;
+    for (int i = 0; i < 12; ++i) v1 = by.flutterStep(false);
+    CHECK(nearf(v1, -1.5f + 12 * 0.1f, 0.02f) && by.flutterRestartable(), "Yoshi Blue: 0.1 a tick for the first 12 ticks");
+    for (int i = 0; i < 40; ++i) v1 = by.flutterStep(false);
+    CHECK(nearf(v1, 2.0f), "Yoshi Blue: then 0.25 a tick up to a 2.0 fall");
+    by.flutterStep(true);
+    CHECK(!by.fluttering(), "Yoshi Blue: landing ends the flutter");
 
     GoombaShoe shoe(100, 200);
     shoe.mount();
