@@ -140,6 +140,10 @@ bool LevelViewer::climbVine() {
         for (size_t i = 0; i < b.vines.size(); ++i)
             if (b.vines[i].touches(px - player_.halfWidth(), py - ph, px + player_.halfWidth(), py)) {
                 b.vine = static_cast<int>(i);
+                // Facing is set once, on the grab: toward the vine (state 0x22 entry, ControllableObject.c:3881-3889 [C]: +0xc0 =
+                // "left" when the vine is at or left of him), and Left / Right do not turn him while he climbs [C: no other write].
+                // The x snap onto the vine's centre line is ours (the decomp writes no x on the grab) [I].
+                player_.setFacing(b.vines[i].x() <= px ? -1 : 1);
                 player_.spawn(b.vines[i].x(), py);
                 prevJumpHeld_ = input_.jump;
                 return true;
@@ -159,6 +163,8 @@ bool LevelViewer::climbVine() {
     }
     const float dy = static_cast<float>((input_.down ? 1 : 0) - (input_.up ? 1 : 0));
     float ny = py + dy * VineLadder::kClimbSpeed;
+    // Top: feet stop at the vine's top so he can step or hop onto a platform there (ours; the original's top-of-vine rule
+    // was not found in the decomp, so this stays as it was).
     ny = std::max(ny, v.top());
     if (ny > v.y()) {  // slid off the bottom
         b.vine = -1;

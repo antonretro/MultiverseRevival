@@ -103,6 +103,7 @@ public:
     bool slippery() const { return slippery_; }
     static constexpr float kIceGrip = 0.2f;  // x0.2 surface friction on tile 0x78 (Player.cpp walk note) [C]
     int facing() const { return facing_; }
+    void setFacing(int dir) { if (dir != 0) facing_ = dir > 0 ? 1 : -1; }  // vine grab turns him toward the vine
     bool skidding() const { return skidding_; }
     bool inWater() const { return inWater_; }
     bool swimming() const { return swimming_; }
