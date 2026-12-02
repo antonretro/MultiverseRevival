@@ -450,6 +450,10 @@ void LevelViewer::spawnBatch3() {
                     g.animBase = num(o, "AnimationBase", 0);
                     g.wTiles = std::max(1, num(o, "Width", 1));
                     g.hTiles = std::max(1, num(o, "Height", 1));
+                    if (type == 6053) {  // CameraBoundary [C keys]: Direction 0 Right / 1 Left / 2 Bottom, UnlockCondition 0 any / 1 all / 2 touch
+                        g.camDir = std::clamp(num(o, "Direction", 0), 0, 2);
+                        g.unlockCond = std::clamp(num(o, "UnlockCondition", 0), 0, 2);
+                    }
                     if (type == 6065) {  // Demo 2.1 Crate [C] (factory case 0x17b1, box FUN_00503f80): Width x Height tiles,
                         // default 3 x 3; X is the box's centre, Y its bottom. Kept here as the top-left corner.
                         g.wTiles = std::max(1, num(o, "Width", 3));
