@@ -1360,10 +1360,12 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     constexpr int kPitch = 36;
     const int rowX = W / 2 - (3 * kPitch) / 2;
     for (int i = 0; i < 4; ++i) {
-        const SpriteSheet& sh = heads_[i].frames.empty() ? character_ : heads_[i];
-        SDL_Texture* t = sh.frames.empty() ? nullptr : tex.get(sh.image);
+        const bool own = headTex_ && !styleHeads_[i].frames.empty();  // the playing style's own sheet (NSMBU's Mario...)
+        const SpriteSheet& sh = own ? styleHeads_[i] : heads_[i].frames.empty() ? character_ : heads_[i];
+        TextureCache& headCache = own ? *headTex_ : tex;
+        SDL_Texture* t = sh.frames.empty() ? nullptr : headCache.get(sh.image);
         if (t) SDL_SetTextureAlphaMod(t, i == selected_ ? 255 : 110);
-        drawSprite(r, tex, sh, 0, rowX + i * kPitch, rowY, hd_);
+        drawSprite(r, headCache, sh, 0, rowX + i * kPitch, rowY, hd_);
         if (t) SDL_SetTextureAlphaMod(t, 255);
     }
     {  // the red arrow (a 7 x 4 pixel triangle) over the chosen hero

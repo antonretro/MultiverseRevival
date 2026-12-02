@@ -267,6 +267,9 @@ public:
     std::string currentFile() const;     // path of the open level ("" for a new, unsaved one)
     void setCurrentFile(size_t index);   // the open level now is this list entry (after "Save as")
     TextureCache* textures() { return textures_.get(); }
+    // The small-hero sheet of any character as this level's style draws it (the sheet in the style's own folder when it has one, else the
+    // shared one; Peach wears Mario's): for the stage intro's character row (ours).
+    SpriteSheet characterHead(const std::string& who) { return loadCharacterSheet("MarioSmall", who); }
     // Whether the open theme's tile sheet draws something for tile `id` (the editor's palette hides the rest).
     bool tileHasArt(int id) { return !textures_ || theme_.tileImage.empty() || textures_->tileHasArt(theme_.tileImage, id); }  // unknown (no style loaded yet) = show it
     // Objects. Positions are world pixels; map objects snap to tiles, the rest to the tile centre with feet on its bottom.
@@ -444,7 +447,7 @@ private:
     int enemySpriteVersion_ = 2;            // ThemeSettings "EnemySpriteVersion" (frame layout of Enemy.sprite)
     void loadPlayerSprites();
     void warmFormSheet();
-    SpriteSheet loadCharacterSheet(const char* marioSheet);  // the character's sheet of that Mario sheet name
+    SpriteSheet loadCharacterSheet(const char* marioSheet, const std::string& who = std::string());  // the character's sheet of that Mario sheet name (who: default the current character)
     std::unique_ptr<TextureCache> textures_;
     std::function<SDL_Texture*()> paletteSheetSource_;
     std::unique_ptr<TextureCache> paletteTex_;  // fallback palette sheet (no editor)
