@@ -535,7 +535,9 @@ bool LevelViewer::drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy) {
     SDL_Rect src{0, 0, im.width, im.height};
     if (ce.frozen()) SDL_SetTextureColorMod(tex, 150, 200, 255);
     if (ce.flashing()) SDL_SetTextureAlphaMod(tex, 110);
-    drawTextureEx(renderer_, tex, &src, dst, ce.rotation(), (ce.flipX() ? SDL_FLIP_HORIZONTAL : 0) | (ce.flipY() ? SDL_FLIP_VERTICAL : 0));
+    // The placed flip (FlipH / FlipV): the picture fills the box, so mirroring it in place keeps the box.
+    drawTextureEx(renderer_, tex, &src, dst, ce.rotation(),
+                  (ce.flipX() != ce.artFlipH() ? SDL_FLIP_HORIZONTAL : 0) | (ce.flipY() != ce.artFlipV() ? SDL_FLIP_VERTICAL : 0));
     if (ce.frozen()) SDL_SetTextureColorMod(tex, 255, 255, 255);
     if (ce.flashing()) SDL_SetTextureAlphaMod(tex, 255);
     return true;

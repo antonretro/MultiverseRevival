@@ -178,6 +178,7 @@ void LevelViewer::spawnBatch3() {
                         if (stage_ != 0) texList(mainStage_.raw);
                     }
                     b3_.customEnemies.emplace_back(x, y, resolveCustomEnemy(o, customTemplates), b3_.customTemplates);
+                    b3_.customEnemies.back().setArtFlip(o.value("FlipH", false), o.value("FlipV", false));
                     break;
                 }
                 default: break;

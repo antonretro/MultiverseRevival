@@ -444,7 +444,13 @@ void LevelViewer::spawnAllObjects() {
                 const float walk = costume::headHeight(es->sheet, "Walk", styleSpriteDirs_);
                 if (walk > 14.0f && walk <= 32.0f) enemies_.back().setWalkHeight(walk);
             }
-            if(auto es=level_.raw.find("Enemy");es!=level_.raw.end()&&es->is_array())for(const auto& raw:*es)if(raw.is_object()&&raw.value("Type",0)==o.type&&raw.value("X",0.0)==o.x&&raw.value("Y",0.0)==o.y&&raw.value("MVRFrozen",false))enemies_.back().freeze(raw.value("MVRFreezeTicks",600));
+            if (auto es = level_.raw.find("Enemy"); es != level_.raw.end() && es->is_array())
+                for (const auto& raw : *es) {
+                    if (!raw.is_object() || raw.value("Type", 0) != o.type || raw.value("X", 0.0) != o.x || raw.value("Y", 0.0) != o.y) continue;
+                    if (raw.value("MVRFrozen", false)) enemies_.back().freeze(raw.value("MVRFreezeTicks", 600));
+                    enemies_.back().setArtFlip(raw.value("FlipH", false), raw.value("FlipV", false));
+                    break;
+                }
             enemies_.back().setLevelBottom(static_cast<float>(level_.heightTiles * T));
         }
     }
@@ -2445,10 +2451,13 @@ void LevelViewer::drawEnemies(int cx, int cy, bool behindScenery) {
         if (useSheet == sheet) fi = e.frame(e.animTick(tick_));
         if (fi < 0 || fi >= static_cast<int>(useSheet->frames.size())) continue;
         const SpriteFrame& f = useSheet->frames[fi];
-        const bool fx = e.flipX(), fy = e.flipY();
+        // The placed flip mirrors the picture: left/right around X, upside down around the box's middle (the box stays).
+        const bool fx = e.flipX() != e.artFlipH(), fy = e.flipY() != e.artFlipV();
         const float ox = fx ? f.w - f.ox : f.ox;
         SDL_Rect src{f.x, f.y, f.w, f.h};
-        const WorldDst dst = worldDst(e.x() - ox, e.y() - f.oy, f.w, f.h, cx, cy);
+        float top = e.y() - f.oy;
+        if (e.artFlipV()) top = 2.0f * (e.y() - e.height() * 0.5f) - (top + f.h);
+        const WorldDst dst = worldDst(e.x() - ox, top, f.w, f.h, cx, cy);
         if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
         const int flip = (fx ? SDL_FLIP_HORIZONTAL : 0) | (fy ? SDL_FLIP_VERTICAL : 0);
         if (e.frozen()) SDL_SetTextureColorMod(useTex, 150, 205, 255);  // frozen: pale blue (ours)

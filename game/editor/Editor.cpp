@@ -1453,6 +1453,13 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     const int type = o.value("Type", 0);
     std::vector<Field> f;
     auto add = [&](Field x) { if (x.label.empty()) x.label = x.key; f.push_back(std::move(x)); };
+    // Flip (Anthony: "a setting to flip enemies upside down... in the properties"): every enemy (custom ones too), Pixel
+    // Art, Animated Pixel Art and the Pixel Art Wall. The original's own keys (PixelArt reads FlipH / FlipV, decomp [C]).
+    const bool flips = (type >= 3000 && type < 4000) || type == 6040 || type == 6044 || type == 6063;
+    if (flips) {
+        add({"FlipV", "Flip upside down", Field::Bool});
+        add({"FlipH", "Flip left/right", Field::Bool});
+    }
     if (type == 1001 || type == 1009 || type == 1010) {
         add({"Length", "", Field::Int, {}, {}, 1, 1, 64});
         add({"Direction", "", Field::Enum, kPipeDirs, kPipeDirValues});

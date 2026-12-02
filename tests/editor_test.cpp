@@ -840,6 +840,30 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         click(ed, sx(gx), sy(gy - 4), SDL_BUTTON_RIGHT);
         CHECK(press("ctx:props") && ed.dockLayout().visible(dock::Panel::Properties) && ed.findButton("prop:cat:Object", x, y),
               "Menu > Properties shows the enemy's settings");
+        {  // Flip upside down / left-right (Anthony): the row toggles the level's FlipV, the enemy draws flipped, its box stays
+            auto placed = [&]() -> const nlohmann::json* {
+                for (const auto& o : viewer.levelData()["Enemy"])
+                    if (o.value("Type", 0) == 3001 && o.value("X", 0.0) == gx && o.value("Y", 0.0) == gy) return &o;
+                return nullptr;
+            };
+            auto live = [&]() -> const Enemy* {
+                for (const Enemy& e : viewer.enemies())
+                    if (e.type() == 3001 && std::abs(e.x() - gx) < 1 && std::abs(e.y() - gy) < 1) return &e;
+                return nullptr;
+            };
+            const float h0 = live() ? live()->height() : -1;
+            ed.renderUi();
+            const bool row = ed.findButton("prop:FlipV", x, y) && ed.findButton("prop:FlipH", x, y);
+            press("prop:FlipV");
+            viewer.objectsChanged();
+            const nlohmann::json* o = placed();
+            const Enemy* e = live();
+            CHECK(row && o && o->value("FlipV", false) && e && e->artFlipV() && !e->artFlipH() && e->height() == h0,
+                  "An enemy's Flip upside down: saved as FlipV, drawn flipped, same box");
+            press("prop:FlipV");
+            viewer.objectsChanged();
+            CHECK(placed() && !placed()->value("FlipV", false) && live() && !live()->artFlipV(), "...and off again");
+        }
         ed.selectNone();
         CHECK(ed.findButton("rtab:5", x, y) || ed.findButton("rtab:4", x, y), "The ribbon lists the palette tabs");
         // Stage size from Home, the TEST flag (right-click clears it), zoom in from an off-step zoom.
