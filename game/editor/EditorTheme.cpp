@@ -668,10 +668,10 @@ void Editor::drawThemeMenu() {
     };
     // Snap to whole real pixels so nearest-neighbour pictures stay sharp.
     auto snap = [&](float v) { return std::floor(v * sc + 0.5f) / sc; };
-    auto picture = [&](SDL_Texture* tex, SDL_FRect rc) {
+    auto picture = [&](SDL_Texture* tex, SDL_FRect rc, bool smooth = false) {
         rc = {snap(rc.x), snap(rc.y), rc.w, rc.h};
         if (!tex) { loading(rc); return; }
-        SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);
+        SDL_SetTextureScaleMode(tex, smooth ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);  // an HD style's preview is smooth (hd-ui-art)
         SDL_RenderCopyF(r_, tex, nullptr, &rc);
     };
     auto slimBar = [&](UiRect track, int first, int visible, int total) {  // a 3-unit rounded track and thumb
@@ -706,7 +706,7 @@ void Editor::drawThemeMenu() {
         const float iw = static_cast<float>(kPrevW / 2) / sc, ih = static_cast<float>(kPrevH / 2) / sc;  // half-size picture
         const float iconW = std::min(iw, 34.0f), iconH = iconW * kPrevH / kPrevW;
         (void)ih;
-        picture(styleIcon(st), {static_cast<float>(row.x + 3), y + (kStyleRow - 2 - iconH) / 2, iconW, iconH});
+        picture(styleIcon(st), {static_cast<float>(row.x + 3), y + (kStyleRow - 2 - iconH) / 2, iconW, iconH}, StyleCatalog::isHdStyle(viewer_.dataDirs(), st));
         const unsigned on = f && !themeGrid_ ? edlook::accentText() : f ? edlook::focus() : edlook::text();
         const unsigned dim = f && !themeGrid_ ? edlook::accentText() : edlook::textDim();
         const int tx = row.x + 3 + static_cast<int>(iconW) + 6;
@@ -742,7 +742,7 @@ void Editor::drawThemeMenu() {
                 if (f) edlook::fill(r_, {card.x - 2, card.y - 2, card.w + 4, card.h + 4}, L.accent, 0x50);  // glow
                 edlook::fill(r_, card, f || hover ? L.hover : L.panelAlt);
                 const float px = card.x + (card.w - l.picW) / 2.0f;
-                picture(previewFor(style, themes[static_cast<size_t>(i)]), {px, card.y + 3.0f, l.picW, l.picH});
+                picture(previewFor(style, themes[static_cast<size_t>(i)]), {px, card.y + 3.0f, l.picW, l.picH}, StyleCatalog::isHdStyle(viewer_.dataDirs(), style));
                 if (current) {
                     edlook::frame(r_, {static_cast<int>(px) - 1, card.y + 2, static_cast<int>(l.picW) + 2, static_cast<int>(l.picH) + 2}, L.selection);
                     const int bw = uiTextW("Current", 7) + 8;
@@ -777,7 +777,7 @@ void Editor::drawThemeMenu() {
             const std::string& th = themes[static_cast<size_t>(fi)];
             edlook::fill(r_, {l.pane.x - 7, l.pane.y, 1, l.pane.h}, L.border);
             const float px = l.pane.x + (l.pane.w - l.paneW) / 2.0f;
-            picture(previewFor(style, th), {px, static_cast<float>(l.pane.y + 2), l.paneW, l.paneH});
+            picture(previewFor(style, th), {px, static_cast<float>(l.pane.y + 2), l.paneW, l.paneH}, StyleCatalog::isHdStyle(viewer_.dataDirs(), style));
             int y = l.pane.y + 2 + static_cast<int>(l.paneH) + 8;
             uiText(friendlyTheme(th), l.pane.x + 4, y, edlook::text(), BitmapFont::Align::Left, false, 10);
             y += 14;
@@ -846,7 +846,7 @@ void Editor::drawThemeKit() {
 
     const int shimmer = static_cast<int>(ticks_ % 40);
     auto snap = [&](float v) { return std::floor(v * sc + 0.5f) / sc; };
-    auto picture = [&](SDL_Texture* tex, kit::FRect rc) {
+    auto picture = [&](SDL_Texture* tex, kit::FRect rc, bool smooth = false) {
         rc = {snap(rc.x), snap(rc.y), rc.w, rc.h};
         if (!tex) {  // not made yet: a soft light band sweeps across
             kit::fill(r_, rc, K.panelAlt);
@@ -855,7 +855,7 @@ void Editor::drawThemeKit() {
             if (x1 > x0) kit::fill(r_, {x0, rc.y, x1 - x0, rc.h}, K.hover);
             return;
         }
-        SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);
+        SDL_SetTextureScaleMode(tex, smooth ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
         const SDL_FRect d{rc.x, rc.y, rc.w, rc.h};
         SDL_RenderCopyF(r_, tex, nullptr, &d);
     };
@@ -893,7 +893,7 @@ void Editor::drawThemeKit() {
         } else if (hot) kit::roundFill(r_, row, kit::rCard, kit::withAlpha(K.hover, 0.6f));
         const float iconW = 34.0f, iconH = iconW * kPrevH / kPrevW;
         const kit::FRect pic{row.x + 4, y + (row.h - iconH) / 2, iconW, iconH};
-        picture(styleIcon(st), pic);
+        picture(styleIcon(st), pic, StyleCatalog::isHdStyle(viewer_.dataDirs(), st));
         kit::roundFrame(r_, pic, 1, 0.5f, kit::withAlpha(K.border, 0.8f));
         const kit::Argb on = f && !themeGrid_ ? K.accentText : K.text;
         const kit::Argb dim = f && !themeGrid_ ? kit::withAlpha(K.accentText, 0.8f) : K.textDim;
@@ -935,7 +935,7 @@ void Editor::drawThemeKit() {
                     kit::roundFill(r_, card, kit::rCard, f || hot ? K.hover : themeList_ ? K.panel : K.panelAlt);
                     if (themeList_) {  // row: picture, name, style, Current
                         const kit::FRect pic{card.x + 3, card.y + (card.h - l.picH) / 2, l.picW, l.picH};
-                        picture(previewFor(style, th), pic);
+                        picture(previewFor(style, th), pic, StyleCatalog::isHdStyle(viewer_.dataDirs(), style));
                         const float tx = pic.x + pic.w + 6;
                         std::string bare = lowerTheme(name);  // the folder name only when it says something the name does not
                         bare.erase(std::remove(bare.begin(), bare.end(), ' '), bare.end());
@@ -952,7 +952,7 @@ void Editor::drawThemeKit() {
                     } else {  // card: whole-pixel picture, badge, name in one or two lines
                         const float px = card.x + (card.w - l.picW) / 2.0f;
                         const kit::FRect pic{px, card.y + 3.0f, l.picW, l.picH};
-                        picture(previewFor(style, th), pic);
+                        picture(previewFor(style, th), pic, StyleCatalog::isHdStyle(viewer_.dataDirs(), style));
                         if (current) {
                             kit::roundFrame(r_, pic, 1, 1, K.accent, 0.5f);
                             const float bw = kit::textW("Current", kTiny, kit::Weight::Bold) + 6;
@@ -988,7 +988,7 @@ void Editor::drawThemeKit() {
                 const float px = l.pane.x + (l.pane.w - l.paneW) / 2.0f;
                 const kit::FRect big{px, l.pane.y + 2.0f, l.paneW, l.paneH};
                 kit::shadow(r_, big, kit::rCard, 2);
-                picture(previewFor(style, th), big);
+                picture(previewFor(style, th), big, StyleCatalog::isHdStyle(viewer_.dataDirs(), style));
                 float y = big.y + big.h + 7;
                 kit::text(r_, kit::fit(friendlyTheme(th), 8, l.pane.w - 6.0f, kit::Weight::Bold), l.pane.x + 3.0f, y, 8, K.text, kit::Align::Left,
                           kit::Weight::Bold);

@@ -38,6 +38,8 @@ public:
 
     // The game's Sprite folder: WorldFlag (the flag) and Item (the fallback coin).
     void load(const std::string& spriteDir);
+    // The played style's UI art is HD (StyleCatalog::isHdStyle): the big art preview scales smoothly instead of nearest (ours).
+    void setHd(bool on) { hd_ = on; }
     // Folders that may hold Profile/stat_*.png (the first that has a file wins): the game's "ours" data folders.
     void setArtDirs(std::vector<std::string> dirs) { artDirs_ = std::move(dirs); }
     // Shown in the circle while the profile has no painted avatar (the character's face, like Options > Profile).
@@ -73,6 +75,7 @@ public:
     static const char* nameAt(int index);
 
 private:
+    bool hd_ = false;
     struct Insets {
         float l = 0, t = 0, r = 0, b = 0;
     };

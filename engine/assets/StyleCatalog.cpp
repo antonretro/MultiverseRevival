@@ -114,6 +114,24 @@ std::vector<fs::path> StyleCatalog::styleFolders(const std::vector<std::string>&
     return out;
 }
 
+bool StyleCatalog::isHdStyle(const std::vector<std::string>& roots, const std::string& style) {
+    static std::map<std::string, bool> cache;
+    if (const auto it = cache.find(style); it != cache.end()) return it->second;
+    bool hd = false, decided = false;
+    for (const fs::path& dir : styleFolders(roots, style)) {
+        if (!decided) {
+            ThemeSettings ts;
+            ts.load(dir.string());
+            if (ts.raw().is_object())
+                if (auto it = ts.raw().find("MvrHdUi"); it != ts.raw().end() && it->is_boolean()) { hd = it->get<bool>(); decided = true; }
+        }
+        if (!decided && vfs::exists(dir / "Sprite" / "Hud@2x.png")) { hd = true; decided = true; }
+        if (decided) break;
+    }
+    cache[style] = hd;
+    return hd;
+}
+
 bool StyleCatalog::insideStyleFolder(const std::string& path) {
     if (path.find("GameThemes") != std::string::npos) return true;
     for (const PackInfo& p : gPacks) if (path.rfind(p.folder, 0) == 0) return true;
