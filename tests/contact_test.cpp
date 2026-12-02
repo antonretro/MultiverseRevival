@@ -883,6 +883,7 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.startPlaytest(168, 208);
             v.editTile(10, 9, 902);  // underside at y 160 (after the start, like the egg)
             v.giveBig();
+            for (int i = 0; i < 80; ++i) v.tick();  // the grow (GameStateShapeChange) freezes play for 60 ticks: let it finish first
             PlayerInput jumpIn2; jumpIn2.jump = true;
             v.setTestInput(jumpIn2);
             float topHead = 1e9f;
