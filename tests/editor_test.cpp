@@ -1299,6 +1299,17 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         }
         for (const auto& [x, t] : was) viewer.editTile(x, row, t);
     }
+    {  // File > Save as: the typed name is the file AND the level's name, so MY LEVELS shows it under that name (Anthony, ship
+       // 62: a Save As kept the old title and the new level looked missing)
+        const bool asked = press("menu:0") && press("item:saveas");
+        ed.answerPrompt("Save As Check", true);
+        const fs::path out = saveDir / "Save As Check.sfmb_map";
+        std::string savedTitle;  // MY LEVELS names a card by the title saved in the file (displayName)
+        try { savedTitle = loadLevel(out.string()).title; } catch (...) {}
+        CHECK(asked && fs::exists(out) && savedTitle == "Save As Check",
+              "Save as writes MyLevels/<name>.sfmb_map with that name as its title (MY LEVELS shows it by that name)");
+        CHECK(viewer.worldTitle() == "Save As Check", "...and the editor's tab shows the new name");
+    }
     {  // Creator: saving someone else's level into MyLevels makes it the player's copy (credit kept in MvrCopiedFrom)
         nlohmann::json& d = viewer.levelData();
         const std::string file = viewer.currentFile();

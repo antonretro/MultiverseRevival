@@ -453,8 +453,15 @@ void Editor::save(bool askName, std::function<void()> then) {
         if (saveTo(fs::path(file).stem().string()) && then) then();
         return;
     }
-    prompt("Save as (name)", viewer_.worldName(), [this, then](const std::string& name) {
-        if (!name.empty() && saveTo(name) && then) then();
+    prompt("Save as (name)", viewer_.worldTitle(), [this, then](const std::string& name) {
+        if (name.empty()) return;
+        // The name typed here is the level's name too (Anthony, ship 62: a Save As "Mario Adventure!" of NSMBUWorld kept
+        // the title "NSMBUWorld", so MY LEVELS showed two NSMBUWorld cards and the new one looked missing).
+        if (viewer_.levelData().value("Title", std::string()) != name) {
+            viewer_.levelData()["Title"] = name;
+            viewer_.applySettings();  // as a Title typed in Stage settings (the tab and the cards show it)
+        }
+        if (saveTo(name) && then) then();
     });
 }
 
