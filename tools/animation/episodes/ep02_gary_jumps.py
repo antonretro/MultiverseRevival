@@ -176,7 +176,7 @@ def build(portrait=False):
     ep.effect(t, 'coinpop', 342, G - 30, dur=0.4)
     ep.music(t + 0.4, 'Overworld', theme=BASE, vol=0.5)
     ep.emote(luigi, t + 0.3, t + 1.3, ':D')
-    ep.emote(toad, t + 1.3, t + 2.4, "THAT WAS MARIO")
+    ep.emote(toad, t + 1.3, t + 2.4, "THAT WAS MARIO", voice=('Toad', 'scream2'))   # shocked scream (Anthony), not "I'm the best"
     ep.emote(luigi, t + 2.5, t + 3.4, '!!!')
     luigi.shiver(t + 2.5, 0.8, 2)
     t += 3.6
