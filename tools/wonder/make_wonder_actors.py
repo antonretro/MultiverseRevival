@@ -327,6 +327,8 @@ def main_more() -> int:
     piranha()
     more_items()
     goal()
+    import make_wonder_objects                             # gizmos on top of the goal frames (same sheet)
+    make_wonder_objects.build()
     return 0
 
 
