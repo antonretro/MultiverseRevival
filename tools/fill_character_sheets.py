@@ -1,38 +1,43 @@
 #!/usr/bin/env python3
-"""Fill missing Toad sheets with the nearest REAL Toad art (docs/character_coverage.md), no recolours.
-A style without its own ToadSmall wears the Toad of a same-family style (map below), scaled by the ratio of the two styles'
-Mario heights so Toad matches the target style's pixel size (nearest neighbour; ratio 0.9-1.1 copies as is).
-Peach has real art only in the packs and Wonder (proportions too far), so Peach keeps the shared Demo 2.1 fallback.
-Derived art: data folders only, never git. Every created file is listed in --log.
-
-  python tools/fill_character_sheets.py --data "<...>/Data/Classic 2019" [--data ...] --log made.txt [--dry-run]
+"""Fill missing Toad / Peach sheets with REAL Toad / Peach art, never a Mario recolour (docs/character_coverage.md).
+Per gap (a style with a Mario sheet but no sheet for the character):
+  1. real art from the same game / family, used as it is (SMB3 / SMAS Peach from the SMASSMB3 pack; NSMB Toad for the NSMB family ...)
+  2. otherwise the closest real sheet (the SMASSMB3 pack for 8/16-bit styles, Creepers_NSMBU for the NSMB family), palette-mapped
+     to the target style's own colours (nearest colour of its Mario / Luigi sheets) and scaled to its pixel size
+  3. otherwise nothing is written: the game uses the shared SMB1 Toad / Peach.
+Derived art: data folders only, never git. Every created file goes into --log.
+  python tools/fill_character_sheets.py --data <Data/Classic 2019> --data <Data/Styles> ... --packs-root <Data/Styles> --log made.txt [--dry-run]
 """
 import argparse, json, os, re, shutil, sys
+from collections import Counter
 from PIL import Image
 
-FAMILY = {  # target style -> source style that has a real Toad
-    'NSMBR': 'NSMB', 'NSMBU': 'NSMB', 'NSMBWii': 'NSMB', 'City': 'NSMB',
-    'SML2Color': 'SML2', 'CandyArcade': 'MarioArcade',
+DIRECT = {  # (style, character) -> (source style, kind) used as it is
+    ('SMB3', 'Peach'): 'SMASSMB3', ('SMAS', 'Peach'): 'SMASSMB3', ('SMA4', 'Peach'): 'SMASSMB3',
+    ('NSMBR', 'Toad'): 'NSMB', ('NSMBU', 'Toad'): 'NSMB', ('NSMBWii', 'Toad'): 'NSMB', ('City', 'Toad'): 'NSMB',
+    ('SML2Color', 'Toad'): 'SML2', ('CandyArcade', 'Toad'): 'MarioArcade',
 }
-FILES = ['ToadSmall.sprite', 'ToadSmall.png', 'ToadSmallMask.png', 'ToadSmall@2x.png']
+NSMB_FAMILY = {'NSMB', 'NSMBR', 'NSMBU', 'NSMBWii', 'City', 'SMO'}
+SKIP = {'SM64', 'Wonder'}
 
 
-def mario_h(d):
-    p = os.path.join(d, 'MarioSmall.sprite')
-    if not os.path.exists(p):
-        return None
-    raw = open(p, 'rb').read().decode('utf-8-sig', 'replace')
+def rect0(sp):
+    raw = open(sp, 'rb').read().decode('utf-8-sig', 'replace')
     try:
-        x1, y1, x2, y2 = map(int, json.loads(raw)['Frames'][0]['Rect'].split())
+        return tuple(map(int, json.loads(raw)['Frames'][0]['Rect'].split()))
     except Exception:
         for line in raw.splitlines():
             q = line.split()
             if len(q) >= 4:
-                x1, y1, x2, y2 = (int(v) for v in q[:4])
-                break
-        else:
-            return None
-    return y2 - y1
+                try: return tuple(int(v) for v in q[:4])
+                except ValueError: pass
+    return None
+
+
+def hgt(d, name):
+    p = os.path.join(d, name + '.sprite')
+    r = rect0(p) if os.path.exists(p) else None
+    return r[3] - r[1] if r else None
 
 
 def scale_sprite(src, dst, k):
@@ -40,75 +45,113 @@ def scale_sprite(src, dst, k):
     try:
         j = json.loads(raw)
     except Exception:
+        if k == 1.0:
+            shutil.copyfile(src, dst); return
         out = []
         for line in raw.splitlines():
             q = line.split()
             out.append(' '.join(str(round(int(v) * k)) if re.fullmatch(r'-?\d+', v) else v for v in q) if q else line)
-        open(dst, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
-        return
-    f = lambda s: ' '.join(str(round(float(v) * k)) for v in s.split())
-    for fr in j['Frames']:
-        fr['Rect'] = f(fr['Rect'])
-        if 'Offset' in fr:
-            fr['Offset'] = f(fr['Offset'])
-        for sp in fr.get('SubPositions', []):
-            sp['Position'] = f(sp['Position'])
+        open(dst, 'w', encoding='utf-8').write('\n'.join(out) + '\n'); return
+    if k != 1.0:
+        f = lambda s: ' '.join(str(round(float(v) * k)) for v in s.split())
+        for fr in j['Frames']:
+            fr['Rect'] = f(fr['Rect'])
+            if 'Offset' in fr: fr['Offset'] = f(fr['Offset'])
+            for sp in fr.get('SubPositions') or []: sp['Position'] = f(sp['Position'])
+        for sp in (j.get('SubPositions') if isinstance(j.get('SubPositions'), list) else []):
+            if 'Position' in sp: sp['Position'] = f(sp['Position'])
     open(dst, 'w', encoding='utf-8').write(json.dumps(j, indent='\t'))
 
 
-def styles(data):
-    gt = os.path.join(data, 'Resources', 'GameThemes')
-    return {s: os.path.join(gt, s, 'Sprite') for s in os.listdir(gt)} if os.path.isdir(gt) else {}
+def palette_of(d):
+    cnt = Counter()
+    for c in ('Mario', 'Luigi', 'Toad', 'Peach'):
+        p = os.path.join(d, c + 'Small.png')
+        if os.path.exists(p):
+            im = Image.open(p).convert('RGBA')
+            for px in im.getdata():
+                if px[3] > 200: cnt[px[:3]] += 1
+    return [c for c, n in cnt.items() if n >= 3] or list(cnt)
+
+
+def remap(im, pal):
+    im = im.convert('RGBA'); px = im.load(); cache = {}
+    for y in range(im.height):
+        for x in range(im.width):
+            r, g, b, a = px[x, y]
+            if a == 0: continue
+            if (r, g, b) not in cache:
+                dist = lambda c: 2 * (c[0] - r) ** 2 + 4 * (c[1] - g) ** 2 + 3 * (c[2] - b) ** 2
+                best = min(pal, key=dist)
+                cache[(r, g, b)] = best if dist(best) <= 7000 else (r, g, b)  # no close colour in the style: keep the character's own (pink dress stays pink)
+            px[x, y] = cache[(r, g, b)] + (a,)
+    return im
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--data', action='append', required=True)
-    ap.add_argument('--log')
-    ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--data', action='append', required=True, help='a data folder with Resources/GameThemes (repeatable)')
+    ap.add_argument('--packs', help='the Styles folder (packs, used as sources; their own gaps are filled too)')
+    ap.add_argument('--log'); ap.add_argument('--dry-run', action='store_true')
     a = ap.parse_args()
-    allst = {}
+    st = {}
     for d in a.data:
-        for s, p in styles(d).items():
-            allst.setdefault(s, []).append(p)
+        gt = os.path.join(d, 'Resources', 'GameThemes')
+        if os.path.isdir(gt):
+            for s in os.listdir(gt):
+                p = os.path.join(gt, s, 'Sprite')
+                if os.path.isdir(p): st.setdefault(s, []).append(p)
+    packs = {}
+    if a.packs and os.path.isdir(a.packs):
+        for s in os.listdir(a.packs):
+            p = os.path.join(a.packs, s, 'Sprite')
+            if os.path.isdir(p): packs[s] = p
+    def src_dir(name, ch):
+        for p in st.get(name, []) + ([packs[name]] if name in packs else []):
+            if os.path.exists(os.path.join(p, ch + 'Small.sprite')): return p
     log = open(a.log, 'a', encoding='utf-8') if a.log and not a.dry_run else None
     made = 0
-    for tgt, src in FAMILY.items():
-        for td in allst.get(tgt, []):
-            if os.path.exists(os.path.join(td, 'ToadSmall.sprite')):
+    targets = [(s, p) for s, ps in st.items() for p in ps]
+    for ch in ('Toad', 'Peach'):
+        for tgt, td in sorted(targets):
+            if tgt in SKIP or os.path.exists(os.path.join(td, ch + 'Small.sprite')) or not os.path.exists(os.path.join(td, 'MarioSmall.sprite')):
                 continue
-            sd = next((p for p in allst.get(src, []) if os.path.exists(os.path.join(p, 'ToadSmall.sprite'))), None)
-            th, sh = mario_h(td), mario_h(sd) if sd else None
-            if not sd or not th or not sh:
-                continue
-            k = th / sh
-            if 0.9 <= k <= 1.1:
-                k = 1.0
-            print(('would fill' if a.dry_run else 'filling'), f'{tgt} <- {src} Toad x{k:.2f}')
-            if a.dry_run:
-                continue
-            files = []
-            for n in FILES:
-                s = os.path.join(sd, n)
-                if not os.path.exists(s):
-                    continue
-                t = os.path.join(td, n)
-                if n.endswith('.sprite'):
-                    if k == 1.0:
-                        shutil.copyfile(s, t)
+            if any(os.path.exists(os.path.join(o, ch + 'Small.sprite')) for o in st[tgt]): continue  # another data folder has it
+            direct = DIRECT.get((tgt, ch))
+            sd = src_dir(direct, ch) if direct else None
+            mapped = False
+            if not sd:
+                sd = src_dir('Creepers_NSMBU', ch) if tgt in NSMB_FAMILY else src_dir('SMASSMB3', ch)
+                mapped = True
+            if not sd: continue
+            pal = palette_of(td) if mapped else None
+            if mapped and not pal:
+                print(f'skip {tgt}: no palette in its Mario sheet'); continue
+            did = False
+            for form in sorted(f[len(ch):-7] for f in os.listdir(sd) if f.startswith(ch) and f.endswith('.sprite')):
+                th, sh = hgt(td, 'Mario' + form), hgt(sd, 'Mario' + form) or hgt(sd, ch + form)
+                if not th or not sh or not os.path.exists(os.path.join(td, 'Mario' + form + '.sprite')): continue
+                k = th / sh
+                k = 1.0 if 0.8 <= k <= 1.25 else float(round(k)) if k > 1.25 and abs(k - round(k)) < 0.2 else k
+                print(('would fill' if a.dry_run else 'filling'), f'{tgt}: {ch}{form} <- {direct if not mapped else os.path.basename(os.path.dirname(sd))}'
+                      f'{" (palette-mapped)" if mapped else ""} x{k:.2f}')
+                if a.dry_run: continue
+                files = []
+                for n in (ch + form + '.sprite', ch + form + '.png', ch + form + 'Mask.png', ch + form + '@2x.png'):
+                    s_ = os.path.join(sd, n)
+                    if not os.path.exists(s_): continue
+                    t_ = os.path.join(td, n)
+                    if n.endswith('.sprite'): scale_sprite(s_, t_, k)
                     else:
-                        scale_sprite(s, t, k)
-                else:
-                    kk = k
-                    im = Image.open(s)
-                    if k != 1.0:
-                        im = im.resize((max(1, round(im.width * kk)), max(1, round(im.height * kk))), Image.NEAREST)
-                    im.save(t)
-                files.append(t)
-            if log:
-                log.write('\n'.join(files) + '\n')
-            made += 1
-    print(made, 'style(s)', 'would be filled' if a.dry_run else 'filled')
+                        im = Image.open(s_)
+                        if mapped and 'Mask' not in n: im = remap(im, pal)
+                        if k != 1.0: im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.NEAREST)
+                        im.save(t_)
+                    files.append(t_)
+                if log and files: log.write('\n'.join(files) + '\n')
+                did = True
+            made += did
+    print(made, 'style folder(s)', 'would be filled' if a.dry_run else 'filled')
 
 
 if __name__ == '__main__':
