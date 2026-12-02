@@ -2,6 +2,12 @@
 
 The old coordinator session reached about 700k tokens of context, so this file holds everything a fresh coordinator needs.
 
+## 1.0 POLISH QUEUE (2026-12-01 ~22:00, from main)
+1. Crash hunt (av-hunt via the ship build) + a 30 min hidden soak of random archive levels. 2. Performance: cold start, level load,
+editor frame time on a big level, 3DS .pak load. 3. First launch (fresh profile: name / avatar, defaults, pad prompts, no What's new on
+first run, tip card). 4. Save safety (tmp + rename + one .bak for profile / config / adventure / records / edited level). 5. Final
+full run of every menu with mouse and pad only, PC + 3DS, shots into C:\mvr\shotsinal\. Plus the changelog / parity objects (1.0).
+
 ## RESTART RESUME LIST 3 (2026-12-01 ~20:30; supersedes the lists below)
 Play copy = ship 55 (20:00), feature = fb9c4ef, tag ship-55. Pagefile hit 33 GB -> C: 2 GB -> restart.
 **Rules (Anthony):** max 4 active workers + coordinator; ONE build at a time (lock slot B off); write a batch of changes, then one build;
@@ -245,7 +251,7 @@ Rule: a branch with unbuilt or unmerged WIP stays on this list until it ships, a
 | effects-batch1 | B5 local_2b82a97b | Dust / Twinkle / Hit / FireBoom, Message Block hop + delay, costume fly-off | no? | YES (1.0 B5) |
 | msgbox-pager | msgbox-hud-fix local_851aee5c | smaller message box, top, pages, typewriter | no | YES, shots to Anthony first |
 | fall-camera-rebased | pixel-shimmer local_e351d417 | steady fall camera + probe | no | YES after costume width (fall-camera, pixel-shimmer-cam = older copies) |
-| changelog-features | changelog track (no live session) | Angry Sun, locked stage padlock, Crate kinds, NPC LookAt options... | no | 1.1 (the 1.0 sign fix is split out on claude/batch-2 bf492d7) |
+| changelog-features | changelog track (no live session) | Angry Sun, locked stage padlock, Crate kinds, NPC LookAt options... | no | **1.0** (Anthony ruled ALL changelog items 1.0, QUEUE.md 2d; 2026-12-01 again: "everything from the changelog"; the full list: docs/PARITY_1_0.md; worker: contact-fixes, ~4 objects per ship, Angry Sun 3061 first) |
 | peaceful-tesla-ea12b6 | B5 local_2b82a97b (after effects-batch1) | ability cards WIP (Beta 5) | no | YES (1.0 list 340a809) |
 | d13-menus-b / d13-menus-d | modals-kit local_91399a3b (after pause + confirm) | Levels hub / Adventure saves / world map in the kit | no | CHECK: Levels hub was redone since; Adventure saves + world map in the kit may still be missing |
 | multiplayer-7e7f93 | multiplayer local_35de26ed | local co-op + online lobbies / rollback | ? | after 1.0 (not in the 1.0 IDs) |
