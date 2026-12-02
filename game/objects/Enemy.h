@@ -52,6 +52,12 @@ public:
     // the original uses for the FrozenIce 6036 object; the exact enemy handling was not decoded) -> inferred.
     void freeze(int ticks) { frozenTicks_ = std::max(0, ticks); }
     bool frozen() const { return frozenTicks_ > 0; }
+    // The animation clock to draw with: while frozen, the tick it froze on (the sprite holds that frame until it thaws).
+    uint64_t animTick(uint64_t tick) const {
+        if (!frozen()) { heldTickSet_ = false; return tick; }
+        if (!heldTickSet_) { heldTick_ = tick; heldTickSet_ = true; }
+        return heldTick_;
+    }
 
     // Spiny (v5.22 SpinySpike launcher, see SpinySpike.h): 0 nothing, 1 cardinal burst, 2 diagonal burst this tick.
     // A sliding shell that hit a wall / block side this tick: true once. The original plays "HitBlock" and the shell reverses and keeps
@@ -64,6 +70,9 @@ public:
     State state() const { return state_; }
     bool active() const { return active_; }
     void setLevelBottom(float y) { levelBottom_ = y; }
+    // "Layer" (ours, the editor's Layer box): 0 default, 1 behind the ground, 2 in front of the ground, 3 over Mario.
+    void setLayer(int l) { layer_ = l; }
+    int layer() const { return layer_; }
     bool harmful() const;
     bool stompable() const { return kind_ != Kind::SpikeTop && kind_ != Kind::Spiny && kind_ != Kind::Piranha; }
     bool fireproof() const { return kind_ == Kind::SpikeTop || kind_ == Kind::BulletBill || (kind_ == Kind::Buzzy && isShell()); }
@@ -100,8 +109,14 @@ public:
     int surfaceDirection() const { return crawler_.direction; }
     bool flipX() const;
     bool flipY() const { return state_ == State::KnockedAway; }
+    // Placed flip (the level's "FlipH" / "FlipV", the keys the original gives Pixel Art; ours on enemies, Anthony: "a
+    // setting to flip enemies upside down"): only the drawing is mirrored, around the enemy's box; the box never changes.
+    void setArtFlip(bool h, bool v) { artFlipH_ = h; artFlipV_ = v; }
+    bool artFlipH() const { return artFlipH_; }
+    bool artFlipV() const { return artFlipV_; }
 
 private:
+    bool artFlipH_ = false, artFlipV_ = false;
     void moveX(const CollisionFn& c);
     void moveY(const CollisionFn& c);
     bool groundAhead(const CollisionFn& c) const;
@@ -113,9 +128,12 @@ private:
     float x_, y_, vx_ = -0.5f, vy_ = 0;
     float sink_ = 0;  // Piranha: how far below its out position (0 = fully out)
     float levelBottom_ = 4096;
+    int layer_ = 0;
     bool onGround_ = false, active_ = false;
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
     int frozenTicks_ = 0;
+    mutable uint64_t heldTick_ = 0;
+    mutable bool heldTickSet_ = false;
     bool wallBump_ = false;
     int bumpQuiet_ = 0;  // ticks left before a wall hit makes the bump sound again (wedged shell)
     int age_ = 0, spikeCountdown_ = 0, pendingBurst_ = 0;

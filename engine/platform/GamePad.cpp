@@ -28,6 +28,7 @@ void PadRepeat::onEvent(const PadEvent& e, uint32_t nowMs) {
     if (e.down) {
         button_ = e.button;
         next_ = nowMs + kDelayMs;
+        start_ = nowMs;
     } else if (e.button == button_) {
         button_ = -1;
     }
@@ -36,7 +37,8 @@ void PadRepeat::onEvent(const PadEvent& e, uint32_t nowMs) {
 void PadRepeat::poll(uint32_t nowMs, std::vector<PadEvent>& out) {
     if (button_ < 0 || static_cast<int32_t>(nowMs - next_) < 0) return;
     out.push_back({button_, true, true});
-    next_ = nowMs + kIntervalMs;
+    const uint32_t held = nowMs - start_;
+    next_ = nowMs + (held >= kFastestAfterMs ? kFastestMs : held >= kFastAfterMs ? kFastMs : kIntervalMs);
 }
 
 namespace {

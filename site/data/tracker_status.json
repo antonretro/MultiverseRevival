@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01 15:48",
+ "updated": "2026-12-01 20:05",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -480,16 +480,99 @@
      ]
     },
     {
-     "title": "In progress",
+     "title": "Batch 6: ships 48-50 shipped",
      "items": [
       {
-       "text": "D4 stage intro (title fits, level image, character pick, cartridge cards)",
-       "state": "progress"
+       "text": "Ship 48: 3DS pad step, Wonder background FX",
+       "state": "done"
       },
       {
-       "text": "F56 Stage Clear",
-       "state": "progress"
+       "text": "Ship 49: Profile hub (tabs Profile / Stats / Items, shared Back)",
+       "state": "done"
       },
+      {
+       "text": "Ship 49: community level check tool (all 128 levels load)",
+       "state": "done"
+      },
+      {
+       "text": "Ship 50: Wii port code",
+       "state": "done"
+      },
+      {
+       "text": "Ship 50: real art for the stand-ins (Crate, Rugby Ball, wings, NSMBU Solid), semi-solid overlap order",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Batch 7: ships 51-52 shipped",
+     "items": [
+      {
+       "text": "Ship 51: original power-up transform (world freeze + size flicker), Wonder topiary",
+       "state": "done"
+      },
+      {
+       "text": "Ship 52: F56 Stage Clear card (records, NEW BEST)",
+       "state": "done"
+      },
+      {
+       "text": "Ship 52: Back follows the stage's origin; Pause > Screenshot",
+       "state": "done"
+      },
+      {
+       "text": "Ship 52: upload fix, Create goes to My Levels, Import; Discord server tab",
+       "state": "done"
+      },
+      {
+       "text": "Ship 52: frozen enemies solid; Wonder relight",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Batch 8: ships 53-55 shipped",
+     "items": [
+      {
+       "text": "D14 dialogue box in the kit",
+       "state": "done"
+      },
+      {
+       "text": "D4 stage intro (level window, character pick, infinite lives, cartridges)",
+       "state": "done"
+      },
+      {
+       "text": "Water works in every style; MainStage pipes / doors",
+       "state": "done"
+      },
+      {
+       "text": "HD UI art for HD styles",
+       "state": "done"
+      },
+      {
+       "text": "Music Blocks via the SoundFont",
+       "state": "done"
+      },
+      {
+       "text": "Editor: Save changes? prompt, Creator = profile name, Flip V / H",
+       "state": "done"
+      },
+      {
+       "text": "Pipes / waterfalls behind terrain; pumpkin helmet",
+       "state": "done"
+      },
+      {
+       "text": "Spawn-in-ground fix + coin spin",
+       "state": "done"
+      },
+      {
+       "text": "Server creator filter; Discord tab follow-ups",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "In progress",
+     "items": [
       {
        "text": "Demo 2.1 cartridge ability cards everywhere",
        "state": "progress"
@@ -499,11 +582,19 @@
        "state": "progress"
       },
       {
-       "text": "Community level check",
+       "text": "Pad-walk fixes",
        "state": "progress"
       },
       {
-       "text": "Profile rebuild (tabs)",
+       "text": "Add-on pak allow-list",
+       "state": "progress"
+      },
+      {
+       "text": "3DS CIA / pak",
+       "state": "progress"
+      },
+      {
+       "text": "Wii release zip",
        "state": "progress"
       }
      ]
@@ -590,15 +681,11 @@
       },
       {
        "text": "Power-up movement",
-       "state": "todo"
+       "state": "done"
       },
       {
        "text": "Home button",
        "state": "todo"
-      },
-      {
-       "text": "Super Mario Bros. Wonder style (own add-on pak; Luigi / Toad / Peach, goal, sounds, layered background shipped; baked shading works on all platforms)",
-       "state": "progress"
       },
       {
        "text": "Palette regroup leftovers",
@@ -655,6 +742,10 @@
     {
      "title": "",
      "items": [
+      {
+       "text": "Experimental styles: Super Mario Bros. Wonder and Super Mario 64 (own Experimental tab in the style picker; Wonder add-on pak and Grassland teaser already built)",
+       "state": "todo"
+      },
       {
        "text": "Custom blocks 900-907",
        "state": "todo"

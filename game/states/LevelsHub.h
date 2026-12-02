@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -17,6 +18,7 @@
 
 union SDL_Event;
 struct SDL_Renderer;
+struct SDL_Texture;
 
 namespace mvr {
 
@@ -47,9 +49,11 @@ class TextureCache;
 class LevelsHub : public MenuScreenBase {
 public:
     void rescanMine();  // re-reads MyLevels (public: Open in Editor adds a copy there)
+    // MY LEVELS with `path`'s row focused ("" = the New level card): the title's Create tile and the editor's way back.
+    void openMine(const std::string& path);
     enum class Tab { Mine, Game, Online };
     static constexpr int kTabCount = 3;
-    enum class Action { None, Back, Play, Edit, NewLevel, ClearCheck };
+    enum class Action { None, Back, Play, Edit, NewLevel, ClearCheck, ImportOld };
 
     static constexpr const char* kBgm = "StageList";       // confirmed
     static constexpr int kThumbW = 52, kThumbH = 30;       // ours: the row picture (LevelThumbnails is 104x60)
@@ -116,6 +120,13 @@ public:
     // The server address changed (Options > Server): forget the old server's list and icons; the tab fetches again when opened.
     void onlineServerChanged();
     void setOnlineStore(std::shared_ptr<OnlineLevelStore> store) { store_ = std::move(store); }
+    // neoarc's server (NeoarcStageService, docs/neoarc_server.md): a second source for the ONLINE tab, switched with the
+    // footer's "Server" button. Uploads, codes and the clear check always use the Revival service given to the constructor.
+    void setNeoarcService(std::shared_ptr<IStageService> s) { neoarc_ = std::move(s); }
+    bool onNeoarc() const { return onNeoarc_ && neoarc_; }
+    void setOnlineSource(bool neoarc);  // switches the ONLINE list (keeps each server's list in its service)
+    // The profile name, for "My levels" (neoarc's server: the levels by this creator) and "These are mine".
+    void setPlayerName(std::string n) { playerName_ = std::move(n); }
     // Runs one row action by label as if picked from its menu ("Rename" opens the name pop-up; tests type into it
     // with typeText and confirm with submitText).
     Action runAction(const std::string& label);
@@ -126,7 +137,7 @@ private:
     enum class Popup { None, Actions, Confirm, Text, Filter, Detail, Rate, Code };
     enum class Zone { List, Bar };
     enum class TextPurpose { Search, Rename, OnlineCode };
-    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarCount };
+    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarSource, kBarCount };  // kBarSource: ONLINE's server switch
 
     std::vector<LevelInfo>& list();
     const std::vector<LevelInfo>& list() const;
@@ -202,12 +213,23 @@ private:
     std::string myDir_;
     std::vector<std::string> dataDirs_;
     std::shared_ptr<IStageService> service_;
+    std::shared_ptr<IStageService> neoarc_;
+    bool onNeoarc_ = false;
+    float segSplit_ = 0;  // the source switch: x of the split between its two halves (kit units, from the last draw)
+    static const char* const kSourceLabels[2];
+    std::string playerName_;
+    std::unordered_map<std::string, SDL_Texture*> pictureTex_;  // server pictures by file (drawing only)
+    std::unordered_map<std::string, int> pictureUsed_;          // file -> frame_ last drawn (oldest go first past the cap)
+    int pictureLoads_ = 0, pictureLoadFrame_ = -1;              // picture files read this frame (a budget: scrolling stays smooth)
+    std::string prefetchId_;                                    // the ONLINE row focused, for the level prefetch after a short look
+    int prefetchFrames_ = 0;
+    void tickOnlineSpeed();                                     // background list swap + level prefetch (update())
     mutable std::unordered_map<std::string, pixelart::Bitmap> iconCache_;  // decoded creator icons by stage id (drawing only)
     std::shared_ptr<OnlineLevelStore> store_;  // clear proofs, online ids and edit keys of the player's own levels
 
     // The one network task that may run (list, download, like, report, upload). It runs on a worker thread with the
     // service's own timeouts, so the hub never waits on the network; update() picks the result up.
-    enum class JobKind { None, List, Download, Like, Report, Upload, Lookup };
+    enum class JobKind { None, List, Download, Like, Report, Upload, Lookup, Import };
     struct Job {
         std::atomic<bool> done{false};
         bool ok = false;
@@ -215,18 +237,68 @@ private:
         std::vector<StageMeta> list;
         StageMeta found;       // Lookup: the level a share code points at
         std::string shareCode; // Upload: the code to put on the clipboard
+        std::string label;     // Upload: "Upload online" / "Update online" (Retry repeats it)
         int likes = -1;
     };
     std::shared_ptr<Job> job_;
     JobKind jobKind_ = JobKind::None;
-    void startJob(JobKind kind, std::function<void(Job&, IStageService&)> work);
+    void startJob(JobKind kind, std::function<void(Job&, IStageService&)> work, std::shared_ptr<IStageService> svc = nullptr);
     Action finishJob();  // a finished job's effect; Action::Play when a download is ready
-    bool remote() const;
+    bool remote() const;            // the Revival service is a network one (uploads, codes)
+    std::shared_ptr<IStageService> listService() const { return onNeoarc() ? neoarc_ : service_; }
+    bool listRemote() const;        // the ONLINE list's service is a network one
+    bool listReadOnly() const;      // ... and browse-and-download only (neoarc's server)
+    void showMyNeoarcLevels();      // neoarc's server: search for levels by the profile name
+    void importMine(const StageMeta& s);  // "These are mine" (NeoarcImport.h), downloading first when needed
+    bool drawPicture(SDL_Renderer* r, const StageMeta& s, kit::FRect rc, float round);  // a server picture; false = none yet
     LevelThumbnails* thumbs_ = nullptr;
     LevelMetaCache meta_;
 
     std::vector<LevelInfo> mine_, game_;
     std::vector<StageMeta> online_;
+    // ONLINE navigation (Anthony, Beta 5: "more navigation options since it's a lot"), in the Filter pop-up (mouse, touch, pad):
+    enum OnlineShow { kShowAll, kShowMine, kShowFavourites, kShowNotPlayed, kShowPlayed, kShowPicture, kShowCount };
+    int onlineShow_ = kShowAll;     // "Show:" (was the My uploads switch)
+    int onlineSortPick_ = 0;        // index into onlineSortNames(): Newest, Oldest, A-Z, Creator, Most liked, Most played, Random
+    uint32_t shuffleSeed_ = 1;      // "Random" order: a new one each time it is picked
+    std::string creatorIdFilter_, creatorIdName_;  // the creator page: one author (by id, names change), name shown
+    std::set<std::string> favourites_;            // "server:<id>" / "discord:<id>" (MyLevels/.favourites.json)
+    bool stateLoaded_ = false;
+    std::vector<std::string> onlineSortNames() const;
+    static const char* showName(int show);
+    bool isFavourite(const StageMeta& s) const;
+    void toggleFavourite(const StageMeta& s);
+    void loadState();
+    void saveState() const;
+    void liveSearch();              // the search pop-up filters as you type
+    // "Version:" (Demo 1 / Demo 2 / Demo 2.1 / Full game): read from each downloaded / cached level file's header, a file a frame,
+    // kept in MyLevels/.level_versions.json (path, size -> label) so each file is read once.
+    struct VersionFact { uintmax_t size = 0; std::string label; };
+    std::unordered_map<std::string, VersionFact> versionCache_;
+    std::vector<std::string> versionQueue_;
+    std::set<std::string> versionQueued_;
+    bool versionsLoaded_ = false, versionsDirty_ = false;
+    int versionPick_ = 0, versionsReadSinceFilter_ = 0;
+    static const std::vector<std::string>& versionNames();
+    std::string stageFile(const StageMeta& s) const;   // downloaded copy, else the service's cached copy, else ""
+    std::string versionOf(const StageMeta& s);         // a versionNames() label, "" while not read yet
+    void tickVersions();
+    void saveVersions();
+    // "Check:" Works in Revival / Has missing objects, from QA's level check (tools/check_levels.ps1 results.json); the row only
+    // shows when that file exists.
+    std::unordered_map<std::string, int> checkByKey_;  // lower-case path or file name -> 1 works, 2 missing objects / errors
+    bool checkLoaded_ = false;
+    int checkPick_ = 0;
+    void loadLevelCheck();
+    int checkOf(const StageMeta& s) const;             // 0 not checked
+    // Grid / List view (ONLINE): the grid shows big pictures, cols_ cards a line. first_ / scroll_ / visRows_ count lines.
+    bool gridView_ = false;
+    int cols_ = 1;
+    int lineCount() const { return (rowCount() + cols_ - 1) / std::max(1, cols_); }
+    void drawTile(SDL_Renderer* r, int row, kit::FRect rc, bool focused, bool hover, float press);
+    std::string uploadMsg_;         // the upload pop-up's line (Uploading / Uploaded / why it failed)
+    std::string uploadLabel_;       // what Retry repeats
+    void openUploadPopup(const std::string& title, const std::string& msg, std::vector<std::string> buttons);
     std::vector<LevelInfo> onlinePreview_;  // per online_ entry: its preview file as a LevelInfo (for pictures)
     bool gameScanned_ = false, onlineFetched_ = false;
     int onlineWait_ = 0;  // frames until the ONLINE list is fetched (one "Loading stage list" frame first)

@@ -53,7 +53,7 @@ $skipTests = @{}
 foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
     if ($skipTests.ContainsKey($exe.BaseName)) { "SKIP $($exe.BaseName): $($skipTests[$exe.BaseName])"; continue }
     $args2 = @()
-    if ($exe.Name -match 'editor|level_writer|levelcode|levels|costume|playmodes|batch1|batch2|batch3|platforms|smooth|noteblock|mario_anim|door|clear|emerge|level_text|theme_fallback|goal_flow|contact|determinism') { $args2 = @($demo, $v522) }
+    if ($exe.Name -match 'editor|level_writer|levelcode|levels|costume|playmodes|batch1|batch2|batch3|platforms|smooth|noteblock|mario_anim|door|clear|emerge|level_text|theme_fallback|goal_flow|contact|determinism|spawn|standin') { $args2 = @($demo, $v522) }
     if ($exe.Name -match 'tutorial') { $args2 = @("$root\data\ours", $demo, $v522) }
     if ($exe.Name -match 'adventure') { $args2 = @("$root\data\ours", "$demo\Resources\Sprite") }
     # HUD sheets per style live in the 2019 GameThemes (the play copy's Data\Classic 2019); output stays in build\.

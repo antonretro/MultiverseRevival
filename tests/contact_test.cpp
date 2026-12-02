@@ -4,6 +4,7 @@
 //   no data folders: %USERPROFILE%/Downloads/SFMB-DEMO2.1 and recovery/data/v5.22 (the in-game part FAILS, never skips, without data)
 #include <SDL.h>
 #include <SDL_image.h>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -11,6 +12,7 @@
 #include <string>
 #include <vector>
 #include "game/objects/Enemy.h"
+#include "game/objects/CustomEnemy.h"
 #include "game/player/Contact.h"
 #include "game/states/BgmChoice.h"
 #include "game/states/LevelViewer.h"
@@ -231,6 +233,174 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             const std::string m = "ceiling: after the stomp his head is not inside the block above (head y " +
                                   std::to_string(v.playerY() - v.playerHeight()) + ", block bottom 160)";
             CHECK(!inside, m.c_str());
+        }
+
+        // 5. Power-up transformation (GameStateShapeChange): a Mushroom freezes the world for 60 ticks while Mario flickers
+        // small / big, then he is big and the world moves again.
+        {
+            v.newLevel("grow");
+            put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
+            v.startPlaytest(60, 208);
+            v.addPreviewItem(Item::Kind::Mushroom, 3, 13, 0);
+            int guard = 0;
+            while (!v.shapeChanging() && guard++ < 200) v.tick();
+            CHECK(v.shapeChanging() && !v.playerBig(), "grow: taking the Mushroom starts the shape change, Mario still small");
+            const float gx = v.enemies().empty() ? 0.0f : v.enemies()[0].x();
+            int ticks = 0, flips = 0;
+            bool last = v.playerBig(), frozen = true;
+            while (v.shapeChanging() && ticks < 200) {
+                if (ticks % 4 == 0 && ticks <= 28) shot(r, target, v, shots, "grow_" + std::to_string(ticks / 4));
+                v.tick();
+                ++ticks;
+                if (v.playerBig() != last) { ++flips; last = v.playerBig(); }
+                frozen &= !v.shapeChanging() || v.enemies().empty() || v.enemies()[0].x() == gx;  // the last tick ends it and runs the world
+            }
+            const std::string m = "grow: the world is frozen " + std::to_string(ticks) + " ticks (60) while Mario's size flips " +
+                                  std::to_string(flips) + " times";
+            CHECK(ticks >= 59 && ticks <= 61 && frozen && flips >= 6, m.c_str());
+            CHECK(v.playerBig(), "grow: after the change Mario is big");
+            for (int i = 0; i < 10; ++i) v.tick();
+            CHECK(!v.enemies().empty() && v.enemies()[0].x() != gx, "grow: then the world moves again");
+        }
+
+        // 6. A frozen enemy is a solid block: Mario lands and stands still on it (no jitter), walks off it, jumps off it, and bumps
+        // his head on it from below.
+        {
+            v.newLevel("frozen block");
+            put(v, "Enemy", {{"Type", 3001}, {"X", 150.0}, {"Y", 208.0}, {"MVRFrozen", true}, {"MVRFreezeTicks", 100000}});
+            const float top = v.enemies().empty() ? 194.0f : v.enemies()[0].y() - v.enemies()[0].height();
+            v.startPlaytest(150, 150);
+            for (int i = 0; i < 40; ++i) v.tick();
+            float lo = 1e9f, hi = -1e9f;
+            for (int i = 0; i < 30; ++i) { v.tick(); lo = std::min(lo, v.playerY()); hi = std::max(hi, v.playerY()); }
+            CHECK(std::fabs(v.playerY() - top) < 0.01f && hi - lo < 0.01f && v.playerOnGround(),
+                  "frozen: Mario lands on a frozen Goomba and stands still on its top (no jitter, on the ground)");
+            shot(r, target, v, shots, "frozen_stand");
+            PlayerInput jumpIn; jumpIn.jump = true;
+            v.setTestInput(jumpIn);
+            float peak = v.playerY();
+            for (int i = 0; i < 12; ++i) { v.tick(); peak = std::min(peak, v.playerY()); }
+            v.setTestInput({});
+            CHECK(peak < top - 20.0f, "frozen: Mario jumps off it");
+            for (int i = 0; i < 80; ++i) v.tick();
+            PlayerInput right; right.right = true;
+            v.setTestInput(right);
+            bool inside = false;
+            for (int i = 0; i < 80; ++i) {
+                v.tick();
+                const bool overX = std::fabs(v.playerX() - 150.0f) < 7.0f + 6.0f - 0.5f;
+                inside |= overX && v.playerY() > top + 1.0f && v.playerY() < 208.0f - 1.0f;
+            }
+            v.setTestInput({});
+            CHECK(!inside && v.playerX() > 170.0f && std::fabs(v.playerY() - 208.0f) < 0.01f,
+                  "frozen: Mario walks across and off it to the ground, never inside it");
+
+            v.newLevel("frozen head");
+            put(v, "Enemy", {{"Type", 3001}, {"X", 100.0}, {"Y", 176.0}, {"MVRFrozen", true}, {"MVRFreezeTicks", 100000}});
+            v.startPlaytest(100, 208);
+            for (int i = 0; i < 5; ++i) v.tick();
+            v.setTestInput(jumpIn);
+            float head = 1e9f;
+            for (int i = 0; i < 30; ++i) { v.tick(); head = std::min(head, v.playerY() - v.playerHeight()); }
+            v.setTestInput({});
+            CHECK(head >= 176.0f - 0.5f, ("frozen: a jump from below stops at its underside (head " + std::to_string(head) + ", bottom 176)").c_str());
+            const Enemy& fz = v.enemies()[0];
+            const uint64_t held = fz.animTick(1000);
+            CHECK(fz.frozen() && fz.animTick(1013) == held && fz.frame(fz.animTick(1013)) == fz.frame(held),
+                  "frozen: the sprite holds one frame (no walk cycle while frozen)");
+            // Custom enemies: a frozen one holds its picture and carries Mario on its top, tick after tick.
+            auto floorOnly = [](int, int ty) { return ty >= 13; };
+            CustomEnemy ce(100.0f, 208.0f, resolveCustomEnemy({{"Type", 3068}, {"PixelArtID", "A,B,C"}, {"PixelArtDelay", 1}}, nullptr));
+            for (int i = 0; i < 3; ++i) ce.tick(floorOnly, 208.0f);
+            ce.hit(HitKind::IceBall, 90.0f);
+            const std::string pic = ce.currentPictureId();
+            bool samePic = ce.frozen(), carried = true;
+            const float ctop = ce.y() - ce.height();
+            for (int i = 0; i < 30; ++i) {
+                ce.tick(floorOnly, 208.0f);
+                samePic &= ce.currentPictureId() == pic;
+                const CustomEnemyContact c = ce.checkMario(ce.x(), ctop, 12.0f, 16.0f, 0.33f, ctop);
+                carried &= c.standOn && std::fabs(c.standY - ctop) < 0.01f;
+            }
+            CHECK(samePic && !pic.empty(), "frozen custom enemy: holds one picture while frozen");
+            CHECK(carried, "frozen custom enemy: Mario stands on its top every tick");
+        }
+
+        // 7. Water (Anthony: "none of the themes' water works"). Every style: each underwater theme (whole stage water), a LiquidLayer 2
+        // level (water at the bottom), placed water tiles. Mario dropped in mid-stage must be in the water, sink slowly (vy <= 2), and a
+        // stroke must push him up.
+        {
+            struct Case { std::string style, theme, kind; bool water = false, slowSink = false, stroke = false, frames = false; float vy = 0; };
+            std::vector<Case> cases;
+            auto run = [&](Case& c, float x, float y) {
+                v.startPlaytest(x, y);
+                float maxVy = -99.0f;
+                for (int i = 0; i < 50; ++i) { v.tick(); maxVy = std::max(maxVy, v.playerVy()); }
+                c.water = v.playerInWater();
+                c.vy = maxVy;
+                c.slowSink = maxVy <= 2.05f;
+                // Strokes every 6 ticks (a fresh press each time) must carry him up: the swim the player does.
+                v.startPlaytest(x, y);
+                for (int i = 0; i < 6; ++i) v.tick();
+                const float y0 = v.playerY();
+                bool swimFrame = false;
+                for (int i = 0; i < 36; ++i) {
+                    PlayerInput in; in.jump = i % 6 == 0;
+                    v.setTestInput(in);
+                    v.tick();
+                    const std::string a = v.marioPose().anim;
+                    swimFrame |= a == "Swim" || a == "SwimIdle";
+                    if (i == 20 && c.kind == "water tiles" && (c.style == "SMB" || c.style == "SMW" || c.style == "NSMBU"))
+                        shot(r, target, v, shots, "water_" + c.style);
+                }
+                v.setTestInput({});
+                c.stroke = v.playerY() < y0 - 8.0f;
+                c.frames = swimFrame || !v.marioHasSwimFrames();
+            };
+            for (const std::string& st : v.catalog().styles()) {
+                for (const std::string& th : v.catalog().themes(st)) {
+                    v.newLevel("water");
+                    v.levelData()["GameTheme"] = st;
+                    std::string low = th;
+                    for (char& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                    if (low.find("underwater") == std::string::npos) continue;  // Underwater, CastleUnderWater, UnderwaterNight ... (not Waterfall)
+                    v.levelData()["Theme"] = th;
+                    v.applySettings();
+                    Case c{st, th, "underwater theme"};
+                    run(c, 120, 120);
+                    cases.push_back(c);
+                }
+                v.newLevel("water");
+                v.levelData()["GameTheme"] = st;
+                v.levelData()["LiquidLayer"] = 2;
+                v.levelData()["LiquidLayerHeight"] = 6;  // surface y = (H - 6) * 16 - 8
+                v.applySettings();
+                {
+                    // dig a pit under x 120..200 so the water there is deep
+                    for (int tx = 6; tx <= 12; ++tx) for (int ty = 13; ty < v.level().heightTiles; ++ty) v.editTile(tx, ty, 0);
+                    Case c{st, "(first)", "LiquidLayer 2"};
+                    run(c, 150, static_cast<float>((v.level().heightTiles - 2) * 16));
+                    cases.push_back(c);
+                }
+                v.newLevel("water");
+                v.levelData()["GameTheme"] = st;
+                v.applySettings();
+                {
+                    // a pool of water tiles standing on the ground (ground top y 208): surface row 8, body rows 9..12
+                    for (int tx = 6; tx <= 12; ++tx) { v.editTile(tx, 8, 85); for (int ty = 9; ty <= 12; ++ty) v.editTile(tx, ty, 101); }
+                    Case c{st, "(first)", "water tiles"};
+                    run(c, 150, 176.0f);
+                    cases.push_back(c);
+                }
+            }
+            int bad = 0;
+            for (const Case& c : cases) {
+                const bool ok = c.water && c.slowSink && c.stroke && c.frames;
+                if (!ok) { ++bad; std::printf("      water BAD: %-18s %-22s %-16s in %d sinkVy %.2f stroke %d frames %d\n", c.style.c_str(), c.theme.c_str(), c.kind.c_str(), c.water, c.vy, c.stroke, c.frames); }
+            }
+            const std::string m = "water: Mario swims (in water, sinks at most 2, strokes carry him up, swim frames) in " + std::to_string(cases.size() - bad) + " of " +
+                                  std::to_string(cases.size()) + " style / theme cases";
+            CHECK(bad == 0 && !cases.empty(), m.c_str());
         }
 
         // 4. Music: after the star the level's OWN track comes back, not the style's default theme track.

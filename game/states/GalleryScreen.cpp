@@ -329,7 +329,7 @@ void GalleryScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     kit::fill(r, {0, foot.y, cv.w, 0.4f}, L.border);
     back_ = kit::backRect();  // the shared Back, top-left (design pass)
     kit::backButton(r, {back_.contains(px_, py_), false, false, false});
-    float bx = back_.r() + kGap;
+    float bx = kM;  // the footer buttons start at the left edge (Back sits top-left now; review)
     if (viewing_ && !shots_.empty()) {
         delete_ = {bx, foot.y + 3, 50, footH - 6};
         kit::button(r, anim::id("shots.del"), delete_, "Delete", false, {delete_.contains(px_, py_), false, btn_ == kBtnDelete && !confirm_, false}, Icon::Trash);

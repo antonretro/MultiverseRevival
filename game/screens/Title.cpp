@@ -25,7 +25,7 @@ bool Title::pad(const PadEvent& p) {
     using namespace PadButton;
     if (p.button == Y && a.updateAvailable) { a.openUpdate(); return true; }
     if (p.button == X && a.flags().allowsDevOverlays) { a.openStats(); return true; }
-    if (p.button == Back && a.flags().allowsWorkshop) { a.workshop.open(); return true; }
+    // The pad's Back no longer opens the workshop: it is a dev tool (F6 only, never shown to players; Anthony, 2026-12-01).
     return false;
 }
 

@@ -11,6 +11,7 @@ struct PlacedObject {
     std::string group;  // "Enemy", "Item", "MapObject", "EventObject", "Vehicle", "Helmet"
     int type = 0;       // numeric type id (e.g. 3001 = Goomba family, 1001 = map object)
     double x = 0, y = 0;
+    int layer = 0;      // "Layer" (ours): 0 the type's own layer, 1 behind the ground, 2 in front of the ground, 3 over Mario
 };
 
 // A stage loaded from any supported version:
@@ -44,6 +45,8 @@ struct Level {
 
 // Loads a level from disk. Throws std::runtime_error with a readable message on failure.
 Level loadLevel(const std::string& path);
+// The file's "Version" ("Neoarc's Mario Map v2.4"): decoded the same way as loadLevel, no level built. "" when unreadable.
+std::string readLevelVersion(const std::string& path);
 // The same from already-parsed level JSON (e.g. one entry of a level's "SubStage" list). `path` is only for messages.
 Level levelFromJson(nlohmann::json data, const std::string& path = {});
 // Re-reads lv.objects from lv.raw (after the editor changed the object lists).

@@ -10,13 +10,18 @@
 namespace mvr {
 
 bool Window::open(const std::string& title, int scale, bool vsync) {
+#ifdef __WII__
+    // Wii: no SDL joystick driver; platform/wii/WiiInput.cpp reads the Wii Remotes and GameCube pads itself (one reader).
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
+#else
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_AUDIO) != 0) {
+#endif
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return false;
     }
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");  // sharp pixels
-#if defined(__WIIU__) || defined(__ANDROID__) || defined(__3DS__)
-    SDL_DisplayMode dm;
+#if defined(__WIIU__) || defined(__ANDROID__) || defined(__3DS__) || defined(__WII__)
+    SDL_DisplayMode dm;  // Wii: the TV mode libogc picked (640x480 NTSC / 480p, 640x528 PAL)
     int ww = 1280, wh = 720;
     if (SDL_GetCurrentDisplayMode(0, &dm) == 0 && dm.w > 0) { ww = dm.w; wh = dm.h; }
     window_ = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
@@ -38,7 +43,7 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
     SDL_ShowWindow(window_);
     SDL_RaiseWindow(window_);
     Uint32 flags = SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE | (vsync ? SDL_RENDERER_PRESENTVSYNC : 0);
-#if defined(__WIIU__)
+#if defined(__WIIU__) || defined(__WII__)
     mvr::screenLayout().tvSafe = true;  // the TV picture: keep the HUD inside the overscan margin
 #elif defined(__ANDROID__)
     mvr::screenLayout().tvSafe = SDL_IsAndroidTV() == SDL_TRUE;  // TV boxes (leanback); phones and handhelds keep 2%
@@ -200,6 +205,12 @@ void Window::toUi(SDL_Event& e) const {
     int ww = 1, wh = 1, ow = 1, oh = 1;
     SDL_GetWindowSize(window_, &ww, &wh);
     SDL_GetRendererOutputSize(renderer_, &ow, &oh);
+#ifdef __3DS__
+    // 3DS: the stylus already arrives in screen pixels (n3ds::touchToMouse) and the window keeps SDL's 1280x720 default
+    // size, so the window -> output ratio would shrink every tap (a tap on Back at 20,16 landed at 6,5).
+    ww = ow;
+    wh = oh;
+#endif
     const double u = screenLayout().uiScale;  // may be a half step (the editor's Medium)
     auto conv = [&](Sint32& x, Sint32& y) {
         x = static_cast<Sint32>(static_cast<double>(x) * ow / (ww > 0 ? ww : 1) / u);

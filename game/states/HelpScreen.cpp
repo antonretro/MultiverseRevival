@@ -193,12 +193,12 @@ void HelpScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     const FRect foot{0, cv.h - footH, cv.w, footH};
     kit::fill(r, foot, kit::withAlpha(L.panel, 0.92f));
     kit::fill(r, {0, foot.y, cv.w, 0.4f}, L.border);
-    options_ = {kM + 52, foot.y + 4, 52, footH - 8};
+    options_ = {kM, foot.y + 4, 52, footH - 8};  // left edge: Back moved to the top-left (review)
     back_ = kit::backRect();  // the shared Back, top-left (design pass)
     kit::backButton(r, {back_.contains(px_, py_), false, focus_ == 1, false});
     kit::button(r, anim::id("help.options"), options_, "Options", false, {options_.contains(px_, py_), false, focus_ == 2, false}, Icon::Gear);
     if (cv.w >= 260)
-        kit::textMid(r, kit::fit(cv.pixel ? "Left / Right page" : "Left / Right: page   Up / Down: scroll   " + Prompt::label(Prompt::Back) + ": back", kSmall, cv.w - 2 * kM - 112, kit::Weight::Bold),
+        kit::textMid(r, kit::fit(cv.pixel ? "Left / Right page" : "Left / Right: page   Up / Down: scroll   " + Prompt::label(Prompt::Back) + ": back", kSmall, cv.w - 2 * kM - 60, kit::Weight::Bold),
                      cv.w - kM, foot.y, footH, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     kit::end(r);
 }

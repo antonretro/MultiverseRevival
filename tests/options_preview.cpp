@@ -173,6 +173,13 @@ int main(int argc, char** argv) {
                         o.setTab(OptionsScreen::kTabControls);
                         settle(40);
                         save("controls");
+                        // Bloq, the helper (design pass; off by default): on, one focus move, mid-tip.
+                        o.config.helperTips = true;
+                        o.setTab(OptionsScreen::kTabGame);
+                        o.update(UiInput{false, true});
+                        settle(45);
+                        save("bloq");
+                        o.config.helperTips = false;
                     } else {
                         o.setTab(OptionsScreen::kTabVideo);
                         for (int i = 0; i < 4; ++i) o.update(UiInput{false, true});  // Pixel grid, off (Smooth)

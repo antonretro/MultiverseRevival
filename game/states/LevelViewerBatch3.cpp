@@ -26,34 +26,131 @@ namespace mvr {
 
 // Message Blocks, signs / NPCs and the princess's thanks share one box (game/ui/MessageBox.h): style by the level's game
 // style, placed away from Mario, a tail to the source (sx, sy on screen; -1 = none), popping in when `owner` first shows.
-void LevelViewer::drawLevelMessage(const void* owner, const std::string& text, int sx, int sy, bool prompt) {
-    // Only queued here: the box is drawn by flushLevelMessage() at the very end of render(), above every layer, enemy,
-    // Mario and the darkness mask (it used to be drawn mid-pass and Mario / enemies / foreground art covered it).
-    pendingMsg_ = {true, owner, text, sx, sy, prompt};
+void LevelViewer::drawLevelMessage(const void* owner, const std::string& text, int sx, int sy, bool prompt, DialogueView::Kind kind,
+                                   std::string speaker, bool blocking) {
+    // Only queued here: flushLevelMessage() at the very end of render() hands it to the UI pass (the kit box, drawn above
+    // every layer, enemy, Mario and the darkness mask), or draws the Classic pixel box there.
+    pendingMsg_ = {true, owner, text, sx, sy, prompt, kind, std::move(speaker), blocking};
 }
 
 void LevelViewer::flushLevelMessage() {
-    if (!pendingMsg_.on) return;
+    if (!pendingMsg_.on) {
+        dlg_.on = false;
+        return;
+    }
     const PendingMessage m = pendingMsg_;
     pendingMsg_.on = false;
-    if (m.owner != msgOwner_ || tick_ > msgSeenTick_ + 2) {  // a new popup, or the same one shown again
+    if (m.owner != msgOwner_ || tick_ > msgSeenTick_ + 2) {  // a new box, or the same one shown again: from its first page
         msgOwner_ = m.owner;
         msgOpenTick_ = tick_;
+        dlgPage_ = 0;
+        dlgReveal_ = 0;
+        dlgPages_ = 1;
+        dlgPageChars_ = 1 << 20;  // until the UI has laid it out, nothing counts as fully typed
+        dlgWait_ = 0;
+        dlgReleased_ = false;
     }
     msgSeenTick_ = tick_;
-    MessageBoxParams p;
-    p.screenW = screenLayout().worldW;
-    p.screenH = screenLayout().worldH;
-    p.playerY = playing_ ? static_cast<int>(player_.y() - camY_) - 16 : -1;
-    p.sourceX = m.sx;
-    p.sourceY = m.sy;
-    p.openFrames = static_cast<int>(tick_ - msgOpenTick_);
-    p.reduceMotion = reduceMotion_;
-    p.prompt = m.prompt;
-    p.tick = static_cast<int>(tick_);
-    drawMessageBox(renderer_, *textures_, speechFont_, m.text, messageBoxStyle(level_.gameTheme), p);
+    if (classicDialogue_) {  // Options > Menu look: Classic: the Beta 4 pixel box in the world pass, typed out, one page
+        dlg_.on = false;
+        dlgPages_ = 1;
+        dlgPageChars_ = static_cast<int>(m.text.size());
+        MessageBoxParams p;
+        p.screenW = screenLayout().worldW;
+        p.screenH = screenLayout().worldH;
+        p.playerY = playing_ ? static_cast<int>(player_.y() - camY_) - 16 : -1;
+        p.sourceX = m.sx;
+        p.sourceY = m.sy;
+        p.openFrames = static_cast<int>(tick_ - msgOpenTick_);
+        p.reduceMotion = reduceMotion_;
+        const std::string shown = m.blocking ? m.text.substr(0, std::min(m.text.size(), static_cast<size_t>(dlgReveal_))) : m.text;
+        p.prompt = m.prompt && (!m.blocking || static_cast<size_t>(dlgReveal_) >= m.text.size());
+        p.tick = static_cast<int>(tick_);
+        if (speechFont_.loaded()) drawMessageBox(renderer_, *textures_, speechFont_, shown, messageBoxStyle(level_.gameTheme), p);
+        return;
+    }
+    dlg_.on = true;
+    dlg_.kind = m.kind;
+    dlg_.speaker = m.speaker;
+    dlg_.text = m.text;
+    dlg_.srcX = m.sx;
+    dlg_.srcY = m.sy;
+    dlg_.blocking = m.blocking;
+    dlg_.page = dlgPage_;
+    dlg_.reveal = m.blocking ? static_cast<int>(dlgReveal_) : 1 << 20;
+    dlg_.openTicks = static_cast<int>(tick_ - msgOpenTick_);
+    dlg_.style = level_.gameTheme;
 }
 
+bool LevelViewer::dialogueBlocking() const {
+    if (messagePopupOpen()) return true;
+    return std::any_of(b3_.npcs.begin(), b3_.npcs.end(), [](const NonPlayerCharacter& n) { return n.isTalking() && !n.message().empty(); });
+}
+
+// While a box waits for you (a Message Block's popup, GameStateMessageBlock; an NPC's talk, GameStateNpcTalk [C]) play
+// waits. The text types out with the "Text" tick at the original's pace (v7.8 [C]): a Message Block 1 character every 5
+// frames, 25 after "."; an NPC / sign every 2 frames, 10 after "." "," "!"; holding the button types one per frame.
+// A press (a fresh Jump / A, Enter, a click or a tap) shows the whole page, then the next page; the last one closes it
+// (Anthony, docs/QUEUE.md item 51; the original waits for the end of the text, then closes on the press).
+void LevelViewer::tickDialogue() {
+    const bool press = (input_.jump && !msgJumpHeld_) || dlgClick_;
+    if (!input_.jump) dlgReleased_ = true;  // the jump that hit the block does not count as holding
+    const bool held = input_.jump && msgJumpHeld_ && dlgReleased_;
+    dlgClick_ = false;
+    msgJumpHeld_ = input_.jump;
+    const int pageChars = dlgPageChars_;
+    const bool npc = dlg_.kind != DialogueView::Kind::Message;
+    if (dlgReveal_ < static_cast<float>(pageChars) && (held || --dlgWait_ <= 0)) {
+        const int at = static_cast<int>(dlgReveal_);
+        dlgReveal_ = static_cast<float>(at + 1);
+        const char c = at < static_cast<int>(dlgPageText_.size()) ? dlgPageText_[static_cast<size_t>(at)] : ' ';
+        const bool pause = npc ? (c == '.' || c == ',' || c == '!') : c == '.';
+        dlgWait_ = npc ? (pause ? 10 : 2) : (pause ? 25 : 5);
+        if (at + 1 <= pageChars) playSE("Text");
+    }
+    if (!press) return;
+    if (dlgReveal_ < static_cast<float>(pageChars)) {
+        dlgReveal_ = static_cast<float>(pageChars);  // the whole page at once
+    } else if (dlgPage_ + 1 < dlgPages_) {
+        ++dlgPage_;  // the next page, typed out again
+        dlgReveal_ = 0;
+        dlgWait_ = 0;
+        dlgPageChars_ = 1 << 20;
+    } else {
+        closeDialogue();
+    }
+}
+
+bool LevelViewer::showFirstDialogueForShots() {
+    for (size_t i = 0; i < b3_.npcs.size(); ++i) {
+        if (b3_.npcs[i].message().empty()) continue;
+        const float x = b3_.npcs[i].x(), y = b3_.npcs[i].y();
+        startPlaytest(std::max(8.0f, x - 40), y);
+        if (i < b3_.npcs.size()) b3_.npcs[i].startTalk();
+        return true;
+    }
+    for (size_t i = 0; i < b3_.messageBlocks.size(); ++i) {
+        if (b3_.messageBlocks[i].message().empty()) continue;
+        const MessageBlock& mb = b3_.messageBlocks[i];
+        startPlaytest(static_cast<float>(mb.tileX() * 16 + 8), static_cast<float>((mb.tileY() + 4) * 16));
+        if (i < b3_.messageBlocks.size()) b3_.messageBlocks[i].bonkFromBelow();
+        return true;
+    }
+    return false;
+}
+
+void LevelViewer::closeDialogue() {
+    for (MessageBlock& mb : b3_.messageBlocks) mb.closePopup();
+    for (NonPlayerCharacter& n : b3_.npcs)
+        if (n.isTalking()) n.finishTalk();
+    dlgPage_ = 0;
+    dlgReveal_ = 0;
+    dlgPages_ = 1;
+    dlgPageChars_ = 1 << 20;  // the next box starts untyped even before the UI lays it out (tests, a box with no frame drawn)
+    dlgWait_ = 0;
+    dlgReleased_ = false;
+    swallowJump_ = true;  // the closing press does not make Mario jump
+}
 static constexpr int T = Level::kTileSize;
 
 bool enemyKind(int type, Enemy::Kind& kind);  // LevelViewer.cpp: the enemies the game can make
@@ -178,6 +275,7 @@ void LevelViewer::spawnBatch3() {
                         if (stage_ != 0) texList(mainStage_.raw);
                     }
                     b3_.customEnemies.emplace_back(x, y, resolveCustomEnemy(o, customTemplates), b3_.customTemplates);
+                    b3_.customEnemies.back().setArtFlip(o.value("FlipH", false), o.value("FlipV", false));
                     break;
                 }
                 default: break;
@@ -312,14 +410,20 @@ void LevelViewer::spawnBatch3() {
                 case 6062:
                 case 6053: {
                     StageGizmo g{type, x, y, true};
-                    g.front = true;
+                    // Animated Pixel Art 6044 reads IsFront into the same PixelArt field as Pixel Art 6040 (PixelArtAnimation /
+                    // PixelArt loaders, Mario78 decomp [C]): without it, behind the tiles like 6040 (Anthony: waterfalls drew
+                    // over the cliffs). The others keep their old default.
+                    g.front = type != 6044;
                     if (auto f = o.find("IsFront"); f != o.end() && f->is_boolean()) g.front = f->get<bool>();
+                    g.layer = num(o, "Layer", 0);
                     g.opacity = num(o, "Opacity", 100);
                     g.scale = std::max(1, num(o, "Scale", type == 6063 ? 2 : 1));
                     if (type == 6063) g.scale = std::min(16, std::max(2, g.scale));  // like 6040's clamp [guess]
                     if (auto f = o.find("FlipH"); f != o.end() && f->is_boolean()) g.flipH = f->get<bool>();
                     if (auto f = o.find("FlipV"); f != o.end() && f->is_boolean()) g.flipV = f->get<bool>();
                     g.behavior = num(o, "Behavior", 0);
+                    g.crateKind = std::clamp(num(o, "SubType", 0), 0, 4);
+                    g.crateDamage = std::clamp(num(o, "DamageState", 0), 0, 2);
                     g.delay = num(o, "Delay", 8);
                     g.animBase = num(o, "AnimationBase", 0);
                     g.wTiles = std::max(1, num(o, "Width", 1));
@@ -1102,18 +1206,14 @@ void LevelViewer::updateBatch3() {
 
     // NPCs (6032, 6052).
     for (NonPlayerCharacter& npc : b3_.npcs) {
-        if (npc.isTalking()) {
-            if (npc.tickTalk()) {
-                playSE("Text");
-            }
-            if (input_.jump && !prevJumpHeld_ && npc.isTextComplete()) {
-                npc.finishTalk();
-            }
-        } else {
-            npc.checkTrigger(px, py, player_.halfWidth() * 2.0f, ph, input_.up);
-        }
+        // Talking: the box, its typewriter, pages and closing are the shared dialogue (tickDialogue); play waits meanwhile.
+        if (!npc.isTalking()) npc.checkTrigger(px, py, player_.halfWidth() * 2.0f, ph, input_.up);
     }
-    for (MessageBlock& mb : b3_.messageBlocks) mb.tick();  // the popup opens after the block's hop
+    for (MessageBlock& mb : b3_.messageBlocks) {  // the popup opens after the block's hop, with the "MessageBlock" sound [C]
+        const bool was = mb.activePopup();
+        mb.tick();
+        if (!was && mb.activePopup() && !mb.message().empty()) playSE("MessageBlock");
+    }
     if (input_.jump && !prevJumpHeld_) {
         for (MessageBlock& mb : b3_.messageBlocks) {
             if (mb.activePopup()) mb.closePopup();
@@ -1344,9 +1444,13 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         enemyFrame(3031, "Run", 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), player_.x() > cc.x());
     }
     for (const RugbyBallEnemy& rb : b3_.rugbyBalls) { const auto lerpHere = lerpScope(b3_.rugbyBalls, rb);
-        // Placeholder art: the Boulder frame, spun [guess]; no Rugby Ball frame is mapped yet.
-        if (playing_) noteFallback("STANDIN", "Enemy 3076 Rugby Ball: Boulder frame, spun (no Rugby Ball frame mapped)");
-        enemyFrame(3076, "Idle", 0xb5, rb.x(), rb.y(), false, std::fmod(tick_ * 10.0, 360.0));
+        // The football is on the Chargin' Chuck sheet (E_CharginChuck frames 20, 21: animation "PassinBall"), the one the engine already maps
+        // 3076 to (Enemy::sheetKey) [I]: the style's own sheet, else any shared one (Demo 2.1).
+        const ESheet* es = enemySheet(3076);
+        if (!es) es = sharedSheet("E_CharginChuck");
+        const SpriteAnimation* a = es ? es->sheet.animation("PassinBall") : nullptr;
+        if (a && !a->frames.empty()) drawFrame(&es->sheet, es->tex, a->frames[static_cast<size_t>((tick_ / 4) % a->frames.size())], rb.x(), rb.y(), cx, cy, false);
+        else if (playing_) noteFallback("MISSING_ART", "Enemy 3076 Rugby Ball: no E_CharginChuck 'PassinBall' animation in the style or the data");
     }
     for (const BoulderEnemy& bl : b3_.boulders) { const auto lerpHere = lerpScope(b3_.boulders, bl);
         enemyFrame(3075, "Idle", 0xb5, bl.x(), bl.y(), false, std::fmod(tick_ * 6.0, 360.0));
@@ -1414,11 +1518,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                      : (hm.kind() == ShellHelmet::Kind::Pumpkin) ? 8 : 0;
         const SpriteSheet* s = helmSheet;
         SDL_Texture* t = helmTex;
-        if (hm.worn()) {  // worn: drawn on Mario's head, just above his feet-to-top height [guess, placed by eye]
-            if (sheetWithFrame("Helmet", fi, s, t))
-                drawFrame(s, t, fi, player_.x(), player_.y() - player_.height() - 2.0f, cx, cy);
-            continue;
-        }
+        if (hm.worn()) continue;  // drawn over the player (drawWornHelmet)
         if (sheetWithFrame("Helmet", fi, s, t)) drawFrame(s, t, fi, hm.x(), hm.y(), cx, cy);
     }
 
@@ -1434,10 +1534,12 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                 speechFontTried_ = true;
                 try { speechFont_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
             }
-            if (speechFont_.loaded()) {  // the shared message box (game/ui/MessageBox.h), typewriter text, tail to the NPC
-                const std::string shown = npc.message().substr(0, std::min<size_t>(npc.message().size(), static_cast<size_t>(npc.revealedChars())));
-                drawLevelMessage(&npc, shown, static_cast<int>(npc.x()) - cx, static_cast<int>(npc.y()) - cy - 24, npc.isTextComplete());
-            }
+            // The dialogue box (kit, UI pass; Classic: the pixel box): typed out, paged, a tail to the NPC, its name plate.
+            static const char* const kNpcNames[] = {"neoarc", "Toad", "Sign"};  // NpcType 0 / 1 / 2 (Demo 2.1's list [C])
+            const bool sign = npc.npcType() == NonPlayerCharacter::kNpcSignBoard;
+            const std::string name = npc.isPixelArt() ? std::string() : npc.npcType() >= 0 && npc.npcType() <= 2 ? kNpcNames[npc.npcType()] : std::string();
+            drawLevelMessage(&npc, unescapeLevelText(npc.message()), static_cast<int>(npc.x()) - cx, static_cast<int>(npc.y()) - cy - 24, true,
+                             sign ? DialogueView::Kind::Sign : DialogueView::Kind::Npc, name, true);
         }
     }
     for (const MessageBlock& mb : b3_.messageBlocks) {
@@ -1446,8 +1548,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             speechFontTried_ = true;
             try { speechFont_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
         }
-        if (speechFont_.loaded())  // the shared message box, tail to the block
-            drawLevelMessage(&mb, mb.message(), mb.tileX() * 16 + 8 - cx, mb.tileY() * 16 - cy, true);
+        drawLevelMessage(&mb, mb.message(), mb.tileX() * 16 + 8 - cx, mb.tileY() * 16 - cy, true);  // tail to the block
     }
 
     // Stage Gizmos (6044, 6063, 6059, 6065, 6062).
@@ -1460,16 +1561,16 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             for (const PixelArtImage& im : b2_.images) found = found || im.id == id;
             if (found || playing_) continue;
         }
-        if (gz.type == 6065) {  // Crate: a plain wooden box (placed by eye; no original sprite known)
-            if (playing_) noteFallback("STANDIN", "EventObject 6065 Crate: brown box drawn by us (no original sprite known)");
-            const WorldDst d = worldDst(gz.x, gz.y, 16, 16, cx, cy);
-            SDL_Rect box{d.ix, d.iy, d.iw, d.ih};
-            SDL_SetRenderDrawColor(renderer_, 150, 100, 50, 255);
-            SDL_RenderFillRect(renderer_, &box);
-            SDL_SetRenderDrawColor(renderer_, 90, 55, 25, 255);
-            SDL_RenderDrawRect(renderer_, &box);
-            SDL_RenderDrawLine(renderer_, box.x, box.y, box.x + box.w - 1, box.y + box.h - 1);
-            SDL_RenderDrawLine(renderer_, box.x + box.w - 1, box.y, box.x, box.y + box.h - 1);
+        if (gz.type == 6065) {  // Crate: Demo 2.1 Resources/Sprite/Crate.png (no .sprite): 48x48 cells every 64 px; row 0 Wooden / Pumpkin /
+            // Metal, row 1 Ice and row 2 Crystal with columns none / less / more damage [I]. Drawn into the 16x16 box the crate collides as [guess].
+            SDL_Texture* ct = textures_ ? textures_->get("Crate") : nullptr;
+            if (ct) {
+                const int col = gz.crateKind >= 3 ? gz.crateDamage : gz.crateKind, row = gz.crateKind >= 3 ? gz.crateKind - 2 : 0;
+                SDL_Rect src{col * 64, row * 48, 48, 48};
+                const WorldDst d = worldDst(gz.x, gz.y, 16, 16, cx, cy);
+                SDL_Rect dst{d.ix, d.iy, d.iw, d.ih};
+                SDL_RenderCopy(renderer_, ct, &src, &dst);
+            } else if (playing_) noteFallback("MISSING_ART", "EventObject 6065 Crate: no Crate.png in any data folder");
             continue;
         }
         if (gz.type == 6053) {  // editor only: outline of the area
@@ -1527,6 +1628,23 @@ bool LevelViewer::drawPaletteIcon(int icon, double wx, double wy, int cx, int cy
     const SDL_Rect src{(icon % 16) * 32, (icon / 16) * 32, 32, 32};
     drawTexture(renderer_, sheet, &src, worldDst(wx, wy, 16, 16, cx, cy));
     return true;
+}
+
+// The worn helmet, over the player sprite, its anchor on the player frame's "Helmet" sub-position (Demo 2.1 player draw
+// FUN_0061ca70: helmet x / y = player x / y + the point, x mirrored when facing left; the point is read by FUN_0061c450
+// from the current frame [C]). Per frame, so small / big / crouch / every character have their own spot (MarioSmall
+// mostly 0,-8; MarioBig 0,-21; LuigiBig 0,-23), and the same for every helmet type [C]. It used to sit 2 px above the
+// box (floating) and behind Mario.
+void LevelViewer::drawWornHelmet(int cx, int cy) {
+    if (!playerSpriteDrawn_ || b3_.helmetWorn < 0 || b3_.helmetWorn >= static_cast<int>(b3_.helmets.size())) return;
+    const ShellHelmet& hm = b3_.helmets[static_cast<size_t>(b3_.helmetWorn)];
+    if (!hm.worn() || hm.broken()) return;
+    const bool pumpkin = hm.kind() == ShellHelmet::Kind::Pumpkin;
+    // Frames base + 0 Right, + 1 Back, + 2 Left, + 3 Front (Demo FUN_006084a0 / FUN_00608780 [C]): the facing side's frame.
+    const int fi = (hm.kind() == ShellHelmet::Kind::Spiny ? 4 : pumpkin ? 8 : 0) + (player_.facing() < 0 ? 2 : 0);
+    const SpriteSheet* s = nullptr;
+    SDL_Texture* t = nullptr;
+    if (sheetWithFrame("Helmet", fi, s, t)) drawFrame(s, t, fi, helmetAtX_, helmetAtY_, cx, cy);
 }
 
 void LevelViewer::drawDarkness(int cx, int cy) {

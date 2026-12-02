@@ -145,6 +145,7 @@ void refreshObjects(Level& lv) {
             p.type = integer(o, "Type", 0);
             p.x = o.value("X", 0.0);
             p.y = o.value("Y", 0.0);
+            p.layer = integer(o, "Layer", 0);
             lv.objects.push_back(p);
         }
     }
@@ -152,6 +153,15 @@ void refreshObjects(Level& lv) {
 
 Level loadLevel(const std::string& path) {
     return levelFromJson(parseLevelFile(codec::readFile(path)), path);
+}
+
+std::string readLevelVersion(const std::string& path) {
+    try {
+        const json j = parseLevelFile(codec::readFile(path));
+        return j.is_object() ? str(j, "Version") : std::string();
+    } catch (...) {
+        return {};
+    }
 }
 
 Level levelFromJson(nlohmann::json data, const std::string& path) {

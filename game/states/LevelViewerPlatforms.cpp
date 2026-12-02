@@ -42,7 +42,7 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
         // Solid 1027 in a style whose tile sheet has no art at its cells (desert sheets: Anthony's invisible 8x8 block; the palette
         // icon, cell 195, is blank too): the chain in solidArtTile, so an already placed Solid is never invisible.
         if (type == 1027) tile = solidArtTile(c.tile, c.ty == y, darker);
-        backTiles_.push_back({c.tx, c.ty, tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14, false, darker});
+        backTiles_.push_back({c.tx, c.ty, tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14, false, darker, y, false, -1, num("Layer", 0)});
         uint8_t& s = structureSolid_[static_cast<size_t>(c.ty) * level_.widthTiles + c.tx];
         if (c.coll == PlatformCell::Coll::Solid) s = 1;
         else if (c.coll == PlatformCell::Coll::Semi && s == 0) s = 2;
@@ -52,6 +52,13 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
 int LevelViewer::solidArtTile(int id, bool topRow, bool& darker) {
     darker = false;
     if (!textures_ || theme_.tileImage.empty() || textures_->tileHasArt(theme_.tileImage, id)) return id;
+    // The style has no art for this sub type's 3x3 (NSMBU has only 242..250, no 8 9 10 24 25 26 40 41 42): the same piece of the other
+    // sub type, which is the style's own Solid art. Not a stand-in.
+    static constexpr int kA[9] = {242, 243, 244, 245, 246, 247, 248, 249, 250}, kB[9] = {8, 9, 10, 24, 25, 26, 40, 41, 42};
+    for (int k = 0; k < 9; ++k) {
+        const int other = id == kA[k] ? kB[k] : id == kB[k] ? kA[k] : -1;
+        if (other >= 0 && textures_->tileHasArt(theme_.tileImage, other)) return other;
+    }
     darker = true;
     const int wall = topRow ? 113 : 114;
     if (textures_->tileHasArt(theme_.tileImage, wall)) { noteFallback("STANDIN", "Solid 1027: no art in this style, drew the Wall tile"); return wall; }

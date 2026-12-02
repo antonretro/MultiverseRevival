@@ -20,6 +20,8 @@
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
+#include "engine/platform/FileDialog.h"
+#include "game/levels/ImportOld.h"
 #include "game/states/KitDemo.h"
 #include "game/ui/OptionsPreview.h"
 #include "game/states/StatsScreen.h"
@@ -38,6 +40,8 @@
 #include "game/profile/AvatarPresets.h"
 #include "game/states/GameConfig.h"
 #include "game/levels/OnlineStageService.h"
+#include "game/levels/NeoarcStageService.h"
+#include "game/levels/ServerList.h"
 #include "game/levels/ClearReplay.h"
 #include "game/levels/OnlineLevelStore.h"
 #include "game/levels/OnlineProbe.h"
@@ -67,6 +71,7 @@
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
 #include "game/screens/AppContext.h"
+#include "game/player/Character.h"
 #include "game/screens/Boot.h"
 
 namespace mvr {
@@ -77,6 +82,7 @@ namespace {
 std::unique_ptr<TextureCache> makeMenuTextures(SDL_Renderer* r, const std::string& spriteDir) {
     auto tex = std::make_unique<TextureCache>(r);
     tex->setSearchPaths({spriteDir});
+    tex->setHd(true);  // load @2x partners where a menu sheet has one: only drawUiPicture(hd = true) uses them (an HD style's intro art), the rest stays 1x
     return tex;
 }
 }  // namespace
@@ -166,6 +172,10 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     levelsHub = std::make_unique<mvr::LevelsHub>(saveDir, args.dataDirs, onlineService);
     onlineStore = std::make_shared<mvr::OnlineLevelStore>((fs::path(saveDir) / ".online.json").string());
     levelsHub->setOnlineStore(onlineStore);
+    // neoarc's server (docs/neoarc_server.md): ONLINE's second source, read-only; address from servers.json "NeoarcServer".
+    neoarcService = std::make_shared<mvr::NeoarcStageService>(mvr::loadNeoarcServer(mvr::changelog::searchDirs(), mvr::vfs::userDir()),
+                                                              (fs::path(saveDir) / ".neoarc").string());
+    levelsHub->setNeoarcService(neoarcService);
     uploader = std::make_unique<mvr::OnlineUploader>(onlineService, onlineStore);
     {
         std::vector<std::string> spriteDirs;
@@ -197,10 +207,16 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
+    if (neoarcService) neoarcService->setPicturesEnabled(config.neoarcPictures);
     records.load((fs::path(configPath).parent_path() / "challenge_records.json").string());  // local leaderboard
+    stageRecords.load((fs::path(configPath).parent_path() / "stage_records.json").string());  // STAGE CLEAR best time / score
     saves.setDir(fs::path(configPath).parent_path().string());  // Classic Adventure saves, next to config.json
     if (!args.padScript.empty() && !padScript.load(args.padScript)) SDL_Log("pad script: cannot read %s", args.padScript.c_str());
     pads.init(padMappings);
+#ifdef __WII__
+    wiiInput.init();
+    pads.setStyle(mvr::PadStyle::WiiRemote);
+#endif
     pads.useAxis = config.padAxis;
     // Sound: SE + BGM channels at the config's volumes (0 = off). Without a device the game runs silent.
     boot.frame(80);
@@ -243,6 +259,7 @@ void AppContext::start() {
     else if (args.startInLevels >= 0) {
         levelsHub->open();
         levelsHub->setTab(static_cast<mvr::LevelsHub::Tab>(std::min(args.startInLevels, mvr::LevelsHub::kTabCount - 1)));
+        if (args.startOnDiscord) levelsHub->setOnlineSource(true);
         screen = ScreenId::Levels;
     }
     else transition(Fx::FadeIn, 40, nullptr);  // ours: the title fades in from black
@@ -253,6 +270,24 @@ void AppContext::start() {
     options.setPreviewDrawer([&](SDL_Renderer* r, const SDL_Rect& box, int item) {
         mvr::drawOptionsPreview(r, window.worldTarget(), viewer, box, item);
     });
+    if (args.classicMenus) config.classicMenus = true;  // --classic-menus (screenshots)
+    if (!args.startDialogueShot.empty()) {  // --dialogue-shot <level>: beside its first NPC / sign / Message Block, the box open
+        viewer.openLevel(viewer.addLevelFile(args.startDialogueShot));
+        if (viewer.showFirstDialogueForShots()) screen = ScreenId::Play;
+    }
+    if (!args.startIntro.empty()) {  // --intro <level>: its stage intro card (screenshots)
+        viewer.openLevel(viewer.addLevelFile(args.startIntro));
+        viewer.setPlaying(true);
+        viewer.releaseInput();
+        showIntro();
+    }
+    if (!args.startStageClear.empty()) {  // --stage-clear <level>: its STAGE CLEAR card, 6:24.98 played (screenshots)
+        viewer.openLevel(viewer.addLevelFile(args.startStageClear));
+        viewer.setPlaying(false);
+        stageFrames = 23099;
+        viewer.setRunStats(viewer.lives(), viewer.coins(), 57970);
+        openStageClear();
+    }
     if (args.startInMyLevels) {  // --my-levels: straight to MY LEVELS over the title (screenshots)
         title->showMenu();
         openMyLevels();
@@ -342,7 +377,7 @@ void AppContext::applyWindow() {
     editor->setReduceMotion(config.reduceMotion);  // Options > Reduce motion: no editor style-switch sweep
     mvr::anim::setReduceMotion(config.reduceMotion);  // and the UI kit's springs / tweens snap (D1)
     kitDemo.setBaseReduceMotion(config.reduceMotion);
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__WII__)
     mvr::anim::setLight(true);  // New 3DS budget: 1-rect shadows, stagger cap 5 (section 17.5)
 #endif
     viewer.setReduceMotion(config.reduceMotion);  // and no pop-in on level message boxes
@@ -355,7 +390,7 @@ void AppContext::applyWindow() {
     // Options > Display > VSync: on = the screen paces frames; off = a frame limiter at the Frame rate (applied live,
     // SDL_RenderSetVSync). 3DS / Wii U keep their VSync.
     loop.setOneFramePerTick(config.frameRate == mvr::GameConfig::Fps60);
-#if !defined(__3DS__) && !defined(__WIIU__)
+#if !defined(__3DS__) && !defined(__WIIU__) && !defined(__WII__)
     const bool vsyncOn = config.vsync && window.setVSync(true);
     if (!config.vsync) window.setVSync(false);
     loop.setFrameCap(vsyncOn ? 0
@@ -371,14 +406,15 @@ void AppContext::applyWindow() {
     viewer.setCharacter(config.character);                   // Options > Character (Mario / Luigi / Toad / Peach)
     SDL_Window* w = SDL_RenderGetWindow(window.renderer());
     if (!w) return;
-#ifdef __ANDROID__
-    return;  // always full screen
+#if defined(__ANDROID__) || defined(__WII__)
+    return;  // always full screen (Wii: the TV mode libogc picked, 640x480 / 640x528)
 #endif
     SDL_SetWindowFullscreen(w, config.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
     if (args.forceW > 0 && args.forceH > 0) {  // --size WxH (screenshots)
         SDL_SetWindowFullscreen(w, 0);
         SDL_SetWindowSize(w, args.forceW, args.forceH);
         SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        if (args.hidden) SDL_HideWindow(w);  // --hidden: a screenshot run does not show a window on the desktop
     } else if (!config.fullscreen) {
         SDL_SetWindowSize(w, mvr::Window::kVirtualWidth * config.zoom, mvr::Window::kVirtualHeight * config.zoom);
         SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
@@ -475,7 +511,13 @@ void AppContext::tickAttract() {
 }
 
 void AppContext::showIntro() {
-    intro.open(viewer.worldTitle(), viewer.lives());
+    {  // the row of heroes uses the playing style's own sheets (the ones the level draws them with)
+        SpriteSheet heads[4];
+        for (size_t i = 0; i < character::kNames.size(); ++i) heads[i] = viewer.characterHead(character::kNames[i]);
+        intro.setHeads(heads, viewer.textures());
+    }
+    intro.setHd(StyleCatalog::isHdStyle(viewer.dataDirs(), viewer.styleName()));  // HD style: the character art is smooth (hd-ui-art)
+    intro.open(viewer.worldTitle(), viewer.lives(), viewer.infiniteLives(), viewer.level().creator, viewer.character());
     intro.setAbilities(viewer.abilityFlags());  // ability cards along the bottom (GameStateStageIntro FUN_005e6c30)
     screen = config.skipStageIntro ? ScreenId::Play : ScreenId::Intro;
     // StageIntro starts with a 40-frame fade in (GameStateTitle.c:293, confirmed).
@@ -485,6 +527,7 @@ void AppContext::showIntro() {
 
 void AppContext::startLevel(size_t index) {
     lastPlayed = index;
+    stageFrames = 0;  // CLEAR TIME counts from here (a death keeps counting, as the run goes on)
     if (clearCheck) { clearRec.clear(); viewer.setInputRecorder(&clearRec); viewer.setStopAtGoal(true); }
     else viewer.setInputRecorder(nullptr);
     if (!clearCheck && run == Run::None) viewer.setStopAtGoal(false);  // a stop-at-goal left by the editor playtest must not leak into free play
@@ -512,7 +555,7 @@ mvr::LevelViewer::Event AppContext::clearCheckEvent(mvr::LevelViewer::Event ev) 
         viewer.setStopAtGoal(false);
         transition(Fx::FadeOut, 30, [&, rec, file, idx] {
             std::string msg, code, err, why;
-            if (!mvr::levelFileToCode(file, code, err)) {
+            if (!mvr::levelFileToCode(file, code, err, mvr::kLatestLevelCodeVersion, mvr::profile::uploadName())) {
                 msg = "Clear check passed, but the level could not be read: " + err;
             } else {
                 mvr::ClearProof proof;
@@ -580,10 +623,70 @@ std::string AppContext::levelSourceId(const std::string& path) const {
     return "official:" + p.filename().generic_string();
 }
 
+void AppContext::openStageClear() {
+    const std::string file = viewer.currentFile();
+    const int64_t ms = static_cast<int64_t>(stageFrames) * 1000 / 60;  // the game runs 60 ticks a second
+    StageRecords::Result rec;
+    if (!file.empty()) {
+        rec = stageRecords.add(StageRecords::keyFor(file), ms, viewer.score());
+        if (!stageRecords.save()) SDL_Log("Could not save the stage records");
+    } else {
+        rec.best = {ms, viewer.score()};  // a new, unsaved level: shown, not kept
+    }
+    std::string title = viewer.level().title;
+    if (title.empty()) title = fs::path(file).stem().string();
+    const std::string back = backLabel();  // where the stage was started from (Anthony)
+    stageClear.open(title, ms, viewer.score(), rec, back, !file.empty());
+    screen = ScreenId::StageClear;
+}
+
+void AppContext::leaveClearedStage() { leavePlay(); }
+
+std::string AppContext::backLabel() const {
+    switch (run) {
+        case Run::Adventure: return "Back to World map";
+        case Run::Pack: return "Back to Stage Packs";
+        case Run::Challenge: return "Back to Challenge";
+        case Run::Tutorial: return "Back to title";
+        default: break;
+    }
+    switch (playFrom) {
+        case PlayFrom::Levels:
+            return levelsHub && levelsHub->tab() == mvr::LevelsHub::Tab::Online ? "Back to Online" : "Back to Levels";
+        case PlayFrom::MyLevels: return "Back to My Levels";
+        case PlayFrom::Editor: return "Back to editor";
+        default: return "Go to Title";  // only a stage started from the title itself (Demo 2.1's "Go to Title")
+    }
+}
+
+void AppContext::leavePlay() {
+    const PlayFrom from = playFrom;
+    const std::string file = viewer.currentFile();
+    if (run == Run::None && from == PlayFrom::Editor && !file.empty()) {  // back into the editor on the level (its own fade)
+        const bool toMine = editorToMyLevels;
+        viewer.setStopAtGoal(false);
+        openInEditor(file, fromHub);
+        editorToMyLevels = toMine;  // leaving the editor still goes where it was opened from
+        return;
+    }
+    transition(Fx::FadeOut, 30, [this, from, file] {
+        const Run was = run;
+        viewer.setStopAtGoal(false);
+        toTitle(false);
+        if (was != Run::None) runToPicker();                                       // its own list (progress lost)
+        else if (from == PlayFrom::Levels && levelsHub) { levelsHub->resume(); screen = ScreenId::Levels; }  // same tab and row
+        else if (from == PlayFrom::MyLevels) openMyLevels(file);                   // on the level just played
+    });
+}
+
+// The title's Create tile and the editor's way back (Beta 5, Anthony: the separate MY LEVELS screen had no Back and "felt
+// weird"): the LEVELS hub's MY LEVELS tab, one screen and one code path with LEVELS > My levels. Its Back pill goes to the
+// title, where both ways in start.
 void AppContext::openMyLevels(const std::string& focusPath) {
-    myLevels.setThumbnails(thumbs.get());
-    myLevels.open(saveDir, focusPath);
-    screen = ScreenId::MyLevels;
+    if (!levelsHub) return;
+    levelsHub->openMine(focusPath);
+    fromHub = true;
+    screen = ScreenId::Levels;
 }
 
 bool AppContext::openInEditor(const std::string& path, bool backToHub) {
@@ -728,6 +831,23 @@ void AppContext::openMap() {
     screen = ScreenId::Map;
 }
 // A yes / no question over the current screen; `then` gets the answer (the screen it sets is the next one).
+void AppContext::importOldLevels() {
+    static const char kFilter[] = "Mario Multiverse (Mario.exe or a level)\0*.exe;*.sfmb_map;*.map\0All files\0*.*\0";
+    const std::string picked = mvr::openFileDialog("Import from an older version: pick its Mario.exe",
+                                                   std::string(kFilter, sizeof kFilter), "");
+    if (picked.empty()) {
+#ifdef _WIN32
+        levelsHub->notify("Import: nothing picked");
+#else
+        levelsHub->notify("Import: copy the old game's Resources/Map levels into MyLevels (no file picker here)");
+#endif
+        return;
+    }
+    const mvr::importold::Result res = mvr::importold::importLevels(mvr::importold::findRoot(picked), saveDir, args.dataDirs);
+    if (res.levels + res.downloaded > 0) levelsHub->resume();
+    levelsHub->notify(res.summary());
+}
+
 void AppContext::askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then) {
     ask.open(q, no, yes);
     askThen = std::move(then);
@@ -801,6 +921,7 @@ void AppContext::runToPicker() {
 }
 
 void AppContext::toTitle(bool pressStart) {
+    playFrom = PlayFrom::Title;
     openAttract();
     if (pressStart) title->reset();
     else title->showMenu();
@@ -820,7 +941,8 @@ void AppContext::syncCreator() {
     bool painted = false;
     for (int i = 0; i < pr.avatar.w * pr.avatar.h && !painted; ++i)
         painted = mvr::pixelart::channel(pr.avatar.get(i % pr.avatar.w, i / pr.avatar.w), 3) != 0;
-    onlineService->setCreator(painted ? mvr::pixelart::encode(pr.avatar) : std::string(), mvr::profile::avatarBgArgb(pr.avatarBg));
+    onlineService->setCreator(painted ? mvr::pixelart::encode(pr.avatar) : std::string(), mvr::profile::avatarBgArgb(pr.avatarBg),
+                             mvr::profile::uploadName());
 }
 
 void AppContext::saveConfig() {
@@ -884,6 +1006,7 @@ void AppContext::openPause() {
     {  // Edit level (Open in Editor): not in a Challenge (a scored run), not for a stage that has no file
         const std::string file = viewer.currentFile();
         pause.setEditable(!file.empty() && run != Run::Challenge, !file.empty() && !mvr::isInFolder(file, saveDir));
+        pause.setBackLabel(backLabel());  // "Back to Levels" / "Back to My Levels" / ... / "Go to Title"
     }
     pause.open();
     mvr::playSE(pause.sound());  // "Pause" (GameStatePause::vfunction3, confirmed)
@@ -907,8 +1030,11 @@ UiSkin& AppContext::playSkin() {
         try {
             packUiTex = std::make_unique<TextureCache>(window.renderer());
             packUiTex->setSearchPaths({dir, spriteDir});
+            const bool packHd = vfs::exists(fs::path(dir) / "UIElement@2x.png");  // an HD pack skin: native, smooth
+            if (packHd) packUiTex->setHd(true);
             BitmapFont font = vfs::exists(fs::path(dir) / "FontPP.sprite") ? BitmapFont::load(dir) : BitmapFont::load(spriteDir);
             packUiSkin = std::make_unique<UiSkin>(*packUiTex, loadSprite(dir, "UIElement"), std::move(font));
+            packUiSkin->setHd(vfs::exists(fs::path(dir) / "UIElement@2x.png"));
         } catch (const std::exception& ex) {
             SDL_Log("style UI skin %s: %s", dir.c_str(), ex.what());
         }

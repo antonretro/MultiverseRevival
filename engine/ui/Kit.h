@@ -150,6 +150,16 @@ float textSpacedW(std::string_view s, float size, float trackingEm, Weight w = W
 // Shortens with "..." to fit maxW.
 std::string fit(std::string_view s, float size, float maxW, Weight w = Weight::Regular);
 
+// A title that never clips (ours, 1.0 Beta 5): `size` shrinks down to size * minScale to fit one line in maxW; if it still does not,
+// it wraps at word boundaries (a word longer than a line is cut) into at most maxLines lines at that smallest size, and the last
+// resort ends the last line in "...". Every returned line is no wider than maxW. In the pixel font (size is ignored) the shrink
+// step is skipped: it wraps, then ends in "...". Centre each line yourself: lines are plain text.
+struct TitleFit {
+    std::vector<std::string> lines;
+    float size = 0;  // the size to draw every line at
+};
+TitleFit fitTitle(std::string_view text, float maxW, float size, Weight w = Weight::Bold, int maxLines = 2, float minScale = 0.6f);
+
 // Group opacity: every kit draw (shapes and text) is multiplied by it, for fading whole rows / panels in and out.
 float opacity();
 void setOpacity(float a);
@@ -260,7 +270,7 @@ void slider(SDL_Renderer* r, uint32_t id, FRect track, float v01, bool showBubbl
 void stepper(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view value, bool focused);
 // Settings row background: hover wash + focus ring.
 void propRow(SDL_Renderer* r, uint32_t id, FRect rc, Interact st);
-// The smooth focus ring: 2 u accent + 1 u focus outline outside the rect.
+// Focus / hover highlight: a soft grey wash in the control's shape, 1 u past its edge (no ring, no brackets).
 void focusRing(SDL_Renderer* r, FRect rc, float radius, float alpha = 1);
 // neoarc's red corner brackets: 4 L shapes, 3 u arms, 1 u thick; `breath` 0..1 moves them 1 u in.
 void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath);

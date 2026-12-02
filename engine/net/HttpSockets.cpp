@@ -1,6 +1,6 @@
 #include "engine/net/HttpWire.h"
 
-#ifndef __WIIU__  // the Wii U uses HttpWiiU.cpp (its own socket and TLS library)
+#if !defined(__WIIU__) && !defined(__WII__)  // the Wii has no BSD sockets (Http.cpp answers "not available"); the Wii U uses HttpWiiU.cpp (its own socket and TLS library)
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -118,4 +118,4 @@ HttpResponse httpRequestSockets(const std::string& method, const std::string& ur
 
 }  // namespace mvr::net
 
-#endif  // !__WIIU__
+#endif  // !__WIIU__ && !__WII__

@@ -318,10 +318,12 @@ private:
 // own); dimmed and skipped where it cannot apply (a Challenge run, a stage with no file).
 class PauseMenu : public MenuScreenBase {
 public:
-    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, EditLevel, GoToTitle };
-    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kEditLevel, kGoToTitle, kItemCount };
+    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, EditLevel, Screenshot, GoToTitle };
+    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kEditLevel, kScreenshot, kGoToTitle, kItemCount };
     // Before open(): can the stage be edited, and would that make a copy (changes the hint).
     void setEditable(bool canEdit, bool makesCopy);
+    // The last item's text: "Go to Title" (Demo 2.1) only from the title; else where the stage came from ("Back to Levels" ...).
+    void setBackLabel(const std::string& label) { menu_.items[kGoToTitle].label = label; }
 
     static constexpr int kDimTarget = 0x30;  // alpha 0x90 at the end; placed by eye
 
@@ -371,7 +373,7 @@ public:
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
                 kFrameRate, kVSync, kHudStyle, kCamera, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
-                kTutorial, kControls, kUiTheme, kItemCount };  // kUiTheme: GameConfig "UiTheme" (edlook list)
+                kTutorial, kControls, kUiTheme, kNeoarcPictures, kHelper, kItemCount };  // kUiTheme: GameConfig "UiTheme" (edlook list)
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };
     enum class Zone { Tabs, Rows, Footer, Search };
@@ -452,6 +454,8 @@ private:
     mutable kit::FocusRim rim_;
     mutable kit::Layer layer_;
     mutable float scroll_ = 0, contentH_ = 0, viewH_ = 0;
+    mutable int bloqItem_ = -1, bloqMoves_ = 0;  // Bloq, the helper (design pass): the row it last saw, focus moves
+    mutable float bloqAt_ = -10;                  // when its current tip popped up
     mutable bool scrollToFocus_ = true;
     int tab_ = kTabGame, row_ = 0, footer_ = 1;
     Zone zone_ = Zone::Rows;
@@ -571,14 +575,20 @@ public:
 
     // `character` is a player sprite name (e.g. "MarioSmall"); frame 0 is drawn if found.
     void load(const std::string& spriteDir, const std::string& character = "MarioSmall");
-    void open(std::string worldName, int lives);
-    // Input is ignored: the original card cannot be skipped.
+    // creator: the level's author, drawn under the title. infiniteLives: draw an infinity mark instead of the number.
+    void open(std::string worldName, int lives, bool infiniteLives = false, std::string creator = {}, std::string character = "Mario");
+    // 1.0 (ours, D4 stage intro): Left / Right pick the character (the row of four, a red arrow over the chosen one). Confirm does
+    // NOT skip: the original card cannot be skipped [C], it always holds 150 frames.
     Action update(const UiInput& in);
+    // The character picked since the last call ("" when none): the caller sets the player's character to it.
+    std::string takeCharacterChange() { std::string c = std::move(chosen_); chosen_.clear(); return c; }
+    int selectedCharacter() const { return selected_; }
     // Draws the card. The caller draws the HUD on top if wanted (the original does).
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
     int frame() const { return frame_; }
 
+    // Pause: no ability-card row (the pause screen has no slot for one; Anthony / coordinator decision, 2026-12-01).
     // Ability cards (stage "AbilityFlag", engine/assets/AbilityFlag.h): one spinning EffectAbilityFlagCard per set
     // bit along the bottom of the intro. Original: GameStateStageIntro FUN_005e6c30 (v7.8), on intro tick 0x18:
     // n cards, 0x18 + 0x10 = 40 px apart, centred (first x = W/2 - (n*40 - 16)/2 + 12), feet at H - 0x18; each
@@ -587,6 +597,12 @@ public:
     // All confirmed. Bit i -> card i in bit order (the loop pushes i for bit 1 << i) [C]; the 14th card (SuperJump,
     // Demo 2.1 only) follows the same rule [I].
     void setAbilities(int flags) { abilities_ = flags; }
+    // HD style (hd-ui-art): the character row draws the @2x partners of its sprites smoothly when they exist (StyleCatalog::isHdStyle).
+    void setHd(bool on) { hd_ = on; }
+    // The four heroes as the playing style draws them (LevelViewer::characterHead) and the texture cache that holds their images;
+    // empty / null: the shared Resources/Sprite sheets loaded by load().
+    void setHeads(const SpriteSheet (&sheets)[4], TextureCache* tex) { for (int i = 0; i < 4; ++i) styleHeads_[i] = sheets[i]; headTex_ = tex; }
+    void setCards(SpriteSheet s) { cards_ = std::move(s); }  // the improved card sheet (abilities::loadImprovedSheet)
     int abilities() const { return abilities_; }
     static constexpr int kCardStart = 0x18, kCardStep = 0x18 + 0x10, kCardLift = 0x18, kCardFade = 0x10;
     struct CardPos { int bit; const char* anim; int x, y, wait; };
@@ -597,15 +613,28 @@ public:
     const std::vector<std::string>& lines() const { return lines_; }
     static constexpr int kMaxChars = 46;  // (416 - 2 * 24) / 8
     static constexpr int kMaxLines = 3;
-    static std::vector<std::string> layoutName(const std::string& name);
+    // maxChars: the longest line the screen can show (see charsFor); the default is the 416 px card.
+    static std::vector<std::string> layoutName(const std::string& name, int maxChars = kMaxChars);
+    // How many 8 px characters fit on one title line of a screen `uiW` UI units wide (the card is 416 wide, centred, so a
+    // narrower screen cuts its sides): the narrower of the two minus a margin each side, never below 12 (ours).
+    static int charsFor(int uiW) { return std::max(12, (std::min(416, uiW) - 2 * kTitleMargin) / BitmapFont::kCell); }
+    static constexpr int kTitleMargin = 16;
 
 private:
     std::vector<std::string> lines_;
     SpriteSheet character_;
+    SpriteSheet heads_[4];  // Mario / Luigi / Toad / Peach, small (frame 0), for the character row (the shared sheets)
+    SpriteSheet styleHeads_[4];  // the same, as the playing style draws them (setHeads)
+    TextureCache* headTex_ = nullptr;
+    std::string creator_;
+    int selected_ = 0;
+    bool hd_ = false;
+    std::string chosen_;
     SpriteSheet cards_;  // AbilityFlag.sprite
     BitmapFont fixed_ = BitmapFont::fixedGrid();
     std::string world_;
     int lives_ = 0;
+    bool infinite_ = false;
     int abilities_ = 0;
     int frame_ = 0;
 };

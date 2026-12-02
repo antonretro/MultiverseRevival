@@ -1,4 +1,6 @@
 {
 	"Comment": "Known level servers shown in Options > Server (the official one is always first and is built in). To be added: open an issue or pull request with the server name, its https address and who runs it (server/SELF_HOSTING.md). A player can also put a servers.json like this next to config.json for just their install.",
+	"NeoarcServer": "http://146.56.38.22:20000",
+	"NeoarcComment": "neoarc's level server (Demo 2.1 stage list, docs/neoarc_server.md): LEVELS > ONLINE > neoarc's server. Change it here if neoarc moves it.",
 	"Servers": []
 }

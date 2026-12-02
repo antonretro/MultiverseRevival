@@ -48,7 +48,7 @@ int main(int argc, char** argv) {
         const struct {
             int w, h;
             const char* tag;
-        } sizes[] = {{1280, 720, "720p"}, {1920, 1080, "1080p"}, {400, 240, "3ds"}};
+        } sizes[] = {{1280, 720, "720p"}, {1920, 1080, "1080p"}, {400, 240, "3ds"}, {320, 240, "3ds-bottom"}};  // + the 3DS bottom screen (review)
         for (const char* style : styles) {
             size_t level = viewer.levelCount();
             for (size_t i = 0; i < viewer.levelCount() && i < 600; ++i) {

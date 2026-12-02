@@ -131,6 +131,8 @@ const char* platformName() {
     return "android";
 #elif defined(__WIIU__)
     return "wiiu";
+#elif defined(__WII__)
+    return "wii";
 #else
     return "other";
 #endif

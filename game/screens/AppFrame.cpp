@@ -70,6 +70,7 @@
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
 #include "game/screens/AppContext.h"
+#include "engine/assets/StyleCatalog.h"
 
 namespace mvr {
 
@@ -158,6 +159,7 @@ void AppContext::render(double alpha) {
         if (!thumbViewer) thumbViewer = std::make_unique<mvr::LevelViewer>(r, args.dataDirs, /*previewOnly=*/true);
         thumbs->work(*thumbViewer, 1);
     }
+    viewer.setClassicDialogue(config.classicMenus);  // Options > Menu look: Classic keeps the Beta 4 pixel message box
     window.beginWorld();
     current().drawWorld(alpha);  // the level (AppScreen default); Intro / Result: black; Editor: its own
     if (flags().attractFade)
@@ -171,6 +173,10 @@ void AppContext::render(double alpha) {
     mvr::kit::backFrameReset();  // the shared Back: what this frame draws is what the next click can hit
     {   // The UI theme: one list for the menus and the editor (Options > UI theme, or the editor's View > Theme).
         static int applied = -1;
+        if (applied < 0 && config.uiTheme == 0 && mvr::edlook::index() != 0) {  // the editor's old theme, moved once (review)
+            config.uiTheme = mvr::edlook::index();
+            saveConfig();
+        }
         if (applied >= 0 && mvr::edlook::index() != applied && config.uiTheme == applied) {
             config.uiTheme = mvr::edlook::index();  // the editor picked one: the menus follow and it is saved
             saveConfig();
@@ -203,13 +209,27 @@ void AppContext::render(double alpha) {
 #endif
     display.drawTouchOverlay(r, flags());  // the on-screen touch controls (game/screens/Display.cpp)
     display.drawSecondary(r, flags());     // the 3DS bottom screen
+#ifdef __WII__
+    if (wiiInput.takeShot()) screenshotQueued = true;  // wii_script.txt (platform/wii/WiiScript.h)
+#endif
     if (screenshotQueued) {  // F12: this finished frame, before it is presented
         screenshotQueued = false;
         const std::string shot = mvr::saveScreenshot(r);
         SDL_Log("Screenshot: %s", shot.empty() ? "could not be saved" : shot.c_str());
         if (!shot.empty()) mvr::anim::cue(mvr::UiSfx::Pop);
+        gameToasts.push(shot.empty() ? "The screenshot could not be saved" : "Saved to Gallery", shot.empty());  // from the next frame on
+    }
+    if (gameToasts.size() > 0) {  // the game's toasts, over everything (the screenshot above never shows them)
+        mvr::kit::loadFonts(r);
+        const mvr::kit::Canvas cv = mvr::kit::begin(r);
+        gameToasts.update(1.0f / 60);
+        gameToasts.draw(r, cv.w - 8, cv.h - 8);
+        mvr::kit::end(r);
     }
     if (const std::string shot = padScript.takeShot(); !shot.empty()) {  // --pad-script "shot": this frame to a BMP
+#ifdef __3DS__
+        mvr::n3ds::saveScreens(shot);  // both screens, as last shown (the 3DS framebuffers)
+#else
         int w = 0, h = 0;
         SDL_GetRendererOutputSize(r, &w, &h);
         if (SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888)) {
@@ -217,6 +237,7 @@ void AppContext::render(double alpha) {
             SDL_SaveBMP(s, shot.c_str());
             SDL_FreeSurface(s);
         }
+#endif
     }
     window.present();
 }

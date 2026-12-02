@@ -82,9 +82,24 @@ One entry, with made-up values:
 - **Expiring links:** a client that keeps the list for a day gets dead file links. Revival will handle this by fetching the list again (§5).
   A stable redirect such as `/map/<thread_id>` → current CDN link would be simpler for every client. [I]
 
-## 5. Design: "neoarc's server" in the Levels hub (not built yet)
+## 5. "Discord server" in the Levels hub (built 2026-12-01)
 
-Status: a proposal for Anthony and neoarc. Nothing is built until Anthony OKs it.
+Status: built after neoarc's answer (relayed by Anthony: "do whatever is recommended, do what's best for the game"). Branch
+`claude/neoarc-server`. Decisions taken from that answer:
+
+1. The address stays `http://146.56.38.22:20000`, but `data/ours/servers.json` holds it as `"NeoarcServer"`, so it can change without an
+   update. A player's own `servers.json` wins.
+2. Level pictures are on by default: Options > Online > "Discord server pictures".
+3. Likes = the `jump` reaction count (not every reaction).
+4. Expired Discord links: one list refresh, then one retry. The stable `/map/<thread_id>` link (§4) stays a request; nothing depends on it.
+5. Nothing is ever uploaded, liked or reported to his server or forum.
+6. Only `stages.json` is known. `IStageService` has hooks (`readOnly`, `forgetList`, `picturePath`, `takeListNotice`) so more endpoints can plug in.
+7. "Import my levels" has no sign-in: the footer's "My levels" button filters the public list by the profile name.
+8. "These are mine" (only when the author name matches the profile name, unverified, local only) copies the level into My levels and its
+   custom enemies and pixel art into `MyLevels/Library/`.
+
+The ONLINE tab's footer has a two-part switch, **Server** (ours) | **Discord server** (neoarc's), next to Random / My levels / Reset.
+The sections below were the proposal; where the build differs, the list above wins.
 
 ### Where it lives
 
@@ -179,6 +194,24 @@ Revival server as their own rather than as a remix. Options, best first:
 **Other content types (costumes, themes, stage packs).** The Demo client has no download path for any of them. [C] If neoarc's server or
 Discord forum stores them, we would need from him: where they live (URL or forum channel), their file format, and whether they are public.
 Costumes and themes in the Demo are local files (`UserData`, `Resources`) and are not shared through the server. [I]
+
+### Archive (backup, 2026-12-01)
+
+Anthony and neoarc asked for a backup, since Discord links expire. It is on `E:\Multiverse Archive\demo21_discord_2026-12-01\`, and nothing
+of it goes into git. Contents: `stages.json`, `index.json`, one folder per post (`meta.json`, the level file, the picture), `SHA256SUMS`,
+and a zip (129 MB). Counts:
+
+- 1,604 posts.
+- 1,408 level files. 32 others were gone from Discord even with a fresh list, and 164 posts never had one.
+- 1,070 pictures, 16 gone.
+- 4,084 files, 165 MB.
+
+Two passes at about 1 request per second. The archiver resumes where it stopped.
+
+### 7.8 server (not used)
+
+`neoarc.synology.me:50000` answers `GET /` with a redirect. Our read-only `getLastSingleStageId` RPC, sent with an empty token and
+discordId, got no answer within 180 s. 7.8's list needs a Discord login, so there is no Classic 7.8 source.
 
 ### Open questions for Anthony and neoarc
 

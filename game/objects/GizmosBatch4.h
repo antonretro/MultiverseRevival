@@ -231,6 +231,7 @@ struct StageGizmo {
     // 6044 / 6063 picture
     std::vector<std::string> ids;  // PixelArtID split at commas
     bool front = true;
+    int layer = 0;  // "Layer" (ours): 0 = by IsFront, 1 behind the ground, 2 in front of the ground, 3 over Mario
     int opacity = 100;
     int scale = 1;
     bool flipH = false, flipV = false;
@@ -240,6 +241,9 @@ struct StageGizmo {
     // size in tiles (6053 area, 6063 when no picture is found, [guess]) and in pixels (6063: filled in from the picture)
     int wTiles = 1, hTiles = 1;
     float wPx = 0, hPx = 0;
+    // 6065 Crate: SubType 0 Wooden, 1 Pumpkin, 2 Metal, 3 Ice, 4 Crystal; DamageState 0 none, 1 less, 2 more (Demo 2.1 Mario.exe option
+    // tables [C]; only Ice and Crystal have damaged pictures)
+    int crateKind = 0, crateDamage = 0;
     // 6065 Crate state
     float vx = 0, vy = 0;
     bool onGround = false;
