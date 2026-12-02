@@ -14,6 +14,7 @@
 #include "engine/platform/GamePad.h"
 #include "engine/render/TextureCache.h"
 #include "game/player/Character.h"
+#include "engine/ui/TextShape.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/LevelThumbnails.h"
 #include "engine/assets/Level.h"
@@ -1012,6 +1013,13 @@ CreditsScreen::CreditsScreen() {
     add(K::Name, "Phosphor Icons");
     add(K::Note, "MIT license");
     add(K::Gap);
+    // World-language fonts (shipped in the data pak with their licence files, Ours/Resources/Font).
+    add(K::Heading, "Fonts");
+    add(K::Name, "Noto Sans CJK, Noto Sans Arabic");
+    add(K::Note, "Google / Adobe, SIL Open Font License 1.1");
+    add(K::Name, "GNU Unifont");
+    add(K::Note, "Unifoundry, SIL Open Font License 1.1 / GPL with font exception");
+    add(K::Gap);
     add(K::Note, "Thank you for playing!");
 }
 
@@ -1227,28 +1235,29 @@ std::vector<std::string> StageIntroCard::layoutName(const std::string& name, int
         }
     }
     // Greedy word wrap; a word longer than a line is split.
+    // Counted in characters, not bytes (UTF-8 names); words at spaces, each CJK character its own unit (TextShape.h).
+    auto chars = [](std::string_view s) { return text::decode(s).size(); };
+    auto cutChars = [](const std::string& s, size_t n) { return s.substr(0, text::fittingPrefix(s, [&](std::string_view p) { return text::decode(p).size() <= n; })); };
     std::vector<std::string> lines;
     std::string cur;
-    size_t pos = 0;
-    while (pos < t.size()) {
-        size_t end = t.find(' ', pos);
-        if (end == std::string::npos) end = t.size();
-        std::string word = t.substr(pos, end - pos);
-        pos = end + 1;
-        while (word.size() > static_cast<size_t>(kMaxChars)) {  // split a very long word
+    for (const text::Token& tok : text::tokens(t)) {
+        std::string word = tok.text;
+        while (chars(word) > static_cast<size_t>(kMaxChars)) {  // split a very long word
             if (!cur.empty()) { lines.push_back(cur); cur.clear(); }
-            lines.push_back(word.substr(0, kMaxChars));
-            word.erase(0, kMaxChars);
+            const std::string head = cutChars(word, kMaxChars);
+            lines.push_back(head);
+            word.erase(0, head.size());
         }
         if (word.empty()) continue;
-        if (!cur.empty() && cur.size() + 1 + word.size() > static_cast<size_t>(kMaxChars)) { lines.push_back(cur); cur.clear(); }
-        cur += (cur.empty() ? "" : " ") + word;
+        const size_t gap = cur.empty() || !tok.spaceBefore ? 0 : 1;
+        if (!cur.empty() && chars(cur) + gap + chars(word) > static_cast<size_t>(kMaxChars)) { lines.push_back(cur); cur.clear(); }
+        cur += (cur.empty() || !tok.spaceBefore ? "" : " ") + word;
     }
     if (!cur.empty()) lines.push_back(cur);
     if (lines.size() > static_cast<size_t>(kMaxLines)) {  // too long even wrapped: end the last line with "..."
         lines.resize(kMaxLines);
         std::string& last = lines.back();
-        if (last.size() > static_cast<size_t>(kMaxChars - 3)) last.resize(kMaxChars - 3);
+        if (chars(last) > static_cast<size_t>(kMaxChars - 3)) last = cutChars(last, kMaxChars - 3);
         while (!last.empty() && last.back() == ' ') last.pop_back();
         last += "...";
     }

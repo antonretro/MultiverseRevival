@@ -27,6 +27,7 @@
 #include "game/editor/EditorLook.h"
 #include "engine/assets/StyleCatalog.h"
 #include "engine/assets/Theme.h"
+#include "engine/ui/Lang.h"
 #include <map>
 
 namespace mvr {
@@ -231,7 +232,7 @@ std::string Editor::commandText(const std::string& id) const {
         if (t.size() > 34) t = t.substr(0, 33) + "~";
         return t;
     }
-    return editorCommandLabel(id);  // the fixed labels (Editor.cpp's tables)
+    return lang::pixelSafe(editorCommandLabel(id));  // the fixed labels (Editor.cpp's tables), for the pixel font here
 }
 
 // ---------------------------------------------------------------- menu

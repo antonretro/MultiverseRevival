@@ -216,7 +216,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kUiTheme: return edlook::at(c.uiTheme).name;
     case kLanguage:
         for (const lang::Language& l : lang::available())
-            if (l.code == c.language) return lang::foldText(l.name);
+            if (l.code == c.language) return l.name;  // UTF-8: the kit draws it (folded in pixel mode)
         return "English";
     case kVSync: return c.vsync ? "On" : "Off";
     case kHudStyle: return c.perGameHud ? "Per game" : "Multiverse";
@@ -257,7 +257,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     }
     case kLanguage: {
         std::vector<std::string> v;
-        for (const lang::Language& l : lang::available()) v.push_back(lang::foldText(l.name));
+        for (const lang::Language& l : lang::available()) v.push_back(l.name);
         return v;
     }
     default: return {};

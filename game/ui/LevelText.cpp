@@ -1,5 +1,6 @@
 #include "game/ui/LevelText.h"
 #include "engine/ui/BitmapFont.h"
+#include "engine/ui/TextShape.h"
 
 namespace mvr {
 
@@ -32,19 +33,16 @@ std::vector<std::string> wrapLevelText(const BitmapFont& font, std::string_view 
         const size_t nl = text.find('\n', start);
         const std::string_view para = text.substr(start, nl == std::string_view::npos ? std::string_view::npos : nl - start);
         std::string cur;
-        size_t at = 0;
         bool any = false;
-        while (at <= para.size()) {
-            const size_t sp = para.find(' ', at);
-            std::string word(para.substr(at, sp == std::string_view::npos ? std::string_view::npos : sp - at));
-            at = sp == std::string_view::npos ? para.size() + 1 : sp + 1;
-            if (word.empty()) continue;
-            const std::string trial = cur.empty() ? word : cur + " " + word;
+        // Break units: words at spaces, each CJK character on its own (engine/ui/TextShape.h).
+        for (const text::Token& tok : text::tokens(para)) {
+            std::string word = tok.text;
+            const std::string trial = cur.empty() ? word : cur + (tok.spaceBefore ? " " : "") + word;
             if (font.textWidth(trial) <= width) { cur = trial; continue; }
             if (!cur.empty()) { lines.push_back(cur); any = true; cur.clear(); }
-            while (font.textWidth(word) > width && word.size() > 1) {  // a word too long for one line
-                size_t n = word.size() - 1;
-                while (n > 1 && font.textWidth(word.substr(0, n)) > width) --n;
+            while (font.textWidth(word) > width && word.size() > 1) {  // a word too long for one line: cut between characters
+                const size_t n = text::fittingPrefix(word, [&](std::string_view p) { return font.textWidth(p) <= width; });
+                if (n >= word.size()) break;
                 lines.push_back(word.substr(0, n));
                 any = true;
                 word = word.substr(n);
@@ -63,7 +61,11 @@ std::string fitText(const BitmapFont& font, std::string_view text, int width) {
     std::string s(text);
     if (font.textWidth(s) <= width) return s;
     const int dots = font.textWidth("...");
-    while (!s.empty() && font.textWidth(s) + dots > width) s.pop_back();
+    while (!s.empty() && font.textWidth(s) + dots > width) {  // drop the last whole character (UTF-8)
+        size_t k = s.size() - 1;
+        while (k > 0 && (static_cast<unsigned char>(s[k]) & 0xC0) == 0x80) --k;
+        s.erase(k);
+    }
     while (!s.empty() && s.back() == ' ') s.pop_back();
     return s.empty() ? std::string() : s + "...";
 }
