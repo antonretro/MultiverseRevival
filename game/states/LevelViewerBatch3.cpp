@@ -418,7 +418,7 @@ void LevelViewer::spawnBatch3() {
                     g.layer = num(o, "Layer", 0);
                     g.opacity = num(o, "Opacity", 100);
                     g.scale = std::max(1, num(o, "Scale", type == 6063 ? 2 : 1));
-                    if (type == 6063) g.scale = std::min(16, std::max(2, g.scale));  // like 6040's clamp [guess]
+                    if (type == 6063) g.scale = std::min(16, g.scale);  // an ABSENT Scale is 2 (8x8 art fills a tile), an explicit 1 is 1: a minimum of 2 doubled Into the Nether's 16x16 obsidian / planks (the author's picture shows 16 px tiles)
                     if (auto f = o.find("FlipH"); f != o.end() && f->is_boolean()) g.flipH = f->get<bool>();
                     if (auto f = o.find("FlipV"); f != o.end() && f->is_boolean()) g.flipV = f->get<bool>();
                     g.behavior = num(o, "Behavior", 0);
