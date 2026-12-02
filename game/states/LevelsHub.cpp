@@ -11,12 +11,16 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <random>
+#include <nlohmann/json.hpp>
 #include "engine/platform/FileDialog.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/NeoarcImport.h"
+#include "engine/assets/Level.h"
 #include "game/profile/Profile.h"
 
 namespace mvr {
@@ -197,6 +201,32 @@ void LevelsHub::ensureOnline(bool force) {
         onlinePreview_.push_back(s.previewFile.empty() ? LevelInfo{} : levelInfoFor(s.previewFile, LevelSource::Game, ""));
 }
 
+// Discord tab speed (Anthony: "way way way faster"): a list the service refreshed in the background replaces the shown one
+// (from memory, focus kept), and a row looked at for a quarter of a second has its level file fetched so Play starts at once.
+void LevelsHub::tickOnlineSpeed() {
+    if (tab_ != Tab::Online) { prefetchId_.clear(); return; }
+    const std::shared_ptr<IStageService> svc = listService();
+    if (!svc) return;
+    if (onlineFetched_ && !job_ && svc->takeListUpdated()) {
+        const StageMeta* f = focusedStage();
+        const std::string keep = f ? f->id : std::string();
+        std::vector<StageMeta> list;
+        std::string err;
+        if (svc->fetchList(list, err)) {  // memory: no network on this thread
+            online_ = std::move(list);
+            onlinePreview_.assign(online_.size(), LevelInfo{});
+            applyFilter();
+            for (size_t i = 0; i < shown_.size() && !keep.empty(); ++i)
+                if (online_[shown_[i]].id == keep) { focus_ = static_cast<int>(i); clampView(); break; }
+        }
+        if (std::string n = svc->takeListNotice(); !n.empty()) showToast(n);
+    }
+    const StageMeta* s = popup_ == Popup::None || popup_ == Popup::Detail ? focusedStage() : nullptr;
+    if (!s) { prefetchId_.clear(); return; }
+    if (s->id != prefetchId_) { prefetchId_ = s->id; prefetchFrames_ = 0; return; }
+    if (++prefetchFrames_ == 15) svc->prefetch(*s);
+}
+
 void LevelsHub::onlineServerChanged() {
     online_.clear();
     onlinePreview_.clear();
@@ -368,6 +398,8 @@ LevelsHub::Action LevelsHub::finishJob() {
 }
 
 void LevelsHub::open() {
+    if (!stateLoaded_) loadState();
+    if (!checkLoaded_) loadLevelCheck();
     if (const std::string& n = profile::current().name; n != profile::kDefaultName) playerName_ = n;  // "My levels" on neoarc's server
     rescanMine();
     if (tab_ == Tab::Game) ensureGame();
@@ -427,6 +459,179 @@ void LevelsHub::setTab(Tab t) {
     scroll_ = static_cast<float>(first_);
 }
 
+// --- ONLINE navigation ---
+std::vector<std::string> LevelsHub::onlineSortNames() const {
+    std::vector<std::string> v = {"Newest", "Oldest", "A-Z", "Creator", "Most liked"};
+    if (!onNeoarc()) v.push_back("Most played");  // neoarc's list has no play counts
+    v.push_back("Random");
+    return v;
+}
+
+const char* LevelsHub::showName(int show) {
+    static const char* const n[kShowCount] = {"All levels", "My uploads", "Favourites", "Not played yet", "Played", "Has picture"};
+    return show >= 0 && show < kShowCount ? n[show] : n[0];
+}
+
+bool LevelsHub::isFavourite(const StageMeta& s) const {
+    return favourites_.count((onNeoarc() ? "discord:" : "server:") + s.id) != 0;
+}
+
+void LevelsHub::toggleFavourite(const StageMeta& s) {
+    const std::string key = (onNeoarc() ? "discord:" : "server:") + s.id;
+    if (!favourites_.erase(key)) favourites_.insert(key);
+    saveState();
+}
+
+// Kept between runs (Anthony: "remember state"): sort, Show filter, source, favourites. The scroll position and the other
+// filters live as long as the game runs (the hub keeps them while other screens are up).
+void LevelsHub::loadState() {
+    stateLoaded_ = true;
+    std::ifstream f(fs::path(myDir_) / ".levels_state.json", std::ios::binary);
+    if (!f) return;
+    const nlohmann::json j = nlohmann::json::parse(f, nullptr, false);
+    if (!j.is_object()) return;
+    onlineSortPick_ = std::max(0, j.value("sort", 0));
+    onlineShow_ = std::clamp(j.value("show", 0), 0, kShowCount - 1);
+    versionPick_ = std::clamp(j.value("version", 0), 0, static_cast<int>(versionNames().size()) - 1);
+    checkPick_ = std::clamp(j.value("check", 0), 0, 2);
+    gridView_ = j.value("grid", false);
+    if (j.contains("favourites") && j["favourites"].is_array())
+        for (const auto& k : j["favourites"])
+            if (k.is_string()) favourites_.insert(k.get<std::string>());
+}
+
+void LevelsHub::saveState() const {
+    nlohmann::json j = {{"sort", onlineSortPick_}, {"show", onlineShow_}, {"version", versionPick_}, {"check", checkPick_},
+                        {"grid", gridView_}, {"favourites", nlohmann::json::array()}};
+    for (const std::string& k : favourites_) j["favourites"].push_back(k);
+    std::error_code ec;
+    fs::create_directories(myDir_, ec);
+    std::ofstream f(fs::path(myDir_) / ".levels_state.json", std::ios::binary | std::ios::trunc);
+    if (f) f << j.dump(1);
+}
+
+const std::vector<std::string>& LevelsHub::versionNames() {
+    static const std::vector<std::string> v = {"All", "Demo 1", "Demo 2", "Demo 2.1", "Full game", "Not downloaded yet"};
+    return v;
+}
+
+std::string LevelsHub::stageFile(const StageMeta& s) const {
+    std::error_code ec;
+    const std::string dl = downloadedPath((fs::path(myDir_) / "Downloaded").string(), s);
+    if (fs::exists(dl, ec)) return dl;
+    if (const auto svc = listService()) return svc->localLevelFile(s);
+    return {};
+}
+
+// Which game a level file was made for. The full game's levels are .map files; the demos write "Neoarc's Mario Map vX.Y":
+// below v2 Demo 1, v2.0 - v2.3 Demo 2, v2.4 and up Demo 2.1 (Revival saves v2.4 too).
+static std::string versionLabel(const std::string& path, const std::string& version) {
+    std::string ext = fs::path(path).extension().string();
+    for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (ext == ".map") return "Full game";
+    const size_t v = version.rfind('v');
+    if (v == std::string::npos || v + 1 >= version.size() || !std::isdigit(static_cast<unsigned char>(version[v + 1]))) return "Demo 2.1";
+    const double n = std::strtod(version.c_str() + v + 1, nullptr);
+    return n < 2.0 ? "Demo 1" : n < 2.35 ? "Demo 2" : "Demo 2.1";
+}
+
+std::string LevelsHub::versionOf(const StageMeta& s) {
+    if (!versionsLoaded_) {
+        versionsLoaded_ = true;
+        std::ifstream f(fs::path(myDir_) / ".level_versions.json", std::ios::binary);
+        const nlohmann::json j = f ? nlohmann::json::parse(f, nullptr, false) : nlohmann::json();
+        if (j.is_object())
+            for (const auto& [k, v] : j.items())
+                if (v.is_object()) versionCache_[k] = {v.value("size", uintmax_t{0}), v.value("label", std::string())};
+    }
+    const std::string file = stageFile(s);
+    if (file.empty()) return "Not downloaded yet";
+    std::error_code ec;
+    const uintmax_t size = fs::file_size(file, ec);
+    if (auto it = versionCache_.find(file); it != versionCache_.end() && it->second.size == size && !it->second.label.empty())
+        return it->second.label;
+    if (versionQueued_.insert(file).second) versionQueue_.push_back(file);
+    return {};
+}
+
+// One level file a frame (a file is decoded whole: the version sits inside the encrypted header), then the filter again.
+void LevelsHub::tickVersions() {
+    if (versionQueue_.empty()) return;
+    const std::string file = versionQueue_.front();
+    versionQueue_.erase(versionQueue_.begin());
+    versionQueued_.erase(file);
+    std::error_code ec;
+    versionCache_[file] = {fs::file_size(file, ec), versionLabel(file, readLevelVersion(file))};
+    versionsDirty_ = true;
+    ++versionsReadSinceFilter_;
+    if (versionQueue_.empty() || versionsReadSinceFilter_ >= 20) {
+        versionsReadSinceFilter_ = 0;
+        if (tab_ == Tab::Online && versionPick_ != 0) applyFilter();
+        if (versionQueue_.empty()) saveVersions();
+    }
+}
+
+void LevelsHub::saveVersions() {
+    if (!versionsDirty_) return;
+    versionsDirty_ = false;
+    nlohmann::json j = nlohmann::json::object();
+    for (const auto& [k, v] : versionCache_) j[k] = {{"size", v.size}, {"label", v.label}};
+    std::error_code ec;
+    fs::create_directories(myDir_, ec);
+    std::ofstream f(fs::path(myDir_) / ".level_versions.json", std::ios::binary | std::ios::trunc);
+    if (f) f << j.dump();
+}
+
+static std::string lowerText(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// QA's level check (tools/check_levels.ps1): MyLevels/.levelcheck.json, else the script's default output folder.
+void LevelsHub::loadLevelCheck() {
+    checkLoaded_ = true;
+    for (const fs::path p : {fs::path(myDir_) / ".levelcheck.json", fs::path("C:/mvr_tmp/levelcheck/results.json")}) {
+        std::ifstream f(p, std::ios::binary);
+        if (!f) continue;
+        std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF) text.erase(0, 3);  // PowerShell writes a BOM
+        const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+        if (!j.is_array()) continue;
+        auto empty = [](const nlohmann::json& row, const char* k) {
+            const auto it = row.find(k);
+            return it == row.end() || it->is_null() || it->empty() || (it->is_string() && it->get<std::string>().empty());
+        };
+        for (const auto& row : j) {
+            if (!row.is_object()) continue;
+            const bool works = row.value("loadOk", false) && !row.value("crash", false) && !row.value("timedOut", false) &&
+                               empty(row, "unknown") && empty(row, "unbuilt") && empty(row, "missingArt") && empty(row, "notInPalette");
+            const int v = works ? 1 : 2;
+            if (row.contains("source") && row["source"].is_string()) checkByKey_[lowerText(row["source"].get<std::string>())] = v;
+            if (row.contains("file") && row["file"].is_string()) checkByKey_.emplace(lowerText(row["file"].get<std::string>()), v);
+        }
+        if (!checkByKey_.empty()) return;
+    }
+}
+
+int LevelsHub::checkOf(const StageMeta& s) const {
+    const std::string file = stageFile(s);
+    if (file.empty()) return 0;
+    if (auto it = checkByKey_.find(lowerText(file)); it != checkByKey_.end()) return it->second;
+    if (auto it = checkByKey_.find(lowerText(fs::path(file).filename().string())); it != checkByKey_.end()) return it->second;
+    return 0;
+}
+
+void LevelsHub::liveSearch() {
+    if (popup_ != Popup::Text || textPurpose_ != TextPurpose::Search) return;
+    LevelFilter& f = filter_[static_cast<int>(tab_)];
+    const std::string t = fields_.size() > 0 ? fields_[0].second : "", c = fields_.size() > 1 ? fields_[1].second : "";
+    if (t == f.title && c == f.creator) return;
+    f.title = t;
+    f.creator = c;
+    focus_ = first_ = 0;
+    applyFilter();
+}
+
 void LevelsHub::applyFilter() {
     // Keep the focused entry focused when it is still shown.
     std::string keepPath, keepId;
@@ -434,8 +639,40 @@ void LevelsHub::applyFilter() {
     if (const StageMeta* s = focusedStage()) keepId = s->id;
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
     if (tab_ == Tab::Online) {
-        shown_ = queryStages(online_, f.title, f.creator, f.style, onlineSort_);
-        if (onlineMineOnly_) std::erase_if(shown_, [&](size_t i) { return !online_[i].mine; });
+        const std::vector<std::string> sorts = onlineSortNames();
+        const std::string pick = sorts[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(sorts.size()) - 1))];
+        StageSort base{StageSortKey::UploadedTime, pick != "Oldest"};
+        if (pick == "Most liked") base = {StageSortKey::Likes, true};
+        if (pick == "Most played") base = {StageSortKey::DownloadCount, true};
+        shown_ = queryStages(online_, f.title, f.creator, f.style, base);
+        if (!creatorIdFilter_.empty()) std::erase_if(shown_, [&](size_t i) { return online_[i].creatorId != creatorIdFilter_; });
+        const std::string dl = (fs::path(myDir_) / "Downloaded").string();
+        switch (onlineShow_) {
+            case kShowMine: std::erase_if(shown_, [&](size_t i) { return !online_[i].mine; }); break;
+            case kShowFavourites: std::erase_if(shown_, [&](size_t i) { return !isFavourite(online_[i]); }); break;
+            case kShowPicture: std::erase_if(shown_, [&](size_t i) { return !online_[i].hasPicture; }); break;
+            case kShowPlayed: case kShowNotPlayed: {
+                const bool want = onlineShow_ == kShowPlayed;
+                std::error_code ec;
+                std::erase_if(shown_, [&](size_t i) { return fs::exists(downloadedPath(dl, online_[i]), ec) != want; });
+                break;
+            }
+            default: break;
+        }
+        if (versionPick_ > 0) {
+            const std::string& want = versionNames()[static_cast<size_t>(versionPick_)];
+            std::erase_if(shown_, [&](size_t i) { return versionOf(online_[i]) != want; });  // not read yet: hidden until it is
+        }
+        if (checkPick_ > 0 && !checkByKey_.empty()) std::erase_if(shown_, [&](size_t i) { return checkOf(online_[i]) != checkPick_; });
+        auto lower = [](std::string s) { for (char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch))); return s; };
+        if (pick == "A-Z")
+            std::stable_sort(shown_.begin(), shown_.end(), [&](size_t a, size_t b) { return lower(online_[a].title) < lower(online_[b].title); });
+        if (pick == "Creator")
+            std::stable_sort(shown_.begin(), shown_.end(), [&](size_t a, size_t b) {
+                const std::string x = lower(online_[a].creator), y = lower(online_[b].creator);
+                return x != y ? x < y : lower(online_[a].title) < lower(online_[b].title);
+            });
+        if (pick == "Random") std::shuffle(shown_.begin(), shown_.end(), std::mt19937(shuffleSeed_));
     } else {
         shown_ = filterLevels(list(), f);
         sortLevels(list(), shown_, localSort_[tab_ == Tab::Game ? 1 : 0]);
@@ -489,9 +726,10 @@ void LevelsHub::setFocusRow(int row) {
 void LevelsHub::clampView() {
     const int n = rowCount();
     focus_ = std::clamp(focus_, 0, std::max(0, n - 1));
-    if (focus_ < first_) first_ = focus_;
-    if (focus_ >= first_ + visRows_) first_ = focus_ - visRows_ + 1;
-    first_ = std::clamp(first_, 0, std::max(0, n - visRows_));
+    const int line = focus_ / std::max(1, cols_);
+    if (line < first_) first_ = line;
+    if (line >= first_ + visRows_) first_ = line - visRows_ + 1;
+    first_ = std::clamp(first_, 0, std::max(0, lineCount() - visRows_));
 }
 
 void LevelsHub::moveFocus(int delta) {
@@ -572,6 +810,9 @@ LevelsHub::Action LevelsHub::update(const UiInput& in) {
         ensureOnline();
         applyFilter();
     }
+    tickOnlineSpeed();
+    liveSearch();
+    tickVersions();
     if (pending_ != Action::None) {
         const Action a = pending_;
         pending_ = Action::None;
@@ -593,13 +834,18 @@ LevelsHub::Action LevelsHub::update(const UiInput& in) {
         if (in.cancel) return Action::Back;
         return Action::None;
     }
-    if (in.up) moveFocus(-1);
+    if (in.up) moveFocus(-cols_);
     if (in.down) {
-        if (focus_ >= rowCount() - 1) { zone_ = Zone::Bar; sound_ = MenuSound::Move; }
-        else moveFocus(1);
+        if (focus_ / cols_ >= lineCount() - 1) { zone_ = Zone::Bar; sound_ = MenuSound::Move; }
+        else moveFocus(cols_);
     }
-    if (in.left) moveFocus(-visRows_);
-    if (in.right) moveFocus(visRows_);
+    if (cols_ > 1) {  // grid: left / right move along the line
+        if (in.left) moveFocus(-1);
+        if (in.right) moveFocus(1);
+    } else {
+        if (in.left) moveFocus(-visRows_);
+        if (in.right) moveFocus(visRows_);
+    }
     if (in.confirm && retryOnline()) return Action::None;  // ONLINE offline: Retry (online-nohang)
     if (in.confirm) return openRow(focus_);
     if (in.cancel) return Action::Back;
@@ -623,7 +869,15 @@ LevelsHub::Action LevelsHub::activateBar(int item) {
         case kBarRandom: return pickRandom();
         case kBarReset:
             filter_[static_cast<int>(tab_)] = {};
-            if (tab_ == Tab::Online) onlineSort_ = {};
+            if (tab_ == Tab::Online) {
+                onlineSort_ = {};
+                onlineSortPick_ = 0;
+                onlineShow_ = kShowAll;
+                versionPick_ = checkPick_ = 0;
+                creatorIdFilter_.clear();
+                creatorIdName_.clear();
+                saveState();
+            }
             else localSort_[tab_ == Tab::Game ? 1 : 0] = tab_ == Tab::Game ? LevelSort{false, false} : LevelSort{true, true};
             if (tab_ == Tab::Online) {  // on Online the button is "Reload": the list comes again too (was F5 only; Anthony)
                 if (const auto svc = listService()) svc->forgetList();
@@ -785,6 +1039,7 @@ void LevelsHub::openDetail() {
     popMenu_.add(have ? "Play stage" : "Download & Play stage");
     if (listReadOnly()) {  // neoarc's server: browse and download only (likes are its forum reactions)
         if (!s->creator.empty()) popMenu_.add("Search stages made by '" + s->creator + "'");
+        popMenu_.add(isFavourite(*s) ? "Remove from favourites" : "Add to favourites");
         if (sameCreator(playerName_, s->creator)) popMenu_.add("These are mine: import");
         popMenu_.add("Back to stage list");
         setColumns(4);
@@ -795,6 +1050,7 @@ void LevelsHub::openDetail() {
     if (!listRemote()) popMenu_.add("Rate this stage");  // the online server has likes, not ratings
     if (listRemote() && !s->shareCode.empty()) popMenu_.add("Copy level code");
     popMenu_.add("Search stages made by '" + s->creator + "'");
+    popMenu_.add(isFavourite(*s) ? "Remove from favourites" : "Add to favourites");
     if (listRemote()) popMenu_.add("Report this stage...");
     popMenu_.add("Back to stage list");
     setColumns(4);
@@ -827,10 +1083,19 @@ std::vector<std::string> LevelsHub::filterRows() const {
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
     std::vector<std::string> rows;
     if (tab_ != Tab::Online) rows.push_back("Pack: " + (f.group.empty() ? std::string("All") : f.group));
-    else rows.push_back(std::string("Show: ") + (onlineMineOnly_ ? "My uploads" : "All levels"));
+    else rows.push_back(std::string("Show: ") + showName(onlineShow_));
     rows.push_back("Theme: " + (f.style.empty() ? std::string("All") : f.style));
-    rows.push_back("Sort by " + (tab_ == Tab::Online ? stageSortLabel(onlineSort_)
-                                                     : levelSortLabel(localSort_[tab_ == Tab::Game ? 1 : 0])));
+    if (tab_ == Tab::Online) {
+        const std::vector<std::string> sorts = onlineSortNames();
+        rows.push_back("Sort by " + sorts[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(sorts.size()) - 1))]);
+        rows.push_back("Jump to letter: A-Z");
+        rows.push_back("Version: " + versionNames()[static_cast<size_t>(std::clamp(versionPick_, 0, static_cast<int>(versionNames().size()) - 1))]);
+        if (!checkByKey_.empty())
+            rows.push_back(std::string("Check: ") + (checkPick_ == 1 ? "Works in Revival" : checkPick_ == 2 ? "Has missing objects" : "All"));
+        rows.push_back(std::string("View: ") + (gridView_ ? "Grid" : "List"));
+    } else {
+        rows.push_back("Sort by " + levelSortLabel(localSort_[tab_ == Tab::Game ? 1 : 0]));
+    }
     rows.push_back("Reset search options");
     rows.push_back("Back");
     return rows;
@@ -846,12 +1111,76 @@ void LevelsHub::openFilter() {
 // Left / right (or confirm = right) on a filter row. Returns None; Back / Reset close or reset.
 LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
     LevelFilter& f = filter_[static_cast<int>(tab_)];
-    if (tab_ == Tab::Online && row == 0) {  // Show: All levels / My uploads
-        onlineMineOnly_ = !onlineMineOnly_;
+    const std::vector<std::string> rowLabels = filterRows();
+    const std::string lab = row >= 0 && row < static_cast<int>(rowLabels.size()) ? rowLabels[static_cast<size_t>(row)] : std::string();
+    if (lab.rfind("Show: ", 0) == 0) {  // All levels / My uploads (Server) / Favourites / Not played yet / Played / Has picture
+        do {
+            onlineShow_ = ((onlineShow_ + dir) % kShowCount + kShowCount) % kShowCount;
+        } while (onlineShow_ == kShowMine && onNeoarc());  // no uploads on neoarc's server
+        focus_ = first_ = 0;
         applyFilter();
+        saveState();
         return Action::None;
     }
-    const int r = row;
+    if (lab.rfind("Sort by ", 0) == 0 && tab_ == Tab::Online) {
+        const int n = static_cast<int>(onlineSortNames().size());
+        onlineSortPick_ = ((onlineSortPick_ + dir) % n + n) % n;
+        if (onlineSortNames()[static_cast<size_t>(onlineSortPick_)] == "Random") shuffleSeed_ = SDL_GetTicks() | 1u;
+        focus_ = first_ = 0;
+        applyFilter();
+        saveState();
+        return Action::None;
+    }
+    if (lab.rfind("Version: ", 0) == 0) {
+        const int n = static_cast<int>(versionNames().size());
+        versionPick_ = ((versionPick_ + dir) % n + n) % n;
+        focus_ = first_ = 0;
+        applyFilter();
+        saveState();
+        return Action::None;
+    }
+    if (lab.rfind("Check: ", 0) == 0) {
+        checkPick_ = ((checkPick_ + dir) % 3 + 3) % 3;
+        focus_ = first_ = 0;
+        applyFilter();
+        saveState();
+        return Action::None;
+    }
+    if (lab.rfind("View: ", 0) == 0) {
+        gridView_ = !gridView_;
+        first_ = 0;  // layout() sets the columns next frame; clampView brings the focused card back into view
+        scroll_ = 0;
+        saveState();
+        return Action::None;
+    }
+    if (lab.rfind("Jump to letter", 0) == 0) {  // A-Z: sort by title, then each press moves on to the next letter
+        if (onlineSortNames()[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(onlineSortNames().size()) - 1))] != "A-Z") {
+            onlineSortPick_ = 2;
+            applyFilter();
+            saveState();
+        }
+        auto first = [&](size_t i) { const std::string& t = online_[shown_[i]].title; return t.empty() ? '#' : static_cast<char>(std::toupper(static_cast<unsigned char>(t[0]))); };
+        if (shown_.empty()) return Action::None;
+        const char now = first(static_cast<size_t>(std::clamp(indexOfRow(focus_), 0, static_cast<int>(shown_.size()) - 1)));
+        size_t at = 0;
+        bool found = false;
+        if (dir > 0) {
+            for (size_t i = 0; i < shown_.size() && !found; ++i)
+                if (first(i) > now) { at = i; found = true; }
+        } else {
+            for (size_t i = shown_.size(); i-- > 0 && !found;)
+                if (first(i) < now) { at = i; found = true; }
+            if (found)  // the first row of that letter
+                while (at > 0 && first(at - 1) == first(at)) --at;
+        }
+        if (!found) at = dir > 0 ? 0 : shown_.size() - 1;
+        focus_ = static_cast<int>(at);
+        clampView();
+        showToast(std::string("Letter ") + first(at));
+        return Action::None;
+    }
+    const int r = lab.rfind("Pack: ", 0) == 0 ? 0 : lab.rfind("Theme: ", 0) == 0 ? 1 : lab.rfind("Sort by ", 0) == 0 ? 2
+                : lab == "Reset search options" ? 3 : 4;
     auto cycle = [&](std::string& value, const std::vector<std::string>& options) {
         // "" (All) then each option.
         int i = 0;
@@ -975,13 +1304,23 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
         return Action::None;
     }
     if (label == "Rate this stage") { rateStars_ = 3; popup_ = Popup::Rate; return Action::None; }
-    if (label.rfind("Search stages made by", 0) == 0) {
+    if (label.rfind("Search stages made by", 0) == 0) {  // the creator page: all of one author's levels (by id, names change)
         LevelFilter& f = filter_[static_cast<int>(tab_)];
         f = {};
-        f.creator = s->creator;
+        creatorIdFilter_ = s->creatorId;
+        creatorIdName_ = s->creator;
+        if (creatorIdFilter_.empty()) f.creator = s->creator;  // a server without author ids: by name
         closePopup();
-        focus_ = 0;
+        focus_ = first_ = 0;
         applyFilter();
+        showToast("Levels by " + s->creator + " (" + std::to_string(shown_.size()) + ")");
+        return Action::None;
+    }
+    if (label == "Add to favourites" || label == "Remove from favourites") {
+        toggleFavourite(*s);
+        closePopup();
+        showToast(isFavourite(*s) ? "Added to favourites" : "Removed from favourites");
+        if (onlineShow_ == kShowFavourites) applyFilter();
         return Action::None;
     }
     return Action::None;
@@ -1107,7 +1446,7 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
     if (label == "Retry" && !uploadLabel_.empty()) return runShareAction(uploadLabel_, result);
     if (label == "See it online") {
         closePopup();
-        onlineMineOnly_ = true;
+        onlineShow_ = kShowMine;
         setTab(Tab::Online);
         onlineFetched_ = false;
         onlineWait_ = 2;
@@ -1351,6 +1690,8 @@ bool LevelsHub::padButton(int button) {
         case PadButton::RightShoulder: setTab(static_cast<Tab>((static_cast<int>(tab_) + 1) % kTabCount)); sound_ = MenuSound::Move; return true;
         case PadButton::X: openSearch(); return true;
         case PadButton::Y: openFilter(); return true;
+        case PadButton::LeftTrigger: zone_ = Zone::List; moveFocus(-std::max(1, visRows_) * cols_); return true;   // a page up
+        case PadButton::RightTrigger: zone_ = Zone::List; moveFocus(std::max(1, visRows_) * cols_); return true;   // a page down
         default: return false;
     }
 }
@@ -1390,8 +1731,8 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
     if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP || e.type == SDL_MOUSEWHEEL) {
         if (e.type == SDL_MOUSEWHEEL) {
             if (popup_ != Popup::None) return true;
-            first_ = std::clamp(first_ - e.wheel.y, 0, std::max(0, rowCount() - visRows_));
-            focus_ = std::clamp(focus_, first_, first_ + visRows_ - 1);
+            first_ = std::clamp(first_ - e.wheel.y, 0, std::max(0, lineCount() - visRows_));
+            focus_ = std::clamp(focus_, first_ * cols_, (first_ + visRows_) * cols_ - 1);
             focus_ = std::clamp(focus_, 0, std::max(0, rowCount() - 1));
             return true;
         }
@@ -1420,12 +1761,12 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
                 const float dy = my - pressY_;
                 if (!dragging_ && pressInList_ && std::fabs(dy) > 4.0f) dragging_ = true;
                 if (dragging_) {
-                    const float maxFirst = static_cast<float>(std::max(0, rowCount() - visRows_));
+                    const float maxFirst = static_cast<float>(std::max(0, lineCount() - visRows_));
                     scroll_ = std::clamp(pressScroll_ - dy / rowPitch_, 0.0f, maxFirst);
                     first_ = static_cast<int>(std::lround(scroll_));
                     dragVel_ = 0.6f * dragVel_ + 0.4f * (lastDragY_ - my) / rowPitch_;
                     lastDragY_ = my;
-                    focus_ = std::clamp(focus_, first_, std::max(first_, first_ + visRows_ - 1));
+                    focus_ = std::clamp(focus_, first_ * cols_, std::max(first_ * cols_, (first_ + visRows_) * cols_ - 1));
                     focus_ = std::clamp(focus_, 0, std::max(0, rowCount() - 1));
                 }
                 return true;
@@ -1529,9 +1870,9 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
             return true;
         }
         if (wasDrag) {  // a flick keeps going a little
-            const int maxFirst = std::max(0, rowCount() - visRows_);
+            const int maxFirst = std::max(0, lineCount() - visRows_);
             first_ = std::clamp(first_ + static_cast<int>(std::lround(dragVel_ * 6.0f)), 0, maxFirst);
-            focus_ = std::clamp(focus_, first_, std::max(first_, first_ + visRows_ - 1));
+            focus_ = std::clamp(focus_, first_ * cols_, std::max(first_ * cols_, (first_ + visRows_) * cols_ - 1));
             focus_ = std::clamp(focus_, 0, std::max(0, rowCount() - 1));
             return true;
         }
@@ -1577,8 +1918,8 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
         return true;
     }
     if (k == SDLK_F3) { openFilter(); return true; }
-    if (k == SDLK_PAGEUP) { moveFocus(-visRows_); return true; }
-    if (k == SDLK_PAGEDOWN) { moveFocus(visRows_); return true; }
+    if (k == SDLK_PAGEUP) { moveFocus(-visRows_ * cols_); return true; }
+    if (k == SDLK_PAGEDOWN) { moveFocus(visRows_ * cols_); return true; }
     if (k == SDLK_HOME) { moveFocus(-rowCount()); return true; }
     if (k == SDLK_END) { moveFocus(rowCount()); return true; }
     if (k == SDLK_F5 && tab_ == Tab::Online) {
@@ -1603,8 +1944,15 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
 
 std::string LevelsHub::summary() const {
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
-    std::string s = "Sort by " + (tab_ == Tab::Online ? stageSortLabel(onlineSort_)
-                                                      : levelSortLabel(localSort_[tab_ == Tab::Game ? 1 : 0]));
+    std::string s;
+    if (tab_ == Tab::Online) {
+        const std::vector<std::string> sorts = onlineSortNames();
+        s = "Sort by " + sorts[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(sorts.size()) - 1))];
+        if (onlineShow_ != kShowAll) s += "  " + std::string(showName(onlineShow_));
+        if (!creatorIdName_.empty()) s += "  Levels by " + creatorIdName_;
+    } else {
+        s = "Sort by " + levelSortLabel(localSort_[tab_ == Tab::Game ? 1 : 0]);
+    }
     if (!f.title.empty()) s += "  Title '" + f.title + "'";
     if (!f.creator.empty()) s += "  By '" + f.creator + "'";
     if (!f.style.empty()) s += "  " + f.style;
@@ -1619,7 +1967,12 @@ void LevelsHub::toKit(int ux, int uy, float& kx, float& ky) const {
 }
 
 FRect LevelsHub::rowRect(int row) const {
-    const float w = listR_.w - (rowCount() > visRows_ ? 7.0f : 0.0f);  // room for the scroll bar
+    const float w = listR_.w - (lineCount() > visRows_ ? 7.0f : 0.0f);  // room for the scroll bar
+    if (cols_ > 1) {  // grid: cols_ cards a line
+        const float gap = pixel_ ? 3.0f : 4.0f, cw = (w - gap * static_cast<float>(cols_ - 1)) / static_cast<float>(cols_);
+        const int line = row / cols_, col = row % cols_;
+        return {listR_.x + static_cast<float>(col) * (cw + gap), listR_.y + (static_cast<float>(line) - scroll_) * rowPitch_, cw, rowH_};
+    }
     return {listR_.x, listR_.y + (static_cast<float>(row) - scroll_) * rowPitch_, w, rowH_};
 }
 
@@ -1642,6 +1995,13 @@ void LevelsHub::layout(float W, float H, bool pixel) {
     detailR_ = wide_ ? FRect{listR_.r() + gap, listR_.y, right - listR_.r() - gap, listR_.h} : FRect{};
     rowH_ = compact_ ? 30.0f : (pixel ? 31.0f : 32.0f);
     rowPitch_ = rowH_ + (pixel ? 2.0f : 3.0f);
+    cols_ = 1;
+    if (gridView_ && tab_ == Tab::Online && onlineFetched_) {  // grid: a 16:9 picture with the title and creator under it
+        cols_ = listW >= 230 ? 3 : 2;
+        const float gap = pixel ? 3.0f : 4.0f, cw = (listW - 7.0f - gap * static_cast<float>(cols_ - 1)) / static_cast<float>(cols_);
+        rowH_ = std::round(cw * 9.0f / 16.0f) + (pixel ? 18.0f : 20.0f);
+        rowPitch_ = rowH_ + gap;
+    }
     visRows_ = std::max(1, static_cast<int>(std::floor((listR_.h + (pixel ? 2.0f : 3.0f)) / rowPitch_)));
     // Header buttons.
     const float ib = pixel ? 16.0f : 18.0f, cy = safe_.t + (hh - safe_.t) / 2;
@@ -1659,7 +2019,7 @@ void LevelsHub::layout(float W, float H, bool pixel) {
     float x = right;
     const bool source = tab_ == Tab::Online && neoarc_;
     const int order[4] = {kBarReset, kBarShare, kBarRandom, kBarSource};
-    const char* labels[4] = {"Reload", tab_ == Tab::Online && onNeoarc() ? "My levels" : "Codes", "Random", ""};  // widths: "Reload" is wider
+    const char* labels[4] = {"Reload", tab_ == Tab::Online && onNeoarc() ? "My levels" : "Codes", "Surprise me", ""};  // widths: "Reload" is wider
     barRects_[kBarSource] = {};
     for (int i = 0; i < (source ? 4 : 3); ++i) {
         float w = compact_ ? ib : kit::textW(labels[i], kBody, kit::Weight::Bold) + 12 + kBody * 1.15f + 2.7f;
@@ -1733,10 +2093,21 @@ bool LevelsHub::drawPicture(SDL_Renderer* r, const StageMeta& s, FRect rc, float
     if (auto it = pictureTex_.find(file); it != pictureTex_.end()) {
         t = it->second;
     } else {
-        if (pictureTex_.size() >= 96) {  // a long scroll: start over rather than keep every picture in memory
-            for (auto& [f, tex] : pictureTex_)
-                if (tex) SDL_DestroyTexture(tex);
-            pictureTex_.clear();
+        // Speed: the service hands over small pictures (256x144, shrunk on its worker thread); still only a few are read per
+        // frame so a fast scroll never stalls, and the least recently drawn go first past the cap (was: all 96 dropped at once).
+        if (pictureLoadFrame_ != frame_) { pictureLoadFrame_ = frame_; pictureLoads_ = 0; }
+        if (pictureLoads_ >= 3) return false;  // next frame
+        ++pictureLoads_;
+        if (pictureTex_.size() >= 160) {
+            std::string oldest;
+            int when = INT32_MAX;
+            for (const auto& [f, used] : pictureUsed_)
+                if (used < when) { when = used; oldest = f; }
+            if (auto o = pictureTex_.find(oldest); o != pictureTex_.end()) {
+                if (o->second) SDL_DestroyTexture(o->second);
+                pictureTex_.erase(o);
+            }
+            pictureUsed_.erase(oldest);
         }
         if (SDL_Surface* sf = IMG_Load(file.c_str())) {
             t = SDL_CreateTextureFromSurface(r, sf);
@@ -1744,6 +2115,7 @@ bool LevelsHub::drawPicture(SDL_Renderer* r, const StageMeta& s, FRect rc, float
         }
         pictureTex_[file] = t;  // a broken file stays null: not loaded again every frame
     }
+    pictureUsed_[file] = frame_;
     if (!t) return false;
     int tw = 0, th = 0;
     SDL_QueryTexture(t, nullptr, nullptr, &tw, &th);
@@ -1780,6 +2152,47 @@ std::string dateText(int64_t t) {
 
 // One level card. Local levels: title, creator, then style / size / date. Online: title, creator + avatar, then the
 // stats with icons. `press` > 0 squashes the card a little.
+// Grid view (ONLINE): the picture fills the card's top, title and creator under it; Saved / Yours / Favourite as small chips.
+void LevelsHub::drawTile(SDL_Renderer* r, int row, FRect base, bool focused, bool hover, float press) {
+    const kit::Look& L = kit::look();
+    const int i = indexOfRow(row);
+    if (i < 0 || tab_ != Tab::Online) return;
+    const size_t si = shown_[static_cast<size_t>(i)];
+    const StageMeta& s = online_[si];
+    const float sc = anim::ease(anim::id("lv.row.sc", static_cast<uint32_t>(row & 63)), press > 0 ? 0.985f : 1.0f, anim::kBouncy);
+    const FRect rc = base.scaled(sc);
+    const float hv = anim::fade(anim::id("lv.row.hv", static_cast<uint32_t>(row & 63)), focused || hover ? 1.0f : 0.0f, anim::tHover);
+    if (hv > 0.4f && !pixel_) kit::shadow(r, rc, kit::rCard, 2, hv);
+    kit::roundFill(r, rc, kit::rCard, kit::withAlpha(kit::mix(L.panel, L.hover, hv), 0.94f));
+    kit::roundFrame(r, rc, kit::rCard, 0.4f, L.rim);
+    const float textH = pixel_ ? 18.0f : 20.0f;
+    const FRect pic{rc.x + 2.5f, rc.y + 2.5f, rc.w - 5, rc.h - textH - 2.5f};
+    const bool neo = onNeoarc();
+    if (!(neo && drawPicture(r, s, pic, 2.0f))) {
+        if (neo) {
+            kit::roundFill(r, pic, 2.0f, kit::withAlpha(L.panelAlt, 0.7f));
+            kit::icon(r, Icon::Picture, pic.cx(), pic.cy(), pic.h * 0.4f, L.textDim);
+        } else {
+            drawThumb(r, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, pic, 2.0f, s.style);
+        }
+    }
+    // chips over the picture's top corner
+    float cx = pic.r() - 2;
+    auto corner = [&](const char* tag, kit::Argb dot) {
+        const float w = chipW(tag, dot != 0, kSmall - 0.3f);
+        if (cx - w < pic.x + 2) return;
+        kit::chip(r, cx - w, pic.y + 2, tag, dot, kSmall - 0.3f);
+        cx -= w + 3;
+    };
+    if (fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), s))) corner("Saved", L.ok);
+    if (s.mine) corner(s.pending ? "Waiting" : "Yours", kit::argb(0x2F7FE0));
+    if (isFavourite(s)) corner("Favourite", kit::argb(0xF2B705));
+    const float sT = pixel_ ? 5.0f : 5.6f, bh = textH / 2;
+    const float tx = rc.x + 4, right = rc.r() - 4, ty = pic.b() + 1;
+    kit::textMid(r, kit::fit(s.title, sT, right - tx, kit::Weight::Bold), tx, ty, bh, sT, L.text, kit::Align::Left, kit::Weight::Bold);
+    kit::textMid(r, kit::fit("by " + s.creator, kSmall, right - tx), tx, ty + bh, bh, kSmall, L.textSoft);
+}
+
 void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool hover, float press) {
     const kit::Look& L = kit::look();
     const float sc = anim::ease(anim::id("lv.row.sc", static_cast<uint32_t>(row & 63)), press > 0 ? 0.985f : 1.0f, anim::kBouncy);
@@ -1919,11 +2332,11 @@ void LevelsHub::drawList(SDL_Renderer* r) {
         return;
     }
     const float listT = now - listAt_;
-    const int v0 = std::max(0, static_cast<int>(std::floor(scroll_)));
-    for (int v = v0; v < n && v <= v0 + visRows_ + 1; ++v) {
+    const int v0 = std::max(0, static_cast<int>(std::floor(scroll_))) * cols_;
+    for (int v = v0; v < n && v < v0 + (visRows_ + 2) * cols_; ++v) {
         FRect rc = rowRect(v);
         if (rc.y > listR_.b() + 2) break;
-        const int vi = v - v0;
+        const int vi = (v - v0) / cols_;
         const float delay = anim::reduceMotion() ? 0.0f : anim::stagger(vi, 0.03f, 8);
         const float a = anim::reduceMotion() ? 1.0f : anim::kOut.at(std::clamp((listT - delay) / 0.2f, 0.0f, 1.0f));
         if (a <= 0.01f) continue;
@@ -1932,18 +2345,24 @@ void LevelsHub::drawList(SDL_Renderer* r) {
         hitRows_.push_back({v, rc});
         const bool foc = popup_ == Popup::None && zone_ == Zone::List && v == focus_;
         const bool hov = popup_ == Popup::None && hoverRow_ == v;
-        drawRow(r, v, rc, foc, hov, pressDown_ && !dragging_ && pressRow_ == v ? 1.0f : 0.0f);
+        if (cols_ > 1) drawTile(r, v, rc, foc, hov, pressDown_ && !dragging_ && pressRow_ == v ? 1.0f : 0.0f);
+        else drawRow(r, v, rc, foc, hov, pressDown_ && !dragging_ && pressRow_ == v ? 1.0f : 0.0f);
         if (v == focus_) rimTarget_ = rc;
     }
+    // One page ahead: the service starts fetching those pictures now, so they are there when the player scrolls on.
+    if (tab_ == Tab::Online && onNeoarc())
+        if (const auto svc = listService())
+            for (int v = v0 + (visRows_ + 2) * cols_; v < n && v <= v0 + (2 * visRows_ + 2) * cols_; ++v)
+                if (const int i = indexOfRow(v); i >= 0) svc->picturePath(online_[shown_[static_cast<size_t>(i)]]);
     // Soft edges where more cards wait, then the scroll bar.
-    if (n > visRows_) {
-        const float maxFirst = static_cast<float>(n - visRows_);
+    if (lineCount() > visRows_) {
+        const float maxFirst = static_cast<float>(lineCount() - visRows_);
         const float fh = 8;
         if (scroll_ < maxFirst - 0.05f) kit::roundGradient(r, {listR_.x, listR_.b() - fh, listR_.w, fh + 2}, 0, kit::withAlpha(L.bg, 0), kit::withAlpha(L.bg, 0.85f));
         if (scroll_ > 0.05f) kit::roundGradient(r, {listR_.x, listR_.y - 2, listR_.w, fh}, 0, kit::withAlpha(L.bg, 0.85f), kit::withAlpha(L.bg, 0));
         const FRect track{listR_.r() - 2.5f, listR_.y, 2.0f, listR_.h};
         kit::roundFill(r, track, 1, kit::withAlpha(L.border, 0.6f));
-        const float th = std::max(10.0f, track.h * static_cast<float>(visRows_) / static_cast<float>(n));
+        const float th = std::max(10.0f, track.h * static_cast<float>(visRows_) / static_cast<float>(lineCount()));
         const float ty = track.y + (track.h - th) * std::clamp(scroll_ / maxFirst, 0.0f, 1.0f);
         kit::roundFill(r, {track.x, ty, track.w, th}, 1, kit::withAlpha(L.textDim, 0.8f));
     }
@@ -2218,7 +2637,7 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
     kit::fill(r, footerR_, kit::withAlpha(L.panel, 0.95f));
     kit::fill(r, {0, footerR_.y, canvasW_, 0.4f}, L.border);
     const bool neo = tab_ == Tab::Online && onNeoarc();
-    const char* const kLabels[4] = {"Random", neo ? "My levels" : tab_ == Tab::Mine ? "Import" : "Codes", tab_ == Tab::Online ? "Reload" : "Reset", ""};  // Online: Reload (was F5 only)
+    const char* const kLabels[4] = {"Surprise me", neo ? "My levels" : tab_ == Tab::Mine ? "Import" : "Codes", tab_ == Tab::Online ? "Reload" : "Reset", ""};  // Online: Reload (was F5 only)
     static const int kItems[4] = {kBarRandom, kBarShare, kBarReset, kBarSource};
     const Icon kIcons[4] = {Icon::Egg, neo ? Icon::Search : tab_ == Tab::Mine ? Icon::Import : Icon::Mail, Icon::Reset, Icon::Cloud};
     const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
@@ -2259,6 +2678,8 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
     if (at >= 0 && shown > 0) {
         pos = std::to_string(at + 1) + " / " + std::to_string(shown);
         if (shown != static_cast<int>(totalCount())) pos += " of " + std::to_string(totalCount());
+        const int per = std::max(1, visRows_);
+        if (shown > per) pos += "   Page " + std::to_string(at / per + 1) + " of " + std::to_string((shown + per - 1) / per);
     }
     if (tab_ == Tab::Online) pos += onNeoarc() ? "  Discord server" : listRemote() ? "  Online" : "  Local test list";
     const float fcy = footerR_.y + (footerR_.h - safe_.b) / 2;

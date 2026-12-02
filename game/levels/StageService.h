@@ -35,6 +35,7 @@ struct StageMeta {
     std::string shareCode;   // ours: the online share code "XXX-XXX-XXX" ("" = not an online level)
     bool mine = false;       // ours: uploaded by this player (a share code in MyLevels/.online.json)
     bool pending = false;    // ours: not in the public list yet (waiting for a moderator); fetched by its code
+    bool hasPicture = false; // ours: the server has a picture for it (neoarc: the post's image; Revival: has_thumb)
     std::string previewFile; // ours: a local level file the hub can draw a picture from ("" = none yet)
 };
 
@@ -95,6 +96,13 @@ public:
     virtual std::string takeListNotice() { return {}; }
     // A local picture file (PNG / JPEG) for the stage, or "" (none, or not loaded yet: the service may fetch it meanwhile).
     virtual std::string picturePath(const StageMeta& /*stage*/) { return {}; }
+    // True once after the service replaced its list in the background (a cached list refreshed): the hub asks fetchList again,
+    // which answers from memory.
+    virtual bool takeListUpdated() { return false; }
+    // A hint that the player is looking at this stage: fetch its level file in the background so Play starts at once.
+    virtual void prefetch(const StageMeta& /*stage*/) {}
+    // A copy of the stage's level file the service already keeps on this PC (neoarc: the level cache), "" when none.
+    virtual std::string localLevelFile(const StageMeta& /*stage*/) const { return {}; }
 };
 
 // Sorting for the ONLINE tab: the original's ten sort options, five keys each ascending ("+") or descending ("-").

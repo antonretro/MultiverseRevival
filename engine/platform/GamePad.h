@@ -48,9 +48,12 @@ struct PadEvent {
 
 // Hold-repeat for menus (ours): the d-pad / stick direction pressed last presses again after kDelayMs, then every
 // kIntervalMs, until it is released or another direction is pressed. Feed it every edge, poll it once per frame.
+// Held longer it speeds up (Anthony: long lists such as the Discord levels): every kFastMs after kFastAfterMs held, every
+// frame (kFastestMs) after kFastestAfterMs.
 class PadRepeat {
 public:
     static constexpr uint32_t kDelayMs = 320, kIntervalMs = 80;
+    static constexpr uint32_t kFastAfterMs = 1000, kFastMs = 40, kFastestAfterMs = 2000, kFastestMs = 16;
     void onEvent(const PadEvent& e, uint32_t nowMs);
     // Appends the repeat presses due by nowMs (down = true, repeat = true).
     void poll(uint32_t nowMs, std::vector<PadEvent>& out);
@@ -60,6 +63,7 @@ public:
 private:
     int button_ = -1;
     uint32_t next_ = 0;
+    uint32_t start_ = 0;  // when the direction went down
 };
 
 // The left stick as a d-pad: bit per direction past the dead zone. Dead zone 0.24 of full scale (the 0.24f

@@ -4,6 +4,7 @@
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -196,8 +197,23 @@ int main(int argc, char** argv) {
         NeoarcStageService svc("http://srv", cache.string(), fake, 1000);
         std::vector<StageMeta> out;
         std::string err;
-        CHECK(svc.fetchList(out, err) && out.size() == 2, "Offline: the saved list loads");
-        CHECK(svc.takeListNotice().find("Offline") == 0 && svc.takeListNotice().empty(), "Offline notice, once");
+        CHECK(svc.fetchList(out, err) && out.size() == 2, "Offline: the saved list loads (at once, from the disk cache)");
+        CHECK(svc.takeListNotice().empty(), "A fresh saved list needs no server, so no offline notice");
+        svc.forgetList();  // the player's reload: asks the server, which is offline -> the saved list + the notice
+        CHECK(svc.fetchList(out, err) && out.size() == 2 && svc.takeListNotice().find("Offline") == 0 && svc.takeListNotice().empty(),
+              "Reload while offline: the saved list and the offline notice, once");
+        // An old saved list (over kCacheFreshSeconds): shown at once, refreshed on the worker thread.
+        online = true;
+        const int before = listCalls;
+        fs::last_write_time(cache / "stages.json", fs::file_time_type::clock::now() - std::chrono::hours(2));
+        NeoarcStageService stale("http://srv", cache.string(), fake, 1000);
+        const Uint64 t0 = SDL_GetTicks64();
+        CHECK(stale.fetchList(out, err) && out.size() == 2 && SDL_GetTicks64() - t0 < 200, "An old saved list still opens at once");
+        bool updated = false;
+        for (int i = 0; i < 200 && !updated; ++i) { SDL_Delay(10); updated = stale.takeListUpdated(); }
+        CHECK(updated && listCalls == before + 1, "...and is refreshed in the background, once");
+        CHECK(stale.fetchList(out, err) && out.size() == 2 && listCalls == before + 1, "The refreshed list comes from memory");
+        online = false;
         NeoarcStageService none("http://srv", (root / "empty").string(), fake, 1000);
         CHECK(!none.fetchList(out, err) && !err.empty(), "Offline with nothing saved: a clear error");
         online = true;

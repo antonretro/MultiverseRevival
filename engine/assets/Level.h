@@ -45,6 +45,8 @@ struct Level {
 
 // Loads a level from disk. Throws std::runtime_error with a readable message on failure.
 Level loadLevel(const std::string& path);
+// The file's "Version" ("Neoarc's Mario Map v2.4"): decoded the same way as loadLevel, no level built. "" when unreadable.
+std::string readLevelVersion(const std::string& path);
 // The same from already-parsed level JSON (e.g. one entry of a level's "SubStage" list). `path` is only for messages.
 Level levelFromJson(nlohmann::json data, const std::string& path = {});
 // Re-reads lv.objects from lv.raw (after the editor changed the object lists).
