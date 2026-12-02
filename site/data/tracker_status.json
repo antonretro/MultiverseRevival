@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-02 01:14",
+ "updated": "2026-12-02 01:52",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -596,26 +596,39 @@
      ]
     },
     {
-     "title": "Ship 63: next",
+     "title": "Batch 10: ship 64 installed (holds ship 63; 2 stale Yoshi test checks still red)",
      "items": [
       {
-       "text": "Yoshi",
-       "state": "progress"
+       "text": "Yoshi with per-style art; Bob-ombs stand on floors; crates 48x48",
+       "state": "done"
       },
       {
-       "text": "BackgroundTheme, PlayableCharacters, realtime timer, screen shake",
-       "state": "progress"
+       "text": "BackgroundTheme + PlayableCharacters (Demo keys)",
+       "state": "done"
       },
       {
-       "text": "Language in Options + Welcome; world languages (ja / zh / ko / ar)",
-       "state": "progress"
+       "text": "Realtime timer, screen shake, Press to talk dialogue, game-over menu",
+       "state": "done"
       },
       {
-       "text": "Costume ids 1000+",
-       "state": "progress"
+       "text": "Language first in Options + Welcome card; world languages (ja / zh-Hans / zh-Hant / ko / ar)",
+       "state": "done"
       },
       {
-       "text": "Game-over menu",
+       "text": "Costume ids 1000+; guest credits",
+       "state": "done"
+      },
+      {
+       "text": "Sharp pixel scaling, ability-card line fix, SMB3 camera",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Ship 65: building",
+     "items": [
+      {
+       "text": "Ship 65 (contents to follow)",
        "state": "progress"
       }
      ]
