@@ -1,7 +1,9 @@
 #include "game/ui/DialogueBox.h"
 #include <SDL.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <utility>
 #include <vector>
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
@@ -70,6 +72,34 @@ kit::Icon speakerIcon(DialogueView::Kind k) {
 
 }  // namespace
 
+std::string fillDialogueTokens(const std::string& text, const DialogueTokens& t) {
+    if (text.find('{') == std::string::npos) return text;
+    auto fixed = [](double v, int decimals) {
+        char buf[32];
+        SDL_snprintf(buf, sizeof buf, "%.*f", decimals, v);
+        return std::string(buf);
+    };
+    std::string upper = t.userName;
+    for (char& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    const std::pair<const char*, std::string> tokens[] = {
+        {"{Name}", t.name},          {"{UserName}", t.userName},      {"{USERNAME}", upper},
+        {"{FPS}", fixed(t.fps, 0)},  {"{FPS.1}", fixed(t.fps, 1)},    {"{FPS.2}", fixed(t.fps, 2)},
+        {"{SpriteCount}", std::to_string(t.spriteCount)}};
+    std::string out;
+    out.reserve(text.size());
+    for (size_t i = 0; i < text.size();) {
+        bool hit = false;
+        if (text[i] == '{') {
+            for (const auto& [tok, value] : tokens) {
+                const size_t n = std::char_traits<char>::length(tok);
+                if (text.compare(i, n, tok) == 0) { out += value; i += n; hit = true; break; }
+            }
+        }
+        if (!hit) out += text[i++];  // not a token: as typed
+    }
+    return out;
+}
+
 DialogueLayout layoutDialogue(const std::string& text, float maxTextW, int linesPerPage, int page, float textSize) {
     return paginate(text, maxTextW, linesPerPage, page, textSize).layout;
 }
@@ -111,7 +141,8 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     const kit::FRect b = box.moved(0, (1 - ease) * -4);
 
     const bool cream = smbEraStyle(d.style);
-    const kit::Argb fill = cream ? kit::argb(0xFCF4DA) : kit::withAlpha(kit::argb(0x14182C), 0.95f);
+    // Solid: a see-through box let bright blocks behind it read as drawn over the box (Anthony's NSMBU shot).
+    const kit::Argb fill = cream ? kit::argb(0xFCF4DA) : kit::argb(0x14182C);
     const kit::Argb ink = cream ? kit::argb(0x2E2E4B) : kit::argb(0xFFFFFF);
     const kit::Argb rim = cream ? kit::argb(0x2E2E4B) : kit::withAlpha(kit::argb(0xF0F0FF), 0.55f);
     const float rad = pixel ? 3.0f : 4.0f, px1 = 1.0f / cv.scale;

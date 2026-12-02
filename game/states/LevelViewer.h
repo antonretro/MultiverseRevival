@@ -301,6 +301,9 @@ public:
     bool showFirstDialogueForShots();
     // Options > Menu look: Classic draws the Beta 4 pixel box in the world pass (game/ui/MessageBox.h), closed by one press.
     void setClassicDialogue(bool on) { classicDialogue_ = on; }
+    // The player's profile name for {UserName} / {USERNAME} in level text (fillDialogueTokens).
+    void setPlayerName(const std::string& name) { playerName_ = name; }
+    std::string fillTextTokens(const std::string& text) const;  // {Name}, {UserName}, ... filled in (DialogueBox.h)
     void killForTests() { hurtPlayer(true); }
     Player& playerForTests() { return player_; }
     void setTileForTests(int tx, int ty, uint16_t id) { setTile(tx, ty, id); }
@@ -722,7 +725,8 @@ private:
     int dlgWait_ = 0;                  // ticks until the next character
     bool dlgReleased_ = false;         // Jump let go since the box opened (holding then types fast)
     bool classicDialogue_ = false;
-    void tickDialogue();               // typewriter + the press: whole page, next page, close
+    std::string playerName_;           // the profile name ({UserName})
+    void tickDialogue();              // typewriter + the press: whole page, next page, close
     void closeDialogue();
     PendingMessage pendingMsg_;
     const void* msgOwner_ = nullptr;

@@ -1416,15 +1416,51 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
 // --- ResultBanner ---
 
-void ResultBanner::open(Kind k) {
+void ResultBanner::open(Kind k, std::string exitLabel) {
     kind_ = k;
     frame_ = 0;
     done_ = false;
-    pendingClick_ = false;
+    pendingClick_ = pendingMove_ = false;
+    exitLabel_ = k == Kind::GameOver ? std::move(exitLabel) : std::string();
+    focus_ = 0;
+    ptrX_ = ptrY_ = -1;
+    px_ = py_ = -1;
+    hit_.clear();
+    rim_.hide();
     sound_.clear();
 }
 
+void ResultBanner::pointer(int x, int y, bool click) {
+    const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
+    ptrX_ = x;
+    ptrY_ = y;
+    pane::toKit(x, y, px_, py_);
+    if (!choicesShown()) { if (click) pendingClick_ = true; return; }  // a click first shows the choice, as confirm does
+    if (!moved && !click) return;
+    for (size_t i = 0; i < hit_.size(); ++i) {
+        if (!hit_[i].contains(px_, py_)) continue;
+        if (static_cast<int>(i) != focus_) { focus_ = static_cast<int>(i); pendingMove_ = true; }
+        if (click) pendingClick_ = true;
+    }
+}
+
 ResultBanner::Action ResultBanner::update(const UiInput& in) {
+    if (choices()) {  // single-stage GAME OVER: wait for Continue / the exit (no time-out)
+        const bool click = pendingClick_, moved = pendingMove_;
+        pendingClick_ = pendingMove_ = false;
+        sound_.clear();
+        if (moved) sound_ = MenuSound::Move;
+        if (!choicesShown()) {
+            if (in.confirm || click) frame_ = kHintAfter;  // the skip: the choice at once
+            else ++frame_;
+            return Action::None;
+        }
+        if (frame_ < kHintAfter + 20) ++frame_;  // the pills' fade-in
+        if (in.cancel) { sound_ = MenuSound::Confirm; return Action::Exit; }
+        if (in.left || in.right || in.up || in.down) { focus_ = 1 - focus_; sound_ = MenuSound::Move; }
+        if (in.confirm || click) { sound_ = MenuSound::Confirm; return focus_ == 0 ? Action::Continue : Action::Exit; }
+        return Action::None;
+    }
     if (done_) return Action::Done;
     // GameStateTimeUp / GameStateGameOver::vfunction4: a jump or confirm press skips to the end (a click / tap too, ours).
     const bool click = pendingClick_;
@@ -1445,7 +1481,33 @@ void ResultBanner::draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud) con
     kit::loadFonts(r);
     kit::setPixelFont(&skin);
     const kit::Canvas cv = kit::begin(r);
-    {
+    if (choices()) {  // single-stage GAME OVER: Continue | <exit>, labelled pills in a row (stacked on a narrow screen)
+        const kit::Opacity op(anim::reduceMotion() ? 1.0f : std::clamp((frame_ - kHintAfter) / 20.0f, 0.0f, 1.0f));
+        const bool pixel = cv.pixel;
+        const float bh = pixel ? 20.0f : 17.0f, W = std::min(cv.w - (pixel ? 12.0f : 32.0f), pixel ? 300.0f : 280.0f);
+        const std::vector<pane::Btn> bs{{"Continue", kit::Icon::Reset, false}, {exitLabel_, kit::Icon::Home, false}};
+        const kit::FRect area{std::round((cv.w - W) / 2), std::round(cv.h * 0.58f), W, pane::buttonsHeight(bs, W, bh, 6)};
+        const auto rects = pane::layoutButtons(bs, area, bh, 6, false);
+        float total = 0;
+        for (const kit::FRect& rc : rects) total = std::max(total, rc.r() - area.x);
+        const float shift = rects.size() > 1 && rects[0].y == rects.back().y ? (W - total) / 2 : 0.0f;  // one row: centred
+        hit_.clear();
+        for (size_t i = 0; i < rects.size(); ++i) {
+            kit::FRect rc = rects[i];
+            rc.x += shift;
+            hit_.push_back(rc);
+            const bool hov = rc.contains(px_, py_);
+            kit::button(r, anim::id("go.b", static_cast<uint32_t>(i) + 1), rc, bs[i].label, static_cast<int>(i) == focus_,
+                        {hov, hov && pane::mouseHeld(), false, false}, bs[i].icon);
+        }
+        if (focus_ < static_cast<int>(hit_.size())) {
+            rim_.to(hit_[static_cast<size_t>(focus_)], !rim_.shown());
+            rim_.draw(r, kit::pressR(hit_[static_cast<size_t>(focus_)]), pixel);
+        }
+        const kit::Look& L = kit::look();
+        kit::textMid(r, Prompt::fmt(pixel ? "{OK} select  {BACK} exit" : "{MOVE}  choose      {OK}  select      {BACK}  exit"), cv.w / 2,
+                     cv.h - (pixel ? 14.0f : 18.0f), 9, pane::kSmall, L.textDim, kit::Align::Center, kit::Weight::Bold);
+    } else {
         const kit::Look& L = kit::look();
         const kit::Opacity op(std::clamp((frame_ - kHintAfter) / 20.0f, 0.0f, 1.0f));
         const float h = cv.pixel ? 16.0f : 14.0f, ic = cv.pixel ? 10.0f : 7.0f, ts = pane::kSmall;

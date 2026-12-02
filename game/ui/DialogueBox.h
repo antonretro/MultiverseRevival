@@ -42,4 +42,15 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
 // The same wrap / pagination without drawing (tests; a fixed size in kit units).
 DialogueLayout layoutDialogue(const std::string& text, float maxTextW, int linesPerPage, int page, float textSize);
 
+// Text tokens a level's text may hold, as Demo 2.1 fills them (FUN_00556590 [C]): {Name} the character being played (Mario,
+// Luigi, Toad, Peach, or the costume's name), {UserName} / {USERNAME} the player's name (the demo had "Demo User"; ours: the
+// profile name, the second in capitals), {FPS} {FPS.1} {FPS.2} the frame rate with 0 / 1 / 2 decimals, {SpriteCount} the
+// objects in the level. Anything else in braces stays as typed.
+struct DialogueTokens {
+    std::string name, userName;
+    double fps = 60.0;
+    int spriteCount = 0;
+};
+std::string fillDialogueTokens(const std::string& text, const DialogueTokens& t);
+
 }  // namespace mvr

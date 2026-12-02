@@ -222,6 +222,8 @@ struct AppContext {
     PlayFrom playFrom = PlayFrom::Title;
     std::string backLabel() const;  // "Back to Levels" / "Back to Online" / "Back to My Levels" / "Back to editor" / "Back to World map" / ... / "Go to Title"
     void leavePlay();               // goes there (the list position kept); the stage stops
+    // GAME OVER's exit pill: backLabel() in free play (single-stage: Continue / exit), empty for a run (its own game over).
+    std::string gameOverExit() const { return run == Run::None ? backLabel() : std::string(); }
     PauseMenu pause;
     ConfirmDialog confirm;
     OptionsScreen options;

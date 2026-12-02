@@ -30,7 +30,17 @@ void LevelViewer::drawLevelMessage(const void* owner, const std::string& text, i
                                    std::string speaker, bool blocking) {
     // Only queued here: flushLevelMessage() at the very end of render() hands it to the UI pass (the kit box, drawn above
     // every layer, enemy, Mario and the darkness mask), or draws the Classic pixel box there.
-    pendingMsg_ = {true, owner, text, sx, sy, prompt, kind, std::move(speaker), blocking};
+    pendingMsg_ = {true, owner, fillTextTokens(text), sx, sy, prompt, kind, std::move(speaker), blocking};
+}
+
+std::string LevelViewer::fillTextTokens(const std::string& text) const {
+    if (text.find('{') == std::string::npos) return text;
+    DialogueTokens t;
+    t.name = costume_ >= 0 ? std::string(costume::name(costume_)) : character_;  // the costume's own name, as the demo [C]
+    t.userName = playerName_.empty() ? std::string("Player") : playerName_;
+    t.fps = 60.0;  // the game's fixed tick rate (ours: the demo showed its measured frame rate)
+    t.spriteCount = static_cast<int>(enemies_.size() + items_.size());
+    return fillDialogueTokens(text, t);
 }
 
 void LevelViewer::flushLevelMessage() {

@@ -649,29 +649,47 @@ private:
 //   shadow; the black background is inferred (no backdrop draw in either state).
 // 1.0 (ours, docs/modals.md): a click / tap skips like confirm, and after kHintAfter frames a small kit pill under the
 // banner says how to go on (Phosphor icon, the style's accent); the banner art stays the style's own HUD sheet.
+// Single-stage GAME OVER (free play: LEVELS / MY LEVELS / Online / the editor's In game / a stage from the title): opened with an
+// exitLabel, the banner does not time out but offers two kit pills, Continue (the stage again with fresh lives) and the exit
+// named after where the stage started ("Back to My Levels", ...; the same label as Pause and STAGE CLEAR). The original's
+// single-stage state (7.8 GameStateSingleStageGameOver [C], docs/gameflow_parity.md) offers Retry / Rate this stage / Back to
+// the title in that order; Continue is its Retry and the exit its Back (rating is not in 1.0). Pad / keys / mouse / touch.
 class ResultBanner : public MenuScreenBase {
 public:
     enum class Kind { GameOver, TimeUp };
-    enum class Action { None, Done };
+    enum class Action { None, Done, Continue, Exit };
 
     static constexpr int kTimeUpFrames = 180;   // confirmed (0xB4)
     static constexpr int kGameOverFrames = 360;  // confirmed (0x168)
     static constexpr int kBottomY = 120;         // banner bottom edge (anchor), confirmed
     static constexpr int kHintAfter = 45;        // ours: the "Continue" pill fades in after 0.75 s
 
-    void open(Kind k);
+    // exitLabel (GAME OVER only): non-empty gives the Continue / exit choice instead of the timed banner.
+    void open(Kind k, std::string exitLabel = {});
     void click() { pendingClick_ = true; }  // mouse / tap: the next update skips, as confirm does
+    void pointer(int x, int y, bool click);  // window-UI coordinates (menu-area units + the menu offset)
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud) const;
 
     Kind kind() const { return kind_; }
     int holdFrames() const { return kind_ == Kind::GameOver ? kGameOverFrames : kTimeUpFrames; }
+    bool choices() const { return !exitLabel_.empty(); }
+    bool choicesShown() const { return choices() && frame_ >= kHintAfter; }
+    const std::string& exitLabel() const { return exitLabel_; }
+    int focus() const { return focus_; }
 
 private:
     Kind kind_ = Kind::GameOver;
     int frame_ = 0;
     bool done_ = false;
     bool pendingClick_ = false;
+    std::string exitLabel_;
+    int focus_ = 0;  // 0 Continue (first, as the original's Retry), 1 the exit
+    bool pendingMove_ = false;
+    int ptrX_ = -1, ptrY_ = -1;
+    mutable float px_ = -1, py_ = -1;
+    mutable std::vector<kit::FRect> hit_;
+    mutable kit::FocusRim rim_;
 };
 
 }  // namespace mvr

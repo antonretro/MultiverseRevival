@@ -289,6 +289,13 @@ void AppContext::start() {
         viewer.setRunStats(viewer.lives(), viewer.coins(), 57970);
         openStageClear();
     }
+    if (!args.startGameOver.empty()) {  // --game-over <level>: its free-play GAME OVER (Continue / Back to My Levels; screenshots)
+        viewer.openLevel(viewer.addLevelFile(args.startGameOver));
+        viewer.setPlaying(false);
+        playFrom = PlayFrom::MyLevels;
+        result.open(mvr::ResultBanner::Kind::GameOver, gameOverExit());
+        screen = ScreenId::Result;
+    }
     if (args.startInMyLevels) {  // --my-levels: straight to MY LEVELS over the title (screenshots)
         title->showMenu();
         openMyLevels();

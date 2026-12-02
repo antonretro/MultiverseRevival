@@ -160,6 +160,7 @@ void AppContext::render(double alpha) {
         thumbs->work(*thumbViewer, 1);
     }
     viewer.setClassicDialogue(config.classicMenus);  // Options > Menu look: Classic keeps the Beta 4 pixel message box
+    viewer.setPlayerName(mvr::profile::current().name);  // {UserName} in level text
     window.beginWorld();
     current().drawWorld(alpha);  // the level (AppScreen default); Intro / Result: black; Editor: its own
     if (flags().attractFade)

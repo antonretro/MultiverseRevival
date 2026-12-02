@@ -584,6 +584,15 @@ int main(int, char**) {
                 CHECK(p0.pages >= 2 && p0.pageChars == static_cast<int>(p0.pageText.size()) && p0.pageText.rfind("Hello Mario!", 0) == 0 &&
                           pLast.pageChars > 0 && layoutDialogue("Hi", 120, 2, 0, 6).pages == 1,
                       "dialogue: long text pages (2 lines a page here), short text one page");
+                {  // Demo 2.1's text tokens (FUN_00556590): filled; unknown ones stay as typed
+                    DialogueTokens tk;
+                    tk.name = "Peach";
+                    tk.userName = "Anton";
+                    tk.spriteCount = 7;
+                    CHECK(fillDialogueTokens("Hey {Name}! {UserName} {USERNAME} {FPS} {FPS.1} {SpriteCount} {Coin} {", tk) ==
+                              "Hey Peach! Anton ANTON 60 60.0 7 {Coin} {",
+                          "dialogue: {Name} {UserName} {USERNAME} {FPS} {SpriteCount} filled, unknown tokens kept");
+                }
                 kit::forcePixelText(false);
             }
             {  // STAGE CLEAR: records (first clear is new; slower / lower is not; faster is) and the card's flow
@@ -642,6 +651,23 @@ int main(int, char**) {
         CHECK(b.update(kIdle) == ResultBanner::Action::Done, "A click / tap skips the banner too");
         b.open(ResultBanner::Kind::TimeUp);
         CHECK(b.update(kIdle) == ResultBanner::Action::None, "open() forgets a click from before");
+        // Single-stage GAME OVER (free play): no time-out, Continue first, the exit names the place.
+        b.open(ResultBanner::Kind::GameOver, "Back to My Levels");
+        CHECK(b.choices() && b.exitLabel() == "Back to My Levels", "Free-play GAME OVER offers a named exit");
+        frames = 0;
+        while (b.update(kIdle) == ResultBanner::Action::None && frames < 1000) ++frames;
+        CHECK(frames == 1000, "Free-play GAME OVER waits for a choice");
+        CHECK(b.choicesShown() && b.focus() == 0, "Continue is focused first");
+        CHECK(b.update(press(&UiInput::confirm)) == ResultBanner::Action::Continue, "Confirm on Continue continues");
+        b.open(ResultBanner::Kind::GameOver, "Back to editor");
+        CHECK(b.update(press(&UiInput::confirm)) == ResultBanner::Action::None && b.choicesShown(), "Confirm first shows the choice");
+        b.update(press(&UiInput::right));
+        CHECK(b.focus() == 1 && b.update(press(&UiInput::confirm)) == ResultBanner::Action::Exit, "Right then confirm exits");
+        b.open(ResultBanner::Kind::GameOver, "Back to Levels");
+        b.update(press(&UiInput::confirm));
+        CHECK(b.update(press(&UiInput::cancel)) == ResultBanner::Action::Exit, "Back exits");
+        b.open(ResultBanner::Kind::TimeUp, "Back to Levels");
+        CHECK(!b.choices(), "TIME UP never has the choice");
     }
     {
         // Title animation (ours): the logo lands and rests within 1 px; disabled stubs get no tile; the five tiles sit in one

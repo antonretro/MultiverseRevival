@@ -85,7 +85,7 @@ void Play::update([[maybe_unused]] const UiInput& in) {
             a.screen = ScreenId::Result;
             break;
         case mvr::LevelViewer::Event::GameOver:
-            a.result.open(mvr::ResultBanner::Kind::GameOver);
+            a.result.open(mvr::ResultBanner::Kind::GameOver, a.gameOverExit());  // free play: Continue / exit
             a.screen = ScreenId::Result;
             break;
         case mvr::LevelViewer::Event::Cleared:
