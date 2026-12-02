@@ -218,8 +218,9 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
                 if (t.is_object() && lower(str(t, "Name")) == lower(r.name)) { def = &t; break; }
         const BuiltIn* b = nullptr;
         for (const BuiltIn& x : kBuiltIns) if (lower(x.name) == lower(r.name)) { b = &x; break; }
-        // FUN_005bd550 tests the name for "CastleUnderWater" [C]; case-insensitive here, so a style's "CastleUnderwater" is water too [I].
-        const bool water = lower(r.name).find("castleunderwater") != std::string::npos;
+        // FUN_005bd550 tests the name for "CastleUnderWater" [C]; here any name with "underwater" in any case is water [I]: a style's
+        // "CastleUnderwater" and NSMBU's legacy-drawn "UnderwaterNight" were dry.
+        const bool water = lower(r.name).find("underwater") != std::string::npos;
         r.bgColorName = b ? b->bgColor : water ? "Water" : "Sky";
         r.environment = b ? b->environment : water ? 1 : 0;
         r.background = b ? b->background : "";
@@ -231,7 +232,8 @@ ResolvedTheme ThemeSettings::resolve(const std::string& themeName) const {
         // Ours: a style's own legacy-drawn definition may name its environment and music, so a theme named after
         // something else (the SM64 style's "JollyRogerBay") can still be underwater and play a base-style BGM.
         if (own && !legacy()) {
-            if (auto e = own->find("Environment"); e != own->end() && e->is_number()) r.environment = e->get<int>();
+            if (auto e = own->find("Environment"); e != own->end() && e->is_number() && !(water && e->get<int>() == 0))
+                r.environment = e->get<int>();  // an explicit 0 does not dry out a theme named underwater [I]
             if (std::string bgm = str(*own, "BGM"); !bgm.empty()) r.bgm = bgm;
         }
         def = nullptr;  // no per-sheet inheritance in the legacy themes (the builder sets none)
