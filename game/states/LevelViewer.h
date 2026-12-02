@@ -1074,6 +1074,7 @@ public:
     }
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
     void testMakeShell(size_t i) { if (i < enemies_.size()) enemies_[i].testMakeShell(); }
+    void testPlaceItem(Item::Kind kind, int tx, int ty, int type) { items_.push_back(Item::placed(kind, tx, ty, type, true)); }
 };
 
 }  // namespace mvr

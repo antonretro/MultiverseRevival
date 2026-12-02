@@ -780,7 +780,19 @@ void LevelViewer::updateItems() {
         if (!it.collectable()) continue;
         const bool touch = std::fabs(it.x() - player_.x()) < 7 + player_.halfWidth() &&
                            it.y() > player_.y() - player_.height() && it.y() - 14 < player_.y();
-        if (!(touch || (!it.harmful() && yoshiTongueReaches(it.x(), it.y() - 7.0f))) || dyingTicks_ > 0) continue;  // Yoshi's tongue picks items up too
+        // Card GetItemByShell 0x80 (Demo FUN_005b7830 [C]): coins 2001 / 2023, KeyCoin 2024, key 2025, 2028 and 2037-2039 are Mario's
+        // when one of his kicked Koopa / Buzzy shells (0xbba 0xbbc 0xbc9 0xbca) touches them. All sliding shells here are his.
+        auto shellGets = [&]() {
+            if (!hasAbility(ability::GetItemByShell)) return false;
+            const int t = it.type();
+            if (!(t == 2001 || t == 2023 || t == 2024 || t == 2025 || t == 2028 || (t >= 2037 && t <= 2039))) return false;
+            for (const Enemy& s : enemies_)
+                if (s.state() == Enemy::State::ShellSliding && std::fabs(it.x() - s.x()) < 7 + s.halfWidth() && it.y() > s.y() - s.height() &&
+                    it.y() - 14 < s.y())
+                    return true;
+            return false;
+        };
+        if (!(touch || (!it.harmful() && yoshiTongueReaches(it.x(), it.y() - 7.0f)) || shellGets()) || dyingTicks_ > 0) continue;  // Yoshi's tongue picks items up too
         if (it.harmful()) {
             // Poison / Rotten Mushroom: 1 damage, the item is gone, no score or sound (v7.8 vfunction263 @ 0x005a5fc0,
             // Rotten vfunction265 @ 0x005a6f10; confirmed). Only while Mario can be hurt; a starred Mario kills the

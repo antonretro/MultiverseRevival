@@ -675,6 +675,27 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(longCrouch < shortCrouch - 0.9f, "super jump: a jump after 60+ ticks crouched starts 1.0 faster");
         }
 
+        // 21. Items from shells (card GetItemByShell 0x80): a kicked shell sliding through a coin gives Mario the coin.
+        {
+            for (const int flags : {0x80, 0}) {
+                v.newLevel("shell coin");
+                v.levelData()["AbilityFlag"] = flags;
+                put(v, "Enemy", {{"Type", 3002}, {"X", 100.0}, {"Y", 208.0}});
+                v.startPlaytest(60, 208);
+                v.applyAbilities();
+                v.testMakeShell(0);
+                v.testPlaceItem(Item::Kind::Coin, 15, 12, 2023);  // a still coin in the shell's path, far from Mario
+                const int coins0 = v.coins();
+                PlayerInput right;
+                right.right = true;
+                v.setTestInput(right);  // walk into the resting shell: a side touch kicks it (card 0x1 is off here)
+                for (int i = 0; i < 80; ++i) v.tick();
+                v.setTestInput({});
+                if (flags) CHECK(v.coins() > coins0, "items from shells: a kicked shell through a coin gives it to Mario (FUN_005b7830 [C])");
+                else CHECK(v.coins() == coins0, "items from shells: with the card off the shell passes the coin");
+            }
+        }
+
         // 13. Carrying (card CarryObject 0x1): Run + touch picks a shell up (FUN_004cc650 [C]); letting go of Run kicks it at 3.3,
         // Up throws it up (vy -8.0), Down puts it down; a held shell knocks out an enemy; with the card off a touch just kicks.
         {

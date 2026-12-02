@@ -51,7 +51,7 @@ inline constexpr Info kAll[] = {
      "When Mario comes out of the water, you can jump higher", true},
     {ItemBox, "ItemBox", "Item box", "You can keep one item and use it whenever you want", true},  // LevelViewerAbilities.cpp
     {WallJump, "WallJump", "Wall jump & slide", "Wall Jump & Wall Slide", true},
-    {GetItemByShell, "GetItemByShell", "Items from shells", "You can get items by kicking shell", false},
+    {GetItemByShell, "GetItemByShell", "Items from shells", "You can get items by kicking shell", true},  // LevelViewer::updateItems
     {NoJump, "NoJump", "No jump", "No Jump Mode", true},
     {GroundPound, "GroundPound", "Ground pound", "You can perform Ground pound skill by pressing DOWN in the air", true},  // LevelViewerAbilities.cpp
     {AirSpin, "AirSpin", "Air spin", "You can perform mid-air Spin by pressing JUMP button in the air", true},  // LevelViewer tick
