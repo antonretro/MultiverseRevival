@@ -986,8 +986,7 @@ void LevelViewer::updateFireballs(bool runPressed) {
     fireballs_.erase(std::remove_if(fireballs_.begin(), fireballs_.end(), [](const Fireball& f) { return !f.alive(); }), fireballs_.end());
 }
 
-void LevelViewer::awardKill(int base, int defeatedType) {
-    if (defeatedType >= 0) cc_.defeat(defeatedType);  // clear conditions: "Defeat N enemies"
+void LevelViewer::awardKill(int base) {
     const contact::Award a = combo_.next(base);
     if (a.oneUp) { ++lives_; playSE("1UP"); }
     else score_ += a.score;
@@ -2514,7 +2513,7 @@ void LevelViewer::updateEnemies() {
         if (!overlapX || !overlapY) continue;
         if (starTicks_ > 0 && !e.frozen()) {  // Starman: flip, fall off screen, "Kicked", combo score
             e.knockAway(px);
-            awardKill(100, -1);  // counted by updateClearConditions
+            awardKill(100);
             playSE("Kicked");
             continue;
         }
@@ -2556,7 +2555,7 @@ void LevelViewer::updateEnemies() {
                     if (feet > top && headClear(top)) feet = top;
                     player_.shift(0.0f, feet - player_.y());
                 }
-                player_.bounce(input_.jump); stompedThisTick = true; stompTick_ = tick_; awardKill(100, -1); playSE("Pressed"); stats::bump(stats::Stomps);  // -1: counted by updateClearConditions
+                player_.bounce(input_.jump); stompedThisTick = true; stompTick_ = tick_; awardKill(100); playSE("Pressed"); stats::bump(stats::Stomps);
                 spawnEffect(FxKind::Hit, e.x(), e.y() - e.height() * 0.5f);  // Hit sparkle: spawn point [I]
             }
             else if (e.harmful() && e.kind() == Enemy::Kind::Spiny && wearingSpinyHelmet()) {  // worn Spiny helmet: stomp it [guess]

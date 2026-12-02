@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <filesystem>
 #include "engine/assets/Level.h"
+#include "engine/assets/StyleCatalog.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/OnlineStageService.h"
@@ -249,7 +250,17 @@ int main(int argc, char** argv) {
         CHECK(hub.shownCount() == 2, "Search by creator online");
         hub.filter() = {};
         hub.applyFilter();
-        hub.setFocusRow(0);
+        // A stage whose game style is installed in the test's data folder: one that is not is locked ("You need '<style>'
+        // game theme", objects batch 1) and is never downloaded.
+        std::error_code styleEc;
+        fs::create_directories(data / "Resources" / "GameThemes" / "SMB", styleEc);  // SMB "installed" in the fake data
+        int playable = 0;
+        for (int row = 0; row < static_cast<int>(hub.shownCount()); ++row) {
+            hub.setFocusRow(row);
+            const std::string style = hub.focusedStage() ? hub.focusedStage()->style : std::string();
+            if (style.empty() || !StyleCatalog::styleFolders({data.string()}, style).empty()) { playable = row; break; }
+        }
+        hub.setFocusRow(playable);
         const std::string title = hub.focusedStage()->title;
         hub.update(press(&UiInput::confirm));
         CHECK(hub.popupOpen(), "Confirm opens the stage detail");

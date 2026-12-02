@@ -63,7 +63,12 @@ int main() {
     l.form = 1;
     CHECK(met({Type::AsForm, 0, 1}, p, l) && !met({Type::AsForm, 0, 0}, p, l), "as a power-up form");
     l.helmet = 9001;
-    CHECK(met({Type::Holding, 0, 0}, p, l) && met({Type::Holding, 0, 9001}, p, l) && !met({Type::Holding, 0, 9002}, p, l), "wearing a helmet");
+    CHECK(met({Type::Wearing, 0, 0}, p, l) && met({Type::Wearing, 0, 9001}, p, l) && !met({Type::Wearing, 0, 9002}, p, l), "wearing a helmet");
+    CHECK(!met({Type::Holding, 0, 0}, p, l), "carrying: a helmet is not a carried item");
+    l.held = 3002;
+    CHECK(met({Type::Holding, 0, 0}, p, l) && met({Type::Holding, 0, 3002}, p, l) && !met({Type::Holding, 0, 3017}, p, l),
+          "carrying an item (the Carry objects card)");
+    CHECK(typeFromKey("Wearing") == Type::Wearing && typeFromKey("Holding") == Type::Holding, "Wearing and Holding keys");
     l.vehicle = 1;
     CHECK(met({Type::Riding, 0, 1}, p, l) && !met({Type::Riding, 0, 8004}, p, l), "riding a vehicle");
     l.timeLeft = 120;

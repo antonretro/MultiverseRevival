@@ -266,6 +266,21 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(viewer.levelData().value("CanGoBack", true) == back, "...one undo");
         press("psearch");
         ed.handleEvent(keyDown(SDLK_ESCAPE));
+        {  // An enum picked from its value list stores the number, not the label (it used to overwrite every enum but Layer)
+            CHECK(press("psearch"), "Properties: search for Environment");
+            typeText(ed, "environment");
+            ed.handleEvent(keyDown(SDLK_RETURN));
+            ed.renderUi();
+            const bool opened = press("prop:Environment");
+            ed.renderUi();
+            const bool picked = press("pdrop:2");
+            const nlohmann::json env = viewer.levelData().value("Environment", nlohmann::json());
+            CHECK(opened && picked && env.is_number_integer() && env.get<int>() == 2,
+                  "Environment picked from its list is stored as 2 (a number, not its label)");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            press("psearch");
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+        }
         {  // Stage settings > Clear condition (MM2-style): "+ Add condition" adds 10 coins, its rows show, None removes it
             viewer.levelData().erase(mvr::clearcond::kKey);
             CHECK(press("psearch"), "Properties: search for the clear condition");

@@ -616,7 +616,10 @@ private:
     // Clear conditions: progress of this attempt (reset with the doors: new level, death, play-test), the enemies of
     // the Enemy class already counted as defeated (by index), and the goal's "not met" feedback.
     clearcond::Progress cc_;
-    std::vector<uint8_t> ccDefeated_, ccCustomDown_;
+public:
+    struct DownTrack { std::map<int, int> down, size; };  // one enemy list, per type: down / present last tick
+private:
+    std::unordered_map<const void*, DownTrack> ccDown_;   // by list (LevelViewerClearCondition.cpp scanDown)
     std::string ccNotMetText_;
     int ccNotMetTicks_ = 0, ccBuzzCooldown_ = 0;
     unsigned ccMetMask_ = 0;
@@ -924,9 +927,8 @@ private:
     bool comboGrounded_ = false;   // Mario stood on the ground last tick (landing edge for combo_)
     uint64_t stompTick_ = ~0ull;   // tick_ of the last stomp in the main enemy loop: later loops this tick still see Mario as falling
     // One kill worth `base` points: combo score, or a 1UP at the end of the chain. Returns the points shown.
-    // defeatedType: the enemy's type id for the clear conditions (0 = an enemy of no known type); -1 = not counted here
-    // (Enemy-class enemies count themselves in updateClearConditions).
-    void awardKill(int base, int defeatedType = 0);
+    // (Clear conditions count defeats from the enemies themselves: updateClearConditions, not here.)
+    void awardKill(int base);
     SDL_Texture* flakeTex_ = nullptr;
     BitmapFont speechFont_;   // world font for Speech Point bubbles (FontPP)
     bool speechFontTried_ = false;

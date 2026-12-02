@@ -11,6 +11,7 @@
 #include <cctype>
 #include <set>
 #include "game/editor/Palette.h"
+#include "engine/assets/AbilityFlag.h"
 
 namespace mvr {
 
@@ -28,11 +29,14 @@ constexpr Kind kKinds[] = {
     {Type::OneUps, "Collect 1-UPs"},         {Type::Keys, "Collect keys"},            {Type::Stars, "Collect Super Stars"},
     {Type::Enemies, "Defeat enemies"},       {Type::DefeatType, "Defeat one enemy kind"}, {Type::NoJump, "Goal without jumping"},
     {Type::NoDamage, "Goal without damage"}, {Type::NoLanding, "Goal without landing"}, {Type::AsForm, "Goal as a power-up form"},
-    {Type::Holding, "Goal wearing a helmet"}, {Type::Riding, "Goal riding"},           {Type::TimeLeft, "Goal with time left"},
+    {Type::Holding, "Goal carrying a shell"},  {Type::Wearing, "Goal wearing a helmet"}, {Type::Riding, "Goal riding"},
+    {Type::TimeLeft, "Goal with time left"},
 };
 
 bool needsNumber(Type t) { return clearcond::counts(t) || t == Type::TimeLeft; }
-bool needsObject(Type t) { return t == Type::DefeatType || t == Type::AsForm || t == Type::Holding || t == Type::Riding; }
+bool needsObject(Type t) {
+    return t == Type::DefeatType || t == Type::AsForm || t == Type::Holding || t == Type::Wearing || t == Type::Riding;
+}
 
 // "MVRCC<slot><Part>": slot 0..2, Part Type / Target / Object; "MVRCCAdd": slot -1.
 bool ccKey(const std::string& key, int& slot, std::string& part) {
@@ -63,9 +67,13 @@ void Editor::clearCondObjects(Type t, std::vector<std::string>& labels, std::vec
             labels = {"Small Mario", "Super Mario", "Fire Mario", "Boomerang Mario", "Ice Mario", "Raccoon Mario", "Tanooki Mario"};
             values = {-1, 0, 1, 2, 3, 4, 5};
             break;
-        case Type::Holding:
+        case Type::Wearing:
             labels = {"Any helmet", "Buzzy Shell", "Spiny Shell"};
             values = {0, 9001, 9002};
+            break;
+        case Type::Holding:  // carriable so far: Koopa and Buzzy shells (the carried shell's enemy type)
+            labels = {"Any shell", "Green Koopa shell", "Red Koopa shell", "Buzzy Beetle shell"};
+            values = {0, 3002, 3004, 3017};
             break;
         case Type::Riding:
             labels = {"Anything", "Yoshi", "Goomba's Shoe", "Clown Car"};
@@ -146,8 +154,11 @@ void Editor::addClearConditionFields(std::vector<Field>& f) const {
             f.push_back({"MVRCC" + slot + "Target", label, Field::Int, {}, {}, 1, 1, 999});
         }
         if (needsObject(c.type)) {
-            Field w{"MVRCC" + slot + "Object", c.type == Type::DefeatType ? "  Which enemy" : c.type == Type::Riding ? "  Riding" : "  Which",
-                    Field::Enum};
+            std::string which = c.type == Type::DefeatType ? "  Which enemy" : c.type == Type::Riding ? "  Riding" : "  Which";
+            // Carrying needs the "Carry objects" ability card on this level, else it can never be met.
+            if (c.type == Type::Holding && !ability::has(abilityValue(viewer_.levelData()), ability::CarryObject))
+                which += " (turn on the Carry objects card!)";
+            Field w{"MVRCC" + slot + "Object", which, Field::Enum};
             clearCondObjects(c.type, w.options, w.values);
             f.push_back(std::move(w));
         }
@@ -166,6 +177,7 @@ bool Editor::clearCondValue(const Field& f, const nlohmann::json& data, std::str
     if (part == "Type") {
         for (const Kind& k : kKinds)
             if (k.type == c.type) out = k.label;
+        if (out.empty()) out = clearcond::describe(c);  // a kind the list does not offer yet (carrying), from a file
     } else if (part == "Target") {
         out = std::to_string(c.target);
     } else {  // Object
