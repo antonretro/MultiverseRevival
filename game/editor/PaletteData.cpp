@@ -119,6 +119,7 @@ const std::vector<PaletteTab>& paletteTabs() {
                 {{{3054, "Ice Bro", 151}, {3079, "Heavy Ice Bro", 186}}},
                 {{{3023, "Sledge Bro", 129}}},
                 {{{3016, "Lakitu", 118}}},
+                {{{3061, "Angry Sun (ours)", -1}}},
                 {{{3007, "Podoboo", 133}}},
                 {{{3024, "Thwomp", 132}}},
             }},

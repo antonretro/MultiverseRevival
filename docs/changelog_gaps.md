@@ -67,7 +67,7 @@ Columns: feature | version | Revival status | decomp location | size | priority 
 | F26 | P-Block (tiles 80/81, 720 ticks) | devlog 2024 | have (`StageTiles.h:127-154`) | - | - | - | done |
 | F27 | Music Block Tuner (per-instrument octave dialog) | devlog | partial: one Instrument property (`NoteBlock.h:23-69`); no dialog | `MusicBlockTuner` | M | 3 | B5 (F27) |
 | F28 | Pixel Art Wall (6063 tiled Width x Height), Animated Pixel Art | devlog | partial: 6063 draws one image, does not tile | not looked up | S | 3 | B5 (F28) |
-| F29 | AutoScroll Custom X/Y speed; 14 Dynamic | devlog | partial: 13 Custom runs (`StageCamera.h:51-73`); 14 Dynamic unimplemented; editor fields missing | not looked up | S | 3 | B5 (F29) |
+| F29 | AutoScroll Custom X/Y speed; 14 Dynamic | devlog | **13 Custom done (objects-b2)**: runs (StageCamera) and the X/Y speed rows show in Stage settings once AutoScroll is 13, as in the original; test batch3. 14 Dynamic still unimplemented (no spec) | not looked up | S | 3 | B5 (F29) |
 | F30 | PixelArt manager, favorites, file import, 32-colour quantiser | devlog | partial: basic 16-colour editor (`PixelArtEditor.h`) | - | L | 3 | B6 |
 | F31 | Custom Enemy patrol (FlyStyle 7) | devlog | have (`CustomEnemy.h:41,100-103`) | - | - | - | done |
 | F32 | Config v2 retro display (Lower FrameRate, Rough movement, Limit Sprite count, LightEngine quality) | devlog | partial: `hdTextures`, `pixelPerfect`, `frameRate` (`GameConfig.h:36,51-55`); four options missing | - | M | 3 | B7 / D8 |
@@ -80,7 +80,7 @@ Columns: feature | version | Revival status | decomp location | size | priority 
 | F39 | Custom Blocks 900-907 and TileSet import / tile sprite overrides | devlog | missing | - | L | 2 | **not in B5 list**: add it (see note) |
 | F40 | Live Text Editor (aliases, symbol picker) | devlog | partial: F2 live text editor exists (`Editor.cpp:1260`, `Editor.h:61`); aliases and symbol grid not checked | parity row 400 | M | 3 | B5 (F40) |
 | F41 | Editor dark mode and Show / Lock options per layer | devlog | partial: dark mode, Show inputs / trail / boundary, lock for tiles / items / objects (`EditorLook.cpp:14`, `EditorDock.cpp:55`); lock for semi solids, liquids, pixel arts missing | - | S | 3 | B6 |
-| F42 | Angry Sun (3061) with swoop / circling config | devlog | missing: no `3061` in `game/` (re-checked); only avatar icon 196 | not looked up | M | 2 | B5 (F42) |
+| F42 | Angry Sun (3061) with swoop / circling config | devlog | **done (objects-b2), [I]**: game/objects/AngrySun.h (SMB3 rule: screen-fixed corner, warning shake, U-dive to the other corner; Starman / shell kill; timings in AngrySunTuning); palette Enemy tab; test batch3 | not looked up | M | 2 | B5 (F42) |
 | F43 | Resource Committer tool | devlog | missing; out of scope for 1.0 | - | L | 4 | none: decide, probably skip |
 | F44 | Pixel-shader effects (super jump charge, SuperStar) | devlog 2024 | missing [check star flash path first] | - | M | 3 | B5 (F44) |
 | F45 | Property description footer | devlog 2024 | missing: hover tooltips only (`EditorDock.cpp:894`) | - | S | 3 | B5 (F45) |

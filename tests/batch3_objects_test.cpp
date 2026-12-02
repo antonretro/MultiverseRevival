@@ -13,6 +13,7 @@
 #include "game/objects/Bobomb.h"
 #include "game/objects/CustomEnemy.h"
 #include "game/objects/Bosses.h"
+#include "game/objects/AngrySun.h"
 #include "game/objects/Bowser.h"
 #include "game/objects/Cannon.h"
 #include "game/objects/ConveyorBelt.h"
@@ -1497,6 +1498,32 @@ static void blockTiles() {
 
 // R2 (ours): auto-scroll modes 14/15 have no speed, auto-scroll moves the view and the push carries Mario to the edge;
 // the dark-cave spans leave a lit disc round a light and dark everywhere else.
+// 3061 Angry Sun (AngrySun.h, classic SMB3 rule [I]): asleep until the view reaches it, then fixed in the top-right corner of the
+// view; after its first delay and the warning shake it dives in a U to the top-left corner and rests there; knocked out it falls away.
+static void angrySun() {
+    using T = AngrySunTuning;
+    AngrySun sun(300.0f, 40.0f);
+    sun.tick(1000.0f, 0, 416, 240);  // the view is far away: still asleep
+    CHECK(!sun.awake(), "Angry Sun: asleep until the view reaches where it was placed");
+    sun.tick(0, 0, 416, 240);
+    CHECK(sun.awake() && std::fabs(sun.x() - (416 - T::kCornerX)) <= T::kCircleRadius + 0.01f && std::fabs(sun.y() - T::kCornerY) <= T::kCircleRadius + 0.01f,
+          "Angry Sun: wakes in the top-right corner of the view");
+    sun.tick(100, 0, 416, 240);
+    CHECK(std::fabs(sun.x() - (100 + 416 - T::kCornerX)) <= T::kCircleRadius + 0.01f, "Angry Sun: stays fixed on the screen when the view moves");
+    int t = 0;
+    while (sun.state() != AngrySun::State::Dive && t++ < 1000) sun.tick(100, 0, 416, 240);
+    CHECK(t >= T::kFirstDelay + T::kDelayBeforeDive - 3 && t <= T::kFirstDelay + T::kDelayBeforeDive + 3, "Angry Sun: dives after its first delay and the warning");
+    float lowest = 0;
+    while (sun.state() == AngrySun::State::Dive && t++ < 2000) { sun.tick(100, 0, 416, 240); lowest = std::max(lowest, sun.y()); }
+    CHECK(lowest > T::kCornerY + T::kDiveDepth * 0.9f, "Angry Sun: the dive goes DiveDepth down (the bottom of the U)");
+    CHECK(sun.restingLeft() && std::fabs(sun.x() - (100 + T::kCornerX)) <= T::kCircleRadius + 1.0f && std::fabs(sun.y() - T::kCornerY) <= T::kCircleRadius + 1.0f,
+          "Angry Sun: ends in the other (top-left) corner");
+    CHECK(sun.harmful(), "Angry Sun: hurts on touch while it waits");
+    sun.knockAway(0);
+    for (int i = 0; i < 400 && !sun.gone(); ++i) sun.tick(100, 0, 416, 240);
+    CHECK(sun.gone(), "Angry Sun: knocked out (Starman / shell) it falls off the screen");
+}
+
 static void autoScrollAndLight() {
     StageCamera cam;
     cam.viewW = 416;
@@ -1514,6 +1541,16 @@ static void autoScrollAndLight() {
     cam.y = 0;
     cam.follow(50, 120);
     CHECK(nearf(static_cast<float>(cam.x), 101), "AutoScroll 3 moves the view 1 px a frame whatever Mario does");
+    // 13 Custom: the stage's AutoScrollXSpeed / AutoScrollYSpeed, added straight (devlog screenshot stage-settings_autoscroll-custom).
+    cam.autoScroll = 13;
+    cam.customX = 1.75;
+    cam.customY = 0;
+    cam.autoSpeed(sx, sy);
+    CHECK(nearf(static_cast<float>(sx), 1.75f) && sy == 0, "AutoScroll 13 Custom: the speed is the stage's AutoScrollXSpeed");
+    cam.x = 100;
+    cam.follow(50, 120);
+    CHECK(nearf(static_cast<float>(cam.x), 101.75f), "AutoScroll 13 Custom moves the view by AutoScrollXSpeed a frame");
+    cam.customX = 0;
     cam.autoScroll = 0;
     CHECK(cam.scrollsRight() == false, "AutoScroll 0: the view does not scroll by itself");
     cam.autoScroll = 6;
@@ -1631,6 +1668,7 @@ int main(int argc, char** argv) {
     pBlocks();
     blockTiles();
     autoScrollAndLight();
+    angrySun();
     b5Batch2();
     effectsBatch1();
     costumeFlyOff();

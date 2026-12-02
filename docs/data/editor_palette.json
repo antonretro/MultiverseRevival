@@ -845,6 +845,14 @@
             ],
             [
               {
+                "type": 3061,
+                "name": "Angry Sun (ours)",
+                "icon": -1,
+                "cmd": 0
+              }
+            ],
+            [
+              {
                 "type": 3007,
                 "name": "Podoboo",
                 "icon": 133,
