@@ -320,8 +320,10 @@ void LevelViewer::setupLevel() {
             theme_.bgm = bgm;
         }
     }
-    // Only the 2019 int-Theme maps: a named (Demo-era) Theme keeps the theme's own decoration set [I].
-    if (auto bt = level_.raw.find("BackgroundTheme"); bt != level_.raw.end() && bt->is_number_integer() && level_.raw.contains("Theme") && level_.raw["Theme"].is_number()) {
+    // "BackgroundTheme" picks the decoration set apart from the tile Theme, for any Theme form (the Demo / v7.8 editors rebuild
+    // only the background when it changes [C]). None of the 94 Demo 2.1 maps sets it on a named Theme (scan), so they look as before.
+    // A class the style has no BgObjectSetDefinition for keeps the theme's own set (Backdrop::load).
+    if (auto bt = level_.raw.find("BackgroundTheme"); bt != level_.raw.end() && bt->is_number_integer() && bt->get<int>() >= 0) {
         static const int kSetClass[] = {-1, 0, 9, 10, 3, 11, 12, 5, 2};  // ThemeSet 1..8 forces its own class (FUN_00537840) [C]
         theme_.backgroundClass = level_.themeSet >= 1 && level_.themeSet <= 8 ? kSetClass[level_.themeSet] : bt->get<int>();
     }
@@ -1969,7 +1971,8 @@ void LevelViewer::restore(const Snapshot& s) {
     const bool resized = s.widthTiles != level_.widthTiles || s.heightTiles != level_.heightTiles;
     const bool restyled = s.raw.value("Theme", std::string()) != level_.raw.value("Theme", std::string()) ||
                           s.raw.value("GameTheme", std::string()) != level_.raw.value("GameTheme", std::string()) ||
-                          s.raw.value("BackgroundColor", -1) != level_.raw.value("BackgroundColor", -1);
+                          s.raw.value("BackgroundColor", -1) != level_.raw.value("BackgroundColor", -1) ||
+                          s.raw.value("BackgroundTheme", -1) != level_.raw.value("BackgroundTheme", -1);
     level_.tiles = s.tiles;
     level_.raw = s.raw;
     hiddenObjects_ = nlohmann::json::object();  // the snapshot holds every object; the style hides its own again

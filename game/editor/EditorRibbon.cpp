@@ -45,7 +45,7 @@ std::string categoryOf(const std::string& key, bool stage) {
     if (stage) {
         if (key == "Title" || key == "Creator") return "MetaInfo";
         if (key.rfind("AutoScroll", 0) == 0 || key == "CanGoBack") return "Scroll";
-        if (key == "GameTheme" || key == "Theme" || key == "MVRMusic" || key == "RestartBGMMethod") return "Theme";
+        if (key == "GameTheme" || key == "Theme" || key == "BackgroundTheme" || key == "MVRMusic" || key == "RestartBGMMethod") return "Theme";
         if (key == "Environment" || key == "Gravity" || key.rfind("LiquidLayer", 0) == 0) return "Environment";
         if (key == "HideHUD" || key == "InitialLifeCount" || key == "MaxHP") return "Advanced setting";
         return "Stage";
@@ -71,6 +71,7 @@ const char* tipFor(const std::string& key) {
         {"LiquidLayer", "Water, poison or lava filling the stage from the bottom."},
         {"LiquidLayerHeight", "How many tiles high the liquid reaches."},
         {"Environment", "Lighting and weather: dark cave, thunderstorm..."},
+        {"BackgroundTheme", "The background decorations (hills, clouds, fences...) apart from the tile theme. Theme's own = the theme's set."},
         {"NextStageName", "The stage that follows when this one is cleared."},
         {"CanGoBack", "Off: the camera never scrolls back left (like SMB)."},
         {"HideHUD", "Hide the score, coins and time."},
@@ -870,9 +871,13 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
                     return true;
                 }
                 apply(f, [&](json& d) {
-                    if (f.kind == Field::Enum) d[f.key] = f.values.empty() ? i : f.values[static_cast<size_t>(i)];
-                    if (f.kind == Field::Enum && f.key == "Layer" && d[f.key] == 0) d.erase("Layer");  // Default is not stored
-                    else d[f.key] = f.options[static_cast<size_t>(i)];
+                    if (f.kind == Field::Enum) {  // the number (a picked name used to overwrite it with the label text)
+                        d[f.key] = f.values.empty() ? i : f.values[static_cast<size_t>(i)];
+                        if (f.key == "Layer" && d[f.key] == 0) d.erase("Layer");                        // Default is not stored
+                        if (f.key == "BackgroundTheme" && d[f.key].get<int>() < 0) d.erase("BackgroundTheme");  // "Theme's own" is the key absent
+                    } else {
+                        d[f.key] = f.options[static_cast<size_t>(i)];
+                    }
                 });
             }
             return true;
