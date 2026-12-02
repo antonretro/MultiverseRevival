@@ -57,6 +57,10 @@ public:
 
     // What configure() found (for tests and docs).
     bool hasOwnSheet() const { return own_ != nullptr; }
+    // Does the style's own HUD sheet have this banner picture (GAME OVER, TIME UP ...)? Without one the banner is drawn as a
+    // headline in the style's own letters (kit::headline; coordinator 2026-12-01: keep each style's banner art, else letters).
+    bool hasOwnBanner(Hud::Banner b) const;
+    static const char* bannerText(Hud::Banner b);  // "GAME OVER", "TIME UP", "COURSE CLEAR!", "HURRY UP!"
     const std::string& sheetDir() const { return sheetDir_; }   // folder of the style's Hud.sprite ("" = shared)
     const std::string& sheetImage() const { return image_; }   // e.g. "Hud" or "HudUnderground"
     int pitch() const { return pitch_; }

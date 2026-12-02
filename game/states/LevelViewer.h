@@ -233,6 +233,7 @@ public:
     // The small sample stage in a style / theme (for the --play screenshot arg of styles that have no level of their own).
     void openStyleSample(const std::string& style) { loadPreviewStage(style, previewThemes(style).front()); }
     void setTextOutlineMode(int mode) { styleHud_.setOutlineMode(mode); }  // GameConfig "TextOutline": 0 Auto, 1 On, 2 Off
+    bool styleHasBanner(Hud::Banner b) const { return styleHud_.hasOwnBanner(b); }  // else ResultBanner draws letters
     void setWallJumpOption(bool on) { wallJumpOption_ = on; applyAbilities(); }  // GameConfig "WallJump" (ours)
     // Ability cards (engine/assets/AbilityFlag.h): the stage's "AbilityFlag" bits in play (a sub-stage without the key
     // uses the main stage's; a stage without it gets ability::defaultFlags). applyAbilities re-reads the key (the

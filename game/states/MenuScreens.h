@@ -662,7 +662,9 @@ public:
     void open(Kind k);
     void click() { pendingClick_ = true; }  // mouse / tap: the next update skips, as confirm does
     Action update(const UiInput& in);
-    void draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud) const;
+    // ownBanner false: the style has no GAME OVER / TIME UP picture of its own, so the words are drawn as a headline in
+    // its own letters (kit::headline) instead of the shared picture.
+    void draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud, bool ownBanner = true) const;
 
     Kind kind() const { return kind_; }
     int holdFrames() const { return kind_ == Kind::GameOver ? kGameOverFrames : kTimeUpFrames; }
