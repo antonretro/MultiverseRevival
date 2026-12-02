@@ -37,6 +37,11 @@ public:
     void setSeMuted(bool on) { seMuted_ = on; }
     // A synthesized General MIDI note (music blocks; engine/audio/NoteSynth.h). Cached per program / note / length / velocity.
     void playNote(int program, int note, int lengthMs, int velocity);
+    // The PCM of one such note (mono, the mixer rate; works without a device): through the style's SoundFont, like the
+    // original's music-block stream (BASS MIDI + Resources/Soundfont), else NoteSynth. *soundFont = which one was used.
+    std::vector<int16_t> notePcm(int program, int note, int lengthMs, int velocity, bool* soundFont = nullptr) const;
+    // Full path of the sound effect `name` in the current style's Sound folders ("" = none). Works without a device.
+    std::string sePath(const std::string& name) { return lib_.findSound(name, soundDirs_); }
     // Starts a track unless it is already the current one. loop = false plays it once (jingles).
     // An empty name or a missing file stops the music.
     void playBGM(const std::string& name, bool loop = true);
@@ -103,7 +108,7 @@ private:
     SoundLibrary lib_;
     std::vector<std::string> soundDirs_, bgmDirs_;
     std::unordered_map<std::string, Mix_Chunk*> chunks_;          // SE cache (nullptr = not found)
-    std::unordered_map<uint64_t, Mix_Chunk*> notes_;              // synthesized notes
+    std::unordered_map<std::string, Mix_Chunk*> notes_;           // rendered notes, per SoundFont + program / key / length / velocity
     std::unordered_map<std::string, int> lastChannel_;            // SE name -> channel it last played on
     std::vector<std::pair<std::string, std::shared_ptr<Music>>> musicCache_;  // a few recent tracks
     std::shared_ptr<Music> music_;                                // read by the audio thread under SDL_LockAudio
