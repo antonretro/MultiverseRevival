@@ -9,8 +9,10 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include "engine/assets/AbilityFlag.h"
 #include "engine/audio/Audio.h"
 #include "engine/platform/GamePad.h"
+#include "game/abilities/AbilityCards.h"
 #include "engine/platform/Screen.h"
 #include "engine/ui/Lang.h"
 #include "game/editor/Editor.h"
@@ -52,6 +54,7 @@ std::string categoryOf(const std::string& key, bool stage) {
         if (key == "Environment" || key == "Gravity" || key.rfind("LiquidLayer", 0) == 0) return "Environment";
         if (key == "HideHUD" || key == "InitialLifeCount" || key == "MaxHP" || key == "PlayableCharacters") return "Advanced setting";
         if (key.rfind("MVRCC", 0) == 0) return "Clear condition";  // MM2-style goals (EditorClearCondition.cpp)
+        if (key == "AbilityFlag") return "Ability cards";          // the preset, then the card grid
         return "Stage";
     }
     if (key.rfind("MVR", 0) == 0) return "Revival";
@@ -595,10 +598,21 @@ std::vector<Editor::PropRow> Editor::propRows(const std::vector<Field>& fields, 
         out.push_back({-1, cat, {rc.x, y, rc.w, kRow}});
         y += kRow;
         if (propClosed_.count(cat) && q.empty()) continue;
+        // Ability cards (Bit rows) pack into a grid of card tiles, as many per line as fit (Anthony: "show the icons and
+        // names"); every other field is a full-width row.
+        const int tileW = kCardTileW, tileH = kCardTileH, cols = std::max(1, (rc.w - 4) / tileW);
+        int col = 0;
         for (int i : rows) {
+            if (fields[static_cast<size_t>(i)].kind == Field::Bit) {
+                out.push_back({i, cat, {rc.x + 2 + col * tileW, y + 1, tileW - 2, tileH - 2}});
+                if (++col == cols) { col = 0; y += tileH; }
+                continue;
+            }
+            if (col) { col = 0; y += tileH; }
             out.push_back({i, cat, {rc.x, y, rc.w, kRow}});
             y += kRow;
         }
+        if (col) y += tileH;
     }
     return out;
 }
@@ -673,7 +687,7 @@ void Editor::drawPropertyGrid(UiRect rc) {
     const UiRect body{rc.x, rc.y + kPropTop, rc.w, std::max(0, rc.h - kPropTop - kPropFoot)};
     const SDL_Rect clip{body.x, body.y, body.w, body.h};
     SDL_RenderSetClipRect(r_, &clip);
-    int focusField = -1;
+    int focusField = -1, hoverBit = -1;
     for (const PropRow& row : propRows(fields, stage, rc)) {
         if (row.rc.y + row.rc.h < body.y || row.rc.y > body.y + body.h) continue;
         const bool hover = row.rc.contains(mouseX_, mouseY_) && body.contains(mouseX_, mouseY_);
@@ -689,6 +703,12 @@ void Editor::drawPropertyGrid(UiRect rc) {
         }
         const Field& f = fields[static_cast<size_t>(row.field)];
         const bool focus = row.field == propFocus_;
+        if (f.kind == Field::Bit) {  // an ability card tile (art + name; on / off)
+            if (focus) focusField = row.field;
+            if (hover) hoverBit = row.field;
+            drawAbilityTile(f, row.rc, fieldValue(f, data) == "Yes", focus, hover);
+            continue;
+        }
         if (focus) { kit::fill(r_, F(row.rc), kit::mix(K().panel, K().accent, 0.22f)); focusField = row.field; }
         else if (hover) kit::fill(r_, F(row.rc), K().hover);
         kit::fill(r_, {static_cast<float>(row.rc.x), row.rc.y + row.rc.h - 0.5f, static_cast<float>(row.rc.w), 0.5f}, kit::withAlpha(K().border, 0.6f));
@@ -728,7 +748,18 @@ void Editor::drawPropertyGrid(UiRect rc) {
     const UiRect fr{rc.x, rc.y + rc.h - kPropFoot, rc.w, kPropFoot};
     kit::fill(r_, F(fr), K().bg);
     kit::fill(r_, {static_cast<float>(fr.x), static_cast<float>(fr.y), static_cast<float>(fr.w), 0.5f}, K().border);
-    if (focusField >= 0 && focusField < static_cast<int>(fields.size())) {
+    if (hoverBit >= 0) focusField = hoverBit;  // the card under the pointer says what it does
+    if (focusField >= 0 && focusField < static_cast<int>(fields.size()) && fields[static_cast<size_t>(focusField)].kind == Field::Bit &&
+        !fields[static_cast<size_t>(focusField)].values.empty()) {
+        const int bit = fields[static_cast<size_t>(focusField)].values[0];
+        for (const ability::Info& a : ability::kAll)
+            if (a.bit == bit) {
+                kit::text(r_, std::string(a.label) + (a.inRevival ? "" : "  (coming soon)"), fr.x + 5.0f, fr.y + 2.5f, kSmall, K().textBright,
+                          kit::Align::Left, kit::Weight::Bold);
+                kit::text(r_, kit::fit(std::string(a.tip) + ". Click to turn it on or off.", kTiny, fr.w - 10.0f), fr.x + 5.0f, fr.y + 11.0f,
+                          kTiny, K().textDim);
+            }
+    } else if (focusField >= 0 && focusField < static_cast<int>(fields.size())) {
         const Field& f = fields[static_cast<size_t>(focusField)];
         kit::text(r_, f.label + (f.label != f.key ? "  [" + f.key + "]" : std::string()), fr.x + 5.0f, fr.y + 2.5f, kSmall, K().textBright, kit::Align::Left, kit::Weight::Bold);
         const std::string tip = tipFor(f.key);
@@ -739,6 +770,47 @@ void Editor::drawPropertyGrid(UiRect rc) {
     } else {
         kit::text(r_, obj ? "Pick a property" : "Click an object to see its properties", fr.x + 5.0f, fr.y + 6.0f, kTiny, K().textDim);
     }
+}
+
+// One ability card in Stage settings (Anthony: "where do you set the ability cards? I want it to look nice and show the
+// icons and names"): the stage-intro card art, its name under it; on = full colour with a check badge, off = dimmed; a
+// card the game does not play yet says "soon". A click (or Enter / left / right on the focused one) turns it on or off.
+void Editor::drawAbilityTile(const Field& f, UiRect rc, bool on, bool focus, bool hover) {
+    const int bit = f.values.empty() ? 0 : f.values[0];
+    const ability::Info* info = nullptr;
+    for (const ability::Info& a : ability::kAll)
+        if (a.bit == bit) info = &a;
+    kit::roundFill(r_, F(rc), kit::rSmall, on ? kit::mix(K().panel, K().accent, 0.18f) : hover ? K().hover : K().bg);
+    kit::roundFrame(r_, F(rc), kit::rSmall, focus ? 1.0f : 0.5f, focus ? K().accent : on ? kit::withAlpha(K().accent, 0.7f) : K().border);
+    // The art: the improved card's face-on frame, 30 u wide in the tile's top.
+    if (!abilitySheetTried_) { abilitySheetTried_ = true; abilities::loadImprovedSheet(viewer_.dataDirs(), abilitySheet_); }
+    bool drawn = false;
+    const int artW = rc.w - 6, artH = artW * 42 / 34;
+    if (paletteTex_ && !abilitySheet_.frames.empty())
+        if (SDL_Texture* t = paletteTex_->get(abilitySheet_.image)) {
+            SDL_SetTextureAlphaMod(t, on ? 255 : 90);
+            const abilities::Card card{bit, abilities::kindOf(bit), info ? info->label : f.label};
+            drawn = abilities::drawImprovedCard(r_, t, abilitySheet_, card, rc.x + 3, rc.y + 2, static_cast<float>(artW) / 40.0f,
+                                                static_cast<float>(artH) / 42.0f);
+            SDL_SetTextureAlphaMod(t, 255);
+        }
+    if (!drawn) {  // no card sheet in the data folders: the kit's star as a stand-in
+        kit::Opacity dim(on ? 1.0f : 0.4f);
+        kit::icon(r_, kit::Icon::Star, rc.x + rc.w / 2.0f, rc.y + 2 + artH / 2.0f, 14, K().icon, on);
+    }
+    // The name under it (two short lines at most), dimmed when off.
+    {
+        kit::Opacity dim(on ? 1.0f : 0.55f);
+        const std::string name = info ? info->label : f.label;
+        kit::textMid(r_, kit::fit(name, kTiny, rc.w - 2.0f), rc.x + rc.w / 2.0f, rc.y + rc.h - 9.0f, 8, kTiny, on ? K().textBright : K().text,
+                     kit::Align::Center, kit::Weight::Bold);
+    }
+    if (on) {  // the check badge
+        const float bx = rc.x + rc.w - 5.0f, by = rc.y + 5.0f;
+        kit::circle(r_, bx, by, 4.0f, K().accent);
+        kit::icon(r_, kit::Icon::Check, bx, by, 5, K().accentText, true);
+    }
+    if (info && !info->inRevival) kit::badge(r_, {rc.x + 2.0f, rc.y + 2.0f, 16, 7}, "soon", K().warn, K().inkDark);
 }
 
 // The open value list, drawn above every panel (EditorShell::drawShell) so the panel below never cuts it off.
@@ -946,6 +1018,7 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
         }
         propFocus_ = row.field;
         const Field& f = fields[static_cast<size_t>(row.field)];
+        if (f.kind == Field::Bit) { apply(f, [&](json& d) { stepField(f, d, 1, false); }); return true; }  // a card tile: toggles
         if (x < split) return true;  // the name: just focus
         const int vr = rc.x + rc.w - 3;
         if (f.kind == Field::Bool) { apply(f, [&](json& d) { stepField(f, d, 1, false); }); return true; }

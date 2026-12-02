@@ -479,6 +479,9 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
         for (const PropRow& row : propRows(fields, !o, pr)) {
             if (row.rc.y < pr.y + kPropTop || row.rc.y + row.rc.h > pr.y + pr.h - kPropFoot) continue;  // scrolled out
             if (row.field < 0 && id == "prop:cat:" + row.category) return at(row.rc);
+            if (row.field >= 0 && fields[static_cast<size_t>(row.field)].kind == Field::Bit && !fields[static_cast<size_t>(row.field)].values.empty() &&
+                id == "card:" + std::to_string(fields[static_cast<size_t>(row.field)].values[0]))
+                return at(row.rc);  // an ability card tile ("card:<bit>")
             if (row.field >= 0 && id == "prop:" + fields[static_cast<size_t>(row.field)].key)
                 return at({split + 2, row.rc.y, 20, row.rc.h});
         }

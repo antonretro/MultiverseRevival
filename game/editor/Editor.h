@@ -531,6 +531,8 @@ private:
     bool handleRibbonClick(int x, int y, int button);
     struct PropRow { int field = -1; std::string category; UiRect rc; };
     static constexpr int kPropTop = 37, kPropFoot = 22;
+    static constexpr int kCardTileW = 36, kCardTileH = 50;  // an ability card tile in the property grid (art + name)
+    void drawAbilityTile(const Field& f, UiRect rc, bool on, bool focus, bool hover);
     std::vector<PropRow> propRows(const std::vector<Field>& fields, bool stage, UiRect rc) const;
     void drawPropertyGrid(UiRect rc);
     void drawPropDrop();  // the open value list, above every panel
