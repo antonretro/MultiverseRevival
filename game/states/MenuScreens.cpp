@@ -1323,11 +1323,18 @@ void StageIntroCard::open(std::string worldName, int lives, bool infiniteLives, 
             if (roster_[i] == want) selected_ = static_cast<int>(i);
     }
     chosen_.clear();
+    worldLabel_.clear();
     frame_ = 0;
     sound_.clear();
     slidePrev_ = -1;
     slideDir_ = slideT_ = pendingStep_ = 0;
     arrowL_ = arrowR_ = HitBox{};
+}
+
+std::string StageIntroCard::worldLabelFor(const std::string& levelName, const std::string& title) {
+    if (levelName.empty() || !looksNumeric(levelName)) return {};
+    if (title.find(levelName) != std::string::npos) return {};  // "World 1-3" as the title already says it
+    return "WORLD " + levelName;
 }
 
 void StageIntroCard::step(int dir) {
@@ -1380,18 +1387,20 @@ static void drawInfinity(SDL_Renderer* r, int x, int y) {
     }
 }
 
-// The zigzag edge of the level window: a triangle wave of period 2 * kTooth and height kTeeth units, offset by `base`.
+// The zigzag edge of the intro's strips: a triangle wave of period 2 * kZigTooth and height kZigTeeth units, offset by `base`.
+static constexpr int kZigTooth = 6, kZigTeeth = 4;
 static int zigzagY(int x, int base) {
-    constexpr int kTooth = 10, kTeeth = 8;
-    const int p = ((x % (2 * kTooth)) + 2 * kTooth) % (2 * kTooth);
-    return base + (p < kTooth ? p : 2 * kTooth - p) * kTeeth / kTooth;
+    const int p = ((x % (2 * kZigTooth)) + 2 * kZigTooth) % (2 * kZigTooth);
+    return base + (p < kZigTooth ? p : 2 * kZigTooth - p) * kZigTeeth / kZigTooth;
 }
 
-// D4 stage intro (2026 look, the original game's own screen is the reference; layout ours): the level's start view dimmed in a band with
-// zigzag top and bottom edges (the world pass draws the level, this masks and dims it), the title across the top (kit::fitTitle:
-// never clipped, no ticker), the creator under it, the character row with a red arrow, "x lives" (an infinity mark when infinite),
-// and the ability cartridges clicking into place along the bottom. Everything is laid out on the kit canvas, so it follows the
-// real screen width (a 400 px top screen, a 16:9 window) instead of the fixed 416 px card.
+// D4 stage intro, the 1.0 "Spotlight" look (Anthony picked mockup A, 2026-12-02: "way better"; the original card is the reference
+// for WHAT it shows, the look is ours): the level's start view stays visible edge to edge under a light dim (the world pass draws
+// it), a black strip with a zigzag edge along the top (the "WORLD 1-3" label when the level has one) and along the bottom, the
+// title big in the style's own Mario letters and colours (kit::headline), the creator in a chip under it, the hero with "x lives"
+// and the switch arrows in one row, the ability cartridges with their names, and the clear conditions beside them (above them on a
+// narrow screen). It all eases in during the first frames of the 150 frame hold. Laid out on the kit canvas, so it follows the real
+// screen (a 400 x 240 top screen, a 16:9 window).
 void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     TextureCache& tex = skin.textures();
     kit::loadFonts(r);
@@ -1401,52 +1410,82 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // Rounded up: the masks reach the window's last pixel column / row (floored, a sliver of the stage showed there).
     const int W = static_cast<int>(std::ceil(cw)), H = static_cast<int>(std::ceil(ch));
     auto fill = [&](int x, int y, int w, int h, int a) {
-        if (w <= 0 || h <= 0) return;
-        SDL_SetRenderDrawColor(r, 0, 0, 0, static_cast<Uint8>(a));
+        if (w <= 0 || h <= 0 || a <= 0) return;
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(r, 0, 0, 0, static_cast<Uint8>(std::min(a, 255)));
         const SDL_Rect rc{x, y, w, h};
         SDL_RenderFillRect(r, &rc);
     };
-    const float fade = std::clamp(static_cast<float>(frame_) / 20.0f, 0.0f, 1.0f);
+    // Ease-out (cubic) from 0 to 1 over `len` frames starting at `start`.
+    auto ease = [&](int start, int len) {
+        const float t = std::clamp(static_cast<float>(frame_ - start) / static_cast<float>(len), 0.0f, 1.0f);
+        return 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+    };
+    const float inStrip = ease(0, 10), inTitle = ease(3, 14), inChip = ease(9, 12), inHero = ease(13, 12);
 
-    // Title + creator.
+    // The level under a light dim, a little darker behind the title so the letters always read.
+    fill(0, 0, W, H, 60);
+    constexpr int kWash = 70;
+    for (int y = 0; y < kWash; y += 2) fill(0, y, W, 2, 90 * (kWash - y) / kWash);
+
+    // The strips slide in from the top and bottom edges; their teeth point into the picture.
+    constexpr int kTopH = 14, kBotH = 9;
+    const int topB = kTopH - static_cast<int>(std::lround((1.0f - inStrip) * (kTopH + kZigTeeth)));
+    const int botT = H - kBotH + static_cast<int>(std::lround((1.0f - inStrip) * (kBotH + kZigTeeth)));
+    fill(0, 0, W, topB, 255);
+    fill(0, botT, W, H - botT, 255);
+    for (int x = 0; x < W; ++x) {
+        const int z = zigzagY(x, 0);
+        fill(x, topB, 1, z, 255);                                     // teeth hanging from the top strip
+        fill(x, botT - (kZigTeeth - z), 1, kZigTeeth - z, 255);       // teeth standing on the bottom strip
+    }
+    if (!worldLabel_.empty() && topB > 2)
+        kit::headline(r, worldLabel_, cw / 2, static_cast<float>(topB) - kTopH / 2.0f, 7.0f, cw - 32.0f, kit::HeadlineColours::Classic);
+
+    // Title (the style's letters and colours) and the creator chip.
     constexpr int kMargin = 16;
-    const kit::TitleFit title = kit::fitTitle(cleanForFont(world_).empty() ? std::string("Untitled level") : cleanForFont(world_), cw - 2.0f * kMargin,
-                                             cv.pixel ? 8.0f : 18.0f, kit::Weight::Bold, 2);
-    float y = 12;  // the height the title block takes (measured here, drawn after the level window's masks so they never cover it)
-    for (size_t i = 0; i < title.lines.size(); ++i) y += kit::lineH(title.size) + 1;
-    if (!creator_.empty()) y += kit::lineH(10.0f) + 3;
-    auto paintTitle = [&] {
-        const kit::Opacity op(fade);
-        float ty = 12;
+    const std::string name = cleanForFont(world_).empty() ? std::string("Untitled level") : cleanForFont(world_);
+    const kit::TitleFit title = kit::fitTitle(name, cw - 2.0f * kMargin, cv.pixel ? 14.0f : 20.0f, kit::Weight::Bold, 2);
+    float y = kTopH + kZigTeeth + (cv.pixel ? 8.0f : 12.0f);
+    {
+        const kit::Opacity op(inTitle);
+        float ty = y - (1.0f - inTitle) * 10.0f;  // drops into place
         for (const std::string& line : title.lines) {
-            // The game's own Mario letters, white like the classic "WORLD 1-1" card (kit::headline; Anthony: "a Mario looking font").
-            kit::headline(r, line, cw / 2, ty + kit::lineH(title.size) / 2, title.size * 0.85f, cw - 2.0f * kMargin, kit::HeadlineColours::Classic);
+            kit::headline(r, line, cw / 2, ty + kit::lineH(title.size) / 2, title.size * 0.85f, cw - 2.0f * kMargin);
             ty += kit::lineH(title.size) + 1;
         }
-        if (!creator_.empty()) {
-            const std::string by = kit::fit("by " + cleanForFont(creator_), 10.0f, cw - 2.0f * kMargin, kit::Weight::Regular);
-            kit::text(r, by, cw / 2, ty + 2, 10.0f, 0xFFC8C8D0, kit::Align::Center, kit::Weight::Regular);
-        }
-    };
-    // The level window: black above and below it with zigzag edges, black side margins, and a dim over the picture.
-    const int bandTop = std::max(static_cast<int>(y) + 6, static_cast<int>(ch * 0.24f));
-    const int bandBottom = std::min(H - 12 - 52 - 10, static_cast<int>(ch * 0.80f));
-    fill(0, 0, W, bandTop, 255);
-    fill(0, bandTop + 8, kMargin, std::max(0, bandBottom - bandTop - 8), 255);
-    fill(W - kMargin, bandTop + 8, kMargin, std::max(0, bandBottom - bandTop - 8), 255);
-    for (int x = 0; x < W; ++x) {
-        fill(x, bandTop, 1, zigzagY(x, 0), 255);                              // teeth hanging from the top mask
-        fill(x, bandBottom - 8 + (8 - zigzagY(x, 0)), 1, H, 255);             // the bottom mask, teeth pointing up
     }
-    // The dim follows the zigzag too: the picture seen between the teeth is dimmed like the rest (a bright strip of tiles showed there)
-    for (int x = kMargin; x < W - kMargin; ++x) {
-        const int z = zigzagY(x, 0), top = bandTop + z, bot = bandBottom - 8 + (8 - z);
-        fill(x, top, 1, std::max(0, bot - top), 150);
+    for (size_t i = 0; i < title.lines.size(); ++i) y += kit::lineH(title.size) + 1;
+    if (!creator_.empty()) {
+        const kit::Opacity op(inChip);
+        constexpr float kChipH = 12, kChipText = 7;
+        const std::string by = kit::fit(cleanForFont(creator_), kChipText, cw * 0.6f, kit::Weight::Bold);
+        const float tw = kit::textW(by, kChipText, kit::Weight::Bold);
+        const kit::FRect chip{std::round(cw / 2 - (tw + 20) / 2), std::round(y + 3), tw + 20, kChipH};
+        kit::roundFill(r, chip, kChipH / 2, 0xC8101018);
+        kit::icon(r, kit::Icon::Char, chip.x + 8, chip.cy(), 8, 0xFFFFFFFF, true);
+        kit::textMid(r, by, chip.x + 14, chip.y, chip.h, kChipText, 0xFFFFFFFF, kit::Align::Left, kit::Weight::Bold);
+        y = chip.y + chip.h;
     }
-    paintTitle();
 
-    // The hero: only the one being played (see below); rowY is his feet.
-    const int rowY = (bandTop + bandBottom) / 2 + 4;
+    // Where the cartridge row starts (its names under it on a big screen): the hero row sits in the middle of the space above it.
+    const bool cardsShown = !cards_.frames.empty() && !abilities::cardsForFlags(abilities_).empty();
+    const int cardH = abilities::cartridgeSize().h;
+    const int labelH = cv.pixel ? 0 : 8;
+    const int cardTop = H - kBotH - kZigTeeth - 4 - labelH - cardH;
+    // The row's right end (the same rule as the row below: 44 u apart while that fits, else fanned).
+    int cardsRight = 0;
+    if (cardsShown) {
+        const int n = static_cast<int>(abilities::cardsForFlags(abilities_).size()), cardW = abilities::cartridgeSize().w;
+        const int step = n <= 1 ? 44 : std::clamp((std::max(cardW, W - 16) - cardW) / (n - 1), 14, 44);
+        cardsRight = W / 2 - ((n - 1) * step + cardW) / 2 + (n - 1) * step + cardW;
+    }
+    // The clear conditions go beside the row when there is room, else above it (and the hero row moves up for them).
+    const float clearW = clearConds_.empty() ? 0.0f : clearui::introCardWidth(clearConds_);
+    const float clearRoom = cw - 12.0f - static_cast<float>(cardsRight) - 10.0f;
+    const bool clearBeside = !clearConds_.empty() && cardsShown && clearRoom >= clearW;
+    const int clearAbove = clearConds_.empty() || clearBeside ? 0 : static_cast<int>(std::ceil(clearui::introCardHeight(clearConds_))) + 6;
+    const int spaceBottom = (cardsShown ? cardTop : H - kBotH - kZigTeeth - 4) - clearAbove;
     // The hero being played, alone and a bit bigger (a whole-number scale: small sheets x2, big / HD ones x1), centred above the lives.
     // A change slides the new hero in from the side it was picked from while the old one slides out (kSlideFrames).
     auto heroSheet = [&](int pos, TextureCache*& cache) -> const SpriteSheet& {
@@ -1462,47 +1501,66 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         if (!sh.frames.empty()) { heroH = sh.frames[0].h; heroW = sh.frames[0].w; }
     }
     const int heroScale = heroH <= 20 ? 2 : 1;
+    const int heroPxW = heroW * heroScale, heroPxH = heroH * heroScale;
+    // The row: hero, then "x 5" (or "x" and an infinity mark), centred as one group; its middle halfway down the free space.
+    constexpr float kLivesSize = 12;
+    const float livesW = infinite_ ? kit::textW("x", kLivesSize, kit::Weight::Display) + 3 + 11
+                                   : kit::textW("x" + std::to_string(lives_), kLivesSize, kit::Weight::Display);
+    const int groupW = heroPxW + 6 + static_cast<int>(std::ceil(livesW));
+    const int heroX = W / 2 - groupW / 2 + heroPxW / 2;  // the hero's centre
+    const int midY = (static_cast<int>(y) + spaceBottom) / 2;
+    const int rowY = midY + heroPxH / 2;  // his feet
     const float slide = slideT_ > 0 ? static_cast<float>(slideT_) / kSlideFrames : 0.0f;  // 1 -> 0
-    const int slideDist = std::max(24, heroW * heroScale + 8);
-    auto drawHero = [&](int pos, int dx, Uint8 alpha) {
+    const int slideDist = std::max(24, heroPxW + 8);
+    const int heroLift = static_cast<int>(std::lround((1.0f - inHero) * 6.0f));  // rises into place with the fade
+    auto drawHero = [&](int pos, int dx, float alpha) {
         TextureCache* cache = nullptr;
         const SpriteSheet& sh = heroSheet(pos, cache);
         SDL_Texture* t = sh.frames.empty() ? nullptr : cache->get(sh.image);
-        if (t) SDL_SetTextureAlphaMod(t, alpha);
-        drawSprite(r, *cache, sh, 0, W / 2 + dx, rowY, hd_, heroScale);
+        if (t) SDL_SetTextureAlphaMod(t, static_cast<Uint8>(std::clamp(alpha * inHero, 0.0f, 1.0f) * 255.0f));
+        drawSprite(r, *cache, sh, 0, heroX + dx, rowY + heroLift, hd_, heroScale);
         if (t) SDL_SetTextureAlphaMod(t, 255);
     };
+    // A soft dark pad under the row so it reads on any level.
+    {
+        const kit::Opacity op(inHero * 0.55f);
+        const float padW = static_cast<float>(groupW + (roster_.size() > 1 ? 56 : 24)), padH = static_cast<float>(heroPxH + 10);
+        kit::roundFill(r, {std::round(cw / 2 - padW / 2), std::round(midY - padH / 2.0f), padW, padH}, padH / 2, 0xA0000000);
+    }
     if (slideT_ > 0 && slidePrev_ >= 0)
-        drawHero(slidePrev_, static_cast<int>(std::lround(-slideDir_ * slideDist * (1.0f - slide))), static_cast<Uint8>(255 * slide));
-    drawHero(selected_, static_cast<int>(std::lround(slideDir_ * slideDist * slide)), 255);
+        drawHero(slidePrev_, static_cast<int>(std::lround(-slideDir_ * slideDist * (1.0f - slide))), slide);
+    drawHero(selected_, static_cast<int>(std::lround(slideDir_ * slideDist * slide)), 1.0f);
+    {
+        const kit::Opacity op(inHero);
+        const float lx = static_cast<float>(heroX + heroPxW / 2 + 6), lcy = static_cast<float>(midY + heroLift);
+        if (infinite_) {
+            const float xw = kit::textW("x", kLivesSize, kit::Weight::Display);
+            kit::displayText(r, "x", lx, lcy - kLivesSize, 2 * kLivesSize, kLivesSize);
+            drawInfinity(r, static_cast<int>(lx + xw + 3), static_cast<int>(lcy) - 2);
+        } else {
+            kit::displayText(r, "x" + std::to_string(lives_), lx, lcy - kLivesSize, 2 * kLivesSize, kLivesSize);
+        }
+    }
     arrowL_ = arrowR_ = HitBox{};
-    if (roster_.size() > 1) {  // more than one hero allowed in this level: < > beside him, with the key / pad words under them
-        const int midY = rowY - heroH * heroScale / 2;
-        const int gap = heroW * heroScale / 2 + 10;
+    if (roster_.size() > 1) {  // more than one hero allowed in this level: arrows at the ends of the row, the key / pad words under them
+        const kit::Opacity op(inHero);
         const bool pad = PadPrompts::active;
         const std::string lk = pad ? padButtonLabel(PadButton::DpadLeft, PadPrompts::style) : std::string("Left");
         const std::string rk = pad ? padButtonLabel(PadButton::DpadRight, PadPrompts::style) : std::string("Right");
         for (int side = -1; side <= 1; side += 2) {
             const bool can = side < 0 ? selected_ > 0 : selected_ + 1 < static_cast<int>(roster_.size());
-            const int ax = W / 2 + side * gap;  // the triangle's flat side, pointing outwards
+            const int ax = W / 2 + side * (groupW / 2 + 12);  // the triangle's flat side; it points outwards
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(r, 0xFF, 0xFF, 0xFF, can ? 255 : 90);
+            SDL_SetRenderDrawColor(r, 0xFF, 0xFF, 0xFF, static_cast<Uint8>((can ? 255 : 80) * inHero));
             for (int c = 0; c < 5; ++c) {  // a 5 x 9 triangle
                 const SDL_Rect rc{side < 0 ? ax - c : ax + c, midY - 4 + c, 1, 9 - 2 * c};
                 SDL_RenderFillRect(r, &rc);
             }
-            kit::text(r, side < 0 ? lk : rk, static_cast<float>(side < 0 ? ax - 2 : ax + 2), static_cast<float>(midY + 7), 7.0f,
+            kit::text(r, side < 0 ? lk : rk, static_cast<float>(side < 0 ? ax - 2 : ax + 2), static_cast<float>(midY + 8), 7.0f,
                       can ? 0xFFDDDDDD : 0x80DDDDDD, side < 0 ? kit::Align::Right : kit::Align::Left, kit::Weight::Regular);
             HitBox& hb = side < 0 ? arrowL_ : arrowR_;  // generous: the arrow and its word (a finger on a phone / 3DS stylus)
             hb = HitBox{static_cast<float>(side < 0 ? ax - 28 : ax - 2), static_cast<float>(midY - 12), 30.0f, 28.0f};
         }
-    }
-    // Lives: "x 5", or "x" and an infinity mark.
-    {
-        const int ly = rowY + 8;
-        kit::text(r, "x", cw / 2 - 8, static_cast<float>(ly), 10.0f, 0xFFFFFFFF, kit::Align::Right, kit::Weight::Bold);
-        if (infinite_) drawInfinity(r, W / 2 - 4, ly + 2);
-        else kit::text(r, std::to_string(lives_), cw / 2 - 4, static_cast<float>(ly), 10.0f, 0xFFFFFFFF, kit::Align::Left, kit::Weight::Bold);
     }
     // Ability cartridges: spin in, stand face-on, slide and click into place (abilities::cardInsertAnim), one after another from the middle.
     if (!cards_.frames.empty()) {
@@ -1517,6 +1575,7 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
             const int avail = std::max(cardW, W - 16);
             const int step = n <= 1 ? 44 : std::clamp((avail - cardW) / (n - 1), 14, 44);
             const int x0 = W / 2 - ((n - 1) * step + cardW) / 2;
+            const bool names = labelH > 0 && step >= cardW;  // each card's name under it, when the cards don't overlap
             int maxDim = 1;
             for (const SpriteFrame& f : cards_.frames) maxDim = std::max(maxDim, std::max(f.w, f.h));
             // a whole-number scale only (about 36 px tall): 1/k for big art, x k for small art, so every pixel stays square
@@ -1528,17 +1587,24 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 const abilities::InsertPose pose = abilities::cardInsertAnim(age);
                 SDL_SetTextureAlphaMod(t, static_cast<Uint8>(pose.alpha * 255.0f));
                 const float turn = pose.done || age >= abilities::kSpin ? 0.0f : pose.turn;
-                abilities::drawImprovedCard(r, t, cards_, cards[static_cast<size_t>(i)], cx, H - 12 - 52 - static_cast<int>(std::lround(pose.dy)), 1.0f, artScale, turn);
+                abilities::drawImprovedCard(r, t, cards_, cards[static_cast<size_t>(i)], cx, cardTop - static_cast<int>(std::lround(pose.dy)), 1.0f, artScale, turn);
+                if (names && pose.done) {
+                    const std::string nm = kit::fit(cards[static_cast<size_t>(i)].name, 5.5f, static_cast<float>(step - 2), kit::Weight::Bold);
+                    kit::text(r, nm, static_cast<float>(cx + cardW / 2), static_cast<float>(cardTop + cardH + 2), 5.5f, 0xFFE8E8F0,
+                              kit::Align::Center, kit::Weight::Bold);
+                }
             }
             SDL_SetTextureAlphaMod(t, 0xFF);
         }
     }
-    // The clear conditions (ours, MM2 "Collect 50 coins!"): a card above the ability cards, fading in with them.
+    // The clear conditions (ours, MM2 "Collect 50 coins!"): beside the cartridges when the screen has room, else above them; fading
+    // in with them.
     if (!clearConds_.empty()) {
-        const bool cardsShown = !cards_.frames.empty() && !abilities::cardsForFlags(abilities_).empty();
-        const float bottom = static_cast<float>(cardsShown ? H - 12 - 52 - 6 : H - 12);
         const float a = std::clamp(static_cast<float>(frame_ - kCardStart) / 16.0f, 0.0f, 1.0f);
-        clearui::drawIntroCard(r, clearConds_, W / 2.0f, bottom, a);
+        if (clearBeside)
+            clearui::drawIntroCard(r, clearConds_, static_cast<float>(cardsRight) + 10.0f + clearRoom / 2, static_cast<float>(cardTop + cardH), a);
+        else
+            clearui::drawIntroCard(r, clearConds_, cw / 2, static_cast<float>((cardsShown ? cardTop : H - kBotH - kZigTeeth - 4) - 6), a);
     }
     kit::end(r);
 }
