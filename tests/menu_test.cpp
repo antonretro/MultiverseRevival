@@ -412,6 +412,7 @@ int main(int, char**) {
     {
         OptionsScreen o;
         o.open();
+        o.update(press(&UiInput::down));   // past Language (the first Game row)
         o.update(press(&UiInput::right));  // Skip stage intro
         CHECK(o.config.skipStageIntro, "Right toggles Skip stage intro");
         o.update(press(&UiInput::down));  // Camera
@@ -436,7 +437,7 @@ int main(int, char**) {
             loaded.fromJson(saved.toJson());
             CHECK(loaded.showHitboxes, "Show hitboxes is saved and loaded");
         }
-        o.update(press(&UiInput::down));  // What's new
+        for (int i = 0; i < 8 && o.focusItem() != OptionsScreen::kWhatsNew; ++i) o.update(press(&UiInput::down));  // past Realtime timer, Dialogue
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::WhatsNew, "What's new opens the changelog (Beta 4)");
         o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Tutorial, "Tutorial replays the tutorial (Beta 4)");
