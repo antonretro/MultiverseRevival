@@ -551,6 +551,13 @@ private:
     int kickPoseTicks_ = 0;         // "Kick" frame after a kick / throw
     int releasedEnemy_ = -1;        // the shell just let go: Mario does not touch it while carryCooldown_ runs
     bool airSpinUsed_ = false;      // card AirSpin 0x400: one air spin per air time
+    bool pounding_ = false, poundDownHeld_ = false;  // card GroundPound 0x200 (LevelViewerAbilities.cpp)
+    int poundTicks_ = 0, poundCooldown_ = 0;
+    float poundVy_ = 0;
+    void updateGroundPound(bool wasOnGround);
+public:
+    bool pounding() const { return pounding_; }
+private:
     int airSpinTicks_ = 0;          // AirSpin frames showing
     void pickUp(int index);
     void updateCarry();             // each play tick before updateEnemies: hold, release, held-shell hits

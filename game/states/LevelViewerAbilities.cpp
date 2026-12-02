@@ -1,10 +1,50 @@
 // Ability cards: the stage's "AbilityFlag" bits (engine/assets/AbilityFlag.h) applied to Mario.
+#include <algorithm>
 #include <cmath>
 #include "engine/assets/AbilityFlag.h"
 #include "engine/audio/Audio.h"
 #include "game/states/LevelViewer.h"
 
 namespace mvr {
+
+// ---- Ground pound (card GroundPound 0x200) ----
+// Start [C]: in the air, Down newly pressed, and the gate FUN_005e7c20 (Demo): card 0x200, hands empty (+0x110), no re-pound
+// timer (+0x14c < 1), not in form 0xe -> state 0xe. Entry (v5.22 ControllableObject.c:3656 [C]): vx 0, vy -0.5.
+// Fall (Demo FUN_005dbfa0; that it is the pound's state is [I]): gravity 0.5 a tick for the first 8 ticks, then 2.5, falling at
+// most 5.0; after 12 ticks Up cancels it (vy -1.0, no re-pound for 16 ticks) [C]. Landing: dust (effect 0x1391) to both
+// sides [C]. What a pound does to the blocks / enemies under him was not found: a pound onto an enemy is the normal stomp.
+void LevelViewer::updateGroundPound(bool wasOnGround) {
+    const bool downEdge = input_.down && !poundDownHeld_;
+    poundDownHeld_ = input_.down;
+    if (poundCooldown_ > 0) --poundCooldown_;
+    if (pounding_) {
+        if (player_.onGround() || player_.swimming() || player_.inWater() || b1_.vine >= 0) {
+            if (player_.onGround()) {
+                spawnEffect(FxKind::Dust, player_.x() - 8.0f, player_.y() - 4.0f);
+                spawnEffect(FxKind::Dust, player_.x() + 8.0f, player_.y() - 4.0f);
+            }
+            pounding_ = false;
+            return;
+        }
+        ++poundTicks_;
+        if (poundTicks_ > 12 && input_.up) {  // cancel
+            pounding_ = false;
+            poundCooldown_ = 16;
+            player_.push(player_.vx(), -1.0f);
+            return;
+        }
+        poundVy_ = std::min(poundVy_ + (poundTicks_ < 8 ? 0.5f : 2.5f), 5.0f);
+        player_.push(0.0f, poundVy_);
+        return;
+    }
+    if (!downEdge || wasOnGround || player_.onGround() || !hasAbility(ability::GroundPound) || heldEnemy_ >= 0 || poundCooldown_ > 0) return;
+    if (player_.swimming() || player_.inWater() || b1_.vine >= 0 || flying_ || form_ == powerup::Form::Propeller) return;
+    pounding_ = true;
+    poundTicks_ = 0;
+    poundVy_ = -0.5f;
+    player_.setSpinJump(false);
+    player_.push(0.0f, poundVy_);
+}
 
 // ---- Carrying (card CarryObject 0x1) ----
 // v5.22 [C]: on touch, FUN_004cc650 asks the object "can you be carried" (vfunction185) and Mario "can you carry"

@@ -542,6 +542,8 @@ void LevelViewer::respawn() {
     flying_ = false;
     airSpinUsed_ = false;
     airSpinTicks_ = 0;
+    pounding_ = false;
+    poundCooldown_ = 0;
     resetRoadmap();
     // Restore the level as loaded: used blocks, broken bricks and collected items come back.
     if (!pristineTiles_.empty() && level_.tiles != pristineTiles_) {
@@ -2957,6 +2959,7 @@ void LevelViewer::tick() {
             player_.push(player_.vx(), -0.5f);
             playSE("JumpSpin");
         }
+        updateGroundPound(wasOnGround);  // card GroundPound 0x200 (LevelViewerAbilities.cpp)
         prevJumpHeld_ = input_.jump;
         if (updateCustomBlocks()) return;  // a Custom Block that kills / hurts on touch (LevelViewerBatch2.cpp)
         if (enterPipe()) return;
@@ -3084,6 +3087,7 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     // Spin jump (state 0x1b): the style's "SpinJump" (anim picker _global.c:252923 [C]); a sheet without it keeps the jump frames.
     if (player_.spinJump() && !player_.onGround() && look.animation("SpinJump")) return "SpinJump";
     if (airSpinTicks_ > 0 && !player_.onGround() && look.animation("AirSpin")) return "AirSpin";  // state 0x11 frames [C name]
+    if (pounding_ && look.animation("GroundPound")) return "GroundPound";  // state 0xe frames [C name]; else the fall frames
     // Swimming (Demo Mario frame function, states 0x15 / 0x16): sinking (vy > 0) "SwimIdle", rising / stroking "Swim" [C]. Before,
     // Mario showed his jump / fall frames under water.
     if (player_.swimming() && !player_.onGround() && look.animation("Swim"))

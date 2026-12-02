@@ -584,6 +584,28 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(vySecond > -0.4f, "air spin: only once per air time");
         }
 
+        // 18. Ground pound (card GroundPound 0x200): Down in the air stops him (vx 0) and drops him fast (up to 5.0); he lands.
+        {
+            v.newLevel("pound");
+            v.levelData()["AbilityFlag"] = 0x200;
+            v.startPlaytest(60, 208);
+            v.applyAbilities();
+            PlayerInput jr;
+            jr.jump = jr.right = true;
+            v.setTestInput(jr);
+            for (int i = 0; i < 12; ++i) v.tick();
+            PlayerInput down;
+            down.down = true;
+            v.setTestInput(down);
+            v.tick();
+            CHECK(v.pounding() && v.playerForTests().vx() == 0.0f, "ground pound: Down in the air starts it, sideways speed 0 (state 0xe [C])");
+            float maxVy = 0;
+            for (int i = 0; i < 60 && v.pounding(); ++i) { v.tick(); maxVy = std::max(maxVy, v.playerForTests().vy()); }
+            v.setTestInput({});
+            CHECK(!v.pounding() && v.playerForTests().onGround() && maxVy > 4.0f && maxVy <= 5.0f,
+                  "ground pound: a fast drop (up to 5.0) that ends on the ground");
+        }
+
         // 13. Carrying (card CarryObject 0x1): Run + touch picks a shell up (FUN_004cc650 [C]); letting go of Run kicks it at 3.3,
         // Up throws it up (vy -8.0), Down puts it down; a held shell knocks out an enemy; with the card off a touch just kicks.
         {

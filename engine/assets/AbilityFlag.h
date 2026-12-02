@@ -53,7 +53,7 @@ inline constexpr Info kAll[] = {
     {WallJump, "WallJump", "Wall jump & slide", "Wall Jump & Wall Slide", true},
     {GetItemByShell, "GetItemByShell", "Items from shells", "You can get items by kicking shell", false},
     {NoJump, "NoJump", "No jump", "No Jump Mode", true},
-    {GroundPound, "GroundPound", "Ground pound", "You can perform Ground pound skill by pressing DOWN in the air", false},
+    {GroundPound, "GroundPound", "Ground pound", "You can perform Ground pound skill by pressing DOWN in the air", true},  // LevelViewerAbilities.cpp
     {AirSpin, "AirSpin", "Air spin", "You can perform mid-air Spin by pressing JUMP button in the air", true},  // LevelViewer tick
     {NoAccel, "NoAccel", "No run", "You can't run even if you press the Run button", true},
     {HealthPoint, "HealthPoint", "Health points", "Use Health Point mode", true},
