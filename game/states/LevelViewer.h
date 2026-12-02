@@ -550,6 +550,8 @@ private:
     int carryCooldown_ = 0;         // after a release: no pickup for 16 ticks (ControllableObject +0xc = 0x10 [C value])
     int kickPoseTicks_ = 0;         // "Kick" frame after a kick / throw
     int releasedEnemy_ = -1;        // the shell just let go: Mario does not touch it while carryCooldown_ runs
+    bool airSpinUsed_ = false;      // card AirSpin 0x400: one air spin per air time
+    int airSpinTicks_ = 0;          // AirSpin frames showing
     void pickUp(int index);
     void updateCarry();             // each play tick before updateEnemies: hold, release, held-shell hits
     void releaseCarry();

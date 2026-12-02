@@ -559,6 +559,31 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(!v.playerForTests().spinJump(), "spin jump: with the card off Up + Jump is a plain jump");
         }
 
+        // 17. Air spin (card AirSpin 0x400): a fresh Jump in mid-air gives a small hop (vy -0.5), once per air time.
+        {
+            v.newLevel("air spin");
+            v.levelData()["AbilityFlag"] = 0x400;
+            v.startPlaytest(60, 208);
+            v.applyAbilities();
+            PlayerInput jump;
+            jump.jump = true;
+            v.setTestInput(jump);
+            for (int i = 0; i < 20; ++i) v.tick();  // up, then on the way down
+            v.setTestInput({});
+            for (int i = 0; i < 6 && v.playerForTests().vy() < 0.5f; ++i) v.tick();  // falling
+            v.setTestInput(jump);
+            v.tick();
+            const float vyAfter = v.playerForTests().vy();
+            v.setTestInput({});
+            v.tick();
+            v.setTestInput(jump);
+            v.tick();
+            const float vySecond = v.playerForTests().vy();
+            v.setTestInput({});
+            CHECK(vyAfter < 0.0f && vyAfter > -1.0f, "air spin: a mid-air Jump gives a small hop (vy -0.5, state 0x11 [C])");
+            CHECK(vySecond > -0.4f, "air spin: only once per air time");
+        }
+
         // 13. Carrying (card CarryObject 0x1): Run + touch picks a shell up (FUN_004cc650 [C]); letting go of Run kicks it at 3.3,
         // Up throws it up (vy -8.0), Down puts it down; a held shell knocks out an enemy; with the card off a touch just kicks.
         {

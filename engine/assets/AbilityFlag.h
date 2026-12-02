@@ -54,7 +54,7 @@ inline constexpr Info kAll[] = {
     {GetItemByShell, "GetItemByShell", "Items from shells", "You can get items by kicking shell", false},
     {NoJump, "NoJump", "No jump", "No Jump Mode", true},
     {GroundPound, "GroundPound", "Ground pound", "You can perform Ground pound skill by pressing DOWN in the air", false},
-    {AirSpin, "AirSpin", "Air spin", "You can perform mid-air Spin by pressing JUMP button in the air", false},
+    {AirSpin, "AirSpin", "Air spin", "You can perform mid-air Spin by pressing JUMP button in the air", true},  // LevelViewer tick
     {NoAccel, "NoAccel", "No run", "You can't run even if you press the Run button", true},
     {HealthPoint, "HealthPoint", "Health points", "Use Health Point mode", true},
     {SuperJump, "SuperJump", "Super jump", "Use super jump by holding crouch", false},

@@ -540,6 +540,8 @@ void LevelViewer::respawn() {
     player_.setPMeter(0);
     player_.setSpinJump(false);
     flying_ = false;
+    airSpinUsed_ = false;
+    airSpinTicks_ = 0;
     resetRoadmap();
     // Restore the level as loaded: used blocks, broken bricks and collected items come back.
     if (!pristineTiles_.empty() && level_.tiles != pristineTiles_) {
@@ -2940,6 +2942,21 @@ void LevelViewer::tick() {
                 playSE(player_.big() ? "JumpBig" : "JumpSmall");
             }
         }
+        // Air spin (card AirSpin 0x400): a fresh Jump in mid-air -> state 0x11: vy -0.5 (DAT_00790eac) and "JumpSpin"
+        // (ControllableObject.c:3667) [C]; once per air time (FUN_005fa9b0 gates on a counter +0x108 < 1 [C]; that landing
+        // resets it is [I]). Not with a form that has its own mid-air Jump (cloud / bubble extra jump, propeller, flight).
+        if (player_.onGround() || player_.swimming()) airSpinUsed_ = false;
+        if (airSpinTicks_ > 0) --airSpinTicks_;
+        if (!player_.onGround() && !wasOnGround && input_.jump && !prevJumpHeld_ && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
+            !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && heldEnemy_ < 0 && !hasAbility(ability::NoJump) &&
+            !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
+
+            form_ != powerup::Form::Propeller && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
+            airSpinUsed_ = true;
+            airSpinTicks_ = 16;  // how long the AirSpin frames show (ours)
+            player_.push(player_.vx(), -0.5f);
+            playSE("JumpSpin");
+        }
         prevJumpHeld_ = input_.jump;
         if (updateCustomBlocks()) return;  // a Custom Block that kills / hurts on touch (LevelViewerBatch2.cpp)
         if (enterPipe()) return;
@@ -3066,6 +3083,7 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (kickPoseTicks_ > 0 && look.animation("Kick")) return "Kick";
     // Spin jump (state 0x1b): the style's "SpinJump" (anim picker _global.c:252923 [C]); a sheet without it keeps the jump frames.
     if (player_.spinJump() && !player_.onGround() && look.animation("SpinJump")) return "SpinJump";
+    if (airSpinTicks_ > 0 && !player_.onGround() && look.animation("AirSpin")) return "AirSpin";  // state 0x11 frames [C name]
     // Swimming (Demo Mario frame function, states 0x15 / 0x16): sinking (vy > 0) "SwimIdle", rising / stroking "Swim" [C]. Before,
     // Mario showed his jump / fall frames under water.
     if (player_.swimming() && !player_.onGround() && look.animation("Swim"))
