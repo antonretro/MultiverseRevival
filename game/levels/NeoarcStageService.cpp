@@ -216,6 +216,12 @@ std::string NeoarcStageService::thumbPath(const std::string& id) const {
     return (fs::path(cacheDir_) / "pictures" / (id + ".small.png")).string();
 }
 
+std::string NeoarcStageService::localLevelFile(const StageMeta& stage) const {
+    const std::string p = levelCachePath(stage.id);
+    std::error_code ec;
+    return !p.empty() && std::filesystem::exists(p, ec) ? p : std::string();
+}
+
 std::string NeoarcStageService::levelCachePath(const std::string& id) const {
     return (fs::path(cacheDir_) / "levels" / (id + ".level")).string();
 }

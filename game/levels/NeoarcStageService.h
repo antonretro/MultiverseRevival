@@ -80,6 +80,9 @@ private:
     void setList(std::vector<Entry> list);           // caller holds mu_
     std::string thumbPath(const std::string& id) const;
     std::string levelCachePath(const std::string& id) const;
+public:
+    std::string localLevelFile(const StageMeta& stage) const override;
+private:
     bool makeThumb(const std::string& bytes, const std::string& thumb);  // decode + shrink + save (worker thread)
 
     std::string base_, cacheDir_;

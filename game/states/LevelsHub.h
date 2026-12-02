@@ -271,6 +271,31 @@ private:
     void loadState();
     void saveState() const;
     void liveSearch();              // the search pop-up filters as you type
+    // "Version:" (Demo 1 / Demo 2 / Demo 2.1 / Full game): read from each downloaded / cached level file's header, a file a frame,
+    // kept in MyLevels/.level_versions.json (path, size -> label) so each file is read once.
+    struct VersionFact { uintmax_t size = 0; std::string label; };
+    std::unordered_map<std::string, VersionFact> versionCache_;
+    std::vector<std::string> versionQueue_;
+    std::set<std::string> versionQueued_;
+    bool versionsLoaded_ = false, versionsDirty_ = false;
+    int versionPick_ = 0, versionsReadSinceFilter_ = 0;
+    static const std::vector<std::string>& versionNames();
+    std::string stageFile(const StageMeta& s) const;   // downloaded copy, else the service's cached copy, else ""
+    std::string versionOf(const StageMeta& s);         // a versionNames() label, "" while not read yet
+    void tickVersions();
+    void saveVersions();
+    // "Check:" Works in Revival / Has missing objects, from QA's level check (tools/check_levels.ps1 results.json); the row only
+    // shows when that file exists.
+    std::unordered_map<std::string, int> checkByKey_;  // lower-case path or file name -> 1 works, 2 missing objects / errors
+    bool checkLoaded_ = false;
+    int checkPick_ = 0;
+    void loadLevelCheck();
+    int checkOf(const StageMeta& s) const;             // 0 not checked
+    // Grid / List view (ONLINE): the grid shows big pictures, cols_ cards a line. first_ / scroll_ / visRows_ count lines.
+    bool gridView_ = false;
+    int cols_ = 1;
+    int lineCount() const { return (rowCount() + cols_ - 1) / std::max(1, cols_); }
+    void drawTile(SDL_Renderer* r, int row, kit::FRect rc, bool focused, bool hover, float press);
     std::string uploadMsg_;         // the upload pop-up's line (Uploading / Uploaded / why it failed)
     std::string uploadLabel_;       // what Retry repeats
     void openUploadPopup(const std::string& title, const std::string& msg, std::vector<std::string> buttons);

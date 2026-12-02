@@ -154,6 +154,15 @@ Level loadLevel(const std::string& path) {
     return levelFromJson(parseLevelFile(codec::readFile(path)), path);
 }
 
+std::string readLevelVersion(const std::string& path) {
+    try {
+        const json j = parseLevelFile(codec::readFile(path));
+        return j.is_object() ? str(j, "Version") : std::string();
+    } catch (...) {
+        return {};
+    }
+}
+
 Level levelFromJson(nlohmann::json data, const std::string& path) {
     Level lv;
     lv.path = path;

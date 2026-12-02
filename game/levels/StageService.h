@@ -101,6 +101,8 @@ public:
     virtual bool takeListUpdated() { return false; }
     // A hint that the player is looking at this stage: fetch its level file in the background so Play starts at once.
     virtual void prefetch(const StageMeta& /*stage*/) {}
+    // A copy of the stage's level file the service already keeps on this PC (neoarc: the level cache), "" when none.
+    virtual std::string localLevelFile(const StageMeta& /*stage*/) const { return {}; }
 };
 
 // Sorting for the ONLINE tab: the original's ten sort options, five keys each ascending ("+") or descending ("-").
