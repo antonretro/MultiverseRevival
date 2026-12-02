@@ -759,6 +759,44 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             }
         }
 
+        // 21c. Walkers and walls (Anthony, ship 67: "Koopas don't understand walls"). A Goomba / Koopa / Buzzy walking left
+        // toward Mario turns at a Solid 1027 area and at a tile wall, and never ends up inside one; on a slope ("\" climbed
+        // leftward) it walks up and onto the flat block at the top instead of passing through the slope (before: slope
+        // tiles were air to enemies, so it walked through the slope at ground level and turned at the block behind it).
+        for (const int type : {3001, 3002, 3017}) {
+            const std::string who = type == 3001 ? "Goomba" : type == 3002 ? "Koopa" : "Buzzy";
+            for (int wall = 0; wall < 2; ++wall) {
+                v.newLevel("enemy wall");
+                if (wall == 0) put(v, "MapObject", {{"Type", 1027}, {"X", 6}, {"Y", 10}, {"Width", 3}, {"Height", 3}});  // tiles 6-8, rows 10-12
+                else for (int ty = 10; ty <= 12; ++ty) v.editTile(8, ty, 0x79);
+                put(v, "Enemy", {{"Type", type}, {"X", 220.0}, {"Y", 208.0}});
+                v.startPlaytest(40, 208);
+                bool turned = false, inside = false;
+                for (int i = 0; i < 240; ++i) {
+                    v.tick();
+                    const Enemy& e = v.enemies()[0];
+                    turned = turned || e.vx() > 0;
+                    inside = inside || e.x() - e.halfWidth() < 9 * 16 - 0.5f;
+                }
+                CHECK(turned && !inside, ("walls: a " + who + " turns at a " + (wall ? "tile wall" : "Solid 1027 area") + " and stays out of it").c_str());
+            }
+            v.newLevel("enemy slope");
+            v.editTile(10, 12, 0x301);  // "\": high on the left
+            v.editTile(9, 12, 0x79);
+            v.editTile(8, 12, 0x79);
+            put(v, "Enemy", {{"Type", type}, {"X", 220.0}, {"Y", 208.0}});
+            v.startPlaytest(40, 208);
+            bool reached = false;
+            float yAtTop = 0;
+            for (int i = 0; i < 300 && !reached; ++i) {
+                v.tick();
+                const Enemy& e = v.enemies()[0];
+                if (e.x() < 9 * 16) { reached = true; yAtTop = e.y(); }  // centre over the plateau (it walks off the far side later)
+            }
+            CHECK(reached && std::fabs(yAtTop - 192) < 1.0f, ("slopes: a " + who + " walks up a slope onto the block at its top (y 192)").c_str());
+            if (type == 3002) shot(r, target, v, shots, "enemy_slope");
+        }
+
         // 13. Carrying (card CarryObject 0x1): Run + touch picks a shell up (FUN_004cc650 [C]); letting go of Run kicks it at 3.3,
         // Up throws it up (vy -8.0), Down puts it down; a held shell knocks out an enemy; with the card off a touch just kicks.
         {

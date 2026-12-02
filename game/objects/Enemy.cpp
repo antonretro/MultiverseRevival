@@ -290,6 +290,8 @@ void Enemy::moveX(const CollisionFn& c) {
     const int tx = static_cast<int>(std::floor(edge / T));
     for (int ty = top; ty <= bottom; ++ty)
         if (vx_ != 0 && c(tx, ty) == TileCollision::Solid) {
+            // On a slope, the flat block at its top is a step, not a wall: walk onto it (as Player::stepOntoFlat; slopes are ours).
+            if (ty == bottom && onSlope(c) && y_ - ty * T <= halfWidth() + std::fabs(vx_) + 2.0f && c(tx, ty - 1) != TileCollision::Solid) continue;
             x_ = vx_ > 0 ? tx * T - halfWidth() : (tx + 1) * T + halfWidth();
             vx_ = -vx_;  // walkers and shells bounce off walls
             // One "HitBlock" per contact: a shell wedged in a narrow gap hits a wall every tick or two; it stays quiet
@@ -302,11 +304,42 @@ void Enemy::moveX(const CollisionFn& c) {
         }
 }
 
+// Slopes (ours, no original build has them): the slope surface under the feet centre within 8 px of the feet.
+bool Enemy::slopeSurface(const CollisionFn& c, float& surface) const {
+    const int tx = static_cast<int>(std::floor(x_ / T));
+    bool found = false;
+    for (int ty = static_cast<int>(std::floor((y_ - 8) / T)); ty <= static_cast<int>(std::floor((y_ + 8) / T)); ++ty) {
+        const TileCollision k = c(tx, ty);
+        if (!isSlope(k)) continue;
+        int l = 0, r = 0;
+        slopeHeights(k, l, r);
+        const float s = ty * T + l + (r - l) * ((x_ - tx * T) / T);
+        if (std::fabs(s - y_) > 8.0f) continue;
+        if (!found || s < surface) { surface = s; found = true; }
+    }
+    return found;
+}
+
+bool Enemy::onSlope(const CollisionFn& c) const {
+    float s = 0;
+    return slopeSurface(c, s);
+}
+
 void Enemy::moveY(const CollisionFn& c) {
     const float prevY = y_;
+    const bool wasGround = onGround_;
     y_ += vy_;
     onGround_ = false;
     if (vy_ < 0) return;
+    // Walkers follow a slope's surface instead of walking through it or sinking into it (ours; before, slope tiles were
+    // air to enemies, so a Koopa walked straight through a rising slope).
+    float s = 0;
+    if (slopeSurface(c, s) && (wasGround || y_ >= s) && y_ >= s - 8.0f) {
+        y_ = s;
+        vy_ = 0;
+        onGround_ = true;
+        return;
+    }
     const int left = static_cast<int>(std::floor((x_ - halfWidth()) / T));
     const int right = static_cast<int>(std::floor((x_ + halfWidth() - 0.01f) / T));
     const int ty = static_cast<int>(std::floor(y_ / T));
