@@ -125,6 +125,7 @@ add_library(mvr_game STATIC
     game/editor/EditorCostumes.cpp
     game/editor/PixelArtEditor.cpp
     game/editor/EditorDock.cpp
+    game/editor/EditorClearCondition.cpp
     game/editor/EditorShell.cpp
     game/editor/EditorInventory.cpp
     game/editor/EditorRibbon.cpp

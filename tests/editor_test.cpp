@@ -266,6 +266,29 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(viewer.levelData().value("CanGoBack", true) == back, "...one undo");
         press("psearch");
         ed.handleEvent(keyDown(SDLK_ESCAPE));
+        {  // Stage settings > Clear condition (MM2-style): "+ Add condition" adds 10 coins, its rows show, None removes it
+            viewer.levelData().erase(mvr::clearcond::kKey);
+            CHECK(press("psearch"), "Properties: search for the clear condition");
+            typeText(ed, "condition");
+            ed.handleEvent(keyDown(SDLK_RETURN));
+            ed.renderUi();
+            const bool addRow = press("prop:MVRCCAdd");
+            ed.renderUi();
+            const auto list = mvr::clearcond::parse(viewer.levelData());
+            CHECK(addRow && list.size() == 1 && list[0].type == mvr::clearcond::Type::Coins && list[0].target == 10 &&
+                      ed.findButton("prop:MVRCC0Type", x, y),
+                  "+ Add condition: Collect 10 coins, with its Condition 1 row");
+            press("prop:MVRCCAdd");
+            press("prop:MVRCCAdd");
+            ed.renderUi();
+            CHECK(mvr::clearcond::parse(viewer.levelData()).size() == 3 && !ed.findButton("prop:MVRCCAdd", x, y),
+                  "At most 3 conditions: the Add row goes away");
+            key(ed, SDLK_z, KMOD_LCTRL);
+            CHECK(mvr::clearcond::parse(viewer.levelData()).size() == 2, "...one undo takes the last one back");
+            viewer.levelData().erase(mvr::clearcond::kKey);
+            press("psearch");
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+        }
         // Typing in the ribbon search with the mouse over the grid: the keys stay in the search box.
         press("psearch");
         typeText(ed, "time");

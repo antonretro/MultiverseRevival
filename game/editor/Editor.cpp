@@ -1595,6 +1595,7 @@ std::vector<Editor::Field> Editor::settingsFields() const {
                   ability::kPresetMarioRun, ability::kPresetSFMB}});
     for (const ability::Info& a : ability::kAll)
         f.push_back({"AbilityFlag", std::string("Card: ") + a.label + (a.inRevival ? "" : " *"), Field::Bit, {}, {a.bit}});
+    addClearConditionFields(f);  // MM2-style clear conditions (ours, EditorClearCondition.cpp)
     return f;
 }
 
@@ -1619,6 +1620,7 @@ std::string Editor::currentCharacter() const {
 }
 
 std::string Editor::fieldValue(const Field& f, const json& data) const {
+    if (std::string cc; clearCondValue(f, data, cc)) return cc;  // the clear condition rows (virtual keys)
     if (f.key == "Creator" && profile::current().name != profile::kDefaultName)
         return profile::current().name;  // set from the profile on every save (read-only)
     if (f.key == "MVRCharacter") {  // the player's choice, not a level key
@@ -1649,6 +1651,7 @@ std::string Editor::fieldValue(const Field& f, const json& data) const {
 }
 
 void Editor::stepField(const Field& f, json& data, int dir, bool big) {
+    if (clearCondStep(f, data, dir, big)) return;  // the clear condition rows (virtual keys)
     const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key);
     switch (f.kind) {
         case Field::Bit: data[f.key] = abilityValue(data) ^ (f.values.empty() ? 0 : f.values[0]); break;
@@ -1691,6 +1694,7 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
 
 void Editor::editField(const Field& f, json* data, std::function<void(const std::string&)> changed) {
     if (f.key == "Creator") { toast("Creator is your profile name (set when you save)"); return; }
+    if (clearCondEdit(f, data, changed)) return;  // the clear condition rows (virtual keys)
     const std::string key = f.key;
     prompt(f.label, fieldValue(f, *data), [this, data, key, changed](const std::string& text) {
         pushUndo();
