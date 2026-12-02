@@ -282,6 +282,17 @@ int main(int argc, char** argv) {
         CHECK(hub.update(press(&UiInput::cancel)) == LevelsHub::Action::Back, "Back leaves the hub");
     }
 
+    // --- Locked stage (F22): a stage whose style is not installed shows the original's lock text instead of playing ---
+    {
+        const fs::path lockData = root / "Lock Data";
+        fs::create_directories(lockData / "Resources" / "GameThemes" / "SMB3");
+        const std::vector<std::string> lockDirs{lockData.string()};
+        CHECK(LevelsHub::stageLockReason(lockDirs, "SMB3").empty() && LevelsHub::stageLockReason(lockDirs, "").empty(),
+              "Locked stage: an installed style (and no style) plays");
+        CHECK(LevelsHub::stageLockReason(lockDirs, "YoshiIsland") == "You need 'YoshiIsland' game theme to play this stage",
+              "Locked stage: a missing style shows \"You need 'YoshiIsland' game theme to play this stage\"");
+    }
+
     // --- real data: speed with 600+ levels ---
     std::vector<std::string> dirs(argv + 1, argv + argc);
     if (!dirs.empty()) {

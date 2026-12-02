@@ -591,6 +591,13 @@ static void inGame(const std::vector<std::string>& dirs) {
         key(SDLK_RIGHT, false);
         CHECK(v.playerX() < 200.0f && v.playerX() > 150.0f, "Pixel Art Wall in play: Mario stops at the wall");
 
+        // Pixel Art Wall tiled 3 x 2 (F28): the whole Width x Height area is the wall; Mario dropped over the third column stands on its top.
+        v.newLevel("b3wall3");
+        put(v, "EventObject", {{"Type", 6063}, {"X", 200.0}, {"Y", 144.0}, {"Width", 3}, {"Height", 2}});
+        v.startPlaytest(240, 100);
+        ticks(60);
+        CHECK(std::fabs(v.playerY() - 144.0f) < 0.5f, "Pixel Art Wall 3 x 2: Mario stands on top of its third column (y 144)");
+
         // Crate (6065, guess): Mario pushes it along the floor.
         v.newLevel("b3crate");
         put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 192.0}});

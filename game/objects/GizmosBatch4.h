@@ -221,8 +221,11 @@ struct WeatherEffect {
 //   list of the level's pixel-art pictures = the frames [C]. The frame loop (one frame every Delay ticks, Delay default 8)
 //   is [guess]; Behavior (2 or 4 in levels) has no known meaning [unknown] -> always loops; AnimationBase is used as a
 //   frame offset [guess]; Scale is used as stored, minimum 1 [guess] (6040 clamps 2..16, 6044 levels store 1 or 4).
-// 6063 Pixel Art Wall, 6059 Magnet, 6065 Crate, 6053 Camera Boundary: Revival-only, in no level file and with no decomp
-//   class, so everything about them is [guess] (see each function). They are kept small and safe on purpose.
+// 6063 Pixel Art Wall: a real Demo 2.1 class, PixelArtWall (EventObjectBase; factory FUN_004cdfc0 case 0x17af, 0x18c bytes;
+//   destructor @00500cc0) [C]. Its methods are not in the export, so its keys and collision are still [guess]; it tiles
+//   Width x Height (LevelViewerBatch2.cpp) and is solid over that area (test: batch3_objects_test "3 x 2").
+// 6059 Magnet, 6065 Crate, 6053 Camera Boundary: in no level file and with no decomp class, so everything about them is
+//   [guess] (see each function). They are kept small and safe on purpose.
 struct StageGizmo {
     int type = 0;
     float x = 0, y = 0;  // top-left corner in pixels [inferred like 6040]

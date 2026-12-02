@@ -210,7 +210,7 @@ public:
         return n;
     }
     // Theme sweep: an item out of block (tx, ty), stepped `ticks` frames.
-    void addPreviewItem(Item::Kind kind, int tx, int ty, int ticks);
+    void addPreviewItem(Item::Kind kind, int tx, int ty, int ticks, int type = 0);  // type: the level item id (e.g. 2051 3UP Moon), 0 = none
     bool legacyStyle() const { return themeSettings_.legacy(); }
     // HD textures (<name>@2x.png partners). Takes effect on the next level set-up.
     void setHdTextures(bool on) { hdTextures_ = on; }
@@ -593,7 +593,8 @@ private:
     std::vector<StarDust> starDusts_;  // Safe Block kill puffs (effect 5012, game/objects/StarDust.h)
     std::vector<FlyingCostume> flyingCostumes_;  // costume fly-off on a hit (Effects.h, ours)
     void flingCostume();
-    std::vector<Effect> fx_;  // Dust / Twinkle / Hit / FireBoom (game/objects/Effects.h)
+    std::vector<Effect> fx_;  // Dust / Twinkle / Hit / FireBoom / Moon3Up (game/objects/Effects.h)
+    std::vector<std::pair<int, std::string>> seQueue_;  // {ticks to wait, sound name}: played by updateEffects
     void spawnEffect(FxKind kind, float x, float y, int delay = 0);  // LevelViewerEffects.cpp
     void dustPuff(float x, float y, int n);
     void updateEffects();
@@ -711,6 +712,7 @@ private:
     struct PendingMessage {
         bool on = false; const void* owner = nullptr; std::string text; int sx = -1, sy = -1; bool prompt = false;
         DialogueView::Kind kind = DialogueView::Kind::Message; std::string speaker; bool blocking = true;
+        float textScale = 1.0f; bool wordWrap = true, proportional = true;  // an NPC's TextRendering options
     };
     DialogueView dlg_;                 // the box this frame (dialogue())
     int dlgPage_ = 0;                  // the page shown
@@ -878,6 +880,8 @@ private:
     SDL_Texture* flakeTex_ = nullptr;
     BitmapFont speechFont_;   // world font for Speech Point bubbles (FontPP)
     bool speechFontTried_ = false;
+    BitmapFont speechFontMono_;  // the same font, fixed width (an NPC with ProportionalPitch off)
+    bool speechFontMonoTried_ = false;
     unsigned objRand_ = 12345;
     unsigned objRand();
     static bool isV78Object(const std::string& group, int type);  // handled by the code below (not drawn as placeholder)
