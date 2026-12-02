@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -588,6 +589,7 @@ void LevelViewer::respawn() {
     timeLeft_ = level_.raw.value("Time", 0) > 0 ? level_.raw.value("Time", 300) : 300;  // level "Time" or 300 (inferred default)
     if (timePercent_ != 100) timeLeft_ = std::max(1, timeLeft_ * timePercent_ / 100);  // Challenge time rule (ours)
     timeTicks_ = 0;
+    playClock_ = 0;
     goalTicks_ = 0;
     goalWatch_ = 0;
     goalSkipHeld_ = false;
@@ -1841,10 +1843,19 @@ std::string LevelViewer::stageCharacter() const {
             i = c + 1;
         }
     }
+    // Roster rule (Anthony): Toad and Peach play only with their own art (a <Name>Small sheet), never as Mario's sheets
+    // recoloured; without it the next listed name, else Mario. "Toad" is the Toad sheet set (Blue Toad).
+    auto playable = [&](const std::string& who) {
+        if (!styleRules_.characterAllowed(who)) return false;
+        if (who == "Mario" || who == "Luigi") return true;
+        for (const auto& root : dataDirs_)
+            if (vfs::exists(fs::path(root) / "Resources" / "Sprite" / (character::sheetFor(who, "MarioSmall") + ".sprite"))) return true;
+        return false;
+    };
     if (listed.empty() || std::find(listed.begin(), listed.end(), chosenCharacter_) != listed.end())
-        return styleRules_.characterAllowed(chosenCharacter_) ? chosenCharacter_ : std::string("Mario");
+        if (playable(chosenCharacter_)) return chosenCharacter_;
     for (const std::string& n : listed)
-        if (styleRules_.characterAllowed(n)) return n;
+        if (playable(n)) return n;
     return "Mario";
 }
 
@@ -3070,6 +3081,7 @@ void LevelViewer::tick() {
         if (player_.y() > level_.heightTiles * T + 48) { if (skyExitFall()) return; loseLife(); reportDeath(); return; }  // fell into a pit (a Sky Exit sends him back instead)
         if (hitFlashTicks_ > 0) --hitFlashTicks_;
         for (int hx, hy; player_.takeHeadHit(hx, hy);) hitBlock(hx, hy);  // every block the head bump hit (Player.cpp)
+        ++playClock_;  // Options > Show realtime timer: the stage's play time in ticks
         if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
             timeTicks_ = 0;
             if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); clearForm(); hp_.hp = 1; hurtPlayer(); return; }
@@ -3322,7 +3334,14 @@ void LevelViewer::render(double alpha) {
     if (std::fabs(camX_ - prevCamX_) > kSnapPx || std::fabs(camY_ - prevCamY_) > kSnapPx) alpha = 1.0;
     int cx = cameraPixel(prevCamX_, camX_, alpha);
     int cy = cameraPixel(prevCamY_, camY_, alpha);
-    const double camFX = prevCamX_ + (camX_ - prevCamX_) * alpha, camFY = prevCamY_ + (camY_ - prevCamY_) * alpha;
+    // Screen shake (POW, Yoshi's ground pound, Sledge Bros' landing: b3_.quakeTimer): the world view jumps up and down by
+    // 2 px every 2 ticks at the default strength. Options > Screen shake (Demo 2.1 config "ScreenShakeStrength": 0 none,
+    // 50 default, 100 twice as strong [C strings]); 0 is exactly no offset. The HUD is drawn apart and never shakes.
+    const int shakeY = playing_ && b3_.quakeTimer > 0 && shakeStrength_ > 0
+                           ? ((b3_.quakeTimer >> 1) & 1 ? 1 : -1) * std::max(1, static_cast<int>(std::lround(2.0 * shakeStrength_ / 50.0)))
+                           : 0;
+    cy += shakeY;
+    const double camFX = prevCamX_ + (camX_ - prevCamX_) * alpha, camFY = prevCamY_ + (camY_ - prevCamY_) * alpha + shakeY;
     camDrawX_ = camFX;
     const bool freeCam = worldFree() && playing_;
     // Pixel mode, playing: every worldDst picture snaps relative to the exact camera (TextureCache.h setWorldCamera), the same
@@ -3508,6 +3527,13 @@ void LevelViewer::renderHud() {
                 const SDL_Rect idst{s.uiW / 2 - isrc.w / 2, 26 - isrc.h / 2, isrc.w, isrc.h};
                 SDL_RenderCopy(renderer_, itex, &isrc, &idst);
             }
+        }
+        if (showRealtimeTimer_ && !hideHud_ && textures_) {  // Demo 2.1 "Show realtime timer: show stage playtime in HUD" [C strings]
+            const uint64_t cs = playClock_ * 100 / 60;  // 60 ticks a second -> hundredths
+            char buf[32];
+            std::snprintf(buf, sizeof buf, "%llu:%02llu.%02llu", static_cast<unsigned long long>(cs / 6000),
+                          static_cast<unsigned long long>(cs / 100 % 60), static_cast<unsigned long long>(cs % 100));
+            speechFont_.draw(renderer_, *textures_, buf, 6, s.uiH - 14, 0xFFFFFFFF, BitmapFont::Align::Left, true);  // bottom-left
         }
         if (goal_ == Goal::Walk || goal_ == Goal::Done)
             styleHud_.drawBanner(renderer_, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);

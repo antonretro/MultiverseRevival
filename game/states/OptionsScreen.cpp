@@ -38,6 +38,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kCamera, O::kTabGame, "PLAY"},
         {O::kCharacter, O::kTabGame, "PLAY"},
         {O::kShowHitboxes, O::kTabGame, "PLAY"},
+        {O::kRealtimeTimer, O::kTabGame, "PLAY"},
         {O::kWhatsNew, O::kTabGame, "HELP"},
         {O::kTutorial, O::kTabGame, "HELP"},
 #ifdef __3DS__
@@ -67,6 +68,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kReduceMotion, O::kTabAccess, "COMFORT"},
         {O::kHelper, O::kTabAccess, "COMFORT"},
         {O::kTextOutline, O::kTabAccess, "COMFORT"},
+        {O::kShake, O::kTabAccess, "COMFORT"},
     };
     return rows;
 }
@@ -128,6 +130,8 @@ OptionsScreen::OptionsScreen() {
     labels_[kReduceMotion] = "Reduce motion";
     labels_[kHelper] = "Helper tips (Bloq)";
     labels_[kShowHitboxes] = "Show hitboxes";
+    labels_[kRealtimeTimer] = "Show realtime timer";
+    labels_[kShake] = "Screen shake";
     labels_[kPixelPerfect] = "Pixel grid";
     labels_[kFrameRate] = "Frame rate";
     labels_[kVSync] = "VSync";
@@ -150,7 +154,7 @@ OptionsScreen::OptionsScreen() {
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
     case kBGM: case kSE: return Kind::Slider;
-    case kZoom: case kUiSize: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kUiTheme: return Kind::Choice;
+    case kZoom: case kUiSize: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kUiTheme: case kShake: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
     default: return Kind::Switch;
@@ -195,6 +199,9 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kReduceMotion: return c.reduceMotion ? "On" : "Off";
     case kHelper: return c.helperTips ? "On" : "Off";
     case kShowHitboxes: return c.showHitboxes ? "On" : "Off";
+    case kRealtimeTimer: return c.showRealtimeTimer ? "On" : "Off";
+    case kShake: return c.screenShakeStrength <= 0 ? "Off" : c.screenShakeStrength <= 25 ? "Weak" : c.screenShakeStrength <= 50 ? "Normal"
+                        : c.screenShakeStrength <= 75 ? "Strong" : "Double";
     case kPixelPerfect: return c.pixelPerfect ? "Retro" : "Smooth";
     case kFrameRate: return c.frameRate == GameConfig::Fps60 ? "60" : c.frameRate == GameConfig::FpsUnlimited ? "Unlimited" : "Monitor";
     case kCamera: return c.cameraMode == 0 ? "Original" : "Revival";
@@ -228,6 +235,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
 #endif
     case kFrameRate: return {"60", "Monitor", "Unlimited"};
     case kTextOutline: return {"Auto", "On", "Off"};
+    case kShake: return {"Off", "Weak", "Normal", "Strong", "Double"};  // ScreenShakeStrength 0, 25, 50, 75, 100
     case kMenuLook: return {"Modern", "Classic"};
     case kUiTheme: {
         std::vector<std::string> v;
@@ -252,6 +260,7 @@ int OptionsScreen::choiceIndex(int item) const {
     case kFrameRate: return config.frameRate;
     case kCamera: return config.cameraMode;
     case kTextOutline: return config.textOutline;
+    case kShake: return std::clamp((config.screenShakeStrength + 12) / 25, 0, 4);
     case kMenuLook: return config.classicMenus ? 1 : 0;
     case kUiTheme: return config.uiTheme;
     case kCharacter:
@@ -286,6 +295,8 @@ void OptionsScreen::resetItem(int item) {
     case kReduceMotion: config.reduceMotion = d.reduceMotion; break;
     case kHelper: config.helperTips = d.helperTips; break;
     case kShowHitboxes: config.showHitboxes = d.showHitboxes; break;
+    case kRealtimeTimer: config.showRealtimeTimer = d.showRealtimeTimer; break;
+    case kShake: config.screenShakeStrength = d.screenShakeStrength; break;
     case kPixelPerfect: config.pixelPerfect = d.pixelPerfect; break;
     case kFrameRate: config.frameRate = d.frameRate; break;
     case kVSync: config.vsync = d.vsync; break;
@@ -323,6 +334,8 @@ std::string OptionsScreen::description(int item) const {
     case kHdTextures: return "Uses sharper @2x pictures where a style has them.";
     case kShowHitboxes: return "Draws the collision boxes of Mario, enemies, items and objects, the blocks a head bump would hit and a flash on the block that was hit." + std::string(PadPrompts::active ? "" : " F3 toggles it in a stage.");
     case kReduceMotion: return "No sliding, bouncing or sweeps: changes fade instead. Sounds stay.";
+    case kRealtimeTimer: return "Shows how long you have been playing the stage, in the bottom-left corner (Demo 2.1 \"Show realtime timer\").";
+    case kShake: return "How hard the screen shakes for a POW block, a ground pound or a heavy landing. Off: no shake at all.";
     case kHelper: return "Bloq, a friendly ?-block, pops up now and then with a tip about the setting you are on.";
     case kPixelPerfect:
         return config.pixelPerfect ? "Retro: everything sits on the game's own pixels, like an old TV."
@@ -437,6 +450,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
         case kHelper: config.helperTips = !config.helperTips; break;
         case kShowHitboxes: config.showHitboxes = !config.showHitboxes; break;
+        case kRealtimeTimer: config.showRealtimeTimer = !config.showRealtimeTimer; break;
         case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
         case kVSync: config.vsync = !config.vsync; break;
         case kHudStyle: config.perGameHud = !config.perGameHud; break;
@@ -465,6 +479,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kFrameRate: config.frameRate = next; break;
         case kCamera: config.cameraMode = next; break;
         case kTextOutline: config.textOutline = next; break;
+        case kShake: config.screenShakeStrength = next * 25; break;
         case kMenuLook: config.classicMenus = next == 1; break;
         case kUiTheme: config.uiTheme = next; break;
         case kCharacter: config.character = character::kNames[static_cast<size_t>(next)]; break;

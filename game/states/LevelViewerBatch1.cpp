@@ -390,6 +390,7 @@ void LevelViewer::updateBatch1() {
         if (out.quake) {
             playSE("Cannon");
             if (player_.onGround()) player_.bounce(false);
+            b3_.quakeTimer = std::max(b3_.quakeTimer, 16);  // the landing shakes the screen (Options > Screen shake)
         }
         if (!alive || sb.knockedAway()) continue;
         if (fireballHit(sb.x(), sb.y(), sb.halfWidth(), sb.height())) {
@@ -433,6 +434,7 @@ void LevelViewer::updateBatch1() {
         if (out.quake) {
             playSE("Cannon");
             if (player_.onGround()) player_.bounce(false);
+            b3_.quakeTimer = std::max(b3_.quakeTimer, 16);  // the landing shakes the screen (Options > Screen shake)
         }
         if (!alive || sb.knockedAway()) continue;
         if (fireballHit(sb.x(), sb.y(), sb.halfWidth(), sb.height())) {
