@@ -105,8 +105,8 @@ int main(int argc, char** argv) {
             shoot(safe(label) + "_" + std::to_string(h.type));
             if (h.type == 6020 && pressed < 3) {
                 ++pressed;
-                v.startPlaytest(static_cast<float>(h.x), static_cast<float>(h.y + 16));
-                v.tick();
+                v.startPlaytest(static_cast<float>(h.x), static_cast<float>(h.y - 24));  // drop onto it: a stomp presses it
+                for (int t = 0; t < 20; ++t) v.tick();
                 shoot(safe(label) + "_6020_pressed");
             }
         }

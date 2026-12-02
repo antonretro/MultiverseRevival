@@ -769,6 +769,21 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.setTestInput({});
         }
 
+        // 13b. Carrying a lit Bob-omb: Run + touch picks it up; letting go of Run throws it forward.
+        {
+            v.newLevel("carry bobomb");
+            put(v, "Enemy", {{"Type", 3022}, {"X", 120.0}, {"Y", 208.0}, {"Ignited", true}});
+            v.startPlaytest(60, 208);
+            PlayerInput runRight;
+            runRight.run = runRight.right = true;
+            v.setTestInput(runRight);
+            for (int i = 0; i < 60 && v.heldBobomb() < 0; ++i) v.tick();
+            CHECK(v.heldBobomb() == 0 && v.holding(), "carry: Run + touch picks up a lit Bob-omb");
+            v.setTestInput({});
+            v.tick();
+            CHECK(v.heldBobomb() < 0 && !v.batch3().bobombs[0].isCarried(), "carry: letting go of Run throws the Bob-omb");
+        }
+
         // 12. Goomba Shoe level keys (GoombaShoe::vfunction2 [C]): ShoeType / Winged / PowerUp reach the shoe; the PowerUp shoe leaps on Run.
         {
             v.newLevel("shoe keys");

@@ -4,10 +4,12 @@
 // UseAsExitIndex 0; doors between Sub1 and Sub2 with StageName + PairIndex). Confirmed as data; how the original fills
 // keys a sub-stage leaves out (GameTheme, Theme, MaxPage) is inferred: from the main stage / the level defaults.
 #include <SDL.h>
+#include <algorithm>
 #include <filesystem>
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/assets/LevelWriter.h"
 #include "engine/audio/Audio.h"
+#include "engine/platform/Screen.h"
 #include "game/states/LevelViewer.h"
 
 namespace mvr {
@@ -242,6 +244,104 @@ void LevelViewer::restoreEntranceInput() {
     if (now.down != was.down) real.down = now.down;
     if (now.item != was.item) real.item = now.item;
     input_ = real;
+}
+
+// Sky stages (rules and evidence: game/objects/SkyExit.h SkyStage). EnterSky and SkyIntro replace Mario's own tick; the
+// rest of the stage keeps running, as GameStateEnterSky / GameStateSkyIntro::vfunction4 tick the stage objects [C].
+bool LevelViewer::tickSky() {
+    const bool vineOk = skyVine_ >= 0 && skyVine_ < static_cast<int>(b1_.vines.size());
+    if (skyEnterTicks_ > 0) {
+        // GameStateEnterSky: Mario climbs on by himself beside the vine (state 0x2d, vy -1), off the top of the screen.
+        const float x = vineOk ? SkyStage::sideX(b1_.vines[static_cast<size_t>(skyVine_)].x(), player_.facing() < 0) : player_.x();
+        player_.spawn(x, player_.y() + SkyStage::kClimbVy);
+        b1_.climbMoving = true;
+        if (++skyEnterTicks_ > SkyStage::kEnterTicks) {  // vfunction4: the sky stage opens at tick 0x3c
+            skyEnterTicks_ = 0;
+            openSkyStage();
+        }
+        return true;
+    }
+    if (skyIntroTicks_ >= 0) {
+        // GameStateSkyIntro: he climbs the grown vine by himself, holds it at 200, the stage plays on from 0xe0.
+        const int t = skyIntroTicks_++;
+        if (SkyStage::introClimbing(t)) {
+            player_.spawn(vineOk ? b1_.vines[static_cast<size_t>(skyVine_)].x() : player_.x(), player_.y() + SkyStage::kClimbVy);
+            b1_.climbMoving = true;
+        } else {
+            b1_.climbMoving = false;
+        }
+        if (SkyStage::introDone(t)) {
+            skyIntroTicks_ = -1;
+            // Holding the vine (msg 0x22) [C]: the player climbs it from here. Above its top (it grows by tiles) he lets go [I].
+            if (vineOk && player_.y() >= b1_.vines[static_cast<size_t>(skyVine_)].top()) b1_.vine = skyVine_;
+            skyVine_ = -1;
+            prevJumpHeld_ = input_.jump;
+            return false;
+        }
+        return true;
+    }
+    return false;
+}
+
+// GameStateEnterSky at tick 0x3c: open the level file SkyStageName next to this one, keeping the power-up. A sky stage
+// (EntranceType 3) starts with its block's vine grown and Mario on it (SkyIntro); any other stage starts plainly [C].
+void LevelViewer::openSkyStage() {
+    const std::string name = level_.raw.value("SkyStageName", std::string());
+    if (name.empty() || levelFiles_.empty() || current_ >= levelFiles_.size()) return;
+    const fs::path dir = fs::path(levelFiles_[current_]).parent_path();
+    size_t idx = levelFiles_.size();
+    for (size_t i = 0; i < levelFiles_.size(); ++i)
+        if (fs::path(levelFiles_[i]).parent_path() == dir && fs::path(levelFiles_[i]).stem() == name) { idx = i; break; }
+    if (idx == levelFiles_.size()) {
+        std::error_code ec;
+        for (const char* ext : {".sfmb_map", ".map"})
+            if (fs::exists(dir / (name + ext), ec)) { idx = addLevelFile((dir / (name + ext)).string()); break; }
+    }
+    if (idx == levelFiles_.size()) { SDL_Log("SkyStageName %s: no such level next to %s", name.c_str(), levelFiles_[current_].c_str()); return; }
+    const int from = static_cast<int>(current_);
+    const bool hasExit = fin_.hasSkyExit;  // the Sky Exit is in this (the sending) stage [C, level data]
+    const float exitX = fin_.skyExit.exitX;
+    openNextStage(idx);
+    entrancePending_ = false;
+    skyFrom_ = from;
+    skyHasExit_ = hasExit;
+    skyExitX_ = exitX;
+    ++skyEntries_;
+    if (entranceType() != SkyStage::kEntranceSky) return;
+    // FUN_005ec970: the first item of type 0x7e1 (2017, the vine) in the stage; it grows out of its block [C].
+    const int w = std::max(1, level_.widthTiles);
+    for (const auto& [index, type] : blockContents_) {
+        if (type != SkyStage::kVineItem) continue;
+        const int tx = index % w, ty = index / w;
+        blockContents_.erase(index);
+        growVine(tx, ty, ty);  // grows to the top of the stage, so the 200-tick climb stays on it [I; the original sets 0x60]
+        skyVine_ = static_cast<int>(b1_.vines.size()) - 1;
+        const VineLadder& v = b1_.vines.back();
+        player_.setFacing(1);  // +0xcc = 0: facing right [C]
+        player_.spawn(v.x(), v.y() + SkyStage::kRiderY);
+        skyIntroTicks_ = 0;
+        followCamera(true);
+        break;
+    }
+}
+
+// Fell out of the bottom of a sky stage: back to the stage that sent him, at its Sky Exit column, top of the stage,
+// camera at exit - 80, no life lost (ProcessFallOutOfStage, SkyExit.h) [C consumer; I gate].
+bool LevelViewer::skyFallBack() {
+    if (skyFrom_ < 0 || entranceType() != SkyStage::kEntranceSky) return false;
+    const size_t back = static_cast<size_t>(skyFrom_);
+    const bool hasExit = skyHasExit_;
+    const float exitX = skyExitX_;
+    skyFrom_ = -1;
+    if (back >= levelFiles_.size()) return false;
+    openNextStage(back);
+    entrancePending_ = false;
+    if (!hasExit) return true;  // no Sky Exit in that stage: its start point [I]
+    player_.spawn(exitX, SkyExit::kReturnY);
+    const double maxCam = std::max(0.0, static_cast<double>(level_.widthTiles * T - screenLayout().worldW));
+    camX_ = prevCamX_ = std::clamp(static_cast<double>(exitX - 80.0f), 0.0, maxCam);
+    ++fin_.skyReturns;
+    return true;
 }
 
 void LevelViewer::leaveEntranceStage() {

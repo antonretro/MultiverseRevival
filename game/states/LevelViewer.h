@@ -259,6 +259,9 @@ public:
     PlayerInput abilityInput(PlayerInput in) const;
     // Carrying (card CarryObject 0x1, LevelViewerAbilities.cpp): the index in enemies() of the shell Mario holds, or -1.
     int heldEnemy() const { return heldEnemy_; }
+    bool holding() const { return heldEnemy_ >= 0 || heldBobomb_ >= 0 || heldPow_ >= 0 || heldPSwitch_ >= 0; }  // a shell, a lit Bob-omb, a POW or a P-Switch
+    const std::vector<PSwitchInfo>& pSwitches() const { return pSwitches_; }
+    int heldBobomb() const { return heldBobomb_; }
     bool canCarry() const;
     int cameraMode() const { return cameraMode_; }
     // Classic styles scroll forward only with the Revival camera (ours): SMB, SMB1E, SMBLL.
@@ -561,6 +564,9 @@ private:
     bool wallJumpOption_ = true, styleWallJump_ = false;
     int abilityFlags_ = 0;          // the stage's AbilityFlag in play (applyAbilities)
     int heldEnemy_ = -1;            // carried shell (index in enemies_), -1 = hands empty
+    int heldBobomb_ = -1;           // carried lit Bob-omb (index in b3_.bobombs), -1 = none (LevelViewerBatch3.cpp)
+    int heldPow_ = -1;              // carried POW block (index in b3_.powBlocks), -1 = none
+    int heldPSwitch_ = -1;          // carried P-Switch (index in pSwitches_), -1 = none
     int carryCooldown_ = 0;         // after a release: no pickup for 16 ticks (ControllableObject +0xc = 0x10 [C value])
     int kickPoseTicks_ = 0;         // "Kick" frame after a kick / throw
     int releasedEnemy_ = -1;        // the shell just let go: Mario does not touch it while carryCooldown_ runs
@@ -636,6 +642,18 @@ private:
     void startEntrance();
     bool tickEntranceStage();       // true: this tick was the walk-in's (skip pressed)
     void leaveEntranceStage();
+    // Sky stages (LevelViewerStages.cpp, rules in game/objects/SkyExit.h SkyStage): SkyStageName, GameStateEnterSky 0x26,
+    // GameStateSkyIntro 0x27, the fall back to the Sky Exit.
+    int skyEnterTicks_ = 0;         // > 0 while EnterSky runs (ticks so far)
+    int skyIntroTicks_ = -1;        // >= 0 while SkyIntro runs
+    int skyVine_ = -1;              // during EnterSky / SkyIntro: the vine Mario is on (b1_.vines index)
+    int skyFrom_ = -1;              // level file index of the stage that sent Mario up, -1 none
+    bool skyHasExit_ = false;       // that stage's Sky Exit 1015 column (where a fall out of the sky stage lands)
+    float skyExitX_ = 0;
+    int skyEntries_ = 0;            // counter for tests
+    bool tickSky();                 // true: this tick belongs to EnterSky / SkyIntro (replaces Mario's tick)
+    void openSkyStage();
+    bool skyFallBack();             // fell out of a sky stage: back to the stage that sent him
 
     // Doors (game/states/LevelViewerDoors.cpp): EventObject 6023, keys (Item 2025), P-switches (6020).
     std::vector<DoorInfo> doors_;
@@ -1069,7 +1087,7 @@ private:
     void spawnFinal();
     void updateFinal();
     void drawFinal(int cx, int cy);
-    void growVine(int tx, int ty);
+    void growVine(int tx, int ty, int maxTiles = -1);  // maxTiles < 0: GrowingVine::kDefaultTiles
     void spawnYoshiEgg(int tx, int ty);
     bool skyExitFall();
     // Platforms (game/states/LevelViewerPlatforms.cpp): Semi Solid, River Bridge, Solid (tiles), Lift, Sky Lift (moving).

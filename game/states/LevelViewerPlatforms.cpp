@@ -271,8 +271,10 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
                 // art covers exactly the deck box (16 px frames every 8 px stuck out 4 px each side: Anthony, "why offset").
                 const int step = haveArt && mo->frames[9].w >= 16 ? 16 : 8;
                 const int n = std::max(1, static_cast<int>(l.width()) / step);
+                // Types 10-14: deck frames 0x86-0x88 (Demo FUN_004d73a0 [C]), when this style's sheet has them.
+                const int base = l.onceDeck() && haveArt && mo->frames.size() > 0x88 ? 0x86 - 8 : 0;
                 for (int i = 0; i < n; ++i) {
-                    const int frame = l.params().length == 1 || (i > 0 && i < n - 1) ? 9 : i == 0 ? 8 : 10;  // FUN_00593330: Length 1 = all frame 9
+                    const int frame = base + (l.params().length == 1 || (i > 0 && i < n - 1) ? 9 : i == 0 ? 8 : 10);  // FUN_00593330: Length 1 = all frame 9
                     piece(frame, left + step / 2 + i * step, top + 8, left + i * step, top, step, h);
                 }
             }
