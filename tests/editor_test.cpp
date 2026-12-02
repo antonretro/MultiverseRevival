@@ -1237,6 +1237,7 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
         ed.tick();
         key(ed, SDLK_t, KMOD_LCTRL);
         ed.handleEvent(keyDown(SDLK_PAGEDOWN));  // pad RB / E: the Experimental tab
+        anim::setReduceMotion(true);  // the tab pill and the pictures settle at once for the shot
         for (int i = 0; i < 3; ++i) ed.tick();
         SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
         SDL_RenderClear(r);
@@ -1250,6 +1251,7 @@ static void editorShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const 
         SDL_FreeSurface(shot);
         std::printf("  shot %s\n", file.c_str());
         ed.handleEvent(keyDown(SDLK_ESCAPE));
+        anim::setReduceMotion(false);
         ed.tick();
     }
     {  // play-test at 1080p: the game's own scale while playing, the editor's again after (Anthony: "after playing the
