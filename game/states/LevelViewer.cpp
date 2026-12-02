@@ -1415,6 +1415,15 @@ void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass) {
         if (pt.priority != priority || passFor(pt.layer, DrawPass::Back) != pass) continue;
         if (pt.tileId == 82 || pt.tileId == 83 || pt.tileId == 85 || pt.tileId == 98 || pt.tileId == 99 || pt.tileId == 101) continue;
         int art = pt.tileId;
+        // A Solid 1027 piece is picked by solidArtTile when the structures are built, which happens before the level's tile
+        // sheet is known (buildStructures runs ahead of the style lookup), so a sub type the sheet lacks stayed blank: Anthony,
+        // NSMBU AirShip "Brothers Super", an invisible Solid SubType 1 (NSMBU has only the 242..250 set). Picked again here,
+        // with the sheet this frame draws from; order = the object's top row.
+        if (art >= 0 && ((art >= 242 && art <= 250) || art == 8 || art == 9 || art == 10 || art == 24 || art == 25 || art == 26 ||
+                         art == 40 || art == 41 || art == 42) && !textures_->tileHasArt(theme_.tileImage, art)) {
+            bool darker = false;
+            art = solidArtTile(art, pt.ty == pt.order, darker);
+        }
         if (art < 0) {  // Solid 1027 with no art at all in the sheet: a stand-in square (never invisible)
             SDL_Rect r{pt.tx * T - cx, pt.ty * T - cy, T, T};
             SDL_SetRenderDrawColor(renderer_, 96, 84, 70, 255);
