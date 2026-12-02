@@ -6,7 +6,7 @@ The old coordinator session reached about 700k tokens of context, so this file h
 1. Crash hunt (av-hunt via the ship build) + a 30 min hidden soak of random archive levels. 2. Performance: cold start, level load,
 editor frame time on a big level, 3DS .pak load. 3. First launch (fresh profile: name / avatar, defaults, pad prompts, no What's new on
 first run, tip card). 4. Save safety (tmp + rename + one .bak for profile / config / adventure / records / edited level). 5. Final
-full run of every menu with mouse and pad only, PC + 3DS, shots into C:\mvr\shotsinal\. Plus the changelog / parity objects (1.0).
+full run of every menu with mouse and pad only, PC + 3DS, shots into C:\mvr\shots\final\. Plus the changelog / parity objects (1.0).
 
 ## RESTART RESUME LIST 3 (2026-12-01 ~20:30; supersedes the lists below)
 Play copy = ship 55 (20:00), feature = fb9c4ef, tag ship-55. Pagefile hit 33 GB -> C: 2 GB -> restart.
