@@ -2152,8 +2152,10 @@ void LevelViewer::saveLevelAs(const std::string& path) {
     // The main stage with every sub-stage (the open one as edited), LevelViewerStages.cpp.
     const nlohmann::json doc = documentForSave();
     const std::vector<uint8_t> bytes = encodeBJson(doc);
-    // tmp + flush + rename (Vfs.h): a kill mid-save never leaves an empty or half-written level.
-    if (!vfs::writeFileAtomic(path, bytes.data(), bytes.size())) throw std::runtime_error("cannot write " + path);
+    // tmp + flush + rename (Vfs.h): a kill mid-save never leaves an empty or half-written level; the previous readable
+    // copy stays as "<path>.bak" and loadLevel opens it if the file is ever damaged.
+    if (!vfs::writeFileSafe(path, bytes.data(), bytes.size(), [](std::string_view s) { return levelBytesReadable(s.data(), s.size()); }))
+        throw std::runtime_error("cannot write " + path);
 }
 
 void LevelViewer::saveLevelJson(const std::string& path) {

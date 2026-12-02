@@ -6,7 +6,10 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include "engine/assets/Level.h"
+#include "engine/assets/LevelWriter.h"
 #include "engine/platform/Vfs.h"
+#include "game/levels/StageRecords.h"
 #include "game/states/GameConfig.h"
 
 namespace fs = std::filesystem;
@@ -51,6 +54,62 @@ int main() {
     mvr::GameConfig b;
     b.load(cfg.string());
     CHECK(b.volumeBGM == 37, "config round-trips");
+
+    // Save safety: the previous good copy is kept as .bak; a damaged main file loads from it.
+    const fs::path safe = dir / "records.json";
+    const auto isJson = [](std::string_view s) { return !s.empty() && s.front() == '{' && s.back() == '}'; };
+    CHECK(mvr::vfs::writeFileSafe(safe, std::string("{\"v\":1}"), isJson), "safe write, first");
+    CHECK(!fs::exists(mvr::vfs::backupPathOf(safe)), "no .bak before there is an older copy");
+    CHECK(mvr::vfs::writeFileSafe(safe, std::string("{\"v\":2}"), isJson), "safe write, second");
+    CHECK(slurp(mvr::vfs::backupPathOf(safe)) == "{\"v\":1}", "the older copy is the .bak");
+    { std::ofstream(safe, std::ios::binary | std::ios::trunc) << "{\"v\":2"; }  // damaged (cut off)
+    std::string text;
+    bool fromBak = false;
+    CHECK(mvr::vfs::readFileSafe(safe, text, isJson, &fromBak) && fromBak && text == "{\"v\":1}", "a damaged file reads the .bak");
+    CHECK(mvr::vfs::writeFileSafe(safe, std::string("{\"v\":3}"), isJson), "safe write over a damaged file");
+    CHECK(slurp(mvr::vfs::backupPathOf(safe)) == "{\"v\":1}", "a damaged file never replaces a good .bak");
+    CHECK(mvr::vfs::readFileSafe(safe, text, isJson, &fromBak) && !fromBak && text == "{\"v\":3}", "a good file reads itself");
+
+    // config.json (settings + profile): corrupt it, the last good copy loads.
+    mvr::GameConfig c2;
+    c2.volumeBGM = 50;
+    CHECK(c2.save(cfg.string()), "config saved again (37 becomes the .bak)");
+    { std::ofstream(cfg, std::ios::binary | std::ios::trunc) << "{ \"VolumeBGM\": 5"; }  // power loss mid-file
+    mvr::GameConfig c3;
+    CHECK(c3.load(cfg.string()) && c3.volumeBGM == 37, "a damaged config.json loads config.json.bak");
+
+    // Stage records: the same.
+    {
+        mvr::StageRecords r;
+        r.load((dir / "stage_records.json").string());
+        r.add("1-1.sfmb_map", 30000, 100);
+        CHECK(r.save(), "records saved");
+        r.add("1-1.sfmb_map", 20000, 200);
+        CHECK(r.save(), "records saved again");
+        { std::ofstream(dir / "stage_records.json", std::ios::binary | std::ios::trunc) << "garbage"; }
+        mvr::StageRecords back;
+        CHECK(back.load((dir / "stage_records.json").string()) && back.get("1-1.sfmb_map").timeMs == 30000,
+              "damaged stage records load the .bak");
+    }
+
+    // A level: saved twice, the file damaged, loadLevel opens the copy before the last save.
+    {
+        mvr::Level lv;
+        lv.widthTiles = 16;
+        lv.heightTiles = 16;
+        lv.tiles.assign(16 * 16, 0);
+        lv.title = "first";
+        lv.raw = {{"Title", "first"}};
+        const std::string lp = (dir / "mine.sfmb_map").string();
+        mvr::saveLevel(lv, lp);
+        lv.title = "second";
+        lv.raw["Title"] = "second";
+        mvr::saveLevel(lv, lp);
+        { std::ofstream(lp, std::ios::binary | std::ios::trunc) << "not a level"; }
+        std::string title;
+        try { title = mvr::loadLevel(lp).raw.value("Title", std::string()); } catch (...) {}
+        CHECK(title == "first", "a damaged level opens its .bak");
+    }
 
     fs::remove_all(dir, ec);
     if (failures) { std::printf("%d atomic save check(s) failed\n", failures); return 1; }

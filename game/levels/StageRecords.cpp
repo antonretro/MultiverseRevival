@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iterator>
 #include <nlohmann/json.hpp>
+#include "engine/platform/Vfs.h"
 
 namespace mvr {
 
@@ -17,12 +18,17 @@ std::string StageRecords::keyFor(const std::string& levelPath) {
     return k;
 }
 
+namespace {
+bool jsonObjectText(std::string_view s) { return nlohmann::json::parse(s.begin(), s.end(), nullptr, false).is_object(); }
+}  // namespace
+
 bool StageRecords::load(const std::string& path) {
     path_ = path;
     map_.clear();
-    std::ifstream f(path, std::ios::binary);
-    if (!f) return true;
-    const std::string text{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+    std::error_code ec;
+    if (!fs::exists(path, ec) && !fs::exists(vfs::backupPathOf(path), ec)) return true;  // no records yet
+    std::string text;  // a damaged file falls back to the .bak (Vfs.h)
+    if (!vfs::readFileSafe(path, text, jsonObjectText)) return false;
     const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
     if (!j.is_object()) return false;
     for (auto it = j.begin(); it != j.end(); ++it) {
@@ -39,9 +45,7 @@ bool StageRecords::save() const {
     if (path_.empty()) return false;
     nlohmann::json j = nlohmann::json::object();
     for (const auto& [k, r] : map_) j[k] = {{"TimeMs", r.timeMs}, {"Score", r.score}};
-    std::ofstream f(path_, std::ios::binary | std::ios::trunc);
-    f << j.dump(2);
-    return static_cast<bool>(f);
+    return vfs::writeFileSafe(path_, j.dump(2), jsonObjectText);  // tmp + flush + rename, the last good copy as .bak
 }
 
 StageRecords::Record StageRecords::get(const std::string& key) const {

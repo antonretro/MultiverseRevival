@@ -5,6 +5,8 @@
 #include <stdexcept>
 #include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Codec.h"
+#include "engine/assets/Level.h"
+#include "engine/platform/Vfs.h"
 
 namespace mvr {
 
@@ -149,10 +151,9 @@ json levelToJson(const Level& lv) {
 
 void saveLevel(const Level& lv, const std::string& path) {
     const std::vector<uint8_t> bytes = encodeBJson(levelToJson(lv));
-    std::ofstream f(path, std::ios::binary | std::ios::trunc);
-    if (!f) throw std::runtime_error("cannot write " + path);
-    f.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    if (!f) throw std::runtime_error("write failed: " + path);
+    // Save safety (Vfs.h): tmp + flush + rename, the previous readable copy kept as "<path>.bak".
+    if (!vfs::writeFileSafe(path, bytes.data(), bytes.size(), [](std::string_view s) { return levelBytesReadable(s.data(), s.size()); }))
+        throw std::runtime_error("cannot write " + path);
 }
 
 }  // namespace mvr
