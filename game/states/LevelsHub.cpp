@@ -201,6 +201,26 @@ void LevelsHub::ensureOnline(bool force) {
         onlinePreview_.push_back(s.previewFile.empty() ? LevelInfo{} : levelInfoFor(s.previewFile, LevelSource::Game, ""));
 }
 
+// How far the drawn list still is from where it is going (lines), or the finger's speed: the list is moving fast.
+bool LevelsHub::scrollingFast() const {
+    return std::fabs(static_cast<float>(first_) - scroll_) > 0.5f || (dragging_ && std::fabs(dragVel_) > 0.15f);
+}
+
+int LevelsHub::pictureBudget() const {
+    const float behind = std::fabs(static_cast<float>(first_) - scroll_);
+    if (behind > 2.0f || (dragging_ && std::fabs(dragVel_) > 0.6f)) return 0;  // flying past: these cards are gone next frame
+    if (scrollingFast()) return (frame_ & 1) ? 1 : 0;                           // moving: one every other frame
+    return 3;                                                                   // at rest: fill in quickly
+}
+
+bool LevelsHub::isSaved(const StageMeta& s) {
+    if (const auto it = savedCache_.find(s.id); it != savedCache_.end()) return it->second;
+    std::error_code ec;
+    const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), s), ec);
+    savedCache_.emplace(s.id, have);
+    return have;
+}
+
 // Discord tab speed (Anthony: "way way way faster"): a list the service refreshed in the background replaces the shown one
 // (from memory, focus kept), and a row looked at for a quarter of a second has its level file fetched so Play starts at once.
 void LevelsHub::tickOnlineSpeed() {
@@ -315,6 +335,7 @@ LevelsHub::Action LevelsHub::finishJob() {
     const JobKind kind = jobKind_;
     job_.reset();
     jobKind_ = JobKind::None;
+    savedCache_.clear();  // a download (or delete) may have changed what is saved
     switch (kind) {
         case JobKind::List:
             onlineFetched_ = true;
@@ -587,10 +608,12 @@ static std::string lowerText(std::string s) {
     return s;
 }
 
-// QA's level check (tools/check_levels.ps1): MyLevels/.levelcheck.json, else the script's default output folder.
+// QA's level check (tools/check_levels.ps1 results.json): MyLevels/.levelcheck.json. Dev only: MVR_LEVELCHECK=<results.json>
+// (e.g. C:/mvr_tmp/levelcheck/results.json, the script's default output) is read instead.
 void LevelsHub::loadLevelCheck() {
     checkLoaded_ = true;
-    for (const fs::path p : {fs::path(myDir_) / ".levelcheck.json", fs::path("C:/mvr_tmp/levelcheck/results.json")}) {
+    const char* dev = std::getenv("MVR_LEVELCHECK");
+    for (const fs::path p : {dev && *dev ? fs::path(dev) : fs::path(myDir_) / ".levelcheck.json"}) {
         std::ifstream f(p, std::ios::binary);
         if (!f) continue;
         std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -633,6 +656,7 @@ void LevelsHub::liveSearch() {
 }
 
 void LevelsHub::applyFilter() {
+    savedCache_.clear();
     // Keep the focused entry focused when it is still shown.
     std::string keepPath, keepId;
     if (const LevelInfo* lv = focusedLevel()) keepPath = lv->path;
@@ -1088,7 +1112,7 @@ std::vector<std::string> LevelsHub::filterRows() const {
     if (tab_ == Tab::Online) {
         const std::vector<std::string> sorts = onlineSortNames();
         rows.push_back("Sort by " + sorts[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(sorts.size()) - 1))]);
-        rows.push_back("Jump to letter: A-Z");
+        rows.push_back("Jump to: A-Z");  // short: "Jump to letter" ran into its arrow in pixel mode (ship 57)
         rows.push_back("Version: " + versionNames()[static_cast<size_t>(std::clamp(versionPick_, 0, static_cast<int>(versionNames().size()) - 1))]);
         if (!checkByKey_.empty())
             rows.push_back(std::string("Check: ") + (checkPick_ == 1 ? "Works in Revival" : checkPick_ == 2 ? "Has missing objects" : "All"));
@@ -1153,7 +1177,7 @@ LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
         saveState();
         return Action::None;
     }
-    if (lab.rfind("Jump to letter", 0) == 0) {  // A-Z: sort by title, then each press moves on to the next letter
+    if (lab.rfind("Jump to: ", 0) == 0) {  // A-Z: sort by title, then each press moves on to the next letter
         if (onlineSortNames()[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(onlineSortNames().size()) - 1))] != "A-Z") {
             onlineSortPick_ = 2;
             applyFilter();
@@ -1949,6 +1973,9 @@ std::string LevelsHub::summary() const {
         const std::vector<std::string> sorts = onlineSortNames();
         s = "Sort by " + sorts[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(sorts.size()) - 1))];
         if (onlineShow_ != kShowAll) s += "  " + std::string(showName(onlineShow_));
+        // a remembered filter that hides most of the list says so (ship 57: "Works in Revival" alone showed "No results")
+        if (versionPick_ > 0) s += "  " + versionNames()[static_cast<size_t>(std::clamp(versionPick_, 0, static_cast<int>(versionNames().size()) - 1))];
+        if (checkPick_ > 0 && !checkByKey_.empty()) s += checkPick_ == 1 ? "  Works in Revival" : "  Has missing objects";
         if (!creatorIdName_.empty()) s += "  Levels by " + creatorIdName_;
     } else {
         s = "Sort by " + levelSortLabel(localSort_[tab_ == Tab::Game ? 1 : 0]);
@@ -2096,7 +2123,7 @@ bool LevelsHub::drawPicture(SDL_Renderer* r, const StageMeta& s, FRect rc, float
         // Speed: the service hands over small pictures (256x144, shrunk on its worker thread); still only a few are read per
         // frame so a fast scroll never stalls, and the least recently drawn go first past the cap (was: all 96 dropped at once).
         if (pictureLoadFrame_ != frame_) { pictureLoadFrame_ = frame_; pictureLoads_ = 0; }
-        if (pictureLoads_ >= 3) return false;  // next frame
+        if (pictureLoads_ >= pictureBudget()) return false;  // next frame (none while the list flies past)
         ++pictureLoads_;
         if (pictureTex_.size() >= 160) {
             std::string oldest;
@@ -2184,7 +2211,7 @@ void LevelsHub::drawTile(SDL_Renderer* r, int row, FRect base, bool focused, boo
         kit::chip(r, cx - w, pic.y + 2, tag, dot, kSmall - 0.3f);
         cx -= w + 3;
     };
-    if (fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), s))) corner("Saved", L.ok);
+    if (isSaved(s)) corner("Saved", L.ok);
     if (s.mine) corner(s.pending ? "Waiting" : "Yours", kit::argb(0x2F7FE0));
     if (isFavourite(s)) corner("Favourite", kit::argb(0xF2B705));
     const float sT = pixel_ ? 5.0f : 5.6f, bh = textH / 2;
@@ -2229,7 +2256,7 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
                 drawThumb(r, si < onlinePreview_.size() ? &onlinePreview_[si] : nullptr, thumb, 2.0f, s.style);
             }
         }
-        const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), s));
+        const bool have = isSaved(s);
         float tr = right;
         if (have) {
             const float w = chipW("Saved", true, kSmall - 0.3f);
@@ -2350,7 +2377,7 @@ void LevelsHub::drawList(SDL_Renderer* r) {
         if (v == focus_) rimTarget_ = rc;
     }
     // One page ahead: the service starts fetching those pictures now, so they are there when the player scrolls on.
-    if (tab_ == Tab::Online && onNeoarc())
+    if (tab_ == Tab::Online && onNeoarc() && !scrollingFast())
         if (const auto svc = listService())
             for (int v = v0 + (visRows_ + 2) * cols_; v < n && v <= v0 + (2 * visRows_ + 2) * cols_; ++v)
                 if (const int i = indexOfRow(v); i >= 0) svc->picturePath(online_[shown_[static_cast<size_t>(i)]]);
@@ -2678,7 +2705,7 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
     if (at >= 0 && shown > 0) {
         pos = std::to_string(at + 1) + " / " + std::to_string(shown);
         if (shown != static_cast<int>(totalCount())) pos += " of " + std::to_string(totalCount());
-        const int per = std::max(1, visRows_);
+        const int per = std::max(1, visRows_ * cols_);  // grid: cards, not lines
         if (shown > per) pos += "   Page " + std::to_string(at / per + 1) + " of " + std::to_string((shown + per - 1) / per);
     }
     if (tab_ == Tab::Online) pos += onNeoarc() ? "  Discord server" : listRemote() ? "  Online" : "  Local test list";
