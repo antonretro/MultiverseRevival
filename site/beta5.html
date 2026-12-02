@@ -82,6 +82,12 @@
 
   ol.steps { margin: 0; padding-left: 22px; } ol.steps li { margin: 6px 0; }
   .credits { display: grid; gap: 8px; font-size: 15px; }
+  .tease { position: relative; overflow: hidden; border: 4px solid #000; background: #000; min-height: 260px; display: grid; place-items: end start; }
+  .tease img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 85%; filter: saturate(.85) brightness(.55) blur(1.5px); transform: scale(1.04); }
+  .tease::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, transparent 30%, rgba(0,0,0,.75) 100%), linear-gradient(transparent 40%, rgba(0,0,0,.8)); }
+  .tease div { position: relative; z-index: 1; padding: 22px; color: #fff; }
+  .tease .pixel { font-size: 11px; color: var(--coin); letter-spacing: .1em; }
+  .tease p { margin: 8px 0 0; font-size: 17px; max-width: 520px; text-shadow: 0 2px 6px #000; }
   footer { text-align: center; color: #fff; font-size: 12px; padding: 0 16px 40px; opacity: .9; }
   @media (prefers-reduced-motion: reduce) { .qblock { animation: none; } }
 </style>
@@ -138,6 +144,12 @@
       <div>Original <b>Mario Multiverse</b> by <b>neoarc</b></div>
       <div><b>Multiverse Revival</b> by <b>AntonRetro</b></div>
       <div class="muted" style="font-size:13px">A non-commercial fan project. Mario and all related characters are trademarks of Nintendo.</div>
+    </div>
+  </section>
+  <section id="next" style="padding:0;border:0;box-shadow:none;background:none">
+    <div class="tease">
+      <img loading="lazy" decoding="async" src="img/beta5/wonder_teaser.jpg" alt="A glimpse of the experimental Wonder style">
+      <div><span class="pixel">WHAT'S NEXT?</span><p>Coming soon: an experimental <b>Super Mario Bros. Wonder</b> style.</p></div>
     </div>
   </section>
 </main>
