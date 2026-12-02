@@ -97,6 +97,7 @@ public:
     std::vector<clearcond::Condition> clearConditions() const;
     const clearcond::Progress& clearProgress() const { return cc_; }
     clearcond::Live clearLive() const;
+    const clearcond::Live& clearGoalLive() const { return ccGoalLive_; }  // Mario when the goal let him clear
     bool clearConditionsMet() const { return clearcond::allMet(clearConditions(), cc_, clearLive()); }
     // The last "not met" at a goal: its message and the ticks it still shows (0 = none).
     const std::string& clearNotMetText() const { return ccNotMetText_; }
@@ -598,6 +599,8 @@ private:
     std::vector<uint8_t> ccDefeated_, ccCustomDown_;
     std::string ccNotMetText_;
     int ccNotMetTicks_ = 0, ccBuzzCooldown_ = 0;
+    unsigned ccMetMask_ = 0;
+    clearcond::Live ccGoalLive_;  // clearLive() at the goal touch (the clear card's rows; the tally then runs the time down)  // counted conditions already met (bit per entry): the chime plays once
     // A goal was touched: true = it may clear. Unmet: the "not met" buzzer + message (once a second), no clear.
     bool goalAllowed();
     void updateClearConditions();  // each play tick: ground contact, Enemy-class defeats, the feedback timers

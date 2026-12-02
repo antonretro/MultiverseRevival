@@ -3,6 +3,8 @@
 #include "game/levels/ClearReplay.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/states/LevelViewer.h"
+#include "game/ui/ClearConditionUi.h"
+#include "engine/ui/Kit.h"
 #include "engine/platform/Vfs.h"
 #include "engine/assets/LevelWriter.h"
 #include <SDL.h>
@@ -3311,6 +3313,16 @@ void LevelViewer::renderHud() {
             styleHud_.drawBanner(renderer_, Hud::Banner::StageClear, s.uiW / 2, s.uiH / 2);
         else if (dyingTicks_ > 0 && timeLeft_ <= 0)
             styleHud_.drawBanner(renderer_, Hud::Banner::TimeUp, s.uiW / 2, s.uiH / 2);
+        // Clear conditions (ours, MM2): the live pills under the HUD, and the "not met" banner at a goal (kit look).
+        const std::vector<clearcond::Condition> ccList = clearConditions();
+        if (!ccList.empty() || ccNotMetTicks_ > 0) {
+            kit::loadFonts(renderer_);
+            const kit::Canvas cv = kit::begin(renderer_);
+            if (!hideHud_ && goal_ == Goal::None) clearui::drawHud(renderer_, ccList, cc_, clearLive(), cv.w / 2, 26);
+            if (ccNotMetTicks_ > 0)
+                clearui::drawNotMet(renderer_, ccNotMetText_, cv.w / 2, cv.h * 0.4f, std::min(1.0f, ccNotMetTicks_ / 20.0f));
+            kit::end(renderer_);
+        }
     }
 }
 

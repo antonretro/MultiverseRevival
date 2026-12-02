@@ -3,6 +3,7 @@
 #include "engine/assets/AbilityFlag.h"
 #include "game/abilities/AbilityCards.h"
 #include "game/abilities/CardInsert.h"
+#include "game/ui/ClearConditionUi.h"
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Screen.h"
 #include <algorithm>
@@ -1410,6 +1411,13 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
             }
             SDL_SetTextureAlphaMod(t, 0xFF);
         }
+    }
+    // The clear conditions (ours, MM2 "Collect 50 coins!"): a card above the ability cards, fading in with them.
+    if (!clearConds_.empty()) {
+        const bool cardsShown = !cards_.frames.empty() && !abilities::cardsForFlags(abilities_).empty();
+        const float bottom = static_cast<float>(cardsShown ? H - 12 - 52 - 6 : H - 12);
+        const float a = std::clamp(static_cast<float>(frame_ - kCardStart) / 16.0f, 0.0f, 1.0f);
+        clearui::drawIntroCard(r, clearConds_, W / 2.0f, bottom, a);
     }
     kit::end(r);
 }

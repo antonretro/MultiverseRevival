@@ -25,7 +25,10 @@ clearcond::Live LevelViewer::clearLive() const {
 
 bool LevelViewer::goalAllowed() {
     const std::vector<clearcond::Condition> list = clearConditions();
-    if (list.empty() || clearcond::allMet(list, cc_, clearLive())) return true;
+    if (list.empty() || clearcond::allMet(list, cc_, clearLive())) {
+        ccGoalLive_ = clearLive();  // for the STAGE CLEAR rows
+        return true;
+    }
     // Mario Maker 2's "not met": a buzzer and the first unmet goal in words; the goal stays (try again).
     if (ccBuzzCooldown_ <= 0) {
         playSE("DoorLocked");  // the locked-door thunk: the closest buzzer the game has [ours]
@@ -45,6 +48,15 @@ void LevelViewer::updateClearConditions() {
     if (ccNotMetTicks_ > 0) --ccNotMetTicks_;
     if (dyingTicks_ > 0 || goal_ != Goal::None) return;
     cc_.ground(player_.onGround());
+    // A counted goal reached (37 -> 50 coins): a chime once (MM2 plays one when the condition is met) [ours: HPMaxGet].
+    {
+        const std::vector<clearcond::Condition> list = clearConditions();
+        unsigned mask = 0;
+        for (size_t i = 0; i < list.size(); ++i)
+            if (clearcond::counts(list[i].type) && clearcond::met(list[i], cc_, clearLive())) mask |= 1u << i;
+        if (mask & ~ccMetMask_) playSE("HPMaxGet");
+        ccMetMask_ = mask;
+    }
     // Enemy-class enemies (Goombas, Koopas, Buzzies, Piranhas, Bullet Bills ...): any way they go down counts once
     // (stomp, fire, shell, star, a block bumped from below).
     if (ccDefeated_.size() != enemies_.size()) ccDefeated_.resize(enemies_.size(), 0);

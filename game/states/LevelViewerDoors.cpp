@@ -79,6 +79,7 @@ void LevelViewer::resetDoors() {
     ccDefeated_.clear();
     ccCustomDown_.clear();
     ccNotMetTicks_ = ccBuzzCooldown_ = 0;
+    ccMetMask_ = 0;
     keys_ = 0;
     keyFlights_.clear();
     unlockedDoors_.clear();

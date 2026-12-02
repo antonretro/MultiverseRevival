@@ -766,6 +766,7 @@ void LevelViewer::updateBatch3() {
             continue;
         }
         if (gb.checkHit(px, py, goalMw, ph)) {
+            goalAllowed();  // met: keeps Mario's state for the STAGE CLEAR rows
             playSE("Goal");
             beginGoalEnd("HitGoalBox", true);
         }
@@ -776,6 +777,7 @@ void LevelViewer::updateBatch3() {
             continue;
         }
         if (orb.checkCollect(px, py, goalMw, ph)) {
+            goalAllowed();  // met: keeps Mario's state for the STAGE CLEAR rows
             playSE("Goal");
             // BGM\HitGoalOrb.ogg exists in the Demo 2.1 data only [C: Data/*/Resources/BGM]; a style without it plays the Goal Box jingle [guess].
             beginGoalEnd(Audio::get().bgmPath("HitGoalOrb").empty() ? "HitGoalBox" : "HitGoalOrb", true);

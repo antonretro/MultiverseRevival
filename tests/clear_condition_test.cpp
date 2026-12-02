@@ -4,6 +4,7 @@
 #include <string>
 #include <nlohmann/json.hpp>
 #include "game/levels/ClearCondition.h"
+#include "game/ui/ClearConditionUi.h"
 
 using namespace mvr::clearcond;
 static int failures = 0;
@@ -77,6 +78,17 @@ int main() {
     run.damaged = true;
     CHECK(!allMet(goal, run, live), "goal blocked again: damaged");
     CHECK(allMet({}, Progress{}, live), "no conditions: the goal always clears");
+
+    // What the HUD pill and the STAGE CLEAR row say.
+    Progress shown;
+    shown.coins = 37;
+    CHECK(mvr::clearui::counterText({Type::Coins, 50, 0}, shown, live) == "37/50", "HUD pill: 37/50");
+    CHECK(mvr::clearui::state({Type::Coins, 50, 0}, shown, live) == mvr::clearui::State::Going, "HUD pill: going");
+    shown.jumped = true;
+    CHECK(mvr::clearui::state({Type::NoJump, 0, 0}, shown, live) == mvr::clearui::State::Failed, "HUD pill: no-jump turns to an X");
+    shown.coins = 50;
+    const mvr::clearui::ResultRow row = mvr::clearui::resultRow({Type::Coins, 50, 0}, shown, live);
+    CHECK(row.met && row.value == "50 / 50" && row.label == "Collect 50 coins", "STAGE CLEAR row: Collect 50 coins  50 / 50");
 
     if (failures) { std::printf("%d clear condition check(s) failed\n", failures); return 1; }
     std::printf("all clear condition checks passed\n");

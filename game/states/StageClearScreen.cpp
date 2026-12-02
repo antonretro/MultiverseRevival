@@ -20,6 +20,7 @@ void StageClearScreen::open(std::string title, int64_t clearMs, int score, const
     if (canEdit) buttons_.push_back({"Edit level", kit::Icon::Pencil, Action::Edit});
     focus_ = 0;  // the original's one action, Back to the title
     frame_ = 0;
+    condRows_.clear();  // setConditionRows after open, for a level with clear conditions
     pendingClick_ = pendingMove_ = false;
     ptrX_ = ptrY_ = -1;
     px_ = py_ = -1;
@@ -50,10 +51,10 @@ StageClearScreen::Action StageClearScreen::update(const UiInput& input) {
     pendingClick_ = pendingMove_ = false;
     sound_.clear();
     if (moved) sound_ = MenuSound::Move;
-    if (frame_ < kBestScoreAt + kRowFade) ++frame_;  // runs until the last row has faded fully in
+    if (frame_ < lastRowAt() + kRowFade) ++frame_;  // runs until the last row (clear conditions included) has faded fully in
     if (in.cancel) { sound_ = MenuSound::Confirm; return Action::Back; }
     if (!allShown()) {
-        if (in.confirm) frame_ = kBestScoreAt + kRowFade;  // the skip: every row at once, fully shown (the original's skip key [C])
+        if (in.confirm) frame_ = lastRowAt() + kRowFade;  // the skip: every row at once, fully shown (the original's skip key [C])
         return Action::None;
     }
     const int n = static_cast<int>(buttons_.size());
@@ -94,7 +95,8 @@ void StageClearScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     std::vector<pane::Btn> bs;
     for (const Btn& b : buttons_) bs.push_back({b.label, b.icon, false});
     const float btnsH = pane::buttonsHeight(bs, W - 2 * pad, bh, 5);  // one row, or stacked on a narrow screen
-    const float H = headH + pad + titleH + 6 + 3 * rowH + 8 + btnsH + pad + (pixel ? 0.0f : 10.0f);
+    const float condH = condRows_.empty() ? 0.0f : 4 + rowH * static_cast<float>(condRows_.size());
+    const float H = headH + pad + titleH + 6 + 3 * rowH + condH + 8 + btnsH + pad + (pixel ? 0.0f : 10.0f);
     const kit::FRect card{std::round((cv.w - W) / 2), std::round(std::max(top, (cv.h - H) / 2)), W, H};
     kit::shadow(r, card, kit::rWindow, 3);
     kit::roundFill(r, card, kit::rWindow, kit::mix(L.window, L.accent, 0.16f));
@@ -136,6 +138,25 @@ void StageClearScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 vx -= bw + 5;
             }
             kit::textMid(r, row.value, vx, y + dy, rowH - 2, valueSize, L.text, kit::Align::Right, kit::Weight::Heavy);
+        }
+        y += rowH;
+    }
+    // The clear conditions (ours, MM2): "Collect 50 coins ... 50 / 50" with a check (met) or an X.
+    if (!condRows_.empty()) y += 4;
+    for (size_t i = 0; i < condRows_.size(); ++i) {
+        const clearui::ResultRow& cr = condRows_[i];
+        const float a = std::clamp(static_cast<float>(frame_ - kBestScoreAt - kCondStep * static_cast<int>(i + 1)) / kRowFade, 0.0f, 1.0f);
+        if (a > 0) {
+            kit::Opacity rowOp(a);
+            const float dy = anim::reduceMotion() ? 0.0f : (1 - a) * 4;
+            const kit::Argb tint = cr.met ? L.ok : L.danger;
+            kit::roundFill(r, {card.x + pad, y + dy, W - 2 * pad, rowH - 2}, kit::rSmall, kit::withAlpha(kit::mix(L.bg, tint, 0.25f), 0.6f));
+            const float iconSize = rowH - 4;
+            kit::icon(r, cr.met ? kit::Icon::Check : kit::Icon::Close, rx + iconSize / 2, y + dy + (rowH - 2) / 2, iconSize, tint, true);
+            const float labelW = rr - rx - iconSize - 4 - kit::textW(cr.value, valueSize, kit::Weight::Heavy) - 6;
+            kit::textMid(r, kit::fit(cr.label, labelSize, labelW, kit::Weight::Bold), rx + iconSize + 4, y + dy, rowH - 2, labelSize,
+                         L.textSoft, kit::Align::Left, kit::Weight::Bold);
+            kit::textMid(r, cr.value, rr, y + dy, rowH - 2, valueSize, L.text, kit::Align::Right, kit::Weight::Heavy);
         }
         y += rowH;
     }
