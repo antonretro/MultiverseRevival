@@ -72,6 +72,21 @@ int main(int argc, char** argv) {
             SDL_FreeSurface(sf);
         }
         v.stopPlaytest();
+
+        // (Also here: the level's own sky colour.) BackgroundColor is a signed ARGB int: black is -16777216 and must give a black sky;
+        // a positive colour is used as it is; no key = the style's colour.
+        v.newLevel("Sky colour");
+        v.applySettings();
+        const int styleSky = v.themeReport().bgColor;
+        v.levelData()["BackgroundColor"] = -16777216;
+        v.applySettings();
+        CHECK(v.themeReport().bgColor == 0, "BackgroundColor -16777216 (opaque black) gives a black sky");
+        v.levelData()["BackgroundColor"] = 0xB56B00 | 0;
+        v.applySettings();
+        CHECK(v.themeReport().bgColor == 0xB56B00, "A positive BackgroundColor is used as it is");
+        v.levelData().erase("BackgroundColor");
+        v.applySettings();
+        CHECK(v.themeReport().bgColor == styleSky, "No BackgroundColor: the style's sky");
     }
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     std::fflush(stdout);
