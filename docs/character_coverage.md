@@ -92,7 +92,7 @@ a character the game has no tile for stays empty and falls back to the Demo font
 | Style | Source | Tool | Status |
 |---|---|---|---|
 | SMB, SMBLL | Super Mario Bros. (JU) PRG 1 (NES), CHR pattern table 2: digits, A-Z, `-`, `x` | `tools/build_nes_fonts.py --game smb1` | written into Demo 2.1 / SMB and v7.25 / SMBLL |
-| SMW | Super Mario World (SNES), LC_LZ2 graphics | next | todo |
+| SMW | Super Mario World (USA) (SNES): LC_LZ2 graphics, GFX $2A message font (letters, a-z, punctuation) + GFX $28 digits | `tools/build_smw_font.py` | written into v7.25 / SMW |
 | SMB2 (Toad + Peach sheets) | Super Mario Bros. 2 (U) (NES) | next | todo |
 | SMB3 (font + Luigi) | Super Mario Bros. 3 (U) (NES) | next | todo |
 | SML1 / SML2 | Super Mario Land 1 / 2 (GB); J, X and others are not in the $9032 tile run | last | todo |
