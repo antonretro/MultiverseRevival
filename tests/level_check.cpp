@@ -226,6 +226,7 @@ int main(int argc, char** argv) {
         if (!panorama.empty() && lw >= W && lh >= H && static_cast<long long>(lw) * lh <= 40000000LL) {
             std::vector<uint32_t> big(static_cast<size_t>(lw) * lh, 0);
             std::vector<uint32_t> px(static_cast<size_t>(W) * H);
+            v.startPlaytest();  // the play view (real backdrop, lighting / weather, enemies), what the authors' pictures show; no tick, no HUD
             for (int y0 = 0; y0 < lh; y0 += H)
                 for (int x0 = 0; x0 < lw; x0 += W) {
                     const int cx = std::min(x0, lw - W), cy = std::min(y0, lh - H);
@@ -243,6 +244,7 @@ int main(int argc, char** argv) {
             SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormatFrom(big.data(), lw, lh, 32, lw * 4, SDL_PIXELFORMAT_ARGB8888);
             IMG_SavePNG(sf, panorama.c_str());
             SDL_FreeSurface(sf);
+            v.stopPlaytest();
             res["panorama"] = fs::path(panorama).filename().string();
         }
 
