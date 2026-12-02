@@ -5,23 +5,43 @@
 #include <SDL.h>
 #include <nlohmann/json.hpp>
 #include "engine/platform/GamePad.h"
+#include "engine/platform/Vfs.h"
 #include "game/player/Character.h"
 #include "game/profile/Profile.h"
+#include "game/profile/Mailbox.h"
+#include "game/profile/Shop.h"
 #include "game/profile/Stats.h"
 
 namespace mvr {
 
 std::array<int, GameConfig::kActionCount> GameConfig::defaultKeys() {
-    // The level code's own keys (LevelViewer::handleEvent): arrows, Z jump, X run; Enter pauses.
-    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_z, SDLK_x, SDLK_RETURN};
+    // neoarc's original readme (Anthony, 2026-12-01): arrows move, X jumps, Z runs / attacks, Esc pauses. Later: A releases the held item
+    // and S spins (they come with the item stack / spin jump). Only NEW configs get these: a saved config.json keeps its keys.
+    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_x, SDLK_z, SDLK_ESCAPE, SDLK_a};
+}
+
+std::array<int, GameConfig::kActionCount> GameConfig::viewerKeys() {
+    // The level code's own keys (LevelViewer::handleEvent): arrows, Z jump, X run; Enter pauses. Play passes a bound key on as the viewer
+    // key of its action, so these stay as they are whatever the defaults above are.
+    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_z, SDLK_x, SDLK_RETURN, SDLK_a};  // A: the Item Box (LevelViewer)
+}
+
+int GameConfig::levelKey(int keycode) const {
+    const int action = actionForKey(keycode);
+    if (action == kPause) return SDLK_ESCAPE;
+    const std::array<int, kActionCount> own = viewerKeys();
+    if (action >= 0) return own[static_cast<size_t>(action)];
+    if (keycode != SDLK_ESCAPE && std::find(own.begin(), own.end(), keycode) != own.end()) return -1;
+    return keycode;
 }
 
 std::array<GameConfig::PadBinding, GameConfig::kActionCount> GameConfig::defaultPad() {
     // Ours (the original's default ButtonMap is filled at run time, not traced): d-pad moves (the left stick too),
-    // A jumps, X or B runs (B on the right like SMB's run, X on the left like SMW's Y), Start pauses, Back pauses too
-    // (the original has no map screen to open).
+    // A jumps, X or B runs (B on the right like SMB's run, X on the left like SMW's Y), Start pauses. Item (the Item Box):
+    // Select / Back, like SMW's reserve item, or Y. (Back paused too before the Item Box; a saved config that still has
+    // Back on Pause keeps it, and Item then has Y: the loader never lets one button drive two actions.)
     using namespace PadButton;
-    return {{{DpadLeft, -1}, {DpadRight, -1}, {DpadUp, -1}, {DpadDown, -1}, {A, -1}, {X, B}, {Start, Back}}};
+    return {{{DpadLeft, -1}, {DpadRight, -1}, {DpadUp, -1}, {DpadDown, -1}, {A, -1}, {X, B}, {Start, -1}, {Back, Y}}};
 }
 
 int GameConfig::actionForPad(int button) const {
@@ -55,7 +75,7 @@ void GameConfig::bindPad(int action, int button) {
 }
 
 const char* GameConfig::actionName(int action) {
-    static const char* names[kActionCount] = {"Left", "Right", "Up", "Down", "Jump", "Run", "Pause"};
+    static const char* names[kActionCount] = {"Left", "Right", "Up", "Down", "Jump", "Run", "Pause", "Item"};
     return action >= 0 && action < kActionCount ? names[action] : "?";
 }
 
@@ -86,7 +106,10 @@ std::string GameConfig::toJson() const {
     j["SkipStageIntro"] = skipStageIntro;
     j["loadHDTexture"] = hdTextures;
     j["ShowHitboxes"] = showHitboxes;
+    j["ShowRealtimeTimer"] = showRealtimeTimer;
+    j["ScreenShakeStrength"] = screenShakeStrength;
     j["ReduceMotion"] = reduceMotion;
+    j["HelperTips"] = helperTips;
     j["TouchControls"] = touchControls;
     j["Stereo3D"] = stereo3d;
     j["Stereo3DDepth"] = stereoDepth;
@@ -96,16 +119,23 @@ std::string GameConfig::toJson() const {
     j["HudStyle"] = perGameHud ? "PerGame" : "Multiverse";
     j["CameraMode"] = cameraMode;
     j["Character"] = character;
+    j["Language"] = language;
     j["OnlineServer"] = onlineServer;
     j["DeviceKey"] = deviceKey;
     j["CheckForUpdates"] = checkUpdates;
+    j["NeoarcPictures"] = neoarcPictures;
     j["LastVersionSeen"] = lastVersionSeen;
     j["TutorialOffered"] = tutorialOffered;
     j["EditorTipsShown"] = editorTipsShown;
     j["TextOutline"] = textOutline == 1 ? "On" : textOutline == 2 ? "Off" : "Auto";
     j["UiAccent"] = uiAccent;
+    j["UiTheme"] = uiTheme;
+    j["MenuLook"] = classicMenus ? "Classic" : "Modern";
+    j["Dialogue"] = pressToTalk ? "PressToTalk" : "Automatic";
     j["Profile"] = profile::toJson(profile::current());  // R6 (ours): name, flag, avatar
     j["Stats"] = stats::toJson(stats::current());  // D3 (ours): the profile screen's counters
+    j["Shop"] = shop::toJson(shop::state());  // coins spent, coupons, bought costumes (the title Shop icon)
+    j["Mail"] = mail::toJson(mail::state());  // which mails are read / deleted (the title Mail icon)
     nlohmann::ordered_json k;
     for (int a = 0; a < kActionCount; ++a) k[actionName(a)] = SDL_GetKeyName(keys[a]);
     j["InputKeyCode"] = k;
@@ -144,11 +174,15 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("SkipStageIntro", skipStageIntro);
     flag("loadHDTexture", hdTextures);
     flag("ShowHitboxes", showHitboxes);
+    flag("ShowRealtimeTimer", showRealtimeTimer);
+    num("ScreenShakeStrength", screenShakeStrength, 0, 100);
     flag("ReduceMotion", reduceMotion);
+    flag("HelperTips", helperTips);
     flag("TouchControls", touchControls);
     flag("Stereo3D", stereo3d);
     num("Stereo3DDepth", stereoDepth, 1, 5);
     flag("CheckForUpdates", checkUpdates);
+    flag("NeoarcPictures", neoarcPictures);
     flag("PixelGrid", pixelPerfect);
     num("FrameRate", frameRate, 0, 2);
     flag("VSync", vsync);
@@ -167,10 +201,17 @@ bool GameConfig::fromJson(std::string_view text) {
         else if (it->is_string()) textOutline = it->get<std::string>() == "On" ? 1 : it->get<std::string>() == "Off" ? 2 : 0;
     }
     num("UiAccent", uiAccent, 0, 5);
+    num("UiTheme", uiTheme, 0, 9);
+    if (auto it = j.find("MenuLook"); it != j.end() && it->is_string()) classicMenus = it->get<std::string>() == "Classic";
+    if (auto it = j.find("Dialogue"); it != j.end() && it->is_string()) pressToTalk = it->get<std::string>() != "Automatic";
     if (auto it = j.find("Character"); it != j.end() && it->is_string() && character::isName(it->get<std::string>()))
         character = it->get<std::string>();
+    if (auto it = j.find("Language"); it != j.end() && it->is_string() && !it->get<std::string>().empty())
+        language = it->get<std::string>();
     if (auto it = j.find("Profile"); it != j.end() && it->is_object()) profile::setCurrent(profile::fromJson(*it));
     if (auto it = j.find("Stats"); it != j.end()) stats::setCurrent(stats::fromJson(*it));
+    if (auto it = j.find("Mail"); it != j.end()) mail::setState(mail::fromJson(*it));
+    if (auto it = j.find("Shop"); it != j.end()) shop::setState(shop::fromJson(*it));
     if (auto it = j.find("InputKeyCode"); it != j.end() && it->is_object())
         for (int a = 0; a < kActionCount; ++a)
             if (auto k = it->find(actionName(a)); k != it->end() && k->is_string()) {
@@ -208,19 +249,22 @@ bool GameConfig::fromJson(std::string_view text) {
     return true;
 }
 
+namespace {
+// config.json (settings + the profile) is good when it parses as a JSON object.
+bool jsonObjectText(std::string_view s) { return nlohmann::json::parse(s.begin(), s.end(), nullptr, false).is_object(); }
+}  // namespace
+
 bool GameConfig::load(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) return false;
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return fromJson(ss.str());
+    // A damaged config.json (crash, power loss) falls back to config.json.bak, the last good copy (Vfs.h).
+    std::string text;
+    if (!vfs::readFileSafe(path, text, jsonObjectText)) return false;
+    return fromJson(text);
 }
 
 bool GameConfig::save(const std::string& path) const {
-    std::ofstream f(path, std::ios::binary | std::ios::trunc);
-    if (!f) return false;
-    f << toJson();
-    return static_cast<bool>(f);
+    // tmp + flush + rename (Vfs.h): a kill mid-save (Android in the background, a crash, power loss) never empties it;
+    // the previous good copy stays as config.json.bak.
+    return vfs::writeFileSafe(path, toJson(), jsonObjectText);
 }
 
 }  // namespace mvr

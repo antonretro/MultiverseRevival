@@ -1,5 +1,7 @@
 #pragma once
 #include <array>
+#include <cstdint>
+#include <unordered_map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -31,17 +33,43 @@ public:
     float ascentF(float size) const { return ascent_ * size / atlasPx_; }
     void drawF(SDL_Renderer* r, std::string_view text, float x, float y, float size, unsigned argb) const;
 
+    // World languages (ours): characters this face lacks come from fallback faces, rasterised on first use into extra
+    // atlas pages and kept. `files` are tried in order, each "path" or "path#index" for a face inside a .ttc collection
+    // (Noto Sans CJK: 0 JP, 1 KR, 2 SC, 3 TC). Set 0 is for regular text, set 1 for bold; every font drops its cached
+    // fallback glyphs when the sets change (a language switch picks the CJK face).
+    static void setFallbacks(int set, const std::vector<std::string>& files);
+    // True when some face (own or fallback) has the character.
+    bool hasGlyph(uint32_t cp) const { return glyph(cp) != nullptr; }
+    void setBold(bool b) { bold_ = b; }
+    struct Face;  // a loaded font file (stb_truetype); defined in TrueTypeFont.cpp
+
 private:
     struct Glyph {
         float u0 = 0, v0 = 0, u1 = 0, v1 = 0;
         int xoff = 0, yoff = 0, w = 0, h = 0, advance = 0;
+        bool baked = false;
+        int page = -1;  // -1: the main atlas; else a fallback page
     };
     void drawOnce(SDL_Renderer* r, std::string_view text, float x, float y, float size, unsigned argb) const;
+    // The glyph for a codepoint, or nullptr when no face has it (rasterised on first use if it is not baked).
+    const Glyph* glyph(uint32_t cp) const;
+    const Glyph* rasterise(uint32_t cp) const;
 
+    SDL_Renderer* renderer_ = nullptr;
+    std::shared_ptr<Face> face_;  // the main face, kept for characters outside the baked set
+    bool bold_ = false;
+    mutable std::unordered_map<uint32_t, Glyph> dynamic_;  // rasterised on demand (fallback faces, rare own glyphs)
+    mutable std::vector<SDL_Texture*> pages_;
+    mutable int penX_ = 1, penY_ = 1, rowH_ = 0;
+    mutable unsigned cacheGen_ = 0;
     SDL_Texture* texture_ = nullptr;
     int atlasW_ = 0, atlasH_ = 0, atlasPx_ = 40;
     float emToHeight_ = 1.33f, scale_ = 1, ascent_ = 0, descent_ = 0, lineGap_ = 0;
-    std::array<Glyph, 128> glyphs_{};
+    // Baked: ASCII 32-126, Latin-1 (U+00A0-00FF) and Latin Extended-A (U+0100-017F) by index, so names with
+    // accents (Café, Señor, Über) and the (c) / (tm) signs draw; plus a few typographic marks in extra_.
+    static constexpr uint32_t kDirect = 0x180;
+    std::array<Glyph, kDirect> glyphs_{};
+    std::unordered_map<uint32_t, Glyph> extra_;
 };
 
 }  // namespace mvr

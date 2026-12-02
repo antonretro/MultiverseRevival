@@ -144,8 +144,8 @@ int main() {
         s.open(i, i.windows, true);
         check(s.update(press(&UiInput::cancel)) == UpdateScreen::Action::Back, "cancel goes back");
         s.open(i, i.page, false);  // the Wii U: no browser
-        check(s.menu().items.size() == 2 && s.menu().items[0].label == "Back", "no browser: Back and Turn off only");
-        check(s.update(press(&UiInput::confirm)) == UpdateScreen::Action::Back, "Back");
+        check(s.menu().items.size() == 2 && s.menu().items[0].label == "Later", "no browser: Later and Turn off only (leaving is the shared Back)");
+        check(s.update(press(&UiInput::confirm)) == UpdateScreen::Action::Back, "Later closes it");
         s.open(i, "", true);  // no link at all behaves like no browser
         check(s.menu().items.size() == 2, "no link: no open button");
     }

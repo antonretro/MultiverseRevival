@@ -1496,8 +1496,10 @@ but no class or constant; those are marked as such.
 - Evidence: not found
 - Fourth pass: Inline handler (no class): demo event factory FUN_004cdfc0 (_global.c l.149560). [I] On/Off Button.
 
-### 6063 Pixel Art Wall · levels 2 · todo
-- Class [I]: `PixelArt` (2019 yes, 78 yes, demo base / unnamed)
+### 6063 Pixel Art Wall · levels 2 · partial
+- Class [C]: `PixelArtWall` (Demo 2.1 only): event factory FUN_004cdfc0 case 0x17af (0x18c bytes, EventObjectBase), destructor @00500cc0;
+  not in the 2019 / v7.8 factories. The `PixelArt` lines below were an [I] match and are contradicted by that.
+- Old [I] guess: `PixelArt` (2019 yes, 78 yes, demo base / unnamed)
 - Factory: Event factory `004a0e30` (2019); ctor 2019 005468d0, 78 0044a200; vftable 2019 007b4f40
 - Virtual slots 2019 (first 6, unnamed vfunction): 00546a40, 00546a80, 00547290, 005474a0, 00547660, 00547820
 - Editor/property strings: ['Behavior', 'Design', 'FlipH', 'FlipV', 'IsFront', 'Opacity', 'PixelArtID', 'Scale']
@@ -2045,23 +2047,41 @@ Same format as the object entries. Each line gives the decomp location of the st
 - Card effect class: `EffectAbilityFlagCard` in 7.8 (Mario78 `classes.tsv` l.118, decomp `EffectAbilityFlagCard.c`) and 2019 (classes.tsv l.240). [C] It is an effect object, not a gameplay pickup. Bodies: vfunction8 @00442ab0 loads the sprite `L"AbilityFlag"` via FUN_0053dd90; vfunction10 @00442ae0 sets the flag index from a parameter block; vfunction48 @00442b60 draws the card through FUN_00539460 with effect id 0x271e (10014); vfunction38 @00442b10 removes it when its offset 0xc0 reaches 0x140. [C] Constants: the effect id 0x271e and the 0x140 threshold; other values not extracted.
 - Stage key: `L"AbilityFlag"` is a stage setting. 7.8 `Stage.c` l.357 (settings table, next to `AutoScroll` and `PlayableCharacters`), l.476 (read/write path), l.1767 (absent key: default 1 when `NaEncryptedString` lookup fails). [C] Stage field offset +0x250 range (not decoded).
 - Demo 2.1: stage loader `L"AbilityFlag"` at `_global.c` l.276980 (stage struct offset 0x22c), l.301838 (else branch with PlayableCharacters and Tags). [C] Profile default: `L"defaultAbilityFlag"` at l.244880 (config offset 0x54). [C] Legacy key `L"AbilityFlagLegacy"` at l.141920 (demo `_global.c`). [C]
-- Abilities gated by the flag: the decomp uses `L"GroundPound"` in the 7.8 player-state switch (`_global.c` l.317859-317862, case 0xf/0x10, FUN_00534c30 and FUN_00535160 check the state). [I] `L"WallSlide"`, `L"WallJump"` as above. Bit-to-ability table: not decoded in this pass, so the full list (spin, run, double jump) is not confirmed. [not found]
+- Abilities gated by the flag: the decomp uses `L"GroundPound"` in the 7.8 player-state switch (`_global.c` l.317859-317862, case 0xf/0x10, FUN_00534c30 and FUN_00535160 check the state). [I] `L"WallSlide"`, `L"WallJump"` as above. Bit-to-ability table: decoded below (Beta 5).
 - UI: no separate ability-card menu string was found beyond the stage setting. Sprite: `AbilityFlag` only (sheet name not decoded).
 - Granting: no code path from a level pickup to a profile unlock was found; the flag appears to be a per-stage setting (editor/level file), not a collected card. [I]
-- Ability checks (decoded): 7.8 `_global.c` calls `FUN_00534c30` (returns the start of an ability's range in the stage table, `FUN_00514030` gives start and count) and `FUN_00535160` (returns true when the given index is inside that range). [C] Each caller passes an action name: `Jump`, `JumpDown`, `Walk`, `WallSlide`, `GroundPound`, `ThrowFire`, `RaccoonAttack`, `RaccoonCrouchFloat`, `Statue`, `ToGiant`, `LookUp`, `Idle`, `Head`. [C] (`_global.c` near the 7.8 player-state code, around l.317859 and l.318950.) No separate spin-jump, run or double-jump action name was found in 7.8. [not found]
+- Correction (Beta 5): `FUN_00534c30` / `FUN_00535160` take animation names (`Jump`, `WallSlide`, `GroundPound`, `Idle`, ...) and look up a sprite's named-animation frame range; they are not ability checks. [I] The real check is `FUN_00505250(bit)` / `FUN_0055fd60(bit)` on the stage's AbilityFlag (+0x234), see the bit table below. [C]
 - Editor default: `defaultAbilityFlag` (7.8 `MapEditorConfig.c` l.77); `MapEditor.DefaultAbilityFlag` (2019 `GameConfig.c` l.322). [C]
 - Pause screen: `GameStatePause.c` l.38 draws the `AbilityFlag` sprite (FUN_0053dd90), so the flag is shown to the player. [C]
 - `L"WallJump"` and `L"WallSlide"` are also in 2019 `_global.c` l.133551-133554 (in FUN_004cfd80, a state table). [C]
 - Placeable cards: none. The palette has no ability-card object; the only card code is the effect class. [C]
 
-#### Proposed design for Beta 5 (for a code session)
-- Abilities a creator can toggle, from the action names above: Jump, Walk (run speed), WallSlide and WallJump, GroundPound, ThrowFire, the Raccoon tail attack and float, Statue, ToGiant, LookUp. Spin jump and double jump are not in the original decomp; add them only as new features. [I]
-- Storage: a stage key `AbilityFlag` (per level, one entry per ability: on or off). Default from `defaultAbilityFlag`. Per player: not in the original; if wanted, add one table per `PlayableCharacters` entry. [I]
-- Editor: level settings only, as checkboxes or a list, one row per ability, plus a "Allow all" toggle (`AllowAll` is a UIEdit key in 2019, but its meaning as an ability toggle is not confirmed). Placeable cards are a new object if Anthony wants them in the level; the original does not have them. [I]
-- Runtime: the player checks each ability through the same index-range lookup as the original (action name to allowed). Show the enabled set on the pause screen using the `AbilityFlag` sprite. [I]
-- Size: medium; the key read/write, the checks, the editor rows and the pause display are each small. [I]
+#### Bit table (decoded, Beta 5 build)
+Source [C]: v7.8-2023 MarioMapEditor.exe dialog resource 331 "Select ability flags": checkbox control 0x3f4.. bound to its bit at 0x488af4.. (`push bit; push id`), each under an icon (bitmaps 334-337, 344-348, 358, 359, 381, 385) whose tooltip is set at 0x488d53..; Demo 2.1 MarioMapEditor adds 0x2000 (control 0x40c). Card art: `AbilityFlag.sprite` NamedAnimations (8-frame spin, Delay 8). Name per bit [I] (animation name matches the tooltip one for one; icon pictures match too).
 
-- Job size (for building): medium. Needs the stage key read/write (both builds have it), the bit table decoded from FUN_00534c30 / FUN_00535160, the ability checks in the player (ground pound, wall slide, wall jump), an editor field, and the card effect. Estimate: 2 to 3 focused sessions. The card effect itself is small (one class, 7 functions).
+| Bit | Card anim | Editor tooltip | Checked in v7.8 | In the remake |
+|---|---|---|---|---|
+| 0x1 | CarryObject | You can grab Objects (or Shells) | intro card list FUN_005e4b40 | not yet (no carrying) |
+| 0x2 | SpinJump | You can spin jump by pressing UP + JUMP | FUN_00672d60 | not yet |
+| 0x4 | AutoAccel | Mario runs faster without pressing the accelerator button | CO vfunction61/90/60: run = button 5 \|\| bit | yes [C] |
+| 0x8 | AutoWalk | Auto Run | Player::vfunction5 @00548740: forward pressed, back released | yes (forward = right [I]) |
+| 0x10 | HighJumpOutOfWater | When Mario comes out of the water, you can jump higher | CO vfunction71 @00686e00, FUN_0067f790: vy -= 3.0 with, 1.0 without, cap -4.0 | yes (with = Demo 2.1's 4.5 / -5.5, without = v7.8's 1.0 / -4.0) |
+| 0x20 | ItemBox | You can keep one item and use it whenever you want | FUN_0054a9a0 (HUD reserve box) | not yet |
+| 0x40 | WallJump | Wall Jump & Wall Slide | FUN_0068e9e0 / FUN_0068e8e0 (+ MarioSpriteVersion > 1) | yes [C] (slide/kick numbers ours) |
+| 0x80 | GetItemByShell | You can get items by kicking shell | ItemObjectBase vfunction223 | not yet |
+| 0x100 | NoJump | No Jump Mode | Player::vfunction5: buttons 4 and 8 read 0 | yes |
+| 0x200 | GroundPound | Ground pound by pressing DOWN in the air | FUN_00672b10 | not yet |
+| 0x400 | AirSpin | mid-air Spin by pressing JUMP in the air | FUN_00672350 | not yet |
+| 0x800 | NoAccel | You can't run even if you press the Run button | CO vfunction61/90/60 (after AutoAccel: wins) | yes [C] |
+| 0x1000 | HealthPoint | Use Health Point mode | FUN_0054a500 etc. | yes (HealthPoint.h) |
+| 0x2000 | SuperJump | Use super jump by holding crouch | Demo 2.1 editor only | not yet |
+
+- Test: `FUN_00505250(bit)` (stage +0x234 & bit, or'd with a profile mask +0x8c in one mode) and `FUN_0055fd60(bit)` (`(f & bit) == bit`). 0 = pause text "It's classic SMB1 mode!". [C]
+- Editor presets [C]: SMB1 Classic 0, SMB3 0x11, SMW 0xb3, NSMB 0x6f1, Mario Run 0x4e8, SFMB 0x2b3. Config example "eg. 1747" (0x6d3).
+- Wall jump also needs ThemeSettings `MarioSpriteVersion` > 1 (vfunc+0x4d4 = theme +0x90; "Mario sprite version ... Default is v3"). [C]
+- Stage intro cards [C]: GameStateStageIntro::vfunction4 -> FUN_005e6c30 on intro tick 0x18 spawns effect 0x13b3 (EffectAbilityFlagCard) per set bit i (card i): row centred, 40 px apart, feet at H - 24; each waits |W/2 - x| / 20 ticks, fades in over 16, dies at 0x140. FUN_005e4b40 (another list with bits 1, 2, 0x200, 0x400 and timings 50/60) was not decoded.
+- Missing key: the original's default not traced; remake uses 1747 minus 0x40 outside its wall-jump styles [guess]. A sub-stage without the key uses the main stage's [I].
+- Remake: `engine/assets/AbilityFlag.h`, `game/states/LevelViewerAbilities.cpp`, `StageIntroCard` (cards), editor stage settings rows, `tests/ability_flags_test.cpp`.
 
 ### Not found
 - `L"PoisonWater"`, `Hitbox`, `Riding`, `SubStage`: no string literal in any build; the matching behaviour (poison water is MapObjectPoisonWater, the riding is in the vehicle classes) is covered in the object entries.
@@ -2090,7 +2110,7 @@ Checked against level data (every .map/.sfmb_map under data/ and recovery/data) 
 | id | name | behaviour | evidence |
 |---|---|---|---|
 | 6044 | Animated Pixel Art | [C] class `PixelArtAnimation` (Mario78 decomp); behaviour per frame [unknown] | level data: 948 instances in v5.22 + v7.8 copies |
-| 6063 | Pixel Art Wall | [unknown] no class found; game draws placeholder | palette icon 200 (`PaletteData.cpp:147`); 0 instances |
+| 6063 | Pixel Art Wall | [C] Demo 2.1 class `PixelArtWall` (factory case 0x17af); methods not exported | palette icon 200 (`PaletteData.cpp:147`); tiles Width x Height, solid; 0 instances |
 | 6059 | Magnet | [unknown] no class in 2019 or Mario78; demo only: holds objects, state `HeldByMagnet` [I] | palette icon 194 (`PaletteData.cpp:148`); 0 instances |
 | 6065 | Crate | [unknown] no class; demo strings `Crate` / `CrateSprite` in `FUN_0041c180` [I] | palette icon 203 (`PaletteData.cpp:149`); 0 instances |
 | 6053 | Camera Boundary | [unknown] Revival-only; decomp behaviour belongs to 1011 Camera Stop (below) | palette icon 162 (`PaletteData.cpp:175`); 0 instances |
@@ -2107,7 +2127,7 @@ Checked against level data (every .map/.sfmb_map under data/ and recovery/data) 
 - `vfunction4` (`@005f35d0`): if both fields are not -1, writes the camera limit on the level object: `+0xec = field_0x10 * 16` and `+0xf0 = field_0x14 * 16 + 16`. `vfunction5` (`@005f3630`) does the same without the -1 check. Behaviour [C].
 - `vfunction9` (`@005f3670`, editor draw): sprite frame 0x2E (46) via the "Design" resource. Sounds: none.
 
-**6063, 6059, 6065**: no decomp class. The game draws a placeholder frame (`game/states/LevelViewerBatch3.cpp:52-53`, `game/objects/GizmosBatch4.h:117`). Keys, frames and sounds are [unknown] until a level or decomp source is found.
+**6063** has a Demo 2.1 class (PixelArtWall, factory case 0x17af) but no exported methods; **6059, 6065**: no decomp class. The game draws a placeholder frame (`game/states/LevelViewerBatch3.cpp:52-53`, `game/objects/GizmosBatch4.h:117`). Keys, frames and sounds are [unknown] until a level or decomp source is found.
 
 **6053 Camera Boundary**: not in any level file, so the JSON keys are [unknown]. Use the 1011 Camera Stop notes above only as a starting point. The editor and the play-mode skip (`LevelViewerBatch3.cpp:878-881`) hide it during play.
 

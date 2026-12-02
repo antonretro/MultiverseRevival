@@ -13,8 +13,8 @@ to the account; no level needs migrating.
 
 | Method and path | Body / query | Success | Errors |
 |---|---|---|---|
-| `POST /api/levels` | `{code, proof, description?, thumbnail?, creator_icon?, creator_bg?}` | `201 {id, code, edit_key, title, version:1, status}` | 400 invalid (message says why), 403 banned, 409 duplicate, 413, 429 |
-| `POST /api/levels/<id>/update` | `{code, proof, edit_key, description?, thumbnail?, creator_icon?, creator_bg?}` | `200 {id, code, title, version, status}` | 400, 403 wrong key / under review / gone, 409 nothing changed or duplicate of another level, 429 |
+| `POST /api/levels` | `{code, proof, description?, thumbnail?, creator_icon?, creator_bg?, player_name?}` | `201 {id, code, edit_key, title, version:1, status}` | 400 invalid (message says why), 403 banned, 409 duplicate, 413, 429 |
+| `POST /api/levels/<id>/update` | `{code, proof, edit_key, description?, thumbnail?, creator_icon?, creator_bg?, player_name?}` | `200 {id, code, title, version, status}` | 400, 403 wrong key / under review / gone, 409 nothing changed or duplicate of another level, 429 |
 | `GET /api/levels` | `q`, `style` (exact game style), `sort` = `new`\|`updated`\|`likes`\|`popular` (likes, then plays)\|`downloads`, `limit` 1-100 (50), `offset`, `list` = `browse` (default) \| `new` | `{levels:[meta]}` | 400 |
 | `GET /api/levels/by-code/<code>` | code in any case, with or without dashes or spaces | meta | 404 `Level not available.`, 429 |
 | `GET /api/levels/<id>` | | meta | 404 `Level not available.` |
@@ -37,11 +37,12 @@ dashes, spaces and tabs. **Brute-force guard:** 60 lookups/min per IP, and after
 lookup (right or wrong) until it cools down. 31^9 is about 2.6e13 codes.
 
 ## Moderation states
-`pending` (new, waiting) -> `approved` (public). `hidden` (moderator) and `auto_hidden` (reports) and `removed` answer
+New levels are `approved` (public) at once by default (Beta 5, Anthony): the clear proof, the text / name filter, report auto-hide
+and `admin.py` protect the list. With `run.py --moderate` they start `pending` (new, waiting) -> `approved` (public). `hidden` (moderator) and `auto_hidden` (reports) and `removed` answer
 `Level not available.` everywhere and the owner cannot update them.
 - **Browse list** (default) shows only `approved`. **Quiet list** (`?list=new`) shows `approved` + `pending`. A `pending` level opens by code.
-- Start the server with `--auto-approve` to skip the waiting step. An **update** puts an approved level back to `pending` (stops
-  approve-then-swap; `Settings.update_needs_review`), but the code keeps working.
+- With `--moderate`, an **update** puts an approved level back to `pending` (stops approve-then-swap;
+  `Settings.update_needs_review`), but the code keeps working. Without it (the default) updates stay public.
 - **Auto-hide:** a level becomes `auto_hidden` when `--hide-after` (default 4) different IPs reported it, or `--impossible-after`
   (default 3) different IPs reported it as `impossible`. One report per IP per level (a repeat replaces it). `admin.py approve` after a
   review clears its reports.

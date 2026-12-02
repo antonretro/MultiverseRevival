@@ -1,0 +1,97 @@
+#pragma once
+#include <optional>
+#include <nlohmann/json.hpp>
+
+// The stage key "AbilityFlag": one int, one bit per ability card (Beta 5 "ability cards").
+//
+// Evidence (docs/object_index.md, Systems -> "Ability cards / ability flags"):
+//  - Bit table [C]: MarioMapEditor "Select ability flags" dialog (v7.8-2023 resource 331; Demo 2.1 the same plus
+//    0x2000). Checkbox control 0x3f4.. is tied to its bit at 0x488af4.. (push bit, push id), and each checkbox sits
+//    under an icon whose tooltip text is set at 0x488d53.. (the dialog layout pairs them by position).
+//  - Card art [C]: Resources/Sprite/AbilityFlag.sprite NamedAnimations (one 8-frame spinning card per ability, names
+//    below). Name per bit [I]: the animation names match the tooltips one for one.
+//  - Stored on the stage at +0x234 (v7.8) and tested by FUN_00505250(bit) / FUN_0055fd60(bit) (v7.8 Mario.exe). [C]
+//  - A set bit turns the ability ON, except NoJump / NoAccel which turn something OFF. 0 = "It's classic SMB1 mode!"
+//    (the pause text when no bit is set, v7.8 FUN_005c8e90). [C]
+namespace mvr::ability {
+
+enum Bit : int {
+    CarryObject = 0x1,          // "You can grab Objects (or Shells)"
+    SpinJump = 0x2,             // "You can spin jump by pressing UP + JUMP button"
+    AutoAccel = 0x4,            // "Mario runs faster without pressing the accelerator button"
+    AutoWalk = 0x8,             // "Auto Run" (card art: AUTORUN)
+    HighJumpOutOfWater = 0x10,  // "When Mario comes out of the water, you can jump higher"
+    ItemBox = 0x20,             // "You can keep one item and use it whenever you want"
+    WallJump = 0x40,            // "Wall Jump & Wall Slide"
+    GetItemByShell = 0x80,      // "You can get items by kicking shell"
+    NoJump = 0x100,             // "No Jump Mode"
+    GroundPound = 0x200,        // "You can perform Ground pound skill by pressing DOWN in the air"
+    AirSpin = 0x400,            // "You can perform mid-air Spin by pressing JUMP button in the air"
+    NoAccel = 0x800,            // "You can't run even if you press the Run button"
+    HealthPoint = 0x1000,       // "Use Health Point mode"
+    SuperJump = 0x2000,         // "Use super jump by holding crouch" (Demo 2.1 editor only, not in v7.8) [C]
+};
+
+struct Info {
+    int bit;
+    const char* anim;   // NamedAnimation in AbilityFlag.sprite [C]
+    const char* label;  // editor row (ours, short)
+    const char* tip;    // the original editor's tooltip [C]
+    bool inRevival;     // the move itself exists in Multiverse Revival, so the bit changes play
+};
+
+// Bit order = the pause screen's icon order and the stage-intro card order (v7.8 FUN_005c8e90 / FUN_005e6f?? state
+// 0x18: bit i -> index i). [C]
+inline constexpr Info kAll[] = {
+    {CarryObject, "CarryObject", "Carry objects", "You can grab Objects (or Shells)", true},  // shells (LevelViewerAbilities.cpp)
+    {SpinJump, "SpinJump", "Spin jump", "You can spin jump by pressing UP + JUMP button", true},  // LevelViewer tick (jump start)
+    {AutoAccel, "AutoAccel", "Always run", "Mario runs faster without pressing the accelerator button", true},
+    {AutoWalk, "AutoWalk", "Auto run", "Auto Run", true},
+    {HighJumpOutOfWater, "HighJumpOutOfWater", "High jump out of water",
+     "When Mario comes out of the water, you can jump higher", true},
+    {ItemBox, "ItemBox", "Item box", "You can keep one item and use it whenever you want", true},  // LevelViewerAbilities.cpp
+    {WallJump, "WallJump", "Wall jump & slide", "Wall Jump & Wall Slide", true},
+    {GetItemByShell, "GetItemByShell", "Items from shells", "You can get items by kicking shell", true},  // LevelViewer::updateItems
+    {NoJump, "NoJump", "No jump", "No Jump Mode", true},
+    {GroundPound, "GroundPound", "Ground pound", "You can perform Ground pound skill by pressing DOWN in the air", true},  // LevelViewerAbilities.cpp
+    {AirSpin, "AirSpin", "Air spin", "You can perform mid-air Spin by pressing JUMP button in the air", true},  // LevelViewer tick
+    {NoAccel, "NoAccel", "No run", "You can't run even if you press the Run button", true},
+    {HealthPoint, "HealthPoint", "Health points", "Use Health Point mode", true},
+    {SuperJump, "SuperJump", "Super jump", "Use super jump by holding crouch", true},  // LevelViewer tick (jump start)
+};
+inline constexpr int kCount = static_cast<int>(sizeof kAll / sizeof kAll[0]);
+
+inline bool has(int flags, int bit) { return (flags & bit) == bit; }  // FUN_0055fd60: (f & bit) == bit [C]
+
+// The original editor's presets ("Presets" combo, v7.8 MarioMapEditor 0x488fd5..0x48905d). [C]
+inline constexpr int kPresetSMB1Classic = 0x0;
+inline constexpr int kPresetSMB3 = 0x11;
+inline constexpr int kPresetSMW = 0xb3;
+inline constexpr int kPresetNSMB = 0x6f1;
+inline constexpr int kPresetMarioRun = 0x4e8;
+inline constexpr int kPresetSFMB = 0x2b3;
+
+// A stage without the key. The original's value for a missing key was not traced, so (ours): the original editor's
+// own example of a default, 1747 = 0x6d3 ("Write combined value of AbilityFlag. eg. 1747" [C]), with the wall
+// jump bit following our style rule (NSMB family + Odyssey, LevelViewer) so stages that never had the key play as
+// they did before ability cards. [guess]
+inline int defaultFlags(bool styleWallJump) { return styleWallJump ? 0x6d3 : (0x6d3 & ~WallJump); }
+
+// The stage's "AbilityFlag" if it has one: an integer (a float or a numeric string from an old file is read as one).
+inline std::optional<int> read(const nlohmann::json& stage) {
+    if (!stage.is_object()) return std::nullopt;
+    auto it = stage.find("AbilityFlag");
+    if (it == stage.end()) return std::nullopt;
+    if (it->is_number_integer()) return it->get<int>();
+    if (it->is_number()) return static_cast<int>(it->get<double>());
+    if (it->is_string()) {
+        try { return std::stoi(it->get<std::string>(), nullptr, 0); } catch (...) { return std::nullopt; }
+    }
+    return std::nullopt;
+}
+
+inline int effective(const nlohmann::json& stage, bool styleWallJump) {
+    return read(stage).value_or(defaultFlags(styleWallJump));
+}
+
+}  // namespace mvr::ability

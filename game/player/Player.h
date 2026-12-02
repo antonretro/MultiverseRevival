@@ -9,6 +9,7 @@ namespace mvr {
 
 struct PlayerInput {
     bool left = false, right = false, up = false, run = false, jump = false, down = false;
+    bool item = false;  // button 6: release the item box's item (card ItemBox 0x20); the physics never reads it
 };
 
 // Small Mario: walking, running, skidding, jumping and swimming with the Demo 2.1 rules and constants, and
@@ -22,8 +23,13 @@ public:
     PhysicsMode physicsMode() const { return mode_; }
     void setProperties(const PhysicalProperties& p) { props_ = p; }
     const PhysicalProperties& properties() const { return props_; }
-    // Wall slide + wall jump: ours, not in any original build (the Demo only has unused-looking WallSlide 0x12 / WallJump 0x13
-    // state names; no rules or style list found). Styles: NSMB family + Odyssey. Option: GameConfig "WallJump".
+    // Wall slide + wall jump: in the original it is ability card 0x40 (stage "AbilityFlag", v7.8 FUN_0068e9e0 checks the
+    // bit) [C]; the slide / kick numbers here are still ours (not read from v7.8). LevelViewer::applyAbilities turns it
+    // on from the bit (default for stages without the key: NSMB family + Odyssey). Option: GameConfig "WallJump".
+    // Ability card HighJumpOutOfWater (stage AbilityFlag bit 0x10): the strong jump out of the water. Off = the
+    // small v7.8 boost (WaterRules::exitBoostLow). See engine/assets/AbilityFlag.h.
+    void setHighWaterJump(bool on) { highWaterJump_ = on; }
+    bool highWaterJump() const { return highWaterJump_; }
     void setWallJump(bool on) { wallJump_ = on; }
     bool wallSliding() const { return wallSliding_; }
     static constexpr float kWallSlideSpeed = 1.25f, kWallKickSpeed = 2.0f;
@@ -52,6 +58,10 @@ public:
     static constexpr int kSpinTicks = 45;
     static constexpr float kSpinRiseSpeed = -1.5f;
     bool spinning() const { return spinTicks_ > 0; }
+    // Spin jump (card SpinJump 0x2, state 0x1b; LevelViewerAbilities.cpp): while set, air control caps at
+    // MaxSpeedOnAirSpinJump instead of MaxSpeedOnAirNormalJump (FUN_005fe470 reads another field in 0x1b [C]; which one [I]).
+    void setSpinJump(bool on) { spinJump_ = on; }
+    bool spinJump() const { return spinJump_; }
     //   Weird (2026 / 2103): lanky high-jump form. Ground and cloud jumps start at jumpSpeed x 1.25 and airborne
     //         gravity is x 0.78 ("floaty"). Both numbers are [guess]: the original's Weird jump was not decoded (the
     //         WeirdMushroom class only holds the item's frame and sound; ControllableObject's jump table is unread).
@@ -83,6 +93,8 @@ public:
     // Moving platforms (game/objects/Lift.h): carried by it / standing on a deck whose top is feetY. Status: inferred.
     void shift(float dx, float dy) { x_ += dx; y_ += dy; }
     void standOn(float feetY) { y_ = feetY; vy_ = 0; onGround_ = true; }
+    // The head hit the underside of a solid object that is not a tile (a frozen enemy): stop rising there.
+    void bumpHead(float bottomY) { y_ = bottomY + height(); if (vy_ < 0) vy_ = 0; holdTicks_ = 0; }
     void tick(const PlayerInput& in, const SolidFn& isSolid, float stageGravity);
 
     float x() const { return x_; }
@@ -96,6 +108,12 @@ public:
     bool slippery() const { return slippery_; }
     static constexpr float kIceGrip = 0.2f;  // x0.2 surface friction on tile 0x78 (Player.cpp walk note) [C]
     int facing() const { return facing_; }
+    void setFacing(int dir) { if (dir != 0) facing_ = dir > 0 ? 1 : -1; }  // vine grab turns him toward the vine
+    // Run meter (P-meter), Demo 2.1 ControllableObject +0x13c [C]: +3 a tick in the walk state while run pushes him over
+    // the run cap, -1 every tick, capped at 80. 70+ lets a flying form take off (LevelViewerPowerUps.cpp).
+    static constexpr int kPMeterMax = 80, kPMeterFly = 70;
+    int pMeter() const { return pMeter_; }
+    void setPMeter(int m) { pMeter_ = std::max(0, m); }
     bool skidding() const { return skidding_; }
     bool inWater() const { return inWater_; }
     bool swimming() const { return swimming_; }
@@ -114,12 +132,30 @@ public:
     // A worn costume / roadmap Wario or Yoshi (Anthony, final): the box depends on the costume sheet. `stand` is its measured
     // standing height (costume::boxFor, 16..32, replaces the style's big height while big) and `crouch` its measured duck
     // height (at most 16); 0 clears them. Normal Mario never uses these.
-    void setCostume(float stand, float crouch) { costumeStand_ = stand; costumeCrouch_ = crouch; curH_ = standHeight(); }
+    // `width` is its measured body width (8..16); the box stays centred on his feet. 0 = the standard 12.
+    void setCostume(float stand, float crouch, float width = 0) {
+        costumeStand_ = stand; costumeCrouch_ = crouch;
+        const float hw = width > 0 ? width * 0.5f : kHalfWidth;
+        if (hw > halfW_) widenedBy_ = hw - halfW_;  // a wider box may now sit inside a wall: tick() pushes him out first
+        halfW_ = hw;
+        curH_ = standHeight();
+    }
+    // Riding a Yoshi: the moving body is Yoshi + rider, 12 x 28 (24 crouched) for every form (Demo FUN_0050bbd0 [C]).
+    // Set every tick after setCostume; 0 clears it.
+    void setRide(float stand, float crouch, float width) {
+        rideStand_ = stand; rideCrouch_ = crouch;
+        if (stand > 0 && width > 0) halfW_ = width * 0.5f;
+        curH_ = crouching_ ? crouchHeight() : standHeight();
+    }
+    bool riding() const { return rideStand_ > 0; }
+    float halfWidth() const { return halfW_; }  // half the box width: 6 for Mario, the costume's own when worn
     // Crouching (Down on the ground; also forced while a ceiling leaves no room to stand). The Demo's duck box is 12 x 14
     // for every form: FUN_0061c7d0 (0x530) returns obj[0x3d] * 12.0 x obj[0x3e] * 14.0 on the duck frame (FUN_0061bbd0), before
     // the 10 / 7 frame test [C; constants c32814 / c32820 read from the exe]. Never above one tile (16).
     bool crouching() const { return crouching_; }
     static constexpr float kCrouchHeight = 14.0f;
+    // Crouch-slide friction a tick (Demo FUN_005d7be0: 0x3d4ccccd = 0.05, 0x3ccccccd = 0.025 on the other ground) [C].
+    static constexpr float kCrouchFriction = 0.05f, kCrouchFrictionSlippery = 0.025f;
     // Stand-up rule (Demo FUN_005e7940 -> FUN_00561b80, [C]): he leaves the duck once 13 px are free above the duck box.
     // The original then stands with the full box and may overlap the ceiling by up to 5 px; ours clamps the box to the
     // free room instead (collision-safe, "walks out, never stuck"; ours, [I]).
@@ -155,6 +191,8 @@ public:
 private:
     void walk(const PlayerInput& in, bool water);
     void skid();
+    // Crouch state on the ground (Demo FUN_005d7be0 [C]): Left / Right are not read; he only slows down.
+    void crouchSlide();
     void airControl(const PlayerInput& in, bool water);
     void swimControl(const PlayerInput& in);
     void stroke(const PlayerInput& in, bool onBottom);
@@ -183,14 +221,18 @@ private:
     bool frog_ = false, float_ = false, propeller_ = false, giant_ = false, extraJumped_ = false, weird_ = false;
     int extraJumps_ = 0, extraJumpsMax_ = 0, spinTicks_ = 0;
     float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, curH_ = kSmallHeight;
-    float costumeStand_ = 0, costumeCrouch_ = 0;
+    float costumeStand_ = 0, costumeCrouch_ = 0, halfW_ = kHalfWidth, widenedBy_ = 0;
+    float rideStand_ = 0, rideCrouch_ = 0;  // Yoshi rider body (setRide)
     bool crouching_ = false;
+    bool crouchByDown_ = false;  // the duck comes from holding Down (crouch state rules apply)
     float standHeight() const {
+        if (rideStand_ > 0) return rideStand_;
         const float s = giant_ ? 2.0f : 1.0f;
         return (big_ ? (costumeStand_ > 0 ? costumeStand_ : bigHeight_) : smallHeight_) * s;
     }
     float crouchHeight() const {
         // The Demo scales the whole box by the object's scale (+0xf8, FUN_005e91f0 / FUN_0061c7d0 [C]): Giant ducks to 28.
+        if (rideCrouch_ > 0) return rideCrouch_;
         const float base = costumeCrouch_ > 0 ? costumeCrouch_ : kCrouchHeight;
         return std::min(base, 16.0f) * (giant_ ? 2.0f : 1.0f);
     }
@@ -200,7 +242,10 @@ private:
     static constexpr int kMaxHeadTiles = 4;
     int headTiles_[kMaxHeadTiles] = {0, 0, 0, 0}, headCount_ = 0, headTy_ = 0;
     int facing_ = 1;
+    int pMeter_ = 0;
+    bool spinJump_ = false;
     bool wallJump_ = false, wallSliding_ = false;
+    bool highWaterJump_ = true;  // ability card HighJumpOutOfWater
     int wallLock_ = 0, wallLockDir_ = 0;  // ticks left / direction (-1 left, 1 right) steering is blocked after a kick
     int wallSide(const SolidFn& isSolid, const PlayerInput& in) const;
     int holdTicks_ = 0, airTicks_ = 0, swimTicks_ = 0;

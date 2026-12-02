@@ -4,12 +4,17 @@
 #include <SDL.h>
 #include <SDL_mixer.h>
 #include <algorithm>
+#include <cctype>
+#include <filesystem>
+#include <thread>
 #include <cstring>
+#include <cstdlib>
 
 #include "engine/audio/MidiSynth.h"
 #include "engine/audio/MusicLibrary.h"
 #include "engine/audio/NoteSynth.h"
 #include <atomic>
+#include <mutex>
 
 namespace mvr {
 
@@ -25,6 +30,9 @@ struct Audio::Music {
     int64_t pos = 0;
     bool loop = true, finished = false, paused = false;
     std::string path;
+    bool autoLoopPending = false;  // a loop found by a worker, still to be remembered in the sidecar (main thread)
+    LoopPoints autoLoop;
+    float autoLoopQuality = 0;
     // MIDI rendering
     std::atomic<int64_t> ready{INT64_MAX};
     std::vector<int16_t> seam;
@@ -45,8 +53,8 @@ struct Audio::Music {
 namespace {
 SDL_mutex* g_lock = nullptr;
 constexpr int kSeChannels = 16;    // inferred: the original's FMOD system is created for 32 channels in all
-#ifdef __3DS__
-constexpr size_t kMusicCache = 1;  // 3DS: a decoded track is ~10 MB even at 22 kHz; keep only the one playing
+#if defined(__3DS__) || defined(__WII__)
+constexpr size_t kMusicCache = 1;  // 3DS / Wii (~88 MB): a decoded track is ~10 MB even at 22 kHz; keep only the one playing
 constexpr int kRate = 22050;       // 3DS: half the PCM (tracks are decoded whole) and half the mixing work
 #else
 constexpr size_t kMusicCache = 4;  // star / hurry-up / jingles come back to the stage track without decoding again
@@ -79,6 +87,12 @@ bool Audio::init() {
     Mix_QuerySpec(&freq_, &fmt, &channels_);
     if (fmt != AUDIO_S16SYS) SDL_Log("Audio: device format 0x%x is not 16-bit; music may be silent", fmt);
     Mix_AllocateChannels(kSeChannels);
+    {  // SDL_mixer sets its decoder tables up on first use: decode a one-sample WAV here, on the main thread, so the
+       // background decodes (prepareFile / playBGMAsync) never race that first-use setup. (Mix_Init above loaded OGG / MP3.)
+        static const uint8_t kWav[] = {'R', 'I', 'F', 'F', 38, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 1, 0,
+                                       0x44, 0xAC, 0, 0, 0x88, 0x58, 1, 0, 2, 0, 16, 0, 'd', 'a', 't', 'a', 2, 0, 0, 0, 0, 0};
+        if (Mix_Chunk* warm = Mix_LoadWAV_RW(SDL_RWFromConstMem(kWav, sizeof kWav), 1)) Mix_FreeChunk(warm);
+    }
     g_lock = SDL_CreateMutex();
     Mix_HookMusic(&Audio::hook, this);
     open_ = true;
@@ -91,6 +105,8 @@ void Audio::shutdown() {
     Mix_HookMusic(nullptr, nullptr);
     Mix_HaltChannel(-1);
     music_.reset();
+    for (Task& t : tasks_) if (t.thread.joinable()) t.thread.join();
+    tasks_.clear();
     musicCache_.clear();
     for (auto& [n, c] : chunks_) if (c) Mix_FreeChunk(c);
     chunks_.clear();
@@ -151,13 +167,55 @@ void Audio::playSE(const std::string& name) {
 }
 
 // Music-block notes: rendered once (mono), then expanded to the device format. Not cut off by the same note again.
+// A one-note Standard MIDI File: program change, note on, note off after lengthMs (120 bpm, 480 ticks per quarter).
+static std::vector<uint8_t> oneNoteMidi(int program, int note, int lengthMs, int velocity) {
+    std::vector<uint8_t> trk;
+    auto vlq = [&](uint32_t v) {
+        uint8_t b[5]; int n = 0;
+        b[n++] = v & 0x7f;
+        while (v >>= 7) b[n++] = 0x80 | (v & 0x7f);
+        while (n) trk.push_back(b[--n]);
+    };
+    vlq(0); trk.insert(trk.end(), {0xC0, static_cast<uint8_t>(program & 127)});
+    vlq(0); trk.insert(trk.end(), {0x90, static_cast<uint8_t>(note & 127), static_cast<uint8_t>(std::clamp(velocity, 1, 127))});
+    vlq(static_cast<uint32_t>(std::max(1, lengthMs) * 480 / 500)); trk.insert(trk.end(), {0x80, static_cast<uint8_t>(note & 127), 0});
+    vlq(0); trk.insert(trk.end(), {0xFF, 0x2F, 0x00});
+    std::vector<uint8_t> m = {'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xE0, 'M', 'T', 'r', 'k'};
+    const uint32_t len = static_cast<uint32_t>(trk.size());
+    m.insert(m.end(), {static_cast<uint8_t>(len >> 24), static_cast<uint8_t>(len >> 16), static_cast<uint8_t>(len >> 8), static_cast<uint8_t>(len)});
+    m.insert(m.end(), trk.begin(), trk.end());
+    return m;
+}
+
+// Music / Marimba Block notes (game/objects/NoteBlock.h): the original sends them to a BASS MIDI stream played through the
+// SoundFont (FUN_0060be00, Resources/Soundfont) [C]; ours renders the note through the style's SoundFont (soundFontFor), so
+// each style sounds like its own music, and falls back to NoteSynth when no SoundFont loads [O].
+std::vector<int16_t> Audio::notePcm(int program, int note, int lengthMs, int velocity, bool* soundFont) const {
+    const int rate = freq_ > 0 ? freq_ : 44100;
+    if (soundFont) *soundFont = false;
+    if (auto sf = musiclib::loadSoundFont(soundFontFor(""))) {
+        const MidiRender r = renderMidi(oneNoteMidi(program, note, lengthMs, velocity), sf, rate, 5);
+        if (r.frames > 0) {
+            std::vector<int16_t> mono(static_cast<size_t>(r.frames));
+            for (int64_t i = 0; i < r.frames; ++i)
+                mono[static_cast<size_t>(i)] = static_cast<int16_t>((static_cast<int>(r.pcm[2 * i]) + r.pcm[2 * i + 1]) / 2);
+            size_t end = mono.size();  // trim the silent part of the release tail
+            while (end > 0 && std::abs(mono[end - 1]) < 8) --end;
+            mono.resize(std::max<size_t>(end, 1));
+            if (soundFont) *soundFont = true;
+            return mono;
+        }
+    }
+    return renderNote(program, note, lengthMs, velocity, rate);
+}
+
 void Audio::playNote(int program, int note, int lengthMs, int velocity) {
     if (!open_ || volumeSE_ == 0) return;
-    const uint64_t key = (static_cast<uint64_t>(program & 127) << 40) | (static_cast<uint64_t>(note & 127) << 32) |
-                         (static_cast<uint64_t>(lengthMs & 0xFFFF) << 16) | static_cast<uint64_t>(velocity & 127);
+    const std::string key = soundFontFor("") + "|" + std::to_string(program & 127) + "|" + std::to_string(note & 127) + "|" +
+                            std::to_string(lengthMs) + "|" + std::to_string(velocity & 127);
     Mix_Chunk*& c = notes_[key];
     if (!c) {
-        const std::vector<int16_t> mono = renderNote(program, note, lengthMs, velocity, freq_);
+        const std::vector<int16_t> mono = notePcm(program, note, lengthMs, velocity);
         const int ch = std::max(1, channels_);
         c = static_cast<Mix_Chunk*>(SDL_calloc(1, sizeof(Mix_Chunk)));
         if (!c) return;
@@ -184,32 +242,53 @@ std::shared_ptr<Audio::Music> Audio::loadMusic(const std::string& name) {
     const bool isPath = name.find_first_of("/\\") != std::string::npos;
     const std::string path = isPath ? name : lib_.findMusic(name, bgmDirs_);
     if (path.empty()) { SDL_Log("Audio: no BGM \"%s\"", name.c_str()); return nullptr; }
-    std::vector<uint8_t> bytes;
-    if (!vfs::read(path, bytes)) { SDL_Log("Audio: cannot read %s", path.c_str()); return nullptr; }
-    std::shared_ptr<Music> m;
-    if (isMidi(bytes)) {
-        m = loadMidi(path, bytes);
-        if (!m) return nullptr;
-    } else {
-        SDL_RWops* rw = SDL_RWFromConstMem(bytes.data(), static_cast<int>(bytes.size()));
-        Mix_Chunk* pcm = rw ? Mix_LoadWAV_RW(rw, 1) : nullptr;
-        if (!pcm) { SDL_Log("Audio: %s: %s", path.c_str(), Mix_GetError()); return nullptr; }
-        m = std::make_shared<Music>();
-        m->pcm = pcm;
-        m->data = reinterpret_cast<const int16_t*>(pcm->abuf);
-        const int frameBytes = 2 * std::max(1, channels_);
-        m->frames = pcm->alen / frameBytes;
-        m->path = path;
-        // Loop points: the .bgm beside the file (the original's), else Ogg LOOPSTART tags, else (music library songs)
-        // a loop found in the audio, remembered in a .bgm when the folder can be written.
-        std::optional<LoopPoints> lp;
-        if (const std::string loopFile = lib_.loopFileFor(path); !loopFile.empty()) lp = loadLoopPoints(loopFile);
-        else if (const SongMeta meta = musiclib::readMeta(path); meta.loop) lp = meta.loop;
-        if (!lp) lp = musiclib::oggLoopTags(bytes);
-        if (!lp && musiclib::isLibraryPath(path)) {
-            const auto found = musiclib::findLoop(m->data, m->frames, std::max(1, channels_), freq_);
-            if (found.end > found.begin) {
-                lp = LoopPoints{static_cast<int>(found.begin * 1000 / freq_), static_cast<int>(found.end * 1000 / freq_)};
+    std::shared_ptr<Music> m = takePrepared(path);  // decoded in the background already (theme picker / playBGMAsync)
+    if (!m) {
+        std::vector<uint8_t> bytes;
+        if (!vfs::read(path, bytes)) { SDL_Log("Audio: cannot read %s", path.c_str()); return nullptr; }
+        if (isMidi(bytes)) {
+            m = loadMidi(path, bytes);
+            if (!m) return nullptr;
+        } else {
+            m = decodePcm(path, bytes, false);
+            if (!m) return nullptr;
+        }
+    }
+    musicCache_.insert(musicCache_.begin(), {name, m});
+    while (musicCache_.size() > kMusicCache) musicCache_.pop_back();
+    return m;
+}
+
+// An OGG / MP3 / WAV decoded whole, with its loop points. Reads only settings that do not change after init, so a worker
+// thread may run it (prepareFile / playBGMAsync).
+// (Sidecar reads / writes are locked by musiclib::metaMutex(); the pairs below hold it across read-modify-write.)
+std::shared_ptr<Audio::Music> Audio::decodePcm(const std::string& path, const std::vector<uint8_t>& bytes, bool deferMeta) const {
+    SDL_RWops* rw = SDL_RWFromConstMem(bytes.data(), static_cast<int>(bytes.size()));
+    Mix_Chunk* pcm = rw ? Mix_LoadWAV_RW(rw, 1) : nullptr;
+    if (!pcm) { SDL_Log("Audio: %s: %s", path.c_str(), Mix_GetError()); return nullptr; }
+    auto m = std::make_shared<Music>();
+    m->pcm = pcm;
+    m->data = reinterpret_cast<const int16_t*>(pcm->abuf);
+    const int frameBytes = 2 * std::max(1, channels_);
+    m->frames = pcm->alen / frameBytes;
+    m->path = path;
+    // Loop points: the .bgm beside the file (the original's), else Ogg LOOPSTART tags, else (music library songs)
+    // a loop found in the audio, remembered in a .bgm when the folder can be written.
+    std::optional<LoopPoints> lp;
+    SoundLibrary threadLib;  // its own folder listings: lib_ belongs to the main thread
+    if (const std::string loopFile = threadLib.loopFileFor(path); !loopFile.empty()) lp = loadLoopPoints(loopFile);
+    else if (const SongMeta meta = musiclib::readMeta(path); meta.loop) lp = meta.loop;
+    if (!lp) lp = musiclib::oggLoopTags(bytes);
+    if (!lp && musiclib::isLibraryPath(path)) {
+        const auto found = musiclib::findLoop(m->data, m->frames, std::max(1, channels_), freq_);
+        if (found.end > found.begin) {
+            lp = LoopPoints{static_cast<int>(found.begin * 1000 / freq_), static_cast<int>(found.end * 1000 / freq_)};
+            if (deferMeta) {  // a worker: the main thread remembers it when it takes the song (takePrepared)
+                m->autoLoopPending = true;
+                m->autoLoop = *lp;
+                m->autoLoopQuality = static_cast<float>(found.quality);
+            } else {
+                std::lock_guard<std::recursive_mutex> lock(musiclib::metaMutex());
                 SongMeta meta = musiclib::readMeta(path);
                 meta.loop = lp;
                 meta.autoLoop = true;
@@ -217,15 +296,112 @@ std::shared_ptr<Audio::Music> Audio::loadMusic(const std::string& name) {
                 SDL_Log("Audio: loop found for %s: %d..%d ms (quality %.2f)", path.c_str(), lp->beginMs, lp->endMs, found.quality);
             }
         }
-        if (lp) {
-            m->loopBegin = std::min<int64_t>(m->frames, int64_t(lp->beginMs) * freq_ / 1000);
-            m->loopEnd = std::min<int64_t>(m->frames, int64_t(lp->endMs) * freq_ / 1000);
-            if (m->loopEnd <= m->loopBegin) m->loopBegin = m->loopEnd = 0;
-        }
     }
-    musicCache_.insert(musicCache_.begin(), {name, m});
-    while (musicCache_.size() > kMusicCache) musicCache_.pop_back();
+    if (lp) {
+        m->loopBegin = std::min<int64_t>(m->frames, int64_t(lp->beginMs) * freq_ / 1000);
+        m->loopEnd = std::min<int64_t>(m->frames, int64_t(lp->endMs) * freq_ / 1000);
+        if (m->loopEnd <= m->loopBegin) m->loopBegin = m->loopEnd = 0;
+    }
     return m;
+}
+
+static bool midiName(const std::string& path) {
+    std::string e = std::filesystem::path(path).extension().string();
+    for (char& c : e) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return e == ".mid" || e == ".midi" || e == ".rmi";
+}
+
+void Audio::prepareFile(const std::string& path) {
+#ifdef __3DS__
+    (void)path;  // 3DS: a decoded song is ~10 MB of 64, and same-priority threads on the app core are not time-sliced
+    return;
+#else
+    if (!open_ || path.empty() || midiName(path)) return;
+    for (const Task& t : tasks_) if (t.path == path) return;
+    for (const auto& [n, m] : musicCache_) if (m && m->path == path) return;
+    // A new card has the focus: finished decodes of other songs nobody is waiting for go (their 10 MB each).
+    for (auto it = tasks_.begin(); it != tasks_.end();)
+        if (it->done->load() && it->path != pendingPath_) {
+            if (it->thread.joinable()) it->thread.join();
+            it = tasks_.erase(it);
+        } else {
+            ++it;
+        }
+    while (tasks_.size() >= 3) {  // keep the newest three: drop the oldest finished one (a running one is left alone)
+        auto old = std::find_if(tasks_.begin(), tasks_.end(), [](const Task& t) { return t.done->load(); });
+        if (old == tasks_.end()) return;
+        if (old->thread.joinable()) old->thread.join();
+        tasks_.erase(old);
+    }
+    tasks_.emplace_back();
+    Task& t = tasks_.back();
+    t.path = path;
+    t.thread = std::thread([this, path, done = t.done, result = t.result] {
+        std::vector<uint8_t> bytes;
+        if (vfs::read(path, bytes) && !isMidi(bytes)) *result = decodePcm(path, bytes, true);
+        done->store(true);
+    });
+#endif
+}
+
+std::shared_ptr<Audio::Music> Audio::takePrepared(const std::string& path) {
+    for (auto it = tasks_.begin(); it != tasks_.end(); ++it)
+        if (it->path == path) {
+            if (it->thread.joinable()) it->thread.join();  // only the rest of a decode already running
+            auto m = *it->result;
+            tasks_.erase(it);
+            if (m && m->autoLoopPending) {  // the loop a worker found: remembered here, on the main thread
+                m->autoLoopPending = false;
+                std::lock_guard<std::recursive_mutex> lock(musiclib::metaMutex());
+                SongMeta meta = musiclib::readMeta(path);
+                meta.loop = m->autoLoop;
+                meta.autoLoop = true;
+                musiclib::writeMeta(path, meta);  // fails quietly inside the one-file pack
+                SDL_Log("Audio: loop found for %s: %d..%d ms (quality %.2f)", path.c_str(), m->autoLoop.beginMs, m->autoLoop.endMs, m->autoLoopQuality);
+            }
+            return m;
+        }
+    return nullptr;
+}
+
+void Audio::playBGMAsync(const std::string& name, bool loop) {
+#ifdef __3DS__
+    playBGM(name, loop);  // 3DS: no decode threads
+    return;
+#else
+    if (name == bgmName_) return;
+    const bool isPath = name.find_first_of("/\\") != std::string::npos;
+    const std::string path = !open_ || name.empty() ? std::string() : (isPath ? name : lib_.findMusic(name, bgmDirs_));
+    bool cached = false;
+    for (const auto& [n, m] : musicCache_) cached = cached || n == name;
+    bool prepared = false;
+    for (const Task& t : tasks_) prepared = prepared || (t.path == path && t.done->load());
+    if (!open_ || path.empty() || cached || prepared || midiName(path)) {  // nothing slow to wait for
+        restartBGM(name, loop);
+        return;
+    }
+    stopBGM();  // silence until the decode is ready
+    bgmName_ = name;
+    pendingName_ = name;
+    pendingPath_ = path;
+    pendingLoop_ = loop;
+    prepareFile(path);
+#endif
+}
+
+void Audio::pump() {
+    if (!open_ || pendingName_.empty()) return;
+    if (pendingName_ != bgmName_) { pendingName_.clear(); return; }  // something else was asked for meanwhile
+    bool queued = false;
+    for (const Task& t : tasks_)
+        if (t.path == pendingPath_) {
+            queued = true;
+            if (!t.done->load()) return;  // still decoding: try next frame
+        }
+    const std::string name = pendingName_;
+    pendingName_.clear();
+    restartBGM(name, pendingLoop_);  // the finished decode is taken from tasks_ (or, if it was dropped, loaded here)
+    (void)queued;
 }
 
 // A MIDI: rendered through the style's (or the song's) SoundFont by a worker thread while it plays.
@@ -334,6 +510,14 @@ void Audio::setBgmLoop(LoopPoints p) {
 }
 
 void Audio::forget(const std::string& path) {
+    for (auto it = tasks_.begin(); it != tasks_.end();)  // a decode of the old file must not come back
+        if (it->path == path) {
+            if (it->thread.joinable()) it->thread.join();
+            if (pendingPath_ == path) { pendingName_.clear(); bgmName_.clear(); }  // playBGM(sameName) plays again
+            it = tasks_.erase(it);
+        } else {
+            ++it;
+        }
     musicCache_.erase(std::remove_if(musicCache_.begin(), musicCache_.end(),
                                      [&](const auto& m) { return m.second->path == path && m.second != music_; }),
                       musicCache_.end());
@@ -350,6 +534,7 @@ void Audio::playBGM(const std::string& name, bool loop) {
 }
 
 void Audio::restartBGM(const std::string& name, bool loop) {
+    pendingName_.clear();
     bgmName_ = name;
     if (!open_) return;
     std::shared_ptr<Music> m = name.empty() ? nullptr : loadMusic(name);
@@ -360,6 +545,7 @@ void Audio::restartBGM(const std::string& name, bool loop) {
 }
 
 void Audio::stopBGM() {
+    pendingName_.clear();
     bgmName_.clear();
     if (!open_) return;
     SDL_LockMutex(g_lock);
@@ -375,6 +561,7 @@ void Audio::pauseBGM(bool paused) {
 }
 
 bool Audio::bgmFinished() const {
+    if (!pendingName_.empty()) return false;  // a song still decoding is not "finished" (callers would restart it)
     if (!open_) return !bgmName_.empty();  // no device: jingles "end" at once so the game moves on
     SDL_LockMutex(g_lock);
     const bool done = !music_ || music_->finished;

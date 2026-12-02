@@ -29,6 +29,12 @@ bool serverIsSecure(const std::string& url);
 std::vector<KnownServer> loadKnownServers(const std::vector<std::string>& dataDirs, const std::string& userDir);
 std::vector<KnownServer> parseKnownServers(const std::string& jsonText);
 
+// neoarc's level server (Demo 2.1's stage list, docs/neoarc_server.md): the address Demo 2.1 has built in (confirmed,
+// static init 0x00437200), overridable without an update by "NeoarcServer": "<url>" in any servers.json above (later wins).
+constexpr const char* kNeoarcServer = "http://146.56.38.22:20000";
+std::string loadNeoarcServer(const std::vector<std::string>& dataDirs, const std::string& userDir);
+std::string parseNeoarcServer(const std::string& jsonText);  // "" when the file has no usable "NeoarcServer"
+
 // A sentence for the player for a failed request whose low-level `reason` mentions TLS / certificates ("" when it is not one).
 std::string tlsProblemMessage(const std::string& reason);
 

@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Material colours of Wonder's BFRES v10 files: the shader parameters (const_color0..7 etc.) each material sets.
+
+Layout (worked out on ObjectBlockHatena, 2026-12-01):
+  FMAT +0x08 name  +0x10 shader info -> +0x00 shading model  +0x58 the material's parameter data block
+  shading model +0x10 -> parameter table, 0x18-byte entries: name pointer, u16 offset into the data block, u8 type
+  (0x0C float, 0x0D float2, 0x0E float3, 0x0F float4)
+Colours are linear light; srgb() converts for pictures. E.g. ? block const_color0 = (1.0, 0.448, 0.0) -> (255, 178, 0).
+"""
+from __future__ import annotations
+
+import struct
+
+import numpy as np
+
+
+def _q(d, o):
+    return struct.unpack_from("<Q", d, o)[0]
+
+
+def _s(d, o):
+    n = struct.unpack_from("<H", d, o)[0]
+    return d[o + 2:o + 2 + n].decode("latin1", "replace")
+
+
+def params(d: bytes) -> dict[str, dict[str, tuple]]:
+    out: dict[str, dict[str, tuple]] = {}
+    i = -1
+    while True:
+        i = d.find(b"FMAT", i + 1)
+        if i < 0:
+            break
+        try:
+            name = _s(d, _q(d, i + 8))
+            sm = _q(d, _q(d, i + 0x10))
+            table = _q(d, sm + 0x10)
+            data = _q(d, i + 0x58)
+        except Exception:  # noqa: BLE001
+            continue
+        if not name.isidentifier() or name in out:
+            continue
+        vals = {}
+        for p in range(table, min(table + 0x2000, len(d) - 16), 8):
+            v = _q(d, p)
+            if not (0 < v < len(d) - 2):
+                continue
+            try:
+                nm = _s(d, v)
+            except Exception:  # noqa: BLE001
+                continue
+            if not nm.isidentifier():
+                continue
+            off, typ = struct.unpack_from("<HB", d, p + 8)
+            if 0x0C <= typ <= 0x0F and off < 0x1000 and nm not in vals:
+                vals[nm] = struct.unpack_from(f"<{typ - 0x0B}f", d, data + off)
+        out[name] = vals
+    return out
+
+
+def srgb(lin) -> np.ndarray:
+    """Linear (0..1+) -> sRGB 0..1."""
+    c = np.clip(np.asarray(lin[:3], float), 0, 1)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+def texture_refs(d: bytes, known: set[str]) -> dict[str, list[str]]:
+    """Each material's texture names (FMAT +0x20: array of name pointers), in sampler order. Several materials can
+    share one atlas (e.g. a hedge's _leaf / _Flower variants), so this beats matching texture names to materials."""
+    out: dict[str, list[str]] = {}
+    i = -1
+    while True:
+        i = d.find(b"FMAT", i + 1)
+        if i < 0:
+            break
+        try:
+            name = _s(d, _q(d, i + 8))
+            arr = _q(d, i + 0x20)
+        except Exception:  # noqa: BLE001
+            continue
+        if not name.isidentifier() or name in out or not (0 < arr < len(d)):
+            continue
+        refs = []
+        for k in range(16):
+            try:
+                t = _s(d, _q(d, arr + 8 * k))
+            except Exception:  # noqa: BLE001
+                break
+            if t not in known:
+                break
+            refs.append(t)
+        out[name] = refs
+    return out

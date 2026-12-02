@@ -10,13 +10,18 @@
 namespace mvr {
 
 bool Window::open(const std::string& title, int scale, bool vsync) {
+#ifdef __WII__
+    // Wii: no SDL joystick driver; platform/wii/WiiInput.cpp reads the Wii Remotes and GameCube pads itself (one reader).
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
+#else
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_AUDIO) != 0) {
+#endif
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return false;
     }
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");  // sharp pixels
-#if defined(__WIIU__) || defined(__ANDROID__) || defined(__3DS__)
-    SDL_DisplayMode dm;
+#if defined(__WIIU__) || defined(__ANDROID__) || defined(__3DS__) || defined(__WII__)
+    SDL_DisplayMode dm;  // Wii: the TV mode libogc picked (640x480 NTSC / 480p, 640x528 PAL)
     int ww = 1280, wh = 720;
     if (SDL_GetCurrentDisplayMode(0, &dm) == 0 && dm.w > 0) { ww = dm.w; wh = dm.h; }
     window_ = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
@@ -29,15 +34,22 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
 #else
     window_ = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                kVirtualWidth * scale, kVirtualHeight * scale,
-                               SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+                               (startHidden ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN) | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
 #endif
     if (!window_) {
         SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
         return false;
     }
-    SDL_ShowWindow(window_);
-    SDL_RaiseWindow(window_);
+    if (!startHidden) {  // tests (--pad-script) never show or raise a window
+        SDL_ShowWindow(window_);
+        SDL_RaiseWindow(window_);
+    }
     Uint32 flags = SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE | (vsync ? SDL_RENDERER_PRESENTVSYNC : 0);
+#if defined(__WIIU__) || defined(__WII__)
+    mvr::screenLayout().tvSafe = true;  // the TV picture: keep the HUD inside the overscan margin
+#elif defined(__ANDROID__)
+    mvr::screenLayout().tvSafe = SDL_IsAndroidTV() == SDL_TRUE;  // TV boxes (leanback); phones and handhelds keep 2%
+#endif
     renderer_ = SDL_CreateRenderer(window_, -1, flags);
     vsync_ = vsync;
     if (!renderer_) {
@@ -100,18 +112,24 @@ void Window::beginWorld() {
     // renders) keeps all of it, since partners scale by their real size (TextureCache pick). Everything else is drawn
     // with sharp pixels (SDL_RenderSetScale below).
     const int hd = hdWorld_ && s.worldPx >= 2.0 ? std::clamp(static_cast<int>(s.worldPx), 2, 4) : 1;
-    if (s.worldW * hd != worldW_ || s.worldH * hd != worldH_) {
+    // Sharp-bilinear (Anthony: "the engine is kinda blurry"): the target holds the world at the largest WHOLE number of
+    // real pixels per game pixel that fits (k, drawn nearest-neighbour), and only the last step to the window
+    // (worldPx / k, under 2x, usually ~1.1x) is linear, so only the seams between game pixels blend. It used to draw the
+    // target at 1x (or hd) and stretch it linearly by the whole worldPx (4.5 at 1080p): the whole game smeared.
+    // Zoomed out (worldPx < 1, the editor) k is 1 and the linear stretch shrinks it smoothly, as before.
+    // hd still picks the @2x partners (setWorldHdScale below); k only sets the target's resolution.
+    const int k = std::max(hd, std::max(1, static_cast<int>(s.worldPx + 1e-9)));
+    if (s.worldW * k != worldW_ || s.worldH * k != worldH_) {
         if (world_) SDL_DestroyTexture(world_);
-        world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, s.worldW * hd, s.worldH * hd);
-        worldW_ = s.worldW * hd;
-        worldH_ = s.worldH * hd;
+        world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, s.worldW * k, s.worldH * k);
+        worldW_ = s.worldW * k;
+        worldH_ = s.worldH * k;
     }
-    // Zoomed out (editor) the target is drawn at a fractional scale: smooth it; otherwise keep pixels sharp.
+    // Whole-number scale: the copy is 1:1 (nearest). Fractional: only the small remainder is linear.
     if (world_)
-        SDL_SetTextureScaleMode(world_, s.worldPx != static_cast<int>(s.worldPx) || s.worldPx < 1.0 ? SDL_ScaleModeLinear
-                                                                                                     : SDL_ScaleModeNearest);
+        SDL_SetTextureScaleMode(world_, s.worldPx != static_cast<double>(k) ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
     SDL_SetRenderTarget(renderer_, world_);
-    SDL_RenderSetScale(renderer_, static_cast<float>(hd), static_cast<float>(hd));
+    SDL_RenderSetScale(renderer_, static_cast<float>(k), static_cast<float>(k));
     SDL_RenderSetViewport(renderer_, nullptr);
     setWorldHdScale(hd);
     setWorldTarget(world_);
@@ -195,6 +213,12 @@ void Window::toUi(SDL_Event& e) const {
     int ww = 1, wh = 1, ow = 1, oh = 1;
     SDL_GetWindowSize(window_, &ww, &wh);
     SDL_GetRendererOutputSize(renderer_, &ow, &oh);
+#ifdef __3DS__
+    // 3DS: the stylus already arrives in screen pixels (n3ds::touchToMouse) and the window keeps SDL's 1280x720 default
+    // size, so the window -> output ratio would shrink every tap (a tap on Back at 20,16 landed at 6,5).
+    ww = ow;
+    wh = oh;
+#endif
     const double u = screenLayout().uiScale;  // may be a half step (the editor's Medium)
     auto conv = [&](Sint32& x, Sint32& y) {
         x = static_cast<Sint32>(static_cast<double>(x) * ow / (ww > 0 ? ww : 1) / u);

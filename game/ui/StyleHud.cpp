@@ -8,6 +8,7 @@
 #include "engine/platform/Screen.h"
 #include "engine/platform/Vfs.h"
 #include "engine/render/TextureCache.h"
+#include "engine/ui/Kit.h"
 
 namespace mvr {
 
@@ -32,7 +33,7 @@ constexpr LookRule kLooks[] = {
     {"SMB3", HudLook::SMB3},        {"SMB3E", HudLook::SMB3},       {"SMB3v3", HudLook::SMB3},
     {"SMA4", HudLook::SMB3},        {"SMW", HudLook::SMW},          {"SMWE", HudLook::SMW},
     {"SMWv3", HudLook::SMW},        {"NSMB", HudLook::NSMB},        {"NSMBR", HudLook::NSMB},
-    {"NSMBWii", HudLook::NSMB},     {"NSMBU", HudLook::NSMB},       {"SML2", HudLook::SML2},
+    {"NSMBWii", HudLook::NSMB},     {"NSMBU", HudLook::NSMB},       {"Wonder", HudLook::NSMB},       {"SML2", HudLook::SML2},
     {"SML2v3", HudLook::SML2},      {"SML2Color", HudLook::SML2}, {"SML2DX", HudLook::SML2},   {"YoshiIsland", HudLook::YoshiIsland},
     {"WarioLand", HudLook::WarioLand}, {"WL2", HudLook::WarioLand}, {"SM64", HudLook::SM64},
     {"SMO", HudLook::SMO},
@@ -87,20 +88,107 @@ unsigned gameBoyInk(const std::string& dir) {
 }
 
 // Switches the global outline to what this HUD wants for the length of one draw call, then puts it back.
-struct OutlineScope {
-    bool saved;
-    explicit OutlineScope(bool want) : saved(BitmapFont::outlineEnabled()) { BitmapFont::setOutlineEnabled(want); }
-    ~OutlineScope() { BitmapFont::setOutlineEnabled(saved); }
+struct TreatmentScope {
+    bool savedOutline;
+    HudTreatment saved, savedLetters;
+    static bool hasOutline(HudTreatment t) { return t == HudTreatment::Outline || t == HudTreatment::OutlineShadow; }
+    TreatmentScope(HudTreatment pictures, HudTreatment letters)
+        : savedOutline(BitmapFont::outlineEnabled()), saved(Hud::treatment()), savedLetters(Hud::letterTreatment()) {
+        BitmapFont::setOutlineEnabled(hasOutline(pictures) || hasOutline(letters));  // both the font and the picture outline read this flag
+        Hud::setTreatment(pictures);
+        Hud::setLetterTreatment(letters);
+    }
+    ~TreatmentScope() {
+        BitmapFont::setOutlineEnabled(savedOutline);
+        Hud::setTreatment(saved);
+        Hud::setLetterTreatment(savedLetters);
+    }
 };
 
 }  // namespace
 
-bool StyleHud::outlineFor(HudLook look) {
+// ONE text treatment per game (ours [guess]: chosen by eye from how each real game draws its HUD; Anthony checks the table in
+// docs/hud_by_style.md). A style's ThemeSettings "MvrHudText" overrides it.
+HudTreatment StyleHud::treatmentFor(HudLook look) {
     switch (look) {
-    case HudLook::SMB: case HudLook::SMB2: case HudLook::SMB3: case HudLook::SMW: case HudLook::SML2:
-    case HudLook::YoshiIsland: case HudLook::WarioLand: return false;
-    default: return true;  // NSMB, SM64, SMO, Multiverse
+    case HudLook::SMB: case HudLook::SMB2: case HudLook::SMB3: case HudLook::WarioLand:
+        return HudTreatment::None;           // flat white (SMB1 / SMB2 / SMB3 / Game Boy)
+    case HudLook::SML2: return HudTreatment::Outline;  // white art over big white clouds (SML2DX): the soft shadow was too faint, a black outline keeps it readable
+    case HudLook::SMW: case HudLook::YoshiIsland: case HudLook::SM64:
+        return HudTreatment::Outline;        // black outline
+    case HudLook::NSMB: return HudTreatment::OutlineShadow;
+    case HudLook::SMO: return HudTreatment::Shadow;
+    default: return HudTreatment::Outline;   // Multiverse fan styles keep the original look
     }
+}
+
+const char* StyleHud::treatmentName(HudTreatment t) {
+    switch (t) {
+    case HudTreatment::None: return "None";
+    case HudTreatment::Shadow: return "Shadow";
+    case HudTreatment::OutlineShadow: return "OutlineShadow";
+    default: return "Outline";
+    }
+}
+
+bool StyleHud::standardLayout(const SpriteSheet& sheet) {
+    if (sheet.frames.size() < 28) return false;  // digits 0-9 ... reserve box 27
+    int minW = 1 << 20, maxW = 0;
+    for (int i = 0; i < 10; ++i) {
+        const int w = static_cast<int>(sheet.frames[static_cast<size_t>(i)].w), h = static_cast<int>(sheet.frames[static_cast<size_t>(i)].h);
+        if (w < 3 || h < 3 || w > 24 || h > 24) return false;
+        minW = std::min(minW, w);
+        maxW = std::max(maxW, w);
+    }
+    const SpriteFrame& box = sheet.frames[27];
+    return maxW - minW <= 8 && box.w >= 16 && box.h >= 8;  // ten digits of about one size (official sheets differ by up to 4 px), a box-sized frame 27
+}
+
+bool StyleHud::sheetHasOutline(const std::string& pngPath, const SpriteSheet& sheet) {
+    SDL_Surface* raw = vfs::loadSurface(pngPath);  // through the pack (3DS keeps the sheets in MultiverseRevival.pak)
+    if (!raw) return false;
+    SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ARGB8888, 0);
+    SDL_FreeSurface(raw);
+    if (!s) return false;
+    long edge = 0, dark = 0;
+    SDL_LockSurface(s);
+    auto px = [&](int x, int y) { return reinterpret_cast<const Uint32*>(static_cast<const Uint8*>(s->pixels) + y * s->pitch)[x]; };
+    for (int idx : {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 25}) {
+        if (idx >= static_cast<int>(sheet.frames.size())) continue;
+        const SpriteFrame& f = sheet.frames[static_cast<size_t>(idx)];
+        auto solid = [&](int x, int y) {  // inside the frame and opaque
+            return x >= f.x && y >= f.y && x < f.x + f.w && y < f.y + f.h && x >= 0 && y >= 0 && x < s->w && y < s->h && (px(x, y) >> 24) >= 0x80;
+        };
+        for (int y = f.y; y < f.y + f.h && y < s->h; ++y)
+            for (int x = f.x; x < f.x + f.w && x < s->w; ++x) {
+                if (!solid(x, y)) continue;
+                if (solid(x - 1, y) && solid(x + 1, y) && solid(x, y - 1) && solid(x, y + 1)) continue;  // not an edge pixel
+                const Uint32 c = px(x, y);
+                ++edge;
+                if (((c >> 16) & 0xFF) + ((c >> 8) & 0xFF) + (c & 0xFF) < 0x120) ++dark;
+            }
+    }
+    SDL_UnlockSurface(s);
+    SDL_FreeSurface(s);
+    return edge >= 20 && dark * 10 >= edge * 6;
+}
+
+HudTreatment StyleHud::treatmentFor(bool multiverseMode) const {
+    if (outlineMode_ == 1) return HudTreatment::Outline;   // Options > Text outline: On
+    if (outlineMode_ == 2) return HudTreatment::None;      // Off
+    if (styleOutline_ >= 0) return static_cast<HudTreatment>(styleOutline_);  // the style's own setting (MvrHudText)
+    if (baked_) return HudTreatment::None;                 // its art already has an outline: not a second one
+    return multiverseMode ? HudTreatment::Outline : treatmentFor(look_);
+}
+
+// The letters (MARIO, WORLD, TIME...) always come from the shared font, which has no baked outline: when the style's picture
+// sheet carries its own outline (pictures get nothing added), the letters still get the game's treatment, or a soft shadow when
+// that is None, so they never sit bare on a white cloud (SMAS). An explicit choice (Options, MvrHudText) applies to both.
+HudTreatment StyleHud::letterTreatment(bool multiverseMode) const {
+    const HudTreatment pictures = treatmentFor(multiverseMode);
+    if (outlineMode_ != 0 || styleOutline_ >= 0 || !baked_) return pictures;
+    const HudTreatment game = multiverseMode ? HudTreatment::Outline : treatmentFor(look_);
+    return game == HudTreatment::None ? HudTreatment::Shadow : game;
 }
 
 HudLook StyleHud::lookFor(std::string_view style) {
@@ -129,6 +217,10 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
                          const std::vector<std::string>& hudSuffixes) {
     own_.reset();
     ownTex_.reset();
+    baked_ = false;
+    hd_ = false;
+    hdSetting_ = -1;
+    styleOutline_ = -1;
     style_ = style;
     sheetDir_.clear();
     image_ = "Hud";
@@ -139,7 +231,7 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
     // BaseTheme from the newest folder that has the style; HUDTextWidth from the newest one that sets it (the v7.25
     // packs leave it out).
     std::string base;
-    bool haveBase = false, havePitch = false;
+    bool haveBase = false, havePitch = false, haveOutline = false;
     for (const fs::path& gameDir : StyleCatalog::styleFolders(roots, style)) {
         ThemeSettings settings;
         settings.load(gameDir.string());
@@ -150,7 +242,14 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
             pitch_ = std::clamp(it->get<int>(), 4, 16);
             havePitch = true;
         }
-        if (havePitch) break;
+        if (auto it = j.find("MvrHdUi"); hdSetting_ < 0 && it != j.end() && it->is_boolean()) hdSetting_ = it->get<bool>() ? 1 : 0;  // per-style HD flag (ours)
+        if (auto it = j.find("MvrHudText"); !haveOutline && it != j.end() && it->is_string()) {  // per-style override (ours)
+            const std::string n = it->get<std::string>();
+            for (HudTreatment t : {HudTreatment::None, HudTreatment::Shadow, HudTreatment::Outline, HudTreatment::OutlineShadow})
+                if (n == treatmentName(t)) styleOutline_ = static_cast<int>(t);
+            haveOutline = styleOutline_ >= 0;
+        }
+        if (havePitch && haveOutline) break;
     }
 
     // The style's own sheet, then a same-game BaseTheme's; never another game's.
@@ -173,9 +272,17 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
                     break;
                 }
             sheet.image = image_;
+            // A pack's Hud.sprite must have the standard layout (frames 0-9 are the digits, frame 27 the reserve box, 28+ frames);
+            // otherwise its pictures would land on the wrong numbers, so the shared sheet is used (ours).
+            if (!standardLayout(sheet)) {
+                SDL_Log("StyleHud: %s/Hud.sprite is not the standard HUD layout (%zu frames): using the shared HUD", sheetDir_.c_str(), sheet.frames.size());
+                sheet.frames.clear();
+            }
             if (!sheet.frames.empty()) {
                 own_ = std::make_unique<Hud>(std::move(sheet), BitmapFont::fixedGrid());
                 own_->setPitch(pitch_);
+                baked_ = sheetHasOutline((fs::path(sheetDir_) / (image_ + ".png")).string(), own_->sheet());
+                own_->setBakedOutline(baked_);
                 own_->setFallback(shared_, sharedTex_);
                 std::vector<std::string> dirs{sheetDir_};
                 for (const auto& root : roots) {
@@ -184,6 +291,10 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
                 }
                 ownTex_ = std::make_unique<TextureCache>(r);
                 ownTex_->setSearchPaths(dirs);
+                // HD style (hd-ui-art): the style's own HUD sheet has an @2x partner (NSMBU, NSMBWii...), or its ThemeSettings say
+                // "MvrHdUi": true. Pixel-art styles ship none and stay crisp nearest.
+                hd_ = hdSetting_ >= 0 ? hdSetting_ == 1 : vfs::exists(fs::path(sheetDir_) / (image_ + "@2x.png"));
+                if (hd_) { ownTex_->setHd(true); own_->setHd(true); }
             }
         } catch (const std::exception& e) {
             SDL_Log("StyleHud: %s/Hud.sprite: %s", sheetDir_.c_str(), e.what());
@@ -196,6 +307,16 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
 }
 
 void StyleHud::piece(SDL_Renderer* r, int frame, int x, int y, unsigned argb) const {
+    // A tall or high-anchored picture (HD heads, big icons) is moved down / right so none of it is cut by the screen edge
+    // (the HUD canvas is already inside the safe area). Ours.
+    const Hud* h = &hud();
+    if (frame >= static_cast<int>(h->sheet().frames.size()) && shared_) h = shared_;
+    if (frame >= 0 && frame < static_cast<int>(h->sheet().frames.size())) {
+        const SpriteFrame& f = h->sheet().frames[static_cast<size_t>(frame)];
+        const int top = y - static_cast<int>(f.oy), left = x - static_cast<int>(f.ox);
+        if (top < 2) y += 2 - top;
+        if (left < 2) x += 2 - left;
+    }
     hud().frame(r, tex(), frame, x, y, mul(argb, tint_));
 }
 
@@ -210,7 +331,7 @@ void StyleHud::nums(SDL_Renderer* r, std::string_view s, int x, int y, int tick,
 }
 
 void StyleHud::label(SDL_Renderer* r, std::string_view s, int x, int y) const {
-    hud().font().draw(r, tex(), s, x, y, tint_, BitmapFont::Align::Left, BitmapFont::Style::Outline);
+    Hud::letters(r, hud().font(), tex(), s, x, y, tint_);
 }
 
 void StyleHud::bar(SDL_Renderer* r, int x, int y, int w, int h, unsigned argb) const {
@@ -249,7 +370,7 @@ void StyleHud::draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, in
     if (!shared_ || !sharedTex_) return;
     // Auto (0): the style decides; Game Boy tinted SML1 styles count as retro. On / Off (1 / 2) are the player's choice.
     // Mode::Multiverse draws the original layout, so Auto keeps its outline there.
-    const OutlineScope outline(outlineMode_ == 1 ? true : outlineMode_ == 2 ? false : (mode == Mode::Multiverse || outlineFor(look_)));
+    const TreatmentScope outline(treatmentFor(mode == Mode::Multiverse), letterTreatment(mode == Mode::Multiverse));
     if (mode == Mode::Multiverse || look_ == HudLook::Multiverse) {
         // The original arrangement, in the style's own art (what the original game draws).
         hud().draw(r, tex(), v, tick, Hud::Layout::Modern, screenW);
@@ -281,9 +402,35 @@ void StyleHud::draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, in
     if (ix) SDL_RenderSetViewport(r, &old);
 }
 
+bool StyleHud::hasOwnBanner(Hud::Banner b) const {
+    if (!own_) return false;
+    const auto& frames = own_->sheet().frames;
+    const size_t i = static_cast<size_t>(b);
+    return i < frames.size() && frames[i].w > 0 && frames[i].h > 0;
+}
+
+const char* StyleHud::bannerText(Hud::Banner b) {
+    switch (b) {
+        case Hud::Banner::GameOver: return "GAME OVER";
+        case Hud::Banner::TimeUp: return "TIME UP";
+        case Hud::Banner::StageClear: return "COURSE CLEAR!";
+        case Hud::Banner::HurryUp: return "HURRY UP!";
+    }
+    return "";
+}
+
 void StyleHud::drawBanner(SDL_Renderer* r, Hud::Banner b, int cx, int cy) const {
     if (!shared_ || !sharedTex_) return;
-    const OutlineScope outline(outlineMode_ == 1 ? true : outlineMode_ == 2 ? false : outlineFor(look_));
+    if (!hasOwnBanner(b)) {  // no picture of its own: the style's own letters, big (kit::headline)
+        // (cx, cy) are UI units under the UI pass's render scale; the kit canvas has its own scale.
+        const float uiScale = static_cast<float>(screenLayout().uiScale);
+        const kit::Canvas cv = kit::begin(r);
+        const float k = uiScale / cv.scale;  // UI units -> kit units
+        kit::headline(r, bannerText(b), cx * k, cy * k, 14.0f * k, cv.w - 16);
+        kit::end(r);
+        return;
+    }
+    const TreatmentScope outline(treatmentFor(false), letterTreatment(false));
     hud().drawBanner(r, tex(), b, cx, cy);
 }
 

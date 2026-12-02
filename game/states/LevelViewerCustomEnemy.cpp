@@ -16,7 +16,7 @@ void LevelViewer::updateCustomEnemies() {
     auto& list = b3_.customEnemies;
     if (list.empty()) return;
     const float px = player_.x(), py = player_.y(), ph = player_.height();
-    const float mw = Player::kHalfWidth * 2.0f;
+    const float mw = player_.halfWidth() * 2.0f;
     const float stageH = static_cast<float>(level_.heightTiles * T);
     const float nearL = static_cast<float>(camX_) - 6 * T, nearR = static_cast<float>(camX_) + screenLayout().worldW + 6 * T;
     auto solid = [this](int tx, int ty) {
@@ -143,14 +143,19 @@ void LevelViewer::drawCustomEnemyExtras(const CustomEnemy& ce, int cx, int cy) {
     };
     const float hw = ce.halfWidth(), h = ce.height();
     if (ce.winged() && ce.alive()) {
-        if (playing_) noteFallback("STANDIN", "Custom Enemy wings: two pale rectangles drawn by us (no wing frame in the data)");
-        const float flap = ((tick_ / 6) & 1) ? 0.0f : 2.0f;
-        const int wings = ce.spec().wingPosition == 2 ? 2 : 1;
-        for (int i = 0; i < wings; ++i) {
-            const float wy = ce.y() - h * 0.8f + flap - i * 3.0f;
-            rect(ce.x() - hw - 5.0f, wy, 5.0f, 5.0f, 240, 240, 255);
-            rect(ce.x() + hw, wy, 5.0f, 5.0f, 240, 240, 255);
-        }
+        // E_Wing.sprite of the style (NSMB, NSMB Wii: v7.8 / Classic 2019 GameThemes), else our own data/ours E_Wing (same layout, drawn
+        // in the same pale-feather style). Frames flap in order; the picture faces right, the left wing is its mirror.
+        const ESheet* ws = sharedSheet("E_Wing");
+        if (ws) {
+            const int n = static_cast<int>(ws->sheet.frames.size());
+            const int wings = ce.spec().wingPosition == 2 ? 2 : 1;
+            for (int i = 0; i < wings; ++i) {
+                const int fi = (static_cast<int>(tick_ / (n > 4 ? 3 : 6)) + i * (n / 2)) % n;
+                const float ay = ce.y() - h * (i == 0 ? 0.6f : 0.35f);
+                drawFrame(&ws->sheet, ws->tex, fi, ce.x() + hw * 0.5f, ay, cx, cy, false);
+                drawFrame(&ws->sheet, ws->tex, fi, ce.x() - hw * 0.5f, ay, cx, cy, true);
+            }
+        } else if (playing_) noteFallback("MISSING_ART", "Custom Enemy wings: no E_Wing sheet in the style, the data or data/ours");
     }
     if (ce.spec().showHPBar && ce.alive()) {  // ours: a small bar over its head
         const float w = std::clamp(hw * 2.0f, 12.0f, 32.0f);

@@ -10,6 +10,10 @@
 #include "engine/ui/IconFont.h"
 #include "engine/ui/Kit.h"
 #include <set>
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
+#include "engine/platform/GamePad.h"
+#include "engine/platform/Screen.h"
 
 using namespace mvr;
 
@@ -254,6 +258,117 @@ int main() {
     {
         CHECK(kit::mix(0xFF000000, 0xFFFFFFFF, 0.5f) == 0xFF808080, "mix halfway");
         CHECK(kit::withAlpha(0xFF123456, 0.5f) == 0x80123456, "withAlpha halves alpha");
+    }
+
+    // --- the shared Back (design pass sheet c): drawn in the corner, clickable only while a screen draws it
+    {
+        SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, 1280, 720, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_Renderer* r = surf ? SDL_CreateSoftwareRenderer(surf) : nullptr;
+        CHECK(r != nullptr, "software renderer for the Back test");
+        if (r) {
+            PadPrompts::active = false;
+            kit::begin(r, 1280, 720);
+            const kit::FRect rc = kit::backRect();
+            CHECK(std::fabs(rc.x * 3 - 32) < 0.5f && std::fabs(rc.y * 3 - 28) < 0.5f && std::fabs(rc.h * 3 - 44) < 0.5f,
+                  "Back sits 32 / 28 px in from the top-left corner, 44 px tall at 720p");
+            kit::backFrameReset();
+            CHECK(!kit::backHit(40, 50), "no Back drawn: a click in the corner is not Back");
+            kit::backButton(r, {});
+            kit::end(r);
+            kit::backFrameReset();  // next frame: the Back drawn last frame is live
+            CHECK(kit::backHit(40, 50), "a click on the drawn Back hits it");
+            CHECK(!kit::backHit(640, 360), "a click in the middle of the screen is not Back");
+            kit::backFrameReset();  // a frame where the screen drew no Back
+            CHECK(!kit::backHit(40, 50), "a screen without the Back gets its corner clicks back");
+            // The 3DS bottom screen (320x240, 1 px per u, pixel mode): a stylus tap arrives as whole UI pixels (window.toUi
+            // truncates; uiScale 1), before the on-screen keyboard or any screen sees it (AppContext::pollEvents, review).
+            kit::begin(r, 320, 240);
+            const kit::FRect c = kit::backRect(true);
+            CHECK(kit::canvas().pixel && c.w == c.h && std::fabs(c.h - kit::kBackH) < 0.01f, "3DS bottom: the compact Back is a circle");
+            kit::backButton(r, {}, true);
+            kit::end(r);
+            kit::backFrameReset();
+            CHECK(kit::backHit(10, 10) && kit::backHit(18, 17) && kit::backHit(26, 25), "3DS bottom: stylus taps on the circle hit it");
+            CHECK(!kit::backHit(31, 17) && !kit::backHit(18, 30), "3DS bottom: taps beside it do not");
+            // Accented Latin in the smooth font (coordinator, 2026-12-01): "Cafe" with an e-acute is wider than "Caf".
+            kit::loadFonts(r);
+            kit::begin(r, 1280, 720);
+            const float caf = kit::textW("Caf", 6), cafe = kit::textW("Caf\xC3\xA9", 6);
+            const float ns = kit::textW("Se\xC3\xB1or \xC3\x9C" "ber \xC2\xA9 \xE2\x84\xA2", 6);
+            kit::end(r);
+            CHECK(cafe > caf + 0.5f, "the smooth font draws e-acute (Cafe wider than Caf)");
+            CHECK(ns > kit::textW("Seor ber  ", 6) + 4, "n-tilde, U-umlaut, (c) and (tm) have width in the smooth font");
+            SDL_DestroyRenderer(r);
+        }
+        if (surf) SDL_FreeSurface(surf);
+    }
+
+    // --- area colours (design pass): the area's colour becomes the accent; a picked accent still wins
+    {
+        anim::setReduceMotion(true);  // no cross-fade: look() is the new look at once
+        kit::setStyle("SMB", 0, kit::FollowStyle);
+        kit::setArea(kit::Area::Levels);
+        const kit::Argb levels = kit::look().accent;
+        kit::setArea(kit::Area::Adventure);
+        const kit::Argb adventure = kit::look().accent;
+        const auto green = [](kit::Argb c) { return static_cast<int>((c >> 8) & 0xFF) - static_cast<int>((c >> 16) & 0xFF); };
+        CHECK(kit::area() == kit::Area::Adventure, "setArea remembers the area");
+        CHECK(green(levels) > 40 && green(adventure) < -40, "Levels' accent is green, Adventure's is red");
+        kit::setArea(kit::Area::None);
+        anim::setReduceMotion(false);
+    }
+
+    // --- no slivers (Anthony: "I can see slivers of behind it at the bottom and the right side"): a fill over the whole UI
+    // canvas (the game's whole-number UI scale) and over the whole kit canvas (its float scale) reaches the window's last
+    // pixel column and row, at odd window sizes, every UI size, pixel-perfect and free layouts.
+    {
+        const int sizes[][2] = {{1920, 1080}, {1366, 768}, {2560, 1440}, {1280, 720}, {1777, 999}};
+        const int uiSizes[] = {ScreenLayout::Small, ScreenLayout::Normal, ScreenLayout::Large};
+        bool uiOk = true, kitOk = true;
+        for (const auto& wh : sizes) {
+            const int w = wh[0], h = wh[1];
+            SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_Renderer* r = surf ? SDL_CreateSoftwareRenderer(surf) : nullptr;
+            if (!r) { CHECK(false, "software renderer for the sliver test"); if (surf) SDL_FreeSurface(surf); continue; }
+            auto edgesBlack = [&] {
+                SDL_RenderSetScale(r, 1, 1);
+                SDL_RenderSetViewport(r, nullptr);
+                const SDL_Point pts[] = {{w - 1, h - 1}, {w - 1, 0}, {0, h - 1}, {w - 1, h / 2}, {w / 2, h - 1}};
+                for (const SDL_Point& p : pts) {
+                    Uint32 px = 0;
+                    const SDL_Rect one{p.x, p.y, 1, 1};
+                    if (SDL_RenderReadPixels(r, &one, SDL_PIXELFORMAT_ARGB8888, &px, 4) != 0 || (px & 0xFFFFFF) != 0) return false;
+                }
+                return true;
+            };
+            for (int us : uiSizes) {
+                for (bool perfect : {true, false}) {
+                    ScreenLayout sl;
+                    sl.uiSize = us;
+                    sl.pixelPerfect = perfect;
+                    sl.update(w, h);
+                    SDL_SetRenderDrawColor(r, 255, 0, 0, 255);  // "what is behind": red
+                    SDL_RenderClear(r);
+                    SDL_RenderSetScale(r, sl.uiScale, sl.uiScale);
+                    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+                    const SDL_Rect all{0, 0, sl.uiW, sl.uiH};
+                    SDL_RenderFillRect(r, &all);
+                    if (!edgesBlack()) { uiOk = false; std::printf("  sliver: UI canvas %dx%d size %d %s\n", w, h, us, perfect ? "pixel" : "free"); }
+                }
+                kit::setUiSize(us);
+                SDL_SetRenderDrawColor(r, 255, 0, 0, 255);
+                SDL_RenderClear(r);
+                const kit::Canvas cv = kit::begin(r);
+                kit::fill(r, {0, 0, cv.w, cv.h}, kit::argb(0x000000));
+                kit::end(r);
+                if (!edgesBlack()) { kitOk = false; std::printf("  sliver: kit canvas %dx%d size %d\n", w, h, us); }
+            }
+            SDL_DestroyRenderer(r);
+            SDL_FreeSurface(surf);
+        }
+        kit::setUiSize(ScreenLayout::Normal);
+        CHECK(uiOk, "no slivers: a full UI-canvas fill covers the last pixel column and row (5 sizes x 3 UI sizes x 2 layouts)");
+        CHECK(kitOk, "no slivers: a full kit-canvas fill covers the last pixel column and row (5 sizes x 3 UI sizes)");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

@@ -96,6 +96,7 @@ add_library(mvr_engine STATIC
     engine/assets/StyleCatalog.cpp
     engine/assets/Theme.cpp
     engine/render/TextureCache.cpp
+    engine/render/TexturePrefetch.cpp
     engine/ui/BitmapFont.cpp
     engine/ui/TrueTypeFont.cpp
     engine/ui/UiKit.cpp
@@ -113,6 +114,8 @@ endif()
 add_library(mvr_game STATIC
     game/editor/Editor.cpp
     game/levels/OnlineStageService.cpp
+    game/levels/NeoarcStageService.cpp
+    game/levels/NeoarcImport.cpp
     game/levels/OnlineLevelStore.cpp
     game/levels/ClearReplay.cpp
     game/levels/ServerList.cpp
@@ -122,6 +125,7 @@ add_library(mvr_game STATIC
     game/editor/EditorCostumes.cpp
     game/editor/PixelArtEditor.cpp
     game/editor/EditorDock.cpp
+    game/editor/EditorClearCondition.cpp
     game/editor/EditorShell.cpp
     game/editor/EditorInventory.cpp
     game/editor/EditorRibbon.cpp
@@ -138,6 +142,10 @@ add_library(mvr_game STATIC
     game/editor/PaletteData.cpp
     game/levels/LevelCode.cpp
     game/levels/LevelLibrary.cpp
+    game/levels/DesignFingerprint.cpp
+    game/levels/StageRecords.cpp
+    game/levels/ClearCondition.cpp
+    game/levels/ImportOld.cpp
     game/levels/PlayModes.cpp
     game/levels/Adventure.cpp
     game/levels/Tutorial.cpp
@@ -185,6 +193,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewer.cpp
     game/states/LevelViewerBatch1.cpp
     game/states/LevelViewerDoors.cpp
+    game/states/LevelViewerClearCondition.cpp
     game/states/LevelViewerBatch2.cpp
     game/states/LevelViewerBatch3.cpp
     game/states/LevelViewerCustomEnemy.cpp
@@ -194,7 +203,10 @@ add_library(mvr_game STATIC
     game/states/LevelViewerPlatforms.cpp
     game/states/LevelViewerStyleHide.cpp
     game/states/LevelViewerNotes.cpp
+    game/states/LevelViewerAbilities.cpp
+    game/abilities/AbilityCards.cpp
     game/states/LevelViewerBlockTiles.cpp
+    game/states/LevelViewerEffects.cpp
     game/states/LevelViewerOnOff.cpp
     game/states/LevelViewerObjects.cpp
     game/states/LevelViewerPowerUps.cpp
@@ -204,6 +216,7 @@ add_library(mvr_game STATIC
     game/states/LevelsHub.cpp
     game/states/PlayModeScreens.cpp
     game/states/AdventureScreens.cpp
+    game/states/AdventureScreensClassic.cpp
     game/states/WorldMapScreen.cpp
     game/states/AvatarScreens.cpp
     game/states/GameConfig.cpp
@@ -213,18 +226,37 @@ add_library(mvr_game STATIC
     game/states/KitDemo.cpp
     game/profile/Profile.cpp
     game/profile/Stats.cpp
+    game/profile/Mailbox.cpp
+    game/states/MailScreen.cpp
     game/states/StatsScreen.cpp
+    game/states/ProfileHub.cpp
+    game/profile/Shop.cpp
+    game/profile/NameFilter.cpp
+    game/profile/Presets.cpp
+    game/profile/MessageComposer.cpp
+    game/states/ShopScreen.cpp
+    game/states/GalleryData.cpp
+    game/states/GalleryScreen.cpp
+    game/states/HelpContent.cpp
+    game/states/HelpScreen.cpp
+    game/states/MyLevelsScreen.cpp
+    game/states/StageClearScreen.cpp
     game/states/MusicScreen.cpp
+    game/states/SocialScreen.cpp
     game/profile/AvatarPresets.cpp
     game/states/StyleRules.cpp
     game/states/StyleUnsupported.cpp
     game/ui/Hud.cpp
+    game/ui/ClearConditionUi.cpp
     game/ui/OptionsPreview.cpp
     game/ui/StyleHud.cpp
     game/ui/Changelog.cpp
+    game/ui/HeadlineFonts.cpp
     game/ui/MenuPane.cpp
     game/ui/LevelText.cpp
     game/ui/MessageBox.cpp
+    game/ui/DialogueBox.cpp
+    game/ui/OnScreenKeyboard.cpp
     game/ui/SceneTransition.cpp
 )
 target_link_libraries(mvr_game PUBLIC mvr_engine)
@@ -248,6 +280,7 @@ set(MVR_APP_SOURCES
     game/screens/Result.cpp
     game/screens/Intro.cpp
     game/screens/Title.cpp
+    game/screens/PadScript.cpp
     game/screens/Levels.cpp
     game/screens/Map.cpp
     game/screens/Worlds.cpp
@@ -269,6 +302,15 @@ set(MVR_APP_SOURCES
     game/screens/Update.cpp
     game/screens/Credits.cpp
     game/screens/Music.cpp
+    game/screens/Social.cpp
+    game/screens/Gallery.cpp
+    game/screens/Shop.cpp
+    game/screens/Screenshot.cpp
+    game/screens/BugReport.cpp
+    game/screens/Help.cpp
+    game/screens/Mail.cpp
+    game/screens/MyLevels.cpp
+    game/screens/StageClear.cpp
 )
 if(ANDROID)
     # Android: SDLActivity loads libmain.so (platform/android, tools/build_android.ps1). SDL is linked in statically.
@@ -357,6 +399,12 @@ target_link_libraries(mvr_hud_style_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_hud_style_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Open in Editor: marked MyLevels copies, the design fingerprint (docs/server_protocol.md section 6): build/mvr_open_in_editor_tests
+add_executable(mvr_open_in_editor_tests tests/open_in_editor_test.cpp)
+target_link_libraries(mvr_open_in_editor_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_open_in_editor_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 add_executable(mvr_menu_tests tests/menu_test.cpp)
 target_link_libraries(mvr_menu_tests PRIVATE mvr_game)
 if(MINGW)
@@ -376,6 +424,19 @@ target_link_libraries(mvr_playmode_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_playmode_preview PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Levels hub (D13) rendered offscreen: build/mvr_levels_preview <Resources/Sprite> <out> <data folders...>
+add_executable(mvr_levels_preview tests/levels_preview.cpp)
+target_link_libraries(mvr_levels_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_levels_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# D13 group D (Adventure save files, Select World, tip pop-up, world map) to PNG at 720p / 1080p / 400x240:
+# build/mvr_d13_menus_d_preview <game data folder> <out folder> [data/ours folders]
+add_executable(mvr_d13_menus_d_preview tests/d13_menus_d_preview.cpp)
+target_link_libraries(mvr_d13_menus_d_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_d13_menus_d_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 add_executable(mvr_kit_preview tests/kit_preview.cpp)
 target_link_libraries(mvr_kit_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
@@ -391,6 +452,12 @@ add_executable(mvr_d13a_preview tests/d13a_preview.cpp)
 target_link_libraries(mvr_d13a_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_d13a_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# The shared on-screen keyboard with three prompt sets side by side (keyboard, Xbox, PlayStation): build/mvr_prompt_preview
+add_executable(mvr_prompt_preview tests/prompt_preview.cpp)
+target_link_libraries(mvr_prompt_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_prompt_preview PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 add_executable(mvr_menu_preview tests/menu_preview.cpp)
 target_link_libraries(mvr_menu_preview PRIVATE mvr_game SDL2::SDL2main)
@@ -503,6 +570,12 @@ target_link_libraries(mvr_costume_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_costume_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Camera-relative pixel snapping of every world picture: build/mvr_pixel_snap_tests
+add_executable(mvr_pixel_snap_tests tests/pixel_snap_test.cpp)
+target_link_libraries(mvr_pixel_snap_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_pixel_snap_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Mario's hitbox per form, crouch and costume: build/mvr_hitbox_tests
 add_executable(mvr_hitbox_tests tests/hitbox_test.cpp)
 target_link_libraries(mvr_hitbox_tests PRIVATE mvr_game)
@@ -521,6 +594,18 @@ add_executable(mvr_gamepad_tests tests/gamepad_test.cpp)
 target_link_libraries(mvr_gamepad_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_gamepad_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Clear conditions (MM2-style goals): round trip, every kind, the goal blocked / allowed: build/mvr_clear_condition_tests
+add_executable(mvr_clear_condition_tests tests/clear_condition_test.cpp)
+target_link_libraries(mvr_clear_condition_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_clear_condition_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Atomic saves (tmp + flush + rename): config + level files never left empty: build/mvr_atomic_save_tests
+add_executable(mvr_atomic_save_tests tests/atomic_save_test.cpp)
+target_link_libraries(mvr_atomic_save_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_atomic_save_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Touch controls: d-pad zones, multi-touch, slides, release, overlay visibility (no window): build/mvr_touch_tests
 add_executable(mvr_touch_tests tests/touch_test.cpp)
@@ -541,6 +626,48 @@ target_link_libraries(mvr_music_preview PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_music_preview PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Presets + name moderation (pre-built messages as ids, the shared name filter, random names): build/mvr_presets_tests
+add_executable(mvr_presets_tests tests/presets_test.cpp)
+target_link_libraries(mvr_presets_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_presets_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Shop (title Shop icon): the catalogue, buying with coins, coupons, saving, the screen's tabs / keys / scrolling: build/mvr_shop_tests
+add_executable(mvr_shop_tests tests/shop_test.cpp)
+target_link_libraries(mvr_shop_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_shop_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Gallery (title Gallery icon): style / pack / screenshot scans, natural order, tabs, list scrolling, F12 file names: build/mvr_gallery_tests
+add_executable(mvr_gallery_tests tests/gallery_test.cpp game/screens/Screenshot.cpp)  # screenshotFileName lives in the exe sources
+target_link_libraries(mvr_gallery_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_gallery_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Help (title ? icon): pages from the real bindings, page keys, scrolling, the Options button: build/mvr_help_tests
+add_executable(mvr_help_tests tests/help_test.cpp)
+target_link_libraries(mvr_help_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_help_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Chat / Friends screens (title icon row): text + keys: build/mvr_social_tests
+add_executable(mvr_social_tests tests/social_test.cpp)
+target_link_libraries(mvr_social_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_social_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# The local inbox (title Mail icon): mails from the changelog, read / deleted state + save, the screen's keys: build/mvr_mail_tests
+add_executable(mvr_mail_tests tests/mail_test.cpp)
+target_link_libraries(mvr_mail_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_mail_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# The title icon row's new screens to PNG: build/mvr_social_preview <out folder> <game data>...
+add_executable(mvr_social_preview tests/social_preview.cpp)
+target_link_libraries(mvr_social_preview PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_social_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Screen flags (D1b): every flag against the old screen lists of app/main.cpp (no window): build/mvr_screen_tests
 add_executable(mvr_screen_tests tests/screen_flags_test.cpp game/screens/ScreenFlags.cpp)
 target_include_directories(mvr_screen_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -548,6 +675,18 @@ if(MINGW)
     target_link_options(mvr_screen_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Little-endian pack reads (engine/platform/LittleEndian.h; static_asserts also run in a devkitPPC compile): build/mvr_endian_tests
+add_executable(mvr_endian_tests tests/endian_test.cpp)
+target_include_directories(mvr_endian_tests PRIVATE ${CMAKE_SOURCE_DIR})
+if(MINGW)
+    target_link_options(mvr_endian_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Add-on packs over the main pak (Beta 5, Vfs mount stack): build/mvr_vfs_addon_tests (no data needed)
+add_executable(mvr_vfs_addon_tests tests/vfs_addon_test.cpp)
+target_link_libraries(mvr_vfs_addon_tests PRIVATE mvr_engine)
+if(MINGW)
+    target_link_options(mvr_vfs_addon_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Single-file build check (pack appended by tools/make_pack.py): build/mvr_vfs_check <single exe>
 add_executable(mvr_vfs_check tests/vfs_check.cpp)
 target_link_libraries(mvr_vfs_check PRIVATE mvr_game)
@@ -561,6 +700,24 @@ if(MINGW)
     target_link_options(mvr_audio_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Nothing that comes out of a block shows under it (every block content, ? block and brick, bump included):
+# Every pipe with a destination can be entered: build/mvr_pipe_entry_test <data folders> --file <level>
+add_executable(mvr_pipe_entry_test tests/pipe_entry_test.cpp)
+target_link_libraries(mvr_pipe_entry_test PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_pipe_entry_test PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Which music each style x theme plays: build/mvr_bgm_sweep <out.tsv> [data folders]
+add_executable(mvr_bgm_sweep tests/bgm_sweep.cpp)
+target_link_libraries(mvr_bgm_sweep PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_bgm_sweep PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Mario never starts inside solid tiles: build/mvr_spawn_tests <game data folder> [more folders]
+add_executable(mvr_spawn_tests tests/spawn_test.cpp)
+target_link_libraries(mvr_spawn_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_spawn_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # build/mvr_emerge_clip_tests <game data folder> [more folders]
 add_executable(mvr_emerge_clip_tests tests/emerge_clip_test.cpp)
 target_link_libraries(mvr_emerge_clip_tests PRIVATE mvr_game SDL2::SDL2main)
@@ -601,6 +758,18 @@ target_link_libraries(mvr_final_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_final_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# UI languages (engine/ui/Lang.h): folding, the data/ours/lang files, English fallback: build/mvr_lang_tests [repo dir]
+add_executable(mvr_lang_tests tests/lang_test.cpp)
+target_link_libraries(mvr_lang_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_lang_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# World-language text (engine/ui/TextShape.h): UTF-8, Arabic shaping, RTL order, CJK line breaks: build/mvr_text_shape_tests
+add_executable(mvr_text_shape_tests tests/text_shape_test.cpp)
+target_link_libraries(mvr_text_shape_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_text_shape_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # v7.8 objects in real levels: play each level that uses them, then a PNG next to each object (original art: keep local)
 # build/mvr_v78_snapshot <out folder> <game data folder> [more folders]
 add_executable(mvr_v78_snapshot tests/v78_snapshot.cpp)
@@ -609,6 +778,12 @@ if(MINGW)
     target_link_options(mvr_v78_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Every power-up form drawn in game: build/mvr_powerup_snapshot <out folder> <game data folder> [more folders]
+add_executable(mvr_fall_camera_probe tests/fall_camera_probe.cpp)
+target_link_libraries(mvr_fall_camera_probe PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_fall_camera_probe PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 add_executable(mvr_hitbox_snapshot tests/hitbox_snapshot.cpp)
 target_link_libraries(mvr_hitbox_snapshot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
@@ -671,6 +846,12 @@ target_link_libraries(mvr_platforms_snapshot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_platforms_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Ability cards (stage AbilityFlag): build/mvr_ability_tests [game data folder ...]
+add_executable(mvr_ability_tests tests/ability_flags_test.cpp)
+target_link_libraries(mvr_ability_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_ability_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Batch 3 objects (Enemy Generator, Grinder V1, Loop Handler, Loop Flag): build/mvr_batch3_tests [game data folder ...]
 add_executable(mvr_batch3_tests tests/batch3_objects_test.cpp)
 target_link_libraries(mvr_batch3_tests PRIVATE mvr_game SDL2::SDL2main)
@@ -719,6 +900,14 @@ add_executable(mvr_levels_tests tests/levels_test.cpp)
 target_link_libraries(mvr_levels_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_levels_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# neoarc's server (docs/neoarc_server.md): list parser, session cache, expired links, credits, "These are mine", hub switch:
+# build/mvr_neoarc_tests (no network)
+add_executable(mvr_neoarc_tests tests/neoarc_test.cpp)
+target_link_libraries(mvr_neoarc_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_neoarc_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # Level text: backslash-n escapes and banner wrapping (Message Block / NPC / Speech Point): build/mvr_level_text_tests [Demo 2.1 data]
@@ -836,11 +1025,29 @@ target_link_libraries(mvr_beat_check PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_beat_check PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Community level check (tools/check_levels.ps1): build/mvr_level_check <result.json> <shots dir> <data folders> --file <level>
+add_executable(mvr_level_check tests/level_check.cpp)
+target_link_libraries(mvr_level_check PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_level_check PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# No stand-in art: build/mvr_standin_test [data folders] [--styles A,B] [--out <shots folder>]
+add_executable(mvr_standin_test tests/standin_test.cpp)
+target_link_libraries(mvr_standin_test PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_standin_test PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Official levels beatable, slice 2 (the bot): build/mvr_beat_bot <out dir> <data folders> [--root N] [--only "a;b"]
 add_executable(mvr_beat_bot tests/beat_bot.cpp)
 target_link_libraries(mvr_beat_bot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_beat_bot PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Determinism of a level run (same inputs, same timeline; the online clear check needs it): build/mvr_determinism_tests <data folder>
+add_executable(mvr_determinism_tests tests/determinism_test.cpp)
+target_link_libraries(mvr_determinism_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_determinism_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Theme picker frame times on real data (cold / warm / second open): build/mvr_theme_perf <game data folder> [more]
 add_executable(mvr_theme_perf tests/theme_perf_test.cpp)
@@ -875,4 +1082,11 @@ add_executable(mvr_door_key_tests tests/door_key_test.cpp)
 target_link_libraries(mvr_door_key_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_door_key_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Style / theme switch timings on real data: MVR_TIMING=1 build/mvr_theme_apply_perf <game data folder> [more]
+add_executable(mvr_theme_apply_perf tests/theme_apply_perf_test.cpp)
+target_link_libraries(mvr_theme_apply_perf PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_theme_apply_perf PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

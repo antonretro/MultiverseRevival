@@ -26,7 +26,12 @@ public:
 
     bool contains(float x, float y) const { return x >= x_ - w_ * 8.0f && x <= x_ + w_ * 8.0f && y >= y_ - h_ * 16.0f && y <= y_; }
     // One stage tick with whether Mario touches the area. Returns true on the tick it starts talking.
-    bool tick(bool touching);
+    // pressToTalk (Options > Game > Dialogue, ours): it starts only on `pressed` (a fresh Up / a tap), except a cutscene.
+    bool tick(bool touching, bool pressToTalk = false, bool pressed = false);
+    // PauseGame without Repeat: the level's own cutscene (GameStateSpeech), always automatic.
+    bool cutscene() const { return pause_ && !repeat_; }
+    // Waiting for the press-to-talk press: Mario touches it, nothing shown yet (the talk prompt shows over it).
+    bool waitingForPress() const { return touching_ && !active_ && !gone_ && !cutscene(); }
 
     bool active() const { return active_; }        // bubble shown
     bool done() const { return shown_ >= text_.size(); }
@@ -48,7 +53,7 @@ private:
     int type_;
     bool hint_, repeat_, pause_;
     int delay_;
-    bool active_ = false, gone_ = false, pausing_ = false;
+    bool active_ = false, gone_ = false, pausing_ = false, touching_ = false;
     size_t shown_ = 0;
     int wait_ = 0, doneTicks_ = 0;
 };

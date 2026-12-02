@@ -2,6 +2,7 @@
 // hotbar, inventory) and the classic ribbon (Editor.cpp, View > Classic layout): menu items, commandOn() /
 // modernCommand(), armEntry(), favourites, palette icons, the F1 key sheet and editor_ui.json.
 #include "engine/core/Prof.h"
+#include "engine/platform/GamePad.h"
 #include <SDL.h>
 #include "engine/platform/Vfs.h"
 #include "engine/ui/TrueTypeFont.h"
@@ -12,6 +13,7 @@
 #include <fstream>
 #include "engine/platform/Screen.h"
 #include "engine/ui/Kit.h"
+#include "engine/ui/Lang.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
 #include "game/physics/TileCollision.h"
@@ -57,7 +59,8 @@ const std::vector<DockItem> kMenuItems[] = {
      {"uismall", "UI scale: Small", ""}, {"uimed", "UI scale: Medium", ""}, {"uilarge", "UI scale: Large", ""},
      {"recent", "Recent row", ""}, {"unfinished", "Show unfinished objects", ""}, {"unavailable", "Show objects with no art in this style", ""}, {"smoothfont", "Smooth UI font", ""}, {"classic", "Classic layout", ""},
      {"look0", "Theme: Dark", ""}, {"look1", "Theme: Light", ""}, {"look2", "Theme: Classic", ""},
-     {"look3", "Theme: High Contrast", ""}, {"look4", "Theme: Retro Orange", ""}, {"look5", "Theme: Midnight Blue", ""}, {"keys", "Keyboard shortcuts", "F1"}},
+     {"look3", "Theme: High Contrast", ""}, {"look4", "Theme: Retro Orange", ""}, {"look5", "Theme: Midnight Blue", ""},
+     {"look6", "Theme: Navy", ""}, {"look7", "Theme: Red", ""}, {"look8", "Theme: Green", ""}, {"look9", "Theme: Purple", ""}, {"keys", "Keyboard shortcuts", "F1"}},
     {{"stage0", "Main stage", "`"}, {"stage1", "Sub-stage 1", "1"}, {"stage2", "Sub-stage 2", "2"},
      {"stage3", "Sub-stage 3", "3"}, {"stage4", "Sub-stage 4", "4"}, {"pagew+", "Wider (+1 page)", ""}, {"pagew-", "Narrower", ""},
      {"pageh+", "Taller (+1 page)", ""}, {"pageh-", "Shorter", ""}, {"settings", "Stage settings...", ""},
@@ -97,7 +100,11 @@ void Editor::loadUiPrefs() {
     try { if (j.contains("Recent")) recent_ = j["Recent"].get<std::vector<int>>(); } catch (const std::exception&) {}
     showRecent_ = get("ShowRecent", false);
     showUnfinished_ = get("ShowUnfinished", false);
-    edlook::set(get("Theme", 0));  // View > Theme (EditorLook.h)
+    // View > Theme: the UI theme is app-wide now (Options > UI theme, config.json UiTheme); the editor file no longer
+    // overrides it when the editor opens. Picking one here still applies everywhere (AppFrame saves it).
+    // One-time move (review): a theme picked before the app-wide setting existed is applied once, then AppFrame saves it
+    // as the UI theme; "ThemeMoved" stops it from overriding a later Options choice.
+    if (!get("ThemeMoved", false) && get("Theme", 0) != 0) edlook::set(get("Theme", 0));
     smoothFont_ = get("SmoothFont", true);
     try {
         if (j.contains("SceneLayers") && j["SceneLayers"].is_array())
@@ -117,7 +124,6 @@ void Editor::loadUiPrefs() {
         hotbarOn_ = get("HotbarOn", false);
         try { if (j.contains("Hotbar")) hotbar_.load(j["Hotbar"]); } catch (const std::exception&) {}
         if (!classic_) tab_ = std::clamp(get("RibbonTab", 3), 0, static_cast<int>(paletteTabs().size()) + 2);
-        if (tab_ == 2) tab_ = 3;
     }
     if (classic_) tab_ = 2;
 }
@@ -128,7 +134,7 @@ void Editor::saveUiPrefs() const {
         json layers=json::array(); for (int i=0;i<9;++i) layers.push_back(viewer_.sceneLayerVisible(static_cast<LevelViewer::SceneLayer>(i)));
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
             << json{{"Version", 4}, {"SceneLayers", layers}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
-                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
+                  {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"ThemeMoved", true}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
                   {"ShowUnavailable", showUnavailable_}, {"ShowBoundary", showBoundary_}, {"ShowTrail", showTrail_}, {"ThemeList", themeList_},
                   {"Preset", shellPreset_}, {"HotbarOn", hotbarOn_}, {"Hotbar", hotbar_.save()}, {"RibbonTab", tab_},
                   {"Dock", !focusSaved_.is_null() ? focusSaved_ : dock_ ? dock_->save() : json()}}.dump(1);
@@ -277,7 +283,7 @@ UiRect Editor::menuTitleRect(int menu) const {
 
 std::vector<Editor::MenuItem> Editor::menuItems(int menu) const {
     std::vector<MenuItem> out;
-    for (const DockItem& i : kMenuItems[menu]) out.push_back({i.id, i.label, i.key});
+    for (const DockItem& i : kMenuItems[menu]) out.push_back({i.id, lang::tr(i.label), i.key});  // UI language (Lang.h)
     return out;
 }
 
@@ -315,7 +321,16 @@ bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
             if (art >= 0 && viewer_.drawTile(static_cast<uint16_t>(art), x, y)) return true;
         }
     }
-    const bool drawn = drawIcon(e.icon, x, y, 16, off ? 90 : 255);
+    SDL_Texture* frameTex = nullptr;
+    SDL_Rect frameSrc{};
+    bool drawn = false;
+    if (e.type == 9500 && !off && viewer_.typeIconFrame(e.type, frameTex, frameSrc)) {  // Pumpkin Head: its own sprite (cell 173 is the Buzzy shell)
+        const SDL_Rect dst{x + (16 - frameSrc.w) / 2, y + (16 - frameSrc.h) / 2, frameSrc.w, frameSrc.h};
+        drawTexture(r_, frameTex, &frameSrc, &dst);
+        drawn = true;
+    } else {
+        drawn = drawIcon(e.icon, x, y, 16, off ? 90 : 255);
+    }
     if (off) fill(r_, {x, y, 16, 16}, L().bg, 0x90);  // greyed: not in the game yet
     else if (e.type >= 1000 && objectStatus(e.type) == ObjectStatus::Partial) fill(r_, {x, y + 13, 3, 3}, L().marker);  // partly built
     else if (unfinished(e.type)) fill(r_, {x, y + 13, 3, 3}, L().danger);  // unfinished, placeable for testing
@@ -438,9 +453,9 @@ void Editor::drawToolGlyph(int i, UiRect rc, bool on) {
 
 // F1 / ? cheat sheet (ours): every editor key, grouped, flowing into as many columns as the screen fits.
 void Editor::drawKeySheet() {
-    struct Key { const char* keys; const char* what; };
-    struct Group { const char* name; std::vector<Key> keys; };
-    static const Group kGroups[] = {
+    struct Key { std::string keys, what; };
+    struct Group { std::string name; std::vector<Key> keys; };
+    static const std::vector<Group> kKeyboard = {
         {"File", {{"Ctrl+N", "New"}, {"Ctrl+O", "Open"}, {"Ctrl+S", "Save"}, {"Ctrl+Shift+S", "Save as"}}},
         {"Edit", {{"Ctrl+Z", "Undo"}, {"Ctrl+Y, Ctrl+Shift+Z", "Redo"}, {"Ctrl+X / C / V", "Cut / copy / paste"},
                   {"Ctrl+A", "Select all"}, {"Del", "Delete"}, {"F2", "Edit text"},
@@ -459,6 +474,18 @@ void Editor::drawKeySheet() {
         {"Play", {{"F5, Space", "Test from START"}, {"Ctrl+Enter", "Test from the cursor"}, {"F5, Esc", "Back to the editor"}}},
         {"Help", {{"F1, ?", "This sheet"}}},
     };
+    // The pad (game/screens/AppInput.cpp onEditorPad / Editor::padPopup), with the connected pad's own buttons.
+    static const std::vector<Group> kPadSheet = {
+        {"Cursor", {{"Left stick", "Move the cursor"}, {"{OK}", "Place / click (hold: drag)"}, {"{OK} {OK}", "Double-click: quick edit"},
+                    {"{BACK}", "Erase / object menu"}, {"{X}", "Object menu"}, {"{SELECT}", "Box select"}, {"{LS}", "Pick"}}},
+        {"View", {{"D-Pad, right stick", "Scroll"}, {"{LT} / {RT}", "Zoom out / in"}}},
+        {"Items", {{"{LB} / {RB}", "Hotbar slot"}, {"{RS}", "Inventory"}}},
+        {"Play", {{"{Y}", "Play-test / back"}, {"{START}", "Editor menu"}}},
+        {"Windows", {{"D-Pad", "Move"}, {"{OK}", "Choose"}, {"{BACK}", "Close"}}},
+    };
+    std::vector<Group> kGroups = PadPrompts::active ? kPadSheet : kKeyboard;
+    for (Group& g : kGroups)
+        for (Key& k : g.keys) k.keys = Prompt::fmt(k.keys);
     // Column widths from the text itself (the smooth UI font is wider than the pixel font).
     int keyW = 0, whatW = 0;
     for (const Group& g : kGroups)
@@ -494,7 +521,7 @@ void Editor::drawKeySheet() {
     keysScroll_ = std::clamp(keysScroll_, 0, keysMaxScroll_);
     const UiRect win{(uiW() - cols * kColW - 2 * kPad) / 2, std::max(14, (uiH() - winH) / 2), cols * kColW + 2 * kPad, winH};
     edlook::dim(r_, uiW(), uiH());
-    edlook::window(r_, skin_, win, "Keyboard shortcuts");
+    edlook::window(r_, skin_, win, PadPrompts::active ? "Pad controls" : "Keyboard shortcuts");
     const SDL_Rect clip{win.x, win.y + 4, win.w, win.h - 18};
     SDL_RenderSetClipRect(r_, &clip);
     for (const Placed& p : placed) {
@@ -514,7 +541,8 @@ void Editor::drawKeySheet() {
         edlook::fill(r_, {win.x + win.w - 6, win.y + 8, 2, track}, edlook::cur().border);
         edlook::fill(r_, {win.x + win.w - 7, win.y + 8 + (track - th) * keysScroll_ / keysMaxScroll_, 4, th}, edlook::cur().scrollbar);
     }
-    uiText(keysMaxScroll_ > 0 ? "Wheel / arrows / PgUp PgDn: scroll    any other key: close" : "Any key or click closes this",
+    uiText(PadPrompts::active ? Prompt::fmt(keysMaxScroll_ > 0 ? "D-Pad: scroll    {BACK}: close" : "{BACK} closes this")
+                              : std::string(keysMaxScroll_ > 0 ? "Wheel / arrows / PgUp PgDn: scroll    any other key: close" : "Any key or click closes this"),
            win.x + win.w / 2, win.y + win.h - 12, edlook::textDim(), BitmapFont::Align::Center, false);
 }
 

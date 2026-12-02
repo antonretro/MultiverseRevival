@@ -3,27 +3,102 @@
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <mutex>
+#include "engine/platform/Vfs.h"
+#include "engine/ui/TextShape.h"
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "engine/third_party/stb_truetype.h"
 
 namespace mvr {
 
+struct TrueTypeFont::Face {
+    std::vector<uint8_t> data;
+    stbtt_fontinfo info{};
+    int unitsPerEm = 1000;
+    bool has(uint32_t cp) { return stbtt_FindGlyphIndex(&info, static_cast<int>(cp)) != 0; }
+};
+
+namespace {
+using FacePtr = std::shared_ptr<TrueTypeFont::Face>;
+
+// "path" or "path#index" (a face inside a .ttc). Through the VFS, so fonts can ship in the data pak.
+FacePtr openFace(const std::string& spec) {
+    std::string path = spec;
+    int index = 0;
+    if (const size_t h = spec.rfind('#'); h != std::string::npos && h + 1 < spec.size()) {
+        path = spec.substr(0, h);
+        index = std::atoi(spec.c_str() + h + 1);
+    }
+    auto f = std::make_shared<TrueTypeFont::Face>();
+    if (!vfs::read(path, f->data)) {
+        std::ifstream in(path, std::ios::binary);  // a system font outside the VFS (WINDIR/Fonts)
+        if (!in) return nullptr;
+        f->data.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    if (f->data.size() < 1024) return nullptr;
+    const int offset = stbtt_GetFontOffsetForIndex(f->data.data(), index);
+    if (offset < 0 || !stbtt_InitFont(&f->info, f->data.data(), offset)) return nullptr;
+    const int hhea = stbtt__find_table(f->info.data, static_cast<stbtt_uint32>(f->info.fontstart), "head");
+    if (hhea) f->unitsPerEm = ttUSHORT(f->info.data + hhea + 18);
+    return f;
+}
+
+// The fallback sets (0 regular, 1 bold): file specs, and the faces opened from them on first need.
+struct Fallbacks {
+    std::mutex m;
+    std::vector<std::string> specs[2];
+    std::vector<FacePtr> faces[2];
+    bool opened[2] = {false, false};
+    unsigned gen = 1;
+};
+Fallbacks& fallbacks() {
+    static Fallbacks f;
+    return f;
+}
+const std::vector<FacePtr>& fallbackFaces(int set) {
+    Fallbacks& f = fallbacks();
+    std::lock_guard<std::mutex> lock(f.m);
+    if (!f.opened[set]) {
+        f.opened[set] = true;
+        for (const std::string& s : f.specs[set])
+            if (FacePtr p = openFace(s)) f.faces[set].push_back(std::move(p));
+    }
+    return f.faces[set];
+}
+}  // namespace
+
+void TrueTypeFont::setFallbacks(int set, const std::vector<std::string>& files) {
+    if (set < 0 || set > 1) return;
+    Fallbacks& f = fallbacks();
+    std::lock_guard<std::mutex> lock(f.m);
+    if (f.specs[set] == files) return;
+    f.specs[set] = files;
+    f.faces[set].clear();
+    f.opened[set] = false;
+    ++f.gen;
+}
+
+namespace {
+// Typographic marks outside Latin-1 / Extended-A that player text and our own strings use.
+constexpr uint32_t kExtraCps[] = {0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x20AC, 0x2122};
+
+// UTF-8 decoding (malformed bytes read as Latin-1, as old saves stored single bytes) is text::decode / text::visual.
+}  // namespace
+
 TrueTypeFont::~TrueTypeFont() {
     if (texture_) SDL_DestroyTexture(texture_);
+    for (SDL_Texture* p : pages_) SDL_DestroyTexture(p);
 }
 
 std::unique_ptr<TrueTypeFont> TrueTypeFont::load(SDL_Renderer* r, const std::vector<std::string>& files, int atlasPx) {
     for (const std::string& file : files) {
-        std::ifstream in(file, std::ios::binary);
-        if (!in) continue;
-        std::vector<unsigned char> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        if (data.size() < 1024) continue;
-
-        stbtt_fontinfo info;
-        const int offset = stbtt_GetFontOffsetForIndex(data.data(), 0);
-        if (offset < 0 || !stbtt_InitFont(&info, data.data(), offset)) continue;
+        FacePtr face = openFace(file);
+        if (!face) continue;
+        stbtt_fontinfo& info = face->info;
 
         auto font = std::unique_ptr<TrueTypeFont>(new TrueTypeFont());
+        font->renderer_ = r;
+        font->face_ = face;
         font->atlasPx_ = std::max(16, atlasPx);
         font->scale_ = stbtt_ScaleForPixelHeight(&info, static_cast<float>(font->atlasPx_));
         font->emToHeight_ = stbtt_ScaleForMappingEmToPixels(&info, 1.0f) / stbtt_ScaleForPixelHeight(&info, 1.0f);
@@ -33,51 +108,66 @@ std::unique_ptr<TrueTypeFont> TrueTypeFont::load(SDL_Renderer* r, const std::vec
         font->descent_ = desc * font->scale_;
         font->lineGap_ = gap * font->scale_;
 
-        const int W = 1024, H = 1024;
+        std::vector<uint32_t> cps;
+        for (uint32_t c = 32; c < 127; ++c) cps.push_back(c);
+        for (uint32_t c = 0xA0; c < kDirect; ++c) cps.push_back(c);
+        for (uint32_t c : kExtraCps) cps.push_back(c);
+        const int W = 1024;
+        int H = 1024;
+        std::vector<unsigned char> atlas;
+        bool failed = true;
+        for (int attempt = 0; attempt < 2 && failed; ++attempt) {  // grows to 1024 x 2048 for big atlas sizes
+            if (attempt) H *= 2;
+            font->glyphs_ = {};
+            font->extra_.clear();
+            // Linear filtering must blend white coverage with transparent white, not black.
+            atlas.assign(static_cast<size_t>(W) * H * 4, 255);
+            for (size_t i = 3; i < atlas.size(); i += 4) atlas[i] = 0;
+            int penX = 1, penY = 1, rowH = 0;
+            failed = false;
+            for (uint32_t c : cps) {
+                if (failed) break;
+                if (c >= 0x80 && !stbtt_FindGlyphIndex(&info, static_cast<int>(c))) continue;  // not in this face
+                int gw = 0, gh = 0, xoff = 0, yoff = 0;
+                unsigned char* bmp = stbtt_GetCodepointBitmap(&info, 0, font->scale_, static_cast<int>(c), &gw, &gh, &xoff, &yoff);
+                int adv = 0, lsb = 0;
+                stbtt_GetCodepointHMetrics(&info, static_cast<int>(c), &adv, &lsb);
+                Glyph& g = c < kDirect ? font->glyphs_[c] : font->extra_[c];
+                g.baked = true;
+                g.advance = static_cast<int>(std::lround(adv * font->scale_));
+                g.xoff = xoff;
+                g.yoff = yoff;
+                g.w = gw;
+                g.h = gh;
+                if (gw > 0 && gh > 0 && bmp) {
+                    if (penX + gw + 1 > W) {
+                        penX = 1;
+                        penY += rowH + 1;
+                        rowH = 0;
+                    }
+                    if (penY + gh + 1 > H) {
+                        failed = true;
+                    } else {
+                        for (int y = 0; y < gh; ++y)
+                            for (int x = 0; x < gw; ++x) {
+                                const unsigned char al = bmp[static_cast<size_t>(y) * gw + x];
+                                unsigned char* d = &atlas[(static_cast<size_t>(penY + y) * W + (penX + x)) * 4];
+                                d[0] = d[1] = d[2] = 255;
+                                d[3] = al;
+                            }
+                        g.u0 = static_cast<float>(penX) / W;
+                        g.v0 = static_cast<float>(penY) / H;
+                        g.u1 = static_cast<float>(penX + gw) / W;
+                        g.v1 = static_cast<float>(penY + gh) / H;
+                        penX += gw + 2;
+                        rowH = std::max(rowH, gh);
+                    }
+                }
+                if (bmp) stbtt_FreeBitmap(bmp, nullptr);
+            }
+        }
         font->atlasW_ = W;
         font->atlasH_ = H;
-        // Linear filtering must blend white coverage with transparent white, not black.
-        std::vector<unsigned char> atlas(static_cast<size_t>(W) * H * 4, 255);
-        for (size_t i = 3; i < atlas.size(); i += 4) atlas[i] = 0;
-        int penX = 1, penY = 1, rowH = 0;
-        bool failed = false;
-        for (int c = 32; c < 128 && !failed; ++c) {
-            int gw = 0, gh = 0, xoff = 0, yoff = 0;
-            unsigned char* bmp = stbtt_GetCodepointBitmap(&info, 0, font->scale_, c, &gw, &gh, &xoff, &yoff);
-            int adv = 0, lsb = 0;
-            stbtt_GetCodepointHMetrics(&info, c, &adv, &lsb);
-            Glyph& g = font->glyphs_[static_cast<size_t>(c)];
-            g.advance = static_cast<int>(std::lround(adv * font->scale_));
-            g.xoff = xoff;
-            g.yoff = yoff;
-            g.w = gw;
-            g.h = gh;
-            if (gw > 0 && gh > 0 && bmp) {
-                if (penX + gw + 1 > W) {
-                    penX = 1;
-                    penY += rowH + 1;
-                    rowH = 0;
-                }
-                if (penY + gh + 1 > H) {
-                    failed = true;
-                } else {
-                    for (int y = 0; y < gh; ++y)
-                        for (int x = 0; x < gw; ++x) {
-                            const unsigned char a = bmp[static_cast<size_t>(y) * gw + x];
-                            unsigned char* d = &atlas[(static_cast<size_t>(penY + y) * W + (penX + x)) * 4];
-                            d[0] = d[1] = d[2] = 255;
-                            d[3] = a;
-                        }
-                    g.u0 = static_cast<float>(penX) / W;
-                    g.v0 = static_cast<float>(penY) / H;
-                    g.u1 = static_cast<float>(penX + gw) / W;
-                    g.v1 = static_cast<float>(penY + gh) / H;
-                    penX += gw + 2;
-                    rowH = std::max(rowH, gh);
-                }
-            }
-            if (bmp) stbtt_FreeBitmap(bmp, nullptr);
-        }
         if (failed) continue;
 
         font->texture_ = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, W, H);
@@ -90,16 +180,85 @@ std::unique_ptr<TrueTypeFont> TrueTypeFont::load(SDL_Renderer* r, const std::vec
     return nullptr;
 }
 
+const TrueTypeFont::Glyph* TrueTypeFont::glyph(uint32_t cp) const {
+    if (cp < kDirect) {
+        if (cp < 32) return nullptr;
+        if (glyphs_[cp].baked) return &glyphs_[cp];
+    } else if (const auto it = extra_.find(cp); it != extra_.end()) {
+        return &it->second;
+    }
+    if (cp < 0x80 && cp != 0xA0) return nullptr;  // ASCII the face lacks stays missing (as before)
+    const unsigned gen = fallbacks().gen;
+    if (cacheGen_ != gen) {  // the fallback faces changed (a language switch): drop the old fallback glyphs
+        dynamic_.clear();
+        for (SDL_Texture* p : pages_) SDL_DestroyTexture(p);
+        pages_.clear();
+        penX_ = penY_ = 1;
+        rowH_ = 0;
+        cacheGen_ = gen;
+    }
+    if (const auto it = dynamic_.find(cp); it != dynamic_.end()) return it->second.baked ? &it->second : nullptr;
+    return rasterise(cp);
+}
+
+// A character outside the baked set: from this face if it has it, else the first fallback face that does, at the same
+// em size, into a 1024 x 1024 page (a new page when one fills up). Kept until the fallbacks change.
+const TrueTypeFont::Glyph* TrueTypeFont::rasterise(uint32_t cp) const {
+    Glyph& g = dynamic_[cp];
+    Face* face = face_ && face_->has(cp) ? face_.get() : nullptr;
+    if (!face)
+        for (const FacePtr& f : fallbackFaces(bold_ ? 1 : 0))
+            if (f->has(cp)) { face = f.get(); break; }
+    if (!face || !renderer_) return nullptr;  // missing everywhere: remembered as not baked
+    const float emPx = face_ ? scale_ * static_cast<float>(face_->unitsPerEm) : static_cast<float>(atlasPx_);
+    const float sc = face == face_.get() ? scale_ : stbtt_ScaleForMappingEmToPixels(&face->info, emPx);
+    int gw = 0, gh = 0, xoff = 0, yoff = 0, adv = 0, lsb = 0;
+    unsigned char* bmp = stbtt_GetCodepointBitmap(&face->info, 0, sc, static_cast<int>(cp), &gw, &gh, &xoff, &yoff);
+    stbtt_GetCodepointHMetrics(&face->info, static_cast<int>(cp), &adv, &lsb);
+    g.baked = true;
+    g.advance = static_cast<int>(std::lround(adv * sc));
+    g.xoff = xoff;
+    g.yoff = yoff;
+    g.w = gw;
+    g.h = gh;
+    constexpr int W = 1024, H = 1024;
+    if (gw > 0 && gh > 0 && bmp && gw < W - 2 && gh < H - 2) {
+        if (penX_ + gw + 1 > W) { penX_ = 1; penY_ += rowH_ + 1; rowH_ = 0; }
+        if (pages_.empty() || penY_ + gh + 1 > H) {
+            SDL_Texture* t = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, W, H);
+            if (t) {
+                std::vector<uint32_t> clear(static_cast<size_t>(W) * H, 0x00FFFFFFu);  // transparent white (linear filtering)
+                SDL_UpdateTexture(t, nullptr, clear.data(), W * 4);
+                SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+                SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+                pages_.push_back(t);
+            }
+            penX_ = penY_ = 1;
+            rowH_ = 0;
+        }
+        if (!pages_.empty()) {
+            std::vector<uint32_t> px(static_cast<size_t>(gw) * gh);
+            for (int i = 0; i < gw * gh; ++i) px[static_cast<size_t>(i)] = (static_cast<uint32_t>(bmp[i]) << 24) | 0x00FFFFFFu;
+            const SDL_Rect dst{penX_, penY_, gw, gh};
+            SDL_UpdateTexture(pages_.back(), &dst, px.data(), gw * 4);
+            g.page = static_cast<int>(pages_.size()) - 1;
+            g.u0 = static_cast<float>(penX_) / W;
+            g.v0 = static_cast<float>(penY_) / H;
+            g.u1 = static_cast<float>(penX_ + gw) / W;
+            g.v1 = static_cast<float>(penY_ + gh) / H;
+            penX_ += gw + 2;
+            rowH_ = std::max(rowH_, gh);
+        } else {
+            g.w = g.h = 0;
+        }
+    }
+    if (bmp) stbtt_FreeBitmap(bmp, nullptr);
+    return &g;
+}
+
 int TrueTypeFont::width(std::string_view text, int size) const {
     if (!texture_ || size <= 0) return 0;
-    const float s = static_cast<float>(size) / atlasPx_;
-    float w = 0;
-    for (char ch : text) {
-        const unsigned char c = static_cast<unsigned char>(ch);
-        if (c < 32 || c >= 128) continue;
-        w += glyphs_[c].advance * s;
-    }
-    return static_cast<int>(std::lround(w));
+    return static_cast<int>(std::lround(widthF(text, static_cast<float>(size))));
 }
 
 void TrueTypeFont::draw(SDL_Renderer* r, std::string_view text, int x, int y, int size, unsigned argb, bool shadow) const {
@@ -115,11 +274,8 @@ float TrueTypeFont::widthF(std::string_view text, float size) const {
     if (!texture_ || size <= 0) return 0;
     const float s = size / atlasPx_;
     float w = 0;
-    for (char ch : text) {
-        const unsigned char c = static_cast<unsigned char>(ch);
-        if (c < 32 || c >= 128) continue;
-        w += glyphs_[c].advance * s;
-    }
+    for (uint32_t cp : text::visual(text))  // shaped (Arabic forms) and in display order
+        if (const Glyph* g = glyph(cp)) w += g->advance * s;
     return w;
 }
 
@@ -131,25 +287,32 @@ void TrueTypeFont::drawF(SDL_Renderer* r, std::string_view text, float x, float 
 void TrueTypeFont::drawOnce(SDL_Renderer* r, std::string_view text, float x, float y, float size, unsigned argb) const {
     const float s = size / atlasPx_;
     const float baseline = y + ascent_ * s;
-    SDL_SetTextureColorMod(texture_, (argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF);
-    SDL_SetTextureAlphaMod(texture_, (argb >> 24) & 0xFF);
+    const std::vector<uint32_t> cps = text::visual(text);  // shaped (Arabic forms) and in display order
+    for (uint32_t cp : cps) glyph(cp);                     // rasterise first: a new page gets the colour below too
+    auto tint = [&](SDL_Texture* t, unsigned c) {
+        SDL_SetTextureColorMod(t, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+        SDL_SetTextureAlphaMod(t, (c >> 24) & 0xFF);
+    };
+    tint(texture_, argb);
+    for (SDL_Texture* p : pages_) tint(p, argb);
     float pen = x;
-    for (char ch : text) {
-        const unsigned char c = static_cast<unsigned char>(ch);
-        if (c < 32 || c >= 128) continue;
-        const Glyph& g = glyphs_[c];
+    for (uint32_t cp : cps) {
+        const Glyph* gp = glyph(cp);
+        if (!gp) continue;
+        const Glyph& g = *gp;
         if (g.w > 0 && g.h > 0) {
-            const SDL_Rect src{static_cast<int>(std::lround(g.u0 * atlasW_)), static_cast<int>(std::lround(g.v0 * atlasH_)),
-                               g.w, g.h};
+            SDL_Texture* tex = g.page < 0 ? texture_ : pages_[static_cast<size_t>(g.page)];
+            const int tw = g.page < 0 ? atlasW_ : 1024, th = g.page < 0 ? atlasH_ : 1024;
+            const SDL_Rect src{static_cast<int>(std::lround(g.u0 * tw)), static_cast<int>(std::lround(g.v0 * th)), g.w, g.h};
             // Keep glyph geometry fractional until SDL applies the physical UI scale.
             // Rounding at UI-unit resolution deforms small letters and their spacing.
             const SDL_FRect dst{pen + g.xoff * s, baseline + g.yoff * s, g.w * s, g.h * s};
-            SDL_RenderCopyF(r, texture_, &src, &dst);
+            SDL_RenderCopyF(r, tex, &src, &dst);
         }
         pen += g.advance * s;
     }
-    SDL_SetTextureColorMod(texture_, 255, 255, 255);
-    SDL_SetTextureAlphaMod(texture_, 255);
+    tint(texture_, 0xFFFFFFFFu);
+    for (SDL_Texture* p : pages_) tint(p, 0xFFFFFFFFu);
 }
 
 }  // namespace mvr

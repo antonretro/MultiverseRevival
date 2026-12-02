@@ -1,4 +1,5 @@
 #include "game/levels/OnlineLevelStore.h"
+#include "engine/platform/Vfs.h"
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -57,15 +58,8 @@ void OnlineLevelStore::save() const {
     try {
         const fs::path p(path_);
         if (p.has_parent_path()) fs::create_directories(p.parent_path());
-        std::ofstream f(path_ + ".tmp", std::ios::binary | std::ios::trunc);
-        f << doc_.dump(2);
-        f.close();
-        std::error_code ec;
-        fs::rename(path_ + ".tmp", path_, ec);
-        if (ec) {  // Windows: replace the old file
-            fs::remove(path_, ec);
-            fs::rename(path_ + ".tmp", path_, ec);
-        }
+        // tmp + flush + rename in one step (Vfs.h): the old remove-then-rename could lose the file in between.
+        vfs::writeFileAtomic(p, doc_.dump(2));
     } catch (const std::exception&) {}
 }
 
@@ -114,14 +108,43 @@ std::optional<UploadRecord> OnlineLevelStore::upload(const std::string& key) con
     r.shareCode = it->value("code", std::string());
     r.editKey = it->value("edit_key", std::string());
     r.version = it->value("version", 1);
+    r.pending = it->value("pending", false);
     if (r.id <= 0 || r.editKey.empty()) return std::nullopt;
     return r;
 }
 
+std::vector<UploadRecord> OnlineLevelStore::uploads() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    std::vector<UploadRecord> out;
+    const auto it = doc_.find("uploads");
+    if (it == doc_.end() || !it->is_object()) return out;
+    for (const auto& [key, v] : it->items()) {
+        if (!v.is_object()) continue;
+        UploadRecord r;
+        r.id = v.value("id", int64_t{0});
+        r.shareCode = v.value("code", std::string());
+        r.version = v.value("version", 1);
+        r.pending = v.value("pending", false);
+        if (r.id > 0 && !r.shareCode.empty()) out.push_back(r);
+    }
+    return out;
+}
+
 void OnlineLevelStore::saveUpload(const std::string& key, const UploadRecord& r) {
     std::lock_guard<std::mutex> lock(mu_);
-    doc_["uploads"][key] = {{"id", r.id}, {"code", r.shareCode}, {"edit_key", r.editKey}, {"version", r.version}};
+    doc_["uploads"][key] = {{"id", r.id}, {"code", r.shareCode}, {"edit_key", r.editKey}, {"version", r.version}, {"pending", r.pending}};
     save();
+}
+
+void OnlineLevelStore::markApproved(const std::string& shareCode) {
+    std::lock_guard<std::mutex> lock(mu_);
+    bool changed = false;
+    for (auto& [key, v] : doc_["uploads"].items())
+        if (v.is_object() && v.value("code", std::string()) == shareCode && v.value("pending", false)) {
+            v["pending"] = false;
+            changed = true;
+        }
+    if (changed) save();
 }
 
 void OnlineLevelStore::renameLevel(const std::string& from, const std::string& to) {
@@ -169,6 +192,7 @@ bool runUpload(IStageService& svc, OnlineLevelStore& store, const std::string& l
     now.shareCode = out.shareCode.empty() && rec ? rec->shareCode : out.shareCode;
     now.editKey = out.editKey.empty() && rec ? rec->editKey : out.editKey;  // an update keeps the key
     now.version = out.version ? out.version : 1;
+    now.pending = out.status == "pending";
     if (now.id > 0 && !now.editKey.empty()) store.saveUpload(levelKey, now);
     return true;
 }

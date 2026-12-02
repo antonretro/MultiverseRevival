@@ -1,23 +1,40 @@
 # Builds the Android TV APK of Multiverse Revival: libmain.so for armeabi-v7a + arm64-v8a (NDK + CMake + Ninja),
 # the data pack (tools/make_pack.py, stored uncompressed in the APK's assets), the TV banner/icons, then gradle.
-# Output: %USERPROFILE%\Downloads\MultiverseRevival.apk. Optional: -Install (adb install -r + launch on the box).
+# Output: a new C:\mvr_tmp\release_staging\android-<time>\MultiverseRevival.apk (or -Out; never overwritten). Optional: -Install (adb install -r + launch on the box).
 #
-#   powershell -ExecutionPolicy Bypass -File tools\build_android.ps1 [-SkipPack] [-Install] [-Abis arm64-v8a] [-Release]
+#   powershell -ExecutionPolicy Bypass -File tools\build_android.ps1 [-SkipPack] [-Install] [-Abis arm64-v8a] [-Release] [-NoHd]
+# Default: arm64-v8a only, HD (@2x) pictures kept, PNGs recompressed losslessly.
 # -Release: sign with the release key from -KeyProps (outside the repo, never committed) and name the build after
 # app/Version.h's MVR_VERSION. Without it the APK is signed with the debug key.
 param(
     [string]$PlayFolder = "$env:USERPROFILE\Downloads\Multiverse Revival",
     [string[]]$DataFolders = @('Data/Demo 2.1', 'Data/v7.8', 'Data/Classic 2019'),
-    [string[]]$Abis = @('armeabi-v7a', 'arm64-v8a'),
-    [string]$Out = "$env:USERPROFILE\Downloads\MultiverseRevival.apk",
+    # arm64 only (Beta 5): nearly every phone, handheld and TV box since about 2017 is 64-bit; -Abis armeabi-v7a,arm64-v8a
+    # builds both for an old 32-bit box.
+    [string[]]$Abis = @('arm64-v8a'),
+    # A new staging folder each run; never the published "Multiverse Revival Release" folder, never an existing file.
+    [string]$Out = "C:\mvr_tmp\release_staging\android-$(Get-Date -Format yyyyMMdd-HHmmss)\MultiverseRevival.apk",
     [switch]$SkipPack,
     [switch]$Install,
     [switch]$Release,
     [string]$KeyProps = "$env:USERPROFILE\.multiverse-release\keystore.properties",
     # Big intermediates (pack, CMake, gradle output, temp) go here; default build\android in the repo.
-    [string]$StageDir = ''
+    [string]$StageDir = '',
+    # Add-on packs (Beta 5, engine/platform/Vfs.h): these data folders stay out of mvr.pack; each becomes an
+    # mvr.<Name>.pack asset named in assets/mvr_addons.txt. -NoAddonPaks leaves them out (1.0+ "bring your own copy").
+    [string[]]$AddonFolders = @(),
+    [switch]$NoAddonPaks,
+    # Opt-in: leave the @2x HD pictures out of the pack (about 190 MB smaller). Off by default: TV boxes run at 1080p / 4K,
+    # where the HD styles matter (Beta 5 decision).
+    [switch]$NoHd
 )
 $ErrorActionPreference = 'Stop'
+# Safety (2026-12-01): stop before building if the APK would land in the published release folder or replace a file.
+if ((Split-Path $Out -Parent).TrimEnd('\', '/') -match '[\\/]Multiverse Revival Release$') {
+    throw "Refusing to write into the published release folder ($Out). Use a staging -Out and copy by hand."
+}
+if (Test-Path $Out) { throw "$Out already exists: pick another -Out (nothing is ever overwritten)." }
+New-Item -ItemType Directory -Force (Split-Path $Out -Parent) | Out-Null
 $repo = Split-Path $PSScriptRoot -Parent
 $sdk = "$env:LOCALAPPDATA\Android\Sdk"
 $ndk = Get-ChildItem "$sdk\ndk" -Directory | Sort-Object Name -Descending | Select-Object -First 1
@@ -55,8 +72,33 @@ if (-not $SkipPack -or -not (Test-Path "$stage\assets\mvr.pack")) {
     (@('# Android pack: data folders, newest first') + $DataFolders) -join "`n" | Set-Content -Encoding ascii $list
     $empty = "$stage\empty.bin"
     [IO.File]::WriteAllBytes($empty, [byte[]]@())
-    python -I "$repo\tools\make_pack.py" --exe $empty --src $PlayFolder --list $list --ours "$repo\data\ours" --out "$stage\assets\mvr.pack"
+    $addons = @($AddonFolders | ForEach-Object { $_ -replace '\\', '/' } | Where-Object { $DataFolders -contains $_ })
+    $excludeArgs = @($addons | ForEach-Object { '--exclude-folder'; $_ })
+    # Smaller APK (Beta 5): lossless PNG recompression (pixels checked identical; cached in %LOCALAPPDATA%\mvr_png_cache so
+    # only the first pack is slow). -NoHd also leaves out the @2x HD pictures (the game falls back to the normal ones).
+    $packArgs = @('--exe', $empty, '--src', $PlayFolder, '--list', $list, '--ours', "$repo\data\ours", '--out', "$stage\assets\mvr.pack",
+                  '--optimize-png', "$env:LOCALAPPDATA\mvr_png_cache")
+    if ($NoHd) { $packArgs += '--no-hd' }
+    python -I "$repo\tools\make_pack.py" @packArgs @excludeArgs
     if ($LASTEXITCODE) { throw 'make_pack failed' }
+    # Add-on packs: old ones from an earlier run go first, then one asset per add-on folder and the list that names them.
+    Remove-Item "$stage\assets\mvr.*.pack", "$stage\assets\mvr_addons.txt" -ErrorAction SilentlyContinue
+    if (-not $NoAddonPaks -and $addons.Count) {
+        $names = @()
+        foreach ($f in $addons) {
+            $name = "mvr.$(Split-Path $f -Leaf).pack"
+            # Same PNG recompression (and -NoHd) as the main pack; stored uncompressed in the APK like mvr.pack
+            # (build.gradle noCompress 'pack' matches mvr.<Name>.pack too).
+            $addonArgs = @('--exe', $empty, '--src', $PlayFolder, '--list', $list, '--out', "$stage\assets\$name", '--only-folder', $f,
+                           '--optimize-png', "$env:LOCALAPPDATA\mvr_png_cache")
+            if ($NoHd) { $addonArgs += '--no-hd' }
+            python -I "$repo\tools\make_pack.py" @addonArgs
+            if ($LASTEXITCODE) { throw "make_pack (add-on $f) failed" }
+            $names += $name
+        }
+        (@('# Add-on packs mounted over mvr.pack (engine/platform/Vfs.cpp)') + $names) -join "`n" |
+            Set-Content -Encoding ascii -NoNewline "$stage\assets\mvr_addons.txt"
+    }
 }
 
 # 3. TV banner + launcher icons from the title logo (game art: build folder only).
@@ -82,7 +124,7 @@ try {
     & $gradle.FullName --no-daemon -q assembleRelease @gargs
     if ($LASTEXITCODE) { throw 'gradle failed' }
 } finally { Pop-Location }
-Copy-Item "$gradleOut\outputs\apk\release\app-release.apk" $Out -Force
+Copy-Item "$gradleOut\outputs\apk\release\app-release.apk" $Out
 Write-Host ("APK -> $Out ({0:N0} MB)" -f ((Get-Item $Out).Length / 1MB))
 
 # 5. Optional: install on the TV box and start it.

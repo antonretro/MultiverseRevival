@@ -1,4 +1,5 @@
 #include "engine/platform/Vfs.h"
+#include "engine/platform/LittleEndian.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <miniz.h>
@@ -6,7 +7,9 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <memory>
 #include <mutex>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #ifdef __3DS__
@@ -16,6 +19,9 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <io.h>  // _commit, _fileno (writeFileAtomic)
+#elif defined(__ANDROID__) || defined(__linux__) || defined(__APPLE__)
+#include <unistd.h>  // fsync (writeFileAtomic)
 #endif
 
 namespace fs = std::filesystem;
@@ -26,17 +32,33 @@ namespace {
 constexpr char kMagic[8] = {'M', 'V', 'R', 'P', 'A', 'C', 'K', '1'};
 constexpr int kFooter = 32;  // u64 pack start, u64 index offset, u64 index size (all from the file start), magic
 
-struct File { uint64_t off = 0, stored = 0, raw = 0; uint8_t method = 0; };  // method 0 = stored, 1 = zlib
+// method 0 = stored, 1 = zlib; src = the mounted pack it lives in (Pack::sources)
+struct File { uint64_t off = 0, stored = 0, raw = 0; uint8_t method = 0; uint16_t src = 0; };
 struct Child { std::string name; bool dir = false; int64_t size = 0; };
 
+// One mounted pack file: the main data (sources[0]) or an add-on (Beta 5: e.g. MultiverseRevival.Wonder.pak), read
+// through a file stream, or (Android) an SDL_RWops on an uncompressed APK asset read in place.
+struct Source {
+    std::string name;
+    std::ifstream f;
+    SDL_RWops* rw = nullptr;
+};
+
+// The mounted packs, as one merged index. Later mounts (add-ons) lay over earlier ones: a path in an add-on replaces the
+// same path from the main pak, new paths are added. Every pack's paths are relative to the same base folder.
 struct Pack {
     bool tried = false, on = false;
     std::string baseKey;  // lower-case generic base folder with a trailing '/'
-    std::ifstream f;
-    SDL_RWops* rw = nullptr;  // Android: the pack is an uncompressed APK asset, read in place
+    std::vector<std::unique_ptr<Source>> sources;
     std::mutex m;
     std::unordered_map<std::string, File> files;  // lower-case relative path -> blob
     std::unordered_map<std::string, std::vector<Child>> dirs;  // lower-case relative folder ("" = base) -> children
+    std::unordered_set<std::string> knownDirs{""};  // folders already listed in their parent (across all packs)
+    std::unordered_map<std::string, size_t> childAt;  // file key -> its entry in dirs[parent] (an add-on replacing it: O(1))
+    // The index is read without a lock once loader threads run, so packs are mounted only on the thread that called
+    // mountSelf (the main thread, before any loader starts); mount() from another thread is refused.
+    std::thread::id owner;
+    bool ownerSet = false;
 };
 Pack& pack() { static Pack p; return p; }
 
@@ -90,16 +112,18 @@ bool packDir(const fs::path& p) {
 
 bool readPack(const File& fl, std::vector<uint8_t>& out) {
     Pack& pk = pack();
+    if (fl.src >= pk.sources.size()) return false;
+    Source& s = *pk.sources[fl.src];
     std::vector<uint8_t> blob(fl.stored);
     {
         std::lock_guard<std::mutex> lock(pk.m);
-        if (pk.rw) {
-            if (SDL_RWseek(pk.rw, static_cast<Sint64>(fl.off), RW_SEEK_SET) < 0) return false;
-            if (!blob.empty() && SDL_RWread(pk.rw, blob.data(), 1, blob.size()) != blob.size()) return false;
+        if (s.rw) {
+            if (SDL_RWseek(s.rw, static_cast<Sint64>(fl.off), RW_SEEK_SET) < 0) return false;
+            if (!blob.empty() && SDL_RWread(s.rw, blob.data(), 1, blob.size()) != blob.size()) return false;
         } else {
-            pk.f.clear();
-            pk.f.seekg(static_cast<std::streamoff>(fl.off));
-            if (!pk.f.read(reinterpret_cast<char*>(blob.data()), static_cast<std::streamsize>(blob.size()))) return false;
+            s.f.clear();
+            s.f.seekg(static_cast<std::streamoff>(fl.off));
+            if (!s.f.read(reinterpret_cast<char*>(blob.data()), static_cast<std::streamsize>(blob.size()))) return false;
         }
     }
     if (fl.method == 0) { out = std::move(blob); return true; }
@@ -120,13 +144,14 @@ fs::path exePath() {
 #endif
 }
 
-template <class T> T rd(const uint8_t*& p) { T v; std::memcpy(&v, p, sizeof v); p += sizeof v; return v; }
+// The pack is little-endian (tools/make_pack.py '<'): read byte by byte so big-endian PowerPC (Wii, Wii U) mounts it.
+template <class T> T rd(const uint8_t*& p) { return readLEAdvance<T>(p); }
 
 }  // namespace
 
 namespace {
 // Reads the footer + index through `readAt` (offset, buffer, bytes) and fills the pack's tables.
-template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::string& name) {
+template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::string& name, uint16_t src) {
     Pack& pk = pack();
     if (size < kFooter) return false;
     uint8_t foot[kFooter];
@@ -139,8 +164,7 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
     const uint8_t* p = index.data();
     const uint8_t* end = p + index.size();
     const uint32_t count = rd<uint32_t>(p);
-    pk.files.reserve(count);
-    std::unordered_set<std::string> seenDirs{""};
+    pk.files.reserve(pk.files.size() + count);
     pk.dirs[""];
     for (uint32_t i = 0; i < count && p < end; ++i) {
         const uint16_t len = rd<uint16_t>(p);
@@ -151,13 +175,23 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
         fl.stored = rd<uint64_t>(p);
         fl.raw = rd<uint64_t>(p);
         fl.method = rd<uint8_t>(p);
+        fl.src = src;
         const std::string key = lower(rel);
-        pk.files[key] = fl;
-        // Register the file in its folder and every folder up to the base.
         size_t slash = rel.rfind('/');
         std::string parent = slash == std::string::npos ? "" : key.substr(0, slash);
-        pk.dirs[parent].push_back({slash == std::string::npos ? rel : rel.substr(slash + 1), false, static_cast<int64_t>(fl.raw)});
-        while (!parent.empty() && seenDirs.insert(parent).second) {
+        const std::string leaf = slash == std::string::npos ? rel : rel.substr(slash + 1);
+        if (auto old = pk.files.find(key); old != pk.files.end()) {  // an add-on replacing a file: same folder entry, new size
+            old->second = fl;
+            if (auto at = pk.childAt.find(key); at != pk.childAt.end())
+                pk.dirs[parent][at->second].size = static_cast<int64_t>(fl.raw);
+            continue;
+        }
+        pk.files[key] = fl;
+        // Register the file in its folder and every folder up to the base (once each, across all packs).
+        std::vector<Child>& siblings = pk.dirs[parent];
+        pk.childAt[key] = siblings.size();
+        siblings.push_back({leaf, false, static_cast<int64_t>(fl.raw)});
+        while (!parent.empty() && pk.knownDirs.insert(parent).second) {
             slash = parent.rfind('/');
             const std::string up = slash == std::string::npos ? "" : parent.substr(0, slash);
             const size_t from = slash == std::string::npos ? 0 : slash + 1;
@@ -172,9 +206,21 @@ template <class ReadAt> bool mountWith(ReadAt readAt, int64_t size, const std::s
 
 bool mount(const fs::path& file, const fs::path& base) {
     Pack& pk = pack();
+    if (pk.ownerSet && pk.owner != std::this_thread::get_id()) {
+        SDL_Log("vfs: %s not mounted: packs are mounted only on the thread that called mountSelf", file.string().c_str());
+        return false;
+    }
     pk.tried = true;
-    std::ifstream f(file, std::ios::binary);
-    if (!f) return false;
+    const std::string b = genericBase(base);
+    if (pk.on && b != pk.baseKey) {  // every pack's paths are relative to the same folder
+        SDL_Log("vfs: %s not mounted: its base %s differs from %s", file.string().c_str(), b.c_str(), pk.baseKey.c_str());
+        return false;
+    }
+    auto src = std::make_unique<Source>();
+    src->name = file.string();
+    src->f.open(file, std::ios::binary);
+    if (!src->f) return false;
+    std::ifstream& f = src->f;
     f.seekg(0, std::ios::end);
     const int64_t size = f.tellg();
     auto readAt = [&f](uint64_t off, void* dst, size_t n) {
@@ -182,50 +228,156 @@ bool mount(const fs::path& file, const fs::path& base) {
         f.seekg(static_cast<std::streamoff>(off));
         return static_cast<bool>(f.read(static_cast<char*>(dst), static_cast<std::streamsize>(n)));
     };
-    if (!mountWith(readAt, size, file.string())) return false;
-    pk.f = std::move(f);
-    pk.baseKey = genericBase(base);
+    if (!mountWith(readAt, size, file.string(), static_cast<uint16_t>(pk.sources.size()))) return false;
+    pk.sources.push_back(std::move(src));
+    pk.baseKey = b;
     pk.on = true;
     return true;
 }
 
+// Add-on packs next to the main data (Beta 5): every "MultiverseRevival.<Name>.pak" in `dir`, in name order, laid over
+// what is mounted (an add-on path wins over the main pak's). A missing or unreadable add-on is skipped silently.
+const std::vector<std::string>& addonNames() {
+    // The add-ons the game knows, in mount order. Only these are mounted: a stray MultiverseRevival.old.pak or
+    // .backup.pak (a copy of the main data) must never lay itself over the main files. A new add-on adds its name here.
+    static const std::vector<std::string> names{"Wonder"};
+    return names;
+}
+
+int mountAddons(const fs::path& dir, const fs::path& base) {
+    int mounted = 0;
+    // No directory listing and no fs::exists() first: mount() opens the file and says no when it isn't there. That is
+    // one cheap open per name on the 3DS SD card, and libfat (Wii) can fail status() for files that open fine.
+    for (const std::string& name : addonNames())
+        if (mount(dir / ("MultiverseRevival." + name + ".pak"), base)) ++mounted;
+    return mounted;
+}
+
+int addonCount() { return pack().sources.size() > 1 ? static_cast<int>(pack().sources.size()) - 1 : 0; }
+
 bool mountSelf() {
     if (pack().tried) return pack().on;
+    pack().owner = std::this_thread::get_id();  // see Pack::owner: mount only here, before loader threads start
+    pack().ownerSet = true;
 #ifdef __3DS__
     // On 3DS, loose FAT32 files incur an FS IPC round-trip per stat/open (10-30 s boot).
     // Mounting a single MultiverseRevival.pak in sdmc:/3ds/MultiverseRevival/ keeps the whole index in RAM.
     const fs::path base = baseDir();
     const fs::path pak = base / "MultiverseRevival.pak";
     std::error_code ec;
-    return fs::exists(pak, ec) && mount(pak, base);
+    if (fs::exists(pak, ec)) mount(pak, base);
+    mountAddons(base, base);  // e.g. MultiverseRevival.Wonder.pak: one more file, still no loose data (CLAUDE.md rule 1)
+    pack().tried = true;
+    return pack().on;
+#elif defined(__WIIU__)
+    // Wii U (Beta 5): like the 3DS, all data in one MultiverseRevival.pak in the SD folder (wiiu/apps/multiverse/), so the
+    // ~20k loose files are not stat'ed / opened one by one over the SD bus. The index stays in RAM. Loose files still work
+    // when there is no pak. Kept under 2 GB by tools/make_release.ps1 (newlib's 32-bit seeks on this CPU).
+    const fs::path base = baseDir();
+    const fs::path pak = base / "MultiverseRevival.pak";
+    std::error_code ec;
+    if (fs::exists(pak, ec)) mount(pak, base);
+    mountAddons(base, base);
+    pack().tried = true;
+    return pack().on;
+#elif defined(__WII__)
+    // Wii: the same single pack, next to boot.dol on the SD card or a USB drive (apps/MultiverseRevival/, from the Homebrew
+    // Channel). Loose files on FAT through libfat are as slow as on the 3DS, and the Wii has ~88 MB: never loose files.
+    const fs::path base = baseDir();
+    const fs::path pak = base / "MultiverseRevival.pak";
+    // No fs::exists() first: on libfat std::filesystem's status() fails for files that open fine (seen in Dolphin);
+    // mount() opens the file itself and says no when it isn't there.
+    if (mount(pak, base)) {
+        mountAddons(base, base);  // MultiverseRevival.Wonder.pak etc. (Beta 5 add-ons)
+        pack().tried = true;
+        return true;
+    }
+    std::error_code ec;
+    SDL_Log("vfs: can't mount %s (fs::exists says %d: %s)", pak.string().c_str(), fs::exists(pak, ec) ? 1 : 0,
+            ec.message().c_str());
+    pack().tried = true;
+    return false;
 #elif defined(__ANDROID__)
     // The pack ships as assets/mvr.pack (stored, not deflated, so seeks are cheap); SDL opens relative paths from
     // the APK's assets. Its paths are relative to baseDir() (internal storage), where loose files would sit.
+    // Add-ons (Beta 5) are more assets, named one per line in the asset mvr_addons.txt (an APK's assets can't be listed).
     Pack& pk = pack();
     pk.tried = true;
-    SDL_RWops* rw = SDL_RWFromFile("mvr.pack", "rb");
-    if (!rw) { SDL_Log("vfs: no mvr.pack asset: %s", SDL_GetError()); return false; }
-    auto readAt = [rw](uint64_t off, void* dst, size_t n) {
-        return SDL_RWseek(rw, static_cast<Sint64>(off), RW_SEEK_SET) >= 0 && SDL_RWread(rw, dst, 1, n) == n;
+    auto mountAsset = [&pk](const std::string& asset) {
+        SDL_RWops* rw = SDL_RWFromFile(asset.c_str(), "rb");
+        if (!rw) return false;
+        auto readAt = [rw](uint64_t off, void* dst, size_t n) {
+            return SDL_RWseek(rw, static_cast<Sint64>(off), RW_SEEK_SET) >= 0 && SDL_RWread(rw, dst, 1, n) == n;
+        };
+        if (!mountWith(readAt, SDL_RWsize(rw), "assets/" + asset, static_cast<uint16_t>(pk.sources.size()))) {
+            SDL_RWclose(rw);
+            return false;
+        }
+        auto src = std::make_unique<Source>();
+        src->name = "assets/" + asset;
+        src->rw = rw;
+        pk.sources.push_back(std::move(src));
+        pk.baseKey = genericBase(baseDir());
+        pk.on = true;
+        return true;
     };
-    if (!mountWith(readAt, SDL_RWsize(rw), "assets/mvr.pack")) { SDL_RWclose(rw); return false; }
-    pk.rw = rw;
-    pk.baseKey = genericBase(baseDir());
-    pk.on = true;
-    return true;
+    if (!mountAsset("mvr.pack")) SDL_Log("vfs: no mvr.pack asset: %s", SDL_GetError());
+    if (SDL_RWops* list = SDL_RWFromFile("mvr_addons.txt", "rb")) {
+        std::string text(static_cast<size_t>(std::max<Sint64>(0, SDL_RWsize(list))), '\0');
+        if (!text.empty()) SDL_RWread(list, text.data(), 1, text.size());
+        SDL_RWclose(list);
+        if (text.rfind("\xEF\xBB\xBF", 0) == 0) text.erase(0, 3);  // a UTF-8 BOM from an editor
+        auto blank = [](char c) { return c == ' ' || c == '\t' || c == '\r'; };
+        for (size_t start = 0, end; start < text.size(); start = end + 1) {
+            end = text.find('\n', start);
+            if (end == std::string::npos) end = text.size();
+            std::string line = text.substr(start, end - start);
+            while (!line.empty() && blank(line.back())) line.pop_back();
+            while (!line.empty() && blank(line.front())) line.erase(0, 1);
+            if (line.empty() || line.front() == '#') continue;
+            // Only known add-ons (mvr.<Name>.pack, Name in addonNames()), like mountAddons on the other platforms.
+            bool known = false;
+            for (const std::string& name : addonNames()) known = known || lower(line) == lower("mvr." + name + ".pack");
+            if (known) mountAsset(line);
+            else SDL_Log("vfs: %s in mvr_addons.txt is not a known add-on, skipped", line.c_str());
+        }
+    }
+    return pk.on;
 #else
+    // A port with no exe path (/proc/self/exe) needs its own branch above that mounts its main pak and then calls
+    // mountAddons() (as the 3DS, Wii U and Wii branches do).
     const fs::path exe = exePath();
     if (exe.empty()) return false;
-    if (mount(exe, exe.parent_path())) return true;  // the one-file build: the pack is appended to this exe
-    // The split build (docs/updates.md): a small exe plus its data in MultiverseRevival.pak next to it, so an update that only
-    // changes the exe is a ~10 MB download. The pak is a pack file like the appended one (tools/make_pack.py with an empty exe).
-    const fs::path pak = exe.parent_path() / "MultiverseRevival.pak";
-    std::error_code ec;
-    return fs::exists(pak, ec) && mount(pak, exe.parent_path());
+    const fs::path dir = exe.parent_path();
+    // The one-file build: the pack is appended to this exe. Else the split build (docs/updates.md): a small exe plus its
+    // data in MultiverseRevival.pak next to it, so an update that only changes the exe is a ~10 MB download.
+    if (!mount(exe, dir)) {
+        const fs::path pak = dir / "MultiverseRevival.pak";
+        std::error_code ec;
+        if (fs::exists(pak, ec)) mount(pak, dir);
+    }
+    // Add-ons next to the exe (Beta 5: MultiverseRevival.Wonder.pak). In a dev build with loose Data\ folders and no
+    // pak they mount too; loose files still win only where no pack has the path.
+    mountAddons(dir, dir);
+    pack().tried = true;
+    return pack().on;
 #endif
 }
 
 bool mounted() { return pack().on; }
+
+#ifdef __WII__
+static std::string& wiiAppDirRef() { static std::string d; return d; }
+const std::string& wiiAppDir() { return wiiAppDirRef(); }
+void setWiiAppDir(const char* argv0) {
+    if (!argv0) return;
+    std::string s = argv0;
+    const size_t colon = s.find(":/");
+    const size_t slash = s.find_last_of('/');
+    if (colon == std::string::npos || slash == std::string::npos || slash < colon) return;  // Dolphin's -e gives no device path
+    wiiAppDirRef() = s.substr(0, slash + 1);
+}
+#endif
 size_t packFileCount() { return pack().files.size(); }
 
 std::string baseDir() {
@@ -239,12 +391,23 @@ std::string baseDir() {
         };
         for (int i = 0; sd_candidates[i]; ++i) {
             std::error_code ec;
-            if (fs::exists(std::string(sd_candidates[i]) + "data_folders.txt", ec)) {
+            if (fs::exists(std::string(sd_candidates[i]) + "data_folders.txt", ec) ||
+                fs::exists(std::string(sd_candidates[i]) + "MultiverseRevival.pak", ec)) {  // Beta 5: the data is in the pak
                 return std::string(sd_candidates[i]);
             }
         }
 #endif
         std::string d;
+#ifdef __WII__
+        // The Homebrew Channel starts boot.dol with argv[0] = "sd:/apps/<folder>/boot.dol" (or "usb:/..."): app/main.cpp
+        // passes that folder in through setWiiAppDir() before anything reads files. Without it: sd:, then usb:.
+        if (!wiiAppDir().empty()) return wiiAppDir();
+        for (const char* c : {"sd:/apps/MultiverseRevival/", "usb:/apps/MultiverseRevival/"}) {
+            std::error_code ec;
+            if (fs::exists(std::string(c) + "MultiverseRevival.pak", ec)) return std::string(c);
+        }
+        return std::string("sd:/apps/MultiverseRevival/");
+#endif
 #ifdef __3DS__
         return std::string("sdmc:/3ds/MultiverseRevival/");  // data_folders.txt, Data/, config and MyLevels (README: 3DS)
 #endif
@@ -464,6 +627,111 @@ static std::vector<Entry> listUncached(const fs::path& dir) {
         const bool isD = d->is_directory(e2);
         out.push_back({d->path(), isD, isD ? 0 : static_cast<int64_t>(d->file_size(e2))});
     }
+    return out;
+}
+
+bool writeFileAtomic(const fs::path& path, const void* data, size_t size) {
+    fs::path tmp = path;
+    tmp += ".tmp";
+    std::error_code ec;
+#ifdef _WIN32
+    FILE* f = _wfopen(tmp.c_str(), L"wb");
+#else
+    FILE* f = std::fopen(tmp.c_str(), "wb");
+#endif
+    if (!f) return false;
+    bool ok = (size == 0 || std::fwrite(data, 1, size, f) == size) && std::fflush(f) == 0;
+#if defined(_WIN32)
+    ok = ok && _commit(_fileno(f)) == 0;  // to the disk, not just the OS cache
+#elif defined(__ANDROID__) || defined(__linux__) || defined(__APPLE__)
+    ok = ok && fsync(fileno(f)) == 0;
+#endif
+    ok = std::fclose(f) == 0 && ok;
+    if (ok) {
+#ifdef _WIN32
+        ok = MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+        fs::rename(tmp, path, ec);  // POSIX rename replaces the target in one step
+        if (ec) {                   // console file systems that refuse to replace: remove, then rename
+            ec.clear();
+            fs::remove(path, ec);
+            ec.clear();
+            fs::rename(tmp, path, ec);
+        }
+        ok = !ec;
+#endif
+    }
+    if (!ok) fs::remove(tmp, ec);
+    return ok;
+}
+
+namespace {
+// A whole file from the disk (writable files only: never the pack). False when it cannot be opened or read.
+bool readDiskFile(const fs::path& path, std::string& out) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    out.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+    return !f.bad();
+}
+bool passes(const FileCheck& valid, std::string_view bytes) { return valid ? valid(bytes) : !bytes.empty(); }
+}  // namespace
+
+fs::path backupPathOf(const fs::path& path) {
+    fs::path b = path;
+    b += ".bak";
+    return b;
+}
+
+bool writeFileSafe(const fs::path& path, const void* data, size_t size, const FileCheck& valid, const fs::path& backup,
+                   bool refreshBackup) {
+    const fs::path bak = backup.empty() ? backupPathOf(path) : backup;
+    std::error_code ec;
+    if (!fs::exists(path, ec)) {
+        fs::remove(bak, ec);  // a new file: a backup left by an older file of the same name is not its own
+    } else if (refreshBackup) {
+        std::string old;
+        // The copy on disk becomes the backup only while it is still good (atomically too: a crash here keeps the old).
+        if (readDiskFile(path, old) && passes(valid, old)) writeFileAtomic(bak, old.data(), old.size());
+    }
+    return writeFileAtomic(path, data, size);
+}
+
+bool readFileSafe(const fs::path& path, std::string& out, const FileCheck& valid, bool* usedBackup, const fs::path& backup) {
+    if (usedBackup) *usedBackup = false;
+    std::error_code ec;
+    if (!fs::exists(path, ec)) { out.clear(); return false; }  // missing is not damaged: a deleted file stays gone
+    if (readDiskFile(path, out) && passes(valid, out)) return true;
+    const fs::path bak = backup.empty() ? backupPathOf(path) : backup;
+    if (readDiskFile(bak, out) && passes(valid, out)) {
+        if (usedBackup) *usedBackup = true;
+        noteRecovered(path);
+        return true;
+    }
+    out.clear();
+    return false;
+}
+
+namespace {
+std::mutex& recoveredMu() {
+    static std::mutex m;
+    return m;
+}
+std::vector<std::string>& recoveredList() {
+    static std::vector<std::string> v;
+    return v;
+}
+}  // namespace
+
+void noteRecovered(const fs::path& path) {
+    std::lock_guard<std::mutex> lock(recoveredMu());
+    const auto name = path.filename().u8string();  // C++20: std::u8string
+    recoveredList().emplace_back(reinterpret_cast<const char*>(name.data()), name.size());
+}
+
+std::vector<std::string> takeRecovered() {
+    std::lock_guard<std::mutex> lock(recoveredMu());
+    std::vector<std::string> out;
+    out.swap(recoveredList());
     return out;
 }
 

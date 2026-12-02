@@ -24,6 +24,7 @@
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/OnlineLevelStore.h"
 #include "game/levels/OnlineProbe.h"
+#include "game/levels/NeoarcStageService.h"
 #include "game/levels/OnlineStageService.h"
 #include "game/levels/OnlineUploader.h"
 #include "game/levels/PlayModes.h"
@@ -40,19 +41,34 @@
 #include "game/states/KitDemo.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/LevelsHub.h"
+#include "game/states/GalleryScreen.h"
+#include "game/states/HelpScreen.h"
+#include "game/states/MailScreen.h"
 #include "game/states/MenuScreens.h"
+#include "game/states/ShopScreen.h"
 #include "game/states/MusicScreen.h"
+#include "game/states/SocialScreen.h"
+#include "game/states/MyLevelsScreen.h"
+#include "game/states/StageClearScreen.h"
+#include "game/levels/StageRecords.h"
 #include "game/states/NavReturn.h"
 #include "game/states/PlayModeScreens.h"
 #include "game/states/RoadmapHub.h"
 #include "game/states/ServerScreen.h"
 #include "game/states/StatsScreen.h"
+#include "game/states/ProfileHub.h"
 #include "game/states/UpdateScreen.h"
 #include "game/states/WorldMapScreen.h"
 #include "game/ui/Changelog.h"
+#include "game/ui/HeadlineFonts.h"
 #include "game/ui/Hud.h"
+#include "game/ui/OnScreenKeyboard.h"
+#include "game/screens/PadScript.h"
 #include "game/ui/SceneTransition.h"
 #include "game/update/UpdateCheck.h"
+#ifdef __WII__
+#include "platform/wii/WiiInput.h"
+#endif
 
 namespace mvr {
 
@@ -69,13 +85,18 @@ struct AppContext {
 
     // --- the loop (AppInput.cpp / AppFrame.cpp) ---
     bool pollEvents();
+    bool quitNow = false;  // the editor's "Save changes?" answered on a window close: quit at the next poll
+    bool backClicked(const SDL_Event& e) const;  // the shared Back (kit::backButton) under a click
+    void backEsc(SDL_Event& e);                   // ... becomes an Esc press
+    bool backPressArmed = false;                  // its mouse-up is swallowed
     void tick();
     void render(double alpha);
     ScreenFlags flags() const;  // the current screen's flags (game/screens/ScreenFlags.h)
     AppScreen& current() { return *screens.get(screen); }  // the current screen's object (game/screens/<Name>.cpp)
 
     // --- shared helpers (the old lambdas of main(); AppContext.cpp) ---
-    void openStats();
+    void openStats();                // Profile on the Stats tab (F8 / pad X on the title: hidden shortcuts)
+    void openProfile(int tab = 0);   // the title's player card: the Profile screen, Back returns to the title
     void applyWindow();
     void openUpdate();
     using Fx = SceneTransition::Kind;
@@ -90,6 +111,14 @@ struct AppContext {
     LevelViewer::Event clearCheckEvent(LevelViewer::Event ev);
     void ensurePacks();
     void endRun();
+    // Open in Editor (1.0, ours; Anthony): the player's own level (MyLevels) opens itself; any other level (built-in, stage
+    // pack, adventure, downloaded) opens a new MyLevels copy "<name> (copy)" with the hidden MvrCopiedFrom mark
+    // (game/levels/DesignFingerprint.h). Shipped files are never written. Ends a run, fades into the editor; leaving the
+    // editor goes back to LEVELS when backToHub, else to the title. False (nothing happens) when there is no file.
+    bool openInEditor(const std::string& path, bool backToHub);
+    // The id stored in a copy's MvrCopiedFrom "source": "online:<id>" for MyLevels/Downloaded "<Title> [<id>]" files,
+    // else "official:<data folder name>/<path inside it>".
+    std::string levelSourceId(const std::string& path) const;
     void openRunStage(const std::string& path, bool keepPower);
     bool startPack(size_t i);
     void openPackPicker();
@@ -100,6 +129,8 @@ struct AppContext {
     void playCourse(int course);
     void openMap();
     void askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then);
+    // Import from an older version (B3d): pick the old game's Mario.exe, copy its levels into MyLevels, say what happened.
+    void importOldLevels();
     bool tutorialReady();
     void startTutorial(std::function<void()> then);
     void offerTutorial(std::function<void()> then);
@@ -113,6 +144,7 @@ struct AppContext {
     void useServer(const std::string& url);
     void openServerScreen();
     void handleAvatar(const SDL_Event& e);
+    void avatarResult(mvr::PixelArtEditor::Result r);  // Save / Cancel from the avatar painter (keys, mouse or pad)
     void openPaint(int slot);
     void openPause();
     // A 416x240 menu centred on the UI canvas.
@@ -127,11 +159,23 @@ struct AppContext {
     static SDL_Event keyEvent(SDL_Keycode sym, bool down);  // game pad -> the game's own keys
     static SDL_Keycode padDirKey(int button);
     void padMouse(Uint32 type, Uint8 button);
+    uint32_t padClickMs = 0;            // the last pad A press (double-click: a second one within kPadDoubleMs nearby)
+    double padClickX = -99, padClickY = -99;
+    int padScrollDir[2] = {};           // d-pad scroll held in the editor (x, y)
     void onEditorPad(const PadEvent& p);
     void onPad(const PadEvent& p);
     void tickEditorPad();  // once per tick in the editor: the left stick moves the cursor, the right stick scrolls
+    // Android (TV remote / D-pad only, Beta 5): the held D-pad or remote arrows move the editor cursor (slow, then faster);
+    // held against a screen edge they scroll the level. Called from tickEditorPad.
+    void tickDpadCursor();
     void onTouch(const TouchEdge& t);
     void touchFinger(const SDL_Event& e);
+    // Lifts every finger held on the overlay (it went away, e.g. Start opened Pause): key-ups to the game, so Mario does
+    // not keep running and a finger left on a control does not block taps on the next screen.
+    void releaseTouch();
+    // The app is going to the background (Android HOME / app switch; the system may kill it there): pauses a running
+    // level, writes the editor's auto-save copy and saves settings / stats. SDL delivers this before it blocks (Beta 5).
+    void enterBackground();
 
     // --- state (main()'s old locals, same order) ---
     LaunchArgs args;
@@ -142,6 +186,7 @@ struct AppContext {
     std::string spriteDir;
     std::unique_ptr<TextureCache> menuTex;
     UiSkin skin;
+    HeadlineFonts headlineFonts;  // each theme's own letters for kit::headline (AppFrame picks them per style)
     // B9 (ours): the pause menu, confirm box and stage-clear screen use the played style's own UIElement.sprite / FontPP.sprite
     // when it ships them (docs/style_packs.md); otherwise the shared skin above.
     UiSkin& playSkin();
@@ -152,6 +197,11 @@ struct AppContext {
     RoadmapHub workshop;
     KitDemo kitDemo;  // F7: the UI kit demo (D1)
     StatsScreen statsScreen;  // F8: the profile / stats screen (D3)
+    PadScript padScript;      // --pad-script: a pad-only walk (testing)
+    OnScreenKeyboard osk;     // the one on-screen keyboard (game/ui/OnScreenKeyboard.h), drawn over any screen
+    // True when text should be typed on the on-screen keyboard: a pad is in use, or the platform has no keyboard.
+    static bool wantsOsk();
+    void oskEvent(const SDL_Event& e);  // pollEvents while osk is open
     Hud hud;
     std::unique_ptr<TitleScreen> title;
     std::string saveDir;  // MyLevels (vfs::userDir())
@@ -160,6 +210,7 @@ struct AppContext {
     std::string onlineCfgPath;
     bool hadConfig = false;  // a settings file existed before this run (else: the first launch, the welcome screen)
     std::shared_ptr<OnlineStageService> onlineService;
+    std::shared_ptr<mvr::NeoarcStageService> neoarcService;  // LEVELS > ONLINE > Server: neoarc (docs/neoarc_server.md)
     std::unique_ptr<LevelsHub> levelsHub;
     std::shared_ptr<OnlineLevelStore> onlineStore;
     std::unique_ptr<OnlineUploader> uploader;
@@ -167,11 +218,23 @@ struct AppContext {
     std::unique_ptr<LevelThumbnails> thumbs;
     std::unique_ptr<LevelViewer> thumbViewer;
     bool fromHub = false;  // the level being played / edited was started from LEVELS (going back returns there)
+    // Where a free-play stage was started from (Anthony: "Back to ..." must follow where you came from; "to title" only
+    // from the title). A run (Adventure, Stage pack, Challenge, Tutorial) goes back to its own list first.
+    enum class PlayFrom { Title, Levels, MyLevels, Editor };
+    PlayFrom playFrom = PlayFrom::Title;
+    std::string backLabel() const;  // "Back to Levels" / "Back to Online" / "Back to My Levels" / "Back to editor" / "Back to World map" / ... / "Go to Title"
+    void leavePlay();               // goes there (the list position kept); the stage stops
+    // GAME OVER's pills (Continue first): the exit, named by where the stage started or the run's own list (backLabel), and
+    // for a run whose exit is not the title already, Main menu (Anthony: "why are we forcing people?").
+    std::string gameOverExit() const { return backLabel(); }
+    std::string gameOverMenu() const {
+        return run == Run::Adventure || run == Run::Pack || run == Run::Challenge ? std::string("Main menu") : std::string();
+    }
     PauseMenu pause;
     ConfirmDialog confirm;
     OptionsScreen options;
     ControlsScreen controls;
-    ProfileScreen profileScreen;  // Options > Profile (R6, ours)
+    ProfileHub profileScreen;  // the Profile screen: tabs Profile | Stats | Items (the title's player card, Options > Profile)
     PixelArtEditor avatarPaint;   // the avatar painter, opened from the profile screen (R6, ours)
     std::vector<std::string> avatarDirs;
     std::vector<std::pair<std::string, pixelart::Bitmap>> avatarIcons;
@@ -185,6 +248,28 @@ struct AppContext {
     StageSelectScreen stageSelect;
     CreditsScreen credits;
     MusicScreen musicScreen;  // the title's Music icon (the jukebox)
+    SocialScreen socialScreen;  // the title's Messages / Friends icons
+    MailScreen mailScreen;      // the title's Mail icon (the local inbox)
+    HelpScreen helpScreen;      // the title's ? icon
+    GalleryScreen galleryScreen;  // the title's Gallery icon
+    ShopScreen shopScreen;        // the title's Shop icon
+    ScreenId shopReturn = ScreenId::Title;  // where the Shop's Back goes: the title, or Profile when the rename coupon sent the player here
+    bool nameNeedsCoupon = false;   // the name screen was opened from the profile (not the first launch): a changed name spends one coupon
+    mvr::kit::Toasts gameToasts;  // short notes over any screen ("Saved to Gallery"), bottom right
+    bool screenshotQueued = false;  // F12: the next frame is saved to <user dir>/Screenshots (game/screens/Screenshot.h)
+    bool bugReportQueued = false;   // Shift+F12 / Pause > Report a bug: a BugReport zip of the next frame (game/screens/BugReport.h)
+    std::vector<mail::Mail> mailAll;  // the inbox, built from the changelog (and the player's name)
+    bool mailBuilt = false;
+    MyLevelsScreen myLevels;
+    StageClearScreen stageClear;  // STAGE CLEAR result card (free play)
+    StageRecords stageRecords;    // best time / score per stage (stage_records.json next to config.json)
+    int stageFrames = 0;          // play ticks since the stage started (its CLEAR TIME); deaths keep counting  // MY LEVELS (title > Create): the player's levels as cards
+    bool editorToMyLevels = false;  // leaving the editor goes back to MY LEVELS (set when it was opened from there)
+    void openMyLevels(const std::string& focusPath = {});
+    // STAGE CLEAR (free play): records this clear (stage_records.json) and shows the card. leaveClearedStage() goes back where
+    // the stage was opened from (LEVELS, MY LEVELS or the title).
+    void openStageClear();
+    void leaveClearedStage();
     // Update check (game/update/UpdateCheck.h): one silent background ask at startup; a newer version puts a notice on the title.
     UpdateScreen updateScreen;
     ServerScreen serverScreen;  // Options > Server: pick or type the level server
@@ -237,9 +322,12 @@ struct AppContext {
     GameConfig config;
     GamePad pads;
     std::vector<PadEvent> padEvents;
+#ifdef __WII__
+    wii::WiiInput wiiInput;  // Wii Remote / Nunchuk / Classic / GameCube pads and the IR pointer (platform/wii/WiiInput.h)
+#endif
     Audio& audio = Audio::get();
     GameLoop loop;  // fixed 60 Hz logic; Options > Frame rate sets how often it draws (applyWindow)
-    std::array<int, GameConfig::kActionCount> defaultKeys = GameConfig::defaultKeys();
+    std::array<int, GameConfig::kActionCount> defaultKeys = GameConfig::viewerKeys();  // the level code's own keys; the player's bindings are config.keys
 
     ScreenId screen = ScreenId::Title;
     ScreenId optionsReturn = ScreenId::Title;  // Options opens from the title or from the pause menu
@@ -278,10 +366,16 @@ struct AppContext {
     // Editor cursor (UI units), moved by the left stick; real mouse motion moves it too.
     double padCursorX = 0, padCursorY = 0;
     bool rightScroll[4] = {};  // left, right, up, down held through the right stick
+    mvr::PadRepeat padRepeat;  // hold-repeat of a d-pad / stick direction in menus
+    void pollPadRepeat();      // once per poll: feeds due repeats to onPad (menus and editor pop-ups only)
+    bool dpadCursor[4] = {};   // Android: left, right, up, down held on the D-pad / remote while editing
+    bool edgeScroll[4] = {};   // the scroll keys tickDpadCursor holds while the cursor is at an edge
+    int dpadTicks = 0;         // how long the D-pad cursor has been moving (it speeds up)
     // Touch (engine/platform/TouchControls.h): a finger on the overlay presses the keys a keyboard or pad would. Play:
     // the arrows, Jump and Run go to the level, Start and Back pause. Menus: a press is an arrow, Enter or Esc. Taps on
     // menu rows still arrive as SDL's synthetic mouse clicks (see the hints in main()).
     TouchControls touch;
+    uint32_t lastPadMs = 0;  // SDL ticks of the last pad / TV remote / key input (hides the touch overlay until a touch)
     std::vector<TouchEdge> touchEdges;
 
     Display display{*this};  // the window and the 3DS bottom screen (game/screens/Display.h)

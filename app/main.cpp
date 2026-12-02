@@ -24,6 +24,7 @@
 #include <vector>
 #include <sys/stat.h>
 #include "engine/audio/Audio.h"
+#include "engine/render/TexturePrefetch.h"
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
 #include "game/screens/AppContext.h"
@@ -32,6 +33,10 @@
 #include "game/states/LevelViewer.h"
 #ifdef __3DS__
 #include "platform/3ds/N3dsSystem.h"
+#endif
+#ifdef __WII__
+#include <ogc/system.h>
+#include "platform/wii/WiiDebug.h"
 #endif
 
 // The app itself lives in game/screens/ (D1b, docs/screens_refactor.md): LaunchArgs (command line), Boot (the loading
@@ -44,6 +49,21 @@ int main(int argc, char** argv) {
     freopen("fs:/vol/external01/wiiu/apps/multiverse/log.txt", "w", stderr);
     setvbuf(stderr, nullptr, _IOLBF, 0);
 #endif
+#ifdef __WII__
+    mvr::wii::installTerminateHook();
+    mvr::wii::mark("main");  // the debug UART (Dolphin: OSREPORT log), before anything can fail
+    // Wii (Homebrew Channel): SDL2main already mounted SD / USB (fatInitDefault) and started the Wii Remotes. The app's
+    // folder comes from argv[0]; a log goes next to boot.dol.
+    mvr::vfs::setWiiAppDir(argc > 0 ? argv[0] : nullptr);
+    if (FILE* t = std::fopen((mvr::vfs::baseDir() + "wii_script.txt").c_str(), "r")) {
+        std::fclose(t);  // emulator test (platform/wii/WiiScript.h): the log goes to the debug UART (Dolphin's OSREPORT log)
+        SYS_STDIO_Report(true);
+    } else {
+        freopen((mvr::vfs::baseDir() + "log.txt").c_str(), "w", stderr);
+        setvbuf(stderr, nullptr, _IOLBF, 0);
+    }
+    SDL_Log("Wii: argv0=%s base=%s", argc > 0 && argv[0] ? argv[0] : "-", mvr::vfs::baseDir().c_str());
+#endif
 #ifdef __ANDROID__
     // TV box: Back comes to us as a key (Esc below) instead of closing the app; landscape only.
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
@@ -55,15 +75,28 @@ int main(int argc, char** argv) {
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     // The single-file build: game data appended to this exe is read in place of loose folders (engine/platform/Vfs.h).
     mvr::vfs::mountSelf();
+    SDL_Log("vfs: pack %s, %d files", mvr::vfs::mounted() ? "mounted" : "NOT mounted", static_cast<int>(mvr::vfs::packFileCount()));
+#ifdef __WII__
+    SYS_Report("MVR: mounted=%d\n", mvr::vfs::mounted() ? 1 : 0);
+#endif
     mvr::LaunchArgs args = mvr::parseLaunchArgs(argc, argv);
     const std::vector<std::string>& dataDirs = args.dataDirs;
 
     mvr::Window window;
-    if (!window.open("Multiverse Revival", 3, /*vsync=*/true)) return 1;
+    // --pad-script (tests): never on anyone's screen. A window that is never shown, software drawing (the shots read it
+    // back), no vsync; tools/padwalk.ps1 also starts the game on a never-shown desktop.
+    if (!args.padScript.empty()) {
+        mvr::Window::startHidden = true;
+        SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    }
+    if (!window.open("Multiverse Revival", 3, /*vsync=*/args.padScript.empty())) return 1;
     IMG_Init(IMG_INIT_PNG);
+#ifdef __WII__
+    mvr::wii::mark("window open");
+#endif
 
     if (dataDirs.empty()) {
-#ifndef __WIIU__
+#if !defined(__WIIU__) && !defined(__WII__)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Multiverse Revival",
                                  "Point me at your copy of the game:\n\nMultiverseRevival.exe \"C:\\path\\to\\game folder\"\n\n"
                                  "(the folder that contains Resources). Or list the folders in data_folders.txt next to the exe, or set MVR_DATA.", nullptr);
@@ -84,6 +117,9 @@ int main(int argc, char** argv) {
     auto viewerPtr = std::make_unique<mvr::LevelViewer>(window.renderer(), dataDirs);  // destroyed before the window (owns textures)
     mvr::LevelViewer& viewer = *viewerPtr;
     boot.frame(40);
+#ifdef __WII__
+    mvr::wii::mark("levels loaded");
+#endif
     SDL_Log("%s", viewer.status().c_str());
 
     // Snapshot mode (testing): --snapshot <folder> (or MVR_SNAPSHOT) renders every level once at its start
@@ -93,12 +129,22 @@ int main(int argc, char** argv) {
 #endif
     if (!args.snapshotDir.empty()) return mvr::runSnapshots(window, viewerPtr, args);
 
+#ifdef __WII__
+    mvr::wii::mark("before app");
+#endif
     auto app = std::make_unique<mvr::AppContext>(args, window, viewer, boot);
+#ifdef __WII__
+    mvr::wii::mark("app made");
+#endif
     app->start();
+#ifdef __WII__
+    mvr::wii::mark("app started");
+#endif
     app->runLoop();
     app->shutdown();  // pads, workshop, editor, hub, thumbnails, title, UI kit, menu textures (in that order)
     viewerPtr.reset();
     mvr::Audio::get().shutdown();
+    mvr::prefetch::shutdown();  // the decode workers go before SDL_image
     IMG_Quit();
     window.close();
     return 0;

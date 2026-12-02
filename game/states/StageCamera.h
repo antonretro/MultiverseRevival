@@ -55,12 +55,18 @@ struct StageCamera {
     // Revival camera (ours): kept between frames by the caller (copy it back after start / followRevival).
     bool forwardOnly = false;  // unused by the Revival follow (kept for the caller); CanGoBack off stops scrolling back
     int lookDir = 1;           // walk direction (kept for the caller)
-    double catchV = 0;         // unused (kept for the caller)
+    double catchV = 0;         // the camera's fall speed while Mario dives (Revival, ours): ramps up so a fall scrolls steadily
     double anchorY = 0;        // feet height the view is following
     double lead = 0;           // current look-ahead in pixels (eases toward lookDir * viewW * kLead)
+    bool smb3Vertical = false;  // SMB3-style vertical scroll (ours, SMB3 family): landing higher inside the band does not move the view
     static constexpr double kLead = 0.12, kLeadGain = 0.5;  // up to ~50 px ahead in a 416 view, built over ~100 px of running (ours)
     static constexpr double kMiddleZone = 0.04, kFollowX = 0.15;  // Revival: he stays within 4% of the middle at full run
     static constexpr double kFeetAt = 0.62, kBandTop = 0.20, kBandBottom = 0.80, kEaseY = 1.0 / 12, kUpMax = 6, kDownMax = 8;
+    // Falling (ours): the view used to wait until Mario left the 20..80 % band, chase him at a quarter of the gap (up to 16 px a
+    // tick), then fall back to the slow ease once he was inside the band again: a long fall scrolled in lumps ("step, step,
+    // step", Anthony). Once he has dropped kDiveDepth below the height the view follows and is still falling, the view
+    // follows his feet every tick, at most kDiveRamp faster each tick and at most kDiveSpeed times his fall speed.
+    static constexpr double kDiveDepth = 40, kDiveRamp = 0.5, kDiveSpeed = 1.5, kDiveVy = 0.5;
 
     static constexpr double kDeadZone = 0.0625, kEase = 0.125, kMaxDX = 1024, kMaxDY = 64, kNoBackOffset = 48;
 
@@ -105,7 +111,7 @@ struct StageCamera {
         clamp();
     }
     // Revival camera, one 60 Hz tick. vx: Mario's speed, onGround: standing on something.
-    void followRevival(double px, double py, double vx, bool onGround) {
+    void followRevival(double px, double py, double vx, bool onGround, double vy = 0) {
         double sx, sy;
         autoSpeed(sx, sy);
         if (sx != 0) {
@@ -126,12 +132,25 @@ struct StageCamera {
         } else {
             const double top = y + viewH * kBandTop, bottom = y + viewH * kBandBottom;
             const bool outside = py < top || py > bottom;
-            if (onGround || outside) anchorY = py;
+            // A real drop, not a jump's descent: deeper than kDiveDepth below the height the view follows; once started (catchV > 0)
+            // it carries on until he lands or stops falling.
+            const bool diving = !onGround && vy > kDiveVy && (catchV > 0 || py > anchorY + kDiveDepth);
+            // SMB3 family (Anthony: "like how Mario 3 does it, if you get above a certain amount then the camera will shift"):
+            // landing HIGHER inside the band keeps the view where it is; only leaving the band (above its top / below its bottom),
+            // a real drop, or landing LOWER moves it. Other styles: the view follows every landing height.
+            const bool land = onGround && (!smb3Vertical || py > anchorY);
+            if (land || outside || diving) anchorY = py;
             double dy = (anchorY - viewH * kFeetAt) - y;
             if (!canGoDown && dy > 0) dy = 0;
-            const bool falling = py > bottom && dy > 0;
+            const bool falling = (py > bottom || diving) && dy > 0;
             double step = dy * (falling ? 0.25 : kEaseY);
             step = std::clamp(step, -kUpMax, falling ? 2 * kDownMax : kDownMax);
+            if (diving && step > 0) {
+                step = std::min(step, std::min(vy * kDiveSpeed, catchV + kDiveRamp));  // ramps up, never far ahead of his fall
+                catchV = step;
+            } else if (!diving) {
+                catchV = 0;
+            }
             y += step;
         }
         clamp();

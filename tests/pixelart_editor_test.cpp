@@ -1,6 +1,7 @@
 // Pixel art editor checks (game/editor/PixelArtEditor.*): encode / decode, the Texture entry the loader reads, pure
 // editing ops, the class's undo / keys, and a level save round trip with a new picture.
 // Run: build/mvr_pixelart_editor_tests <game data folder> [more folders]   (writes only to the temp folder)
+#include <algorithm>
 #include <SDL.h>
 #include <cstdio>
 #include <filesystem>
@@ -10,7 +11,14 @@
 #include "engine/assets/Codec.h"
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
+#include <cstdlib>
+#include "engine/render/TextureCache.h"
+#include "engine/ui/UiKit.h"
+#include "engine/ui/Kit.h"
+#include "engine/ui/Anim.h"
+#include "engine/platform/Screen.h"
 #include "game/editor/PixelArtEditor.h"
+#include "engine/platform/GamePad.h"
 #include "game/objects/PixelArt.h"
 
 namespace fs = std::filesystem;
@@ -255,6 +263,63 @@ int main(int argc, char** argv) {
         fs::remove(tmp, ec);
     }
 
+    // --- the pad (PixelArtEditor::pad): A held paints along the d-pad, B undoes, Start saves ---
+    {
+        using namespace PadButton;
+        PixelArtEditor ed;
+        nlohmann::json none;
+        ed.open(none, -1);
+        ed.pad(A, true);
+        CHECK(!ed.sizing(), "pad A creates the picture from the size chooser");
+        ed.setTool(PixelArtEditor::Tool::Pencil);
+        ed.setColour(pa::rgba(0, 255, 0));
+        ed.pad(A, true);
+        ed.pad(DpadRight, true);
+        ed.pad(A, false);
+        ed.pad(DpadRight, true);
+        CHECK(ed.bitmap().get(0, 0) == pa::rgba(0, 255, 0) && ed.bitmap().get(1, 0) == pa::rgba(0, 255, 0) && ed.bitmap().get(2, 0) == pa::kClear,
+              "pad: A held paints while the d-pad moves, released it only moves");
+        ed.pad(B, true);
+        CHECK(ed.bitmap().get(0, 0) == pa::kClear, "pad B undoes the stroke");
+        ed.pad(X, true);
+        CHECK(ed.tool() == PixelArtEditor::Tool::Eraser, "pad X: the next tool");
+        CHECK(ed.pad(Start, true) == PixelArtEditor::Result::Save, "pad Start saves");
+    }
+
+    // Optional picture of the painter (MVR_SHOT_DIR=<folder>): 1248x720 and 400x240, for the layout check by eye.
+    if (const char* dir = std::getenv("MVR_SHOT_DIR")) {
+        SDL_Init(SDL_INIT_VIDEO);
+        const std::string spriteDir = std::string(argv[1]) + "/Resources/Sprite";
+        for (const auto& sz : {std::pair<int, int>{1248, 720}, std::pair<int, int>{400, 240}, std::pair<int, int>{320, 240}}) {
+            SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, sz.first, sz.second, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_Renderer* r = SDL_CreateSoftwareRenderer(surf);
+            {
+                TextureCache tex(r);
+                tex.setSearchPaths({spriteDir});
+                UiSkin skin = UiSkin::load(tex, spriteDir);
+                screenLayout() = ScreenLayout{};
+                screenLayout().update(sz.first, sz.second);
+                PixelArtEditor::setLayoutWidth(std::min(416, screenLayout().uiW));
+                PixelArtEditor ed;
+                ed.open(nlohmann::json::array({pa::makeEntry("avatar", pattern(16, 16, 3))}), 0);
+                SDL_SetRenderDrawColor(r, 40, 60, 110, 255);
+                SDL_RenderClear(r);
+                for (int f = 0; f < 30; ++f) { anim::tick(1.0f / 60); ed.draw(r, skin); }
+                kit::shutdown();
+            }
+            const std::string out = std::string(dir) + "/painter_" + std::to_string(sz.first) + "x" + std::to_string(sz.second) + ".bmp";
+            SDL_SaveBMP(surf, out.c_str());
+            std::printf("wrote %s\n", out.c_str());
+            SDL_DestroyRenderer(r);
+            SDL_FreeSurface(surf);
+        }
+    }
+    // Layout (design pass polish): Undo / Redo / Flip / Clear never sit on the R G B A sliders (UI units scale it as a whole).
+    for (int w : {416, 400, 320}) {  // the menu area, the 3DS top screen, its bottom screen (design pass 3DS fit)
+        PixelArtEditor::setLayoutWidth(w);
+        CHECK(PixelArtEditor::layoutClean(), ("pixel art at " + std::to_string(w) + " wide: nothing overlaps or leaves the window").c_str());
+    }
+    PixelArtEditor::setLayoutWidth(416);
     std::printf("%s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);
     return failures ? 1 : 0;
 }

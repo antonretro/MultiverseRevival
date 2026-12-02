@@ -4,19 +4,22 @@
 // screenshot of the stuck point. Silent: run with SDL_AUDIODRIVER=dummy (build_lock sets it).
 //   build/mvr_beat_bot <out dir> <data folder>... [--root N] [--only "a;b"] [--attempts K] [--ticks N]
 //   <out dir>/beat_bot.md (report), replays/<level>.replay (base64(zlib(inputs)), the server's format), shots/<level>.png
-// The bot (v1) is a plain reactive runner: hold right + run, jump walls / pits / enemies, swim up in water, and when no
-// progress for 90 ticks cycle through breakers (repeat jumps, run-up from the left, Down on a pipe, Up on a door / vine).
+// The bot (v2) is a reactive runner: hold right + run, jump walls / enemies, jump pits right at their edge (variants shift it),
+// swim in water; when it makes no progress it walks to the nearest vine (climbs it, hops off to the right), pipe (Down on a
+// top mouth, walks into a side mouth) or door (Up), each tried at most twice per stage, then wiggles.
 // It gives no power-ups, so every clear is unassisted. K attempts per level with different jump timings (seeded, so
 // reproducible); every attempt starts from a fresh start like the clear check does.
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 #include "game/levels/ClearReplay.h"
@@ -33,17 +36,66 @@ std::string safe(std::string s) {
     return s;
 }
 
-struct Variant { int holdFrames, lookahead; bool jumpEnemies; };
-const Variant kVariants[] = {{16, 2, true}, {26, 2, true}, {34, 3, true}, {20, 3, false}, {30, 2, false}, {38, 3, true}, {12, 2, true}, {24, 3, true}};
+struct Variant { int holdFrames, lookahead; bool jumpEnemies; int edgeBias; };  // edgeBias: pixels, jump this much earlier (+) / later (-) at a pit edge
+const Variant kVariants[] = {{16, 2, true, 0}, {26, 2, true, -3}, {34, 3, true, 3}, {20, 3, false, -6}, {30, 2, true, 6}, {38, 3, true, 0}, {12, 2, true, -2}, {24, 3, true, 8}};
+
+// Things the bot can walk to when it is stuck: a placed vine to climb, a pipe to enter, a door.
+struct Target {
+    enum Kind { Vine, PipeDown, PipeRight, PipeLeft, Door } kind;
+    float x = 0;       // where to stand (centre x)
+    float y = 0;       // feet y at the entrance / vine bottom
+    float top = 0;     // vines: the top (px)
+    int used = 0;      // how many times it was tried
+};
+
+std::vector<Target> targetsOf(LevelViewer& v) {
+    std::vector<Target> out;
+    const auto& raw = v.level().raw;
+    if (auto it = raw.find("EventObject"); it != raw.end() && it->is_array())
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0);
+            const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
+            if (type == 6019) { Target t{Target::Vine, x, y, y - 16.0f * std::max(1, o.value("Length", 3))}; out.push_back(t); }
+            else if (type == 6023) out.push_back({Target::Door, x, y, 0, 0});
+        }
+    if (auto it = raw.find("MapObject"); it != raw.end() && it->is_array())
+        for (const auto& o : *it) {
+            if (!o.is_object() || o.value("Type", 0) != 1001) continue;
+            const int tx = o.value("X", 0), ty = o.value("Y", 0), len = std::max(1, o.value("Length", 2)), dir = o.value("Direction", 0);
+            if (dir == 1) out.push_back({Target::PipeDown, tx * 16.0f + 16.0f, ty * 16.0f, 0, 0});                          // mouth on top: stand on it, press Down
+            else if (dir == 2) out.push_back({Target::PipeRight, tx * 16.0f - 10.0f, (ty + 2) * 16.0f, 0, 0});               // mouth at the left end: walk right into it
+            else if (dir == 5) out.push_back({Target::PipeLeft, (tx + len) * 16.0f + 10.0f, (ty + 2) * 16.0f, 0, 0});       // mouth at the right end: walk left into it
+        }
+    return out;
+}
 
 struct Bot {
     Variant var;
     int jumpLeft = 0;
-    int stuckTicks = 0, breaker = 0, breakerTicks = 0;
+    int stuckTicks = 0;
     float bestX = -1e9f;
-    int lastStage = 0;
+    int lastStage = -1;
     uint32_t rng = 12345;
     uint32_t next() { rng = rng * 1664525u + 1013904223u; return rng >> 16; }
+
+    // stuck behaviour
+    std::vector<Target> targets;
+    int cur = -1, curTicks = 0, phase = 0, phaseTicks = 0, afterVine = 0;
+    float lastY = 0;
+    int noRise = 0;
+
+    int pickTarget(float x, float y) {
+        int best = -1;
+        float bd = 1e9f;
+        for (size_t i = 0; i < targets.size(); ++i) {
+            const Target& t = targets[i];
+            if (t.used >= 2) continue;
+            const float d = std::fabs(t.x - x) + 0.5f * std::fabs(t.y - y) + 200.0f * static_cast<float>(t.used);
+            if (d < bd) { bd = d; best = static_cast<int>(i); }
+        }
+        return best;
+    }
 
     PlayerInput think(LevelViewer& v, int tick) {
         PlayerInput in;
@@ -53,16 +105,68 @@ struct Bot {
         auto ground = [&](int cx, int cy) { const TileCollision c = v.beatCollision(cx, cy); return c == TileCollision::Solid || c == TileCollision::SemiSolid; };
         in.run = true;
         in.right = true;
-        if (v.stage() != lastStage) { lastStage = v.stage(); bestX = -1e9f; stuckTicks = 0; breaker = 0; }
-        if (x > bestX + 1.0f) { bestX = x; stuckTicks = 0; breakerTicks = 0; breaker = 0; }
+        if (v.stage() != lastStage) { lastStage = v.stage(); bestX = -1e9f; stuckTicks = 0; targets = targetsOf(v); cur = -1; phase = 0; afterVine = 0; }
+        if (x > bestX + 1.0f) { bestX = x; stuckTicks = 0; if (cur < 0) phase = 0; }
         else ++stuckTicks;
-
         const bool onGround = v.playerOnGround();
-        if (v.playerInWater()) {  // swim: right + a stroke every ~20 ticks, more when low
+
+        // ---- a chosen target (vine / pipe / door), after the bot has made no progress for a while
+        if (cur < 0 && stuckTicks > 50 && afterVine <= 0) {
+            cur = pickTarget(x, y);
+            curTicks = 0; phase = 0; phaseTicks = 0; noRise = 0; lastY = y;
+            if (cur >= 0) ++targets[static_cast<size_t>(cur)].used;
+        }
+        if (afterVine > 0) { --afterVine; stuckTicks = 0; }  // walking on after leaving a vine: the normal rules, no breaker
+        if (cur >= 0) {
+            Target& t = targets[static_cast<size_t>(cur)];
+            ++curTicks;
+            const float dx = t.x - x;
+            const float h = v.playerBig() ? 32.0f : 16.0f;
+            if (t.kind == Target::Vine) {
+                const bool touching = x + 6 >= t.x - 8 && x - 6 <= t.x + 8 && y - h <= t.y - 4 && y >= t.top;
+                if (phase == 0) {  // go under it and jump up holding Up: the grab needs the body to touch it
+                    in.right = dx > 4; in.left = dx < -4;
+                    in.run = std::fabs(dx) > 40;
+                    in.up = std::fabs(dx) < 10;
+                    if (onGround && std::fabs(dx) < 10 && !touching) in.jump = (curTicks % 20) < 12;
+                    if (touching && v.stage() == lastStage && std::fabs(dx) < 10) { phase = 1; phaseTicks = 0; lastY = y; noRise = 0; }
+                } else {  // climbing: Up until the height stops changing, then hop off to the right
+                    in.right = false; in.left = false; in.run = false;
+                    in.up = true;
+                    ++phaseTicks;
+                    if (y < lastY - 0.2f) { lastY = y; noRise = 0; } else ++noRise;
+                    if (noRise > 12 || y <= t.top + 2.0f) { in.up = false; in.right = true; in.jump = true; afterVine = 90; cur = -1; phase = 0; }
+                }
+                if (curTicks > 400) { cur = -1; phase = 0; }
+                return in;
+            }
+            if (t.kind == Target::Door) {
+                in.right = dx > 3; in.left = dx < -3; in.run = std::fabs(dx) > 40;
+                if (std::fabs(dx) <= 6) { in.up = true; in.right = false; in.left = false; ++phaseTicks; }
+                if (phaseTicks > 45 || curTicks > 400) { cur = -1; phaseTicks = 0; }
+                return in;
+            }
+            if (t.kind == Target::PipeDown) {
+                in.right = dx > 3; in.left = dx < -3; in.run = std::fabs(dx) > 40;
+                if (std::fabs(dx) <= 6 && onGround) { in.down = true; in.right = false; in.left = false; ++phaseTicks; }
+                if (phaseTicks > 45 || curTicks > 400) { cur = -1; phaseTicks = 0; }
+                return in;
+            }
+            // horizontal pipes: get to the stand point, then walk into the mouth
+            const bool intoRight = t.kind == Target::PipeRight;
+            in.right = intoRight ? true : false;
+            in.left = !intoRight;
+            in.run = false;
+            if ((intoRight && x < t.x - 4) || (!intoRight && x > t.x + 4)) { in.right = x < t.x; in.left = x > t.x; in.run = true; }
+            if (curTicks > 300) { cur = -1; }
+            return in;
+        }
+
+        // ---- the ordinary runner
+        if (v.playerInWater()) {  // swim: right + a stroke every ~20 ticks
             in.jump = (tick % 20) < 6 || (tick % 7) == 0;
             return in;
         }
-        // what is ahead (cells to the right of Mario's body)
         bool wall = false, pit = false, enemy = false;
         int wallH = 0;
         for (int d = 1; d <= var.lookahead && !wall; ++d)
@@ -71,35 +175,86 @@ struct Bot {
                 for (int h = 0; h < 8 && solid(tx + d, fy - h); ++h) ++wallH;
             }
         if (!wall && onGround) {
+            // Pit edge: the next cell has no ground. Jump only when Mario's centre is close to the edge (the run-jump distance is
+            // what clears wide pits), shifted by the variant's edgeBias.
             bool supported = false;
-            for (int dy = 1; dy <= 2 && !supported; ++dy) supported = ground(tx + 1, fy + dy);  // ground next cell (or one step down)
-            pit = !supported && !ground(tx + 2, fy + 1);
+            for (int dy = 1; dy <= 2 && !supported; ++dy) supported = ground(tx + 1, fy + dy);
+            const bool groundHere = ground(tx, fy + 1);
+            if (!supported && groundHere) {
+                const float edge = (tx + 1) * 16.0f - x;  // px to the edge
+                pit = edge < 9.0f + static_cast<float>(var.edgeBias);
+            }
         }
         if (var.jumpEnemies)
             for (const Enemy& e : v.enemies())
-                if (e.state() == Enemy::State::Walk && e.x() > x && e.x() - x < 40.0f && std::fabs(e.y() - y) < 24.0f) enemy = true;
-        if (onGround && (wall || pit || enemy) && jumpLeft <= 0) jumpLeft = wallH >= 3 ? var.holdFrames + 10 : var.holdFrames;
+                if (e.state() == Enemy::State::Walk && e.x() > x && e.x() - x < 44.0f && std::fabs(e.y() - y) < 24.0f) enemy = true;
+        if (onGround && (wall || pit || enemy) && jumpLeft <= 0) jumpLeft = (wallH >= 3 || pit) ? var.holdFrames + 12 : var.holdFrames;
         if (jumpLeft > 0) { in.jump = true; --jumpLeft; }
-
-        // breakers when no progress for 90 ticks
-        if (stuckTicks > 90) {
-            ++breakerTicks;
-            switch (breaker % 5) {
-                case 0: in.jump = (breakerTicks % 24) < 14; break;                                   // repeated full jumps
-                case 1: if (breakerTicks < 25) { in.right = false; in.left = true; } else in.jump = (breakerTicks % 30) < 20; break;  // run-up
-                case 2: in.right = false; in.down = true; break;                                     // into a pipe
-                case 3: in.right = false; in.up = true; break;                                       // a door / vine
-                default: in.right = (next() & 1) != 0; in.left = !in.right; in.jump = (next() & 3) == 0; break;
-            }
-            if (breakerTicks > 40) { breakerTicks = 0; ++breaker; }
+        // last-resort wiggle when stuck a long time and no target worked
+        if (stuckTicks > 220) {
+            const int m = (stuckTicks / 40) % 4;
+            if (m == 0) in.jump = (stuckTicks % 24) < 14;
+            else if (m == 1) { in.right = false; in.left = true; }
+            else if (m == 2) { in.right = (next() & 1) != 0; in.left = !in.right; in.jump = (next() & 3) == 0; }
         }
         return in;
     }
 };
 
-struct Result { bool cleared = false; bool dead = false; int ticks = 0; float bestX = 0; int bestStage = 0; std::vector<uint8_t> inputs; int bestTick = 0; std::string cause; };
+// What killed Mario, as seen right after the death event: a fall (below the stage), the nearest basic enemy, a hazard tile at his
+// feet / body, time up, or "other" (a boss, fire bar, Thwomp... the object lists the bot cannot see yet).
+std::string deathCauseOf(LevelViewer& v, float x, float y) {  // (x, y) = Mario one tick BEFORE the death started
+    const float worldH = static_cast<float>(v.level().heightTiles * T);
+    if (y > worldH - 20) return "fell into a pit / out of the stage";
+    const Enemy* best = nullptr;
+    float bd = 1e9f;
+    for (const Enemy& e : v.enemies()) {
+        const float d = std::fabs(e.x() - x) + std::fabs(e.y() - y);
+        if (d < bd) { bd = d; best = &e; }
+    }
+    if (best && bd < 40.0f) {
+        static const char* names[] = {"Goomba", "GreenKoopa", "RedKoopa", "Buzzy", "Spiny", "Piranha", "BulletBill", "SpikeTop"};
+        return std::string("enemy ") + names[static_cast<int>(best->kind())];
+    }
+    const int tx = static_cast<int>(std::floor(x / T)), ty = static_cast<int>(std::floor((y - 8) / T));
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx) {
+            const int id = v.level().tileAt(tx + dx, ty + dy);
+            if (id == 66 || id == 136) return "hazard tile " + std::to_string(id) + (id == 66 ? " (spike)" : " (death block)");
+        }
+    return "other (a boss / bar / Thwomp / lava... not visible to the bot) near x tile " + std::to_string(tx);
+}
 
-Result run(LevelViewer& v, size_t index, const Variant& var, uint32_t seed, int maxTicks) {
+struct Result { bool cleared = false; bool dead = false; int ticks = 0; int deathAt = 0; float bestProg = 0; float bestX = 0; int bestStage = 0; std::vector<uint8_t> inputs; int bestTick = 0; std::string cause; std::string deathCause; };
+
+// Short deviations the death-repair search tries at a chosen tick (the engine is deterministic, so a prefix of recorded inputs
+// replays exactly and only what comes after the deviation changes). Each: how many ticks it lasts, and what it does to the input
+// the bot would have given.
+constexpr int kAlts = 12;
+int altDuration(int a) {
+    static const int d[kAlts] = {8, 14, 22, 32, 10, 25, 45, 30, 30, 20, 12, 22};
+    return d[a % kAlts];
+}
+PlayerInput applyAlt(int a, int j, PlayerInput in) {
+    switch (a % kAlts) {
+        case 0: in.jump = j < 8; break;                                         // short hop
+        case 1: in.jump = j < 14; break;
+        case 2: in.jump = j < 22; break;
+        case 3: in.jump = j < 32; break;                                        // full jump
+        case 4: case 5: case 6: in.right = false; in.run = false; break;       // stop and wait (10 / 25 / 45 ticks)
+        case 7: in.run = false; break;                                          // walk
+        case 8: in.run = false; in.jump = j < 16; break;                        // walk-jump
+        case 9: in.right = false; in.run = false; in.down = true; break;       // duck
+        case 10: in.right = false; in.left = true; break;                       // back off
+        default: in.right = false; in.run = false; in.jump = j < 14; break;    // hop straight up
+    }
+    return in;
+}
+
+// `forced` (first forcedLen ticks) replays recorded inputs exactly; from altStart the alt deviation is applied on top of what
+// the bot would do; afterwards the bot plays on. (The bot's own state is still updated during the forced part.)
+Result run(LevelViewer& v, size_t index, const Variant& var, uint32_t seed, int maxTicks, const std::vector<uint8_t>* forced = nullptr,
+           int forcedLen = 0, int alt = -1, int altStart = 0) {
     Result r;
     Bot bot;
     bot.var = var;
@@ -112,26 +267,75 @@ Result run(LevelViewer& v, size_t index, const Variant& var, uint32_t seed, int 
     v.releaseInput();
     const float levelW = static_cast<float>(v.level().widthTiles * T);
     float bestProgress = 0;
+    int prevLives = v.lives();
+    float preX = v.playerX(), preY = v.playerY();
     for (int t = 0; t < maxTicks; ++t) {
-        const PlayerInput in = bot.think(v, t);
+        PlayerInput in = bot.think(v, t);
+        if (forced && t < forcedLen && t < static_cast<int>(forced->size())) in = inputFromMask((*forced)[static_cast<size_t>(t)]);
+        else if (alt >= 0 && t >= altStart && t < altStart + altDuration(alt)) in = applyAlt(alt, t - altStart, in);
         r.inputs.push_back(inputMask(in));
         v.setTestInput(in);
+        const float x0 = v.playerX(), y0 = v.playerY();
         v.tick();
+        if (r.deathCause.empty() && v.lives() < prevLives) { r.deathCause = deathCauseOf(v, x0, y0); r.deathAt = t + 1; }  // the moment the death starts (the event comes after the death animation)
+        prevLives = v.lives();
+        (void)preX; (void)preY;
         const float prog = v.stage() == 0 ? v.playerX() : levelW + v.playerX();  // sub-stages count as further
-        if (prog > bestProgress) { bestProgress = prog; r.bestTick = t + 1; r.bestStage = v.stage(); r.bestX = v.playerX(); }
+        if (prog > bestProgress) { bestProgress = prog; r.bestProg = prog; r.bestTick = t + 1; r.bestStage = v.stage(); r.bestX = v.playerX(); }
         switch (v.takeEvent()) {
             case LevelViewer::Event::None: break;
             case LevelViewer::Event::Cleared: r.cleared = true; r.ticks = t + 1; return r;
-            default: r.dead = true; r.ticks = t + 1; return r;
+            default:
+                r.dead = true;
+                r.ticks = t + 1;
+                if (r.deathCause.empty()) r.deathCause = "time up / unknown";
+                return r;
         }
     }
     r.ticks = maxTicks;
     return r;
 }
 
+// Death-repair search: take the inputs of an attempt that died at tick D, and for deviations (kAlts) at ticks a little before D
+// replay the prefix and let the bot play on. A deviation that gets further becomes the new prefix and the search goes on from
+// its death. No knowledge of the hazard is needed (Thwomps, fire bars, bosses, enemy timing): the deterministic engine does
+// the looking. Wall-clock budget `seconds`. Returns true and the clearing inputs in `out` when the level clears.
+using Clock = std::chrono::steady_clock;
+bool repairSearch(LevelViewer& v, size_t index, const Result& start, int seconds, int maxTicks, std::vector<uint8_t>& out, int& trials) {
+    const auto t0 = Clock::now();
+    std::vector<uint8_t> prefix = start.inputs;
+    auto deathOf = [](const Result& r) { return r.deathAt > 0 ? r.deathAt : r.ticks; };  // the tick the fatal hit happened, not the end of the death animation
+    int deathTick = deathOf(start);
+    float best = start.bestProg;
+    trials = 0;
+    for (int round = 0; round < 60; ++round) {
+        bool improved = false;
+        for (int back : {6, 12, 18, 30, 45, 70, 100, 150, 220}) {
+            const int k = deathTick - back;
+            if (k < 0) continue;
+            for (int alt = 0; alt < kAlts; ++alt) {
+                if (std::chrono::duration<double>(Clock::now() - t0).count() > seconds) return false;
+                Result r = run(v, index, kVariants[0], 777u, maxTicks, &prefix, k, alt, k);
+                ++trials;
+                if (r.cleared) { out = r.inputs; return true; }
+                if (r.bestProg > best + 6.0f) {
+                    best = r.bestProg;
+                    prefix = r.inputs;
+                    deathTick = deathOf(r);
+                    improved = true;
+                    break;
+                }
+            }
+            if (improved) break;
+        }
+        if (!improved) return false;
+    }
+    return false;
+}
+
 // What the bot saw at the end of a failed attempt, as a short cause.
 std::string causeAt(LevelViewer& v, const Result& r) {
-    if (r.dead) return "died";
+    if (r.dead) return "died: " + r.deathCause;
     const int tx = static_cast<int>(std::floor(v.playerX() / T)), fy = static_cast<int>(std::floor((v.playerY() - 1) / T));
     if (v.playerInWater()) return "stuck swimming";
     int wallH = 0;
@@ -146,13 +350,15 @@ std::string causeAt(LevelViewer& v, const Result& r) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::vector<std::string> pos, dirs, only;
-    int onlyRoot = -1, attempts = 6, maxTicks = 7200;
+    std::vector<std::string> pos, dirs, only, files;  // files: level files outside the data folders (tools/check_levels.ps1)
+    int onlyRoot = -1, attempts = 6, maxTicks = 7200, repairSeconds = 40;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--root" && i + 1 < argc) onlyRoot = std::atoi(argv[++i]);
         else if (a == "--attempts" && i + 1 < argc) attempts = std::clamp(std::atoi(argv[++i]), 1, 8);
         else if (a == "--ticks" && i + 1 < argc) maxTicks = std::atoi(argv[++i]);
+        else if (a == "--file" && i + 1 < argc) files.push_back(argv[++i]);
+        else if (a == "--repair" && i + 1 < argc) repairSeconds = std::atoi(argv[++i]);  // seconds of death-repair search per level (0 = off)
         else if (a == "--only" && i + 1 < argc) {
             std::string s = argv[++i], cur;
             for (char c : s + ";") { if (c == ';') { if (!cur.empty()) only.push_back(cur); cur.clear(); } else cur += c; }
@@ -169,12 +375,16 @@ int main(int argc, char** argv) {
     SDL_Renderer* rr = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
     SDL_Texture* target = SDL_CreateTexture(rr, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
     LevelViewer v(rr, dirs);
+    std::set<size_t> fileIdx;
+    for (const std::string& f : files) fileIdx.insert(v.addLevelFile(f));
 
     struct Row { std::string folder, level, status, detail, replay, shot; int attempts = 0; int ticks = 0; int percent = 0; };
     std::vector<Row> rows;
     int cleared = 0, total = 0;
+    std::map<std::string, int> deathTally;  // death cause (without the position) -> levels whose best attempt died of it
     for (size_t i = 0; i < v.levelCount(); ++i) {
-        if (onlyRoot >= 0 && static_cast<int>(v.levelRoot(i)) != onlyRoot) continue;
+        if (!fileIdx.empty()) { if (!fileIdx.count(i)) continue; }
+        else if (onlyRoot >= 0 && static_cast<int>(v.levelRoot(i)) != onlyRoot) continue;
         const std::string label = v.levelLabel(i);
         if (!only.empty() && std::none_of(only.begin(), only.end(), [&](const std::string& o) { return label.find(o) != std::string::npos; })) continue;
         ++total;
@@ -205,6 +415,23 @@ int main(int argc, char** argv) {
                 }
                 if (!have || r.bestX > best.bestX || r.bestStage > best.bestStage) { best = std::move(r); have = true; }
             }
+            if (row.status.empty() && repairSeconds > 0 && have && best.dead) {  // the plain bot died: search deviations before the death
+                std::vector<uint8_t> found;
+                int trials = 0;
+                if (repairSearch(v, i, best, repairSeconds, maxTicks, found, trials)) {
+                    std::string why;
+                    if (verifyReplay(v, i, found, why)) {
+                        row.status = "CLEARED";
+                        row.ticks = static_cast<int>(found.size());
+                        row.detail = "found by the death-repair search (" + std::to_string(trials) + " trials)";
+                        row.replay = (out / "replays" / (safe(label) + ".replay")).string();
+                        std::ofstream f(row.replay, std::ios::binary);
+                        const std::string enc = encodeReplay(found);
+                        f.write(enc.data(), static_cast<std::streamsize>(enc.size()));
+                        ++cleared;
+                    } else row.detail = "repair search cleared but the replay did not verify: " + why;
+                } else row.detail = "repair search: " + std::to_string(trials) + " trials, no clear";
+            }
             if (row.status.empty()) {
                 row.status = "STUCK";
                 // re-play the best attempt up to its best tick and look at the scene
@@ -215,7 +442,8 @@ int main(int argc, char** argv) {
                 v.setPlaying(true);
                 v.releaseInput();
                 for (int t = 0; t < best.bestTick && t < static_cast<int>(best.inputs.size()); ++t) { v.setTestInput(inputFromMask(best.inputs[static_cast<size_t>(t)])); v.tick(); v.takeEvent(); }
-                row.detail = (row.detail.empty() ? "" : row.detail + "; ") + causeAt(v, best) + (best.dead ? " (best attempt died)" : "");
+                row.detail = (row.detail.empty() ? "" : row.detail + "; ") + causeAt(v, best);
+                if (best.dead) { std::string c = best.deathCause; const size_t nr = c.find(" near x tile"); if (nr != std::string::npos) c.resize(nr); ++deathTally[c]; }
                 row.percent = static_cast<int>(100.0f * best.bestX / std::max(1.0f, static_cast<float>(v.level().widthTiles * T)));
                 std::vector<uint32_t> px(416 * 240);
                 SDL_SetRenderTarget(rr, target);

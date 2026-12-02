@@ -69,6 +69,10 @@ void setWorldHdScale(int scale);
 int worldHdScale();
 // SDL_RenderCopy / SDL_RenderCopyEx that pick the @2x partner when the world is drawn at 2x. Same arguments.
 int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst);
+// A UI picture (ours, hd-ui-art): `src` is in the 1x sheet's units, `dst` in the current drawing units. With hd on and an @2x partner
+// loaded (TextureCache::setHd), it draws the partner at native resolution with LINEAR smoothing (colour / alpha mods carried over);
+// otherwise it is exactly SDL_RenderCopy of the 1x texture (nearest: crisp pixel art). The UI pass never picks the @2x partner by itself.
+int drawUiPicture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, bool hd);
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, double angle, int flip);
 
 // Free rendering (Options > Pixel-perfect off, the default; ours): the world target is the window's real size and
@@ -86,6 +90,17 @@ struct WorldDst {
     int ix, iy, iw, ih;
     float fx, fy, fw, fh;
 };
+// Camera-relative snapping (ours, pixel mode while playing): with the exact camera set, a world picture's screen pixel is
+// the ONE rounding of (world + interpolation offset - exact camera), the same rule Mario uses (LevelViewer::followPixel),
+// instead of lround(world) - lround(camera) which flips between two pixels when an object and the camera step on
+// different ticks (enemies, platforms, projectiles, riders: A8 shimmer). A picture at a whole world pixel lands exactly
+// where the tiles do (ties round down, like the whole-pixel camera). Off (default): the old rounding.
+void setWorldCamera(bool on, double fx = 0, double fy = 0);
+int snapScreen(double screenExact);  // the pixel a screen-relative position lands on in the current mode
+// The screen pixel of a world coordinate for primitive draws (fills, lines) that have no picture: the same rounding and the
+// same per-object interpolation offset as the pictures (worldDst + drawTexture), so a stand-in box never shimmers or lags.
+int worldScreenX(double x, int cx);
+int worldScreenY(double y, int cy);
 WorldDst worldDst(double x, double y, double w, double h, int cx, int cy);
 int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& dst);
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& dst, double angle, int flip);

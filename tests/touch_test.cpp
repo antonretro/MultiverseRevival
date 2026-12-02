@@ -155,6 +155,10 @@ int main() {
         CHECK(!touchOverlayVisible(false, false, true, 1000, 6000), "touched 5 s ago: hidden again");
         CHECK(touchOverlayVisible(true, false, false, 0, 1000), "Android: always shown");
         CHECK(touchOverlayVisible(false, true, false, 0, 1000), "config TouchControls on: always shown");
+        CHECK(!touchOverlayVisible(true, false, false, 0, 1000, 500), "Android, pad used, never touched: hidden (handheld / TV box)");
+        CHECK(!touchOverlayVisible(true, false, true, 400, 1000, 500), "Android, pad after the last touch: hidden");
+        CHECK(touchOverlayVisible(true, false, true, 600, 1000, 500), "Android, touched after the pad: shown again");
+        CHECK(!touchOverlayVisible(false, true, true, 400, 1000, 500), "config on, pad after the last touch: hidden");
         CHECK(TouchControls::kOverlayMs == 5000, "overlay stays 5 s after a touch");
     }
 

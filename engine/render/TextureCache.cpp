@@ -1,6 +1,8 @@
+#include <cstdlib>
 #include "engine/render/TextureCache.h"
 #include "engine/assets/SlopeArt.h"
 #include "engine/platform/Vfs.h"
+#include "engine/render/TexturePrefetch.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
@@ -87,14 +89,28 @@ bool worldFree() { return gFree; }
 void setWorldSubpixel(double ox, double oy) { gSubX = ox; gSubY = oy; }
 void worldSubpixel(double& ox, double& oy) { ox = gSubX; oy = gSubY; }
 
+static bool gCamOn = false;
+static double gCamX = 0, gCamY = 0;
+void setWorldCamera(bool on, double fx, double fy) { gCamOn = on; gCamX = fx; gCamY = fy; }
+// Round half down: a whole world pixel under a whole-pixel camera (round half away from zero, positive) lands on the tile grid.
+int snapScreen(double v) { return gCamOn ? static_cast<int>(std::ceil(v - 0.5)) : static_cast<int>(std::lround(v)); }
+
+int worldScreenX(double x, int cx) { return gCamOn ? snapScreen(x + gLerpX - gCamX) : static_cast<int>(std::lround(x + gLerpX)) - cx; }
+int worldScreenY(double y, int cy) { return gCamOn ? snapScreen(y + gLerpY - gCamY) : static_cast<int>(std::lround(y + gLerpY)) - cy; }
+
 WorldDst worldDst(double x, double y, double w, double h, int cx, int cy) {
     WorldDst d;
-    d.ix = static_cast<int>(std::lround(x)) - cx;
-    d.iy = static_cast<int>(std::lround(y)) - cy;
+    if (gCamOn) {
+        d.ix = snapScreen(x - gCamX);
+        d.iy = snapScreen(y - gCamY);
+    } else {
+        d.ix = static_cast<int>(std::lround(x)) - cx;
+        d.iy = static_cast<int>(std::lround(y)) - cy;
+    }
     d.iw = static_cast<int>(std::lround(w));
     d.ih = static_cast<int>(std::lround(h));
-    d.fx = static_cast<float>(x - cx);
-    d.fy = static_cast<float>(y - cy);
+    d.fx = static_cast<float>(gCamOn ? x - gCamX : x - cx);
+    d.fy = static_cast<float>(gCamOn ? y - gCamY : y - cy);
     d.fw = static_cast<float>(w);
     d.fh = static_cast<float>(h);
     return d;
@@ -139,6 +155,36 @@ int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SD
     return SDL_RenderCopy(r, t, s, dst);
 }
 
+int drawUiPicture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, bool hd) {
+    if (hd && tex) {
+        const auto it = hdPartners().find(tex);
+        if (it != hdPartners().end() && it->second) {
+            SDL_Texture* p = it->second;
+            int w = 0, h = 0, hw = 0, hh = 0;
+            SDL_QueryTexture(tex, nullptr, nullptr, &w, &h);
+            SDL_QueryTexture(p, nullptr, nullptr, &hw, &hh);
+            if (w > 0 && h > 0 && hw > 0 && hh > 0) {
+                Uint8 cr = 255, cg = 255, cb = 255, ca = 255;
+                SDL_GetTextureColorMod(tex, &cr, &cg, &cb);
+                SDL_GetTextureAlphaMod(tex, &ca);
+                SDL_SetTextureColorMod(p, cr, cg, cb);
+                SDL_SetTextureAlphaMod(p, ca);
+                SDL_SetTextureScaleMode(p, SDL_ScaleModeLinear);  // native-resolution art, drawn smoothly
+                SDL_Rect scaled;
+                const SDL_Rect* s = nullptr;
+                if (src) {
+                    const double sx = static_cast<double>(hw) / w, sy = static_cast<double>(hh) / h;
+                    scaled = {static_cast<int>(std::lround(src->x * sx)), static_cast<int>(std::lround(src->y * sy)),
+                              static_cast<int>(std::lround(src->w * sx)), static_cast<int>(std::lround(src->h * sy))};
+                    s = &scaled;
+                }
+                return SDL_RenderCopy(r, p, s, dst);
+            }
+        }
+    }
+    return SDL_RenderCopy(r, tex, src, dst);
+}
+
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, double angle, int flip) {
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
@@ -157,7 +203,7 @@ int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
 int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& d) {
     if (!freeNow(r)) {
         if (lerpNow(r)) {  // round the drawn position (position + offset), not each part
-            const SDL_Rect i{static_cast<int>(std::lround(d.fx + gLerpX)), static_cast<int>(std::lround(d.fy + gLerpY)), d.iw, d.ih};
+            const SDL_Rect i{snapScreen(d.fx + gLerpX), snapScreen(d.fy + gLerpY), d.iw, d.ih};
             const double keepX = gLerpX, keepY = gLerpY;
             gLerpX = gLerpY = 0;
             const int rc = drawTexture(r, tex, src, &i);
@@ -179,7 +225,7 @@ int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const Wo
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& d, double angle, int flip) {
     if (!freeNow(r)) {
         if (lerpNow(r)) {  // round the drawn position (position + offset), not each part
-            const SDL_Rect i{static_cast<int>(std::lround(d.fx + gLerpX)), static_cast<int>(std::lround(d.fy + gLerpY)), d.iw, d.ih};
+            const SDL_Rect i{snapScreen(d.fx + gLerpX), snapScreen(d.fy + gLerpY), d.iw, d.ih};
             const double keepX = gLerpX, keepY = gLerpY;
             gLerpX = gLerpY = 0;
             const int rc = drawTextureEx(r, tex, src, &i, angle, flip);
@@ -397,11 +443,22 @@ bool TextureCache::tileHasArt(const std::string& name, int tileId) {
 
 SDL_Texture* TextureCache::get(const std::string& name) {
     if (auto it = cache_.find(name); it != cache_.end()) return it->second;
+    static const bool timing = std::getenv("MVR_TIMING") != nullptr;  // log what a first use costs (decode + upload)
+    const Uint64 t0 = timing ? SDL_GetPerformanceCounter() : 0;
+    struct Log {
+        bool on; Uint64 t0; const std::string& name;
+        ~Log() { if (on) SDL_Log("  texture %s: %.1f ms", name.c_str(), (SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency()); }
+    } log{timing, t0, name};
     SDL_Texture* tex = nullptr;
     for (const auto& dir : dirs_) {
         auto p = std::filesystem::path(dir) / (name + ".png");
         if (!vfs::exists(p)) continue;
-        tex = vfs::loadTexture(renderer_, p);
+        if (!hd_)  // decoded in the background by the theme picker (TexturePrefetch): only the upload is left
+            if (SDL_Surface* pre = prefetch::take(p)) {
+                tex = SDL_CreateTextureFromSurface(renderer_, pre);
+                SDL_FreeSurface(pre);
+            }
+        if (!tex) tex = vfs::loadTexture(renderer_, p);
         if (tex) sources()[tex] = p.string();
         if (!tex) SDL_Log("IMG_LoadTexture failed for %s: %s", p.string().c_str(), IMG_GetError());
         else if (hd_) {

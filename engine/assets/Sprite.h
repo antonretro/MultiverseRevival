@@ -13,6 +13,10 @@ namespace mvr {
 struct SpriteFrame {
     int x = 0, y = 0, w = 0, h = 0;  // source rect on the sheet
     float ox = 0, oy = 0;            // anchor inside the frame
+    // "SubPositions" [{"Name": "Helmet", "Position": "x y"}]: where a worn helmet's anchor goes, from the player's
+    // position (feet), per frame (player sheets; Demo FUN_0061c450 reads it [C]).
+    bool hasHelmet = false;
+    float hx = 0, hy = 0;
 };
 
 struct SpriteAnimation {

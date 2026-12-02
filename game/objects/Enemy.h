@@ -37,6 +37,20 @@ public:
     bool stomp(float marioX);
     // Mario touched a resting shell from the side: kick it away from him.
     void kick(float marioX);
+    // Carrying (ability card 0x1, LevelViewerAbilities.cpp). A resting Koopa / Buzzy shell can be picked up once it has rested
+    // kCarryAfterStomp ticks (Turtle::vfunction181: a stomped shell, state 0x24, says no below timer 0x20 [C; 0x24 = stomped is I]).
+    static constexpr int kCarryAfterStomp = 32;
+    bool canBePickedUp() const { return hasShell() && state_ == State::Shell && !held_ && !frozen() && shellAge_ >= kCarryAfterStomp; }
+    bool held() const { return held_; }
+    // Tests: a shelled enemy becomes a resting shell that may be carried at once.
+    void testMakeShell() { if (hasShell()) { state_ = State::Shell; vx_ = 0; shellAge_ = kCarryAfterStomp; active_ = true; } }
+    // Held: the viewer puts it at (x, feetY) every tick; it does not move or fall by itself.
+    void hold(float x, float feetY) { held_ = true; state_ = State::Shell; x_ = x; y_ = feetY; vx_ = vy_ = 0; onGround_ = false; }
+    // Release (GameObjectBase::vfunction46 messages [C]): 0x37 kick = slides at 3.3 with vy -2.0; 0x6b kick up = vy -8.0,
+    // vx +-1.0; 0x6a place = set down where it is.
+    void releaseKick(bool right);
+    void releaseUp(bool right);
+    void releasePlace(float x, float feetY);
     // Hit by a sliding shell, fireball, bumped block … knocks it away (flipped, falls off screen).
     void knockAway(float fromX);
     // First activation: Bullet Bills fly toward Mario.
@@ -52,18 +66,30 @@ public:
     // the original uses for the FrozenIce 6036 object; the exact enemy handling was not decoded) -> inferred.
     void freeze(int ticks) { frozenTicks_ = std::max(0, ticks); }
     bool frozen() const { return frozenTicks_ > 0; }
+    // The animation clock to draw with: while frozen, the tick it froze on (the sprite holds that frame until it thaws).
+    uint64_t animTick(uint64_t tick) const {
+        if (!frozen()) { heldTickSet_ = false; return tick; }
+        if (!heldTickSet_) { heldTick_ = tick; heldTickSet_ = true; }
+        return heldTick_;
+    }
 
     // Spiny (v5.22 SpinySpike launcher, see SpinySpike.h): 0 nothing, 1 cardinal burst, 2 diagonal burst this tick.
     // A sliding shell that hit a wall / block side this tick: true once. The original plays "HitBlock" and the shell reverses and keeps
     // sliding; it never breaks a brick, opens a ? block or bumps a note block (Turtle::vfunction46 case 0x37; FUN_0048c560 is not called from
     // Turtle / RedTurtle / BuzzyBeetle / TurtleShell; confirmed v5.22).
     bool takeWallBump() { const bool b = wallBump_; wallBump_ = false; return b; }
+    // The tile a sliding shell last bounced off (set with the wall bump), for the shell-hits-block rule.
+    int wallTx() const { return wallTx_; }
+    int wallTy() const { return wallTy_; }
     int takeSpikeBurst() { const int b = pendingBurst_; pendingBurst_ = 0; return b; }
 
     Kind kind() const { return kind_; }
     State state() const { return state_; }
     bool active() const { return active_; }
     void setLevelBottom(float y) { levelBottom_ = y; }
+    // "Layer" (ours, the editor's Layer box): 0 default, 1 behind the ground, 2 in front of the ground, 3 over Mario.
+    void setLayer(int l) { layer_ = l; }
+    int layer() const { return layer_; }
     bool harmful() const;
     bool stompable() const { return kind_ != Kind::SpikeTop && kind_ != Kind::Spiny && kind_ != Kind::Piranha; }
     bool fireproof() const { return kind_ == Kind::SpikeTop || kind_ == Kind::BulletBill || (kind_ == Kind::Buzzy && isShell()); }
@@ -78,7 +104,7 @@ public:
     float height() const;
     // Can stand on a lift and be carried (Lift.h claimRiders): walking or a shell, not a plant / flying Bill / falling.
     bool carriable() const {
-        return active_ && (state_ == State::Walk || state_ == State::Shell || state_ == State::ShellSliding) &&
+        return active_ && !held_ && (state_ == State::Walk || state_ == State::Shell || state_ == State::ShellSliding) &&
                kind_ != Kind::Piranha && kind_ != Kind::BulletBill;
     }
     // Lift carry: moved by the deck's dx, feet put on the deck's top (Lift.h carryRiders).
@@ -100,8 +126,14 @@ public:
     int surfaceDirection() const { return crawler_.direction; }
     bool flipX() const;
     bool flipY() const { return state_ == State::KnockedAway; }
+    // Placed flip (the level's "FlipH" / "FlipV", the keys the original gives Pixel Art; ours on enemies, Anthony: "a
+    // setting to flip enemies upside down"): only the drawing is mirrored, around the enemy's box; the box never changes.
+    void setArtFlip(bool h, bool v) { artFlipH_ = h; artFlipV_ = v; }
+    bool artFlipH() const { return artFlipH_; }
+    bool artFlipV() const { return artFlipV_; }
 
 private:
+    bool artFlipH_ = false, artFlipV_ = false;
     void moveX(const CollisionFn& c);
     void moveY(const CollisionFn& c);
     bool groundAhead(const CollisionFn& c) const;
@@ -113,11 +145,18 @@ private:
     float x_, y_, vx_ = -0.5f, vy_ = 0;
     float sink_ = 0;  // Piranha: how far below its out position (0 = fully out)
     float levelBottom_ = 4096;
+    int layer_ = 0;
     bool onGround_ = false, active_ = false;
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
     int frozenTicks_ = 0;
+    mutable uint64_t heldTick_ = 0;
+    mutable bool heldTickSet_ = false;
     bool wallBump_ = false;
+    int wallTx_ = -1, wallTy_ = -1;
+    int bumpQuiet_ = 0;  // ticks left before a wall hit makes the bump sound again (wedged shell)
     int age_ = 0, spikeCountdown_ = 0, pendingBurst_ = 0;
+    bool held_ = false;
+    int shellAge_ = 0;  // ticks resting as a shell (carriable() gate)
     bool spikeDiagonal_ = false;
     int type_ = 0;
     float walkH_ = 0;

@@ -139,9 +139,43 @@ Classic HUD `FUN_00480030` (2019 build) draws the text under WORLD from a player
 name: it walks the chain from Stage+0xAC through the +0x460 links to the last object and reads a string at +0x408 from it
 (**inferred**: the string's meaning is not decoded). A short string is padded with '&' (length 4) and a long one is split
 over two lines. The HUD object's own slots at +0x54 / +0x74 / +0x94 / +0xB4 / +0xD4 (0x20 bytes each, filled by `FUN_0047ff00`) hold the
-other lines' text. So there is no evidence that the original prints the file name, the stage title or a pack world name.
-Until the +0x408 string is decoded, the remake shows a world text only when the level's file name is a real world-level number
-("1-1"), else nothing (`LevelViewer::hudWorldName`, **ours**). Every HUD text is cut to its slot with ".." (`Hud::fit`).
+other lines' text.
+
+**Decoded (2026-12-02, v7.8 Mario78 `_global.c` @00549c.. + Stage.c [C]; Demo 2.1 same shape [I])**: the object at the end of the chain is the
+ROOT STAGE (chain = the stage's parent links, +0x3a4 in v7.8), and the string read is its NaString at +0x34c: the stage's *Name*, the same
+field the engine logs as "Stage::EnsureReadyToPlay ... Name = %s" (a plain property table has Title at +0x360, Creator +0x250, NextStageName
++0x20c; +0x34c is not serialised, it is the name the stage was loaded under, i.e. what NextStageName refers to: the file name without the
+extension). Short names are shown whole, long ones split over two lines at 5 characters (modes >= 5, "%s\n%s"); modes < 4 print " %s", mode 4
+"&%s". So the WORLD text is the level's file name without the extension, not a parsed N-N number: `LevelViewer::hudWorldName` returns it (minus the
+" [thread id]" our Discord download appends), cut to its slot with ".." (`Hud::fit`) instead of the original's two-line split.
+
+## Text treatment: one per style (ours)
+
+Every style draws ALL its HUD elements (letters, numbers, icons, the coin, the world label, the timer, the banners) with ONE
+treatment, so a HUD never mixes a drop shadow on one element with a border on another. The treatments are None (flat),
+Shadow (soft 1 px drop shadow), Outline (black 1 px border) and OutlineShadow. **Ours [guess]**: chosen by eye from how
+each real game draws its HUD; Anthony checks this table. The rules, in order:
+
+1. **Options > Display > Text outline**: On forces Outline for every style, Off forces None, Auto (default) continues below.
+2. **The style's own setting**: ThemeSettings `"MvrHudText"`: `"None"`, `"Shadow"`, `"Outline"` or `"OutlineShadow"`.
+3. **Art that already has an outline**: when most edge pixels of the style's own digits and head are dark
+   (`StyleHud::sheetHasOutline`), nothing is added (None): never a second border or a shadow on top of baked art.
+4. **The game's treatment**:
+
+| Game (styles) | Treatment | Why (by eye) |
+|---|---|---|
+| SMB (SMB, SMB1E, SMBLL, SMAS, SMASE, SMASv3, SMBS, SML1, SML1GB) | None | flat white on the sky, like SMB1 |
+| SMB2 (SMB2, SMB2E, SMB2v3) | None | flat |
+| SMB3 (SMB3, SMB3E, SMB3v3, SMA4) | None | the status bar has its own black panel |
+| Wario Land (WarioLand, WL2) | None | Game Boy flat |
+| SML2 (SML2, SML2v3, SML2DX, SML2Color) | Outline | white art over white clouds vanished when flat, and a soft shadow was still too faint (SML2DX) |
+| SMW (SMW, SMWE, SMWv3), Yoshi's Island, SM64 | Outline | black border round white numbers |
+| New SMB (NSMB, NSMBR, NSMBWii, NSMBU) | OutlineShadow | border plus drop shadow |
+| Odyssey (SMO) | Shadow | soft shadow, no border |
+| Multiverse look (CandyArcade, City, MarioArcade, MarioInKA, SMEW, MegaSMM, MegaSMMv3, ASMB, packs) | Outline | the original look |
+
+`mvr_hud_style_tests` prints the treatment and whether the art carries its own outline for every style, and writes the
+contact sheets `hud_styles_pergame_<width>.png` / `hud_styles_multiverse_<width>.png` (`--outline 0|1|2`).
 
 ## Not done / open
 

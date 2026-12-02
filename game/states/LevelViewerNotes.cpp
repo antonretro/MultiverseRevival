@@ -81,7 +81,7 @@ void LevelViewer::updateNotes() {
         const int ty = static_cast<int>(std::lround(py / T));
         if (std::fabs(py - ty * T) < 1.0f) {
             int best = -1;
-            for (int tx = static_cast<int>(std::floor((px - Player::kHalfWidth + 1) / T)); tx <= static_cast<int>(std::floor((px + Player::kHalfWidth - 1) / T)); ++tx)
+            for (int tx = static_cast<int>(std::floor((px - player_.halfWidth() + 1) / T)); tx <= static_cast<int>(std::floor((px + player_.halfWidth() - 1) / T)); ++tx)
                 if (noteKind(level_.tileAt(tx, ty)) != NoteKind::None &&
                     (best < 0 || std::fabs(px - (tx * T + T / 2.0f)) < std::fabs(px - (best * T + T / 2.0f))))
                     best = tx;
@@ -96,7 +96,7 @@ void LevelViewer::updateNotes() {
     // Side: pushing into a block bumps it (and shoves Mario back when he is in the air; ours).
     if (notes_.sideCooldown == 0 && input_.left != input_.right) {
         const int dir = input_.right ? 1 : -1;
-        const int tx = static_cast<int>(std::floor((px + dir * (Player::kHalfWidth + 1)) / T));
+        const int tx = static_cast<int>(std::floor((px + dir * (player_.halfWidth() + 1)) / T));
         for (float y : {py - 3.0f, py - player_.height() + 2.0f}) {
             const int ty = static_cast<int>(std::floor(y / T));
             if (noteKind(level_.tileAt(tx, ty)) == NoteKind::None) continue;

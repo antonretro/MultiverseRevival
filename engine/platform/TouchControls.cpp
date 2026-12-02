@@ -34,6 +34,7 @@ TouchRect TouchControls::rectOf(TouchButton b) {
         case TouchButton::Run: return {0.60f, 0.66f, 0.74f, 0.92f};
         case TouchButton::Start: return {0.84f, 0.00f, 1.00f, 0.16f};
         case TouchButton::Back: return {0.00f, 0.00f, 0.16f, 0.16f};
+        case TouchButton::Item: return {0.60f, 0.46f, 0.74f, 0.62f};  // above Run, left of Jump (ours)
         default: return {};
     }
 }
@@ -51,6 +52,7 @@ uint32_t TouchControls::dpadMask(float x, float y) const {
 uint32_t TouchControls::buttonMask(float x, float y) const {
     for (TouchButton b : {TouchButton::Jump, TouchButton::Run, TouchButton::Start, TouchButton::Back})
         if (rectOf(b).contains(x, y)) return touchBit(b);
+    if (itemButton_ && rectOf(TouchButton::Item).contains(x, y)) return touchBit(TouchButton::Item);
     return 0;
 }
 
@@ -124,7 +126,9 @@ void TouchControls::releaseAll(std::vector<TouchEdge>& out) {
     recompute(out);
 }
 
-bool touchOverlayVisible(bool android, bool configOn, bool touched, uint32_t lastTouchMs, uint32_t nowMs) {
+bool touchOverlayVisible(bool android, bool configOn, bool touched, uint32_t lastTouchMs, uint32_t nowMs,
+                         uint32_t lastPadMs) {
+    if (lastPadMs != 0 && (!touched || lastPadMs > lastTouchMs)) return false;  // a pad / remote / key since the last touch
     if (android || configOn) return true;
     return touched && nowMs - lastTouchMs < TouchControls::kOverlayMs;
 }
@@ -189,6 +193,13 @@ void drawTouchOverlay(SDL_Renderer* r, const TouchControls& t, int w, int h,
         const SDL_Rect rc = toPx(TouchControls::rectOf(b));
         fill(rc, t.held(b) ? 140 : 45);
         label(rc.x + rc.w / 2, rc.y + rc.h / 2, b == TouchButton::Start ? "START" : "BACK");
+    }
+    // the Item Box's button, only in stages with the Item Box card
+    if (t.itemButton()) {
+        const SDL_Rect rc = toPx(TouchControls::rectOf(TouchButton::Item));
+        const int cx = rc.x + rc.w / 2, cy = rc.y + rc.h / 2;
+        circle(cx, cy, std::min(rc.w, rc.h) / 2, t.held(TouchButton::Item) ? 140 : 45);
+        label(cx, cy, "ITEM");
     }
 
     SDL_SetRenderDrawBlendMode(r, oldBlend);

@@ -76,7 +76,13 @@ public:
 
     // Keys and mouse, in the 416x240 menu area (the editor maps the pointer there).
     Result handleEvent(const SDL_Event& e);
+    // Pad (PadButton ids; down / up edges): d-pad moves the cursor (paints while A is held), A paints, X next tool,
+    // Y colour bars, LB / RB colour, B undo, LT / RT flip, Start save, Back cancel. Size chooser: d-pad, A / Start create.
+    Result pad(int button, bool down);
+    // Kit look (docs/modals.md: one modern painter for the editor's pixel art, the enemy template picture and the avatar).
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    // Where the 416x240 area sits on the UI canvas: the editor draws at (0, 0); the avatar painter at the menu offset.
+    void setOrigin(int x, int y) { originX_ = x; originY_ = y; }
 
     // Editing (each stroke, fill, flip or clear is one undo step).
     void setTool(Tool t) { tool_ = t; }
@@ -93,9 +99,21 @@ public:
     void redo();
     bool canUndo() const { return !undo_.empty(); }
     bool canRedo() const { return !redo_.empty(); }
+    bool padPainting() const { return padPaint_; }
     // Size chooser (sizing() only): sets the new picture's size and leaves the chooser.
     void setSize(int w, int h);
+
+private:
+    bool padPaint_ = false;  // pad A held: the d-pad paints as it moves
+
+public:
     void setSizeFocus(int which) { sizeFocus_ = which; }
+    // The right column's parts (tools, palette, colour, R G B A sliders, commands) never overlap (tests).
+    static bool layoutClean();
+    // The painter's width in UI units (416 menu area; 400 / 320 on the 3DS screens): the right column hugs the edge.
+    // The screen that shows it sets this before input and drawing (Avatar, the editor).
+    static void setLayoutWidth(int w);
+    static int layoutWidth();
     int sizeW() const { return sizeW_; }
     int sizeH() const { return sizeH_; }
 
@@ -115,6 +133,13 @@ private:
     void sizeStep(int which, int delta);
     Result handleSizingEvent(const SDL_Event& e);
     void drawSizing(SDL_Renderer* r, const UiSkin& skin) const;
+    // The "New pixel art" dialog (kit look, docs/modals.md): one layout for drawing and clicks, in editor UI units.
+    struct SizingLayout {
+        UiRect win, row[2], minus[2], plus[2], cancel, create;
+        int headH = 0;
+    };
+    static SizingLayout sizingLayout();  // in the painter's 416 x 240 area (the same units as the events)
+    int originX_ = 0, originY_ = 0;      // where that area sits on the UI canvas (setOrigin)
 
     pixelart::Bitmap bmp_;
     pixelart::Bitmap before_;  // the picture when the current stroke began
@@ -122,6 +147,7 @@ private:
     int index_ = -1;
     bool sizing_ = false;
     int sizeW_ = 16, sizeH_ = 16, sizeFocus_ = 0;
+    int sizeHoverX_ = -1, sizeHoverY_ = -1;  // the pointer, in event units (hover looks)
 
     Tool tool_ = Tool::Pencil;
     Tool strokeTool_ = Tool::Pencil;

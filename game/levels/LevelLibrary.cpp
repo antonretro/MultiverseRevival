@@ -1,5 +1,6 @@
 #include "game/levels/LevelLibrary.h"
 #include "engine/platform/Vfs.h"
+#include "game/profile/Profile.h"
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -8,10 +9,12 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <sstream>
 #include <string_view>
 #include <nlohmann/json.hpp>
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
+#include "game/levels/DesignFingerprint.h"
 
 namespace mvr {
 
@@ -176,7 +179,13 @@ std::string displayNameFor(const std::string& fileStem, const std::string& title
         if (a == std::string::npos) return std::string();
         return t.substr(a, t.find_last_not_of(" \t\r\n") - a + 1);
     };
-    const std::string t = cleanForFont(title), stem = cleanForFont(fileStem);
+    auto noId = [&trim](std::string n) {  // a downloaded level's "<Title> [<thread id>]" file name: never show the id
+        n = trim(n);
+        const size_t at = n.rfind(" [");
+        if (at != std::string::npos && at > 0 && n.back() == ']' && n.find_first_not_of("0123456789", at + 2) == n.size() - 1) n.resize(at);
+        return n;
+    };
+    const std::string t = cleanForFont(noId(title)), stem = cleanForFont(noId(fileStem));
     if (!t.empty() && !looksNumeric(t)) return t;
     if (!stem.empty() && !looksNumeric(stem)) return stem;
     const std::string num = !stem.empty() ? stem : t;
@@ -284,12 +293,31 @@ LevelInfo levelInfoFor(const std::string& path, LevelSource source, const std::s
     return infoFor(fs::path(path), source, group);
 }
 
+std::string creditedCreator(const std::string& levelPath) {
+    std::ifstream f(levelPath + ".credit.json", std::ios::binary);
+    if (!f) return {};
+    std::stringstream ss;
+    ss << f.rdbuf();
+    const nlohmann::json j = nlohmann::json::parse(ss.str(), nullptr, false);
+    return j.is_object() && j.contains("author_name") && j["author_name"].is_string() ? j["author_name"].get<std::string>() : std::string();
+}
+
+std::string creditedTitle(const std::string& levelPath) {
+    std::ifstream f(levelPath + ".credit.json", std::ios::binary);
+    if (!f) return {};
+    std::stringstream ss;
+    ss << f.rdbuf();
+    const nlohmann::json j = nlohmann::json::parse(ss.str(), nullptr, false);
+    return j.is_object() && j.contains("title") && j["title"].is_string() ? j["title"].get<std::string>() : std::string();
+}
+
 bool loadMeta(LevelInfo& lv) {
     lv.metaLoaded = true;
     try {
         const Level level = loadLevel(lv.path);
         lv.title = level.title;
         lv.creator = level.creator;
+        if (std::string c = creditedCreator(lv.path); !c.empty()) lv.creator = c;  // from the Discord server: credit its forum author
         lv.style = level.gameTheme.empty() ? "SMB" : level.gameTheme;  // the viewer's default style
         lv.theme = level.theme;
         lv.pagesW = level.widthTiles / Level::kPageTiles;
@@ -399,6 +427,10 @@ FileResult renameLevel(const std::string& path, const std::string& newName) {
     if (fs::exists(dst, ec) && !fs::equivalent(src, dst, ec)) { r.error = "A level called " + name + " already exists"; return r; }
     fs::rename(src, dst, ec);
     if (ec) { r.error = "Rename failed: " + ec.message(); return r; }
+    // Its backup (vfs::writeFileSafe) goes with it; a leftover backup under the new name is never the level's.
+    std::error_code ec2;
+    if (!fs::equivalent(src, dst, ec2)) fs::remove(vfs::backupPathOf(dst), ec2);
+    if (fs::exists(vfs::backupPathOf(src), ec2)) fs::rename(vfs::backupPathOf(src), vfs::backupPathOf(dst), ec2);
     r.ok = true;
     r.path = dst.string();
     return r;
@@ -411,6 +443,7 @@ FileResult duplicateLevel(const std::string& path) {
     std::error_code ec;
     fs::copy_file(src, dst, ec);
     if (ec) { r.error = "Copy failed: " + ec.message(); return r; }
+    fs::remove(vfs::backupPathOf(dst), ec);  // a fresh copy: no backup left from a deleted level of the same name
     r.ok = true;
     r.path = dst;
     return r;
@@ -424,6 +457,10 @@ FileResult deleteLevel(const std::string& path, const std::string& trashDir) {
     const std::string dst = uniqueLevelPath(trashDir, src.stem().string(), src.extension().string());
     fs::rename(src, dst, ec);
     if (ec) { r.error = "Delete failed: " + ec.message(); return r; }
+    std::error_code ec2;  // its credit file goes with it (neoarc's server downloads)
+    if (fs::exists(path + ".credit.json", ec2)) fs::rename(path + ".credit.json", dst + ".credit.json", ec2);
+    // ... and its backup (vfs::writeFileSafe): a deleted level never comes back through loadLevel's .bak fallback.
+    if (fs::exists(vfs::backupPathOf(src), ec2)) fs::rename(vfs::backupPathOf(src), vfs::backupPathOf(dst), ec2);
     r.ok = true;
     r.path = dst;
     return r;
@@ -444,6 +481,46 @@ FileResult copyToMyLevels(const std::string& src, const std::string& myDir) {
         r.path.clear();
     }
     return r;
+}
+
+std::string copyLevelPath(const std::string& dir, const std::string& stem, const std::string& ext) {
+    std::error_code ec;
+    const std::string base = stem.empty() ? std::string("Level") : stem;
+    for (int n = 1;; ++n) {
+        const std::string name = base + (n == 1 ? std::string(" (copy)") : " (copy " + std::to_string(n) + ")");
+        const fs::path p = fs::path(dir) / (name + ext);
+        if (!fs::exists(p, ec)) return p.string();
+    }
+}
+
+FileResult copyForEditing(const std::string& src, const std::string& myDir, const std::string& sourceId) {
+    FileResult r;
+    try {
+        Level lv = loadLevel(src);  // the source is only read
+        const nlohmann::json source = lv.raw;
+        design::markCopy(lv.raw, sourceId, source);
+        if (auto& m = lv.raw[design::kCopiedFromKey]; m.is_object() && m.value("title", std::string()).empty())
+            m["title"] = fs::path(src).stem().string();  // a level without a Title: credit it by its file name
+        // The copy is the player's: its Creator is the player (the original's is kept in the MvrCopiedFrom credit).
+        lv.raw["Creator"] = profile::current().name != profile::kDefaultName ? profile::current().name : std::string();
+        std::error_code ec;
+        fs::create_directories(myDir, ec);
+        r.path = copyLevelPath(myDir, sanitizeLevelName(fs::path(src).stem().string()), ".sfmb_map");
+        saveLevel(lv, r.path);
+        r.ok = true;
+    } catch (const std::exception& ex) {
+        r.error = std::string("Copy failed: ") + ex.what();
+        r.path.clear();
+    }
+    return r;
+}
+
+bool isInFolder(const std::string& file, const std::string& dir) {
+    std::error_code ea, eb;
+    const fs::path a = fs::weakly_canonical(fs::path(file).parent_path(), ea);
+    const fs::path b = fs::weakly_canonical(fs::path(dir), eb);
+    if (ea || eb) return fs::path(file).parent_path().lexically_normal() == fs::path(dir).lexically_normal();
+    return a == b;
 }
 
 std::string formatDate(int64_t t) {

@@ -1,6 +1,11 @@
 #include "engine/audio/MusicLibrary.h"
 #include "game/states/MenuScreens.h"
+#include "engine/assets/AbilityFlag.h"
+#include "game/abilities/AbilityCards.h"
+#include "game/abilities/CardInsert.h"
+#include "game/ui/ClearConditionUi.h"
 #include "engine/platform/Vfs.h"
+#include "engine/platform/Screen.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -9,6 +14,7 @@
 #include "engine/platform/GamePad.h"
 #include "engine/render/TextureCache.h"
 #include "game/player/Character.h"
+#include "engine/ui/TextShape.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/LevelThumbnails.h"
 #include "engine/assets/Level.h"
@@ -25,14 +31,14 @@ constexpr unsigned kHeading = UiColor::TextFocus;  // section headings in lists;
 constexpr unsigned kHint = 0xFFB0B0B0;             // hint lines under menus; placed by eye
 
 // Draws one frame of any sheet at its anchor, like UiSkin::frame does for UIElement.
-void drawSprite(SDL_Renderer* r, TextureCache& tex, const SpriteSheet& sheet, int index, int x, int y) {
+void drawSprite(SDL_Renderer* r, TextureCache& tex, const SpriteSheet& sheet, int index, int x, int y, bool hd = false, int scale = 1) {
     if (index < 0 || index >= static_cast<int>(sheet.frames.size())) return;
     SDL_Texture* t = tex.get(sheet.image);
     if (!t) return;
     const SpriteFrame& f = sheet.frames[index];
     SDL_Rect src{f.x, f.y, f.w, f.h};
-    SDL_Rect dst{x - static_cast<int>(f.ox), y - static_cast<int>(f.oy), f.w, f.h};
-    SDL_RenderCopy(r, t, &src, &dst);
+    SDL_Rect dst{x - static_cast<int>(f.ox) * scale, y - static_cast<int>(f.oy) * scale, f.w * scale, f.h * scale};
+    drawUiPicture(r, t, &src, &dst, hd);  // hd: the @2x partner, smooth (hd-ui-art); otherwise the 1x picture, crisp
 }
 
 // A 16 x 16 avatar at (x, y), one rectangle per painted pixel (ours; no texture needed).
@@ -351,6 +357,7 @@ void StageSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     if (thumbs_) thumbs_->beginFrame();
     const int n = static_cast<int>(list_.rows.size());
     const bool split = cv.w >= 260;  // phone-upright widths get the list alone (the Play button moves to the footer)
+    chrome_.setBack(true);  // the shared Back, top-left (design pass)
     const pane::Frame f = chrome_.shell(r, pixel ? cv.w - 8 : 400.0f, pixel ? cv.h - 8 : 224.0f, headH, footH);
     chrome_.title(r, f, kit::Icon::Play, "Stage select", n ? std::to_string(list_.focus() + 1) + " / " + std::to_string(n) : std::string());
 
@@ -499,15 +506,14 @@ void StageSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
     // footer: Back (left), the keys (middle); Play too when there is no detail pane
     const kit::FRect fa{f.foot.x + 8, f.foot.y, f.foot.w - 16, f.foot.h};
-    const pane::Btn backB{"Back", kit::Icon::Left, false};
-    h.back = {fa.x, fa.cy() - bh / 2, pane::buttonW(backB, bh), bh};
-    kit::button(r, anim::id("ss.back"), h.back, backB.label, false, {hits_.valid && h.back.contains(px_, py_), pane::mouseHeld() && h.back.contains(px_, py_), false, false}, backB.icon);
+    h.back = kit::backRect(f.compact);
+    chrome_.backState({hits_.valid && h.back.contains(px_, py_), pane::mouseHeld() && h.back.contains(px_, py_), false, false});
     if (!split) {
         const auto rects = pane::layoutButtons({playB}, fa, bh, 4, true);
         h.play = rects[0];
         kit::button(r, anim::id("ss.play"), h.play, playB.label, true, {hits_.valid && h.play.contains(px_, py_), pane::mouseHeld() && h.play.contains(px_, py_), false, n == 0}, playB.icon);
     }
-    if (!pixel && f.foot.w > 230 && n > visible_) kit::textMid(r, "Up / Down level    Left / Right page", h.back.r() + 10, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+    if (!pixel && f.foot.w > 230 && n > visible_) kit::textMid(r, "Up / Down level    Left / Right page", fa.x, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     h.valid = true;
     hits_ = h;
     chrome_.finish(r, f);
@@ -613,15 +619,27 @@ PauseMenu::PauseMenu() {
     menu_.add("Restart Stage");
     menu_.add("Give up 1 life");
     menu_.add("Sound settings");
+    menu_.add("Edit level");  // ours (Open in Editor)
+    menu_.add("Screenshot");  // ours: F12 for pad / touch players (the Gallery lists them)
+    menu_.add("Report a bug");  // ours (Shift+F12): a BugReport zip to send to AntonRetro (game/screens/BugReport.h)
     menu_.add("Go to Title");
     menu_.layout(kW / 2 - kMenuW / 2, 64, kMenuW, 12, 8);
+}
+
+void PauseMenu::setEditable(bool canEdit, bool makesCopy) {
+    menu_.items[kEditLevel].enabled = canEdit;
+    editCopy_ = makesCopy;
 }
 
 void PauseMenu::open() {
     menu_.setFocus(kContinue);
     dim_ = 0;
     ptrX_ = ptrY_ = -1;
+    px_ = py_ = -1;
     pendingMove_ = pendingClick_ = false;
+    for (kit::FRect& h : hit_) h = {};
+    rim_.hide();
+    chrome_.open();
     sound_ = MenuSound::Pause;
 }
 
@@ -629,11 +647,13 @@ void PauseMenu::pointer(int x, int y, bool click) {
     const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
     ptrX_ = x;
     ptrY_ = y;
+    pane::toKit(x, y, px_, py_);
     if (!moved && !click) return;
-    const int i = menu_.hit(x, y);
-    if (i < 0) return;
-    if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
-    if (click) pendingClick_ = true;
+    for (int i = 0; i < kItemCount; ++i) {
+        if (!menu_.items[i].enabled || !hit_[i].contains(px_, py_)) continue;
+        if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
+        if (click) pendingClick_ = true;
+    }
 }
 
 PauseMenu::Action PauseMenu::update(const UiInput& input) {
@@ -653,207 +673,102 @@ PauseMenu::Action PauseMenu::update(const UiInput& input) {
     case kRestart: return Action::Restart;
     case kGiveUp: return Action::GiveUp;
     case kSoundSettings: return Action::SoundSettings;
+    case kEditLevel: return Action::EditLevel;
+    case kScreenshot: return Action::Screenshot;
+    case kBugReport: return Action::BugReport;
     case kGoToTitle: return Action::GoToTitle;
     default: return Action::None;
     }
 }
 
-void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    skin.dim(r, kW, kH, static_cast<unsigned>(std::min(255, dim_ * 3)) << 24);
-    const UiRect win = windowAround(menu_, 36, 18, 34);
-    drawWindow(r, skin, win, "PAUSE");
-    menu_.draw(r, skin);
-    // Demo 2.1 hint strings under two of the items.
-    const char* hint = menu_.focus() == kRestart ? "- You'll lose all progress"
-                       : menu_.focus() == kGiveUp ? "- Continue from CheckPoint"
-                                                  : "";
-    skin.text(r, hint, kW / 2, win.y + win.h - 20, kHint, BitmapFont::Align::Center);
-}
-
-// --- ProfileScreen ---
-
-ProfileScreen::ProfileScreen() {
-    menu_.add("Name");
-    menu_.add("Flag");
-    menu_.add("Avatar");
-    menu_.add("Icon colour");
-    menu_.add("Back");
-    menu_.layout(kW / 2 - 96, 44, 192, 18, 6);
-}
-
-void ProfileScreen::load(const std::string& spriteDir) { flags_ = tryLoad(spriteDir, "WorldFlag"); }
-
-void ProfileScreen::open() {
-    menu_.setFocus(kName);
-    editing_ = false;
-    ptrX_ = ptrY_ = -1;
-    pendingDir_ = 0;
-    pendingMove_ = pendingClick_ = false;
-    sound_.clear();
-}
-
-void ProfileScreen::pointer(int x, int y, bool click) {
-    const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
-    ptrX_ = x;
-    ptrY_ = y;
-    if (!moved && !click) return;
-    const int i = menu_.hit(x, y);
-    if (i < 0) return;
-    if (i != menu_.focus()) { menu_.setFocus(i); pendingMove_ = true; }
-    if (!click) return;
-    if (i == kFlag) {  // left half steps back, right half forward (like the Options value rows)
-        const UiRect& rc = menu_.items[i].rect;
-        pendingDir_ = x < rc.x + rc.w / 2 ? -1 : 1;
+void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const {
+    const kit::Canvas cv = chrome_.start(r, skin);
+    const kit::Look& L = kit::look();
+    const bool pixel = cv.pixel;
+    static const kit::Icon kIcons[kItemCount] = {kit::Icon::Play, kit::Icon::Reset, kit::Icon::Skull, kit::Icon::Sound, kit::Icon::Pencil, kit::Icon::Picture, kit::Icon::Warning, kit::Icon::Home};
+    pane::Btn kBtns[kItemCount];  // labels from the menu (the last one follows where the stage came from: setBackLabel)
+    for (int i = 0; i < kItemCount; ++i) kBtns[i] = {menu_.items[static_cast<size_t>(i)].label, kIcons[i], false};
+    if (kBtns[kGoToTitle].label != "Go to Title") kBtns[kGoToTitle].icon = kit::Icon::Back;
+    constexpr int n = kItemCount;
+    // Demo 2.1 hint strings under two of the items (the leading "- " dropped: the kit line has its own icon); Edit's is ours.
+    const char* hint = menu_.focus() == kRestart ? "You'll lose all progress"
+                       : menu_.focus() == kGiveUp ? "Continue from CheckPoint"
+                       : menu_.focus() == kEditLevel ? (editCopy_ ? "Opens a copy in My Levels" : "Opens this level in the editor")
+                       : menu_.focus() == kScreenshot ? "Saves the game picture to the Gallery"
+                       : menu_.focus() == kBugReport ? "Saves a report file to send to AntonRetro (Shift+F12)"
+                                                     : "";
+    const float pad = pixel ? 6.0f : 10.0f, bh = pane::buttonH(), gap = pixel ? 3.0f : 4.0f;
+    const float headH = pixel ? 18.0f : 20.0f, hintH = kit::lineH(pane::kSmall) + (pixel ? 4.0f : 6.0f);
+    float bw = 0;
+    for (const pane::Btn& b : kBtns) bw = std::max(bw, pane::buttonW(b, bh));
+    const float W = std::max(bw + 24, pixel ? 150.0f : 140.0f) + 2 * pad;
+    // The level card under PAUSE: title (up to 2 lines, fitted), then "by creator", then where it is from / the sub-area.
+    const float infoW = W - 2 * pad;
+    // A short canvas (3DS, UI size Large: 240 units) gets the compact card: one title line, "by X - from Y" on one line.
+    const bool compact = cv.h < 300;
+    const kit::TitleFit tf = kit::fitTitle(levelTitle_, infoW, pixel ? 8.0f : 7.0f, kit::Weight::Bold, compact ? 1 : 2);
+    const float smallH = kit::lineH(pane::kSmall);
+    std::string byLine = levelBy_.empty() ? std::string() : "by " + levelBy_;
+    std::string whereLine = levelWhere_;
+    if (compact && !whereLine.empty()) {
+        byLine = byLine.empty() ? whereLine : byLine + "  -  " + whereLine;
+        whereLine.clear();
+    }
+    float infoH = 0;
+    if (!levelTitle_.empty()) infoH += static_cast<float>(tf.lines.size()) * kit::lineH(tf.size);
+    if (!byLine.empty()) infoH += smallH;
+    if (!whereLine.empty()) infoH += smallH;
+    if (infoH > 0) infoH += pixel ? 4.0f : 6.0f;
+    const float H = headH + pad + infoH + n * bh + (n - 1) * gap + hintH + pad;
+    // The original's dim (alpha 3 * v, v easing to kDimTarget) is the scrim; the kit fades the window in over it.
+    const pane::Frame f = chrome_.shell(r, W, H, headH, 0, std::min(255, dim_ * 3) / 255.0f);
+    if (styleSkin) {  // the style's own panel art behind the kit layout (B9, docs/style_packs.md)
+        const UiRect rc{static_cast<int>(std::lround(f.win.x)), static_cast<int>(std::lround(f.win.y)),
+                        static_cast<int>(std::lround(f.win.w)), static_cast<int>(std::lround(f.win.h))};
+        skin.panel(r, rc, PanelStyle::Brown);
+        const int pw = skin.font().textWidth("PAUSE") + 16;
+        const UiRect plate{rc.x + (rc.w - pw) / 2, rc.y + static_cast<int>(headH / 2) - 8, pw, 16};
+        skin.panel(r, plate, PanelStyle::Block);
+        skin.text(r, "PAUSE", plate.x + plate.w / 2, plate.y + 4, UiColor::Text, BitmapFont::Align::Center);
     } else {
-        pendingClick_ = true;
+        // An in-game headline: the game's own Mario letters (kit::headline; Anthony: "a Mario looking font").
+        kit::headline(r, "PAUSE", f.head.cx(), f.head.cy(), f.head.h * 0.72f, f.head.w - 12);
     }
-}
-
-void ProfileScreen::wheel(int dy) {
-    if (menu_.focus() == kFlag && dy != 0) pendingDir_ = dy > 0 ? 1 : -1;
-}
-
-ProfileScreen::Action ProfileScreen::typeKey(SDL_Keycode key, bool shift) {
-    if (!editing_) return Action::None;
-    if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_ESCAPE) {
-        editing_ = false;
-        return Action::None;
-    }
-    const std::string before = nameDraft_;
-    if (key == SDLK_BACKSPACE) {
-        if (!nameDraft_.empty()) nameDraft_.pop_back();
-    } else if (nameDraft_.size() < profile::kMaxName &&
-               ((key >= 'a' && key <= 'z') || (key >= '0' && key <= '9') || key == ' ')) {
-        char c = static_cast<char>(key);
-        if (shift && c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-        nameDraft_.push_back(c);
-    }
-    if (nameDraft_ == before) return Action::None;
-    profile::Profile p = profile::current();
-    p.name = nameDraft_;
-    profile::setCurrent(p);
-    return Action::Changed;
-}
-
-void ProfileScreen::setAvatar(const pixelart::Bitmap& avatar) {
-    profile::Profile p = profile::current();
-    p.avatar = avatar;
-    profile::setCurrent(p);
-}
-
-ProfileScreen::Action ProfileScreen::update(const UiInput& input) {
-    UiInput in = input;
-    if (pendingClick_) in.confirm = true;
-    if (pendingDir_ < 0) in.left = true;
-    else if (pendingDir_ > 0) in.right = true;
-    const bool moved = pendingMove_;
-    pendingClick_ = pendingMove_ = false;
-    pendingDir_ = 0;
-    sound_.clear();
-    if (moved) sound_ = MenuSound::Move;
-    if (editing_) {  // while typing, keys go to typeKey(); a pad cancel ends the typing
-        if (in.cancel) editing_ = false;
-        return Action::None;
-    }
-    const int item = menu_.focus();
-    if (item == kFlag && (in.left || in.right)) {
-        profile::Profile p = profile::current();
-        const int next = profile::clampFlag(p.flag + (in.left ? -1 : 1));  // None < 0 < 1 < ... < 44
-        if (next == p.flag) return Action::None;
-        p.flag = next;
-        profile::setCurrent(p);
-        sound_ = MenuSound::Move;
-        return Action::Changed;
-    }
-    if (item == kAvatarBg && (in.left || in.right || in.confirm)) {  // the icon's background colour (ours)
-        profile::Profile p = profile::current();
-        const int n = static_cast<int>(profile::kAvatarBgs.size());
-        p.avatarBg = (p.avatarBg + (in.left ? -1 : 1) + n) % n;
-        profile::setCurrent(p);
-        sound_ = MenuSound::Move;
-        return Action::Changed;
-    }
-    if (item == kAvatar && (in.left || in.right) && !presets_.empty()) {  // ready-made avatars (ours)
-        const int n = static_cast<int>(presets_.size());
-        preset_ = preset_ < 0 ? (in.left ? n - 1 : 0) : (preset_ + (in.left ? -1 : 1) + n) % n;
-        profile::Profile p = profile::current();
-        p.avatar = presets_[static_cast<size_t>(preset_)].second;
-        profile::setCurrent(p);
-        sound_ = MenuSound::Move;
-        return Action::Changed;
-    }
-    const UiMenu::Event e = menu_.update(in);
-    if (e == UiMenu::Event::Cancelled) return Action::Back;
-    cue(e);
-    if (e == UiMenu::Event::Activated && item == kName) return Action::EditName;  // the name screen, on-screen keyboard too
-    if (e == UiMenu::Event::Activated && item == kAvatar) return Action::PaintAvatar;
-    if (e == UiMenu::Event::Activated && item == kBack) return Action::Back;
-    return Action::None;
-}
-
-void ProfileScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    const UiRect win = windowAround(menu_, 16, 18, 34);
-    drawWindow(r, skin, win, "PROFILE");
-    const profile::Profile& p = profile::current();
-    std::vector<bool> valueRows(menu_.items.size(), false);
-    for (int i = kName; i <= kAvatarBg; ++i) valueRows[static_cast<size_t>(i)] = true;
-    drawSettingsRows(r, skin, menu_, valueRows);
-    for (int i = kName; i <= kAvatarBg; ++i) {
-        const UiRect& rc = menu_.items[i].rect;
-        const bool focused = menu_.focus() == i;
-        const unsigned col = focused ? UiColor::TextFocus : UiColor::Text;
-        const int ty = rc.y + (rc.h - BitmapFont::kCell) / 2;
-        skin.text(r, menu_.items[i].label, rc.x + 8, ty, col);
-        const int right = rc.x + rc.w - 8;
-        if (i == kName) {
-            const std::string shownName = editing_ ? nameDraft_ + "_" : p.name;
-            skin.text(r, shownName, right, ty, col, BitmapFont::Align::Right);
-        } else if (i == kFlag) {
-            if (p.flag == profile::kNoFlag) {
-                skin.text(r, "None", right, ty, col, BitmapFont::Align::Right);
-            } else if (p.flag < static_cast<int>(flags_.frames.size())) {
-                drawSprite(r, skin.textures(), flags_, p.flag, right - 16, rc.y + (rc.h - 11) / 2);
-            } else {  // the sheet is not in this data folder: show the frame number
-                skin.text(r, "#" + std::to_string(p.flag + 1), right, ty, col, BitmapFont::Align::Right);
-            }
-        } else if (i == kAvatarBg) {
-            const uint32_t c = profile::avatarBgArgb(p.avatarBg);
-            if (!c) {
-                skin.text(r, focused ? "< None >" : "None", right, ty, col, BitmapFont::Align::Right);
-            } else {
-                SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
-                SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-                SDL_Rect o{right - 30, rc.y + 2, 30, rc.h - 4};
-                SDL_RenderFillRect(r, &o);
-                SDL_SetRenderDrawColor(r, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 255);
-                SDL_Rect sw{o.x + 1, o.y + 1, o.w - 2, o.h - 2};
-                SDL_RenderFillRect(r, &sw);
-                if (focused) {
-                    skin.text(r, "<", o.x - 10, ty, col);
-                    skin.text(r, ">", right + 3, ty, col);
-                }
-            }
-        } else {
-            bool painted = false;
-            for (int k = 0; k < p.avatar.w * p.avatar.h && !painted; ++k) painted = pixelart::channel(p.avatar.get(k % p.avatar.w, k / p.avatar.w), 3) != 0;
-            if (const uint32_t bgc = profile::avatarBgArgb(p.avatarBg)) {
-                SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
-                SDL_SetRenderDrawColor(r, (bgc >> 16) & 0xFF, (bgc >> 8) & 0xFF, bgc & 0xFF, 255);
-                SDL_Rect bgr{right - profile::kAvatarSide, rc.y + (rc.h - profile::kAvatarSide) / 2, profile::kAvatarSide, profile::kAvatarSide};
-                SDL_RenderFillRect(r, &bgr);
-            }
-            drawAvatar(r, painted || fallback_.w == 0 ? p.avatar : fallback_, right - profile::kAvatarSide, rc.y + (rc.h - profile::kAvatarSide) / 2);
-            if (preset_ >= 0 && preset_ < static_cast<int>(presets_.size()) && menu_.focus() == kAvatar)
-                skin.text(r, presets_[static_cast<size_t>(preset_)].first, right - profile::kAvatarSide - 6, rc.y + (rc.h - 8) / 2, 0xFFB0B0B0,
-                          BitmapFont::Align::Right);
+    const float x0 = f.win.x + pad, w0 = W - 2 * pad;
+    if (infoH > 0) {
+        const kit::Argb tc = styleSkin ? kit::argb(0xFFFFFF) : L.text, dc = styleSkin ? kit::argb(0xE8E8E8) : L.textDim;
+        float iy = f.body.y + pad;
+        for (const std::string& line : tf.lines) {
+            kit::text(r, line, f.win.cx(), iy, tf.size, tc, kit::Align::Center, kit::Weight::Bold);
+            iy += kit::lineH(tf.size);
         }
+        if (!byLine.empty()) {
+            kit::text(r, kit::fit(byLine, pane::kSmall, infoW, kit::Weight::Regular), f.win.cx(), iy, pane::kSmall, dc,
+                      kit::Align::Center, kit::Weight::Regular);
+            iy += smallH;
+        }
+        if (!whereLine.empty())
+            kit::text(r, kit::fit(whereLine, pane::kSmall, infoW, kit::Weight::Bold), f.win.cx(), iy, pane::kSmall, L.accent,
+                      kit::Align::Center, kit::Weight::Bold);
     }
-    const char* hint = editing_ ? "Type a name. Enter or Esc to finish"
-                       : menu_.focus() == kName ? "Enter to type a name (16 letters or digits at most)"
-                       : menu_.focus() == kFlag ? "Left / right: country flag; the first step is none"
-                       : menu_.focus() == kAvatar ? "Enter: paint your own   Left / Right: ready-made"
-                                                  : "Back to Options";
-    skin.text(r, hint, kW / 2, win.y + win.h - 22, kHint, BitmapFont::Align::Center);
+    const float y0 = f.body.y + pad + infoH;
+    for (int i = 0; i < n; ++i) {
+        hit_[i] = {x0, y0 + i * (bh + gap), w0, bh};
+        const bool off = !menu_.items[i].enabled, hov = !off && hit_[i].contains(px_, py_);
+        kit::button(r, anim::id("pause.b", static_cast<uint32_t>(i) + 1), hit_[i], kBtns[i].label, i == menu_.focus(),
+                    {hov, hov && pane::mouseHeld(), false, off}, kBtns[i].icon);  // focused = accent fill (as ConfirmDialog)
+    }
+    if (*hint) {
+        const float hy = y0 + n * bh + (n - 1) * gap;
+        const kit::Argb hc = styleSkin ? kit::argb(0xFFFFFF) : L.textDim;
+        const float iw = pixel ? 8.0f : 6.0f, tw = kit::textW(hint, pane::kSmall, kit::Weight::Bold);
+        const float hx = f.win.cx() - (iw + 3 + tw) / 2;
+        kit::icon(r, kit::Icon::Info, hx + iw / 2, hy + hintH / 2, iw, menu_.focus() == kRestart ? L.warn : hc);
+        kit::textMid(r, hint, hx + iw + 3, hy, hintH, pane::kSmall, hc, kit::Align::Left, kit::Weight::Bold);
+    }
+    rim_.to(hit_[menu_.focus()], !rim_.shown());
+    rim_.draw(r, kit::rSmall, pixel);
+    chrome_.finish(r, f);
 }
 
 // --- ControlsScreen ---
@@ -913,7 +828,10 @@ ControlsScreen::Action ControlsScreen::capturePad(int button) {
     sound_.clear();
     if (!waiting_) return Action::None;
     if (button == PadButton::Back) { waiting_ = false; return Action::None; }
-    if (!padTab_) return Action::None;  // still waiting for a key
+    if (!padTab_) {  // waiting for a key: B (or Back) cancels, so a pad player is never stuck here
+        if (button == PadButton::B) waiting_ = false;
+        return Action::None;
+    }
     waiting_ = false;
     config.bindPad(menu_.focus(), button);
     sound_ = MenuSound::Confirm;
@@ -975,8 +893,11 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const bool pixel = cv.pixel;
     const int nA = GameConfig::kActionCount;
     const float headH = pixel ? 20.0f : 64.0f / 3, bh = pane::buttonH(), footH = bh + 12;
-    const float rowH = pixel ? 18.0f : 17.0f, capH = pixel ? 12.0f : 11.0f, hintH = 14;
-    const float W = pixel ? cv.w - 16 : 320, H = std::min(cv.h - (pixel ? 8.0f : 24.0f), headH + 8 + nA * rowH + 4 + hintH + 6 + footH);
+    const float capH = pixel ? 12.0f : 11.0f, hintH = 14, maxH = cv.h - (pixel ? 8.0f : 24.0f);
+    // Rows shrink (down to 14) so every action fits the screen (8 since the Item Box's Item).
+    const float rowH = std::max(14.0f, std::min(pixel ? 18.0f : 17.0f, (maxH - (headH + 8 + 4 + hintH + 6 + footH)) / nA));
+    const float W = pixel ? cv.w - 16 : 320, H = std::min(maxH, headH + 8 + nA * rowH + 4 + hintH + 6 + footH);
+    chrome_.setBack(true);  // the shared Back, top-left, replaces "Done" (design pass)
     const pane::Frame f = chrome_.shell(r, W, H, headH, footH);
     chrome_.title(r, f, kit::Icon::Pad, "Controls");
 
@@ -1040,19 +961,22 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     y += nA * rowH + 4;
     {  // the hint under the rows
         std::string hint;
-        if (waiting_) hint = padTab_ ? std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + " cancels" : "Esc cancels";
+        if (waiting_ && padTab_) hint = std::string(padButtonLabel(PadButton::Back, PadPrompts::style)) + " cancels";
+        else if (waiting_) hint = PadPrompts::active ? "Press a key   " + std::string(padButtonLabel(PadButton::B, PadPrompts::style)) + " cancels"
+                                                     : "Esc cancels";
         else if (PadPrompts::active) hint = std::string(padButtonLabel(PadButton::A, PadPrompts::style)) + ": change   Left / Right: tab";
         else hint = padTab_ ? "Pick a row, confirm, then press a pad button" : "Pick a row, press Enter, then press the new key";
         kit::textMid(r, kit::fit(hint, pane::kSmall, rw), f.body.cx(), y, hintH, pane::kSmall, waiting_ ? L.accent : L.textDim, kit::Align::Center, kit::Weight::Bold);
     }
     // footer: Reset to defaults, Done
     {
-        const std::vector<pane::Btn> bt{{"Reset to defaults", kit::Icon::Reset, false}, {"Done", kit::Icon::None, true}};
+        const std::vector<pane::Btn> bt{{"Reset to defaults", kit::Icon::Reset, false}};  // the shared Back closes Controls
         const kit::FRect fa{f.foot.x + 8, f.foot.y, f.foot.w - 16, f.foot.h};
         const auto rc = pane::layoutButtons(bt, fa, bh, 4, true);
         h.reset = rc[0];
-        h.back = rc[1];
-        for (int i = 0; i < 2; ++i) {
+        h.back = kit::backRect(f.compact);
+        chrome_.backState({hits_.valid && h.back.contains(px_, py_), pane::mouseHeld() && h.back.contains(px_, py_), false, false});
+        for (int i = 0; i < 1; ++i) {
             const bool hov = hits_.valid && rc[static_cast<size_t>(i)].contains(px_, py_);
             kit::button(r, anim::id("ctl.btn", static_cast<uint32_t>(i) + 1), rc[static_cast<size_t>(i)], bt[static_cast<size_t>(i)].label,
                         bt[static_cast<size_t>(i)].primary, {hov, hov && pane::mouseHeld(), false, false}, bt[static_cast<size_t>(i)].icon);
@@ -1063,7 +987,7 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         float rad = kit::rCard;
         const int fo = menu_.focus();
         if (fo < nA) target = h.row[static_cast<size_t>(fo)].inset(0.3f);
-        else { target = fo == nA ? h.reset : h.back; rad = kit::rSmall; }
+        else { target = fo == nA ? h.reset : h.back; rad = kit::pressR(target); }  // pills (Modern) / boxes (Classic)
         rim_.to(target, !rim_.shown());
         rim_.draw(r, rad, pixel);
     }
@@ -1110,13 +1034,22 @@ CreditsScreen::CreditsScreen() {
     add(K::Gap);
     add(K::Heading, "Multiverse Revival");
     add(K::Label, "Revival by");
-    add(K::Name, "Anthony (AntonRetro)");
+    add(K::Name, "AntonRetro");
     add(K::Note, "Mario Multiverse by neoarc.");
     add(K::Note, "Not affiliated with or endorsed by Nintendo.");
     add(K::Gap);
-    add(K::Heading, "Costumes");
-    add(K::Name, "Hotel Mario (Philips / Fantasy Factory, 1994)");
-    add(K::Note, "A celebration of Mario");
+    // The owners of the non-Nintendo characters our own costumes are based on (Anthony, 2026-12-02).
+    add(K::Heading, "Guest characters & costumes");
+    add(K::Label, "Yumetaro");
+    add(K::Name, "from Gimmick! (c) Sunsoft");
+    add(K::Label, "Hotel Mario");
+    add(K::Name, "from Hotel Mario (c) Philips Interactive Media / Fantasy Factory");
+    add(K::Note, "Mario (c) Nintendo");
+    add(K::Label, "The Noob");
+    add(K::Name, "a Roblox-style character, Roblox (c) Roblox Corporation");
+    add(K::Label, "Tomataro");
+    add(K::Name, "from Paintra by AntonRetro");
+    add(K::Note, "All trademarks belong to their respective owners; this is a non-commercial fan project.");
     // Music library credits (ours): each Music/<Game>/credits.json (hack authors, song porters).
     const auto music = musiclib::creditsScreenLines();
     if (!music.empty()) add(K::Gap);
@@ -1125,6 +1058,13 @@ CreditsScreen::CreditsScreen() {
     add(K::Heading, "Icons");
     add(K::Name, "Phosphor Icons");
     add(K::Note, "MIT license");
+    add(K::Gap);
+    // World-language fonts (shipped in the data pak with their licence files, Ours/Resources/Font).
+    add(K::Heading, "Fonts");
+    add(K::Name, "Noto Sans CJK, Noto Sans Arabic");
+    add(K::Note, "Google / Adobe, SIL Open Font License 1.1");
+    add(K::Name, "GNU Unifont");
+    add(K::Note, "Unifoundry, SIL Open Font License 1.1 / GPL with font exception");
     add(K::Gap);
     add(K::Note, "Thank you for playing!");
 }
@@ -1196,6 +1136,7 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Look& L = kit::look();
     const bool pixel = cv.pixel;
     const float headH = pixel ? 20.0f : 64.0f / 3, bh = pane::buttonH(), footH = bh + 12;
+    chrome_.setBack(true);  // the shared Back, top-left (design pass)
     const pane::Frame f = chrome_.shell(r, pixel ? cv.w - 16 : 280, pixel ? cv.h - 8 : 216.0f, headH, footH);
     chrome_.title(r, f, kit::Icon::Star, "Credits");
 
@@ -1297,15 +1238,11 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     h.track = {view.r() - 7, view.y + 6, pixel ? 4.0f : 3.0f, view.h - 12};
     pane::scrollbar(r, h.track, scroll, view.h, totalH_, dragBar_ || (hits_.valid && hits_.track.inset(-6, 0).contains(px_, py_)));
 
-    const pane::Btn backB{"Back", kit::Icon::Left, false};
-    h.back = {f.foot.x + 8, f.foot.cy() - bh / 2, pane::buttonW(backB, bh), bh};
+    h.back = kit::backRect(f.compact);
     const bool bhov = hits_.valid && h.back.contains(px_, py_);
-    kit::button(r, anim::id("cr.back"), h.back, backB.label, true, {bhov, bhov && pane::mouseHeld(), false, false}, backB.icon);
-    kit::FocusRim ring;
-    ring.to(h.back, true);
-    ring.draw(r, kit::rSmall, pixel);
-    if (!pixel && f.foot.w - h.back.w > 150)
-        kit::textMid(r, "Scroll with the wheel or arrow keys", h.back.r() + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
+    chrome_.backState({bhov, bhov && pane::mouseHeld(), false, false});
+    if (!pixel)
+        kit::textMid(r, (PadPrompts::active ? "Scroll with the D-Pad   " + Prompt::label(Prompt::Back) + ": back" : std::string("Scroll with the wheel or arrow keys")), f.foot.x + 8, f.foot.y, f.foot.h, pane::kSmall, L.textDim, kit::Align::Left, kit::Weight::Bold);
     h.valid = true;
     hits_ = h;
     chrome_.finish(r, f);
@@ -1314,9 +1251,25 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
 void StageIntroCard::load(const std::string& spriteDir, const std::string& character) {
     character_ = tryLoad(spriteDir, character);
+    cards_ = tryLoad(spriteDir, "AbilityFlag");
+    for (size_t i = 0; i < character::kNames.size(); ++i) heads_[i] = tryLoad(spriteDir, std::string(character::kNames[i]) + "Small");
 }
 
-std::vector<std::string> StageIntroCard::layoutName(const std::string& name) {
+std::vector<StageIntroCard::CardPos> StageIntroCard::cardLayout(int flags, int w, int h) {
+    std::vector<CardPos> out;
+    for (const ability::Info& a : ability::kAll)
+        if (ability::has(flags, a.bit)) out.push_back({a.bit, a.anim, 0, h - kCardLift, 0});
+    const int n = static_cast<int>(out.size());
+    int x = w / 2 - (n * kCardStep - 0x10) / 2 + 0x18 / 2;
+    for (CardPos& c : out) {
+        c.x = x;
+        c.wait = std::abs(w / 2 - x) / 0x14;
+        x += kCardStep;
+    }
+    return out;
+}
+
+std::vector<std::string> StageIntroCard::layoutName(const std::string& name, int kMaxChars) {
     std::string t = cleanForFont(name);
     if (t.empty()) t = "Untitled level";
     // A generated label ("World 8-13", "Level 0534") is shown the way the original shows it: in capitals.
@@ -1328,87 +1281,456 @@ std::vector<std::string> StageIntroCard::layoutName(const std::string& name) {
         }
     }
     // Greedy word wrap; a word longer than a line is split.
+    // Counted in characters, not bytes (UTF-8 names); words at spaces, each CJK character its own unit (TextShape.h).
+    auto chars = [](std::string_view s) { return text::decode(s).size(); };
+    auto cutChars = [](const std::string& s, size_t n) { return s.substr(0, text::fittingPrefix(s, [&](std::string_view p) { return text::decode(p).size() <= n; })); };
     std::vector<std::string> lines;
     std::string cur;
-    size_t pos = 0;
-    while (pos < t.size()) {
-        size_t end = t.find(' ', pos);
-        if (end == std::string::npos) end = t.size();
-        std::string word = t.substr(pos, end - pos);
-        pos = end + 1;
-        while (word.size() > static_cast<size_t>(kMaxChars)) {  // split a very long word
+    for (const text::Token& tok : text::tokens(t)) {
+        std::string word = tok.text;
+        while (chars(word) > static_cast<size_t>(kMaxChars)) {  // split a very long word
             if (!cur.empty()) { lines.push_back(cur); cur.clear(); }
-            lines.push_back(word.substr(0, kMaxChars));
-            word.erase(0, kMaxChars);
+            const std::string head = cutChars(word, kMaxChars);
+            lines.push_back(head);
+            word.erase(0, head.size());
         }
         if (word.empty()) continue;
-        if (!cur.empty() && cur.size() + 1 + word.size() > static_cast<size_t>(kMaxChars)) { lines.push_back(cur); cur.clear(); }
-        cur += (cur.empty() ? "" : " ") + word;
+        const size_t gap = cur.empty() || !tok.spaceBefore ? 0 : 1;
+        if (!cur.empty() && chars(cur) + gap + chars(word) > static_cast<size_t>(kMaxChars)) { lines.push_back(cur); cur.clear(); }
+        cur += (cur.empty() || !tok.spaceBefore ? "" : " ") + word;
     }
     if (!cur.empty()) lines.push_back(cur);
     if (lines.size() > static_cast<size_t>(kMaxLines)) {  // too long even wrapped: end the last line with "..."
         lines.resize(kMaxLines);
         std::string& last = lines.back();
-        if (last.size() > static_cast<size_t>(kMaxChars - 3)) last.resize(kMaxChars - 3);
+        if (chars(last) > static_cast<size_t>(kMaxChars - 3)) last = cutChars(last, kMaxChars - 3);
         while (!last.empty() && last.back() == ' ') last.pop_back();
         last += "...";
     }
     return lines;
 }
 
-void StageIntroCard::open(std::string worldName, int lives) {
+void StageIntroCard::open(std::string worldName, int lives, bool infiniteLives, std::string creator, std::string characterName) {
     lines_ = layoutName(worldName);
     world_ = std::move(worldName);
     lives_ = lives;
+    infinite_ = infiniteLives;
+    creator_ = std::move(creator);
+    {
+        const int want = character::index(characterName);
+        selected_ = 0;
+        for (size_t i = 0; i < roster_.size(); ++i)
+            if (roster_[i] == want) selected_ = static_cast<int>(i);
+    }
+    chosen_.clear();
+    worldLabel_.clear();
     frame_ = 0;
     sound_.clear();
+    slidePrev_ = -1;
+    slideDir_ = slideT_ = pendingStep_ = 0;
+    arrowL_ = arrowR_ = HitBox{};
 }
 
-StageIntroCard::Action StageIntroCard::update(const UiInput&) {
+std::string StageIntroCard::worldLabelFor(const std::string& levelName, const std::string& title) {
+    if (levelName.empty() || !looksNumeric(levelName)) return {};
+    if (title.find(levelName) != std::string::npos) return {};  // "World 1-3" as the title already says it
+    return "WORLD " + levelName;
+}
+
+void StageIntroCard::step(int dir) {
+    const int to = std::clamp(selected_ + dir, 0, static_cast<int>(roster_.size()) - 1);
+    if (to == selected_) return;
+    slidePrev_ = selected_;
+    slideDir_ = dir;
+    slideT_ = kSlideFrames;
+    selected_ = to;
+    chosen_ = character::kNames[static_cast<size_t>(roster_[static_cast<size_t>(to)])];
+    sound_ = "MenuTok";
+}
+
+void StageIntroCard::pointer(int uiX, int uiY, bool click) {
+    if (!click || roster_.size() < 2) return;
+    const float k = static_cast<float>(screenLayout().uiScale) / kit::scaleFor(screenLayout().outH);  // window-UI -> kit units
+    const float px = uiX * k, py = uiY * k;
+    if (arrowL_.contains(px, py)) pendingStep_ = -1;
+    else if (arrowR_.contains(px, py)) pendingStep_ = 1;
+}
+
+StageIntroCard::Action StageIntroCard::update(const UiInput& in) {
+    sound_.clear();
+    if (slideT_ > 0) --slideT_;
+    if (roster_.size() > 1) {  // more than one hero allowed: Left / Right (or a click / tap on an arrow) switch
+        if (in.left || in.right) step(in.right ? 1 : -1);
+        else if (pendingStep_) step(pendingStep_);
+    }
+    pendingStep_ = 0;
     if (frame_ < kHoldFrames) ++frame_;
+    // A card clicking into place makes a small click (ours; the motion is abilities::cardInsertAnim).
+    for (const CardPos& c : cardLayout(abilities_, kW, kH))
+        if (frame_ - kCardStart - c.wait == abilities::kSnapTick) sound_ = "MenuTak";  // the confirm click [guess]
     return frame_ >= kHoldFrames ? Action::Done : Action::None;
 }
 
-void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
-    fillBlack(r);
-    TextureCache& tex = skin.textures();
-    // The name block is centred on the original's WORLD line (y = 80) and each line by its own measured width, so a short name, a
-    // wrapped long one and a label all sit in the middle; it never reaches the lives row (y = 111).
-    const int n = static_cast<int>(lines_.size());
-    const int lineStep = BitmapFont::kCell + 3;
-    const int top = std::min(kWorldY + BitmapFont::kCell / 2 - (n * lineStep - 3) / 2, kLivesY - 6 - (n * lineStep - 3));
-    for (int i = 0; i < n; ++i) {
-        const int w = fixed_.textWidth(lines_[static_cast<size_t>(i)]);
-        fixed_.draw(r, tex, lines_[static_cast<size_t>(i)], kW / 2 - w / 2, top + i * lineStep, 0xFFFFFFFF, BitmapFont::Align::Left);
+// An infinity mark (two touching rings, 11 x 5 px, white, with the HUD text's soft shadow): "lives: infinite" (ours; the 8 px font
+// has no such glyph).
+static void drawInfinity(SDL_Renderer* r, int x, int y) {
+    static const char* kRows[5] = {".###...###.", "#...#.#...#", "#....#....#", "#...#.#...#", ".###...###."};
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    for (int pass = 0; pass < 2; ++pass) {
+        SDL_SetRenderDrawColor(r, pass == 0 ? 0 : 255, pass == 0 ? 0 : 255, pass == 0 ? 0 : 255, pass == 0 ? 0x90 : 0xFF);
+        for (int row = 0; row < 5; ++row)
+            for (int col = 0; col < 11; ++col)
+                if (kRows[row][col] == '#') {
+                    const SDL_Rect px{x + col + (pass == 0 ? 1 : 0), y + row + (pass == 0 ? 1 : 0), 1, 1};
+                    SDL_RenderFillRect(r, &px);
+                }
     }
-    drawSprite(r, tex, character_, 0, kW / 2 - 28, kLivesY + 8);  // feet on the text baseline
-    fixed_.draw(r, tex, "*", kW / 2 - 8, kLivesY);
-    fixed_.draw(r, tex, std::to_string(lives_), kW / 2 + 15, kLivesY);
+}
+
+// The zigzag edge of the intro's strips: a triangle wave of period 2 * kZigTooth and height kZigTeeth units, offset by `base`.
+static constexpr int kZigTooth = 6, kZigTeeth = 4;
+static int zigzagY(int x, int base) {
+    const int p = ((x % (2 * kZigTooth)) + 2 * kZigTooth) % (2 * kZigTooth);
+    return base + (p < kZigTooth ? p : 2 * kZigTooth - p) * kZigTeeth / kZigTooth;
+}
+
+// D4 stage intro, the 1.0 "Spotlight" look (Anthony picked mockup A, 2026-12-02: "way better"; the original card is the reference
+// for WHAT it shows, the look is ours): the level's start view stays visible edge to edge under a light dim (the world pass draws
+// it), a black strip with a zigzag edge along the top (the "WORLD 1-3" label when the level has one) and along the bottom, the
+// title big in the style's own Mario letters and colours (kit::headline), the creator in a chip under it, the hero with "x lives"
+// and the switch arrows in one row, the ability cartridges with their names, and the clear conditions beside them (above them on a
+// narrow screen). It all eases in during the first frames of the 150 frame hold. Laid out on the kit canvas, so it follows the real
+// screen (a 400 x 240 top screen, a 16:9 window).
+void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
+    TextureCache& tex = skin.textures();
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const float cw = cv.w, ch = cv.h;
+    // Rounded up: the masks reach the window's last pixel column / row (floored, a sliver of the stage showed there).
+    const int W = static_cast<int>(std::ceil(cw)), H = static_cast<int>(std::ceil(ch));
+    auto fill = [&](int x, int y, int w, int h, int a) {
+        if (w <= 0 || h <= 0 || a <= 0) return;
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(r, 0, 0, 0, static_cast<Uint8>(std::min(a, 255)));
+        const SDL_Rect rc{x, y, w, h};
+        SDL_RenderFillRect(r, &rc);
+    };
+    // Ease-out (cubic) from 0 to 1 over `len` frames starting at `start`.
+    auto ease = [&](int start, int len) {
+        const float t = std::clamp(static_cast<float>(frame_ - start) / static_cast<float>(len), 0.0f, 1.0f);
+        return 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+    };
+    const float inStrip = ease(0, 10), inTitle = ease(3, 14), inChip = ease(9, 12), inHero = ease(13, 12);
+
+    // The level under a light dim, a little darker behind the title so the letters always read.
+    fill(0, 0, W, H, 60);
+    constexpr int kWash = 70;
+    for (int y = 0; y < kWash; y += 2) fill(0, y, W, 2, 90 * (kWash - y) / kWash);
+
+    // The strips slide in from the top and bottom edges; their teeth point into the picture.
+    constexpr int kTopH = 14, kBotH = 9;
+    const int topB = kTopH - static_cast<int>(std::lround((1.0f - inStrip) * (kTopH + kZigTeeth)));
+    const int botT = H - kBotH + static_cast<int>(std::lround((1.0f - inStrip) * (kBotH + kZigTeeth)));
+    fill(0, 0, W, topB, 255);
+    fill(0, botT, W, H - botT, 255);
+    for (int x = 0; x < W; ++x) {
+        const int z = zigzagY(x, 0);
+        fill(x, topB, 1, z, 255);                                     // teeth hanging from the top strip
+        fill(x, botT - (kZigTeeth - z), 1, kZigTeeth - z, 255);       // teeth standing on the bottom strip
+    }
+    if (!worldLabel_.empty() && topB > 2)
+        kit::headline(r, worldLabel_, cw / 2, static_cast<float>(topB) - kTopH / 2.0f, 7.0f, cw - 32.0f, kit::HeadlineColours::Classic);
+
+    // Title (the style's letters and colours) and the creator chip.
+    constexpr int kMargin = 16;
+    const std::string name = cleanForFont(world_).empty() ? std::string("Untitled level") : cleanForFont(world_);
+    const kit::TitleFit title = kit::fitTitle(name, cw - 2.0f * kMargin, cv.pixel ? 14.0f : 20.0f, kit::Weight::Bold, 2);
+    float y = kTopH + kZigTeeth + (cv.pixel ? 8.0f : 12.0f);
+    {
+        const kit::Opacity op(inTitle);
+        float ty = y - (1.0f - inTitle) * 10.0f;  // drops into place
+        for (const std::string& line : title.lines) {
+            kit::headline(r, line, cw / 2, ty + kit::lineH(title.size) / 2, title.size * 0.85f, cw - 2.0f * kMargin);
+            ty += kit::lineH(title.size) + 1;
+        }
+    }
+    for (size_t i = 0; i < title.lines.size(); ++i) y += kit::lineH(title.size) + 1;
+    if (!creator_.empty()) {
+        const kit::Opacity op(inChip);
+        constexpr float kChipH = 12, kChipText = 7;
+        const std::string by = kit::fit(cleanForFont(creator_), kChipText, cw * 0.6f, kit::Weight::Bold);
+        const float tw = kit::textW(by, kChipText, kit::Weight::Bold);
+        const kit::FRect chip{std::round(cw / 2 - (tw + 20) / 2), std::round(y + 3), tw + 20, kChipH};
+        kit::roundFill(r, chip, kChipH / 2, 0xC8101018);
+        kit::icon(r, kit::Icon::Char, chip.x + 8, chip.cy(), 8, 0xFFFFFFFF, true);
+        kit::textMid(r, by, chip.x + 14, chip.y, chip.h, kChipText, 0xFFFFFFFF, kit::Align::Left, kit::Weight::Bold);
+        y = chip.y + chip.h;
+    }
+
+    // Where the cartridge row starts (its names under it on a big screen): the hero row sits in the middle of the space above it.
+    const bool cardsShown = !cards_.frames.empty() && !abilities::cardsForFlags(abilities_).empty();
+    const int cardH = abilities::cartridgeSize().h;
+    const int labelH = cv.pixel ? 0 : 8;
+    const int cardTop = H - kBotH - kZigTeeth - 4 - labelH - cardH;
+    // The row's right end (the same rule as the row below: 44 u apart while that fits, else fanned).
+    int cardsRight = 0;
+    if (cardsShown) {
+        const int n = static_cast<int>(abilities::cardsForFlags(abilities_).size()), cardW = abilities::cartridgeSize().w;
+        const int step = n <= 1 ? 44 : std::clamp((std::max(cardW, W - 16) - cardW) / (n - 1), 14, 44);
+        cardsRight = W / 2 - ((n - 1) * step + cardW) / 2 + (n - 1) * step + cardW;
+    }
+    // The clear conditions go beside the row when there is room, else above it (and the hero row moves up for them).
+    const float clearW = clearConds_.empty() ? 0.0f : clearui::introCardWidth(clearConds_);
+    const float clearRoom = cw - 12.0f - static_cast<float>(cardsRight) - 10.0f;
+    const bool clearBeside = !clearConds_.empty() && cardsShown && clearRoom >= clearW;
+    const int clearAbove = clearConds_.empty() || clearBeside ? 0 : static_cast<int>(std::ceil(clearui::introCardHeight(clearConds_))) + 6;
+    const int spaceBottom = (cardsShown ? cardTop : H - kBotH - kZigTeeth - 4) - clearAbove;
+    // The hero being played, alone and a bit bigger (a whole-number scale: small sheets x2, big / HD ones x1), centred above the lives.
+    // A change slides the new hero in from the side it was picked from while the old one slides out (kSlideFrames).
+    auto heroSheet = [&](int pos, TextureCache*& cache) -> const SpriteSheet& {
+        const int ci = roster_[static_cast<size_t>(std::clamp(pos, 0, static_cast<int>(roster_.size()) - 1))];
+        const bool own = headTex_ && !styleHeads_[ci].frames.empty();  // the playing style's own sheet (NSMBU's Mario...)
+        cache = own ? headTex_ : &tex;
+        return own ? styleHeads_[ci] : heads_[ci].frames.empty() ? character_ : heads_[ci];
+    };
+    int heroH = 16, heroW = 12;
+    {
+        TextureCache* cache = nullptr;
+        const SpriteSheet& sh = heroSheet(selected_, cache);
+        if (!sh.frames.empty()) { heroH = sh.frames[0].h; heroW = sh.frames[0].w; }
+    }
+    const int heroScale = heroH <= 20 ? 2 : 1;
+    const int heroPxW = heroW * heroScale, heroPxH = heroH * heroScale;
+    // The row: hero, then "x 5" (or "x" and an infinity mark), centred as one group; its middle halfway down the free space.
+    constexpr float kLivesSize = 12;
+    const float livesW = infinite_ ? kit::textW("x", kLivesSize, kit::Weight::Display) + 3 + 11
+                                   : kit::textW("x" + std::to_string(lives_), kLivesSize, kit::Weight::Display);
+    const int groupW = heroPxW + 6 + static_cast<int>(std::ceil(livesW));
+    const int heroX = W / 2 - groupW / 2 + heroPxW / 2;  // the hero's centre
+    const int midY = (static_cast<int>(y) + spaceBottom) / 2;
+    const int rowY = midY + heroPxH / 2;  // his feet
+    const float slide = slideT_ > 0 ? static_cast<float>(slideT_) / kSlideFrames : 0.0f;  // 1 -> 0
+    const int slideDist = std::max(24, heroPxW + 8);
+    const int heroLift = static_cast<int>(std::lround((1.0f - inHero) * 6.0f));  // rises into place with the fade
+    auto drawHero = [&](int pos, int dx, float alpha) {
+        TextureCache* cache = nullptr;
+        const SpriteSheet& sh = heroSheet(pos, cache);
+        SDL_Texture* t = sh.frames.empty() ? nullptr : cache->get(sh.image);
+        if (t) SDL_SetTextureAlphaMod(t, static_cast<Uint8>(std::clamp(alpha * inHero, 0.0f, 1.0f) * 255.0f));
+        drawSprite(r, *cache, sh, 0, heroX + dx, rowY + heroLift, hd_, heroScale);
+        if (t) SDL_SetTextureAlphaMod(t, 255);
+    };
+    // A soft dark pad under the row so it reads on any level.
+    {
+        const kit::Opacity op(inHero * 0.55f);
+        const float padW = static_cast<float>(groupW + (roster_.size() > 1 ? 56 : 24)), padH = static_cast<float>(heroPxH + 10);
+        kit::roundFill(r, {std::round(cw / 2 - padW / 2), std::round(midY - padH / 2.0f), padW, padH}, padH / 2, 0xA0000000);
+    }
+    if (slideT_ > 0 && slidePrev_ >= 0)
+        drawHero(slidePrev_, static_cast<int>(std::lround(-slideDir_ * slideDist * (1.0f - slide))), slide);
+    drawHero(selected_, static_cast<int>(std::lround(slideDir_ * slideDist * slide)), 1.0f);
+    {
+        const kit::Opacity op(inHero);
+        const float lx = static_cast<float>(heroX + heroPxW / 2 + 6), lcy = static_cast<float>(midY + heroLift);
+        if (infinite_) {
+            const float xw = kit::textW("x", kLivesSize, kit::Weight::Display);
+            kit::displayText(r, "x", lx, lcy - kLivesSize, 2 * kLivesSize, kLivesSize);
+            drawInfinity(r, static_cast<int>(lx + xw + 3), static_cast<int>(lcy) - 2);
+        } else {
+            kit::displayText(r, "x" + std::to_string(lives_), lx, lcy - kLivesSize, 2 * kLivesSize, kLivesSize);
+        }
+    }
+    arrowL_ = arrowR_ = HitBox{};
+    if (roster_.size() > 1) {  // more than one hero allowed in this level: arrows at the ends of the row, the key / pad words under them
+        const kit::Opacity op(inHero);
+        const bool pad = PadPrompts::active;
+        const std::string lk = pad ? padButtonLabel(PadButton::DpadLeft, PadPrompts::style) : std::string("Left");
+        const std::string rk = pad ? padButtonLabel(PadButton::DpadRight, PadPrompts::style) : std::string("Right");
+        for (int side = -1; side <= 1; side += 2) {
+            const bool can = side < 0 ? selected_ > 0 : selected_ + 1 < static_cast<int>(roster_.size());
+            const int ax = W / 2 + side * (groupW / 2 + 12);  // the triangle's flat side; it points outwards
+            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(r, 0xFF, 0xFF, 0xFF, static_cast<Uint8>((can ? 255 : 80) * inHero));
+            for (int c = 0; c < 5; ++c) {  // a 5 x 9 triangle
+                const SDL_Rect rc{side < 0 ? ax - c : ax + c, midY - 4 + c, 1, 9 - 2 * c};
+                SDL_RenderFillRect(r, &rc);
+            }
+            kit::text(r, side < 0 ? lk : rk, static_cast<float>(side < 0 ? ax - 2 : ax + 2), static_cast<float>(midY + 8), 7.0f,
+                      can ? 0xFFDDDDDD : 0x80DDDDDD, side < 0 ? kit::Align::Right : kit::Align::Left, kit::Weight::Regular);
+            HitBox& hb = side < 0 ? arrowL_ : arrowR_;  // generous: the arrow and its word (a finger on a phone / 3DS stylus)
+            hb = HitBox{static_cast<float>(side < 0 ? ax - 28 : ax - 2), static_cast<float>(midY - 12), 30.0f, 28.0f};
+        }
+    }
+    // Ability cartridges: spin in, stand face-on, slide and click into place (abilities::cardInsertAnim), one after another from the middle.
+    if (!cards_.frames.empty()) {
+        SDL_Texture* t = tex.get(cards_.image);
+        if (t) {
+            SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);  // pixelated: crisp, never smoothed
+            const std::vector<abilities::Card> cards = abilities::cardsForFlags(abilities_);
+            const int n = static_cast<int>(cards.size());
+            // The row always fits the screen: 44 u apart while that fits (the 40 u card + a 4 u gap), else the step shrinks so the cards overlap
+            // like a fanned hand (never below 14 u; 14 cards on a 416 wide screen: 27 u, on 320: 19 u), centred, 8 u margins.
+            const int cardW = abilities::cartridgeSize().w;
+            const int avail = std::max(cardW, W - 16);
+            const int step = n <= 1 ? 44 : std::clamp((avail - cardW) / (n - 1), 14, 44);
+            const int x0 = W / 2 - ((n - 1) * step + cardW) / 2;
+            const bool names = labelH > 0 && step >= cardW;  // each card's name under it, when the cards don't overlap
+            int maxDim = 1;
+            for (const SpriteFrame& f : cards_.frames) maxDim = std::max(maxDim, std::max(f.w, f.h));
+            // a whole-number scale only (about 36 px tall): 1/k for big art, x k for small art, so every pixel stays square
+            const float artScale = maxDim >= 36 ? 1.0f / static_cast<float>(std::max(1, static_cast<int>(std::lround(maxDim / 36.0)))) : static_cast<float>(36 / maxDim);
+            for (int i = 0; i < n; ++i) {
+                const int cx = x0 + i * step;
+                const int age = frame_ - kCardStart - std::abs(W / 2 - (cx + 20)) / 0x14;
+                if (age < 0) continue;
+                const abilities::InsertPose pose = abilities::cardInsertAnim(age);
+                SDL_SetTextureAlphaMod(t, static_cast<Uint8>(pose.alpha * 255.0f));
+                const float turn = pose.done || age >= abilities::kSpin ? 0.0f : pose.turn;
+                abilities::drawImprovedCard(r, t, cards_, cards[static_cast<size_t>(i)], cx, cardTop - static_cast<int>(std::lround(pose.dy)), 1.0f, artScale, turn);
+                if (names && pose.done) {
+                    const std::string nm = kit::fit(cards[static_cast<size_t>(i)].name, 5.5f, static_cast<float>(step - 2), kit::Weight::Bold);
+                    kit::text(r, nm, static_cast<float>(cx + cardW / 2), static_cast<float>(cardTop + cardH + 2), 5.5f, 0xFFE8E8F0,
+                              kit::Align::Center, kit::Weight::Bold);
+                }
+            }
+            SDL_SetTextureAlphaMod(t, 0xFF);
+        }
+    }
+    // The clear conditions (ours, MM2 "Collect 50 coins!"): beside the cartridges when the screen has room, else above them; fading
+    // in with them.
+    if (!clearConds_.empty()) {
+        const float a = std::clamp(static_cast<float>(frame_ - kCardStart) / 16.0f, 0.0f, 1.0f);
+        if (clearBeside)
+            clearui::drawIntroCard(r, clearConds_, static_cast<float>(cardsRight) + 10.0f + clearRoom / 2, static_cast<float>(cardTop + cardH), a);
+        else
+            clearui::drawIntroCard(r, clearConds_, cw / 2, static_cast<float>((cardsShown ? cardTop : H - kBotH - kZigTeeth - 4) - 6), a);
+    }
+    kit::end(r);
 }
 
 // --- ResultBanner ---
 
-void ResultBanner::open(Kind k) {
+void ResultBanner::open(Kind k, std::string exitLabel, std::string menuLabel) {
     kind_ = k;
     frame_ = 0;
     done_ = false;
+    pendingClick_ = pendingMove_ = false;
+    exitLabel_ = k == Kind::GameOver ? std::move(exitLabel) : std::string();
+    menuLabel_ = exitLabel_.empty() ? std::string() : std::move(menuLabel);
+    focus_ = 0;
+    ptrX_ = ptrY_ = -1;
+    px_ = py_ = -1;
+    hit_.clear();
+    rim_.hide();
     sound_.clear();
 }
 
+void ResultBanner::pointer(int x, int y, bool click) {
+    const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
+    ptrX_ = x;
+    ptrY_ = y;
+    pane::toKit(x, y, px_, py_);
+    if (!choicesShown()) { if (click) pendingClick_ = true; return; }  // a click first shows the choice, as confirm does
+    if (!moved && !click) return;
+    for (size_t i = 0; i < hit_.size(); ++i) {
+        if (!hit_[i].contains(px_, py_)) continue;
+        if (static_cast<int>(i) != focus_) { focus_ = static_cast<int>(i); pendingMove_ = true; }
+        if (click) pendingClick_ = true;
+    }
+}
+
 ResultBanner::Action ResultBanner::update(const UiInput& in) {
+    if (choices()) {  // single-stage GAME OVER: wait for Continue / the exit (no time-out)
+        const bool click = pendingClick_, moved = pendingMove_;
+        pendingClick_ = pendingMove_ = false;
+        sound_.clear();
+        if (moved) sound_ = MenuSound::Move;
+        if (!choicesShown()) {
+            if (in.confirm || click) frame_ = kHintAfter;  // the skip: the choice at once
+            else ++frame_;
+            return Action::None;
+        }
+        if (frame_ < kHintAfter + 20) ++frame_;  // the pills' fade-in
+        if (in.cancel) { sound_ = MenuSound::Confirm; return Action::Exit; }
+        const int n = buttonCount();
+        if (in.left || in.up) { focus_ = (focus_ + n - 1) % n; sound_ = MenuSound::Move; }
+        if (in.right || in.down) { focus_ = (focus_ + 1) % n; sound_ = MenuSound::Move; }
+        if (in.confirm || click) {
+            sound_ = MenuSound::Confirm;
+            return focus_ == 0 ? Action::Continue : focus_ == 1 ? Action::Exit : Action::MainMenu;
+        }
+        return Action::None;
+    }
     if (done_) return Action::Done;
-    // GameStateTimeUp / GameStateGameOver::vfunction4: a jump or confirm press skips to the end.
-    if (in.confirm) frame_ = holdFrames();
+    // GameStateTimeUp / GameStateGameOver::vfunction4: a jump or confirm press skips to the end (a click / tap too, ours).
+    const bool click = pendingClick_;
+    pendingClick_ = false;
+    if (in.confirm || click) frame_ = holdFrames();
     else ++frame_;
     if (frame_ >= holdFrames()) done_ = true;
     return done_ ? Action::Done : Action::None;
 }
 
-void ResultBanner::draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud) const {
+void ResultBanner::draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud, bool ownBanner) const {
     fillBlack(r);
     // Hud::drawBanner centres on cy; the banners are 12 px tall, so cy = bottom - 6.
-    hud.drawBanner(r, skin.textures(), kind_ == Kind::GameOver ? Hud::Banner::GameOver : Hud::Banner::TimeUp,
-                   kW / 2, kBottomY - 6);
+    if (ownBanner)
+        hud.drawBanner(r, skin.textures(), kind_ == Kind::GameOver ? Hud::Banner::GameOver : Hud::Banner::TimeUp,
+                       kW / 2, kBottomY - 6);
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    if (!ownBanner) {  // the style has no banner picture: its own letters, big (kit::headline), where the banner sits
+        const kit::Canvas hc = kit::begin(r);
+        const float k = static_cast<float>(screenLayout().uiScale) / hc.scale;  // menu-area UI units -> kit units
+        kit::headline(r, kind_ == Kind::GameOver ? "GAME OVER" : "TIME UP", hc.w / 2,
+                      (static_cast<float>(screenLayout().menuY) + kBottomY - 6) * k, 14.0f * k, hc.w - 16);
+        kit::end(r);
+    }
+    if (frame_ < kHintAfter) return;
+    // The "Continue" pill (ours): kit canvas over the whole output, centred under the banner.
+    const kit::Canvas cv = kit::begin(r);
+    if (choices()) {  // single-stage GAME OVER: Continue | <exit>, labelled pills in a row (stacked on a narrow screen)
+        const kit::Opacity op(anim::reduceMotion() ? 1.0f : std::clamp((frame_ - kHintAfter) / 20.0f, 0.0f, 1.0f));
+        const bool pixel = cv.pixel;
+        const float bh = pixel ? 20.0f : 17.0f, W = std::min(cv.w - (pixel ? 12.0f : 32.0f), pixel ? 300.0f : 280.0f);
+        std::vector<pane::Btn> bs{{"Continue", kit::Icon::Reset, false},
+                                  {exitLabel_, menuLabel_.empty() ? kit::Icon::Home : kit::Icon::Exit, false}};
+        if (!menuLabel_.empty()) bs.push_back({menuLabel_, kit::Icon::Home, false});
+        const kit::FRect area{std::round((cv.w - W) / 2), std::round(cv.h * 0.58f), W, pane::buttonsHeight(bs, W, bh, 6)};
+        const auto rects = pane::layoutButtons(bs, area, bh, 6, false);
+        float total = 0;
+        for (const kit::FRect& rc : rects) total = std::max(total, rc.r() - area.x);
+        const float shift = rects.size() > 1 && rects[0].y == rects.back().y ? (W - total) / 2 : 0.0f;  // one row: centred
+        hit_.clear();
+        for (size_t i = 0; i < rects.size(); ++i) {
+            kit::FRect rc = rects[i];
+            rc.x += shift;
+            hit_.push_back(rc);
+            const bool hov = rc.contains(px_, py_);
+            kit::button(r, anim::id("go.b", static_cast<uint32_t>(i) + 1), rc, bs[i].label, static_cast<int>(i) == focus_,
+                        {hov, hov && pane::mouseHeld(), false, false}, bs[i].icon);
+        }
+        if (focus_ < static_cast<int>(hit_.size())) {
+            rim_.to(hit_[static_cast<size_t>(focus_)], !rim_.shown());
+            rim_.draw(r, kit::pressR(hit_[static_cast<size_t>(focus_)]), pixel);
+        }
+        const kit::Look& L = kit::look();
+        kit::textMid(r, Prompt::fmt(pixel ? "{OK} select  {BACK} exit" : "{MOVE}  choose      {OK}  select      {BACK}  exit"), cv.w / 2,
+                     cv.h - (pixel ? 14.0f : 18.0f), 9, pane::kSmall, L.textDim, kit::Align::Center, kit::Weight::Bold);
+    } else {
+        const kit::Look& L = kit::look();
+        const kit::Opacity op(std::clamp((frame_ - kHintAfter) / 20.0f, 0.0f, 1.0f));
+        const float h = cv.pixel ? 16.0f : 14.0f, ic = cv.pixel ? 10.0f : 7.0f, ts = pane::kSmall;
+        const char* label = "Continue";
+        const float w = 6 + ic + 4 + kit::textW(label, ts, kit::Weight::Bold) + 8;
+        const kit::FRect pill{std::round(cv.w / 2 - w / 2), std::round(cv.h * 0.62f), w, h};
+        kit::roundFill(r, pill, h / 2, kit::withAlpha(L.panelAlt, 0.9f));
+        kit::roundFrame(r, pill, h / 2, cv.pixel ? 1.0f : 0.5f, L.rim);
+        kit::icon(r, kit::Icon::Play, pill.x + 6 + ic / 2, pill.cy(), ic, L.accent, true);
+        kit::textMid(r, label, pill.x + 6 + ic + 4, pill.y, pill.h, ts, L.text, kit::Align::Left, kit::Weight::Bold);
+    }
+    kit::end(r);
 }
 
 }  // namespace mvr

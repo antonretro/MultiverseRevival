@@ -34,9 +34,9 @@ void LevelViewer::spawnFinal() {
 }
 
 // A block that held item 2017 was hit: a vine grows out of its top.
-void LevelViewer::growVine(int tx, int ty) {
+void LevelViewer::growVine(int tx, int ty, int maxLen) {
     const float x = tx * T + T / 2.0f, y = static_cast<float>(ty * T);
-    const int maxTiles = std::min(GrowingVine::kDefaultTiles, std::max(1, ty));
+    const int maxTiles = std::min(maxLen < 0 ? GrowingVine::kDefaultTiles : maxLen, std::max(1, ty));
     b1_.vines.emplace_back(x, y, 1);
     fin_.growing.push_back({GrowingVine(x, y, maxTiles), b1_.vines.size() - 1});
     playSE("Vine");
@@ -52,11 +52,14 @@ void LevelViewer::updateFinal() {
     for (auto& g : fin_.growing)
         if (g.vine.tick() && g.index < b1_.vines.size()) b1_.vines[g.index] = VineLadder(g.vine.x(), g.vine.y(), g.vine.tiles());
     for (YoshiEgg& e : fin_.eggs)
-        if (e.tick()) ++fin_.eggsHatched;  // hatches into Yoshi (8001), which is not built yet
+        if (e.tick()) {  // hatch: FUN_0048c4d0(x, y, 0x1f41, 0) makes Vehicle 8001, a green Yoshi, where the egg is [C]
+            ++fin_.eggsHatched;
+            b3_.yoshis.emplace_back(e.x(), e.y(), YoshiVehicle::Color::Green);
+        }
     fin_.eggs.erase(std::remove_if(fin_.eggs.begin(), fin_.eggs.end(), [](const YoshiEgg& e) { return e.hatched(); }), fin_.eggs.end());
     if (dyingTicks_ > 0) return;
     const float px = player_.x(), py = player_.y(), ph = player_.height();
-    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    const float ml = px - player_.halfWidth(), mr = px + player_.halfWidth(), mt = py - ph, mb = py;
 
     for (FrozenIce& ice : fin_.ices) {
         if (ice.gone()) continue;
@@ -75,6 +78,11 @@ void LevelViewer::updateFinal() {
 
 // Fell out of the bottom of a stage with a Sky Exit: back at the exit column, no life lost. True when it handled the fall.
 bool LevelViewer::skyExitFall() {
+    if (skyFallBack()) return true;  // out of a sky stage: back to the stage that sent him (LevelViewerStages.cpp)
+    // The original gates this on "stage mode 3" (SkyExit.h), i.e. a sky stage (EntranceType 3) [I]: a pit in 2-1 itself,
+    // which holds the Sky Exit, kills as usual. A sky stage opened on its own (no stage sent him) with its own Sky Exit
+    // still lands there.
+    if (entranceType() != SkyStage::kEntranceSky) return false;
     if (!fin_.hasSkyExit) return false;
     player_.spawn(fin_.skyExit.exitX, SkyExit::kReturnY);
     const double maxCam = std::max(0.0, static_cast<double>(level_.widthTiles * T - screenLayout().worldW));
@@ -88,7 +96,7 @@ void LevelViewer::drawFinal(int cx, int cy) {
     for (const YoshiEgg& e : fin_.eggs) { const auto lerpHere = lerpScope(fin_.eggs, e);
         if (playing_) noteFallback("STANDIN", "Yoshi Egg: white box with green spots drawn by us");
         SDL_SetRenderDrawColor(renderer_, 250, 250, 240, 255);
-        SDL_Rect r{static_cast<int>(e.x()) - 5 - cx, static_cast<int>(e.y()) - 14 - cy, 10, 14};
+        SDL_Rect r{worldScreenX(e.x() - 5.0, cx), worldScreenY(e.y() - 14.0, cy), 10, 14};
         SDL_RenderFillRect(renderer_, &r);
         SDL_SetRenderDrawColor(renderer_, 60, 190, 80, 255);
         SDL_Rect sp{r.x + 2, r.y + 4, 3, 3};
@@ -103,7 +111,7 @@ void LevelViewer::drawFinal(int cx, int cy) {
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         const bool blink = ice.life() < 90 && (ice.life() / 4) % 2 == 0;  // about to melt: blinks (ours)
         SDL_SetRenderDrawColor(renderer_, 150, 220, 255, blink ? 90 : 170);
-        SDL_Rect r{static_cast<int>(ice.x()) - 16 - cx, static_cast<int>(ice.y()) - 32 - cy, 32, 32};
+        SDL_Rect r{worldScreenX(ice.x() - 16.0, cx), worldScreenY(ice.y() - 32.0, cy), 32, 32};
         SDL_RenderFillRect(renderer_, &r);
         SDL_SetRenderDrawColor(renderer_, 230, 250, 255, 255);
         SDL_RenderDrawRect(renderer_, &r);

@@ -9,6 +9,7 @@
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Kit.h"
 #include "game/editor/PixelArtEditor.h"
+#include "game/levels/ClearCondition.h"
 #include "game/ui/MenuPane.h"
 #include "game/states/GameConfig.h"
 #include "game/levels/LevelLibrary.h"
@@ -68,11 +69,11 @@ protected:
 // answer with a toast; Help opens Options, Exit closes the game, the chip opens the profile (all ours).
 class TitleScreen : public MenuScreenBase {
 public:
-    enum class Action { None, NewGame, Continue, StageSelect, StagePack, Challenge, Editor, Options, Credits, Quit, Profile, Music };
+    enum class Action { None, NewGame, Continue, StageSelect, StagePack, Challenge, Editor, Options, Credits, Quit, Profile, Music, Messages, Friends, Mail, Help, Gallery, Shop };
     // Mode items (the first six + Options / Credits / Quit keep their numbers for the callers and tests).
     enum Item { kNewGame, kContinue, kStageSelect, kStagePack, kChallenge, kEditor, kOptions, kCredits, kQuit, kItemCount };
     // The top bar: the profile chip then the 8 icons, left to right.
-    enum Top { kTopProfile, kTopGallery, kTopMusic, kTopMail, kTopMessages, kTopShop, kTopHelp, kTopFriends, kTopExit, kTopCount };
+    enum Top { kTopProfile, kTopGallery, kTopMusic, kTopMail, kTopMessages, kTopShop, kTopHelp, kTopOptions, kTopFriends, kTopExit, kTopCount };
     enum class Zone { Top, Row, Foot };
 
     static constexpr const char* kBgm = "Title";  // BGM name GameStateTitle plays (inferred)
@@ -94,6 +95,9 @@ public:
     // own texture, so a different build's Etc.png never clashes with the game's in TextureCache.
     // Also loads WorldFlag.sprite (the chip's flag) from spriteDir. Without a logo draw() shows a text title.
     void load(const std::string& spriteDir, const std::string& logoDir = "");
+    // Loads the mode tiles' pictures now (behind the boot bar) instead of on the first frame that shows them: on the 3DS
+    // the Etc sheet took ~5 s the first time the mode row opened.
+    void preload(SDL_Renderer* r) const;
     // A whole-picture logo (TitleLogo.png next to the exe, e.g. the newer "Mario Multiverse" logo): drawn centred in
     // place of the Etc sheet. False if the file does not exist.
     bool loadImageLogo(const std::string& pngPath);
@@ -115,6 +119,7 @@ public:
     bool hasUpdateNotice() const { return !notice_.empty(); }
     bool hitNotice(int x, int y) const;
     // The local profile's name, flag (WorldFlag frame, -1 = none) and avatar, shown in the chip. Call when it changes.
+    void setUnreadMail(int n) { unreadMail_ = n; }  // the dot on the Mail icon
     void setProfile(std::string name, pixelart::Bitmap avatar, int flag = -1, int avatarBg = 0) {
         profileName_ = std::move(name);
         profileAvatar_ = std::move(avatar);
@@ -184,12 +189,16 @@ private:
     // Hit rects measured by layout() / draw() (kit units).
     mutable kit::FRect rects_[kItemCount]{};
     mutable kit::FRect topRects_[kTopCount]{};
+    int unreadMail_ = 0;
+    int kbX_ = -1, kbY_ = -1;  // where the pointer rested when a key last moved the focus (-1 = none)
     mutable kit::FRect footRect_{};
     mutable float kitPerUi_ = 1;  // UI px -> kit units
     mutable kit::FocusRim rim_;
     mutable kit::Toasts toasts_;
     mutable anim::SpringValue rowShift_;
     mutable bool shiftInit_ = false;
+    mutable int coinItem_ = -1;  // the tile the focus coin last popped from (design pass)
+    mutable float coinAt_ = -10;
     mutable double lastDraw_ = 0;
 };
 
@@ -302,10 +311,30 @@ private:
 // The dim fades in: v += max(1, (target - v) / 3) each frame, drawn as black with alpha 3*v
 // (vfunction5 @ 0x004DB730). The target is not traced; 0x30 here is placed by eye. The
 // original also slides two panels in from opposite edges; the remake does not.
+// 1.0 (ours, docs/modals.md): drawn with the menu kit (pane::Chrome window, Phosphor icons, gliding focus rim, the
+// style's accent); the original's labels, order, hints and dim stay. A style that ships its own UIElement.sprite
+// (AppContext::playSkin) paints the window with its own panel and title plate; the layout stays the kit's.
+// Hover focuses, a click / tap activates; default focus is Continue (the safe choice).
+// "Edit level" (ours, 1.0 Open in Editor): opens the stage in the editor (a MyLevels copy when it is not the player's
+// own); dimmed and skipped where it cannot apply (a Challenge run, a stage with no file).
 class PauseMenu : public MenuScreenBase {
 public:
-    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, GoToTitle };
-    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kGoToTitle };
+    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, EditLevel, Screenshot, BugReport, GoToTitle };
+    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kEditLevel, kScreenshot, kBugReport, kGoToTitle, kItemCount };
+    // Before open(): can the stage be edited, and would that make a copy (changes the hint).
+    void setEditable(bool canEdit, bool makesCopy);
+    // The last item's text: "Go to Title" (Demo 2.1) only from the title; else where the stage came from ("Back to Levels" ...).
+    void setBackLabel(const std::string& label) { menu_.items[kGoToTitle].label = label; }
+    // The stage being played, shown under PAUSE (Anthony: "he often doesn't know which level he's playing"): its title,
+    // "by <creator>", and where it is from / where Mario is ("Stage pack: ...", "Online", "Sub-area 1"), any may be empty.
+    void setLevelInfo(std::string title, std::string by, std::string where) {
+        levelTitle_ = std::move(title);
+        levelBy_ = std::move(by);
+        levelWhere_ = std::move(where);
+    }
+    const std::string& levelTitle() const { return levelTitle_; }
+    const std::string& levelBy() const { return levelBy_; }
+    const std::string& levelWhere() const { return levelWhere_; }
 
     static constexpr int kDimTarget = 0x30;  // alpha 0x90 at the end; placed by eye
 
@@ -314,18 +343,27 @@ public:
     void open();
     // Back from a sub-screen (sound settings, the restart question): keeps focus and dim.
     void resume() { sound_.clear(); }
-    void pointer(int x, int y, bool click);
+    void pointer(int x, int y, bool click);  // window-UI coordinates (menu-area units + the menu offset)
     Action update(const UiInput& in);
-    void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    // `styleSkin`: the skin is the played style's own UIElement art (paints the window panel and title plate).
+    void draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin = false) const;
 
     int dimLevel() const { return dim_; }
     const UiMenu& menu() const { return menu_; }
+    // The buttons' rects after the last draw, in kit units (tests).
+    const kit::FRect& buttonRect(int i) const { return hit_[i]; }
 
 private:
     UiMenu menu_;
     int dim_ = 0;
     int ptrX_ = -1, ptrY_ = -1;
     bool pendingMove_ = false, pendingClick_ = false;
+    mutable pane::Chrome chrome_;
+    mutable kit::FocusRim rim_;
+    mutable kit::FRect hit_[kItemCount];
+    mutable float px_ = -1, py_ = -1;
+    bool editCopy_ = false;
+    std::string levelTitle_, levelBy_, levelWhere_;
 };
 
 // Options (D1 restyle, docs/ui_design_system.md section 18.1, mockup site/mockups/options.html): a wide kit window over
@@ -346,8 +384,8 @@ public:
     // kCharacter: GameConfig "Character" (ours). kAccent: GameConfig "UiAccent" (ours, D1). kProfile / kOnline /
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
-                kFrameRate, kVSync, kHudStyle, kCamera, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kProfile, kOnline, kWhatsNew,
-                kTutorial, kControls, kItemCount };
+                kFrameRate, kVSync, kHudStyle, kCamera, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
+                kTutorial, kControls, kUiTheme, kNeoarcPictures, kHelper, kLanguage, kRealtimeTimer, kShake, kDialogue, kItemCount };  // kUiTheme: GameConfig "UiTheme" (edlook list); kLanguage: GameConfig "Language" (engine/ui/Lang.h); kRealtimeTimer / kShake: Demo 2.1 config
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };
     enum class Zone { Tabs, Rows, Footer, Search };
@@ -364,6 +402,7 @@ public:
     // Enter, Esc, Down). Both return true when they used the key.
     bool searching() const { return zone_ == Zone::Search; }
     bool typeText(const char* utf8);
+    void setQuery(const std::string& text);  // the on-screen keyboard's search text (opens the search box)
     bool typeKey(SDL_Keycode key, bool ctrl);
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
@@ -427,6 +466,8 @@ private:
     mutable kit::FocusRim rim_;
     mutable kit::Layer layer_;
     mutable float scroll_ = 0, contentH_ = 0, viewH_ = 0;
+    mutable int bloqItem_ = -1, bloqMoves_ = 0;  // Bloq, the helper (design pass): the row it last saw, focus moves
+    mutable float bloqAt_ = -10;                  // when its current tip popped up
     mutable bool scrollToFocus_ = true;
     int tab_ = kTabGame, row_ = 0, footer_ = 1;
     Zone zone_ = Zone::Rows;
@@ -443,48 +484,6 @@ private:
     std::string onlineStatus_ = "Tap to test", onlineDetail_;
     PreviewDrawer previewDrawer_;
     int canvasW_ = 0, canvasH_ = 0;
-};
-
-// Profile (R6, ours): name (typed on the keyboard), country flag (WorldFlag frame, left / right) and avatar (opens the
-// pixel art editor, PaintAvatar). Edits go straight to profile::current(); the caller saves the config on Changed.
-// Labels are ours. The 2019 build keeps the profile in a local slot (Name) and the country / avatar on the server:
-// see game/profile/Profile.h. Layout placed by eye.
-class ProfileScreen : public MenuScreenBase {
-public:
-    enum class Action { None, Changed, PaintAvatar, EditName, Back };  // EditName: the name screen (ours)
-    enum Item { kName, kFlag, kAvatar, kAvatarBg, kBack, kItemCount };  // kAvatarBg: the icon colour (ours)
-
-    ProfileScreen();
-    // WorldFlag.sprite + WorldFlag.png from spriteDir for the flag picture. Without them the flag row shows its number.
-    void load(const std::string& spriteDir);
-    // Starts the screen (focus on Name, not editing).
-    void open();
-    void pointer(int x, int y, bool click);
-    void wheel(int dy);
-    Action update(const UiInput& in);
-    // True while the name is being typed: pass every key-down to typeKey() first.
-    bool editingName() const { return editing_; }
-    // Name typing: letters, digits and space; Backspace deletes; Enter or Escape ends editing. Changed when the name did.
-    Action typeKey(SDL_Keycode key, bool shift);
-    // Ready-made avatars (game/profile/AvatarPresets.h) for left / right on the Avatar row, and the face shown while the
-    // profile has none painted (ours, 1.0 Beta 4).
-    void setAvatarPresets(std::vector<std::pair<std::string, pixelart::Bitmap>> presets) { presets_ = std::move(presets); }
-    void setFallbackAvatar(pixelart::Bitmap face) { fallback_ = std::move(face); }
-    // The painter saved a new avatar (16 x 16): stores it in profile::current().
-    void setAvatar(const pixelart::Bitmap& avatar);
-    void draw(SDL_Renderer* r, const UiSkin& skin) const;
-    const UiMenu& menu() const { return menu_; }
-
-private:
-    UiMenu menu_;
-    bool editing_ = false;
-    std::string nameDraft_;  // the name while it is typed (raw; the stored name is cleaned)
-    std::vector<std::pair<std::string, pixelart::Bitmap>> presets_;
-    pixelart::Bitmap fallback_;
-    int preset_ = -1;  // the preset picked last (-1 = painted / none)
-    SpriteSheet flags_;
-    int ptrX_ = -1, ptrY_ = -1, pendingDir_ = 0;
-    bool pendingMove_ = false, pendingClick_ = false;
 };
 
 // Controls (D13, kit look): a kit window with two tabs, KEYBOARD and GAMEPAD (Left / Right, L / R, Q / E or a click switch).
@@ -588,26 +587,100 @@ public:
 
     // `character` is a player sprite name (e.g. "MarioSmall"); frame 0 is drawn if found.
     void load(const std::string& spriteDir, const std::string& character = "MarioSmall");
-    void open(std::string worldName, int lives);
-    // Input is ignored: the original card cannot be skipped.
+    // creator: the level's author, drawn under the title. infiniteLives: draw an infinity mark instead of the number.
+    void open(std::string worldName, int lives, bool infiniteLives = false, std::string creator = {}, std::string character = "Mario");
+    // 1.0 (ours, D4 stage intro): only the hero being played is shown, a bit bigger, above the lives (Anthony: "since I'm just playing as
+    // one character, why do a bunch of characters show up?"). When the level allows more than one, small arrows beside him (with the
+    // key / pad words) switch with Left / Right or a click / tap on an arrow, the new hero sliding in. Confirm does NOT skip: the
+    // original card cannot be skipped [C], it always holds 150 frames.
     Action update(const UiInput& in);
+    // A click / tap in window-UI coordinates (the Intro screen's mouse events): on an arrow it switches the hero.
+    void pointer(int uiX, int uiY, bool click);
+    static constexpr int kSlideFrames = 8;  // the quick slide when the hero changes
+    // The character picked since the last call ("" when none): the caller sets the player's character to it.
+    std::string takeCharacterChange() { std::string c = std::move(chosen_); chosen_.clear(); return c; }
+    int selectedCharacter() const { return selected_; }  // position in the roster
+    // Who is on the character row, as indices into character::kNames (the caller leaves Peach out where the style has no real one);
+    // 4 or 5 heads, centred. Default: Mario, Luigi, Toad, Yellow Toad.
+    void setRoster(std::vector<int> roster) { if (!roster.empty()) roster_ = std::move(roster); }
+    const std::vector<int>& roster() const { return roster_; }
     // Draws the card. The caller draws the HUD on top if wanted (the original does).
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
     int frame() const { return frame_; }
+    // The backdrop's slow pan (Anthony: "if the background can pan, it would look really nice"): how far right of the start view the
+    // level is drawn, in world pixels, eased in and out over the hold (alpha: the draw's fraction of the next frame). The Intro
+    // screen shifts the camera by it for its draw only; 0 with Reduce motion is the caller's rule. The fade to Play hides the cut back.
+    static constexpr double kPanPx = 96;  // six tiles in 2.5 s: a gentle drift
+    double panOffset(double alpha) const {
+        const double t = std::clamp((frame_ + (frame_ < kHoldFrames ? alpha : 0.0)) / kHoldFrames, 0.0, 1.0);
+        return kPanPx * t * t * (3 - 2 * t);
+    }
+
+    // Pause: no ability-card row (the pause screen has no slot for one; Anthony / coordinator decision, 2026-12-01).
+    // Ability cards (stage "AbilityFlag", engine/assets/AbilityFlag.h): one spinning EffectAbilityFlagCard per set
+    // bit along the bottom of the intro. Original: GameStateStageIntro FUN_005e6c30 (v7.8), on intro tick 0x18:
+    // n cards, 0x18 + 0x10 = 40 px apart, centred (first x = W/2 - (n*40 - 16)/2 + 12), feet at H - 0x18; each
+    // waits |W/2 - x| / 20 ticks (EffectAbilityFlagCard vfunction10: +0xc0 = -delay), fades in over 16 ticks
+    // (alpha = t * 0x10, vfunction48) and plays its AbilityFlag.sprite named animation (8 frames, Delay 8).
+    // All confirmed. Bit i -> card i in bit order (the loop pushes i for bit 1 << i) [C]; the 14th card (SuperJump,
+    // Demo 2.1 only) follows the same rule [I].
+    void setAbilities(int flags) { abilities_ = flags; }
+    // The level's clear conditions (ours, MM2): a "CLEAR CONDITION" card above the ability cards ("Collect 50 coins!").
+    void setClearConditions(std::vector<clearcond::Condition> list) { clearConds_ = std::move(list); }
+    // The small label in the top strip ("WORLD 1-3", ours): the level's numbered name; empty = none. Call after open().
+    void setWorldLabel(std::string label) { worldLabel_ = std::move(label); }
+    // "WORLD 1-3" for a level whose name (file name, LevelViewer::hudWorldName) is a number like "1-3" and whose title doesn't
+    // already say it; else "".
+    static std::string worldLabelFor(const std::string& levelName, const std::string& title);
+    const std::string& worldLabel() const { return worldLabel_; }
+    // HD style (hd-ui-art): the character row draws the @2x partners of its sprites smoothly when they exist (StyleCatalog::isHdStyle).
+    void setHd(bool on) { hd_ = on; }
+    // The four heroes as the playing style draws them (LevelViewer::characterHead) and the texture cache that holds their images;
+    // empty / null: the shared Resources/Sprite sheets loaded by load().
+    void setHeads(const SpriteSheet (&sheets)[5], TextureCache* tex) { for (int i = 0; i < 5; ++i) styleHeads_[i] = sheets[i]; headTex_ = tex; }
+    void setCards(SpriteSheet s) { cards_ = std::move(s); }  // the improved card sheet (abilities::loadImprovedSheet)
+    int abilities() const { return abilities_; }
+    static constexpr int kCardStart = 0x18, kCardStep = 0x18 + 0x10, kCardLift = 0x18, kCardFade = 0x10;
+    struct CardPos { int bit; const char* anim; int x, y, wait; };
+    // Where each card sits and how long it waits after kCardStart (W x H = the 416 x 240 menu screen).
+    static std::vector<CardPos> cardLayout(int flags, int w, int h);
     // The name as drawn: cleaned for the font (printable ASCII), "WORLD 8-13" style labels in capitals, wrapped to at most kMaxLines
     // lines of kMaxChars characters (an over-long name ends in "..."), each line centred by its own measured width.
     const std::vector<std::string>& lines() const { return lines_; }
     static constexpr int kMaxChars = 46;  // (416 - 2 * 24) / 8
     static constexpr int kMaxLines = 3;
-    static std::vector<std::string> layoutName(const std::string& name);
+    // maxChars: the longest line the screen can show (see charsFor); the default is the 416 px card.
+    static std::vector<std::string> layoutName(const std::string& name, int maxChars = kMaxChars);
+    // How many 8 px characters fit on one title line of a screen `uiW` UI units wide (the card is 416 wide, centred, so a
+    // narrower screen cuts its sides): the narrower of the two minus a margin each side, never below 12 (ours).
+    static int charsFor(int uiW) { return std::max(12, (std::min(416, uiW) - 2 * kTitleMargin) / BitmapFont::kCell); }
+    static constexpr int kTitleMargin = 16;
 
 private:
     std::vector<std::string> lines_;
     SpriteSheet character_;
+    SpriteSheet heads_[5];  // by character::kNames (Mario / Luigi / Toad / Yellow Toad / Peach), small (frame 0), for the character row (the shared sheets)
+    SpriteSheet styleHeads_[5];  // the same, as the playing style draws them (setHeads)
+    std::vector<int> roster_{0, 1, 2, 3};  // the heads on the row, indices into character::kNames (setRoster)
+    TextureCache* headTex_ = nullptr;
+    std::string creator_;
+    int selected_ = 0;
+    int slidePrev_ = -1, slideDir_ = 0, slideT_ = 0;  // the hero sliding out (roster position) / +1 right / -1 left / frames left
+    int pendingStep_ = 0;  // from pointer(): -1 / +1
+    struct HitBox { float x = 0, y = 0, w = 0, h = 0; bool contains(float px, float py) const { return w > 0 && px >= x && py >= y && px < x + w && py < y + h; } };
+    mutable HitBox arrowL_, arrowR_;  // kit units, set by draw()
+    void step(int dir);
+    bool hd_ = false;
+    std::string chosen_;
+    SpriteSheet cards_;  // AbilityFlag.sprite
     BitmapFont fixed_ = BitmapFont::fixedGrid();
     std::string world_;
     int lives_ = 0;
+    bool infinite_ = false;
+    int abilities_ = 0;
+    std::vector<clearcond::Condition> clearConds_;
+    std::string worldLabel_;
     int frame_ = 0;
 };
 
@@ -619,26 +692,57 @@ private:
 //   (W/2 - 40, 128), plays BGM "GameOver" and holds 360 frames (skippable), then goes to the
 //   Title. Confirmed. The remake draws both with Hud::drawBanner (frames 29 / 30), without the
 //   shadow; the black background is inferred (no backdrop draw in either state).
+// 1.0 (ours, docs/modals.md): a click / tap skips like confirm, and after kHintAfter frames a small kit pill under the
+// banner says how to go on (Phosphor icon, the style's accent); the banner art stays the style's own HUD sheet.
+// Single-stage GAME OVER (free play: LEVELS / MY LEVELS / Online / the editor's In game / a stage from the title): opened with an
+// exitLabel, the banner does not time out but offers two kit pills, Continue (the stage again with fresh lives) and the exit
+// named after where the stage started ("Back to My Levels", ...; the same label as Pause and STAGE CLEAR). The original's
+// single-stage state (7.8 GameStateSingleStageGameOver [C], docs/gameflow_parity.md) offers Retry / Rate this stage / Back to
+// the title in that order; Continue is its Retry and the exit its Back (rating is not in 1.0). Pad / keys / mouse / touch.
 class ResultBanner : public MenuScreenBase {
 public:
     enum class Kind { GameOver, TimeUp };
-    enum class Action { None, Done };
+    // MainMenu: the third pill of a run's GAME OVER (Adventure / Stage pack / Challenge; Anthony: "it should say main menu
+    // or continue ... why are we forcing people?"). 7.8 plays challenges as single stages (modes 4 / 5), whose GAME OVER is
+    // this Retry / Back menu [C].
+    enum class Action { None, Done, Continue, Exit, MainMenu };
 
     static constexpr int kTimeUpFrames = 180;   // confirmed (0xB4)
     static constexpr int kGameOverFrames = 360;  // confirmed (0x168)
     static constexpr int kBottomY = 120;         // banner bottom edge (anchor), confirmed
+    static constexpr int kHintAfter = 45;        // ours: the "Continue" pill fades in after 0.75 s
 
-    void open(Kind k);
+    // exitLabel (GAME OVER only): non-empty gives the Continue / exit choice instead of the timed banner; menuLabel
+    // non-empty adds a third pill (Main menu).
+    void open(Kind k, std::string exitLabel = {}, std::string menuLabel = {});
+    void click() { pendingClick_ = true; }  // mouse / tap: the next update skips, as confirm does
+    void pointer(int x, int y, bool click);  // window-UI coordinates (menu-area units + the menu offset)
     Action update(const UiInput& in);
-    void draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud) const;
+    // ownBanner false: the style has no GAME OVER / TIME UP picture of its own, so the words are drawn as a headline in
+    // its own letters (kit::headline) instead of the shared picture.
+    void draw(SDL_Renderer* r, const UiSkin& skin, const Hud& hud, bool ownBanner = true) const;
 
     Kind kind() const { return kind_; }
     int holdFrames() const { return kind_ == Kind::GameOver ? kGameOverFrames : kTimeUpFrames; }
+    bool choices() const { return !exitLabel_.empty(); }
+    bool choicesShown() const { return choices() && frame_ >= kHintAfter; }
+    const std::string& exitLabel() const { return exitLabel_; }
+    const std::string& menuLabel() const { return menuLabel_; }
+    int buttonCount() const { return choices() ? (menuLabel_.empty() ? 2 : 3) : 0; }
+    int focus() const { return focus_; }
 
 private:
     Kind kind_ = Kind::GameOver;
     int frame_ = 0;
     bool done_ = false;
+    bool pendingClick_ = false;
+    std::string exitLabel_, menuLabel_;
+    int focus_ = 0;  // 0 Continue (first, as the original's Retry), 1 the exit, 2 Main menu
+    bool pendingMove_ = false;
+    int ptrX_ = -1, ptrY_ = -1;
+    mutable float px_ = -1, py_ = -1;
+    mutable std::vector<kit::FRect> hit_;
+    mutable kit::FocusRim rim_;
 };
 
 }  // namespace mvr

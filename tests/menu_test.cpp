@@ -2,12 +2,18 @@
 // stage intro and result screens, screen transitions, plus the settings file (no window).
 // Run: build/mvr_menu_tests   (exit code 0 = all passed)
 #define SDL_MAIN_HANDLED  // plain main(): only SDL key codes are used here
+#include "game/states/ProfileHub.h"
 #include <cmath>
 #include <SDL.h>
 #include <cstdio>
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
+#include "game/states/StageClearScreen.h"
+#include "game/levels/StageRecords.h"
 #include "game/ui/SceneTransition.h"
+#include "game/ui/DialogueBox.h"
+#include "engine/platform/Screen.h"
+#include "engine/ui/ButtonGlyph.h"
 
 using namespace mvr;
 
@@ -36,7 +42,8 @@ int main(int, char**) {
         CHECK(t.menu().focus() == TitleScreen::kNewGame && t.zone() == TitleScreen::Zone::Row, "Home starts on the ADVENTURE tile");
         t.update(press(&UiInput::right));
         CHECK(t.menu().focus() == TitleScreen::kStageSelect, "Right skips the disabled CONTINUE");
-        CHECK(t.sound() == MenuSound::Move, "Moving cues MenuTok");
+        // Design pass (coordinator, 2026-12-01): between the mode tiles only the coin the focused tile pops plays (draw()).
+        CHECK(t.sound().empty(), "Moving between tiles plays no MenuTok (the tile's coin plays instead)");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::StageSelect, "LEVELS opens");
         t.update(press(&UiInput::right));
         CHECK(t.menu().focus() == TitleScreen::kStagePack, "Right reaches the Stage Pack tile");
@@ -57,19 +64,28 @@ int main(int, char**) {
         CHECK(t.zone() == TitleScreen::Zone::Top && t.topFocus() == TitleScreen::kTopGallery && t.sound() == MenuSound::Move,
               "Up from the tiles goes to the top bar's first icon");
         for (int i = 0; i < 5; ++i) t.update(press(&UiInput::right));
-        CHECK(t.topFocus() == TitleScreen::kTopHelp, "Right steps along the 8 icons (Help is the 6th)");
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Options, "Help opens Options");
+        CHECK(t.topFocus() == TitleScreen::kTopHelp, "Right steps along the 9 icons (Help is the 6th)");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Help, "Help opens its own Help screen (not Options)");
         t.update(press(&UiInput::right));
+        CHECK(t.topFocus() == TitleScreen::kTopOptions && TitleScreen::topWorks(t.topFocus()), "Options is its own icon, right after Help");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Options, "the gear opens Options");
         t.update(press(&UiInput::right));
-        CHECK(t.topFocus() == TitleScreen::kTopExit, "Exit is the 8th icon");
+        CHECK(t.topFocus() == TitleScreen::kTopFriends && t.update(press(&UiInput::confirm)) == TitleScreen::Action::Friends, "Friends opens its screen");
+        t.update(press(&UiInput::right));
+        CHECK(t.topFocus() == TitleScreen::kTopExit, "Exit is the 9th icon");
         t.update(press(&UiInput::right));
         CHECK(t.topFocus() == TitleScreen::kTopExit, "The icons do not wrap");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Quit, "Exit closes the game");
         for (int i = 0; i < 4; ++i) t.update(press(&UiInput::left));
-        CHECK(t.topFocus() == TitleScreen::kTopMessages && !TitleScreen::topWorks(t.topFocus()), "Messages is an online icon");
-        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::None && !t.sound().empty(),
-              "An online icon does nothing but answer with a tone and a toast");
-        for (int i = 0; i < 4; ++i) t.update(press(&UiInput::left));
+        CHECK(t.topFocus() == TitleScreen::kTopShop && TitleScreen::topWorks(t.topFocus()), "Shop works");
+        CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Shop, "Shop opens its screen");
+        t.update(press(&UiInput::left));
+        CHECK(t.topFocus() == TitleScreen::kTopMessages && t.update(press(&UiInput::confirm)) == TitleScreen::Action::Messages, "Messages opens its screen");
+        t.update(press(&UiInput::left));
+        CHECK(t.topFocus() == TitleScreen::kTopMail && t.update(press(&UiInput::confirm)) == TitleScreen::Action::Mail, "Mail opens the inbox");
+        t.update(press(&UiInput::left));
+        CHECK(t.topFocus() == TitleScreen::kTopMusic && t.update(press(&UiInput::confirm)) == TitleScreen::Action::Music, "Music opens the jukebox");
+        for (int i = 0; i < 2; ++i) t.update(press(&UiInput::left));
         CHECK(t.topFocus() == TitleScreen::kTopProfile, "The profile chip is the first stop");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Profile, "The chip opens the profile");
         t.update(press(&UiInput::down));
@@ -103,6 +119,33 @@ int main(int, char**) {
         CHECK(t.update(kIdle) == TitleScreen::Action::Quit, "Clicking an icon runs it");
         t.wheel(-1);
         CHECK(t.zone() == TitleScreen::Zone::Row, "The wheel steps the tiles");
+        // Keys beat a jittering mouse: Up to the icon row stays put while the mouse rests (1 px), a real move takes the focus back.
+        {
+            TitleScreen k;
+            k.layout(416, 240);
+            k.update(press(&UiInput::any));
+            const kit::FRect e2 = k.modeRect(TitleScreen::kEditor);
+            const int cx = static_cast<int>(e2.cx()), cy = static_cast<int>(e2.cy());
+            k.pointer(cx, cy, false);
+            k.update(kIdle);
+            k.update(press(&UiInput::up));
+            CHECK(k.zone() == TitleScreen::Zone::Top, "Up goes to the icon row while the mouse rests on a tile");
+            k.pointer(cx + 1, cy, false);
+            k.update(kIdle);
+            CHECK(k.zone() == TitleScreen::Zone::Top, "a 1 px mouse jitter does not undo it");
+            k.update(press(&UiInput::right));
+            CHECK(k.zone() == TitleScreen::Zone::Top && k.topFocus() == TitleScreen::kTopMusic, "Right moves along the icons (Gallery -> Music)");
+            k.pointer(cx + 2, cy, false);
+            k.update(kIdle);
+            CHECK(k.zone() == TitleScreen::Zone::Top && k.topFocus() == TitleScreen::kTopMusic, "still on Music after more jitter");
+            k.pointer(cx + 10, cy, false);
+            k.update(kIdle);
+            CHECK(k.zone() == TitleScreen::Zone::Row && k.menu().focus() == TitleScreen::kEditor, "a real mouse move takes the focus back to the hovered tile");
+            k.update(press(&UiInput::up));
+            CHECK(k.zone() == TitleScreen::Zone::Top, "and Up still reaches the icons again");
+            k.update(press(&UiInput::down));
+            CHECK(k.zone() == TitleScreen::Zone::Row, "Down returns to the tiles");
+        }
         t.update(kIdle);
         t.update(press(&UiInput::cancel));
         CHECK(t.pressStart(), "Back on the tiles returns to the press-start page");
@@ -130,9 +173,14 @@ int main(int, char**) {
     }
     {
         PauseMenu p;
+        p.setLevelInfo("Toad Wants to Jump Higher", "neoarc", "Stage pack: Demo  -  Sub-area 1");
+        CHECK(p.levelTitle() == "Toad Wants to Jump Higher" && p.levelBy() == "neoarc" && p.levelWhere().find("Sub-area 1") != std::string::npos,
+              "Pause shows which level this is (title, creator, pack and sub-area)");
         p.open();
         CHECK(p.sound() == MenuSound::Pause, "Opening the pause cues the Pause sound");
         CHECK(p.update(press(&UiInput::cancel)) == PauseMenu::Action::Continue, "Back resumes (Esc in the original)");
+        p.open();
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::Continue, "Default focus is the safe Continue");
         p.open();
         p.update(press(&UiInput::down));
         CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::Restart, "Second item is Restart Stage");
@@ -145,6 +193,18 @@ int main(int, char**) {
         p.open();
         p.update(press(&UiInput::up));
         CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GoToTitle, "Up from Continue wraps to Go to Title");
+        p.setBackLabel("Back to My Levels");
+        CHECK(p.menu().items[PauseMenu::kGoToTitle].label == "Back to My Levels", "the last item names where the stage came from");
+        p.setBackLabel("Go to Title");
+        p.setEditable(true, true);
+        p.open();
+        for (int i = 0; i < 4; ++i) p.update(press(&UiInput::down));
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::EditLevel, "Fifth item is Edit level (Open in Editor)");
+        p.setEditable(false, false);
+        p.open();
+        for (int i = 0; i < 4; ++i) p.update(press(&UiInput::down));
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::Screenshot, "Edit level is skipped when it cannot apply (Screenshot is next)");
+        p.setEditable(true, false);
         p.open();
         int prev = p.dimLevel(), frames = 0;
         bool monotonic = true;
@@ -171,21 +231,27 @@ int main(int, char**) {
         OptionsScreen o;
         o.open();
         CHECK(o.tab() == OptionsScreen::kTabGame && o.zone() == OptionsScreen::Zone::Rows &&
-                  o.focusItem() == OptionsScreen::kSkipIntro,
-              "Options open on the Game tab, first row");
+                  o.focusItem() == OptionsScreen::kLanguage,
+              "Options open on the Game tab, first row: Language");
+        o.update(press(&UiInput::down));
+        CHECK(o.focusItem() == OptionsScreen::kSkipIntro, "Skip stage intro follows Language");
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::down));
-        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is the third Game row");
+        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is the fourth Game row");
         CHECK(o.valueText(OptionsScreen::kCharacter) == "Mario", "Character starts at Mario");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.character == "Luigi",
               "Right: Character = Luigi");
         CHECK(!o.sound().empty(), "a change plays a sound");
         o.update(press(&UiInput::right));
         o.update(press(&UiInput::right));
+        CHECK(o.config.character == "YellowToad", "Right x3 from Mario: Yellow Toad (the 4th character)");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.character == "Peach",
+              "Right x4 from Mario: Peach");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::None && o.config.character == "Peach",
-              "Peach is the last character");
+              "Peach is the last (5th) character");
         o.update(press(&UiInput::left));
-        CHECK(o.config.character == "Toad", "Left: back to Toad");
+        o.update(press(&UiInput::left));
+        CHECK(o.config.character == "Toad", "Left x2: back to Toad (Blue Toad)");
         CHECK(o.changed(OptionsScreen::kCharacter), "a changed row is marked (warn dot)");
         o.resetItem(OptionsScreen::kCharacter);
         CHECK(o.config.character == "Mario" && !o.changed(OptionsScreen::kCharacter), "the row reset arrow restores the default");
@@ -326,21 +392,32 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.uiAccent == 1 && o.config.toJson().find("\"UiAccent\"") != std::string::npos, "UiAccent is saved and loaded");
         }
-        // Down from the last row reaches the footer; Reset tab restores every Video row.
+        o.update(press(&UiInput::down));  // Menu look (Modern / Classic)
+        CHECK(o.focusItem() == OptionsScreen::kMenuLook && !o.config.classicMenus, "Menu look is Modern by default");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.classicMenus, "Right picks Classic");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.classicMenus && o.config.toJson().find("\"MenuLook\": \"Classic\"") != std::string::npos, "MenuLook is saved and loaded");
+        }
+        o.update(press(&UiInput::down));  // UI theme (design pass): one list for the menus and the editor
+        CHECK(o.focusItem() == OptionsScreen::kUiTheme && o.config.uiTheme == 0, "UI theme is Dark by default");
+        // Down from the last row reaches the footer (its second stop is the shared Back); Reset tab restores every Video row.
         o.update(press(&UiInput::down));
-        CHECK(o.zone() == OptionsScreen::Zone::Footer && o.footerFocus() == 1, "Down from the last row focuses Done");
+        CHECK(o.zone() == OptionsScreen::Zone::Footer && o.footerFocus() == 1, "Down from the last row focuses Back (was Done)");
         o.update(press(&UiInput::left));
         CHECK(o.footerFocus() == 0, "Left: Reset tab");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.zoom == GameConfig().zoom &&
-                  o.config.uiAccent == 0 && !o.config.fullscreen && o.config.pixelPerfect && o.config.vsync &&
+                  o.config.uiAccent == 0 && !o.config.classicMenus && !o.config.fullscreen && o.config.pixelPerfect && o.config.vsync &&
                   o.config.volumeBGM == 90,
               "Reset tab restores the Video rows only (Music keeps 90)");
         o.update(press(&UiInput::right));
-        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Back, "Done leaves");
+        CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Back, "Back (was Done) leaves");
     }
     {
         OptionsScreen o;
         o.open();
+        o.update(press(&UiInput::down));   // past Language (the first Game row)
         o.update(press(&UiInput::right));  // Skip stage intro
         CHECK(o.config.skipStageIntro, "Right toggles Skip stage intro");
         o.update(press(&UiInput::down));  // Camera
@@ -365,7 +442,7 @@ int main(int, char**) {
             loaded.fromJson(saved.toJson());
             CHECK(loaded.showHitboxes, "Show hitboxes is saved and loaded");
         }
-        o.update(press(&UiInput::down));  // What's new
+        for (int i = 0; i < 8 && o.focusItem() != OptionsScreen::kWhatsNew; ++i) o.update(press(&UiInput::down));  // past Realtime timer, Dialogue
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::WhatsNew, "What's new opens the changelog (Beta 4)");
         o.update(press(&UiInput::down));
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Tutorial, "Tutorial replays the tutorial (Beta 4)");
@@ -418,13 +495,13 @@ int main(int, char**) {
         c.update(press(&UiInput::confirm));
         CHECK(c.waiting(), "Confirm on an action waits for a key");
         CHECK(c.capture(SDLK_ESCAPE) == ControlsScreen::Action::None && !c.waiting() &&
-                  c.config.keys[GameConfig::kJump] == SDLK_z,
+                  c.config.keys[GameConfig::kJump] == SDLK_x,
               "Esc cancels the wait and keeps the old key");
         c.update(press(&UiInput::confirm));
-        CHECK(c.capture(SDLK_x) == ControlsScreen::Action::Changed && c.config.keys[GameConfig::kJump] == SDLK_x &&
-                  c.config.keys[GameConfig::kRun] == SDLK_z,
+        CHECK(c.capture(SDLK_z) == ControlsScreen::Action::Changed && c.config.keys[GameConfig::kJump] == SDLK_z &&
+                  c.config.keys[GameConfig::kRun] == SDLK_x,
               "Binding Run's key to Jump swaps the two");
-        for (int i = 0; i < 3; ++i) c.update(press(&UiInput::down));  // Reset to defaults
+        for (int i = 0; i < GameConfig::kActionCount - GameConfig::kJump; ++i) c.update(press(&UiInput::down));  // Reset to defaults (past Run, Pause, Item)
         CHECK(c.update(press(&UiInput::confirm)) == ControlsScreen::Action::Changed &&
                   c.config.keys == GameConfig::defaultKeys(),
               "Reset to defaults restores every key");
@@ -439,9 +516,35 @@ int main(int, char**) {
         CHECK(b.keys[GameConfig::kJump] == SDLK_c, "Key bindings are saved by name");
         GameConfig c;
         CHECK(c.fromJson(R"({"VolumeBGM": 400, "ZoomFactor": 0, "InputKeyCode": {"Jump": "NoSuchKey"}})") &&
-                  c.volumeBGM == 100 && c.zoom == 1 && c.keys[GameConfig::kJump] == SDLK_z,
+                  c.volumeBGM == 100 && c.zoom == 1 && c.keys[GameConfig::kJump] == SDLK_x,
               "Out-of-range and unknown values are clamped or ignored");
         CHECK(!c.fromJson("not json"), "Bad JSON is rejected");
+        const GameConfig fresh;
+        CHECK(fresh.keys[GameConfig::kJump] == SDLK_x && fresh.keys[GameConfig::kRun] == SDLK_z && fresh.keys[GameConfig::kPause] == SDLK_ESCAPE,
+              "a fresh config: X jumps, Z runs, Esc pauses (neoarc's readme)");
+        GameConfig old;
+        CHECK(old.fromJson(R"({"InputKeyCode": {"Jump": "Z", "Run": "X", "Pause": "Return"}})") && old.keys[GameConfig::kJump] == SDLK_z && old.keys[GameConfig::kPause] == SDLK_RETURN,
+              "a saved config keeps its own keys");
+        // The key the level code gets (Play and the editor's play-test): the bound jump key becomes the level code's own jump key
+        CHECK(fresh.levelKey(SDLK_x) == SDLK_z && fresh.levelKey(SDLK_z) == SDLK_x && fresh.levelKey(SDLK_ESCAPE) == SDLK_ESCAPE && fresh.levelKey(SDLK_LEFT) == SDLK_LEFT,
+              "level keys: X (jump) reaches the level as its jump key, Z as run, Esc stays");
+        CHECK(old.levelKey(SDLK_z) == SDLK_z && old.levelKey(SDLK_RETURN) == SDLK_ESCAPE && old.levelKey(SDLK_a) == SDLK_a,
+              "level keys: a saved Z jump stays Z, a bound Pause key becomes Esc, an unbound key passes");
+        CHECK(fresh.levelKey(SDLK_RETURN) == -1, "level keys: a level-code key no action uses any more (Enter) is dropped");
+    }
+    {
+        ProfileHub p;
+        p.open();
+        CHECK(p.tab() == ProfileHub::kProfile && p.focusGroup() == ProfileHub::kGroupContent && p.row() == 0, "Profile opens on the Profile tab, first row");
+        p.update(press(&UiInput::nextTab));
+        CHECK(p.tab() == ProfileHub::kStats, "E / R switches to the Stats tab");
+        p.update(press(&UiInput::nextTab));
+        CHECK(p.tab() == ProfileHub::kItems && p.update(press(&UiInput::confirm)) == ProfileHub::Action::OpenShop, "the Items tab has a Shop button");
+        p.update(press(&UiInput::prevTab));
+        p.update(press(&UiInput::prevTab));
+        p.update(press(&UiInput::up));
+        p.update(press(&UiInput::up));
+        CHECK(p.focusGroup() == ProfileHub::kGroupBack && p.update(press(&UiInput::confirm)) == ProfileHub::Action::Back, "Up reaches the shared Back (top-left), Enter goes back");
     }
     {
         CreditsScreen c;
@@ -452,6 +555,25 @@ int main(int, char**) {
         CHECK(c.update(press(&UiInput::cancel)) == CreditsScreen::Action::Back, "Back leaves the credits");
     }
     {
+        {  // the hero (Anthony: only the one being played): Left / Right switch only when the level allows more than one
+            StageIntroCard one;
+            one.setRoster({0});
+            one.open("Test", 3, false, {}, "Mario");
+            UiInput right;
+            right.right = true;
+            one.update(right);
+            CHECK(one.selectedCharacter() == 0 && one.takeCharacterChange().empty(), "intro: one hero allowed: Right changes nothing");
+            StageIntroCard four;
+            four.setRoster({0, 1, 2, 3});
+            four.open("Test", 3, false, {}, "Luigi");
+            CHECK(four.selectedCharacter() == 1, "intro: opens on the hero being played");
+            four.update(right);
+            CHECK(four.selectedCharacter() == 2 && four.takeCharacterChange() == "Toad", "intro: Right switches to the next hero");
+            UiInput left;
+            left.left = true;
+            for (int i = 0; i < 5; ++i) four.update(left);
+            CHECK(four.selectedCharacter() == 0 && four.takeCharacterChange() == "Mario", "intro: Left stops at the first hero");
+        }
         {  // the name block: drawable text, wrapped, never numeric-only junk
             using L = std::vector<std::string>;
             CHECK(StageIntroCard::layoutName("Mushroom Forest") == L{"Mushroom Forest"}, "intro: a short name is one line");
@@ -466,6 +588,112 @@ int main(int, char**) {
             const L tooLong = StageIntroCard::layoutName(std::string(60, 'w') + " " + std::string(60, 'x') + " " + std::string(60, 'y') + " " + std::string(60, 'z'));
             CHECK(tooLong.size() == 3 && tooLong.back().size() <= static_cast<size_t>(StageIntroCard::kMaxChars) && tooLong.back().substr(tooLong.back().size() - 3) == "...",
                   "intro: a name too long even wrapped ends in ...");
+            {  // a 60-character title never draws wider than the screen: 416 px card, a 400 px top screen, a narrow 320 px UI
+                const std::string sixty = "1-1 Blast From The Past (Mario Multiverse Edition) by A";
+                for (int uiW : {416, 400, 320, 480}) {
+                    const int maxChars = StageIntroCard::charsFor(uiW);
+                    const L lines = StageIntroCard::layoutName(sixty, maxChars);
+                    bool ok = !lines.empty() && lines.size() <= static_cast<size_t>(StageIntroCard::kMaxLines);
+                    for (const std::string& line : lines) ok = ok && static_cast<int>(line.size()) * BitmapFont::kCell <= std::min(416, uiW) - 2 * StageIntroCard::kTitleMargin;
+                    CHECK(ok, ("intro: a 60-character title fits inside the screen width at uiW " + std::to_string(uiW)).c_str());
+                }
+            }
+            {  // kit::fitTitle: never wider than maxW, at most maxLines lines, in the pixel font (6 px a character with no skin)
+                kit::forcePixelText(true);
+                const std::string t60 = "1-1 Blast From The Past (Mario Multiverse Edition) by A";
+                for (float maxW : {400.0f, 300.0f, 120.0f, 40.0f}) {
+                    const kit::TitleFit f = kit::fitTitle(t60, maxW, 12.0f, kit::Weight::Bold, 2);
+                    bool ok = !f.lines.empty() && f.lines.size() <= 2;
+                    for (const std::string& line : f.lines) ok = ok && kit::textW(line, f.size, kit::Weight::Bold) <= maxW;
+                    CHECK(ok, ("kit::fitTitle: every line within maxW " + std::to_string(static_cast<int>(maxW))).c_str());
+                }
+                CHECK(kit::fitTitle("Short", 300, 12.0f).lines == std::vector<std::string>{"Short"}, "kit::fitTitle: a short title stays one line");
+                // D14 dialogue box: long text is split into pages; "\n" starts a new line; each page reports its text
+                const std::string longText = "Hello Mario! The princess is in another castle.\nPress Up at the door to go in. Watch out for the Goombas on the bridge, they come in threes.";
+                const DialogueLayout p0 = layoutDialogue(longText, 120, 2, 0, 6);
+                const DialogueLayout pLast = layoutDialogue(longText, 120, 2, p0.pages - 1, 6);
+                CHECK(p0.pages >= 2 && p0.pageChars == static_cast<int>(p0.pageText.size()) && p0.pageText.rfind("Hello Mario!", 0) == 0 &&
+                          pLast.pageChars > 0 && layoutDialogue("Hi", 120, 2, 0, 6).pages == 1,
+                      "dialogue: long text pages (2 lines a page here), short text one page");
+                {  // Demo 2.1's text tokens (FUN_00556590): filled; unknown ones stay as typed
+                    DialogueTokens tk;
+                    tk.name = "Peach";
+                    tk.userName = "Anton";
+                    tk.spriteCount = 7;
+                    CHECK(fillDialogueTokens("Hey {Name}! {UserName} {USERNAME} {FPS} {FPS.1} {SpriteCount} {Coin} {", tk) ==
+                              "Hey Peach! Anton ANTON 60 60.0 7 {Coin} {",
+                          "dialogue: {Name} {UserName} {USERNAME} {FPS} {SpriteCount} filled, unknown tokens kept");
+                    // Anthony's Toad (ship 62): the '$' at the end is the original's coin icon, never a raw '$'
+                    const std::string toad = fillDialogueTokens(
+                        "Toads will be around explaining certain things about this game. Enjoy! $", tk);
+                    CHECK(toad == "Toads will be around explaining certain things about this game. Enjoy! " + glyph::utf8(glyph::kCoin) &&
+                              toad.find('$') == std::string::npos,
+                          "dialogue: '$' is the coin icon (Demo 2.1 text renderer: Font glyph 3), not a printed '$'");
+                    CHECK(glyph::at(toad, toad.size() - 3) == glyph::kCoin && glyph::isGlyph(glyph::kCoin),
+                          "dialogue: the coin travels as an inline glyph the kit and pixel fonts draw");
+                    CHECK(fillDialogueTokens("#@^ stay", tk) == "#@^ stay", "dialogue: '#', '@', '^' print as typed (no code in the original)");
+                }
+                // NPC TextRendering: WordWrap off keeps each "\n" paragraph on one line (2 lines -> 1 page); a smaller TextFont
+                // (Tiny) fits more per line than ThemeFont.
+                CHECK(layoutDialogue(longText, 120, 2, 0, 6, false).pages == 1 && layoutDialogue(longText, 120, 1, 0, 6, true).pages > 2,
+                      "dialogue: WordWrap off breaks only at the text's own new lines");
+                CHECK(layoutDialogue(longText, 120, 2, 0, 6 * 0.75f).pages <= layoutDialogue(longText, 120, 2, 0, 6 * 1.25f).pages,
+                      "dialogue: Tiny text needs no more pages than ThemeFont text");
+                {  // Options > UI size (saved UiScale: 0 Normal, 1 Large, 2 Small) reaches the kit menus: Small < Normal < Large
+                    const int before = kit::uiSize();
+                    float px[3] = {};
+                    const int order[3] = {ScreenLayout::Small, ScreenLayout::Normal, ScreenLayout::Large};
+                    for (int h : {720, 1080, 1440}) {
+                        for (int i = 0; i < 3; ++i) { kit::setUiSize(order[i]); px[i] = kit::scaleFor(h); }
+                        CHECK(px[0] < px[1] && px[1] < px[2], "UI size: Small < Normal < Large px per unit (720p / 1080p / 1440p)");
+                    }
+                    kit::setUiSize(ScreenLayout::Small);
+                    CHECK(std::fabs(kit::scaleFor(1080) - 3.0f) < 0.01f, "UI size: Small at 1080p is 3 px per unit (360-unit canvas)");
+                    kit::setUiSize(ScreenLayout::Large);
+                    CHECK(std::fabs(kit::scaleFor(1080) - 4.5f) < 0.01f, "UI size: Large at 1080p keeps the old 240-unit canvas");
+                    kit::setUiSize(ScreenLayout::Small);
+                    CHECK(kit::scaleFor(240) == 1.0f && std::fabs(kit::scaleFor(400) - 400.0f / 240.0f) < 0.001f,
+                          "UI size: the 3DS / small windows keep the 240-unit canvas");
+                    // The world-scale UI (HUD, pixel menus) follows the same order.
+                    for (int h : {720, 1080, 1440}) {
+                        int u[3] = {};
+                        for (int i = 0; i < 3; ++i) {
+                            ScreenLayout sl;
+                            sl.uiSize = order[i];
+                            sl.update(h * 16 / 9, h);
+                            u[i] = static_cast<int>(sl.uiScale);
+                        }
+                        CHECK(u[0] <= u[1] && u[1] <= u[2] && u[0] < u[2], "UI size: HUD scale Small <= Normal <= Large (720p / 1080p / 1440p)");
+                    }
+                    GameConfig c;
+                    CHECK(c.uiSize == ScreenLayout::Normal, "UI size: the default is Normal");
+                    kit::setUiSize(before);
+                }
+                kit::forcePixelText(false);
+            }
+            {  // STAGE CLEAR: records (first clear is new; slower / lower is not; faster is) and the card's flow
+                StageRecords rs;
+                const StageRecords::Result r1 = rs.add("1-1.sfmb_map", 384980, 57970);
+                const StageRecords::Result r2 = rs.add("1-1.sfmb_map", 400000, 50000);
+                const StageRecords::Result r3 = rs.add("1-1.sfmb_map", 300000, 60000);
+                CHECK(r1.newTime && r1.newScore && !r2.newTime && !r2.newScore && r2.best.timeMs == 384980 && r3.newTime && r3.newScore &&
+                          r3.best.score == 60000 && formatClearTime(384980) == "06:24.98" && formatClearTime(3723450) == "1:02:03.45",
+                      "stage records: best time / best score, NEW only on a record; times read mm:ss.cc");
+                StageClearScreen sc;
+                sc.open("1-1 Blast From The Past (Mario Multiverse Edition)", 384980, 57970, r1, "Back to title", true);
+                UiInput conf, right, back;
+                conf.confirm = true;
+                right.right = true;
+                back.cancel = true;
+                CHECK(!sc.allShown() && sc.update(conf) == StageClearScreen::Action::None && sc.allShown(),
+                      "STAGE CLEAR: confirm before the rows are in shows them all (no button yet)");
+                CHECK(sc.buttonCount() == 3 && sc.focus() == 0, "STAGE CLEAR: Back to title, Retry, Edit level; Back to title first");
+                sc.update(right);
+                CHECK(sc.update(conf) == StageClearScreen::Action::Retry, "STAGE CLEAR: Retry");
+                sc.update(right);
+                CHECK(sc.update(conf) == StageClearScreen::Action::Edit, "STAGE CLEAR: Edit level");
+                CHECK(sc.update(back) == StageClearScreen::Action::Back, "STAGE CLEAR: Back leaves at any time");
+            }
             const L word = StageIntroCard::layoutName(std::string(120, 'A'));
             CHECK(word.size() == 3 && word[0].size() == StageIntroCard::kMaxChars, "intro: a word longer than a line is split");
             CHECK(StageIntroCard::layoutName("Bad\x1B[31m\x07Name\x01\x02 with\ttabs") == L{"BadName with tabs"}, "intro: escape sequences and control codes dropped, tabs become spaces");
@@ -494,6 +722,47 @@ int main(int, char**) {
         b.open(ResultBanner::Kind::GameOver);
         b.update(kIdle);
         CHECK(b.update(press(&UiInput::confirm)) == ResultBanner::Action::Done, "Confirm skips the banner");
+        b.open(ResultBanner::Kind::TimeUp);
+        b.click();
+        CHECK(b.update(kIdle) == ResultBanner::Action::Done, "A click / tap skips the banner too");
+        b.open(ResultBanner::Kind::TimeUp);
+        CHECK(b.update(kIdle) == ResultBanner::Action::None, "open() forgets a click from before");
+        // Single-stage GAME OVER (free play): no time-out, Continue first, the exit names the place.
+        b.open(ResultBanner::Kind::GameOver, "Back to My Levels");
+        CHECK(b.choices() && b.exitLabel() == "Back to My Levels", "Free-play GAME OVER offers a named exit");
+        frames = 0;
+        while (b.update(kIdle) == ResultBanner::Action::None && frames < 1000) ++frames;
+        CHECK(frames == 1000, "Free-play GAME OVER waits for a choice");
+        CHECK(b.choicesShown() && b.focus() == 0, "Continue is focused first");
+        CHECK(b.update(press(&UiInput::confirm)) == ResultBanner::Action::Continue, "Confirm on Continue continues");
+        b.open(ResultBanner::Kind::GameOver, "Back to editor");
+        CHECK(b.update(press(&UiInput::confirm)) == ResultBanner::Action::None && b.choicesShown(), "Confirm first shows the choice");
+        b.update(press(&UiInput::right));
+        CHECK(b.focus() == 1 && b.update(press(&UiInput::confirm)) == ResultBanner::Action::Exit, "Right then confirm exits");
+        b.open(ResultBanner::Kind::GameOver, "Back to Levels");
+        b.update(press(&UiInput::confirm));
+        CHECK(b.update(press(&UiInput::cancel)) == ResultBanner::Action::Exit, "Back exits");
+        b.open(ResultBanner::Kind::TimeUp, "Back to Levels");
+        CHECK(!b.choices(), "TIME UP never has the choice");
+        // A run's GAME OVER (Challenge / Adventure / Stage pack): Continue, Back to its list, Main menu (Anthony: "why are we
+        // forcing people?"); 7.8 plays challenges as single stages, whose GAME OVER is this menu.
+        b.open(ResultBanner::Kind::GameOver, "Back to Challenge", "Main menu");
+        CHECK(b.choices() && b.buttonCount() == 3 && b.menuLabel() == "Main menu", "Challenge GAME OVER: three choices");
+        b.update(press(&UiInput::confirm));
+        CHECK(b.focus() == 0 && b.update(press(&UiInput::confirm)) == ResultBanner::Action::Continue, "Challenge GAME OVER: Continue first");
+        b.open(ResultBanner::Kind::GameOver, "Back to Challenge", "Main menu");
+        b.update(press(&UiInput::confirm));
+        b.update(press(&UiInput::right));
+        b.update(press(&UiInput::right));
+        CHECK(b.focus() == 2 && b.update(press(&UiInput::confirm)) == ResultBanner::Action::MainMenu, "Challenge GAME OVER: Main menu");
+        b.open(ResultBanner::Kind::GameOver, "Back to World map", "Main menu");
+        b.update(press(&UiInput::confirm));
+        b.update(press(&UiInput::left));
+        CHECK(b.focus() == 2, "GAME OVER: Left from Continue wraps to the last pill");
+        b.update(press(&UiInput::left));
+        CHECK(b.update(press(&UiInput::confirm)) == ResultBanner::Action::Exit, "Adventure GAME OVER: Back to World map");
+        b.open(ResultBanner::Kind::GameOver, "Back to Levels");
+        CHECK(b.buttonCount() == 2 && b.menuLabel().empty(), "Free-play GAME OVER: two choices (its exit names the place)");
     }
     {
         // Title animation (ours): the logo lands and rests within 1 px; disabled stubs get no tile; the five tiles sit in one

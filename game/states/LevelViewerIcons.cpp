@@ -70,6 +70,11 @@ bool LevelViewer::computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
         src = {f.x, f.y, f.w, f.h};
         return true;
     };
+    if (type == 3061) {  // Angry Sun (AngrySun.h): Enemy.sprite frame 196 of the 2019 / v7.8 sheets [doc]
+        const SpriteSheet* sheet = nullptr;
+        SDL_Texture* t = nullptr;
+        return sheetWithFrame("Enemy", 196, sheet, t) && frameOf(sheet, t, 196);
+    }
     if (type >= 3000 && type < 4000) {
         Enemy::Kind kind;
         if (!enemyKind(type, kind)) return false;
@@ -91,6 +96,12 @@ bool LevelViewer::computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
         const int fi = type == 2800 ? costume::kMysteryItemFrame : it.frame(0);
         const SpriteSheet* sheet = objectSheet("Item");
         return sheet && frameOf(sheet, themedTexture("Item", sheet), fi);
+    }
+    if (type == 9500) {  // Pumpkin Head helmet: Helmet.sprite frame 8 (HelmetPumpkin::vfunction238 @005b2120 [C]); most
+        // styles' Helmet sheets stop at frame 7, so the shared sheet's frame is used (sheetWithFrame)
+        const SpriteSheet* sheet = nullptr;
+        SDL_Texture* t = nullptr;
+        return sheetWithFrame("Helmet", 8, sheet, t) && frameOf(sheet, t, 8);
     }
     const char* group = type >= 6000 && type < 7000 ? "EventObject" : type >= 8000 && type < 9000 ? "Vehicle"
                       : type >= 9000 && type < 10000 ? "Helmet" : nullptr;

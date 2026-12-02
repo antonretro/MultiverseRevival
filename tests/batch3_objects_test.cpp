@@ -3,16 +3,19 @@
 // Run: build/mvr_batch3_tests [game data folder ...]   (exit code 0 = all passed; the folders add the in-game checks)
 #include <SDL.h>
 #include <SDL_image.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
+#include "engine/platform/Screen.h"
 #include "game/physics/TileCollision.h"
 #include "game/objects/Bobomb.h"
 #include "game/objects/CustomEnemy.h"
 #include "game/objects/Bosses.h"
+#include "game/objects/AngrySun.h"
 #include "game/objects/Bowser.h"
 #include "game/objects/Cannon.h"
 #include "game/objects/ConveyorBelt.h"
@@ -33,6 +36,7 @@
 #include "game/objects/Skewer.h"
 #include "game/objects/StageTiles.h"
 #include "game/objects/StarDust.h"
+#include "game/objects/Effects.h"
 #include "game/objects/PixelArt.h"
 #include "game/objects/Vehicles.h"
 #include "game/objects/Wiggler.h"
@@ -81,8 +85,17 @@ static void generator() {
     EnemyGenerator rg(496, 64, r);
     rg.place(100, 0, 516, 240, 3000, 5, 7);
     CHECK(nearf(rg.x(), 228) && nearf(rg.spawnX(), 548), "Generator: Range 1 rides at camera + 128; position 2 spawns 32 px past the right edge");
+    CHECK(!rg.finished(), "Generator: Range 1 still running inside the stage");
     rg.place(2900, 0, 3316, 240, 3000, 5, 7);
     CHECK(nearf(rg.x(), 3000), "Generator: Range 1 stops at the stage width");
+    bool more = false;
+    for (int i = 0; i < 100; ++i) more = more || rg.tick(0, 0);
+    CHECK(rg.finished() && !more, "Generator: Range 1 at the stage end removes itself (message 0x76) and makes nothing more");
+    // The full GenerateType table (DAT_008773e0, 27 entries [C]): the values the shipped levels use most.
+    auto idOf = [](int gt) { EnemyGenerator::Params pp; pp.generateType = gt; return EnemyGenerator(0, 0, pp).spawnId(); };
+    CHECK(idOf(9) == 2023 && idOf(10) == 3001 && idOf(19) == 3011 && idOf(20) == 3012 && idOf(25) == 3025 && idOf(26) == 6020,
+          "Generator: GenerateType 9 coin 2023, 10 Goomba, 19 / 20 Cheep Cheeps, 25 Dry Bone, 26 P-Switch");
+    CHECK(idOf(13) == 0 && idOf(27) == 0, "Generator: entry 13 (not an id) and past the table make nothing");
     r.position = 1;
     EnemyGenerator top(0, 0, r);
     top.place(100, 16, 516, 240, 3000, 10, 0);
@@ -162,6 +175,32 @@ static void expandedBatch3() {
     for (int i = 0; i < 60 && !slammed; ++i) slammed = bluePow.tick(0.3f, 200.0f);
     CHECK(slammed && bluePow.isSpent(), "PowBlock: landing from throw triggers quake and spends Blue POW");
     CHECK(redPow.triggerQuake() && redPow.hitsLeft() == 2 && !redPow.isSpent(), "PowBlock: Red POW survives 1st hit with 2 left");
+    {
+        // Tiles: a floor at row 10 (top y 160), stage floor far below at 400 (PowBlock.h: v7.8 vfunction101 / 131).
+        const PowBlock::SolidFn floor10 = [](int, int ty) { return ty == 10; };
+        PowBlock placed(100, 150, PowBlock::Color::Blue);
+        bool q = false;
+        for (int i = 0; i < 60; ++i) q = placed.tick(0.3f, 400.0f, floor10) || q;
+        CHECK(nearf(placed.y(), 160.0f) && !q && !placed.isSpent(), "PowBlock: a placed POW lands on the tile floor, not the stage bottom, and does not slam");
+        PowBlock kicked(100, 160, PowBlock::Color::Blue);
+        kicked.throwBlock(3.3f, -2.0f);
+        q = false;
+        for (int i = 0; i < 60 && !q; ++i) q = kicked.tick(0.3f, 400.0f, floor10);
+        CHECK(q && nearf(kicked.y(), 160.0f) && kicked.isSpent(), "PowBlock: a kicked POW slams where it lands on tiles");
+        PowBlock put(100, 160, PowBlock::Color::Red);
+        put.throwBlock(0.0f, 0.0f, false);
+        q = false;
+        for (int i = 0; i < 60; ++i) q = put.tick(0.3f, 400.0f, floor10) || q;
+        CHECK(!q && put.hitsLeft() == 3 && nearf(put.y(), 160.0f), "PowBlock: a put-down POW stays where it is and does not slam");
+        PowBlock up(100, 160, PowBlock::Color::Blue);
+        up.throwBlock(1.0f, -8.0f, false);
+        float top = 160;
+        for (int i = 0; i < 200; ++i) {
+            up.tick(0.3f, 400.0f, floor10);
+            top = std::min(top, up.y());
+        }
+        CHECK(top < 160.0f && nearf(up.y(), 160.0f) && !up.isAirborne() && !up.isSpent(), "PowBlock: a throw up rises, bounces down to rest on the floor, no slam");
+    }
 
     // 6041 Light Block
     LightBlock lb(100, 100, 96.0f);
@@ -227,72 +266,152 @@ static void expandedBatch3() {
     int soundTicks = 0;
     for (int i = 0; i < 30; ++i) if (npc.tickTalk()) soundTicks++;
     CHECK(npc.isTextComplete() && soundTicks == 12, "NPC: typewriter reveals all 12 chars with sound");
+    npc.finishTalk();
+    CHECK(!npc.checkTrigger(150, 200, 12, 16, false), "NPC: closing the box while Mario still stands there does not reopen it");
+    npc.checkTrigger(400, 200, 12, 16, false);  // Mario walks away...
+    CHECK(npc.checkTrigger(150, 200, 12, 16, false), "...and talks again when he comes back");
+    {  // Press to talk (Options > Game > Dialogue): a touch NPC waits for a fresh press; the author's Up NPC stays Up
+        NonPlayerCharacter p(150, 200, 0, NonPlayerCharacter::Trigger::Touch, "HI");
+        CHECK(!p.checkTrigger(150, 200, 12, 16, false, true) && p.inRange() && p.waitsForPress(true),
+              "Press to talk: touching a touch NPC only shows the prompt");
+        CHECK(p.checkTrigger(150, 200, 12, 16, true, true) && p.isTalking(), "Press to talk: Up (or a tap) talks");
+        p.finishTalk();
+        CHECK(!p.checkTrigger(150, 200, 12, 16, true, true), "Press to talk: holding Up does not reopen it");
+        CHECK(p.checkTrigger(150, 200, 12, 16, false, true) == false && p.checkTrigger(150, 200, 12, 16, true, true),
+              "Press to talk: a new press talks again");
+        NonPlayerCharacter up(150, 200, 0, NonPlayerCharacter::Trigger::UpButton, "HI");
+        CHECK(!up.checkTrigger(150, 200, 12, 16, false, false) && up.waitsForPress(false),
+              "Automatic: an Up NPC still waits for Up, as its author set");
+        CHECK(!NonPlayerCharacter(0, 0).waitsForPress(false), "Automatic: a touch NPC shows no prompt");
+        // Signs (Anthony: "when I walk into signs I also get a spiel"): a Sign Board waits for the press too
+        NonPlayerCharacter sign(150, 200, NonPlayerCharacter::kNpcSignBoard, NonPlayerCharacter::Trigger::Touch, "READ ME");
+        CHECK(!sign.checkTrigger(150, 200, 12, 16, false, true) && sign.inRange() && sign.waitsForPress(true),
+              "Press to talk: walking into a sign only shows the prompt");
+        CHECK(sign.checkTrigger(150, 200, 12, 16, true, true) && sign.isTalking(), "Press to talk: Up (or a tap) reads the sign");
+        NonPlayerCharacter autoSign(150, 200, NonPlayerCharacter::kNpcSignBoard, NonPlayerCharacter::Trigger::Touch, "READ ME");
+        CHECK(autoSign.checkTrigger(150, 200, 12, 16, false, false), "Automatic: walking into a sign reads it, as the original");
+    }
+    {  // Speech Points: press to talk waits for the press; a PauseGame point (the level's cutscene) stays automatic
+        SpeechPoint hint(100, 160, 1, 1, "Hi", 0, true, false, 2, false);
+        CHECK(!hint.tick(true, true, false) && hint.waitingForPress(), "Press to talk: a Speech Point waits for the press");
+        CHECK(hint.tick(true, true, true) && hint.active() && !hint.waitingForPress(), "Press to talk: the press starts it");
+        SpeechPoint scene(100, 160, 1, 1, "Hi", 0, true, false, 2, true);
+        CHECK(scene.cutscene() && scene.tick(true, true, false), "Press to talk: a PauseGame Speech Point still starts on touch");
+        SpeechPoint orig(100, 160, 1, 1, "Hi", 0, true, false, 2, false);
+        CHECK(orig.tick(true), "Automatic: a Speech Point starts on touch, as the original");
+    }
+    CHECK(npc.facesPlayer() && NonPlayerCharacter(0, 0, 1).facesPlayer(), "NPC: characters (neoarc, Toad) turn to face Mario");
+    CHECK(!NonPlayerCharacter(0, 0, NonPlayerCharacter::kNpcSignBoard).facesPlayer(), "NPC: a Sign Board never flips with Mario");
+    CHECK(!NonPlayerCharacter(0, 0, 0, NonPlayerCharacter::Trigger::Touch, "", 0, true).facesPlayer(),
+          "NPC: the picture NPC (6052) never flips with Mario");
 
     // 8001 / 8005 / 8006 / 8007 Yoshi, 8004 Shoe, 8003 Clown Car, 9001/9002 Helmets
-    YoshiVehicle redYoshi(100, 200, YoshiVehicle::Color::Red);
-    YoshiVehicle blueYoshi(100, 200, YoshiVehicle::Color::Blue);
-    blueYoshi.setMouthItem(3002);
-    CHECK(redYoshi.spitsTripleFire() && blueYoshi.canFly(), "Yoshi: Red spits triple fire, Blue flies with shell in mouth");
-    // Yoshi mount / dismount (Mario lands from above; mount trigger is a guess, see Vehicles.h)
+    // Yoshi (Demo 2.1 rules, Vehicles.h). Mount: falling, feet in the upper half of his 16 x 16 box, x inside it [C].
     YoshiVehicle gy(100, 200);
-    CHECK(gy.canMount(100, 185, 2.0f) && !gy.canMount(100, 185, -1.0f) && !gy.canMount(100, 150, 2.0f) && !gy.canMount(140, 185, 2.0f),
-          "Yoshi: mounts only when Mario falls onto his back");
+    CHECK(gy.canMount(100, 190, 2.0f) && !gy.canMount(100, 190, -1.0f) && !gy.canMount(100, 196, 2.0f) && !gy.canMount(100, 182, 2.0f) &&
+              !gy.canMount(109, 190, 2.0f),
+          "Yoshi: mounts when Mario falls with his feet in the upper half of the box (FUN_00563290)");
+    {
+        YoshiVehicle baby(100, 200);
+        baby.setBaby(true);
+        CHECK(baby.baby() && !baby.canMount(100, 190, 2.0f), "Baby Yoshi (IsBaby): cannot be ridden (Yoshi::vfunction194)");
+    }
     gy.mount();
     gy.syncRider(120, 190, -1);
-    CHECK(gy.mounted() && nearf(gy.x(), 120) && nearf(gy.y(), 190) && gy.facing() == -1, "Yoshi: mounted Yoshi follows Mario's feet");
+    CHECK(gy.mounted() && nearf(gy.x(), 119) && nearf(gy.y(), 190) && gy.facing() == -1, "Yoshi: rider sits 1 px toward his back (FUN_00506a40)");
+    CHECK(nearf(gy.riderLift(false), 13.0f) && nearf(gy.riderLift(true), 8.0f), "Yoshi: rider drawn 13 px up, 8 crouching");
+    CHECK(nearf(YoshiVehicle::kRideHeight, 28.0f) && nearf(YoshiVehicle::kRideCrouch, 24.0f) && nearf(YoshiVehicle::kRideWidth, 12.0f),
+          "Yoshi: Yoshi + rider body is 12 x 28, 24 crouched (FUN_0050bbd0)");
     gy.dismount();
-    CHECK(!gy.mounted() && !gy.canMount(120, 175, 2.0f), "Yoshi: dismount frees him and blocks an instant re-mount");
+    CHECK(!gy.mounted() && !gy.canMount(gy.x(), gy.y() - 12, 2.0f), "Yoshi: Up + Jump frees him; no instant re-mount");
     for (int i = 0; i < 31; ++i) gy.tick(0.0f, 1000.0f);
-    CHECK(gy.canMount(gy.x(), gy.y() - 15, 2.0f), "Yoshi: can be mounted again after the cooldown");
-    // Hurt while mounted: knocked with the confirmed msg 0x37 numbers, then runs off and is gone
+    CHECK(gy.canMount(gy.x(), gy.y() - 12, 2.0f), "Yoshi: can be ridden again");
+    // Hit while riding: Yoshi runs off (state 4, at least 1 px a tick) and stays catchable (FUN_00506c70)
     YoshiVehicle hy(100, 200);
     hy.mount();
-    hy.scareAway(true);
-    CHECK(!hy.mounted() && hy.runaway() && nearf(hy.vx(), -3.0f) && nearf(hy.vy(), -2.0f), "Yoshi: scared away with x-speed 3, y-speed -2 (confirmed Knocked numbers)");
-    CHECK(!hy.canMount(hy.x(), hy.y() - 15, 2.0f), "Yoshi: a scared Yoshi cannot be mounted");
-    for (int i = 0; i < 200; ++i) hy.tick(0.0f, 1000.0f);
-    CHECK(hy.gone(), "Yoshi: scared Yoshi is gone after running away");
+    hy.syncRider(100, 200, -1);
+    hy.hurtRunOff();
+    for (int i = 0; i < 40; ++i) hy.tick(0.0f, 200.0f);
+    CHECK(!hy.mounted() && hy.runaway() && nearf(hy.vx(), -1.0f) && hy.x() < 70.0f && !hy.gone(), "Yoshi: a hit sends him running off, not gone");
+    CHECK(hy.canMount(hy.x(), hy.y() - 12, 2.0f), "Yoshi: a running Yoshi can be caught and ridden again");
+    YoshiVehicle ky(100, 200);
+    ky.knock(true);
+    CHECK(nearf(ky.vx(), -3.0f) && nearf(ky.vy(), -2.0f), "Yoshi: knocked with x-speed 3, y-speed -2 (msg 0x37)");
     // Ground: lands on a solid tile row
     YoshiVehicle fy(40, 100);
     for (int i = 0; i < 200; ++i) fy.tick(0.15f, 1000.0f, [](int, int ty) { return ty >= 13; });
     CHECK(nearf(fy.y(), 208.0f), "Yoshi: falls onto solid ground");
-    // Tongue: +4 per tick out, -4 per tick back, max 48
+    // Tongue (FUN_004532f0): +4 a tick for 8 ticks (32), holds to 12, -4 from 13, gone at 21
     YoshiVehicle ty(100, 200);
+    CHECK(ty.startTongue() && !ty.startTongue(), "Yoshi tongue: one at a time");
+    CHECK(nearf(ty.tongueTipX(), 119.0f) && nearf(ty.tongueTipY(), 190.0f), "Yoshi tongue: starts at x + 19, y - 10");
+    ty.tick(0.0f, 1000.0f);
+    CHECK(ty.tongueOut() && nearf(ty.tongueLength(), 4.0f), "Yoshi tongue: +4 per tick");
+    for (int i = 0; i < 12; ++i) ty.tick(0.0f, 1000.0f);
+    CHECK(nearf(ty.tongueLength(), 32.0f), "Yoshi tongue: 32 px at most, held to tick 12");
+    ty.tick(0.0f, 1000.0f);
+    CHECK(nearf(ty.tongueLength(), 28.0f), "Yoshi tongue: -4 per tick from tick 13");
+    for (int i = 0; i < 8; ++i) ty.tick(0.0f, 1000.0f);
+    CHECK(!ty.tongueOut() && nearf(ty.tongueLength(), 0.0f), "Yoshi tongue: gone at tick 21");
+    // A Koopa stays in the mouth (362 ticks); a Goomba is swallowed at once (20-tick cooldown)
     ty.startTongue();
     ty.tick(0.0f, 1000.0f);
-    CHECK(ty.tongueOut() && nearf(ty.tongueLength(), 4.0f), "Yoshi tongue: extends +4 per tick (confirmed)");
-    for (int i = 0; i < 11; ++i) ty.tick(0.0f, 1000.0f);
-    CHECK(nearf(ty.tongueLength(), 48.0f) && !ty.tongueExtending(), "Yoshi tongue: stops at 48 and turns back");
-    ty.tick(0.0f, 1000.0f);
-    CHECK(nearf(ty.tongueLength(), 44.0f), "Yoshi tongue: retracts -4 per tick (confirmed)");
-    for (int i = 0; i < 11; ++i) ty.tick(0.0f, 1000.0f);
-    CHECK(!ty.tongueOut() && nearf(ty.tongueLength(), 0.0f), "Yoshi tongue: fully back in");
-    ty.startTongue();
-    ty.tick(0.0f, 1000.0f); ty.tick(0.0f, 1000.0f);
-    ty.eat(3002);
-    ty.tick(0.0f, 1000.0f);
-    CHECK(ty.hasMouthItem() && !ty.tongueExtending() && nearf(ty.tongueLength(), 4.0f), "Yoshi tongue: eating something pulls it back with the food in the mouth");
-    for (int i = 0; i < 5; ++i) ty.tick(0.0f, 1000.0f);
-    ty.startTongue();
-    CHECK(!ty.tongueOut(), "Yoshi tongue: no new tongue while the mouth is full");
-    CHECK(ty.spit() == 3002 && !ty.hasMouthItem(), "Yoshi: spit empties the mouth");
-    // Colour abilities
-    YoshiVehicle yy(100, 200, YoshiVehicle::Color::Yellow);
-    YoshiVehicle gn(100, 200, YoshiVehicle::Color::Green);
-    yy.mount(); gn.mount();
-    yy.startPound(); gn.startPound();
-    CHECK(yy.pounding() && !gn.pounding() && !yy.landQuake(false) && yy.landQuake(true) && !yy.pounding(),
-          "Yoshi Yellow: ground-pound quake on landing, Green has none");
-    YoshiVehicle by(100, 200, YoshiVehicle::Color::Blue);
-    CHECK(!by.flightTick(true, false), "Yoshi Blue: no flight without a shell");
-    by.eat(3002);
-    CHECK(by.flightTick(true, false) && !by.flightTick(false, false) && !by.flightTick(true, true), "Yoshi Blue: flies in the air with a shell while Jump is held");
-    int lifts = 0;
-    for (int i = 0; i < 400; ++i) lifts += by.flightTick(true, false);
-    CHECK(lifts == YoshiVehicle::kFlightMax, "Yoshi Blue: flight time is limited");
-    YoshiVehicle ry(100, 200, YoshiVehicle::Color::Red);
-    YoshiVehicle gy2(100, 200, YoshiVehicle::Color::Green);
-    CHECK(ry.spitsTripleFire() && !gy2.spitsTripleFire() && !ry.canFly(), "Yoshi Red: triple fire only for Red");
+    ty.catchWithTongue(3002, 1, true);
+    for (int i = 0; i < 25; ++i) ty.tick(0.0f, 1000.0f);
+    CHECK(ty.hasMouthItem() && ty.mouthItem() == 3002 && ty.mouthKind() == 1 && ty.mouthTimer() > 300, "Yoshi: a caught Koopa stays in the mouth");
+    CHECK(!ty.startTongue(), "Yoshi tongue: no tongue with a full mouth (Run spits)");
+    CHECK(ty.spit() == 3002 && !ty.hasMouthItem() && ty.attackPose(), "Yoshi: spit empties the mouth");
+    YoshiVehicle sy(100, 200);
+    sy.startTongue();
+    sy.tick(0.0f, 1000.0f);
+    sy.catchWithTongue(3001, 0, false);
+    for (int i = 0; i < 25; ++i) sy.tick(0.0f, 1000.0f);
+    CHECK(!sy.hasMouthItem() && sy.takeSwallow() && !sy.startTongue(), "Yoshi: a Goomba is swallowed at once, then a short cooldown");
+    for (int i = 0; i < 20; ++i) sy.tick(0.0f, 1000.0f);
+    CHECK(sy.startTongue(), "Yoshi: the tongue is back after the 20-tick swallow cooldown");
+    YoshiVehicle ay(100, 200);
+    ay.setMouthItem(3002, 1);
+    for (int i = 0; i < YoshiVehicle::kMouthTicks; ++i) ay.tick(0.0f, 1000.0f);
+    CHECK(!ay.hasMouthItem() && ay.takeSwallow(), "Yoshi: a held enemy is swallowed after 362 ticks");
+    // Colours (type id tests, Demo FUN_005091f0 / FUN_00509e10 / FUN_00505bf0)
+    YoshiVehicle ry(100, 200, YoshiVehicle::Color::Red), gn(100, 200, YoshiVehicle::Color::Green);
+    YoshiVehicle yy(100, 200, YoshiVehicle::Color::Yellow), by(100, 200, YoshiVehicle::Color::Blue);
+    CHECK(ry.spitsFire(3002) && !gn.spitsFire(3002) && gn.spitsFire(0xbbf), "Yoshi Red: enemies come out as fire; any colour spits a Podoboo as fire");
+    CHECK(YoshiVehicle::fireCount(true) == 3 && YoshiVehicle::fireCount(false) == 1, "Yoshi Red: three fireballs for a Fire Mario rider");
+    CHECK(!yy.shocksOnLanding(), "Yoshi Yellow: no shock waves with an empty mouth");
+    yy.setMouthItem(3002, 1);
+    gn.setMouthItem(3002, 1);
+    CHECK(yy.shocksOnLanding() && !gn.shocksOnLanding(), "Yoshi Yellow: landing with an enemy in the mouth shakes the ground");
+    CHECK(!by.canFlutter(), "Yoshi Blue: no flutter with an empty mouth");
+    by.setMouthItem(3002, 1);
+    const float fv = by.startFlutter(2.0f);
+    CHECK(by.canFlutter() && by.fluttering() && nearf(fv, -1.5f), "Yoshi Blue: a jump with an enemy flutters (vy +1.5, clamped to -1.5)");
+    float v1 = fv;
+    for (int i = 0; i < 12; ++i) v1 = by.flutterStep(false);
+    CHECK(nearf(v1, -1.5f + 12 * 0.1f, 0.02f) && by.flutterRestartable(), "Yoshi Blue: 0.1 a tick for the first 12 ticks");
+    for (int i = 0; i < 40; ++i) v1 = by.flutterStep(false);
+    CHECK(nearf(v1, 2.0f), "Yoshi Blue: then 0.25 a tick up to a 2.0 fall");
+    by.flutterStep(true);
+    CHECK(!by.fluttering(), "Yoshi Blue: landing ends the flutter");
+    // 2019 / v7.8 two-part Yoshi art (Vehicles.h yoshiParts, v7.8 FUN_005a7c50 / FUN_005a7f70 / FUN_005a8220): never the
+    // cloud (frame 0) or the egg (1-2), bodies 7-13, heads 14-24.
+    {
+        bool sane = true;
+        for (int pose = 0; pose < 5; ++pose)
+            for (int ridden = 0; ridden < 2; ++ridden)
+                for (int t = 0; t < 30; ++t) {
+                    const YoshiParts q = yoshiParts(static_cast<YoshiPose>(pose), ridden != 0, t, t, t % 7 == 0, t % 11 == 0);
+                    sane = sane && q.body >= 7 && q.body <= 13 && q.head >= 14 && q.head <= 24;
+                }
+        CHECK(sane, "Yoshi art: every pose uses body frames 7-13 and head frames 14-24, never the cloud or the egg");
+        const YoshiParts stand = yoshiParts(YoshiPose::Idle, true, 0, 0, false, false);
+        CHECK(stand.body == 8 && stand.head == 14 && stand.hx == 6 && stand.hy == -16, "Yoshi art: ridden stand = body 8, head 14 at (6, -16)");
+        const YoshiParts jump = yoshiParts(YoshiPose::Jump, true, 0, 0, false, false);
+        CHECK(jump.body == 12 && jump.head == 15, "Yoshi art: ridden jump = body 12, head 15");
+        CHECK(yoshiParts(YoshiPose::Walk, true, 0, 1, false, false).body == 10 && yoshiParts(YoshiPose::Walk, true, 0, 1, false, false).hy == -15,
+              "Yoshi art: walk cycle 9 / 10 / 8 with the head following the body");
+        CHECK(yoshiParts(YoshiPose::Idle, true, 0, 0, true, false).head == 18, "Yoshi art: mouth full = head 18");
+    }
 
     GoombaShoe shoe(100, 200);
     shoe.mount();
@@ -321,6 +440,14 @@ static void expandedBatch3() {
     bsh.mount();
     bsh.breakOff();
     CHECK(bsh.broken() && !bsh.mounted() && !bsh.spikeImmune() && !bsh.canMount(100, 193, 2.0f), "Goomba's Shoe: one hit breaks it for good");
+    GoombaShoe wsh(100, 208, GoombaShoe::Type::Stiletto, true, true);
+    CHECK(wsh.type() == GoombaShoe::Type::Stiletto && wsh.winged() && wsh.powerUp(), "Goomba's Shoe: ShoeType 1 = Stiletto, Winged, PowerUp kept");
+    CHECK(wsh.flutter(2.0f, false, true) == 2.0f, "Winged shoe: no flutter while not ridden");
+    wsh.mount();
+    CHECK(wsh.flutter(2.0f, false, true) == 1.0f && wsh.flutter(1.4f, false, true) == 1.4f && wsh.flutter(2.0f, false, false) == 2.0f &&
+              wsh.flutter(2.0f, true, true) == 2.0f,
+          "Winged shoe: Jump held while falling at 1.5+ sets the fall to 1.0 (state 0x46 [C])");
+    CHECK(GoombaShoe(0, 0).flutter(2.0f, false, true) == 2.0f, "plain shoe: no flutter");
     ClownCar cr(100, 200);
     CHECK(cr.canMount(100, 185, 2.0f) && !cr.canMount(100, 185, -1.0f) && !cr.canMount(130, 185, 2.0f),
           "Clown Car: mounts only when Mario lands on it from above");
@@ -355,8 +482,8 @@ static void expandedBatch3() {
         CHECK(BowserJr::kDeathVy == -3.0f && BowserJr::kDeathPoints == 5000 && nearf(BowserJr::kDeathVx, 1.0f),
               "BowserJr: death vy -3.0, vx +-1.0, 5000 points");
         BowserJr bj(200, 200);
-        CHECK(bj.hp() == 5000 && bj.stomp() && bj.state() == BowserJr::State::ShellSpin && bj.hp() == 3300 && bj.flash() == 16,
-              "BowserJr: 1st stomp takes 1700 of 5000 HP, enters the shell and flashes");
+        CHECK(bj.hp() == 5000 && bj.stomp() && bj.state() == BowserJr::State::Patrol && bj.hp() == 3300 && bj.flash() == 16,
+              "BowserJr: 1st stomp takes 1700 of 5000 HP and flashes; no shell state (decomp 0x38)");
         CHECK(!bj.stomp() && bj.hp() == 3300, "BowserJr: a stomp during the flash does not count");
         wait(bj, 16);
         CHECK(bj.stomp() && bj.hp() == 1600, "BowserJr: stomp after the flash: 1600 HP left");
@@ -364,13 +491,23 @@ static void expandedBatch3() {
         CHECK(bj.stomp() && bj.defeated() && bj.flipY(), "BowserJr: the 3rd hit defeats him (5000 - 3 x 1700 < 0)");
         for (int i = 0; i < 200 && !bj.gone(); ++i) bj.tick(100.0f, 0.5f, 240.0f);
         CHECK(bj.gone(), "BowserJr: falls out of the level after death");
+        BowserJr runner(50, 200);
+        wait(runner, 30);  // +0.1 a tick to 1.8 (18 ticks, 17.1 px), then 12 x 1.8 = 21.6 px: 38.7 px
+        CHECK(std::fabs(runner.x() - 50.0f - 38.7f) < 0.5f, "BowserJr: walks toward Mario, +0.1 a tick up to 1.8 (vf107 [C])");
         BowserJr fire(0, 0);
         CHECK(!fire.hurt(BowserJr::kFireDamage) && fire.hp() == 3300, "BowserJr: a fireball takes 1700");
-        BowserJr walker(100, 200);
-        wait(walker, BowserJr::kCycle - 1);
-        CHECK(walker.state() == BowserJr::State::Patrol, "BowserJr: walks for 119 ticks");
-        wait(walker, 1);
-        CHECK(walker.state() == BowserJr::State::ShellSpin, "BowserJr: charges in the shell on tick 120");
+        // Throws (vf57 / vf52 [C]): a fireball every 120 ticks (the first at tick 60), none without CanFire; with
+        // CanThrowHammer, hammers on ticks 40, 60, 80, 100 of each 160-tick phase.
+        BowserJr thrower(100, 200);
+        int firstFire = -1, fires = 0;
+        for (int i = 1; i <= 300; ++i) { thrower.tick(100.0f, 0.4f, 240.0f); if (thrower.takeFireball()) { ++fires; if (firstFire < 0) firstFire = i; } }
+        CHECK(firstFire == 60 && fires == 3 && thrower.state() == BowserJr::State::Patrol,
+              "BowserJr: throws a fireball at tick 60, then every 120 ticks (timer 0x78, fire at 0x3c)");
+        BowserJr quiet(100, 200);
+        quiet.setAttacks(false, true, false);
+        int hammers = 0, quietFires = 0;
+        for (int i = 0; i < 160; ++i) { quiet.tick(100.0f, 0.4f, 240.0f); quietFires += quiet.takeFireball(); hammers += quiet.takeHammer(); }
+        CHECK(quietFires == 0 && hammers == 4, "BowserJr: CanFire off throws no fireball; CanThrowHammer throws 4 hammers a phase");
 
         // Recovered (2019 decomp vf45 @ 0x00580a70): stomp +3 and 100 points, hit +1, kill 2000 points, death vy -3.0.
         CHECK(BoomBoom::kStompStep == 3 && BoomBoom::kStompPoints == 100 && BoomBoom::kKillPoints == 2000 && BoomBoom::kFlash == 16,
@@ -380,11 +517,19 @@ static void expandedBatch3() {
         BoomBoom bm(200, 200);
         CHECK(bm.stomp() && bm.spiked() && bm.counter() == 3 && !bm.stomp(), "BoomBoom: a stomp hides him in the spiked shell; no stomp there");
         wait(bm, 60);
-        CHECK(bm.state() == BoomBoom::State::Charge && bm.flash() == 16, "BoomBoom: comes out of the shell flashing");
+        CHECK(bm.state() == BoomBoom::State::Charge && bm.flash() == 16 && bm.phase() == 1 && nearf(bm.walkSpeed(), 2.0f),
+              "BoomBoom: comes out of the shell flashing, in phase 1 (walk 2.0, vf52 [C])");
         CHECK(!bm.stomp() && bm.counter() == 3, "BoomBoom: a stomp during the flash does not count");
         wait(bm, 16);
         bm.stomp(); wait(bm, 60); wait(bm, 16);
-        CHECK(bm.counter() == 6 && !bm.defeated(), "BoomBoom: second stomp, counter 6");
+        CHECK(bm.counter() == 6 && !bm.defeated() && bm.phase() == 2 && nearf(bm.walkSpeed(), 2.5f),
+              "BoomBoom: second stomp, counter 6, phase 2 (walk 2.5)");
+        {
+            BoomBoom jumper = bm;  // phase 2 jumps after 60+ ticks on the ground (vy -6.0)
+            float top = jumper.y();
+            for (int i = 0; i < 80; ++i) { jumper.tick(100.0f, 0.4f, 240.0f); top = std::min(top, jumper.y()); }
+            CHECK(top < 200 - 40, "BoomBoom: in phase 2 he jumps (vy -6.0 after 60 ticks on the ground, vf115 [C])");
+        }
         bm.stomp();
         CHECK(bm.defeated() && bm.counter() == 9, "BoomBoom: the 3rd stomp defeats him (counter 9)");
         BoomBoom wing(200, 200, true);
@@ -468,23 +613,44 @@ static void stageGizmos() {
     StageGizmo none{6044, 0, 0, true};
     CHECK(none.animFrame() == -1, "Animated Pixel Art: no frames -> nothing to draw");
 
-    // Camera Boundary: area 10x8 tiles at (160, 0); a 416x240 view is clamped inside it.
-    StageGizmo cb{6053, 160, 0, true};
-    cb.wTiles = 40;
-    cb.hTiles = 20;
-    CHECK(cb.contains(200, 100) && !cb.contains(100, 100), "Camera Boundary: inside test");
-    double cx = 100, cy = -30;
-    cb.clampCamera(cx, cy, 416, 240);
-    CHECK(nearf(static_cast<float>(cx), 160.0f) && nearf(static_cast<float>(cy), 0.0f), "Camera Boundary: view pushed in from the left/top");
-    cx = 900;
+    // Camera Boundary (CameraBoundary [C]): a 1 x 3 boundary at x 552 (Thwomp Caves). Locked, the view's right edge stops at
+    // it; Mario crossing it never pins the view on the 16 px strip (the old rectangle clamp did: "the camera froze").
+    StageGizmo cb{6053, 552, 32, true};
+    cb.hTiles = 3;
+    cb.camDir = 0;
+    cb.unlockCond = 2;
+    double cx = 300, cy = 0;
+    cb.lockCamera(cx, cy, 416, 240, 400, 200);
+    CHECK(nearf(static_cast<float>(cx), 568.0f - 416.0f), "Camera Boundary (Right): locked, the view's right edge stops at it");
+    cx = 100;
+    cb.lockCamera(cx, cy, 416, 240, 400, 200);
+    CHECK(nearf(static_cast<float>(cx), 100.0f), "Camera Boundary: a view already left of it is not moved");
+    cx = 500;
+    cb.lockCamera(cx, cy, 416, 240, 700, 200);
+    CHECK(nearf(static_cast<float>(cx), 500.0f), "Camera Boundary: Mario already past it: the view is free");
+    CHECK(cb.touches(548, 40, 560, 72) && !cb.touches(500, 40, 540, 72), "Camera Boundary: touch test");
+    CHECK(!cb.passedBy(560, 200) && cb.passedBy(569, 200), "Camera Boundary: walking past it (under it, untouched) opens it");
+    cb.unlocked = true;  // opened while the view was held at 152: it catches up at most 8 px a tick, never a whole screen
+    cb.held = 152;
+    cb.catching = true;
+    cx = 330;
+    cb.lockCamera(cx, cy, 416, 240, 570, 60);
+    CHECK(nearf(static_cast<float>(cx), 160.0f), "Camera Boundary: once open the view catches up smoothly (8 px a tick)");
+    cx = 162;
+    cb.lockCamera(cx, cy, 416, 240, 572, 60);
+    CHECK(nearf(static_cast<float>(cx), 162.0f) && !cb.catching, "Camera Boundary: caught up, the view scrolls on freely");
+    StageGizmo left{6053, 100, 0, true};
+    left.hTiles = 15;
+    left.camDir = 1;
+    cx = 40;
+    left.lockCamera(cx, cy, 416, 240, 300, 200);
+    CHECK(nearf(static_cast<float>(cx), 100.0f), "Camera Boundary (Left): the view's left edge stays at it");
+    StageGizmo bottom{6053, 0, 300, true};
+    bottom.wTiles = 40;
+    bottom.camDir = 2;
     cy = 200;
-    cb.clampCamera(cx, cy, 416, 240);
-    CHECK(nearf(static_cast<float>(cx), 160.0f + 640.0f - 416.0f) && nearf(static_cast<float>(cy), 320.0f - 240.0f), "Camera Boundary: view pushed in from the right/bottom");
-    StageGizmo small{6053, 0, 0, true};
-    cx = 0;
-    cy = 0;
-    small.clampCamera(cx, cy, 416, 240);
-    CHECK(nearf(static_cast<float>(cx), 8.0f - 208.0f), "Camera Boundary: area smaller than the view centres it");
+    bottom.lockCamera(cx, cy, 416, 240, 300, 250);
+    CHECK(nearf(static_cast<float>(cy), 316.0f - 240.0f), "Camera Boundary (Bottom): the view's bottom edge stays at it");
 
     // Pixel Art Wall is solid.
     StageGizmo wall{6063, 100, 100, true};
@@ -582,6 +748,13 @@ static void inGame(const std::vector<std::string>& dirs) {
         key(SDLK_RIGHT, false);
         CHECK(v.playerX() < 200.0f && v.playerX() > 150.0f, "Pixel Art Wall in play: Mario stops at the wall");
 
+        // Pixel Art Wall tiled 3 x 2 (F28): the whole Width x Height area is the wall; Mario dropped over the third column stands on its top.
+        v.newLevel("b3wall3");
+        put(v, "EventObject", {{"Type", 6063}, {"X", 200.0}, {"Y", 144.0}, {"Width", 3}, {"Height", 2}});
+        v.startPlaytest(240, 100);
+        ticks(60);
+        CHECK(std::fabs(v.playerY() - 144.0f) < 0.5f, "Pixel Art Wall 3 x 2: Mario stands on top of its third column (y 144)");
+
         // Crate (6065, guess): Mario pushes it along the floor.
         v.newLevel("b3crate");
         put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 192.0}});
@@ -592,27 +765,66 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(!v.batch3().gizmos.empty() && v.batch3().gizmos[0].x > 210.0f && v.playerX() < v.batch3().gizmos[0].x,
               "Crate in play: Mario pushes it and stays behind it");
 
-        // Camera Boundary (6053, guess): the view cannot go left of the area while Mario is inside it.
+        // Crates on flat ground (Demo 2.1 [C]: 3 x 3 tiles, centred on X, bottom at Y): one, one beside it, one dropped onto
+        // the first. Each rests on what is under it (ground top y = 208): Anthony's "half a tile off".
+        v.newLevel("b3crates");
+        put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "EventObject", {{"Type", 6065}, {"X", 248.0}, {"Y", 208.0}});
+        put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 120.0}});
+        v.startPlaytest(60, 208);
+        ticks(90);
+        {
+            // Found by place, not by list index (the gizmo list's order is not the level file's order after the batch-29
+            // merges): at X 200 the lower crate is the one on the ground, the upper one was dropped; X 248 is beside it.
+            std::vector<const StageGizmo*> at200, at248;
+            for (const StageGizmo& g : v.batch3().gizmos) {
+                if (g.type != 6065) continue;
+                const float mid = (g.left() + g.right()) * 0.5f;
+                if (nearf(mid, 200.0f)) at200.push_back(&g);
+                else if (nearf(mid, 248.0f)) at248.push_back(&g);
+                std::printf("   crate box x %.1f..%.1f y %.1f..%.1f\n", g.left(), g.right(), g.top(), g.bottom());
+            }
+            std::sort(at200.begin(), at200.end(), [](const StageGizmo* a, const StageGizmo* b) { return a->bottom() > b->bottom(); });
+            const StageGizmo* ground = at200.size() == 2 ? at200[0] : nullptr;
+            const StageGizmo* dropped = at200.size() == 2 ? at200[1] : nullptr;
+            const StageGizmo* beside = at248.size() == 1 ? at248[0] : nullptr;
+            CHECK(ground && nearf(ground->left(), 176.0f) && nearf(ground->top(), 160.0f) && nearf(ground->bottom(), 208.0f),
+                  "Crate on the ground: 48 x 48 box, x 176..224, y 160..208");
+            CHECK(beside && nearf(beside->bottom(), 208.0f) && nearf(beside->left(), 224.0f), "Crate beside it: on the same ground, flush");
+            CHECK(dropped && nearf(dropped->bottom(), 160.0f), "Crate dropped onto a crate: rests on its top");
+        }
+
+        // Camera Boundary (6053, CameraBoundary scroll lock, GizmosBatch4.h): Direction 1 (Left) keeps the view's left edge at
+        // or right of it; Direction 0 (Right) keeps the view's right edge at or left of it, while Mario is on his side.
         v.newLevel("b3camb");
-        put(v, "EventObject", {{"Type", 6053}, {"X", 300.0}, {"Y", 0.0}, {"Width", 40}, {"Height", 15}});
+        put(v, "EventObject", {{"Type", 6053}, {"X", 300.0}, {"Y", 0.0}, {"Width", 1}, {"Height", 15}, {"Direction", 1}});
+        v.startPlaytest(350, 208);
+        ticks(30);
+        CHECK(v.cameraX() >= 300.0 - 0.01, "Camera Boundary in play (Left): the view's left edge stays at the boundary");
+        v.newLevel("b3camb2");
+        put(v, "EventObject", {{"Type", 6053}, {"X", 600.0}, {"Y", 0.0}, {"Width", 1}, {"Height", 15}, {"Direction", 0}});
         v.startPlaytest(500, 208);
         ticks(30);
-        CHECK(v.cameraX() >= 300.0 - 0.01, "Camera Boundary in play: camera clamped to the area's left edge");
+        CHECK(v.cameraX() + screenLayout().worldW <= 616.0 + 0.01, "Camera Boundary in play (Right): the view's right edge stays at the boundary");
 
-        // Yoshi: Mario falls onto him and mounts, Run + Down dismounts.
+        // Yoshi: Mario falls onto him and mounts, Up + Jump gets off (Demo FUN_005e8540 controller option 1 [C]).
         v.newLevel("b3yoshi");
         put(v, "Vehicle", {{"Type", 8001}, {"X", 200.0}, {"Y", 208.0}});
         v.startPlaytest(200, 150);
         for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
         CHECK(v.batch3().yoshiRider == 0 && v.batch3().yoshis[0].mounted(), "Yoshi in play: Mario falling onto him mounts");
         ticks(5);
-        CHECK(std::fabs(v.batch3().yoshis[0].x() - v.playerX()) < 0.5f && std::fabs(v.batch3().yoshis[0].y() - v.playerY()) < 0.5f,
-              "Yoshi in play: Yoshi moves with Mario");
-        key(SDLK_x, true); key(SDLK_DOWN, true);
+        {
+            // Yoshi stays under Mario, 1 px ahead of him (rider x = Yoshi x -1 facing right / +1 facing left, FUN_00506a40 [C]).
+            const YoshiVehicle& yv = v.batch3().yoshis[0];
+            CHECK(std::fabs(yv.x() - (v.playerX() + yv.facing())) < 0.5f && std::fabs(yv.y() - v.playerY()) < 0.5f,
+                  "Yoshi in play: Yoshi moves with Mario (1 px ahead of him)");
+        }
+        key(SDLK_UP, true); key(SDLK_z, true);
         ticks(2);
-        key(SDLK_x, false); key(SDLK_DOWN, false);
+        key(SDLK_UP, false); key(SDLK_z, false);
         CHECK(v.batch3().yoshiRider < 0 && !v.batch3().yoshis[0].mounted() && v.playerY() < 208.0f - 0.5f,
-              "Yoshi in play: Run + Down dismounts with a hop");
+              "Yoshi in play: Up + Jump gets off with a jump");
         ticks(5);
 
         // Hurt while mounted: Yoshi runs away, small Mario lives.
@@ -1488,6 +1700,32 @@ static void blockTiles() {
 
 // R2 (ours): auto-scroll modes 14/15 have no speed, auto-scroll moves the view and the push carries Mario to the edge;
 // the dark-cave spans leave a lit disc round a light and dark everywhere else.
+// 3061 Angry Sun (AngrySun.h, classic SMB3 rule [I]): asleep until the view reaches it, then fixed in the top-right corner of the
+// view; after its first delay and the warning shake it dives in a U to the top-left corner and rests there; knocked out it falls away.
+static void angrySun() {
+    using T = AngrySunTuning;
+    AngrySun sun(300.0f, 40.0f);
+    sun.tick(1000.0f, 0, 416, 240);  // the view is far away: still asleep
+    CHECK(!sun.awake(), "Angry Sun: asleep until the view reaches where it was placed");
+    sun.tick(0, 0, 416, 240);
+    CHECK(sun.awake() && std::fabs(sun.x() - (416 - T::kCornerX)) <= T::kCircleRadius + 0.01f && std::fabs(sun.y() - T::kCornerY) <= T::kCircleRadius + 0.01f,
+          "Angry Sun: wakes in the top-right corner of the view");
+    sun.tick(100, 0, 416, 240);
+    CHECK(std::fabs(sun.x() - (100 + 416 - T::kCornerX)) <= T::kCircleRadius + 0.01f, "Angry Sun: stays fixed on the screen when the view moves");
+    int t = 0;
+    while (sun.state() != AngrySun::State::Dive && t++ < 1000) sun.tick(100, 0, 416, 240);
+    CHECK(t >= T::kFirstDelay + T::kDelayBeforeDive - 3 && t <= T::kFirstDelay + T::kDelayBeforeDive + 3, "Angry Sun: dives after its first delay and the warning");
+    float lowest = 0;
+    while (sun.state() == AngrySun::State::Dive && t++ < 2000) { sun.tick(100, 0, 416, 240); lowest = std::max(lowest, sun.y()); }
+    CHECK(lowest > T::kCornerY + T::kDiveDepth * 0.9f, "Angry Sun: the dive goes DiveDepth down (the bottom of the U)");
+    CHECK(sun.restingLeft() && std::fabs(sun.x() - (100 + T::kCornerX)) <= T::kCircleRadius + 1.0f && std::fabs(sun.y() - T::kCornerY) <= T::kCircleRadius + 1.0f,
+          "Angry Sun: ends in the other (top-left) corner");
+    CHECK(sun.harmful(), "Angry Sun: hurts on touch while it waits");
+    sun.knockAway(0);
+    for (int i = 0; i < 400 && !sun.gone(); ++i) sun.tick(100, 0, 416, 240);
+    CHECK(sun.gone(), "Angry Sun: knocked out (Starman / shell) it falls off the screen");
+}
+
 static void autoScrollAndLight() {
     StageCamera cam;
     cam.viewW = 416;
@@ -1505,6 +1743,16 @@ static void autoScrollAndLight() {
     cam.y = 0;
     cam.follow(50, 120);
     CHECK(nearf(static_cast<float>(cam.x), 101), "AutoScroll 3 moves the view 1 px a frame whatever Mario does");
+    // 13 Custom: the stage's AutoScrollXSpeed / AutoScrollYSpeed, added straight (devlog screenshot stage-settings_autoscroll-custom).
+    cam.autoScroll = 13;
+    cam.customX = 1.75;
+    cam.customY = 0;
+    cam.autoSpeed(sx, sy);
+    CHECK(nearf(static_cast<float>(sx), 1.75f) && sy == 0, "AutoScroll 13 Custom: the speed is the stage's AutoScrollXSpeed");
+    cam.x = 100;
+    cam.follow(50, 120);
+    CHECK(nearf(static_cast<float>(cam.x), 101.75f), "AutoScroll 13 Custom moves the view by AutoScrollXSpeed a frame");
+    cam.customX = 0;
     cam.autoScroll = 0;
     CHECK(cam.scrollsRight() == false, "AutoScroll 0: the view does not scroll by itself");
     cam.autoScroll = 6;
@@ -1558,6 +1806,52 @@ static void b5Batch2() {
     CHECK(!orb.checkCollect(100, 100, 12, 24), "Magic Orb: a collected orb does not trigger again");
 }
 
+// Costume fly-off (ours, Effects.h FlyingCostume): up and away, falls under gravity, spins, gone after at most 150 ticks.
+static void costumeFlyOff() {
+    FlyingCostume c;
+    c.x = 100; c.y = 100; c.vx = -1.4f;
+    float minY = c.y;
+    int n = 0;
+    while (!c.done(240) && n < 400) { c.tick(); minY = std::fmin(minY, c.y); ++n; }
+    CHECK(minY < 100 - 20, "Costume fly-off: it rises well above Mario first (a parabola)");
+    CHECK(c.x < 100 - 40 && std::fabs(c.angle) > 90.0f, "Costume fly-off: it moves away and spins");
+    CHECK(c.done(240) && n <= FlyingCostume::kMaxAge, "Costume fly-off: gone off-screen / after 150 ticks at the latest");
+}
+
+// Effects batch 1 (Dust 5009, Twinkle 5015, Hit 5011, FireBoom 5004): frames, lives, size and fade [C] (Effects.h).
+static void effectsBatch1() {
+    Effect d; d.kind = FxKind::Dust;
+    CHECK(d.frame() == 0x23 && nearf(d.scale(), 0.5f), "Dust: starts on Effect frame 0x23 (0x20 + 3) at half size [C]");
+    for (int i = 0; i < 8; ++i) d.tick();
+    CHECK(nearf(d.scale(), 1.0f) && d.alpha() == 255 && d.frame() == 0x22, "Dust: full size at age 8, frame 0x22 [C]");
+    for (int i = 0; i < 4; ++i) d.tick();
+    CHECK(d.frame() == 0x20 && d.alpha() == 255 - 4 * 16, "Dust: ends on frame 0x20 and fades 0x10 a tick [C]");
+    d.tick(); d.tick();
+    CHECK(d.done() && d.frame() == -1, "Dust: gone after 14 ticks [C]");
+    Effect t; t.kind = FxKind::Twinkle;
+    CHECK(t.frame() == 0x2e, "Twinkle: starts on frame 0x2e [C]");
+    for (int i = 0; i < 4; ++i) t.tick();
+    CHECK(t.frame() == 0x2e + 3, "Twinkle: age 4 shows 0x2e + 3 [C]");
+    for (int i = 0; i < 14; ++i) t.tick();
+    CHECK(t.done(), "Twinkle: gone after 18 ticks [C]");
+    Effect w; w.kind = FxKind::Twinkle; w.age = -5;
+    CHECK(!w.visible() && w.frame() == -1, "Effects wait while age < 0 (the delay) [C]");
+    Effect h; h.kind = FxKind::Hit;
+    CHECK(h.frame() == 0x28 && !h.flipX(), "Hit: frame 0x28 [C]");
+    h.tick(); h.tick();
+    CHECK(h.flipX(), "Hit: mirrored on ages 2 and 3 [C]");
+    for (int i = 0; i < 8; ++i) h.tick();
+    CHECK(nearf(h.scale(), 0.7f), "Hit: from age 8 the size drops 0.1 a tick (age 10 = 0.7) [C]");
+    for (int i = 0; i < 3; ++i) h.tick();
+    CHECK(h.done(), "Hit: gone at age 13 [C]");
+    Effect b; b.kind = FxKind::FireBoom;
+    CHECK(b.frame() == 0x0f, "FireBoom: starts on frame 0x0f [C]");
+    for (int i = 0; i < 4; ++i) b.tick();
+    CHECK(b.frame() == 0x11, "FireBoom: age 4 = frame 0x11 (capped) [C]");
+    for (int i = 0; i < 3; ++i) b.tick();
+    CHECK(b.done(), "FireBoom: gone at age 7 [C]");
+}
+
 int main(int argc, char** argv) {
     generator();
     chuckGroup();
@@ -1576,7 +1870,10 @@ int main(int argc, char** argv) {
     pBlocks();
     blockTiles();
     autoScrollAndLight();
+    angrySun();
     b5Batch2();
+    effectsBatch1();
+    costumeFlyOff();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);
     return failures ? 1 : 0;

@@ -11,6 +11,7 @@ struct PlacedObject {
     std::string group;  // "Enemy", "Item", "MapObject", "EventObject", "Vehicle", "Helmet"
     int type = 0;       // numeric type id (e.g. 3001 = Goomba family, 1001 = map object)
     double x = 0, y = 0;
+    int layer = 0;      // "Layer" (ours): 0 the type's own layer, 1 behind the ground, 2 in front of the ground, 3 over Mario
 };
 
 // A stage loaded from any supported version:
@@ -32,6 +33,8 @@ struct Level {
     // names; "CustomThemeName" overrides both. themeSet = that preset (0 = none). See resolveLegacyTheme.
     int themeSet = 0;
     int backgroundColor = -1;      // 0xRRGGBB from the level, or -1 = use theme
+    int abilityFlag = -1;          // "AbilityFlag" as loaded (engine/assets/AbilityFlag.h), -1 = the stage has none;
+                                   // play and the editor read raw (it may change after loading)
     nlohmann::json raw;            // everything, for fields not modelled yet
 
     uint16_t tileAt(int tx, int ty) const {
@@ -40,8 +43,13 @@ struct Level {
     }
 };
 
-// Loads a level from disk. Throws std::runtime_error with a readable message on failure.
+// Loads a level from disk. Throws std::runtime_error with a readable message on failure. A damaged file with a
+// "<path>.bak" (the copy before its last save, vfs::writeFileSafe) loads that copy instead (save safety, ours).
 Level loadLevel(const std::string& path);
+// True when these file bytes decode as a level (any version). The save check: a damaged file never becomes the .bak.
+bool levelBytesReadable(const void* data, size_t size);
+// The file's "Version" ("Neoarc's Mario Map v2.4"): decoded the same way as loadLevel, no level built. "" when unreadable.
+std::string readLevelVersion(const std::string& path);
 // The same from already-parsed level JSON (e.g. one entry of a level's "SubStage" list). `path` is only for messages.
 Level levelFromJson(nlohmann::json data, const std::string& path = {});
 // Re-reads lv.objects from lv.raw (after the editor changed the object lists).

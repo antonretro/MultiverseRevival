@@ -1,5 +1,6 @@
 #include "game/states/LevelViewer.h"
 #include "engine/platform/Window.h"
+#include "engine/platform/Vfs.h"
 #include <SDL.h>
 #include <filesystem>
 #include <fstream>
@@ -37,7 +38,7 @@ bool LevelViewer::setRoadmapCharacter(int character) {
     fitBoxToSprites();
     {  // Wario / Yoshi wear costume art: the box is their sheet's (Anthony, final: the box depends on the costume)
         const costume::Box b=character?costume::boxFor(sheets[0]):costume::Box{};
-        player_.setCostume(b.stand,b.crouch);
+        player_.setCostume(b.stand,b.crouch,b.width);
     }
     characterSheets_=std::move(sheets);
     roadmapCharacter_=character;flutterTicks_=0;resetRoadmap();return true;
@@ -45,7 +46,7 @@ bool LevelViewer::setRoadmapCharacter(int character) {
 void LevelViewer::finishGhost() {
     if(ghostFinished_)return;ghostFinished_=true;
     if(!ghost_.finish())return;
-    try{const std::string p=ghostPath(ghostKey_);if(p.empty())return;auto j=ghost_.json();j["Level"]=ghostKey_;std::ofstream f(p+".tmp");f<<j.dump();f.close();if(!f)throw std::runtime_error("Cannot save ghost");std::error_code ec;std::filesystem::copy_file(p+".tmp",p,std::filesystem::copy_options::overwrite_existing,ec);if(ec)SDL_Log("Ghost save: %s",ec.message().c_str());std::filesystem::remove(p+".tmp",ec);}catch(const std::exception& e){SDL_Log("Ghost save: %s",e.what());}
+    try{const std::string p=ghostPath(ghostKey_);if(p.empty())return;auto j=ghost_.json();j["Level"]=ghostKey_;if(!vfs::writeFileAtomic(p,j.dump()))throw std::runtime_error("Cannot save ghost");}catch(const std::exception& e){SDL_Log("Ghost save: %s",e.what());}  // tmp + flush + rename (Vfs.h)
 }
 void LevelViewer::updateRoadmap() {
     if(dyingTicks_>0)return;
@@ -63,10 +64,10 @@ void LevelViewer::updateRoadmap() {
     const float oldFeet=prevPY_;
     for(size_t i=0;i<tracks_.size();++i){
         auto& t=tracks_[i];const auto before=t.position();t.tick();const auto after=t.position();
-        const bool over=player_.x()+Player::kHalfWidth>before.x-t.width/2&&player_.x()-Player::kHalfWidth<before.x+t.width/2;
+        const bool over=player_.x()+player_.halfWidth()>before.x-t.width/2&&player_.x()-player_.halfWidth()<before.x+t.width/2;
         if((trackRider_==(int)i&&over&&player_.vy()>=0)||(trackRider_<0&&over&&player_.vy()>=0&&oldFeet<=before.y+1&&player_.y()>=after.y)){
             const float dx=after.x-before.x,dy=after.y-player_.y();
-            auto free=[&](float px,float py){for(int ty=(int)std::floor((py-player_.height())/16);ty<=(int)std::floor((py-.01f)/16);++ty)for(int tx=(int)std::floor((px-Player::kHalfWidth)/16);tx<=(int)std::floor((px+Player::kHalfWidth-.01f)/16);++tx)if(collisionAt(tx,ty)==TileCollision::Solid)return false;return true;};
+            auto free=[&](float px,float py){for(int ty=(int)std::floor((py-player_.height())/16);ty<=(int)std::floor((py-.01f)/16);++ty)for(int tx=(int)std::floor((px-player_.halfWidth())/16);tx<=(int)std::floor((px+player_.halfWidth()-.01f)/16);++tx)if(collisionAt(tx,ty)==TileCollision::Solid)return false;return true;};
             if(free(player_.x()+dx,player_.y()+dy)){player_.shift(dx,0);player_.standOn(after.y);trackRider_=(int)i;}else trackRider_=-1;
         }else if(trackRider_==(int)i)trackRider_=-1;
     }

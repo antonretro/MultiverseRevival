@@ -2,6 +2,8 @@
 // D1b: was the `Name` code of app/main.cpp (tick, frame, event loop).
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
+#include "game/profile/Shop.h"
+#include "game/profile/NameFilter.h"
 
 namespace mvr::screens {
 
@@ -23,19 +25,43 @@ bool Name::event(SDL_Event& e) {
     return false;
 }
 
+bool Name::pad(const PadEvent& p) {
+    if (!p.down || p.repeat) return false;
+    using namespace PadButton;
+    if (p.button == Start) { a.namePrompt.pressKey("OK"); return true; }
+    if (p.button == X) { a.namePrompt.pressKey("Del"); return true; }
+    if (p.button == Y) { a.namePrompt.pressKey("Space"); return true; }
+    return false;
+}
+
 void Name::update(const UiInput& in) {
+    if (a.wantsOsk() && !a.osk.active() && !nameOskShown_) {  // pad / touch: type on the shared on-screen keyboard
+        nameOskShown_ = true;
+        a.osk.open(a.namePrompt.rejected() ? mvr::namefilter::kRejectedText : "What's your name?", a.namePrompt.name(), mvr::profile::kMaxName, mvr::OnScreenKeyboard::Kind::Name,
+                   [this](const std::string& t) { a.namePrompt.setName(t); a.namePrompt.pressKey("OK"); },
+                   [this] { a.namePrompt.pressKey(a.firstRunSetup ? "Skip" : "Cancel"); });
+        return;
+    }
     if (const auto act = a.namePrompt.update(in); act != mvr::NamePromptScreen::Action::None) {
+        nameOskShown_ = false;
+        if (act == mvr::NamePromptScreen::Action::Done && !a.namePrompt.name().empty() && !mvr::namefilter::check(a.namePrompt.name()).ok) {
+            a.namePrompt.reject();  // "That name can't be used, try another one.": stay on the name screen
+            return;
+        }
         if (act == mvr::NamePromptScreen::Action::Done && !a.namePrompt.name().empty()) {
             mvr::profile::Profile p = mvr::profile::current();
-            p.name = mvr::profile::cleanName(a.namePrompt.name());
+            const std::string newName = mvr::profile::cleanName(a.namePrompt.name());
+            if (a.nameNeedsCoupon && !a.firstRunSetup && newName != p.name && mvr::shop::state().coupons > 0) mvr::shop::useCoupon();  // a rename costs a coupon
+            p.name = newName;
             mvr::profile::setCurrent(p);
             a.saveConfig();
         }
+        a.nameNeedsCoupon = false;
         if (a.firstRunSetup) {
             a.avatarPick.open(a.avatarIcons, mvr::profile::current().avatar, mvr::profile::current().slots, mvr::profile::current().activeSlot);
             a.screen = ScreenId::PickIcon;
         } else {
-            a.profileScreen.open();
+            a.profileScreen.resume();
             a.screen = ScreenId::Profile;
         }
     }

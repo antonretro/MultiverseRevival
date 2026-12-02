@@ -229,6 +229,12 @@ public:
     const CustomEnemySpec& spec() const { return spec_; }
     bool flipX() const { return spec_.ableToFlip && !faceLeft_; }  // the art faces left [guess]
     bool flipY() const { return mode_ == Mode::Knocked; }
+    // Placed flip (the level's "FlipH" / "FlipV", the keys the original gives Pixel Art; ours on enemies, Anthony: "a
+    // setting to flip enemies upside down"): only the drawing is mirrored, around the enemy's box; the box never changes.
+    void setArtFlip(bool h, bool v) { artFlipH_ = h; artFlipV_ = v; }
+    bool artFlipH() const { return artFlipH_; }
+    bool artFlipV() const { return artFlipV_; }
+    bool artFlipH_ = false, artFlipV_ = false;
     float rotation() const { return rotation_; }                  // degrees: rolling / homing
     float squashScale() const { return mode_ == Mode::Squashed ? 0.4f : 1.0f; }
     int age() const { return age_; }
@@ -270,6 +276,7 @@ private:
     int invuln_ = 0, frozen_ = 0, paralyzed_ = 0, pushTimer_ = 0;
     float pushVx_ = 0;
     int age_ = 0, animTick_ = 0;
+    mutable std::string heldPicture_;  // the picture it froze on (shown until it thaws)
     int throwTimer_ = 0, weaponTimer_ = 0, jumpTimer_ = 0, aiTimer_ = 0, patrolPause_ = 0, transformHold_ = 0;
     float flyDir_ = 1.0f, flyTravel_ = 0, waveT_ = 0, heading_ = 180.0f, rotation_ = 0, svx_ = 0, svy_ = 0;
     float lastMarioY_ = 0;

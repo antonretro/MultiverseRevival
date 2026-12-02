@@ -1,11 +1,16 @@
 #include "game/editor/PixelArtEditor.h"
+#include "engine/platform/GamePad.h"
 #include "game/editor/EditorLook.h"
+#include <vector>
 #include <algorithm>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <utility>
 #include "engine/assets/Codec.h"
+#include "engine/platform/Screen.h"
+#include "engine/ui/Anim.h"
+#include "engine/ui/Kit.h"
 
 namespace mvr {
 
@@ -138,26 +143,17 @@ void clear(Bitmap& b) { std::fill(b.px.begin(), b.px.end(), uint8_t{0}); }
 
 namespace {
 
-constexpr UiRect kCanvasBox{10, 24, 250, 196};
+// The painter's width in UI units: 416 (the menu area), 400 (the 3DS top screen) or 320 (its bottom screen). The right
+// column hugs the right edge and the canvas takes what is left, so nothing is clipped on the 3DS (design pass, 3DS fit).
+int g_layoutW = 416;
+int colX() { return g_layoutW - 144; }  // 272 at 416
+UiRect canvasBox() { return {10, 24, colX() - 22, 196}; }
 constexpr int kMaxZoom = 12;
 
 void fillBox(SDL_Renderer* r, UiRect rc, uint8_t cr, uint8_t cg, uint8_t cb, uint8_t a = 255) {
     SDL_SetRenderDrawColor(r, cr, cg, cb, a);
     const SDL_Rect s{rc.x, rc.y, rc.w, rc.h};
     SDL_RenderFillRect(r, &s);
-}
-
-void frameBox(SDL_Renderer* r, UiRect rc, uint8_t cr, uint8_t cg, uint8_t cb, uint8_t a = 255) {
-    SDL_SetRenderDrawColor(r, cr, cg, cb, a);
-    const SDL_Rect s{rc.x, rc.y, rc.w, rc.h};
-    SDL_RenderDrawRect(r, &s);
-}
-void fillBox(SDL_Renderer* r, UiRect rc, uint32_t rgb) { edlook::fill(r, rc, rgb); }  // editor theme token
-
-void drawButton(SDL_Renderer* r, const UiSkin& skin, UiRect rc, const char* label, bool on) {
-    edlook::rowBack(r, rc, on, false);
-    edlook::frame(r, rc, edlook::cur().border);
-    skin.text(r, label, rc.x + rc.w / 2, rc.y + 2, on ? edlook::accentText() : edlook::text(), BitmapFont::Align::Center, false);
 }
 
 // A pixel as the picture shows it: transparent pixels over a light / dark check.
@@ -180,24 +176,44 @@ constexpr const char* kBarNames = "RGBA";
 
 UiRect PixelArtEditor::buttonRect(Btn b) {
     switch (b) {
-        case Btn::Undo: return {272, 126, 64, 12};
-        case Btn::Redo: return {340, 126, 64, 12};
-        case Btn::FlipH: return {272, 142, 64, 12};
-        case Btn::FlipV: return {340, 142, 64, 12};
-        case Btn::Clear: return {272, 158, 64, 12};
-        case Btn::Save: return {272, 200, 64, 12};
-        case Btn::Cancel: return {340, 200, 64, 12};
+        // Under the R G B A sliders (which end at y 144): they used to share y 121-157 with these (design pass polish).
+        case Btn::Undo: return {colX(), 150, 64, 12};
+        case Btn::Redo: return {colX() + 68, 150, 64, 12};
+        case Btn::FlipH: return {colX(), 165, 64, 12};
+        case Btn::FlipV: return {colX() + 68, 165, 64, 12};
+        case Btn::Clear: return {colX(), 180, 64, 12};
+        case Btn::Save: return {colX(), 200, 64, 12};
+        case Btn::Cancel: return {colX() + 68, 200, 64, 12};
     }
     return {};
 }
 
-UiRect PixelArtEditor::toolRect(int i) { return {272 + i * 34, 24, 32, 12}; }
-UiRect PixelArtEditor::swatchRect(int i) { return {272 + (i % 8) * 16, 42 + (i / 8) * 16, 14, 14}; }
-UiRect PixelArtEditor::barRect(int ch) { return {284, 107 + ch * 14, 96, 8}; }
-UiRect PixelArtEditor::canvasRect() const { return kCanvasBox; }
+UiRect PixelArtEditor::toolRect(int i) { return {colX() + i * 34, 24, 32, 12}; }
+UiRect PixelArtEditor::swatchRect(int i) { return {colX() + (i % 8) * 16, 42 + (i / 8) * 16, 14, 14}; }
+UiRect PixelArtEditor::barRect(int ch) { return {colX() + 12, 104 + ch * 11, 96, 7}; }
+void PixelArtEditor::setLayoutWidth(int w) { g_layoutW = std::clamp(w, 300, 416); }
+int PixelArtEditor::layoutWidth() { return g_layoutW; }
+
+bool PixelArtEditor::layoutClean() {
+    auto hit = [](const UiRect& a, const UiRect& b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; };
+    std::vector<UiRect> parts;
+    for (int i = 0; i < 4; ++i) parts.push_back(toolRect(i));
+    for (int i = 0; i < 16; ++i) parts.push_back(swatchRect(i));
+    parts.push_back({colX(), 78, 40, 20});  // the current colour (draw())
+    for (int ch = 0; ch < 4; ++ch) parts.push_back({colX(), barRect(ch).y - 2, 130, barRect(ch).h + 4});  // label, track, value
+    parts.push_back(canvasBox());
+    for (const UiRect& p : parts)  // inside the window (2 .. layout width - 2)
+        if (p.x < 2 || p.x + p.w > g_layoutW - 2) return false;
+    for (int b = 0; b <= static_cast<int>(Btn::Cancel); ++b) parts.push_back(buttonRect(static_cast<Btn>(b)));
+    for (size_t i = 0; i < parts.size(); ++i)
+        for (size_t j = i + 1; j < parts.size(); ++j)
+            if (hit(parts[i], parts[j])) return false;
+    return true;
+}
+UiRect PixelArtEditor::canvasRect() const { return canvasBox(); }
 
 int PixelArtEditor::zoom() const {
-    const int z = std::min(kCanvasBox.w / std::max(1, bmp_.w), kCanvasBox.h / std::max(1, bmp_.h));
+    const int z = std::min(canvasBox().w / std::max(1, bmp_.w), canvasBox().h / std::max(1, bmp_.h));
     return std::clamp(z, 1, kMaxZoom);
 }
 
@@ -359,19 +375,45 @@ PixelArtEditor::Result PixelArtEditor::doButton(Btn b) {
 
 // ---------------------------------------------------------------- events
 
+PixelArtEditor::SizingLayout PixelArtEditor::sizingLayout() {
+    SizingLayout l;
+    constexpr int uw = 416, uh = 240;  // the painter's area (events come in these units)
+    const int w = 180, h = 104;
+    l.headH = 18;
+    l.win = {(uw - w) / 2, (uh - h) / 2, w, h};
+    for (int row = 0; row < 2; ++row) {
+        l.row[row] = {l.win.x + 8, l.win.y + l.headH + 6 + row * 20, w - 16, 18};
+        l.plus[row] = {l.row[row].x + l.row[row].w - 17, l.row[row].y + 2, 14, 14};
+        l.minus[row] = {l.plus[row].x - 46, l.row[row].y + 2, 14, 14};
+    }
+    l.create = {l.win.x + w - 8 - 54, l.win.y + h - 8 - 16, 54, 16};
+    l.cancel = {l.create.x - 4 - 54, l.create.y, 54, 16};
+    return l;
+}
+
 PixelArtEditor::Result PixelArtEditor::handleSizingEvent(const SDL_Event& e) {
-    if (e.type == SDL_MOUSEBUTTONDOWN) {
+    if (e.type == SDL_MOUSEMOTION) {
+        sizeHoverX_ = e.motion.x;
+        sizeHoverY_ = e.motion.y;
+        return Result::None;
+    }
+    if (e.type == SDL_MOUSEWHEEL) {  // the wheel steps the focused size
+        if (e.wheel.y != 0) sizeStep(sizeFocus_, e.wheel.y > 0 ? 1 : -1);
+        return Result::None;
+    }
+    if (e.type == SDL_MOUSEBUTTONDOWN) {  // mouse, and touch (SDL turns taps into mouse events)
         const int mx = e.button.x, my = e.button.y;
+        const SizingLayout l = sizingLayout();
         for (int row = 0; row < 2; ++row) {
-            const int y = 80 + row * 22;
-            if (UiRect{108, y - 4, 200, 16}.contains(mx, my)) {
+            if (l.row[row].contains(mx, my)) {
                 sizeFocus_ = row;
-                if (UiRect{222, y - 3, 16, 14}.contains(mx, my)) sizeStep(row, -1);
-                else if (UiRect{242, y - 3, 16, 14}.contains(mx, my)) sizeStep(row, 1);
+                if (l.minus[row].contains(mx, my)) sizeStep(row, -1);
+                else if (l.plus[row].contains(mx, my)) sizeStep(row, 1);
                 return Result::None;
             }
         }
-        if (UiRect{150, 130, 116, 16}.contains(mx, my)) setSize(sizeW_, sizeH_);
+        if (l.create.contains(mx, my)) setSize(sizeW_, sizeH_);
+        else if (l.cancel.contains(mx, my)) return Result::Cancel;
         return Result::None;
     }
     if (e.type != SDL_KEYDOWN) return Result::None;
@@ -389,6 +431,7 @@ PixelArtEditor::Result PixelArtEditor::handleSizingEvent(const SDL_Event& e) {
 }
 
 PixelArtEditor::Result PixelArtEditor::handleEvent(const SDL_Event& e) {
+    if (e.type == SDL_MOUSEMOTION) { sizeHoverX_ = e.motion.x; sizeHoverY_ = e.motion.y; }  // hover looks
     if (sizing_) return handleSizingEvent(e);
 
     if (e.type == SDL_MOUSEBUTTONDOWN) {
@@ -505,87 +548,202 @@ PixelArtEditor::Result PixelArtEditor::handleEvent(const SDL_Event& e) {
     }
 }
 
+PixelArtEditor::Result PixelArtEditor::pad(int b, bool down) {
+    using namespace PadButton;
+    auto key = [&](SDL_Keycode k, bool d, int mod) {  // the painter's own keys, with the modifier it reads
+        SDL_Event e{};
+        e.type = d ? SDL_KEYDOWN : SDL_KEYUP;
+        e.key.state = d ? SDL_PRESSED : SDL_RELEASED;
+        e.key.keysym.sym = k;
+        e.key.keysym.mod = static_cast<Uint16>(mod);
+        const SDL_Keymod old = SDL_GetModState();
+        SDL_SetModState(static_cast<SDL_Keymod>(mod));
+        const Result r = handleEvent(e);
+        SDL_SetModState(old);
+        return r;
+    };
+    auto arrow = [](int btn) -> SDL_Keycode {
+        return btn == DpadLeft ? SDLK_LEFT : btn == DpadRight ? SDLK_RIGHT : btn == DpadUp ? SDLK_UP : btn == DpadDown ? SDLK_DOWN : SDLK_UNKNOWN;
+    };
+    if (sizing_) {
+        if (!down) return Result::None;
+        if (SDL_Keycode k = arrow(b); k != SDLK_UNKNOWN) return key(k, true, 0);
+        if (b == A || b == Start) return key(SDLK_RETURN, true, 0);
+        if (b == B || b == Back) return key(SDLK_ESCAPE, true, 0);
+        return Result::None;
+    }
+    if (b == A) {  // hold to paint (Space)
+        padPaint_ = down;
+        return key(SDLK_SPACE, down, 0);
+    }
+    if (!down) return Result::None;
+    if (SDL_Keycode k = arrow(b); k != SDLK_UNKNOWN) return key(k, true, padPaint_ && !focusRgba_ ? KMOD_SHIFT : 0);
+    switch (b) {
+        case X: endStroke(); tool_ = static_cast<Tool>((static_cast<int>(tool_) + 1) % 4); return Result::None;
+        case Y: return key(SDLK_TAB, true, 0);
+        case LeftShoulder: return key(SDLK_LEFTBRACKET, true, 0);
+        case RightShoulder: return key(SDLK_RIGHTBRACKET, true, 0);
+        case B: return key(SDLK_z, true, KMOD_CTRL);  // undo
+        case LeftTrigger: return key(SDLK_h, true, 0);
+        case RightTrigger: return key(SDLK_v, true, 0);
+        case Start: padPaint_ = false; return key(SDLK_RETURN, true, 0);
+        case Back: padPaint_ = false; return key(SDLK_ESCAPE, true, 0);
+        default: return Result::None;
+    }
+}
+
 // ---------------------------------------------------------------- drawing
 
 void PixelArtEditor::drawSizing(SDL_Renderer* r, const UiSkin& skin) const {
-    const UiRect win{90, 36, 236, 170};
-    edlook::window(r, skin, win, "New pixel art");
+    // Kit look (docs/modals.md; Anthony: "fix these menus too"): a centred window over a scrim, Phosphor icons, focus
+    // ring on the focused row, Cancel / Create buttons; every rect comes from sizingLayout() (shared with the clicks).
+    (void)skin;  // draw() started the kit canvas
+    const kit::Look& K = kit::look();
+    SizingLayout l = sizingLayout();
+    for (UiRect* u : {&l.win, &l.row[0], &l.row[1], &l.minus[0], &l.minus[1], &l.plus[0], &l.plus[1], &l.cancel, &l.create}) {
+        u->x += originX_;
+        u->y += originY_;
+    }
+    const int ox = originX_, oy = originY_;
+    auto F = [](const UiRect& u) { return kit::FRect{static_cast<float>(u.x), static_cast<float>(u.y), static_cast<float>(u.w), static_cast<float>(u.h)}; };
+    auto hot = [&](const UiRect& u) { return u.contains(sizeHoverX_ + ox, sizeHoverY_ + oy); };
+    const bool held = (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0;
+    constexpr float kTxt = 6.0f, kTiny = 5.0f;
+    kit::scrim(r, 0.45f);
+    kit::window(r, F(l.win));
+    kit::headerStrip(r, {F(l.win).x, F(l.win).y, F(l.win).w, static_cast<float>(l.headH)});
+    kit::icon(r, kit::Icon::Picture, l.win.x + 10.0f, l.win.y + l.headH / 2.0f, 8, K.accent, true);
+    kit::textMid(r, "New pixel art", l.win.x + 18.0f, static_cast<float>(l.win.y), static_cast<float>(l.headH), 7, K.text, kit::Align::Left, kit::Weight::Bold);
     const char* names[2] = {"Width", "Height"};
     const int values[2] = {sizeW_, sizeH_};
     for (int row = 0; row < 2; ++row) {
-        const int y = 80 + row * 22;
-        if (row == sizeFocus_) fillBox(r, {108, y - 4, 200, 16}, edlook::cur().hover);
-        skin.text(r, names[row], 114, y, row == sizeFocus_ ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
-        skin.text(r, std::to_string(values[row]), 200, y, edlook::text(), BitmapFont::Align::Center, false);
-        drawButton(r, skin, {222, y - 3, 16, 14}, "<", false);
-        drawButton(r, skin, {242, y - 3, 16, 14}, ">", false);
+        const kit::FRect rc = F(l.row[row]);
+        kit::propRow(r, anim::id("pxsize.row", static_cast<uint32_t>(row) + 1), rc, {hot(l.row[row]), false, row == sizeFocus_, false});
+        kit::textMid(r, names[row], rc.x + 6, rc.y, rc.h, kTxt, row == sizeFocus_ ? K.textBright : K.text, kit::Align::Left, kit::Weight::Bold);
+        const kit::FRect mi = F(l.minus[row]), pl = F(l.plus[row]);
+        kit::iconButton(r, anim::id("pxsize.minus", static_cast<uint32_t>(row) + 1), mi, kit::Icon::Minus, {hot(l.minus[row]), hot(l.minus[row]) && held, false, false});
+        kit::textMid(r, std::to_string(values[row]) + " px", (mi.r() + pl.x) / 2, rc.y, rc.h, kTxt, K.text, kit::Align::Center, kit::Weight::Bold);
+        kit::iconButton(r, anim::id("pxsize.plus", static_cast<uint32_t>(row) + 1), pl, kit::Icon::Plus, {hot(l.plus[row]), hot(l.plus[row]) && held, false, false});
     }
-    drawButton(r, skin, {150, 130, 116, 16}, "Create", true);
-    skin.text(r, "Up/Down row  Left/Right size  Enter create  Esc cancel", 208, 160, edlook::textDim(),
-              BitmapFont::Align::Center, false);
+    kit::button(r, anim::id("pxsize.cancel"), F(l.cancel), "Cancel", false, {hot(l.cancel), hot(l.cancel) && held, false, false}, kit::Icon::Close, kTxt);
+    kit::button(r, anim::id("pxsize.create"), F(l.create), "Create", true, {hot(l.create), hot(l.create) && held, false, false}, kit::Icon::Check, kTxt);
+    // Keys, kept inside the window: shortened with "..." if the window is narrow.
+    const float hx = l.win.x + 8.0f, hw = static_cast<float>(l.cancel.x - l.win.x - 12);
+    kit::textMid(r, kit::fit(Prompt::fmt("{MOVE}: row / size   {OK} create"), kTiny, hw), hx, static_cast<float>(l.cancel.y), static_cast<float>(l.cancel.h), kTiny, K.textDim, kit::Align::Left);
 }
 
 void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
+    // One modern painter for every pixel-art picture in the game (Anthony: "all the editors should be the same for painting
+    // pixel art ... modernized and nice and easy to see"): the editor's Pixel art, the enemy template picture and the
+    // avatar all draw here. Kit look over the same rects the clicks use (so input is unchanged), offset by the origin.
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    kit::beginScaled(r, static_cast<float>(screenLayout().uiScale));
     if (sizing_) {
         drawSizing(r, skin);
+        kit::end(r);
         return;
     }
-    edlook::window(r, skin, {2, 2, 412, 236}, id_.empty() ? std::string("Pixel art") : "Pixel art: " + id_);
+    const kit::Look& K = kit::look();
+    const int ox = originX_, oy = originY_;
+    auto O = [&](UiRect u) { u.x += ox; u.y += oy; return u; };
+    auto F = [&](const UiRect& u) { return kit::FRect{static_cast<float>(u.x + ox), static_cast<float>(u.y + oy), static_cast<float>(u.w), static_cast<float>(u.h)}; };
+    auto hot = [&](const UiRect& u) { return u.contains(sizeHoverX_, sizeHoverY_); };
+    const bool held = (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0;
+    constexpr float kTxt = 5.5f, kTiny = 5.0f;
+    auto argbOf = [](pixelart::Colour c) {
+        return kit::argb((static_cast<uint32_t>(pixelart::channel(c, 0)) << 16) | (static_cast<uint32_t>(pixelart::channel(c, 1)) << 8) |
+                         static_cast<uint32_t>(pixelart::channel(c, 2)));
+    };
 
-    const UiRect cr = canvasRect();
-    const UiRect pr = pictureRect();
+    // Window + header strip (Pencil icon, the picture's name).
+    const kit::FRect win = F({2, 2, g_layoutW - 4, 236});
+    kit::scrim(r, 0.35f);
+    kit::window(r, win);
+    kit::headerStrip(r, {win.x, win.y, win.w, 16});
+    kit::icon(r, kit::Icon::Pencil, win.x + 9, win.y + 8, 8, K.accent, true);
+    kit::textMid(r, id_.empty() ? std::string("Pixel art") : "Pixel art: " + id_, win.x + 17, win.y, 16, 7, K.text, kit::Align::Left, kit::Weight::Bold);
+    char size[32];
+    std::snprintf(size, sizeof size, "%d x %d px", bmp_.w, bmp_.h);
+    // Pixel mode (3DS): the tools are icons only, so the header names the current tool.
+    const bool pixelUi = kit::canvas().pixel;
+    kit::textMid(r, pixelUi ? std::string(kToolNames[static_cast<int>(tool_)]) + "   " + size : std::string(size), win.r() - 6, win.y, 16, kTiny,
+                 pixelUi ? K.text : K.textDim, kit::Align::Right);
+
+    // Canvas: a dark well, the picture (a check shows through transparent pixels only), the cursor in the accent.
+    const UiRect cr = O(canvasRect());
+    const UiRect pr = O(pictureRect());
     const int z = zoom();
-    fillBox(r, cr, edlook::cur().bg);
+    kit::roundFill(r, F(canvasRect()), kit::rCard, K.bg);
     for (int y = 0; y < bmp_.h; ++y)
-        for (int x = 0; x < bmp_.w; ++x)
-            drawCell(r, {pr.x + x * z, pr.y + y * z, z, z}, bmp_.get(x, y), x, y);
-    if (z >= 4) {
-        for (int x = 0; x <= bmp_.w; ++x) SDL_SetRenderDrawColor(r, 0, 0, 0, 0x50), SDL_RenderDrawLine(r, pr.x + x * z, pr.y, pr.x + x * z, pr.y + pr.h);
-        for (int y = 0; y <= bmp_.h; ++y) SDL_SetRenderDrawColor(r, 0, 0, 0, 0x50), SDL_RenderDrawLine(r, pr.x, pr.y + y * z, pr.x + pr.w, pr.y + y * z);
-    }
-    frameBox(r, pr, 0xE0, 0xE0, 0xE0);
-    if (!focusRgba_) frameBox(r, {pr.x + cursorX_ * z, pr.y + cursorY_ * z, z, z}, 0xFF, 0xD8, 0x00);
-    frameBox(r, cr, 0x60, 0x60, 0x80);
+        for (int x = 0; x < bmp_.w; ++x) drawCell(r, {pr.x + x * z, pr.y + y * z, z, z}, bmp_.get(x, y), x, y);
+    // No grid lines between the pixels (Anthony, 2026-12-01: they made it look like an LCD): the picture shows as solid
+    // pixels; the accent cursor box shows where you paint.
+    kit::roundFrame(r, {static_cast<float>(pr.x), static_cast<float>(pr.y), static_cast<float>(pr.w), static_cast<float>(pr.h)}, 0, 0.5f, K.rim, 0.5f);
+    if (!focusRgba_)
+        kit::roundFrame(r, {static_cast<float>(pr.x + cursorX_ * z), static_cast<float>(pr.y + cursorY_ * z), static_cast<float>(z), static_cast<float>(z)},
+                        0, 1.0f, K.accent, 0.5f);
+    (void)cr;
 
-    for (int i = 0; i < 4; ++i) drawButton(r, skin, toolRect(i), kToolNames[i], tool_ == static_cast<Tool>(i));
+    // Tools: icon buttons with their names; the active tool is accent-filled.
+    static constexpr kit::Icon kToolIcons[4] = {kit::Icon::Pencil, kit::Icon::Eraser, kit::Icon::Bucket, kit::Icon::Eyedropper};
+    for (int i = 0; i < 4; ++i) {
+        const UiRect t = toolRect(i);
+        kit::button(r, anim::id("px.tool", static_cast<uint32_t>(i) + 1), F(t), pixelUi ? "" : kToolNames[i], tool_ == static_cast<Tool>(i),
+                    {hot(t), hot(t) && held, false, false}, kToolIcons[i], kTiny);
+    }
+    // Palette: rounded swatches; the current colour gets the focus ring.
     for (int i = 0; i < 16; ++i) {
         const UiRect s = swatchRect(i);
-        fillBox(r, s, static_cast<uint8_t>(pixelart::channel(pixelart::kPalette[i], 0)), static_cast<uint8_t>(pixelart::channel(pixelart::kPalette[i], 1)),
-                static_cast<uint8_t>(pixelart::channel(pixelart::kPalette[i], 2)));
-        if (pixelart::kPalette[i] == colour_) frameBox(r, s, 0xFF, 0xFF, 0xFF);
-        else frameBox(r, s, 0x40, 0x40, 0x50);
+        const kit::FRect fs = F(s);
+        kit::roundFill(r, fs, kit::rSmall, argbOf(pixelart::kPalette[i]));
+        kit::roundFrame(r, fs, kit::rSmall, 0.5f, K.border);
+        if (pixelart::kPalette[i] == colour_) kit::roundFrame(r, fs, kit::rSmall, 1.0f, K.textBright);  // the current colour: a white frame
+        else if (hot(s)) kit::roundFrame(r, fs, kit::rSmall, 0.75f, K.textSoft);
     }
-    const UiRect preview{272, 78, 40, 20};
-    drawCell(r, preview, colour_, 0, 0);
-    frameBox(r, preview, 0xA0, 0xA0, 0xB8);
+    // The current colour and its hex code.
+    const UiRect preview{colX(), 78, 40, 20};
+    drawCell(r, O(preview), colour_, 0, 0);
+    kit::roundFrame(r, F(preview), 0, 0.5f, K.rim, 0.5f);
     char hex[16];
     std::snprintf(hex, sizeof hex, "#%08X", static_cast<unsigned>(colour_));
-    skin.text(r, hex, 318, 82, edlook::text(), BitmapFont::Align::Left, false);
+    kit::textMid(r, hex, static_cast<float>(colX() + 46 + ox), static_cast<float>(78 + oy), 20, kTxt, K.text, kit::Align::Left, kit::Weight::Bold);
 
-    static constexpr uint8_t kBarColour[4][3] = {{0xE0, 0x40, 0x40}, {0x40, 0xD0, 0x40}, {0x50, 0x80, 0xFF}, {0xE0, 0xE0, 0xE0}};
+    // R G B A sliders: a track, the channel's colour fill, the value; the keyboard-focused one gets the ring.
+    static constexpr uint32_t kBarRgb[4] = {0xE04848, 0x48D048, 0x5080FF, 0xE0E0E0};
     for (int ch = 0; ch < 4; ++ch) {
         const UiRect b = barRect(ch);
+        const kit::FRect fb = F(b);
         const int v = pixelart::channel(colour_, ch);
-        skin.text(r, std::string(1, kBarNames[ch]), 272, b.y - 1, ch == rgbaFocus_ && focusRgba_ ? edlook::focus() : edlook::text(),
-                  BitmapFont::Align::Left, false);
-        fillBox(r, b, edlook::cur().bg);
-        fillBox(r, {b.x, b.y, b.w * v / 255, b.h}, kBarColour[ch][0], kBarColour[ch][1], kBarColour[ch][2]);
-        if (ch == rgbaFocus_ && focusRgba_) frameBox(r, {b.x - 1, b.y - 1, b.w + 2, b.h + 2}, 0xFF, 0xD8, 0x00);
-        skin.text(r, std::to_string(v), 386, b.y - 1, edlook::text(), BitmapFont::Align::Left, false);
+        const bool f = ch == rgbaFocus_ && focusRgba_;
+        kit::textMid(r, std::string(1, kBarNames[ch]), static_cast<float>(colX() + ox), fb.y - 2, fb.h + 4, kTxt, f ? K.accent : K.text, kit::Align::Left, kit::Weight::Bold);
+        kit::roundFill(r, fb, fb.h / 2, K.bg);
+        if (v > 0) kit::roundFill(r, {fb.x, fb.y, std::max(fb.h, fb.w * v / 255.0f), fb.h}, fb.h / 2, kit::argb(kBarRgb[ch]));
+        kit::roundFrame(r, fb, fb.h / 2, 0.5f, K.border);
+        if (f) kit::focusRing(r, fb, fb.h / 2);
+        kit::textMid(r, std::to_string(v), static_cast<float>(colX() + 114 + ox), fb.y - 2, fb.h + 4, kTxt, K.text, kit::Align::Left);
     }
 
-    drawButton(r, skin, buttonRect(Btn::Undo), "Undo", false);
-    drawButton(r, skin, buttonRect(Btn::Redo), "Redo", false);
-    drawButton(r, skin, buttonRect(Btn::FlipH), "Flip H", false);
-    drawButton(r, skin, buttonRect(Btn::FlipV), "Flip V", false);
-    drawButton(r, skin, buttonRect(Btn::Clear), "Clear", false);
-    drawButton(r, skin, buttonRect(Btn::Save), "Save", true);
-    drawButton(r, skin, buttonRect(Btn::Cancel), "Cancel", false);
-
-    skin.text(r, focusRgba_ ? "Up/Down channel  Left/Right value  Tab canvas"
-                            : "Arrows/Space paint  Tab colour  Enter save  Esc cancel",
-              208, 226, edlook::textDim(), BitmapFont::Align::Center, false);
+    // Commands.
+    struct Cmd { Btn b; const char* label; kit::Icon icon; bool primary; bool on; };
+    const Cmd cmds[] = {{Btn::Undo, "Undo", kit::Icon::Undo, false, canUndo()},     {Btn::Redo, "Redo", kit::Icon::Redo, false, canRedo()},
+                        {Btn::FlipH, "Flip H", kit::Icon::ArrowsH, false, true},     {Btn::FlipV, "Flip V", kit::Icon::ArrowsV, false, true},
+                        {Btn::Clear, "Clear", kit::Icon::Trash, false, true},        {Btn::Save, "Save", kit::Icon::Check, true, true},
+                        {Btn::Cancel, "Cancel", kit::Icon::Close, false, true}};
+    for (const Cmd& c : cmds) {
+        const UiRect b = buttonRect(c.b);
+        kit::button(r, anim::id("px.cmd", static_cast<uint32_t>(c.b) + 1), F(b), c.label, c.primary, {hot(b), hot(b) && held, false, !c.on},
+                    c.icon, kTiny);
+    }
+    // Keys, kept inside the window.
+    kit::textMid(r, kit::fit(focusRgba_ ? "Up / Down channel    Left / Right value    Tab canvas"
+                                        : PadPrompts::active ? Prompt::move() + " + " + Prompt::label(Prompt::Confirm) + " paint   " + Prompt::label(Prompt::Alt) + " tool   " +
+                                              Prompt::label(Prompt::Alt2) + " colour   " + Prompt::tabs() + " palette   " + Prompt::label(Prompt::Back) +
+                                              " undo   " + Prompt::label(Prompt::Menu) + " save"
+                                        : std::string("Arrows + Space paint    Tab colour    Enter save    Esc cancel"), kTiny, win.w - 16),
+                 win.cx(), win.b() - 14, 12, kTiny, K.textDim, kit::Align::Center);
+    kit::end(r);
 }
 
 }  // namespace mvr

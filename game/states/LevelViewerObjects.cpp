@@ -64,6 +64,9 @@ void LevelViewer::spawnV78Objects() {
     boomerangs_.clear();
     skulls_.clear();
     loseHpTicks_ = 0;
+    if (shapeActive_) showShape(shapeTo_);  // a level reload mid-change keeps the new shape
+    shapeActive_ = false;
+    frozenStand_ = -1;
     frozenTicks_ = 0;
     areaBgm_.clear();
     areaBgmFile_.clear();
@@ -137,7 +140,7 @@ void LevelViewer::spawnV78Objects() {
                     break;
                 case 6009: {
                     const long long color = static_cast<long long>(num(o, "Color", -1));
-                    warpTexts_.emplace_back(x, y, str(o, "Text"), flag(o, "IsFront", false), flag(o, "Shadow", false),
+                    warpTexts_.emplace_back(x, y, unescapeLevelText(str(o, "Text")), flag(o, "IsFront", false), flag(o, "Shadow", false),
                                             static_cast<int>(num(o, "ActionType", 0)), static_cast<unsigned>(color),
                                             static_cast<float>(num(o, "Scale", 1.0)));
                     break;
@@ -212,14 +215,27 @@ bool LevelViewer::updateSpeech() {
     for (SpeechPoint& s : speechPoints_) {
         // The original overlaps Mario's box with the area; Mario's centre is used here (inferred, same for 1-tile areas).
         const bool inside = !s.gone() && dyingTicks_ == 0 && s.contains(px, py - ph * 0.5f);
-        s.tick(inside);
+        s.tick(inside, pressToTalk_, talkPress_);  // Press to talk: waits for Up / a tap (cutscenes stay automatic)
         if (s.pausing()) pause = true;
     }
     return pause;
 }
 
+LevelViewer::TalkPrompt LevelViewer::talkPrompt() const {
+    TalkPrompt p;
+    if (!playing_ || dyingTicks_ > 0 || dlg_.on) return p;
+    for (const NonPlayerCharacter& npc : b3_.npcs) {
+        if (npc.isTalking() || !npc.inRange() || !npc.waitsForPress(pressToTalk_)) continue;
+        return {true, static_cast<int>(npc.x() - camX_), static_cast<int>(npc.y() - 32.0f - camY_)};  // over a 2-tile speaker
+    }
+    if (!pressToTalk_) return p;
+    for (const SpeechPoint& s : speechPoints_)
+        if (s.waitingForPress()) return {true, static_cast<int>(s.x() - camX_), static_cast<int>(s.top() - camY_)};
+    return p;
+}
+
 void LevelViewer::updateBoomerangs(bool runPressed) {
-    if (form_ == powerup::Form::Boomerang && runPressed && boomerangs_.empty() && dyingTicks_ == 0 && frozenTicks_ == 0) {
+    if (form_ == powerup::Form::Boomerang && runPressed && boomerangs_.empty() && dyingTicks_ == 0 && frozenTicks_ == 0 && !yoshiMounted()) {
         const float dir = static_cast<float>(player_.facing());
         boomerangs_.emplace_back(player_.x() + dir * 8.0f, player_.y() - player_.height() * 0.6f, player_.facing(), player_.vx());
         throwTicks_ = 8;
@@ -230,7 +246,7 @@ void LevelViewer::updateBoomerangs(bool runPressed) {
         if (b.spinSound()) playSE("BoomerangSpin");
         if (b.x() < camX_ - 2 * T || b.x() > camX_ + screenLayout().worldW + 2 * T || b.y() < camY_ - 4 * T ||
             b.y() > camY_ + screenLayout().worldH + 2 * T) { b.pop(); continue; }
-        if (b.catchable() && boxesOverlap(b.x() - 6, b.y() - 6, b.x() + 6, b.y() + 6, px - Player::kHalfWidth, py - ph, px + Player::kHalfWidth, py)) {
+        if (b.catchable() && boxesOverlap(b.x() - 6, b.y() - 6, b.x() + 6, b.y() + 6, px - player_.halfWidth(), py - ph, px + player_.halfWidth(), py)) {
             b.pop();  // caught
             continue;
         }
@@ -263,7 +279,7 @@ void LevelViewer::updateV78Objects() {
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     const float px = player_.x(), py = player_.y(), ph = player_.height();
     // fl / ft / fr: the terrain box (bumpers); ml / mt / mr: the hurt box for enemies and hazards.
-    const float fl = px - Player::kHalfWidth, fr = px + Player::kHalfWidth, ft = py - ph, mb = py;
+    const float fl = px - player_.halfWidth(), fr = px + player_.halfWidth(), ft = py - ph, mb = py;
     float ml, mt, mr;
     hurtBox(ml, mt, mr);
     const bool alive = dyingTicks_ == 0;
@@ -380,6 +396,7 @@ void LevelViewer::updateV78Objects() {
     updateBatch2();  // Axe, Bowser, Bill Blaster, Chain Chomp, Goal Post, Princess, Spring (LevelViewerBatch2.cpp)
     updateNotes();   // Note / Music / Marimba blocks: landing bounce, side bumps (LevelViewerNotes.cpp)
     updateDoors();   // doors / P-switch timer (LevelViewerDoors.cpp)
+    updateEffects();
     updateBlockTiles();  // Donut 64, Flip 152, Death 136, Spike 66 (LevelViewerBlockTiles.cpp)
     updateOnOff();   // On/Off switch busy timer and 6062 button (LevelViewerOnOff.cpp)
     updateWarpZones();  // 6009 text show/blink/fall, 6016 flag spawn, 6056 boundary warp
@@ -406,7 +423,7 @@ void LevelViewer::updateWarpZones() {
     if (warpCooldown_ > 0 || dyingTicks_ > 0 || !playing_) return;
 
     const float px = player_.x(), py = player_.y(), ph = player_.height();
-    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    const float ml = px - player_.halfWidth(), mr = px + player_.halfWidth(), mt = py - ph, mb = py;
     for (BoundaryWarp& b : boundaryWarps_) {
         if (b.used) continue;
         const float half = b.widthTiles * T * 0.5f;
@@ -511,6 +528,7 @@ void LevelViewer::collectV78Item(const Item& it) {
             break;
         case Item::Kind::BigCoin:  // 10 / 30 / 50 Coin: BigCoin::vf87 @ 0x0055cbb0 hands its value (0xa / 0x1e / 0x32) to the coin counter
             playSE("Coin");        // sound inferred (no sound call is visible in vf87)
+            cc_.coins += it.coinValue();  // clear conditions: a 10 / 30 / 50 coin counts its value
             for (int i = 0; i < it.coinValue(); ++i) {
                 stats::bump(stats::Coins);
                 if (++coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }
@@ -536,8 +554,21 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
         tex = themedTexture(name, sheet);
         return tex != nullptr;
     }
-    for (const std::string& root : dataDirs_) {
-        const fs::path dir = fs::path(root) / "Resources" / "Sprite";
+    // Where the style's own sheet has no such frame: the sibling HD styles first (NSMBU, NSMBWii, NSMBR, NSMB, in that
+    // order, Anthony: the NSMBWii Poison Mushroom was the 8-bit one; "do they have Wii? then just use them"), then the
+    // shared Resources/Sprite of each data folder (the original's order for the rest). Ours for the siblings.
+    std::vector<fs::path> dirs;
+    {
+        static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
+        const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
+        if (std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) != std::end(kHd))
+            for (const char* sibling : kHd)
+                if (style != sibling)
+                    for (const std::string& root : dataDirs_) dirs.push_back(fs::path(root) / "Resources" / "GameThemes" / sibling / "Sprite");
+        for (const std::string& root : dataDirs_) dirs.push_back(fs::path(root) / "Resources" / "Sprite");
+    }
+    for (const fs::path& dir : dirs) {
+        if (!vfs::exists(dir)) continue;
         const std::string key = dir.string() + "|" + name;
         auto it = wideSheets_.find(key);
         if (it == wideSheets_.end()) {
@@ -631,7 +662,7 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
     { MVR_PROF(16, "b1"); drawBatch1(cx, cy); }
     { MVR_PROF(17, "b2"); drawBatch2(cx, cy); }
     { MVR_PROF(18, "b3"); drawBatch3(cx, cy); }
-    { MVR_PROF(19, "final"); drawFinal(cx, cy); }
+    { MVR_PROF(19, "final"); drawFinal(cx, cy); }  // (effects: drawn last, at 81, by render)
     drawBlockTiles(cx, cy);  // falling Donut blocks, spinning Flip blocks (LevelViewerBlockTiles.cpp)
     drawKeyFlights(cx, cy);
     drawDoors(cx, cy);  // EventObject 6023 / 6020 (our layer; the original draws them from the event list too)
@@ -669,7 +700,7 @@ void LevelViewer::drawSnow(int cx, int cy) {
     for (const Snow& s : snows_)
         for (const Snow::Flake& f : s.flakes()) {
             const int size = std::max(1, static_cast<int>(std::lround(32 * f.scale)));
-            SDL_Rect dst{static_cast<int>(f.x) - cx - size / 2, static_cast<int>(f.y) - cy - size / 2, size, size};
+            SDL_Rect dst{worldScreenX(f.x - size / 2.0, cx), worldScreenY(f.y - size / 2.0, cy), size, size};
             SDL_SetTextureAlphaMod(flakeTex_, static_cast<Uint8>(std::clamp(f.alpha, 0, 255)));
             if (worldFree()) drawTextureEx(renderer_, flakeTex_, nullptr, &dst, f.rot, SDL_FLIP_NONE);  // free: shared shift
             else SDL_RenderCopyEx(renderer_, flakeTex_, nullptr, &dst, f.rot, nullptr, SDL_FLIP_NONE);

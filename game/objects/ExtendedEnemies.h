@@ -936,7 +936,9 @@ private:
 // Goombud (3074, E3 pass): the demo ctor is the Galoomba base FUN_00491d70 (2019 Galoomba.c). Walk: state 4 sets vx 0.5
 // (DAT_00789dcc) facing right, -0.5 (DAT_00790eac) facing left [C, base class]. A plain stomp (no hit flag) plays Kicked and
 // knocks it away = dies [I, base stomp; the Goombud vftable overrides are not named]. Turns at ledges and side touch hurts [guess].
-// Goombrat: walk speed and stomp are still [guess].
+// Goombrat: the ledge turn is [C] (Demo FUN_00564cb0 below: grounded + the probe at vtable 0x4b0 >= 2.0 -> flip facing (+0x100)
+// and state 0x4a; that the probe is the drop ahead is [I]). Walk speed and stomp are still [guess]: state 0x4a is a shared state
+// number whose Goombrat entry is reached through a jump table Ghidra could not recover (#8 parity check, 2026-12-02).
 // E1 pass (Haiku), demo 2.1 only: Goombrat ctor in the enemy factory case 0xbf4 (FUN_00461130) at 0x00462c2f, vftable
 // 0x00bb7208 [confirmed]. Ghidra names are vtable slot + 1, so the walk/turn body is vfunction47 = slot 46 = FUN_00564cb0
 // [confirmed]: while grounded and the virtual call at vtable offset 0x4b0 (arg 1) returns >= 2.0 (DAT_00c326e0, [confirmed])

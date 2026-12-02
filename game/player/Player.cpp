@@ -43,6 +43,17 @@ void Player::push(float vx, float vy) {
 // Walk state (Demo 2.1 005d80a0). Status: confirmed, except the surface friction hook (vfunc+0x4d0, 00569930: x0.2
 // on tile 0x78 / slippery stages, x0.5 on some stages). Ice (B15): the x0.2 is applied to accel and decel on ground
 // only [guess: which quantity the hook scales]; the x0.5 stages are not modelled.
+// Crouch state on the ground, Demo 2.1 FUN_005d7be0 [C]: the state never reads Left / Right (no crouch-walk, not even a
+// turn), in every PhysicsMode and for every size. A moving crouch slides: the speed drops by 0.05 a tick (0.025 on the
+// other ground the state probes, vfunc +0x60; taken here as ice [I]) and stops at 0 without reversing. Releasing Down
+// goes back to stand (speed 0) or walk. (The Penguin / Shell belly slides leave this state for their own; LevelViewer.)
+void Player::crouchSlide() {
+    if (vx_ == 0.0f) return;
+    const float friction = slippery_ ? kCrouchFrictionSlippery : kCrouchFriction;
+    if (vx_ > 0.0f) vx_ = std::max(0.0f, vx_ - friction);
+    else vx_ = std::min(0.0f, vx_ + friction);
+}
+
 void Player::walk(const PlayerInput& in, bool water) {
     const bool smb3 = mode_ == PhysicsMode::SMB3;
     const bool run = !water && in.run;
@@ -92,6 +103,9 @@ void Player::walk(const PlayerInput& in, bool water) {
         }
     }
     if (max < vx_ * f) {
+        // Above the cap with run in effect (Run / AutoAccel, not NoAccel, not in water): the run meter +3 (walk state
+        // 005d80a0, l.352174 [C]). Running flat out keeps poking over the cap, so the meter climbs while he runs.
+        if (run) pMeter_ += ground_.pMeterStep;
         const float excess = vx_ * f - max;
         vx_ -= (excess <= ground_.easeSmallExcess ? accel * ground_.easeAccelFactor : excess * 0.5f) * f;
     }
@@ -111,7 +125,7 @@ void Player::airControl(const PlayerInput& in, bool water) {
     float max = props_.maxSpeedOnAirClassic;
     if (!classicPack_) {
         accel = props_.maxAccelOnAir - std::fabs(vx_) / air_.accelPerSpeed;
-        max = props_.maxSpeedOnAirNormalJump;  // spin jump (state 0x1b) would use MaxSpeedOnAirSpinJump
+        max = spinJump_ ? props_.maxSpeedOnAirSpinJump : props_.maxSpeedOnAirNormalJump;  // spin jump = state 0x1b
         if (mode_ == PhysicsMode::SMW) { max *= air_.smwFactor; accel *= air_.smwFactor; }
         if (!water && in.run) max = (max + props_.maxRunSpeedNonClassic) * air_.runBlend;
     }
@@ -169,8 +183,8 @@ void Player::applyGravity(float scale, float max, float stageGravity, bool water
 
 // Is any solid tile inside the body box of height h (the feet row excluded: the floor is below y).
 bool Player::headBlocked(const SolidFn& isSolid, float h) const {
-    const int l = static_cast<int>(std::floor((x_ - kHalfWidth) / T));
-    const int r = static_cast<int>(std::floor((x_ + kHalfWidth - 0.01f) / T));
+    const int l = static_cast<int>(std::floor((x_ - halfWidth()) / T));
+    const int r = static_cast<int>(std::floor((x_ + halfWidth() - 0.01f) / T));
     const int top = static_cast<int>(std::floor((y_ - h + 0.01f) / T));
     const int bottom = static_cast<int>(std::floor((y_ - 0.01f) / T));
     for (int ty = top; ty <= bottom; ++ty)
@@ -198,6 +212,7 @@ void Player::fitHeight(const PlayerInput& in, const SolidFn& isSolid) {
         }
     }
     crouching_ = target <= duck && stand > duck;
+    crouchByDown_ = crouching_ && want;  // ducked by holding Down (not only held down by a ceiling)
     curH_ = target;
 }
 
@@ -205,14 +220,29 @@ void Player::fitHeight(const PlayerInput& in, const SolidFn& isSolid) {
 int Player::wallSide(const SolidFn& isSolid, const PlayerInput& in) const {
     const int dir = in.right && !in.left ? 1 : in.left && !in.right ? -1 : 0;
     if (!dir) return 0;
-    const int tx = static_cast<int>(std::floor((x_ + dir * (kHalfWidth + 1.0f)) / T));
+    const int tx = static_cast<int>(std::floor((x_ + dir * (halfWidth() + 1.0f)) / T));
     const int ty = static_cast<int>(std::floor((y_ - height() * 0.5f) / T));
     return isSolid(tx, ty) == TileCollision::Solid ? dir : 0;
 }
 
 void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGravity) {
     PlayerInput in = in0;
+    // Run meter (Demo 2.1 +0x13c, every tick, _global.c l.348140 [C]): capped at 80, then down 1. The walk state adds 3 (below).
+    if (pMeter_ > 0) pMeter_ = std::min(pMeter_, kPMeterMax) - 1;
     fitHeight(in, isSolid);
+    if (widenedBy_ > 0) {
+        // A costume change just widened the box: if a side now sits inside a wall, push him out at once (not 2 px inside).
+        widenedBy_ = 0;
+        const int top = static_cast<int>(std::floor((y_ - height()) / T));
+        const int bottom = static_cast<int>(std::floor((y_ - 0.01f) / T));
+        const int rightTx = static_cast<int>(std::floor((x_ + halfWidth() - 0.01f) / T));
+        const int leftTx = static_cast<int>(std::floor((x_ - halfWidth()) / T));
+        const int centreTx = static_cast<int>(std::floor(x_ / T));
+        for (int ty = top; ty <= bottom; ++ty) {
+            if (rightTx != centreTx && isSolid(rightTx, ty) == TileCollision::Solid) { x_ = rightTx * T - halfWidth(); break; }
+            if (leftTx != centreTx && isSolid(leftTx, ty) == TileCollision::Solid) { x_ = (leftTx + 1) * T + halfWidth(); break; }
+        }
+    }
     // Propeller spin (ours): while it lasts the rise speed is held, whatever the jump state would do.
     if (spinTicks_ > 0 && !swimming_) {
         --spinTicks_;
@@ -249,7 +279,10 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
 
     if (onGround_) {
         swimming_ = false;
-        if (skidState_) skid();
+        // No crouch-walk while Down is held (Demo crouch state [C]). A duck forced only by a low ceiling (or a ramp's fill
+        // block beside the body) keeps walking: ours, so a big Mario under a 1-tile gap is never stuck [I].
+        if (crouchByDown_ && !water) { skidState_ = false; crouchSlide(); }
+        else if (skidState_) skid();
         else walk(in, water);
         if (skidState_) skidding_ = true;
 
@@ -273,8 +306,10 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
     } else if (swimming_ && !water) {
         // Leaving the water (005de560): a recent stroke gives the jump out, then the fall state. Confirmed values;
         // running the fall state's air control in the same tick is inferred.
-        if (vy_ < 0 && swimTicks_ < water_.exitBoostTicks)
-            vy_ = std::max(vy_ - water_.exitBoost, water_.exitBoostMax);
+        if (vy_ < 0 && swimTicks_ < water_.exitBoostTicks) {
+            if (highWaterJump_) vy_ = std::max(vy_ - water_.exitBoost, water_.exitBoostMax);
+            else vy_ = std::max(vy_ - water_.exitBoostLow, water_.exitBoostLowMax);  // AbilityFlag 0x10 clear
+        }
         swimming_ = false;
         jumpState_ = false;
         airControl(in, false);
@@ -363,7 +398,7 @@ bool Player::stepOntoFlat(const SolidFn& collisionAt, int tx, int ty, int top) {
         return true;
     }
     if (!isSlope(collisionAt(cx, ty)) && !isSlope(collisionAt(cx, ty - 1))) return false;
-    if (y_ - ty * T > kHalfWidth + std::fabs(vx_) + 2.0f) return false;
+    if (y_ - ty * T > halfWidth() + std::fabs(vx_) + 2.0f) return false;
     for (int yy = top; yy < ty; ++yy)
         if (collisionAt(tx, yy) == TileCollision::Solid) return false;
     return true;
@@ -392,18 +427,18 @@ void Player::moveX(const SolidFn& collisionAt) {
     const int top = static_cast<int>(std::floor((y_ - height()) / T));
     const int bottom = static_cast<int>(std::floor((y_ - 0.01f) / T));
     if (vx_ > 0) {
-        const int tx = static_cast<int>(std::floor((x_ + kHalfWidth - 0.01f) / T));
+        const int tx = static_cast<int>(std::floor((x_ + halfWidth() - 0.01f) / T));
         for (int ty = top; ty <= bottom; ++ty)
             if (isSolid(tx, ty)) {
                 if (stepOntoFlat(collisionAt, tx, ty, top)) continue;
-                x_ = tx * T - kHalfWidth; vx_ = 0; break;
+                x_ = tx * T - halfWidth(); vx_ = 0; break;
             }
     } else if (vx_ < 0) {
-        const int tx = static_cast<int>(std::floor((x_ - kHalfWidth) / T));
+        const int tx = static_cast<int>(std::floor((x_ - halfWidth()) / T));
         for (int ty = top; ty <= bottom; ++ty)
             if (isSolid(tx, ty)) {
                 if (stepOntoFlat(collisionAt, tx, ty, top)) continue;
-                x_ = (tx + 1) * T + kHalfWidth; vx_ = 0; break;
+                x_ = (tx + 1) * T + halfWidth(); vx_ = 0; break;
             }
     }
 }
@@ -412,8 +447,8 @@ void Player::moveY(const SolidFn& collisionAt) {
     auto isSolid = [&](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::Solid; };
     const float prevY = y_;
     y_ += vy_;
-    const int left = static_cast<int>(std::floor((x_ - kHalfWidth) / T));
-    const int right = static_cast<int>(std::floor((x_ + kHalfWidth - 0.01f) / T));
+    const int left = static_cast<int>(std::floor((x_ - halfWidth()) / T));
+    const int right = static_cast<int>(std::floor((x_ + halfWidth() - 0.01f) / T));
     bool grounded = false;
     if (vy_ >= 0) {
         // Slopes (ours): standing/walking sticks to the surface (up or down); falling lands when the feet cross it.
@@ -486,8 +521,8 @@ void Player::moveY(const SolidFn& collisionAt) {
                 headTiles_[headCount_++] = contactTx;
             } else {
                 headTiles_[headCount_++] = contactTx;  // the nearest to his centre first
-                const int l = static_cast<int>(std::floor((x_ - kHalfWidth) / T));
-                const int r = static_cast<int>(std::floor((x_ + kHalfWidth - 0.01f) / T));
+                const int l = static_cast<int>(std::floor((x_ - halfWidth()) / T));
+                const int r = static_cast<int>(std::floor((x_ + halfWidth() - 0.01f) / T));
                 for (int tx = l; tx <= r && headCount_ < kMaxHeadTiles; ++tx)
                     if (tx != contactTx && blocksAt(tx) && !isSolid(tx, ty + 1)) headTiles_[headCount_++] = tx;
             }

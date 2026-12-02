@@ -7,7 +7,8 @@ python server/run.py --port 8080                 # data in server/data/levels.db
 python -I -m unittest discover -s server/tests   # ~25 s
 ```
 
-Run options: `--auto-approve` (new levels public at once; default: they wait in the quiet "new" list until `admin.py approve`),
+Run options: `--moderate` (new levels wait in the quiet "new" list until `admin.py approve`; default: public at once, protected by
+the clear proof, the text filter, report auto-hide and `admin.py`; `--auto-approve` is still accepted and does nothing),
 `--trust-proxy` (behind nginx: take the visitor IP from `X-Forwarded-For`), `--hide-after N` (4), `--impossible-after N` (3),
 `--origin URL`, `--db PATH`. Limits and thresholds live in `Settings` in `mvr_server/app.py`.
 

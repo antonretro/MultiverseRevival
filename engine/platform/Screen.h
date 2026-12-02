@@ -69,8 +69,10 @@ struct ScreenLayout {
 
     // HUD safe area (ours): the HUD keeps this many UI units clear of each window edge, so a full-screen window, a TV
     // with overscan or a rounded display never cuts the coin count (top left) or the score and time (top right).
-    int hudInsetX() const { return uiW * 2 / 100; }
-    int hudInsetY() const { return uiH * 2 / 100; }
+    // On a TV (Android TV box, Wii U) 5%: TVs often overscan that much (Beta 5, ours). Window::open sets tvSafe.
+    bool tvSafe = false;
+    int hudInsetX() const { return uiW * (tvSafe ? 5 : 2) / 100; }
+    int hudInsetY() const { return uiH * (tvSafe ? 5 : 2) / 100; }
 
     // Recomputes the layout for a window whose drawable area is ow x oh real pixels.
     void update(int ow, int oh) {
@@ -82,6 +84,9 @@ struct ScreenLayout {
         };
 #ifdef __3DS__
         pixelPerfect = true;  // 3DS: the 400x240 top screen shows the view 1:1 (a free scale would be 0.96: uneven pixels)
+#endif
+#ifdef __WII__
+        pixelPerfect = false;  // Wii: 640 wide is 1.54x the 416 view: no whole scale fills the TV, so the free layout (Fill: 416x312)
 #endif
         if (!pixelPerfect) {
             updateFree();
@@ -141,12 +146,21 @@ private:
             const int large = std::max(1, (outH + 60) / 270);
             const float medium = std::max(1.0f, large - 0.5f);
             uiScale = editorUi == 1 ? std::max(1.0f, large - 0.75f) : editorUi == 2 ? medium : static_cast<float>(large);
-            editorTextScale = editorUi == 1 ? medium : 0;
+            // Text never under Medium's size in Small, and never under 2 px per unit (12 px text: smaller, thin
+            // letters drop out, e.g. 720p's 1.5).
+            editorTextScale = std::max(editorUi == 1 ? medium : 0.0f, uiScale < 2 ? 2.0f : 0.0f);
         } else {
             editorTextScale = 0;
         }
         uiW = static_cast<int>(outW / uiScale);
         uiH = static_cast<int>(outH / uiScale);
+        // The game's UI canvas rounds up, so a fill over the whole canvas reaches the window's last pixel column and row
+        // (Anthony: "I can see slivers of behind it at the bottom and the right side": 1366x768 at 3x is 455.3 units, and
+        // floored it stopped 1 px short; 1777x999, 2 px). The editor keeps its exact units (its docked panels).
+        if (editorUi == 0) {
+            if (uiW * uiScale < outW) ++uiW;
+            if (uiH * uiScale < outH) ++uiH;
+        }
         menuX = uiW > kWorldW ? (uiW - kWorldW) / 2 : 0;
 #ifdef __3DS__
         menuX = (uiW - kWorldW) / 2;  // 3DS top screen (400 wide): the 416-wide menus lose 8 px each side, like the world

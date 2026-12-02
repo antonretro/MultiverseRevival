@@ -21,9 +21,16 @@ public:
     const std::string& message() const { return message_; }
     bool activePopup() const { return popup_; }
 
+    // The block hops first (8 ticks, the generic block bump) and the message opens when the hop is over, so the bounce is
+    // seen and the game pause of an open message does not freeze it [I; the decomp has no block-specific bump].
+    static constexpr int kPopupDelay = 8;
     void bonkFromBelow() {
-        popup_ = true;
+        if (!popup_ && delay_ == 0) delay_ = kPopupDelay;
     }
+    void tick() {
+        if (delay_ > 0 && --delay_ == 0) popup_ = true;
+    }
+    bool opening() const { return delay_ > 0; }
 
     void closePopup() {
         popup_ = false;
@@ -34,6 +41,7 @@ private:
     int ty_ = 0;
     std::string message_;
     bool popup_ = false;
+    int delay_ = 0;
 };
 
 // 6033 Burner: directional airship flame jet cycling between idle and active fire stream.
@@ -199,10 +207,22 @@ private:
 
 // 6038 Wind & 6039 Rain: environmental stage weather effects.
 // Original: Wind (case 6038 / 0x1796), Rain (case 6039 / 0x1797).
+// 6039 Rain is an AREA (Mario78 decomp Rain.c [C]): properties Width, Height, WithDarkSky, IsSoftRain; the editor rectangle is
+// (X - Width * 8, Y - Height * 16) .. (X + Width * 8, Y), X the centre and Y the bottom. While Mario is inside, a counter rises by 1 every 20 ticks up to
+// 10 (and falls back by 1 every 20 ticks outside); with WithDarkSky (written to files only when false: the default is true, 321 of 355 archive
+// Rains) the sky colour is blended toward 0x303030 by counter * 10 percent (Demo 2.1 sky function FUN_00587f00 [C]; the link counter -> percent is [I]).
+// A Width or Height of 0 / absent is treated as unlimited [guess: Nether's Rain has no Height and rains at its start].
+struct RainArea {
+    float x = 0, y = 0;
+    int w = 0, h = 0;
+    bool darkSky = true, soft = false;
+    int level = 0;  // 0..10
+};
 struct WeatherEffect {
     bool windActive = false;
     float windVx = 0.6f;
     bool rainActive = false;
+    std::vector<RainArea> rains;
 };
 
 // 6044 Animated Pixel Art, 6063 Pixel Art Wall, 6059 Magnet, 6065 Crate, 6053 Camera Boundary,
@@ -213,8 +233,11 @@ struct WeatherEffect {
 //   list of the level's pixel-art pictures = the frames [C]. The frame loop (one frame every Delay ticks, Delay default 8)
 //   is [guess]; Behavior (2 or 4 in levels) has no known meaning [unknown] -> always loops; AnimationBase is used as a
 //   frame offset [guess]; Scale is used as stored, minimum 1 [guess] (6040 clamps 2..16, 6044 levels store 1 or 4).
-// 6063 Pixel Art Wall, 6059 Magnet, 6065 Crate, 6053 Camera Boundary: Revival-only, in no level file and with no decomp
-//   class, so everything about them is [guess] (see each function). They are kept small and safe on purpose.
+// 6063 Pixel Art Wall: a real Demo 2.1 class, PixelArtWall (EventObjectBase; factory FUN_004cdfc0 case 0x17af, 0x18c bytes;
+//   destructor @00500cc0) [C]. Its methods are not in the export, so its keys and collision are still [guess]; it tiles
+//   Width x Height (LevelViewerBatch2.cpp) and is solid over that area (test: batch3_objects_test "3 x 2").
+// 6059 Magnet, 6065 Crate, 6053 Camera Boundary: in no level file and with no decomp class, so everything about them is
+//   [guess] (see each function). They are kept small and safe on purpose.
 struct StageGizmo {
     int type = 0;
     float x = 0, y = 0;  // top-left corner in pixels [inferred like 6040]
@@ -223,6 +246,7 @@ struct StageGizmo {
     // 6044 / 6063 picture
     std::vector<std::string> ids;  // PixelArtID split at commas
     bool front = true;
+    int layer = 0;  // "Layer" (ours): 0 = by IsFront, 1 behind the ground, 2 in front of the ground, 3 over Mario
     int opacity = 100;
     int scale = 1;
     bool flipH = false, flipV = false;
@@ -232,6 +256,9 @@ struct StageGizmo {
     // size in tiles (6053 area, 6063 when no picture is found, [guess]) and in pixels (6063: filled in from the picture)
     int wTiles = 1, hTiles = 1;
     float wPx = 0, hPx = 0;
+    // 6065 Crate: SubType 0 Wooden, 1 Pumpkin, 2 Metal, 3 Ice, 4 Crystal; DamageState 0 none, 1 less, 2 more (Demo 2.1 Mario.exe option
+    // tables [C]; only Ice and Crystal have damaged pictures)
+    int crateKind = 0, crateDamage = 0;
     // 6065 Crate state
     float vx = 0, vy = 0;
     bool onGround = false;
@@ -258,29 +285,73 @@ struct StageGizmo {
     float left() const { return x; }
     float top() const { return y; }
     float width() const {
-        if (type == 6065) return 16.0f;
+        if (type == 6065) return wTiles * 16.0f;  // Crate: Width x Height tiles (Demo 2.1 box FUN_00503f80 [C], default 3 x 3)
         return wPx > 0 ? wPx : wTiles * 16.0f;
     }
     float height() const {
-        if (type == 6065) return 16.0f;
+        if (type == 6065) return hTiles * 16.0f;
         return hPx > 0 ? hPx : hTiles * 16.0f;
     }
     float right() const { return x + width(); }
     float bottom() const { return y + height(); }
 
-    // 6053 Camera Boundary: is the point inside the rectangle (Mario's centre). [guess]
-    bool contains(float px, float py) const { return px >= left() && px < right() && py >= top() && py < bottom(); }
+    // 6053 Camera Boundary: Demo 2.1 class CameraBoundary [C] (factory case 0x17a5; keys Width / Height / Direction /
+    // UnlockCondition, Width and Height default 1). Direction options "Right ->", "Left <-", "Bottom", UnlockCondition options
+    // "Destroy any attached block", "Destroy all attached block", "Touch boundary" [C: Mario.exe strings; the index order is
+    // inferred from the option tables]. Its methods are not in the export, so the lock rule below is [guess]: until it unlocks,
+    // the view may not scroll past the boundary in its Direction. (It used to be a rectangle the view was pinned inside: a
+    // 1 x 3 boundary centred the view on a 16 px strip whenever Mario crossed it - the "camera froze" in Thwomp Caves.)
+    int camDir = 0;      // 0 Right, 1 Left, 2 Bottom
+    int unlockCond = 0;  // 0 any attached block destroyed, 1 all destroyed, 2 Mario touches it
+    bool unlocked = false;
+    bool blocksScanned = false;
+    std::vector<std::pair<int, int>> blocks;  // the solid tiles inside it when the level started ("attached blocks", [guess])
 
-    // 6053: clamp the camera's top-left so the view stays inside the rectangle; a rectangle smaller than the view
-    // centres the view on it. Only call while Mario is inside. [guess; the 1011 Camera Stop writes the camera limit
-    // as field*16 / field*16+16 in the original, this is the Revival rectangle version]
-    void clampCamera(double& camX, double& camY, int viewW, int viewH) const {
-        auto fit = [](double c, double lo, double hi, double view) {
-            if (hi - lo <= view) return lo + (hi - lo - view) * 0.5;
-            return std::min(std::max(c, lo), hi - view);
-        };
-        camX = fit(camX, left(), right(), viewW);
-        camY = fit(camY, top(), bottom(), viewH);
+    bool contains(float px, float py) const { return px >= left() && px < right() && py >= top() && py < bottom(); }
+    bool touches(float l, float t, float r, float b) const { return l < right() && r > left() && t < bottom() && b > top(); }
+    // Mario's centre is beyond it in its Direction (walked under / over it without touching): that opens it too (ours), so
+    // the view never stays held back and then has to catch up a whole screen.
+    bool passedBy(float marioX, float marioY) const {
+        return camDir == 2 ? marioY > bottom() : camDir == 1 ? marioX < left() : marioX > right();
+    }
+
+    // While locked: keep the view on Mario's side of the boundary. Only while the boundary's span overlaps the view across
+    // its direction, and only from the side Mario is on (he may already be past it, e.g. after a pipe). [guess]
+    // Once open, the held view catches up at most kCatchStep px a tick past the camera's own easing (ours: no whoosh across
+    // a screen); `held` is where the view was held, `catching` until the view's own follow is slower than that.
+    static constexpr double kCatchStep = 8.0;
+    bool catching = false;
+    double held = 0;
+    void lockCamera(double& camX, double& camY, int viewW, int viewH, float marioX, float marioY) {
+        if (unlocked) {
+            if (!catching) return;
+            double& v = camDir == 2 ? camY : camX;
+            const double sign = camDir == 1 ? -1.0 : 1.0;  // Left catches up leftwards
+            if ((v - held) * sign > kCatchStep) {
+                v = held + sign * kCatchStep;
+                held = v;
+            } else {
+                catching = false;
+            }
+            return;
+        }
+        if (camDir == 2) {  // Bottom: the view's bottom edge stays at or above the boundary's bottom
+            if (marioY > bottom() || camX + viewW <= left() || camX >= right()) return;
+            camY = std::min(camY, static_cast<double>(bottom()) - viewH);
+            held = camY;
+            catching = true;
+            return;
+        }
+        if (camY + viewH <= top() || camY >= bottom()) return;
+        if (camDir == 1) {  // Left: the view's left edge stays at or right of the boundary's left edge
+            if (marioX < left()) return;
+            camX = std::max(camX, static_cast<double>(left()));
+        } else {  // Right: the view's right edge stays at or left of the boundary's right edge
+            if (marioX > right()) return;
+            camX = std::min(camX, static_cast<double>(right()) - viewW);
+        }
+        held = camX;
+        catching = true;
     }
 
     // 6059 Magnet: horizontal pull in px per tick on something whose centre is (tx, ty); 0 outside the range.

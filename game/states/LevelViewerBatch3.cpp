@@ -10,6 +10,7 @@
 //   Classic Variants: Goombrat (3060), Goombud (3074), Aggressive Piranha (3051), Jumping Piranha (3084).
 //   Vehicles & Helmets: Yoshi (8001, 8005, 8006, 8007), Shoe (8004), Clown Car (8003), Buzzy Helmet (9001), Spiny Helmet (9002).
 //   NPCs: NonPlayerCharacter (6032), NPC PixelArt (6052).
+#include "game/editor/Palette.h"
 #include "game/states/LevelViewer.h"
 #include "game/ui/LevelText.h"
 #include "game/ui/MessageBox.h"
@@ -18,41 +19,220 @@
 #include <cmath>
 #include <filesystem>
 #include "engine/audio/Audio.h"
+#include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
+#include "engine/render/TextureCache.h"
 #include "game/render/LightMask.h"
 
 namespace mvr {
 
+namespace {
+// True when `dir`'s Vehicle.png has Yoshi pixels where Vehicle.sprite puts body frame 8 and head frame 14 (NSMBU's
+// sheet lists those frames but the picture holds only Lakitu's cloud there).
+bool vehicleHasYoshi(const std::string& dir, const SpriteSheet& sheet) {
+    if (sheet.frames.size() <= 24) return false;
+    SDL_Surface* raw = vfs::loadSurface((std::filesystem::path(dir) / ((sheet.image.empty() ? std::string("Vehicle") : sheet.image) + ".png")).string());
+    if (!raw) return false;
+    SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(raw);
+    if (!s) return false;
+    auto opaque = [&](const SpriteFrame& f) {
+        for (int y = std::max(0, f.y); y < std::min(s->h, f.y + f.h); ++y)
+            for (int x = std::max(0, f.x); x < std::min(s->w, f.x + f.w); ++x)
+                if (static_cast<const uint8_t*>(s->pixels)[y * s->pitch + x * 4 + 3] > 0) return true;
+        return false;
+    };
+    const bool ok = opaque(sheet.frames[8]) && opaque(sheet.frames[14]);
+    SDL_FreeSurface(s);
+    return ok;
+}
+// The styles whose Yoshi stands in when a style has none, nearest look first: the HD NSMB family borrows the NSMB Wii /
+// NSMB R / NSMB one, every other style the SMW one (ours; the original has a Yoshi in every sheet it uses).
+std::vector<std::string> yoshiFamily(const std::string& style) {
+    std::string u;
+    for (const char c : style) u += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    if (u.find("NSMB") != std::string::npos || u == "SMO" || u == "SMBS") return {"NSMBWii", "NSMBR", "NSMB", "SMW"};
+    return {"SMW", "SMWv3", "NSMB"};
+}
+}  // namespace
+
+bool LevelViewer::yoshiVehicleArt(const SpriteSheet*& sheet, SDL_Texture*& tex) {
+    sheet = nullptr;
+    tex = nullptr;
+    const std::string key = level_.gameTheme + "|" + level_.theme;
+    if (key != yoshiArtKey_) {
+        yoshiArtKey_ = key;
+        yoshiArtDir_.clear();
+        std::vector<std::string> dirs = styleSpriteDirs_;
+        for (const std::string& fam : yoshiFamily(level_.gameTheme))
+            for (const std::string& root : dataDirs_) dirs.push_back((std::filesystem::path(root) / "Resources" / "GameThemes" / fam / "Sprite").string());
+        for (const std::string& d : spriteDirs_) dirs.push_back(d);
+        for (const std::string& d : dirs) {
+            if (!vfs::exists(std::filesystem::path(d) / "Vehicle.sprite")) continue;
+            SpriteSheet s;
+            try { s = loadSprite(d, "Vehicle"); } catch (...) { continue; }
+            if (vehicleHasYoshi(d, s)) { yoshiArtDir_ = d; break; }
+        }
+    }
+    if (yoshiArtDir_.empty()) return false;
+    const std::string wkey = "yoshi|" + yoshiArtDir_;
+    auto it = wideSheets_.find(wkey);
+    if (it == wideSheets_.end()) {
+        WideSheet w;
+        try { w.sheet = loadSprite(yoshiArtDir_, "Vehicle"); } catch (...) {}
+        w.tex = std::make_unique<TextureCache>(renderer_);
+        w.tex->setSearchPaths({yoshiArtDir_});
+        it = wideSheets_.emplace(wkey, std::move(w)).first;
+    }
+    WideSheet& w = it->second;
+    sheet = &w.sheet;
+    tex = w.tex->get(w.sheet.image.empty() ? std::string("Vehicle") : w.sheet.image);
+    return tex != nullptr && w.sheet.frames.size() > 24;
+}
+
 // Message Blocks, signs / NPCs and the princess's thanks share one box (game/ui/MessageBox.h): style by the level's game
 // style, placed away from Mario, a tail to the source (sx, sy on screen; -1 = none), popping in when `owner` first shows.
-void LevelViewer::drawLevelMessage(const void* owner, const std::string& text, int sx, int sy, bool prompt) {
-    // Only queued here: the box is drawn by flushLevelMessage() at the very end of render(), above every layer, enemy,
-    // Mario and the darkness mask (it used to be drawn mid-pass and Mario / enemies / foreground art covered it).
-    pendingMsg_ = {true, owner, text, sx, sy, prompt};
+void LevelViewer::drawLevelMessage(const void* owner, const std::string& text, int sx, int sy, bool prompt, DialogueView::Kind kind,
+                                   std::string speaker, bool blocking) {
+    // Only queued here: flushLevelMessage() at the very end of render() hands it to the UI pass (the kit box, drawn above
+    // every layer, enemy, Mario and the darkness mask), or draws the Classic pixel box there.
+    pendingMsg_ = {true, owner, fillTextTokens(text), sx, sy, prompt, kind, std::move(speaker), blocking};
+}
+
+std::string LevelViewer::fillTextTokens(const std::string& text) const {
+    if (text.find_first_of("{$") == std::string::npos) return text;  // tokens, or '$' (the coin icon)
+    DialogueTokens t;
+    t.name = costume_ >= 0 ? std::string(costume::name(costume_)) : character_;  // the costume's own name, as the demo [C]
+    t.userName = playerName_.empty() ? std::string("Player") : playerName_;
+    t.fps = 60.0;  // the game's fixed tick rate (ours: the demo showed its measured frame rate)
+    t.spriteCount = static_cast<int>(enemies_.size() + items_.size());
+    return fillDialogueTokens(text, t);
 }
 
 void LevelViewer::flushLevelMessage() {
-    if (!pendingMsg_.on) return;
+    if (!pendingMsg_.on) {
+        dlg_.on = false;
+        return;
+    }
     const PendingMessage m = pendingMsg_;
     pendingMsg_.on = false;
-    if (m.owner != msgOwner_ || tick_ > msgSeenTick_ + 2) {  // a new popup, or the same one shown again
+    if (m.owner != msgOwner_ || tick_ > msgSeenTick_ + 2) {  // a new box, or the same one shown again: from its first page
         msgOwner_ = m.owner;
         msgOpenTick_ = tick_;
+        dlgPage_ = 0;
+        dlgReveal_ = 0;
+        dlgPages_ = 1;
+        dlgPageChars_ = 1 << 20;  // until the UI has laid it out, nothing counts as fully typed
+        dlgWait_ = 0;
+        dlgReleased_ = false;
     }
     msgSeenTick_ = tick_;
-    MessageBoxParams p;
-    p.screenW = screenLayout().worldW;
-    p.screenH = screenLayout().worldH;
-    p.playerY = playing_ ? static_cast<int>(player_.y() - camY_) - 16 : -1;
-    p.sourceX = m.sx;
-    p.sourceY = m.sy;
-    p.openFrames = static_cast<int>(tick_ - msgOpenTick_);
-    p.reduceMotion = reduceMotion_;
-    p.prompt = m.prompt;
-    p.tick = static_cast<int>(tick_);
-    drawMessageBox(renderer_, *textures_, speechFont_, m.text, messageBoxStyle(level_.gameTheme), p);
+    if (classicDialogue_) {  // Options > Menu look: Classic: the Beta 4 pixel box in the world pass, typed out, one page
+        dlg_.on = false;
+        dlgPages_ = 1;
+        dlgPageChars_ = static_cast<int>(m.text.size());
+        MessageBoxParams p;
+        p.screenW = screenLayout().worldW;
+        p.screenH = screenLayout().worldH;
+        p.playerY = playing_ ? static_cast<int>(player_.y() - camY_) - 16 : -1;
+        p.sourceX = m.sx;
+        p.sourceY = m.sy;
+        p.openFrames = static_cast<int>(tick_ - msgOpenTick_);
+        p.reduceMotion = reduceMotion_;
+        size_t cut = std::min(m.text.size(), static_cast<size_t>(dlgReveal_));
+        while (cut > 0 && cut < m.text.size() && (static_cast<unsigned char>(m.text[cut]) & 0xC0) == 0x80) --cut;  // whole characters (the coin)
+        const std::string shown = m.blocking ? m.text.substr(0, cut) : m.text;
+        p.prompt = m.prompt && (!m.blocking || static_cast<size_t>(dlgReveal_) >= m.text.size());
+        p.tick = static_cast<int>(tick_);
+        if (!m.wordWrap) p.maxTextWidth = 1 << 16;  // WordWrap off: only the text's own new lines break it
+        const BitmapFont& font = !m.proportional && speechFontMono_.loaded() ? speechFontMono_ : speechFont_;
+        if (font.loaded()) drawMessageBox(renderer_, *textures_, font, shown, messageBoxStyle(level_.gameTheme), p);
+        return;
+    }
+    dlg_.on = true;
+    dlg_.kind = m.kind;
+    dlg_.speaker = m.speaker;
+    dlg_.text = m.text;
+    dlg_.srcX = m.sx;
+    dlg_.srcY = m.sy;
+    dlg_.blocking = m.blocking;
+    dlg_.page = dlgPage_;
+    dlg_.reveal = m.blocking ? static_cast<int>(dlgReveal_) : 1 << 20;
+    dlg_.openTicks = static_cast<int>(tick_ - msgOpenTick_);
+    dlg_.style = level_.gameTheme;
+    dlg_.textScale = m.textScale;
+    dlg_.wordWrap = m.wordWrap;
 }
 
+bool LevelViewer::dialogueBlocking() const {
+    if (messagePopupOpen()) return true;
+    return std::any_of(b3_.npcs.begin(), b3_.npcs.end(), [](const NonPlayerCharacter& n) { return n.isTalking() && !n.message().empty(); });
+}
+
+// While a box waits for you (a Message Block's popup, GameStateMessageBlock; an NPC's talk, GameStateNpcTalk [C]) play
+// waits. The text types out with the "Text" tick at the original's pace (v7.8 [C]): a Message Block 1 character every 5
+// frames, 25 after "."; an NPC / sign every 2 frames, 10 after "." "," "!"; holding the button types one per frame.
+// A press (a fresh Jump / A, Enter, a click or a tap) shows the whole page, then the next page; the last one closes it
+// (Anthony, docs/QUEUE.md item 51; the original waits for the end of the text, then closes on the press).
+void LevelViewer::tickDialogue() {
+    const bool press = (input_.jump && !msgJumpHeld_) || dlgClick_;
+    if (!input_.jump) dlgReleased_ = true;  // the jump that hit the block does not count as holding
+    const bool held = input_.jump && msgJumpHeld_ && dlgReleased_;
+    dlgClick_ = false;
+    msgJumpHeld_ = input_.jump;
+    const int pageChars = dlgPageChars_;
+    const bool npc = dlg_.kind != DialogueView::Kind::Message;
+    if (dlgReveal_ < static_cast<float>(pageChars) && (held || --dlgWait_ <= 0)) {
+        const int at = static_cast<int>(dlgReveal_);
+        dlgReveal_ = static_cast<float>(at + 1);
+        const char c = at < static_cast<int>(dlgPageText_.size()) ? dlgPageText_[static_cast<size_t>(at)] : ' ';
+        const bool pause = npc ? (c == '.' || c == ',' || c == '!') : c == '.';
+        dlgWait_ = npc ? (pause ? 10 : 2) : (pause ? 25 : 5);
+        if (at + 1 <= pageChars) playSE("Text");
+    }
+    if (!press) return;
+    if (dlgReveal_ < static_cast<float>(pageChars)) {
+        dlgReveal_ = static_cast<float>(pageChars);  // the whole page at once
+    } else if (dlgPage_ + 1 < dlgPages_) {
+        ++dlgPage_;  // the next page, typed out again
+        dlgReveal_ = 0;
+        dlgWait_ = 0;
+        dlgPageChars_ = 1 << 20;
+    } else {
+        closeDialogue();
+    }
+}
+
+bool LevelViewer::showFirstDialogueForShots() {
+    for (size_t i = 0; i < b3_.npcs.size(); ++i) {
+        if (b3_.npcs[i].message().empty()) continue;
+        const float x = b3_.npcs[i].x(), y = b3_.npcs[i].y();
+        startPlaytest(std::max(8.0f, x - 40), y);
+        if (i < b3_.npcs.size()) b3_.npcs[i].startTalk();
+        return true;
+    }
+    for (size_t i = 0; i < b3_.messageBlocks.size(); ++i) {
+        if (b3_.messageBlocks[i].message().empty()) continue;
+        const MessageBlock& mb = b3_.messageBlocks[i];
+        startPlaytest(static_cast<float>(mb.tileX() * 16 + 8), static_cast<float>((mb.tileY() + 4) * 16));
+        if (i < b3_.messageBlocks.size()) b3_.messageBlocks[i].bonkFromBelow();
+        return true;
+    }
+    return false;
+}
+
+void LevelViewer::closeDialogue() {
+    for (MessageBlock& mb : b3_.messageBlocks) mb.closePopup();
+    for (NonPlayerCharacter& n : b3_.npcs)
+        if (n.isTalking()) n.finishTalk();
+    dlgPage_ = 0;
+    dlgReveal_ = 0;
+    dlgPages_ = 1;
+    dlgPageChars_ = 1 << 20;  // the next box starts untyped even before the UI lays it out (tests, a box with no frame drawn)
+    dlgWait_ = 0;
+    dlgReleased_ = false;
+    swallowJump_ = true;  // the closing press does not make Mario jump
+}
 static constexpr int T = Level::kTileSize;
 
 bool enemyKind(int type, Enemy::Kind& kind);  // LevelViewer.cpp: the enemies the game can make
@@ -89,9 +269,13 @@ bool LevelViewer::isBatch3Object(const std::string& group, int type) {
 
 void LevelViewer::spawnBatch3() {
     b3_.reset();
+    // Level keys are numbers or booleans (the shipped maps store Ignited / Winged / IsAnger / CanFire / CanThrowHammer / PowerUp
+    // as true / false): a boolean reads as 1 / 0. It used to read only numbers, so every boolean key fell back to its default.
     auto num = [](const nlohmann::json& o, const char* key, int def) {
         auto f = o.find(key);
-        return f != o.end() && f->is_number() ? static_cast<int>(f->get<double>()) : def;
+        if (f == o.end()) return def;
+        if (f->is_boolean()) return f->get<bool>() ? 1 : 0;
+        return f->is_number() ? static_cast<int>(f->get<double>()) : def;
     };
     auto str = [](const nlohmann::json& o, const char* key, const char* def) {
         auto f = o.find(key);
@@ -134,7 +318,10 @@ void LevelViewer::spawnBatch3() {
                 case 3039: b3_.wigglers.emplace_back(x, y, num(o, "IsAnger", 0) != 0); break;
                 case 3022: b3_.bobombs.emplace_back(x, y, num(o, "Ignited", 0) != 0); break;
                 case 3045: b3_.skewers.emplace_back(x, y, num(o, "Direction", 1), num(o, "Length", 6)); break;
-                case 3032: b3_.bowserJrs.emplace_back(x, y); break;
+                case 3032:
+                    b3_.bowserJrs.emplace_back(x, y);
+                    b3_.bowserJrs.back().setAttacks(num(o, "CanFire", 1) != 0, num(o, "CanThrowHammer", 0) != 0, num(o, "PowerUp", 0) != 0);
+                    break;
                 case 3042: b3_.boomBooms.emplace_back(x, y, num(o, "Winged", 0) != 0); break;
                 case 3082:  // Dry Bowser: the Bowser class, bones as hammers, fire breath [guess]
                     b3_.dryBowsers.emplace_back(x, y, true, true, false, 8, true, 3082u);
@@ -177,6 +364,7 @@ void LevelViewer::spawnBatch3() {
                         if (stage_ != 0) texList(mainStage_.raw);
                     }
                     b3_.customEnemies.emplace_back(x, y, resolveCustomEnemy(o, customTemplates), b3_.customTemplates);
+                    b3_.customEnemies.back().setArtFlip(o.value("FlipH", false), o.value("FlipV", false));
                     break;
                 }
                 default: break;
@@ -194,10 +382,19 @@ void LevelViewer::spawnBatch3() {
                 case 8005: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Red); break;
                 case 8006: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Yellow); break;
                 case 8007: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Blue); break;
-                case 8004: b3_.shoes.emplace_back(x, y); break;
+                case 8004: {  // keys "ShoeType", "Winged", "PowerUp" (Vehicles.h)
+                    auto flag = [&](const char* k) { auto f = o.find(k); return f != o.end() && (f->is_boolean() ? f->get<bool>() : f->is_number() && f->get<double>() != 0); };
+                    auto st = o.find("ShoeType");
+                    const bool stiletto = st != o.end() && st->is_number() && st->get<int>() == 1;
+                    b3_.shoes.emplace_back(x, y, stiletto ? GoombaShoe::Type::Stiletto : GoombaShoe::Type::Goomba, flag("Winged"), flag("PowerUp"));
+                    break;
+                }
                 case 8003: b3_.clownCars.emplace_back(x, y); break;
                 default: break;
             }
+            // Yoshi "IsBaby" (Mario78 Yoshi.c [C]): a Baby Yoshi (1-1 Goomba Plains), see YoshiVehicle::baby().
+            if ((type == 8001 || type == 8005 || type == 8006 || type == 8007) && o.contains("IsBaby") && o["IsBaby"].is_boolean())
+                b3_.yoshis.back().setBaby(o["IsBaby"].get<bool>());
         }
     }
 
@@ -267,8 +464,8 @@ void LevelViewer::spawnBatch3() {
                 case 6030:
                     b3_.conveyors.emplace_back(x, y, num(o, "Length", 2), num(o, "Direction", 0), num(o, "Speed", 1), num(o, "Design", 0));
                     break;
-                case 6024:
-                    b3_.cannons.emplace_back(x, y, num(o, "Direction", 4), num(o, "Interval", 3), num(o, "Chance", 100), num(o, "FireType", 1),
+                case 6024:  // an absent Chance is 30 (v5.22 Cannon ctor: offset 0x18 = 0x1e [C]; 109 shipped cannons leave it out)
+                    b3_.cannons.emplace_back(x, y, num(o, "Direction", 4), num(o, "Interval", 3), num(o, "Chance", 30), num(o, "FireType", 1),
                                              o.value("Ignited", false));
                     break;
                 case 6033:
@@ -295,13 +492,18 @@ void LevelViewer::spawnBatch3() {
                                                                 : NonPlayerCharacter::Trigger::Touch;
                     b3_.npcs.emplace_back(x, y, num(o, "NpcType", 0), trig, unescapeLevelText(str(o, "Message", "")),
                                           num(o, "ItemAfterEvent", 0), type == 6052);
+                    NonPlayerCharacter::TextOptions to;  // TextRendering group (NonPlayerCharacter.h)
+                    to.font = num(o, "TextFont", 1);
+                    if (auto f = o.find("ProportionalPitch"); f != o.end() && f->is_boolean()) to.proportional = f->get<bool>();
+                    if (auto f = o.find("WordWrap"); f != o.end() && f->is_boolean()) to.wordWrap = f->get<bool>();
+                    b3_.npcs.back().setTextOptions(to);
                     break;
                 }
                 case 6038:
                     b3_.weather.windActive = true;
                     break;
                 case 6039:
-                    b3_.weather.rainActive = true;
+                    b3_.weather.rainActive = true; addRainArea(o);
                     break;
                 case 6044:
                 case 6063:
@@ -311,18 +513,35 @@ void LevelViewer::spawnBatch3() {
                 case 6062:
                 case 6053: {
                     StageGizmo g{type, x, y, true};
-                    g.front = true;
+                    // Animated Pixel Art 6044 reads IsFront into the same PixelArt field as Pixel Art 6040 (PixelArtAnimation /
+                    // PixelArt loaders, Mario78 decomp [C]): without it, behind the tiles like 6040 (Anthony: waterfalls drew
+                    // over the cliffs). The others keep their old default.
+                    g.front = type != 6044;
                     if (auto f = o.find("IsFront"); f != o.end() && f->is_boolean()) g.front = f->get<bool>();
+                    g.layer = num(o, "Layer", 0);
                     g.opacity = num(o, "Opacity", 100);
                     g.scale = std::max(1, num(o, "Scale", type == 6063 ? 2 : 1));
-                    if (type == 6063) g.scale = std::min(16, std::max(2, g.scale));  // like 6040's clamp [guess]
+                    if (type == 6063) g.scale = std::min(16, g.scale);  // an ABSENT Scale is 2 (8x8 art fills a tile), an explicit 1 is 1: a minimum of 2 doubled Into the Nether's 16x16 obsidian / planks (the author's picture shows 16 px tiles)
                     if (auto f = o.find("FlipH"); f != o.end() && f->is_boolean()) g.flipH = f->get<bool>();
                     if (auto f = o.find("FlipV"); f != o.end() && f->is_boolean()) g.flipV = f->get<bool>();
                     g.behavior = num(o, "Behavior", 0);
+                    g.crateKind = std::clamp(num(o, "SubType", 0), 0, 4);
+                    g.crateDamage = std::clamp(num(o, "DamageState", 0), 0, 2);
                     g.delay = num(o, "Delay", 8);
                     g.animBase = num(o, "AnimationBase", 0);
                     g.wTiles = std::max(1, num(o, "Width", 1));
                     g.hTiles = std::max(1, num(o, "Height", 1));
+                    if (type == 6053) {  // CameraBoundary [C keys]: Direction 0 Right / 1 Left / 2 Bottom, UnlockCondition 0 any / 1 all / 2 touch
+                        g.camDir = std::clamp(num(o, "Direction", 0), 0, 2);
+                        g.unlockCond = std::clamp(num(o, "UnlockCondition", 0), 0, 2);
+                    }
+                    if (type == 6065) {  // Demo 2.1 Crate [C] (factory case 0x17b1, box FUN_00503f80): Width x Height tiles,
+                        // default 3 x 3; X is the box's centre, Y its bottom. Kept here as the top-left corner.
+                        g.wTiles = std::max(1, num(o, "Width", 3));
+                        g.hTiles = std::max(1, num(o, "Height", 3));
+                        g.x = x - g.wTiles * 8.0f;
+                        g.y = y - g.hTiles * 16.0f;
+                    }
                     const std::string list = str(o, "PixelArtID", "");
                     for (size_t s = 0; s <= list.size();) {
                         size_t e = list.find(',', s);
@@ -342,12 +561,11 @@ void LevelViewer::spawnBatch3() {
 }
 
 // Yoshi (8001 / 8005 / 8006 / 8007), see Vehicles.h for what is confirmed and what is a guess.
-// Landing on him from above mounts; Run + Down dismounts with a hop; Run = tongue (or spit when the mouth is full);
-// Yellow: Down in the air = ground-pound quake; Blue: hold Jump in the air with a shell in the mouth = flight.
+// Landing on his back mounts; Up + Jump gets off; Run = tongue (or spit when the mouth is full); Red spits fire,
+// Yellow shakes the ground on landing and Blue flutters, both while holding an enemy (Demo 2.1 rules, Vehicles.h).
 void LevelViewer::updateYoshi() {
     auto& ys = b3_.yoshis;
     const bool runEdge = input_.run && !b3_.yoshiPrevRun;
-    const bool downEdge = input_.down && !b3_.yoshiPrevDown;
     b3_.yoshiPrevRun = input_.run;
     b3_.yoshiPrevDown = input_.down;
     const float stageH = static_cast<float>(level_.heightTiles * T);
@@ -363,10 +581,16 @@ void LevelViewer::updateYoshi() {
         if (b3_.shoeRider >= 0 || b3_.clownRider >= 0) return;  // already riding the shoe or car
         for (size_t i = 0; i < ys.size(); ++i) {
             if (ys[i].canMount(player_.x(), player_.y(), player_.vy())) {
+                // FUN_00506bc0 / FUN_005ea9e0: Mario stops, takes Yoshi's facing, "YoshiRide" [C]. Feet on Yoshi's feet:
+                // the combined 12 x 28 body stands where Yoshi stood (see the ride box in the main tick).
                 ys[i].mount();
                 stats::bump(stats::YoshiRides);
                 b3_.yoshiRider = static_cast<int>(i);
-                playSE("Stomp");
+                player_.setFacing(ys[i].facing());
+                player_.spawn(ys[i].x() - static_cast<float>(ys[i].facing()), ys[i].y());
+                b3_.yoshiPrevJump = input_.jump;
+                b3_.yoshiWasOnGround = true;
+                playSE("YoshiRide");
                 break;
             }
         }
@@ -376,64 +600,89 @@ void LevelViewer::updateYoshi() {
     YoshiVehicle& yv = ys[b3_.yoshiRider];
     if (!yv.mounted()) { b3_.yoshiRider = -1; return; }
     yv.syncRider(player_.x(), player_.y(), player_.facing());
+    const bool jumpEdge = input_.jump && !b3_.yoshiPrevJump;
+    b3_.yoshiPrevJump = input_.jump;
 
-    if ((input_.down && runEdge) || (input_.run && downEdge)) {  // dismount with a hop [guess]
+    // Up held + Jump pressed: Mario jumps off with Yoshi's speed (Mario state 7); Yoshi stays (FUN_005e0890) [C].
+    if (input_.up && jumpEdge) {
         yv.dismount();
-        player_.push(player_.vx(), -4.5f);
+        player_.bounce(true);  // Mario's own jump [I: state 7 through the bounce helper]
         b3_.yoshiRider = -1;
         return;
     }
-    if (downEdge && !input_.run && !player_.onGround()) yv.startPound();  // Yellow only
-    if (yv.pounding() && !player_.onGround()) player_.push(player_.vx(), YoshiVehicle::kPoundVy);
-    if (yv.landQuake(player_.onGround())) {  // ground-pound landed: quake knocks out grounded enemies nearby [guess]
-        b3_.quakeTimer = 24;
+    // Blue: jumping (or Jump again after 12 ticks of it) while holding an enemy flutters (state 0x58) [C].
+    if (jumpEdge && yv.canFlutter() && (!yv.fluttering() || yv.flutterRestartable())) {
+        player_.push(player_.vx(), yv.startFlutter(player_.vy()));
+        ++b3_.yoshiFlightLift;
+    } else if (yv.fluttering()) {
+        const float vy = yv.flutterStep(player_.onGround());
+        if (yv.fluttering()) { player_.push(player_.vx(), vy); ++b3_.yoshiFlightLift; }
+    }
+    // Yellow: landing while holding an enemy: two shock waves along the ground and a 24-tick shake (FUN_00509e10) [C].
+    // The waves (object 0x178b) are not built as objects: each knocks the grounded enemies it reaches, travelling
+    // 2 px a tick for the shake's length [I].
+    const bool onGround = player_.onGround();
+    if (onGround && !b3_.yoshiWasOnGround && yv.shocksOnLanding()) {
+        b3_.quakeTimer = YoshiVehicle::kShockShake;
         playSE("Thwomp");
+        const float reach = YoshiVehicle::kShockSpeed * YoshiVehicle::kShockShake + YoshiVehicle::kRideWidth * 0.5f;
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway) continue;
-            if (std::fabs(e.x() - player_.x()) < 96.0f && std::fabs(e.y() - player_.y()) < 8.0f) {
+            if (std::fabs(e.x() - player_.x()) < reach && std::fabs(e.y() - player_.y()) < 8.0f) {
                 e.knockAway(player_.x());
                 score_ += 200;
             }
         }
     }
-    if (player_.vy() > YoshiVehicle::kFlightVy && yv.flightTick(input_.jump, player_.onGround())) {
-        player_.push(player_.vx(), YoshiVehicle::kFlightVy);  // Blue: flight with a shell [guess]
-        ++b3_.yoshiFlightLift;
-    }
+    b3_.yoshiWasOnGround = onGround;
 
-    if (runEdge && !input_.down) {
+    // Run: the tongue with an empty mouth, a spit with a full one (FUN_005091f0) [C]. Mario's own fireball is off while
+    // he rides Yoshi (FUN_005d5170; updateFireballs checks yoshiMounted()).
+    if (runEdge) {
         if (yv.hasMouthItem()) {
-            yv.spit();
-            playSE("ThrowFireball");
-            if (yv.spitsTripleFire()) {  // Red: 3 fireballs [guess]
-                const int dir = player_.facing();
-                for (int k = 0; k < 3; ++k)
-                    fireballs_.emplace_back(player_.x() + dir * (10.0f + 7.0f * k), player_.y() - 10.0f - 5.0f * k, dir);
+            const int kind = yv.mouthKind();
+            const int held = yv.spit();
+            const int dir = yv.facing();
+            const float sx = yv.x() + dir * YoshiVehicle::kTongueX, sy = yv.y() - YoshiVehicle::kTongueY;
+            if (yv.spitsFire(held)) {  // YoshiFire 0xfa5: three for a Fire Mario rider, else one [C]; Mario's fireball as its look [I]
+                const int n = YoshiVehicle::fireCount(form_ == powerup::Form::Fire);
+                for (int k = 0; k < n; ++k) fireballs_.emplace_back(sx, sy - 6.0f * (k - (n - 1) / 2.0f), dir);
+                playSE("YoshiFire");
+            } else if (YoshiVehicle::isEnemyType(held)) {  // state 0x69 / 0x6a (Down): a kicked / placed shell [I]
+                enemies_.emplace_back(static_cast<Enemy::Kind>(kind), sx, yv.y());
+                Enemy& sh = enemies_.back();
+                sh.setType(held);
+                sh.activate(player_.x());
+                sh.stomp(0.0f);
+                if (!input_.down) sh.kick(sx - dir * 5.0f);
+                playSE("YoshiSpit");
+            } else {
+                playSE("YoshiSpit");
             }
-        } else {
-            yv.startTongue();
+        } else if (yv.startTongue()) {
             playSE("YoshiTongue");
         }
     }
 
-    if (yv.tongueExtending()) {
+    // The tip catches the first catchable thing (vtable +0x418): every enemy kind here but Piranha 0xbcc; items are taken
+    // through yoshiTongueReaches (updateItems). Koopas, Buzzy and Spiny stay in the mouth; the rest is swallowed [C].
+    if (yv.tongueCatching()) {
         const float tx = yv.tongueTipX(), ty = yv.tongueTipY();
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway) continue;
-            const bool edible = e.kind() == Enemy::Kind::Goomba || e.kind() == Enemy::Kind::GreenKoopa ||
-                                e.kind() == Enemy::Kind::RedKoopa || e.kind() == Enemy::Kind::Buzzy;  // [guess]
-            if (!edible) continue;
-            if (std::fabs(e.x() - tx) < e.halfWidth() + 4.0f && ty > e.y() - e.height() - 2.0f && ty < e.y() + 2.0f) {
-                if (e.kind() != Enemy::Kind::Goomba) yv.eat(e.type()); else yv.retractTongue();
+            if (e.kind() == Enemy::Kind::Piranha && e.type() == 0xbcc) continue;
+            if (std::fabs(e.x() - tx) < e.halfWidth() + YoshiVehicle::kTongueReach && ty > e.y() - e.height() - 2.0f && ty < e.y() + 2.0f) {
+                const bool hold = e.kind() == Enemy::Kind::GreenKoopa || e.kind() == Enemy::Kind::RedKoopa ||
+                                  e.kind() == Enemy::Kind::Buzzy || e.kind() == Enemy::Kind::Spiny;
+                // RedKoopa 0xbc1 is held as 0xbba (FUN_005087a0) [C]; it comes back out as a red shell here [I].
+                yv.catchWithTongue(e.type(), static_cast<int>(e.kind()), hold);
                 e.remove();
                 score_ += 100;
-                playSE("Kicked");
                 break;
             }
         }
-        for (const Item& it : items_)
-            if (it.collectable() && std::fabs(it.x() - tx) < 8.0f && std::fabs((it.y() - 7.0f) - ty) < 10.0f) { yv.retractTongue(); break; }
     }
+    if (yv.takeSwallow()) playSE("YoshiSwallow");
 }
 
 // Items the tongue touches are picked up as if Mario touched them (updateItems).
@@ -443,16 +692,18 @@ bool LevelViewer::yoshiTongueReaches(float x, float y) const {
     return yv.mounted() && yv.tongueOut() && std::fabs(x - yv.tongueTipX()) < 8.0f && std::fabs(y - yv.tongueTipY()) < 10.0f;
 }
 
-// hurtPlayer hook: a mounted Yoshi takes the hit instead of Mario and is scared away; Mario keeps his power-up and is
-// invincible for a moment [guess]. The "Kicked" sound is the confirmed knock sound (Yoshi.c msg 0x37).
+// hurtPlayer hook: a mounted Yoshi takes the hit instead of Mario.
 bool LevelViewer::yoshiAbsorbHit() {
     if (b3_.yoshiRider < 0 || b3_.yoshiRider >= static_cast<int>(b3_.yoshis.size())) return false;
     YoshiVehicle& yv = b3_.yoshis[b3_.yoshiRider];
     if (!yv.mounted()) return false;
-    yv.scareAway(player_.facing() > 0);
+    // FUN_005e5d30 -> FUN_00506c70 [C]: Mario takes no damage; Yoshi drops him (Mario stands about 20 px above Yoshi's
+    // feet: the rider body was 28 high, so his feet stay put here) and runs off, "YoshiDamaged". The 90 grace ticks are
+    // ours, so the same enemy does not hit Mario on the next tick [I].
+    yv.hurtRunOff();
     b3_.yoshiRider = -1;
     invincibleTicks_ = 90;
-    playSE("Kicked");
+    playSE("YoshiDamaged");
     return true;
 }
 
@@ -495,6 +746,10 @@ void LevelViewer::updateVehicles() {
                 gs.dismount();
                 player_.push(player_.vx(), -4.5f);  // hop off [guess]
                 b3_.shoeRider = -1;
+            } else if (gs.powerUp() && downEdge && !input_.run) {
+                player_.push(0.0f, GoombaShoe::kPowerLeapVy);  // PowerUp shoe: Down leaps straight up (state 0xe; no SE there) [C numbers]
+            } else if (const float fv = gs.flutter(player_.vy(), player_.onGround(), input_.jump); fv != player_.vy()) {
+                player_.push(player_.vx(), fv);  // Winged shoe: Jump held slows the fall (state 0x46) [C numbers]
             } else if (gs.hopDue(player_.onGround())) {
                 player_.push(player_.vx(), -4.5f);  // the shoe hops with Mario [guess]
                 playSE("Kicked");
@@ -581,7 +836,7 @@ bool LevelViewer::wearableAbsorbHit() {
 void LevelViewer::updateBatch3() {
     if (dyingTicks_ > 0) return;
     const float px = player_.x(), py = player_.y(), ph = player_.height();
-    const float ml = px - Player::kHalfWidth, mr = px + Player::kHalfWidth, mt = py - ph, mb = py;
+    const float ml = px - player_.halfWidth(), mr = px + player_.halfWidth(), mt = py - ph, mb = py;
     const float camL = static_cast<float>(camX_), camT = static_cast<float>(camY_);
     const float camR = camL + screenLayout().worldW, camB = camT + screenLayout().worldH;
     const float stageW = static_cast<float>(level_.widthTiles * T);
@@ -590,6 +845,7 @@ void LevelViewer::updateBatch3() {
 
     if (b3_.quakeTimer > 0) --b3_.quakeTimer;
 
+    tickRain();  // Weather Rain (6039) areas: the counters follow Mario in / out of them
     // Weather Wind (6038).
     if (b3_.weather.windActive) {
         player_.spawn(player_.x() + b3_.weather.windVx, player_.y());
@@ -599,18 +855,38 @@ void LevelViewer::updateBatch3() {
     for (EnemyGenerator& g : b3_.generators) {
         const int id = g.spawnId();
         Enemy::Kind kind;
-        // GenerateType items (table DAT_008773e0.. [C]): Mushroom / 1UP / Fire Flower / Star come out as Items. 2018 (Yoshi
-        // Egg / other) is not built here [I].
+        // GenerateType items (table DAT_008773e0.. [C]): Mushroom / 1UP / Fire Flower / Star, Mega Mushroom 2018 and Blue Shell
+        // 2021 come out as Items, the kind the block items use (itemKindFor).
         Item::Kind itemKind = Item::Kind::Mushroom;
-        const bool isItem = id >= 2002 && id <= 2005;
-        if (isItem) itemKind = id == 2002 ? Item::Kind::Mushroom : id == 2003 ? Item::Kind::OneUp : id == 2004 ? Item::Kind::FireFlower : Item::Kind::Star;
-        else if (!enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }
+        const bool isItem = (id >= 2002 && id <= 2005) || id == 2018 || id == 2021;
+        // 2023: the generator's coin (the original swaps 2001 for 0x7e7 at spawn, vf49 [C]); a loose coin that falls and is
+        // picked up by touch (Item::placed) [I: its class was not traced].
+        const bool isCoin = id == 2023;
+        // Enemies that live in the batch lists, made here the way the level loader makes them (LevelViewerBatch1 / 3).
+        const bool isBatch = id == 3007 || id == 3010 || id == 3011 || id == 3012 || id == 3015 || id == 3022 || id == 3023 || id == 3025 ||
+                             id == 3008 || id == 3021 || id == 8002 || id == 6020;  // + Bowser, Chain Chomp, Cloud, P-Switch
+        if (isItem) itemKind = itemKindFor(id);
+        else if (!isCoin && !isBatch && !enemyKind(id, kind)) { g.tick(1 << 20, 99); continue; }
         const int pos = g.params().position;
         if ((pos == 0 || pos == 3) && g.params().range != 1 && (g.x() < camL - 256 || g.x() > camR + 256)) continue;
         int alive = 0;
-        if (isItem) {
+        if (isItem || isCoin) {
             for (const Item& it : items_)
                 if (it.type() == id && it.state() != Item::State::Gone) ++alive;
+        } else if (isBatch) {
+            switch (id) {
+                case 3007: alive = static_cast<int>(b1_.podoboos.size()); break;
+                case 3010: alive = static_cast<int>(b1_.bloopers.size()); break;
+                case 3011: case 3012: alive = static_cast<int>(b1_.cheepCheeps.size()); break;
+                case 3015: alive = static_cast<int>(b1_.hammerBros.size()); break;
+                case 3022: alive = static_cast<int>(b3_.bobombs.size()); break;
+                case 3023: alive = static_cast<int>(b1_.sledgeBros.size()); break;
+                case 3008: alive = static_cast<int>(b2_.bowsers.size()); break;
+                case 3021: alive = static_cast<int>(b2_.chomps.size()); break;
+                case 8002: alive = static_cast<int>(b1_.clouds.size()); break;
+                case 6020: alive = static_cast<int>(pSwitches_.size()); break;
+                default: alive = static_cast<int>(b1_.dryBones.size()); break;  // 3025
+            }
         } else {
             for (const Enemy& e : enemies_)
                 if (e.type() == id && e.state() != Enemy::State::Gone) ++alive;
@@ -625,6 +901,34 @@ void LevelViewer::updateBatch3() {
             items_.emplace_back(itemKind, static_cast<int>(g.spawnX() / 16.0f), static_cast<int>(g.spawnY() / 16.0f) + 1);  // [guess] emerges at the spot
             items_.back().setType(id);
             playSE("ItemPop");
+            continue;
+        }
+        if (isCoin) {
+            items_.push_back(Item::placed(Item::Kind::Coin, static_cast<int>(g.spawnX() / 16.0f), static_cast<int>(g.spawnY() / 16.0f) - 1, id));
+            continue;
+        }
+        if (isBatch) {
+            const float sx = g.spawnX(), sy = g.spawnY();
+            const unsigned seed = static_cast<unsigned>(objRand());
+            switch (id) {
+                case 3007: b1_.podoboos.emplace_back(sx, sy, player_.classicPack(), seed); break;
+                case 3010: b1_.bloopers.emplace_back(sx, sy); b1_.bloopers.back().setLevelBottom(stageH); break;
+                case 3011: case 3012: b1_.cheepCheeps.emplace_back(sx, sy, id); b1_.cheepCheeps.back().setLevelBottom(stageH); break;
+                case 3015: b1_.hammerBros.emplace_back(sx, sy, 3015 + seed); b1_.hammerBros.back().setLevelBottom(stageH); break;
+                case 3022: b3_.bobombs.emplace_back(sx, sy, false); break;
+                case 3023: b1_.sledgeBros.emplace_back(sx, sy, 3023 + seed); b1_.sledgeBros.back().setLevelBottom(stageH); break;
+                case 3008:  // Bowser with the loader's defaults (no fire, no hammers, no power-up, RealType 8)
+                    b2_.bowsers.emplace_back(sx, sy, false, false, false, 8, player_.classicPack(), seed);
+                    b2_.bowsers.back().setLevelBottom(stageH);
+                    break;
+                case 3021:  // a Chain Chomp on its stake (the loader's default ChainedToStake)
+                    b2_.chomps.emplace_back(sx, sy, true, false, 3021 + seed);
+                    b2_.chomps.back().setLevelBottom(stageH);
+                    break;
+                case 8002: b1_.clouds.emplace_back(sx, sy); break;           // Lakitu's Cloud (a vehicle)
+                case 6020: pSwitches_.push_back(PSwitchInfo::at(sx, sy)); break;  // a P-Switch
+                default: b1_.dryBones.emplace_back(sx, sy); b1_.dryBones.back().setLevelBottom(stageH); break;  // 3025
+            }
             continue;
         }
         if (id == 3019) playSE("Cannon");  // spawning enemy 0xbcb (Bullet Bill) plays "Cannon" (vf49 @0x00598e40) [C]
@@ -650,16 +954,29 @@ void LevelViewer::updateBatch3() {
         break;
     }
 
-    // Goal Boxes (6028) & Magic Orbs (2050).
+    // Goal Boxes (6028) & Magic Orbs (2050). A clear condition not met (ours): the box / orb stays, goalAllowed() buzzes.
+    const bool goalBlocked = !clearConditionsMet();
+    const float goalMw = player_.halfWidth() * 2.0f;
     for (GoalBox& gb : b3_.goalBoxes) {
         gb.tick(static_cast<uint64_t>(tick_));
-        if (gb.checkHit(px, py, Player::kHalfWidth * 2.0f, ph)) {
+        if (goalBlocked) {
+            if (!gb.hit() && px + goalMw * 0.5f > gb.x() - 8.0f && px - goalMw * 0.5f < gb.x() + 8.0f && py > gb.y() - 16.0f && py - ph < gb.y())
+                goalAllowed();
+            continue;
+        }
+        if (gb.checkHit(px, py, goalMw, ph)) {
+            goalAllowed();  // met: keeps Mario's state for the STAGE CLEAR rows
             playSE("Goal");
             beginGoalEnd("HitGoalBox", true);
         }
     }
     for (MagicOrb& orb : b3_.magicOrbs) {
-        if (orb.checkCollect(px, py, Player::kHalfWidth * 2.0f, ph)) {
+        if (goalBlocked) {
+            if (std::fabs(px - orb.x()) < goalMw * 0.5f + 8.0f && std::fabs((py - ph * 0.5f) - (orb.y() - 8.0f)) < ph * 0.5f + 8.0f) goalAllowed();
+            continue;
+        }
+        if (orb.checkCollect(px, py, goalMw, ph)) {
+            goalAllowed();  // met: keeps Mario's state for the STAGE CLEAR rows
             playSE("Goal");
             // BGM\HitGoalOrb.ogg exists in the Demo 2.1 data only [C: Data/*/Resources/BGM]; a style without it plays the Goal Box jingle [guess].
             beginGoalEnd(Audio::get().bgmPath("HitGoalOrb").empty() ? "HitGoalBox" : "HitGoalOrb", true);
@@ -674,9 +991,39 @@ void LevelViewer::updateBatch3() {
         }
     }
 
-    // POW Blocks (6026, 6047, 6048).
+    // POW Blocks (6026, 6047, 6048). Carried like a shell (card CarryObject 0x1): PowBlock answers the "can be carried" query
+    // (vf181 true for params 5 / 9 [C]; that the carry asks one of those is [I]); a throw lands and slams. Hand spot ours.
+    if (heldPow_ >= static_cast<int>(b3_.powBlocks.size()) || (heldPow_ >= 0 && !b3_.powBlocks[static_cast<size_t>(heldPow_)].isCarried()))
+        heldPow_ = -1;
+    if (heldPow_ >= 0) {
+        PowBlock& hp = b3_.powBlocks[static_cast<size_t>(heldPow_)];
+        const float handX = player_.x() + player_.facing() * (player_.halfWidth() + 8.0f);
+        if (!canCarry()) {
+            const float f = static_cast<float>(player_.facing());
+            // Only the kick (0x37) sets the POW's throw flag; 0x6b clears it (PowBlock::vfunction53 [C]), so a put-down or
+            // a throw up lands without slamming (PowBlock.h).
+            if (input_.down) { hp.setPosition(handX, player_.y()); hp.throwBlock(0.0f, 0.0f, false); }  // 0x6a place
+            else if (input_.up) hp.throwBlock(f * 1.0f, -8.0f, false);                                     // 0x6b kick up
+            else { hp.throwBlock(f * 3.3f, -2.0f); kickPoseTicks_ = 8; }                           // 0x37 kick
+            playSE("Kicked");
+            heldPow_ = -1;
+            carryCooldown_ = 16;
+        } else {
+            hp.setPosition(handX, player_.y());
+        }
+    }
+    const PowBlock::SolidFn powSolid = [this](int tx, int ty) {
+        const TileCollision c = collisionAt(tx, ty);
+        return c == TileCollision::Solid || c == TileCollision::SemiSolid;
+    };
     for (PowBlock& pow : b3_.powBlocks) {
-        if (pow.tick(stageGravity_, stageH)) {
+        if (!holding() && carryCooldown_ == 0 && !pow.isCarried() && !pow.isAirborne() && !pow.isSpent() && canCarry() &&
+            std::fabs(pow.x() - px) < player_.halfWidth() + 8.0f && pow.y() > py - ph - 2.0f && pow.y() - 16.0f < py) {
+            pow.setCarried(true);
+            heldPow_ = static_cast<int>(&pow - b3_.powBlocks.data());
+            continue;
+        }
+        if (pow.tick(stageGravity_, stageH, powSolid)) {
             playSE("Cannon");
             b3_.quakeTimer = 24;
             for (Enemy& e : enemies_) {
@@ -704,7 +1051,7 @@ void LevelViewer::updateBatch3() {
         }
         for (CannonBall& ball : const_cast<std::vector<CannonBall>&>(c.balls())) {
             bool stomp = false;
-            if (ball.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp)) {
+            if (ball.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp)) {
                 if (stomp) {
                     player_.bounce(input_.jump);
                     playSE("Stomp");
@@ -718,7 +1065,7 @@ void LevelViewer::updateBatch3() {
     // Burners (6033) & Banzai Bills (3069 / 6054).
     for (BurnerHazard& br : b3_.burners) {
         br.tick();
-        if (br.hurtsMario(px, py, Player::kHalfWidth * 2.0f, ph)) {
+        if (br.hurtsMario(px, py, player_.halfWidth() * 2.0f, ph)) {
             hurtPlayer();
         }
     }
@@ -733,7 +1080,7 @@ void LevelViewer::updateBatch3() {
     }
     for (BanzaiBill& bb : b3_.banzaiBills) {
         bool stomp = false, hurt = false;
-        if (bb.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+        if (bb.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
                 playSE("Stomp");
@@ -750,7 +1097,7 @@ void LevelViewer::updateBatch3() {
     // Bosses (3032 Bowser Jr., 3042 Boom Boom, 3082 Dry Bowser): stomp or fireball to hurt them, a touch hurts Mario.
     // Rules and evidence labels in game/objects/Bosses.h and Bowser.h. Their deaths do not end the level (the Bowser rule).
     {
-        const float bossW = Player::kHalfWidth * 2.0f;
+        const float bossW = player_.halfWidth() * 2.0f;
         auto fireballHit = [&](float ex, float ey, float halfW, float h) -> bool {
             for (Fireball& f : fireballs_)
                 if (f.alive() && std::fabs(ex - f.x()) < halfW + 4 && f.y() > ey - h - 4 && f.y() < ey + 4) { f.pop(); return true; }
@@ -759,6 +1106,15 @@ void LevelViewer::updateBatch3() {
         for (BowserJr& bj : b3_.bowserJrs) {
             bj.tick(px, stageGravity_, stageH);
             if (bj.defeated()) continue;
+            // His throws go in the shared enemy projectile lists (moved, drawn and hurting Mario in LevelViewerBatch1.cpp).
+            // 0xfa1 is the FireBall class, the same bouncing fireball a Fire Bro throws [C]; the decomp aims it at Mario's
+            // height (one of 4 rows at random), here only toward his side [I]. "ThrowFireball" [C].
+            const int toMario = px < bj.x() ? -1 : 1;
+            if (bj.takeFireball()) {
+                b1_.fireBalls.emplace_back(bj.x() + toMario * 8.0f, bj.y() - BowserJr::kHeight * 0.6f, toMario);
+                playSE("ThrowFireball");
+            }
+            if (bj.takeHammer()) b1_.hammers.emplace_back(bj.x(), bj.y() - BowserJr::kHeight, toMario);  // 0xfa3 ThrowingHammer [C]
             if (fireballHit(bj.x(), bj.y(), BowserJr::kHalfWidth, BowserJr::kHeight)) {
                 if (bj.hurt(BowserJr::kFireDamage)) { score_ += 5000; playSE("Kicked"); } else playSE("HitBlock");
                 continue;
@@ -856,7 +1212,7 @@ void LevelViewer::updateBatch3() {
     // and Boulders (3075) hurt on any touch and are never stomped. Pokey (3080) hurts on a side touch; a stomp removes its top segment.
     for (ChargingChuck& cc : b3_.chucks) {
         bool stomp = false, hurt = false;
-        if (cc.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+        if (cc.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
                 playSE("Kicked");
@@ -867,15 +1223,15 @@ void LevelViewer::updateBatch3() {
     }
     for (RugbyBallEnemy& rb : b3_.rugbyBalls) {
         bool stomp = false, hurt = false;
-        if (rb.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt) && hurt) hurtPlayer();
+        if (rb.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt) && hurt) hurtPlayer();
     }
     for (BoulderEnemy& bl : b3_.boulders) {
         bool stomp = false, hurt = false;
-        if (bl.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt) && hurt) hurtPlayer();
+        if (bl.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt) && hurt) hurtPlayer();
     }
     for (PokeyEnemy& pk : b3_.pokeys) {
         bool stomp = false, hurt = false;
-        if (pk.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+        if (pk.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
                 playSE("Kicked");
@@ -910,20 +1266,30 @@ void LevelViewer::updateBatch3() {
         for (const StageGizmo& m : gz) {
             if (!m.active || m.type != 6059) continue;
             const float pull = m.magnetPull(pcx, pcy);
-            if (pull != 0 && !(collisionAt(static_cast<int>(std::floor((pcx + (pull > 0 ? 1 : -1) * Player::kHalfWidth) / T)), static_cast<int>(std::floor(pcy / T))) == TileCollision::Solid))
+            if (pull != 0 && !(collisionAt(static_cast<int>(std::floor((pcx + (pull > 0 ? 1 : -1) * player_.halfWidth()) / T)), static_cast<int>(std::floor(pcy / T))) == TileCollision::Solid))
                 player_.shift(pull, 0);
             for (StageGizmo& c : gz)
-                if (c.active && c.type == 6065) c.pushX(m.magnetPull(c.x + 8.0f, c.y + 8.0f), crateSolid);
+                if (c.active && c.type == 6065) c.pushX(m.magnetPull(c.x + c.width() * 0.5f, c.y + c.height() * 0.5f), crateSolid);
         }
         // Crates fall and get pushed; walls and crates are solid for Mario.
         for (StageGizmo& c : gz) {
             if (!c.active || c.type != 6065) continue;
+            const float before = c.bottom();
             c.tickCrate(stageGravity_, stageH, crateSolid);
+            // A crate lands on another crate it falls onto (stacked crates) [I: crates are solid to each other].
+            for (const StageGizmo& d : gz) {
+                if (&d == &c || !d.active || d.type != 6065) continue;
+                if (c.left() < d.right() && c.right() > d.left() && before <= d.top() + 0.01f && c.bottom() > d.top()) {
+                    c.y = d.top() - c.height();
+                    c.vy = 0;
+                    c.onGround = true;
+                }
+            }
         }
         for (StageGizmo& g : gz) {
             if (!g.active || (g.type != 6063 && g.type != 6065)) continue;
             const float cx0 = player_.x(), cy0 = player_.y();
-            const SolidHit h = resolveAgainstRect(cx0 - Player::kHalfWidth, cy0 - ph, cx0 + Player::kHalfWidth, cy0, player_.vy(), g.left(), g.top(), g.right(), g.bottom());
+            const SolidHit h = resolveAgainstRect(cx0 - player_.halfWidth(), cy0 - ph, cx0 + player_.halfWidth(), cy0, player_.vy(), g.left(), g.top(), g.right(), g.bottom());
             if (!h.hit) continue;
             if (h.landOn) { player_.standOn(h.landY); continue; }
             float dx = h.dx;
@@ -951,7 +1317,7 @@ void LevelViewer::updateBatch3() {
     for (Wiggler& w : b3_.wigglers) {
         w.tick(solidCheck, stageGravity_, stageH);
         bool stomp = false, hurt = false;
-        if (w.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+        if (w.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
                 playSE("Kicked");
@@ -962,12 +1328,40 @@ void LevelViewer::updateBatch3() {
     }
 
     // Bob-ombs (3022).
+    // Carrying a lit Bob-omb (card CarryObject 0x1): Bobomb handles the carry messages 0x37 / 0x6a / 0x6b (Bobomb.c:285, 431 [C])
+    // and a lit one may be carried (Bobomb.h [C]); same pick-up / release rules as a shell (LevelViewerAbilities.cpp).
+    if (heldBobomb_ >= static_cast<int>(b3_.bobombs.size()) || (heldBobomb_ >= 0 && !b3_.bobombs[static_cast<size_t>(heldBobomb_)].isCarried()))
+        heldBobomb_ = -1;
+    if (heldBobomb_ >= 0) {
+        Bobomb& hb = b3_.bobombs[static_cast<size_t>(heldBobomb_)];
+        const float handX = player_.x() + player_.facing() * (player_.halfWidth() + 7.0f);
+        if (hb.isExploding() || hb.isDead()) {
+            hb.throwBomb(0, 0);
+            heldBobomb_ = -1;
+        } else if (!canCarry()) {
+            const float f = static_cast<float>(player_.facing());
+            if (input_.down) { hb.setPosition(handX, player_.y()); hb.throwBomb(0.0f, 0.0f); }  // 0x6a place
+            else if (input_.up) hb.throwBomb(f * 1.0f, -8.0f);                                    // 0x6b kick up
+            else { hb.throwBomb(f * 3.3f, -2.0f); kickPoseTicks_ = 8; }                          // 0x37 kick
+            playSE("Kicked");
+            heldBobomb_ = -1;
+            carryCooldown_ = 16;
+        } else {
+            hb.setPosition(handX, player_.y());
+        }
+    }
     for (Bobomb& b : b3_.bobombs) {
         if (b.tick(solidCheck, stageGravity_, stageH)) {
             playSE("Cannon");
         }
+        if (heldBobomb_ < 0 && heldEnemy_ < 0 && carryCooldown_ == 0 && b.isIgnited() && !b.isCarried() && canCarry() &&
+            std::fabs(b.x() - px) < player_.halfWidth() + 8.0f && b.y() > py - ph - 2.0f && b.y() - 16.0f < py) {
+            b.setCarried(true);
+            heldBobomb_ = static_cast<int>(&b - b3_.bobombs.data());
+            continue;
+        }
         bool stomp = false, hurt = false;
-        if (b.checkMario(px, py, Player::kHalfWidth * 2.0f, ph, isFalling, stomp, hurt)) {
+        if (b.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
                 playSE("Stomp");
@@ -979,7 +1373,7 @@ void LevelViewer::updateBatch3() {
 
     // Monty Mole (3035), Rocky Wrench (3036), Magikoopa (3041), Rex (3083): a stomp kills (Rex needs two), side touches and
     // their shots hurt. Same stomp rule as the Wiggler.
-    const float mw = Player::kHalfWidth * 2.0f;
+    const float mw = player_.halfWidth() * 2.0f;
     for (MontyMole& mm : b3_.montyMoles) {
         mm.tick(solidCheck, stageH, px);
         bool stomp = false, hurt = false;
@@ -1051,7 +1445,7 @@ void LevelViewer::updateBatch3() {
 
     // Ghosts: Boo (3033) and Eerie (3085) hurt on touch and cannot be stomped [C for Boo, guess for Eerie]. Stretch (3044) below.
     // Fish Bone (3034) dies to a stomp, else hurts [inferred].
-    const float gw = Player::kHalfWidth * 2.0f;
+    const float gw = player_.halfWidth() * 2.0f;
     for (const BooEnemy& boo : b3_.boos) {
         if (boo.checkMario(px, py, gw, ph)) hurtPlayer();
     }
@@ -1094,23 +1488,20 @@ void LevelViewer::updateBatch3() {
         if (sk.tick()) {
             playSE("Thwomp");
         }
-        if (sk.checkMario(px, py, Player::kHalfWidth * 2.0f, ph)) {
+        if (sk.checkMario(px, py, player_.halfWidth() * 2.0f, ph)) {
             hurtPlayer();
         }
     }
 
     // NPCs (6032, 6052).
     for (NonPlayerCharacter& npc : b3_.npcs) {
-        if (npc.isTalking()) {
-            if (npc.tickTalk()) {
-                playSE("Text");
-            }
-            if (input_.jump && !prevJumpHeld_ && npc.isTextComplete()) {
-                npc.finishTalk();
-            }
-        } else {
-            npc.checkTrigger(px, py, Player::kHalfWidth * 2.0f, ph, input_.up);
-        }
+        // Talking: the box, its typewriter, pages and closing are the shared dialogue (tickDialogue); play waits meanwhile.
+        if (!npc.isTalking()) npc.checkTrigger(px, py, player_.halfWidth() * 2.0f, ph, talkHeld_, pressToTalk_);
+    }
+    for (MessageBlock& mb : b3_.messageBlocks) {  // the popup opens after the block's hop, with the "MessageBlock" sound [C]
+        const bool was = mb.activePopup();
+        mb.tick();
+        if (!was && mb.activePopup() && !mb.message().empty()) playSE("MessageBlock");
     }
     if (input_.jump && !prevJumpHeld_) {
         for (MessageBlock& mb : b3_.messageBlocks) {
@@ -1342,9 +1733,13 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         enemyFrame(3031, "Run", 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), player_.x() > cc.x());
     }
     for (const RugbyBallEnemy& rb : b3_.rugbyBalls) { const auto lerpHere = lerpScope(b3_.rugbyBalls, rb);
-        // Placeholder art: the Boulder frame, spun [guess]; no Rugby Ball frame is mapped yet.
-        if (playing_) noteFallback("STANDIN", "Enemy 3076 Rugby Ball: Boulder frame, spun (no Rugby Ball frame mapped)");
-        enemyFrame(3076, "Idle", 0xb5, rb.x(), rb.y(), false, std::fmod(tick_ * 10.0, 360.0));
+        // The football is on the Chargin' Chuck sheet (E_CharginChuck frames 20, 21: animation "PassinBall"), the one the engine already maps
+        // 3076 to (Enemy::sheetKey) [I]: the style's own sheet, else any shared one (Demo 2.1).
+        const ESheet* es = enemySheet(3076);
+        if (!es) es = sharedSheet("E_CharginChuck");
+        const SpriteAnimation* a = es ? es->sheet.animation("PassinBall") : nullptr;
+        if (a && !a->frames.empty()) drawFrame(&es->sheet, es->tex, a->frames[static_cast<size_t>((tick_ / 4) % a->frames.size())], rb.x(), rb.y(), cx, cy, false);
+        else if (playing_) noteFallback("MISSING_ART", "Enemy 3076 Rugby Ball: no E_CharginChuck 'PassinBall' animation in the style or the data");
     }
     for (const BoulderEnemy& bl : b3_.boulders) { const auto lerpHere = lerpScope(b3_.boulders, bl);
         enemyFrame(3075, "Idle", 0xb5, bl.x(), bl.y(), false, std::fmod(tick_ * 6.0, 360.0));
@@ -1378,12 +1773,61 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const SpriteSheet* s = vehSheet;
         SDL_Texture* t = vehTex;
         if (yv.gone()) continue;
-        if (sheetWithFrame("Vehicle", 0, s, t)) drawFrame(s, t, static_cast<int>((tick_ / 12) & 1), yv.x(), yv.y(), cx, cy, yv.facing() < 0);
-        if (yv.tongueOut() && yv.tongueLength() > 0) {  // tongue: a pink bar to the tip (placed by eye)
+        // The colour's own sheet and animation by state (Demo D:28702-28711 sheet names, FUN_0050aa70 animation names [C];
+        // which state shows which animation here is [I]). A style without the sheet keeps the Vehicle frames.
+        const char* sheetName = yv.color() == YoshiVehicle::Color::Red      ? "V_YoshiRed"
+                                : yv.color() == YoshiVehicle::Color::Yellow ? "V_YoshiYellow"
+                                : yv.color() == YoshiVehicle::Color::Blue   ? "V_YoshiBlue"
+                                                                            : "V_Yoshi";
+        // Which art: a V_Yoshi sheet in the style's own folder (custom styles, Demo-built ones); else the Vehicle sheet with
+        // real Yoshi frames (the style's, its family's, the shared one: yoshiVehicleArt, drawn in two parts as v7.8 does);
+        // else the shared Demo V_Yoshi sheets. Never Vehicle frames 0 / 1 (the cloud and the egg: Anthony, "why is Yoshi
+        // a cloud?", ship 62).
+        bool styleOwn = false;
+        for (const std::string& d : styleSpriteDirs_) styleOwn = styleOwn || vfs::exists(std::filesystem::path(d) / (std::string(sheetName) + ".sprite"));
+        const SpriteSheet* vs = nullptr;
+        SDL_Texture* vt = nullptr;
+        const bool twoPart = !styleOwn && yoshiVehicleArt(vs, vt);
+        const SpriteSheet* ysh = twoPart ? nullptr : objectSheet(sheetName);
+        SDL_Texture* ytex = ysh ? sheetTexture(sheetName, ysh) : nullptr;
+        const bool ridden = yv.mounted() && yoshiMounted() && &yv == &b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)];
+        const float avx = ridden ? player_.vx() : yv.vx(), avy = ridden ? player_.vy() : yv.vy();
+        const bool air = ridden ? !player_.onGround() : yv.vy() != 0.0f;
+        std::string anim = yv.attackPose() ? (yv.tongueOut() ? "Attack" : "Spit")
+                           : ridden && player_.crouching() ? "Crouch"
+                           : air ? (avy < 0.0f ? "Jump" : "Fall")
+                           : std::fabs(avx) > 0.05f ? "Walk" : "Idle";
+        if (yv.runaway() && !ridden && (anim == "Walk" || anim == "Jump" || anim == "Fall")) anim += "Panic";
+        const SpriteAnimation* a = ysh ? ysh->animation(anim) : nullptr;
+        if (ysh && ytex && !a) a = ysh->animation("Idle");
+        if (yv.baby()) {
+            // Baby Yoshi: one frame of a Vehicle sheet with real Yoshi art (Yoshi::vfunction238 [C]: 3 / 5 every 12 ticks, 5 while eating);
+            // a style with only a V_Yoshi sheet shows its Idle at three quarters size [guess: those sheets have no baby frames].
+            const bool left = yv.facing() < 0;
+            if (vs && vt) drawFrame(vs, vt, yv.tongueOut() ? 5 : (tick_ % 24 < 12 ? 3 : 5), yv.x(), yv.y(), cx, cy, left);
+            else if (ysh && ytex && a && !a->frames.empty()) drawFrame(ysh, ytex, a->frames.front(), yv.x(), yv.y(), cx, cy, left, 0.0, 0.75f);
+            else if (playing_) noteFallback("PLACEHOLDER", "Baby Yoshi: no Yoshi art in this style, its family or the shared folders (nothing drawn)");
+        } else if (twoPart) {
+            const YoshiPose pose = ridden && player_.crouching() ? YoshiPose::Crouch
+                                   : air ? (avy < 0.0f ? YoshiPose::Jump : YoshiPose::Fall)
+                                   : std::fabs(avx) > 0.05f ? YoshiPose::Walk : YoshiPose::Idle;
+            const YoshiParts p = yoshiParts(pose, ridden, static_cast<int>(tick_), static_cast<int>(tick_ / 6), yv.hasMouthItem(), yv.tongueOut());
+            const bool left = yv.facing() < 0;
+            drawFrame(vs, vt, p.body, yv.x(), yv.y(), cx, cy, left);
+            drawFrame(vs, vt, p.head, yv.x() + (left ? -p.hx : p.hx), yv.y() + p.hy, cx, cy, left);
+        } else if (ysh && ytex && a && !a->frames.empty()) {
+            const int fi = a->frames[static_cast<size_t>((tick_ / std::max(1, a->delay)) % static_cast<int>(a->frames.size()))];
+            drawFrame(ysh, ytex, fi, yv.x(), yv.y(), cx, cy, yv.facing() < 0);
+        } else if (playing_) {
+            noteFallback("PLACEHOLDER", "Yoshi: no Yoshi art in this style, its family or the shared folders (nothing drawn)");
+        }
+        (void)s;
+        (void)t;
+        if (yv.tongueOut() && yv.tongueLength() > 0) {  // tongue: a pink bar to the tip (the 4 px segment art, FUN_00453eb0, is not decoded)
             if (playing_) noteFallback("STANDIN", "Vehicle Yoshi tongue: pink bar drawn by us");
-            const int x0 = static_cast<int>(yv.x() + yv.facing() * YoshiVehicle::kHalfWidth) - cx;
-            const int x1 = static_cast<int>(yv.tongueTipX()) - cx;
-            const int ty = static_cast<int>(yv.tongueTipY()) - cy;
+            const int x0 = worldScreenX(yv.x() + yv.facing() * YoshiVehicle::kTongueX, cx);
+            const int x1 = worldScreenX(yv.tongueTipX(), cx);
+            const int ty = worldScreenY(yv.tongueTipY(), cy);
             SDL_SetRenderDrawColor(renderer_, 230, 90, 120, 255);
             SDL_Rect bar{std::min(x0, x1), ty - 1, std::abs(x1 - x0), 3};
             SDL_RenderFillRect(renderer_, &bar);
@@ -1412,11 +1856,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                      : (hm.kind() == ShellHelmet::Kind::Pumpkin) ? 8 : 0;
         const SpriteSheet* s = helmSheet;
         SDL_Texture* t = helmTex;
-        if (hm.worn()) {  // worn: drawn on Mario's head, just above his feet-to-top height [guess, placed by eye]
-            if (sheetWithFrame("Helmet", fi, s, t))
-                drawFrame(s, t, fi, player_.x(), player_.y() - player_.height() - 2.0f, cx, cy);
-            continue;
-        }
+        if (hm.worn()) continue;  // drawn over the player (drawWornHelmet)
         if (sheetWithFrame("Helmet", fi, s, t)) drawFrame(s, t, fi, hm.x(), hm.y(), cx, cy);
     }
 
@@ -1425,17 +1865,26 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const SpriteSheet* s = nullptr;
         SDL_Texture* t = nullptr;
         const int fi = std::clamp(npc.npcType(), 0, 10) * 5 + static_cast<int>((tick_ / 16) & 1);
-        if (sheetWithFrame("NPC", fi, s, t)) drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, player_.x() < npc.x());
+        if (sheetWithFrame("NPC", fi, s, t)) drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, npc.facesPlayer() && player_.x() < npc.x());  // signs never flip
         else if (sheetWithFrame("MapObject", 3, s, t)) drawFrame(s, t, 3, npc.x(), npc.y(), cx, cy);
         if (npc.isTalking() && !npc.message().empty()) {
             if (!speechFontTried_) {
                 speechFontTried_ = true;
                 try { speechFont_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
             }
-            if (speechFont_.loaded()) {  // the shared message box (game/ui/MessageBox.h), typewriter text, tail to the NPC
-                const std::string shown = npc.message().substr(0, std::min<size_t>(npc.message().size(), static_cast<size_t>(npc.revealedChars())));
-                drawLevelMessage(&npc, shown, static_cast<int>(npc.x()) - cx, static_cast<int>(npc.y()) - cy - 24, npc.isTextComplete());
+            if (!npc.textOptions().proportional && !speechFontMonoTried_) {  // ProportionalPitch off: the fixed-width font
+                speechFontMonoTried_ = true;
+                try { speechFontMono_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), false); } catch (...) {}
             }
+            // The dialogue box (kit, UI pass; Classic: the pixel box): typed out, paged, a tail to the NPC, its name plate.
+            static const char* const kNpcNames[] = {"neoarc", "Toad", "Sign"};  // NpcType 0 / 1 / 2 (Demo 2.1's list [C])
+            const bool sign = npc.npcType() == NonPlayerCharacter::kNpcSignBoard;
+            const std::string name = npc.isPixelArt() ? std::string() : npc.npcType() >= 0 && npc.npcType() <= 2 ? kNpcNames[npc.npcType()] : std::string();
+            drawLevelMessage(&npc, unescapeLevelText(npc.message()), static_cast<int>(npc.x()) - cx, static_cast<int>(npc.y()) - cy - 24, true,
+                             sign ? DialogueView::Kind::Sign : DialogueView::Kind::Npc, name, true);
+            pendingMsg_.textScale = npc.textScale();  // TextRendering (NonPlayerCharacter.h)
+            pendingMsg_.wordWrap = npc.textOptions().wordWrap;
+            pendingMsg_.proportional = npc.textOptions().proportional;
         }
     }
     for (const MessageBlock& mb : b3_.messageBlocks) {
@@ -1444,8 +1893,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             speechFontTried_ = true;
             try { speechFont_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
         }
-        if (speechFont_.loaded())  // the shared message box, tail to the block
-            drawLevelMessage(&mb, mb.message(), mb.tileX() * 16 + 8 - cx, mb.tileY() * 16 - cy, true);
+        drawLevelMessage(&mb, mb.message(), mb.tileX() * 16 + 8 - cx, mb.tileY() * 16 - cy, true);  // tail to the block
     }
 
     // Stage Gizmos (6044, 6063, 6059, 6065, 6062).
@@ -1458,16 +1906,30 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             for (const PixelArtImage& im : b2_.images) found = found || im.id == id;
             if (found || playing_) continue;
         }
-        if (gz.type == 6065) {  // Crate: a plain wooden box (placed by eye; no original sprite known)
-            if (playing_) noteFallback("STANDIN", "EventObject 6065 Crate: brown box drawn by us (no original sprite known)");
-            const WorldDst d = worldDst(gz.x, gz.y, 16, 16, cx, cy);
-            SDL_Rect box{d.ix, d.iy, d.iw, d.ih};
-            SDL_SetRenderDrawColor(renderer_, 150, 100, 50, 255);
-            SDL_RenderFillRect(renderer_, &box);
-            SDL_SetRenderDrawColor(renderer_, 90, 55, 25, 255);
-            SDL_RenderDrawRect(renderer_, &box);
-            SDL_RenderDrawLine(renderer_, box.x, box.y, box.x + box.w - 1, box.y + box.h - 1);
-            SDL_RenderDrawLine(renderer_, box.x + box.w - 1, box.y, box.x, box.y + box.h - 1);
+        if (gz.type == 6065) {
+            // Crate, Demo 2.1 draw FUN_005015f0 [C]: Width x Height pieces of 16 px at scale 1 from Crate.png (16 frames a row),
+            // a 9-slice: piece frame = base + row part (0 top, 16 middle, 32 bottom) + column part (0 left, 1 middle, 2 right).
+            // Base by kind (FUN_00503e80): Wooden 0, Pumpkin 4, Metal 8; Ice 0x30 / Crystal 0x60, + 4 at HP 3-4 and + 8 at HP <= 2
+            // (DamageState None / Less / More = HP 6 / 4 / 2). A Pumpkin also gets its stem, frame base + 3, on top of the
+            // middle. It used to be one 48 px cell squeezed into 16 px, a tile low and half a tile right (Anthony).
+            SDL_Texture* ct = textures_ ? textures_->get("Crate") : nullptr;
+            if (ct) {
+                const int kind = std::clamp(gz.crateKind, 0, 4);
+                const int base = kind <= 2 ? kind * 4 : (kind == 3 ? 0x30 : 0x60) + 4 * std::clamp(gz.crateDamage, 0, 2);
+                auto piece = [&](int frame, float wx, float wy) {
+                    const SDL_Rect src{(frame % 16) * 16, (frame / 16) * 16, 16, 16};
+                    drawTexture(renderer_, ct, &src, worldDst(wx, wy, 16, 16, cx, cy));
+                };
+                const int w = std::max(1, gz.wTiles), h = std::max(1, gz.hTiles);
+                for (int row = 0; row < h; ++row)
+                    for (int col = 0; col < w; ++col) {
+                        const int rowPart = row == 0 ? 0 : row == h - 1 ? 32 : 16;
+                        const int colPart = col == 0 ? 0 : col == w - 1 ? 2 : 1;
+                        piece(base + rowPart + colPart, gz.x + col * 16.0f, gz.y + row * 16.0f);
+                    }
+                if (kind == 1)  // the stem: bottom-centre at (X, Y - 44) for a 3 x 3 crate, i.e. 4 px into the top row
+                    piece(base + 3, gz.x + w * 8.0f - 8.0f, gz.y - 12.0f);
+            } else if (playing_) noteFallback("MISSING_ART", "EventObject 6065 Crate: no Crate.png in any data folder");
             continue;
         }
         if (gz.type == 6053) {  // editor only: outline of the area
@@ -1476,17 +1938,22 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             SDL_SetRenderDrawColor(renderer_, 255, 255, 0, 200);
             SDL_RenderDrawRect(renderer_, &box);
         }
-        const SpriteSheet* s = mo;
-        SDL_Texture* t = moTex;
-        const int fi = gz.type == 6062 ? (b3_.onOff.isOn ? 0x4a : 0x4b) : 0x4b;
-        if (sheetWithFrame("MapObject", fi, s, t)) drawFrame(s, t, fi, gz.x, gz.y, cx, cy);
+        // Magnet 6059, Music Block Tuner 6061, On/Off Button 6062: no original art is known (Revival-only / no decomp
+        // class), so they look like their palette icon, on their own cell (X - 8 .. X + 8, Y - 16 .. Y, like every
+        // event object placed by the editor). They used to draw MapObject frame 0x4B (a 28 px white outline square) or
+        // 0x4A (the POW block) at an offset: Anthony's stray white squares.
+        // The rest (editor only: Camera Boundary 6053, a pixel-art gizmo whose picture is missing) also show their palette
+        // icon; never the 0x4B outline frame.
+        if (const PaletteEntry* e = paletteEntry(gz.type); !e || !drawPaletteIcon(e->icon, gz.x - 8.0, gz.y - 16.0, cx, cy)) {
+            if (playing_) noteFallback("MISSING_ART", "EventObject " + std::to_string(gz.type) + ": no palette icon in this style");
+        }
     }
 
     // Weather Rain (6039).
-    if (b3_.weather.rainActive) {
+    if (rainIntensity() > 0) {
         SDL_SetRenderDrawColor(renderer_, 170, 205, 255, 160);
         const int w = screenLayout().worldW, h = screenLayout().worldH;
-        for (int i = 0; i < 48; ++i) {
+        for (int i = 0; i < 48 * rainIntensity() / 10; ++i) {
             const int rx = ((i * 53 + static_cast<int>(tick_ * 4)) % (w + 32)) - 16;
             const int ry = ((i * 37 + static_cast<int>(tick_ * 9)) % (h + 32)) - 16;
             SDL_RenderDrawLine(renderer_, rx, ry, rx - 3, ry + 10);
@@ -1497,10 +1964,52 @@ void LevelViewer::drawBatch3(int cx, int cy) {
 // Dark cave (ours): Environment 1 "Dark cave" and 6 "Dark cave (less)" (editor enum, confirmed) darken the play view,
 // except for a lit disc round Mario and each Light Block (radius 96, confirmed). Strengths and Mario's radius [guess].
 // Lighthouse (2) and the other environments are not drawn: the decomp has no lighthouse beam [C].
+// A palette icon (the editor's DesignPalette cell, 32 x 32) drawn as a 16 x 16 world picture at (wx, wy). The sheet is
+// found like Editor::paletteSheet: DesignPalette<Theme>, then DesignPalette, the style's folders first.
+bool LevelViewer::drawPaletteIcon(int icon, double wx, double wy, int cx, int cy) {
+    if (icon < 0) return false;
+    SDL_Texture* sheet = paletteSheetSource_ ? paletteSheetSource_() : nullptr;
+    if (!sheet) {
+        std::string key = level_.theme;
+        for (const auto& d : styleSpriteDirs_) key += "|" + d;
+        if (!paletteTex_ || key != paletteTexKey_) {
+            paletteTex_ = std::make_unique<TextureCache>(renderer_);
+            std::vector<std::string> dirs = styleSpriteDirs_;
+            for (const auto& d : spriteDirs_)
+                if (std::find(dirs.begin(), dirs.end(), d) == dirs.end()) dirs.push_back(d);
+            paletteTex_->setSearchPaths(dirs);
+            paletteTexKey_ = key;
+        }
+        const std::string themed = "DesignPalette" + level_.theme;
+        sheet = !level_.theme.empty() && paletteTex_->exists(themed) ? paletteTex_->get(themed) : paletteTex_->get("DesignPalette");
+    }
+    if (!sheet) return false;
+    const SDL_Rect src{(icon % 16) * 32, (icon / 16) * 32, 32, 32};
+    drawTexture(renderer_, sheet, &src, worldDst(wx, wy, 16, 16, cx, cy));
+    return true;
+}
+
+// The worn helmet, over the player sprite, its anchor on the player frame's "Helmet" sub-position (Demo 2.1 player draw
+// FUN_0061ca70: helmet x / y = player x / y + the point, x mirrored when facing left; the point is read by FUN_0061c450
+// from the current frame [C]). Per frame, so small / big / crouch / every character have their own spot (MarioSmall
+// mostly 0,-8; MarioBig 0,-21; LuigiBig 0,-23), and the same for every helmet type [C]. It used to sit 2 px above the
+// box (floating) and behind Mario.
+void LevelViewer::drawWornHelmet(int cx, int cy) {
+    if (!playerSpriteDrawn_ || b3_.helmetWorn < 0 || b3_.helmetWorn >= static_cast<int>(b3_.helmets.size())) return;
+    const ShellHelmet& hm = b3_.helmets[static_cast<size_t>(b3_.helmetWorn)];
+    if (!hm.worn() || hm.broken()) return;
+    const bool pumpkin = hm.kind() == ShellHelmet::Kind::Pumpkin;
+    // Frames base + 0 Right, + 1 Back, + 2 Left, + 3 Front (Demo FUN_006084a0 / FUN_00608780 [C]): the facing side's frame.
+    const int fi = (hm.kind() == ShellHelmet::Kind::Spiny ? 4 : pumpkin ? 8 : 0) + (player_.facing() < 0 ? 2 : 0);
+    const SpriteSheet* s = nullptr;
+    SDL_Texture* t = nullptr;
+    if (sheetWithFrame("Helmet", fi, s, t)) drawFrame(s, t, fi, helmetAtX_, helmetAtY_, cx, cy);
+}
+
 void LevelViewer::drawDarkness(int cx, int cy) {
     if (!playing_ || !error_.empty()) return;
     const int env = level_.raw.value("Environment", 0);
-    const int alpha = env == 1 ? 200 : env == 6 ? 120 : 0;  // [guess]
+    const int alpha = (env == 1 || env == 2 || env == 6) ? 1 : 0;  // 1 Dark cave, 2 Lighthouse, 6 Dark cave (less): the strength is darknessAlpha()
     if (alpha == 0) return;
     constexpr float kMarioRadius = 80.0f;  // [guess]
     std::vector<LightSource> lights;
@@ -1516,7 +2025,7 @@ void LevelViewer::drawDarkness(int cx, int cy) {
     }
     const ScreenLayout& s = screenLayout();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, static_cast<Uint8>(alpha));
+    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, static_cast<Uint8>(darknessAlpha(env, lights.size(), tick_)));
     for (int y = 0; y < s.worldH; ++y)
         for (const auto& [x0, x1] : darkSpans(y, s.worldW, lights)) {
             const SDL_Rect r{x0, y, x1 - x0, 1};

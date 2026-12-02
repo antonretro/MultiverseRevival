@@ -4,6 +4,7 @@
 #include "game/screens/Screens.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/TouchControls.h"
+#include "engine/ui/Kit.h"
 #include <filesystem>
 
 namespace mvr::screens {
@@ -41,27 +42,37 @@ bool Levels::touch(const TouchEdge& t) {
     return pad >= 0 && a.levelsHub->padButton(pad);
 }
 
+void Levels::textField(int i) {  // the text window's fields one after another on the shared keyboard, then submit
+    mvr::LevelsHub* hub = a.levelsHub.get();
+    if (i >= hub->textFieldCount()) { hub->submitTextNow(); return; }
+    a.osk.open(hub->textFieldLabel(i), hub->textFieldValue(i), 64,
+               hub->textIsCode() ? mvr::OnScreenKeyboard::Kind::Code : mvr::OnScreenKeyboard::Kind::Text,
+               [this, hub, i](const std::string& t) { hub->setTextField(i, t); textField(i + 1); }, [hub] { hub->cancelText(); });
+}
+
 void Levels::update(const UiInput& in) {
+    if (a.levelsHub->takeTypeCodeRequest())  // "Type code": the shared on-screen keyboard (a level code is long: paste still works)
+        a.osk.open("Level code (MVR2-...)", "", 4096, mvr::OnScreenKeyboard::Kind::Code,
+                   [this](const std::string& t) { a.levelsHub->useCode(t); });
+    if (a.levelsHub->wantsText() && a.wantsOsk() && !a.osk.active()) textField(0);  // search / rename / online code: shared keyboard
     switch (a.levelsHub->update(in)) {
         case mvr::LevelsHub::Action::Back: a.title->showMenu(); a.screen = ScreenId::Title; break;
+        case mvr::LevelsHub::Action::ImportOld: a.importOldLevels(); break;
         case mvr::LevelsHub::Action::ClearCheck:
             a.fromHub = true;
+            a.playFrom = AppContext::PlayFrom::Levels;
             a.clearCheck = true;
             a.clearCheckFile = fs::path(a.levelsHub->chosenPath()).string();
             a.startFromTitle(a.viewer.addLevelFile(a.levelsHub->chosenPath()));
             break;
         case mvr::LevelsHub::Action::Play:
             a.fromHub = true;
+            a.playFrom = AppContext::PlayFrom::Levels;
             a.clearCheck = false;
             a.startFromTitle(a.viewer.addLevelFile(a.levelsHub->chosenPath()));
             break;
-        case mvr::LevelsHub::Action::Edit:
-            a.fadeThrough([&] {
-                a.fromHub = true;
-                a.viewer.openLevel(a.viewer.addLevelFile(a.levelsHub->chosenPath()));
-                a.editor->open();
-                a.screen = ScreenId::Editor;
-            });
+        case mvr::LevelsHub::Action::Edit:  // Edit (own level) or Edit a copy (any other): one place decides (Open in Editor)
+            a.openInEditor(a.levelsHub->chosenPath(), true);
             break;
         case mvr::LevelsHub::Action::NewLevel:
             a.fadeThrough([&] {
@@ -83,9 +94,10 @@ const MenuScreenBase* Levels::menu() {
     return a.levelsHub.get();
 }
 
-void Levels::drawUi(SDL_Renderer* r, int uw, int uh) {
-    a.levelsHub->drawBackground(r, a.skin, uw, uh);
-    a.menuArea([&] { a.levelsHub->draw(r, a.skin); });
+void Levels::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
+    // D13: the kit list + detail screen over the whole canvas (the pointer comes in UI units, no menu offset).
+    mvr::kit::setStyle(a.viewer.styleName(), 0, a.config.uiAccent);
+    a.levelsHub->draw(r, a.skin);
 }
 
 }  // namespace mvr::screens

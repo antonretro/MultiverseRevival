@@ -108,6 +108,14 @@ int main() {
               "Unknown characters become Mario");
         CHECK(mvr::character::hudIndex("Toad") == 2 && mvr::character::hudIndex("Peach") == 3,
               "HUD heads: Mario 0, Luigi 1, Toad 2, Peach 3");
+        CHECK(mvr::character::kCount == 5 && mvr::character::index("YellowToad") == 3 && mvr::character::index("Peach") == mvr::character::kPeach,
+              "Roster: Mario, Luigi, Toad (Blue), YellowToad, Peach");
+        CHECK(mvr::character::normalize("YellowToad") == "YellowToad" && mvr::character::isName("YellowToad"), "Yellow Toad is a character name");
+        CHECK(mvr::character::sheetFor("YellowToad", "MarioSmall") == "YellowToadSmall", "YellowToadSmall sheet name");
+        CHECK(mvr::character::baseName("YellowToad") == "Toad" && mvr::character::baseName("Luigi") == "Luigi", "Yellow Toad plays by Toad's rules");
+        CHECK(mvr::character::hudIndex("YellowToad") == 2, "Yellow Toad wears Toad's HUD head");
+        CHECK(std::string(mvr::character::displayName("Toad")) == "Blue Toad" && std::string(mvr::character::displayName("YellowToad")) == "Yellow Toad",
+              "Display names: Blue Toad, Yellow Toad");
     }
 
     // ---- Power-up forms (game/player/PowerUp.h): every suit item id, its frame and the sheet it wears ----
@@ -152,6 +160,13 @@ int main() {
         Item clock(Item::Kind::Clock, 5, 9);
         clock.setType(2028);
         CHECK(clock.frame(0) == 0x24, "Clock item draws frame 0x24");
+        // A placed coin follows StaticCoin::vfunction223 (t % 48: frame 1 for 24 ticks, 13 / 14 / 13 for 8 each), not a frame every 4 ticks
+        Item coin = Item::placed(Item::Kind::Coin, 5, 9, 2000);
+        int changes = 0;
+        for (uint64_t t = 1; t <= 96; ++t) changes += coin.frame(t) != coin.frame(t - 1);
+        CHECK(coin.frame(0) == 1 && coin.frame(23) == 1 && coin.frame(24) == 13 && coin.frame(32) == 14 && coin.frame(40) == 13 && coin.frame(48) == 1,
+              "Placed coin spins by the original timing (24 ticks on frame 1, then 13, 14, 13 for 8 ticks each)");
+        CHECK(changes == 8, "Placed coin changes frame 4 times per 48 ticks (it used to change 12 times)");
 
         Enemy e(Enemy::Kind::Goomba, 5 * 16, 9 * 16);
         e.activate(100.0f);

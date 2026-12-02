@@ -46,6 +46,25 @@ static Player settled(const World& w, bool big, float bigH = 32) {
     return p;
 }
 
+// Into a one-tile gap the original way: run up, duck (Down) to slide in (the crouch state only slides, Demo FUN_005d7be0
+// [C]), then let go of Down: the low ceiling keeps him ducked and he walks on (ours, never stuck). `frontX`: the gap's
+// left edge.
+static Player slideIntoGap(const World& w, float smallH, float bigH, float frontX) {
+    Player p;
+    p.setSmallHeight(smallH);
+    p.setBigHeight(bigH);
+    p.setBig(true);
+    p.spawn(20, 320);
+    PlayerInput run;
+    run.right = run.run = true;
+    for (int t = 0; t < 300 && p.x() < frontX - 28; ++t) p.tick(run, std::cref(w), 0.33f);
+    PlayerInput duck = run;
+    duck.down = true;
+    for (int t = 0; t < 40; ++t) p.tick(duck, std::cref(w), 0.33f);
+    for (int t = 0; t < 160; ++t) p.tick(run, std::cref(w), 0.33f);
+    return p;
+}
+
 // Jumps with the button held until the head hits something; returns Mario's feet y at that moment (0 if no bonk).
 static float bonkY(Player p, const World& w) {
     PlayerInput in;
@@ -103,9 +122,39 @@ int main(int argc, char** argv) {
         p.setCostume(20.0f, 30.0f);
         p.tick(d, std::cref(open), 0.33f);
         CHECK(p.height() <= 16.0f, "a costume's duck box never exceeds one tile");
+        p.setCostume(20.0f, 12.0f, 14.0f);
+        CHECK(p.halfWidth() == 7.0f, "a costume 14 px wide has a 7 px half width");
+        // The wider box is what hits walls: a wall from tile 10 (x = 160) stops him at 160 - 7.
+        auto wall = [](int tx, int ty) { return ty >= 20 || (tx >= 10 && ty >= 15) ? TileCollision::Solid : TileCollision::None; };
+        Player w; w.setBigHeight(32); w.setBig(true); w.setCostume(20.0f, 12.0f, 14.0f); w.spawn(100, 320);
+        PlayerInput r; r.right = true;
+        for (int t = 0; t < 200; ++t) w.tick(r, wall, 0.33f);
+        CHECK(std::fabs(w.x() - (160.0f - 7.0f)) < 0.01f, "the costume's own width stops him at the wall");
         p.setCostume(0, 0);
         p.tick({}, std::cref(open), 0.33f);
-        CHECK(p.height() == 32.0f, "without the costume the style's big height is back");
+        CHECK(p.height() == 32.0f && p.halfWidth() == Player::kHalfWidth, "without the costume the style's big height and the 12 px box are back");
+    }
+
+    // A 14 px wide costume (the widest allowed) still drops into a one-tile hole and a one-tile shaft, and a costume that
+    // widens against a wall is pushed out of it at once.
+    {
+        // A hole in the floor at tile column 10 (x 160..175): the floor is solid everywhere else from row 20.
+        auto hole = [](int tx, int ty) { return ty >= 20 && tx != 10 ? TileCollision::Solid : TileCollision::None; };
+        Player p; p.setBigHeight(32); p.setBig(true); p.setCostume(20.0f, 12.0f, 14.0f); p.spawn(168.0f, 300.0f);
+        for (int t = 0; t < 60; ++t) p.tick({}, hole, 0.33f);
+        CHECK(p.y() > 400.0f, "a 14 px wide costume falls through a one-tile hole");
+        // A one-tile shaft: walls at columns 9 and 11 from row 5 down, floor at row 20.
+        auto shaft = [](int tx, int ty) { return ty >= 20 || (ty >= 5 && (tx == 9 || tx == 11)) ? TileCollision::Solid : TileCollision::None; };
+        Player q; q.setBigHeight(32); q.setBig(true); q.setCostume(20.0f, 12.0f, 14.0f); q.spawn(168.0f, 60.0f);
+        for (int t = 0; t < 200; ++t) q.tick({}, shaft, 0.33f);
+        CHECK(q.y() == 320.0f && std::fabs(q.x() - 168.0f) < 0.01f, "...and drops down a one-tile shaft to the floor");
+        // Widening against a wall: standing at x = 154 (box edge 160), a wall from tile 10; widen to 14 -> pushed out at once.
+        auto wallAt10 = [](int tx, int ty) { return ty >= 20 || (tx >= 10 && ty >= 10) ? TileCollision::Solid : TileCollision::None; };
+        Player w; w.setBigHeight(32); w.setBig(true); w.spawn(154.0f, 320.0f);
+        for (int t = 0; t < 3; ++t) w.tick({}, wallAt10, 0.33f);
+        w.setCostume(20.0f, 12.0f, 14.0f);
+        w.tick({}, wallAt10, 0.33f);
+        CHECK(w.x() <= 160.0f - 7.0f + 0.01f, "a costume that widens against a wall is pushed out of it at once");
     }
 
     // Crouching.
@@ -154,17 +203,21 @@ int main(int argc, char** argv) {
         // reachable cases: 16 px clear (2 px above the duck box) stays ducked, 32 px clear stands.
     }
 
-    // Walking out from under a low ceiling never leaves him stuck: ducked in a one-tile corridor, release Down and walk on.
+    // A one-tile corridor: big Mario slides in from a run (Down + Right from a standstill does not crawl: the crouch
+    // state never reads Left / Right [C]); under it, ducked by the ceiling, he walks on and is never stuck.
     {
         World corridor; corridor.ceilingRow = 18; corridor.ceilingFromTx = 10;
-        Player p = settled(open, true);
-        PlayerInput in; in.right = true; in.down = true;
-        for (int t = 0; t < 120; ++t) p.tick(in, std::cref(corridor), 0.33f);
-        CHECK(p.x() > 200 && p.crouching(), "ducked big Mario walks through a one-tile corridor");
-        in.down = false;
+        Player still = settled(open, true);
+        PlayerInput crawl; crawl.right = true; crawl.down = true;
+        const float sx = still.x();
+        for (int t = 0; t < 60; ++t) still.tick(crawl, std::cref(corridor), 0.33f);
+        CHECK(still.x() == sx && still.crouching(), "Down + Right from a standstill: ducked, no crawl");
+        Player p = slideIntoGap(corridor, 16, 32, 160);
+        CHECK(p.x() > 200 && p.crouching(), "big Mario slides into a one-tile corridor from a run");
+        PlayerInput in; in.right = true;
         float x0 = p.x();
         for (int t = 0; t < 60; ++t) p.tick(in, std::cref(corridor), 0.33f);
-        CHECK(p.x() > x0 && p.height() <= 16.0f, "released under the corridor he stays ducked and keeps walking (never stuck)");
+        CHECK(p.x() > x0 && p.height() <= 16.0f, "under the corridor he stays ducked and keeps walking (never stuck)");
     }
 
     // A taller box bonks lower: ceiling row 16 (bottom at y = 272).
@@ -294,11 +347,9 @@ int main(int argc, char** argv) {
                 World open;
                 for (int i = 0; i < 3; ++i) { b.tick({}, std::cref(open), 0.33f); sm.tick({}, std::cref(open), 0.33f); }
                 if (b.height() != big || sm.height() != small) { ++bad; std::printf("FAIL: %s box %.0f / %.0f != style %.0f / %.0f\n", style.c_str(), b.height(), sm.height(), big, small); }
-                // Ducking: 14 px, fits a one-tile gap (floor y 320, ceiling bottom y 304) and walks in.
+                // Ducking: 14 px, fits a one-tile gap (floor y 320, ceiling bottom y 304); he slides in from a run.
                 World gap; gap.ceilingRow = 18; gap.ceilingFromTx = 10;
-                Player q; q.setSmallHeight(small); q.setBigHeight(big); q.setBig(true); q.spawn(100, 320);
-                PlayerInput r; r.right = true; r.down = true;
-                for (int t = 0; t < 200; ++t) q.tick(r, std::cref(gap), 0.33f);
+                const Player q = slideIntoGap(gap, small, big, 160);
                 if (q.x() < 200 || q.height() > 16.0f) { ++bad; std::printf("FAIL: %s ducked big Mario cannot enter a one-tile gap (x=%.0f h=%.0f)\n", style.c_str(), q.x(), q.height()); }
                 if (big <= 32) {  // fits a two-tile gap standing
                     World gap2; gap2.ceilingRow = 17; gap2.ceilingFromTx = 10;

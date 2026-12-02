@@ -25,7 +25,7 @@ void PickIcon::update(const UiInput& in) {
             mvr::profile::setCurrent(p);
             a.saveConfig();
             if (a.firstRunSetup) { a.firstRunSetup = false; a.screen = ScreenId::Title; }
-            else { a.profileScreen.open(); a.screen = ScreenId::Profile; }
+            else { a.profileScreen.resume(); a.screen = ScreenId::Profile; }
             break;
         }
         case mvr::AvatarPickScreen::Action::PickSlot: {  // C1b: a saved avatar becomes the current one
@@ -34,7 +34,7 @@ void PickIcon::update(const UiInput& in) {
             mvr::profile::setCurrent(p);
             a.saveConfig();
             if (a.firstRunSetup) { a.firstRunSetup = false; a.screen = ScreenId::Title; }
-            else { a.profileScreen.open(); a.screen = ScreenId::Profile; }
+            else { a.profileScreen.resume(); a.screen = ScreenId::Profile; }
             break;
         }
         case mvr::AvatarPickScreen::Action::Paint: a.firstRunSetup = false; a.openPaint(-1); break;
@@ -53,7 +53,7 @@ void PickIcon::update(const UiInput& in) {
         }
         case mvr::AvatarPickScreen::Action::Back:
             if (a.firstRunSetup) { a.firstRunSetup = false; a.screen = ScreenId::Title; }
-            else { a.profileScreen.open(); a.screen = ScreenId::Profile; }
+            else { a.profileScreen.resume(); a.screen = ScreenId::Profile; }
             break;
         default: break;
     }

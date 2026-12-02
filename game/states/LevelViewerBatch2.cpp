@@ -51,6 +51,13 @@ void LevelViewer::setStructureSolid(int tx, int ty, bool solid) {
     if (i < structureSolid_.size()) structureSolid_[i] = solid ? 1 : 0;
 }
 
+bool LevelViewer::waterTileAt(float x, float y) const {
+    const int tx = static_cast<int>(std::floor(x / Level::kTileSize)), ty = static_cast<int>(std::floor(y / Level::kTileSize));
+    if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return false;
+    const uint16_t id = level_.tileAt(tx, ty);
+    return id == 85 || id == 101;
+}
+
 bool LevelViewer::inBatch2Water(float x, float y) const {
     for (const WaterRect& w : b2_.water)
         if (w.contains(x, y)) return true;
@@ -126,17 +133,21 @@ void LevelViewer::spawnBatch2() {
                 }
                 case 6029: b.goalPosts.emplace_back(x, y); break;
                 case 6040:
-                    b.arts.emplace_back(x, y, str(o, "PixelArtID"), flag(o, "IsFront", true), static_cast<int>(num(o, "Opacity", 100)),
+                    // IsFront defaults to off: the PixelArt ctor (Mario78 PixelArt.c, 0x1798) sets it to 0 [C]; we had it on.
+                    b.arts.emplace_back(x, y, str(o, "PixelArtID"), flag(o, "IsFront", false), static_cast<int>(num(o, "Opacity", 100)),
                                         static_cast<int>(num(o, "Scale", 2)), flag(o, "FlipH", false), flag(o, "FlipV", false),
                                         static_cast<float>(num(o, "Angle", 0)), static_cast<int>(num(o, "Behavior", 0)),
                                         static_cast<int>(num(o, "Brightness", 0)));
+                    b.arts.back().setLayer(static_cast<int>(num(o, "Layer", 0)));
                     break;
                 default: break;
             }
         }
     }
-    if (!b.arts.empty())
-        if (auto it = level_.raw.find("Texture"); it != level_.raw.end()) b.images = loadPixelArtImages(*it);
+    // The level's pictures, for Pixel Art 6040 and the gizmos that show them (Animated Pixel Art 6044, Pixel Art Wall 6063):
+    // a level with only 6044 waterfalls had none loaded (placeholders).
+    if (auto it = level_.raw.find("Texture"); it != level_.raw.end() && it->is_array() && !it->empty()) b.images = loadPixelArtImages(*it);
+    custom_.load(level_.raw);  // Custom Blocks 900-907 + tile overrides (CustomBlock.h)
     b.artTextures.assign(b.images.size(), nullptr);
 
     if (auto it = level_.raw.find("MapObject"); it != level_.raw.end() && it->is_array()) {
@@ -190,7 +201,7 @@ void LevelViewer::updateBatch2() {
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     const float px = player_.x(), py = player_.y(), ph = player_.height();
     // fl / ft / fr: the terrain box (axe, goal, rescue); ml / mt / mr: the hurt box for enemies and hazards.
-    const float fl = px - Player::kHalfWidth, fr = px + Player::kHalfWidth, ft = py - ph, mb = py;
+    const float fl = px - player_.halfWidth(), fr = px + player_.halfWidth(), ft = py - ph, mb = py;
     float ml, mt, mr;
     hurtBox(ml, mt, mr);
     const bool alive = dyingTicks_ == 0;
@@ -230,6 +241,7 @@ void LevelViewer::updateBatch2() {
     // Axe -> cut the nearest bridge (GameStateCutBridge).
     for (BossBridgeAxe& axe : b.axes) {
         if (axe.used || !alive || !axe.touches(fl, ft, fr, mb)) continue;
+        if (!goalAllowed()) continue;  // a clear condition not met (ours): the axe stays, a buzzer and its words
         axe.used = true;
         b.seq = Batch2State::Seq::Cut;
         b.seqTicks = 0;
@@ -248,7 +260,10 @@ void LevelViewer::updateBatch2() {
     // Goal post bar -> HitGoalPost.
     for (GoalPost& g : b.goalPosts) {
         g.tick();
-        if (!alive || !g.touch(fl, ft, fr, mb)) continue;
+        if (!alive || g.hit()) continue;
+        // A clear condition not met (ours): the bar is not taken (touch() would use it up), a buzzer and its words.
+        if (fl <= g.x() + 24 && g.x() - 24 <= fr && ft <= g.barY() && g.barY() - 6 <= mb && !goalAllowed()) continue;
+        if (!g.touch(fl, ft, fr, mb)) continue;
         score_ += g.score();
         b.seq = Batch2State::Seq::PostHit;
         b.seqTicks = 0;
@@ -351,8 +366,8 @@ void LevelViewer::updateBatch2() {
         if (alive && !s.squashing()) {
             const float top = s.y() - cellsN * 16.0f;
             if (!s.horizontal()) {
-                rider = player_.onGround() && std::fabs(py - top) < 1.5f && std::fabs(px - s.x()) < Spring::kHalfWidth + Player::kHalfWidth - 1;
-            } else if (std::fabs(px - s.x()) < Spring::kHalfWidth + Player::kHalfWidth + 1 && py > s.y() - 16 && py - ph < s.y()) {
+                rider = player_.onGround() && std::fabs(py - top) < 1.5f && std::fabs(px - s.x()) < Spring::kHalfWidth + player_.halfWidth() - 1;
+            } else if (std::fabs(px - s.x()) < Spring::kHalfWidth + player_.halfWidth() + 1 && py > s.y() - 16 && py - ph < s.y()) {
                 const int dir = px < s.x() ? -1 : 1;
                 rider = (dir < 0 && player_.vx() > 0.2f) || (dir > 0 && player_.vx() < -0.2f);
                 if (rider) s.setPushDir(dir);
@@ -387,10 +402,16 @@ bool LevelViewer::runBatch2Sequence() {
     PlayerInput in;
     in.right = b.walk;
     player_.tick(in, collide, stageGravity_);
-    auto finish = [&] {
+    // `tally`: the remaining time turns into points one unit a tick before the stage clear, like at the flagpole. [C] The goal
+    // post (GameStateHitGoalPost::vfunction4 @005095e0), the goal box and the princess rescue (GameStateRescuePrincess) all call
+    // the same per-tick time countdown and wait until the game's Time field is below 1; the bridge cut (GameStateCutBridge) has
+    // no such wait. Before this the countdown started at timeLeft 0, so these endings gave no time bonus.
+    auto finish = [&](bool tally) {
         b.seq = Batch2State::Seq::None;
         goal_ = Goal::Done;
         goalTicks_ = 0;
+        goalCd_ = {};
+        if (tally) goalCd_.timeLeft = timeLeft_;
     };
     switch (b.seq) {
         case Batch2State::Seq::Cut: {
@@ -416,17 +437,17 @@ bool LevelViewer::runBatch2Sequence() {
                     b.keepJingle = true;
                     b.walk = true;
                 }
-                if (dt >= BossBridge::kJingleDelay + BossBridge::kEndDelay) finish();
+                if (dt >= BossBridge::kJingleDelay + BossBridge::kEndDelay) finish(false);
             }
             break;
         }
         case Batch2State::Seq::PostHit:
-            if (b.seqTicks >= GoalPost::kEndTicks) finish();
+            if (b.seqTicks >= GoalPost::kEndTicks) finish(true);
             break;
         case Batch2State::Seq::Rescue:
-            if (b.seqTicks >= Princess::kRescueTicks) finish();
+            if (b.seqTicks >= Princess::kRescueTicks) finish(true);
             break;
-        default: finish(); break;
+        default: finish(false); break;
     }
     followCamera();
     return true;
@@ -447,7 +468,65 @@ static SDL_Texture* artTexture(SDL_Renderer* r, Batch2State& b, size_t i) {
     return b.artTextures[i];
 }
 
-void LevelViewer::drawPixelArt(int cx, int cy, bool front) {
+// A Custom Block (900-907) or an overridden tile (Import TileSet) drawn from its level picture, scaled to one tile (CustomBlock.h).
+// A Custom Block with no picture shows a magenta frame so it is not invisible. False: draw the sheet tile as usual.
+bool LevelViewer::drawTilePicture(int id, int x, int y) {
+    const std::string pic = custom_.pictureFor(id);
+    if (!pic.empty())
+        for (size_t i = 0; i < b2_.images.size(); ++i)
+            if (b2_.images[i].id == pic) {
+                if (SDL_Texture* tex = artTexture(renderer_, b2_, i)) {
+                    SDL_Rect d{x, y, T, T};
+                    drawTexture(renderer_, tex, nullptr, &d);
+                    return true;
+                }
+                break;
+            }
+    if (!CustomBlocks::isCustom(id)) return false;
+    SDL_SetRenderDrawColor(renderer_, 255, 0, 255, 255);
+    SDL_Rect r{x + 1, y + 1, T - 2, T - 2};
+    SDL_RenderDrawRect(renderer_, &r);
+    return true;
+}
+
+// Friction below 1 under Mario's feet: slippery like ice (CustomBlock.h) [I].
+bool LevelViewer::onSlipperyCustomBlock() const {
+    const int tx = static_cast<int>(std::floor(player_.x() / T)), ty = static_cast<int>(std::floor((player_.y() + 1.0f) / T));
+    if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return false;
+    const CustomBlockDef* d = custom_.def(level_.tileAt(tx, ty));
+    return d && d->friction < 1.0f;
+}
+
+// Touch rules of Custom Blocks (CustomBlock.h) [I]: a block Mario touches (standing on it, beside it or under it, 1 px reach) with
+// CanKillPlayer kills him, with CanHurtPlayer hurts him; an enemy touching one with CanKillEnemy is knocked out. True when Mario died.
+bool LevelViewer::updateCustomBlocks() {
+    if (!playing_ || dyingTicks_ > 0) return false;
+    auto touching = [&](float l, float t, float r, float b, auto pred) {
+        const int x0 = static_cast<int>(std::floor((l - 1) / T)), x1 = static_cast<int>(std::floor((r + 1) / T));
+        const int y0 = static_cast<int>(std::floor((t - 1) / T)), y1 = static_cast<int>(std::floor((b + 1) / T));
+        for (int ty = y0; ty <= y1; ++ty)
+            for (int tx = x0; tx <= x1; ++tx) {
+                if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) continue;
+                if (const CustomBlockDef* d = custom_.def(level_.tileAt(tx, ty)); d && pred(*d)) return true;
+            }
+        return false;
+    };
+    const float ml = player_.x() - player_.halfWidth(), mr = player_.x() + player_.halfWidth() - 0.01f;
+    const float mt = player_.y() - player_.height(), mb = player_.y() - 0.01f;
+    for (Enemy& e : enemies_) {
+        if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
+        if (touching(e.x() - e.halfWidth(), e.y() - e.height(), e.x() + e.halfWidth() - 0.01f, e.y() - 0.01f,
+                     [](const CustomBlockDef& d) { return d.canKillEnemy; })) {
+            e.knockAway(e.x());
+            playSE("Kicked");
+        }
+    }
+    if (touching(ml, mt, mr, mb, [](const CustomBlockDef& d) { return d.canKillPlayer; })) { hurtPlayer(true); return dyingTicks_ > 0; }
+    if (touching(ml, mt, mr, mb, [](const CustomBlockDef& d) { return d.canHurtPlayer; })) { hurtPlayer(); return dyingTicks_ > 0; }
+    return false;
+}
+
+void LevelViewer::drawPixelArt(int cx, int cy, DrawPass pass) {
     Batch2State& b = b2_;
     if (b.arts.empty()) return;
     // Picture id -> index once per call (levels can hold hundreds of pictures; a search per picture per frame was slow).
@@ -461,7 +540,7 @@ void LevelViewer::drawPixelArt(int cx, int cy, bool front) {
     }
     const float right = static_cast<float>(cx + screenLayout().worldW + 2), bottom = static_cast<float>(cy + screenLayout().worldH + 2);
     for (const PixelArt& a : b.arts) {
-        if (a.front() != front || !a.visible()) continue;
+        if (passFor(a.layer(), a.front() ? DrawPass::Front : DrawPass::Back) != pass || !a.visible()) continue;
         if (a.angle() == 0.0f) {  // rotated pictures can reach further; they skip this quick test
             const float sc = static_cast<float>(a.drawScale());
             if (a.x() > right || a.y() > bottom || a.x() + maxW * sc < cx - 2 || a.y() + maxH * sc < cy - 2) continue;
@@ -483,10 +562,10 @@ void LevelViewer::drawPixelArt(int cx, int cy, bool front) {
 
 // 6044 shows frame animFrame() of its PixelArtID list; 6063 shows the first picture. Same drawing as 6040 (scaled picture,
 // top-left at X/Y, alpha = Opacity). Returns nothing if the picture does not exist (the placeholder is drawn instead).
-void LevelViewer::drawGizmoArt(int cx, int cy, bool front) {
+void LevelViewer::drawGizmoArt(int cx, int cy, DrawPass pass) {
     Batch2State& b = b2_;
     for (const StageGizmo& g : b3_.gizmos) {
-        if (!g.active || (g.type != 6044 && g.type != 6063) || g.front != front) continue;
+        if (!g.active || (g.type != 6044 && g.type != 6063) || passFor(g.layer, g.front ? DrawPass::Front : DrawPass::Back) != pass) continue;
         const std::string& id = g.type == 6044 ? g.currentId() : (g.ids.empty() ? std::string() : g.ids[0]);
         size_t idx = b.images.size();
         for (size_t i = 0; i < b.images.size(); ++i)
@@ -532,7 +611,9 @@ bool LevelViewer::drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy) {
     SDL_Rect src{0, 0, im.width, im.height};
     if (ce.frozen()) SDL_SetTextureColorMod(tex, 150, 200, 255);
     if (ce.flashing()) SDL_SetTextureAlphaMod(tex, 110);
-    drawTextureEx(renderer_, tex, &src, dst, ce.rotation(), (ce.flipX() ? SDL_FLIP_HORIZONTAL : 0) | (ce.flipY() ? SDL_FLIP_VERTICAL : 0));
+    // The placed flip (FlipH / FlipV): the picture fills the box, so mirroring it in place keeps the box.
+    drawTextureEx(renderer_, tex, &src, dst, ce.rotation(),
+                  (ce.flipX() != ce.artFlipH() ? SDL_FLIP_HORIZONTAL : 0) | (ce.flipY() != ce.artFlipV() ? SDL_FLIP_VERTICAL : 0));
     if (ce.frozen()) SDL_SetTextureColorMod(tex, 255, 255, 255);
     if (ce.flashing()) SDL_SetTextureAlphaMod(tex, 255);
     return true;
@@ -540,8 +621,8 @@ bool LevelViewer::drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy) {
 
 void LevelViewer::drawBatch2Front(int cx, int cy) {
     if (hideObjects_) return;
-    { MVR_PROF(20, "pixelartF"); drawPixelArt(cx, cy, true); }
-    drawGizmoArt(cx, cy, true);
+    { MVR_PROF(20, "pixelartF"); drawPixelArt(cx, cy, DrawPass::Front); }
+    drawGizmoArt(cx, cy, DrawPass::Front);
     // The princess's thanks.
     if (b2_.seq == Batch2State::Seq::Rescue && !b2_.thanks.empty()) {
         if (!speechFontTried_) {
@@ -552,7 +633,7 @@ void LevelViewer::drawBatch2Front(int cx, int cy) {
             std::string text;  // "\n" in the file is a literal backslash-n (game/ui/LevelText.h); wrapped to the screen
             for (const std::string& l : wrapLevelText(speechFont_, unescapeLevelText(b2_.thanks), screenLayout().worldW - 32))
                 text += (text.empty() ? "" : "\n") + l;
-            drawLevelMessage(&b2_.thanks, unescapeLevelText(b2_.thanks), -1, -1, false);  // the shared message box (no tail)
+            drawLevelMessage(&b2_.thanks, unescapeLevelText(b2_.thanks), -1, -1, false, DialogueView::Kind::Princess, "Princess", false);  // the shared message box (no tail)
             (void)text;
         }
     }

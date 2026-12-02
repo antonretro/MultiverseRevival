@@ -31,8 +31,11 @@ namespace mvr {
 //      10      "Fall (after once)": still until something stands on it, then accelerates 0.1 px/tick^2 to 3 px per tick
 //              and keeps falling after the rider leaves (Mario78 Bridge::vfunction119 case 10)          (confirmed in v7.8;
 //              not in v5.22's switch, which stops at type 9)
-//      11..14  "D->U / R->L / U->D / L->R (after once)": editor names only, no decomp (v7.8 switch stops at 10)  (guess)
-//              Here: still until ridden, then 1 px per tick up / left / down / right, forever                (guess)
+//      11..14  "D->U / R->L / U->D / L->R (after once)": Demo 2.1 lift tick FUN_004d7b50 (switch on type - 1, cases
+//              10..13) [C]: still until the rider list is non-empty, then flag +0x161 is set, the move clock +0x3a is
+//              reset to -1 and the SAME sine as types 3 / 4 / 5 / 6 runs (11 = 3, 12 = 4, 13 = 5, 14 = 6) forever, even
+//              after the rider leaves. Not in v5.22 / v7.8 (their switches stop at 9 / 10). Demo draws 10..14 with
+//              deck frames 0x86 / 0x87 / 0x88 instead of 8 / 9 / 10 (FUN_004d73a0) [C].
 // 6010 Sky Lift: Length * 16 wide, 8 tall; moves right 1 px per tick from the start (SkyBridge::vf49 sets the speed;
 // vf36 carries riders)                                                                                   (confirmed; size 8 tall confirmed)
 //
@@ -97,11 +100,14 @@ public:
         if (fallen_) { vx_ = 0; vy_ = kFall; }
         x_ += vx_;
         y_ += vy_;
-        if (!fallen_ && (p_.type == 3 || p_.type == 4 || p_.type == 5 || p_.type == 6)) {
+        // Types 11-14 run type 3-6's sine once triggered (Demo FUN_004d7b50 cases 10-13 [C]); the clock restarts at the trigger.
+        const int sineType = p_.type >= 11 && p_.type <= 14 ? p_.type - 8 : p_.type;
+        const int clock = p_.type >= 11 && p_.type <= 14 ? (started_ ? age_ - startAge_ : 0) : age_;
+        if (!fallen_ && (sineType == 3 || sineType == 4 || sineType == 5 || sineType == 6)) {
             // Closed form of the sine: the position follows (D / 2) * (1 - cos) from the start (phase -90 / +90).
             const float step = 360.0f / (p_.moveDuration * 60.0f), a = p_.moveDistance / 2.0f, k = 3.14159265f / 180.0f;
-            const float off = a * (1.0f - std::cos(age_ * step * k)) * ((p_.type == 3 || p_.type == 4) ? 1.0f : -1.0f);
-            if (p_.type == 3 || p_.type == 5) { y_ = startY_ + off; } else { x_ = startX_ + off; }
+            const float off = a * (1.0f - std::cos(clock * step * k)) * ((sineType == 3 || sineType == 4) ? 1.0f : -1.0f);
+            if (sineType == 3 || sineType == 5) { y_ = startY_ + off; } else { x_ = startX_ + off; }
         }
         if (!fallen_ && (p_.type == 7 || p_.type == 8) && partner_ >= 0) anchor_ += vy_;  // vf36: the rope pays out
         dx_ = x_ - ox;
@@ -147,16 +153,13 @@ private:
                 vy_ = riders > 0 ? kPulleySpeed : 0.0f;
                 break;
             case 10: case 11: case 12: case 13: case 14:
-                // Once triggered (a rider touched it) it keeps going, even when the rider leaves. Types 11-14 are [guess].
-                if (riders > 0) started_ = true;
-                vx_ = vy_ = 0;
+                // Once triggered (a rider touched it) it keeps going, even when the rider leaves (flag +0x161 [C]).
+                if (riders > 0 && !started_) { started_ = true; startAge_ = age_ - 1; }  // clock reset to -1, ticks to 0 [I]
+                vx_ = vy_ = 0;  // 11-14: positioned by the closed form in step()
                 if (!started_) break;
                 if (p_.type == 10) {
                     fallSpeed_ = std::min(fallSpeed_ + kFallAccel, kFallMax);
                     vy_ = fallSpeed_;
-                } else {
-                    vx_ = p_.type == 12 ? -kOnceSpeed : p_.type == 14 ? kOnceSpeed : 0.0f;
-                    vy_ = p_.type == 11 ? -kOnceSpeed : p_.type == 13 ? kOnceSpeed : 0.0f;
                 }
                 break;
             default:
@@ -169,11 +172,15 @@ private:
     Params p_;
     float x_, y_, startX_, startY_, stageH_, anchor_;
     float vx_ = 0, vy_ = 0, dx_ = 0, dy_ = 0;
-    int age_ = 0, partner_ = -1;
+    int age_ = 0, partner_ = -1, startAge_ = 0;
     bool fallen_ = false;
-    bool started_ = false;  // types 10-14: triggered once
+    bool started_ = false;  // types 10-14: triggered once (Demo +0x161)
     float fallSpeed_ = 0;   // type 10: accumulated fall speed
-    static constexpr float kFallAccel = 0.1f, kFallMax = 3.0f, kOnceSpeed = 1.0f;  // [guess] for 11-14 speed
+    static constexpr float kFallAccel = 0.1f, kFallMax = 3.0f;  // vfunction(0.1, 3.0) [C]
+
+public:
+    // Demo FUN_004d73a0: types 10-14 draw their deck with frames 0x86 / 0x87 / 0x88 instead of 8 / 9 / 10 [C].
+    bool onceDeck() const { return kind_ == Kind::Lift && p_.type >= 10 && p_.type <= 14; }
 };
 
 // Pairs every type 7 with the next type 8 whose X is greater by at most 128 (FUN_00591d90), sharing one pulley height.

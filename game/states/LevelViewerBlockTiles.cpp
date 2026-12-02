@@ -18,6 +18,9 @@ void LevelViewer::resetBlockTiles() {
     donuts_.clear();
     flipBlocks_.clear();
     starDusts_.clear();
+    fx_.clear();
+    seQueue_.clear();
+    flyingCostumes_.clear();
 }
 
 // Ice (120): the tile under Mario's feet decides the ground grip for the next walk tick.
@@ -41,7 +44,7 @@ void LevelViewer::updateBlockTiles() {
     if (!playing_ || dyingTicks_ > 0) return;
     for (StarDust& d : starDusts_) d.tick();
     starDusts_.erase(std::remove_if(starDusts_.begin(), starDusts_.end(), [](const StarDust& d) { return d.done(); }), starDusts_.end());
-    const float left = player_.x() - Player::kHalfWidth, right = player_.x() + Player::kHalfWidth;
+    const float left = player_.x() - player_.halfWidth(), right = player_.x() + player_.halfWidth();
     const float bottom = player_.y(), top = bottom - player_.height();
 
     // Donut: the tile under the feet starts its timer while Mario stands on the ground.

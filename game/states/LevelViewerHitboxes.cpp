@@ -26,10 +26,12 @@ bool LevelViewer::showHitboxes() const {
 
 void LevelViewer::hurtBox(float& l, float& t, float& r) const {
     const float px = player_.x(), py = player_.y(), h = player_.height();
-    if (player_.giant()) { l = px - Player::kHalfWidth; r = px + Player::kHalfWidth; t = py - h; return; }
+    const float hw = player_.halfWidth();  // the terrain half width (6, or a worn costume's own)
+    if (player_.giant()) { l = px - hw; r = px + hw; t = py - h; return; }
     const hurtbox::Box b = hurtbox::forPlayer(hurtbox::familyFor(styleName(), static_cast<int>(player_.physicsMode())),
                                               player_.big(), player_.crouching(), h);
-    l = px - b.halfWidth; r = px + b.halfWidth; t = py - b.top;
+    const float bw = std::min(b.halfWidth, hw);  // never wider than the terrain box
+    l = px - bw; r = px + bw; t = py - b.top;
 }
 
 void LevelViewer::drawHitboxes(int cx, int cy) {
@@ -52,8 +54,8 @@ void LevelViewer::drawHitboxes(int cx, int cy) {
     for (const Item& it : items_) box(it.x() - it.halfWidth(), it.y() - T, it.halfWidth() * 2, T, 255, 220, 40, 255);
     // Head-bump columns: the tile columns under the box width, in the row just above the head, while he rises.
     if (player_.vy() < 0) {
-        const int l = static_cast<int>(std::floor((player_.x() - Player::kHalfWidth) / T));
-        const int r = static_cast<int>(std::floor((player_.x() + Player::kHalfWidth) / T));
+        const int l = static_cast<int>(std::floor((player_.x() - player_.halfWidth()) / T));
+        const int r = static_cast<int>(std::floor((player_.x() + player_.halfWidth()) / T));
         const int row = static_cast<int>(std::floor((player_.y() - player_.height() - 1.0f) / T));
         for (int tx = l; tx <= r; ++tx) box(tx * T, row * T, T, T, 255, 255, 255, 150);
     }

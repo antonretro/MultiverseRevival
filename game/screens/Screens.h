@@ -10,9 +10,85 @@ class Music : public AppScreen {
 public:
     using AppScreen::AppScreen;
     bool event(SDL_Event& e) override;
+    bool pad(const PadEvent& p) override;  // LT / RT seek
     void update(const UiInput& in) override;
     void music() override;
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Chat / Friends (title icon row): the "online coming soon" screens.
+class Social : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// The Shop (title Shop icon): coins buy a name change coupon and costumes; Inventory lists what you own.
+class Shop : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Screenshots (title Screenshots icon, was the Gallery): the pictures F12 took.
+class Gallery : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Help (the title's ? icon): pages for controls, how to play, the editor and tips. Options is a separate screen.
+class Help : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// Mail (title icon row): the local inbox.
+class Mail : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// STAGE CLEAR result card after a free-play clear (game/states/StageClearScreen.h): Back / Retry / Edit level.
+class StageClear : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    void update(const UiInput& in) override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+};
+
+// MY LEVELS (title > Create): the player's levels as cards; Edit / Play / Duplicate / Rename / Delete.
+class MyLevels : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;  // also I = Import
+    bool pad(const PadEvent& p) override;  // Y = Import
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+
+private:
+    void importOld();  // Import from an older version (pick the old Mario.exe, copy its levels)
 };
 
 // Credits (title > Credits).
@@ -76,6 +152,7 @@ class Options : public AppScreen {
 public:
     using AppScreen::AppScreen;
     bool earlyEvent(SDL_Event& e) override;
+    bool pad(const PadEvent& p) override;  // Y: search
     bool event(SDL_Event& e) override;
     void update(const UiInput& in) override;
     void music() override;
@@ -87,10 +164,11 @@ public:
 class Profile : public AppScreen {
 public:
     using AppScreen::AppScreen;
+    bool pad(const PadEvent& p) override;  // LT / RT page the Stats tab's list
     bool event(SDL_Event& e) override;
     void update(const UiInput& in) override;
     void music() override;
-    const MenuScreenBase* menu() override;
+    // no menu(): the ProfileHub plays its own cues (anim::cue), it is not a MenuScreenBase
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
@@ -121,6 +199,10 @@ class Name : public AppScreen {
 public:
     using AppScreen::AppScreen;
     bool event(SDL_Event& e) override;
+    bool pad(const PadEvent& p) override;  // Start OK, X delete, Y space
+private:
+    bool nameOskShown_ = false;  // the shared keyboard was shown for this visit
+public:
     void update(const UiInput& in) override;
     const MenuScreenBase* menu() override;
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
@@ -206,7 +288,8 @@ public:
 class Worlds : public AppScreen {
 public:
     using AppScreen::AppScreen;
-    bool event(SDL_Event& e) override;
+    bool event(SDL_Event& e) override;  // also E = Edit (Open in Editor)
+    bool pad(const PadEvent& p) override;  // X = Edit
     void update(const UiInput& in) override;
     void music() override;
     const MenuScreenBase* menu() override;
@@ -226,6 +309,7 @@ public:
 
 // LEVELS hub (title > Levels): My levels, game levels by pack, online levels.
 class Levels : public AppScreen {
+    void textField(int i);  // the text window's field i on the shared on-screen keyboard
 public:
     using AppScreen::AppScreen;
     bool event(SDL_Event& e) override;
@@ -242,6 +326,7 @@ class Title : public AppScreen {
 public:
     using AppScreen::AppScreen;
     bool event(SDL_Event& e) override;
+    bool pad(const PadEvent& p) override;  // Y update notice, X stats, Back workshop (keys U, F8, F6)
     void update(const UiInput& in) override;
     void music() override;
     const MenuScreenBase* menu() override;
@@ -252,6 +337,7 @@ public:
 class Intro : public AppScreen {
 public:
     using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;  // a click / tap on the hero's arrows
     void update(const UiInput& in) override;
     void music() override;
     const MenuScreenBase* menu() override;
@@ -263,6 +349,7 @@ public:
 class Result : public AppScreen {
 public:
     using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;  // a click / tap skips, like confirm
     void update(const UiInput& in) override;
     void music() override;
     const MenuScreenBase* menu() override;
@@ -294,6 +381,7 @@ public:
 class Play : public AppScreen {
 public:
     using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;  // a click / tap presses a waiting dialogue box
     void key(SDL_Event& e, int action) override;
     bool pad(const PadEvent& p) override;
     bool touch(const TouchEdge& t) override;

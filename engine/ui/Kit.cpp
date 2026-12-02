@@ -4,8 +4,12 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include "engine/platform/GamePad.h"
 #include "engine/platform/Vfs.h"
+#include "engine/ui/ButtonGlyph.h"
 #include "engine/ui/IconFont.h"
+#include "engine/ui/Lang.h"
+#include "engine/ui/TextShape.h"
 #include "engine/ui/TrueTypeFont.h"
 #include "engine/ui/UiKit.h"
 
@@ -15,7 +19,7 @@ namespace {
 constexpr float kPi = 3.14159265f;
 
 struct Fonts {
-    std::unique_ptr<TrueTypeFont> regular, bold, heavy;
+    std::unique_ptr<TrueTypeFont> regular, bold, heavy, display;  // display: menu headers (Segoe UI Black)
     std::unique_ptr<IconFont> iconOutline, iconFill, iconBold;  // Phosphor regular / fill / bold
     std::vector<std::string> iconDirs;
     bool iconsTried = false;
@@ -29,6 +33,7 @@ struct State {
     std::string style;
     uint32_t tint = 0;
     int accentChoice = FollowStyle;
+    Area area = Area::None;
     Canvas canvas;
     float minTextScale = 0;  // setMinTextScale
     float savedSx = 1, savedSy = 1;
@@ -36,6 +41,7 @@ struct State {
     Fonts fonts;
     bool fontsTried = false;
     const UiSkin* skin = nullptr;
+    std::vector<HeadlineFont> headFonts;  // setHeadlineFonts: the theme's own letters first
     bool forcePixel = false;
     bool geomOk = true;
     float alpha = 1;
@@ -242,7 +248,8 @@ void fallbackRect(SDL_Renderer* r, FRect rc, Argb c) {
 
 const TrueTypeFont* face(Weight w) {
     Fonts& f = st().fonts;
-    const TrueTypeFont* p = w == Weight::Heavy ? (f.heavy ? f.heavy.get() : f.bold.get()) : w == Weight::Bold ? f.bold.get() : nullptr;
+    const TrueTypeFont* p = w == Weight::Display ? (f.display ? f.display.get() : f.heavy ? f.heavy.get() : f.bold.get())
+                            : w == Weight::Heavy ? (f.heavy ? f.heavy.get() : f.bold.get()) : w == Weight::Bold ? f.bold.get() : nullptr;
     return p ? p : f.regular.get();
 }
 bool pixelText() {
@@ -382,6 +389,31 @@ void setTheme(const Look& base) {
 
 const Look& theme() { return st().base; }
 
+uint32_t areaRgb(Area a) {
+    switch (a) {
+        case Area::Adventure: return 0xE52521;
+        case Area::Levels: return 0x2E9E3E;
+        case Area::StagePack: return 0x1E7FD0;
+        case Area::Challenge: return 0x8A3FD1;
+        case Area::Editor: return 0xE8A10C;
+        case Area::Options: return 0x1E7FD0;
+        default: return 0;
+    }
+}
+
+Area area() { return st().area; }
+
+void setArea(Area a) {
+    State& g = st();
+    if (g.started && g.area == a) return;
+    g.area = a;
+    if (!g.started) return;
+    const std::string style = g.style;
+    g.started = true;
+    g.style += '\x01';  // force setStyle to rebuild with the new area
+    setStyle(style, g.tint, g.accentChoice);
+}
+
 void setStyle(std::string_view style, uint32_t tintRgb, int accentChoice) {
     State& g = st();
     if (g.started && g.style == style && g.tint == tintRgb && g.accentChoice == accentChoice) return;
@@ -389,6 +421,7 @@ void setStyle(std::string_view style, uint32_t tintRgb, int accentChoice) {
     g.tint = tintRgb;
     g.accentChoice = accentChoice;
     uint32_t seed = accentRgb(accentChoice);
+    if (!seed) seed = areaRgb(g.area);
     if (!seed) seed = styleSeed(style);
     if (!seed) seed = tintRgb ? seedFromSky(tintRgb) : 0xE60012;
     const Look next = derive(seed, tintRgb);
@@ -413,7 +446,16 @@ const Look& look() {
 
 // ================================================================ canvas
 
-float scaleFor(int outH) { return std::max(1.0f, static_cast<float>(outH) / 240.0f); }
+// Options > UI size (Anthony, ship 62: "UI scale small is like UI scale large ... why are they huge"): the kit canvas was
+// always outH / 240, so the setting never reached the kit menus and 1080p drew them at 4.5 px per unit.
+static int gUiSize = 0;
+void setUiSize(int size) { gUiSize = size == 1 || size == 2 ? size : 0; }
+int uiSize() { return gUiSize; }
+float canvasHeight(int outH) {
+    if (outH < 480) return 240.0f;  // the 3DS / a small window: the designed 240 (pixel mode)
+    return gUiSize == 1 ? 240.0f : gUiSize == 2 ? 360.0f : 300.0f;  // Large / Small / Normal
+}
+float scaleFor(int outH) { return std::max(1.0f, static_cast<float>(outH) / canvasHeight(outH)); }
 
 Canvas begin(SDL_Renderer* r, int outW, int outH) {
     State& g = st();
@@ -449,7 +491,7 @@ Canvas beginScaled(SDL_Renderer* r, float scale) {
     g.canvas.scale = s;
     g.canvas.w = ow / s;
     g.canvas.h = oh / s;
-    g.canvas.pixel = s < 2 || g.forcePixel;
+    g.canvas.pixel = s < 1.5f || g.forcePixel;  // the editor's 720p Medium (1.5) keeps the smooth font
     look();
     return g.canvas;
 }
@@ -477,6 +519,13 @@ void loadFonts(SDL_Renderer* r) {
     g.fonts.regular = TrueTypeFont::load(r, {dir + "segoeui.ttf", own + "ui.ttf", dir + "arial.ttf"}, 56);
     g.fonts.bold = TrueTypeFont::load(r, {dir + "seguisb.ttf", own + "ui-semibold.ttf", dir + "segoeuib.ttf", own + "ui.ttf"}, 56);
     g.fonts.heavy = TrueTypeFont::load(r, {dir + "segoeuib.ttf", own + "ui-bold.ttf", dir + "seguisb.ttf", own + "ui.ttf"}, 56);
+    // Menu headers (Anthony, 2026-12-01: "find a better font for headers, or make it bold"): Segoe UI Black, else the
+    // bold faces (Android / 3DS: the bundled bold).
+    g.fonts.display = TrueTypeFont::load(r, {dir + "seguibl.ttf", own + "ui-black.ttf", dir + "segoeuib.ttf", own + "ui-bold.ttf", own + "ui.ttf"}, 56);
+    if (g.fonts.bold) g.fonts.bold->setBold(true);
+    if (g.fonts.heavy) g.fonts.heavy->setBold(true);
+    setTextLanguage(lang::current());
+    lang::onChange() = [](const std::string& code) { setTextLanguage(code); };
 }
 
 void shutdown() {
@@ -484,6 +533,7 @@ void shutdown() {
     f.regular.reset();
     f.bold.reset();
     f.heavy.reset();
+    f.display.reset();
     f.iconOutline.reset();
     f.iconFill.reset();
     f.iconBold.reset();
@@ -504,10 +554,38 @@ float glyphSize(float size) {  // the size glyphs are drawn at (setMinTextScale)
 }
 }  // namespace
 
+namespace {
+// Text split into runs and button glyphs (engine/ui/ButtonGlyph.h): f(run, 0) for text, f({}, codepoint) for a glyph.
+template <class F>
+void forRuns(std::string_view s, F&& f) {
+    size_t start = 0;
+    for (size_t i = 0; i < s.size();) {
+        if (const unsigned cp = glyph::at(s, i)) {
+            if (i > start) f(s.substr(start, i - start), 0u);
+            f(std::string_view{}, cp);
+            i += 3;
+            start = i;
+        } else {
+            ++i;
+        }
+    }
+    if (start < s.size()) f(s.substr(start), 0u);
+}
+float glyphW(float g) { return g * 0.95f; }  // a button shape's advance, in u at glyph size g
+}  // namespace
+
 float textW(std::string_view s, float size, Weight w) {
-    if (pixelText()) return st().skin ? static_cast<float>(st().skin->font().textWidth(s)) : s.size() * 6.0f;
+    s = lang::trv(s);  // UI language (engine/ui/Lang.h)
+    if (pixelText()) {
+        // The pixel font is ASCII only: UTF-8 text (a translation) is folded for it (lang::pixelSafe).
+        const std::string p = lang::pixelSafe(s);
+        return st().skin ? static_cast<float>(st().skin->font().textWidth(p)) : p.size() * 6.0f;
+    }
     const TrueTypeFont* f = face(w);
-    return f->widthF(s, ttfSize(f, glyphSize(size)));
+    const float g = glyphSize(size), px = ttfSize(f, g);
+    float total = 0;
+    forRuns(s, [&](std::string_view run, unsigned cp) { total += cp ? glyphW(g) : f->widthF(run, px); });
+    return total;
 }
 
 float lineH(float size) {
@@ -516,6 +594,7 @@ float lineH(float size) {
 }
 
 void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Argb c, Align a, Weight w) {
+    s = lang::trv(s);  // UI language (engine/ui/Lang.h)
     c = withAlpha(c, st().alpha);
     if (s.empty() || ch(c, 24) == 0) return;
     const float tw = textW(s, size, w);
@@ -523,7 +602,7 @@ void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Arg
     if (pixelText()) {
         if (!st().skin) return;
         const float top = y + (lineH(size) - BitmapFont::kCell) / 2;
-        st().skin->text(r, s, static_cast<int>(std::lround(left)), static_cast<int>(std::lround(top)), c, Align::Left,
+        st().skin->text(r, lang::pixelSafe(s), static_cast<int>(std::lround(left)), static_cast<int>(std::lround(top)), c, Align::Left,
                         BitmapFont::Style::Plain);
         return;
     }
@@ -532,22 +611,146 @@ void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Arg
     const float px = ttfSize(f, g);
     // Line box of 1.35 em with the cap height (~0.7 em) centred in it, like CSS (a raised minimum stays centred).
     const float baseline = y + lineH(size) / 2 + 0.35f * g;
-    f->drawF(r, s, left, baseline - f->ascentF(px), px, c);
+    float pen = left;
+    forRuns(s, [&](std::string_view run, unsigned cp) {
+        if (!cp) {
+            f->drawF(r, run, pen, baseline - f->ascentF(px), px, c);
+            pen += f->widthF(run, px);
+            return;
+        }
+        // A button shape the height of a capital, in PlayStation's colour (the text's alpha).
+        const Argb gc = withAlpha(argb(glyph::colour(cp) & 0xFFFFFF, static_cast<uint8_t>(ch(c, 24))), 1.0f);
+        const float d = g * 0.62f, cx = pen + glyphW(g) / 2, cy = baseline - 0.35f * g, t = std::max(g * 0.1f, 0.6f);
+        if (cp == glyph::kCross) {
+            line(r, cx - d / 2, cy - d / 2, cx + d / 2, cy + d / 2, t, gc);
+            line(r, cx + d / 2, cy - d / 2, cx - d / 2, cy + d / 2, t, gc);
+        } else if (cp == glyph::kCircle) {
+            ring(r, cx, cy, d / 2, t, gc);
+        } else if (cp == glyph::kSquare) {
+            roundFrame(r, {cx - d / 2, cy - d / 2, d, d}, 0, t, gc);
+        } else if (cp == glyph::kCoin) {  // a level text's '$': a gold coin with a darker slot (the original's Font glyph 3)
+            const float cw = d * 0.7f, chh = d * 1.05f;
+            roundFill(r, {cx - cw / 2, cy - chh / 2, cw, chh}, cw / 2, gc);
+            line(r, cx, cy - chh * 0.25f, cx, cy + chh * 0.25f, t, withAlpha(argb(0xB06010, static_cast<uint8_t>(ch(c, 24))), 1.0f));
+        } else {
+            line(r, cx, cy - d / 2, cx - d / 2, cy + d / 2, t, gc);
+            line(r, cx, cy - d / 2, cx + d / 2, cy + d / 2, t, gc);
+            line(r, cx - d / 2, cy + d / 2, cx + d / 2, cy + d / 2, t, gc);
+        }
+        pen += glyphW(g);
+    });
 }
 
 void textMid(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Argb c, Align a, Weight w) {
     text(r, s, x, y + (h - lineH(size)) / 2, size, c, a, w);
 }
 
+// ---------------------------------------------------------------- headers
+
+HeadlineColours headlineColoursFor(std::string_view style) {
+    auto starts = [&](std::string_view p) { return style.substr(0, p.size()) == p; };
+    if (starts("SMW") || starts("Yoshi")) return HeadlineColours::Gold;  // Super Mario World's yellow letters
+    if (starts("NSMB") || style == "SMO" || style == "SM64" || style == "Wonder" || starts("MegaSMM"))
+        return HeadlineColours::Rainbow;  // the 3D-era / Maker look: a colour per letter
+    return HeadlineColours::Classic;    // SMB, SMB3, Land, arcade ...: white
+}
+
+float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float height, float maxW) {
+    return headline(r, s, cx, cy, height, maxW, headlineColoursFor(st().style));
+}
+
+void setHeadlineFonts(std::vector<HeadlineFont> chain) { st().headFonts = std::move(chain); }
+
+float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float height, float maxW, HeadlineColours colours) {
+    State& g = st();
+    if (g.alpha < 0.01f || s.empty()) return 0;
+    if (!g.skin || !g.skin->font().loaded()) {  // no pixel font: the menu header look
+        const float size = height * 0.9f;
+        displayText(r, s, cx, cy - lineH(size) / 2, lineH(size), size, Align::Center);
+        return textW(s, size, Weight::Display);
+    }
+    std::string up(s);
+    for (char& ch : up) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    // Which font draws each character: the theme's own letters first (setHeadlineFonts), else the skin's (Demo 2.1).
+    struct Pick {
+        size_t at, len;
+        unsigned code;
+        const BitmapFont* font;
+        TextureCache* tex;
+    };
+    std::vector<Pick> picks;
+    int textPx = 2;  // font pixels, the outline included
+    for (size_t i = 0; i < up.size();) {
+        size_t j = i;
+        const unsigned code = BitmapFont::nextCode(up, j);
+        Pick p{i, j - i, code, &g.skin->font(), &g.skin->textures()};
+        if (code < 256)
+            for (const HeadlineFont& hf : g.headFonts)
+                if (hf.font && hf.tex && hf.has[code]) { p.font = hf.font; p.tex = hf.tex; break; }
+        textPx += p.font->advance(code);
+        picks.push_back(p);
+        i = j;
+    }
+    const float scale = g.canvas.scale;  // device pixels per u
+    // Whole device pixels per font pixel, so the letters stay crisp; one step smaller until the line fits.
+    int n = std::max(1, static_cast<int>(std::lround(height * scale / BitmapFont::kCell)));
+    if (maxW > 0)
+        while (n > 1 && static_cast<float>(textPx * n) > maxW * scale) --n;
+    float sx = 1, sy = 1;
+    SDL_RenderGetScale(r, &sx, &sy);
+    SDL_RenderSetScale(r, static_cast<float>(n), static_cast<float>(n));
+    const int x0 = static_cast<int>(std::lround(cx * scale / n - (textPx - 2) / 2.0f));
+    const int y0 = static_cast<int>(std::lround(cy * scale / n - BitmapFont::kCell / 2.0f));
+    auto faded = [&](unsigned c) {
+        const unsigned a = static_cast<unsigned>(std::lround(((c >> 24) & 0xFF) * g.alpha));
+        return (std::max(1u, a) << 24) | (c & 0xFFFFFF);
+    };
+    static constexpr unsigned kRainbow[4] = {0xFFE62828, 0xFFF8C818, 0xFF3CB446, 0xFF288CE6};
+    // The drop shadow (outlined, one font pixel down-right), then each letter in its colour, each from its own font.
+    for (int pass = 0; pass < 2; ++pass) {
+        int x = x0, k = 0;
+        for (const Pick& p : picks) {
+            const std::string_view ch = std::string_view(up).substr(p.at, p.len);
+            unsigned col = 0xC0000000u;
+            if (pass == 1)
+                col = colours == HeadlineColours::Gold ? 0xFFF8D838u : colours == HeadlineColours::Rainbow ? kRainbow[k % 4] : 0xFFFFFFFFu;
+            if (p.code != ' ') ++k;
+            p.font->draw(r, *p.tex, ch, x + (pass == 0 ? 1 : 0), y0 + (pass == 0 ? 1 : 0), faded(col), Align::Left,
+                         BitmapFont::Style::Outline);
+            x += p.font->advance(p.code);
+        }
+    }
+    SDL_RenderSetScale(r, sx, sy);
+    return static_cast<float>(textPx * n) / scale;
+}
+
+void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Align a, Argb c) {
+    if (pixelText()) {  // the pixel screens: the pixel font already reads as a header
+        textMid(r, s, x, y, h, size, c, a, Weight::Bold);
+        return;
+    }
+    const float o = std::max(1.0f / st().canvas.scale, size * 0.07f);  // outline width
+    textMid(r, s, x + o * 0.6f, y + o * 1.6f, h, size, withAlpha(0xFF000000u, 0.45f), a, Weight::Display);  // soft shadow
+    // A dark outline round light text (dark themes, over art); a light one round dark text (light themes).
+    const float lum = (0.2126f * ((c >> 16) & 0xFF) + 0.7152f * ((c >> 8) & 0xFF) + 0.0722f * (c & 0xFF)) / 255.0f;
+    const Argb ink = lum > 0.5f ? argb(0x10121E, 0xE6) : argb(0xFFFFFF, 0xB0);
+    for (int dx = -1; dx <= 1; ++dx)
+        for (int dy = -1; dy <= 1; ++dy)
+            if (dx || dy) textMid(r, s, x + dx * o, y + dy * o, h, size, ink, a, Weight::Display);
+    textMid(r, s, x, y, h, size, c, a, Weight::Display);
+}
+
 float textSpacedW(std::string_view s, float size, float trackingEm, Weight w) {
-    if (pixelText()) return textW(s, size, w);
+    s = lang::trv(s);
+    if (pixelText() || text::hasMultibyte(s)) return textW(s, size, w);  // tracking is per byte: ASCII only
     float x = 0;
     for (size_t i = 0; i < s.size(); ++i) x += textW(s.substr(i, 1), size, w) + (i + 1 < s.size() ? trackingEm * size : 0);
     return x;
 }
 
 void textSpaced(SDL_Renderer* r, std::string_view s, float x, float y, float size, Argb c, float trackingEm, Weight w) {
-    if (pixelText()) { text(r, s, x, y, size, c, Align::Left, w); return; }
+    s = lang::trv(s);
+    if (pixelText() || text::hasMultibyte(s)) { text(r, s, x, y, size, c, Align::Left, w); return; }  // CJK / Arabic: no tracking
     for (size_t i = 0; i < s.size(); ++i) {
         text(r, s.substr(i, 1), x, y, size, c, Align::Left, w);
         x += textW(s.substr(i, 1), size, w) + trackingEm * size;
@@ -555,11 +758,60 @@ void textSpaced(SDL_Renderer* r, std::string_view s, float x, float y, float siz
 }
 
 std::string fit(std::string_view s, float size, float maxW, Weight w) {
+    s = lang::trv(s);
     if (textW(s, size, w) <= maxW) return std::string(s);
     std::string t(s);
-    while (!t.empty() && textW(t + "...", size, w) > maxW) t.pop_back();
+    while (!t.empty() && textW(t + "...", size, w) > maxW) {  // whole UTF-8 characters (and button glyphs)
+        while (!t.empty() && (static_cast<unsigned char>(t.back()) & 0xC0) == 0x80) t.pop_back();
+        if (!t.empty()) t.pop_back();
+    }
     return t + "...";
 }
+
+TitleFit fitTitle(std::string_view text, float maxW, float size, Weight w, int maxLines, float minScale) {
+    TitleFit out;
+    out.size = size;
+    maxLines = std::max(1, maxLines);
+    const std::string t(lang::trv(text));
+    // 1. One line, shrinking from `size` to size * minScale in 5 % steps (smooth font only).
+    const bool smooth = !pixelText();
+    const float lo = smooth ? size * std::clamp(minScale, 0.3f, 1.0f) : size;
+    for (float s = size; s >= lo - 0.001f; s -= std::max(0.05f * size, 0.01f)) {
+        if (textW(t, s, w) <= maxW) { out.lines = {t}; out.size = s; return out; }
+        if (!smooth) break;
+    }
+    // 2. Wrap at the smallest size.
+    out.size = lo;
+    std::vector<std::string> lines;
+    std::string cur;
+    auto flush = [&] { if (!cur.empty()) { lines.push_back(cur); cur.clear(); } };
+    // Break units: words at spaces, and each CJK character on its own (engine/ui/TextShape.h).
+    for (const text::Token& tok : text::tokens(t)) {
+        std::string word = tok.text;
+        while (!word.empty() && textW(word, lo, w) > maxW) {  // a unit wider than a line is cut between whole characters
+            const size_t n = text::fittingPrefix(word, [&](std::string_view p) { return textW(p, lo, w) <= maxW; });
+            flush();
+            lines.push_back(word.substr(0, n));
+            word.erase(0, n);
+        }
+        if (word.empty()) continue;
+        const std::string next = cur.empty() ? word : cur + (tok.spaceBefore ? " " : "") + word;
+        if (!cur.empty() && textW(next, lo, w) > maxW) { flush(); cur = word; }
+        else cur = next;
+    }
+    flush();
+    // 3. Too many lines: keep the first maxLines and end the last one in "..." (the rest of the text goes into that line to be cut).
+    if (static_cast<int>(lines.size()) > maxLines) {
+        std::string last = lines[static_cast<size_t>(maxLines) - 1];
+        for (size_t i = static_cast<size_t>(maxLines); i < lines.size(); ++i) last += " " + lines[i];
+        lines.resize(static_cast<size_t>(maxLines));
+        lines.back() = fit(last, lo, maxW, w);
+    }
+    for (std::string& l : lines) if (textW(l, lo, w) > maxW) l = fit(l, lo, maxW, w);  // belt and braces: never wider than maxW
+    out.lines = lines.empty() ? std::vector<std::string>{std::string()} : lines;
+    return out;
+}
+
 
 // ================================================================ shapes
 
@@ -923,14 +1175,57 @@ void addIconDir(const std::string& dir) {
 }
 
 namespace {
+std::vector<std::string> fontDirs() {
+    std::vector<std::string> dirs = st().fonts.iconDirs;
+    const std::string base = vfs::baseDir();
+    for (const char* d : {"Ours/", "../data/ours/", "data/ours/", ""}) dirs.push_back(base + d);
+    dirs.push_back("data/ours/");
+    return dirs;
+}
+}  // namespace
+
+std::string fontFile(const std::string& file) {
+    for (std::string d : fontDirs()) {
+        if (!d.empty() && d.back() != '/' && d.back() != '\\') d += '/';
+        const std::string p = d + "Resources/Font/" + file;
+        if (vfs::isFile(p)) return p;
+    }
+    return {};
+}
+
+void setTextLanguage(const std::string& code) {
+    // The pixel font's Unicode fallback (every platform; on 3DS / Wii the only one, see setFallbacks below).
+    std::string uni = fontFile("unifont-17.0.05.otf");
+    if (uni.empty()) uni = fontFile("unifont.otf");
+    BitmapFont::setUnicodeFont(uni);
+#if defined(__3DS__) || defined(__wii__)
+    // 3DS / Wii: no Noto (39 MB of CJK outlines will not fit their RAM); smooth text falls back to Unifont too.
+    TrueTypeFont::setFallbacks(0, uni.empty() ? std::vector<std::string>{} : std::vector<std::string>{uni});
+    TrueTypeFont::setFallbacks(1, uni.empty() ? std::vector<std::string>{} : std::vector<std::string>{uni});
+    (void)code;
+#else
+    const char* face = code == "ko" ? "#1" : code == "zh-Hans" ? "#2" : code == "zh-Hant" ? "#3" : "#0";
+    for (int bold = 0; bold < 2; ++bold) {
+        std::vector<std::string> files;
+        // Resources/Font/Noto/ (its own folder so the 3DS / Wii paks can leave it out; tools/make_release.ps1).
+        const std::string cjk = fontFile(bold ? "Noto/NotoSansCJK-Bold.ttc" : "Noto/NotoSansCJK-Regular.ttc");
+        const std::string ar = fontFile(bold ? "Noto/NotoSansArabic-Bold.ttf" : "Noto/NotoSansArabic-Regular.ttf");
+        if (!cjk.empty()) files.push_back(cjk + face);
+        else if (const std::string reg = fontFile("Noto/NotoSansCJK-Regular.ttc"); !reg.empty()) files.push_back(reg + face);
+        if (!ar.empty()) files.push_back(ar);
+        else if (const std::string reg = fontFile("Noto/NotoSansArabic-Regular.ttf"); !reg.empty()) files.push_back(reg);
+        if (const std::string uni = fontFile("unifont-17.0.05.otf"); !uni.empty()) files.push_back(uni);  // last resort
+        TrueTypeFont::setFallbacks(bold, files);
+    }
+#endif
+}
+
+namespace {
 void loadIcons() {
     Fonts& f = st().fonts;
     if (f.iconsTried) return;
     f.iconsTried = true;
-    std::vector<std::string> dirs = f.iconDirs;
-    const std::string base = vfs::baseDir();
-    for (const char* d : {"Ours/", "../data/ours/", "data/ours/", ""}) dirs.push_back(base + d);
-    dirs.push_back("data/ours/");
+    const std::vector<std::string> dirs = fontDirs();
     auto tryLoad = [&](const char* file) -> std::unique_ptr<IconFont> {
         for (std::string d : dirs) {
             if (!d.empty() && d.back() != '/' && d.back() != '\\') d += '/';
@@ -978,16 +1273,29 @@ void icon(SDL_Renderer* r, Icon i, float cx, float cy, float size, Argb c, bool 
     font->draw(r, cp, cx, cy, px, scale, c, st().canvas.pixel);
 }
 
+// ================================================================ shapes (the skin's other half)
+
+namespace {
+Shapes& shapesRef() {
+    static Shapes s;
+    return s;
+}
+}  // namespace
+const Shapes& shapes() { return shapesRef(); }
+void setShapes(const Shapes& s) { shapesRef() = s; }
+float pressR(const FRect& rc) { return shapes().pills ? std::min(rc.w, rc.h) / 2 : rSmall; }
+
 // ================================================================ components
 
 void focusRing(SDL_Renderer* r, FRect rc, float radius, float alpha) {
     if (alpha <= 0) return;
     const Look& l = look();
-    const float px = 1.0f / st().canvas.scale;
-    // CSS: box-shadow 0 0 0 2px accent, 0 0 0 3px focus (720p px): accent ring 2 px outside, focus 1 px beyond it.
-    const float accentW = std::max(px, 2.0f / 3), focusW = std::max(px, 1.0f / 3);
-    roundFrame(r, rc, radius, accentW, withAlpha(l.accent, alpha), accentW);
-    roundFrame(r, rc, radius, focusW, withAlpha(l.focus, alpha), accentW + focusW);
+    // Focus / hover (Anthony, 2026-12-01: "just highlighting grey, like the Stats page"): a soft wash in the control's
+    // own shape, 1 u past its edge, no ring and no corner brackets. The theme's text colour at low alpha reads as light
+    // grey on dark themes and grey on light ones; a little stronger on the 3DS's pixel screens. Callers lift buttons
+    // (kit::Shapes::focusLift); spacing between controls keeps the wash off its neighbours.
+    const float pad = 1.0f;
+    roundFill(r, rc.inset(-pad), radius + pad, withAlpha(l.text, (st().canvas.pixel ? 0.20f : 0.13f) * alpha));
 }
 
 void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath) {
@@ -1009,16 +1317,27 @@ void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath) {
 }
 
 void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool primary, Interact s, Icon g, float size) {
+    // The button-shape rule (design pass sheet a): everything you press is a pill. Primary = filled with the area accent
+    // on a 1 u darker lip (one per screen); secondary = an outline pill. Focus lifts it to 1.03 with the thin ring.
     const Look& l = look();
     const float hov = anim::fade(anim::id(id, 1), s.hover || s.focused ? 1.0f : 0.0f, anim::tHover);
+    const float lift = anim::ease(anim::id(id, 4), s.focused && !anim::reduceMotion() ? shapes().focusLift : 1.0f, anim::kSnappy);
     // Press: squash to 0.96 (smooth buttons), spring back bouncy on release.
-    const float sc = anim::ease(anim::id(id, 2), s.pressed ? 0.96f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
-    const FRect b = rc.scaled(sc).moved(0, s.pressed ? 1.0f / 3 : 0);
-    Argb fillC = primary ? mix(l.accent, mix(l.accent, l.inkLight, 0.15f), hov) : mix(l.button, l.hover, hov);
-    if (s.pressed && !primary) fillC = l.press;
+    const float sc = anim::ease(anim::id(id, 2), s.pressed ? 0.96f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy) * lift;
+    const float lip = primary && !s.pressed ? 1.0f : 0.0f;
+    const FRect b = rc.scaled(sc).moved(0, (s.pressed ? 1.0f / 3 : 0) - lip / 2);
+    const float rad = pressR(b);
     const float alpha = s.disabled ? 0.4f : 1.0f;
-    roundFill(r, b, rSmall, withAlpha(fillC, alpha));
-    if (!primary) roundFrame(r, b, rSmall, 1.0f / st().canvas.scale, l.rim);
+    const float hair = 1.0f / st().canvas.scale;
+    if (primary) {
+        const Argb fillC = mix(l.accent, mix(l.accent, l.inkLight, 0.15f), hov);
+        if (lip > 0) roundFill(r, b.moved(0, lip), rad, withAlpha(mix(l.accent, 0xFF000000u, 0.35f), alpha));
+        roundFill(r, b, rad, withAlpha(fillC, alpha));
+    } else {
+        const Argb fillC = s.pressed ? l.press : withAlpha(mix(l.button, l.hover, hov), 0.55f + 0.45f * hov);
+        roundFill(r, b, rad, withAlpha(fillC, alpha));
+        roundFrame(r, b, rad, std::max(hair, 2.0f / 3), withAlpha(l.textBright, (0.22f + 0.2f * hov) * alpha));
+    }
     const Argb tc = withAlpha(primary ? l.accentText : l.text, alpha);
     const float gw = g == Icon::None ? 0 : size * 1.15f + 2.67f;
     const float tw = textW(label, size, Weight::Bold) + gw;
@@ -1028,7 +1347,7 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
         x += gw;
     }
     textMid(r, label, x, b.y, b.h, size, tc, Align::Left, Weight::Bold);
-    if (s.focused) focusRing(r, b, rSmall, anim::fade(anim::id(id, 3), 1, anim::tHover));
+    if (s.focused) focusRing(r, b, rad, anim::fade(anim::id(id, 3), 1, anim::tHover));
 }
 
 void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact s, bool accentFill) {
@@ -1037,15 +1356,90 @@ void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact s, bool
     const float lift = anim::reduceMotion() ? 0 : -2 * hov;  // hover lift 2 u, shadow e1 -> e2
     const float sx = anim::ease(anim::id(id, 2), s.pressed ? 1.06f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
     const float sy = anim::ease(anim::id(id, 3), s.pressed ? 0.92f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
-    FRect b{rc.cx() - rc.w * sx / 2, rc.b() - rc.h * sy + lift, rc.w * sx, rc.h * sy};
-    shadow(r, b, rCard, hov > 0.5f ? 2 : 1);
+    const float fl = anim::ease(anim::id(id, 4), s.focused && !anim::reduceMotion() ? shapes().focusLift : 1.0f, anim::kSnappy);
+    FRect b{rc.cx() - rc.w * sx * fl / 2, rc.b() - rc.h * sy * fl + lift, rc.w * sx * fl, rc.h * sy * fl};
+    const float rad = shapes().roundIcons ? std::min(b.w, b.h) / 2 : rCard;  // icon buttons are circles (design pass sheet a)
+    shadow(r, b, rad, hov > 0.5f ? 2 : 1);
     const Argb top = accentFill ? mix(l.accent, l.inkLight, 0.15f) : mix(l.buttonTop, l.hoverTop, hov);
     const Argb bot = accentFill ? l.accent : mix(l.button, l.hover, hov);
-    roundGradient(r, b, rCard, top, bot);
-    roundFrame(r, b, rCard, 1.0f / st().canvas.scale, l.rim);
+    roundGradient(r, b, rad, top, bot);
+    roundFrame(r, b, rad, 1.0f / st().canvas.scale, l.rim);
     icon(r, g, b.cx(), b.cy(), b.w * 0.66f, accentFill ? l.accentText : mix(l.icon, l.textBright, hov), accentFill);
-    if (s.focused) focusRing(r, b, rCard);
+    if (s.focused) focusRing(r, b, rad);
 }
+
+// ---------------------------------------------------------------- the shared Back (sheet c)
+
+namespace {
+struct BackState {
+    FRect rc;
+    float scale = 0;
+    bool shown = false, drawn = false;
+};
+BackState& back() {
+    static BackState b;
+    return b;
+}
+constexpr float kBackText = 6, kBackKeyText = 4;  // 18 px and 12 px at 720p
+}  // namespace
+
+FRect backRect(bool compact) {
+    if (compact) return {kBackX, kBackY, kBackH, kBackH};
+    const std::string key = Prompt::label(Prompt::Back);
+    // 6 px pad, 32 px circle, 10 px gap, "Back", 10 px gap, key chip (7 px pads), 20 px pad (the mockup's px / 3).
+    const float w = 2 + 32.0f / 3 + 10.0f / 3 + textW("Back", kBackText, Weight::Bold) + 10.0f / 3 +
+                    textW(key, kBackKeyText, Weight::Bold) + 14.0f / 3 + 20.0f / 3;
+    return {kBackX, kBackY, w, kBackH};
+}
+
+void backButton(SDL_Renderer* r, Interact s, bool compact) {
+    const Look& l = look();
+    const uint32_t id = anim::id("kit.back");
+    const FRect rc = backRect(compact);
+    const float hov = anim::fade(anim::id(id, 1), s.hover || s.focused ? 1.0f : 0.0f, anim::tHover);
+    const float rest = s.focused && !anim::reduceMotion() ? shapes().focusLift : 1.0f;
+    const float sc = anim::ease(anim::id(id, 2), s.pressed ? 0.94f : rest, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
+    const FRect b = rc.scaled(sc);
+    const float rad = pressR(b), hair = 1.0f / st().canvas.scale;
+    const float a = s.disabled ? 0.4f : 1.0f;
+    shadow(r, b, rad, 1, 0.6f);
+    roundFill(r, b, rad, withAlpha(0xFF000000u, (0.55f + 0.15f * hov) * a));
+    roundFrame(r, b, rad, std::max(hair, 2.0f / 3), withAlpha(0xFFFFFFFFu, (0.22f + 0.25f * hov) * a));
+    const float cr = 16.0f / 3, ccx = compact ? b.cx() : b.x + 2 + cr, ccy = b.cy();
+    circle(r, ccx, ccy, cr, withAlpha(0xFFFFFFFFu, a));
+    icon(r, Icon::Left, ccx, ccy, 6, withAlpha(0xFF111114u, a), true);
+    if (!compact) {
+        float x = ccx + cr + 10.0f / 3;
+        textMid(r, "Back", x, b.y, b.h, kBackText, withAlpha(0xFFFFFFFFu, a), Align::Left, Weight::Bold);
+        x += textW("Back", kBackText, Weight::Bold) + 10.0f / 3;
+        const std::string key = Prompt::label(Prompt::Back);
+        const float kw = textW(key, kBackKeyText, Weight::Bold) + 14.0f / 3, kh = 6;
+        const FRect chipR{x, b.cy() - kh / 2, kw, kh};
+        roundFill(r, chipR, kh / 2, withAlpha(0xFFFFFFFFu, 0.18f * a));
+        textMid(r, key, chipR.cx(), chipR.y, chipR.h, kBackKeyText, withAlpha(0xFFDDDDDDu, a), Align::Center, Weight::Bold);
+    }
+    if (s.focused) focusRing(r, b, rad);
+    (void)l;
+    BackState& g = back();
+    g.rc = rc;
+    g.scale = st().canvas.scale;
+    g.drawn = true;
+}
+
+void backFrameReset() {
+    BackState& g = back();
+    g.shown = g.drawn;  // what the last frame drew is what the player can click now
+    g.drawn = false;
+}
+
+bool backHit(float outX, float outY) {
+    const BackState& g = back();
+    if (!(g.shown || g.drawn) || g.scale <= 0) return false;
+    const FRect hit = g.rc.inset(-2);  // a little slack around the pill (touch)
+    return hit.contains(outX / g.scale, outY / g.scale);
+}
+
+bool backShown() { return back().shown || back().drawn; }
 
 float tabsWidth(const std::vector<TabItem>& items, float size, bool iconsOnlyWhenOff) {
     const bool px = st().canvas.pixel;  // 3DS: bigger icons, tighter padding
@@ -1076,15 +1470,15 @@ float tabs(SDL_Renderer* r, uint32_t id, FRect track, const std::vector<TabItem>
     }
     const float used = x + trackPad - track.x;
     const FRect tr{track.x, track.y, used, track.h};
-    roundFill(r, tr, 8.0f / 3, l.bg);
-    roundFrame(r, tr, 8.0f / 3, 1.0f / st().canvas.scale, l.border);
+    roundFill(r, tr, pressR(tr), l.bg);
+    roundFrame(r, tr, pressR(tr), 1.0f / st().canvas.scale, l.border);
     if (selected >= 0 && selected < static_cast<int>(rects.size())) {
         const FRect& s = rects[static_cast<size_t>(selected)];
         const float pillX = anim::ease(anim::id(id, 1), s.x), pw = anim::ease(anim::id(id, 2), s.w);
         const FRect pill{pillX, s.y, pw, s.h};
-        shadow(r, pill, rCard, 1);
-        roundFill(r, pill, rCard, l.accent);
-        if (focused) focusRing(r, pill, rCard);
+        shadow(r, pill, pressR(pill), 1);
+        roundFill(r, pill, pressR(pill), l.accent);
+        if (focused) focusRing(r, pill, pressR(pill));
     }
     for (size_t i = 0; i < items.size(); ++i) {
         const TabItem& it = items[i];
@@ -1114,8 +1508,8 @@ float segmentedWidth(const std::vector<std::string>& options, float size) {
 void segmented(SDL_Renderer* r, uint32_t id, FRect rc, const std::vector<std::string>& options, int selected,
                std::vector<FRect>* out, float size) {
     const Look& l = look();
-    roundFill(r, rc, rCard, l.bg);
-    roundFrame(r, rc, rCard, 1.0f / st().canvas.scale, l.border);
+    roundFill(r, rc, pressR(rc), l.bg);
+    roundFrame(r, rc, pressR(rc), 1.0f / st().canvas.scale, l.border);
     std::vector<FRect> rects;
     float x = rc.x + 1;
     for (const std::string& o : options) {
@@ -1126,8 +1520,8 @@ void segmented(SDL_Renderer* r, uint32_t id, FRect rc, const std::vector<std::st
     if (selected >= 0 && selected < static_cast<int>(rects.size())) {
         const FRect& s = rects[static_cast<size_t>(selected)];
         const FRect pill{anim::ease(anim::id(id, 1), s.x), s.y, anim::ease(anim::id(id, 2), s.w), s.h};
-        shadow(r, pill, rSmall, 1);
-        roundFill(r, pill, rSmall, l.accent);
+        shadow(r, pill, pressR(pill), 1);
+        roundFill(r, pill, pressR(pill), l.accent);
     }
     for (size_t i = 0; i < options.size(); ++i)
         textMid(r, options[i], rects[i].cx(), rects[i].y, rects[i].h, size,
@@ -1213,12 +1607,18 @@ void tooltip(SDL_Renderer* r, uint32_t id, FRect target, std::string_view s, boo
     const float y = above ? target.y - tail - 2 - h + rise : target.b() + tail + 2 + rise;
     const FRect b{x, y, w, h};
     const Look& l = look();
-    const Argb ink = withAlpha(l.bubbleInk, a);
-    const Argb white = withAlpha(l.bubble, a);
+    // The box and its tail are ONE element (Anthony: the arrow faded out of sync): while fading, the whole bubble is
+    // drawn opaque into one layer and that layer fades, so the overlapping outline / body / tail never show through
+    // each other and the tail can never lag or linger. Fully shown (or no render targets): drawn directly.
+    static Layer layer;
+    const bool layered = a < 0.995f && layer.begin(r);
+    const float da = layered ? 1.0f : a;  // alpha used while drawing
+    const Argb ink = withAlpha(l.bubbleInk, da);
+    const Argb white = withAlpha(l.bubble, da);
     const float o = 1;  // 1 u black outline
     const float tx = std::clamp(target.cx(), b.x + 6, b.r() - 6);
     // Hard drop (3px 6px black 45%), outline, white body, tail.
-    roundFill(r, b.moved(1, 2).inset(-o), rSmall + o, withAlpha(l.shadow, 0.45f * a));
+    roundFill(r, b.moved(1, 2).inset(-o), rSmall + o, withAlpha(l.shadow, 0.45f * da));
     roundFill(r, b.inset(-o), rSmall + o, ink);
     if (above) {
         triangle(r, tx - tail - o * 1.4f, b.b(), tx + tail + o * 1.4f, b.b(), tx, b.b() + tail + o * 1.6f, ink);
@@ -1230,13 +1630,14 @@ void tooltip(SDL_Renderer* r, uint32_t id, FRect target, std::string_view s, boo
         triangle(r, tx - tail, b.y + 0.5f, tx + tail, b.y + 0.5f, tx, b.y - tail, white);
     }
     textMid(r, s, b.x + padX, b.y, b.h, size, ink);
+    if (layered) layer.end(r, a, 1, 0);
 }
 
 void searchField(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view txt, std::string_view placeholder, bool active, bool hover) {
     const Look& l = look();
     const float a = anim::fade(anim::id(id, 1), active ? 1.0f : hover ? 0.5f : 0.0f, anim::tHover);
-    roundFill(r, rc, rc.h / 2, l.bg);
-    roundFrame(r, rc, rc.h / 2, 1.0f / st().canvas.scale, mix(l.border, l.accent, a));
+    roundFill(r, rc, pressR(rc), l.bg);
+    roundFrame(r, rc, pressR(rc), 1.0f / st().canvas.scale, mix(l.border, l.accent, a));
     const float ic = 16.0f / 3, padX = 14.0f / 3;
     icon(r, Icon::Search, rc.x + padX + ic / 2, rc.cy(), ic, l.textDim);
     const float tx = rc.x + padX + ic + 8.0f / 3, size = 14.0f / 3;
@@ -1309,8 +1710,9 @@ void FocusRim::draw(SDL_Renderer* r, float radius, bool asBrackets) {
     const float dt = anim::lastDt();
     for (anim::SpringValue* s : {&x_, &y_, &w_, &h_}) s->step(dt);
     const FRect rc = rect();
-    if (asBrackets) brackets(r, rc.inset(-3), look().bracket, anim::breathe());
-    else focusRing(r, rc, radius);
+    (void)asBrackets;  // the corner brackets are gone everywhere (Anthony): the same grey wash as focusRing()
+    // A button-sized radius (rSmall or less) means a pressable control: it follows the skin's shape (pill / circle).
+    focusRing(r, rc, radius <= rSmall + 0.01f ? pressR(rc) : radius);
 }
 
 // ================================================================ Toasts

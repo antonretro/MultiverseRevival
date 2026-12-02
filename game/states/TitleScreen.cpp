@@ -2,7 +2,9 @@
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include "engine/platform/Screen.h"
+#include "engine/platform/GamePad.h"
 #include "engine/platform/Vfs.h"
 #include "game/profile/Profile.h"
 #include "game/states/MenuScreens.h"
@@ -51,6 +53,7 @@ kit::Icon topIcon(int top) {
     case TitleScreen::kTopMessages: return kit::Icon::Messages;
     case TitleScreen::kTopShop: return kit::Icon::Shop;
     case TitleScreen::kTopHelp: return kit::Icon::Help;
+    case TitleScreen::kTopOptions: return kit::Icon::Gear;
     case TitleScreen::kTopFriends: return kit::Icon::Friends;
     case TitleScreen::kTopExit: return kit::Icon::Exit;
     default: return kit::Icon::None;
@@ -101,19 +104,20 @@ const char* TitleScreen::hint(int item) {
 const char* TitleScreen::topName(int top) {
     switch (top) {  // ours; the 8 icons are the ones of docs/ui_design_system.md 11.1
     case kTopProfile: return "Profile";
-    case kTopGallery: return "Gallery";
+    case kTopGallery: return "Screenshots";
     case kTopMusic: return "Music";
     case kTopMail: return "Mail";
     case kTopMessages: return "Messages";
     case kTopShop: return "Shop";
     case kTopHelp: return "Help";
+    case kTopOptions: return "Options";
     case kTopFriends: return "Friends";
     case kTopExit: return "Exit";
     default: return "";
     }
 }
 
-bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopMusic || top == kTopHelp || top == kTopExit; }
+bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopGallery || top == kTopShop || top == kTopMusic || top == kTopMail || top == kTopMessages || top == kTopFriends || top == kTopHelp || top == kTopOptions || top == kTopExit; }
 
 bool TitleScreen::isMode(int item) const {
     return item == kNewGame || item == kStageSelect || item == kStagePack || item == kChallenge || item == kEditor;
@@ -138,6 +142,11 @@ int TitleScreen::sheetFrame(int item) const {
         if (f.x == x && f.y == y && f.w == kCardW && f.h == kCardH) return static_cast<int>(i);
     }
     return -1;
+}
+
+void TitleScreen::preload(SDL_Renderer* r) const {
+    if (!cardsTex_ && !cards_.frames.empty()) cardsTex_ = vfs::loadTexture(r, cardsPng_);
+    if (!editorTex_ && !editorPng_.empty()) editorTex_ = vfs::loadTexture(r, editorPng_);
 }
 
 void TitleScreen::load(const std::string& spriteDir, const std::string& logoDir) {
@@ -279,6 +288,12 @@ void TitleScreen::pointer(int x, int y, bool click) {
     const bool moved = ptrX_ >= 0 && (x != ptrX_ || y != ptrY_);
     ptrX_ = x;
     ptrY_ = y;
+    // After a key / pad move the focus stays where the keys put it until the mouse really moves (a few pixels): a resting
+    // mouse that jitters over a tile must not undo Up to the icon row. A click always counts.
+    if (kbX_ >= 0) {
+        if (std::abs(x - kbX_) >= 4 || std::abs(y - kbY_) >= 4) kbX_ = kbY_ = -1;
+        else if (!click) { hoverX_ = static_cast<float>(x) * kitPerUi_; hoverY_ = static_cast<float>(y) * kitPerUi_; return; }
+    }
     hoverX_ = static_cast<float>(x) * kitPerUi_;
     hoverY_ = static_cast<float>(y) * kitPerUi_;
     if (!moved && !click) return;
@@ -325,7 +340,13 @@ TitleScreen::Action TitleScreen::activate() {
         switch (top_) {
         case kTopProfile: return Action::Profile;
         case kTopMusic: return Action::Music;
-        case kTopHelp: return Action::Options;
+        case kTopGallery: return Action::Gallery;
+        case kTopShop: return Action::Shop;
+        case kTopMail: return Action::Mail;
+        case kTopMessages: return Action::Messages;
+        case kTopFriends: return Action::Friends;
+        case kTopHelp: return Action::Help;      // the ? opens Help (its own screen)
+        case kTopOptions: return Action::Options;  // the gear opens Options
         case kTopExit: return Action::Quit;
         default: {  // the online icons: a toast, a "no" tone
             toasts_.push(std::string(topName(top_)) + " comes with the online service, which is not available yet");
@@ -397,6 +418,7 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
         if (in.up) zone_ = Zone::Row;
     }
     const bool shifted = zone_ != z0 || menu_.focus() != f0 || top_ != t0 || moved;
+    if ((zone_ != z0 || menu_.focus() != f0 || top_ != t0) && !moved) { kbX_ = ptrX_; kbY_ = ptrY_; }  // a key moved the focus: see pointer()
     if (in.confirm && !shifted) {
         const Action a = activate();
         if (a != Action::None) sound_ = MenuSound::Confirm;
@@ -408,7 +430,10 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
         if (sound_.empty()) sound_ = MenuSound::Move;
         return a;
     }
-    if (shifted) sound_ = MenuSound::Move;
+    // Moving between the mode tiles plays only the coin the focused tile pops (draw(), design pass); the tick stays for
+    // the top bar, the Credits link and moving between zones (coordinator, 2026-12-01).
+    const bool tileToTile = zone_ == Zone::Row && z0 == Zone::Row && menu_.focus() != f0;
+    if (shifted && !tileToTile) sound_ = MenuSound::Move;
     return Action::None;
 }
 
@@ -422,6 +447,19 @@ void copyF(SDL_Renderer* r, SDL_Texture* t, const SDL_Rect& src, FRect d) {
 }
 
 }  // namespace
+
+// Each mode's area colour (design pass, sheet b): Adventure red, Levels pipe green, Stage pack sky blue, Challenge star
+// purple, Editor ?-block gold. Its name strip is filled with it and the focus glow takes it.
+static kit::Argb tileColour(int item) {
+    switch (item) {
+        case TitleScreen::kNewGame: case TitleScreen::kContinue: return kit::argb(kit::areaRgb(kit::Area::Adventure));
+        case TitleScreen::kStageSelect: return kit::argb(kit::areaRgb(kit::Area::Levels));
+        case TitleScreen::kStagePack: return kit::argb(kit::areaRgb(kit::Area::StagePack));
+        case TitleScreen::kChallenge: return kit::argb(kit::areaRgb(kit::Area::Challenge));
+        case TitleScreen::kEditor: return kit::argb(kit::areaRgb(kit::Area::Editor));
+        default: return kit::look().accent;
+    }
+}
 
 // A mode tile: framed picture (the game's own art), name strip along the bottom. `lit` 0..1 = how selected it is.
 void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const {
@@ -468,11 +506,25 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
         kit::text(r, "?", blk.cx(), blk.y + q * 0.08f, q * 0.8f, kit::argb(0x804000), kit::Align::Center, kit::Weight::Heavy);
         kit::roundFrame(r, blk.inset(-1.6f), 0.8f, 0.8f, kit::argb(0xFFFFFF));
     }
-    // The name strip.
-    const float stripH = std::round(rc.h * 0.30f);
-    kit::roundGradient(r, {art.x, art.b() - stripH, art.w, stripH}, 0, kit::withAlpha(L.shadow, 0.0f), kit::withAlpha(L.shadow, 0.78f));
+    // The name strip: solid in the mode's area colour, a darker 1 u lip under it, white heavy name (design pass).
+    const float stripH = std::round(rc.h * 0.26f);
+    const kit::Argb col = tileColour(item);
+    const FRect strip{art.x, art.b() - stripH, art.w, stripH};
+    kit::fill(r, strip, kit::mix(col, kit::argb(0x000000), 0.10f * (1 - lit)));
+    kit::fill(r, {strip.x, strip.b() - 1, strip.w, 1}, kit::mix(col, kit::argb(0x000000), 0.35f));
     const bool pix = kit::canvas().pixel;
-    kit::textMid(r, modeName(item), rc.cx(), art.b() - stripH * 0.62f, stripH * 0.62f, pix ? 4.4f : 4.8f, L.textBright, kit::Align::Center,
+    // The name fits its tile: smaller tiles shrink the text instead of running into the next one. The pixel font (3DS touch
+    // screen, 320 px) cannot get smaller, so a name that does not fit is left off: the tile is its picture, and the caption
+    // under the row names the focused mode.
+    float size = pix ? 4.4f : 4.8f;
+    const float w = kit::textW(modeName(item), size, kit::Weight::Heavy), room = art.w - 2.0f;
+    if (w > room && w > 0) {
+        if (pix) return;
+        size *= room / w;
+    }
+    kit::textMid(r, modeName(item), rc.cx() + 0.3f, strip.y + 0.4f, stripH - 1, size, kit::argb(0x000000, 0x60), kit::Align::Center,
+                 kit::Weight::Heavy);
+    kit::textMid(r, modeName(item), rc.cx(), strip.y, stripH - 1, size, kit::argb(0xFFFFFF), kit::Align::Center,
                  kit::Weight::Heavy);
 }
 
@@ -529,7 +581,10 @@ void TitleScreen::drawChip(SDL_Renderer* r, FRect rc, float lit, float alpha) co
 
 // The logo, mapped from its 416 x 240 anchors into [top, bottom] on a canvas cw wide (never scaled up).
 void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, float dy) const {
-    if (!logoTex_ && (imageLogo_ || !etc_.frames.empty())) logoTex_ = vfs::loadTexture(r, logoPng_);
+    if (!logoTex_ && (imageLogo_ || !etc_.frames.empty())) {
+        logoTex_ = vfs::loadTexture(r, logoPng_);
+        if (logoTex_) SDL_SetTextureScaleMode(logoTex_, imageLogo_ ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);  // hi-res logo: smooth (hd-ui-art)
+    }
     struct Piece { SDL_Rect src; float x, y; int w, h; };  // x, y: design anchors (top-left)
     std::vector<Piece> pieces;
     if (logoTex_ && imageLogo_) {
@@ -649,10 +704,14 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             // feature is not available. Focus is the brackets + glow below, never a line.
             const float h = anim::fade(anim::id("title.icon", static_cast<uint32_t>(t)), hov ? 1.0f : 0.0f, anim::tHover);
             const FRect ib = topRects_[t].moved(0, anim::reduceMotion() ? 0.0f : -1.5f * h);
-            kit::shadow(r, ib, kit::rCard, h > 0.5f ? 2 : 1);
-            kit::roundGradient(r, ib, kit::rCard, kit::mix(L.buttonTop, L.hoverTop, h), kit::mix(L.button, L.hover, h));
+            kit::shadow(r, ib, kit::pressR(ib), h > 0.5f ? 2 : 1);  // icon buttons are circles (design pass)
+            kit::roundGradient(r, ib, kit::pressR(ib), kit::mix(L.buttonTop, L.hoverTop, h), kit::mix(L.button, L.hover, h));
             kit::icon(r, topIcon(t), ib.cx(), ib.cy(), ib.w * 0.66f,
                        topWorks(t) ? kit::mix(L.icon, L.textBright, h) : kit::withAlpha(L.iconOff, 0.7f));
+            if (t == kTopMail && unreadMail_ > 0) {  // unread mail: a dot on the corner
+                kit::circle(r, ib.r() - 2.2f, ib.y + 2.2f, 2.9f, kit::withAlpha(L.panel, 0.9f));
+                kit::circle(r, ib.r() - 2.2f, ib.y + 2.2f, 2.1f, L.danger);
+            }
         }
         if (!pressStart_ && zone_ == Zone::Top) { focusRc = topRects_[top_]; haveFocus = true; }
     }
@@ -669,11 +728,13 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         if (alpha > 0.01f) {
             kit::Opacity op(alpha);
             const float y = std::round(H * 0.62f);
-            kit::text(r, "PRESS ANY KEY TO START", W / 2 + 0.5f, y + 0.9f, pix ? 7.0f : 9.0f, kit::argb(0x000000, 0xB0), kit::Align::Center, kit::Weight::Heavy);
-            kit::text(r, "PRESS ANY KEY TO START", W / 2, y, pix ? 7.0f : 9.0f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
+            const char* press = PadPrompts::active ? "PRESS ANY BUTTON TO START" : "PRESS ANY KEY TO START";  // original string; pad wording ours
+            kit::text(r, press, W / 2 + 0.5f, y + 0.9f, pix ? 7.0f : 9.0f, kit::argb(0x000000, 0xB0), kit::Align::Center, kit::Weight::Heavy);
+            kit::text(r, press, W / 2, y, pix ? 7.0f : 9.0f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
         }
     } else {
         // --- the tile row: rises in one after another, the focused one lifts and glows
+        if (zone_ != Zone::Row) coinItem_ = -1;  // back on the row: the same tile pops its coin again (review)
         int order = 0;
         for (Item it : kModes) {
             if (!menu_.items[it].enabled) continue;
@@ -682,15 +743,32 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             const float s = easeOutCubic(std::clamp(local / kMenuSlideFrames, 0.0f, 1.0f));
             const bool sel = it == menu_.focus();
             const bool lit = sel && zone_ == Zone::Row;
-            const float sc = anim::ease(anim::id("title.tile", static_cast<uint32_t>(it)), lit ? 1.08f : sel ? 1.04f : 1.0f, anim::kBouncy);
+            const float sc = anim::ease(anim::id("title.tile", static_cast<uint32_t>(it)), lit ? 1.03f : 1.0f, anim::kBouncy);  // the slight lift (was 1.08: it reached the neighbours)
             const float op = anim::fade(anim::id("title.tileop", static_cast<uint32_t>(it)), sel ? 1.0f : 0.78f);
-            const float lift = anim::ease(anim::id("title.lift", static_cast<uint32_t>(it)), lit ? -3.0f : 0.0f, anim::kSnappy);
+            // Focus hops the tile like a hit ?-block: a bouncy spring overshoots up, then settles (design pass, sheet b).
+            const float lift = anim::ease(anim::id("title.lift", static_cast<uint32_t>(it)), lit ? -3.0f : 0.0f, anim::kBouncy);
             const FRect base = rects_[it].moved(0, (1.0f - s) * 60 + lift);
             const FRect rc = base.scaled(sc);
             kit::Opacity o(s * op);
-            if (lit && !anim::light()) kit::glow(r, rc, kit::rCard, L.accent, 0.8f);
             drawTile(r, it, rc, lit ? 1.0f : sel ? 0.6f : 0.0f);
-            if (lit) { focusRc = rc; haveFocus = true; }
+            if (lit) {
+                focusRc = rc;
+                haveFocus = true;
+                // ... and a coin pops out of its top with the coin sound, once per new focus.
+                if (coinItem_ != it) {
+                    coinItem_ = it;
+                    coinAt_ = anim::now();
+                    if (slide_ >= kMenuSlideFrames) anim::cue(UiSfx::Like);
+                }
+                const float ct = (anim::now() - coinAt_) / 0.45f;
+                if (ct < 1 && !anim::reduceMotion()) {
+                    kit::Opacity co(1 - ct * ct);
+                    const float cy = rc.y - 2 - 14 * std::sin(std::min(ct, 1.0f) * 1.9f);
+                    const float cw = 3.2f * std::fabs(std::cos(ct * 9.0f)) + 0.8f;  // spins
+                    kit::roundFill(r, {rc.cx() - cw, cy - 4, cw * 2, 8}, cw, kit::argb(0x7A4B00));
+                    kit::roundFill(r, {rc.cx() - cw + 0.5f, cy - 3.5f, cw * 2 - 1, 7}, cw - 0.5f, kit::argb(0xF8C21C));
+                }
+            }
         }
         // The focused mode's name and one-line hint, fading between modes; then the position dots.
         const float capY = rowTop + rects_[menu_.focus()].h + (pix ? 9.0f : 11.0f);
@@ -737,15 +815,16 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             y -= 6.0f;
         }
         if (!notice_.empty()) {
-            line(notice_, 6, y, kit::Align::Left, L.warn);
-            noticeRect_ = {0, y - 1, kit::textW(notice_, fs) + 12, 7.5f};
+            const std::string shown = notice_ + "  (" + Prompt::label(Prompt::Alt2, "U") + ")";
+            line(shown, 6, y, kit::Align::Left, L.warn);
+            noticeRect_ = {0, y - 1, kit::textW(shown, fs) + 12, 7.5f};
             y -= 6.0f;
         } else {
             noticeRect_ = {};
         }
-        if (!pix) line("F6  Revival workshop", 6, y, kit::Align::Left, kit::withAlpha(kFoot, 0.55f));
-        line(pix ? "Made by neoarc" : "Original game by neoarc  -  Revival by Anthony (AntonRetro)", W - 6, H - 14.5f, kit::Align::Right, ink);
-        line(pix ? "(c)1985 NINTENDO." : "Original Game by \xC2\xA9" "1985 NINTENDO.", W - 6, H - 8.5f, kit::Align::Right, ink);
+        // No key hints in the footer (Anthony, 2026-12-01): Stats is the player card; the workshop is a dev tool (dev builds only).
+        line(pix ? "Made by neoarc" : "Original game by neoarc  -  Revival by AntonRetro", W - 6, H - 14.5f, kit::Align::Right, ink);
+        line(pix ? "Original game (c) 1985 Nintendo" : "Original game \xC2\xA9 1985 Nintendo", W - 6, H - 8.5f, kit::Align::Right, ink);
         if (!pressStart_ && leave_ >= kLeaveFrames) {
             const bool hov = hoverX_ >= 0 && footRect_.contains(hoverX_, hoverY_);
             const bool foc = zone_ == Zone::Foot;
@@ -763,17 +842,25 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             const bool hov = hoverX_ >= 0 && topRects_[t].contains(hoverX_, hoverY_);
             const bool show = (zone_ == Zone::Top && top_ == t) || hov;
             std::string tip;
-            if (t == kTopProfile) tip = profileName_.empty() ? "Check your profile" : "Check your profile - " + profileName_;
-            else if (topWorks(t)) tip = t == kTopHelp ? "Help and options" : "Exit: close the game";
-            else tip = std::string(topName(t)) + " (online, coming soon)";
+            if (t == kTopProfile) tip = profileName_.empty() ? "Check your stats" : "Check your stats - " + profileName_;
+            else if (t == kTopHelp) tip = "Help: controls, how to play, the editor";
+            else if (t == kTopOptions) tip = "Options: window, sound, controls, accessibility";
+            else if (t == kTopGallery) tip = PadPrompts::active ? "Screenshots: the pictures you took" : "Screenshots: the pictures F12 took";
+            else if (t == kTopShop) tip = "Shop: spend your coins on costumes";
+            else if (t == kTopMusic) tip = "Music: listen to every track";
+            else if (t == kTopMail) tip = unreadMail_ > 0 ? "Mail - " + std::to_string(unreadMail_) + " unread" : "Mail";
+            else if (t == kTopMessages || t == kTopFriends) tip = std::string(topName(t)) + " (needs the online service)";
+            else if (topWorks(t)) tip = "Exit: close the game";
+            else tip = std::string(topName(t)) + " (coming soon)";
             kit::tooltip(r, anim::id("title.tip", static_cast<uint32_t>(t)), topRects_[t], tip, false, show);
         }
     }
     if (haveFocus && !pressStart_ && leave_ >= kLeaveFrames) {
         rim_.to(focusRc.inset(-0.5f), !rim_.shown());
-        const bool onIcon = zone_ == Zone::Top && top_ != kTopProfile;  // the 8 icons: red corner brackets + glow, no ring line
-        if (onIcon && !anim::light()) kit::glow(r, focusRc, kit::rCard, L.accent, 0.7f);
-        rim_.draw(r, zone_ == Zone::Top && top_ == kTopProfile ? focusRc.h / 2 : kit::rCard, onIcon);
+        // One grey wash in the focused control's shape: the chip and the icons are round, the tiles are cards (no
+        // brackets, no glow; Anthony).
+        // The mode tiles show focus by themselves (they brighten, lift 1.03 and pop a coin): no wash over their art.
+        if (zone_ != Zone::Row) rim_.draw(r, kit::pressR(focusRc), false);
     } else {
         rim_.hide();
     }

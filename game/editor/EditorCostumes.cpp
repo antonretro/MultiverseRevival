@@ -13,6 +13,7 @@
 // by name or number (Ctrl+F), a large picture of the focused costume, keyboard / pad focus.
 #include <SDL.h>
 #include "engine/platform/Vfs.h"
+#include "engine/platform/GamePad.h"
 #include <SDL_image.h>
 #include <algorithm>
 #include <cctype>
@@ -23,6 +24,7 @@
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
 #include "game/player/Costume.h"
+#include "game/profile/Shop.h"
 
 namespace mvr {
 
@@ -66,10 +68,9 @@ void Editor::openCostumePicker(int cellIndex) {
         for (int id : costume::oursAvailable()) costumeIds_.push_back(id);  // ours: Paintra, Yumetaro
     }
     costumeCell_ = cellIndex;
-    const int type = cellIndex >= 0 ? viewer_.itemAt(cellIndex % std::max(1, viewer_.level().widthTiles),
-                                                     cellIndex / std::max(1, viewer_.level().widthTiles))
-                                    : current_.type;
-    const int now = costume::specificCostume(type);
+    const int now = cellIndex >= 0 ? viewer_.itemCostumeAt(cellIndex % std::max(1, viewer_.level().widthTiles),
+                                                           cellIndex / std::max(1, viewer_.level().widthTiles))
+                    : armedCostume_ >= 0 ? armedCostume_ : costume::specificCostume(current_.type);
     auto it = std::find(costumeIds_.begin(), costumeIds_.end(), now);
     costumeFocus_ = it == costumeIds_.end() ? 0 : static_cast<int>(it - costumeIds_.begin());
     costumeScroll_ = std::max(0, costumeFocus_ / kCols - kRows / 2);
@@ -81,14 +82,20 @@ void Editor::openCostumePicker(int cellIndex) {
 }
 
 void Editor::applyCostume(int id) {
+    if (id >= 0 && !shop::costumeUnlocked(id)) {  // ours must be bought first (Shop icon on the title)
+        toast(std::string(costume::name(id)) + " is locked: get it in the Shop (" + std::to_string(shop::costumePrice(id)) + " coins)");
+        return;
+    }
     const int type = costume::itemTypeFor(id);
     if (costumeCell_ >= 0) {
         const int w = std::max(1, viewer_.level().widthTiles);
         pushUndo();
-        viewer_.setItemAt(costumeCell_ % w, costumeCell_ / w, type);
+        viewer_.setItemAt(costumeCell_ % w, costumeCell_ / w, type, id);  // ours: a Random shroom + "MVRCostume"
         dirty_ = true;
     } else if (const PaletteEntry* e = editorEntry(type)) {
         current_ = *e;
+        armedCostume_ = costume::isOurs(id) ? id : -1;  // placing it stores the number on the item (Editor::placeAt)
+        if (armedCostume_ >= 0) current_.name = costume::name(id);  // also marks the armed entry as this costume (any other pick drops it)
         tool_ = Tool::Draw;
     }
     const size_t pooled = costumePool().size();
@@ -203,7 +210,7 @@ void Editor::drawCostumePicker() {
         const std::string label = id < 0 ? std::string("Random (Mystery shroom)") : std::string(num) + costume::name(id);
         skin_.text(r_, label, rc.x + 10, gridY() + kRows * kCell + 4, edlook::text(), BitmapFont::Align::Left, false);
     }
-    skin_.text(r_, "Enter = pick   Esc = cancel", rc.x + rc.w - 10, gridY() + kRows * kCell + 4, edlook::textDim(),
+    skin_.text(r_, Prompt::fmt("{OK} = pick   {BACK} = cancel"), rc.x + rc.w - 10, gridY() + kRows * kCell + 4, edlook::textDim(),
                BitmapFont::Align::Right, false);
 }
 
@@ -382,8 +389,8 @@ void Editor::handleCostumeKit(const SDL_Event& e) {
     if (costumeSearch_) {
         if (k == SDLK_BACKSPACE) {
             if (!costumeQuery_.empty()) {  // a whole UTF-8 character
-                do costumeQuery_.pop_back();
-                while (!costumeQuery_.empty() && (static_cast<unsigned char>(costumeQuery_.back()) & 0xC0) == 0x80);
+                while (!costumeQuery_.empty() && (static_cast<unsigned char>(costumeQuery_.back()) & 0xC0) == 0x80) costumeQuery_.pop_back();
+                if (!costumeQuery_.empty()) costumeQuery_.pop_back();  // a whole UTF-8 character: continuation bytes, then the lead
                 refilter();
             }
             return;
@@ -486,6 +493,12 @@ void Editor::drawCostumeKit() {
                           kit::Align::Center, kit::Weight::Bold);
             } else {
                 sprite(id, card.x + card.w / 2, card.y + card.h - 12, card.w - 6, card.h - 16, true);
+                if (!shop::costumeUnlocked(id)) {  // ours, not bought yet: dimmed with a lock and the price
+                    kit::roundFill(r_, card, kit::rCard, kit::withAlpha(K.bg, 0.6f));
+                    kit::icon(r_, kit::Icon::Lock, card.x + card.w / 2, card.y + (card.h - 11) / 2, 14, K.textBright, true);
+                    kit::text(r_, std::to_string(shop::costumePrice(id)), card.x + card.w / 2, card.y + card.h - 9.5f, kTiny, K.textBright,
+                              kit::Align::Center, kit::Weight::Bold);
+                } else
                 kit::text(r_, kit::fit(costume::name(id), kTiny, card.w - 4), card.x + card.w / 2, card.y + card.h - 9.5f, kTiny,
                           f ? K.textBright : K.text, kit::Align::Center);
             }
@@ -529,7 +542,15 @@ void Editor::drawCostumeKit() {
                                  : std::string(num),
                       px, y, kSmall, K.textDim);
             y += 11;
-            kit::text(r_, "Click or Enter: use it", px, y, kTiny, K.textDim);
+            if (id >= 0) {  // the costume's own little description (costume::description; Anthony: "each and every single costume")
+                const kit::TitleFit d = kit::fitTitle(costume::description(id), pw, kTiny, kit::Weight::Regular, 3, 1.0f);
+                for (const std::string& line : d.lines) {
+                    kit::text(r_, line, px, y, d.size, K.text);
+                    y += d.size + 3;
+                }
+                y += 3;
+            }
+            kit::text(r_, Prompt::pick("Click or Enter: use it", "{OK}: use it"), px, y, kTiny, K.textDim);
         }
     } else {
         kit::text(r_, "Random pool", px, static_cast<float>(l.pane.y), 8, K.text, kit::Align::Left, kit::Weight::Bold);
@@ -557,13 +578,18 @@ void Editor::drawCostumeKit() {
     }
 
     // --- key chips ---
-    static const char* const kChipsPick[] = {"Arrows  pick", "Tab  pool", "Ctrl+F  search", "Enter  use it", "Esc  close"};
-    static const char* const kChipsPool[] = {"Arrows  move", "Tab  pick one", "Ctrl+F  search", "Space  tick", "Esc  close"};
-    const char* const* chips = costumePoolTab_ ? kChipsPool : kChipsPick;
+    // Key chips, for the device in use (pad: Editor::padPopup maps LB / RB to Tab, X to Space).
+    const bool padIn = PadPrompts::active;
+    std::vector<std::string> chips;
+    if (costumePoolTab_) chips = {Prompt::fmt("{MOVE}  move"), Prompt::pick("Tab  pick one", "{TABS}  pick one"), padIn ? "" : "Ctrl+F  search",
+                                  Prompt::pick("Space  tick", "{X}  tick"), Prompt::fmt("{BACK}  close")};
+    else chips = {Prompt::fmt("{MOVE}  pick"), Prompt::pick("Tab  pool", "{TABS}  pool"), padIn ? "" : "Ctrl+F  search",
+                  Prompt::fmt("{OK}  use it"), Prompt::fmt("{BACK}  close")};
+    chips.erase(std::remove(chips.begin(), chips.end(), std::string()), chips.end());
     float total = 0;
-    for (int i = 0; i < 5; ++i) total += kit::textW(chips[i], 13.0f / 3) + 14;
+    for (const std::string& c : chips) total += kit::textW(c, 13.0f / 3) + 14;
     float x = l.win.x + (l.win.w - total) / 2;
-    for (int i = 0; i < 5; ++i) x += kit::chip(r_, x, l.win.y + l.win.h - 16.0f, chips[i]) + 4;
+    for (const std::string& c : chips) x += kit::chip(r_, x, l.win.y + l.win.h - 16.0f, c) + 4;
     kit::end(r_);
 }
 

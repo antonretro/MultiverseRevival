@@ -42,7 +42,7 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
         // Solid 1027 in a style whose tile sheet has no art at its cells (desert sheets: Anthony's invisible 8x8 block; the palette
         // icon, cell 195, is blank too): the chain in solidArtTile, so an already placed Solid is never invisible.
         if (type == 1027) tile = solidArtTile(c.tile, c.ty == y, darker);
-        backTiles_.push_back({c.tx, c.ty, tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14, false, darker});
+        backTiles_.push_back({c.tx, c.ty, tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14, false, darker, y, false, -1, num("Layer", 0)});
         uint8_t& s = structureSolid_[static_cast<size_t>(c.ty) * level_.widthTiles + c.tx];
         if (c.coll == PlatformCell::Coll::Solid) s = 1;
         else if (c.coll == PlatformCell::Coll::Semi && s == 0) s = 2;
@@ -52,6 +52,13 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
 int LevelViewer::solidArtTile(int id, bool topRow, bool& darker) {
     darker = false;
     if (!textures_ || theme_.tileImage.empty() || textures_->tileHasArt(theme_.tileImage, id)) return id;
+    // The style has no art for this sub type's 3x3 (NSMBU has only 242..250, no 8 9 10 24 25 26 40 41 42): the same piece of the other
+    // sub type, which is the style's own Solid art. Not a stand-in.
+    static constexpr int kA[9] = {242, 243, 244, 245, 246, 247, 248, 249, 250}, kB[9] = {8, 9, 10, 24, 25, 26, 40, 41, 42};
+    for (int k = 0; k < 9; ++k) {
+        const int other = id == kA[k] ? kB[k] : id == kB[k] ? kA[k] : -1;
+        if (other >= 0 && textures_->tileHasArt(theme_.tileImage, other)) return other;
+    }
     darker = true;
     const int wall = topRow ? 113 : 114;
     if (textures_->tileHasArt(theme_.tileImage, wall)) { noteFallback("STANDIN", "Solid 1027: no art in this style, drew the Wall tile"); return wall; }
@@ -171,7 +178,7 @@ void LevelViewer::updatePlatforms() {
         claimRiders(v, enemies_, plat_.enemyOwner);
         claimRiders(v, items_, plat_.itemOwner);
         for (Lift& l : v) l.step(v);
-        const float hw = Player::kHalfWidth, px = player_.x(), feet = player_.y();
+        const float hw = player_.halfWidth(), px = player_.x(), feet = player_.y();
         if (plat_.standing >= 0) {
             const Lift& l = v[static_cast<size_t>(plat_.standing)];
             const bool over = px + hw > l.left() && px - hw < l.right();
@@ -202,7 +209,7 @@ void LevelViewer::updatePlatforms() {
     if (dyingTicks_ == 0) {
         float px = player_.x(), py = player_.y(), vx = player_.vx(), vy = player_.vy();
         for (const OneWayWall& w : plat_.oneWayWalls) {
-            if (w.resolveMario(px, py, vx, vy, Player::kHalfWidth, player_.height(), prevPX_, prevPY_)) {
+            if (w.resolveMario(px, py, vx, vy, player_.halfWidth(), player_.height(), prevPX_, prevPY_)) {
                 player_.spawn(px, py);
                 player_.push(vx, vy);
                 if (vy == 0 && w.direction() == 3) player_.standOn(w.y() - 32.0f);
@@ -264,8 +271,10 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
                 // art covers exactly the deck box (16 px frames every 8 px stuck out 4 px each side: Anthony, "why offset").
                 const int step = haveArt && mo->frames[9].w >= 16 ? 16 : 8;
                 const int n = std::max(1, static_cast<int>(l.width()) / step);
+                // Types 10-14: deck frames 0x86-0x88 (Demo FUN_004d73a0 [C]), when this style's sheet has them.
+                const int base = l.onceDeck() && haveArt && mo->frames.size() > 0x88 ? 0x86 - 8 : 0;
                 for (int i = 0; i < n; ++i) {
-                    const int frame = l.params().length == 1 || (i > 0 && i < n - 1) ? 9 : i == 0 ? 8 : 10;  // FUN_00593330: Length 1 = all frame 9
+                    const int frame = base + (l.params().length == 1 || (i > 0 && i < n - 1) ? 9 : i == 0 ? 8 : 10);  // FUN_00593330: Length 1 = all frame 9
                     piece(frame, left + step / 2 + i * step, top + 8, left + i * step, top, step, h);
                 }
             }

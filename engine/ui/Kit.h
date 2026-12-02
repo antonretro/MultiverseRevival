@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -14,6 +15,7 @@ namespace mvr {
 
 class TrueTypeFont;
 class UiSkin;
+class TextureCache;
 
 // The shared UI kit (D1, ours): the design system in docs/ui_design_system.md drawn with SDL2's renderer.
 // Mockups: site/mockups/ (mockup.css + juice.js hold the reference values).
@@ -64,6 +66,19 @@ Look baseLook();
 // The theme behind the accent / tint derivation; cross-fades like setStyle. Default baseLook().
 void setTheme(const Look& base);
 const Look& theme();
+// Shapes (design pass): the other half of the skin. Modern (default) = everything you press is a pill, icon buttons
+// are circles, focus is a thin accent ring. A "Classic" menu look (neoarc's boxes) sets square corners here and its
+// colours through setTheme(), so widgets never hard-code a shape.
+struct Shapes {
+    bool pills = true;         // buttons, tabs, choices, the Back: round ends (false: rSmall corners)
+    bool roundIcons = true;    // icon buttons are circles (false: rCard squares)
+    float focusLift = 1.03f;   // the focused button's scale
+};
+const Shapes& shapes();
+void setShapes(const Shapes& s);
+// The corner radius of a pressable rect under the current shapes.
+float pressR(const FRect& rc);
+
 // The current look (cross-fades over 240 ms after setStyle / setTheme; instant under Reduce motion).
 const Look& look();
 
@@ -85,6 +100,13 @@ uint32_t accentRgb(int choice);  // 0 for FollowStyle
 const char* accentName(int choice);
 // Sets the style (and optional theme tint colour, 0 = none) and the accent choice; starts the cross-fade.
 void setStyle(std::string_view style, uint32_t tintRgb = 0, int accentChoice = FollowStyle);
+// Area colours (design pass 2026-12-01): each part of the game has its own accent, so its screens feel like one place.
+// Adventure red, Levels pipe green, Stage pack sky blue, Challenge star purple, Editor ?-block gold, Options / Help
+// blue. The area's colour replaces the style's accent; a colour the player picked in Options still wins. None = style.
+enum class Area { None, Adventure, Levels, StagePack, Challenge, Editor, Options };
+uint32_t areaRgb(Area a);
+void setArea(Area a);
+Area area();
 // For a custom theme with no seed: its Color of Sky with chroma raised to 0.12 (step 1).
 uint32_t seedFromSky(uint32_t skyRgb);
 
@@ -102,6 +124,12 @@ void end(SDL_Renderer* r);
 const Canvas& canvas();
 // px per u for an output of outH pixels (at least 1).
 float scaleFor(int outH);
+// Options > UI size for the kit menus (ScreenLayout::UiSize: 0 Normal, 1 Large, 2 Small). The canvas is canvasHeight()
+// units tall: Large 240 (the old fixed size), Normal 300, Small 360, so Small shows the menus smaller. Outputs under
+// 480 px tall (the 3DS, tiny windows) keep 240 whatever the size. The editor (beginScaled) has its own sizes.
+void setUiSize(int size);
+int uiSize();
+float canvasHeight(int outH);
 
 // Fonts: the smooth UI face (regular + bold) and the game's pixel font. loadFonts finds Segoe UI on Windows or
 // Resources/Font/ui.ttf; setPixelFont gives the BitmapFont + its textures.
@@ -110,7 +138,7 @@ void loadFonts(SDL_Renderer* r);
 void shutdown();
 void setPixelFont(const UiSkin* skin);
 void forcePixelText(bool on);  // tests / previews
-enum class Weight { Regular, Bold, Heavy };  // Segoe UI, Semibold, Bold
+enum class Weight { Regular, Bold, Heavy, Display };  // Segoe UI, Semibold, Bold, Black (menu headers)
 using Align = BitmapFont::Align;
 // The smallest text: glyphs are never drawn under `pxPerUnit` real pixels per unit of size (0 = off). The editor's
 // Small UI sets Medium's scale so its text stays readable while the boxes shrink; lines keep their box height.
@@ -129,6 +157,42 @@ void textSpaced(SDL_Renderer* r, std::string_view s, float x, float y, float siz
 float textSpacedW(std::string_view s, float size, float trackingEm, Weight w = Weight::Bold);
 // Shortens with "..." to fit maxW.
 std::string fit(std::string_view s, float size, float maxW, Weight w = Weight::Regular);
+
+// A title that never clips (ours, 1.0 Beta 5): `size` shrinks down to size * minScale to fit one line in maxW; if it still does not,
+// it wraps at word boundaries (a word longer than a line is cut) into at most maxLines lines at that smallest size, and the last
+// resort ends the last line in "...". Every returned line is no wider than maxW. In the pixel font (size is ignored) the shrink
+// step is skipped: it wraps, then ends in "...". Centre each line yourself: lines are plain text.
+struct TitleFit {
+    std::vector<std::string> lines;
+    float size = 0;  // the size to draw every line at
+};
+TitleFit fitTitle(std::string_view text, float maxW, float size, Weight w = Weight::Bold, int maxLines = 2, float minScale = 0.6f);
+
+// ---------------------------------------------------------------- headers (Anthony, 2026-12-01: "a Mario looking font")
+// The ONE header treatment, two flavours:
+//  - In-game headlines (Stage Clear, Pause, the stage intro title, Game Over ...): the game's own Mario pixel font (the
+//    skin's BitmapFont: Demo 2.1's Font / FontPP; no style ships a letter font, docs/hud_by_style.md), upper case, drawn
+//    at a whole number of device pixels per font pixel (always crisp), with a dark 1-pixel outline and a drop shadow,
+//    coloured per style: classic white (SMB ...), gold (SMW, Yoshi), one colour per letter (NSMB, Mario Maker-like).
+//  - Menu headers (window titles, hub headers): displayText, the Display weight with a dark outline and a soft shadow.
+enum class HeadlineColours { Classic, Gold, Rainbow };
+HeadlineColours headlineColoursFor(std::string_view style);  // from the style the kit follows (setStyle)
+// Each theme's own letters (Anthony: headers "in each theme's own font"): the game hands the kit the fonts to try first,
+// in order (the style's Sprite/Font.png, then its BaseTheme's; game/ui/HeadlineFonts). A character whose cell is empty
+// in all of them uses the skin's font (Demo 2.1). An empty chain = the skin's font only.
+struct HeadlineFont {
+    const BitmapFont* font = nullptr;
+    TextureCache* tex = nullptr;  // finds that font's image ("Font") in its own folder
+    std::array<bool, 256> has{};  // the cell has pixels
+};
+void setHeadlineFonts(std::vector<HeadlineFont> chain);
+// `height` is the wanted letter height in u (8 font pixels); it shrinks to whole steps until the line fits `maxW` u
+// (0 = no limit). Centred on (cx, cy). Without a pixel font it falls back to displayText. Returns the width used (u).
+float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float height, float maxW = 0);
+float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float height, float maxW, HeadlineColours colours);
+// Menu header text: the Display weight, white (or `c`), a dark outline and a soft drop shadow. Same box rules as textMid.
+void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Align a = Align::Left,
+                 Argb c = 0xFFFFFFFF);
 
 // Group opacity: every kit draw (shapes and text) is multiplied by it, for fading whole rows / panels in and out.
 float opacity();
@@ -191,6 +255,12 @@ bool iconFontLoaded();
 bool iconAt(SDL_Renderer* r, Icon i, float cx, float cy, float size, Argb c, float pxPerUnit, bool on = false);
 // Extra folders to look in for Resources/Font/Phosphor*.ttf (the game passes its data folders named "ours").
 void addIconDir(const std::string& dir);
+// World languages: the fallback faces for characters the UI font lacks, from the same folders (Resources/Font):
+// Noto Sans CJK (.ttc, the face of the language: ja JP, ko KR, zh-Hans SC, zh-Hant TC; JP for every other language)
+// and Noto Sans Arabic, regular and bold. Called at font load and on every language switch (lang::set).
+void setTextLanguage(const std::string& code);
+// Resources/Font/<file> in the first icon / ours folder that has it, or "" when none does.
+std::string fontFile(const std::string& file);
 
 // ---------------------------------------------------------------- components
 
@@ -202,6 +272,21 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
             Icon g = Icon::None, float size = 14.0f / 3);
 // Pixel icon button (24 u, section 8.1) with hover lift and press squash.
 void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact st, bool accentFill = false);
+
+// The shared Back (design pass 2026-12-01, sheet c). Every sub-screen leaves through this one component: a 44 px
+// (14.67 u) pill in the top-left corner, 32 / 28 px in from the edges, a white circle with a dark chevron, "Back" in
+// 18 px semibold and a chip with this device's back key (Esc / B / Circle ...). Screens never draw their own Back.
+// The app turns a click on it (and the mouse's back button) into ui.cancel, the same as Esc / Backspace / X / pad B /
+// pad Back / Android Back, so each screen's one cancel handler decides: close the top pop-up first, else go up a level.
+// compact: the circle alone (3DS bottom screen, narrow pop-ups).
+constexpr float kBackX = 32.0f / 3, kBackY = 28.0f / 3, kBackH = 44.0f / 3;
+FRect backRect(bool compact = false);
+void backButton(SDL_Renderer* r, Interact st, bool compact = false);
+// Input side: backFrameReset() once per frame before the UI pass; backHit() tests a point in output pixels against
+// the Back drawn in the last frame (false when no screen drew one).
+void backFrameReset();
+bool backHit(float outX, float outY);
+bool backShown();
 
 // Segmented tabs: a bg track with an accent pill that springs between items. Lays out the items left to right
 // from track.x (each label + icon + padding) and returns their rects (in `out`). Returns the used width.
@@ -225,7 +310,7 @@ void slider(SDL_Renderer* r, uint32_t id, FRect track, float v01, bool showBubbl
 void stepper(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view value, bool focused);
 // Settings row background: hover wash + focus ring.
 void propRow(SDL_Renderer* r, uint32_t id, FRect rc, Interact st);
-// The smooth focus ring: 2 u accent + 1 u focus outline outside the rect.
+// Focus / hover highlight: a soft grey wash in the control's shape, 1 u past its edge (no ring, no brackets).
 void focusRing(SDL_Renderer* r, FRect rc, float radius, float alpha = 1);
 // neoarc's red corner brackets: 4 L shapes, 3 u arms, 1 u thick; `breath` 0..1 moves them 1 u in.
 void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath);

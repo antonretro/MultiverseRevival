@@ -4,6 +4,7 @@
 //   no data folders: %USERPROFILE%/Downloads/SFMB-DEMO2.1 and recovery/data/v5.22 (the in-game part FAILS, never skips, without data)
 #include <SDL.h>
 #include <SDL_image.h>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -11,9 +12,11 @@
 #include <string>
 #include <vector>
 #include "game/objects/Enemy.h"
+#include "game/objects/CustomEnemy.h"
 #include "game/player/Contact.h"
 #include "game/states/BgmChoice.h"
 #include "game/states/LevelViewer.h"
+#include "game/editor/CustomBlocksEdit.h"
 #include "engine/audio/Audio.h"
 
 using namespace mvr;
@@ -209,6 +212,798 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(cornerStomps == cornerTries, "two Goombas: falling onto a Goomba's top corner is a stomp");
         }
 
+        // 3c. Stomp under a low ceiling: big Mario stomps a walking Koopa (24 px) with ? blocks 48 px above the ground. The feet
+        // snap onto the Koopa must not put his head inside the blocks.
+        {
+            v.newLevel("stomp ceiling");
+            for (int tx = 3; tx <= 9; ++tx) v.editTile(tx, 9, 2);  // ceiling: tile row 9, bottom at y 160 (ground top 208)
+            put(v, "Enemy", {{"Type", 3002}, {"X", 100.0}, {"Y", 208.0}});
+            const float koopaTop = v.enemies().empty() ? 184.0f : v.enemies()[0].y() - v.enemies()[0].height();
+            v.startPlaytest(100, koopaTop + 4.0f);  // feet 4 px into the Koopa: the snap lifts him onto its top
+            v.giveBig();
+            const std::string setup = "ceiling: the setup is tight (Koopa top " + std::to_string(koopaTop) + " - big Mario " +
+                                      std::to_string(v.playerHeight()) + " reaches above the block bottom 160)";
+            CHECK(koopaTop - v.playerHeight() < 160.0f, setup.c_str());
+            bool stomped = false, inside = false;
+            for (int i = 0; i < 6; ++i) {
+                v.tick();
+                if (!v.enemies().empty() && v.enemies()[0].state() != Enemy::State::Walk) stomped = true;
+                if (v.playerY() - v.playerHeight() < 160.0f - 0.01f) inside = true;
+            }
+            CHECK(stomped && v.playerBig(), "ceiling: big Mario stomps the Koopa under a low ceiling (not hurt)");
+            const std::string m = "ceiling: after the stomp his head is not inside the block above (head y " +
+                                  std::to_string(v.playerY() - v.playerHeight()) + ", block bottom 160)";
+            CHECK(!inside, m.c_str());
+        }
+
+        // 5. Power-up transformation (GameStateShapeChange): a Mushroom freezes the world for 60 ticks while Mario flickers
+        // small / big, then he is big and the world moves again.
+        {
+            v.newLevel("grow");
+            put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
+            v.startPlaytest(60, 208);
+            v.addPreviewItem(Item::Kind::Mushroom, 3, 13, 0);
+            int guard = 0;
+            while (!v.shapeChanging() && guard++ < 200) v.tick();
+            CHECK(v.shapeChanging() && !v.playerBig(), "grow: taking the Mushroom starts the shape change, Mario still small");
+            const float gx = v.enemies().empty() ? 0.0f : v.enemies()[0].x();
+            int ticks = 0, flips = 0;
+            bool last = v.playerBig(), frozen = true;
+            while (v.shapeChanging() && ticks < 200) {
+                if (ticks % 4 == 0 && ticks <= 28) shot(r, target, v, shots, "grow_" + std::to_string(ticks / 4));
+                v.tick();
+                ++ticks;
+                if (v.playerBig() != last) { ++flips; last = v.playerBig(); }
+                frozen &= !v.shapeChanging() || v.enemies().empty() || v.enemies()[0].x() == gx;  // the last tick ends it and runs the world
+            }
+            const std::string m = "grow: the world is frozen " + std::to_string(ticks) + " ticks (60) while Mario's size flips " +
+                                  std::to_string(flips) + " times";
+            CHECK(ticks >= 59 && ticks <= 61 && frozen && flips >= 6, m.c_str());
+            CHECK(v.playerBig(), "grow: after the change Mario is big");
+            for (int i = 0; i < 10; ++i) v.tick();
+            CHECK(!v.enemies().empty() && v.enemies()[0].x() != gx, "grow: then the world moves again");
+        }
+
+        // 6. A frozen enemy is a solid block: Mario lands and stands still on it (no jitter), walks off it, jumps off it, and bumps
+        // his head on it from below.
+        {
+            v.newLevel("frozen block");
+            put(v, "Enemy", {{"Type", 3001}, {"X", 150.0}, {"Y", 208.0}, {"MVRFrozen", true}, {"MVRFreezeTicks", 100000}});
+            const float top = v.enemies().empty() ? 194.0f : v.enemies()[0].y() - v.enemies()[0].height();
+            v.startPlaytest(150, 150);
+            for (int i = 0; i < 40; ++i) v.tick();
+            float lo = 1e9f, hi = -1e9f;
+            for (int i = 0; i < 30; ++i) { v.tick(); lo = std::min(lo, v.playerY()); hi = std::max(hi, v.playerY()); }
+            CHECK(std::fabs(v.playerY() - top) < 0.01f && hi - lo < 0.01f && v.playerOnGround(),
+                  "frozen: Mario lands on a frozen Goomba and stands still on its top (no jitter, on the ground)");
+            shot(r, target, v, shots, "frozen_stand");
+            PlayerInput jumpIn; jumpIn.jump = true;
+            v.setTestInput(jumpIn);
+            float peak = v.playerY();
+            for (int i = 0; i < 12; ++i) { v.tick(); peak = std::min(peak, v.playerY()); }
+            v.setTestInput({});
+            CHECK(peak < top - 20.0f, "frozen: Mario jumps off it");
+            for (int i = 0; i < 80; ++i) v.tick();
+            PlayerInput right; right.right = true;
+            v.setTestInput(right);
+            bool inside = false;
+            for (int i = 0; i < 80; ++i) {
+                v.tick();
+                const bool overX = std::fabs(v.playerX() - 150.0f) < 7.0f + 6.0f - 0.5f;
+                inside |= overX && v.playerY() > top + 1.0f && v.playerY() < 208.0f - 1.0f;
+            }
+            v.setTestInput({});
+            CHECK(!inside && v.playerX() > 170.0f && std::fabs(v.playerY() - 208.0f) < 0.01f,
+                  "frozen: Mario walks across and off it to the ground, never inside it");
+
+            v.newLevel("frozen head");
+            put(v, "Enemy", {{"Type", 3001}, {"X", 100.0}, {"Y", 176.0}, {"MVRFrozen", true}, {"MVRFreezeTicks", 100000}});
+            v.startPlaytest(100, 208);
+            for (int i = 0; i < 5; ++i) v.tick();
+            v.setTestInput(jumpIn);
+            float head = 1e9f;
+            for (int i = 0; i < 30; ++i) { v.tick(); head = std::min(head, v.playerY() - v.playerHeight()); }
+            v.setTestInput({});
+            CHECK(head >= 176.0f - 0.5f, ("frozen: a jump from below stops at its underside (head " + std::to_string(head) + ", bottom 176)").c_str());
+            const Enemy& fz = v.enemies()[0];
+            const uint64_t held = fz.animTick(1000);
+            CHECK(fz.frozen() && fz.animTick(1013) == held && fz.frame(fz.animTick(1013)) == fz.frame(held),
+                  "frozen: the sprite holds one frame (no walk cycle while frozen)");
+            // Custom enemies: a frozen one holds its picture and carries Mario on its top, tick after tick.
+            auto floorOnly = [](int, int ty) { return ty >= 13; };
+            CustomEnemy ce(100.0f, 208.0f, resolveCustomEnemy({{"Type", 3068}, {"PixelArtID", "A,B,C"}, {"PixelArtDelay", 1}}, nullptr));
+            for (int i = 0; i < 3; ++i) ce.tick(floorOnly, 208.0f);
+            ce.hit(HitKind::IceBall, 90.0f);
+            const std::string pic = ce.currentPictureId();
+            bool samePic = ce.frozen(), carried = true;
+            const float ctop = ce.y() - ce.height();
+            for (int i = 0; i < 30; ++i) {
+                ce.tick(floorOnly, 208.0f);
+                samePic &= ce.currentPictureId() == pic;
+                const CustomEnemyContact c = ce.checkMario(ce.x(), ctop, 12.0f, 16.0f, 0.33f, ctop);
+                carried &= c.standOn && std::fabs(c.standY - ctop) < 0.01f;
+            }
+            CHECK(samePic && !pic.empty(), "frozen custom enemy: holds one picture while frozen");
+            CHECK(carried, "frozen custom enemy: Mario stands on its top every tick");
+        }
+
+        // 7. Water (Anthony: "none of the themes' water works"). Every style: each underwater theme (whole stage water), a LiquidLayer 2
+        // level (water at the bottom), placed water tiles. Mario dropped in mid-stage must be in the water, sink slowly (vy <= 2), and a
+        // stroke must push him up.
+        {
+            struct Case { std::string style, theme, kind; bool water = false, slowSink = false, stroke = false, frames = false; float vy = 0; };
+            std::vector<Case> cases;
+            auto run = [&](Case& c, float x, float y) {
+                v.startPlaytest(x, y);
+                float maxVy = -99.0f;
+                for (int i = 0; i < 50; ++i) { v.tick(); maxVy = std::max(maxVy, v.playerVy()); }
+                c.water = v.playerInWater();
+                c.vy = maxVy;
+                c.slowSink = maxVy <= 2.05f;
+                // Strokes every 6 ticks (a fresh press each time) must carry him up: the swim the player does.
+                v.startPlaytest(x, y);
+                for (int i = 0; i < 6; ++i) v.tick();
+                const float y0 = v.playerY();
+                bool swimFrame = false;
+                for (int i = 0; i < 36; ++i) {
+                    PlayerInput in; in.jump = i % 6 == 0;
+                    v.setTestInput(in);
+                    v.tick();
+                    const std::string a = v.marioPose().anim;
+                    swimFrame |= a == "Swim" || a == "SwimIdle";
+                    if (i == 20 && c.kind == "water tiles" && (c.style == "SMB" || c.style == "SMW" || c.style == "NSMBU"))
+                        shot(r, target, v, shots, "water_" + c.style);
+                }
+                v.setTestInput({});
+                c.stroke = v.playerY() < y0 - 8.0f;
+                c.frames = swimFrame || !v.marioHasSwimFrames();
+            };
+            for (const std::string& st : v.catalog().styles()) {
+                for (const std::string& th : v.catalog().themes(st)) {
+                    v.newLevel("water");
+                    v.levelData()["GameTheme"] = st;
+                    std::string low = th;
+                    for (char& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                    if (low.find("underwater") == std::string::npos) continue;  // Underwater, CastleUnderWater, UnderwaterNight ... (not Waterfall)
+                    v.levelData()["Theme"] = th;
+                    v.applySettings();
+                    Case c{st, th, "underwater theme"};
+                    run(c, 120, 120);
+                    cases.push_back(c);
+                }
+                v.newLevel("water");
+                v.levelData()["GameTheme"] = st;
+                v.levelData()["LiquidLayer"] = 2;
+                v.levelData()["LiquidLayerHeight"] = 6;  // surface y = (H - 6) * 16 - 8
+                v.applySettings();
+                {
+                    // dig a pit under x 120..200 so the water there is deep
+                    for (int tx = 6; tx <= 12; ++tx) for (int ty = 13; ty < v.level().heightTiles; ++ty) v.editTile(tx, ty, 0);
+                    Case c{st, "(first)", "LiquidLayer 2"};
+                    run(c, 150, static_cast<float>((v.level().heightTiles - 2) * 16));
+                    cases.push_back(c);
+                }
+                v.newLevel("water");
+                v.levelData()["GameTheme"] = st;
+                v.applySettings();
+                {
+                    // a pool of water tiles standing on the ground (ground top y 208): surface row 8, body rows 9..12
+                    for (int tx = 6; tx <= 12; ++tx) { v.editTile(tx, 8, 85); for (int ty = 9; ty <= 12; ++ty) v.editTile(tx, ty, 101); }
+                    Case c{st, "(first)", "water tiles"};
+                    run(c, 150, 176.0f);
+                    cases.push_back(c);
+                }
+            }
+            int bad = 0;
+            for (const Case& c : cases) {
+                const bool ok = c.water && c.slowSink && c.stroke && c.frames;
+                if (!ok) { ++bad; std::printf("      water BAD: %-18s %-22s %-16s in %d sinkVy %.2f stroke %d frames %d\n", c.style.c_str(), c.theme.c_str(), c.kind.c_str(), c.water, c.vy, c.stroke, c.frames); }
+            }
+            const std::string m = "water: Mario swims (in water, sinks at most 2, strokes carry him up, swim frames) in " + std::to_string(cases.size() - bad) + " of " +
+                                  std::to_string(cases.size()) + " style / theme cases";
+            CHECK(bad == 0 && !cases.empty(), m.c_str());
+        }
+
+        // 8. 3UP Moon (item 2051): three lives, and the "3UP" sign (Effect 151) shows; the extra "1UP" sounds are queued.
+        {
+            v.newLevel("moon");
+            v.startPlaytest(60, 208);
+            const int lives0 = v.lives();
+            v.addPreviewItem(Item::Kind::OneUp, 3, 13, 0, 2051);
+            int guard = 0;
+            while (v.lives() == lives0 && guard++ < 200) v.tick();
+            shot(r, target, v, shots, "moon_3up");
+            CHECK(v.lives() == lives0 + 3, "3UP Moon: taking it gives three lives");
+        }
+
+        // 10. Object Generators of the shipped levels (GenerateType table DAT_008773e0 [C]) and the Yoshi egg hatch.
+        {
+            auto gen = [&](const char* name, int generateType) {
+                v.newLevel(name);
+                put(v, "EventObject", {{"Type", 6035}, {"X", 200.0}, {"Y", 208.0}, {"GenerateType", generateType}, {"Interval", 1},
+                                       {"Chance", 100}, {"MaxCount", 3}});
+                v.startPlaytest(120, 208);
+                for (int i = 0; i < 60; ++i) v.tick();
+            };
+            gen("gen_coin", 9);
+            int coins = 0;
+            for (const Item& it : v.items()) coins += it.type() == 2023;
+            CHECK(coins >= 1, "generator: GenerateType 9 makes coins (id 2023) - 70 shipped levels");
+            gen("gen_drybone", 25);
+            CHECK(!v.batch1().dryBones.empty(), "generator: GenerateType 25 makes Dry Bones");
+            gen("gen_chomp", 22);
+            CHECK(!v.batch2().chomps.empty(), "generator: GenerateType 22 makes a Chain Chomp");
+            // Yoshi egg (item 2019 in a block): hatches into a green Yoshi where it lands (FUN_0048c4d0(x, y, 0x1f41) [C]).
+            v.newLevel("egg");
+            v.startPlaytest(60, 208);
+            v.testPlaceBlock(10, 9, 2, 2019);  // after the start: startPlaytest's respawn puts the level back as loaded
+            const size_t yoshis0 = v.batch3().yoshis.size();
+            v.testHitBlock(10, 9);
+            for (int i = 0; i < 120; ++i) v.tick();
+            CHECK(v.batch3().yoshis.size() == yoshis0 + 1, "Yoshi egg: hatches into a Yoshi");
+        }
+
+        // 14. Vine climbing contact sheet (--shots): one row per style, columns Mario / Luigi / Toad / Peach x small / big / fire, each
+        // climbing a 6-tile vine (6019) with a red line on the vine's centre. Every case must hold the vine on its centre line.
+        {
+            const char* chars[] = {"Mario", "Luigi", "Toad", "Peach"};
+            const std::vector<std::string> styles = v.catalog().styles();
+            constexpr int cw = 40, ch = 80, cols = 12;
+            SDL_Surface* sheet = shots.empty() ? nullptr
+                                               : SDL_CreateRGBSurfaceWithFormat(0, cw * cols, ch * static_cast<int>(styles.size()), 32, SDL_PIXELFORMAT_ARGB8888);
+            if (sheet) SDL_FillRect(sheet, nullptr, 0xff202020u);
+            int bad = 0, total = 0;
+            std::string firstBad;
+            for (size_t row = 0; row < styles.size(); ++row) {
+                for (int col = 0; col < cols; ++col) {
+                    v.newLevel("vine sheet");
+                    v.levelData()["GameTheme"] = styles[row];
+                    v.applySettings();
+                    v.setCharacter(chars[col / 3]);
+                    put(v, "EventObject", {{"Type", 6019}, {"X", 120.0}, {"Y", 208.0}, {"Length", 6}});
+                    v.startPlaytest(120, 208);
+                    if (col % 3 == 1) v.giveBig();
+                    if (col % 3 == 2) v.giveForm(powerup::Form::Fire);
+                    PlayerInput up;
+                    up.up = true;
+                    v.setTestInput(up);
+                    for (int i = 0; i < 40; ++i) v.tick();
+                    v.setTestInput({});
+                    v.tick();
+                    ++total;
+                    if (v.batch1().vine < 0 || std::fabs(v.playerX() - 120.0f) > 0.01f) {
+                        ++bad;
+                        if (firstBad.empty()) firstBad = styles[row] + "/" + chars[col / 3];
+                    }
+                    if (!sheet) continue;
+                    SDL_SetRenderTarget(r, target);
+                    v.render(1.0);
+                    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 416, 240, 32, SDL_PIXELFORMAT_ARGB8888);
+                    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+                    SDL_SetRenderTarget(r, nullptr);
+                    const LevelViewer::PlayerDraw& pd = v.lastPlayerDraw();
+                    const int vineSx = 120 - pd.camPx;  // world x 120 on screen (1:1 at 416 x 240)
+                    SDL_Rect src{vineSx - cw / 2, static_cast<int>(v.playerY()) - ch + 8, cw, ch};
+                    SDL_Rect dst{col * cw, static_cast<int>(row) * ch, cw, ch};
+                    SDL_BlitSurface(s, &src, sheet, &dst);
+                    SDL_Rect line{dst.x + cw / 2, dst.y, 1, ch};
+                    SDL_FillRect(sheet, &line, 0xffff3030u);
+                    SDL_FreeSurface(s);
+                }
+            }
+            if (sheet) {
+                IMG_SavePNG(sheet, (std::filesystem::path(shots) / "vine_climb_sheet.png").string().c_str());
+                SDL_FreeSurface(sheet);
+            }
+            const std::string m = "vine: every style x character x size holds the vine on its centre line (" + std::to_string(total - bad) + " of " +
+                                  std::to_string(total) + (firstBad.empty() ? "" : ", first miss " + firstBad) + ")";
+            CHECK(bad == 0 && total > 0, m.c_str());
+        }
+
+        // 15. Run meter (Demo +0x13c [C]): running flat out fills it (+3 over the cap, -1 a tick, max 80), stopping drains it,
+        // and a Raccoon with 70+ takes off into flight on a jump (vy -3.0, state 0x58).
+        {
+            v.newLevel("p-meter");
+            v.startPlaytest(40, 208);
+            // Sections 15-19: one idle tick after each start. On the first tick he is not on the ground yet, so a Jump held
+            // from tick 1 is spent there and never reads as a fresh press (found in ship 62).
+            v.setTestInput({}); v.tick();
+            PlayerInput runR;
+            runR.run = runR.right = true;
+            v.setTestInput(runR);
+            int peak = 0;
+            for (int i = 0; i < 240; ++i) { v.tick(); peak = std::max(peak, v.playerForTests().pMeter()); }
+            // Each tick caps it at 80 and takes 1, then the walk state adds 3, so read after a tick it tops out at 82 [C order].
+            CHECK(peak >= Player::kPMeterFly && peak <= Player::kPMeterMax + 2, "p-meter: running flat out fills the meter to 70+ (80 cap, +3 after it)");
+            v.setTestInput({});
+            for (int i = 0; i < 100; ++i) v.tick();
+            CHECK(v.playerForTests().pMeter() == 0, "p-meter: it drains to 0 once he stops running");
+
+            v.newLevel("flight");
+            v.startPlaytest(40, 208);
+            v.setTestInput({}); v.tick();
+            v.giveForm(powerup::Form::Raccoon);
+            v.setTestInput(runR);
+            for (int i = 0; i < 200 && v.playerForTests().pMeter() < Player::kPMeterFly; ++i) v.tick();
+            PlayerInput runJump = runR;
+            runJump.jump = true;
+            v.setTestInput(runJump);
+            v.tick();
+            v.tick();
+            CHECK(v.flying(), "p-meter: a Raccoon with a full meter takes off into flight on a jump");
+            float topY = v.playerY();
+            for (int i = 0; i < 60; ++i) {
+                PlayerInput in = runR;
+                in.jump = (i % 8) < 4;  // flap
+                v.setTestInput(in);
+                v.tick();
+                topY = std::min(topY, v.playerY());
+            }
+            v.setTestInput({});
+            CHECK(topY < 208 - 48, "p-meter: flapping keeps him up (above 3 tiles)");
+            v.newLevel("no flight");
+            v.startPlaytest(40, 208);
+            v.setTestInput({}); v.tick();
+            v.giveForm(powerup::Form::Raccoon);
+            v.setTestInput(runJump);
+            v.tick();
+            v.tick();
+            v.setTestInput({});
+            CHECK(!v.flying(), "p-meter: an empty meter gives a plain jump, no flight");
+        }
+
+        // 16. Spin jump (card SpinJump 0x2): Up + Jump from the ground -> state 0x1b (vy -4.0, "JumpSpin"), ends on landing; the
+        // card off gives a plain jump.
+        {
+            v.newLevel("spin");
+            v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
+            PlayerInput upJump;
+            upJump.up = upJump.jump = true;
+            v.setTestInput(upJump);
+            v.tick();
+            v.tick();
+            CHECK(v.playerForTests().spinJump(), "spin jump: Up + Jump starts a spin jump (state 0x1b [C])");
+            v.setTestInput({});
+            for (int i = 0; i < 120; ++i) v.tick();
+            CHECK(!v.playerForTests().spinJump() && v.playerForTests().onGround(), "spin jump: it ends when he lands");
+            v.newLevel("spin off");
+            v.levelData()["AbilityFlag"] = 0;
+            v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
+            v.applyAbilities();
+            v.setTestInput(upJump);
+            v.tick();
+            v.tick();
+            v.setTestInput({});
+            CHECK(!v.playerForTests().spinJump(), "spin jump: with the card off Up + Jump is a plain jump");
+            // Spin stomp = the Yoshi stomp (attack kind 4): a Goomba is finished outright (gone, not squashed); a Spiny is
+            // bounced off unhurt.
+            for (const int type : {3001, 3018}) {  // Goomba, Spiny
+                v.newLevel(type == 3001 ? "spin goomba" : "spin spiny");
+                put(v, "Enemy", {{"Type", type}, {"X", 100.0}, {"Y", 208.0}});
+                v.startPlaytest(60, 208);
+                v.setTestInput({}); v.tick();
+                PlayerInput upJumpR = upJump;
+                upJumpR.right = true;
+                v.setTestInput(upJumpR);
+                bool dead = false;
+                for (int i = 0; i < 90; ++i) { v.tick(); dead |= v.dyingTicksForTests() > 0; }
+                v.setTestInput({});
+                const Enemy* e = enemyOfType(v, type);
+                if (type == 3001)
+                    CHECK(!dead && e && e->state() == Enemy::State::Gone, "spin jump: a spin stomp finishes a Goomba outright (YoshiStomp, kind 4 [C])");
+                else
+                    CHECK(!dead && e && e->state() != Enemy::State::Gone, "spin jump: a spin onto a Spiny bounces off unhurt (YoshiStompImmune [C])");
+            }
+        }
+
+        // 17. Air spin (card AirSpin 0x400): a fresh Jump in mid-air gives a small hop (vy -0.5), once per air time.
+        {
+            v.newLevel("air spin");
+            v.levelData()["AbilityFlag"] = 0x400;
+            v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
+            v.applyAbilities();
+            PlayerInput jump;
+            jump.jump = true;
+            v.setTestInput(jump);
+            for (int i = 0; i < 20; ++i) v.tick();  // up, then on the way down
+            v.setTestInput({});
+            for (int i = 0; i < 6 && v.playerForTests().vy() < 0.5f; ++i) v.tick();  // falling
+            v.setTestInput(jump);
+            v.tick();
+            const float vyAfter = v.playerForTests().vy();
+            v.setTestInput({});
+            v.tick();
+            v.setTestInput(jump);
+            v.tick();
+            const float vySecond = v.playerForTests().vy();
+            v.setTestInput({});
+            CHECK(vyAfter < 0.0f && vyAfter > -1.0f, "air spin: a mid-air Jump gives a small hop (vy -0.5, state 0x11 [C])");
+            CHECK(vySecond > -0.4f, "air spin: only once per air time");
+        }
+
+        // 18. Ground pound (card GroundPound 0x200): Down in the air stops him (vx 0) and drops him fast (up to 5.0); he lands.
+        {
+            v.newLevel("pound");
+            v.levelData()["AbilityFlag"] = 0x200;
+            v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
+            v.applyAbilities();
+            PlayerInput jr;
+            jr.jump = jr.right = true;
+            v.setTestInput(jr);
+            for (int i = 0; i < 12; ++i) v.tick();
+            PlayerInput down;
+            down.down = true;
+            v.setTestInput(down);
+            v.tick();
+            CHECK(v.pounding() && v.playerForTests().vx() == 0.0f, "ground pound: Down in the air starts it, sideways speed 0 (state 0xe [C])");
+            float maxVy = 0;
+            for (int i = 0; i < 60 && v.pounding(); ++i) { v.tick(); maxVy = std::max(maxVy, v.playerForTests().vy()); }
+            v.setTestInput({});
+            CHECK(!v.pounding() && v.playerForTests().onGround() && maxVy > 4.0f && maxVy <= 5.0f,
+                  "ground pound: a fast drop (up to 5.0) that ends on the ground");
+        }
+
+        // 19. Item box (card ItemBox 0x20): a Fire Flower taken by big Mario stores a Mushroom; a second Mushroom does not replace
+        // it; Item drops it from the top of the view and empties the box.
+        {
+            v.newLevel("item box");
+            v.levelData()["AbilityFlag"] = 0x20;
+            v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
+            v.applyAbilities();
+            v.giveBig();
+            v.addPreviewItem(Item::Kind::FireFlower, 3, 12, 0);
+            for (int i = 0; i < 90 && v.reserveItem() < 0; ++i) v.tick();
+            CHECK(v.reserveItem() == 2002, "item box: big Mario taking a Fire Flower stores a Mushroom (FUN_005b5e60 [C])");
+            for (int i = 0; i < 80; ++i) v.tick();  // the Fire Flower's shape change (GameStateShapeChange) freezes play for 60 ticks
+            const size_t items0 = v.items().size();
+            PlayerInput item;
+            item.item = true;
+            v.setTestInput(item);
+            v.tick();
+            v.setTestInput({});
+            CHECK(v.reserveItem() < 0 && v.items().size() == items0 + 1, "item box: Item drops the stored item and empties the box");
+            v.newLevel("item box off");
+            v.levelData()["AbilityFlag"] = 0;
+            v.startPlaytest(60, 208);
+            v.applyAbilities();
+            v.giveBig();
+            v.addPreviewItem(Item::Kind::FireFlower, 3, 12, 0);
+            for (int i = 0; i < 90; ++i) v.tick();
+            CHECK(v.reserveItem() < 0, "item box: with the card off nothing is stored");
+        }
+
+        // 20. Super jump (card SuperJump 0x2000): a jump after crouching 60+ ticks starts 1.0 faster (Demo l.348709 [C]).
+        {
+            auto jumpVy = [&](int crouchTicks) {
+                v.newLevel("super jump");
+                v.levelData()["AbilityFlag"] = 0x2000;
+                v.startPlaytest(60, 208);
+                v.applyAbilities();
+                PlayerInput down;
+                down.down = true;
+                v.setTestInput(down);
+                for (int i = 0; i < crouchTicks; ++i) v.tick();
+                PlayerInput dj = down;
+                dj.jump = true;
+                v.setTestInput(dj);
+                float vy = 0;
+                for (int i = 0; i < 4 && vy >= 0; ++i) { v.tick(); vy = v.playerForTests().vy(); }
+                v.setTestInput({});
+                return vy;
+            };
+            const float shortCrouch = jumpVy(10), longCrouch = jumpVy(80);
+            CHECK(longCrouch < shortCrouch - 0.9f, "super jump: a jump after 60+ ticks crouched starts 1.0 faster");
+        }
+
+        // 21. Items from shells (card GetItemByShell 0x80): a kicked shell sliding through a coin gives Mario the coin.
+        {
+            for (const int flags : {0x80, 0}) {
+                v.newLevel("shell coin");
+                v.levelData()["AbilityFlag"] = flags;
+                put(v, "Enemy", {{"Type", 3002}, {"X", 100.0}, {"Y", 208.0}});
+                v.startPlaytest(60, 208);
+                v.applyAbilities();
+                v.testMakeShell(0);
+                v.testPlaceItem(Item::Kind::Coin, 15, 12, 2023);  // a still coin in the shell's path, far from Mario
+                const int coins0 = v.coins();
+                PlayerInput right;
+                right.right = true;
+                v.setTestInput(right);  // walk into the resting shell: a side touch kicks it (card 0x1 is off here)
+                for (int i = 0; i < 80; ++i) v.tick();
+                v.setTestInput({});
+                if (flags) CHECK(v.coins() > coins0, "items from shells: a kicked shell through a coin gives it to Mario (FUN_005b7830 [C])");
+                else CHECK(v.coins() == coins0, "items from shells: with the card off the shell passes the coin");
+            }
+        }
+
+        // 21b. A kicked shell hits the block it slides into (Anthony's SMB3 rule; the original only bounces, Turtle.c [C]):
+        // an empty brick breaks even with small Mario, a coin brick gives Mario the coin and turns used, an item brick
+        // pops its item and turns used, a ? block pops its item; plain ground only bounces the shell.
+        {
+            struct Case { uint16_t tile; int content; const char* what; };
+            const Case cases[] = {{1, 0, "empty brick"}, {1, 2001, "coin brick"}, {1, 2002, "item brick"}, {2, 2002, "? block"}, {0, 0, "ground"}};
+            for (const Case& c : cases) {
+                v.newLevel("shell block");
+                put(v, "Enemy", {{"Type", 3002}, {"X", 100.0}, {"Y", 208.0}});
+                const int bx = 15, by = 12;  // the shell's row (feet 208 -> body 192..208)
+                v.editTile(bx, by, c.tile ? c.tile : 0x79);  // 0x79: a ground tile, a plain wall
+                if (c.content) put(v, "Item", {{"Index", by * v.level().widthTiles + bx}, {"Type", c.content}});
+                v.startPlaytest(60, 208);
+                v.setTestInput({}); v.tick();
+                v.testMakeShell(0);
+                const int coins0 = v.coins();
+                const size_t items0 = v.items().size();
+                PlayerInput right;
+                right.right = true;
+                v.setTestInput(right);  // walk into the resting shell: a side touch kicks it toward the block
+                // Mario starts 40 px away: walk until the shell slides (4 ticks never reached it), then let go.
+                bool kicked = false;
+                for (int i = 0; i < 80 && !kicked; ++i) {
+                    v.tick();
+                    kicked = !v.enemies().empty() && v.enemies()[0].state() == Enemy::State::ShellSliding;
+                }
+                v.setTestInput({});
+                CHECK(kicked, (std::string("shell vs block: Mario kicks the shell (") + c.what + ")").c_str());
+                for (int i = 0; i < 60; ++i) v.tick();
+                const uint16_t after = v.level().tileAt(bx, by);
+                const std::string m = std::string("shell vs block: ") + c.what;
+                if (c.content == 0 && c.tile == 1) CHECK(after == 0, (m + " breaks (small Mario)").c_str());
+                if (c.content == 2001) CHECK(after == 5 && v.coins() == coins0 + 1, (m + ": one coin for Mario, then the used block").c_str());
+                if (c.content == 2002) CHECK(after == 5 && v.items().size() > items0, (m + ": the item pops out, then the used block").c_str());
+                if (c.tile == 0) CHECK(after == 0x79, (m + ": the shell only bounces").c_str());
+            }
+        }
+
+        // 13. Carrying (card CarryObject 0x1): Run + touch picks a shell up (FUN_004cc650 [C]); letting go of Run kicks it at 3.3,
+        // Up throws it up (vy -8.0), Down puts it down; a held shell knocks out an enemy; with the card off a touch just kicks.
+        {
+            PlayerInput runRight;
+            runRight.run = runRight.right = true;
+            auto setup = [&](const char* name, bool goomba, bool cardOff) {
+                v.newLevel(name);
+                put(v, "Enemy", {{"Type", 3002}, {"X", 120.0}, {"Y", 208.0}});
+                if (goomba) put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
+                if (cardOff) v.levelData()["AbilityFlag"] = 0;
+                v.startPlaytest(60, 208);
+                v.applyAbilities();
+                v.testMakeShell(0);
+                v.setTestInput(runRight);
+                for (int i = 0; i < 90 && v.heldEnemy() < 0 && v.enemies()[0].state() == Enemy::State::Shell; ++i) v.tick();
+                return v.heldEnemy() >= 0;
+            };
+            CHECK(setup("carry kick", false, false), "carry: Run + touching a resting shell picks it up");
+            for (int i = 0; i < 6; ++i) v.tick();
+            CHECK(v.heldEnemy() == 0 && v.enemies()[0].held() && std::fabs(v.enemies()[0].x() - v.playerX()) < 20, "carry: the shell stays in his hands");
+            shot(r, target, v, shots, "carry_hold");
+            v.setTestInput({});
+            v.tick();
+            CHECK(v.heldEnemy() < 0 && v.enemies()[0].state() == Enemy::State::ShellSliding && std::fabs(v.enemies()[0].vx() - 3.3f) < 0.01f,
+                  "carry: letting go of Run kicks it forward at 3.3 (message 0x37 [C])");
+            for (int i = 0; i < 3; ++i) v.tick();
+            shot(r, target, v, shots, "carry_kick");
+
+            setup("carry up", false, false);
+            PlayerInput up;
+            up.up = true;
+            v.setTestInput(up);
+            const float y0 = v.enemies()[0].y();
+            v.tick();
+            for (int i = 0; i < 4; ++i) v.tick();
+            CHECK(v.heldEnemy() < 0 && v.enemies()[0].y() < y0 - 15, "carry: Up + let go throws it up (vy -8.0, message 0x6b [C])");
+
+            setup("carry place", false, false);
+            PlayerInput down;
+            down.down = true;
+            v.setTestInput(down);
+            v.tick();
+            v.tick();
+            CHECK(v.heldEnemy() < 0 && v.enemies()[0].state() == Enemy::State::Shell && v.enemies()[0].vx() == 0.0f,
+                  "carry: Down + let go puts it down (message 0x6a [C])");
+            v.setTestInput({});
+
+            setup("carry kill", true, false);
+            bool killed = false;
+            for (int i = 0; i < 240 && !killed; ++i) {
+                v.tick();
+                killed = knocked(enemyOfType(v, 3001));
+            }
+            v.setTestInput({});
+            CHECK(killed && knocked(&v.enemies()[0]) && v.heldEnemy() < 0, "carry: a held shell knocks out a Goomba and breaks (SMW rule [guess])");
+
+            CHECK(!setup("carry off", false, true) && v.enemies()[0].state() == Enemy::State::ShellSliding,
+                  "carry: with the card off the touch kicks the shell, no pickup");
+            v.setTestInput({});
+        }
+
+        // 13b. Carrying a lit Bob-omb: Run + touch picks it up; letting go of Run throws it forward.
+        {
+            v.newLevel("carry bobomb");
+            put(v, "Enemy", {{"Type", 3022}, {"X", 120.0}, {"Y", 208.0}, {"Ignited", true}});
+            v.startPlaytest(60, 208);
+            PlayerInput runRight;
+            runRight.run = runRight.right = true;
+            v.setTestInput(runRight);
+            for (int i = 0; i < 60 && v.heldBobomb() < 0; ++i) v.tick();
+            CHECK(v.heldBobomb() == 0 && v.holding(), "carry: Run + touch picks up a lit Bob-omb");
+            v.setTestInput({});
+            v.tick();
+            CHECK(v.heldBobomb() < 0 && !v.batch3().bobombs[0].isCarried(), "carry: letting go of Run throws the Bob-omb");
+        }
+
+        // 12. Goomba Shoe level keys (GoombaShoe::vfunction2 [C]): ShoeType / Winged / PowerUp reach the shoe; the PowerUp shoe leaps on Run.
+        {
+            v.newLevel("shoe keys");
+            put(v, "Vehicle", {{"Type", 8004}, {"X", 120.0}, {"Y", 208.0}, {"ShoeType", 1}, {"Winged", true}, {"PowerUp", true}});
+            v.startPlaytest(120, 160);
+            CHECK(v.batch3().shoes.size() == 1 && v.batch3().shoes[0].type() == GoombaShoe::Type::Stiletto && v.batch3().shoes[0].winged() &&
+                      v.batch3().shoes[0].powerUp(),
+                  "shoe: ShoeType 1, Winged and PowerUp are read from the level");
+            for (int i = 0; i < 60 && v.batch3().shoeRider < 0; ++i) v.tick();
+            CHECK(v.batch3().shoeRider == 0, "shoe: Mario dropping on it gets in");
+            for (int i = 0; i < 20; ++i) v.tick();
+            PlayerInput down;
+            down.down = true;
+            v.setTestInput(down);
+            v.tick();
+            v.setTestInput({});
+            bool rose = false;
+            for (int i = 0; i < 6; ++i) { v.tick(); rose |= v.playerY() < 208 - 4; }
+            CHECK(rose, "shoe: the PowerUp shoe leaps up on Down (vy -3.0, state 0xe [C])");
+        }
+
+        // 11. Stage EntranceType (GameStateStageIntro::vfunction16 [C]): 1 = the CommonEntrance walk-in, 2 = out of pipe exit 0.
+        {
+            namespace fs = std::filesystem;
+            const fs::path classic = fs::path("recovery/data/v5.22/Resources/Map/Classic");
+            auto stem = [&]() { return fs::path(v.currentFile()).stem().string(); };
+            if (fs::exists(classic / "1-2.map") && fs::exists(classic / "CommonEntrance.map")) {
+                v.setTestInput({});
+                v.openLevel(v.addLevelFile((classic / "1-2.map").string()));
+                v.setPlaying(true);
+                CHECK(v.entranceType() == 1, "entrance: Classic 1-2 has EntranceType 1");
+                v.tick();
+                CHECK(v.inEntranceStage() && stem() == "CommonEntrance", "entrance: 1-2 starts in CommonEntrance (FUN_00441600 [C])");
+                const float x0 = v.playerX();
+                int t = 0;
+                for (; t < 900 && v.inEntranceStage(); ++t) {
+                    v.tick();
+                    if (t == 40) shot(r, target, v, shots, "entrance_walk_in");
+                }
+                CHECK(v.playerX() > x0 || !v.inEntranceStage(), "entrance: Mario walks right by himself");
+                CHECK(!v.inEntranceStage() && stem() == "1-2", "entrance: through the side pipe Mario is back in 1-2");
+                for (int i = 0; i < 10; ++i) v.tick();
+                shot(r, target, v, shots, "entrance_back_in_1-2");
+                // A fresh Jump skips the walk-in.
+                v.openLevel(v.addLevelFile((classic / "1-2.map").string()));
+                v.tick();
+                PlayerInput jump;
+                jump.jump = true;
+                v.setTestInput(jump);
+                v.tick();
+                v.setTestInput({});
+                CHECK(!v.inEntranceStage() && stem() == "1-2", "entrance: Jump skips the walk-in");
+            }
+            if (fs::exists(classic / "CommonExit.map")) {
+                v.openLevel(v.addLevelFile((classic / "CommonExit.map").string()));
+                v.setPlaying(true);
+                v.tick();
+                v.tick();
+                CHECK(v.playerY() > 11 * 16 + 4, "entrance: EntranceType 2 starts inside the pipe of exit 0 (GameStateExitPipe [C])");
+                for (int i = 0; i < 60; ++i) v.tick();
+                CHECK(std::fabs(v.playerY() - 11 * 16) < 1.0f, "entrance: ... and climbs out onto its head");
+            }
+        }
+
+        // 9. Custom Blocks 900-907 + tile overrides (CustomBlock.h, spec custom_blocks_spec.md) [I]
+        {
+            // Pure: the TileSet cutter keeps opaque cells that differ from the theme, skips transparent / identical ones.
+            PixelArtImage sheet;
+            sheet.width = 48;
+            sheet.height = 16;
+            sheet.rgba.assign(48 * 16 * 4, 0);
+            for (int y = 0; y < 16; ++y)
+                for (int x = 0; x < 16; ++x) {
+                    sheet.rgba[(y * 48 + x) * 4 + 3] = 255;       // cell 0 opaque
+                    sheet.rgba[(y * 48 + 32 + x) * 4 + 3] = 255;  // cell 2 opaque, but "the same as the theme"
+                }
+            std::map<int, std::string> ov;
+            const auto cut = cutTileSet(sheet, [](int id, const PixelArtImage&) { return id == 2; }, ov);
+            CHECK(cut.size() == 1 && ov.size() == 1 && ov.count(0) && ov[0] == "TileSet_0",
+                  "custom blocks: Import TileSet keeps the changed opaque cell only (transparent and unchanged cells skipped)");
+
+            auto setup = [&](const char* name, nlohmann::json blocks) {
+                v.newLevel(name);
+                v.levelData()["MVRCustomBlocks"] = std::move(blocks);
+                v.levelData()["MVRTileOverrides"] = {{"1", "BrickPic"}};
+            };
+            // Solid by default (CollideWith 3): Mario lands on a 900 block; the level's keys are read.
+            setup("cb_solid", nlohmann::json::array());
+            v.editTile(10, 11, 900);  // top at y 176
+            v.startPlaytest(168, 120);
+            for (int i = 0; i < 60; ++i) v.tick();
+            CHECK(std::fabs(v.playerY() - 176.0f) < 0.5f && v.customBlocks().overrides.count(1) == 1,
+                  "custom blocks: a Custom Block is solid (CollideWith 3), Mario stands on it; MVRTileOverrides read");
+            // CollideWith 0: passable.
+            setup("cb_pass", {{{"Type", 900}, {"CollideWith", 0}}});
+            v.editTile(10, 11, 900);
+            v.startPlaytest(168, 120);
+            for (int i = 0; i < 60; ++i) v.tick();
+            CHECK(std::fabs(v.playerY() - 208.0f) < 0.5f, "custom blocks: CollideWith 0 lets Mario through to the ground");
+            // CanKillPlayer: walking into it kills Mario.
+            setup("cb_kill", {{{"Type", 901}, {"CanKillPlayer", true}}});
+            v.editTile(12, 12, 901);  // on the ground row, in front of Mario
+            v.startPlaytest(160, 208);
+            PlayerInput rightIn; rightIn.right = true;
+            v.setTestInput(rightIn);
+            bool killed = false;  // the death starts on the touch (the Died event itself only comes after the 180-tick fall)
+            for (int i = 0; i < 120 && !killed; ++i) { v.tick(); killed = v.dyingTicksForTests() > 0; }
+            v.setTestInput({});
+            CHECK(killed, "custom blocks: CanKillPlayer kills Mario on touch");
+            // Strength 1 (Weak Brick): big Mario's head breaks it.
+            setup("cb_weak", {{{"Type", 902}, {"Strength", 1}}});
+            v.startPlaytest(168, 208);
+            v.editTile(10, 9, 902);  // underside at y 160 (after the start, like the egg)
+            v.giveBig();
+            for (int i = 0; i < 80; ++i) v.tick();  // the grow (GameStateShapeChange) freezes play for 60 ticks: let it finish first
+            PlayerInput jumpIn2; jumpIn2.jump = true;
+            v.setTestInput(jumpIn2);
+            float topHead = 1e9f;
+            for (int i = 0; i < 40; ++i) { v.tick(); topHead = std::min(topHead, v.playerY() - v.playerBoxHeight()); }
+            v.setTestInput({});
+            if (v.level().tileAt(10, 9) != 0)
+                std::printf("      weak brick: tile %d, big %d, highest head y %.1f (block bottom 160)\n", v.level().tileAt(10, 9),
+                            v.playerForTests().big() ? 1 : 0, topHead);
+            CHECK(v.level().tileAt(10, 9) == 0, "custom blocks: Strength 1 (Weak Brick) breaks under big Mario's head");
+
+            // CollideWith per mover: 2 (Enemy only) lets Mario through, 1 (Player only) holds him.
+            setup("cb_enemyonly", {{{"Type", 903}, {"CollideWith", 2}}, {{"Type", 904}, {"CollideWith", 1}}});
+            v.editTile(10, 11, 903);
+            v.editTile(20, 11, 904);
+            v.startPlaytest(168, 120);
+            for (int i = 0; i < 60; ++i) v.tick();
+            const float throughY = v.playerY();
+            v.startPlaytest(328, 120);
+            for (int i = 0; i < 60; ++i) v.tick();
+            CHECK(std::fabs(throughY - 208.0f) < 0.5f && std::fabs(v.playerY() - 176.0f) < 0.5f,
+                  "custom blocks: CollideWith 2 (Enemy) lets Mario through, 1 (Player) holds him");
+
+            // Editor side (CustomBlocksEdit.h): a block's entry is made with the defaults, the panel's copy round-trips, an import
+            // writes TileSet_* pictures + overrides and Clear removes them.
+            nlohmann::json lvl = nlohmann::json::object();
+            nlohmann::json view = customedit::viewOf(lvl, 2);
+            CHECK(view.value("Block", -1) == 2 && view.value("CollideWith", -1) == 3 && lvl["MVRCustomBlocks"].size() == 1 &&
+                      lvl["MVRCustomBlocks"][0].value("Type", 0) == 902,
+                  "custom blocks editor: opening block #3 makes its entry (Type 902) with the defaults");
+            view["CanKillPlayer"] = true;
+            customedit::applyView(lvl, view);
+            CustomBlocks loaded;
+            loaded.load(lvl);
+            CHECK(loaded.def(902) && loaded.def(902)->canKillPlayer, "custom blocks editor: an edited property is saved and read back");
+            const int n = customedit::importTileSet(lvl, sheet, [](int, const PixelArtImage&) { return false; });
+            loaded.load(lvl);
+            CHECK(n == 2 && loaded.overrides.size() == 2 && lvl["Texture"].size() == 2 && !loadPixelArtImages(lvl["Texture"]).empty(),
+                  "custom blocks editor: Import TileSet adds the pictures (Texture) and the overrides");
+            customedit::clearOverrides(lvl);
+            loaded.load(lvl);
+            CHECK(loaded.overrides.empty() && lvl["Texture"].empty(), "custom blocks editor: Clear tile overrides removes them and their pictures");
+            // The per-tile list (the dialog's left list): tiles 0-256 then 900-907; one tile's override set and removed by hand.
+            const std::vector<int> rows = customedit::listRows();
+            CHECK(rows.size() == 257 + 8 && rows[0] == 0 && rows[256] == 256 && rows[257] == 900 && rows.back() == 907,
+                  "custom blocks editor: the list shows tiles 0-256, then Custom Blocks 900-907");
+            customedit::setOverride(lvl, 121, "MyGround");
+            loaded.load(lvl);
+            const bool set = customedit::overrideOf(lvl, 121) == "MyGround" && loaded.pictureFor(121) == "MyGround";
+            customedit::setOverride(lvl, 121, "");
+            loaded.load(lvl);
+            CHECK(set && customedit::overrideOf(lvl, 121).empty() && loaded.pictureFor(121).empty(),
+                  "custom blocks editor: a tile's picture set by hand is used, and \"\" puts the theme's own back");
+        }
+
         // 4. Music: after the star the level's OWN track comes back, not the style's default theme track.
         v.newLevel("star music");
         const std::string style = v.styleName();
@@ -323,6 +1118,15 @@ int main(int argc, char** argv) {
         CHECK(vxBefore > 0 && bumps >= 1 && k.state() == Enemy::State::ShellSliding, "shell: hits the tile side, bumps, keeps sliding");
         CHECK(k.vx() < 0 || bumps >= 2, "shell: reverses off the block");
         CHECK(!k.takeWallBump(), "shell: one bump event per hit");
+        // A shell wedged in a gap narrower than it hits a wall every tick: one bump sound for the whole contact.
+        auto gap = [](int tx, int ty) { return (tx != 10 || ty >= 10) ? TileCollision::Solid : TileCollision::None; };  // 16 px wide pit
+        Enemy w(Enemy::Kind::GreenKoopa, 168, 160);
+        w.activate();
+        w.stomp(168);
+        w.kick(160);
+        int wedged = 0;
+        for (int i = 0; i < 60; ++i) { w.tick(gap, 0.33f); if (w.takeWallBump()) ++wedged; }
+        CHECK(wedged == 1, ("shell: wedged in a narrow gap, the bump sounds once, not every tick (" + std::to_string(wedged) + ")").c_str());
     }
     // --- music resume: Airship level, area zone, Star, pipe, death ---
     {

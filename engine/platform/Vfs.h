@@ -6,7 +6,9 @@
 // Writable things (config, MyLevels, caches) never go through here: they live in userDir().
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct SDL_RWops;
@@ -17,14 +19,30 @@ struct SDL_Renderer;
 namespace mvr::vfs {
 
 // Reads the pack appended to this exe, if any (call once at start; later calls do nothing). True when mounted.
+// Call it on the main thread before any loader thread starts: the index is read without a lock afterwards, and
+// packs are mounted only on the thread that called mountSelf (mount() from another thread is refused).
 bool mountSelf();
-// Mounts the pack appended to `file` with `base` as the folder its paths are relative to (tests).
+// Mounts the pack appended to `file` with `base` as the folder its paths are relative to. Mounts stack (Beta 5): the
+// first is the main data, later ones are add-ons laid over it (an add-on's path replaces the same path, new paths are
+// added; folder listings merge). Every pack must use the same base. mountSelf() mounts the main pak and then every
+// "MultiverseRevival.<Name>.pak" next to it (Android: the assets named in mvr_addons.txt); a missing add-on is silent.
 bool mount(const std::filesystem::path& file, const std::filesystem::path& base);
+int addonCount();  // packs mounted after the first
+// Mounts "MultiverseRevival.<Name>.pak" from `dir` for each known add-on name (addonNames(), in that order) over what
+// is mounted, paths relative to `base`. Other .pak files (a stray MultiverseRevival.old.pak) are never mounted. Returns
+// how many mounted. mountSelf() calls it on each platform; a new platform branch only needs this call.
+int mountAddons(const std::filesystem::path& dir, const std::filesystem::path& base);
+const std::vector<std::string>& addonNames();  // known add-ons, e.g. "Wonder"
 bool mounted();
 size_t packFileCount();
 
 // The exe's folder (SDL_GetBasePath), with a trailing separator.
 std::string baseDir();
+#ifdef __WII__
+// Wii: the folder boot.dol was started from ("sd:/apps/MultiverseRevival/"), from argv[0]. Set it before the first baseDir().
+void setWiiAppDir(const char* argv0);
+const std::string& wiiAppDir();
+#endif
 // Where writable files go: the exe's folder when it can be written, else %APPDATA%\MultiverseRevival (made on demand).
 std::string userDir();
 
@@ -50,5 +68,34 @@ struct Entry {
 };
 std::vector<Entry> list(const std::filesystem::path& dir);
 std::vector<Entry> listRecursive(const std::filesystem::path& dir);  // files only, every depth
+
+// Writes a writable file (config, levels, saves) safely: the bytes go to "<path>.tmp", are flushed to the disk, then the
+// tmp file is renamed over `path`. A kill or power loss mid-write leaves the old file whole, never an empty one (Beta 5).
+// `path` is UTF-8. False (and no .tmp left behind) on any failure.
+bool writeFileAtomic(const std::filesystem::path& path, const void* data, size_t size);
+inline bool writeFileAtomic(const std::filesystem::path& path, const std::string& text) {
+    return writeFileAtomic(path, text.data(), text.size());
+}
+
+// Save safety (1.0 polish, ours): every save of the profile / config, adventure saves, stage records and levels.
+// writeFileSafe keeps the previous copy as the backup (default "<path>.bak") when it still passes `valid` (a damaged
+// file never replaces a good backup), then writes `path` with writeFileAtomic; a NEW file drops any backup left by an
+// older file of the same name. refreshBackup false: the main file only (frequent auto-saves, the backup stays).
+// readFileSafe reads `path`, and when it EXISTS but is unreadable or fails `valid`, the backup (a missing file is not
+// damaged: false); `usedBackup` says which. `valid` empty = "not empty".
+using FileCheck = std::function<bool(std::string_view)>;
+std::filesystem::path backupPathOf(const std::filesystem::path& path);  // "<path>.bak"
+bool writeFileSafe(const std::filesystem::path& path, const void* data, size_t size, const FileCheck& valid = {},
+                   const std::filesystem::path& backup = {}, bool refreshBackup = true);
+inline bool writeFileSafe(const std::filesystem::path& path, const std::string& text, const FileCheck& valid = {},
+                          const std::filesystem::path& backup = {}, bool refreshBackup = true) {
+    return writeFileSafe(path, text.data(), text.size(), valid, backup, refreshBackup);
+}
+bool readFileSafe(const std::filesystem::path& path, std::string& out, const FileCheck& valid = {}, bool* usedBackup = nullptr,
+                  const std::filesystem::path& backup = {});
+// Files that were opened from their backup (readFileSafe, loadLevel): noted here (thread-safe), shown once by the game
+// as "Recovered <name> from its backup (the last save was damaged)". takeRecovered empties the list.
+void noteRecovered(const std::filesystem::path& path);
+std::vector<std::string> takeRecovered();
 
 }  // namespace mvr::vfs

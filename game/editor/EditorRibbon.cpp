@@ -10,7 +10,9 @@
 #include <cmath>
 #include <map>
 #include "engine/audio/Audio.h"
+#include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
+#include "engine/ui/Lang.h"
 #include "game/editor/Editor.h"
 #include "game/player/Costume.h"
 
@@ -44,9 +46,12 @@ std::string categoryOf(const std::string& key, bool stage) {
     if (stage) {
         if (key == "Title" || key == "Creator") return "MetaInfo";
         if (key.rfind("AutoScroll", 0) == 0 || key == "CanGoBack") return "Scroll";
-        if (key == "GameTheme" || key == "Theme" || key == "MVRMusic" || key == "RestartBGMMethod") return "Theme";
+        if (key == "GameTheme" || key == "Theme" || key == "BackgroundTheme" || key == "MVRMusic" || key == "RestartBGMMethod" ||
+            key == "MVRThemeDecorations")
+            return "Theme";
         if (key == "Environment" || key == "Gravity" || key.rfind("LiquidLayer", 0) == 0) return "Environment";
-        if (key == "HideHUD" || key == "InitialLifeCount" || key == "MaxHP") return "Advanced setting";
+        if (key == "HideHUD" || key == "InitialLifeCount" || key == "MaxHP" || key == "PlayableCharacters") return "Advanced setting";
+        if (key.rfind("MVRCC", 0) == 0) return "Clear condition";  // MM2-style goals (EditorClearCondition.cpp)
         return "Stage";
     }
     if (key.rfind("MVR", 0) == 0) return "Revival";
@@ -57,9 +62,10 @@ std::string categoryOf(const std::string& key, bool stage) {
 const char* tipFor(const std::string& key) {
     static const std::map<std::string, const char*> kTips = {
         {"Title", "The stage's name, shown on the stage intro and in level lists."},
-        {"Creator", "Who made the stage."},
+        {"Creator", "Your profile name: filled in every time you save (change it in your profile)."},
         {"GameTheme", "The game style: graphics, sounds and physics (SMB, SMW, NSMB...)."},
         {"Theme", "The theme inside the style: overworld, underground, castle..."},
+        {"MVRThemeDecorations", "The theme's bushes, fences and flowers on the ground. Off: none. The eraser hides a single one."},
         {"MaxPage", "Stage width in pages (16 tiles each)."},
         {"MaxVerticalPage", "Stage height in pages."},
         {"Time", "Seconds on the clock. -1: no time limit."},
@@ -70,9 +76,11 @@ const char* tipFor(const std::string& key) {
         {"LiquidLayer", "Water, poison or lava filling the stage from the bottom."},
         {"LiquidLayerHeight", "How many tiles high the liquid reaches."},
         {"Environment", "Lighting and weather: dark cave, thunderstorm..."},
+        {"BackgroundTheme", "The background decorations (hills, clouds, fences...) apart from the tile theme. Theme's own = the theme's set."},
         {"NextStageName", "The stage that follows when this one is cleared."},
         {"CanGoBack", "Off: the camera never scrolls back left (like SMB)."},
         {"HideHUD", "Hide the score, coins and time."},
+        {"PlayableCharacters", "Who may play this stage, e.g. Luigi or Mario,Toad. Empty = anyone."},
         {"InitialLifeCount", "Lives at the start. -1: infinite."},
         {"RestartBGMMethod", "What the music does after Mario dies."},
         {"MaxHP", "Hit points (0: the classic power-up system)."},
@@ -93,6 +101,13 @@ const char* tipFor(const std::string& key) {
         {"BGM", "The music that plays inside this area."},
         {"MVRFrozen", "Starts frozen in an ice block (Revival)."},
     };
+    if (key == "MVRCCAdd") return "A goal to meet before the flag clears the level (up to 3, all must be met). Mario Maker 2 style.";
+    if (key.rfind("MVRCC", 0) == 0 && key.size() > 6) {
+        const std::string part = key.substr(6);
+        if (part == "Type") return "What the player must do. None removes this condition.";
+        if (part == "Target") return "How many (or the seconds left on the clock). A warning shows when the level holds fewer.";
+        if (part == "Object") return "Which enemy / power-up form / helmet / vehicle it must be.";
+    }
     auto it = kTips.find(key);
     return it == kTips.end() ? "" : it->second;
 }
@@ -102,31 +117,36 @@ const char* tipFor(const std::string& key) {
 
 std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
     std::vector<RibbonGroup> out;
-    auto big = [](std::string id, std::string label) { return RibbonItem{std::move(id), std::move(label), 0}; };
-    auto small = [](std::string id, std::string label) { return RibbonItem{std::move(id), std::move(label), 1}; };
+    // Labels in the UI language (engine/ui/Lang.h; English when untranslated). Ids stay English.
+    auto big = [](std::string id, const std::string& label) { return RibbonItem{std::move(id), lang::tr(label), 0}; };
+    auto small = [](std::string id, const std::string& label) { return RibbonItem{std::move(id), lang::tr(label), 1}; };
     if (tab == 0) {  // Home (original groups and buttons; View is ours)
         out.push_back({"File", {big("new", "New"), big("open", "Open"), big("save", "Save"), small("saveas", "Save as..."),
                                 small("import", "Import..."), small("export", "Export...")}});
-        out.push_back({"Edit", {big("undo", "Undo"), big("redo", "Redo"), small("manage", "Manage PixelArt"),
-                                small("manage#2", "Manage CustomEnemy Template"), small("theme", "Manage GameThemes")}});
+        out.push_back({"Edit", {big("undo", "Undo"), big("redo", "Redo"), small("manage", "Pixel art"),
+                                small("manage#2", "Enemy templates"), small("customblocks", "Custom blocks")}});
         out.push_back({"Play test", {big("test", "Start test"), small("fromcursor", "From cursor"),
                                      small("teststart", "From StartPoint"), small("ingame", "In game")}});
         out.push_back({"Options", {small("inputs", "Show inputs"), small("trail", "Show trail"), small("boundary", "Show boundary"),
                                    big("settings", "Stage settings")}});
-        out.push_back({"Stage size", {small("pagew+", "Wider"), small("pagew-", "Narrower"), small("pageh+", "Taller"),
-                                      small("pageh-", "Shorter")}});
-        out.push_back({"View", {small("zoomin", "Zoom in"), small("zoomout", "Zoom out"), small("zoom100", "Zoom 100%"),
-                                small("grid", "Grid"), small("objects", "Object list"), small("keys", "Shortcuts")}});
-        out.push_back({"UI size", {small("uismall", "Small"), small("uimed", "Medium"), small("uilarge", "Large")}});
-        out.push_back({"Etc", {big("about", "About")}});
-    } else if (tab == 1) {  // General
-        out.push_back({"Tools", {big("select", "Selection Tool"), big("erase", "Eraser"), small("draw", "Draw"),
+    } else if (tab == 1) {  // General (Stage size moved here and View / UI size / About to the View tab so Home fits:
+                            // Anthony, "I can't see past stage size")
+        out.push_back({"Tools", {big("select", "Select"), big("erase", "Eraser"), small("draw", "Draw"),
                                  small("fill", "Fill"), small("pick", "Eyedropper"), small("pan", "Hand"),
-                                 small("playbot", "Test start point")}});
+                                 small("playbot", "Test start")}});
         out.push_back({"Lock from selection", {small("locktiles", "Lock Tiles"), small("lockitems", "Lock Items"), small("lockobj", "Lock Objects")}});
         out.push_back({"Hide from screen", {small("hidetiles", "Hide Tiles"), small("hideitems", "Hide Items"), small("hideobj", "Hide Objects")}});
-        out.push_back({"Stage", {big("stage0", "Main Stage"), small("stage1", "Sub1"), small("stage2", "Sub2"), small("stage3", "Sub3"),
+        out.push_back({"Stage", {big("stage0", "Main"), small("stage1", "Sub1"), small("stage2", "Sub2"), small("stage3", "Sub3"),
                                  small("stage4", "Sub4")}});
+        out.push_back({"Stage size", {small("pagew+", "Wider"), small("pagew-", "Narrower"), small("pageh+", "Taller"),
+                                      small("pageh-", "Shorter")}});
+    } else if (tab == 2) {  // View (ours, modern layout; the classic layout's tab 2 is its Themes strip)
+        // Game themes lives here (it was Home > Edit): Custom blocks took its place so Home fits at 1280x720 (ship 61).
+        out.push_back({"View", {small("zoomin", "Zoom in"), small("zoomout", "Zoom out"), small("zoom100", "Zoom 100%"),
+                                small("grid", "Grid"), small("objects", "Object list"), small("keys", "Shortcuts"),
+                                small("theme", "Game themes")}});
+        out.push_back({"UI size", {small("uismall", "Small"), small("uimed", "Medium"), small("uilarge", "Large")}});
+        out.push_back({"Etc", {big("about", "About")}});
     } else if (tab >= 3) {  // a palette tab: its panels, the style's sprites
         const auto& tabs = paletteTabs();
         const PaletteTab& t = tabs[static_cast<size_t>(std::min<int>(tab - 3, static_cast<int>(tabs.size()) - 1))];
@@ -182,8 +202,7 @@ std::vector<Editor::DockHit> Editor::ribbonHits() const {
     std::vector<std::pair<int, std::string>> names;
     int textTotal = 0;
     for (int t = 0; t < static_cast<int>(tabs.size()) + 3; ++t) {
-        if (t == 2) continue;  // Themes: the style / theme picker (status bar, Home > Manage GameThemes)
-        names.push_back({t, t == 0 ? "Home" : t == 1 ? "General" : tabs[static_cast<size_t>(t - 3)].name});
+        names.push_back({t, t == 0 ? "Home" : t == 1 ? "General" : t == 2 ? "View" : tabs[static_cast<size_t>(t - 3)].name});
         textTotal += static_cast<int>(std::ceil(kit::textW(names.back().second, kTxt)));
     }
     const int room = uiW() - sw - 16;
@@ -198,7 +217,7 @@ std::vector<Editor::DockHit> Editor::ribbonHits() const {
     const int top = kTitleH + kTabsH, y0 = top + 2;
     x = 4 - stripScroll_;
     int cell = 0;
-    for (const RibbonGroup& g : ribbonGroups(std::max(0, tab_ == 2 ? 3 : tab_))) {
+    for (const RibbonGroup& g : ribbonGroups(std::max(0, tab_))) {
         const int gx = x;
         int col = 0, row = 0, colW = 0;
         auto flushCol = [&] { if (row > 0) { x += colW + 3; row = 0; colW = 0; } };
@@ -256,6 +275,7 @@ kit::Icon ribbonIcon(const std::string& id) {
         {"new", kit::Icon::FileNew},        {"open", kit::Icon::Folder},       {"import", kit::Icon::Import},
         {"save", kit::Icon::Save},          {"saveas", kit::Icon::SaveAs},     {"export", kit::Icon::Export},
         {"undo", kit::Icon::Undo},          {"redo", kit::Icon::Redo},         {"manage", kit::Icon::Squares},
+        {"customblocks", kit::Icon::Grid},
         {"theme", kit::Icon::Palette},      {"test", kit::Icon::Play},         {"fromcursor", kit::Icon::Crosshair},
         {"teststart", kit::Icon::Flag},     {"ingame", kit::Icon::Pad},        {"inputs", kit::Icon::Keyboard},
         {"trail", kit::Icon::PathLine},     {"boundary", kit::Icon::Bounds},   {"settings", kit::Icon::Gear},
@@ -355,7 +375,7 @@ void Editor::drawRibbonBar() {
     kit::fill(r_, {0, static_cast<float>(top), static_cast<float>(uiW()), static_cast<float>(kBodyH)}, K().panelAlt);
     kit::fill(r_, {0, static_cast<float>(top + kBodyH) - 0.5f, static_cast<float>(uiW()), 0.5f}, K().border);
     const auto hits = ribbonHits();
-    const int curTab = tab_ == 2 ? 3 : tab_;
+    const int curTab = tab_;
     // the accent underline glides under the open tab
     for (const DockHit& h : hits)
         if (h.cmd == "rtab:" + std::to_string(curTab)) {
@@ -371,7 +391,7 @@ void Editor::drawRibbonBar() {
         const std::string& c = h.cmd;
         if (c.rfind("rtab:", 0) == 0) {
             const int t = std::stoi(c.substr(5));
-            const std::string name = t == 0 ? "Home" : t == 1 ? "General" : paletteTabs()[static_cast<size_t>(t - 3)].name;
+            const std::string name = t == 0 ? "Home" : t == 1 ? "General" : t == 2 ? "View" : paletteTabs()[static_cast<size_t>(t - 3)].name;
             const bool on = t == curTab;
             if (hover && !on) kit::roundFill(r_, F(h.rc).inset(1, 1), kit::rSmall, K().hover);
             kit::textMid(r_, name, h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h - 1.0f, kTxt, on ? K().textBright : K().textDim, kit::Align::Center,
@@ -394,7 +414,7 @@ void Editor::drawRibbonBar() {
             if (on) kit::roundFrame(r_, r, kit::rSmall, 0.5f, kit::withAlpha(K().accent, 0.8f));
             if (pressed) r = r.moved(0, 0.5f);
             std::string label;
-            for (int t = 0; t < 2 && label.empty(); ++t)
+            for (int t = 0; t < 3 && label.empty(); ++t)  // Home, General, View
                 for (const RibbonGroup& g : ribbonGroups(t))
                     for (const RibbonItem& it : g.items)
                         if (it.id == id) label = it.label;
@@ -600,6 +620,19 @@ void Editor::drawPropertyGrid(UiRect rc) {
                 kit::icon(r_, kit::Icon::Char, b.x + 8.0f, b.y + b.h / 2.0f, 7, K().accentText);
                 kit::textMid(r_, "Choose costume...  [C]", b.x + 15.0f, b.y, b.h, kSmall, K().accentText, kit::Align::Left, kit::Weight::Bold);
                 kit::text(r_, "A costume, or Random", rc.x + 6.0f, rc.y + 36.0f, kTiny, K().textDim);
+            } else if (const json* entry = itemEntry(selItemCell_); entry && freeItemCell(selItemCell_)) {
+                // A free item (in an empty cell): Movement, Moves (as the original) / Stays still (ours, "MVRStill")
+                const bool still = entry->value("MVRStill", false);
+                kit::text(r_, "Movement", rc.x + 6.0f, rc.y + 20.0f, kSmall, K().textDim);
+                for (int k = 0; k < 2; ++k) {
+                    const UiRect b = itemMoveRect(rc, k);
+                    const bool on = (k == 1) == still, h = b.contains(mouseX_, mouseY_);
+                    kit::roundFill(r_, F(b), kit::rSmall, on ? K().accent : h ? K().hover : K().button);
+                    kit::textMid(r_, k == 0 ? "Moves" : "Stays still", b.x + b.w / 2.0f, static_cast<float>(b.y), static_cast<float>(b.h), kSmall,
+                                 on ? K().accentText : K().text, kit::Align::Center, kit::Weight::Bold);
+                }
+                kit::text(r_, still ? "Sits where it is until collected." : "Walks and falls, like the original.", rc.x + 6.0f, rc.y + 46.0f,
+                          kTiny, K().textDim);
             } else {
                 kit::text(r_, "Items have no settings. Right-click for more.", rc.x + 6.0f, rc.y + 20.0f, kTiny, K().textDim);
             }
@@ -685,7 +718,8 @@ void Editor::drawPropertyGrid(UiRect rc) {
                 const json raw = data.contains(f.key) ? data[f.key] : json();
                 if (raw.is_number()) shown = std::to_string(raw.get<int>()) + " (" + v + ")";
             }
-            kit::textMid(r_, kit::fit(shown, kSmall, vw - (list ? 8 : 0)), vx, row.rc.y, row.rc.h, kSmall, v.empty() ? K().textDim : K().text);
+            kit::textMid(r_, kit::fit(shown, kSmall, vw - (list ? 8 : 0)), vx, row.rc.y, row.rc.h, kSmall,
+                         v.empty() || f.key == "Creator" ? K().textDim : K().text);  // Creator: read-only (greyed)
             if (list) kit::triangle(r_, vx + vw - 5, row.rc.y + 4.5f, vx + vw - 1, row.rc.y + 4.5f, vx + vw - 3, row.rc.y + 6.8f, hover ? K().accent : K().icon);
         }
     }
@@ -700,7 +734,7 @@ void Editor::drawPropertyGrid(UiRect rc) {
         const std::string tip = tipFor(f.key);
         const bool picker = !obj && (f.key == "GameTheme" || f.key == "Theme");
         kit::text(r_, kit::fit(picker ? std::string("Click: the style / theme picker with previews. Right-click: a list.")
-                               : tip.empty() ? std::string("Click the value to change it; arrows step, Enter edits.") : tip, kTiny, fr.w - 10.0f),
+                               : tip.empty() ? Prompt::pick("Click the value to change it; arrows step, Enter edits.", "Point at the value: {OK} changes it, the D-Pad steps it.") : tip, kTiny, fr.w - 10.0f),
                   fr.x + 5.0f, fr.y + 11.0f, kTiny, K().textDim);
     } else {
         kit::text(r_, obj ? "Pick a property" : "Click an object to see its properties", fr.x + 5.0f, fr.y + 6.0f, kTiny, K().textDim);
@@ -729,9 +763,36 @@ void Editor::drawPropDrop() {
             if (on) kit::icon(r_, kit::Icon::Check, row.x + 5.0f, row.y + row.h / 2.0f, 5, K().accent);
             const std::string label = f.kind == Field::Enum ? std::to_string(f.values.empty() ? i : f.values[static_cast<size_t>(i)]) + " (" + f.options[static_cast<size_t>(i)] + ")"
                                                             : f.options[static_cast<size_t>(i)];
-            kit::textMid(r_, label, row.x + 11.0f, row.y, row.h, kSmall, on ? K().textBright : K().text);
+            float tx = row.x + 11.0f;
+            if (f.key == "MVRCharacter") {  // each character's head beside its name
+                const std::string name = label.substr(0, label.find(' '));
+                if (SDL_Texture* head = characterHead(name)) {
+                    const SDL_FRect dst{tx, row.y + 0.5f, row.h - 1.0f, row.h - 1.0f};
+                    SDL_RenderCopyF(r_, head, nullptr, &dst);
+                }
+                tx += row.h + 2.0f;
+            }
+            kit::textMid(r_, label, tx, row.y, row.h, kSmall, on ? K().textBright : K().text);
         }
     }
+}
+
+// A cell's Item-list entry (nullptr when the cell holds none), whether that cell is empty (a free item), and the
+// Movement row's two buttons.
+json* Editor::itemEntry(int cell) {
+    auto it = viewer_.levelData().find("Item");
+    if (it == viewer_.levelData().end() || !it->is_array()) return nullptr;
+    for (json& o : *it)
+        if (o.is_object() && o.value("Index", -1) == cell) return &o;
+    return nullptr;
+}
+bool Editor::freeItemCell(int cell) const {
+    const int w = std::max(1, viewer_.level().widthTiles);
+    return viewer_.level().tileAt(cell % w, cell / w) == 0;
+}
+UiRect Editor::itemMoveRect(UiRect rc, int k) {
+    const int bw = (rc.w - 14) / 2;
+    return {rc.x + 6 + k * (bw + 2), rc.y + 30, bw, 13};
 }
 
 bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
@@ -742,6 +803,19 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
             if (UiRect{rc.x + 6, rc.y + 18, rc.w - 12, 14}.contains(e.button.x, e.button.y) &&
                 costume::isCostumeItem(viewer_.itemAt(selItemCell_ % w, selItemCell_ / w)))
                 openCostumePicker(selItemCell_);
+            else if (json* entry = itemEntry(selItemCell_); entry && freeItemCell(selItemCell_))
+                for (int k = 0; k < 2; ++k)
+                    if (itemMoveRect(rc, k).contains(e.button.x, e.button.y) && entry->value("MVRStill", false) != (k == 1)) {
+                        undoWhat_ = "Item movement";
+                        pushUndo();
+                        if (json* again = itemEntry(selItemCell_)) {  // (pushUndo may copy the level: look it up again)
+                            if (k == 1) (*again)["MVRStill"] = true;
+                            else again->erase("MVRStill");  // the default writes nothing (the original's file stays as it was)
+                        }
+                        markDirty();
+                        viewer_.objectsChanged();
+                        playSE("DesignToggleProperty");
+                    }
             return true;
         }
         if (viewer_.itemAt(selItemCell_ % std::max(1, viewer_.level().widthTiles), selItemCell_ / std::max(1, viewer_.level().widthTiles)))
@@ -812,8 +886,15 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
                     return true;
                 }
                 apply(f, [&](json& d) {
-                    if (f.kind == Field::Enum) d[f.key] = f.values.empty() ? i : f.values[static_cast<size_t>(i)];
-                    else d[f.key] = f.options[static_cast<size_t>(i)];
+                    // The clear condition rows keep their list (virtual keys, EditorClearCondition.cpp).
+                    if (clearCondSet(f.key, d, f.values.empty() ? i : f.values[static_cast<size_t>(i)])) return;
+                    if (f.kind == Field::Enum) {  // the stored number (the label used to overwrite it: every enum list)
+                        d[f.key] = f.values.empty() ? i : f.values[static_cast<size_t>(i)];
+                        if (f.key == "Layer" && d[f.key] == 0) d.erase("Layer");                        // Default is not stored
+                        if (f.key == "BackgroundTheme" && d[f.key].get<int>() < 0) d.erase("BackgroundTheme");  // "Theme's own" is the key absent
+                    } else {
+                        d[f.key] = f.options[static_cast<size_t>(i)];  // Choice / Text suggestions: the text itself
+                    }
                 });
             }
             return true;
@@ -884,7 +965,8 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
                     json& d = o && !stage ? *o : viewer_.levelData();
                     undoWhat_ = "Change " + key;
                     pushUndo();
-                    if (isFloat) d[key] = std::clamp(v, lo, hi);
+                    if (clearCondSet(key, d, static_cast<int>(std::clamp(v, lo, hi)))) {}  // a clear condition's number
+                    else if (isFloat) d[key] = std::clamp(v, lo, hi);
                     else d[key] = static_cast<int>(std::clamp(v, lo, hi));
                     changed(key);
                 });

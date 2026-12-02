@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-30 21:44",
+ "updated": "2026-12-02 01:52",
  "sessions": [
   {
    "title": "Coordinator #3: reviews, merges, ships",
@@ -267,7 +267,7 @@
    "id": "beta5",
    "name": "Beta 5",
    "status": "current",
-   "tagline": "Tonight's batch, then platform quality on 3DS, Wii U and Android",
+   "tagline": "The final major beta before 1.0: platforms, controllers, design pass, gameplay and content",
    "groups": [
     {
      "title": "Shipped (merged)",
@@ -299,7 +299,7 @@
      ]
     },
     {
-     "title": "Batch: built, shipping to Anthony's PC copy",
+     "title": "Batch: shipped to the play copy (ship 36, 22:41)",
      "items": [
       {
        "text": "Contact fixes: Star kills, stomp / Goomba death, Bowser immune, music resume",
@@ -311,54 +311,353 @@
       },
       {
        "text": "Stomp-ceiling fix",
-       "state": "progress"
+       "state": "done"
       },
       {
        "text": "HUD step 2",
-       "state": "progress"
+       "state": "done"
       },
       {
        "text": "Pause menu + Open in Editor",
-       "state": "progress"
+       "state": "done"
       },
       {
        "text": "Title icons: Help, Messages, Friends, Mail, Gallery, Shop, jukebox scroll",
-       "state": "progress"
+       "state": "done"
       },
       {
        "text": "Ability cards",
-       "state": "progress"
+       "state": "done"
       },
       {
        "text": "Editor free items / coins + Home tab",
-       "state": "progress"
+       "state": "done"
       },
       {
        "text": "Signs that don't flip",
-       "state": "progress"
+       "state": "done"
       },
       {
        "text": "Pumpkin helmet",
-       "state": "todo"
+       "state": "done"
       },
       {
        "text": "Costume width",
-       "state": "progress"
+       "state": "done"
       },
       {
        "text": "Theme speed-up",
-       "state": "progress"
+       "state": "done"
       },
       {
        "text": "Enemy anti-shimmer",
-       "state": "progress"
+       "state": "done"
       },
       {
        "text": "Fall camera",
-       "state": "progress"
+       "state": "done"
       },
       {
        "text": "Determinism + level bot",
+       "state": "done"
+      },
+      {
+       "text": "My Levels + online-hang fix",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Batch 2: shipped to the play copy (ship 37, 12:00)",
+     "items": [
+      {
+       "text": "Controller parity on every screen + shared on-screen keyboard",
+       "state": "done"
+      },
+      {
+       "text": "Sharp thumbnails",
+       "state": "done"
+      },
+      {
+       "text": "Ability-card click-in animation",
+       "state": "done"
+      },
+      {
+       "text": "Palette regroup (distinct objects get their own tiles)",
+       "state": "done"
+      },
+      {
+       "text": "Tuner icon",
+       "state": "done"
+      },
+      {
+       "text": "Readme default keys for new configs",
+       "state": "done"
+      },
+      {
+       "text": "Beta 5 preview footer + AntonRetro credits, controller follow-ups, play-test keys (ship 38, 12:21)",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Batch 3: shipped to the play copy (ships 39-40, 13:29 / 13:42)",
+     "items": [
+      {
+       "text": "Controller prompts per device; painter, templates and music picker by pad",
+       "state": "done"
+      },
+      {
+       "text": "Wonder Grassland test style",
+       "state": "done"
+      },
+      {
+       "text": "Screenshots gallery",
+       "state": "done"
+      },
+      {
+       "text": "Editor themes + creator fixes",
+       "state": "done"
+      },
+      {
+       "text": "Android adaptive APK + Wii U single .pak work; Wii / Wii U .pak endian fix",
+       "state": "done"
+      },
+      {
+       "text": "Adventure / Levels hub restyle + Android saves (ship 41) (shipped before ship 42)",
+       "state": "done"
+      },
+      {
+       "text": "Ship 42 (batch 7): Stats entry (title player card + Profile), Shop back to Profile, My Levels \"Import from an older version\", Wii U build fix",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Batch 4: ships 43-44 shipped",
+     "items": [
+      {
+       "text": "Stats polish",
+       "state": "done"
+      },
+      {
+       "text": "Name filter, random names / titles, dice re-roll",
+       "state": "done"
+      },
+      {
+       "text": "Preset messages + stamps (no free text in messages / mail / comments); player names and online level titles typed but auto-moderated (name filter fixed, Messages composer shipped)",
+       "state": "done"
+      },
+      {
+       "text": "Wonder style: more objects, goal pole, test levels",
+       "state": "done"
+      },
+      {
+       "text": "Ship 44: controller parity walks 6-7 (all 7 walks pass), Give up 1 life kills in hearts styles, Text object \"\n\" fix, Levels footer fix",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Batch 5: ships 45-47 shipped",
+     "items": [
+      {
+       "text": "Ship 45: design pass (shared Back, area colours, ?-block hop, UI theme option, coin-only title sounds)",
+       "state": "done"
+      },
+      {
+       "text": "Ship 46: Stats list (groups + big preview)",
+       "state": "done"
+      },
+      {
+       "text": "Ship 47: name filter fixed, Messages composer (preset phrases / stamps), smaller APK",
+       "state": "done"
+      },
+      {
+       "text": "Ship 47: Wonder as its own add-on pak, Wonder Luigi / Toad / Peach + goal + sounds + layered background",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Batch 6: ships 48-50 shipped",
+     "items": [
+      {
+       "text": "Ship 48: 3DS pad step, Wonder background FX",
+       "state": "done"
+      },
+      {
+       "text": "Ship 49: Profile hub (tabs Profile / Stats / Items, shared Back)",
+       "state": "done"
+      },
+      {
+       "text": "Ship 49: community level check tool (all 128 levels load)",
+       "state": "done"
+      },
+      {
+       "text": "Ship 50: Wii port code",
+       "state": "done"
+      },
+      {
+       "text": "Ship 50: real art for the stand-ins (Crate, Rugby Ball, wings, NSMBU Solid), semi-solid overlap order",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Batch 7: ships 51-52 shipped",
+     "items": [
+      {
+       "text": "Ship 51: original power-up transform (world freeze + size flicker), Wonder topiary",
+       "state": "done"
+      },
+      {
+       "text": "Ship 52: F56 Stage Clear card (records, NEW BEST)",
+       "state": "done"
+      },
+      {
+       "text": "Ship 52: Back follows the stage's origin; Pause > Screenshot",
+       "state": "done"
+      },
+      {
+       "text": "Ship 52: upload fix, Create goes to My Levels, Import; Discord server tab",
+       "state": "done"
+      },
+      {
+       "text": "Ship 52: frozen enemies solid; Wonder relight",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Batch 8: ships 53-55 shipped",
+     "items": [
+      {
+       "text": "D14 dialogue box in the kit",
+       "state": "done"
+      },
+      {
+       "text": "D4 stage intro (level window, character pick, infinite lives, cartridges)",
+       "state": "done"
+      },
+      {
+       "text": "Water works in every style; MainStage pipes / doors",
+       "state": "done"
+      },
+      {
+       "text": "HD UI art for HD styles",
+       "state": "done"
+      },
+      {
+       "text": "Music Blocks via the SoundFont",
+       "state": "done"
+      },
+      {
+       "text": "Editor: Save changes? prompt, Creator = profile name, Flip V / H",
+       "state": "done"
+      },
+      {
+       "text": "Pipes / waterfalls behind terrain; pumpkin helmet",
+       "state": "done"
+      },
+      {
+       "text": "Spawn-in-ground fix + coin spin",
+       "state": "done"
+      },
+      {
+       "text": "Server creator filter; Discord tab follow-ups",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Batch 9: ship 62 installed (2 tests still red: crate size, carrying a lit Bob-omb; fixes in ship 63 / 64)",
+     "items": [
+      {
+       "text": "Carry; all 7 ability-card moves (P-meter flight, spin jump / spin stomp, air spin, ground pound, item box)",
+       "state": "done"
+      },
+      {
+       "text": "Bowser Jr. / Boom Boom; lifts 11-14; POW / P-Switch; sky stages",
+       "state": "done"
+      },
+      {
+       "text": "5-character roster: Mario, Luigi, Blue Toad, Yellow Toad, Peach where the style has art",
+       "state": "done"
+      },
+      {
+       "text": "Intro fixes; translation groundwork",
+       "state": "done"
+      },
+      {
+       "text": "Level true / false keys now read (lit Bob-ombs, winged Boom Booms, angry Wigglers, Bowser Jr. keys)",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Batch 10: ship 64 installed (holds ship 63; 2 stale Yoshi test checks still red)",
+     "items": [
+      {
+       "text": "Yoshi with per-style art; Bob-ombs stand on floors; crates 48x48",
+       "state": "done"
+      },
+      {
+       "text": "BackgroundTheme + PlayableCharacters (Demo keys)",
+       "state": "done"
+      },
+      {
+       "text": "Realtime timer, screen shake, Press to talk dialogue, game-over menu",
+       "state": "done"
+      },
+      {
+       "text": "Language first in Options + Welcome card; world languages (ja / zh-Hans / zh-Hant / ko / ar)",
+       "state": "done"
+      },
+      {
+       "text": "Costume ids 1000+; guest credits",
+       "state": "done"
+      },
+      {
+       "text": "Sharp pixel scaling, ability-card line fix, SMB3 camera",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Ship 65: building",
+     "items": [
+      {
+       "text": "Ship 65 (contents to follow)",
+       "state": "progress"
+      }
+     ]
+    },
+    {
+     "title": "In progress",
+     "items": [
+      {
+       "text": "Demo 2.1 cartridge ability cards everywhere",
+       "state": "progress"
+      },
+      {
+       "text": "Open a level file (drag / double-click / Add)",
+       "state": "progress"
+      },
+      {
+       "text": "Pad-walk fixes",
+       "state": "progress"
+      },
+      {
+       "text": "Add-on pak allow-list",
+       "state": "progress"
+      },
+      {
+       "text": "3DS CIA / pak",
+       "state": "progress"
+      },
+      {
+       "text": "Wii release zip",
        "state": "progress"
       }
      ]
@@ -368,7 +667,7 @@
      "items": [
       {
        "text": "3DS really good: two-screen layout, buttons + touch, real-hardware speed, .pak + .cia + .3dsx",
-       "state": "todo"
+       "state": "progress"
       },
       {
        "text": "Wii U really good: TV + GamePad, touch, Pro Controller",
@@ -379,34 +678,17 @@
        "state": "todo"
       },
       {
-       "text": "Controller parity on every screen, with matching button prompts",
-       "state": "todo"
+       "text": "Controller parity on every screen, with matching button prompts (done on PC; verified by a scripted pad-only walk)",
+       "state": "done"
       },
       {
        "text": "New port: Nintendo Wii: IR pointer for menus and the editor, sideways Wii Remote for play, Nunchuk / Classic Controller, a single .pak like the 3DS (the largest item)",
-       "state": "todo"
+       "state": "progress"
       }
      ]
     },
     {
-     "title": "Release",
-     "items": [
-      {
-       "text": "Release builds for all platforms (staged locally; Anthony gives the final go to publish)",
-       "state": "todo"
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": "beta6",
-   "name": "Beta 6: gameplay + menus",
-   "status": "next",
-   "tagline": "Moved from Beta 5 and 1.0",
-   "groups": [
-    {
-     "title": "",
+     "title": "Gameplay, menus and content (folded in from Beta 6 / 7)",
      "items": [
       {
        "text": "Crouch-walk fix",
@@ -414,10 +696,6 @@
       },
       {
        "text": "Jump feel (buffer / coyote time)",
-       "state": "todo"
-      },
-      {
-       "text": "Palette regroup (distinct objects get their own tiles)",
        "state": "todo"
       },
       {
@@ -429,19 +707,60 @@
        "state": "todo"
       },
       {
-       "text": "D13 menus",
-       "state": "todo"
+       "text": "Design pass (D13 menus)",
+       "state": "done"
       },
       {
        "text": "Spin jump / airspin (S)",
-       "state": "todo"
+       "state": "done"
       },
       {
        "text": "Item stack: A releases a stored item",
-       "state": "todo"
+       "state": "done"
       },
       {
        "text": "Options / Controls redesign",
+       "state": "todo"
+      },
+      {
+       "text": "Preset messages + stamps (no free text in messages / mail / comments); player names and online level titles typed but auto-moderated (name filter fixed, Messages composer shipped)",
+       "state": "done"
+      },
+      {
+       "text": "Shop: menu themes (Red / Green / Purple...)",
+       "state": "todo"
+      },
+      {
+       "text": "Stats list",
+       "state": "done"
+      },
+      {
+       "text": "Theme clone",
+       "state": "todo"
+      },
+      {
+       "text": "World maps from Anthony's ROMs",
+       "state": "todo"
+      },
+      {
+       "text": "Power-up movement",
+       "state": "done"
+      },
+      {
+       "text": "Home button",
+       "state": "todo"
+      },
+      {
+       "text": "Palette regroup leftovers",
+       "state": "todo"
+      }
+     ]
+    },
+    {
+     "title": "Release",
+     "items": [
+      {
+       "text": "Release builds for all platforms (staged locally; Anthony gives the final go to publish)",
        "state": "todo"
       }
      ]
@@ -487,6 +806,10 @@
      "title": "",
      "items": [
       {
+       "text": "Experimental styles: Super Mario Bros. Wonder and Super Mario 64 (own Experimental tab in the style picker; Wonder add-on pak and Grassland teaser already built)",
+       "state": "todo"
+      },
+      {
        "text": "Custom blocks 900-907",
        "state": "todo"
       },
@@ -496,10 +819,6 @@
       },
       {
        "text": "Custom Costumes: maker with clone and animation fallback",
-       "state": "todo"
-      },
-      {
-       "text": "Super Mario Bros. Wonder style",
        "state": "todo"
       },
       {
@@ -516,6 +835,18 @@
       },
       {
        "text": "Shop extras (UI and editor themes)",
+       "state": "todo"
+      },
+      {
+       "text": "Adventure Maker: make your own adventures and play other people's: pick a style's world map, place your levels on its nodes (worlds 1-8, castles, bonus), 3 save slots, share and download via the level server (same upload / remix / moderation rules)",
+       "state": "todo"
+      },
+      {
+       "text": "More Wonder themes",
+       "state": "todo"
+      },
+      {
+       "text": "PC Enhanced graphics option: real-time effects (bloom / glow, colour grading, far-layer blur) for all styles",
        "state": "todo"
       }
      ]

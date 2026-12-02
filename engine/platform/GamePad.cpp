@@ -19,17 +19,58 @@ unsigned StickDir::fromAxes(int x, int y, int deadZone) {
     return bits;
 }
 
+bool PadRepeat::isDirection(int b) {
+    return b == PadButton::DpadUp || b == PadButton::DpadDown || b == PadButton::DpadLeft || b == PadButton::DpadRight;
+}
+
+void PadRepeat::onEvent(const PadEvent& e, uint32_t nowMs) {
+    if (e.repeat || !isDirection(e.button)) return;
+    if (e.down) {
+        button_ = e.button;
+        next_ = nowMs + kDelayMs;
+        start_ = nowMs;
+    } else if (e.button == button_) {
+        button_ = -1;
+    }
+}
+
+void PadRepeat::poll(uint32_t nowMs, std::vector<PadEvent>& out) {
+    if (button_ < 0 || static_cast<int32_t>(nowMs - next_) < 0) return;
+    out.push_back({button_, true, true});
+    const uint32_t held = nowMs - start_;
+    next_ = nowMs + (held >= kFastestAfterMs ? kFastestMs : held >= kFastAfterMs ? kFastMs : kIntervalMs);
+}
+
 namespace {
 // Labels per button id, in PadButton order.
 const char* const kXbox[PadButton::Count] = {
     "A", "B", "X", "Y", "Back", "Guide", "Start", "LS", "RS", "LB", "RB",
     "D-Up", "D-Down", "D-Left", "D-Right", "Share", "P1", "P2", "P3", "P4", "Touchpad", "LT", "RT"};
 const char* const kPlayStation[PadButton::Count] = {
-    "Cross", "Circle", "Square", "Triangle", "Share", "PS", "Options", "L3", "R3", "L1", "R1",
+    "\xEE\x84\x80", "\xEE\x84\x81", "\xEE\x84\x82", "\xEE\x84\x83", "Share", "PS", "Options", "L3", "R3", "L1", "R1",  // cross circle square triangle shapes
     "D-Up", "D-Down", "D-Left", "D-Right", "Mic", "P1", "P2", "P3", "P4", "Touchpad", "L2", "R2"};
 const char* const kNintendo[PadButton::Count] = {
     "A", "B", "X", "Y", "-", "Home", "+", "LS", "RS", "L", "R",
     "D-Up", "D-Down", "D-Left", "D-Right", "Capture", "P1", "P2", "P3", "P4", "Touchpad", "ZL", "ZR"};
+// Wii (platform/wii/WiiInput.cpp says which button feeds which id). "-" = that controller has no such button.
+const char* const kWiiRemote[PadButton::Count] = {
+    "2", "1", "B", "A", "-", "Home", "+", "-", "-", "-", "-",
+    "D-Up", "D-Down", "D-Left", "D-Right", "-", "-", "-", "-", "-", "-", "-", "-"};
+const char* const kWiiNunchuk[PadButton::Count] = {
+    "A", "B", "Z", "C", "-", "Home", "+", "-", "-", "-", "-",
+    "D-Up", "D-Down", "D-Left", "D-Right", "-", "-", "-", "-", "-", "-", "-", "-"};
+const char* const kWiiClassic[PadButton::Count] = {
+    "a", "b", "x", "y", "-", "Home", "+", "-", "-", "L", "R",
+    "D-Up", "D-Down", "D-Left", "D-Right", "-", "-", "-", "-", "-", "-", "ZL", "ZR"};
+const char* const kGameCube[PadButton::Count] = {
+    "A", "B", "X", "Y", "-", "-", "Start", "-", "-", "-", "Z",
+    "D-Up", "D-Down", "D-Left", "D-Right", "-", "-", "-", "-", "-", "-", "L", "R"};
+const char* const kN3ds[PadButton::Count] = {
+    "A", "B", "X", "Y", "SELECT", "HOME", "START", "Circle Pad", "C-Stick", "L", "R",
+    "D-Up", "D-Down", "D-Left", "D-Right", "Misc", "P1", "P2", "P3", "P4", "Touch", "ZL", "ZR"};
+const char* const kWiiU[PadButton::Count] = {
+    "A", "B", "X", "Y", "-", "Home", "+", "LS", "RS", "L", "R",
+    "D-Up", "D-Down", "D-Left", "D-Right", "TV", "P1", "P2", "P3", "P4", "Touch", "ZL", "ZR"};
 // SDL's mapping names (SDL_GameControllerGetStringForButton / ForAxis), so config.json reads like gamecontrollerdb.
 const char* const kTokens[PadButton::Count] = {
     "a", "b", "x", "y", "back", "guide", "start", "leftstick", "rightstick", "leftshoulder", "rightshoulder",
@@ -42,6 +83,12 @@ const char* padButtonLabel(int button, PadStyle style) {
     switch (style) {
         case PadStyle::PlayStation: return kPlayStation[button];
         case PadStyle::Nintendo: return kNintendo[button];
+        case PadStyle::WiiRemote: return kWiiRemote[button];
+        case PadStyle::WiiNunchuk: return kWiiNunchuk[button];
+        case PadStyle::WiiClassic: return kWiiClassic[button];
+        case PadStyle::GameCube: return kGameCube[button];
+        case PadStyle::N3DS: return kN3ds[button];
+        case PadStyle::WiiU: return kWiiU[button];
         default: return kXbox[button];
     }
 }
@@ -65,7 +112,103 @@ PadStyle padStyleFromType(int type) {
     }
 }
 
+PadStyle padStyleFor(int type, const char* name) {
+#ifdef __3DS__
+    (void)type; (void)name;
+    return PadStyle::N3DS;
+#else
+    const std::string n = name ? name : "";
+    auto has = [&](const char* s) { return n.find(s) != std::string::npos; };
+    if (has("Classic")) return PadStyle::WiiClassic;  // SDL's Wii U port names (labels inferred from its button order)
+    if (has("Wii Remote") || has("Wiimote")) return has("Nunchuk") ? PadStyle::WiiNunchuk : PadStyle::WiiRemote;
+    if (has("Wii U") || has("WiiU")) return PadStyle::WiiU;
+#ifdef __WIIU__
+    if (padStyleFromType(type) == PadStyle::Generic) return PadStyle::WiiU;
+#endif
+    return padStyleFromType(type);
+#endif
+}
+
+namespace Prompt {
+static std::string pad(int b) { return padButtonLabel(b, PadPrompts::style); }
+std::string label(Act a, const char* keyboard) {
+    const bool p = PadPrompts::active;
+    switch (a) {
+#ifdef __ANDROID__
+        case Confirm: return p ? pad(PadButton::A) : "OK";  // touch / TV remote: its OK and Back buttons
+        case Back: return p ? pad(PadButton::B) : "Back";
+        case PrevTab: return p ? pad(PadButton::LeftShoulder) : "Prev";
+        case NextTab: return p ? pad(PadButton::RightShoulder) : "Next";
+#else
+        case Confirm: return p ? pad(PadButton::A) : "Enter";
+        case Back: return p ? pad(PadButton::B) : "Esc";
+        case PrevTab: return p ? pad(PadButton::LeftShoulder) : "Q";
+        case NextTab: return p ? pad(PadButton::RightShoulder) : "E";
+#endif
+        case Alt: return p ? pad(PadButton::X) : (keyboard ? keyboard : "");
+        case Alt2: return p ? pad(PadButton::Y) : (keyboard ? keyboard : "");
+        case Menu: return p ? pad(PadButton::Start) : (keyboard ? keyboard : "Enter");
+    }
+    return "";
+}
+std::string tabs() { return label(PrevTab) + " / " + label(NextTab); }
+
+std::string fmt(std::string_view t) {
+    std::string out;
+    for (size_t i = 0; i < t.size();) {
+        if (t[i] != '{') { out += t[i++]; continue; }
+        const size_t end = t.find('}', i);
+        if (end == std::string_view::npos) { out += t.substr(i); break; }
+        std::string_view tok = t.substr(i + 1, end - i - 1), kbd;
+        if (const size_t colon = tok.find(':'); colon != std::string_view::npos) { kbd = tok.substr(colon + 1); tok = tok.substr(0, colon); }
+        const std::string k(kbd);
+        auto button = [&](int b) { return PadPrompts::active ? pad(b) : k; };
+        if (tok == "OK") out += label(Confirm);
+        else if (tok == "BACK") out += label(Back);
+        else if (tok == "PREV") out += label(PrevTab);
+        else if (tok == "NEXT") out += label(NextTab);
+        else if (tok == "TABS") out += tabs();
+        else if (tok == "MOVE") out += move();
+        else if (tok == "X") out += button(PadButton::X);
+        else if (tok == "Y") out += button(PadButton::Y);
+        else if (tok == "START") out += button(PadButton::Start);
+        else if (tok == "SELECT") out += button(PadButton::Back);
+        else if (tok == "LB") out += button(PadButton::LeftShoulder);
+        else if (tok == "RB") out += button(PadButton::RightShoulder);
+        else if (tok == "LT") out += button(PadButton::LeftTrigger);
+        else if (tok == "RT") out += button(PadButton::RightTrigger);
+        else if (tok == "LS") out += button(PadButton::LeftStick);
+        else if (tok == "RS") out += button(PadButton::RightStick);
+        else out += t.substr(i, end - i + 1);  // not a token: as written
+        i = end + 1;
+    }
+    return out;
+}
+
+std::string pick(std::string_view keyboard, std::string_view padText) { return fmt(PadPrompts::active ? padText : keyboard); }
+
+std::string tip(std::string_view s) {
+    if (!PadPrompts::active) return std::string(s);
+    const size_t open = s.rfind("  [");
+    if (open == std::string_view::npos || s.empty() || s.back() != ']') return std::string(s);
+    return std::string(s.substr(0, open));
+}
+
+std::string shortcut(std::string_view keys) { return PadPrompts::active ? std::string() : std::string(keys); }
+std::string move() {
+#ifdef __3DS__
+    return "+Control Pad";
+#else
+    return PadPrompts::active ? "D-Pad" : "Arrows";
+#endif
+}
+}  // namespace Prompt
+
 void GamePad::init(const std::string& mappingFile) {
+#ifdef __WII__
+    (void)mappingFile;  // the Wii's controllers are read by platform/wii/WiiInput.cpp, not SDL's joystick driver
+    return;
+#endif
     // Nintendo pads: A is the button marked A (SDL2's default, set so it can't change under us).
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "1");
     if (SDL_WasInit(SDL_INIT_GAMECONTROLLER) == 0) SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
@@ -147,7 +290,7 @@ bool GamePad::handleEvent(const SDL_Event& e, std::vector<PadEvent>& out) {
             const uint32_t bit = 1u << e.cbutton.button;
             if (e.type == SDL_CONTROLLERBUTTONDOWN) {
                 p->buttons |= bit;
-                style_ = padStyleFromType(SDL_GameControllerGetType(p->handle));
+                style_ = padStyleFor(SDL_GameControllerGetType(p->handle), SDL_GameControllerName(p->handle));
             } else {
                 p->buttons &= ~bit;
             }
@@ -160,7 +303,7 @@ bool GamePad::handleEvent(const SDL_Event& e, std::vector<PadEvent>& out) {
             p->axes[e.caxis.axis] = e.caxis.value;
             const uint32_t before = state_;
             emitChanges(out);
-            if (state_ & ~before) style_ = padStyleFromType(SDL_GameControllerGetType(p->handle));
+            if (state_ & ~before) style_ = padStyleFor(SDL_GameControllerGetType(p->handle), SDL_GameControllerName(p->handle));
             return true;
         }
         case SDL_CONTROLLERDEVICEREMAPPED:

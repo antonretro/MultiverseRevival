@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include "engine/assets/Sprite.h"
+#include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
 #include "game/levels/WorldMap.h"
 #include "game/states/MenuScreens.h"
@@ -65,7 +66,11 @@ private:
     // coasts with the scalloped black outline, striped cliffs with foam, sand paths with brown edges, bridges and
     // ladders), shown at 2x. Remade when the area, the open paths or the reveal step change.
     void buildTerrain(SDL_Renderer* r) const;
-    void drawCanvas(SDL_Renderer* r, const UiSkin& skin) const;  // everything, in 416 x 240 units
+    void drawCanvas(SDL_Renderer* r, const UiSkin& skin) const;  // the map picture only, in 416 x 240 units
+    // The kit pieces over the picture (D13): HUD strip, the card of the level under Mario, the Save / Continue / Quit menu.
+    // (mx, my) = the picture's top-left on the output (pixels), k = its whole-number scale.
+    void drawOverlay(SDL_Renderer* r, const UiSkin& skin, int mx, int my, int k) const;
+    void drawEmpty(SDL_Renderer* r, const UiSkin& skin) const;  // no map data: a kit message
     std::vector<std::vector<std::array<int, 2>>> visibleRuns() const;
     void drawNode(SDL_Renderer* r, const UiSkin& skin, const worldmap::Node& n) const;
     std::string nodeLabel(const worldmap::Node& n) const;
@@ -100,6 +105,18 @@ private:
     int frame_ = 0;
     std::string course_;
     int clickX_ = -1, clickY_ = -1;
+    // Kit overlay state.
+    struct Hits {
+        bool valid = false;
+        kit::FRect card, btn[3];
+    };
+    mutable Hits hits_;
+    mutable kit::FocusRim rim_;
+    mutable std::string cardNode_;  // the node whose card is showing (the card slides in when it changes)
+    mutable float cardAt_ = 0;
+    float ptrX_ = -1, ptrY_ = -1;  // the pointer in kit units
+    bool menuClick_ = false, confirmClick_ = false;
+    std::string hoverSound_;  // set by pointer(), played once by update()
 };
 
 }  // namespace mvr

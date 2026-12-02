@@ -14,6 +14,16 @@ bool Options::earlyEvent(SDL_Event& e) {
     return false;
 }
 
+bool Options::pad(const PadEvent& p) {
+    if (p.down && !p.repeat && p.button == PadButton::Y) {  // the search box, typed on the on-screen keyboard
+        a.options.typeKey(SDLK_SLASH, false);
+        a.osk.open("Search options", a.options.query(), 24, mvr::OnScreenKeyboard::Kind::Text,
+                   [this](const std::string& t) { a.options.setQuery(t); });
+        return true;
+    }
+    return false;
+}
+
 bool Options::event(SDL_Event& e) {
     if (e.type == SDL_MOUSEWHEEL) {
         a.options.wheel(e.wheel.y);
@@ -39,6 +49,7 @@ void Options::update(const UiInput& in) {
         case mvr::OptionsScreen::Action::Changed:
             a.config = a.options.config;
             a.saveConfig();
+            if (a.neoarcService) a.neoarcService->setPicturesEnabled(a.config.neoarcPictures);
             a.applyWindow();
             a.audio.setVolumes(a.config.volumeBGM, a.config.volumeSE);
             break;

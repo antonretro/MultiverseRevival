@@ -1,0 +1,198 @@
+#include "engine/render/TexturePrefetch.h"
+#include <SDL.h>
+#include <algorithm>
+#include <cctype>
+#include <memory>
+#include <set>
+#include <condition_variable>
+#include <deque>
+#include <map>
+#include <mutex>
+#include <string>
+#include <thread>
+#include "engine/platform/Vfs.h"
+
+namespace mvr::prefetch {
+namespace {
+constexpr size_t kMaxBytes = 96u << 20;  // decoded pixels kept
+constexpr int kWorkers = 2;
+
+struct Entry {
+    enum State { Queued, Running, Done } state = Queued;
+    SDL_Surface* surface = nullptr;
+    size_t bytes = 0;
+    uint64_t order = 0;
+    std::filesystem::path path;  // as asked for (the key is lower-cased on Windows)
+};
+
+class Pool {
+public:
+    Pool() {
+        for (int i = 0; i < kWorkers; ++i) threads_.emplace_back([this] { work(); });
+    }
+    ~Pool() {
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            quit_ = true;
+        }
+        cv_.notify_all();
+        for (auto& t : threads_) t.join();
+        for (auto& [k, e] : map_)
+            if (e.surface) SDL_FreeSurface(e.surface);
+    }
+    static std::string keyOf(const std::filesystem::path& p) {
+        std::string k = p.lexically_normal().generic_string();
+        std::replace(k.begin(), k.end(), '\\', '/');  // MinGW's generic_string() keeps backslashes (see Vfs keyText)
+#ifdef _WIN32
+        for (char& c : k) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));  // case-insensitive file names
+#endif
+        return k;
+    }
+
+    void request(const std::vector<std::filesystem::path>& files) {
+        std::lock_guard<std::mutex> lock(m_);
+        for (const std::string& k : queue_) map_.erase(k);  // an older request's files that never started
+        queue_.clear();
+        std::set<std::string> wanted;
+        for (const auto& f : files) wanted.insert(keyOf(f));
+        for (auto it = map_.begin(); it != map_.end();)  // decoded for an older request and never taken (a card only hovered)
+            if (it->second.state == Entry::Done && !wanted.count(it->first)) {
+                if (it->second.surface) SDL_FreeSurface(it->second.surface);
+                bytes_ -= it->second.bytes;
+                it = map_.erase(it);
+            } else {
+                ++it;
+            }
+        for (const auto& f : files) {
+            const std::string k = keyOf(f);
+            if (map_.count(k)) continue;
+            map_[k].order = ++counter_;
+            map_[k].path = f;
+            queue_.push_back(k);
+            ++stats_.requested;
+        }
+        cv_.notify_all();
+    }
+
+    SDL_Surface* take(const std::filesystem::path& file) {
+        const std::string k = keyOf(file);
+        std::unique_lock<std::mutex> lock(m_);
+        auto it = map_.find(k);
+        if (it == map_.end()) return nullptr;
+        if (it->second.state == Entry::Queued) {  // not started: the caller is faster loading it itself
+            for (auto q = queue_.begin(); q != queue_.end(); ++q)
+                if (*q == k) { queue_.erase(q); break; }
+            map_.erase(it);
+            ++stats_.queuedMisses;
+            return nullptr;
+        }
+        done_.wait(lock, [&] { auto f = map_.find(k); return f == map_.end() || f->second.state == Entry::Done; });
+        it = map_.find(k);
+        if (it == map_.end()) return nullptr;
+        SDL_Surface* s = it->second.surface;
+        bytes_ -= it->second.bytes;
+        map_.erase(it);
+        if (s) ++stats_.hits;
+        return s;
+    }
+
+    Stats stats() {
+        std::lock_guard<std::mutex> lock(m_);
+        return stats_;
+    }
+
+private:
+    void work() {
+        for (;;) {
+            std::string k;
+            std::filesystem::path path;
+            {
+                std::unique_lock<std::mutex> lock(m_);
+                cv_.wait(lock, [&] { return quit_ || !queue_.empty(); });
+                if (quit_) return;
+                k = queue_.front();
+                queue_.pop_front();
+                auto it = map_.find(k);
+                if (it == map_.end()) continue;
+                it->second.state = Entry::Running;
+                path = it->second.path;
+            }
+            SDL_Surface* s = vfs::loadSurface(path);
+            {
+                std::lock_guard<std::mutex> lock(m_);
+                auto it = map_.find(k);
+                if (it == map_.end()) {
+                    if (s) SDL_FreeSurface(s);
+                } else {
+                    it->second.state = Entry::Done;
+                    it->second.surface = s;
+                    it->second.bytes = s ? static_cast<size_t>(s->pitch) * s->h : 0;
+                    bytes_ += it->second.bytes;
+                    trim();
+                }
+            }
+            done_.notify_all();
+        }
+    }
+    // Over the cap: the oldest decoded pictures nobody took go.
+    void trim() {
+        while (bytes_ > kMaxBytes) {
+            auto oldest = map_.end();
+            for (auto it = map_.begin(); it != map_.end(); ++it)
+                if (it->second.state == Entry::Done && it->second.surface && (oldest == map_.end() || it->second.order < oldest->second.order)) oldest = it;
+            if (oldest == map_.end()) return;
+            SDL_FreeSurface(oldest->second.surface);
+            bytes_ -= oldest->second.bytes;
+            map_.erase(oldest);
+        }
+    }
+
+    std::mutex m_;
+    std::condition_variable cv_, done_;
+    std::map<std::string, Entry> map_;
+    std::deque<std::string> queue_;
+    std::vector<std::thread> threads_;
+    size_t bytes_ = 0;
+    uint64_t counter_ = 0;
+    bool quit_ = false;
+    Stats stats_;
+};
+
+std::unique_ptr<Pool>& poolRef() {
+    static std::unique_ptr<Pool> p;
+    return p;
+}
+Pool& pool() {
+    auto& p = poolRef();
+    if (!p) p = std::make_unique<Pool>();
+    return *p;
+}
+}  // namespace
+
+void request(const std::vector<std::filesystem::path>& files) {
+#ifndef __3DS__
+    pool().request(files);
+#else
+    (void)files;
+#endif
+}
+SDL_Surface* take(const std::filesystem::path& file) {
+#ifndef __3DS__
+    // Nothing was ever requested: nothing to take. Do not create the pool (two worker threads) just to answer "no": every
+    // TextureCache::get() asks first, so programs that never preview a style (tests, a plain level) used to start the workers
+    // and leave them running into exit, where they were joined during static destruction after SDL_Quit. That is the
+    // intermittent access violation after "ALL PASSED" in mvr_costume_tests / mvr_hud_style_tests (about 1 run in 25).
+    auto& p = poolRef();
+    return p ? p->take(file) : nullptr;
+#else
+    (void)file;
+    return nullptr;
+#endif
+}
+void shutdown() { poolRef().reset(); }
+Stats stats() {
+    auto& p = poolRef();
+    return p ? p->stats() : Stats{};
+}
+
+}  // namespace mvr::prefetch

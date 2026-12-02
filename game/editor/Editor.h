@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <future>
 #include <map>
@@ -10,6 +11,7 @@
 #include <string_view>
 #include <vector>
 #include <nlohmann/json.hpp>
+#include "engine/assets/Sprite.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
@@ -74,6 +76,8 @@ public:
     ~Editor();
 
     void open();
+    // A toast from outside the editor (Open in Editor: "Editing a copy: ..."), shown after open().
+    void notice(std::string text) { toast(std::move(text)); }
     void handleEvent(const SDL_Event& e);
     Action tick();
     // World pass (Window::beginWorld, screenLayout().worldW x worldH): the level and the grid / markers over it.
@@ -92,9 +96,21 @@ public:
     bool transitioning() const { return fx_.active(); }
 
     bool playtesting() const { return mode_ == Mode::Playtest; }
+    // Writes the open level to MyLevels/.AutoSave now if it has unsaved edits (the one-minute auto-save does the same).
+    // Called when the app goes to the background (Android HOME / app switch), where the system may kill it. True if written.
+    bool autoSaveNow();
     // Game pad (app/main.cpp drives it with synthetic keys and mouse events): true on the canvas with no pop-up,
     // and next / previous ribbon tab for the shoulder buttons.
     bool editing() const { return mode_ == Mode::Edit; }
+    // A text prompt is open (save name, a value, a search): the app types it on its on-screen keyboard with a pad.
+    bool prompting() const { return mode_ == Mode::Prompt || (mode_ == Mode::EnemyTemplate && tplEd_.editingText()); }
+    std::string promptLabel() const { return mode_ == Mode::EnemyTemplate ? tplEd_.editLabel() : promptLabel_; }
+    std::string promptValue() const { return mode_ == Mode::EnemyTemplate ? tplEd_.editBuffer() : promptText_; }
+    void answerPrompt(const std::string& text, bool ok);  // ends the prompt like Enter (ok) or Esc
+    // Pad in the pixel art editor, the enemy template editor and the music picker (their own mappings). False: the app's
+    // default pop-up keys apply (d-pad arrows, A Enter, B / Back / Start Esc).
+    bool padPopup(int button, bool down);
+    void pixelArtResult(PixelArtEditor::Result r);  // Save / Cancel from the pixel art editor
     void cycleTab(int dir);
     int zoom() const { return zoom_; }           // canvas zoom in percent (100, 75, 50, 25)
     void setZoom(int pct, bool announce = true);  // announce: the "Zoom n%" toast
@@ -120,10 +136,12 @@ public:
     bool inventoryOpen() const { return invOpen_; }
     void toggleInventory();
     bool popoverOpen() const { return pop_.open; }
-    // Pad (app/main.cpp): L / R cycle the hotbar, X opens the popover under the cursor, Select toggles box select,
-    // Start plays from the cursor.
+    // Pad (game/screens/AppInput.cpp onEditorPad): LB / RB cycle the hotbar (ribbon tabs in the classic layout), X opens
+    // the popover under the cursor, Back toggles box select, Start opens the menu, Y plays.
     void hotbarCycle(int dir);
     void popoverAtMouse();
+    // Pad d-pad / right stick: scroll the view while held (dx, dy in -1..1), even with a selection (arrow keys nudge it).
+    void padScroll(int dx, int dy) { scrollX_ = dx; scrollY_ = dy; }
     // Switch the open level to another game style through the editor's own path (a theme that style has).
     void switchStyle(const std::string& style);
     // Whether a palette type shows in this style (its DesignPalette art; tiles always). Tests.
@@ -135,6 +153,19 @@ public:
     bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
     bool themeListView() const { return themeList_; }
     bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
+    void selectItemCellForTests(int cell) { selItemCell_ = cell; selected_ = {}; }
+    // The title bar's Home button (ours, replaces the red "M"): back to the title screen, after Save / Don't save /
+    // Cancel when there are unsaved changes. The app reads takeGoHome() with Action::Exit.
+    bool takeGoHome() { const bool h = goHome_; goHome_ = false; return h; }
+    bool homeAskOpen() const { return ask_.open; }
+    // Leaving the editor with unsaved edits (Anthony lost edits): "Save changes to <level>?" Save / Don't save / Cancel,
+    // for every way out (Exit, Home, Esc menu > Exit, File > Open / New, closing the window). The edits are also written
+    // to MyLevels/.AutoSave first. `then` runs after Save or Don't save; Cancel stays.
+    void askLeave(std::function<void()> then);
+    bool hasUnsaved() const { return dirty_; }
+    bool askOpen() const { return ask_.open; }
+    void markDirtyForTests() { dirty_ = true; }
+    bool saveAsForTests(const std::string& name) { return saveTo(name); }  // tests: Save as, no prompt
     void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
     // The START marker's Character row (ours): the player's choice (GameConfig "Character", the same setting as Options >
     // Character), never stored in the level. The app sets these; without them the open viewer's character is used.
@@ -179,7 +210,8 @@ public:
     int savedZoom_ = 0;  // the zoom last chosen (editor_ui.json "Zoom"); 0 = none yet
 
 private:
-    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt, EnemyTemplate, Music };
+    enum class Mode { Edit, Playtest, Menu, Settings, Open, Prompt, ObjectList, Manage, Theme, Costume, PixelArt, EnemyTemplate, Music,
+                      CustomBlocks };
     enum class Tool { Select, Draw, Erase, Fill, PlayBot, Pick, Pan };
     enum class Drag { None, Object, Region, RegionMove, Resize, TestFlag };
     struct ObjRef {
@@ -192,7 +224,8 @@ private:
     struct Clip { int w = 0, h = 0; std::vector<uint16_t> tiles; nlohmann::json objects = nlohmann::json::object(); };
     struct Field {  // one row in the property / settings panels
         std::string key, label;
-        enum Kind { Int, Float, Bool, Text, Enum, Choice, Music } kind = Int;  // Music: opens the music picker
+        enum Kind { Int, Float, Bool, Text, Enum, Choice, Music, Bit } kind = Int;  // Music: opens the music picker;
+        // Bit: one bit (values[0]) of an int key, shown Yes / No (the ability cards' checkboxes)
         std::vector<std::string> options;  // Enum: labels for 0..n-1 (or values list); Choice / Text: string values
         std::vector<int> values;           // Enum: stored values (empty = 0..n-1)
         double step = 1, min = -1e9, max = 1e9;
@@ -215,6 +248,7 @@ private:
     void uploadLevelCode();  // level code -> the online server (via the hook set by main)
     void copyLevelCode();   // level code (game/levels/LevelCode.h) of the open level -> clipboard
     void enterLevelCode();  // level code from the clipboard -> MyLevels, opened
+    void useLevelCode(const std::string& text);  // a typed or pasted code -> MyLevels, opened
     void togglePlaytest(bool fromStart = false);  // immediate (starting opens with a circle)
     // Ends the test behind a fade (ours; MapEditor.exe isn't decompiled): Esc / F5 quick, goal 30 frames after the
     // clear walk, death 20 frames like GameStateDie. Back in the editor at the camera spot, level as edited.
@@ -300,6 +334,16 @@ private:
     // --- panels ---
     std::vector<Field> objectFields(const nlohmann::json& o) const;
     std::vector<Field> settingsFields() const;
+    // Stage settings > Clear condition (EditorClearCondition.cpp): the level's MVRClearCondition list as rows with
+    // virtual keys "MVRCC<slot>Type / Target / Object" and "MVRCCAdd"; the value / step / edit hooks take them.
+    void addClearConditionFields(std::vector<Field>& f) const;
+    bool clearCondValue(const Field& f, const nlohmann::json& data, std::string& out) const;
+    bool clearCondStep(const Field& f, nlohmann::json& data, int dir, bool big);
+    bool clearCondSet(const std::string& key, nlohmann::json& data, int value);  // a picked / typed value
+    bool clearCondEdit(const Field& f, nlohmann::json* data, std::function<void(const std::string&)> changed);
+    void clearCondObjects(clearcond::Type t, std::vector<std::string>& labels, std::vector<int>& values) const;
+    int clearCondPlaced(const clearcond::Condition& c) const;  // how many the level can give, -1 = not counted
+    int abilityValue(const nlohmann::json& data) const;  // AbilityFlag as shown (settingsFields)
     std::string fieldValue(const Field& f, const nlohmann::json& data) const;
     void stepField(const Field& f, nlohmann::json& data, int dir, bool big);
     void editField(const Field& f, nlohmann::json* data, std::function<void(const std::string&)> changed);
@@ -344,6 +388,7 @@ private:
     // --- Theme menu (Ctrl+T, Home > Theme): styles on the left, preview cards of the style's themes on the right ---
     void openThemeMenu();
     void closeThemeMenu();
+    void setThemeTab(bool experimental);  // the picker's Styles / Experimental tabs
     void tickThemeMenu();
     void handleThemeEvent(const SDL_Event& e);
     void drawThemeMenu();
@@ -364,6 +409,32 @@ private:
     std::function<std::string()> getCharacter_;
     std::function<void(const std::string&)> setCharacter_;
     std::string currentCharacter() const;
+    bool goHome_ = false;
+    struct Ask {  // the editor's question box (kit look): title, a line, buttons left to right; done(index); the last cancels
+        bool open = false;
+        std::string title, line;
+        std::vector<std::string> labels;
+        std::function<void(int)> done;
+    } ask_;
+    void pressHome();
+    void drawHomeAsk();
+    bool handleHomeAsk(const SDL_Event& e);
+    UiRect homeAskRect() const;
+    UiRect homeAskButton(int k) const;
+    void offerRestore();
+    std::filesystem::path autoSavePath() const;  // MyLevels/.AutoSave/<world>.sfmb_map  // Editor::open: an auto-save newer than the level's file -> "Restore unsaved changes?"
+    nlohmann::json* itemEntry(int cell);          // the Item-list entry in a cell (EditorRibbon.cpp)
+    bool freeItemCell(int cell) const;  // the cell has no block: its item stands free
+    static UiRect itemMoveRect(UiRect rc, int k);  // the Movement row's Moves (0) / Stays still (1) buttons
+    // View > Theme in the kit look (the docked editor draws through kit::look()): the chosen EditorLook becomes the
+    // kit's base while the editor draws; the game's own look comes back when the editor closes.
+    int kitLook_ = -1;
+    std::string kitStyle_ = "?";
+    kit::Look savedKitBase_{};
+    void syncKitLook();
+    void restoreKitLook();
+    std::map<std::string, SDL_Texture*> charHeads_;  // the Character list's heads (the avatar crop of each small sheet)
+    SDL_Texture* characterHead(const std::string& name);
     const char* bgStep_ = "";
     bool previewOnDisk(const std::string& style, const std::string& theme);
     void trimPreviews();
@@ -479,6 +550,7 @@ private:
     // --- input / drawing ---
     void handleEditEvent(const SDL_Event& e);
     // Returns true when the event was used by the panel.
+    static int panelFirstRow(int count, int focus, UiRect rc);  // scrolled panels: first row shown
     bool handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fields, nlohmann::json& data, int& focus,
                           UiRect rc, const std::function<void(const std::string&)>& changed);
     void settingsChanged(const std::string& key);
@@ -495,6 +567,20 @@ private:
     SDL_Texture* paletteSheet();
     UiRect propertyRect() const;
     UiRect settingsRect() const;
+    // Custom blocks panel (Mode::CustomBlocks; game/editor/CustomBlocksEdit.h): one block's properties, chosen by "Block", and the
+    // Import TileSet / Clear overrides actions. cbView_ is the working copy the field panel edits.
+    std::vector<Field> customBlockFields() const;
+    void openCustomBlocks();
+    void customBlockChanged(const std::string& key);
+    void importTileSetFromFile();
+    nlohmann::json cbView_;
+    int cbFocus_ = 0;
+    // The dialog's left list (every tile, then 900-907): Index, the tile's own picture, its override picture (green = none).
+    int cbListTop_ = 0;                 // first row shown
+    UiRect cbListRect() const;          // the list, left of the panel
+    UiRect cbPanelRect() const;         // the field panel in this mode (settingsRect moved right for the list)
+    void drawCustomBlocksList();
+    bool customBlocksListEvent(const SDL_Event& e);  // true when the list used the event
 
     SDL_Renderer* r_;
     LevelViewer& viewer_;
@@ -590,6 +676,8 @@ private:
     std::map<int, int> variant_;  // chosen variant per palette button (key tab*10000 + panel*100 + button)
     // DesignPalette.png of the open style (style folder, BaseTheme, then Resources/Sprite; docs/editor.md)
     std::unique_ptr<TextureCache> paletteTex_;
+    SpriteSheet abilitySheet_;      // the improved ability-card sheet (abilities::loadImprovedSheet), loaded on first use
+    bool abilitySheetTried_ = false;
     std::string paletteKey_;
 
     // canvas state
@@ -655,6 +743,7 @@ private:
     std::vector<int> costumeIds_;  // -1 (Random), then every costume sheet number
     std::map<int, CostumeThumb> costumeThumbs_;
     int costumeFocus_ = 0, costumeScroll_ = 0, costumeCell_ = -1;
+    int armedCostume_ = -1;  // one of ours (1000+) picked for the armed Mystery shroom: placed items get "MVRCostume"
     std::string costumeQuery_;        // kit picker: search by name or number
     bool costumeSearch_ = false;      // typing into it
     bool costumePoolTab_ = false;     // the "Random pool" tab (click ticks) instead of "Pick one"
@@ -666,7 +755,10 @@ private:
     void handleCostumeKit(const SDL_Event& e);
     void drawCostumeKit();
     // theme menu
-    std::vector<std::string> themeStyles_;
+    std::vector<std::string> themeStyles_;  // the shown tab's styles
+    std::vector<std::string> themeMain_, themeExpList_;  // Styles / Experimental (StyleCatalog::experimental)
+    bool themeExp_ = false;                              // the Experimental tab is shown
+    UiRect themeTabHits_[2]{};                           // the two tabs as last drawn (clicks)
     std::map<std::string, std::vector<std::string>> styleThemes_;
     std::map<std::string, SDL_Texture*> previews_;  // "style|theme" -> card picture
     std::set<std::string> previewFailed_, previewQueued_, previewSeen_;
@@ -678,6 +770,9 @@ private:
     int themeIdle_ = 0;                             // ticks since the last input in the theme menu
     int themeStyle_ = 0, themeCard_ = 0, themeScroll_ = 0, styleScroll_ = 0;
     bool themeGrid_ = false;
+    std::string prefetchFocus_;                     // "style|theme" of the card under focus, and for how long (ticks)
+    int prefetchHold_ = 0;
+    bool prefetched_ = false;
     std::string themeQuery_;                        // theme picker search (kit look): filters the theme cards
     bool themeSearch_ = false;                      // typing into the search field
     bool themeList_ = false;                        // compact list instead of cards (editor_ui.json "ThemeList")
@@ -698,6 +793,7 @@ private:
     std::array<std::vector<LevelViewer::Snapshot>, LevelViewer::kStageCount> stageUndo_, stageRedo_;
     bool dirty_ = false;
     uint64_t lastAutoSave_ = 0;
+    uint64_t lastAutoBak_ = 0;  // when the auto-save's .bak was last refreshed (0 = never): at most every 30 s
 
     SceneTransition fx_;
     std::function<void()> afterFx_;  // runs once a fade out has covered the screen

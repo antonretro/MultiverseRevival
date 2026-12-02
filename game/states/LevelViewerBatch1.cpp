@@ -20,7 +20,7 @@ static bool boxesOverlap(float l1, float t1, float r1, float b1, float l2, float
 }
 
 bool LevelViewer::isBatch1Object(const std::string& group, int type) {
-    if (group == "Enemy") return type == 3006 || type == 3007 || type == 3024 || type == 3025 || type == 3015 || type == 3030 || type == 3029 || type == 3023 || type == 3010 || type == 3011 || type == 3012 || type == 3016 || type == 3077 || type == 3078 || type == 3079;
+    if (group == "Enemy") return type == 3006 || type == 3007 || type == 3024 || type == 3025 || type == 3015 || type == 3030 || type == 3029 || type == 3023 || type == 3010 || type == 3011 || type == 3012 || type == 3016 || type == 3077 || type == 3078 || type == 3079 || type == 3061;
     if (group == "EventObject") return type == 6018 || type == 6019 || type == 6021 || type == 6022;
     if (group == "Vehicle") return type == 8002;
     return false;
@@ -86,6 +86,18 @@ void LevelViewer::spawnBatch1() {
                     b1_.lakitus.emplace_back(x, y);
                     b1_.lakitus.back().setLevelBottom(bottom);
                     break;
+                case 3061: {  // Angry Sun (game/objects/AngrySun.h): the parity notes' keys, units [guess]
+                    AngrySun::Config c;
+                    c.firstDelay = static_cast<int>(num(o, "DelayUntilFirstDive", c.firstDelay));
+                    c.delayAfter = static_cast<int>(num(o, "DelayAfterDive", c.delayAfter));
+                    c.delayBefore = static_cast<int>(num(o, "DelayBeforeDive", c.delayBefore));
+                    c.diveDuration = static_cast<int>(num(o, "DiveDuration", c.diveDuration));
+                    c.diveDepth = static_cast<float>(num(o, "DiveDepth", c.diveDepth));
+                    c.circleRadius = static_cast<float>(num(o, "CirclingRadius", c.circleRadius));
+                    if (auto f = o.find("StartFromLeft"); f != o.end() && f->is_boolean()) c.startLeft = f->get<bool>();
+                    b1_.suns.emplace_back(x, y, c);
+                    break;
+                }
                 default: break;
             }
         }
@@ -138,8 +150,12 @@ bool LevelViewer::climbVine() {
         b.climbMoving = false;
         if (!input_.up || b.regrab > 0) return false;
         for (size_t i = 0; i < b.vines.size(); ++i)
-            if (b.vines[i].touches(px - Player::kHalfWidth, py - ph, px + Player::kHalfWidth, py)) {
+            if (b.vines[i].touches(px - player_.halfWidth(), py - ph, px + player_.halfWidth(), py)) {
                 b.vine = static_cast<int>(i);
+                // Facing is set once, on the grab: toward the vine (state 0x22 entry, ControllableObject.c:3881-3889 [C]: +0xc0 =
+                // "left" when the vine is at or left of him), and Left / Right do not turn him while he climbs [C: no other write].
+                // The x snap onto the vine's centre line is ours (the decomp writes no x on the grab) [I].
+                player_.setFacing(b.vines[i].x() <= px ? -1 : 1);
                 player_.spawn(b.vines[i].x(), py);
                 prevJumpHeld_ = input_.jump;
                 return true;
@@ -159,6 +175,17 @@ bool LevelViewer::climbVine() {
     }
     const float dy = static_cast<float>((input_.down ? 1 : 0) - (input_.up ? 1 : 0));
     float ny = py + dy * VineLadder::kClimbSpeed;
+    // Sky stage: Up with the top of his box above y 32 and a SkyStageName -> GameStateEnterSky (SkyExit.h SkyStage) [C].
+    if (skyEnterTicks_ == 0 && skyIntroTicks_ < 0 &&
+        SkyStage::shouldEnter(input_.up, std::max(ny, v.top()) - ph, !level_.raw.value("SkyStageName", std::string()).empty())) {
+        skyEnterTicks_ = 1;
+        skyVine_ = b.vine;
+        b.vine = -1;
+        b.climbMoving = true;
+        return true;
+    }
+    // Top: feet stop at the vine's top so he can step or hop onto a platform there (ours; the original's top-of-vine rule
+    // was not found in the decomp, so this stays as it was).
     ny = std::max(ny, v.top());
     if (ny > v.y()) {  // slid off the bottom
         b.vine = -1;
@@ -178,7 +205,7 @@ void LevelViewer::updateBatch1() {
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     const float px = player_.x(), py = player_.y(), ph = player_.height();
     // fl / ft / fr: the terrain box (flags, Thwomp sensing, Lakitu's cloud); ml / mt / mr: the hurt box for enemies and hazards.
-    const float fl = px - Player::kHalfWidth, fr = px + Player::kHalfWidth, ft = py - ph, mb = py;
+    const float fl = px - player_.halfWidth(), fr = px + player_.halfWidth(), ft = py - ph, mb = py;
     float ml, mt, mr;
     hurtBox(ml, mt, mr);
     const bool alive = dyingTicks_ == 0;
@@ -378,6 +405,7 @@ void LevelViewer::updateBatch1() {
         if (out.quake) {
             playSE("Cannon");
             if (player_.onGround()) player_.bounce(false);
+            b3_.quakeTimer = std::max(b3_.quakeTimer, 16);  // the landing shakes the screen (Options > Screen shake)
         }
         if (!alive || sb.knockedAway()) continue;
         if (fireballHit(sb.x(), sb.y(), sb.halfWidth(), sb.height())) {
@@ -421,6 +449,7 @@ void LevelViewer::updateBatch1() {
         if (out.quake) {
             playSE("Cannon");
             if (player_.onGround()) player_.bounce(false);
+            b3_.quakeTimer = std::max(b3_.quakeTimer, 16);  // the landing shakes the screen (Options > Screen shake)
         }
         if (!alive || sb.knockedAway()) continue;
         if (fireballHit(sb.x(), sb.y(), sb.halfWidth(), sb.height())) {
@@ -507,6 +536,24 @@ void LevelViewer::updateBatch1() {
         } else if (hazard()) return;
     }
     b.lakitus.erase(std::remove_if(b.lakitus.begin(), b.lakitus.end(), [](const Lakitu& lk) { return lk.gone(); }), b.lakitus.end());
+
+    // 3061 Angry Sun: screen-fixed, dives in a U; hurts on touch, cannot be stomped; a Starman or a sliding shell knocks it out,
+    // fireballs do not hurt it (AngrySun.h, [I]).
+    for (AngrySun& sun : b.suns) {
+        sun.tick(static_cast<float>(camX_), static_cast<float>(camY_), static_cast<float>(screenLayout().worldW),
+                 static_cast<float>(screenLayout().worldH));
+        if (!alive || !sun.harmful()) continue;
+        const float sl = sun.x() - sun.halfWidth(), st = sun.y() - sun.height(), sr = sun.x() + sun.halfWidth(), sbot = sun.y();
+        bool shelled = false;
+        for (const Enemy& e : enemies_)
+            if (e.state() == Enemy::State::ShellSliding &&
+                boxesOverlap(sl, st, sr, sbot, e.x() - e.halfWidth(), e.y() - e.height(), e.x() + e.halfWidth(), e.y())) { shelled = true; break; }
+        if (shelled) { sun.knockAway(sun.x() - 1); awardKill(AngrySunTuning::kScore); playSE("Kicked"); continue; }
+        if (!boxesOverlap(ml, mt, mr, mb, sl, st, sr, sbot)) continue;
+        if (starTicks_ > 0) { sun.knockAway(px); awardKill(AngrySunTuning::kScore); playSE("Kicked"); continue; }
+        if (hazard()) return;
+    }
+    b.suns.erase(std::remove_if(b.suns.begin(), b.suns.end(), [](const AngrySun& s) { return s.gone(); }), b.suns.end());
 
     // 8002 Lakitu's Cloud
     for (LakituCloud& c : b.clouds) {
@@ -625,6 +672,8 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
     for (const LakituCloud& c : b.clouds) { const auto lerpHere = lerpScope(b.clouds, c);
         sprite("Enemy", c.frame(tick_), c.x(), c.y());
     }
+    for (const AngrySun& sun : b.suns)  // Enemy.sprite 196 / 197 [doc]; upside down while knocked out
+        if (sun.awake()) sprite("Enemy", sun.frame(), sun.x(), sun.y(), false, sun.knockedAway());
 
     // Bullet.sprite things: Fire Bar balls, hammers, fireballs, boomerangs.
     if (const SpriteSheet* bullets = objectSheet("Bullet")) {

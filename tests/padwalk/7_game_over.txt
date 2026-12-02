@@ -1,0 +1,62 @@
+# Walk 7: adventure stage -> pause -> Give up 1 life 5 times (MARIO x 3 plus the life in play, and one more) until GAME OVER (the Result banner) -> back to the title.
+until Title 600
+wait 60
+press A
+wait 120
+press A
+until Adventure 200
+wait 60
+press A
+until Map 300
+wait 90
+press Right
+wait 60
+press A
+until Play 400
+wait 120
+log give up lives (pause item 3): after each, the intro card, then the stage again; the last one is GAME OVER
+press Start
+wait 30
+press Down
+press Down
+press A
+until Intro 900
+until Play 900
+wait 60
+press Start
+wait 30
+press Down
+press Down
+press A
+until Intro 900
+until Play 900
+wait 60
+press Start
+wait 30
+press Down
+press Down
+press A
+until Intro 900
+until Play 900
+wait 60
+press Start
+wait 30
+press Down
+press Down
+press A
+until Result 1200
+wait 60
+shot result
+press A
+wait 120
+until Map 900
+wait 90
+press B
+wait 30
+press Down
+wait 10
+press A
+until Adventure 300
+wait 60
+press B
+until Title 300

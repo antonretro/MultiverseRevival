@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 #include <sys/stat.h>
+#include "engine/assets/AbilityFlag.h"
 #include "engine/audio/Audio.h"
 #include "engine/core/GameLoop.h"
 #include "engine/platform/GamePad.h"
@@ -20,12 +21,17 @@
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
+#include "game/screens/Screenshot.h"
+#include "game/screens/BugReport.h"
+#include <filesystem>
+#include "game/profile/Shop.h"
 #include "game/states/KitDemo.h"
 #include "game/ui/OptionsPreview.h"
 #include "game/states/StatsScreen.h"
 #include "game/states/NavReturn.h"
 #include "game/profile/Stats.h"
 #include "game/editor/Editor.h"
+#include "game/editor/EditorLook.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/PlayModes.h"
 #include "game/levels/StageService.h"
@@ -67,16 +73,43 @@
 #include "mvr_build.h"  // MVR_BUILD, written by CMake from git
 #endif
 #include "game/screens/AppContext.h"
+#include "engine/assets/StyleCatalog.h"
 
 namespace mvr {
 
 namespace fs = std::filesystem;
 
+// The area each screen belongs to: its accent colour (design pass, area colours). Title / play / pause: the style's.
+static mvr::kit::Area areaFor(mvr::ScreenId id) {
+    using mvr::ScreenId;
+    using A = mvr::kit::Area;
+    switch (id) {
+        case ScreenId::Adventure: case ScreenId::Worlds: case ScreenId::Map: return A::Adventure;
+        case ScreenId::Levels: case ScreenId::MyLevels: case ScreenId::StageSelect: return A::Levels;
+        case ScreenId::StagePack: return A::StagePack;
+        case ScreenId::Challenge: case ScreenId::Planet: case ScreenId::Summary: return A::Challenge;
+        case ScreenId::Editor: return A::Editor;
+        case ScreenId::Options: case ScreenId::Controls: case ScreenId::Credits: case ScreenId::Server: case ScreenId::Music:
+        case ScreenId::Mail: case ScreenId::Social: case ScreenId::Help: case ScreenId::Gallery: case ScreenId::Shop:
+        case ScreenId::Profile: case ScreenId::Changelog: case ScreenId::Update: return A::Options;
+        default: return A::None;
+    }
+}
+
 void AppContext::tick() {
+    if (padScript.active()) {  // --pad-script: one step a tick; the walk over -> quit
+        const char* over = osk.active() ? "Keyboard" : workshop.active() ? "Workshop" : kitDemo.active() ? "KitDemo" : "";
+        if (padScript.step(screen, over)) quit = true;
+    }
+    // The touch overlay's ITEM button: only in a stage with the Item Box card (or while play-testing one in the editor).
+    touch.setItemButton((screen == ScreenId::Play || (screen == ScreenId::Editor && editor->playtesting())) &&
+                        viewer.hasAbility(mvr::ability::ItemBox));
+    mvr::Audio::get().pump();  // a song waiting for its background decode starts here, on any screen
     if(int launch=workshop.takeLaunch();launch>=0){
         endRun();run=Run::None;fromHub=false;viewer.newGame();viewer.openLevel((size_t)launch);workshop.started();viewer.setStopAtGoal(true);viewer.setPlaying(true);viewer.releaseInput();screen=ScreenId::Play;ui={};return;
     }
     if(workshop.active()){ui={};return;}
+    if (osk.active()) { ui = {}; return; }  // the on-screen keyboard is up: the screen behind waits
 
     const mvr::UiInput in = ui;
     const ScreenId ticked = screen;  // the screen that gets this frame's update (its sound cue is read below)
@@ -127,9 +160,14 @@ void AppContext::render(double alpha) {
     mvr::n3ds::mark(0);
 #endif
     if (flags().makesThumbs && thumbs->busy()) {  // one level picture per frame, before the world pass
-        if (!thumbViewer) thumbViewer = std::make_unique<mvr::LevelViewer>(r, args.dataDirs);
+        // previewOnly: no level list, and opening a level never touches the game's music / sounds. A full viewer loaded each
+        // style's SoundFont and sound folders on this (UI) thread for every picture: GAME LEVELS froze the game for seconds.
+        if (!thumbViewer) thumbViewer = std::make_unique<mvr::LevelViewer>(r, args.dataDirs, /*previewOnly=*/true);
         thumbs->work(*thumbViewer, 1);
     }
+    viewer.setClassicDialogue(config.classicMenus);  // Options > Menu look: Classic keeps the Beta 4 pixel message box
+    viewer.setPlayerName(mvr::profile::current().name);  // {UserName} in level text
+    viewer.setPressToTalk(config.pressToTalk);           // Options > Game > Dialogue
     window.beginWorld();
     current().drawWorld(alpha);  // the level (AppScreen default); Intro / Result: black; Editor: its own
     if (flags().attractFade)
@@ -140,25 +178,97 @@ void AppContext::render(double alpha) {
 #endif
 
     window.beginUi();
+    mvr::kit::backFrameReset();  // the shared Back: what this frame draws is what the next click can hit
+    {   // The UI theme: one list for the menus and the editor (Options > UI theme, or the editor's View > Theme).
+        static int applied = -1;
+        if (applied < 0 && config.uiTheme == 0 && mvr::edlook::index() != 0) {  // the editor's old theme, moved once (review)
+            config.uiTheme = mvr::edlook::index();
+            saveConfig();
+        }
+        if (applied >= 0 && mvr::edlook::index() != applied && config.uiTheme == applied) {
+            config.uiTheme = mvr::edlook::index();  // the editor picked one: the menus follow and it is saved
+            saveConfig();
+        }
+        if (config.uiTheme != applied) {
+            mvr::edlook::set(config.uiTheme);
+            mvr::edlook::applyToKit(config.uiTheme);
+            applied = config.uiTheme;
+        }
+    }
+    // The area's accent colour (design pass), once per frame: overlays count (two changes a frame would restart the fade).
+    mvr::kit::setArea(workshop.active() ? mvr::kit::Area::Editor : areaFor(screen));
+    // The played style's own letters for the headlines (Stage Clear, Pause, intro); cheap when the style is unchanged.
+    headlineFonts.select(r, viewer.catalog(), args.dataDirs, viewer.styleName());
     const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
     if (flags().kitAccent)
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
+#ifdef __3DS__
+    if (!display.menuOnBottom())  // 3DS (Beta 5): most menus are on the touch screen, the game stays up here
+#endif
     current().drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
     fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
     if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen
     if (kitDemo.active()) kitDemo.draw(r, skin);
-    if (statsScreen.active()) {
-        mvr::kit::setStyle(args.profileStyle.empty() ? viewer.styleName() : args.profileStyle, 0, config.uiAccent);
-        if (mvr::Window::hasBottomScreen()) statsScreen.drawTop(r, skin);  // 3DS: the bottom screen is drawn below
-        else statsScreen.draw(r, skin);
-    }
+    if (osk.active()) osk.draw(r, skin);  // the on-screen keyboard over everything (3DS: also on the touch screen)
     if (flags().savesStats && mvr::stats::takeDirty()) saveConfig();  // the counters are saved between stages (D3)
+    if (flags().savesStats && mvr::mail::takeDirty()) saveConfig();   // read / deleted mail
+    if (flags().savesStats && mvr::shop::takeDirty()) saveConfig();   // coins spent, bought items
     window.endUi();
 #ifdef __3DS__
     mvr::n3ds::mark(2);
 #endif
     display.drawTouchOverlay(r, flags());  // the on-screen touch controls (game/screens/Display.cpp)
     display.drawSecondary(r, flags());     // the 3DS bottom screen
+#ifdef __WII__
+    if (wiiInput.takeShot()) screenshotQueued = true;  // wii_script.txt (platform/wii/WiiScript.h)
+#endif
+    if (screenshotQueued) {  // F12: this finished frame, before it is presented
+        screenshotQueued = false;
+        const std::string shot = mvr::saveScreenshot(r);
+        SDL_Log("Screenshot: %s", shot.empty() ? "could not be saved" : shot.c_str());
+        if (!shot.empty()) mvr::anim::cue(mvr::UiSfx::Pop);
+        gameToasts.push(shot.empty() ? "The screenshot could not be saved" : "Saved to Gallery", shot.empty());  // from the next frame on
+    }
+    if (bugReportQueued) {  // Shift+F12 / Pause > Report a bug: this finished frame + the level + the log, one zip (game/screens/BugReport.h)
+        bugReportQueued = false;
+#ifdef MVR_BUILD
+        const std::string build = std::string(MVR_VERSION MVR_PRERELEASE " build ") + MVR_BUILD;
+#else
+        const std::string build = MVR_VERSION MVR_PRERELEASE;
+#endif
+        const std::string zip = mvr::bugreport::save(r, viewer, build, workshop.active() ? "editor" : viewer.playing() ? "play" : "menu");
+        if (zip.empty()) {
+            gameToasts.push("The bug report could not be saved", true);
+        } else {
+            mvr::anim::cue(mvr::UiSfx::Pop);
+            const std::filesystem::path p(zip);
+            gameToasts.push("Saved " + p.filename().string() + " in BugReports: send this file to AntonRetro", false);
+            const std::string url = "file:///" + p.parent_path().generic_string();  // opens the folder (the toast's "Open folder")
+            SDL_OpenURL(url.c_str());
+        }
+    }
+    for (const std::string& name : mvr::vfs::takeRecovered())  // save safety: a damaged file was opened from its .bak
+        gameToasts.push("Recovered " + name + " from its backup (the last save was damaged)", true);
+    if (gameToasts.size() > 0) {  // the game's toasts, over everything (the screenshot above never shows them)
+        mvr::kit::loadFonts(r);
+        const mvr::kit::Canvas cv = mvr::kit::begin(r);
+        gameToasts.update(1.0f / 60);
+        gameToasts.draw(r, cv.w - 8, cv.h - 8);
+        mvr::kit::end(r);
+    }
+    if (const std::string shot = padScript.takeShot(); !shot.empty()) {  // --pad-script "shot": this frame to a BMP
+#ifdef __3DS__
+        mvr::n3ds::saveScreens(shot);  // both screens, as last shown (the 3DS framebuffers)
+#else
+        int w = 0, h = 0;
+        SDL_GetRendererOutputSize(r, &w, &h);
+        if (SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888)) {
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+            SDL_SaveBMP(s, shot.c_str());
+            SDL_FreeSurface(s);
+        }
+#endif
+    }
     window.present();
 }
 

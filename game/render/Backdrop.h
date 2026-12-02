@@ -30,8 +30,9 @@ public:
     void load(const nlohmann::json& defs, const ResolvedTheme& theme, int widthTiles, int heightTiles,
               const TileFn& tileAt, const SheetFn& sheet, const ImageFn& imageExists = {}, const LayerFn& layer = {});
     // camX / camY: the drawn camera (whole pixels when pixel-perfect, the exact float camera when free).
-    void drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick) const;
-    void drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick) const;
+    // tint: 0xRRGGBB colour modulation of the pictures (Environment 3 / 4 / 5 darken the backdrop this way); white = none.
+    void drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, double camY, uint64_t tick, uint32_t tint = 0xFFFFFF) const;
+    void drawDecorations(SDL_Renderer* r, TextureCache& tex, int camX, int camY, uint64_t tick, uint32_t tint = 0xFFFFFF) const;
 
     // FixedTo enum strings from the exe (PTR_00c9ce54).
     enum FixedTo { TopAndBottom = 0, Bottom = 1, BottomRepeat = 2, Slide2019 = 100 };  // Slide2019: ours, see .cpp
@@ -43,15 +44,30 @@ public:
         float autoX = 0, autoY = 0;  // pixels per frame
         int fixedTo = Bottom;
     };
-    struct Decoration { std::string anim; int x, y; };  // x = centre, y = bottom (pixels)
+    // x = centre, y = bottom (pixels); tx / ty / width: its tiles (row ty, columns tx .. tx + width - 1); ground: Placement 1,
+    // which needs plain ground (0x79) on every one of those cells.
+    struct Decoration { std::string anim; int x, y; int tx = 0, ty = 0, width = 1; bool ground = false; };
     const std::vector<Layer>& layers() const { return layers_; }
     const std::vector<std::string>& missingLayers() const { return missing_; }  // layers with no picture (not drawn)
+    // Every place the theme's pattern puts a decoration (load). Which of them show is decided live (shown()): the ground
+    // rule reads the tiles as they are NOW, so deleting or changing the ground under one removes it at once, in the
+    // editor, the play-test and after an undo (Anthony, ship 62: "if you delete the stuff underneath them, they should
+    // also be deleted").
     const std::vector<Decoration>& decorations() const { return decorations_; }
+    // ours: the level can turn decorations off or hide single ones (LevelViewer: MVRThemeDecorations / MVRHiddenDecorations).
+    using ShowFn = std::function<bool(int tx, int ty)>;
+    void setShowFn(ShowFn f) { show_ = std::move(f); }
+    bool shown(const Decoration& d) const;
+    int shownCount() const;
+    // The shown decoration whose picture covers world pixel (px, py), -1 none (the editor's eraser hides it).
+    int decorationAt(int px, int py) const;
 
 private:
     std::vector<Layer> layers_;
     std::vector<std::string> missing_;
     std::vector<Decoration> decorations_;
+    TileFn tileAt_;
+    ShowFn show_;
     const SpriteSheet* decoSheet_ = nullptr;
     int levelW_ = 0, levelH_ = 0;  // pixels
 };

@@ -177,9 +177,13 @@ std::string encodeLevelCode(const std::vector<uint8_t>& bytes, int version) {
     }
 }
 
-bool levelFileToCode(const std::string& path, std::string& code, std::string& error, int version) {
+bool levelFileToCode(const std::string& path, std::string& code, std::string& error, int version, const std::string& creator) {
     try {
-        const Level lv = loadLevel(path);
+        Level lv = loadLevel(path);
+        if (!creator.empty()) {
+            lv.raw["Creator"] = creator;
+            lv.creator = creator;
+        }
         code = encodeLevelCode(encodeBJson(levelToJson(lv)), version);
         if (code.empty()) { error = "That level could not be turned into a code."; return false; }
         return true;

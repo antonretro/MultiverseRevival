@@ -17,7 +17,13 @@ $v522 = "$root\recovery\data\v5.22"
 # copies and Downloads\MultiverseRevival.exe. A worktree that is behind builds a test copy in C:\mvr_test instead, so an older
 # build never replaces a newer one.
 $mainBranch = 'feature/multiverse-mayhem-animation'
-& $git merge-base --is-ancestor $mainBranch HEAD 2>$null
+# Compare with origin's tip (fetched now), not the local branch: a session once committed straight onto the main checkout's
+# local feature branch, so every ship looked "behind" and never refreshed the play copies (2026-12-01).
+& $git fetch -q origin $mainBranch 2>$null
+$mainRef = "origin/$mainBranch"
+& $git rev-parse -q --verify $mainRef 2>$null | Out-Null
+if ($LASTEXITCODE -ne 0) { $mainRef = $mainBranch }
+& $git merge-base --is-ancestor $mainRef HEAD 2>$null
 $isCurrent = ($LASTEXITCODE -eq 0)
 $testDir = "C:\mvr_test\$(Split-Path $root -Leaf)"  # everything on C: (Anthony)
 if (-not $isCurrent) { "behind $mainBranch - play copies NOT updated; test copy goes to $testDir"; $NoCopy = $true }
@@ -25,7 +31,7 @@ if (-not $isCurrent) { "behind $mainBranch - play copies NOT updated; test copy 
 # Only close a copy running from this checkout's build folder (it locks the exe); never Anthony's play copies.
 Get-Process MultiverseRevival -ErrorAction SilentlyContinue | Where-Object { $_.Path -like (Join-Path $root 'build\*') } | Stop-Process -ErrorAction SilentlyContinue
 . (Join-Path $PSScriptRoot 'build_lock.ps1')
-$buildLock = Enter-BuildLock  # one build at a time across every checkout / worktree (and after AntonCut's)
+$buildLock = Enter-BuildLock -Exclusive  # both slots: one build at a time across every checkout / worktree (and after AntonCut's)
 & python -I "$root/site/tools/gen_objects.py" --status-only | Out-Null  # editor: objects light up as they get built
 $out = & "$env:SystemRoot\System32\cmd.exe" /c "$root\build.bat" 2>&1
 $errs = $out | Select-String -CaseSensitive -Pattern 'error:|undefined reference|FAILED' | Select-Object -First 8
@@ -47,7 +53,7 @@ $skipTests = @{}
 foreach ($exe in Get-ChildItem "$root\build" -Filter 'mvr_*tests.exe') {
     if ($skipTests.ContainsKey($exe.BaseName)) { "SKIP $($exe.BaseName): $($skipTests[$exe.BaseName])"; continue }
     $args2 = @()
-    if ($exe.Name -match 'editor|level_writer|levelcode|levels|costume|playmodes|batch1|batch2|batch3|platforms|smooth|noteblock|mario_anim|door|clear|emerge|level_text|theme_fallback|goal_flow|contact|determinism') { $args2 = @($demo, $v522) }
+    if ($exe.Name -match 'editor|level_writer|levelcode|levels|costume|playmodes|batch1|batch2|batch3|platforms|smooth|noteblock|mario_anim|door|clear|emerge|level_text|theme_fallback|goal_flow|contact|determinism|spawn|standin') { $args2 = @($demo, $v522) }
     if ($exe.Name -match 'tutorial') { $args2 = @("$root\data\ours", $demo, $v522) }
     if ($exe.Name -match 'adventure') { $args2 = @("$root\data\ours", "$demo\Resources\Sprite") }
     # HUD sheets per style live in the 2019 GameThemes (the play copy's Data\Classic 2019); output stays in build\.
@@ -94,6 +100,14 @@ if (-not $NoCopy) {
             }
             New-Item -ItemType Directory -Force "$d\Ours" | Out-Null
             Copy-Item "$root\data\ours\*" "$d\Ours" -Recurse -Force  # our own costumes (Paintra)
+            # World-language fonts (OFL, not in git): from E:\mvr_fonts into the play copy, Noto in Resources\Font\Noto.
+            if (Test-Path 'E:\mvr_fonts') {
+                New-Item -ItemType Directory -Force "$d\Ours\Resources\Font\Noto" | Out-Null
+                foreach ($f in Get-ChildItem 'E:\mvr_fonts' -File) {
+                    $dest = if ($f.Name -like 'Noto*') { "$d\Ours\Resources\Font\Noto\$($f.Name)" } else { "$d\Ours\Resources\Font\$($f.Name)" }
+                    if (-not (Test-Path $dest) -or (Get-Item $dest).Length -ne $f.Length) { Copy-Item $f.FullName $dest -Force }
+                }
+            }
         }
     }
     "play copies updated"

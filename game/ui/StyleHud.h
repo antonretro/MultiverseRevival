@@ -41,11 +41,13 @@ public:
     void configure(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style,
                    const std::vector<std::string>& hudSuffixes = {});
 
-    // GameConfig "TextOutline": 0 Auto (the style decides, outlineFor), 1 On, 2 Off. The HUD letters and pictures follow it.
+    // GameConfig "TextOutline": 0 Auto (the style's own treatment), 1 On (outline for every element), 2 Off (none).
     void setOutlineMode(int mode) { outlineMode_ = mode; }
-    // Does this game style's HUD art carry the black outline (ours)? Flat retro styles (SMB, SMB2, SMB3, SMW, Yoshi's Island,
-    // Wario Land, SML2, Game Boy) do not; New SMB, Odyssey, SM64 and the Multiverse styles do.
-    static bool outlineFor(HudLook look);
+    // The ONE text treatment a game's HUD uses for every element (letters, numbers, icons, coin, world label, timer, banners):
+    // None / Shadow / Outline / OutlineShadow (ours [guess], table in docs/hud_by_style.md). Never added on top of art that has
+    // its own outline baked in (sheetHasOutline), and a style's ThemeSettings "MvrHudText" overrides it.
+    static HudTreatment treatmentFor(HudLook look);
+    static const char* treatmentName(HudTreatment t);
 
     void draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, int screenW = Hud::kScreenW) const;
     void drawBanner(SDL_Renderer* r, Hud::Banner b, int cx, int cy) const;
@@ -55,15 +57,31 @@ public:
 
     // What configure() found (for tests and docs).
     bool hasOwnSheet() const { return own_ != nullptr; }
+    // Does the style's own HUD sheet have this banner picture (GAME OVER, TIME UP ...)? Without one the banner is drawn as a
+    // headline in the style's own letters (kit::headline; coordinator 2026-12-01: keep each style's banner art, else letters).
+    bool hasOwnBanner(Hud::Banner b) const;
+    static const char* bannerText(Hud::Banner b);  // "GAME OVER", "TIME UP", "COURSE CLEAR!", "HURRY UP!"
     const std::string& sheetDir() const { return sheetDir_; }   // folder of the style's Hud.sprite ("" = shared)
     const std::string& sheetImage() const { return image_; }   // e.g. "Hud" or "HudUnderground"
     int pitch() const { return pitch_; }
     unsigned tint() const { return tint_; }
     HudLook look() const { return look_; }
+    // Does a HUD sheet have the standard frame layout (digits 0-9 of one size, reserve box at 27, 28+ frames)? Ours; public for the test.
+    static bool standardLayout(const SpriteSheet& sheet);
+
+    bool bakedOutline() const { return baked_; }
+    bool hd() const { return hd_; }  // the style's HUD art is HD (an @2x sheet): drawn natively with linear smoothing
+    HudTreatment treatment(bool multiverseMode = false) const { return treatmentFor(multiverseMode); }
+    HudTreatment letters(bool multiverseMode = false) const { return letterTreatment(multiverseMode); }
+    // Does a HUD picture sheet already carry a dark outline round its digits and head? True when most of the edge pixels of
+    // frames 0-9 and 25 are dark (ours; public for the test).
+    static bool sheetHasOutline(const std::string& pngPath, const SpriteSheet& sheet);
 
 private:
     const Hud& hud() const { return own_ ? *own_ : *shared_; }
     TextureCache& tex() const { return own_ ? *ownTex_ : *sharedTex_; }
+    HudTreatment treatmentFor(bool multiverseMode) const;
+    HudTreatment letterTreatment(bool multiverseMode) const;  // the letters' treatment (never bare when only the pictures have baked art)  // this style's treatment now (Options, style override, baked art, game)
     void piece(SDL_Renderer* r, int frame, int x, int y, unsigned argb = 0xFFFFFFFF) const;
     int pieceW(int frame) const;
     void nums(SDL_Renderer* r, std::string_view s, int x, int y, int tick, unsigned argb = 0xFFFFFFFF) const;
@@ -94,6 +112,10 @@ private:
     int pitch_ = Hud::kPitch;
     unsigned tint_ = 0xFFFFFFFF;
     int outlineMode_ = 0;
+    bool hd_ = false;          // see hd()
+    int hdSetting_ = -1;       // ThemeSettings "MvrHdUi" (ours): -1 not set, 0 pixel art, 1 HD
+    bool baked_ = false;       // the style's own HUD art already has a dark outline (detected in configure)
+    int styleOutline_ = -1;    // ThemeSettings "MvrHudText" (ours): -1 not set, else a HudTreatment
 };
 
 }  // namespace mvr

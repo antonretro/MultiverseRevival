@@ -2,6 +2,7 @@
 // D1b: was the `Map` code of app/main.cpp (tick, frame, event loop).
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
+#include "engine/ui/Kit.h"
 
 namespace mvr::screens {
 
@@ -67,6 +68,7 @@ const MenuScreenBase* Map::menu() {
 }
 
 void Map::drawUi(SDL_Renderer* r, int uw, int uh) {
+    mvr::kit::setStyle(a.viewer.styleName(), 0, mvr::kit::AntonCutRed);  // Adventure area red (design pass; kit::setArea later)  // D13: the map's kit overlay takes the accent
     a.mapScreen.drawSea(r, uw, uh, mvr::screenLayout().menuX, mvr::screenLayout().menuY);  // the sea on wide screens
     a.menuArea([&] { a.mapScreen.draw(r, a.skin); });
 }

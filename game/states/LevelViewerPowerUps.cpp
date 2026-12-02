@@ -12,6 +12,7 @@
 #include <SDL.h>
 #include "engine/audio/Audio.h"
 #include "engine/platform/Screen.h"
+#include "game/player/Character.h"
 #include "game/objects/HammerBro.h"
 
 namespace mvr {
@@ -33,7 +34,12 @@ void LevelViewer::setPowerState(bool big, int form) {
 
 const SpriteSheet* LevelViewer::formSheet() const {
     if (form_ == powerup::Form::None) return nullptr;
-    const SpriteSheet& s = formSheets_[static_cast<size_t>(form_)];
+    const size_t fi = static_cast<size_t>(form_);
+    if (!(formLoaded_ >> fi & 1u)) {  // first time this form is worn since the style / character changed
+        formLoaded_ |= 1u << fi;
+        formSheets_[fi] = const_cast<LevelViewer*>(this)->loadCharacterSheet(powerup::sheetName(form_));
+    }
+    const SpriteSheet& s = formSheets_[fi];
     return s.frames.empty() ? nullptr : &s;
 }
 
@@ -51,7 +57,7 @@ void LevelViewer::fitBoxToSprites() {
     const auto& tj = themeSettings_.raw();
     player_.setSmallHeight(static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)));
     // Toad's big hitbox is 24 px (Toad::vfunction232 @005c1610, confirmed); every other character uses the style's height.
-    player_.setBigHeight(character_ == "Toad" ? 24.0f : static_cast<float>(tj.value("ControllableObjectBigHeight", 32)));
+    player_.setBigHeight(character::baseName(character_) == "Toad" ? 24.0f : static_cast<float>(tj.value("ControllableObjectBigHeight", 32)));
 }
 
 // Applies a form to the player and the form's movement flags. Clearing a form never changes Mario's size (the callers
@@ -71,6 +77,40 @@ void LevelViewer::setForm(powerup::Form f) {
     if (!giant) tailTicks_ = dashTicks_ = 0;
 }
 
+// GameStateShapeChange (v5.22 class, game state 0x17). Pushed by every size / suit change: the Mushroom and the Fire Flower
+// (ControllableObject::vfunction158 @005ff250 cases 0x7d2 / 0x7d4: vfunction38(new shape) then FUN_004405a0(0x17)), the other suits
+// (vfunction38 with 6..0x11), and damage (power-down @00605190 / @00605277: shape 3 or 1, then 0x17, "PowerDown"). [C]
+// While it runs only Mario's shape tick runs (GameStateShapeChange::vfunction4 calls the player alone): enemies, items, timer and
+// camera stand still [C]. The player's shape tick applies the new shape at tick 0x3c = 60 (vfunction39 at param 0x3c, then the
+// shape field goes back to -1 and the state ends) [C]. Draw (MarioBase draw @00617xxx): growing (shape 3) shows one pose for
+// the first 8 ticks, then switches every 4 ticks (t % 8 < 4 / >= 4) [C]; which pose is old / new is [I]: old first. Shrinking
+// (shape 1) is drawn only on even ticks [C], with the same switching [I]. Suit changes switch the same way [I] and puff smoke at
+// tick 0 (FUN_00547ee0 for shapes 7..10, 0xd) [C]. No style branch in the state [C]: the same in every style.
+void LevelViewer::beginShapeChange(bool toBig, powerup::Form toForm) {
+    shapeFrom_ = {player_.big(), form_};
+    shapeTo_ = {toBig || toForm != powerup::Form::None, toForm};
+    shapeTick_ = 0;
+    shapeActive_ = true;
+}
+
+void LevelViewer::showShape(const Shape& s) {
+    if (s.form != form_) setForm(s.form);
+    if (player_.big() != s.big) { player_.setBig(s.big); fitBoxToSprites(); }
+}
+
+bool LevelViewer::stepShapeChange() {
+    if (!shapeActive_) return false;
+    const int t = shapeTick_++;
+    if (t >= 60) {  // vfunction39 at 0x3c: the new shape for good
+        showShape(shapeTo_);
+        shapeActive_ = false;
+        return false;
+    }
+    const bool newPose = t >= 8 && t % 8 >= 4;
+    showShape(newPose ? shapeTo_ : shapeFrom_);
+    return true;
+}
+
 // The Clock item: every enemy on the stage stands still. In the original the Clock is a class of its own (frame 0x24)
 // and the enemies stop for a while; the length is ours (10 s).
 void LevelViewer::freezeEnemies(int ticks) {
@@ -78,9 +118,58 @@ void LevelViewer::freezeEnemies(int ticks) {
     for (Enemy& e : enemies_) e.freeze(ticks);
 }
 
+// Flight with a full run meter (Demo 2.1 [C] unless marked):
+//  - take-off: the jump state switch (case 7, _global.c l.348516) turns a jump into state 0x58 when the form can fly
+//    (vtable 0x394; Raccoon / Tanooki here [I]) and the meter is 70+; its entry sets vy = -3.0 (l.349468).
+//  - flight tick (FUN_005dd420): the first 13 ticks the meter is topped up each tick; after that, while not falling, on 2 of
+//    every 3 ticks (meter < 61) or 5 of 6 (61+), so with the -1 a tick it runs down; at 0 he drops (state 9). From tick 13 the
+//    fall is capped at 2.0 while the meter lasts (vfunc 0x138(0.25, 2.0)). The state's own gravity: 0.1 a tick (fall cap 4.0)
+//    for the first 12 ticks, then 0.25 (cap 2.0) (FUN_005072e0, the same state 0x58 tick read for Yoshi's flutter [C]); here
+//    it replaces the normal gravity Player::tick used, through flyVy_.
+//  - a fresh Jump in flight flaps (case 0x58 again, l.349473): vy -1.5 unless already rising at 4.0+, never down after a
+//    flap (-1.5), "TailAttack". The decomp prints the step as vy - (-1.5); read as an upward flap [I].
+//  - no faster "P-speed" run: the walk state's run cap never reads the meter [C].
+void LevelViewer::updateFlight() {
+    const bool canFly = form_ == powerup::Form::Raccoon || form_ == powerup::Form::Tanooki;
+    const bool press = input_.jump && !flyJumpHeld_;
+    flyJumpHeld_ = input_.jump;
+    const bool grounded = player_.onGround();
+    const bool wasGround = flyWasGround_;
+    flyWasGround_ = grounded;
+    if (!canFly || player_.swimming() || b1_.vine >= 0 || frozenTicks_ > 0) { flying_ = false; return; }
+    if (!flying_) {
+        if (wasGround && !grounded && player_.vy() < 0 && input_.jump && player_.pMeter() >= Player::kPMeterFly) {
+            flying_ = true;
+            flyTicks_ = 0;
+            flyVy_ = -3.0f;
+            player_.push(player_.vx(), flyVy_);
+        }
+        return;
+    }
+    if (grounded) { flying_ = false; return; }
+    ++flyTicks_;
+    int m = player_.pMeter();
+    if (flyTicks_ < 13) ++m;
+    else if (flyVy_ <= 0.0f && flyTicks_ % (m < 61 ? 3 : 6) != 0) ++m;
+    player_.setPMeter(m);
+    if (m <= 0) { flying_ = false; return; }
+    if (player_.vy() == 0.0f && flyVy_ < 0.0f) flyVy_ = 0.0f;  // a ceiling stopped the rise
+    const bool early = flyTicks_ <= 12;
+    float vy = std::min(flyVy_ + (early ? 0.1f : 0.25f), early ? 4.0f : 2.0f);
+    if (press) {
+        if (vy > -4.0f) vy -= 1.5f;
+        if (vy > 0.0f) vy = -1.5f;
+        playSE("TailAttack");
+    }
+    if (flyTicks_ >= 13 && vy > 2.0f) vy = 2.0f;
+    flyVy_ = vy;
+    if (vy != player_.vy()) player_.push(player_.vx(), vy);
+}
+
 // Run / jump button abilities for the current form, and the form's projectiles.
 void LevelViewer::updateFormAbilities(bool runPressed) {
     if (dyingTicks_ > 0) return;
+    updateFlight();
     if (tailTicks_ > 0) --tailTicks_;
     if (dashTicks_ > 0) --dashTicks_;
     if (clockTicks_ > 0) --clockTicks_;
@@ -90,7 +179,7 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
     const float front = player_.x() + dir * 8.0f;
     const float hand = player_.y() - player_.height() * 0.6f;
 
-    if (frozenTicks_ == 0) {
+    if (frozenTicks_ == 0 && !yoshiMounted()) {  // on Yoshi, Run is the tongue (FUN_005d5170, Demo 2.1 [C])
         switch (form_) {
             case powerup::Form::Penguin:
             case powerup::Form::Ice:

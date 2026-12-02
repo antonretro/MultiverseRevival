@@ -8,11 +8,16 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include <filesystem>
 #include "engine/render/TextureCache.h"
+#include "game/abilities/AbilityCards.h"
 #include "engine/ui/UiKit.h"
 #include "game/states/MenuScreens.h"
 #include "game/states/PlayModeScreens.h"
 #include "game/ui/Hud.h"
+#include "engine/ui/Kit.h"
+#include "engine/platform/Screen.h"
+#include "game/levels/ClearCondition.h"
 
 using namespace mvr;
 
@@ -133,6 +138,17 @@ int main(int argc, char** argv) {
         intro.load(spriteDir);
         intro.open("1-1", 5);
         shot("intro", [&] { intro.draw(r, skin); hud.draw(r, tex, hv, 0); });
+        {   // The ability cartridges of the Demo sheet on the intro, mid-spin (the middle cards started first).
+            SpriteSheet cards;
+            const std::filesystem::path dataDir = std::filesystem::path(spriteDir).parent_path().parent_path();
+            if (abilities::loadImprovedSheet({dataDir.string()}, cards)) {
+                intro.setCards(std::move(cards));
+                intro.setAbilities(0x3fff);  // all 14 cards
+                intro.open("1-1", 5);
+                for (int i = 0; i < StageIntroCard::kCardStart + 30; ++i) intro.update(UiInput{});
+                shot("intro_cartridges", [&] { intro.draw(r, skin); });
+            }
+        }
         // Names the card has to cope with (ours): short, long, a number, non-ASCII, escape codes.
         const char* names[][2] = {{"intro_short", "Mushroom Forest"},
                                   {"intro_long", "The Incredibly Long Level Name That Goes On And On, Part 2: Return of the Extremely Long Subtitle"},
@@ -142,6 +158,45 @@ int main(int argc, char** argv) {
         for (auto& n : names) {
             intro.open(n[1], 3);
             shot(n[0], [&] { intro.draw(r, skin); hud.draw(r, tex, hv, 0); });
+        }
+        // The 1.0 "Spotlight" intro at real screen sizes over a level picture (MVR_INTRO_BG: a PNG of a level; MVR_INTRO_STYLE: the
+        // style its title letters are coloured for, default SMB): <out>/intro_spotlight_<w>x<h>.png, 60 frames in.
+        if (const char* bgPath = std::getenv("MVR_INTRO_BG")) {
+            const char* style = std::getenv("MVR_INTRO_STYLE");
+            kit::setStyle(style ? style : "SMB");
+            SpriteSheet cards;
+            const std::filesystem::path dataDir = std::filesystem::path(spriteDir).parent_path().parent_path();
+            const bool haveCards = abilities::loadImprovedSheet({dataDir.string()}, cards);
+            const std::pair<int, int> sizes[] = {{1280, 720}, {400, 240}};
+            for (const auto& [sw, sh] : sizes) {
+                screenLayout() = ScreenLayout{};
+                screenLayout().update(sw, sh);
+                SDL_Texture* t2 = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, sw, sh);
+                SDL_SetRenderTarget(r, t2);
+                SDL_Texture* bg = IMG_LoadTexture(r, bgPath);
+                StageIntroCard spot;
+                spot.load(spriteDir);
+                if (haveCards) spot.setCards(cards);
+                spot.setRoster({0, 1, 2, 3});
+                spot.setAbilities(0x0B);
+                spot.setClearConditions({clearcond::Condition{clearcond::Type::Coins, 30, 0}});
+                spot.open("Mushroom Gorge", 5, false, "Speedy", "Mario");
+                spot.setWorldLabel("WORLD 1-3");
+                for (int i = 0; i < 60; ++i) spot.update(UiInput{});
+                SDL_RenderCopy(r, bg, nullptr, nullptr);
+                spot.draw(r, skin);
+                SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, sw, sh, 32, SDL_PIXELFORMAT_ARGB8888);
+                SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+                const std::string path = out + "/intro_spotlight_" + std::to_string(sw) + "x" + std::to_string(sh) + ".png";
+                if (IMG_SavePNG(s, path.c_str()) != 0) rc = 1;
+                std::printf("%s\n", path.c_str());
+                SDL_FreeSurface(s);
+                if (bg) SDL_DestroyTexture(bg);
+                SDL_SetRenderTarget(r, target);
+                SDL_DestroyTexture(t2);
+            }
+            screenLayout() = ScreenLayout{};
+            screenLayout().update(W, H);
         }
 
         ResultBanner banner;

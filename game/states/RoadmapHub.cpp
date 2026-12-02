@@ -5,6 +5,7 @@
 #include "engine/ui/Kit.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
+#include "engine/platform/Vfs.h"
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -21,7 +22,8 @@ RoadmapHub::~RoadmapHub(){shutdown();}
 void RoadmapHub::shutdown(){if(preview_)SDL_DestroyTexture(preview_);preview_=nullptr;galleryViewer_.reset();}
 void RoadmapHub::open(){active_=true;openAt_=anim::now();hover_=-1;viewer_.releaseInput();cursor_={std::floor(viewer_.playerX()/16)*16,std::floor(viewer_.playerY()/16)*16};}
 void RoadmapHub::save(){
-    try{if(file_.empty())throw std::runtime_error("No writable settings folder");std::ofstream f(file_+".tmp");f<<world_.json().dump(2);f.close();if(!f)throw std::runtime_error("Cannot write world file");std::filesystem::copy_file(file_+".tmp",file_,std::filesystem::copy_options::overwrite_existing);std::filesystem::remove(file_+".tmp");message_="World saved";}catch(const std::exception& e){message_=e.what();}
+    // tmp + flush + rename in one step (Vfs.h), never a copy over the old file.
+    try{if(file_.empty())throw std::runtime_error("No writable settings folder");if(!vfs::writeFileAtomic(file_,world_.json().dump(2)))throw std::runtime_error("Cannot write world file");message_="World saved";}catch(const std::exception& e){message_=e.what();}
 }
 void RoadmapHub::key(SDL_Keycode k){
     if(k==SDLK_ESCAPE||k==SDLK_F6){active_=false;return;}

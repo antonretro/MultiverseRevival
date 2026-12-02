@@ -1,4 +1,5 @@
 #include "game/levels/Tutorial.h"
+#include "engine/platform/GamePad.h"
 #include <algorithm>
 #include <filesystem>
 #include <nlohmann/json.hpp>
@@ -70,6 +71,15 @@ const std::vector<EditorTip>& editorTips() {
         {"Play-test", "F5 or Space plays the level right here. F5 again comes back to editing."},
         {"Save", "Ctrl+S saves. Your levels show up in LEVELS > MY LEVELS."},
     };
+    static const std::vector<EditorTip> padTips = {  // a pad is in use (game/screens/AppInput.cpp onEditorPad)
+        {"Place", "The left stick moves the cursor. Point at a tile or object in the hotbar or the inventory (right stick click), then press A on the map."},
+        {"Erase", "B erases what is under the cursor; on an object it opens its menu (X too)."},
+        {"Tools", "LB / RB pick the hotbar slot, LT / RT zoom, the D-Pad scrolls the view."},
+        {"Themes", "The Themes strip along the bottom changes the style and theme: point at it and press A."},
+        {"Play-test", "Y plays the level right here. Y again comes back to editing."},
+        {"Save", "Start opens the editor menu: Save is there. Your levels show up in LEVELS > MY LEVELS."},
+    };
+    if (PadPrompts::active) return padTips;
     return tips;
 }
 

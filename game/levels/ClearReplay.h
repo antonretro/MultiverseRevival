@@ -14,7 +14,8 @@ class LevelViewer;
 constexpr int kClearFps = 60;
 
 inline uint8_t inputMask(const PlayerInput& in) {
-    return static_cast<uint8_t>((in.left ? 1 : 0) | (in.right ? 2 : 0) | (in.up ? 4 : 0) | (in.down ? 8 : 0) | (in.run ? 16 : 0) | (in.jump ? 32 : 0));
+    return static_cast<uint8_t>((in.left ? 1 : 0) | (in.right ? 2 : 0) | (in.up ? 4 : 0) | (in.down ? 8 : 0) | (in.run ? 16 : 0) | (in.jump ? 32 : 0) |
+                                (in.item ? 64 : 0));  // Item=64 (item box release; older replays never set it)
 }
 inline PlayerInput inputFromMask(uint8_t m) {
     PlayerInput in;
@@ -24,6 +25,7 @@ inline PlayerInput inputFromMask(uint8_t m) {
     in.down = m & 8;
     in.run = m & 16;
     in.jump = m & 32;
+    in.item = m & 64;
     return in;
 }
 

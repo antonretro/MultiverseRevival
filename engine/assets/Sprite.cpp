@@ -49,6 +49,12 @@ SpriteSheet loadSprite(const std::string& dir, const std::string& name) {
         std::istringstream(f.value("Rect", "0 0 0 0")) >> x1 >> y1 >> x2 >> y2;
         fr.x = x1; fr.y = y1; fr.w = x2 - x1; fr.h = y2 - y1;
         std::istringstream(f.value("Offset", "0 0")) >> fr.ox >> fr.oy;
+        if (auto sp = f.find("SubPositions"); sp != f.end() && sp->is_array())
+            for (const json& p : *sp)
+                if (p.is_object() && p.value("Name", std::string()) == "Helmet") {
+                    std::istringstream(p.value("Position", "0 0")) >> fr.hx >> fr.hy;
+                    fr.hasHelmet = true;
+                }
         s.frames.push_back(fr);
     }
     for (const json& a : j.value("NamedAnimations", json::array())) {

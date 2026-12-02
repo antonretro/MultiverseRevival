@@ -14,7 +14,9 @@ namespace mvr {
 // (Demo 2.1 names, confirmed as strings; its own value layout is not traced). Buttons are stored by SDL's mapping
 // names ("a", "dpleft", "leftshoulder"), up to two per action, e.g. "Run": ["x", "b"].
 struct GameConfig {
-    enum Action { kLeft, kRight, kUp, kDown, kJump, kRun, kPause, kActionCount };
+    // kItem (1.0): the Item Box's stored item (stage card ItemBox, 0x20); LevelViewer's own key is A. Last, so a saved
+    // config.json from before it keeps every other action as it was.
+    enum Action { kLeft, kRight, kUp, kDown, kJump, kRun, kPause, kItem, kActionCount };
 
     int volumeBGM = 100;   // 0..100
     int volumeSE = 100;    // 0..100
@@ -34,16 +36,23 @@ struct GameConfig {
     // HD textures: load "<name>@2x.png" next to a picture and draw it at half size (Demo path "%s\%s@2x.png" and
     // config key "loadHDTexture", both confirmed as strings; default on is ours).
     bool hdTextures = true;
-    bool wallJump = true;  // "WallJump" (ours, not in any original build): wall slide + wall jump in NSMB-family / Odyssey styles
+    // Demo 2.1 MarioConfig options [C strings]: "ShowRealtimeTimer" (Never / Show: the stage's play time in the HUD) and
+    // "ScreenShakeStrength" (0 no shake, 50 default, 100 twice as strong).
+    bool showRealtimeTimer = false;
+    int screenShakeStrength = 50;
+    bool wallJump = true;  // "WallJump" (ours: a player option): allows the wall slide + wall jump that a stage turns on with AbilityFlag bit 0x40 (original, v7.8 FUN_0068e9e0); off = never
     bool spentBlocksVanish = true;  // "SpentBlocksVanish" (ours): SM64 style - a hit ! box / brick breaks away (true) or leaves a grey used block (false)
     bool showHitboxes = false;  // "ShowHitboxes" (ours): draw collision boxes (Options > Show hitboxes, F3, MVR_SHOW_HITBOX)
     bool reduceMotion = false;  // "ReduceMotion" (ours): no editor style-switch sweep
+    bool helperTips = false;  // "HelperTips" (ours, design pass): Bloq, the ?-block helper, tips in Options; off by default
     bool stereo3d = true;   // "Stereo3D" (ours): the 3DS 3D slider effect (Options > 3D effect, 3DS only)
     int stereoDepth = 3;    // "Stereo3DDepth" (ours): 1..5, how deep the 3D goes
     bool touchControls = false;  // "TouchControls" (ours): the touch overlay is always drawn (engine/platform/TouchControls.h)
     // "Character" (ours): Mario, Luigi, Toad or Peach (game/player/Character.h). A style can still limit it
     // (ThemeSettings "SupportedCharacters"); the level then plays as Mario.
     std::string character = "Mario";
+    // "Language" (ours): the UI language code, "en" or a file in <ours>/lang (engine/ui/Lang.h).
+    std::string language = "en";
     // "Profile" (ours, R6): the local player profile is not a field here; it is profile::current() (game/profile/Profile.h),
     // saved and loaded with the rest of this file.
     // "PixelGrid" (ours; Options > Pixel grid): on (default, "Retro") = the world at a whole-number scale of its
@@ -69,6 +78,8 @@ struct GameConfig {
     std::string deviceKey;
     // "CheckForUpdates" (ours): ask <OnlineServer>/version.json once at startup (game/update/UpdateCheck.h). Options > Update check.
     bool checkUpdates = true;
+    // "NeoarcPictures" (ours): LEVELS > ONLINE > neoarc's server shows each level's forum picture (from Discord's CDN). Options.
+    bool neoarcPictures = true;
     // Beta 4 player-experience flags (ours). "LastVersionSeen": the MVR_VERSION whose What's new / welcome screen was shown
     // ("" = never: first launch, or a Beta 1-3 config). "TutorialOffered": the tutorial was offered once (Play / Adventure).
     // "EditorTipsShown": the first-time editor tips were shown.
@@ -76,12 +87,21 @@ struct GameConfig {
     bool tutorialOffered = false;
     bool editorTipsShown = false;
     // "TextOutline" (ours): the 1 px black outline round text and HUD pictures over the game world (Options > Text outline).
-    // 0 Auto (default: each style's HUD decides, see StyleHud::outlineFor), 1 On, 2 Off. Saved as "Auto" / "On" / "Off";
+    // 0 Auto (default: each style's HUD decides, see StyleHud::treatmentFor), 1 On (outline), 2 Off. Saved as "Auto" / "On" / "Off";
     // an old true / false setting loads as Auto / Off.
     int textOutline = 0;
     // "UiAccent" (ours, D1): Options > Accent colour. 0 = follow the game style (docs/ui_design_system.md 1.3), 1..5 the fixed
     // colours of kit::Accent (AntonCut Red, Anton Blue, SMW Gold, Arcade Orange, Studio Purple).
     int uiAccent = 0;
+    int uiTheme = 0;  // UI theme for the menus and the editor (edlook::Id; 0 = Dark, the Modern default)
+    // "MenuLook" (ours, Anthony: "a more classic look ... it has the colors and stuff"): Options > Menu look. false = Modern
+    // (the kit, default); true = Classic, the Beta 4 orange-box pixel menus where a screen still has them (Adventure save
+    // files, Select World). Saved as "Modern" / "Classic".
+    bool classicMenus = false;
+    // "Dialogue" (ours, Anthony: "a button to press for dialogue ... or a setting"): Options > Game > Dialogue. true = Press
+    // to talk (default): NPCs set to talk on touch and Speech Points wait for Up / a tap; false = Automatic (original).
+    // Saved as "PressToTalk" / "Automatic".
+    bool pressToTalk = true;
     std::array<int, kActionCount> keys = defaultKeys();  // SDL_Keycode per action
     // Pad buttons per action (engine/platform/GamePad.h PadButton ids, -1 = none). Slot 0 is the one rebinding sets.
     static constexpr int kPadSlots = 2;
@@ -92,11 +112,15 @@ struct GameConfig {
 
     static constexpr int kMaxZoom = 5;
     static std::array<int, kActionCount> defaultKeys();
+    static std::array<int, kActionCount> viewerKeys();  // the keys the level code itself reads (not the player's bindings)
     static std::array<PadBinding, kActionCount> defaultPad();
     static const char* actionName(int action);  // "Left", "Jump", …
 
     // The action bound to a key, or -1.
     int actionForKey(int keycode) const;
+    // The key to hand the level code for a key the player pressed (Play and the editor's play-test): a bound key becomes the level
+    // code's own key of its action (Pause becomes Esc); a level-code key no action uses any more gives -1 (drop it); others stay.
+    int levelKey(int keycode) const;
     // Binds `action` to `keycode`; another action that had the key gets this action's old key
     // (a swap), so no action is left without a key.
     void bind(int action, int keycode);

@@ -6,10 +6,12 @@
 #include <SDL_image.h>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 #include "engine/audio/NoteSynth.h"
 #include "game/objects/NoteBlock.h"
+#include "engine/audio/Audio.h"
 #include "game/states/LevelViewer.h"
 
 using namespace mvr;
@@ -107,6 +109,7 @@ static void inGame(const std::vector<std::string>& dirs) {
             key(v, SDLK_z, false);
             (held ? high : low) = minY;
             CHECK(!v.notes().log.empty() && v.notes().log[0].kind == NoteKind::Note && v.notes().log[0].dir == 1, held ? "Landing on a Note Block hits it (jump held)" : "Landing on a Note Block hits it");
+            CHECK(!v.notes().log.empty() && v.notes().log[0].key == 0 && v.notes().log[0].program == 0, "A Note Block (tile 4) sends no MIDI note: only the HitBlock bump (FUN_0058cc60, C)");
         }
         CHECK(low < 176 - 40, "Landing bounces Mario up (vy -7.4, about 4 tiles)");
         CHECK(high < low - 20, "Holding jump bounces him higher (-10.7)");
@@ -157,6 +160,98 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(below, "Jumping into a Note Block from below bonks it");
         CHECK(v.level().tileAt(10, 10) == 4, "...and the block stays a Note Block");
 
+        // Message Block (1022): a head hit bumps it like any block and opens its popup [I: tile 0x14 uses the generic block hit].
+        v.newLevel("msgbump");
+        put(v, "MapObject", {{"Type", 1022}, {"X", 10}, {"Y", 10}, {"Message", "Hi"}});
+        v.startPlaytest(168, 208);
+        for (int i = 0; i < 5; ++i) v.tick();
+        // What is drawn just above the block (world y 156..159, x 160..175): sky at rest, the block while it hops. The
+        // bump used to be set but not drawn (the block is a structure piece, not a tile): Anthony's silent "speaker" block.
+        SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+        auto aboveBlock = [&]() {
+            std::vector<uint32_t> px(416 * 240);
+            SDL_SetRenderTarget(r, target);
+            v.render(1.0);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, px.data(), 416 * 4);
+            SDL_SetRenderTarget(r, nullptr);
+            std::vector<uint32_t> strip;
+            const int sx = 160 - static_cast<int>(v.cameraX()), sy = 156 - static_cast<int>(v.cameraY());
+            for (int y = sy; y < sy + 4; ++y)
+                for (int x = sx; x < sx + 16; ++x)
+                    strip.push_back(x >= 0 && x < 416 && y >= 0 && y < 240 ? px[static_cast<size_t>(y) * 416 + x] : 0);
+            return strip;
+        };
+        const std::vector<uint32_t> atRest = aboveBlock();
+        bool drawnHop = false;
+        key(v, SDLK_z, true);
+        int deepest = 0, bumpTick = -1, popupTick = -1;
+        for (int i = 0; i < 40; ++i) {
+            v.tick();
+            deepest = std::min(deepest, v.blockBump(10, 10));
+            if (bumpTick < 0 && v.blockBump(10, 10) < 0) bumpTick = i;
+            if (v.blockBump(10, 10) <= -4 && !drawnHop) drawnHop = aboveBlock() != atRest;
+            if (popupTick < 0 && !v.batch3().messageBlocks.empty() && v.batch3().messageBlocks[0].activePopup()) popupTick = i;
+        }
+        key(v, SDLK_z, false);
+        SDL_DestroyTexture(target);
+        CHECK(popupTick >= 0, "Hitting a Message Block from below opens its message");
+        CHECK(deepest <= -2 && bumpTick >= 0, "...the block bounces up (bump offset <= -2 px) like a ? block");
+        CHECK(drawnHop, "...and the hop is drawn: the block shows above its cell while it bounces");
+        CHECK(popupTick >= bumpTick + 4, "...and the message opens only after the hop has started and run (about 8 ticks)");
+
+        // Marimba Block (256) in NSMBU: tile 256 is past the end of every 16-row NSMB-family sheet, so it was not drawn at
+        // all (Anthony: hitting it showed nothing). Now it comes from the fallback chain and hops when hit from below.
+        if (!v.catalog().themes("NSMBU").empty()) {
+            SDL_Texture* tgt = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+            auto cellPixels = [&](int wx, int wy, int w, int h) {
+                std::vector<uint32_t> px(416 * 240);
+                SDL_SetRenderTarget(r, tgt);
+                v.render(1.0);
+                SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, px.data(), 416 * 4);
+                SDL_SetRenderTarget(r, nullptr);
+                std::vector<uint32_t> out;
+                const int sx = wx - static_cast<int>(v.cameraX()), sy = wy - static_cast<int>(v.cameraY());
+                for (int y = sy; y < sy + h; ++y)
+                    for (int x = sx; x < sx + w; ++x) out.push_back(x >= 0 && x < 416 && y >= 0 && y < 240 ? px[static_cast<size_t>(y) * 416 + x] : 0);
+                return out;
+            };
+            auto stage = [&](bool withBlock) {
+                v.newLevel("marimba");
+                v.levelData()["GameTheme"] = "NSMBU";
+                v.levelData()["Theme"] = "Overworld";
+                v.applySettings();
+                if (withBlock) v.editTile(10, 10, 256);
+                v.startPlaytest(168, 208);
+                for (int i = 0; i < 5; ++i) v.tick();
+            };
+            stage(false);
+            const auto empty = cellPixels(160, 160, 16, 16);
+            stage(true);
+            const auto block = cellPixels(160, 160, 16, 16);
+            CHECK(block != empty, "Marimba Block in NSMBU is drawn (the fallback chain's picture), not left invisible");
+            const auto above = cellPixels(160, 156, 16, 4);
+            key(v, SDLK_z, true);
+            bool hop = false;
+            for (int i = 0; i < 40 && !hop; ++i) {
+                v.tick();
+                if (v.blockBump(10, 10) <= -4) hop = cellPixels(160, 156, 16, 4) != above;
+            }
+            key(v, SDLK_z, false);
+            SDL_DestroyTexture(tgt);
+            CHECK(hop, "...and hitting it from below makes it hop on screen, like a ? block");
+        }
+
+        // Costume Mario hit by a Goomba: the costume flies off (ours) and is gone again later.
+        v.newLevel("costhit");
+        put(v, "Enemy", {{"Type", 3001}, {"X", 196.0}, {"Y", 208.0}});
+        v.startPlaytest(168, 208);
+        v.wearCostume(1);
+        int most = 0;
+        for (int i = 0; i < 60; ++i) { v.tick(); most = std::max(most, v.flyingCostumeCount()); }
+        CHECK(most > 0, "A costume Mario hit spawns the flying costume (ours)");
+        for (int i = 0; i < 200; ++i) v.tick();
+        CHECK(v.flyingCostumeCount() == 0, "...and it is gone again after 150 ticks at the latest");
+
         // Side bump: walking into a Marimba Block.
         v.newLevel("noteside");
         v.editTile(11, 12, 256);  // beside Mario, on the ground row
@@ -194,6 +289,64 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.startPlaytest(168, 120);
         for (int i = 0; i < 60; ++i) v.tick();
         CHECK(!v.notes().log.empty() && v.notes().log[0].kind == NoteKind::Marimba && v.notes().log[0].program == note::kMarimba, "Marimba Block: always the Marimba, the Tuner does not change it");
+
+        // Every style (Anthony: "the right sounds in all the themes, and they work correctly"): Note 4, Music 168, Marimba 256,
+        // on land and under water. Landing hits it and bounces Mario 40+ px, a jump from below hits it, the Note Block's
+        // "HitBlock" is found in the style's sound folders, and a Music / Marimba note renders through the style's SoundFont.
+        {
+            int runs = 0, bad = 0;
+            for (const std::string& st : v.catalog().styles()) {
+                for (int water = 0; water < 2; ++water) {
+                    for (int id : {4, 168, 256}) {
+                        auto setup = [&](const char* name) {
+                            v.newLevel(name);
+                            v.levelData()["GameTheme"] = st;
+                            if (water) { v.levelData()["LiquidLayer"] = 2; v.levelData()["LiquidLayerHeight"] = v.level().heightTiles - 2; }
+                            v.applySettings();
+                        };
+                        ++runs;
+                        setup("noteland");
+                        v.editTile(10, 11, static_cast<uint16_t>(id));
+                        v.startPlaytest(168, 120);
+                        const float minY = minYAfter(v, 150, 60);
+                        bool landed = false;
+                        for (const NoteState::Hit& h : v.notes().log) landed = landed || (h.dir == 1 && h.tx == 10 && h.ty == 11);
+                        const bool bounced = minY < 176 - (water ? 8 : 40);
+
+                        setup("notebelow");
+                        v.editTile(10, 10, static_cast<uint16_t>(id));  // underside at y = 176
+                        v.startPlaytest(168, 208);
+                        for (int i = 0; i < 5; ++i) v.tick();
+                        bool below = false;
+                        for (int t = 0; t < 4 && !below; ++t) {
+                            key(v, SDLK_z, true);
+                            for (int i = 0; i < 25; ++i) v.tick();
+                            key(v, SDLK_z, false);
+                            for (int i = 0; i < 25; ++i) v.tick();
+                            for (const NoteState::Hit& h : v.notes().log) below = below || (h.dir == -1 && h.tx == 10 && h.ty == 10);
+                        }
+
+                        bool sound = false;
+                        if (id == 4) sound = !Audio::get().sePath("HitBlock").empty();
+                        else {
+                            bool sf = false;
+                            const std::vector<int16_t> pcm = Audio::get().notePcm(id == 256 ? note::kMarimba : 0, 60, 500, 100, &sf);
+                            int peak = 0;
+                            for (int16_t x : pcm) peak = std::max(peak, std::abs(static_cast<int>(x)));
+                            sound = sf && peak > 200;
+                        }
+                        if (!(landed && bounced && below && sound)) {
+                            ++bad;
+                            std::printf("      note BAD: %-14s %-5s tile %3d landed %d bounced %d (minY %.0f) below %d sound %d\n", st.c_str(),
+                                        water ? "water" : "land", id, landed, bounced, minY, below, sound);
+                        }
+                    }
+                }
+            }
+            const std::string m = "note blocks: land / bounce / hit from below / own sound in " + std::to_string(runs - bad) + " of " +
+                                  std::to_string(runs) + " style x land/water x tile cases";
+            CHECK(bad == 0 && runs > 0, m.c_str());
+        }
 
         // Plain tiles do nothing.
         v.newLevel("noteplain");

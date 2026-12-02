@@ -1,4 +1,5 @@
 #include "game/states/PlayModeScreens.h"
+#include "engine/platform/GamePad.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cctype>
@@ -36,15 +37,20 @@ void toKit(int x, int y, float& px, float& py) {
 struct Frame {
     FRect win, head, body, foot;
     bool compact = false;
+    bool back = false;  // the screen shows the shared Back: the window stays below it (design pass)
 };
 
 // The window: centred, wantW x wantH u at most; the whole canvas on a phone held upright. footH 0 = no footer strip.
-Frame makeFrame(const kit::Canvas& cv, float wantW, float wantH, float footH) {
+Frame makeFrame(const kit::Canvas& cv, float wantW, float wantH, float footH, bool back = false) {
     Frame f;
-    f.compact = cv.w < 300;
+    f.compact = cv.w <= 320;  // the 3DS bottom screen too: the compact Back (circle) and a full-screen window (review)
+    f.back = back;
+    // With the shared Back in the top-left corner, a full window starts under it (compact: the title moves right).
+    const float topMin = back && !f.compact ? kit::kBackY + kit::kBackH + 3 : 6;
     const float W = f.compact ? cv.w : std::min(wantW, cv.w - 16);
-    const float H = f.compact ? cv.h : std::min(wantH, cv.h - 12);
-    f.win = {std::round((cv.w - W) / 2), std::round((cv.h - H) / 2), W, H};
+    const float H = f.compact ? cv.h : std::min(wantH, cv.h - topMin - 6);
+    const float y = f.compact ? 0 : std::max(topMin, std::round((cv.h - H) / 2));
+    f.win = {std::round((cv.w - W) / 2), y, W, H};
     const float headH = 22;
     f.head = {f.win.x, f.win.y, W, headH};
     f.foot = {f.win.x, f.win.b() - footH, W, footH};
@@ -123,6 +129,7 @@ bool paneBegin(SDL_Renderer* r, kit::Layer& layer, float openAt, const Frame& f,
     kit::fill(r, {f.win.x, f.body.y - px1, f.win.w, px1}, lk.border);
     if (footH > 0) kit::fill(r, {f.win.x, f.body.b(), f.win.w, px1}, lk.border);
     float x = f.win.x + kEdge;
+    if (f.back && f.compact) x = std::max(x, kit::backRect(true).r() + 4);  // right of the compact Back
     kit::icon(r, icon, x + 11.0f / 3, f.head.cy(), 22.0f / 3, lk.accent, true);
     x += 22.0f / 3 + 10.0f / 3;
     const float tagW = tag.empty() || f.compact ? 0.0f : chipW(tag, false);
@@ -167,7 +174,7 @@ struct SPL {
 
 SPL spLayout(const kit::Canvas& cv) {
     SPL s;
-    s.f = makeFrame(cv, 372, 214, 28);
+    s.f = makeFrame(cv, 372, 214, 28, true);
     s.wide = s.f.win.w >= 320;
     const FRect b = s.f.body.inset(6);
     const float lw = s.wide ? std::round(b.w * (cv.pixel ? 0.58f : 0.5f)) : b.w;
@@ -175,8 +182,8 @@ SPL spLayout(const kit::Canvas& cv) {
     if (s.wide) s.detail = {b.x + lw + 6, b.y, b.w - lw - 6, b.h};
     s.rowH = kit::lineH(kBody) + kit::lineH(kSmall) + (cv.pixel ? 11 : 8);
     const float bh = btnH(cv);
-    const float bw = btnW("Back", true), pw = btnW("Play", true);
-    s.back = {s.f.foot.x + kEdge, s.f.foot.cy() - bh / 2, bw, bh};
+    const float pw = btnW("Play", true);
+    s.back = kit::backRect(s.f.compact);  // the shared Back (top-left corner)
     s.play = {s.f.foot.r() - kEdge - pw, s.f.foot.cy() - bh / 2, pw, bh};
     return s;
 }
@@ -391,7 +398,6 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // ---- footer: Back, hint, count, Play
     {
         const bool hasPacks = n > 0;
-        kit::button(r, anim::id("pack.back"), s.back, "Back", false, bi(hoverBtn_ == 0, false), Icon::Left);
         kit::button(r, anim::id("pack.play"), s.play, "Play", true, bi(hoverBtn_ == 1, hasPacks), Icon::Play);
         float right = s.play.x - 8;
         if (hasPacks) {
@@ -399,12 +405,13 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::textMid(r, c, right, s.f.foot.y, s.f.foot.h, kSmall, lk.textDim, kit::Align::Right, kit::Weight::Bold);
             right -= kit::textW(c, kSmall, kit::Weight::Bold) + 10;
         }
-        const char* hint = cv.pixel ? "Up/Down browse, Enter play" : "Up / Down or wheel to browse, Enter to play";
+        const std::string hint = cv.pixel ? "Up/Down browse, " + Prompt::label(Prompt::Confirm) + " play" : "Up / Down to browse, " + Prompt::tabs() + " skip 5, " + Prompt::label(Prompt::Confirm) + " to play";
         const float hw = kit::textW(hint, kSmall, kit::Weight::Bold);
-        const float left = s.back.r() + 10;
+        const float left = s.f.foot.x + kEdge;
         if (right - left >= hw) kit::textMid(r, hint, left, s.f.foot.y, s.f.foot.h, kSmall, lk.textDim, kit::Align::Left, kit::Weight::Bold);
     }
     paneEnd(r, layer_, layered, openAt_, s.f);
+    kit::backButton(r, bi(hoverBtn_ == 0, false), s.f.compact);
     kit::end(r);
 }
 
@@ -420,7 +427,7 @@ struct CHL {
 
 CHL chLayout(const kit::Canvas& cv) {
     CHL c;
-    c.f = makeFrame(cv, 384, 212, 28);
+    c.f = makeFrame(cv, 384, 212, 28, true);
     c.wide = c.f.win.w >= 340;
     const FRect b = c.f.body.inset(6);
     if (c.wide) {
@@ -446,8 +453,8 @@ CHL chLayout(const kit::Canvas& cv) {
     y += rowH + 5;
     c.chipsY = y;
     const float bh = btnH(cv);
-    const float bw = btnW("Back", true), sw = btnW("Start", true);
-    c.back = {c.f.foot.x + kEdge, c.f.foot.cy() - bh / 2, bw, bh};
+    const float sw = btnW("Start", true);
+    c.back = kit::backRect(c.f.compact);  // the shared Back (top-left corner)
     c.start = {c.f.foot.r() - kEdge - sw, c.f.foot.cy() - bh / 2, sw, bh};
     return c;
 }
@@ -642,6 +649,14 @@ void ChallengeScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 kit::roundFill(r, {rc.x + 0.5f, rc.y + rc.h * 0.2f, 1.5f, rc.h * 0.6f}, 0.75f, lk.accent);
             }
             const std::string dn = nice(challengeDifficultyName(diff));
+            if (rh < kit::lineH(kBody) + kit::lineH(kSmall) + 2) {
+                // Short rows (the 3DS bottom screen: the board sits under the setup): one line each, the name and the
+                // result, no date, so the rows never overlap (design pass 3DS fit).
+                kit::textMid(r, dn, rc.x + 6, rc.y, rc.h, kBody, cur ? lk.text : lk.textSoft, kit::Align::Left, kit::Weight::Bold);
+                kit::textMid(r, rec.date.empty() ? std::string("-") : std::to_string(rec.cleared) + " cleared", rc.r() - 6, rc.y, rc.h, kBody,
+                             rec.date.empty() ? lk.textDim : cur ? lk.accent : lk.text, kit::Align::Right, kit::Weight::Bold);
+                continue;
+            }
             kit::text(r, dn, rc.x + 6, rc.y + 2, kBody, cur ? lk.text : lk.textSoft, kit::Align::Left, kit::Weight::Bold);
             if (rec.date.empty()) {
                 kit::text(r, "No run yet", rc.x + 6, rc.y + 2 + kit::lineH(kBody) + (cv.pixel ? 1 : 0), kSmall, lk.textDim);
@@ -661,24 +676,24 @@ void ChallengeScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
 
     // ---- footer
-    kit::button(r, anim::id("ch.back"), c.back, "Back", false, bi(c.back.contains(ptrX_, ptrY_), focus == kBack), Icon::Left);
     kit::button(r, anim::id("ch.start"), c.start, "Start", true, bi(c.start.contains(ptrX_, ptrY_), focus == kStart), Icon::Play);
     {
-        const char* hint = cv.pixel ? "Left/Right change, Enter start" : "Left / Right changes a setting, Enter starts";
+        const std::string hint = cv.pixel ? "Left/Right change, " + Prompt::label(Prompt::Confirm) + " start" : "Left / Right changes a setting, " + Prompt::label(Prompt::Confirm) + " starts";
         const float hw = kit::textW(hint, kSmall, kit::Weight::Bold);
-        const float left = c.back.r() + 10, right = c.start.x - 8;
+        const float left = c.f.foot.x + kEdge, right = c.start.x - 8;
         if (right - left >= hw) kit::textMid(r, hint, left, c.f.foot.y, c.f.foot.h, kSmall, lk.textDim, kit::Align::Left, kit::Weight::Bold);
     }
 
     // ---- the focus rim
     {
         FRect target = focus == kDifficulty ? c.diffCtl : focus == kLifeMode ? c.modeCtl : focus == kStart ? c.start : c.back;
-        const float rad = focus == kStart || focus == kBack ? kit::rSmall : kit::rCard;
+        const float rad = focus == kStart || focus == kBack ? kit::pressR(target) : kit::rCard;  // pills (Modern) / boxes (Classic)
         if (focus == kDifficulty || focus == kLifeMode) target = target.inset(-1.5f);
         rim_.to(target, !rim_.shown());
         rim_.draw(r, rad, cv.pixel);
     }
     paneEnd(r, layer_, layered, openAt_, c.f);
+    kit::backButton(r, bi(c.back.contains(ptrX_, ptrY_), false), c.f.compact);  // focus shows as the rim above
     kit::end(r);
 }
 
@@ -895,7 +910,7 @@ void RunSummaryScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     {
         kit::Opacity op(a);
         kit::button(r, anim::id("sum.cont"), b, "Continue", true, {true, false, false, false}, Icon::Right);
-        kit::focusRing(r, b, kit::rSmall, a);
+        kit::focusRing(r, b, kit::pressR(b), a);
     }
     paneEnd(r, layer_, layered, openAt_, f);
     kit::end(r);

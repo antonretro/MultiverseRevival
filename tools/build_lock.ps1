@@ -1,5 +1,5 @@
-# Shared build lock: only one Multiverse build (any checkout or worktree) compiles at a time, so the 16 GB PC isn't
-# swamped. It also waits while an AntonCut (Rust: cargo / rustc) build is running.
+# Shared build lock: at most two Multiverse builds (any checkout or worktree) compile at a time (slot B only with 3 GB+ RAM
+# free), so the 16 GB PC isn't swamped; tools/ship.ps1 takes both slots. It also waits while an AntonCut (Rust: cargo / rustc) build is running.
 # Usage:  powershell -ExecutionPolicy Bypass -File tools\build_lock.ps1 <command> [args...]
 #   e.g.  powershell -ExecutionPolicy Bypass -File tools\build_lock.ps1 cmake --build build -j 1
 # tools/ship.ps1 takes the same lock itself (see Enter-BuildLock below), so plain ship.ps1 runs queue up too.
@@ -33,21 +33,66 @@ function Test-IsPriorityCheckout($p, $cmdArgs = @()) {
     return $false
 }
 
-function Enter-BuildLock($cmdArgs = @()) {
-    $m = New-Object System.Threading.Mutex($false, 'Global\MultiverseRevivalBuild2')
-    $t0 = Get-Date; $said = $false; $saidPrio = $false
+# Two slots (2026-12-01, coordinator): ~7 builds queued on one lock. Slot A is the original mutex name (so a script copy
+# from before this change still interlocks with it); slot B lets a second single-target / cross build run beside it, but
+# only while at least 3 GB of RAM is free. -Exclusive (tools/ship.ps1: the full build + every test) takes BOTH slots.
+$script:SlotNames = @('Global\MultiverseRevivalBuild2', 'Global\MultiverseRevivalBuildB')
+
+function Get-FreeRamGB {
+    try { return [double](Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).FreePhysicalMemory / 1MB } catch { return 99.0 }
+}
+
+function Get-FreeCGB {
+    try { return [double](Get-PSDrive C -ErrorAction Stop).Free / 1GB } catch { return 99.0 }
+}
+
+function Enter-Slot($m, [int]$ms) {
+    try { return $m.WaitOne($ms) } catch [System.Threading.AbandonedMutexException] { return $true }
+}
+
+function Enter-BuildLock($cmdArgs = @(), [switch]$Exclusive) {
+    $slots = @($script:SlotNames | ForEach-Object { New-Object System.Threading.Mutex($false, $_) })
+    $t0 = Get-Date; $said = $false; $saidPrio = $false; $saidRam = $false
     while ($true) {
-        $got = $false
-        try { $got = $m.WaitOne(15000) } catch [System.Threading.AbandonedMutexException] { $got = $true }
-        if ($got) {
+        $held = @()
+        if ($Exclusive) {
+            # A first, then B (every exclusive waiter goes in the same order, so two of them can't deadlock). A is KEPT while
+            # waiting for B: releasing it let small builds keep slipping in, and a ship once waited 24 min (2026-12-01).
+            if (Enter-Slot $slots[0] 15000) {
+                $held += $slots[0]
+                while (-not (Enter-Slot $slots[1] 15000)) {
+                    if (-not $said) { Write-Host "build lock: holding slot A, waiting for slot B..."; $said = $true }
+                }
+                $held += $slots[1]
+            }
+        } else {
+            # ONE build at a time (Anthony, 2026-12-01: "make sure things happen one at a time"; RAM pushed the pagefile to
+            # 37 GB and filled C:). Slot B is off: every build waits for slot A. Set MVR_LOCK_SLOT_B=1 to allow a second one.
+            if (Enter-Slot $slots[0] 0) { $held += $slots[0] }
+            elseif ($env:MVR_LOCK_SLOT_B -eq '1' -and (Get-FreeRamGB) -ge 6 -and (Get-FreeCGB) -ge 8 -and (Enter-Slot $slots[1] 0)) { $held += $slots[1] }
+        }
+        $need = if ($Exclusive) { 2 } else { 1 }
+        if ($held.Count -ge $need) {
             $prio = Get-BuildPriority
-            if (-not $prio -or (Test-IsPriorityCheckout $prio $cmdArgs)) { break }
-            $m.ReleaseMutex()  # a priority build is waiting elsewhere: let it go first
+            if (-not $prio -or (Test-IsPriorityCheckout $prio $cmdArgs)) { $m = $held; break }
+            foreach ($h in $held) { $h.ReleaseMutex() }  # a priority build is waiting elsewhere: let it go first
             if (-not $saidPrio) { Write-Host "build lock: priority build for $prio goes first, waiting..."; $saidPrio = $true }
             Start-Sleep -Seconds 5
             continue
         }
         if (-not $said) { Write-Host "build lock: waiting for another build to finish..."; $said = $true }
+        if (-not $Exclusive) { Start-Sleep -Seconds 3 }
+    }
+    foreach ($s in $slots) { if ($m -notcontains $s) { $s.Dispose() } }
+    # (2026-12-01) Disk guard: C: filled up twice today (0 MB free) and builds died halfway with "No space left on device",
+    # leaving truncated files behind. Under 5 GB free on C: no build starts: the slot goes back and the caller stops.
+    # Override for one run with MVR_ALLOW_LOW_DISK=1.
+    $freeNow = (Get-PSDrive C -ErrorAction SilentlyContinue).Free
+    if ($freeNow -and $freeNow -lt 5GB -and $env:MVR_ALLOW_LOW_DISK -ne '1') {
+        Exit-BuildLock $m
+        $msg = "build lock: REFUSED - C: has only $([math]::Round($freeNow / 1GB, 1)) GB free (need 5 GB). Free space on C: (old C:\mvr worktrees, C:\mvr_tmp) and run again."
+        Write-Host $msg
+        throw $msg
     }
     # (2026-11-29) No longer waits for AntonCut's Rust builds: AntonCut rebuilds often, and waiting up to 45 min each
     # time stalled every Multiverse job. One Multiverse build + one cargo build at a time is fine on this PC.
@@ -65,11 +110,15 @@ function Enter-BuildLock($cmdArgs = @()) {
     # (2026-12-01) Anything run through the lock (tests, sweeps, shots, timings) is SILENT: a test run once blasted Anthony with
     # repeated Mario sounds. SDL's dummy audio driver plays nothing; children inherit it.
     $env:SDL_AUDIODRIVER = 'dummy'
+    # (2026-12-01) Fewer compiler jobs: every g++ takes ~0.5-1 GB, and ninja's default (all cores) pushed the PC into the
+    # pagefile. `cmake --build` without -j (build.bat / ship.ps1) now uses 3 jobs for the exclusive ship, 2 otherwise.
+    # An explicit -j N on the command line still wins: workers use -j 2.
+    if (-not $env:MVR_KEEP_PARALLEL) { $env:CMAKE_BUILD_PARALLEL_LEVEL = if ($Exclusive) { '3' } else { '2' } }
     if ($said -or $saidRust) { Write-Host "build lock: acquired after $([int]((Get-Date) - $t0).TotalSeconds) s" }
-    return $m
+    return , $m  # the held slot(s), as an array
 }
 
-function Exit-BuildLock($m) { if ($m) { try { $m.ReleaseMutex() } catch {} ; $m.Dispose() } }
+function Exit-BuildLock($m) { foreach ($h in @($m)) { if ($h) { try { $h.ReleaseMutex() } catch {} ; $h.Dispose() } } }
 
 if ($MyInvocation.InvocationName -ne '.' -and $Cmd -and $Cmd.Count -gt 0) {
     if ($Cmd[0] -eq '-Priority' -and $Cmd.Count -ge 2) {

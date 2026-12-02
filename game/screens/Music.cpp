@@ -9,11 +9,22 @@ bool Music::event(SDL_Event& e) {
         a.musicScreen.wheel(e.wheel.y);
         return true;
     }
-    if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
+    if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
         const MenuPointer p = menuPointer(e);
-        a.musicScreen.pointer(p.mx + mvr::screenLayout().menuX, p.my + mvr::screenLayout().menuY, p.click);
+        // held: the left button is down (a press, or a motion with it down); a release ends a click / drag. Touch arrives as the same events.
+        const bool held = e.type == SDL_MOUSEBUTTONDOWN ? e.button.button == SDL_BUTTON_LEFT
+                          : e.type == SDL_MOUSEMOTION  ? (e.motion.state & SDL_BUTTON_LMASK) != 0
+                                                       : false;
+        a.musicScreen.pointer(p.mx + mvr::screenLayout().menuX, p.my + mvr::screenLayout().menuY, e.type == SDL_MOUSEBUTTONDOWN && p.click, held);
         return true;
     }
+    return false;
+}
+
+bool Music::pad(const PadEvent& p) {
+    if (!p.down) return false;
+    if (p.button == PadButton::LeftTrigger) { a.musicScreen.seekBy(-5000); return true; }
+    if (p.button == PadButton::RightTrigger) { a.musicScreen.seekBy(5000); return true; }
     return false;
 }
 

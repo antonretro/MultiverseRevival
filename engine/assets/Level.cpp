@@ -1,6 +1,9 @@
 #include "engine/assets/Level.h"
+#include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Codec.h"
+#include "engine/platform/Vfs.h"
 #include <cctype>
+#include <filesystem>
 #include <stdexcept>
 
 namespace mvr {
@@ -144,19 +147,57 @@ void refreshObjects(Level& lv) {
             p.type = integer(o, "Type", 0);
             p.x = o.value("X", 0.0);
             p.y = o.value("Y", 0.0);
+            p.layer = integer(o, "Layer", 0);
             lv.objects.push_back(p);
         }
     }
 }
 
 Level loadLevel(const std::string& path) {
-    return levelFromJson(parseLevelFile(codec::readFile(path)), path);
+    try {
+        return levelFromJson(parseLevelFile(codec::readFile(path)), path);
+    } catch (const std::exception&) {
+        // Save safety (ours): a level damaged by a crash or power loss opens from "<path>.bak", the copy before its last
+        // save. Only for a file that is there but damaged: a missing (deleted) level never comes back. No backup: the
+        // first error stands.
+        const std::string bak = path + ".bak";
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec) || !std::filesystem::exists(bak, ec)) throw;
+        Level lv = levelFromJson(parseLevelFile(codec::readFile(bak)), path);
+        vfs::noteRecovered(path);  // the game says so once (a toast)
+        return lv;
+    }
+}
+
+bool levelBytesReadable(const void* data, size_t size) {
+    try {
+        const auto* p = static_cast<const uint8_t*>(data);
+        return size > 0 && parseLevelFile(std::vector<uint8_t>(p, p + size)).is_object();
+    } catch (...) {
+        return false;
+    }
+}
+
+std::string readLevelVersion(const std::string& path) {
+    try {
+        const json j = parseLevelFile(codec::readFile(path));
+        return j.is_object() ? str(j, "Version") : std::string();
+    } catch (...) {
+        return {};
+    }
 }
 
 Level levelFromJson(nlohmann::json data, const std::string& path) {
     Level lv;
     lv.path = path;
     lv.raw = std::move(data);
+    // Ability cards: "AbilityFlag" is an int bit set (engine/assets/AbilityFlag.h); a float or numeric string from an
+    // older file is stored back as that int, and an unreadable value is dropped (the stage then uses the default).
+    if (lv.raw.is_object() && lv.raw.contains("AbilityFlag")) {
+        if (auto f = ability::read(lv.raw)) lv.raw["AbilityFlag"] = *f;
+        else lv.raw.erase("AbilityFlag");
+    }
+    lv.abilityFlag = ability::read(lv.raw).value_or(-1);
     const json& j = lv.raw;
 
     lv.version = str(j, "Version");

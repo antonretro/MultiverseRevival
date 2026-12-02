@@ -8,8 +8,10 @@
 #include <cstdio>
 #include <filesystem>
 #include "engine/assets/Level.h"
+#include "engine/assets/StyleCatalog.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/LevelThumbnails.h"
+#include "game/levels/OnlineStageService.h"
 #include "game/levels/StageService.h"
 #include "game/states/LevelsHub.h"
 
@@ -234,7 +236,7 @@ int main(int argc, char** argv) {
         hub.update(press(&UiInput::confirm));
         const std::string orig = hub.focusedLevel()->path;
         CHECK(hub.runAction("Edit a copy") == LevelsHub::Action::Edit, "Edit a copy returns Edit");
-        CHECK(fs::path(hub.chosenPath()).parent_path() == my && hub.chosenPath() != orig, "The editor gets the copy in MyLevels");
+        CHECK(hub.chosenPath() == orig, "Edit a copy hands the game level to AppContext::openInEditor (it writes the copy; mvr_open_in_editor_tests)");
         CHECK(fs::exists(orig), "The game level stays");
 
         // ONLINE
@@ -248,7 +250,17 @@ int main(int argc, char** argv) {
         CHECK(hub.shownCount() == 2, "Search by creator online");
         hub.filter() = {};
         hub.applyFilter();
-        hub.setFocusRow(0);
+        // A stage whose game style is installed in the test's data folder: one that is not is locked ("You need '<style>'
+        // game theme", objects batch 1) and is never downloaded.
+        std::error_code styleEc;
+        fs::create_directories(data / "Resources" / "GameThemes" / "SMB", styleEc);  // SMB "installed" in the fake data
+        int playable = 0;
+        for (int row = 0; row < static_cast<int>(hub.shownCount()); ++row) {
+            hub.setFocusRow(row);
+            const std::string style = hub.focusedStage() ? hub.focusedStage()->style : std::string();
+            if (style.empty() || !StyleCatalog::styleFolders({data.string()}, style).empty()) { playable = row; break; }
+        }
+        hub.setFocusRow(playable);
         const std::string title = hub.focusedStage()->title;
         hub.update(press(&UiInput::confirm));
         CHECK(hub.popupOpen(), "Confirm opens the stage detail");
@@ -261,8 +273,16 @@ int main(int argc, char** argv) {
         CHECK(hub.runAction("Play stage") == LevelsHub::Action::Play && fs::last_write_time(hub.chosenPath()) == when,
               "Played again from disk, not downloaded again");
         hub.update(press(&UiInput::confirm));
-        hub.runAction("Search stages made by '" + hub.focusedStage()->creator + "'");
-        CHECK(!hub.filter().creator.empty() && hub.shownCount() >= 1, "Search stages made by the creator");
+        // The creator page: by author id when the server gives one (names change), else by name in the Creator filter.
+        const std::string byWho = hub.focusedStage()->creator;
+        hub.runAction("Search stages made by '" + byWho + "'");
+        bool allTheirs = hub.shownCount() >= 1;
+        for (int row = 0; row < static_cast<int>(hub.shownCount()) && allTheirs; ++row) {
+            hub.setFocusRow(row);
+            allTheirs = hub.focusedStage() && hub.focusedStage()->creator == byWho;
+        }
+        CHECK(allTheirs, "Search stages made by the creator");
+        hub.setFocusRow(0);
         hub.setTab(LevelsHub::Tab::Mine);
         hub.resume();
         CHECK(std::any_of(hub.myLevels().begin(), hub.myLevels().end(),
@@ -271,6 +291,17 @@ int main(int argc, char** argv) {
         // Bar: down past the last row reaches the icon bar; Back leaves
         for (int i = 0; i < 20; ++i) hub.update(press(&UiInput::down));
         CHECK(hub.update(press(&UiInput::cancel)) == LevelsHub::Action::Back, "Back leaves the hub");
+    }
+
+    // --- Locked stage (F22): a stage whose style is not installed shows the original's lock text instead of playing ---
+    {
+        const fs::path lockData = root / "Lock Data";
+        fs::create_directories(lockData / "Resources" / "GameThemes" / "SMB3");
+        const std::vector<std::string> lockDirs{lockData.string()};
+        CHECK(LevelsHub::stageLockReason(lockDirs, "SMB3").empty() && LevelsHub::stageLockReason(lockDirs, "").empty(),
+              "Locked stage: an installed style (and no style) plays");
+        CHECK(LevelsHub::stageLockReason(lockDirs, "YoshiIsland") == "You need 'YoshiIsland' game theme to play this stage",
+              "Locked stage: a missing style shows \"You need 'YoshiIsland' game theme to play this stage\"");
     }
 
     // --- real data: speed with 600+ levels ---
@@ -291,6 +322,29 @@ int main(int argc, char** argv) {
                     all.size(), distinctGroups(all).size(), ms(t0, t1), ms(t1, t2), broken, ms(t2, t3), hits);
         CHECK(ms(t0, t1) < 2000, "Scanning every data folder takes under 2 s");
         CHECK(ms(t2, t3) < 5, "Searching every level takes under 5 ms");
+    }
+
+    // --- ONLINE with a server that never answers (Beta 5: the hub froze): every request runs off the UI thread ---
+    {
+        LevelsHub hub(my.string(), {data.string()}, std::make_shared<OnlineStageService>("http://10.255.255.1:9", ""));
+        hub.open();
+        for (int round = 0; round < 3; ++round)  // MY -> GAME -> ONLINE: the old tab's rows once indexed the empty online list
+            for (LevelsHub::Tab t : {LevelsHub::Tab::Mine, LevelsHub::Tab::Game, LevelsHub::Tab::Online}) hub.setTab(t);
+        CHECK(hub.tab() == LevelsHub::Tab::Online, "Switching tabs with an empty ONLINE list does not crash");
+        double worst = 0;
+        for (int i = 0; i < 300; ++i) {
+            const auto t0 = std::chrono::steady_clock::now();
+            hub.update(i % 60 == 30 ? press(&UiInput::confirm) : UiInput{});
+            worst = std::max(worst, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+            SDL_Delay(16);
+        }
+        std::printf("info: unreachable server, 300 frames: slowest tick %.1f ms\n", worst);
+        CHECK(worst < 50, "ONLINE tab with an unreachable server: no tick over 50 ms");
+        // The request gives up on its own (WinHttp timeouts) and the tab says so; confirm retries.
+        for (int i = 0; i < 1500 && hub.onlineError().empty(); ++i) { hub.update(UiInput{}); SDL_Delay(10); }
+        CHECK(!hub.onlineError().empty(), "The tab shows why it could not load");
+        CHECK(hub.retryOnline() && hub.onlineError().empty() && hub.onlineBusy(), "Retry asks the server again");
+        for (int i = 0; i < 30; ++i) hub.update(UiInput{});  // leave a request running: the hub must close without waiting
     }
 
     fs::remove_all(root);

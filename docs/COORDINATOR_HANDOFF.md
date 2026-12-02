@@ -1,15 +1,112 @@
 # Multiverse Revival: coordinator hand-off (2026-11-29, evening)
 
+## 1.0 FREEZE (Anthony, 2026-12-01 ~23:00: "just finish everything that we're doing right now ... making sure that everything from 1.0 is complete, and then post features")
+1.0 = original-game parity + must-haves (the 11-30 lock stands; NOT every changelog item). Do NOT start 1.x work before 1.0 is done.
+**In 1.0:** (1) everything in flight: ship 61 (Angry Sun, clear conditions, header fonts, character coverage, Custom Blocks: already
+fully built), the real-art Toad / Peach fallback fix, the SML fixes; (2) the 7 ability-card moves, carry first (contact-fixes): Carry,
+Spin jump, Ground pound, Item box, Air spin, Super jump, Items from shells; (3) PARITY_1_0.md original-game gaps with [C] evidence:
+lift riders, lift types 10-14, BackgroundTheme, Yoshi, the enemy-number fixes, Goomba Shoe, sky stages, the ability / character
+pickers, Config v2 options, Safe Block, auto-save recovery, Custom Enemy WeaponPosition; (4) the QA archive fixes, the platform builds
+(3DS / Wii / Android / Wii U), the polish jobs (crash soak, performance, first launch, save safety, the final full run).
+**After 1.0 (1.x):** devlog-only changelog extras with no decomp (NPC voices, shader effects, Halloween costumes, Resource Committer,
+theme manager ...), proper per-style Toad / Peach redraws, Adventure Maker, Wonder, SM64, the themes shop, any new idea from now on.
+Also post-1.0: Experimental style **Super Paper Mario** (Anthony: "very reasonable", 2D sidescroller): art from his own copy as a
+bring-your-own add-on pak like Wonder; flat paper sprites over 3D-ish backgrounds; the flip-to-3D mechanic is out of scope (style only);
+lives in the Experimental tab next to Wonder and SM64. Theme-picker slowness (Anthony, ship 60) is a 1.0 BUG: next free slot, local_0f11bf29.
+**Done rule:** PARITY_1_0.md has no Missing rows (except agreed Dropped) + every platform build passes.
+**HARD LOCK (Anthony, same evening):** "let's lock in everything we have and not add any more things. Everything we have is good to
+finish and fix up." Only bug fixes + finishing the list above go into ships. Anything new from any session goes to the 1.x list here.
+
 The old coordinator session reached about 700k tokens of context, so this file holds everything a fresh coordinator needs.
+
+## 1.0 POLISH QUEUE (2026-12-01 ~22:00, from main)
+1. Crash hunt (av-hunt via the ship build) + a 30 min hidden soak of random archive levels. 2. Performance: cold start, level load,
+editor frame time on a big level, 3DS .pak load. 3. First launch (fresh profile: name / avatar, defaults, pad prompts, no What's new on
+first run, tip card). 4. Save safety (tmp + rename + one .bak for profile / config / adventure / records / edited level). 5. Final
+full run of every menu with mouse and pad only, PC + 3DS, shots into C:\mvr\shots\final\. Plus the changelog / parity objects (1.0).
+
+## RESTART RESUME LIST 3 (2026-12-01 ~20:30; supersedes the lists below)
+Play copy = ship 55 (20:00), feature = fb9c4ef, tag ship-55. Pagefile hit 33 GB -> C: 2 GB -> restart.
+**Rules (Anthony):** max 4 active workers + coordinator; ONE build at a time (lock slot B off); write a batch of changes, then one build;
+bundle 3-5 green branches per ship; workers don't build when C: is tight: the ship builds their branches in C:\mvr\ship;
+push after every step; shots for his phone in C:\mvr\shots\<ship>\ (hidden, --pad-script shot / --intro / --hidden); never run exes from
+C:\mvr\ship\build while a ship runs; packaging / staging on E:. Wonder + SM64 = Experimental (post-1.0, own tab in the style picker).
+**Ship 56 queue:** lives-title c7c209f (intro uses the style's own heroes, HD), 3ds-beta5 2548078 (PC side: make_release add-on list fix,
+stylus Window::toUi), d7-flip 80feecd (dup of fb9c4ef), + whatever of these is green: design-pass-3 (+ Experimental tab, uses
+wonder-grassland-b5 styleExperimental()), controller pad-walk fix + prompts, QA archive panorama compare.
+**1.0 areas (slots):** platforms (3DS CIA + Azahar retest + release on E: -> Wii -> Android / Wii U), controller, design (design-pass-3 ->
+Profile hub follow-ups -> ability cards), bugs (QA -> HD art -> note blocks done). Don't call it 1.0 until all green.
+
+## RESTART RESUME LIST 2 (2026-12-01 ~17:00; supersedes the 15:45 list below)
+Play copy = ship 48 (batch 14, 16:13). Feature = 23c320e+ (batch 14 + ship.ps1 compares with origin's tip).
+**Ship next, in order** (C:\mvr\ship, reset ObjectStatus.cpp / objects.js, checkout --detach, tools\ship.ps1 -NoBackup):
+1. claude/beta5-batch15 bac8ac4 = Profile hub (tabs) + level-check tool; ship 49 failed to LINK, fixed in bac8ac4 (stale Profile::menu()), not yet built.
+2. claude/beta5-batch16 7280111 = batch 15 + the Wii port (review OK; Vfs __WII__ branch + mountAddons merged by hand).
+**Queued after (pushed):** level-check 2b26bfc (real Crate / Rugby Ball / wings / NSMBU Solid + mvr_standin_test), platform-overlap da0e221 (semi-solid draw order),
+addon-pak-2 ee0a7b9 (release-builds rebases on batch16 + Wii case), lives-title cc8d4c5, ability-art 70edaa8, stage-clear 7903394 (WIP),
+open-level-file 2c192f3 (WIP), upload-feedback 2c700c3 (WIP), d7-still 6f4e8c7 (WIP), design-pass-3 d262d99 (WIP), profile-hub2 follow-ups, pumpkin-helmet 6f3f314 (WIP).
+**Disk / RAM:** the pagefile grew to 27 GB twice (RAM ~2 GB free of 16) and filled C:; build_lock refuses under 5 GB. After the restart: keep -j 2,
+no emulators / bakes during the ship. Every worker was told to push WIP and resume by itself after the restart.
+
+## RESTART RESUME LIST (2026-12-01 ~15:45; PC restart to reclaim a 27 GB pagefile; coordinator #3 = local_87a6414c)
+Shipped to the play copy: up to ship 46 (batch 12, Stats list). Feature = batch12 + docs + build-lock fixes (9800e89).
+**Re-run first:** ship 47 = origin/claude/beta5-batch13 (e76970e): presets-fixes + composer, negro-fix, addon-pak (Wonder own pak),
+platform-rel-2 (APK arm64 + PNG), Wonder steps up to pitch-1 re-bake, social_test fix. Was stopped before the restart (not half-copied).
+From C:\mvr\ship: reset ObjectStatus.cpp / objects.js, checkout --detach origin/claude/beta5-batch13 (or newer), tools\ship.ps1 -NoBackup.
+**Build lock now:** slot B only with 6 GB RAM + 8 GB C: free; cmake --build defaults to 3 jobs (ship) / 2; refuses under 5 GB C: free.
+**Queued for batch 14 (pushed, mostly unbuilt):**
+| Branch @ hash | Session | State / next |
+|---|---|---|
+| addon-pak-2 ee0a7b9 | release-builds local_7998163e | unbuilt review fixes (allow-list, O(1) replace, Android BOM, thread check); build + vfs_addon tests + Android / Wii U compile |
+| 3ds-beta5 cd97a83 | 3DS local_7b34e8d8 | pad walks 53/53 in Azahar; PC files touched (TitleScreen, MenuScreens.h, AppContext): check at ship. Next CIA + make_release -N3DS + .pak boot |
+| wii-port-b5 3a4cebe | Wii local_63cd2a94 | needs mountAddons(base, base) in its __WII__ Vfs branch when merged |
+| back-swap d6d2df7 | modals-kit local_91399a3b | unbuilt; Adventure / My Levels to kit::backButton. Next: Stage Clear (F56) redesign in the kit (decomp 7.8: STAGE CLEAR!, CLEAR / BEST TIME / BEST SCORE + yellow NEW!), reuse worktree C:\mvr\back-swap |
+| lives-title cc8d4c5 | HUD local_95d744e5 | unbuilt; intro title fits uiW, infinity mark, kit::fitTitle. Next: D4 intro (level backdrop + zigzag, creator, character pick, cartridge row) |
+| ability-art 70edaa8 | fix-batch-2 local_2b82a97b | Demo 2.1 AbilityFlag cartridges everywhere (all 14 exist); editor row icons; pause skipped. Owes shots\intro_cartridges.png for Anthony |
+| wonder-grassland-b5 5bf7655 | wonder local_0667032f | tools-only steps after 414c9c7 (layers, pitch re-bake); next background colour / camera pass, Wonder Flower object, Elephant Mario (Data\Wonder only) |
+| (new) open-level-file | levels-hub local_cfd88f8c | drag-drop / double-click / "Add level file..." -> MyLevels copy + Play / Edit |
+| (new) level-check | qa-bughunt local_a9a7a544 | tools\check_levels.ps1 + run on his downloaded levels (read-only) -> notes levelcheck.md |
+| profile rebuild | d3 local_4c81117b | Profile tabs Profile / Stats / Items, shared Back, on batch13 |
+| design-pass follow-ups | ui-design-system local_da5ba679 | 3DS painter fit + review items (compact Back <= 320, editor theme migrate, coinItem_ reset) |
+| D7 editor | d7 local_5ef64680 | Stays still / Home button / Creator, -j 2 |
+| platform-art, online-protocol | local_df6b35c6, local_2bb9346a | ask them for their state |
+Each session was told to push WIP and reply "branch @ hash + next"; their replies after the restart win over this table.
+
+## STATE 2026-12-01 morning (coordinator #3 = local_87a6414c; read this first)
+Anthony (2026-12-01): "complete everything, keep going": a solid 1.0 PC version with everything, all versions ready and high quality,
+every screenshot / neoarc-readme feature, all menus modernised with personality. He is away; only real decisions go to him.
+
+**Shipped to his play copy:** ship 36 = 22:41 on 11-30 = 67777ba (Beta 5 batch 1). origin feature = 8d9394d (docs on top).
+**Next ship = beta5-batch2** (origin/claude/beta5-batch2 ef27614, built in C:\mvr\fix-b): pad-parity 54fa1a6 (+ on-screen keyboard),
+tuner-icon 155c010, thumbs-hires 416d15a, ability-insert 3e10e7c, d7 palette d3a25ec, readme-keys d4e7a20, title-icons-4 c464720.
+**Waiting to join a batch:** d13-kit-menus (modals local_91399a3b: rebasing onto batch2 as -2), crouch-walk 7f65b0f (breaks the 2 ramp
+checks; contact-fixes to fix), powerup-transform / gallery-shots / pumpkin-helmet (not pushed yet), 3ds-beta5 3e6ac7d, wii-port-b5 7720253.
+**Owners now:** 3DS local_7b34e8d8; Wii U + Android local_7998163e; controller local_1300acb8; Wii local_63cd2a94 (PAUSED: needs his
+OK for wii-sdl2 + wii-opengx and a portable Dolphin); D3 local_4c81117b (Gallery screenshots-only, Stats entry); contact-fixes
+local_27355388 (power-up transformation, then spin jump + item stack); platform-art local_df6b35c6 (pumpkin helmet); ui-design-system
+local_da5ba679 (APPROVED design pass: pill buttons, area colours + Mario touches, one shared Back; Bloq optional, ask him).
+**Queued (max ~4 workers at once):** theme clone + 30 sub-stages (D7 local_5ef64680), import from older versions (modals), lives screen +
+cartridges (HUD local_95d744e5), world maps from his ROMs (Downloads\Anton Retro PicoDS\SD_ROOT, local only), jump buffer / coyote only
+if the decomp has it.
+**Pending his OK:** wii-sdl2 / Dolphin downloads. Main checkout is behind origin: docs/AUDIT.md (someone's edit) plus the generated
+ObjectStatus.cpp / objects.js block a fast-forward; regenerating the generated two is fine, never discard his edits.
+**Ship from C:\mvr\ship** (reset game/editor/ObjectStatus.cpp there first: ship.ps1 regenerates it). Batches in C:\mvr\fix-a / fix-b.
 
 ## Beta 5 plan (Anthony, locked 2026-11-30; tick as items ship; also on the tracker page: site/data/tracker_status.json "beta5")
 **Tonight**
 - [x] 1. platform-art (the lift as in the icon): shipped 20:34 (311d87d, ship 34, first from C:\mvr\ship)
 - [x] 2. contact-fixes (Star kills, stomp / Goomba death, Bowser immune, music resume): shipped 21:01 (9c84771 + offset fix 5002cb4, ship 35)
-- [ ] 3. Batch ship: HUD step 2, modals batch 1 (pause) + Open in Editor, title-icons-3 / -4 (Help, Messages, Friends, Mail, Gallery, Shop option-3 rules, jukebox scroll), ability cards, D7 (free items / coins, Home tab), batch-2 (signs, pumpkin), costume width, theme-apply-v3, shimmer-enemies, fall camera, determinism + bots
+- [x] 3. (shipped 22:41, ship 36 = 67777ba, plus My Levels, online-hang fix, stomp-ceiling; feature fast-forwarded) Batch ship: HUD step 2, modals batch 1 (pause) + Open in Editor, title-icons-3 / -4 (Help, Messages, Friends, Mail, Gallery, Shop option-3 rules, jukebox scroll), ability cards, D7 (free items / coins, Home tab), batch-2 (signs, pumpkin), costume width, theme-apply-v3, shimmer-enemies, fall camera, determinism + bots
 **Beta 5 next**
 - [ ] crouch-walk - [ ] jump feel - [ ] editor sizes (NOTE: Anthony told D7 directly "Keep 3.25 / 3.5 / 4"; confirm before changing) - [ ] palette regroup - [ ] 30 sub-stages - [ ] per-style lives screen with cartridges
 - [ ] Anthony plays it - [ ] release builds (PC, Android, 3DS .pak)
+**RE-SCOPE 2026-12-01 (Anthony, via main): Beta 6 and Beta 7 are folded into Beta 5.** Beta 5 = the final major beta = everything on the 1.0 list: platforms + controller + design pass + Stats list, preset messages + name filter, Shop menu themes, spin jump, item stack, theme clone, 30 sub-stages, lives screen + cartridges, palette regroup leftovers, crouch-walk, world maps from his ROMs, power-up movement, Home button, Wonder style (wonder-grassland branch now merges in). After Beta 5 comes 1.0; extras (Adventure Maker, custom costumes, more Wonder themes) are 1.x. Keep shipping small batches.
+**Wonder art decision 2026-12-01 (Anthony, warned about takedown risk):** Beta 5 builds INCLUDE the Wonder art (PC + platform paks). 1.0+: "bring your own copy" = a separate Wonder add-on .pak generated from the user's dump. release-builds builds the add-on pak mounting (claude/addon-pak: Vfs pak stack, Data\Wonder in its own pak, one switch to drop it). Wonder session adds Elephant Mario; all Wonder data stays under Data\Wonder.
+**Formerly Beta 6 (now Beta 5)**
+- APPROVED 2026-11-30 ("that's way better, I like that mock-up, we'll do that tomorrow"; mock-ups in side-session notes shots\design_pass; "Bloq" helper optional, ask him). Menu design pass (Anthony: "world class" but "all look the same"): one button-shape rule per role; personality per area (accent colours, Mario motifs, playful motion / sounds, style art behind); ONE shared Back component (same corner, size, font, icon; B / Esc / pad back). ui-design-system session makes 3 mock-ups first, nobody codes before his OK.
+- World maps per style from his own ROMs (local only, never in git): Downloads\Anton Retro PicoDS\SD_ROOT: SMB Deluxe GBC (SMB1), SMB3 NES / SMA4 GBA (SMB3), SMW SNES / SMA2 (SMW), SML2 DX GBC (SML2); SMB2 gets our own.
+- Also (ex-Beta 6, now Beta 5): crouch-walk (7f65b0f, breaks the 2 ramp checks), jump feel, spin jump, item stack, palette regroup (d3a25ec), sub-stages, lives screen + cartridges, d13 kit menus (158b7ea), default keys (readme), theme clone, import from older versions.
+
 **1.0 after**: Wii U / 3DS / Android layouts and controls, every level beatable (bot), the parity "partial" items.
 
 ## Goal
@@ -136,7 +233,7 @@ goomba/draw fixes, pixel-shimmer (camera fall, Big Mario per-style heights, pipe
 - Hide SML2Color (Anthony): levels in SML2Color open as the SML2DX pack; then the Data\SML2Color line comes out of his data_folders.txt (folder kept).
 
 ## Open pieces that must not be dropped (coordinator #3, 2026-11-30 evening)
-**Ship from C:\mvr\ship (Anthony 2026-11-30: EVERYTHING builds on C:; E:\mvr_ship is retired).** One-time configure there with the offline args from tools/new_worktree.ps1, then `git -C C:\mvr\ship checkout --detach <tip>` and `tools\ship.ps1 -NoBackup` (incremental). Warm fix worktrees: C:\mvrix-a, C:\mvrix-b. Workers: C:\mvr\<name> only (new_worktree.ps1 refuses E:). Batch ships: merge every reviewed green branch, one ship; single ships only for platform-art and contact-fixes. At most 4 workers build at a time: platform-art, contact-fixes, fall camera, D7.
+**Ship from C:\mvr\ship (Anthony 2026-11-30: EVERYTHING builds on C:; E:\mvr_ship is retired).** One-time configure there with the offline args from tools/new_worktree.ps1, then `git -C C:\mvr\ship checkout --detach <tip>` and `tools\ship.ps1 -NoBackup` (incremental). Warm fix worktrees: C:\mvr\fix-a, C:\mvr\fix-b. Workers: C:\mvr\<name> only (new_worktree.ps1 refuses E:). Batch ships: merge every reviewed green branch, one ship; single ships only for platform-art and contact-fixes. At most 4 workers build at a time: platform-art, contact-fixes, fall camera, D7.
 **Ship order (Anthony):** platform-art -> contact-fixes -> fall camera (steppy 32 px fall, every level) -> costume width -> title icons 3 -> theme speed-up -> determinism + bot v2/v3 -> batch-2 (signs, pumpkin) -> HUD step 2 -> effects-batch1 -> the rest.
 Rule: a branch with unbuilt or unmerged WIP stays on this list until it ships, and every coordinator checks it at start and after each ship. (Platform art sat unbuilt since the shutdown and was lost from the queue; Anthony was rightly angry.)
 - **Platform art (TOP PRIORITY):** origin/claude/platform-art, 4 WIP commits (Lift / Sky Lift deck frames 8-11, deck box y-8..y, Solid 1027 fallback chain); being finished by session local_df6b35c6 ("platform-art"); build priority, ship as soon as it reports.
@@ -171,7 +268,7 @@ Rule: a branch with unbuilt or unmerged WIP stays on this list until it ships, a
 | effects-batch1 | B5 local_2b82a97b | Dust / Twinkle / Hit / FireBoom, Message Block hop + delay, costume fly-off | no? | YES (1.0 B5) |
 | msgbox-pager | msgbox-hud-fix local_851aee5c | smaller message box, top, pages, typewriter | no | YES, shots to Anthony first |
 | fall-camera-rebased | pixel-shimmer local_e351d417 | steady fall camera + probe | no | YES after costume width (fall-camera, pixel-shimmer-cam = older copies) |
-| changelog-features | changelog track (no live session) | Angry Sun, locked stage padlock, Crate kinds, NPC LookAt options... | no | 1.1 (the 1.0 sign fix is split out on claude/batch-2 bf492d7) |
+| changelog-features | changelog track (no live session) | Angry Sun, locked stage padlock, Crate kinds, NPC LookAt options... | no | **1.0** (Anthony ruled ALL changelog items 1.0, QUEUE.md 2d; 2026-12-01 again: "everything from the changelog"; the full list: docs/PARITY_1_0.md; worker: contact-fixes, ~4 objects per ship, Angry Sun 3061 first) |
 | peaceful-tesla-ea12b6 | B5 local_2b82a97b (after effects-batch1) | ability cards WIP (Beta 5) | no | YES (1.0 list 340a809) |
 | d13-menus-b / d13-menus-d | modals-kit local_91399a3b (after pause + confirm) | Levels hub / Adventure saves / world map in the kit | no | CHECK: Levels hub was redone since; Adventure saves + world map in the kit may still be missing |
 | multiplayer-7e7f93 | multiplayer local_35de26ed | local co-op + online lobbies / rollback | ? | after 1.0 (not in the 1.0 IDs) |
