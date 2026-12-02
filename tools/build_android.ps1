@@ -26,7 +26,9 @@ param(
     [switch]$NoAddonPaks,
     # Opt-in: leave the @2x HD pictures out of the pack (about 190 MB smaller). Off by default: TV boxes run at 1080p / 4K,
     # where the HD styles matter (Beta 5 decision).
-    [switch]$NoHd
+    [switch]$NoHd,
+    # Already-built native code (tools/package_from_ci.ps1: the CI's jniLibs\<abi>\libmain.so): skips step 1.
+    [string]$PrebuiltLibs = ''
 )
 $ErrorActionPreference = 'Stop'
 # Safety (2026-12-01): stop before building if the APK would land in the published release folder or replace a file.
@@ -50,8 +52,14 @@ if ($StageDir) {
 }
 New-Item -ItemType Directory -Force "$stage\assets", "$stage\jniLibs" | Out-Null
 
-# 1. Native code, one CMake build folder per ABI.
-foreach ($abi in $Abis) {
+# 1. Native code, one CMake build folder per ABI (or the CI's, -PrebuiltLibs).
+if ($PrebuiltLibs) {
+    foreach ($abi in $Abis) {
+        New-Item -ItemType Directory -Force "$stage\jniLibs\$abi" | Out-Null
+        Copy-Item "$PrebuiltLibs\$abi\libmain.so" "$stage\jniLibs\$abi\libmain.so" -Force
+    }
+}
+foreach ($abi in $(if ($PrebuiltLibs) { @() } else { $Abis })) {
     $bd = "$stage\cmake-$abi"
     cmake -S $repo -B $bd -G Ninja -DCMAKE_BUILD_TYPE=Release `
         "-DCMAKE_TOOLCHAIN_FILE=$($ndk.FullName)\build\cmake\android.toolchain.cmake" `
