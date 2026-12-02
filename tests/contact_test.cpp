@@ -516,6 +516,33 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                   "custom blocks editor: a tile's picture set by hand is used, and \"\" puts the theme's own back");
         }
 
+        // 10. Object Generators of the shipped levels (GenerateType table DAT_008773e0 [C]) and the Yoshi egg hatch.
+        {
+            auto gen = [&](const char* name, int generateType) {
+                v.newLevel(name);
+                put(v, "EventObject", {{"Type", 6035}, {"X", 200.0}, {"Y", 208.0}, {"GenerateType", generateType}, {"Interval", 1},
+                                       {"Chance", 100}, {"MaxCount", 3}});
+                v.startPlaytest(120, 208);
+                for (int i = 0; i < 60; ++i) v.tick();
+            };
+            gen("gen_coin", 9);
+            int coins = 0;
+            for (const Item& it : v.items()) coins += it.type() == 2023;
+            CHECK(coins >= 1, "generator: GenerateType 9 makes coins (id 2023) - 70 shipped levels");
+            gen("gen_drybone", 25);
+            CHECK(!v.batch1().dryBones.empty(), "generator: GenerateType 25 makes Dry Bones");
+            gen("gen_chomp", 22);
+            CHECK(!v.batch2().chomps.empty(), "generator: GenerateType 22 makes a Chain Chomp");
+            // Yoshi egg (item 2019 in a block): hatches into a green Yoshi where it lands (FUN_0048c4d0(x, y, 0x1f41) [C]).
+            v.newLevel("egg");
+            v.testPlaceBlock(10, 9, 2, 2019);
+            v.startPlaytest(60, 208);
+            const size_t yoshis0 = v.batch3().yoshis.size();
+            v.testHitBlock(10, 9);
+            for (int i = 0; i < 120; ++i) v.tick();
+            CHECK(v.batch3().yoshis.size() == yoshis0 + 1, "Yoshi egg: hatches into a Yoshi");
+        }
+
         // 4. Music: after the star the level's OWN track comes back, not the style's default theme track.
         v.newLevel("star music");
         const std::string style = v.styleName();
