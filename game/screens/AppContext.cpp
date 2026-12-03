@@ -857,6 +857,7 @@ void AppContext::openMap() {
             SDL_Log("World map not found (WorldMaps/smbdx or Ours/WorldMap/classic.json): playing courses in order");
         mapScreen.loadArt(window.renderer(), mvr::changelog::searchDirs());
         mapScreen.loadMario(spriteDir);
+        { SpriteSheet cards; if (mvr::abilities::loadImprovedSheet(args.dataDirs, cards)) mapScreen.setCards(std::move(cards)); }  // the Shop's card pictures
         mapScreen.setPreview([&](const std::string& stem) {
             const int i = advPath.indexOf(stem);
             if (i < 0) return stem;

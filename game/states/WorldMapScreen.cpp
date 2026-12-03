@@ -8,6 +8,7 @@
 #include "engine/render/TextureCache.h"
 #include "engine/platform/Screen.h"
 #include "engine/ui/Anim.h"
+#include "game/abilities/AbilityCards.h"
 #include "game/states/AdventureScreens.h"
 #include "game/ui/Hud.h"
 #include "game/ui/LevelText.h"
@@ -975,7 +976,18 @@ void WorldMapScreen::drawShop(SDL_Renderer* r, const kit::FRect& map) const {
         if (focused) kit::roundFill(r, row, kit::rSmall, kit::withAlpha(L.text, 0.07f));
         if (i == spendRow_ && since >= 0 && since < 0.35f) kit::roundFill(r, row, kit::rSmall, kit::withAlpha(L.ok, 0.3f * (1 - since / 0.35f)));
         const bool card = it.kind == mapshop::Kind::Card;
-        kit::icon(r, card ? Icon::Star : Icon::Heart, row.x + 8, row.cy(), 8, card ? L.accent : L.danger, true);
+        bool pictured = false;
+        if (card && !cards_.frames.empty()) {  // the card's own picture, face-on (Anthony row 39), else the star
+            if (!cardsTex_) cardsTex_ = vfs::loadTexture(r, cards_.image);
+            if (cardsTex_) {
+                SDL_SetTextureScaleMode(cardsTex_, SDL_ScaleModeNearest);
+                const float ch = row.h - 2, cw = ch * 34.0f / 42.0f;
+                const abilities::Card c{it.bit, abilities::kindOf(it.bit), it.name};
+                pictured = abilities::drawImprovedCard(r, cardsTex_, cards_, c, static_cast<int>(std::lround(row.x + 8 - cw / 2)),
+                                                       static_cast<int>(std::lround(row.y + 1)), cw / 40.0f, ch / 42.0f);
+            }
+        }
+        if (!pictured) kit::icon(r, card ? Icon::Star : Icon::Heart, row.x + 8, row.cy(), 8, card ? L.accent : L.danger, true);
         const int owned = card ? mapshop::cardCount(*shop_, it.bit) : shop_->lives;
         const std::string ownedText = card ? (owned ? "x" + std::to_string(owned) : "") : "x" + std::to_string(owned);
         // Right to left: Use (cards), Buy, the price.
@@ -1001,10 +1013,20 @@ void WorldMapScreen::drawShop(SDL_Renderer* r, const kit::FRect& map) const {
         kit::textMid(r, price, px + 11, row.y, row.h, kSmall, shop_->bank >= mapshop::price(it, world()) ? L.text : L.danger, kit::Align::Left,
                      kit::Weight::Heavy);
         const float nameX = row.x + 17, nameW = px - 8 - nameX - (ownedText.empty() ? 0 : kit::textW(ownedText, kSmall, kit::Weight::Bold) + 6);
-        const std::string name = kit::fit(it.name, kBody, nameW, kit::Weight::Bold);
-        kit::textMid(r, name, nameX, row.y, row.h, kBody, L.text, kit::Align::Left, kit::Weight::Bold);
+        // The full name (row 39: never "..."): smaller on one line, else two lines.
+        const kit::TitleFit nf = kit::fitLabel(it.name, nameW, kBody, kit::Weight::Bold, row.h >= 2 * kit::lineH(kBody * 0.7f) ? 2 : 1, 0.7f);
+        float nameRight = nameX;
+        {
+            const float lh = kit::lineH(nf.size);
+            float ly = row.y + (row.h - lh * static_cast<float>(nf.lines.size())) / 2.0f;
+            for (const std::string& l : nf.lines) {
+                kit::text(r, l, nameX, ly, nf.size, L.text, kit::Align::Left, kit::Weight::Bold);
+                nameRight = std::max(nameRight, nameX + kit::textW(l, nf.size, kit::Weight::Bold));
+                ly += lh;
+            }
+        }
         if (!ownedText.empty())
-            kit::textMid(r, ownedText, nameX + kit::textW(name, kBody, kit::Weight::Bold) + 5, row.y, row.h, kSmall, L.textDim, kit::Align::Left,
+            kit::textMid(r, ownedText, nameRight + 5, row.y, row.h, kSmall, L.textDim, kit::Align::Left,
                          kit::Weight::Bold);
     }
     // Coins flying from the bank to the row just bought (a few, one after another, on an arc).

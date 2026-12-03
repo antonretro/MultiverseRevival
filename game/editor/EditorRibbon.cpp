@@ -785,12 +785,12 @@ void Editor::drawAbilityTile(const Field& f, UiRect rc, bool on, bool focus, boo
     // The art: the improved card's face-on frame, 30 u wide in the tile's top.
     if (!abilitySheetTried_) { abilitySheetTried_ = true; abilities::loadImprovedSheet(viewer_.dataDirs(), abilitySheet_); }
     bool drawn = false;
-    const int artW = rc.w - 6, artH = artW * 42 / 34;
+    const int artW = rc.w - 10, artH = artW * 42 / 34;
     if (paletteTex_ && !abilitySheet_.frames.empty())
         if (SDL_Texture* t = paletteTex_->get(abilitySheet_.image)) {
             SDL_SetTextureAlphaMod(t, on ? 255 : 90);
             const abilities::Card card{bit, abilities::kindOf(bit), info ? info->label : f.label};
-            drawn = abilities::drawImprovedCard(r_, t, abilitySheet_, card, rc.x + 3, rc.y + 2, static_cast<float>(artW) / 40.0f,
+            drawn = abilities::drawImprovedCard(r_, t, abilitySheet_, card, rc.x + (rc.w - artW) / 2, rc.y + 2, static_cast<float>(artW) / 40.0f,
                                                 static_cast<float>(artH) / 42.0f);
             SDL_SetTextureAlphaMod(t, 255);
         }
@@ -802,8 +802,10 @@ void Editor::drawAbilityTile(const Field& f, UiRect rc, bool on, bool focus, boo
     {
         kit::Opacity dim(on ? 1.0f : 0.55f);
         const std::string name = info ? info->label : f.label;
-        kit::textMid(r_, kit::fit(name, kTiny, rc.w - 2.0f), rc.x + rc.w / 2.0f, rc.y + rc.h - 9.0f, 8, kTiny, on ? K().textBright : K().text,
-                     kit::Align::Center, kit::Weight::Bold);
+        // The full name, never cut with "..." (Anthony row 39): two lines, smaller only when a word still does not fit.
+        const float nameTop = static_cast<float>(rc.y + 2 + artH);
+        kit::textLines(r_, kit::fitLabel(name, rc.w - 2.0f, kTiny, kit::Weight::Bold, 2, 0.75f), rc.x + rc.w / 2.0f, nameTop,
+                       static_cast<float>(rc.y + rc.h) - nameTop, on ? K().textBright : K().text);
     }
     if (on) {  // the check badge
         const float bx = rc.x + rc.w - 5.0f, by = rc.y + 5.0f;

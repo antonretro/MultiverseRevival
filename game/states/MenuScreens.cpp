@@ -1471,7 +1471,7 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // Where the cartridge row starts (its names under it on a big screen): the hero row sits in the middle of the space above it.
     const bool cardsShown = !cards_.frames.empty() && !abilities::cardsForFlags(abilities_).empty();
     const int cardH = abilities::cartridgeSize().h;
-    const int labelH = cv.pixel ? 0 : 8;
+    const int labelH = cv.pixel ? 0 : 16;  // two lines of 5.5 u names (row 39: full names, never "...")
     const int cardTop = H - kBotH - kZigTeeth - 4 - labelH - cardH;
     // The row's right end (the same rule as the row below: 44 u apart while that fits, else fanned).
     int cardsRight = 0;
@@ -1589,9 +1589,13 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 const float turn = pose.done || age >= abilities::kSpin ? 0.0f : pose.turn;
                 abilities::drawImprovedCard(r, t, cards_, cards[static_cast<size_t>(i)], cx, cardTop - static_cast<int>(std::lround(pose.dy)), 1.0f, artScale, turn);
                 if (names && pose.done) {
-                    const std::string nm = kit::fit(cards[static_cast<size_t>(i)].name, 5.5f, static_cast<float>(step - 2), kit::Weight::Bold);
-                    kit::text(r, nm, static_cast<float>(cx + cardW / 2), static_cast<float>(cardTop + cardH + 2), 5.5f, 0xFFE8E8F0,
-                              kit::Align::Center, kit::Weight::Bold);
+                    // The full name (Anthony row 39: never "..."): two lines, smaller only when a word still does not fit.
+                    const kit::TitleFit nm = kit::fitLabel(cards[static_cast<size_t>(i)].name, static_cast<float>(step - 2), 5.5f, kit::Weight::Bold, 2, 0.7f);
+                    float ly = static_cast<float>(cardTop + cardH + 2);
+                    for (const std::string& l : nm.lines) {
+                        kit::text(r, l, static_cast<float>(cx + cardW / 2), ly, nm.size, 0xFFE8E8F0, kit::Align::Center, kit::Weight::Bold);
+                        ly += kit::lineH(nm.size);
+                    }
                 }
             }
             SDL_SetTextureAlphaMod(t, 0xFF);
