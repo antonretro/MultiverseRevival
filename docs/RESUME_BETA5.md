@@ -1,7 +1,16 @@
-# Resume: Beta 5 platform builds (stopped 2026-12-02 ~03:50 for the night)
+# Beta 5: final status (2026-12-02 ~19:10)
 
-1. Windows: DONE and uploaded. E:\mvr_release_staging\beta5-20261202-0338\MultiverseRevival-1.0-Beta5-Windows.zip (ship 69 @ 2a3c768, tag ship-69; the ship-67 folder beta5-20261202-0258 is superseded).
-2. Wii: from branch claude/beta5-wii @ 0b19cbc (ship 69 + wii-port-2: big pictures, Wonder add-on, https). A Wii compile was running in C:\mvr\ship (detached at 0b19cbc; log C:\mvr_tmp\wii_b5.log). Next: check build\wii\apps\MultiverseRevival\boot.dol, copy build\wii\apps to E:, `make_release.ps1 -Wii -WiiBuild <that folder> -OutDir/-SpareOutDir E:\mvr_release_staging\beta5-20261202-0338`, Dolphin proof (wii-port session's route); if https fails, drop 01d80ff6 and ship offline.
-3. Then 3DS, Wii U, Android, one at a time through tools\build_lock.ps1, from ship 69 @ 2a3c768 (check C:\mvr\ship back out to 2a3c768 first): `python -I tools\build_3ds.py --out E:\mvr_3ds --cia`, `python -I tools\build_wiiu.py`, then `make_release.ps1 -N3DS -WiiU -Android -StageDir E:\mvr_build -OutDir E:\mvr_release_staging\beta5-20261202-0338` (3DS must be the single-file MultiverseRevival.pak layout, CLAUDE.md rule 1). Boot proof per platform (Azahar / Android / Cemu), screenshot each.
-4. Gate table (docs/ANTHONY_BUGS.md): proof shots for rows 1, 3 (partial in NSMBWii), 7, 8, 9, 11, 15, 19, 21, 23 (crates), 27, 29, 30 are in C:\mvr\shots\ship69 and side-session-notes\local_d7af378e...\{proof_ship69, shots\ship69_proof}; 20 and 24 = tests + his playtest; 28 / 23 Bob-omb / palette still need in-play shots.
-5. Queued for 5.1 (batch 38 / later): d7-cards test fix 6a20407, cloud over HUD WORLD/TIME text, --snapshot captures only a corner, NSMBWii Marimba has no HD note art, site merge claude/site-beta5 38685fd (tracker-betas merges).
+**Upload this folder:** `E:\mvr_release_staging\BETA5-FINAL\` (7 packages + README.txt, no subfolders). Every older Beta 5 zip elsewhere is superseded.
+
+| Package | Build | Proof |
+|---|---|---|
+| Windows.zip | ship-71 (local build, tests green but the card-toggle test) | installed in Downloads\Multiverse Revival (18:27) |
+| macOS.zip, Linux.tar.gz | ship-71, CI run 46993834938 | CI build only, not run |
+| Android.apk | ship-71, CI | not run (no emulator here) |
+| 3DS.zip | ship-71, CI, single-file .pak + .cia | earlier ship-69 build booted to a level in Azahar |
+| WiiU.zip | ship-71, CI | earlier ship-69 build boots in Cemu, data loads, level not confirmed |
+| Wii.zip | earlier 16:9 Wii build (17:48, Wii port branch); the ship-71 CI Wii job failed | earlier build booted to a level in Dolphin |
+
+**Ship 71** (tag ship-71, branch claude/beta5-ship71 @ 6c314d7) = ship 70 + editor opens Small (editor_ui v6 one-time reset; presets 3.25/3.5/4 unchanged) + HUD ignores the UI size slider (row 33) + Solid 1027 art re-picked when drawn (row 34) + CI/macOS fixes.
+
+**Left out / next (5.1):** row 33b (fixed-pixel UI size: broke the no-sliver and UI-pixel tests, reverted; owner modals-kit), the editor card-toggle test (test only), the ship-71 Wii CI job, loading-screens 5a546c2, Wii U level check in Cemu, Android on the TV box.
