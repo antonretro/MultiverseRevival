@@ -28,10 +28,32 @@ void LevelViewer::hurtBox(float& l, float& t, float& r) const {
     const float px = player_.x(), py = player_.y(), h = player_.height();
     const float hw = player_.halfWidth();  // the terrain half width (6, or a worn costume's own)
     if (player_.giant()) { l = px - hw; r = px + hw; t = py - h; return; }
-    const hurtbox::Box b = hurtbox::forPlayer(hurtbox::familyFor(styleName(), static_cast<int>(player_.physicsMode())),
-                                              player_.big(), player_.crouching(), h);
-    const float bw = std::min(b.halfWidth, hw);  // never wider than the terrain box
-    l = px - bw; r = px + bw; t = py - b.top;
+    const hurtbox::Family fam = hurtbox::familyFor(styleName(), static_cast<int>(player_.physicsMode()));
+    const hurtbox::Box b = hurtbox::forPlayer(fam, player_.big(), player_.crouching(), h);
+    // Anthony 2026-12-03: the box comes from the sprite actually drawn (this style x character x form), never one box for
+    // every Mario. The sheet is picked exactly as drawPlayerSprite picks it; its opaque pixels (narrowest Idle frame for the
+    // width, tallest Idle / Walk frame or the Crouch frame for the top) minus a kHurtMargin inset on each side and the top.
+    // In SMB1 / SMB3 / SMW styles the real game's box (HurtBox.h) is the upper limit: the box is the smaller of the two.
+    constexpr float kHurtMargin = 2.0f;
+    const costume::Sheet* worn = nullptr;
+    if (roadmapCharacter_ && !characterSheets_[0].sheet.frames.empty()) worn = &characterSheets_[0];
+    else if (costume_ >= 0 && player_.big() && !hasForm() && !costumeSheets_[0].sheet.frames.empty()) worn = &costumeSheets_[0];
+    const SpriteSheet& look = worn ? worn->sheet : marioLook();
+    auto name = [&](const char* a) { return worn ? costume::animationFor(a) : std::string(a); };
+    const costume::OpaqueBox ob = player_.crouching()
+        ? costume::opaqueBox(look, name("Crouch"), {}, worn ? std::vector<std::string>{} : styleSpriteDirs_)
+        : costume::opaqueBox(look, name("Idle"), {name("Walk")}, worn ? std::vector<std::string>{} : styleSpriteDirs_);
+    float sl = -b.halfWidth, sr = b.halfWidth, st = b.top;  // fallback: the family box (sheet unreadable)
+    if (ob.ok && ob.right - ob.left > 2 * kHurtMargin + 4 && ob.top > kHurtMargin + 4) {
+        // the sheet is drawn mirrored when facing left: mirror the measured columns too
+        const float ml = player_.facing() < 0 ? -ob.right : ob.left, mr = player_.facing() < 0 ? -ob.left : ob.right;
+        sl = ml + kHurtMargin; sr = mr - kHurtMargin; st = ob.top - kHurtMargin;
+        if (fam != hurtbox::Family::Default) {  // never bigger than the real game's box
+            sl = std::max(sl, -b.halfWidth); sr = std::min(sr, b.halfWidth); st = std::min(st, b.top);
+        }
+    }
+    st = std::clamp(st, std::min(8.0f, h), h);  // never taller than the terrain box
+    l = px + std::max(sl, -hw); r = px + std::min(sr, hw); t = py - st;  // never wider than the terrain box
 }
 
 void LevelViewer::drawHitboxes(int cx, int cy) {

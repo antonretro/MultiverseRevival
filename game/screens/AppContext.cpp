@@ -317,6 +317,8 @@ void AppContext::start() {
     if (args.startInKitDemo) kitDemo.open();  // --kit-demo
     if (!args.forceHudStyle.empty()) viewer.setPerGameHud(args.forceHudStyle != "multiverse");  // --hud-style (screenshots)
     if (!args.startPlayStyle.empty()) {  // --play <style>: straight into the first level of that style (screenshots)
+        // Hitbox proof shots: MVR_SHOT_CHARACTER=Luigi / Toad / YellowToad picks the character, MVR_SHOT_BIG=1 starts big.
+        if (const char* c = std::getenv("MVR_SHOT_CHARACTER")) viewer.setCharacter(c);
         for (size_t li = 0; li < viewer.levelCount(); ++li) {
             viewer.openLevel(li);
             if (viewer.level().gameTheme == args.startPlayStyle) { viewer.startPlaytest(); screen = ScreenId::Play; break; }
@@ -326,6 +328,7 @@ void AppContext::start() {
             viewer.startPlaytest();
             screen = ScreenId::Play;
         }
+        if (std::getenv("MVR_SHOT_BIG")) viewer.setPowerState(true, 0);
     }
     if (args.startInProfile) openStats();  // --profile
     syncCreator();
@@ -424,7 +427,8 @@ void AppContext::applyWindow() {
     viewer.setShakeStrength(config.screenShakeStrength);     // Options > Screen shake
     viewer.setPerGameHud(config.perGameHud);               // Options > Display > HUD style
     viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
-    viewer.setCharacter(config.character);                   // Options > Character (Mario / Luigi / Toad / Peach)
+    const char* shotCharacter = std::getenv("MVR_SHOT_CHARACTER");  // hitbox proof shots (see --play)
+    viewer.setCharacter(shotCharacter ? shotCharacter : config.character);  // Options > Character (Mario / Luigi / Toad / Peach)
     SDL_Window* w = SDL_RenderGetWindow(window.renderer());
     if (!w) return;
 #if defined(__ANDROID__) || defined(__WII__)

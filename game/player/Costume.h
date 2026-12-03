@@ -149,6 +149,13 @@ DrawOffset drawOffset(int id);
 float headHeight(const SpriteSheet& sheet, const std::string& anim, const std::vector<std::string>& dirs = {});
 // The sprite's top: the tallest frame of Idle / Walk / Jump (animation names mapped for costume sheets), unclamped.
 float spriteTop(const SpriteSheet& sheet, const std::vector<std::string>& dirs = {});
+// The opaque pixels of a sprite, relative to its anchor (the feet point): left / right = columns from the anchor (left is
+// negative, right is the last opaque column + 1), top = rows above the anchor. Width is read from `widthAnim`'s frames, top from
+// the tallest frame of every animation in `topAnims` (missing ones skipped). ok = false if nothing is readable. Cached per
+// picture + animations, so it costs one PNG read per sheet (Anthony 2026-12-03: the hurt box comes from each sprite).
+struct OpaqueBox { bool ok = false; float left = 0, right = 0, top = 0; };
+OpaqueBox opaqueBox(const SpriteSheet& sheet, const std::string& widthAnim, const std::vector<std::string>& topAnims,
+                    const std::vector<std::string>& dirs = {});
 // Big box height = spriteTop - kBoxBelowSprite, at most kMaxBoxHeight; 0 if unreadable.
 float bigBoxHeight(const SpriteSheet& sheet, const std::vector<std::string>& dirs = {});
 

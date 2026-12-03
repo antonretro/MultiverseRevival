@@ -499,6 +499,59 @@ static float topRows(const SpriteSheet& sheet, const std::string& anim, const st
     return result;
 }
 
+OpaqueBox opaqueBox(const SpriteSheet& sheet, const std::string& widthAnim, const std::vector<std::string>& topAnims,
+                    const std::vector<std::string>& dirs) {
+    static std::map<std::string, OpaqueBox> cache;
+    std::string png = sheet.image + ".png";
+    for (const std::string& d : dirs)
+        if (vfs::exists(fs::path(d) / png)) { png = (fs::path(d) / png).string(); break; }
+    std::string key = png + "|" + std::to_string(sheet.frames.size()) + "|" + widthAnim;
+    for (const std::string& a : topAnims) key += "," + a;
+    if (auto it = cache.find(key); it != cache.end()) return it->second;
+    OpaqueBox out;
+    SDL_Surface* raw = vfs::loadSurface(png);
+    SDL_Surface* px = raw ? SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0) : nullptr;
+    // One frame's opaque extent relative to its anchor: (left, right, top); false if the frame is empty.
+    auto measure = [&](int fi, float& l, float& r, float& t) {
+        if (!px || fi < 0 || fi >= static_cast<int>(sheet.frames.size())) return false;
+        const SpriteFrame& f = sheet.frames[fi];
+        int lo = f.w, hi = -1, top = -1;
+        for (int y = 0; y < f.h; ++y)
+            for (int x = 0; x < f.w; ++x) {
+                const int sx = f.x + x, sy = f.y + y;
+                if (sx < 0 || sy < 0 || sx >= px->w || sy >= px->h) continue;
+                if (static_cast<const Uint8*>(px->pixels)[sy * px->pitch + sx * 4 + 3] <= 8) continue;
+                lo = std::min(lo, x); hi = std::max(hi, x);
+                if (top < 0) top = y;
+            }
+        if (hi < lo) return false;
+        l = lo - f.ox; r = hi + 1 - f.ox; t = f.oy - top;
+        return true;
+    };
+    if (const SpriteAnimation* a = sheet.animation(widthAnim); a && px) {
+        bool any = false;
+        for (size_t k = 0; k < std::min<size_t>(a->frames.size(), 12); ++k) {
+            float l, r, t;
+            if (!measure(a->frames[k], l, r, t)) continue;
+            // The narrowest frame of the animation (an idle breath or a walk stride can stick an arm or foot out).
+            if (!any || r - l < out.right - out.left) { out.left = l; out.right = r; }
+            out.top = std::max(out.top, t);
+            any = true;
+        }
+        for (const std::string& name : topAnims)
+            if (const SpriteAnimation* b = sheet.animation(name))
+                for (size_t k = 0; k < std::min<size_t>(b->frames.size(), 12); ++k) {
+                    float l, r, t;
+                    if (measure(b->frames[k], l, r, t)) out.top = std::max(out.top, t);
+                }
+        out.ok = any && out.top > 0;
+    }
+    if (px) SDL_FreeSurface(px);
+    if (raw) SDL_FreeSurface(raw);
+    cache[key] = out;
+    return out;
+}
+
 float headHeight(const SpriteSheet& sheet, const std::string& anim, const std::vector<std::string>& dirs) {
     return topRows(sheet, anim, dirs, false);
 }
