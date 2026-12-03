@@ -664,6 +664,21 @@ static void stageGizmos() {
     CHECK(h.hit && h.landOn && nearf(h.landY, 100.0f), "Pixel Art Wall: landing on top");
     h = resolveAgainstRect(10, 10, 22, 26, 0, wall.left(), wall.top(), wall.right(), wall.bottom());
     CHECK(!h.hit, "Pixel Art Wall: no overlap, no hit");
+    // Beta 5.1 crate jitter: top / bottom contact before the sideways push.
+    h = resolveAgainstRect(110, 92, 122, 108, 9, wall.left(), wall.top(), wall.right(), wall.bottom());  // fast fall, 8 px in
+    CHECK(h.hit && h.landOn && nearf(h.landY, 100.0f) && nearf(h.dx, 0.0f), "Solid rect: a fast fall lands on top (no sideways shove)");
+    h = resolveAgainstRect(110, 128, 122, 144, -5, wall.left(), wall.top(), wall.right(), wall.bottom());  // jump into the bottom
+    CHECK(h.hit && h.headHit && nearf(h.headY, 132.0f) && nearf(h.dx, 0.0f), "Solid rect: jumping into the underside bumps the head");
+    {  // Crate floats in water (Demo 2.1 FUN_00503a20): starting low in water it rises.
+        StageGizmo fc{6065, 32, 150, true};
+        auto open = [](int, int ty) { return ty >= 30; };
+        const float y0 = fc.y;
+        for (int i = 0; i < 60; ++i) fc.tickCrate(0.25f, 800, open, true, static_cast<uint32_t>(i * 7));
+        CHECK(fc.y < y0 - 5.0f, "Crate: rises in water");
+        StageGizmo dc{6065, 32, 150, true};
+        for (int i = 0; i < 30; ++i) dc.tickCrate(0.25f, 800, open, false, 0);
+        CHECK(dc.y > 150.0f, "Crate: falls out of water");
+    }
 
     // Crate: floor at tile row 13 (y = 208) and a wall at tile column 10.
     auto solid = [](int tx, int ty) { return ty >= 13 || tx >= 10; };

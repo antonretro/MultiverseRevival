@@ -29,6 +29,35 @@ void Enemy::activate(float marioX) {
     if (vx_ != 0) faceLeft_ = vx_ < 0;
 }
 
+void Enemy::floatFrozen(bool inWater, float gravity, const CollisionFn& c, uint32_t rnd) {
+    if (!frozen() || held_) { floated_ = false; return; }
+    if (inWater) {
+        floated_ = true;
+        if (vy_ > 1.0f) vy_ += static_cast<float>(rnd % 50u) / 100.0f - 0.5f;
+        else if (vy_ > -0.5f) vy_ += static_cast<float>(static_cast<int>(rnd % 3u) - 1) / 100.0f - 0.02f;
+    } else if (floated_) {
+        vy_ = std::min(vy_ + gravity, 4.0f);
+    } else {
+        return;
+    }
+    const float l = x_ - halfWidth() + 1.0f, r = x_ + halfWidth() - 1.0f;
+    const int c0 = static_cast<int>(std::floor(l / 16.0f)), c1 = static_cast<int>(std::floor(r / 16.0f));
+    const float ny = y_ + vy_;
+    if (vy_ < 0) {  // head into a solid tile: stop under it
+        const float top = ny - height();
+        const int row = static_cast<int>(std::floor(top / 16.0f));
+        for (int col = c0; col <= c1; ++col)
+            if (c(col, row) == TileCollision::Solid) { y_ = (row + 1) * 16.0f + height(); vy_ = 0; return; }
+    } else {  // feet onto solid / semisolid ground: rest there
+        const int row = static_cast<int>(std::floor(ny / 16.0f));
+        for (int col = c0; col <= c1; ++col) {
+            const TileCollision t = c(col, row);
+            if (t == TileCollision::Solid || t == TileCollision::SemiSolid) { y_ = row * 16.0f; vy_ = 0; floated_ = inWater; return; }
+        }
+    }
+    y_ = ny;
+}
+
 float Enemy::height() const {
     if (kind_ == Kind::Piranha) return kPiranhaHeight;
     if (kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa)
@@ -219,6 +248,7 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
         --frozenTicks_; // Thaw resumes the original state (including resting/sliding shells).
         return;
     }
+    if (stoppedTicks_ > 0) { --stoppedTicks_; return; }  // Clock item: stands still (not an ice block)
     if (held_) return;  // carried: the viewer places it every tick
     shellAge_ = state_ == State::Shell ? shellAge_ + 1 : 0;
     if (vx_ != 0) faceLeft_ = vx_ < 0;

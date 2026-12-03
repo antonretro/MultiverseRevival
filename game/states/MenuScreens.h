@@ -607,6 +607,9 @@ public:
     // 4 or 5 heads, centred. Default: Mario, Luigi, Toad, Yellow Toad.
     void setRoster(std::vector<int> roster) { if (!roster.empty()) roster_ = std::move(roster); }
     const std::vector<int>& roster() const { return roster_; }
+    // "This level: Luigi only" under the hero when the level forces a hero other than the chosen one ("" = none). Beta 5.1.
+    void setForcedNote(std::string note) { forcedNote_ = std::move(note); }
+    const std::string& forcedNote() const { return forcedNote_; }
     // Draws the card. The caller draws the HUD on top if wanted (the original does).
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
@@ -666,6 +669,7 @@ private:
     SpriteSheet heads_[5];  // by character::kNames (Mario / Luigi / Toad / Yellow Toad / Peach), small (frame 0), for the character row (the shared sheets)
     SpriteSheet styleHeads_[5];  // the same, as the playing style draws them (setHeads)
     std::vector<int> roster_{0, 1, 2, 3};  // the heads on the row, indices into character::kNames (setRoster)
+    std::string forcedNote_;               // setForcedNote
     TextureCache* headTex_ = nullptr;
     std::string creator_;
     int selected_ = 0;

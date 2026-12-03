@@ -1911,7 +1911,7 @@ const SpriteSheet* LevelViewer::objectSheet(const std::string& name) {
 // "Mario,Toad"; 15 of the 94 Demo maps set it [C]) limits who can play: the chosen character when listed, else the first
 // listed one the style allows. The Demo's select screen for 2+ names is not built: the Options choice stands in for it.
 // No key / an empty list: the chosen character. Either way the style's SupportedCharacters still applies, else Mario.
-std::string LevelViewer::stageCharacter() const {
+std::vector<std::string> LevelViewer::stageListedCharacters() const {
     std::vector<std::string> listed;
     if (auto it = level_.raw.find("PlayableCharacters"); it != level_.raw.end() && it->is_string()) {
         const std::string s = it->get<std::string>();
@@ -1927,6 +1927,18 @@ std::string LevelViewer::stageCharacter() const {
             i = c + 1;
         }
     }
+    return listed;
+}
+
+// Can `who` play this stage by its PlayableCharacters list (none = anyone; a listed "Toad" lets Yellow Toad play too).
+bool LevelViewer::stageAllowsCharacter(const std::string& who) const {
+    const std::vector<std::string> listed = stageListedCharacters();
+    const std::string as = who == "YellowToad" ? std::string("Toad") : who;
+    return listed.empty() || std::find(listed.begin(), listed.end(), as) != listed.end();
+}
+
+std::string LevelViewer::stageCharacter() const {
+    const std::vector<std::string> listed = stageListedCharacters();
     // Roster rule (Anthony): the 5-character roster's own check (characterAvailable: Peach only with a real Peach sheet;
     // Yellow Toad plays by Toad's style permission). Not available: the next listed name, else Mario.
     auto playable = [&](const std::string& who) {
@@ -2789,6 +2801,9 @@ void LevelViewer::updateEnemies() {
         if (!e.active() && e.x() > camX_ - T && e.x() < camX_ + screenLayout().worldW + T) e.activate(player_.x());
     for (Enemy& e : enemies_) {
         e.tick(collide, stageGravity_, player_.x());
+        // Ice-frozen enemy (Ice Ball) floats in water like the Demo 2.1 FrozenIce block (Enemy::floatFrozen). Water is
+        // tested at the block's middle [I]. Only the ice freeze: the Stopwatch freeze never calls Enemy::freeze.
+        if (e.frozen()) e.floatFrozen(objectInWater(e.x(), e.y() - e.height() * 0.5f), stageGravity_, collide, floatRand());
         // A sliding shell bumps a block / wall: bounce + "HitBlock" (the original's whole rule: v5.22 Turtle::vfunction46 case
         // 0x37, v7.8 Turtle::vfunction155 / 116 only hit enemies; no shell path breaks or opens a block [C]). Ours, Anthony's
         // SMB3 rule (2026-12-02): the shell also hits the block it slid into, as a head bump would: a brick with contents

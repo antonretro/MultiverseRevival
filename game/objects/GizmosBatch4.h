@@ -385,11 +385,31 @@ struct StageGizmo {
         x += dx;
         return dx;
     }
-    void tickCrate(float gravity, float stageH, const SolidFn& solid) {
-        vy = std::min(vy + gravity, kCrateMaxFall);
+    // Water (Beta 5.1): Demo 2.1 crate gravity FUN_00503a20 [C] (in the Crate method block 00501000-00504400): out of
+    // water gravity x1, cap 4 (vf 0x138(1, 4)); in water, rising faster than 0.5 -> gravity x1, cap 2 (vf 0x138(1, 2));
+    // otherwise vy += gravity x 0.25 / 3 + a random lift in [-0.17, -0.02] ((rand*rand % 16) / 100 - 0.17), capped at
+    // 1/3 down. The /3 is the branch for object kind 0x14, which the Demo maps the Crate (0x17b1) to [I]; the lift's
+    // base takes a field (+0xc0 of the body) as 0 [I]. rnd = the caller's rand(). The water test point is the caller's.
+    void tickCrate(float gravity, float stageH, const SolidFn& solid, bool inWater = false, uint32_t rnd = 0) {
+        if (!inWater) vy = std::min(vy + gravity, kCrateMaxFall);
+        else if (vy <= -0.5f) vy = std::min(vy + gravity, 2.0f);
+        else vy = std::min(vy + gravity * 0.25f / 3.0f + static_cast<float>(rnd % 16u) / 100.0f - 0.17f, 1.0f / 3.0f);
+        const int c0 = static_cast<int>(std::floor(x / 16.0f)), c1 = static_cast<int>(std::floor((x + width() - 0.01f) / 16.0f));
+        if (vy < 0) {  // floating up: stop under a solid tile
+            const int row = static_cast<int>(std::floor((y + vy) / 16.0f));
+            for (int c = c0; c <= c1; ++c)
+                if (solid(c, row)) {
+                    y = (row + 1) * 16.0f;
+                    vy = 0;
+                    onGround = false;
+                    return;
+                }
+            y += vy;
+            onGround = false;
+            return;
+        }
         const float nb = y + height() + vy;
         const int row = static_cast<int>(std::floor(nb / 16.0f));
-        const int c0 = static_cast<int>(std::floor(x / 16.0f)), c1 = static_cast<int>(std::floor((x + width() - 0.01f) / 16.0f));
         onGround = false;
         if (vy > 0) {
             for (int c = c0; c <= c1; ++c)
@@ -406,18 +426,26 @@ struct StageGizmo {
 };
 
 // Mario against a solid rectangle (Pixel Art Wall, Crate). dx = how far Mario must move horizontally to leave it (0 if
-// none); landOn = he is standing on the top (feet within 6 px of the top, not rising), landY = the feet height then. [guess]
+// none); landOn = he is standing on the top, landY = the feet height then; headHit = his head came up into the bottom,
+// headY = the bottom then. Top and bottom contact are settled BEFORE the sideways push (Beta 5.1 crate jitter: a fast
+// fall or a jump into the underside used to shove him sideways). vy is this tick's speed, so mb - vy / mt - vy is where
+// the feet / head were a tick ago. [guess]
 struct SolidHit {
-    bool hit = false, landOn = false;
-    float dx = 0, landY = 0;
+    bool hit = false, landOn = false, headHit = false;
+    float dx = 0, landY = 0, headY = 0;
 };
 inline SolidHit resolveAgainstRect(float ml, float mt, float mr, float mb, float vy, float rl, float rt, float rr, float rb) {
     SolidHit h;
     if (!(ml < rr && mr > rl && mt < rb && mb > rt)) return h;
     h.hit = true;
-    if (vy >= 0 && mb - rt <= 6.0f) {
+    if (vy >= 0 && (mb - rt <= 6.0f || mb - vy <= rt + 0.5f)) {  // was above the top a tick ago (or barely in): land
         h.landOn = true;
         h.landY = rt;
+        return h;
+    }
+    if (vy < 0 && mt - vy >= rb - 0.5f) {  // was below the bottom a tick ago, rising: bump the head
+        h.headHit = true;
+        h.headY = rb;
         return h;
     }
     const float mc = (ml + mr) * 0.5f, rc = (rl + rr) * 0.5f;
