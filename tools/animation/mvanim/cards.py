@@ -231,7 +231,7 @@ def end_card(ep, t0, dur, next_title=None, preview=None, **_old):
     """End-screen artwork with soft backplates for two videos and Subscribe over the blurred last scene.
     Use end_screen_guide for approximate placement, then check the overlays in YouTube Studio."""
     from PIL import ImageFilter
-    ep.sfx(t0 + 0.15, 'ItemPop'); ep.sfx(t0 + 0.45, 'ItemPop'); ep.sfx(t0 + 0.75, 'Coin')
+    ep.sfx(t0 + 0.3, 'ItemPop', vol=0.5)          # one soft pop (Anthony: the old pop-pop-coin was spam)
     ep.music_fade_end = 2.0                        # the music fades out over the last 2 s instead of stopping dead
 
     def slot_box(w, h, k, a):
@@ -352,7 +352,6 @@ def subscribe_bonk(ep, t, actors, gap=14, hold=1.0):
     art = _subscribe_art(False, x1 - x0 + 8)
     btn = Actor(ep, f'subscribe{t:.2f}', 'image', x=x, y=under, image=art, z=5, visible=False)
     btn.show(t); btn.grow(t, 0.25, 0.3, 1.0, 'back')
-    ep.sfx(t, 'ItemPop')
     j = t + 0.45
     dur = 0.4
     hit = j + dur / 2                                      # at the top of every jump: all heads on the button
@@ -362,7 +361,7 @@ def subscribe_bonk(ep, t, actors, gap=14, hold=1.0):
     ep.event_log.append((hit, 'block hit', btn))
     btn.move(hit, 0.06, y=under - 5, kind='out'); btn.move(hit + 0.06, 0.08, y=under, kind='in')
     btn.set_anim(hit, _subscribe_art(True, art.size[0]))
-    ep.sfx(hit, 'HitBlock'); ep.sfx(hit + 0.03, 'Coin')
+    ep.sfx(hit, 'HitBlock')                                # bonk + 1-UP only: no pop/coin pile-up (Anthony)
     top = under - art.size[1]
     bell = Actor(ep, f'bell{t:.2f}', 'image', x=x, y=top, image=_bell_art(), z=4, visible=False)
     bell.show(hit + 0.05); bell.move(hit + 0.05, 0.4, y=top - 14, kind='out')

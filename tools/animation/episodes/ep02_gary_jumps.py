@@ -371,6 +371,7 @@ def build(portrait=False):
     ep.cam_move(w, 0.3, cx=300, z=1.6)
     mario.become(w, 'enemy', species='goomba'); mario.lock_theme(w, 'world')
     gary.become(w, 'char', who='Mario')
+    gary.face(w, -1); mario.face(w, 1)            # the swapped pair look at each other (Anthony)
     t += 1.0
     ep.emote(gary, t + 0.3, t + 1.4, '!!!', voice=('Mario', 'ooooh'))   # amazed in his new body
     ep.emote(mario, t + 1.0, t + 2.4, 'AAAAA!', voice=('Goomba', 'scream'))
