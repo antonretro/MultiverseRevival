@@ -2,7 +2,9 @@
 // The sample's layout is ours (ground, a row of bricks with a ? block, a pipe, a Goomba).
 #include <SDL.h>
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
+#include <utility>
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/audio/Audio.h"
 #include "engine/audio/SoundLibrary.h"
@@ -59,6 +61,11 @@ void LevelViewer::loadPreviewStage(const std::string& style, const std::string& 
               {"MapObject", json::array({{{"Type", 1003}, {"X", 2}, {"Y", 12}},
                                          {{"Type", 1001}, {"X", 19}, {"Y", 11}, {"Length", 2}, {"Direction", 0}}})},
               {"Enemy", json::array({{{"Type", 3001}, {"X", 14 * T + 8.0}, {"Y", 13.0 * T}}})}};
+    if (std::getenv("MVR_SAMPLE_TEST")) {  // screenshot checks (ours): more walkers to see their facing, hearts mode on
+        for (const auto& [type, tx] : {std::pair{3043, 17}, std::pair{3022, 20}, std::pair{3002, 23}, std::pair{3004, 26}})
+            lv.raw["Enemy"].push_back({{"Type", type}, {"X", tx * T + 8.0}, {"Y", 13.0 * T}});
+        lv.raw["AbilityFlag"] = 0x1000;
+    }
     refreshObjects(lv);
     level_ = std::move(lv);
     pristineTiles_.clear();

@@ -317,13 +317,16 @@ void AppContext::start() {
     if (args.startInKitDemo) kitDemo.open();  // --kit-demo
     if (!args.forceHudStyle.empty()) viewer.setPerGameHud(args.forceHudStyle != "multiverse");  // --hud-style (screenshots)
     if (!args.startPlayStyle.empty()) {  // --play <style>: straight into the first level of that style (screenshots)
-        for (size_t li = 0; li < viewer.levelCount(); ++li) {
+        const bool sampleTest = std::getenv("MVR_SAMPLE_TEST") != nullptr;  // screenshot checks: the sample stage, always
+        for (size_t li = 0; !sampleTest && li < viewer.levelCount(); ++li) {
             viewer.openLevel(li);
             if (viewer.level().gameTheme == args.startPlayStyle) { viewer.startPlaytest(); screen = ScreenId::Play; break; }
         }
         if (screen != ScreenId::Play) {  // a style with no level of its own (a style pack): the small sample stage in that style
             viewer.openStyleSample(args.startPlayStyle);
+            if (sampleTest && std::getenv("MVR_SAMPLE_CHAR")) viewer.setCharacter(std::getenv("MVR_SAMPLE_CHAR"));
             viewer.startPlaytest();
+            if (sampleTest) viewer.addPreviewItem(Item::Kind::Star, 5, 11, 0, 2005);  // a bouncing Super Star
             screen = ScreenId::Play;
         }
     }

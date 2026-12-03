@@ -1,0 +1,621 @@
+﻿build lock: waiting for another build to finish...
+build lock: WARNING C: has 8 GB free (< 10): temp files go to E:\mvr_tmp
+build lock: acquired after 3339 s
+[1/555] Generating include/SDL2/SDL.h
+[2/555] Generating include/SDL2/SDL_assert.h
+[3/555] Generating include/SDL2/SDL_atomic.h
+[4/555] Generating include/SDL2/SDL_audio.h
+[5/555] Generating include/SDL2/SDL_bits.h
+[6/555] Generating include/SDL2/SDL_blendmode.h
+[7/555] Generating include/SDL2/SDL_clipboard.h
+[8/555] Generating include/SDL2/SDL_copying.h
+[9/555] Generating include/SDL2/SDL_cpuinfo.h
+[10/555] Generating include/SDL2/SDL_egl.h
+[11/555] Generating include/SDL2/SDL_endian.h
+[12/555] Generating include/SDL2/SDL_error.h
+[13/555] Generating include/SDL2/SDL_events.h
+[14/555] Generating include/SDL2/SDL_filesystem.h
+[15/555] Generating include/SDL2/SDL_gamecontroller.h
+[16/555] Generating include/SDL2/SDL_gesture.h
+[17/555] Generating include/SDL2/SDL_guid.h
+[18/555] Generating include/SDL2/SDL_haptic.h
+[19/555] Generating include/SDL2/SDL_hidapi.h
+[20/555] Generating include/SDL2/SDL_hints.h
+[21/555] Generating include/SDL2/SDL_joystick.h
+[22/555] Generating include/SDL2/SDL_keyboard.h
+[23/555] Generating include/SDL2/SDL_keycode.h
+[24/555] Generating include/SDL2/SDL_loadso.h
+[25/555] Generating include/SDL2/SDL_locale.h
+[26/555] Generating include/SDL2/SDL_log.h
+[27/555] Generating include/SDL2/SDL_main.h
+[28/555] Generating include/SDL2/SDL_messagebox.h
+[29/555] Generating include/SDL2/SDL_metal.h
+[30/555] Generating include/SDL2/SDL_misc.h
+[31/555] Generating include/SDL2/SDL_mouse.h
+[32/555] Generating include/SDL2/SDL_mutex.h
+[33/555] Generating include/SDL2/SDL_name.h
+[34/555] Generating include/SDL2/SDL_opengl.h
+[35/555] Generating include/SDL2/SDL_opengl_glext.h
+[36/555] Generating include/SDL2/SDL_opengles.h
+[37/555] Generating include/SDL2/SDL_opengles2.h
+[38/555] Generating include/SDL2/SDL_opengles2_gl2.h
+[39/555] Generating include/SDL2/SDL_opengles2_gl2ext.h
+[40/555] Generating include/SDL2/SDL_opengles2_gl2platform.h
+[41/555] Generating include/SDL2/SDL_opengles2_khrplatform.h
+[42/555] Generating include/SDL2/SDL_pixels.h
+[43/555] Generating include/SDL2/SDL_platform.h
+[44/555] Generating include/SDL2/SDL_power.h
+[45/555] Generating include/SDL2/SDL_quit.h
+[46/555] Generating include/SDL2/SDL_rect.h
+[47/555] Generating include/SDL2/SDL_render.h
+[48/555] Generating include/SDL2/SDL_rwops.h
+[49/555] Generating include/SDL2/SDL_scancode.h
+[50/555] Generating include/SDL2/SDL_sensor.h
+[51/555] Generating include/SDL2/SDL_shape.h
+[52/555] Generating include/SDL2/SDL_stdinc.h
+[53/555] Generating include/SDL2/SDL_surface.h
+[54/555] Generating include/SDL2/SDL_system.h
+[55/555] Generating include/SDL2/SDL_syswm.h
+[56/555] Generating include/SDL2/SDL_test.h
+[57/555] Generating include/SDL2/SDL_test_assert.h
+[58/555] Generating include/SDL2/SDL_test_common.h
+[59/555] Generating include/SDL2/SDL_test_compare.h
+[60/555] Generating include/SDL2/SDL_test_crc32.h
+[61/555] Generating include/SDL2/SDL_test_font.h
+[62/555] Generating include/SDL2/SDL_test_fuzzer.h
+[63/555] Generating include/SDL2/SDL_test_harness.h
+[64/555] Generating include/SDL2/SDL_test_images.h
+[65/555] Generating include/SDL2/SDL_test_log.h
+[66/555] Generating include/SDL2/SDL_test_md5.h
+[67/555] Generating include/SDL2/SDL_test_memory.h
+[68/555] Generating include/SDL2/SDL_test_random.h
+[69/555] Generating include/SDL2/SDL_thread.h
+[70/555] Generating include/SDL2/SDL_timer.h
+[71/555] Generating include/SDL2/SDL_touch.h
+[72/555] Generating include/SDL2/SDL_types.h
+[73/555] Generating include/SDL2/SDL_version.h
+[74/555] Generating include/SDL2/SDL_video.h
+[75/555] Generating include/SDL2/SDL_vulkan.h
+[76/555] Generating include/SDL2/begin_code.h
+[77/555] Generating include/SDL2/close_code.h
+[78/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/SDL.c.obj
+[79/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/SDL_assert.c.obj
+[80/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/SDL_dataqueue.c.obj
+[81/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/SDL_error.c.obj
+[82/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/SDL_guid.c.obj
+[83/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/SDL_hints.c.obj
+[84/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/SDL_list.c.obj
+[85/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/SDL_log.c.obj
+[86/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/SDL_utils.c.obj
+[87/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/atomic/SDL_atomic.c.obj
+[88/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/atomic/SDL_spinlock.c.obj
+[89/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/audio/SDL_audio.c.obj
+[90/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/audio/SDL_audiocvt.c.obj
+[91/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/audio/SDL_audiodev.c.obj
+[92/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/audio/SDL_audiotypecvt.c.obj
+[93/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/audio/SDL_mixer.c.obj
+[94/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/audio/SDL_wave.c.obj
+[95/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/cpuinfo/SDL_cpuinfo.c.obj
+[96/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/dynapi/SDL_dynapi.c.obj
+[97/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/events/SDL_clipboardevents.c.obj
+[98/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/events/SDL_displayevents.c.obj
+[99/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/events/SDL_dropevents.c.obj
+[100/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/events/SDL_events.c.obj
+[101/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/events/SDL_gesture.c.obj
+[102/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/events/SDL_keyboard.c.obj
+[103/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/events/SDL_keysym_to_scancode.c.obj
+[104/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/events/SDL_mouse.c.obj
+[105/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/events/SDL_quit.c.obj
+[106/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/events/SDL_scancode_tables.c.obj
+[107/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/events/SDL_touch.c.obj
+[108/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/events/SDL_windowevents.c.obj
+[109/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/events/imKStoUCS.c.obj
+[110/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/file/SDL_rwops.c.obj
+[111/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/haptic/SDL_haptic.c.obj
+[112/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/hidapi/SDL_hidapi.c.obj
+[113/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/SDL_gamecontroller.c.obj
+[114/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/SDL_joystick.c.obj
+[115/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/SDL_steam_virtual_gamepad.c.obj
+[116/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/controller_type.c.obj
+[117/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/e_atan2.c.obj
+[118/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/e_exp.c.obj
+[119/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/e_fmod.c.obj
+[120/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/e_log.c.obj
+[121/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/e_log10.c.obj
+[122/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/e_pow.c.obj
+[123/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/e_rem_pio2.c.obj
+[124/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/e_sqrt.c.obj
+[125/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/k_cos.c.obj
+[126/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/k_rem_pio2.c.obj
+[127/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/k_sin.c.obj
+[128/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/k_tan.c.obj
+[129/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/s_atan.c.obj
+[130/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/s_copysign.c.obj
+[131/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/s_cos.c.obj
+[132/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/s_fabs.c.obj
+[133/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/s_floor.c.obj
+[134/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/s_scalbn.c.obj
+[135/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/s_sin.c.obj
+[136/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/libm/s_tan.c.obj
+[137/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/locale/SDL_locale.c.obj
+[138/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/misc/SDL_url.c.obj
+[139/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/power/SDL_power.c.obj
+[140/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/SDL_d3dmath.c.obj
+[141/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/SDL_render.c.obj
+[142/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/SDL_yuv_sw.c.obj
+[143/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/direct3d/SDL_render_d3d.c.obj
+[144/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/direct3d/SDL_shaders_d3d.c.obj
+[145/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/direct3d11/SDL_render_d3d11.c.obj
+[146/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/direct3d11/SDL_shaders_d3d11.c.obj
+[147/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/direct3d12/SDL_render_d3d12.c.obj
+[148/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/direct3d12/SDL_shaders_d3d12.c.obj
+[149/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/opengl/SDL_render_gl.c.obj
+[150/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/opengl/SDL_shaders_gl.c.obj
+[151/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/opengles/SDL_render_gles.c.obj
+[152/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/opengles2/SDL_render_gles2.c.obj
+[153/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/opengles2/SDL_shaders_gles2.c.obj
+[154/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/ps2/SDL_render_ps2.c.obj
+[155/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/psp/SDL_render_psp.c.obj
+[156/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/software/SDL_blendfillrect.c.obj
+[157/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/software/SDL_blendline.c.obj
+[158/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/software/SDL_blendpoint.c.obj
+[159/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/software/SDL_drawline.c.obj
+[160/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/software/SDL_drawpoint.c.obj
+[161/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/software/SDL_render_sw.c.obj
+[162/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/software/SDL_rotate.c.obj
+[163/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/software/SDL_triangle.c.obj
+[164/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/vitagxm/SDL_render_vita_gxm.c.obj
+[165/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/vitagxm/SDL_render_vita_gxm_memory.c.obj
+[166/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/render/vitagxm/SDL_render_vita_gxm_tools.c.obj
+[167/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/sensor/SDL_sensor.c.obj
+[168/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/stdlib/SDL_crc16.c.obj
+[169/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/stdlib/SDL_crc32.c.obj
+[170/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/stdlib/SDL_getenv.c.obj
+[171/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/stdlib/SDL_iconv.c.obj
+[172/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/stdlib/SDL_malloc.c.obj
+[173/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/stdlib/SDL_mslibc.c.obj
+[174/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/stdlib/SDL_qsort.c.obj
+[175/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/stdlib/SDL_stdlib.c.obj
+[176/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/stdlib/SDL_string.c.obj
+[177/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/stdlib/SDL_strtokr.c.obj
+[178/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/thread/SDL_thread.c.obj
+[179/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/timer/SDL_timer.c.obj
+[180/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_RLEaccel.c.obj
+[181/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_blit.c.obj
+[182/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_blit_0.c.obj
+[183/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_blit_1.c.obj
+[184/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_blit_A.c.obj
+[185/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_blit_N.c.obj
+[186/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_blit_auto.c.obj
+[187/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_blit_copy.c.obj
+[188/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_blit_slow.c.obj
+[189/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_bmp.c.obj
+[190/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_clipboard.c.obj
+[191/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_egl.c.obj
+[192/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_fillrect.c.obj
+[193/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_pixels.c.obj
+[194/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_rect.c.obj
+[195/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_shape.c.obj
+[196/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_stretch.c.obj
+[197/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_surface.c.obj
+[198/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_video.c.obj
+[199/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_vulkan_utils.c.obj
+[200/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/SDL_yuv.c.obj
+[201/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/yuv2rgb/yuv_rgb_lsx.c.obj
+[202/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/yuv2rgb/yuv_rgb_sse.c.obj
+[203/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/yuv2rgb/yuv_rgb_std.c.obj
+[204/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/audio/dummy/SDL_dummyaudio.c.obj
+[205/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/audio/disk/SDL_diskaudio.c.obj
+[206/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/virtual/SDL_virtualjoystick.c.obj
+[207/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/dummy/SDL_nullevents.c.obj
+[208/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/dummy/SDL_nullframebuffer.c.obj
+[209/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/dummy/SDL_nullvideo.c.obj
+[210/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/offscreen/SDL_offscreenevents.c.obj
+[211/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/offscreen/SDL_offscreenframebuffer.c.obj
+[212/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/offscreen/SDL_offscreenopengles.c.obj
+[213/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/offscreen/SDL_offscreenvideo.c.obj
+[214/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/offscreen/SDL_offscreenwindow.c.obj
+[215/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/core/windows/SDL_hid.c.obj
+[216/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/core/windows/SDL_immdevice.c.obj
+[217/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/core/windows/SDL_windows.c.obj
+[218/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/core/windows/SDL_xinput.c.obj
+[219/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/misc/windows/SDL_sysurl.c.obj
+[220/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/audio/winmm/SDL_winmm.c.obj
+[221/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/audio/directsound/SDL_directsound.c.obj
+[222/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/audio/wasapi/SDL_wasapi.c.obj
+[223/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/audio/wasapi/SDL_wasapi_win32.c.obj
+[224/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/windows/SDL_windowsclipboard.c.obj
+[225/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/windows/SDL_windowsevents.c.obj
+[226/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/windows/SDL_windowsframebuffer.c.obj
+[227/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/windows/SDL_windowskeyboard.c.obj
+[228/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/windows/SDL_windowsmessagebox.c.obj
+[229/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/windows/SDL_windowsmodes.c.obj
+[230/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/windows/SDL_windowsmouse.c.obj
+[231/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/windows/SDL_windowsopengl.c.obj
+[232/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/windows/SDL_windowsopengles.c.obj
+[233/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/windows/SDL_windowsshape.c.obj
+[234/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/windows/SDL_windowsvideo.c.obj
+[235/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/windows/SDL_windowsvulkan.c.obj
+[236/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/video/windows/SDL_windowswindow.c.obj
+[237/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/thread/generic/SDL_syscond.c.obj
+[238/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/thread/windows/SDL_syscond_cv.c.obj
+[239/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/thread/windows/SDL_sysmutex.c.obj
+[240/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/thread/windows/SDL_syssem.c.obj
+[241/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/thread/windows/SDL_systhread.c.obj
+[242/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/thread/windows/SDL_systls.c.obj
+[243/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/sensor/windows/SDL_windowssensor.c.obj
+[244/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/power/windows/SDL_syspower.c.obj
+[245/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/locale/windows/SDL_syslocale.c.obj
+[246/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/filesystem/windows/SDL_sysfilesystem.c.obj
+[247/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/timer/windows/SDL_systimer.c.obj
+[248/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/loadso/windows/SDL_sysloadso.c.obj
+[249/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_combined.c.obj
+[250/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_gamecube.c.obj
+[251/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_luna.c.obj
+[252/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_ps3.c.obj
+[253/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_ps4.c.obj
+[254/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_ps5.c.obj
+[255/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_rumble.c.obj
+[256/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_shield.c.obj
+[257/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_stadia.c.obj
+[258/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_steam.c.obj
+[259/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_steamdeck.c.obj
+[260/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_switch.c.obj
+[261/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_wii.c.obj
+[262/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_xbox360.c.obj
+[263/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_xbox360w.c.obj
+[264/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapi_xboxone.c.obj
+[265/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/hidapi/SDL_hidapijoystick.c.obj
+[266/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/windows/SDL_dinputjoystick.c.obj
+[267/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/windows/SDL_rawinputjoystick.c.obj
+[268/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/windows/SDL_windows_gaming_input.c.obj
+[269/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/windows/SDL_windowsjoystick.c.obj
+[270/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/joystick/windows/SDL_xinputjoystick.c.obj
+[271/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/haptic/windows/SDL_dinputhaptic.c.obj
+[272/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/haptic/windows/SDL_windowshaptic.c.obj
+[273/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2-static.dir/src/haptic/windows/SDL_xinputhaptic.c.obj
+[274/555] Building C object CMakeFiles/miniz.dir/_deps/miniz-src/miniz.c.obj
+[275/555] Linking C static library _deps\sdl2-build\libSDL2.a
+[276/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG.c.obj
+[277/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_WIC.c.obj
+[278/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_avif.c.obj
+[279/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_bmp.c.obj
+[280/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_gif.c.obj
+[281/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_jpg.c.obj
+[282/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_jxl.c.obj
+[283/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_lbm.c.obj
+[284/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_pcx.c.obj
+[285/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_png.c.obj
+[286/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_pnm.c.obj
+[287/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_qoi.c.obj
+[288/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_stb.c.obj
+In file included from _deps\sdl2_image-src\src\IMG_stb.c:56:
+_deps\sdl2_image-src\src\stb_image.h: In function 'stbi__parse_png_file.constprop':
+_deps\sdl2_image-src\src\stb_image.h:5345:56: warning: writing 1 byte into a region of size 0 [-Wstringop-overflow=]
+ 5345 |                   for (k = 0; k < s->img_n; ++k) tc[k] = (stbi_uc)(stbi__get16be(s) & 255) * stbi__depth_scale_table[z->depth]; // non 8-bit images will be larger
+      |                                                  ~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+_deps\sdl2_image-src\src\stb_image.h:5252:25: note: at offset 3 into destination object 'tc' of size 3
+ 5252 |    stbi_uc has_trans=0, tc[3]={0};
+      |                         ^~
+[289/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_svg.c.obj
+[290/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_tga.c.obj
+[291/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_tif.c.obj
+[292/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_webp.c.obj
+[293/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_xcf.c.obj
+[294/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_xpm.c.obj
+[295/555] Building C object _deps/sdl2_image-build/CMakeFiles/SDL2_image.dir/src/IMG_xv.c.obj
+[296/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/load_aiff.c.obj
+[297/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/load_voc.c.obj
+[298/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/mp3utils.c.obj
+[299/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_cmd.c.obj
+[300/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_drflac.c.obj
+[301/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_flac.c.obj
+[302/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_fluidsynth.c.obj
+[303/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_gme.c.obj
+[304/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_minimp3.c.obj
+[305/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_modplug.c.obj
+[306/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_mpg123.c.obj
+[307/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_nativemidi.c.obj
+[308/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_ogg.c.obj
+[309/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_ogg_stb.c.obj
+[310/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_opus.c.obj
+[311/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_timidity.c.obj
+[312/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_wav.c.obj
+[313/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_wavpack.c.obj
+[314/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/codecs/music_xmp.c.obj
+[315/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/effect_position.c.obj
+[316/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/effect_stereoreverse.c.obj
+[317/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/effects_internal.c.obj
+[318/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/mixer.c.obj
+[319/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/music.c.obj
+[320/555] Building C object _deps/sdl2_mixer-build/CMakeFiles/SDL2_mixer.dir/src/utils.c.obj
+[321/555] Linking C static library libminiz.a
+[322/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/audio/Audio.cpp.obj
+[323/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/audio/MidiSynth.cpp.obj
+[324/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/audio/MusicLibrary.cpp.obj
+[325/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/audio/NoteSynth.cpp.obj
+[326/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/audio/SoundLibrary.cpp.obj
+[327/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/core/GameLoop.cpp.obj
+[328/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/platform/Window.cpp.obj
+[329/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/platform/GamePad.cpp.obj
+[330/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/platform/TouchControls.cpp.obj
+[331/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/platform/FileDialog.cpp.obj
+[332/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/platform/Vfs.cpp.obj
+..\engine\platform\Vfs.cpp:20:9: warning: 'NOMINMAX' redefined
+   20 | #define NOMINMAX
+      |         ^~~~~~~~
+In file included from C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/x86_64-w64-mingw32/bits/c++config.h:727,
+                 from C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/cstdint:40,
+                 from ../engine/platform/Vfs.h:7,
+                 from ..\engine\platform\Vfs.cpp:1:
+C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/x86_64-w64-mingw32/bits/os_defines.h:45:9: note: this is the location of the previous definition
+   45 | #define NOMINMAX 1
+      |         ^~~~~~~~
+[333/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/net/Http.cpp.obj
+[334/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/net/HttpWire.cpp.obj
+[335/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/net/HttpSockets.cpp.obj
+[336/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/net/HttpAndroid.cpp.obj
+[337/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/net/HttpWiiU.cpp.obj
+[338/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/assets/Codec.cpp.obj
+[339/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/assets/Level.cpp.obj
+[340/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/assets/LevelWriter.cpp.obj
+[341/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/assets/GroundAutoTile.cpp.obj
+[342/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/assets/SlopeArt.cpp.obj
+[343/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/assets/Sprite.cpp.obj
+[344/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/assets/StyleCatalog.cpp.obj
+[345/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/assets/Theme.cpp.obj
+[346/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/render/TextureCache.cpp.obj
+[347/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/render/TexturePrefetch.cpp.obj
+[348/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/ui/BitmapFont.cpp.obj
+[349/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/ui/TrueTypeFont.cpp.obj
+[350/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/ui/UiKit.cpp.obj
+[351/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/ui/Anim.cpp.obj
+[352/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/ui/Kit.cpp.obj
+[353/555] Building CXX object CMakeFiles/mvr_engine.dir/engine/ui/IconFont.cpp.obj
+[354/555] Linking C static library _deps\sdl2_image-build\libSDL2_image.a
+[355/555] Linking C static library _deps\sdl2_mixer-build\libSDL2_mixer.a
+[356/555] Linking CXX static library libmvr_engine.a
+[357/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/Editor.cpp.obj
+[358/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/OnlineStageService.cpp.obj
+[359/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/NeoarcStageService.cpp.obj
+[360/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/NeoarcImport.cpp.obj
+[361/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/OnlineLevelStore.cpp.obj
+[362/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/ClearReplay.cpp.obj
+[363/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/ServerList.cpp.obj
+[364/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/ServerScreen.cpp.obj
+[365/555] Building CXX object CMakeFiles/mvr_game.dir/game/update/UpdateCheck.cpp.obj
+[366/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/UpdateScreen.cpp.obj
+[367/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/EditorCostumes.cpp.obj
+[368/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/PixelArtEditor.cpp.obj
+[369/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/EditorDock.cpp.obj
+[370/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/EditorClearCondition.cpp.obj
+[371/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/EditorShell.cpp.obj
+[372/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/EditorInventory.cpp.obj
+[373/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/EditorRibbon.cpp.obj
+[374/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerIcons.cpp.obj
+[375/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/shell/DockLayout.cpp.obj
+[376/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/shell/Hotbar.cpp.obj
+[377/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/EditorLook.cpp.obj
+[378/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/EditorContext.cpp.obj
+[379/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/ObjectStatus.cpp.obj
+[380/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/EditorTheme.cpp.obj
+[381/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/EditorEnemyTemplate.cpp.obj
+[382/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/EditorMusic.cpp.obj
+[383/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/MusicPicker.cpp.obj
+[384/555] Building CXX object CMakeFiles/mvr_game.dir/game/editor/PaletteData.cpp.obj
+[385/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/LevelCode.cpp.obj
+[386/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/LevelLibrary.cpp.obj
+[387/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/DesignFingerprint.cpp.obj
+[388/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/StageRecords.cpp.obj
+[389/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/ClearCondition.cpp.obj
+[390/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/ImportOld.cpp.obj
+[391/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/PlayModes.cpp.obj
+[392/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/Adventure.cpp.obj
+[393/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/Tutorial.cpp.obj
+[394/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/WorldMap.cpp.obj
+[395/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/MapShop.cpp.obj
+[396/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/LevelThumbnails.cpp.obj
+[397/555] Building CXX object CMakeFiles/mvr_game.dir/game/levels/StageService.cpp.obj
+[398/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/BallNChain.cpp.obj
+[399/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/BillBlaster.cpp.obj
+[400/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/Blooper.cpp.obj
+[401/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/BossBridge.cpp.obj
+[402/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/Bowser.cpp.obj
+[403/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/BgmArea.cpp.obj
+[404/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/Boomerang.cpp.obj
+[405/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/BoomerangBrothers.cpp.obj
+[406/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/Bumper.cpp.obj
+[407/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/ChainChomp.cpp.obj
+[408/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/CustomEnemy.cpp.obj
+[409/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/CheepCheep.cpp.obj
+[410/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/Door.cpp.obj
+[411/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/DryBone.cpp.obj
+[412/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/Enemy.cpp.obj
+[413/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/FireBar.cpp.obj
+[414/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/Fireball.cpp.obj
+[415/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/FireBrothers.cpp.obj
+[416/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/Grinder.cpp.obj
+[417/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/HammerBro.cpp.obj
+[418/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/IceBrothers.cpp.obj
+[419/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/Item.cpp.obj
+[420/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/Lakitu.cpp.obj
+[421/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/ObjectSprites.cpp.obj
+[422/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/PixelArt.cpp.obj
+[423/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/Podoboo.cpp.obj
+[424/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/RotoDisc.cpp.obj
+[425/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/SledgeBrothers.cpp.obj
+[426/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/Snow.cpp.obj
+[427/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/Spring.cpp.obj
+[428/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/SpeechPoint.cpp.obj
+[429/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/NoteBlock.cpp.obj
+[430/555] Building CXX object CMakeFiles/mvr_game.dir/game/objects/Thwomp.cpp.obj
+[431/555] Building CXX object CMakeFiles/mvr_game.dir/game/physics/TileCollision.cpp.obj
+[432/555] Building CXX object CMakeFiles/mvr_game.dir/game/player/Costume.cpp.obj
+[433/555] Building CXX object CMakeFiles/mvr_game.dir/game/player/Player.cpp.obj
+[434/555] Building CXX object CMakeFiles/mvr_game.dir/game/player/PowerUp.cpp.obj
+[435/555] Building CXX object CMakeFiles/mvr_game.dir/game/render/Backdrop.cpp.obj
+[436/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewer.cpp.obj
+[437/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerBatch1.cpp.obj
+[438/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerDoors.cpp.obj
+[439/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerClearCondition.cpp.obj
+[440/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerBatch2.cpp.obj
+[441/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerBatch3.cpp.obj
+[442/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerCustomEnemy.cpp.obj
+[443/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerRoadmap.cpp.obj
+[444/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/RoadmapHub.cpp.obj
+[445/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerFinal.cpp.obj
+[446/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerPlatforms.cpp.obj
+[447/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerStyleHide.cpp.obj
+[448/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerNotes.cpp.obj
+[449/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerAbilities.cpp.obj
+[450/555] Building CXX object CMakeFiles/mvr_game.dir/game/abilities/AbilityCards.cpp.obj
+[451/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerBlockTiles.cpp.obj
+[452/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerEffects.cpp.obj
+[453/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerOnOff.cpp.obj
+[454/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerObjects.cpp.obj
+[455/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerPowerUps.cpp.obj
+[456/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerHitboxes.cpp.obj
+[457/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerStages.cpp.obj
+[458/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelViewerPreview.cpp.obj
+[459/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/LevelsHub.cpp.obj
+[460/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/PlayModeScreens.cpp.obj
+[461/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/AdventureScreens.cpp.obj
+[462/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/AdventureScreensClassic.cpp.obj
+[463/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/WorldMapScreen.cpp.obj
+[464/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/AvatarScreens.cpp.obj
+[465/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/GameConfig.cpp.obj
+[466/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/MenuScreens.cpp.obj
+[467/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/TitleScreen.cpp.obj
+[468/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/OptionsScreen.cpp.obj
+[469/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/KitDemo.cpp.obj
+[470/555] Building CXX object CMakeFiles/mvr_game.dir/game/profile/Profile.cpp.obj
+[471/555] Building CXX object CMakeFiles/mvr_game.dir/game/profile/Stats.cpp.obj
+[472/555] Building CXX object CMakeFiles/mvr_game.dir/game/profile/Mailbox.cpp.obj
+[473/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/MailScreen.cpp.obj
+[474/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/StatsScreen.cpp.obj
+[475/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/ProfileHub.cpp.obj
+[476/555] Building CXX object CMakeFiles/mvr_game.dir/game/profile/Shop.cpp.obj
+[477/555] Building CXX object CMakeFiles/mvr_game.dir/game/profile/NameFilter.cpp.obj
+[478/555] Building CXX object CMakeFiles/mvr_game.dir/game/profile/Presets.cpp.obj
+[479/555] Building CXX object CMakeFiles/mvr_game.dir/game/profile/MessageComposer.cpp.obj
+[480/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/ShopScreen.cpp.obj
+[481/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/GalleryData.cpp.obj
+[482/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/GalleryScreen.cpp.obj
+..\game\states\GalleryScreen.cpp: In member function 'void mvr::GalleryScreen::deleteSelected()':
+..\game\states\GalleryScreen.cpp:118:52: warning: 'std::filesystem::__cxx11::path std::filesystem::__cxx11::u8path(const _Source&) [with _Source = std::__cxx11::basic_string<char>; _Require = path; _CharT = char]' is deprecated: use 'path((const char8_t*)&*source)' instead [-Wdeprecated-declarations]
+  118 |     std::filesystem::remove(std::filesystem::u8path(shots_[static_cast<size_t>(sel_)].path), ec);
+      |                             ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/filesystem:54,
+                 from ..\game\states\GalleryScreen.cpp:5:
+C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/bits/fs_path.h:843:5: note: declared here
+  843 |     u8path(const _Source& __source)
+      |     ^~~~~~
+..\game\states\GalleryScreen.cpp: In member function 'void mvr::GalleryScreen::openFolder() const':
+..\game\states\GalleryScreen.cpp:134:64: warning: 'std::filesystem::__cxx11::path std::filesystem::__cxx11::u8path(const _Source&) [with _Source = std::__cxx11::basic_string<char>; _Require = path; _CharT = char]' is deprecated: use 'path((const char8_t*)&*source)' instead [-Wdeprecated-declarations]
+  134 |     std::filesystem::create_directories(std::filesystem::u8path(dir_), ec);
+      |                                         ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~
+C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/bits/fs_path.h:843:5: note: declared here
+  843 |     u8path(const _Source& __source)
+      |     ^~~~~~
+..\game\states\GalleryScreen.cpp:135:72: warning: 'std::filesystem::__cxx11::path std::filesystem::__cxx11::u8path(const _Source&) [with _Source = std::__cxx11::basic_string<char>; _Require = path; _CharT = char]' is deprecated: use 'path((const char8_t*)&*source)' instead [-Wdeprecated-declarations]
+  135 |     std::string abs = std::filesystem::absolute(std::filesystem::u8path(dir_), ec).generic_string();
+      |                                                 ~~~~~~~~~~~~~~~~~~~~~~~^~~~~~
+C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/bits/fs_path.h:843:5: note: declared here
+  843 |     u8path(const _Source& __source)
+      |     ^~~~~~
+[483/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/HelpContent.cpp.obj
+[484/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/HelpScreen.cpp.obj
+[485/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/MyLevelsScreen.cpp.obj
+[486/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/StageClearScreen.cpp.obj
+[487/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/MusicScreen.cpp.obj
+[488/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/SocialScreen.cpp.obj
+[489/555] Building CXX object CMakeFiles/mvr_game.dir/game/profile/AvatarPresets.cpp.obj
+[490/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/StyleRules.cpp.obj
+[491/555] Building CXX object CMakeFiles/mvr_game.dir/game/states/StyleUnsupported.cpp.obj
+[492/555] Building CXX object CMakeFiles/mvr_game.dir/game/ui/Hud.cpp.obj
+In file included from C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/x86_64-w64-mingw32/bits/c++allocator.h:33,
+                 from C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/bits/allocator.h:46,
+                 from C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/string:45,
+                 from ../game/ui/Hud.h:2,
+                 from ..\game\ui\Hud.cpp:1:
+In member function '_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = char]',
+    inlined from 'constexpr _Tp* std::allocator< <template-parameter-1-1> >::allocate(std::size_t) [with _Tp = char]' at C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/bits/allocator.h:203:40,
+    inlined from 'static constexpr _Tp* std::allocator_traits<std::allocator<_CharT> >::allocate(allocator_type&, size_type) [with _Tp = char]' at C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/bits/alloc_traits.h:614:28,
+    inlined from 'static constexpr std::__cxx11::basic_string<_CharT, _Traits, _Alloc>::pointer std::__cxx11::basic_string<_CharT, _Traits, _Alloc>::_S_allocate(_Char_alloc_type&, size_type) [with _CharT = char; _Traits = std::char_traits<char>; _Alloc = std::allocator<char>]' at C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/bits/basic_string.h:142:39,
+    inlined from 'constexpr std::__cxx11::basic_string<_CharT, _Traits, _Alloc>::pointer std::__cxx11::basic_string<_CharT, _Traits, _Alloc>::_M_create(size_type&, size_type) [with _CharT = char; _Traits = std::char_traits<char>; _Alloc = std::allocator<char>]' at C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/bits/basic_string.tcc:164:25,
+    inlined from 'constexpr void std::__cxx11::basic_string<_CharT, _Traits, _Alloc>::_M_construct(size_type, _CharT) [with _CharT = char; _Traits = std::char_traits<char>; _Alloc = std::allocator<char>]' at C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/bits/basic_string.tcc:268:11,
+    inlined from 'constexpr std::__cxx11::basic_string<_CharT, _Traits, _Alloc>::basic_string(size_type, _CharT, const _Alloc&) [with <template-parameter-2-1> = std::allocator<char>; _CharT = char; _Traits = std::char_traits<char>; _Alloc = std::allocator<char>]' at C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/bits/basic_string.h:731:21,
+    inlined from 'mvr::Hud::drawModern(SDL_Renderer*, mvr::TextureCache&, const mvr::HudValues&, int, int) const::<lambda(int, int)>' at ..\game\ui\Hud.cpp:204:59:
+C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/bits/new_allocator.h:151:73: warning: argument 1 range [18446744071562067969, 18446744073709551615] exceeds maximum object size 9223372036854775807 [-Walloc-size-larger-than=]
+  151 |         return static_cast<_Tp*>(_GLIBCXX_OPERATOR_NEW(__n * sizeof(_Tp)));
+      |                                                                         ^
+In file included from C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/bits/stl_construct.h:59,
+                 from C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/bits/char_traits.h:59,
+                 from C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/string:44:
+C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/new: In lambda function:
+C:/mingw64/lib/gcc/x86_64-w64-mingw32/15.2.0/include/c++/new:137:26: note: in a call to allocation function 'void* operator new(std::size_t)' declared here
+  137 | _GLIBCXX_NODISCARD void* operator new(std::size_t)
+      |                          ^~~~~~~~
+[493/555] Building CXX object CMakeFiles/mvr_game.dir/game/ui/ClearConditionUi.cpp.obj
+[494/555] Building CXX object CMakeFiles/mvr_game.dir/game/ui/OptionsPreview.cpp.obj
+[495/555] Building CXX object CMakeFiles/mvr_game.dir/game/ui/StyleHud.cpp.obj
+[496/555] Building CXX object CMakeFiles/mvr_game.dir/game/ui/Changelog.cpp.obj
+[497/555] Building CXX object CMakeFiles/mvr_game.dir/game/ui/HeadlineFonts.cpp.obj
+[498/555] Building CXX object CMakeFiles/mvr_game.dir/game/ui/MenuPane.cpp.obj
+[499/555] Building CXX object CMakeFiles/mvr_game.dir/game/ui/LevelText.cpp.obj
+[500/555] Building CXX object CMakeFiles/mvr_game.dir/game/ui/MessageBox.cpp.obj
+[501/555] Building CXX object CMakeFiles/mvr_game.dir/game/ui/DialogueBox.cpp.obj
+[502/555] Building CXX object CMakeFiles/mvr_game.dir/game/ui/OnScreenKeyboard.cpp.obj
+[503/555] Building CXX object CMakeFiles/mvr_game.dir/game/ui/SceneTransition.cpp.obj
+[504/555] Building C object _deps/sdl2-build/CMakeFiles/SDL2main.dir/src/main/windows/SDL_windows_main.c.obj
+[505/555] Linking CXX static library libmvr_game.a
+[506/555] Building CXX object CMakeFiles/MultiverseRevival.dir/app/main.cpp.obj
+[507/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/AppContext.cpp.obj
+[508/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/AppFrame.cpp.obj
+[509/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/AppInput.cpp.obj
+[510/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Boot.cpp.obj
+[511/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Display.cpp.obj
+[512/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/LaunchArgs.cpp.obj
+[513/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/ScreenFlags.cpp.obj
+[514/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Screens.cpp.obj
+[515/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Editor.cpp.obj
+[516/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Play.cpp.obj
+[517/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Pause.cpp.obj
+[518/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Confirm.cpp.obj
+[519/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Result.cpp.obj
+[520/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Intro.cpp.obj
+[521/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Title.cpp.obj
+[522/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/PadScript.cpp.obj
+[523/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Levels.cpp.obj
+[524/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Map.cpp.obj
+[525/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Worlds.cpp.obj
+[526/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Adventure.cpp.obj
+[527/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Summary.cpp.obj
+[528/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Planet.cpp.obj
+[529/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Challenge.cpp.obj
+[530/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/StagePack.cpp.obj
+[531/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Ask.cpp.obj
+[532/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Changelog.cpp.obj
+[533/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Name.cpp.obj
+[534/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/PickIcon.cpp.obj
+[535/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Avatar.cpp.obj
+[536/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Profile.cpp.obj
+[537/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Options.cpp.obj
+[538/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Controls.cpp.obj
+[539/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Server.cpp.obj
+[540/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/StageSelect.cpp.obj
+[541/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Update.cpp.obj
+[542/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Credits.cpp.obj
+[543/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Music.cpp.obj
+[544/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Social.cpp.obj
+[545/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Gallery.cpp.obj
+[546/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Shop.cpp.obj
+[547/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Screenshot.cpp.obj
+[548/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/BugReport.cpp.obj
+[549/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Help.cpp.obj
+[550/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/Mail.cpp.obj
+[551/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/MyLevels.cpp.obj
+[552/555] Building CXX object CMakeFiles/MultiverseRevival.dir/game/screens/StageClear.cpp.obj
+[553/555] Building RC object CMakeFiles/MultiverseRevival.dir/app/windows_version.rc.obj
+[554/555] Linking C static library _deps\sdl2-build\libSDL2main.a
+[555/555] Linking CXX executable MultiverseRevival.exe
