@@ -72,6 +72,14 @@ def background(theme='SMB3', scale=9, blur=7, horizon=0.86):
     bg = bg.filter(ImageFilter.GaussianBlur(blur))
     bg = ImageEnhance.Contrast(bg).enhance(1.25)
     bg = ImageEnhance.Color(bg).enhance(1.3)
+    if STICKER:                                   # Anthony: "washed out and ugly" -> plain bright Mario-blue sky, no sunset tint
+        blue = Image.new('RGBA', (W, H))
+        bd = ImageDraw.Draw(blue)
+        for y in range(H):
+            u = y / H
+            bd.line([(0, y), (W, y)], fill=(60 + int(50 * u), 120 + int(60 * u), 255, int(170 * (1 - u) ** 0.7)))
+        bg = Image.alpha_composite(bg, blue)
+        return ImageEnhance.Color(bg).enhance(1.2)
     # sunset grade: warm from the top right, cool/dark low left
     grade = Image.new('RGBA', (W, H))
     gd = ImageDraw.Draw(grade)
@@ -196,7 +204,8 @@ def option_b():
     """Close-up: Weird Mario's face fills the right side, eyes wide; the Goomba springs past the camera on the left with
     the transformation trail (Mario -> tiny -> giant -> Wario) arcing between them."""
     img = background(blur=9)
-    img.alpha_composite(rays(980, 330, color=(200, 160, 255), spin=0.25, alpha=60))
+    if not STICKER:                               # the purple rays washed the final one out (Anthony)
+        img.alpha_composite(rays(980, 330, color=(200, 160, 255), spin=0.25, alpha=60))
     # huge face close-up (cropped by the frame: chin + body below the edge)
     fh = 940
     face = sprite('MarioWeird', 'SMB3', 'Idle', fh, flip=True)
@@ -221,7 +230,7 @@ def option_b():
         s.putalpha(s.getchannel('A').point(lambda v: int(v * 0.9)))
         place(img, s.filter(ImageFilter.GaussianBlur(1.5)), x, y)
     d = ImageDraw.Draw(img)
-    for (_, _, _, x0, y0), (_, _, _, x1, y1) in zip(trail, trail[1:]):
+    for (_, _, _, x0, y0), (_, _, _, x1, y1) in ([] if STICKER else zip(trail, trail[1:])):   # no dots (Anthony)
         for k in range(1, 6):
             u = k / 6
             x = x0 + (x1 - x0) * u; y = y0 + (y1 - y0) * u - 50 * 4 * u * (1 - u)
@@ -233,7 +242,7 @@ def option_b():
     speed_lines(img, gx, gy + 30, spread=(math.pi * 0.4, math.pi * 0.9), seed=5)
     motion_ghosts(img, gl, gx, gy, -10, 34)
     place(img, gl, gx, gy)
-    vignette(img, 210)
+    vignette(img, 110 if STICKER else 210)
     title(img, 'EVERY JUMP = WEIRDER', 80, 14, x=24)
     return img
 
