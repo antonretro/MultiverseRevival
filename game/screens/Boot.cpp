@@ -3,6 +3,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <string>
@@ -87,6 +88,40 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
         SDL_RenderReadPixels(r, &area, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
         window.endWorld();
     };
+    // Proof shots (dev, Beta 5.1): MVR_SHOT_LEVEL=<level file> plays that level as MVR_SHOT_CHAR (default the config's) for
+    // MVR_SHOT_TICKS ticks (holding Right for the first MVR_SHOT_RIGHT of them) and saves <snapshot dir>/shot_<tick>.bmp at
+    // each tick listed in MVR_SHOT_AT (comma list; default the last tick). The real play loop and renderer, no window needed.
+    if (const char* lv = std::getenv("MVR_SHOT_LEVEL")) {
+        const size_t idx = viewer.addLevelFile(lv);
+        if (const char* ch = std::getenv("MVR_SHOT_CHAR")) viewer.setCharacter(ch);
+        viewer.openLevel(idx);
+        viewer.startPlaytest();
+        const int ticks = std::getenv("MVR_SHOT_TICKS") ? std::atoi(std::getenv("MVR_SHOT_TICKS")) : 60;
+        const int right = std::getenv("MVR_SHOT_RIGHT") ? std::atoi(std::getenv("MVR_SHOT_RIGHT")) : 0;
+        std::string at = std::getenv("MVR_SHOT_AT") ? std::getenv("MVR_SHOT_AT") : std::to_string(ticks);
+        at = "," + at + ",";
+        SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, mvr::Window::kVirtualWidth, mvr::Window::kVirtualHeight, 32, SDL_PIXELFORMAT_ARGB8888);
+        for (int t = 1; t <= ticks; ++t) {
+            PlayerInput in;
+            in.right = t <= right;
+            viewer.setTestInput(in);
+            viewer.tick();
+            if (at.find("," + std::to_string(t) + ",") != std::string::npos) {
+                renderWorld(s);
+                SDL_SaveBMP(s, (std::string(snap) + "/shot_" + std::to_string(t) + ".bmp").c_str());
+                index += "shot_" + std::to_string(t) + "  " + viewer.character() + "  " + viewer.status() + "\n";
+            }
+        }
+        SDL_FreeSurface(s);
+        if (SDL_RWops* f = SDL_RWFromFile((std::string(snap) + "/index.txt").c_str(), "wb")) {
+            SDL_RWwrite(f, index.data(), 1, index.size());
+            SDL_RWclose(f);
+        }
+        viewerPtr.reset();
+        IMG_Quit();
+        window.close();
+        return 0;
+    }
     for (size_t i = 0; i < viewer.levelCount(); ++i) {
         viewer.openLevel(i);
         SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, mvr::Window::kVirtualWidth, mvr::Window::kVirtualHeight, 32, SDL_PIXELFORMAT_ARGB8888);

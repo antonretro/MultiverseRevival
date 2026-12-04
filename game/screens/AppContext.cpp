@@ -544,9 +544,16 @@ void AppContext::showIntro() {
         std::vector<int> roster;  // Mario, Luigi, Blue Toad, Yellow Toad, and Peach only where the style has a real Peach sheet
         for (size_t i = 0; i < character::kNames.size(); ++i) {
             heads[i] = viewer.characterHead(character::kNames[i]);
-            if (viewer.characterAvailable(character::kNames[i]) && viewer.styleRules().characterAllowed(character::kNames[i])) roster.push_back(static_cast<int>(i));
+            if (viewer.characterAvailable(character::kNames[i]) && viewer.styleRules().characterAllowed(character::kNames[i]) &&
+                viewer.stageAllowsCharacter(character::kNames[i]))  // Beta 5.1: a level that forces a hero offers only that one
+                roster.push_back(static_cast<int>(i));
         }
+        if (roster.empty()) roster.push_back(0);  // nothing allowed: Mario (stageCharacter's fallback)
         intro.setRoster(roster);
+        // Only one hero can play here while another was chosen: say so on the card instead of a silent swap (Beta 5.1).
+        intro.setForcedNote(roster.size() == 1 && character::normalize(config.character) != viewer.character()
+                                ? "This level: " + character::displayName(viewer.character()) + " only"
+                                : std::string());
         intro.setHeads(heads, viewer.textures());
     }
     intro.setHd(StyleCatalog::isHdStyle(viewer.dataDirs(), viewer.styleName()));  // HD style: the character art is smooth (hd-ui-art)

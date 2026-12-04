@@ -66,9 +66,17 @@ public:
     // the original uses for the FrozenIce 6036 object; the exact enemy handling was not decoded) -> inferred.
     void freeze(int ticks) { frozenTicks_ = std::max(0, ticks); }
     bool frozen() const { return frozenTicks_ > 0; }
+    // Clock item (Beta 5.1): stops the enemy without turning it into an ice block (frozen() stays false).
+    void stopForClock(int ticks) { stoppedTicks_ = std::max(0, ticks); }
+    bool clockStopped() const { return stoppedTicks_ > 0; }
+    // Frozen in water: the ice block floats up (Demo 2.1 FrozenIce gravity FUN_004f4800 [C]): in water no gravity; above
+    // -0.5 px/tick it gains -0.02 +-0.01 each tick (rand*rand & 0x80000001 / 100 - 0.02); sinking faster than 1 it brakes
+    // by rand%50/100 - 0.5. Out of water it falls (gravity, cap 4) -- here only once water has moved it (vy != 0), so an
+    // ice block frozen in mid-air still stands still as before [I]. Stops at solid tiles. rnd = the caller's rand().
+    void floatFrozen(bool inWater, float gravity, const CollisionFn& c, uint32_t rnd);
     // The animation clock to draw with: while frozen, the tick it froze on (the sprite holds that frame until it thaws).
     uint64_t animTick(uint64_t tick) const {
-        if (!frozen()) { heldTickSet_ = false; return tick; }
+        if (!frozen() && stoppedTicks_ <= 0) { heldTickSet_ = false; return tick; }
         if (!heldTickSet_) { heldTick_ = tick; heldTickSet_ = true; }
         return heldTick_;
     }
@@ -151,6 +159,8 @@ private:
     bool onGround_ = false, active_ = false;
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
     int frozenTicks_ = 0;
+    int stoppedTicks_ = 0;  // Clock item stop (not ice): stands still, keeps its normal sprite and contact
+    bool floated_ = false;  // floatFrozen: water has moved this ice block since it froze
     mutable uint64_t heldTick_ = 0;
     mutable bool heldTickSet_ = false;
     bool wallBump_ = false;

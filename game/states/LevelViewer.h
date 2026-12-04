@@ -246,6 +246,8 @@ public:
     bool characterAvailable(const std::string& name) const;  // Peach only where the style has a real Peach sheet
     // Who this stage plays as: the choice, limited by the stage's "PlayableCharacters" and the style (F37).
     std::string stageCharacter() const;
+    std::vector<std::string> stageListedCharacters() const;  // the stage's "PlayableCharacters" names (empty = anyone)
+    bool stageAllowsCharacter(const std::string& who) const;
     const SpriteSheet& smallPlayerSheet() const { return mario_; }
     const SpriteSheet& bigPlayerSheet() const { return marioBig_; }  // tests: the big form's sheet (ToadBig, or the style's own ToadSmall)
     void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
@@ -1163,6 +1165,9 @@ private:
     int rainIntensity() const;                  // 0..10: the fullest area's counter (the editor shows them at full)
     int stormFlash_ = 0, stormSince_ = 31;
     uint32_t stormRng_ = 20241201u;
+    uint32_t floatRng_ = 20261203u;  // crate / ice block buoyancy jitter (the original calls rand(); ours is seeded, deterministic)
+    uint32_t floatRand() { floatRng_ = floatRng_ * 1103515245u + 12345u; return (floatRng_ >> 16) & 0x7fffu; }
+    bool objectInWater(float x, float y) const { return y >= waterSurfaceY_ || inBatch2Water(x, y) || waterTileAt(x, y); }
     // Last object batch (game/states/LevelViewerFinal.cpp): Vine item 2017, Sky Exit 1015, Frozen Ice 6036, Loop Resetter 6060.
     FinalObjectsState fin_;
     static bool isFinalObject(const std::string& group, int type);

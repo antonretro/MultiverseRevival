@@ -115,7 +115,7 @@ bool LevelViewer::stepShapeChange() {
 // and the enemies stop for a while; the length is ours (10 s).
 void LevelViewer::freezeEnemies(int ticks) {
     clockTicks_ = ticks;
-    for (Enemy& e : enemies_) e.freeze(ticks);
+    for (Enemy& e : enemies_) e.stopForClock(ticks);  // a stop, not the Ice Ball freeze (Beta 5.1)
 }
 
 // Flight with a full run meter (Demo 2.1 [C] unless marked):

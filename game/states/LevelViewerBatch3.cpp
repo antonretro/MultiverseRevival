@@ -1275,7 +1275,7 @@ void LevelViewer::updateBatch3() {
         for (StageGizmo& c : gz) {
             if (!c.active || c.type != 6065) continue;
             const float before = c.bottom();
-            c.tickCrate(stageGravity_, stageH, crateSolid);
+            c.tickCrate(stageGravity_, stageH, crateSolid, objectInWater(c.x + c.width() * 0.5f, c.y + c.height() * 0.5f), floatRand());
             // A crate lands on another crate it falls onto (stacked crates) [I: crates are solid to each other].
             for (const StageGizmo& d : gz) {
                 if (&d == &c || !d.active || d.type != 6065) continue;
@@ -1292,13 +1292,18 @@ void LevelViewer::updateBatch3() {
             const SolidHit h = resolveAgainstRect(cx0 - player_.halfWidth(), cy0 - ph, cx0 + player_.halfWidth(), cy0, player_.vy(), g.left(), g.top(), g.right(), g.bottom());
             if (!h.hit) continue;
             if (h.landOn) { player_.standOn(h.landY); continue; }
+            if (h.headHit) { player_.bumpHead(h.headY); continue; }
             float dx = h.dx;
+            float moved = 0;
             if (g.type == 6065) {  // pushed at most 1 px a tick [guess]; what it cannot move blocks Mario
                 const float want = std::clamp(-dx, -1.0f, 1.0f);
-                const float moved = g.pushX(want, crateSolid);
+                moved = g.pushX(want, crateSolid);
                 dx += moved;
             }
             player_.shift(dx, 0);
+            // Blocked from the side: his speed becomes what really moved (the crate's push, or 0), so the run
+            // animation and the P-meter follow the real movement instead of spinning at full speed (Beta 5.1). [guess]
+            if (dx != 0 && (player_.vx() > 0) == (dx < 0)) player_.slide(moved);
         }
         // Camera Boundary: clamp the camera while Mario is inside (applied again after the camera follows, see followCamera).
     }

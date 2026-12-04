@@ -1542,6 +1542,11 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         }
     }
     arrowL_ = arrowR_ = HitBox{};
+    if (roster_.size() == 1 && !forcedNote_.empty()) {  // the level forces this hero (Beta 5.1): say so under the row
+        const kit::Opacity op(inHero);
+        kit::text(r, forcedNote_, static_cast<float>(W / 2), static_cast<float>(midY + heroPxH / 2 + 8), 8.0f, 0xFFFFE070,
+                  kit::Align::Center, kit::Weight::Regular);
+    }
     if (roster_.size() > 1) {  // more than one hero allowed in this level: arrows at the ends of the row, the key / pad words under them
         const kit::Opacity op(inHero);
         const bool pad = PadPrompts::active;
