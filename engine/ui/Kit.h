@@ -168,6 +168,12 @@ struct TitleFit {
     float size = 0;  // the size to draw every line at
 };
 TitleFit fitTitle(std::string_view text, float maxW, float size, Weight w = Weight::Bold, int maxLines = 2, float minScale = 0.6f);
+// A short label that must stay readable in full (ability card names, Anthony row 39: "cut off with ..."): wraps at whole words into
+// at most maxLines lines at `size` first, shrinking toward size * minScale only when the words still do not fit; fitTitle is the last
+// resort. Draw it with textLines.
+TitleFit fitLabel(std::string_view text, float maxW, float size, Weight w = Weight::Bold, int maxLines = 2, float minScale = 0.7f);
+// The lines of a TitleFit, each centred on cx, the block vertically centred in [y, y + h].
+void textLines(SDL_Renderer* r, const TitleFit& tf, float cx, float y, float h, Argb c, Weight w = Weight::Bold);
 
 // ---------------------------------------------------------------- headers (Anthony, 2026-12-01: "a Mario looking font")
 // The ONE header treatment, two flavours:

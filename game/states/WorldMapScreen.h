@@ -42,6 +42,8 @@ public:
     bool loadArt(SDL_Renderer* r, const std::vector<std::string>& oursDirs);
     // The walking Mario on the map: the game's own small-player sheet (frame 0 stands, 1-3 walk).
     void loadMario(const std::string& spriteDir, const std::string& sheet = "MarioSmall");
+    // The improved ability-card sheet (abilities::loadImprovedSheet): the Shop shows each card's picture (Anthony row 39).
+    void setCards(SpriteSheet s) { cards_ = std::move(s); if (cardsTex_) { SDL_DestroyTexture(cardsTex_); cardsTex_ = nullptr; } }
     // The sea around the map on screens wider / taller than 416 x 240: the water tile over (0, 0, w, h) in UI units,
     // lined up with the map (menu area at (ox, oy)).
     void drawSea(SDL_Renderer* r, int w, int h, int ox, int oy) const;
@@ -102,6 +104,8 @@ private:
     mutable SDL_Texture* seaTex_ = nullptr;  // the 8 x 8 sea tile
     mutable std::string terrainKey_;
     SpriteSheet mario_;
+    SpriteSheet cards_;                        // the ability-card sheet (setCards); empty = the Shop's star icon
+    mutable SDL_Texture* cardsTex_ = nullptr;  // its texture, loaded on first draw
     std::map<std::string, SDL_Rect> pieces_;
     // Walking.
     bool walking_ = false;

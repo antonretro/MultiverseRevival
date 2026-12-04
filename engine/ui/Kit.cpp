@@ -818,6 +818,43 @@ TitleFit fitTitle(std::string_view text, float maxW, float size, Weight w, int m
     return out;
 }
 
+TitleFit fitLabel(std::string_view text, float maxW, float size, Weight w, int maxLines, float minScale) {
+    maxLines = std::max(1, maxLines);
+    const std::string t(lang::trv(text));
+    const bool smooth = !pixelText();
+    const float lo = smooth ? size * std::clamp(minScale, 0.3f, 1.0f) : size;
+    for (float s = size; s >= lo - 0.001f; s -= std::max(0.05f * size, 0.01f)) {
+        // Whole words only, greedy, at most maxLines: the first size where every word fits wins.
+        std::vector<std::string> lines;
+        std::string cur;
+        bool ok = true;
+        for (const text::Token& tok : text::tokens(t)) {
+            if (textW(tok.text, s, w) > maxW) { ok = false; break; }
+            const std::string next = cur.empty() ? tok.text : cur + (tok.spaceBefore ? " " : "") + tok.text;
+            if (!cur.empty() && textW(next, s, w) > maxW) { lines.push_back(cur); cur = tok.text; }
+            else cur = next;
+        }
+        if (!cur.empty()) lines.push_back(cur);
+        if (ok && static_cast<int>(lines.size()) <= maxLines) {
+            TitleFit out;
+            out.size = s;
+            out.lines = lines.empty() ? std::vector<std::string>{std::string()} : lines;
+            return out;
+        }
+        if (!smooth) break;
+    }
+    return fitTitle(text, maxW, size, w, maxLines, minScale);
+}
+
+void textLines(SDL_Renderer* r, const TitleFit& tf, float cx, float y, float h, Argb c, Weight w) {
+    const float lh = lineH(tf.size);
+    float ly = y + (h - lh * static_cast<float>(tf.lines.size())) / 2.0f;
+    for (const std::string& l : tf.lines) {
+        text(r, l, cx, ly, tf.size, c, Align::Center, w);
+        ly += lh;
+    }
+}
+
 
 // ================================================================ shapes
 
