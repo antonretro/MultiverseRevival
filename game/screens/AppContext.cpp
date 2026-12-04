@@ -213,6 +213,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
+    mvr::kit::setFontSearchDirs(args.dataDirs);  // Mario / Mario Maker header fonts (Beta 5.1 row 46)
     {   // UI language (engine/ui/Lang.h): <ours>/lang/<code>.json
         const std::string ours = mvr::costume::oursDir();
         mvr::lang::setDirectory((fs::path(ours.empty() ? std::string("data/ours") : ours) / "lang").string());
@@ -429,6 +430,7 @@ void AppContext::applyWindow() {
     viewer.setShowRealtimeTimer(config.showRealtimeTimer);  // Options > Show realtime timer
     viewer.setShakeStrength(config.screenShakeStrength);     // Options > Screen shake
     viewer.setPerGameHud(config.perGameHud);               // Options > Display > HUD style
+    mvr::kit::setHeaderFont(config.headerFont);            // Options > Video > Header font (Beta 5.1 row 46)
     viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
     const char* shotCharacter = std::getenv("MVR_SHOT_CHARACTER");  // hitbox proof shots (see --play)
     viewer.setCharacter(shotCharacter ? shotCharacter : config.character);  // Options > Character (Mario / Luigi / Toad / Peach)
@@ -552,7 +554,7 @@ void AppContext::showIntro() {
         intro.setRoster(roster);
         // Only one hero can play here while another was chosen: say so on the card instead of a silent swap (Beta 5.1).
         intro.setForcedNote(roster.size() == 1 && character::normalize(config.character) != viewer.character()
-                                ? "This level: " + character::displayName(viewer.character()) + " only"
+                                ? std::string("This level: ") + character::displayName(viewer.character()) + " only"
                                 : std::string());
         intro.setHeads(heads, viewer.textures());
     }

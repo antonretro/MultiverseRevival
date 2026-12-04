@@ -497,6 +497,21 @@ void LevelViewer::spawnBatch3() {
                     if (auto f = o.find("ProportionalPitch"); f != o.end() && f->is_boolean()) to.proportional = f->get<bool>();
                     if (auto f = o.find("WordWrap"); f != o.end() && f->is_boolean()) to.wordWrap = f->get<bool>();
                     b3_.npcs.back().setTextOptions(to);
+                    if (type == 6052) {
+                        const std::string list = str(o, "PixelArtID", "");
+                        std::vector<std::string> ids;
+                        size_t pos = 0;
+                        while (pos < list.size()) {
+                            const size_t c = list.find(',', pos);
+                            std::string part = list.substr(pos, c == std::string::npos ? std::string::npos : c - pos);
+                            while (!part.empty() && part.front() == ' ') part.erase(part.begin());
+                            while (!part.empty() && part.back() == ' ') part.pop_back();
+                            if (!part.empty()) ids.push_back(std::move(part));
+                            if (c == std::string::npos) break;
+                            pos = c + 1;
+                        }
+                        b3_.npcs.back().setPixelArtIds(std::move(ids));
+                    }
                     break;
                 }
                 case 6038:
@@ -1872,8 +1887,11 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const SpriteSheet* s = nullptr;
         SDL_Texture* t = nullptr;
         const int fi = std::clamp(npc.npcType(), 0, 10) * 5 + static_cast<int>((tick_ / 16) & 1);
-        if (sheetWithFrame("NPC", fi, s, t)) drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, npc.facesPlayer() && player_.x() < npc.x());  // signs never flip
-        else if (sheetWithFrame("MapObject", 3, s, t)) drawFrame(s, t, 3, npc.x(), npc.y(), cx, cy);
+        const bool drawnArt = npc.isPixelArt() && drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_)), npc.x(), npc.y(), cx, cy, false);
+        if (!drawnArt) {
+            if (sheetWithFrame("NPC", fi, s, t)) drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, npc.facesPlayer() && player_.x() < npc.x());  // signs never flip
+            else if (sheetWithFrame("MapObject", 3, s, t)) drawFrame(s, t, 3, npc.x(), npc.y(), cx, cy);
+        }
         if (npc.isTalking() && !npc.message().empty()) {
             if (!speechFontTried_) {
                 speechFontTried_ = true;

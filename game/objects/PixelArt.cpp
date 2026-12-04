@@ -1,4 +1,5 @@
 #include "game/objects/PixelArt.h"
+#include <algorithm>
 #include <cmath>
 #include "engine/assets/Codec.h"
 
@@ -20,6 +21,13 @@ std::vector<PixelArtImage> loadPixelArtImages(const nlohmann::json& textures) {
             continue;
         }
         if (img.rgba.size() < static_cast<size_t>(img.width) * img.height * 4) continue;
+        // SFMB stores ZippedBase64 textures bottom-up (OpenGL / DIB row order); flip to top-down for SDL (Beta 5.1, row 48).
+        const size_t rowBytes = static_cast<size_t>(img.width) * 4;
+        for (int y = 0; y < img.height / 2; ++y) {
+            uint8_t* a = img.rgba.data() + static_cast<size_t>(y) * rowBytes;
+            uint8_t* b = img.rgba.data() + static_cast<size_t>(img.height - 1 - y) * rowBytes;
+            std::swap_ranges(a, a + rowBytes, b);
+        }
         out.push_back(std::move(img));
     }
     return out;

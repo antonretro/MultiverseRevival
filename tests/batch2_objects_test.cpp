@@ -268,7 +268,7 @@ static void pixelArt() {
     tex.push_back({{"ID", "Short"}, {"Width", 8}, {"Height", 8}, {"DataType", "ZippedBase64"},
                    {"Data", codec::base64Encode(codec::zlibDeflate(std::vector<uint8_t>(px, px + 16)))}});
     const auto imgs = loadPixelArtImages(tex);
-    CHECK(imgs.size() == 1 && imgs[0].id == "Dot" && imgs[0].rgba.size() == 16 && imgs[0].rgba[0] == 255 && imgs[0].rgba[5] == 2, "RGBA rows decoded; broken and short pictures skipped");
+    CHECK(imgs.size() == 1 && imgs[0].id == "Dot" && imgs[0].rgba.size() == 16 && imgs[0].rgba[0] == 4 && imgs[0].rgba[8] == 255 && imgs[0].rgba[13] == 2, "RGBA rows decoded bottom-up -> top-down; broken and short pictures skipped");
     PixelArt a(0, 0, "Dot", true, 50, 1, false, false, 0, 4);
     CHECK(a.drawScale() == 2, "A stored Scale of 1 draws at 2");
     CHECK(PixelArt(0, 0, "x", true, 100, 40, false, false, 0, 4).drawScale() == 16, "Scale is clamped to 16");
@@ -520,14 +520,14 @@ static void inGame(const std::vector<std::string>& dirs) {
         SDL_SetRenderTarget(r, target);
         v.render(1.0);
         Uint32 pixel[2] = {0, 0};
-        SDL_Rect inside{20, 20, 1, 1}, outside{120, 20, 1, 1};
+        SDL_Rect inside{16, 12, 1, 1}, outside{120, 20, 1, 1};
         SDL_RenderReadPixels(r, &inside, SDL_PIXELFORMAT_ARGB8888, &pixel[0], 4);
         SDL_RenderReadPixels(r, &outside, SDL_PIXELFORMAT_ARGB8888, &pixel[1], 4);
         SDL_SetRenderTarget(r, nullptr);
         SDL_DestroyTexture(target);
         std::printf("info: tex %p seq %d\n", static_cast<void*>(v.batch2().artTextures.empty() ? nullptr : v.batch2().artTextures[0]), static_cast<int>(v.batch2().seq));
         std::printf("info: pixels %06x %06x\n", pixel[0] & 0xFFFFFF, pixel[1] & 0xFFFFFF);
-        CHECK((pixel[0] & 0xFFFFFF) == 0xFF00FF, "Pixel Art: drawn at its place, 4 x the picture (magenta at 20, 20)");
+        CHECK((pixel[0] & 0xFFFFFF) == 0xFF00FF, "Pixel Art: drawn bottom-center at its place, 4 x the picture (magenta at 16, 12)");
         CHECK((pixel[1] & 0xFFFFFF) != 0xFF00FF, "...and nowhere else");
     }
     SDL_DestroyRenderer(r);

@@ -543,14 +543,15 @@ void LevelViewer::drawPixelArt(int cx, int cy, DrawPass pass) {
         if (passFor(a.layer(), a.front() ? DrawPass::Front : DrawPass::Back) != pass || !a.visible()) continue;
         if (a.angle() == 0.0f) {  // rotated pictures can reach further; they skip this quick test
             const float sc = static_cast<float>(a.drawScale());
-            if (a.x() > right || a.y() > bottom || a.x() + maxW * sc < cx - 2 || a.y() + maxH * sc < cy - 2) continue;
+            if (a.x() - maxW * sc * 0.5f > right || a.y() - maxH * sc > bottom || a.x() + maxW * sc * 0.5f < cx - 2 || a.y() < cy - 2) continue;
         }
         const auto found = byId.find(a.id());
         if (found == byId.end()) continue;  // no such picture (the editor would show a placeholder)
         const size_t idx = found->second;
         const PixelArtImage& im = b.images[idx];
         const int s = a.drawScale();
-        const WorldDst dst = worldDst(a.x(), a.y(), im.width * s, im.height * s, cx, cy);
+        const float w = static_cast<float>(im.width * s), h = static_cast<float>(im.height * s);
+        const WorldDst dst = worldDst(a.x() - w * 0.5f, a.y() - h, w, h, cx, cy);  // bottom-center origin (SFMB, Beta 5.1 row 48)
         if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
         SDL_Texture* tex = artTexture(renderer_, b, idx);  // after the screen test: off-screen pictures are not made yet
         if (!tex) continue;
@@ -581,9 +582,11 @@ void LevelViewer::drawGizmoArt(int cx, int cy, DrawPass pass) {
         SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(std::clamp(g.opacity, 0, 100) * 255 / 100));
         SDL_Rect src{0, 0, im.width, im.height};
         const int flip = (g.flipH ? SDL_FLIP_HORIZONTAL : 0) | (g.flipV ? SDL_FLIP_VERTICAL : 0);
+        const float ox = g.type == 6044 ? g.x - tileW * 0.5f : g.x;  // 6044 Animated Pixel Art: bottom-center origin (Beta 5.1 row 48)
+        const float oy = g.type == 6044 ? g.y - tileH : g.y;
         for (int ry = 0; ry < rows; ++ry) {
             for (int rx = 0; rx < cols; ++rx) {
-                const WorldDst dst = worldDst(g.x + rx * tileW, g.y + ry * tileH, tileW, tileH, cx, cy);
+                const WorldDst dst = worldDst(ox + rx * tileW, oy + ry * tileH, tileW, tileH, cx, cy);
                 if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
                 drawTextureEx(renderer_, tex, &src, dst, 0, flip);
             }
@@ -605,8 +608,9 @@ bool LevelViewer::drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy) {
     SDL_Texture* tex = artTexture(renderer_, b, idx);
     if (!tex) return false;
     const PixelArtImage& im = b.images[idx];
-    const float w = ce.halfWidth() * 2.0f, h = ce.height() * ce.squashScale();
-    const WorldDst dst = worldDst(ce.x() - ce.halfWidth(), ce.y() - h, w, h, cx, cy);
+    // Draw at the custom sprite's own pixel size anchored at bottom-center (feet at X/Y), independent of HitBoxWidth/Height (Beta 5.1 row 48).
+    const float w = static_cast<float>(im.width), h = static_cast<float>(im.height) * ce.squashScale();
+    const WorldDst dst = worldDst(ce.x() - w * 0.5f, ce.y() - h, w, h, cx, cy);
     if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) return true;
     SDL_Rect src{0, 0, im.width, im.height};
     if (ce.frozen()) SDL_SetTextureColorMod(tex, 150, 200, 255);
@@ -616,6 +620,24 @@ bool LevelViewer::drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy) {
                   (ce.flipX() != ce.artFlipH() ? SDL_FLIP_HORIZONTAL : 0) | (ce.flipY() != ce.artFlipV() ? SDL_FLIP_VERTICAL : 0));
     if (ce.frozen()) SDL_SetTextureColorMod(tex, 255, 255, 255);
     if (ce.flashing()) SDL_SetTextureAlphaMod(tex, 255);
+    return true;
+}
+
+bool LevelViewer::drawPixelArtById(const std::string& id, float x, float y, int cx, int cy, bool flipH) {
+    if (id.empty()) return false;
+    Batch2State& b = b2_;
+    size_t idx = b.images.size();
+    for (size_t i = 0; i < b.images.size(); ++i)
+        if (b.images[i].id == id) { idx = i; break; }
+    if (idx == b.images.size()) return false;
+    SDL_Texture* tex = artTexture(renderer_, b, idx);
+    if (!tex) return false;
+    const PixelArtImage& im = b.images[idx];
+    const float w = static_cast<float>(im.width), h = static_cast<float>(im.height);
+    const WorldDst dst = worldDst(x - w * 0.5f, y - h, w, h, cx, cy);
+    if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) return true;
+    SDL_Rect src{0, 0, im.width, im.height};
+    drawTextureEx(renderer_, tex, &src, dst, 0.0, flipH ? SDL_FLIP_HORIZONTAL : 0);
     return true;
 }
 

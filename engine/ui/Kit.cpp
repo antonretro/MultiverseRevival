@@ -19,9 +19,13 @@ namespace {
 constexpr float kPi = 3.14159265f;
 
 struct Fonts {
-    std::unique_ptr<TrueTypeFont> regular, bold, heavy, display;  // display: menu headers (Segoe UI Black)
+    std::unique_ptr<TrueTypeFont> regular, bold, heavy, display;  // display: menu headers (Segoe UI Black / Mario / Mario Maker)
     std::unique_ptr<IconFont> iconOutline, iconFill, iconBold;  // Phosphor regular / fill / bold
     std::vector<std::string> iconDirs;
+    std::vector<std::string> fontSearchDirs;
+    SDL_Renderer* renderer = nullptr;
+    int headerFontStyle = 0;  // 0 Default, 1 Mario, 2 Mario Maker, 3 Pixel
+    bool customDisplay = false;
     bool iconsTried = false;
 };
 
@@ -255,6 +259,14 @@ const TrueTypeFont* face(Weight w) {
 bool pixelText() {
     State& g = st();
     return g.forcePixel || g.canvas.pixel || !face(Weight::Regular);
+}
+bool pixelText(Weight w) {
+    State& g = st();
+    if (w == Weight::Display) {
+        if (g.fonts.headerFontStyle == 3) return true;  // Pixel choice
+        if (g.fonts.customDisplay) return false;        // Mario / Mario Maker font
+    }
+    return pixelText();
 }
 float ttfSize(const TrueTypeFont* f, float em) { return em * f->emToHeight(); }
 
@@ -515,19 +527,60 @@ void setOpacity(float a) { st().alpha = std::clamp(a, 0.0f, 1.0f); }
 
 // ================================================================ text
 
+static void loadDisplayFace(SDL_Renderer* r) {
+    State& g = st();
+    if (!r) return;
+    std::string dir;
+    if (const char* win = std::getenv("WINDIR")) dir = std::string(win) + "/Fonts/";
+    const std::string own = vfs::baseDir() + "Resources/Font/";
+    const int style = g.fonts.headerFontStyle;
+    g.fonts.customDisplay = false;
+    if (style == 1 || style == 2) {
+        const char* file = style == 1 ? "MARIO_Font_v3_Solid.otf" : "MARIOMAKER.otf";
+        std::vector<std::string> paths;
+        paths.push_back(vfs::userDir() + "Fonts/" + file);
+        paths.push_back(vfs::userDir() + "Fonts/Header.otf");
+        for (const std::string& d : g.fonts.fontSearchDirs) {
+            paths.push_back(d + "/Resources/Font/" + file);
+            paths.push_back(d + "/Fonts/" + file);
+        }
+        paths.push_back(own + file);
+        g.fonts.display = TrueTypeFont::load(r, paths, 56);
+        g.fonts.customDisplay = static_cast<bool>(g.fonts.display);
+    }
+    if (!g.fonts.customDisplay) {
+        g.fonts.display = TrueTypeFont::load(r, {dir + "seguibl.ttf", own + "ui-black.ttf", dir + "segoeuib.ttf", own + "ui-bold.ttf", own + "ui.ttf"}, 56);
+    }
+}
+
+void setFontSearchDirs(std::vector<std::string> dirs) {
+    st().fonts.fontSearchDirs = std::move(dirs);
+    if (st().fontsTried && st().fonts.renderer) loadDisplayFace(st().fonts.renderer);
+}
+
+void setHeaderFont(int style) {
+    State& g = st();
+    const int clamped = std::clamp(style, 0, 3);
+    if (g.fonts.headerFontStyle == clamped && g.fontsTried) return;
+    g.fonts.headerFontStyle = clamped;
+    if (g.fontsTried && g.fonts.renderer) loadDisplayFace(g.fonts.renderer);
+}
+
+int headerFont() { return st().fonts.headerFontStyle; }
+
 void loadFonts(SDL_Renderer* r) {
     State& g = st();
     if (g.fontsTried) return;
     g.fontsTried = true;
+    g.fonts.renderer = r;
     std::string dir;
     if (const char* win = std::getenv("WINDIR")) dir = std::string(win) + "/Fonts/";
     const std::string own = vfs::baseDir() + "Resources/Font/";
     g.fonts.regular = TrueTypeFont::load(r, {dir + "segoeui.ttf", own + "ui.ttf", dir + "arial.ttf"}, 56);
     g.fonts.bold = TrueTypeFont::load(r, {dir + "seguisb.ttf", own + "ui-semibold.ttf", dir + "segoeuib.ttf", own + "ui.ttf"}, 56);
     g.fonts.heavy = TrueTypeFont::load(r, {dir + "segoeuib.ttf", own + "ui-bold.ttf", dir + "seguisb.ttf", own + "ui.ttf"}, 56);
-    // Menu headers (Anthony, 2026-12-01: "find a better font for headers, or make it bold"): Segoe UI Black, else the
-    // bold faces (Android / 3DS: the bundled bold).
-    g.fonts.display = TrueTypeFont::load(r, {dir + "seguibl.ttf", own + "ui-black.ttf", dir + "segoeuib.ttf", own + "ui-bold.ttf", own + "ui.ttf"}, 56);
+    // Menu headers (Anthony, 2026-12-01 & 2026-12-03 row 46): Default / Mario / Mario Maker / Pixel.
+    loadDisplayFace(r);
     if (g.fonts.bold) g.fonts.bold->setBold(true);
     if (g.fonts.heavy) g.fonts.heavy->setBold(true);
     setTextLanguage(lang::current());
@@ -540,6 +593,8 @@ void shutdown() {
     f.bold.reset();
     f.heavy.reset();
     f.display.reset();
+    f.customDisplay = false;
+    f.renderer = nullptr;
     f.iconOutline.reset();
     f.iconFill.reset();
     f.iconBold.reset();
@@ -582,7 +637,7 @@ float glyphW(float g) { return g * 0.95f; }  // a button shape's advance, in u a
 
 float textW(std::string_view s, float size, Weight w) {
     s = lang::trv(s);  // UI language (engine/ui/Lang.h)
-    if (pixelText()) {
+    if (pixelText(w)) {
         // The pixel font is ASCII only: UTF-8 text (a translation) is folded for it (lang::pixelSafe).
         const std::string p = lang::pixelSafe(s);
         return st().skin ? static_cast<float>(st().skin->font().textWidth(p)) : p.size() * 6.0f;
@@ -605,7 +660,7 @@ void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Arg
     if (s.empty() || ch(c, 24) == 0) return;
     const float tw = textW(s, size, w);
     const float left = a == Align::Left ? x : a == Align::Center ? x - tw / 2 : x - tw;
-    if (pixelText()) {
+    if (pixelText(w)) {
         if (!st().skin) return;
         const float top = y + (lineH(size) - BitmapFont::kCell) / 2;
         st().skin->text(r, lang::pixelSafe(s), static_cast<int>(std::lround(left)), static_cast<int>(std::lround(top)), c, Align::Left,
@@ -648,7 +703,8 @@ void text(SDL_Renderer* r, std::string_view s, float x, float y, float size, Arg
 }
 
 void textMid(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Argb c, Align a, Weight w) {
-    text(r, s, x, y + (h - lineH(size)) / 2, size, c, a, w);
+    const float line = pixelText(w) ? lineH(size) : size * 1.35f;
+    text(r, s, x, y + (h - line) / 2, size, c, a, w);
 }
 
 // ---------------------------------------------------------------- headers

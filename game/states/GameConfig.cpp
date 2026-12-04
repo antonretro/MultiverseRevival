@@ -131,6 +131,8 @@ std::string GameConfig::toJson() const {
     j["UiAccent"] = uiAccent;
     j["UiTheme"] = uiTheme;
     j["MenuLook"] = classicMenus ? "Classic" : "Modern";
+    static constexpr const char* kFontNames[] = {"Default", "Mario", "MarioMaker", "Pixel"};
+    j["HeaderFont"] = kFontNames[std::clamp(headerFont, 0, 3)];
     j["Dialogue"] = pressToTalk ? "PressToTalk" : "Automatic";
     j["Profile"] = profile::toJson(profile::current());  // R6 (ours): name, flag, avatar
     j["Stats"] = stats::toJson(stats::current());  // D3 (ours): the profile screen's counters
@@ -209,6 +211,10 @@ bool GameConfig::fromJson(std::string_view text) {
     num("UiAccent", uiAccent, 0, 5);
     num("UiTheme", uiTheme, 0, 9);
     if (auto it = j.find("MenuLook"); it != j.end() && it->is_string()) classicMenus = it->get<std::string>() == "Classic";
+    if (auto it = j.find("HeaderFont"); it != j.end() && it->is_string()) {
+        const std::string s = it->get<std::string>();
+        headerFont = s == "Mario" ? 1 : s == "MarioMaker" ? 2 : s == "Pixel" ? 3 : 0;
+    }
     if (auto it = j.find("Dialogue"); it != j.end() && it->is_string()) pressToTalk = it->get<std::string>() != "Automatic";
     if (auto it = j.find("Character"); it != j.end() && it->is_string() && character::isName(it->get<std::string>()))
         character = it->get<std::string>();

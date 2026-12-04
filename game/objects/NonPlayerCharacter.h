@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace mvr {
 
@@ -29,6 +30,12 @@ public:
     const std::string& message() const { return message_; }
     int itemAfterEvent() const { return itemAfter_; }
     bool isPixelArt() const { return pixelArt_; }
+    void setPixelArtIds(std::vector<std::string> ids) { pixelArtIds_ = std::move(ids); }
+    const std::string& pixelArtId(int tick) const {
+        static const std::string kEmpty;
+        if (pixelArtIds_.empty()) return kEmpty;
+        return pixelArtIds_[static_cast<size_t>((tick / 12) % static_cast<int>(pixelArtIds_.size()))];
+    }
 
     // TextRendering (the editor's property group, devlog screenshot npc_textfont-*.png [doc]): TextFont 1 Small / 2 Tiny /
     // 3 ThemeFont, ProportionalPitch, WordWrap. Key names and values from the devlog [doc]; how each draws is ours [I]:
@@ -111,6 +118,7 @@ private:
     std::string message_;
     int itemAfter_ = 0;
     bool pixelArt_ = false;
+    std::vector<std::string> pixelArtIds_;
     TextOptions text_;
 
     bool talking_ = false;

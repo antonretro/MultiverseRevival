@@ -60,6 +60,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kHudStyle, O::kTabVideo, "LOOK"},
         {O::kAccent, O::kTabVideo, "LOOK"},
         {O::kMenuLook, O::kTabVideo, "LOOK"},
+    {O::kHeaderFont, O::kTabVideo, "LOOK"},
         {O::kUiTheme, O::kTabVideo, "LOOK"},
         {O::kBGM, O::kTabAudio, "VOLUME"},
         {O::kSE, O::kTabAudio, "VOLUME"},
@@ -148,6 +149,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kLanguage] = "Language";
     labels_[kAccent] = "Accent colour";
     labels_[kMenuLook] = "Menu look";
+    labels_[kHeaderFont] = "Header font";
     labels_[kUiTheme] = "UI theme";
     labels_[kProfile] = "Profile";
     labels_[kOnline] = "Server";
@@ -159,7 +161,7 @@ OptionsScreen::OptionsScreen() {
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
     case kBGM: case kSE: case kUiSize: return Kind::Slider;
-    case kZoom: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kUiTheme: case kLanguage: case kShake: case kDialogue: return Kind::Choice;
+    case kZoom: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kHeaderFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
     default: return Kind::Switch;
@@ -223,6 +225,10 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kNeoarcPictures: return c.neoarcPictures ? "On" : "Off";
     case kTextOutline: return c.textOutline == 1 ? "On" : c.textOutline == 2 ? "Off" : "Auto";
     case kMenuLook: return c.classicMenus ? "Classic" : "Modern";
+    case kHeaderFont: {
+        static constexpr const char* kNames[] = {"Default", "Mario", "Mario Maker", "Pixel"};
+        return kNames[std::clamp(c.headerFont, 0, 3)];
+    }
     case kDialogue: return c.pressToTalk ? "Press to talk" : "Automatic (original)";
     case kUiTheme: return edlook::at(c.uiTheme).name;
     case kLanguage:
@@ -254,6 +260,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kTextOutline: return {"Auto", "On", "Off"};
     case kShake: return {"Off", "Weak", "Normal", "Strong", "Double"};  // ScreenShakeStrength 0, 25, 50, 75, 100
     case kMenuLook: return {"Modern", "Classic"};
+    case kHeaderFont: return {"Default", "Mario", "Mario Maker", "Pixel"};
     case kDialogue: return {"Press to talk", "Automatic (original)"};
     case kUiTheme: {
         std::vector<std::string> v;
@@ -288,6 +295,7 @@ int OptionsScreen::choiceIndex(int item) const {
     case kTextOutline: return config.textOutline;
     case kShake: return std::clamp((config.screenShakeStrength + 12) / 25, 0, 4);
     case kMenuLook: return config.classicMenus ? 1 : 0;
+    case kHeaderFont: return std::clamp(config.headerFont, 0, 3);
     case kDialogue: return config.pressToTalk ? 0 : 1;
     case kUiTheme: return config.uiTheme;
     case kCharacter:
@@ -341,6 +349,7 @@ void OptionsScreen::resetItem(int item) {
     case kTextOutline: config.textOutline = d.textOutline; break;
     case kAccent: config.uiAccent = d.uiAccent; break;
     case kMenuLook: config.classicMenus = d.classicMenus; break;
+    case kHeaderFont: config.headerFont = d.headerFont; break;
     case kDialogue: config.pressToTalk = d.pressToTalk; break;
     case kUiTheme: config.uiTheme = d.uiTheme; break;
     case kLanguage: config.language = d.language; lang::set(config.language); break;
@@ -390,6 +399,7 @@ std::string OptionsScreen::description(int item) const {
     case kAccent: return "The colour of everything selected. \"Follow style\" uses each game style's own colour.";
     case kUiTheme: return "The colours of every menu and the editor. Each part of the game keeps its own accent on top.";
     case kMenuLook: return "Modern: the new menus. Classic: the original orange pixel boxes and font where a menu has them.";
+    case kHeaderFont: return "Menu header font: Default, Super Mario (v3 Solid), Super Mario Maker 2, or classic Pixel.";
     case kDialogue: return "Press to talk: walk up to someone and press Up (or tap) to talk. Automatic: they talk as soon as you touch them, as in the original.";
     case kProfile: return "Your name, country flag and avatar, kept on this PC.";
     case kOnline: return onlineDetail_.empty() ? "Checks the online level server. Select it to test the connection." : onlineDetail_;
@@ -519,6 +529,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kTextOutline: config.textOutline = next; break;
         case kShake: config.screenShakeStrength = next * 25; break;
         case kMenuLook: config.classicMenus = next == 1; break;
+        case kHeaderFont: config.headerFont = std::clamp(next, 0, 3); break;
         case kDialogue: config.pressToTalk = next == 0; break;
         case kUiTheme: config.uiTheme = next; break;
         case kCharacter: config.character = character::kNames[static_cast<size_t>(next)]; break;

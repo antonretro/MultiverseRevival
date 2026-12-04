@@ -104,6 +104,9 @@ struct GameConfig {
     // (the kit, default); true = Classic, the Beta 4 orange-box pixel menus where a screen still has them (Adventure save
     // files, Select World). Saved as "Modern" / "Classic".
     bool classicMenus = false;
+    // "HeaderFont" (ours, Beta 5.1 row 46): Options > Video > Font. 0 = Default, 1 = Mario (MARIO_Font_v3_Solid.otf),
+    // 2 = Mario Maker (MARIOMAKER.otf), 3 = Pixel.
+    int headerFont = 0;
     // "Dialogue" (ours, Anthony: "a button to press for dialogue ... or a setting"): Options > Game > Dialogue. true = Press
     // to talk (default): NPCs set to talk on touch and Speech Points wait for Up / a tap; false = Automatic (original).
     // Saved as "PressToTalk" / "Automatic".

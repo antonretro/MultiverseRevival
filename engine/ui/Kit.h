@@ -135,6 +135,12 @@ float canvasHeight(int outH);
 // Fonts: the smooth UI face (regular + bold) and the game's pixel font. loadFonts finds Segoe UI on Windows or
 // Resources/Font/ui.ttf; setPixelFont gives the BitmapFont + its textures.
 void loadFonts(SDL_Renderer* r);
+// Extra data folders whose Resources/Font/ (and Fonts/) are searched for optional header fonts (Mario / Mario Maker).
+void setFontSearchDirs(std::vector<std::string> dirs);
+// Header font choice (Options > Video > Font, Beta 5.1 row 46): 0 = Default, 1 = Mario (MARIO_Font_v3_Solid.otf),
+// 2 = Mario Maker (MARIOMAKER.otf), 3 = Pixel (bitmap font).
+void setHeaderFont(int style);
+int headerFont();
 // Frees the fonts' textures (UI text and icons). Call before the renderer is destroyed; loadFonts may run again after.
 void shutdown();
 void setPixelFont(const UiSkin* skin);

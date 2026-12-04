@@ -81,21 +81,55 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
     // The world is drawn into the world target and the top-left 416x240 is read back (one pixel per game pixel). Only
     // that rectangle: the target can be bigger than the surface now (HD / taller views), and reading all of it
     // (nullptr) wrote past the surface - heap corruption 0xC0000374 / access violation in --snapshot (ship 67).
-    auto renderWorld = [&](SDL_Surface* s) {
+    auto renderWorld = [&](SDL_Surface*& s) {
+        const bool withHud = std::getenv("MVR_SHOT_HUD") != nullptr;
         window.beginWorld();
         viewer.render(1.0);
+        if (!withHud) {
+            int tw = 0, th = 0;
+            if (SDL_Texture* tgt = SDL_GetRenderTarget(r)) SDL_QueryTexture(tgt, nullptr, nullptr, &tw, &th);
+            else SDL_GetRendererOutputSize(r, &tw, &th);
+            if (tw > 0 && th > 0 && (s->w != tw || s->h != th)) {
+                SDL_FreeSurface(s);
+                s = SDL_CreateRGBSurfaceWithFormat(0, tw, th, 32, SDL_PIXELFORMAT_ARGB8888);
+            }
+            const SDL_Rect area{0, 0, s->w, s->h};
+            SDL_RenderReadPixels(r, &area, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+            window.endWorld();
+            return;
+        }
+        window.endWorld();
+        window.beginUi();
+        viewer.renderHud();
+        window.endUi();
+        int ow = 0, oh = 0;
+        SDL_GetRendererOutputSize(r, &ow, &oh);
+        if (ow > 0 && oh > 0 && (s->w != ow || s->h != oh)) {
+            SDL_FreeSurface(s);
+            s = SDL_CreateRGBSurfaceWithFormat(0, ow, oh, 32, SDL_PIXELFORMAT_ARGB8888);
+        }
         const SDL_Rect area{0, 0, s->w, s->h};
         SDL_RenderReadPixels(r, &area, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
-        window.endWorld();
     };
     // Proof shots (dev, Beta 5.1): MVR_SHOT_LEVEL=<level file> plays that level as MVR_SHOT_CHAR (default the config's) for
     // MVR_SHOT_TICKS ticks (holding Right for the first MVR_SHOT_RIGHT of them) and saves <snapshot dir>/shot_<tick>.bmp at
     // each tick listed in MVR_SHOT_AT (comma list; default the last tick). The real play loop and renderer, no window needed.
-    if (const char* lv = std::getenv("MVR_SHOT_LEVEL")) {
-        const size_t idx = viewer.addLevelFile(lv);
+    if (std::getenv("MVR_SHOT_LIST")) {  // dev: list every level with its style (to pick one for MVR_SHOT_INDEX)
+        for (size_t i = 0; i < viewer.levelCount(); ++i) { viewer.openLevel(i); SDL_Log("LEVEL %zu %s", i, viewer.status().c_str()); }
+        return 0;
+    }
+    // MVR_SHOT_SAMPLE=<style> plays the small sample stage of that style instead (no level file needed).
+    // MVR_SHOT_INDEX=<n> plays level number n of the list.
+    if (std::getenv("MVR_SHOT_LEVEL") || std::getenv("MVR_SHOT_SAMPLE") || std::getenv("MVR_SHOT_INDEX")) {
         if (const char* ch = std::getenv("MVR_SHOT_CHAR")) viewer.setCharacter(ch);
-        viewer.openLevel(idx);
+        if (const char* lv = std::getenv("MVR_SHOT_LEVEL")) viewer.openLevel(viewer.addLevelFile(lv));
+        else if (const char* ix = std::getenv("MVR_SHOT_INDEX")) viewer.openLevel(static_cast<size_t>(std::atoi(ix)));
+        else viewer.openStyleSample(std::getenv("MVR_SHOT_SAMPLE"));
+        if (std::getenv("MVR_SHOT_BIG")) viewer.setPowerState(true, 0);
+        if (std::getenv("MVR_SHOT_PERGAME_HUD")) viewer.setPerGameHud(true);
         viewer.startPlaytest();
+        if (std::getenv("MVR_SHOT_STAR")) viewer.addPreviewItem(Item::Kind::Star, 5, 11, 0, 2005);
+        if (std::getenv("MVR_SHOT_NOPLAY")) viewer.setPlaying(false);
         const int ticks = std::getenv("MVR_SHOT_TICKS") ? std::atoi(std::getenv("MVR_SHOT_TICKS")) : 60;
         const int right = std::getenv("MVR_SHOT_RIGHT") ? std::atoi(std::getenv("MVR_SHOT_RIGHT")) : 0;
         std::string at = std::getenv("MVR_SHOT_AT") ? std::getenv("MVR_SHOT_AT") : std::to_string(ticks);
@@ -106,7 +140,10 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
             in.right = t <= right;
             viewer.setTestInput(in);
             viewer.tick();
+            if (t == 1 || t % 60 == 0) SDL_Log("shot t=%d playing=%d px=%.1f py=%.1f cam=%.0f,%.0f lvl=%dx%d", t, viewer.playing() ? 1 : 0, viewer.playerX(), viewer.player().y(), viewer.cameraX(), viewer.cameraY(), viewer.level().widthTiles, viewer.level().heightTiles);
             if (at.find("," + std::to_string(t) + ",") != std::string::npos) {
+                if (const char* cx = std::getenv("MVR_SHOT_CAM_X")) viewer.setCamera(std::atof(cx), viewer.cameraY());
+                if (std::getenv("MVR_SHOT_WARM")) for (int k = 0; k < 40; ++k) { renderWorld(s); SDL_Delay(50); }  // lazy picture loads finish
                 renderWorld(s);
                 SDL_SaveBMP(s, (std::string(snap) + "/shot_" + std::to_string(t) + ".bmp").c_str());
                 index += "shot_" + std::to_string(t) + "  " + viewer.character() + "  " + viewer.status() + "\n";

@@ -495,7 +495,7 @@ void StyleHud::drawSMW(SDL_Renderer* r, const HudValues& v, int tick, int w) con
     time(r, v, w / 2 + 28 + 4 * 8, 20, tick, false);
     coins(r, v, w - 16 - 4 * pitch_, 10, tick, 2);
     nums(r, Hud::digits(v.score, 7), w - 16 - 7 * pitch_, 20, tick);
-    if (v.hpSlots > 0) drawHearts(r, v, 24, 34);
+    if (v.hpSlots > 0) drawHearts(r, v, 24, 44);  // below the lives row (y=20..28); y=34 overlapped it (Beta 5.1, row 38)
 }
 
 // New Super Mario Bros. family: head x lives and coins at the top-left, score and clock + time at the top-right,
