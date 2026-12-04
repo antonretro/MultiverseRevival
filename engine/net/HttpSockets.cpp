@@ -99,7 +99,9 @@ private:
         fd_set set;
         FD_ZERO(&set);
         FD_SET(s, &set);
-        timeval tv{static_cast<long>(ms / 1000), static_cast<long>((ms % 1000) * 1000)};
+        timeval tv{};  // field types differ per platform (macOS: tv_usec is int)
+        tv.tv_sec = static_cast<decltype(tv.tv_sec)>(ms / 1000);
+        tv.tv_usec = static_cast<decltype(tv.tv_usec)>((ms % 1000) * 1000);
         const int rc = ::select(static_cast<int>(s) + 1, forWrite ? nullptr : &set, forWrite ? &set : nullptr, nullptr, &tv);
         return rc > 0;
     }

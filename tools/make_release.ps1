@@ -20,6 +20,11 @@
 param([switch]$Windows, [switch]$Android, [switch]$WiiU, [switch]$N3DS, [switch]$Wii,
       [string]$N3dsBuild = 'E:\mvr_3ds',
       [string]$WiiBuild = '',
+      # Programs built elsewhere (tools/package_from_ci.ps1 passes the CI's): MultiverseRevival.exe + mvr_vfs_check.exe,
+      # MultiverseRevival.wuhb, and the Android jniLibs\<abi>\libmain.so. Defaults: this checkout's own build.
+      [string]$WinBuild = '',
+      [string]$WiiUBuild = '',
+      [string]$AndroidLibs = '',
       [string]$PlayFolder = "$env:USERPROFILE\Downloads\Multiverse Revival",
       [string]$OutDir = "C:\mvr_tmp\release_staging\$(Get-Date -Format yyyyMMdd-HHmmss)",
       [string]$StageDir = '',
@@ -36,6 +41,8 @@ param([switch]$Windows, [switch]$Android, [switch]$WiiU, [switch]$N3DS, [switch]
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 if (-not $WiiBuild) { $WiiBuild = "$repo\build\wii" }
+if (-not $WinBuild) { $WinBuild = "$repo\build" }
+if (-not $WiiUBuild) { $WiiUBuild = "$repo\build\wiiu" }
 
 # Fonts for the world languages (engine/ui/Kit.cpp setTextLanguage): Noto in Resources/Font/Noto, Unifont beside it.
 $fontOut = "$repo\data\ours\Resources\Font"
@@ -128,9 +135,9 @@ function Publish($file) {
 
 if ($Windows) {
     $tmp = if ($StageDir) { "$StageDir\MultiverseRevival_release.exe" } else { "$repo\build\MultiverseRevival_release.exe" }
-    python -I "$repo\tools\make_pack.py" --exe "$repo\build\MultiverseRevival.exe" --src $PlayFolder --ours "$repo\data\ours" --out $tmp @excludeArgs
+    python -I "$repo\tools\make_pack.py" --exe "$WinBuild\MultiverseRevival.exe" --src $PlayFolder --ours "$repo\data\ours" --out $tmp @excludeArgs
     if ($LASTEXITCODE) { throw 'make_pack failed' }
-    & "$repo\build\mvr_vfs_check.exe" $tmp @addons | Select-Object -Last 1  # add-on folders are their own paks: not checked in the main one
+    & "$WinBuild\mvr_vfs_check.exe" $tmp @addons | Select-Object -Last 1  # add-on folders are their own paks: not checked in the main one
     if ($LASTEXITCODE) { throw 'vfs check failed' }
     $addonPaks = New-AddonPaks (Split-Path $tmp -Parent) $PlayFolder $null
     $zipPath = "$work\MultiverseRevival-$tag-Windows.zip"
@@ -151,7 +158,7 @@ if ($Android) {
     $apk = "$work\MultiverseRevival-$tag-Android.apk"
     $st = if ($StageDir) { "$StageDir\android" } else { '' }
     & "$PSScriptRoot\build_android.ps1" -Release -PlayFolder $PlayFolder -DataFolders $folders -Out $apk -StageDir $st `
-        -AddonFolders $addons -NoAddonPaks:$NoAddonPaks
+        -AddonFolders $addons -NoAddonPaks:$NoAddonPaks -PrebuiltLibs $AndroidLibs
     if (-not (Test-Path $apk)) { throw 'APK not built' }
     # Intermediates: the 1+ GB pack, CMake folders and gradle's output.
     if ($st) { Remove-Item $st -Recurse -Force -ErrorAction SilentlyContinue }
@@ -161,7 +168,7 @@ if ($Android) {
 }
 
 if ($WiiU) {
-    $wuhb = "$repo\build\wiiu\MultiverseRevival.wuhb"
+    $wuhb = "$WiiUBuild\MultiverseRevival.wuhb"
     if (-not (Test-Path $wuhb)) { throw "No $wuhb (run python tools\build_wiiu.py)" }
     $zipPath = "$work\MultiverseRevival-$tag-WiiU.zip"
     if (Test-Path $zipPath) { Remove-Item $zipPath }
