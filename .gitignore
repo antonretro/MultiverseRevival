@@ -76,3 +76,8 @@ tests/padwalk/*.bmp
 # World-language fonts (OFL, shipped through the data pak, never git): Noto Sans CJK / Arabic, Unifont
 data/ours/Resources/Font/NotoSans*
 data/ours/Resources/Font/unifont*
+
+# Not ours: kept out of the public repo (2026-12-04). The Hotel Mario sheet (Costume1001) ships in the Graphics Pack.
+data/ours/Resources/Sprite/Costumes/Costume1001.*
+data/ours/Resources/Sprite/Costumes/Costume167.*
+tools/animation/art/source/

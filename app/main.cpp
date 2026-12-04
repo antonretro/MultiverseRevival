@@ -30,6 +30,7 @@
 #include "game/screens/AppContext.h"
 #include "game/screens/Boot.h"
 #include "game/screens/LaunchArgs.h"
+#include "game/screens/NoDataHelp.h"
 #include "game/states/LevelViewer.h"
 #ifdef __3DS__
 #include "platform/3ds/N3dsSystem.h"
@@ -95,14 +96,10 @@ int main(int argc, char** argv) {
     mvr::wii::mark("window open");
 #endif
 
+    // No data: the Graphics Pack may sit in Downloads (PC); offer to move it next to the game, then read the folders again.
+    if (dataDirs.empty() && mvr::offerFoundPak()) args = mvr::parseLaunchArgs(argc, argv);
     if (dataDirs.empty()) {
-#if !defined(__WIIU__) && !defined(__WII__)
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Multiverse Revival",
-                                 "Point me at your copy of the game:\n\nMultiverseRevival.exe \"C:\\path\\to\\game folder\"\n\n"
-                                 "(the folder that contains Resources). Or list the folders in data_folders.txt next to the exe, or set MVR_DATA.", nullptr);
-#else
-        SDL_Log("No dataDirs found! Check data_folders.txt in sd:/wiiu/apps/multiverse/");
-#endif
+        mvr::showNoDataHelp();  // game/screens/NoDataHelp.cpp: what to download (the Graphics Pack) and where it goes
         window.close();
         return 0;
     }

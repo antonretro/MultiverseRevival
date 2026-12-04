@@ -1,4 +1,8 @@
-# Multiverse Revival
+<p align="center"><img src="docs/logo.png" alt="Mario Multiverse" width="600"></p>
+
+# Mario Multiverse Revival
+
+**Free download, open source.** The revival of neoarc's **Mario Multiverse** fan game and level editor: play, build and share Mario levels in 28 game styles on Windows, macOS, Linux, Android, 3DS, Wii U and Wii.
 
 A preservation and reconstruction project for **Mario Multiverse** (internal name *SFMB*, by neoarc), shared publicly with neoarc's permission.
 The goal: rebuild the game as clean, cross-platform C++ (Windows, **macOS**, Linux), recover what each released
@@ -6,12 +10,48 @@ build contains, and assemble an "ultimate" version with improvements, custom cha
 
 Original game © neoarc; Mario and related characters © Nintendo. This project is not affiliated with either.
 
+## What's in it
+
+- **New menus** that are easier and faster to navigate, with one look across every screen.
+- **More options:** set the game up your way (fonts, UI size, HUD style, camera, frame rate, controls and more).
+- **Play on any device:** keyboard, game pads and touch screens, on Windows, macOS, Linux, Android, 3DS, Wii U and Wii.
+- **Level editor** with instant test-play, 28 game styles, online levels and the Mario Multiverse Discord levels.
+
+## Just want to play?
+
+Download the ready-made game for your system (Windows, macOS, Linux, Android, 3DS, Wii U, Wii) from the project page:
+**https://antonretro.com/library/mario-multiverse-revival**. No building needed.
+
+## Build it yourself (3 steps)
+
+This repo is **code only**. The graphics, music, sounds and levels come as one separate file, the **Graphics Pack**
+(`MultiverseRevival.pak`), a free download on Google Drive:
+**[Download the Graphics Pack](https://drive.google.com/file/d/1yDMqE9YnEiktQAHmmdvgMUzJaWqYM5JR/view?usp=sharing)** (a zip: unzip it).
+
+1. **Get the code and build** (Windows: MinGW-w64 g++ + CMake + Ninja; macOS/Linux: CMake + a C++20 compiler):
+   ```
+   git clone https://github.com/antonretro/MultiverseRevival.git
+   cd MultiverseRevival
+   build.bat                      (Windows)    or    cmake -B build && cmake --build build -j
+   ```
+2. **Download the Graphics Pack** from the link above and unzip it.
+3. **Put `MultiverseRevival.pak` next to the game** (`build\MultiverseRevival.exe`) and run it.
+
+Left the pak in Downloads? The game finds it there and offers to move it for you. No pak at all? The game says so and has a Download button.
+Updating later: pull and rebuild. The pak only needs re-downloading when the page says the data changed.
+
+## Contributing
+
+Pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md): the short version is fork, branch, make one fix,
+run the tests (the `build/mvr_*tests` programs), add a screenshot of it working, open a PR. **Never add game art, music or levels to the
+repo**: they live in the Graphics Pack.
+
 ## Ground rules
 
 - **Never commit original or copyrighted files.** That covers exes, DLLs, Nintendo-based sprites/music/sounds, neoarc's levels and themes,
   Ghidra databases and decompiled output. `.gitignore` enforces this. The game loads assets from a user-supplied copy.
 - Your own art (e.g. Paintra characters) may be force-added: `git add -f path`.
-- Local git first. Back up to an external drive. No public uploads or download links.
+- The code is public (with neoarc's OK, 2026-12-04). Game data is never uploaded here: it ships only in the Graphics Pack and the game builds.
 - Mark every reconstructed function with its original address and how sure we are of it (`confirmed` / `inferred` / `guess`).
 
 ## Design decisions

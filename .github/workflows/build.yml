@@ -245,3 +245,32 @@ jobs:
             MultiverseRevival-nodata.apk
             stage/jniLibs
           retention-days: 14
+
+  # Tag v* -> a GitHub Release with every system's program (code only) and the Graphics Pack link.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux, macos, n3ds, wii, wiiu, android]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: art }
+      - name: Package
+        run: |
+          mkdir out
+          (cd art/windows && zip -q ../../out/MultiverseRevival-Windows-code-only.zip MultiverseRevival.exe)
+          cp art/linux/*.tar.gz out/MultiverseRevival-Linux-code-only.tar.gz
+          cp art/macos/*.zip out/MultiverseRevival-macOS-code-only.zip
+          (cd art/3ds && zip -q ../../out/MultiverseRevival-3DS-code-only.zip MultiverseRevival.3dsx MultiverseRevival.cia)
+          (cd art/wiiu && zip -q ../../out/MultiverseRevival-WiiU-code-only.zip MultiverseRevival.wuhb)
+          (cd art/wii && zip -qr ../../out/MultiverseRevival-Wii-code-only.zip apps)
+          cp art/android/MultiverseRevival-nodata.apk out/MultiverseRevival-Android-code-only.apk
+          ls -la out
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          body: |
+            **These are the game programs only (code, no graphics).**
+            To play, also download the **Graphics Pack**: https://drive.google.com/file/d/1yDMqE9YnEiktQAHmmdvgMUzJaWqYM5JR/view?usp=sharing
+            Unzip it and put `MultiverseRevival.pak` next to the game (see docs/BUILDING.md for each system).
+            Just want to play? The ready-to-play downloads are on https://antonretro.com/library/mario-multiverse-revival

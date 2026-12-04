@@ -270,6 +270,7 @@ set(MVR_APP_SOURCES
     game/screens/AppFrame.cpp
     game/screens/AppInput.cpp
     game/screens/Boot.cpp
+    game/screens/NoDataHelp.cpp
     game/screens/Display.cpp
     game/screens/LaunchArgs.cpp
     game/screens/ScreenFlags.cpp
