@@ -319,13 +319,16 @@ void AppContext::start() {
     if (!args.startPlayStyle.empty()) {  // --play <style>: straight into the first level of that style (screenshots)
         // Hitbox proof shots: MVR_SHOT_CHARACTER=Luigi / Toad / YellowToad picks the character, MVR_SHOT_BIG=1 starts big.
         if (const char* c = std::getenv("MVR_SHOT_CHARACTER")) viewer.setCharacter(c);
-        for (size_t li = 0; li < viewer.levelCount(); ++li) {
+        const bool sampleTest = std::getenv("MVR_SAMPLE_TEST") != nullptr;  // screenshot checks: the sample stage, always
+        for (size_t li = 0; !sampleTest && li < viewer.levelCount(); ++li) {
             viewer.openLevel(li);
             if (viewer.level().gameTheme == args.startPlayStyle) { viewer.startPlaytest(); screen = ScreenId::Play; break; }
         }
         if (screen != ScreenId::Play) {  // a style with no level of its own (a style pack): the small sample stage in that style
             viewer.openStyleSample(args.startPlayStyle);
+            if (sampleTest && std::getenv("MVR_SAMPLE_CHAR")) viewer.setCharacter(std::getenv("MVR_SAMPLE_CHAR"));
             viewer.startPlaytest();
+            if (sampleTest) viewer.addPreviewItem(Item::Kind::Star, 5, 11, 0, 2005);  // a bouncing Super Star
             screen = ScreenId::Play;
         }
         if (std::getenv("MVR_SHOT_BIG")) viewer.setPowerState(true, 0);
