@@ -1859,16 +1859,24 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         if (menuOpen_ >= 0 && mouseY_ < kTitleH)
             for (int m = 0; m < 6; ++m)
                 if (menuTitleRect(m).contains(mouseX_, mouseY_)) menuOpen_ = m;
-        if (levelDrag_) {  // the stage size from the pointer (pages of 16 tiles; the bottom-left corner stays)
-            int wx = 0, wy = 0;
+        if (levelDrag_) {  // the stage size from the pointer (4 tiles per page step so dragging works even near the viewport edge)
             const ScreenLayout& sl = screenLayout();
             int px = 0, py = 0;
             sl.uiToWorld(mouseX_, mouseY_, px, py);
-            wx = px + static_cast<int>(std::floor(camX_));
-            wy = py + static_cast<int>(std::floor(camY_));
-            const int page = T * Level::kPageTiles;
-            if (levelDrag_ == 1) levelDragPages_ = std::clamp((wx + page / 2) / page, 1, 200);
-            else levelDragPages_ = std::clamp((viewer_.level().heightTiles * T - wy + page / 2) / page, 1, 50);
+            const int wx = px + static_cast<int>(std::floor(camX_));
+            const int wy = py + static_cast<int>(std::floor(camY_));
+            const int step = T * 4;
+            if (levelDrag_ == 1) {
+                const int base = viewer_.levelData().value("MaxPage", 16);
+                const int dx = wx - viewer_.level().widthTiles * T;
+                const int delta = dx >= 0 ? (dx + step / 2) / step : -((-dx + step / 2) / step);
+                levelDragPages_ = std::clamp(base + delta, 1, 200);
+            } else {
+                const int base = viewer_.levelData().value("MaxVerticalPage", 1);
+                const int dy = -wy;  // dragging up (wy < 0) adds pages; dragging down (wy > 0) removes pages
+                const int delta = dy >= 0 ? (dy + step / 2) / step : -((-dy + step / 2) / step);
+                levelDragPages_ = std::clamp(base + delta, 1, 50);
+            }
             return true;
         }
         if (minimapDrag_ && dock_->visible(dock::Panel::Minimap)) {  // dragging on the minimap moves the view
@@ -1918,6 +1926,7 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
                 pushUndo();
                 raw[key] = levelDragPages_;
                 settingsChanged(key);
+                if (!w) camY_ += (levelDragPages_ - cur) * Level::kPageTiles * T;
                 if (lost > 0) toast("Deleted pages with " + std::to_string(lost) + " things on them");
             }
             return true;
@@ -2042,7 +2051,8 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         float rx, ry, tx, ty;
         ui(lv.widthTiles * T, lv.heightTiles * T / 2.0, rx, ry);
         ui(std::min(lv.widthTiles * T / 2.0, camX_ + sl.worldW / 2.0), 0, tx, ty);
-        const int hit = (x > rx && x <= rx + 7 && std::abs(y - ry) <= 10) ? 1 : (std::abs(x - tx) <= 10 && y < ty && y >= ty - 7) ? 2 : 0;
+        const int hit = (x >= rx - 2 && x <= rx + 10 && std::abs(y - ry) <= 12) ? 1
+                      : (std::abs(x - tx) <= 12 && y <= ty + 2 && y >= ty - 10) ? 2 : 0;
         if (hit) {
             levelDrag_ = hit;
             levelDragPages_ = hit == 1 ? viewer_.levelData().value("MaxPage", 16) : viewer_.levelData().value("MaxVerticalPage", 1);

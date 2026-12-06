@@ -181,6 +181,7 @@ void LevelViewer::applyAbilities() {
     // "WallJump" option (ours) can still turn it off.
     player_.setWallJump(wallJumpOption_ && hasAbility(ability::WallJump) && marioSpriteVersion_ > 1);
     player_.setHighWaterJump(hasAbility(ability::HighJumpOutOfWater));
+    player_.setSlopeSlide(hasAbility(ability::SlopeSlide));
 }
 
 PlayerInput LevelViewer::abilityInput(PlayerInput in) const {

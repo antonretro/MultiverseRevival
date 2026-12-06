@@ -141,9 +141,9 @@ void MusicScreen::open() {
     anim::cue(UiSfx::Pop);
 }
 
-void MusicScreen::close() {
+void MusicScreen::close(bool keepPlaying) {
     if (!active_) return;
-    Audio::get().stopBGM();  // the audio folders were never touched, so whatever the stage behind loaded is still right
+    if (!keepPlaying) Audio::get().stopBGM();
     active_ = false;
     playG_ = playT_ = -1;
 }

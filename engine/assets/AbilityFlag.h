@@ -30,6 +30,7 @@ enum Bit : int {
     NoAccel = 0x800,            // "You can't run even if you press the Run button"
     HealthPoint = 0x1000,       // "Use Health Point mode"
     SuperJump = 0x2000,         // "Use super jump by holding crouch" (Demo 2.1 editor only, not in v7.8) [C]
+    SlopeSlide = 0x4000,        // Revival card: hold Down on a slope to slide and bowl through enemies
 };
 
 struct Info {
@@ -58,6 +59,7 @@ inline constexpr Info kAll[] = {
     {NoAccel, "NoAccel", "No run", "You can't run even if you press the Run button", true},
     {HealthPoint, "HealthPoint", "Health points", "Use Health Point mode", true},
     {SuperJump, "SuperJump", "Super jump", "Use super jump by holding crouch", true},  // LevelViewer tick (jump start)
+    {SlopeSlide, "SlopeSlide", "Slope slide", "Hold Down on a slope to slide and bowl through enemies", true},
 };
 inline constexpr int kCount = static_cast<int>(sizeof kAll / sizeof kAll[0]);
 
@@ -65,17 +67,17 @@ inline bool has(int flags, int bit) { return (flags & bit) == bit; }  // FUN_005
 
 // The original editor's presets ("Presets" combo, v7.8 MarioMapEditor 0x488fd5..0x48905d). [C]
 inline constexpr int kPresetSMB1Classic = 0x0;
-inline constexpr int kPresetSMB3 = 0x11;
-inline constexpr int kPresetSMW = 0xb3;
-inline constexpr int kPresetNSMB = 0x6f1;
-inline constexpr int kPresetMarioRun = 0x4e8;
-inline constexpr int kPresetSFMB = 0x2b3;
+inline constexpr int kPresetSMB3 = 0x11 | SlopeSlide;
+inline constexpr int kPresetSMW = 0xb3 | SlopeSlide;
+inline constexpr int kPresetNSMB = 0x6f1 | SlopeSlide;
+inline constexpr int kPresetMarioRun = 0x4e8 | SlopeSlide;
+inline constexpr int kPresetSFMB = 0x2b3 | SlopeSlide;
 
 // A stage without the key. The original's value for a missing key was not traced, so (ours): the original editor's
 // own example of a default, 1747 = 0x6d3 ("Write combined value of AbilityFlag. eg. 1747" [C]), with the wall
 // jump bit following our style rule (NSMB family + Odyssey, LevelViewer) so stages that never had the key play as
 // they did before ability cards. [guess]
-inline int defaultFlags(bool styleWallJump) { return styleWallJump ? 0x6d3 : (0x6d3 & ~WallJump); }
+inline int defaultFlags(bool styleWallJump) { return (styleWallJump ? 0x6d3 : (0x6d3 & ~WallJump)) | SlopeSlide; }
 
 // The stage's "AbilityFlag" if it has one: an integer (a float or a numeric string from an old file is read as one).
 inline std::optional<int> read(const nlohmann::json& stage) {

@@ -6,6 +6,7 @@
 #include <tuple>
 #include <utility>
 #include "engine/assets/AbilityFlag.h"
+#include "engine/platform/Vfs.h"
 
 namespace mvr::abilities {
 
@@ -102,7 +103,8 @@ bool loadImprovedSheet(const std::vector<std::string>& dataDirs, SpriteSheet& ou
             SpriteSheet s = loadSprite(dir.string(), "AbilityFlag");
             s.image = (dir / s.image).generic_string();  // absolute, so the texture cache finds THIS folder's PNG, not the first one's
             bool all = !s.frames.empty();
-            for (const ability::Info& a : ability::kAll) all = all && s.animation(a.anim) != nullptr;
+            for (const ability::Info& a : ability::kAll)
+                if (a.bit <= ability::SuperJump) all = all && s.animation(a.anim) != nullptr;
             if (all) { out = std::move(s); return true; }
         } catch (...) {}
     }
@@ -117,6 +119,48 @@ bool drawImprovedCard(SDL_Renderer* r, SDL_Texture* tex, const SpriteSheet& shee
     for (const ability::Info& a : ability::kAll)
         if (a.bit == c.id) anim = a.anim;
     const SpriteAnimation* an = anim ? sheet.animation(anim) : nullptr;
+    if ((!an || an->frames.empty()) && c.id == ability::SlopeSlide) {
+        // Custom Revival pixel-art card sprite (34x42, matching AbilityFlag.png) cached per renderer.
+        static std::map<SDL_Renderer*, SDL_Texture*> slopeCache;
+        SDL_Texture* stex = nullptr;
+        if (auto it = slopeCache.find(r); it != slopeCache.end()) {
+            stex = it->second;
+        } else {
+            std::vector<std::filesystem::path> tries;
+            if (char* base = SDL_GetBasePath()) {
+                tries.push_back(std::filesystem::path(base) / "Ours" / "Resources" / "Sprite" / "AbilityCardSlopeSlide.png");
+                tries.push_back(std::filesystem::path(base) / ".." / "data" / "ours" / "Resources" / "Sprite" / "AbilityCardSlopeSlide.png");
+                SDL_free(base);
+            }
+            tries.push_back(std::filesystem::path("data") / "ours" / "Resources" / "Sprite" / "AbilityCardSlopeSlide.png");
+            for (const auto& p : tries) {
+                if (SDL_Surface* s = vfs::loadSurface(p.string())) {
+                    stex = SDL_CreateTextureFromSurface(r, s);
+                    SDL_FreeSurface(s);
+                    if (stex) {
+                        SDL_SetTextureBlendMode(stex, SDL_BLENDMODE_BLEND);
+                        SDL_SetTextureScaleMode(stex, SDL_ScaleModeNearest);
+                        break;
+                    }
+                }
+            }
+            slopeCache[r] = stex;
+        }
+        if (stex) {
+            int tw = 34, th = 42;
+            SDL_QueryTexture(stex, nullptr, nullptr, &tw, &th);
+            const Size cell = cartridgeSize();
+            const int w = std::max(1, static_cast<int>(std::lround(tw * scale)));
+            const int h = std::max(1, static_cast<int>(std::lround(th * scale)));
+            SDL_Rect dst{x + (static_cast<int>(std::lround(cell.w * uiScale)) - w) / 2,
+                         y + (static_cast<int>(std::lround(cell.h * uiScale)) - h) / 2, w, h};
+            Uint8 am = 255;
+            if (tex) SDL_GetTextureAlphaMod(tex, &am);
+            SDL_SetTextureAlphaMod(stex, am);
+            SDL_RenderCopy(r, stex, nullptr, &dst);
+            return true;
+        }
+    }
     if (!tex || !an || an->frames.empty()) return false;
     const size_t n = an->frames.size();
     const int idx = an->frames[std::min(n - 1, static_cast<size_t>(std::max(0.0f, turn) * static_cast<float>(n)))];

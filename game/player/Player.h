@@ -10,6 +10,7 @@ namespace mvr {
 struct PlayerInput {
     bool left = false, right = false, up = false, run = false, jump = false, down = false;
     bool item = false;  // button 6: release the item box's item (card ItemBox 0x20); the physics never reads it
+    bool spin = false;  // dedicated Spin button (S / R1 / L1): Spin Jump on ground, Air Spin in mid-air
 };
 
 // Small Mario: walking, running, skidding, jumping and swimming with the Demo 2.1 rules and constants, and
@@ -32,6 +33,8 @@ public:
     bool highWaterJump() const { return highWaterJump_; }
     void setWallJump(bool on) { wallJump_ = on; }
     bool wallSliding() const { return wallSliding_; }
+    void setSlopeSlide(bool on) { slopeSlide_ = on; if (!on) slopeSliding_ = false; }
+    bool slopeSliding() const { return slopeSliding_; }
     static constexpr float kWallSlideSpeed = 1.25f, kWallKickSpeed = 2.0f;
     static constexpr int kWallLockTicks = 8;
 
@@ -200,7 +203,7 @@ private:
     void moveX(const SolidFn& isSolid);
     void moveY(const SolidFn& isSolid);
     bool stepOntoFlat(const SolidFn& collisionAt, int tx, int ty, int top);
-    bool slopeFloor(const SolidFn& collisionAt, float lo, float hi, float& surface, float minY, float maxY) const;
+    bool slopeFloor(const SolidFn& collisionAt, float lo, float hi, float& surface, float minY, float maxY, int* dirOut = nullptr) const;
 
     PhysicalProperties props_;
     GroundRules ground_;
@@ -213,6 +216,9 @@ private:
     bool slippery_ = false;
     bool headHit_ = false;
     bool slopeContact_ = false;  // stood on a slope surface last tick (lets moveX step onto the flat end of a slope)
+    bool slopeSlide_ = true;     // ability card SlopeSlide (0x4000)
+    bool slopeSliding_ = false;  // actively sliding down a slope (bowls through enemies)
+    int slopeDir_ = 0;           // +1 downhill right, -1 downhill left, 0 flat
     bool skidState_ = false;  // the skid state (005dbb70): runs until vx passes zero towards the facing side
     bool jumpState_ = false;  // the jump state (light gravity while rising); false in the air = fall state
     bool swimming_ = false;   // the swim state (005de020)

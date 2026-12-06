@@ -45,8 +45,8 @@ public:
     const std::vector<Group>& groups() const { return groups_; }
     int trackCount() const;
 
-    void open();   // focus on the first group
-    void close();  // stops the jukebox (the title picks its own music up again)
+    void open();                       // focus on the first group
+    void close(bool keepPlaying = false);  // keepPlaying: Odyssey-style menu jukebox keeps the track going
     bool active() const { return active_; }
 
     Action update(const UiInput& in);

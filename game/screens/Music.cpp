@@ -31,11 +31,19 @@ bool Music::pad(const PadEvent& p) {
 void Music::update(const UiInput& in) {
     using Action = mvr::MusicScreen::Action;
     const Action action = a.musicScreen.update(in);
+    bool keepPlaying = false;
     if (action == Action::TitleOriginal) a.setTitleBgm({});
     else if (action == Action::TitleShuffle) a.setTitleBgm("shuffle");
     else if (action == Action::TitleTrack) a.setTitleBgm(a.musicScreen.titleTrackPath());
+    else if (action == Action::Back && a.musicScreen.playing()) {
+        if (const auto* tr = a.musicScreen.nowPlaying()) {
+            // Mario Odyssey-style jukebox: keep playing the song across the menus without restarting it.
+            a.activeTitleMusic = tr->dir + "/" + tr->file;
+            keepPlaying = true;
+        }
+    }
     if (action != Action::None) {
-        a.musicScreen.close();  // puts the title's audio folders back and stops the jukebox
+        a.musicScreen.close(keepPlaying);
         a.title->showMenu();
         a.screen = ScreenId::Title;
     }

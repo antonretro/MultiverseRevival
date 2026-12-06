@@ -354,7 +354,9 @@ struct AppContext {
     static constexpr double kAttractSpeed = 0.5;  // px per frame; ours
     size_t kAttractLevel = 0;
     std::string activeTitleMusic;
-    size_t attractIdx = 0;  // D2: the title cycles through the first stages: each scrolls past, fades out, the next fades in
+    std::vector<size_t> attractPool;
+    size_t lastAttractLevel = static_cast<size_t>(-1);
+    size_t attractIdx = 0;  // D2: the title cycles through shuffled stages: each scrolls past, fades out, the next fades in
     SceneTransition attractFx;
     double attractX = 0;
     size_t lastPlayed = 0;  // stage select opens on the last stage played

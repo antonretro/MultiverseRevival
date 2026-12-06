@@ -558,12 +558,12 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.newLevel("spin");
             v.startPlaytest(60, 208);
             v.setTestInput({}); v.tick();
-            PlayerInput upJump;
-            upJump.up = upJump.jump = true;
-            v.setTestInput(upJump);
+            PlayerInput spinBtn;
+            spinBtn.spin = true;
+            v.setTestInput(spinBtn);
             v.tick();
             v.tick();
-            CHECK(v.playerForTests().spinJump(), "spin jump: Up + Jump starts a spin jump (state 0x1b [C])");
+            CHECK(v.playerForTests().spinJump(), "spin jump: Spin button starts a spin jump (state 0x1b)");
             v.setTestInput({});
             for (int i = 0; i < 120; ++i) v.tick();
             CHECK(!v.playerForTests().spinJump() && v.playerForTests().onGround(), "spin jump: it ends when he lands");
@@ -572,11 +572,11 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.startPlaytest(60, 208);
             v.setTestInput({}); v.tick();
             v.applyAbilities();
-            v.setTestInput(upJump);
+            v.setTestInput(spinBtn);
             v.tick();
             v.tick();
             v.setTestInput({});
-            CHECK(!v.playerForTests().spinJump(), "spin jump: with the card off Up + Jump is a plain jump");
+            CHECK(!v.playerForTests().spinJump(), "spin jump: with the card off Spin does not spin jump");
             // Spin stomp = the Yoshi stomp (attack kind 4): a Goomba is finished outright (gone, not squashed); a Spiny is
             // bounced off unhurt.
             for (const int type : {3001, 3018}) {  // Goomba, Spiny
@@ -584,9 +584,9 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                 put(v, "Enemy", {{"Type", type}, {"X", 100.0}, {"Y", 208.0}});
                 v.startPlaytest(60, 208);
                 v.setTestInput({}); v.tick();
-                PlayerInput upJumpR = upJump;
-                upJumpR.right = true;
-                v.setTestInput(upJumpR);
+                PlayerInput spinR = spinBtn;
+                spinR.right = true;
+                v.setTestInput(spinR);
                 bool dead = false;
                 for (int i = 0; i < 90; ++i) { v.tick(); dead |= v.dyingTicksForTests() > 0; }
                 v.setTestInput({});
@@ -611,16 +611,18 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             for (int i = 0; i < 20; ++i) v.tick();  // up, then on the way down
             v.setTestInput({});
             for (int i = 0; i < 6 && v.playerForTests().vy() < 0.5f; ++i) v.tick();  // falling
-            v.setTestInput(jump);
+            PlayerInput spinBtn;
+            spinBtn.spin = true;
+            v.setTestInput(spinBtn);
             v.tick();
             const float vyAfter = v.playerForTests().vy();
             v.setTestInput({});
             v.tick();
-            v.setTestInput(jump);
+            v.setTestInput(spinBtn);
             v.tick();
             const float vySecond = v.playerForTests().vy();
             v.setTestInput({});
-            CHECK(vyAfter < 0.0f && vyAfter > -1.0f, "air spin: a mid-air Jump gives a small hop (vy -0.5, state 0x11 [C])");
+            CHECK(vyAfter < 0.0f && vyAfter > -1.0f, "air spin: a mid-air Spin gives a small hop (vy -0.5, state 0x11)");
             CHECK(vySecond > -0.4f, "air spin: only once per air time");
         }
 

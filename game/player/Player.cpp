@@ -181,12 +181,12 @@ void Player::applyGravity(float scale, float max, float stageGravity, bool water
     if (max < vy_ && 0 < max) vy_ = max;
 }
 
-// Is any solid tile inside the body box of height h (the feet row excluded: the floor is below y).
+// Is any solid ceiling tile blocking height h above the 1-tile feet row (so slope fill blocks beside the feet never force a duck).
 bool Player::headBlocked(const SolidFn& isSolid, float h) const {
     const int l = static_cast<int>(std::floor((x_ - halfWidth()) / T));
     const int r = static_cast<int>(std::floor((x_ + halfWidth() - 0.01f) / T));
     const int top = static_cast<int>(std::floor((y_ - h + 0.01f) / T));
-    const int bottom = static_cast<int>(std::floor((y_ - 0.01f) / T));
+    const int bottom = static_cast<int>(std::floor((y_ - std::max(crouchHeight(), static_cast<float>(T)) - 0.01f) / T));
     for (int ty = top; ty <= bottom; ++ty)
         for (int tx = l; tx <= r; ++tx)
             if (isSolid(tx, ty) == TileCollision::Solid) return true;
@@ -279,14 +279,30 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
 
     if (onGround_) {
         swimming_ = false;
+        if (slopeSlide_ && !water && slopeDir_ != 0 && in.down) slopeSliding_ = true;
+        if (slopeSliding_) {
+            if (water || (!in.down && slopeDir_ == 0)) {
+                slopeSliding_ = false;
+            } else if (slopeDir_ != 0) {
+                vx_ = std::clamp(vx_ + 0.15f * static_cast<float>(slopeDir_), -3.5f, 3.5f);
+                facing_ = slopeDir_;
+                skidState_ = false;
+            } else {
+                crouchSlide();
+                if (std::fabs(vx_) < 0.2f) slopeSliding_ = false;
+            }
+        }
         // No crouch-walk while Down is held (Demo crouch state [C]). A duck forced only by a low ceiling (or a ramp's fill
         // block beside the body) keeps walking: ours, so a big Mario under a 1-tile gap is never stuck [I].
-        if (crouchByDown_ && !water) { skidState_ = false; crouchSlide(); }
-        else if (skidState_) skid();
-        else walk(in, water);
+        if (!slopeSliding_) {
+            if (crouchByDown_ && !water) { skidState_ = false; crouchSlide(); }
+            else if (skidState_) skid();
+            else walk(in, water);
+        }
         if (skidState_) skidding_ = true;
 
         if (jumpPressed) {
+            slopeSliding_ = false;
             airTicks_ = 0;
             if (water) {
                 stroke(in, true);  // jump in water -> swim stroke (005d2b50 case 7 -> 0x16)
@@ -405,9 +421,10 @@ bool Player::stepOntoFlat(const SolidFn& collisionAt, int tx, int ty, int top) {
 }
 
 // Slopes (our own, Inferred): the highest slope surface under the feet centre between two heights, or false.
-bool Player::slopeFloor(const SolidFn& collisionAt, float lo, float hi, float& surface, float minY, float maxY) const {
+bool Player::slopeFloor(const SolidFn& collisionAt, float lo, float hi, float& surface, float minY, float maxY, int* dirOut) const {
     const int tx = static_cast<int>(std::floor(x_ / T));
     bool found = false;
+    int bestDir = 0;
     for (int ty = static_cast<int>(std::floor(lo / T)); ty <= static_cast<int>(std::floor(hi / T)); ++ty) {
         const TileCollision c = collisionAt(tx, ty);
         if (!isSlope(c)) continue;
@@ -416,8 +433,9 @@ bool Player::slopeFloor(const SolidFn& collisionAt, float lo, float hi, float& s
         const float lx = x_ - tx * T;
         const float s = ty * T + l + (r - l) * (lx / T);
         if (s < minY || s > maxY) continue;
-        if (!found || s < surface) { surface = s; found = true; }
+        if (!found || s < surface) { surface = s; found = true; bestDir = r > l ? 1 : (l > r ? -1 : 0); }
     }
+    if (dirOut) *dirOut = found ? bestDir : 0;
     return found;
 }
 
@@ -457,7 +475,8 @@ void Player::moveY(const SolidFn& collisionAt) {
         const bool stuck = onGround_ && vy_ < 0.01f;
         const float minY = stuck ? y_ - tol : prevY - tol;
         const float maxY = stuck ? y_ + tol : y_;
-        const bool onSlope = slopeFloor(collisionAt, std::min(prevY, y_) - tol, y_ + tol, s, minY, maxY);
+        int sDir = 0;
+        const bool onSlope = slopeFloor(collisionAt, std::min(prevY, y_) - tol, y_ + tol, s, minY, maxY, &sDir);
         // Just left a slope onto flat ground: the floor beside its foot may be a pixel or two below, stay on it.
         const float probe = !onSlope && slopeContact_ && onGround_ ? tol : 0.0f;
         const int ty = static_cast<int>(std::floor((y_ + probe) / T));
@@ -471,9 +490,9 @@ void Player::moveY(const SolidFn& collisionAt) {
             if (lands) { y_ = static_cast<float>(ty * T); vy_ = 0; grounded = true; break; }
         }
         if (onSlope && (!grounded || s < y_)) {
-            y_ = s; vy_ = 0; grounded = true; slopeContact_ = true;
+            y_ = s; vy_ = 0; grounded = true; slopeContact_ = true; slopeDir_ = sDir;
         } else {
-            slopeContact_ = false;
+            slopeContact_ = false; slopeDir_ = 0;
         }
     } else {
         // Slopes (ours): rising slower than the ramp climbs (the jump's top, running up the ramp): the line would pass
@@ -528,7 +547,7 @@ void Player::moveY(const SolidFn& collisionAt) {
             }
         }
     }
-    if (!grounded) slopeContact_ = false;
+    if (!grounded) { slopeContact_ = false; slopeDir_ = 0; slopeSliding_ = false; }
     onGround_ = grounded;
 }
 

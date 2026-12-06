@@ -532,7 +532,25 @@ void AppContext::setTitleBgm(std::string choice) {
 }
 
 void AppContext::openAttract() {
-    viewer.openLevel(!args.attractStyle.empty() ? kAttractLevel : attractIdx % std::max<size_t>(1, std::min<size_t>(viewer.levelCount(), 8)));
+    size_t pick = kAttractLevel;
+    if (args.attractStyle.empty()) {
+        if (attractPool.empty()) {
+            const size_t n = viewer.levelCount();
+            for (size_t i = 0; i < n; ++i) attractPool.push_back(i);
+            for (const auto& lv : mvr::scanMyLevels(saveDir))
+                if (lv.source == mvr::LevelSource::Mine) attractPool.push_back(viewer.addLevelFile(lv.path));
+            static std::mt19937 rng(std::random_device{}());
+            std::shuffle(attractPool.begin(), attractPool.end(), rng);
+            if (attractPool.size() > 1 && attractPool.back() == lastAttractLevel)
+                std::swap(attractPool.back(), attractPool.front());
+        }
+        if (!attractPool.empty()) {
+            pick = attractPool.back();
+            attractPool.pop_back();
+            lastAttractLevel = pick;
+        }
+    }
+    viewer.openLevel(pick);
     viewer.newGame();
     viewer.setPlaying(false);  // peaceful camera pan on the title screen (Mario does not auto-walk or die)
     viewer.setDemo(false);
@@ -582,7 +600,7 @@ void AppContext::tickAttract() {
     const double maxX = std::max(0, viewer.level().widthTiles * 16 - mvr::screenLayout().worldW);
     attractX = std::min(attractX + kAttractSpeed, maxX);
     viewer.setCamera(attractX, viewer.cameraY());
-    if (attractX >= maxX && !attractFx.active()) attractFx.start(Fx::FadeOut, 40);
+    if ((attractX >= maxX || ++demoTick >= 60 * 20) && !attractFx.active()) attractFx.start(Fx::FadeOut, 40);
 }
 
 void AppContext::showIntro() {

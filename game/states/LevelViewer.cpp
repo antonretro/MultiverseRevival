@@ -2802,6 +2802,7 @@ void LevelViewer::handleEvent(const SDL_Event& e) {
         case SDLK_z: case SDLK_SPACE: input_.jump = down; break;
         case SDLK_x: case SDLK_LSHIFT: case SDLK_RSHIFT: input_.run = down; break;
         case SDLK_a: input_.item = down; break;  // item box release (card 0x20); the readme's "A item" key
+        case SDLK_s: input_.spin = down; break;  // dedicated spin button (Spin Jump / Air Spin)
         case SDLK_TAB: if (down) playing_ = !playing_; break;
         case SDLK_r: if (down) respawn(); break;
         case SDLK_F3: if (down) showHitboxes_ = !showHitboxes_; break;  // Show hitboxes (Options > Show hitboxes is the saved setting)
@@ -3000,6 +3001,12 @@ void LevelViewer::updateEnemies() {
         // Carry before stomp / kick (FUN_004cc650 [C]): a carriable shell touched with Run held is picked up.
         if (e.canBePickedUp() && !holding() && carryCooldown_ == 0 && canCarry()) {
             pickUp(static_cast<int>(&e - enemies_.data()));
+            continue;
+        }
+        if (player_.slopeSliding() && e.harmful() && e.type() != 3020) {
+            e.knockAway(player_.x());
+            awardKill(100);
+            playSE("Kicked");
             continue;
         }
         const bool fromAbove = fallingAtStart && prevPY_ <= e.y() - e.height() * 0.5f;
@@ -3510,24 +3517,22 @@ void LevelViewer::tick() {
             // Super jump (card SuperJump 0x2000, Demo 2.1 only): the jump entry (l.348709) takes 1.0 more off vy (DAT_00c32638)
             // when the crouch state (005d7be0) has counted more than 60 ticks; every other state's entry zeroes that count [C].
             if (hasAbility(ability::SuperJump) && superCrouchTicks_ > 60) player_.push(player_.vx(), player_.vy() - 1.0f);
-            if (hasAbility(ability::SpinJump) && input_.up && input_.jump && !holding() && form_ != powerup::Form::Propeller) {
-                player_.setSpinJump(true);
-                player_.push(player_.vx(), -4.0f);
-                playSE("JumpSpin");
-            } else {
-                playSE(player_.big() ? "JumpBig" : "JumpSmall");
-            }
+            playSE(player_.big() ? "JumpBig" : "JumpSmall");
             if (input_.jump) cc_.jumped = true;  // clear conditions: "without jumping" (a spring launch without the button is no jump)
+        } else if (player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
+                   !holding() && !hasAbility(ability::NoJump) && form_ != powerup::Form::Propeller) {
+            // Dedicated Spin button on the ground: Spin Jump (state 0x1b, vy -4.0, JumpSpin) without hijacking normal Jump.
+            player_.setSpinJump(true);
+            player_.push(player_.vx(), -4.0f);
+            playSE("JumpSpin");
+            cc_.jumped = true;
         }
-        // Air spin (card AirSpin 0x400): a fresh Jump in mid-air -> state 0x11: vy -0.5 (DAT_00790eac) and "JumpSpin"
-        // (ControllableObject.c:3667) [C]; once per air time (FUN_005fa9b0 gates on a counter +0x108 < 1 [C]; that landing
-        // resets it is [I]). Not with a form that has its own mid-air Jump (cloud / bubble extra jump, propeller, flight).
+        // Air spin (card AirSpin 0x400): dedicated Spin button in mid-air (never hijacks normal Jump).
         if (player_.onGround() || player_.swimming()) airSpinUsed_ = false;
         if (airSpinTicks_ > 0) --airSpinTicks_;
-        if (!player_.onGround() && !wasOnGround && input_.jump && !prevJumpHeld_ && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
+        if (!player_.onGround() && !wasOnGround && input_.spin && !prevSpinHeld_ && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
             !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !hasAbility(ability::NoJump) &&
             !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
-
             form_ != powerup::Form::Propeller && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
             airSpinUsed_ = true;
             airSpinTicks_ = 16;  // how long the AirSpin frames show (ours)
@@ -3539,6 +3544,7 @@ void LevelViewer::tick() {
         superCrouchTicks_ = hasAbility(ability::SuperJump) && player_.crouching() && player_.onGround() && !player_.swimming()
                                 ? superCrouchTicks_ + 1 : 0;
         prevJumpHeld_ = input_.jump;
+        prevSpinHeld_ = input_.spin;
         updateClearConditions();  // ground contact, defeated enemies, the "not met" timers (LevelViewerClearCondition.cpp)
         if (updateCustomBlocks()) return;  // a Custom Block that kills / hurts on touch (LevelViewerBatch2.cpp)
         if (enterPipe()) return;
@@ -3682,6 +3688,7 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (player_.swimming() && !player_.onGround() && look.animation("Swim"))
         return player_.vy() > 0.0f && look.animation("SwimIdle") ? "SwimIdle" : "Swim";
     if (!player_.onGround()) return player_.vy() < 0 ? "Jump" : player_.wallSliding() && look.animation("WallSlide") ? "WallSlide" : "JumpDown";
+    if (player_.slopeSliding()) return look.animation("Slide") ? "Slide" : "Crouch";
     if (player_.crouching()) return "Crouch";
     if (player_.skidding()) return "Skid";
     if (std::fabs(player_.vx()) > 0.05f) return playeranim::groundAnim(player_.vx(), input_.run, marioMinRun_);

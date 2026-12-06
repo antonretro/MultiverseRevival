@@ -17,13 +17,13 @@ namespace mvr {
 std::array<int, GameConfig::kActionCount> GameConfig::defaultKeys() {
     // neoarc's original readme (Anthony, 2026-12-01): arrows move, X jumps, Z runs / attacks, Esc pauses. Later: A releases the held item
     // and S spins (they come with the item stack / spin jump). Only NEW configs get these: a saved config.json keeps its keys.
-    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_x, SDLK_z, SDLK_ESCAPE, SDLK_a};
+    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_x, SDLK_z, SDLK_ESCAPE, SDLK_a, SDLK_s};
 }
 
 std::array<int, GameConfig::kActionCount> GameConfig::viewerKeys() {
     // The level code's own keys (LevelViewer::handleEvent): arrows, Z jump, X run; Enter pauses. Play passes a bound key on as the viewer
     // key of its action, so these stay as they are whatever the defaults above are.
-    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_z, SDLK_x, SDLK_RETURN, SDLK_a};  // A: the Item Box (LevelViewer)
+    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_z, SDLK_x, SDLK_RETURN, SDLK_a, SDLK_s};  // A: Item Box, S: Spin
 }
 
 int GameConfig::levelKey(int keycode) const {
@@ -41,7 +41,7 @@ std::array<GameConfig::PadBinding, GameConfig::kActionCount> GameConfig::default
     // Select / Back, like SMW's reserve item, or Y. (Back paused too before the Item Box; a saved config that still has
     // Back on Pause keeps it, and Item then has Y: the loader never lets one button drive two actions.)
     using namespace PadButton;
-    return {{{DpadLeft, -1}, {DpadRight, -1}, {DpadUp, -1}, {DpadDown, -1}, {A, -1}, {X, B}, {Start, -1}, {Back, Y}}};
+    return {{{DpadLeft, -1}, {DpadRight, -1}, {DpadUp, -1}, {DpadDown, -1}, {A, -1}, {X, B}, {Start, -1}, {Back, Y}, {RightShoulder, LeftShoulder}}};
 }
 
 int GameConfig::actionForPad(int button) const {
@@ -75,7 +75,7 @@ void GameConfig::bindPad(int action, int button) {
 }
 
 const char* GameConfig::actionName(int action) {
-    static const char* names[kActionCount] = {"Left", "Right", "Up", "Down", "Jump", "Run", "Pause", "Item"};
+    static const char* names[kActionCount] = {"Left", "Right", "Up", "Down", "Jump", "Run", "Pause", "Item", "Spin"};
     return action >= 0 && action < kActionCount ? names[action] : "?";
 }
 

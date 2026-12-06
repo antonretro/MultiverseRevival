@@ -754,7 +754,10 @@ void Editor::command(const std::string& id) {
     else if (id == "test") togglePlaytest(false);
     else if (id == "teststart") togglePlaytest(true);
     else if (id == "ingame") playInGame();
-    else if (id == "settings") { settingsFocus_ = 0; mode_ = Mode::Settings; }
+    else if (id == "settings") {
+        if (modern()) { clearSelection(); showProperties(); }
+        else { settingsFocus_ = 0; mode_ = Mode::Settings; }
+    }
     else if (id == "customblocks") openCustomBlocks();
     else if (id == "manage") {
         if (viewer_.stage() != 0) switchStage(0);  // templates and pixel art belong to the main stage

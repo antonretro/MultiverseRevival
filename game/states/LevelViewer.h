@@ -986,6 +986,7 @@ private:
     void updateFireballs(bool runPressed);
     bool prevRun_ = false;
     bool prevJumpHeld_ = false;
+    bool prevSpinHeld_ = false;
     bool msgJumpHeld_ = true;    // Message Block popup: jump must be let go, then pressed, to close it
     bool swallowJump_ = false;   // the press that closed a popup does not also jump: Mario sees no jump until it is let go
     bool previewOnly_ = false;   // a hidden viewer for theme pictures: never touches the game's audio
