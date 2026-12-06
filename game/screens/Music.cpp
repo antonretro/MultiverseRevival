@@ -29,7 +29,12 @@ bool Music::pad(const PadEvent& p) {
 }
 
 void Music::update(const UiInput& in) {
-    if (a.musicScreen.update(in) == mvr::MusicScreen::Action::Back) {
+    using Action = mvr::MusicScreen::Action;
+    const Action action = a.musicScreen.update(in);
+    if (action == Action::TitleOriginal) a.setTitleBgm({});
+    else if (action == Action::TitleShuffle) a.setTitleBgm("shuffle");
+    else if (action == Action::TitleTrack) a.setTitleBgm(a.musicScreen.titleTrackPath());
+    if (action != Action::None) {
         a.musicScreen.close();  // puts the title's audio folders back and stops the jukebox
         a.title->showMenu();
         a.screen = ScreenId::Title;

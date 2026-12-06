@@ -173,14 +173,16 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
     // Coins — FUN_00480600(16, 28).
     text(r, tex, "$*" + digits(v.coins, 2), 16, 28 + dy, tick);
 
-    // P-meter — FUN_004817F0(16, 42), pitch fixed at 8: speed/10 lit arrows, the rest at half
-    // alpha; at speed >= 70 all six flash white/red every 12 frames.
+    // P-meter — FUN_004817F0(16, 42), pitch fixed at 8 on classic HUD; on taller HD HUDs (NSMBWii/NSMBU, P > 8)
+    // drop below the coin row and space by P + 2 so the chevrons never overlap the coins or each other (Anthony).
     if (v.pMeter >= 0) {
         const int lit = std::min(6, v.pMeter / 10);
         const bool full = v.pMeter >= 70;
+        const int pStep = P > 8 ? P + 2 : 8;
+        const int pY = (P > 8 ? 52 : 42) + dy;
         for (int i = 0; i < 6; ++i) {
             const char arrow = full && (tick / 12) % 2 ? '\x02' : '\x01';
-            text(r, tex, std::string(1, arrow), 16 + i * 8, 42 + dy, tick, full || i < lit ? 0xFFFFFFFF : 0x80FFFFFF, 8);
+            text(r, tex, std::string(1, arrow), 16 + i * pStep, pY, tick, full || i < lit ? 0xFFFFFFFF : 0x80FFFFFF, pStep);
         }
     }
 

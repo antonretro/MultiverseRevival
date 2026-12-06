@@ -81,6 +81,7 @@ bool LevelViewer::yoshiVehicleArt(const SpriteSheet*& sheet, SDL_Texture*& tex) 
         WideSheet w;
         try { w.sheet = loadSprite(yoshiArtDir_, "Vehicle"); } catch (...) {}
         w.tex = std::make_unique<TextureCache>(renderer_);
+        w.tex->setHd(hdTextures_);
         w.tex->setSearchPaths({yoshiArtDir_});
         it = wideSheets_.emplace(wkey, std::move(w)).first;
     }
@@ -314,6 +315,7 @@ void LevelViewer::spawnBatch3() {
             if (!o.is_object()) continue;
             const int type = o.value("Type", 0);
             const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
+            if (isHiddenInContainerBlock(x, y, type)) continue;  // #53: inside ?/brick block
             switch (type) {
                 case 3039: b3_.wigglers.emplace_back(x, y, num(o, "IsAnger", 0) != 0); break;
                 case 3022: b3_.bobombs.emplace_back(x, y, num(o, "Ignited", 0) != 0); break;
@@ -377,6 +379,7 @@ void LevelViewer::spawnBatch3() {
             if (!o.is_object()) continue;
             const int type = o.value("Type", 0);
             const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
+            if (isHiddenInContainerBlock(x, y, type)) continue;  // #53: inside ?/brick block
             switch (type) {
                 case 8001: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Green); break;
                 case 8005: b3_.yoshis.emplace_back(x, y, YoshiVehicle::Color::Red); break;
@@ -403,6 +406,7 @@ void LevelViewer::spawnBatch3() {
             if (!o.is_object()) continue;
             const int type = o.value("Type", 0);
             const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
+            if (isHiddenInContainerBlock(x, y, type)) continue;  // #53: inside ?/brick block
             if (type == 9001) b3_.helmets.emplace_back(x, y, ShellHelmet::Kind::Buzzy);
             else if (type == 9002) b3_.helmets.emplace_back(x, y, ShellHelmet::Kind::Spiny);
             else if (type == 9500) b3_.helmets.emplace_back(x, y, ShellHelmet::Kind::Pumpkin);
@@ -424,6 +428,7 @@ void LevelViewer::spawnBatch3() {
             if (!o.is_object()) continue;
             const int type = o.value("Type", 0);
             const float x = static_cast<float>(o.value("X", 0.0)), y = static_cast<float>(o.value("Y", 0.0));
+            if (isHiddenInContainerBlock(x, y, type)) continue;  // #53: inside ?/brick block
             switch (type) {
                 case 6012:
                 case 6035: {
@@ -1845,16 +1850,36 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         }
         (void)s;
         (void)t;
-        if (yv.tongueOut() && yv.tongueLength() > 0) {  // tongue: a pink bar to the tip (the 4 px segment art, FUN_00453eb0, is not decoded)
-            if (playing_) noteFallback("STANDIN", "Vehicle Yoshi tongue: pink bar drawn by us");
+        if (yv.tongueOut() && yv.tongueLength() > 0) {
             const int x0 = worldScreenX(yv.x() + yv.facing() * YoshiVehicle::kTongueX, cx);
             const int x1 = worldScreenX(yv.tongueTipX(), cx);
             const int ty = worldScreenY(yv.tongueTipY(), cy);
-            SDL_SetRenderDrawColor(renderer_, 230, 90, 120, 255);
-            SDL_Rect bar{std::min(x0, x1), ty - 1, std::abs(x1 - x0), 3};
-            SDL_RenderFillRect(renderer_, &bar);
-            SDL_Rect tip{x1 - 2, ty - 2, 5, 5};
-            SDL_RenderFillRect(renderer_, &tip);
+            const int bx = std::min(x0, x1);
+            const int bw = std::max(1, std::abs(x1 - x0));
+            // Outlined pink tongue stem with top highlight + rounded bulbous tip.
+            SDL_SetRenderDrawColor(renderer_, 108, 24, 48, 255);  // dark rose outline
+            SDL_Rect stemOut{bx, ty - 3, bw, 6};
+            SDL_RenderFillRect(renderer_, &stemOut);
+            SDL_SetRenderDrawColor(renderer_, 240, 88, 130, 255);  // rich pink body
+            SDL_Rect stemBody{bx, ty - 2, bw, 4};
+            SDL_RenderFillRect(renderer_, &stemBody);
+            SDL_SetRenderDrawColor(renderer_, 255, 162, 190, 255);  // top specular highlight
+            SDL_Rect stemHi{bx, ty - 2, bw, 1};
+            SDL_RenderFillRect(renderer_, &stemHi);
+            // Bulbous rounded tip (7x7 cross-rounded)
+            SDL_SetRenderDrawColor(renderer_, 108, 24, 48, 255);
+            SDL_Rect tipOutH{x1 - 4, ty - 3, 8, 6};
+            SDL_Rect tipOutV{x1 - 3, ty - 4, 6, 8};
+            SDL_RenderFillRect(renderer_, &tipOutH);
+            SDL_RenderFillRect(renderer_, &tipOutV);
+            SDL_SetRenderDrawColor(renderer_, 240, 88, 130, 255);
+            SDL_Rect tipBodyH{x1 - 3, ty - 2, 6, 4};
+            SDL_Rect tipBodyV{x1 - 2, ty - 3, 4, 6};
+            SDL_RenderFillRect(renderer_, &tipBodyH);
+            SDL_RenderFillRect(renderer_, &tipBodyV);
+            SDL_SetRenderDrawColor(renderer_, 255, 186, 208, 255);
+            SDL_Rect tipHi{x1 - 1, ty - 2, 2, 2};
+            SDL_RenderFillRect(renderer_, &tipHi);
         }
     }
     for (const GoombaShoe& gs : b3_.shoes) { const auto lerpHere = lerpScope(b3_.shoes, gs);

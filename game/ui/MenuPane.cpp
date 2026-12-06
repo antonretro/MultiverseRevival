@@ -38,7 +38,15 @@ Frame Chrome::shell(SDL_Renderer* r, float w, float h, float headH, float footH,
     f.foot = {f.win.x, f.win.b() - footH, W, footH};
     f.body = {f.win.x, f.win.y + headH, W, H - headH - footH};
     kit::fill(r, f.body, L.window);
-    if (headH > 0) kit::fill(r, {f.win.x, f.body.y - f.px, W, f.px}, L.border);
+    if (headH > 0) {
+        // Colored top strip matching LevelsHub's header (Anthony: give every menu the colored top strip).
+        const kit::Argb acc = L.accent;
+        const FRect hr = f.head;
+        const float mid = hr.y + hr.h * 0.38f;
+        kit::roundGradient(r, {hr.x, hr.y, hr.w, mid - hr.y}, 0, kit::mix(acc, kit::argb(0x000000), 0.30f), kit::mix(acc, kit::argb(0xFFFFFF), 0.25f));
+        kit::roundGradient(r, {hr.x, mid, hr.w, hr.b() - mid}, 0, kit::mix(acc, kit::argb(0xFFFFFF), 0.25f), kit::mix(acc, kit::argb(0x000000), 0.30f));
+        kit::fill(r, {hr.x, hr.b() - 2.0f, hr.w, 2.0f}, kit::mix(acc, kit::argb(0x000000), 0.55f));
+    }
     if (footH > 0) kit::fill(r, {f.win.x, f.body.b(), W, f.px}, L.border);
     return f;
 }
@@ -49,14 +57,14 @@ void Chrome::title(SDL_Renderer* r, const Frame& f, Icon icon, std::string_view 
     float x = f.head.x + 6.0f;
     if (f.back && f.compact) x = std::max(x, kit::backRect(true).r() + 4);  // right of the compact shared Back
     if (icon != Icon::None) {
-        kit::icon(r, icon, x + 11.0f / 3, cy, 22.0f / 3, L.accent, true);
+        kit::icon(r, icon, x + 11.0f / 3, cy, 22.0f / 3, kit::argb(0xFFFFFF), true);
         x += 22.0f / 3 + 10.0f / 3;
     }
-    // Menu headers: the Display weight (Segoe UI Black), outlined (Anthony: "find a better font for headers, or make it bold").
-    kit::displayText(r, text, x, f.head.y, f.head.h, kTitle * 1.08f, kit::Align::Left, L.textBright);
+    // Menu headers: the Display weight (Segoe UI Black / Mario / Mario Maker), outlined on the colored top strip.
+    kit::displayText(r, text, x, f.head.y, f.head.h, kTitle * 1.08f, kit::Align::Left, kit::argb(0xFFFFFF));
     if (!note.empty()) {
         const std::string n = kit::fit(note, kSmall, f.head.w * 0.5f, kit::Weight::Bold);
-        kit::textMid(r, n, f.head.r() - 8, f.head.y, f.head.h, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
+        kit::textMid(r, n, f.head.r() - 8, f.head.y, f.head.h, kSmall, kit::argb(0xFFFFFF, 0xD8), kit::Align::Right, kit::Weight::Bold);
     }
 }
 

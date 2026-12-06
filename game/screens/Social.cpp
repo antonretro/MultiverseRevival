@@ -31,7 +31,7 @@ void Social::update(const UiInput& in) {
 }
 
 // The title music keeps playing under it.
-void Social::music() { a.audio.playBGM(mvr::TitleScreen::kBgm); }
+void Social::music() { a.playTitleBgm(); }
 
 void Social::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
     a.socialScreen.draw(r, a.skin);

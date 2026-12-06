@@ -130,16 +130,28 @@ struct StageCamera {
         if (sy != 0) {
             y += sy;
         } else {
+            const double minAnchor = viewH * kFeetAt;
+            const double maxAnchor = std::max(minAnchor, bottomY() + viewH * kFeetAt);
+            anchorY = std::clamp(anchorY, minAnchor, maxAnchor);
             const double top = y + viewH * kBandTop, bottom = y + viewH * kBandBottom;
-            const bool outside = py < top || py > bottom;
             // A real drop, not a jump's descent: deeper than kDiveDepth below the height the view follows; once started (catchV > 0)
             // it carries on until he lands or stops falling.
             const bool diving = !onGround && vy > kDiveVy && (catchV > 0 || py > anchorY + kDiveDepth);
-            // SMB3 family (Anthony: "like how Mario 3 does it, if you get above a certain amount then the camera will shift"):
-            // landing HIGHER inside the band keeps the view where it is; only leaving the band (above its top / below its bottom),
-            // a real drop, or landing LOWER moves it. Other styles: the view follows every landing height.
-            const bool land = onGround && (!smb3Vertical || py > anchorY);
-            if (land || outside || diving) anchorY = py;
+            // Smooth verticality (Anthony):
+            // 1. Landing within a 24 px deadzone of anchorY doesn't bob the camera on tiny hills/steps.
+            // 2. Jumping above the top band only nudges the camera enough to keep Mario in view (never yanks him down to 62%).
+            // 3. Falling below the bottom band or diving tracks Mario smoothly down.
+            const bool landMoved = onGround && (py < top || (std::fabs(py - anchorY) > 24.0 && (!smb3Vertical || py > anchorY)));
+            if (landMoved || diving) {
+                anchorY = py;
+            } else if (py < top) {
+                const double edgeAnchor = py + viewH * (kFeetAt - kBandTop);
+                if (edgeAnchor < anchorY) anchorY = edgeAnchor;
+            } else if (py > bottom) {
+                const double edgeAnchor = py - viewH * (kBandBottom - kFeetAt);
+                if (edgeAnchor > anchorY) anchorY = edgeAnchor;
+            }
+            anchorY = std::clamp(anchorY, minAnchor, maxAnchor);
             double dy = (anchorY - viewH * kFeetAt) - y;
             if (!canGoDown && dy > 0) dy = 0;
             const bool falling = (py > bottom || diving) && dy > 0;

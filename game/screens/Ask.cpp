@@ -24,7 +24,8 @@ void Ask::update(const UiInput& in) {
 }
 
 void Ask::music() {
-    a.audio.playBGM(a.askOverMap ? mvr::LevelsHub::kBgm : mvr::TitleScreen::kBgm);  // over the world map: its music
+    if (a.askOverMap) a.audio.playBGM(mvr::LevelsHub::kBgm);
+    else a.playTitleBgm();  // over the world map: its music
 }
 
 const MenuScreenBase* Ask::menu() {

@@ -208,8 +208,8 @@ std::vector<Editor::DockHit> Editor::headerHits() const {
     std::vector<DockHit> out;
     for (const dock::Node* g : dock_->groups()) {
         const UiRect rc = U(g->rc);
-        const bool strip = g->collapsed && !dock_->isFloating(g) && g->rc.w <= dock::Layout::kStrip + 1 && g->rc.h > dock::Layout::kHeader;
-        if (strip) {  // a folded side strip: one button per panel, top to bottom
+        const bool strip = g->collapsed && !dock_->isFloating(g) && g->rc.h > dock::Layout::kHeader;
+        if (strip) {  // a folded side strip: vertical icon rail, one icon button per panel top to bottom (Anthony)
             for (size_t i = 0; i < g->tabs.size(); ++i) {
                 DockHit h;
                 h.rc = {rc.x + 1, rc.y + 2 + static_cast<int>(i) * 16, rc.w - 2, 15};
@@ -222,7 +222,7 @@ std::vector<Editor::DockHit> Editor::headerHits() const {
         int x = rc.x + 8;  // after the grip
         int natural = 0;
         for (dock::Panel p : g->tabs) natural += tw(dock::panelName(p), kSmall) + 8;
-        const int room = rc.w - 8 - 22;
+        const int room = rc.w - 8 - 34;  // room for collapse + float + close buttons
         const bool squeeze = natural > room;
         for (size_t i = 0; i < g->tabs.size(); ++i) {
             const std::string name = dock::panelName(g->tabs[i]);
@@ -236,15 +236,20 @@ std::vector<Editor::DockHit> Editor::headerHits() const {
             x += w + 1;
         }
         DockHit c;
-        c.rc = {rc.x + rc.w - 22, rc.y + 1, 10, dock::Layout::kHeader - 2};
+        c.rc = {rc.x + rc.w - 33, rc.y + 1, 10, dock::Layout::kHeader - 2};
         c.cmd = "pcol:" + std::to_string(g->id);
         c.panel = static_cast<int>(g->id);
         out.push_back(c);
         DockHit m;
-        m.rc = {rc.x + rc.w - 11, rc.y + 1, 10, dock::Layout::kHeader - 2};
+        m.rc = {rc.x + rc.w - 22, rc.y + 1, 10, dock::Layout::kHeader - 2};
         m.cmd = "pmenu:" + std::to_string(g->id);
         m.panel = static_cast<int>(g->id);
         out.push_back(m);
+        DockHit cl;
+        cl.rc = {rc.x + rc.w - 11, rc.y + 1, 10, dock::Layout::kHeader - 2};
+        cl.cmd = "pclose:" + std::to_string(g->id);
+        cl.panel = static_cast<int>(g->id);
+        out.push_back(cl);
     }
     return out;
 }
@@ -1259,14 +1264,16 @@ void Editor::drawGroups() {
         } else {
             kit::fill(r_, F(rc), K().panel);
         }
-        const bool strip = g->collapsed && !floating && rc.w <= dock::Layout::kStrip + 1 && rc.h > dock::Layout::kHeader;
-        if (strip) {  // a folded side strip: one button per panel (hover / click opens it)
+        const bool strip = g->collapsed && !floating && rc.h > dock::Layout::kHeader;
+        if (strip) {  // a folded side strip: vertical icon rail (replaces truncated "Ob Mi La" text, Anthony)
             for (const DockHit& h : headerHits())
                 if (h.panel == static_cast<int>(g->id)) {
                     const bool hover = h.rc.contains(mouseX_, mouseY_);
                     if (hover) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
                     const std::string name = h.cmd.substr(5);
-                    kit::textMid(r_, name.substr(0, 2), h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h, kSmall, K().text, kit::Align::Center, kit::Weight::Bold);
+                    dock::Panel tp{};
+                    dock::panelFromName(name, tp);
+                    kit::icon(r_, panelIcon(tp), h.rc.x + h.rc.w / 2.0f, h.rc.y + h.rc.h / 2.0f, 8.0f, hover ? K().accent : K().icon);
                     if (hover) hoverName_ = name + " (click to open)";
                 }
             continue;
@@ -1298,6 +1305,10 @@ void Editor::drawGroups() {
                 if (hover) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
                 for (int k = -1; k <= 1; ++k) kit::circle(r_, h.rc.x + h.rc.w / 2.0f + k * 2.4f, h.rc.y + h.rc.h / 2.0f, 0.7f, K().icon);
                 if (hover) hoverName_ = floating ? "Dock it (right)" : "Float it";
+            } else if (h.cmd.rfind("pclose:", 0) == 0) {
+                if (hover) kit::roundFill(r_, F(h.rc), kit::rSmall, kit::argb(0xCC3333, 0xCC));
+                kit::icon(r_, kit::Icon::Close, h.rc.x + h.rc.w / 2.0f, h.rc.y + h.rc.h / 2.0f, 6.0f, hover ? kit::argb(0xFFFFFF) : K().icon);
+                if (hover) hoverName_ = "Close tab";
             }
         }
         if (g->collapsed || g->tabs.empty()) continue;
@@ -2140,6 +2151,15 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
             dock::Node* g = dock_->groupById(gid);
             if (!g) return true;
             if (h.cmd.rfind("pcol:", 0) == 0) { dock_->setCollapsed(gid, !g->collapsed); dockDirty_ = true; saveUiPrefs(); return true; }
+            if (h.cmd.rfind("pclose:", 0) == 0) {
+                if (!g->tabs.empty()) {
+                    dock_->remove(g->tabs[static_cast<size_t>(g->active)]);
+                    dockDirty_ = true;
+                    sfx(UiSfx::Dock);
+                    saveUiPrefs();
+                }
+                return true;
+            }
             if (h.cmd.rfind("pmenu:", 0) == 0) {
                 dock_->toggleFloat(g->tabs[static_cast<size_t>(g->active)]);
                 dockDirty_ = true;

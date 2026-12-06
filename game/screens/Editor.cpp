@@ -130,7 +130,9 @@ void Editor::drawWorld(double alpha) {
 }
 
 void Editor::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
+#ifndef __3DS__
     a.editor->renderUi();
+#endif
     if (a.editorTip >= 0 && a.editorTip < static_cast<int>(mvr::tutorial::editorTips().size())) {  // first-time tips (ours)
         const auto& tip = mvr::tutorial::editorTips()[static_cast<size_t>(a.editorTip)];
         a.menuArea([&] {

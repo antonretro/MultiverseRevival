@@ -1521,10 +1521,18 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         drawSprite(r, *cache, sh, 0, heroX + dx, rowY + heroLift, hd_, heroScale);
         if (t) SDL_SetTextureAlphaMod(t, 255);
     };
-    // A soft dark pad under the row so it reads on any level.
+    // A soft dark pad under the row so it reads on any level (wide enough for Left / Right prompts inside the pill).
+    const bool padPrompt = PadPrompts::active;
+    const std::string lkPrompt = padPrompt ? padButtonLabel(PadButton::DpadLeft, PadPrompts::style) : std::string("Left");
+    const std::string rkPrompt = padPrompt ? padButtonLabel(PadButton::DpadRight, PadPrompts::style) : std::string("Right");
+    const float promptSize = 5.5f;
+    const float sidePromptW = roster_.size() > 1
+        ? std::max(18.0f, std::max(kit::textW(lkPrompt, promptSize, kit::Weight::Bold), kit::textW(rkPrompt, promptSize, kit::Weight::Bold)))
+        : 0.0f;
     {
         const kit::Opacity op(inHero * 0.55f);
-        const float padW = static_cast<float>(groupW + (roster_.size() > 1 ? 56 : 24)), padH = static_cast<float>(heroPxH + 10);
+        const float padW = static_cast<float>(groupW) + (roster_.size() > 1 ? 2.0f * (sidePromptW + 24.0f) : 24.0f);
+        const float padH = static_cast<float>(heroPxH + 14);
         kit::roundFill(r, {std::round(cw / 2 - padW / 2), std::round(midY - padH / 2.0f), padW, padH}, padH / 2, 0xA0000000);
     }
     if (slideT_ > 0 && slidePrev_ >= 0)
@@ -1547,24 +1555,21 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         kit::text(r, forcedNote_, static_cast<float>(W / 2), static_cast<float>(midY + heroPxH / 2 + 8), 8.0f, 0xFFFFE070,
                   kit::Align::Center, kit::Weight::Regular);
     }
-    if (roster_.size() > 1) {  // more than one hero allowed in this level: arrows at the ends of the row, the key / pad words under them
+    if (roster_.size() > 1) {  // more than one hero allowed in this level: arrows at the ends of the row, key / pad words centred cleanly under them
         const kit::Opacity op(inHero);
-        const bool pad = PadPrompts::active;
-        const std::string lk = pad ? padButtonLabel(PadButton::DpadLeft, PadPrompts::style) : std::string("Left");
-        const std::string rk = pad ? padButtonLabel(PadButton::DpadRight, PadPrompts::style) : std::string("Right");
         for (int side = -1; side <= 1; side += 2) {
             const bool can = side < 0 ? selected_ > 0 : selected_ + 1 < static_cast<int>(roster_.size());
-            const int ax = W / 2 + side * (groupW / 2 + 12);  // the triangle's flat side; it points outwards
+            const int ax = W / 2 + side * (groupW / 2 + 12 + static_cast<int>(std::ceil(sidePromptW * 0.5f)));  // centre of the arrow + label
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(r, 0xFF, 0xFF, 0xFF, static_cast<Uint8>((can ? 255 : 80) * inHero));
-            for (int c = 0; c < 5; ++c) {  // a 5 x 9 triangle
-                const SDL_Rect rc{side < 0 ? ax - c : ax + c, midY - 4 + c, 1, 9 - 2 * c};
+            for (int c = 0; c < 5; ++c) {  // a 5 x 9 triangle, raised slightly so arrow + label centre vertically in the pill
+                const SDL_Rect rc{side < 0 ? ax + 2 - c : ax - 2 + c, midY - 7 + c, 1, 9 - 2 * c};
                 SDL_RenderFillRect(r, &rc);
             }
-            kit::text(r, side < 0 ? lk : rk, static_cast<float>(side < 0 ? ax - 2 : ax + 2), static_cast<float>(midY + 8), 7.0f,
-                      can ? 0xFFDDDDDD : 0x80DDDDDD, side < 0 ? kit::Align::Right : kit::Align::Left, kit::Weight::Regular);
+            kit::text(r, side < 0 ? lkPrompt : rkPrompt, static_cast<float>(ax), static_cast<float>(midY + 4.5f), promptSize,
+                      can ? 0xFFEEEEEE : 0x80DDDDDD, kit::Align::Center, kit::Weight::Bold);
             HitBox& hb = side < 0 ? arrowL_ : arrowR_;  // generous: the arrow and its word (a finger on a phone / 3DS stylus)
-            hb = HitBox{static_cast<float>(side < 0 ? ax - 28 : ax - 2), static_cast<float>(midY - 12), 30.0f, 28.0f};
+            hb = HitBox{static_cast<float>(ax) - sidePromptW * 0.5f - 8.0f, static_cast<float>(midY - 12), sidePromptW + 16.0f, 28.0f};
         }
     }
     // Ability cartridges: spin in, stand face-on, slide and click into place (abilities::cardInsertAnim), one after another from the middle.

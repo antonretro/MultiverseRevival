@@ -575,6 +575,7 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
             WideSheet w;
             if (vfs::exists(dir / (name + ".sprite"))) try { w.sheet = loadSprite(dir.string(), name); } catch (...) {}
             w.tex = std::make_unique<TextureCache>(renderer_);
+            w.tex->setHd(hdTextures_);
             w.tex->setSearchPaths({dir.string()});
             it = wideSheets_.emplace(key, std::move(w)).first;
         }

@@ -36,7 +36,7 @@ public:
         std::string title;
         std::vector<Track> tracks;
     };
-    enum class Action { None, Back };
+    enum class Action { None, Back, TitleOriginal, TitleShuffle, TitleTrack };
     enum Column { kGroups, kTracks };
     static constexpr float kRowH = 14;  // one list row, in u
 
@@ -62,6 +62,7 @@ public:
     bool playing() const { return playG_ >= 0 && !paused_; }
     bool hasNowPlaying() const { return playG_ >= 0; }
     const Track* nowPlaying() const;
+    std::string titleTrackPath() const;
     void play(int g, int t);  // starts a track (restarts it when it is the one playing)
     void togglePause();       // play <-> pause the current track; nothing playing: plays the focused track
     void step(int dir);       // the next / previous track in the playing group (wraps)
@@ -86,6 +87,7 @@ private:
     int group_ = 0, track_ = 0, column_ = kGroups;
     int playG_ = -1, playT_ = -1;
     bool pendingBack_ = false;
+    Action pendingTitle_ = Action::None;
     float px_ = -1, py_ = -1;
     float scroll_[2] = {0, 0}, view_[2] = {120, 120};
     // pointer state: a press on a row, a drag of the list, a drag of a scrollbar thumb
@@ -96,7 +98,7 @@ private:
     struct Hit {
         std::vector<kit::FRect> groupRows, trackRows;
         std::vector<int> groupIdx, trackIdx;
-        kit::FRect prev, play, next, back, bar;
+        kit::FRect prev, play, next, back, bar, titleOriginal, titleShuffle, titleTrack;
         kit::FRect panel[2], thumb[2], track[2];  // list panels, scrollbar thumbs and their tracks
     } hit_;
 };

@@ -52,7 +52,7 @@ void Controls::update(const UiInput& in) {
 }
 
 void Controls::music() {
-    if (a.optionsReturn == ScreenId::Title) a.audio.playBGM(mvr::TitleScreen::kBgm);  // Options over the title
+    if (a.optionsReturn == ScreenId::Title) a.playTitleBgm();  // Options over the title
 }
 
 const MenuScreenBase* Controls::menu() {

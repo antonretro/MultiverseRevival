@@ -12,7 +12,7 @@ namespace mvr::powerup {
 //   SuperLeaf vfunction238 @ 0x005a20b0: 0x1c / 0x1d (leaf on the ground / fluttering down)
 //   TurtleShell (2021 Blue Shell) vfunction238: 0x1a, WeirdMushroom: 0x1e, PropellerMushroom: 0x1f
 //   GiantMushroom: 0x36, Clock: 0x24 (its own class, not a suit: it freezes the enemies)
-//   Bubble Flower is Demo 2.1 only; the frame is placed by eye (the sheet has no Bubble class in v7.8 data).
+//   Bubble Flower is Demo 2.1 only: the item-frame lookup maps 2052 and 2112 to 0x51.
 //
 // The style names ("Raccoon", "Ice", ...) are the ones ThemeSettings "SupportedPowerUps" lists; game/states/StyleRules.cpp
 // already maps the item ids to them, and a style that does not support a form turns that item into a Fire Flower.

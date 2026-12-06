@@ -105,6 +105,9 @@ struct AppContext {
     void fadeThrough(std::function<void()> then);
     void irisThrough(std::function<void()> then);
     void openAttract();
+    const std::string& titleBgm();
+    void playTitleBgm();
+    void setTitleBgm(std::string choice);
     void tickAttract();
     void showIntro();
     void startLevel(size_t index);
@@ -350,6 +353,7 @@ struct AppContext {
     // fading to black and back to the start at the end (ours: speed, loop, fade). The fade covers only the world.
     static constexpr double kAttractSpeed = 0.5;  // px per frame; ours
     size_t kAttractLevel = 0;
+    std::string activeTitleMusic;
     size_t attractIdx = 0;  // D2: the title cycles through the first stages: each scrolls past, fades out, the next fades in
     SceneTransition attractFx;
     double attractX = 0;

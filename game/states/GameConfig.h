@@ -39,6 +39,7 @@ struct GameConfig {
     // view; fromJson moves those to Fill once, and the next save writes the version so the choice sticks.
     static constexpr int kConfigVersion = 2;
     bool skipStageIntro = false;
+    std::string titleMusic;  // empty = original, "shuffle" = random, otherwise a jukebox track path
     // HD textures: load "<name>@2x.png" next to a picture and draw it at half size (Demo path "%s\%s@2x.png" and
     // config key "loadHDTexture", both confirmed as strings; default on is ours).
     bool hdTextures = true;

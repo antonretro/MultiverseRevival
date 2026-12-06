@@ -41,7 +41,7 @@ std::vector<MapCell> LevelViewer::batch2Cells(const nlohmann::json& o) const {
     else if (type == 1024) liquidCells(x, y, tileAt, cells, kPoisonTop, kPoisonBody);
     else if (type == 1025) liquidCells(x, y, tileAt, cells, kLavaTop, kLavaBody);
     else if (type == 1014) riverCells(x, y, tileAt, cells);
-    else if (type == 1018) cells = blasterCells(x, y, blasterLength(x, y, o.value("Height", 2), tileAt));
+    // 1018 Bill Blaster is now dynamic (gravity + moving platforms, #54); drawn & collided via b2_.blasters.
     return cells;
 }
 
@@ -281,9 +281,40 @@ void LevelViewer::updateBatch2() {
         return;
     }
 
-    // Bill Blasters.
+    // Bill Blasters: gravity, stacking, solid collision for Mario, and firing (#54).
     const float camL = static_cast<float>(camX_), camR = camL + screenLayout().worldW;
+    auto blasterSolid = [this](int tx, int ty) {
+        const TileCollision tc = collisionAt(tx, ty);
+        return tc == TileCollision::Solid || tc == TileCollision::SemiSolid;
+    };
     for (BillBlaster& bb : b.blasters) {
+        const float before = bb.bottom();
+        bb.tickGravity(blasterSolid, stageGravity_, stageH);
+        for (const BillBlaster& other : b.blasters) {
+            if (&other == &bb || other.fallen()) continue;
+            if (bb.left() < other.right() && bb.right() > other.left() && before <= other.top() + 0.5f && bb.bottom() > other.top())
+                bb.landOn(other.top());
+        }
+    }
+    if (alive) {
+        for (const BillBlaster& bb : b.blasters) {
+            if (bb.fallen()) continue;
+            const float cx0 = player_.x(), cy0 = player_.y();
+            const SolidHit h = resolveAgainstRect(cx0 - player_.halfWidth(), cy0 - ph, cx0 + player_.halfWidth(), cy0, player_.vy(),
+                                                  bb.left(), bb.top(), bb.right(), bb.bottom());
+            if (!h.hit) continue;
+            if (h.landOn) {
+                if (bb.carriedDx() != 0.0f) player_.shift(bb.carriedDx(), 0.0f);
+                player_.standOn(h.landY);
+            } else if (h.headHit) {
+                player_.bumpHead(h.headY);
+            } else {
+                player_.shift(h.dx, 0.0f);
+            }
+        }
+    }
+    for (BillBlaster& bb : b.blasters) {
+        if (bb.fallen()) continue;
         const bool inRange = bb.x() >= camL - 128 && bb.x() <= camR + 128;
         const int dir = px < bb.x() ? -1 : 1;
         const int aheadTx = static_cast<int>(std::floor((bb.x() + dir * T) / T)), muzzleTy = static_cast<int>(std::floor(bb.muzzleY() / T));
@@ -679,6 +710,20 @@ void LevelViewer::drawBatch2(int cx, int cy) {
     };
 
     // Background pictures (not IsFront) are drawn with the backdrop, before the tiles: LevelViewer::render.
+
+    // Bill Blasters (1018): dynamic tile stacks (#54).
+    if (SDL_Texture* tiles = tileLookup_.image.empty() ? nullptr : textures_->get(tileLookup_.image)) {
+        for (const BillBlaster& bb : b.blasters) {
+            if (bb.fallen()) continue;
+            for (int i = 0; i < bb.length(); ++i) {
+                const int tid = BillBlaster::tileId(i);
+                SDL_Rect src{(tid % 16) * T, (tid / 16) * T, T, T};
+                const WorldDst dst = worldDst(bb.left(), bb.top() + i * T, static_cast<float>(T), static_cast<float>(T), cx, cy);
+                if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
+                drawTexture(renderer_, tiles, &src, dst);
+            }
+        }
+    }
 
     // MapObject.sprite things.
     for (const BossBridge& br : b.bridges) {

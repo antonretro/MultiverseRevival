@@ -442,9 +442,11 @@ void setStyle(std::string_view style, uint32_t tintRgb, int accentChoice) {
     if (!seed) seed = styleSeed(style);
     if (!seed) seed = tintRgb ? seedFromSky(tintRgb) : 0xE60012;
     const Look next = derive(seed, tintRgb);
-    g.from = g.started ? look() : next;
+    // Snap immediately (no red->blue morph when opening Pause or switching menus, Anthony).
+    g.from = next;
     g.to = next;
-    g.fadeStart = g.started && !anim::reduceMotion() ? anim::now() : -10;
+    g.cur = next;
+    g.fadeStart = -10;
     g.started = true;
 }
 
@@ -1177,6 +1179,46 @@ void vectorIcon(SDL_Renderer* r, Icon g, float cx, float cy, float s, Argb c) {
         for (int i = 0; i < 10; ++i) triangle(r, cx, cy, p[i].x, p[i].y, p[(i + 1) % 10].x, p[(i + 1) % 10].y, c);
         break;
     }
+    case Icon::Gallery:
+        roundFrame(r, {cx - s * 0.40f, cy - s * 0.32f, s * 0.80f, s * 0.64f}, s * 0.08f, t, c);
+        circle(r, cx - s * 0.16f, cy - s * 0.10f, s * 0.08f, c);
+        triangle(r, cx - s * 0.30f, cy + s * 0.24f, cx + s * 0.04f, cy - s * 0.06f, cx + s * 0.32f, cy + s * 0.24f, c);
+        break;
+    case Icon::Music:
+        circle(r, cx - s * 0.16f, cy + s * 0.22f, s * 0.13f, c);
+        circle(r, cx + s * 0.20f, cy + s * 0.16f, s * 0.13f, c);
+        line(r, cx - s * 0.05f, cy + s * 0.20f, cx - s * 0.05f, cy - s * 0.28f, t, c);
+        line(r, cx + s * 0.31f, cy + s * 0.14f, cx + s * 0.31f, cy - s * 0.34f, t, c);
+        line(r, cx - s * 0.05f, cy - s * 0.28f, cx + s * 0.31f, cy - s * 0.34f, t * 1.3f, c);
+        break;
+    case Icon::Mail:
+        roundFrame(r, {cx - s * 0.40f, cy - s * 0.28f, s * 0.80f, s * 0.56f}, s * 0.08f, t, c);
+        line(r, cx - s * 0.36f, cy - s * 0.22f, cx, cy + s * 0.06f, t, c);
+        line(r, cx + s * 0.36f, cy - s * 0.22f, cx, cy + s * 0.06f, t, c);
+        break;
+    case Icon::Messages:
+        roundFrame(r, {cx - s * 0.38f, cy - s * 0.30f, s * 0.76f, s * 0.50f}, s * 0.12f, t, c);
+        triangle(r, cx - s * 0.16f, cy + s * 0.18f, cx - s * 0.26f, cy + s * 0.36f, cx + s * 0.02f, cy + s * 0.18f, c);
+        break;
+    case Icon::Shop:
+        roundFrame(r, {cx - s * 0.34f, cy - s * 0.12f, s * 0.68f, s * 0.48f}, s * 0.08f, t, c);
+        arc(r, cx, cy - s * 0.12f, s * 0.18f, kPi, 2 * kPi, t, c);
+        break;
+    case Icon::Help:
+        ring(r, cx, cy, s * 0.38f, t, c);
+        arc(r, cx, cy - s * 0.08f, s * 0.12f, kPi * 1.1f, kPi * 2.25f, t, c);
+        circle(r, cx, cy + s * 0.18f, s * 0.05f, c);
+        break;
+    case Icon::Friends:
+        ring(r, cx - s * 0.14f, cy - s * 0.16f, s * 0.14f, t, c);
+        arc(r, cx - s * 0.14f, cy + s * 0.34f, s * 0.24f, kPi, 2 * kPi, t, c);
+        ring(r, cx + s * 0.20f, cy - s * 0.12f, s * 0.11f, t, c);
+        arc(r, cx + s * 0.20f, cy + s * 0.34f, s * 0.18f, kPi, 2 * kPi, t, c);
+        break;
+    case Icon::Exit:
+        arc(r, cx, cy + s * 0.04f, s * 0.32f, -kPi * 0.28f, kPi * 1.28f, t * 1.1f, c);
+        line(r, cx, cy - s * 0.38f, cx, cy, t * 1.2f, c);
+        break;
     }
 }
 

@@ -31,7 +31,7 @@ void Shop::update(const UiInput& in) {
 }
 
 // The title music keeps playing under it.
-void Shop::music() { a.audio.playBGM(mvr::TitleScreen::kBgm); }
+void Shop::music() { a.playTitleBgm(); }
 
 void Shop::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
     a.shopScreen.draw(r, a.skin);

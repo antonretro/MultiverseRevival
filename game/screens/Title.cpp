@@ -93,7 +93,7 @@ void Title::update(const UiInput& in) {
 }
 
 void Title::music() {
-    a.audio.playBGM(mvr::TitleScreen::kBgm);
+    a.playTitleBgm();
 }
 
 const MenuScreenBase* Title::menu() {

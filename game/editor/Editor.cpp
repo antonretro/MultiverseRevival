@@ -1554,6 +1554,7 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"MoveDistance", "", Field::Int, {}, {}, 1, 0, 999});
         add({"MoveDuration", "", Field::Int, {}, {}, 10, 0, 9999});
         add({"IsShortSize", "", Field::Bool});
+        add({"RespawnMode", "Falling lift respawn", Field::Enum, {"On-Screen (3s)", "Off-Screen", "Never"}});
     } else if (type == 6001) {
         add({"PlayerCanJumpOver", "Player can jump over", Field::Bool});
     } else if (type == 6040) {
@@ -2774,7 +2775,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
                 if (worldAt(mouseX_, mouseY_, sx, sy)) { shapeX1_ = sx / T; shapeY1_ = sy / T; }
                 return;
             }
-            if (midDown_ && !panning_ && (std::abs(mouseX_ - panX_) > 3 || std::abs(mouseY_ - panY_) > 3)) panning_ = true;  // middle-drag
+            if (midDown_ && !panning_ && (std::abs(mouseX_ - panX_) >= 2 || std::abs(mouseY_ - panY_) >= 2)) panning_ = true;  // middle-drag
             if (panning_) {  // Hand tool, Space+drag, middle-drag: the level follows the mouse
                 const ScreenLayout& s = screenLayout();
                 camX_ = panCamX_ - (mouseX_ - panX_) * s.uiScale / s.worldPx;

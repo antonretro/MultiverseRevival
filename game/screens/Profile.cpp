@@ -68,7 +68,7 @@ void Profile::update(const UiInput& in) {
 }
 
 void Profile::music() {
-    if (a.optionsReturn == ScreenId::Title) a.audio.playBGM(mvr::TitleScreen::kBgm);  // Options over the title
+    if (a.optionsReturn == ScreenId::Title) a.playTitleBgm();  // Options over the title
 }
 
 void Profile::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {

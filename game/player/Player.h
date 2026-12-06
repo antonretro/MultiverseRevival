@@ -186,7 +186,7 @@ public:
     // PlayableCharacterDefine defaults, FUN_005b8470 [C]).
     static constexpr float kHalfWidth = 6.0f;
     static constexpr float kSmallHeight = 16.0f;  // confirmed: ControllableObjectSmallHeight
-    static constexpr float kBigHeight = 32.0f;
+    static constexpr float kBigHeight = 30.0f;  // never 32 px: 30 px fits 2-tile gaps cleanly (Anthony)
 
 private:
     void walk(const PlayerInput& in, bool water);

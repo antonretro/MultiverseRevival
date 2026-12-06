@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 #include <sys/stat.h>
@@ -484,6 +485,50 @@ void AppContext::irisThrough(std::function<void()> then) {
     const double fx0 = (viewer.playerX() - viewer.cameraX()) / std::max(1, sl.worldW);
     const double fy0 = (viewer.playerY() - 12 - viewer.cameraY()) / std::max(1, sl.worldH);
     if (viewer.demo() && fx0 > 0 && fx0 < 1 && fy0 > 0 && fy0 < 1) fx.setCentre(fx0, fy0);
+}
+
+const std::string& AppContext::titleBgm() {
+    if (!activeTitleMusic.empty()) return activeTitleMusic;
+    activeTitleMusic = mvr::TitleScreen::kBgm;
+    if (config.titleMusic.empty()) return activeTitleMusic;
+    if (config.titleMusic != "shuffle") {
+        if (mvr::vfs::exists(config.titleMusic)) activeTitleMusic = config.titleMusic;
+        return activeTitleMusic;
+    }
+    if (musicScreen.groups().empty()) musicScreen.scan(args.dataDirs);
+    std::vector<std::string> all, featured(8, mvr::TitleScreen::kBgm);
+    for (const auto& group : musicScreen.groups())
+        for (const auto& track : group.tracks) {
+            const std::string path = track.dir + "/" + track.file;
+            all.push_back(path);
+            if (group.title == "Construct SMW" && track.name == "Sunset") featured.insert(featured.end(), 6, path);
+            if (group.title == "Menus and general" && (track.name == "Overworld" || track.name == "Athletic" || track.name == "Bonus"))
+                featured.insert(featured.end(), 2, path);
+        }
+    static std::mt19937 rng(std::random_device{}());
+    const auto& pool = !all.empty() && std::uniform_int_distribution<int>(0, 3)(rng) == 0 ? all : featured;
+    activeTitleMusic = pool[std::uniform_int_distribution<size_t>(0, pool.size() - 1)(rng)];
+    return activeTitleMusic;
+}
+
+void AppContext::playTitleBgm() {
+    const bool shuffle = config.titleMusic == "shuffle";
+    const std::string& track = titleBgm();
+    if (shuffle && audio.bgm() == track && audio.bgmLengthMs() > 0 && audio.bgmFinished()) {
+        const std::string previous = track;
+        activeTitleMusic.clear();
+        const std::string& next = titleBgm();
+        if (next == previous) audio.restartBGM(next, false);
+        else audio.playBGMAsync(next, false);
+        return;
+    }
+    audio.playBGMAsync(track, !shuffle);
+}
+
+void AppContext::setTitleBgm(std::string choice) {
+    config.titleMusic = std::move(choice);
+    activeTitleMusic.clear();
+    saveConfig();
 }
 
 void AppContext::openAttract() {

@@ -113,7 +113,8 @@ bool LevelViewer::canCarry() const {
 void LevelViewer::pickUp(int index) {
     heldEnemy_ = index;
     Enemy& s = enemies_[static_cast<size_t>(index)];
-    s.hold(player_.x() + player_.facing() * (player_.halfWidth() + s.halfWidth()), player_.y());
+    const float holdY = player_.y() - (player_.big() && !player_.crouching() ? 6.0f : 2.0f);
+    s.hold(player_.x() + player_.facing() * (player_.halfWidth() + s.halfWidth() - 2.0f), holdY);
 }
 
 void LevelViewer::releaseCarry() {
@@ -150,7 +151,8 @@ void LevelViewer::updateCarry() {
     if (heldEnemy_ >= static_cast<int>(enemies_.size()) || !enemies_[static_cast<size_t>(heldEnemy_)].held()) { heldEnemy_ = -1; return; }
     if (!canCarry()) { releaseCarry(); return; }
     Enemy& s = enemies_[static_cast<size_t>(heldEnemy_)];
-    s.hold(player_.x() + player_.facing() * (player_.halfWidth() + s.halfWidth()), player_.y());
+    const float holdY = player_.y() - (player_.big() && !player_.crouching() ? 6.0f : 2.0f);
+    s.hold(player_.x() + player_.facing() * (player_.halfWidth() + s.halfWidth() - 2.0f), holdY);
     for (Enemy& e : enemies_) {  // a held shell knocks out an enemy it touches and breaks too [guess: SMW rule]
         if (&e == &s || e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
         if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.halfWidth() && e.y() > s.y() - s.height() && e.y() - e.height() < s.y()) {

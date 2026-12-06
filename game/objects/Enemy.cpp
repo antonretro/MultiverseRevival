@@ -234,8 +234,8 @@ void Enemy::releasePlace(float x, float feetY) {
 
 void Enemy::knockAway(float fromX) {
     held_ = false;
+    y_ = y();
     state_ = State::KnockedAway;
-    y_ += sink_;
     sink_ = 0;
     vy_ = kKnockUp;
     vx_ = (x_ >= fromX) ? 2.0f : -2.0f;  // kick-away speed 2.0 away from the source (DAT_007899f8 / DAT_00790eb4, confirmed)
@@ -360,7 +360,20 @@ void Enemy::moveY(const CollisionFn& c) {
     const bool wasGround = onGround_;
     y_ += vy_;
     onGround_ = false;
-    if (vy_ < 0) return;
+    if (vy_ < 0) {
+        if (state_ == State::Shell || state_ == State::ShellSliding) {
+            const int tx = static_cast<int>(std::floor(x_ / T));
+            const int ty = static_cast<int>(std::floor((y_ - height()) / T));
+            if (c(tx, ty) == TileCollision::Solid) {
+                y_ = static_cast<float>((ty + 1) * T) + height();
+                vy_ = 0;
+                wallBump_ = true;
+                wallTx_ = tx;
+                wallTy_ = ty;
+            }
+        }
+        return;
+    }
     // Walkers follow a slope's surface instead of walking through it or sinking into it (ours; before, slope tiles were
     // air to enemies, so a Koopa walked straight through a rising slope).
     float s = 0;

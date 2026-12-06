@@ -913,7 +913,21 @@ private:
     void loseLife();
 
     // Blocks and items. Level "Item" entries sit inside blocks: Index = ty * width + tx.
-    std::unordered_map<int, int> blockContents_;  // tile index -> item type (2001 coin, 2002 mushroom, …)
+    // Beta 5.2 (#53): Enemies (3000s), Vehicles (8001-8007 incl. Kuribo's Shoe 8004), and Helmets (9001+) placed inside
+    // container blocks (? / Brick / Hidden) are also stored in blockContents_ and spawned when bumped.
+    std::unordered_map<int, int> blockContents_;  // tile index -> item/enemy/vehicle/helmet type
+    struct BlockShoeExtra { bool stiletto = false, winged = false, powerUp = false; };
+    std::unordered_map<int, BlockShoeExtra> blockShoeExtra_;
+    static bool isContainerBlockTile(uint16_t id) { return id == 1 || id == 2 || id == 3; }
+    bool isHiddenInContainerBlock(float x, float y, int type) const {
+        const int w = std::max(1, level_.widthTiles);
+        const int tx = static_cast<int>(std::floor(x / Level::kTileSize));
+        const int ty = static_cast<int>(std::floor((y - Level::kTileSize * 0.5f) / Level::kTileSize));
+        if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return false;
+        if (!isContainerBlockTile(level_.tileAt(tx, ty))) return false;
+        auto it = blockContents_.find(ty * w + tx);
+        return it != blockContents_.end() && it->second == type;
+    }
     struct LooseItem { int index = 0, type = 0; bool still = false; };
     std::vector<LooseItem> looseItems_;  // Item-list entries in cells with no block ("MVRStill": stays still, ours)
     void spawnLooseItems();                         // they stand in the level as free items (respawn / edits)

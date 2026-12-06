@@ -9,6 +9,7 @@
 #include <map>
 #include <set>
 #include "engine/audio/Audio.h"
+#include "engine/assets/StyleCatalog.h"
 #include "engine/platform/Screen.h"
 #include "engine/platform/Vfs.h"
 
@@ -29,7 +30,7 @@ std::string lower(std::string s) {
 }
 bool isMusicFile(const fs::path& p) {
     const std::string e = lower(p.extension().string());
-    return e == ".ogg" || e == ".mp3" || e == ".wav";
+    return e == ".ogg" || e == ".mp3" || e == ".wav" || e == ".mid" || e == ".midi";
 }
 }  // namespace
 
@@ -60,6 +61,11 @@ void MusicScreen::scan(const std::vector<std::string>& dataDirs) {
             addTracks(g, seenStyle[style], e.path() / "BGM");
         }
     }
+    for (const auto& pack : StyleCatalog::packs()) {
+        Group& group = styles[pack.style];
+        group.title = pack.style;
+        addTracks(group, seenStyle[pack.style], fs::path(pack.folder) / "BGM");
+    }
     auto byTitle = [](const Track& a, const Track& b) { return lower(a.title) < lower(b.title); };
     std::sort(general.tracks.begin(), general.tracks.end(), byTitle);  // sorted across the data folders, not per folder
     for (auto& [name, g] : styles) std::sort(g.tracks.begin(), g.tracks.end(), byTitle);
@@ -70,6 +76,12 @@ void MusicScreen::scan(const std::vector<std::string>& dataDirs) {
     column_ = kGroups;
     playG_ = playT_ = -1;
     scroll_[0] = scroll_[1] = 0;
+}
+
+std::string MusicScreen::titleTrackPath() const {
+    if (track_ < 0 || track_ >= rowCount(kTracks)) return {};
+    const Track& track = groups_[static_cast<size_t>(group_)].tracks[static_cast<size_t>(track_)];
+    return track.dir + "/" + track.file;
 }
 
 int MusicScreen::trackCount() const {
@@ -203,6 +215,11 @@ void MusicScreen::move(int dy) {
 }
 
 MusicScreen::Action MusicScreen::update(const UiInput& in) {
+    if (pendingTitle_ != Action::None) {
+        const Action action = pendingTitle_;
+        pendingTitle_ = Action::None;
+        return action;
+    }
     if (!active_) return Action::None;
     if (pendingBack_) {
         pendingBack_ = false;
@@ -278,6 +295,9 @@ void MusicScreen::pointer(int uiX, int uiY, bool click, bool held) {
         down_ = true;
         dragging_ = false;
         pressCol_ = pressRow_ = thumbCol_ = -1;
+        if (hit_.titleOriginal.contains(px_, py_)) { pendingTitle_ = Action::TitleOriginal; anim::cue(UiSfx::Ok); down_ = false; return; }
+        if (hit_.titleShuffle.contains(px_, py_)) { pendingTitle_ = Action::TitleShuffle; anim::cue(UiSfx::Ok); down_ = false; return; }
+        if (hit_.titleTrack.contains(px_, py_) && !titleTrackPath().empty()) { pendingTitle_ = Action::TitleTrack; anim::cue(UiSfx::Ok); down_ = false; return; }
         if (hit_.back.contains(px_, py_)) { pendingBack_ = true; down_ = false; return; }
         if (hit_.prev.contains(px_, py_)) { step(-1); anim::cue(UiSfx::Tick); down_ = false; return; }
         if (hit_.next.contains(px_, py_)) { step(1); anim::cue(UiSfx::Tick); down_ = false; return; }
@@ -354,9 +374,15 @@ void MusicScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     kit::panel(r, head);
     kit::icon(r, Icon::Music, head.x + 14, head.cy(), 14, L.accent, true);
     kit::textMid(r, "Music", head.x + 28, head.y, head.h, 9.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
-    const std::string sub = std::to_string(trackCount()) + (trackCount() == 1 ? " track" : " tracks") + " in " + std::to_string(groups_.size()) +
-                            (groups_.size() == 1 ? " group" : " groups");
-    kit::textMid(r, sub, head.r() - 8, head.y, head.h, kSmall, L.textDim, kit::Align::Right);
+    const float buttonW = std::min(55.0f, std::max(30.0f, (head.w - 96.0f) / 3.0f));
+    auto titleButton = [&](kit::FRect& rc, int slot, const char* label) {
+        rc = {head.r() - 5 - slot * (buttonW + 3), head.cy() - 8, buttonW, 16};
+        kit::button(r, anim::id("music.title", slot), rc, label, false,
+                    {rc.contains(px_, py_), false, false, false}, Icon::None, kSmall);
+    };
+    titleButton(hit_.titleTrack, 1, "Use track");
+    titleButton(hit_.titleShuffle, 2, "Shuffle");
+    titleButton(hit_.titleOriginal, 3, "Original");
 
     // ---- columns
     const float top = head.b() + kGap, barH = 40, footH = 24;

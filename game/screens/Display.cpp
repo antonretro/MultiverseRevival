@@ -49,10 +49,8 @@ Display::Bottom Display::bottomMode() const {
         case ScreenId::Play: case ScreenId::Intro: case ScreenId::Result: case ScreenId::Map: case ScreenId::Editor:
         case ScreenId::Options:
             return Bottom::Top;
-        case ScreenId::Adventure: case ScreenId::Ask: case ScreenId::Levels: case ScreenId::Name: case ScreenId::PickIcon:
-        case ScreenId::Profile: case ScreenId::Worlds:
-            return Bottom::Scaled;
         default:
+            // Full 320x240 bottom screen at 1:1 pixels (no 16:9 letterboxing, Anthony 3DS feedback).
             return Bottom::Native;
     }
 }
@@ -103,16 +101,11 @@ void Display::drawSecondary([[maybe_unused]] SDL_Renderer* r, [[maybe_unused]] c
         if (a.osk.active()) {  // the on-screen keyboard: tap the keys with the stylus
             a.osk.draw(r, a.skin, true);
         } else if (a.screen == ScreenId::Editor) {
-            const float k = mvr::n3ds::kMirrorScale;
-            SDL_RenderSetScale(r, k, k);
-            SDL_Rect top{0, 0, 400, 240};
-            SDL_RenderSetViewport(r, &top);
-            SDL_Rect dst{lay.worldX, lay.worldY, lay.screenW, lay.screenH};
-            SDL_RenderCopy(r, a.window.worldTarget(), nullptr, &dst);
-            a.editor->renderUi();
+            // 3DS Editor: level canvas stays clean on the top screen; the Editor UI fills the 320x240 bottom touch screen.
+            lay = bottomLayout(Bottom::Native);
             SDL_RenderSetViewport(r, nullptr);
             SDL_RenderSetScale(r, 1, 1);
-            a.skin.text(r, "STYLUS = MOUSE  (TOUCH THE PICTURE)", 8, mvr::n3ds::kMirrorH + 8);
+            a.editor->renderUi();
         } else if (menuOnBottom()) {  // Beta 5: the screen's menu on the touch screen, the game on top
             const Bottom mode = bottomMode();
             lay = bottomLayout(mode);

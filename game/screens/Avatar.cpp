@@ -49,7 +49,7 @@ bool Avatar::touch(const TouchEdge& t) {
 void Avatar::update([[maybe_unused]] const UiInput& in) {}
 
 void Avatar::music() {
-    if (a.optionsReturn == ScreenId::Title) a.audio.playBGM(mvr::TitleScreen::kBgm);  // Options over the title
+    if (a.optionsReturn == ScreenId::Title) a.playTitleBgm();  // Options over the title
 }
 
 void Avatar::drawUi(SDL_Renderer* r, int uw, int uh) {

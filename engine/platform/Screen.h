@@ -154,16 +154,15 @@ private:
     }
     void finishUi() {
         if (editorUi > 0) {
-            // The editor's sizes (Anthony 2026-11-30: "Small is really small, medium's really big, and then large is
-            // really big"; then of Small: "you can barely read text on it"): Large = the old Medium (about 270 lines),
-            // Medium half a step smaller, Small a quarter step under that, and Small's text stays at Medium's size.
-            // 1080p: 3.25 / 3.5 / 4 px per unit; 1440p: 4.25 / 4.5 / 5; 720p: 1.25 / 1.5 / 2.
-            const int large = std::max(1, (outH + 60) / 270);
-            const float medium = std::max(1.0f, large - 0.5f);
-            uiScale = editorUi == 1 ? std::max(1.0f, large - 0.75f) : editorUi == 2 ? medium : static_cast<float>(large);
-            // Text never under Medium's size in Small, and never under 2 px per unit (12 px text: smaller, thin
-            // letters drop out, e.g. 720p's 1.5).
-            editorTextScale = std::max(editorUi == 1 ? medium : 0.0f, uiScale < 2 ? 2.0f : 0.0f);
+            // Separate desktop Editor UI scale (Anthony): consistent pixel size across windowed and F11 fullscreen
+            // so pressing F11 gives more canvas instead of blowing up the panels (Small 1.5x, Medium 2.0x, Large 2.5x).
+            // Tiny screens (< 600 px tall, e.g. 3DS) fall back to 1.0x.
+            if (outH < 600) {
+                uiScale = 1.0f;
+            } else {
+                uiScale = editorUi == 1 ? 1.5f : editorUi == 2 ? 2.0f : 2.5f;
+            }
+            editorTextScale = uiScale < 2.0f ? 2.0f : 0.0f;
         } else {
             editorTextScale = 0;
         }

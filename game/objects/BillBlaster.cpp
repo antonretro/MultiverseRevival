@@ -1,4 +1,6 @@
 #include "game/objects/BillBlaster.h"
+#include <algorithm>
+#include <cmath>
 
 namespace mvr {
 
@@ -33,6 +35,24 @@ BillBlaster::Shot BillBlaster::tick(bool inRange, bool blockedAhead, int existin
     }
     ++age_;
     return s;
+}
+
+void BillBlaster::tickGravity(const std::function<bool(int, int)>& solidAt, float gravity, float stageH) {
+    carriedDx_ = 0.0f;
+    if (fallen_) return;
+    vy_ = std::min(vy_ + gravity, 4.0f);
+    y_ += vy_;
+    const int txL = static_cast<int>(std::floor((x_ - 6.0f) / 16.0f));
+    const int txR = static_cast<int>(std::floor((x_ + 6.0f) / 16.0f));
+    const int ty = static_cast<int>(std::floor(y_ / 16.0f));
+    if (solidAt(txL, ty) || solidAt(txR, ty)) {
+        y_ = static_cast<float>(ty * 16);
+        vy_ = 0.0f;
+        onGround_ = true;
+    } else {
+        onGround_ = false;
+    }
+    if (top() > stageH + 32.0f) fallen_ = true;
 }
 
 }  // namespace mvr

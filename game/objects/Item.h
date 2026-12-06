@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include <functional>
 #include "game/physics/TileCollision.h"
 
@@ -59,6 +60,13 @@ public:
     bool harmful() const { return kind_ == Kind::PoisonMushroom || kind_ == Kind::RottenMushroom; }
     int wingFrame(uint64_t tick) const;  // Rotten (winged) wing frame, or -1
     void collect() { state_ = State::Gone; }
+    // Classic Mario block bump: an active item on top of a hit brick/? block hops up and reverses away from the hit.
+    void bumpFromBelow(float blockCenterX) {
+        if (state_ != State::Active || kind_ == Kind::Coin || kind_ == Kind::BigCoin) return;
+        vy_ = -3.0f;
+        onGround_ = false;
+        if (vx_ != 0.0f) vx_ = (x_ < blockCenterX) ? -std::fabs(vx_) : std::fabs(vx_);
+    }
 
     Kind kind() const { return kind_; }
     State state() const { return state_; }

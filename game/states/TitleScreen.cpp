@@ -517,14 +517,21 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
     // screen, 320 px) cannot get smaller, so a name that does not fit is left off: the tile is its picture, and the caption
     // under the row names the focused mode.
     float size = pix ? 4.4f : 4.8f;
-    const float w = kit::textW(modeName(item), size, kit::Weight::Heavy), room = art.w - 2.0f;
+    const char* label = modeName(item);
+    const float w = kit::textW(label, size, kit::Weight::Heavy), room = art.w - 2.0f;
     if (w > room && w > 0) {
-        if (pix) return;
-        size *= room / w;
+        if (pix) {
+            // 3DS 320px bottom screen: use a compact label that fits instead of leaving the strip blank.
+            if (item == kNewGame) label = "ADVENT";
+            else if (item == kStagePack) label = "PACKS";
+            else if (item == kChallenge) label = "CHALL";
+        } else {
+            size *= room / w;
+        }
     }
-    kit::textMid(r, modeName(item), rc.cx() + 0.3f, strip.y + 0.4f, stripH - 1, size, kit::argb(0x000000, 0x60), kit::Align::Center,
+    kit::textMid(r, label, rc.cx() + 0.3f, strip.y + 0.4f, stripH - 1, size, kit::argb(0x000000, 0x60), kit::Align::Center,
                  kit::Weight::Heavy);
-    kit::textMid(r, modeName(item), rc.cx(), strip.y, stripH - 1, size, kit::argb(0xFFFFFF), kit::Align::Center,
+    kit::textMid(r, label, rc.cx(), strip.y, stripH - 1, size, kit::argb(0xFFFFFF), kit::Align::Center,
                  kit::Weight::Heavy);
 }
 
@@ -778,10 +785,11 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             if (f < 0.02f) continue;
             kit::Opacity o(f * std::clamp(static_cast<float>(slide_ - 10) / 10.0f, 0.0f, 1.0f));
             const char* nm = modeName(it);
-            kit::text(r, nm, W / 2 + 0.4f, capY + (1 - f) * 2 + 0.8f, pix ? 7.0f : 9.5f, kit::argb(0x000000, 0xA0), kit::Align::Center, kit::Weight::Heavy);
-            kit::text(r, nm, W / 2, capY + (1 - f) * 2, pix ? 7.0f : 9.5f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
-            kit::text(r, hint(it), W / 2 + 0.3f, capY + (pix ? 9.0f : 12.5f) + 0.5f, pix ? 4.6f : 5.2f, kit::argb(0x000000, 0xA0), kit::Align::Center);
-            kit::text(r, hint(it), W / 2, capY + (pix ? 9.0f : 12.5f), pix ? 4.6f : 5.2f, L.text, kit::Align::Center);
+            // Mario headline font for the focused mode title (ADVENTURE, STAGE PACKS, etc.) above the subtitle (Anthony).
+            const float headH = pix ? 9.5f : 12.5f;
+            kit::headline(r, nm, W / 2, capY + (1 - f) * 2 + headH * 0.45f, headH, W - 24);
+            kit::text(r, hint(it), W / 2 + 0.3f, capY + (pix ? 10.5f : 14.0f) + 0.5f, pix ? 4.6f : 5.2f, kit::argb(0x000000, 0xA0), kit::Align::Center);
+            kit::text(r, hint(it), W / 2, capY + (pix ? 10.5f : 14.0f), pix ? 4.6f : 5.2f, L.text, kit::Align::Center);
         }
         {
             int n = 0;

@@ -105,7 +105,9 @@ public:
     bool behindScenery() const { return kind_ == Kind::Piranha; }  // drawn behind pipes
 
     float x() const { return x_; }
-    float y() const { return y_ + sink_; }  // feet (Piranha: shifted down while inside its pipe)
+    float y() const { return ceilingPiranha() ? y_ + height() - sink_ : y_ + sink_; }
+    void setPiranhaDirection(int direction) { piranhaDown_ = kind_ == Kind::Piranha && direction == 2; }
+    bool ceilingPiranha() const { return piranhaDown_ && state_ == State::Walk; }
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     float halfWidth() const { return 7.0f; }
@@ -170,6 +172,7 @@ private:
     bool held_ = false;
     int shellAge_ = 0;  // ticks resting as a shell (carriable() gate)
     bool spikeDiagonal_ = false;
+    bool piranhaDown_ = false;
     int type_ = 0;
     float walkH_ = 0;
     bool faceLeft_ = true;  // the original's facing flag (GameObjectBase +0xc0; enemies start facing left)
