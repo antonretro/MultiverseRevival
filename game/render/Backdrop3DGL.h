@@ -20,6 +20,7 @@ bool b3glSupported(SDL_Renderer* r);  // the renderer is the OpenGL backend and 
 B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene);  // uploads the scene; nullptr on failure
 void b3glDestroy(B3Gl* g);
 // Draws the scene (sky, meshes with the palette's shading) for `cam`; returns the SDL texture holding the picture (owned by g), or nullptr.
+double b3glGpuMs(const B3Gl* g);  // smoothed GPU time of the 3D pass in ms (0 until the first timer query returns)
 SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Camera& cam, double seconds);
 
 }  // namespace mvr

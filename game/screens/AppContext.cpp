@@ -424,6 +424,7 @@ void AppContext::applyWindow() {
                      : config.frameRate == mvr::GameConfig::Fps60     ? 60
                      : config.frameRate == mvr::GameConfig::FpsMonitor ? window.refreshRate()
                                                                        : 0);
+    if (std::getenv("MVR_UNCAPPED")) { window.setVSync(false); loop.setFrameCap(0); }  // dev (render backend / frame time checks): no vsync, no limiter
 #endif
     viewer.setWallJumpOption(config.wallJump);
     viewer.setSpentBlocksVanish(config.spentBlocksVanish);

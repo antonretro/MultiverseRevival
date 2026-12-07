@@ -44,7 +44,9 @@ namespace {
     X(PFNGLBLITFRAMEBUFFERPROC, glBlitFramebuffer) X(PFNGLCHECKFRAMEBUFFERSTATUSPROC, glCheckFramebufferStatus)                          \
     X(PFNGLGENERATEMIPMAPPROC, glGenerateMipmap) X(PFNGLACTIVETEXTUREPROC, glActiveTexture) X(PFNGLBLENDFUNCSEPARATEPROC, glBlendFuncSeparate) \
     X(PFNGLBLENDEQUATIONSEPARATEPROC, glBlendEquationSeparate) X(PFNGLGETUNIFORMBLOCKINDEXPROC, glGetUniformBlockIndex) \
-    X(PFNGLUNIFORMBLOCKBINDINGPROC, glUniformBlockBinding) X(PFNGLBINDBUFFERBASEPROC, glBindBufferBase) X(PFNGLBUFFERSUBDATAPROC, glBufferSubData)
+    X(PFNGLUNIFORMBLOCKBINDINGPROC, glUniformBlockBinding) X(PFNGLBINDBUFFERBASEPROC, glBindBufferBase) X(PFNGLBUFFERSUBDATAPROC, glBufferSubData) \
+    X(PFNGLGENQUERIESPROC, glGenQueries) X(PFNGLBEGINQUERYPROC, glBeginQuery) X(PFNGLENDQUERYPROC, glEndQuery) \
+    X(PFNGLGETQUERYOBJECTIVPROC, glGetQueryObjectiv) X(PFNGLGETQUERYOBJECTUI64VPROC, glGetQueryObjectui64v)
 
 #define B3_DECL(T, N) T N = nullptr;
 struct Fn { B3_GL_FUNCS(B3_DECL) } gl;
@@ -431,6 +433,10 @@ struct B3Gl {
     GLuint blurProg = 0, compProg = 0, texScene = 0, texDepth = 0, fboScene = 0, texA = 0, texB = 0, fboA = 0, fboB = 0;
     GLint uSrc = -1, uDir = -1, uScene = -1, uDepth = -1, uBlur = -1;
     bool post = true;
+    GLuint query[2] = {0, 0};      // GPU time of the whole 3D pass (GL_TIME_ELAPSED), read one frame late so it never stalls
+    bool queryBusy[2] = {false, false};
+    int queryIdx = 0;
+    double gpuMs = 0;              // smoothed
     float bloomThr = 0.6f, bloomI = 0.f;
     std::vector<B3GlMesh> meshes;
     std::vector<GLuint> tex;
@@ -442,6 +448,8 @@ struct B3Gl {
     GLint uAlb = -1, uNrm = -1, uEmi = -1;
     Grade grade;
 };
+
+double b3glGpuMs(const B3Gl* g) { return g ? g->gpuMs : 0.0; }
 
 bool b3glSupported(SDL_Renderer* r) {
     SDL_RendererInfo ri;
@@ -612,6 +620,24 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     SavedState st;
     st.save();
     if (!ensureTarget(g, r, w, h)) { st.restore(); return nullptr; }
+    if (!g->query[0]) gl.glGenQueries(2, g->query);
+    bool timing = false;
+    {   // two slots alternate: read the result of the pass issued two frames ago (ready by now, never stalls), then time this one
+        const int slot = g->queryIdx;
+        g->queryIdx = 1 - slot;
+        if (g->queryBusy[slot]) {
+            GLint avail = 0;
+            gl.glGetQueryObjectiv(g->query[slot], GL_QUERY_RESULT_AVAILABLE, &avail);
+            if (avail) {
+                GLuint64 ns = 0;
+                gl.glGetQueryObjectui64v(g->query[slot], GL_QUERY_RESULT, &ns);
+                const double ms = static_cast<double>(ns) / 1e6;
+                g->gpuMs = g->gpuMs == 0 ? ms : g->gpuMs * 0.95 + ms * 0.05;
+                g->queryBusy[slot] = false;
+            }
+        }
+        if (!g->queryBusy[slot]) { gl.glBeginQuery(GL_TIME_ELAPSED, g->query[slot]); g->queryBusy[slot] = true; timing = true; }
+    }
     const float* P = scene.params;
     const float* E = scene.env;
 
@@ -736,6 +762,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g->fboMs);
         gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g->fboRes);
         gl.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        if (timing) gl.glEndQuery(GL_TIME_ELAPSED);
         st.restore();
         return g->target;
     }
@@ -767,6 +794,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     bindTo(0, g->texScene); bindTo(1, g->texDepth); bindTo(2, g->texB);
     g1.DrawArrays(GL_TRIANGLES, 0, 3);
     bindTo(1, 0); bindTo(2, 0); bindTo(0, 0);
+    if (timing) gl.glEndQuery(GL_TIME_ELAPSED);
     st.restore();
     return g->target;
 }
@@ -779,6 +807,7 @@ namespace mvr {
 bool b3glSupported(SDL_Renderer*) { return false; }
 B3Gl* b3glCreate(SDL_Renderer*, const Scene3D&) { return nullptr; }
 void b3glDestroy(B3Gl*) {}
+double b3glGpuMs(const B3Gl*) { return 0.0; }
 SDL_Texture* b3glDraw(B3Gl*, SDL_Renderer*, const Scene3D&, const B3Camera&, double) { return nullptr; }
 }  // namespace mvr
 
