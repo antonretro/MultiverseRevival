@@ -6,6 +6,8 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'recovery', 'tools'))
 import sfmb_json
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import orig_theme_io
 FORMS = ['Small', 'Big', 'Fire', 'Ice', 'Raccoon', 'Propeller', 'Shell', 'Frog', 'Hammer', 'Cloud']
 ANIMS = ['Idle', 'Walk', 'Jump', 'Crouch']
 HALF = 6
@@ -59,12 +61,14 @@ def measure(res, dirs, form):
 def main():
     rows = []; seen = set()
     for res in sorted(glob.glob(os.path.join(ROOT, 'recovery', 'data', '*', 'Resources')), reverse=True):
-        for th in sorted(glob.glob(os.path.join(res, 'GameThemes', '*', 'ThemeSettings.json'))):
+        for th in sorted(glob.glob(os.path.join(res, 'GameThemes', '*', 'ThemeSettings.*'))):
+            if not th.endswith(('.sfmb_theme', '.json')): continue
             style = os.path.basename(os.path.dirname(th))
             if style in seen: continue
             seen.add(style)
-            try: ts = jload(th)
-            except Exception: continue
+            # .sfmb_theme first, then .json, like engine/assets/Theme.cpp
+            ts = orig_theme_io.read_theme_settings(os.path.dirname(th))
+            if ts is None: continue
             base = ts.get('BaseTheme', '')
             dirs = [os.path.join('GameThemes', d) for d in (style, base, 'SMB') if d]
             big, small = ts.get('ControllableObjectBigHeight', 28), ts.get('ControllableObjectSmallHeight', 16)

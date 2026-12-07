@@ -325,6 +325,9 @@ def build_style(name: str, answers: dict, textures: Path, sounds: Path, demo: Pa
         "ColorUnderground": 0x0F380F if gb else 0x000000,
     }
     (style_dir / "ThemeSettings.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))  # the original game only reads ThemeSettings.sfmb_theme
+    import orig_theme_io  # noqa: E402
+    orig_theme_io.write_sfmb_theme(style_dir, settings)
 
     # --- music -------------------------------------------------------------
     for theme in THEMES:

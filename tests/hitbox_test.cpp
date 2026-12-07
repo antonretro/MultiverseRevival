@@ -12,6 +12,7 @@
 #undef main  // SDL.h renames main to SDL_main; this test links without SDL2main
 #include "engine/assets/Codec.h"
 #include "engine/assets/Sprite.h"
+#include "engine/assets/Theme.h"
 #include "engine/platform/Vfs.h"
 #include "game/player/Costume.h"
 #include "game/player/HurtBox.h"
@@ -320,13 +321,14 @@ int main(int argc, char** argv) {
     // (fallback 16 / 32), never the drawn sprite; ducking is the fixed 14 px box and fits a one-tile gap.
     if (argc > 1) {
         namespace fs = std::filesystem;
-        auto readJson = [](const fs::path& p) {
+        // The style's settings through the engine's own loader (ThemeSettings.sfmb_theme first, then .json), so a style
+        // that only has the original's file (Stickman) is checked too.
+        auto readJson = [](const fs::path& dir) {
             nlohmann::json j;
             try {
-                auto bytes = codec::readFile(p.string());
-                std::string text = codec::isNeoarcEncrypted(bytes) ? codec::decryptNeoarcJson(bytes) : std::string(bytes.begin(), bytes.end());
-                if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF) text.erase(0, 3);
-                j = nlohmann::json::parse(text);
+                ThemeSettings t;
+                t.load(dir.string());
+                j = t.raw();
             } catch (...) {}
             return j;
         };
@@ -336,7 +338,7 @@ int main(int argc, char** argv) {
             if (!fs::exists(themes)) continue;
             for (const auto& e : fs::directory_iterator(themes)) {
                 if (!e.is_directory()) continue;
-                const nlohmann::json ts = readJson(e.path() / "ThemeSettings.json");
+                const nlohmann::json ts = readJson(e.path());
                 if (!ts.is_object()) continue;
                 const std::string style = e.path().filename().string();
                 const float small = static_cast<float>(ts.value("ControllableObjectSmallHeight", 16));

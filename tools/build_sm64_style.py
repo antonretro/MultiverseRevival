@@ -178,6 +178,9 @@ def build(art: Path, demo: Path, out: Path) -> None:
     settings["MvrBlocksVanish"] = True  # ours: a hit ! box / brick breaks away, no used block (as in 64)
     settings["MvrOwnHud"] = True  # ours: the HUD draws from this style's Hud.png (64's head and coin icons)
     (style / "ThemeSettings.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))  # the original game only reads ThemeSettings.sfmb_theme
+    import orig_theme_io  # noqa: E402
+    orig_theme_io.write_sfmb_theme(style, settings)
     print(f"  {STYLE}: {len(list(sprite.glob('*.png')))} pictures, {len(list(sound.glob('*.wav')))} sounds -> {style}")
 
 

@@ -106,13 +106,14 @@ def theme_settings():
         },
     }
     d = OUT.parent
-    # The original's own file format: "Neoarc's Json Encrypted v0.3" (XOR key + MD5, see recovery/tools/sfmb_json.py), so the
-    # style loads in the original game as well. Our engine reads this and plain JSON alike.
-    import hashlib
-    plain = json.dumps(ts, indent=chr(9)).encode("utf-8")
-    key = bytes([19, 82, 3, 15, 18, 44, 66, 77])
-    body = bytes(b ^ key[i % 8] for i, b in enumerate(plain))
-    (d / "ThemeSettings.json").write_bytes(b"Neoarc's Json Encrypted v0.3|" + body + hashlib.md5(plain).hexdigest().encode())
+    # The original game only reads ThemeSettings.sfmb_theme (bJson); a ThemeSettings.json is ignored by it.
+    # Our engine reads the same file, so one file serves both.
+    sys.path.insert(0, str(ROOT / "tools"))
+    import orig_theme_io
+    orig_theme_io.write_sfmb_theme(d, ts)
+    old = d / "ThemeSettings.json"
+    if old.exists():
+        old.unlink()
 
 
 def main():
