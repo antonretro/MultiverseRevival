@@ -211,6 +211,10 @@ def export(theme: str, out_dir: Path) -> Path:
         g, T = i[0], i[1]
         if g.startswith("Sky") or "Effect" in g:   # sky dome = screen-space gradient (params); wonder-effect stars only in Wonder mode
             return False
+        if theme == "Overworld" and ("Karikomi" in g or g.startswith("Cloud")):
+            # Overworld look fixes (Anthony, vs the game): the flower-star hedge sits at the course start (x 4.8, z -50) and fills the
+            # sky of the sample view; the flat Cloud* cards read as pasted 2D sprites. The renderer's soft procedural clouds replace them.
+            return False
         return T[2] <= -20.0 or ((g.startswith("DV") or g.startswith("Cloud")) and T[2] <= NEAR_Z_MAX)   # near layer: DV pieces only
     insts = sorted((i for i in scene3d.instances(course, zmax=NEAR_Z_MAX) if wanted(i)), key=lambda i: i[1][2])
     low_level = 0
@@ -283,6 +287,19 @@ def export(theme: str, out_dir: Path) -> Path:
                 nn4 = np.concatenate([nn, tan], 1)                       # thin() carries normals; tangents ride along
                 p, nn4, uv, tris = thin(p, nn4, uv, tris, 2 ** low_level if LOWPOLY else LOD_K[lod])
                 nn, tan = nn4[:, :3], nn4[:, 3:]
+            if theme == "Overworld" and "JimenHana" in model and len(tris) > 300:   # the pink-white noise wall: scatter the flower cards (1 in 12)
+                nn4 = np.concatenate([nn, tan], 1)
+                p, nn4, uv, tris = thin(p, nn4, uv, tris, 12)
+                nn, tan = nn4[:, :3], nn4[:, 3:]
+            sea = theme == "Overworld" and ("Umi" in model or model.endswith(("FarGroundA", "FarGroundB")))   # all Ground* use the blue wave-sheet texture
+            if sea:   # Wonder's sea is smooth turquoise water with a soft highlight, not the striped wave sheet: our own smooth texture (GUESS look)
+                yy, xx = np.mgrid[0:64, 0:64] / 63.0
+                water = np.array([0.10, 0.72, 0.80]) * (1 - yy[..., None]) + np.array([0.45, 0.88, 0.90]) * yy[..., None]
+                glow = np.exp(-(((xx - 0.5) / 0.35) ** 2 + ((yy - 0.55) / 0.12) ** 2))[..., None]
+                mat = dict(mat, alb=np.clip(water + 0.22 * glow, 0, 1))
+                ex = dict(ex, nmap=None, emi=None)
+                nn = np.tile(np.array([0.0, 1.0, 0.0], np.float32), (len(nn), 1))   # flat normals: smooth water, no wave facets
+                tan = np.tile(np.array([1.0, 0.0, 0.0, 1.0], np.float32), (len(nn), 1))
             if mat.get("cloud"):                          # CloudLight: white tops, blue-grey undersides (scene3d's cloud look)
                 tt = np.clip(0.55 + 0.5 * nn[:, 1], 0, 1)[:, None]
                 lit = np.array([0.69, 0.77, 0.90]) * (1 - tt) + np.array([1.0, 1.0, 1.0]) * tt

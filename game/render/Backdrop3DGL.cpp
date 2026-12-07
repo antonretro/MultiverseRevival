@@ -278,10 +278,30 @@ void main() {
 const char* kSkyFrag = R"(
 B3_LOC(0) in vec2 vP;
 layout(location=0) out vec4 oCol;
+float b3Hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float b3Noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(b3Hash(i), b3Hash(i + vec2(1.0, 0.0)), f.x), mix(b3Hash(i + vec2(0.0, 1.0)), b3Hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float b3Fbm(vec2 p) {
+    float a = 0.5, s = 0.0;
+    for (int k = 0; k < 5; ++k) { s += a * b3Noise(p); p = p * 2.03 + 7.1; a *= 0.5; }
+    return s;
+}
 void main() {
     float y = 1.0 - vP.y;                         // 0 top .. 1 bottom
     vec3 c = y < 0.5 ? mix(uSkyTop.rgb, uSkyMid.rgb, y * 2.0) : mix(uSkyMid.rgb, uSkyLow.rgb, (y - 0.5) * 2.0);
     c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uGA.w) * uGB.w * uGB.rgb;
+    if (uGE.w > 0.0) {   // soft puffy clouds low on the horizon (ours: value-noise fbm; Wonder's sky texture is not in the dump). Drift with the camera x.
+        vec2 q = vec2(vP.x * 1.8 + uCam.x * 0.004, y * 4.5);
+        float d = b3Fbm(q);
+        float band = smoothstep(0.02, 0.30, y) * (1.0 - smoothstep(0.42, 0.62, y));   // big puffs, low in the sky (the sea covers y > 0.5)
+        float cov = smoothstep(0.50, 0.60, d + 0.2 * band) * band * uGE.w;
+        float lit = clamp(0.55 + (d - b3Fbm(q + vec2(0.0, 0.2))) * 5.0, 0.0, 1.0);   // lit from above: bright tops, blue-grey undersides
+        vec3 under = vec3(0.70, 0.80, 0.95), top = vec3(1.0, 0.99, 0.97);
+        c = mix(c, mix(under, top, lit), clamp(cov, 0.0, 0.97));
+    }
     oCol = vec4(c, 1.0);
 }
 )";
@@ -410,6 +430,7 @@ struct SavedState {
 // Per-world colour grade (step 1 of the colour pass): the palette gives the lights / fog / sky, this table is the by-eye match to
 // Wonder's tone map + post grade (GUESS values, tuned against reference frames at our framing). Neutral = {0.2, 1, 1, 0, 0.65, ...}.
 struct Grade {
+    float clouds = 0.f, camY = 0.f;   // procedural horizon clouds (0 = off: the converted Cloud cards draw), camera height shift in world units
     float bloom = 1.f, dofMax = 0.75f, dofStart = 170.f, dofRange = 200.f;  // post pass: bloom strength (x the palette's), far-layer blur
     float exposure = 0.2f, sat = 1.f, contrast = 1.f, lift = 0.f, fogScale = 0.65f, skySat = 1.f, skyGain = 1.f, fogMix = 0.f;
     float tint[3] = {1, 1, 1}, fogTint[3] = {1, 1, 1};
@@ -428,8 +449,9 @@ Grade gradeFor(const std::string& theme) {
     } else if (theme == "Forest") {  // palette alone gives lime green: calmer greens (by eye, no reference frame)
         g.sat = 0.8f; g.tint[1] = 0.95f; g.fogMix = 0.25f; g.fogTint[0] = 0.9f; g.fogTint[1] = 0.97f; g.fogTint[2] = 0.85f;
     } else if (theme == "Overworld") {  // reference: Course001 thumbnail. Brighter sea / sky, softer white-blue haze
-        g.exposure = 0.24f; g.sat = 1.12f; g.fogScale = 0.75f; g.skySat = 0.9f; g.skyGain = 1.1f; g.fogMix = 0.45f;
+        g.exposure = 0.24f; g.sat = 1.12f; g.fogScale = 0.75f; g.skySat = 1.1f; g.skyGain = 0.92f; g.fogMix = 0.45f;
         g.tint[0] = 0.96f; g.tint[1] = 1.04f; g.tint[2] = 1.f; g.fogTint[0] = 0.88f; g.fogTint[1] = 0.97f; g.fogTint[2] = 1.f;
+        g.clouds = 1.f; g.camY = -2.5f;  // converter drops the flat Cloud cards for this world; lower camera (horizon higher in the picture)
     }
     // dev tuning: MVR_B3_GRADE="exp=0.2,sat=1,con=1,lift=0,fogs=0.65,ssat=1,sgain=1,fm=0,tr=1,tg=1,tb=1,fr=1,fg=1,fb=1"
     if (const char* e = std::getenv("MVR_B3_GRADE")) {
@@ -446,6 +468,7 @@ Grade gradeFor(const std::string& theme) {
                 if (k == "exp") g.exposure = v; else if (k == "sat") g.sat = v; else if (k == "con") g.contrast = v; else if (k == "lift") g.lift = v;
                 else if (k == "fogs") g.fogScale = v; else if (k == "ssat") g.skySat = v; else if (k == "sgain") g.skyGain = v; else if (k == "fm") g.fogMix = v;
                 else if (k == "tr") g.tint[0] = v; else if (k == "tg") g.tint[1] = v; else if (k == "tb") g.tint[2] = v;
+                else if (k == "clouds") g.clouds = v; else if (k == "camy") g.camY = v;
                 else if (k == "bloom") g.bloom = v; else if (k == "dof") g.dofMax = v; else if (k == "dofs") g.dofStart = v; else if (k == "dofr") g.dofRange = v;
                 else if (k == "fr") g.fogTint[0] = v; else if (k == "fg") g.fogTint[1] = v; else if (k == "fb") g.fogTint[2] = v;
             }
@@ -705,8 +728,10 @@ static bool ensureTarget(B3Gl* g, SDL_Renderer* r, int w, int h) {
     return true;
 }
 
-SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Camera& cam, double seconds) {
+SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Camera& camIn, double seconds) {
     if (!g) return nullptr;
+    B3Camera cam = camIn;
+    cam.y += g->grade.camY;   // per-world camera height shift (a lower camera puts the horizon higher in the picture)
     float sx = 1, sy = 1;
     SDL_RenderGetScale(r, &sx, &sy);
     const int w = std::clamp(static_cast<int>(std::lround(cam.screenW * sx)), 64, 4096);
@@ -762,7 +787,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     fu.gD[0] = std::clamp(E[49], 0.f, 2.f) * 0.5f * G.bloom;   // the palette's Bloom.Intensity, scaled to our tone map (GUESS)
     fu.gD[1] = std::clamp(E[48], 0.35f, 0.9f);                 // threshold on the blurred picture (palette value, clamped)
     fu.gD[2] = G.dofStart; fu.gD[3] = G.dofRange;
-    fu.gE[0] = G.dofMax; fu.gE[1] = 1.f; fu.gE[2] = 3000.f;    // near / far as in perspective() below
+    fu.gE[0] = G.dofMax; fu.gE[1] = 1.f; fu.gE[2] = 3000.f; fu.gE[3] = G.clouds;    // near / far as in perspective() below
     std::memcpy(fu.vp, vp.m, sizeof fu.vp);
     fu.cam[0] = static_cast<float>(cam.x); fu.cam[1] = static_cast<float>(cam.y); fu.cam[2] = static_cast<float>(D);
     for (int c = 0; c < 3; ++c) { fu.hemiSky[c] = E[c]; fu.hemiGnd[c] = E[3 + c]; fu.rim[c] = E[40 + c]; fu.ao[c] = E[45 + c]; fu.fogCol[c] = P[12 + c];
