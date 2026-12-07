@@ -59,7 +59,7 @@ namespace {
 #ifndef MVR_B3_GLES
 #define B3_GL_QFUNCS(X)                                                                                                                 \
     X(PFNGLGENQUERIESPROC, glGenQueries) X(PFNGLBEGINQUERYPROC, glBeginQuery) X(PFNGLENDQUERYPROC, glEndQuery)                            \
-    X(PFNGLGETQUERYOBJECTIVPROC, glGetQueryObjectiv) X(PFNGLGETQUERYOBJECTUI64VPROC, glGetQueryObjectui64v)
+    X(PFNGLGETQUERYOBJECTIVPROC, glGetQueryObjectiv) X(PFNGLGETQUERYOBJECTUI64VPROC, glGetQueryObjectui64v) X(PFNGLDELETEQUERIESPROC, glDeleteQueries)
 #else
 #define B3_GL_QFUNCS(X)
 #endif
@@ -134,8 +134,9 @@ bool loadGl() {
     if (state) return state > 0;
     bool ok = true;
 #ifdef MVR_B3_GLES
-#define B3_LOAD(T, N) gl.N = &::N;
-#define B3_LOAD1(N) g1.N = &::gl##N;
+// ES 3.0 functions are fetched with SDL_GL_GetProcAddress too (no hard link to libGLESv3: devices below ES 3.0 still start, on the CPU path)
+#define B3_LOAD(T, N) gl.N = reinterpret_cast<decltype(gl.N)>(SDL_GL_GetProcAddress(#N)); ok = ok && gl.N;
+#define B3_LOAD1(N) g1.N = reinterpret_cast<decltype(g1.N)>(SDL_GL_GetProcAddress("gl" #N)); ok = ok && g1.N;
 #else
 #define B3_LOAD(T, N) gl.N = reinterpret_cast<T>(SDL_GL_GetProcAddress(#N)); ok = ok && gl.N;
 #define B3_LOAD1(N) g1.N = reinterpret_cast<PFN_gl##N>(SDL_GL_GetProcAddress("gl" #N)); ok = ok && g1.N;
@@ -334,7 +335,11 @@ GLuint compile(GLenum type, const char* body) {
 
 GLuint program(const char* vs, const char* fs) {
     const GLuint v = compile(GL_VERTEX_SHADER, vs), f = compile(GL_FRAGMENT_SHADER, fs);
-    if (!v || !f) return 0;
+    if (!v || !f) {
+        if (v) gl.glDeleteShader(v);
+        if (f) gl.glDeleteShader(f);
+        return 0;
+    }
     GLuint p = gl.glCreateProgram();
     gl.glAttachShader(p, v);
     gl.glAttachShader(p, f);
@@ -541,7 +546,12 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
     g->blurProg = program(kSkyVert, kBlurFrag);
     g->compProg = program(kSkyVert, kCompFrag);
     g->post = g->blurProg && g->compProg && !std::getenv("MVR_B3_POST0");   // MVR_B3_POST0=1: no bloom / DOF (compare / fallback)
-    if (!g->prog || !g->skyProg) { st.restore(); delete g; return nullptr; }
+    if (!g->prog || !g->skyProg) {  // partial failure: free whatever did compile
+        for (GLuint pr : {g->prog, g->skyProg, g->blurProg, g->compProg}) if (pr) gl.glDeleteProgram(pr);
+        st.restore();
+        delete g;
+        return nullptr;
+    }
     if (g->post) {
         g->uSrc = gl.glGetUniformLocation(g->blurProg, "uSrc");
         g->uDir = gl.glGetUniformLocation(g->blurProg, "uDir");
@@ -622,6 +632,11 @@ void b3glDestroy(B3Gl* g) {
         if (g->prog) gl.glDeleteProgram(g->prog);
         if (g->skyProg) gl.glDeleteProgram(g->skyProg);
         if (g->skyVao) gl.glDeleteVertexArrays(1, &g->skyVao);
+        if (g->uboFrame) gl.glDeleteBuffers(1, &g->uboFrame);
+        if (g->uboDraw) gl.glDeleteBuffers(1, &g->uboDraw);
+#ifndef MVR_B3_GLES
+        if (g->query[0]) gl.glDeleteQueries(2, g->query);   // (every query is ended inside b3glDraw before it returns)
+#endif
         if (g->blurProg) gl.glDeleteProgram(g->blurProg);
         if (g->compProg) gl.glDeleteProgram(g->compProg);
         for (GLuint* f : {&g->fboScene, &g->fboA, &g->fboB}) if (*f) gl.glDeleteFramebuffers(1, f);
@@ -655,9 +670,13 @@ static bool ensureTarget(B3Gl* g, SDL_Renderer* r, int w, int h) {
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g->fboRes);
     gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g->targetId, 0);
     const bool b = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (!a || !b) {
+        SDL_Log("Backdrop3D GL: framebuffer incomplete (ms %d, resolve %d): GL path off for this level", a, b);
+        g->w = g->h = 0;  // never marked ready; the caller drops the GL path
+        return false;
+    }
     g->w = w; g->h = h;
-    if (!a || !b) SDL_Log("Backdrop3D GL: framebuffer incomplete (ms %d, resolve %d)", a, b);
-    if (a && b && g->post) {
+    if (g->post) {
         auto mk = [&](GLuint& tex, int tw, int th, bool depth) {
             if (!tex) g1.GenTextures(1, &tex);
             g1.BindTexture(GL_TEXTURE_2D, tex);
@@ -683,7 +702,7 @@ static bool ensureTarget(B3Gl* g, SDL_Renderer* r, int w, int h) {
         const bool e = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
         if (!c || !d || !e) { SDL_Log("Backdrop3D GL: post framebuffers incomplete (%d %d %d): bloom / DOF off", c, d, e); g->post = false; }
     }
-    return a && b;
+    return true;
 }
 
 SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Camera& cam, double seconds) {

@@ -1,6 +1,7 @@
 #include "engine/platform/Window.h"
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include "engine/render/RenderTarget.h"
 #include "engine/render/TextureCache.h"
 #include <SDL.h>
@@ -64,21 +65,45 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
 #elif defined(__ANDROID__)
     mvr::screenLayout().tvSafe = SDL_IsAndroidTV() == SDL_TRUE;  // TV boxes (leanback); phones and handhelds keep 2%
 #endif
-    renderer_ = SDL_CreateRenderer(window_, -1, flags);
     vsync_ = vsync;
-    if (renderer_) {
-        SDL_RendererInfo ri;
-        if (SDL_GetRendererInfo(renderer_, &ri) == 0) SDL_Log("render backend: %s", ri.name);
-    }
-    if (!renderer_) {
-        SDL_Log("SDL_CreateRenderer failed: %s", SDL_GetError());
-        return false;
-    }
-    world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, kVirtualWidth, kVirtualHeight);
     worldW_ = kVirtualWidth;
     worldH_ = kVirtualHeight;
-    if (!world_) {
-        SDL_Log("SDL_CreateTexture (world) failed: %s", SDL_GetError());
+    // The forced backend (OpenGL above) may not exist (old GL, remote desktop): when the renderer or the world target fails, destroy it,
+    // clear the hint so SDL picks its own (Direct3D 11 on Windows) and retry once.
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        renderer_ = SDL_CreateRenderer(window_, -1, flags);
+        bool good = false;
+        if (renderer_) {
+            SDL_RendererInfo ri;
+            const bool info = SDL_GetRendererInfo(renderer_, &ri) == 0;
+            if (info) SDL_Log("render backend: %s", ri.name);
+            if (info && (ri.flags & SDL_RENDERER_TARGETTEXTURE)) {
+                world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, kVirtualWidth, kVirtualHeight);
+                good = world_ != nullptr;
+                if (!good) SDL_Log("SDL_CreateTexture (world) failed: %s", SDL_GetError());
+            } else {
+                SDL_Log("render backend has no target textures");
+            }
+        } else {
+            SDL_Log("SDL_CreateRenderer failed: %s", SDL_GetError());
+        }
+        if (good) break;
+        if (renderer_) { SDL_DestroyRenderer(renderer_); renderer_ = nullptr; }
+        const char* hint = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+        if (attempt == 0 && hint && *hint && std::strcmp(hint, "software") != 0) {
+            SDL_Log("render driver '%s' did not work, letting SDL choose", hint);
+            SDL_SetHint(SDL_HINT_RENDER_DRIVER, "");
+            // a window that already has a GL context cannot get a Direct3D renderer: make a fresh one
+            SDL_DestroyWindow(window_);
+            window_ = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, kVirtualWidth * scale, kVirtualHeight * scale,
+                                       (startHidden ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN) | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+            if (!window_) return false;
+            continue;
+        }
+#else
+        (void)hint;
+#endif
         return false;
     }
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);

@@ -238,6 +238,10 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
             }
             return;
         }
+        // the GL pass failed (incomplete framebuffer ...): no GL for the rest of this level, the CPU path draws from here on
+        SDL_Log("Backdrop3D: GL path failed, using the CPU path for this level");
+        b3glDestroy(gl_);
+        gl_ = nullptr;
     }
 
     // Sky: the palette's gradient, top to horizon, in three stops (colours from the dump; the mix is a guess).
