@@ -184,6 +184,7 @@ Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::st
 Editor::~Editor() {
     viewer_.setPaletteSheetSource({});
     drainPreviewLoads();  // theme pictures still being decoded (their surfaces)
+    syncPreviewWait(false);  // never leave the "Loading previews" spinner open after the editor goes
     for (auto& [n, t] : charHeads_) if (t) SDL_DestroyTexture(t);
     bgViewer_.reset();
     for (SDL_Texture* icon : toolIcons_) if (icon) SDL_DestroyTexture(icon);

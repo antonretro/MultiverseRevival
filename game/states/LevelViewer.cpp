@@ -78,6 +78,7 @@ void LevelViewer::openLevel(size_t index) {
     std::unique_ptr<LoadingScope> wait;
     if (!previewOnly_ && index < levelFiles_.size()) wait = std::make_unique<LoadingScope>("Loading level", true);
     current_ = index;
+    talkSmooth_ = {};  // no talk bubble carried over from the last level
     poolPick_ = -1;  // "Once per play": a new level picks again (deaths and checkpoints keep the pick)
     newName_.clear();
     error_.clear();
