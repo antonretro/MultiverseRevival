@@ -408,10 +408,7 @@ void AdventureSlotScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::Opacity op(pop.alpha);
             const FRect cr = c.moved(0, pop.dy);
             const bool focused = sel == s, hov = c.contains(ptrX_, ptrY_);
-            kit::shadow(r, cr, kit::rCard, focused ? 2 : 1);
-            kit::roundFill(r, cr, kit::rCard, focused ? kit::mix(L.panel, L.accent, 0.13f) : L.panel);
-            if (hov && !focused) kit::roundFill(r, cr, kit::rCard, kit::withAlpha(L.hover, 0.5f));
-            kit::roundFrame(r, cr, kit::rCard, px1, focused ? kit::withAlpha(L.accent, 0.6f) : L.rim);
+            kit::card(r, cr, focused ? 1.0f : hov ? 0.35f : 0.0f, L.accent);  // the shared card look (engine/ui/Kit.h)
             if (focused) kit::roundFill(r, {cr.x, cr.y + 4, 2.5f, cr.h - 8}, 1.2f, L.accent);
             // File picture: the painted icon (or the character's face) in a circle, the file number on its corner.
             const float rad = std::min(17.0f, cr.h / 2 - 5), avx = cr.x + 11 + rad, avy = cr.cy();
@@ -686,9 +683,7 @@ void WorldSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 for (int c : wd.courses) done += slot_->hasCleared(path_->courses[static_cast<size_t>(c)].stem) ? 1 : 0;
                 const int total = static_cast<int>(wd.courses.size());
                 const bool complete = total > 0 && done == total;
-                kit::roundFill(r, cr, kit::rCard, foc ? kit::mix(L.panel, L.accent, 0.13f) : L.panel);
-                if (hov && !foc) kit::roundFill(r, cr, kit::rCard, kit::withAlpha(L.hover, 0.5f));
-                kit::roundFrame(r, cr, kit::rCard, px1, foc ? kit::withAlpha(L.accent, 0.6f) : L.rim);
+                kit::card(r, cr, foc ? 1.0f : hov ? 0.35f : 0.0f, L.accent);  // the shared card look
                 if (foc) kit::roundFill(r, {cr.x, cr.y + 3, 2.5f, cr.h - 6}, 1.2f, L.accent);
                 // number disc / tick / lock
                 const float dr = std::min(7.5f, cr.h / 2 - 3), dx = cr.x + 6 + dr;

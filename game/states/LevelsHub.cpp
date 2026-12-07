@@ -2212,9 +2212,7 @@ void LevelsHub::drawTile(SDL_Renderer* r, int row, FRect base, bool focused, boo
     const float sc = anim::ease(anim::id("lv.row.sc", static_cast<uint32_t>(row & 63)), press > 0 ? 0.985f : 1.0f, anim::kBouncy);
     const FRect rc = base.scaled(sc);
     const float hv = anim::fade(anim::id("lv.row.hv", static_cast<uint32_t>(row & 63)), focused || hover ? 1.0f : 0.0f, anim::tHover);
-    if (hv > 0.4f && !pixel_) kit::shadow(r, rc, kit::rCard, 2, hv);
-    kit::roundFill(r, rc, kit::rCard, kit::withAlpha(kit::mix(L.panel, L.hover, hv), 0.94f));
-    kit::roundFrame(r, rc, kit::rCard, 0.4f, L.rim);
+    kit::card(r, rc, hv, L.accent);  // the shared card look (engine/ui/Kit.h)
     const float textH = pixel_ ? 18.0f : 20.0f;
     const FRect pic{rc.x + 2.5f, rc.y + 2.5f, rc.w - 5, rc.h - textH - 2.5f};
     const bool neo = onNeoarc();
@@ -2248,9 +2246,7 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
     const float sc = anim::ease(anim::id("lv.row.sc", static_cast<uint32_t>(row & 63)), press > 0 ? 0.985f : 1.0f, anim::kBouncy);
     const FRect rc = base.scaled(sc);
     const float hv = anim::fade(anim::id("lv.row.hv", static_cast<uint32_t>(row & 63)), focused || hover ? 1.0f : 0.0f, anim::tHover);
-    if (hv > 0.4f && !pixel_) kit::shadow(r, rc, kit::rCard, 2, hv);
-    kit::roundFill(r, rc, kit::rCard, kit::withAlpha(kit::mix(L.panel, L.hover, hv), 0.94f));
-    kit::roundFrame(r, rc, kit::rCard, 0.4f, L.rim);
+    kit::card(r, rc, hv, L.accent);  // the shared card look (engine/ui/Kit.h)
     const float th = rc.h - 5, tw = th * kThumbAspect;
     const FRect thumb{rc.x + 2.5f, rc.y + 2.5f, tw, th};
     const float tx = thumb.r() + 6, right = rc.r() - 6;
