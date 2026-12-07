@@ -1,15 +1,24 @@
 #include "game/render/Backdrop3DGL.h"
 
-#if defined(_WIN32) || defined(__linux__)
-#if !defined(__ANDROID__) && !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)
+#if defined(__ANDROID__)
+// Android: the SDL renderer is its OpenGL ES backend ("opengles2", Window.cpp); this path needs an ES 3.0+ context (UBOs, VAOs, MSAA
+// renderbuffers, blit): checked at run time in b3glSupported, else the CPU path draws. Same shaders, only kHeader differs.
+#define MVR_B3_GL 1
+#define MVR_B3_GLES 1
+#elif defined(_WIN32) || defined(__linux__)
+#if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)
 #define MVR_B3_GL 1
 #endif
 #endif
 
 #ifdef MVR_B3_GL
 #include <SDL.h>
+#ifdef MVR_B3_GLES
+#include <GLES3/gl3.h>
+#else
 #include <SDL_opengl.h>
 #include <SDL_opengl_glext.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -44,14 +53,26 @@ namespace {
     X(PFNGLBLITFRAMEBUFFERPROC, glBlitFramebuffer) X(PFNGLCHECKFRAMEBUFFERSTATUSPROC, glCheckFramebufferStatus)                          \
     X(PFNGLGENERATEMIPMAPPROC, glGenerateMipmap) X(PFNGLACTIVETEXTUREPROC, glActiveTexture) X(PFNGLBLENDFUNCSEPARATEPROC, glBlendFuncSeparate) \
     X(PFNGLBLENDEQUATIONSEPARATEPROC, glBlendEquationSeparate) X(PFNGLGETUNIFORMBLOCKINDEXPROC, glGetUniformBlockIndex) \
-    X(PFNGLUNIFORMBLOCKBINDINGPROC, glUniformBlockBinding) X(PFNGLBINDBUFFERBASEPROC, glBindBufferBase) X(PFNGLBUFFERSUBDATAPROC, glBufferSubData) \
-    X(PFNGLGENQUERIESPROC, glGenQueries) X(PFNGLBEGINQUERYPROC, glBeginQuery) X(PFNGLENDQUERYPROC, glEndQuery) \
-    X(PFNGLGETQUERYOBJECTIVPROC, glGetQueryObjectiv) X(PFNGLGETQUERYOBJECTUI64VPROC, glGetQueryObjectui64v)
+    X(PFNGLUNIFORMBLOCKBINDINGPROC, glUniformBlockBinding) X(PFNGLBINDBUFFERBASEPROC, glBindBufferBase) X(PFNGLBUFFERSUBDATAPROC, glBufferSubData)
 
+// GPU timer queries (the frame-time auto-fallback): desktop GL 3.3 only (ES would need EXT_disjoint_timer_query: the CPU time alone is used there)
+#ifndef MVR_B3_GLES
+#define B3_GL_QFUNCS(X)                                                                                                                 \
+    X(PFNGLGENQUERIESPROC, glGenQueries) X(PFNGLBEGINQUERYPROC, glBeginQuery) X(PFNGLENDQUERYPROC, glEndQuery)                            \
+    X(PFNGLGETQUERYOBJECTIVPROC, glGetQueryObjectiv) X(PFNGLGETQUERYOBJECTUI64VPROC, glGetQueryObjectui64v)
+#else
+#define B3_GL_QFUNCS(X)
+#endif
+
+#ifdef MVR_B3_GLES
+#define B3_DECL(T, N) decltype(&::N) N = nullptr;   // ES: the NDK header declares the functions; link libGLESv3
+#else
 #define B3_DECL(T, N) T N = nullptr;
-struct Fn { B3_GL_FUNCS(B3_DECL) } gl;
+#endif
+struct Fn { B3_GL_FUNCS(B3_DECL) B3_GL_QFUNCS(B3_DECL) } gl;
 #undef B3_DECL
 
+#ifndef MVR_B3_GLES
 // plain 1.1 entry points, through the same loader
 typedef void (APIENTRY* PFN_glClear)(GLbitfield);
 typedef void (APIENTRY* PFN_glClearColor)(GLfloat, GLfloat, GLfloat, GLfloat);
@@ -75,22 +96,54 @@ typedef void (APIENTRY* PFN_glDrawArrays)(GLenum, GLint, GLsizei);
 typedef void (APIENTRY* PFN_glScissor)(GLint, GLint, GLsizei, GLsizei);
 typedef void (APIENTRY* PFN_glBlendFunc)(GLenum, GLenum);
 typedef void (APIENTRY* PFN_glCullFace)(GLenum);
+typedef const GLubyte* (APIENTRY* PFN_glGetString)(GLenum);
+#define B3_G1(N) PFN_gl##N N;
+#else
+#define B3_G1(N) decltype(&::gl##N) N;
+#endif
 struct Fn1 {
-    PFN_glClear Clear; PFN_glClearColor ClearColor; PFN_glViewport Viewport; PFN_glEnable Enable; PFN_glDisable Disable;
-    PFN_glIsEnabled IsEnabled; PFN_glDepthFunc DepthFunc; PFN_glDepthMask DepthMask; PFN_glColorMask ColorMask;
-    PFN_glGetIntegerv GetIntegerv; PFN_glGetFloatv GetFloatv; PFN_glGetBooleanv GetBooleanv; PFN_glBindTexture BindTexture;
-    PFN_glGenTextures GenTextures; PFN_glDeleteTextures DeleteTextures; PFN_glTexImage2D TexImage2D; PFN_glTexParameteri TexParameteri;
-    PFN_glDrawElements DrawElements; PFN_glDrawArrays DrawArrays; PFN_glScissor Scissor; PFN_glBlendFunc BlendFunc;
+    B3_G1(Clear) B3_G1(ClearColor) B3_G1(Viewport) B3_G1(Enable) B3_G1(Disable) B3_G1(IsEnabled) B3_G1(DepthFunc) B3_G1(DepthMask)
+    B3_G1(ColorMask) B3_G1(GetIntegerv) B3_G1(GetFloatv) B3_G1(GetBooleanv) B3_G1(BindTexture) B3_G1(GenTextures) B3_G1(DeleteTextures)
+    B3_G1(TexImage2D) B3_G1(TexParameteri) B3_G1(DrawElements) B3_G1(DrawArrays) B3_G1(Scissor) B3_G1(BlendFunc) B3_G1(GetString)
 } g1;
+#undef B3_G1
+
+// multisample enable is desktop-only (ES 3.0 has no GL_MULTISAMPLE cap: multisampled renderbuffers always resolve)
+inline bool multisampleOn() {
+#ifndef MVR_B3_GLES
+    return g1.IsEnabled(GL_MULTISAMPLE);
+#else
+    return false;
+#endif
+}
+inline void endTimer() {
+#ifndef MVR_B3_GLES
+    gl.glEndQuery(GL_TIME_ELAPSED);
+#endif
+}
+inline void setMultisample(bool on) {
+#ifndef MVR_B3_GLES
+    if (on) g1.Enable(GL_MULTISAMPLE); else g1.Disable(GL_MULTISAMPLE);
+#else
+    (void)on;
+#endif
+}
 
 bool loadGl() {
     static int state = 0;  // 0 not tried, 1 ok, -1 failed
     if (state) return state > 0;
     bool ok = true;
+#ifdef MVR_B3_GLES
+#define B3_LOAD(T, N) gl.N = &::N;
+#define B3_LOAD1(N) g1.N = &::gl##N;
+#else
 #define B3_LOAD(T, N) gl.N = reinterpret_cast<T>(SDL_GL_GetProcAddress(#N)); ok = ok && gl.N;
-    B3_GL_FUNCS(B3_LOAD)
-#undef B3_LOAD
 #define B3_LOAD1(N) g1.N = reinterpret_cast<PFN_gl##N>(SDL_GL_GetProcAddress("gl" #N)); ok = ok && g1.N;
+#endif
+    B3_GL_FUNCS(B3_LOAD)
+    B3_GL_QFUNCS(B3_LOAD)
+#undef B3_LOAD
+    B3_LOAD1(GetString)
     B3_LOAD1(Clear) B3_LOAD1(ClearColor) B3_LOAD1(Viewport) B3_LOAD1(Enable) B3_LOAD1(Disable) B3_LOAD1(IsEnabled) B3_LOAD1(DepthFunc)
     B3_LOAD1(DepthMask) B3_LOAD1(ColorMask) B3_LOAD1(GetIntegerv) B3_LOAD1(GetFloatv) B3_LOAD1(GetBooleanv) B3_LOAD1(BindTexture)
     B3_LOAD1(GenTextures) B3_LOAD1(DeleteTextures) B3_LOAD1(TexImage2D) B3_LOAD1(TexParameteri) B3_LOAD1(DrawElements)
@@ -108,7 +161,11 @@ bool loadGl() {
 // Wonder's DV material look reimplemented from the dump's parameters (palette DvLight / rim / shadow / fog, material maps). The
 // formulas around those numbers are ours (the Switch shaders cannot be read): per-pixel normal-mapped light = hemisphere + 4
 // directional lights, view-dependent rim, emission map, alpha-to-coverage cut-outs, ACES-style tone map, fog start / end / damp.
+#ifdef MVR_B3_GLES
+const char* kHeader = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n#define B3_VERTEX_ID gl_VertexID\n#define B3_LOC(n)\n";  // GLES 3.0
+#else
 const char* kHeader = "#version 330 core\n#define B3_VERTEX_ID gl_VertexID\n#define B3_LOC(n)\n";  // GL 3.3: no location on stage varyings
+#endif
 
 const char* kCommon = R"(
 layout(std140) uniform Frame {            // once per frame: camera + the course palette
@@ -319,7 +376,7 @@ struct SavedState {
         g1.GetIntegerv(GL_BLEND_EQUATION_RGB, &eqRgb);
         g1.GetIntegerv(GL_BLEND_EQUATION_ALPHA, &eqA);
         blend = g1.IsEnabled(GL_BLEND); depth = g1.IsEnabled(GL_DEPTH_TEST); cull = g1.IsEnabled(GL_CULL_FACE);
-        scissor = g1.IsEnabled(GL_SCISSOR_TEST); msaa = g1.IsEnabled(GL_MULTISAMPLE); a2c = g1.IsEnabled(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        scissor = g1.IsEnabled(GL_SCISSOR_TEST); msaa = multisampleOn(); a2c = g1.IsEnabled(GL_SAMPLE_ALPHA_TO_COVERAGE);
         g1.GetBooleanv(GL_COLOR_WRITEMASK, cmask);
         g1.GetBooleanv(GL_DEPTH_WRITEMASK, &dmask);
         g1.GetFloatv(GL_COLOR_CLEAR_VALUE, clear);
@@ -338,7 +395,7 @@ struct SavedState {
         gl.glBlendFuncSeparate(static_cast<GLenum>(srcRgb), static_cast<GLenum>(dstRgb), static_cast<GLenum>(srcA), static_cast<GLenum>(dstA));
         gl.glBlendEquationSeparate(static_cast<GLenum>(eqRgb), static_cast<GLenum>(eqA));
         set(GL_BLEND, blend); set(GL_DEPTH_TEST, depth); set(GL_CULL_FACE, cull); set(GL_SCISSOR_TEST, scissor);
-        set(GL_MULTISAMPLE, msaa); set(GL_SAMPLE_ALPHA_TO_COVERAGE, a2c);
+        setMultisample(msaa); set(GL_SAMPLE_ALPHA_TO_COVERAGE, a2c);
         g1.ColorMask(cmask[0], cmask[1], cmask[2], cmask[3]);
         g1.DepthMask(dmask);
         g1.ClearColor(clear[0], clear[1], clear[2], clear[3]);
@@ -453,9 +510,24 @@ double b3glGpuMs(const B3Gl* g) { return g ? g->gpuMs : 0.0; }
 
 bool b3glSupported(SDL_Renderer* r) {
     SDL_RendererInfo ri;
-    if (!r || SDL_GetRendererInfo(r, &ri) != 0 || std::strcmp(ri.name, "opengl") != 0) return false;
+#ifdef MVR_B3_GLES
+    const char* want = "opengles2";
+#else
+    const char* want = "opengl";
+#endif
+    if (!r || SDL_GetRendererInfo(r, &ri) != 0 || std::strcmp(ri.name, want) != 0) return false;
     if (std::getenv("MVR_B3_CPU")) return false;
-    return loadGl();
+    if (!loadGl()) return false;
+#ifdef MVR_B3_GLES
+    // SDL's ES renderer asks for a 2.0 context; most Android drivers hand back 3.x for that. Anything below 3.0: CPU path.
+    const char* ver = reinterpret_cast<const char*>(g1.GetString(GL_VERSION));
+    int major = 0, minor = 0;
+    if (!ver || std::sscanf(ver, "OpenGL ES %d.%d", &major, &minor) < 1 || major < 3) {
+        SDL_Log("Backdrop3D GL: ES context '%s' is below 3.0, CPU path", ver ? ver : "?");
+        return false;
+    }
+#endif
+    return true;
 }
 
 B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
@@ -526,7 +598,11 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
     }
     GLint ms = 4;
     g1.GetIntegerv(GL_MAX_SAMPLES, &ms);
+#ifdef MVR_B3_GLES
+    g->samples = std::max(0, std::min(2, ms));  // phones: 2x (fill rate / battery)
+#else
     g->samples = std::max(0, std::min(4, ms));
+#endif
     if (const char* e = std::getenv("MVR_B3_MSAA")) g->samples = std::atoi(e);
     st.restore();
     return g;
@@ -620,8 +696,9 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     SavedState st;
     st.save();
     if (!ensureTarget(g, r, w, h)) { st.restore(); return nullptr; }
-    if (!g->query[0]) gl.glGenQueries(2, g->query);
     bool timing = false;
+#ifndef MVR_B3_GLES
+    if (!g->query[0]) gl.glGenQueries(2, g->query);
     {   // two slots alternate: read the result of the pass issued two frames ago (ready by now, never stalls), then time this one
         const int slot = g->queryIdx;
         g->queryIdx = 1 - slot;
@@ -638,6 +715,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         }
         if (!g->queryBusy[slot]) { gl.glBeginQuery(GL_TIME_ELAPSED, g->query[slot]); g->queryBusy[slot] = true; timing = true; }
     }
+#endif
     const float* P = scene.params;
     const float* E = scene.env;
 
@@ -645,7 +723,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     g1.Viewport(0, 0, w, h);
     g1.Disable(GL_SCISSOR_TEST); g1.Disable(GL_CULL_FACE); g1.Disable(GL_BLEND);
     g1.ColorMask(1, 1, 1, 1); g1.DepthMask(1);
-    g1.Enable(GL_MULTISAMPLE);
+    setMultisample(true);
     // sky
     g1.Disable(GL_DEPTH_TEST);
     g1.ClearColor(P[9], P[10], P[11], 1);
@@ -762,7 +840,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g->fboMs);
         gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g->fboRes);
         gl.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        if (timing) gl.glEndQuery(GL_TIME_ELAPSED);
+        if (timing) endTimer();
         st.restore();
         return g->target;
     }
@@ -770,7 +848,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g->fboMs);
     gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g->fboScene);
     gl.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-    g1.Disable(GL_DEPTH_TEST); g1.Disable(GL_MULTISAMPLE); g1.Disable(GL_BLEND);
+    g1.Disable(GL_DEPTH_TEST); setMultisample(false); g1.Disable(GL_BLEND);
     gl.glBindVertexArray(g->skyVao);
     const int hw = std::max(1, w / 2), hh = std::max(1, h / 2);
     auto bindTo = [&](int unit, GLuint tex) { gl.glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(unit)); g1.BindTexture(GL_TEXTURE_2D, tex); };
@@ -794,7 +872,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     bindTo(0, g->texScene); bindTo(1, g->texDepth); bindTo(2, g->texB);
     g1.DrawArrays(GL_TRIANGLES, 0, 3);
     bindTo(1, 0); bindTo(2, 0); bindTo(0, 0);
-    if (timing) gl.glEndQuery(GL_TIME_ELAPSED);
+    if (timing) endTimer();
     st.restore();
     return g->target;
 }

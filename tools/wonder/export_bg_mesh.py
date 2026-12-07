@@ -140,10 +140,59 @@ def env_block(pal):
     return e
 
 
+LOWPOLY = False               # --lowpoly (3DS): <= 4000 triangles in view, textures <= 128 px and power of two, no normal / emission maps
+LOW_TRIS = 4000
+LOW_WINDOW = 100.0            # world units along x that can be on screen at once (the far layers are the widest)
+LOW_MAX_TEX = 128
+
+
+def pot(n: int, cap: int) -> int:
+    """Nearest power of two, at most cap (3DS GPU textures: 8 .. 1024, power of two)."""
+    n = max(8, min(n, cap))
+    lo = 1 << (n.bit_length() - 1)
+    return lo if n - lo < (lo * 2 - n) else min(lo * 2, cap)
+
+
+def low_budget(insts, counts):
+    """Chooses the thinning level (k = 2**level for every heavy piece) and drops instances until the worst x window shows <= LOW_TRIS
+    triangles. counts[model][level] = triangles of the model at that level. Returns (level, kept instances)."""
+    def worst(level, items):
+        xs = sorted(items, key=lambda i: i[1][0])
+        best, lo, run = 0, 0, 0
+        for hi in range(len(xs)):
+            run += counts[xs[hi][0]][level]
+            while xs[hi][1][0] - xs[lo][1][0] > LOW_WINDOW:
+                run -= counts[xs[lo][0]][level]
+                lo += 1
+            best = max(best, run)
+        return best
+    level = 0
+    while level < len(next(iter(counts.values()))) - 1 and worst(level, insts) > LOW_TRIS:
+        level += 1
+    items = list(insts)
+    dropped = 0
+    while items and worst(level, items) > LOW_TRIS:   # still too heavy at the coarsest level: drop the heaviest instance of the worst window
+        xs = sorted(items, key=lambda i: i[1][0])
+        best, bl, bh, lo, run = 0, 0, 0, 0, 0
+        for hi in range(len(xs)):
+            run += counts[xs[hi][0]][level]
+            while xs[hi][1][0] - xs[lo][1][0] > LOW_WINDOW:
+                run -= counts[xs[lo][0]][level]
+                lo += 1
+            if run > best:
+                best, bl, bh = run, lo, hi
+        victim = max(xs[bl:bh + 1], key=lambda i: counts[i[0]][level])
+        items.remove(victim)
+        dropped += 1
+    return level, items, dropped
+
+
 def png_bytes(arr: np.ndarray) -> tuple[bytes, int, int]:
     from PIL import Image
     im = Image.fromarray((arr.clip(0, 1) * 255).astype(np.uint8), "RGBA")
-    if max(im.size) > MAX_TEX:
+    if LOWPOLY:
+        im = im.resize((pot(im.width, LOW_MAX_TEX), pot(im.height, LOW_MAX_TEX)), Image.LANCZOS)
+    elif max(im.size) > MAX_TEX:
         s = MAX_TEX / max(im.size)
         im = im.resize((max(1, int(im.width * s)), max(1, int(im.height * s))), Image.LANCZOS)
     b = io.BytesIO()
@@ -164,6 +213,22 @@ def export(theme: str, out_dir: Path) -> Path:
             return False
         return T[2] <= -20.0 or ((g.startswith("DV") or g.startswith("Cloud")) and T[2] <= NEAR_Z_MAX)   # near layer: DV pieces only
     insts = sorted((i for i in scene3d.instances(course, zmax=NEAR_Z_MAX) if wanted(i)), key=lambda i: i[1][2])
+    low_level = 0
+    if LOWPOLY:   # 3DS: pick the thinning level + drop instances so that any screen-wide window shows <= LOW_TRIS triangles
+        counts = {}
+        for model in {i[0] for i in insts}:
+            pcs = list(scene3d.piece(model))
+            row = []
+            for lvl in range(7):
+                tot = 0
+                for (p, nrm, uv, tris, mat, alpha) in pcs:
+                    tris = np.asarray(tris, np.int64)
+                    tot += len(thin(p, nrm, uv, tris, 2 ** lvl)[3]) if lvl and len(tris) > 24 else len(tris)
+                row.append(tot)
+            counts[model] = row
+        n0 = len(insts)
+        low_level, insts, dropped = low_budget(insts, counts)
+        print(f"  lowpoly: thinning level {low_level} (k={2 ** low_level}), {dropped} of {n0} instances dropped")
     tex_list, tex_ids = [], {}
     meshes, model_pieces, model_ids = [], [], {}
 
@@ -201,6 +266,8 @@ def export(theme: str, out_dir: Path) -> Path:
         return tex_ids[key]
 
     def lod_of(g, T):
+        if LOWPOLY:
+            return 1 if low_level else 0
         z = T[2]
         return 0 if z > -70 else (1 if z > -160 else 2)
 
@@ -212,9 +279,9 @@ def export(theme: str, out_dir: Path) -> Path:
             tris = np.asarray(tris, np.int64)
             ex = gpu[si]
             tan = ex["tan"]
-            if lod and len(tris) > 600:
+            if lod and len(tris) > (24 if LOWPOLY else 600):
                 nn4 = np.concatenate([nn, tan], 1)                       # thin() carries normals; tangents ride along
-                p, nn4, uv, tris = thin(p, nn4, uv, tris, LOD_K[lod])
+                p, nn4, uv, tris = thin(p, nn4, uv, tris, 2 ** low_level if LOWPOLY else LOD_K[lod])
                 nn, tan = nn4[:, :3], nn4[:, 3:]
             if mat.get("cloud"):                          # CloudLight: white tops, blue-grey undersides (scene3d's cloud look)
                 tt = np.clip(0.55 + 0.5 * nn[:, 1], 0, 1)[:, None]
@@ -228,8 +295,8 @@ def export(theme: str, out_dir: Path) -> Path:
                 flags |= 1
             t = tex_for((model, si), mat.get("alb"), alpha, mat.get("tint", (1, 1, 1)))
             col = np.concatenate([np.clip(lit, 0, 1), np.ones((len(lit), 1))], 1)
-            tn = tex_extra((model, si, "n"), ex["nmap"], 1)
-            te = tex_extra((model, si, "e"), ex["emi"], 2)
+            tn = -1 if LOWPOLY else tex_extra((model, si, "n"), ex["nmap"], 1)     # 3DS: albedo + baked vertex light only
+            te = -1 if LOWPOLY else tex_extra((model, si, "e"), ex["emi"], 2)
             mp = [*ex["cc0"], ex["emi_k"], ex["alpha_ref"], 0.0, 0.0, 0.0]
             meshes.append((t, tn, te, flags, mp, p.astype(np.float32), nn.astype(np.float32), tan.astype(np.float32), uv.astype(np.float32),
                            (col * 255).astype(np.uint8), np.asarray(tris, np.uint32)))
@@ -283,7 +350,7 @@ def export(theme: str, out_dir: Path) -> Path:
         w(struct.pack("<I", model_ids[(model, lod_of(model, T))]) + struct.pack("<9f", *M.flatten()) + struct.pack("<3f", *T) + struct.pack("<f", drift))
     out_dir = out_dir / "Backdrop3D"
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"{theme}.mvb3"
+    path = out_dir / (f"{theme}.3ds.mvb3" if LOWPOLY else f"{theme}.mvb3")
     path.write_bytes(blob.getvalue())
     nv = sum(len(m[5]) for m in meshes)
     nt = sum(len(m[10]) for m in meshes)
@@ -293,6 +360,8 @@ def export(theme: str, out_dir: Path) -> Path:
 
 
 def main() -> int:
+    global LOWPOLY
+    LOWPOLY = "--lowpoly" in sys.argv
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     out = Path(r"C:\Users\Anthony\Downloads\Multiverse Revival\Data\Wonder\Resources\GameThemes\Wonder")
     if "--out" in sys.argv:
@@ -307,7 +376,7 @@ def main() -> int:
             if MB.free_gb() < 3.0:
                 print("  ! less than 3 GB RAM free, stopping before", name)
                 return 1
-            r = subprocess.run([sys.executable, "-I", __file__, name, "--out", str(out)], env=env)
+            r = subprocess.run([sys.executable, "-I", __file__, name, "--out", str(out)] + (["--lowpoly"] if LOWPOLY else []), env=env)
             print("  ", name, "ok" if r.returncode == 0 else f"FAILED {r.returncode}")
         return 0
     export(args[0], out)

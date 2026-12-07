@@ -85,7 +85,12 @@ bool Backdrop3D::load(SDL_Renderer* r, const std::vector<std::string>& roots, co
     if (!enabled()) return false;
     namespace fs = std::filesystem;
     for (const std::string& root : roots) {
-        const fs::path p = fs::path(root) / "Resources" / "GameThemes" / style / "Backdrop3D" / (theme + ".mvb3");
+#ifdef __3DS__
+        const char* ext = ".3ds.mvb3";  // tools/wonder/export_bg_mesh.py --lowpoly: <= 4k triangles in view, <= 128 px power-of-two textures
+#else
+        const char* ext = ".mvb3";
+#endif
+        const fs::path p = fs::path(root) / "Resources" / "GameThemes" / style / "Backdrop3D" / (theme + ext);
         if (vfs::isFile(p) && loadFile(r, p.string())) return true;
     }
     return false;
