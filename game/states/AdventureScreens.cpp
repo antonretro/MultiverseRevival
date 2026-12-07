@@ -167,6 +167,8 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
     kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::rWindow, W, footH + kit::rWindow}, kit::rWindow, L.panelAlt);
     kit::roundFill(r, {f.win.x, f.win.y, W, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
     f.head = {f.win.x, f.win.y, W, topH};
+    kit::stripedHeader(r, f.head, L.accent, kit::rWindow);  // solid accent + slow darker diagonal stripes (b55), like every menu
+    kit::fill(r, {f.head.x, f.head.b() - 2.0f, W, 2.0f}, kit::mix(L.accent, kit::argb(0x000000), 0.55f));
     f.foot = {f.win.x, f.win.b() - footH, W, footH};
     f.body = {f.win.x, f.win.y + topH, W, H - topH - footH};
     kit::fill(r, {f.win.x, f.body.y - px1, W, px1}, L.border);
@@ -178,9 +180,9 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
     d_->backHover = backHover;
     d_->compact = cv.pixel;
     float x = f.win.x + 9;
-    kit::icon(r, icon, x + 4.5f, cy, 9, L.accent, true);
+    kit::icon(r, icon, x + 4.5f, cy, 9, kit::argb(0xFFFFFF), true);
     x += 9 + 4;
-    kit::textMid(r, title, x, f.head.y, topH, 20.0f / 3, L.text, kit::Align::Left, kit::Weight::Heavy);
+    kit::textMid(r, title, x, f.head.y, topH, 20.0f / 3, kit::argb(0xFFFFFF), kit::Align::Left, kit::Weight::Heavy);
     if (!chip.empty()) {
         const float cw = kit::textW(chip, kSmall, kit::Weight::Bold) + 8;
         const float cx = f.win.r() - 8 - cw;
