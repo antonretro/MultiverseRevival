@@ -5,8 +5,16 @@ project(MultiverseRevival VERSION 1.0.0 LANGUAGES C CXX)
 # base_dir = E:/). Off automatically when ccache isn't installed, and for console cross-builds.
 find_program(MVR_CCACHE ccache)
 if(MVR_CCACHE AND NOT CMAKE_CROSSCOMPILING AND NOT MVR_NO_CCACHE)
-  set(CMAKE_C_COMPILER_LAUNCHER "${MVR_CCACHE}")
-  set(CMAKE_CXX_COMPILER_LAUNCHER "${MVR_CCACHE}")
+  # Build speed (Beta 5.5): the launcher sets two ccache options for this build only (the user's ccache.conf is untouched):
+  #  - CCACHE_BASEDIR = this checkout: absolute paths under it are hashed relative to the compile's folder (build/), so
+  #    a hit made in one worktree / build folder is a hit in every other (the config's base_dir is one fixed folder and
+  #    misses whenever a checkout lives elsewhere);
+  #  - CCACHE_SLOPPINESS = pch_defines,time_macros: lets ccache cache compiles that use the precompiled header below.
+  set(MVR_CCACHE_LAUNCH ${CMAKE_COMMAND} -E env "CCACHE_BASEDIR=${CMAKE_SOURCE_DIR}"
+      "CCACHE_SLOPPINESS=pch_defines,time_macros" ${MVR_CCACHE})
+  set(CMAKE_C_COMPILER_LAUNCHER "${MVR_CCACHE_LAUNCH}")
+  set(CMAKE_CXX_COMPILER_LAUNCHER "${MVR_CCACHE_LAUNCH}")
+  set(SDL_CCACHE OFF CACHE BOOL "SDL would put its own plain ccache launcher over ours" FORCE)  # ours covers SDL too
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
@@ -108,6 +116,16 @@ target_include_directories(mvr_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image-static SDL2_mixer::SDL2_mixer-static nlohmann_json::nlohmann_json miniz)
 if(WIN32)
     target_link_libraries(mvr_engine PUBLIC comdlg32 winhttp ws2_32)
+endif()
+
+# Precompiled header (Beta 5.5 build speed): the standard / SDL / json headers nearly every file pulls in, parsed once per
+# target instead of once per file. Only third-party and standard headers: our own change all the time and would rebuild
+# everything. mvr_game reuses the engine's; the app has its own (it adds a define). Off: -DMVR_NO_PCH=ON, and for console /
+# Android cross-builds.
+if(NOT MVR_NO_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT ANDROID)
+    set(MVR_PCH_HEADERS <algorithm> <array> <cmath> <cstdio> <cstdlib> <filesystem> <fstream> <functional> <map> <memory>
+        <set> <sstream> <string> <vector> <SDL.h> <nlohmann/json.hpp>)
+    target_precompile_headers(mvr_engine PRIVATE ${MVR_PCH_HEADERS})
 endif()
 
 # --- Game ---
@@ -263,6 +281,9 @@ add_library(mvr_game STATIC
     game/ui/SceneTransition.cpp
 )
 target_link_libraries(mvr_game PUBLIC mvr_engine)
+if(NOT MVR_NO_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT ANDROID)
+    target_precompile_headers(mvr_game REUSE_FROM mvr_engine)
+endif()
 
 # --- App: the single executable (Play / Editor / Settings modes) ---
 # The app: main() and game/screens/ (D1b, docs/screens_refactor.md; the 3DS / Wii U scripts glob game/**).
@@ -348,6 +369,9 @@ if(MVR_BUILD_COUNT)
 endif()
 if(NOT ANDROID)
     target_link_libraries(MultiverseRevival PRIVATE mvr_game SDL2::SDL2main)
+endif()
+if(NOT MVR_NO_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT ANDROID)
+    target_precompile_headers(MultiverseRevival PRIVATE ${MVR_PCH_HEADERS})
 endif()
 if(WIN32)
     set_target_properties(MultiverseRevival PROPERTIES WIN32_EXECUTABLE ON)
