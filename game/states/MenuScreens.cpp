@@ -1037,6 +1037,9 @@ CreditsScreen::CreditsScreen() {
     add(K::Name, "AntonRetro");
     add(K::Note, "Mario Multiverse by neoarc.");
     add(K::Note, "Not affiliated with or endorsed by Nintendo.");
+    add(K::Label, "Demo 2.1 community pack");
+    add(K::Name, "YH2014_FR");
+    add(K::Note, "Candy, SMM and the Demo 2.1 styles, costumes and music");
     add(K::Gap);
     // The owners of the non-Nintendo characters our own costumes are based on (Anthony, 2026-12-02).
     add(K::Heading, "Guest characters & costumes");

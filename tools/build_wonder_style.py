@@ -66,7 +66,14 @@ SETTINGS = {
     "GameThemeDefinitions": {"ThemeDefinition": [
         {"Name": THEME, "MvrLegacy": True, "Environment": 0, "BGM": "Overworld"}]},
     # Every other theme name (other styles' levels opened in this style) plays as the W1 grassland (Overworld).
-    "MvrThemeMap": [],
+    # Keyword (in the lower-case theme name of a level from another style) -> the Wonder theme that plays it.
+    "MvrThemeMap": [["ghost", "GhostHouse"], ["airship", "AirShip"], ["castle", "Castle"], ["tower", "Tower"],
+                    ["sunken", "Underwater"], ["water", "Underwater"], ["volcano", "Volcano"], ["lava", "Volcano"],
+                    ["ice", "IceCave"], ["snow", "Snow"], ["desert", "Desert"], ["beach", "Beach"],
+                    ["forest", "Forest"], ["mushroom", "Mushroom"], ["autumn", "Autumn"], ["sewer", "Sewer"],
+                    ["pipe", "Underground"], ["cave", "Underground"], ["under", "Underground"], ["mountain", "Mountain"],
+                    ["waterfall", "Mountain"], ["sky", "SkyLand"], ["space", "SkyLand"], ["athletic", "SkyLand"],
+                    ["gray", "Castle"]],
     "MvrThemeDefault": THEME,
 }
 
@@ -75,6 +82,8 @@ def render(force: bool) -> None:
     if force or not (ART / "Sprite" / f"Tile{THEME}.png").exists():
         subprocess.run([sys.executable, "-I", str(HERE / "wonder" / "make_wonder_style.py")], check=True)
     # Wonder Mario (big / small / fire), Goomba and items from the 3D models (slow: a few minutes)
+    if force or not (ART / "themes.json").exists():
+        subprocess.run([sys.executable, "-I", str(HERE / "wonder" / "make_wonder_themes.py")], check=True)
     if force or not (ART / "Sprite" / "MarioBig.sprite").exists():
         subprocess.run([sys.executable, "-I", str(HERE / "wonder" / "make_wonder_actors.py")], check=True)
 
@@ -93,6 +102,9 @@ def _settings() -> dict:
         theme.update({"Layers": ",".join(names), "Background": "Overworld"})
         st["GameThemeDefinitions"]["BgLayerDefinition"] = [
             {"Name": n, "ScrollRatio": ratios[n], "ScrollRatioY": ratios[n], "FixedTo": 1} for n in names]
+    tj = ART / "themes.json"
+    if tj.exists():     # the other worlds (tools/wonder/make_wonder_themes.py): one legacy Tile / FarBackground theme each
+        st["GameThemeDefinitions"]["ThemeDefinition"] += json.loads(tj.read_text())
     return st
 
 
