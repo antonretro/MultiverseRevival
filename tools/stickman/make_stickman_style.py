@@ -119,6 +119,7 @@ def main():
     theme_settings()
     players()
     art.build(save, sprite_json)
+    save(art.design_palette(), "DesignPalette.png")
     for name, im in art.backgrounds().items():
         save(im, name)
     icon = new(32, 32, PAPER)                       # ThemeIcon.png: the style's 32x32 badge, like the original styles'

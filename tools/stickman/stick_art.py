@@ -158,16 +158,15 @@ def i_coin(w=10):
 
 
 def i_mushroom(red=True):
+    """Power-up fruit: a pen-drawn apple with a leaf (original; the slot is the grow-up item)."""
     im = new(16, 16)
     cap = RED if red else (50, 170, 70, 255)
-    ellipse(im, 1, 2, 14, 11, INK, cap)
-    for y in range(7, 12):
-        for x in range(0, 16): put(im, x, y, CLEAR)
-    rect(im, 1, 7, 14, 7, None, None)
-    line(im, (1, 7), (14, 7)); line(im, (1, 7), (1, 8)); line(im, (14, 7), (14, 8))
-    rect(im, 4, 8, 11, 14, INK, PAPER)
-    put(im, 6, 10); put(im, 9, 10)
-    for x, y in ((4, 4), (10, 3), (7, 5)): put(im, x, y, PAPER)
+    ellipse(im, 1, 3, 14, 15, INK, cap)
+    for p in ((7, 3), (8, 3)): put(im, *p, CLEAR)
+    line(im, (7, 4), (6, 4)); line(im, (8, 4), (9, 4))
+    line(im, (8, 3), (9, 0)); ellipse(im, 9, 0, 13, 3, INK, GREEN)
+    put(im, 4, 6, PAPER); put(im, 4, 7, PAPER)
+    if not red: put(im, 11, 8, PAPER)
     return im
 
 
@@ -213,85 +212,126 @@ def items():
 
 
 # ---- enemies (Enemy.sprite numbering) --------------------------------------------------------------------------------
+def _scribble(im, cx, cy, rx, ry, col=INK, n=14, jag=1.6):
+    """Ragged pen outline round an ellipse (the ink-blob look)."""
+    pts = []
+    for i in range(n * 2):
+        a = i * math.pi / n
+        k = 1.0 + (jag / max(rx, ry)) * (1 if i % 2 else -0.4)
+        pts.append((int(round(cx + math.cos(a) * rx * k)), int(round(cy + math.sin(a) * ry * k))))
+    for i in range(len(pts)):
+        line(im, pts[i], pts[(i + 1) % len(pts)], col)
+
+
 def e_goomba(step, flat=False):
-    im = new(16, 16)
+    """Scribble: a lump of pen ink with white eyes and two stick legs."""
     if flat:
         im = new(16, 8)
-        ellipse(im, 1, 1, 14, 7, INK, (214, 160, 110, 255))
-        line(im, (4, 3), (6, 4)); line(im, (11, 3), (9, 4))
+        for y in range(3, 8):
+            for x in range(1, 15):
+                if (x - 7.5) ** 2 / 49 + (y - 7) ** 2 / 20 <= 1: put(im, x, y, INK)
+        put(im, 5, 5, PAPER); put(im, 10, 5, PAPER)
         return im
-    ellipse(im, 1, 0, 14, 12, INK, (214, 160, 110, 255))
-    line(im, (3, 4), (6, 6)); line(im, (12, 4), (9, 6))          # angry brows
-    put(im, 5, 7); put(im, 10, 7)                                # eyes
-    line(im, (6, 10), (9, 10))                                   # frown
+    im = new(16, 16)
+    for y in range(0, 12):
+        for x in range(0, 16):
+            if (x - 7.5) ** 2 / 56 + (y - 6.5) ** 2 / 38 <= 1: put(im, x, y, INK)
+    for x in (3, 6, 9, 12): put(im, x, 0, CLEAR); put(im, x - 1, 1, CLEAR) if x == 6 else None
+    for p in ((2, 1), (8, 0), (13, 2)): line(im, p, (p[0] + (1 if p[0] < 8 else -1), p[1] - 1)) if p[1] > 0 else None
+    for ex in (4, 9):                                              # eyes: white with a pupil dot
+        rect(im, ex, 5, ex + 2, 7, PAPER, PAPER); put(im, ex + 1 + (step), 6, INK)
     if step == 0:
-        line(im, (4, 12), (3, 15)); line(im, (11, 12), (12, 15)); line(im, (3, 15), (1, 15)); line(im, (12, 15), (14, 15))
+        line(im, (5, 12), (3, 15)); line(im, (10, 12), (12, 15))
     else:
-        line(im, (5, 12), (5, 15)); line(im, (10, 12), (10, 15)); line(im, (5, 15), (3, 15)); line(im, (10, 15), (12, 15))
+        line(im, (5, 12), (6, 15)); line(im, (10, 12), (9, 15))
     return im
 
 
 def e_koopa(step, col):
+    """Stick snail: coiled shell on the back, stalk eyes."""
     im = new(16, 24)
-    ellipse(im, 1, 10, 14, 21, INK, col)                          # shell
-    line(im, (3, 13), (12, 13)); line(im, (8, 10), (8, 21)); line(im, (3, 18), (12, 18))
-    ellipse(im, 8, 0, 14, 7, INK, (240, 220, 140, 255))           # head
-    put(im, 12, 3)
-    line(im, (9, 7), (9, 10)); line(im, (10, 7), (10, 10))
-    if step == 0:
-        line(im, (4, 21), (3, 23)); line(im, (11, 21), (12, 23))
-    else:
-        line(im, (5, 21), (5, 23)); line(im, (10, 21), (10, 23))
+    ellipse(im, 1, 7, 11, 19, INK, col)
+    line(im, (6, 13), (8, 13)); line(im, (8, 13), (8, 11)); line(im, (8, 11), (4, 11)); line(im, (4, 11), (4, 16)); line(im, (4, 16), (8, 16))
+    line(im, (0, 22), (14, 22)); line(im, (0, 22 - step), (3, 20))      # foot
+    line(im, (11, 20), (14, 18)); line(im, (14, 18), (14, 12))           # neck
+    line(im, (14, 12), (12, 4)); line(im, (14, 12), (15, 4))             # eye stalks
+    put(im, 12, 3); put(im, 15, 3)
+    if step: line(im, (2, 23), (12, 23))
     return im
 
 
 def e_shell(col, f=0):
     im = new(16, 14)
     ellipse(im, 0, 0, 15, 13, INK, col)
-    line(im, (3, 4), (12, 4)); line(im, (3, 9), (12, 9))
-    x = 4 + (f % 4) * 2
-    line(im, (x, 0), (x, 13))
+    line(im, (7, 6), (9, 6)); line(im, (9, 6), (9, 3)); line(im, (9, 3), (4, 3)); line(im, (4, 3), (4, 10)); line(im, (4, 10), (11, 10)); line(im, (11, 10), (11, 6))
+    if f % 2: put(im, 13, 6); put(im, 2, 6)
     return im
 
 
 def e_spiny(step):
+    """Burr: a pen starburst with one eye."""
     im = new(16, 16)
-    ellipse(im, 1, 5, 14, 15, INK, RED)
-    for x in (3, 6, 9, 12):
-        line(im, (x, 6), (x + 1 - (step * 2), 0 + step))
-    put(im, 12, 10)
+    cx, cy = 7.5, 10.0
+    for i in range(10):
+        a = math.pi + i * math.pi / 9
+        r1, r2 = 5, 8 + (step if i % 2 else 0)
+        line(im, (int(cx + math.cos(a) * r1), int(cy + math.sin(a) * r1 * .8)), (int(cx + math.cos(a) * r2), int(cy + math.sin(a) * r2 * .9)))
+    ellipse(im, 2, 7, 13, 15, INK, TAN)
+    rect(im, 8, 9, 10, 11, INK, PAPER); put(im, 9, 10)
+    for x in (3, 5, 11): put(im, x, 13)
     return im
 
 
 def e_buzzy(step):
+    """Ladybird: ink dome with a seam and dots."""
     im = new(16, 16)
-    ellipse(im, 0, 2, 15, 19, INK, (70, 70, 96, 255))
-    for y in range(13, 20):
+    ellipse(im, 0, 3, 15, 22, INK, (216, 196, 226, 255))
+    for y in range(14, 23):
         for x in range(0, 16): put(im, x, y, CLEAR)
-    line(im, (0, 11), (15, 11))
-    put(im, 11, 8); put(im, 5, 8)
-    if step: line(im, (3, 12), (3, 15)); line(im, (12, 12), (12, 15))
-    else: line(im, (5, 12), (4, 15)); line(im, (10, 12), (11, 15))
+    line(im, (0, 13), (15, 13)); line(im, (7, 3), (7, 13))
+    for p in ((3, 8), (11, 7), (11, 11), (3, 11)): put(im, *p)
+    line(im, (13, 6), (15, 3))                                          # feeler
+    if step: line(im, (3, 14), (3, 15)); line(im, (12, 14), (12, 15))
+    else: line(im, (5, 14), (4, 15)); line(im, (10, 14), (11, 15))
     return im
 
 
 def e_piranha(step, down=False):
+    """Pen chomper: two jaws with zig-zag teeth on a leafy stalk."""
     im = new(16, 24)
-    line(im, (8, 23), (8, 12)); line(im, (8, 20), (4, 18)); line(im, (8, 17), (12, 15))
-    ellipse(im, 1, 1 + step, 14, 12 + step, INK, RED)
-    for x in (4, 7, 10): put(im, x, 5 + step, PAPER)
-    line(im, (2, 8 + step), (13, 8 + step))
-    for x in (3, 5, 7, 9, 11): put(im, x, 9 + step, INK)
+    line(im, (8, 23), (8, 15)); line(im, (8, 21), (3, 19)); line(im, (8, 18), (13, 16))
+    gap = 4 if step == 0 else 1
+    top, bot = 1, 1 + 6 + gap
+    for y in range(0, 7):                                           # upper dome
+        for x in range(16):
+            if (x - 7.5) ** 2 / 56 + (y - 6.5) ** 2 / 42 <= 1: put(im, x, top + y, GREEN)
+    for y in range(0, 6):                                           # lower dome (mirrored)
+        for x in range(16):
+            if (x - 7.5) ** 2 / 56 + (y - 0.0) ** 2 / 36 <= 1: put(im, x, bot + y, GREEN)
+    ellipse(im, 0, top, 15, top + 13, None, None)
+    for x in range(1, 15):
+        put(im, x, top + 6, INK); put(im, x, bot, INK)
+    for x in range(1, 15, 3):                                       # teeth
+        put(im, x + 1, top + 7, INK); put(im, x + 2, bot - 1, INK) if gap > 1 else None
+    line(im, (3, top + 2), (5, top + 3)); put(im, 9, top + 3)       # brow + eye
+    for y in range(top, top + 6):
+        for x in range(16):
+            if im.getpixel((x, y))[3] and (x == 0 or not im.getpixel((x - 1, y))[3]): put(im, x, y, INK)
+            if im.getpixel((x, y))[3] and (x == 15 or not im.getpixel((x + 1, y))[3]): put(im, x, y, INK)
+    for x in range(16):
+        if im.getpixel((x, top))[3]: pass
+    for x in range(2, 14): put(im, x, top - 1 if top > 0 else 0) if False else None
     return im
 
 
 def e_bullet():
+    """Paper plane, nose to the left (the engine flips it)."""
     im = new(16, 14)
-    ellipse(im, 0, 0, 15, 13, INK, (60, 60, 80, 255))
-    for y in range(14):
-        for x in range(0, 7): put(im, x, y, im.getpixel((x, y)) if y in (0, 13) else CLEAR)
-    rect(im, 0, 0, 6, 13, INK, (60, 60, 80, 255))
-    ellipse(im, 9, 3, 13, 7, INK, PAPER); put(im, 11, 5)
+    for x in range(0, 16):
+        h = int((x / 15) * 6)
+        for y in range(7 - h, 8 + h): put(im, x, y, PAPER)
+    line(im, (0, 7), (15, 1)); line(im, (0, 7), (15, 13)); line(im, (15, 1), (15, 13))
+    line(im, (0, 7), (15, 7)); line(im, (4, 7), (10, 4)); line(im, (4, 7), (10, 10))
     return im
 
 
@@ -504,3 +544,50 @@ def effects():
     fr[136] = (f_puff(6), (8, 8))
     fr[151] = (f_3up(), (12, 10))
     return pack(fr, 152)
+
+
+# ---- editor palette (DesignPalette.png: 16x16 grid of 32x32 slots; slot numbers from game/editor/PaletteData.cpp) ----------
+def _big(im, w=32, h=32):
+    """Scale a small sprite 2x (nearest) and centre it in a 32x32 slot."""
+    bb = im.getbbox()
+    if not bb: return new(w, h)
+    c = im.crop(bb)
+    k = max(1, min(2, w // c.width, h // c.height))
+    if c.width > w or c.height > h:
+        c.thumbnail((w, h), Image.NEAREST)
+    else:
+        c = c.resize((c.width * k, c.height * k), Image.NEAREST)
+    out = new(w, h)
+    out.alpha_composite(c, ((w - c.width) // 2, (h - c.height) // 2))
+    return out
+
+
+def design_palette():
+    sheet = new(512, 512)
+    def slot(n, im):
+        sheet.alpha_composite(_big(im), ((n % 16) * 32, (n // 16) * 32))
+    slot(32, i_coin()); slot(33, i_mushroom()); slot(34, i_flower(0)); slot(38, i_star(0)); slot(48, i_coin(7)); slot(49, i_key()); slot(50, i_mushroom(False))
+    slot(112, e_goomba(0)); slot(113, e_koopa(0, (90, 180, 100, 255))); slot(114, e_koopa(0, (230, 70, 70, 255)))
+    slot(116, e_buzzy(0)); slot(117, e_spiny(0)); slot(119, e_piranha(0)); slot(166, e_bullet())
+    slot(173, e_shell((70, 70, 96, 255))); slot(174, e_shell(RED))
+    pipe = new(16, 16)
+    rect(pipe, 1, 0, 14, 5, INK, GREEN); rect(pipe, 3, 5, 12, 15, INK, GREEN)
+    slot(17, pipe)
+    body = new(16, 16); rect(body, 3, 0, 12, 15, INK, GREEN); slot(18, body)
+    slot(16, m_flag(GOLD, 12) if False else _start_icon())
+    slot(84, m_checkpoint(0)); slot(85, m_pole_icon()); slot(86, m_castle())
+    return sheet
+
+
+def _start_icon():
+    im = new(16, 16)
+    line(im, (3, 15), (3, 1)); line(im, (3, 1), (12, 4)); line(im, (12, 4), (3, 7))
+    return im
+
+
+def m_pole_icon():
+    im = new(16, 16)
+    line(im, (4, 15), (4, 0)); line(im, (5, 15), (5, 0))
+    for y in range(1, 7):
+        for x in range(6, 6 + 8 - y): put(im, x, y, GREEN_D)
+    return im
