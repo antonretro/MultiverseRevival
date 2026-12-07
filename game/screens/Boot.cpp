@@ -3,6 +3,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
@@ -139,6 +140,27 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
         for (int t = 1; t <= ticks; ++t) {
             PlayerInput in;
             in.right = t <= right;
+            // MVR_SHOT_INPUT="<from>-<to>:<keys>;..." holds keys over a tick range (L R U D J=jump B=run), e.g. "1-40:R;41-60:UJ".
+            if (const char* sc = std::getenv("MVR_SHOT_INPUT")) {
+                for (const char* p = sc; *p;) {
+                    int a = 0, b = 0, used = 0;
+                    if (std::sscanf(p, "%d-%d:%n", &a, &b, &used) != 2 || used == 0) break;
+                    p += used;
+                    for (; *p && *p != ';'; ++p) {
+                        if (t < a || t > b) continue;
+                        switch (*p) {
+                            case 'L': in.left = true; break;
+                            case 'R': in.right = true; break;
+                            case 'U': in.up = true; break;
+                            case 'D': in.down = true; break;
+                            case 'J': in.jump = true; break;
+                            case 'B': in.run = true; break;
+                            default: break;
+                        }
+                    }
+                    if (*p == ';') ++p;
+                }
+            }
             viewer.setTestInput(in);
             viewer.tick();
             if (t == 1 || t % 60 == 0) SDL_Log("shot t=%d playing=%d px=%.1f py=%.1f cam=%.0f,%.0f lvl=%dx%d", t, viewer.playing() ? 1 : 0, viewer.playerX(), viewer.player().y(), viewer.cameraX(), viewer.cameraY(), viewer.level().widthTiles, viewer.level().heightTiles);
