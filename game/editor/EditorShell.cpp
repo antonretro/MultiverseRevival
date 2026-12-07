@@ -438,6 +438,10 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
             if (id == "ctx:" + acts[i].first)
                 return at({rc.x, rc.y + 16 + nf * kRow + (nf ? 3 : 0) + static_cast<int>(i) * kRow, rc.w, kRow - 2});
     }
+    if (botOpen_)
+        for (const DockHit& h : botHits())
+            if (h.cmd == id) return at(h.rc);
+    if (botBusy() && id == "botstop") return at(botStopRect());
     if (!modern()) return false;
     if (menuOpen_ >= 0) {
         const UiRect drop = menuDropRect(menuOpen_);
@@ -1044,6 +1048,7 @@ void Editor::drawShell() {
         }
     }
     if (invOpen_) drawInventory();
+    if (botOpen_ && mode_ == Mode::Edit) drawBotSettings();  // Play > Bot settings
     toasts_.update(anim::lastDt());
     {
         const UiRect c = canvasRect();
@@ -1805,6 +1810,7 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
     if (!dock_) dock_ = std::make_unique<dock::Layout>();
     shellRelayout();
     if (ask_.open) return handleHomeAsk(e);
+    if (botOpen_) return handleBotEvent(e);
     if (invOpen_) return handleInventoryEvent(e);
     if (searching_) {  // the palette panel's search box
         if (e.type == SDL_TEXTINPUT) {

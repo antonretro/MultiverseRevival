@@ -128,6 +128,8 @@ add_library(mvr_game STATIC
     game/editor/EditorClearCondition.cpp
     game/editor/EditorShell.cpp
     game/editor/EditorInventory.cpp
+    game/editor/EditorBot.cpp
+    game/editor/LevelBot.cpp
     game/editor/EditorRibbon.cpp
     game/states/LevelViewerIcons.cpp
     game/editor/shell/DockLayout.cpp

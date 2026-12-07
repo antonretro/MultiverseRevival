@@ -18,6 +18,7 @@
 #include "game/editor/Palette.h"
 #include "game/editor/EnemyTemplateEditor.h"
 #include "game/editor/MusicPicker.h"
+#include "game/editor/LevelBot.h"
 #include "game/editor/PixelArtEditor.h"
 #include "game/editor/shell/DockLayout.h"
 #include "game/editor/shell/Hotbar.h"
@@ -135,6 +136,18 @@ public:
     int shellPreset() const { return shellPreset_; }
     bool inventoryOpen() const { return invOpen_; }
     void toggleInventory();
+    // The level bot (EditorBot.cpp, Beta 5.5): Play > Can this be beaten? / Watch bot play / Bot settings.
+    struct BotResult {
+        int verdict = 0;  // 0 nothing yet, 1 beaten, 2 stuck
+        int tries = 0, ticks = 0;
+        std::string text;                          // "The bot beat it in 1500 ticks" / "The bot got stuck: a wall 3 tiles high"
+        float stuckX = 0, stuckY = 0;              // where it ended (feet, world px) on stage 0
+        std::vector<std::array<float, 2>> path;    // the best try's path (feet) on stage 0
+    };
+    bool botBusy() const { return botRun_.kind != BotRun::Kind::None; }
+    bool botSettingsOpen() const { return botOpen_; }
+    BotSettings& botSettings() { return botSet_; }
+    const BotResult& botResult() const { return botRes_; }
     bool popoverOpen() const { return pop_.open; }
     // Pad (game/screens/AppInput.cpp onEditorPad): LB / RB cycle the hotbar (ribbon tabs in the classic layout), X opens
     // the popover under the cursor, Back toggles box select, Start opens the menu, Y plays.
@@ -164,7 +177,9 @@ public:
     void askLeave(std::function<void()> then);
     bool hasUnsaved() const { return dirty_; }
     bool askOpen() const { return ask_.open; }
-    void markDirtyForTests() { dirty_ = true; }
+    void markDirtyForTests() { markDirty(); }
+    bool showTrail() const { return showTrail_; }
+    void commandForTests(const std::string& id) { command(id); }
     bool saveAsForTests(const std::string& name) { return saveTo(name); }  // tests: Save as, no prompt
     void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
     // The START marker's Character row (ours): the player's choice (GameConfig "Character", the same setting as Options >
@@ -239,7 +254,7 @@ private:
     void pushUndo();
     void undo();
     void redo();
-    void markDirty() { dirty_ = true; }
+    void markDirty() { dirty_ = true; botRes_ = BotResult{}; }
     void save(bool askName, std::function<void()> then = nullptr);
     bool saveTo(const std::string& name);
     void newLevel();
@@ -638,6 +653,45 @@ private:
     int slotDrag_ = -1;                        // a hotbar slot being dragged (reorder / off the bar)
     int dragType_ = 0;                         // an inventory item being dragged toward the hotbar
     int dragX0_ = 0, dragY0_ = 0;
+    // --- the level bot (EditorBot.cpp) ---
+    struct BotRun {
+        enum class Kind { None, Check, Watch } kind = Kind::None;
+        LevelBot bot;
+        int attempt = 0, tick = 0, idle = 0;
+        float bestX = -1e9f;                       // this try: furthest x on stage 0 (the idle counter's reference)
+        float prog = 0;                            // this try: furthest progress (sub-stages count as further)
+        float bestProg = -1;                       // over all tries
+        std::vector<std::array<float, 2>> path, bestPath;
+        float curPX = 0, curPY = 0, bestPX = 0, bestPY = 0;  // where the furthest point of this / the best try was
+        std::string cause, bestCause;
+        float lastX = 0, lastY = 0;
+        int lives0 = 0;
+        int endDelay = 0;                          // Watch: frames left to watch the end before going back
+        std::string character;                     // the character to give back
+        int editStage = 0;                         // the sub-stage the user was editing
+    };
+    BotRun botRun_;
+    BotResult botRes_;
+    BotSettings botSet_;
+    bool botOpen_ = false;
+    void botStart(bool watch);
+    void botBeginAttempt();
+    void botTick();
+    void botEndAttempt(bool cleared, bool dead);
+    void botFinish(bool cleared);
+    void botShowResult();
+    void botRestore();                             // hand the character back, sound on, bot off
+    UiRect botStopRect() const;
+    void botStop();                                // Stop button / Esc: back to the editor, no verdict
+    void openBotSettings();
+    std::vector<DockHit> botHits() const;
+    UiRect botRect() const;
+    void drawBotSettings();
+    bool handleBotEvent(const SDL_Event& e);
+    void botPress(const std::string& id);
+    void drawBotHud();
+    void drawBotOverlay(int cx, int cy);           // world pass: stuck marker + ghost
+    std::string botStatusLine() const;
     bool invOpen_ = false;
     int invCat_ = 2, invScroll_ = 0, invFocus_ = 0;
     std::string invQuery_;
