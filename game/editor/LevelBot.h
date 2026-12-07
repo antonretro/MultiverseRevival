@@ -13,16 +13,29 @@ namespace mvr {
 class LevelViewer;
 
 struct BotSettings {
-    int skill = 1;                 // 0 Rookie, 1 Normal, 2 Expert: how far ahead it looks and how early it reacts
-    int speed = 1;                 // Watch bot play: simulation ticks per frame (1, 2 or 4)
+    // ---- saved with the level (Design.Bot): they decide the verdict, so everyone who opens the level re-checks the same way
     std::string character = "Mario";  // "Mario", "Luigi", "Toad" (Blue Toad), "YellowToad"
     int power = 0;                 // index into kBotPowers
+    int skill = 1;                 // 0 Rookie, 1 Normal, 2 Expert: how far ahead it looks and how early it reacts
+    int effort = 1;                // 0 Fast, 1 Normal, 2 Thorough: how many tries (kBotEfforts)
+    int timeLimit = 1;             // 0 one minute, 1 two, 2 five: the longest one try may play (kBotTimes)
     // Allowed moves
     bool run = true, stomp = true, swim = true, vines = true, pipes = true, doors = true;
-    int tries = 3;                 // 1..8 attempts, each with different jump timings
+    bool spin = false, pound = false, wall = false;  // off by default: the bot plays as it always did until you let it
+    bool cardsOnly = true;         // spin / pound / wall only where the level's ability cards allow them
+    bool goals = true;             // the clear conditions (coins, keys, ...) must be met to clear; off = the flag is enough
+    int tries = 3;                 // 1..8 attempts, each with different jump timings (set by effort)
+    // ---- the player's own (editor_ui.json): how the answer is shown
+    float speed = 1.0f;            // Watch bot play: 0.5, 1, 2 or 4 simulation ticks per frame
     bool showPath = true;          // draw the path after a check
     bool ghost = true;             // a ghost Mario walks the path in the editor
 };
+
+struct BotEffort { const char* label; int tries; int idleTicks; };
+inline constexpr std::array<BotEffort, 3> kBotEfforts = {{{"Fast", 1, 300}, {"Normal", 3, 600}, {"Thorough", 8, 900}}};
+struct BotTime { const char* label; int ticks; };
+inline constexpr std::array<BotTime, 3> kBotTimes = {{{"1 min", 3600}, {"2 min", 7200}, {"5 min", 18000}}};
+inline constexpr std::array<float, 4> kBotSpeeds = {0.5f, 1.0f, 2.0f, 4.0f};
 
 struct BotPower { const char* label; bool big; int form; };  // form = powerup::Form value
 inline constexpr std::array<BotPower, 5> kBotPowers = {{{"Small", false, 0}, {"Super", true, 0}, {"Fire", true, 1}, {"Ice", true, 3}, {"Raccoon", true, 4}}};
@@ -48,6 +61,7 @@ private:
     Variant var_{16, 2, true, 0};
     BotSettings set_;
     int jumpLeft_ = 0, stuckTicks_ = 0, lastStage_ = -1;
+    bool spinJump_ = false;
     float bestX_ = -1e9f;
     uint32_t rng_ = 12345;
     uint32_t next() { rng_ = rng_ * 1664525u + 1013904223u; return rng_ >> 16; }

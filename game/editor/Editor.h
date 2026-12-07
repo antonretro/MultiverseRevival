@@ -147,6 +147,9 @@ public:
     bool botBusy() const { return botRun_.kind != BotRun::Kind::None; }
     bool botSettingsOpen() const { return botOpen_; }
     BotSettings& botSettings() { return botSet_; }
+    int botTicksRun() const { return botRun_.tick; }   // the running try's tick count (tests: watch speed)
+    int botTriesRun() const { return botRun_.attempt; }
+    std::string uiPrefsPathForTests() const { return (std::filesystem::path(saveDir_) / "editor_ui.json").string(); }
     const BotResult& botResult() const { return botRes_; }
     bool popoverOpen() const { return pop_.open; }
     // Pad (game/screens/AppInput.cpp onEditorPad): LB / RB cycle the hotbar (ribbon tabs in the classic layout), X opens
@@ -664,6 +667,9 @@ private:
         std::vector<std::array<float, 2>> path, bestPath;
         float curPX = 0, curPY = 0, bestPX = 0, bestPY = 0;  // where the furthest point of this / the best try was
         std::string cause, bestCause;
+        bool goalBlocked = false;                  // this try: the goal said "clear condition not met"
+        std::string blockText;
+        float accum = 0;                           // Watch: fractions of a tick left over (0.5x)
         float lastX = 0, lastY = 0;
         int lives0 = 0;
         int endDelay = 0;                          // Watch: frames left to watch the end before going back
@@ -674,6 +680,18 @@ private:
     BotResult botRes_;
     BotSettings botSet_;
     bool botOpen_ = false;
+    // The settings window: a scrolling body (header, body, footer with the two run buttons), the shared Back top-left.
+    mutable int botScroll_ = 0;                    // body scroll, UI units
+    int botFocus_ = -1;                            // keyboard / pad focus: index into botHits() (-1 = none yet)
+    bool botDragging_ = false, botDragMoved_ = false;
+    int botDragY0_ = 0, botScroll0_ = 0;
+    UiRect botBody() const;
+    UiRect botFoot() const;
+    UiRect botBackRect() const;
+    int botContentH() const;
+    void botReveal(int hit) const;                 // scroll so that hit is inside the body
+    void botLoadFromLevel();                       // Design.Bot -> botSet_ (level fields; absent = defaults)
+    void botSaveToLevel();                         // botSet_ -> Design.Bot (nothing stored while all are defaults)
     void botStart(bool watch);
     void botBeginAttempt();
     void botTick();

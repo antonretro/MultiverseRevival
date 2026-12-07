@@ -67,6 +67,7 @@ void scanDown(LevelViewer::DownTrack& t, const V& list, int listType, clearcond:
 
 std::vector<clearcond::Condition> LevelViewer::clearConditions() const {
     // The list belongs to the whole level: a sub-stage reads the main stage's.
+    if (ignoreClearConditions_) return {};  // the level bot with "goals must be met" off
     return clearcond::parse(stage_ != 0 ? mainStage_.raw : level_.raw);
 }
 

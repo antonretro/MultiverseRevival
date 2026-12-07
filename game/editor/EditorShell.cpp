@@ -450,9 +450,14 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
             if (id == "ctx:" + acts[i].first)
                 return at({rc.x, rc.y + 16 + nf * kRow + (nf ? 3 : 0) + static_cast<int>(i) * kRow, rc.w, kRow - 2});
     }
-    if (botOpen_)
-        for (const DockHit& h : botHits())
-            if (h.cmd == id) return at(h.rc);
+    if (botOpen_) {  // the body scrolls: bring the row into view first, so the point is one a click can reach
+        const std::vector<DockHit> hs = botHits();
+        for (size_t i = 0; i < hs.size(); ++i)
+            if (hs[i].cmd == id) {
+                botReveal(static_cast<int>(i));
+                return at(botHits()[i].rc);
+            }
+    }
     if (botBusy() && id == "botstop") return at(botStopRect());
     if (!modern()) return false;
     if (menuOpen_ >= 0) {

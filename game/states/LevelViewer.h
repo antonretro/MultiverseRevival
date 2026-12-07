@@ -107,6 +107,9 @@ public:
     clearcond::Live clearLive() const;
     const clearcond::Live& clearGoalLive() const { return ccGoalLive_; }  // Mario when the goal let him clear
     bool clearConditionsMet() const { return clearcond::allMet(clearConditions(), cc_, clearLive()); }
+    // The editor's level bot (Can this be beaten? > "Goals must be met" off): the goal ignores the clear conditions while set.
+    void setIgnoreClearConditions(bool on) { ignoreClearConditions_ = on; }
+    bool ignoringClearConditions() const { return ignoreClearConditions_; }
     // The last "not met" at a goal: its message and the ticks it still shows (0 = none).
     const std::string& clearNotMetText() const { return ccNotMetText_; }
     int clearNotMetTicks() const { return ccNotMetTicks_; }
@@ -249,6 +252,12 @@ public:
     // Who this stage plays as: the choice, limited by the stage's "PlayableCharacters" and the style (F37).
     std::string stageCharacter() const;
     std::vector<std::string> stageListedCharacters() const;  // the stage's "PlayableCharacters" names (empty = anyone)
+    // Would this stage play as `who` (its character list, the style's rule, a real sheet)? The editor's bot panel greys out the others.
+    bool characterAllowedHere(const std::string& who) const {
+        const std::vector<std::string> listed = stageListedCharacters();
+        const std::string as = who == "YellowToad" ? std::string("Toad") : who;
+        return (listed.empty() || std::find(listed.begin(), listed.end(), as) != listed.end()) && styleRules_.characterAllowed(who) && characterAvailable(who);
+    }
     bool stageAllowsCharacter(const std::string& who) const;
     const SpriteSheet& smallPlayerSheet() const { return mario_; }
     const SpriteSheet& bigPlayerSheet() const { return marioBig_; }  // tests: the big form's sheet (ToadBig, or the style's own ToadSmall)
@@ -878,6 +887,7 @@ private:
     Event event_ = Event::None;
     bool deathReported_ = false;  // death reported; frozen until continueAfterDeath()
     bool stopAtGoal_ = false, clearedReported_ = false;
+    bool ignoreClearConditions_ = false;  // the bot's "goals need not be met" run
     std::vector<uint8_t>* recorder_ = nullptr;  // clear check: the input of every tick
     int timePercent_ = 100;
     std::string clearedNext_;

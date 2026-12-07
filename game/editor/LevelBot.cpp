@@ -1,6 +1,7 @@
 #include "game/editor/LevelBot.h"
 #include <algorithm>
 #include <cmath>
+#include "engine/assets/AbilityFlag.h"
 #include "game/states/LevelViewer.h"
 
 namespace mvr {
@@ -149,8 +150,18 @@ PlayerInput LevelBot::think(LevelViewer& v, int tick) {
         for (const Enemy& e : v.enemies())
             if (e.state() == Enemy::State::Walk && e.x() > x && e.x() - x < reach && std::fabs(e.y() - y) < 24.0f) enemy = true;
     }
-    if (onGround && (wall || pit || enemy) && jumpLeft_ <= 0) jumpLeft_ = (wallH >= 3 || pit) ? var_.holdFrames + 12 : var_.holdFrames;
-    if (jumpLeft_ > 0) { in.jump = true; --jumpLeft_; }
+    // Extra moves: only when allowed in the panel, and (cards only) only where the level's ability cards turn them on.
+    auto may = [&](bool wanted, int bit) { return wanted && (!set_.cardsOnly || v.hasAbility(bit)); };
+    if (onGround && (wall || pit || enemy) && jumpLeft_ <= 0) {
+        jumpLeft_ = (wallH >= 3 || pit) ? var_.holdFrames + 12 : var_.holdFrames;
+        spinJump_ = enemy && may(set_.spin, ability::SpinJump);  // a spin jump bounces off what a stomp would not (Spiny)
+    }
+    if (jumpLeft_ > 0) { in.jump = true; in.spin = spinJump_; --jumpLeft_; }
+    else spinJump_ = false;
+    if (!onGround && may(set_.pound, ability::GroundPound))  // Down in the air above a walking enemy: ground pound
+        for (const Enemy& e : v.enemies())
+            if (e.state() == Enemy::State::Walk && std::fabs(e.x() - x) < 10.0f && e.y() - y > 6.0f && e.y() - y < 64.0f) in.down = true;
+    if (!onGround && may(set_.wall, ability::WallJump) && solid(tx + 1, fy) && ((tick / 3) % 6) == 0) in.jump = true;  // sliding down a wall: kick off it
     if (stuckTicks_ > 220) {  // last-resort wiggle
         const int m = (stuckTicks_ / 40) % 4;
         if (m == 0) in.jump = (stuckTicks_ % 24) < 14;

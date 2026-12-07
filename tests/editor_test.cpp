@@ -2129,26 +2129,83 @@ static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
         return ok;
     };
     CHECK(playItem("botsettings") && ed.botSettingsOpen(), "Bot: Play > Bot settings opens the settings window");
-    const int tries0 = ed.botSettings().tries;
-    CHECK(press("bot:tries+") && ed.botSettings().tries == tries0 + 1, "Bot settings: + adds a try");
-    CHECK(press("bot:tries-") && press("bot:tries-") && ed.botSettings().tries == std::max(1, tries0 - 1), "Bot settings: - takes one away");
+    CHECK(!ed.hasUnsaved(), "Bot settings: just opening the window does not change the level");
+    CHECK(ed.botSettings().effort == 1 && ed.botSettings().tries == 3 && ed.botSettings().timeLimit == 1 && ed.botSettings().speed == 1.0f &&
+          !ed.botSettings().spin && !ed.botSettings().pound && !ed.botSettings().wall && ed.botSettings().goals && ed.botSettings().cardsOnly,
+          "Bot settings: the defaults are what the bot always did (3 tries, 2 min, 1x, no extra moves, goals must be met)");
+    CHECK(press("bot:effort:2") && ed.botSettings().effort == 2 && ed.botSettings().tries == 8, "Bot settings: effort Thorough = 8 tries");
+    CHECK(press("bot:effort:0") && ed.botSettings().effort == 0 && ed.botSettings().tries == 1, "Bot settings: effort Fast = 1 try");
+    CHECK(press("bot:time:0") && ed.botSettings().timeLimit == 0, "Bot settings: time limit 1 min");
     CHECK(press("bot:skill:2") && ed.botSettings().skill == 2, "Bot settings: skill Expert");
-    CHECK(press("bot:speed:4") && ed.botSettings().speed == 4, "Bot settings: speed 4x");
+    CHECK(press("bot:speed:0.5") && ed.botSettings().speed == 0.5f, "Bot settings: watch speed 0.5x");
+    CHECK(press("bot:speed:4") && ed.botSettings().speed == 4.0f, "Bot settings: watch speed 4x");
     CHECK(press("bot:char:Luigi") && ed.botSettings().character == "Luigi", "Bot settings: character Luigi");
     CHECK(press("bot:power:2") && ed.botSettings().power == 2, "Bot settings: power-up Fire");
     const bool swim0 = ed.botSettings().swim;
     CHECK(press("bot:mv:swim") && ed.botSettings().swim == !swim0, "Bot settings: allowed move toggles (Swim)");
     CHECK(press("bot:mv:swim") && ed.botSettings().swim == swim0, "Bot settings: ...and back");
+    CHECK(press("bot:mv:spin") && press("bot:mv:pound") && press("bot:mv:wall") && ed.botSettings().spin && ed.botSettings().pound && ed.botSettings().wall,
+          "Bot settings: spin jump, ground pound and wall jump switch on");
+    CHECK(press("bot:mv:cards") && !ed.botSettings().cardsOnly, "Bot settings: 'only the level's ability cards' switches off");
+    CHECK(press("bot:goals") && !ed.botSettings().goals, "Bot settings: goals need not be met");
     const bool ghost0 = ed.botSettings().ghost;
     CHECK(press("bot:show:ghost") && ed.botSettings().ghost == !ghost0, "Bot settings: Ghost toggles");
     CHECK(press("bot:show:ghost") && press("bot:show:path"), "Bot settings: Show path toggles");
     CHECK(press("bot:show:path") && ed.botSettings().showPath, "Bot settings: Show path back on");
+    // Saved with the level (what decides the verdict) vs. the player's own prefs (how it is shown).
+    {
+        const nlohmann::json& d = viewer.levelData()["Design"];
+        CHECK(ed.hasUnsaved() && d.contains("Bot"), "Bot settings: a level setting marks the level changed and is stored in Design.Bot");
+        const nlohmann::json b = d.value("Bot", nlohmann::json::object());
+        CHECK(b.value("Character", "") == "Luigi" && b.value("Power", -1) == 2 && b.value("Skill", -1) == 2 && b.value("Effort", -1) == 0 && b.value("Time", -1) == 0 &&
+              b.value("Spin", false) && b.value("Pound", false) && b.value("Wall", false) && !b.value("CardsOnly", true) && !b.value("Goals", true) && !b.contains("Speed"),
+              "Bot settings: character, power-up, skill, effort, time, moves and goals are in the level file; watch speed is not");
+    }
     ed.renderWorld(1.0);
     ed.renderUi();  // the window draws
-    CHECK(press("bot:close") && !ed.botSettingsOpen(), "Bot settings: Close");
-    // The bot plays as chosen: back to the plain settings for the runs.
+    // Pad / keys: Down moves the focus, A (Return) presses it; the pad's B (Esc) closes.
+    press("bot:char:Luigi");  // the focus starts on the chip last used
+    ed.handleEvent(keyDown(SDLK_DOWN));
+    ed.handleEvent(keyDown(SDLK_RETURN));
+    CHECK(ed.botSettings().power != 2 && !ed.botBusy() && ed.botSettingsOpen(), "Bot settings: Down, A with the pad picks a power-up chip");
+    CHECK(press("bot:close") && !ed.botSettingsOpen(), "Bot settings: the shared Back closes it");
+    // Read back: the settings window shows what the level holds, wiped state or not.
     ed.botSettings() = BotSettings{};
-    ed.botSettings().tries = 1;
+    CHECK(playItem("botsettings") && ed.botSettings().character == "Luigi" && ed.botSettings().skill == 2 && ed.botSettings().effort == 0 && ed.botSettings().tries == 1 &&
+          ed.botSettings().timeLimit == 0 && ed.botSettings().spin && !ed.botSettings().goals && !ed.botSettings().cardsOnly,
+          "Bot settings: reopened, the level's saved settings are read back");
+    ed.handleEvent(keyDown(SDLK_ESCAPE));
+    CHECK(!ed.botSettingsOpen(), "Bot settings: Esc (pad B) closes it");
+    // The player's own prefs live in editor_ui.json, not in the level.
+    {
+        const std::string prefs = ed.uiPrefsPathForTests();
+        std::ifstream in(prefs);
+        const nlohmann::json j = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
+        CHECK(j.is_object() && j.contains("Bot") && j["Bot"].value("Speed", 0.0f) == 4.0f, "Bot settings: watch speed is saved in the player's editor prefs");
+    }
+    // Every row is reachable at the smallest screen (400x240): scrolling brings it into view, and the point is on screen.
+    {
+        const ScreenLayout big = screenLayout();
+        screenLayout().update(400, 240);
+        ed.tick();
+        ed.commandForTests("botsettings");
+        CHECK(ed.botSettingsOpen(), "Bot settings: opens at 400x240");
+        const char* ids[] = {"bot:char:Mario", "bot:power:4", "bot:skill:0", "bot:effort:1", "bot:time:2", "bot:mv:run", "bot:mv:wall", "bot:mv:doors",
+                             "bot:mv:cards", "bot:goals", "bot:speed:2", "bot:show:ghost", "bot:check", "bot:watch", "bot:close"};
+        bool all = true;
+        for (const char* id : ids) {
+            int px = -1, py = -1;
+            const bool found = ed.findButton(id, px, py);
+            all = all && found && px >= 0 && py >= 0 && px < screenLayout().uiW && py < screenLayout().uiH;
+        }
+        CHECK(all, "Bot settings: at 400x240 every button is on screen once scrolled to");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        screenLayout() = big;
+        ed.tick();
+    }
+    // The bot plays as the level says: a fresh level, one try, everything else plain.
+    botFlat(viewer, ed);
+    viewer.levelData()["Design"]["Bot"] = {{"Effort", 0}};
     const std::string chosen = viewer.chosenCharacter();
     const size_t tilesBefore = viewer.level().tiles.size();
 
@@ -2178,6 +2235,17 @@ static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
     CHECK(ed.botResult().verdict == 1 && ed.botResult().ticks > 60, "Bot: a level with a flagpole -> the bot beats it");
     CHECK(!ed.botResult().path.empty() && ed.botResult().stuckX > 200, "Bot: the winning path ends at the flag");
 
+    // 2b. Goals: a clear condition (5 coins) blocks the flag; "goals must be met" off lets the flag through.
+    viewer.levelData()["MVRClearCondition"] = nlohmann::json::array({{{"Type", "Coins"}, {"Target", 5}, {"Object", 0}}});
+    CHECK(playItem("botcheck") && runToEnd(4000) && ed.botResult().verdict == 2 && ed.botResult().text.find("blocked") != std::string::npos,
+          "Bot: with a clear condition unmet and goals required, it reaches the flag and says the goal is blocked");
+    std::printf("  bot answer 2b: %s\n", ed.botResult().text.c_str());
+    CHECK(playItem("botsettings") && press("bot:goals") && !ed.botSettings().goals && press("bot:close"), "Bot: the panel switches 'goals must be met' off");
+    CHECK(playItem("botcheck") && runToEnd(4000) && ed.botResult().verdict == 1, "Bot: with goals off the same level is beaten");
+    CHECK(!viewer.ignoringClearConditions(), "Bot: the clear conditions are back to normal after the run");
+    CHECK(playItem("botsettings") && press("bot:goals") && ed.botSettings().goals && press("bot:close"), "Bot: goals back on");
+    viewer.levelData().erase("MVRClearCondition");
+    // 2c. Effort: Fast tries once, Normal three times (the wall below gives it something it cannot pass).
     // 3. A wall too high for it: stuck right at the wall, with the reason.
     {
         std::vector<std::array<int, 3>> wall;
@@ -2188,6 +2256,10 @@ static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
     std::printf("  bot answer 3: %s (stuck %.0f,%.0f)\n", ed.botResult().text.c_str(), ed.botResult().stuckX, ed.botResult().stuckY);
     CHECK(ed.botResult().verdict == 2 && ed.botResult().stuckX < 12 * 16 + 4 && ed.botResult().text.find("wall") != std::string::npos,
           "Bot: a 10-tile wall -> stuck at the wall, and it says why");
+    CHECK(ed.botResult().tries == 1, "Bot: effort Fast (the level's setting) = one try");
+    CHECK(playItem("botsettings") && press("bot:effort:1") && press("bot:close") && playItem("botcheck") && runToEnd(8000) && ed.botResult().tries == 3,
+          "Bot: effort Normal from the panel = three tries");
+    CHECK(playItem("botsettings") && press("bot:effort:0") && press("bot:close"), "Bot: effort back to Fast");
 
     // 4. Watch bot play: live, with a Stop button.
     CHECK(playItem("botwatch") && ed.botBusy() && ed.playtesting(), "Bot: Watch bot play starts a live play-test");
@@ -2198,6 +2270,34 @@ static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
     for (int i = 0; i < 60 && ed.playtesting(); ++i) ed.tick();
     CHECK(!ed.playtesting() && !ed.botBusy(), "Bot: Stop ends the watch and the editor is back");
     CHECK(viewer.chosenCharacter() == chosen, "Bot: the character is handed back after watching");
+    // 4b. Watch speed 0.5x / 1x / 2x / 4x: the same 120 frames play more or fewer ticks (wipe the wall first so nothing ends the run).
+    {
+        viewer.levelData()["Design"]["Bot"]["Effort"] = 2;  // Thorough: it waits 15 s before giving up, so a 4x watch is still running at the end
+        auto ticksAt = [&](const char* speedId) {
+            if (ed.botBusy()) ed.handleEvent(keyDown(SDLK_ESCAPE));  // (Esc in the plain editor would ask about leaving)
+            for (int i = 0; i < 90 && (ed.playtesting() || ed.botBusy()); ++i) ed.tick();
+            int sx = 0, sy = 0;
+            for (int i = 0; i < 30; ++i) ed.tick();  // let any fade finish
+            ed.commandForTests("botsettings");
+            if (!ed.botSettingsOpen()) return -4;
+            if (!ed.findButton(std::string("bot:speed:") + speedId, sx, sy)) return -1;
+            click(ed, sx, sy);
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+            ed.commandForTests("botwatch");
+            if (!ed.botBusy()) return -2;
+            for (int i = 0; i < 120 && ed.botBusy(); ++i) ed.tick();
+            return ed.botBusy() ? ed.botTicksRun() : -3;
+        };
+        const int t05 = ticksAt("0.5"), t1 = ticksAt("1"), t2 = ticksAt("2"), t4 = ticksAt("4");
+        std::printf("  watch ticks in 120 frames: 0.5x %d, 1x %d, 2x %d, 4x %d\n", t05, t1, t2, t4);
+        CHECK(t05 > 0 && t05 < t1 && t1 < t2 && t2 < t4, "Bot: watch speed 0.5x < 1x < 2x < 4x plays more simulation ticks in the same time");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        for (int i = 0; i < 90 && (ed.playtesting() || ed.botBusy()); ++i) ed.tick();
+        ed.commandForTests("botsettings");
+        int sx = 0, sy = 0;
+        if (ed.findButton("bot:speed:1", sx, sy)) click(ed, sx, sy);
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+    }
     // 5. Esc stops a watch, too (and a stop leaves nothing unsaved).
     CHECK(playItem("botwatch") && ed.botBusy() && ed.playtesting(), "Bot: Watch starts again for the Esc case");
     for (int i = 0; i < 30; ++i) ed.tick();
@@ -2296,6 +2396,52 @@ static void botShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std
     snap("bot_4_watch");
     press("botstop");
     for (int i = 0; i < 60; ++i) ed.tick();
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
+}
+
+// MVR_EDITOR_SHOTS: the bot settings window at 1280x720 and at 400x240 (the smallest screen), with a few settings changed.
+static void botPanelShot(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std::string& dir, int W, int H, bool scrolled) {
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) { std::printf("  bot panel shot: no render target (%s)\n", SDL_GetError()); return; }
+    ScreenLayout saved = screenLayout();
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(W, H);
+    ed.setClassicLayout(false);
+    botFlat(viewer, ed);
+    int x = 0, y = 0;
+    auto press = [&](const std::string& id) {
+        const bool found = ed.findButton(id, x, y);
+        if (found) click(ed, x, y);
+        return found;
+    };
+    ed.tick();
+    ed.commandForTests("botsettings");
+    press("bot:effort:2");
+    press("bot:mv:spin");
+    press("bot:mv:wall");
+    press("bot:speed:2");
+    if (scrolled) press("bot:show:ghost");  // findButton scrolls the body down to the Path row
+    else press("bot:char:Mario");
+    ed.handleEvent(mouse(SDL_MOUSEMOTION, W / 2, H / 2));
+    for (int pass = 0; pass < 6; ++pass) {
+        ed.tick();
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+        SDL_RenderClear(r);
+        SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+        ed.renderWorld(1.0);
+        SDL_RenderSetScale(r, static_cast<float>(screenLayout().uiScale), static_cast<float>(screenLayout().uiScale));
+        ed.renderUi();
+        SDL_RenderSetScale(r, 1, 1);
+    }
+    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+    const std::string file = dir + "/bot_panel_" + std::to_string(W) + "x" + std::to_string(H) + (scrolled ? "_scrolled" : "") + ".png";
+    IMG_SavePNG(shot, file.c_str());
+    SDL_FreeSurface(shot);
+    std::printf("  shot %s\n", file.c_str());
+    ed.handleEvent(keyDown(SDLK_ESCAPE));
     SDL_SetRenderTarget(r, nullptr);
     SDL_DestroyTexture(target);
     screenLayout() = saved;
@@ -2481,6 +2627,9 @@ int main(int argc, char** argv) {
         }
         if (const char* dir = std::getenv("MVR_EDITOR_SHOTS")) {
             botShots(ed, viewer, r, dir);
+            botPanelShot(ed, viewer, r, dir, 1280, 720, false);
+            botPanelShot(ed, viewer, r, dir, 400, 240, false);
+            botPanelShot(ed, viewer, r, dir, 400, 240, true);
             editorShots(ed, viewer, r, dir);
             menuIconSheet(skin, r, dir);
             characterListShot(ed, viewer, r, dir);
