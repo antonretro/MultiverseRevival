@@ -96,6 +96,39 @@ def piece(model: str):
     return out
 
 
+@lru_cache(maxsize=None)
+def piece_gpu(model: str):
+    """Per shape of piece() (same filter, same order): what the GPU shader needs on top: tangents (x, y, z, handedness), the
+    material's normal map and emission map, const_color0, emission intensity, alpha-test reference."""
+    a = _file_actor(_index()[model])
+    out = []
+    for m in a.shapes:
+        if m["model"] != model:
+            continue
+        mat = m["material"]
+        if "hadow" in mat or "AlphaBlend" in mat or "Suji" in mat:
+            continue
+        sk = a.skel_of(m)
+        at = m["attrs"]
+        n = len(at["_p0"])
+        if "_t0" in at:
+            at2 = dict(at)
+            at2["_n0"] = at["_t0"][:, :3]
+            _, t = sk.skin(at2, sk.world({}), m["palette"], m["skin"])
+            w = at["_t0"][:, 3] if at["_t0"].shape[1] > 3 else np.ones(n)
+            w = np.where(w < 0, -1.0, 1.0)
+        else:
+            t, w = np.tile([1.0, 0.0, 0.0], (n, 1)), np.ones(n)
+        refs = a.refs.get(mat, []) or [nm for nm in sorted(a.tex) if nm.startswith(mat)]
+        nmap = next((a.tex[x][..., :3] for x in refs if "_Nrm" in x and "02" not in x), None)
+        emi = next((a.tex[x][..., :3] for x in refs if "_Emi" in x), None)
+        pr = a.params.get(mat, {})
+        out.append(dict(tan=np.c_[t, w], nmap=nmap, emi=emi, cc0=list(pr.get("const_color0", (1, 1, 1, 1)))[:3],
+                        emi_k=float(pr.get("material_emission_intensity", (1.0,))[0]),
+                        alpha_ref=float(pr.get("gsys_alpha_test_ref_value", (0.5,))[0])))
+    return out
+
+
 def _ramp(alb, params):
     """Grey detail albedos (the distant ground's strata, the flower fields) get their colour from the material's
     const_color ramp: the darkest colour at black, the lightest at white (the shader's gradient map, inferred)."""

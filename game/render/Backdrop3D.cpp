@@ -1,4 +1,5 @@
 #include "game/render/Backdrop3D.h"
+#include "game/render/Backdrop3DGL.h"
 
 #include <SDL.h>
 #include <SDL_image.h>
@@ -56,6 +57,7 @@ bool Backdrop3D::enabled() {
 Backdrop3D::~Backdrop3D() { clear(); }
 
 void Backdrop3D::clear() {
+    if (gl_) { b3glDestroy(gl_); gl_ = nullptr; }
     for (SDL_Texture* t : scene_.tex) if (t) SDL_DestroyTexture(t);
     for (SDL_Texture* t : scene_.fogTex) if (t) SDL_DestroyTexture(t);
     scene_ = Scene3D{};
@@ -76,35 +78,45 @@ bool Backdrop3D::load(SDL_Renderer* r, const std::vector<std::string>& roots, co
 bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
     clear();
     std::vector<uint8_t> buf;
-    if (!vfs::read(path, buf) || buf.size() < 8 + 48 * 4) return false;
+    if (!vfs::read(path, buf) || buf.size() < 8 + 112 * 4) return false;
     Reader in{buf.data(), buf.size()};
     const uint8_t* magic = in.bytes(4);
-    if (!magic || std::memcmp(magic, "MVB3", 4) != 0 || in.get<uint32_t>() != 1) return false;
+    if (!magic || std::memcmp(magic, "MVB3", 4) != 0 || in.get<uint32_t>() != 2) return false;
     for (float& f : scene_.params) f = in.get<float>();
+    for (float& f : scene_.env) f = in.get<float>();
     const uint32_t ntex = in.get<uint32_t>();
     const uint8_t fogR = static_cast<uint8_t>(std::clamp(scene_.params[12], 0.f, 1.f) * 255.f + 0.5f);
     const uint8_t fogG = static_cast<uint8_t>(std::clamp(scene_.params[13], 0.f, 1.f) * 255.f + 0.5f);
     const uint8_t fogB = static_cast<uint8_t>(std::clamp(scene_.params[14], 0.f, 1.f) * 255.f + 0.5f);
     for (uint32_t i = 0; i < ntex && in.ok; ++i) {
-        in.get<uint32_t>(); in.get<uint32_t>(); in.get<uint32_t>();
+        in.get<uint32_t>(); in.get<uint32_t>();
+        const uint32_t kind = in.get<uint32_t>();
         const uint32_t size = in.get<uint32_t>();
         const uint8_t* png = in.bytes(size);
         SDL_Texture *t = nullptr, *f = nullptr;
+        B3RawTex rt;
+        rt.kind = static_cast<int>(kind);
         if (png) {
             SDL_Surface* s = IMG_Load_RW(SDL_RWFromConstMem(png, static_cast<int>(size)), 1);
             if (s) {
                 SDL_Surface* rgba = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_RGBA32, 0);
                 SDL_FreeSurface(s);
                 if (rgba) {
-                    t = SDL_CreateTextureFromSurface(r, rgba);
-                    // the fog copy: same alpha, fog colour (SDL colour modulation can only darken, so fog needs its own picture)
-                    uint8_t* px = static_cast<uint8_t*>(rgba->pixels);
+                    rt.w = rgba->w; rt.h = rgba->h;
+                    rt.rgba.resize(static_cast<size_t>(rgba->w) * rgba->h * 4);
                     for (int y = 0; y < rgba->h; ++y)
-                        for (int x = 0; x < rgba->w; ++x) {
-                            uint8_t* q = px + y * rgba->pitch + x * 4;
-                            q[0] = fogR; q[1] = fogG; q[2] = fogB;
-                        }
-                    f = SDL_CreateTextureFromSurface(r, rgba);
+                        std::memcpy(rt.rgba.data() + static_cast<size_t>(y) * rgba->w * 4, static_cast<uint8_t*>(rgba->pixels) + static_cast<size_t>(y) * rgba->pitch, static_cast<size_t>(rgba->w) * 4);
+                    if (kind == 0) {  // only albedo pictures are used by the CPU path
+                        t = SDL_CreateTextureFromSurface(r, rgba);
+                        // the fog copy: same alpha, fog colour (SDL colour modulation can only darken, so fog needs its own picture)
+                        uint8_t* px = static_cast<uint8_t*>(rgba->pixels);
+                        for (int y = 0; y < rgba->h; ++y)
+                            for (int x = 0; x < rgba->w; ++x) {
+                                uint8_t* q = px + y * rgba->pitch + x * 4;
+                                q[0] = fogR; q[1] = fogG; q[2] = fogB;
+                            }
+                        f = SDL_CreateTextureFromSurface(r, rgba);
+                    }
                     SDL_FreeSurface(rgba);
                 }
             }
@@ -112,14 +124,18 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
         for (SDL_Texture* x : {t, f}) if (x) { SDL_SetTextureScaleMode(x, SDL_ScaleModeLinear); SDL_SetTextureBlendMode(x, SDL_BLENDMODE_BLEND); }
         scene_.tex.push_back(t);
         scene_.fogTex.push_back(f);
+        scene_.raw.push_back(std::move(rt));
     }
     const uint32_t nmesh = in.get<uint32_t>();
     for (uint32_t i = 0; i < nmesh && in.ok; ++i) {
         B3Mesh m;
         m.tex = in.get<int32_t>();
+        m.texN = in.get<int32_t>();
+        m.texE = in.get<int32_t>();
         m.flags = in.get<uint32_t>();
         m.scrollU = in.get<float>();
         m.scrollV = in.get<float>();
+        for (float& f : m.mp) f = in.get<float>();
         const uint32_t nv = in.get<uint32_t>(), nt = in.get<uint32_t>();
         if (nv > 4000000 || nt > 4000000) { in.ok = false; break; }
         const uint8_t* vb = in.bytes(static_cast<size_t>(nv) * sizeof(B3Vertex));
@@ -165,6 +181,9 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
     }
     if (!in.ok) { clear(); return false; }
     std::stable_sort(scene_.instances.begin(), scene_.instances.end(), [](const B3Instance& a, const B3Instance& b) { return a.t[2] < b.t[2]; });
+    if (b3glSupported(r)) gl_ = b3glCreate(r, scene_);  // GPU path when the renderer is OpenGL; else the CPU path below
+    if (gl_) SDL_Log("Backdrop3D: GPU path (OpenGL, own shaders, depth buffer, MSAA)");
+    for (B3RawTex& t : scene_.raw) { t.rgba.clear(); t.rgba.shrink_to_fit(); }
     loaded_ = true;
     return true;
 }
@@ -180,6 +199,22 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
     cam.screenH = screenH;
     cam.x = (camX + screenW / 2.0) / 16.0 + P[19];  // P[19]: the course's start x offset
     cam.y = (levelHeightPx - (camY + screenH / 2.0)) / 16.0 + P[5];
+    if (gl_) {
+        if (SDL_Texture* t = b3glDraw(gl_, r, scene_, cam, seconds)) {
+            const SDL_Rect dst{0, 0, screenW, screenH};
+            SDL_RenderCopyEx(r, t, nullptr, &dst, 0, nullptr, SDL_FLIP_VERTICAL);
+            lastTris_ = 0;
+            lastMs_ = (SDL_GetPerformanceCounter() - t0) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
+            static const bool logGpu = std::getenv("MVR_B3_TIMING") != nullptr;
+            static double sumGpu = 0;
+            static int framesGpu = 0;
+            if (logGpu) {
+                sumGpu += lastMs_;
+                if (++framesGpu == 20) { SDL_Log("Backdrop3D GPU path: %.3f ms/frame CPU submit (avg of 20)", sumGpu / 20.0); framesGpu = 0; sumGpu = 0; }
+            }
+            return;
+        }
+    }
 
     // Sky: the palette's gradient, top to horizon, in three stops (colours from the dump; the mix is a guess).
     {
