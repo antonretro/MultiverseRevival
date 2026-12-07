@@ -161,6 +161,57 @@ int main() {
     CHECK(backName.name().empty(), "Back drops the suggested name first");
     CHECK(backName.update(cancelKey) == NamePromptScreen::Action::Skip, "and Back again leaves the name screen");
 
+    // The kit keyboard (b55): phone-style rows, Shift capitalises one letter, up / down move to the nearest key of the next row.
+    {
+        NamePromptScreen kb;
+        kb.open("Player", false);
+        CHECK(kb.keyCount() == 42 && kb.focusKey() == 0, "the keyboard has 42 keys (digits, qwerty, Del / Shift / Dice, Cancel / Space / OK) and starts on the first");
+        kb.pressKey("w");
+        kb.update(UiInput{});
+        CHECK(kb.name() == "W", "the first key replaces the suggestion, capitalised (Shift is on at the start)");
+        kb.pressKey("i");
+        kb.update(UiInput{});
+        CHECK(kb.name() == "Wi", "Shift turns itself off after a letter");
+        kb.pressKey("Shift");
+        kb.update(UiInput{});
+        kb.pressKey("n");
+        kb.update(UiInput{});
+        CHECK(kb.name() == "WiN", "tapping Shift capitalises the next letter");
+        kb.pressKey("Space");
+        kb.update(UiInput{});
+        kb.pressKey("x");
+        kb.update(UiInput{});
+        CHECK(kb.name() == "WiN X", "Shift comes back on after a space");
+        kb.pressKey("Del");
+        kb.update(UiInput{});
+        kb.pressKey("Del");
+        kb.update(UiInput{});
+        CHECK(kb.name() == "WiN", "Del removes the last character");
+        NamePromptScreen nav;
+        nav.open("Player", true);
+        UiInput dn, up, rt;
+        dn.down = true;
+        up.up = true;
+        rt.right = true;
+        nav.update(dn);
+        CHECK(nav.focusKey() == 10, "down from 1 lands on q");
+        nav.update(dn);
+        nav.update(dn);
+        CHECK(nav.focusKey() == 30, "down twice more reaches Shift (the nearest key of the Shift row)");
+        nav.update(dn);
+        CHECK(nav.focusKey() == 39, "and the bottom row (Skip on the first run)");
+        nav.update(dn);
+        CHECK(nav.focusKey() == 39, "down stops at the bottom row");
+        nav.update(up);
+        CHECK(nav.focusKey() == 30, "up goes back to Shift");
+        for (int i = 0; i < 11; ++i) nav.update(rt);
+        CHECK(nav.focusKey() == 41, "right walks along the keys to OK");
+        nav.update(rt);
+        CHECK(nav.focusKey() == 0, "and wraps to the first key");
+        nav.pressKey("Skip");
+        CHECK(nav.update(UiInput{}) == NamePromptScreen::Action::Skip, "the first-run bottom-left key is Skip");
+    }
+
     UiInput down;
     down.down = true;
     UiInput right;

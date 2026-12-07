@@ -91,7 +91,7 @@ static mvr::kit::Area areaFor(mvr::ScreenId id) {
         case ScreenId::Editor: return A::Editor;
         case ScreenId::Options: case ScreenId::Controls: case ScreenId::Credits: case ScreenId::Server: case ScreenId::Music:
         case ScreenId::Mail: case ScreenId::Social: case ScreenId::Help: case ScreenId::Gallery: case ScreenId::Shop:
-        case ScreenId::Profile: case ScreenId::Changelog: case ScreenId::Update: return A::Options;
+        case ScreenId::Profile: case ScreenId::Name: case ScreenId::PickIcon: case ScreenId::Changelog: case ScreenId::Update: return A::Options;
         default: return A::None;
     }
 }
