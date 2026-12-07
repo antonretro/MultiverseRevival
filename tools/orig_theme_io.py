@@ -37,3 +37,26 @@ def write_sfmb_theme(style_dir, ts):
     style_dir.mkdir(parents=True, exist_ok=True)
     body = msgpack.packb(normalize(ts, style_dir.name), use_bin_type=True, use_single_float=False)
     (style_dir / "ThemeSettings.sfmb_theme").write_bytes(BJSON_MAGIC + body)
+
+
+def read_theme_settings(style_dir):
+    """The style's settings the way Theme.cpp reads them: ThemeSettings.sfmb_theme first, then ThemeSettings.json (plain or
+    "Neoarc's Json Encrypted"). Returns a dict, or None when neither file exists / parses."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "recovery" / "tools"))
+    import sfmb_json
+    style_dir = Path(style_dir)
+    for name in ("ThemeSettings.sfmb_theme", "ThemeSettings.json"):
+        p = style_dir / name
+        if not p.exists():
+            continue
+        try:
+            data = p.read_bytes()
+            if data.startswith(BJSON_MAGIC):
+                return msgpack.unpackb(data[len(BJSON_MAGIC):], raw=False, strict_map_key=False)
+            if sfmb_json.is_encrypted(data):
+                data = sfmb_json.decrypt(data)
+            return json.loads(data.decode("utf-8-sig"))
+        except Exception:  # noqa: BLE001
+            return None
+    return None

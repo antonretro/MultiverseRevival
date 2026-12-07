@@ -46,6 +46,14 @@ int slopeMean(int id) {
     static const int kMean[6] = {8, 8, 12, 4, 4, 12};   // {16,0} {0,16} {16,8} {8,0} {0,8} {8,16}
     return kMean[id - kSlopeFirst];
 }
+
+bool tilesMatchGrid(const Level& lv) {
+    return lv.tiles.size() == static_cast<size_t>(std::max(lv.widthTiles, 0)) * static_cast<size_t>(std::max(lv.heightTiles, 0));
+}
+std::string tileSizeError(const Level& lv) {
+    return "invalid level: " + std::to_string(lv.tiles.size()) + " tiles for a " + std::to_string(lv.widthTiles) + "x" +
+           std::to_string(lv.heightTiles) + " grid";
+}
 }  // namespace
 
 // Tile ids: the original's id space is 8-bit (2019 maps) plus 256 (Marimba block) in the 16-bit sfmb_map; every id we found in
@@ -73,7 +81,8 @@ std::vector<std::string> revivalOnlyFeatures(const Level& lv) {
         }
     }
 
-    // Tiles.
+    // Tiles. A level whose tile list does not match its size is damaged: reported, never indexed.
+    if (!tilesMatchGrid(lv)) add(out, tileSizeError(lv));
     bool slopes = false, custom = false, newTile = false;
     for (uint16_t t : lv.tiles) {
         if (t == 0) continue;
@@ -149,6 +158,10 @@ std::vector<std::string> compatNotes(const Level& lv) {
 OriginalCopy makeOriginalCopy(const Level& lv) {
     OriginalCopy c;
     c.level = lv;   // a copy: the source level is never touched
+    if (!tilesMatchGrid(lv)) {
+        c.remaining = {tileSizeError(lv)};   // an error instead of reading out of bounds
+        return c;
+    }
     auto& t = c.level.tiles;
     const int w = lv.widthTiles, h = lv.heightTiles;
     int total = 0;

@@ -196,6 +196,16 @@ int main(int argc, char** argv) {
         fs::remove(path);
     }
 
+    // Damaged level (tile list shorter than the grid): an error, no out-of-bounds read.
+    {
+        Level bad = make(baseJson());
+        bad.tiles.resize(bad.tiles.size() / 2);
+        auto f = compat::revivalOnlyFeatures(bad);
+        CHECK(has(f, "invalid level"), "tile list that does not match the grid is reported");
+        auto c = compat::makeOriginalCopy(bad);
+        CHECK(!c.worksInOriginal() && has(c.remaining, "invalid level") && c.converted.empty(), "makeOriginalCopy returns an error for it");
+    }
+
     // 4. Shipped original levels.
     int checked = 0, flagged = 0;
     for (int a = 1; a < argc; ++a) {
