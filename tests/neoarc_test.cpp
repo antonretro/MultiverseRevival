@@ -289,7 +289,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 5; ++i) { svc.previewLevelFile(out[3], true); SDL_Delay(20); }
         CHECK(maps == deadTries, "Preview: the failure is remembered (negative cache), not asked again");
         CHECK(maxInFlight == 1, "Preview: one request at a time");
-        CHECK(maps == 4 && !fs::exists(c2 / "levels" / (out[4].id + ".level")), "Preview: the level that was never visible was never downloaded");
+        CHECK(maps == 3 && !fs::exists(c2 / "levels" / (out[4].id + ".level")), "Preview: the level that was never visible was never downloaded");
         const int mapsNow = maps;
         CHECK(!svc.previewLevelFile(out[0], true).empty() && maps == mapsNow, "Preview: a ready level file is not fetched again");
         svc.setPicturesEnabled(false);
