@@ -16,7 +16,8 @@ def load(f):
     if im.size[0] != 416: im = im.resize((416, 240), Image.NEAREST)
     return np.asarray(im).astype(np.int16)
 ims = [load(f) for f in fs]
-bg = np.median(np.stack(ims[::max(1, len(ims) // 40)]), axis=0)
+good = [i for i in ims if i.mean() > 8]
+bg = np.median(np.stack(good[::max(1, len(good) // 40)]), axis=0)
 for f, im in zip(fs, ims):
     if im.mean() < 8: continue   # black frame (window busy)
     diff = np.abs(im - bg).sum(axis=2) > 60

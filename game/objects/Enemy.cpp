@@ -311,7 +311,9 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
 }
 
 bool Enemy::groundAhead(const CollisionFn& c) const {
-    const float aheadX = x_ + (vx_ > 0 ? halfWidth() + 1 : -halfWidth() - 1);
+    // Probe 4 px ahead of the centre: played side by side in Demo 2.1 (b55-enemies, 2026-12-07) a red Koopa walking right to a
+    // pit edge turned with its sprite's right edge 276 (centre ~268.5, edge at 272), ours turned at 271 with the old 8 px probe [T].
+    const float aheadX = x_ + (vx_ > 0 ? 4.0f : -4.0f);
     const int tx = static_cast<int>(std::floor(aheadX / T));
     const int ty = static_cast<int>(std::floor((y_ + 1) / T));
     return c(tx, ty) != TileCollision::None;
