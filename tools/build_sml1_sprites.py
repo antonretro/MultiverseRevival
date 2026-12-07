@@ -362,6 +362,9 @@ def build_style(rom: Sml1Rom, demo_sprite: Path, style_dir: Path, colours) -> No
     settings = json.loads(ts.read_text(encoding="utf-8-sig")) if ts.exists() else {"ThemeVersion": 1}
     settings.update({"MvrOwnHud": True, "SupportedPowerUps": "", "UnsupportedTypes": unsupported_types()})
     ts.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))  # the original game only reads ThemeSettings.sfmb_theme
+    import orig_theme_io
+    orig_theme_io.write_sfmb_theme(style_dir, settings)
     print(f"  {style_dir.name}: Mario (small/super/fire), HUD, items, enemies, superball -> {sprite}")
 
 

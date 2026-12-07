@@ -124,6 +124,9 @@ def build(out: Path) -> None:
     for png in (style / "Sprite").glob("*.png"):
         grade(png)
     (style / "ThemeSettings.json").write_text(json.dumps(_settings(), indent=2) + "\n", encoding="utf-8")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))  # the original game only reads ThemeSettings.sfmb_theme
+    import orig_theme_io  # noqa: E402
+    orig_theme_io.write_sfmb_theme(style, _settings())
     print(f"  {STYLE}: {len(list((style / 'Sprite').glob('*.png')))} pictures, "
           f"{len(list((style / 'Sound').glob('*.wav')))} sounds, {len(list((style / 'BGM').glob('*.ogg')))} songs -> {style}")
 

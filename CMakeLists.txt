@@ -90,6 +90,7 @@ add_library(mvr_engine STATIC
     engine/assets/Codec.cpp
     engine/assets/Level.cpp
     engine/assets/LevelWriter.cpp
+    engine/assets/OriginalCompat.cpp
     engine/assets/GroundAutoTile.cpp
     engine/assets/SlopeArt.cpp
     engine/assets/Sprite.cpp
@@ -1092,4 +1093,17 @@ add_executable(mvr_theme_apply_perf tests/theme_apply_perf_test.cpp)
 target_link_libraries(mvr_theme_apply_perf PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_theme_apply_perf PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Two-way compatibility with the original game (levels): build/mvr_original_compat_tests [game data folder ...]
+add_executable(mvr_original_compat_tests tests/original_compat_test.cpp)
+target_link_libraries(mvr_original_compat_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_original_compat_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Tool: build/mvr_level_compat <level> [--export out.sfmb_map] [--original-copy out.sfmb_map]
+add_executable(mvr_level_compat tools/level_compat_main.cpp)
+target_link_libraries(mvr_level_compat PRIVATE mvr_engine)
+if(MINGW)
+    target_link_options(mvr_level_compat PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

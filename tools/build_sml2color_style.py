@@ -261,6 +261,9 @@ def build(rom: Sml2Dx, demo: Path, out: Path, grey_sml2: Path | None) -> None:
         "ColorUnderground": hexcol(skies["Underground"]),
     }
     (style / "ThemeSettings.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))  # the original game only reads ThemeSettings.sfmb_theme
+    import orig_theme_io  # noqa: E402
+    orig_theme_io.write_sfmb_theme(style, settings)
     print(f"  {STYLE}: {len(THEMES)} themes, {mario} Mario sheets -> {style}")
 
 
