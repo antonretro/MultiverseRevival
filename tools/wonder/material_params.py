@@ -90,3 +90,53 @@ def texture_refs(d: bytes, known: set[str]) -> dict[str, list[str]]:
             refs.append(t)
         out[name] = refs
     return out
+
+
+def shader_options(d: bytes) -> dict[str, dict]:
+    """Each material's shader assignment: {"archive", "model", "options": {name: value}}. The options pick the
+    variant of the shared uber shader (Wonder: archive "SecredUber", model "SecredUber") the material renders with.
+
+    Layout (BFRES v10, worked out on DVHajimariSougen, 2026-12-06):
+      FMAT +0x10 shader info: +0x00 shader assign, +0x08 attribute names, +0x18 sampler names, +0x28 bool option
+        bit field, +0x30 string option value pointers, +0x46 u16 bool option count, +0x48 u16 option count
+      shader assign: +0x00 archive name, +0x08 model name, +0x40 option dictionary (bool options first, then strings)
+    Bool options come back as 0 / 1, string options as their text ("0", "1000", "-1", ...)."""
+    out: dict[str, dict] = {}
+    i = -1
+    while True:
+        i = d.find(b"FMAT", i + 1)
+        if i < 0:
+            break
+        try:
+            name = _s(d, _q(d, i + 8))
+            si = _q(d, i + 0x10)
+            sa = _q(d, si)
+            dic = _q(d, sa + 0x40)
+            n = struct.unpack_from("<I", d, dic + 4)[0]
+            names = [_s(d, _q(d, dic + 8 + 16 * (k + 1) + 8)) for k in range(n)]
+            nb, nt = struct.unpack_from("<HH", d, si + 0x46)
+            bits, strs = _q(d, si + 0x28), _q(d, si + 0x30)
+            if nt != n or nb > n:
+                continue
+            opts = {}
+            for k, nm in enumerate(names):
+                if k < nb:
+                    opts[nm] = (d[bits + k // 8] >> (k % 8)) & 1
+                else:
+                    opts[nm] = _s(d, _q(d, strs + 8 * (k - nb)))
+            out[name] = {"archive": _s(d, _q(d, sa)), "model": _s(d, _q(d, sa + 8)), "options": opts}
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
+if __name__ == "__main__":                      # python -I material_params.py <model.bfres.zs> [material substring]
+    import json
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import bntx
+    so = shader_options(bntx.load(Path(sys.argv[1])))
+    want = sys.argv[2] if len(sys.argv) > 2 else ""
+    print(json.dumps({k: v for k, v in so.items() if want in k}, indent=1))
