@@ -134,8 +134,9 @@ void AppContext::onEditorPad(const mvr::PadEvent& p) {
         padScrollDir[0] = padScrollDir[1] = 0;
         editor->padScroll(0, 0);
     };
-    if (!editor->editing() || editor->inventoryOpen() || editor->popoverOpen()) stopScroll();
-    if (!editor->editing()) {  // pop-ups: their own pad mapping (pixel art, enemy template, music), else menu keys
+    const bool botPanel = editor->botSettingsOpen();  // Play > Bot settings takes the d-pad like a pop-up (arrows move, A presses)
+    if (!editor->editing() || botPanel || editor->inventoryOpen() || editor->popoverOpen()) stopScroll();
+    if (!editor->editing() || botPanel) {  // pop-ups: their own pad mapping (pixel art, enemy template, music), else menu keys
         if (editor->padPopup(p.button, p.down)) return;
         SDL_Keycode k = padDirKey(p.button);
         if (p.button == A) k = SDLK_RETURN;

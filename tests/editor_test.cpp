@@ -2165,7 +2165,7 @@ static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
     ed.renderUi();  // the window draws
     // Pad / keys: Down moves the focus, A (Return) presses it; the pad's B (Esc) closes.
     press("bot:char:Luigi");  // the focus starts on the chip last used
-    ed.handleEvent(keyDown(SDLK_DOWN));
+    for (int i = 0; i < 3; ++i) ed.handleEvent(keyDown(SDLK_DOWN));  // Luigi -> the Toads row -> the power-up row of 3 -> the power-up row of 2
     ed.handleEvent(keyDown(SDLK_RETURN));
     CHECK(ed.botSettings().power != 2 && !ed.botBusy() && ed.botSettingsOpen(), "Bot settings: Down, A with the pad picks a power-up chip");
     CHECK(press("bot:close") && !ed.botSettingsOpen(), "Bot settings: the shared Back closes it");
