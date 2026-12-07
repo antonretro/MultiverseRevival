@@ -220,6 +220,7 @@ struct AppContext {
     std::unique_ptr<OnlineUploader> uploader;
     OnlineProbe onlineProbe;  // Options > Server
     std::unique_ptr<LevelThumbnails> thumbs;
+    std::unique_ptr<LevelThumbnails> neoThumbs;  // previews of Discord-list levels that have no picture (MyLevels/.neoarc/generated)
     std::unique_ptr<LevelViewer> thumbViewer;
     bool fromHub = false;  // the level being played / edited was started from LEVELS (going back returns there)
     // Where a free-play stage was started from (Anthony: "Back to ..." must follow where you came from; "to title" only

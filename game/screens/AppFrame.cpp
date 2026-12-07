@@ -183,11 +183,12 @@ void AppContext::render(double alpha) {
 #ifdef __3DS__
     mvr::n3ds::mark(0);
 #endif
-    if (flags().makesThumbs && thumbs->busy()) {  // one level picture per frame, before the world pass
+    if (flags().makesThumbs && (thumbs->busy() || neoThumbs->busy())) {  // one level picture per frame, before the world pass
         // previewOnly: no level list, and opening a level never touches the game's music / sounds. A full viewer loaded each
         // style's SoundFont and sound folders on this (UI) thread for every picture: GAME LEVELS froze the game for seconds.
         if (!thumbViewer) thumbViewer = std::make_unique<mvr::LevelViewer>(r, args.dataDirs, /*previewOnly=*/true);
-        thumbs->work(*thumbViewer, 1);
+        if (thumbs->busy()) thumbs->work(*thumbViewer, 1);
+        else neoThumbs->work(*thumbViewer, 1);  // the Discord list's previews for levels with no picture
     }
     viewer.setClassicDialogue(config.classicMenus);  // Options > Menu look: Classic keeps the Beta 4 pixel message box
     viewer.setPlayerName(mvr::profile::current().name);  // {UserName} in level text

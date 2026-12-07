@@ -193,6 +193,8 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     // MyLevels/.thumbs.
     thumbs = std::make_unique<mvr::LevelThumbnails>(window.renderer(), (fs::path(saveDir) / ".thumbs").string());
     levelsHub->setThumbnails(thumbs.get());
+    neoThumbs = std::make_unique<mvr::LevelThumbnails>(window.renderer(), (fs::path(saveDir) / ".neoarc" / "generated").string());
+    levelsHub->setNeoarcThumbnails(neoThumbs.get());
     editor->setThumbnails(thumbs.get());  // the Open list's detail pane shows level pictures too
     // File > Upload level online: the picture is the hub's card picture for the same file, if it has been made.
     editor->setUploadHook([this, saveDir = saveDir](const std::string& levelKey, const std::string& code) {

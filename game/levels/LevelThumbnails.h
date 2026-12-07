@@ -41,7 +41,8 @@ public:
     LevelThumbnails& operator=(const LevelThumbnails&) = delete;
 
     // The picture if ready, else nullptr (and the level is queued). Call once per visible card per frame.
-    SDL_Texture* get(const LevelInfo& lv);
+    // `maxLoads`: PNG loads allowed this frame (the hub lowers it while the list scrolls).
+    SDL_Texture* get(const LevelInfo& lv, int maxLoads = kLoadsPerFrame);
     // True when rendering this level failed (the card shows a plain box).
     bool failed(const LevelInfo& lv) const { return failed_.count(key(lv)) != 0; }
     // Renders the most recently asked-for queued level (at most `count`). Changes the render target and restores
@@ -49,6 +50,7 @@ public:
     void work(LevelViewer& viewer, int count = 1);
     bool busy() const { return !queue_.empty(); }
     void beginFrame() { loadsThisFrame_ = 0; }
+    int loadsThisFrame() const { return loadsThisFrame_; }  // PNG loads so far this frame (the hub counts them in its budget)
 
     // Where this level's picture is (or will be) cached: <cacheDir>/<key>.png. Exists once a card has shown the level.
     std::string cachePath(const LevelInfo& lv) const;
