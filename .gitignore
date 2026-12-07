@@ -77,7 +77,7 @@ tests/padwalk/*.bmp
 data/ours/Resources/Font/NotoSans*
 data/ours/Resources/Font/unifont*
 # Nintendo-derived pictures (built from SMB1 / Hotel Mario art): local only
-data/ours/Resources/Sprite/AbilityCardSlopeSlide.png
 data/ours/Resources/Sprite/Costumes/Costume1001.*
 data/ours/Resources/Sprite/Costumes/Costume167.*
 tools/animation/art/source/
+data/ours/Resources/Sprite/AbilityCard*.png

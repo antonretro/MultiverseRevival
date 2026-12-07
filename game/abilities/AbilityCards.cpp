@@ -119,20 +119,23 @@ bool drawImprovedCard(SDL_Renderer* r, SDL_Texture* tex, const SpriteSheet& shee
     for (const ability::Info& a : ability::kAll)
         if (a.bit == c.id) anim = a.anim;
     const SpriteAnimation* an = anim ? sheet.animation(anim) : nullptr;
-    if ((!an || an->frames.empty()) && c.id == ability::SlopeSlide) {
-        // Custom Revival pixel-art card sprite (34x42, matching AbilityFlag.png) cached per renderer.
-        static std::map<SDL_Renderer*, SDL_Texture*> slopeCache;
+    const char* revivalCard = c.id == ability::SlopeSlide ? "SlopeSlide" : c.id == ability::DoubleJump ? "DoubleJump"
+                            : c.id == ability::LongJump ? "LongJump" : c.id == ability::TripleJump ? "TripleJump" : nullptr;
+    if ((!an || an->frames.empty()) && revivalCard) {
+        // Revival pixel-art cards (34x42, drawn by tools/make_ability_cards.py to sit with AbilityFlag.png), cached per renderer + card.
+        static std::map<std::pair<SDL_Renderer*, int>, SDL_Texture*> cardCache;
         SDL_Texture* stex = nullptr;
-        if (auto it = slopeCache.find(r); it != slopeCache.end()) {
+        if (auto it = cardCache.find({r, c.id}); it != cardCache.end()) {
             stex = it->second;
         } else {
+            const std::string file = std::string("AbilityCard") + revivalCard + ".png";
             std::vector<std::filesystem::path> tries;
             if (char* base = SDL_GetBasePath()) {
-                tries.push_back(std::filesystem::path(base) / "Ours" / "Resources" / "Sprite" / "AbilityCardSlopeSlide.png");
-                tries.push_back(std::filesystem::path(base) / ".." / "data" / "ours" / "Resources" / "Sprite" / "AbilityCardSlopeSlide.png");
+                tries.push_back(std::filesystem::path(base) / "Ours" / "Resources" / "Sprite" / file);
+                tries.push_back(std::filesystem::path(base) / ".." / "data" / "ours" / "Resources" / "Sprite" / file);
                 SDL_free(base);
             }
-            tries.push_back(std::filesystem::path("data") / "ours" / "Resources" / "Sprite" / "AbilityCardSlopeSlide.png");
+            tries.push_back(std::filesystem::path("data") / "ours" / "Resources" / "Sprite" / file);
             for (const auto& p : tries) {
                 if (SDL_Surface* s = vfs::loadSurface(p.string())) {
                     stex = SDL_CreateTextureFromSurface(r, s);
@@ -144,7 +147,7 @@ bool drawImprovedCard(SDL_Renderer* r, SDL_Texture* tex, const SpriteSheet& shee
                     }
                 }
             }
-            slopeCache[r] = stex;
+            cardCache[{r, c.id}] = stex;
         }
         if (stex) {
             int tw = 34, th = 42;

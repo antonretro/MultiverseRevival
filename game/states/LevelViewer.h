@@ -635,6 +635,9 @@ private:
     int reserveItem_ = -1;
     bool itemHeld_ = false;
     int superCrouchTicks_ = 0;  // card SuperJump 0x2000: ticks crouched (a jump after 60+ is 1.0 stronger)
+    int jumpChain_ = 0;         // cards DoubleJump / TripleJump: ground jumps in a row (1, 2, 3), landed within kChainWindow ticks
+    int landedTick_ = -1000;    // the tick Mario last touched the ground (jump chain window)
+    bool superCharged() const { return superCrouchTicks_ > 60 && hasAbility(0x2000); }  // 0x2000 = ability::SuperJump  // Mario flashes (SMB2)
     void stashForItemBox(int newType);
     void updateItemBox();
 public:
