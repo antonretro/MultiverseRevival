@@ -401,6 +401,7 @@ void MusicScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     if (groups_.empty()) {
         kit::textMid(r, "No music found in the game data.", right.x + 8, right.y, 20, 5.0f, L.textDim);
     }
+    bool rimTarget = false;  // the focused row is on screen this frame (else the gliding rim has nothing to sit on)
     auto column = [&](const FRect& area, int col) {
         const bool focused = column_ == col;
         const bool isGroups = col == kGroups;
@@ -423,7 +424,10 @@ void MusicScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
             const bool playingRow = isGroups ? playG_ == i : (playG_ == group_ && playT_ == i);
             if (on) {
                 kit::roundFill(r, row, kit::rSmall, focused ? kit::withAlpha(L.accent, 0.9f) : kit::withAlpha(L.accent, 0.28f));
-                if (focused) rim_.to(row);
+                if (focused) {
+                    rim_.to(row);
+                    rimTarget = true;
+                }
             } else if (row.contains(px_, py_) && !dragging_) {
                 kit::roundFill(r, row, kit::rSmall, L.hover);
             }
@@ -465,7 +469,21 @@ void MusicScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     };
     column(left, kGroups);
     column(right, kTracks);
-    rim_.draw(r, kit::rSmall + 1, false);
+    // The focus rim glides (spring) toward the focused row. Drawn unclipped it floated over the header gap and the top of the
+    // list (the "grey box" under Back) whenever its row was scrolled out or the focus had just jumped. It now only exists while
+    // a focused row is on screen, and is clipped to the lists' rows.
+    if (!rimTarget) rim_.hide();
+    if (rim_.shown()) {
+        SDL_Rect oldRim{};
+        const bool hadRim = SDL_RenderIsClipEnabled(r) == SDL_TRUE;
+        if (hadRim) SDL_RenderGetClipRect(r, &oldRim);
+        const SDL_Rect rc{static_cast<int>(std::floor(left.x)), static_cast<int>(std::floor(top + kPad)), static_cast<int>(std::ceil(right.r() - left.x)),
+                          static_cast<int>(std::ceil(view_[kGroups]))};
+        SDL_RenderSetClipRect(r, &rc);
+        rim_.draw(r, kit::rSmall + 1, false);
+        if (hadRim) SDL_RenderSetClipRect(r, &oldRim);
+        else SDL_RenderSetClipRect(r, nullptr);
+    }
 
     // ---- transport bar
     const FRect bar{kM, bottom + kGap, cv.w - 2 * kM, barH};
