@@ -118,6 +118,9 @@ public:
     void setUpdateNotice(std::string text) { notice_ = std::move(text); }
     bool hasUpdateNotice() const { return !notice_.empty(); }
     bool hitNotice(int x, int y) const;
+    // Ours-only mode (no graphics pack): a small pill "Graphics pack not installed ..." with a real "How to add the graphics" button.
+    void setGraphicsNotice(bool on) { graphicsNotice_ = on; }
+    bool hitGraphicsButton(int x, int y) const;
     // The local profile's name, flag (WorldFlag frame, -1 = none) and avatar, shown in the chip. Call when it changes.
     void setUnreadMail(int n) { unreadMail_ = n; }  // the dot on the Mail icon
     void setProfile(std::string name, pixelart::Bitmap avatar, int flag = -1, int avatarBg = 0) {
@@ -181,6 +184,8 @@ private:
     std::string logoPng_, version_;
     std::string notice_;  // the update notice (setUpdateNotice)
     mutable kit::FRect noticeRect_{};   // in kit units
+    bool graphicsNotice_ = false;       // setGraphicsNotice
+    mutable kit::FRect graphicsBtn_{};  // its button, in kit units
     std::string profileName_;
     pixelart::Bitmap profileAvatar_;
     int profileFlag_ = -1, profileBg_ = 0;

@@ -1,0 +1,126 @@
+{
+ "Creator": "Multiverse Revival",
+ "CustomEnemyTemplate": null,
+ "Design": {
+  "Camera": {
+   "X": 0.0,
+   "Y": 0.0
+  },
+  "PlayBot": {
+   "X": 40.0,
+   "Y": 208.0
+  }
+ },
+ "Enemy": [
+  {
+   "Type": 3001,
+   "X": 272,
+   "Y": 208
+  },
+  {
+   "Type": 3001,
+   "X": 384,
+   "Y": 208
+  },
+  {
+   "Type": 3018,
+   "X": 608,
+   "Y": 208
+  },
+  {
+   "Type": 3001,
+   "X": 768,
+   "Y": 208
+  }
+ ],
+ "EventObject": [
+  {
+   "Type": 6001,
+   "X": 944,
+   "Y": 192
+  },
+  {
+   "IsBigCastle": false,
+   "Type": 6002,
+   "X": 992,
+   "Y": 208
+  }
+ ],
+ "GameTheme": "Stickman",
+ "Helmet": null,
+ "Item": [
+  {
+   "Index": 588,
+   "Type": 2002
+  },
+  {
+   "Index": 394,
+   "Type": 2001
+  },
+  {
+   "Index": 395,
+   "Type": 2001
+  },
+  {
+   "Index": 396,
+   "Type": 2001
+  },
+  {
+   "Index": 397,
+   "Type": 2001
+  },
+  {
+   "Index": 398,
+   "Type": 2001
+  },
+  {
+   "Index": 660,
+   "Type": 2001
+  },
+  {
+   "Index": 663,
+   "Type": 2001
+  },
+  {
+   "Index": 606,
+   "Type": 2001
+  },
+  {
+   "Index": 607,
+   "Type": 2001
+  },
+  {
+   "Index": 608,
+   "Type": 2001
+  },
+  {
+   "Index": 609,
+   "Type": 2001
+  }
+ ],
+ "MapObject": [
+  {
+   "Type": 1003,
+   "X": 2,
+   "Y": 12
+  },
+  {
+   "Direction": 0,
+   "Length": 0,
+   "Type": 1001,
+   "X": 44,
+   "Y": 11
+  }
+ ],
+ "MaxPage": 4,
+ "MaxVerticalPage": 1,
+ "NextStageName": "",
+ "SubStage": null,
+ "Texture": null,
+ "Theme": "Underground",
+ "TileData": "eNpjZGAcUDgKRsEoGAXIAFQuMA2y0oEJ7C4mOJ8Nq6vp5Wa2AQ0LatpeSQGkhhkj3X4AdspVdg==",
+ "Time": 300,
+ "Title": "Stickman Cave",
+ "Vehicle": null,
+ "Version": "Neoarc's Mario Map v2.4"
+}

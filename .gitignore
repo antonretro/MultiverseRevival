@@ -29,6 +29,9 @@ recovery/reports/v78/
 *.map
 *.sfmb_map
 *.sprite
+# ...but data/ours is OUR OWN data (the Stickman style, our levels, costumes): its sprites and maps are tracked
+!/data/ours/**/*.sprite
+!/data/ours/**/*.map
 
 # Build / tooling
 build/

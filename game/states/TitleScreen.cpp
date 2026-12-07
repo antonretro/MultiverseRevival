@@ -219,6 +219,11 @@ bool TitleScreen::hitNotice(int x, int y) const {
     return noticeRect_.contains(static_cast<float>(x) * kitPerUi_, static_cast<float>(y) * kitPerUi_);
 }
 
+bool TitleScreen::hitGraphicsButton(int x, int y) const {
+    if (!graphicsNotice_) return false;
+    return graphicsBtn_.contains(static_cast<float>(x) * kitPerUi_, static_cast<float>(y) * kitPerUi_);
+}
+
 int TitleScreen::logoOffsetY() const {
     if (frame_ < kLogoDropFrames) {  // falls in from above the screen, speeding up
         const double t = static_cast<double>(frame_) / kLogoDropFrames;
@@ -829,6 +834,21 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             y -= 6.0f;
         } else {
             noticeRect_ = {};
+        }
+        if (graphicsNotice_) {  // Ours-only: the built-in Stickman style is what you see; the button explains how to add the graphics
+            const std::string msg = pix ? "No graphics pack: built-in style" : "Graphics pack not installed: playing the built-in Stickman style";
+            const std::string btn = "How to add the graphics";
+            const float h = 7.0f, pad = 3.0f, w1 = kit::textW(msg, fs) + pad * 2, w2 = kit::textW(btn, fs) + pad * 2;
+            const kit::FRect pill{(W - (w1 + w2 + 3.0f)) / 2, 22.0f, w1 + w2 + 3.0f, h};   // top centre, under the top bar
+            kit::roundFill(r, pill, h / 2, kit::argb(0x202030, 0xFF));
+            kit::roundFrame(r, pill, h / 2, 0.5f, L.rim);
+            kit::text(r, msg, pill.x + pad + 1.5f, pill.y + 1.6f, fs, kFoot, kit::Align::Left);
+            graphicsBtn_ = {pill.x + w1 + 1.5f, pill.y + 0.75f, w2, h - 1.5f};
+            const bool hov = hoverX_ >= 0 && graphicsBtn_.contains(hoverX_, hoverY_);
+            kit::roundFill(r, graphicsBtn_, graphicsBtn_.h / 2, kit::argb(hov ? 0x5A98E8 : 0x3A78C8, 0xFF));
+            kit::text(r, btn, graphicsBtn_.x + pad, graphicsBtn_.y + 0.9f, fs, kFoot, kit::Align::Left);
+        } else {
+            graphicsBtn_ = {};
         }
         // No key hints in the footer (Anthony, 2026-12-01): Stats is the player card; the workshop is a dev tool (dev builds only).
         line(pix ? "Made by neoarc" : "Original game by neoarc  -  Revival by AntonRetro", W - 6, H - 14.5f, kit::Align::Right, ink);
