@@ -35,8 +35,8 @@ constexpr CharChoice kChars[] = {{"Mario", "Mario"}, {"Luigi", "Luigi"}, {"Toad"
 // The settings window follows the kit's dialog look: a striped header, pill buttons, the one shared Back (top-left), a body that
 // scrolls (wheel, finger drag, pad / arrow keys) so every row stays a real button at 400x240, and the two run buttons pinned below.
 namespace {
-constexpr int kHead = 20, kFootH = 34, kBotRow = 15, kBotRows = 12, kFootRow = 99;
-const char* const kBotLabels[kBotRows] = {"Character", "Power-up", "Skill", "Effort", "Time limit", "Moves", "", "", "", "Goals", "Watch speed", "Path"};
+constexpr int kHead = 20, kFootH = 34, kBotRow = 15, kBotRows = 16, kFootRow = 99;
+const char* const kBotLabels[kBotRows] = {"Character", "", "Power-up", "", "Skill", "Effort", "Time limit", "Moves", "", "", "", "", "", "Goals", "Watch speed", "Path"};
 std::string speedId(float s) { return s == 0.5f ? "0.5" : std::to_string(static_cast<int>(s)); }
 std::string speedLabel(float s) { return speedId(s) + "x"; }
 }  // namespace
@@ -48,7 +48,7 @@ UiRect Editor::botBackRect() const {
 
 UiRect Editor::botRect() const {
     const UiRect back = botBackRect();
-    const int w = std::min(320, uiW() - 16);
+    const int w = std::min(384, uiW() - 16);
     const int h = std::min(236, uiH() - (back.y + back.h + 4) - 4);  // always below the Back; centred when the screen is tall
     const int top = std::max(back.y + back.h + 4, (uiH() - h) / 2);
     return {(uiW() - w) / 2, top, w, std::max(60, h)};
@@ -146,7 +146,7 @@ void Editor::botSaveToLevel() {
 std::vector<Editor::DockHit> Editor::botHits() const {
     std::vector<DockHit> out;
     const UiRect w = botRect(), body = botBody(), foot = botFoot();
-    const int cx = w.x + 8 + 66, cw = w.w - 8 - 66 - 10;  // 66: "Character" / "Watch speed" fit at the smallest screen's text size
+    const int cx = w.x + 8 + 76, cw = w.w - 8 - 76 - 10;  // 76: "Character" / "Watch speed" fit at the smallest screen's text size
     auto add = [&](UiRect rc, std::string cmd, int row) {
         DockHit h;
         h.rc = rc;
@@ -161,22 +161,18 @@ std::vector<Editor::DockHit> Editor::botHits() const {
         for (int i = 0; i < n; ++i) add({cx + i * (each + gap), y, each, kBotRow - 3}, ids[static_cast<size_t>(i)], row);
         ++row;
     };
-    {
-        std::vector<std::string> ids;
-        for (const CharChoice& c : kChars) ids.push_back(std::string("bot:char:") + c.id);
-        chips(ids);
-    }
-    {
-        std::vector<std::string> ids;
-        for (size_t i = 0; i < kBotPowers.size(); ++i) ids.push_back("bot:power:" + std::to_string(i));
-        chips(ids);
-    }
+    chips({"bot:char:Mario", "bot:char:Luigi"});  // two chips per row so every name fits whole in both looks
+    chips({"bot:char:Toad", "bot:char:YellowToad"});
+    chips({"bot:power:0", "bot:power:1", "bot:power:2"});
+    chips({"bot:power:3", "bot:power:4"});
     chips({"bot:skill:0", "bot:skill:1", "bot:skill:2"});
     chips({"bot:effort:0", "bot:effort:1", "bot:effort:2"});
     chips({"bot:time:0", "bot:time:1", "bot:time:2"});
-    chips({"bot:mv:run", "bot:mv:spin", "bot:mv:pound"});
-    chips({"bot:mv:wall", "bot:mv:stomp", "bot:mv:swim"});
-    chips({"bot:mv:vines", "bot:mv:pipes", "bot:mv:doors"});
+    chips({"bot:mv:run", "bot:mv:spin"});
+    chips({"bot:mv:pound", "bot:mv:wall"});
+    chips({"bot:mv:stomp", "bot:mv:swim"});
+    chips({"bot:mv:vines", "bot:mv:pipes"});
+    chips({"bot:mv:doors"});
     chips({"bot:mv:cards"});
     chips({"bot:goals"});
     {
@@ -230,9 +226,9 @@ void Editor::drawBotSettings() {
             on = m == "run" ? botSet_.run : m == "stomp" ? botSet_.stomp : m == "swim" ? botSet_.swim : m == "vines" ? botSet_.vines : m == "pipes" ? botSet_.pipes
                : m == "doors" ? botSet_.doors : m == "spin" ? botSet_.spin : m == "pound" ? botSet_.pound : m == "wall" ? botSet_.wall : botSet_.cardsOnly;
             label = m == "run" ? "Run" : m == "stomp" ? "Jump enemies" : m == "swim" ? "Swim" : m == "vines" ? "Climb vines" : m == "pipes" ? "Use pipes"
-                  : m == "doors" ? "Use doors" : m == "spin" ? "Spin jump" : m == "pound" ? "Ground pound" : m == "wall" ? "Wall jump" : "Only moves the level's ability cards allow";
+                  : m == "doors" ? "Use doors" : m == "spin" ? "Spin jump" : m == "pound" ? "Ground pound" : m == "wall" ? "Wall jump" : "Only use ability cards";
         }
-        else if (c == "bot:goals") { on = botSet_.goals; label = "Must meet the clear conditions (coins, keys...)"; }
+        else if (c == "bot:goals") { on = botSet_.goals; label = "Must meet clear conditions"; }
         else if (c == "bot:show:path") { on = botSet_.showPath; label = "Show path trail"; }
         else if (c == "bot:show:ghost") { on = botSet_.ghost; label = "Ghost"; }
         else if (c == "bot:check") { label = "Can this be beaten?"; on = true; }
