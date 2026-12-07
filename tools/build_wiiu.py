@@ -53,10 +53,10 @@ COMMON_FLAGS = ARCH + ["-O2", "-w", "-ffunction-sections", "-fdata-sections"] + 
 def up_to_date(obj, dep_file):
     """True when no file listed in the gcc -MMD file is newer than the object (headers too)."""
     t = os.path.getmtime(obj)
-    text = open(dep_file, encoding="utf-8", errors="replace").read().replace("\\n", " ")
+    text = open(dep_file, encoding="utf-8", errors="replace").read().replace("\\\n", " ")
     rest = text.split(": ", 1)[1] if ": " in text else ""
-    for f in re.split(r"(?<!\)\s+", rest):
-        f = f.replace("\ ", " ").strip()
+    for f in re.split(r"(?<!\\)\s+", rest):
+        f = f.replace("\\ ", " ").strip()
         if f and os.path.exists(f) and os.path.getmtime(f) > t:
             return False
     return True
