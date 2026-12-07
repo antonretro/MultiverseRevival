@@ -22,7 +22,7 @@ Frame Chrome::shell(SDL_Renderer* r, float w, float h, float headH, float footH,
     f.px = 1.0f / cv.scale;
     f.compact = cv.pixel;
     const float now = anim::now();
-    f.pOpen = anim::reduceMotion() ? 1.0f : std::clamp((now - openAt_) / 0.26f, 0.0f, 1.0f);
+    f.pOpen = anim::openProgress(now - openAt_);
     kit::scrim(r, scrimAlpha * anim::kOut.at(std::clamp((now - openAt_) / anim::tMove, 0.0f, 1.0f)));
     const float margin = cv.pixel ? 8.0f : 24.0f;
     f.back = back_;
@@ -42,9 +42,7 @@ Frame Chrome::shell(SDL_Renderer* r, float w, float h, float headH, float footH,
         // Colored top strip matching LevelsHub's header (Anthony: give every menu the colored top strip).
         const kit::Argb acc = L.accent;
         const FRect hr = f.head;
-        const float mid = hr.y + hr.h * 0.38f;
-        kit::roundGradient(r, {hr.x, hr.y, hr.w, mid - hr.y}, 0, kit::mix(acc, kit::argb(0x000000), 0.30f), kit::mix(acc, kit::argb(0xFFFFFF), 0.25f));
-        kit::roundGradient(r, {hr.x, mid, hr.w, hr.b() - mid}, 0, kit::mix(acc, kit::argb(0xFFFFFF), 0.25f), kit::mix(acc, kit::argb(0x000000), 0.30f));
+        kit::stripedHeader(r, hr, acc);  // solid area colour + slow darker diagonal stripes (b55)
         kit::fill(r, {hr.x, hr.b() - 2.0f, hr.w, 2.0f}, kit::mix(acc, kit::argb(0x000000), 0.55f));
     }
     if (footH > 0) kit::fill(r, {f.win.x, f.body.b(), W, f.px}, L.border);

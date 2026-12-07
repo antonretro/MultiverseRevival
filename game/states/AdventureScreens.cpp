@@ -146,7 +146,7 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
     const kit::Look& L = kit::look();
     const float px1 = 1.0f / cv.scale;
     const float now = anim::now();
-    d_->pOpen = anim::reduceMotion() ? 1.0f : std::clamp((now - d_->openAt) / 0.26f, 0.0f, 1.0f);
+    d_->pOpen = anim::openProgress(now - d_->openAt);
     kit::scrim(r, 0.45f * anim::kOut.at(std::clamp((now - d_->openAt) / anim::tMove, 0.0f, 1.0f)));
     // The shared Back (kit::backButton, design pass sheet c) sits top-left; the window stays below it.
     const FRect backR = kit::backRect(cv.pixel);  // compact (the circle) on the 3DS canvas, as pane::Chrome
