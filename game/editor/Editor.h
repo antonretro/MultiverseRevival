@@ -851,6 +851,8 @@ private:
     bool themeSearch_ = false;                      // typing into the search field
     bool themeList_ = false;                        // compact list instead of cards (editor_ui.json "ThemeList")
     std::map<std::string, std::future<SDL_Surface*>> previewLoads_;  // "style|theme" -> its PNG, decoded off the UI thread
+    int previewWaitId_ = 0;                         // the "Loading previews" wait (engine/ui/Loading.h) while pictures are queued / decoding
+    void syncPreviewWait(bool open);
     std::vector<std::string> themeCards() const;    // the focused style's themes, filtered by the search
     void setThemeSearch(bool on);
     void drainPreviewLoads();

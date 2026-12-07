@@ -170,7 +170,9 @@ std::string stripDialogueTags(const std::string& text, std::vector<unsigned char
     return out;
 }
 
-void drawTalkPrompt(SDL_Renderer* r, const UiSkin& skin, int worldX, int worldY, const std::string& key, int tick, bool reduceMotion) {
+void drawTalkPrompt(SDL_Renderer* r, const UiSkin& skin, float worldX, float worldY, const std::string& key, int tick, bool reduceMotion,
+                    float alpha) {
+    if (alpha <= 0.0f) return;
     kit::loadFonts(r);
     kit::setPixelFont(&skin);
     const kit::Canvas cv = kit::begin(r);
@@ -182,9 +184,17 @@ void drawTalkPrompt(SDL_Renderer* r, const UiSkin& skin, int worldX, int worldY,
     const char* word = "Talk";
     const float keyW = std::max(h - 3, kit::textW(key, ts, kit::Weight::Bold) + 5);
     const float w = 3 + keyW + 4 + kit::textW(word, ts, kit::Weight::Bold) + 6;
-    const float bob = reduceMotion ? 0.0f : std::round(std::sin(static_cast<float>(tick) * 0.12f) * 1.5f);
-    const float sx = static_cast<float>(sl.worldToUiX(worldX)) * k, sy = static_cast<float>(sl.worldToUiY(worldY)) * k;
-    kit::FRect b{std::round(sx - w / 2), std::round(sy - h - 6 + bob), w, h};
+    // Smooth, not stepped: a sine bob (no rounding), the ease-out rise while it fades in, and the bubble placed from the fractional
+    // world position through the UI scale (it used to be whole world pixels, so it stepped with Mario).
+    const float bob = reduceMotion ? 0.0f : std::sin(static_cast<float>(tick) * 0.12f) * 1.5f;
+    const float a = std::clamp(alpha, 0.0f, 1.0f), ease = 1.0f - (1.0f - a) * (1.0f - a);
+    const float rise = reduceMotion ? 0.0f : (1.0f - ease) * 4.0f;
+    const float uiX = (static_cast<float>(sl.worldX) + worldX * static_cast<float>(sl.worldPx)) / static_cast<float>(sl.uiScale);
+    const float uiY = (static_cast<float>(sl.worldY) + worldY * static_cast<float>(sl.worldPx)) / static_cast<float>(sl.uiScale);
+    const float sx = uiX * k, sy = uiY * k;
+    kit::Opacity fade(ease);
+    kit::FRect b{pixel ? std::round(sx - w / 2) : sx - w / 2, sy - h - 6 + bob + rise, w, h};
+    if (pixel) b.y = std::round(b.y);
     b.x = std::clamp(b.x, 2.0f, cv.w - w - 2);
     b.y = std::clamp(b.y, 2.0f, cv.h - h - 2);
     kit::shadow(r, b, h / 2, 2);

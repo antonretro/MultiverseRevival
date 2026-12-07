@@ -22,6 +22,7 @@
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/Kit.h"
+#include "engine/ui/Loading.h"
 #include "game/screens/Screenshot.h"
 #include "game/screens/BugReport.h"
 #include <filesystem>
@@ -151,6 +152,28 @@ void AppContext::tick() {
 // the whole canvas.
 void AppContext::render(double alpha) {
     SDL_Renderer* r = window.renderer();
+    {  // b55: the loading spinner's one-frame paint for main-thread waits; set from the first loop frame on (never during boot)
+        static bool presenterSet = false;
+        if (!presenterSet) {
+            presenterSet = true;
+            mvr::loading::setPresenter([this] {
+                SDL_Renderer* rr = window.renderer();
+                window.repeatWorld();  // the last world picture (no menus), dimmed, with the panel on it
+                mvr::loading::drawBlocking(rr);
+                if (const char* shotBase = std::getenv("MVR_LOADING_SHOT")) {  // testing: each blocking frame to <base>_<n>.bmp (proof shots)
+                    static int n = 0;
+                    int w = 0, h = 0;
+                    SDL_GetRendererOutputSize(rr, &w, &h);
+                    if (SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888)) {
+                        SDL_RenderReadPixels(rr, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+                        SDL_SaveBMP(s, (std::string(shotBase) + "_" + std::to_string(++n) + ".bmp").c_str());
+                        SDL_FreeSurface(s);
+                    }
+                }
+                window.present();
+            });
+        }
+    }
     {  // the UI motion clock (engine/ui/Anim.h): once per drawn frame, frame-rate independent
         static uint64_t lastCount = SDL_GetPerformanceCounter();
         const uint64_t count = SDL_GetPerformanceCounter();
@@ -296,6 +319,10 @@ void AppContext::render(double alpha) {
             (void)cv;
         }
     }
+#ifdef __3DS__
+    if (!display.loadingOnBottom())  // 3DS: the spinner goes to the touch screen when the menu is there (Display::drawSecondary)
+#endif
+    mvr::loading::drawOverlay(r);  // b55: the "Loading ..." spinner while anything makes the player wait (engine/ui/Loading.h)
     if (gameToasts.size() > 0) {  // the game's toasts, over everything (the screenshot above never shows them)
         mvr::kit::loadFonts(r);
         const mvr::kit::Canvas cv = mvr::kit::begin(r);

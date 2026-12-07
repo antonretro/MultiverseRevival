@@ -111,6 +111,7 @@ add_library(mvr_engine STATIC
     engine/ui/UiKit.cpp
     engine/ui/Anim.cpp
     engine/ui/Kit.cpp
+    engine/ui/Loading.cpp
     engine/ui/IconFont.cpp
 )
 target_include_directories(mvr_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -432,6 +433,17 @@ add_executable(mvr_open_in_editor_tests tests/open_in_editor_test.cpp)
 target_link_libraries(mvr_open_in_editor_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_open_in_editor_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+add_executable(mvr_loading_tests tests/loading_test.cpp)
+target_link_libraries(mvr_loading_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_loading_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# b55 proof shots (loading spinner panels, platform grow-in strips, talk prompt fade): build/mvr_b55_proof <out> <game data folder>...
+add_executable(mvr_b55_proof tests/b55_proof.cpp)
+target_link_libraries(mvr_b55_proof PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_b55_proof PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 add_executable(mvr_menu_tests tests/menu_test.cpp)
 target_link_libraries(mvr_menu_tests PRIVATE mvr_game)

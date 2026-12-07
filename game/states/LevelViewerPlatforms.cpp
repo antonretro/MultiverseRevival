@@ -186,7 +186,7 @@ void LevelViewer::updatePlatforms() {
         if (plat_.standing >= 0) {
             const Lift& l = v[static_cast<size_t>(plat_.standing)];
             const bool over = px + hw > l.left() && px - hw < l.right();
-            if (l.fallen() || player_.vy() < 0 || !over || player_.swimming()) {
+            if (l.fallen() || !l.solid() || player_.vy() < 0 || !over || player_.swimming()) {
                 plat_.standing = -1;
             } else {
                 player_.shift(l.dx(), 0);
@@ -196,7 +196,7 @@ void LevelViewer::updatePlatforms() {
         if (plat_.standing < 0 && player_.vy() >= 0 && !player_.onGround() && !player_.swimming()) {
             for (size_t i = 0; i < v.size(); ++i) {
                 const Lift& l = v[i];
-                if (l.fallen() || !(px + hw > l.left() && px - hw < l.right())) continue;
+                if (l.fallen() || !l.solid() || !(px + hw > l.left() && px - hw < l.right())) continue;
                 if (plat_.prevFeet <= l.prevTop() + 1.0f && feet >= l.top()) {
                     plat_.standing = static_cast<int>(i);
                     player_.standOn(l.top());
@@ -278,8 +278,15 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
                 const int n = std::max(1, static_cast<int>(l.width()) / step);
                 // Types 10-14: deck frames 0x86-0x88 (Demo FUN_004d73a0 [C]), when this style's sheet has them.
                 const int base = l.onceDeck() && haveArt && mo->frames.size() > 0x88 ? 0x86 - 8 : 0;
+                const float gs = l.growScale();  // a respawned blue platform grows in from small (Lift.h growScale), about its centre
                 for (int i = 0; i < n; ++i) {
                     const int frame = base + (l.params().length == 1 || (i > 0 && i < n - 1) ? 9 : i == 0 ? 8 : 10);  // FUN_00593330: Length 1 = all frame 9
+                    if (gs < 1.0f && haveArt) {
+                        const float mx = l.x(), my = l.top() + h * 0.5f;
+                        const float ax = left + step / 2 + i * step, ay = top + 8;
+                        drawFrame(mo, moTex, frame, mx + (ax - mx) * gs, my + (ay - my) * gs, cx, cy, false, 0.0, gs);
+                        continue;
+                    }
                     piece(frame, left + step / 2 + i * step, top + 8, left + i * step, top, step, h);
                 }
             }

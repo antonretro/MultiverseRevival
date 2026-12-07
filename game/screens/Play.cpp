@@ -196,7 +196,7 @@ void Play::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int
         const std::string key = mvr::PadPrompts::active ? std::string("Up")
                                                          : std::string(SDL_GetKeyName(a.config.keys[mvr::GameConfig::kUp]));
 #endif
-        mvr::drawTalkPrompt(r, a.skin, tp.screenX, tp.screenY, key, static_cast<int>(SDL_GetTicks() / 16), a.config.reduceMotion);
+        mvr::drawTalkPrompt(r, a.skin, tp.screenX, tp.screenY, key, static_cast<int>(SDL_GetTicks() / 16), a.config.reduceMotion, tp.alpha);
     }
     if (a.viewer.dialogue().on)  // the dialogue box (D14, kit), above the HUD; it reports its pages back to the level
         a.viewer.setDialogueLayout(mvr::drawDialogue(r, a.skin, a.viewer.dialogue(), a.config.reduceMotion));

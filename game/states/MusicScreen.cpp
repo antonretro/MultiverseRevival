@@ -155,7 +155,9 @@ void MusicScreen::play(int g, int t) {
     const Track& tr = grp.tracks[static_cast<size_t>(t)];
     Audio& au = Audio::get();
     // By full path: a name with a folder in it is a file for Audio, cached under that path, so SMB's "Overworld" and SMW's never mix.
-    au.restartBGM((fs::path(tr.dir) / tr.file).generic_string(), true);
+    const std::string full = (fs::path(tr.dir) / tr.file).generic_string();
+    if (au.bgm() == full) au.restartBGM(full, true);  // the same song again: cached, instant
+    else au.playBGMAsync(full, true);                 // decoded on a worker: "Loading music" spinner, the list stays alive (b55)
     au.pauseBGM(false);
     playG_ = g;
     playT_ = t;
