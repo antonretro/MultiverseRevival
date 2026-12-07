@@ -107,6 +107,7 @@ const MenuScreenBase* Title::menu() {
 }
 
 void Title::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
+    a.musicScreen.prewarm(a.args.dataDirs);  // list the jukebox tracks in the background while the title is up
     if (a.avatarFaceOf != a.config.character) {  // the default face follows Options > Character
         a.avatarFaceOf = a.config.character;
         a.avatarFace = mvr::profile::characterFace(a.avatarDirs, a.config.character);
