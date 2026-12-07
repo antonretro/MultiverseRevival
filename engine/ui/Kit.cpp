@@ -822,6 +822,42 @@ void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h,
     textMid(r, s, x, y, h, size, c, a, Weight::Display);
 }
 
+void card(SDL_Renderer* r, FRect rc, float lit, Argb area) {
+    const Look& l = look();
+    shadow(r, rc, rCard, lit > 0.5f ? 3 : 2);
+    if (lit > 0.01f) soft(r, rc.inset(-1), rCard + 1, 5, withAlpha(area, 0.45f * lit));  // the focus glow, in the area colour
+    roundGradient(r, rc, rCard, l.buttonTop, l.button);
+    roundFrame(r, rc, rCard, 0.5f + 0.4f * lit, mix(withAlpha(l.rim, 0.9f), area, lit));
+}
+
+void cardNameStrip(SDL_Renderer* r, FRect strip, float lit, Argb area) {
+    fill(r, strip, mix(area, argb(0x000000), 0.10f * (1 - lit)));
+    fill(r, {strip.x, strip.b() - 1, strip.w, 1}, mix(area, argb(0x000000), 0.35f));
+}
+
+void captionBand(SDL_Renderer* r, FRect rc) {
+    const Look& l = look();
+    roundFill(r, rc.moved(0, 0.6f), rc.h / 2, withAlpha(l.shadow, 0.28f));
+    roundFill(r, rc, rc.h / 2, withAlpha(l.window, 0.74f));
+    roundFrame(r, rc, rc.h / 2, 0.4f, withAlpha(l.rim, 0.7f));
+}
+
+void pageDots(SDL_Renderer* r, float cx, float y, int count, int active, Argb area, const float* widths) {
+    if (count <= 0) return;
+    const float small = 3.0f, wide = 9.0f, gap = 2.6f, h = 3.0f;
+    auto wOf = [&](int i) { return widths ? widths[i] : (i == active ? wide : small); };
+    float total = (count - 1) * gap;
+    for (int i = 0; i < count; ++i) total += wOf(i);
+    float x = cx - total / 2;
+    for (int i = 0; i < count; ++i) {
+        const float w = wOf(i);
+        const FRect d{x, y, w, h};
+        roundFill(r, d.moved(0, 0.5f), h / 2, withAlpha(argb(0x000000), 0.35f));
+        roundFill(r, d, h / 2, i == active ? area : withAlpha(look().textBright, 0.5f));
+        x += w + gap;
+    }
+}
+
 float textSpacedW(std::string_view s, float size, float trackingEm, Weight w) {
     s = lang::trv(s);
     if (pixelText() || text::hasMultibyte(s)) return textW(s, size, w);  // tracking is per byte: ASCII only

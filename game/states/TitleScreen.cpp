@@ -451,6 +451,12 @@ void copyF(SDL_Renderer* r, SDL_Texture* t, const SDL_Rect& src, FRect d) {
     SDL_RenderCopyF(r, t, &src, &dst);
 }
 
+// UI art (mode pictures, flags, an HD logo) is drawn at fractional scales: smooth, never nearest-neighbour blocks (Anthony:
+// "make sure it's not pixelized when it shouldn't be"). Only pixel sprites follow Options > Pixel grid (Retro = crisp).
+void smoothArt(SDL_Texture* t, bool smooth) {
+    if (t) SDL_SetTextureScaleMode(t, smooth ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
+}
+
 }  // namespace
 
 // Each mode's area colour (design pass, sheet b): Adventure red, Levels pipe green, Stage pack sky blue, Challenge star
@@ -469,14 +475,14 @@ static kit::Argb tileColour(int item) {
 // A mode tile: framed picture (the game's own art), name strip along the bottom. `lit` 0..1 = how selected it is.
 void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const {
     const kit::Look& L = kit::look();
-    kit::shadow(r, rc, kit::rCard, lit > 0.5f ? 3 : 2);
-    kit::roundGradient(r, rc, kit::rCard, L.buttonTop, L.button);
-    kit::roundFrame(r, rc, kit::rCard, 0.5f, kit::withAlpha(L.rim, 0.9f));
+    kit::card(r, rc, lit, tileColour(item));  // the shared card look (engine/ui/Kit.h)
     const FRect art = rc.inset(2);
     const Uint8 mod = static_cast<Uint8>(0xA8 + static_cast<int>(0x57 * lit));
     const Uint8 alpha = static_cast<Uint8>(255.0f * kit::opacity());
     const int fi = sheetFrame(item);
     if (item == kEditor && !editorPng_.empty() && !editorTex_) editorTex_ = vfs::loadTexture(r, editorPng_);
+    smoothArt(editorTex_, true);
+    smoothArt(cardsTex_, true);
     if (item == kEditor && editorTex_) {  // EditorCard.png (ours), dimmed like the sheet pictures
         SDL_SetTextureColorMod(editorTex_, mod, mod, mod);
         SDL_SetTextureAlphaMod(editorTex_, alpha);
@@ -486,6 +492,7 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
     } else if (fi >= 0) {
         if (!cardsTex_) cardsTex_ = vfs::loadTexture(r, cardsPng_);
         if (cardsTex_) {
+            smoothArt(cardsTex_, true);
             const SpriteFrame& f = cards_.frames[static_cast<size_t>(fi)];
             SDL_SetTextureColorMod(cardsTex_, mod, mod, mod);
             SDL_SetTextureAlphaMod(cardsTex_, alpha);
@@ -515,8 +522,7 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
     const float stripH = std::round(rc.h * 0.26f);
     const kit::Argb col = tileColour(item);
     const FRect strip{art.x, art.b() - stripH, art.w, stripH};
-    kit::fill(r, strip, kit::mix(col, kit::argb(0x000000), 0.10f * (1 - lit)));
-    kit::fill(r, {strip.x, strip.b() - 1, strip.w, 1}, kit::mix(col, kit::argb(0x000000), 0.35f));
+    kit::cardNameStrip(r, strip, lit, col);
     const bool pix = kit::canvas().pixel;
     // The name fits its tile: smaller tiles shrink the text instead of running into the next one. The pixel font (3DS touch
     // screen, 320 px) cannot get smaller, so a name that does not fit is left off: the tile is its picture, and the caption
@@ -581,6 +587,7 @@ void TitleScreen::drawChip(SDL_Renderer* r, FRect rc, float lit, float alpha) co
     if (profileFlag_ >= 0 && profileFlag_ < static_cast<int>(flags_.frames.size())) {
         if (!flagsTex_) flagsTex_ = vfs::loadTexture(r, flagsPng_);
         if (flagsTex_) {
+            smoothArt(flagsTex_, true);
             const SpriteFrame& f = flags_.frames[static_cast<size_t>(profileFlag_)];
             const float fh = pix ? 6.0f : 7.5f, fw = fh * static_cast<float>(f.w) / static_cast<float>(std::max(1, f.h));
             const FRect fr{rc.r() - 4 - fw, rc.cy() - fh / 2, fw, fh};
@@ -595,8 +602,11 @@ void TitleScreen::drawChip(SDL_Renderer* r, FRect rc, float lit, float alpha) co
 void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, float dy) const {
     if (!logoTex_ && (imageLogo_ || !etc_.frames.empty())) {
         logoTex_ = vfs::loadTexture(r, logoPng_);
-        if (logoTex_) SDL_SetTextureScaleMode(logoTex_, imageLogo_ ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);  // hi-res logo: smooth (hd-ui-art)
     }
+    // A hi-res logo is always smooth (hd-ui-art); the pixel-sprite logo follows Options > Pixel grid like sprites in play:
+    // Retro = crisp whole-pixel steps, Smooth = linear at any size.
+    const bool smoothLogo = imageLogo_ || !screenLayout().pixelPerfect;
+    smoothArt(logoTex_, smoothLogo);
     struct Piece { SDL_Rect src; float x, y; int w, h; };  // x, y: design anchors (top-left)
     std::vector<Piece> pieces;
     if (logoTex_ && imageLogo_) {
@@ -629,9 +639,13 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
     // Whole-pixel steps keep the pixel art crisp: the largest of 1x, 3/4 and 1/2 that fits the space.
     const float availH = bottom - top;
     float s = 1.0f;
-    for (float c : {1.0f, 0.75f, 0.5f}) {
-        s = c;
-        if ((by1 - by0) * c <= availH) break;
+    if (smoothLogo) {
+        s = std::min(1.0f, availH / std::max(1.0f, by1 - by0));  // smooth: any size that fits, no stepping
+    } else {
+        for (float c : {1.0f, 0.75f, 0.5f}) {
+            s = c;
+            if ((by1 - by0) * c <= availH) break;
+        }
     }
     const float ox = cw / 2 - (bx0 + bx1) / 2 * s, oy = top + std::max(0.0f, (availH - (by1 - by0) * s) / 2) - by0 * s + dy;
     auto place = [&](float x, float y, float w, float h) { return FRect{ox + x * s, oy + y * s, w * s, h * s}; };
@@ -782,32 +796,34 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 }
             }
         }
-        // The focused mode's name and one-line hint, fading between modes; then the position dots.
+        // The focused mode's name and one-line hint, fading between modes, on a soft dark pill so it reads over the busy stage;
+        // then the page dots (the focused one wide, in the mode's area colour).
         const float capY = rowTop + rects_[menu_.focus()].h + (pix ? 9.0f : 11.0f);
+        const float headH = pix ? 9.5f : 12.5f, hintSize = pix ? 4.6f : 5.2f, hintY = capY + (pix ? 10.5f : 14.0f);
         for (Item it : kModes) {
             if (!menu_.items[it].enabled) continue;
             const float f = anim::fade(anim::id("title.cap", static_cast<uint32_t>(it)), it == menu_.focus() ? 1.0f : 0.0f);
             if (f < 0.02f) continue;
             kit::Opacity o(f * std::clamp(static_cast<float>(slide_ - 10) / 10.0f, 0.0f, 1.0f));
             const char* nm = modeName(it);
-            // Mario headline font for the focused mode title (ADVENTURE, STAGE PACKS, etc.) above the subtitle (Anthony).
-            const float headH = pix ? 9.5f : 12.5f;
-            kit::headline(r, nm, W / 2, capY + (1 - f) * 2 + headH * 0.45f, headH, W - 24);
-            kit::text(r, hint(it), W / 2 + 0.3f, capY + (pix ? 10.5f : 14.0f) + 0.5f, pix ? 4.6f : 5.2f, kit::argb(0x000000, 0xA0), kit::Align::Center);
-            kit::text(r, hint(it), W / 2, capY + (pix ? 10.5f : 14.0f), pix ? 4.6f : 5.2f, L.text, kit::Align::Center);
+            const float tw = std::max(kit::textW(nm, headH * 0.9f, kit::Weight::Display), kit::textW(hint(it), hintSize, kit::Weight::Bold));
+            const float bw = std::min(W - 8.0f, tw + 18.0f), bh = hintY + hintSize * 1.5f - (capY - 3.0f);
+            kit::captionBand(r, {W / 2 - bw / 2, capY - 3.0f, bw, bh});
+            // The mode name: the menu header look (smooth Display weight, dark outline, soft shadow), crisp at any window size.
+            kit::displayText(r, nm, W / 2, capY - 1.0f + (1 - f) * 2, headH, headH * 0.9f, kit::Align::Center, kit::argb(0xFFFFFF));
+            kit::textMid(r, hint(it), W / 2 + 0.3f, hintY - 0.5f, hintSize * 1.5f, hintSize, kit::argb(0x000000, 0xA0), kit::Align::Center, kit::Weight::Bold);
+            kit::textMid(r, hint(it), W / 2, hintY - 1.0f, hintSize * 1.5f, hintSize, L.textBright, kit::Align::Center, kit::Weight::Bold);
         }
         {
-            int n = 0;
-            for (Item it : kModes) n += menu_.items[it].enabled ? 1 : 0;
-            const float dotY = capY + (pix ? 19.0f : 24.0f), small = 2.6f, wide = 8.0f, dg = 2.6f;
-            float total = (n - 1) * (small + dg) + wide;
-            float dx = (W - total) / 2;
+            std::vector<float> ws;
+            int n = 0, active = 0;
             for (Item it : kModes) {
                 if (!menu_.items[it].enabled) continue;
-                const float w = anim::ease(anim::id("title.dot", static_cast<uint32_t>(it)), it == menu_.focus() ? wide : small, anim::kSnappy);
-                kit::roundFill(r, {dx, dotY, w, 2.6f}, 1.3f, it == menu_.focus() ? L.textBright : kit::withAlpha(L.textBright, 0.4f));
-                dx += w + dg;
+                if (it == menu_.focus()) active = n;
+                ws.push_back(anim::ease(anim::id("title.dot", static_cast<uint32_t>(it)), it == menu_.focus() ? 9.0f : 3.0f, anim::kSnappy));
+                ++n;
             }
+            kit::pageDots(r, W / 2, capY + (pix ? 19.0f : 24.0f), n, active, tileColour(menu_.focus()), ws.data());
         }
     }
 
