@@ -77,6 +77,8 @@ int main(int argc, char** argv) {
         SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, sz.w, sz.h);
         SDL_SetRenderTarget(r, target);
         kit::setStyle("SMB");
+        kit::loadFonts(r);
+        kit::setPixelFont(&skin);  // the game sets this before it draws (small canvases use the bitmap font)
         auto shot = [&](const char* name, const char* label, bool blocking) {
             LoadingIndicator& li = LoadingIndicator::get();
             li.reset();
