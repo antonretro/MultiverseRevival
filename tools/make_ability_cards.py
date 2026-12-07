@@ -1,4 +1,4 @@
-"""Builds the Revival ability cards (SlopeSlide redone, DoubleJump, LongJump, TripleJump) from the game's OWN art:
+"""Builds the Revival ability cards DoubleJump, LongJump, TripleJump (the Slope Slide card is Gemini's original art and is NOT built here) from the game's OWN art:
 the existing card template of AbilityFlag.png (Demo 2.1: same bezel, header, sky, bricks), real SMB1 Mario frames
 (MarioSmall.sprite) and real SMB1 tiles (TileOverworld.png ground + the 45 degree slope tile gen_slopes.py makes from it).
 All of it is Nintendo-derived, so the PNGs are local only (git-ignored): data/ours/Resources/Sprite/AbilityCard<Name>.png
@@ -145,7 +145,7 @@ def card_slope():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    cards = [('SlopeSlide', card_slope), ('DoubleJump', card_double), ('LongJump', card_long), ('TripleJump', card_triple)]
+    cards = [('DoubleJump', card_double), ('LongJump', card_long), ('TripleJump', card_triple)]
     for n, fn in cards:
         fn().save(os.path.join(OUT, 'AbilityCard%s.png' % n))
     print('wrote', [n for n, _ in cards])
