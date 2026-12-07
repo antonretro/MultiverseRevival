@@ -1176,3 +1176,102 @@ class MigrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------- neoarc's Discord levels (read-only cached proxy) ----------
+class DiscordProxyTests(unittest.TestCase):
+    SF = lambda ms: str((ms - 1420070400000) << 22)
+
+    def setUp(self):
+        from mvr_server import discord as dmod
+        self.dmod = dmod
+        self.calls = []
+        self.now = [1000.0]
+        self.expired = set()
+        a, b, c = (DiscordProxyTests.SF(1700000000000), DiscordProxyTests.SF(1700000100000), DiscordProxyTests.SF(1700000200000))
+        self.ids = (a, b, c)
+        self.stages = [
+            {"thread_id": c, "title": "Newest", "author_name": "Cara", "author_id": "3", "reactions": "{\"jump\":2,\"x\":1}",
+             "main_map_file_url": "https://cdn.discordapp.com/attachments/1/c.sfmb_map", "main_image_url": ""},
+            {"thread_id": b, "title": "Mid pic", "author_name": "Bob", "author_id": "2", "reactions": "{\"jump\":9}",
+             "main_map_file_url": "https://cdn.discordapp.com/attachments/1/b.sfmb_map", "main_image_url": "https://cdn.discordapp.com/attachments/1/b.png"},
+            {"thread_id": a, "title": "No file", "author_name": "Al", "author_id": "1", "reactions": {}, "main_map_file_url": ""},
+            {"thread_id": "7", "title": "Evil link", "author_name": "E", "main_map_file_url": "https://evil.example/x"},
+        ]
+        self.srv, _ = make_server("127.0.0.1", 0, trust_proxy=True, discord=self.dmod.DiscordProxy(
+            fetch=self.fetch, clock=lambda: self.now[0], text_filter=content.Filter(["badword"])))
+        self.base = f"http://127.0.0.1:{self.srv.server_port}"
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+    def fetch(self, url, timeout):
+        self.calls.append(url)
+        self.assertGreater(timeout, 0)
+        if url.endswith("/stages.json"):
+            return 200, json.dumps(self.stages).encode(), "text/html"
+        if url in self.expired:
+            return 403, b"", ""
+        if url.endswith(".png"):
+            return 200, b"\x89PNG-fake", "image/png"
+        return 200, b"Neoarc's bJson v0.1|data", "application/octet-stream"
+
+    def get(self, path):
+        try:
+            with urllib.request.urlopen(self.base + path) as r:
+                return r.status, r.read(), r.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), e.headers
+
+    def test_list_is_filtered_cached_and_sorted(self):
+        s, raw, _ = self.get("/api/discord/stages")
+        j = json.loads(raw)
+        self.assertEqual([x["title"] for x in j["levels"]], ["Newest", "Mid pic"])  # no file / off-CDN links dropped
+        self.assertEqual((j["levels"][0]["creator"], j["levels"][0]["likes"], j["levels"][1]["has_thumb"]), ("Cara", 2, True))
+        self.assertEqual(j["levels"][1]["created"], 1700000100)
+        self.assertNotIn("main_map_file_url", raw.decode())
+        self.get("/api/discord/stages?sort=popular")
+        self.assertEqual([x["title"] for x in json.loads(self.get("/api/discord/stages?sort=popular")[1])["levels"]], ["Mid pic", "Newest"])
+        self.assertEqual([x["title"] for x in json.loads(self.get("/api/discord/stages?q=bob")[1])["levels"]], ["Mid pic"])
+        self.assertEqual(len([c for c in self.calls if c.endswith("stages.json")]), 1)  # cached: one upstream request
+        self.now[0] += 301
+        self.get("/api/discord/stages")
+        self.assertEqual(len([c for c in self.calls if c.endswith("stages.json")]), 2)
+
+    def test_thumb_and_level_pass_through_and_cache(self):
+        a, b, c = self.ids
+        self.assertEqual(self.get("/api/discord/stages")[0], 200)
+        s, data, h = self.get(f"/api/discord/stages/{b}/thumb")
+        self.assertEqual((s, data, h["Content-Type"].split(";")[0]), (200, b"\x89PNG-fake", "image/png"))
+        self.get(f"/api/discord/stages/{b}/thumb")
+        self.assertEqual(len([x for x in self.calls if x.endswith("b.png")]), 1)
+        s, data, h = self.get(f"/api/discord/stages/{b}/level")
+        self.assertEqual((s, data[:8]), (200, b"Neoarc's"))
+        self.assertIn("attachment", h["Content-Disposition"])
+        self.assertEqual(self.get(f"/api/discord/stages/{c}/thumb")[0], 404)  # no picture
+        self.assertEqual(self.get(f"/api/discord/stages/{a}/level")[0], 404)  # no file
+        self.assertEqual(self.get("/api/discord/stages/7/level")[0], 404)     # off-CDN link was never accepted
+        self.assertEqual(self.get("/api/discord/stages/x/level")[0], 404)
+
+    def test_expired_link_retries_with_fresh_list(self):
+        b = self.ids[1]
+        self.get("/api/discord/stages")
+        old = self.stages[1]["main_map_file_url"]
+        self.expired.add(old)
+        self.stages[1]["main_map_file_url"] = old + "?ex=new"
+        s, data, _ = self.get(f"/api/discord/stages/{b}/level")
+        self.assertEqual((s, data[:8]), (200, b"Neoarc's"))
+
+    def test_upstream_down_keeps_old_list_and_filters_names(self):
+        self.stages[0]["author_name"] = "my badword"
+        self.get("/api/discord/stages")
+        self.assertEqual(json.loads(self.get("/api/discord/stages")[1])["levels"][0]["creator"], "")
+        self.fetch = None
+        self.srv.shutdown()
+        self.srv.server_close()
+        def down(url, timeout):
+            raise OSError("down")
+        px = self.dmod.DiscordProxy(fetch=down)
+        self.assertEqual(px.list(), {"levels": [], "total": 0, "available": False})

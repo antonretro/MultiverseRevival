@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import os
 
-from . import avatar as avatarmod, content, db as dbm, levelcode, names, proof as proofmod, thumb as thumbmod, version as versionmod
+from . import avatar as avatarmod, content, discord as discordmod, db as dbm, levelcode, names, proof as proofmod, thumb as thumbmod, version as versionmod
 from .db import Store
 
 MAX_BODY = 3 << 20  # raw HTTP body; a code is at most levelcode.MAX_CODE_CHARS
@@ -41,11 +41,12 @@ class Settings:
 
 
 def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust_proxy=False, settings=None, text_filter=None,
-                version_file=None):
+                version_file=None, discord=None):
     store = store or Store()
     cfg = settings or Settings()
     flt = text_filter or content.Filter()
     ver = versionmod.VersionFile(version_file) if version_file else None
+    dsc = discord or discordmod.DiscordProxy(text_filter=flt)
 
     class H(BaseHTTPRequestHandler):
         server_version = "MVRServer/2"
@@ -124,6 +125,25 @@ def make_server(host="127.0.0.1", port=8080, store=None, allow_origin="*", trust
             if u.path.startswith("/static/"):
                 name = u.path[len("/static/"):]
                 return self._file(name, STATIC[name]) if name in STATIC else self._err(404, "not found")
+            if path == "/discord/stages":  # neoarc's Discord levels, read-only and cached (see discord.py)
+                try:
+                    limit = max(1, min(100, int(q.get("limit", ["24"])[0])))
+                    offset = max(0, int(q.get("offset", ["0"])[0]))
+                except ValueError:
+                    return self._err(400, "bad number")
+                return self._send(200, dsc.list(q.get("q", [""])[0][:100], q.get("sort", ["new"])[0], limit, offset),
+                                  headers={"Cache-Control": "public, max-age=60"})
+            m = re.fullmatch(r"/discord/stages/(\d{1,24})/(thumb|level)", path)
+            if m:
+                if not store.hit("discord", ip, 60, 240):
+                    return self._err(429, "Too many requests. Wait a minute.")
+                got = dsc.blob(m.group(1), m.group(2))
+                if not got:
+                    return self._err(404, "Level not available.")
+                hd = {"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"}
+                if m.group(2) == "level":
+                    hd["Content-Disposition"] = 'attachment; filename="discord-level-%s.sfmb_map"' % m.group(1)
+                return self._send(200, got[1], got[0], hd)
             if path == "/styles":
                 return self._send(200, {"styles": store.styles()})
             if path == "/levels":
