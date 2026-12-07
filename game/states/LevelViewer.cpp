@@ -3082,6 +3082,8 @@ void LevelViewer::updateEnemies() {
                 e.knockAway(px); player_.bounce(input_.jump); score_ += 100; playSE("Pressed");
             }
             else if (e.harmful()) { hurtPlayer(); if (dyingTicks_ > 0) return; }  // Spiny, Piranha: can't be stomped
+        } else if (e.galoomba() && e.state() == Enemy::State::Shell) {
+            // A stunned Galoomba just lies there when Mario walks into it (kick / carry not checked in the original, so not guessed)
         } else if (e.state() == Enemy::State::Shell) {
             e.kick(px);
             playSE("Kicked");  // shell kick (EnemyObjectBase::vfunction54, confirmed name; inferred split from stomp)

@@ -185,7 +185,8 @@ bool Enemy::stomp(float marioX) {
     if (!stompable()) return false;
     switch (state_) {
         case State::Walk:
-            if (kind_ == Kind::Goomba) { state_ = State::Squashed; timer_ = kSquashTicks; vx_ = 0; }
+            if (galoomba()) { state_ = State::Shell; vx_ = 0; shellAge_ = 0; }
+            else if (kind_ == Kind::Goomba) { state_ = State::Squashed; timer_ = kSquashTicks; vx_ = 0; }
             else if (hasShell()) { state_ = State::Shell; vx_ = 0; }
             else knockAway(marioX);  // Bullet Bill drops away
             return true;
@@ -194,6 +195,7 @@ bool Enemy::stomp(float marioX) {
             vx_ = 0;
             return true;
         case State::Shell:
+            if (galoomba()) return true;  // landing on a stunned Galoomba again: Mario bounces, it stays stunned (not checked in the original)
             kick(marioX);
             return true;
         default:
@@ -253,6 +255,10 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
     shellAge_ = state_ == State::Shell ? shellAge_ + 1 : 0;
     if (vx_ != 0) faceLeft_ = vx_ < 0;
     if (kickGrace_ > 0) --kickGrace_;
+    if (galoomba() && state_ == State::Shell && shellAge_ >= kGaloombaStunTicks) {  // the stun is over: up and walking again
+        state_ = State::Walk;
+        vx_ = faceLeft_ ? -kWalkSpeed : kWalkSpeed;
+    }
 
     if (state_ == State::Squashed) {
         if (--timer_ <= 0) state_ = State::Gone;
@@ -305,7 +311,9 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
 }
 
 bool Enemy::groundAhead(const CollisionFn& c) const {
-    const float aheadX = x_ + (vx_ > 0 ? halfWidth() + 1 : -halfWidth() - 1);
+    // Probe 4 px ahead of the centre: played side by side in Demo 2.1 (b55-enemies, 2026-12-07) a red Koopa walking right to a
+    // pit edge turned with its sprite's right edge 276 (centre ~268.5, edge at 272), ours turned at 271 with the old 8 px probe [T].
+    const float aheadX = x_ + (vx_ > 0 ? 4.0f : -4.0f);
     const int tx = static_cast<int>(std::floor(aheadX / T));
     const int ty = static_cast<int>(std::floor((y_ + 1) / T));
     return c(tx, ty) != TileCollision::None;
