@@ -522,7 +522,7 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
     const float stripH = std::round(rc.h * 0.26f);
     const kit::Argb col = tileColour(item);
     const FRect strip{art.x, art.b() - stripH, art.w, stripH};
-    kit::cardNameStrip(r, strip, lit, col);
+    // (the strip is drawn last, below, with its label)
     const bool pix = kit::canvas().pixel;
     // The name fits its tile: smaller tiles shrink the text instead of running into the next one. The pixel font (3DS touch
     // screen, 320 px) cannot get smaller, so a name that does not fit is left off: the tile is its picture, and the caption
@@ -540,8 +540,11 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
             size *= room / w;
         }
     }
-    // The card title in the game's own letters (Demo 2.1's Font, the one PAUSE uses), thin outline, soft shadow.
-    kit::headline(r, label, rc.cx(), strip.y + (stripH - 1) / 2, std::min(stripH * 0.7f, size * 1.5f), room, kit::HeadlineColours::Classic);
+    // The card title in the header font (Mario V3), thin outline, soft shadow; the strip + title slide out of the highlighted card.
+    kit::cardNameStrip(r, art, strip, lit, col, anim::id("title.strip", static_cast<uint32_t>(item)), [&](float dy, float alpha) {
+        kit::Opacity op(alpha);
+        kit::headline(r, label, rc.cx(), strip.y + dy + (stripH - 1) / 2, std::min(stripH * 0.7f, size * 1.5f), room, kit::HeadlineColours::Classic);
+    });
 }
 
 // The profile chip: pill, circle avatar (its icon colour behind, the painted face in front), name, flag, a dim second line.

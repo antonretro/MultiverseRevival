@@ -757,13 +757,15 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
     if (g.fonts.customDisplay && g.fonts.display && g.fonts.headerFontStyle != 3) {  // also at 400x240: headers are big enough for the Mario font
         std::string up(s);
         for (char& ch : up) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-        float size = height * 0.95f;
+        // The font's line box is taller than its capitals and its glyphs sit high in it, so a header sized to its stripe overflowed
+        // the top edge at small sizes: 0.82 of the height and a nudge down keep letters and outline inside the stripe.
+        float size = height * 0.82f;
         if (maxW > 0) {
             const float w = textW(up, size, Weight::Display);
             if (w > maxW && w > 0) size *= maxW / w;
         }
         const Argb c = colours == HeadlineColours::Gold ? argb(0xF8D838) : argb(0xFFFFFF);
-        displayText(r, up, cx, cy - height * 0.65f, height * 1.3f, size, Align::Center, c);
+        displayText(r, up, cx, cy - height * 0.65f + height * 0.14f, height * 1.3f, size, Align::Center, c);
         return textW(up, size, Weight::Display);
     }
     std::string up(s);
@@ -864,9 +866,29 @@ void card(SDL_Renderer* r, FRect rc, float lit, Argb area) {
     roundFrame(r, rc, rCard, 0.5f + 0.4f * lit, mix(withAlpha(l.rim, 0.9f), area, lit));
 }
 
-void cardNameStrip(SDL_Renderer* r, FRect strip, float lit, Argb area) {
-    fill(r, strip, mix(area, argb(0x000000), 0.10f * (1 - lit)));
-    fill(r, {strip.x, strip.b() - 1, strip.w, 1}, mix(area, argb(0x000000), 0.35f));
+void cardNameStrip(SDL_Renderer* r, FRect card, FRect strip, float lit, Argb area, uint32_t id,
+                   const std::function<void(float dy, float alpha)>& label) {
+    const float gone = anim::fade(id, lit > 0.9f ? 1.0f : 0.0f, 0.15f);  // 0 = in place, 1 = slid out
+    const float e = anim::kDecel.at(gone);
+    const bool still = anim::reduceMotion();
+    const float dy = still ? 0.0f : strip.h * 1.1f * e;
+    const float alpha = still ? 1.0f - gone : 1.0f;
+    if (alpha < 0.01f || (!still && e > 0.999f)) return;
+    SDL_Rect old{};
+    const bool had = SDL_RenderIsClipEnabled(r) == SDL_TRUE;
+    if (had) SDL_RenderGetClipRect(r, &old);
+    const SDL_Rect clip{static_cast<int>(std::floor(card.x)), static_cast<int>(std::floor(card.y)), static_cast<int>(std::ceil(card.w)),
+                        static_cast<int>(std::ceil(card.h))};  // SDL scales the clip by the render scale
+    SDL_RenderSetClipRect(r, &clip);
+    {
+        Opacity op(alpha * opacity());
+        const FRect m = strip.moved(0, dy);
+        fill(r, m, mix(area, argb(0x000000), 0.10f * (1 - lit)));
+        fill(r, {m.x, m.b() - 1, m.w, 1}, mix(area, argb(0x000000), 0.35f));
+        if (label) label(dy, alpha);
+    }
+    if (had) SDL_RenderSetClipRect(r, &old);
+    else SDL_RenderSetClipRect(r, nullptr);
 }
 
 void captionBand(SDL_Renderer* r, FRect rc) {
