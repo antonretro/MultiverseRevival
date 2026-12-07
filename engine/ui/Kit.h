@@ -210,6 +210,21 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
 void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Align a = Align::Left,
                  Argb c = 0xFFFFFFFF);
 
+// ---------------------------------------------------------------- cards (menu design pass: ONE card look for every tile)
+// A card tile's body: soft shadow, a light gradient face, a hairline rim; `lit` (0..1, how selected it is) lifts the shadow
+// and draws a soft glow plus a rim in `area` (the mode's area colour). The picture / name strip go on top of rc.inset(2).
+void card(SDL_Renderer* r, FRect rc, float lit, Argb area);
+// The strip along a card's bottom edge for its name: solid in `area`, a darker lip under it.
+// On the highlighted card (lit near 1) the strip slides down out of the card in 0.15 s (ease-out) and back when it loses focus, so
+// the whole picture shows (the caption under the row already names it); Reduce Motion fades instead. It is clipped to `card`
+// (the card's art rect). `label(dy, alpha)` draws the name text with the same offset / alpha; `id` keys the animation.
+void cardNameStrip(SDL_Renderer* r, FRect card, FRect strip, float lit, Argb area, uint32_t id,
+                   const std::function<void(float dy, float alpha)>& label);
+// A soft dark pill/band behind a caption so it reads over a busy picture. Drawn under the text.
+void captionBand(SDL_Renderer* r, FRect rc);
+// Pill page dots centred on cx: `count` dots, `active` wider and in `area`; `widths` (optional, count floats) are the eased widths.
+void pageDots(SDL_Renderer* r, float cx, float y, int count, int active, Argb area, const float* widths = nullptr);
+
 // Group opacity: every kit draw (shapes and text) is multiplied by it, for fading whole rows / panels in and out.
 float opacity();
 void setOpacity(float a);

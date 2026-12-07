@@ -34,7 +34,30 @@ bool isMusicFile(const fs::path& p) {
 }
 }  // namespace
 
-void MusicScreen::scan(const std::vector<std::string>& dataDirs) {
+void MusicScreen::scan(const std::vector<std::string>& dataDirs, bool force) {
+    const Uint64 t0 = SDL_GetPerformanceCounter();
+    std::string key;
+    for (const std::string& d : dataDirs) key += d + "|";
+    for (const auto& pack : StyleCatalog::packs()) key += pack.folder + "|";
+    if (!force && !groups_.empty() && key == scanKey_) {  // the cached list: nothing to read
+        SDL_Log("music: list cached (%d groups)", static_cast<int>(groups_.size()));
+        return;
+    }
+    if (job_.valid()) {  // the title already started listing on a worker: take its list
+        std::unique_ptr<MusicScreen> done = job_.get();
+        if (!force && done && done->scanKey_ == key && !done->groups_.empty()) {
+            groups_ = std::move(done->groups_);
+            scanKey_ = key;
+            group_ = track_ = 0;
+            column_ = kGroups;
+            playG_ = playT_ = -1;
+            scroll_[0] = scroll_[1] = 0;
+            SDL_Log("music: list from the background scan (%d tracks), waited %.1f ms", trackCount(),
+                    1000.0 * static_cast<double>(SDL_GetPerformanceCounter() - t0) / static_cast<double>(SDL_GetPerformanceFrequency()));
+            return;
+        }
+    }
+    scanKey_ = key;
     groups_.clear();
     std::map<std::string, Group> styles;  // sorted by style name
     Group general;
@@ -76,6 +99,21 @@ void MusicScreen::scan(const std::vector<std::string>& dataDirs) {
     column_ = kGroups;
     playG_ = playT_ = -1;
     scroll_[0] = scroll_[1] = 0;
+    SDL_Log("music: list scanned, %d tracks in %.1f ms", trackCount(),
+            1000.0 * static_cast<double>(SDL_GetPerformanceCounter() - t0) / static_cast<double>(SDL_GetPerformanceFrequency()));
+}
+
+void MusicScreen::prewarm(const std::vector<std::string>& dataDirs) {
+#if defined(__3DS__) || defined(__WII__) || defined(__WIIU__)
+    (void)dataDirs;  // the consoles list on demand (no worker threads here)
+#else
+    if (job_.valid() || !groups_.empty()) return;
+    job_ = std::async(std::launch::async, [dataDirs] {
+        auto m = std::make_unique<MusicScreen>();
+        m->scan(dataDirs);
+        return m;
+    });
+#endif
 }
 
 std::string MusicScreen::titleTrackPath() const {

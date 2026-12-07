@@ -1,5 +1,7 @@
 #pragma once
 #include <SDL_keycode.h>
+#include <future>
+#include <memory>
 #include <string>
 #include <vector>
 #include "engine/ui/Anim.h"
@@ -41,7 +43,12 @@ public:
     static constexpr float kRowH = 14;  // one list row, in u
 
     // Lists the BGM of every data folder (pack and disk through the Vfs). Same-named tracks keep the first folder's file.
-    void scan(const std::vector<std::string>& dataDirs);
+    // Lists every BGM track by name only (no file is opened or decoded). The list is cached between visits: the same data folders
+    // and style packs reuse it, so reopening the jukebox is instant. `force` rescans.
+    void scan(const std::vector<std::string>& dataDirs, bool force = false);
+    // Starts listing the tracks on a worker thread (the title calls it once it is up), so opening the jukebox finds the list ready.
+    // scan() picks the finished list up (or waits for the rest of it). Harmless to call again.
+    void prewarm(const std::vector<std::string>& dataDirs);
     const std::vector<Group>& groups() const { return groups_; }
     int trackCount() const;
 
@@ -83,6 +90,8 @@ private:
     void activateRow(int col, int index);
     std::string timeText(int ms) const;
     std::vector<Group> groups_;
+    std::future<std::unique_ptr<MusicScreen>> job_;  // the prewarm
+    std::string scanKey_;  // the data folders + style packs the cached list was made for
     bool active_ = false, paused_ = false;
     int group_ = 0, track_ = 0, column_ = kGroups;
     int playG_ = -1, playT_ = -1;
