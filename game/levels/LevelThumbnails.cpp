@@ -70,7 +70,7 @@ void LevelThumbnails::insert(const std::string& k, SDL_Texture* t) {
     }
 }
 
-SDL_Texture* LevelThumbnails::get(const LevelInfo& lv) {
+SDL_Texture* LevelThumbnails::get(const LevelInfo& lv, int maxLoads) {
     const std::string k = key(lv);
     if (SDL_Texture* t = touch(k)) return t;
     if (failed_.count(k)) return nullptr;
@@ -78,7 +78,7 @@ SDL_Texture* LevelThumbnails::get(const LevelInfo& lv) {
     const fs::path png = fs::path(dir_) / (k + ".png");
     std::error_code ec;
     if (fs::exists(png, ec)) {
-        if (loadsThisFrame_ >= kLoadsPerFrame) return nullptr;  // next frame
+        if (loadsThisFrame_ >= std::min(maxLoads, kLoadsPerFrame)) return nullptr;  // next frame
         ++loadsThisFrame_;
         if (SDL_Texture* t = IMG_LoadTexture(r_, png.string().c_str())) {
             SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);  // drawn a little smaller than its size on most cards: smooth

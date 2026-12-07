@@ -72,6 +72,8 @@ public:
     // it. Without it the hub draws on a plain dim.
     void loadArt(SDL_Renderer* r, const std::vector<std::string>& spriteDirs);
     void setThumbnails(LevelThumbnails* t) { thumbs_ = t; }
+    // The Discord list's own preview renders (MyLevels/.neoarc/generated): for levels with no picture.
+    void setNeoarcThumbnails(LevelThumbnails* t) { neoThumbs_ = t; }
 
     // Opens on the last tab; rescans MyLevels. Game levels are scanned once (first open).
     void open();
@@ -261,7 +263,11 @@ private:
     void showMyNeoarcLevels();      // neoarc's server: search for levels by the profile name
     void importMine(const StageMeta& s);  // "These are mine" (NeoarcImport.h), downloading first when needed
     bool drawPicture(SDL_Renderer* r, const StageMeta& s, kit::FRect rc, float round);  // a server picture; false = none yet
+    // A rendered preview of the level itself (service->previewLevelFile + neoThumbs_) when the server has no picture.
+    bool drawGenerated(SDL_Renderer* r, const StageMeta& s, kit::FRect rc, float round);
     LevelThumbnails* thumbs_ = nullptr;
+    LevelThumbnails* neoThumbs_ = nullptr;
+    std::unordered_map<std::string, LevelInfo> neoPreview_;  // stage id -> its cached level file as a LevelInfo
     LevelMetaCache meta_;
 
     std::vector<LevelInfo> mine_, game_;

@@ -2190,6 +2190,37 @@ bool LevelsHub::drawPicture(SDL_Renderer* r, const StageMeta& s, FRect rc, float
     return true;
 }
 
+// A level with no server picture: the level file is fetched by the service (one at a time, only for cards drawn here, never
+// while the list flies past) and rendered by LevelThumbnails like a local level's picture, cached in MyLevels/.neoarc/generated.
+// False while it is not ready (the caller draws its placeholder); a real picture always wins (drawPicture comes first).
+bool LevelsHub::drawGenerated(SDL_Renderer* r, const StageMeta& s, FRect rc, float round) {
+    const std::shared_ptr<IStageService> svc = listService();
+    if (!svc || !neoThumbs_) return false;
+    const std::string file = svc->previewLevelFile(s, !scrollingFast());
+    if (file.empty()) return false;
+    auto it = neoPreview_.find(s.id);
+    if (it == neoPreview_.end()) it = neoPreview_.emplace(s.id, levelInfoFor(file, LevelSource::Game, "")).first;
+    if (pictureLoadFrame_ != frame_) { pictureLoadFrame_ = frame_; pictureLoads_ = 0; }
+    const int before = neoThumbs_->loadsThisFrame();
+    SDL_Texture* t = neoThumbs_->get(it->second, std::max(0, before + pictureBudget() - pictureLoads_));
+    pictureLoads_ += neoThumbs_->loadsThisFrame() - before;  // a PNG read counts in the same per-frame budget as pictures
+    if (!t) return false;
+    int tw = 0, th = 0;
+    SDL_QueryTexture(t, nullptr, nullptr, &tw, &th);
+    if (tw <= 0 || th <= 0) return false;
+    const FRect in = rc.inset(0.5f);
+    const float want = in.w / in.h, have = static_cast<float>(tw) / static_cast<float>(th);
+    SDL_Rect src{0, 0, tw, th};
+    if (have > want) { src.w = static_cast<int>(static_cast<float>(th) * want); src.x = (tw - src.w) / 2; }
+    else { src.h = static_cast<int>(static_cast<float>(tw) / want); src.y = (th - src.h) / 2; }
+    kit::roundFill(r, rc, round, kit::argb(0x05060A));
+    SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+    const SDL_FRect dst{in.x, in.y, in.w, in.h};
+    SDL_RenderCopyF(r, t, &src, &dst);
+    kit::roundFrame(r, rc, round, 0.5f, kit::argb(0x000000, 160));
+    return true;
+}
+
 namespace {
 // "2026-11-30" for a unix time (the post date of a level on neoarc's server), "-" when unknown.
 std::string dateText(int64_t t) {
@@ -2223,7 +2254,7 @@ void LevelsHub::drawTile(SDL_Renderer* r, int row, FRect base, bool focused, boo
     const float textH = pixel_ ? 18.0f : 20.0f;
     const FRect pic{rc.x + 2.5f, rc.y + 2.5f, rc.w - 5, rc.h - textH - 2.5f};
     const bool neo = onNeoarc();
-    if (!(neo && drawPicture(r, s, pic, 2.0f))) {
+    if (!(neo && (drawPicture(r, s, pic, 2.0f) || drawGenerated(r, s, pic, 2.0f)))) {
         if (neo) {
             kit::roundFill(r, pic, 2.0f, kit::withAlpha(L.panelAlt, 0.7f));
             kit::icon(r, Icon::Picture, pic.cx(), pic.cy(), pic.h * 0.4f, L.textDim);
@@ -2274,7 +2305,7 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
         const size_t si = shown_[static_cast<size_t>(i)];
         const StageMeta& s = online_[si];
         const bool neo = onNeoarc();
-        if (!(neo && drawPicture(r, s, thumb, 2.0f))) {
+        if (!(neo && (drawPicture(r, s, thumb, 2.0f) || drawGenerated(r, s, thumb, 2.0f)))) {
             if (neo) {  // no picture (yet, or pictures off): a calm placeholder, not the loading shimmer
                 kit::roundFill(r, thumb, 2.0f, kit::withAlpha(L.panelAlt, 0.7f));
                 kit::icon(r, Icon::Picture, thumb.cx(), thumb.cy(), thumb.h * 0.45f, L.textDim);
@@ -2525,7 +2556,7 @@ void LevelsHub::drawDetailPanel(SDL_Renderer* r) {
         drawThumb(r, lv, pic, 3.0f);
     } else {
         const size_t si = shown_[static_cast<size_t>(indexOfRow(focus_))];
-        if (!(onNeoarc() && drawPicture(r, *st, pic, 3.0f))) {
+        if (!(onNeoarc() && (drawPicture(r, *st, pic, 3.0f) || drawGenerated(r, *st, pic, 3.0f)))) {
             if (onNeoarc()) {
                 kit::roundFill(r, pic, 3, kit::withAlpha(L.panelAlt, 0.6f));
                 kit::icon(r, Icon::Picture, pic.cx(), pic.cy(), pic.h * 0.4f, L.textDim);
@@ -2748,6 +2779,7 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
 
 void LevelsHub::draw(SDL_Renderer* r, const UiSkin& skin) {
     if (thumbs_) thumbs_->beginFrame();
+    if (neoThumbs_) neoThumbs_->beginFrame();
     kit::loadFonts(r);
     kit::setPixelFont(&skin);
     const kit::Canvas cv = kit::begin(r);
