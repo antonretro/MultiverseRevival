@@ -118,19 +118,26 @@ def card_slope():
     """The slope is cut from the engine's own render of the SMB1 style (tests/slope_art_test --sheet on a folder holding
     GameThemes/SMB1/Sprite/TileOverworld.png): the 45 degree "\\" at x 264..296, with its real ground below, at the cards' half size."""
     t = base()
-    sc = Image.open(os.path.join(SLOPES, 'slopes_1.png')).convert('RGBA')
-    cut = sc.crop((264, 72, 290, 91))             # 26 x 19 at 1x: the downhill 45 degree edge and the real brick ground under it
-    for y in range(cut.height):                   # the render's sky becomes transparent
-        for x in range(cut.width):
-            if cut.getpixel((x, y))[:3] == (92, 148, 252):
-                cut.putpixel((x, y), (0, 0, 0, 0))
     c = t.copy()
-    for y in range(32, 36):                       # the brick floor goes: this card is one long hill
-        for x in range(3, 31):
-            c.putpixel((x, y), SKY)
-    paste(c, cut, 4, 17)                          # the edge runs from the top-left down to the bottom-right of the sky area
-    paste(c, mario('Crouch'), 11, 12)             # sitting on the diagonal, around the middle
-    lines(c, [(3, 13, 6), (3, 15, 4)])            # two speed lines on the uphill side
+    floor = [[t.getpixel((x, y)) for x in range(3, 31)] for y in range(32, 36)]  # the card's own brick strip (4 rows)
+    # The engine builds the SMB1 slope from the ground tile: a 45 degree edge with the brick pattern under it. Here the
+    # same thing at the card's size: the surface runs 1 px down per px right, from (3, 18) on the left to the floor.
+    top = 18
+    surf = lambda x: top + (x - 3)
+    edge = floor[0][0]
+    for row in floor:                             # the strip's lightest colour is the slope's top edge
+        for p in row:
+            if sum(p[:3]) > sum(edge[:3]): edge = p
+    for x in range(3, 31):
+        for y in range(max(12, surf(x)), 36):
+            p = edge if y == surf(x) else floor[(y - surf(x)) % 4][(x - 3 + (y - surf(x)) // 4 * 4) % 28]
+            c.putpixel((x, y), p)
+    mx = 6                                        # Mario's crouch frame, his feet ON the diagonal under his middle
+    m = mario('Crouch')
+    bb = m.getbbox() or (0, 0, m.width, m.height)
+    foot = surf(mx + (bb[0] + bb[2]) // 2)
+    paste(c, m, mx, foot - bb[3] + 1)
+    lines(c, [(3, 13, 4), (5, 15, 3)])            # two speed lines on the uphill side
     out = t.copy()
     out.paste(c.crop((3, 12, 31, 36)), (3, 12))
     return out
