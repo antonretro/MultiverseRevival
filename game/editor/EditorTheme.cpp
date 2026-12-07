@@ -251,6 +251,9 @@ void themeLog(const char* fmt, ...) {  // SDL_Log and theme_timing.log next to t
     SDL_vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
     SDL_Log("%s", buf);
+    // The file only when asked for (MVR_THEME_TIMING=1), so players' folders don't collect an ever-growing log.
+    static const bool toFile = SDL_getenv("MVR_THEME_TIMING") != nullptr;
+    if (!toFile) return;
     if (std::FILE* f = std::fopen((vfs::userDir() + "theme_timing.log").c_str(), "a")) { std::fprintf(f, "%s\n", buf); std::fclose(f); }
 }
 }  // namespace

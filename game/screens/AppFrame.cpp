@@ -225,6 +225,9 @@ void AppContext::render(double alpha) {
                 ghostT0 = -1;
             } else {
                 mvr::kit::Opacity op(1.0f - mvr::anim::kOut.at(p));
+#ifdef __3DS__
+                if (!display.menuOnBottom())  // as above: a bottom-screen menu never fades over the top screen
+#endif
                 screens.get(ghost)->drawUi(r, uw, uh);
             }
         }

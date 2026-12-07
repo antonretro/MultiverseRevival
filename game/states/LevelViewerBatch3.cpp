@@ -131,7 +131,8 @@ void LevelViewer::flushLevelMessage() {
     if (classicDialogue_) {  // Options > Menu look: Classic: the Beta 4 pixel box in the world pass, typed out, one page
         dlg_.on = false;
         dlgPages_ = 1;
-        dlgPageChars_ = static_cast<int>(m.text.size());
+        const std::string text = stripDialogueTags(m.text);  // the pixel box has no effects: {shake}..{/} tags never show as text
+        dlgPageChars_ = static_cast<int>(text.size());
         MessageBoxParams p;
         p.screenW = screenLayout().worldW;
         p.screenH = screenLayout().worldH;
@@ -140,10 +141,10 @@ void LevelViewer::flushLevelMessage() {
         p.sourceY = m.sy;
         p.openFrames = static_cast<int>(tick_ - msgOpenTick_);
         p.reduceMotion = reduceMotion_;
-        size_t cut = std::min(m.text.size(), static_cast<size_t>(dlgReveal_));
-        while (cut > 0 && cut < m.text.size() && (static_cast<unsigned char>(m.text[cut]) & 0xC0) == 0x80) --cut;  // whole characters (the coin)
-        const std::string shown = m.blocking ? m.text.substr(0, cut) : m.text;
-        p.prompt = m.prompt && (!m.blocking || static_cast<size_t>(dlgReveal_) >= m.text.size());
+        size_t cut = std::min(text.size(), static_cast<size_t>(dlgReveal_));
+        while (cut > 0 && cut < text.size() && (static_cast<unsigned char>(text[cut]) & 0xC0) == 0x80) --cut;  // whole characters (the coin)
+        const std::string shown = m.blocking ? text.substr(0, cut) : text;
+        p.prompt = m.prompt && (!m.blocking || static_cast<size_t>(dlgReveal_) >= text.size());
         p.tick = static_cast<int>(tick_);
         if (!m.wordWrap) p.maxTextWidth = 1 << 16;  // WordWrap off: only the text's own new lines break it
         const BitmapFont& font = !m.proportional && speechFontMono_.loaded() ? speechFontMono_ : speechFont_;
