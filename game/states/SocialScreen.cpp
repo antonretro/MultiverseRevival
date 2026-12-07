@@ -188,7 +188,11 @@ void SocialScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     kit::panel(r, head);
     kit::icon(r, icon, head.x + 14, head.cy(), 14, L.accent, true);
     kit::textMid(r, title(kind_), head.x + 28, head.y, head.h, 9.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
-    kit::chip(r, head.r() - 64, head.cy() - 5, "Online: not yet", L.warn);
+    {  // the chip sits right-aligned by its measured width (the pixel font at 400x240 is wider than the old fixed 64 u)
+        const float cw = 8.0f / 3 + 8 + kit::textW("Online: not yet", 13.0f / 3, kit::Weight::Bold) + 4;
+        const float tEnd = head.x + 28 + kit::textW(title(kind_), 9.0f, kit::Weight::Heavy) + 8;
+        if (head.r() - 8 - cw > tEnd) kit::chip(r, head.r() - 8 - cw, head.cy() - 5, "Online: not yet", L.warn);
+    }
 
     // the card
     const float footH = 26;

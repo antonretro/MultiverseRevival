@@ -374,9 +374,13 @@ void MusicScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     kit::panel(r, head);
     kit::icon(r, Icon::Music, head.x + 14, head.cy(), 14, L.accent, true);
     kit::textMid(r, "Music", head.x + 28, head.y, head.h, 9.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
-    const float buttonW = std::min(55.0f, std::max(30.0f, (head.w - 96.0f) / 3.0f));
+    // right-aligned pills sized by their labels (the pixel font at 400x240 is wider than a fixed 30-55 u pill)
+    float titleX = head.r() - 5;
     auto titleButton = [&](kit::FRect& rc, int slot, const char* label) {
-        rc = {head.r() - 5 - slot * (buttonW + 3), head.cy() - 8, buttonW, 16};
+        const float w = std::max(30.0f, kit::textW(label, kSmall, kit::Weight::Bold) + 12.0f);
+        titleX -= w;
+        rc = {titleX, head.cy() - 8, w, 16};
+        titleX -= 3;
         kit::button(r, anim::id("music.title", slot), rc, label, false,
                     {rc.contains(px_, py_), false, false, false}, Icon::None, kSmall);
     };

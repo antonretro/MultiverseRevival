@@ -230,14 +230,17 @@ void MailScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     hit_.back = kit::backRect();  // the shared Back, top-left (design pass)
     kit::backButton(r, {hit_.back.contains(px_, py_), false, false, false});
     float x = kM + 52;
-    hit_.markAll = {x, foot.y + 4, 66, footH - 8};
+    // button widths follow the label (the pixel font at 400x240 is wider than the old fixed 66 / 44 / 58 u)
+    auto widthOf = [](const char* label) { return kit::textW(label, 14.0f / 3, kit::Weight::Bold) + 14.0f / 3 * 1.15f + 2.67f + 12.0f; };
+    const float wAll = std::max(66.0f, widthOf("Mark all read")), wDel = std::max(44.0f, widthOf("Delete")), wRes = std::max(58.0f, widthOf("Restore all"));
+    hit_.markAll = {x, foot.y + 4, wAll, footH - 8};
     kit::button(r, anim::id("mail.all"), hit_.markAll, "Mark all read", false, {hit_.markAll.contains(px_, py_), false, false, un == 0}, Icon::Check);
-    x += 70;
-    hit_.del = {x, foot.y + 4, 44, footH - 8};
+    x += wAll + 4;
+    hit_.del = {x, foot.y + 4, wDel, footH - 8};
     kit::button(r, anim::id("mail.del"), hit_.del, "Delete", false, {hit_.del.contains(px_, py_), false, false, count() == 0}, Icon::Trash);
-    x += 48;
+    x += wDel + 4;
     if (!mail::state().deleted.empty()) {
-        hit_.restore = {x, foot.y + 4, 58, footH - 8};
+        hit_.restore = {x, foot.y + 4, wRes, footH - 8};
         kit::button(r, anim::id("mail.restore"), hit_.restore, "Restore all", false, {hit_.restore.contains(px_, py_), false, false, false}, Icon::Undo);
     }
     kit::end(r);
