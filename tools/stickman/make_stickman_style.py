@@ -13,9 +13,11 @@ sys.path.insert(0, str(HERE))
 import make_stickman_player as pl            # noqa: E402
 from stick_draw import *                      # noqa: E402,F401,F403
 import stick_art as art                       # noqa: E402
+import stick_font as sf                       # noqa: E402
 
 ROOT = HERE.parent.parent
 OUT = ROOT / "data" / "ours" / "Resources" / "GameThemes" / "Stickman" / "Sprite"
+SHARED = ROOT / "data" / "ours" / "Resources" / "Sprite"   # fallback sheets when no other data folder has them
 
 
 def save(im, name):
@@ -54,9 +56,63 @@ def players():
             sprite_json(f"{who}{form}.sprite", rects, [(8, h)] * len(cells), ANIMS)
 
 
+def shared():
+    """Font + HUD in data/ours/Resources/Sprite: the game's shared sheets, used when Ours is the only data folder."""
+    global OUT
+    keep, OUT = OUT, SHARED
+    im, frames = sf.font()
+    save(im, "Font.png")
+    sprite_json("FontPP.sprite", frames, [(0, 0)] * len(frames))
+    cells, anchors = sf.hud()
+    n = max(cells) + 1
+    ordered = [cells[i] for i in range(n)]
+    sh, rects = sheet_from_cells(ordered, 8, 96, 32)
+    save(sh, "Hud.png")
+    sprite_json("Hud.sprite", rects, [anchors[i] for i in range(n)])
+    OUT = keep
+
+
+def theme_settings():
+    def theme(name, bg, env=0, layers="", bgm=""):
+        return {"BGM": bgm, "Background": "", "BgColor": bg, "DisplayName": "", "EffectSprite": "", "EnemySprite": "",
+                "Environment": env, "HelmetSprite": "", "HudSprite": "", "ItemSprite": "", "Layers": layers,
+                "MapObjectSprite": "", "NPCSprite": "", "Name": name, "TileSprite": "", "VehicleSprite": ""}
+    argb = lambda rgb: rgb - 0x1000000          # ColorSky etc. are signed 0xFFRRGGBB ints, like the original's
+    ts = {
+        "BaseTheme": "", "BoomBoomSpriteShouldFlip": False, "ClassicWaterAnimationStyle": True, "ColorPoisonDust": -2008835,
+        "ColorSky": argb(0xF6F4EC), "ColorUnderground": argb(0x2A2A34), "ColorWater": argb(0xCFE6F5),
+        "Contributors": "Anthony (AntonRetro)", "ControllableObjectBigHeight": 32, "ControllableObjectSmallHeight": 16,
+        "DefaultTheme": "Overworld",
+        "Description": "Original pen-and-paper stick figure style. No Nintendo art: it ships with every version.",
+        "EnemySpriteVersion": 1, "Expired": False, "FullName": "Stickman", "GradationLightInDarkStage": False,
+        "HUDTextWidth": 8, "LuigiDoesFlutterJump": False, "Manager": "Anthony", "MarioMinimumSpeedForRun": 3.5,
+        "MarioSpriteVersion": 3, "MarioUsesSameSpeedForRunAnimation": False, "ObjectShadow": False,
+        "OverridenThemeSetNames": "", "PhysicsMode": "", "SupportedCharacters": "Mario,Luigi,Toad", "SupportedPowerUps": "",
+        "Theme": "Stickman", "ThemeVersion": 2, "ToadJumpsSameHeightAsMario": False, "UnsupportedTypes": "3049",
+        "UseClimbBackForVine": False, "UseLiquidSprite": False, "UsePipeSprite": False, "VerifyCode": "Verified",
+        "WarningForPlayer": 0,
+        "GameThemeDefinitions": {
+            "BgColorDefinition": [{"Color": 0xF6F4EC, "Name": "Sky"}, {"Color": 0x2A2A34, "Name": "Underground"},
+                                  {"Color": 0xCFE6F5, "Name": "Water"}],
+            "BgLayerDefinition": [
+                {"AutoScrollH": -0.06, "AutoScrollV": 0.0, "FixedTo": 0, "Name": "Clouds", "ScrollRatio": 0.12},
+                {"AutoScrollH": 0.0, "AutoScrollV": 0.0, "FixedTo": 1, "Name": "Hills", "ScrollRatio": 0.3}],
+            "BgObjectDefinition": [], "BgObjectSetDefinition": [],
+            "ThemeDefinition": [theme("Overworld", "Sky", layers="Clouds,Hills"), theme("Underground", "Underground"),
+                                theme("Castle", "Underground"), theme("Underwater", "Water", env=1)],
+        },
+    }
+    d = OUT.parent
+    (d / "ThemeSettings.json").write_text(json.dumps(ts, indent=chr(9)), encoding="utf-8", newline=chr(10))
+
+
 def main():
+    theme_settings()
     players()
     art.build(save, sprite_json)
+    for name, im in art.backgrounds().items():
+        save(im, name)
+    shared()
 
 
 if __name__ == "__main__":

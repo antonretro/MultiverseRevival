@@ -7,6 +7,7 @@ namespace mvr {
 
 struct LaunchArgs {
     std::vector<std::string> dataDirs;
+    bool oursOnly = false;       // the only data folder is our own (Ours): no Nintendo graphics, the built-in Stickman style plays
     std::string snapshotDir;
     bool startInEditor = false;  // --editor: skip the title (testing)
     std::string editorStyle;     // --editor-style <SMW>: the opened level in that style (screenshot checks)

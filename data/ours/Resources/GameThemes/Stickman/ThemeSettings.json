@@ -52,11 +52,18 @@
 		],
 		"BgLayerDefinition": [
 			{
-				"AutoScrollH": 0.0,
+				"AutoScrollH": -0.06,
 				"AutoScrollV": 0.0,
 				"FixedTo": 0,
-				"Name": "Paper",
-				"ScrollRatio": 0.33
+				"Name": "Clouds",
+				"ScrollRatio": 0.12
+			},
+			{
+				"AutoScrollH": 0.0,
+				"AutoScrollV": 0.0,
+				"FixedTo": 1,
+				"Name": "Hills",
+				"ScrollRatio": 0.3
 			}
 		],
 		"BgObjectDefinition": [],
@@ -73,7 +80,7 @@
 				"HelmetSprite": "",
 				"HudSprite": "",
 				"ItemSprite": "",
-				"Layers": "Paper",
+				"Layers": "Clouds,Hills",
 				"MapObjectSprite": "",
 				"NPCSprite": "",
 				"Name": "Overworld",
@@ -127,7 +134,7 @@
 				"HelmetSprite": "",
 				"HudSprite": "",
 				"ItemSprite": "",
-				"Layers": "Paper",
+				"Layers": "",
 				"MapObjectSprite": "",
 				"NPCSprite": "",
 				"Name": "Underwater",

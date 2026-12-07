@@ -106,12 +106,13 @@ def t_pipe(p, part):
             for y in range(16): put(im, 15, y, CLEAR)
         if left:
             for y in range(16): im.putpixel((0, y), CLEAR)
-    elif part in ("mouth_t", "mouth_b"):
-        top = part == "mouth_t"
+    elif part in ("mouth_t", "mouth_b", "mouthr_t", "mouthr_b"):
+        top = part.endswith("_t")
+        right = part.startswith("mouthr")
         rect(im, 0, 0, 15, 15, None, GREEN)
-        for y in range(16): put(im, 0, y, ink)
+        for y in range(16): put(im, 15 if right else 0, y, ink)
         for x in range(16): put(im, x, 0 if top else 15, ink)
-        for y in range(16): put(im, 3, y, GREEN_D)
+        for y in range(16): put(im, 12 if right else 3, y, GREEN_D)
     else:
         top = part == "shaft_t"
         rect(im, 0, 0, 15, 15, None, GREEN)
@@ -138,11 +139,11 @@ def tiles(name):
     for i in range(172, 176): cell(i, t_note(p))
     # pipes: vertical head 14/15, body 30/31 (+46/47); horizontal mouth 11/27, shaft 12,13 / 28,29
     cell(14, t_pipe(p, "head_l")); cell(15, t_pipe(p, "head_r"))
-    for i in (30, 46): cell(i, t_pipe(p, "body_l"))
-    for i in (31, 47): cell(i, t_pipe(p, "body_r"))
+    cell(30, t_pipe(p, "body_l")); cell(31, t_pipe(p, "body_r"))
+    cell(46, t_pipe(p, "head_l")); cell(47, t_pipe(p, "head_r"))     # upside-down pipe heads
     cell(11, t_pipe(p, "mouth_t")); cell(27, t_pipe(p, "mouth_b"))
-    for i in (12, 13): cell(i, t_pipe(p, "shaft_t"))
-    for i in (28, 29): cell(i, t_pipe(p, "shaft_b"))
+    cell(13, t_pipe(p, "mouthr_t")); cell(29, t_pipe(p, "mouthr_b"))
+    cell(12, t_pipe(p, "shaft_t")); cell(28, t_pipe(p, "shaft_b"))
     return sh
 
 
@@ -324,3 +325,182 @@ def build(save, sprite_json):
     save(sh, "ItemOverworld.png"); sprite_json("Item.sprite", rects, offs)
     sh, rects, offs = enemies()
     save(sh, "EnemyOverworld.png"); sprite_json("Enemy.sprite", rects, offs)
+    sh, rects, offs = mapobjects()
+    save(sh, "MapObject.png"); sprite_json("MapObject.sprite", rects, offs)
+    sh, rects, offs = effects()
+    save(sh, "EffectOverworld.png"); sprite_json("Effect.sprite", rects, offs)
+
+
+# ---- backgrounds (FarBackground<Name>.png, tiled sideways) ----------------------------------------------------------------
+import math
+
+
+def bg_hills(w=256, h=112, ink=INK, fill=(236, 240, 226, 255)):
+    """Pencil-outline hills, periodic so it tiles."""
+    im = new(w, h)
+    def top(x):
+        a = 20 * math.sin(2 * math.pi * x / w + 0.6) + 10 * math.sin(2 * math.pi * 2 * x / w + 2.0) + 5 * math.sin(2 * math.pi * 3 * x / w)
+        return int(h - 36 + a * 0.6)
+    for x in range(w):
+        y0 = top(x)
+        for y in range(y0, h): put(im, x, y, fill)
+    for x in range(w):
+        y0, y1 = top(x), top((x + 1) % w)
+        line(im, (x, y0), (x + 1, y1), ink)
+    # pencil shading: short diagonal strokes inside the hills
+    for y in range(h - 40, h, 7):
+        for x in range((y // 7 % 2) * 5, w, 10):
+            if im.getpixel((x, y))[3] and im.getpixel((x, y))[:3] == fill[:3]:
+                line(im, (x, y), (x + 2, y - 2), (190, 196, 180, 255))
+    return im
+
+
+def bg_clouds(w=256, h=240, ink=INK):
+    im = new(w, h)
+    def cloud(cx, cy, s):
+        for dx, dy, r in ((-10, 2, 6), (-2, -3, 8), (8, 0, 7), (15, 3, 5)):
+            ellipse(im, int(cx + dx * s - r * s), int(cy + dy * s - r * s), int(cx + dx * s + r * s), int(cy + dy * s + r * s), ink, (252, 252, 250, 255))
+        for dx, dy, r in ((-10, 2, 6), (-2, -3, 8), (8, 0, 7), (15, 3, 5)):     # erase inner outlines: fill the union
+            ellipse(im, int(cx + dx * s - r * s) + 1, int(cy + dy * s - r * s) + 1, int(cx + dx * s + r * s) - 1, int(cy + dy * s + r * s) - 1, None, (252, 252, 250, 255))
+        line(im, (int(cx - 14 * s), int(cy + 7 * s)), (int(cx + 18 * s), int(cy + 7 * s)), ink)
+    cloud(40, 40, 1.0); cloud(150, 78, 1.3); cloud(225, 26, 0.8); cloud(100, 22, 0.7)
+    return im
+
+
+def backgrounds():
+    return {"FarBackgroundHills.png": bg_hills(), "FarBackgroundClouds.png": bg_clouds()}
+
+
+# ---- map objects (MapObject.sprite numbering: flagpole 0-2, goal flag 5, checkpoint 36-45, castles 81-84) ------------------
+def m_pole():
+    im = new(2, 16, INK)
+    return im
+
+
+def m_ball():
+    im = new(8, 8)
+    ellipse(im, 0, 0, 7, 7, INK, GOLD)
+    return im
+
+
+def m_flag(col=GREEN, w=16):
+    im = new(w, 16)
+    for x in range(w):                                    # a pennant: top edge, point to the left
+        y1 = 8 - int(8 * (w - 1 - x) / (w - 1) * 0) if False else None
+    for y in range(1, 15):
+        half = (y - 1) if y <= 7 else (14 - y)
+        for x in range(w - 1 - min(half, w - 2) * 2, w):
+            put(im, x, y, col)
+    line(im, (w - 1, 0), (w - 1, 15), INK)
+    line(im, (0, 7), (w - 1, 1), INK); line(im, (0, 7), (w - 1, 14), INK)
+    return im
+
+
+def m_goal_flag():
+    im = new(13, 14)
+    rect(im, 0, 0, 12, 9, INK, PAPER)
+    line(im, (3, 2), (9, 7)); line(im, (9, 2), (3, 7))
+    return im
+
+
+def m_checkpoint(k):
+    im = new(19, 32)
+    line(im, (9, 31), (9, 0), INK)
+    wob = (0, 1, 2, 1, 0, -1, -2, -1, 0, 1)[k % 10]
+    for y in range(2, 12):
+        for x in range(10, 18 + (wob if y < 7 else -wob) // 2 + 1):
+            put(im, x, y, RED)
+    line(im, (10, 2), (17, 2 + wob // 2 + 3), INK); line(im, (10, 11), (17, 8), INK)
+    ellipse(im, 7, 0, 11, 3, INK, GOLD)
+    return im
+
+
+def m_castle(big=False, front=False):
+    w, h = (80, 96) if big else (80, 80)
+    if front:
+        w = 72 if big else 40
+    im = new(w, h)
+    brick = (232, 190, 160, 255)
+    def tower(x0, y0, x1, y1):
+        rect(im, x0, y0, x1, y1, INK, brick)
+        for x in range(x0, x1 + 1, 6):
+            rect(im, x, y0 - 4, min(x + 3, x1), y0, INK, brick)
+        for y in range(y0 + 8, y1, 8):
+            for x in range(x0 + 1, x1): put(im, x, y, (200, 150, 120, 255))
+    if front:
+        tower(0, h - 48, w - 2, h - 1)
+        rect(im, w // 2 - 7, h - 24, w // 2 + 7, h - 1, INK, INK)
+        ellipse(im, w // 2 - 7, h - 31, w // 2 + 7, h - 17, INK, INK)
+        for y in range(h - 24, h): 
+            for x in range(w // 2 - 6, w // 2 + 7): put(im, x, y, INK)
+        return im
+    base_top = h - 40
+    tower(0, base_top, w - 1, h - 1)
+    tower(w // 2 - 16, base_top - 32, w // 2 + 16, base_top)
+    for dx in (-8, 8):
+        rect(im, w // 2 + dx - 2, base_top - 22, w // 2 + dx + 2, base_top - 12, INK, INK)
+    ellipse(im, w // 2 - 7, h - 31, w // 2 + 7, h - 17, INK, INK)
+    for y in range(h - 24, h):
+        for x in range(w // 2 - 6, w // 2 + 7): put(im, x, y, INK)
+    return im
+
+
+def mapobjects():
+    fr = {0: (m_pole(), (1, 16)), 1: (m_ball(), (4, 8)), 2: (m_flag(), (16, 16)), 5: (m_goal_flag(), (6, 14)),
+          81: (m_castle(), (40, 80)), 82: (m_castle(front=True), (0, 40)),
+          83: (m_castle(big=True), (72, 96)), 84: (m_castle(big=True, front=True), (0, 96))}
+    for k in range(10):
+        fr[36 + k] = (m_checkpoint(k), (9, 32))
+    return pack(fr, 132)
+
+
+# ---- effects (Effect.sprite numbering: fireboom 15-17, 22, dust 32-35, hit 40, twinkle 46-50, 3UP 151) ------------------------
+def f_puff(r):
+    im = new(16, 16)
+    ellipse(im, 8 - r, 8 - r, 8 + r - 1, 8 + r - 1, INK, (252, 252, 250, 255))
+    return im
+
+
+def f_hit():
+    im = new(16, 16)
+    for a, b in (((8, 1), (8, 5)), ((8, 10), (8, 14)), ((1, 8), (5, 8)), ((10, 8), (14, 8)), ((3, 3), (6, 6)), ((12, 3), (9, 6)),
+                 ((3, 12), (6, 9)), ((12, 12), (9, 9))):
+        line(im, a, b, INK)
+    return im
+
+
+def f_twinkle(k):
+    im = new(16, 16)
+    r = (2, 4, 6, 4, 2)[k % 5]
+    line(im, (8 - r, 8), (8 + r, 8), INK); line(im, (8, 8 - r), (8, 8 + r), INK)
+    put(im, 8, 8, GOLD)
+    return im
+
+
+def f_boom(k):
+    im = new(16, 16)
+    r = (3, 5, 7)[k % 3]
+    ellipse(im, 8 - r, 8 - r, 8 + r - 1, 8 + r - 1, INK, (250, 170, 60, 255))
+    return im
+
+
+def f_3up():
+    im = new(24, 10)
+    t = new(24, 10)
+    x = 1
+    for ch in "3UP":
+        from stick_font import glyph_rows, draw_glyph
+        draw_glyph(t, glyph_rows(ch), x, 1, (60, 170, 70, 255)); x += 7
+    return t
+
+
+def effects():
+    fr = {}
+    for k in range(3): fr[15 + k] = (f_boom(k), (8, 8))
+    fr[22] = (f_puff(5), (8, 8))
+    for k, r in enumerate((3, 5, 6, 7)): fr[32 + k] = (f_puff(r), (8, 8))
+    fr[40] = (f_hit(), (8, 8))
+    for k in range(5): fr[46 + k] = (f_twinkle(k), (8, 8))
+    fr[136] = (f_puff(6), (8, 8))
+    fr[151] = (f_3up(), (12, 10))
+    return pack(fr, 152)

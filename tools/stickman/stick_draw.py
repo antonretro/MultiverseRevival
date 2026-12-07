@@ -101,3 +101,33 @@ def sheet_from_cells(cells, cols, cw, ch):
             sh.alpha_composite(c, (x, y))
         rects.append((x, y, x + (c.width if c is not None else cw), y + (c.height if c is not None else ch)))
     return sh, rects
+
+
+def pack(frames, total, width=256, pad=1):
+    """frames: {index: (Image, (ox, oy))}. Shelf-packs them into one sheet; every index below `total` that is not drawn
+    gets a 1x1 clear rect at (0, 0), so the original's frame numbers keep their meaning. Returns (sheet, rects, offsets)."""
+    x, y, rowh = 2, 0, 1
+    placed = {}
+    for i in sorted(frames):
+        im, off = frames[i]
+        if x + im.width + pad > width:
+            x, y, rowh = 0, y + rowh + pad, 0
+        placed[i] = (x, y)
+        x += im.width + pad
+        rowh = max(rowh, im.height)
+    height = 1
+    for i, (px_, py_) in placed.items():
+        height = max(height, py_ + frames[i][0].height)
+    sheet = new(width, height)
+    rects, offs = [], []
+    for i in range(total):
+        if i in placed:
+            im, off = frames[i]
+            px_, py_ = placed[i]
+            sheet.alpha_composite(im, (px_, py_))
+            rects.append((px_, py_, px_ + im.width, py_ + im.height))
+            offs.append(off)
+        else:
+            rects.append((0, 0, 1, 1))
+            offs.append((0, 0))
+    return sheet, rects, offs

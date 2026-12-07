@@ -111,6 +111,27 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
     for (auto it = dataDirs.begin(); it != dataDirs.end();)
         if (mvr::StyleCatalog::looksLikePackDir(*it)) { mvr::StyleCatalog::addPackDir(*it); it = dataDirs.erase(it); }
         else ++it;
+    // Ours (data/ours, "Ours" next to the exe): the original Stickman style ships with every build. It goes in as the LAST data
+    // folder, so the real games' styles win everywhere and it only fills in what is missing; with no other data at all it is
+    // the whole game (oursOnly), playable without the separate graphics download.
+    {
+        namespace fs = std::filesystem;
+        const std::string base = mvr::vfs::baseDir();
+        const fs::path tries[] = {fs::path(base) / "Ours", fs::path(base) / ".." / "data" / "ours", fs::path("data") / "ours"};
+        for (const fs::path& p : tries) {
+            if (!mvr::vfs::exists(p / "Resources" / "GameThemes" / "Stickman")) continue;
+            std::error_code ec;
+            const std::string canon = fs::weakly_canonical(p, ec).string();
+            bool listed = false;
+            for (const std::string& d : dataDirs) {
+                std::error_code ec2;
+                if (fs::weakly_canonical(fs::path(d), ec2).string() == canon) listed = true;
+            }
+            if (!listed) { la.oursOnly = dataDirs.empty(); dataDirs.push_back(p.string()); }
+            else la.oursOnly = dataDirs.size() == 1;
+            break;
+        }
+    }
     if (snapshotDir.empty())
         if (const char* env = std::getenv("MVR_SNAPSHOT")) snapshotDir = env;
     return la;
