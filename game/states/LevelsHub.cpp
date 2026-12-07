@@ -2622,9 +2622,7 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
         // the top, a darker band and rim at the bottom edge. The tabs and search sit on it.
         const kit::Argb pipe = kit::look().accent;  // the Levels area colour
         const FRect hr = headerR_;
-        const float mid = hr.y + hr.h * 0.38f;
-        kit::roundGradient(r, {hr.x, hr.y, hr.w, mid - hr.y}, 0, kit::mix(pipe, kit::argb(0x000000), 0.35f), kit::mix(pipe, kit::argb(0xFFFFFF), 0.30f));
-        kit::roundGradient(r, {hr.x, mid, hr.w, hr.b() - mid}, 0, kit::mix(pipe, kit::argb(0xFFFFFF), 0.30f), kit::mix(pipe, kit::argb(0x000000), 0.30f));
+        kit::stripedHeader(r, hr, pipe);  // solid + slow darker diagonal stripes (b55)
         kit::fill(r, {hr.x, hr.b() - 2.2f, hr.w, 2.2f}, kit::mix(pipe, kit::argb(0x000000), 0.55f));  // the pipe's lip
         kit::fill(r, {hr.x, hr.b() - 0.6f, hr.w, 0.6f}, kit::argb(0x0D3D14, 0xE0));
     }

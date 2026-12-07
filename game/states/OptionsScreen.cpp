@@ -60,7 +60,8 @@ const std::vector<RowDef>& rowDefs() {
         {O::kHudStyle, O::kTabVideo, "LOOK"},
         {O::kAccent, O::kTabVideo, "LOOK"},
         {O::kMenuLook, O::kTabVideo, "LOOK"},
-    {O::kHeaderFont, O::kTabVideo, "LOOK"},
+        {O::kHeaderFont, O::kTabVideo, "LOOK"},
+        {O::kMenuFont, O::kTabVideo, "LOOK"},
         {O::kUiTheme, O::kTabVideo, "LOOK"},
         {O::kBGM, O::kTabAudio, "VOLUME"},
         {O::kSE, O::kTabAudio, "VOLUME"},
@@ -70,6 +71,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kUpdates, O::kTabOnline, "ACCOUNT"},
         {O::kNeoarcPictures, O::kTabOnline, "LEVELS"},
         {O::kReduceMotion, O::kTabAccess, "COMFORT"},
+        {O::kMenuAnim, O::kTabAccess, "COMFORT"},
         {O::kHelper, O::kTabAccess, "COMFORT"},
         {O::kTextOutline, O::kTabAccess, "COMFORT"},
         {O::kShake, O::kTabAccess, "COMFORT"},
@@ -150,6 +152,8 @@ OptionsScreen::OptionsScreen() {
     labels_[kAccent] = "Accent colour";
     labels_[kMenuLook] = "Menu look";
     labels_[kHeaderFont] = "Header font";
+    labels_[kMenuFont] = "Menu text";
+    labels_[kMenuAnim] = "Menu animations";
     labels_[kUiTheme] = "UI theme";
     labels_[kProfile] = "Profile";
     labels_[kOnline] = "Server";
@@ -161,7 +165,7 @@ OptionsScreen::OptionsScreen() {
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
     case kBGM: case kSE: case kUiSize: return Kind::Slider;
-    case kZoom: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kHeaderFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: return Kind::Choice;
+    case kZoom: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kHeaderFont: case kMenuFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
     default: return Kind::Switch;
@@ -229,6 +233,8 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
         static constexpr const char* kNames[] = {"Default", "Mario", "Mario Maker", "Pixel"};
         return kNames[std::clamp(c.headerFont, 0, 3)];
     }
+    case kMenuFont: return c.menuFont == 1 ? "HD" : c.menuFont == 2 ? "Pixel" : "Auto";
+    case kMenuAnim: return c.menuAnimations ? "On" : "Off";
     case kDialogue: return c.pressToTalk ? "Press to talk" : "Automatic (original)";
     case kUiTheme: return edlook::at(c.uiTheme).name;
     case kLanguage:
@@ -261,6 +267,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kShake: return {"Off", "Weak", "Normal", "Strong", "Double"};  // ScreenShakeStrength 0, 25, 50, 75, 100
     case kMenuLook: return {"Modern", "Classic"};
     case kHeaderFont: return {"Default", "Mario", "Mario Maker", "Pixel"};
+    case kMenuFont: return {"Auto", "HD", "Pixel"};
     case kDialogue: return {"Press to talk", "Automatic (original)"};
     case kUiTheme: {
         std::vector<std::string> v;
@@ -296,6 +303,7 @@ int OptionsScreen::choiceIndex(int item) const {
     case kShake: return std::clamp((config.screenShakeStrength + 12) / 25, 0, 4);
     case kMenuLook: return config.classicMenus ? 1 : 0;
     case kHeaderFont: return std::clamp(config.headerFont, 0, 3);
+    case kMenuFont: return std::clamp(config.menuFont, 0, 2);
     case kDialogue: return config.pressToTalk ? 0 : 1;
     case kUiTheme: return config.uiTheme;
     case kCharacter:
@@ -350,6 +358,8 @@ void OptionsScreen::resetItem(int item) {
     case kAccent: config.uiAccent = d.uiAccent; break;
     case kMenuLook: config.classicMenus = d.classicMenus; break;
     case kHeaderFont: config.headerFont = d.headerFont; break;
+    case kMenuFont: config.menuFont = d.menuFont; break;
+    case kMenuAnim: config.menuAnimations = d.menuAnimations; break;
     case kDialogue: config.pressToTalk = d.pressToTalk; break;
     case kUiTheme: config.uiTheme = d.uiTheme; break;
     case kLanguage: config.language = d.language; lang::set(config.language); break;
@@ -399,6 +409,8 @@ std::string OptionsScreen::description(int item) const {
     case kAccent: return "The colour of everything selected. \"Follow style\" uses each game style's own colour.";
     case kUiTheme: return "The colours of every menu and the editor. Each part of the game keeps its own accent on top.";
     case kMenuLook: return "Modern: the new menus. Classic: the original orange pixel boxes and font where a menu has them.";
+    case kMenuFont: return "Menu text: Auto (smooth on big screens and phones, pixel on small ones), HD (smooth), or Pixel (the game's bitmap font). Levels keep each style's pixel font.";
+    case kMenuAnim: return "The short (0.15 s) open and close of menus. Off: they just appear. Never blocks a button.";
     case kHeaderFont: return "Menu header font: Default, Super Mario (v3 Solid), Super Mario Maker 2, or classic Pixel.";
     case kDialogue: return "Press to talk: walk up to someone and press Up (or tap) to talk. Automatic: they talk as soon as you touch them, as in the original.";
     case kProfile: return "Your name, country flag and avatar, kept on this PC.";
@@ -495,6 +507,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kSkipIntro: config.skipStageIntro = !config.skipStageIntro; break;
         case kHdTextures: config.hdTextures = !config.hdTextures; break;
         case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
+        case kMenuAnim: config.menuAnimations = !config.menuAnimations; break;
         case kHelper: config.helperTips = !config.helperTips; break;
         case kShowHitboxes: config.showHitboxes = !config.showHitboxes; break;
         case kRealtimeTimer: config.showRealtimeTimer = !config.showRealtimeTimer; break;
@@ -530,6 +543,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kShake: config.screenShakeStrength = next * 25; break;
         case kMenuLook: config.classicMenus = next == 1; break;
         case kHeaderFont: config.headerFont = std::clamp(next, 0, 3); break;
+        case kMenuFont: config.menuFont = std::clamp(next, 0, 2); break;
         case kDialogue: config.pressToTalk = next == 0; break;
         case kUiTheme: config.uiTheme = next; break;
         case kCharacter: config.character = character::kNames[static_cast<size_t>(next)]; break;
@@ -839,7 +853,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const float rowH = touch ? 24.0f : kRowH, topH = touch ? 30.0f : kTopH, footH = touch ? 28.0f : kFootH;
     const float now = anim::now();
     const bool rm = anim::reduceMotion();
-    const float pOpen = rm ? 1.0f : std::clamp((now - openAt_) / 0.26f, 0.0f, 1.0f);
+    const float pOpen = anim::openProgress(now - openAt_);
     const float px1 = 1.0f / cv.scale;
     Hits hits;
 

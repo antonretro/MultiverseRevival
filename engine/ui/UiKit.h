@@ -64,6 +64,7 @@ constexpr unsigned PopupDim = 0x70000000;   // UIPopup screen dim
 constexpr unsigned ScrollThumb = 0xC0FFFFFF;
 constexpr unsigned Text = 0xFFFFFFFF;
 constexpr unsigned TextDisabled = 0xFF707070;  // UIText disabled colour
+constexpr unsigned TextSecondary = 0xFFC0C0C0; // b55: secondary text, ~75% white (AA on the dark panels)
 constexpr unsigned TextFocus = 0xFFFFD800;     // placed by eye: the focus look is not traced
 }
 

@@ -187,7 +187,7 @@ void RoadmapHub::draw(SDL_Renderer* r, const UiSkin& skin) {
     trackMap_ = {};
     auto add = [&](FRect rc, int id) { hits_.push_back({rc, id}); };
     const float now = anim::now();
-    const float pOpen = anim::reduceMotion() ? 1.0f : std::clamp((now - openAt_) / 0.26f, 0.0f, 1.0f);
+    const float pOpen = anim::openProgress(now - openAt_);
     kit::scrim(r, 0.5f * anim::kOut.at(std::clamp((now - openAt_) / anim::tMove, 0.0f, 1.0f)));
 
     // ---- the window

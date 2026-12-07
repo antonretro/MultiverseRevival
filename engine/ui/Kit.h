@@ -145,6 +145,9 @@ int headerFont();
 void shutdown();
 void setPixelFont(const UiSkin* skin);
 void forcePixelText(bool on);  // tests / previews
+// Options > Menu text (b55): 0 Auto, 1 HD (smooth font at any size), 2 Pixel (the game's bitmap font). Headers keep Header font.
+void setMenuFont(int mode);
+int menuFont();
 enum class Weight { Regular, Bold, Heavy, Display };  // Segoe UI, Semibold, Bold, Black (menu headers)
 using Align = BitmapFont::Align;
 // The smallest text: glyphs are never drawn under `pxPerUnit` real pixels per unit of size (0 = off). The editor's
@@ -243,6 +246,7 @@ void scrim(SDL_Renderer* r, float alpha);       // full canvas, black
 void panel(SDL_Renderer* r, FRect rc);           // panel fill, rim, e1
 void window(SDL_Renderer* r, FRect rc, float open = 1);  // window fill, rim, e3; open 0..1 scales 0.94 -> 1 + fades
 void headerStrip(SDL_Renderer* r, FRect rc);     // panelAlt with a border line under it
+void stripedHeader(SDL_Renderer* r, FRect rc, Argb base);  // area colour + slow darker diagonal stripes (Reduce motion: still)
 void divider(SDL_Renderer* r, float x, float y, float w, bool vertical = false, float len = 0);
 
 // ---------------------------------------------------------------- glyphs (section 8.1, our own drawings)

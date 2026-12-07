@@ -8,7 +8,7 @@ namespace mvr::anim {
 
 namespace {
 struct State {
-    bool reduce = false, light = false;
+    bool reduce = false, light = false, menuAnims = true;
     float timeScale = 1, clock = 0, dt = 0;
     CueSink sink;
     struct Eased {
@@ -231,6 +231,9 @@ float breathe(float period) {
 
 bool reduceMotion() { return st().reduce; }
 void setReduceMotion(bool on) { st().reduce = on; }
+bool menuAnimations() { return st().menuAnims; }
+void setMenuAnimations(bool on) { st().menuAnims = on; }
+float openProgress(float elapsed) { return st().reduce || !st().menuAnims ? 1.0f : std::clamp(elapsed / kMenuOpen, 0.0f, 1.0f); }
 bool light() { return st().light; }
 void setLight(bool on) { st().light = on; }
 void setTimeScale(float s) { st().timeScale = std::clamp(s, 0.05f, 4.0f); }

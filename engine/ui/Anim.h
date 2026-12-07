@@ -108,6 +108,11 @@ float breathe(float period = tBreath);
 
 bool reduceMotion();
 void setReduceMotion(bool on);
+// Menu open / close animations (b55): ~0.15 s, never block input; Options > Comfort > Menu animations turns them off (as does Reduce motion).
+inline constexpr float kMenuOpen = .15f;
+bool menuAnimations();
+void setMenuAnimations(bool on);
+float openProgress(float elapsedSeconds);  // 0..1 for a panel that opened elapsedSeconds ago; 1 at once when animations are off
 bool light();  // New 3DS budget
 void setLight(bool on);
 void setTimeScale(float s);  // --anim-slow: 0.25

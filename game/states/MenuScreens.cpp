@@ -28,7 +28,7 @@ namespace {
 constexpr int kW = Hud::kScreenW, kH = Hud::kScreenH;
 constexpr int kMenuW = 136;   // button width on the pause menu; placed by eye
 constexpr unsigned kHeading = UiColor::TextFocus;  // section headings in lists; placed by eye
-constexpr unsigned kHint = 0xFFB0B0B0;             // hint lines under menus; placed by eye
+constexpr unsigned kHint = 0xFFC0C0C0;             // hint lines under menus; placed by eye
 
 // Draws one frame of any sheet at its anchor, like UiSkin::frame does for UIElement.
 void drawSprite(SDL_Renderer* r, TextureCache& tex, const SpriteSheet& sheet, int index, int x, int y, bool hd = false, int scale = 1) {

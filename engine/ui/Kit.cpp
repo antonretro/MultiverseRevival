@@ -47,6 +47,7 @@ struct State {
     const UiSkin* skin = nullptr;
     std::vector<HeadlineFont> headFonts;  // setHeadlineFonts: the theme's own letters first
     bool forcePixel = false;
+    int menuFont = 0;  // b55: 0 Auto (smooth when the canvas is big), 1 HD, 2 Pixel
     bool geomOk = true;
     float alpha = 1;
     std::vector<SDL_Vertex> v;
@@ -297,7 +298,7 @@ Look baseLook() {
     l.hover = argb(0x35353C);
     l.press = argb(0x404048);
     l.text = argb(0xE4E4E9);
-    l.textDim = argb(0x8A8A94);
+    l.textDim = argb(0xBFBFC8);  // ~75% white: secondary text (b55: was 0x8A8A94, too dim)
     l.textBright = argb(0xFFFFFF);
     l.icon = argb(0xC4C4CC);
     l.iconOff = argb(0x505058);
@@ -391,8 +392,23 @@ const char* accentName(int choice) {
     return n[std::clamp(choice, 0, kAccentCount - 1)];
 }
 
-void setTheme(const Look& base) {
+// Secondary text must reach WCAG AA (4.5:1) on every surface it sits on: nudge it toward the primary text colour.
+static Argb legibleOn(Argb fg, Argb toward, const Argb* bgs, int n) {
+    auto ok = [&](Argb c) {
+        for (int i = 0; i < n; ++i)
+            if (contrast(c & 0xFFFFFF, bgs[i] & 0xFFFFFF) < 4.5) return false;
+        return true;
+    };
+    for (int i = 0; i <= 20 && !ok(fg); ++i) fg = mix(fg, toward, 0.1f * (i < 10 ? 1 : 0.5f)) | 0xFF000000;
+    return fg;
+}
+
+void setTheme(const Look& baseIn) {
     State& g = st();
+    Look base = baseIn;
+    const Argb surfaces[] = {base.bg, base.panel, base.panelAlt, base.window, base.button};
+    base.textDim = legibleOn(base.textDim, base.text, surfaces, 5);
+    base.textSoft = legibleOn(base.textSoft, base.text, surfaces, 5);
     g.base = base;
     const std::string style = g.style;
     g.style = std::string(1, '');  // forces setStyle to derive again with the new base
@@ -492,7 +508,7 @@ Canvas begin(SDL_Renderer* r, int outW, int outH) {
     g.canvas.scale = s;
     g.canvas.w = ow / s;
     g.canvas.h = oh / s;
-    g.canvas.pixel = s < 2 || g.forcePixel;
+    g.canvas.pixel = g.forcePixel || g.menuFont == 2 || (g.menuFont == 0 && s < 2);
     look();
     return g.canvas;
 }
@@ -511,7 +527,7 @@ Canvas beginScaled(SDL_Renderer* r, float scale) {
     g.canvas.scale = s;
     g.canvas.w = ow / s;
     g.canvas.h = oh / s;
-    g.canvas.pixel = s < 1.5f || g.forcePixel;  // the editor's 720p Medium (1.5) keeps the smooth font
+    g.canvas.pixel = g.forcePixel || g.menuFont == 2 || (g.menuFont == 0 && s < 1.5f);  // the editor's 720p Medium (1.5) keeps the smooth font
     look();
     return g.canvas;
 }
@@ -607,6 +623,8 @@ void shutdown() {
 
 void setPixelFont(const UiSkin* skin) { st().skin = skin; }
 void forcePixelText(bool on) { st().forcePixel = on; }
+void setMenuFont(int mode) { st().menuFont = std::clamp(mode, 0, 2); }
+int menuFont() { return st().menuFont; }
 
 void setMinTextScale(float pxPerUnit) { st().minTextScale = pxPerUnit; }
 
@@ -1073,6 +1091,40 @@ void headerStrip(SDL_Renderer* r, FRect rc) {
     const Look& l = look();
     fill(r, rc, l.panelAlt);
     fill(r, {rc.x, rc.b() - 1.0f / st().canvas.scale, rc.w, 1.0f / st().canvas.scale}, l.border);
+}
+
+// A menu header (b55): the area colour, solid, with slow diagonal stripes one shade darker drifting across it (still under
+// Reduce motion or with Menu animations off). No gradient, no light middle.
+static void clipX(std::vector<SDL_FPoint>& poly, float edge, bool keepGreater) {
+    std::vector<SDL_FPoint> out;
+    const size_t n = poly.size();
+    for (size_t i = 0; i < n; ++i) {
+        const SDL_FPoint a = poly[i], b = poly[(i + 1) % n];
+        const bool ina = keepGreater ? a.x >= edge : a.x <= edge, inb = keepGreater ? b.x >= edge : b.x <= edge;
+        if (ina) out.push_back(a);
+        if (ina != inb) out.push_back({edge, a.y + (b.y - a.y) * (edge - a.x) / (b.x - a.x)});
+    }
+    poly.swap(out);
+}
+
+void stripedHeader(SDL_Renderer* r, FRect rc, Argb base) {
+    if (rc.w <= 0 || rc.h <= 0) return;
+    fill(r, rc, base);
+    const Argb dark = mix(base, argb(0x000000), 0.16f);
+    const float period = 16.0f, band = 7.0f;
+    const float drift = anim::reduceMotion() || !anim::menuAnimations() ? 0.0f : std::fmod(anim::now() * 3.5f, period);
+    // Stripes lie along x - y = c; c steps by `period`.
+    const float c0 = rc.x - rc.b() - period, c1 = rc.r() - rc.y + period;
+    for (float c = c0 + drift; c < c1; c += period) {
+        std::vector<SDL_FPoint> poly = {{c + rc.y, rc.y}, {c + band + rc.y, rc.y}, {c + band + rc.b(), rc.b()}, {c + rc.b(), rc.b()}};
+        clipX(poly, rc.x, true);
+        clipX(poly, rc.r(), false);
+        if (poly.size() < 3) continue;
+        const int first = vert(poly[0].x, poly[0].y, dark);
+        for (size_t i = 1; i < poly.size(); ++i) vert(poly[i].x, poly[i].y, dark);
+        for (size_t i = 1; i + 1 < poly.size(); ++i) tri(first, first + static_cast<int>(i), first + static_cast<int>(i) + 1);
+        flush(r);
+    }
 }
 
 void divider(SDL_Renderer* r, float x, float y, float w, bool vertical, float len) {

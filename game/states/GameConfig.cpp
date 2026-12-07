@@ -132,6 +132,8 @@ std::string GameConfig::toJson() const {
     j["UiAccent"] = uiAccent;
     j["UiTheme"] = uiTheme;
     j["MenuLook"] = classicMenus ? "Classic" : "Modern";
+    j["MenuFont"] = menuFont == 1 ? "HD" : menuFont == 2 ? "Pixel" : "Auto";
+    j["MenuAnimations"] = menuAnimations;
     static constexpr const char* kFontNames[] = {"Default", "Mario", "MarioMaker", "Pixel"};
     j["HeaderFont"] = kFontNames[std::clamp(headerFont, 0, 3)];
     j["Dialogue"] = pressToTalk ? "PressToTalk" : "Automatic";
@@ -213,6 +215,11 @@ bool GameConfig::fromJson(std::string_view text) {
     num("UiAccent", uiAccent, 0, 5);
     num("UiTheme", uiTheme, 0, 9);
     if (auto it = j.find("MenuLook"); it != j.end() && it->is_string()) classicMenus = it->get<std::string>() == "Classic";
+    if (auto it = j.find("MenuFont"); it != j.end() && it->is_string()) {
+        const std::string s = it->get<std::string>();
+        menuFont = s == "HD" ? 1 : s == "Pixel" ? 2 : 0;
+    }
+    flag("MenuAnimations", menuAnimations);
     if (auto it = j.find("HeaderFont"); it != j.end() && it->is_string()) {
         const std::string s = it->get<std::string>();
         headerFont = s == "Mario" ? 1 : s == "MarioMaker" ? 2 : s == "Pixel" ? 3 : 0;

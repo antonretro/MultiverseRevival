@@ -71,6 +71,20 @@ kit::Icon speakerIcon(DialogueView::Kind k) {
     }
 }
 
+// The speaker's colour (cast colours as in the roster: Mario red, Luigi green, Blue Toad blue, Yellow Toad yellow).
+kit::Argb speakerColour(const std::string& name, DialogueView::Kind k, kit::Argb fallback) {
+    std::string n = name;
+    for (char& c : n) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    auto has = [&](const char* s) { return n.find(s) != std::string::npos; };
+    if (has("yellow")) return kit::argb(0xF2C200);
+    if (has("blue") || has("toad")) return kit::argb(0x2F7FE0);
+    if (has("luigi")) return kit::argb(0x2E9E3E);
+    if (has("mario")) return kit::argb(0xE52521);
+    if (has("peach") || has("princess")) return kit::argb(0xF06FA8);
+    if (k == DialogueView::Kind::Sign || has("sign")) return kit::argb(0x9A6A3A);
+    return fallback;
+}
+
 }  // namespace
 
 std::string fillDialogueTokens(const std::string& text, const DialogueTokens& t) {
@@ -196,12 +210,16 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
 
     // The name plate on the top edge, left: the speaker's icon and name, in the style's accent.
     if (!d.speaker.empty()) {
-        const float ns = pixel ? pane::kSmall : 4.6f, iw = pixel ? 7.0f : 6.0f;
-        const float pw = 6 + iw + 3 + kit::textW(d.speaker, ns, kit::Weight::Bold) + 7;
+        // A BOLD pill in the speaker's own colour (b55), ink chosen for contrast (WCAG) on it.
+        const kit::Argb pc = speakerColour(d.speaker, d.kind, L.accent);
+        const kit::Argb pink = kit::argb(kit::textOn(pc & 0xFFFFFF));
+        const float ns = pixel ? pane::kSmall : 4.8f, iw = pixel ? 7.0f : 6.0f;
+        const float pw = 6 + iw + 3 + kit::textW(d.speaker, ns, kit::Weight::Heavy) + 8;
         const kit::FRect plate{b.x + pad, b.y - nameH / 2, pw, nameH};
-        kit::roundFill(r, plate, nameH / 2, L.accent);
-        kit::icon(r, speakerIcon(d.kind), plate.x + 6 + iw / 2, plate.cy(), iw, L.accentText, true);
-        kit::textMid(r, d.speaker, plate.x + 6 + iw + 3, plate.y, plate.h, ns, L.accentText, kit::Align::Left, kit::Weight::Bold);
+        kit::roundFill(r, plate, nameH / 2, pc);
+        kit::roundFrame(r, plate, nameH / 2, px1, kit::withAlpha(kit::argb(0x000000), 0.35f));
+        kit::icon(r, speakerIcon(d.kind), plate.x + 6 + iw / 2, plate.cy(), iw, pink, true);
+        kit::textMid(r, d.speaker, plate.x + 6 + iw + 3, plate.y, plate.h, ns, pink, kit::Align::Left, kit::Weight::Heavy);
     }
 
     // The text, typed out: `reveal` characters of this page.

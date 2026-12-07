@@ -112,7 +112,7 @@ struct Clip {
     ~Clip() { SDL_RenderSetClipRect(r, had ? &old : nullptr); }
 };
 
-float openP(float openAt) { return anim::reduceMotion() ? 1.0f : std::clamp((anim::now() - openAt) / 0.26f, 0.0f, 1.0f); }
+float openP(float openAt) { return anim::openProgress(anim::now() - openAt); }
 
 // The glass window: scrim, shell, header strip with the icon and title (a tag chip on the right), optional footer strip.
 // Returns true when the open animation put the window on a layer (the caller ends it with paneEnd).
