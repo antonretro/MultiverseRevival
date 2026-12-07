@@ -34,7 +34,16 @@ bool isMusicFile(const fs::path& p) {
 }
 }  // namespace
 
-void MusicScreen::scan(const std::vector<std::string>& dataDirs) {
+void MusicScreen::scan(const std::vector<std::string>& dataDirs, bool force) {
+    const Uint64 t0 = SDL_GetPerformanceCounter();
+    std::string key;
+    for (const std::string& d : dataDirs) key += d + "|";
+    for (const auto& pack : StyleCatalog::packs()) key += pack.folder + "|";
+    if (!force && !groups_.empty() && key == scanKey_) {  // the cached list: nothing to read
+        SDL_Log("music: list cached (%d groups)", static_cast<int>(groups_.size()));
+        return;
+    }
+    scanKey_ = key;
     groups_.clear();
     std::map<std::string, Group> styles;  // sorted by style name
     Group general;
@@ -76,6 +85,8 @@ void MusicScreen::scan(const std::vector<std::string>& dataDirs) {
     column_ = kGroups;
     playG_ = playT_ = -1;
     scroll_[0] = scroll_[1] = 0;
+    SDL_Log("music: list scanned, %d tracks in %.1f ms", trackCount(),
+            1000.0 * static_cast<double>(SDL_GetPerformanceCounter() - t0) / static_cast<double>(SDL_GetPerformanceFrequency()));
 }
 
 std::string MusicScreen::titleTrackPath() const {
