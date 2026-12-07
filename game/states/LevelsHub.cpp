@@ -2636,12 +2636,11 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
         kit::backButton(r, {h, pressDown_ && pressBar_ == kBarBack && h, false, false}, compact_);  // focus: the hub's rim
     }
     float x = barRects_[kBarBack].r() + (pixel_ ? 5.0f : 7.0f);
-    const float titleSize = pixel_ ? 7.0f : 20.0f / 3;
     if (!compact_) {
-        kit::icon(r, Icon::Gallery, x + 4, cy, 8, kit::argb(0xFFFFFF), true);
-        x += 12;
-        kit::displayText(r, "Levels", x, safe_.t, headerR_.h - safe_.t, titleSize * 1.12f);  // the menu header look
-        x += kit::textW("Levels", titleSize * 1.12f, kit::Weight::Display) + (pixel_ ? 6.0f : 9.0f);
+        kit::icon(r, Icon::Gallery, x + kit::kHeaderTitleIcon / 2, cy, kit::kHeaderTitleIcon, kit::argb(0xFFFFFF), true);
+        x += kit::kHeaderTitleIcon + 4;
+        kit::displayText(r, "Levels", x, safe_.t, headerR_.h - safe_.t, kit::kHeaderTitle);  // the menu header look
+        x += kit::textW("Levels", kit::kHeaderTitle, kit::Weight::Display) + (pixel_ ? 6.0f : 9.0f);
     }
     static const char* const kTabNames[kTabCount] = {"My levels", "Game levels", "Online"};
     static const Icon kTabIcons[kTabCount] = {Icon::Build, Icon::Gallery, Icon::Cloud};

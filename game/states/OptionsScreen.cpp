@@ -905,19 +905,18 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const float cy = win.y + topH / 2;
     float x = win.x + (touch ? 4 : kEdge);
     if (touch) x = std::max(x, kit::backRect(true).r() + 4);  // right of the compact shared Back
-    const float titleSize = 20.0f / 3;
     if (!touch) {
     {   // The header icon sits on a little metal block (design pass, sheet b): grey face, dark rim, shaded corner.
-        const float bs = 26.0f / 3;
+        const float bs = 13.0f;  // block scaled with the title (was 26/3)
         const FRect blk{x, cy - bs / 2, bs, bs};
         kit::roundFill(r, blk, 1.2f, kit::argb(0x3B4650));
         kit::roundFill(r, blk.inset(0.8f), 0.8f, kit::argb(0x5E6B76));
         kit::roundFill(r, {blk.x + 0.8f, blk.y + 0.8f, blk.w - 2.4f, blk.h - 2.4f}, 0.8f, kit::argb(0x8C9BA8));
-        kit::icon(r, Icon::Gear, blk.cx() - 0.4f, blk.cy() - 0.4f, 18.0f / 3, kit::argb(0xFFFFFF), true);
+        kit::icon(r, Icon::Gear, blk.cx() - 0.4f, blk.cy() - 0.4f, 9.0f, kit::argb(0xFFFFFF), true);
         x += bs + 10.0f / 3;
     }
-    kit::displayText(r, "Options", x, win.y, topH, titleSize * 1.08f, kit::Align::Left, L.textBright);  // the menu header look
-    x += kit::textW("Options", titleSize * 1.08f, kit::Weight::Display) + 16.0f / 3;
+    kit::displayText(r, "Options", x, win.y, topH, kit::kHeaderTitle, kit::Align::Left, L.textBright);  // the menu header look
+    x += kit::textW("Options", kit::kHeaderTitle, kit::Weight::Display) + 16.0f / 3;
     }
     std::vector<kit::TabItem> tabItems;
     for (int t = 0; t < kTabCount; ++t) tabItems.push_back({tabName(t), kTabIcons[t]});

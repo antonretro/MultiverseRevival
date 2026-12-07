@@ -209,6 +209,9 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
 // Menu header text: the Display weight, white (or `c`), a dark outline and a soft drop shadow. Same box rules as textMid.
 void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Align a = Align::Left,
                  Argb c = 0xFFFFFFFF);
+// The ONE size of a menu page title in its header bar (Levels, Options, Controls ...): ~1.5x the old 7.2 so it reads as a title.
+constexpr float kHeaderTitle = 10.8f;
+constexpr float kHeaderTitleIcon = 11.0f;  // the icon beside it, scaled to match
 
 // ---------------------------------------------------------------- cards (menu design pass: ONE card look for every tile)
 // A card tile's body: soft shadow, a light gradient face, a hairline rim; `lit` (0..1, how selected it is) lifts the shadow

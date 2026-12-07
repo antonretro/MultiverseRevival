@@ -180,13 +180,13 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
     d_->backHover = backHover;
     d_->compact = cv.pixel;
     float x = f.win.x + 9;
-    kit::icon(r, icon, x + 4.5f, cy, 9, kit::argb(0xFFFFFF), true);
-    x += 9 + 4;
-    kit::textMid(r, title, x, f.head.y, topH, 20.0f / 3, kit::argb(0xFFFFFF), kit::Align::Left, kit::Weight::Heavy);
+    kit::icon(r, icon, x + kit::kHeaderTitleIcon / 2, cy, kit::kHeaderTitleIcon, kit::argb(0xFFFFFF), true);
+    x += kit::kHeaderTitleIcon + 4;
+    kit::displayText(r, title, x, f.head.y, topH, kit::kHeaderTitle, kit::Align::Left, kit::argb(0xFFFFFF));
     if (!chip.empty()) {
         const float cw = kit::textW(chip, kSmall, kit::Weight::Bold) + 8;
         const float cx = f.win.r() - 8 - cw;
-        const float titleEnd = x + kit::textW(title, 20.0f / 3, kit::Weight::Heavy) + 8;
+        const float titleEnd = x + kit::textW(title, kit::kHeaderTitle, kit::Weight::Display) + 8;
         if (cx > titleEnd) kit::chip(r, cx, cy - 5, chip, 0, kSmall);
     }
     return f;

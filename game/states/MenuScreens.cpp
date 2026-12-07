@@ -907,7 +907,7 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // header tabs: Keyboard | Gamepad
     {
         const std::vector<kit::TabItem> items{{"Keyboard", kit::Icon::None}, {"Gamepad", kit::Icon::Pad}};
-        const float titleEnd = f.head.x + 6 + 22.0f / 3 + 10.0f / 3 + kit::textW("Controls", pane::kTitle, kit::Weight::Heavy) + 8;
+        const float titleEnd = f.head.x + 6 + kit::kHeaderTitleIcon + 10.0f / 3 + kit::textW("Controls", kit::kHeaderTitle, kit::Weight::Display) + 8;
         const bool iconsOnly = kit::tabsWidth(items, pane::kBody, false) > f.head.r() - 6 - titleEnd;
         const float tw = kit::tabsWidth(items, pane::kBody, iconsOnly), th = pixel ? 16.0f : 44.0f / 3;
         const kit::FRect track{f.head.r() - 6 - tw, f.head.cy() - th / 2, tw, th};
