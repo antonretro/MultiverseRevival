@@ -52,6 +52,7 @@ class Dump:
                 if c.get("status") != "ok":
                     continue
                 self.rows.setdefault(int(c["program"]), {})[c["stage"]] = c
+        self._src, self._kinds = {}, {}
         self.ana = {}
         with open(self.out / "analysis.tsv", encoding="utf-8") as f:
             head = f.readline().rstrip("\n").split("\t")
@@ -60,7 +61,10 @@ class Dump:
                 self.ana[int(c["program"])] = c
 
     def glsl(self, pid: int, stage: str) -> str:
-        return (self.out / "glsl" / f"p{pid:04d}_{stage}.glsl").read_text(encoding="utf-8")
+        key = (pid, stage)
+        if key not in self._src:
+            self._src[key] = (self.out / "glsl" / f"p{pid:04d}_{stage}.glsl").read_text(encoding="utf-8")
+        return self._src[key]
 
     def state(self, pid: int) -> dict:
         st = {}
@@ -92,8 +96,16 @@ def cb_reads(src: str, prefix: str) -> tuple[dict[int, set], set[int]]:
     return fixed, dyn
 
 
+ENV_FS_ROWS = {1, 2, 5, 10, 12, 13, 23, 33, 35, 36, 37, 38, 39, 40, 43, 45, 47}   # rows only the env block shows in the fs
+MAT_FS_ROWS = {11, 12, 13, 14, 15, 16, 20, 22, 24, 25, 26, 27, 30, 31, 32, 34}     # rows of the material block (FMAT data)
+
+
 def slot_kinds(d: Dump, pid: int) -> dict[str, dict[int, str]]:
-    """Per stage: slot -> scene / model / layer / material / env / const / unknown (by the rows each slot reads)."""
+    """Per stage: slot -> scene / model / layer / material / env / const / unknown (by the rows each slot reads).
+    "layer" is the system block: the DV layer scale / offset table (dynamic rows) and row 140.x (time, read by the wind
+    and UV-scroll programs)."""
+    if pid in d._kinds:
+        return d._kinds[pid]
     res = {}
     for stage, prefix in (("vs", "vp"), ("fs", "fp")):
         if stage not in d.rows.get(pid, {}):
@@ -104,13 +116,15 @@ def slot_kinds(d: Dump, pid: int) -> dict[str, dict[int, str]]:
             rows = {r for r, _ in fixed.get(s, ())}
             if s == 1:
                 kinds[s] = "const"
-            elif s in dyn and not rows - {140, 141, 142}:
+            elif (s in dyn or rows) and not rows - {140, 141, 142}:
                 kinds[s] = "layer"
             elif stage == "vs" and {7, 8, 9, 10} <= rows:
                 kinds[s] = "scene"
-            elif stage == "fs" and 18 in rows and rows <= {0, 1, 2, 3, 4, 5, 6, 14, 15, 18, 19}:
+            elif stage == "fs" and rows and rows <= {0, 1, 2, 3, 4, 5, 6, 14, 15, 18, 19}:
                 kinds[s] = "scene"
-            elif rows & {44, 46, 48, 49, 50} or (stage == "fs" and rows & {23, 35, 36, 45, 47}):
+            elif rows & {44, 46, 48, 49, 50, 51}:
+                kinds[s] = "env"
+            elif stage == "fs" and len(rows & ENV_FS_ROWS) > len(rows & MAT_FS_ROWS):
                 kinds[s] = "env"
             elif stage == "vs" and 8 in rows and rows <= {0, 1, 2, 3, 4, 5, 6, 8}:
                 kinds[s] = "model"
@@ -119,6 +133,7 @@ def slot_kinds(d: Dump, pid: int) -> dict[str, dict[int, str]]:
             else:
                 kinds[s] = "unknown"
         res[stage] = kinds
+    d._kinds[pid] = res
     return res
 
 
@@ -161,7 +176,7 @@ def score(d: Dump, pid: int, feat: dict) -> tuple[float, list[str]]:
         return -1, [f"render target {a['rts']} (not the main forward pass)"]
     kinds = slot_kinds(d, pid)
     vk = set(kinds.get("vs", {}).values())
-    if not {"scene", "material"} <= vk or not ({"model"} & vk or "layer" in vk):
+    if not {"scene", "material", "model"} <= vk:   # no model block = instanced transforms in a dynamic block (not drawn by us)
         return -1, [f"vs slots {kinds.get('vs')} do not fit the standard model layout"]
     src = d.glsl(pid, "fs") + d.glsl(pid, "vs")
     for bad in ("textureGather", "textureQueryLod", "imageLoad", "ballotARB", "beginInvocationInterlock"):
@@ -205,13 +220,18 @@ def score(d: Dump, pid: int, feat: dict) -> tuple[float, list[str]]:
     return s, ev
 
 
+# Tie-break between programs with the same score (identical texture sets / options): the pass-6 picks
+# (b55_wonder3d_notes.md: cloud p110, far flowers p100, Karikomi p105, albedo-only far pieces p104, far ground p98). GUESS order.
+PREFER = (110, 100, 104, 105, 98)
+
+
 def match(d: Dump, feat: dict, top: int = 3):
     res = []
     for pid in d.ana:
         sc, ev = score(d, pid, feat)
         if sc >= 0:
             res.append((sc, pid, ev))
-    res.sort(key=lambda r: (-r[0], r[1]))
+    res.sort(key=lambda r: (-r[0], r[1] not in PREFER, r[1]))
     return res[:top]
 
 
@@ -407,6 +427,254 @@ def adapt(src: str, stage: str, es: bool = False) -> tuple[str, dict]:
         s = re.sub(r"\bbitfieldExtract\(", "mvr_bfe(", s)
     s = re.sub(r"\n{3,}", "\n\n", s)
     return "\n".join(head) + "\n" + s.strip() + "\n", info
+
+
+# ---- the per-program constant block c1 (the shader binary's literal pool) ------------------------------------------------------
+# NVN puts literals that do not fit an instruction's immediate into c1; Ryujinx's cache does not keep that data (cb1_size 0), so
+# the values are recovered from the maths around each read. Every rule names the published formula it comes from:
+#   Schlick-Gaussian Fresnel exp2((-5.55473 VoH - 6.98316) VoH) (Karis, "Real Shading in UE4", 2013): CONFIRMED by form
+#   Knarkowicz "Analytical DFG term for IBL" (2014) polynomial: the literals -0.1688, 8.404, -3.603, 0.1939, -0.5228 sit next to
+#     each read, so the c1 neighbours are that fit's other coefficients (b2 1.895, b3 0.9903, b4 -4.853, b6 -5.069, d0 0.6045,
+#     d1 1.699, d4 1.404, d6 2.661): CONFIRMED by form
+#   GGX denominator NoH^2 (a^2 - 1) + 1: the 1.0: CONFIRMED by form; 1/pi on the direct specular term: CONFIRMED by form
+#   min roughness (max(r, c) and r*r + c): GUESS 0.02; the hemisphere ambient factor: GUESS 1/pi (the palette's Hemi.Intensity 4
+#     against Main 3.5 x N.L / pi); anything else (wind amplitude, UV scroll speeds): GUESS 0 = that animation off
+KNARKOWICZ = {"-6.98316002": ("Schlick exp2 fit", -5.55473), "-3.60299993": ("DFG d6", 2.661), "-0.168799996": ("DFG b2", 1.895),
+              "8.40400028": ("DFG b6", -5.069)}
+MIN_ROUGHNESS = 0.02
+HEMI_FACTOR = 0.3183099
+
+
+def const_block(src: str, prefix: str) -> tuple[list[float], dict]:
+    """(64 vec4 rows of c1 for this stage, {"row.comp": rule}) from the adapted / raw GLSL of one stage."""
+    defs = {m.group(1): m.group(2) for m in re.finditer(r"^\s*(temp_\d+) = (.*);$", src, re.M)}
+    C = prefix + r"_c1\.data\[(\d+)\]\.([xyzw])"
+    uses: dict = {}
+    for v, e in defs.items():
+        for m in re.finditer(C, e):
+            uses.setdefault((int(m.group(1)), m.group(2)), []).append((v, e))
+    blk, why = [0.0] * (64 * 4), {}
+    for key, lst in uses.items():
+        q = re.escape(f"{prefix}_c1.data[{key[0]}].{key[1]}")
+        val = None
+        for v, e in lst:
+            m = re.fullmatch(r"fma\((\w+), " + q + r", (-?[\d.]+)\)", e)
+            if m and m.group(2) in KNARKOWICZ:
+                val = KNARKOWICZ[m.group(2)]
+                break
+            if re.fullmatch(r"max\([\w.\[\]]+, " + q + r"\)", e):
+                val = ("min roughness (GUESS)", MIN_ROUGHNESS)
+                break
+            m = re.fullmatch(r"fma\((\w+), (\w+), " + q + r"\)", e)
+            if m:
+                d2 = defs.get(m.group(2), "")
+                if d2.endswith(", -3.60299993)"):
+                    val = ("DFG d1", 1.699)
+                    break
+                if d2.endswith(", 8.40400028)"):
+                    val = ("DFG b4", -4.853)
+                    break
+                m3 = re.fullmatch(r"fma\((\w+), (\w+), " + C + r"\)", d2)
+                if m3 and defs.get(m3.group(2), "").endswith(", 8.40400028)"):
+                    val = ("DFG b3", 0.9903)
+                    break
+                m4 = re.fullmatch(r"fma\((\w+), (\w+), (\w+)\)", d2)
+                if m4 and m4.group(1) == m.group(1) and defs.get(m4.group(3), "") == f"0.0 - {m.group(1)}":
+                    val = ("GGX denominator 1", 1.0)
+                    break
+            m = re.fullmatch(r"fma\((\w+), " + q + r", (\w+)\)", e)
+            if m:
+                d3 = defs.get(m.group(2), "")
+                if "0.193900004" in d3:
+                    val = ("DFG d4", 1.404)
+                    break
+                if prefix == "fp" and re.search(r"fma\(\w+, \w+, [vf]p_c\d+\.data\[2\]\.[xyz]\)$", defs.get(m.group(1), "")):
+                    val = ("hemisphere factor (GUESS)", HEMI_FACTOR)
+                    break
+                if prefix == "fp" and len(lst) == 3:
+                    val = ("1/pi (direct specular)", 0.3183099)
+                    break
+            if re.fullmatch(r"temp_\d+ \+ " + q, e) or re.fullmatch(q + r" \+ temp_\d+", e):
+                val = ("DFG d0", 0.6045)
+                break
+        name = f"{key[0]}.{key[1]}"
+        if val:
+            blk[key[0] * 4 + "xyzw".index(key[1])] = val[1]
+            why[name] = val[0]
+        else:
+            why[name] = "unknown -> 0 (GUESS: off)"
+    return blk, why
+
+
+# ---- the environment block (per light class) from the course palette ---------------------------------------------------------
+def _rgb(c, k=1.0):
+    return [c["R"] * k, c["G"] * k, c["B"] * k]
+
+
+def env_rows(pal: dict, light_class: str = "dv") -> list[float]:
+    """64 vec4 rows of the env block. Row meanings are read off the shaders (CONFIRMED by use, notes pass 6); which palette value
+    fills each row is ours (GUESS unless said): light_class "dv" = DvLight + Fog.Main + Rim.IntensityDV, "cloud" = CloudLight +
+    Fog.Cloud + Rim.IntensityCloud."""
+    import numpy as np
+    e = [0.0] * (64 * 4)
+
+    def row(r, v):
+        e[r * 4:r * 4 + len(v)] = [float(x) for x in v]
+    L = pal["CloudLight" if light_class == "cloud" else "DvLight"]
+    fog = pal["Fog"]["Cloud" if light_class == "cloud" else "Main"]
+    rim = pal["Rim"]
+    hemi = L["Hemi"]
+    row(1, _rgb(hemi["Sky"], hemi["Intensity"]))                    # x HEMI_FACTOR in the shader
+    row(2, _rgb(hemi["Ground"], hemi["Intensity"]))
+    row(5, _rgb(L["Main"]["Color"], L["Main"]["Intensity"]))
+    la, lo = np.radians(L["Main"]["Latitude"]), np.radians(L["Main"]["Longitude"])
+    row(23, [-np.cos(la) * np.cos(lo), -np.sin(la), -np.cos(la) * np.sin(lo)])   # the direction light travels (towards -dir_of)
+    span = max(fog["End"] - fog["Start"], 1e-3)
+    row(10, _rgb(fog["Color"]) + [fog["Color"]["A"]])                 # fog colour, .w max fog
+    row(11, [0.0, 0.0, -1.0, -fog["Start"] / span])                  # fog along the view (view-space -z), offset
+    row(12, [1.0 / span, fog.get("Damp", 1.0)])                       # .x scale, .y exponent
+    row(13, [1.0, 1.0, 1.0, 0.0])                                     # height-fog tint, strength 0 (off: not in the palette sets read)
+    row(14, [0.0, 1.0, 0.0, 0.0])
+    row(15, [1.0])
+    em = pal.get("Emission", {}).get("Color", {"R": 1, "G": 1, "B": 1})
+    row(25, _rgb(em))
+    row(26, _rgb(em))
+    row(33, [1.0, 1.0])                                               # cube irradiance scale (GUESS 1)
+    row(35, _rgb(rim["Color"]))
+    row(36, [rim.get("Width", 1.0), rim.get("Power", 1.0)])
+    ri = rim["IntensityCloud" if light_class == "cloud" else "IntensityDV"]
+    row(38, [0.0, 0.0, ri, ri])
+    row(39, _rgb(em))
+    row(40, [1.0])                                                    # roughness scale (GUESS 1)
+    row(45, [pal["Fog"]["Option"].get("SkyColorRatio", 0.0)])         # how much the scene behind tints the fog colour
+    row(48, [1, 0, 0])
+    row(49, [0, 1, 0])
+    row(50, [0, 0, 1])                                                # volume fog transform identity; 47 = 0: volume fog off
+    row(51, [1.0, 0.0, 0.0, 0.0])                                     # wind direction (GUESS; the wind amplitudes in c1 are 0)
+    return e
+
+
+def cube_faces(pal: dict, light_class: str = "dv", size: int = 16) -> tuple[list, list]:
+    """Two small cube maps the game renders at run time (not in any file): (irradiance at N, reflection by R), 6 faces each
+    (+X -X +Y -Y +Z -Z, GL order), size x size RGB float. GUESS: irradiance = the palette's SubDiff0-2 lights (N.L / pi);
+    reflection = the palette's EnvMap (Sky0 at the top, Sky1, Horizon at the horizon, Ground0 / Ground1 below)."""
+    import numpy as np
+    L = pal["CloudLight" if light_class == "cloud" else "DvLight"]
+    em = pal["EnvMap"]
+    t = (np.arange(size) + 0.5) / size * 2 - 1
+    u, v = np.meshgrid(t, t)
+    one = np.ones_like(u)
+    dirs = [(one, -v, -u), (-one, -v, u), (u, one, v), (u, -one, -v), (u, -v, one), (-u, -v, -one)]
+    subs = []
+    for k in ("SubDiff0", "SubDiff1", "SubDiff2"):
+        if k in L:
+            la, lo = np.radians(L[k]["Latitude"]), np.radians(L[k]["Longitude"])
+            subs.append((np.array([np.cos(la) * np.cos(lo), np.sin(la), np.cos(la) * np.sin(lo)]),
+                         np.array(_rgb(L[k]["Color"], L[k]["Intensity"]))))
+    keys = [("Sky0", 1.0), ("Sky1", 0.5), ("Horizon", 0.0), ("Ground0", -0.5), ("Ground1", -1.0)]
+    cols = [np.array(_rgb(em[k]["Color"], em[k]["Intensity"])) for k, _ in keys]
+    ys = [y for _, y in keys]
+    irr, refl = [], []
+    for x, y, z in dirs:
+        n = np.stack([x, y, z], -1)
+        n /= np.linalg.norm(n, axis=-1, keepdims=True)
+        a = np.zeros(n.shape)
+        for d, c in subs:
+            a += np.clip(n @ d, 0, None)[..., None] * c / np.pi
+        irr.append(a)
+        yy = n[..., 1]
+        r = np.stack([np.interp(-yy, [-y for y in ys], [c[ch] for c in cols]) for ch in range(3)], -1)
+        refl.append(r)
+    return irr, refl
+
+
+# ---- one program's files next to the .mvb3 -----------------------------------------------------------------------------------
+RENDERSTATE = {"opaque": "0", "mask": "1", "translucent": "2"}   # gsys_render_state_mode -> gsys_renderstate (CONFIRMED by keys)
+
+
+class Exact:
+    """The exact program per material from the player's own shader archive (SecredUber...bfsha.zs, tools/wonder/bfsha.py):
+    material options + render state -> key -> archive program (colour pass: gsys_assign_material, unskinned) -> the
+    Ryujinx program whose guest code is that program's code, byte for byte. Also gives each stage's real c1 constant data.
+    The archive -> Ryujinx table is cached in tools/wonder/cache (gitignored; dump-derived)."""
+
+    def __init__(self, d: Dump, bfsha_path: str):
+        import pickle
+        import bfsha
+        self.d, self.data = d, bfsha.load(str(bfsha_path))
+        self.m = bfsha.models(self.data)["SecredUber"]
+        cache = HERE / "cache" / "bfsha_ryujinx.pkl"
+        stamp = (str(bfsha_path), str(d.out), len(d.rows))
+        tab = None
+        if cache.exists():
+            st, tab = pickle.loads(cache.read_bytes())
+            tab = tab if st == stamp else None
+        if tab is None:
+            tab = self._table()
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_bytes(pickle.dumps((stamp, tab)))
+        self.ryu = tab                    # archive program -> Ryujinx pid
+
+    def _table(self) -> dict[int, int]:
+        m, data = self.m, self.data
+        vs, fs = {}, {}
+        for v in range(m.nvar):
+            st = m.stages(v)
+            if "vertex" in st and "pixel" in st:
+                vs.setdefault(st["vertex"]["code"], set()).add(v)
+                fs.setdefault(st["pixel"]["code"], set()).add(v)
+        var2prog = {}
+        for p in range(m.nprog):
+            var2prog.setdefault(m.variation(p), []).append(p)
+        out: dict[int, int] = {}
+        for pid, r in sorted(self.d.rows.items()):
+            if "vs" not in r or "fs" not in r:
+                continue
+            blk = []
+            for s in ("vs", "fs"):
+                g = (self.d.out / "guest_bin" / f"g{int(r[s]['guest_index'][1:]):04d}.bin").read_bytes()
+                i = data.find(g)
+                blk.append(i - 0x30 if i >= 0 else None)
+            for v in vs.get(blk[0], set()) & fs.get(blk[1], set()):
+                for p in var2prog.get(v, []):
+                    out.setdefault(p, pid)
+        return out
+
+    def program(self, opts: dict, render: dict | None) -> tuple[int | None, int | None]:
+        vals = {k: str(v) for k, v in opts.items()}
+        if render:
+            vals["gsys_renderstate"] = RENDERSTATE.get(render["mode"], vals.get("gsys_renderstate", "0"))
+            vals["gsys_alpha_test_enable"] = "1" if render["alpha_test"] and render["mode"] == "mask" else "0"
+        p = self.m.find(vals, {"gsys_weight": "0", "gsys_assign_type": "gsys_assign_material"})
+        return p, (self.ryu.get(p) if p is not None else None)
+
+    def const(self, p: int, stage: str) -> list[float]:
+        """64 vec4 rows of the stage's c1 (the compiler's literal pool, read from the archive: exact)."""
+        c = self.m.const_data(self.m.variation(p), "vertex" if stage == "vs" else "pixel")
+        f = list(struct.unpack(f"<{len(c) // 4}f", c[:len(c) // 4 * 4]))
+        return (f + [0.0] * 256)[:max(256, len(f))]
+
+
+def write_program(d: Dump, pid: int, to: Path, exact: "Exact | None" = None, bprog: int | None = None) -> dict:
+    """Writes pNNNN.{vert,frag} (GL 3.3) and pNNNN.es.{vert,frag} (ES 3.0) into `to`; returns {"blocks": {name: kind},
+    "samplers": [(name, type, handle, bank)], "const": {"vs": rows, "fs": rows}, "notes": {...}, "state": {...}}."""
+    kinds = slot_kinds(d, pid)
+    res = {"blocks": {}, "samplers": [], "const": {}, "notes": {}}
+    for stage, ext, pre in (("vs", "vert", "vp"), ("fs", "frag", "fp")):
+        src = d.glsl(pid, stage)
+        for es in (False, True):
+            out, info = adapt(src, stage, es)
+            (to / f"p{pid:04d}{'.es' if es else ''}.{ext}").write_text(out, encoding="utf-8", newline="\n")
+        for name, slot in info["blocks"].items():
+            res["blocks"][name] = kinds[stage].get(slot, "unknown") if slot != 1 else f"const_{stage}"
+        res["samplers"] += [s for s in info["samplers"] if s not in res["samplers"]]
+        res["const"][stage], res["notes"][stage] = const_block(src, pre)
+        if exact is not None and bprog is not None:   # the real literal pool replaces the rule-based guesses
+            res["const"][stage], res["notes"][stage] = exact.const(bprog, stage), {"all": f"archive program {bprog} (exact)"}
+    a = d.ana.get(pid, {})
+    res["state"] = {"blend": a.get("blend_rt0", "off"), "depth_write": a.get("depth_write", "True"), "cull": a.get("cull", "none"),
+                    "a2c": a.get("a2c", "off"), "alpha_test": a.get("alpha_test", "off")}
+    return res
 
 
 # ---- CLI ---------------------------------------------------------------------------------------------------------------------

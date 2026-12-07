@@ -231,6 +231,7 @@ def export(theme: str, out_dir: Path) -> Path:
         print(f"  lowpoly: thinning level {low_level} (k={2 ** low_level}), {dropped} of {n0} instances dropped")
     tex_list, tex_ids = [], {}
     meshes, model_pieces, model_ids = [], [], {}
+    wmeshes = []                  # --shaders: per mesh (same order as meshes) model, material, extra vertex streams
 
     def tex_for(key, alb, alpha, tint):
         if key in tex_ids:
@@ -279,11 +280,20 @@ def export(theme: str, out_dir: Path) -> Path:
             tris = np.asarray(tris, np.int64)
             ex = gpu[si]
             tan = ex["tan"]
+            # the bring-your-own shader streams (uv1, uv2, vertex colour; uv0 / white when the shape has none), thinned with the mesh
+            nv0 = len(p)
+            u1 = ex["u1"][:, :2] if ex.get("u1") is not None else uv
+            u2 = ex["u2"][:, :2] if ex.get("u2") is not None else uv
+            c0 = ex["c0"][:, :4] if ex.get("c0") is not None else np.ones((nv0, 4))
+            extra = np.concatenate([u1, u2, c0], 1) if len(u1) == len(u2) == len(c0) == nv0 else np.c_[uv, uv, np.ones((nv0, 4))]
             if lod and len(tris) > (24 if LOWPOLY else 600):
-                nn4 = np.concatenate([nn, tan], 1)                       # thin() carries normals; tangents ride along
+                nn4 = np.concatenate([nn, tan, extra], 1)                # thin() carries normals; tangents + extra streams ride along
                 p, nn4, uv, tris = thin(p, nn4, uv, tris, 2 ** low_level if LOWPOLY else LOD_K[lod])
-                nn, tan = nn4[:, :3], nn4[:, 3:]
+                nn, tan, extra = nn4[:, :3], nn4[:, 3:7], nn4[:, 7:]
             sea = theme == "Overworld" and ("Umi" in model or model.endswith(("FarGroundA", "FarGroundB")))   # all Ground* use the blue wave-sheet texture
+            if SHADERS is not None:
+                sea = False   # exact mode: the real program draws the real sea material; no stand-in texture
+                wmeshes.append(dict(model=model, material=ex.get("material"), extra=extra.astype(np.float32)))
             if sea:   # Wonder's sea is smooth turquoise water with a soft highlight, not the striped wave sheet: our own smooth texture (GUESS look)
                 yy, xx = np.mgrid[0:64, 0:64] / 63.0
                 water = np.array([0.10, 0.72, 0.80]) * (1 - yy[..., None]) + np.array([0.45, 0.88, 0.90]) * yy[..., None]
@@ -361,6 +371,8 @@ def export(theme: str, out_dir: Path) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / (f"{theme}.3ds.mvb3" if LOWPOLY else f"{theme}.mvb3")
     path.write_bytes(blob.getvalue())
+    if SHADERS is not None and not LOWPOLY:
+        write_shaders(theme, pal, wmeshes, out_dir / f"{theme}.wshader")
     nv = sum(len(m[5]) for m in meshes)
     nt = sum(len(m[10]) for m in meshes)
     print(f"{theme}: course {n}, palette {base}, {len(insts)} instances, {len(model_pieces)} models, {len(meshes)} meshes, "
@@ -368,14 +380,131 @@ def export(theme: str, out_dir: Path) -> Path:
     return path
 
 
+SHADERS = None                # --shaders <out dir>: the player's Ryujinx GLSL dump (tools/wonder/wonder_shaders.py)
+BFSHA = None                  # --bfsha <SecredUber...bfsha.zs>: the player's own shader archive -> exact program + c1 per material
+TEX_KIND = {"srgb": 0, "unorm": 1, "snorm": 2}
+
+
+def write_shaders(theme: str, pal: dict, wmeshes: list, to: Path) -> None:
+    """Bring-your-own shaders: per mesh, the Wonder program its material uses (wonder_shaders.match), adapted to GL 3.3 / ES 3.0,
+    with its textures at the program's handles, its material block, the palette's env block per light class, the two run-time
+    cube maps and the extra vertex streams. Written next to the .mvb3 on the player's machine only (never into git). Manifest:
+    <Theme>.wshader/wshader.txt (read by game/render/Backdrop3DGL.cpp; no file / any failure = the generic shader)."""
+    import bntx
+    import material_params as MP
+    import wonder_shaders as WS
+    d = WS.Dump(SHADERS)
+    ex = WS.Exact(d, BFSHA) if BFSHA is not None else None
+    bprog = {}
+    to.mkdir(parents=True, exist_ok=True)
+    lines = ["wshader 1"]
+    progs, feats, chosen, texfiles = {}, {}, {}, {}
+    bfres = {}
+    for i, wm in enumerate(wmeshes):
+        model, mat = wm["model"], wm["material"]
+        if model not in feats:
+            feats[model] = dict(WS.material_features(model))
+            f = scene3d._index()[model]
+            raw = bntx.load(RAW / "Model" / f)
+            bfres[model] = (MP.data_blocks(raw), scene3d._file_actor(f))
+            feats[model]["_render"] = MP.render_state(raw)
+        feat = feats[model].get(mat)
+        if feat is None:
+            continue
+        if mat not in chosen:
+            bp, pid = ex.program(feat["opts"], feats[model]["_render"].get(mat)) if ex else (None, None)
+            if pid is not None:
+                chosen[mat], bprog[pid] = pid, bp
+                print(f"  {mat}: program {pid} (archive program {bp}: exact)")
+            else:
+                best = WS.match(d, feat, top=1)
+                chosen[mat] = best[0][1] if best else None
+                print(f"  {mat}: program {chosen[mat]}" + (f" (score {best[0][0]:.1f}, GUESS" + (f"; archive program {bp} not "
+                      "in the dump)" if bp is not None else ")") if best else " (no match: generic shader)"))
+        pid = chosen[mat]
+        if pid is None:
+            continue
+        if pid not in progs:
+            try:
+                progs[pid] = WS.write_program(d, pid, to, ex, bprog.get(pid))
+            except ValueError as e:
+                print(f"  ! p{pid}: {e} (generic shader for its meshes)")
+                progs[pid] = None
+            if progs[pid]:
+                info = progs[pid]
+                lines.append(f"program {pid} p{pid:04d}")
+                for name, kind in info["blocks"].items():
+                    lines.append(f"block {pid} {name} {kind}")
+                for name, typ, handle, bank in info["samplers"]:
+                    lines.append(f"sampler {pid} {name} {typ} {handle} {bank}")
+                for stage in ("vs", "fs"):
+                    if stage in info["const"]:
+                        fn = f"c{pid:04d}_{stage}.bin"
+                        (to / fn).write_bytes(struct.pack(f"<{len(info['const'][stage])}f", *info["const"][stage]))
+                        lines.append(f"const {pid} {stage} {fn}")
+                st = info["state"]
+                lines.append(f"state {pid} {st['blend'].replace(' ', '')} {st['depth_write']} {st['cull']} {st['a2c']}")
+        if not progs[pid]:
+            continue
+        blocks, actor = bfres[model]
+        data, srt = blocks.get(mat, (b"", {}))
+        prm = dict(actor.params.get(mat, {}))
+        prm.update(srt)
+        mb = WS.material_block(data, prm)
+        (to / f"m{i:04d}.bin").write_bytes(struct.pack(f"<{len(mb)}f", *mb))
+        ext = np.ascontiguousarray(wm["extra"], np.float32)
+        (to / f"v{i:04d}.bin").write_bytes(ext.astype("<f4").tobytes())
+        cls = "cloud" if str(feat["opts"].get("i_category")) == "7" else "dv"
+        lines.append(f"mesh {i} {pid} {cls} m{i:04d}.bin v{i:04d}.bin")
+        fmts = dict(feat["textures"])
+        for handle, tname in sorted(WS.texture_handles(d, pid, feat).items()):
+            if tname not in texfiles:
+                img = actor.tex.get(tname)
+                if img is None:
+                    continue
+                fmt = fmts.get(tname, "")
+                kind = "srgb" if "Srgb" in fmt else ("snorm" if "Snorm" in fmt else "unorm")
+                a8 = (np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8)
+                if fmt.startswith("Bc4"):   # one channel: (r, 0, 0, 1) as the GPU returns it
+                    a8[..., 1:3] = 128 if kind == "snorm" else 0
+                    a8[..., 3] = 255
+                elif fmt.startswith("Bc5"):  # two channels: (r, g, 0, 1)
+                    a8[..., 2] = 128 if kind == "snorm" else 0
+                    a8[..., 3] = 255
+                from PIL import Image
+                fn = f"t{len(texfiles):04d}.png"
+                Image.fromarray(a8, "RGBA").save(to / fn)
+                texfiles[tname] = (fn, kind)
+            fn, kind = texfiles[tname]
+            lines.append(f"mtex {i} {handle} {fn} {TEX_KIND[kind]}")
+    for cls in ("dv", "cloud"):
+        e = WS.env_rows(pal, cls)
+        (to / f"env_{cls}.bin").write_bytes(struct.pack(f"<{len(e)}f", *e))
+        irr, refl = WS.cube_faces(pal, cls)
+        for nm, faces in (("irr", irr), ("refl", refl)):
+            arr = np.stack(faces).astype("<f4")
+            (to / f"cube_{nm}_{cls}.bin").write_bytes(struct.pack("<I", arr.shape[1]) + arr.tobytes())
+        lines.append(f"env {cls} env_{cls}.bin cube_irr_{cls}.bin cube_refl_{cls}.bin")
+    (to / "wshader.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    print(f"  shaders: {sum(1 for p in progs.values() if p)} programs, {sum(1 for l in lines if l.startswith('mesh '))} of "
+          f"{len(wmeshes)} meshes, {len(texfiles)} textures -> {to}")
+
+
 def main() -> int:
-    global LOWPOLY
+    global LOWPOLY, SHADERS, BFSHA
     LOWPOLY = "--lowpoly" in sys.argv
+    if "--shaders" in sys.argv:
+        SHADERS = Path(sys.argv[sys.argv.index("--shaders") + 1])
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     out = Path(r"C:\Users\Anthony\Downloads\Multiverse Revival\Data\Wonder\Resources\GameThemes\Wonder")
     if "--out" in sys.argv:
         out = Path(sys.argv[sys.argv.index("--out") + 1])
         args = [a for a in args if a != str(out)]
+    if SHADERS is not None:
+        args = [a for a in args if a != str(SHADERS) and a != sys.argv[sys.argv.index("--shaders") + 1]]
+    if "--bfsha" in sys.argv:
+        BFSHA = sys.argv[sys.argv.index("--bfsha") + 1]
+        args = [a for a in args if a != BFSHA]
     if "--all" in sys.argv:
         tmp = HERE.parents[1] / "tmp"
         tmp.mkdir(exist_ok=True)
@@ -385,7 +514,9 @@ def main() -> int:
             if MB.free_gb() < 3.0:
                 print("  ! less than 3 GB RAM free, stopping before", name)
                 return 1
-            r = subprocess.run([sys.executable, "-I", __file__, name, "--out", str(out)] + (["--lowpoly"] if LOWPOLY else []), env=env)
+            r = subprocess.run([sys.executable, "-I", __file__, name, "--out", str(out)] + (["--lowpoly"] if LOWPOLY else [])
+                               + (["--shaders", str(SHADERS)] if SHADERS is not None else [])
+                               + (["--bfsha", BFSHA] if BFSHA is not None else []), env=env)
             print("  ", name, "ok" if r.returncode == 0 else f"FAILED {r.returncode}")
         return 0
     export(args[0], out)

@@ -139,7 +139,9 @@ def piece_gpu(model: str):
         pr = a.params.get(mat, {})
         out.append(dict(tan=np.c_[t, w], nmap=nmap, emi=emi, cc0=list(pr.get("const_color0", (1, 1, 1, 1)))[:3],
                         emi_k=float(pr.get("material_emission_intensity", (1.0,))[0]),
-                        alpha_ref=float(pr.get("gsys_alpha_test_ref_value", (0.5,))[0])))
+                        alpha_ref=float(pr.get("gsys_alpha_test_ref_value", (0.5,))[0]),
+                        material=mat,   # for the bring-your-own shader export: the raw extra vertex streams (None when absent)
+                        u1=at.get("_u1"), u2=at.get("_u2"), c0=at.get("_c0")))
     return out
 
 
