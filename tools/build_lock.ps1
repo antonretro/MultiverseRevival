@@ -87,12 +87,22 @@ function Enter-BuildLock($cmdArgs = @(), [switch]$Exclusive) {
     # (2026-12-01) Disk guard: C: filled up twice today (0 MB free) and builds died halfway with "No space left on device",
     # leaving truncated files behind. Under 5 GB free on C: no build starts: the slot goes back and the caller stops.
     # Override for one run with MVR_ALLOW_LOW_DISK=1.
-    $freeNow = (Get-PSDrive C -ErrorAction SilentlyContinue).Free
-    if ($freeNow -and $freeNow -lt 5GB -and $env:MVR_ALLOW_LOW_DISK -ne '1') {
-        Exit-BuildLock $m
-        $msg = "build lock: REFUSED - C: has only $([math]::Round($freeNow / 1GB, 1)) GB free (need 5 GB). Free space on C: (old C:\mvr worktrees, C:\mvr_tmp) and run again."
-        Write-Host $msg
-        throw $msg
+    # (2026-12-07, coordinator) Builds now live on E: (worktrees, build dirs, ccache, and temp below once C: is under 10 GB),
+    # while C:'s free space swings by several GB with the Windows page file. So the 5 GB check is on the drive the build
+    # writes to (the current folder's drive, resolved through the C:\mvr junctions), and C: keeps a 2 GB floor for Windows.
+    $buildPath = (Get-Location).Path
+    try { $item = Get-Item -LiteralPath $buildPath -ErrorAction Stop; while ($item) { if ($item.LinkType -eq 'Junction' -or $item.LinkType -eq 'SymbolicLink') { $buildPath = @($item.Target)[0] + $buildPath.Substring($item.FullName.Length); break }; $item = $item.Parent } } catch {}
+    $buildDrive = $buildPath.Substring(0, 1).ToUpper()
+    $checks = @(@{ Drive = $buildDrive; Need = 5GB })
+    if ($buildDrive -ne 'C') { $checks += @{ Drive = 'C'; Need = 2GB } }
+    foreach ($c in $checks) {
+        $freeNow = (Get-PSDrive $c.Drive -ErrorAction SilentlyContinue).Free
+        if ($freeNow -and $freeNow -lt $c.Need -and $env:MVR_ALLOW_LOW_DISK -ne '1') {
+            Exit-BuildLock $m
+            $msg = "build lock: REFUSED - $($c.Drive): has only $([math]::Round($freeNow / 1GB, 1)) GB free (need $([int]($c.Need / 1GB)) GB). Free space on $($c.Drive): and run again."
+            Write-Host $msg
+            throw $msg
+        }
     }
     # (2026-11-29) No longer waits for AntonCut's Rust builds: AntonCut rebuilds often, and waiting up to 45 min each
     # time stalled every Multiverse job. One Multiverse build + one cargo build at a time is fine on this PC.
@@ -100,7 +110,8 @@ function Enter-BuildLock($cmdArgs = @(), [switch]$Exclusive) {
     # (2026-12-01, Anthony: "Yes, move to C:") Compiler / linker temp files go to C:\mvr_tmp on the NVMe SSD. E: is a slow USB
     # drive that can disconnect. If C: drops under 10 GB free, fall back to E:\mvr_tmp with a warning.
     $freeC = (Get-PSDrive C -ErrorAction SilentlyContinue).Free
-    if ($freeC -and $freeC -ge 10GB) { $tmp = 'C:\mvr_tmp' }
+    if ($buildDrive -ne 'C' -and (Test-Path "${buildDrive}:\")) { $tmp = "${buildDrive}:\mvr_tmp" }  # (2026-12-07) builds on E: keep their temp on E: too
+    elseif ($freeC -and $freeC -ge 10GB) { $tmp = 'C:\mvr_tmp' }
     elseif (Test-Path 'E:\') { $tmp = 'E:\mvr_tmp'; Write-Host "build lock: WARNING C: has $([int]($freeC/1GB)) GB free (< 10): temp files go to E:\mvr_tmp" }
     else { $tmp = $null }
     if ($tmp) {
