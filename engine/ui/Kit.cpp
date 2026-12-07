@@ -754,7 +754,7 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
     // The header font (Options > Video > Header font; the default on PC is Mario: MARIO_Font_v3_Solid.otf, the one the LEVELS
     // title uses): every headline / card title draws with it through displayText (thin outline, soft shadow), smooth at any scale.
     // The pixel font below is only for the "Pixel" choice or when the font file is not installed.
-    if (g.fonts.customDisplay && g.fonts.display && g.fonts.headerFontStyle != 3 && !pixelText()) {
+    if (g.fonts.customDisplay && g.fonts.display && g.fonts.headerFontStyle != 3) {  // also at 400x240: headers are big enough for the Mario font
         std::string up(s);
         for (char& ch : up) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
         float size = height * 0.95f;
@@ -841,7 +841,7 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
 }
 
 void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Align a, Argb c) {
-    if (pixelText()) {  // the pixel screens: the pixel font already reads as a header
+    if (pixelText(Weight::Display)) {  // the Mario / Mario Maker header font is drawn smooth on the small canvas too  // the pixel screens: the pixel font already reads as a header
         textMid(r, s, x, y, h, size, c, a, Weight::Bold);
         return;
     }
