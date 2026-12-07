@@ -94,9 +94,10 @@ void LoadingScope::end() {
     if (!id_) return;
     LoadingIndicator::get().end(id_);
     id_ = 0;
-    if (blocking_) {
+    if (blocking_ && loading::hasPresenter()) {  // loads before the first frame (boot, the attract level) do not count
         std::lock_guard<std::mutex> lk(g_histM);
-        g_lastSec[label_] = LoadingIndicator::nowSec() - t0_;
+        double& h = g_lastSec[label_];
+        h = std::max(LoadingIndicator::nowSec() - t0_, h * 0.5);  // one slow load keeps the next few announced too
     }
 }
 
@@ -109,6 +110,8 @@ double g_lastPresent = -1;
 }  // namespace
 
 std::thread::id g_mainThread;
+
+bool hasPresenter() { return static_cast<bool>(g_presenter); }
 
 void setPresenter(std::function<void()> present) {
     g_presenter = std::move(present);
@@ -137,8 +140,9 @@ void drawBlocking(SDL_Renderer* r) {
     const mvr::kit::Canvas cv = mvr::kit::begin(r);
     mvr::kit::scrim(r, 0.5f);  // over the last world picture (Window::repeatWorld)
     const float size = 28.0f;
-    const float tw = label.empty() ? 0.0f : mvr::kit::textW(label, 11.0f, mvr::kit::Weight::Bold);
-    const float w = std::max(110.0f, size + 24.0f + tw + 16.0f), h = 48.0f;
+    const float ts = std::clamp(size * 0.55f, 7.0f, 14.0f);  // the size kit::spinner draws its label at
+    const float tw = label.empty() ? 0.0f : mvr::kit::textW(label, ts, mvr::kit::Weight::Bold);
+    const float w = std::max(110.0f, 14.0f + size + std::max(3.0f, size * 0.3f) + tw + 16.0f), h = 48.0f;
     const float x = (cv.w - w) * 0.5f, y = (cv.h - h) * 0.5f;
     mvr::kit::panel(r, {x, y, w, h});
     mvr::kit::spinner(r, x + 14.0f + size * 0.5f, y + h * 0.5f, size, mvr::kit::look().accent, label);

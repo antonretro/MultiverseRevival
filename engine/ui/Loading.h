@@ -66,6 +66,7 @@ namespace loading {
 void drawOverlay(SDL_Renderer* r);
 // Main-thread work is about to block: AppContext installs a function that paints one frame (panel + spinner) and presents it.
 void setPresenter(std::function<void()> present);
+bool hasPresenter();  // the loop is running (blocking scopes learn their durations only from then on)
 // Paints the blocking panel: call from the presenter (dim, centred card, spinner, label) inside a kit canvas.
 void drawBlocking(SDL_Renderer* r);
 // Present a frame now (no-op without a presenter or when nothing is open).
