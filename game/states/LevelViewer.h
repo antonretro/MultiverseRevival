@@ -701,7 +701,13 @@ private:
     std::unordered_map<int, std::pair<int, std::string>> tileFallbackHit_;  // id -> (source index or -1, sheet name)
     // Enterable pipes. Down: stand on the head and press Down. Right: walk into a sideways mouth.
     // StageName set -> go there (spawn at its PipeExit with ExitIndex); empty + PipeType 1 -> back to where you came from.
-    struct Warp { enum Dir { Down, Right, Up, Left } dir = Down; int x = 0, y = 0; std::string stage; int exitIndex = 0, pipeType = 0; };
+    struct Warp { enum Dir { Down, Right, Up, Left } dir = Down; int x = 0, y = 0; std::string stage; int exitIndex = 0, pipeType = 0; bool arrival = false; };
+    // arrival: the pipe is a stage's way in (UseAsExitIndex). With no StageName of its own it is the way back (two-way pipe, ours:
+    // the shipped levels' Sub2 pipes have only UseAsExitIndex, so the player was stuck there).
+    static bool isReturnPipe(const Warp& w) { return w.stage.empty() && (w.pipeType == 1 || w.pipeType == 4 || w.arrival); }
+    // Synthetic exit index of "the pipe at (x, y)": the way back from a sub-stage spawns at the pipe that was entered.
+    static int pipeAtKey(int x, int y) { return (1 << 20) + y * 8192 + x; }
+    std::vector<std::pair<std::string, int>> returnStack_;    // deeper stages to go back through (Main -> Sub2 -> Sub3: Sub3 returns to Sub2, then Main)
     std::vector<Warp> warps_;
     struct PipeExit { int x = 0, y = 0, dir = 1; };
     std::unordered_map<int, PipeExit> pipeExits_;             // ExitIndex -> pipe mouth position (tiles) + direction
@@ -1207,6 +1213,8 @@ private:
     int rainIntensity() const;                  // 0..10: the fullest area's counter (the editor shows them at full)
     int stormFlash_ = 0, stormSince_ = 31;
     uint32_t stormRng_ = 20241201u;
+    const void* crateRide_ = nullptr;     // the crate / wall Mario stood on last tick (compared only, never dereferenced)
+    const void* crateRideNow_ = nullptr;  // ... and this tick
     uint32_t floatRng_ = 20261203u;  // crate / ice block buoyancy jitter (the original calls rand(); ours is seeded, deterministic)
     uint32_t floatRand() { floatRng_ = floatRng_ * 1103515245u + 12345u; return (floatRng_ >> 16) & 0x7fffu; }
     bool objectInWater(float x, float y) const { return y >= waterSurfaceY_ || inBatch2Water(x, y) || waterTileAt(x, y); }

@@ -80,6 +80,9 @@ void LevelViewer::openLevel(size_t index) {
     current_ = index;
     talkSmooth_ = {};  // no talk bubble carried over from the last level
     poolPick_ = -1;  // "Once per play": a new level picks again (deaths and checkpoints keep the pick)
+    returnStage_.clear();  // the way back through a sub-stage's pipe belongs to one level
+    returnExit_ = 0;
+    returnStack_.clear();
     newName_.clear();
     error_.clear();
     resetDoors();
@@ -1362,6 +1365,7 @@ void LevelViewer::buildStructures() {
             if (dir == 0) dir = o.value("UpToDown", true) ? 1 : 4;  // FUN_005edf30: UpToDown false -> upside-down (4), else upright (1)
             builtPipes.push_back({x, y, dir});
             if (const int ex = o.value("UseAsExitIndex", -1); ex >= 0 && !pipeExits_.count(ex)) pipeExits_[ex] = {x, y, dir};
+            pipeExits_[pipeAtKey(x, y)] = {x, y, dir};  // the way back from a sub-stage lands on the pipe that was entered
             const auto notSolid = [&](int tx, int ty) {
                 return tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles &&
                        tileCollision(level_.tileAt(tx, ty)) != TileCollision::Solid;
@@ -1373,8 +1377,8 @@ void LevelViewer::buildStructures() {
                     if (p.length <= 0 && (!notSolid(x, y - dy) || !notSolid(x + 1, y - dy))) break;
                     add(x, y - dy, 30); add(x + 1, y - dy, 31);
                 }
-                if (o.contains("StageName") || o.contains("PipeType"))
-                    warps_.push_back({Warp::Up, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0)});
+                if (o.contains("StageName") || o.contains("PipeType") || o.contains("UseAsExitIndex"))
+                    warps_.push_back({Warp::Up, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
                 continue;
             }
             if (dir == 2) {  // Horizontal pipe facing left, body going right (FUN_005f02e0: mouth 11/27, body 12/28)
@@ -1385,8 +1389,8 @@ void LevelViewer::buildStructures() {
                                           !notSolid(x + dx, y) || !notSolid(x + dx, y + 1))) break;
                     add(x + dx, y, 12); add(x + dx, y + 1, 28);
                 }
-                if (o.contains("StageName") || o.contains("PipeType"))
-                    warps_.push_back({Warp::Right, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0)});
+                if (o.contains("StageName") || o.contains("PipeType") || o.contains("UseAsExitIndex"))
+                    warps_.push_back({Warp::Right, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
                 continue;
             }
             if (dir == 5 || dir == 3) {  // Horizontal pipe facing right, body going left (FUN_005f05d0: mouth 13/29, body 12/28)
@@ -1396,8 +1400,8 @@ void LevelViewer::buildStructures() {
                     if (p.length <= 0 && (!notSolid(x - dx, y) || !notSolid(x - dx, y + 1))) break;
                     add(x - dx, y, 12); add(x - dx, y + 1, 28);
                 }
-                if (o.contains("StageName") || o.contains("PipeType"))
-                    warps_.push_back({Warp::Left, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0)});
+                if (o.contains("StageName") || o.contains("PipeType") || o.contains("UseAsExitIndex"))
+                    warps_.push_back({Warp::Left, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
                 continue;
             }
             if (false) {  // outlined for now; a StageName still warps (Down / Right entry, inferred)
@@ -1409,8 +1413,8 @@ void LevelViewer::buildStructures() {
             }
             if (p.length <= 0) p.length = runDown(x, y);
             for (int dy = 0; dy < p.length; ++dy) { add(x, y + dy, dy == 0 ? 14 : 30); add(x + 1, y + dy, dy == 0 ? 15 : 31); }
-            if (o.contains("StageName") || o.contains("PipeType"))
-                warps_.push_back({Warp::Down, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0)});
+            if (o.contains("StageName") || o.contains("PipeType") || o.contains("UseAsExitIndex"))
+                warps_.push_back({Warp::Down, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
         } else if (type == 1010) {  // MapObjectPipeBody: vertical body, no head
             const int len = runDown(x, y - 1);
             for (int dy = 0; dy < len; ++dy) { add(x, y + dy, 30); add(x + 1, y + dy, 31); }
@@ -1418,6 +1422,7 @@ void LevelViewer::buildStructures() {
             const int pdir = o.value("UpToDown", true) ? 2 : 5;
             builtPipes.push_back({x, y, pdir});
             if (const int ex = o.value("UseAsExitIndex", -1); ex >= 0 && !pipeExits_.count(ex)) pipeExits_[ex] = {x, y, pdir};
+            pipeExits_[pipeAtKey(x, y)] = {x, y, pdir};
             int len = o.value("Length", 0);
             if (len <= 0) {
                 len = 1;
@@ -1430,7 +1435,7 @@ void LevelViewer::buildStructures() {
                 const bool mouth = dx == (mouthRight ? len - 1 : 0);
                 add(x + dx, y, mouth ? (mouthRight ? 13 : 11) : 12); add(x + dx, y + 1, mouth ? (mouthRight ? 29 : 27) : 28);
             }
-            warps_.push_back({Warp::Right, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0)});
+            warps_.push_back({Warp::Right, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
         } else if (type == 1018 || type == 1020 || type == 1026 || type == 1023 || type == 1024 || type == 1025 || type == 1014) {  // Bill Blaster stack, Wall, Water: tile cells (LevelViewerBatch2.cpp)
             for (const MapCell& mc : batch2Cells(o)) {
                 // Water is background scenery: behind the tile layer, so ground tiles win. Blaster / Wall stay in front.
@@ -1774,7 +1779,7 @@ bool LevelViewer::enterPipe() {
             inside = input_.left && player_.onGround() && std::fabs(player_.y() - (w.y + 2) * T) < 0.5f &&
                      player_.x() - player_.halfWidth() <= (w.x + 1) * T + 0.5f && player_.x() > (w.x + 1) * T;
         if (!inside) continue;
-        if (w.stage.empty() && !(w.pipeType == 1 && !returnStage_.empty()) && entranceFrom_ < 0) continue;
+        if (w.stage.empty() && !(isReturnPipe(w) && !returnStage_.empty()) && entranceFrom_ < 0) continue;
         pipeWarp_ = w;
         pipeEnterTicks_ = kPipeAnimTicks;
         pipeAnimHorz_ = (w.dir == Warp::Right || w.dir == Warp::Left);
@@ -3437,12 +3442,25 @@ void LevelViewer::tick() {
                 const Warp w = pipeWarp_;
                 if (entranceFrom_ >= 0) leaveEntranceStage();  // CommonEntrance's pipe leads back to the real stage
                 else if (!w.stage.empty()) {
-                    returnStage_ = stage_ != 0 ? stageName(stage_) : fs::path(levelFiles_[current_]).stem().string();
+                    // Remember the way back (a stack: Main -> Sub2 -> Sub3 returns to Sub2, then to Main), landing on the pipe entered.
+                    const bool backWhereFrom = !returnStage_.empty() && (w.stage == returnStage_ || (isMainStageName(w.stage) && (isMainStageName(returnStage_) || returnStage_ == fs::path(levelFiles_[current_]).stem().string())));
+                    if (backWhereFrom) {  // an explicit pipe back to the stage we came from: that way back is used up
+                        returnStage_.clear();
+                        returnExit_ = 0;
+                        if (!returnStack_.empty()) { returnStage_ = returnStack_.back().first; returnExit_ = returnStack_.back().second; returnStack_.pop_back(); }
+                    } else {
+                        if (!returnStage_.empty()) returnStack_.push_back({returnStage_, returnExit_});
+                        returnStage_ = stage_ != 0 ? stageName(stage_) : fs::path(levelFiles_[current_]).stem().string();
+                        returnExit_ = pipeAtKey(w.x, w.y);
+                    }
                     goToStage(w.stage, w.exitIndex);
-                } else if (w.pipeType == 1 && !returnStage_.empty()) {
+                } else if (isReturnPipe(w) && !returnStage_.empty()) {
                     const std::string ret = returnStage_;
+                    const int retExit = returnExit_;
                     returnStage_.clear();
-                    goToStage(ret, returnExit_);
+                    returnExit_ = 0;
+                    if (!returnStack_.empty()) { returnStage_ = returnStack_.back().first; returnExit_ = returnStack_.back().second; returnStack_.pop_back(); }
+                    goToStage(ret, retExit);
                 }
             }
             return;

@@ -769,6 +769,30 @@ void LevelViewer::drawBatch2(int cx, int cy) {
     for (const Bowser& w : b.bowsers) { const auto lerpHere = lerpScope(b.bowsers, w);
         if (w.gone()) continue;
         if (w.flash() > 0 && (w.flash() & 2)) continue;  // blinks while hurt (placed by eye)
+        // The style's own E_Bowser sheet first (EnemySpriteVersion 2, like every other E_<Name> enemy): Idle / AimFire while alive,
+        // Die or the DieXxx of the enemy he was dressed as once, after the last hit. Its picture is the HD one, which the shared
+        // Enemy.sprite frame numbers do not fit (NSMBU / NSMBWii: Enemy.sprite is the 1x 8-bit sheet, so Bowser drew as a jumble
+        // of pieces and loose shells). Ours; the Enemy.sprite frame stays for styles without an E_Bowser.
+        if (const ESheet* es = enemySheet(3008)) {
+            const bool dying = w.state() == Bowser::State::Dying;
+            const char* anim = "Idle";
+            if (dying) {
+                switch (w.realType()) {
+                    case 1: anim = "DieGoomba"; break;
+                    case 2: anim = "DieKoopa"; break;
+                    default: anim = "Die"; break;
+                }
+            } else if (w.breathing()) anim = "AimFire";
+            const SpriteAnimation* a = es->sheet.animation(anim);
+            if (dying && (!a || a->frames.empty())) a = es->sheet.animation("Die");
+            if (!a || a->frames.empty()) a = es->sheet.animation("Idle");
+            if (a && !a->frames.empty()) {
+                const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
+                const uint64_t at = dying ? static_cast<uint64_t>(w.deadAge()) / delay : (static_cast<uint64_t>(w.age()) % (n * delay)) / delay;
+                blit(&es->sheet, es->tex, a->frames[static_cast<size_t>(std::min<uint64_t>(at, n - 1))], w.x(), w.y(), w.facing() < 0, w.flipY());
+                continue;
+            }
+        }
         sprite("Enemy", w.frame(), w.x(), w.y(), w.facing() < 0, w.flipY());  // art faces right (see Enemy::flipX)
     }
 

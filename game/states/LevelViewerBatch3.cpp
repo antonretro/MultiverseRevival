@@ -1311,12 +1311,20 @@ void LevelViewer::updateBatch3() {
                 }
             }
         }
+        crateRideNow_ = nullptr;
         for (StageGizmo& g : gz) {
             if (!g.active || (g.type != 6063 && g.type != 6065)) continue;
             const float cx0 = player_.x(), cy0 = player_.y();
             const SolidHit h = resolveAgainstRect(cx0 - player_.halfWidth(), cy0 - ph, cx0 + player_.halfWidth(), cy0, player_.vy(), g.left(), g.top(), g.right(), g.bottom());
-            if (!h.hit) continue;
-            if (h.landOn) { player_.standOn(h.landY); continue; }
+            // Riding a crate that moves (sinks, bobs in water, gets pushed): while Mario stood on it last tick and his feet are still
+            // within 6 px above its top with no jump, he stays ON it. Without this the grounded flag flickered between ground and air
+            // each time the top slipped away from him, and idle / walk / run flickered with it. Ours.
+            const bool rode = crateRide_ == &g && player_.vy() >= 0.0f && cx0 + player_.halfWidth() > g.left() && cx0 - player_.halfWidth() < g.right();
+            if (!h.hit) {
+                if (rode && cy0 <= g.top() + 0.01f && g.top() - cy0 <= 6.0f) { player_.standOn(g.top()); crateRideNow_ = &g; }
+                continue;
+            }
+            if (h.landOn) { player_.standOn(h.landY); crateRideNow_ = &g; continue; }
             if (h.headHit) { player_.bumpHead(h.headY); continue; }
             float dx = h.dx;
             float moved = 0;
@@ -1330,6 +1338,7 @@ void LevelViewer::updateBatch3() {
             // animation and the P-meter follow the real movement instead of spinning at full speed (Beta 5.1). [guess]
             if (dx != 0 && (player_.vx() > 0) == (dx < 0)) player_.slide(moved);
         }
+        crateRide_ = crateRideNow_;
         // Camera Boundary: clamp the camera while Mario is inside (applied again after the camera follows, see followCamera).
     }
 

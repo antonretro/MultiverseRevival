@@ -80,6 +80,16 @@ public:
                 faceLeft_ = !faceLeft_;
                 vx_ = faceLeft_ ? -0.5f : 0.5f;
             }
+        } else if (vx_ != 0.0f) {
+            // Lit, kicked or thrown: a wall stops it and bounces it back at half speed (it used to slide straight through
+            // walls after a stomp: only the walking state looked ahead). Checked at the body's middle and its feet row.
+            const float lead = x_ + (vx_ > 0.0f ? 8.0f : -8.0f);
+            const int tx = static_cast<int>(std::floor(lead / 16.0f));
+            if (collide(tx, static_cast<int>(std::floor((y_ - 8.0f) / 16.0f))) || collide(tx, static_cast<int>(std::floor((y_ - 1.0f) / 16.0f)))) {
+                x_ -= vx_;
+                vx_ = -vx_ * 0.5f;
+                faceLeft_ = vx_ < 0.0f;
+            }
         }
 
         // Gravity: lands on a solid tile under its feet (the stage floor is only the last stop). It used to fall straight to
