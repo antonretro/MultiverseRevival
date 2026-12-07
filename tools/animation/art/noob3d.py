@@ -227,11 +227,7 @@ def render(yaw=0.0, arm_l=0.0, arm_r=0.0, leg_l=0.0, leg_r=0.0, out_l=0.0, out_r
         x, y, dz = cam.view((px, py, pz))
         return int(round(x)), int(round(y)), dz
 
-    # badge on the torso front (only if the front faces us)
-    if cam.nvec((0, 0, -1))[2] > 0.3:
-        bx, by, _ = surface(-U * 0.55, torso_top - U * 0.35, -U / 2 - 0.01)
-        d.rectangle([bx - 1, by - 1, bx + 1, by + 1], fill=P['badge'])
-        d.point([(bx, by)], fill=P['badge2'])
+    # No torso badge: the classic Noob's shirt is plain blue (Anthony 2026-12-07: "why does he have a red thing").
     # face on the cylinder: features as points on its surface, drawn when they face us
     def curve(fn, n=24):
         return [fn(i / (n - 1)) for i in range(n)]
