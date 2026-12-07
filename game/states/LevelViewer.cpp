@@ -3039,11 +3039,18 @@ void LevelViewer::updateEnemies() {
         }
         const bool fromAbove = fallingAtStart && prevPY_ <= e.y() - e.height() * 0.5f;
         if (!fromAbove && stompedThisTick && e.stompable()) continue;  // still bouncing off the neighbour: no side hit from a stompable walker
+        // A Yoshi / spin stomp on a Spiny or Piranha leaves it standing: while Mario rises off it (a few ticks) it must not hit him [I].
+        if (!fromAbove && !e.stompable() && stompTick_ != ~0ull && tick_ - stompTick_ < 12 && player_.vy() < 0) continue;
         // Spin-jump stomp: in state 0x1b Mario's stomp is attack kind 4, the Yoshi stomp (ControllableObject.c:868 [C]). Goomba /
         // Koopa handlers (Goomba.c:144, Turtle.c:313): finished outright, no shell, puff (vfunction123(1): 4 star bits + spin puff)
         // and "YoshiStomp" [C]. Spiny / Piranha / Podoboo ... (Spiny.c:114): unharmed, puff, "YoshiStompImmune" [C]; that
         // Mario bounces off them unhurt is [I]. A Bullet Bill / Spike Top here follows the walker / immune split by stompable() [I].
-        if (fromAbove && player_.spinJump() && e.harmful()) {
+        // Riding Yoshi: Yoshi::vfunction236(2) answers attack kind 4 whatever the rider does (Mario78 Yoshi.c:228 [C]; Mario's own
+        // answers 4 only while spin jumping), so a stomp from Yoshi's back is the same "YoshiStomp" kind: a Koopa / Buzzy / shell
+        // (resting too) is finished outright instead of being kicked or stopped, and a Spiny / Piranha is bounced off unhurt
+        // [C names, the stomp-test choice of kind 2 vs 4 is I].
+        const bool yoshiStomp = fromAbove && yoshiMounted() && (e.harmful() || e.isShell());
+        if ((fromAbove && player_.spinJump() && e.harmful()) || yoshiStomp) {
             if (e.stompable()) {
                 e.remove();
                 awardKill(100);

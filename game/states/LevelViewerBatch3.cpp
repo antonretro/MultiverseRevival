@@ -1837,8 +1837,12 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         std::string anim = yv.attackPose() ? (yv.tongueOut() ? "Attack" : "Spit")
                            : ridden && player_.crouching() ? "Crouch"
                            : air ? (avy < 0.0f ? "Jump" : "Fall")
-                           : std::fabs(avx) > 0.05f ? "Walk" : "Idle";
-        if (yv.runaway() && !ridden && (anim == "Walk" || anim == "Jump" || anim == "Fall")) anim += "Panic";
+                           : std::fabs(avx) > 0.05f ? "Walk" : ridden ? "Idle" : "IdleWait";
+        // Demo FUN_0050aa70 [C]: with no rider (and nothing in the mouth) the walk / jump / fall frames are the "...Panic" ones, a
+        // riderless Yoshi stands in "IdleWait" (his head bobs every 8 ticks); a full mouth or a swallow adds "SwallowN".
+        const char* swallow = yv.swallowSuffix();
+        if (!ridden && !*swallow && (anim == "Walk" || anim == "Jump" || anim == "Fall")) anim += "Panic";
+        else if (*swallow && anim != "Attack" && anim != "Spit" && ysh && ysh->animation(anim + swallow)) anim += swallow;
         const SpriteAnimation* a = ysh ? ysh->animation(anim) : nullptr;
         if (ysh && ytex && !a) a = ysh->animation("Idle");
         if (yv.baby()) {
@@ -1857,7 +1861,10 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             drawFrame(vs, vt, p.body, yv.x(), yv.y(), cx, cy, left);
             drawFrame(vs, vt, p.head, yv.x() + (left ? -p.hx : p.hx), yv.y() + p.hy, cx, cy, left);
         } else if (ysh && ytex && a && !a->frames.empty()) {
-            const int fi = a->frames[static_cast<size_t>((tick_ / std::max(1, a->delay)) % static_cast<int>(a->frames.size()))];
+            // Frame time (FUN_0050aa70 -> FUN_005a5c30: frame = (tick % (frames * time)) / time) [C]: IdleWait 8 ticks a frame, the walk
+            // cycle 2 ticks a frame at any speed (no speed scaling), everything else is a single frame; a .sprite "Delay" wins.
+            const int per = a->delay > 0 ? a->delay : anim.rfind("IdleWait", 0) == 0 ? 8 : anim.rfind("Walk", 0) == 0 ? 2 : 1;
+            const int fi = a->frames[static_cast<size_t>((tick_ / per) % static_cast<int>(a->frames.size()))];
             drawFrame(ysh, ytex, fi, yv.x(), yv.y(), cx, cy, yv.facing() < 0);
         } else if (playing_) {
             noteFallback("PLACEHOLDER", "Yoshi: no Yoshi art in this style, its family or the shared folders (nothing drawn)");
