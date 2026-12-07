@@ -642,6 +642,7 @@ void Editor::togglePlaytest(bool fromStart) {
         mode_ = Mode::Edit;
         screenLayout().setZoom(zoom_);
         viewer_.setCamera(camX_, camY_);
+        botRestore();  // a bot run ends with the test (its character back, sound on)
         return;
     }
     leftDown_ = rightDown_ = false;
@@ -753,6 +754,9 @@ void Editor::command(const std::string& id) {
     else if (id == "redo") redo();
     else if (id == "test") togglePlaytest(false);
     else if (id == "teststart") togglePlaytest(true);
+    else if (id == "botcheck") botStart(false);
+    else if (id == "botwatch") botStart(true);
+    else if (id == "botsettings") openBotSettings();
     else if (id == "ingame") playInGame();
     else if (id == "settings") {
         if (modern()) { clearSelection(); showProperties(); }
@@ -2443,6 +2447,12 @@ void Editor::handleEvent(const SDL_Event& event) {
 
     switch (mode_) {
         case Mode::Playtest:
+            if (botBusy()) {  // the bot drives: no keys reach the game; the Stop button, F5 and Esc end it
+                if (e.type == SDL_MOUSEMOTION) { mouseX_ = e.motion.x; mouseY_ = e.motion.y; }
+                else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT && botStopRect().contains(e.button.x, e.button.y)) botStop();
+                else if (e.type == SDL_KEYDOWN && !e.key.repeat && (key == SDLK_F5 || key == SDLK_ESCAPE)) botStop();
+                return;
+            }
             if (e.type == SDL_KEYDOWN && !e.key.repeat && (key == SDLK_F5 || key == SDLK_ESCAPE)) {
                 endPlaytest(15);
                 return;
@@ -3248,6 +3258,7 @@ Editor::Action Editor::tick() {
     }
     if (mode_ == Mode::Playtest) {
         if (fx_.blocksInput()) return Action::None;  // the original skips the update while a fade out runs
+        if (botBusy()) { botTick(); return Action::None; }  // the level bot plays (EditorBot.cpp)
         viewer_.tick();
         switch (viewer_.takeEvent()) {
             case LevelViewer::Event::Cleared: endPlaytest(30); break;  // after the goal walk
@@ -3626,6 +3637,7 @@ void Editor::drawOverlays() {
             SDL_RenderDrawLine(r_, static_cast<int>(trail_[i - 1][0]) - cx, static_cast<int>(trail_[i - 1][1]) - 1 - cy,
                                static_cast<int>(trail_[i][0]) - cx, static_cast<int>(trail_[i][1]) - 1 - cy);
     }
+    if (viewer_.stage() == 0) drawBotOverlay(cx, cy);  // the level bot's last answer: stuck / beaten tag, ghost
     // Selection: box and resize handle of the selected object, boxes of the others.
     const bool blink = (ticks_ / 15) % 2 == 0;
     auto drawSel = [&](const ObjRef& ref, bool primary) {
@@ -3746,6 +3758,7 @@ void Editor::drawUi() {
         if (viewer_.dialogue().on)  // the dialogue box (D14, kit), as in the game
             viewer_.setDialogueLayout(drawDialogue(r_, skin_, viewer_.dialogue(), anim::reduceMotion()));
         if (showInputs_) drawInputs();
+        if (botBusy() && modern()) drawBotHud();  // "Checking: try 2 of 3, 45%" + Stop
         const std::string back = PadPrompts::active ? std::string(padButtonLabel(PadButton::Start, PadPrompts::style)) + ": back to editor"
                                                     : "F5 / Esc: back to editor";
         if (modern()) {  // a small pill in the corner at the editor's text size (Anthony: the old 4x pixel hint was huge)

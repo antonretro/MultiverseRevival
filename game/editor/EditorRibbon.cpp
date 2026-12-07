@@ -149,6 +149,9 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
                                 small("grid", "Grid"), small("objects", "Object list"), small("keys", "Shortcuts"),
                                 small("theme", "Game themes")}});
         out.push_back({"UI size", {small("uismall", "Small"), small("uimed", "Medium"), small("uilarge", "Large")}});
+        // The level bot (Beta 5.5) lives here: Home is exactly full at 1280x720 (see the clipped-ribbon check). Also in the Play menu.
+        out.push_back({"Level bot", {big("botcheck", "Can this be beaten?"), small("botwatch", "Watch bot play"),
+                                     small("botsettings", "Bot settings")}});
         out.push_back({"Etc", {big("about", "About")}});
     } else if (tab >= 3) {  // a palette tab: its panels, the style's sprites
         const auto& tabs = paletteTabs();
@@ -281,6 +284,7 @@ kit::Icon ribbonIcon(const std::string& id) {
         {"customblocks", kit::Icon::Grid},
         {"theme", kit::Icon::Palette},      {"test", kit::Icon::Play},         {"fromcursor", kit::Icon::Crosshair},
         {"teststart", kit::Icon::Flag},     {"ingame", kit::Icon::Pad},        {"inputs", kit::Icon::Keyboard},
+        {"botcheck", kit::Icon::Runner},    {"botwatch", kit::Icon::Eye},      {"botsettings", kit::Icon::Gear},
         {"trail", kit::Icon::PathLine},     {"boundary", kit::Icon::Bounds},   {"settings", kit::Icon::Gear},
         {"zoomin", kit::Icon::ZoomIn},      {"zoomout", kit::Icon::ZoomOut},   {"zoom100", kit::Icon::Search},
         {"uismall", kit::Icon::TextSize},   {"uimed", kit::Icon::TextSize},    {"uilarge", kit::Icon::TextSize},
