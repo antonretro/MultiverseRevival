@@ -216,7 +216,7 @@ private:
     bool slippery_ = false;
     bool headHit_ = false;
     bool slopeContact_ = false;  // stood on a slope surface last tick (lets moveX step onto the flat end of a slope)
-    bool slopeSlide_ = true;     // ability card SlopeSlide (0x4000)
+    bool slopeSlide_ = false;    // ability card SlopeSlide (0x4000): off unless the stage ticks it (original levels unchanged)
     bool slopeSliding_ = false;  // actively sliding down a slope (bowls through enemies)
     int slopeDir_ = 0;           // +1 downhill right, -1 downhill left, 0 flat
     bool skidState_ = false;  // the skid state (005dbb70): runs until vx passes zero towards the facing side

@@ -243,7 +243,7 @@ void Editor::setZoom(int pct, bool announce) {
     if (mode_ != Mode::Playtest) screenLayout().setZoom(pct);
     camX_ = cx - s.worldW / 2.0;
     camY_ = cy - s.worldH / 2.0;
-    viewer_.setCamera(camX_, camY_);
+    viewer_.setCamera(camX_, camY_, false);  // re-centering on a zoom stays inside the level (panning may pad past the edges)
     camX_ = viewer_.cameraX();
     camY_ = viewer_.cameraY();
     if (announce) {
@@ -310,7 +310,7 @@ void Editor::zoomAround(int pct, int ux, int uy) {
     setZoom(pct);
     camX_ = wx - px / s.worldPx;  // s is the layout after the change (setZoom re-lays it out)
     camY_ = wy - py / s.worldPx;
-    viewer_.setCamera(camX_, camY_);
+    viewer_.setCamera(camX_, camY_, false);
     camX_ = viewer_.cameraX();
     camY_ = viewer_.cameraY();
 }
@@ -2034,7 +2034,7 @@ void Editor::jumpTo(const ListEntry& e) {
     tool_ = Tool::Select;
     camX_ = e.tx * T + T / 2 - WW() / 2.0;
     camY_ = e.ty * T + T / 2 - WH() / 2.0;
-    viewer_.setCamera(camX_, camY_);
+    viewer_.setCamera(camX_, camY_, false);  // centering on a found object stays inside the level
     camX_ = viewer_.cameraX();
     camY_ = viewer_.cameraY();
     SDL_StopTextInput();

@@ -327,7 +327,8 @@ public:
     void addObject(const std::string& group, int type, double wx, double wy);
     bool removeObjectAt(double wx, double wy);  // topmost object at that point (last placed first)
     // Free camera at (x, y), clamped to the level, no smoothing.
-    void setCamera(double x, double y);
+    // pad = false: clamp strictly to the level (the editor's zoom re-centering); true: the editor may rest up to 45% of the view past an edge.
+    void setCamera(double x, double y, bool pad = true);
     double cameraX() const { return camX_; }
     double cameraY() const { return camY_; }
     float playerVy() const { return player_.vy(); }  // probes

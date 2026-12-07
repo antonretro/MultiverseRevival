@@ -2480,16 +2480,17 @@ void LevelViewer::editTile(int tx, int ty, uint16_t id) {
     slopeShapeTick_ = ~0ull;
 }
 
-void LevelViewer::setCamera(double x, double y) {
+void LevelViewer::setCamera(double x, double y, bool pad) {
     const double vw = screenLayout().worldW, vh = screenLayout().worldH;
     const double maxX = std::max(0.0, level_.widthTiles * T - vw);
     const double fit = level_.heightTiles * T - vh;
     const double maxY = std::max(0.0, fit) + 16;
-    if (!playing_) {
+    if (!playing_ && pad) {
         // Editor (#51): allow scrolling past all 4 level edges so docked side/bottom UI panels never hide the level.
         const double padX = vw * 0.45, padY = vh * 0.45;
         camX_ = prevCamX_ = std::clamp(x, -padX, maxX + padX);
-        camY_ = prevCamY_ = std::clamp(y, std::min(-32.0, fit - 16) - padY, maxY + padY);
+        // y >= 1e8 means "the bottom" (new level / sub-stage, where stages are built from): the real bottom, not the padding.
+        camY_ = prevCamY_ = y >= 1e8 ? maxY : std::clamp(y, std::min(-32.0, fit - 16) - padY, maxY + padY);
         return;
     }
     camX_ = prevCamX_ = std::clamp(x, 0.0, maxX);

@@ -32,13 +32,13 @@ static int failures = 0;
     } while (0)
 
 static void table() {
-    CHECK(ability::kCount == 14, "14 ability bits (13 in v7.8 + SuperJump in Demo 2.1)");
+    CHECK(ability::kCount == 15, "15 ability bits (13 in v7.8 + SuperJump in Demo 2.1 + our SlopeSlide 0x4000)");
     std::set<int> bits;
     for (int i = 0; i < ability::kCount; ++i) {
         bits.insert(ability::kAll[i].bit);
         if (ability::kAll[i].bit != 1 << i) { CHECK(false, "table is in bit order (bit i -> card i)"); return; }
     }
-    CHECK(bits.size() == 14, "every bit once, in bit order");
+    CHECK(bits.size() == 15, "every bit once, in bit order");
     CHECK(ability::kAll[6].bit == 0x40 && std::string(ability::kAll[6].anim) == "WallJump", "0x40 = WallJump card");
     CHECK(ability::kAll[12].bit == 0x1000 && std::string(ability::kAll[12].anim) == "HealthPoint", "0x1000 = HealthPoint (HP mode)");
     CHECK(ability::has(0x6d3, ability::WallJump) && !ability::has(0x6d3 & ~0x40, ability::WallJump), "has(): (f & bit) == bit");

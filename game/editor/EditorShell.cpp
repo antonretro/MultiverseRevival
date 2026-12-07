@@ -476,7 +476,7 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
         if (k < 0 || 2 + (k + 1) * kRow > propDrop_.rc.h) return false;  // scrolled out
         return at({propDrop_.rc.x + 2, propDrop_.rc.y + 2 + k * kRow, propDrop_.rc.w - 4, kRow});
     }
-    if (id.rfind("prop:", 0) == 0 && dock_->visible(dock::Panel::Properties)) {  // a property row's value: "prop:<key>"
+    if ((id.rfind("prop:", 0) == 0 || id.rfind("card:", 0) == 0) && dock_->visible(dock::Panel::Properties)) {  // a property row's value: "prop:<key>"; an ability card tile: "card:<bit>"
         const UiRect pr = panelContent(dock_->groupOf(dock::Panel::Properties));
         json* o = const_cast<Editor*>(this)->objectJson(selected_);
         const auto fields = o ? objectFields(*o) : settingsFields();
