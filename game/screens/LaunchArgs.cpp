@@ -120,12 +120,10 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
         const fs::path tries[] = {fs::path(base) / "Ours", fs::path(base) / ".." / "data" / "ours", fs::path("data") / "ours"};
         for (const fs::path& p : tries) {
             if (!mvr::vfs::exists(p / "Resources" / "GameThemes" / "Stickman")) continue;
-            std::error_code ec;
-            const std::string canon = fs::weakly_canonical(p, ec).string();
+            const std::string canon = p.lexically_normal().generic_string();  // plain text compare: no disk calls (pak paths on 3DS)
             bool listed = false;
             for (const std::string& d : dataDirs) {
-                std::error_code ec2;
-                if (fs::weakly_canonical(fs::path(d), ec2).string() == canon) listed = true;
+                if (fs::path(d).lexically_normal().generic_string() == canon) listed = true;
             }
             if (!listed) { la.oursOnly = dataDirs.empty(); dataDirs.push_back(p.string()); }
             else la.oursOnly = dataDirs.size() == 1;

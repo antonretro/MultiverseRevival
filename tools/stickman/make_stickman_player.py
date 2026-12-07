@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw
 SS = 8
 INK = (20, 20, 28, 255)
 BAND = (230, 50, 50, 255)
+SKIN = INK                                       # solid black head, like a traditional stickman
 
 
 def pose(big, name):
@@ -102,6 +103,8 @@ def draw_small(name, band=BAND):
     hx, hy = p["h"]
     for dx, dy in ((-1, -2), (0, -2), (1, -2), (-2, -1), (2, -1), (-2, 0), (2, 0), (-2, 1), (2, 1), (-1, 2), (0, 2), (1, 2)):
         px[hx + dx, hy + dy] = INK
+    for dx in (-1, 0, 1):                                           # face: skin inside the outline
+        for dy in (-1, 0, 1): px[hx + dx, hy + dy] = SKIN
     neck = (hx if name != "crouch" else hx, hy + 3)
     hip = p["hip"]
     _line(px, neck, hip, INK)
@@ -130,7 +133,7 @@ def draw(big, name, band=BAND):
     for h in p["hands"]: line(p["neck"], h)
     for k, f in zip(p["knees"], p["feet"]): line(p["hip"], k); line(k, f)
     hx, hy = S(p["head"]); R = p["r"] * SS
-    d.ellipse([hx - R, hy - R, hx + R, hy + R], outline=INK, width=w)
+    d.ellipse([hx - R, hy - R, hx + R, hy + R], fill=SKIN, outline=INK, width=w)
     if p.get("x"):                                        # dead: X eyes
         e = R * 0.35
         for s in (-1, 1):
@@ -148,7 +151,9 @@ def draw(big, name, band=BAND):
     for y in range(H):                                    # crisp: no half-transparent edge pixels
         for x in range(W):
             r_, g_, b_, a_ = px[x, y]
-            px[x, y] = (r_, g_, b_, 255) if a_ >= 120 else (0, 0, 0, 0)
+            if a_ < 120: px[x, y] = (0, 0, 0, 0); continue
+            # snap to the three drawing colours so the skin / headband / ink never blend into each other
+            px[x, y] = min((INK, SKIN, band), key=lambda c: (c[0] - r_) ** 2 + (c[1] - g_) ** 2 + (c[2] - b_) ** 2)
     return small
 
 

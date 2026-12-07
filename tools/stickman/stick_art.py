@@ -402,7 +402,6 @@ def bg_clouds(w=256, h=240, ink=INK):
             ellipse(im, int(cx + dx * s - r * s), int(cy + dy * s - r * s), int(cx + dx * s + r * s), int(cy + dy * s + r * s), ink, (252, 252, 250, 255))
         for dx, dy, r in ((-10, 2, 6), (-2, -3, 8), (8, 0, 7), (15, 3, 5)):     # erase inner outlines: fill the union
             ellipse(im, int(cx + dx * s - r * s) + 1, int(cy + dy * s - r * s) + 1, int(cx + dx * s + r * s) - 1, int(cy + dy * s + r * s) - 1, None, (252, 252, 250, 255))
-        line(im, (int(cx - 14 * s), int(cy + 7 * s)), (int(cx + 18 * s), int(cy + 7 * s)), ink)
     cloud(50, 44, 1.0); cloud(150, 80, 1.3); cloud(215, 30, 0.8); cloud(112, 20, 0.7)
     return im
 
