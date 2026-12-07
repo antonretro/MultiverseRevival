@@ -3068,6 +3068,9 @@ void LevelViewer::updateEnemies() {
         if (fromAbove) {
             // Stomp: "Pressed" (Goomba/Turtle/... vfunction53, the stomped handler; confirmed name and caller).
             const float top = e.y() - e.height();  // before stomp(): a squashed enemy is shorter
+            // Landing on an already stunned Galoomba only bounces Mario: no points, combo step or stomp count (int51 review: a
+            // Mario left bouncing on one climbed the stomp combo to endless 1-UPs).
+            const bool restomp = e.galoomba() && e.state() == Enemy::State::Shell;
             if (e.stomp(px)) {
                 // Mario's feet go onto the enemy's top, as the original's downward collision puts them (GameObjectBase::vfunction24
                 // runs the stomp on the objects his fall landed on; inferred). Without it his feet stayed up to half an enemy deep,
@@ -3089,8 +3092,12 @@ void LevelViewer::updateEnemies() {
                     if (feet > top && headClear(top)) feet = top;
                     player_.shift(0.0f, feet - player_.y());
                 }
-                player_.bounce(input_.jump); stompedThisTick = true; stompTick_ = tick_; awardKill(100); playSE("Pressed"); stats::bump(stats::Stomps);
-                spawnEffect(FxKind::Hit, e.x(), e.y() - e.height() * 0.5f);  // Hit sparkle: spawn point [I]
+                player_.bounce(input_.jump); stompedThisTick = true; stompTick_ = tick_; playSE("Pressed");
+                if (!restomp) {
+                    awardKill(100);
+                    stats::bump(stats::Stomps);
+                    spawnEffect(FxKind::Hit, e.x(), e.y() - e.height() * 0.5f);  // Hit sparkle: spawn point [I]
+                }
             }
             else if (e.harmful() && e.kind() == Enemy::Kind::Spiny && wearingSpinyHelmet()) {  // worn Spiny helmet: stomp it [guess]
                 e.knockAway(px); player_.bounce(input_.jump); score_ += 100; playSE("Pressed");
