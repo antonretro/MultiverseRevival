@@ -195,6 +195,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
     B3Camera cam;
     cam.viewHeightUnits = P[2];
     cam.dist = P[3];
+    if (const char* e = std::getenv("MVR_B3_DIST")) cam.dist = std::atof(e);  // dev tuning: camera distance (units)
     cam.screenW = screenW;
     cam.screenH = screenH;
     cam.x = (camX + screenW / 2.0) / 16.0 + P[19];  // P[19]: the course's start x offset
