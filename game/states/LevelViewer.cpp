@@ -3021,6 +3021,8 @@ void LevelViewer::updateEnemies() {
         }
         const bool fromAbove = fallingAtStart && prevPY_ <= e.y() - e.height() * 0.5f;
         if (!fromAbove && stompedThisTick && e.stompable()) continue;  // still bouncing off the neighbour: no side hit from a stompable walker
+        // A Yoshi / spin stomp on a Spiny or Piranha leaves it standing: while Mario rises off it (a few ticks) it must not hit him [I].
+        if (!fromAbove && !e.stompable() && stompTick_ != ~0ull && tick_ - stompTick_ < 12 && player_.vy() < 0) continue;
         // Spin-jump stomp: in state 0x1b Mario's stomp is attack kind 4, the Yoshi stomp (ControllableObject.c:868 [C]). Goomba /
         // Koopa handlers (Goomba.c:144, Turtle.c:313): finished outright, no shell, puff (vfunction123(1): 4 star bits + spin puff)
         // and "YoshiStomp" [C]. Spiny / Piranha / Podoboo ... (Spiny.c:114): unharmed, puff, "YoshiStompImmune" [C]; that

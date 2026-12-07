@@ -132,6 +132,73 @@ static void inGame(const std::vector<std::string>& dirs) {
         const std::string m = "piranha " + std::to_string(type) + ": " + (type == 3020 ? "the Muncher is NOT edible" : "Yoshi's tongue eats it");
         CHECK(type == 3020 ? !eaten : eaten, m.c_str());
     }
+
+    // 3b. Piranha height: the tongue is 10 px above Yoshi's feet; a plant is reachable only when its box crosses that row.
+    for (float feet : {208.0f, 200.0f, 192.0f, 160.0f}) {
+        v.newLevel("yoshi piranha height");
+        put(v, "Vehicle", {{"Type", 8001}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3003}, {"X", 238.0}, {"Y", static_cast<double>(feet)}});
+        v.startPlaytest(200, 150);
+        for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
+        bool eaten = false;
+        PlayerInput run;
+        run.run = true;
+        for (int attempt = 0; attempt < 12 && !eaten; ++attempt) {
+            v.setTestInput(run); v.tick(); v.setTestInput({});
+            for (int i = 0; i < 40 && !eaten; ++i) {
+                v.tick();
+                if (attempt == 0 && i == 10) shot(v, "piranha_feet" + std::to_string(static_cast<int>(feet)));
+                for (const Enemy& e : v.enemies()) if (e.type() == 3003 && e.state() == Enemy::State::Gone) eaten = true;
+            }
+            for (int i = 0; i < 20; ++i) v.tick();
+        }
+        std::printf("      Piranha with feet at y %.0f (Yoshi's tongue row y 198): %s\n", feet, eaten ? "eaten" : "out of reach");
+    }
+
+    // 4. Ridden stomp (attack kind 4, Yoshi::vfunction236(2)): a Koopa is finished outright (no shell), a Spiny is bounced off unhurt.
+    for (int type : {3002, 3018}) {
+        v.newLevel("yoshi stomp");
+        put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", type}, {"X", 170.0}, {"Y", 208.0}});  // close: a Spiny throws spikes every 160 ticks
+        v.startPlaytest(120, 150);
+        for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
+        PlayerInput in;
+        bool hurt = false, shotDone = false;
+        for (int i = 0; i < 100; ++i) {  // up to just after the stomp's bounce; later the walking Spiny meets him on the ground
+            // stand still; jump straight up so he lands on the walker (it moves ~20 px during the jump)
+            for (const Enemy& e : v.enemies())
+                if (e.type() == type) in.jump = e.x() - v.playerX() < 34.0f && e.x() > v.playerX() && v.playerOnGround();
+            v.setTestInput(in);
+            v.tick();
+            if (!hurt && v.batch3().yoshiRider < 0 && v.batch3().yoshis[0].runaway()) {
+                hurt = true;
+                for (const Enemy& e : v.enemies())
+                    if (e.type() == type) std::printf("      hit at tick %d: Mario (%.1f, %.1f) vy %.2f, enemy (%.1f, %.1f)\n", i, v.playerX(), v.playerY(), v.playerVy(), e.x(), e.y());
+            }
+            if (!shotDone && v.playerY() < 190.0f && std::fabs(v.playerX() - 120.0f) < 30.0f) { shot(v, "stomp_" + std::to_string(type)); shotDone = true; }
+        }
+        v.setTestInput({});
+        int left = 0, shells = 0;
+        for (const Enemy& e : v.enemies()) if (e.type() == type && e.state() != Enemy::State::Gone) { ++left; shells += e.isShell(); }
+        std::printf("      ridden stomp on %d: enemies left %d (shells %d), Yoshi hit %d\n", type, left, shells, hurt ? 1 : 0);
+        if (type == 3002) CHECK(left == 0, "ridden stomp: a Koopa is finished outright, no shell left");
+        else CHECK(!hurt, "ridden stomp: a Spiny is bounced off without hurting Yoshi");
+    }
+
+    // 5. Idle and walk frame strips: a riderless Yoshi (IdleWait) and a ridden walk.
+    {
+        v.newLevel("yoshi anim");
+        put(v, "Vehicle", {{"Type", 8001}, {"X", 150.0}, {"Y", 208.0}});
+        v.startPlaytest(50, 208);
+        for (int i = 0; i < 40; ++i) v.tick();
+        for (int i = 0; i < 6; ++i) { shot(v, "idle_" + std::to_string(i)); for (int k = 0; k < 8; ++k) v.tick(); }
+        v.startPlaytest(120, 150);
+        for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
+        v.setTestInput(right);
+        for (int i = 0; i < 20; ++i) v.tick();
+        for (int i = 0; i < 8; ++i) { shot(v, "walk_" + std::to_string(i)); v.tick(); }
+        v.setTestInput({});
+    }
 }
 
 int main(int argc, char** argv) {
