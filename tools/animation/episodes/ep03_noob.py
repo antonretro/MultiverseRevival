@@ -1,6 +1,7 @@
 """Multiverse Mayhem, episode 3: "A Roblox NOOB Fell Into Mario's World!"  (Super Mario World / SNES style)
 
-A Roblox noob falls through a crack in the multiverse, T-posing. He never changes style (he's not from here), says OOF and
+Order: [ROBLOX COLD OPEN slot: a real Roblox Studio clip is cut in here] -> [Multiverse Mayhem intro] -> [swirl + pixelate-in
+(mvanim/transitions.py portal_swirl)] and the noob falls out of the portal into Mario's world, T-posing. He never changes style (he's not from here), says OOF and
 respawns, jumps with floaty Roblox physics, can't use Mario items ("ERROR: ITEM NOT SUPPORTED"), wins a dance battle and
 scares Bowser off with a T-pose. Then a portal opens... and pulls MARIO into Roblox (hook for episode 4).
 
@@ -9,13 +10,14 @@ scares Bowser off with a T-pose. Then a portal opens... and pulls MARIO into Rob
 import math, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from PIL import Image, ImageDraw
-from mvanim import core, world, render, cards, roblox, text as X, assets as A
+from mvanim import core, world, render, cards, roblox, transitions, text as X, assets as A
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'out')
 TITLE = "A Roblox NOOB Fell Into Mario's World!"
 G = 192
 BASE = 'SMW'
 Z = 1.6
+COLD_OPEN = 6.0      # seconds reserved for the real Roblox Studio clip (change to the clip's length)
 
 
 def make_level():
@@ -43,6 +45,7 @@ def build(portrait=False):
     ep.hud_label = 'OOFS'
     ep.hud_style = False
     M = {}
+    Z = 1.0 if portrait else globals()['Z']        # the 9:16 Short is only 150 px wide: stay wide so speakers stay on camera
 
     mario = ep.char('mario', 'Mario', 150)
     luigi = ep.char('luigi', 'Luigi', 120)
@@ -69,34 +72,57 @@ def build(portrait=False):
         noob.set_anim(t + 0.5, 'Idle')
         return t + 0.5
 
-    # ================= COLD OPEN: he falls out of the sky, T-posing =================
+    # ================= SLOT 1: ROBLOX COLD OPEN (the real Roblox Studio clip is cut in here) =================
+    # Order: [Roblox clip] -> [Multiverse Mayhem intro] -> [swirl + the noob falls out of the portal into Mario's world].
+    # The clip ends on the full-screen portal colour, so the cut into the swirl is invisible.
     ep.set_theme(0, BASE)
-    ep.music(0, 'Overworld', theme=BASE, vol=0.5)
     ep.cam_set(0, 190, None, Z)
     luigi.face(0, 1); toad.face(0, 1)
-    t = 0.6
-    ep.glitch(t, 0.5); ep.shake(t, 0.6, 3); ep.sfx(t, 'MagicBlast'); ep.flash(t, 0.2, (180, 120, 255), 0.4)
-    ep.emote(mario, t + 0.2, t + 1.2, '?!')
-    noob.show(t + 0.4); noob.at(t + 0.4, 230, -60, 'TPose', 1)
-    noob.spin(t + 0.4, 1.0, 2.0)   # two full turns: lands upright
-    t = noob.move(t + 0.4, 1.0, y=G, kind='in')
+    ep.hold(0, COLD_OPEN)                              # the world waits behind the slot
+    transitions.placeholder_card(ep, 0, COLD_OPEN, 'ROBLOX COLD OPEN')
+    M['cold_open'] = 0.0
+    t = COLD_OPEN
+    M['intro'] = t
+    cards.logo_sting(ep, t, 2.6)
+    t += 2.6
+    M['logo_end'] = t
+
+    # ================= SCENE 0: the noob falls OUT of the portal into Mario's world =================
+    M['arrive'] = t
+    ep.cam_set(t, 215, None, 1.15)                     # wide enough for the portal high in the sky
+    ep.hud(t)
+    ep.music(t, 'Overworld', theme=BASE, vol=0.5)
+    transitions.portal_swirl(ep, t, 1.3)               # full-screen portal colour -> swirl + pixelate-in -> Mario's world
+    exit_x, exit_y = 230, G - 105
+    portal.show(t); portal.at(t, exit_x, exit_y + 20)  # the portal he came through hangs in the sky and closes behind him
+    portal.grow(t + 1.0, 0.5, 1.0, 0.0, 'in')
+    portal.hide(t + 1.6)
+    ep.glitch(t + 0.9, 0.3); ep.shake(t + 0.9, 0.6, 3); ep.flash(t + 0.9, 0.25, (180, 120, 255), 0.4)
+    ep.sfx(t + 0.9, 'MagicBlast')
+    ep.emote(mario, t + 1.5, t + 2.4, '?!')
+    ta = t + 0.9
+    noob.show(ta); noob.at(ta, exit_x, exit_y, 'TPose', 1)
+    noob.spin(ta, 1.0, 2.0)                            # two full turns: lands upright
+    t = noob.move(ta, 1.0, y=G, kind='in')
     noob.set_anim(t, 'Oof')
     ep.shake(t, 0.4, 6); ep.sfx(t, 'HitGround'); ep.sfx(t + 0.02, 'BowserFall', vol=0.5)
+    for i in range(4):                                 # landing dust puffs
+        ep.effect(t + i * 0.05, 'star_hit', exit_x - 18 + 12 * i, G - 6, dur=0.15)
     ep.music_stop(t)
-    ep.zoom_on(t + 0.2, 0, noob, z=2.6, dy=-6)
+    if portrait:
+        ep.focus(t + 0.2, [mario, noob], dur=0.4)
+    else:
+        ep.zoom_on(t + 0.2, 0, noob, z=2.6, dy=-6)
     ep.emote(mario, t + 0.6, t + 1.8, '!!!')
     t += 2.4
     M['hook_end'] = t
-    cards.logo_sting(ep, t, 2.6)
-    t += 2.6
-    ep.cam_set(t, 190, None, Z)
-    ep.hud(t)
-    M['logo_end'] = t
+    ep.cam_set(t, 178 if portrait else 190, None, Z)
 
     # ================= SCENE 1: meet the noob =================
     ep.music(t, 'Overworld', theme=BASE, vol=0.5)
     t += 0.6
     t = luigi.walk(t, 196, speed=50)                 # (room between him and the noob)
+    toad.walk(t, 128, speed=40)                      # Toad steps up to see (and stays on camera in the Short)
     ep.emote(luigi, t, t + 1.0, 'HELLO??')
     t += 1.1
     noob.set_anim(t, 'Idle'); ep.sfx(t, 'ItemPop', vol=0.5)
@@ -150,7 +176,7 @@ def build(portrait=False):
     t += 2.9
     gary.set_anim(t, 'goomba')
     gary.walk(t + 0.6, 640, speed=100)             # sulks off quickly (the others run past here next)
-    t += 1.8
+    t += 1.4
     M['oof_end'] = t
 
     # ================= SCENE 3: Roblox physics =================
@@ -178,7 +204,7 @@ def build(portrait=False):
     noob.jump(t, x=30 * 16 - 25, y=G, h=50, dur=0.9, sfx='JumpSmall')   # lands clear of the ledge and the others
     t += 1.1
     noob.face(t, 1)
-    ep.cam_move(t, 0.5, z=Z)
+    ep.cam_move(t - 0.6 if portrait else t, 0.5, z=Z, cx=(30 * 16 - 25 - 65) if portrait else None)
     M['physics_end'] = t
 
     # ================= SCENE 4: power-ups (they work on him... his way) =================
@@ -256,7 +282,7 @@ def build(portrait=False):
     ep.emote(mario, t, t + 1.0, '...')
     mario.set_anim(t, 'Idle')
     ep.sfx(t + 0.3, 'ClapLong', vol=0.6)
-    t += 2.0
+    t += 1.6
     M['dance_end'] = t
 
     # ================= SCENE 6: Bowser vs the T-pose =================
@@ -282,7 +308,10 @@ def build(portrait=False):
     noob.set_anim(t, 'Front')
     t += 0.5
     noob.set_anim(t, 'TPose'); ep.sfx(t, 'Freeze')
-    ep.zoom_on(t, 0, noob, z=2.4, hold=1.6, dy=-8)
+    if portrait:
+        ep.focus(t, [noob, bowser], dur=0.3)
+    else:
+        ep.zoom_on(t, 0, noob, z=2.4, hold=1.6, dy=-8)
     t += 1.9
     bowser.set_anim(t, 'bowser')
     ep.emote(bowser, t, t + 1.0, '?')
@@ -343,7 +372,7 @@ def build(portrait=False):
 
 def short_segments(M):
     return [
-        (0.0, M['hook_end'] - 0.2),
+        (M['arrive'], M['hook_end'] - 0.2),
         (M['oof'] + 2.4, M['oof'] + 7.0),
         (M['physics'] + 3.5, M['physics_end'] - 1.2),
         (M['items'], M['items'] + 3.0),

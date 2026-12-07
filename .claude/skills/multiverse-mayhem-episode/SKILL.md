@@ -28,6 +28,9 @@ Episodes: `tools/animation/episodes/epNN_<slug>.py`. Renders go to `tools/animat
 Cast: Mario, Luigi (always loses, gets the "EZ" wins), Toad (dies first, has a 1-UP), a Goomba, the Roblox Noob.
 
 ## Recipe
+0. **Continuity check (Anthony):** before writing, read `tools/animation/SERIES.md` -> *Canon* (fixed facts, who knows what, open threads). After the episode is
+   done, append every new fact (with the episode number) and check that none contradicts an existing one; update the arrivals table and open threads. Lore only
+   appears as background clues (the Rift swirl, stamped boxes, the silhouette): the episode must stay fully standalone.
 1. **Pitch**: a clickbait rule ("Every time Mario X, Y happens") that uses something only Multiverse has (28 styles, Weird/Giant
    forms, Toad/Luigi variants). 3 running gags; end with a "next time" hook. Write the beats with rough times in the episode docstring.
 2. **Copy the last episode** as the template (`ep02_gary_jumps.py` is the newest): `make_level()`, `build(portrait)` returning `(ep, markers)`,

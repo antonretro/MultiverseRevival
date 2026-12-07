@@ -59,6 +59,7 @@ Style names: None (SMB1), SMB2, SMB3, SMW, NSMB, NSMBWii, NSMBU, NSMBR, SML2, Yo
 CandyArcade, MarioArcade, SMA4, SMAS, SMBS, SMEW, SMO. See `.claude/skills/multiverse-mayhem-episode` for the episode recipe.
 
 ## Production rules (checklist for every video)
+- **Continuity:** read `SERIES.md` -> *Canon* before writing; append new facts after and check nothing contradicts an existing one.
 Anthony's rules, collected from his feedback. Follow all of them; the glitch checker enforces the visual ones.
 
 **Story and writing**
