@@ -850,7 +850,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Canvas cv = kit::begin(r, canvasW_, canvasH_);
     const kit::Look& L = kit::look();
     const bool touch = bottomScreen();  // 3DS bottom screen: full-screen panel, big touch rows
-    const float rowH = touch ? 24.0f : kRowH, topH = touch ? 30.0f : kTopH, footH = touch ? 28.0f : kFootH;
+    const float rowH = touch ? 24.0f : kRowH, topH = touch ? 30.0f : kTopH, footH = touch ? 28.0f : cv.pixel ? kFootH + 8.0f : kFootH;  // the pixel font (400x240) needs room for a title and two description lines
     const float now = anim::now();
     const bool rm = anim::reduceMotion();
     const float pOpen = anim::openProgress(now - openAt_);
@@ -1052,7 +1052,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             int lo = 0, hi = 100, step = kStep;
             sliderRange(item, lo, hi, step);
             const float frac = hi > lo ? static_cast<float>(v - lo) / static_cast<float>(hi - lo) : 0.0f;
-            const float valW = 46.0f / 3;
+            const float valW = std::max(46.0f / 3, kit::textW(std::to_string(v) + "%", kBody, kit::Weight::Bold) + 2);  // the pixel font (400x240) is wider than 46/3 u
             kit::textMid(r, std::to_string(v) + "%", right, rc.y, rc.h, kBody, L.text, kit::Align::Right, kit::Weight::Bold);
             const float tw = std::min(210.0f / 3, rowW * 0.32f);
             hit.control = {right - valW - 10.0f / 3 - tw, rc.cy() - 1, tw, 2};
@@ -1235,7 +1235,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                                                     : "Back closes Options. Everything is already saved.";
             const float dx = ft.x + kEdge, dw = descR - dx;
             const std::vector<std::string> lines = wrap(body, kBody, dw, 2);
-            const float lh = kBody * 1.4f, hh = kit::lineH(kSmall);
+            const float lh = std::max(kBody * 1.4f, kit::lineH(kBody) + 1), hh = kit::lineH(kSmall);  // the pixel font lines are taller than 1.4 x the size
             float dy = ft.cy() - (hh + lh * lines.size()) / 2;
             kit::text(r, head, dx, dy, kSmall, L.accent, kit::Align::Left, kit::Weight::Bold);
             dy += hh;
