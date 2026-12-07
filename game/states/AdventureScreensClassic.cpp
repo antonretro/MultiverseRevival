@@ -17,7 +17,7 @@ namespace mvr {
 
 namespace {
 constexpr int kW = Hud::kScreenW;
-constexpr unsigned kHint = 0xFFB0B0B0;  // as MenuScreens.cpp
+constexpr unsigned kHint = 0xFFC0C0C0;  // as MenuScreens.cpp
 constexpr unsigned kGold = 0xFFFFD800;
 constexpr unsigned kDim = 0xFF707070;
 constexpr int kPitch = 11;  // ListView row pitch
@@ -136,7 +136,7 @@ void AdventureSlotScreen::drawClassic(SDL_Renderer* r, const UiSkin& skin) const
             }
             // Top right: time played and last played.
             skin.text(r, adventure::formatPlayTime(sl.playSeconds), c.x + c.w - 8, c.y + 6, kHint, BitmapFont::Align::Right);
-            if (sl.lastPlayed > 0) skin.text(r, formatDate(sl.lastPlayed), c.x + c.w - 8, c.y + 17, kDim, BitmapFont::Align::Right);
+            if (sl.lastPlayed > 0) skin.text(r, formatDate(sl.lastPlayed), c.x + c.w - 8, c.y + 17, kHint, BitmapFont::Align::Right);
         }
         if (!focused) continue;
         // The selected file's actions.

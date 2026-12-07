@@ -15,7 +15,7 @@ namespace mvr {
 namespace {
 using kit::FRect;
 using kit::Icon;
-constexpr float kSmall = 13.0f / 3, kBody = 16.0f / 3, kName = 7.5f;  // body 16 px at 720p (design pass: readable)
+constexpr float kSmall = 14.0f / 3, kBody = 17.0f / 3, kName = 7.5f;  // body 16 px at 720p (design pass: readable)
 
 // Clips drawing to a box (kit units: SDL scales the clip by the render scale) for as long as it lives.
 struct ClipTo {

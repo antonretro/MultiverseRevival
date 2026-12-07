@@ -297,7 +297,7 @@ Look baseLook() {
     l.hover = argb(0x35353C);
     l.press = argb(0x404048);
     l.text = argb(0xE4E4E9);
-    l.textDim = argb(0x8A8A94);
+    l.textDim = argb(0xBFBFC8);  // ~75% white: secondary text (b55: was 0x8A8A94, too dim)
     l.textBright = argb(0xFFFFFF);
     l.icon = argb(0xC4C4CC);
     l.iconOff = argb(0x505058);
@@ -391,8 +391,23 @@ const char* accentName(int choice) {
     return n[std::clamp(choice, 0, kAccentCount - 1)];
 }
 
-void setTheme(const Look& base) {
+// Secondary text must reach WCAG AA (4.5:1) on every surface it sits on: nudge it toward the primary text colour.
+static Argb legibleOn(Argb fg, Argb toward, const Argb* bgs, int n) {
+    auto ok = [&](Argb c) {
+        for (int i = 0; i < n; ++i)
+            if (contrast(c & 0xFFFFFF, bgs[i] & 0xFFFFFF) < 4.5) return false;
+        return true;
+    };
+    for (int i = 0; i <= 20 && !ok(fg); ++i) fg = mix(fg, toward, 0.1f * (i < 10 ? 1 : 0.5f)) | 0xFF000000;
+    return fg;
+}
+
+void setTheme(const Look& baseIn) {
     State& g = st();
+    Look base = baseIn;
+    const Argb surfaces[] = {base.bg, base.panel, base.panelAlt, base.window, base.button};
+    base.textDim = legibleOn(base.textDim, base.text, surfaces, 5);
+    base.textSoft = legibleOn(base.textSoft, base.text, surfaces, 5);
     g.base = base;
     const std::string style = g.style;
     g.style = std::string(1, '');  // forces setStyle to derive again with the new base

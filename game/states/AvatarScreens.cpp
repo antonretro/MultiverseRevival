@@ -14,7 +14,7 @@ namespace mvr {
 
 namespace {
 constexpr int kW = Hud::kScreenW;
-constexpr unsigned kHint = 0xFFB0B0B0, kGold = 0xFFFFD800;
+constexpr unsigned kHint = 0xFFC0C0C0, kGold = 0xFFFFD800;
 void solid(SDL_Renderer* r, unsigned argb, int x, int y, int w, int h) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(r, (argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, argb >> 24);
