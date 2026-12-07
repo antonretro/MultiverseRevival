@@ -751,6 +751,21 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
         displayText(r, s, cx, cy - lineH(size) / 2, lineH(size), size, Align::Center);
         return textW(s, size, Weight::Display);
     }
+    // The header font (Options > Video > Header font; the default on PC is Mario: MARIO_Font_v3_Solid.otf, the one the LEVELS
+    // title uses): every headline / card title draws with it through displayText (thin outline, soft shadow), smooth at any scale.
+    // The pixel font below is only for the "Pixel" choice or when the font file is not installed.
+    if (g.fonts.customDisplay && g.fonts.display && g.fonts.headerFontStyle != 3 && !pixelText()) {
+        std::string up(s);
+        for (char& ch : up) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        float size = height * 0.95f;
+        if (maxW > 0) {
+            const float w = textW(up, size, Weight::Display);
+            if (w > maxW && w > 0) size *= maxW / w;
+        }
+        const Argb c = colours == HeadlineColours::Gold ? argb(0xF8D838) : argb(0xFFFFFF);
+        displayText(r, up, cx, cy - height * 0.65f, height * 1.3f, size, Align::Center, c);
+        return textW(up, size, Weight::Display);
+    }
     std::string up(s);
     for (char& ch : up) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
     // Which font draws each character: the theme's own letters first (setHeadlineFonts), else the skin's (Demo 2.1).
@@ -761,7 +776,7 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
         TextureCache* tex;
     };
     std::vector<Pick> picks;
-    int textPx = 2;  // font pixels, the outline included
+    int textPx = 0;  // font pixels (the outline is a separate 1 device pixel pass, not part of the width)
     for (size_t i = 0; i < up.size();) {
         size_t j = i;
         const unsigned code = BitmapFont::nextCode(up, j);
@@ -781,27 +796,46 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
     float sx = 1, sy = 1;
     SDL_RenderGetScale(r, &sx, &sy);
     SDL_RenderSetScale(r, static_cast<float>(n), static_cast<float>(n));
-    const int x0 = static_cast<int>(std::lround(cx * scale / n - (textPx - 2) / 2.0f));
+    const int x0 = static_cast<int>(std::lround(cx * scale / n - textPx / 2.0f));
     const int y0 = static_cast<int>(std::lround(cy * scale / n - BitmapFont::kCell / 2.0f));
-    auto faded = [&](unsigned c) {
-        const unsigned a = static_cast<unsigned>(std::lround(((c >> 24) & 0xFF) * g.alpha));
-        return (std::max(1u, a) << 24) | (c & 0xFFFFFF);
+    auto withA = [&](unsigned rgb, float a) {
+        const unsigned al = static_cast<unsigned>(std::lround(255.0f * std::clamp(a * g.alpha, 0.0f, 1.0f)));
+        return (std::max(1u, al) << 24) | (rgb & 0xFFFFFF);
     };
     static constexpr unsigned kRainbow[4] = {0xFFE62828, 0xFFF8C818, 0xFF3CB446, 0xFF288CE6};
-    // The drop shadow (outlined, one font pixel down-right), then each letter in its colour, each from its own font.
-    for (int pass = 0; pass < 2; ++pass) {
+    // One pass: the whole line, flat-coloured or in its letter colours, shifted by (dx, dy) DEVICE pixels (a viewport shift).
+    auto pass = [&](int dx, int dy, bool letters, unsigned flat, float flatAlpha) {
+        int ow = 0, oh = 0;
+        if (SDL_Texture* t = SDL_GetRenderTarget(r)) SDL_QueryTexture(t, nullptr, nullptr, &ow, &oh);
+        else SDL_GetRendererOutputSize(r, &ow, &oh);
+        // The viewport is stored in device pixels when the scale is 1, so shift it there, then go back to n.
+        SDL_RenderSetScale(r, 1.0f, 1.0f);
+        const SDL_Rect dev{dx, dy, ow, oh};
+        SDL_RenderSetViewport(r, &dev);
+        SDL_RenderSetScale(r, static_cast<float>(n), static_cast<float>(n));
         int x = x0, k = 0;
         for (const Pick& p : picks) {
             const std::string_view ch = std::string_view(up).substr(p.at, p.len);
-            unsigned col = 0xC0000000u;
-            if (pass == 1)
-                col = colours == HeadlineColours::Gold ? 0xFFF8D838u : colours == HeadlineColours::Rainbow ? kRainbow[k % 4] : 0xFFFFFFFFu;
+            unsigned col = flat ? withA(flat, flatAlpha) : 0;
+            if (letters) {
+                const unsigned rgb = colours == HeadlineColours::Gold ? 0xF8D838u : colours == HeadlineColours::Rainbow ? (kRainbow[k % 4] & 0xFFFFFF) : 0xFFFFFFu;
+                col = withA(rgb, 1.0f);
+            }
             if (p.code != ' ') ++k;
-            p.font->draw(r, *p.tex, ch, x + (pass == 0 ? 1 : 0), y0 + (pass == 0 ? 1 : 0), faded(col), Align::Left,
-                         BitmapFont::Style::Outline);
+            p.font->draw(r, *p.tex, ch, x, y0, col, Align::Left, false);
             x += p.font->advance(p.code);
         }
-    }
+    };
+    // 1) a soft shadow (displayText's: a little down, faint), 2) a thin dark outline, 8 neighbours at 1 device pixel (skipped when
+    // Options > Text outline is off), 3) the plain letters in their colour. No 1-font-pixel black block.
+    for (int sdx : {0, 1, 2}) pass(sdx, 2, false, 0x000000, 0.16f);
+    if (BitmapFont::outlineEnabled())
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx)
+                if (dx || dy) pass(dx, dy, false, 0x10121E, 0.92f);
+    pass(0, 0, true, 0, 1.0f);
+    SDL_RenderSetScale(r, 1.0f, 1.0f);
+    SDL_RenderSetViewport(r, nullptr);
     SDL_RenderSetScale(r, sx, sy);
     return static_cast<float>(textPx * n) / scale;
 }
