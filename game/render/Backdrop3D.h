@@ -43,6 +43,7 @@ struct B3Instance {
     float m[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};  // rotation * scale, row major
     float t[3] = {0, 0, 0};
     float biggestScale = 1;
+    float drift = 0;  // world units per second along x (cloud drift, DVBasePosLocator TimeScrollRateX)
 };
 
 // Camera: the level camera's centre in Wonder world units (1 unit = one 16 px tile) and the lens.

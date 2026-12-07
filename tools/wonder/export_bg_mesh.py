@@ -41,9 +41,51 @@ import skeletal  # noqa: E402
 
 RAW = HERE / "cache" / "raw"
 MAX_TEX = 256
+NEAR_Z_MAX = 60.0            # DV pieces in front of the play plane (drawn behind the tiles in Revival)
+LOD_K = {1: 6, 2: 20}         # far instances keep 1/3 or 1/8 of a heavy mesh
+DRIFT_UNITS_PER_S = -0.025 * 60.0   # DVBasePosLocator TimeScrollRateX -0.025 (per frame, GUESS: per 1/60 s), applied to clouds
+
+
+def thin(p, nn, uv, tris, k):
+    """A coarser copy of a heavy mesh: many small cards (flower fields) keep every k-th card; one big surface is vertex-clustered."""
+    nv = len(p)
+    parent = list(range(nv))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    for a, b, c in tris:
+        ra, rb, rc = find(a), find(b), find(c)
+        parent[rb] = ra
+        parent[find(rc)] = ra
+    root = np.array([find(i) for i in range(nv)])
+    comps = np.unique(root)
+    if len(comps) >= 40:
+        keep = set(comps[::k].tolist())
+        sel = np.array([root[t[0]] in keep for t in tris])
+        tris = tris[sel]
+    else:
+        lo, hi = p.min(0), p.max(0)
+        diag = float(np.linalg.norm(hi - lo)) or 1.0
+        for g in (64, 48, 32, 24, 16, 12, 8, 6, 4):
+            cell = diag / g
+            key = np.floor((p - lo) / cell).astype(np.int64)
+            _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+            t2 = inv.reshape(-1)[tris]
+            ok = (t2[:, 0] != t2[:, 1]) & (t2[:, 1] != t2[:, 2]) & (t2[:, 0] != t2[:, 2])
+            if ok.sum() <= len(tris) / k:
+                break
+        p, nn, uv, tris = p[first], nn[first], uv[first], t2[ok]
+        return p, nn, uv, tris
+    used = np.unique(tris)
+    remap = np.zeros(nv, np.int64)
+    remap[used] = np.arange(len(used))
+    return p[used], nn[used], uv[used], remap[tris]
 PARAMS = ["version", "course", "viewHeightUnits(15.5 confirmed)", "camDist(guess)", "fovDeg(derived)", "camYOffset",
           "skyTopR", "skyTopG", "skyTopB", "skyLowR", "skyLowG", "skyLowB",
-          "fogR", "fogG", "fogB", "fogStart", "fogEnd", "fogMax", "scrollRateX", "scrollRateY", "xMin", "xMax", "yMin", "yMax", "skyMidR", "skyMidG", "skyMidB"]
+          "fogR", "fogG", "fogB", "fogStart", "fogEnd", "fogMax", "scrollRateX", "xBase", "xMin", "xMax", "yMin", "yMax", "skyMidR", "skyMidG", "skyMidB", "fogDamp"]
 
 
 def pal_color(c):
@@ -94,17 +136,24 @@ def export(theme: str, out_dir: Path) -> Path:
     base, pal = read_palette(n)
     env = env_from_palette(pal)
     fog = pal["Fog"]["Main"]
-    insts = sorted((i for i in scene3d.instances(course, zmax=-20.0) if not i[0].startswith("Sky") and "Effect" not in i[0]),
-                   key=lambda i: i[1][2])   # sky dome = screen-space gradient (params); wonder-effect stars only in Wonder mode
+    def wanted(i):
+        g, T = i[0], i[1]
+        if g.startswith("Sky") or "Effect" in g:   # sky dome = screen-space gradient (params); wonder-effect stars only in Wonder mode
+            return False
+        return T[2] <= -20.0 or ((g.startswith("DV") or g.startswith("Cloud")) and T[2] <= NEAR_Z_MAX)   # near layer: DV pieces only
+    insts = sorted((i for i in scene3d.instances(course, zmax=NEAR_Z_MAX) if wanted(i)), key=lambda i: i[1][2])
     tex_list, tex_ids = [], {}
     meshes, model_pieces, model_ids = [], [], {}
 
     def tex_for(key, alb, alpha, tint):
         if key in tex_ids:
             return tex_ids[key]
-        if alb is None:
-            rgba = np.ones((2, 2, 4))
+        if alb is None:                                   # flat colour; clouds keep their own alpha mask (not a grey square)
+            shape = alpha.shape if alpha is not None else (2, 2)
+            rgba = np.ones(shape + (4,))
             rgba[..., :3] = tint
+            if alpha is not None:
+                rgba[..., 3] = alpha
         else:
             rgba = np.ones(alb.shape[:2] + (4,))
             rgba[..., :3] = alb
@@ -118,11 +167,22 @@ def export(theme: str, out_dir: Path) -> Path:
         tex_list.append(png_bytes(rgba))
         return tex_ids[key]
 
-    for model in sorted({i[0] for i in insts}):
+    def lod_of(g, T):
+        z = T[2]
+        return 0 if z > -70 else (1 if z > -160 else 2)
+
+    for model, lod in sorted({(i[0], lod_of(i[0], i[1])) for i in insts}):
         pieces = []
         for si, (p, nrm, uv, tris, mat, alpha) in enumerate(scene3d.piece(model)):
             nn = nrm / np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-6)
-            lit = render3d.env_light(env, nn, np.ones((len(nn), 3)), 1.0, 1.0)
+            tris = np.asarray(tris, np.int64)
+            if lod and len(tris) > 600:
+                p, nn, uv, tris = thin(p, nn, uv, tris, LOD_K[lod])
+            if mat.get("cloud"):                          # CloudLight: white tops, blue-grey undersides (scene3d's cloud look)
+                tt = np.clip(0.55 + 0.5 * nn[:, 1], 0, 1)[:, None]
+                lit = np.array([0.69, 0.77, 0.90]) * (1 - tt) + np.array([1.0, 1.0, 1.0]) * tt
+            else:
+                lit = render3d.env_light(env, nn, np.ones((len(nn), 3)), 1.0, 1.0)
             flags = 8 if alpha is not None else 0
             if mat.get("cloud"):
                 flags |= 4 | 1
@@ -133,7 +193,7 @@ def export(theme: str, out_dir: Path) -> Path:
             meshes.append((t, flags, p.astype(np.float32), uv.astype(np.float32), (col * 255).astype(np.uint8),
                            np.asarray(tris, np.uint32)))
             pieces.append(len(meshes) - 1)
-        model_ids[model] = len(model_pieces)
+        model_ids[(model, lod)] = len(model_pieces)
         model_pieces.append(pieces)
 
     xs = [i[1][0] for i in insts] or [0.0]
@@ -150,8 +210,12 @@ def export(theme: str, out_dir: Path) -> Path:
     sky_top = tuple(0.5 * np.array(srgb(pal_color(em["Sky1"]["Color"]))) + 0.5 * np.array(sky_low))
     sky_mid = tuple(0.5 * np.array(sky_top) + 0.5 * np.array(sky_low))
     fog_col = sky_low if pal["Fog"]["Option"]["SkyColorRatio"] >= 0.5 else tuple(srgb(pal_color(fog["Color"])))
-    prm = [1, n, view_h, dist, fov, 0.0, *sky_top, *sky_low, *fog_col, fog["Start"], fog["End"], fog["Color"]["A"],
-           0.0, 0.0, min(xs), max(xs), min(ys), max(ys), *sky_mid]
+    roots = byml.load(course)["Actors"]
+    loc = [a for a in roots if a["Gyaml"] == "DVBasePosLocator"]
+    y_base = float(loc[0]["Translate"][1]) - 0.5 if loc else 0.0   # the course's start height (cave worlds sit at y 100+): level y 0 <-> this
+    x_base = float(loc[0]["Translate"][0]) - 14.0 if loc else 0.0   # the DV scene starts at the locator: level x 14 <-> locator x (Mushroom 14.3)
+    prm = [1, n, view_h, dist, fov, y_base, *sky_top, *sky_low, *fog_col, fog["Start"], fog["End"], fog["Color"]["A"],
+           0.0, x_base, min(xs), max(xs), min(ys), max(ys), *sky_mid, fog.get("Damp", 1.0)]
     prm += [0.0] * (48 - len(prm))
 
     blob = io.BytesIO()
@@ -172,8 +236,9 @@ def export(theme: str, out_dir: Path) -> Path:
         w(struct.pack(f"<I{len(pcs)}I", len(pcs), *pcs))
     w(struct.pack("<I", len(insts)))
     for model, T, Rr, S in insts:
+        drift = DRIFT_UNITS_PER_S if model.startswith("Cloud") else 0.0   # DVBasePosLocator TimeScrollRateX, clouds only (guess)
         M = skeletal.euler(*Rr) @ np.diag(S)
-        w(struct.pack("<I", model_ids[model]) + struct.pack("<9f", *M.flatten()) + struct.pack("<3f", *T) + struct.pack("<f", 0.0))
+        w(struct.pack("<I", model_ids[(model, lod_of(model, T))]) + struct.pack("<9f", *M.flatten()) + struct.pack("<3f", *T) + struct.pack("<f", drift))
     out_dir = out_dir / "Backdrop3D"
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{theme}.mvb3"
