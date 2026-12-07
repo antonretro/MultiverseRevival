@@ -22,7 +22,7 @@ updates a level with a secret edit key; levels get a random `XXX-XXX-XXX` share 
 Edit `server/badwords.txt` to change the word filter (restart the service).
 
 ## Files
-`web/` the public level browser page (served at `/`), `mvr_server/thumb.py` preview picture checks, `mvr_server/levelcode.py` level code + level validation, `content.py` text rules, `proof.py` clear proof, `db.py` data and limits,
+`web/` the public level browser page (served at `/`; also neoarc's Discord levels through the read-only cached proxy `mvr_server/discord.py`, `GET /api/discord/stages[/ID/thumb|level]`), `mvr_server/thumb.py` preview picture checks, `mvr_server/levelcode.py` level code + level validation, `content.py` text rules, `proof.py` clear proof, `db.py` data and limits,
 `app.py` HTTP, `msgpack_lite.py` bounded decoder, `admin.py` moderation CLI, `deploy/` nginx + systemd kit.
 
 Not done: accounts, the original-client e2x `/rpc` (see `docs/server_protocol.md`), server-side replay re-verification (the proof is
