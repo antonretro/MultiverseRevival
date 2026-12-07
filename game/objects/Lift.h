@@ -140,7 +140,7 @@ public:
             fallSpeed_ = 0;
             fallen_ = false;
             respawnTicks_ = 0;
-            if (p_.type == 10) grow_ = 0;  // the blue platform grows back in (Anthony's design choice, b55): no collision until full size
+            if (p_.type == 9 || p_.type == 10) grow_ = 0;  // both respawning fallers grow back in (Anthony's design choice, b55): no collision until full size
         }
     }
     // Growing back in after a respawn (blue type 10): kGrowTicks = 16 ticks = 0.27 s, an ease-out with a small overshoot "pop".
