@@ -387,6 +387,19 @@ int main(int, char**) {
         o.update(press(&UiInput::down));  // VSync
         CHECK(o.config.vsync && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.vsync,
               "VSync is on by default and Confirm turns it off");
+        o.update(press(&UiInput::down));  // Performance mode (Beta 5.5): off on PC, a real button
+        CHECK(o.focusItem() == OptionsScreen::kPerformance && !o.config.performanceMode &&
+                  o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.performanceMode,
+              "Performance mode is off on PC and Confirm turns it on");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.performanceMode, "PerformanceMode is saved and loaded");
+        }
+        o.update(press(&UiInput::down));  // FPS overlay
+        CHECK(o.focusItem() == OptionsScreen::kShowFps && !o.config.showFps &&
+                  o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.showFps,
+              "FPS overlay is off by default and Confirm turns it on");
         o.update(press(&UiInput::down));  // HUD style
         CHECK(o.config.perGameHud && o.valueText(OptionsScreen::kHudStyle) == "Per game", "HUD style is Per game by default");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.perGameHud &&

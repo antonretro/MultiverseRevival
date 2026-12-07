@@ -930,10 +930,18 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
         playSE("DesignToggleProperty");
     };
     if (propSearching_) {
-        if (e.type == SDL_TEXTINPUT) { if (propSearch_.size() < 30) propSearch_ += e.text.text; return true; }
+        // A changed search starts the filtered list at the top: the old scroll of the full list hid the matches (B5.5).
+        if (e.type == SDL_TEXTINPUT) {
+            if (propSearch_.size() < 30) propSearch_ += e.text.text;
+            panelScroll_[static_cast<int>(dock::Panel::Properties)] = 0;
+            return true;
+        }
         if (e.type == SDL_KEYDOWN) {
             const SDL_Keycode k = e.key.keysym.sym;
-            if (k == SDLK_BACKSPACE && !propSearch_.empty()) propSearch_.pop_back();
+            if (k == SDLK_BACKSPACE && !propSearch_.empty()) {
+                propSearch_.pop_back();
+                panelScroll_[static_cast<int>(dock::Panel::Properties)] = 0;
+            }
             else if (k == SDLK_ESCAPE || k == SDLK_RETURN || k == SDLK_KP_ENTER) {
                 if (k == SDLK_ESCAPE) propSearch_.clear();
                 propSearching_ = false;
@@ -1004,7 +1012,7 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
     }
     if (e.type == SDL_MOUSEWHEEL && rc.contains(mouseX_, mouseY_)) {
         int& s = panelScroll_[static_cast<int>(dock::Panel::Properties)];
-        s = std::max(0, s - e.wheel.y * kRow * 2);
+        s = std::max(0, s - e.wheel.y * kRow);  // one row a notch: two skipped the one-tile window of a small panel
         return true;
     }
     if (e.type != SDL_MOUSEBUTTONDOWN || !rc.contains(e.button.x, e.button.y)) return false;

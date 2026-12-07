@@ -400,7 +400,7 @@ void AppContext::applyWindow() {
     mvr::screenLayout().uiPercent = config.uiScalePercent;  // Options > UI size (%): HUD / pixel menus
     mvr::kit::setUiPercent(config.uiScalePercent);           // ...and the kit menus, live while the slider moves
     mvr::screenLayout().viewMode = config.viewMode;  // Options > View (Original / Fill / Large)
-    window.setHdWorld(config.hdTextures);  // Options > HD textures: 2x world target + @2x pictures
+    window.setHdWorld(config.hdTextures && !config.performanceMode);  // Options > HD textures: 2x world target + @2x pictures
     editor->setReduceMotion(config.reduceMotion);  // Options > Reduce motion: no editor style-switch sweep
     mvr::anim::setReduceMotion(config.reduceMotion);  // and the UI kit's springs / tweens snap (D1)
     kitDemo.setBaseReduceMotion(config.reduceMotion);
@@ -410,7 +410,8 @@ void AppContext::applyWindow() {
     viewer.setReduceMotion(config.reduceMotion);  // and no pop-in on level message boxes
     mvr::BitmapFont::setOutlineEnabled(config.textOutline != 2);  // Options > Text outline (Auto: the HUD decides per style)
     viewer.setTextOutlineMode(config.textOutline);
-    viewer.setHdTextures(config.hdTextures);
+    viewer.setHdTextures(config.hdTextures && !config.performanceMode);
+    viewer.setPerformanceMode(config.performanceMode);  // Options > Performance mode: no ground decorations
     mvr::screenLayout().pixelPerfect = config.pixelPerfect;  // Options > Pixel grid (off = Smooth: free rendering)
     // Options > Frame rate: 60 = one frame per tick; Monitor = vsync at the screen's rate with frames between ticks
     // interpolated; Unlimited = no vsync. The logic stays 60 Hz either way.

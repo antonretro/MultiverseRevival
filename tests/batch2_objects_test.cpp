@@ -449,7 +449,8 @@ static void inGame(const std::vector<std::string>& dirs) {
         }
         CHECK(minY < 192 - 60, "Spring: throws Mario up");
 
-        // Bill Blaster: a stack of cannon tiles that fires a Bullet Bill toward Mario and is solid.
+        // Bill Blaster: a stack of cannon tiles that fires a Bullet Bill toward Mario and is solid. Since Beta 5.2 (#54) it has
+        // gravity: placed 2 tiles over the floor (floor top y 176) it falls and rests with its top at 160.
         v.newLevel("b2blaster");
         put(v, "MapObject", {{"Type", 1018}, {"X", 20}, {"Y", 8}});
         v.startPlaytest(100, 208);
@@ -458,10 +459,10 @@ static void inGame(const std::vector<std::string>& dirs) {
         float vx = 0, by = 0;
         for (const Enemy& e : v.enemies())
             if (e.kind() == Enemy::Kind::BulletBill) { ++bills; vx = e.vx(); by = e.y(); }
-        CHECK(bills == 1 && std::fabs(vx + 2.0f) < 0.001f && std::fabs(by - 142) < 0.5f, "Blaster: a Bullet Bill flies left at 2.0 from 14 px under the top");
+        CHECK(bills == 1 && std::fabs(vx + 2.0f) < 0.001f && std::fabs(by - 174) < 0.5f, "Blaster: it falls onto the floor; a Bullet Bill flies left at 2.0 from 14 px under its top");
         v.startPlaytest(328, 100);
         play(v, 60);
-        CHECK(std::fabs(v.playerY() - 128) < 0.5f, "Blaster: its top is solid");
+        CHECK(std::fabs(v.playerY() - 160) < 0.5f, "Blaster: its top is solid (Mario stands on it at 160)");
 
         // Wall: 13 rows of castle brick, PASSABLE scenery (decomp: tiles 0x71 / 0x72 are not solid). Mario falls through it.
         v.newLevel("b2wall");

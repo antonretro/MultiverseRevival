@@ -113,6 +113,21 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         if (found) click(ed, x, y);
         return found;
     };
+    // The 416x240 test window gives the Properties panel room for only a few rows (an ability card tile is taller than the
+    // free space under the preset row): wheel the panel as a player would until the row is wholly shown.
+    auto reveal = [&](const std::string& id) {
+        int px = 0, py = 0;
+        if (!ed.findButton("psearch", px, py)) return false;
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, px, py + 30));
+        for (int i = 0; i < 60 && !ed.findButton(id, x, y); ++i) {
+            SDL_Event w{};
+            w.type = SDL_MOUSEWHEEL;
+            w.wheel.y = i == 0 ? 100 : -1;  // all the way up first, then one notch down at a time
+            ed.handleEvent(w);
+            ed.renderUi();
+        }
+        return ed.findButton(id, x, y);
+    };
     // Menu bar: Stage > Sub-stage 1, then back to Main.
     CHECK(press("menu:3") && press("item:stage1") && viewer.stage() == 1, "Stage menu: Sub-stage 1");
     CHECK(press("menu:3") && press("item:stage0") && viewer.stage() == 0, "Stage menu: Main stage");
@@ -294,7 +309,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             const int stored = viewer.levelData().value("AbilityFlag", -1);
             const int before = stored < 0 ? viewer.abilityFlags() : stored;
             int cx = 0, cy = 0;
-            const bool tile = ed.findButton("card:2", cx, cy);  // Spin jump
+            const bool tile = reveal("card:2");  // Spin jump
             press("card:2");
             const int after = viewer.levelData().value("AbilityFlag", -1);
             CHECK(tile && after >= 0 && (before ^ after) == 2,
@@ -309,16 +324,17 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             typeText(ed, "condition");
             ed.handleEvent(keyDown(SDLK_RETURN));
             ed.renderUi();
-            const bool addRow = press("prop:MVRCCAdd");
+            const bool addRow = reveal("prop:MVRCCAdd") && press("prop:MVRCCAdd");
             ed.renderUi();
             const auto list = mvr::clearcond::parse(viewer.levelData());
             CHECK(addRow && list.size() == 1 && list[0].type == mvr::clearcond::Type::Coins && list[0].target == 10 &&
-                      ed.findButton("prop:MVRCC0Type", x, y),
+                      reveal("prop:MVRCC0Type"),
                   "+ Add condition: Collect 10 coins, with its Condition 1 row");
-            press("prop:MVRCCAdd");
-            press("prop:MVRCCAdd");
+            if (reveal("prop:MVRCCAdd")) press("prop:MVRCCAdd");
             ed.renderUi();
-            CHECK(mvr::clearcond::parse(viewer.levelData()).size() == 3 && !ed.findButton("prop:MVRCCAdd", x, y),
+            if (reveal("prop:MVRCCAdd")) press("prop:MVRCCAdd");
+            ed.renderUi();
+            CHECK(mvr::clearcond::parse(viewer.levelData()).size() == 3 && !reveal("prop:MVRCCAdd"),
                   "At most 3 conditions: the Add row goes away");
             key(ed, SDLK_z, KMOD_LCTRL);
             CHECK(mvr::clearcond::parse(viewer.levelData()).size() == 2, "...one undo takes the last one back");

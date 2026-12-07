@@ -55,10 +55,23 @@ const SpriteSheet& LevelViewer::marioLook() const {
 // that pokes out of the box is fixed with the sprite's draw offset, never the box.
 void LevelViewer::fitBoxToSprites() {
     const auto& tj = themeSettings_.raw();
-    player_.setSmallHeight(static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)));
+    float small = static_cast<float>(tj.value("ControllableObjectSmallHeight", 16));
     // Toad's big hitbox is 24 px; every other tall character is capped at 30 px (never 32 px, so 2-tile tunnels never snag).
     const float styleBig = std::min(30.0f, static_cast<float>(tj.value("ControllableObjectBigHeight", 30)));
-    player_.setBigHeight(character::baseName(character_) == "Toad" ? 24.0f : styleBig);
+    float big = character::baseName(character_) == "Toad" ? 24.0f : styleBig;
+    // Beta 5.5 (Anthony, hitbox per sprite): each form's box is its own sprite measured, not a style number: small = the small
+    // Idle sprite's height (at most one tile), big / suit = the worn form's Idle sprite height minus 2 px (SMB1 32 -> 30, at most
+    // 30 so two-tile gaps stay open), never below the small box. The style numbers above stay as the fallback when a sheet
+    // can't be read. [ours]
+    const float sIdle = mario_.frames.empty() ? 0.0f : costume::headHeight(mario_, "Idle", spriteDirs_);
+    if (sIdle > 0) small = std::clamp(sIdle, 8.0f, 16.0f);
+    const SpriteSheet* bigSheet = formSheet();
+    if (!bigSheet && !marioBig_.frames.empty()) bigSheet = &marioBig_;
+    const float bIdle = bigSheet ? costume::headHeight(*bigSheet, "Idle", spriteDirs_) : 0.0f;
+    // Toad's 24 px is the decomp's own (Toad::vfunction232 @005c1610): it stays, whatever his sprite measures.
+    if (bIdle > 0 && character::baseName(character_) != "Toad") big = std::clamp(bIdle - costume::kBoxBelowSprite, small, 30.0f);
+    player_.setSmallHeight(small);
+    player_.setBigHeight(big);
 }
 
 // Applies a form to the player and the form's movement flags. Clearing a form never changes Mario's size (the callers

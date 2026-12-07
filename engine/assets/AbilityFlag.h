@@ -31,6 +31,9 @@ enum Bit : int {
     HealthPoint = 0x1000,       // "Use Health Point mode"
     SuperJump = 0x2000,         // "Use super jump by holding crouch" (Demo 2.1 editor only, not in v7.8) [C]
     SlopeSlide = 0x4000,        // Revival card: hold Down on a slope to slide and bowl through enemies
+    DoubleJump = 0x8000,        // Revival card (SM64): a second jump within a few ticks of landing is higher
+    LongJump = 0x10000,         // Revival card (SM64): run, crouch and jump = a fast, low, long jump
+    TripleJump = 0x20000,       // Revival card (SM64): a third chained jump is the highest, with a flip
 };
 
 struct Info {
@@ -60,6 +63,9 @@ inline constexpr Info kAll[] = {
     {HealthPoint, "HealthPoint", "Health points", "Use Health Point mode", true},
     {SuperJump, "SuperJump", "Super jump", "Use super jump by holding crouch", true},  // LevelViewer tick (jump start)
     {SlopeSlide, "SlopeSlide", "Slope slide", "Hold Down on a slope to slide and bowl through enemies", true},
+    {DoubleJump, "DoubleJump", "Double jump", "Jump again right after landing for a higher second jump (SM64)", true},
+    {LongJump, "LongJump", "Long jump", "Run, crouch and jump for a fast, long jump (SM64)", true},
+    {TripleJump, "TripleJump", "Triple jump", "A third jump in a row is the highest, with a flip (SM64)", true},
 };
 inline constexpr int kCount = static_cast<int>(sizeof kAll / sizeof kAll[0]);
 

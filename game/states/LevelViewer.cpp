@@ -625,6 +625,8 @@ void LevelViewer::respawn() {
     flying_ = false;
     airSpinUsed_ = false;
     airSpinTicks_ = 0;
+    jumpChain_ = 0;
+    landedTick_ = -1000;
     pounding_ = false;
     poundCooldown_ = 0;
     resetRoadmap();
@@ -2237,6 +2239,7 @@ void LevelViewer::objectsChanged() {
 }
 
 bool LevelViewer::decorationShown(int tx, int ty) const {
+    if (performance_) return false;
     const nlohmann::json& d = level_.raw;
     if (auto on = d.find("MVRThemeDecorations"); on != d.end() && on->is_boolean() && !on->get<bool>()) return false;
     if (auto hid = d.find("MVRHiddenDecorations"); hid != d.end() && hid->is_array())
@@ -2908,9 +2911,15 @@ void LevelViewer::updateEnemies() {
             if (es.contains(tx, ty)) return TileCollision::Solid;
         return collisionFor(tx, ty, kMoverEnemy);  // a Custom Block's CollideWith: the enemy bit
     };
-    // Wake enemies once they are within a tile of the screen. Status: inferred activation range.
-    for (Enemy& e : enemies_)
-        if (!e.active() && e.x() > camX_ - T && e.x() < camX_ + screenLayout().worldW + T) e.activate(player_.x());
+    // Wake enemies inside the Demo 2.1 object window: the view widened by 128 px left, 32 right, 256 up and 128 down
+    // (FUN_00588d40, ENT-006; constants 0x00c32900 = 128, 0x00c32888 = 32, 0x00c32950 = 256 [C]).
+    {
+        const ScreenLayout& sl = screenLayout();
+        for (Enemy& e : enemies_)
+            if (!e.active() && e.x() > camX_ - 128.0f && e.x() < camX_ + sl.worldW + 32.0f && e.y() > camY_ - 256.0f &&
+                e.y() < camY_ + sl.worldH + 128.0f)
+                e.activate(player_.x());
+    }
     for (Enemy& e : enemies_) {
         e.tick(collide, stageGravity_, player_.x());
         // Ice-frozen enemy (Ice Ball) floats in water like the Demo 2.1 FrozenIce block (Enemy::floatFrozen). Water is
@@ -3517,7 +3526,29 @@ void LevelViewer::tick() {
             // ground jump like this is [I] (the caller is reached through a vtable slot).
             // Super jump (card SuperJump 0x2000, Demo 2.1 only): the jump entry (l.348709) takes 1.0 more off vy (DAT_00c32638)
             // when the crouch state (005d7be0) has counted more than 60 ticks; every other state's entry zeroes that count [C].
-            if (hasAbility(ability::SuperJump) && superCrouchTicks_ > 60) player_.push(player_.vx(), player_.vy() - 1.0f);
+            if (hasAbility(ability::SuperJump) && superCrouchTicks_ > 60) player_.boostJump(player_.vx(), player_.vy() - 1.0f);
+            // SM64-style cards (Beta 5.5, ours [guess] numbers): Long jump = running + crouch held at take-off: faster, lower, longer.
+            // Double / Triple jump = ground jumps in a row (each within kChainWindow ticks of landing, moving): the 2nd lifts 0.75 more,
+            // the 3rd 1.5 more with a flip (the AirSpin frames).
+            constexpr int kChainWindow = 14;
+            const bool moving = std::fabs(player_.vx()) > 0.6f;
+            const bool chain = static_cast<int>(tick_) - landedTick_ <= kChainWindow && moving && jumpChain_ > 0;
+            jumpChain_ = chain ? jumpChain_ + 1 : 1;
+            const bool longJump = hasAbility(ability::LongJump) && input_.down && std::fabs(player_.vx()) > 1.2f &&
+                                  player_.vy() > -5.0f;
+            if (longJump) {
+                const float lvx = std::clamp(player_.vx() * 1.5f, -3.5f, 3.5f);
+                player_.boostJump(lvx, -3.0f);  // a low, long arc
+                jumpChain_ = 0;
+            } else if (jumpChain_ == 2 && hasAbility(ability::DoubleJump)) {
+                player_.boostJump(player_.vx(), player_.vy() - 0.75f);
+            } else if (jumpChain_ == 3) {
+                if (hasAbility(ability::TripleJump)) {
+                    player_.boostJump(player_.vx(), player_.vy() - 1.5f);
+                    airSpinTicks_ = 28;  // the flip
+                }
+                jumpChain_ = 0;
+            }
             playSE(player_.big() ? "JumpBig" : "JumpSmall");
             if (input_.jump) cc_.jumped = true;  // clear conditions: "without jumping" (a spring launch without the button is no jump)
         } else if (player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
@@ -3540,6 +3571,7 @@ void LevelViewer::tick() {
             player_.push(player_.vx(), -0.5f);
             playSE("JumpSpin");
         }
+        if (player_.onGround() && !wasOnGround) landedTick_ = static_cast<int>(tick_);  // the jump chain's window starts here
         updateGroundPound(wasOnGround);  // card GroundPound 0x200 (LevelViewerAbilities.cpp)
         // Super jump charge: one tick per tick crouched on the ground (crouch state counter param[0x59], card 0x2000) [C].
         superCrouchTicks_ = hasAbility(ability::SuperJump) && player_.crouching() && player_.onGround() && !player_.swimming()
@@ -3797,7 +3829,11 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
         helmetAtX_ = dxDraw + ox * k + (flip ? -hx : hx) * k;
         helmetAtY_ = py + hy * k;
     }
+    // Super jump charged (card SuperJump, SMB2): Mario flashes gold while the jump is ready.
+    const bool flash = superCharged() && player_.onGround() && (tick_ / 3) % 2 == 0;
+    if (flash) SDL_SetTextureColorMod(sheet, 255, 215, 60);
     drawTextureEx(renderer_, sheet, &src, dst, 0, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    if (flash) SDL_SetTextureColorMod(sheet, 255, 255, 255);
     // Debug overlay (MVR_SHOW_HITBOX=1): the player's collision box, magenta.
     if (showHitboxes()) {
         SDL_SetRenderDrawColor(renderer_, 255, 0, 255, 255);

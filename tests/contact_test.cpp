@@ -702,6 +702,58 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(longCrouch < shortCrouch - 0.9f, "super jump: a jump after 60+ ticks crouched starts 1.0 faster");
         }
 
+        // 20b. Double / Triple / Long jump cards (Revival, SM64-style; 0x8000 / 0x20000 / 0x10000, off = plain jumps).
+        {
+            auto chain = [&](int flags, float out[3]) {
+                v.newLevel("jump chain");
+                v.levelData()["AbilityFlag"] = flags;
+                v.startPlaytest(60, 208);
+                v.applyAbilities();
+                v.setTestInput({}); v.tick();
+                PlayerInput run;
+                run.right = run.run = true;
+                v.setTestInput(run);
+                for (int i = 0; i < 40; ++i) v.tick();  // up to speed
+                for (int k = 0; k < 3; ++k) {
+                    PlayerInput j = run;
+                    j.jump = true;
+                    v.setTestInput(j);
+                    float vy = 0;
+                    for (int i = 0; i < 4 && vy >= 0; ++i) { v.tick(); vy = v.playerForTests().vy(); }
+                    out[k] = vy;
+                    v.setTestInput(run);  // let go, keep running, land
+                    for (int i = 0; i < 90 && !(v.playerForTests().onGround() && i > 3); ++i) v.tick();
+                }
+                v.setTestInput({});
+            };
+            float plain[3], full[3];
+            chain(0, plain);
+            chain(0x8000 | 0x20000, full);
+            CHECK(std::fabs(plain[0] - plain[1]) < 0.3f && std::fabs(plain[1] - plain[2]) < 0.3f, "jump chain: cards off = three equal jumps");
+            CHECK(full[1] < full[0] - 0.5f, "double jump: the 2nd jump in a row starts higher");
+            CHECK(full[2] < full[1] - 0.5f, "triple jump: the 3rd jump in a row is the highest");
+            auto longJ = [&](int flags) {
+                v.newLevel("long jump");
+                v.levelData()["AbilityFlag"] = flags;
+                v.startPlaytest(60, 208);
+                v.applyAbilities();
+                v.setTestInput({}); v.tick();
+                PlayerInput run;
+                run.right = run.run = true;
+                v.setTestInput(run);
+                for (int i = 0; i < 40; ++i) v.tick();
+                PlayerInput lj = run;
+                lj.down = lj.jump = true;
+                v.setTestInput(lj);
+                float vy = 0;
+                for (int i = 0; i < 4 && vy >= 0; ++i) { v.tick(); vy = v.playerForTests().vy(); }
+                v.setTestInput({});
+                return std::make_pair(v.playerForTests().vx(), vy);
+            };
+            const auto lon = longJ(0x10000), loff = longJ(0);
+            CHECK(lon.first > loff.first + 0.3f && lon.second > loff.second + 0.5f, "long jump: crouch + jump while running = faster and lower");
+        }
+
         // 21. Items from shells (card GetItemByShell 0x80): a kicked shell sliding through a coin gives Mario the coin.
         {
             for (const int flags : {0x80, 0}) {
