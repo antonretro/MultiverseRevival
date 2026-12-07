@@ -84,6 +84,13 @@ bool Backdrop3D::load(SDL_Renderer* r, const std::vector<std::string>& roots, co
     clear();
     if (!enabled()) return false;
     namespace fs = std::filesystem;
+#ifndef __3DS__
+    // dev: MVR_B3_DIR=<folder> loads <folder>/<theme>.mvb3 first (test exports in the worktree's tmp, never the Downloads data copy)
+    if (const char* dev = std::getenv("MVR_B3_DIR")) {
+        const fs::path p = fs::path(dev) / (theme + ".mvb3");
+        if (vfs::isFile(p) && loadFile(r, p.string())) return true;
+    }
+#endif
     for (const std::string& root : roots) {
 #ifdef __3DS__
         const char* ext = ".3ds.mvb3";  // tools/wonder/export_bg_mesh.py --lowpoly: <= 4k triangles in view, <= 128 px power-of-two textures
@@ -102,6 +109,7 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
     if (!vfs::read(path, buf) || buf.size() < 8 + 112 * 4) return false;
     Reader in{buf.data(), buf.size()};
     scene_.theme = std::filesystem::path(path).stem().string();
+    scene_.dir = std::filesystem::path(path).parent_path().string();
     const uint8_t* magic = in.bytes(4);
     if (!magic || std::memcmp(magic, "MVB3", 4) != 0 || in.get<uint32_t>() != 2) return false;
     for (float& f : scene_.params) f = in.get<float>();

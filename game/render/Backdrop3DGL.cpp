@@ -20,13 +20,20 @@
 #include <SDL_opengl_glext.h>
 #endif
 
+#include <SDL_image.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <map>
+#include <sstream>
 #include <string>
 #include <vector>
+
+#include "engine/platform/Vfs.h"
 
 namespace mvr {
 
@@ -53,7 +60,8 @@ namespace {
     X(PFNGLBLITFRAMEBUFFERPROC, glBlitFramebuffer) X(PFNGLCHECKFRAMEBUFFERSTATUSPROC, glCheckFramebufferStatus)                          \
     X(PFNGLGENERATEMIPMAPPROC, glGenerateMipmap) X(PFNGLACTIVETEXTUREPROC, glActiveTexture) X(PFNGLBLENDFUNCSEPARATEPROC, glBlendFuncSeparate) \
     X(PFNGLBLENDEQUATIONSEPARATEPROC, glBlendEquationSeparate) X(PFNGLGETUNIFORMBLOCKINDEXPROC, glGetUniformBlockIndex) \
-    X(PFNGLUNIFORMBLOCKBINDINGPROC, glUniformBlockBinding) X(PFNGLBINDBUFFERBASEPROC, glBindBufferBase) X(PFNGLBUFFERSUBDATAPROC, glBufferSubData)
+    X(PFNGLUNIFORMBLOCKBINDINGPROC, glUniformBlockBinding) X(PFNGLBINDBUFFERBASEPROC, glBindBufferBase) X(PFNGLBUFFERSUBDATAPROC, glBufferSubData) \
+    X(PFNGLTEXIMAGE3DPROC, glTexImage3D) X(PFNGLUNIFORM4FPROC, glUniform4f)
 
 // GPU timer queries (the frame-time auto-fallback): desktop GL 3.3 only (ES would need EXT_disjoint_timer_query: the CPU time alone is used there)
 #ifndef MVR_B3_GLES
@@ -263,6 +271,9 @@ void main() {
     col = (col - 0.5) * uGA.y + 0.5 + uGA.z;               // contrast around mid grey, black lift
     float f = pow(clamp((dist - uFog.x) / max(uFog.y - uFog.x, 1.0), 0.0, 1.0), uFog.z) * uFog.w;
     col = mix(col, mix(uFogCol.rgb, uGC.rgb, uGC.w), f);
+#ifdef B3_HDR
+    col = b3Unmap(col);   // into the scene-light target the Wonder programs share: the tone map pass gives this picture back
+#endif
     oCol = vec4(col, a);
 }
 )";
@@ -302,6 +313,9 @@ void main() {
         vec3 under = vec3(0.70, 0.80, 0.95), top = vec3(1.0, 0.99, 0.97);
         c = mix(c, mix(under, top, lit), clamp(cov, 0.0, 0.97));
     }
+#ifdef B3_HDR
+    c = b3Unmap(c);
+#endif
     oCol = vec4(c, 1.0);
 }
 )";
@@ -336,10 +350,31 @@ void main() {
 }
 )";
 
-GLuint compile(GLenum type, const char* body) {
+// ---- Wonder exact path: tone map --------------------------------------------------------------------------------------------
+// Super Mario Bros. Wonder composites its R11G11B10F scene light with a per-channel rational curve y = (a x + b) / (c x + d)
+// (two pieces, white at x ~ 1.5) and writes the result through an sRGB view. The curve and its constants are from SuperWonders
+// (MIT, BelmanteGu: docs/HDR.md, tools/renodx_wonder.py); credited in docs/CREDITS.md. b3Unmap is its inverse, used to put our
+// own (display-referred) sky and generic-shader meshes into the same scene-light target.
+const char* kHdrFns = R"(
+#define B3_HDR 1
+float b3Curve1(float x) { x = max(x, 0.0); return x < 0.3 ? 0.356 * x / (0.3 - 0.2 * x) : min((0.889 * x - 0.133) / (0.75 * x + 0.075), 1.0); }
+vec3 b3Curve(vec3 x) { return vec3(b3Curve1(x.r), b3Curve1(x.g), b3Curve1(x.b)); }
+float b3Unmap1(float y) { y = clamp(y, 0.0, 0.999); return y < 0.445 ? 0.3 * y / (0.356 + 0.2 * y) : (0.133 + 0.075 * y) / (0.889 - 0.75 * y); }
+vec3 b3ToLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
+vec3 b3ToSrgb(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+vec3 b3Unmap(vec3 c) { vec3 l = b3ToLinear(clamp(c, 0.0, 1.0)); return vec3(b3Unmap1(l.r), b3Unmap1(l.g), b3Unmap1(l.b)); }
+)";
+const char* kToneFrag = R"(
+B3_LOC(0) in vec2 vP;
+uniform sampler2D uHdr;
+layout(location=0) out vec4 oCol;
+void main() { oCol = vec4(b3ToSrgb(b3Curve(texture(uHdr, vP).rgb)), 1.0); }
+)";
+
+GLuint compile(GLenum type, const char* body, const char* extra = "") {
     GLuint s = gl.glCreateShader(type);
-    const char* srcs[3] = {kHeader, kCommon, body};
-    gl.glShaderSource(s, 3, srcs, nullptr);
+    const char* srcs[4] = {kHeader, extra, kCommon, body};
+    gl.glShaderSource(s, 4, srcs, nullptr);
     gl.glCompileShader(s);
     GLint ok = 0;
     gl.glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
@@ -353,8 +388,31 @@ GLuint compile(GLenum type, const char* body) {
     return s;
 }
 
-GLuint program(const char* vs, const char* fs) {
-    const GLuint v = compile(GL_VERTEX_SHADER, vs), f = compile(GL_FRAGMENT_SHADER, fs);
+GLuint linkShaders(GLuint v, GLuint f);
+
+GLuint program(const char* vs, const char* fs, const char* extra = "") {
+    return linkShaders(compile(GL_VERTEX_SHADER, vs, extra), compile(GL_FRAGMENT_SHADER, fs, extra));
+}
+
+// a whole shader source as it is (the adapted Wonder programs carry their own #version line)
+GLuint compileRaw(GLenum type, const std::string& src, const char* what) {
+    GLuint s = gl.glCreateShader(type);
+    const char* p = src.c_str();
+    gl.glShaderSource(s, 1, &p, nullptr);
+    gl.glCompileShader(s);
+    GLint ok = 0;
+    gl.glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char log[2048];
+        gl.glGetShaderInfoLog(s, sizeof log, nullptr, log);
+        SDL_Log("Backdrop3D Wonder shader %s: compile error: %s", what, log);
+        gl.glDeleteShader(s);
+        return 0;
+    }
+    return s;
+}
+
+GLuint linkShaders(GLuint v, GLuint f) {
     if (!v || !f) {
         if (v) gl.glDeleteShader(v);
         if (f) gl.glDeleteShader(f);
@@ -513,6 +571,27 @@ struct B3GlMesh {
     GLsizei count = 0;
 };
 
+// ---- Wonder exact path (bring-your-own shaders: <mvb3 dir>/<Theme>.wshader/, made by export_bg_mesh.py --shaders) -------------
+// Uniform blocks of the adapted programs, bound by kind (which Maxwell slot holds which block differs per program; the manifest
+// names the kind of each block): scene, model, layer (system: DV layer table + time), material, env, the vs / fs literal pools.
+enum WKind { WScene, WModel, WLayer, WMaterial, WEnv, WConstVs, WConstFs, WKinds };
+constexpr GLuint kWBind0 = 8;           // UBO binding points 8.. (the generic shader uses 0 and 1)
+constexpr GLsizeiptr kWBlock = 16384;   // every block is declared vec4 data[1024]
+struct WSampler { GLint loc = -1; int handle = 0; bool cube = false, vol = false; };
+struct WProg {
+    GLuint prog = 0, cvs = 0, cfs = 0;   // program, vs / fs literal-pool UBOs
+    std::vector<WSampler> samplers;
+    GLint uVpInv = -1, uVpSize = -1;
+    bool blend = false, depthWrite = true;
+    GLenum src = GL_SRC_ALPHA, dst = GL_ONE_MINUS_SRC_ALPHA;
+};
+struct WMesh {
+    int prog = -1;                       // index into B3Gl::wprogs; -1 = generic shader
+    int cls = 0;                         // light class: 0 DV, 1 cloud (env block + cubes)
+    GLuint ubo = 0, vao = 0, vbo = 0;   // material block, VAO with the extra streams (uv1, uv2, vertex colour)
+    std::vector<std::pair<int, GLuint>> tex;   // handle -> texture
+};
+
 struct B3Gl {
     GLuint prog = 0, skyProg = 0, skyVao = 0;
     GLuint blurProg = 0, compProg = 0, texScene = 0, texDepth = 0, fboScene = 0, texA = 0, texB = 0, fboA = 0, fboB = 0;
@@ -532,6 +611,19 @@ struct B3Gl {
     GLuint uboFrame = 0, uboDraw = 0;
     GLint uAlb = -1, uNrm = -1, uEmi = -1;
     Grade grade;
+    // Wonder exact path (empty = off: the generic shader draws everything into the RGBA8 target, as before)
+    std::vector<WProg> wprogs;
+    std::vector<WMesh> wmeshes;          // one per scene mesh when on
+    std::vector<GLuint> wtex;            // every texture the path owns (freed together)
+    GLuint wUbo[WKinds] = {};            // scene, model, layer; env per class below
+    GLuint wEnv[2] = {}, wIrr[2] = {}, wRefl[2] = {};
+    GLuint wBlack = 0, wWhite = 0, wVol = 0;
+    GLuint progHdr = 0, skyHdr = 0, toneProg = 0;
+    GLint uHdr = -1, uAlbH = -1, uNrmH = -1, uEmiH = -1;
+    GLuint fboHdrMs = 0, rboHdr = 0, rboHdrDepth = 0, fboHdr = 0, texHdr = 0, fboBehind = 0, texBehind = 0;
+    int hw = 0, hh = 0;
+    bool wOff = false;                   // set when the HDR targets cannot be made: the generic path draws
+    bool wonder() const { return !wprogs.empty() && !wOff; }
 };
 
 double b3glGpuMs(const B3Gl* g) { return g ? g->gpuMs : 0.0; }
@@ -557,6 +649,242 @@ bool b3glSupported(SDL_Renderer* r) {
 #endif
     return true;
 }
+
+namespace {
+
+GLuint wUboFrom(const std::vector<uint8_t>& data) {   // a 16 KB uniform buffer, `data` at the start, zero after it
+    std::vector<uint8_t> b(static_cast<size_t>(kWBlock), 0);
+    std::memcpy(b.data(), data.data(), std::min(data.size(), b.size()));
+    GLuint u = 0;
+    gl.glGenBuffers(1, &u);
+    gl.glBindBuffer(GL_UNIFORM_BUFFER, u);
+    gl.glBufferData(GL_UNIFORM_BUFFER, kWBlock, b.data(), GL_STATIC_DRAW);
+    return u;
+}
+
+void wTexParams(GLenum target, bool mip) {
+    g1.TexParameteri(target, GL_TEXTURE_MIN_FILTER, mip ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    g1.TexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    const GLint wrap = target == GL_TEXTURE_2D ? GL_REPEAT : GL_CLAMP_TO_EDGE;
+    g1.TexParameteri(target, GL_TEXTURE_WRAP_S, wrap);
+    g1.TexParameteri(target, GL_TEXTURE_WRAP_T, wrap);
+    if (target != GL_TEXTURE_2D) g1.TexParameteri(target, GL_TEXTURE_WRAP_R, wrap);
+}
+
+GLuint wTex1(B3Gl* g, uint8_t r, uint8_t gg, uint8_t b, uint8_t a) {   // 1x1 RGBA8
+    const uint8_t px[4] = {r, gg, b, a};
+    GLuint id = 0;
+    g1.GenTextures(1, &id);
+    g1.BindTexture(GL_TEXTURE_2D, id);
+    g1.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    wTexParams(GL_TEXTURE_2D, false);
+    g->wtex.push_back(id);
+    return id;
+}
+
+// kind: 0 sRGB colour, 1 linear (unorm), 2 signed (snorm, stored re-centred +128 in the PNG; uploaded as float so mipmaps build)
+GLuint wTexPng(B3Gl* g, const std::filesystem::path& p, int kind) {
+    std::vector<uint8_t> buf;
+    if (!vfs::read(p, buf) || buf.empty()) return 0;
+    SDL_Surface* s = IMG_Load_RW(SDL_RWFromConstMem(buf.data(), static_cast<int>(buf.size())), 1);
+    if (!s) return 0;
+    SDL_Surface* rgba = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(s);
+    if (!rgba) return 0;
+    const int w = rgba->w, h = rgba->h;
+    std::vector<uint8_t> px(static_cast<size_t>(w) * h * 4);
+    for (int y = 0; y < h; ++y) std::memcpy(px.data() + static_cast<size_t>(y) * w * 4, static_cast<uint8_t*>(rgba->pixels) + static_cast<size_t>(y) * rgba->pitch, static_cast<size_t>(w) * 4);
+    SDL_FreeSurface(rgba);
+    GLuint id = 0;
+    g1.GenTextures(1, &id);
+    g1.BindTexture(GL_TEXTURE_2D, id);
+    if (kind == 2) {
+        std::vector<float> f(px.size());
+        for (size_t i = 0; i < px.size(); ++i) f[i] = std::max(-1.f, (static_cast<int>(px[i]) - 128) / 127.f);
+        g1.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0, GL_RGBA, GL_FLOAT, f.data());
+    } else {
+        g1.TexImage2D(GL_TEXTURE_2D, 0, kind == 0 ? GL_SRGB8_ALPHA8 : GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    }
+    gl.glGenerateMipmap(GL_TEXTURE_2D);
+    wTexParams(GL_TEXTURE_2D, true);
+    g->wtex.push_back(id);
+    return id;
+}
+
+GLuint wCube(B3Gl* g, const std::filesystem::path& p) {   // u32 size, then 6 faces x size x size x RGB f32 (+X -X +Y -Y +Z -Z)
+    std::vector<uint8_t> buf;
+    if (!vfs::read(p, buf) || buf.size() < 4) return 0;
+    uint32_t n = 0;
+    std::memcpy(&n, buf.data(), 4);
+    if (n == 0 || n > 512 || buf.size() < 4 + static_cast<size_t>(n) * n * 3 * 4 * 6) return 0;
+    GLuint id = 0;
+    g1.GenTextures(1, &id);
+    g1.BindTexture(GL_TEXTURE_CUBE_MAP, id);
+    for (int f = 0; f < 6; ++f)
+        g1.TexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + static_cast<GLenum>(f), 0, GL_RGB16F, static_cast<GLsizei>(n), static_cast<GLsizei>(n), 0, GL_RGB, GL_FLOAT,
+                      buf.data() + 4 + static_cast<size_t>(f) * n * n * 3 * 4);
+    gl.glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
+    wTexParams(GL_TEXTURE_CUBE_MAP, true);
+    g->wtex.push_back(id);
+    return id;
+}
+
+GLenum wBlendFactor(const std::string& s) {
+    static const std::map<std::string, GLenum> m = {{"Zero", GL_ZERO}, {"One", GL_ONE}, {"SrcAlpha", GL_SRC_ALPHA}, {"OneMinusSrcAlpha", GL_ONE_MINUS_SRC_ALPHA},
+                                                    {"DstAlpha", GL_DST_ALPHA}, {"OneMinusDstAlpha", GL_ONE_MINUS_DST_ALPHA}, {"SrcColor", GL_SRC_COLOR},
+                                                    {"OneMinusSrcColor", GL_ONE_MINUS_SRC_COLOR}, {"DstColor", GL_DST_COLOR}, {"OneMinusDstColor", GL_ONE_MINUS_DST_COLOR}};
+    const auto it = m.find(s);
+    return it == m.end() ? GL_ONE : it->second;
+}
+
+// Reads <dir>/<theme>.wshader/wshader.txt; on any failure the affected meshes (or all) stay on the generic shader.
+void wLoad(B3Gl* g, const Scene3D& scene) {
+    if (scene.dir.empty() || std::getenv("MVR_B3_GENERIC")) return;   // MVR_B3_GENERIC=1: the generic shader (compare)
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::path(scene.dir) / (scene.theme + ".wshader");
+    std::string man;
+    if (!vfs::readText(dir / "wshader.txt", man) || man.rfind("wshader 1", 0) != 0) return;
+    auto readBin = [&](const std::string& f) { std::vector<uint8_t> b; vfs::read(dir / f, b); return b; };
+    struct PInfo { std::map<std::string, int> blocks; std::vector<std::pair<std::string, int>> samplers; std::vector<std::string> types;
+                   std::vector<uint8_t> cvs, cfs; std::string blend = "off"; bool depthWrite = true; };
+    std::map<int, PInfo> pinfo;
+    std::map<std::string, GLuint> texCache;
+    std::vector<std::tuple<int, int, int, std::string, std::string>> meshLines;   // mesh, program, class, material file, stream file
+    std::vector<std::tuple<int, int, std::string, int>> texLines;                  // mesh, handle, file, kind
+    std::istringstream in(man);
+    std::string line;
+    static const std::map<std::string, int> kindOf = {{"scene", WScene}, {"model", WModel}, {"layer", WLayer}, {"material", WMaterial},
+                                                      {"env", WEnv}, {"const_vs", WConstVs}, {"const_fs", WConstFs}};
+    while (std::getline(in, line)) {
+        std::istringstream ls(line);
+        std::string tag;
+        ls >> tag;
+        if (tag == "block") { int p; std::string n, k; ls >> p >> n >> k; pinfo[p].blocks[n] = kindOf.count(k) ? kindOf.at(k) : WMaterial; }
+        else if (tag == "sampler") { int p, h; std::string n, t, b; ls >> p >> n >> t >> h >> b; pinfo[p].samplers.push_back({n, b == "cb7" ? -h : h}); pinfo[p].types.push_back(t); }
+        else if (tag == "const") { int p; std::string st, f; ls >> p >> st >> f; (st == "vs" ? pinfo[p].cvs : pinfo[p].cfs) = readBin(f); }
+        else if (tag == "state") { int p; std::string b, dw; ls >> p >> b >> dw; pinfo[p].blend = b; pinfo[p].depthWrite = dw == "True"; }
+        else if (tag == "program") { int p; ls >> p; pinfo[p]; }
+        else if (tag == "mesh") { int m, p; std::string c, mf, vf; ls >> m >> p >> c >> mf >> vf; meshLines.emplace_back(m, p, c == "cloud" ? 1 : 0, mf, vf); }
+        else if (tag == "mtex") { int m, h, k; std::string f; ls >> m >> h >> f >> k; texLines.emplace_back(m, h, f, k); }
+        else if (tag == "env") {
+            std::string c, e, irr, refl; ls >> c >> e >> irr >> refl;
+            const int k = c == "cloud" ? 1 : 0;
+            g->wEnv[k] = wUboFrom(readBin(e));
+            g->wIrr[k] = wCube(g, dir / irr);
+            g->wRefl[k] = wCube(g, dir / refl);
+        }
+    }
+    std::map<int, int> progIndex;
+    for (auto& [pid, pi] : pinfo) {
+        char nm[32];
+#ifdef MVR_B3_GLES
+        std::snprintf(nm, sizeof nm, "p%04d.es", pid);
+#else
+        std::snprintf(nm, sizeof nm, "p%04d", pid);
+#endif
+        std::string vs, fs;
+        if (!vfs::readText(dir / (std::string(nm) + ".vert"), vs) || !vfs::readText(dir / (std::string(nm) + ".frag"), fs)) continue;
+        WProg wp;
+        wp.prog = linkShaders(compileRaw(GL_VERTEX_SHADER, vs, nm), compileRaw(GL_FRAGMENT_SHADER, fs, nm));
+        if (!wp.prog) { SDL_Log("Backdrop3D Wonder: program %d failed, its meshes use the generic shader", pid); continue; }
+        for (const auto& [bn, kind] : pi.blocks) {
+            const GLuint bi = gl.glGetUniformBlockIndex(wp.prog, bn.c_str());
+            if (bi != GL_INVALID_INDEX) gl.glUniformBlockBinding(wp.prog, bi, kWBind0 + static_cast<GLuint>(kind));
+        }
+        gl.glUseProgram(wp.prog);
+        for (size_t k = 0; k < pi.samplers.size(); ++k) {
+            WSampler s;
+            s.loc = gl.glGetUniformLocation(wp.prog, pi.samplers[k].first.c_str());
+            s.handle = std::abs(pi.samplers[k].second);
+            s.vol = pi.samplers[k].second < 0 || pi.types[k] == "sampler3D";
+            s.cube = pi.types[k] == "samplerCube";
+            if (s.loc >= 0) gl.glUniform1i(s.loc, static_cast<GLint>(3 + wp.samplers.size()));
+            if (s.loc >= 0) wp.samplers.push_back(s);
+        }
+        wp.uVpInv = gl.glGetUniformLocation(wp.prog, "mvr_viewport_inverse");
+        wp.uVpSize = gl.glGetUniformLocation(wp.prog, "mvr_viewport_size");
+        wp.cvs = wUboFrom(pi.cvs);
+        wp.cfs = wUboFrom(pi.cfs);
+        if (pi.blend != "off") {
+            const size_t sl = pi.blend.find('/');
+            wp.blend = true;
+            wp.src = wBlendFactor(pi.blend.substr(0, sl));
+            wp.dst = sl == std::string::npos ? GL_ZERO : wBlendFactor(pi.blend.substr(sl + 1));
+        }
+        wp.depthWrite = pi.depthWrite || !wp.blend;   // opaque programs write depth here (Wonder fills depth in a pre-pass we do not have)
+        progIndex[pid] = static_cast<int>(g->wprogs.size());
+        g->wprogs.push_back(wp);
+    }
+    if (g->wprogs.empty()) return;
+    g->wmeshes.assign(scene.meshes.size(), WMesh{});
+    for (const auto& [mi, pid, cls, mf, vf] : meshLines) {
+        if (mi < 0 || mi >= static_cast<int>(scene.meshes.size()) || !progIndex.count(pid)) continue;
+        WMesh& wm = g->wmeshes[static_cast<size_t>(mi)];
+        const std::vector<uint8_t> ext = readBin(vf);
+        const B3Mesh& m = scene.meshes[static_cast<size_t>(mi)];
+        if (ext.size() != m.verts.size() * 8 * sizeof(float)) { SDL_Log("Backdrop3D Wonder: mesh %d stream size mismatch, generic shader", mi); continue; }
+        wm.prog = progIndex[pid];
+        wm.cls = cls;
+        wm.ubo = wUboFrom(readBin(mf));
+        const B3GlMesh& gm = g->meshes[static_cast<size_t>(mi)];
+        gl.glGenVertexArrays(1, &wm.vao);
+        gl.glGenBuffers(1, &wm.vbo);
+        gl.glBindVertexArray(wm.vao);
+        gl.glBindBuffer(GL_ARRAY_BUFFER, gm.vbo);
+        gl.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gm.ibo);
+        const GLsizei S = sizeof(B3Vertex);
+        gl.glEnableVertexAttribArray(0); gl.glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, S, reinterpret_cast<void*>(0));
+        gl.glEnableVertexAttribArray(1); gl.glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, S, reinterpret_cast<void*>(12));
+        gl.glEnableVertexAttribArray(2); gl.glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, S, reinterpret_cast<void*>(24));
+        gl.glEnableVertexAttribArray(3); gl.glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, S, reinterpret_cast<void*>(40));
+        gl.glBindBuffer(GL_ARRAY_BUFFER, wm.vbo);
+        gl.glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(ext.size()), ext.data(), GL_STATIC_DRAW);
+        const GLsizei E = 8 * sizeof(float);   // uv1 xy, uv2 xy, vertex colour rgba
+        gl.glEnableVertexAttribArray(5); gl.glVertexAttribPointer(5, 2, GL_FLOAT, GL_FALSE, E, reinterpret_cast<void*>(0));
+        gl.glEnableVertexAttribArray(6); gl.glVertexAttribPointer(6, 2, GL_FLOAT, GL_FALSE, E, reinterpret_cast<void*>(8));
+        gl.glEnableVertexAttribArray(4); gl.glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, E, reinterpret_cast<void*>(16));
+        gl.glBindVertexArray(0);
+    }
+    for (const auto& [mi, h, f, k] : texLines) {
+        if (mi < 0 || mi >= static_cast<int>(g->wmeshes.size()) || g->wmeshes[static_cast<size_t>(mi)].prog < 0) continue;
+        auto it = texCache.find(f);
+        if (it == texCache.end()) it = texCache.emplace(f, wTexPng(g, dir / f, k)).first;
+        if (it->second) g->wmeshes[static_cast<size_t>(mi)].tex.push_back({h, it->second});
+    }
+    g->wBlack = wTex1(g, 0, 0, 0, 255);
+    g->wWhite = wTex1(g, 255, 255, 255, 255);
+    {   // the run-time fog volume (R8 3D): one texel, 0 (volume fog strength is 0 in the env block anyway)
+        const uint8_t z[4] = {0, 0, 0, 0};
+        g1.GenTextures(1, &g->wVol);
+        g1.BindTexture(GL_TEXTURE_3D, g->wVol);
+        gl.glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA8, 1, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, z);
+        wTexParams(GL_TEXTURE_3D, false);
+        g->wtex.push_back(g->wVol);
+    }
+    std::vector<uint8_t> layer(static_cast<size_t>(kWBlock), 0);   // DV layer table: scale 1 (rows 72..103), offset 0 (rows 104..135)
+    for (int i = 0; i < 32; ++i) { float one[4] = {1, 1, 1, 0}; std::memcpy(layer.data() + (72 + i) * 16, one, 16); }
+    g->wUbo[WLayer] = wUboFrom(layer);
+    g->wUbo[WScene] = wUboFrom({});
+    g->wUbo[WModel] = wUboFrom({});
+    g->progHdr = program(kVert, kFrag, kHdrFns);
+    g->skyHdr = program(kSkyVert, kSkyFrag, kHdrFns);
+    g->toneProg = program(kSkyVert, kToneFrag, kHdrFns);
+    if (!g->progHdr || !g->skyHdr || !g->toneProg) { SDL_Log("Backdrop3D Wonder: HDR helpers failed, generic path"); g->wOff = true; return; }
+    for (GLuint pr : {g->progHdr, g->skyHdr}) {
+        gl.glUniformBlockBinding(pr, gl.glGetUniformBlockIndex(pr, "Frame"), 0);
+        if (pr == g->progHdr) gl.glUniformBlockBinding(pr, gl.glGetUniformBlockIndex(pr, "Draw"), 1);
+    }
+    g->uAlbH = gl.glGetUniformLocation(g->progHdr, "uAlb");
+    g->uNrmH = gl.glGetUniformLocation(g->progHdr, "uNrm");
+    g->uEmiH = gl.glGetUniformLocation(g->progHdr, "uEmi");
+    g->uHdr = gl.glGetUniformLocation(g->toneProg, "uHdr");
+    int n = 0;
+    for (const WMesh& wm : g->wmeshes) n += wm.prog >= 0;
+    SDL_Log("Backdrop3D Wonder: %d programs, %d of %d meshes on the game's own shaders (%s)", static_cast<int>(g->wprogs.size()), n,
+            static_cast<int>(scene.meshes.size()), dir.string().c_str());
+}
+
+}  // namespace
 
 B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
     if (!b3glSupported(r)) return nullptr;
@@ -629,6 +957,7 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
         gm.count = static_cast<GLsizei>(m.tris.size());
         g->meshes.push_back(gm);
     }
+    wLoad(g, scene);   // bring-your-own Wonder shaders next to the .mvb3 (none = the generic shader, as before)
     GLint ms = 4;
     g1.GetIntegerv(GL_MAX_SAMPLES, &ms);
 #ifdef MVR_B3_GLES
@@ -664,6 +993,15 @@ void b3glDestroy(B3Gl* g) {
         if (g->compProg) gl.glDeleteProgram(g->compProg);
         for (GLuint* f : {&g->fboScene, &g->fboA, &g->fboB}) if (*f) gl.glDeleteFramebuffers(1, f);
         for (GLuint* t : {&g->texScene, &g->texDepth, &g->texA, &g->texB}) if (*t) g1.DeleteTextures(1, t);
+        for (WProg& p : g->wprogs) { gl.glDeleteProgram(p.prog); gl.glDeleteBuffers(1, &p.cvs); gl.glDeleteBuffers(1, &p.cfs); }
+        for (WMesh& m : g->wmeshes) if (m.prog >= 0) { gl.glDeleteBuffers(1, &m.ubo); gl.glDeleteBuffers(1, &m.vbo); gl.glDeleteVertexArrays(1, &m.vao); }
+        if (!g->wtex.empty()) g1.DeleteTextures(static_cast<GLsizei>(g->wtex.size()), g->wtex.data());
+        for (GLuint u : g->wUbo) if (u) gl.glDeleteBuffers(1, &u);
+        for (GLuint u : g->wEnv) if (u) gl.glDeleteBuffers(1, &u);
+        for (GLuint pr : {g->progHdr, g->skyHdr, g->toneProg}) if (pr) gl.glDeleteProgram(pr);
+        for (GLuint* f : {&g->fboHdrMs, &g->fboHdr, &g->fboBehind}) if (*f) gl.glDeleteFramebuffers(1, f);
+        for (GLuint* rb : {&g->rboHdr, &g->rboHdrDepth}) if (*rb) gl.glDeleteRenderbuffers(1, rb);
+        for (GLuint* t : {&g->texHdr, &g->texBehind}) if (*t) g1.DeleteTextures(1, t);
     }
     delete g;
 }
@@ -728,6 +1066,43 @@ static bool ensureTarget(B3Gl* g, SDL_Renderer* r, int w, int h) {
     return true;
 }
 
+// Wonder exact path: the scene-light target (RGBA16F, MSAA; Wonder's own is R11G11B10F), its resolve and the "scene behind" copy
+// the cloud / fog programs sample. Any failure: the Wonder path is switched off for this level (generic shader, RGBA8).
+static bool ensureHdr(B3Gl* g, int w, int h) {
+    if (g->fboHdrMs && g->hw == w && g->hh == h) return true;
+    if (!g->fboHdrMs) {
+        gl.glGenFramebuffers(1, &g->fboHdrMs); gl.glGenFramebuffers(1, &g->fboHdr); gl.glGenFramebuffers(1, &g->fboBehind);
+        gl.glGenRenderbuffers(1, &g->rboHdr); gl.glGenRenderbuffers(1, &g->rboHdrDepth);
+        g1.GenTextures(1, &g->texHdr); g1.GenTextures(1, &g->texBehind);
+    }
+    gl.glBindRenderbuffer(GL_RENDERBUFFER, g->rboHdr);
+    gl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, g->samples, GL_RGBA16F, w, h);
+    gl.glBindRenderbuffer(GL_RENDERBUFFER, g->rboHdrDepth);
+    gl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, g->samples, GL_DEPTH_COMPONENT24, w, h);
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g->fboHdrMs);
+    gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, g->rboHdr);
+    gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, g->rboHdrDepth);
+    bool ok = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    for (auto [fbo, tex] : {std::pair<GLuint, GLuint>{g->fboHdr, g->texHdr}, {g->fboBehind, g->texBehind}}) {
+        g1.BindTexture(GL_TEXTURE_2D, tex);
+        g1.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0, GL_RGBA, GL_FLOAT, nullptr);
+        g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+        ok = ok && gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    }
+    if (!ok) {
+        SDL_Log("Backdrop3D Wonder: HDR framebuffers incomplete, generic path");
+        g->wOff = true;   // objects stay until b3glDestroy
+        return false;
+    }
+    g->hw = w; g->hh = h;
+    return true;
+}
+
 SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Camera& camIn, double seconds) {
     if (!g) return nullptr;
     B3Camera cam = camIn;
@@ -762,8 +1137,9 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
 #endif
     const float* P = scene.params;
     const float* E = scene.env;
+    const bool W = g->wonder() && ensureHdr(g, w, h);   // Wonder exact path: scene light in RGBA16F, the game's programs, its tone map
 
-    gl.glBindFramebuffer(GL_FRAMEBUFFER, g->fboMs);
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, W ? g->fboHdrMs : g->fboMs);
     g1.Viewport(0, 0, w, h);
     g1.Disable(GL_SCISSOR_TEST); g1.Disable(GL_CULL_FACE); g1.Disable(GL_BLEND);
     g1.ColorMask(1, 1, 1, 1); g1.DepthMask(1);
@@ -806,14 +1182,49 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     gl.glBufferData(GL_UNIFORM_BUFFER, sizeof fu, &fu, GL_DYNAMIC_DRAW);
     gl.glBindBufferBase(GL_UNIFORM_BUFFER, 0, g->uboFrame);
 
-    gl.glUseProgram(g->skyProg);
+    gl.glUseProgram(W ? g->skyHdr : g->skyProg);
     gl.glBindVertexArray(g->skyVao);
     g1.DrawArrays(GL_TRIANGLES, 0, 3);
 
-    gl.glUseProgram(g->prog);
-    gl.glUniform1i(g->uAlb, 0);
-    gl.glUniform1i(g->uNrm, 1);
-    gl.glUniform1i(g->uEmi, 2);
+    // Wonder exact path: the per-frame scene block (rows read off the programs: 0-2 view 3x4, 7-10 projection, 11-13.w camera
+    // position, 14.x / 15.x linear-depth output, 18.zw 1 / viewport) and the time row of the system block; "scene behind" = sky
+    auto resolveBehind = [&]() {
+        gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g->fboHdrMs);
+        gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g->fboBehind);
+        gl.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g->fboHdrMs);
+    };
+    if (W) {
+        const Mat4 proj = perspective(fovY, static_cast<double>(cam.screenW) / cam.screenH, 1.0, 3000.0);
+        float sc[19 * 4] = {};
+        const float cx = static_cast<float>(cam.x), cy = static_cast<float>(cam.y), cz = static_cast<float>(D);
+        const float view[12] = {1, 0, 0, -cx, 0, 1, 0, -cy, 0, 0, 1, -cz};
+        std::memcpy(sc, view, sizeof view);
+        for (int rr = 0; rr < 4; ++rr)
+            for (int c = 0; c < 4; ++c) sc[(7 + rr) * 4 + c] = proj.m[c * 4 + rr];
+        sc[11 * 4 + 3] = cx; sc[12 * 4 + 3] = cy; sc[13 * 4 + 3] = cz;
+        sc[14 * 4] = 0.f; sc[15 * 4] = 1.f / 3000.f;
+        sc[18 * 4 + 2] = 1.f / static_cast<float>(w); sc[18 * 4 + 3] = 1.f / static_cast<float>(h);
+        gl.glBindBuffer(GL_UNIFORM_BUFFER, g->wUbo[WScene]);
+        gl.glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof sc, sc);
+        const float t[4] = {static_cast<float>(seconds), 0, 0, 0};
+        gl.glBindBuffer(GL_UNIFORM_BUFFER, g->wUbo[WLayer]);
+        gl.glBufferSubData(GL_UNIFORM_BUFFER, 140 * 16, sizeof t, t);
+        gl.glBindBufferBase(GL_UNIFORM_BUFFER, kWBind0 + WScene, g->wUbo[WScene]);
+        gl.glBindBufferBase(GL_UNIFORM_BUFFER, kWBind0 + WModel, g->wUbo[WModel]);
+        gl.glBindBufferBase(GL_UNIFORM_BUFFER, kWBind0 + WLayer, g->wUbo[WLayer]);
+        resolveBehind();
+    }
+    const GLuint genProg = W ? g->progHdr : g->prog;
+    auto useGeneric = [&]() {
+        gl.glUseProgram(genProg);
+        gl.glUniform1i(W ? g->uAlbH : g->uAlb, 0);
+        gl.glUniform1i(W ? g->uNrmH : g->uNrm, 1);
+        gl.glUniform1i(W ? g->uEmiH : g->uEmi, 2);
+    };
+    useGeneric();
+    GLuint curProg = genProg;
+    int maxUnit = 3;
     gl.glBindBuffer(GL_UNIFORM_BUFFER, g->uboDraw);
     gl.glBindBufferBase(GL_UNIFORM_BUFFER, 1, g->uboDraw);
     g1.Enable(GL_DEPTH_TEST);
@@ -824,6 +1235,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         g1.BindTexture(GL_TEXTURE_2D, index >= 0 && index < static_cast<int>(g->tex.size()) ? g->tex[static_cast<size_t>(index)] : 0);
     };
     for (int pass = 0; pass < 2; ++pass) {  // 0: opaque + cut-outs (depth buffer), 1: clouds (blended, back to front, no depth write)
+        if (pass == 1 && W) resolveBehind();   // the clouds' "scene behind" texture: sky + every opaque piece
         if (pass == 1) { g1.Enable(GL_BLEND); gl.glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); g1.DepthMask(0); g1.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE); }
         for (const B3Instance& inst : scene.instances) {
             const double dzc = D - inst.t[2];
@@ -844,7 +1256,8 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
             du.t[0] = inst.t[0] + inst.drift * static_cast<float>(seconds); du.t[1] = inst.t[1]; du.t[2] = inst.t[2];
             for (uint32_t mi : scene.models[inst.model]) {
                 const B3Mesh& m = scene.meshes[mi];
-                const bool cloud = (m.flags & 4) != 0;
+                const WMesh* wm = W && mi < g->wmeshes.size() && g->wmeshes[mi].prog >= 0 ? &g->wmeshes[mi] : nullptr;
+                const bool cloud = wm ? g->wprogs[static_cast<size_t>(wm->prog)].blend : (m.flags & 4) != 0;
                 if ((pass == 1) != cloud) continue;
                 // cheap CPU cull: the mesh's bounding sphere against the view
                 {
@@ -858,6 +1271,50 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
                     const double rad = m.radius * inst.biggestScale * k;
                     if (px + rad < 0 || px - rad > cam.screenW || py + rad < 0 || py - rad > cam.screenH) continue;
                 }
+                if (wm) {   // the game's own program for this material
+                    const WProg& wp = g->wprogs[static_cast<size_t>(wm->prog)];
+                    if (curProg != wp.prog) {
+                        gl.glUseProgram(wp.prog);
+                        curProg = wp.prog;
+                        if (wp.uVpInv >= 0) gl.glUniform4f(wp.uVpInv, 1.f / static_cast<float>(w), 1.f / static_cast<float>(h), 0.f, 0.f);
+                        if (wp.uVpSize >= 0) gl.glUniform4f(wp.uVpSize, static_cast<float>(w), static_cast<float>(h), 0.f, 0.f);
+                        gl.glBindBufferBase(GL_UNIFORM_BUFFER, kWBind0 + WConstVs, wp.cvs);
+                        gl.glBindBufferBase(GL_UNIFORM_BUFFER, kWBind0 + WConstFs, wp.cfs);
+                    }
+                    float mr[9 * 4] = {};   // model block: rows 0-2 = model matrix 3x4 (rotation * scale | translation), 8 = depth push 0, layer 0
+                    for (int rr = 0; rr < 3; ++rr) {
+                        for (int c = 0; c < 3; ++c) mr[rr * 4 + c] = M[rr * 3 + c];
+                        mr[rr * 4 + 3] = du.t[rr];
+                    }
+                    gl.glBindBuffer(GL_UNIFORM_BUFFER, g->wUbo[WModel]);
+                    gl.glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof mr, mr);
+                    gl.glBindBufferBase(GL_UNIFORM_BUFFER, kWBind0 + WMaterial, wm->ubo);
+                    gl.glBindBufferBase(GL_UNIFORM_BUFFER, kWBind0 + WEnv, g->wEnv[wm->cls]);
+                    for (size_t k = 0; k < wp.samplers.size(); ++k) {
+                        const WSampler& s = wp.samplers[k];
+                        const int unit = 3 + static_cast<int>(k);
+                        maxUnit = std::max(maxUnit, unit + 1);
+                        gl.glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(unit));
+                        if (s.vol) { g1.BindTexture(GL_TEXTURE_3D, g->wVol); continue; }
+                        if (s.cube) { g1.BindTexture(GL_TEXTURE_CUBE_MAP, s.handle == 0x14 ? g->wRefl[wm->cls] : g->wIrr[wm->cls]); continue; }
+                        GLuint t = s.handle == 0x20 ? g->texBehind : s.handle == 0x1E ? g->wWhite : g->wBlack;
+                        for (const auto& ht : wm->tex) if (ht.first == s.handle) t = ht.second;
+                        g1.BindTexture(GL_TEXTURE_2D, t);
+                    }
+                    if (wp.blend) { g1.Enable(GL_BLEND); gl.glBlendFuncSeparate(wp.src, wp.dst, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); } else g1.Disable(GL_BLEND);
+                    g1.DepthMask(wp.depthWrite ? 1 : 0);
+                    g1.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+                    gl.glBindVertexArray(wm->vao);
+                    g1.DrawElements(GL_TRIANGLES, g->meshes[mi].count, GL_UNSIGNED_INT, nullptr);
+                    continue;
+                }
+                if (curProg != genProg) {   // back from a Wonder program: the generic pass state
+                    useGeneric();
+                    curProg = genProg;
+                    if (pass == 1) { g1.Enable(GL_BLEND); gl.glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); g1.DepthMask(0); }
+                    else { g1.Disable(GL_BLEND); g1.DepthMask(1); }
+                }
+                gl.glBindBuffer(GL_UNIFORM_BUFFER, g->uboDraw);
                 bindTex(0, m.tex);
                 bindTex(1, m.texN);
                 bindTex(2, m.texE);
@@ -874,11 +1331,36 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
             }
         }
     }
-    gl.glActiveTexture(GL_TEXTURE1); g1.BindTexture(GL_TEXTURE_2D, 0);
-    gl.glActiveTexture(GL_TEXTURE2); g1.BindTexture(GL_TEXTURE_2D, 0);
+    for (int u = maxUnit - 1; u >= 1; --u) {
+        gl.glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(u));
+        g1.BindTexture(GL_TEXTURE_2D, 0);
+        if (u >= 3) { g1.BindTexture(GL_TEXTURE_CUBE_MAP, 0); g1.BindTexture(GL_TEXTURE_3D, 0); }
+    }
     gl.glActiveTexture(GL_TEXTURE0);
     g1.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 
+    if (W) {   // resolve the scene light (+ depth for the post pass), then the game's tone map writes the 8-bit picture
+        gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g->fboHdrMs);
+        gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g->fboHdr);
+        gl.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        if (g->post) {
+            gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g->fboScene);
+            gl.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        }
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g->post ? g->fboScene : g->fboRes);
+        g1.Disable(GL_DEPTH_TEST); setMultisample(false); g1.Disable(GL_BLEND); g1.DepthMask(1);
+        gl.glUseProgram(g->toneProg);
+        gl.glUniform1i(g->uHdr, 0);
+        g1.BindTexture(GL_TEXTURE_2D, g->texHdr);
+        gl.glBindVertexArray(g->skyVao);
+        g1.DrawArrays(GL_TRIANGLES, 0, 3);
+        g1.BindTexture(GL_TEXTURE_2D, 0);
+        if (!g->post) {
+            if (timing) endTimer();
+            st.restore();
+            return g->target;
+        }
+    }
     if (!g->post) {
         // resolve the multisampled picture straight into the SDL texture
         gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g->fboMs);
@@ -889,9 +1371,11 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         return g->target;
     }
     // resolve colour + depth into plain textures, then the post pass (bloom + soft DOF, half-res blur) writes the SDL texture
-    gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g->fboMs);
-    gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g->fboScene);
-    gl.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    if (!W) {   // (the Wonder path's tone map already wrote texScene and its depth)
+        gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g->fboMs);
+        gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g->fboScene);
+        gl.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    }
     g1.Disable(GL_DEPTH_TEST); setMultisample(false); g1.Disable(GL_BLEND);
     gl.glBindVertexArray(g->skyVao);
     const int hw = std::max(1, w / 2), hh = std::max(1, h / 2);

@@ -67,6 +67,7 @@ struct B3RawTex {        // decoded picture kept for the GPU path's upload
 struct Scene3D {
     float params[48] = {};
     std::string theme;                           // theme name (the .mvb3 file's stem): picks the colour grade in the GL path
+    std::string dir;                             // the .mvb3's folder: the GL path looks for <dir>/<theme>.wshader/ (bring-your-own Wonder shaders)
     float env[64] = {};                          // the course palette's lights / rim / shadow (see tools/wonder/export_bg_mesh.py env_block)
     std::vector<B3RawTex> raw;
     std::vector<SDL_Texture*> tex, fogTex;       // fogTex: same picture, fog colour, same alpha
