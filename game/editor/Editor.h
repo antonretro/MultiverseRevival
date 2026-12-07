@@ -177,7 +177,9 @@ public:
     void askLeave(std::function<void()> then);
     bool hasUnsaved() const { return dirty_; }
     bool askOpen() const { return ask_.open; }
-    void markDirtyForTests() { dirty_ = true; }
+    void markDirtyForTests() { markDirty(); }
+    bool showTrail() const { return showTrail_; }
+    void commandForTests(const std::string& id) { command(id); }
     bool saveAsForTests(const std::string& name) { return saveTo(name); }  // tests: Save as, no prompt
     void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
     // The START marker's Character row (ours): the player's choice (GameConfig "Character", the same setting as Options >
@@ -252,7 +254,7 @@ private:
     void pushUndo();
     void undo();
     void redo();
-    void markDirty() { dirty_ = true; }
+    void markDirty() { dirty_ = true; botRes_ = BotResult{}; }
     void save(bool askName, std::function<void()> then = nullptr);
     bool saveTo(const std::string& name);
     void newLevel();
@@ -666,6 +668,7 @@ private:
         int lives0 = 0;
         int endDelay = 0;                          // Watch: frames left to watch the end before going back
         std::string character;                     // the character to give back
+        int editStage = 0;                         // the sub-stage the user was editing
     };
     BotRun botRun_;
     BotResult botRes_;

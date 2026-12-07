@@ -2142,6 +2142,15 @@ static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
     CHECK(!ed.playtesting() && ed.botResult().verdict == 2, "Bot: no goal -> it says it got stuck, and the editor is back");
     CHECK(ed.botResult().path.size() > 20 && ed.botResult().stuckX > 200, "Bot: the path it took runs along the level");
     CHECK(viewer.chosenCharacter() == chosen && viewer.level().tiles.size() == tilesBefore, "Bot: the player's character and the level are left alone");
+    CHECK(!ed.hasUnsaved(), "Bot: a check run leaves the level without unsaved changes");
+    {
+        const bool trail0 = ed.showTrail();
+        CHECK(playItem("botcheck") && runToEnd(4000) && ed.showTrail() == trail0, "Bot: a check does not flip the player's Show-trail setting");
+    }
+    CHECK(ed.botResult().verdict != 0, "Bot: the verdict survives until an edit");
+    ed.markDirtyForTests();
+    CHECK(ed.botResult().verdict == 0, "Bot: any edit clears the old verdict (marker + ghost)");
+    CHECK(playItem("botcheck") && runToEnd(4000) && ed.botResult().verdict == 2, "Bot: re-check after the edit");
     ed.renderWorld(1.0);
     ed.renderUi();
 
@@ -2173,6 +2182,20 @@ static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
     for (int i = 0; i < 60 && ed.playtesting(); ++i) ed.tick();
     CHECK(!ed.playtesting() && !ed.botBusy(), "Bot: Stop ends the watch and the editor is back");
     CHECK(viewer.chosenCharacter() == chosen, "Bot: the character is handed back after watching");
+    // 5. Esc stops a watch, too (and a stop leaves nothing unsaved).
+    CHECK(playItem("botwatch") && ed.botBusy() && ed.playtesting(), "Bot: Watch starts again for the Esc case");
+    for (int i = 0; i < 30; ++i) ed.tick();
+    ed.handleEvent(keyDown(SDLK_ESCAPE));
+    for (int i = 0; i < 90 && (ed.playtesting() || ed.botBusy()); ++i) ed.tick();
+    CHECK(!ed.playtesting() && !ed.botBusy(), "Bot: Esc stops the watch and the editor is back");
+    CHECK(viewer.chosenCharacter() == chosen, "Bot: Esc hands the character back");
+    // 6. Classic layout refuses the run.
+    ed.setClassicLayout(true);
+    ed.tick();
+    ed.commandForTests("botcheck");
+    CHECK(!ed.botBusy() && !ed.playtesting(), "Bot: the classic layout refuses the run (with a toast)");
+    ed.setClassicLayout(false);
+    ed.tick();
     SDL_SetRenderTarget(r, nullptr);
     SDL_DestroyTexture(botTarget);
     screenLayout() = savedLayout;

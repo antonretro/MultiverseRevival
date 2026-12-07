@@ -194,6 +194,8 @@ Editor::~Editor() {
 // ---------------------------------------------------------------- lifecycle
 
 void Editor::open() {
+    botRestore();            // a bot run never survives into another editor session
+    botRes_ = BotResult{};   // and a new / opened level has no verdict yet
     viewer_.setPlaying(false);
     viewer_.releaseInput();
     viewer_.setPlaceholderDrawer([this](const PlacedObject& o, int sx, int sy) {
@@ -401,6 +403,7 @@ void Editor::nextStage(int dir) {
 // ---------------------------------------------------------------- undo / files
 
 void Editor::pushUndo() {
+    botRes_ = BotResult{};  // an edit makes the bot's verdict stale
     undoNames_.resize(undo_.size(), "Edit");
     undo_.push_back(viewer_.snapshot());
     undoNames_.push_back(undoWhat_.empty() ? std::string("Edit") : undoWhat_);
@@ -3247,6 +3250,7 @@ Editor::Action Editor::tick() {
     if (mode_ == Mode::Music) musicPicker_.tick();
     if (mode_ == Mode::EnemyTemplate) tplEd_.tick();  // the preview runs at 60 Hz while the template editor is open
     if (exit_ || playInGame_) {
+        botRestore();  // insurance: the muted SFX / the player's character must never leak out of the editor
         restoreKitLook();  // the game's menus get their own look back
         const Action a = exit_ ? Action::Exit : Action::PlayInGame;
         exit_ = playInGame_ = false;

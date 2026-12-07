@@ -185,11 +185,17 @@ bool Editor::handleBotEvent(const SDL_Event& e) {
 
 void Editor::botStart(bool watch) {
     if (mode_ != Mode::Edit || botBusy()) return;
+    if (!modern()) {
+        toast("The level bot is in the new layout (Window > Classic off)");
+        return;
+    }
     botOpen_ = false;
     ctx_.open = false;
-    if (viewer_.stage() != 0) switchStage(0);
+    const int editStage = viewer_.stage();
+    if (editStage != 0) switchStage(0);
     botRun_ = BotRun{};
     botRun_.kind = watch ? BotRun::Kind::Watch : BotRun::Kind::Check;
+    botRun_.editStage = editStage;
     botRun_.character = viewer_.chosenCharacter();
     botSet_.tries = std::clamp(botSet_.tries, 1, 8);
     viewer_.setCharacter(botSet_.character);
@@ -197,6 +203,8 @@ void Editor::botStart(bool watch) {
     if (!watch) {
         fx_.clear();  // no circle: the check runs at once
         Audio::get().setSeMuted(true);
+    } else if (botSet_.speed >= 2) {
+        Audio::get().setSeMuted(true);  // sped up, the sound effects would only be noise
     }
     botBeginAttempt();
 }
@@ -326,16 +334,13 @@ void Editor::botFinish(bool cleared) {
     }
     trail_.clear();
     trailStage_ = 0;
-    if (botSet_.showPath) {
-        trail_ = botRes_.path;
-        showTrail_ = true;
-    }
+    if (botSet_.showPath) trail_ = botRes_.path;  // the player's own Show-trail switch decides if it is drawn
     toast(botRes_.text);
 }
 
 // Back in the editor after a check: the view jumps to where the bot ended (stuck spot or the flag), so the marker is on screen.
 void Editor::botShowResult() {
-    if (botRes_.verdict == 0) return;
+    if (botRes_.verdict == 0 || viewer_.stage() != 0) return;  // the marker lives on stage 0
     const ScreenLayout& s = screenLayout();
     camX_ = botRes_.stuckX - s.worldW / 2.0;
     camY_ = botRes_.stuckY - s.worldH * 0.6;
@@ -367,7 +372,9 @@ void Editor::botRestore() {
     if (!botBusy()) return;
     Audio::get().setSeMuted(false);
     if (viewer_.chosenCharacter() != botRun_.character) viewer_.setCharacter(botRun_.character);
+    const int back = botRun_.editStage;
     botRun_ = BotRun{};
+    if (mode_ == Mode::Edit && back != 0 && viewer_.stage() != back) switchStage(back);
 }
 
 std::string Editor::botStatusLine() const {
