@@ -174,9 +174,12 @@ std::vector<Editor::DockHit> Editor::statusHits() const {
     std::vector<DockHit> out;
     const UiRect s = statusRect();
     int x = s.x + 4;
+    // The stage tabs stop before the style chip (a narrow window, the 400x240 3DS size, ran them under it).
+    const int zw0 = 44, styleLeft = s.x + s.w - 4 - 11 - zw0 - 11 - 3 - (tw(styleThemeText()) + 12) - 4;
     for (int i = 0; i < LevelViewer::kStageCount && i < 5; ++i) {
         const std::string label = i == 0 ? "Main" : "Sub " + std::to_string(i);
         const int w = tw(label) + 10;
+        if (i > 0 && x + w > styleLeft) break;
         DockHit h;
         h.rc = {x, s.y + 1, w, s.h - 2};
         h.cmd = "stage" + std::to_string(i);
@@ -1204,7 +1207,11 @@ void Editor::drawStatusBar() {
     info += "    Camera " + std::to_string(static_cast<int>(camX_)) + ", " + std::to_string(static_cast<int>(camY_));
     if (region_.valid()) info += "    Selection " + std::to_string(region_.x1 - region_.x0 + 1) + " x " + std::to_string(region_.y1 - region_.y0 + 1);
     else if (selected_.valid()) info += "    " + std::to_string(extraSel_.size() + 1) + " selected";
-    kit::textMid(r_, kit::fit(info, kSmall, std::max(10.0f, uiW() * 0.45f)), static_cast<float>(x), s.y, s.h, kSmall, K().textDim);
+    // The info line ends where the right-hand chips (style, zoom) begin: at 400x240 it ran under them.
+    float rightEdge = static_cast<float>(s.w) - 2;
+    for (const DockHit& h : statusHits())
+        if (!(h.cmd.rfind("stage", 0) == 0 && h.cmd.size() == 6) && h.rc.x > x) rightEdge = std::min(rightEdge, static_cast<float>(h.rc.x));
+    kit::textMid(r_, kit::fit(info, kSmall, std::max(10.0f, std::min(uiW() * 0.45f, rightEdge - static_cast<float>(x) - 6))), static_cast<float>(x), s.y, s.h, kSmall, K().textDim);
 }
 
 void Editor::drawHotbar() {

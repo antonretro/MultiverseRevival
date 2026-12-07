@@ -35,6 +35,7 @@ bool Name::pad(const PadEvent& p) {
 }
 
 void Name::update(const UiInput& in) {
+#ifdef __3DS__
     if (a.wantsOsk() && !a.osk.active() && !nameOskShown_) {  // pad / touch: type on the shared on-screen keyboard
         nameOskShown_ = true;
         a.osk.open(a.namePrompt.rejected() ? mvr::namefilter::kRejectedText : "What's your name?", a.namePrompt.name(), mvr::profile::kMaxName, mvr::OnScreenKeyboard::Kind::Name,
@@ -42,6 +43,8 @@ void Name::update(const UiInput& in) {
                    [this] { a.namePrompt.pressKey(a.firstRunSetup ? "Skip" : "Cancel"); });
         return;
     }
+#endif
+    // Everywhere else the screen's own big keyboard (kit pills) serves pad, touch and mouse: no second keyboard on top of it.
     if (const auto act = a.namePrompt.update(in); act != mvr::NamePromptScreen::Action::None) {
         nameOskShown_ = false;
         if (act == mvr::NamePromptScreen::Action::Done && !a.namePrompt.name().empty() && !mvr::namefilter::check(a.namePrompt.name()).ok) {
@@ -72,7 +75,13 @@ const MenuScreenBase* Name::menu() {
 }
 
 void Name::drawUi(SDL_Renderer* r, int uw, int uh) {
-    a.skin.dim(r, uw, uh); a.menuArea([&] { a.namePrompt.draw(r, a.skin); });
+    a.namePrompt.setClassic(a.config.classicMenus);
+    if (a.config.classicMenus) {  // Options > Menu look: Classic (the Beta 4 gold frame, in the menu area)
+        a.skin.dim(r, uw, uh); a.menuArea([&] { a.namePrompt.draw(r, a.skin); });
+        return;
+    }
+    mvr::kit::setStyle(a.viewer.styleName(), 0, a.config.uiAccent);  // the kit window with its own scrim
+    a.namePrompt.draw(r, a.skin);
 }
 
 }  // namespace mvr::screens

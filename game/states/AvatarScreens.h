@@ -10,6 +10,7 @@
 #include <vector>
 #include "engine/ui/UiKit.h"
 #include "game/editor/PixelArtEditor.h"
+#include "game/states/AdventureScreens.h"
 #include "game/states/MenuScreens.h"
 
 namespace mvr {
@@ -31,7 +32,10 @@ public:
     // Keyboard shortcuts on a focused slot: E edit, D duplicate, Delete / X remove.
     void key(SDL_Keycode key);
     void pointer(int x, int y, bool click);
+    // The dark kit window (striped header, pill buttons, the shared Back); Classic (Options > Menu look) = the Beta 4 gold pixel frame.
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    void drawClassic(SDL_Renderer* r, const UiSkin& skin) const;
+    void setClassic(bool on) { classic_ = on; }
     // After Action::Pick: the chosen icon.
     const pixelart::Bitmap& picked() const { return icons_[static_cast<size_t>(focus_ - 1 - kSlotCells)].second; }
     int slot() const { return slot_; }    // after PickSlot / EditSlot / DuplicateSlot / DeleteSlot
@@ -51,6 +55,15 @@ private:
     std::string hoverSound_;  // set by pointer(), played once by update()
     int clicked_ = -1, lastX_ = -1, lastY_ = -1, clickedBar_ = -1;
     Action pending_ = Action::None;  // from key()
+    struct Hits {
+        bool valid = false;
+        kit::FRect back, bar[3];
+        std::vector<kit::FRect> cell;
+    };
+    mutable advui::Shell shell_;
+    mutable Hits hits_;
+    float ptrX_ = -1, ptrY_ = -1;  // the pointer in kit units
+    bool classic_ = false;
 };
 
 class NamePromptScreen : public MenuScreenBase {
@@ -70,13 +83,34 @@ public:
     void rollName();
     void setSeedForTest(uint32_t s) { seed_ = s; }  // tests: the next dice roll is randomName(s + 1)
     void pointer(int x, int y, bool click);
+    // The dark kit window: striped header, name field, big pill keys (3x the old ones at 1280x720, scaling with Options > UI size).
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    void drawClassic(SDL_Renderer* r, const UiSkin& skin) const;  // Options > Menu look: Classic (Beta 4 gold frame)
+    void setClassic(bool on) { classic_ = on; }
     const std::string& name() const { return draft_; }
+    int keyCount() const { return static_cast<int>(cells_.size()); }
+    int focusKey() const { return focus_; }
 
 private:
     Action press(int key);  // an on-screen key
     UiRect keyRect(int i) const;
-    std::vector<std::string> keys_;  // one entry per on-screen key: a character, or "Space" / "Del" / "Skip" / "OK"
+    struct Cell {
+        std::string label;  // a character (lower case; Shift capitalises it) or "Space" / "Del" / "Dice" / "Shift" / "Skip" / "Cancel" / "OK"
+        int row;
+        float x, w;  // position and width in key units (a row is 10 units wide)
+    };
+    void autoShift();  // Shift is on at the start of the name and after a space
+    int moveRow(int from, int dir) const;
+    std::vector<Cell> cells_;
+    bool shift_ = true, classic_ = false;
+    struct Hits {
+        bool valid = false;
+        kit::FRect back;
+        std::vector<kit::FRect> key;
+    };
+    mutable advui::Shell shell_;
+    mutable Hits hits_;
+    float ptrX_ = -1, ptrY_ = -1;
     std::string draft_;
     bool firstRun_ = false, error_ = false, suggested_ = false;  // suggested_: the name is the random suggestion, the first key replaces it
     uint32_t seed_ = 1;

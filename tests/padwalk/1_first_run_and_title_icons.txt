@@ -3,6 +3,11 @@ log first run: welcome, name (on-screen keyboard), icon
 until Changelog 300
 press A
 until Name 120
+log type three keys (the name needs 3 letters or digits), then Start = OK
+press A
+press Right
+press A
+press Right
 press A
 press Start
 until PickIcon 120

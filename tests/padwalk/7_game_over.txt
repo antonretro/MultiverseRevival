@@ -47,6 +47,9 @@ press A
 until Result 1200
 wait 60
 shot result
+log the GAME OVER pills: Continue / Back to World map / Main menu: Down once = Back to World map
+press Down
+wait 10
 press A
 wait 120
 until Map 900
