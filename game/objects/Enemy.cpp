@@ -185,7 +185,8 @@ bool Enemy::stomp(float marioX) {
     if (!stompable()) return false;
     switch (state_) {
         case State::Walk:
-            if (kind_ == Kind::Goomba) { state_ = State::Squashed; timer_ = kSquashTicks; vx_ = 0; }
+            if (galoomba()) { state_ = State::Shell; vx_ = 0; shellAge_ = 0; }
+            else if (kind_ == Kind::Goomba) { state_ = State::Squashed; timer_ = kSquashTicks; vx_ = 0; }
             else if (hasShell()) { state_ = State::Shell; vx_ = 0; }
             else knockAway(marioX);  // Bullet Bill drops away
             return true;
@@ -194,6 +195,7 @@ bool Enemy::stomp(float marioX) {
             vx_ = 0;
             return true;
         case State::Shell:
+            if (galoomba()) return true;  // landing on a stunned Galoomba again: Mario bounces, it stays stunned (not checked in the original)
             kick(marioX);
             return true;
         default:
@@ -253,6 +255,10 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
     shellAge_ = state_ == State::Shell ? shellAge_ + 1 : 0;
     if (vx_ != 0) faceLeft_ = vx_ < 0;
     if (kickGrace_ > 0) --kickGrace_;
+    if (galoomba() && state_ == State::Shell && shellAge_ >= kGaloombaStunTicks) {  // the stun is over: up and walking again
+        state_ = State::Walk;
+        vx_ = faceLeft_ ? -kWalkSpeed : kWalkSpeed;
+    }
 
     if (state_ == State::Squashed) {
         if (--timer_ <= 0) state_ = State::Gone;

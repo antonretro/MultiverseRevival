@@ -177,6 +177,22 @@ int main() {
         CHECK(shell.vx() == 0 && !shell.flipX(), "A resting shell keeps its last facing (right)");
     }
 
+    {  // Galoomba (b55-enemies): a stomp stuns it upside down for ~5.3 s (320 ticks), it is not removed, then it walks again
+        Enemy g3(Enemy::Kind::Goomba, 160, 160);
+        g3.setType(3043);
+        g3.activate();
+        CHECK(g3.stomp(150), "Stomping a Galoomba bounces Mario");
+        CHECK(g3.state() == Enemy::State::Shell && g3.flipY() && !g3.harmful(), "Stomped Galoomba lies upside down, harmless");
+        for (int i = 0; i < 300; ++i) g3.tick(room, g);
+        CHECK(g3.state() == Enemy::State::Shell, "Stunned Galoomba is still there after 5 s");
+        for (int i = 0; i < 30; ++i) g3.tick(room, g);
+        CHECK(g3.state() == Enemy::State::Walk && !g3.flipY() && g3.harmful(), "Galoomba gets up and walks again");
+        Enemy plain(Enemy::Kind::Goomba, 160, 160);
+        plain.activate();
+        plain.stomp(150);
+        CHECK(plain.state() == Enemy::State::Squashed, "A plain Goomba still squashes");
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

@@ -40,7 +40,7 @@ public:
     // Carrying (ability card 0x1, LevelViewerAbilities.cpp). A resting Koopa / Buzzy shell can be picked up once it has rested
     // kCarryAfterStomp ticks (Turtle::vfunction181: a stomped shell, state 0x24, says no below timer 0x20 [C; 0x24 = stomped is I]).
     static constexpr int kCarryAfterStomp = 32;
-    bool canBePickedUp() const { return hasShell() && state_ == State::Shell && !held_ && !frozen() && shellAge_ >= kCarryAfterStomp; }
+    bool canBePickedUp() const { return hasShell() && !galoomba() && state_ == State::Shell && !held_ && !frozen() && shellAge_ >= kCarryAfterStomp; }
     bool held() const { return held_; }
     // Tests: a shelled enemy becomes a resting shell that may be carried at once.
     void testMakeShell() { if (hasShell()) { state_ = State::Shell; vx_ = 0; shellAge_ = kCarryAfterStomp; active_ = true; } }
@@ -135,7 +135,14 @@ public:
     static const char* sheetKey(int type);
     int surfaceDirection() const { return crawler_.direction; }
     bool flipX() const;
-    bool flipY() const { return state_ == State::KnockedAway; }
+    // Galoomba (3043): a stomp does not squash it. It lies stunned upside down (drawn flipped, the Goomba walk frames) for
+    // kGaloombaStunTicks, then gets up and walks on. Played side by side in Demo 2.1 (b55-enemies, 2026-12-07): stomped at
+    // t=1.1 s it stayed put, flipped, until about 6.4 s, then walked again [T]; 2019 Galoomba.c vfunction45 case 0x38 / vfunction152
+    // (state 0x38 -> back to walking when the state timer reaches 0x50) [C]. The 320-tick length is measured (~5.3 s) [T].
+    // Touching it from the side kicks it like a shell (SMW rule, not checked in the original) [guess].
+    static constexpr int kGaloombaStunTicks = 320;
+    bool galoomba() const { return kind_ == Kind::Goomba && type_ == 3043; }
+    bool flipY() const { return state_ == State::KnockedAway || (galoomba() && state_ == State::Shell); }
     // Placed flip (the level's "FlipH" / "FlipV", the keys the original gives Pixel Art; ours on enemies, Anthony: "a
     // setting to flip enemies upside down"): only the drawing is mirrored, around the enemy's box; the box never changes.
     void setArtFlip(bool h, bool v) { artFlipH_ = h; artFlipV_ = v; }
@@ -149,7 +156,7 @@ private:
     bool groundAhead(const CollisionFn& c) const;
     bool slopeSurface(const CollisionFn& c, float& surface) const;  // slope top under the feet centre, near the feet (ours)
     bool onSlope(const CollisionFn& c) const;
-    bool hasShell() const { return kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa || kind_ == Kind::Buzzy; }
+    bool hasShell() const { return kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa || kind_ == Kind::Buzzy || galoomba(); }
 
     SpikeTopCrawler crawler_;
     Kind kind_;
