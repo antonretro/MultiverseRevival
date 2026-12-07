@@ -414,6 +414,8 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.classicMenus && o.config.toJson().find("\"MenuLook\": \"Classic\"") != std::string::npos, "MenuLook is saved and loaded");
         }
+        o.update(press(&UiInput::down));  // Header font (Beta 5.1 row 46)
+        o.update(press(&UiInput::down));  // Menu text (b55)
         o.update(press(&UiInput::down));  // UI theme (design pass): one list for the menus and the editor
         CHECK(o.focusItem() == OptionsScreen::kUiTheme && o.config.uiTheme == 0, "UI theme is Dark by default");
         // Down from the last row reaches the footer (its second stop is the shared Back); Reset tab restores every Video row.
