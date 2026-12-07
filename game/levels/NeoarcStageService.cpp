@@ -475,16 +475,20 @@ void NeoarcStageService::pictureWorker() {
                 bool fromCache = false;
                 const bool got = loadList(fresh, error, fromCache) && !fromCache;
                 std::lock_guard<std::mutex> lock(mu_);
-                fetchedAt_ = steadySeconds();
                 if (!got) break;
+                fetchedAt_ = steadySeconds();
                 setList(std::move(fresh));
                 const auto it = byId_.find(level.id);
                 if (it == byId_.end() || list_[it->second].mapUrl == url) break;
                 url = list_[it->second].mapUrl;
             }
-            std::lock_guard<std::mutex> lock(mu_);
-            if (ok) previewReady_.insert(level.id);  // else previewAsked_ keeps it: not asked again this session
-            std::this_thread::sleep_for(std::chrono::milliseconds(40));
+            {
+                std::lock_guard<std::mutex> lock(mu_);
+                if (ok) previewReady_.insert(level.id);
+                else if (!pictures_) previewAsked_.erase(level.id);  // abandoned (pictures turned off), not failed: may be asked again
+                // else previewAsked_ keeps it: a failure is not asked again this session
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(40));  // never while holding mu_ (the UI thread takes it every frame)
             continue;
         }
         if (!pictures_) continue;
@@ -496,11 +500,11 @@ void NeoarcStageService::pictureWorker() {
             if (r.ok() && !r.body.empty() && r.body.size() <= kMaxPictureBytes) bytes = r.body;
         }
         bool done = false;
-        if (!bytes.empty()) done = makeThumb(bytes, pic.thumb) || writeFile(pic.thumb, bytes);  // undecodable: the raw file (the hub skips it)
+        if (!bytes.empty()) done = makeThumb(bytes, pic.thumb);  // undecodable (e.g. an error page sent with 200): no picture
         {
             std::lock_guard<std::mutex> lock(mu_);
             if (done) ready_.insert(pic.id);
-            else if (!pic.url.empty()) picFailed_.insert(pic.id);  // no picture after all: the hub may draw a preview instead
+            else picFailed_.insert(pic.id);  // no picture after all: the hub draws a preview of the level instead
         }
         if (!pic.url.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(40));
     }
