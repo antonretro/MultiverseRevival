@@ -224,10 +224,19 @@ std::vector<Editor::DockHit> Editor::headerHits() const {
         for (dock::Panel p : g->tabs) natural += tw(dock::panelName(p), kSmall) + 8;
         const int room = rc.w - 8 - 34;  // room for collapse + float + close buttons
         const bool squeeze = natural > room;
+        // Squeezed: icon tabs, the active one named. In a very narrow panel the icons shrink too, so the tabs never run under
+        // the collapse / float / close buttons (a tab click used to land on "float" and tear the panel off: B5.5).
+        int iconW = 13;
+        if (squeeze && g->tabs.size() > 1) {
+            const int active = g->active >= 0 && g->active < static_cast<int>(g->tabs.size())
+                                   ? tw(dock::panelName(g->tabs[static_cast<size_t>(g->active)]), kSmall) + 8 : 0;
+            const int others = static_cast<int>(g->tabs.size()) - 1;
+            iconW = std::clamp((room - active - static_cast<int>(g->tabs.size())) / others, 5, 13);
+        }
         for (size_t i = 0; i < g->tabs.size(); ++i) {
             const std::string name = dock::panelName(g->tabs[i]);
             const bool active = static_cast<int>(i) == g->active;
-            int w = squeeze && !active ? 13 : tw(name, kSmall) + 8;  // squeezed: icon tabs, the active one named
+            int w = squeeze && !active ? iconW : tw(name, kSmall) + 8;
             DockHit h;
             h.rc = {x, rc.y + 1, w, dock::Layout::kHeader - 2};
             h.cmd = "ptab:" + name;

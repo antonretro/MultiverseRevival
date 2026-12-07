@@ -68,7 +68,8 @@ void LevelViewer::fitBoxToSprites() {
     const SpriteSheet* bigSheet = formSheet();
     if (!bigSheet && !marioBig_.frames.empty()) bigSheet = &marioBig_;
     const float bIdle = bigSheet ? costume::headHeight(*bigSheet, "Idle", spriteDirs_) : 0.0f;
-    if (bIdle > 0) big = std::clamp(bIdle - costume::kBoxBelowSprite, small, 30.0f);
+    // Toad's 24 px is the decomp's own (Toad::vfunction232 @005c1610): it stays, whatever his sprite measures.
+    if (bIdle > 0 && character::baseName(character_) != "Toad") big = std::clamp(bIdle - costume::kBoxBelowSprite, small, 30.0f);
     player_.setSmallHeight(small);
     player_.setBigHeight(big);
 }

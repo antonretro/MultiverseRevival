@@ -50,6 +50,14 @@ struct GameConfig {
     bool wallJump = true;  // "WallJump" (ours: a player option): allows the wall slide + wall jump that a stage turns on with AbilityFlag bit 0x40 (original, v7.8 FUN_0068e9e0); off = never
     bool spentBlocksVanish = true;  // "SpentBlocksVanish" (ours): SM64 style - a hit ! box / brick breaks away (true) or leaves a grey used block (false)
     bool showHitboxes = false;  // "ShowHitboxes" (ours): draw collision boxes (Options > Show hitboxes, F3, MVR_SHOW_HITBOX)
+    // "PerformanceMode" (ours, Beta 5.5; Options > Performance mode): sharper @2x pictures and the theme's ground decorations are
+    // skipped so weak machines keep 60 fps. On by default on the 3DS and Wii builds, off on PC.
+#if defined(__3DS__) || defined(__WII__)
+    bool performanceMode = true;
+#else
+    bool performanceMode = false;
+#endif
+    bool showFps = false;       // "ShowFps" (ours, Beta 5.5; Options > FPS overlay): frames a second and frame time, top-left
     bool reduceMotion = false;  // "ReduceMotion" (ours): no editor style-switch sweep
     bool helperTips = false;  // "HelperTips" (ours, design pass): Bloq, the ?-block helper, tips in Options; off by default
     bool stereo3d = true;   // "Stereo3D" (ours): the 3DS 3D slider effect (Options > 3D effect, 3DS only)

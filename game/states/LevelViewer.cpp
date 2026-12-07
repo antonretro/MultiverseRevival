@@ -2239,6 +2239,7 @@ void LevelViewer::objectsChanged() {
 }
 
 bool LevelViewer::decorationShown(int tx, int ty) const {
+    if (performance_) return false;
     const nlohmann::json& d = level_.raw;
     if (auto on = d.find("MVRThemeDecorations"); on != d.end() && on->is_boolean() && !on->get<bool>()) return false;
     if (auto hid = d.find("MVRHiddenDecorations"); hid != d.end() && hid->is_array())
@@ -2910,9 +2911,15 @@ void LevelViewer::updateEnemies() {
             if (es.contains(tx, ty)) return TileCollision::Solid;
         return collisionFor(tx, ty, kMoverEnemy);  // a Custom Block's CollideWith: the enemy bit
     };
-    // Wake enemies once they are within a tile of the screen. Status: inferred activation range.
-    for (Enemy& e : enemies_)
-        if (!e.active() && e.x() > camX_ - T && e.x() < camX_ + screenLayout().worldW + T) e.activate(player_.x());
+    // Wake enemies inside the Demo 2.1 object window: the view widened by 128 px left, 32 right, 256 up and 128 down
+    // (FUN_00588d40, ENT-006; constants 0x00c32900 = 128, 0x00c32888 = 32, 0x00c32950 = 256 [C]).
+    {
+        const ScreenLayout& sl = screenLayout();
+        for (Enemy& e : enemies_)
+            if (!e.active() && e.x() > camX_ - 128.0f && e.x() < camX_ + sl.worldW + 32.0f && e.y() > camY_ - 256.0f &&
+                e.y() < camY_ + sl.worldH + 128.0f)
+                e.activate(player_.x());
+    }
     for (Enemy& e : enemies_) {
         e.tick(collide, stageGravity_, player_.x());
         // Ice-frozen enemy (Ice Ball) floats in water like the Demo 2.1 FrozenIce block (Enemy::floatFrozen). Water is

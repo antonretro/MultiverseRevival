@@ -107,6 +107,8 @@ std::string GameConfig::toJson() const {
     j["TitleMusic"] = titleMusic;
     j["loadHDTexture"] = hdTextures;
     j["ShowHitboxes"] = showHitboxes;
+    j["PerformanceMode"] = performanceMode;
+    j["ShowFps"] = showFps;
     j["ShowRealtimeTimer"] = showRealtimeTimer;
     j["ScreenShakeStrength"] = screenShakeStrength;
     j["ReduceMotion"] = reduceMotion;
@@ -184,6 +186,8 @@ bool GameConfig::fromJson(std::string_view text) {
     if (auto it = j.find("TitleMusic"); it != j.end() && it->is_string()) titleMusic = it->get<std::string>();
     flag("loadHDTexture", hdTextures);
     flag("ShowHitboxes", showHitboxes);
+    flag("PerformanceMode", performanceMode);
+    flag("ShowFps", showFps);
     flag("ShowRealtimeTimer", showRealtimeTimer);
     num("ScreenShakeStrength", screenShakeStrength, 0, 100);
     flag("ReduceMotion", reduceMotion);

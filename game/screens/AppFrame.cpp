@@ -3,6 +3,7 @@
 #include <SDL_image.h>
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
@@ -249,6 +250,26 @@ void AppContext::render(double alpha) {
     }
     for (const std::string& name : mvr::vfs::takeRecovered())  // save safety: a damaged file was opened from its .bak
         gameToasts.push("Recovered " + name + " from its backup (the last save was damaged)", true);
+    {  // Options > FPS overlay (Beta 5.5): frames a second and the smoothed frame time, top-left, over everything
+        static Uint64 last = 0;
+        static double avgMs = 16.7;
+        const Uint64 now = SDL_GetPerformanceCounter();
+        if (last) {
+            const double ms = static_cast<double>(now - last) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
+            avgMs += (std::min(ms, 250.0) - avgMs) * 0.05;
+        }
+        last = now;
+        if (config.showFps) {
+            char buf[48];
+            std::snprintf(buf, sizeof buf, "%.0f FPS  %.1f ms", 1000.0 / std::max(0.1, avgMs), avgMs);
+            mvr::kit::loadFonts(r);
+            const mvr::kit::Canvas cv = mvr::kit::begin(r);
+            mvr::kit::fill(r, {3.0f, 3.0f, mvr::kit::textW(buf, 9.0f, mvr::kit::Weight::Bold) + 6.0f, 13.0f}, mvr::kit::argb(0x000000, 160));
+            mvr::kit::text(r, buf, 6.0f, 4.5f, 9.0f, mvr::kit::argb(0xFFFFFF), mvr::kit::Align::Left, mvr::kit::Weight::Bold);
+            mvr::kit::end(r);
+            (void)cv;
+        }
+    }
     if (gameToasts.size() > 0) {  // the game's toasts, over everything (the screenshot above never shows them)
         mvr::kit::loadFonts(r);
         const mvr::kit::Canvas cv = mvr::kit::begin(r);

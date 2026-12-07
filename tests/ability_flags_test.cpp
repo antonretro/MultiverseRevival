@@ -259,7 +259,7 @@ static void inGame(const std::vector<std::string>& dirs) {
             press(SDLK_ESCAPE);                              // editor menu
             for (int i = 0; i < 2; ++i) press(SDLK_DOWN);
             press(SDLK_RETURN);                              // Stage settings
-            for (int i = 0; i < 8; ++i) press(SDLK_UP);      // wraps to the last row, then up to "Card: Wall jump & slide"
+            for (int i = 0; i < 13; ++i) press(SDLK_UP);     // wraps to the last row (a clear-condition row), then up past 11 cards to "Card: Wall jump & slide"
             press(SDLK_RIGHT);
             CHECK(v.levelData().value("AbilityFlag", -1) == (ability::defaultFlags(false) | ability::WallJump),
                   "editor: the wall jump checkbox sets bit 0x40 on top of the shown default");

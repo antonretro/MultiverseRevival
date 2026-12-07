@@ -57,6 +57,8 @@ const std::vector<RowDef>& rowDefs() {
         {O::kHdTextures, O::kTabVideo, "PICTURE"},
         {O::kFrameRate, O::kTabVideo, "PERFORMANCE"},
         {O::kVSync, O::kTabVideo, "PERFORMANCE"},
+        {O::kPerformance, O::kTabVideo, "PERFORMANCE"},
+        {O::kShowFps, O::kTabVideo, "PERFORMANCE"},
         {O::kHudStyle, O::kTabVideo, "LOOK"},
         {O::kAccent, O::kTabVideo, "LOOK"},
         {O::kMenuLook, O::kTabVideo, "LOOK"},
@@ -140,6 +142,8 @@ OptionsScreen::OptionsScreen() {
     labels_[kPixelPerfect] = "Pixel grid";
     labels_[kFrameRate] = "Frame rate";
     labels_[kVSync] = "VSync";
+    labels_[kPerformance] = "Performance mode";
+    labels_[kShowFps] = "FPS overlay";
     labels_[kHudStyle] = "HUD style";
     labels_[kCamera] = "Camera";
     labels_[kCharacter] = "Character";
@@ -236,6 +240,8 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
             if (l.code == c.language) return l.name;  // UTF-8: the kit draws it (folded in pixel mode)
         return "English";
     case kVSync: return c.vsync ? "On" : "Off";
+    case kPerformance: return c.performanceMode ? "On" : "Off";
+    case kShowFps: return c.showFps ? "On" : "Off";
     case kHudStyle: return c.perGameHud ? "Per game" : "Multiverse";
     case kAccent: return kit::accentName(c.uiAccent);
     case kControls: return "Keyboard and pads";
@@ -341,6 +347,8 @@ void OptionsScreen::resetItem(int item) {
     case kPixelPerfect: config.pixelPerfect = d.pixelPerfect; break;
     case kFrameRate: config.frameRate = d.frameRate; break;
     case kVSync: config.vsync = d.vsync; break;
+    case kPerformance: config.performanceMode = d.performanceMode; break;
+    case kShowFps: config.showFps = d.showFps; break;
     case kHudStyle: config.perGameHud = d.perGameHud; break;
     case kCamera: config.cameraMode = d.cameraMode; break;
     case kCharacter: config.character = d.character; break;
@@ -388,6 +396,8 @@ std::string OptionsScreen::description(int item) const {
         return config.frameRate == GameConfig::Fps60          ? "60 frames a second, like the original."
                : config.frameRate == GameConfig::FpsUnlimited ? "As fast as your PC can draw. The game itself still runs at 60."
                                                                : "Your monitor's rate (144 Hz...). The game itself still runs at 60.";
+    case kPerformance: return "For slow machines (on by default on 3DS and Wii): no sharper @2x pictures and no ground decorations, so the game keeps its 60 frames a second.";
+    case kShowFps: return "Shows the frames a second and the time one frame takes, top-left, in every screen.";
     case kVSync: return config.vsync ? "On: no tearing; frames wait for the screen." : "Off: Frame rate is the limit; the picture may tear.";
     case kHudStyle: return config.perGameHud ? "Per game: each style's HUD is laid out like its real game, in its own art." : "Multiverse: the original Multiverse layout, in the style's own art.";
     case kCamera: return config.cameraMode == 0 ? "Original: Demo 2.1's camera." : "Revival: looks ahead and stays calm when you jump.";
@@ -500,6 +510,8 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kRealtimeTimer: config.showRealtimeTimer = !config.showRealtimeTimer; break;
         case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
         case kVSync: config.vsync = !config.vsync; break;
+        case kPerformance: config.performanceMode = !config.performanceMode; break;
+        case kShowFps: config.showFps = !config.showFps; break;
         case kHudStyle: config.perGameHud = !config.perGameHud; break;
         case kUpdates: config.checkUpdates = !config.checkUpdates; break;
         case kNeoarcPictures: config.neoarcPictures = !config.neoarcPictures; break;
