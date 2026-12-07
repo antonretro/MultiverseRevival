@@ -1242,6 +1242,7 @@ public:
     const Batch3State& batch3() const { return b3_; }
     const FinalObjectsState& finalObjects() const { return fin_; }
     const PlatformState& platforms() const { return plat_; }
+    PlatformState& platformsForTest() { return plat_; }  // proof tools only (tests/b55_proof.cpp drops a lift to watch it respawn)
     const std::vector<Enemy>& enemies() const { return enemies_; }
     const std::vector<Item>& items() const { return items_; }  // read-only, for tests
     int flyingCostumeCount() const { return static_cast<int>(flyingCostumes_.size()); }  // costume fly-off pieces alive (tests)

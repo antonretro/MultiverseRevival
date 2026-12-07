@@ -41,11 +41,11 @@ void LoadingIndicator::end(int id, double now) {
 bool LoadingIndicator::visible(double now) {
     std::lock_guard<std::mutex> lk(m_);
     if (!shown_) {
-        if (!waits_.empty() && (immediate_ || now - firstStart_ >= kDelaySec)) {
+        if (!waits_.empty() && (immediate_ || now - firstStart_ >= kDelaySec - 1e-6)) {  // (1e-6: the clock is a double)
             shown_ = true;
             shownAt_ = now;
         }
-    } else if (waits_.empty() && now - shownAt_ >= kMinShowSec) {
+    } else if (waits_.empty() && now - shownAt_ >= kMinShowSec - 1e-6) {
         shown_ = false;
     }
     return shown_;
