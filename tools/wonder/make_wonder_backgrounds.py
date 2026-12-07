@@ -49,12 +49,21 @@ def course_path(n: int) -> Path:
     return M.RAW / "BancMapUnit" / f"Course{n:03d}_Main.bcett.byml.zs"
 
 
-def render(name: str, k: int) -> "Image.Image":  # noqa: F821
+# per-world camera overrides (z of the camera, vertical fov, height offset), tuned by eye
+ADJ: dict = {}
+
+
+def render(name: str, k: int, over=None) -> "Image.Image":  # noqa: F821
     n, sky, low, haze, cy, fov, expo = THEMES[name]
     course = course_path(n)
     actors.RAW = M.RAW
     xs = [t[0] for _, t, _, _ in scene3d.instances(course)]
     cx = float(np.median(xs)) if xs else 100.0
+    ys = [t[1] for _, t, _, _ in scene3d.instances(course)]
+    if ys:                      # courses sit at different heights: the camera follows the low end of the pieces (W1-1: 10 above)
+        cy = float(np.percentile(ys, 10)) + 10.0
+    cz, fov, dy = over or ADJ.get(name, (30.0, fov, 0.0))
+    cy += dy
     scene3d.SKY = (sky, low)
     # panorama() reads module globals SKY / FOG; render() takes haze from its own default, so pass it through a wrapper
     orig = scene3d.render
@@ -69,27 +78,60 @@ def render(name: str, k: int) -> "Image.Image":  # noqa: F821
         # no W1 clouds: the world's own cloud models are in its course when it has them
         import types
         src = scene3d.panorama
-        im = src(course, k, cam=(cx, float(cy), 30.0), fov_v=float(fov))
+        im = src(course, k, cam=(cx, float(cy), float(cz)), fov_v=float(fov))
     finally:
         scene3d.render = orig
     return im
 
 
-def main() -> int:
-    only = [a for a in sys.argv[1:] if not a.startswith("-")]
+def free_gb() -> float:
+    import ctypes
+
+    class MS(ctypes.Structure):
+        _fields_ = [("l", ctypes.c_ulong), ("load", ctypes.c_ulong), ("tp", ctypes.c_ulonglong), ("ap", ctypes.c_ulonglong),
+                    ("tv", ctypes.c_ulonglong), ("av", ctypes.c_ulonglong), ("a", ctypes.c_ulonglong),
+                    ("b", ctypes.c_ulonglong), ("c", ctypes.c_ulonglong)]
+    m = MS()
+    m.l = ctypes.sizeof(MS)
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+    return m.ap / 2 ** 30
+
+
+def one(name: str) -> int:
+    """One theme in this process: render at 1x (small arrays), upscale for the @2x file, save, free."""
+    import gc
+    from PIL import Image
     sprite = M.OUT / "Sprite"
     sprite.mkdir(parents=True, exist_ok=True)
+    im = render(name, 1)
+    im.save(sprite / f"FarBackground{name}.png", optimize=True)
+    im.resize((im.width * 2, im.height * 2), Image.LANCZOS).save(sprite / f"FarBackground{name}@2x.png", optimize=True)
+    del im
+    gc.collect()
+    return 0
+
+
+def main() -> int:
+    import os
+    import subprocess
+    args = [a for a in sys.argv[1:] if not a.startswith("-")]
+    if "--try" in sys.argv:       # --try Name z fov dy out.png
+        n, z, f, dy, out = args
+        render(n, 1, (float(z), float(f), float(dy))).convert("RGB").save(out)
+        return 0
+    if "--one" in sys.argv:
+        return one(args[0])
+    tmp = Path(__file__).resolve().parents[2] / "tmp"
+    tmp.mkdir(exist_ok=True)
+    env = dict(os.environ, TEMP=str(tmp), TMP=str(tmp))
     for name in THEMES:
-        if only and name not in only:
+        if args and name not in args:
             continue
-        for k, sfx in ((1, ""), (2, "@2x")):
-            try:
-                render(name, k).save(sprite / f"FarBackground{name}{sfx}.png", optimize=True)
-            except Exception as e:  # noqa: BLE001
-                print("  !", name, k, type(e).__name__, e)
-                break
-        else:
-            print("  ", name, "ok")
+        if free_gb() < 3.0:
+            print("  ! less than 3 GB RAM free, stopping before", name)
+            return 1
+        r = subprocess.run([sys.executable, "-I", __file__, "--one", name], env=env)   # one process per theme: memory is freed
+        print("  ", name, "ok" if r.returncode == 0 else f"FAILED {r.returncode}")
     return 0
 
 
