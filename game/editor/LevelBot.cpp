@@ -183,8 +183,8 @@ std::string LevelBot::deathCause(LevelViewer& v, float x, float y) {
     return "a hazard the bot can't see (boss, bar, Thwomp, lava...)";
 }
 
-std::string LevelBot::stuckCause(LevelViewer& v) {
-    const int tx = static_cast<int>(std::floor(v.playerX() / T)), fy = static_cast<int>(std::floor((v.playerY() - 1) / T));
+std::string LevelBot::stuckCause(LevelViewer& v, float x, float y) {
+    const int tx = static_cast<int>(std::floor(x / T)), fy = static_cast<int>(std::floor((y - 1) / T));
     if (v.playerInWater()) return "stuck swimming";
     int wallH = 0;
     for (int h = 0; h < 10 && v.beatCollision(tx + 1, fy - h) == TileCollision::Solid; ++h) ++wallH;

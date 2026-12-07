@@ -253,7 +253,7 @@ void Editor::botTick() {
         r.lastY = viewer_.playerY();
         const float prog = viewer_.stage() == 0 ? r.lastX : levelW + r.lastX;  // a sub-stage counts as further
         if (prog > r.prog + 1.0f) { r.prog = prog; r.idle = 0; if (viewer_.stage() == 0) { r.curPX = r.lastX; r.curPY = r.lastY; } }
-        else ++r.idle;
+        else if (!viewer_.goalSequenceRunning()) ++r.idle;
         if (main && viewer_.stage() == 0 && (r.tick & 1) == 0) r.path.push_back({r.lastX, r.lastY});
         switch (viewer_.takeEvent()) {
             case LevelViewer::Event::Cleared: botEndAttempt(true, false); return;
@@ -276,7 +276,7 @@ void Editor::botEndAttempt(bool cleared, bool dead) {
                 else c = "something it couldn't see";
             }
             why = "it died to " + c;
-        } else why = LevelBot::stuckCause(viewer_);
+        } else why = LevelBot::stuckCause(viewer_, r.curPX, r.curPY);
     }
     if (cleared || r.prog > r.bestProg) {
         r.bestProg = cleared ? 1e9f : r.prog;

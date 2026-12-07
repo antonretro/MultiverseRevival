@@ -41,7 +41,7 @@ public:
     PlayerInput think(LevelViewer& v, int tick);
     // What the bot sees as the reason it is stuck / died (call right after the attempt ends; x, y = Mario's last position).
     static std::string deathCause(LevelViewer& v, float x, float y);
-    static std::string stuckCause(LevelViewer& v);
+    static std::string stuckCause(LevelViewer& v, float x, float y);  // (x, y) = where it got furthest
 
 private:
     struct Variant { int holdFrames, lookahead; bool jumpEnemies; int edgeBias; };

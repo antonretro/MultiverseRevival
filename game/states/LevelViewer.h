@@ -243,6 +243,7 @@ public:
     void setCharacter(const std::string& name);
     // The character in play (after the style's limit) and its small sheet (tests: the image name shows the sheet).
     const std::string& character() const { return character_; }
+    bool goalSequenceRunning() const { return goal_ != Goal::None; }  // the flagpole slide / walk / tally (the editor's bot does not call that "stuck")
     const std::string& chosenCharacter() const { return chosenCharacter_; }  // the choice before the style's limit (the editor's bot gives it back)
     bool characterAvailable(const std::string& name) const;  // Peach only where the style has a real Peach sheet
     // Who this stage plays as: the choice, limited by the stage's "PlayableCharacters" and the style (F37).
