@@ -451,7 +451,7 @@ Grade gradeFor(const std::string& theme) {
     } else if (theme == "Overworld") {  // reference: Course001 thumbnail. Brighter sea / sky, softer white-blue haze
         g.exposure = 0.24f; g.sat = 1.12f; g.fogScale = 0.75f; g.skySat = 1.1f; g.skyGain = 0.92f; g.fogMix = 0.45f;
         g.tint[0] = 0.96f; g.tint[1] = 1.04f; g.tint[2] = 1.f; g.fogTint[0] = 0.88f; g.fogTint[1] = 0.97f; g.fogTint[2] = 1.f;
-        g.clouds = 1.f; g.camY = -2.5f;  // converter drops the flat Cloud cards for this world; lower camera (horizon higher in the picture)
+        g.camY = -2.5f;  // lower camera (horizon higher in the picture); procedural clouds off (real Cloud cards are exported again)
     }
     // dev tuning: MVR_B3_GRADE="exp=0.2,sat=1,con=1,lift=0,fogs=0.65,ssat=1,sgain=1,fm=0,tr=1,tg=1,tb=1,fr=1,fg=1,fb=1"
     if (const char* e = std::getenv("MVR_B3_GRADE")) {

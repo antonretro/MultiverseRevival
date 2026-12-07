@@ -211,10 +211,6 @@ def export(theme: str, out_dir: Path) -> Path:
         g, T = i[0], i[1]
         if g.startswith("Sky") or "Effect" in g:   # sky dome = screen-space gradient (params); wonder-effect stars only in Wonder mode
             return False
-        if theme == "Overworld" and ("Karikomi" in g or g.startswith("Cloud")):
-            # Overworld look fixes (Anthony, vs the game): the flower-star hedge sits at the course start (x 4.8, z -50) and fills the
-            # sky of the sample view; the flat Cloud* cards read as pasted 2D sprites. The renderer's soft procedural clouds replace them.
-            return False
         return T[2] <= -20.0 or ((g.startswith("DV") or g.startswith("Cloud")) and T[2] <= NEAR_Z_MAX)   # near layer: DV pieces only
     insts = sorted((i for i in scene3d.instances(course, zmax=NEAR_Z_MAX) if wanted(i)), key=lambda i: i[1][2])
     low_level = 0
@@ -286,10 +282,6 @@ def export(theme: str, out_dir: Path) -> Path:
             if lod and len(tris) > (24 if LOWPOLY else 600):
                 nn4 = np.concatenate([nn, tan], 1)                       # thin() carries normals; tangents ride along
                 p, nn4, uv, tris = thin(p, nn4, uv, tris, 2 ** low_level if LOWPOLY else LOD_K[lod])
-                nn, tan = nn4[:, :3], nn4[:, 3:]
-            if theme == "Overworld" and "JimenHana" in model and len(tris) > 300:   # the pink-white noise wall: scatter the flower cards (1 in 12)
-                nn4 = np.concatenate([nn, tan], 1)
-                p, nn4, uv, tris = thin(p, nn4, uv, tris, 12)
                 nn, tan = nn4[:, :3], nn4[:, 3:]
             sea = theme == "Overworld" and ("Umi" in model or model.endswith(("FarGroundA", "FarGroundB")))   # all Ground* use the blue wave-sheet texture
             if sea:   # Wonder's sea is smooth turquoise water with a soft highlight, not the striped wave sheet: our own smooth texture (GUESS look)

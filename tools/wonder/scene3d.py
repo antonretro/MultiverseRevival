@@ -90,6 +90,20 @@ def piece(model: str):
         warm = any(k in mat for k in ("Ground", "Yama", "Iwa", "Ki"))   # the warm DV light: land, not flowers / clouds
         cloud = "Cloud" in mat
         nmap = next((a.tex[t] for t in refs if "_Nrm" in t and "02" not in t), None) if cloud else None
+        if cloud and alb is None and nmap is not None:
+            # The real cloud material: self-lit sprite. The _Nrm map is the puff's relief, lit from the upper left and mapped through
+            # the const_color ramp (pale lit side -> mid blue -> deep blue shadow side); the _OP red channel is the soft alpha.
+            from material_params import srgb
+            pr = a.params.get(mat, {})
+            cols = [srgb(pr[k]) for k in ("const_color0", "const_color1", "const_color2") if k in pr and len(pr[k]) >= 3]
+            if len(cols) == 3:
+                tn = nmap[..., :3] * 2.0 - 1.0
+                sh = np.clip(0.55 + 0.75 * tn[..., 1] - 0.35 * tn[..., 0], 0.0, 1.0)
+                sh = sh[..., None]
+                lo = cols[2] * (1 - sh / 0.5) + cols[1] * (sh / 0.5)
+                hi = cols[1] * (1 - (sh - 0.5) / 0.5) + cols[0] * ((sh - 0.5) / 0.5)
+                alb = np.where(sh < 0.5, lo, hi)
+                nmap = None
         out.append((p, n, m["attrs"]["_u0"][:, :2], m["tris"],
                     dict(alb=alb, tint=(1, 1, 1) if cloud else tint, warm=warm, cloud=cloud, nmap=nmap,
                          clump="Hana" in mat), alpha))
