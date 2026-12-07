@@ -540,10 +540,8 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
             size *= room / w;
         }
     }
-    kit::textMid(r, label, rc.cx() + 0.3f, strip.y + 0.4f, stripH - 1, size, kit::argb(0x000000, 0x60), kit::Align::Center,
-                 kit::Weight::Heavy);
-    kit::textMid(r, label, rc.cx(), strip.y, stripH - 1, size, kit::argb(0xFFFFFF), kit::Align::Center,
-                 kit::Weight::Heavy);
+    // The card title in the game's own letters (Demo 2.1's Font, the one PAUSE uses), thin outline, soft shadow.
+    kit::headline(r, label, rc.cx(), strip.y + (stripH - 1) / 2, std::min(stripH * 0.7f, size * 1.5f), room, kit::HeadlineColours::Classic);
 }
 
 // The profile chip: pill, circle avatar (its icon colour behind, the painted face in front), name, flag, a dim second line.
@@ -603,9 +601,9 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
     if (!logoTex_ && (imageLogo_ || !etc_.frames.empty())) {
         logoTex_ = vfs::loadTexture(r, logoPng_);
     }
-    // A hi-res logo is always smooth (hd-ui-art); the pixel-sprite logo follows Options > Pixel grid like sprites in play:
-    // Retro = crisp whole-pixel steps, Smooth = linear at any size.
-    const bool smoothLogo = imageLogo_ || !screenLayout().pixelPerfect;
+    // Everything on the title is smooth (Anthony: "pixelated, add smoothing"): the logo too, pixel sprite or HD image, at any
+    // size. Options > Pixel grid is a world / in-level setting and does not touch the title's UI art.
+    const bool smoothLogo = true;
     smoothArt(logoTex_, smoothLogo);
     struct Piece { SDL_Rect src; float x, y; int w, h; };  // x, y: design anchors (top-left)
     std::vector<Piece> pieces;
@@ -806,11 +804,11 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             if (f < 0.02f) continue;
             kit::Opacity o(f * std::clamp(static_cast<float>(slide_ - 10) / 10.0f, 0.0f, 1.0f));
             const char* nm = modeName(it);
-            const float tw = std::max(kit::textW(nm, headH * 0.9f, kit::Weight::Display), kit::textW(hint(it), hintSize, kit::Weight::Bold));
+            const float tw = std::max(kit::textW(nm, headH * 0.9f, kit::Weight::Heavy) * 1.2f, kit::textW(hint(it), hintSize, kit::Weight::Bold));
             const float bw = std::min(W - 8.0f, tw + 18.0f), bh = hintY + hintSize * 1.5f - (capY - 3.0f);
             kit::captionBand(r, {W / 2 - bw / 2, capY - 3.0f, bw, bh});
             // The mode name: the menu header look (smooth Display weight, dark outline, soft shadow), crisp at any window size.
-            kit::displayText(r, nm, W / 2, capY - 1.0f + (1 - f) * 2, headH, headH * 0.9f, kit::Align::Center, kit::argb(0xFFFFFF));
+            kit::headline(r, nm, W / 2, capY + headH * 0.45f + (1 - f) * 2, headH, W - 24, kit::HeadlineColours::Classic);  // the game's own letters
             kit::textMid(r, hint(it), W / 2 + 0.3f, hintY - 0.5f, hintSize * 1.5f, hintSize, kit::argb(0x000000, 0xA0), kit::Align::Center, kit::Weight::Bold);
             kit::textMid(r, hint(it), W / 2, hintY - 1.0f, hintSize * 1.5f, hintSize, L.textBright, kit::Align::Center, kit::Weight::Bold);
         }
