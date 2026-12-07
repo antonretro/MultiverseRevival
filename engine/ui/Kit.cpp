@@ -2,6 +2,7 @@
 #include <SDL.h>
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include "engine/platform/GamePad.h"
@@ -966,6 +967,45 @@ void circle(SDL_Renderer* r, float cx, float cy, float rad, Argb c) { roundFill(
 
 void ring(SDL_Renderer* r, float cx, float cy, float rad, float thick, Argb c) {
     roundFrame(r, {cx - rad, cy - rad, 2 * rad, 2 * rad}, rad, thick, c);
+}
+
+float spinner(SDL_Renderer* r, float cx, float cy, float size, Argb c, std::string_view label, bool pixel) {
+    constexpr int kDots = 12;
+    constexpr double kTurnSec = 0.9;
+    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const bool calm = anim::reduceMotion();
+    const float R = size * 0.5f - std::max(1.0f, size / 12.0f);
+    const float dot = std::max(1.0f, std::round(size / 8.0f));
+    // The head: stepped (pixel) or smooth. Dots behind it fade out over most of a turn.
+    const double phase = std::fmod(t / kTurnSec, 1.0);
+    const double head = pixel ? std::floor(phase * kDots) : phase * kDots;
+    const float pulse = 0.55f + 0.45f * static_cast<float>(0.5 + 0.5 * std::sin(t * 2.0 * 3.14159265358979 / 1.4));
+    for (int i = 0; i < kDots; ++i) {
+        const float ang = static_cast<float>(i) * 6.2831853f / kDots - 1.5707963f;  // 12 o'clock first, clockwise
+        float a;
+        if (calm) {
+            a = pulse;
+        } else {
+            double behind = head - i;  // 0 at the head
+            behind -= std::floor(behind / kDots) * kDots;
+            a = std::clamp(1.0f - static_cast<float>(behind) / (kDots * 0.9f), 0.12f, 1.0f);
+        }
+        const float x = cx + std::cos(ang) * R, y = cy + std::sin(ang) * R;
+        const Argb col = withAlpha(c, a);
+        if (pixel) {
+            fill(r, {std::round(x - dot / 2), std::round(y - dot / 2), dot, dot}, col);
+        } else {
+            circle(r, x, y, dot * 0.6f, col);
+        }
+    }
+    float used = size;
+    if (!label.empty()) {
+        const float ts = std::clamp(size * 0.55f, 7.0f, 14.0f);
+        const float lx = cx + size * 0.5f + std::max(3.0f, size * 0.3f);
+        textMid(r, label, lx, cy - size * 0.5f, size, ts, c, Align::Left, Weight::Bold);
+        used = (lx - (cx - size * 0.5f)) + textW(label, ts, Weight::Bold);
+    }
+    return used;
 }
 
 void arc(SDL_Renderer* r, float cx, float cy, float rad, float a0, float a1, float thick, Argb c) {

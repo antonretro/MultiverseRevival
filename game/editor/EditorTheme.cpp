@@ -23,6 +23,7 @@
 #include <cctype>
 #include "engine/audio/Audio.h"
 #include "engine/ui/Anim.h"
+#include "engine/ui/Loading.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/RenderTarget.h"
 #include "game/editor/Editor.h"
@@ -314,6 +315,7 @@ void Editor::closeThemeMenu() {
     if (viewer_.previewing()) viewer_.endPreview();
     previewQueue_.clear();
     previewQueued_.clear();
+    syncPreviewWait(false);
     mode_ = Mode::Edit;
     viewer_.setCamera(camX_, camY_);
 }
@@ -327,7 +329,7 @@ void Editor::applyTheme(const std::string& style, const std::string& theme) {
     raw["GameTheme"] = style;
     raw["Theme"] = theme;
     startSwitchFx();
-    settingsChanged("GameTheme");  // applySettings: style, theme, sprites (and the palette icons, paletteSheet)
+    settingsChanged("GameTheme");  // applySettings: style, theme, sprites (and the palette icons, paletteSheet); shows "Loading theme"
     toast("Theme: " + style + " / " + theme);
 }
 
@@ -490,6 +492,7 @@ void Editor::tickThemeMenu() {
     // never more than one per frame.
     ++themeIdle_;
     trimPreviews();
+    syncPreviewWait(!previewLoads_.empty() || !previewQueue_.empty());  // b55: the spinner while theme pictures are made
     for (auto it = previewLoads_.begin(); it != previewLoads_.end();) {  // decoded pictures: only the upload is here
         if (it->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) { ++it; continue; }
         const std::string k = it->first;
@@ -551,6 +554,11 @@ void Editor::tickThemeMenu() {
             return;
         }
     }
+}
+
+void Editor::syncPreviewWait(bool open) {
+    if (open && !previewWaitId_) previewWaitId_ = LoadingIndicator::get().begin("Loading previews");
+    else if (!open && previewWaitId_) { LoadingIndicator::get().end(previewWaitId_); previewWaitId_ = 0; }
 }
 
 void Editor::tickBackgroundPreviews() {

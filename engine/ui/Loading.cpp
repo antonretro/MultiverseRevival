@@ -1,0 +1,163 @@
+#include "engine/ui/Loading.h"
+#include <SDL.h>
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <map>
+#include <thread>
+#include "engine/ui/Kit.h"
+
+namespace mvr {
+
+LoadingIndicator& LoadingIndicator::get() {
+    static LoadingIndicator inst;
+    return inst;
+}
+
+double LoadingIndicator::nowSec() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+int LoadingIndicator::begin(const std::string& label, bool immediate, double now) {
+    std::lock_guard<std::mutex> lk(m_);
+    if (waits_.empty()) {
+        firstStart_ = now;
+        immediate_ = false;
+    }
+    if (immediate) immediate_ = true;
+    const int id = nextId_++;
+    waits_.push_back({id, label});
+    lastLabel_ = label;
+    return id;
+}
+
+void LoadingIndicator::end(int id, double now) {
+    std::lock_guard<std::mutex> lk(m_);
+    waits_.erase(std::remove_if(waits_.begin(), waits_.end(), [id](const Wait& w) { return w.id == id; }), waits_.end());
+    if (!waits_.empty()) lastLabel_ = waits_.back().label;
+    (void)now;
+}
+
+bool LoadingIndicator::visible(double now) {
+    std::lock_guard<std::mutex> lk(m_);
+    if (!shown_) {
+        if (!waits_.empty() && (immediate_ || now - firstStart_ >= kDelaySec)) {
+            shown_ = true;
+            shownAt_ = now;
+        }
+    } else if (waits_.empty() && now - shownAt_ >= kMinShowSec) {
+        shown_ = false;
+    }
+    return shown_;
+}
+
+std::string LoadingIndicator::label() {
+    std::lock_guard<std::mutex> lk(m_);
+    return waits_.empty() ? lastLabel_ : waits_.back().label;
+}
+
+int LoadingIndicator::active() {
+    std::lock_guard<std::mutex> lk(m_);
+    return static_cast<int>(waits_.size());
+}
+
+void LoadingIndicator::reset() {
+    std::lock_guard<std::mutex> lk(m_);
+    waits_.clear();
+    shown_ = false;
+    immediate_ = false;
+    lastLabel_.clear();
+}
+
+namespace {
+// How long each blocking kind took last time: a kind that was fast (< 100 ms) does not paint a frame first, so a quick load never
+// flashes the spinner (the 150 ms rule). The first time a kind is seen it is assumed slow.
+std::mutex g_histM;
+std::map<std::string, double> g_lastSec;
+}  // namespace
+
+LoadingScope::LoadingScope(const std::string& label, bool blocking) : label_(label), blocking_(blocking) {
+    bool show = blocking;
+    if (blocking) {
+        std::lock_guard<std::mutex> lk(g_histM);
+        const auto it = g_lastSec.find(label);
+        show = it == g_lastSec.end() || it->second >= 0.10;
+    }
+    t0_ = LoadingIndicator::nowSec();
+    id_ = LoadingIndicator::get().begin(label, show);
+    if (show) loading::presentBlocking();
+}
+
+LoadingScope::~LoadingScope() { end(); }
+
+void LoadingScope::end() {
+    if (!id_) return;
+    LoadingIndicator::get().end(id_);
+    id_ = 0;
+    if (blocking_) {
+        std::lock_guard<std::mutex> lk(g_histM);
+        g_lastSec[label_] = LoadingIndicator::nowSec() - t0_;
+    }
+}
+
+namespace loading {
+
+namespace {
+std::function<void()> g_presenter;
+bool g_presenting = false;
+double g_lastPresent = -1;
+}  // namespace
+
+std::thread::id g_mainThread;
+
+void setPresenter(std::function<void()> present) {
+    g_presenter = std::move(present);
+    g_mainThread = std::this_thread::get_id();  // only this thread may present
+}
+
+void drawOverlay(SDL_Renderer* r) {
+    LoadingIndicator& li = LoadingIndicator::get();
+    if (g_presenting || !li.visible()) return;
+    const std::string label = li.label();
+    mvr::kit::loadFonts(r);
+    const mvr::kit::Canvas cv = mvr::kit::begin(r);
+    const float size = 14.0f;
+    const float labelW = label.empty() ? 0.0f : mvr::kit::textW(label, 8.0f, mvr::kit::Weight::Bold) + 8.0f;
+    const float w = size + 12.0f + labelW, h = size + 8.0f;
+    const float x = cv.w - 6.0f - w, y = 6.0f;
+    mvr::kit::fill(r, {x, y, w, h}, mvr::kit::argb(0x000000, 170));
+    mvr::kit::spinner(r, x + 6.0f + size * 0.5f, y + h * 0.5f, size, mvr::kit::look().accent, label);
+    mvr::kit::end(r);
+}
+
+void drawBlocking(SDL_Renderer* r) {
+    LoadingIndicator& li = LoadingIndicator::get();
+    const std::string label = li.label();
+    mvr::kit::loadFonts(r);
+    const mvr::kit::Canvas cv = mvr::kit::begin(r);
+    mvr::kit::scrim(r, 0.5f);  // over the last world picture (Window::repeatWorld)
+    const float size = 28.0f;
+    const float tw = label.empty() ? 0.0f : mvr::kit::textW(label, 11.0f, mvr::kit::Weight::Bold);
+    const float w = std::max(110.0f, size + 24.0f + tw + 16.0f), h = 48.0f;
+    const float x = (cv.w - w) * 0.5f, y = (cv.h - h) * 0.5f;
+    mvr::kit::panel(r, {x, y, w, h});
+    mvr::kit::spinner(r, x + 14.0f + size * 0.5f, y + h * 0.5f, size, mvr::kit::look().accent, label);
+    mvr::kit::end(r);
+}
+
+void presentBlocking() {
+    if (!g_presenter || g_presenting || std::this_thread::get_id() != g_mainThread) return;
+    g_presenting = true;
+    g_presenter();
+    g_lastPresent = LoadingIndicator::nowSec();
+    g_presenting = false;
+}
+
+void pump() {
+    if (!g_presenter || g_presenting || LoadingIndicator::get().active() == 0) return;
+    if (LoadingIndicator::nowSec() - g_lastPresent < 0.06) return;
+    presentBlocking();
+}
+
+}  // namespace loading
+}  // namespace mvr

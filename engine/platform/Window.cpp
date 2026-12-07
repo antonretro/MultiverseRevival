@@ -154,6 +154,18 @@ void Window::endWorld() {
     SDL_RenderCopy(renderer_, world_, nullptr, &dst);
 }
 
+void Window::repeatWorld() {
+    SDL_SetRenderTarget(renderer_, nullptr);
+    SDL_RenderSetScale(renderer_, 1, 1);
+    SDL_RenderSetViewport(renderer_, nullptr);
+    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+    SDL_RenderClear(renderer_);
+    if (!world_) return;
+    const ScreenLayout& s = screenLayout();
+    SDL_Rect dst{s.worldX, s.worldY, s.screenW, s.screenH};
+    SDL_RenderCopy(renderer_, world_, nullptr, &dst);
+}
+
 void Window::beginUi() {
     const float u = static_cast<float>(screenLayout().uiScale);
     SDL_RenderSetScale(renderer_, u, u);

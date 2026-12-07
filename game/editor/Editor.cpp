@@ -29,6 +29,7 @@
 #include "engine/ui/Kit.h"
 #include "engine/ui/Lang.h"
 #include "engine/ui/Anim.h"
+#include "engine/ui/Loading.h"
 #include "game/ui/MenuPane.h"
 
 namespace mvr {
@@ -1975,6 +1976,10 @@ void Editor::settingsChanged(const std::string& key) {
         region_ = {};
         selItemCell_ = -1;
     } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic" || key == "BackgroundTheme" || key == "PlayableCharacters") {
+        // b55: a style / theme switch loads sprites and sounds on this thread: "Loading theme" is painted first
+        // (only for the style / theme itself; the other keys are quick, and LoadingScope skips the frame when the last one was fast)
+        std::unique_ptr<LoadingScope> wait;
+        if (key == "GameTheme" || key == "Theme") wait = std::make_unique<LoadingScope>("Loading theme", true);
         viewer_.applySettings();
     } else if (key == "AbilityFlag") {
         viewer_.applyAbilities();

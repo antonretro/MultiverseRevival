@@ -30,6 +30,7 @@ public:
 
     void beginWorld();   // updates screenLayout() (and resizes the world target to match)
     void endWorld();     // puts the world on the window
+    void repeatWorld();  // puts the last finished world on the window again (a "Loading" frame while the main thread is busy)
     void beginUi();
     void beginMenuArea();  // draw a 416x240 menu centred on the UI canvas
     void endMenuArea();

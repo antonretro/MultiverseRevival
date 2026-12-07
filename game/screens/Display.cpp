@@ -6,6 +6,7 @@
 #include <string_view>
 #include "engine/platform/TouchControls.h"
 #include "engine/platform/Window.h"
+#include "engine/ui/Loading.h"
 #include "game/screens/AppContext.h"
 #include "game/screens/ScreenFlags.h"
 #ifdef __3DS__
@@ -42,6 +43,12 @@ constexpr float kScaledW = 320.0f / ScreenLayout::kWorldW;           // a 416x24
 constexpr int kScaledH = static_cast<int>(ScreenLayout::kWorldH * kScaledW + 0.5f);
 constexpr int kScaledY = (240 - kScaledH) / 2;
 }  // namespace
+
+#ifdef __3DS__
+bool Display::loadingOnBottom() const {
+    return a.osk.active() || a.screen == ScreenId::Editor || a.screen == ScreenId::Options || menuOnBottom();
+}
+#endif
 
 Display::Bottom Display::bottomMode() const {
     if (a.osk.active()) return Bottom::Top;          // the on-screen keyboard owns the touch screen; the menu stays on top
@@ -141,6 +148,11 @@ void Display::drawSecondary([[maybe_unused]] SDL_Renderer* r, [[maybe_unused]] c
             lay = saved;
         } else {
             a.skin.text(r, "MULTIVERSE REVIVAL", 160 - 18 * 4, 108);
+        }
+        if (loadingOnBottom()) {  // b55: the loading spinner on the touch screen (never on the boot progress bar: that is boot's own)
+            SDL_RenderSetViewport(r, nullptr);
+            SDL_RenderSetScale(r, 1, 1);
+            mvr::loading::drawOverlay(r);
         }
         if (mvr::n3ds::showStats()) a.skin.text(r, mvr::n3ds::statsLine(), 2, 226);  // args.txt --stats
         a.window.endBottom();

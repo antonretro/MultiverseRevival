@@ -99,6 +99,8 @@ private:
     std::vector<Task> tasks_;
     std::string pendingName_, pendingPath_;  // a playBGMAsync waiting for its decode
     bool pendingLoop_ = true;
+    int loadingId_ = 0;  // the "Loading music" wait (engine/ui/Loading.h) while a playBGMAsync decode is pending
+    void syncLoading();
     std::shared_ptr<Music> loadMidi(const std::string& path, const std::vector<uint8_t>& bytes);
     static int renderThread(void* music);
 

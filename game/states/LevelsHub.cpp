@@ -3,6 +3,7 @@
 #include "game/profile/Profile.h"
 #include "game/profile/Stats.h"
 #include "engine/platform/Vfs.h"
+#include "engine/ui/Loading.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <ctime>
@@ -321,13 +322,19 @@ void LevelsHub::startJob(JobKind kind, std::function<void(Job&, IStageService&)>
     auto job = std::make_shared<Job>();
     job_ = job;
     jobKind_ = kind;
-    std::thread([job, svc, work = std::move(work)] {
+    // b55: the corner spinner for as long as the server work runs (engine/ui/Loading.h; it only shows after 150 ms)
+    const char* what = kind == JobKind::List ? "Loading stage list" : kind == JobKind::Download ? "Downloading level"
+                       : kind == JobKind::Import ? "Importing level" : kind == JobKind::Upload ? "Sending level"
+                       : kind == JobKind::Lookup ? "Finding level" : "Contacting server";
+    const int waitId = LoadingIndicator::get().begin(what);
+    std::thread([job, svc, waitId, work = std::move(work)] {
         try {
             work(*job, *svc);
         } catch (...) {
             job->ok = false;
             job->error = "Something went wrong talking to the server.";
         }
+        LoadingIndicator::get().end(waitId);
         job->done = true;
     }).detach();
 }

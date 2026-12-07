@@ -229,6 +229,11 @@ void roundFrame(SDL_Renderer* r, FRect rc, float radius, float thick, Argb c, fl
 void circle(SDL_Renderer* r, float cx, float cy, float rad, Argb c);
 void ring(SDL_Renderer* r, float cx, float cy, float rad, float thick, Argb c);
 void arc(SDL_Renderer* r, float cx, float cy, float rad, float a0, float a1, float thick, Argb c);  // radians
+// The loading spinner (b55): a ring of 12 dots with a fading trail, centred on (cx, cy), `size` u across, in colour `c`. Time-based
+// (wall clock, so it keeps turning while another thread works). `pixel`: square dots on whole pixels and a stepped turn, readable at
+// 400x240; otherwise round dots and a smooth turn. Reduce motion: no turning, the ring breathes instead. `label` (optional) is drawn
+// to the right, vertically centred. Returns the width used (ring + label), for placing it in a corner.
+float spinner(SDL_Renderer* r, float cx, float cy, float size, Argb c, std::string_view label = {}, bool pixel = true);
 void line(SDL_Renderer* r, float x0, float y0, float x1, float y1, float thick, Argb c);
 void triangle(SDL_Renderer* r, float x0, float y0, float x1, float y1, float x2, float y2, Argb c);
 // Soft shadow under a rounded rect: elevation 1..3 (section 4). Pixel / light mode: one hard rect.

@@ -5,6 +5,7 @@
 #include "game/states/LevelViewer.h"
 #include "game/ui/ClearConditionUi.h"
 #include "engine/ui/Kit.h"
+#include "engine/ui/Loading.h"
 #include "engine/platform/Vfs.h"
 #include "engine/assets/LevelWriter.h"
 #include <SDL.h>
@@ -72,6 +73,10 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, boo
 LevelViewer::~LevelViewer() = default;
 
 void LevelViewer::openLevel(size_t index) {
+    // b55: the whole load runs on this thread; a first "Loading level" frame goes up before it (only for the real viewer: the
+    // editor's hidden picture viewer and the thumbnail maker open many levels quietly). Fast loads skip it (LoadingScope).
+    std::unique_ptr<LoadingScope> wait;
+    if (!previewOnly_ && index < levelFiles_.size()) wait = std::make_unique<LoadingScope>("Loading level", true);
     current_ = index;
     poolPick_ = -1;  // "Once per play": a new level picks again (deaths and checkpoints keep the pick)
     newName_.clear();
@@ -3875,6 +3880,7 @@ void LevelViewer::render(double alpha) {
     cy += shakeY;
     const double camFX = prevCamX_ + (camX_ - prevCamX_) * alpha, camFY = prevCamY_ + (camY_ - prevCamY_) * alpha + shakeY;
     camDrawX_ = camFX;
+    camDrawY_ = camFY;
     const bool freeCam = worldFree() && playing_;
     // Pixel mode, playing: every worldDst picture snaps relative to the exact camera (TextureCache.h setWorldCamera), the same
     // rule as Mario, so enemies, items, platforms and projectiles never flicker between two pixels as the camera eases.

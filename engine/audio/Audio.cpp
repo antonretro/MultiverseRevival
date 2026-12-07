@@ -1,5 +1,6 @@
 #include "engine/audio/Audio.h"
 #include "engine/platform/Vfs.h"
+#include "engine/ui/Loading.h"
 
 #include <SDL.h>
 #include <SDL_mixer.h>
@@ -377,6 +378,11 @@ void Audio::playBGMAsync(const std::string& name, bool loop) {
     bool prepared = false;
     for (const Task& t : tasks_) prepared = prepared || (t.path == path && t.done->load());
     if (!open_ || path.empty() || cached || prepared || midiName(path)) {  // nothing slow to wait for
+        if (open_ && !path.empty() && !cached && !prepared) {  // a MIDI: its SoundFont loads here, on the main thread, so say so
+            LoadingScope wait("Loading music", true);
+            restartBGM(name, loop);
+            return;
+        }
         restartBGM(name, loop);
         return;
     }
@@ -389,9 +395,16 @@ void Audio::playBGMAsync(const std::string& name, bool loop) {
 #endif
 }
 
+// The "Loading music" spinner follows pendingName_: open while a song waits for its decode (the screen keeps running).
+void Audio::syncLoading() {
+    if (!pendingName_.empty() && !loadingId_) loadingId_ = LoadingIndicator::get().begin("Loading music");
+    else if (pendingName_.empty() && loadingId_) { LoadingIndicator::get().end(loadingId_); loadingId_ = 0; }
+}
+
 void Audio::pump() {
+    syncLoading();
     if (!open_ || pendingName_.empty()) return;
-    if (pendingName_ != bgmName_) { pendingName_.clear(); return; }  // something else was asked for meanwhile
+    if (pendingName_ != bgmName_) { pendingName_.clear(); syncLoading(); return; }  // something else was asked for meanwhile
     bool queued = false;
     for (const Task& t : tasks_)
         if (t.path == pendingPath_) {
@@ -401,6 +414,7 @@ void Audio::pump() {
     const std::string name = pendingName_;
     pendingName_.clear();
     restartBGM(name, pendingLoop_);  // the finished decode is taken from tasks_ (or, if it was dropped, loaded here)
+    syncLoading();
     (void)queued;
 }
 

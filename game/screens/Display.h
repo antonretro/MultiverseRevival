@@ -26,6 +26,9 @@ public:
     enum class Bottom { Top, Native, Scaled };
     Bottom bottomMode() const;
     bool menuOnBottom() const { return bottomMode() != Bottom::Top; }
+    // The loading spinner (b55) goes where the player is looking at the menu: the touch screen when it carries the menu, the
+    // keyboard, the editor or Options; otherwise the top screen.
+    bool loadingOnBottom() const;
     // The layout a bottom-screen menu is drawn and touched with (UI units = bottom-screen pixels, or the 416x240 canvas).
     ScreenLayout bottomLayout(Bottom mode) const;
     // The 3DS bottom screen's touch -> window mapping for what it shows now (the editor keeps its own mirror).
