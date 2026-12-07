@@ -55,113 +55,121 @@ The full checklist (story, Shorts, picture, sound, thumbnails, release) is in `R
 ## Lore (DRAFT, waiting for Anthony's OK: do not put lore scenes in an episode until he approves)
 One grand story behind all the crossovers, told ONLY through background clues. Every episode still stands alone: a new
 viewer must enjoy it with zero lore ("a Roblox NOOB fell into Mario's world" is a complete story). No "previously on",
-nobody explains the plot, no character says the villain's name before the finale. A fan who watches them all spots the
-same four clues each time.
+nobody explains the plot, nobody says the word "Cursor" until the finale. A fan who watches them all spots the same
+clues each time. (Anthony, 2026-12-07: "the mouse to me should be the player", the one in control of everything downloaded
+on the computer or device.)
 
-### The villain: THE ARCHIVIST (our own character)
-- **Look:** a very tall, thin figure in a long coat made of file-folder tabs, a dark square hole where the face should be,
-  one pale lamp-light for an eye. It never speaks: it only stamps. A big rubber stamp that thumps and leaves the word
-  ARCHIVED in violet ink. Pixel-art friendly, shown first as a silhouette. (Original design; no Nintendo or Roblox parts.)
-- **What it wants:** the multiverse is getting messier every time styles collide and strangers cross over (the MAYHEM).
-  The Archivist wants everything kept **perfect and unchanging**, so it collects whole worlds and the people in them,
-  stamps them ARCHIVED and files them in cardboard boxes in its Archive. It does not hate anyone; it just can't stand
-  things that change. Mario's world (28 game styles, always switching) is its biggest mess and its final target.
-- **What it can do:** open Rifts; stamp things ARCHIVED (turns a person, a build or a whole town into a stamped box);
-  watch through any Rift that is open; hide inside a glitch.
-- **What it can't do:** (1) its stamp does not stick on something that is changing right now (mid style-switch, mid
-  power-up, mid jump), which is why Mario's world is the one place it can't just stamp; (2) it can't leave the Archive
-  in person until its collection is "complete" (a finale rule); (3) it has no voice and never lies in words.
+### The force: THE CURSOR (the Player)
+- **Who it is:** the mouse cursor, i.e. the PLAYER, the person at the computer who controls everything installed on the device.
+  The multiverse is the player's computer: games are windows and folders, characters are things that can be picked up.
+  General concept only: our own take, NOT Alan Becker's Animator vs Animation look (no stick-figure hand-drawn style,
+  no copied designs or gags).
+- **Look (ours, pixel art):** a chunky pixel arrow in the Mario Multiverse editor's own look (the same pointer / grab-hand the
+  level editor uses), white fill, black outline, a small Mario-red edge. States: ARROW (idle), HAND (grab), a spinning WAIT
+  circle (when it is busy or something is "loading"), and a click ring. It has no face and never speaks. Sound: a soft
+  click, a "drag" whoosh, the Windows-style ding is NOT used (own clicks only).
+- **What it does:** it DRAGS things. It picks a character up by the head, carries it between windows, folders and games,
+  and drops it somewhere else. It can also right-click (a tiny menu pops up), delete, rename and resize.
+- **Good or evil? Never decided (open thread).** Sometimes it helps (drops in a power-up, drags someone out of danger,
+  un-freezes the game); sometimes it pranks (drags, deletes, renames, resizes someone to tiny). Every episode may show
+  either side. Nobody in the world knows which it is.
 
 ### Why the portals open
-- Every portal is a **Rift**: the same swirl (dark violet, bright violet, cyan, white core), always with the same glitch
-  flicker and the "magic blast" sound first. Rifts are the Archivist's collection beams: it opens one over a world to pull
-  something into its Archive.
-- A Rift also has a far end. Where it spits out is always the most **unstable** place around: the Mario Multiverse
-  (the style-switching world). That is why every crossover character lands in Mario's world.
-- Someone who jumps into a Rift while it is still pulling, before the stamp lands, escapes the Archive and exits in Mario's
-  world instead. That is how the first escapees got out (the Noob). Stamped boxes can also fall through (Verity's box).
+- A portal is the **Drag**: a swirl (dark violet, bright violet, cyan, white core) that opens where the Cursor drops
+  something, always with the same glitch flicker and the "magic blast" sound first. The Cursor is dragging someone from one
+  window or game into Mario's world.
+- Mario's world is where the Cursor keeps dropping things because it is the player's most-opened game (the Multiverse:
+  28 styles, always changing). Everything lands there.
+- Characters never choose to arrive; they are dragged. Only the Cursor decides.
 
 ### Why the Roblox town is empty (the first clue)
 - The cold open (recorded in Roblox Studio) is a classic Roblox town: baseplate, houses, trees, a spawn pad. Nobody is
-  there. The Archivist stamped **everybody**: each player is now a stamped cardboard box.
-- The Noob is simply the last one who was still logged in: he was wandering and AFK-ish, so he was the last one on the
-  list. He doesn't understand what happened ("where is everyone?"), finds a weird Rift and goes in, not knowing it was
-  the last pull. He is the Archivist's first escapee.
-- He never knows why. The viewer sees: empty town + violet stamped boxes + a Rift.
+  there. The Cursor dragged everyone else to the **Recycle Bin**.
+- The Noob is the last one left. He was wandering around, saw the weird portal, and the Cursor then dragged him through it
+  into Mario's world (his arrival is the Drag). He does not understand what happened ("where is everyone?").
+- The viewer sees: empty town, a cursor arrow glimpsed once, "1 player" in the player list, a swirl.
 
-### The four recurring clues (the same in every episode)
-1. **The swirl.** Any portal looks and sounds exactly like the Rift (same colours, same sound).
-2. **The box.** A small cardboard box with a violet ARCHIVED stamp, somewhere in the background (Verity came out of one).
-3. **The stamp mark.** A violet ARCHIVED stamp that fades in, on the ground where a Rift closed, or on a crossover
-   character's world before it vanishes.
-4. **The silhouette.** In the last seconds of a crossover episode: the tall figure behind a closing Rift, then it is gone.
+### Recurring clues (the same in every episode)
+1. **The swirl.** Any portal looks and sounds exactly the same (the Drag).
+2. **The arrow.** A small pixel cursor glimpsed in the background or on the edge of the frame, or a click ring / a faint
+   drag-trail where someone was moved.
+3. **The Recycle Bin.** A little bin icon somewhere in the background (a world, a sign, a corner), and in later episodes a
+   bin that is NOT empty.
+4. **The drop shadow.** The last seconds of a crossover episode: someone is carried by the head by the cursor into a swirl.
 
 ### Arc outline (each episode keeps its own complete story)
-Act 1, ARRIVALS (one new character per episode, each escapes for a different reason):
-1. ep03 **Noob**: last player of an emptied town; escapes through a Rift. End: a Rift reopens, Mario is pulled in; the
-   silhouette glimpse; Mario comes back (his Rift spat him out: he was changing mid-spin, the stamp did not stick).
-2. ep05 **Verity**: a stamped box falls out of a Rift; Verity is a "file" that escaped it.
-3. **Steve** (blocky miner world): chunks of his world get stamped square by square; he digs his way into a Rift.
-4. **Blubby**: the Archivist hijacks his kids' TV signal to archive the shows as tapes; he escapes inside a broadcast.
-5. **Other Roblox townsfolk**, one per episode (Guest, Bacon Hair and others), in the Noob style: more of the stamped
-   players, freed one at a time as the Archive "leaks" through Rifts. Each is a new 3D model built from
-   `art/noob3d.py` (copy it, change the parts, colours and hair), like the Noob. NOT built yet.
-Act 2, THE PATTERN (still standalone; the clues get bigger): the crossovers notice they all arrived the same way; the
-Noob finally says "I think everyone is in boxes". Mario sees the stamp on his own world's sky once.
-Act 3, **HOLIDAY SPECIAL: the finale** (Christmas / New Year): the Archivist's last Rift opens over the Multiverse on
-New Year's Eve. If it stamps the clock at midnight, the year never ends and everything stays as it is for ever. Every
-crossover character teams up with Mario, Luigi and Toad, and they win by being the thing it can't stamp: CHANGE
-(style switches, power-ups, the noob's wacky Roblox physics, Verity's grin). The boxes burst open: the stamped players
-and worlds come back. Ends on a countdown to the new year. The finale is also a complete story for a new viewer (a
-bad guy wants to freeze time, the heroes stop him); the clues only add depth.
+Act 1, ARRIVALS (one new character per episode; each is dragged in for a different reason):
+1. ep03 **Noob**: last player of a town the Cursor emptied into the Recycle Bin; dragged into Mario's world. End: a
+   portal opens and the cursor carries Mario in (a prank drag), then drops him back. (Helpful or prank: unclear.)
+2. ep05 **Verity**: dragged in inside his cardboard box ("a file").
+3. **Steve** (blocky miner world): his world is dragged to a folder in chunks; he ends up in Mario's world.
+4. **Blubby**: his kids' TV show is dragged out of its window onto Mario's desktop.
+5. **Other Roblox townsfolk**, one per episode (Guest, Bacon Hair and others), in the Noob style: more of the people dragged
+   to the Recycle Bin, pulled back out one at a time (the Cursor "undeletes" them: a good act?). Each is a new 3D model
+   built from `art/noob3d.py` (copy it, change the parts, colours and hair), like the Noob. NOT built yet.
+Act 2, THE PATTERN (still standalone; the clues get bigger): the crossovers notice they all arrived the same way and that a
+cursor is always nearby. The Noob finally says "I think everyone is in the bin". The Cursor is seen once from behind.
+Act 3, **HOLIDAY SPECIAL: the finale** (Christmas / New Year): at midnight on New Year's Eve the Cursor right-clicks the
+Recycle Bin and opens "Empty Recycle Bin" / "Delete All" for every dragged character and every world. Everyone teams up
+(Mario, Luigi, Toad, the Noob, Verity, Steve, Blubby, the townsfolk...) against the Cursor: a player cannot be reasoned
+with, but it can be distracted, frozen (the WAIT circle) and out-played. They win by changing too fast to be selected
+(style switches, power-ups, Roblox physics, Verity's grin). The bin is restored; the ending leaves the Cursor's side open
+(helpful or evil, the story never says). Ends on a countdown to the new year. The finale is a complete story for a new
+viewer (a giant cursor wants to delete everyone; they stop it).
 
 ### Clue plan for ep03 (the Noob)
-- **Cold open (Roblox Studio clip):** the town is empty and quiet; doors open; a lone violet-stamped cardboard box on each
-  lawn (one by the spawn pad); the player list shows only him. The clip ends on the Rift.
-- **End of the episode:** the closing Rift shows the tall silhouette stamping (one second), and a small ARCHIVED stamp
-  mark glows on the grass where it closed. Nobody in the cast comments.
-- **Not in ep03:** the Archivist's name, any explanation.
+- **Cold open (Roblox Studio clip):** the town is empty and quiet; the player list says "1 player"; a small cursor arrow
+  glimpsed once on the baseplate or in the sky, moving across the empty street; a Recycle Bin sign somewhere. The clip ends on
+  the portal.
+- **End of the episode:** the portal pulls Mario in; the cursor arrow carries him by the head into the swirl (one second).
+  Nobody in the cast comments.
+- **Not in ep03:** any explanation, the word "Cursor", the finale.
 
 ## Canon (the continuity bible: READ before writing an episode, APPEND after)
 **Rule:** before writing, read this section. After finishing, append new facts here and check that none contradicts an
 existing fact. A thing that is not in Canon is not fixed yet; do not rely on it. Mark each fact with the episode it was
-first shown in.
+first shown in. "planned" = decided by Anthony's lore but not yet shown on screen.
 
 ### Fixed facts
 | # | Fact | First seen |
 |---|---|---|
-| C1 | Mario's world is the Multiverse: its game style can change at any moment (the styles are why it can't be "filed") | ep01 |
+| C1 | Mario's world is the Multiverse: its game style can change at any moment | ep01 |
 | C2 | The cast: Mario, Luigi, Toad (dies first, has a 1-UP), a Goomba. Never named in titles | ep01-02 |
-| C3 | Portals are Rifts: always the violet/cyan/white swirl, always preceded by a glitch flicker and the magic-blast sound | ep03 |
-| C4 | A Rift exits at the most unstable place nearby, which is Mario's world | ep03 (planned canon) |
-| C5 | The Noob came from an emptied classic Roblox town; he was the last player left | ep03 (planned canon) |
-| C6 | The Noob keeps his Roblox look and sounds in every style; power-ups work on him his own way | ep03 |
-| C7 | The Archivist stamps ARCHIVED on things; it never speaks; its stamp does not stick on something that is changing right now | planned |
-| C8 | The Archivist cannot leave its Archive until the collection is complete (finale) | planned |
-| C9 | Mario was pulled into a Rift at the end of ep03 and returned (a Rift spits out anything that is mid-change) | planned |
-| C10 | Verity came out of a stamped cardboard box that fell from a Rift | ep05 (planned canon) |
+| C3 | Portals are Drags: always the violet/cyan/white swirl, always preceded by a glitch flicker and the magic-blast sound | ep03 |
+| C4 | The Cursor (the Player) is a pixel arrow with no face, never speaks, and controls everything on the device: it drags, drops, deletes, renames, resizes | planned |
+| C5 | Whoever is dragged does not choose to go: only the Cursor decides | planned |
+| C6 | The Noob came from an emptied classic Roblox town; he was the last player left; the rest are in the Recycle Bin | ep03 (planned canon) |
+| C7 | The Noob keeps his Roblox look and sounds in every style; power-ups work on him his own way | ep03 |
+| C8 | The Cursor is neither confirmed good nor evil: it both helps (power-ups, undelete) and pranks (delete, drag) | planned |
+| C9 | The Recycle Bin holds deleted characters/worlds; anything in it can be restored until it is emptied; emptying it is permanent | planned |
+| C10 | The Cursor cannot be reasoned with or talked to: it only reacts to being distracted, frozen (WAIT circle) or out-changed | planned |
+| C11 | Mario was dragged into a portal at the end of ep03 and returned | planned |
+| C12 | Verity arrived in a cardboard box ("a file") | ep05 |
+| C13 | Nobody in the cast knows what the Cursor is until Act 2 | planned |
+| C14 | The Cursor is our own design (editor-style pixel arrow); nothing copied from other animations or from a company's art | planned |
 
 ### Arrivals (who came from where, in which episode)
 | Character | World | Arrived in | Why |
 |---|---|---|---|
-| The Noob | Roblox baseplate town | ep03 | Last player left; jumped into a Rift |
-| Verity | the Archive (a file) | ep05 | His box fell through a Rift |
+| The Noob | Roblox baseplate town | ep03 | Last one left after the Cursor emptied the town into the Recycle Bin; dragged through a portal |
+| Verity | a file / a box | ep05 | dragged in, still in his box |
 | Steve, Blubby, Guest, Bacon Hair... | see Arc outline | not yet | not yet |
 
 ### Who knows what
 - Viewers: only what each episode shows. New viewers never need Canon.
-- Mario, Luigi, Toad: they know weird visitors keep arriving; nobody knows about the Archivist or the stamps (until Act 2).
-- The Noob: knows his town emptied and he left through a swirl; thinks "everyone is gone", not why.
+- Mario, Luigi, Toad: they know weird visitors keep arriving; nobody knows what the Cursor is (until Act 2).
+- The Noob: knows his town emptied and he left through a swirl; thinks "everyone is gone", not why. Does not know the Bin.
 - Verity: knows he was in a box; says nothing useful (his answers are questions).
-- The Archivist: knows each escapee, because it can watch through any open Rift.
+- The Cursor: knows everything (the Player controls the device) but never says anything.
 
 ### Open threads (to be paid off; add new ones here)
-1. Where did everyone in the Roblox town go? (answer: stamped boxes; the Noob learns it in Act 2)
-2. What is in the Archivist's coat? (the finale)
-3. Why does Verity grin when you get close? (Archive "file" quirk; unresolved)
-4. How long has the Archivist been collecting? (never answered on purpose)
-5. Who else is in the boxes? (Guest, Bacon Hair, Steve, Blubby...)
-6. Does the finale air in Dec 2026 or Dec 2027? (depends on how many arrivals are done)
+1. Is the Cursor good or evil? (left open on purpose; the finale does not answer it)
+2. Where did everyone in the Roblox town go? (the Recycle Bin; the Noob learns it in Act 2)
+3. Why does Mario's world get most of the drops? (it is the Player's most-played game)
+4. Why does Verity grin when you get close? (unresolved)
+5. Who else is in the Recycle Bin? (Guest, Bacon Hair, Steve, Blubby...)
+6. What happens to a character the Cursor deletes for good? (never shown before the finale)
+7. Does the finale air in Dec 2026 or Dec 2027? (depends on how many arrivals are done)
 
 ## Cast
 - **Verity** - Anthony's round yellow talking ball (Circle of Eggs; also the Verity Minecraft add-on lore: he comes out of a cardboard box, asks questions, and his face changes to a big, huge creepy smile when you get close). Our own pixel art from Anthony's references (`art/verity.py`): bright yellow, two tall oval eyes and a long thin smile on the side he faces, `Grin` = the huge toothy smile, plus his box (`VerityBox.png` / `VerityBoxOpen.png`). Hops instead of walking; talking face while speaking; a guy's voice: real clips in `art/sfx/voices/Verity/` (hi, yes, exactly, sixseven, melody, givesup, creeper, biome, four) + theme song `art/sfx/verity_song.mp3`.
