@@ -383,7 +383,8 @@ void NamePromptScreen::open(const std::string& name, bool firstRun) {
     add(firstRun ? "Skip" : "Cancel", row, 0, 2.5f);
     add("Space", row, 2.5f, 4.5f);
     add("OK", row, 7, 3);
-    shift_ = true;
+    if (suggested_) shift_ = true;  // the first key replaces the suggestion: start with a capital
+    else autoShift();               // editing a saved name ("Anthony"): no stray capital on the next key
     focus_ = 0;
     frame_ = 0;
     clicked_ = -1;
