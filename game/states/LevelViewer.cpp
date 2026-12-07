@@ -1920,7 +1920,14 @@ bool LevelViewer::goToStage(const std::string& stage, int exitIndex) {
         const bool big = player_.big();
         const powerup::Form form = form_;
         keepPower_ = true;
+        // openLevel forgets the way back (a fresh level); a stage of the same level keeps it (review fix, int51 merge).
+        auto keepStage = std::move(returnStage_);
+        const int keepExit = returnExit_;
+        auto keepStack = std::move(returnStack_);
         openLevel(i);
+        returnStage_ = std::move(keepStage);
+        returnExit_ = keepExit;
+        returnStack_ = std::move(keepStack);
         entrancePending_ = false;  // arriving through a pipe: the PipeExit below places Mario, not the stage's EntranceType
         spawnAtPipeExit(exitIndex, big, form);
         return true;
