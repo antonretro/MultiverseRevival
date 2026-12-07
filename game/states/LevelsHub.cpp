@@ -2646,7 +2646,7 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
     static const Icon kTabIcons[kTabCount] = {Icon::Build, Icon::Gallery, Icon::Cloud};
     std::vector<kit::TabItem> items;
     for (int t = 0; t < kTabCount; ++t) items.push_back({kTabNames[t], kTabIcons[t]});
-    const float avail = barRects_[kBarSearch].x - 5 - x;
+    const float avail = std::max(0.0f, barRects_[kBarSearch].x - 5 - x);  // narrow HD canvases: the bigger title can eat it all
     const bool iconsOnly = kit::tabsWidth(items, kBody, false) > avail;
     const float tw = std::min(avail, kit::tabsWidth(items, kBody, iconsOnly));
     const float tabsH = pixel_ ? 14.0f : 15.0f;
