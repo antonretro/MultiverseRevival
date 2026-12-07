@@ -119,16 +119,18 @@ def card_slope():
     GameThemes/SMB1/Sprite/TileOverworld.png): the 45 degree "\\" at x 264..296, with its real ground below, at the cards' half size."""
     t = base()
     sc = Image.open(os.path.join(SLOPES, 'slopes_1.png')).convert('RGBA')
-    cut = sc.crop((264, 72, 296, 136))            # 32 x 64: the slope (32 px drop) and 32 px of real ground under it
+    cut = sc.crop((264, 72, 290, 91))             # 26 x 19 at 1x: the downhill 45 degree edge and the real brick ground under it
     for y in range(cut.height):                   # the render's sky becomes transparent
         for x in range(cut.width):
             if cut.getpixel((x, y))[:3] == (92, 148, 252):
                 cut.putpixel((x, y), (0, 0, 0, 0))
-    half = cut.resize((16, 32), Image.NEAREST)
     c = t.copy()
-    paste(c, half, 4, 16)                         # surface runs from (4,16) to (20,32): meets the brick floor, 45 degrees
-    paste(c, mario('Crouch'), 10, 12)             # sitting on the diagonal
-    lines(c, [(3, 12, 6), (3, 14, 3)])
+    for y in range(32, 36):                       # the brick floor goes: this card is one long hill
+        for x in range(3, 31):
+            c.putpixel((x, y), SKY)
+    paste(c, cut, 4, 17)                          # the edge runs from the top-left down to the bottom-right of the sky area
+    paste(c, mario('Crouch'), 11, 12)             # sitting on the diagonal, around the middle
+    lines(c, [(3, 13, 6), (3, 15, 4)])            # two speed lines on the uphill side
     out = t.copy()
     out.paste(c.crop((3, 12, 31, 36)), (3, 12))
     return out
