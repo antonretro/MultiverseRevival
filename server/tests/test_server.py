@@ -1207,7 +1207,7 @@ class DiscordProxyTests(unittest.TestCase):
         self.srv.shutdown()
         self.srv.server_close()
 
-    def fetch(self, url, timeout):
+    def fetch(self, url, timeout, limit=None):
         self.calls.append(url)
         self.assertGreater(timeout, 0)
         if url.endswith("/stages.json"):
@@ -1260,6 +1260,7 @@ class DiscordProxyTests(unittest.TestCase):
         self.get("/api/discord/stages")
         old = self.stages[1]["main_map_file_url"]
         self.expired.add(old)
+        self.now[0] += 61  # a forced refresh still respects the minimum gap between upstream fetches
         self.stages[1]["main_map_file_url"] = old + "?ex=new"
         s, data, _ = self.get(f"/api/discord/stages/{b}/level")
         self.assertEqual((s, data[:8]), (200, b"Neoarc's"))
@@ -1271,7 +1272,44 @@ class DiscordProxyTests(unittest.TestCase):
         self.fetch = None
         self.srv.shutdown()
         self.srv.server_close()
-        def down(url, timeout):
+        def down(url, timeout, limit=None):
             raise OSError("down")
         px = self.dmod.DiscordProxy(fetch=down)
         self.assertEqual(px.list(), {"levels": [], "total": 0, "available": False})
+
+    def test_refresh_does_not_hold_the_lock_while_fetching(self):
+        px = self.dmod.DiscordProxy(fetch=self.fetch, clock=lambda: self.now[0])
+        self.assertEqual(len(px.list()["levels"]), 2)
+        gate, started = threading.Event(), threading.Event()
+        real = self.fetch
+        def slow(url, timeout, limit=None):
+            if url.endswith("/stages.json"):
+                started.set()
+                gate.wait(5)
+            return real(url, timeout, limit)
+        px.fetch = slow
+        self.now[0] += 301  # stale: the next list() refreshes
+        t = threading.Thread(target=px.list)
+        t.start()
+        self.assertTrue(started.wait(5))
+        t0 = time.time()
+        self.assertEqual(len(px.list()["levels"]), 2)  # another caller: cached list at once, no second fetch, no waiting
+        self.assertLess(time.time() - t0, 1.0)
+        gate.set()
+        t.join(5)
+        self.assertEqual(len([c for c in self.calls if c.endswith("stages.json")]), 2)  # initial + exactly one refresh
+
+    def test_forced_refresh_gap_and_negative_cache(self):
+        b = self.ids[1]
+        self.get("/api/discord/stages")
+        self.expired.add(self.stages[1]["main_map_file_url"])
+        lists = lambda: len([c for c in self.calls if c.endswith("stages.json")])
+        self.assertEqual(self.get(f"/api/discord/stages/{b}/level")[0], 404)
+        self.assertEqual(lists(), 1)  # the list was fetched a moment ago: no forced refetch inside the 60 s gap
+        n = len(self.calls)
+        for _ in range(5):
+            self.assertEqual(self.get(f"/api/discord/stages/{b}/level")[0], 404)
+        self.assertEqual(len(self.calls), n)  # negative cache: nothing more goes upstream
+        self.now[0] += 301  # the failure is forgotten, the list is stale: one list fetch, one more try
+        self.get(f"/api/discord/stages/{b}/level")
+        self.assertEqual(lists(), 2)

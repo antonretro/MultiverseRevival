@@ -18,15 +18,26 @@ CDN_HOSTS = ("cdn.discordapp.com", "media.discordapp.net")
 MAX_LIST_BYTES = 8 << 20
 MAX_LEVEL_BYTES = 1 << 20
 MAX_PICTURE_BYTES = 2 << 20
+MIN_FETCH_GAP = 60      # seconds between any two upstream list fetches, across all visitors (forced ones too)
+BLOB_CAP = 50
+NEG_TTL = 300           # a picture / level that failed is not asked for again for 5 minutes
 DISCORD_EPOCH_MS = 1420070400000
 
 
-def http_get(url, timeout):
-    """(status, bytes, content type); raises OSError on a network problem. Reads at most 8 MB."""
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None  # a redirect is an error reply (3xx), never followed: a CDN host must not bounce us elsewhere
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def http_get(url, timeout, limit=MAX_LIST_BYTES):
+    """(status, bytes, content type); raises OSError on a network problem. No redirects; reads at most limit + 1 bytes."""
     req = urllib.request.Request(url, headers={"User-Agent": "MultiverseRevival-web/1.0"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, r.read(MAX_LIST_BYTES + 1), r.headers.get("Content-Type", "")
+        with _OPENER.open(req, timeout=timeout) as r:
+            return r.status, r.read(limit + 1), r.headers.get("Content-Type", "")
     except urllib.error.HTTPError as e:
         return e.code, b"", ""
     except (urllib.error.URLError, TimeoutError, ValueError) as e:
@@ -55,9 +66,10 @@ class DiscordProxy:
         self.lock = threading.Lock()
         self.entries = []      # public records, newest first
         self.urls = {}         # id -> (map url, picture url)
-        self.fetched = 0.0
+        self.fetched = None
         self.blobs = {}        # (id, kind) -> (time, ctype, bytes); small, bounded
         self.fails = 0
+        self.busy = False      # one list refresh at a time
 
     # ---- the list ----
     def _clean(self, text, maxlen):
@@ -70,39 +82,54 @@ class DiscordProxy:
         return text
 
     def refresh(self, force=False):
+        """Fetches the list when it is stale (or force), at most one at a time and at most once per MIN_FETCH_GAP seconds.
+        The network call happens outside the lock; callers that cannot refresh get the cached list at once."""
         with self.lock:
-            if not force and self.entries and self.clock() - self.fetched < self.ttl:
+            now = self.clock()
+            have = bool(self.entries)
+            if self.busy:
+                return have
+            if have and not force and now - self.fetched < self.ttl:
                 return True
-            if self.fails and not force and self.clock() - self.fetched < 30:  # do not hammer a server that is down
-                return bool(self.entries)
-            self.fetched = self.clock()
-            try:
-                status, body, _ = self.fetch(self.base + "/stages.json", self.timeout)
-                if status != 200 or len(body) > MAX_LIST_BYTES:
-                    raise OSError("bad reply")
-                raw = json.loads(body.decode("utf-8", "replace"))
-                if not isinstance(raw, list):
-                    raise ValueError("not a list")
-            except (OSError, ValueError):
+            if self.fetched is not None and now - self.fetched < MIN_FETCH_GAP:
+                return have
+            self.busy, self.fetched = True, now
+        entries = urls = None
+        try:
+            status, body, _ = self.fetch(self.base + "/stages.json", self.timeout, MAX_LIST_BYTES)
+            if status != 200 or len(body) > MAX_LIST_BYTES:
+                raise OSError("bad reply")
+            raw = json.loads(body.decode("utf-8", "replace"))
+            if not isinstance(raw, list):
+                raise ValueError("not a list")
+            entries, urls = self._parse(raw)
+        except (OSError, ValueError):
+            pass
+        with self.lock:
+            self.busy = False
+            if entries is None:
                 self.fails += 1
                 return bool(self.entries)  # keep serving the old list
             self.fails = 0
-            out, urls = [], {}
-            for t in raw:
-                if not isinstance(t, dict):
-                    continue
-                tid, murl = str(t.get("thread_id", "")), str(t.get("main_map_file_url", ""))
-                if not tid.isdigit() or not _cdn_ok(murl, self.hosts):
-                    continue
-                purl = str(t.get("main_image_url", ""))
-                purl = purl if _cdn_ok(purl, self.hosts) else ""
-                title = self._clean(t.get("title"), 64) or "Untitled level"
-                out.append({"id": tid, "title": title, "creator": self._clean(t.get("author_name"), 32),
-                            "creator_id": str(t.get("author_id", ""))[:24], "has_thumb": bool(purl), "likes": _jump(t.get("reactions")),
-                            "created": ((int(tid) >> 22) + DISCORD_EPOCH_MS) // 1000})
-                urls[tid] = (murl, purl)
-            self.entries, self.urls = out, urls
+            self.entries, self.urls = entries, urls
             return True
+
+    def _parse(self, raw):
+        out, urls = [], {}
+        for t in raw:
+            if not isinstance(t, dict):
+                continue
+            tid, murl = str(t.get("thread_id", "")), str(t.get("main_map_file_url", ""))
+            if not tid.isdigit() or not _cdn_ok(murl, self.hosts):
+                continue
+            purl = str(t.get("main_image_url", ""))
+            purl = purl if _cdn_ok(purl, self.hosts) else ""
+            title = self._clean(t.get("title"), 64) or "Untitled level"
+            out.append({"id": tid, "title": title, "creator": self._clean(t.get("author_name"), 32),
+                        "creator_id": str(t.get("author_id", ""))[:24], "has_thumb": bool(purl), "likes": _jump(t.get("reactions")),
+                        "created": ((int(tid) >> 22) + DISCORD_EPOCH_MS) // 1000})
+            urls[tid] = (murl, purl)
+        return out, urls
 
     def list(self, q="", sort="new", limit=24, offset=0):
         self.refresh()
@@ -117,38 +144,41 @@ class DiscordProxy:
 
     # ---- pictures and level files ----
     def blob(self, lid, kind):
-        """(content type, bytes) of the picture ('thumb') or level file ('level'), or None. Retries once with a fresh link."""
+        """(content type, bytes) of the picture ('thumb') or level file ('level'), or None. A failure is remembered for NEG_TTL
+        seconds; an expired Discord link triggers one (rate-limited) list refresh and a retry."""
         key = (lid, kind)
         with self.lock:
             hit = self.blobs.get(key)
-            if hit and self.clock() - hit[0] < 3600:
-                return hit[1], hit[2]
+            if hit and self.clock() - hit[0] < (3600 if hit[2] is not None else NEG_TTL):
+                return (hit[1], hit[2]) if hit[2] is not None else None
         self.refresh()
+        limit = MAX_LEVEL_BYTES if kind == "level" else MAX_PICTURE_BYTES
+        result = None
         for attempt in (0, 1):
             with self.lock:
                 u = self.urls.get(lid)
             url = u[0 if kind == "level" else 1] if u else ""
             if not url:
-                return None
+                break
             try:
-                status, data, ctype = self.fetch(url, self.timeout)
+                status, data, ctype = self.fetch(url, self.timeout, limit)
             except OSError:
-                return None
-            limit = MAX_LEVEL_BYTES if kind == "level" else MAX_PICTURE_BYTES
+                break
             if status == 200 and 0 < len(data) <= limit:
                 if kind == "thumb":
                     ctype = ctype.split(";")[0].strip().lower()
                     if ctype not in ("image/png", "image/jpeg", "image/gif", "image/webp"):
-                        return None
+                        break
                 else:
                     ctype = "application/octet-stream"
-                with self.lock:
-                    if len(self.blobs) >= 200:
-                        self.blobs.pop(next(iter(self.blobs)))
-                    self.blobs[key] = (self.clock(), ctype, data)
-                return ctype, data
-            if attempt == 0 and status in (403, 404):  # the Discord link expired: neoarc's list has a fresh one
+                result = (ctype, data)
+                break
+            if attempt == 0 and status in (403, 404):  # link expired: neoarc's list has a fresh one (if the gap allows a fetch)
                 self.refresh(force=True)
                 continue
-            return None
-        return None
+            break
+        with self.lock:
+            if len(self.blobs) >= BLOB_CAP:
+                self.blobs.pop(next(iter(self.blobs)))
+            self.blobs[key] = (self.clock(), result[0] if result else None, result[1] if result else None)
+        return result
