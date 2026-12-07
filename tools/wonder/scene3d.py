@@ -349,7 +349,7 @@ def panorama(course_main: Path, k: int = 1, cam=(100.0, 8.0, 30.0), fov_v=26.0, 
     band = 6 * k
     refs = np.array([im[max(0, int(lowest[x]) - band):int(lowest[x]) + 1, x, :3].mean(0) if lowest[x] < H - 1
                      else im[-1, x, :3] for x in range(W)])
-    kern = np.ones(15 * k) / (15 * k)                      # smooth along x: no vertical streaks in the fill
+    kern = np.ones(14 * k + 1) / (14 * k + 1)                      # smooth along x: no vertical streaks in the fill
     refs = np.stack([np.convolve(np.pad(refs[:, c], (7 * k, 7 * k), mode="edge"), kern, "valid")[:W] for c in range(3)], 1)
     for x in range(W):
         y0 = int(lowest[x])
