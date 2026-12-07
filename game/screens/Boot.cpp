@@ -128,6 +128,7 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
         if (std::getenv("MVR_SHOT_BIG")) viewer.setPowerState(true, 0);
         if (std::getenv("MVR_SHOT_PERGAME_HUD")) viewer.setPerGameHud(true);
         viewer.startPlaytest();
+        if (const char* co = std::getenv("MVR_SHOT_COSTUME")) viewer.wearCostume(std::atoi(co));  // costume proof shots (e.g. 1002 Yumetaro)
         if (std::getenv("MVR_SHOT_STAR")) viewer.addPreviewItem(Item::Kind::Star, 5, 11, 0, 2005);
         if (std::getenv("MVR_SHOT_NOPLAY")) viewer.setPlaying(false);
         const int ticks = std::getenv("MVR_SHOT_TICKS") ? std::atoi(std::getenv("MVR_SHOT_TICKS")) : 60;
