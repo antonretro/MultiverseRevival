@@ -105,6 +105,8 @@ public:
     // Frame in Enemy.sprite for the current look.
     int frame() const;
     bool flipY() const { return state_ == State::Dying && realType_ == 8; }
+    int age() const { return age_; }          // ticks alive (the style's E_Bowser Idle / AimFire loop runs on it)
+    int deadAge() const { return deadAge_; }  // ticks since the last hit (the E_Bowser Die / DieXxx animation plays once)
     void setLevelBottom(float y) { levelBottom_ = y; }
     // Aim row for the next flame: y + 12, y - 4, y - 20 or y - 36.
     float nextFireTarget();
