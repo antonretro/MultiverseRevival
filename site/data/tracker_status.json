@@ -1,91 +1,37 @@
 {
- "updated": "2026-12-02 03:01",
+ "updated": "2026-12-07 12:00",
  "sessions": [
   {
-   "title": "Coordinator #3: reviews, merges, ships",
+   "title": "Coordinator: reviews, merges, ships",
    "status": "working",
    "items": [
     "QUEUE"
    ],
-   "note": "Every fix reviewed and tested before it reaches the play copy. Builds now on the fast C: drive."
+   "note": "Beta 6 shipped to the play copy (int51 c7ed3d3b, full tests 75/75). Next: compare the remaining enemies against Demo 2.1."
   },
   {
-   "title": "Platform art: lifts draw like their editor icon",
-   "status": "working",
-   "items": [
-    "B5"
-   ],
-   "note": "Merged; ship 34 building now (first build on C:)."
-  },
-  {
-   "title": "Contact fixes: Star kills, stomp / Goomba death, Bowser immune, music resume",
+   "title": "Enemy parity vs Demo 2.1",
    "status": "working",
    "items": [
     "B3"
    ],
-   "note": "Building; ships right after platform art. Jump feel (buffer + coyote) next."
+   "note": "Galoomba, Goomba and Koopas matched. Still to compare: shells, Piranha, Buzzy, Spiny, Hammer Bro, Boo, Dry Bones, Thwomp, Bullet Bill."
   },
   {
-   "title": "Editor: free-placed items / coins, Home tab rebalance, Character list heads",
-   "status": "working",
-   "items": [
-    "D7"
-   ],
-   "note": "Building on C:. Then palette regroup and 30 sub-stages."
-  },
-  {
-   "title": "Fall camera + enemy / platform shimmer",
+   "title": "Yoshi parity + Beta 6 camera",
    "status": "waiting",
    "items": [
-    "A8"
+    "B3",
+    "D10"
    ],
-   "note": "Fall camera built; shimmer fix pushed. Both in the next batch ship. Checking Anthony's '32 px steps' report."
-  },
-  {
-   "title": "HUD step 2: one text style per game, readable letters, nothing cut off",
-   "status": "waiting",
-   "items": [
-    "B9"
-   ],
-   "note": "Pushed; in the batch ship. Lives screen with ability-card cartridges next."
-  },
-  {
-   "title": "Title icons: Help, Messages, Friends, Mail, Gallery, Shop, jukebox scroll",
-   "status": "waiting",
-   "items": [
-    "D19",
-    "C1"
-   ],
-   "note": "Pushed; in the batch ship. Shop rules: original costumes free, ours bought, rename costs a coupon."
-  },
-  {
-   "title": "Pause menu + popups in the menu look; Open in Editor",
-   "status": "waiting",
-   "items": [
-    "D13",
-    "D14"
-   ],
-   "note": "Pushed; in the batch ship (shots to Anthony first). Adventure / Select World / world map next."
-  },
-  {
-   "title": "Effects, Message Block hop, costume fly-off; ability cards",
-   "status": "waiting",
-   "items": [
-    "B5",
-    "A2"
-   ],
-   "note": "Pushed; effects in the batch ship, ability cards in the one after."
-  },
-  {
-   "title": "Determinism + time bonus + level bot v2 / v3",
-   "status": "waiting",
-   "items": [
-    "G1"
-   ],
-   "note": "Reviewed; in the batch ship. Then the bot tries every level again."
+   "note": "Shipped in Beta 6; waiting for Anthony's play-test report."
   }
  ],
  "landed": [
+  "Beta 6 shipped to the play copy (2026-12-07, int51 c7ed3d3b, full tests 75/75): enemy parity, Yoshi rules, bug fixes, menu font + card look, original camera and Video Zoom.",
+  "Enemy parity vs Demo 2.1: Galoomba stomp flips ~5.3 s (320 ticks) for 100 pts then walks again; red Koopa ledge turn; Goomba / Galoomba / green + red Koopa speeds and turns matched.",
+  "Yoshi: falls into pits, ridden pit = death, eats Piranha 3003 / 3026 (not Muncher), ridden stomp finishes a Koopa and bounces off a Spiny, Demo idle / walk animation timing.",
+  "Camera: original 240-row view at any window size; Options > Video Zoom slider 50-200% (Original at 100); Original camera follow is the default.",
   "Batch 1 (16:48): door keys fly to the door + key coins, cannon FireType, style 'Die' death sound, castle soft-lock fixed, note blocks 164-171, SML2Color levels open as SML2DX, editor UI sizes 3.25/3.5/4, Phosphor editor icons, Message Block box fixes.",
   "Speech bubbles stay inside the window; beat-check static pass (docs/beatable.md).",
   "1.0 scope LOCKED (Anthony): play bugs, game flow, menus + editor in the kit, every shipped level beatable, 4 builds. The rest is 1.1.",
@@ -266,8 +212,8 @@
   {
    "id": "beta5",
    "name": "Beta 5",
-   "status": "current",
-   "tagline": "The final major beta before 1.0: platforms, controllers, design pass, gameplay and content",
+   "status": "past",
+   "tagline": "Platforms, controllers, design pass, gameplay and content",
    "groups": [
     {
      "title": "Shipped (merged)",
@@ -778,6 +724,134 @@
       {
        "text": "Release builds for all platforms (Windows zip packaged and staged; publishing is Anthony's call)",
        "state": "progress"
+      }
+     ]
+    }
+   ],
+   "date": "2026-12-02"
+  },
+  {
+   "id": "beta6",
+   "name": "Beta 6",
+   "status": "current",
+   "date": "2026-12-07",
+   "tagline": "Enemy and Yoshi parity with Demo 2.1, menu look and the original camera",
+   "groups": [
+    {
+     "title": "Enemy parity vs Demo 2.1",
+     "items": [
+      {
+       "text": "Galoomba stomp: flips for about 5.3 s (320 ticks) for 100 points, then walks again",
+       "state": "done"
+      },
+      {
+       "text": "Red Koopa turns at ledges",
+       "state": "done"
+      },
+      {
+       "text": "Goomba, Galoomba, green and red Koopa speeds and turns matched",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Yoshi",
+     "items": [
+      {
+       "text": "Falls into pits (no walking on air); a ridden pit is death",
+       "state": "done"
+      },
+      {
+       "text": "Eats Piranha 3003 / 3026 (not Muncher)",
+       "state": "done"
+      },
+      {
+       "text": "Ridden stomp finishes a Koopa and bounces off a Spiny",
+       "state": "done"
+      },
+      {
+       "text": "Demo idle / walk animation timing",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Bug fixes",
+     "items": [
+      {
+       "text": "Bowser NSMB sprites",
+       "state": "done"
+      },
+      {
+       "text": "Bob-omb and walls",
+       "state": "done"
+      },
+      {
+       "text": "Standing on crates",
+       "state": "done"
+      },
+      {
+       "text": "Return pipes (Autumn Mario Bro Sub2)",
+       "state": "done"
+      },
+      {
+       "text": "Exit crash",
+       "state": "done"
+      },
+      {
+       "text": "Bot panel",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Menus",
+     "items": [
+      {
+       "text": "Mario V3 header font (incl. Options)",
+       "state": "done"
+      },
+      {
+       "text": "PAUSE fits at 400x240",
+       "state": "done"
+      },
+      {
+       "text": "Highlighted title card name strip slides out",
+       "state": "done"
+      },
+      {
+       "text": "Shared card look on Adventure / Levels",
+       "state": "done"
+      },
+      {
+       "text": "Music list loads in the background (0 ms open)",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Camera",
+     "items": [
+      {
+       "text": "Original 240-row view at any window size",
+       "state": "done"
+      },
+      {
+       "text": "Options > Video Zoom slider 50-200% (Original at 100)",
+       "state": "done"
+      },
+      {
+       "text": "Original camera follow is the default",
+       "state": "done"
+      }
+     ]
+    },
+    {
+     "title": "Not yet compared with Demo 2.1",
+     "items": [
+      {
+       "text": "Shells, Piranha, Buzzy, Spiny, Hammer Bro, Boo, Dry Bones, Thwomp, Bullet Bill",
+       "state": "todo"
       }
      ]
     }

@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-30 18:05",
+ "generated": "2026-12-07 15:25",
  "areas": [
   "Gameplay & objects",
   "Game flow",
@@ -13,14 +13,14 @@
  ],
  "counts": {
   "by_status": {
-   "done": 76,
-   "todo": 102,
-   "partial": 409,
-   "missing": 148,
+   "done": 81,
+   "todo": 107,
+   "partial": 407,
+   "missing": 144,
    "wrong": 40
   },
   "by_source": {
-   "docs/RELEASE_1_0.md": 77,
+   "docs/RELEASE_1_0.md": 81,
    "docs/QUEUE.md": 39,
    "docs/demo21_parity.md": 535,
    "docs/gameflow_parity.md": 30,
@@ -33,11 +33,11 @@
     "total": 11
    },
    "Gameplay & objects": {
-    "done": 22,
-    "total": 450
+    "done": 26,
+    "total": 453
    },
    "Online": {
-    "done": 1,
+    "done": 2,
     "total": 13
    },
    "Platforms": {
@@ -62,13 +62,13 @@
    },
    "Styles & themes": {
     "done": 3,
-    "total": 19
+    "total": 20
    }
   },
   "by_release": {
-   "1.0": 685,
+   "1.0": 688,
    "1.1": 79,
-   "after": 11
+   "after": 12
   }
  },
  "qa_source": "tsv:9026 rows",
@@ -178,7 +178,7 @@
    "note": "sit on whole game pixels: round the sprite and camera positions to the pixel grid at draw time (physics keeps its sub-pixel values), so Mario never flickers between two pixels while walking or scrolling. Check it at every window scale and on 3DS.",
    "links": [],
    "kind": "release",
-   "session": "working",
+   "session": "",
    "release": "1.0"
   },
   {
@@ -231,7 +231,7 @@
    "queue_all": [
     "3"
    ],
-   "session": "waiting",
+   "session": "",
    "release": "1.0"
   },
   {
@@ -251,13 +251,13 @@
    "queue_all": [
     "8"
    ],
-   "session": "waiting",
+   "session": "",
    "release": "1.0"
   },
   {
    "id": "B3",
-   "title": "Physics: Luigi / Toad / Peach numbers; Yoshi and the Goomba Shoe rules; the 23 enemies with guessed numbers.",
-   "status": "todo",
+   "title": "Physics (Beta 6, 2026-12-07: Galoomba, Goomba, green + red Koopa and Yoshi rules matched; still to compare: shells, Piranha, Buzzy, Spiny, Hammer Bro, Boo, Dry Bones, Th…",
+   "status": "partial",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
    "line": 85,
@@ -275,12 +275,57 @@
    "release": "1.0"
   },
   {
+   "id": "B3b",
+   "title": "Spin jump / airspin (S) and the item stack (A releases a stored item) (neoarc DEMO1 readme, Anthony 2026-11-30): both are missing. Spin jump from the decomp (player stat…",
+   "status": "todo",
+   "area": "Gameplay & objects",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 86,
+   "queue": null,
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "release",
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "B3c",
+   "title": "Theme clone (neoarc DEMO2 readme + hotfix 1): \"Manage Game Themes\" clones a style / theme; the clone must load in the editor after a restart (the original's hotfix-1 bug…",
+   "status": "todo",
+   "area": "Gameplay & objects",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 87,
+   "queue": null,
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "release",
+   "session": "",
+   "release": "1.0"
+  },
+  {
+   "id": "B3d",
+   "title": "Import from an older version: pick up a Demo1 / Demo2 / 2.1 install's UserData and Resources\\Map (levels, settings, themes if compatible), or offer \"Import from an older…",
+   "status": "todo",
+   "area": "Gameplay & objects",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 88,
+   "queue": null,
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "release",
+   "session": "",
+   "release": "1.0"
+  },
+  {
    "id": "B4",
    "title": "Gizmos: lift types 10-14 move (10 [C] from 7.8, 11-14 [guess]); Cannon Interval x24 / Chance / FireType / Ignited, Burner Action / Bullet, Conveyor Design, Generator Ran…",
    "status": "done",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 86,
+   "line": 89,
    "queue": null,
    "now": false,
    "note": "",
@@ -295,7 +340,7 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 87,
+   "line": 90,
    "queue": "2c",
    "now": false,
    "note": "F1 Safe Block (done), F3 character flags, F4 generator limits (done), F5-F7 NPC + text options + voice; F9 / Crate 6065 with all 5 kinds, F11 light Brightness (done); F12 HideHUD, F13 InitialLifeCount, F14 RestartBGMMethod, F15 Continue BGM; F17 / F18 Gallery, F19 ThemeSettings, F22 locked stage, F24 Magic Orb (done),…",
@@ -337,7 +382,7 @@
     "2c",
     "14"
    ],
-   "session": "waiting",
+   "session": "",
    "release": "1.0"
   },
   {
@@ -346,7 +391,7 @@
    "status": "todo",
    "area": "Editor",
    "source": "docs/RELEASE_1_0.md",
-   "line": 95,
+   "line": 98,
    "queue": null,
    "now": false,
    "note": "stage tabs and status bar (recovery/export/editor_ui/demo2.1).",
@@ -364,7 +409,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 97,
+   "line": 100,
    "queue": null,
    "now": false,
    "note": "",
@@ -382,7 +427,7 @@
    "status": "todo",
    "area": "Game flow",
    "source": "docs/RELEASE_1_0.md",
-   "line": 99,
+   "line": 102,
    "queue": null,
    "now": false,
    "note": "Goals: flagpole + FlagDown (score by height) and walking into the castle; Goal Box / roulette card (HitGoalBox); Goal Post / tape (HitGoalPost); Magic Orb (HitGoalOrb); the axe + bridge cut + rescue the princess (CutBridge, RescuePrincess); stars, keys and so on as the style uses them. Per style: each style shows its……",
@@ -400,7 +445,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 106,
+   "line": 109,
    "queue": "8",
    "now": false,
    "note": "pause / clear / intro panels, cursor, sounds), the game uses it; otherwise it falls back to the shared kit look. Document the override file names in docs/style_packs.md so pack makers can theme every screen.",
@@ -413,7 +458,7 @@
    "queue_all": [
     "8"
    ],
-   "session": "waiting",
+   "session": "",
    "release": "1.0"
   },
   {
@@ -422,7 +467,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 112,
+   "line": 115,
    "queue": null,
    "now": false,
    "note": "",
@@ -437,7 +482,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 113,
+   "line": 116,
    "queue": null,
    "now": false,
    "note": "avatars you paint in the avatar painter are saved as up to 10 slots, next to the built-in icons; pick any slot as your current avatar (title chip, profile, online), and edit, duplicate or delete slots; stored in the profile save.",
@@ -452,7 +497,7 @@
    "status": "todo",
    "area": "Online",
    "source": "docs/RELEASE_1_0.md",
-   "line": 117,
+   "line": 120,
    "queue": null,
    "now": false,
    "note": "",
@@ -467,7 +512,7 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 118,
+   "line": 121,
    "queue": null,
    "now": false,
    "note": "",
@@ -482,7 +527,7 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 121,
+   "line": 124,
    "queue": null,
    "now": false,
    "note": "of every screen before code (docs/ui_design_system.md + HTML mockups).",
@@ -497,7 +542,7 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 123,
+   "line": 126,
    "queue": null,
    "now": false,
    "note": "Done as engine/ui/Kit.* (tokens in one runtime-swappable table, per-style accent clamp, AA shapes and soft shadows, every component) and engine/ui/Anim.* (springs, beziers, stagger, sequences, per-id ease, Reduce motion, light 3DS mode); demo on F7 / --kit-demo; Options restyled to site/mockups/options.html as the pro…",
@@ -512,7 +557,7 @@
    "status": "done",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 128,
+   "line": 131,
    "queue": "1c",
    "now": false,
    "note": "Screen enum and about 92 scattered screen == Screen:: checks. Screens: one class per screen in game/screens/ (enter / exit / update / draw / input), plus a screen stack (push / pop / replace with kit transitions; no more optionsReturn). Per-screen flags (pausesWorld, showsAttract, allowsWorkshop, wantsTouchPad) instea…",
@@ -531,7 +576,7 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 141,
+   "line": 144,
    "queue": null,
    "now": false,
    "note": "Done on branch claude/d2-title as game/states/TitleScreen.cpp (kit chip + icons with tooltips, 5 picture tiles with springs, rim, sounds, pad / key / mouse / wheel; attract cycles through the first 8 stages with a fade; preview mvr_title_preview). Open: 8 icons use temporary kit glyphs until D16 (kit::Icon); the dual-…",
@@ -549,7 +594,7 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 145,
+   "line": 148,
    "queue": null,
    "now": false,
    "note": "ten equal portrait cards (two rows of five, or one swipeable row when they do not fit), real counters in game/profile/Stats.* saved in the config, card art in data/ours/Profile; F8 / --profile; test mvr_stats_tests. Not yet checked on hardware: Azahar (top / bottom screens), Cemu (GamePad), Android phone + tablet emul…",
@@ -566,7 +611,7 @@
    "status": "todo",
    "area": "Game flow",
    "source": "docs/RELEASE_1_0.md",
-   "line": 149,
+   "line": 152,
    "queue": "12",
    "now": false,
    "note": "",
@@ -584,7 +629,7 @@
    "status": "todo",
    "area": "Game flow",
    "source": "docs/RELEASE_1_0.md",
-   "line": 150,
+   "line": 153,
    "queue": "12",
    "now": false,
    "note": "",
@@ -602,7 +647,7 @@
    "status": "todo",
    "area": "Game flow",
    "source": "docs/RELEASE_1_0.md",
-   "line": 151,
+   "line": 154,
    "queue": "12",
    "now": false,
    "note": "The two characters (the commenter on the left who talks while their comment types out, and the rater on the right holding up the score sign) are our own original pixel art, with talk, idle and sign-raise animations (F1).",
@@ -620,7 +665,7 @@
    "status": "todo",
    "area": "Editor",
    "source": "docs/RELEASE_1_0.md",
-   "line": 154,
+   "line": 157,
    "queue": "1",
    "now": true,
    "note": "",
@@ -629,7 +674,7 @@
    "queue_all": [
     "1"
    ],
-   "session": "working",
+   "session": "",
    "release": "1.0"
   },
   {
@@ -638,7 +683,7 @@
    "status": "todo",
    "area": "Editor",
    "source": "docs/RELEASE_1_0.md",
-   "line": 155,
+   "line": 158,
    "queue": null,
    "now": false,
    "note": "right click deletes (and right-drag erases); left click and drag paints; hover outlines what you'd hit; double-click an object opens its properties right there (a popover), and you edit blocks in place (block contents picked from a radial / quick menu); middle-click or Alt+click picks the hovered object as the brush (…",
@@ -653,7 +698,7 @@
    "status": "todo",
    "area": "Editor",
    "source": "docs/RELEASE_1_0.md",
-   "line": 182,
+   "line": 185,
    "queue": null,
    "now": false,
    "note": "+ Character Definition), custom enemies (templates, transformations, weapons, gallery), custom items, custom blocks (+ Import TileSet) and pixel art. Easy: start from a template, live preview of the thing moving, plain-word property names with tips, and good defaults. Complex: every original property is exposed (Demo……",
@@ -668,7 +713,7 @@
    "status": "todo",
    "area": "Online",
    "source": "docs/RELEASE_1_0.md",
-   "line": 190,
+   "line": 193,
    "queue": null,
    "now": false,
    "note": "",
@@ -691,7 +736,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 191,
+   "line": 194,
    "queue": null,
    "now": false,
    "note": "",
@@ -706,7 +751,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 192,
+   "line": 195,
    "queue": null,
    "now": false,
    "note": "Screen transitions: screens slide, scale and fade into each other; no hard cuts. Buttons: they squash on press and spring back, with a hover lift and a selection rim that glides between items. Cards and tiles: they flip, pop in staggered, and the Switch-style row eases with overshoot. Numbers and rewards: numbers coun…",
@@ -721,7 +766,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 202,
+   "line": 205,
    "queue": null,
    "now": false,
    "note": "Options: category tabs (Game / Video / Audio / Controls / Online / Accessibility), a live preview of each setting (the window size or pixel mode changes behind the menu), descriptions, a search box, Reset per section, and animated switches and sliders. Controls: a picture of the actual controller (Xbox / PlayStation /…",
@@ -736,7 +781,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 214,
+   "line": 217,
    "queue": "3b",
    "now": false,
    "note": "The screen inventory has a 3DS column (D17): for each screen, what sits on the top screen (400x240) and what on the bottom touch screen (320x240), checked on Azahar. (title, name / avatar pick, save slots, welcome, what's new, tutorial prompts, levels hub, stage packs, adventure map, online browser and details, server…",
@@ -755,7 +800,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 222,
+   "line": 225,
    "queue": "2e",
    "now": false,
    "note": "and the editor (F1), in the kit look, searchable: getting started, controls (keyboard / controller / touch), playing (power-ups, ability cards), the editor (every tool, panel and shortcut), every object and enemy with its properties, styles and themes, stage packs and adventures, style packs and mods (Lua), online and…",
@@ -774,7 +819,7 @@
    "status": "todo",
    "area": "Game flow",
    "source": "docs/RELEASE_1_0.md",
-   "line": 227,
+   "line": 230,
    "queue": "12",
    "now": false,
    "note": "Message blocks, NPC talk, speech bubbles and signs all go through one dialogue system, and it draws on top of everything. The box: big readable text at every window size, a typewriter reveal with a sound blip, a speaker name plate + portrait (NPC voice F7), a page arrow, choices, and a skip / fast-forward. Style: a fr…",
@@ -783,7 +828,7 @@
    "queue_all": [
     "12"
    ],
-   "session": "working",
+   "session": "",
    "release": "1.0"
   },
   {
@@ -792,7 +837,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 235,
+   "line": 238,
    "queue": "11",
    "now": false,
    "note": "the decomp and real screenshots) as a full UI theme: one switch in Options > Display, \"Modern\" / \"Classic\". The kit's colour tokens must swap at runtime, so every D-screen gets the Classic colours for free. Which one is the default is Anthony's call once he has seen both side by side (mockup first). Anthony, 2026-11-3…",
@@ -810,13 +855,13 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 242,
+   "line": 245,
    "queue": null,
    "now": false,
    "note": "glyph() icons in the kit with Phosphor (outline at rest, filled for on / selected), one metaphor per action (ui_design_system 8.1). Game-content icons stay drawn from the active style's sprites (8.2). Optional later: a pixel icon set (e.g. Pixelarticons, MIT) used only by the D15 Classic theme. Do right after D1, befo…",
    "links": [],
    "kind": "release",
-   "session": "working",
+   "session": "",
    "release": "1.0"
   },
   {
@@ -825,7 +870,7 @@
    "status": "todo",
    "area": "Platforms",
    "source": "docs/RELEASE_1_0.md",
-   "line": 250,
+   "line": 253,
    "queue": "20",
    "now": false,
    "note": "squeezed onto one screen. Top screen (400×240, 3D-capable): the game, title art, previews, the level, stage intro / clear art. Bottom screen (320×240, touch): menus, buttons, the editor palette / toolbar / inventory / properties, the map, stats, options, keyboard; big touch targets. Each screen gets a deliberate 3DS l…",
@@ -843,7 +888,7 @@
    "status": "todo",
    "area": "Platforms",
    "source": "docs/RELEASE_1_0.md",
-   "line": 262,
+   "line": 265,
    "queue": "20",
    "now": false,
    "note": "Polished on-screen controls: semi-transparent and styled per the kit; press feedback and haptics; a slide d-pad or a floating joystick (option); auto-hide; the D12 layout editor with phone and tablet presets. Menus built touch-first: big tap targets, swipe through the title row and lists, pull / scroll with momentum,……",
@@ -861,13 +906,13 @@
    "status": "todo",
    "area": "Platforms",
    "source": "docs/RELEASE_1_0.md",
-   "line": 272,
+   "line": 275,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": "",
+   "session": "waiting",
    "release": "1.0"
   },
   {
@@ -876,13 +921,13 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 275,
+   "line": 278,
    "queue": null,
    "now": false,
    "note": "",
    "links": [],
    "kind": "release",
-   "session": "working",
+   "session": "",
    "release": "1.1"
   },
   {
@@ -891,7 +936,7 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 276,
+   "line": 279,
    "queue": null,
    "now": false,
    "note": "",
@@ -906,7 +951,7 @@
    "status": "todo",
    "area": "Editor",
    "source": "docs/RELEASE_1_0.md",
-   "line": 276,
+   "line": 279,
    "queue": null,
    "now": false,
    "note": "",
@@ -921,7 +966,7 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 276,
+   "line": 279,
    "queue": null,
    "now": false,
    "note": "",
@@ -936,7 +981,7 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 277,
+   "line": 280,
    "queue": null,
    "now": false,
    "note": "",
@@ -951,7 +996,7 @@
    "status": "todo",
    "area": "Online",
    "source": "docs/RELEASE_1_0.md",
-   "line": 277,
+   "line": 280,
    "queue": null,
    "now": false,
    "note": "",
@@ -966,7 +1011,7 @@
    "status": "todo",
    "area": "Menus & UI",
    "source": "docs/RELEASE_1_0.md",
-   "line": 277,
+   "line": 280,
    "queue": null,
    "now": false,
    "note": "",
@@ -981,7 +1026,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 278,
+   "line": 281,
    "queue": null,
    "now": false,
    "note": "",
@@ -996,7 +1041,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 278,
+   "line": 281,
    "queue": null,
    "now": false,
    "note": "",
@@ -1011,7 +1056,7 @@
    "status": "todo",
    "area": "Online",
    "source": "docs/RELEASE_1_0.md",
-   "line": 279,
+   "line": 282,
    "queue": null,
    "now": false,
    "note": "Packs: packs are one easy, compatible format (pack.json + a GameTheme folder, validated and auto-fixed on import, with a preview made automatically). Uploads: players upload a pack from the game (name, maker credit, description, preview, version) to our self-hosted server. The Theme Gallery (F17) lists them with previ…",
@@ -1026,7 +1071,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 290,
+   "line": 293,
    "queue": null,
    "now": false,
    "note": "our own style → the new hero, Mario styles → Mario); the player can always switch in the character menu.",
@@ -1041,7 +1086,7 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 293,
+   "line": 296,
    "queue": "15",
    "now": false,
    "note": "they get the SMB3 / SMW / NSMB feel: Slide: press Down on a slope to slide on your bottom, gaining speed, and knock enemies out of the way. A per-style default (on in SMB3, SMW, NSMB and later; off in SMB1 / SML) plus a Stage Settings switch, so it's optional per level. Speed: walking and running speed changes going u…",
@@ -1059,13 +1104,13 @@
    "status": "partial",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 302,
+   "line": 305,
    "queue": null,
    "now": false,
    "note": "installed and rendering, docs/style_packs.md, docs/style_packs_check.md, never in releases); later: Theme Gallery download (needs server endpoints + Anthony's OK to deploy).",
    "links": [],
    "kind": "release",
-   "session": "waiting",
+   "session": "",
    "release": "1.1"
   },
   {
@@ -1074,7 +1119,7 @@
    "status": "done",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 306,
+   "line": 309,
    "queue": null,
    "now": false,
    "note": "size, palette and a written prompt.",
@@ -1089,7 +1134,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 308,
+   "line": 311,
    "queue": null,
    "now": false,
    "note": "This covers the stats-card bottom row, the title tiles, the toolbar icons, tag icons, flags, the commenter / rating portraits and the 8 title icons.",
@@ -1104,7 +1149,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 311,
+   "line": 314,
    "queue": null,
    "now": false,
    "note": "",
@@ -1119,7 +1164,7 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 314,
+   "line": 317,
    "queue": null,
    "now": false,
    "note": "and works; tests green.",
@@ -1134,7 +1179,7 @@
    "status": "todo",
    "area": "Platforms",
    "source": "docs/RELEASE_1_0.md",
-   "line": 316,
+   "line": 319,
    "queue": null,
    "now": false,
    "note": "",
@@ -1149,7 +1194,7 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 317,
+   "line": 320,
    "queue": null,
    "now": false,
    "note": "",
@@ -1164,7 +1209,7 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 318,
+   "line": 321,
    "queue": null,
    "now": false,
    "note": "exception filter + minidump, Android signal handler, Wii U / 3DS error screen), save crash-<time>.txt (version, platform, style / level, what and where), and on the next start show \"Multiverse Revival closed unexpectedly\" with Send / View / Don't send (+ \"always send\"). Opt-in only; usernames and paths stripped, no le…",
@@ -1179,7 +1224,7 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 323,
+   "line": 326,
    "queue": null,
    "now": false,
    "note": "",
@@ -1194,7 +1239,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 342,
+   "line": 346,
    "queue": null,
    "now": false,
    "note": "(E:\\08 Archive\\Super Mario Bros. Wonder [010015100B514000][v0][Base]….xci; the file name was copied from a friend's, but it is his dump). Steps: 1. Extract the romfs to E: with his own console keys (the emulator's prod.keys); local only. 2. Inventory the models, textures, sounds and music. 3. Render every character, e…",
@@ -1209,7 +1254,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 353,
+   "line": 357,
    "queue": null,
    "now": false,
    "note": "Base style from his own Minecraft Java install (%APPDATA%\\.minecraft\\versions\\<ver>\\<ver>.jar textures, local only, never in git). Its 16×16 textures map 1:1 onto our tiles. Map every object by Minecraft texture name: ground = grass / dirt / stone; ? = chest; used = bedrock; brick = cracked stone bricks; note block =……",
@@ -1224,7 +1269,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 383,
+   "line": 387,
    "queue": null,
    "now": false,
    "note": "Look: tiles, slopes, the real parallax backgrounds and the music; Gimmick enemies mapped to ours (Ohagi → Goomba…); a Gimmick-style HUD. Default hero = Yumetaro (his sprites, jump, star throw instead of fireballs). Local only.",
@@ -1239,7 +1284,7 @@
    "status": "todo",
    "area": "Editor",
    "source": "docs/RELEASE_1_0.md",
-   "line": 388,
+   "line": 392,
    "queue": null,
    "now": false,
    "note": "Scripts on custom enemies (onStomp / onTouchPlayer / onTick…), custom blocks (onHit / onStandOn…), levels (events, timers, cutscenes, custom win rules) and mod packs (new objects / power-ups / rules / HUD bits) that are shareable via the gallery. Sandboxed: no file / network / OS access, with a CPU / memory budget so……",
@@ -1254,7 +1299,7 @@
    "status": "todo",
    "area": "Tools / Release",
    "source": "docs/RELEASE_1_0.md",
-   "line": 395,
+   "line": 399,
    "queue": null,
    "now": false,
    "note": "What it is: the game / editor runs an optional local MCP server (localhost only) so an AI client can build content: \"add a block that…\", \"add an enemy that…\". Tools: create custom blocks / enemies / items (properties + a Lua script, E15), draw their sprites through the pixel-art API, place and edit objects in the open…",
@@ -1269,7 +1314,7 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 404,
+   "line": 408,
    "queue": null,
    "now": false,
    "note": "Flip block / switch: hit it and gravity reverses (Mario, enemies and items fall up; the camera and controls adapt; the sprites flip). Zones: areas with low, high or reversed gravity (an editor rectangle object with a strength property). Works with every power-up, vehicle and enemy, in every style. Also scriptable thro…",
@@ -1284,7 +1329,7 @@
    "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/RELEASE_1_0.md",
-   "line": 410,
+   "line": 414,
    "queue": null,
    "now": false,
    "note": "used block, note, coin...) gets a Size property in the editor: 1x1 (default), 2x2 or 3x3 tiles. The art scales up pixel-perfect (or uses a style's own big-block art when it has some), collision covers the whole size, and a hit from any tile under it bumps the whole block. Contents pop out of the centre. Saved in the l…",
@@ -1299,7 +1344,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 415,
+   "line": 419,
    "queue": null,
    "now": false,
    "note": "message blocks, on top of the D14 dialogue box (pauses the game, pages, button to advance). Editor: a node graph (drag nodes, connect them): Say (speaker + portrait + text), Choice (2-4 answers, each to its own branch), Condition (has power-up / coins >= N / flag set / visited before), Set flag, Give item / coins, Tri…",
@@ -1314,7 +1359,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 423,
+   "line": 427,
    "queue": null,
    "now": false,
    "note": "(redrawn FG / Mario ExGFX .bin) and SMBD - Overworld.zip (ExGFX80 + .pal + IPS). Write a converter (SNES 4bpp tiles + palette → our sprite sheets / tilesets), build them as SMW-based style packs in Data\\Styles (local only), credit the authors, and snapshot check.",
@@ -1329,7 +1374,7 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 427,
+   "line": 431,
    "queue": null,
    "now": false,
    "note": "hero, enemies, blocks, items, tiles, backgrounds, HUD and sounds, and covers every object (same gameplay, all-new look), in the spirit of DMCA Royale's re-skin but genuinely original, not a lookalike. It's the default style, so a fresh install with no Nintendo data still looks complete. Hero: a brand-new original char…",
@@ -1346,7 +1391,22 @@
    "status": "todo",
    "area": "Styles & themes",
    "source": "docs/RELEASE_1_0.md",
-   "line": 433,
+   "line": 437,
+   "queue": null,
+   "now": false,
+   "note": "",
+   "links": [],
+   "kind": "release",
+   "session": "",
+   "release": "after"
+  },
+  {
+   "id": "E22",
+   "title": "Movable / placeable theme decorations (Anthony, ship 62: \"why can't those be moved or adjusted?\"): the theme's ground decorations (bushes, fences, flowers from the BgObj…",
+   "status": "todo",
+   "area": "Styles & themes",
+   "source": "docs/RELEASE_1_0.md",
+   "line": 438,
    "queue": null,
    "now": false,
    "note": "",
@@ -1826,7 +1886,7 @@
    "status": "done",
    "area": "Editor",
    "source": "docs/QUEUE.md",
-   "line": 99,
+   "line": 100,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1841,7 +1901,7 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/QUEUE.md",
-   "line": 100,
+   "line": 101,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1856,7 +1916,7 @@
    "status": "done",
    "area": "Editor",
    "source": "docs/QUEUE.md",
-   "line": 101,
+   "line": 102,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1871,7 +1931,7 @@
    "status": "done",
    "area": "Tools / Release",
    "source": "docs/QUEUE.md",
-   "line": 102,
+   "line": 103,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1886,7 +1946,7 @@
    "status": "done",
    "area": "Menus & UI",
    "source": "docs/QUEUE.md",
-   "line": 103,
+   "line": 104,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1901,7 +1961,7 @@
    "status": "done",
    "area": "Online",
    "source": "docs/QUEUE.md",
-   "line": 104,
+   "line": 105,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1916,7 +1976,7 @@
    "status": "done",
    "area": "Styles & themes",
    "source": "docs/QUEUE.md",
-   "line": 105,
+   "line": 106,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -1931,7 +1991,7 @@
    "status": "done",
    "area": "Editor",
    "source": "docs/QUEUE.md",
-   "line": 106,
+   "line": 107,
    "queue": null,
    "now": false,
    "note": "landed",
@@ -10503,13 +10563,13 @@
   {
    "id": "DL-F6",
    "title": "NPC text options (font sizes, proportional, word wrap)",
-   "status": "missing",
+   "status": "done",
    "area": "Gameplay & objects",
    "source": "docs/changelog_gaps.md",
    "line": 47,
    "queue": null,
    "now": false,
-   "note": "missing: one bitmap font (MessageBox.h, from FEATURES.md)",
+   "note": "done (objects-b1): TextFont 1/2/3 (text 1x / 0.75x / 1.25x), ProportionalPitch (fixed-width Classic font), WordWrap (NonPlayerCharacter.h, DialogueBox) [doc keys, I drawing]",
    "links": [
     "B5"
    ],
@@ -10772,13 +10832,13 @@
   {
    "id": "DL-F22",
    "title": "Locked stage (missing theme shows a lock)",
-   "status": "missing",
+   "status": "done",
    "area": "Online",
    "source": "docs/changelog_gaps.md",
    "line": 63,
    "queue": null,
    "now": false,
-   "note": "missing: missing themes fall back to SMB (LevelViewer.cpp:125, from FEATURES.md)",
+   "note": "done (objects-b1): online stage page shows \"You need '<style>' game theme to play this stage\" with a lock instead of Play (LevelsHub::stageLockReason)",
    "links": [
     "D8",
     "B5"
@@ -10825,13 +10885,13 @@
   {
    "id": "DL-F25",
    "title": "3UP Moon item (sprite 80, Effect 151, 1UP sound x3)",
-   "status": "partial",
+   "status": "done",
    "area": "Gameplay & objects",
    "source": "docs/changelog_gaps.md",
    "line": 66,
    "queue": null,
    "now": false,
-   "note": "partial: 2051 gives +3 lives (LevelViewer.cpp:495); reuses 1UP sprite, no effect 151",
+   "note": "done (objects-b1): +3 lives, sprite 80, \"1UP\" x3 (12 ticks apart [I]), Effect 151 rising [doc]",
    "links": [
     "B5"
    ],
@@ -10874,13 +10934,13 @@
   {
    "id": "DL-F28",
    "title": "Pixel Art Wall (6063 tiled Width x Height), Animated Pixel Art",
-   "status": "partial",
+   "status": "done",
    "area": "Gameplay & objects",
    "source": "docs/changelog_gaps.md",
    "line": 69,
    "queue": null,
    "now": false,
-   "note": "partial: 6063 draws one image, does not tile",
+   "note": "done: tiles Width x Height (LevelViewerBatch2.cpp), solid over the area (test batch3 \"3 x 2\")",
    "links": [
     "B5"
    ],
@@ -10891,13 +10951,13 @@
   {
    "id": "DL-F29",
    "title": "AutoScroll Custom X/Y speed; 14 Dynamic",
-   "status": "partial",
+   "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/changelog_gaps.md",
    "line": 70,
    "queue": null,
    "now": false,
-   "note": "partial: 13 Custom runs (StageCamera.h:51-73); 14 Dynamic unimplemented; editor fields missing",
+   "note": "13 Custom done (objects-b2): runs (StageCamera) and the X/Y speed rows show in Stage settings once AutoScroll is 13, as in the original; test batch3. 14 Dynamic still unimplemented (no spec)",
    "links": [
     "B5"
    ],
@@ -11061,13 +11121,13 @@
   {
    "id": "DL-F39",
    "title": "Custom Blocks 900-907 and TileSet import / tile sprite overrides",
-   "status": "missing",
+   "status": "todo",
    "area": "Gameplay & objects",
    "source": "docs/changelog_gaps.md",
    "line": 80,
    "queue": null,
    "now": false,
-   "note": "missing",
+   "note": "phase 1 done (objects-b3): runtime + level keys MVRCustomBlocks / MVRTileOverrides, palette, TileSet cutter (game/objects/CustomBlock.h); phase 2 = the Manage Custom Blocks editor panel",
    "links": [
     "B5"
    ],
@@ -11112,13 +11172,13 @@
   {
    "id": "DL-F42",
    "title": "Angry Sun (3061) with swoop / circling config",
-   "status": "missing",
+   "status": "done",
    "area": "Gameplay & objects",
    "source": "docs/changelog_gaps.md",
    "line": 83,
    "queue": null,
    "now": false,
-   "note": "missing: no 3061 in game/ (re-checked); only avatar icon 196",
+   "note": "done (objects-b2), [I]: game/objects/AngrySun.h (SMB3 rule: screen-fixed corner, warning shake, U-dive to the other corner; Starman / shell kill; timings in AngrySunTuning); palette Enemy tab; test batch3",
    "links": [
     "B5"
    ],
@@ -11971,107 +12031,36 @@
  ],
  "sessions": [
   {
-   "title": "Coordinator #3: queue, reviews, merges, installs",
+   "title": "Coordinator: reviews, merges, ships",
    "status": "working",
    "items": [
     "QUEUE"
    ],
-   "note": "One build at a time; every fix reviewed, tested and screenshotted before it reaches the play copy."
+   "note": "Beta 6 shipped to the play copy (int51 c7ed3d3b, full tests 75/75). Next: compare the remaining enemies against Demo 2.1."
   },
   {
-   "title": "Editor: icons to Phosphor, bigger UI sizes, block contents, slopes, F5 hint",
+   "title": "Enemy parity vs Demo 2.1",
    "status": "working",
-   "items": [
-    "D7",
-    "D16"
-   ],
-   "note": "Icon swap written; then UI scale step-up (Medium = old Large), click a block to edit its contents, Object properties follows selection, slope fixes, painting ignores semisolids."
-  },
-  {
-   "title": "Hitbox + crouch (12x14 duck box, stand-up rule), head bump, falling camera",
-   "status": "working",
-   "items": [
-    "A8",
-    "B3"
-   ],
-   "note": "Step 1 (Show hitboxes) merged; step 2 building."
-  },
-  {
-   "title": "Platform art = editor icon (lifts, Sky Lift, Solid fallback)",
-   "status": "waiting",
    "items": [
     "B3"
    ],
-   "note": "4 commits ready; builds after the hitbox fix."
+   "note": "Galoomba, Goomba and Koopas matched. Still to compare: shells, Piranha, Buzzy, Spiny, Hammer Bro, Boo, Dry Bones, Thwomp, Bullet Bill."
   },
   {
-   "title": "HUD: no file name in WORLD, text clamped, readable over clouds, no double outline, nothing cut off",
+   "title": "Yoshi parity + Beta 6 camera",
    "status": "waiting",
    "items": [
-    "B2",
-    "B9"
+    "B3",
+    "D10"
    ],
-   "note": "Coded; waiting for its build slot."
-  },
-  {
-   "title": "Castle soft-lock + STAGE CLEAR text",
-   "status": "waiting",
-   "items": [
-    "B1"
-   ],
-   "note": "Fix + 7 goal-type tests coded."
-  },
-  {
-   "title": "Note blocks (tiles 164-171), effects (dust, twinkle, hit, fire burst)",
-   "status": "waiting",
-   "items": [
-    "B5"
-   ],
-   "note": "Coded; waiting for build."
-  },
-  {
-   "title": "Enemy contact: Star kills, stomp chains, music track, shells bounce (as in v5.22)",
-   "status": "waiting",
-   "items": [
-    "B3"
-   ],
-   "note": "Coded; waiting for build."
-  },
-  {
-   "title": "Changelog features: 3UP Moon, Angry Sun, locked stage, crates, signs never flip; then custom blocks 900-907",
-   "status": "working",
-   "items": [
-    "E0",
-    "F42"
-   ],
-   "note": "Batch 2 coded; custom blocks next (our own design matched to the devlog)."
-  },
-  {
-   "title": "Message box redesign: compact, top, pages, pauses the game",
-   "status": "working",
-   "items": [
-    "D14"
-   ],
-   "note": "Plan sent to coordinator."
-  },
-  {
-   "title": "SML2 DX: old SML2Color levels open in the full-art SML2DX pack",
-   "status": "waiting",
-   "items": [
-    "E9"
-   ],
-   "note": "Builds after the hitbox fix."
-  },
-  {
-   "title": "Builds move to the fast C: drive (worktrees, ccache, temp)",
-   "status": "working",
-   "items": [
-    "TOOLS"
-   ],
-   "note": "Active work copies move one at a time; E: keeps the old ones."
+   "note": "Shipped in Beta 6; waiting for Anthony's play-test report."
   }
  ],
  "landed": [
+  "Beta 6 shipped to the play copy (2026-12-07, int51 c7ed3d3b, full tests 75/75): enemy parity, Yoshi rules, bug fixes, menu font + card look, original camera and Video Zoom.",
+  "Enemy parity vs Demo 2.1: Galoomba stomp flips ~5.3 s (320 ticks) for 100 pts then walks again; red Koopa ledge turn; Goomba / Galoomba / green + red Koopa speeds and turns matched.",
+  "Yoshi: falls into pits, ridden pit = death, eats Piranha 3003 / 3026 (not Muncher), ridden stomp finishes a Koopa and bounces off a Spiny, Demo idle / walk animation timing.",
+  "Camera: original 240-row view at any window size; Options > Video Zoom slider 50-200% (Original at 100); Original camera follow is the default.",
   "Batch 1 (16:48): door keys fly to the door + key coins, cannon FireType, style 'Die' death sound, castle soft-lock fixed, note blocks 164-171, SML2Color levels open as SML2DX, editor UI sizes 3.25/3.5/4, Phosphor editor icons, Message Block box fixes.",
   "Speech bubbles stay inside the window; beat-check static pass (docs/beatable.md).",
   "1.0 scope LOCKED (Anthony): play bugs, game flow, menus + editor in the kit, every shipped level beatable, 4 builds. The rest is 1.1.",
@@ -12098,7 +12087,7 @@
   "Title screen (D2): merged 45900cc; profile chip, 8 icons, 5 picture tiles, attract cycles stages. 3DS/Wii U/Android layouts are a follow-up.",
   "Message box on top + HUD size: merged 2026-11-29; play copy refresh running.",
   "Stage endings + gizmos (B8, B4): merged 2026-11-29; play copy refresh running.",
-  "UI kit + animation engine (D1): merged 2026-11-29; play copy refresh running.",
+  "UI kit + motion engine (D1): merged 2026-11-29; play copy refresh running.",
   "Theme picker lag fix: merged 2026-11-29; play copy refresh running.",
   "Yumetaro costume fix: In the play copy (2026-11-29).",
   "Pixel shimmer fix (A8): Merged 6c9dd35; goes into the next play copy refresh.",
@@ -12109,7 +12098,7 @@
   "A1: all leftover work committed (lifts carry enemies, Luigi/Toad physics, HideHUD, lives, BGM restart, jump-over flagpole, Pumpkin Head, Safe Block, 3UP Moon, editor fixes, Server screen)",
   "B0: Demo 2.1 parity sweep (511 rows)",
   "F0: art audit with image prompts",
-  "D0: UI design system + 14 animated mockups (approved)",
+  "D0: UI design system + 14 mockups (approved)",
   "E9: style packs folder + 11 theme packs installed (merged)"
  ]
 }
