@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <set>
 #include <string>
+#include "engine/platform/Teardown.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
@@ -509,6 +510,7 @@ int main(int argc, char** argv) {
     }
     std::printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
     std::printf("teardown: start\n");
+    shutdownBeforeRenderer();  // the kit's font textures + audio / decode threads go before the renderer (else: a flaky crash after SDL_Quit)
     SDL_DestroyTexture(target);
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
