@@ -103,6 +103,7 @@ std::string GameConfig::toJson() const {
     j["SpentBlocksVanish"] = spentBlocksVanish;
     j["UiScalePercent"] = uiScalePercent;  // a plain number, read back as is (the old "UiScale" is no longer written)
     j["AspectRatio"] = viewMode;
+    j["ZoomPercent"] = zoomPercent;
     j["SkipStageIntro"] = skipStageIntro;
     j["TitleMusic"] = titleMusic;
     j["loadHDTexture"] = hdTextures;
@@ -184,6 +185,7 @@ bool GameConfig::fromJson(std::string_view text) {
     int version = 1;
     num("ConfigVersion", version, 1, 1000);
     if (version < 2 && viewMode == 0) viewMode = 1;  // Beta 1 / 2 default Original -> Fill, once
+    num("ZoomPercent", zoomPercent, 50, 200);
     flag("SkipStageIntro", skipStageIntro);
     if (auto it = j.find("TitleMusic"); it != j.end() && it->is_string()) titleMusic = it->get<std::string>();
     flag("loadHDTexture", hdTextures);
@@ -204,6 +206,7 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("VSync", vsync);
     if (auto it = j.find("HudStyle"); it != j.end() && it->is_string()) perGameHud = it->get<std::string>() != "Multiverse";
     num("CameraMode", cameraMode, 0, 1);
+    if (version < 3) cameraMode = 0;  // once: the original's follow + dead zone is the default now (Options > Camera still switches)
     if (auto it = j.find("OnlineServer"); it != j.end() && it->is_string() && it->get<std::string>().rfind("http", 0) == 0)
         onlineServer = it->get<std::string>();
     if (auto it = j.find("DeviceKey"); it != j.end() && it->is_string() && it->get<std::string>().size() <= 64)

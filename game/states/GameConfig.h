@@ -35,9 +35,12 @@ struct GameConfig {
     // Key "AspectRatio" is v7.8's option name (confirmed as a string); its value format is not traced, these are ours.
     // Default Fill (ours, 1.0 Beta 3): Original leaves black bars at the sides on 16:9 screens.
     int viewMode = 1;
+    // "ZoomPercent" (ours; Options > Display > Zoom): the in-level zoom, 50..200, 100 = "Original" (the original's 416x240
+    // view height, Screen.h). A plain number, saved and read back as is, never remapped.
+    int zoomPercent = 100;
     // "ConfigVersion" (ours): the settings format. Files without it (1.0 Beta 1 / 2) saved Original as the default
     // view; fromJson moves those to Fill once, and the next save writes the version so the choice sticks.
-    static constexpr int kConfigVersion = 2;
+    static constexpr int kConfigVersion = 3;
     bool skipStageIntro = false;
     std::string titleMusic;  // empty = original, "shuffle" = random, otherwise a jukebox track path
     // HD textures: load "<name>@2x.png" next to a picture and draw it at half size (Demo path "%s\%s@2x.png" and
@@ -86,7 +89,7 @@ struct GameConfig {
     // real game; "Multiverse" = the original Multiverse arrangement. Both draw the style's own Hud art (game/ui/StyleHud).
     bool perGameHud = true;
     // "CameraMode" (ours): 0 Original (Demo 2.1's follow, confirmed), 1 Revival (look-ahead, calm vertical; ours).
-    int cameraMode = 1;
+    int cameraMode = 0;  // Original since ConfigVersion 3 (Anthony: the original's follow + dead zone is the default)
     // "OnlineServer" (ours): the level server's base URL (docs/server_api.md). "DeviceKey" (ours): a random id for this
     // install, made on first run; the server uses it to count one like or report per install. Not a secret, not personal.
     std::string onlineServer = "https://levels.antonretro.com";

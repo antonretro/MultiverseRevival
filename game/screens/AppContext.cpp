@@ -400,6 +400,7 @@ void AppContext::applyWindow() {
     mvr::screenLayout().uiPercent = config.uiScalePercent;  // Options > UI size (%): HUD / pixel menus
     mvr::kit::setUiPercent(config.uiScalePercent);           // ...and the kit menus, live while the slider moves
     mvr::screenLayout().viewMode = config.viewMode;  // Options > View (Original / Fill / Large)
+    mvr::screenLayout().playZoomPct = config.zoomPercent;  // Options > Display > Zoom (100 = Original)
     window.setHdWorld(config.hdTextures && !config.performanceMode);  // Options > HD textures: 2x world target + @2x pictures
     editor->setReduceMotion(config.reduceMotion);  // Options > Reduce motion: no editor style-switch sweep
     mvr::anim::setReduceMotion(config.reduceMotion);  // and the UI kit's springs / tweens snap (D1)
