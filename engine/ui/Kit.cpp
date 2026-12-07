@@ -1095,35 +1095,61 @@ void headerStrip(SDL_Renderer* r, FRect rc) {
 
 // A menu header (b55): the area colour, solid, with slow diagonal stripes one shade darker drifting across it (still under
 // Reduce motion or with Menu animations off). No gradient, no light middle.
-static void clipX(std::vector<SDL_FPoint>& poly, float edge, bool keepGreater) {
+// Clips a convex polygon to the half-plane  sign * (x - y) >= edge  (the stripes' diagonal edges).
+static void clipDiag(std::vector<SDL_FPoint>& poly, float edge, float sign) {
     std::vector<SDL_FPoint> out;
     const size_t n = poly.size();
     for (size_t i = 0; i < n; ++i) {
         const SDL_FPoint a = poly[i], b = poly[(i + 1) % n];
-        const bool ina = keepGreater ? a.x >= edge : a.x <= edge, inb = keepGreater ? b.x >= edge : b.x <= edge;
-        if (ina) out.push_back(a);
-        if (ina != inb) out.push_back({edge, a.y + (b.y - a.y) * (edge - a.x) / (b.x - a.x)});
+        const float da = sign * (a.x - a.y) - edge, db = sign * (b.x - b.y) - edge;
+        if (da >= 0) out.push_back(a);
+        if ((da >= 0) != (db >= 0)) {
+            const float t = da / (da - db);
+            out.push_back({a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t});
+        }
     }
     poly.swap(out);
 }
 
-void stripedHeader(SDL_Renderer* r, FRect rc, Argb base) {
+static void fanPoly(SDL_Renderer* r, const std::vector<SDL_FPoint>& poly, Argb c) {
+    if (poly.size() < 3) return;
+    const int first = vert(poly[0].x, poly[0].y, c);
+    for (size_t i = 1; i < poly.size(); ++i) vert(poly[i].x, poly[i].y, c);
+    for (size_t i = 1; i + 1 < poly.size(); ++i) tri(first, first + static_cast<int>(i), first + static_cast<int>(i) + 1);
+    flush(r);
+}
+
+// Everything is exact geometry inside the header shape (top corners rounded by topRadius, bottom square): the base and
+// every stripe are clipped polygons, so nothing is drawn outside it (no pixel-snapped fill, nothing below its bottom edge).
+void stripedHeader(SDL_Renderer* r, FRect rc, Argb base, float topRadius) {
     if (rc.w <= 0 || rc.h <= 0) return;
-    fill(r, rc, base);
+    const float R = std::clamp(topRadius, 0.0f, std::min(rc.w, rc.h) / 2);
+    std::vector<SDL_FPoint> shape;
+    const int segs = R > 0 ? cornerSegs(R) : 0;
+    for (int i = 0; i <= segs && R > 0; ++i) {  // top-left arc: 180 -> 270 degrees
+        const float a = kPi + (kPi / 2) * static_cast<float>(i) / segs;
+        shape.push_back({rc.x + R + R * std::cos(a), rc.y + R + R * std::sin(a)});
+    }
+    for (int i = 0; i <= segs && R > 0; ++i) {  // top-right arc: 270 -> 360
+        const float a = 1.5f * kPi + (kPi / 2) * static_cast<float>(i) / segs;
+        shape.push_back({rc.r() - R + R * std::cos(a), rc.y + R + R * std::sin(a)});
+    }
+    if (R <= 0) { shape.push_back({rc.x, rc.y}); shape.push_back({rc.r(), rc.y}); }
+    // One device pixel short of the bottom edge: the pixel-snapped lip / body fills beside it end on a whole pixel, and
+    // exact geometry could spill a row past it (the dashes under the Welcome header); callers draw a lip over the edge.
+    const float bottom = rc.b() - 1.0f / std::max(0.01f, st().canvas.scale);
+    shape.push_back({rc.r(), bottom});
+    shape.push_back({rc.x, bottom});
+    fanPoly(r, shape, base);
     const Argb dark = mix(base, argb(0x000000), 0.16f);
     const float period = 16.0f, band = 7.0f;
     const float drift = anim::reduceMotion() || !anim::menuAnimations() ? 0.0f : std::fmod(anim::now() * 3.5f, period);
-    // Stripes lie along x - y = c; c steps by `period`.
-    const float c0 = rc.x - rc.b() - period, c1 = rc.r() - rc.y + period;
+    const float c0 = rc.x - rc.b() - period, c1 = rc.r() - rc.y + period;  // stripes lie along x - y = c
     for (float c = c0 + drift; c < c1; c += period) {
-        std::vector<SDL_FPoint> poly = {{c + rc.y, rc.y}, {c + band + rc.y, rc.y}, {c + band + rc.b(), rc.b()}, {c + rc.b(), rc.b()}};
-        clipX(poly, rc.x, true);
-        clipX(poly, rc.r(), false);
-        if (poly.size() < 3) continue;
-        const int first = vert(poly[0].x, poly[0].y, dark);
-        for (size_t i = 1; i < poly.size(); ++i) vert(poly[i].x, poly[i].y, dark);
-        for (size_t i = 1; i + 1 < poly.size(); ++i) tri(first, first + static_cast<int>(i), first + static_cast<int>(i) + 1);
-        flush(r);
+        std::vector<SDL_FPoint> poly = shape;
+        clipDiag(poly, c, 1.0f);          // x - y >= c
+        clipDiag(poly, -(c + band), -1.0f);  // x - y <= c + band
+        fanPoly(r, poly, dark);
     }
 }
 
