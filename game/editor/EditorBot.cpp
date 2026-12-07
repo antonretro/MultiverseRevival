@@ -36,7 +36,7 @@ constexpr CharChoice kChars[] = {{"Mario", "Mario"}, {"Luigi", "Luigi"}, {"Toad"
 // scrolls (wheel, finger drag, pad / arrow keys) so every row stays a real button at 400x240, and the two run buttons pinned below.
 namespace {
 constexpr int kHead = 20, kFootH = 34, kBotRow = 15, kBotRows = 16, kFootRow = 99;
-const char* const kBotLabels[kBotRows] = {"Character", "", "Power-up", "", "Skill", "Effort", "Time limit", "Moves", "", "", "", "", "", "Goals", "Watch speed", "Path"};
+const char* const kBotLabels[kBotRows] = {"Character", "", "Power-up", "", "Skill", "Effort", "Time limit", "Moves", "", "", "", "", "", "Goals", "Speed", "Path"};
 std::string speedId(float s) { return s == 0.5f ? "0.5" : std::to_string(static_cast<int>(s)); }
 std::string speedLabel(float s) { return speedId(s) + "x"; }
 }  // namespace
