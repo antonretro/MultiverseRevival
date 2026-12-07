@@ -55,11 +55,11 @@ void Chrome::title(SDL_Renderer* r, const Frame& f, Icon icon, std::string_view 
     float x = f.head.x + 6.0f;
     if (f.back && f.compact) x = std::max(x, kit::backRect(true).r() + 4);  // right of the compact shared Back
     if (icon != Icon::None) {
-        kit::icon(r, icon, x + 11.0f / 3, cy, 22.0f / 3, kit::argb(0xFFFFFF), true);
-        x += 22.0f / 3 + 10.0f / 3;
+        kit::icon(r, icon, x + kit::kHeaderTitleIcon / 2, cy, kit::kHeaderTitleIcon, kit::argb(0xFFFFFF), true);
+        x += kit::kHeaderTitleIcon + 10.0f / 3;
     }
     // Menu headers: the Display weight (Segoe UI Black / Mario / Mario Maker), outlined on the colored top strip.
-    kit::displayText(r, text, x, f.head.y, f.head.h, kTitle * 1.08f, kit::Align::Left, kit::argb(0xFFFFFF));
+    kit::displayText(r, text, x, f.head.y, f.head.h, kit::kHeaderTitle, kit::Align::Left, kit::argb(0xFFFFFF));
     if (!note.empty()) {
         const std::string n = kit::fit(note, kSmall, f.head.w * 0.5f, kit::Weight::Bold);
         kit::textMid(r, n, f.head.r() - 8, f.head.y, f.head.h, kSmall, kit::argb(0xFFFFFF, 0xD8), kit::Align::Right, kit::Weight::Bold);

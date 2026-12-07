@@ -207,11 +207,11 @@ void RoadmapHub::draw(SDL_Renderer* r, const UiSkin& skin) {
 
     // ---- header: title, tabs, ghost switch
     float x = win.x + kEdge;
-    kit::icon(r, Icon::Build, x + 11.0f / 3, head.cy(), 22.0f / 3, lk.accent, true);
-    x += 22.0f / 3 + 10.0f / 3;
+    kit::icon(r, Icon::Build, x + kit::kHeaderTitleIcon / 2, head.cy(), kit::kHeaderTitleIcon, lk.accent, true);
+    x += kit::kHeaderTitleIcon + 10.0f / 3;
     const char* title = compact || cv.pixel ? "Workshop" : "Revival Workshop";
-    kit::textMid(r, title, x, head.y, head.h, kTitle, lk.text, kit::Align::Left, kit::Weight::Heavy);
-    x += kit::textW(title, kTitle, kit::Weight::Heavy) + 8;
+    kit::textMid(r, title, x, head.y, head.h, kit::kHeaderTitle, lk.text, kit::Align::Left, kit::Weight::Heavy);
+    x += kit::textW(title, kit::kHeaderTitle, kit::Weight::Heavy) + 8;
     const float ghostW = compact || cv.pixel ? 18.0f : kit::textW("Ghost race", kSmall, kit::Weight::Bold) + kit::kSwitchW + 10;
     const std::vector<kit::TabItem> tabItems{{"Worlds", Icon::Flag}, {"Tracks", Icon::Goal}, {"Gallery", Icon::Gallery}, {"Characters", Icon::Char}};
     const float avail = win.r() - kEdge - ghostW - 6 - x;

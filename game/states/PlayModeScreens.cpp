@@ -130,10 +130,10 @@ bool paneBegin(SDL_Renderer* r, kit::Layer& layer, float openAt, const Frame& f,
     if (footH > 0) kit::fill(r, {f.win.x, f.body.b(), f.win.w, px1}, lk.border);
     float x = f.win.x + kEdge;
     if (f.back && f.compact) x = std::max(x, kit::backRect(true).r() + 4);  // right of the compact Back
-    kit::icon(r, icon, x + 11.0f / 3, f.head.cy(), 22.0f / 3, lk.accent, true);
-    x += 22.0f / 3 + 10.0f / 3;
+    kit::icon(r, icon, x + kit::kHeaderTitleIcon / 2, f.head.cy(), kit::kHeaderTitleIcon, lk.accent, true);
+    x += kit::kHeaderTitleIcon + 10.0f / 3;
     const float tagW = tag.empty() || f.compact ? 0.0f : chipW(tag, false);
-    kit::textMid(r, kit::fit(title, kTitle, f.win.r() - kEdge - tagW - 8 - x, kit::Weight::Heavy), x, f.head.y, f.head.h, kTitle,
+    kit::textMid(r, kit::fit(title, kit::kHeaderTitle, f.win.r() - kEdge - tagW - 8 - x, kit::Weight::Heavy), x, f.head.y, f.head.h, kit::kHeaderTitle,
                  lk.text, kit::Align::Left, kit::Weight::Heavy);
     if (tagW > 0) kit::chip(r, f.win.r() - kEdge - tagW, f.head.cy() - 5, tag);
     return layered;
