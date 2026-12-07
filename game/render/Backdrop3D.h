@@ -1,0 +1,92 @@
+#pragma once
+// Live 3D far background for the Wonder style (Beta 5.5, Anthony: Wonder backgrounds are real 3D, "rendered the same way
+// they are in the game"; tiles, characters and objects stay 2D).
+//
+// BACKWARD COMPATIBILITY (Anthony's rule): the 3D data is an EXTRA file, <style folder>/Backdrop3D/<Theme>.mvb3, made by
+// tools/wonder/export_bg_mesh.py. The theme's original-format files (FarBackground<Theme>.png, ThemeSettings.json, ...) are
+// never changed or removed, so a shared theme or level still loads and plays in the original Mario Multiverse, which does
+// not know the Backdrop3D folder. Revival draws this layer in place of the 2D far layers only when the file exists; with
+// no file, Backdrop3D::enabled() false (Performance / 3DS / Wii) or a failed load, the 2D layers draw as before.
+//
+// Structure (step B, GPU-ready): the converted data (Scene3D: meshes, materials, instances, camera / environment
+// parameters) is separate from the drawing. Backdrop3D::draw is the CPU path: per-vertex baked light (done by the
+// converter), CPU perspective projection, per-vertex fog, painter's order, SDL_RenderGeometry. A GPU path with real
+// fragment shaders (per-pixel light, ramp / normal / emission textures, rim, fog) replaces draw() and reads the same
+// Scene3D and camera; the converter and the file format do not change.
+#include <cstdint>
+#include <string>
+#include <vector>
+
+struct SDL_Renderer;
+struct SDL_Texture;
+
+namespace mvr {
+
+struct B3Vertex {
+    float x, y, z;       // model space
+    float u, v;
+    uint8_t r, g, b, a;  // baked light (converter)
+};
+static_assert(sizeof(B3Vertex) == 24, "the .mvb3 vertex record is 24 bytes");
+
+struct B3Mesh {          // one material of one model
+    int tex = -1;
+    uint32_t flags = 0;  // 1 blend, 2 additive, 4 cloud (soft), 8 double sided
+    float scrollU = 0, scrollV = 0;  // texture units per second (UV scroll; 0 = none)
+    std::vector<B3Vertex> verts;
+    std::vector<uint32_t> tris;      // 3 indices each
+    float cx = 0, cy = 0, cz = 0, radius = 0;  // bounding sphere (model space)
+};
+
+struct B3Instance {
+    uint32_t model = 0;
+    float m[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};  // rotation * scale, row major
+    float t[3] = {0, 0, 0};
+    float biggestScale = 1;
+};
+
+// Camera: the level camera's centre in Wonder world units (1 unit = one 16 px tile) and the lens.
+struct B3Camera {
+    double x = 0, y = 0;          // looked-at point on the play plane (z = 0)
+    double viewHeightUnits = 15.5;  // world units the screen shows vertically on the play plane
+    double dist = 110;            // camera distance to the play plane
+    int screenW = 416, screenH = 240;  // drawing size in world-target pixels
+};
+
+struct Scene3D {
+    float params[48] = {};
+    std::vector<SDL_Texture*> tex, fogTex;       // fogTex: same picture, fog colour, same alpha
+    std::vector<B3Mesh> meshes;
+    std::vector<std::vector<uint32_t>> models;   // mesh indices per model
+    std::vector<B3Instance> instances;           // sorted back to front
+};
+
+class Backdrop3D {
+public:
+    ~Backdrop3D();
+    // Master switch (Performance mode / settings hook). Env MVR_BACKDROP3D=0 also turns it off. Always off on 3DS / Wii.
+    static void setEnabled(bool on);
+    static bool enabled();
+
+    // Loads <root>/Resources/GameThemes/<style>/Backdrop3D/<theme>.mvb3 for the first root that has it. False: none (2D layers).
+    bool load(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style, const std::string& theme);
+    bool loadFile(SDL_Renderer* r, const std::string& path);
+    void clear();
+    bool active() const { return loaded_; }
+
+    // camX / camY: the drawn camera's top-left in world pixels; levelHeightPx: the level's height (world y is up).
+    // Draws the sky gradient and every visible piece. screenW / screenH in world-target pixels.
+    void draw(SDL_Renderer* r, double camX, double camY, int screenW, int screenH, int levelHeightPx, double seconds);
+
+    double lastDrawMs() const { return lastMs_; }  // CPU time of the last draw()
+    int lastTriangles() const { return lastTris_; }
+    const Scene3D& scene() const { return scene_; }
+
+private:
+    Scene3D scene_;
+    bool loaded_ = false;
+    double lastMs_ = 0;
+    int lastTris_ = 0;
+};
+
+}  // namespace mvr

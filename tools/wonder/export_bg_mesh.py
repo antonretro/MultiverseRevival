@@ -141,13 +141,14 @@ def export(theme: str, out_dir: Path) -> Path:
     view_h = 15.5
     dist = 110.0
     fov = float(np.degrees(2 * np.arctan(view_h / 2 / dist)))
-    # Sky: the palette's gradient LUTs (confirmed colours; how the game's sky shader mixes the four LUTs is a GUESS: horizon =
-    # Left LUT start, middle / top = Top LUT middle / end). Fog in the sky colour when SkyColorRatio is 1 (confirmed flag).
+    # Sky colours from the palette (confirmed values; how they are mixed is a GUESS). Fog in the sky colour when SkyColorRatio is 1.
     from material_params import srgb
-    sk = pal["Sky"]
-    sky_low = tuple(srgb(pal_color(sk["LutTexLeft"]["ColorBegin"])))
-    sky_mid = tuple(srgb(pal_color(sk["LutTexTop"]["ColorMiddle"])))
-    sky_top = tuple(srgb(pal_color(sk["LutTexTop"]["ColorEnd"])))
+    # The palette's EnvMap gives the sky's own look (Horizon = the bright warm band, Sky0 / Sky1 = the colours above it): the
+    # four Sky LUTs alone gave a grey-lilac sky that does not match the game's thumbnail (checked against it, Mushroom).
+    em = pal["EnvMap"]
+    sky_low = tuple(srgb(pal_color(em["Horizon"]["Color"])))
+    sky_top = tuple(0.5 * np.array(srgb(pal_color(em["Sky1"]["Color"]))) + 0.5 * np.array(sky_low))
+    sky_mid = tuple(0.5 * np.array(sky_top) + 0.5 * np.array(sky_low))
     fog_col = sky_low if pal["Fog"]["Option"]["SkyColorRatio"] >= 0.5 else tuple(srgb(pal_color(fog["Color"])))
     prm = [1, n, view_h, dist, fov, 0.0, *sky_top, *sky_low, *fog_col, fog["Start"], fog["End"], fog["Color"]["A"],
            0.0, 0.0, min(xs), max(xs), min(ys), max(ys), *sky_mid]

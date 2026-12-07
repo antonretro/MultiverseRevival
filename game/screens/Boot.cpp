@@ -124,7 +124,7 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
         if (const char* ch = std::getenv("MVR_SHOT_CHAR")) viewer.setCharacter(ch);
         if (const char* lv = std::getenv("MVR_SHOT_LEVEL")) viewer.openLevel(viewer.addLevelFile(lv));
         else if (const char* ix = std::getenv("MVR_SHOT_INDEX")) viewer.openLevel(static_cast<size_t>(std::atoi(ix)));
-        else viewer.openStyleSample(std::getenv("MVR_SHOT_SAMPLE"));
+        else viewer.openStyleSample(std::getenv("MVR_SHOT_SAMPLE"), std::getenv("MVR_SHOT_THEME") ? std::getenv("MVR_SHOT_THEME") : "");
         if (std::getenv("MVR_SHOT_BIG")) viewer.setPowerState(true, 0);
         if (std::getenv("MVR_SHOT_PERGAME_HUD")) viewer.setPerGameHud(true);
         viewer.startPlaytest();

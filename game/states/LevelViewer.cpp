@@ -368,6 +368,11 @@ void LevelViewer::setupLevel() {
                        }
                        return false;
                    });
+    // Wonder's live 3D far background (Beta 5.5): an EXTRA file next to the theme's original-format 2D files. The original
+    // game ignores Backdrop3D/, so shared themes / levels still load there; the FarBackground<Theme>.png layers are never
+    // changed, they simply are not drawn while the 3D layer is (and are the fallback when the file is missing or 3D is off).
+    backdrop3d_.clear();
+    if (!previewOnly_ && Backdrop3D::enabled()) backdrop3d_.load(renderer_, roots, style, theme_.name);
 
     laps.lap("backdrop");
     stageGravity_ = level_.raw.value("Gravity", 0.33f);
@@ -3853,6 +3858,11 @@ void LevelViewer::render(double alpha) {
         ~SubpixelReset() { setWorldSubpixel(0, 0); }
     } subpixelReset;
 
+    if (showSceneLayer(SceneLayer::Background) && backdrop3d_.active()) {
+        MVR_PROF(0, "layers3d");
+        const ScreenLayout& sl = screenLayout();
+        backdrop3d_.draw(renderer_, freeCam ? camFX : cx, freeCam ? camFY : cy, sl.worldW, sl.worldH, level_.heightTiles * 16, static_cast<double>(tick_) / 60.0);
+    } else
     if (showSceneLayer(SceneLayer::Background)) { MVR_PROF(0, "layers"); backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_, envLook.layers); }
     if (showSceneLayer(SceneLayer::Decorations)) { MVR_PROF(1, "decor"); backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_, envLook.objects); }
     // The main tile layer in two passes. Stage::vfunction14 @0049add0 [C] draws a main-layer tile whose id is in the
