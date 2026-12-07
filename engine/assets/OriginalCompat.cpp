@@ -148,16 +148,32 @@ std::string compatLabel(const std::vector<std::string>& features) {
     return s;
 }
 
+// Design.Bot: the editor's level-bot settings (Revival-only metadata, not gameplay).
+static bool hasBotSettings(const Level& lv) {
+    if (!lv.raw.is_object()) return false;
+    const auto d = lv.raw.find("Design");
+    return d != lv.raw.end() && d->is_object() && d->contains("Bot");
+}
+
+// The settings are dropped from a copy headed for the original; an emptied Design block goes with them.
+static void stripBotSettings(Level& lv) {
+    if (!hasBotSettings(lv)) return;
+    lv.raw["Design"].erase("Bot");
+    if (lv.raw["Design"].empty()) lv.raw.erase("Design");
+}
+
 std::vector<std::string> compatNotes(const Level& lv) {
     std::vector<std::string> notes;
     const std::string style = lv.raw.is_object() ? lv.raw.value("GameTheme", std::string()) : std::string();
     if (style == "Stickman") notes.push_back("Stickman style: the original needs the Stickman folder in Resources/GameThemes");
+    if (hasBotSettings(lv)) notes.push_back("Level bot settings are Revival metadata: they are left out of the original-format file");
     return notes;
 }
 
 OriginalCopy makeOriginalCopy(const Level& lv) {
     OriginalCopy c;
     c.level = lv;   // a copy: the source level is never touched
+    stripBotSettings(c.level);
     if (!tilesMatchGrid(lv)) {
         c.remaining = {tileSizeError(lv)};   // an error instead of reading out of bounds
         return c;
@@ -188,7 +204,9 @@ bool saveForOriginal(const Level& lv, const std::string& path, std::vector<std::
     auto f = revivalOnlyFeatures(lv);
     if (reasons) *reasons = f;
     if (!f.empty()) return false;
-    saveLevel(lv, path);
+    Level out = lv;  // the bot settings stay in the Revival level; the original-format file never carries them
+    stripBotSettings(out);
+    saveLevel(out, path);
     return true;
 }
 

@@ -105,6 +105,23 @@ int main(int argc, char** argv) {
         }
         CHECK(onlyOriginal, "saved file has only keys the original writes");
         fs::remove(path);
+        // Design.Bot (the editor's level-bot settings) is metadata: not "Revival only", left out of the original file, noted.
+        {
+            Level bot = make(baseJson());
+            bot.raw["Design"]["Bot"] = {{"Character", "Luigi"}, {"Effort", 2}};
+            CHECK(compat::revivalOnlyFeatures(bot).empty(), "Design.Bot does not make a level Revival only");
+            bool noted = false;
+            for (const std::string& n : compat::compatNotes(bot)) noted = noted || n.find("bot settings") != std::string::npos;
+            CHECK(noted, "Design.Bot is listed in the compat notes");
+            const std::string bp = (fs::temp_directory_path() / "mvr_compat_bot.sfmb_map").string();
+            fs::remove(bp);
+            CHECK(compat::saveForOriginal(bot, bp, &why), "a level with bot settings still saves for the original");
+            const Level bb = loadLevel(bp);
+            CHECK(!(bb.raw.contains("Design") && bb.raw["Design"].is_object() && bb.raw["Design"].contains("Bot")), "the original-format file has no Design.Bot");
+            CHECK(bot.raw["Design"].contains("Bot"), "the Revival level keeps its bot settings");
+            CHECK(!compat::makeOriginalCopy(bot).level.raw["Design"].contains("Bot"), "makeOriginalCopy strips Design.Bot");
+            fs::remove(bp);
+        }
         for (int t : {3001, 2001, 1001, 6023, 3032, 8001}) CHECK(compat::isOriginalObjectType(t), "known original object type");
     }
 

@@ -160,7 +160,7 @@ const char* editorCommandLabel(const std::string& id) { return commandLabel(id);
 
 Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::string saveDir)
     : r_(r), viewer_(viewer), skin_(skin), saveDir_(std::move(saveDir)) {
-    for (const char* label : {"Resume", "Start test", "Stage settings", "Save", "Save as", "Open", "New", "Exit editor"})
+    for (const char* label : {"Resume", "Start test", "Stage settings", "Level bot", "Save", "Save as", "Open", "New", "Exit editor"})
         menu_.add(lang::pixelSafe(lang::tr(label)));  // UiMenu draws with the ASCII pixel font
     menu_.layoutCentered(skin_.font(), W / 2, 52, 12, 6);
     {
@@ -422,7 +422,7 @@ void Editor::undo() {
         startSwitchFx();  // undoing a style change sweeps back the same way
     viewer_.restore(undo_.back());
     undo_.pop_back();
-    undoNames_.resize(undo_.size() + 1, "Edit");
+    undoNames_.resize(undo_.size() + 1, "Edit"); botRes_ = BotResult{}; trail_.clear();  // a bot verdict never describes undone settings
     redoNames_.resize(redo_.size() - 1, "Edit");
     redoNames_.push_back(undoNames_.back());
     undoNames_.pop_back();
@@ -440,7 +440,7 @@ void Editor::redo() {
     viewer_.restore(redo_.back());
     redo_.pop_back();
     redoNames_.resize(redo_.size() + 1, "Edit");
-    undoNames_.resize(undo_.size() - 1, "Edit");
+    undoNames_.resize(undo_.size() - 1, "Edit"); botRes_ = BotResult{}; trail_.clear();  // ...nor redone ones
     undoNames_.push_back(redoNames_.back());
     redoNames_.pop_back();
     clearSelection();
@@ -2517,7 +2517,7 @@ void Editor::handleEvent(const SDL_Event& event) {
             if (ev == UiMenu::Event::Cancelled) mode_ = Mode::Edit;
             if (ev != UiMenu::Event::Activated) return;
             mode_ = Mode::Edit;
-            static const char* const ids[] = {"", "test", "settings", "save", "saveas", "open", "new", "exit"};
+            static const char* const ids[] = {"", "test", "settings", "botsettings", "save", "saveas", "open", "new", "exit"};  // "Level bot": the pad's way to the bot panel
             if (menu_.focus() > 0) command(ids[menu_.focus()]);
             return;
         }

@@ -127,10 +127,17 @@ void Editor::botSaveToLevel() {
                       s.run == d.run && s.stomp == d.stomp && s.swim == d.swim && s.vines == d.vines && s.pipes == d.pipes && s.doors == d.doors &&
                       s.spin == d.spin && s.pound == d.pound && s.wall == d.wall && s.cardsOnly == d.cardsOnly && s.goals == d.goals;
     nlohmann::json& raw = viewer_.levelData();
-    if (same) {  // all defaults: the level file stays as it was
-        if (auto dz = raw.find("Design"); dz != raw.end() && dz->is_object()) dz->erase("Bot");
+    // The block LevelWriter seeds into a level that has none (Camera + PlayBot defaults).
+    const nlohmann::json seed = {{"Camera", {{"X", 0.0}, {"Y", 0.0}}},
+                                 {"PlayBot", {{"X", 40.0}, {"Y", static_cast<double>(viewer_.level().heightTiles * 16 - 3 * 16)}}}};
+    if (same) {  // all defaults: the level file stays as it was, with no empty (or only-seeded) Design left behind
+        if (auto dz = raw.find("Design"); dz != raw.end() && dz->is_object()) {
+            dz->erase("Bot");
+            if (dz->empty() || *dz == seed) raw.erase("Design");
+        }
         return;
     }
+    if (!raw.contains("Design") || !raw["Design"].is_object()) raw["Design"] = seed;
     raw["Design"]["Bot"] = {{"Character", s.character}, {"Power", s.power}, {"Skill", s.skill}, {"Effort", s.effort}, {"Time", s.timeLimit},
                             {"Run", s.run}, {"Stomp", s.stomp}, {"Swim", s.swim}, {"Vines", s.vines}, {"Pipes", s.pipes}, {"Doors", s.doors},
                             {"Spin", s.spin}, {"Pound", s.pound}, {"Wall", s.wall}, {"CardsOnly", s.cardsOnly}, {"Goals", s.goals}};

@@ -2176,6 +2176,12 @@ static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
           "Bot settings: reopened, the level's saved settings are read back");
     ed.handleEvent(keyDown(SDLK_ESCAPE));
     CHECK(!ed.botSettingsOpen(), "Bot settings: Esc (pad B) closes it");
+    // The pad has no ribbon: Start (the editor menu) lists "Level bot", third row after Resume / Start test / Stage settings.
+    ed.handleEvent(keyDown(SDLK_ESCAPE));  // the editor menu (what the pad's Start opens)
+    for (int i = 0; i < 3; ++i) ed.handleEvent(keyDown(SDLK_DOWN));
+    ed.handleEvent(keyDown(SDLK_RETURN));
+    CHECK(ed.botSettingsOpen(), "Bot settings: the editor menu's Level bot row opens the panel (the pad's way in)");
+    ed.handleEvent(keyDown(SDLK_ESCAPE));
     // The player's own prefs live in editor_ui.json, not in the level.
     {
         const std::string prefs = ed.uiPrefsPathForTests();
@@ -2305,6 +2311,22 @@ static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
     for (int i = 0; i < 90 && (ed.playtesting() || ed.botBusy()); ++i) ed.tick();
     CHECK(!ed.playtesting() && !ed.botBusy(), "Bot: Esc stops the watch and the editor is back");
     CHECK(viewer.chosenCharacter() == chosen, "Bot: Esc hands the character back");
+    // 5b. Design.Bot: a level with no Design gets the writer's block (Camera + PlayBot) before Bot; back to defaults leaves none behind;
+    // undo / redo clear a verdict so it never describes undone settings.
+    botFlat(viewer, ed);
+    {
+        CHECK(!viewer.levelData().contains("Design"), "Bot: a fresh level has no Design block");
+        CHECK(playItem("botsettings") && press("bot:effort:2") && press("bot:close"), "Bot: effort Thorough from the panel");
+        const nlohmann::json& d = viewer.levelData()["Design"];
+        CHECK(d.contains("Bot") && d.contains("Camera") && d.contains("PlayBot") && d["PlayBot"].value("X", 0.0) == 40.0, "Bot: Design is seeded like LevelWriter (Camera + PlayBot) before Bot is added");
+        CHECK(playItem("botcheck") && runToEnd(8000) && ed.botResult().verdict != 0, "Bot: a check gives a verdict");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(ed.botResult().verdict == 0 && !viewer.levelData().contains("Design"), "Bot: undo clears the verdict and the settings are gone again");
+        key(ed, SDLK_y, KMOD_LCTRL);
+        CHECK(viewer.levelData().contains("Design") && viewer.levelData()["Design"].contains("Bot"), "Bot: redo brings the settings back");
+        CHECK(playItem("botsettings") && press("bot:effort:1") && press("bot:close"), "Bot: effort back to Normal");
+        CHECK(!viewer.levelData().contains("Design"), "Bot: back to defaults leaves no empty Design behind");
+    }
     // 6. Classic layout refuses the run.
     ed.setClassicLayout(true);
     ed.tick();
