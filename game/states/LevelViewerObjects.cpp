@@ -222,15 +222,47 @@ bool LevelViewer::updateSpeech() {
 }
 
 LevelViewer::TalkPrompt LevelViewer::talkPrompt() const {
-    TalkPrompt p;
-    if (!playing_ || dyingTicks_ > 0 || dlg_.on) return p;
-    for (const NonPlayerCharacter& npc : b3_.npcs) {
-        if (npc.isTalking() || !npc.inRange() || !npc.waitsForPress(pressToTalk_)) continue;
-        return {true, static_cast<int>(npc.x() - camX_), static_cast<int>(npc.y() - 32.0f - camY_)};  // over a 2-tile speaker
+    // Which speaker (if any) wants the prompt right now, and where it stands in the world.
+    int id = -1;
+    float wx = 0, wy = 0;
+    if (playing_ && dyingTicks_ == 0 && !dlg_.on) {
+        int i = 0;
+        for (const NonPlayerCharacter& npc : b3_.npcs) {
+            if (!npc.isTalking() && npc.inRange() && npc.waitsForPress(pressToTalk_)) {
+                id = i; wx = npc.x(); wy = npc.y() - 32.0f;  // over a 2-tile speaker
+                break;
+            }
+            ++i;
+        }
+        if (id < 0 && pressToTalk_) {
+            int j = 0;
+            for (const SpeechPoint& s : speechPoints_) {
+                if (s.waitingForPress()) { id = 100000 + j; wx = s.x(); wy = s.top(); break; }
+                ++j;
+            }
+        }
     }
-    if (!pressToTalk_) return p;
-    for (const SpeechPoint& s : speechPoints_)
-        if (s.waitingForPress()) return {true, static_cast<int>(s.x() - camX_), static_cast<int>(s.top() - camY_)};
+    // Smoothing (wall clock, so it is the same at any frame rate): fade in / out over 0.15 s; after the speaker is gone it is
+    // held 0.12 s before fading, so stepping on and off the edge of the range does not flicker.
+    constexpr float kFade = 0.15f, kHold = 0.12f;
+    TalkSmooth& t = talkSmooth_;
+    const double now = static_cast<double>(SDL_GetTicks64()) / 1000.0;
+    const float dt = t.last > 0 ? std::clamp(static_cast<float>(now - t.last), 0.0f, 0.1f) : 0.0f;
+    t.last = now;
+    if (id >= 0) {
+        if (t.id != id && t.a <= 0) t.a = 0;  // a new speaker after it had gone: fade in fresh
+        t.id = id; t.wx = wx; t.wy = wy; t.lostFor = 0; t.want = true;
+    } else {
+        t.lostFor += dt;
+        if (t.lostFor > kHold) t.want = false;
+    }
+    t.a = t.want ? std::min(1.0f, t.a + dt / kFade) : std::max(0.0f, t.a - dt / kFade);
+    TalkPrompt p;
+    if (t.id < 0 || (!t.want && t.a <= 0.0f)) { t.id = -1; return p; }
+    p.on = true;
+    p.alpha = t.a;
+    p.screenX = static_cast<float>(t.wx - camDrawX_);
+    p.screenY = static_cast<float>(t.wy - camDrawY_);
     return p;
 }
 

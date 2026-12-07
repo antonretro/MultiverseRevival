@@ -372,7 +372,10 @@ public:
     void setPressToTalk(bool on) { pressToTalk_ = on; }
     bool pressToTalk() const { return pressToTalk_; }
     // A talk prompt over the speaker Mario can talk to now (screen = world view pixels, the speaker's top centre).
-    struct TalkPrompt { bool on = false; int screenX = 0, screenY = 0; };
+    // b55 smoothing: locked to the speaker's world position and relative to this frame's smoothed camera (screenX / screenY are
+    // fractional world pixels from the camera's top-left), so it never steps with Mario. alpha eases 0..1 over 0.15 s both ways;
+    // it also stays 0.12 s after the speaker leaves range (hysteresis: no flicker at the edge of the range).
+    struct TalkPrompt { bool on = false; float screenX = 0, screenY = 0, alpha = 1; };
     TalkPrompt talkPrompt() const;
     void requestTalk() { talkTap_ = true; }  // a click / tap while a prompt shows: talks on the next tick
     void killForTests() { hurtPlayer(true); }
@@ -1017,6 +1020,9 @@ private:
     Interpolator interp_;
     PlayerDraw playerDraw_;
     double camDrawX_ = 0;         // this frame's exact (interpolated) camera X, for Mario's pixel-mode rounding
+    double camDrawY_ = 0;         // and Y (the talk prompt follows the smoothed camera)
+    struct TalkSmooth { int id = -1; float wx = 0, wy = 0, a = 0, lostFor = 0; bool want = false; double last = 0; };
+    mutable TalkSmooth talkSmooth_;  // talkPrompt(): which speaker, where, how faded in
     double alpha_ = 1.0;          // this frame's alpha (render), 1 when the game is not ticking (pause, menus)
     uint64_t lastTickMs_ = 0;     // SDL_GetTicks64 at the last tick
     void saveInterp();
