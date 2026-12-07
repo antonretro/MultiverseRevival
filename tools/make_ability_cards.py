@@ -2,14 +2,14 @@
 the existing card template of AbilityFlag.png (Demo 2.1: same bezel, header, sky, bricks), real SMB1 Mario frames
 (MarioSmall.sprite) and real SMB1 tiles (TileOverworld.png ground + the 45 degree slope tile gen_slopes.py makes from it).
 All of it is Nintendo-derived, so the PNGs are local only (git-ignored): data/ours/Resources/Sprite/AbilityCard<Name>.png
-Usage: python -I tools/make_ability_cards.py <Demo 2.1 data folder> [slopes dir] [out dir]
+Usage: python -I tools/make_ability_cards.py <Demo 2.1 data folder> [slope sheet dir] [out dir]  (dir holds slopes_1.png, see card_slope)
   slopes dir: python -I tools/gen_slopes.py --data recovery/data/v5.22 --out <dir>   (uses SMA4__TileOverworld.png)
 """
 import json, os, sys
 from PIL import Image
 
 DATA = sys.argv[1]
-SLOPES = sys.argv[2] if len(sys.argv) > 2 else 'shots_b55/slopes_out'
+SLOPES = sys.argv[2] if len(sys.argv) > 2 else 'shots_b55/slope_engine'
 OUT = sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'ours', 'Resources', 'Sprite')
 SPR = os.path.join(DATA, 'Resources', 'Sprite')
 SKY = (118, 134, 255, 255)
@@ -82,8 +82,8 @@ def lines(c, spots):
             c.putpixel((x + i, y), (255, 255, 255, 255))
 
 
-def puff(n=5):
-    return patch('GroundPound', (4, 24, 11, 24 + n))  # the template's own dust star
+def puff(n=5, w=7):
+    return patch('GroundPound', (4, 24, 4 + w, 24 + n))  # the template's own dust star
 
 
 def card_double():
@@ -100,36 +100,35 @@ def card_long():
     for x in range(11, 22):                        # a gap in the floor
         for y in range(32, 36):
             c.putpixel((x, y), (86, 98, 185, 255))
-    paste(c, mario('Jump'), 15, 15)               # low and far forward
+    paste(c, mario('Jump'), 12, 15)               # low and far forward
     lines(c, [(3, 19, 8), (5, 23, 7), (3, 27, 8)])  # three speed lines behind him
     return clip_scene(c, t)
 
 
 def card_triple():
     t = base(); c = t.copy()
-    paste(c, mario('Jump'), 17, 12)               # one whole Mario, high
-    paste(c, puff(5), 3, 26)                      # three dust puffs stepping up: 1, 2, 3
-    paste(c, puff(5), 8, 22)
-    paste(c, puff(5), 12, 18)
+    paste(c, mario('Jump'), 15, 12)               # one whole Mario, high
+    paste(c, puff(5, 6), 2, 26)                   # three dust puffs stepping up: 1, 2, 3
+    paste(c, puff(5, 6), 6, 22)
+    paste(c, puff(5, 6), 9, 18)
     return clip_scene(c, t)
 
 
 def card_slope():
+    """The slope is cut from the engine's own render of the SMB1 style (tests/slope_art_test --sheet on a folder holding
+    GameThemes/SMB1/Sprite/TileOverworld.png): the 45 degree "\\" at x 264..296, with its real ground below, at the cards' half size."""
     t = base()
-    sl = Image.open(os.path.join(SLOPES, 'SMA4__TileOverworld.png')).convert('RGBA')
-    down = sl.crop((16, 0, 32, 16)).resize((8, 8), Image.NEAREST)  # tile 769: the real 45 degree "\" slope, half size like the bricks
-    ground = Image.new('RGBA', (8, 8), sl.getpixel((17, 15)))  # the slope tile's own body colour fills under it
+    sc = Image.open(os.path.join(SLOPES, 'slopes_1.png')).convert('RGBA')
+    cut = sc.crop((264, 72, 296, 136))            # 32 x 64: the slope (32 px drop) and 32 px of real ground under it
+    for y in range(cut.height):                   # the render's sky becomes transparent
+        for x in range(cut.width):
+            if cut.getpixel((x, y))[:3] == (92, 148, 252):
+                cut.putpixel((x, y), (0, 0, 0, 0))
+    half = cut.resize((16, 32), Image.NEAREST)
     c = t.copy()
-    for y in range(32, 36):                       # the brick floor goes: this card is one long hill
-        for x in range(3, 31):
-            c.putpixel((x, y), SKY)
-    for i in range(3):                            # three slope tiles, one step per tile: exactly 45 degrees corner to corner
-        x, y = 4 + i * 8, 16 + i * 8
-        paste(c, down, x, y)
-        for yy in range(y + 8, 36, 8):
-            paste(c, ground, x, yy)
-    paste(c, mario('Crouch'), 8, 14)            # sliding down it, feet on the surface
-    lines(c, [(3, 12, 6), (3, 14, 3)])            # small speed lines
+    paste(c, half, 4, 16)                         # surface runs from (4,16) to (20,32): meets the brick floor, 45 degrees
+    paste(c, mario('Crouch'), 10, 12)             # sitting on the diagonal
+    lines(c, [(3, 12, 6), (3, 14, 3)])
     out = t.copy()
     out.paste(c.crop((3, 12, 31, 36)), (3, 12))
     return out
