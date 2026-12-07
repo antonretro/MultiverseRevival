@@ -45,17 +45,25 @@ std::string headChars(const std::string& s, int n) {
 
 struct Paged {
     std::vector<std::string> lines;  // the shown page's lines
+    std::vector<size_t> offsets;     // where each of them starts in the text (effect tags are looked up there)
     DialogueLayout layout;
 };
 
 Paged paginate(const std::string& text, float maxW, int perPage, int page, float size, bool wrap = true) {
     const std::vector<std::string> all = wrapAll(text, maxW, size, wrap);
+    std::vector<size_t> starts;  // each line's byte offset in `text` (wrapping drops the spaces it breaks at)
+    for (size_t cursor = 0; const std::string& l : all) {
+        const size_t at = l.empty() ? cursor : text.find(l, cursor);
+        starts.push_back(at == std::string::npos ? cursor : at);
+        cursor = (at == std::string::npos ? cursor : at) + l.size();
+    }
     Paged p;
     perPage = std::max(1, perPage);
     p.layout.pages = std::max(1, static_cast<int>((all.size() + static_cast<size_t>(perPage) - 1) / static_cast<size_t>(perPage)));
     const int pg = std::clamp(page, 0, p.layout.pages - 1);
     for (int i = pg * perPage; i < std::min(static_cast<int>(all.size()), (pg + 1) * perPage); ++i) {
         p.lines.push_back(all[static_cast<size_t>(i)]);
+        p.offsets.push_back(starts[static_cast<size_t>(i)]);
         p.layout.pageChars += static_cast<int>(all[static_cast<size_t>(i)].size());
         p.layout.pageText += all[static_cast<size_t>(i)];
     }
@@ -128,7 +136,38 @@ std::string fillDialogueTokens(const std::string& text, const DialogueTokens& t)
 }
 
 DialogueLayout layoutDialogue(const std::string& text, float maxTextW, int linesPerPage, int page, float textSize, bool wordWrap) {
-    return paginate(text, maxTextW, linesPerPage, page, textSize, wordWrap).layout;
+    return paginate(stripDialogueTags(text), maxTextW, linesPerPage, page, textSize, wordWrap).layout;
+}
+
+const char* const* textEffectNames() {
+    static const char* const kNames[] = {"Typewriter", "Instant", "Pop", "Wave", "Shake", "Fade-in", "Rainbow"};
+    return kNames;
+}
+
+std::string stripDialogueTags(const std::string& text, std::vector<unsigned char>* fx) {
+    static const std::pair<const char*, unsigned char> kTags[] = {
+        {"{pop}", 2}, {"{wave}", 3}, {"{shake}", 4}, {"{fade}", 5}, {"{rainbow}", 6}};
+    if (text.find('{') == std::string::npos) {
+        if (fx) fx->assign(text.size(), 0);
+        return text;
+    }
+    std::string out;
+    if (fx) fx->clear();
+    unsigned char cur = 0;
+    for (size_t i = 0; i < text.size();) {
+        bool hit = false;
+        if (text[i] == '{') {
+            if (text.compare(i, 3, "{/}") == 0) { cur = 0; i += 3; continue; }
+            for (const auto& [tag, code] : kTags) {
+                const size_t n = std::char_traits<char>::length(tag);
+                if (text.compare(i, n, tag) == 0) { cur = code; i += n; hit = true; break; }
+            }
+        }
+        if (hit) continue;
+        out += text[i++];
+        if (fx) fx->push_back(cur);
+    }
+    return out;
 }
 
 void drawTalkPrompt(SDL_Renderer* r, const UiSkin& skin, int worldX, int worldY, const std::string& key, int tick, bool reduceMotion) {
@@ -180,7 +219,10 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     const float textX0 = pad + iconW + iconGap;  // the text's left edge inside the box
     const float textW = W - textX0 - pad;
     const int perPage = std::max(2, static_cast<int>(std::floor((cv.h / 3 - 2 * pad - nameH / 2 - hintH) / lineH)));
-    const Paged pg = paginate(d.text, textW, perPage, d.page, size, d.wordWrap);
+    std::vector<unsigned char> tagFx;
+    const std::string plain = stripDialogueTags(d.text, &tagFx);  // effect tags are not typed, wrapped or counted
+    const Paged pg = paginate(plain, textW, perPage, d.page, size, d.wordWrap);
+    const int baseEffect = std::clamp(d.effect, 0, static_cast<int>(TextEffect::Count) - 1);
     const int nLines = static_cast<int>(pg.lines.size());
     // Compact: as wide as the longest line of this page (at least a third of the screen), as tall as its lines.
     float longest = 0;
@@ -242,17 +284,68 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
 
     // The text, typed out: `reveal` characters of this page.
     float ty = b.y + nameH * 0.6f + pad * 0.8f;
-    int left = d.reveal;
-    for (const std::string& line : pg.lines) {
+    const int revealAll = baseEffect == static_cast<int>(TextEffect::Instant) ? (1 << 20) : d.reveal;  // Instant: the whole page at once
+    int left = revealAll;
+    for (size_t li = 0; li < pg.lines.size(); ++li) {
+        const std::string& line = pg.lines[li];
         const std::string shown = headChars(line, left);
+        const int leftBefore = left;  // bytes still to type at this line's start: a letter's age is leftBefore - its index
         left -= static_cast<int>(line.size());
-        if (!shown.empty()) kit::text(r, shown, b.x + textX0, ty, size, ink, kit::Align::Left, kit::Weight::Bold);
+        // The effect of each letter: an inline tag, else the message's own; Reduce motion keeps the plain typewriter.
+        auto effectAt = [&](size_t bi) {
+            const size_t at = pg.offsets[li] + bi;
+            int e = at < tagFx.size() && tagFx[at] ? tagFx[at] : baseEffect;
+            return (reduceMotion || e < static_cast<int>(TextEffect::Pop)) ? 0 : e;
+        };
+        bool fancy = false;
+        for (size_t bi = 0; bi < shown.size() && !fancy; ++bi) fancy = effectAt(bi) != 0;
+        if (!fancy) {
+            if (!shown.empty()) kit::text(r, shown, b.x + textX0, ty, size, ink, kit::Align::Left, kit::Weight::Bold);
+        } else {
+            const float now = anim::now();
+            for (size_t bi = 0; bi < shown.size();) {
+                size_t len = 1;
+                while (bi + len < shown.size() && (static_cast<unsigned char>(shown[bi + len]) & 0xC0) == 0x80) ++len;
+                const std::string ch = shown.substr(bi, len);
+                const int e = effectAt(bi);
+                const float age = static_cast<float>(std::max(0, leftBefore - static_cast<int>(bi))) * 0.033f;  // seconds since it was typed (~2 frames a letter)
+                float cx = b.x + textX0 + kit::textW(shown.substr(0, bi), size, kit::Weight::Bold), cy = ty, cs = size, ca = 1.0f;
+                kit::Argb col = ink;
+                const int idx = static_cast<int>(pg.offsets[li] + bi);
+                if (e == static_cast<int>(TextEffect::Pop)) {
+                    const float t = std::clamp(age / 0.14f, 0.0f, 1.0f), s = 0.4f + 0.6f * anim::kBack.at(t);
+                    cs = size * s;
+                    cx += kit::textW(ch, size, kit::Weight::Bold) * (1 - s) / 2;
+                    cy += lineH * (1 - s) * 0.4f;
+                } else if (e == static_cast<int>(TextEffect::Wave)) {
+                    cy += std::sin(now * 7.0f + static_cast<float>(idx) * 0.7f) * 1.5f;
+                } else if (e == static_cast<int>(TextEffect::Shake)) {
+                    const unsigned h = static_cast<unsigned>(idx * 2654435761u) ^ static_cast<unsigned>(now * 30.0f) * 40503u;
+                    cx += (static_cast<float>(h % 100) / 100.0f - 0.5f) * 1.6f;
+                    cy += (static_cast<float>((h / 100) % 100) / 100.0f - 0.5f) * 1.6f;
+                } else if (e == static_cast<int>(TextEffect::Fade)) {
+                    ca = std::clamp(age / 0.2f, 0.0f, 1.0f);
+                } else if (e == static_cast<int>(TextEffect::Rainbow)) {
+                    const float hue = std::fmod(now * 0.6f + static_cast<float>(idx) * 0.07f, 1.0f) * 6.0f;
+                    const float x = 1 - std::fabs(std::fmod(hue, 2.0f) - 1);
+                    const float rr[6] = {1, x, 0, 0, x, 1}, gg[6] = {x, 1, 1, x, 0, 0}, bb[6] = {0, 0, x, 1, 1, x};
+                    const int k6 = std::clamp(static_cast<int>(hue), 0, 5);
+                    auto ch8 = [&](float v) { return static_cast<uint32_t>((cream ? 0.15f + 0.65f * v : 0.35f + 0.65f * v) * 255); };
+                    col = kit::argb((ch8(rr[k6]) << 16) | (ch8(gg[k6]) << 8) | ch8(bb[k6]));
+                }
+                {
+                    kit::Opacity glyphOp(ease * ca);
+                    kit::text(r, ch, cx, cy, cs, col, kit::Align::Left, kit::Weight::Bold);
+                }
+                bi += len;
+            }
+        }
         ty += lineH;
         if (left <= 0) break;
     }
 
     // Bottom right: the page count, and a real button (a bouncing key badge + "Next" / "Close") when the page is typed.
-    if (d.blocking && d.reveal >= pg.layout.pageChars) {
+    if (d.blocking && revealAll >= pg.layout.pageChars) {
         const bool more = d.page + 1 < pg.layout.pages;
         const float hs = pixel ? pane::kSmall : 4.6f;
         const std::string key = Prompt::fmt("{OK}"), word = more ? "Next" : "Close";

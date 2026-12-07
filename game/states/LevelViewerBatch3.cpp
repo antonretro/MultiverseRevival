@@ -163,6 +163,7 @@ void LevelViewer::flushLevelMessage() {
     dlg_.style = level_.gameTheme;
     dlg_.textScale = m.textScale;
     dlg_.wordWrap = m.wordWrap;
+    dlg_.effect = m.effect;  // TextEffect (DialogueBox.h)
 }
 
 bool LevelViewer::dialogueBlocking() const {
@@ -183,6 +184,7 @@ void LevelViewer::tickDialogue() {
     msgJumpHeld_ = input_.jump;
     const int pageChars = dlgPageChars_;
     const bool npc = dlg_.kind != DialogueView::Kind::Message;
+    if (dlg_.effect == static_cast<int>(TextEffect::Instant) && pageChars < (1 << 19)) dlgReveal_ = static_cast<float>(pageChars);  // Instant: no typing
     if (dlgReveal_ < static_cast<float>(pageChars) && (held || --dlgWait_ <= 0)) {
         const int at = static_cast<int>(dlgReveal_);
         dlgReveal_ = static_cast<float>(at + 1);
@@ -291,6 +293,7 @@ void LevelViewer::spawnBatch3() {
                 b3_.enemyStops.emplace_back(num(o, "X", 0), num(o, "Y", 0), num(o, "Width", 1), num(o, "Height", 1));
             } else if (type == 1022) {
                 b3_.messageBlocks.emplace_back(num(o, "X", 0), num(o, "Y", 0), unescapeLevelText(str(o, "Message", "")));  // "\n" [C]
+                b3_.messageBlocks.back().setEffect(num(o, "MVRTextEffect", 0));
             }
         }
     }
@@ -499,6 +502,7 @@ void LevelViewer::spawnBatch3() {
                                           num(o, "ItemAfterEvent", 0), type == 6052);
                     NonPlayerCharacter::TextOptions to;  // TextRendering group (NonPlayerCharacter.h)
                     to.font = num(o, "TextFont", 1);
+                    to.effect = num(o, "MVRTextEffect", 0);
                     if (auto f = o.find("ProportionalPitch"); f != o.end() && f->is_boolean()) to.proportional = f->get<bool>();
                     if (auto f = o.find("WordWrap"); f != o.end() && f->is_boolean()) to.wordWrap = f->get<bool>();
                     b3_.npcs.back().setTextOptions(to);
@@ -1934,6 +1938,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                              sign ? DialogueView::Kind::Sign : DialogueView::Kind::Npc, name, true);
             pendingMsg_.textScale = npc.textScale();  // TextRendering (NonPlayerCharacter.h)
             pendingMsg_.wordWrap = npc.textOptions().wordWrap;
+            pendingMsg_.effect = npc.textOptions().effect;
             pendingMsg_.proportional = npc.textOptions().proportional;
         }
     }
@@ -1944,6 +1949,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             try { speechFont_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
         }
         drawLevelMessage(&mb, mb.message(), mb.tileX() * 16 + 8 - cx, mb.tileY() * 16 - cy, true);  // tail to the block
+        pendingMsg_.effect = mb.effect();
     }
 
     // Stage Gizmos (6044, 6063, 6059, 6065, 6062).

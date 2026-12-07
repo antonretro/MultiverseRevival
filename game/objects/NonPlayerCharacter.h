@@ -41,7 +41,7 @@ public:
     // 3 ThemeFont, ProportionalPitch, WordWrap. Key names and values from the devlog [doc]; how each draws is ours [I]:
     // Tiny = 0.75x the text, ThemeFont = 1.25x; ProportionalPitch off = the fixed-width font (Classic box); WordWrap off =
     // lines break only at the message's own new lines.
-    struct TextOptions { int font = 1; bool proportional = true, wordWrap = true; };
+    struct TextOptions { int font = 1; bool proportional = true, wordWrap = true; int effect = 0; /* TextEffect, ours */ };
     const TextOptions& textOptions() const { return text_; }
     void setTextOptions(const TextOptions& t) { text_ = t; text_.font = std::clamp(t.font, 1, 3); }
     float textScale() const { return text_.font == 2 ? 0.75f : text_.font == 3 ? 1.25f : 1.0f; }

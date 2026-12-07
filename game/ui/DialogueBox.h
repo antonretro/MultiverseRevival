@@ -11,6 +11,7 @@
 // the speaker's name plate with an icon, a tail to the speaker when it is on screen, a short pop-in (none with Reduce
 // motion). Options > Menu look: Classic keeps the Beta 4 pixel box (game/ui/MessageBox.h), drawn in the world pass.
 #include <string>
+#include <vector>
 
 struct SDL_Renderer;
 
@@ -31,7 +32,17 @@ struct DialogueView {
     std::string style;     // the game style (frame colours)
     float textScale = 1.0f;  // an NPC's TextFont: 1 Small, 0.75 Tiny, 1.25 ThemeFont (NonPlayerCharacter.h)
     bool wordWrap = true;    // false: lines break only at the text's own "\n"
+    int effect = 0;          // TextEffect: how the text shows (below); a message's own setting, "MVRTextEffect" in the level
 };
+
+// Text effects (b55, ours). 0 Typewriter is the default: steady letter by letter with the soft "Text" tick. Inline tags give one
+// stretch its own effect: {shake}WHAT{/}  {wave}..{/}  {pop}..{/}  {fade}..{/}  {rainbow}..{/}. Reduce motion: every effect falls
+// back to the plain typewriter (Instant stays instant).
+enum class TextEffect { Typewriter = 0, Instant, Pop, Wave, Shake, Fade, Rainbow, Count };
+const char* const* textEffectNames();  // Count labels, for the editor's dropdown
+// The text without its effect tags (what is typed, wrapped and counted); `fx`, when given, gets one value per byte of the result
+// (0 = the message's own effect, else a TextEffect >= Pop).
+std::string stripDialogueTags(const std::string& text, std::vector<unsigned char>* fx = nullptr);
 
 struct DialogueLayout {
     int pages = 1;      // pages the text needs at this window size
