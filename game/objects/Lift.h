@@ -92,6 +92,7 @@ public:
     // Speed from the type (vf110 / FUN_00592xxx), then the move (vf36). `others` is the whole list, for pulley pairs.
     void step(std::vector<Lift>& others) {
         ++age_;
+        if (grow_ < kGrowTicks) ++grow_;
         if (kind_ == Kind::SkyLift) {
             vx_ = 1.0f;
         } else if (!fallen_) {
@@ -139,7 +140,18 @@ public:
             fallSpeed_ = 0;
             fallen_ = false;
             respawnTicks_ = 0;
+            if (p_.type == 10) grow_ = 0;  // the blue platform grows back in (Anthony's design choice, b55): no collision until full size
         }
+    }
+    // Growing back in after a respawn (blue type 10): kGrowTicks = 16 ticks = 0.27 s, an ease-out with a small overshoot "pop".
+    // Collision (Mario landing, riders) only exists once it is full size.
+    static constexpr int kGrowTicks = 16;
+    bool solid() const { return grow_ >= kGrowTicks; }
+    float growScale() const {
+        if (grow_ >= kGrowTicks) return 1.0f;
+        const float t = static_cast<float>(grow_) / kGrowTicks - 1.0f;  // -1 .. 0
+        const float c1 = 1.1f, c3 = c1 + 1.0f;                           // ease-out-back
+        return std::max(0.05f, 1.0f + c3 * t * t * t + c1 * t * t);
     }
     // The partner shares the pulley: its rope is as long as ours plus the height difference (FUN_00591d90).
     void syncAnchor(const Lift& a) { anchor_ = a.anchor_ - (a.y_ - y_); }
@@ -197,7 +209,7 @@ private:
     Params p_;
     float x_, y_, startX_, startY_, stageH_, anchor_;
     float vx_ = 0, vy_ = 0, dx_ = 0, dy_ = 0;
-    int age_ = 0, partner_ = -1, startAge_ = 0, respawnTicks_ = 0;
+    int age_ = 0, partner_ = -1, startAge_ = 0, respawnTicks_ = 0, grow_ = kGrowTicks;
     bool fallen_ = false;
     bool started_ = false;  // types 10-14: triggered once (Demo +0x161)
     float fallSpeed_ = 0;   // type 10: accumulated fall speed
@@ -238,7 +250,7 @@ void claimRiders(std::vector<Lift>& lifts, const std::vector<T>& objs, std::vect
         if (!o.carriable()) continue;
         for (size_t l = 0; l < lifts.size(); ++l) {
             const Lift& k = lifts[l];
-            if (!k.exists()) continue;
+            if (!k.exists() || !k.solid()) continue;
             const bool over = o.x() + o.halfWidth() > k.left() && o.x() - o.halfWidth() < k.right();
             if (!over || o.y() < k.top() - 2.0f || o.y() > k.top() + 6.0f) continue;
             owner[i] = static_cast<int>(l);
