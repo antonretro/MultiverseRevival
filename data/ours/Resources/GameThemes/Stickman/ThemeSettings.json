@@ -1,0 +1,139 @@
+{
+	"BaseTheme": "",
+	"BoomBoomSpriteShouldFlip": false,
+	"ClassicWaterAnimationStyle": true,
+	"ColorPoisonDust": -2008835,
+	"ColorSky": -592660,
+	"ColorUnderground": -14013900,
+	"ColorWater": -3152139,
+	"Contributors": "Anthony (AntonRetro)",
+	"ControllableObjectBigHeight": 32,
+	"ControllableObjectSmallHeight": 16,
+	"DefaultTheme": "Overworld",
+	"Description": "Original pen-and-paper stick figure style. No Nintendo art: it ships with every version.",
+	"EnemySpriteVersion": 1,
+	"Expired": false,
+	"FullName": "Stickman",
+	"GradationLightInDarkStage": false,
+	"HUDTextWidth": 8,
+	"LuigiDoesFlutterJump": false,
+	"Manager": "Anthony",
+	"MarioMinimumSpeedForRun": 3.5,
+	"MarioSpriteVersion": 3,
+	"MarioUsesSameSpeedForRunAnimation": false,
+	"ObjectShadow": false,
+	"OverridenThemeSetNames": "",
+	"PhysicsMode": "",
+	"SupportedCharacters": "Mario,Luigi,Toad",
+	"SupportedPowerUps": "",
+	"Theme": "Stickman",
+	"ThemeVersion": 2,
+	"ToadJumpsSameHeightAsMario": false,
+	"UnsupportedTypes": "3049",
+	"UseClimbBackForVine": false,
+	"UseLiquidSprite": false,
+	"UsePipeSprite": false,
+	"VerifyCode": "Verified",
+	"WarningForPlayer": 0,
+	"GameThemeDefinitions": {
+		"BgColorDefinition": [
+			{
+				"Color": 16184556,
+				"Name": "Sky"
+			},
+			{
+				"Color": 2763316,
+				"Name": "Underground"
+			},
+			{
+				"Color": 13625077,
+				"Name": "Water"
+			}
+		],
+		"BgLayerDefinition": [
+			{
+				"AutoScrollH": 0.0,
+				"AutoScrollV": 0.0,
+				"FixedTo": 0,
+				"Name": "Paper",
+				"ScrollRatio": 0.33
+			}
+		],
+		"BgObjectDefinition": [],
+		"BgObjectSetDefinition": [],
+		"ThemeDefinition": [
+			{
+				"BGM": "",
+				"Background": "",
+				"BgColor": "Sky",
+				"DisplayName": "",
+				"EffectSprite": "",
+				"EnemySprite": "",
+				"Environment": 0,
+				"HelmetSprite": "",
+				"HudSprite": "",
+				"ItemSprite": "",
+				"Layers": "Paper",
+				"MapObjectSprite": "",
+				"NPCSprite": "",
+				"Name": "Overworld",
+				"TileSprite": "",
+				"VehicleSprite": ""
+			},
+			{
+				"BGM": "",
+				"Background": "",
+				"BgColor": "Underground",
+				"DisplayName": "",
+				"EffectSprite": "",
+				"EnemySprite": "",
+				"Environment": 0,
+				"HelmetSprite": "",
+				"HudSprite": "",
+				"ItemSprite": "",
+				"Layers": "",
+				"MapObjectSprite": "",
+				"NPCSprite": "",
+				"Name": "Underground",
+				"TileSprite": "",
+				"VehicleSprite": ""
+			},
+			{
+				"BGM": "",
+				"Background": "",
+				"BgColor": "Underground",
+				"DisplayName": "",
+				"EffectSprite": "",
+				"EnemySprite": "",
+				"Environment": 0,
+				"HelmetSprite": "",
+				"HudSprite": "",
+				"ItemSprite": "",
+				"Layers": "",
+				"MapObjectSprite": "",
+				"NPCSprite": "",
+				"Name": "Castle",
+				"TileSprite": "",
+				"VehicleSprite": ""
+			},
+			{
+				"BGM": "",
+				"Background": "",
+				"BgColor": "Water",
+				"DisplayName": "",
+				"EffectSprite": "",
+				"EnemySprite": "",
+				"Environment": 1,
+				"HelmetSprite": "",
+				"HudSprite": "",
+				"ItemSprite": "",
+				"Layers": "Paper",
+				"MapObjectSprite": "",
+				"NPCSprite": "",
+				"Name": "Underwater",
+				"TileSprite": "",
+				"VehicleSprite": ""
+			}
+		]
+	}
+}
