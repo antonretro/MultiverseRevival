@@ -1,3 +1,4 @@
+#include <cctype>
 #include "game/screens/PadScript.h"
 #include <fstream>
 #include <sstream>
@@ -144,6 +145,20 @@ bool PadScript::step(ScreenId current, const char* overlay) {
             e.type = type;
             e.tfinger.x = x / 320.0f;
             e.tfinger.y = y / 240.0f;
+            SDL_PushEvent(&e);
+        }
+        say(std::string("[") + here + "] " + line);
+        wait_ = 8;
+    } else if (cmd == "key") {  // key <letter or Escape|Return>: a keyboard press (down + up), for editor shortcuts (ours, b55)
+        std::string k;
+        in >> k;
+        const SDL_Keycode sym = k == "Escape" ? SDLK_ESCAPE : k == "Return" ? SDLK_RETURN : k.empty() ? SDLK_UNKNOWN : static_cast<SDL_Keycode>(std::tolower(static_cast<unsigned char>(k[0])));
+        for (const Uint32 type : {static_cast<Uint32>(SDL_KEYDOWN), static_cast<Uint32>(SDL_KEYUP)}) {
+            SDL_Event e{};
+            e.type = type;
+            e.key.keysym.sym = sym;
+            e.key.keysym.scancode = SDL_GetScancodeFromKey(sym);
+            e.key.state = type == SDL_KEYDOWN ? SDL_PRESSED : SDL_RELEASED;
             SDL_PushEvent(&e);
         }
         say(std::string("[") + here + "] " + line);
