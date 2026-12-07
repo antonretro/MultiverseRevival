@@ -970,6 +970,48 @@ void ring(SDL_Renderer* r, float cx, float cy, float rad, float thick, Argb c) {
 }
 
 float spinner(SDL_Renderer* r, float cx, float cy, float size, Argb c, std::string_view label, bool pixel) {
+    if (st().geomOk) {
+        // Modern spinner (Anthony: "like the YouTube one", round, not square dots): a faint white track and a smooth white arc
+        // that spins while it grows and shrinks. Wall clock, so it keeps turning while another thread works.
+        const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        constexpr double kPi = 3.14159265358979;
+        const Argb white = 0xFFFFFFFFu;
+        const float thick = std::max(2.0f, size / 9.0f);
+        const float R = size * 0.5f - thick * 0.5f - 0.5f;
+        arc(r, cx, cy, R, 0.0f, 6.2831853f, thick, withAlpha(white, 0.16f));  // the track (one smooth mesh, no seams)
+        double a0, a1;
+        if (anim::reduceMotion()) {  // no spin: a steady three-quarter arc that breathes
+            a0 = -kPi / 2;
+            a1 = a0 + kPi * 1.5;
+        } else {
+            constexpr double kCycle = 1.33, kMin = 0.12 * kPi, kMax = 1.45 * kPi;
+            const double cyc = t / kCycle, p = cyc - std::floor(cyc);
+            auto ease = [](double x) { return x * x * (3.0 - 2.0 * x); };
+            const double grow = kMax - kMin, carry = std::floor(cyc) * grow;  // each cycle leaves the arc further round
+            const double base = t * 2.0 * kPi / 1.6 - kPi / 2 + carry;
+            const double tail = p < 0.5 ? 0.0 : grow * ease((p - 0.5) * 2.0);
+            const double head = p < 0.5 ? kMin + grow * ease(p * 2.0) : kMax;
+            const double b = std::fmod(base, 2.0 * kPi);  // keep the angles small before they become floats (t is large)
+            a0 = b + tail;
+            a1 = b + head;
+        }
+        const float breathe = anim::reduceMotion() ? 0.7f + 0.3f * static_cast<float>(0.5 + 0.5 * std::sin(t * 2.0 * kPi / 1.4)) : 1.0f;
+        arc(r, cx, cy, R, static_cast<float>(a0), static_cast<float>(a1), thick, withAlpha(white, breathe));
+        // Round caps on both ends.
+        circle(r, cx + std::cos(static_cast<float>(a0)) * R, cy + std::sin(static_cast<float>(a0)) * R, thick * 0.5f, withAlpha(white, breathe));
+        circle(r, cx + std::cos(static_cast<float>(a1)) * R, cy + std::sin(static_cast<float>(a1)) * R, thick * 0.5f, withAlpha(white, breathe));
+        float used = size;
+        if (!label.empty()) {
+            const float ts = std::clamp(size * 0.55f, 7.0f, 14.0f);
+            const float lx = cx + size * 0.5f + std::max(3.0f, size * 0.3f);
+            textMid(r, label, lx, cy - size * 0.5f, size, ts, white, Align::Left, Weight::Bold);
+            used = (lx - (cx - size * 0.5f)) + textW(label, ts, Weight::Bold);
+        }
+        (void)c;
+        (void)pixel;
+        return used;
+    }
+    // No geometry support (old 3DS / software path): the dot ring below.
     constexpr int kDots = 12;
     constexpr double kTurnSec = 0.9;
     const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
