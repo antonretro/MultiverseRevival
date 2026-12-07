@@ -4,8 +4,8 @@ from stick_draw import *
 # ---- tiles (16x16 grid sheet, cell index = row * 16 + column, the original's layout) --------------------------------------
 PALETTES = {
     "Overworld": dict(ground=TAN, ink=INK, brick=BRICK),
-    "Underground": dict(ground=(120, 124, 140, 255), ink=(235, 235, 245, 255), brick=(150, 140, 170, 255)),
-    "Castle": dict(ground=(176, 170, 164, 255), ink=INK, brick=(196, 150, 140, 255)),
+    "Underground": dict(ground=(112, 122, 146, 255), ink=INK, brick=(150, 140, 170, 255)),
+    "Castle": dict(ground=(150, 140, 136, 255), ink=INK, brick=(196, 150, 140, 255)),
     "Underwater": dict(ground=(190, 214, 232, 255), ink=INK, brick=(150, 200, 220, 255)),
 }
 
@@ -340,7 +340,7 @@ def bg_hills(w=256, h=112, ink=INK, fill=(236, 240, 226, 255)):
     im = new(w, h)
     def top(x):
         a = 20 * math.sin(2 * math.pi * x / w + 0.6) + 10 * math.sin(2 * math.pi * 2 * x / w + 2.0) + 5 * math.sin(2 * math.pi * 3 * x / w)
-        return int(h - 36 + a * 0.6)
+        return int(h - 52 + a * 0.9)
     for x in range(w):
         y0 = top(x)
         for y in range(y0, h): put(im, x, y, fill)
@@ -363,7 +363,7 @@ def bg_clouds(w=256, h=240, ink=INK):
         for dx, dy, r in ((-10, 2, 6), (-2, -3, 8), (8, 0, 7), (15, 3, 5)):     # erase inner outlines: fill the union
             ellipse(im, int(cx + dx * s - r * s) + 1, int(cy + dy * s - r * s) + 1, int(cx + dx * s + r * s) - 1, int(cy + dy * s + r * s) - 1, None, (252, 252, 250, 255))
         line(im, (int(cx - 14 * s), int(cy + 7 * s)), (int(cx + 18 * s), int(cy + 7 * s)), ink)
-    cloud(40, 40, 1.0); cloud(150, 78, 1.3); cloud(225, 26, 0.8); cloud(100, 22, 0.7)
+    cloud(50, 44, 1.0); cloud(150, 80, 1.3); cloud(215, 30, 0.8); cloud(112, 20, 0.7)
     return im
 
 

@@ -1,0 +1,170 @@
+{
+	"Frames": [
+		{
+			"Offset": "8 32",
+			"Rect": "0 0 16 32"
+		},
+		{
+			"Offset": "8 32",
+			"Rect": "16 0 32 32"
+		},
+		{
+			"Offset": "8 32",
+			"Rect": "32 0 48 32"
+		},
+		{
+			"Offset": "8 32",
+			"Rect": "48 0 64 32"
+		},
+		{
+			"Offset": "8 32",
+			"Rect": "64 0 80 32"
+		},
+		{
+			"Offset": "8 32",
+			"Rect": "80 0 96 32"
+		},
+		{
+			"Offset": "8 32",
+			"Rect": "96 0 112 32"
+		},
+		{
+			"Offset": "8 32",
+			"Rect": "112 0 128 32"
+		},
+		{
+			"Offset": "8 32",
+			"Rect": "128 0 144 32"
+		},
+		{
+			"Offset": "8 32",
+			"Rect": "144 0 160 32"
+		}
+	],
+	"NamedAnimations": [
+		{
+			"Frames": "0",
+			"Name": "Idle"
+		},
+		{
+			"Frames": "1,2,3,2",
+			"Name": "Walk"
+		},
+		{
+			"Frames": "1,2,3,2",
+			"Name": "Run"
+		},
+		{
+			"Frames": "1,2,3,2",
+			"Name": "RunMax"
+		},
+		{
+			"Frames": "4",
+			"Name": "Jump"
+		},
+		{
+			"Frames": "4",
+			"Name": "JumpDown"
+		},
+		{
+			"Frames": "5",
+			"Name": "Crouch"
+		},
+		{
+			"Frames": "6",
+			"Name": "Die"
+		},
+		{
+			"Frames": "6",
+			"Name": "DieFreeze"
+		},
+		{
+			"Frames": "7",
+			"Name": "Skid"
+		},
+		{
+			"Frames": "8,9",
+			"Name": "Climb"
+		},
+		{
+			"Frames": "8",
+			"Name": "ClimbIdle"
+		},
+		{
+			"Frames": "8,9",
+			"Name": "ClimbBack"
+		},
+		{
+			"Frames": "8",
+			"Name": "ClimbBackIdle"
+		},
+		{
+			"Frames": "4,1",
+			"Name": "Swim"
+		},
+		{
+			"Frames": "4",
+			"Name": "SwimIdle"
+		},
+		{
+			"Frames": "0",
+			"Name": "Head"
+		},
+		{
+			"Frames": "4",
+			"Name": "WallSlide"
+		},
+		{
+			"Frames": "0",
+			"Name": "Kick"
+		},
+		{
+			"Frames": "0",
+			"Name": "LookUp"
+		},
+		{
+			"Frames": "4",
+			"Name": "SpinJump"
+		},
+		{
+			"Frames": "4",
+			"Name": "AirSpin"
+		},
+		{
+			"Frames": "5",
+			"Name": "GroundPound"
+		},
+		{
+			"Frames": "0",
+			"Name": "Ride"
+		},
+		{
+			"Frames": "0",
+			"Name": "RideCommand"
+		},
+		{
+			"Frames": "0",
+			"Name": "CarryIdle"
+		},
+		{
+			"Frames": "1,2,3,2",
+			"Name": "CarryRun"
+		},
+		{
+			"Frames": "4",
+			"Name": "CarryJump"
+		},
+		{
+			"Frames": "5",
+			"Name": "CarryCrouch"
+		},
+		{
+			"Frames": "4",
+			"Name": "CarrySwim"
+		},
+		{
+			"Frames": "0",
+			"Name": "CarryLookUp"
+		}
+	]
+}

@@ -1,0 +1,145 @@
+{
+ "Creator": "Multiverse Revival",
+ "CustomEnemyTemplate": null,
+ "Design": {
+  "Camera": {
+   "X": 0.0,
+   "Y": 0.0
+  },
+  "PlayBot": {
+   "X": 40.0,
+   "Y": 208.0
+  }
+ },
+ "Enemy": [
+  {
+   "Type": 3001,
+   "X": 384,
+   "Y": 208
+  },
+  {
+   "Type": 3001,
+   "X": 544,
+   "Y": 208
+  },
+  {
+   "Type": 3002,
+   "X": 672,
+   "Y": 208
+  },
+  {
+   "Type": 3001,
+   "X": 800,
+   "Y": 208
+  }
+ ],
+ "EventObject": [
+  {
+   "Type": 6001,
+   "X": 944,
+   "Y": 192
+  },
+  {
+   "IsBigCastle": false,
+   "Type": 6002,
+   "X": 992,
+   "Y": 208
+  }
+ ],
+ "GameTheme": "Stickman",
+ "Helmet": null,
+ "Item": [
+  {
+   "Index": 588,
+   "Type": 2002
+  },
+  {
+   "Index": 591,
+   "Type": 2001
+  },
+  {
+   "Index": 602,
+   "Type": 2001
+  },
+  {
+   "Index": 604,
+   "Type": 2002
+  },
+  {
+   "Index": 398,
+   "Type": 2001
+  },
+  {
+   "Index": 399,
+   "Type": 2001
+  },
+  {
+   "Index": 400,
+   "Type": 2001
+  },
+  {
+   "Index": 670,
+   "Type": 2001
+  },
+  {
+   "Index": 671,
+   "Type": 2001
+  },
+  {
+   "Index": 672,
+   "Type": 2001
+  },
+  {
+   "Index": 548,
+   "Type": 2001
+  },
+  {
+   "Index": 549,
+   "Type": 2001
+  },
+  {
+   "Index": 550,
+   "Type": 2001
+  },
+  {
+   "Index": 551,
+   "Type": 2001
+  },
+  {
+   "Index": 552,
+   "Type": 2001
+  }
+ ],
+ "MapObject": [
+  {
+   "Type": 1003,
+   "X": 2,
+   "Y": 12
+  },
+  {
+   "Direction": 0,
+   "Length": 0,
+   "Type": 1001,
+   "X": 20,
+   "Y": 11
+  },
+  {
+   "Direction": 0,
+   "Length": 0,
+   "Type": 1001,
+   "X": 46,
+   "Y": 10
+  }
+ ],
+ "MaxPage": 4,
+ "MaxVerticalPage": 1,
+ "NextStageName": "",
+ "SubStage": null,
+ "Texture": null,
+ "Theme": "Overworld",
+ "TileData": "eNpjYBgFo2AUjILBBZiAmBFIMmKVYwTLkw7YBtRPbAPqArYBDQE2HDFQSTVIbfNGhv0A+r1WtQ==",
+ "Time": 300,
+ "Title": "Stickman Meadow",
+ "Vehicle": null,
+ "Version": "Neoarc's Mario Map v2.4"
+}

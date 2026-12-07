@@ -46,7 +46,6 @@ def meadow(tile, block, coin, objs):
         for y in (13, 14, 15):
             if not (37 <= x <= 39):                   # a pit to jump
                 tile(x, y, GROUND)
-    for x in (4, 5, 6): tile(x, 12, GROUND)           # a low step
     objs["MapObject"].append({"Type": 1003, "X": 2, "Y": 12})
     block(12, 9, QBLOCK, 2002)                        # ? blocks: mushroom, coins
     for x in (14, 16): block(x, 9, BRICK)
@@ -64,11 +63,34 @@ def meadow(tile, block, coin, objs):
     objs["EventObject"] += [{"Type": 6001, "X": 59 * 16, "Y": 192}, {"IsBigCastle": False, "Type": 6002, "X": 62 * 16, "Y": 208}]
 
 
+def cave(tile, block, coin, objs):
+    for x in range(W):
+        for y in (13, 14, 15):
+            if not (30 <= x <= 33):
+                tile(x, y, GROUND)
+        for y in (0,):                                    # a brick ceiling
+            tile(x, y, BRICK)
+    objs["MapObject"].append({"Type": 1003, "X": 2, "Y": 12})
+    for i in range(5): block(10 + i, 9, BRICK)
+    block(12, 9, QBLOCK, 2002)
+    for x in range(10, 15): coin(x, 6)
+    block(20, 10, QBLOCK, 2001); block(22, 10, BRICK); block(23, 10, QBLOCK, 2001)
+    for i in range(3): block(26 + i, 12 - i, HARD)
+    for x in (30, 31, 32, 33): coin(x, 9)
+    for x in range(37, 41): block(x, 10, BRICK)
+    objs["MapObject"].append({"Direction": 0, "Length": 0, "Type": 1001, "X": 44, "Y": 11})
+    objs["Enemy"] += [{"Type": 3001, "X": 17 * 16, "Y": 208}, {"Type": 3001, "X": 24 * 16, "Y": 208},
+                      {"Type": 3018, "X": 38 * 16, "Y": 208}, {"Type": 3001, "X": 48 * 16, "Y": 208}]
+    objs["EventObject"] += [{"Type": 6001, "X": 59 * 16, "Y": 192}, {"IsBigCastle": False, "Type": 6002, "X": 62 * 16, "Y": 208}]
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     j = level("Stickman Meadow", "Overworld", meadow)
     (OUT / "StickmanMeadow.map").write_text(json.dumps(j, indent=1, sort_keys=True), encoding="utf-8", newline="\n")
-    print("wrote", OUT / "StickmanMeadow.map")
+    j = level("Stickman Cave", "Underground", cave)
+    (OUT / "StickmanCave.map").write_text(json.dumps(j, indent=1, sort_keys=True), encoding="utf-8", newline=chr(10))
+    print("wrote", OUT / "StickmanMeadow.map", OUT / "StickmanCave.map")
 
 
 if __name__ == "__main__":

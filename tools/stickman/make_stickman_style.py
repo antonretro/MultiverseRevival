@@ -14,6 +14,7 @@ import make_stickman_player as pl            # noqa: E402
 from stick_draw import *                      # noqa: E402,F401,F403
 import stick_art as art                       # noqa: E402
 import stick_font as sf                       # noqa: E402
+import stick_ui as su                         # noqa: E402
 
 ROOT = HERE.parent.parent
 OUT = ROOT / "data" / "ours" / "Resources" / "GameThemes" / "Stickman" / "Sprite"
@@ -69,6 +70,8 @@ def shared():
     sh, rects = sheet_from_cells(ordered, 8, 96, 32)
     save(sh, "Hud.png")
     sprite_json("Hud.sprite", rects, [anchors[i] for i in range(n)])
+    sh, rects, offs = su.ui_element()
+    save(sh, "UIElement.png"); sprite_json("UIElement.sprite", rects, offs)
     OUT = keep
 
 
@@ -80,7 +83,7 @@ def theme_settings():
     argb = lambda rgb: rgb - 0x1000000          # ColorSky etc. are signed 0xFFRRGGBB ints, like the original's
     ts = {
         "BaseTheme": "", "BoomBoomSpriteShouldFlip": False, "ClassicWaterAnimationStyle": True, "ColorPoisonDust": -2008835,
-        "ColorSky": argb(0xF6F4EC), "ColorUnderground": argb(0x2A2A34), "ColorWater": argb(0xCFE6F5),
+        "ColorSky": argb(0xF6F4EC), "ColorUnderground": argb(0x8C98B0), "ColorWater": argb(0xCFE6F5),
         "Contributors": "Anthony (AntonRetro)", "ControllableObjectBigHeight": 32, "ControllableObjectSmallHeight": 16,
         "DefaultTheme": "Overworld",
         "Description": "Original pen-and-paper stick figure style. No Nintendo art: it ships with every version.",
@@ -92,7 +95,7 @@ def theme_settings():
         "UseClimbBackForVine": False, "UseLiquidSprite": False, "UsePipeSprite": False, "VerifyCode": "Verified",
         "WarningForPlayer": 0,
         "GameThemeDefinitions": {
-            "BgColorDefinition": [{"Color": 0xF6F4EC, "Name": "Sky"}, {"Color": 0x2A2A34, "Name": "Underground"},
+            "BgColorDefinition": [{"Color": 0xF6F4EC, "Name": "Sky"}, {"Color": 0x8C98B0, "Name": "Underground"},
                                   {"Color": 0xCFE6F5, "Name": "Water"}],
             "BgLayerDefinition": [
                 {"AutoScrollH": -0.06, "AutoScrollV": 0.0, "FixedTo": 0, "Name": "Clouds", "ScrollRatio": 0.12},
@@ -103,7 +106,13 @@ def theme_settings():
         },
     }
     d = OUT.parent
-    (d / "ThemeSettings.json").write_text(json.dumps(ts, indent=chr(9)), encoding="utf-8", newline=chr(10))
+    # The original's own file format: "Neoarc's Json Encrypted v0.3" (XOR key + MD5, see recovery/tools/sfmb_json.py), so the
+    # style loads in the original game as well. Our engine reads this and plain JSON alike.
+    import hashlib
+    plain = json.dumps(ts, indent=chr(9)).encode("utf-8")
+    key = bytes([19, 82, 3, 15, 18, 44, 66, 77])
+    body = bytes(b ^ key[i % 8] for i, b in enumerate(plain))
+    (d / "ThemeSettings.json").write_bytes(b"Neoarc's Json Encrypted v0.3|" + body + hashlib.md5(plain).hexdigest().encode())
 
 
 def main():
@@ -112,8 +121,36 @@ def main():
     art.build(save, sprite_json)
     for name, im in art.backgrounds().items():
         save(im, name)
+    icon = new(32, 32, PAPER)                       # ThemeIcon.png: the style's 32x32 badge, like the original styles'
+    rect(icon, 0, 0, 31, 31, INK, None)
+    icon.alpha_composite(pl.draw(True, "walk1"), (8, 0))
+    for x in range(1, 31): put(icon, x, 28, INK)
+    save(icon, "ThemeIcon.png")
     shared()
 
 
+def characters_preview(path):
+    """README picture: the three stick figures, small row above big row, 6x on paper."""
+    rows = []
+    for who, band in BANDS.items():
+        for big in (False, True):
+            rows.append(sheet_from_cells([pl.draw(big, n, band) for n in pl.NAMES], 10, 16, 32 if big else 16)[0])
+    from PIL import Image
+    gap = 4
+    h = sum(r.height + gap for r in rows)
+    sh = Image.new("RGBA", (rows[0].width, h), (0, 0, 0, 0))
+    y = 0
+    for r in rows:
+        sh.alpha_composite(r, (0, y)); y += r.height + gap
+    s6 = sh.resize((sh.width * 6, sh.height * 6), Image.NEAREST)
+    out = Image.new("RGBA", (s6.width + 40, s6.height + 40), PAPER)
+    out.alpha_composite(s6, (20, 20))
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    out.convert("RGB").save(path, optimize=True)
+
+
 if __name__ == "__main__":
-    main()
+    if "--preview" in sys.argv:
+        characters_preview(ROOT / "docs" / "screenshots_stickman" / "5_characters.png")
+    else:
+        main()
