@@ -206,6 +206,29 @@ void AppContext::render(double alpha) {
     if (!display.menuOnBottom())  // 3DS (Beta 5): most menus are on the touch screen, the game stays up here
 #endif
     current().drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
+    {   // Close animation (b55, ours): the menu that was just left fades out over 0.15 s on top of what comes next. Visual only: it
+        // is the old screen's own drawing at a falling opacity, never ticked, so input goes to the new screen at once.
+        static ScreenId lastShown = screen, ghost = screen;
+        static float ghostT0 = -1;
+        if (screen != lastShown) {
+            const bool menu = lastShown == ScreenId::Options || lastShown == ScreenId::Controls || lastShown == ScreenId::Credits ||
+                              lastShown == ScreenId::Server || lastShown == ScreenId::Music || lastShown == ScreenId::Mail ||
+                              lastShown == ScreenId::Social || lastShown == ScreenId::Help || lastShown == ScreenId::Gallery ||
+                              lastShown == ScreenId::Shop || lastShown == ScreenId::Profile || lastShown == ScreenId::Changelog ||
+                              lastShown == ScreenId::Update || lastShown == ScreenId::Adventure;
+            if (menu && mvr::anim::menuAnimations() && !mvr::anim::reduceMotion() && !fx.active()) { ghost = lastShown; ghostT0 = mvr::anim::now(); }
+            lastShown = screen;
+        }
+        if (ghostT0 >= 0) {
+            const float p = (mvr::anim::now() - ghostT0) / mvr::anim::kMenuOpen;
+            if (p >= 1 || screen == ghost) {
+                ghostT0 = -1;
+            } else {
+                mvr::kit::Opacity op(1.0f - mvr::anim::kOut.at(p));
+                screens.get(ghost)->drawUi(r, uw, uh);
+            }
+        }
+    }
     fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
     if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen
     if (kitDemo.active()) kitDemo.draw(r, skin);

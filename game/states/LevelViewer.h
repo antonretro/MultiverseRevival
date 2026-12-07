@@ -881,6 +881,7 @@ private:
         bool on = false; const void* owner = nullptr; std::string text; int sx = -1, sy = -1; bool prompt = false;
         DialogueView::Kind kind = DialogueView::Kind::Message; std::string speaker; bool blocking = true;
         float textScale = 1.0f; bool wordWrap = true, proportional = true;  // an NPC's TextRendering options
+        int effect = 0;  // TextEffect (the message's own "MVRTextEffect")
     };
     DialogueView dlg_;                 // the box this frame (dialogue())
     int dlgPage_ = 0;                  // the page shown

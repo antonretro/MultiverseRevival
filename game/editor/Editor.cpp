@@ -1537,6 +1537,9 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"ExitIndex", "", Field::Int, {}, {}, 1, 0, 99});
     } else if (type == 1022 || type == 6032 || type == 6052 || type == 6043) {
         add({"Message", "", Field::Text});
+        // Text effect (b55, ours): how the message shows in play. Typewriter is the default; one word can have its own with
+        // tags: {shake}WHAT{/}  {wave}..{/}  {pop}..{/}  {fade}..{/}  {rainbow}..{/}.
+        if (type != 6043) add({"MVRTextEffect", "Text effect", Field::Enum, {"Typewriter", "Instant", "Pop", "Wave", "Shake", "Fade-in", "Rainbow"}});
     } else if (type >= 3000 && type < 4000) {
         add({"MVRFrozen", "Start frozen (Revival)", Field::Bool});
         add({"MVRFreezeTicks", "Freeze ticks (Revival)", Field::Int, {}, {}, 60, 60, 3600});

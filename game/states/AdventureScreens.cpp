@@ -15,7 +15,7 @@ namespace mvr {
 namespace {
 using kit::FRect;
 using kit::Icon;
-constexpr float kSmall = 14.0f / 3, kBody = 17.0f / 3, kName = 7.5f;  // body 16 px at 720p (design pass: readable)
+constexpr float kSmall = 14.0f / 3, kBody = 17.0f / 3, kName = 7.5f;  // body ~17 px at 720p, small ~14 (b55: secondary text a little bigger)
 
 // Clips drawing to a box (kit units: SDL scales the clip by the render scale) for as long as it lives.
 struct ClipTo {
@@ -433,7 +433,7 @@ void AdventureSlotScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             }
 
             const float actW = 58;
-            const float tx = avx + rad + 10, textR = cr.r() - 8 - (focused ? actW + 8 : 0);
+            const float tx = avx + rad + 10, textR = cr.r() - 8 - (focused ? actW + 14 : 0);  // 14: the New game button is 4 wider and needs a gap
             // The actions of the selected file.
             const float aX = cr.r() - 8 - actW;
             if (focused) {
@@ -462,7 +462,11 @@ void AdventureSlotScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             float ty = cr.cy() - contentH / 2;
             if (!sl.used) {
                 kit::text(r, "Empty file", tx, ty, kName, focused ? L.text : L.textSoft, kit::Align::Left, kit::Weight::Heavy);
-                kit::text(r, kit::fit("Start a new adventure at World 1-1", kBody, textR - tx), tx, ty + kit::lineH(kName) + 2, kBody, L.textDim);
+                // The whole sentence when it fits, else a shorter one (never cut off mid-word at 400x240).
+                std::string hint = "Start a new adventure at World 1-1";
+                for (const char* alt : {"New adventure: World 1-1", "Start at World 1-1", "World 1-1"})
+                    if (kit::textW(hint, kBody) > textR - tx) hint = alt;
+                kit::text(r, kit::fit(hint, kBody, textR - tx), tx, ty + kit::lineH(kName) + 2, kBody, L.textDim);
                 continue;
             }
             // Name (+ All clear badge), where the file stands, lives / coins / score, the world bar with time and date.

@@ -10,6 +10,8 @@
 // Modern layout (D7 C4b): the same picker drawn with the kit (rounded cards, Current badge, focus ring), a search field
 // (Ctrl+F) that filters the cards, a Grid / List switch (kept in editor_ui.json), and saved pictures decoded on worker
 // threads (only the texture upload stays on the UI thread).
+#include <cstdarg>
+#include <cstdio>
 #include <SDL.h>
 #include "engine/platform/Vfs.h"
 #include "engine/platform/GamePad.h"
@@ -237,8 +239,30 @@ std::string Editor::commandText(const std::string& id) const {
 
 // ---------------------------------------------------------------- menu
 
+// Simple timer log (b55): "theme menu: open call N ms", "first picture N ms after opening", "M pictures ready N ms after opening
+// (closed)". Number of opens in this run tells first open (cold) from a reopen (warm).
+namespace {
+uint32_t gThemeOpenT0 = 0, gThemeOpens = 0;
+bool gThemeFirstLogged = false;
+void themeLog(const char* fmt, ...) {  // SDL_Log and theme_timing.log next to the exe (the user dir)
+    char buf[256];
+    va_list ap;
+    va_start(ap, fmt);
+    SDL_vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    SDL_Log("%s", buf);
+    if (std::FILE* f = std::fopen((vfs::userDir() + "theme_timing.log").c_str(), "a")) { std::fprintf(f, "%s\n", buf); std::fclose(f); }
+}
+}  // namespace
+
 void Editor::openThemeMenu() {
     if (mode_ == Mode::Playtest) return;
+    gThemeOpenT0 = SDL_GetTicks();
+    gThemeFirstLogged = false;
+    ++gThemeOpens;
+    struct OpenLog {
+        ~OpenLog() { themeLog("theme menu: open #%u call took %u ms", gThemeOpens, SDL_GetTicks() - gThemeOpenT0); }
+    } openLog;
     // Experimental styles (Wonder, SM64 ...) have their own tab, never the main list (Anthony, 2026-12-01).
     themeMain_.clear();
     themeExpList_.clear();
@@ -280,6 +304,7 @@ void Editor::setThemeTab(bool experimental) {
 }
 
 void Editor::closeThemeMenu() {
+    themeLog("theme menu: open #%u closed after %u ms, %zu pictures held", gThemeOpens, SDL_GetTicks() - gThemeOpenT0, previews_.size());
     setThemeSearch(false);
     themeQuery_.clear();
     drainPreviewLoads();
@@ -329,7 +354,14 @@ std::string Editor::styleHash(const std::string& style) const {
 
 SDL_Texture* Editor::previewFor(const std::string& style, const std::string& theme) {
     const std::string k = key(style, theme);
-    if (auto it = previews_.find(k); it != previews_.end()) { previewUsed_[k] = ticks_; return it->second; }
+    if (auto it = previews_.find(k); it != previews_.end()) {
+        previewUsed_[k] = ticks_;
+        if (!gThemeFirstLogged && it->second) {
+            gThemeFirstLogged = true;
+            themeLog("theme menu: open #%u first picture drawn %u ms after opening", gThemeOpens, SDL_GetTicks() - gThemeOpenT0);
+        }
+        return it->second;
+    }
     if (previewFailed_.count(k)) return nullptr;
     if (!previewQueued_.count(k)) {
         previewQueued_.insert(k);

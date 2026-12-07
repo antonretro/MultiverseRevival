@@ -19,6 +19,8 @@ public:
     int tileX() const { return tx_; }
     int tileY() const { return ty_; }
     const std::string& message() const { return message_; }
+    int effect() const { return effect_; }  // TextEffect ("MVRTextEffect", ours)
+    void setEffect(int e) { effect_ = e; }
     bool activePopup() const { return popup_; }
 
     // The block hops first (8 ticks, the generic block bump) and the message opens when the hop is over, so the bounce is
@@ -40,6 +42,7 @@ private:
     int tx_ = 0;
     int ty_ = 0;
     std::string message_;
+    int effect_ = 0;
     bool popup_ = false;
     int delay_ = 0;
 };

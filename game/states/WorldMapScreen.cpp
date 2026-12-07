@@ -22,7 +22,7 @@ using worldmap::kCell;
 using worldmap::NodeType;
 constexpr int kW = Hud::kScreenW;
 constexpr int kTop = 32;  // the map starts under the HUD bar
-constexpr unsigned kHint = 0xFFC0C0C0, kGold = 0xFFFFD800;
+constexpr unsigned kHint = UiColor::TextSecondary, kGold = 0xFFFFD800;
 // Colours: the SMBD overworld palette's daytime row (ExGFX pack "SMBD Overworld.pal", row 4):
 // 008800 dark green, 58D800 grass, F8F8F8 white, B84018 brown, F8E878 sand, 6848F8 sea, 78A0F8 light blue, F8C040 orange.
 constexpr SDL_Color kGrass{0x58, 0xD8, 0x00, 255}, kSand{0xF8, 0xE8, 0x78, 255}, kEdge{0xB8, 0x40, 0x18, 255},

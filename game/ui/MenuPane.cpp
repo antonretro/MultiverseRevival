@@ -42,7 +42,7 @@ Frame Chrome::shell(SDL_Renderer* r, float w, float h, float headH, float footH,
         // Colored top strip matching LevelsHub's header (Anthony: give every menu the colored top strip).
         const kit::Argb acc = L.accent;
         const FRect hr = f.head;
-        kit::stripedHeader(r, hr, acc);  // solid area colour + slow darker diagonal stripes (b55)
+        kit::stripedHeader(r, hr, acc, kit::rWindow);  // solid area colour + slow darker diagonal stripes (b55)
         kit::fill(r, {hr.x, hr.b() - 2.0f, hr.w, 2.0f}, kit::mix(acc, kit::argb(0x000000), 0.55f));
     }
     if (footH > 0) kit::fill(r, {f.win.x, f.body.b(), W, f.px}, L.border);
