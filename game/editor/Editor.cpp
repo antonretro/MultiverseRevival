@@ -3238,6 +3238,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
 
 Editor::Action Editor::tick() {
     ++ticks_;
+    screenLayout().playView = mode_ == Mode::Playtest;  // the play-test shows the game's own view (Options > View / Zoom)
     if (mode_ == Mode::Edit && bgPreviews_) tickBackgroundPreviews();
     if (ticks_ >= 20 && ticks_ % 30 == 20 && mode_ == Mode::Edit && modern())  // screenshot checks (dev): MVR_EDITOR_DEMO
         if (const char* demo = std::getenv("MVR_EDITOR_DEMO"))

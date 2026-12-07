@@ -353,6 +353,38 @@ int main(int, char**) {
             CHECK(back.viewMode == 0 && chosen.toJson().find("\"ConfigVersion\"") != std::string::npos,
                   "Original chosen after the move is kept (ConfigVersion saved)");
         }
+        o.update(press(&UiInput::down));  // Zoom (in-level view, "ZoomPercent")
+        CHECK(o.kind(OptionsScreen::kViewZoom) == OptionsScreen::Kind::Slider && o.config.zoomPercent == 100 &&
+                  o.valueText(OptionsScreen::kViewZoom) == "Original" && !o.changed(OptionsScreen::kViewZoom),
+              "Zoom: a slider, 100 reads Original and is the default");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.zoomPercent == 105 &&
+                  o.valueText(OptionsScreen::kViewZoom) == "105%" && o.changed(OptionsScreen::kViewZoom),
+              "Zoom: Right adds 5%, shows a percentage, and the reset arrow lights");
+        for (int i = 0; i < 40; ++i) o.update(press(&UiInput::right));
+        CHECK(o.config.zoomPercent == 200, "Zoom: stops at 200%");
+        for (int i = 0; i < 40; ++i) o.update(press(&UiInput::left));
+        CHECK(o.config.zoomPercent == 50, "Zoom: stops at 50%");
+        o.config.zoomPercent = 130;
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.zoomPercent == 130, "Zoom: saved as a plain ZoomPercent and read back unchanged");
+            GameConfig bad;
+            bad.fromJson(R"({"ZoomPercent": 9999})");
+            CHECK(bad.zoomPercent == 200, "Zoom: an out-of-range value is clamped to the range");
+        }
+        o.resetItem(OptionsScreen::kViewZoom);
+        CHECK(o.config.zoomPercent == 100 && o.valueText(OptionsScreen::kViewZoom) == "Original", "Zoom: the reset goes back to Original");
+        {
+            GameConfig fresh;
+            CHECK(fresh.cameraMode == 0, "Camera defaults to the original's follow");
+            GameConfig old;
+            old.fromJson(R"({"ConfigVersion": 2, "CameraMode": 1})");
+            CHECK(old.cameraMode == 0, "A config from before version 3 moves to the Original camera once");
+            GameConfig kept;
+            kept.fromJson(R"({"ConfigVersion": 3, "CameraMode": 1})");
+            CHECK(kept.cameraMode == 1, "Revival chosen after the move is kept");
+        }
         o.update(press(&UiInput::down));  // Pixel grid
         CHECK(o.config.pixelPerfect && o.valueText(OptionsScreen::kPixelPerfect) == "Retro", "Pixel grid is on (Retro) by default");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.pixelPerfect &&
@@ -450,13 +482,13 @@ int main(int, char**) {
         o.update(press(&UiInput::right));  // Skip stage intro
         CHECK(o.config.skipStageIntro, "Right toggles Skip stage intro");
         o.update(press(&UiInput::down));  // Camera
-        CHECK(o.config.cameraMode == 1 && o.valueText(OptionsScreen::kCamera) == "Revival", "Camera starts at Revival");
-        CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.config.cameraMode == 0 &&
-                  o.valueText(OptionsScreen::kCamera) == "Original",
-              "Left switches the camera to Original");
+        CHECK(o.config.cameraMode == 0 && o.valueText(OptionsScreen::kCamera) == "Original", "Camera starts at Original (the original's follow)");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.cameraMode == 1 &&
+                  o.valueText(OptionsScreen::kCamera) == "Revival",
+              "Right switches the camera to Revival");
         {
             GameConfig bad;
-            bad.fromJson("{\"CameraMode\": 7, \"PixelGrid\": 3}");
+            bad.fromJson("{\"ConfigVersion\": 3, \"CameraMode\": 7, \"PixelGrid\": 3}");
             CHECK(bad.cameraMode == 1 && bad.pixelPerfect, "Bad camera / pixel grid values clamp or keep defaults");
         }
         o.update(press(&UiInput::down));  // Character

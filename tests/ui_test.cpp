@@ -112,9 +112,45 @@ int main(int argc, char** argv) {
         CHECK(s.worldW == 416 && s.worldH == 240 && s.worldScale == 4, "Original view: 416x240 at 4x in 1080p");
         s.viewMode = ScreenLayout::ViewFill;
         s.update(1920, 1080);
-        CHECK(s.worldW == 480 && s.worldH == 270 && s.worldX == 0 && s.worldY == 0, "Fill view: 480x270 at 4x, no bars at all in 1080p");
+        CHECK(s.worldW == 426 && s.worldH == 240 && s.worldX == 0 && s.worldY == 0 && s.screenW == 1920 && s.screenH == 1080,
+              "Fill view: the original's 240 rows (426 wide) scaled 4.5x to fill 1080p, no bars");
         s.update(1248, 720);
         CHECK(s.worldW == 416 && s.worldH == 240 && s.worldScale == 3, "Fill in a 16:10-ish 3x window keeps 416 wide");
+        {
+            // The original's world height at every size (Demo 2.1: 240 rows, camera view = 416x240 / zoom), both layouts.
+            bool h240 = true, wideOk = true, noBars = true;
+            for (int pp = 0; pp < 2; ++pp)
+                for (const auto& [w, h] : {std::pair{1920, 1080}, std::pair{1280, 720}, std::pair{2560, 1440}, std::pair{1600, 900},
+                                           std::pair{1366, 768}, std::pair{3440, 1440}, std::pair{400, 240}, std::pair{1024, 768}}) {
+                    ScreenLayout f;
+                    f.pixelPerfect = pp == 1;
+                    f.viewMode = ScreenLayout::ViewFill;
+                    f.update(w, h);
+                    if (f.worldH != 240 || f.viewH != 240) h240 = false;
+                    if (f.worldW < 416 || f.worldW > ScreenLayout::kMaxViewW) wideOk = false;
+                    if (w * 240 >= h * 416 && (f.screenW < w - 1 || f.screenH != h || f.worldX != 0 || f.worldY != 0)) noBars = false;
+                }
+            CHECK(h240, "Fill: the world is exactly 240 rows tall at every window size (no extra zoom-out)");
+            CHECK(wideOk, "Fill: only the width varies (416 up to the cap)");
+            CHECK(noBars, "Fill: the window is filled when it is as wide as 416:240 or wider");
+            // Options > Zoom: 100 = Original; 200 = half the world, 50 = twice; the editor's own view ignores it.
+            ScreenLayout z;
+            z.viewMode = ScreenLayout::ViewFill;
+            z.update(1920, 1080);
+            const int w100 = z.worldW;
+            z.playZoomPct = 200;
+            z.update(1920, 1080);
+            CHECK(z.worldH == 120 && z.worldW == w100 / 2 && z.screenW == 1920 && z.screenH == 1080, "Zoom 200%: half the original's view, same screen");
+            z.playZoomPct = 50;
+            z.update(1920, 1080);
+            CHECK(z.worldH == 480 && z.worldW == w100 * 2, "Zoom 50%: twice the original's view");
+            z.editorUi = 2;
+            z.update(1920, 1080);
+            CHECK(z.worldH != 480 && z.worldH != 120, "The editor's edit view ignores the play Zoom");
+            z.playView = true;
+            z.update(1920, 1080);
+            CHECK(z.worldH == 480, "The editor's play-test uses the play Zoom");
+        }
         s.viewMode = ScreenLayout::ViewLarge;
         s.update(1920, 1080);
         CHECK(s.worldW == 640 && s.worldH == 360 && s.worldScale == 3, "Large view: 640x360 at 3x in 1080p");
@@ -155,8 +191,8 @@ int main(int argc, char** argv) {
         CHECK(s.worldScale == 2 && s.uiScale == 2, "Free: the UI keeps a whole-number scale (the world's)");
         s.viewMode = ScreenLayout::ViewFill;
         s.update(1000, 613);
-        CHECK(s.worldW == 416 && s.worldH == 255 && s.screenW == 1000 && std::abs(s.screenH - 613) <= 2,
-              "Free, Fill: a few more rows, fills the window");
+        CHECK(s.worldW == 416 && s.worldH == 240 && s.screenW == 1000 && s.screenH == 577,
+              "Free, Fill: the original's 240 rows, bars only for the aspect");
         s.viewMode = ScreenLayout::ViewLarge;
         s.update(1920, 1080);
         CHECK(s.worldW == 640 && s.worldH == 360 && s.screenW == 1920 && s.screenH == 1080 && s.worldPx == 3.0,
