@@ -488,7 +488,7 @@ void LevelViewer::updateBatch1() {
     // 3011 / 3012 Cheep Cheep
     for (CheepCheep& cc : b.cheepCheeps) {
         if (cc.gone() || cc.x() < nearL || cc.x() > nearR) continue;
-        cc.tick(collide, stageGravity_);
+        cc.tick(collide, stageGravity_, [this](float wx, float wy) { return objectInWater(wx, wy); });  // out of water it falls (B6)
         if (!alive || cc.knockedAway()) continue;
         if (fireballHit(cc.x(), cc.y(), cc.halfWidth(), cc.height())) {
             cc.knockAway(cc.x() - 1);

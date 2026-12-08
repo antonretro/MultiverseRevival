@@ -323,6 +323,20 @@ static void cheepCheep() {
     float startX = cc1.x();
     cc1.tick(ground, 0.33f);
     CHECK(cc1.x() < startX, "Cheep Cheep swims horizontally");
+
+    // B6 (Demo 2.1 FUN_00473ef0 / FUN_004742d0): out of water it falls (0.5 x gravity, cap 4) and lands; in water it swims and
+    // turns at the water's edge.
+    auto floorAt13 = [](int, int ty) { return ty >= 13 ? TileCollision::Solid : TileCollision::None; };
+    auto pool = [](float x, float y) { return x >= 64.0f && x < 160.0f && y >= 120.0f; };
+    CheepCheep dry(40, 100, 3011);
+    dry.tick(floorAt13, 0.33f, pool);
+    CHECK(!dry.swimming() && dry.y() > 100.0f && dry.vy() > 0.16f && dry.vy() < 0.17f, "B6 Cheep Cheep: out of water it falls (0.5 x stage gravity)");
+    for (int i = 0; i < 200; ++i) dry.tick(floorAt13, 0.33f, pool);
+    CHECK(dry.y() == 208.0f && !dry.swimming(), "B6 Cheep Cheep: out of water it lands on the ground, no floating");
+    CheepCheep wet(100, 160, 3011);
+    float minX = 1e9f, maxX = -1e9f;
+    for (int i = 0; i < 2000; ++i) { wet.tick(floorAt13, 0.33f, pool); minX = std::min(minX, wet.x()); maxX = std::max(maxX, wet.x()); }
+    CHECK(wet.swimming() && wet.y() == 160.0f && minX >= 64.0f && maxX < 160.0f, "B6 Cheep Cheep: in water it swims and turns at the water's edge");
 }
 
 static void lakituAndCloud() {

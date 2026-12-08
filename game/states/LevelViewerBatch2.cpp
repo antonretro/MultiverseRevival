@@ -96,7 +96,8 @@ void LevelViewer::spawnBatch2() {
                                        static_cast<int>(num(o, "RealType", 8)), classic, seed++);
                 b.bowsers.back().setLevelBottom(bottom);
             } else if (type == 3021) {
-                b.chomps.emplace_back(x, y, flag(o, "ChainedToStake", true), flag(o, "PowerUp", false), 3021 + seed++);
+                b.chomps.emplace_back(x, y, flag(o, "ChainedToStake", true), flag(o, "PowerUp", false), 3021 + seed++,
+                                      flag(o, "Winged", false) || num(o, "Winged", 0) != 0);  // Winged: the sine flutter (vf115)
                 b.chomps.back().setLevelBottom(bottom);
             }
         }
