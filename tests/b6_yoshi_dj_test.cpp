@@ -107,15 +107,40 @@ static void inGame(const std::vector<std::string>& dirs) {
     CHECK(ability::ourLevelFile("C:/x/MyLevels/Bro Trains.sfmb_map") && ability::ourLevelFile("Ours\\Tutorial\\Tutorial.map") &&
               ability::ourLevelFile("E:/r/data/ours/Resources/Map/StickmanCave.map") &&
               !ability::ourLevelFile("C:/D/Data/Demo 2.1/Resources/Map/1-1.map") && !ability::ourLevelFile("C:/D/Data/v7.8/Classic/W1.map") &&
-              !ability::ourLevelFile("C:/x/Hours/Resources/Map/a.map") && !ability::ourLevelFile("C:/x/stuff/ours/levels/a.map"),
-          "ourLevelFile: .sfmb_map and the Ours data root are ours; original data .map files and other 'ours' folders are not");
+              !ability::ourLevelFile("C:/x/Hours/Resources/Map/a.map") && !ability::ourLevelFile("C:/x/stuff/ours/levels/a.map") &&
+              ability::ourLevelFile("C:/x/MyLevels/Downloaded/a [1].sfmb_map") &&
+              !ability::ourLevelFile("C:/D/Data/Demo 2.1/Resources/Map/[DEMO] Desert Temples.sfmb_map"),
+          "ourLevelFile: MyLevels and the Ours data root are ours; original levels (Demo 2.1 .sfmb_map too) and other 'ours' folders are not");
+    {
+        // Every Demo 2.1 level in the data folder (all .sfmb_map files, 54 of them key-less: Classic 1-1..8-4, Welcome to
+        // SFMB...) is an original: none is treated as ours, so the key-less ones play with 0.
+        int checked = 0, wrong = 0, classicZero = 0;
+        for (const std::string& d : dirs) {
+            const fs::path m = fs::path(d) / "Resources" / "Map";
+            std::error_code ec;
+            if (!fs::is_directory(m, ec)) continue;
+            for (const auto& e : fs::recursive_directory_iterator(m, ec)) {
+                if (e.path().extension() != ".sfmb_map") continue;
+                Level lv;
+                try { lv = loadLevel(e.path().string()); } catch (...) { continue; }
+                ++checked;
+                if (lv.legacyAbilityDefault) ++wrong;
+                if (e.path().parent_path().filename() == "Classic" && lv.abilityFlag == 0) ++classicZero;
+            }
+        }
+        std::printf("      Demo data levels checked: %d, treated as ours: %d, Classic levels at 0: %d\n", checked, wrong, classicZero);
+        CHECK(wrong == 0, "no original Demo 2.1 level is treated as ours");
+        CHECK(checked == 0 || classicZero >= 40, "the key-less Demo 2.1 Classic levels (1-1..8-4) play with 0");
+    }
     {
         v.newLevel("ours new");  // the editor's / Levels hub's new level
         v.applyAbilities();
         CHECK(!v.levelData().contains("AbilityFlag") && v.abilityFlags() == ability::legacyDefaultFlags(false) &&
                   v.hasAbility(ability::CarryObject) && v.hasAbility(ability::SpinJump),
               "a new level made here keeps Carry, Spin... (0x693 for SMB, as before Beta 6)");
-        const fs::path tmp = fs::temp_directory_path() / "mvr_b6_ours.sfmb_map";
+        std::error_code mkEc;
+        fs::create_directories(fs::temp_directory_path() / "mvr_b6_my" / "MyLevels", mkEc);
+        const fs::path tmp = fs::temp_directory_path() / "mvr_b6_my" / "MyLevels" / "mvr_b6_ours.sfmb_map";
         v.saveLevelAs(tmp.string());
         Level back = loadLevel(tmp.string());
         CHECK(back.abilityFlag == ability::legacyDefaultFlags(false), "saving a new level writes the key with that value");

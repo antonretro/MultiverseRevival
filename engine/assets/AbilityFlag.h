@@ -97,18 +97,19 @@ inline int defaultFlags(bool styleWallJump) { return styleWallJump ? static_cast
 // of Anthony's MyLevels and data/ours (Tutorial, Stickman) have none; giving them 0 would take their Carry and Spin away.
 inline int legacyDefaultFlags(bool styleWallJump) { return styleWallJump ? 0x6d3 : (0x6d3 & ~WallJump); }
 
-// A key-less file is "ours" (legacyDefaultFlags) when it is a .sfmb_map (our editor's and online levels: the original
-// editor always writes the key [I]) or lies in our own data root: the play copy's "Ours/" or the repo's "data/ours/",
-// with its Resources / Tutorial / WorldMap folders right below (Tutorial, Stickman). Any other folder named "ours" does
-// not count. Every other key-less file is an original level (Demo 2.1, v7.8, Classic...) and gets defaultFlags.
+// A key-less file is "ours" (legacyDefaultFlags) when it lies in the player's MyLevels folder (the editor's saves,
+// .AutoSave, Downloaded online levels, level-code imports and copies: AppContext saveDir) or in our own data root: the
+// play copy's "Ours/" or the repo's "data/ours/", with its Resources / Tutorial / WorldMap folders right below
+// (Tutorial, Stickman). Any other folder named "ours" does not count, and neither does the extension: the original Demo
+// 2.1 levels are .sfmb_map files too (54 of them have no key and must play with 0). Every other key-less file is an
+// original level (Demo 2.1, v7.8, Classic...) and gets defaultFlags.
 inline bool ourLevelFile(const std::string& path) {
     std::string p = path;
     for (char& c : p) {
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         if (c == '\\') c = '/';
     }
-    const std::string ext = ".sfmb_map";
-    if (p.size() >= ext.size() && p.compare(p.size() - ext.size(), ext.size(), ext) == 0) return true;
+    if (p.rfind("mylevels/", 0) == 0 || p.find("/mylevels/") != std::string::npos) return true;
     for (size_t at = p.find("ours/"); at != std::string::npos; at = p.find("ours/", at + 1)) {
         if (at > 0 && p[at - 1] != '/') continue;  // a whole path segment ("hours/" is not it)
         const std::string below = p.substr(at + 5);
