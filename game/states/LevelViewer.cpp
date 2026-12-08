@@ -26,6 +26,7 @@
 #include "game/player/Costume.h"
 #include "game/player/PlayerAnim.h"
 #include "game/states/StageCamera.h"
+#include "game/render/PipeArt.h"
 
 namespace mvr {
 
@@ -299,6 +300,7 @@ void LevelViewer::setupLevel() {
         const TextureCache::Found tile = textures_->findThemed("Tile", theme_.suffixes("Tile"), "Tile");
         tileLookup_ = tile;
         if (!tile.image.empty()) { theme_.tileImage = tile.image; }
+        pipeArt_.valid = false;  // the pipe art of the new style / theme is decided again (ensurePipeArt)
     }
     laps.lap("tile");
     // Per-style HUD (game/ui/StyleHud, Beta 5): the style's own Hud sheet, the theme's HudSprite picture and the
@@ -1419,6 +1421,8 @@ void LevelViewer::buildStructures() {
     struct BuiltPipe { int x, y, dir; };
     std::vector<BuiltPipe> builtPipes;
     std::vector<std::pair<int, std::pair<int, int>>> rawPipeExits;
+    struct RunEnd { int ex, y, color; bool runsRight; int obj; };  // the column just past a horizontal pipe's last body piece
+    std::vector<RunEnd> runEnds;
     for (const auto& o : *it)
         if (o.is_object() && o.value("Type", 0) == 1010) bodyColumns.push_back(o.value("X", 0));
 
@@ -1476,11 +1480,13 @@ void LevelViewer::buildStructures() {
             if (dir == 2) {  // Horizontal pipe facing left, body going right (FUN_005f02e0: mouth 11/27, body 12/28)
                 add(x, y, 11); add(x, y + 1, 27);
                 const int maxLen = p.length > 0 ? p.length : 16;
-                for (int dx = 1; dx < maxLen && x + dx < level_.widthTiles; ++dx) {
+                int dx = 1;
+                for (; dx < maxLen && x + dx < level_.widthTiles; ++dx) {
                     if (p.length <= 0 && (std::find(bodyColumns.begin(), bodyColumns.end(), x + dx) != bodyColumns.end() ||
                                           !notSolid(x + dx, y) || !notSolid(x + dx, y + 1))) break;
                     add(x + dx, y, 12); add(x + dx, y + 1, 28);
                 }
+                runEnds.push_back({x + dx, y, color, true, objIndex});  // body ends on a vertical pipe: crossing (pipeart::crossingFor)
                 if (o.contains("StageName") || o.contains("PipeType") || o.contains("UseAsExitIndex"))
                     warps_.push_back({Warp::Right, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
                 continue;
@@ -1488,10 +1494,12 @@ void LevelViewer::buildStructures() {
             if (dir == 5 || dir == 3) {  // Horizontal pipe facing right, body going left (FUN_005f05d0: mouth 13/29, body 12/28)
                 add(x, y, 13); add(x, y + 1, 29);
                 const int maxLen = p.length > 0 ? p.length : 16;
-                for (int dx = 1; dx < maxLen && x - dx >= 0; ++dx) {
+                int dx = 1;
+                for (; dx < maxLen && x - dx >= 0; ++dx) {
                     if (p.length <= 0 && (!notSolid(x - dx, y) || !notSolid(x - dx, y + 1))) break;
                     add(x - dx, y, 12); add(x - dx, y + 1, 28);
                 }
+                runEnds.push_back({x - dx, y, color, false, objIndex});  // FUN_005134c0: body runs left, ends on the vertical body's right column
                 if (o.contains("StageName") || o.contains("PipeType") || o.contains("UseAsExitIndex"))
                     warps_.push_back({Warp::Left, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
                 continue;
@@ -1527,6 +1535,7 @@ void LevelViewer::buildStructures() {
                 const bool mouth = dx == (mouthRight ? len - 1 : 0);
                 add(x + dx, y, mouth ? (mouthRight ? 13 : 11) : 12); add(x + dx, y + 1, mouth ? (mouthRight ? 29 : 27) : 28);
             }
+            if (!mouthRight) runEnds.push_back({x + len, y, color, true, objIndex});  // PipeHorz FUN_00516ec0 checks the rightward run only
             warps_.push_back({Warp::Right, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
         } else if (type == 1018 || type == 1020 || type == 1026 || type == 1023 || type == 1024 || type == 1025 || type == 1014) {  // Bill Blaster stack, Wall, Water: tile cells (LevelViewerBatch2.cpp)
             for (const MapCell& mc : batch2Cells(o)) {
@@ -1537,6 +1546,31 @@ void LevelViewer::buildStructures() {
             }
         } else if (isPlatformObject("MapObject", type)) {  // Semi Solid, River Bridge, Solid (LevelViewerPlatforms.cpp)
             addPlatformCells(o);
+        }
+    }
+    // Pipe crossings (Demo 2.1 [C]: FUN_00512c10 / FUN_005134c0 / FUN_00516ec0, see game/render/PipeArt.h): a horizontal pipe whose
+    // body run ends against a vertical pipe's body turns the two cells it touches into half of the crossing picture. The original
+    // writes every object's first pass before these body runs, so the order of the pipes in the file does not matter (done here
+    // after all of them). A vertical body of another colour does not match (the original compares the run's own colour's piece).
+    if (!runEnds.empty()) {
+        std::unordered_map<size_t, size_t> lastAt;  // cell -> its newest piece in pipeTiles_
+        const auto cellOf = [&](int tx, int ty) { return static_cast<size_t>(ty) * level_.widthTiles + tx; };
+        const auto inside = [&](int tx, int ty) { return tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles; };
+        for (size_t i = 0; i < pipeTiles_.size(); ++i)
+            if (inside(pipeTiles_[i].tx, pipeTiles_[i].ty)) lastAt[cellOf(pipeTiles_[i].tx, pipeTiles_[i].ty)] = i;
+        const auto tileOf = [&](int tx, int ty, int color) {  // -1 = nothing of this colour's body there
+            if (!inside(tx, ty)) return -1;
+            if (auto f = lastAt.find(cellOf(tx, ty)); f != lastAt.end()) return pipeTiles_[f->second].color == color ? pipeTiles_[f->second].tileId : -1;
+            return color == 0 ? static_cast<int>(level_.tileAt(tx, ty)) : -1;  // a pipe body painted in the tile layer (green only)
+        };
+        for (const RunEnd& re : runEnds) {
+            int top = 0, bottom = 0;
+            if (!pipeart::crossingFor(re.runsRight, tileOf(re.ex, re.y, re.color), tileOf(re.ex, re.y + 1, re.color), top, bottom)) continue;
+            for (int k = 0; k < 2; ++k) {
+                const int tile = k == 0 ? top : bottom, ty = re.y + k;
+                if (auto f = lastAt.find(cellOf(re.ex, ty)); f != lastAt.end()) pipeTiles_[f->second].tileId = tile;
+                else pipeTiles_.push_back({re.ex, ty, tile, re.color, 14, false, false, 0, false, -1});
+            }
         }
     }
     // Overlapping platforms: the lower one in front (Mario Maker). drawBackStructures draws by priority (body 14, top 15,
@@ -1604,7 +1638,8 @@ void LevelViewer::buildStructures() {
 
 // Green pipes come from the theme's tile sheet (vertical head 14/15, body 30/31; horizontal mouth 11/27, body 12/28).
 // Coloured ones (Color 1–3) come from Pipe.png, where each colour is a 5-tile-wide block: vertical pipe in columns 3–4
-// (head row 0, body row 1), horizontal pipe in columns 0–2. Status: placed by eye; Color 1/2/3 -> orange/blue/red is a guess.
+// (head row 0, body row 1, upside-down head row 2), horizontal pipe in columns 0–2 (rows 0–1), the crossing in columns 0–1
+// (rows 2–3). Color 1 / 2 / 3 = orange / blue / red [C] (Demo 2.1's Pipe.png, confirmed).
 // Water, one-way platforms and bridges: drawn after the backdrop and before the tiles, so the level's ground always
 // covers them (Anthony's Athletic tree/platform was sitting in front of the ground when this was in pipeTiles_).
 void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass) {
@@ -1704,39 +1739,84 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
     }
 }
 
-void LevelViewer::drawStructures(int cx, int cy, bool front) {
-    SDL_Texture* tiles = textures_->get(theme_.tileImage);
+// The pipe art decisions of the current style / theme, made once (and again only when the texture cache or the tile / pipe sheet
+// changes), not per pipe tile per frame: the style's own Pipe.png, the crossing art flags, the ramp file for generated colours.
+void LevelViewer::ensurePipeArt() {
+    PipeArtCache& pa = pipeArt_;
+    if (pa.valid && pa.owner == textures_.get()) return;  // (setupLevel clears `valid` whenever the theme's sheets change)
     const auto pipeLookup = textures_->findThemed("Pipe", theme_.suffixes("Pipe"), "Pipe");
-    const bool matchingAtlas = pipeLookup.tier >= 0 && pipeLookup.tier <= tileLookup_.tier;
+    pa = PipeArtCache();
+    pa.valid = true;
+    pa.owner = textures_.get();
+    pa.tileImage = theme_.tileImage;
+    pa.pipeImage = pipeLookup.image;
+    pa.tiles = textures_->get(theme_.tileImage);
+    // A style's own Pipe.png always wins and is drawn as it is (the original does the same; v7.25's WarioLand yellow / green /
+    // pink is that style's real art). Only the SHARED ramp file must follow Demo 2.1's orange / blue / red order.
+    pa.pipeFile = textures_->pathOf(pipeLookup.image);
+    const bool matchingAtlas = pipeLookup.tier >= 0 && pipeLookup.tier <= tileLookup_.tier && !pa.pipeFile.empty();
+    if (matchingAtlas) {
+        pa.atlas = textures_->get(pipeLookup.image);
+        for (int c = 0; c < 3; ++c)
+            for (int r = 0; r < 4; ++r)
+                for (int k = 0; k < 5; ++k) pa.atlasArt[c][r][k] = textures_->tileHasArt(pipeLookup.image, r * 16 + c * 5 + k);
+    }
+    pa.realArt = true;
+    for (int t : {142, 143, 158, 159}) pa.realArt = pa.realArt && textures_->tileHasArt(theme_.tileImage, t);  // all four, else it is built whole
+    if (!sharedPipeTried_) {  // the data-folder ramp file: the first Demo 2.1-order Pipe.png (searched once)
+        sharedPipeTried_ = true;
+        for (const std::string& dir : dataDirs_) {
+            const std::string f = (fs::path(dir) / "Resources" / "Sprite" / "Pipe.png").string();
+            if (vfs::exists(f) && textures_->pipeFileFollowsOrder(f)) { sharedPipeFile_ = f; break; }
+        }
+    }
+    // The ramp for this style: the data-folder file, else (decided per style) its own Pipe.png when that follows the order.
+    pa.ramp = sharedPipeFile_;
+    if (pa.ramp.empty() && matchingAtlas && textures_->pipeFileFollowsOrder(pa.pipeFile)) pa.ramp = pa.pipeFile;
+}
+
+void LevelViewer::drawStructures(int cx, int cy, bool front) {
+    ensurePipeArt();
+    PipeArtCache& pa = pipeArt_;
+    SDL_Texture* tiles = pa.tiles;
     for (const PipeTile& pt : pipeTiles_) {
         if (pt.front != front) continue;
         SDL_Texture* sheet = tiles;
-        int col = pt.tileId % 16, row = pt.tileId / 16;
-        if (pt.color >= 1 && pt.color <= 3) {
-            const int base = (pt.color - 1) * 5;
-            int pipeCol = -1, pipeRow = 0;
-            switch (pt.tileId) {
-                case 11: pipeCol = 0; break;
-                case 27: pipeCol = 0; pipeRow = 1; break;
-                case 12: pipeCol = 1; break;
-                case 28: pipeCol = 1; pipeRow = 1; break;
-                case 13: pipeCol = 2; break;
-                case 29: pipeCol = 2; pipeRow = 1; break;
-                case 14: pipeCol = 3; break;
-                case 15: pipeCol = 4; break;
-                case 30: pipeCol = 3; pipeRow = 1; break;
-                case 31: pipeCol = 4; pipeRow = 1; break;
-                case 46: pipeCol = 3; pipeRow = 2; break;
-                case 47: pipeCol = 4; pipeRow = 2; break;
+        int tileId = pt.tileId;
+        int col = tileId % 16, row = tileId / 16;
+        // 1. The style's own Pipe.png (colours 1-3) always wins (the original draws it as it is, whatever its colours).
+        bool own = false;
+        int pipeCol = -1, pipeRow = 0;
+        const bool pipePiece = pipeart::atlasPiece(tileId, pipeCol, pipeRow);
+        if (pt.color >= 1 && pt.color <= 3 && pipePiece && pa.atlas && pa.atlasArt[pt.color - 1][pipeRow][pipeCol]) {
+            sheet = pa.atlas; col = (pt.color - 1) * 5 + pipeCol; row = pipeRow; own = true;
+        }
+        // 2. Otherwise a coloured pipe is recoloured from the theme's own green pipe tiles, and a crossing the sheet has no art
+        // for is built from its own body tiles (engine/render/PipeGen.h, runtime only). Whatever sheet ends up drawn, a crossing
+        // it holds no art for is drawn as the plain body (never a blank 2x2 hole in the pipe).
+        const bool crossing = pipeart::isCrossing(tileId);
+        const bool realArt = !crossing || pa.realArt;
+        const bool recolour = pt.color >= 1 && pt.color <= 3 && pipePiece;
+        bool sheetCross = realArt;  // does the chosen sheet hold the crossing tiles
+        if (!own && (recolour || !realArt)) {
+            const int idx = recolour ? pt.color : 0;
+            if (!pa.genTried[idx]) {
+                pa.genTried[idx] = true;
+                pa.gen[idx] = textures_->pipeGenerated(theme_.tileImage, pa.ramp, idx, &pa.genCross[idx]);
             }
-            if (pipeCol >= 0) {
-                const int atlasTile = pipeRow * 16 + base + pipeCol;
-                SDL_Texture* atlas = matchingAtlas && textures_->tileHasArt(pipeLookup.image, atlasTile)
-                    ? textures_->get(pipeLookup.image) : nullptr;
-                if (atlas) { sheet = atlas; col = base + pipeCol; row = pipeRow; }
-                else if (SDL_Texture* tint = textures_->pipeTint(theme_.tileImage, pt.color)) sheet = tint;
+            if (pa.gen[idx]) { sheet = pa.gen[idx]; sheetCross = pa.genCross[idx]; }
+            else if (recolour) {
+                if (!pa.tintTried[idx]) { pa.tintTried[idx] = true; pa.tint[idx] = textures_->pipeTint(theme_.tileImage, idx); }
+                if (pa.tint[idx]) { sheet = pa.tint[idx]; sheetCross = pa.realArt; }
             }
         }
+        if (static const bool logPipes = std::getenv("MVR_PIPE_LOG") != nullptr; logPipes) {  // proof: what each pipe piece is drawn from
+            static std::set<std::string> said;
+            const std::string what = std::string(own ? "own Pipe.png" : recolour ? "generated recolour" : "tile sheet") + (crossing ? (own || realArt ? ", crossing real" : sheetCross ? ", crossing generated" : ", crossing plain body") : "");
+            const std::string line = "PIPEART style=" + styleName() + " tileSheet=" + theme_.tileImage + " pipeSheet=" + pa.pipeImage + " pipeFile=" + pa.pipeFile + " color=" + std::to_string(pt.color) + " " + what + (sheet ? (TextureCache::hasHdPartner(sheet) ? " [hd partner]" : " [no hd partner]") : "");
+            if (said.insert(line).second) SDL_Log("%s", line.c_str());
+        }
+        if (crossing && !own && !sheetCross) { tileId = pipeart::plainBodyFor(tileId); col = tileId % 16; row = tileId / 16; }
         if (!sheet) continue;
         SDL_Rect src{col * T, row * T, T, T};
         // bumpOffset: a Message Block (MapObject 1022, tile 0x14, drawn here, not by the tile layer) hops when hit, like a ?
@@ -3752,6 +3832,9 @@ void LevelViewer::tick() {
         // Jump sounds (ControllableObject::vfunction54, the jump state: "JumpBig" / "JumpSmall" by size, "SwimJump"
         // for a stroke; names and caller confirmed, the size test inferred).
         if (player_.spinJump() && player_.onGround()) player_.setSpinJump(false);  // a spin jump ends on landing
+        // Wall kick (7.8 ControllableObject state 0x13: new vx / vy, facing flipped, then "JumpBig" / "JumpSmall" by size
+        // [C]; Demo 2.1 has no wall jump). The ground-jump test below never saw it, so it was silent (AccAppsBlued, Beta 6).
+        if (player_.takeWallKick()) playSE(player_.big() ? "JumpBig" : "JumpSmall");
         if (player_.swimming() || player_.inWater()) {
             player_.setSpinJump(false);
             if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");
@@ -4192,6 +4275,7 @@ void LevelViewer::render(double alpha) {
     // Vines: priority 14 like the map objects below, but Stage::vfunction9 @00499de0 submits the event list (6000s, Vine) before the
     // map objects, and equal priorities keep call order, so Semi Solid bodies / Wall / Water (14) cover the vines (docs/layer_order.md).
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);  // vines: priority 14, behind the tiles
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawBatch3Back(cx, cy);  // Rocky Wrench in its hole: priority 14
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy, DrawPass::Back); }  // water / one-way platforms sit behind the tile layer
 
     // Liquids: map-object water (32), then the main-layer / stage liquid. Demo 2.1 draws the latter at 73-74, over Mario and

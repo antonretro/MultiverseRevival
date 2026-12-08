@@ -122,6 +122,7 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
     // MVR_SHOT_SAMPLE=<style> plays the small sample stage of that style instead (no level file needed).
     // MVR_SHOT_INDEX=<n> plays level number n of the list.
     if (std::getenv("MVR_SHOT_LEVEL") || std::getenv("MVR_SHOT_SAMPLE") || std::getenv("MVR_SHOT_INDEX")) {
+        if (std::getenv("MVR_SHOT_HD")) { window.setHdWorld(true); viewer.setHdTextures(true); }  // dev: Options > HD textures on (2x world + @2x pictures)
         if (const char* ch = std::getenv("MVR_SHOT_CHAR")) viewer.setCharacter(ch);
         if (const char* lv = std::getenv("MVR_SHOT_LEVEL")) viewer.openLevel(viewer.addLevelFile(lv));
         else if (const char* ix = std::getenv("MVR_SHOT_INDEX")) viewer.openLevel(static_cast<size_t>(std::atoi(ix)));

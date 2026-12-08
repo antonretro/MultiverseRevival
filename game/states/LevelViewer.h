@@ -180,6 +180,12 @@ public:
     // Title / Theme / GameTheme / BackgroundColor call applySettings().
     nlohmann::json& levelData() { return level_.raw; }
     void objectsChanged();  // re-derive pipes, enemies, block contents, start point
+    // The pipe piece (tile sheet id; 0x8e..0x9f = a crossing half) on a cell and its Color, -1 when no pipe piece is there (tests).
+    int pipePieceAt(int tx, int ty, int* color = nullptr) const {
+        for (size_t i = pipeTiles_.size(); i-- > 0;)
+            if (pipeTiles_[i].tx == tx && pipeTiles_[i].ty == ty) { if (color) *color = pipeTiles_[i].color; return pipeTiles_[i].tileId; }
+        return -1;
+    }
     void applySettings();   // re-read settings from levelData() and set the level up again (style, theme, sprites)
     void resizeLevel(int pagesX, int pagesY);
     // Blank 16-page level with ground and a start point. ourLevel: a level made here, so no AbilityFlag key means the
@@ -712,6 +718,24 @@ private:
     struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0;
                       bool overGround = false; int obj = -1; int layer = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
+    std::string sharedPipeFile_;     // the first Demo 2.1-order Pipe.png in the data folders (the ramps for generated colours); only
+    bool sharedPipeTried_ = false;   // this folder search is sticky, the per-style fallback is decided in pipeArt_
+    // What drawStructures needs per style / theme, worked out once (not per pipe tile per frame): the style's own Pipe.png, the
+    // crossing art flags of the tile sheet, the generated sheets per colour (0 = crossing only, 1-3 = recoloured) and tints.
+    struct PipeArtCache {
+        const void* owner = nullptr;      // the TextureCache it was made for
+        std::string tileImage, pipeImage; // ... and for which sheets
+        bool valid = false;
+        std::string pipeFile, ramp;       // the style's own Pipe.png path; the ramp file generated colours use ("" = none)
+        SDL_Texture* tiles = nullptr;
+        SDL_Texture* atlas = nullptr;     // the style's own Pipe.png (nullptr when it is not drawn from)
+        bool atlasArt[3][4][5] = {};      // own Pipe.png: piece (colour 1-3, row, column) has art
+        bool realArt = false;             // the tile sheet has all four crossing tiles
+        bool genTried[4] = {}, genCross[4] = {}, tintTried[4] = {};
+        SDL_Texture* gen[4] = {};
+        SDL_Texture* tint[4] = {};
+    } pipeArt_;
+    void ensurePipeArt();
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
     std::vector<PipeTile> backTiles_;
@@ -1251,6 +1275,7 @@ private:
     bool wearableAbsorbHit();  // hurtPlayer hook after yoshiAbsorbHit: a ridden car / shoe or a worn helmet takes one hit
     bool wearingSpinyHelmet() const;  // a worn Spiny helmet lets Mario stomp Spiny enemies
     void drawBatch3(int cx, int cy);
+    void drawBatch3Back(int cx, int cy);  // Rocky Wrench in play: priority 14, behind the tile layer
     void drawPlayerSprite(int cx, int cy, double alpha);
     void drawWornHelmet(int cx, int cy);  // after the player sprite, only when it was drawn (not while blinking / hidden)
     bool playerSpriteDrawn_ = false;

@@ -26,10 +26,20 @@ public:
     SDL_Texture* get(const std::string& name);
     SDL_Texture* pipeTint(const std::string& name, int color);
     bool tileHasArt(const std::string& name, int tileId);
+    // Pipes made from a tile sheet's own pipe tiles (engine/render/PipeGen.h): the sheet with its crossing tiles built when it
+    // has none, recoloured to colour 1-3 (orange / blue / red) by the brightness ramps of the Pipe.png FILE `refFile` (a full path;
+    // the shared Demo 2.1 one) when color > 0 and refFile is not empty. Cached per sheet + colour; nothing is written to disk.
+    // nullptr when the sheet is missing.
+    // With HD on and a "<sheet>@2x.png" next to it, the @2x partner is built the same way and registered. `hasCrossing` (optional)
+    // gets whether the returned texture really holds all four crossing tiles (false: the caller draws the plain body instead).
+    SDL_Texture* pipeGenerated(const std::string& sheet, const std::string& refFile, int color, bool* hasCrossing = nullptr);
+    // Whether the Pipe.png file follows Demo 2.1's orange / blue / red order (pipegen::followsColourOrder), cached per file.
+    bool pipeFileFollowsOrder(const std::string& file);
     // The slope sheet of a tile image (ours; engine/assets/SlopeArt): six slope tiles + a row of spill tiles, built from the
     // image's own ground tiles the first time (plus its @2x partner when HD is on). `key` = "<Style>__<tile image>": a
     // hand-made <key>.png in a search folder wins over the generated one. nullptr when the tile image is missing.
     SDL_Texture* slopeSheet(const std::string& key, const std::string& tileImage);
+    static bool hasHdPartner(SDL_Texture* tex);  // an @2x partner is registered for this picture (audits / proof logs)
     bool exists(const std::string& name) const;  // a <name>.png in any search folder (no loading)
     std::string pathOf(const std::string& name) const;  // the <name>.png get() would load ("" if none)
 

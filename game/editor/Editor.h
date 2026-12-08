@@ -176,6 +176,13 @@ public:
     bool themeListView() const { return themeList_; }
     bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
     void selectItemCellForTests(int cell) { selItemCell_ = cell; selected_ = {}; }
+    void selectObjectForTests(const char* group, int index) { selItemCell_ = -1; selected_ = {group, index}; extraSel_.clear(); }
+    // Tests: the Color row of a pipe object: true when it is a value list (names + stored ints), filled in.
+    bool pipeColourRowForTests(const nlohmann::json& pipe, std::vector<std::string>& names, std::vector<int>& values) const {
+        for (const Field& f : objectFields(pipe))
+            if (f.key == "Color") { names = f.options; values = f.values; return f.kind == Field::Enum; }
+        return false;
+    }
     // The title bar's Home button (ours, replaces the red "M"): back to the title screen, after Save / Don't save /
     // Cancel when there are unsaved changes. The app reads takeGoHome() with Action::Exit.
     bool takeGoHome() { const bool h = goHome_; goHome_ = false; return h; }

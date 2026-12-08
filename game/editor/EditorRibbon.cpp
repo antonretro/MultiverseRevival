@@ -17,6 +17,7 @@
 #include "engine/ui/Lang.h"
 #include "game/editor/Editor.h"
 #include "game/player/Costume.h"
+#include "game/render/PipeArt.h"
 
 namespace mvr {
 
@@ -743,7 +744,18 @@ void Editor::drawPropertyGrid(UiRect rc) {
                 const json raw = data.contains(f.key) ? data[f.key] : json();
                 if (raw.is_number()) shown = std::to_string(raw.get<int>()) + " (" + v + ")";
             }
-            kit::textMid(r_, kit::fit(shown, kSmall, vw - (list ? 8 : 0)), vx, row.rc.y, row.rc.h, kSmall,
+            // A pipe's Color: its swatch before the name (Green / Orange / Blue / Red).
+            const bool pipeColour = f.key == "Color" && f.kind == Field::Enum && f.options.size() == 4 && f.options[0] == pipeart::kColours[0].name;
+            float textX = vx;
+            if (pipeColour) {
+                const int ci = pipeart::colourFromName(v.c_str());
+                const float sz = std::min(7.0f, static_cast<float>(row.rc.h) - 3.0f);
+                const kit::FRect sw{vx, row.rc.y + (row.rc.h - sz) / 2.0f, sz, sz};
+                kit::roundFill(r_, sw, 1, kit::argb(pipeart::kColours[ci < 0 ? 0 : ci].rgb));
+                kit::roundFrame(r_, sw, 1, 0.5f, K().border);
+                textX += sz + 3.0f;
+            }
+            kit::textMid(r_, kit::fit(shown, kSmall, vw - (list ? 8 : 0) - (textX - vx)), textX, row.rc.y, row.rc.h, kSmall,
                          v.empty() || f.key == "Creator" ? K().textDim : K().text);  // Creator: read-only (greyed)
             if (list) kit::triangle(r_, vx + vw - 5, row.rc.y + 4.5f, vx + vw - 1, row.rc.y + 4.5f, vx + vw - 3, row.rc.y + 6.8f, hover ? K().accent : K().icon);
         }
@@ -843,6 +855,13 @@ void Editor::drawPropDrop() {
             const std::string label = f.kind == Field::Enum ? std::to_string(f.values.empty() ? i : f.values[static_cast<size_t>(i)]) + " (" + f.options[static_cast<size_t>(i)] + ")"
                                                             : f.options[static_cast<size_t>(i)];
             float tx = row.x + 11.0f;
+            if (f.key == "Color" && f.kind == Field::Enum && f.options.size() == 4 && f.options[0] == pipeart::kColours[0].name) {  // pipe colours: a swatch beside each name
+                const float sz = std::min(8.0f, row.h - 2.0f);
+                const kit::FRect sw{tx, row.y + (row.h - sz) / 2.0f, sz, sz};
+                kit::roundFill(r_, sw, 1, kit::argb(pipeart::kColours[std::min(i, 3)].rgb));
+                kit::roundFrame(r_, sw, 1, 0.5f, K().border);
+                tx += sz + 3.0f;
+            }
             if (f.key == "MVRCharacter") {  // each character's head beside its name
                 const std::string name = label.substr(0, label.find(' '));
                 if (SDL_Texture* head = characterHead(name)) {

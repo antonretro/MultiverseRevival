@@ -317,32 +317,40 @@ private:
 //   Wrench frames [confirmed] (Wrench::vfunction223 @ 0x005bbee0): 17 while it moves; when vx and vy are both 0 it spins 17 + ((age % 12) / 3).
 //   stomp: releases the held Wrench (message 0x76) then the base stomp [confirmed]. A side touch hurts [guess].
 //   frames [confirmed]: hidden 131 (vy <= 0) or 132 (falling); popped with the throw timer >= 21 is 133, else 131 (vfunction223).
-//     134 / 135 are the throw frames for states 0x2e / 0x3a; the build shows them 40..59 of the cycle [guess].
+//     134 / 135 (0x86 / 0x87) are the DIE frames for states 0x2e / 0x3a, not throw frames [C, 2019 vfunction223 @ 0x0057fae0].
+//   B6 fix: the placed Y is the HIDDEN spot (one tile row inside the ground); it rises 10 px [C, 2019 vfunction111] and is drawn at
+//     priority 14, behind the tile layer 15 [C, 2019 vfunction224]. The thrown Wrench is Enemy frame 17, not a second mole.
 // A Wrench touch hurts [guess].
 class RockyWrench {
 public:
-    static constexpr int kThrowInterval = 200;  // [confirmed] object timer % 200
-    static constexpr int kThrowRelease = 40;    // [confirmed] 60 -> 20 on the throw timer
+    static constexpr int kThrowInterval = 200;  // [confirmed] object timer % 200; here: sunk 80 + rise 20 + up 80 + sink 20 [I]
+    static constexpr int kThrowRelease = 40;    // [confirmed] 60 -> 20 on the throw timer, counted from the start of the up phase
     static constexpr float kWrenchSpeedX = 1.0f;  // [confirmed] DAT_00785d2c
     static constexpr float kWrenchSpeedUp = -2.0f;  // [confirmed] DAT_00790eb4
+    // The hole (2019 states 0x44 / 0x45 / 0x5e / 2; 2019 vfunction111 @ 0x00580200 / vfunction112 @ 0x00580130):
+    // it rises 10 px (DAT_00793ad0 = 10.0) out of the tile row it is placed in, waits 0x4f+1 = 80 ticks per state, sinks back. [C]
+    // The speed (0.5 a tick, DAT_00790eac) and the 80-tick waits are read from the same code; their exact order is [I].
+    static constexpr float kRiseDistance = 10.0f;
+    static constexpr float kRiseSpeed = 0.5f;
+    static constexpr int kSunkTicks = 80, kFirstSunkTicks = 20, kRiseTicks = 20, kUpTicks = 80, kSinkTicks = 20;
+    // Draw priority: 14 (behind the main tile layer 15) in states 2 / 0x29-0x2c / 0x44 / 0x45 / 0x5e, 17 otherwise [C]
+    // (2019 vfunction224 @ 0x0057fc90). Every hole state sits in the first group, so the mole is always drawn behind the ground.
+    static constexpr int kPriorityBehindTiles = 14;
 
     RockyWrench(float x, float y) : x_(x), y_(y) {}
 
     float x() const { return x_; }
-    float y() const { return y_; }
-    bool popped() const { return timer_ >= 20; }
+    float y() const { return y_ + offset_; }       // where it is now (the placed Y is the hidden spot)
+    float homeY() const { return y_; }
+    bool popped() const { return offset_ <= -2.0f; }  // head out of the ground: can be touched / stomped
     bool gone() const { return gone_; }
     void bumpDefeat() { gone_ = true; }  // like its stomp [I]
     const std::vector<EnemyShot>& wrenches() const { return wrenches_; }
-    // Frames per the decomp (vfunction223 state 9 / states 2 / 0x58): 133 while the throw timer is 21..60 of a cycle [confirmed];
-    // 134 / 135 for the throw window [guess]; 131 otherwise.
-    int frame() const {
-        const int phase = timer_ % kThrowInterval;
-        if (!popped()) return 131;
-        if (phase <= 39) return 133;
-        if (phase < 60) return 134 + static_cast<int>((timer_ / 4) & 1);
-        return 131;
-    }
+    // The Wrench in its hand while the throw timer is 21..60 [C] (frame 133 shows the raised arm).
+    bool holdingWrench() const { return !gone_ && throwTimer_ >= 21; }
+    // Frames [C] (2019 vfunction223 @ 0x0057fae0): up state with the throw timer >= 21 is 0x85 (133); everything else in the hole
+    // is 0x83 (131). 134 / 135 (0x86 / 0x87) are the DIE frames, not throw frames.
+    int frame() const { return (phase_ == Phase::Up && throwTimer_ >= 21) ? 133 : 131; }
 
     // Returns true on the tick a Wrench is thrown.
     bool tick(float marioX) {
@@ -351,24 +359,50 @@ public:
         for (EnemyShot& w : wrenches_) w.tick();
         wrenches_.erase(std::remove_if(wrenches_.begin(), wrenches_.end(), [](const EnemyShot& w) { return !w.alive; }),
                         wrenches_.end());
-        if (!popped() || timer_ % kThrowInterval != kThrowRelease) return false;
-        EnemyShot w;
-        w.x = x_;
-        w.y = y_ - 20.0f;  // spawn y 20 * dir (DAT_007a5cdc) with dir -1 while it is up [inferred sign]
-        w.vx = (marioX < x_) ? -kWrenchSpeedX : kWrenchSpeedX;  // [confirmed] toward Mario (sign by the release side [inferred])
-        w.vy = kWrenchSpeedUp;
-        w.gravity = true;
-        wrenches_.push_back(w);
-        return true;
+        ++phaseAge_;
+        bool thrown = false;
+        switch (phase_) {
+            case Phase::Sunk:
+                if (phaseAge_ >= (first_ ? kFirstSunkTicks : kSunkTicks)) enter(Phase::Rise);
+                break;
+            case Phase::Rise:
+                offset_ = std::max(offset_ - kRiseSpeed, -kRiseDistance);
+                if (phaseAge_ >= kRiseTicks) enter(Phase::Up);
+                break;
+            case Phase::Up:
+                if (phaseAge_ == 1) throwTimer_ = 60;  // FUN_0057f8f0: the held Wrench, throw timer 60 [C]
+                if (throwTimer_ > 0 && --throwTimer_ == 20) {  // released at 20 [C]
+                    EnemyShot w;
+                    const bool left = marioX < x_;
+                    w.x = x_ + (left ? -16.0f : 16.0f);  // spawn x 16 * facing [C]
+                    w.y = y() - 20.0f;                    // spawn y 20 * dir (DAT_007a5cdc), dir -1 while it is up [C, sign I]
+                    w.vx = left ? -kWrenchSpeedX : kWrenchSpeedX;
+                    w.vy = kWrenchSpeedUp;
+                    w.gravity = true;
+                    wrenches_.push_back(w);
+                    thrown = true;
+                }
+                if (phaseAge_ >= kUpTicks && throwTimer_ == 0) enter(Phase::Sink);
+                break;
+            case Phase::Sink:
+                offset_ = std::min(offset_ + kRiseSpeed, 0.0f);
+                if (phaseAge_ >= kSinkTicks) enter(Phase::Sunk);
+                break;
+        }
+        if (throwTimer_ > 0 && phase_ != Phase::Up) --throwTimer_;
+        return thrown;
     }
 
-    // Stomp kills it once it is up. Side touch hurts [guess]. Hidden: no contact.
+    // Stomp kills it once its head is out. A side touch hurts [guess]. Sunk: no contact.
     bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
         if (gone_ || !popped()) {
             stompBounce = hurtMario = false;
             return false;
         }
-        if (!walkerTouch(x_, y_, 8.0f, 16.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+        if (!walkerTouch(x_, y(), 8.0f, 16.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+        // It only shows 10 px over the ground, so a falling Mario lands (feet on the ground) before the usual 6 px stomp band:
+        // a fall onto its upper half is a stomp [I].
+        if (hurtMario && isFalling && my <= y() - 4.0f) { stompBounce = true; hurtMario = false; }
         if (stompBounce) gone_ = true;
         return true;
     }
@@ -381,8 +415,16 @@ public:
     }
 
 private:
-    float x_ = 0, y_ = 0;
-    int timer_ = 0;
+    enum class Phase { Sunk, Rise, Up, Sink };
+    void enter(Phase p) {
+        phase_ = p;
+        phaseAge_ = 0;
+        first_ = false;
+    }
+    float x_ = 0, y_ = 0, offset_ = 0;
+    int timer_ = 0, phaseAge_ = 0, throwTimer_ = 0;
+    Phase phase_ = Phase::Sunk;
+    bool first_ = true;
     bool gone_ = false;
     std::vector<EnemyShot> wrenches_;
 };
