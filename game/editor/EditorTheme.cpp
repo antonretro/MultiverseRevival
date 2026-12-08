@@ -572,11 +572,16 @@ void Editor::tickThemeMenu() {
     }
     previewSeen_.clear();
     if (made) return;
-    for (const std::string& s : themeStyles_)
-        if (!styleThemes_.count(s)) {
-            styleThemes_[s] = viewer_.previewThemes(s);
-            return;
-        }
+    {  // other styles' theme lists (their icons need the first theme): as many as fit in ~2 ms, not one per frame (b6-themespeed)
+        bool listed = false;
+        for (const std::string& s : themeStyles_)
+            if (!styleThemes_.count(s)) {
+                styleThemes_[s] = viewer_.previewThemes(s);
+                listed = true;
+                if ((SDL_GetPerformanceCounter() - start) / freq * 1000.0 >= 2.0) return;
+            }
+        if (listed) return;
+    }
     // Idle for 1.5 s and nothing waiting: make the focused style's other pictures (the player is likely to scroll to them),
     // one drawing per quiet frame, so scrolling and later opens find them on disk. A drawing cannot be split across
     // frames (it needs the sample stage on the main thread), which is why this waits for a real pause.
