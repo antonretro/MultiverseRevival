@@ -25,13 +25,15 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
 #if defined(_WIN32) || defined(__linux__) || defined(__ANDROID__)
     // Render backend (Beta 5.5): OpenGL on desktop and OpenGL ES on Android, so the Wonder 3D background (game/render/Backdrop3D) can draw
     // with its own GL shaders into a texture the 2D renderer then copies. Anything already chosen (the test modes' "software", or the
-    // SDL_RENDER_DRIVER env var) wins; MVR_RENDER_DRIVER=<name> (direct3d11, opengl, ...) switches it back without a rebuild.
+    // SDL_RENDER_DRIVER env var) wins; MVR_RENDER_DRIVER=<name> (direct3d11, opengl, ...) switches it without a rebuild.
+    // On desktop OpenGL is only picked when preferOpenGl is set (main.cpp: a Wonder Backdrop3D pack is installed); everyone else keeps
+    // SDL's own default (Direct3D 11 on Windows).
     if (const char* want = std::getenv("MVR_RENDER_DRIVER")) SDL_SetHint(SDL_HINT_RENDER_DRIVER, want);
     else if (!SDL_GetHint(SDL_HINT_RENDER_DRIVER)) {
 #ifdef __ANDROID__
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengles2");
 #else
-        SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengl");
+        if (preferOpenGl) SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengl");
 #endif
     }
 #endif

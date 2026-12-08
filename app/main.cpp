@@ -19,6 +19,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cstdio>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -89,6 +90,15 @@ int main(int argc, char** argv) {
         mvr::Window::startHidden = true;
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
     }
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+    // Wonder's live 3D backgrounds draw with their own OpenGL shaders: only when a Backdrop3D pack is installed (an Overworld or Mushroom
+    // .mvb3 for the Wonder style in a data folder) does the desktop use the OpenGL renderer; every other install keeps SDL's default
+    // (Direct3D 11). If OpenGL does not come up, Window::open() falls back to SDL's pick and the 2D layers draw.
+    for (const std::string& d : dataDirs) {
+        const std::filesystem::path pack = std::filesystem::path(d) / "Resources" / "GameThemes" / "Wonder" / "Backdrop3D";
+        if (mvr::vfs::isFile(pack / "Overworld.mvb3") || mvr::vfs::isFile(pack / "Mushroom.mvb3")) { mvr::Window::preferOpenGl = true; break; }
+    }
+#endif
     if (!window.open("Multiverse Revival", 3, /*vsync=*/args.padScript.empty())) return 1;
     IMG_Init(IMG_INIT_PNG);
 #ifdef __WII__

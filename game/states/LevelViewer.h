@@ -278,7 +278,7 @@ public:
     // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
     void setShowHitboxes(bool on) { showHitboxes_ = on; }
     // Options > Performance mode (Beta 5.5): the theme's ground decorations are not drawn (a lot of small draws on a 3DS / Wii).
-    void setPerformanceMode(bool on) { performance_ = on; }
+    void setPerformanceMode(bool on) { performance_ = on; Backdrop3D::setEnabled(!on); }  // Performance mode keeps the 2D far layers
     bool showHitboxes() const;
     // Mario's enemy / hurt box (game/player/HurtBox.h, per style family from the real games): left, top, right; the bottom is
     // his feet. The terrain box is unchanged. Giant Mario keeps the terrain box. (LevelViewerHitboxes.cpp)
