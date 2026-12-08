@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include "engine/assets/Codec.h"
+#include "engine/audio/Audio.h"
 #include "game/objects/BillBlaster.h"
 #include "game/objects/BossBridge.h"
 #include "game/objects/Bowser.h"
@@ -416,9 +417,20 @@ static void inGame(const std::vector<std::string>& dirs) {
         // GameStateHitGoalPost::vfunction4), then the stage ends.
         v.newLevel("b2post");
         put(v, "EventObject", {{"Type", 6029}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
         v.startPlaytest(200, 208);
         play(v, 3);
         CHECK(v.batch2().seq == Batch2State::Seq::PostHit && v.score() >= 100, "Goal Post: the bar scores on contact");
+        CHECK(!v.enemies().empty() && v.enemies()[0].state() == Enemy::State::Gone && v.scoreFxCount() >= 1,
+              "Goal Post: the Goomba in play pops away with its points (FUN_005ca270 [C]) instead of freezing in place (Beta 6 #15)");
+        CHECK(v.batch2().goalPosts[0].hit() && v.batch2().walk, "Goal Post: the tape is taken (no longer drawn) and Mario walks on (2.1 @00639f10 [C])");
+        CHECK(Audio::get().bgm() == "HitGoalPost", "Goal Post: the HitGoalPost jingle plays");
+        {
+            const float hitX = v.playerX();
+            play(v, 60);
+            CHECK(v.playerX() > hitX + 30, "Goal Post: Mario walks right after the tape instead of standing frozen (Beta 6 #15)");
+            CHECK(Audio::get().bgm() == "HitGoalPost", "Goal Post: the stage music does not come back while the jingle runs (Beta 6 #15)");
+        }
         ev = LevelViewer::Event::None;
         for (int i = 0; i < 1400 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
         CHECK(ev == LevelViewer::Event::Cleared, "...and the stage clears");

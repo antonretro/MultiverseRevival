@@ -963,6 +963,44 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             }
             v.setTestInput({});
 
+            // 13c2. Where the held shell sits (Beta 6 #18): Demo 2.1 FUN_005e9390 [C], the same anchor for every character -
+            // 12 px in front of his centre (either way), 2 px above his feet when small, a quarter of his box when big
+            // (int(height x 1/32 x -8)). Before, big Mario held it 6 px up and 11 px out whatever his size.
+            const std::string charBefore = v.character();
+            for (const char* who : {"Mario", "Luigi", "Toad"})
+                for (int big = 0; big < 2; ++big)
+                    for (int left = 0; left < 2; ++left) {
+                        v.newLevel("carry anchor");
+                        v.levelData()["GameTheme"] = "SMW";
+                        v.applySettings();
+                        v.setCharacter(who);
+                        put(v, "Enemy", {{"Type", 3002}, {"X", left ? 60.0 : 180.0}, {"Y", 208.0}});
+                        v.levelData()["AbilityFlag"] = 0x1;
+                        v.startPlaytest(120, 208);
+                        v.applyAbilities();
+                        if (big) v.giveBig();
+                        v.testMakeShell(0);
+                        PlayerInput in;
+                        in.run = true;
+                        (left ? in.left : in.right) = true;
+                        v.setTestInput(in);
+                        for (int i = 0; i < 90 && v.heldEnemy() < 0; ++i) v.tick();
+                        for (int i = 0; i < 4; ++i) v.tick();
+                        const Enemy& s = v.enemies()[0];
+                        const float dx = s.x() - v.playerX(), dy = s.y() - v.playerY();
+                        const float wantX = left ? -12.0f : 12.0f;
+                        const float wantY = big ? static_cast<float>(static_cast<int>(v.playerHeight() * 0.03125f * -8.0f)) : -2.0f;
+                        std::printf("      carry anchor %-5s %s %s: shell at (%+.1f, %+.1f) from his feet, box %.0f\n", who, big ? "big  " : "small",
+                                    left ? "left " : "right", dx, dy, v.playerHeight());
+                        CHECK(v.heldEnemy() == 0 && std::fabs(dx - wantX) < 0.01f && std::fabs(dy - wantY) < 0.01f &&
+                                  (!big || dy <= -6.0f),
+                              (std::string("carry anchor: ") + who + (big ? " big" : " small") + (left ? " facing left" : " facing right") +
+                               " holds the shell 12 px in front, " + (big ? "a quarter of his box" : "2 px") + " above his feet (2.1 FUN_005e9390 [C])").c_str());
+                        if (!left && std::string(who) == "Mario") shot(r, target, v, shots, big ? "b6_carry_anchor_big" : "b6_carry_anchor_small");
+                    }
+            v.setTestInput({});
+            if (!charBefore.empty()) v.setCharacter(charBefore);  // the sections below keep the character they ran with before
+
             // 13d. SMW Galoomba (3043): stomped, it lies stunned and can be picked up with Run at once (7.8 Galoomba::vfunction201
             // says yes while stunned [C]), carried, and thrown: the 0x37 kick flies at 3.5 with vy -2.0 and it stays stunned [C].
             {

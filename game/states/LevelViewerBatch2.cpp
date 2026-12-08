@@ -269,6 +269,12 @@ void LevelViewer::updateBatch2() {
         b.seq = Batch2State::Seq::PostHit;
         b.seqTicks = 0;
         b.keepJingle = true;
+        // GameStateHitGoalPost entry (Demo 2.1 @00639f10 [C]): the enemies still in play pop away for points (FUN_005ca270),
+        // and Mario is set walking right (player vf 0x48(1); 7.8 vf 0x30(1), the same call GameStateCutBridge makes when
+        // Mario walks on after the castle jingle) until the 450-tick tally. Before this he stood frozen at the bar while the
+        // enemies froze in place (Beta 6 #15).
+        b.walk = true;
+        goalClearEnemies();
         if (!demo_) Audio::get().playBGM("HitGoalPost", false);  // not under the title (its demo)  // GameStateHitGoalPost::vf3 (confirmed name)
         return;
     }
@@ -434,6 +440,7 @@ bool LevelViewer::runBatch2Sequence() {
     PlayerInput in;
     in.right = b.walk;
     player_.tick(in, collide, stageGravity_);
+    updateEffects();  // the goal's pops and score signs (goalClearEnemies) move on; play's own tick does not run here
     // `tally`: the remaining time turns into points one unit a tick before the stage clear, like at the flagpole. [C] The goal
     // post (GameStateHitGoalPost::vfunction4 @005095e0), the goal box and the princess rescue (GameStateRescuePrincess) all call
     // the same per-tick time countdown and wait until the game's Time field is below 1; the bridge cut (GameStateCutBridge) has
@@ -483,6 +490,31 @@ bool LevelViewer::runBatch2Sequence() {
     }
     followCamera();
     return true;
+}
+
+// FUN_005ca270 (Demo 2.1), called by every goal state's entry [C]: each enemy still in play (the enemy list, type 3050 aside;
+// ours: spawned, not already squashed / knocked away / gone) scores by the goal combo (goalseq::clearScore, the count starts
+// at 0) and is taken away in an EffectPop at the middle of its box. A held shell goes too (it is in the same list [I]).
+void LevelViewer::goalClearEnemies() {
+    int nth = 0;
+    for (size_t i = 0; i < enemies_.size(); ++i) {
+        Enemy& e = enemies_[i];
+        const Enemy::State st = e.state();
+        if (!e.active() || st == Enemy::State::Gone || st == Enemy::State::KnockedAway || st == Enemy::State::Squashed) continue;
+        const int pts = goalseq::clearScore(nth++);
+        score_ += pts;
+        const float cy = e.y() - e.height() * 0.5f;
+        spawnEffect(FxKind::Pop, e.x(), cy);
+        ScoreFx s;
+        s.x = e.x();
+        s.y = cy;
+        s.points = pts;
+        scoreFx_.push_back(s);
+        if (heldEnemy_ == static_cast<int>(i)) heldEnemy_ = -1;
+        e.remove();
+    }
+    tongueEnemies_.clear();  // a catch riding Yoshi's tongue is already eaten (scored): it just goes
+    tongueVariants_.clear();
 }
 
 // --- drawing ---

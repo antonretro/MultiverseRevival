@@ -4031,7 +4031,9 @@ void LevelViewer::updateMusic() {
         // Silence (or the kept stage music, RestartBGMMethod 2): the death sound is the SE "Die" played once in loseLife().
     } else if (goal_ == Goal::Slide) {
         a.stopBGM();  // the music stops on the pole (inferred), the FlagDown sound plays
-    } else if (goal_ != Goal::None) {
+    } else if (goal_ != Goal::None || (b2_.seq != Batch2State::Seq::None && b2_.keepJingle)) {
+        // The goal post / castle jingles run while goal_ is still None (runBatch2Sequence): the stage track below used to
+        // take the channel back the next tick, so the stage music restarted at the tape (Beta 6 #15).
         if (!b2_.keepJingle) a.playBGM("LevelComplete", false);  // GameStateFlagDown::vfunction4 (confirmed); the castle / goal post jingles stay
 
     } else if (hurryUp_) {
