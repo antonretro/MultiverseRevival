@@ -654,7 +654,7 @@ private:
     unsigned texturesResets_ = 0;                 // renderReset() count the caches were made after (set in the constructor)
     uint64_t texturesGen_ = 0;                    // bumps whenever textures_ is replaced or emptied: caches of its textures key on it
     std::string backdrop3dStyle_;                 // the style backdrop3d_ was loaded for (reloaded after a device reset)
-    void reloadStyleTextures();                   // device reset: free and reload every picture, the stage untouched
+    void reloadStyleTextures(bool reload3d = true);  // device reset: free and reload every picture, the stage untouched
     void useTextures(const std::string& key, std::vector<std::vector<std::string>> tiers);
     std::function<SDL_Texture*()> paletteSheetSource_;
     std::unique_ptr<TextureCache> paletteTex_;  // fallback palette sheet (no editor)

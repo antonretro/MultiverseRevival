@@ -258,6 +258,7 @@ void TextureCache::forgetTextures() {
         SDL_DestroyTexture(tex);
     }
     cache_.clear();
+    hdCount_ = 0;  // (counts the @2x partners loaded; they went with their pictures)
 }
 
 void TextureCache::setSearchTiers(std::vector<std::vector<std::string>> tiers) {

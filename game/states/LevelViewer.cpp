@@ -37,7 +37,7 @@ static unsigned gRenderResets = 0;  // LevelViewer::renderReset (main thread)
 LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly)
     : renderer_(r), dataDirs_(std::move(dataDirs)), textures_(std::make_unique<TextureCache>(r)), previewOnly_(previewOnly) {
     texturesResets_ = gRenderResets;  // a reset before this viewer existed is not its business
-    dataDir_ =dataDirs_.empty() ? std::string() : dataDirs_.front();
+    dataDir_ = dataDirs_.empty() ? std::string() : dataDirs_.front();
     catalog_.setDataDirs(dataDirs_);
     {
         // Theme fallbacks (data/ours/theme_fallbacks.json, "Ours" next to the exe): which theme a style shows for one it
@@ -165,7 +165,8 @@ unsigned LevelViewer::renderResets() { return gRenderResets; }
 // drawn; the stage itself is never touched (no set-up: tiles, spawn, lives, timer and enemies stay as they are). The
 // TextureCache objects (textures_, hudTextures_) stay, with the same folders and key, so pointers to them stay valid (the
 // stage intro card holds textures()). What held a texture from them is dropped and looked up again.
-void LevelViewer::reloadStyleTextures() {
+// reload3d false (setupLevel): the 3D backdrop is only dropped; the set-up loads the new stage's own.
+void LevelViewer::reloadStyleTextures(bool reload3d) {
     texturesResets_ = gRenderResets;
     parkedTextures_.clear();  // other styles' pictures: made again if that style comes back
     if (textures_) textures_->forgetTextures();
@@ -188,9 +189,9 @@ void LevelViewer::reloadStyleTextures() {
     paletteTexKey_.clear();
     if (flakeTex_) SDL_DestroyTexture(flakeTex_);
     flakeTex_ = nullptr;
-    if (backdrop3d_.active() && !backdrop3dStyle_.empty()) {  // the live 3D layer's pictures
+    if (backdrop3d_.active()) {  // the live 3D layer's pictures
         backdrop3d_.clear();
-        backdrop3d_.load(renderer_, dataDirs_, backdrop3dStyle_, theme_.name);
+        if (reload3d && !backdrop3dStyle_.empty()) backdrop3d_.load(renderer_, dataDirs_, backdrop3dStyle_, theme_.name);
     }
 }
 
@@ -239,7 +240,7 @@ void LevelViewer::useTextures(const std::string& key, std::vector<std::vector<st
 
 void LevelViewer::setupLevel() {
     SetupLaps laps;
-    if (texturesResets_ != gRenderResets) reloadStyleTextures();  // the renderer's device was reset
+    if (texturesResets_ != gRenderResets) reloadStyleTextures(false);  // the renderer's device was reset (3D: loaded below)
     const size_t index = current_;
     error_.clear();
     fallbacks_.clear();
@@ -2886,6 +2887,7 @@ nlohmann::json LevelViewer::documentForSave() const {
 
 // The slope sheet of the open theme's tile image, cached by (style, tile image).
 SDL_Texture* LevelViewer::slopeTexture() {
+    if (texturesResets_ != gRenderResets) reloadStyleTextures();  // (the editor asks before render)
     const std::string& styleName = shownStyle_.empty() ? level_.gameTheme : shownStyle_;
     if (!textures_ || styleName.empty() || theme_.tileImage.empty()) return nullptr;
     if (slopeSheetStyle_ != styleName || slopeSheetImage_ != theme_.tileImage || slopeSheetGen_ != texturesGen_) {
@@ -2929,6 +2931,7 @@ bool LevelViewer::drawDerivedMarimba(int id, const SDL_Rect& dst) {
 }
 
 bool LevelViewer::fallbackTile(int id, SDL_Texture*& tex, SDL_Rect& src) {
+    if (texturesResets_ != gRenderResets) reloadStyleTextures();  // (the editor asks before render)
     if (id <= 0 || !renderer_) return false;
     const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
     const std::string key = style + "|" + theme_.tileImage;
