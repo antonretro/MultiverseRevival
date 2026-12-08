@@ -56,6 +56,17 @@ static SDL_Texture* pick(SDL_Texture* tex, const SDL_Rect* src, SDL_Rect& scaled
                   static_cast<int>(std::lround(src->w * sx)), static_cast<int>(std::lround(src->h * sy))};
         useSrc = &scaled;
     }
+    // The partner is drawn in the picture's place: it takes the colour / alpha mod and blend mode callers set on the 1x
+    // texture (tints, fades, the derived Marimba Block). Before, an HD style dropped them (row 3: the NSMBU Marimba
+    // Block drew as a plain Music Block).
+    Uint8 cr = 255, cg = 255, cb = 255, ca = 255;
+    SDL_BlendMode bm = SDL_BLENDMODE_BLEND;
+    SDL_GetTextureColorMod(tex, &cr, &cg, &cb);
+    SDL_GetTextureAlphaMod(tex, &ca);
+    SDL_GetTextureBlendMode(tex, &bm);
+    SDL_SetTextureColorMod(it->second, cr, cg, cb);
+    SDL_SetTextureAlphaMod(it->second, ca);
+    SDL_SetTextureBlendMode(it->second, bm);
     return it->second;
 }
 

@@ -2823,15 +2823,25 @@ bool LevelViewer::drawDerivedMarimba(int id, const SDL_Rect& dst) {
     static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
     const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
     if (std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) == std::end(kHd)) return false;
-    if (!textures_->tileHasArt(theme_.tileImage, 168)) return false;
-    SDL_Texture* sheet = textures_->get(theme_.tileImage);
+    SDL_Texture* sheet = nullptr;
+    SDL_Rect src{(168 % 16) * T, (168 / 16) * T, T, T};
+    if (style == "NSMBWii") {
+        // NSMBWii has no Music Block: its cell 168 is the red-white checker block in every Tile sheet (v7.8 and
+        // Classic 2019, 1x and @2x; checked for row 3), so the Marimba drew as a checker. The sibling HD style's Music
+        // Block instead (fallbackTile's chain: NSMBU first).
+        if (!fallbackTile(168, sheet, src)) return false;
+    } else {
+        if (!textures_->tileHasArt(theme_.tileImage, 168)) return false;
+        sheet = textures_->get(theme_.tileImage);
+    }
     if (!sheet) return false;
-    // Anthony, ship 67: "still 8-bit" in NSMBWii; no HD Marimba exists, so the style's own HD Music Block is recoloured
-    // (multiplied: its peach face turns red-orange, the black note stays black). Any tint already on the sheet is kept.
+    // Anthony, ship 67: "still 8-bit" in NSMBWii. No HD Marimba Block exists in any data folder (the only Marimba art is
+    // Demo 2.1's 8-bit tile 256 and the 1x v7.25 ASMB / SMBS sheets), so the HD Music Block is recoloured (multiplied:
+    // its peach face turns red-orange, the black note stays black). Any tint already on the sheet is kept; the @2x
+    // partner takes the tint too (TextureCache pick; before, NSMBU drew a plain Music Block).
     Uint8 r0 = 255, g0 = 255, b0 = 255;
     SDL_GetTextureColorMod(sheet, &r0, &g0, &b0);
     SDL_SetTextureColorMod(sheet, static_cast<Uint8>(r0 * 255 / 255), static_cast<Uint8>(g0 * 80 / 255), static_cast<Uint8>(b0 * 40 / 255));
-    const SDL_Rect src{(168 % 16) * T, (168 / 16) * T, T, T};
     drawTexture(renderer_, sheet, &src, &dst);
     SDL_SetTextureColorMod(sheet, r0, g0, b0);
     return true;
