@@ -58,6 +58,12 @@ State& st() {
     static State s;
     return s;
 }
+// The tooltip's fade layer. Was a function-local static: its ~Layer ran SDL_DestroyTexture during static destruction, after
+// SDL_DestroyRenderer / SDL_Quit (a 0xC0000005 in SDL_render.c on quit). kit::shutdown releases it in time.
+Layer& tooltipLayer() {
+    static Layer l;
+    return l;
+}
 
 uint8_t ch(Argb c, int shift) { return static_cast<uint8_t>((c >> shift) & 0xFF); }
 
@@ -620,6 +626,7 @@ void shutdown() {
     st().fontsTried = false;
     f.iconsTried = false;
     st().skin = nullptr;
+    tooltipLayer().release();  // its texture goes before the renderer too
 }
 
 void setPixelFont(const UiSkin* skin) { st().skin = skin; }
@@ -2003,7 +2010,7 @@ void tooltip(SDL_Renderer* r, uint32_t id, FRect target, std::string_view s, boo
     // The box and its tail are ONE element (Anthony: the arrow faded out of sync): while fading, the whole bubble is
     // drawn opaque into one layer and that layer fades, so the overlapping outline / body / tail never show through
     // each other and the tail can never lag or linger. Fully shown (or no render targets): drawn directly.
-    static Layer layer;
+    Layer& layer = tooltipLayer();  // freed by kit::shutdown, not by static destruction after the renderer (B6 quit crash)
     const bool layered = a < 0.995f && layer.begin(r);
     const float da = layered ? 1.0f : a;  // alpha used while drawing
     const Argb ink = withAlpha(l.bubbleInk, da);
@@ -2047,6 +2054,13 @@ void searchField(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view txt, s
 
 Layer::~Layer() {
     if (tex_) SDL_DestroyTexture(tex_);
+}
+
+void Layer::release() {
+    if (tex_) SDL_DestroyTexture(tex_);
+    tex_ = nullptr;
+    prev_ = nullptr;
+    w_ = h_ = 0;
 }
 
 bool Layer::begin(SDL_Renderer* r) {
