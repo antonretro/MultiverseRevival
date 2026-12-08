@@ -313,6 +313,7 @@ const char* kGapLib = R"(
 uniform sampler2D uScene; uniform sampler2D uDepth;
 const float kGap = 0.25, kEdge = 0.025, kBand = 0.04;  // in screen heights: search range, soft-edge margin (past the DOF blur), mirrored band
 const float kFlat = 0.03;                              // strip test: the edge heights across the screen differ by less than this
+const float kBandTop = 0.10;                           // the top fill's mirrored band (kQFrag row 1, kCompFrag)
 vec3 skyAt(float v) {                                 // the sky pass's colour at uv.y v (same formula as kSkyFrag)
     float y = 1.0 - v;
     vec3 c = y < 0.5 ? mix(uSkyTop.rgb, uSkyMid.rgb, y * 2.0) : mix(uSkyMid.rgb, uSkyLow.rgb, (y - 0.5) * 2.0);
@@ -333,7 +334,6 @@ bool covered(vec2 uv) {                               // a piece is drawn here (
 const char* kQFrag = R"(
 B3_LOC(0) in vec2 vP;
 layout(location=0) out vec4 oCol;
-const float kBandTop = 0.10;
 void main() {                                         // r: edge height / kGap, g: 1 = a gap with an edge, b: band / kBand
     float x = vP.x;
     oCol = vec4(0.0);
@@ -396,14 +396,16 @@ void main() {
         vec4 T = colQ(uv.x, 1);
         float q = T.r * kGap, e = q + kEdge, d0 = 1.0 - uv.y;
         if (T.g > 0.5 && d0 < e) {
-            bool strip = true;                        // every tap either reaches the top or has its edge at nearly this height
+            bool strip = true;                        // every tap either reaches the top or has its edge at nearly this height,
+            int edges = 0;                            // and at least 3 of the 9 taps really show that edge (a wall, not one hole)
             for (int i = 0; i <= 8; ++i) {
                 vec4 o = colQ((float(i) + 0.5) / 9.0, 1);
                 if (o.a > 0.5) continue;
                 if (o.g < 0.5 || abs(o.r * kGap - q) > kFlat) { strip = false; break; }
+                ++edges;
             }
-            if (strip) {
-                float band = T.b * 0.10;              // kBandTop (kQFrag)
+            if (strip && edges >= 3) {
+                float band = T.b * kBandTop;
                 float d = e - d0;
                 float t = band > 0.0 ? mod(d, 2.0 * band) : 0.0;
                 uv.y = 1.0 - (e + (t < band ? t : 2.0 * band - t));
