@@ -2,6 +2,8 @@
 #include <SDL.h>
 #include <algorithm>
 #include <cstdio>
+#include <functional>
+#include <map>
 #include <string>
 #include <vector>
 #include "game/screens/ScreenId.h"
@@ -22,6 +24,13 @@ namespace mvr {
 //   log <text>
 //   tap <x> <y>               a stylus tap at that pixel of a 320x240 touch screen (3DS bottom screen)
 //   shot <name>               saves the screen to <file>.<name>.bmp (3DS: both screens, 400x480)
+//   remember <what>           keeps the app's answer for <what> (setProbe: "level" = the viewer's file, "hubfocus" = the
+//                             LEVELS hub's focused row)
+//   same <what>               FAIL unless <what> still gives the remembered answer (b6-exithang: Back to Levels after a
+//                             death must not load another level, and the hub keeps the row it was on)
+//   maxgap <ms>               FAIL if any tick since the last maxgap (or the start) took longer than <ms> of wall time
+//                             (a main-thread stall: "not responding"); every gap over 500 ms is logged as it happens.
+//                             "maxgap -1" only starts a new measurement
 // Buttons: A B X Y Back Start LB RB LT RT LS RS Up Down Left Right. The run ends with "pad script: N passed, M failed"
 // on stdout and in <file>.log, and the game quits (exit code 1 when anything failed).
 class PadScript {
@@ -35,6 +44,8 @@ public:
     // "shot <name>": the app saves the next frame to <script>.<name>.bmp (takeShot gives the path once, else empty).
     std::string takeShot() { std::string s; s.swap(shot_); return s; }
     static const char* screenName(ScreenId s);
+    // "remember" / "same": the app answers what it is showing (see the script lines above).
+    void setProbe(std::function<std::string(const std::string&)> probe) { probe_ = std::move(probe); }
 
 private:
     void attach();
@@ -54,6 +65,10 @@ private:
     long frame_ = 0;
     std::FILE* log_ = nullptr;
     std::string path_, shot_;
+    std::function<std::string(const std::string&)> probe_;
+    std::map<std::string, std::string> remembered_;
+    Uint64 lastTick_ = 0;  // SDL_GetPerformanceCounter of the last step (0 = none yet)
+    double maxGapMs_ = 0;  // the longest tick since the last "maxgap"
 };
 
 }  // namespace mvr
