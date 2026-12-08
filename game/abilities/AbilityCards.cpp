@@ -16,54 +16,73 @@ ArtDrawer g_art;
 // One card frame copied 1:1 into a texture of its own (Anthony, ship 62: "green lines on the ability cards"). Drawn straight from the
 // sheet, a scaled card (the 1/k art scale, the kit canvas's fractional render scale, the insert animation) samples the neighbouring
 // frame's edge pixels: thin green lines along the borders. A frame that is alone in its texture has no neighbour to bleed in.
-// Cached per (sheet texture, frame rect); a render-target copy at scale 1, so the copy itself is exact.
-SDL_Texture* isolatedFrame(SDL_Renderer* r, SDL_Texture* sheet, const SDL_Rect& src) {
-    struct Key {
-        SDL_Renderer* r; SDL_Texture* t; int x, y, w, h;
-        bool operator<(const Key& o) const { return std::tie(r, t, x, y, w, h) < std::tie(o.r, o.t, o.x, o.y, o.w, o.h); }
-    };
-    static std::map<Key, SDL_Texture*> cache;
-    const Key k{r, sheet, src.x, src.y, src.w, src.h};
+// Each frame is cut from the sheet's PNG on the CPU and uploaded as a STATIC texture, cached per (renderer, PNG path, frame rect).
+// Anthony (Beta 6): card pictures went blank after a death / respawn while the names still drew; only cards first drawn after
+// that still had pictures. The old copies were render-target textures (SDL_TEXTUREACCESS_TARGET) keyed on the sheet's
+// SDL_Texture*: Direct3D 9 wipes target textures on every reset (resize, fullscreen, alt-tab: SDL_RENDER_TARGETS_RESET), a
+// Direct3D 11 device loss drops every texture (SDL_RENDER_DEVICE_RESET), and a freed sheet's address gets reused by the next
+// texture. Now: static textures, keyed on the PNG path, and thrown away on either reset (forgetCardTextures) so they are rebuilt.
+std::string sheetPng(const SpriteSheet& sheet) {
+    std::string p = sheet.image;
+    if (std::filesystem::path(p).extension() != ".png") p += ".png";
+    return p;
+}
+struct FrameKey {
+    SDL_Renderer* r; std::string png; int x, y, w, h;
+    bool operator<(const FrameKey& o) const { return std::tie(r, png, x, y, w, h) < std::tie(o.r, o.png, o.x, o.y, o.w, o.h); }
+};
+std::map<FrameKey, SDL_Texture*>& frameCache() { static std::map<FrameKey, SDL_Texture*> m; return m; }
+std::map<std::string, SDL_Surface*>& sheetSurfaces() { static std::map<std::string, SDL_Surface*> m; return m; }  // RGBA32, null = unreadable
+std::map<std::pair<SDL_Renderer*, int>, SDL_Texture*>& revivalCards() { static std::map<std::pair<SDL_Renderer*, int>, SDL_Texture*> m; return m; }
+}  // namespace
+
+void forgetCardTextures() {
+    for (auto& [k, t] : frameCache()) if (t) SDL_DestroyTexture(t);
+    frameCache().clear();
+    for (auto& [k, t] : revivalCards()) if (t) SDL_DestroyTexture(t);
+    revivalCards().clear();
+}
+
+SDL_Texture* cardFrameTexture(SDL_Renderer* r, SDL_Texture* sheetTex, const SpriteSheet& sheet, const SDL_Rect& src) {
+    if (!r || src.w <= 0 || src.h <= 0) return nullptr;
+    const std::string png = sheetPng(sheet);
+    auto& cache = frameCache();
+    auto& surfaces = sheetSurfaces();
+    FrameKey k{r, png, src.x, src.y, src.w, src.h};
     if (auto it = cache.find(k); it != cache.end()) return it->second;
-    SDL_Texture* out = nullptr;
-    if (SDL_RenderTargetSupported(r)) out = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, src.w, src.h);
-    if (out) {
-        SDL_Texture* prevTarget = SDL_GetRenderTarget(r);
-        float sx = 1, sy = 1;
-        SDL_RenderGetScale(r, &sx, &sy);
-        SDL_Rect vp, clip;
-        SDL_RenderGetViewport(r, &vp);
-        SDL_RenderGetClipRect(r, &clip);
-        const SDL_bool clipped = SDL_RenderIsClipEnabled(r);
-        SDL_BlendMode sheetBlend = SDL_BLENDMODE_BLEND;
-        SDL_GetTextureBlendMode(sheet, &sheetBlend);
-        Uint8 am = 255, cr = 255, cg = 255, cb = 255;
-        SDL_GetTextureAlphaMod(sheet, &am);
-        SDL_GetTextureColorMod(sheet, &cr, &cg, &cb);
-        SDL_SetRenderTarget(r, out);
-        SDL_RenderSetScale(r, 1, 1);
-        SDL_RenderSetViewport(r, nullptr);
-        SDL_RenderSetClipRect(r, nullptr);
-        SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
-        SDL_RenderClear(r);
-        SDL_SetTextureBlendMode(sheet, SDL_BLENDMODE_NONE);  // copy the pixels as they are, alpha included
-        SDL_SetTextureAlphaMod(sheet, 255);
-        SDL_SetTextureColorMod(sheet, 255, 255, 255);
-        const SDL_Rect dst{0, 0, src.w, src.h};
-        SDL_RenderCopy(r, sheet, &src, &dst);
-        SDL_SetTextureBlendMode(sheet, sheetBlend);
-        SDL_SetTextureAlphaMod(sheet, am);
-        SDL_SetTextureColorMod(sheet, cr, cg, cb);
-        SDL_SetRenderTarget(r, prevTarget);
-        SDL_RenderSetScale(r, sx, sy);
-        SDL_RenderSetViewport(r, &vp);
-        SDL_RenderSetClipRect(r, clipped ? &clip : nullptr);
-        SDL_SetTextureBlendMode(out, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(out, SDL_ScaleModeNearest);
+    auto sit = surfaces.find(png);
+    if (sit == surfaces.end()) {
+        SDL_Surface* conv = nullptr;
+        if (SDL_Surface* raw = vfs::loadSurface(png)) {
+            conv = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+            SDL_FreeSurface(raw);
+        }
+        sit = surfaces.emplace(png, conv).first;
     }
-    cache[k] = out;  // null: no render targets here, the caller draws from the sheet
+    SDL_Surface* full = sit->second;
+    SDL_Texture* out = nullptr;
+    int tw = 0, th = 0;
+    if (sheetTex) SDL_QueryTexture(sheetTex, nullptr, nullptr, &tw, &th);
+    // The PNG must be the sheet as drawn (3DS packs store big pictures smaller): otherwise the caller draws from the sheet.
+    const bool sameSize = full && (!sheetTex || (full->w == tw && full->h == th));
+    if (sameSize && src.x >= 0 && src.y >= 0 && src.x + src.w <= full->w && src.y + src.h <= full->h) {
+        if (SDL_Surface* cut = SDL_CreateRGBSurfaceWithFormat(0, src.w, src.h, 32, SDL_PIXELFORMAT_RGBA32)) {
+            SDL_SetSurfaceBlendMode(full, SDL_BLENDMODE_NONE);  // copy the pixels as they are, alpha included
+            SDL_Rect s = src;
+            SDL_BlitSurface(full, &s, cut, nullptr);
+            out = SDL_CreateTextureFromSurface(r, cut);
+            SDL_FreeSurface(cut);
+            if (out) {
+                SDL_SetTextureBlendMode(out, SDL_BLENDMODE_BLEND);
+                SDL_SetTextureScaleMode(out, SDL_ScaleModeNearest);
+            }
+        }
+    }
+    cache.emplace(std::move(k), out);  // null: the caller draws from the sheet
     return out;
 }
+
+namespace {
 
 SDL_Rect box(int x, int y, float u0, float v0, float uw, float vh, float s) {
     return SDL_Rect{x + static_cast<int>(std::lround(u0 * s)), y + static_cast<int>(std::lround(v0 * s)),
@@ -123,7 +142,7 @@ bool drawImprovedCard(SDL_Renderer* r, SDL_Texture* tex, const SpriteSheet& shee
                             : c.id == ability::LongJump ? "LongJump" : c.id == ability::TripleJump ? "TripleJump" : nullptr;
     if ((!an || an->frames.empty()) && revivalCard) {
         // Revival pixel-art cards (34x42, drawn by tools/make_ability_cards.py to sit with AbilityFlag.png), cached per renderer + card.
-        static std::map<std::pair<SDL_Renderer*, int>, SDL_Texture*> cardCache;
+        auto& cardCache = revivalCards();  // emptied by forgetCardTextures on a render reset
         SDL_Texture* stex = nullptr;
         if (auto it = cardCache.find({r, c.id}); it != cardCache.end()) {
             stex = it->second;
@@ -173,7 +192,7 @@ bool drawImprovedCard(SDL_Renderer* r, SDL_Texture* tex, const SpriteSheet& shee
     SDL_Rect src{f.x, f.y, f.w, f.h};
     const int w = std::max(1, static_cast<int>(std::lround(f.w * scale))), h = std::max(1, static_cast<int>(std::lround(f.h * scale)));
     SDL_Rect dst{x + (static_cast<int>(std::lround(cell.w * uiScale)) - w) / 2, y + (static_cast<int>(std::lround(cell.h * uiScale)) - h) / 2, w, h};
-    if (SDL_Texture* own = isolatedFrame(r, tex, src)) {  // no neighbour frame to bleed in (green lines)
+    if (SDL_Texture* own = cardFrameTexture(r, tex, sheet, src)) {  // no neighbour frame to bleed in (green lines)
         Uint8 am = 255;
         SDL_GetTextureAlphaMod(tex, &am);  // the caller's fade (insert animation) is set on the sheet
         SDL_SetTextureAlphaMod(own, am);

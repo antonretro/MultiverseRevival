@@ -14,6 +14,7 @@
 #include "game/abilities/AbilityCards.h"
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
+#include "engine/platform/Teardown.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
@@ -127,6 +128,52 @@ static void inGame(const std::vector<std::string>& dirs) {
     IMG_Init(IMG_INIT_PNG);
     SDL_Window* win = SDL_CreateWindow("ability test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    {   // Beta 6 (Anthony): card pictures went blank after a while. Every card picture is a STATIC texture (a render target
+        // loses its pixels on a Direct3D reset) with real pixels, and still draws after the sheet texture is freed and reloaded.
+        SpriteSheet cards;
+        if (mvr::abilities::loadImprovedSheet(dirs, cards)) {
+            const std::string png = fs::path(cards.image).extension() == ".png" ? cards.image : cards.image + ".png";
+            SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 80, 80);
+            auto pictured = [&](SDL_Texture* sheetTex, const mvr::abilities::Card& c, bool& isStatic) {
+                SDL_SetRenderTarget(r, target);
+                SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
+                SDL_RenderClear(r);
+                const bool drawn = mvr::abilities::drawImprovedCard(r, sheetTex, cards, c, 0, 0, 1.0f, 1.0f);
+                std::vector<Uint32> px(80 * 80);
+                SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, px.data(), 80 * 4);
+                SDL_SetRenderTarget(r, nullptr);
+                isStatic = true;
+                for (const ability::Info& a : ability::kAll)
+                    if (a.bit == c.id)
+                        if (const SpriteAnimation* an = cards.animation(a.anim); an && !an->frames.empty()) {
+                            const SpriteFrame& f = cards.frames[static_cast<size_t>(an->frames[0])];
+                            SDL_Texture* own = mvr::abilities::cardFrameTexture(r, sheetTex, cards, SDL_Rect{f.x, f.y, f.w, f.h});
+                            int access = -1;
+                            if (own) SDL_QueryTexture(own, nullptr, &access, nullptr, nullptr);
+                            isStatic = own && access == SDL_TEXTUREACCESS_STATIC;
+                        }
+                int opaque = 0;
+                for (Uint32 p : px) opaque += (p >> 24) > 0;
+                return drawn && opaque > 100;
+            };
+            int bad = 0, notStatic = 0, n = 0;
+            for (int pass = 0; pass < 3; ++pass) {  // pass 1: the sheet texture freed and loaded again (respawn), new address
+                if (pass == 2) mvr::abilities::forgetCardTextures();  // pass 2: after a render reset (what the event loop does)
+                SDL_Texture* sheetTex = IMG_LoadTexture(r, png.c_str());
+                for (const mvr::abilities::Card& c : mvr::abilities::cardsForFlags(0x7FFFFFFF)) {
+                    if (c.id > ability::SuperJump) continue;  // the Revival cards' art (Ours/AbilityCard*.png) is made by a tool, not in git
+                    bool st = false;
+                    ++n;
+                    if (!pictured(sheetTex, c, st)) { ++bad; std::printf("      no picture: %s (pass %d)\n", c.name.c_str(), pass); }
+                    if (!st) ++notStatic;
+                }
+                SDL_DestroyTexture(sheetTex);
+            }
+            CHECK(n == 3 * 14 && bad == 0, "every ability card draws its picture, also after the sheet texture is reloaded");
+            CHECK(notStatic == 0, "card pictures are static textures, never render targets (Direct3D wipes those on reset)");
+            SDL_DestroyTexture(target);
+        }
+    }
     SDL_RenderSetLogicalSize(r, 416, 240);
     {
         LevelViewer v(r, dirs);
@@ -314,6 +361,8 @@ static void inGame(const std::vector<std::string>& dirs) {
             SDL_DestroyTexture(target);
         }
     }
+    mvr::abilities::forgetCardTextures();
+    shutdownBeforeRenderer();  // the kit's font textures go before the renderer (else: a flaky access violation at exit)
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
 }
