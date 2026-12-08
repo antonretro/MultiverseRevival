@@ -304,6 +304,11 @@ static void expandedBatch3() {
     CHECK(!NonPlayerCharacter(0, 0, NonPlayerCharacter::kNpcSignBoard).facesPlayer(), "NPC: a Sign Board never flips with Mario");
     CHECK(!NonPlayerCharacter(0, 0, 0, NonPlayerCharacter::Trigger::Touch, "", 0, true).facesPlayer(),
           "NPC: the picture NPC (6052) never flips with Mario");
+    {
+        NonPlayerCharacter still(0, 0, 1);
+        still.setFacePlayer(false);
+        CHECK(!still.facesPlayer(), "NPC: \"Face the player\" off (MVRFacePlayer false) keeps its drawn facing (b6 #31)");
+    }
 
     // 8001 / 8005 / 8006 / 8007 Yoshi, 8004 Shoe, 8003 Clown Car, 9001/9002 Helmets
     // Yoshi (Demo 2.1 rules, Vehicles.h). Mount: falling, feet in the upper half of his 16 x 16 box, x inside it [C].

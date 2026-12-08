@@ -138,6 +138,7 @@ json fieldDefault(const std::string& key) {
     if (key == "Direction") return 1;
     if (key == "BackgroundTheme") return -1;  // absent: the theme's own background set
     if (key == "PlayerCanJumpOver") return true;
+    if (key == "MVRFacePlayer") return true;  // NPCs face Mario unless turned off (ours, b6 #31)
     if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
     return nullptr;
 }
@@ -1572,6 +1573,9 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         // Text effect (b55, ours): how the message shows in play. Typewriter is the default; one word can have its own with
         // tags: {shake}WHAT{/}  {wave}..{/}  {pop}..{/}  {fade}..{/}  {rainbow}..{/}.
         if (type != 6043) add({"MVRTextEffect", "Text effect", Field::Enum, {"Typewriter", "Instant", "Pop", "Wave", "Shake", "Fade-in", "Rainbow"}});
+        // b6 #31 (ours): a character NPC turns to face Mario unless this is off (default on; NonPlayerCharacter::facesPlayer).
+        // Not for the Sign Board (NpcType 2), which never turns.
+        if (type == 6032 && o.value("NpcType", 0) != NonPlayerCharacter::kNpcSignBoard) add({"MVRFacePlayer", "Face the player", Field::Bool});
     } else if (type >= 3000 && type < 4000) {
         add({"MVRFrozen", "Start frozen (Revival)", Field::Bool});
         add({"MVRFreezeTicks", "Freeze ticks (Revival)", Field::Int, {}, {}, 60, 60, 3600});
