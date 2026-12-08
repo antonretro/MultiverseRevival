@@ -2836,6 +2836,8 @@ void LevelViewer::handleEvent(const SDL_Event& e) {
 
 // The original's stage camera (game/states/StageCamera.h): dead zone, 1/8 easing, auto-scroll, CameraStop, clamps.
 // snap = start of a stage / respawn (no easing).
+// Parity exception (Anthony, 2026-12-07): horizontally both modes use our look-ahead (Mario behind the middle, room ahead),
+// not the original's trailing dead zone; each mode's vertical follow is unchanged. See StageCamera.h.
 bool LevelViewer::classicForwardStyle(const std::string& style) {
     return style == "SMB" || style == "SMB1E" || style == "SMBLL" || style == "ASMB";  // ASMB (v7.25, base SMB): inferred
 }
@@ -2871,10 +2873,14 @@ void LevelViewer::followCamera(bool snap) {
         if (snap) c.startRevival(player_.x(), player_.y(), player_.facing());
         else c.followRevival(player_.x(), player_.y(), player_.vx(), player_.onGround(), legacyFallCamera_ ? 0.0f : player_.vy());
         revival_ = c;
-    } else if (snap) {
-        c.start(player_.x(), player_.y());
     } else {
-        c.follow(player_.x(), player_.y());
+        // Original mode: the original's vertical follow, our horizontal look-ahead (parity exception, StageCamera.h).
+        c.lookDir = revival_.lookDir;
+        c.lead = revival_.lead;
+        if (snap) c.startLookAhead(player_.x(), player_.y(), player_.facing());
+        else c.followLookAhead(player_.x(), player_.y(), player_.vx());
+        revival_.lookDir = c.lookDir;
+        revival_.lead = c.lead;
     }
     camX_ = c.x;
     camY_ = c.y;
