@@ -108,6 +108,12 @@ public:
     std::string promptLabel() const { return mode_ == Mode::EnemyTemplate ? tplEd_.editLabel() : promptLabel_; }
     std::string promptValue() const { return mode_ == Mode::EnemyTemplate ? tplEd_.editBuffer() : promptText_; }
     void answerPrompt(const std::string& text, bool ok);  // ends the prompt like Enter (ok) or Esc
+    // The style / theme as the picker lists them (ours, b6-kitdlg): a level naming a "<Style> DEMO2" pack or SML1GB keeps that
+    // name in its file, the picker shows the official style's entry (StyleCatalog::twinOf) and the matching theme in it.
+    std::pair<std::string, std::string> pickerPair(const std::string& style, const std::string& theme) const;
+    // Picker state, for tests: the highlighted style, and the highlighted theme card's name ("" when the picker is closed).
+    std::string pickerStyleSelected() const { return mode_ == Mode::Theme && themeStyle_ >= 0 && themeStyle_ < static_cast<int>(themeStyles_.size()) ? themeStyles_[static_cast<size_t>(themeStyle_)] : std::string(); }
+    std::string pickerThemeSelected() const;
     // Pad in the pixel art editor, the enemy template editor and the music picker (their own mappings). False: the app's
     // default pop-up keys apply (d-pad arrows, A Enter, B / Back / Start Esc).
     bool padPopup(int button, bool down);
@@ -800,7 +806,7 @@ private:
     std::function<void(const std::string&)> promptDone_;
     Mode promptReturn_ = Mode::Edit;
     int promptMouseX_ = -1, promptMouseY_ = -1;  // the kit prompt's pointer (UI units; game/ui/TextPromptDialog)
-    bool promptHeld_ = false;
+    int promptDown_ = 0;  // textprompt::Hit under the pointer at mouse-down (0 = none): a button acts only if released on the same one
     void drawPrompt();
 
     // object list / manage

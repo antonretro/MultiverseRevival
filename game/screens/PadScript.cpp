@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cctype>
 #include "game/screens/PadScript.h"
 #include <fstream>

@@ -95,8 +95,8 @@ void draw(SDL_Renderer* r, const Layout& l, const View& v) {
     }
 
     const bool hc = l.cancel.contains(v.mouseX, v.mouseY), ho = l.ok.contains(v.mouseX, v.mouseY);
-    pill(r, anim::id("tprompt.cancel"), l.cancel, "Cancel", kit::Icon::Close, cancelBadge(), false, {hc, hc && v.held, false, false});
-    pill(r, anim::id("tprompt.ok"), l.ok, "OK", kit::Icon::Check, okBadge(), true, {ho, ho && v.held, false, false});
+    pill(r, anim::id("tprompt.cancel"), l.cancel, "Cancel", kit::Icon::Close, cancelBadge(), false, {hc, hc && v.down == Hit::Cancel, false, false});
+    pill(r, anim::id("tprompt.ok"), l.ok, "OK", kit::Icon::Check, okBadge(), true, {ho, ho && v.down == Hit::Ok, false, false});
 }
 
 }  // namespace mvr::textprompt

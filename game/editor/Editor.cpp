@@ -1922,7 +1922,8 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
         case Field::Music: break;
         case Field::Choice: case Field::Text: {  // Text with options: left / right walk the suggestions
             if (f.options.empty()) break;
-            const std::string cur = v.is_string() ? v.get<std::string>() : "";
+            std::string cur = v.is_string() ? v.get<std::string>() : "";
+            if (f.key == "GameTheme") cur = pickerPair(cur, "").first;  // a twin style's listed entry (the file keeps its name until changed)
             auto it = std::find(f.options.begin(), f.options.end(), cur);
             const int n = static_cast<int>(f.options.size());
             int i = it == f.options.end() ? 0 : static_cast<int>(it - f.options.begin()) + dir;
@@ -1963,7 +1964,7 @@ void Editor::prompt(std::string label, std::string value, std::function<void(con
     promptText_ = std::move(value);
     promptDone_ = std::move(done);
     mode_ = Mode::Prompt;
-    promptHeld_ = false;
+    promptDown_ = 0;
     SDL_StartTextInput();
 }
 
@@ -1979,7 +1980,7 @@ void Editor::drawPrompt() {
     v.text = promptText_;
     v.mouseX = static_cast<float>(promptMouseX_);
     v.mouseY = static_cast<float>(promptMouseY_);
-    v.held = promptHeld_;
+    v.down = static_cast<textprompt::Hit>(promptDown_);
     textprompt::draw(r_, l, v);
     const kit::FRect b = kit::backRect(cv.w < 340);
     kit::backButton(r_, {b.contains(v.mouseX, v.mouseY), false, false, false}, cv.w < 340);
@@ -2189,7 +2190,7 @@ std::vector<Editor::ManageRow> Editor::manageRows() const {
             rows.push_back({"Pixel art " + id, size, 1, i});
         }
     rows.push_back({"New pixel art...", "", 3, -1});
-    const std::string cur = raw.value("GameTheme", std::string());
+    const std::string cur = pickerPair(raw.value("GameTheme", std::string()), "").first;  // a DEMO2 pack / SML1GB level: its official entry
     int i = 0;
     for (const std::string& s : viewer_.styleNames())
         rows.push_back({"Game theme: " + s, s == cur || (cur.empty() && s == "SMB") ? "(this stage)" : "", 2, i++});
@@ -2525,15 +2526,14 @@ void Editor::handleEvent(const SDL_Event& event) {
                 const textprompt::Layout l = textprompt::layout(static_cast<float>(uiW()), static_cast<float>(uiH()));
                 const textprompt::Hit h = textprompt::hit(l, static_cast<float>(promptMouseX_), static_cast<float>(promptMouseY_));
                 if (e.type == SDL_MOUSEBUTTONDOWN) {
-                    promptHeld_ = true;
+                    promptDown_ = static_cast<int>(h);
                     if (h == textprompt::Hit::Field) SDL_StartTextInput();  // a tap on the field brings the system keyboard back
                     return;
                 }
-                const bool wasHeld = promptHeld_;
-                promptHeld_ = false;
-                if (!wasHeld) return;
-                if (h == textprompt::Hit::Ok) answerPrompt(std::string(promptText_), true);
-                else if (h == textprompt::Hit::Cancel) answerPrompt(std::string(promptText_), false);
+                const int downOn = promptDown_;  // a release counts only on the button the press started on
+                promptDown_ = 0;
+                if (h == textprompt::Hit::Ok && downOn == static_cast<int>(h)) answerPrompt(std::string(promptText_), true);
+                else if (h == textprompt::Hit::Cancel && downOn == static_cast<int>(h)) answerPrompt(std::string(promptText_), false);
             }
             return;
 

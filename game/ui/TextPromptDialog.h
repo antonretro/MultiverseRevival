@@ -25,7 +25,7 @@ struct View {
     std::string label;   // the question ("Save as (name)")
     std::string text;    // what is typed so far
     float mouseX = -1, mouseY = -1;
-    bool held = false;   // left button / finger down (press squash)
+    Hit down = Hit::None;  // where the left button / finger went down (Ok / Cancel: that pill squashes while the pointer is on it)
 };
 // Draws inside an open kit canvas (kit::beginScaled). The OK / Cancel badges follow the device in use (Prompt::label).
 void draw(SDL_Renderer* r, const Layout& l, const View& v);
