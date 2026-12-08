@@ -80,8 +80,9 @@ void Backdrop3D::clear() {
 // not in the scene) ends above the level's ground on screen, and the sky's horizon colour shows between them. Like the
 // 2D layers, which reach the level bottom at the lowest camera, the 3D world is lowered (never raised) just enough that
 // its lowest projected point sits at level y 3 tiles (the ground row levelH-3, where the original puts ground
-// decorations) with the camera at the level bottom. Higher cameras push that edge further down (perspective), so it
-// stays hidden. Worlds whose ground already reaches that row (every other Wonder world) get 0: unchanged.
+// decorations) with the camera at the level bottom. Worlds whose ground already reaches that row (every other Wonder world)
+// get 0: unchanged. What is left of the strip (the blurred edge, other cameras / window sizes) the GL composite fills with the
+// floor's own picture (kGapLib / kQFrag in Backdrop3DGL.cpp).
 // Level units: y up, 0 = level bottom; cam.y = level centre + P[5] + shift. A vertex (wy, wz), f = D / (D - wz), lands at
 // c0 + (wy - c0 - P[5] - s) * f; that is <= 3 for s >= wy - P[5] - c0 + (c0 - 3) / f.
 double Backdrop3D::groundShift(int screenH, double dist) {
