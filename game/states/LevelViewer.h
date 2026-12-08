@@ -1257,6 +1257,7 @@ private:
     bool wearableAbsorbHit();  // hurtPlayer hook after yoshiAbsorbHit: a ridden car / shoe or a worn helmet takes one hit
     bool wearingSpinyHelmet() const;  // a worn Spiny helmet lets Mario stomp Spiny enemies
     void drawBatch3(int cx, int cy);
+    void drawBatch3Back(int cx, int cy);  // Rocky Wrench in play: priority 14, behind the tile layer
     void drawPlayerSprite(int cx, int cy, double alpha);
     void drawWornHelmet(int cx, int cy);  // after the player sprite, only when it was drawn (not while blinking / hidden)
     bool playerSpriteDrawn_ = false;

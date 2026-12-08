@@ -3798,6 +3798,9 @@ void LevelViewer::tick() {
         // Jump sounds (ControllableObject::vfunction54, the jump state: "JumpBig" / "JumpSmall" by size, "SwimJump"
         // for a stroke; names and caller confirmed, the size test inferred).
         if (player_.spinJump() && player_.onGround()) player_.setSpinJump(false);  // a spin jump ends on landing
+        // Wall kick (7.8 ControllableObject state 0x13: new vx / vy, facing flipped, then "JumpBig" / "JumpSmall" by size
+        // [C]; Demo 2.1 has no wall jump). The ground-jump test below never saw it, so it was silent (AccAppsBlued, Beta 6).
+        if (player_.wallKicked()) playSE(player_.big() ? "JumpBig" : "JumpSmall");
         if (player_.swimming() || player_.inWater()) {
             player_.setSpinJump(false);
             if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");
@@ -4233,6 +4236,7 @@ void LevelViewer::render(double alpha) {
     // Vines: priority 14 like the map objects below, but Stage::vfunction9 @00499de0 submits the event list (6000s, Vine) before the
     // map objects, and equal priorities keep call order, so Semi Solid bodies / Wall / Water (14) cover the vines (docs/layer_order.md).
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);  // vines: priority 14, behind the tiles
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawBatch3Back(cx, cy);  // Rocky Wrench in its hole: priority 14
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy, DrawPass::Back); }  // water / one-way platforms sit behind the tile layer
 
     // Liquids: map-object water (32), then the main-layer / stage liquid. Demo 2.1 draws the latter at 73-74, over Mario and

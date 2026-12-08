@@ -478,7 +478,7 @@ void LevelViewer::spawnBatch3() {
                                              o.value("Ignited", false));
                     break;
                 case 6033:
-                    b3_.burners.emplace_back(x, y, num(o, "Direction", 0), 180, num(o, "Action", 0), num(o, "Bullet", 0));
+                    b3_.burners.emplace_back(x, y, num(o, "Direction", BurnerHazard::kDefaultDirection), 180, num(o, "Action", 0), num(o, "Bullet", 0));
                     break;
                 case 6054:
                     b3_.banzaiBlasters.emplace_back(x, y, num(o, "Interval", BanzaiBillBlaster::kDefaultIntervalSeconds));
@@ -1548,6 +1548,20 @@ void LevelViewer::updateBatch3() {
     }
 }
 
+// Rocky Wrench (3036) in play: priority 14, behind the main tile layer (15) in every state of its hole cycle [C] (2019 vfunction224
+// @ 0x0057fc90). The ground covers it while it is sunk and while it rises; only the part above the surface shows.
+void LevelViewer::drawBatch3Back(int cx, int cy) {
+    if (!playing_) return;  // the editor draws the placed object in drawBatch3
+    for (const RockyWrench& rw : b3_.rockyWrenches) { const auto lerpHere = lerpScope(b3_.rockyWrenches, rw);
+        if (rw.gone()) continue;
+        const SpriteSheet* sheet = nullptr;
+        SDL_Texture* tex = nullptr;
+        const int legacy = rw.frame();
+        if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, rw.x(), rw.y(), cx, cy, player_.x() > rw.x());
+        else noteFallback("MISSING_ART", "Enemy 3036 (no Enemy frame " + std::to_string(legacy) + ")");
+    }
+}
+
 void LevelViewer::drawBatch3(int cx, int cy) {
     auto enemyFrame = [&](int type, const char* anim, int legacy, float x, float y, bool flip, double angle = 0.0, float scale = 1.0f) {
         if (const ESheet* es = enemySheet(type))
@@ -1636,18 +1650,17 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const BurnerHazard& br : b3_.burners) {
         const SpriteSheet* s = mo;
         SDL_Texture* t = moTex;
-        const double ang = br.direction() * 90.0;
+        const double ang = BurnerHazard::spriteAngle(br.direction());  // (Direction - 1) * 90 [C], 0 left, 1 up, 2 right, 3 down
         if (sheetWithFrame("MapObject", 0x71, s, t)) drawFrame(s, t, 0x71, br.x(), br.y(), cx, cy, false, ang);
         if (br.flaming()) {
             const SpriteSheet* bs = nullptr;
             SDL_Texture* bt = nullptr;
-            const int ffi = 0x23 + static_cast<int>((tick_ / 4) % 3);
+            // The flame is Bullet frame 0x23 only [C] (Burner::vfunction40 passes 0x23); 0x24 / 0x25 are other, small bullets in
+            // every sheet, which the old 3-frame cycle flashed in (and 0x25 does not exist in most sheets).
+            const int ffi = 0x23;
             if (sheetWithFrame("Bullet", ffi, bs, bt)) {
                 float fx = br.x(), fy = br.y();
-                if (br.direction() == 0) fx += 24.0f;
-                else if (br.direction() == 1) fy += 24.0f;
-                else if (br.direction() == 2) fx -= 24.0f;
-                else fy -= 24.0f;
+                BurnerHazard::flameSpot(br.x(), br.y(), br.direction(), fx, fy);
                 drawFrame(bs, bt, ffi, fx, fy, cx, cy, false, ang);
             }
         }
@@ -1731,7 +1744,16 @@ void LevelViewer::drawBatch3(int cx, int cy) {
 
     // Ghost House & Extended Enemies.
     for (const BooEnemy& boo : b3_.boos) { const auto lerpHere = lerpScope(b3_.boos, boo);
-        enemyFrame(3033, boo.isHiding() ? "Shy" : "Idle", boo.isHiding() ? 0x7a : 0x7b, boo.x(), boo.y(), player_.x() > boo.x());
+        // Frames (2019 Boo::vfunction223 @ 0x0057e680 [C]): chasing (state 0x43) = 0x7a, the tongue-out face; stopped and
+        // shy (0x46) = 0x7b, hands over the face. They were swapped, so a Boo looked shy while it chased (Anthony, Beta 6).
+        // Facing: Boo always turns toward Mario (+0xc0 face-left set while it is right of him, vf110 / vf115 [C]). The
+        // classic Enemy.sprite Boo looks left but every E_Boo sheet (NSMB, NSMBWii, NSMBU, CandyArcade, SM64, SMW
+        // packs) looks right, so the mirror depends on which art is drawn.
+        const ESheet* booSheet = enemySheet(3033);
+        const bool booArtLooksRight = booSheet && booSheet->sheet.animation(boo.isHiding() ? "Shy" : "Idle");
+        const bool marioRight = player_.x() > boo.x();
+        enemyFrame(3033, boo.isHiding() ? "Shy" : "Idle", boo.isHiding() ? 0x7b : 0x7a, boo.x(), boo.y(),
+                   booArtLooksRight ? !marioRight : marioRight);
     }
     for (const StretchEnemy& st : b3_.stretches) { const auto lerpHere = lerpScope(b3_.stretches, st);
         int frame = st.frame();  // 172 walk, 173..176 pop-up / sink [C]; -1 hidden
@@ -1751,9 +1773,14 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         enemyFrame(3035, "", mm.frame(), mm.x(), mm.y(), mm.facingRight());
     }
     for (const RockyWrench& rw : b3_.rockyWrenches) { const auto lerpHere = lerpScope(b3_.rockyWrenches, rw);
-        if (rw.gone() || (playing_ && !rw.popped())) continue;
-        enemyFrame(3036, "", rw.frame(), rw.x(), rw.y(), player_.x() > rw.x());
-        for (const EnemyShot& w : rw.wrenches()) enemyFrame(3036, "", 135, w.x, w.y, w.vx > 0);
+        if (rw.gone()) continue;
+        // In play the mole itself is drawn BEHIND the ground by drawBatch3Back (priority 14 [C]); here only the editor shows it.
+        if (!playing_) enemyFrame(3036, "", rw.frame(), rw.x(), rw.y(), player_.x() > rw.x());
+        // The Wrench is its own object, Enemy frame 0x11 = 17 (Wrench::vfunction223 @ 0x005bbee0 [C]). It used to be drawn with
+        // frame 135, a second Rocky Wrench body: that was the "copy" flying out of every mole.
+        if (playing_ && rw.holdingWrench())
+            enemyFrame(3036, "", 17, rw.x() + (player_.x() < rw.x() ? -16.0f : 16.0f), rw.y() - 20.0f, player_.x() < rw.x());
+        for (const EnemyShot& w : rw.wrenches()) enemyFrame(3036, "", 17, w.x, w.y, w.vx > 0);
     }
     for (const Magikoopa& mk : b3_.magikoopas) { const auto lerpHere = lerpScope(b3_.magikoopas, mk);
         if (mk.gone() || (playing_ && !mk.visible())) continue;

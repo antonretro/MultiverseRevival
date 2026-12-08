@@ -26,6 +26,7 @@ namespace mvr {
 //   shot <name>               saves the screen to <file>.<name>.bmp (3DS: both screens, 400x480)
 //   key [ctrl+][shift+]<k>    a keyboard press: a letter, Escape or Return, with modifiers held for it (editor shortcuts)
 //   click <x> <y> / hover <x> <y>   the mouse at that point in UI units (a left click, or only a move)
+//   mousedown <x> <y> / mouseup <x> <y>   press / release the left button there; hovers in between make a drag
 //   remember <what>           keeps the app's answer for <what> (setProbe: "level" = the viewer's file, "hubfocus" = the
 //                             LEVELS hub's focused row)
 //   same <what>               FAIL unless <what> still gives the remembered answer (b6-exithang: Back to Levels after a
@@ -57,6 +58,7 @@ private:
     std::vector<std::string> lines_;
     size_t at_ = 0;
     int wait_ = 0, release_ = -100, releaseIn_ = 0;  // release_: the held button (-100 = none; -1 / -2 are the triggers)
+    bool padMouseHeld_ = false;  // between mousedown and mouseup: motion events carry the left button
     std::string untilScreen_;
     int untilLeft_ = 0;
     bool stickOn_ = false;

@@ -192,6 +192,10 @@ private:
     bool wallBump_ = false;
     int wallTx_ = -1, wallTy_ = -1;
     int bumpQuiet_ = 0;  // ticks left before a wall hit makes the bump sound again (wedged shell)
+    // Boxed in (a one-block-wide gap, ours): a walker that hits a wall again within kBoxedTurnTicks of its last wall turn stands
+    // still (no more flips) and tries to walk on again every kBoxedRetryTicks. See Enemy::moveX.
+    int sinceTurn_ = 1000, boxedTicks_ = 0;
+    float boxedVx_ = 0;
     int age_ = 0, spikeCountdown_ = 0, pendingBurst_ = 0;
     bool held_ = false;
     bool bubbled_ = false;

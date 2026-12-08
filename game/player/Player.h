@@ -33,6 +33,7 @@ public:
     bool highWaterJump() const { return highWaterJump_; }
     void setWallJump(bool on) { wallJump_ = on; }
     bool wallSliding() const { return wallSliding_; }
+    bool wallKicked() const { return wallKicked_; }  // a wall kick started this tick (the viewer plays its jump sound)
     void setSlopeSlide(bool on) { slopeSlide_ = on; if (!on) slopeSliding_ = false; }
     bool slopeSliding() const { return slopeSliding_; }
     static constexpr float kWallSlideSpeed = 1.25f, kWallKickSpeed = 2.0f;
@@ -253,7 +254,7 @@ private:
     int facing_ = 1;
     int pMeter_ = 0;
     bool spinJump_ = false;
-    bool wallJump_ = false, wallSliding_ = false;
+    bool wallJump_ = false, wallSliding_ = false, wallKicked_ = false;
     bool highWaterJump_ = true;  // ability card HighJumpOutOfWater
     int wallLock_ = 0, wallLockDir_ = 0;  // ticks left / direction (-1 left, 1 right) steering is blocked after a kick
     int wallSide(const SolidFn& isSolid, const PlayerInput& in) const;
