@@ -77,6 +77,30 @@ static void openPicker(LevelViewer& v, Editor& ed, const char* tag) {
     std::printf("(a) open picker %-22s call %8.1f  first picture %8.1f  all on screen %8.1f ms\n", tag, call, first, ready);
 }
 
+// (a2): in the open picker, step down the style list one style at a time; per style the ms until its cards' pictures are all
+// shown (no picture waiting). Esc closes the picker at the end.
+static void browseStyles(LevelViewer& v, Editor& ed, int steps, const char* tag) {
+    key(ed, SDLK_TAB);  // the style list
+    double sum = 0, worst = 0;
+    for (int s = 0; s < steps; ++s) {
+        const double t0 = nowMs();
+        key(ed, SDLK_DOWN);
+        double ready = -1;
+        for (int i = 0; i < 2400; ++i) {
+            char name[64];
+            std::snprintf(name, sizeof name, "%s_style%d_f%02d", tag, s, i);
+            frame(v, ed, false, (s == 0 && (i == 0 || i == 5 || i == 15 || i == 40)) ? name : nullptr);
+            if (i > 2 && LoadingIndicator::get().active() == 0) { ready = nowMs() - t0; break; }
+        }
+        sum += ready;
+        worst = std::max(worst, ready);
+        std::printf("(a) browse %-26s style %2d: cards ready %8.1f ms\n", tag, s + 1, ready);
+    }
+    std::printf("(a) browse %-26s avg %8.1f  worst %8.1f ms per style\n", tag, sum / std::max(1, steps), worst);
+    key(ed, SDLK_ESCAPE);
+    frame(v, ed, true);
+}
+
 // (b)/(d): in the open picker, move `down` styles (negative = up) in the style list, then Enter on its first theme.
 static void switchStyle(LevelViewer& v, Editor& ed, int down, const char* tag) {
     key(ed, SDLK_TAB);  // the style list
@@ -136,6 +160,14 @@ int main(int argc, char** argv) {
     std::printf("start: %.1f ms, %zu levels, stage %s/%s\n", nowMs() - t0, viewer.levelCount(), viewer.styleName().c_str(),
                 viewer.themeName().c_str());
     for (int i = 0; i < 3; ++i) frame(viewer, ed, true);
+
+    ed.setBackgroundPreviews(false);  // the idle pre-builder stays out of the numbers (it only runs in Edit mode after 1.5 s idle)
+    // Icons first (Anthony: the picker's pictures take a while to show up): open, browse styles, close; open again.
+    openPicker(viewer, ed, "icons: 1st open");
+    browseStyles(viewer, ed, std::getenv("MVR_SPEED_BROWSE") ? std::atoi(std::getenv("MVR_SPEED_BROWSE")) : 8, "icons: 1st open");
+    openPicker(viewer, ed, "icons: reopen");
+    browseStyles(viewer, ed, 2, "icons: reopen");
+    if (std::getenv("MVR_SPEED_ICONS_ONLY")) return 0;
 
     openPicker(viewer, ed, "1st open");
     switchStyle(viewer, ed, 2, "1st A->B");
