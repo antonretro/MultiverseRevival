@@ -661,6 +661,10 @@ int main(int, char**) {
             left.left = true;
             for (int i = 0; i < 5; ++i) four.update(left);
             CHECK(four.selectedCharacter() == 0 && four.takeCharacterChange() == "Mario", "intro: Left stops at the first hero");
+            // Beta 6 item 21: one scale for the whole row (NSMB: Mario 21, Luigi 20, Toad 23 px all draw x1, never Luigi x2 / Toad x1).
+            CHECK(StageIntroCard::heroScaleFor({21, 20, 23, 23}) == 1, "intro: a row with one tall hero draws everyone x1");
+            CHECK(StageIntroCard::heroScaleFor({16, 16, 16, 16}) == 2, "intro: SMB1-sized heroes all draw x2");
+            CHECK(StageIntroCard::heroScaleFor({20, 22, 20, 20}) == StageIntroCard::heroScaleFor({22, 20, 20, 20}), "intro: the scale does not depend on who is picked");
         }
         {  // the name block: drawable text, wrapped, never numeric-only junk
             using L = std::vector<std::string>;

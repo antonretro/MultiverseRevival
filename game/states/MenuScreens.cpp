@@ -1500,7 +1500,17 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const SpriteSheet& sh = heroSheet(selected_, cache);
         if (!sh.frames.empty()) { heroH = sh.frames[0].h; heroW = sh.frames[0].w; }
     }
-    const int heroScale = heroH <= 20 ? 2 : 1;
+    // Beta 6 item 21 (Anthony: "Mario/Luigi drawn large, Toads small"): every hero on the row is drawn in the same form (the
+    // small sheet's frame 0) at ONE scale, picked from the tallest hero on the row, so switching never jumps between x2 and x1
+    // (NSMB: Mario 21 px, Luigi 20, Toad 23 used to be x1 / x2 / x1). The original draws every hero as an in-game sprite at the
+    // same 1:1 scale [I]; the x2 for small sheets is ours.
+    std::vector<int> rosterHeights{heroH};
+    for (int pos = 0; pos < static_cast<int>(roster_.size()); ++pos) {
+        TextureCache* cache = nullptr;
+        const SpriteSheet& sh = heroSheet(pos, cache);
+        if (!sh.frames.empty()) rosterHeights.push_back(sh.frames[0].h);
+    }
+    const int heroScale = heroScaleFor(rosterHeights);
     const int heroPxW = heroW * heroScale, heroPxH = heroH * heroScale;
     // The row: hero, then "x 5" (or "x" and an infinity mark), centred as one group; its middle halfway down the free space.
     constexpr float kLivesSize = 12;

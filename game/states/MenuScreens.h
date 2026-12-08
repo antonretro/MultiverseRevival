@@ -609,6 +609,13 @@ public:
     // A click / tap in window-UI coordinates (the Intro screen's mouse events): on an arrow it switches the hero.
     void pointer(int uiX, int uiY, bool click);
     static constexpr int kSlideFrames = 8;  // the quick slide when the hero changes
+    // The one whole-number scale every hero on the row is drawn at (Beta 6 item 21: same form, same scale): x2 while the
+    // tallest small-sheet frame on the row fits 20 px, else x1 (big / HD sheets). Empty: x2.
+    static int heroScaleFor(const std::vector<int>& frameHeights) {
+        int tallest = 0;
+        for (int h : frameHeights) tallest = std::max(tallest, h);
+        return tallest <= 20 ? 2 : 1;
+    }
     // The character picked since the last call ("" when none): the caller sets the player's character to it.
     std::string takeCharacterChange() { std::string c = std::move(chosen_); chosen_.clear(); return c; }
     int selectedCharacter() const { return selected_; }  // position in the roster
