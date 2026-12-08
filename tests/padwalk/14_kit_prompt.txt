@@ -1,0 +1,34 @@
+# b6-kitdlg: Save as prompt + style picker shots
+until Title 600
+wait 90
+press A
+wait 200
+log --- MY LEVELS: New level -> editor
+press Right
+wait 30
+press A
+until Levels 200
+wait 30
+press A
+until Editor 400
+wait 120
+shot editor_tips
+press A
+press A
+press A
+press A
+press A
+press A
+press A
+wait 30
+key ctrl+shift+s
+wait 20
+shot saveas
+hover 208 128
+wait 10
+shot saveas_hover
+key Escape
+wait 20
+key t
+wait 200
+shot picker

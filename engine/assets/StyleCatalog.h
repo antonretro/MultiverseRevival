@@ -83,12 +83,12 @@ public:
     // The Demo's rename for an old theme name in a style ("" = none).
     static std::string rename(const std::string& style, const std::string& theme);
 
+    bool hasArt(const std::string& addOn, const std::string& theme) const;  // the add-on theme has its own tile picture (tests)
 private:
     std::vector<std::string> own(const std::string& style) const;  // the style's own theme list
     std::vector<std::pair<ThemeSettings, std::vector<std::string>>> versions(const std::string& style) const;
     bool smbClone(const ThemeSettings& s, const std::string& style) const;
     std::string find(const std::vector<std::string>& list, const std::string& name) const;  // case-insensitive
-    bool hasArt(const std::string& addOn, const std::string& theme) const;
     struct Extra { std::string addOn, theme; };
     const std::map<std::string, Extra>& extras(const std::string& base) const;  // lower-case merged name -> source
 

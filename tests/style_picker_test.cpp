@@ -112,6 +112,7 @@ int main(int argc, char** argv) {
         const auto own = p ? cat.themes(tw) : cat.themes(base);  // a pack keeps its own list (levels naming it still load)
         for (const std::string& t : own) {
             if (!p) break;
+            if (!cat.hasArt(tw, t)) continue;  // a slot with no picture of its own is the no-art hide rule's, not a loss
             const std::string to = StyleCatalog::rename(base, t);
             if (!in(t) && !(to.size() && in(to))) { lost = true; std::printf("  lost theme: %s / %s\n", tw.c_str(), t.c_str()); }
         }
