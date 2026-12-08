@@ -319,7 +319,8 @@ SDL_Texture* TextureCache::pipeTint(const std::string& name, int color) {
     if (color < 1 || color > 3) return get(name);
     const std::string key = "#pipe:" + std::to_string(color) + ":" + name;
     if (auto it = cache_.find(key); it != cache_.end()) return it->second;
-    constexpr int swatches[][3] = {{33, 173, 16}, {250, 1, 1}, {24, 0, 255}};
+    // Colour 1 / 2 / 3 = orange / blue / red, the order of Demo 2.1's Pipe.png [C] (the first version had green / red / blue: a guess).
+    constexpr int swatches[][3] = {{255, 160, 48}, {40, 56, 255}, {240, 48, 24}};
     const auto& swatch = swatches[color - 1];
     const int swatchMin = std::min({swatch[0], swatch[1], swatch[2]});
     const int swatchRange = std::max({swatch[0], swatch[1], swatch[2]}) - swatchMin;

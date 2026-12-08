@@ -26,6 +26,7 @@
 #include "game/player/Costume.h"
 #include "game/player/PlayerAnim.h"
 #include "game/states/StageCamera.h"
+#include "game/render/PipeArt.h"
 
 namespace mvr {
 
@@ -1414,6 +1415,8 @@ void LevelViewer::buildStructures() {
     struct BuiltPipe { int x, y, dir; };
     std::vector<BuiltPipe> builtPipes;
     std::vector<std::pair<int, std::pair<int, int>>> rawPipeExits;
+    struct RunEnd { int ex, y, color; bool runsRight; int obj; };  // the column just past a horizontal pipe's last body piece
+    std::vector<RunEnd> runEnds;
     for (const auto& o : *it)
         if (o.is_object() && o.value("Type", 0) == 1010) bodyColumns.push_back(o.value("X", 0));
 
@@ -1471,11 +1474,13 @@ void LevelViewer::buildStructures() {
             if (dir == 2) {  // Horizontal pipe facing left, body going right (FUN_005f02e0: mouth 11/27, body 12/28)
                 add(x, y, 11); add(x, y + 1, 27);
                 const int maxLen = p.length > 0 ? p.length : 16;
-                for (int dx = 1; dx < maxLen && x + dx < level_.widthTiles; ++dx) {
+                int dx = 1;
+                for (; dx < maxLen && x + dx < level_.widthTiles; ++dx) {
                     if (p.length <= 0 && (std::find(bodyColumns.begin(), bodyColumns.end(), x + dx) != bodyColumns.end() ||
                                           !notSolid(x + dx, y) || !notSolid(x + dx, y + 1))) break;
                     add(x + dx, y, 12); add(x + dx, y + 1, 28);
                 }
+                runEnds.push_back({x + dx, y, color, true, objIndex});  // body ends on a vertical pipe: crossing (pipeart::crossingFor)
                 if (o.contains("StageName") || o.contains("PipeType") || o.contains("UseAsExitIndex"))
                     warps_.push_back({Warp::Right, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
                 continue;
@@ -1483,10 +1488,12 @@ void LevelViewer::buildStructures() {
             if (dir == 5 || dir == 3) {  // Horizontal pipe facing right, body going left (FUN_005f05d0: mouth 13/29, body 12/28)
                 add(x, y, 13); add(x, y + 1, 29);
                 const int maxLen = p.length > 0 ? p.length : 16;
-                for (int dx = 1; dx < maxLen && x - dx >= 0; ++dx) {
+                int dx = 1;
+                for (; dx < maxLen && x - dx >= 0; ++dx) {
                     if (p.length <= 0 && (!notSolid(x - dx, y) || !notSolid(x - dx, y + 1))) break;
                     add(x - dx, y, 12); add(x - dx, y + 1, 28);
                 }
+                runEnds.push_back({x - dx, y, color, false, objIndex});  // FUN_005134c0: body runs left, ends on the vertical body's right column
                 if (o.contains("StageName") || o.contains("PipeType") || o.contains("UseAsExitIndex"))
                     warps_.push_back({Warp::Left, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
                 continue;
@@ -1522,6 +1529,7 @@ void LevelViewer::buildStructures() {
                 const bool mouth = dx == (mouthRight ? len - 1 : 0);
                 add(x + dx, y, mouth ? (mouthRight ? 13 : 11) : 12); add(x + dx, y + 1, mouth ? (mouthRight ? 29 : 27) : 28);
             }
+            if (!mouthRight) runEnds.push_back({x + len, y, color, true, objIndex});  // PipeHorz FUN_00516ec0 checks the rightward run only
             warps_.push_back({Warp::Right, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
         } else if (type == 1018 || type == 1020 || type == 1026 || type == 1023 || type == 1024 || type == 1025 || type == 1014) {  // Bill Blaster stack, Wall, Water: tile cells (LevelViewerBatch2.cpp)
             for (const MapCell& mc : batch2Cells(o)) {
@@ -1532,6 +1540,31 @@ void LevelViewer::buildStructures() {
             }
         } else if (isPlatformObject("MapObject", type)) {  // Semi Solid, River Bridge, Solid (LevelViewerPlatforms.cpp)
             addPlatformCells(o);
+        }
+    }
+    // Pipe crossings (Demo 2.1 [C]: FUN_00512c10 / FUN_005134c0 / FUN_00516ec0, see game/render/PipeArt.h): a horizontal pipe whose
+    // body run ends against a vertical pipe's body turns the two cells it touches into half of the crossing picture. The original
+    // writes every object's first pass before these body runs, so the order of the pipes in the file does not matter (done here
+    // after all of them). A vertical body of another colour does not match (the original compares the run's own colour's piece).
+    if (!runEnds.empty()) {
+        std::unordered_map<size_t, size_t> lastAt;  // cell -> its newest piece in pipeTiles_
+        const auto cellOf = [&](int tx, int ty) { return static_cast<size_t>(ty) * level_.widthTiles + tx; };
+        const auto inside = [&](int tx, int ty) { return tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles; };
+        for (size_t i = 0; i < pipeTiles_.size(); ++i)
+            if (inside(pipeTiles_[i].tx, pipeTiles_[i].ty)) lastAt[cellOf(pipeTiles_[i].tx, pipeTiles_[i].ty)] = i;
+        const auto tileOf = [&](int tx, int ty, int color) {  // -1 = nothing of this colour's body there
+            if (!inside(tx, ty)) return -1;
+            if (auto f = lastAt.find(cellOf(tx, ty)); f != lastAt.end()) return pipeTiles_[f->second].color == color ? pipeTiles_[f->second].tileId : -1;
+            return color == 0 ? static_cast<int>(level_.tileAt(tx, ty)) : -1;  // a pipe body painted in the tile layer (green only)
+        };
+        for (const RunEnd& re : runEnds) {
+            int top = 0, bottom = 0;
+            if (!pipeart::crossingFor(re.runsRight, tileOf(re.ex, re.y, re.color), tileOf(re.ex, re.y + 1, re.color), top, bottom)) continue;
+            for (int k = 0; k < 2; ++k) {
+                const int tile = k == 0 ? top : bottom, ty = re.y + k;
+                if (auto f = lastAt.find(cellOf(re.ex, ty)); f != lastAt.end()) pipeTiles_[f->second].tileId = tile;
+                else pipeTiles_.push_back({re.ex, ty, tile, re.color, 14, false, false, 0, false, -1});
+            }
         }
     }
     // Overlapping platforms: the lower one in front (Mario Maker). drawBackStructures draws by priority (body 14, top 15,
@@ -1599,7 +1632,8 @@ void LevelViewer::buildStructures() {
 
 // Green pipes come from the theme's tile sheet (vertical head 14/15, body 30/31; horizontal mouth 11/27, body 12/28).
 // Coloured ones (Color 1–3) come from Pipe.png, where each colour is a 5-tile-wide block: vertical pipe in columns 3–4
-// (head row 0, body row 1), horizontal pipe in columns 0–2. Status: placed by eye; Color 1/2/3 -> orange/blue/red is a guess.
+// (head row 0, body row 1, upside-down head row 2), horizontal pipe in columns 0–2 (rows 0–1), the crossing in columns 0–1
+// (rows 2–3). Color 1 / 2 / 3 = orange / blue / red [C] (Demo 2.1's Pipe.png, confirmed).
 // Water, one-way platforms and bridges: drawn after the backdrop and before the tiles, so the level's ground always
 // covers them (Anthony's Athletic tree/platform was sitting in front of the ground when this was in pipeTiles_).
 void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass) {
@@ -1706,25 +1740,20 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
     for (const PipeTile& pt : pipeTiles_) {
         if (pt.front != front) continue;
         SDL_Texture* sheet = tiles;
-        int col = pt.tileId % 16, row = pt.tileId / 16;
+        int tileId = pt.tileId;
+        int col = tileId % 16, row = tileId / 16;
+        // A crossing piece (pipeart.h): the sheet may not have the art (a style's own tile sheet), then the plain body shows.
+        if (pipeart::isCrossing(tileId)) {
+            int pc = 0, pr = 0;
+            const bool inAtlas = pt.color >= 1 && pt.color <= 3 && matchingAtlas && pipeart::atlasPiece(tileId, pc, pr) &&
+                                 textures_->tileHasArt(pipeLookup.image, pr * 16 + (pt.color - 1) * 5 + pc);
+            if (!inAtlas && !textures_->tileHasArt(theme_.tileImage, tileId)) tileId = pipeart::plainBodyFor(tileId);
+            col = tileId % 16; row = tileId / 16;
+        }
         if (pt.color >= 1 && pt.color <= 3) {
             const int base = (pt.color - 1) * 5;
             int pipeCol = -1, pipeRow = 0;
-            switch (pt.tileId) {
-                case 11: pipeCol = 0; break;
-                case 27: pipeCol = 0; pipeRow = 1; break;
-                case 12: pipeCol = 1; break;
-                case 28: pipeCol = 1; pipeRow = 1; break;
-                case 13: pipeCol = 2; break;
-                case 29: pipeCol = 2; pipeRow = 1; break;
-                case 14: pipeCol = 3; break;
-                case 15: pipeCol = 4; break;
-                case 30: pipeCol = 3; pipeRow = 1; break;
-                case 31: pipeCol = 4; pipeRow = 1; break;
-                case 46: pipeCol = 3; pipeRow = 2; break;
-                case 47: pipeCol = 4; pipeRow = 2; break;
-            }
-            if (pipeCol >= 0) {
+            if (pipeart::atlasPiece(tileId, pipeCol, pipeRow)) {
                 const int atlasTile = pipeRow * 16 + base + pipeCol;
                 SDL_Texture* atlas = matchingAtlas && textures_->tileHasArt(pipeLookup.image, atlasTile)
                     ? textures_->get(pipeLookup.image) : nullptr;

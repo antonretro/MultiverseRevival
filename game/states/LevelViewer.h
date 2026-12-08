@@ -179,6 +179,12 @@ public:
     // Title / Theme / GameTheme / BackgroundColor call applySettings().
     nlohmann::json& levelData() { return level_.raw; }
     void objectsChanged();  // re-derive pipes, enemies, block contents, start point
+    // The pipe piece (tile sheet id; 0x8e..0x9f = a crossing half) on a cell and its Color, -1 when no pipe piece is there (tests).
+    int pipePieceAt(int tx, int ty, int* color = nullptr) const {
+        for (size_t i = pipeTiles_.size(); i-- > 0;)
+            if (pipeTiles_[i].tx == tx && pipeTiles_[i].ty == ty) { if (color) *color = pipeTiles_[i].color; return pipeTiles_[i].tileId; }
+        return -1;
+    }
     void applySettings();   // re-read settings from levelData() and set the level up again (style, theme, sprites)
     void resizeLevel(int pagesX, int pagesY);
     // Blank 16-page level with ground and a start point. ourLevel: a level made here, so no AbilityFlag key means the
