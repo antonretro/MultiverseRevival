@@ -716,6 +716,8 @@ private:
     struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0;
                       bool overGround = false; int obj = -1; int layer = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
+    std::string sharedPipeFile_;     // the Pipe.png (Demo 2.1 order) the generated pipe colours take their ramps from
+    bool sharedPipeTried_ = false;
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
     std::vector<PipeTile> backTiles_;

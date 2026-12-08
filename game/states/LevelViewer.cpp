@@ -1736,7 +1736,19 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
 void LevelViewer::drawStructures(int cx, int cy, bool front) {
     SDL_Texture* tiles = textures_->get(theme_.tileImage);
     const auto pipeLookup = textures_->findThemed("Pipe", theme_.suffixes("Pipe"), "Pipe");
-    const bool matchingAtlas = pipeLookup.tier >= 0 && pipeLookup.tier <= tileLookup_.tier;
+    // The style's own Pipe.png counts only when it follows Demo 2.1's orange / blue / red order (a Pipe.png of another version can
+    // be green / red / blue, or v7.25's WarioLand yellow / green / pink): else the colours are made from the theme's own tiles.
+    const std::string pipeFile = textures_->pathOf(pipeLookup.image);
+    const bool matchingAtlas = pipeLookup.tier >= 0 && pipeLookup.tier <= tileLookup_.tier && textures_->pipeFileFollowsOrder(pipeFile);
+    const bool ownRejected = pipeLookup.tier >= 0 && pipeLookup.tier <= tileLookup_.tier && !matchingAtlas;
+    if (!sharedPipeTried_) {  // the ramps come from the first Demo 2.1-order Pipe.png in the data folders
+        sharedPipeTried_ = true;
+        for (const std::string& dir : dataDirs_) {
+            const std::string f = (fs::path(dir) / "Resources" / "Sprite" / "Pipe.png").string();
+            if (vfs::exists(f) && textures_->pipeFileFollowsOrder(f)) { sharedPipeFile_ = f; break; }
+        }
+        if (sharedPipeFile_.empty() && matchingAtlas) sharedPipeFile_ = pipeFile;
+    }
     for (const PipeTile& pt : pipeTiles_) {
         if (pt.front != front) continue;
         SDL_Texture* sheet = tiles;
@@ -1754,13 +1766,19 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
         }
         // 2. Otherwise a coloured pipe is recoloured from the theme's own green pipe tiles, and a crossing the sheet has no art
         // for is built from its own body tiles (engine/render/PipeGen.h, runtime only); last resort: the old tint / the plain body.
+        const bool crossing = pipeart::isCrossing(tileId);
+        const bool realArt = !crossing || (textures_->tileHasArt(theme_.tileImage, 142) && textures_->tileHasArt(theme_.tileImage, 143) &&
+                                           textures_->tileHasArt(theme_.tileImage, 158) && textures_->tileHasArt(theme_.tileImage, 159));  // all four, else it is built whole
+        const bool recolour = pt.color >= 1 && pt.color <= 3 && pipePiece;
+        if (static const bool logPipes = std::getenv("MVR_PIPE_LOG") != nullptr; logPipes) {  // proof: what each pipe piece is drawn from
+            static std::set<std::string> said;
+            const std::string what = std::string(own ? "own Pipe.png" : recolour ? (ownRejected ? "generated recolour (own Pipe.png not orange/blue/red)" : "generated recolour") : "tile sheet") + (crossing ? (own || realArt ? ", crossing real" : ", crossing generated") : "");
+            const std::string line = "PIPEART style=" + styleName() + " tileSheet=" + theme_.tileImage + " pipeSheet=" + pipeLookup.image + " pipeFile=" + textures_->pathOf(pipeLookup.image) + " tier=" + std::to_string(pipeLookup.tier) + "/" + std::to_string(tileLookup_.tier) + " color=" + std::to_string(pt.color) + " " + what;
+            if (said.insert(line).second) SDL_Log("%s", line.c_str());
+        }
         if (!own) {
-            const bool crossing = pipeart::isCrossing(tileId);
-            const bool realArt = !crossing || (textures_->tileHasArt(theme_.tileImage, 142) && textures_->tileHasArt(theme_.tileImage, 143) &&
-                                               textures_->tileHasArt(theme_.tileImage, 158) && textures_->tileHasArt(theme_.tileImage, 159));  // all four, else it is built whole
-            const bool recolour = pt.color >= 1 && pt.color <= 3 && pipePiece;
             if (recolour || !realArt) {
-                if (SDL_Texture* gen = textures_->pipeGenerated(theme_.tileImage, pipeLookup.image, recolour ? pt.color : 0)) sheet = gen;
+                if (SDL_Texture* gen = textures_->pipeGenerated(theme_.tileImage, sharedPipeFile_, recolour ? pt.color : 0)) sheet = gen;
                 else if (recolour) { if (SDL_Texture* tint = textures_->pipeTint(theme_.tileImage, pt.color)) sheet = tint; }
                 if (crossing && sheet == tiles && !realArt) { tileId = pipeart::plainBodyFor(tileId); col = tileId % 16; row = tileId / 16; }
             }

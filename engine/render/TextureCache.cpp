@@ -428,7 +428,17 @@ static bool loadPipeImage(const std::string& path, pipegen::Image& out) {
     return true;
 }
 
-SDL_Texture* TextureCache::pipeGenerated(const std::string& sheet, const std::string& refSheet, int color) {
+bool TextureCache::pipeFileFollowsOrder(const std::string& file) {
+    const std::string key = "#pipeorder:" + file;
+    if (auto it = exists_.find(key); it != exists_.end()) return it->second;
+    pipegen::Image im;
+    const bool ok = !file.empty() && loadPipeImage(file, im) && pipegen::followsColourOrder(im);
+    exists_[key] = ok;
+    return ok;
+}
+
+SDL_Texture* TextureCache::pipeGenerated(const std::string& sheet, const std::string& refFile, int color) {
+    const std::string& refSheet = refFile;
     const std::string key = "#pipegen:" + std::to_string(color) + ":" + refSheet + ":" + sheet;
     if (auto it = cache_.find(key); it != cache_.end()) return it->second;
     SDL_Texture* result = nullptr;
@@ -439,8 +449,7 @@ SDL_Texture* TextureCache::pipeGenerated(const std::string& sheet, const std::st
         bool ok = color == 0;
         if (color >= 1 && color <= 3 && !refSheet.empty()) {
             pipegen::Image ref;
-            const std::string refPath = pathOf(refSheet);
-            ok = !refPath.empty() && loadPipeImage(refPath, ref) && pipegen::recolour(im, ref, color);
+            ok = loadPipeImage(refSheet, ref) && pipegen::recolour(im, ref, color);
         }
         if (ok) {
             SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, im.w, im.h, 32, SDL_PIXELFORMAT_RGBA32);

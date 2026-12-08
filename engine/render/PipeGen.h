@@ -24,5 +24,9 @@ bool tileEmpty(const Image& im, int tile);
 bool addCrossing(Image& sheet);
 // Recolours the pipe pieces of `sheet` (and its crossing) to colour 1 / 2 / 3 using the block of `ref` (Pipe.png). True when done.
 bool recolour(Image& sheet, const Image& ref, int color);
+// True when a Pipe.png follows Demo 2.1's colour order: block 1 (columns 0-4) orange / yellow, block 2 (5-9) blue, block 3 (10-14)
+// red / pink (mean hue of its saturated pixels). A Pipe.png from another version can order them differently (Classic 2019 /
+// v7.8: green, red, blue; v7.25 WarioLand: yellow, green, pink), which would make Color 2 draw green.
+bool followsColourOrder(const Image& pipePng);
 
 }  // namespace pipegen
