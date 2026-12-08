@@ -1107,8 +1107,22 @@ void AppContext::toTitle(bool pressStart) {
 
 void AppContext::openOptions(ScreenId from) {
     options.config = config;
-    // Beta 6 #24a (roster rule): Peach is offered only where the style being shown has a real Peach sheet.
-    options.peachAvailable = viewer.characterAvailable("Peach") && viewer.styleRules().characterAllowed("Peach");
+    // Beta 6 #24a (roster rule): in a level (the pause menu) Peach is offered only where that style has a real Peach sheet;
+    // from the title / main menu, when any installed style ships one (she is then played only in those styles).
+    if (from == ScreenId::Pause) {
+        options.peachAvailable = viewer.characterAvailable("Peach") && viewer.styleRules().characterAllowed("Peach");
+    } else {
+        if (peachInAnyStyle < 0) {
+            peachInAnyStyle = 0;
+            const StyleCatalog& cat = viewer.catalog();
+            for (const std::string& style : cat.styles()) {
+                for (const std::string& dir : cat.spriteDirs(style))
+                    if (mvr::vfs::exists(fs::path(dir) / "PeachSmall.sprite")) { peachInAnyStyle = 1; break; }
+                if (peachInAnyStyle) break;
+            }
+        }
+        options.peachAvailable = peachInAnyStyle == 1;
+    }
     options.open();
     optionsReturn = from;
     screen = ScreenId::Options;

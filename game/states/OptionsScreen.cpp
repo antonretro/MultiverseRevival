@@ -198,6 +198,11 @@ const char* OptionsScreen::tabName(int tab) {
 std::string OptionsScreen::valueText(int item) const {
     if (item == kOnline) return onlineStatus_;
     if (item == kWonder3D && config.wonder3d != wonder3dAtLaunch) return valueTextOf(config, item) + " - Restart to apply";
+    if (item == kCharacter) {  // a saved hero the row does not offer here (Peach without real art): show who plays, keep the save
+        const std::vector<int> list = characterChoices();
+        const int at = character::index(config.character);
+        if (!character::isName(config.character) || std::find(list.begin(), list.end(), at) == list.end()) return "Mario";
+    }
     return valueTextOf(config, item);
 }
 

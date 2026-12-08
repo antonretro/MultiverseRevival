@@ -125,6 +125,10 @@ int main(int argc, char** argv) {
                   themeTypeOf("AirShip") == "Airship" && themeTypeOf("SnowNightNSMBU") == "Snow" && themeTypeOf("Overworld2") == "Overworld" &&
                   themeTypeOf("").empty(),
               "Theme types: words in the theme name, first match wins");
+        CHECK(themeTypeOf("Waterfall") == "Overworld" && themeTypeOf("StartWorld") == "Overworld" && themeTypeOf("Thousand") == "Overworld" &&
+                  themeTypeOf("Palace") == "Castle" && themeTypeOf("OutSideGhostHouse") == "Ghost house" && themeTypeOf("GhoseHouse") == "Ghost house" &&
+                  themeTypeOf("IceCave") == "Underground" && themeTypeOf("Star World") == "Sky" && themeTypeOf("BlueBeach") == "Underwater",
+              "Theme types match whole words only (Waterfall / Start / Thousand are not water / star / sand)");
         std::vector<LevelInfo> t(3);
         t[0].name = "a"; t[0].style = "SMW"; t[0].theme = "Castle";
         t[1].name = "b"; t[1].style = "SMB3"; t[1].theme = "Underground";
@@ -137,6 +141,14 @@ int main(int argc, char** argv) {
         CHECK(filterLevels(t, f).size() == 2, "Filter by theme type (Castle + CastleNight)");
         f.style = "SMB3";
         CHECK(filterLevels(t, f).size() == 1, "Game style and theme type together");
+        {
+            std::vector<LevelInfo> u = t;
+            u.emplace_back();
+            u.back().name = "d";  // theme not read yet
+            LevelFilter g;
+            g.themeType = "Underground";
+            CHECK(filterLevels(u, g).size() == 2, "Theme type keeps a level whose theme is not known yet");
+        }
         CHECK((distinctThemes(t, "SMB3") == std::vector<std::string>{"CastleNight", "Underground"}), "Theme row lists the chosen style's themes");
         std::vector<size_t> ti = filterLevels(t, {});
         LevelSort byStyle;

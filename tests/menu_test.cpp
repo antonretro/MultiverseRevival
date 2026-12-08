@@ -529,6 +529,8 @@ int main(int, char**) {
             CHECK(p.choices(OptionsScreen::kCharacter).size() == 4, "No real Peach in the style: four heroes, no Peach");
             p.config.character = "Peach";
             CHECK(p.choiceIndex(OptionsScreen::kCharacter) == 0, "Peach chosen where she is hidden shows Mario");
+            CHECK(p.valueText(OptionsScreen::kCharacter) == "Mario" && p.config.character == "Peach",
+                  "Hidden Peach: the value reads Mario (who plays), the save keeps Peach");
             p.peachAvailable = true;
             CHECK(p.choices(OptionsScreen::kCharacter).size() == 5 && p.choices(OptionsScreen::kCharacter)[4] == "Peach",
                   "A style with a real Peach offers her as the fifth");

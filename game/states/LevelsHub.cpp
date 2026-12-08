@@ -736,7 +736,8 @@ void LevelsHub::applyFilter() {
         if (pick == "Random") std::shuffle(shown_.begin(), shown_.end(), std::mt19937(shuffleSeed_));
         // Beta 6 #28: the Theme / Theme type rows, and the two grouped sorts (an unknown style / theme goes last).
         if (!f.theme.empty()) std::erase_if(shown_, [&](size_t i) { return online_[i].theme != f.theme; });
-        if (!f.themeType.empty()) std::erase_if(shown_, [&](size_t i) { return themeTypeOf(online_[i].theme) != f.themeType; });
+        if (!f.themeType.empty())  // a stage with no theme in the list stays (as on the local tabs)
+            std::erase_if(shown_, [&](size_t i) { return !online_[i].theme.empty() && themeTypeOf(online_[i].theme) != f.themeType; });
         if (pick == "Game style" || pick == "Theme") {
             const bool byStyle = pick == "Game style";
             std::stable_sort(shown_.begin(), shown_.end(), [&](size_t a, size_t b) {
@@ -1281,8 +1282,30 @@ LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
         i = ((i + dir) % n + n) % n;
         value = i == 0 ? std::string() : options[i - 1];
     };
+    // The themes the Theme row offers: those of the levels in the chosen pack (local tabs) and game style ("" = all).
+    auto themesHere = [&] {
+        std::vector<std::string> themes;
+        if (tab_ == Tab::Online) {
+            for (const StageMeta& s : online_)
+                if (!s.theme.empty() && (f.style.empty() || s.style == f.style) && std::find(themes.begin(), themes.end(), s.theme) == themes.end())
+                    themes.push_back(s.theme);
+            std::sort(themes.begin(), themes.end());
+        } else {
+            std::vector<LevelInfo> inPack;
+            for (const LevelInfo& lv : list())
+                if (f.group.empty() || lv.group == f.group) inPack.push_back(lv);
+            themes = distinctThemes(inPack, f.style);
+        }
+        return themes;
+    };
+    // A theme no level of the chosen pack / style has would hide everything: a Pack or Game style change drops it.
+    auto dropStaleTheme = [&] {
+        if (f.theme.empty()) return;
+        const std::vector<std::string> themes = themesHere();
+        if (std::find(themes.begin(), themes.end(), f.theme) == themes.end()) f.theme.clear();
+    };
     switch (r) {
-        case 0: cycle(f.group, distinctGroups(list())); break;
+        case 0: cycle(f.group, distinctGroups(list())); dropStaleTheme(); break;
         case 1: {
             std::vector<std::string> styles;
             if (tab_ == Tab::Online) {
@@ -1293,32 +1316,12 @@ LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
                 styles = distinctStyles(list());
             }
             cycle(f.style, styles);
-            // A theme the new style has no level in would hide everything: drop it.
-            if (!f.theme.empty()) {
-                bool kept = false;
-                if (tab_ == Tab::Online) {
-                    for (const StageMeta& s : online_) kept = kept || ((f.style.empty() || s.style == f.style) && s.theme == f.theme);
-                } else {
-                    const std::vector<std::string> themes = distinctThemes(list(), f.style);
-                    kept = std::find(themes.begin(), themes.end(), f.theme) != themes.end();
-                }
-                if (!kept) f.theme.clear();
-            }
+            dropStaleTheme();
             break;
         }
-        case 5: {  // Theme: the themes of the chosen game style's levels (every style's when it is All)
-            std::vector<std::string> themes;
-            if (tab_ == Tab::Online) {
-                for (const StageMeta& s : online_)
-                    if (!s.theme.empty() && (f.style.empty() || s.style == f.style) && std::find(themes.begin(), themes.end(), s.theme) == themes.end())
-                        themes.push_back(s.theme);
-                std::sort(themes.begin(), themes.end());
-            } else {
-                themes = distinctThemes(list(), f.style);
-            }
-            cycle(f.theme, themes);
+        case 5:  // Theme: the themes of the chosen pack's / game style's levels (all of them when both are All)
+            cycle(f.theme, themesHere());
             break;
-        }
         case 6: {  // Theme type: the kinds of place (themeTypeOf) in kThemeTypes order
             std::vector<std::string> types;
             for (const char* t : kThemeTypes) types.emplace_back(t);
@@ -3054,18 +3057,25 @@ void LevelsHub::drawPopup(SDL_Renderer* r) {
         case Popup::Filter: {
             const int n = static_cast<int>(popMenu_.items.size());
             const int values = n - 2;
-            const float w = std::min(W - 2 * margin, 230.0f);
-            // Rows shrink to fit a short screen (Beta 6 #28 added Theme / Theme type: ONLINE has up to 9 value rows).
+            // Rows shrink to fit a short screen (Beta 6 #28 added Theme / Theme type: ONLINE has up to 10 value rows). When even
+            // 11 u rows do not fit (a big UI size on a 240-line screen), the value rows go into two columns in a wider window.
             const float fixedH = topH + 2 * pad + 2 + 2 * (btnH + 3) - 3;
-            const float rowH = std::clamp((H - 2 * margin - fixedH) / static_cast<float>(std::max(1, values)) - 2, 11.0f, pixel_ ? 15.0f : 17.0f);
-            const float bodyH = static_cast<float>(values) * (rowH + 2) + 2 + 2 * (btnH + 3) - 3;
+            const float room = H - 2 * margin - fixedH;
+            const int cols = static_cast<float>(values) * (11.0f + 2) <= room || W - 2 * margin < 300.0f ? 1 : 2;
+            const int perCol = (values + cols - 1) / cols;
+            const float rowH = std::clamp(room / static_cast<float>(std::max(1, perCol)) - 2, 11.0f, pixel_ ? 15.0f : 17.0f);
+            const float w = std::min(W - 2 * margin, cols == 2 ? 2 * 230.0f : 230.0f);
+            const float bodyH = static_cast<float>(perCol) * (rowH + 2) + 2 + 2 * (btnH + 3) - 3;
             const FRect win = center(w, topH + 2 * pad + bodyH);
             frame(win, popTitle_, Icon::Gear);
             kit::Opacity op(open);
             popRects_.assign(static_cast<size_t>(n), FRect{});
-            float y = win.y + topH + pad;
+            const float colW = (win.w - 2 * pad - (cols - 1) * 4.0f) / static_cast<float>(cols);
+            const float top = win.y + topH + pad;
+            float y = top;
             for (int i = 0; i < values; ++i) {
-                const FRect rc{win.x + pad, y, win.w - 2 * pad, rowH};
+                const int col = i / perCol;
+                const FRect rc{win.x + pad + static_cast<float>(col) * (colW + 4.0f), top + static_cast<float>(i % perCol) * (rowH + 2), colW, rowH};
                 popRects_[static_cast<size_t>(i)] = rc;
                 const std::string& lab = popMenu_.items[static_cast<size_t>(i)].label;
                 std::string name = lab, val;
@@ -3076,9 +3086,8 @@ void LevelsHub::drawPopup(SDL_Renderer* r) {
                 kit::textMid(r, name, rc.x + 6, rc.y, rc.h, kBody, L.textSoft);
                 const FRect st{rc.r() - rc.w * 0.5f - 2, rc.y + 1.5f, rc.w * 0.5f, rc.h - 3};
                 kit::stepper(r, anim::id("lv.fs", static_cast<uint32_t>(i) + 1), st, kit::fit(val, kSmall, st.w - 18, kit::Weight::Bold), i == popMenu_.focus());
-                y += rowH + 2;
             }
-            y += 2;
+            y = top + static_cast<float>(perCol) * (rowH + 2) + 2;
             for (int k = 0; k < 2; ++k) {
                 const int i = values + k;
                 const FRect rc{win.x + pad, y, win.w - 2 * pad, btnH};

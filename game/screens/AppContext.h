@@ -336,6 +336,7 @@ struct AppContext {
 
     ScreenId screen = ScreenId::Title;
     ScreenId optionsReturn = ScreenId::Title;  // Options opens from the title or from the pause menu
+    int peachInAnyStyle = -1;  // Beta 6 #24a: does any installed style ship a real PeachSmall sheet (-1 = not looked yet)
     NavReturn<ScreenId> profileNav{ScreenId::Options};  // where the profile screen was opened from: Back returns there
     ScreenId changelogReturn = ScreenId::Title;  // What's new opens at start (title) or from Options
     UiInput ui;           // menu presses this frame (key-down edges)

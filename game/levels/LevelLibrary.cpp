@@ -204,25 +204,51 @@ bool matches(const LevelInfo& lv, const LevelFilter& f) {
     if (!f.group.empty() && lv.group != f.group) return false;
     if (!f.style.empty() && lv.style != f.style) return false;
     if (!f.theme.empty() && lv.theme != f.theme) return false;
-    if (!f.themeType.empty() && themeTypeOf(lv.theme) != f.themeType) return false;
+    // A level whose theme is not known (not read yet, or none in the file) stays in the list under a Theme type filter.
+    if (!f.themeType.empty() && !lv.theme.empty() && themeTypeOf(lv.theme) != f.themeType) return false;
     if (!containsNoCase(lv.creator, f.creator)) return false;
     return containsNoCase(lv.name, f.title) || containsNoCase(lv.title, f.title) || containsNoCase(displayName(lv), f.title);
 }
 
 std::string themeTypeOf(const std::string& theme) {
     if (theme.empty()) return {};
-    auto has = [&](const char* w) { return containsNoCase(theme, w); };
+    // Whole words only ("Waterfall" is not water, "Start" not star, "Thousand" not sand): the name split at spaces, '_' / '-',
+    // digits and CamelCase humps ("SnowNightNSMBU" -> snow night nsmbu), lower case. Two neighbours joined count as a word too
+    // ("AirShip" -> airship, "GhostHouse" -> ghosthouse).
+    std::vector<std::string> words;
+    {
+        std::string cur;
+        auto flush = [&] { if (!cur.empty()) { words.push_back(cur); cur.clear(); } };
+        for (size_t i = 0; i < theme.size(); ++i) {
+            const char c = theme[i];
+            const bool up = c >= 'A' && c <= 'Z', low = c >= 'a' && c <= 'z', dig = c >= '0' && c <= '9';
+            if (!up && !low && !dig) { flush(); continue; }
+            const char p = i ? theme[i - 1] : ' ';
+            const bool pUp = p >= 'A' && p <= 'Z', pLow = p >= 'a' && p <= 'z', pDig = p >= '0' && p <= '9';
+            const bool nLow = i + 1 < theme.size() && theme[i + 1] >= 'a' && theme[i + 1] <= 'z';
+            if (!cur.empty() && ((up && (pLow || pDig || (pUp && nLow))) || (dig != pDig))) flush();
+            cur += lower(c);
+        }
+        flush();
+        const size_t n = words.size();
+        for (size_t i = 0; i + 1 < n; ++i) words.push_back(words[i] + words[i + 1]);
+    }
+    auto has = [&](std::initializer_list<const char*> list) {
+        for (const char* w : list)
+            if (std::find(words.begin(), words.end(), w) != words.end()) return true;
+        return false;
+    };
     // First match wins, in kThemeTypes order ("UndergroundDesert" is Underground, "SunkenShip" Underwater, "DesertCave" Underground).
-    if (has("underground") || has("cave") || has("mine") || has("sewer")) return "Underground";
-    if (has("underwater") || has("water") || has("sunken") || has("ocean") || has("sea") || has("beach") || has("bay")) return "Underwater";
-    if (has("castle") || has("fortress") || has("palace") || has("tower") || has("bowser")) return "Castle";
-    if (has("ghost") || has("ghose") || has("haunt") || has("spooky")) return "Ghost house";
-    if (has("airship") || has("air ship") || has("ship") || has("tank")) return "Airship";
-    if (has("snow") || has("ice") || has("frozen") || has("winter")) return "Snow";
-    if (has("volcano") || has("lava") || has("fire")) return "Volcano";
-    if (has("desert") || has("sand")) return "Desert";
-    if (has("forest") || has("jungle") || has("wood") || has("autumn")) return "Forest";
-    if (has("sky") || has("athletic") || has("cloud") || has("space") || has("star")) return "Sky";
+    if (has({"underground", "cave", "caves", "mine", "mines", "sewer", "sewers"})) return "Underground";
+    if (has({"underwater", "water", "sunken", "ocean", "sea", "seaside", "beach", "bay"})) return "Underwater";
+    if (has({"castle", "fortress", "palace", "tower", "bowser"})) return "Castle";
+    if (has({"ghost", "ghose", "ghosthouse", "haunted", "spooky"})) return "Ghost house";
+    if (has({"airship", "ship", "tank"})) return "Airship";
+    if (has({"snow", "ice", "frozen", "winter"})) return "Snow";
+    if (has({"volcano", "lava", "fire"})) return "Volcano";
+    if (has({"desert", "sand"})) return "Desert";
+    if (has({"forest", "jungle", "wood", "woods", "autumn"})) return "Forest";
+    if (has({"sky", "athletic", "cloud", "clouds", "space", "star"})) return "Sky";
     return "Overworld";
 }
 
