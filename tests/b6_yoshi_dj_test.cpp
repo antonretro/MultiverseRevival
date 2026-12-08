@@ -449,6 +449,89 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (const Enemy& e : v.enemies()) goombaOut += e.type() == 3001 && e.state() == Enemy::State::KnockedAway;
         CHECK(goombaOut == 1, "Yellow Yoshi holding a shell: the landing quake knocks out the Goomba");
     }
+
+    // ---- D. Ground pound (card 0x200): Demo 2.1 FUN_005dbfa0 (fall), FUN_005d73c0 (landing on blocks), FUN_005d6fb0 (enemies) ----
+    // Mario starts in the air over column 10 (x 168); a block at (10, 9) has its top at y 144; the ground top is y 208.
+    struct PoundRun { bool started = false; bool landed = false; int blockHits = 0, enemyHits = 0, cannons = 0; float minVyAfterHit = 0; };
+    auto pound = [&](const char* name, int flags, bool big, uint16_t tile, int content, int enemyType, const std::string& sub) {
+        v.newLevel(name, false);
+        v.levelData()["AbilityFlag"] = flags;
+        if (tile) v.editTile(10, 9, tile);
+        if (content) put(v, "Item", {{"Index", 9 * v.level().widthTiles + 10}, {"Type", content}});
+        // The walker heads left at 0.5 px a tick during the ~30-tick pound fall: start it 12 px right so it is under him on impact.
+        if (enemyType) put(v, "Enemy", {{"Type", enemyType}, {"X", 180.0}, {"Y", 208.0}});
+        v.startPlaytest(168, 90);
+        v.applyAbilities();
+        if (big) v.giveBig();
+        const int b0 = v.poundBlockHits(), e0 = v.poundEnemyHits(), c0 = v.poundCannons();
+        PoundRun r;
+        int f = 0;
+        v.setTestInput({});
+        v.tick();
+        shot(v, sub, "f" + std::to_string(f++));
+        PlayerInput down;
+        down.down = true;
+        v.setTestInput(down);
+        v.tick();
+        r.started = v.pounding();
+        shot(v, sub, "f" + std::to_string(f++));
+        for (int i = 0; i < 70; ++i) {
+            v.tick();
+            if (v.poundEnemyHits() > e0) r.minVyAfterHit = std::min(r.minVyAfterHit, v.playerVy());
+            if (i % 2 == 0) shot(v, sub, "f" + std::to_string(f++));
+        }
+        v.setTestInput({});
+        r.landed = v.playerOnGround() && !v.pounding();
+        r.blockHits = v.poundBlockHits() - b0;
+        r.enemyHits = v.poundEnemyHits() - e0;
+        r.cannons = v.poundCannons() - c0;
+        return r;
+    };
+    {
+        const PoundRun r = pound("pound off", 0, false, 1, 0, 0, "b6_groundpound/keyless");
+        CHECK(!r.started, "ground pound: with no card (a key-less original level) Down in the air does nothing");
+        CHECK(v.level().tileAt(10, 9) == 1, "ground pound: no card, the brick he lands on stays");
+    }
+    {
+        const PoundRun r = pound("pound small brick", 0x200, false, 1, 0, 0, "b6_groundpound/small_brick");
+        CHECK(r.started, "ground pound: small Mario, Down in the air starts it (gate FUN_005e7c20 has no size rule)");
+        CHECK(r.landed && r.blockHits == 1 && v.level().tileAt(10, 9) == 1,
+              "ground pound: small Mario on an empty brick bumps it, the brick does NOT break (FUN_005d73c0 form 1 -> FUN_0058b7e0)");
+        CHECK(r.cannons == 1, "ground pound: a landing faster than 1.5 plays \"Cannon\" (FUN_005d73c0)");
+    }
+    {
+        const PoundRun r = pound("pound big brick", 0x200, true, 1, 0, 0, "b6_groundpound/big_brick");
+        CHECK(r.started && r.blockHits == 1 && v.level().tileAt(10, 9) == 0,
+              "ground pound: big Mario breaks an empty brick (FUN_005d73c0 -> FUN_0058ad90)");
+        CHECK(r.landed && v.playerForTests().y() > 200.0f, "ground pound: after breaking it he falls on to the ground below");
+    }
+    {
+        const size_t items0 = v.items().size();
+        const PoundRun r = pound("pound small q", 0x200, false, 2, 2002, 0, "b6_groundpound/small_qblock");
+        CHECK(r.blockHits == 1 && v.level().tileAt(10, 9) == 5 && (v.items().size() > items0 || v.playerBig()),
+              "ground pound: small Mario on a ? block: it gives its item (the Mushroom) and turns used");
+    }
+    {
+        const PoundRun r = pound("pound big coin brick", 0x200, true, 1, 2002, 0, "b6_groundpound/big_item_brick");
+        CHECK(r.blockHits == 1 && v.level().tileAt(10, 9) == 5,
+              "ground pound: big Mario on a brick holding an item gets the item, the brick does not break (FUN_00596040 -> hit)");
+    }
+    {
+        const PoundRun r = pound("pound hidden", 0x200, false, 3, 2002, 0, "b6_groundpound/hidden");
+        CHECK(r.blockHits == 0 && v.level().tileAt(10, 9) == 3, "ground pound: a hidden block is never hit from above (kind 0)");
+    }
+    {
+        const PoundRun r = pound("pound goomba", 0x200, false, 0, 0, 3001, "b6_groundpound/goomba");        CHECK(r.enemyHits == 1 && countState(v, Enemy::State::KnockedAway) == 1,
+              "ground pound: a Goomba under him is knocked out (FUN_005d6fb0, attack type 3)");
+        CHECK(r.minVyAfterHit >= 0.0f && r.landed && v.playerForTests().y() > 200.0f,
+              "ground pound: he goes through it, no stomp bounce, and lands");
+    }
+    {
+        const int lives0 = v.lives();
+        const PoundRun r = pound("pound spiny", 0x200, false, 0, 0, 3018, "b6_groundpound/spiny");
+        CHECK(r.enemyHits == 1 && v.dyingTicksForTests() == 0 && v.lives() == lives0,
+              "ground pound: a Spiny under him is knocked out too (Spiny FUN_00477bf0 takes type 3), Mario unhurt");
+    }
 }
 
 int main(int argc, char** argv) {

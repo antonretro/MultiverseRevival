@@ -259,6 +259,29 @@ void themeLog(const char* fmt, ...) {  // SDL_Log and theme_timing.log next to t
 }
 }  // namespace
 
+std::pair<std::string, std::string> Editor::pickerPair(const std::string& style, const std::string& theme) const {
+    const StyleCatalog& cat = viewer_.catalog();
+    const std::string base = cat.twinOf(style);
+    if (base.empty()) return {style, theme};
+    auto lowered = [](std::string s) { for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
+    if (lowered(style) == "sml1gb") {
+        const StyleCatalog::Pair p = cat.canonical(style, theme);
+        return {p.style.empty() ? base : p.style, p.theme};
+    }
+    const std::vector<std::string> th = cat.themes(base);  // a DEMO2 pack's theme: the same name, or its renamed one, in the base
+    for (const std::string& t : {theme, StyleCatalog::rename(base, theme)})
+        for (const std::string& x : th)
+            if (!t.empty() && lowered(x) == lowered(t)) return {base, x};
+    return {base, theme};
+}
+
+std::string Editor::pickerThemeSelected() const {
+    if (mode_ != Mode::Theme || themeStyle_ < 0 || themeStyle_ >= static_cast<int>(themeStyles_.size())) return {};
+    auto it = styleThemes_.find(themeStyles_[static_cast<size_t>(themeStyle_)]);
+    if (it == styleThemes_.end() || themeCard_ < 0 || themeCard_ >= static_cast<int>(it->second.size())) return {};
+    return it->second[static_cast<size_t>(themeCard_)];
+}
+
 void Editor::openThemeMenu() {
     if (mode_ == Mode::Playtest) return;
     gThemeOpenT0 = SDL_GetTicks();
@@ -271,7 +294,9 @@ void Editor::openThemeMenu() {
     themeMain_.clear();
     themeExpList_.clear();
     for (const std::string& st : viewer_.styleNames()) (styleExperimental(viewer_.catalog(), st) ? themeExpList_ : themeMain_).push_back(st);
-    const std::string cur = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
+    const std::string levelStyle = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
+    const auto shown = pickerPair(levelStyle, viewer_.themeName());  // the entry the picker lists (the file keeps its own name)
+    const std::string cur = shown.first;
     themeExp_ = !themeExpList_.empty() && std::find(themeExpList_.begin(), themeExpList_.end(), cur) != themeExpList_.end();
     themeStyles_ = themeExp_ ? themeExpList_ : themeMain_;
     if (themeStyles_.empty()) { toast("No game styles found"); return; }
@@ -286,9 +311,9 @@ void Editor::openThemeMenu() {
     previewQueued_.clear();
     themeIdle_ = 0;
     // The open stage's own style: its themes are known without a preview stage.
-    styleThemes_[cur] = viewer_.themeNames();
+    styleThemes_[cur] = cur == levelStyle ? viewer_.themeNames() : viewer_.previewThemes(cur);  // a twin: the official entry's list
     const auto& themes = styleThemes_[cur];
-    auto t = std::find(themes.begin(), themes.end(), viewer_.themeName());
+    auto t = std::find(themes.begin(), themes.end(), shown.second);
     themeCard_ = t == themes.end() ? 0 : static_cast<int>(t - themes.begin());
     mode_ = Mode::Theme;
     playSE(MenuSound::Confirm);
@@ -298,7 +323,7 @@ void Editor::setThemeTab(bool experimental) {
     if (experimental == themeExp_ || (experimental && themeExpList_.empty()) || (!experimental && themeMain_.empty())) return;
     themeExp_ = experimental;
     themeStyles_ = experimental ? themeExpList_ : themeMain_;
-    const std::string cur = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
+    const std::string cur = pickerPair(viewer_.styleName().empty() ? "SMB" : viewer_.styleName(), viewer_.themeName()).first;
     auto it = std::find(themeStyles_.begin(), themeStyles_.end(), cur);
     themeStyle_ = it == themeStyles_.end() ? 0 : static_cast<int>(it - themeStyles_.begin());
     themeCard_ = themeScroll_ = 0;

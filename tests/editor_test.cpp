@@ -18,6 +18,7 @@
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
+#include "game/ui/TextPromptDialog.h"
 #include "game/player/Costume.h"
 #include "game/profile/Profile.h"
 #include "game/levels/DesignFingerprint.h"
@@ -97,6 +98,8 @@ static int homeButtonX(const UiSkin& skin, const char* label) {
     }
     return -1;
 }
+static SDL_Renderer* gDragShotR = nullptr;  // set (with the folder) when MVR_EDITOR_SHOTS is: the drag-painted coin row is saved as a picture
+static std::string gDragShotDir;
 // The D7 layout (Demo 2.1's MapEditor modernized): title bar menus, the ribbon (Home, General, palette tabs with
 // search), the Properties grid and the dock (Palette, Layers, Objects... panels), UI scale, the classic switch.
 static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir) {
@@ -172,6 +175,55 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         viewer.levelData()["GameTheme"] = oldStyle;
         viewer.applySettings();
         CHECK(ed.iconSource(3001) == goomba0, "Switching back restores the icons");
+    }
+    // Twin styles (b6-kitdlg): a level naming a "<Style> DEMO2" pack or SML1GB keeps that name (look and file text), while
+    // the picker highlights the official style's entry and the matching theme.
+    {
+        const StyleCatalog& cat = viewer.catalog();
+        const std::string oldStyle = viewer.levelData().value("GameTheme", std::string("SMB"));
+        const std::string oldTheme = viewer.levelData().value("Theme", std::string());
+        auto lowerS = [](std::string s) { for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
+        auto openOn = [&](const std::string& style, const std::string& theme) {
+            viewer.levelData()["GameTheme"] = style;
+            viewer.levelData()["Theme"] = theme;
+            viewer.applySettings();
+            key(ed, SDLK_t, KMOD_LCTRL);
+            for (int i = 0; i < 4; ++i) { ed.renderUi(); ed.tick(); }
+        };
+        auto closePicker = [&]() { key(ed, SDLK_ESCAPE); if (ed.themeMenuOpen()) key(ed, SDLK_ESCAPE); };
+        bool ranPack = false;
+        for (const StyleCatalog::PackInfo& p : StyleCatalog::packs()) {
+            const std::string base = cat.twinOf(p.style);
+            if (base.empty()) continue;
+            std::string theme;
+            for (const std::string& t : cat.themes(p.style))
+                if (cat.hasArt(p.style, t)) { theme = t; break; }
+            if (theme.empty()) continue;
+            const auto want = ed.pickerPair(p.style, theme);
+            openOn(p.style, theme);
+            CHECK(ed.themeMenuOpen() && lowerS(ed.pickerStyleSelected()) == lowerS(base) && want.first == base,
+                  ("Picker on a DEMO2-pack level (" + p.style + ") highlights the official style " + base).c_str());
+            CHECK(!want.second.empty() && lowerS(ed.pickerThemeSelected()) == lowerS(want.second),
+                  "...and the theme the level has, in that style's list");
+            closePicker();
+            CHECK(viewer.levelData().value("GameTheme", std::string()) == p.style, "...and the level file keeps the pack's name");
+            CHECK(lowerS(cat.real(p.style, theme).style) == lowerS(p.style), "A DEMO2-pack level still resolves to the pack's own art (real)");
+            ranPack = true;
+            break;
+        }
+        if (!ranPack) std::printf("(no DEMO2 pack with art installed: twin picker check skipped)\n");
+        if (!cat.twinOf("SML1GB").empty()) {
+            const auto want = ed.pickerPair("SML1GB", "Overworld");
+            openOn("SML1GB", "Overworld");
+            CHECK(ed.themeMenuOpen() && lowerS(ed.pickerStyleSelected()) == lowerS(want.first) && ed.pickerThemeSelected() == "Overworld (Game Boy)",
+                  "Picker on an SML1GB level highlights SML1's \"Overworld (Game Boy)\"");
+            closePicker();
+            CHECK(viewer.documentForSave().value("GameTheme", std::string()) == "SML1GB", "An unchanged SML1GB level saves back as SML1GB");
+            CHECK(lowerS(cat.real("SML1", "Overworld (Game Boy)").style) == "sml1gb", "SML1's \"Overworld (Game Boy)\" still draws from SML1GB");
+        }
+        viewer.levelData()["GameTheme"] = oldStyle;
+        viewer.levelData()["Theme"] = oldTheme;
+        viewer.applySettings();
     }
     // Palette icons from the style's sprites (NSMBU, 2019 data): the variant's own frame; showing a cell stays on the
     // style's DesignPalette art (a generic sprite never brings a hidden cell back).
@@ -615,6 +667,45 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(bx * 16 + 8), sy(by * 16 + 8)));
         ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(bx * 16 + 8), sy(by * 16 + 8)));
         CHECK(viewer.itemAt(bx, by) == 2002, "Dropping a Mushroom on a ? block makes it the block's contents");
+        // --- enemies inside blocks (add-on "MVREnemyBlock"): drag a Goomba onto a brick; badge, replace, clear ---
+        press("search");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        press("search");
+        typeText(ed, "goomba");
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        if (ed.findButton("pal:3001", x, y)) {
+            const int gx = bx + 2;
+            viewer.editTile(gx, by, 1);  // a brick
+            const size_t enemiesBefore = viewer.levelData()["Enemy"].size();
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(gx * 16 + 8), sy(by * 16 + 8)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(gx * 16 + 8), sy(by * 16 + 8)));
+            CHECK(viewer.enemyContentAt(gx, by) == 3001, "Dropping a Goomba on a brick puts it inside the block (MVREnemyBlock)");
+            CHECK(viewer.levelData()["Enemy"].size() == enemiesBefore, "...no loose Goomba is placed");
+            CHECK(viewer.itemAt(gx, by) == 3001, "...it counts as the block's contents (badge, clear and replace use itemAt)");
+            bool inItems = false;
+            for (const auto& o : viewer.levelData()["Item"])
+                if (o.value("Index", -1) == by * viewer.level().widthTiles + gx) inItems = true;
+            CHECK(!inItems, "...the original's own Item list is untouched");
+            viewer.setItemAt(gx, by, 2002);  // replace with an item
+            CHECK(viewer.enemyContentAt(gx, by) == 0 && viewer.itemAt(gx, by) == 2002, "Replacing the contents with an item removes the enemy");
+            viewer.setItemAt(gx, by, 3001);
+            viewer.setItemAt(gx, by, 0);  // clear
+            CHECK(viewer.itemAt(gx, by) == 0 && !viewer.levelData().contains("MVREnemyBlock"), "Clearing the contents removes the enemy (and the empty add-on list)");
+            // a Goomba dropped on empty air is still a placed enemy
+            ed.findButton("pal:3001", x, y);
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(gx * 16 + 8), sy((by - 3) * 16 + 8)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(gx * 16 + 8), sy((by - 3) * 16 + 8)));
+            CHECK(viewer.levelData()["Enemy"].size() == enemiesBefore + 1, "A Goomba dropped on empty air is placed as before");
+            viewer.levelData()["Enemy"].erase(viewer.levelData()["Enemy"].size() - 1);
+            viewer.objectsChanged();
+            viewer.editTile(gx, by, 0);
+        } else {
+            CHECK(false, "the palette has the Goomba (pal:3001)");
+        }
         press("search");
         ed.handleEvent(keyDown(SDLK_ESCAPE));
 
@@ -662,6 +753,82 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx((lx + 5) * 16 + 8), sy(row * 16 + 8)));
             CHECK(bricks(lx, row, lx + 5, row) == 6 && ed.placeSounds() - sounds0 == 1, "A paint stroke over 6 tiles plays one note");
             key(ed, SDLK_z, KMOD_LCTRL);
+        }
+        {  // items paint on a drag too, one per tile (Anthony, Beta 6: blocks did, coins didn't), and holding still adds none
+            press("search");
+            typeText(ed, "coin");
+            ed.handleEvent(keyDown(SDLK_RETURN));
+            const bool armed = press("pal:2001");
+            press("search");
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+            const int row = (camT + 120) / 16;
+            for (int k = 0; k <= 7; ++k) { viewer.editTile(lx + k, row, 0); viewer.setItemAt(lx + k, row, 0); }
+            auto coins = [&]() {
+                int n = 0;
+                for (const auto& o : viewer.levelData()["Item"]) n += o.value("Type", 0) == 2001;
+                return n;
+            };
+            auto coinAt = [&](int tx) { return viewer.itemAt(tx, row) == 2001; };
+            viewer.setItemAt(lx + 6, row, 2002);  // a Mushroom already there: the drag must leave it (review)
+            const int coins0 = coins(), sounds0 = ed.placeSounds();
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(lx * 16 + 8), sy(row * 16 + 8)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, sx(lx * 16 + 8), sy(row * 16 + 8)));
+            for (int i = 0; i < 30; ++i) {  // held still (the hand jitters inside the tile) for half a second
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(lx * 16 + 6 + i % 5), sy(row * 16 + 7 + i % 3)));
+                ed.tick();
+            }
+            std::printf("info: coin hold: coins %d -> %d, item at start %d, sounds %d\n", coins0, coins(), viewer.itemAt(lx, row),
+                        ed.placeSounds() - sounds0);
+            CHECK(armed && coins() == coins0 + 1 && coinAt(lx), "Holding the mouse with a coin places exactly one coin");
+            for (int k = 1; k <= 6; ++k) {
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, sx((lx + k) * 16 + 3), sy(row * 16 + 8)));
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, sx((lx + k) * 16 + 12), sy(row * 16 + 9)));  // twice in each tile
+                ed.tick();
+            }
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx((lx + 3) * 16 + 8), sy(row * 16 + 8)));  // back over a painted tile
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx((lx + 3) * 16 + 8), sy(row * 16 + 8)));
+            ed.tick();
+            int painted = 0;
+            for (int k = 0; k <= 5; ++k) painted += coinAt(lx + k);
+            std::printf("info: coin drag: coins %d -> %d, sounds %d\n", coins0, coins(), ed.placeSounds() - sounds0);
+            CHECK(painted == 6 && coins() == coins0 + 6 && !coinAt(lx + 6), "Dragging with a coin paints a row of 6 coins, one per tile");
+            CHECK(ed.placeSounds() - sounds0 == 1, "...one note for the whole stroke");
+            CHECK(viewer.itemAt(lx + 6, row) == 2002, "...and a drag over a tile holding another item leaves that item alone");
+            if (gDragShotR) {
+                constexpr int W = 1280, H = 720;
+                SDL_Renderer* r = gDragShotR;
+                SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+                if (target) {
+                    const ScreenLayout saved = screenLayout();
+                    SDL_SetRenderTarget(r, target);
+                    screenLayout().update(W, H);
+                    for (int i = 0; i < 3; ++i) ed.tick();
+                    const ScreenLayout& l = screenLayout();
+                    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+                    SDL_RenderClear(r);
+                    SDL_RenderSetScale(r, static_cast<float>(l.worldPx), static_cast<float>(l.worldPx));
+                    ed.renderWorld(1.0);
+                    SDL_RenderSetScale(r, l.uiScale, l.uiScale);
+                    ed.renderUi();
+                    SDL_RenderSetScale(r, 1, 1);
+                    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+                    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+                    IMG_SavePNG(shot, (gDragShotDir + "/drag_items.png").c_str());
+                    SDL_FreeSurface(shot);
+                    SDL_SetRenderTarget(r, nullptr);
+                    SDL_DestroyTexture(target);
+                    screenLayout() = saved;
+                    std::printf("  shot %s/drag_items.png\n", gDragShotDir.c_str());
+                }
+            }
+            key(ed, SDLK_z, KMOD_LCTRL);
+            CHECK(coins() == coins0, "...one undo takes the whole row away");
+            press("search");  // the Brick is the brush again for the rectangle checks below
+            typeText(ed, "brick");
+            ed.handleEvent(keyDown(SDLK_RETURN));
+            press("pal:1");
+            press("search");
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
         }
         dragWith(KMOD_LCTRL, lx * 16 + 8, 10 * 16 + 8, (lx + 2) * 16 + 8, 11 * 16 + 8);
         CHECK(bricks(lx, 10, lx + 2, 11) == 6, "Ctrl+drag fills a 3x2 rectangle");
@@ -1336,6 +1503,35 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             viewer.levelData().erase("MVRHiddenDecorations");
         }
         for (const auto& [x, t] : was) viewer.editTile(x, row, t);
+    }
+    {  // The kit text prompt (every editor prompt: Save as, level code, fields ...): real Cancel / OK buttons, keys only as
+       // badges on them (Anthony: no key-only features). Clicks act on release over the button.
+        const textprompt::Layout l = textprompt::layout(static_cast<float>(screenLayout().uiW), static_cast<float>(screenLayout().uiH));
+        auto tap = [&](const kit::FRect& b) { click(ed, static_cast<int>(b.cx()), static_cast<int>(b.cy())); };
+        const fs::path cancelled = saveDir / "Prompt Cancel Check.sfmb_map";
+        bool asked = press("menu:0") && press("item:saveas");
+        CHECK(asked && ed.prompting() && ed.promptLabel() == "Save as (name)", "Save as opens the kit text prompt");
+        CHECK(l.ok.w > 0 && l.cancel.w > 0 && l.cancel.r() <= l.ok.x && l.win.contains(l.ok.cx(), l.ok.cy()) &&
+                  l.win.contains(l.cancel.cx(), l.cancel.cy()) && l.win.contains(l.field.cx(), l.field.cy()),
+              "The prompt has a field and Cancel / OK buttons inside its window");
+        CHECK(!textprompt::okBadge().empty() && !textprompt::cancelBadge().empty(), "OK and Cancel carry their key badges (Enter / Esc)");
+        tap(l.field);
+        CHECK(ed.prompting(), "A click on the field keeps the prompt open");
+        tap(l.cancel);
+        CHECK(!ed.prompting() && !fs::exists(cancelled), "Cancel (a click) closes the prompt and saves nothing");
+        asked = press("menu:0") && press("item:saveas");
+        const SDL_Event bs = keyDown(SDLK_BACKSPACE);
+        for (int i = 0; i < 64; ++i) ed.handleEvent(bs);
+        SDL_Event t{};
+        t.type = SDL_TEXTINPUT;
+        std::snprintf(t.text.text, sizeof t.text.text, "%s", "Prompt OK Check");
+        ed.handleEvent(t);
+        CHECK(ed.promptValue() == "Prompt OK Check", "Typing goes into the prompt's field");
+        tap(l.ok);
+        CHECK(asked && !ed.prompting() && fs::exists(saveDir / "Prompt OK Check.sfmb_map"), "OK (a click) answers the prompt: Save as writes the file");
+        asked = press("menu:0") && press("item:saveas");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        CHECK(asked && !ed.prompting(), "Esc still cancels (the Cancel button's badge)");
     }
     {  // File > Save as: the typed name is the file AND the level's name, so MY LEVELS shows it under that name (Anthony, ship
        // 62: a Save As kept the old title and the new level looked missing)
@@ -2639,8 +2835,10 @@ int main(int argc, char** argv) {
             for (const auto& o : back.objects) enemiesBack += o.group == "Enemy" && o.type == 3001;
             CHECK(enemiesBack == 1, "Saved level keeps the Goomba");
         }
-        newFeatureChecks(ed, viewer, skin, saveDir);
+        if (!std::getenv("MVR_SKIP_NEWFEATURE")) newFeatureChecks(ed, viewer, skin, saveDir);  // (low-RAM machines: the theme-menu previews run out of memory)
+        if (const char* sd = std::getenv("MVR_EDITOR_SHOTS")) { gDragShotR = r; gDragShotDir = sd; }
         modernChecks(ed, viewer, saveDir);
+        gDragShotR = nullptr;
         {  // a fresh editor: the checks above leave panels hidden and the ribbon in odd states
             Editor botEd(r, viewer, skin, saveDir.string());
             botEd.setBackgroundPreviews(false);

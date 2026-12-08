@@ -278,6 +278,7 @@ add_library(mvr_game STATIC
     game/ui/Changelog.cpp
     game/ui/HeadlineFonts.cpp
     game/ui/MenuPane.cpp
+    game/ui/TextPromptDialog.cpp
     game/ui/LevelText.cpp
     game/ui/MessageBox.cpp
     game/ui/DialogueBox.cpp
@@ -766,6 +767,12 @@ target_link_libraries(mvr_emerge_clip_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_emerge_clip_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Enemies inside blocks (add-on MVREnemyBlock): save round trip + hit from below: build/mvr_enemy_block_tests <game data folder>
+add_executable(mvr_enemy_block_tests tests/enemy_block_test.cpp)
+target_link_libraries(mvr_enemy_block_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_enemy_block_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Release gate: every palette object x style x theme, lists placeholder boxes / missing art / our stand-ins:
 # build/mvr_placeholder_scan <out folder> <game data folder> [more folders] [--only <style>]
 add_executable(mvr_placeholder_scan tests/placeholder_scan.cpp)
@@ -1066,6 +1073,12 @@ add_executable(mvr_style_fallback_audit tests/style_fallback_audit.cpp)
 target_link_libraries(mvr_style_fallback_audit PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_style_fallback_audit PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Style / theme picker list: no duplicate entries. build/mvr_style_picker_tests <data folders> [--list]
+add_executable(mvr_style_picker_tests tests/style_picker_test.cpp)
+target_link_libraries(mvr_style_picker_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_style_picker_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Theme fallbacks + the no-art hide rule: build/mvr_theme_fallback_tests <data folders> (from the repo root)
 add_executable(mvr_theme_fallback_tests tests/theme_fallback_test.cpp)

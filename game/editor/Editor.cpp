@@ -31,6 +31,7 @@
 #include "engine/ui/Anim.h"
 #include "engine/ui/Loading.h"
 #include "game/ui/MenuPane.h"
+#include "game/ui/TextPromptDialog.h"
 
 namespace mvr {
 
@@ -1144,18 +1145,32 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
         }
         return true;
     }
-    if (!startOfStroke) return false;  // objects and items: one per click, like the original
-    undoWhat_ = std::string("Place ") + current_.name;
-    pushUndo();
+    // Items paint along a drag, one per tile (Anthony, Beta 6): a tile that already holds any item (or an enemy inside a block)
+    // is skipped, so holding still or crossing a tile twice never stacks and a drag never wipes existing block contents.
+    // Objects and enemies stay one per click, like the original.
+    if (!startOfStroke && g != ObjectGroup::Item) return false;
+    if (!startOfStroke && viewer_.itemAt(tx, ty) != 0) return false;
+    if (startOfStroke) {
+        undoWhat_ = std::string("Place ") + current_.name;
+        pushUndo();
+    }
     if (modern()) {
         addFx(0, tx * T, ty * T);
-        placeSound(current_.type);
+        if (startOfStroke) placeSound(current_.type);
     }
     if (g == ObjectGroup::Item) {
         // ours: "MVRCostume", only while the armed entry is still the one the costume picker set (its name is the costume's)
         const bool armedOurs = current_.type == costume::kMysteryType && armedCostume_ >= 0 &&
                                std::string(current_.name ? current_.name : "") == costume::name(armedCostume_);
         viewer_.setItemAt(tx, ty, current_.type, armedOurs ? armedCostume_ : -1);
+        return true;
+    }
+    // An enemy dropped on a ? / Brick / Hidden block goes inside it, the same gesture as an item (stored in the add-on
+    // "MVREnemyBlock" list; it pops out of the block's top when the block is hit). Anywhere else it is placed as before.
+    if (g == ObjectGroup::Enemy && !lockItems_ && LevelViewer::enemyCanHide(current_.type) &&
+        LevelViewer::containerTile(viewer_.level().tileAt(tx, ty))) {
+        viewer_.setItemAt(tx, ty, current_.type);
+        toast(std::string(current_.name) + " is inside the block (pops out when hit)");
         return true;
     }
     const std::string group = groupName(g);
@@ -1443,7 +1458,8 @@ void Editor::copySelection(bool cut) {
         }
         *it = std::move(kept);
     }
-    if (auto it = raw.find("Item"); it != raw.end() && it->is_array()) {
+    for (const char* itemKey : {"Item", LevelViewer::kEnemyBlockKey})  // block contents: items, and enemies inside blocks (add-on list)
+    if (auto it = raw.find(itemKey); it != raw.end() && it->is_array()) {
         json kept = json::array();
         for (const json& o : *it) {
             const int idx = o.value("Index", -1), x = idx % lv.widthTiles, y = idx / lv.widthTiles;
@@ -1451,7 +1467,7 @@ void Editor::copySelection(bool cut) {
             if (inside) {
                 json c = {{"DX", x - region_.x0}, {"DY", y - region_.y0}, {"Type", o.value("Type", 0)}};
                 if (const int ours = costume::itemCostumeOf(o); ours >= 0) c["MVRCostume"] = ours;  // one of our costumes
-                clip_.objects["Item"].push_back(std::move(c));
+                clip_.objects[itemKey].push_back(std::move(c));
             }
             if (!(inside && cut && !lockItems_)) kept.push_back(o);
         }
@@ -1476,15 +1492,18 @@ void Editor::paste(int tx, int ty, bool undoable) {
     json& raw = viewer_.levelData();
     const int w = viewer_.level().widthTiles, h = viewer_.level().heightTiles;
     for (auto it = clip_.objects.begin(); it != clip_.objects.end(); ++it) {
-        if (it.key() == "Item" ? lockItems_ : lockObjects_) continue;
-        if (it.key() == "Item") {
-            json& items = raw["Item"];
+        const bool isContents = it.key() == "Item" || it.key() == LevelViewer::kEnemyBlockKey;
+        if (isContents ? lockItems_ : lockObjects_) continue;
+        if (isContents) {
+            json& items = raw[it.key()];
             if (!items.is_array()) items = json::array();
             for (const json& c : *it) {
                 const int x = tx + c.value("DX", 0), y = ty + c.value("DY", 0);
                 if (x < 0 || y < 0 || x >= w || y >= h) continue;
-                for (size_t i = items.size(); i-- > 0;)  // one item per cell
-                    if (items[i].is_object() && items[i].value("Index", -1) == y * w + x) items.erase(i);
+                for (const char* k : {"Item", LevelViewer::kEnemyBlockKey})  // one thing inside a block per cell
+                    if (auto other = raw.find(k); other != raw.end() && other->is_array())
+                        for (size_t i = other->size(); i-- > 0;)
+                            if ((*other)[i].is_object() && (*other)[i].value("Index", -1) == y * w + x) other->erase(i);
                 json e = {{"Index", y * w + x}, {"Type", c.value("Type", 0)}};
                 if (const int ours = costume::itemCostumeOf(c); ours >= 0) e["MVRCostume"] = ours;  // one of our costumes
                 items.push_back(std::move(e));
@@ -1909,7 +1928,8 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
         case Field::Music: break;
         case Field::Choice: case Field::Text: {  // Text with options: left / right walk the suggestions
             if (f.options.empty()) break;
-            const std::string cur = v.is_string() ? v.get<std::string>() : "";
+            std::string cur = v.is_string() ? v.get<std::string>() : "";
+            if (f.key == "GameTheme") cur = pickerPair(cur, "").first;  // a twin style's listed entry (the file keeps its name until changed)
             auto it = std::find(f.options.begin(), f.options.end(), cur);
             const int n = static_cast<int>(f.options.size());
             int i = it == f.options.end() ? 0 : static_cast<int>(it - f.options.begin()) + dir;
@@ -1950,7 +1970,27 @@ void Editor::prompt(std::string label, std::string value, std::function<void(con
     promptText_ = std::move(value);
     promptDone_ = std::move(done);
     mode_ = Mode::Prompt;
+    promptDown_ = 0;
     SDL_StartTextInput();
+}
+
+// Every editor text prompt in the kit look (game/ui/TextPromptDialog): window, field, Cancel / OK pills with their key
+// badges, and the shared Back (the app turns a click on it into Esc = Cancel). Drawn over the whole UI canvas.
+void Editor::drawPrompt() {
+    kit::loadFonts(r_);
+    kit::setPixelFont(&skin_);
+    const kit::Canvas cv = kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
+    const textprompt::Layout l = textprompt::layout(cv.w, cv.h);
+    textprompt::View v;
+    v.label = promptLabel_;
+    v.text = promptText_;
+    v.mouseX = static_cast<float>(promptMouseX_);
+    v.mouseY = static_cast<float>(promptMouseY_);
+    v.down = static_cast<textprompt::Hit>(promptDown_);
+    textprompt::draw(r_, l, v);
+    const kit::FRect b = kit::backRect(cv.w < 340);
+    kit::backButton(r_, {b.contains(v.mouseX, v.mouseY), false, false, false}, cv.w < 340);
+    kit::end(r_);
 }
 
 // F2 "live text edit": the selected Text / Message object's text, typed straight in.
@@ -2156,7 +2196,7 @@ std::vector<Editor::ManageRow> Editor::manageRows() const {
             rows.push_back({"Pixel art " + id, size, 1, i});
         }
     rows.push_back({"New pixel art...", "", 3, -1});
-    const std::string cur = raw.value("GameTheme", std::string());
+    const std::string cur = pickerPair(raw.value("GameTheme", std::string()), "").first;  // a DEMO2 pack / SML1GB level: its official entry
     int i = 0;
     for (const std::string& s : viewer_.styleNames())
         rows.push_back({"Game theme: " + s, s == cur || (cur.empty() && s == "SMB") ? "(this stage)" : "", 2, i++});
@@ -2446,8 +2486,8 @@ void Editor::handleEvent(const SDL_Event& event) {
             break;
         default: break;
     }
-    if (mode_ != Mode::Edit && mode_ != Mode::Playtest && mode_ != Mode::Theme &&
-        !(mode_ == Mode::Costume && modern())) {  // the Theme menu and the kit costume picker use the whole canvas
+    if (mode_ != Mode::Edit && mode_ != Mode::Playtest && mode_ != Mode::Theme && mode_ != Mode::Prompt &&
+        !(mode_ == Mode::Costume && modern())) {  // the Theme menu, the kit prompt and the kit costume picker use the whole canvas
         const ScreenLayout& s = screenLayout();
         if (e.type == SDL_MOUSEMOTION) { e.motion.x -= s.menuX; e.motion.y -= s.menuY; }
         if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) { e.button.x -= s.menuX; e.button.y -= s.menuY; }
@@ -2480,14 +2520,26 @@ void Editor::handleEvent(const SDL_Event& event) {
                     while (!promptText_.empty() && (static_cast<unsigned char>(promptText_.back()) & 0xC0) == 0x80) promptText_.pop_back();
                     if (!promptText_.empty()) promptText_.pop_back();  // a whole UTF-8 character: continuation bytes, then the lead
                 } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_ESCAPE) {
-                    SDL_StopTextInput();
-                    mode_ = promptReturn_;
-                    if (key != SDLK_ESCAPE && promptDone_) {
-                        auto done = std::move(promptDone_);  // done() may open another prompt
-                        promptDone_ = nullptr;
-                        done(promptText_);
-                    }
+                    answerPrompt(std::string(promptText_), key != SDLK_ESCAPE);  // the keys are the buttons' badges
                 }
+            } else if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
+                // The kit prompt's real OK / Cancel buttons (mouse, and touch: SDL turns taps into mouse events). A button
+                // acts on release over it, so the release never falls through to the editor under the closed prompt.
+                const bool motion = e.type == SDL_MOUSEMOTION;
+                promptMouseX_ = motion ? e.motion.x : e.button.x;
+                promptMouseY_ = motion ? e.motion.y : e.button.y;
+                if (motion || (e.button.button != SDL_BUTTON_LEFT)) return;
+                const textprompt::Layout l = textprompt::layout(static_cast<float>(uiW()), static_cast<float>(uiH()));
+                const textprompt::Hit h = textprompt::hit(l, static_cast<float>(promptMouseX_), static_cast<float>(promptMouseY_));
+                if (e.type == SDL_MOUSEBUTTONDOWN) {
+                    promptDown_ = static_cast<int>(h);
+                    if (h == textprompt::Hit::Field) SDL_StartTextInput();  // a tap on the field brings the system keyboard back
+                    return;
+                }
+                const int downOn = promptDown_;  // a release counts only on the button the press started on
+                promptDown_ = 0;
+                if (h == textprompt::Hit::Ok && downOn == static_cast<int>(h)) answerPrompt(std::string(promptText_), true);
+                else if (h == textprompt::Hit::Cancel && downOn == static_cast<int>(h)) answerPrompt(std::string(promptText_), false);
             }
             return;
 
@@ -3549,7 +3601,8 @@ void Editor::drawOverlays() {
     const json& raw = viewer_.levelData();
     // Items in their cells (inside a block they are hidden in play, so the editor shows a small icon on the block).
     if (!hideItems_)
-        if (auto it = raw.find("Item"); it != raw.end() && it->is_array())
+        for (const char* itemKey : {"Item", LevelViewer::kEnemyBlockKey})  // enemies inside blocks get the same small badge
+        if (auto it = raw.find(itemKey); it != raw.end() && it->is_array())
             for (const json& o : *it) {
                 const int idx = o.value("Index", -1);
                 if (idx < 0) continue;
@@ -3855,18 +3908,7 @@ void Editor::drawUi() {
         case Mode::PixelArt: drawPixelArt(); break;
         case Mode::EnemyTemplate: drawEnemyTemplate(); break;
         case Mode::Music: musicPicker_.draw(r_, skin_); break;
-        case Mode::Prompt: {
-            const UiRect rc{40, 88, W - 80, 52};
-            edlook::window(r_, skin_, rc, promptLabel_);
-            std::string shown = promptText_ + ((ticks_ / 20) % 2 ? "_" : " ");
-            const int maxChars = (rc.w - 20) / 6;  // long messages: show the end being typed
-            if (static_cast<int>(shown.size()) > maxChars) shown = "~" + shown.substr(shown.size() - static_cast<size_t>(maxChars - 1));
-            skin_.text(r_, shown, rc.x + 10, rc.y + 22, edlook::text(), BitmapFont::Align::Left, false);
-            skin_.text(r_, PadPrompts::active ? std::string(padButtonLabel(PadButton::A, PadPrompts::style)) + " = OK   " +
-                               padButtonLabel(PadButton::B, PadPrompts::style) + " = cancel"
-                                              : std::string("Enter = OK   Esc = cancel"), rc.x + rc.w / 2, rc.y + 38, edlook::text(), BitmapFont::Align::Center, false);
-            break;
-        }
+        case Mode::Prompt: drawPrompt(); break;
         default: break;
     }
     SDL_RenderSetViewport(r_, nullptr);

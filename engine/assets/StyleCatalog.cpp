@@ -73,6 +73,15 @@ const Rename kRenames[] = {
     {"MarioArcade", "Athletic", "Sky"},
 };
 constexpr const char* kExtraTag = " (E)";
+// Twins (ours, Beta 6; Anthony: "why are there multiple Super Mario Land 1 themes?" and "there's a bunch of demo themes
+// ... remove those"): styles listed inside another style's picker entry, not beside it. Nothing on disk changes.
+//  - SML1GB is SML1's own art in the Game Boy's green (tools/build_sml1_style.py writes both, same files): its themes join
+//    SML1 as "<Theme> (Game Boy)", drawn from SML1GB as before; a level naming SML1GB opens as SML1 with those themes.
+//  - "<Style> DEMO2" packs (YH2014_FR's Demo 2.1 community ports of the official styles; neoarc's Demo 2.1 itself ships only
+//    SMB): the official folder has the fuller art everywhere (more sprites, the same or more tiles), so only a theme the
+//    style lacks, also under its old name (kRenames), joins it, drawn from the pack. A level naming the pack still draws with it.
+constexpr const char* kGbTag = " (Game Boy)";
+constexpr const char* kDemoTwin = " demo2";
 std::vector<StyleCatalog::PackInfo> gPacks;
 std::vector<std::string> gExtraPackDirs;
 
@@ -237,6 +246,25 @@ std::string StyleCatalog::baseOf(const std::string& addOn) const {
     return {};
 }
 
+std::string StyleCatalog::twinOf(const std::string& style) const {
+    const std::string l = lower(style);
+    std::string base;
+    if (l == "sml1gb") base = "SML1";
+    else if (const PackInfo* p = packFor(style)) {
+        const std::string id = lower(p->id), tag = kDemoTwin;
+        if (id.size() <= tag.size() || id.compare(id.size() - tag.size(), tag.size(), tag) != 0) return {};
+        base = p->id.substr(0, p->id.size() - tag.size());
+        if (std::string b = baseOf(base); !b.empty()) base = b;  // "SMWE DEMO2" joins SMW, where SMWE's themes are
+    } else {
+        return {};
+    }
+    for (const auto& root : dirs_)  // the official style's folder name, as styles() lists it
+        for (const vfs::Entry& e : vfs::list(fs::path(root) / "Resources" / "GameThemes"))
+            if (e.is_directory() && lower(e.path().filename().string()) == lower(base) && hasThemeSettings(e.path()))
+                return e.path().filename().string();
+    return {};
+}
+
 std::string StyleCatalog::rename(const std::string& style, const std::string& theme) {
     for (const Rename& r : kRenames)
         if (lower(style) == lower(r.style) && lower(theme) == lower(r.from)) return r.to;
@@ -250,11 +278,12 @@ std::vector<std::string> StyleCatalog::styles() const {
         for (const auto& e : vfs::list(fs::path(d) / "Resources" / "GameThemes")) {
             if (!e.is_directory()) continue;
             const std::string n = e.path().filename().string();
-            if (!v3Base(n).empty() || !baseOf(n).empty()) continue;
+            if (!v3Base(n).empty() || !baseOf(n).empty() || !twinOf(n).empty()) continue;
             if (std::none_of(names.begin(), names.end(), [&](const std::string& m) { return lower(m) == lower(n); })) names.push_back(n);
         }
     }
-    for (const PackInfo& p : gPacks) names.push_back(p.style);
+    for (const PackInfo& p : gPacks)
+        if (twinOf(p.style).empty()) names.push_back(p.style);
     std::sort(names.begin(), names.end());
     return names;
 }
@@ -382,6 +411,25 @@ const std::map<std::string, StyleCatalog::Extra>& StyleCatalog::extras(const std
             out[lower(name)] = {addOn, t};
         }
     }
+    // Twins (see kGbTag): SML1GB's themes all join as "<Theme> (Game Boy)"; a DEMO2 pack adds only the themes this style lacks.
+    std::vector<std::string> twins;
+    if (lower(twinOf("SML1GB")) == lower(base) && settings("SML1GB").raw().is_object()) twins.push_back("SML1GB");
+    for (const PackInfo& p : gPacks)
+        if (lower(twinOf(p.style)) == lower(base)) twins.push_back(p.style);
+    for (const std::string& tw : twins) {
+        const bool gb = lower(tw) == "sml1gb";
+        for (const std::string& t : own(tw)) {
+            if (!gb) {
+                if (!find(merged, t).empty()) continue;  // the official style has it (fuller art)
+                if (std::string to = rename(base, t); !to.empty() && !find(own(base), to).empty()) continue;  // ... under its new name
+                if (!hasArt(tw, t)) continue;
+            }
+            const std::string name = gb ? t + kGbTag : t;
+            if (!find(merged, name).empty()) continue;
+            merged.push_back(name);
+            out[lower(name)] = {tw, t};
+        }
+    }
     merged_[base] = merged;
     return extras_.emplace(base, std::move(out)).first->second;
 }
@@ -401,6 +449,14 @@ StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::
     // A style no data folder has (a level made with a style that is not installed): drawn as SMB (ours; the level keeps
     // its own GameTheme).
     if (lower(s) != "smb" && baseOf(s).empty() && !settings(s).raw().is_object()) s = "SMB";
+    // SML1GB is shown inside SML1 (kGbTag): its theme is SML1's "<Theme> (Game Boy)" (real() draws it from SML1GB again).
+    if (lower(s) == "sml1gb")
+        if (const std::string b = twinOf(s); !b.empty()) {
+            if (theme.empty()) return {b, theme};
+            for (const auto& [name, src] : extras(b))
+                if (lower(src.addOn) == "sml1gb" && lower(src.theme) == lower(theme)) return {b, find(merged_[b], name)};
+            return {b, theme + kGbTag};  // a name SML1GB lacks: real() falls back inside SML1
+        }
     if (std::string b = baseOf(s); !b.empty()) {
         const std::string addOn = s;
         if (theme.empty()) return {b, theme};
