@@ -207,8 +207,9 @@ bool GameConfig::fromJson(std::string_view text) {
     num("FrameRate", frameRate, 0, 2);
     flag("VSync", vsync);
     if (auto it = j.find("HudStyle"); it != j.end() && it->is_string()) perGameHud = it->get<std::string>() != "Multiverse";
-    num("CameraMode", cameraMode, 0, 1);
-    if (version < 3) cameraMode = 0;  // once: the original's follow + dead zone is the default now (Options > Camera still switches)
+    // Beta 6 #24b (Anthony): the Camera option is gone, always the Revival camera. A saved "CameraMode" (0 Original from
+    // the old row or the version-3 move) is ignored and silently becomes Revival; save() writes 1 back.
+    cameraMode = 1;
     if (auto it = j.find("OnlineServer"); it != j.end() && it->is_string() && it->get<std::string>().rfind("http", 0) == 0)
         onlineServer = it->get<std::string>();
     if (auto it = j.find("DeviceKey"); it != j.end() && it->is_string() && it->get<std::string>().size() <= 64)

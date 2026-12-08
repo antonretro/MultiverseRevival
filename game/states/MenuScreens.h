@@ -324,8 +324,9 @@ private:
 // own); dimmed and skipped where it cannot apply (a Challenge run, a stage with no file).
 class PauseMenu : public MenuScreenBase {
 public:
-    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, EditLevel, Screenshot, BugReport, GoToTitle };
-    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kEditLevel, kScreenshot, kBugReport, kGoToTitle, kItemCount };
+    // kOptions (Beta 6 #23): Demo 2.1's "Sound settings" slot opens the full Options screen (the title's), labelled "Options".
+    enum class Action { None, Continue, Restart, GiveUp, Options, EditLevel, Screenshot, BugReport, GoToTitle };
+    enum Item { kContinue, kRestart, kGiveUp, kOptions, kEditLevel, kScreenshot, kBugReport, kGoToTitle, kItemCount };
     // Before open(): can the stage be edited, and would that make a copy (changes the hint).
     void setEditable(bool canEdit, bool makesCopy);
     // The last item's text: "Go to Title" (Demo 2.1) only from the title; else where the stage came from ("Back to Levels" ...).
@@ -386,11 +387,12 @@ public:
     enum class Action { None, Changed, Controls, Profile, TestOnline, WhatsNew, Tutorial, Back };
     // kViewZoom: in-level Zoom slider, GameConfig "ZoomPercent" 50..200 (100 reads "Original"; Screen.h playZoomPct, ours).
     // kView: world view size (Original 416x240 / Fill window / Large; v7.8's "AspectRatio" option, labels ours).
-    // kPixelPerfect ("Pixel grid") / kFrameRate / kCamera: GameConfig pixelPerfect / frameRate / cameraMode (ours).
+    // kPixelPerfect ("Pixel grid") / kFrameRate: GameConfig pixelPerfect / frameRate (ours). No Camera row (Beta 6 #24b:
+    // always the Revival camera, GameConfig::cameraMode).
     // kCharacter: GameConfig "Character" (ours). kAccent: GameConfig "UiAccent" (ours, D1). kProfile / kOnline /
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
-                kFrameRate, kVSync, kHudStyle, kCamera, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
+                kFrameRate, kVSync, kHudStyle, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
                 kTutorial, kControls, kUiTheme, kHeaderFont, kNeoarcPictures, kHelper, kLanguage, kRealtimeTimer, kShake, kDialogue, kMenuFont, kMenuAnim, kPerformance, kShowFps, kViewZoom, kWonder3D, kItemCount };  // kUiTheme: GameConfig "UiTheme" (edlook list); kLanguage: GameConfig "Language" (engine/ui/Lang.h); kRealtimeTimer / kShake: Demo 2.1 config
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };
@@ -417,6 +419,9 @@ public:
     // kWonder3D picks the renderer before the window opens (app/main.cpp): the value the game started with. A different
     // value shows "Restart to apply" (a renderer cannot change mid-run).
     bool wonder3dAtLaunch = false;
+    // Peach on the Character row (Beta 6 #24a): only when the playing style has a real Peach sheet (the caller sets it on open).
+    bool peachAvailable = true;
+    std::vector<int> characterChoices() const;  // the row's heroes as indices into character::kNames
     int tab() const { return tab_; }
     void setTab(int t);
     Zone zone() const { return zone_; }
@@ -609,6 +614,13 @@ public:
     // A click / tap in window-UI coordinates (the Intro screen's mouse events): on an arrow it switches the hero.
     void pointer(int uiX, int uiY, bool click);
     static constexpr int kSlideFrames = 8;  // the quick slide when the hero changes
+    // The one whole-number scale every hero on the row is drawn at (Beta 6 item 21: same form, same scale): x2 while the
+    // tallest small-sheet frame on the row fits 20 px, else x1 (big / HD sheets). Empty: x2.
+    static int heroScaleFor(const std::vector<int>& frameHeights) {
+        int tallest = 0;
+        for (int h : frameHeights) tallest = std::max(tallest, h);
+        return tallest <= 20 ? 2 : 1;
+    }
     // The character picked since the last call ("" when none): the caller sets the player's character to it.
     std::string takeCharacterChange() { std::string c = std::move(chosen_); chosen_.clear(); return c; }
     int selectedCharacter() const { return selected_; }  // position in the roster

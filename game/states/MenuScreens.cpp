@@ -618,7 +618,7 @@ PauseMenu::PauseMenu() {
     menu_.add("Continue");
     menu_.add("Restart Stage");
     menu_.add("Give up 1 life");
-    menu_.add("Sound settings");
+    menu_.add("Options");  // Demo 2.1: "Sound settings" (BGM / S.E only); Beta 6 #23: the full Options, named as on the title
     menu_.add("Edit level");  // ours (Open in Editor)
     menu_.add("Screenshot");  // ours: F12 for pad / touch players (the Gallery lists them)
     menu_.add("Report a bug");  // ours (Shift+F12): a BugReport zip to send to AntonRetro (game/screens/BugReport.h)
@@ -672,7 +672,7 @@ PauseMenu::Action PauseMenu::update(const UiInput& input) {
     case kContinue: return Action::Continue;
     case kRestart: return Action::Restart;
     case kGiveUp: return Action::GiveUp;
-    case kSoundSettings: return Action::SoundSettings;
+    case kOptions: return Action::Options;
     case kEditLevel: return Action::EditLevel;
     case kScreenshot: return Action::Screenshot;
     case kBugReport: return Action::BugReport;
@@ -685,7 +685,7 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
     const kit::Canvas cv = chrome_.start(r, skin);
     const kit::Look& L = kit::look();
     const bool pixel = cv.pixel;
-    static const kit::Icon kIcons[kItemCount] = {kit::Icon::Play, kit::Icon::Reset, kit::Icon::Skull, kit::Icon::Sound, kit::Icon::Pencil, kit::Icon::Picture, kit::Icon::Warning, kit::Icon::Home};
+    static const kit::Icon kIcons[kItemCount] = {kit::Icon::Play, kit::Icon::Reset, kit::Icon::Skull, kit::Icon::Gear, kit::Icon::Pencil, kit::Icon::Picture, kit::Icon::Warning, kit::Icon::Home};
     pane::Btn kBtns[kItemCount];  // labels from the menu (the last one follows where the stage came from: setBackLabel)
     for (int i = 0; i < kItemCount; ++i) kBtns[i] = {menu_.items[static_cast<size_t>(i)].label, kIcons[i], false};
     if (kBtns[kGoToTitle].label != "Go to Title") kBtns[kGoToTitle].icon = kit::Icon::Back;
@@ -693,6 +693,7 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
     // Demo 2.1 hint strings under two of the items (the leading "- " dropped: the kit line has its own icon); Edit's is ours.
     const char* hint = menu_.focus() == kRestart ? "You'll lose all progress"
                        : menu_.focus() == kGiveUp ? "Continue from CheckPoint"
+                       : menu_.focus() == kOptions ? "All settings: sound, video, controls..."
                        : menu_.focus() == kEditLevel ? (editCopy_ ? "Opens a copy in My Levels" : "Opens this level in the editor")
                        : menu_.focus() == kScreenshot ? "Saves the game picture to the Gallery"
                        : menu_.focus() == kBugReport ? "Saves a report file to send to AntonRetro (Shift+F12)"
@@ -1500,7 +1501,17 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const SpriteSheet& sh = heroSheet(selected_, cache);
         if (!sh.frames.empty()) { heroH = sh.frames[0].h; heroW = sh.frames[0].w; }
     }
-    const int heroScale = heroH <= 20 ? 2 : 1;
+    // Beta 6 item 21 (Anthony: "Mario/Luigi drawn large, Toads small"): every hero on the row is drawn in the same form (the
+    // small sheet's frame 0) at ONE scale, picked from the tallest hero on the row, so switching never jumps between x2 and x1
+    // (NSMB: Mario 21 px, Luigi 20, Toad 23 used to be x1 / x2 / x1). The original draws every hero as an in-game sprite at the
+    // same 1:1 scale [I]; the x2 for small sheets is ours.
+    std::vector<int> rosterHeights{heroH};
+    for (int pos = 0; pos < static_cast<int>(roster_.size()); ++pos) {
+        TextureCache* cache = nullptr;
+        const SpriteSheet& sh = heroSheet(pos, cache);
+        if (!sh.frames.empty()) rosterHeights.push_back(sh.frames[0].h);
+    }
+    const int heroScale = heroScaleFor(rosterHeights);
     const int heroPxW = heroW * heroScale, heroPxH = heroH * heroScale;
     // The row: hero, then "x 5" (or "x" and an infinity mark), centred as one group; its middle halfway down the free space.
     constexpr float kLivesSize = 12;

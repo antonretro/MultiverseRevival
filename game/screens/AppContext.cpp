@@ -464,7 +464,7 @@ void AppContext::applyWindow() {
     mvr::kit::setMenuFont(config.menuFont);                // Options > Video > Menu text (b55)
     mvr::anim::setMenuAnimations(config.menuAnimations);   // Options > Comfort > Menu animations (b55)
     mvr::kit::setHeaderFont(config.headerFont);           // Options > Video > Header font (Beta 5.1 row 46)
-    viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
+    viewer.setCameraMode(config.cameraMode);                 // always Revival (Beta 6 #24b: no Camera row; GameConfig forces 1)
     const char* shotCharacter = std::getenv("MVR_SHOT_CHARACTER");  // hitbox proof shots (see --play)
     viewer.setCharacter(shotCharacter ? shotCharacter : config.character);  // Options > Character (Mario / Luigi / Toad / Peach)
     SDL_Window* w = SDL_RenderGetWindow(window.renderer());
@@ -1107,6 +1107,22 @@ void AppContext::toTitle(bool pressStart) {
 
 void AppContext::openOptions(ScreenId from) {
     options.config = config;
+    // Beta 6 #24a (roster rule): in a level (the pause menu) Peach is offered only where that style has a real Peach sheet;
+    // from the title / main menu, when any installed style ships one (she is then played only in those styles).
+    if (from == ScreenId::Pause) {
+        options.peachAvailable = viewer.characterAvailable("Peach") && viewer.styleRules().characterAllowed("Peach");
+    } else {
+        if (peachInAnyStyle < 0) {
+            peachInAnyStyle = 0;
+            const StyleCatalog& cat = viewer.catalog();
+            for (const std::string& style : cat.styles()) {
+                for (const std::string& dir : cat.spriteDirs(style))
+                    if (mvr::vfs::exists(fs::path(dir) / "PeachSmall.sprite")) { peachInAnyStyle = 1; break; }
+                if (peachInAnyStyle) break;
+            }
+        }
+        options.peachAvailable = peachInAnyStyle == 1;
+    }
     options.open();
     optionsReturn = from;
     screen = ScreenId::Options;

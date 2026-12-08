@@ -92,7 +92,8 @@ struct GameConfig {
     // real game; "Multiverse" = the original Multiverse arrangement. Both draw the style's own Hud art (game/ui/StyleHud).
     bool perGameHud = true;
     // "CameraMode" (ours): 0 Original (Demo 2.1's follow, confirmed), 1 Revival (look-ahead, calm vertical; ours).
-    int cameraMode = 0;  // Original since ConfigVersion 3 (Anthony: the original's follow + dead zone is the default)
+    // Always 1 since Beta 6 #24b (Anthony: no Camera option, always Revival); load() ignores a saved value.
+    int cameraMode = 1;
     // "OnlineServer" (ours): the level server's base URL (docs/server_api.md). "DeviceKey" (ours): a random id for this
     // install, made on first run; the server uses it to count one like or report per install. Not a secret, not personal.
     std::string onlineServer = "https://levels.antonretro.com";
