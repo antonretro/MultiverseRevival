@@ -211,6 +211,13 @@ void Enemy::kick(float marioX) {
 
 void Enemy::releaseKick(bool right) {
     held_ = false;
+    if (galoomba()) {  // still stunned: thrown at +-3.5, vy -2.0 (7.8 Galoomba::vfunction54 case 0x37 [C]); stops where it lands (state Shell rule)
+        state_ = State::Shell;
+        vx_ = right ? kGaloombaKickSpeed : -kGaloombaKickSpeed;
+        vy_ = -2.0f;
+        kickGrace_ = 16;
+        return;
+    }
     state_ = State::ShellSliding;
     vx_ = right ? kShellSpeed : -kShellSpeed;  // 3.3 (DAT_007a22f0) [C]
     vy_ = -2.0f;                               // DAT_00790eb4 [C]
@@ -222,7 +229,7 @@ void Enemy::releaseUp(bool right) {
     state_ = State::Shell;
     vx_ = right ? 1.0f : -1.0f;  // DAT_00785d2c / DAT_00790eb0 [C]
     vy_ = -8.0f;                 // DAT_007a2304 [C]
-    shellAge_ = kCarryAfterStomp;  // can be caught again (ours)
+    if (!galoomba()) shellAge_ = kCarryAfterStomp;  // can be caught again (ours); a Galoomba's stun clock goes on
 }
 
 void Enemy::releasePlace(float x, float feetY) {
@@ -231,7 +238,7 @@ void Enemy::releasePlace(float x, float feetY) {
     x_ = x;
     y_ = feetY;
     vx_ = vy_ = 0;
-    shellAge_ = kCarryAfterStomp;
+    if (!galoomba()) shellAge_ = kCarryAfterStomp;
 }
 
 void Enemy::knockAway(float fromX) {
