@@ -175,13 +175,30 @@ static void blaster() {
 static void chomp() {
     ChainChomp c(200, 208, true, false, 3);
     CHECK(nearf(c.anchorX(), 200) && nearf(c.anchorY(), 206), "The chain anchors 2 px above the stake");
-    // The first hop follows -sin(2 deg * age) * 0.5 per tick.
-    float expect = 208;
-    for (int k = 1; k <= 40; ++k) {
-        c.tick(ground, 0.33f, 60, 200);
-        expect += -std::sin(2.0f * k * 3.14159265f / 180.0f) * 0.5f;
+    // B6: the plain chomp hops with gravity (vf52: -2.0 on the ground, then 1.0 x stage gravity); the sine bob is the Winged one.
+    {
+        float top = 208;
+        int landings = 0;
+        bool wasUp = false;
+        for (int k = 1; k <= 60; ++k) {
+            c.tick(ground, 0.33f, 60, 200);
+            top = std::fmin(top, c.y());
+            if (wasUp && c.onGround()) ++landings;
+            wasUp = !c.onGround();
+        }
+        CHECK(top < 204.0f && top > 199.0f && landings >= 3, "B6 Chain Chomp: small -2.0 hops that come back to the ground (vf52)");
+        ChainChomp air(200, 120, true, false, 3);  // placed several tiles above the ground
+        for (int k = 0; k < 120; ++k) air.tick(ground, 0.33f, 60, 200);
+        CHECK(nearf(air.stakeY(), 208) && air.chained() && air.y() > 196.0f && air.y() <= 208.0f,
+              "B6 Chain Chomp: a chomp placed in the air drops to the ground with its stake");
+        ChainChomp wing(200, 208, true, false, 3, true);
+        float expect = 208;
+        for (int k = 1; k <= 40; ++k) {
+            wing.tick(ground, 0.33f, 60, 200);
+            expect += -std::sin(2.0f * k * 3.14159265f / 180.0f) * 0.5f;
+        }
+        CHECK(nearf(wing.y(), expect, 0.02f), "Winged chomp: vy = -sin(2 deg * age) * 0.5 (vf115)");
     }
-    CHECK(nearf(c.y(), expect, 0.02f), "Hop: vy = -sin(2 deg * age) * 0.5");
     int standTicks = 0, lungeTicks = 0, lunges = 0;
     float maxDist = 0, maxStep = 0, px = c.x(), py = c.y();
     ChainChomp::State prev = c.state();

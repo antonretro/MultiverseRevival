@@ -372,6 +372,9 @@ void searchField(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view text, 
 class Layer {
 public:
     ~Layer();
+    // Frees the texture now (before the renderer goes); the next begin() makes a new one.
+    void release();
+    bool holdsTexture() const { return tex_ != nullptr; }
     bool begin(SDL_Renderer* r);
     void end(SDL_Renderer* r, float alpha, float scale, float dyU);
 

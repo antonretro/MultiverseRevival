@@ -27,6 +27,7 @@
 #include "engine/render/TexturePrefetch.h"
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
+#include "engine/platform/Teardown.h"
 #include "game/screens/AppContext.h"
 #include "game/screens/Boot.h"
 #include "game/screens/LaunchArgs.h"
@@ -142,9 +143,12 @@ int main(int argc, char** argv) {
 #endif
     app->runLoop();
     app->shutdown();  // pads, workshop, editor, hub, thumbnails, title, UI kit, menu textures (in that order)
+    // Everything that owns SDL textures goes BEFORE window.close() (SDL_DestroyRenderer + SDL_Quit). ~AppContext used to run
+    // at the end of main(), after window.close(): its screens' kit::Layer / TextureCache members then called SDL_DestroyTexture
+    // on the dead renderer (B6: 0xC0000005 in SDL_render.c on quit).
+    app.reset();
     viewerPtr.reset();
-    mvr::Audio::get().shutdown();
-    mvr::prefetch::shutdown();  // the decode workers go before SDL_image
+    mvr::shutdownBeforeRenderer();  // audio threads, prefetch workers, the UI kit's fonts / icons / tooltip layer (Teardown.h)
     IMG_Quit();
     window.close();
     return 0;
