@@ -34,7 +34,7 @@ Get-Process MultiverseRevival -ErrorAction SilentlyContinue | Where-Object { $_.
 $buildLock = Enter-BuildLock -Exclusive  # both slots: one build at a time across every checkout / worktree (and after AntonCut's)
 & python -I "$root/site/tools/gen_objects.py" --status-only | Out-Null  # editor: objects light up as they get built
 $out = & "$env:SystemRoot\System32\cmd.exe" /c "$root\build.bat" 2>&1
-$errs = $out | Select-String -CaseSensitive -Pattern 'error:|undefined reference|FAILED' | Select-Object -First 8
+$errs = $out | Select-String -CaseSensitive -Pattern '(^|[\s:])error:|undefined reference|FAILED' | Select-Object -First 8
 if ($LASTEXITCODE -ne 0 -or $errs) { "BUILD FAILED"; $errs | ForEach-Object { $_.Line.Substring(0, [Math]::Min(220, $_.Line.Length)) }; exit 1 }
 "build ok"
 
