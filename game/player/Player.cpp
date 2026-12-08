@@ -257,6 +257,7 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
         if (wallLockDir_ > 0) in.right = false; else in.left = false;
     }
     const bool kick = wall && in.jump && !prevJump_;
+    wallKicked_ = kick;
     if (kick) {
         vx_ = -wall * kWallKickSpeed;
         vy_ = props_.jumpSpeed;
