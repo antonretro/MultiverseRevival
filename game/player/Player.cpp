@@ -316,7 +316,10 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
                 holdTicks_ = props_.jumpHoldTicks + tier;
                 jumpState_ = true;
                 onGround_ = false;
-                if (propeller_) spinTicks_ = kSpinTicks;  // Propeller: the jump carries Mario up (ours)
+                // Propeller: only Up + Jump starts the propeller jump (Demo 2.1: form 0xf, Up held (vfunc+0x90(2)), Jump
+                // pressed (+0x94(4)), hands empty -> state 0x1f [C]). A plain jump stays the normal jump (state 7 has no
+                // propeller case [C]). The rise itself (kSpinTicks / kSpinRiseSpeed) is still ours [I].
+                if (propeller_ && in.up) spinTicks_ = kSpinTicks;
             }
             skidState_ = false;
         }

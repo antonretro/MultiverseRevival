@@ -3825,6 +3825,8 @@ void LevelViewer::tick() {
             player_.setSlippery(onIce() || onSlipperyCustomBlock());  // Ice 120 / a Custom Block with Friction < 1 under the feet
             PlayerInput in = abilityInput(frozenTicks_ > 0 ? PlayerInput{} : input_);
             if (swallowJump_) in.jump = false;  // the press that closed a message box
+            // The propeller jump needs empty hands (+0x44 == 0 [C]): carrying, Up + Jump is a normal jump.
+            if (form_ == powerup::Form::Propeller && holding() && !player_.swimming()) in.up = false;
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
             if (player_.skidding() && player_.onGround() && tick_ % 4 == 0)  // RunBreak (FUN_005d2b50) -> Dust [I] cadence
                 spawnEffect(FxKind::Dust, player_.x() - (player_.facing() > 0 ? 4.0f : -4.0f), player_.y() - 4.0f);
@@ -3867,7 +3869,9 @@ void LevelViewer::tick() {
                 }
                 jumpChain_ = 0;
             }
-            playSE(player_.big() ? "JumpBig" : "JumpSmall");
+            // Propeller jump (Up + Jump, state 0x1f): its entry plays "PropellerFly" instead of the jump sound (Demo 2.1 [C]).
+            if (player_.spinning() && form_ == powerup::Form::Propeller) playSE("PropellerFly");
+            else playSE(player_.big() ? "JumpBig" : "JumpSmall");
             if (input_.jump) cc_.jumped = true;  // clear conditions: "without jumping" (a spring launch without the button is no jump)
         } else if (player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
                    !holding() && !hasAbility(ability::NoJump) && form_ != powerup::Form::Propeller) {

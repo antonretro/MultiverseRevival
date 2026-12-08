@@ -59,7 +59,8 @@ public:
     static constexpr float kFloatFallSpeed = 1.0f;
     //   Cloud / Bubble: one extra jump in the air (jumpPressed, then airTicks reset). Ours (NSMB rule) -> inferred.
     void setExtraJumps(int n) { extraJumps_ = extraJumpsMax_ = n; }
-    //   Propeller: a normal jump starts a spin that carries Mario up for kSpinTicks ticks. Ours -> inferred.
+    //   Propeller: Up + Jump starts a spin that carries Mario up for kSpinTicks ticks (trigger [C] Demo 2.1 state 0x1f;
+    //   rise numbers ours [I]). A plain jump is the normal jump.
     void setPropeller(bool on) { propeller_ = on; }
     static constexpr int kSpinTicks = 45;
     static constexpr float kSpinRiseSpeed = -1.5f;
