@@ -24,6 +24,8 @@
 #include "game/levels/DesignFingerprint.h"
 #include "engine/audio/Audio.h"
 #include "game/states/LevelViewer.h"
+#include "game/render/PipeArt.h"
+#include "engine/render/PipeGen.h"
 
 namespace fs = std::filesystem;
 using namespace mvr;
@@ -2665,6 +2667,130 @@ static void botPanelShot(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const
     screenLayout() = saved;
 }
 
+// Pipes (Beta 6): crossings where a horizontal pipe's run ends on a vertical pipe (Demo 2.1 FUN_00512c10 / FUN_005134c0 [C]),
+// the Color names and ints, and that saving keeps the int.
+static void pipeChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir) {
+    // The pure rules.
+    int top = 0, bottom = 0;
+    CHECK(pipeart::crossingFor(true, 30, 30, top, bottom) && top == 0x8f && bottom == 0x9f, "Pipe: a rightward run on body-left cells -> 0x8f / 0x9f");
+    CHECK(pipeart::crossingFor(false, 31, 31, top, bottom) && top == 0x8e && bottom == 0x9e, "Pipe: a leftward run on body-right cells -> 0x8e / 0x9e");
+    CHECK(!pipeart::crossingFor(true, 31, 31, top, bottom) && !pipeart::crossingFor(true, 30, 0, top, bottom) && !pipeart::crossingFor(false, 30, 30, top, bottom),
+          "Pipe: no crossing on the wrong column or a half-empty one");
+    CHECK(pipeart::plainBodyFor(0x8f) == 30 && pipeart::plainBodyFor(0x9e) == 31, "Pipe: a crossing half falls back to its plain body piece");
+    int pc = 0, pr = 0;
+    CHECK(pipeart::atlasPiece(0x8e, pc, pr) && pc == 0 && pr == 2 && pipeart::atlasPiece(0x9f, pc, pr) && pc == 1 && pr == 3, "Pipe: crossing halves are Pipe.png rows 2-3, columns 0-1");
+    CHECK(std::string(pipeart::colourName(0)) == "Green" && std::string(pipeart::colourName(1)) == "Orange" &&
+              std::string(pipeart::colourName(2)) == "Blue" && std::string(pipeart::colourName(3)) == "Red",
+          "Pipe: Color 0-3 are Green / Orange / Blue / Red");
+    CHECK(pipeart::colourFromName("blue") == 2 && pipeart::colourFromName("Red") == 3 && pipeart::colourFromName("Purple") == -1, "Pipe: a colour name gives its int back");
+
+    {   // Generated art (engine/render/PipeGen.h): a sheet with only plain pipe tiles gets a crossing and a recolour.
+        pipegen::Image sheet;
+        sheet.w = 256; sheet.h = 512;
+        sheet.px.assign(static_cast<size_t>(256) * 512 * 4, 0);
+        auto fill = [&](pipegen::Image& im, int tile, uint8_t r, uint8_t g, uint8_t b) {
+            for (int y = 0; y < 16; ++y)
+                for (int x = 0; x < 16; ++x) {
+                    uint8_t* p = &im.px[(static_cast<size_t>((tile / 16) * 16 + y) * im.w + (tile % 16) * 16 + x) * 4];
+                    const int shade = (x + y) % 3 * 20;  // three tones per tile
+                    p[0] = static_cast<uint8_t>(r + shade); p[1] = static_cast<uint8_t>(g + shade); p[2] = static_cast<uint8_t>(b + shade); p[3] = 255;
+                }
+        };
+        for (int t : {11, 12, 13, 27, 28, 29, 30, 31, 14, 15}) fill(sheet, t, 20, 140, 20);
+        CHECK(pipegen::tileEmpty(sheet, 142) && !pipegen::tileEmpty(sheet, 30), "PipeGen: tileEmpty sees blank and drawn tiles");
+        CHECK(pipegen::addCrossing(sheet) && !pipegen::tileEmpty(sheet, 142) && !pipegen::tileEmpty(sheet, 143) && !pipegen::tileEmpty(sheet, 158) && !pipegen::tileEmpty(sheet, 159),
+              "PipeGen: a sheet without crossing art gets all four crossing tiles built from its own body pieces");
+        CHECK(!pipegen::addCrossing(sheet), "PipeGen: a sheet that has crossing art is left alone");
+        pipegen::Image ref;
+        ref.w = 256; ref.h = 512;
+        ref.px.assign(static_cast<size_t>(256) * 512 * 4, 0);
+        for (int t : {5, 6, 7, 8, 9, 21, 22, 23, 24, 25, 37, 38}) fill(ref, t, 30, 40, 200);  // a blue block (columns 5-9)
+        const size_t probe = (static_cast<size_t>(1 * 16) * 256 + 12 * 16 + 3) * 4 + 2;  // a blue byte of tile 12's pixel (3, 0)... row 1
+        const uint8_t before0 = sheet.px[probe];
+        CHECK(pipegen::recolour(sheet, ref, 2) && sheet.px[probe] > before0, "PipeGen: Color 2 recolours the pipe pieces onto the reference block's ramp");
+        CHECK(!pipegen::recolour(sheet, ref, 0) && !pipegen::recolour(sheet, ref, 4), "PipeGen: only colours 1-3 are recoloured");
+    }
+
+    // In a level.
+    auto pipe =[](int type, int x, int y, int len, int dir, int color) {
+        return nlohmann::json{{"Type", type}, {"X", x}, {"Y", y}, {"Length", len}, {"Direction", dir}, {"Color", color}, {"PipeType", 0}};
+    };
+    viewer.levelData()["MapObject"] = nlohmann::json::array();
+    auto& mo = viewer.levelData()["MapObject"];
+    mo.push_back(pipe(1001, 20, 2, 8, 1, 0));    // vertical, cols 20-21, rows 2-9
+    mo.push_back(pipe(1001, 16, 5, 4, 2, 0));    // horizontal, mouth left, body cols 17-19: ends on col 20
+    mo.push_back(pipe(1001, 22, 2, 8, 1, 0));    // vertical, cols 22-23
+    mo.push_back(pipe(1001, 27, 5, 4, 5, 0));    // horizontal, mouth right, body goes left (cols 26..24): ends on col 23
+    mo.push_back(pipe(1001, 16, 8, 4, 2, 2));    // blue run against the green vertical: no crossing
+    mo.push_back(pipe(1001, 40, 2, 8, 1, 2));    // blue vertical, cols 40-41
+    mo.push_back(pipe(1001, 36, 5, 4, 2, 2));    // blue horizontal ends on col 40
+    mo.push_back(pipe(1009, 50, 5, 4, 0, 0));    // a PipeHorz (mouth left), cols 50-53: ends on col 54
+    mo.push_back(pipe(1010, 54, 5, 0, 0, 0));    // a PipeBody (vertical body), cols 54-55
+    viewer.objectsChanged();
+    int col = -1;
+    CHECK(viewer.pipePieceAt(20, 5, &col) == 0x8f && viewer.pipePieceAt(20, 6) == 0x9f && col == 0, "Pipe: a green run from the left turns the vertical's left cells into 0x8f / 0x9f");
+    CHECK(viewer.pipePieceAt(21, 5) == 31 && viewer.pipePieceAt(20, 4) == 30, "Pipe: the other column and the rows around it stay plain body");
+    CHECK(viewer.pipePieceAt(23, 5) == 0x8e && viewer.pipePieceAt(23, 6) == 0x9e, "Pipe: a green run from the right gives 0x8e / 0x9e");
+    CHECK(viewer.pipePieceAt(20, 8) == 30 && viewer.pipePieceAt(20, 9) == 30, "Pipe: a blue run does not cross a green pipe");
+    CHECK(viewer.pipePieceAt(40, 5, &col) == 0x8f && col == 2 && viewer.pipePieceAt(40, 6) == 0x9f, "Pipe: a blue run crosses a blue pipe (Color kept)");
+    CHECK(viewer.pipePieceAt(54, 5) == 0x8f && viewer.pipePieceAt(54, 6) == 0x9f, "Pipe: PipeHorz crosses a PipeBody");
+    CHECK(viewer.pipePieceAt(19, 5) == 12 && viewer.pipePieceAt(19, 6) == 28, "Pipe: the run's own pieces are unchanged");
+
+    // The editor's Color row: a value list, the ints 0-3.
+    std::vector<std::string> names;
+    std::vector<int> values;
+    CHECK(ed.pipeColourRowForTests(pipe(1001, 1, 1, 2, 1, 0), names, values), "Pipe: the Color row is a value list, not a number box");
+    CHECK(names == std::vector<std::string>({"Green", "Orange", "Blue", "Red"}) && values == std::vector<int>({0, 1, 2, 3}), "Pipe: the list is Green / Orange / Blue / Red = 0 1 2 3");
+
+    // Saving keeps the int.
+    const fs::path out = saveDir / "pipes_colour.sfmb_map";
+    fs::create_directories(saveDir);
+    saveLevel(viewer.level(), out.string());
+    const Level back = loadLevel(out.string());
+    bool blue = false, green = false;
+    for (const auto& o : back.raw["MapObject"])
+        if (o.value("Type", 0) == 1001 && o.value("X", 0) == 40 && o.value("Y", 0) == 2) blue = o["Color"].is_number_integer() && o["Color"].get<int>() == 2;
+        else if (o.value("Type", 0) == 1001 && o.value("X", 0) == 20 && o.value("Y", 0) == 2) green = o["Color"].is_number_integer() && o["Color"].get<int>() == 0;
+    CHECK(blue && green, "Pipe: a saved level keeps Color as the same integer");
+}
+
+// Shot for the Beta 6 pipe report: a blue-on-blue crossing in the world and the Color value list open with its swatches.
+static void pipeShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std::string& dir) {
+    constexpr int W = 1280, H = 720;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) return;
+    ScreenLayout saved = screenLayout();
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(W, H);
+    ed.setClassicLayout(false);
+    ed.switchStyle("SMB");
+    // pipeChecks left the test pipes in the level (indices 0..8); pick the blue vertical (index 5), then open its Color list.
+    ed.selectObjectForTests("MapObject", 5);
+    ed.tick();
+    int x = 0, y = 0;
+    ed.renderUi();
+    if (ed.findButton("prop:Color", x, y)) click(ed, x, y);
+    ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y + 20));
+    for (int i = 0; i < 3; ++i) ed.tick();
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+    SDL_RenderClear(r);
+    SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+    ed.renderWorld(1.0);
+    SDL_RenderSetScale(r, static_cast<float>(screenLayout().uiScale), static_cast<float>(screenLayout().uiScale));
+    ed.renderUi();
+    SDL_RenderSetScale(r, 1, 1);
+    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+    const std::string file = dir + "/pipe_color_dropdown.png";
+    IMG_SavePNG(shot, file.c_str());
+    SDL_FreeSurface(shot);
+    std::printf("  shot %s\n", file.c_str());
+    ed.handleEvent(keyDown(SDLK_ESCAPE));
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
+}
+
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash still shows the last check
     if (argc < 2) { std::printf("usage: mvr_editor_tests <game data folder> [more]\n"); return 2; }
@@ -2845,7 +2971,9 @@ int main(int argc, char** argv) {
             botEd.open();
             botChecks(botEd, viewer, r);
         }
+        pipeChecks(ed, viewer, saveDir);
         if (const char* dir = std::getenv("MVR_EDITOR_SHOTS")) {
+            pipeShots(ed, viewer, r, dir);
             botShots(ed, viewer, r, dir);
             botPanelShot(ed, viewer, r, dir, 1280, 720, false);
             botPanelShot(ed, viewer, r, dir, 400, 240, false);

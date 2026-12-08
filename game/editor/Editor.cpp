@@ -7,6 +7,7 @@
 #include "game/profile/Stats.h"
 #include "game/profile/Profile.h"
 #include "game/editor/EditorLook.h"
+#include "game/render/PipeArt.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
@@ -1548,7 +1549,9 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     if (type == 1001 || type == 1009 || type == 1010) {
         add({"Length", "", Field::Int, {}, {}, 1, 1, 64});
         add({"Direction", "", Field::Enum, kPipeDirs, kPipeDirValues});
-        add({"Color", "", Field::Int, {}, {}, 1, 0, 3});
+        // Colour: a value list with names and swatches (was a plain 0-3 box). The stored value is the same int the original
+        // writes (0 green, 1 orange, 2 blue, 3 red: Demo 2.1's Pipe.png order [C]), so old levels and the original game are untouched.
+        add({"Color", "", Field::Enum, {pipeart::kColours[0].name, pipeart::kColours[1].name, pipeart::kColours[2].name, pipeart::kColours[3].name}, {0, 1, 2, 3}});
         add({"PipeType", "", Field::Enum, kPipeTypes});
         add({"StageName", "", Field::Text, stageNameChoices()});  // left/right: Main, Sub1..4; click: type a level name
         add({"ExitIndex", "", Field::Int, {}, {}, 1, 0, 99});

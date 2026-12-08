@@ -179,6 +179,12 @@ public:
     // Title / Theme / GameTheme / BackgroundColor call applySettings().
     nlohmann::json& levelData() { return level_.raw; }
     void objectsChanged();  // re-derive pipes, enemies, block contents, start point
+    // The pipe piece (tile sheet id; 0x8e..0x9f = a crossing half) on a cell and its Color, -1 when no pipe piece is there (tests).
+    int pipePieceAt(int tx, int ty, int* color = nullptr) const {
+        for (size_t i = pipeTiles_.size(); i-- > 0;)
+            if (pipeTiles_[i].tx == tx && pipeTiles_[i].ty == ty) { if (color) *color = pipeTiles_[i].color; return pipeTiles_[i].tileId; }
+        return -1;
+    }
     void applySettings();   // re-read settings from levelData() and set the level up again (style, theme, sprites)
     void resizeLevel(int pagesX, int pagesY);
     // Blank 16-page level with ground and a start point. ourLevel: a level made here, so no AbilityFlag key means the
@@ -710,6 +716,8 @@ private:
     struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0;
                       bool overGround = false; int obj = -1; int layer = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
+    std::string sharedPipeFile_;     // the Pipe.png (Demo 2.1 order) the generated pipe colours take their ramps from
+    bool sharedPipeTried_ = false;
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
     std::vector<PipeTile> backTiles_;
