@@ -3,11 +3,14 @@
 // Without a path it uses a synthetic font; with one it also checks the original FontPP.sprite.
 #include <cmath>
 #include <cstdio>
+#define SDL_MAIN_HANDLED  // this test keeps its own main (mvr_ui_tests does not link SDL2main)
+#include <SDL.h>
 #include <algorithm>
 #include <vector>
 #include "engine/platform/Screen.h"
 #include "engine/ui/BitmapFont.h"
 #include "engine/ui/UiKit.h"
+#include "engine/ui/Kit.h"
 #include "game/ui/Hud.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/StageCamera.h"
@@ -502,6 +505,25 @@ int main(int argc, char** argv) {
         CHECK(fits, "World view never exceeds the window (1920x1080, 1280x720, 1000x613, 2560x1080, 4:3, 4K; both render modes)");
         CHECK(aspect, "World view keeps its aspect ratio (no stretch) at every size (free Fill covers the window on purpose)");
         CHECK(hudIn, "HUD (coins / lives top left, score / time top right) stays inside the safe area at every size");
+    }
+    // B6 quit crash: a kit::Layer's texture can be freed before the renderer goes (kit::shutdown does this for the tooltip
+    // layer), so its destructor never calls SDL_DestroyTexture on a dead renderer.
+    SDL_SetMainReady();
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO) == 0) {
+        SDL_Window* win = SDL_CreateWindow("ui test", 0, 0, 64, 64, SDL_WINDOW_HIDDEN);
+        SDL_Renderer* r = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE) : nullptr;
+        if (r) {
+            kit::Layer layer;
+            const bool began = layer.begin(r);
+            if (began) layer.end(r, 1.0f, 1.0f, 0.0f);
+            CHECK(!began || layer.holdsTexture(), "B6 kit::Layer: begin() makes its texture");
+            layer.release();
+            CHECK(!layer.holdsTexture(), "B6 kit::Layer: release() frees it before the renderer goes (no SDL_DestroyTexture after SDL_Quit)");
+            kit::shutdown();
+            SDL_DestroyRenderer(r);
+        }
+        if (win) SDL_DestroyWindow(win);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
     std::printf(failures ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;

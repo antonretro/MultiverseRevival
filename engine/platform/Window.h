@@ -26,6 +26,7 @@ public:
     void close();
     SDL_Renderer* renderer() const { return renderer_; }
     SDL_Window* sdlWindow() const { return window_; }
+    static inline bool preferOpenGl = false;  // set before open() (desktop): the OpenGL renderer, for the Wonder 3D backgrounds; else SDL's own pick
     static inline bool startHidden = false;  // set before open(): the window is never shown (tests: --pad-script)
 
     void beginWorld();   // updates screenLayout() (and resizes the world target to match)

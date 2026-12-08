@@ -58,6 +58,12 @@ State& st() {
     static State s;
     return s;
 }
+// The tooltip's fade layer. Was a function-local static: its ~Layer ran SDL_DestroyTexture during static destruction, after
+// SDL_DestroyRenderer / SDL_Quit (a 0xC0000005 in SDL_render.c on quit). kit::shutdown releases it in time.
+Layer& tooltipLayer() {
+    static Layer l;
+    return l;
+}
 
 uint8_t ch(Argb c, int shift) { return static_cast<uint8_t>((c >> shift) & 0xFF); }
 
@@ -246,8 +252,7 @@ void fallbackRect(SDL_Renderer* r, FRect rc, Argb c) {
     c = withAlpha(c, st().alpha);
     if (ch(c, 24) == 0) return;
     SDL_SetRenderDrawColor(r, ch(c, 16), ch(c, 8), ch(c, 0), ch(c, 24));
-    const SDL_FRect f{rc.x, rc.y, rc.w, rc.h};
-    SDL_RenderFillRectF(r, &f);
+    fillRectPx(r, rc);
 }
 
 // ---------------------------------------------------------------- text helpers
@@ -620,6 +625,7 @@ void shutdown() {
     st().fontsTried = false;
     f.iconsTried = false;
     st().skin = nullptr;
+    tooltipLayer().release();  // its texture goes before the renderer too
 }
 
 void setPixelFont(const UiSkin* skin) { st().skin = skin; }
@@ -1028,6 +1034,34 @@ void textLines(SDL_Renderer* r, const TitleFit& tf, float cx, float y, float h, 
 // ================================================================ shapes
 
 void fill(SDL_Renderer* r, FRect rc, Argb c) { fallbackRect(r, rc, c); }
+
+void fillRectPx(SDL_Renderer* r, FRect rc) {
+    if (rc.w <= 0 || rc.h <= 0) return;
+    float sx = 1, sy = 1;
+    SDL_RenderGetScale(r, &sx, &sy);
+    // Whole-number scales (the game's menus, the 3DS) keep SDL's own path: half-unit borders there already land on pixels.
+    if (sx <= 0 || sy <= 0 || (sx == std::floor(sx) && sy == std::floor(sy))) {
+        const SDL_FRect f{rc.x, rc.y, rc.w, rc.h};
+        SDL_RenderFillRectF(r, &f);
+        return;
+    }
+    // Pixel span [p0, p1) of one axis: both edges rounded on their own; under a pixel: the pixel under its centre.
+    auto span = [](float pos, float len, float s, float& p0, float& p1) {
+        p0 = std::floor(pos * s + 0.5f);
+        p1 = std::floor((pos + len) * s + 0.5f);
+        if (p1 <= p0) {
+            p0 = std::floor((pos + len * 0.5f) * s);
+            p1 = p0 + 1;
+        }
+    };
+    float x0, x1, y0, y1;
+    span(rc.x, rc.w, sx, x0, x1);
+    span(rc.y, rc.h, sy, y0, y1);
+    // Back in units for SDL (which scales again), nudged 1/8 px in: the software renderer truncates x and w to exactly
+    // p0 and p1 - p0, and the GPU renderers' pixel-centre rule covers the same pixels.
+    const SDL_FRect f{(x0 + 0.125f) / sx, (y0 + 0.125f) / sy, (x1 - x0) / sx + 0.125f / sx, (y1 - y0) / sy + 0.125f / sy};
+    SDL_RenderFillRectF(r, &f);
+}
 
 void roundFill(SDL_Renderer* r, FRect rc, float radius, Argb c) {
     if (ch(c, 24) == 0) return;
@@ -2003,7 +2037,7 @@ void tooltip(SDL_Renderer* r, uint32_t id, FRect target, std::string_view s, boo
     // The box and its tail are ONE element (Anthony: the arrow faded out of sync): while fading, the whole bubble is
     // drawn opaque into one layer and that layer fades, so the overlapping outline / body / tail never show through
     // each other and the tail can never lag or linger. Fully shown (or no render targets): drawn directly.
-    static Layer layer;
+    Layer& layer = tooltipLayer();  // freed by kit::shutdown, not by static destruction after the renderer (B6 quit crash)
     const bool layered = a < 0.995f && layer.begin(r);
     const float da = layered ? 1.0f : a;  // alpha used while drawing
     const Argb ink = withAlpha(l.bubbleInk, da);
@@ -2047,6 +2081,13 @@ void searchField(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view txt, s
 
 Layer::~Layer() {
     if (tex_) SDL_DestroyTexture(tex_);
+}
+
+void Layer::release() {
+    if (tex_) SDL_DestroyTexture(tex_);
+    tex_ = nullptr;
+    prev_ = nullptr;
+    w_ = h_ = 0;
 }
 
 bool Layer::begin(SDL_Renderer* r) {

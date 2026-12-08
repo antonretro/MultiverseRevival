@@ -96,7 +96,8 @@ void LevelViewer::spawnBatch2() {
                                        static_cast<int>(num(o, "RealType", 8)), classic, seed++);
                 b.bowsers.back().setLevelBottom(bottom);
             } else if (type == 3021) {
-                b.chomps.emplace_back(x, y, flag(o, "ChainedToStake", true), flag(o, "PowerUp", false), 3021 + seed++);
+                b.chomps.emplace_back(x, y, flag(o, "ChainedToStake", true), flag(o, "PowerUp", false), 3021 + seed++,
+                                      flag(o, "Winged", false) || num(o, "Winged", 0) != 0);  // Winged: the sine flutter (vf115)
                 b.chomps.back().setLevelBottom(bottom);
             }
         }
@@ -268,6 +269,12 @@ void LevelViewer::updateBatch2() {
         b.seq = Batch2State::Seq::PostHit;
         b.seqTicks = 0;
         b.keepJingle = true;
+        // GameStateHitGoalPost entry (Demo 2.1 @00639f10 [C]): the enemies still in play pop away for points (FUN_005ca270),
+        // and Mario is set walking right (player vf 0x48(1); 7.8 vf 0x30(1), the same call GameStateCutBridge makes when
+        // Mario walks on after the castle jingle) until the 450-tick tally. Before this he stood frozen at the bar while the
+        // enemies froze in place (Beta 6 #15).
+        b.walk = true;
+        goalClearEnemies();
         if (!demo_) Audio::get().playBGM("HitGoalPost", false);  // not under the title (its demo)  // GameStateHitGoalPost::vf3 (confirmed name)
         return;
     }
@@ -433,6 +440,7 @@ bool LevelViewer::runBatch2Sequence() {
     PlayerInput in;
     in.right = b.walk;
     player_.tick(in, collide, stageGravity_);
+    updateEffects();  // the goal's pops and score signs (goalClearEnemies) move on; play's own tick does not run here
     // `tally`: the remaining time turns into points one unit a tick before the stage clear, like at the flagpole. [C] The goal
     // post (GameStateHitGoalPost::vfunction4 @005095e0), the goal box and the princess rescue (GameStateRescuePrincess) all call
     // the same per-tick time countdown and wait until the game's Time field is below 1; the bridge cut (GameStateCutBridge) has
@@ -482,6 +490,31 @@ bool LevelViewer::runBatch2Sequence() {
     }
     followCamera();
     return true;
+}
+
+// FUN_005ca270 (Demo 2.1), called by every goal state's entry [C]: each enemy still in play (the enemy list, type 3050 aside;
+// ours: spawned, not already squashed / knocked away / gone) scores by the goal combo (goalseq::clearScore, the count starts
+// at 0) and is taken away in an EffectPop at the middle of its box. A held shell goes too (it is in the same list [I]).
+void LevelViewer::goalClearEnemies() {
+    int nth = 0;
+    for (size_t i = 0; i < enemies_.size(); ++i) {
+        Enemy& e = enemies_[i];
+        const Enemy::State st = e.state();
+        if (!e.active() || st == Enemy::State::Gone || st == Enemy::State::KnockedAway || st == Enemy::State::Squashed) continue;
+        const int pts = goalseq::clearScore(nth++);
+        score_ += pts;
+        const float cy = e.y() - e.height() * 0.5f;
+        spawnEffect(FxKind::Pop, e.x(), cy);
+        ScoreFx s;
+        s.x = e.x();
+        s.y = cy;
+        s.points = pts;
+        scoreFx_.push_back(s);
+        if (heldEnemy_ == static_cast<int>(i)) heldEnemy_ = -1;
+        e.remove();
+    }
+    tongueEnemies_.clear();  // a catch riding Yoshi's tongue is already eaten (scored): it just goes
+    tongueVariants_.clear();
 }
 
 // --- drawing ---
@@ -713,7 +746,7 @@ void LevelViewer::drawBatch2(int cx, int cy) {
 
     // Bill Blasters (1018): dynamic tile stacks (#54).
     if (SDL_Texture* tiles = tileLookup_.image.empty() ? nullptr : textures_->get(tileLookup_.image)) {
-        for (const BillBlaster& bb : b.blasters) {
+        for (const BillBlaster& bb : band(b.blasters, ObjBand::Low)) {
             if (bb.fallen()) continue;
             for (int i = 0; i < bb.length(); ++i) {
                 const int tid = BillBlaster::tileId(i);
@@ -726,24 +759,16 @@ void LevelViewer::drawBatch2(int cx, int cy) {
     }
 
     // MapObject.sprite things.
-    for (const BossBridge& br : b.bridges) {
+    for (const BossBridge& br : band(b.bridges, ObjBand::Low)) {
         for (int i = 0; i < br.length(); ++i) sprite("MapObject", BossBridge::kTileFrame, br.x() + i * 16.0f, br.y());
         if (br.chain()) sprite("MapObject", BossBridge::kChainFrame, br.chainX(), br.chainY());
         for (const BossBridge::Piece& p : br.pieces()) sprite("MapObject", p.frame, p.x, p.y);
     }
-    for (const BossBridgeAxe& a : b.axes)
+    for (const BossBridgeAxe& a : band(b.axes, ObjBand::Low))
         if (!a.used) sprite("MapObject", a.frame(tick_), a.x, a.y);
-    for (const Princess& p : b.princesses) { const auto lerpHere = lerpScope(b.princesses, p); sprite("MapObject", p.frame(), p.x, p.y, p.facesLeft(player_.x())); }
-    for (const Spring& s : b.springs) { const auto lerpHere = lerpScope(b.springs, s); sprite("MapObject", s.frame(), s.x(), s.y()); }
-    for (const GoalPost& g : b.goalPosts) {
-        for (int i = 0; i < 9; ++i) {
-            sprite("MapObject", 77, g.x() - 16, g.y() - 16.0f * i);
-            sprite("MapObject", 79, g.x() + 16, g.y() - 16.0f * i);
-        }
-        sprite("MapObject", 76, g.x() - 16, g.y() - GoalPost::kHeight);
-        sprite("MapObject", 78, g.x() + 16, g.y() - GoalPost::kHeight);
-        sprite("MapObject", 80, g.x(), g.barY());
-    }
+    for (const Princess& p : band(b.princesses, ObjBand::Low)) { const auto lerpHere = lerpScope(b.princesses, p); sprite("MapObject", p.frame(), p.x, p.y, p.facesLeft(player_.x())); }
+    for (const Spring& s : band(b.springs, ObjBand::Low)) { const auto lerpHere = lerpScope(b.springs, s); sprite("MapObject", s.frame(), s.x(), s.y()); }
+    // Goal Posts: three priorities, drawn by render through drawGoalPosts.
 
     // A style's own E_<Name> sheet animation first (EnemySpriteVersion 2; the SM64 style's 64 models), else the
     // Enemy.sprite frame below (ours: these classes drew only Enemy.sprite frames before).
@@ -757,7 +782,7 @@ void LevelViewer::drawBatch2(int cx, int cy) {
     };
 
     // Enemy.sprite things.
-    for (const ChainChomp& c : b.chomps) { const auto lerpHere = lerpScope(b.chomps, c);
+    for (const ChainChomp& c : band(b.chomps, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.chomps, c);
         if (c.gone()) continue;
         if (c.chained()) {
             if (!enemyAnim(3021, "Stake", c.stakeX(), c.stakeY())) sprite("Enemy", 0x44, c.stakeX(), c.stakeY());  // the stake
@@ -766,7 +791,7 @@ void LevelViewer::drawBatch2(int cx, int cy) {
         }
         if (!enemyAnim(3021, c.dying() ? "Die" : "Idle", c.x(), c.y(), c.flipX())) sprite("Enemy", c.frame(), c.x(), c.y(), c.flipX(), c.dying());
     }
-    for (const Bowser& w : b.bowsers) { const auto lerpHere = lerpScope(b.bowsers, w);
+    for (const Bowser& w : band(b.bowsers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.bowsers, w);
         if (w.gone()) continue;
         if (w.flash() > 0 && (w.flash() & 2)) continue;  // blinks while hurt (placed by eye)
         // The style's own E_Bowser sheet first (EnemySpriteVersion 2, like every other E_<Name> enemy): Idle / AimFire while alive,
@@ -796,12 +821,33 @@ void LevelViewer::drawBatch2(int cx, int cy) {
         sprite("Enemy", w.frame(), w.x(), w.y(), w.facing() < 0, w.flipY());  // art faces right (see Enemy::flipX)
     }
 
-    // Bullet.sprite things: flames, the hammer in Bowser's hand.
-    if (const SpriteSheet* bullets = objectSheet("Bullet")) {
+    // Bullet.sprite things: flames, the hammer in Bowser's hand (projectiles, 70).
+    if (const SpriteSheet* bullets = inBand(ObjBand::High) ? objectSheet("Bullet") : nullptr) {
         SDL_Texture* btex = textures_->get(bullets->image);
         for (const BowserFire& f : b.flames) { const auto lerpHere = lerpScope(b.flames, f); blit(bullets, btex, f.frame(), f.x(), f.y(), f.dir() > 0, false); }
         for (const Bowser& w : b.bowsers)
             if (const auto lerpHere = lerpScope(b.bowsers, w); !w.gone() && w.holdingHammer()) blit(bullets, btex, 6, w.handX(), w.handY(), false, false);
+    }
+}
+
+// Goal Post 6029, Demo 2.1 draw FUN_004ea2f0 [C]: left post (MapObject 77 x 9 + cap 76, x - 16) at 0x20 = 32 (behind the main tiles,
+// 33, so behind Mario), right post (79 x 9 + cap 78, x + 16) at 0x47 = 71 (the pipes' priority: over Mario 67), the bar (80) at
+// 0x2f = 47 (the items') and only while the post is not hit (state 0). 7.8 GoalPost::vfunction48 has the same split (0x1b / 0x3a /
+// 0x29 against Mario 0x28). Mario runs between the posts: behind the right one, in front of the left one.
+void LevelViewer::drawGoalPosts(int cx, int cy, int part) {
+    for (const GoalPost& g : b2_.goalPosts) {
+        auto sprite = [&](int fi, float x, float y) {
+            const SpriteSheet* sh = nullptr;
+            SDL_Texture* tex = nullptr;
+            if (sheetWithFrame("MapObject", fi, sh, tex)) drawFrame(sh, tex, fi, x, y, cx, cy);
+        };
+        if (part == 1) {
+            if (!g.hit()) sprite(80, g.x(), g.barY());
+            continue;
+        }
+        const float px = part == 0 ? g.x() - 16 : g.x() + 16;
+        for (int i = 0; i < 9; ++i) sprite(part == 0 ? 77 : 79, px, g.y() - 16.0f * i);
+        sprite(part == 0 ? 76 : 78, px, g.y() - GoalPost::kHeight);
     }
 }
 

@@ -340,7 +340,7 @@ void LevelViewer::spawnBatch3() {
                     break;
                 case 3044: b3_.stretches.emplace_back(x, y); break;
                 case 3085: b3_.eeries.emplace_back(x, y, static_cast<int>(num(o, "MoveType", 0)), static_cast<int>(num(o, "Direction", 0)), num(o, "Winged", 0) != 0); break;
-                case 3035: b3_.montyMoles.emplace_back(x, y); break;
+                case 3035: b3_.montyMoles.emplace_back(x, y, num(o, "Winged", 0) != 0); break;  // Winged: the hopping mole [C]
                 case 3036: b3_.rockyWrenches.emplace_back(x, y); break;
                 case 3041: b3_.magikoopas.emplace_back(x, y); break;
                 case 3034: b3_.fishBones.emplace_back(x, y); break;
@@ -478,7 +478,7 @@ void LevelViewer::spawnBatch3() {
                                              o.value("Ignited", false));
                     break;
                 case 6033:
-                    b3_.burners.emplace_back(x, y, num(o, "Direction", 0), 180, num(o, "Action", 0), num(o, "Bullet", 0));
+                    b3_.burners.emplace_back(x, y, num(o, "Direction", BurnerHazard::kDefaultDirection), 180, num(o, "Action", 0), num(o, "Bullet", 0));
                     break;
                 case 6054:
                     b3_.banzaiBlasters.emplace_back(x, y, num(o, "Interval", BanzaiBillBlaster::kDefaultIntervalSeconds));
@@ -600,6 +600,7 @@ void LevelViewer::updateYoshi() {
     };
     for (YoshiVehicle& yv : ys) yv.tick(stageGravity_, stageH, solid);
     if (b3_.yoshiRider >= static_cast<int>(ys.size())) b3_.yoshiRider = -1;
+    placeTongueCatch();  // the caught thing follows the tip; gone (eaten) once the tongue is in
     if (dyingTicks_ > 0) return;
 
     if (b3_.yoshiRider < 0) {
@@ -688,10 +689,13 @@ void LevelViewer::updateYoshi() {
         }
     }
 
-    // The tip catches the first catchable thing (vtable +0x418): every enemy kind here but Piranha 0xbcc; items are taken
-    // through yoshiTongueReaches (updateItems). Koopas, Buzzy and Spiny stay in the mouth; the rest is swallowed [C].
+    // The tip catches the first catchable thing (vtable +0x418): every enemy kind here; of the plants (PiranhaPlant /
+    // JumpingPiranhaPlant FUN_0046cd50 [C]) all but 0xbcc = 3020 Muncher, so the Piranha Plant 3003, Fire Piranha 3026,
+    // Aggressive 3051 and Jumping 3084 are all eaten, in every style. Items are taken through yoshiTongueReaches (updateItems).
+    // Koopas, Buzzy and Spiny stay in the mouth; the rest is swallowed [C]. The caught one rides the tip back (placeTongueCatch).
     if (yv.tongueCatching()) {
         const float tx = yv.tongueTipX(), ty = yv.tongueTipY();
+        bool caught = false;
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway) continue;
             if (e.kind() == Enemy::Kind::Piranha && e.type() == 0xbcc) continue;
@@ -700,13 +704,76 @@ void LevelViewer::updateYoshi() {
                                   e.kind() == Enemy::Kind::Buzzy || e.kind() == Enemy::Kind::Spiny;
                 // RedKoopa 0xbc1 is held as 0xbba (FUN_005087a0) [C]; it comes back out as a red shell here [I].
                 yv.catchWithTongue(e.type(), static_cast<int>(e.kind()), hold);
+                tongueEnemies_.push_back(e);
                 e.remove();
                 score_ += 100;
+                caught = true;
                 break;
             }
         }
+        for (VariantEnemy& v : b3_.variants) {  // Aggressive / Jumping Piranha Plants (a plant only while it is out of its pipe)
+            if (caught) break;
+            if (v.gone() || !v.isPiranha() || v.rise() <= 4.0f) continue;
+            const float top = v.drawY() - VariantEnemy::kPipeHeight;
+            if (std::fabs(v.x - tx) < v.halfWidth() + YoshiVehicle::kTongueReach && ty > top - 2.0f && ty < v.drawY() + 2.0f) {
+                yv.catchWithTongue(v.type, 0, false);
+                tongueVariants_.push_back(v);
+                v.remove();
+                score_ += 100;
+                caught = true;
+            }
+        }
+        if (caught) placeTongueCatch();
     }
     if (yv.takeSwallow()) playSE("YoshiSwallow");
+}
+
+// Demo 2.1 FUN_004532f0 [C]: while the tongue holds something, it is put at (tongue x +-(length + 4), tongue y + 4) every tick; at
+// tick 0x15 it is destroyed and Yoshi has it. That the point set (vtable +0x4b8) is the feet / bottom centre is [I].
+void LevelViewer::placeTongueCatch() {
+    if (tongueEnemies_.empty() && tongueVariants_.empty()) return;
+    const YoshiVehicle* holder = nullptr;
+    for (const YoshiVehicle& yv : b3_.yoshis)
+        if (yv.tongueHolding()) { holder = &yv; break; }
+    if (!holder) { tongueEnemies_.clear(); tongueVariants_.clear(); return; }  // the tongue is in: eaten
+    const float x = holder->tongueBaseX() + holder->facing() * (holder->tongueLength() + 4.0f);
+    const float feet = holder->tongueBaseY() + 4.0f;
+    for (Enemy& e : tongueEnemies_) {
+        e.bubbleAt(x, feet);
+        e.bubbleAt(x, feet - (e.y() - feet));  // y() adds a plant's sink: keep the drawn feet on the point
+    }
+    for (VariantEnemy& v : tongueVariants_) { v.x = x; v.y = feet + v.rise(); }
+}
+
+// Yoshi's tongue (Demo 2.1 YoshiTongue draw FUN_00453eb0 [C]): Bullet.sprite frame 10 (a 4 x 2 strip) every 4 px from the
+// tongue's point out to its length, then frame 11 (the 8 x 6 tip) at the length, all at priority 0x46 = 70 (over Yoshi 61 and
+// his rider 67), mirrored when he faces left. The frames' own offsets (7, 1) / (7, 3) put the root 7 px back, inside his open
+// "Attack" mouth, so the tongue comes out of the mouth. It used to be a pink box drawn by us, from x +-19 out, under Mario.
+void LevelViewer::drawYoshiTongues(int cx, int cy) {
+    for (const YoshiVehicle& yv : b3_.yoshis) {
+        if (yv.gone() || !yv.tongueOut() || yv.baby()) continue;
+        const auto lerpHere = lerpScope(b3_.yoshis, yv);
+        const bool left = yv.facing() < 0;
+        const float x0 = yv.tongueBaseX(), y0 = yv.tongueBaseY();
+        const int len = static_cast<int>(yv.tongueLength());
+        const SpriteSheet* sh = nullptr;
+        SDL_Texture* tex = nullptr;
+        if (sheetWithFrame("Bullet", 11, sh, tex)) {
+            for (int i = 0; i < len; i += 4) drawFrame(sh, tex, 10, x0 + (left ? -i : i), y0, cx, cy, left);
+            drawFrame(sh, tex, 11, x0 + (left ? -len : len), y0, cx, cy, left);
+            continue;
+        }
+        // No Bullet sheet with the tongue frames in this style: the same pieces as plain red boxes (ours).
+        if (playing_) noteFallback("STANDIN", "Yoshi's tongue: no Bullet.sprite frames 10 / 11 in this style, red boxes instead");
+        SDL_SetRenderDrawColor(renderer_, 224, 48, 40, 255);
+        const float root = left ? x0 + 3.0f : x0 - 7.0f, tip = left ? x0 - len - 1.0f : x0 + len - 7.0f;
+        const WorldDst stem = worldDst(std::min(root, tip), y0 - 1.0f, std::fabs(tip - root) + 4.0f, 2.0f, cx, cy);
+        const SDL_Rect s{stem.ix, stem.iy, stem.iw, stem.ih};
+        SDL_RenderFillRect(renderer_, &s);
+        const WorldDst head = worldDst(tip, y0 - 3.0f, 8.0f, 6.0f, cx, cy);
+        const SDL_Rect h{head.ix, head.iy, head.iw, head.ih};
+        SDL_RenderFillRect(renderer_, &h);
+    }
 }
 
 // Items the tongue touches are picked up as if Mario touched them (updateItems).
@@ -1548,6 +1615,20 @@ void LevelViewer::updateBatch3() {
     }
 }
 
+// Rocky Wrench (3036) in play: priority 14, behind the main tile layer (15) in every state of its hole cycle [C] (2019 vfunction224
+// @ 0x0057fc90). The ground covers it while it is sunk and while it rises; only the part above the surface shows.
+void LevelViewer::drawBatch3Back(int cx, int cy) {
+    if (!playing_) return;  // the editor draws the placed object in drawBatch3
+    for (const RockyWrench& rw : b3_.rockyWrenches) { const auto lerpHere = lerpScope(b3_.rockyWrenches, rw);
+        if (rw.gone()) continue;
+        const SpriteSheet* sheet = nullptr;
+        SDL_Texture* tex = nullptr;
+        const int legacy = rw.frame();
+        if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, rw.x(), rw.y(), cx, cy, player_.x() > rw.x());
+        else noteFallback("MISSING_ART", "Enemy 3036 (no Enemy frame " + std::to_string(legacy) + ")");
+    }
+}
+
 void LevelViewer::drawBatch3(int cx, int cy) {
     auto enemyFrame = [&](int type, const char* anim, int legacy, float x, float y, bool flip, double angle = 0.0, float scale = 1.0f) {
         if (const ESheet* es = enemySheet(type))
@@ -1567,8 +1648,10 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     const SpriteSheet* itemSheet = objectSheet("Item");
     SDL_Texture* itemTex = itemSheet ? themedTexture("Item", itemSheet) : nullptr;
 
+    // Each list draws in its Demo 2.1 band only (objBand_, LevelViewer.h): gizmos Low, enemies Enemy, Yoshi Yoshi, vehicles /
+    // helmets / projectiles High, Boo Top.
     // Goal Boxes (6028) & Magic Orbs (2050).
-    for (const GoalBox& gb : b3_.goalBoxes) {
+    for (const GoalBox& gb : band(b3_.goalBoxes, ObjBand::Low)) {
         const SpriteSheet* s = mo;
         SDL_Texture* t = moTex;
         if (sheetWithFrame("MapObject", 0x4b, s, t)) drawFrame(s, t, 0x4b, gb.x(), gb.y(), cx, cy);
@@ -1577,7 +1660,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             drawFrame(itemSheet, itemTex, cardFi, gb.x(), gb.hit() ? gb.cardY() : (gb.y() - 6.0f), cx, cy);
         }
     }
-    for (const MagicOrb& orb : b3_.magicOrbs) { const auto lerpHere = lerpScope(b3_.magicOrbs, orb);
+    for (const MagicOrb& orb : band(b3_.magicOrbs, ObjBand::Low)) { const auto lerpHere = lerpScope(b3_.magicOrbs, orb);
         if (orb.collected()) continue;
         const SpriteSheet* s = itemSheet;
         SDL_Texture* t = itemTex;
@@ -1588,7 +1671,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Conveyor Belts (6030).
-    for (const ConveyorBelt& cb : b3_.conveyors) {
+    for (const ConveyorBelt& cb : band(b3_.conveyors, ObjBand::Low)) {
         const int len = cb.length();
         const int phase = static_cast<int>((tick_ / 4) % 4);
         for (int i = 0; i < len; ++i) {
@@ -1606,7 +1689,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // POW Blocks (6026, 6047, 6048) & Light Blocks (6041).
-    for (const PowBlock& pow : b3_.powBlocks) { const auto lerpHere = lerpScope(b3_.powBlocks, pow);
+    for (const PowBlock& pow : band(b3_.powBlocks, ObjBand::Low)) { const auto lerpHere = lerpScope(b3_.powBlocks, pow);
         if (pow.isSpent()) continue;
         const SpriteSheet* s = mo;
         SDL_Texture* t = moTex;
@@ -1614,7 +1697,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (sheetWithFrame("MapObject", fi, s, t)) drawFrame(s, t, fi, pow.x(), pow.y(), cx, cy);
         else if (sheetWithFrame("MapObject", 0x4a, s, t)) drawFrame(s, t, 0x4a, pow.x(), pow.y(), cx, cy);
     }
-    for (const LightBlock& lb : b3_.lightBlocks) {
+    for (const LightBlock& lb : band(b3_.lightBlocks, ObjBand::Low)) {
         const SpriteSheet* s = mo;
         SDL_Texture* t = moTex;
         const int fi = 0x82 + static_cast<int>((tick_ / 16) & 1);
@@ -1623,7 +1706,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Cannons (6024) & Cannon Balls (3037).
-    for (const Cannon& c : b3_.cannons) {
+    for (const Cannon& c : band(b3_.cannons, ObjBand::Low)) {
         enemyFrame(6024, "Cannon", 0x89, c.x(), c.y() - 8.0f, false, c.direction() * 45.0);
         enemyFrame(6024, "Idle", 0x88, c.x(), c.y(), false, 0.0);
         for (const CannonBall& ball : c.balls()) {
@@ -1633,36 +1716,37 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Burners (6033) & Banzai Bills (3069 / 6054).
-    for (const BurnerHazard& br : b3_.burners) {
+    for (const BurnerHazard& br : band(b3_.burners, ObjBand::Low)) {
         const SpriteSheet* s = mo;
         SDL_Texture* t = moTex;
-        const double ang = br.direction() * 90.0;
+        const double ang = BurnerHazard::spriteAngle(br.direction());  // (Direction - 1) * 90 [C], 0 left, 1 up, 2 right, 3 down
         if (sheetWithFrame("MapObject", 0x71, s, t)) drawFrame(s, t, 0x71, br.x(), br.y(), cx, cy, false, ang);
         if (br.flaming()) {
             const SpriteSheet* bs = nullptr;
             SDL_Texture* bt = nullptr;
-            const int ffi = 0x23 + static_cast<int>((tick_ / 4) % 3);
+            // The flame cycles Bullet frames 0x1d..0x22 (BurnerFlame::vfunction223 [C]); 0x23, drawn before, is only Burner's
+            // see-through preview (a black spike in the Demo 2.1 sheet), not the flame (Beta 6 installed-build check).
+            int ffi = BurnerHazard::flameFrame(br.flameAge(), br.flameLength());
+            if (!sheetWithFrame("Bullet", ffi, bs, bt)) ffi = 0x23;
             if (sheetWithFrame("Bullet", ffi, bs, bt)) {
                 float fx = br.x(), fy = br.y();
-                if (br.direction() == 0) fx += 24.0f;
-                else if (br.direction() == 1) fy += 24.0f;
-                else if (br.direction() == 2) fx -= 24.0f;
-                else fy -= 24.0f;
+                BurnerHazard::flameSpot(br.x(), br.y(), br.direction(), fx, fy);
                 drawFrame(bs, bt, ffi, fx, fy, cx, cy, false, ang);
             }
         }
     }
-    for (const BanzaiBillBlaster& bl : b3_.banzaiBlasters) {
+    for (const BanzaiBillBlaster& bl : band(b3_.banzaiBlasters, ObjBand::Low)) {
         if (playing_) noteFallback("STANDIN", "EventObject 6054 Banzai Bill Blaster: borrowed Enemy frame 0x88, x2 [guess]");
         enemyFrame(6054, "Idle", 0x88, bl.x(), bl.y(), false, 0.0, 2.0f);  // placeholder frame [guess]
     }
-    for (const BanzaiBill& bb : b3_.banzaiBills) { const auto lerpHere = lerpScope(b3_.banzaiBills, bb);
+    // Banzai Bill: 0x46 = 70, a projectile's band (FUN_0049ce10 [C]).
+    for (const BanzaiBill& bb : band(b3_.banzaiBills, ObjBand::High)) { const auto lerpHere = lerpScope(b3_.banzaiBills, bb);
         if (playing_) noteFallback("STANDIN", "Enemy 3069 Banzai Bill: Bullet Bill frame x4 (E_BanzaiBill art not mapped)");
         enemyFrame(3019, "Idle", 85, bb.x(), bb.y(), false, 0.0, 4.0f);  // placeholder: Bullet Bill frame until E_BanzaiBill art is mapped
     }
 
     // Wigglers (3039).
-    for (const Wiggler& w : b3_.wigglers) { const auto lerpHere = lerpScope(b3_.wigglers, w);
+    for (const Wiggler& w : band(b3_.wigglers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.wigglers, w);
         if (!w.active()) continue;
         const bool flip = !w.isFaceLeft();
         const auto& segs = w.segments();
@@ -1675,7 +1759,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Bob-ombs (3022).
-    for (const Bobomb& b : b3_.bobombs) { const auto lerpHere = lerpScope(b3_.bobombs, b);
+    for (const Bobomb& b : band(b3_.bobombs, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.bobombs, b);
         if (b.isDead()) continue;
         if (b.isExploding()) {
             const SpriteSheet* fx = nullptr;
@@ -1690,7 +1774,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Skewers (3045).
-    for (const Skewer& sk : b3_.skewers) { const auto lerpHere = lerpScope(b3_.skewers, sk);
+    for (const Skewer& sk : band(b3_.skewers, ObjBand::Low)) { const auto lerpHere = lerpScope(b3_.skewers, sk);
         const float ext = std::max(16.0f, playing_ ? sk.extension() : 48.0f);
         const double ang = (sk.direction() - 1) * 90.0;
         float dx = 0.0f, dy = 0.0f;
@@ -1707,33 +1791,40 @@ void LevelViewer::drawBatch3(int cx, int cy) {
 
     // Bosses (3032 Bowser Jr., 3042 Boom Boom, 3082 Dry Bowser).
     // Blinks while hurt (placed by eye, as Bowser 3008); a defeated boss falls flipped until he leaves the level.
-    for (const BowserJr& bj : b3_.bowserJrs) { const auto lerpHere = lerpScope(b3_.bowserJrs, bj);
+    for (const BowserJr& bj : band(b3_.bowserJrs, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.bowserJrs, bj);
         if (bj.gone() || (bj.flash() > 0 && (bj.flash() & 2))) continue;
         const bool spin = bj.state() == BowserJr::State::ShellSpin;
         const int fi = spin ? (0x70 + static_cast<int>((tick_ / 4) % 4)) : (0x6c + static_cast<int>((tick_ / 8) & 1));
         enemyFrame(3032, spin ? "Shell" : "Walk", fi, bj.x(), bj.y(), player_.x() > bj.x(), bj.flipY() ? 180.0 : 0.0);
     }
-    for (const BoomBoom& bm : b3_.boomBooms) { const auto lerpHere = lerpScope(b3_.boomBooms, bm);
+    for (const BoomBoom& bm : band(b3_.boomBooms, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.boomBooms, bm);
         if (bm.gone() || (bm.flash() > 0 && (bm.flash() & 2))) continue;
         const bool shell = bm.spiked();
         const int fi = shell ? 0xb1 : (0xa9 + static_cast<int>((tick_ / 6) % 4));
         enemyFrame(3042, shell ? "Shell" : "Walk", fi, bm.x(), bm.y(), player_.x() > bm.x(), bm.flipY() ? 180.0 : 0.0);
     }
-    for (const Bowser& db : b3_.dryBowsers) { const auto lerpHere = lerpScope(b3_.dryBowsers, db);
+    for (const Bowser& db : band(b3_.dryBowsers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.dryBowsers, db);
         if (db.gone() || (db.flash() > 0 && (db.flash() & 2))) continue;
         enemyFrame(3082, "", db.frame(), db.x(), db.y(), db.facing() < 0, db.flipY() ? 180.0 : 0.0);  // Bowser's frames [guess]
     }
-    for (const BowserFire& f : b3_.dryFlames) { const auto lerpHere = lerpScope(b3_.dryFlames, f);
+    for (const BowserFire& f : band(b3_.dryFlames, ObjBand::High)) { const auto lerpHere = lerpScope(b3_.dryFlames, f);
         const SpriteSheet* fx = nullptr;
         SDL_Texture* fxTex = nullptr;
         if (sheetWithFrame("Bullet", f.frame(), fx, fxTex)) drawFrame(fx, fxTex, f.frame(), f.x(), f.y(), cx, cy, f.dir() > 0, 0.0);
     }
 
     // Ghost House & Extended Enemies.
-    for (const BooEnemy& boo : b3_.boos) { const auto lerpHere = lerpScope(b3_.boos, boo);
-        enemyFrame(3033, boo.isHiding() ? "Shy" : "Idle", boo.isHiding() ? 0x7a : 0x7b, boo.x(), boo.y(), player_.x() > boo.x());
+    // Boo / Eerie: 0x4b = 75, over the pipes (FUN_00487f10 [C]).
+    for (const BooEnemy& boo : band(b3_.boos, ObjBand::Top)) { const auto lerpHere = lerpScope(b3_.boos, boo);
+        // Frames (2019 Boo::vfunction223 @ 0x0057e680 [C]): chasing (state 0x43) = 0x7a, the tongue-out face; stopped and
+        // shy (0x46) = 0x7b, hands over the face. They were swapped, so a Boo looked shy while it chased (Anthony, Beta 6).
+        // Facing: Boo always turns toward Mario (+0xc0 face-left set while it is right of him, vf110 / vf115 [C]). The
+        // classic Enemy.sprite Boo (frames 0x7a / 0x7b) and every E_Boo sheet both look right (checked in the installed build:
+        // the SMB Boo looked away from Mario with the old per-sheet guess), so mirror when Mario is to the left.
+        const bool marioRight = player_.x() > boo.x();
+        enemyFrame(3033, boo.isHiding() ? "Shy" : "Idle", boo.isHiding() ? 0x7b : 0x7a, boo.x(), boo.y(), !marioRight);
     }
-    for (const StretchEnemy& st : b3_.stretches) { const auto lerpHere = lerpScope(b3_.stretches, st);
+    for (const StretchEnemy& st : band(b3_.stretches, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.stretches, st);
         int frame = st.frame();  // 172 walk, 173..176 pop-up / sink [C]; -1 hidden
         if (frame < 0) {
             if (playing_) continue;
@@ -1741,38 +1832,58 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         }
         enemyFrame(3044, "Idle", frame, st.x(), st.y(), player_.x() > st.x());
     }
-    for (const EerieEnemy& ee : b3_.eeries) { const auto lerpHere = lerpScope(b3_.eeries, ee);
+    for (const EerieEnemy& ee : band(b3_.eeries, ObjBand::Top)) { const auto lerpHere = lerpScope(b3_.eeries, ee);
         enemyFrame(3085, "Walk", 0x7b, ee.x(), ee.y(), ee.facingRight());
     }
     // Frame numbers are the B3 walkers lookup (Enemy.sprite indices); "" skips the named animations. Placeholders [guess] for
     // the Wrench and the Magikoopa blast (their sprites are not mapped yet).
-    for (const MontyMole& mm : b3_.montyMoles) { const auto lerpHere = lerpScope(b3_.montyMoles, mm);
+    for (const MontyMole& mm : band(b3_.montyMoles, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.montyMoles, mm);
         if (mm.gone()) continue;
-        enemyFrame(3035, "", mm.frame(), mm.x(), mm.y(), mm.facingRight());
+        if (mm.winged() && !mm.squashed()) {  // the Winged mole's wing (E_Wing, the same sheet the Custom Enemy wings use) [I placement]
+            if (const ESheet* ws = sharedSheet("E_Wing"); ws && !ws->sheet.frames.empty()) {
+                const int n = static_cast<int>(ws->sheet.frames.size());
+                const int fi = static_cast<int>(tick_ / (n > 4 ? 3 : 6)) % n;
+                drawFrame(&ws->sheet, ws->tex, fi, mm.x() + (mm.facingRight() ? -5.0f : 5.0f), mm.y() - 10.0f, cx, cy, !mm.facingRight());
+            }
+        }
+        enemyFrame(3035, "", mm.frame(), mm.x(), mm.y(), !mm.facingRight());  // the art looks right: mirror when going left (installed-build check: it moonwalked)
     }
-    for (const RockyWrench& rw : b3_.rockyWrenches) { const auto lerpHere = lerpScope(b3_.rockyWrenches, rw);
-        if (rw.gone() || (playing_ && !rw.popped())) continue;
-        enemyFrame(3036, "", rw.frame(), rw.x(), rw.y(), player_.x() > rw.x());
-        for (const EnemyShot& w : rw.wrenches()) enemyFrame(3036, "", 135, w.x, w.y, w.vx > 0);
+    for (const RockyWrench& rw : band(b3_.rockyWrenches, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.rockyWrenches, rw);
+        if (rw.gone()) continue;
+        // In play the mole itself is drawn BEHIND the ground by drawBatch3Back (priority 14 [C]); here only the editor shows it.
+        if (!playing_) enemyFrame(3036, "", rw.frame(), rw.x(), rw.y(), player_.x() > rw.x());
+        // The Wrench is its own bullet object: BULLET frames 0x11..0x14, spinning (Wrench::vfunction223 @ 0x005bbee0 [C]). Enemy
+        // frame 17 (drawn before) is a Koopa shell; frame 135 (before that) was a second Rocky Wrench body.
+        const SpriteSheet* wsh = nullptr;
+        SDL_Texture* wtx = nullptr;
+        if (sheetWithFrame("Bullet", 0x11, wsh, wtx)) {
+            if (playing_ && rw.holdingWrench())
+                drawFrame(wsh, wtx, 0x11, rw.x() + (player_.x() < rw.x() ? -16.0f : 16.0f), rw.y() - 20.0f, cx, cy, player_.x() < rw.x());
+            for (const EnemyShot& w : rw.wrenches()) {
+                int wf = 0x11 + static_cast<int>((tick_ / 4) % 4);
+                if (wf >= static_cast<int>(wsh->frames.size())) wf = 0x11;
+                drawFrame(wsh, wtx, wf, w.x, w.y, cx, cy, w.vx > 0);
+            }
+        }
     }
-    for (const Magikoopa& mk : b3_.magikoopas) { const auto lerpHere = lerpScope(b3_.magikoopas, mk);
+    for (const Magikoopa& mk : band(b3_.magikoopas, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.magikoopas, mk);
         if (mk.gone() || (playing_ && !mk.visible())) continue;
         enemyFrame(3041, "", mk.frame(), mk.x(), mk.y(), player_.x() > mk.x());
         for (const EnemyShot& b : mk.blasts()) enemyFrame(3041, "", 152, b.x, b.y, b.vx > 0);
     }
-    for (const FishBone& fb : b3_.fishBones) { const auto lerpHere = lerpScope(b3_.fishBones, fb);
+    for (const FishBone& fb : band(b3_.fishBones, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.fishBones, fb);
         if (fb.gone()) continue;
         enemyFrame(3034, "Swim", 0x7c + static_cast<int>((tick_ / 8) & 1), fb.x(), fb.y(), fb.charging() && player_.x() > fb.x());
     }
-    for (const RexEnemy& rx : b3_.rexes) { const auto lerpHere = lerpScope(b3_.rexes, rx);
+    for (const RexEnemy& rx : band(b3_.rexes, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.rexes, rx);
         if (rx.defeated()) continue;
         enemyFrame(3083, "Walk", rx.squashedOnce() ? 0x10 : (0x0d + static_cast<int>((tick_ / 8) & 1)), rx.x(), rx.y(), false);
     }
-    for (const ChargingChuck& cc : b3_.chucks) { const auto lerpHere = lerpScope(b3_.chucks, cc);
+    for (const ChargingChuck& cc : band(b3_.chucks, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.chucks, cc);
         if (cc.defeated()) continue;
         enemyFrame(3031, "Run", 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), player_.x() > cc.x());
     }
-    for (const RugbyBallEnemy& rb : b3_.rugbyBalls) { const auto lerpHere = lerpScope(b3_.rugbyBalls, rb);
+    for (const RugbyBallEnemy& rb : band(b3_.rugbyBalls, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.rugbyBalls, rb);
         // The football is on the Chargin' Chuck sheet (E_CharginChuck frames 20, 21: animation "PassinBall"), the one the engine already maps
         // 3076 to (Enemy::sheetKey) [I]: the style's own sheet, else any shared one (Demo 2.1).
         const ESheet* es = enemySheet(3076);
@@ -1781,25 +1892,26 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (a && !a->frames.empty()) drawFrame(&es->sheet, es->tex, a->frames[static_cast<size_t>((tick_ / 4) % a->frames.size())], rb.x(), rb.y(), cx, cy, false);
         else if (playing_) noteFallback("MISSING_ART", "Enemy 3076 Rugby Ball: no E_CharginChuck 'PassinBall' animation in the style or the data");
     }
-    for (const BoulderEnemy& bl : b3_.boulders) { const auto lerpHere = lerpScope(b3_.boulders, bl);
+    for (const BoulderEnemy& bl : band(b3_.boulders, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.boulders, bl);
         enemyFrame(3075, "Idle", 0xb5, bl.x(), bl.y(), false, std::fmod(tick_ * 6.0, 360.0));
     }
-    for (const PokeyEnemy& pk : b3_.pokeys) { const auto lerpHere = lerpScope(b3_.pokeys, pk);
+    for (const PokeyEnemy& pk : band(b3_.pokeys, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.pokeys, pk);
         if (pk.defeated()) continue;
         for (int s = 0; s < pk.segments(); ++s) {
             enemyFrame(3080, "Walk", 21 + ((static_cast<int>(tick_ / 8) + s) & 1), pk.x(), pk.y() - s * 16.0f, false);
         }
     }
-    for (const VariantEnemy& v : b3_.variants) {
-        if (v.gone()) continue;
-        if (v.type == 3060 || v.type == 3074)
-            enemyFrame(v.type, "Walk", 168 + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), false);
-        else if (v.type == 3051 || v.type == 3084)
-            enemyFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, v.drawY(), false);
-        else
-            enemyFrame(3001, "Walk", static_cast<int>((tick_ / 16) & 1), v.x, v.y, false);
-    }
-    for (const CustomEnemy& ce : b3_.customEnemies) {  // 3068: the template's picture; the Goomba placeholder frame when there is none
+    for (const std::vector<VariantEnemy>* list : {&b3_.variants, &tongueVariants_})  // the placed ones, then one on Yoshi's tongue
+        for (const VariantEnemy& v : band(*list, ObjBand::Enemy)) {
+            if (v.gone()) continue;
+            if (v.type == 3060 || v.type == 3074)
+                enemyFrame(v.type, "Walk", 168 + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), false);
+            else if (v.type == 3051 || v.type == 3084)
+                enemyFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, v.drawY(), false);
+            else
+                enemyFrame(3001, "Walk", static_cast<int>((tick_ / 16) & 1), v.x, v.y, false);
+        }
+    for (const CustomEnemy& ce : band(b3_.customEnemies, ObjBand::Enemy)) {  // 3068: the template's picture; the Goomba placeholder frame when there is none
         const auto lerpHere = lerpScope(b3_.customEnemies, ce);
         if (ce.gone()) continue;
         if (!drawCustomEnemyArt(ce, cx, cy)) enemyFrame(3001, "Walk", static_cast<int>((tick_ / 16) & 1), ce.x(), ce.y(), ce.flipX());
@@ -1809,7 +1921,8 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     // Vehicles (8001, 8005, 8006, 8007, 8004, 8003) & Helmets (9001, 9002).
     const SpriteSheet* vehSheet = objectSheet("Vehicle");
     SDL_Texture* vehTex = vehSheet ? themedTexture("Vehicle", vehSheet) : nullptr;
-    for (const YoshiVehicle& yv : b3_.yoshis) { const auto lerpHere = lerpScope(b3_.yoshis, yv);
+    // Yoshi: 0x3d = 61, over the enemies (59) and under Mario (67) (FUN_0050b9c0 [C]); his tongue is drawn at 70 (drawYoshiTongues).
+    for (const YoshiVehicle& yv : band(b3_.yoshis, ObjBand::Yoshi)) { const auto lerpHere = lerpScope(b3_.yoshis, yv);
         const SpriteSheet* s = vehSheet;
         SDL_Texture* t = vehTex;
         if (yv.gone()) continue;
@@ -1870,45 +1983,15 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         }
         (void)s;
         (void)t;
-        if (yv.tongueOut() && yv.tongueLength() > 0) {
-            const int x0 = worldScreenX(yv.x() + yv.facing() * YoshiVehicle::kTongueX, cx);
-            const int x1 = worldScreenX(yv.tongueTipX(), cx);
-            const int ty = worldScreenY(yv.tongueTipY(), cy);
-            const int bx = std::min(x0, x1);
-            const int bw = std::max(1, std::abs(x1 - x0));
-            // Outlined pink tongue stem with top highlight + rounded bulbous tip.
-            SDL_SetRenderDrawColor(renderer_, 108, 24, 48, 255);  // dark rose outline
-            SDL_Rect stemOut{bx, ty - 3, bw, 6};
-            SDL_RenderFillRect(renderer_, &stemOut);
-            SDL_SetRenderDrawColor(renderer_, 240, 88, 130, 255);  // rich pink body
-            SDL_Rect stemBody{bx, ty - 2, bw, 4};
-            SDL_RenderFillRect(renderer_, &stemBody);
-            SDL_SetRenderDrawColor(renderer_, 255, 162, 190, 255);  // top specular highlight
-            SDL_Rect stemHi{bx, ty - 2, bw, 1};
-            SDL_RenderFillRect(renderer_, &stemHi);
-            // Bulbous rounded tip (7x7 cross-rounded)
-            SDL_SetRenderDrawColor(renderer_, 108, 24, 48, 255);
-            SDL_Rect tipOutH{x1 - 4, ty - 3, 8, 6};
-            SDL_Rect tipOutV{x1 - 3, ty - 4, 6, 8};
-            SDL_RenderFillRect(renderer_, &tipOutH);
-            SDL_RenderFillRect(renderer_, &tipOutV);
-            SDL_SetRenderDrawColor(renderer_, 240, 88, 130, 255);
-            SDL_Rect tipBodyH{x1 - 3, ty - 2, 6, 4};
-            SDL_Rect tipBodyV{x1 - 2, ty - 3, 4, 6};
-            SDL_RenderFillRect(renderer_, &tipBodyH);
-            SDL_RenderFillRect(renderer_, &tipBodyV);
-            SDL_SetRenderDrawColor(renderer_, 255, 186, 208, 255);
-            SDL_Rect tipHi{x1 - 1, ty - 2, 2, 2};
-            SDL_RenderFillRect(renderer_, &tipHi);
-        }
     }
-    for (const GoombaShoe& gs : b3_.shoes) { const auto lerpHere = lerpScope(b3_.shoes, gs);
+    // Shoe / Clown Car / helmets: 0x45 = 69, over Mario (FUN_0059e880 [C]).
+    for (const GoombaShoe& gs : band(b3_.shoes, ObjBand::High)) { const auto lerpHere = lerpScope(b3_.shoes, gs);
         if (gs.broken()) continue;
         const SpriteSheet* s = vehSheet;
         SDL_Texture* t = vehTex;
         if (sheetWithFrame("Vehicle", 0x20, s, t)) drawFrame(s, t, 0x20, gs.x(), gs.y(), cx, cy);
     }
-    for (const ClownCar& cc : b3_.clownCars) { const auto lerpHere = lerpScope(b3_.clownCars, cc);
+    for (const ClownCar& cc : band(b3_.clownCars, ObjBand::High)) { const auto lerpHere = lerpScope(b3_.clownCars, cc);
         if (cc.broken()) continue;
         const SpriteSheet* s = vehSheet;
         SDL_Texture* t = vehTex;
@@ -1917,7 +2000,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
     const SpriteSheet* helmSheet = objectSheet("Helmet");
     SDL_Texture* helmTex = helmSheet ? themedTexture("Helmet", helmSheet) : nullptr;
-    for (const ShellHelmet& hm : b3_.helmets) { const auto lerpHere = lerpScope(b3_.helmets, hm);
+    for (const ShellHelmet& hm : band(b3_.helmets, ObjBand::High)) { const auto lerpHere = lerpScope(b3_.helmets, hm);
         if (hm.broken()) continue;
         const int fi = (hm.kind() == ShellHelmet::Kind::Spiny) ? 4
                      : (hm.kind() == ShellHelmet::Kind::Pumpkin) ? 8 : 0;
@@ -1928,7 +2011,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // NPCs (6032, 6052) & Message Blocks (1022).
-    for (const NonPlayerCharacter& npc : b3_.npcs) { const auto lerpHere = lerpScope(b3_.npcs, npc);
+    for (const NonPlayerCharacter& npc : band(b3_.npcs, ObjBand::Low)) { const auto lerpHere = lerpScope(b3_.npcs, npc);
         const SpriteSheet* s = nullptr;
         SDL_Texture* t = nullptr;
         const int fi = std::clamp(npc.npcType(), 0, 10) * 5 + static_cast<int>((tick_ / 16) & 1);
@@ -1958,7 +2041,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             pendingMsg_.proportional = npc.textOptions().proportional;
         }
     }
-    for (const MessageBlock& mb : b3_.messageBlocks) {
+    for (const MessageBlock& mb : band(b3_.messageBlocks, ObjBand::Low)) {
         if (!mb.activePopup() || mb.message().empty()) continue;
         if (!speechFontTried_) {
             speechFontTried_ = true;
@@ -1969,7 +2052,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Stage Gizmos (6044, 6063, 6059, 6065, 6062).
-    for (const StageGizmo& gz : b3_.gizmos) {
+    for (const StageGizmo& gz : band(b3_.gizmos, ObjBand::Low)) {
         if (!gz.active) continue;
         if (playing_ && (gz.type == 6053 || gz.type == 6061)) continue;  // invisible camera/tuner markers in play
         if (gz.type == 6044 || gz.type == 6063) {  // the picture itself is drawn by drawGizmoArt; placeholder only if it is missing
@@ -2025,8 +2108,8 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     // The original's drops: world-space Effect.sprite frames 0x7a / 0x7b (both lean down-left) moving down-left at their
     // own velocity, and 0x7c / 0x7d splashes on the ground (GizmosBatch4.h RainDrop, LevelViewer::stepRainDrops). In the
     // editor (no play ticks) the drops are stepped here, once a draw.
-    if (!playing_ && !b3_.weather.rains.empty()) stepRainDrops();
-    for (const RainDrop& d : b3_.weather.drops) {
+    if (inBand(ObjBand::Low) && !playing_ && !b3_.weather.rains.empty()) stepRainDrops();
+    for (const RainDrop& d : band(b3_.weather.drops, ObjBand::Low)) {
         const SpriteSheet* s = nullptr;
         SDL_Texture* t = nullptr;
         if (sheetWithFrame("Effect", d.frame(), s, t)) {

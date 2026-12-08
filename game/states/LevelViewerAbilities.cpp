@@ -153,26 +153,54 @@ void LevelViewer::updateGroundPound(bool wasOnGround) {
 // Each tick (vfunction247) he keeps it while Run is held and he still may carry; else vfunction164 lets go [C]:
 // button 3 held -> 0x6a place, button 2 held -> 0x6b kick up, neither -> 0x37 kick, each with "Kicked" [C]; buttons 2 / 3 =
 // Up / Down [I: 0 / 1 are left / right (AutoWalk), 4 jump (NoJump), 5 run]. Then no pickup for 16 ticks (+0xc = 0x10) [C].
-// Not recovered [guess]: where the shell sits in his hands (an anchor from vtable slot 13), the list of states that cannot
-// carry (here: climbing, in a pipe, riding Yoshi / the shoe / the clown car), and what a held shell does to an enemy
-// (here the SMW rule: both are knocked out).
+// Not recovered [guess]: the list of states that cannot carry (here: climbing, in a pipe, riding Yoshi / the shoe / the clown
+// car), and what a held shell does to an enemy (here the SMW rule: both are knocked out).
 bool LevelViewer::canCarry() const {
     return hasAbility(ability::CarryObject) && input_.run && dyingTicks_ == 0 && b1_.vine < 0 && pipeEnterTicks_ == 0 &&
            pipeExitTicks_ == 0 && b3_.yoshiRider < 0 && b3_.shoeRider < 0 && b3_.clownRider < 0;
 }
 
+// Where the held shell sits (Beta 6 #18). Demo 2.1 [C]: each tick FUN_005e6600 puts the held object (+0x110) at the carrier's
+// position + anchor x scale; the anchor is vtable slot 0x65c = FUN_005e9390, the same function in Mario, Luigi, Toad, Peach,
+// NyleLuigi and CostumeCharacter (read from the exe's RTTI vtables):
+//   x   12 in front (-12 facing left); 4 in states 0x2b..0x2e (not built here [I])
+//   y   small (form +0xb0 == 1): -2, crouching 0; any bigger form: crouching -2, else (int)(box height x 1/32 x -8.0)
+//       (DAT_00c32568 = 0.03125, DAT_00c32b3c = -8.0), so a quarter of the box above his feet: SMB 32 -> 8, Toad 24 -> 6.
+// 7.8 has the same rule (FUN_00673e10). The box height here is ours (the style's sprite-measured box, Player::height()).
+// Before: x was his half width + the shell's - 2 (11) and y a fixed 6 for every big form, so the shell sat low in big
+// hands and the same for every character and style.
+void LevelViewer::carryAnchor(float& x, float& y) const {
+    const float dx = 12.0f;
+    float dy;
+    if (!player_.big()) dy = player_.crouching() ? 0.0f : -2.0f;
+    else if (player_.crouching()) dy = -2.0f;
+    else dy = static_cast<float>(static_cast<int>(player_.height() * 0.03125f * -8.0f));
+    x = player_.x() + player_.facing() * dx;
+    y = player_.y() + dy;
+}
+
 void LevelViewer::pickUp(int index) {
     heldEnemy_ = index;
     Enemy& s = enemies_[static_cast<size_t>(index)];
-    const float holdY = player_.y() - (player_.big() && !player_.crouching() ? 6.0f : 2.0f);
-    s.hold(player_.x() + player_.facing() * (player_.halfWidth() + s.halfWidth() - 2.0f), holdY);
+    if (s.frozen()) {  // an ice block (Enemy.h freeze) stays frozen in his hands; its wider box keeps the old spacing [ours]
+        const float holdY = player_.y() - (player_.big() && !player_.crouching() ? 6.0f : 2.0f);
+        s.holdIce(player_.x() + player_.facing() * (player_.halfWidth() + s.solidHalfWidth() - 2.0f), holdY);
+        return;
+    }
+    float holdX, holdY;
+    carryAnchor(holdX, holdY);
+    s.hold(holdX, holdY);
 }
 
 void LevelViewer::releaseCarry() {
     if (heldEnemy_ < 0 || heldEnemy_ >= static_cast<int>(enemies_.size())) { heldEnemy_ = -1; return; }
     Enemy& s = enemies_[static_cast<size_t>(heldEnemy_)];
     const bool right = player_.facing() > 0;
-    if (input_.down) s.releasePlace(player_.x() + player_.facing() * (player_.halfWidth() + s.halfWidth()), player_.y());  // 0x6a
+    if (s.frozen()) {  // ice block: set down, tossed up or kicked (FrozenIce 0x48 / 0x4a -> thrown [C]; speeds as the shell's [I])
+        if (input_.down) s.placeIce(player_.x() + player_.facing() * (player_.halfWidth() + s.solidHalfWidth()), player_.y(), right);
+        else if (input_.up) s.throwIce(right, true);
+        else { s.throwIce(right, false); kickPoseTicks_ = 8; }
+    } else if (input_.down) s.releasePlace(player_.x() + player_.facing() * (player_.halfWidth() + s.halfWidth()), player_.y());  // 0x6a
     else if (input_.up) s.releaseUp(right);  // 0x6b
     else { s.releaseKick(right); kickPoseTicks_ = 8; }  // 0x37; the Kick frame's length is ours
     playSE("Kicked");
@@ -184,7 +212,8 @@ void LevelViewer::releaseCarry() {
 void LevelViewer::dropCarry() {
     if (heldEnemy_ >= 0 && heldEnemy_ < static_cast<int>(enemies_.size()) && enemies_[static_cast<size_t>(heldEnemy_)].held()) {
         Enemy& s = enemies_[static_cast<size_t>(heldEnemy_)];
-        s.releasePlace(s.x(), s.y());
+        if (s.frozen()) s.placeIce(s.x(), s.y(), s.x() >= player_.x());
+        else s.releasePlace(s.x(), s.y());
     }
     heldEnemy_ = -1;
     if (heldBobomb_ >= 0 && heldBobomb_ < static_cast<int>(b3_.bobombs.size())) b3_.bobombs[static_cast<size_t>(heldBobomb_)].throwBomb(0, 0);
@@ -199,14 +228,33 @@ void LevelViewer::updateCarry() {
     if (kickPoseTicks_ > 0) --kickPoseTicks_;
     if (carryCooldown_ > 0) --carryCooldown_;
     if (heldEnemy_ < 0) return;
-    if (heldEnemy_ >= static_cast<int>(enemies_.size()) || !enemies_[static_cast<size_t>(heldEnemy_)].held()) { heldEnemy_ = -1; return; }
+    if (heldEnemy_ >= static_cast<int>(enemies_.size())) { heldEnemy_ = -1; return; }
+    if (!enemies_[static_cast<size_t>(heldEnemy_)].held()) {
+        // The ice block melted in his hands (Enemy::tick thaw lets go): the enemy turns away from him and he does not touch
+        // it for the same 16 ticks as a let-go shell, so it cannot hurt him at once [ours].
+        Enemy& t = enemies_[static_cast<size_t>(heldEnemy_)];
+        if (!t.frozen() && t.state() != Enemy::State::Gone && t.state() != Enemy::State::KnockedAway) {
+            t.iceThawToward(t.x() >= player_.x(), true);
+            releasedEnemy_ = heldEnemy_;
+            carryCooldown_ = 16;
+        }
+        heldEnemy_ = -1;
+        return;
+    }
     if (!canCarry()) { releaseCarry(); return; }
     Enemy& s = enemies_[static_cast<size_t>(heldEnemy_)];
-    const float holdY = player_.y() - (player_.big() && !player_.crouching() ? 6.0f : 2.0f);
-    s.hold(player_.x() + player_.facing() * (player_.halfWidth() + s.halfWidth() - 2.0f), holdY);
+    if (s.frozen()) {
+        const float holdY = player_.y() - (player_.big() && !player_.crouching() ? 6.0f : 2.0f);
+        s.holdIce(player_.x() + player_.facing() * (player_.halfWidth() + s.solidHalfWidth() - 2.0f), holdY);
+    } else {
+        float holdX, holdY;
+        carryAnchor(holdX, holdY);  // FUN_005e6600 every tick [C]
+        s.hold(holdX, holdY);
+    }
     for (Enemy& e : enemies_) {  // a held shell knocks out an enemy it touches and breaks too [guess: SMW rule]
         if (&e == &s || e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
-        if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.halfWidth() && e.y() > s.y() - s.height() && e.y() - e.height() < s.y()) {
+        if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.solidHalfWidth() && e.y() > s.y() - s.solidHeight() && e.y() - e.height() < s.y()) {
+            if (s.frozen()) playSE("FrozenBlockBreak");
             e.knockAway(s.x());
             s.knockAway(e.x());
             heldEnemy_ = -1;

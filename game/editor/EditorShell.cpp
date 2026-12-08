@@ -1018,18 +1018,67 @@ void Editor::offerRestore() {
             }};
 }
 
+int Editor::levelEdgeAt(int x, int y) const {
+    if (!canvasRect().contains(x, y) || pop_.open || menuOpen_ >= 0) return 0;
+    const ScreenLayout& sl = screenLayout();
+    const Level& lv = viewer_.level();
+    auto ui = [&](double wxp, double wyp, float& ux, float& uy) {
+        ux = static_cast<float>((sl.worldX + (wxp - std::floor(camX_)) * sl.worldPx) / sl.uiScale);
+        uy = static_cast<float>((sl.worldY + (wyp - std::floor(camY_)) * sl.worldPx) / sl.uiScale);
+    };
+    float rx, ry, tx, ty;
+    ui(lv.widthTiles * T, lv.heightTiles * T / 2.0, rx, ry);
+    ui(std::min(lv.widthTiles * T / 2.0, camX_ + sl.worldW / 2.0), 0, tx, ty);
+    return (x >= rx - 2 && x <= rx + 10 && std::abs(y - ry) <= 12) ? 1
+         : (std::abs(x - tx) <= 12 && y <= ty + 2 && y >= ty - 10) ? 2 : 0;
+}
+
+void Editor::updateResizeCursor(bool active) {
+    // The system cursor that says what a drag here does: the hand to pan (Space / Pan tool), <-> over a left/right
+    // divider or edge, up-down over a top/bottom one, diagonal over an object's corner handle (Anthony: "why doesnt the
+    // mouse do the like <-> when hovering over a thing").
+    enum C { Arrow, Hand, WE, NS, NWSE, NESW, All, kCount };
+    static SDL_Cursor* cur[kCount] = {};
+    static const SDL_SystemCursor ids[kCount] = {SDL_SYSTEM_CURSOR_ARROW,    SDL_SYSTEM_CURSOR_HAND,     SDL_SYSTEM_CURSOR_SIZEWE,
+                                                 SDL_SYSTEM_CURSOR_SIZENS,   SDL_SYSTEM_CURSOR_SIZENWSE, SDL_SYSTEM_CURSOR_SIZENESW,
+                                                 SDL_SYSTEM_CURSOR_SIZEALL};
+    static int was = Arrow;
+    auto edgesCursor = [](int e) {  // kL 1, kR 2, kT 4, kB 8, kPath 16 (Editor.cpp)
+        if (e & 16) return All;
+        const bool h = e & 3, v = e & 12;
+        if (h && v) return ((e & 1) != 0) == ((e & 4) != 0) ? NWSE : NESW;
+        return h ? WE : v ? NS : Arrow;
+    };
+    auto splitCursor = [](const dock::Splitter& s) { return s.split && s.split->column ? NS : WE; };  // column: a bar across
+    int want = Arrow;  // !active (play-test, Theme, classic, leaving): back to the arrow
+    if (!active) {
+    } else if (spaceHeld_ || panning_ || tool_ == Tool::Pan) want = Hand;
+    else if (splitDragId_) {
+        for (const dock::Splitter& s : dock_->splitters())
+            if (s.split && s.split->id == splitDragId_) want = splitCursor(s);
+    } else if (levelDrag_) want = levelDrag_ == 1 ? WE : NS;
+    else if (drag_ == Drag::Resize) want = edgesCursor(resizeEdge_);
+    else if (mouseX_ >= 0) {
+        for (const dock::Splitter& s : dock_->splitters())
+            if (U(s.rc).contains(mouseX_, mouseY_)) want = splitCursor(s);
+        if (want == Arrow && !shellCovers(mouseX_, mouseY_)) {  // not through a floating panel / the hotbar
+            if (const int le = levelEdgeAt(mouseX_, mouseY_)) want = le == 1 ? WE : NS;
+        }
+        int wx, wy;  // every tool grabs a selected object's handles (Select included: Editor.cpp onMouseDown)
+        if (want == Arrow && modern() && selected_.valid() && worldAt(mouseX_, mouseY_, wx, wy))
+            want = edgesCursor(handleEdges(selected_, wx, wy));
+    }
+    if (want == was) return;
+    if (!cur[want]) cur[want] = SDL_CreateSystemCursor(ids[want]);
+    if (cur[want]) { SDL_SetCursor(cur[want]); was = want; }
+}
+
 void Editor::drawShell() {
     if (!dock_) dock_ = std::make_unique<dock::Layout>();
     syncKitLook();  // View > Theme and the level's style (the accent follows it, section 1.3)
     shellRelayout();
     hoverName_.clear();
-    {  // the hand while Space is held or the view is being dragged (pan)
-        static SDL_Cursor* hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND);
-        static SDL_Cursor* arrow = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
-        const bool panHint = spaceHeld_ || panning_ || tool_ == Tool::Pan;
-        static bool was = false;
-        if (panHint != was && hand && arrow) { SDL_SetCursor(panHint ? hand : arrow); was = panHint; }
-    }
+    updateResizeCursor(true);
     kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
     {
         const int fit = (canvasRect().w - 6 - 6 - kSlot - 4 - 6 - 12) / (kSlot + kSlotGap);
@@ -2068,18 +2117,8 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         return true;
     }
     if (menuOpen_ < 0 && (ribbonDrop_ >= 0 || (y >= kTitleH && y < kTop)) && handleRibbonClick(x, y, button)) return true;
-    if (button == SDL_BUTTON_LEFT && canvasRect().contains(x, y) && !pop_.open && menuOpen_ < 0) {  // stage size handles
-        const ScreenLayout& sl = screenLayout();
-        const Level& lv = viewer_.level();
-        auto ui = [&](double wxp, double wyp, float& ux, float& uy) {
-            ux = static_cast<float>((sl.worldX + (wxp - std::floor(camX_)) * sl.worldPx) / sl.uiScale);
-            uy = static_cast<float>((sl.worldY + (wyp - std::floor(camY_)) * sl.worldPx) / sl.uiScale);
-        };
-        float rx, ry, tx, ty;
-        ui(lv.widthTiles * T, lv.heightTiles * T / 2.0, rx, ry);
-        ui(std::min(lv.widthTiles * T / 2.0, camX_ + sl.worldW / 2.0), 0, tx, ty);
-        const int hit = (x >= rx - 2 && x <= rx + 10 && std::abs(y - ry) <= 12) ? 1
-                      : (std::abs(x - tx) <= 12 && y <= ty + 2 && y >= ty - 10) ? 2 : 0;
+    if (button == SDL_BUTTON_LEFT) {  // stage size handles
+        const int hit = levelEdgeAt(x, y);
         if (hit) {
             levelDrag_ = hit;
             levelDragPages_ = hit == 1 ? viewer_.levelData().value("MaxPage", 16) : viewer_.levelData().value("MaxVerticalPage", 1);

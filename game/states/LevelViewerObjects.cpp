@@ -666,20 +666,22 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
         if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, x, y, cx, cy, flip, angle);
     };
 
-    for (const IceBrothers& b : iceBros_) { const auto lerpHere = lerpScope(iceBros_, b);
+    // render() calls this once per Demo 2.1 band (objBand_, LevelViewer.h); every list draws in its own band only.
+    for (const IceBrothers& b : band(iceBros_, ObjBand::Enemy)) { const auto lerpHere = lerpScope(iceBros_, b);
         if (b.gone()) continue;
         enemyFrame(3054, b.knockedAway() ? "Die" : b.holding() ? "AimWeapon" : "Idle", b.frame(tick_), b.x(), b.y(), b.facing() < 0);  // art faces right (see Enemy::flipX)
     }
-    for (const BallNChain& b : ballNChains_) {
+    for (const BallNChain& b : band(ballNChains_, ObjBand::Low)) {  // BallNChain / RotoDisc 36 [C]
         const auto& pts = b.points();
         // Chain links (points 1 .. Length-2), then the ball at (p0.x, p0.y + 8). The pivot itself is not drawn.
         for (size_t i = pts.size() - 1; i-- > 1;) enemyFrame(3056, "Chain", 0xb6, pts[i].x, pts[i].y, false);
         enemyFrame(3056, "Ball", 0xb5, pts[0].x, pts[0].y + 8, false);
     }
-    for (const RotoDisc& d : rotoDiscs_) enemyFrame(3064, "Idle", d.frame(tick_), d.x(), d.y(), false);
-    for (const Grinder& g : grinders_) { const auto lerpHere = lerpScope(grinders_, g); enemyFrame(3048, "Idle", Grinder::kFrame, g.x(), g.y(), false, std::fmod(g.angle(), 360.0f)); }
+    for (const RotoDisc& d : band(rotoDiscs_, ObjBand::Low)) enemyFrame(3064, "Idle", d.frame(tick_), d.x(), d.y(), false);
+    // Grinder / Bumper: 0x4b = 75, over the pipes (FUN_00499520 [C]).
+    for (const Grinder& g : band(grinders_, ObjBand::Top)) { const auto lerpHere = lerpScope(grinders_, g); enemyFrame(3048, "Idle", Grinder::kFrame, g.x(), g.y(), false, std::fmod(g.angle(), 360.0f)); }
 
-    if (const SpriteSheet* bullets = objectSheet("Bullet")) {
+    if (const SpriteSheet* bullets = inBand(ObjBand::High) ? objectSheet("Bullet") : nullptr) {  // projectiles, 70
         SDL_Texture* btex = textures_->get(bullets->image);
         for (const IceBall& b : iceBalls_) { const auto lerpHere = lerpScope(iceBalls_, b); drawFrame(bullets, btex, IceBall::kFrame, b.x(), b.y(), cx, cy); }
         for (const Boomerang& b : boomerangs_) { const auto lerpHere = lerpScope(boomerangs_, b);
@@ -689,14 +691,14 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
             drawFrame(bullets, btex, fi, b.x() - f.w / 2.0f + f.ox, b.y() - f.h / 2.0f + f.oy, cx, cy);
         }
     }
-    if (const SpriteSheet* mo = objectSheet("MapObject")) {
+    if (const SpriteSheet* mo = inBand(ObjBand::Top) ? objectSheet("MapObject") : nullptr) {
         SDL_Texture* tex = sheetTexture("MapObject", mo);
         for (const Bumper& b : bumpers_) { const auto lerpHere = lerpScope(bumpers_, b);
             const float s = b.scale() * b.size() / 48.0f;  // V1 is drawn smaller (40 px box; scale inferred)
             drawFrame(mo, tex, b.frame(), b.x(), b.y(), cx, cy, false, 0, s);
         }
     }
-    for (const PoisonSkull& s : skulls_) { const auto lerpHere = lerpScope(skulls_, s);
+    for (const PoisonSkull& s : band(skulls_, ObjBand::Low)) { const auto lerpHere = lerpScope(skulls_, s);
         const SpriteSheet* fx = nullptr;
         SDL_Texture* tex = nullptr;
         if (sheetWithFrame("Effect", 0x88, fx, tex)) drawFrame(fx, tex, 0x88, s.x, s.y, cx, cy);
@@ -704,6 +706,7 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
     { MVR_PROF(16, "b1"); drawBatch1(cx, cy); }
     { MVR_PROF(17, "b2"); drawBatch2(cx, cy); }
     { MVR_PROF(18, "b3"); drawBatch3(cx, cy); }
+    if (!inBand(ObjBand::Low)) return;  // the rest are gizmos / events (33-46)
     { MVR_PROF(19, "final"); drawFinal(cx, cy); }  // (effects: drawn last, at 81, by render)
     drawBlockTiles(cx, cy);  // falling Donut blocks, spinning Flip blocks (LevelViewerBlockTiles.cpp)
     drawKeyFlights(cx, cy);

@@ -182,7 +182,9 @@ bool PadScript::step(ScreenId current, const char* overlay) {
         }
         say(std::string("[") + here + "] " + line);
         wait_ = 8;
-    } else if (cmd == "click" || cmd == "hover") {  // click / hover <x> <y>: the mouse at that point in UI units (ours, b6)
+    } else if (cmd == "click" || cmd == "hover" || cmd == "mousedown" || cmd == "mouseup") {
+        // click / hover / mousedown / mouseup <x> <y>: the mouse at that point in UI units (ours, b6); mousedown, hovers, then
+        // mouseup make a drag (the left button stays down in between)
         float x = 0, y = 0;
         in >> x >> y;
         SDL_Window* w = SDL_GetKeyboardFocus() ? SDL_GetKeyboardFocus() : SDL_GetWindowFromID(1);
@@ -193,11 +195,19 @@ bool PadScript::step(ScreenId current, const char* overlay) {
         const double u = screenLayout().uiScale;  // the inverse of Window::toUi
         const Sint32 px = static_cast<Sint32>(x * u * ww / std::max(1, ow)), py = static_cast<Sint32>(y * u * wh / std::max(1, oh));
         std::vector<Uint32> types{static_cast<Uint32>(SDL_MOUSEMOTION)};
-        if (cmd == "click") { types.push_back(SDL_MOUSEBUTTONDOWN); types.push_back(SDL_MOUSEBUTTONUP); }
+        if (cmd == "click" || cmd == "mousedown") types.push_back(SDL_MOUSEBUTTONDOWN);
+        if (cmd == "click" || cmd == "mouseup") types.push_back(SDL_MOUSEBUTTONUP);
+        if (cmd == "mousedown") padMouseHeld_ = true;
+        if (cmd == "mouseup") padMouseHeld_ = false;
         for (const Uint32 type : types) {
             SDL_Event e{};
             e.type = type;
-            if (type == SDL_MOUSEMOTION) { e.motion.windowID = w ? SDL_GetWindowID(w) : 0; e.motion.x = px; e.motion.y = py; }
+            if (type == SDL_MOUSEMOTION) {
+                e.motion.windowID = w ? SDL_GetWindowID(w) : 0;
+                e.motion.x = px;
+                e.motion.y = py;
+                e.motion.state = padMouseHeld_ ? SDL_BUTTON_LMASK : 0;
+            }
             else {
                 e.button.windowID = w ? SDL_GetWindowID(w) : 0;
                 e.button.button = SDL_BUTTON_LEFT;

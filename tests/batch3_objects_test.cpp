@@ -948,12 +948,53 @@ static void walkers() {
     RockyWrench rw(300, 208);
     CHECK(!rw.popped() && !rw.checkMario(300, 196, 12, 16, true, s, h), "Rocky Wrench: hidden at the start and cannot be stomped");
     int thrown = 0;
-    for (int i = 0; i < 40; ++i) thrown += rw.tick(100.0f);
-    CHECK(rw.popped() && thrown == 1 && rw.wrenches().size() == 1, "Rocky Wrench: pops up and throws its first Wrench at tick 40");
+    for (int i = 0; i < 80; ++i) thrown += rw.tick(100.0f);  // sunk 20, rise 20, up: release 40 ticks in
+    CHECK(rw.popped() && thrown == 1 && rw.wrenches().size() == 1, "Rocky Wrench: rises out of its hole and throws its first Wrench");
+    CHECK(nearf(rw.y(), 198.0f) && nearf(rw.homeY(), 208.0f), "Rocky Wrench: placed Y is the hidden spot, it rises 10 px (2019 vfunction111)");
     const EnemyShot wr = rw.wrenches()[0];
     CHECK(nearf(wr.vx, -1.0f) && nearf(wr.vy, -2.0f), "Rocky Wrench: Wrench flies toward Mario at vx -1.0, vy -2.0");
+    CHECK(nearf(wr.x, 300.0f - 16.0f), "Rocky Wrench: the Wrench spawns 16 px to the throwing side (confirmed)");
     CHECK(rw.hurtsMario(wr.x, wr.y, 12, 16) && !rw.hurtsMario(wr.x, wr.y, 12, 16), "Rocky Wrench: a Wrench touching Mario hurts once");
-    CHECK(rw.checkMario(300, 196, 12, 16, true, s, h) && s && rw.gone(), "Rocky Wrench: stomp kills it once it is up");
+    // Mario falls onto it with his feet 6 px below its head (rw.y() 198, box 182..198): a stomp. It shows only 10 px over the
+    // ground, so the stomp band is widened to the upper half of its body (feet up to 194).
+    CHECK(rw.checkMario(300, 188, 12, 16, true, s, h) && s && rw.gone(), "Rocky Wrench: stomp kills it once it is up");
+    RockyWrench rw2(300, 208);
+    for (int i = 0; i < 60; ++i) rw2.tick(100.0f);
+    CHECK(rw2.popped() && rw2.checkMario(300, 192, 12, 16, true, s, h) && s && !h && rw2.gone(),
+          "Rocky Wrench: a falling Mario on its upper half (feet 192, head at 182) stomps it");
+    RockyWrench rw4(300, 208);
+    for (int i = 0; i < 60; ++i) rw4.tick(100.0f);
+    CHECK(rw4.checkMario(310, 198, 12, 16, false, s, h) && h && !s && !rw4.gone(), "Rocky Wrench: a side touch (not falling) hurts");
+    RockyWrench rw3(300, 208);
+    CHECK(!rw3.popped() && !rw3.checkMario(300, 200, 12, 16, true, s, h) && !s && !h,
+          "Rocky Wrench: sunk in the ground, no contact");
+    int sunkAgain = 0;
+    for (int i = 0; i < 400 && !sunkAgain; ++i) { rw3.tick(100.0f); if (i > 100 && !rw3.popped()) sunkAgain = 1; }
+    CHECK(sunkAgain == 1, "Rocky Wrench: sinks back into the ground after its up phase");
+    CHECK(RockyWrench::kPriorityBehindTiles == 14, "Rocky Wrench: draw priority 14, behind the tile layer 15 (2019 vfunction224)");
+
+    // Burner (6033): Direction default 1 = up; 0 left, 2 right, 3 down; sprite rotation (Direction - 1) * 90 (2019 ctor @ 0x005a56e0,
+    // Burner::vfunction40 @ 0x005a5d10). A burner with no Direction key (Jenn's 3rd Attempt) shoots up, standing on the ground.
+    CHECK(BurnerHazard::kDefaultDirection == 1 && BurnerHazard(100, 208).direction() == 1, "Burner: default Direction 1 = up (confirmed)");
+    CHECK(nearf(static_cast<float>(BurnerHazard::spriteAngle(1)), 0.0f) && nearf(static_cast<float>(BurnerHazard::spriteAngle(2)), 90.0f) &&
+              nearf(static_cast<float>(BurnerHazard::spriteAngle(0)), -90.0f) && nearf(static_cast<float>(BurnerHazard::spriteAngle(3)), 180.0f),
+          "Burner: sprite rotation (Direction - 1) * 90 (confirmed)");
+    for (int d = 0; d < 4; ++d) {
+        float fx = 0, fy = 0;
+        BurnerHazard::flameSpot(100, 208, d, fx, fy);
+        const BurnerHazard::FlameBox b = BurnerHazard::flameBox(100, 208, d);
+        const float cx = (b.l + b.r) * 0.5f, cy = (b.t + b.b) * 0.5f;
+        const bool vertical = d == 1 || d == 3;
+        // The flame lies on the side its Direction names: left of / above / right of / below the 16x16 burner (92..108, 192..208).
+        const bool side = d == 0 ? b.r < 92 : d == 1 ? b.b < 192 : d == 2 ? b.l > 108 : b.t > 208;
+        CHECK(side && (vertical ? nearf(cx, 100.0f, 1.0f) : cy > 192 && cy < 208), "Burner: flame box on the side of its Direction");
+        CHECK(vertical ? nearf(fx, 100.0f) : (d == 0 ? fx < 92 : fx > 108), "Burner: flame sprite on the side of its Direction");
+    }
+    {
+        BurnerHazard up(100, 208);  // Action 0: in the flame state from the start; lit from tick 90 of the 180 cycle
+        for (int i = 0; i < 100; ++i) up.tick();
+        CHECK(up.flaming() && up.hurtsMario(100, 200, 12, 16) && !up.hurtsMario(140, 208, 12, 16), "Burner: an up flame hurts Mario above it, not beside it");
+    }
 
     // Magikoopa: side touch hurts; a cast (counter 72) fires its aimed blast when the counter reaches 60 (tick 12), then it
     // teleports when the counter reaches 1 (tick 71). A stomp kills it.
@@ -1139,6 +1180,30 @@ static void e2Faithful() {
     CHECK(f0 == 129 || f0 == 130, "E2 Monty Mole: walk frame 129/130");
     CHECK(mm.frame() != f0, "E2 Monty Mole: walk frame flips every 8 ticks (16-tick cycle, confirmed)");
 
+    // B6 (Demo 2.1 FUN_0048e660 / FUN_0048e530): it runs after Mario, 0.02 a tick up to 2.0; only a Winged mole hops.
+    {
+        MontyMole chase(200, 208);
+        float minY = 208.0f;
+        for (int i = 0; i < 400; ++i) { chase.tick(ground, 4000.0f, 6000.0f); minY = std::min(minY, chase.y()); }
+        CHECK(chase.facingRight() && chase.vx() > 1.99f && chase.vx() < 2.03f, "B6 Monty Mole: turns toward Mario and speeds up to 2.0 (Demo 2.1: adds 0.02 while under 2.0)");
+        CHECK(nearf(minY, 208.0f) && !chase.airborne(), "B6 Monty Mole: a plain mole never hops (the hop is the Winged state 7)");
+        CHECK(chase.frame() >= 129 && chase.frame() <= 130, "B6 Monty Mole: running frames stay 129/130");
+        MontyMole wing(200, 208, true);
+        std::vector<float> hops;
+        bool wasAir = false;
+        for (int i = 0; i < 400 && hops.size() < 3; ++i) {
+            wing.tick(ground, 400.0f, 100.0f);
+            if (wing.airborne() && !wasAir) hops.push_back(wing.vy() - MontyMole::kGravity);  // vy right after the hop
+            wasAir = wing.airborne();
+        }
+        CHECK(hops.size() == 3 && nearf(hops[0], -1.0f) && nearf(hops[1], -1.0f) && nearf(hops[2], -3.0f),
+              "B6 Monty Mole: Winged hops -1, -1, then -3 (Demo 2.1 state 7 enter)");
+        bool s2 = false, h2 = false;
+        for (int i = 0; i < 400 && wing.airborne(); ++i) wing.tick(ground, 400.0f, 100.0f);
+        CHECK(wing.checkMario(wing.x(), wing.y() - 12.0f, 12, 16, true, s2, h2) && s2 && !wing.winged() && !wing.squashed(),
+              "B6 Monty Mole: a stomp takes a Winged mole's wings off first (2019 vf45)");
+    }
+
     // Magikoopa: cast counter 72, fire at 60, teleport at 1; teleport timer 50/60/70/120; blast 0.75; relocation 48 px min [C].
     CHECK(Magikoopa::kCastStart == 72 && Magikoopa::kFireAt == 60 && Magikoopa::kTeleportAt == 1,
           "E2 Magikoopa: counter 72 / fire 60 / teleport 1 (confirmed)");
@@ -1156,8 +1221,10 @@ static void e2Faithful() {
     CHECK(nearf(RockyWrench::kWrenchSpeedX, 1.0f) && nearf(RockyWrench::kWrenchSpeedUp, -2.0f), "E2 Rocky Wrench: Wrench 1.0 / -2.0 (confirmed)");
     RockyWrench rw(300, 208);
     CHECK(rw.frame() == 131, "E2 Rocky Wrench: hidden frame 131 (confirmed)");
-    for (int i = 0; i < 30; ++i) rw.tick(100.0f);
-    CHECK(rw.frame() == 133, "E2 Rocky Wrench: popped at phase 30, frame 133 (confirmed)");
+    for (int i = 0; i < 50; ++i) rw.tick(100.0f);  // up phase starts at tick 40; the throw timer is 60 - 10 = 50 >= 21
+    CHECK(rw.frame() == 133 && rw.holdingWrench(), "E2 Rocky Wrench: up with the Wrench in hand, frame 133 (confirmed)");
+    for (int i = 0; i < 30; ++i) rw.tick(100.0f);  // released at throw timer 20
+    CHECK(rw.frame() == 131 && !rw.holdingWrench(), "E2 Rocky Wrench: after the release frame 131 (confirmed)");
 
     // Fish Bone: trigger 64, wind-up 72, turn every 500 [C]; swim frames 124/125, charge 126/127 [C].
     CHECK(nearf(FishBone::kTriggerRadius, 64.0f) && FishBone::kWindupTicks == 72 && FishBone::kTurnInterval == 500,

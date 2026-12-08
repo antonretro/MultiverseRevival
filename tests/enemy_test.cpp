@@ -146,6 +146,8 @@ int main() {
         CHECK(muncher.frame(0) == 51, "Muncher is 51/52");
         CHECK(Enemy::sheetKey(3001) && std::string(Enemy::sheetKey(3001)) == "E_Goomba" && !Enemy::sheetKey(3009),
               "E_ sheet keys from the skin table (aliases have none)");
+        CHECK(Enemy::sheetKey(3025) && std::string(Enemy::sheetKey(3025)) == "E_DryBone",
+              "Dry Bones uses E_DryBone (Demo 2.1 skin table 0xbd1), not E_DryBones");
         bool animated = false;
         CHECK(std::string(koopa.animation(animated)) == "ShellSpin" && animated, "Kicked shell plays ShellSpin");
     }
@@ -191,6 +193,35 @@ int main() {
         plain.activate();
         plain.stomp(150);
         CHECK(plain.state() == Enemy::State::Squashed, "A plain Goomba still squashes");
+    }
+    {
+        // Boxed in: a one-block-wide gap (column 10 between walls at 9 and 11). The original flips on every wall contact with no
+        // cool-down; Revival stands still after the second hit within 12 ticks instead of flipping the sprite every few ticks.
+        auto gap = [](int tx, int ty) {
+            if (tx == 9 || tx == 11) return TileCollision::Solid;
+            if (ty == 10 && tx >= 0 && tx <= 20) return TileCollision::Solid;
+            return TileCollision::None;
+        };
+        Enemy koopa(Enemy::Kind::GreenKoopa, 168, 160);
+        koopa.activate();
+        int flips = 0, early = 0;
+        bool last = koopa.flipX();
+        for (int i = 0; i < 100; ++i) {
+            koopa.tick(gap, g);
+            if (koopa.flipX() != last) { ++flips; last = koopa.flipX(); }
+            if (i == 59) early = flips;
+        }
+        CHECK(early <= 2, "Boxed-in Koopa (1-block gap): at most 2 sprite flips in the first second (no jitter)");
+        CHECK(flips <= 3 && koopa.vx() == 0.0f, "Boxed-in Koopa stands still after bouncing off both walls");
+        Enemy open(Enemy::Kind::GreenKoopa, 168, 160);
+        open.activate();
+        int openFlips = 0;
+        bool lastOpen = open.flipX();
+        for (int i = 0; i < 400; ++i) {
+            open.tick(room, g);
+            if (open.flipX() != lastOpen) { ++openFlips; lastOpen = open.flipX(); }
+        }
+        CHECK(openFlips >= 1 && open.vx() != 0.0f, "A Koopa in an open corridor still turns at walls and keeps walking");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

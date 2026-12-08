@@ -36,6 +36,7 @@ public:
     float y() const { return y_; }
     float vx() const { return vx_; }
     State state() const { return state_; }
+    int timer() const { return timer_; }  // ticks in the current state
     bool harmful() const { return state_ == State::Walk; }
     bool stompable() const { return state_ == State::Walk; }
     float halfWidth() const { return 7.0f; }

@@ -26,6 +26,7 @@
 #include "game/player/Costume.h"
 #include "game/player/PlayerAnim.h"
 #include "game/states/StageCamera.h"
+#include "game/render/PipeArt.h"
 
 namespace mvr {
 
@@ -337,6 +338,7 @@ void LevelViewer::setupLevel() {
         const TextureCache::Found tile = textures_->findThemed("Tile", theme_.suffixes("Tile"), "Tile");
         tileLookup_ = tile;
         if (!tile.image.empty()) { theme_.tileImage = tile.image; }
+        pipeArt_.valid = false;  // the pipe art of the new style / theme is decided again (ensurePipeArt)
     }
     laps.lap("tile");
     // Per-style HUD (game/ui/StyleHud, Beta 5): the style's own Hud sheet, the theme's HudSprite picture and the
@@ -415,6 +417,11 @@ void LevelViewer::setupLevel() {
                        }
                        return false;
                    });
+    // Wonder's live 3D far background (Beta 5.5): an EXTRA file next to the theme's original-format 2D files. The original
+    // game ignores Backdrop3D/, so shared themes / levels still load there; the FarBackground<Theme>.png layers are never
+    // changed, they simply are not drawn while the 3D layer is (and are the fallback when the file is missing or 3D is off).
+    backdrop3d_.clear();
+    if (!previewOnly_ && Backdrop3D::enabled()) backdrop3d_.load(renderer_, roots, style, theme_.name);
 
     laps.lap("backdrop");
     stageGravity_ = level_.raw.value("Gravity", 0.33f);
@@ -504,6 +511,8 @@ void LevelViewer::spawnEnemies() {
 void LevelViewer::spawnAllObjects() {
     enemies_.clear();
     emergingEnemies_.clear();
+    tongueEnemies_.clear();
+    tongueVariants_.clear();
     for (const PlacedObject& o : level_.objects) {
         Enemy::Kind kind;
         if (o.group == "Enemy" && enemyKind(o.type, kind)) {
@@ -1452,6 +1461,8 @@ void LevelViewer::buildStructures() {
     struct BuiltPipe { int x, y, dir; };
     std::vector<BuiltPipe> builtPipes;
     std::vector<std::pair<int, std::pair<int, int>>> rawPipeExits;
+    struct RunEnd { int ex, y, color; bool runsRight; int obj; };  // the column just past a horizontal pipe's last body piece
+    std::vector<RunEnd> runEnds;
     for (const auto& o : *it)
         if (o.is_object() && o.value("Type", 0) == 1010) bodyColumns.push_back(o.value("X", 0));
 
@@ -1509,11 +1520,13 @@ void LevelViewer::buildStructures() {
             if (dir == 2) {  // Horizontal pipe facing left, body going right (FUN_005f02e0: mouth 11/27, body 12/28)
                 add(x, y, 11); add(x, y + 1, 27);
                 const int maxLen = p.length > 0 ? p.length : 16;
-                for (int dx = 1; dx < maxLen && x + dx < level_.widthTiles; ++dx) {
+                int dx = 1;
+                for (; dx < maxLen && x + dx < level_.widthTiles; ++dx) {
                     if (p.length <= 0 && (std::find(bodyColumns.begin(), bodyColumns.end(), x + dx) != bodyColumns.end() ||
                                           !notSolid(x + dx, y) || !notSolid(x + dx, y + 1))) break;
                     add(x + dx, y, 12); add(x + dx, y + 1, 28);
                 }
+                runEnds.push_back({x + dx, y, color, true, objIndex});  // body ends on a vertical pipe: crossing (pipeart::crossingFor)
                 if (o.contains("StageName") || o.contains("PipeType") || o.contains("UseAsExitIndex"))
                     warps_.push_back({Warp::Right, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
                 continue;
@@ -1521,10 +1534,12 @@ void LevelViewer::buildStructures() {
             if (dir == 5 || dir == 3) {  // Horizontal pipe facing right, body going left (FUN_005f05d0: mouth 13/29, body 12/28)
                 add(x, y, 13); add(x, y + 1, 29);
                 const int maxLen = p.length > 0 ? p.length : 16;
-                for (int dx = 1; dx < maxLen && x - dx >= 0; ++dx) {
+                int dx = 1;
+                for (; dx < maxLen && x - dx >= 0; ++dx) {
                     if (p.length <= 0 && (!notSolid(x - dx, y) || !notSolid(x - dx, y + 1))) break;
                     add(x - dx, y, 12); add(x - dx, y + 1, 28);
                 }
+                runEnds.push_back({x - dx, y, color, false, objIndex});  // FUN_005134c0: body runs left, ends on the vertical body's right column
                 if (o.contains("StageName") || o.contains("PipeType") || o.contains("UseAsExitIndex"))
                     warps_.push_back({Warp::Left, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
                 continue;
@@ -1560,6 +1575,7 @@ void LevelViewer::buildStructures() {
                 const bool mouth = dx == (mouthRight ? len - 1 : 0);
                 add(x + dx, y, mouth ? (mouthRight ? 13 : 11) : 12); add(x + dx, y + 1, mouth ? (mouthRight ? 29 : 27) : 28);
             }
+            if (!mouthRight) runEnds.push_back({x + len, y, color, true, objIndex});  // PipeHorz FUN_00516ec0 checks the rightward run only
             warps_.push_back({Warp::Right, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
         } else if (type == 1018 || type == 1020 || type == 1026 || type == 1023 || type == 1024 || type == 1025 || type == 1014) {  // Bill Blaster stack, Wall, Water: tile cells (LevelViewerBatch2.cpp)
             for (const MapCell& mc : batch2Cells(o)) {
@@ -1570,6 +1586,31 @@ void LevelViewer::buildStructures() {
             }
         } else if (isPlatformObject("MapObject", type)) {  // Semi Solid, River Bridge, Solid (LevelViewerPlatforms.cpp)
             addPlatformCells(o);
+        }
+    }
+    // Pipe crossings (Demo 2.1 [C]: FUN_00512c10 / FUN_005134c0 / FUN_00516ec0, see game/render/PipeArt.h): a horizontal pipe whose
+    // body run ends against a vertical pipe's body turns the two cells it touches into half of the crossing picture. The original
+    // writes every object's first pass before these body runs, so the order of the pipes in the file does not matter (done here
+    // after all of them). A vertical body of another colour does not match (the original compares the run's own colour's piece).
+    if (!runEnds.empty()) {
+        std::unordered_map<size_t, size_t> lastAt;  // cell -> its newest piece in pipeTiles_
+        const auto cellOf = [&](int tx, int ty) { return static_cast<size_t>(ty) * level_.widthTiles + tx; };
+        const auto inside = [&](int tx, int ty) { return tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles; };
+        for (size_t i = 0; i < pipeTiles_.size(); ++i)
+            if (inside(pipeTiles_[i].tx, pipeTiles_[i].ty)) lastAt[cellOf(pipeTiles_[i].tx, pipeTiles_[i].ty)] = i;
+        const auto tileOf = [&](int tx, int ty, int color) {  // -1 = nothing of this colour's body there
+            if (!inside(tx, ty)) return -1;
+            if (auto f = lastAt.find(cellOf(tx, ty)); f != lastAt.end()) return pipeTiles_[f->second].color == color ? pipeTiles_[f->second].tileId : -1;
+            return color == 0 ? static_cast<int>(level_.tileAt(tx, ty)) : -1;  // a pipe body painted in the tile layer (green only)
+        };
+        for (const RunEnd& re : runEnds) {
+            int top = 0, bottom = 0;
+            if (!pipeart::crossingFor(re.runsRight, tileOf(re.ex, re.y, re.color), tileOf(re.ex, re.y + 1, re.color), top, bottom)) continue;
+            for (int k = 0; k < 2; ++k) {
+                const int tile = k == 0 ? top : bottom, ty = re.y + k;
+                if (auto f = lastAt.find(cellOf(re.ex, ty)); f != lastAt.end()) pipeTiles_[f->second].tileId = tile;
+                else pipeTiles_.push_back({re.ex, ty, tile, re.color, 14, false, false, 0, false, -1});
+            }
         }
     }
     // Overlapping platforms: the lower one in front (Mario Maker). drawBackStructures draws by priority (body 14, top 15,
@@ -1637,7 +1678,8 @@ void LevelViewer::buildStructures() {
 
 // Green pipes come from the theme's tile sheet (vertical head 14/15, body 30/31; horizontal mouth 11/27, body 12/28).
 // Coloured ones (Color 1–3) come from Pipe.png, where each colour is a 5-tile-wide block: vertical pipe in columns 3–4
-// (head row 0, body row 1), horizontal pipe in columns 0–2. Status: placed by eye; Color 1/2/3 -> orange/blue/red is a guess.
+// (head row 0, body row 1, upside-down head row 2), horizontal pipe in columns 0–2 (rows 0–1), the crossing in columns 0–1
+// (rows 2–3). Color 1 / 2 / 3 = orange / blue / red [C] (Demo 2.1's Pipe.png, confirmed).
 // Water, one-way platforms and bridges: drawn after the backdrop and before the tiles, so the level's ground always
 // covers them (Anthony's Athletic tree/platform was sitting in front of the ground when this was in pipeTiles_).
 void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass) {
@@ -1737,39 +1779,84 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
     }
 }
 
-void LevelViewer::drawStructures(int cx, int cy, bool front) {
-    SDL_Texture* tiles = textures_->get(theme_.tileImage);
+// The pipe art decisions of the current style / theme, made once (and again only when the texture cache or the tile / pipe sheet
+// changes), not per pipe tile per frame: the style's own Pipe.png, the crossing art flags, the ramp file for generated colours.
+void LevelViewer::ensurePipeArt() {
+    PipeArtCache& pa = pipeArt_;
+    if (pa.valid && pa.owner == textures_.get()) return;  // (setupLevel clears `valid` whenever the theme's sheets change)
     const auto pipeLookup = textures_->findThemed("Pipe", theme_.suffixes("Pipe"), "Pipe");
-    const bool matchingAtlas = pipeLookup.tier >= 0 && pipeLookup.tier <= tileLookup_.tier;
+    pa = PipeArtCache();
+    pa.valid = true;
+    pa.owner = textures_.get();
+    pa.tileImage = theme_.tileImage;
+    pa.pipeImage = pipeLookup.image;
+    pa.tiles = textures_->get(theme_.tileImage);
+    // A style's own Pipe.png always wins and is drawn as it is (the original does the same; v7.25's WarioLand yellow / green /
+    // pink is that style's real art). Only the SHARED ramp file must follow Demo 2.1's orange / blue / red order.
+    pa.pipeFile = textures_->pathOf(pipeLookup.image);
+    const bool matchingAtlas = pipeLookup.tier >= 0 && pipeLookup.tier <= tileLookup_.tier && !pa.pipeFile.empty();
+    if (matchingAtlas) {
+        pa.atlas = textures_->get(pipeLookup.image);
+        for (int c = 0; c < 3; ++c)
+            for (int r = 0; r < 4; ++r)
+                for (int k = 0; k < 5; ++k) pa.atlasArt[c][r][k] = textures_->tileHasArt(pipeLookup.image, r * 16 + c * 5 + k);
+    }
+    pa.realArt = true;
+    for (int t : {142, 143, 158, 159}) pa.realArt = pa.realArt && textures_->tileHasArt(theme_.tileImage, t);  // all four, else it is built whole
+    if (!sharedPipeTried_) {  // the data-folder ramp file: the first Demo 2.1-order Pipe.png (searched once)
+        sharedPipeTried_ = true;
+        for (const std::string& dir : dataDirs_) {
+            const std::string f = (fs::path(dir) / "Resources" / "Sprite" / "Pipe.png").string();
+            if (vfs::exists(f) && textures_->pipeFileFollowsOrder(f)) { sharedPipeFile_ = f; break; }
+        }
+    }
+    // The ramp for this style: the data-folder file, else (decided per style) its own Pipe.png when that follows the order.
+    pa.ramp = sharedPipeFile_;
+    if (pa.ramp.empty() && matchingAtlas && textures_->pipeFileFollowsOrder(pa.pipeFile)) pa.ramp = pa.pipeFile;
+}
+
+void LevelViewer::drawStructures(int cx, int cy, bool front) {
+    ensurePipeArt();
+    PipeArtCache& pa = pipeArt_;
+    SDL_Texture* tiles = pa.tiles;
     for (const PipeTile& pt : pipeTiles_) {
         if (pt.front != front) continue;
         SDL_Texture* sheet = tiles;
-        int col = pt.tileId % 16, row = pt.tileId / 16;
-        if (pt.color >= 1 && pt.color <= 3) {
-            const int base = (pt.color - 1) * 5;
-            int pipeCol = -1, pipeRow = 0;
-            switch (pt.tileId) {
-                case 11: pipeCol = 0; break;
-                case 27: pipeCol = 0; pipeRow = 1; break;
-                case 12: pipeCol = 1; break;
-                case 28: pipeCol = 1; pipeRow = 1; break;
-                case 13: pipeCol = 2; break;
-                case 29: pipeCol = 2; pipeRow = 1; break;
-                case 14: pipeCol = 3; break;
-                case 15: pipeCol = 4; break;
-                case 30: pipeCol = 3; pipeRow = 1; break;
-                case 31: pipeCol = 4; pipeRow = 1; break;
-                case 46: pipeCol = 3; pipeRow = 2; break;
-                case 47: pipeCol = 4; pipeRow = 2; break;
+        int tileId = pt.tileId;
+        int col = tileId % 16, row = tileId / 16;
+        // 1. The style's own Pipe.png (colours 1-3) always wins (the original draws it as it is, whatever its colours).
+        bool own = false;
+        int pipeCol = -1, pipeRow = 0;
+        const bool pipePiece = pipeart::atlasPiece(tileId, pipeCol, pipeRow);
+        if (pt.color >= 1 && pt.color <= 3 && pipePiece && pa.atlas && pa.atlasArt[pt.color - 1][pipeRow][pipeCol]) {
+            sheet = pa.atlas; col = (pt.color - 1) * 5 + pipeCol; row = pipeRow; own = true;
+        }
+        // 2. Otherwise a coloured pipe is recoloured from the theme's own green pipe tiles, and a crossing the sheet has no art
+        // for is built from its own body tiles (engine/render/PipeGen.h, runtime only). Whatever sheet ends up drawn, a crossing
+        // it holds no art for is drawn as the plain body (never a blank 2x2 hole in the pipe).
+        const bool crossing = pipeart::isCrossing(tileId);
+        const bool realArt = !crossing || pa.realArt;
+        const bool recolour = pt.color >= 1 && pt.color <= 3 && pipePiece;
+        bool sheetCross = realArt;  // does the chosen sheet hold the crossing tiles
+        if (!own && (recolour || !realArt)) {
+            const int idx = recolour ? pt.color : 0;
+            if (!pa.genTried[idx]) {
+                pa.genTried[idx] = true;
+                pa.gen[idx] = textures_->pipeGenerated(theme_.tileImage, pa.ramp, idx, &pa.genCross[idx]);
             }
-            if (pipeCol >= 0) {
-                const int atlasTile = pipeRow * 16 + base + pipeCol;
-                SDL_Texture* atlas = matchingAtlas && textures_->tileHasArt(pipeLookup.image, atlasTile)
-                    ? textures_->get(pipeLookup.image) : nullptr;
-                if (atlas) { sheet = atlas; col = base + pipeCol; row = pipeRow; }
-                else if (SDL_Texture* tint = textures_->pipeTint(theme_.tileImage, pt.color)) sheet = tint;
+            if (pa.gen[idx]) { sheet = pa.gen[idx]; sheetCross = pa.genCross[idx]; }
+            else if (recolour) {
+                if (!pa.tintTried[idx]) { pa.tintTried[idx] = true; pa.tint[idx] = textures_->pipeTint(theme_.tileImage, idx); }
+                if (pa.tint[idx]) { sheet = pa.tint[idx]; sheetCross = pa.realArt; }
             }
         }
+        if (static const bool logPipes = std::getenv("MVR_PIPE_LOG") != nullptr; logPipes) {  // proof: what each pipe piece is drawn from
+            static std::set<std::string> said;
+            const std::string what = std::string(own ? "own Pipe.png" : recolour ? "generated recolour" : "tile sheet") + (crossing ? (own || realArt ? ", crossing real" : sheetCross ? ", crossing generated" : ", crossing plain body") : "");
+            const std::string line = "PIPEART style=" + styleName() + " tileSheet=" + theme_.tileImage + " pipeSheet=" + pa.pipeImage + " pipeFile=" + pa.pipeFile + " color=" + std::to_string(pt.color) + " " + what + (sheet ? (TextureCache::hasHdPartner(sheet) ? " [hd partner]" : " [no hd partner]") : "");
+            if (said.insert(line).second) SDL_Log("%s", line.c_str());
+        }
+        if (crossing && !own && !sheetCross) { tileId = pipeart::plainBodyFor(tileId); col = tileId % 16; row = tileId / 16; }
         if (!sheet) continue;
         SDL_Rect src{col * T, row * T, T, T};
         // bumpOffset: a Message Block (MapObject 1022, tile 0x14, drawn here, not by the tile layer) hops when hit, like a ?
@@ -3122,11 +3209,32 @@ void LevelViewer::updateEnemies() {
             if (block && tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles) hitBlock(tx, ty, true);
             else playSE("HitBlock");
         }
+        // A thrown ice block that hit a wall breaks: "FrozenBlockBreak", the enemy inside is defeated (Enemy.h freeze).
+        if (e.takeIceBreak()) {
+            e.knockAway(e.x() - static_cast<float>(e.iceBreakDir()));  // on, the way it flew (vx is 0 by now)
+            score_ += 200;
+            playSE("FrozenBlockBreak");
+        }
     }
 
-    // Sliding shells knock out every other enemy they touch.
+    // A thrown ice block breaks on the first enemy it hits and knocks it out (7.8 FrozenIce::vfunction153 / 155 [C 7.8]).
     for (Enemy& s : enemies_) {
-        if (s.state() != Enemy::State::ShellSliding) continue;
+        if (!s.iceThrown()) continue;
+        for (Enemy& e : enemies_) {
+            if (&e == &s || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone || e.state() == Enemy::State::Squashed) continue;
+            if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.iceHalfWidth() && e.y() > s.y() - s.iceHeight() && e.y() - e.height() < s.y()) {
+                e.knockAway(s.x());
+                s.knockAway(e.x());
+                score_ += 400;
+                playSE("FrozenBlockBreak");
+                break;
+            }
+        }
+    }
+
+    // Sliding shells knock out every other enemy they touch (not one frozen mid-slide or in Mario's hands: it is not moving).
+    for (Enemy& s : enemies_) {
+        if (s.state() != Enemy::State::ShellSliding || s.frozen() || s.held()) continue;
         for (Enemy& e : enemies_) {
             if (&e == &s || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone || e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.halfWidth() && e.y() > s.y() - s.height() && e.y() - e.height() < s.y()) {
@@ -3144,9 +3252,9 @@ void LevelViewer::updateEnemies() {
         bool keep = frozenStand_ < static_cast<int>(enemies_.size());
         if (keep) {
             const Enemy& f = enemies_[static_cast<size_t>(frozenStand_)];
-            const float top = f.y() - f.height();
-            keep = f.frozen() && f.state() != Enemy::State::Gone && f.state() != Enemy::State::KnockedAway && player_.vy() >= 0 &&
-                   !player_.swimming() && std::fabs(f.x() - player_.x()) < f.halfWidth() + player_.halfWidth() && player_.y() <= top + 6.0f;
+            const float top = f.y() - f.solidHeight();  // the ice block's top (Enemy.h freeze: size + 16)
+            keep = f.frozen() && !f.held() && f.state() != Enemy::State::Gone && f.state() != Enemy::State::KnockedAway && player_.vy() >= 0 &&
+                   !player_.swimming() && std::fabs(f.x() - player_.x()) < f.solidHalfWidth() + player_.halfWidth() && player_.y() <= top + 6.0f;
             if (keep) player_.standOn(top);
         }
         if (!keep) frozenStand_ = -1;
@@ -3172,9 +3280,9 @@ void LevelViewer::updateEnemies() {
         if (e.bubbled()) continue;  // inside a Bubble Flower bubble (LevelViewerBubbles.cpp): the bubble is what Mario touches
         if (carryCooldown_ > 0 && releasedEnemy_ == static_cast<int>(&e - enemies_.data())) continue;  // just let go: 16 ticks untouched [C]
         const bool frozenSolid = e.frozen();  // frozen enemies are solid: the terrain box touches them
-        const bool overlapX = frozenSolid ? std::fabs(e.x() - px) < e.halfWidth() + player_.halfWidth()
+        const bool overlapX = frozenSolid ? std::fabs(e.x() - px) < e.solidHalfWidth() + player_.halfWidth()
                                           : e.x() + e.halfWidth() > hurtL && e.x() - e.halfWidth() < hurtR;
-        const bool overlapY = py > e.y() - e.height() && (frozenSolid ? py - player_.height() : hurtT) < e.y();
+        const bool overlapY = py > e.y() - e.solidHeight() && (frozenSolid ? py - player_.height() : hurtT) < e.y();
         if (!overlapX || !overlapY) continue;
         if (starTicks_ > 0 && !e.frozen()) {  // Starman: flip, fall off screen, "Kicked", combo score
             e.knockAway(px);
@@ -3182,16 +3290,34 @@ void LevelViewer::updateEnemies() {
             playSE("Kicked");
             continue;
         }
-        if (e.frozen()) {  // a solid block: land on top, bump the head from below, pushed out at the sides; Run shatters it (ours)
+        if (e.frozen()) {  // a solid ice block: land on top, bump the head from below, pushed out at the sides
             const int idx = static_cast<int>(&e - enemies_.data());
             if (frozenStand_ == idx) continue;
-            const float top = e.y() - e.height(), bottom = e.y();
+            const float top = e.y() - e.solidHeight(), bottom = e.y();
             const float prevHead = prevPY_ - player_.height();
             if (player_.vy() >= 0 && prevPY_ <= top + 1.0f) { player_.standOn(top); frozenStand_ = idx; continue; }
             if (player_.vy() < 0 && prevHead >= bottom - 1.0f) { player_.bumpHead(bottom); playSE("HitBlock"); continue; }
-            if (input_.run) { e.knockAway(px); score_ += 200; playSE("Kicked"); continue; }
-            if (px < e.x()) player_.shift(e.x() - e.halfWidth() - player_.halfWidth() - px, 0);
-            else player_.shift(e.x() + e.halfWidth() + player_.halfWidth() - px, 0);
+            // Run at the side: carried like a shell (FrozenIce carry states 0x47 / 0x94 [C]); without the Carry card Run
+            // breaks it as before (ours).
+            if (e.canPickUpIce() && !holding() && carryCooldown_ == 0 && canCarry()) { pickUp(idx); continue; }
+            if (input_.run && !e.iceThrown()) { e.knockAway(px); score_ += 200; playSE("FrozenBlockBreak"); continue; }
+            // Pushed out at the nearer side, never into a solid tile (the box grows by 16 when an enemy freezes next to him):
+            // that side blocked -> the other side; both blocked -> he stays put.
+            const auto bodyFree = [&](float x) {
+                const int l = static_cast<int>(std::floor((x - player_.halfWidth()) / T));
+                const int r = static_cast<int>(std::floor((x + player_.halfWidth() - 0.01f) / T));
+                const int t0 = static_cast<int>(std::floor((player_.y() - player_.height()) / T));
+                const int t1 = static_cast<int>(std::floor((player_.y() - 0.01f) / T));
+                for (int ty = t0; ty <= t1; ++ty)
+                    for (int tx = l; tx <= r; ++tx)
+                        if (collisionAt(tx, ty) == TileCollision::Solid) return false;
+                return true;
+            };
+            const float leftX = e.x() - e.solidHalfWidth() - player_.halfWidth();
+            const float rightX = e.x() + e.solidHalfWidth() + player_.halfWidth();
+            const float first = px < e.x() ? leftX : rightX, second = px < e.x() ? rightX : leftX;
+            if (bodyFree(first)) player_.shift(first - px, 0);
+            else if (bodyFree(second)) player_.shift(second - px, 0);
             continue;
         }
         // Carry before stomp / kick (FUN_004cc650 [C]): a carriable shell touched with Run held is picked up.
@@ -3334,12 +3460,32 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         SDL_Rect src{f.x, f.y, f.w, f.h};
         float top = e.y() - f.oy;
         if (mirrorV) top = 2.0f * (e.y() - e.height() * 0.5f) - (top + f.h);
-        const WorldDst dst = worldDst(e.x() - ox, top, f.w, f.h, cx, cy);
+        // Melting ice (last 60 ticks): the block and the enemy shake by rand%200/100 - 1 px (FUN_004f3fc0 [C]; a hash of the
+        // tick instead of rand() so a redraw does not change it [I]).
+        const size_t idx = static_cast<size_t>(&e - enemies_.data());
+        const float shake = e.iceMelting() ? static_cast<float>((tick_ * 31u + idx * 17u) % 200u) / 100.0f - 1.0f : 0.0f;
+        const WorldDst dst = worldDst(e.x() - ox + shake, top, f.w, f.h, cx, cy);
         if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
         const int flip = (fx ? SDL_FLIP_HORIZONTAL : 0) | (fy ? SDL_FLIP_VERTICAL : 0);
-        if (e.frozen()) SDL_SetTextureColorMod(useTex, 150, 205, 255);  // frozen: pale blue (ours)
+        // Frozen: the FrozenIce block art over the enemy (Effect.sprite frame 0x81, sparkle 0x82..0x84 while the block's
+        // timer % 120 > 101, 6 ticks each: FUN_004f5b50 [C]), scaled from 32 x 32 to the enemy's size + 16 (FUN_004f3c50 /
+        // FUN_004f5c00 [C]), bottom on the enemy's feet [I]. Blinks in the last 60 ticks (FUN_004f4110 [C]). No Effect
+        // sheet with that frame: the old pale-blue tint (ours).
+        const SpriteSheet* ice = nullptr;
+        SDL_Texture* iceTex = nullptr;
+        const bool iceArt = e.frozen() && sheetWithFrame("Effect", 0x81, ice, iceTex);
+        if (e.frozen() && !iceArt) SDL_SetTextureColorMod(useTex, 150, 205, 255);
         drawTextureEx(renderer_, useTex, &src, dst, 0, flip);
-        if (e.frozen()) SDL_SetTextureColorMod(useTex, 255, 255, 255);
+        if (e.frozen() && !iceArt) SDL_SetTextureColorMod(useTex, 255, 255, 255);
+        if (iceArt && e.iceVisible()) {
+            const int t = (Enemy::kIceLife - e.frozenTicks()) % 120;
+            int iceFi = t > 0x65 ? 0x82 + (t - 0x66) / 6 : 0x81;
+            if (iceFi >= static_cast<int>(ice->frames.size())) iceFi = 0x81;
+            const SpriteFrame& g = ice->frames[iceFi];
+            const float w = 2.0f * e.iceHalfWidth(), h = e.iceHeight();
+            SDL_Rect isrc{g.x, g.y, g.w, g.h};
+            drawTexture(renderer_, iceTex, &isrc, worldDst(e.x() - w * 0.5f + shake, e.y() - h, w, h, cx, cy));
+        }
     }
 }
 
@@ -3778,6 +3924,8 @@ void LevelViewer::tick() {
             player_.setSlippery(onIce() || onSlipperyCustomBlock());  // Ice 120 / a Custom Block with Friction < 1 under the feet
             PlayerInput in = abilityInput(frozenTicks_ > 0 ? PlayerInput{} : input_);
             if (swallowJump_) in.jump = false;  // the press that closed a message box
+            // The propeller jump needs empty hands (+0x44 == 0 [C]): carrying, Up + Jump is a normal jump.
+            if (form_ == powerup::Form::Propeller && holding() && !player_.swimming()) in.up = false;
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
             if (player_.skidding() && player_.onGround() && tick_ % 4 == 0)  // RunBreak (FUN_005d2b50) -> Dust [I] cadence
                 spawnEffect(FxKind::Dust, player_.x() - (player_.facing() > 0 ? 4.0f : -4.0f), player_.y() - 4.0f);
@@ -3785,6 +3933,9 @@ void LevelViewer::tick() {
         // Jump sounds (ControllableObject::vfunction54, the jump state: "JumpBig" / "JumpSmall" by size, "SwimJump"
         // for a stroke; names and caller confirmed, the size test inferred).
         if (player_.spinJump() && player_.onGround()) player_.setSpinJump(false);  // a spin jump ends on landing
+        // Wall kick (7.8 ControllableObject state 0x13: new vx / vy, facing flipped, then "JumpBig" / "JumpSmall" by size
+        // [C]; Demo 2.1 has no wall jump). The ground-jump test below never saw it, so it was silent (AccAppsBlued, Beta 6).
+        if (player_.takeWallKick()) playSE(player_.big() ? "JumpBig" : "JumpSmall");
         if (player_.swimming() || player_.inWater()) {
             player_.setSpinJump(false);
             if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");
@@ -3817,7 +3968,9 @@ void LevelViewer::tick() {
                 }
                 jumpChain_ = 0;
             }
-            playSE(player_.big() ? "JumpBig" : "JumpSmall");
+            // Propeller jump (Up + Jump, state 0x1f): its entry plays "PropellerFly" instead of the jump sound (Demo 2.1 [C]).
+            if (player_.spinning() && form_ == powerup::Form::Propeller) playSE("PropellerFly");
+            else playSE(player_.big() ? "JumpBig" : "JumpSmall");
             if (input_.jump) cc_.jumped = true;  // clear conditions: "without jumping" (a spring launch without the button is no jump)
         } else if (player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
                    !holding() && !hasAbility(ability::NoJump) && form_ != powerup::Form::Propeller) {
@@ -3831,13 +3984,13 @@ void LevelViewer::tick() {
         if (player_.onGround() || player_.swimming()) airSpinUsed_ = false;
         if (airSpinTicks_ > 0) --airSpinTicks_;
         if (!player_.onGround() && !wasOnGround && input_.spin && !prevSpinHeld_ && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
-            !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !hasAbility(ability::NoJump) &&
+            !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !pounding_ && !hasAbility(ability::NoJump) &&
             !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
             form_ != powerup::Form::Propeller && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
             airSpinUsed_ = true;
-            airSpinTicks_ = 16;  // how long the AirSpin frames show (ours)
-            player_.push(player_.vx(), -0.5f);
-            playSE("JumpSpin");
+            airSpinTicks_ = Player::kAirSpinTicks;  // the AirSpin frames show while state 0x11 lasts (18 ticks [C])
+            player_.startAirSpin();                  // vy -0.5, then the state-0x11 float (Player.h)
+            playSE("JumpSpinOnce");                  // state 0x11 entry sound (FUN_005d2b50 case 0x11 [C]); was "JumpSpin"
         }
         if (player_.onGround() && !wasOnGround) landedTick_ = static_cast<int>(tick_);  // the jump chain's window starts here
         updateGroundPound(wasOnGround);  // card GroundPound 0x200 (LevelViewerAbilities.cpp)
@@ -3916,7 +4069,9 @@ void LevelViewer::updateMusic() {
         // Silence (or the kept stage music, RestartBGMMethod 2): the death sound is the SE "Die" played once in loseLife().
     } else if (goal_ == Goal::Slide) {
         a.stopBGM();  // the music stops on the pole (inferred), the FlagDown sound plays
-    } else if (goal_ != Goal::None) {
+    } else if (goal_ != Goal::None || (b2_.seq != Batch2State::Seq::None && b2_.keepJingle)) {
+        // The goal post / castle jingles run while goal_ is still None (runBatch2Sequence): the stage track below used to
+        // take the channel back the next tick, so the stage music restarted at the tape (Beta 6 #15).
         if (!b2_.keepJingle) a.playBGM("LevelComplete", false);  // GameStateFlagDown::vfunction4 (confirmed); the castle / goal post jingles stay
 
     } else if (hurryUp_) {
@@ -4020,6 +4175,8 @@ LevelViewer::MarioPose LevelViewer::poseFor(const SpriteSheet& look, const std::
     const playeranim::Timing t = playeranim::timing(marioAnim, anim->delay, marioSameSpeedAnim_);
     int counter = t.stepCounter ? walkStep_ : animAge_;
     if (marioAnim == "ThrowFire" || marioAnim == "ThrowBoomerang") counter = std::max(0, 8 - throwTicks_);  // elapsed since the throw (ours)
+    if (marioAnim == "RideCommand" && yoshiMounted())  // 0x16 - Yoshi's pose timer (Demo 2.1 [C]): a spit (12) starts on the last frame
+        counter = std::max(0, YoshiVehicle::kTonguePose - b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)].attackPoseTicks());
     pose.frames = static_cast<int>(anim->frames.size());
     if (t.stepCounter && styleWalkStride_ > 0.0f) counter = static_cast<int>(walkCycles_ * pose.frames);  // by distance (ours)
     pose.delay = t.delay;
@@ -4160,6 +4317,11 @@ void LevelViewer::render(double alpha) {
         ~SubpixelReset() { setWorldSubpixel(0, 0); }
     } subpixelReset;
 
+    if (showSceneLayer(SceneLayer::Background) && backdrop3d_.active()) {
+        MVR_PROF(0, "layers3d");
+        const ScreenLayout& sl = screenLayout();
+        backdrop3d_.draw(renderer_, freeCam ? camFX : cx, freeCam ? camFY : cy, sl.worldW, sl.worldH, level_.heightTiles * 16, static_cast<double>(tick_) / 60.0);
+    } else
     if (showSceneLayer(SceneLayer::Background)) { MVR_PROF(0, "layers"); backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_, envLook.layers); }
     if (showSceneLayer(SceneLayer::Decorations)) { MVR_PROF(1, "decor"); backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_, envLook.objects); }
     // The main tile layer in two passes. Stage::vfunction14 @0049add0 [C] draws a main-layer tile whose id is in the
@@ -4220,6 +4382,7 @@ void LevelViewer::render(double alpha) {
     // Vines: priority 14 like the map objects below, but Stage::vfunction9 @00499de0 submits the event list (6000s, Vine) before the
     // map objects, and equal priorities keep call order, so Semi Solid bodies / Wall / Water (14) cover the vines (docs/layer_order.md).
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawBatch1(cx, cy, true);  // vines: priority 14, behind the tiles
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawBatch3Back(cx, cy);  // Rocky Wrench in its hole: priority 14
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy, DrawPass::Back); }  // water / one-way platforms sit behind the tile layer
 
     // Liquids: map-object water (32), then the main-layer / stage liquid. Demo 2.1 draws the latter at 73-74, over Mario and
@@ -4239,6 +4402,7 @@ void LevelViewer::render(double alpha) {
     MVR_PROF(4, "tiles+rest");
     // Piranha Plants moving in / out of a pipe: 32 in Demo 2.1 (FUN_0046d530 [C]), behind the tile layer (33) and every pipe.
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); drawEnemies(cx, cy, DrawPass::Back); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 0);  // Goal Post left post: 32 (FUN_004ea2f0 [C])
     { MVR_PROF(11, "tiles"); tilePass(false); }
     // Objects whose Layer box says "In front of the ground" (ours).
     if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, DrawPass::Mid); drawGizmoArt(cx, cy, DrawPass::Mid); }
@@ -4248,19 +4412,39 @@ void LevelViewer::render(double alpha) {
         if (showSceneLayer(SceneLayer::Objects)) {
             { MVR_PROF(6, "structures"); drawStructures(cx, cy); }
             { MVR_PROF(7, "objects"); drawObjects(cx, cy); }
+            objBand_ = ObjBand::Low;  // hazards 36, NPC 39, gizmos / events 46
             { MVR_PROF(8, "v78"); drawV78Objects(cx, cy); }
         }
     }
+    // The object lists of one Demo 2.1 band (objBand_): every list draws only in its own band, then back to Low.
+    auto objectBand = [&](ObjBand b) {
+        if (hideObjects_ || !showSceneLayer(SceneLayer::Objects)) return;
+        objBand_ = b;
+        drawV78Objects(cx, cy);
+        objBand_ = ObjBand::Low;
+    };
     if (showSceneLayer(SceneLayer::Platforms)) {
         MVR_PROF(9, "platforms");
         drawPlatforms(cx, cy);
         drawRoadmap(cx, cy);
     }
-    // Demo 2.1 order [C] (docs/layer_order.md): items 47, enemies 59, Mario 67 (his worn helmet 69 with him), MapObjectPipe
-    // 71, (main-layer / stage liquid 73-74: held back, see the liquid pass), front pixel art 76, effects 81. (2019 had Mario 28
-    // under items and enemies.)
+    // Demo 2.1 order [C] (docs/layer_order.md): items 47, enemies 59, Yoshi 61, Mario 67 (his worn helmet 69 with him), vehicles /
+    // helmets 69, projectiles and Yoshi's tongue 70, MapObjectPipe and the Goal Post's right post 71, (main-layer / stage liquid
+    // 73-74: held back, see the liquid pass), Boo / Bumper / Grinder 75, front pixel art 76, effects 81. (7.8 has Mario under
+    // items and enemies: docs/layer_order.md "Anthony decides".)
     if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(15, "enemiesF"); drawEnemies(cx, cy, DrawPass::Mid); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 1);  // the bar: 47
+    objectBand(ObjBand::Enemy);
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) {
+        MVR_PROF(15, "enemiesF");
+        drawEnemies(cx, cy, DrawPass::Mid);
+        if (!tongueEnemies_.empty()) {  // on Yoshi's tongue: an enemy (59), so it goes in under Yoshi's head (61)
+            tongueEnemies_.swap(enemies_);  // drawEnemies draws enemies_ (no interpolation for this list: it is not saved)
+            for (DrawPass p : {DrawPass::Back, DrawPass::Mid, DrawPass::Front}) drawEnemies(cx, cy, p);
+            tongueEnemies_.swap(enemies_);
+        }
+    }
+    objectBand(ObjBand::Yoshi);
     if (playing_) {
         // Frozen Mario: tinted ice blue (stand-in for the FrozenIce block, placed by eye).
         if (frozenTicks_ > 0) noteFallback("STANDIN", "frozen Mario: blue tint instead of the FrozenIce block art");
@@ -4283,7 +4467,13 @@ void LevelViewer::render(double alpha) {
     // Objects whose Layer box says "Over Mario" (ours); front pixel art comes after the pipes (76, drawBatch2Front).
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Front);
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, DrawPass::Front);
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawStructures(cx, cy, true);  // pipes: 71, above Mario (67) and enemies (59)
+    objectBand(ObjBand::High);  // Shoe / Clown Car / helmets 69, projectiles 70
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawYoshiTongues(cx, cy);  // 70: over Yoshi and his rider
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) {
+        drawStructures(cx, cy, true);  // pipes: 71, above Mario (67) and enemies (59)
+        drawGoalPosts(cx, cy, 2);      // Goal Post right post: 71, over Mario
+    }
+    objectBand(ObjBand::Top);  // Boo, Bumper, Grinder, Fire Bar balls 75
     if (showSceneLayer(SceneLayer::Foreground)) {
         MVR_PROF(14, "front");
         drawWarpZoneText(cx, cy, true);  // IsFront text and art stay above actors

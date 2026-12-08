@@ -54,7 +54,37 @@ public:
     // `action` is the Action key: 0 starts in the flame state (state 0x47), anything else in the idle state (0x28) and
     // lights up when the age reaches 180 (Burner::vf57 / vf124 / vf122, Mario78) [C for the two states; reading the
     // idle start as "first 180 ticks without flame" is [I]]. `bullet` is the Bullet key (a picture key, [C] a draw lookup).
-    BurnerHazard(float x, float y, int direction = 0, int period = 180, int action = 0, int bullet = 0)
+    //
+    // Direction [C] (2019 Burner ctor @ 0x005a56e0: Direction defaults to 1; FUN_005a5920 places the flame by it): 0 = left, 1 = UP
+    // (the default), 2 = right, 3 = down. The 16x16 burner sprite (MapObject frame 0x71) points up and is drawn rotated
+    // (Direction - 1) * 90 degrees (DAT_007a54fc = 90.0, Burner::vfunction40 @ 0x005a5d10). Ours had 0 = right, 1 = down, 2 = left,
+    // 3 = up with a rotation of Direction * 90 and a default of 0, so every burner pointed 90 degrees off its flame.
+    // The burner stands on its feet (x centre, y bottom), 16x16 [I: the 0x10 size at ctor +0x40].
+    static constexpr int kDefaultDirection = 1;
+    // Flame box [C] (BurnerFlame::vfunction230 @ 0x005bebf0 with the 48x16 / 16x48 flame size of FUN_005a5aa0): 8 px shorter at the
+    // tip, 2 px thinner on each side. Written as the box left / top / right / bottom relative to the burner's (x, y).
+    struct FlameBox { float l, t, r, b; };
+    static FlameBox flameBox(float x, float y, int dir) {
+        switch (dir) {
+            case 0: return {x - 49.0f, y - 13.0f, x - 10.0f, y - 2.0f};   // left: flame centre x - 33, feet y
+            case 2: return {x + 9.0f, y - 13.0f, x + 48.0f, y - 2.0f};    // right: flame centre x + 33
+            case 3: return {x - 6.0f, y + 1.0f, x + 5.0f, y + 40.0f};     // down: feet y + 48
+            default: return {x - 6.0f, y - 56.0f, x + 5.0f, y - 17.0f};   // up: feet y - 17
+        }
+    }
+    // Where the flame sprite (Bullet frame 0x23, origin 8,49, drawn rotated about its centre) is placed [C, FUN_005a5920 and the
+    // y + 16 shift for the horizontal flames in Burner::vfunction40].
+    static void flameSpot(float x, float y, int dir, float& fx, float& fy) {
+        switch (dir) {
+            case 0: fx = x - 33.0f; fy = y + 16.0f; break;
+            case 2: fx = x + 33.0f; fy = y + 16.0f; break;
+            case 3: fx = x; fy = y + 48.0f; break;
+            default: fx = x; fy = y - 17.0f; break;
+        }
+    }
+    static double spriteAngle(int dir) { return (dir - 1) * 90.0; }
+
+    BurnerHazard(float x, float y, int direction = kDefaultDirection, int period = 180, int action = 0, int bullet = 0)
         : x_(x), y_(y), dir_(std::clamp(direction, 0, 3)), period_(std::max(60, period)), action_(action), bullet_(bullet) {}
     int action() const { return action_; }
     int bullet() const { return bullet_; }
@@ -63,18 +93,29 @@ public:
     float y() const { return y_; }
     int direction() const { return dir_; }
     bool flaming() const { return (action_ == 0 || tick_ >= 180) && (tick_ % period_) >= (period_ / 2); }
+    // Ticks since the flame came on (valid while flaming()).
+    int flameAge() const { return (tick_ % period_) - period_ / 2; }
+    int flameLength() const { return period_ - period_ / 2; }
+    // The flame's Bullet frame [C] (2019 BurnerFlame::vfunction223 @ 0x005bee80, step 2 from its ctor): 0x1d/0x1e for 4 ticks,
+    // 0x1f/0x20 for 4, then 0x21/0x22 every 4 ticks at full size, 0x1f/0x20 then 0x1d/0x1e as it dies down. Frame 0x23 is not
+    // the flame: Burner draws it only as a see-through preview.
+    static int flameFrame(int age, int length) {
+        constexpr int s = 2;
+        if (age < s * 2) return 0x1d + (age % (s * 2)) / s;
+        if (age < s * 4) return 0x1f + (age % (s * 2)) / s;
+        if (age < length - s) {
+            if (age < length - s * 2) return 0x21 + (age % (s * 4)) / (s * 2);
+            return 0x1f + (age % (s * 2)) / s;
+        }
+        return 0x1d + (age % (s * 2)) / s;
+    }
 
     void tick() { ++tick_; }
 
     bool hurtsMario(float mx, float my, float mw, float mh) const {
         if (!flaming()) return false;
-        float fl = x_ - 8, ft = y_ - 8, fr = x_ + 8, fb = y_ + 8;
-        switch (dir_) {
-            case 0: fr += 32.0f; break; // Right
-            case 1: fb += 32.0f; break; // Down
-            case 2: fl -= 32.0f; break; // Left
-            case 3: ft -= 32.0f; break; // Up
-        }
+        const FlameBox box = flameBox(x_, y_, dir_);
+        const float fl = box.l, ft = box.t, fr = box.r, fb = box.b;
         const float mx1 = mx - mw * 0.5f, mx2 = mx + mw * 0.5f;
         const float my1 = my - mh, my2 = my;
         return (mx2 > fl && mx1 < fr && my2 > ft && my1 < fb);

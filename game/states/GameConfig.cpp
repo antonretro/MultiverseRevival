@@ -109,6 +109,7 @@ std::string GameConfig::toJson() const {
     j["loadHDTexture"] = hdTextures;
     j["ShowHitboxes"] = showHitboxes;
     j["PerformanceMode"] = performanceMode;
+    j["Wonder3D"] = wonder3d;
     j["ShowFps"] = showFps;
     j["ShowRealtimeTimer"] = showRealtimeTimer;
     j["ScreenShakeStrength"] = screenShakeStrength;
@@ -191,6 +192,7 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("loadHDTexture", hdTextures);
     flag("ShowHitboxes", showHitboxes);
     flag("PerformanceMode", performanceMode);
+    flag("Wonder3D", wonder3d);
     flag("ShowFps", showFps);
     flag("ShowRealtimeTimer", showRealtimeTimer);
     num("ScreenShakeStrength", screenShakeStrength, 0, 100);

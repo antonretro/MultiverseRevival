@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include "engine/assets/Codec.h"
+#include "engine/audio/Audio.h"
 #include "game/objects/BillBlaster.h"
 #include "game/objects/BossBridge.h"
 #include "game/objects/Bowser.h"
@@ -175,13 +176,30 @@ static void blaster() {
 static void chomp() {
     ChainChomp c(200, 208, true, false, 3);
     CHECK(nearf(c.anchorX(), 200) && nearf(c.anchorY(), 206), "The chain anchors 2 px above the stake");
-    // The first hop follows -sin(2 deg * age) * 0.5 per tick.
-    float expect = 208;
-    for (int k = 1; k <= 40; ++k) {
-        c.tick(ground, 0.33f, 60, 200);
-        expect += -std::sin(2.0f * k * 3.14159265f / 180.0f) * 0.5f;
+    // B6: the plain chomp hops with gravity (vf52: -2.0 on the ground, then 1.0 x stage gravity); the sine bob is the Winged one.
+    {
+        float top = 208;
+        int landings = 0;
+        bool wasUp = false;
+        for (int k = 1; k <= 60; ++k) {
+            c.tick(ground, 0.33f, 60, 200);
+            top = std::fmin(top, c.y());
+            if (wasUp && c.onGround()) ++landings;
+            wasUp = !c.onGround();
+        }
+        CHECK(top < 204.0f && top > 199.0f && landings >= 3, "B6 Chain Chomp: small -2.0 hops that come back to the ground (vf52)");
+        ChainChomp air(200, 120, true, false, 3);  // placed several tiles above the ground
+        for (int k = 0; k < 120; ++k) air.tick(ground, 0.33f, 60, 200);
+        CHECK(nearf(air.stakeY(), 208) && air.chained() && air.y() > 196.0f && air.y() <= 208.0f,
+              "B6 Chain Chomp: a chomp placed in the air drops to the ground with its stake");
+        ChainChomp wing(200, 208, true, false, 3, true);
+        float expect = 208;
+        for (int k = 1; k <= 40; ++k) {
+            wing.tick(ground, 0.33f, 60, 200);
+            expect += -std::sin(2.0f * k * 3.14159265f / 180.0f) * 0.5f;
+        }
+        CHECK(nearf(wing.y(), expect, 0.02f), "Winged chomp: vy = -sin(2 deg * age) * 0.5 (vf115)");
     }
-    CHECK(nearf(c.y(), expect, 0.02f), "Hop: vy = -sin(2 deg * age) * 0.5");
     int standTicks = 0, lungeTicks = 0, lunges = 0;
     float maxDist = 0, maxStep = 0, px = c.x(), py = c.y();
     ChainChomp::State prev = c.state();
@@ -399,9 +417,20 @@ static void inGame(const std::vector<std::string>& dirs) {
         // GameStateHitGoalPost::vfunction4), then the stage ends.
         v.newLevel("b2post");
         put(v, "EventObject", {{"Type", 6029}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
         v.startPlaytest(200, 208);
         play(v, 3);
         CHECK(v.batch2().seq == Batch2State::Seq::PostHit && v.score() >= 100, "Goal Post: the bar scores on contact");
+        CHECK(!v.enemies().empty() && v.enemies()[0].state() == Enemy::State::Gone && v.scoreFxCount() >= 1,
+              "Goal Post: the Goomba in play pops away with its points (FUN_005ca270 [C]) instead of freezing in place (Beta 6 #15)");
+        CHECK(v.batch2().goalPosts[0].hit() && v.batch2().walk, "Goal Post: the tape is taken (no longer drawn) and Mario walks on (2.1 @00639f10 [C])");
+        CHECK(Audio::get().bgm() == "HitGoalPost", "Goal Post: the HitGoalPost jingle plays");
+        {
+            const float hitX = v.playerX();
+            play(v, 60);
+            CHECK(v.playerX() > hitX + 30, "Goal Post: Mario walks right after the tape instead of standing frozen (Beta 6 #15)");
+            CHECK(Audio::get().bgm() == "HitGoalPost", "Goal Post: the stage music does not come back while the jingle runs (Beta 6 #15)");
+        }
         ev = LevelViewer::Event::None;
         for (int i = 0; i < 1400 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
         CHECK(ev == LevelViewer::Event::Cleared, "...and the stage clears");

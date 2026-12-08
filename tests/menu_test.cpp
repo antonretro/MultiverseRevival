@@ -432,6 +432,33 @@ int main(int, char**) {
         CHECK(o.focusItem() == OptionsScreen::kShowFps && !o.config.showFps &&
                   o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.showFps,
               "FPS overlay is off by default and Confirm turns it on");
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+        o.update(press(&UiInput::down));  // Wonder 3D backgrounds (Beta 6 review): opt-in, a real button, restart to apply
+        {
+            GameConfig fresh;
+            CHECK(!fresh.wonder3d && !OptionsScreen().config.wonder3d, "Wonder 3D backgrounds is off by default");
+            GameConfig old;
+            old.fromJson("{\"PerformanceMode\": false}");
+            CHECK(!old.wonder3d, "A config.json from before the option keeps Wonder 3D off");
+        }
+        CHECK(o.focusItem() == OptionsScreen::kWonder3D && !o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "Off" &&
+                  o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.wonder3d,
+              "Wonder 3D backgrounds: Confirm turns it on");
+        CHECK(o.valueText(OptionsScreen::kWonder3D) == "On - Restart to apply" &&
+                  o.description(OptionsScreen::kWonder3D).rfind("Restart the game to apply.", 0) == 0,
+              "Changing Wonder 3D backgrounds says Restart to apply");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.wonder3d && o.config.toJson().find("\"Wonder3D\": true") != std::string::npos, "Wonder3D is saved and loaded");
+            back.wonder3d = false;
+            GameConfig off;
+            off.fromJson(back.toJson());
+            CHECK(!off.wonder3d, "Wonder3D off is saved and loaded");
+        }
+        o.update(press(&UiInput::confirm));  // back off: the same as at launch, no restart note
+        CHECK(!o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "Off", "Back to the launch value: no restart note");
+#endif
         o.update(press(&UiInput::down));  // HUD style
         CHECK(o.config.perGameHud && o.valueText(OptionsScreen::kHudStyle) == "Per game", "HUD style is Per game by default");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.perGameHud &&

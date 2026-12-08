@@ -19,6 +19,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cstdio>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -27,9 +28,11 @@
 #include "engine/render/TexturePrefetch.h"
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
+#include "engine/platform/Teardown.h"
 #include "game/screens/AppContext.h"
 #include "game/screens/Boot.h"
 #include "game/screens/LaunchArgs.h"
+#include "game/states/GameConfig.h"
 #include "game/states/LevelViewer.h"
 #ifdef __3DS__
 #include "platform/3ds/N3dsSystem.h"
@@ -89,6 +92,25 @@ int main(int argc, char** argv) {
         mvr::Window::startHidden = true;
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
     }
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+    // Wonder's live 3D backgrounds draw with their own OpenGL shaders. Opt-in (review, Beta 6): only when Options > Wonder 3D
+    // backgrounds is on (config.json "Wonder3D", read here because the renderer is picked before the window opens) AND a Backdrop3D
+    // pack is installed (an Overworld or Mushroom .mvb3 for the Wonder style in a data folder) does the desktop use the OpenGL
+    // renderer; everyone else keeps SDL's default (Direct3D 11). If OpenGL does not come up (or is GL 1.1 / software), Window::open()
+    // falls back to SDL's pick and the 2D layers draw.
+    {
+        mvr::GameConfig startCfg;
+        const std::string user = mvr::vfs::userDir();
+        startCfg.load(user.empty() ? std::string("config.json") : user + "config.json");
+        if (startCfg.wonder3d) {
+            for (const std::string& d : dataDirs) {
+                const std::filesystem::path pack = std::filesystem::path(d) / "Resources" / "GameThemes" / "Wonder" / "Backdrop3D";
+                if (mvr::vfs::isFile(pack / "Overworld.mvb3") || mvr::vfs::isFile(pack / "Mushroom.mvb3")) { mvr::Window::preferOpenGl = true; break; }
+            }
+        }
+    }
+#endif
+    if (std::getenv("MVR_SHOT_HIDDEN")) mvr::Window::startHidden = true;  // dev proof shots (--snapshot / MVR_SHOT_*): never show a window, keep the real renderer
     if (!window.open("Multiverse Revival", 3, /*vsync=*/args.padScript.empty())) return 1;
     IMG_Init(IMG_INIT_PNG);
 #ifdef __WII__
@@ -142,9 +164,12 @@ int main(int argc, char** argv) {
 #endif
     app->runLoop();
     app->shutdown();  // pads, workshop, editor, hub, thumbnails, title, UI kit, menu textures (in that order)
+    // Everything that owns SDL textures goes BEFORE window.close() (SDL_DestroyRenderer + SDL_Quit). ~AppContext used to run
+    // at the end of main(), after window.close(): its screens' kit::Layer / TextureCache members then called SDL_DestroyTexture
+    // on the dead renderer (B6: 0xC0000005 in SDL_render.c on quit).
+    app.reset();
     viewerPtr.reset();
-    mvr::Audio::get().shutdown();
-    mvr::prefetch::shutdown();  // the decode workers go before SDL_image
+    mvr::shutdownBeforeRenderer();  // audio threads, prefetch workers, the UI kit's fonts / icons / tooltip layer (Teardown.h)
     IMG_Quit();
     window.close();
     return 0;

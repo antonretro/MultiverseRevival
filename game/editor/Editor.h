@@ -177,6 +177,13 @@ public:
     bool themeListView() const { return themeList_; }
     bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
     void selectItemCellForTests(int cell) { selItemCell_ = cell; selected_ = {}; }
+    void selectObjectForTests(const char* group, int index) { selItemCell_ = -1; selected_ = {group, index}; extraSel_.clear(); }
+    // Tests: the Color row of a pipe object: true when it is a value list (names + stored ints), filled in.
+    bool pipeColourRowForTests(const nlohmann::json& pipe, std::vector<std::string>& names, std::vector<int>& values) const {
+        for (const Field& f : objectFields(pipe))
+            if (f.key == "Color") { names = f.options; values = f.values; return f.kind == Field::Enum; }
+        return false;
+    }
     // The title bar's Home button (ours, replaces the red "M"): back to the title screen, after Save / Don't save /
     // Cancel when there are unsaved changes. The app reads takeGoHome() with Action::Exit.
     bool takeGoHome() { const bool h = goHome_; goHome_ = false; return h; }
@@ -744,6 +751,8 @@ private:
     int selItemCell_ = -1;                     // an item clicked (cell index): Properties shows it (costume...)
     int resizeEdge_ = 0;                       // the handle being dragged (kL / kR / kT / kB bits)
     int levelDrag_ = 0, levelDragPages_ = 0;   // 1 the level's right edge, 2 its top edge (drag to resize the stage)
+    int levelEdgeAt(int x, int y) const;       // the stage size handle under a UI point: 1 right edge, 2 top, 0 none
+    void updateResizeCursor(bool active);      // <-> / up-down over splitters, stage edges and resize handles; !active: arrow
     bool showUnavailable_ = false;             // View > Show objects with no art in this style
     mutable std::vector<uint8_t> paletteSlotEmpty_;  // per DesignPalette slot: nothing drawn there (Mario Maker rule)
     std::string undoWhat_;                     // what the next pushUndo() is for (History panel)

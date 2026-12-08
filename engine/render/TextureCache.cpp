@@ -1,6 +1,7 @@
 #include <cstdlib>
 #include "engine/render/TextureCache.h"
 #include "engine/assets/SlopeArt.h"
+#include "engine/render/PipeGen.h"
 #include "engine/platform/Vfs.h"
 #include "engine/render/TexturePrefetch.h"
 #include <SDL.h>
@@ -319,7 +320,8 @@ SDL_Texture* TextureCache::pipeTint(const std::string& name, int color) {
     if (color < 1 || color > 3) return get(name);
     const std::string key = "#pipe:" + std::to_string(color) + ":" + name;
     if (auto it = cache_.find(key); it != cache_.end()) return it->second;
-    constexpr int swatches[][3] = {{33, 173, 16}, {250, 1, 1}, {24, 0, 255}};
+    // Colour 1 / 2 / 3 = orange / blue / red, the order of Demo 2.1's Pipe.png [C] (the first version had green / red / blue: a guess).
+    constexpr int swatches[][3] = {{255, 160, 48}, {40, 56, 255}, {240, 48, 24}};
     const auto& swatch = swatches[color - 1];
     const int swatchMin = std::min({swatch[0], swatch[1], swatch[2]});
     const int swatchRange = std::max({swatch[0], swatch[1], swatch[2]}) - swatchMin;
@@ -410,6 +412,84 @@ SDL_Texture* TextureCache::slopeSheet(const std::string& key, const std::string&
     return result;
 }
 
+static bool loadPipeImage(const std::string& path, pipegen::Image& out) {
+    SDL_Surface* raw = vfs::loadSurface(path);
+    if (!raw) return false;
+    SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(raw);
+    if (!s) return false;
+    out.w = s->w;
+    out.h = s->h;
+    out.px.resize(static_cast<size_t>(s->w) * s->h * 4);
+    for (int y = 0; y < s->h; ++y)
+        std::copy_n(static_cast<const Uint8*>(s->pixels) + static_cast<size_t>(y) * s->pitch, static_cast<size_t>(s->w) * 4,
+                    out.px.begin() + static_cast<size_t>(y) * s->w * 4);
+    SDL_FreeSurface(s);
+    return true;
+}
+
+bool TextureCache::pipeFileFollowsOrder(const std::string& file) {
+    const std::string key = "#pipeorder:" + file;
+    if (auto it = exists_.find(key); it != exists_.end()) return it->second;
+    pipegen::Image im;
+    const bool ok = !file.empty() && loadPipeImage(file, im) && pipegen::followsColourOrder(im);
+    exists_[key] = ok;
+    return ok;
+}
+
+bool TextureCache::hasHdPartner(SDL_Texture* tex) {
+    const auto it = hdPartners().find(tex);
+    return it != hdPartners().end() && it->second;
+}
+
+SDL_Texture* TextureCache::pipeGenerated(const std::string& sheet, const std::string& refFile, int color, bool* hasCrossing) {
+    const std::string& refSheet = refFile;
+    const std::string key = "#pipegen:" + std::to_string(color) + ":" + refSheet + ":" + sheet;
+    const std::string crossKey = "#pipegen-cross:" + key;
+    if (auto it = cache_.find(key); it != cache_.end()) {
+        if (hasCrossing) { const auto c = exists_.find(crossKey); *hasCrossing = c != exists_.end() && c->second; }
+        return it->second;
+    }
+    // One image (the 1x sheet or its @2x partner): crossing built when missing, recoloured when asked, as a texture.
+    pipegen::Image ref;
+    bool refLoaded = false;
+    auto build = [&](const std::string& path, bool& crossing) -> SDL_Texture* {
+        pipegen::Image im;
+        if (path.empty() || !loadPipeImage(path, im)) return nullptr;
+        pipegen::addCrossing(im);
+        crossing = true;
+        for (int t : pipegen::kCrossTiles) crossing = crossing && !pipegen::tileEmpty(im, t);
+        bool ok = color == 0;
+        if (color >= 1 && color <= 3 && !refSheet.empty()) {
+            if (!refLoaded) refLoaded = loadPipeImage(refSheet, ref);
+            ok = refLoaded && pipegen::recolour(im, ref, color);
+        }
+        if (!ok) return nullptr;
+        SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, im.w, im.h, 32, SDL_PIXELFORMAT_RGBA32);
+        if (!s) return nullptr;
+        for (int y = 0; y < im.h; ++y)
+            std::copy_n(im.px.begin() + static_cast<size_t>(y) * im.w * 4, static_cast<size_t>(im.w) * 4,
+                        static_cast<Uint8*>(s->pixels) + static_cast<size_t>(y) * s->pitch);
+        SDL_Texture* t = SDL_CreateTextureFromSurface(renderer_, s);
+        SDL_FreeSurface(s);
+        return t;
+    };
+    bool crossing = false;
+    const std::string path = pathOf(sheet);
+    SDL_Texture* result = build(path, crossing);
+    if (result && hd_ && path.size() > 4) {  // the @2x partner, like pipeTint: recoloured / crossing-built the same way, registered
+        const std::string hdPath = path.substr(0, path.size() - 4) + "@2x.png";
+        if (vfs::exists(hdPath)) {
+            bool hdCrossing = false;
+            if (SDL_Texture* partner = build(hdPath, hdCrossing)) hdPartners()[result] = partner;
+        }
+    }
+    cache_[key] = result;  // (a failed one is remembered too: the caller falls back)
+    exists_[crossKey] = result && crossing;
+    if (hasCrossing) *hasCrossing = result && crossing;
+    return result;
+}
+
 bool TextureCache::tileHasArt(const std::string& name, int tileId) {
     const std::string prefix = "#tile:" + name + ":";
     const std::string key = prefix + std::to_string(tileId);
@@ -424,12 +504,13 @@ bool TextureCache::tileHasArt(const std::string& name, int tileId) {
         SDL_Surface* pixels = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
         SDL_FreeSurface(raw);
         if (!pixels) break;
-        for (int row = 0; row < pixels->h / 16; ++row) {
-            for (int col = 0; col < std::min(16, pixels->w / 16); ++col) {
+        const int ts = std::max(1, pixels->w / 16);  // the real tile size: 16 columns per sheet (an HD sheet has bigger tiles)
+        for (int row = 0; row < pixels->h / ts; ++row) {
+            for (int col = 0; col < std::min(16, pixels->w / ts); ++col) {
                 bool visible = false;
-                for (int y = 0; y < 16 && !visible; ++y) {
-                    const auto* p = static_cast<const Uint8*>(pixels->pixels) + (row * 16 + y) * pixels->pitch + col * 64;
-                    for (int x = 0; x < 16; ++x) if (p[x * 4 + 3] > 8) { visible = true; break; }
+                for (int y = 0; y < ts && !visible; ++y) {
+                    const auto* p = static_cast<const Uint8*>(pixels->pixels) + (row * ts + y) * pixels->pitch + col * ts * 4;
+                    for (int x = 0; x < ts; ++x) if (p[x * 4 + 3] > 8) { visible = true; break; }
                 }
                 exists_[prefix + std::to_string(row * 16 + col)] = visible;
             }

@@ -1,6 +1,7 @@
 // AppContext: what main() used to own, and the shared helpers that were its lambdas (D1b, docs/screens_refactor.md).
 #include <SDL.h>
 #include <SDL_image.h>
+#include "engine/ui/Loading.h"
 #include "game/abilities/AbilityCards.h"
 #include <algorithm>
 #include <cctype>
@@ -218,6 +219,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
+    options.wonder3dAtLaunch = config.wonder3d;  // app/main.cpp read the same file before the window opened
     mvr::kit::setFontSearchDirs(args.dataDirs);  // Mario / Mario Maker header fonts (Beta 5.1 row 46)
     {   // UI language (engine/ui/Lang.h): <ours>/lang/<code>.json
         const std::string ours = mvr::costume::oursDir();
@@ -391,6 +393,7 @@ void AppContext::runLoop() {
 }
 
 void AppContext::shutdown() {
+    mvr::loading::setPresenter({});  // the presenter captures this AppContext; nothing may call it after app.reset() (review)
     pads.shutdown();
     workshop.shutdown();
     editor.reset();
@@ -450,6 +453,7 @@ void AppContext::applyWindow() {
                      : config.frameRate == mvr::GameConfig::Fps60     ? 60
                      : config.frameRate == mvr::GameConfig::FpsMonitor ? window.refreshRate()
                                                                        : 0);
+    if (std::getenv("MVR_UNCAPPED")) { window.setVSync(false); loop.setFrameCap(0); }  // dev (render backend / frame time checks): no vsync, no limiter
 #endif
     viewer.setWallJumpOption(config.wallJump);
     viewer.setSpentBlocksVanish(config.spentBlocksVanish);

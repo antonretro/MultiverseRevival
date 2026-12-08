@@ -48,6 +48,7 @@
 #include "game/player/Player.h"
 #include "game/player/PowerUp.h"
 #include "game/render/Backdrop.h"
+#include "game/render/Backdrop3D.h"
 #include "game/objects/GoalSequence.h"
 #include "game/player/Contact.h"
 #include "game/states/BgmChoice.h"
@@ -179,6 +180,12 @@ public:
     // Title / Theme / GameTheme / BackgroundColor call applySettings().
     nlohmann::json& levelData() { return level_.raw; }
     void objectsChanged();  // re-derive pipes, enemies, block contents, start point
+    // The pipe piece (tile sheet id; 0x8e..0x9f = a crossing half) on a cell and its Color, -1 when no pipe piece is there (tests).
+    int pipePieceAt(int tx, int ty, int* color = nullptr) const {
+        for (size_t i = pipeTiles_.size(); i-- > 0;)
+            if (pipeTiles_[i].tx == tx && pipeTiles_[i].ty == ty) { if (color) *color = pipeTiles_[i].color; return pipeTiles_[i].tileId; }
+        return -1;
+    }
     void applySettings();   // re-read settings from levelData() and set the level up again (style, theme, sprites)
     void resizeLevel(int pagesX, int pagesY);
     // Blank 16-page level with ground and a start point. ourLevel: a level made here, so no AbilityFlag key means the
@@ -277,7 +284,7 @@ public:
     // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
     void setShowHitboxes(bool on) { showHitboxes_ = on; }
     // Options > Performance mode (Beta 5.5): the theme's ground decorations are not drawn (a lot of small draws on a 3DS / Wii).
-    void setPerformanceMode(bool on) { performance_ = on; }
+    void setPerformanceMode(bool on) { performance_ = on; Backdrop3D::setEnabled(!on); }  // Performance mode keeps the 2D far layers
     bool showHitboxes() const;
     // Mario's enemy / hurt box (game/player/HurtBox.h, per style family from the real games): left, top, right; the bottom is
     // his feet. The terrain box is unchanged. Giant Mario keeps the terrain box. (LevelViewerHitboxes.cpp)
@@ -286,7 +293,7 @@ public:
     // Multiverse one. Both use the style's own HUD art.
     void setPerGameHud(bool on) { perGameHud_ = on; }
     // The small sample stage in a style / theme (for the --play screenshot arg of styles that have no level of their own).
-    void openStyleSample(const std::string& style) { loadPreviewStage(style, previewThemes(style).front()); }
+    void openStyleSample(const std::string& style, const std::string& theme = "") { loadPreviewStage(style, theme.empty() ? previewThemes(style).front() : theme); }  // theme: dev shots (MVR_SHOT_THEME)
     void setTextOutlineMode(int mode) { styleHud_.setOutlineMode(mode); }  // GameConfig "TextOutline": 0 Auto, 1 On, 2 Off
     bool styleHasBanner(Hud::Banner b) const { return styleHud_.hasOwnBanner(b); }  // else ResultBanner draws letters
     void setWallJumpOption(bool on) { wallJumpOption_ = on; applyAbilities(); }  // GameConfig "WallJump" (ours)
@@ -443,16 +450,22 @@ public:
             {"main-layer and stage liquid (Demo 2.1: 73; held at 32 for now)", 32},
             {"items coming out of blocks", 32},
             {"Piranha Plants moving in / out of a pipe", 32},
+            {"Goal Post left post", 32},
             {"main tile layer, platform tops", 33},
             {"objects set to Layer 'In front of the ground' (ours)", 33},
             {"PipeBody / PipeHorz, Bill Blaster tops", 33},
-            {"hazards (Thwomp, FireBar, Podoboo...), then NPCs, gizmos, Yoshi, helmets", 36},
+            {"band Low: hazards (Thwomp, Podoboo, RotoDisc...) 36, NPCs 39, gizmos / events 46", 36},
             {"lifts and platforms", 46},
-            {"items, coins", 47},
-            {"enemies", 59},
+            {"items, coins, Goal Post bar", 47},
+            {"band Enemy: enemy classes outside enemies_ (Wiggler 58)", 58},
+            {"enemies, the enemy on Yoshi's tongue", 59},
+            {"band Yoshi", 61},
             {"Mario (worn helmet 69 with him)", 67},
             {"objects set to Layer 'Over Mario' (ours)", 68},
-            {"MapObjectPipe 1001", 71},
+            {"band High: Shoe / Clown Car / helmets 69, projectiles 70", 69},
+            {"Yoshi's tongue", 70},
+            {"MapObjectPipe 1001, Goal Post right post", 71},
+            {"band Top: Boo, Bumper, Grinder, Fire Bar balls", 75},
             {"pixel art IsFront", 76},
             {"effects", 81},
         };
@@ -654,6 +667,7 @@ private:
     std::function<bool(const PlacedObject&, int, int)> placeholder_;
     std::vector<Fallback> fallbacks_;  // this level's fallbacks (noteFallback), cleared by setupLevel
     Backdrop backdrop_;  // parallax layers + ground decorations
+    Backdrop3D backdrop3d_;  // Wonder: the live 3D far background (extra Backdrop3D/<Theme>.mvb3 file; the 2D layers stay as the fallback)
     std::string error_;
 
     // camera
@@ -694,6 +708,7 @@ public:
 private:
     int airSpinTicks_ = 0;          // AirSpin frames showing
     void pickUp(int index);
+    void carryAnchor(float& x, float& y) const;  // where a held shell sits (Demo 2.1 FUN_005e9390, LevelViewerAbilities.cpp)
     void updateCarry();             // each play tick before updateEnemies: hold, release, held-shell hits
     void releaseCarry();
     void dropCarry();               // lost without a throw (death, respawn, stage change)
@@ -719,6 +734,24 @@ private:
     struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0;
                       bool overGround = false; int obj = -1; int layer = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
+    std::string sharedPipeFile_;     // the first Demo 2.1-order Pipe.png in the data folders (the ramps for generated colours); only
+    bool sharedPipeTried_ = false;   // this folder search is sticky, the per-style fallback is decided in pipeArt_
+    // What drawStructures needs per style / theme, worked out once (not per pipe tile per frame): the style's own Pipe.png, the
+    // crossing art flags of the tile sheet, the generated sheets per colour (0 = crossing only, 1-3 = recoloured) and tints.
+    struct PipeArtCache {
+        const void* owner = nullptr;      // the TextureCache it was made for
+        std::string tileImage, pipeImage; // ... and for which sheets
+        bool valid = false;
+        std::string pipeFile, ramp;       // the style's own Pipe.png path; the ramp file generated colours use ("" = none)
+        SDL_Texture* tiles = nullptr;
+        SDL_Texture* atlas = nullptr;     // the style's own Pipe.png (nullptr when it is not drawn from)
+        bool atlasArt[3][4][5] = {};      // own Pipe.png: piece (colour 1-3, row, column) has art
+        bool realArt = false;             // the tile sheet has all four crossing tiles
+        bool genTried[4] = {}, genCross[4] = {}, tintTried[4] = {};
+        SDL_Texture* gen[4] = {};
+        SDL_Texture* tint[4] = {};
+    } pipeArt_;
+    void ensurePipeArt();
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
     std::vector<PipeTile> backTiles_;
@@ -799,6 +832,7 @@ private:
     std::vector<KeyFlight> keyFlights_;  // keys on their way to a locked door (DoorKey.h)
     void updateKeyFlights();
     void drawKeyFlights(int cx, int cy);
+    void unlockDoorWithKey(int pair, int farStage);  // a used key opens the pair here and its far end (LevelViewerDoors.cpp)
     bool pSwitchArmed_ = true, prevUp_ = false;
     PBlockSystem pBlocks_;  // P Block 81 -> 80 while the P timer runs (B14, StageTiles.h)
     // Block tiles (B15 / B16, LevelViewerBlockTiles.cpp): Donut 64 timers and falls, Flip 152 spins.
@@ -878,6 +912,26 @@ private:
     static DrawPass passFor(int layer, DrawPass byDefault) {
         return layer == 1 ? DrawPass::Back : layer == 2 ? DrawPass::Mid : layer == 3 ? DrawPass::Front : byDefault;
     }
+    // The Demo 2.1 priority band the object lists draw in now (docs/layer_order.md "Revival vs 2.1 vs 7.8"): render() calls
+    // drawV78Objects (and with it drawBatch1 / 2 / 3 / drawFinal) once per band, and each list draws only in its own band.
+    //   Low    36-46  hazards (Thwomp, Podoboo, FireBar body, RotoDisc, Skewer), NPC 39, gizmos / events 46, doors, signs
+    //   Enemy  58-59  every enemy class outside enemies_ (Bros, Wiggler, Chomp, Bowser, Rex, ...)
+    //   Yoshi  61     Yoshi (8001 / 8005-8007)
+    //   High   69-70  Shoe / Clown Car / helmets 69, projectiles 70 (hammers, fireballs, boomerangs, Banzai Bill, Yoshi's tongue)
+    //   Top    75     Boo, Bumper, Grinder, Fire Bar balls (over the pipes, 71)
+    enum class ObjBand { Low, Enemy, Yoshi, High, Top };
+    ObjBand objBand_ = ObjBand::Low;
+    bool inBand(ObjBand b) const { return objBand_ == b; }
+    // `for (const X& x : band(list, ObjBand::Enemy))`: the list in its own band, an empty one in every other band.
+    template <class V>
+    const V& band(const V& list, ObjBand b) const {
+        static const V none;
+        return objBand_ == b ? list : none;
+    }
+    // Goal Post 6029 (Demo 2.1 FUN_004ea2f0 [C]): left post + cap 0x20 (32, behind the tiles), bar 0x2f (47, with the items, only
+    // while not hit), right post + cap 0x47 (71, with the pipes, over Mario). part: 0 left post, 1 bar, 2 right post.
+    void drawGoalPosts(int cx, int cy, int part);
+    void drawYoshiTongues(int cx, int cy);  // 70: after Mario (Demo 2.1 FUN_00453eb0 [C])
     void drawBackStructures(int cx, int cy, DrawPass pass);
     void drawStructures(int cx, int cy, bool front = false);  // front: pipe pieces (priority 45), drawn above Mario / enemies / items
     void drawObjects(int cx, int cy);
@@ -985,6 +1039,12 @@ private:
     struct EmergingEnemy { Enemy enemy; int t = 0; float topY = 0; };
     std::vector<EmergingEnemy> emergingEnemies_;
     void updateEmergingEnemies();
+    // What Yoshi's tongue caught, riding the tip back into his mouth (Demo 2.1 FUN_004532f0 [C]: the caught object is put at the
+    // tongue's x +-(length + 4), y + 4 every tick and destroyed at tick 0x15, when Yoshi takes it). A copy taken out of enemies_ /
+    // b3_.variants: no AI, no contact; drawn in the enemies band (59, under Yoshi 61), so it goes in behind his head.
+    std::vector<Enemy> tongueEnemies_;
+    std::vector<VariantEnemy> tongueVariants_;
+    void placeTongueCatch();
     struct BlockShoeExtra { bool stiletto = false, winged = false, powerUp = false; };
     std::unordered_map<int, BlockShoeExtra> blockShoeExtra_;
     static bool isContainerBlockTile(uint16_t id) { return id == 1 || id == 2 || id == 3; }
@@ -1237,6 +1297,7 @@ private:
     void spawnBatch2();
     void updateBatch2();          // after updateBatch1; may hurt / kill Mario or start an ending sequence
     bool runBatch2Sequence();     // the castle / goal post / princess endings; true while one runs
+    void goalClearEnemies();      // a goal's entry: enemies still in play pop away for combo points (FUN_005ca270, GoalSequence.h)
     void drawBatch2(int cx, int cy);
     void drawBatch2Front(int cx, int cy);  // front-layer Pixel Art and the princess's thanks, above Mario
     void drawPixelArt(int cx, int cy, DrawPass pass);
@@ -1258,6 +1319,7 @@ private:
     bool wearableAbsorbHit();  // hurtPlayer hook after yoshiAbsorbHit: a ridden car / shoe or a worn helmet takes one hit
     bool wearingSpinyHelmet() const;  // a worn Spiny helmet lets Mario stomp Spiny enemies
     void drawBatch3(int cx, int cy);
+    void drawBatch3Back(int cx, int cy);  // Rocky Wrench in play: priority 14, behind the tile layer
     void drawPlayerSprite(int cx, int cy, double alpha);
     void drawWornHelmet(int cx, int cy);  // after the player sprite, only when it was drawn (not while blinking / hidden)
     bool playerSpriteDrawn_ = false;

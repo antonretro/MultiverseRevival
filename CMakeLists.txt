@@ -105,6 +105,7 @@ add_library(mvr_engine STATIC
     engine/assets/StyleCatalog.cpp
     engine/assets/Theme.cpp
     engine/render/TextureCache.cpp
+    engine/render/PipeGen.cpp
     engine/render/TexturePrefetch.cpp
     engine/ui/BitmapFont.cpp
     engine/ui/TrueTypeFont.cpp
@@ -214,6 +215,8 @@ add_library(mvr_game STATIC
     game/player/Player.cpp
     game/player/PowerUp.cpp
     game/render/Backdrop.cpp
+    game/render/Backdrop3D.cpp
+    game/render/Backdrop3DGL.cpp
     game/states/LevelViewer.cpp
     game/states/LevelViewerBatch1.cpp
     game/states/LevelViewerDoors.cpp

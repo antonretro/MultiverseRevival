@@ -792,19 +792,63 @@ int main() {
         CHECK(!p.onGround(), "The extra jump does not put Mario back on the floor");
     }
     {
-        Player p;
-        p.spawn(100, 320);
-        p.setPropeller(true);
-        PlayerInput in;
-        for (int i = 0; i < 2; ++i) p.tick(in, floorAt, 0.33f);
-        in.jump = true;
-        int rising = 0;
-        for (int i = 0; i < 120 && !(i > 4 && p.onGround()); ++i) {
-            p.tick(in, floorAt, 0.33f);
-            if (p.vy() < 0) ++rising;
-        }
-        std::printf("propeller: %d rising ticks\n", rising);
-        CHECK(rising >= 25, "Propeller: the jump spins upward for a while");
+        // Propeller (Demo 2.1 state 0x1f needs Up held + Jump pressed [C]): Up + Jump spins upward; a plain jump is the
+        // normal jump, same rise and apex as without the suit.
+        auto jumpWith = [&](bool propeller, bool up, int& rising, float& apex) {
+            Player p;
+            p.spawn(100, 320);
+            p.setPropeller(propeller);
+            PlayerInput in;
+            for (int i = 0; i < 2; ++i) p.tick(in, floorAt, 0.33f);
+            in.jump = true;
+            in.up = up;
+            rising = 0;
+            apex = p.y();
+            for (int i = 0; i < 120 && !(i > 4 && p.onGround()); ++i) {
+                p.tick(in, floorAt, 0.33f);
+                if (p.vy() < 0) ++rising;
+                apex = std::min(apex, p.y());
+            }
+        };
+        int rPlain = 0, rProp = 0, rSpin = 0;
+        float aPlain = 0, aProp = 0, aSpin = 0;
+        jumpWith(false, false, rPlain, aPlain);
+        jumpWith(true, false, rProp, aProp);
+        jumpWith(true, true, rSpin, aSpin);
+        std::printf("propeller: plain %d ticks apex %.1f, propeller jump %d apex %.1f, up+jump %d apex %.1f\n", rPlain, aPlain,
+                    rProp, aProp, rSpin, aSpin);
+        CHECK(rProp == rPlain && std::fabs(aProp - aPlain) < 0.001f, "Propeller: a plain jump is the normal jump");
+        CHECK(rSpin >= 25 && aSpin < aPlain, "Propeller: Up + Jump spins upward for a while");
+    }
+    {
+        // Air spin (Demo 2.1 state 0x11): vy -0.5, no gravity for 13 ticks, gravity x0.25 to tick 18, then the fall.
+        // Holding a button changes nothing (FUN_005dc9b0 reads none).
+        auto spinRun = [&](bool hold, float& vyAt12, int& spinTicks) {
+            Player p;
+            p.spawn(100, 320);
+            PlayerInput in;
+            for (int i = 0; i < 2; ++i) p.tick(in, floorAt, 0.33f);
+            in.jump = true;
+            for (int i = 0; i < 20; ++i) p.tick(in, floorAt, 0.33f);  // up in the air
+            in.jump = hold;
+            in.spin = hold;
+            p.startAirSpin();
+            spinTicks = 0;
+            vyAt12 = 0;
+            for (int i = 0; i < 40 && p.airSpinning(); ++i) {
+                p.tick(in, floorAt, 0.33f);
+                ++spinTicks;
+                if (spinTicks == 12) vyAt12 = p.vy();
+            }
+        };
+        float vHold = 0, vFree = 0;
+        int tHold = 0, tFree = 0;
+        spinRun(true, vHold, tHold);
+        spinRun(false, vFree, tFree);
+        std::printf("air spin: vy at tick 12 %.2f, %d ticks\n", vFree, tFree);
+        CHECK(std::fabs(vFree - Player::kAirSpinVy) < 0.001f && tFree == Player::kAirSpinTicks,
+              "Air spin: vy -0.5 held for 13 ticks, state lasts 18");
+        CHECK(vHold == vFree && tHold == tFree, "Air spin: holding the button gives no extra height");
     }
     // Crouch state (Demo 2.1 FUN_005d7be0 [C]): Down + Left / Right does not move him; a crouch from a run slides to a stop.
     {

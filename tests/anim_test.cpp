@@ -334,7 +334,7 @@ int main() {
     {
         const int sizes[][2] = {{1920, 1080}, {1366, 768}, {2560, 1440}, {1280, 720}, {1777, 999}};
         const int uiSizes[] = {50, 75, 100, 115, 125};  // Options > UI size (%)
-        bool uiOk = true, kitOk = true;
+        bool uiOk = true, kitOk = true, edOk = true;
         for (const auto& wh : sizes) {
             const int w = wh[0], h = wh[1];
             SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
@@ -373,12 +373,57 @@ int main() {
                 kit::end(r);
                 if (!edgesBlack()) { kitOk = false; std::printf("  sliver: kit canvas %dx%d size %d\n", w, h, us); }
             }
+            // The editor's own sizes (Small / Medium / Large: 3.25 / 3.5 / 4 at 1080p): its bars reach the last column / row.
+            for (int ed = 1; ed <= 3; ++ed) {
+                ScreenLayout sl;
+                sl.editorUi = ed;
+                sl.update(w, h);
+                SDL_SetRenderDrawColor(r, 255, 0, 0, 255);
+                SDL_RenderClear(r);
+                SDL_RenderSetScale(r, sl.uiScale, sl.uiScale);
+                SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+                const SDL_Rect all{0, 0, sl.uiW, sl.uiH};
+                SDL_RenderFillRect(r, &all);
+                if (!edgesBlack()) { edOk = false; std::printf("  sliver: editor canvas %dx%d size %d (%.2f)\n", w, h, ed, sl.uiScale); }
+                // Seams between stacked dock groups (Beta 6: a 1 px line of the level between Properties and Objects at
+                // 3.25): rows 1 unit tall, then columns 1 unit wide, filled edge to edge through kit::fill and
+                // edlook-style fillRectPx, leave no red pixel anywhere.
+                for (int pass = 0; pass < 2; ++pass) {
+                    SDL_RenderSetScale(r, 1, 1);
+                    SDL_SetRenderDrawColor(r, 255, 0, 0, 255);
+                    SDL_RenderClear(r);
+                    kit::beginScaled(r, sl.uiScale);
+                    const int n = pass == 0 ? sl.uiH : sl.uiW;
+                    for (int i = 0; i < n; ++i) {
+                        const kit::FRect band = pass == 0 ? kit::FRect{0, static_cast<float>(i), static_cast<float>(sl.uiW), 1}
+                                                          : kit::FRect{static_cast<float>(i), 0, 1, static_cast<float>(sl.uiH)};
+                        if (i % 2) {
+                            kit::fill(r, band, kit::argb(0x000000));
+                        } else {
+                            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+                            kit::fillRectPx(r, band);
+                        }
+                    }
+                    kit::end(r);
+                    SDL_RenderSetScale(r, 1, 1);
+                    std::vector<Uint32> pix(static_cast<size_t>(w) * h);
+                    if (SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, pix.data(), w * 4) != 0) { edOk = false; continue; }
+                    for (size_t i = 0; i < pix.size(); ++i)
+                        if ((pix[i] & 0xFFFFFF) != 0) {
+                            edOk = false;
+                            std::printf("  seam: editor %dx%d size %d (%.2f) %s at %d,%d\n", w, h, ed, sl.uiScale, pass == 0 ? "rows" : "columns",
+                                        static_cast<int>(i % w), static_cast<int>(i / w));
+                            break;
+                        }
+                }
+            }
             SDL_DestroyRenderer(r);
             SDL_FreeSurface(surf);
         }
         kit::setUiPercent(100);
         CHECK(uiOk, "no slivers: a full UI-canvas fill covers the last pixel column and row (5 sizes x 5 UI sizes x 2 layouts)");
         CHECK(kitOk, "no slivers: a full kit-canvas fill covers the last pixel column and row (5 sizes x 5 UI sizes)");
+        CHECK(edOk, "no slivers or seams: editor fills reach the last pixel column / row and neighbouring rects meet (5 sizes x Small / Medium / Large)");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

@@ -18,6 +18,7 @@ void Player::spawn(float feetX, float feetY) {
     onGround_ = false;
     skidState_ = jumpState_ = swimming_ = false;
     holdTicks_ = airTicks_ = swimTicks_ = 0;
+    airSpinT_ = -1;
     headHit_ = false;  // a bump from the same tick as a pipe / door / death must not hit blocks of the next stage
     headCount_ = 0;
 }
@@ -29,6 +30,7 @@ void Player::bounce(bool jumpHeld) {
     jumpState_ = jumpHeld;
     swimming_ = false;
     onGround_ = false;
+    airSpinT_ = -1;  // a stomp bounce ends the air spin (another state)
 }
 
 void Player::push(float vx, float vy) {
@@ -38,6 +40,7 @@ void Player::push(float vx, float vy) {
     airTicks_ = 0;
     jumpState_ = false;
     onGround_ = false;
+    airSpinT_ = -1;  // a spring / launcher push ends the air spin
 }
 
 // Walk state (Demo 2.1 005d80a0). Status: confirmed, except the surface friction hook (vfunc+0x4d0, 00569930: x0.2
@@ -257,9 +260,11 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
         if (wallLockDir_ > 0) in.right = false; else in.left = false;
     }
     const bool kick = wall && in.jump && !prevJump_;
+    wallKicked_ = kick;
     if (kick) {
         vx_ = -wall * kWallKickSpeed;
         vy_ = props_.jumpSpeed;
+        airSpinT_ = -1;
         holdTicks_ = props_.jumpHoldTicks;
         jumpState_ = true;
         airTicks_ = 0;
@@ -315,7 +320,10 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
                 holdTicks_ = props_.jumpHoldTicks + tier;
                 jumpState_ = true;
                 onGround_ = false;
-                if (propeller_) spinTicks_ = kSpinTicks;  // Propeller: the jump carries Mario up (ours)
+                // Propeller: only Up + Jump starts the propeller jump (Demo 2.1: form 0xf, Up held (vfunc+0x90(2)), Jump
+                // pressed (+0x94(4)), hands empty -> state 0x1f [C]). A plain jump stays the normal jump (state 7 has no
+                // propeller case [C]). The rise itself (kSpinTicks / kSpinRiseSpeed) is still ours [I].
+                if (propeller_ && in.up) spinTicks_ = kSpinTicks;
             }
             skidState_ = false;
         }
@@ -344,6 +352,7 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
             jumpState_ = true;
             --extraJumps_;
             extraJumped_ = true;
+            airSpinT_ = -1;
         }
     }
 
@@ -357,10 +366,20 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
         swimming_ = false;
         extraJumps_ = extraJumpsMax_;  // cloud / bubble jumps refill on landing
         spinTicks_ = 0;
+        airSpinT_ = -1;
         return;
     }
     skidState_ = false;
     ++airTicks_;
+    if (swimming_) airSpinT_ = -1;
+    if (airSpinT_ >= 0) {
+        // Air spin (state 0x11, Demo 2.1 FUN_005dc9b0 [C]): no gravity for the first 13 ticks (the -0.5 from the entry
+        // holds), then gravity x0.25 (cap 4); at tick 18 the fall state. No button is read: holding Spin changes nothing.
+        if (airSpinT_ > kAirSpinFloatTicks) applyGravity(kAirSpinGravity, jump_.maxFallSpeed, stageGravity, water);
+        if (++airSpinT_ >= kAirSpinTicks) airSpinT_ = -1;
+        jumpState_ = false;
+        return;
+    }
     if (swimming_) {
         // Swim state after the move: stroke on a jump press, else sink (005de020). Confirmed. (The stroke state 0x16
         // itself lasts one tick, 005de540, then swims again; the tick after a stroke sinks as usual here — inferred.)
