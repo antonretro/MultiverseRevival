@@ -18,6 +18,7 @@
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
+#include "game/ui/TextPromptDialog.h"
 #include "game/player/Costume.h"
 #include "game/profile/Profile.h"
 #include "game/levels/DesignFingerprint.h"
@@ -174,6 +175,55 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         viewer.levelData()["GameTheme"] = oldStyle;
         viewer.applySettings();
         CHECK(ed.iconSource(3001) == goomba0, "Switching back restores the icons");
+    }
+    // Twin styles (b6-kitdlg): a level naming a "<Style> DEMO2" pack or SML1GB keeps that name (look and file text), while
+    // the picker highlights the official style's entry and the matching theme.
+    {
+        const StyleCatalog& cat = viewer.catalog();
+        const std::string oldStyle = viewer.levelData().value("GameTheme", std::string("SMB"));
+        const std::string oldTheme = viewer.levelData().value("Theme", std::string());
+        auto lowerS = [](std::string s) { for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
+        auto openOn = [&](const std::string& style, const std::string& theme) {
+            viewer.levelData()["GameTheme"] = style;
+            viewer.levelData()["Theme"] = theme;
+            viewer.applySettings();
+            key(ed, SDLK_t, KMOD_LCTRL);
+            for (int i = 0; i < 4; ++i) { ed.renderUi(); ed.tick(); }
+        };
+        auto closePicker = [&]() { key(ed, SDLK_ESCAPE); if (ed.themeMenuOpen()) key(ed, SDLK_ESCAPE); };
+        bool ranPack = false;
+        for (const StyleCatalog::PackInfo& p : StyleCatalog::packs()) {
+            const std::string base = cat.twinOf(p.style);
+            if (base.empty()) continue;
+            std::string theme;
+            for (const std::string& t : cat.themes(p.style))
+                if (cat.hasArt(p.style, t)) { theme = t; break; }
+            if (theme.empty()) continue;
+            const auto want = ed.pickerPair(p.style, theme);
+            openOn(p.style, theme);
+            CHECK(ed.themeMenuOpen() && lowerS(ed.pickerStyleSelected()) == lowerS(base) && want.first == base,
+                  ("Picker on a DEMO2-pack level (" + p.style + ") highlights the official style " + base).c_str());
+            CHECK(!want.second.empty() && lowerS(ed.pickerThemeSelected()) == lowerS(want.second),
+                  "...and the theme the level has, in that style's list");
+            closePicker();
+            CHECK(viewer.levelData().value("GameTheme", std::string()) == p.style, "...and the level file keeps the pack's name");
+            CHECK(lowerS(cat.real(p.style, theme).style) == lowerS(p.style), "A DEMO2-pack level still resolves to the pack's own art (real)");
+            ranPack = true;
+            break;
+        }
+        if (!ranPack) std::printf("(no DEMO2 pack with art installed: twin picker check skipped)\n");
+        if (!cat.twinOf("SML1GB").empty()) {
+            const auto want = ed.pickerPair("SML1GB", "Overworld");
+            openOn("SML1GB", "Overworld");
+            CHECK(ed.themeMenuOpen() && lowerS(ed.pickerStyleSelected()) == lowerS(want.first) && ed.pickerThemeSelected() == "Overworld (Game Boy)",
+                  "Picker on an SML1GB level highlights SML1's \"Overworld (Game Boy)\"");
+            closePicker();
+            CHECK(viewer.documentForSave().value("GameTheme", std::string()) == "SML1GB", "An unchanged SML1GB level saves back as SML1GB");
+            CHECK(lowerS(cat.real("SML1", "Overworld (Game Boy)").style) == "sml1gb", "SML1's \"Overworld (Game Boy)\" still draws from SML1GB");
+        }
+        viewer.levelData()["GameTheme"] = oldStyle;
+        viewer.levelData()["Theme"] = oldTheme;
+        viewer.applySettings();
     }
     // Palette icons from the style's sprites (NSMBU, 2019 data): the variant's own frame; showing a cell stays on the
     // style's DesignPalette art (a generic sprite never brings a hidden cell back).
@@ -1453,6 +1503,35 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             viewer.levelData().erase("MVRHiddenDecorations");
         }
         for (const auto& [x, t] : was) viewer.editTile(x, row, t);
+    }
+    {  // The kit text prompt (every editor prompt: Save as, level code, fields ...): real Cancel / OK buttons, keys only as
+       // badges on them (Anthony: no key-only features). Clicks act on release over the button.
+        const textprompt::Layout l = textprompt::layout(static_cast<float>(screenLayout().uiW), static_cast<float>(screenLayout().uiH));
+        auto tap = [&](const kit::FRect& b) { click(ed, static_cast<int>(b.cx()), static_cast<int>(b.cy())); };
+        const fs::path cancelled = saveDir / "Prompt Cancel Check.sfmb_map";
+        bool asked = press("menu:0") && press("item:saveas");
+        CHECK(asked && ed.prompting() && ed.promptLabel() == "Save as (name)", "Save as opens the kit text prompt");
+        CHECK(l.ok.w > 0 && l.cancel.w > 0 && l.cancel.r() <= l.ok.x && l.win.contains(l.ok.cx(), l.ok.cy()) &&
+                  l.win.contains(l.cancel.cx(), l.cancel.cy()) && l.win.contains(l.field.cx(), l.field.cy()),
+              "The prompt has a field and Cancel / OK buttons inside its window");
+        CHECK(!textprompt::okBadge().empty() && !textprompt::cancelBadge().empty(), "OK and Cancel carry their key badges (Enter / Esc)");
+        tap(l.field);
+        CHECK(ed.prompting(), "A click on the field keeps the prompt open");
+        tap(l.cancel);
+        CHECK(!ed.prompting() && !fs::exists(cancelled), "Cancel (a click) closes the prompt and saves nothing");
+        asked = press("menu:0") && press("item:saveas");
+        const SDL_Event bs = keyDown(SDLK_BACKSPACE);
+        for (int i = 0; i < 64; ++i) ed.handleEvent(bs);
+        SDL_Event t{};
+        t.type = SDL_TEXTINPUT;
+        std::snprintf(t.text.text, sizeof t.text.text, "%s", "Prompt OK Check");
+        ed.handleEvent(t);
+        CHECK(ed.promptValue() == "Prompt OK Check", "Typing goes into the prompt's field");
+        tap(l.ok);
+        CHECK(asked && !ed.prompting() && fs::exists(saveDir / "Prompt OK Check.sfmb_map"), "OK (a click) answers the prompt: Save as writes the file");
+        asked = press("menu:0") && press("item:saveas");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        CHECK(asked && !ed.prompting(), "Esc still cancels (the Cancel button's badge)");
     }
     {  // File > Save as: the typed name is the file AND the level's name, so MY LEVELS shows it under that name (Anthony, ship
        // 62: a Save As kept the old title and the new level looked missing)

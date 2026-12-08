@@ -1,0 +1,24 @@
+# args: --editor
+# b6-kitdlg: the editor's Save as prompt (kit text prompt) + the style picker. Needs a config with a profile.
+until Editor 900
+wait 120
+shot editor_tips
+press A
+press A
+press A
+press A
+press A
+press A
+press A
+wait 30
+key ctrl+shift+s
+wait 20
+shot saveas
+hover 208 128
+wait 10
+shot saveas_hover
+key Escape
+wait 20
+key t
+wait 300
+shot picker

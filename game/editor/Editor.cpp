@@ -31,6 +31,7 @@
 #include "engine/ui/Anim.h"
 #include "engine/ui/Loading.h"
 #include "game/ui/MenuPane.h"
+#include "game/ui/TextPromptDialog.h"
 
 namespace mvr {
 
@@ -1927,7 +1928,8 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
         case Field::Music: break;
         case Field::Choice: case Field::Text: {  // Text with options: left / right walk the suggestions
             if (f.options.empty()) break;
-            const std::string cur = v.is_string() ? v.get<std::string>() : "";
+            std::string cur = v.is_string() ? v.get<std::string>() : "";
+            if (f.key == "GameTheme") cur = pickerPair(cur, "").first;  // a twin style's listed entry (the file keeps its name until changed)
             auto it = std::find(f.options.begin(), f.options.end(), cur);
             const int n = static_cast<int>(f.options.size());
             int i = it == f.options.end() ? 0 : static_cast<int>(it - f.options.begin()) + dir;
@@ -1968,7 +1970,27 @@ void Editor::prompt(std::string label, std::string value, std::function<void(con
     promptText_ = std::move(value);
     promptDone_ = std::move(done);
     mode_ = Mode::Prompt;
+    promptDown_ = 0;
     SDL_StartTextInput();
+}
+
+// Every editor text prompt in the kit look (game/ui/TextPromptDialog): window, field, Cancel / OK pills with their key
+// badges, and the shared Back (the app turns a click on it into Esc = Cancel). Drawn over the whole UI canvas.
+void Editor::drawPrompt() {
+    kit::loadFonts(r_);
+    kit::setPixelFont(&skin_);
+    const kit::Canvas cv = kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
+    const textprompt::Layout l = textprompt::layout(cv.w, cv.h);
+    textprompt::View v;
+    v.label = promptLabel_;
+    v.text = promptText_;
+    v.mouseX = static_cast<float>(promptMouseX_);
+    v.mouseY = static_cast<float>(promptMouseY_);
+    v.down = static_cast<textprompt::Hit>(promptDown_);
+    textprompt::draw(r_, l, v);
+    const kit::FRect b = kit::backRect(cv.w < 340);
+    kit::backButton(r_, {b.contains(v.mouseX, v.mouseY), false, false, false}, cv.w < 340);
+    kit::end(r_);
 }
 
 // F2 "live text edit": the selected Text / Message object's text, typed straight in.
@@ -2174,7 +2196,7 @@ std::vector<Editor::ManageRow> Editor::manageRows() const {
             rows.push_back({"Pixel art " + id, size, 1, i});
         }
     rows.push_back({"New pixel art...", "", 3, -1});
-    const std::string cur = raw.value("GameTheme", std::string());
+    const std::string cur = pickerPair(raw.value("GameTheme", std::string()), "").first;  // a DEMO2 pack / SML1GB level: its official entry
     int i = 0;
     for (const std::string& s : viewer_.styleNames())
         rows.push_back({"Game theme: " + s, s == cur || (cur.empty() && s == "SMB") ? "(this stage)" : "", 2, i++});
@@ -2464,8 +2486,8 @@ void Editor::handleEvent(const SDL_Event& event) {
             break;
         default: break;
     }
-    if (mode_ != Mode::Edit && mode_ != Mode::Playtest && mode_ != Mode::Theme &&
-        !(mode_ == Mode::Costume && modern())) {  // the Theme menu and the kit costume picker use the whole canvas
+    if (mode_ != Mode::Edit && mode_ != Mode::Playtest && mode_ != Mode::Theme && mode_ != Mode::Prompt &&
+        !(mode_ == Mode::Costume && modern())) {  // the Theme menu, the kit prompt and the kit costume picker use the whole canvas
         const ScreenLayout& s = screenLayout();
         if (e.type == SDL_MOUSEMOTION) { e.motion.x -= s.menuX; e.motion.y -= s.menuY; }
         if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) { e.button.x -= s.menuX; e.button.y -= s.menuY; }
@@ -2498,14 +2520,26 @@ void Editor::handleEvent(const SDL_Event& event) {
                     while (!promptText_.empty() && (static_cast<unsigned char>(promptText_.back()) & 0xC0) == 0x80) promptText_.pop_back();
                     if (!promptText_.empty()) promptText_.pop_back();  // a whole UTF-8 character: continuation bytes, then the lead
                 } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_ESCAPE) {
-                    SDL_StopTextInput();
-                    mode_ = promptReturn_;
-                    if (key != SDLK_ESCAPE && promptDone_) {
-                        auto done = std::move(promptDone_);  // done() may open another prompt
-                        promptDone_ = nullptr;
-                        done(promptText_);
-                    }
+                    answerPrompt(std::string(promptText_), key != SDLK_ESCAPE);  // the keys are the buttons' badges
                 }
+            } else if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
+                // The kit prompt's real OK / Cancel buttons (mouse, and touch: SDL turns taps into mouse events). A button
+                // acts on release over it, so the release never falls through to the editor under the closed prompt.
+                const bool motion = e.type == SDL_MOUSEMOTION;
+                promptMouseX_ = motion ? e.motion.x : e.button.x;
+                promptMouseY_ = motion ? e.motion.y : e.button.y;
+                if (motion || (e.button.button != SDL_BUTTON_LEFT)) return;
+                const textprompt::Layout l = textprompt::layout(static_cast<float>(uiW()), static_cast<float>(uiH()));
+                const textprompt::Hit h = textprompt::hit(l, static_cast<float>(promptMouseX_), static_cast<float>(promptMouseY_));
+                if (e.type == SDL_MOUSEBUTTONDOWN) {
+                    promptDown_ = static_cast<int>(h);
+                    if (h == textprompt::Hit::Field) SDL_StartTextInput();  // a tap on the field brings the system keyboard back
+                    return;
+                }
+                const int downOn = promptDown_;  // a release counts only on the button the press started on
+                promptDown_ = 0;
+                if (h == textprompt::Hit::Ok && downOn == static_cast<int>(h)) answerPrompt(std::string(promptText_), true);
+                else if (h == textprompt::Hit::Cancel && downOn == static_cast<int>(h)) answerPrompt(std::string(promptText_), false);
             }
             return;
 
@@ -3874,18 +3908,7 @@ void Editor::drawUi() {
         case Mode::PixelArt: drawPixelArt(); break;
         case Mode::EnemyTemplate: drawEnemyTemplate(); break;
         case Mode::Music: musicPicker_.draw(r_, skin_); break;
-        case Mode::Prompt: {
-            const UiRect rc{40, 88, W - 80, 52};
-            edlook::window(r_, skin_, rc, promptLabel_);
-            std::string shown = promptText_ + ((ticks_ / 20) % 2 ? "_" : " ");
-            const int maxChars = (rc.w - 20) / 6;  // long messages: show the end being typed
-            if (static_cast<int>(shown.size()) > maxChars) shown = "~" + shown.substr(shown.size() - static_cast<size_t>(maxChars - 1));
-            skin_.text(r_, shown, rc.x + 10, rc.y + 22, edlook::text(), BitmapFont::Align::Left, false);
-            skin_.text(r_, PadPrompts::active ? std::string(padButtonLabel(PadButton::A, PadPrompts::style)) + " = OK   " +
-                               padButtonLabel(PadButton::B, PadPrompts::style) + " = cancel"
-                                              : std::string("Enter = OK   Esc = cancel"), rc.x + rc.w / 2, rc.y + 38, edlook::text(), BitmapFont::Align::Center, false);
-            break;
-        }
+        case Mode::Prompt: drawPrompt(); break;
         default: break;
     }
     SDL_RenderSetViewport(r_, nullptr);
