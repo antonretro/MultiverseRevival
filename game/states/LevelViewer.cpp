@@ -2811,7 +2811,7 @@ void LevelViewer::drawSlopeSpill(int slopeIdx, int x, int y) {
     SDL_Texture* ov = slopeTexture();
     if (!ov) return;
     int sw = 0, sh = 0;
-    SDL_QueryTexture(ov, nullptr, nullptr, &sw, &sh);
+    textureSize(ov, &sw, &sh);
     if (sh < 2 * T || slopeIdx < 0 || slopeIdx >= 6) return;  // hand-made sheets may have no spill row
     SDL_Rect s{slopeIdx * T, T, T, T};
     SDL_Rect d{x, y, T, T};
@@ -4490,7 +4490,7 @@ void LevelViewer::renderHud() {
             SDL_Rect isrc{};
             if (computeIconFrame(reserveItem_, itex, isrc) && itex) {
                 const SDL_Rect idst{s.uiW / 2 - isrc.w / 2, 26 - isrc.h / 2, isrc.w, isrc.h};
-                SDL_RenderCopy(renderer_, itex, &isrc, &idst);
+                drawUiPicture(renderer_, itex, &isrc, &idst, false);  // rect scaled if the sheet is stored smaller (row 41)
             }
         }
         if (showRealtimeTimer_ && !hideHud_ && textures_) {  // Demo 2.1 "Show realtime timer: show stage playtime in HUD" [C strings]

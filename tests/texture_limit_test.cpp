@@ -5,9 +5,12 @@
 //   * a 600x200 sheet stored at 256 px: each 200x200 cell draws its own colour, the whole sheet keeps its layout;
 //   * textureSize reports the file's size, SDL_QueryTexture the stored one;
 //   * an @2x partner over the limit (also shrunk) still draws the asked-for cell;
-//   * the partner takes the 1x picture's colour mod (row 3: the derived Marimba Block's tint in HD styles).
+//   * the partner takes the 1x picture's colour mod (row 3: the derived Marimba Block's tint in HD styles);
+//   * adjacent cells of a shrunk sheet tile edge to edge and never bleed into each other (review);
+//   * an RGB-only 1x picture (blend NONE) does not take away its @2x partner's transparency (review).
 // Pictures are generated here (plain colour cells); nothing from the game's data.
 // Run: build/mvr_texture_limit_tests   (exit code 0 = all passed)
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -111,6 +114,52 @@ int main() {
               "the whole sheet keeps its three cells in order");
     }
     {
+        // Review: adjacent cells of a shrunk sheet tile exactly (no seam, no overlap) for many sheet / limit sizes.
+        // Rounding x and w separately (the first version) left 1 px gaps or overlaps (counted for comparison).
+        int bad = 0, oldBad = 0;
+        for (int cell : {16, 30, 37, 200})
+            for (int limit : {100, 256, 333, 1000}) {
+                const int W = cell * 7;
+                if (W <= limit) continue;
+                const double sx = static_cast<double>(limit) / W;
+                int prevEnd = 0;
+                for (int i = 0; i < 7; ++i) {
+                    int x = 0, y = 0, w = 0, h = 0;
+                    scaleRectEdges(i * cell, 0, cell, cell, sx, sx, x, y, w, h);
+                    if (x != prevEnd) ++bad;
+                    prevEnd = x + w;
+                    if (i > 0 && std::lround(i * cell * sx) != std::lround((i - 1) * cell * sx) + std::lround(cell * sx)) ++oldBad;
+                }
+                if (prevEnd != limit) ++bad;
+            }
+        check(bad == 0, "shrunk cells tile edge to edge (" + std::to_string(bad) + " seams / overlaps; separate rounding had " +
+                            std::to_string(oldBad) + ")");
+
+        // Drawn: 7 alternating red / blue 30 px cells (210 px) stored at 100 px. Every drawn column of a cell is its own
+        // colour (closer to it than to the neighbour's).
+        if (!writeSheet(dir / "Stripes.png", 30, {red, blue, red, blue, red, blue, red})) ++failures;
+        setMaxTextureSizeOverride(100);
+        TextureCache cache(r);
+        cache.setSearchPaths({dir.string()});
+        SDL_Texture* tex = cache.get("Stripes");
+        int rw = 0, rh = 0;
+        if (tex) SDL_QueryTexture(tex, nullptr, nullptr, &rw, &rh);
+        int bleed = 0;
+        for (int i = 0; tex && i < 7; ++i) {
+            int x = 0, y = 0, w = 0, h = 0;
+            scaleRectEdges(i * 30, 0, 30, 30, static_cast<double>(rw) / 210, static_cast<double>(rh) / 30, x, y, w, h);
+            clear(r);
+            const SDL_Rect src{i * 30, 0, 30, 30}, dst{0, 0, w * 4, 8};
+            drawTexture(r, tex, &src, &dst);
+            const bool ownRed = i % 2 == 0;
+            for (int px = 0; px < w * 4; ++px) {
+                const Rgb c = pixelAt(r, px, 4);
+                if (ownRed ? c.r <= c.b : c.b <= c.r) ++bleed;
+            }
+        }
+        check(tex && bleed == 0, "no drawn column of a shrunk cell shows its neighbour (" + std::to_string(bleed) + " bled)");
+    }
+    {
         setMaxTextureSizeOverride(100);  // Pair@2x.png is 128x64: stored at 100x50, Pair.png (64x32) fits
         TextureCache cache(r);
         cache.setHd(true);
@@ -132,6 +181,38 @@ int main() {
         check(near(pixelAt(r, 16, 16), red), "HD: the partner takes the 1x colour mod (red), got " + str(pixelAt(r, 16, 16)));
         SDL_SetTextureColorMod(tex, 255, 255, 255);
         setWorldHdScale(1);
+    }
+    {
+        // Review: a 1x PNG with no alpha channel loads as BLENDMODE_NONE; its @2x partner with alpha must stay transparent.
+        setMaxTextureSizeOverride(0);
+        bool wrote = false;
+        if (SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 16, 16, 24, SDL_PIXELFORMAT_RGB24)) {
+            SDL_FillRect(s, nullptr, SDL_MapRGB(s->format, 255, 0, 0));
+            wrote = IMG_SavePNG(s, (dir / "Opaque.png").string().c_str()) == 0;
+            SDL_FreeSurface(s);
+        }
+        if (SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 32, 32, 32, SDL_PIXELFORMAT_ARGB8888)) {
+            SDL_FillRect(s, nullptr, SDL_MapRGBA(s->format, 0, 0, 0, 0));  // fully transparent
+            wrote = wrote && IMG_SavePNG(s, (dir / "Opaque@2x.png").string().c_str()) == 0;
+            SDL_FreeSurface(s);
+        }
+        TextureCache cache(r);
+        cache.setHd(true);
+        cache.setSearchPaths({dir.string()});
+        SDL_Texture* tex = wrote ? cache.get("Opaque") : nullptr;
+        // GPU renderers store an RGB-only PNG in an RGB format with blend NONE; the software renderer only has ARGB, so
+        // set the mode such a renderer gives it.
+        if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_NONE);
+        SDL_BlendMode bm = SDL_BLENDMODE_BLEND;
+        if (tex) SDL_GetTextureBlendMode(tex, &bm);
+        setWorldHdScale(2);
+        SDL_SetRenderDrawColor(r, 0, 255, 0, 255);
+        SDL_RenderClear(r);
+        const SDL_Rect src{0, 0, 16, 16}, dst{0, 0, 16, 16};
+        if (tex) drawTexture(r, tex, &src, &dst);
+        setWorldHdScale(1);
+        check(tex && bm == SDL_BLENDMODE_NONE && TextureCache::hasHdPartner(tex) && near(pixelAt(r, 8, 8), green),
+              "an RGB-only 1x picture's alpha partner stays transparent, got " + str(pixelAt(r, 8, 8)));
     }
     setMaxTextureSizeOverride(0);
     SDL_DestroyRenderer(r);

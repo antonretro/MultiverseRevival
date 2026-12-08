@@ -100,6 +100,17 @@ SDL_Texture* textureFromSurfaceFitted(SDL_Renderer* r, SDL_Surface* s, bool keep
     return tex;
 }
 
+void scaleRectEdges(int x, int y, int w, int h, double sx, double sy, int& ox, int& oy, int& ow, int& oh) {
+    // Both edges through the same rounding (review): neighbouring cells share their edge pixel exactly, so a cell never
+    // starts 1 px into its neighbour (seam / bleed) when x and w would round different ways.
+    const long x0 = std::lround(x * sx), x1 = std::lround((static_cast<double>(x) + w) * sx);
+    const long y0 = std::lround(y * sy), y1 = std::lround((static_cast<double>(y) + h) * sy);
+    ox = static_cast<int>(x0);
+    oy = static_cast<int>(y0);
+    ow = static_cast<int>(std::max(1L, x1 - x0));
+    oh = static_cast<int>(std::max(1L, y1 - y0));
+}
+
 namespace {
 // src (in `from`'s logical units) in the pixels of `to` as it is stored.
 const SDL_Rect* rectFor(SDL_Texture* from, SDL_Texture* to, const SDL_Rect* src, SDL_Rect& scaled) {
@@ -108,9 +119,8 @@ const SDL_Rect* rectFor(SDL_Texture* from, SDL_Texture* to, const SDL_Rect* src,
     textureSize(from, &w, &h);
     SDL_QueryTexture(to, nullptr, nullptr, &tw, &th);
     if (w <= 0 || h <= 0 || (tw == w && th == h)) return src;
-    const double sx = static_cast<double>(tw) / w, sy = static_cast<double>(th) / h;
-    scaled = {static_cast<int>(std::lround(src->x * sx)), static_cast<int>(std::lround(src->y * sy)),
-              static_cast<int>(std::lround(src->w * sx)), static_cast<int>(std::lround(src->h * sy))};
+    scaleRectEdges(src->x, src->y, src->w, src->h, static_cast<double>(tw) / w, static_cast<double>(th) / h,
+                   scaled.x, scaled.y, scaled.w, scaled.h);
     return &scaled;
 }
 }  // namespace
@@ -131,7 +141,8 @@ static SDL_Texture* pick(SDL_Texture* tex, const SDL_Rect* src, SDL_Rect& scaled
     useSrc = rectFor(tex, it->second, src, scaled);  // by the partner's real size (not always exactly 2x)
     // The partner is drawn in the picture's place: it takes the colour / alpha mod and blend mode callers set on the 1x
     // texture (tints, fades, the derived Marimba Block). Before, an HD style dropped them (row 3: the NSMBU Marimba
-    // Block drew as a plain Music Block).
+    // Block drew as a plain Music Block). The blend mode only when it is a real choice: an RGB-only 1x PNG loads as NONE,
+    // and an @2x partner with alpha must keep its own (BLEND) transparency (review).
     Uint8 cr = 255, cg = 255, cb = 255, ca = 255;
     SDL_BlendMode bm = SDL_BLENDMODE_BLEND;
     SDL_GetTextureColorMod(tex, &cr, &cg, &cb);
@@ -139,7 +150,7 @@ static SDL_Texture* pick(SDL_Texture* tex, const SDL_Rect* src, SDL_Rect& scaled
     SDL_GetTextureBlendMode(tex, &bm);
     SDL_SetTextureColorMod(it->second, cr, cg, cb);
     SDL_SetTextureAlphaMod(it->second, ca);
-    SDL_SetTextureBlendMode(it->second, bm);
+    if (bm != SDL_BLENDMODE_NONE) SDL_SetTextureBlendMode(it->second, bm);
     return it->second;
 }
 
@@ -256,14 +267,7 @@ int drawUiPicture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
                 SDL_SetTextureAlphaMod(p, ca);
                 SDL_SetTextureScaleMode(p, SDL_ScaleModeLinear);  // native-resolution art, drawn smoothly
                 SDL_Rect scaled;
-                const SDL_Rect* s = nullptr;
-                if (src) {
-                    const double sx = static_cast<double>(hw) / w, sy = static_cast<double>(hh) / h;
-                    scaled = {static_cast<int>(std::lround(src->x * sx)), static_cast<int>(std::lround(src->y * sy)),
-                              static_cast<int>(std::lround(src->w * sx)), static_cast<int>(std::lround(src->h * sy))};
-                    s = &scaled;
-                }
-                return SDL_RenderCopy(r, p, s, dst);
+                return SDL_RenderCopy(r, p, rectFor(tex, p, src, scaled), dst);  // both edges rounded (rectFor)
             }
         }
     }
