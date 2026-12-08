@@ -203,23 +203,61 @@ std::string displayNameFor(const std::string& fileStem, const std::string& title
 bool matches(const LevelInfo& lv, const LevelFilter& f) {
     if (!f.group.empty() && lv.group != f.group) return false;
     if (!f.style.empty() && lv.style != f.style) return false;
+    if (!f.theme.empty() && lv.theme != f.theme) return false;
+    if (!f.themeType.empty() && themeTypeOf(lv.theme) != f.themeType) return false;
     if (!containsNoCase(lv.creator, f.creator)) return false;
     return containsNoCase(lv.name, f.title) || containsNoCase(lv.title, f.title) || containsNoCase(displayName(lv), f.title);
 }
 
-std::string levelSortLabel(LevelSort s) {
-    return std::string(s.byTime ? "Saved time" : "Name") + (s.descending ? "-" : "+");
+std::string themeTypeOf(const std::string& theme) {
+    if (theme.empty()) return {};
+    auto has = [&](const char* w) { return containsNoCase(theme, w); };
+    // First match wins, in kThemeTypes order ("UndergroundDesert" is Underground, "SunkenShip" Underwater, "DesertCave" Underground).
+    if (has("underground") || has("cave") || has("mine") || has("sewer")) return "Underground";
+    if (has("underwater") || has("water") || has("sunken") || has("ocean") || has("sea") || has("beach") || has("bay")) return "Underwater";
+    if (has("castle") || has("fortress") || has("palace") || has("tower") || has("bowser")) return "Castle";
+    if (has("ghost") || has("ghose") || has("haunt") || has("spooky")) return "Ghost house";
+    if (has("airship") || has("air ship") || has("ship") || has("tank")) return "Airship";
+    if (has("snow") || has("ice") || has("frozen") || has("winter")) return "Snow";
+    if (has("volcano") || has("lava") || has("fire")) return "Volcano";
+    if (has("desert") || has("sand")) return "Desert";
+    if (has("forest") || has("jungle") || has("wood") || has("autumn")) return "Forest";
+    if (has("sky") || has("athletic") || has("cloud") || has("space") || has("star")) return "Sky";
+    return "Overworld";
 }
 
+std::string levelSortLabel(LevelSort s) {
+    const char* key = s.by == 1 ? "Game style" : s.by == 2 ? "Theme" : s.byTime ? "Saved time" : "Name";
+    return std::string(key) + (s.descending ? "-" : "+");
+}
+
+// Name+, Name-, Saved time+, Saved time-, Game style+, Game style-, Theme+, Theme- (wraps).
 LevelSort stepLevelSort(LevelSort s, int dir) {
-    int i = (s.byTime ? 2 : 0) + (s.descending ? 1 : 0);
-    i = ((i + dir) % 4 + 4) % 4;
-    return {i >= 2, (i % 2) == 1};
+    int i = (s.by == 1 ? 4 : s.by == 2 ? 6 : s.byTime ? 2 : 0) + (s.descending ? 1 : 0);
+    i = ((i + dir) % 8 + 8) % 8;
+    LevelSort out;
+    out.byTime = i == 2 || i == 3;
+    out.descending = (i % 2) == 1;
+    out.by = i >= 6 ? 2 : i >= 4 ? 1 : 0;
+    return out;
 }
 
 void sortLevels(const std::vector<LevelInfo>& levels, std::vector<size_t>& idx, LevelSort s) {
     std::stable_sort(idx.begin(), idx.end(), [&](size_t a, size_t b) {
         const LevelInfo &x = levels[a], &y = levels[b];
+        if (s.by == 1 || s.by == 2) {  // by game style / theme, then by name; an unknown (not read yet) one goes last
+            const std::string& kx = s.by == 1 ? x.style : x.theme;
+            const std::string& ky = s.by == 1 ? y.style : y.theme;
+            if (kx.empty() != ky.empty()) return ky.empty();
+            std::string lx = kx, ly = ky;
+            for (char& c : lx) c = lower(c);
+            for (char& c : ly) c = lower(c);
+            if (lx != ly) return s.descending ? lx > ly : lx < ly;
+            std::string nx = x.name, ny = y.name;
+            for (char& c : nx) c = lower(c);
+            for (char& c : ny) c = lower(c);
+            return nx < ny;
+        }
         if (s.byTime) {
             if (x.mtime == y.mtime) return false;
             return s.descending ? x.mtime > y.mtime : x.mtime < y.mtime;
@@ -244,6 +282,13 @@ std::vector<std::string> distinctStyles(const std::vector<LevelInfo>& levels) {
     std::set<std::string> s;
     for (const LevelInfo& lv : levels)
         if (!lv.style.empty()) s.insert(lv.style);
+    return {s.begin(), s.end()};
+}
+
+std::vector<std::string> distinctThemes(const std::vector<LevelInfo>& levels, const std::string& style) {
+    std::set<std::string> s;
+    for (const LevelInfo& lv : levels)
+        if (!lv.theme.empty() && (style.empty() || lv.style == style)) s.insert(lv.theme);
     return {s.begin(), s.end()};
 }
 

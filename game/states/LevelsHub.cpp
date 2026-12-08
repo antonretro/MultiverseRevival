@@ -520,6 +520,8 @@ std::vector<std::string> LevelsHub::onlineSortNames() const {
     std::vector<std::string> v = {"Newest", "Oldest", "A-Z", "Creator", "Most liked"};
     if (!onNeoarc()) v.push_back("Most played");  // neoarc's list has no play counts
     v.push_back("Random");
+    v.push_back("Game style");  // Beta 6 #28: grouped by game style, then title
+    v.push_back("Theme");       // Beta 6 #28: grouped by theme, then title
     return v;
 }
 
@@ -732,6 +734,17 @@ void LevelsHub::applyFilter() {
                 return x != y ? x < y : lower(online_[a].title) < lower(online_[b].title);
             });
         if (pick == "Random") std::shuffle(shown_.begin(), shown_.end(), std::mt19937(shuffleSeed_));
+        // Beta 6 #28: the Theme / Theme type rows, and the two grouped sorts (an unknown style / theme goes last).
+        if (!f.theme.empty()) std::erase_if(shown_, [&](size_t i) { return online_[i].theme != f.theme; });
+        if (!f.themeType.empty()) std::erase_if(shown_, [&](size_t i) { return themeTypeOf(online_[i].theme) != f.themeType; });
+        if (pick == "Game style" || pick == "Theme") {
+            const bool byStyle = pick == "Game style";
+            std::stable_sort(shown_.begin(), shown_.end(), [&](size_t a, size_t b) {
+                const std::string x = lower(byStyle ? online_[a].style : online_[a].theme), y = lower(byStyle ? online_[b].style : online_[b].theme);
+                if (x.empty() != y.empty()) return y.empty();
+                return x != y ? x < y : lower(online_[a].title) < lower(online_[b].title);
+            });
+        }
     } else {
         shown_ = filterLevels(list(), f);
         sortLevels(list(), shown_, localSort_[tab_ == Tab::Game ? 1 : 0]);
@@ -829,7 +842,9 @@ void LevelsHub::tickMeta() {
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
     if (metaDirty_ && (++metaFrames_ % 20 == 0 || std::all_of(l.begin(), l.end(), [](const LevelInfo& x) { return x.metaLoaded; }))) {
         metaDirty_ = false;
-        if (!f.style.empty() || !f.creator.empty() || !f.title.empty()) applyFilter();
+        if (!f.style.empty() || !f.creator.empty() || !f.title.empty() || !f.theme.empty() || !f.themeType.empty() ||
+            localSort_[tab_ == Tab::Game ? 1 : 0].by != 0)
+            applyFilter();
         meta_.save();
     }
 }
@@ -1157,7 +1172,10 @@ std::vector<std::string> LevelsHub::filterRows() const {
     std::vector<std::string> rows;
     if (tab_ != Tab::Online) rows.push_back("Pack: " + (f.group.empty() ? std::string("All") : f.group));
     else rows.push_back(std::string("Show: ") + showName(onlineShow_));
-    rows.push_back("Theme: " + (f.style.empty() ? std::string("All") : f.style));
+    // Beta 6 #28: game style, theme and theme type each have a row (the old "Theme" row was the game style).
+    rows.push_back("Game style: " + (f.style.empty() ? std::string("All") : f.style));
+    rows.push_back("Theme: " + (f.theme.empty() ? std::string("All") : f.theme));
+    rows.push_back("Theme type: " + (f.themeType.empty() ? std::string("All") : f.themeType));
     if (tab_ == Tab::Online) {
         const std::vector<std::string> sorts = onlineSortNames();
         rows.push_back("Sort by " + sorts[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(sorts.size()) - 1))]);
@@ -1252,8 +1270,8 @@ LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
         showToast(std::string("Letter ") + first(at));
         return Action::None;
     }
-    const int r = lab.rfind("Pack: ", 0) == 0 ? 0 : lab.rfind("Theme: ", 0) == 0 ? 1 : lab.rfind("Sort by ", 0) == 0 ? 2
-                : lab == "Reset search options" ? 3 : 4;
+    const int r = lab.rfind("Pack: ", 0) == 0 ? 0 : lab.rfind("Game style: ", 0) == 0 ? 1 : lab.rfind("Sort by ", 0) == 0 ? 2
+                : lab == "Reset search options" ? 3 : lab.rfind("Theme: ", 0) == 0 ? 5 : lab.rfind("Theme type: ", 0) == 0 ? 6 : 4;
     auto cycle = [&](std::string& value, const std::vector<std::string>& options) {
         // "" (All) then each option.
         int i = 0;
@@ -1275,6 +1293,36 @@ LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
                 styles = distinctStyles(list());
             }
             cycle(f.style, styles);
+            // A theme the new style has no level in would hide everything: drop it.
+            if (!f.theme.empty()) {
+                bool kept = false;
+                if (tab_ == Tab::Online) {
+                    for (const StageMeta& s : online_) kept = kept || ((f.style.empty() || s.style == f.style) && s.theme == f.theme);
+                } else {
+                    const std::vector<std::string> themes = distinctThemes(list(), f.style);
+                    kept = std::find(themes.begin(), themes.end(), f.theme) != themes.end();
+                }
+                if (!kept) f.theme.clear();
+            }
+            break;
+        }
+        case 5: {  // Theme: the themes of the chosen game style's levels (every style's when it is All)
+            std::vector<std::string> themes;
+            if (tab_ == Tab::Online) {
+                for (const StageMeta& s : online_)
+                    if (!s.theme.empty() && (f.style.empty() || s.style == f.style) && std::find(themes.begin(), themes.end(), s.theme) == themes.end())
+                        themes.push_back(s.theme);
+                std::sort(themes.begin(), themes.end());
+            } else {
+                themes = distinctThemes(list(), f.style);
+            }
+            cycle(f.theme, themes);
+            break;
+        }
+        case 6: {  // Theme type: the kinds of place (themeTypeOf) in kThemeTypes order
+            std::vector<std::string> types;
+            for (const char* t : kThemeTypes) types.emplace_back(t);
+            cycle(f.themeType, types);
             break;
         }
         case 2:
@@ -2040,6 +2088,8 @@ std::string LevelsHub::summary() const {
     if (!f.title.empty()) s += "  Title '" + f.title + "'";
     if (!f.creator.empty()) s += "  By '" + f.creator + "'";
     if (!f.style.empty()) s += "  " + f.style;
+    if (!f.theme.empty()) s += "  " + f.theme;
+    if (!f.themeType.empty()) s += "  " + f.themeType + " themes";
     if (!f.group.empty()) s += "  " + f.group;
     return s;
 }
@@ -2735,7 +2785,7 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
     }
     {
         const FRect b = barRects_[kBarFilter];
-        const bool active = !f.style.empty() || !f.group.empty();
+        const bool active = !f.style.empty() || !f.group.empty() || !f.theme.empty() || !f.themeType.empty();
         const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
         kit::iconButton(r, anim::id("lv.filter"), b, Icon::Gear, {h, pressDown_ && pressBar_ == kBarFilter && h, false, false}, active);
         if (active) kit::dot(r, b.r() - 1, b.y + 1, 2);
@@ -3005,7 +3055,9 @@ void LevelsHub::drawPopup(SDL_Renderer* r) {
             const int n = static_cast<int>(popMenu_.items.size());
             const int values = n - 2;
             const float w = std::min(W - 2 * margin, 230.0f);
-            const float rowH = pixel_ ? 15.0f : 17.0f;
+            // Rows shrink to fit a short screen (Beta 6 #28 added Theme / Theme type: ONLINE has up to 9 value rows).
+            const float fixedH = topH + 2 * pad + 2 + 2 * (btnH + 3) - 3;
+            const float rowH = std::clamp((H - 2 * margin - fixedH) / static_cast<float>(std::max(1, values)) - 2, 11.0f, pixel_ ? 15.0f : 17.0f);
             const float bodyH = static_cast<float>(values) * (rowH + 2) + 2 + 2 * (btnH + 3) - 3;
             const FRect win = center(w, topH + 2 * pad + bodyH);
             frame(win, popTitle_, Icon::Gear);
