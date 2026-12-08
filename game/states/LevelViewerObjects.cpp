@@ -648,7 +648,10 @@ void LevelViewer::drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, 
             dst.x = static_cast<int>(std::lround(w.fx + lx));
             dst.y = static_cast<int>(std::lround(w.fy + ly));
         }
-        SDL_RenderCopyEx(renderer_, tex, &src, &dst, angle, nullptr, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+        // Through drawTextureEx so HD styles get the @2x partner (row 5: on the pixel grid every drawFrame picture was the 1x
+        // one, e.g. NSMBWii's Poison Mushroom from NSMBU's sheet). dst already holds the offset: drawTextureEx must not add it.
+        const WorldLerpScope placed(-lx, -ly);
+        drawTextureEx(renderer_, tex, &src, &dst, angle, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
     }
 }
 
