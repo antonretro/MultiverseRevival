@@ -437,32 +437,56 @@ bool TextureCache::pipeFileFollowsOrder(const std::string& file) {
     return ok;
 }
 
-SDL_Texture* TextureCache::pipeGenerated(const std::string& sheet, const std::string& refFile, int color) {
+bool TextureCache::hasHdPartner(SDL_Texture* tex) {
+    const auto it = hdPartners().find(tex);
+    return it != hdPartners().end() && it->second;
+}
+
+SDL_Texture* TextureCache::pipeGenerated(const std::string& sheet, const std::string& refFile, int color, bool* hasCrossing) {
     const std::string& refSheet = refFile;
     const std::string key = "#pipegen:" + std::to_string(color) + ":" + refSheet + ":" + sheet;
-    if (auto it = cache_.find(key); it != cache_.end()) return it->second;
-    SDL_Texture* result = nullptr;
-    pipegen::Image im;
-    const std::string path = pathOf(sheet);
-    if (!path.empty() && loadPipeImage(path, im)) {
+    const std::string crossKey = "#pipegen-cross:" + key;
+    if (auto it = cache_.find(key); it != cache_.end()) {
+        if (hasCrossing) { const auto c = exists_.find(crossKey); *hasCrossing = c != exists_.end() && c->second; }
+        return it->second;
+    }
+    // One image (the 1x sheet or its @2x partner): crossing built when missing, recoloured when asked, as a texture.
+    pipegen::Image ref;
+    bool refLoaded = false;
+    auto build = [&](const std::string& path, bool& crossing) -> SDL_Texture* {
+        pipegen::Image im;
+        if (path.empty() || !loadPipeImage(path, im)) return nullptr;
         pipegen::addCrossing(im);
+        crossing = true;
+        for (int t : pipegen::kCrossTiles) crossing = crossing && !pipegen::tileEmpty(im, t);
         bool ok = color == 0;
         if (color >= 1 && color <= 3 && !refSheet.empty()) {
-            pipegen::Image ref;
-            ok = loadPipeImage(refSheet, ref) && pipegen::recolour(im, ref, color);
+            if (!refLoaded) refLoaded = loadPipeImage(refSheet, ref);
+            ok = refLoaded && pipegen::recolour(im, ref, color);
         }
-        if (ok) {
-            SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, im.w, im.h, 32, SDL_PIXELFORMAT_RGBA32);
-            if (s) {
-                for (int y = 0; y < im.h; ++y)
-                    std::copy_n(im.px.begin() + static_cast<size_t>(y) * im.w * 4, static_cast<size_t>(im.w) * 4,
-                                static_cast<Uint8*>(s->pixels) + static_cast<size_t>(y) * s->pitch);
-                result = SDL_CreateTextureFromSurface(renderer_, s);
-                SDL_FreeSurface(s);
-            }
+        if (!ok) return nullptr;
+        SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, im.w, im.h, 32, SDL_PIXELFORMAT_RGBA32);
+        if (!s) return nullptr;
+        for (int y = 0; y < im.h; ++y)
+            std::copy_n(im.px.begin() + static_cast<size_t>(y) * im.w * 4, static_cast<size_t>(im.w) * 4,
+                        static_cast<Uint8*>(s->pixels) + static_cast<size_t>(y) * s->pitch);
+        SDL_Texture* t = SDL_CreateTextureFromSurface(renderer_, s);
+        SDL_FreeSurface(s);
+        return t;
+    };
+    bool crossing = false;
+    const std::string path = pathOf(sheet);
+    SDL_Texture* result = build(path, crossing);
+    if (result && hd_ && path.size() > 4) {  // the @2x partner, like pipeTint: recoloured / crossing-built the same way, registered
+        const std::string hdPath = path.substr(0, path.size() - 4) + "@2x.png";
+        if (vfs::exists(hdPath)) {
+            bool hdCrossing = false;
+            if (SDL_Texture* partner = build(hdPath, hdCrossing)) hdPartners()[result] = partner;
         }
     }
     cache_[key] = result;  // (a failed one is remembered too: the caller falls back)
+    exists_[crossKey] = result && crossing;
+    if (hasCrossing) *hasCrossing = result && crossing;
     return result;
 }
 

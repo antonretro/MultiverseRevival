@@ -716,8 +716,24 @@ private:
     struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0;
                       bool overGround = false; int obj = -1; int layer = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
-    std::string sharedPipeFile_;     // the Pipe.png (Demo 2.1 order) the generated pipe colours take their ramps from
-    bool sharedPipeTried_ = false;
+    std::string sharedPipeFile_;     // the first Demo 2.1-order Pipe.png in the data folders (the ramps for generated colours); only
+    bool sharedPipeTried_ = false;   // this folder search is sticky, the per-style fallback is decided in pipeArt_
+    // What drawStructures needs per style / theme, worked out once (not per pipe tile per frame): the style's own Pipe.png, the
+    // crossing art flags of the tile sheet, the generated sheets per colour (0 = crossing only, 1-3 = recoloured) and tints.
+    struct PipeArtCache {
+        const void* owner = nullptr;      // the TextureCache it was made for
+        std::string tileImage, pipeImage; // ... and for which sheets
+        bool valid = false;
+        std::string pipeFile, ramp;       // the style's own Pipe.png path; the ramp file generated colours use ("" = none)
+        SDL_Texture* tiles = nullptr;
+        SDL_Texture* atlas = nullptr;     // the style's own Pipe.png (nullptr when it is not drawn from)
+        bool atlasArt[3][4][5] = {};      // own Pipe.png: piece (colour 1-3, row, column) has art
+        bool realArt = false;             // the tile sheet has all four crossing tiles
+        bool genTried[4] = {}, genCross[4] = {}, tintTried[4] = {};
+        SDL_Texture* gen[4] = {};
+        SDL_Texture* tint[4] = {};
+    } pipeArt_;
+    void ensurePipeArt();
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
     std::vector<PipeTile> backTiles_;
