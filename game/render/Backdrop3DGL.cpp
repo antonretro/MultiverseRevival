@@ -324,12 +324,37 @@ bool covered(vec2 uv) {                               // a piece is drawn here (
     return max(d.r, max(d.g, d.b)) > 0.02;
 }
 )";
+// Ours (Anthony, b6: GhostHouse "a light blue-grey sky strip across the top", rule: no gaps, backgrounds reach the edges). The same
+// test from the screen TOP down (kQFrag's second row): a back wall that ends below the screen top (GhostHouse at the lowest camera:
+// the top ~17 %) leaves bare sky above it. kCompFrag fills those columns with the wall's own picture just below its soft top edge,
+// mirrored up to the screen top (kBandTop, wider than the floor's band: a wall reads better than a thin repeated strip). Columns
+// drawn up to the top (GhostHouse's pillar) keep their pixels and do not break the strip test; a sky with no edge within kGap of
+// the top (every outdoor world) or a ragged skyline leaves the sky as it is.
 const char* kQFrag = R"(
 B3_LOC(0) in vec2 vP;
 layout(location=0) out vec4 oCol;
+const float kBandTop = 0.10;
 void main() {                                         // r: edge height / kGap, g: 1 = a gap with an edge, b: band / kBand
     float x = vP.x;
     oCol = vec4(0.0);
+    if (gl_FragCoord.y >= 1.0) {                      // row 1: the screen top (a: 1 = drawn up to the top, no gap)
+        float top = 1.0 - 0.5 / float(textureSize(uScene, 0).y);
+        if (covered(vec2(x, top))) { oCol = vec4(0.0, 0.0, 0.0, 1.0); return; }
+        float qt = -1.0;
+        for (int i = 1; i <= 64; ++i) {
+            float d = kGap * float(i) / 64.0;
+            if (covered(vec2(x, 1.0 - d))) { qt = d; break; }
+        }
+        if (qt < 0.0) return;
+        float et = qt + kEdge, bandT = 0.0;
+        for (int i = 1; i <= 16; ++i) {
+            float d = et + kBandTop * float(i) / 16.0;
+            if (!covered(vec2(x, 1.0 - d))) break;
+            bandT = d - et;
+        }
+        oCol = vec4(qt / kGap, 1.0, bandT / kBandTop, 0.0);
+        return;
+    }
     if (covered(vec2(x, 0.5 / float(textureSize(uScene, 0).y)))) return;
     float q = -1.0;
     for (int i = 1; i <= 64; ++i) {
@@ -360,12 +385,31 @@ vec3 shade(vec2 uv) {
     c += max(bl - vec3(uGD.y), vec3(0.0)) * uGD.x;                           // bloom: the bright part of the blur, added back
     return c;
 }
-vec4 colQ(float x) {                                  // kQFrag's result for the column at uv.x x
+vec4 colQ(float x, int row) {                         // kQFrag's result for the column at uv.x x (row 0 bottom, 1 top)
     int n = textureSize(uQ, 0).x;
-    return texelFetch(uQ, ivec2(clamp(int(x * float(n)), 0, n - 1), 0), 0);
+    return texelFetch(uQ, ivec2(clamp(int(x * float(n)), 0, n - 1), row), 0);
 }
+vec4 colQ(float x) { return colQ(x, 0); }
 void main() {
     vec2 uv = vP;                                     // vP.y 0 = screen bottom
+    if (uv.y > 1.0 - (kGap + kEdge)) {                // the top: a wall ending below the screen top, mirrored up (kQFrag row 1)
+        vec4 T = colQ(uv.x, 1);
+        float q = T.r * kGap, e = q + kEdge, d0 = 1.0 - uv.y;
+        if (T.g > 0.5 && d0 < e) {
+            bool strip = true;                        // every tap either reaches the top or has its edge at nearly this height
+            for (int i = 0; i <= 8; ++i) {
+                vec4 o = colQ((float(i) + 0.5) / 9.0, 1);
+                if (o.a > 0.5) continue;
+                if (o.g < 0.5 || abs(o.r * kGap - q) > kFlat) { strip = false; break; }
+            }
+            if (strip) {
+                float band = T.b * 0.10;              // kBandTop (kQFrag)
+                float d = e - d0;
+                float t = band > 0.0 ? mod(d, 2.0 * band) : 0.0;
+                uv.y = 1.0 - (e + (t < band ? t : 2.0 * band - t));
+            }
+        }
+    }
     if (uv.y < kGap + kEdge) {
         vec4 Q = colQ(uv.x);
         float q = Q.r * kGap, e = q + kEdge;
@@ -565,7 +609,7 @@ struct B3Gl {
     GLuint prog = 0, skyProg = 0, skyVao = 0;
     GLuint blurProg = 0, compProg = 0, texScene = 0, texDepth = 0, fboScene = 0, texA = 0, texB = 0, fboA = 0, fboB = 0;
     GLint uSrc = -1, uDir = -1, uScene = -1, uDepth = -1, uBlur = -1;
-    GLuint qProg = 0, texQ = 0, fboQ = 0;        // floor-gap pass (kQFrag): one texel per screen column
+    GLuint qProg = 0, texQ = 0, fboQ = 0;        // gap pass (kQFrag): one texel per screen column, row 0 floor, row 1 top
     GLint uQScene = -1, uQDepth = -1, uQ = -1;
     bool post = true;
     GLuint query[2] = {0, 0};      // GPU time of the whole 3D pass (GL_TIME_ELAPSED), read one frame late so it never stalls
@@ -786,7 +830,7 @@ static bool ensureTarget(B3Gl* g, SDL_Renderer* r, int w, int h) {
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g->fboB);
         gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g->texB, 0);
         const bool e = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-        mk(g->texQ, w, 1, false);
+        mk(g->texQ, w, 2, false);  // row 0: the floor gap, row 1: the top gap (kQFrag)
         g1.BindTexture(GL_TEXTURE_2D, g->texQ);
         g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -978,9 +1022,9 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     blurPass(g->texA, g->fboB, hw, hh, 0.f, 1.5f / static_cast<float>(hh));            // vertical
     blurPass(g->texB, g->fboA, hw, hh, 2.5f / static_cast<float>(hw), 0.f);            // wider second round
     blurPass(g->texA, g->fboB, hw, hh, 0.f, 2.5f / static_cast<float>(hh));
-    // floor-gap row (kQFrag): one texel per column
+    // floor-gap and top-gap rows (kQFrag): one texel per column each
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g->fboQ);
-    g1.Viewport(0, 0, w, 1);
+    g1.Viewport(0, 0, w, 2);
     gl.glUseProgram(g->qProg);
     gl.glUniform1i(g->uQScene, 0); gl.glUniform1i(g->uQDepth, 1);
     bindTo(0, g->texScene); bindTo(1, g->texDepth);
