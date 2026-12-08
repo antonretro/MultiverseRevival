@@ -416,7 +416,7 @@ std::string OptionsScreen::description(int item) const {
     case kShowFps: return "Shows the frames a second and the time one frame takes, top-left, in every screen.";
     case kVSync: return config.vsync ? "On: no tearing; frames wait for the screen." : "Off: Frame rate is the limit; the picture may tear.";
     case kHudStyle: return config.perGameHud ? "Per game: each style's HUD is laid out like its real game, in its own art." : "Multiverse: the original Multiverse layout, in the style's own art.";
-    case kCamera: return config.cameraMode == 0 ? "Original: Demo 2.1's camera." : "Revival: looks ahead and stays calm when you jump.";
+    case kCamera: return config.cameraMode == 0 ? "Original: Demo 2.1's vertical follow, looks ahead." : "Revival: looks ahead and stays calm when you jump.";
     case kCharacter: return "Who you play as: sprites and the HUD head. A style can limit who plays.";
     case kUpdates: return "Looks for a new version when the game starts (needs the online server).";
     case kNeoarcPictures: return "LEVELS > ONLINE > Discord server: show each level's picture from neoarc's level-sharing forum.";

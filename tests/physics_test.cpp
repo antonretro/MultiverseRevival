@@ -7,6 +7,7 @@
 #include <utility>
 #include "game/player/Player.h"
 #include "game/player/PlayerAnim.h"
+#include "game/states/StageCamera.h"
 
 using namespace mvr;
 
@@ -66,7 +67,83 @@ static float rampLine(bool steep, int n, float x) {
     return std::max(top, std::min(320.0f, 320.0f - (x - 160.0f) * (steep ? 1.0f : 0.5f)));
 }
 
+// Horizontal camera look-ahead (ours; a deliberate exception to 1:1 parity approved by Anthony on 2026-12-07,
+// game/states/StageCamera.h). Real Mario physics on a flat floor feed the camera the game uses by default
+// (followLookAhead = the original's vertical + our horizontal lead). Running right puts Mario LEFT of the middle with
+// kLead of the width ahead of him; running left mirrors it. The vertical follow must stay the original's, tick for tick.
+// If a parity pass puts the original's trailing dead zone back (Beta 6, 03a53366), these fail.
+static void cameraLookAhead() {
+    for (const int viewW : {416, 426, 832, 208}) {  // Original / Fill 16:9 / Zoom 50 % / Zoom 200 %
+        const int viewH = viewW == 832 ? 480 : viewW == 208 ? 120 : 240;
+        auto make = [&] {
+            StageCamera c;
+            c.viewW = viewW;
+            c.viewH = viewH;
+            c.levelW = 400 * 16;
+            c.levelH = 40 * 16;
+            return c;
+        };
+        Player p;
+        p.spawn(3000, 320);
+        PlayerInput idle;
+        for (int i = 0; i < 2; ++i) p.tick(idle, floorAt, 0.33f);
+        StageCamera c = make(), orig = make();
+        c.startLookAhead(p.x(), p.y(), 1);
+        orig.start(p.x(), p.y());
+        const double ahead = viewW * StageCamera::kLead;  // our old offset: 12 % of the width (~50 px at 416)
+        char what[200];
+        std::snprintf(what, sizeof what, "Camera %dx%d: starts with Mario %.0f px left of the middle (room ahead)", viewW, viewH, ahead);
+        CHECK(std::fabs((p.x() - c.x) - (viewW / 2.0 - ahead)) < 0.01, what);
+        bool sameY = true;
+        auto run = [&](bool right, int ticks) {
+            PlayerInput in;
+            in.right = right;
+            in.left = !right;
+            in.run = true;
+            for (int t = 0; t < ticks; ++t) {
+                in.jump = t % 90 >= 30 && t % 90 < 50;  // a few jumps, so the vertical follow has work to do
+                p.tick(in, floorAt, 0.33f);
+                c.followLookAhead(p.x(), p.y(), p.vx());
+                orig.follow(p.x(), p.y());
+                sameY = sameY && c.y == orig.y;
+            }
+        };
+        run(true, 240);
+        double screenX = p.x() - c.x;
+        std::snprintf(what, sizeof what, "Camera %dx%d: running right, Mario is LEFT of the middle by the full lead (%.1f, want %.1f)",
+                      viewW, viewH, viewW / 2.0 - screenX, ahead);
+        // Steady run: the view eases kFollowX a tick toward the lead point, so it trails that point by vx * (1 - k) / k.
+        double lag = std::fabs(p.vx()) * (1 - StageCamera::kFollowX) / StageCamera::kFollowX;
+        CHECK(std::fabs(c.lead - ahead) < 0.01 && std::fabs(screenX - (viewW / 2.0 - ahead + lag)) < 1.5 && screenX < viewW / 2.0 - 4, what);
+        std::snprintf(what, sizeof what, "Camera %dx%d: (the original's dead zone alone would trail: Mario right of the middle)", viewW, viewH);
+        CHECK(p.x() - orig.x > viewW / 2.0, what);
+        run(false, 240);
+        screenX = p.x() - c.x;
+        std::snprintf(what, sizeof what, "Camera %dx%d: running left, Mario is RIGHT of the middle by the full lead (%.1f, want %.1f)",
+                      viewW, viewH, screenX - viewW / 2.0, ahead);
+        lag = std::fabs(p.vx()) * (1 - StageCamera::kFollowX) / StageCamera::kFollowX;
+        CHECK(std::fabs(c.lead + ahead) < 0.01 && std::fabs(screenX - (viewW / 2.0 + ahead - lag)) < 1.5 && screenX > viewW / 2.0 + 4, what);
+        std::snprintf(what, sizeof what, "Camera %dx%d: vertical follow unchanged (the original's, same Y every tick through runs and jumps)", viewW, viewH);
+        CHECK(sameY, what);
+        // Stopping holds the lead (no swing back to the middle on a mere stop).
+        for (int t = 0; t < 120; ++t) { p.tick(idle, floorAt, 0.33f); c.followLookAhead(p.x(), p.y(), p.vx()); }
+        std::snprintf(what, sizeof what, "Camera %dx%d: stopping keeps the room ahead (lead holds)", viewW, viewH);
+        CHECK(std::fabs((p.x() - c.x) - (viewW / 2.0 + ahead)) < 1.0, what);
+    }
+    {  // The Revival mode keeps the same horizontal look-ahead.
+        StageCamera r;
+        r.levelW = 400 * 16;
+        r.levelH = 40 * 16;
+        r.startRevival(3000, 320, 1);
+        double px = 3000;
+        for (int t = 0; t < 240; ++t) { px += 2.5; r.followRevival(px, 320, 2.5, true); }
+        const double lag = 2.5 * (1 - StageCamera::kFollowX) / StageCamera::kFollowX;
+        CHECK(std::fabs((px - r.x) - (208 - 416 * StageCamera::kLead + lag)) < 1.0, "Camera Revival: running right, Mario the same lead left of the middle");
+    }
+}
+
 int main() {
+    cameraLookAhead();
     const Result tap = jump(false, false, 0, 3);
     const Result stand = jump(false, false, 0, 60);
     const Result walk = jump(true, false, 60, 60);

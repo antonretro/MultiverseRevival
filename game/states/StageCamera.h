@@ -27,7 +27,17 @@ namespace mvr {
 //   target     the player's feet (+0x80 / +0x84) [I: feet, like our Player]; no look-ahead [C].
 //
 // Options > Camera (ours, saved as "CameraMode"): Original = everything above (the default of Demo 2.1, kept as is);
-// Revival = our own follow, used by default. Ours, after Super Mario Maker (described from play, not traced from
+// Revival = our own follow, used by default.
+//
+// DELIBERATE EXCEPTION TO 1:1 PARITY (approved by Anthony, 2026-12-07): HORIZONTALLY, both camera modes use OUR
+// look-ahead (followLeadX), not the original's dead zone; the vertical follow of each mode is unchanged (the default
+// "Original" mode keeps the original's followY). The original's view trails Mario, so he runs close to the edge he is
+// running at with almost no view ahead; ours leads him (he sits behind the middle, kLead of the width ahead). Beta 6
+// (03a53366, merged 455ede78) made Original the default for parity, which brought the trailing X back. Anthony: "that
+// was something that we did better. The old horizontal camera system was better because it worked better." Do not
+// put the dead-zone X back in a parity pass; tests/physics_test.cpp (cameraLookAhead) pins it.
+//
+// Revival details: Ours, after Super Mario Maker (described from play, not traced from
 // any build): the view leads Mario's walk direction by 12% of its width, so he sits behind the middle with room
 // ahead; the lead builds as he runs (not on a mere turn), holds when he stops. Each tick the camera moves 15% of the way there. Every
 // style can scroll back (only CanGoBack off stops it, as in the original)
@@ -114,19 +124,8 @@ struct StageCamera {
     void followRevival(double px, double py, double vx, bool onGround, double vy = 0) {
         double sx, sy;
         autoSpeed(sx, sy);
-        if (sx != 0) {
-            x += sx;
-        } else {
-            if (vx > 0.3) lookDir = 1;
-            else if (vx < -0.3) lookDir = -1;
-            // Look-ahead (ours, Anthony's call): the view leads Mario's walk direction, so he sits behind the middle
-            // with more room ahead; the lead slides over on a turn instead of snapping.
-            // The lead builds only as he runs (half of each pixel moved), holds when he stops, unwinds as he runs back.
-            lead = std::clamp(lead + vx * kLeadGain, -viewW * kLead, viewW * kLead);
-            double dx = (px + lead - viewW / 2.0 - x) * kFollowX;  // eases to the lead point (smooth input -> smooth view)
-            if (!canGoBack && dx < 0) dx = 0;
-            x += dx;
-        }
+        if (sx != 0) x += sx;
+        else followLeadX(px, vx);
         if (sy != 0) {
             y += sy;
         } else {
@@ -167,6 +166,37 @@ struct StageCamera {
         }
         clamp();
     }
+    // Horizontal look-ahead (ours; the parity exception above), one tick, no auto-scroll. Shared by the Revival camera and
+    // the default (Original-vertical) camera, so both keep the same room ahead.
+    void followLeadX(double px, double vx) {
+        if (vx > 0.3) lookDir = 1;
+        else if (vx < -0.3) lookDir = -1;
+        // Look-ahead (ours, Anthony's call): the view leads Mario's walk direction, so he sits behind the middle
+        // with more room ahead; the lead slides over on a turn instead of snapping.
+        // The lead builds only as he runs (half of each pixel moved), holds when he stops, unwinds as he runs back.
+        lead = std::clamp(lead + vx * kLeadGain, -viewW * kLead, viewW * kLead);
+        double dx = (px + lead - viewW / 2.0 - x) * kFollowX;  // eases to the lead point (smooth input -> smooth view)
+        if (!canGoBack && dx < 0) dx = 0;
+        x += dx;
+    }
+    // The default camera (Options > Camera "Original"): the original's vertical follow (followY, [C]) with our horizontal
+    // look-ahead instead of the original's trailing dead zone (parity exception, Anthony 2026-12-07).
+    void startLookAhead(double px, double py, int facing) {
+        start(px, py);  // the original's Y
+        lookDir = facing < 0 ? -1 : 1;
+        lead = lookDir * viewW * kLead;
+        x = px + lead - viewW / 2.0;
+        clamp();
+    }
+    void followLookAhead(double px, double py, double vx) {
+        double sx, sy;
+        autoSpeed(sx, sy);
+        if (sx != 0) x += sx;
+        else followLeadX(px, vx);
+        followY(py, sy);
+        clamp();
+    }
+    // The original's follow in both axes (FUN_0059eaa0) - kept for reference / tests; the game uses followLookAhead.
     void follow(double px, double py) {
         double sx, sy;
         autoSpeed(sx, sy);
@@ -180,6 +210,11 @@ struct StageCamera {
         } else {
             x += sx;
         }
+        followY(py, sy);
+        clamp();
+    }
+    // The original's vertical follow (FUN_0059eaa0, [C]); sy = auto-scroll Y speed.
+    void followY(double py, double sy) {
         if (sy == 0) {
             const double c = y + viewH * 0.5, lo = c - viewH * kDeadZone, hi = c + viewH * kDeadZone;
             const bool upOk = py < static_cast<int>(levelH - 16 - viewH) + 48;
@@ -193,7 +228,6 @@ struct StageCamera {
         } else {
             y += sy;
         }
-        clamp();
     }
 };
 

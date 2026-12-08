@@ -15,6 +15,16 @@ Status words: **built**, **partial** (spawns / draws / half the rules), **missin
 - What was false: the extended enemies (Boo ... Pokey, variants), Bowser Jr. / Boom Boom / Dry Bowser, Banzai Bill, every vehicle and helmet,
   7 stage gizmos, donut / flip / ice / spike / death / safe / P / on-off blocks, the Weird form, Profiles, Avatar painter, macOS, Wii U, touch.
 
+## Deliberate exceptions to 1:1 parity (approved; parity passes must not revert them)
+
+- **Horizontal camera = our look-ahead** (approved by Anthony, 2026-12-07). Both Options > Camera modes scroll
+  horizontally with our lead (`StageCamera::followLeadX`, 12 % of the view width ahead of Mario in his running
+  direction: he sits behind the middle with room ahead), not the original's trailing dead zone (Demo 2.1 / 7.8 keep him
+  close to the edge he runs at). Vertical follow is unchanged (Original mode keeps the decomp's `followY`). Beta 6
+  (`03a53366`, merged `455ede78`) had brought the dead-zone X back for parity; Anthony: "that was something that we did
+  better. The old horizontal camera system was better because it worked better." Pinned by `cameraLookAhead()` in
+  `tests/physics_test.cpp` (`build/mvr_physics_tests`); details in `docs/CAMERA_VIEW.md`.
+
 ## ROADMAP items (open ones; [x] items were spot-checked and stand)
 
 - Touch controls (Android): **partial** - `engine/platform/TouchControls.cpp` (finger zones -> the same keys, overlay, menu corners; `app/main.cpp` finger hook and SDL touch hints; `tests/touch_test.cpp`, `build/mvr_touch_tests`). Never run on a real Android device.
