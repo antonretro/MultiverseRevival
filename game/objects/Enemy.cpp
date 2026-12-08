@@ -165,7 +165,7 @@ const char* Enemy::sheetKey(int type) {
         case 3022: return "E_Bobomb";
         case 3023: case 3077: case 3078: case 3079: return "E_SledgeBros";
         case 3024: return "E_Thwomp";
-        case 3025: return "E_DryBones";
+        case 3025: return "E_DryBone";  // Demo 2.1 table: 0xbd1 -> L"E_DryBone" [C]; the style files are E_DryBone.sprite
         case 3029: return "E_BoomerangBros";
         case 3030: return "E_FireBros";
         case 3031: case 3076: return "E_CharginChuck";
