@@ -346,7 +346,7 @@ if(ANDROID)
     # Android: SDLActivity loads libmain.so (platform/android, tools/build_android.ps1). SDL is linked in statically.
     add_library(MultiverseRevival SHARED ${MVR_APP_SOURCES})
     set_target_properties(MultiverseRevival PROPERTIES OUTPUT_NAME main)
-    target_link_libraries(MultiverseRevival PRIVATE mvr_game android log GLESv2 OpenSLES)
+    target_link_libraries(MultiverseRevival PRIVATE mvr_game android log GLESv2 GLESv3 OpenSLES)
 else()
 add_executable(MultiverseRevival ${MVR_APP_SOURCES})
 endif()
