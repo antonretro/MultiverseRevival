@@ -1033,7 +1033,7 @@ int Editor::levelEdgeAt(int x, int y) const {
          : (std::abs(x - tx) <= 12 && y <= ty + 2 && y >= ty - 10) ? 2 : 0;
 }
 
-void Editor::updateResizeCursor() {
+void Editor::updateResizeCursor(bool active) {
     // The system cursor that says what a drag here does: the hand to pan (Space / Pan tool), <-> over a left/right
     // divider or edge, up-down over a top/bottom one, diagonal over an object's corner handle (Anthony: "why doesnt the
     // mouse do the like <-> when hovering over a thing").
@@ -1050,8 +1050,9 @@ void Editor::updateResizeCursor() {
         return h ? WE : v ? NS : Arrow;
     };
     auto splitCursor = [](const dock::Splitter& s) { return s.split && s.split->column ? NS : WE; };  // column: a bar across
-    int want = Arrow;
-    if (spaceHeld_ || panning_ || tool_ == Tool::Pan) want = Hand;
+    int want = Arrow;  // !active (play-test, Theme, classic, leaving): back to the arrow
+    if (!active) {
+    } else if (spaceHeld_ || panning_ || tool_ == Tool::Pan) want = Hand;
     else if (splitDragId_) {
         for (const dock::Splitter& s : dock_->splitters())
             if (s.split && s.split->id == splitDragId_) want = splitCursor(s);
@@ -1060,11 +1061,11 @@ void Editor::updateResizeCursor() {
     else if (mouseX_ >= 0) {
         for (const dock::Splitter& s : dock_->splitters())
             if (U(s.rc).contains(mouseX_, mouseY_)) want = splitCursor(s);
-        if (want == Arrow) {
+        if (want == Arrow && !shellCovers(mouseX_, mouseY_)) {  // not through a floating panel / the hotbar
             if (const int le = levelEdgeAt(mouseX_, mouseY_)) want = le == 1 ? WE : NS;
         }
-        int wx, wy;
-        if (want == Arrow && modern() && tool_ != Tool::Select && selected_.valid() && worldAt(mouseX_, mouseY_, wx, wy))
+        int wx, wy;  // every tool grabs a selected object's handles (Select included: Editor.cpp onMouseDown)
+        if (want == Arrow && modern() && selected_.valid() && worldAt(mouseX_, mouseY_, wx, wy))
             want = edgesCursor(handleEdges(selected_, wx, wy));
     }
     if (want == was) return;
@@ -1077,7 +1078,7 @@ void Editor::drawShell() {
     syncKitLook();  // View > Theme and the level's style (the accent follows it, section 1.3)
     shellRelayout();
     hoverName_.clear();
-    updateResizeCursor();
+    updateResizeCursor(true);
     kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
     {
         const int fit = (canvasRect().w - 6 - 6 - kSlot - 4 - 6 - 12) / (kSlot + kSlotGap);

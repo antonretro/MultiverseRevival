@@ -184,6 +184,7 @@ Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::st
 }
 
 Editor::~Editor() {
+    updateResizeCursor(false);  // never leave a resize / hand cursor on the menus
     viewer_.setPaletteSheetSource({});
     drainPreviewLoads();  // theme pictures still being decoded (their surfaces)
     syncPreviewWait(false);  // never leave the "Loading previews" spinner open after the editor goes
@@ -3823,6 +3824,7 @@ void Editor::drawUi() {
         explicit TextFloor(float s) { kit::setMinTextScale(s); }
         ~TextFloor() { kit::setMinTextScale(0); }
     } textFloor(modern() ? screenLayout().editorTextScale : 0.0f);
+    if (!modern() || mode_ == Mode::Playtest || mode_ == Mode::Theme) updateResizeCursor(false);  // only the shell sets one
     if (mode_ == Mode::Playtest) {
         viewer_.renderHud();
         if (viewer_.dialogue().on)  // the dialogue box (D14, kit), as in the game

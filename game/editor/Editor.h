@@ -751,7 +751,7 @@ private:
     int resizeEdge_ = 0;                       // the handle being dragged (kL / kR / kT / kB bits)
     int levelDrag_ = 0, levelDragPages_ = 0;   // 1 the level's right edge, 2 its top edge (drag to resize the stage)
     int levelEdgeAt(int x, int y) const;       // the stage size handle under a UI point: 1 right edge, 2 top, 0 none
-    void updateResizeCursor();                 // <-> / up-down over splitters, stage edges and resize handles
+    void updateResizeCursor(bool active);      // <-> / up-down over splitters, stage edges and resize handles; !active: arrow
     bool showUnavailable_ = false;             // View > Show objects with no art in this style
     mutable std::vector<uint8_t> paletteSlotEmpty_;  // per DesignPalette slot: nothing drawn there (Mario Maker rule)
     std::string undoWhat_;                     // what the next pushUndo() is for (History panel)
