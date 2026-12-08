@@ -458,7 +458,8 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.levelData()["AbilityFlag"] = flags;
         if (tile) v.editTile(10, 9, tile);
         if (content) put(v, "Item", {{"Index", 9 * v.level().widthTiles + 10}, {"Type", content}});
-        if (enemyType) put(v, "Enemy", {{"Type", enemyType}, {"X", 168.0}, {"Y", 208.0}});
+        // The walker heads left at 0.5 px a tick during the ~30-tick pound fall: start it 12 px right so it is under him on impact.
+        if (enemyType) put(v, "Enemy", {{"Type", enemyType}, {"X", 180.0}, {"Y", 208.0}});
         v.startPlaytest(168, 90);
         v.applyAbilities();
         if (big) v.giveBig();
@@ -520,8 +521,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(r.blockHits == 0 && v.level().tileAt(10, 9) == 3, "ground pound: a hidden block is never hit from above (kind 0)");
     }
     {
-        const PoundRun r = pound("pound goomba", 0x200, false, 0, 0, 3001, "b6_groundpound/goomba");
-        CHECK(r.enemyHits == 1 && countState(v, Enemy::State::KnockedAway) == 1,
+        const PoundRun r = pound("pound goomba", 0x200, false, 0, 0, 3001, "b6_groundpound/goomba");        CHECK(r.enemyHits == 1 && countState(v, Enemy::State::KnockedAway) == 1,
               "ground pound: a Goomba under him is knocked out (FUN_005d6fb0, attack type 3)");
         CHECK(r.minVyAfterHit >= 0.0f && r.landed && v.playerForTests().y() > 200.0f,
               "ground pound: he goes through it, no stomp bounce, and lands");

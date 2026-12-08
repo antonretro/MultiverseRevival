@@ -3168,6 +3168,9 @@ void LevelViewer::updateEnemies() {
             continue;
         }
         const bool fromAbove = fallingAtStart && prevPY_ <= e.y() - e.height() * 0.5f;
+        // Ground pound falling faster than 1.0: Demo FUN_005d6fb0 hits what is under him with attack type 3 instead of a stomp
+        // (updateGroundPound knocks it out, he goes through) [C]; a stomp here first would squash it and leave nothing to pound.
+        if (fromAbove && pounding_ && poundVy_ > 1.0f && !(e.kind() == Enemy::Kind::Piranha && e.type() == 0xbcc)) continue;
         if (!fromAbove && stompedThisTick && e.stompable()) continue;  // still bouncing off the neighbour: no side hit from a stompable walker
         // A Yoshi / spin stomp on a Spiny or Piranha leaves it standing: while Mario rises off it (a few ticks) it must not hit him [I].
         if (!fromAbove && !e.stompable() && stompTick_ != ~0ull && tick_ - stompTick_ < 12 && player_.vy() < 0) continue;
