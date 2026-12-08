@@ -1158,7 +1158,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(big.editorTextScale == 3.5f, "Small keeps Medium's text size (3.5 px per unit)");
         big.editorUi = 2;
         big.update(1920, 1080);
-        CHECK(big.uiW == 548 && big.uiH == 308, "Medium at 1080p: 548 x 308 units (half-step scale)");
+        CHECK(big.uiW == 549 && big.uiH == 309, "Medium at 1080p: 549 x 309 units (half-step scale, rounded up to the edge)");
     }
     {  // (C4b) the theme picker in the kit look: search filters the cards, Esc clears / stops / closes, Grid / List
         const auto themes = viewer.themeNames();

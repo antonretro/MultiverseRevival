@@ -235,11 +235,12 @@ private:
         uiH = static_cast<int>(outH / uiScale);
         // The game's UI canvas rounds up, so a fill over the whole canvas reaches the window's last pixel column and row
         // (Anthony: "I can see slivers of behind it at the bottom and the right side": 1366x768 at 3x is 455.3 units, and
-        // floored it stopped 1 px short; 1777x999, 2 px). The editor keeps its exact units (its docked panels).
-        if (editorUi == 0) {
-            if (uiW * uiScale < outW) ++uiW;
-            if (uiH * uiScale < outH) ++uiH;
-        }
+        // floored it stopped 1 px short; 1777x999, 2 px). The editor too (Beta 6, Anthony: stray pixels down the right
+        // edge by the sub-area tabs and along the bottom): 1920x1080 at 3.25 is 590.8 x 332.3 units, and floored its bars
+        // and panels stopped 2.5 px / 1 px short, so the level showed through. Rounded up, the last part-unit hangs off the
+        // edge (under 1 unit; the right-hand buttons keep at least 4 units of margin).
+        if (uiW * uiScale < outW) ++uiW;
+        if (uiH * uiScale < outH) ++uiH;
         menuX = uiW > kWorldW ? (uiW - kWorldW) / 2 : 0;
 #ifdef __3DS__
         menuX = (uiW - kWorldW) / 2;  // 3DS top screen (400 wide): the 416-wide menus lose 8 px each side, like the world
