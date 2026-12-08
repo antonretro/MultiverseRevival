@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <utility>
 #include "game/player/Player.h"
+#include "game/player/PlayerAnim.h"
 
 using namespace mvr;
 
@@ -770,6 +771,29 @@ int main() {
         CHECK(!p.crouching(), "Crouch: letting go of Down stands him up");
         for (int i = 0; i < 30; ++i) p.tick(runR, floorAt, 0.33f);
         CHECK(p.vx() > 1.0f, "Crouch: after standing up he walks / runs again");
+    }
+    // Carrying (int51 playtest: "holding something and running ... really, really fast"). The original never slows or speeds
+    // a carrier: Demo 2.1 walk state 005d80a0 / 7.8 ControllableObject::vfunction60 multiply the max by 0.33 only when the held
+    // object's "heavy" query (Demo slot 0x3bc, 7.8 slot 0x2e0) says yes, and every game object answers no (all vtables point at
+    // a "return 0" stub: Demo 0044e200, 7.8 00432950) [C]. So the run max while carrying is the plain run max. The Player has no
+    // carry input at all, so a carrier runs exactly like a runner; what looked fast was the CarryRun legs, which turned one frame
+    // a tick. The picker gives CarryRun the walk animations' counter and delay [C]: same timing as Run.
+    {
+        for (const bool same : {false, true}) {
+            const playeranim::Timing run = playeranim::timing("Run", -1, same), carry = playeranim::timing("CarryRun", -1, same);
+            CHECK(carry.delay == run.delay && carry.stepCounter == run.stepCounter && !carry.once,
+                  same ? "Carry run: CarryRun is timed like Run (same-speed styles: delay 2, tick counter)"
+                       : "Carry run: CarryRun is timed like Run (delay 1, walk step counter, not one frame a tick)");
+        }
+        CHECK(playeranim::framesPerSecond(playeranim::timing("CarryRun", -1, false), playeranim::walkPeriod(3.0f)) <= 30.0,
+              "Carry run: at full run speed the CarryRun legs turn at most 30 frames a second (was 60)");
+        Player a;
+        a.spawn(100, 320);
+        PlayerInput runR;
+        runR.right = runR.run = true;
+        float maxV = 0;
+        for (int i = 0; i < 240; ++i) { a.tick(runR, floorAt, 0.33f); maxV = std::max(maxV, a.vx()); }
+        CHECK(maxV <= a.properties().maxRunSpeedNonClassic + 0.25f, "Carry run: the run never passes the run max (+ the walk state's ease band)");
     }
     std::printf(failures ? "%d check(s) FAILED\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;

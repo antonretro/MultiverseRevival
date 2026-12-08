@@ -40,14 +40,22 @@ public:
     // Carrying (ability card 0x1, LevelViewerAbilities.cpp). A resting Koopa / Buzzy shell can be picked up once it has rested
     // kCarryAfterStomp ticks (Turtle::vfunction181: a stomped shell, state 0x24, says no below timer 0x20 [C; 0x24 = stomped is I]).
     static constexpr int kCarryAfterStomp = 32;
-    bool canBePickedUp() const { return hasShell() && !galoomba() && state_ == State::Shell && !held_ && !frozen() && shellAge_ >= kCarryAfterStomp; }
+    // A stunned Galoomba can be carried at once: 7.8 Galoomba::vfunction201 (the "can be carried" query, slot 0x320, the one
+    // Turtle / PowBlock / PSwitch / Bobomb answer too) says yes while it is stunned (+0x88 == 0) or being stomped (state 0x38),
+    // with no timer [C, 7.8 R6818 Galoomba.c @0048ee40].
+    bool canBePickedUp() const {
+        if (!hasShell() || state_ != State::Shell || held_ || frozen()) return false;
+        return galoomba() || shellAge_ >= kCarryAfterStomp;
+    }
     bool held() const { return held_; }
     // Tests: a shelled enemy becomes a resting shell that may be carried at once.
     void testMakeShell() { if (hasShell()) { state_ = State::Shell; vx_ = 0; shellAge_ = kCarryAfterStomp; active_ = true; } }
     // Held: the viewer puts it at (x, feetY) every tick; it does not move or fall by itself.
     void hold(float x, float feetY) { held_ = true; state_ = State::Shell; x_ = x; y_ = feetY; vx_ = vy_ = 0; onGround_ = false; }
     // Release (GameObjectBase::vfunction46 messages [C]): 0x37 kick = slides at 3.3 with vy -2.0; 0x6b kick up = vy -8.0,
-    // vx +-1.0; 0x6a place = set down where it is.
+    // vx +-1.0; 0x6a place = set down where it is. A Galoomba stays stunned through all three; its 0x37 kick flies at +-3.5
+    // with vy -2.0 (7.8 Galoomba::vfunction54 case 0x37: DAT_008ca4d4 / DAT_008ca69c, +0x74 = 0xc0000000 [C]).
+    static constexpr float kGaloombaKickSpeed = 3.5f;
     void releaseKick(bool right);
     void releaseUp(bool right);
     void releasePlace(float x, float feetY);
@@ -139,7 +147,9 @@ public:
     // kGaloombaStunTicks, then gets up and walks on. Played side by side in Demo 2.1 (b55-enemies, 2026-12-07): stomped at
     // t=1.1 s it stayed put, flipped, until about 6.4 s, then walked again [T]; 2019 Galoomba.c vfunction45 case 0x38 / vfunction152
     // (state 0x38 -> back to walking when the state timer reaches 0x50) [C]. The 320-tick length is measured (~5.3 s) [T].
-    // Touching it from the side kicks it like a shell (SMW rule, not checked in the original) [guess].
+    // 7.8 (Galoomba.c vfunction58 / vfunction162): stunned until its state timer passes 0xf5 (245), then a 0x50 (80) tick
+    // wake-up, 325 in all [C], within a few ticks of the measured 320. While stunned it can be carried with Run
+    // (canBePickedUp) and thrown; the stun clock pauses while it is held (ours [I]).
     static constexpr int kGaloombaStunTicks = 320;
     bool galoomba() const { return kind_ == Kind::Goomba && type_ == 3043; }
     bool flipY() const { return state_ == State::KnockedAway || (galoomba() && state_ == State::Shell); }

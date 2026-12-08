@@ -910,6 +910,144 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(!setup("carry off", false, true) && v.enemies()[0].state() == Enemy::State::ShellSliding,
                   "carry: with the card off the touch kicks the shell, no pickup");
             v.setTestInput({});
+
+            // 13c. Running while carrying (int51 playtest: "holding something and running ... really, really fast"). The original's
+            // run max with a held object is the plain run max (the 0.33 "heavy" factor is never on: every object's query returns 0,
+            // Demo 0044e200 / 7.8 00432950 [C]), so per style: the carrier's top speed equals the runner's, never above it, and the
+            // CarryRun legs turn no faster than the Run legs at the same speed (walk step counter, not one frame a tick [C]).
+            for (const char* style : {"SMB", "SMB3", "SMW", "NSMBU"}) {
+                auto runFor = [&](bool carry, int& legChanges, std::string& anim) {
+                    v.newLevel(carry ? "carry run" : "plain run");
+                    v.levelData()["GameTheme"] = style;
+                    v.applySettings();
+                    if (carry) put(v, "Enemy", {{"Type", 3002}, {"X", 90.0}, {"Y", 208.0}});
+                    v.startPlaytest(60, 208);
+                    v.applyAbilities();
+                    if (carry) v.testMakeShell(0);
+                    v.setTestInput(runRight);
+                    float maxV = 0;
+                    int lastSlot = -1;
+                    legChanges = 0;
+                    for (int i = 0; i < 240; ++i) {
+                        v.tick();
+                        maxV = std::max(maxV, v.playerVx());
+                        if (i >= 180) {  // flat out
+                            const LevelViewer::MarioPose p = v.marioPose();
+                            anim = p.anim;
+                            if (lastSlot >= 0 && p.slot != lastSlot) ++legChanges;
+                            lastSlot = p.slot;
+                        }
+                    }
+                    if (carry && v.heldEnemy() < 0) maxV = -1.0f;  // never picked it up
+                    return maxV;
+                };
+                int legsRun = 0, legsCarry = 0;
+                std::string animRun, animCarry;
+                const float vRun = runFor(false, legsRun, animRun);
+                if (std::string(style) == "SMW") shot(r, target, v, shots, "b6_carry_run_plain");
+                const float vCarry = runFor(true, legsCarry, animCarry);
+                if (std::string(style) == "SMW") shot(r, target, v, shots, "b6_carry_run_shell");
+                std::printf("      carry run %-6s: run max %.3f, carry max %.3f; legs %s %d / %s %d frame changes in 60 ticks\n", style, vRun, vCarry,
+                            animRun.c_str(), legsRun, animCarry.c_str(), legsCarry);
+                CHECK(vCarry > 0 && std::fabs(vCarry - vRun) < 0.001f,
+                      (std::string("carry run: ") + style + " - carrying a shell runs exactly as fast as a plain run (no speed-up, no slow-down) [C]").c_str());
+                CHECK(legsCarry <= legsRun + 1 && legsCarry <= 30,
+                      (std::string("carry run: ") + style + " - the CarryRun legs turn no faster than the Run legs (was one frame every tick)").c_str());
+            }
+            v.setTestInput({});
+
+            // 13d. SMW Galoomba (3043): stomped, it lies stunned and can be picked up with Run at once (7.8 Galoomba::vfunction201
+            // says yes while stunned [C]), carried, and thrown: the 0x37 kick flies at 3.5 with vy -2.0 and it stays stunned [C].
+            {
+                v.newLevel("galoomba carry");
+                v.levelData()["GameTheme"] = "SMW";
+                v.applySettings();
+                put(v, "Enemy", {{"Type", 3043}, {"X", 120.0}, {"Y", 208.0}});
+                v.startPlaytest(120, 150);  // falls onto it
+                v.applyAbilities();
+                bool stunned = false;
+                for (int i = 0; i < 60 && !stunned; ++i) { v.tick(); stunned = v.enemies()[0].state() == Enemy::State::Shell; }
+                CHECK(stunned && v.enemies()[0].flipY(), "galoomba carry: a stomp leaves it stunned upside down");
+                shot(r, target, v, shots, "b6_galoomba_1_stomped");
+                PlayerInput left;
+                left.left = true;
+                v.setTestInput(left);  // walk off it to the left (no Run), then stop
+                for (int i = 0; i < 40; ++i) v.tick();
+                v.setTestInput({});
+                for (int i = 0; i < 30; ++i) v.tick();
+                PlayerInput toward;
+                toward.run = toward.right = true;
+                v.setTestInput(toward);
+                for (int i = 0; i < 90 && v.heldEnemy() < 0; ++i) v.tick();
+                CHECK(v.heldEnemy() == 0 && v.enemies()[0].held(), "galoomba carry: Run + walking into the stunned Galoomba picks it up");
+                shot(r, target, v, shots, "b6_galoomba_2_picked_up");
+                PlayerInput runR;
+                runR.run = runR.right = true;
+                v.setTestInput(runR);
+                for (int i = 0; i < 45; ++i) v.tick();
+                CHECK(v.heldEnemy() == 0 && std::fabs(v.enemies()[0].x() - v.playerX()) < 24, "galoomba carry: it stays in his hands while he runs");
+                shot(r, target, v, shots, "b6_galoomba_3_carried");
+                PlayerInput rightOnly;
+                rightOnly.right = true;
+                v.setTestInput(rightOnly);  // let go of Run: the 0x37 kick
+                v.tick();
+                const Enemy& g = v.enemies()[0];
+                CHECK(v.heldEnemy() < 0 && !g.held() && g.state() == Enemy::State::Shell && std::fabs(g.vx() - Enemy::kGaloombaKickSpeed) < 0.01f,
+                      "galoomba carry: letting go of Run throws it forward at 3.5, still stunned (7.8 Galoomba vfunction54 0x37 [C])");
+                const float x0 = g.x();
+                for (int i = 0; i < 6; ++i) v.tick();
+                shot(r, target, v, shots, "b6_galoomba_4_thrown");
+                for (int i = 0; i < 60; ++i) v.tick();
+                CHECK(v.enemies()[0].x() > x0 + 10 && v.enemies()[0].state() != Enemy::State::Gone, "galoomba carry: the thrown Galoomba flies on and lands, not removed");
+                v.setTestInput({});
+            }
+
+            // 13e. A stomped shell is never removed (int51 playtest: "I jumped on a Koopa, and I jumped on it again and it disappeared").
+            // 7.8 Turtle::vfunction53 message 0x38 (stomp) [C]: a walker goes into its shell ("Pressed"), a resting shell (state 0x33 /
+            // 0x35) is kicked ("Kicked"), a sliding one (0x34) stops; only the spin-jump / Yoshi kind 4 ("YoshiStomp") removes it.
+            // Same in every style (no style test in the handler). Small Mario, green and red Koopa, SMB / SMB3 / SMW.
+            for (const char* style : {"SMB", "SMB3", "SMW"}) {
+                for (const int type : {3002, 3004}) {
+                    v.newLevel("restomp");
+                    v.levelData()["GameTheme"] = style;
+                    v.applySettings();
+                    put(v, "Enemy", {{"Type", type}, {"X", 160.0}, {"Y", 208.0}});
+                    v.startPlaytest(160, 120);
+                    v.setTestInput({});
+                    bool everGone = false, shell = false, kicked = false;
+                    int stompsSeen = 0;
+                    Enemy::State last = Enemy::State::Walk;
+                    const bool proof = type == 3002 && (std::string(style) == "SMW" || std::string(style) == "SMB");
+                    int shotN = 0;
+                    for (int i = 0; i < 200; ++i) {
+                        // Hold Mario over the Koopa so he lands on it twice (it walks; he follows its x).
+                        const Enemy& k = v.enemies()[0];
+                        PlayerInput in;
+                        if (stompsSeen < 2 && k.state() != Enemy::State::ShellSliding) {
+                            if (v.playerX() < k.x() - 2) in.right = true;
+                            else if (v.playerX() > k.x() + 2) in.left = true;
+                        }
+                        v.setTestInput(in);
+                        v.tick();
+                        const Enemy& e = v.enemies()[0];
+                        if (e.state() != last) {
+                            if (e.state() == Enemy::State::Shell) { shell = true; ++stompsSeen; }
+                            if (e.state() == Enemy::State::ShellSliding && shell) { kicked = true; ++stompsSeen; }
+                            last = e.state();
+                        }
+                        if (proof && i % 6 == 0 && shotN < 16) {  // frame strip: every 6 ticks
+                            char nm[64];
+                            std::snprintf(nm, sizeof nm, "b6_restomp_%s_%02d", style, shotN++);
+                            shot(r, target, v, shots, nm);
+                        }
+                        everGone |= e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway;
+                    }
+                    v.setTestInput({});
+                    std::printf("      restomp %-4s %d: shell %d kicked %d gone %d\n", style, type, shell, kicked, everGone);
+                    CHECK(shell && kicked && !everGone,
+                          (std::string("restomp: ") + style + " " + std::to_string(type) + " - stomp makes a shell, stomping it again kicks it; it never vanishes").c_str());
+                }
+            }
         }
 
         // 13b. Carrying a lit Bob-omb: Run + touch picks it up; letting go of Run throws it forward.

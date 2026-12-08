@@ -3104,7 +3104,8 @@ void LevelViewer::updateEnemies() {
             }
             else if (e.harmful()) { hurtPlayer(); if (dyingTicks_ > 0) return; }  // Spiny, Piranha: can't be stomped
         } else if (e.galoomba() && e.state() == Enemy::State::Shell) {
-            // A stunned Galoomba just lies there when Mario walks into it (kick / carry not checked in the original, so not guessed)
+            // A stunned Galoomba just lies there when Mario walks into it without Run (with Run the carry branch above takes it,
+            // 7.8 Galoomba::vfunction201 [C]); a side-touch kick is not decoded, so not guessed
         } else if (e.state() == Enemy::State::Shell) {
             e.kick(px);
             playSE("Kicked");  // shell kick (EnemyObjectBase::vfunction54, confirmed name; inferred split from stomp)
