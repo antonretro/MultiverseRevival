@@ -32,3 +32,8 @@ Rule: a row is DONE only with an in-game screenshot from the installed build (pa
 | 25 | Adventure world map looks bad (SMB Deluxe map) | ui-design | in ship 67 | |
 | 26 | Adventure Shop button (coins buy cards + lives) | ui-design | coding | |
 | 30 | UI scale "Medium" looks huge; wants a % slider; "why does it keep changing the values" | modals-kit | coding (claude/ui-scale-percent) | |
+| 31 | (AccAppsBlued) Jump sound missing: wall-jump first, then normal jump in every style | queue | queued (paused) | |
+| 32 | (AccAppsBlued) Propeller suit: a normal jump lifts like the propeller spin | queue | queued (paused) | |
+| 33 | (AccAppsBlued) Galoombas act like normal Goombas | b6-carry (Galoomba carry/throw) | in 20:21 ship; needs installed shot | |
+| 34 | (AccAppsBlued) Ice freeze: no ice block, the enemy just stops | queue | queued (paused) | |
+| 35 | (AccAppsBlued) NSMBU Dry Bones uses the SMW sprite | queue | queued (paused) | |
