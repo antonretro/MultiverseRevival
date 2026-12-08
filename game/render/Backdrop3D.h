@@ -114,6 +114,11 @@ private:
     void budgetCheck(double ms);
     double lastMs_ = 0;
     int lastTris_ = 0;
+    // Ground anchor (ours): units the 3D world is lowered so its nearest ground reaches the level's ground row at the
+    // lowest camera. Cached per screen height / camera distance (groundShift()).
+    double groundShift(int screenH, double dist);
+    int shiftH_ = -1;
+    double shiftD_ = -1, shift_ = 0;
 };
 
 }  // namespace mvr

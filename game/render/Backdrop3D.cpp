@@ -70,6 +70,41 @@ void Backdrop3D::clear() {
     fellBack_ = false;
     frames_ = slow_ = 0;
     ema_ = 0;
+    shiftH_ = -1;
+    shiftD_ = -1;
+    shift_ = 0;
+}
+
+// Ours (Anthony's b6 report: a lavender band between the Wonder 3D floor and the level's tiles). A world whose nearest
+// ground piece is far back (Autumn: the sand floor starts at z -171, nothing nearer; the course's own near terrain is
+// not in the scene) ends above the level's ground on screen, and the sky's horizon colour shows between them. Like the
+// 2D layers, which reach the level bottom at the lowest camera, the 3D world is lowered (never raised) just enough that
+// its lowest projected point sits at level y 3 tiles (the ground row levelH-3, where the original puts ground
+// decorations) with the camera at the level bottom. Higher cameras push that edge further down (perspective), so it
+// stays hidden. Worlds whose ground already reaches that row (every other Wonder world) get 0: unchanged.
+// Level units: y up, 0 = level bottom; cam.y = level centre + P[5] + shift. A vertex (wy, wz), f = D / (D - wz), lands at
+// c0 + (wy - c0 - P[5] - s) * f; that is <= 3 for s >= wy - P[5] - c0 + (c0 - 3) / f.
+double Backdrop3D::groundShift(int screenH, double dist) {
+    if (screenH == shiftH_ && dist == shiftD_) return shift_;
+    shiftH_ = screenH;
+    shiftD_ = dist;
+    constexpr double kGroundRow = 3.0;
+    const double c0 = screenH / 32.0;  // camera centre with the screen bottom on the level bottom
+    double need = 1e30;
+    for (const B3Instance& inst : scene_.instances) {
+        for (uint32_t mi : scene_.models[inst.model]) {
+            for (const B3Vertex& v : scene_.meshes[mi].verts) {
+                const double wy = inst.m[3] * v.x + inst.m[4] * v.y + inst.m[5] * v.z + inst.t[1];
+                const double wz = inst.m[6] * v.x + inst.m[7] * v.y + inst.m[8] * v.z + inst.t[2];
+                const double dz = dist - wz;
+                if (dz < 1.0) continue;  // behind the camera: not drawn
+                need = std::min(need, wy - scene_.params[5] - c0 + (c0 - kGroundRow) * dz / dist);
+            }
+        }
+    }
+    shift_ = need < 1e29 ? std::max(0.0, need) : 0.0;
+    if (shift_ > 0) SDL_Log("Backdrop3D: %s ground lowered %.2f units to reach the level's ground row", scene_.theme.c_str(), shift_);
+    return shift_;
 }
 
 void Backdrop3D::budgetCheck(double ms) {
@@ -236,7 +271,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
     cam.screenW = screenW;
     cam.screenH = screenH;
     cam.x = (camX + screenW / 2.0) / 16.0 + P[19];  // P[19]: the course's start x offset
-    cam.y = (levelHeightPx - (camY + screenH / 2.0)) / 16.0 + P[5];
+    cam.y = (levelHeightPx - (camY + screenH / 2.0)) / 16.0 + P[5] + groundShift(screenH, cam.dist);
     if (gl_) {
         if (SDL_Texture* t = b3glDraw(gl_, r, scene_, cam, seconds)) {
             const SDL_Rect dst{0, 0, screenW, screenH};
