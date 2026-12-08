@@ -269,8 +269,9 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         {
             v.newLevel("frozen block");
             put(v, "Enemy", {{"Type", 3001}, {"X", 150.0}, {"Y", 208.0}, {"MVRFrozen", true}, {"MVRFreezeTicks", 100000}});
-            const float top = v.enemies().empty() ? 194.0f : v.enemies()[0].y() - v.enemies()[0].height();
             v.startPlaytest(150, 150);
+            // the ice block's top (the block is taller than the enemy: Enemy::iceHeight)
+            const float top = v.enemies().empty() ? 194.0f : v.enemies()[0].y() - v.enemies()[0].solidHeight();
             for (int i = 0; i < 40; ++i) v.tick();
             float lo = 1e9f, hi = -1e9f;
             for (int i = 0; i < 30; ++i) { v.tick(); lo = std::min(lo, v.playerY()); hi = std::max(hi, v.playerY()); }
@@ -620,14 +621,16 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.setTestInput(spinBtn);
             v.tick();
             const float vyAfter = v.playerForTests().vy();
+            // the float holds vy -0.5 for 13 ticks (Player::kAirSpinFloatTicks): press again once it has ended
             v.setTestInput({});
-            v.tick();
+            for (int i = 0; i < Player::kAirSpinTicks + 2; ++i) v.tick();
+            const float vyBefore2 = v.playerForTests().vy();
             v.setTestInput(spinBtn);
             v.tick();
             const float vySecond = v.playerForTests().vy();
             v.setTestInput({});
             CHECK(vyAfter < 0.0f && vyAfter > -1.0f, "air spin: a mid-air Spin gives a small hop (vy -0.5, state 0x11)");
-            CHECK(vySecond > -0.4f, "air spin: only once per air time");
+            CHECK(vyBefore2 > 0.0f && vySecond >= vyBefore2, "air spin: only once per air time");
         }
 
         // 18. Ground pound (card GroundPound 0x200): Down in the air stops him (vx 0) and drops him fast (up to 5.0); he lands.
