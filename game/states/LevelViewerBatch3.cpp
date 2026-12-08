@@ -1775,7 +1775,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                 drawFrame(&ws->sheet, ws->tex, fi, mm.x() + (mm.facingRight() ? -5.0f : 5.0f), mm.y() - 10.0f, cx, cy, !mm.facingRight());
             }
         }
-        enemyFrame(3035, "", mm.frame(), mm.x(), mm.y(), mm.facingRight());
+        enemyFrame(3035, "", mm.frame(), mm.x(), mm.y(), !mm.facingRight());  // the art looks right: mirror when going left (installed-build check: it moonwalked)
     }
     for (const RockyWrench& rw : b3_.rockyWrenches) { const auto lerpHere = lerpScope(b3_.rockyWrenches, rw);
         if (rw.gone()) continue;
