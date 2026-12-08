@@ -77,6 +77,13 @@ public:
     LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly = false);
     ~LevelViewer();
 
+    // SDL_RENDER_TARGETS_RESET / SDL_RENDER_DEVICE_RESET (Direct3D: alt-tab, resize, device lost): every viewer's parked
+    // texture caches are dropped and its own cache is made again at its next level set-up (never reused after a reset).
+    static void renderReset();
+    // How many texture caches of recently used styles a viewer keeps besides its own (b6-themespeed).
+    static size_t parkedTextureLimit(bool previewOnly);
+    size_t parkedTextureCount() const { return parkedTextures_.size(); }  // tests
+
     void handleEvent(const SDL_Event& e);
     void tick();
     // The world at 416x240 (Window::beginWorld). The HUD is drawn separately, in the UI pass (Window::beginUi).
@@ -641,6 +648,7 @@ private:
     std::vector<ParkedTextures> parkedTextures_;  // oldest first
     std::string texturesKey_;                     // key of textures_
     std::string stageTexturesKey_;                // key of the open stage's own cache (not a preview's)
+    unsigned texturesResets_ = 0;                 // renderReset() count the caches were made after
     void useTextures(const std::string& key, std::vector<std::vector<std::string>> tiers);
     std::function<SDL_Texture*()> paletteSheetSource_;
     std::unique_ptr<TextureCache> paletteTex_;  // fallback palette sheet (no editor)

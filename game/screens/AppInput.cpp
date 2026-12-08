@@ -407,6 +407,7 @@ bool AppContext::pollEvents() {
         }
         if (e.type == SDL_RENDER_TARGETS_RESET || e.type == SDL_RENDER_DEVICE_RESET) {  // Direct3D: cached card pictures rebuilt
             mvr::abilities::forgetCardTextures();
+            LevelViewer::renderReset();  // parked style caches dropped, each viewer's own made again at its next set-up
             continue;
         }
         // A pad (or, on Android, a TV remote / handheld key) hides the touch overlay until the next touch. Not the phone's own

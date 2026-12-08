@@ -154,19 +154,35 @@ struct SetupLaps {
         if (on) SDL_Log("setupLevel %.1f ms:%s", (last - t0) * 1000.0 / SDL_GetPerformanceFrequency(), text.c_str());
     }
 };
+unsigned gRenderResets = 0;  // LevelViewer::renderReset (main thread)
 }  // namespace
 
+void LevelViewer::renderReset() { ++gRenderResets; }
+
 // The texture cache for these search folders: the current one, a parked one of a recently used style, or a new one. The one
-// it replaces is parked (b6-themespeed). The 3DS keeps none: its memory holds one style.
-void LevelViewer::useTextures(const std::string& key, std::vector<std::vector<std::string>> tiers) {
-    if (textures_ && texturesKey_ == key) return;
-#if defined(__3DS__)
-    constexpr size_t kParked = 0;
-#elif defined(__WIIU__) || defined(__WII__)
-    constexpr size_t kParked = 1;
+// it replaces is parked (b6-themespeed). The 3DS and the Wii keep none: their memory holds one style; Wii U and Android one,
+// desktop two. A preview-only viewer (thumbnails, the editor's background pictures, the gallery) keeps none either: it
+// draws one style after another and is thrown away.
+size_t LevelViewer::parkedTextureLimit(bool previewOnly) {
+    if (previewOnly) return 0;
+#if defined(__3DS__) || defined(__WII__)
+    return 0;
+#elif defined(__WIIU__) || defined(__ANDROID__)
+    return 1;
 #else
-    constexpr size_t kParked = 2;
+    return 2;
 #endif
+}
+
+void LevelViewer::useTextures(const std::string& key, std::vector<std::vector<std::string>> tiers) {
+    if (texturesResets_ != gRenderResets) {  // the renderer was reset: no cache from before it is used again
+        texturesResets_ = gRenderResets;
+        parkedTextures_.clear();
+        textures_.reset();
+        texturesKey_.clear();
+    }
+    if (textures_ && texturesKey_ == key) return;
+    const size_t kParked = parkedTextureLimit(previewOnly_);
     std::unique_ptr<TextureCache> next;
     for (auto it = parkedTextures_.begin(); it != parkedTextures_.end(); ++it)
         if (it->key == key) {
@@ -275,7 +291,7 @@ void LevelViewer::setupLevel() {
     // Editor theme pictures: when only the theme changed inside the same style, keep the style's texture cache, sprite
     // folders and sheets (the slow part: they come from disk) and redo just the themed bits.
     const std::string styleKey = style + "|" + base;
-    const bool reuseStyle = preview_ && textures_ && previewStyleKey_ == styleKey;
+    const bool reuseStyle = preview_ && textures_ && previewStyleKey_ == styleKey && texturesResets_ == gRenderResets;
     previewStyleKey_ = preview_ ? styleKey : std::string();
     if (!reuseStyle) {
     spriteDirs_.clear();

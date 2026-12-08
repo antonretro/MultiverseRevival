@@ -84,6 +84,14 @@ constexpr const char* kGbTag = " (Game Boy)";
 constexpr const char* kDemoTwin = " demo2";
 std::vector<StyleCatalog::PackInfo> gPacks;
 std::vector<std::string> gExtraPackDirs;
+// What the last pack scan was made from (b6-themespeed review): every LevelViewer calls setDataDirs, nearly always with the
+// same folders; then gPacks is left as it is (same PackInfo addresses, no folder listing on each new viewer).
+struct PackScan {
+    bool done = false;
+    std::vector<std::string> dirs, extra, roots;
+    std::string base;
+};
+PackScan gPackScan;
 
 bool hasThemeSettings(const fs::path& d) {
     return vfs::exists(d / "ThemeSettings.sfmb_theme") || vfs::exists(d / "ThemeSettings.json");
@@ -148,6 +156,21 @@ bool StyleCatalog::insideStyleFolder(const std::string& path) {
 }
 
 void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
+    // The same folders as the last scan: no rescan (gPacks and its PackInfo addresses stay as they are); this catalog only
+    // takes the scan's game folders (and drops its caches when they were different).
+    if (gPackScan.done && gPackScan.dirs == dirs && gPackScan.extra == gExtraPackDirs && gPackScan.base == vfs::baseDir()) {
+        if (dirs_ == gPackScan.roots) return;
+        dirs_ = gPackScan.roots;
+        settings_.clear();
+        own_.clear();
+        extras_.clear();
+        merged_.clear();
+        return;
+    }
+    gPackScan.done = false;
+    gPackScan.dirs = dirs;
+    gPackScan.extra = gExtraPackDirs;
+    gPackScan.base = vfs::baseDir();
     // A "Styles" line in data_folders.txt (or any listed folder that holds packs) is a pack folder, not a game folder.
     std::vector<std::string> packDirs = gExtraPackDirs;
     std::vector<std::string> roots;
@@ -196,6 +219,8 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
             gPacks.push_back(std::move(p));
         }
     }
+    gPackScan.roots = dirs_;
+    gPackScan.done = true;
     settings_.clear();
     own_.clear();
     extras_.clear();
