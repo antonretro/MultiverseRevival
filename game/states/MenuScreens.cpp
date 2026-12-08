@@ -1603,6 +1603,10 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
                     const kit::TitleFit nm = kit::fitLabel(cards[static_cast<size_t>(i)].name, static_cast<float>(step - 2), 5.5f, kit::Weight::Bold, 2, 0.7f);
                     float ly = static_cast<float>(cardTop + cardH + 2);
                     for (const std::string& l : nm.lines) {
+                        // Anthony: the card text is "kind of white and annoying to see": each name line sits on a kit pill (the same
+                        // band the menu captions use), so it reads over any background.
+                        const float tw = kit::textW(l, nm.size, kit::Weight::Bold), ph = kit::lineH(nm.size) + 1.0f;
+                        kit::captionBand(r, {static_cast<float>(cx + cardW / 2) - tw / 2 - 4.0f, ly - 0.5f, tw + 8.0f, ph});
                         kit::text(r, l, static_cast<float>(cx + cardW / 2), ly, nm.size, 0xFFE8E8F0, kit::Align::Center, kit::Weight::Bold);
                         ly += kit::lineH(nm.size);
                     }
