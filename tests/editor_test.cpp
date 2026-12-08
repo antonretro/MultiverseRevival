@@ -719,6 +719,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                 return n;
             };
             auto coinAt = [&](int tx) { return viewer.itemAt(tx, row) == 2001; };
+            viewer.setItemAt(lx + 6, row, 2002);  // a Mushroom already there: the drag must leave it (review)
             const int coins0 = coins(), sounds0 = ed.placeSounds();
             ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(lx * 16 + 8), sy(row * 16 + 8)));
             ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, sx(lx * 16 + 8), sy(row * 16 + 8)));
@@ -729,7 +730,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             std::printf("info: coin hold: coins %d -> %d, item at start %d, sounds %d\n", coins0, coins(), viewer.itemAt(lx, row),
                         ed.placeSounds() - sounds0);
             CHECK(armed && coins() == coins0 + 1 && coinAt(lx), "Holding the mouse with a coin places exactly one coin");
-            for (int k = 1; k <= 5; ++k) {
+            for (int k = 1; k <= 6; ++k) {
                 ed.handleEvent(mouse(SDL_MOUSEMOTION, sx((lx + k) * 16 + 3), sy(row * 16 + 8)));
                 ed.handleEvent(mouse(SDL_MOUSEMOTION, sx((lx + k) * 16 + 12), sy(row * 16 + 9)));  // twice in each tile
                 ed.tick();
@@ -742,6 +743,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             std::printf("info: coin drag: coins %d -> %d, sounds %d\n", coins0, coins(), ed.placeSounds() - sounds0);
             CHECK(painted == 6 && coins() == coins0 + 6 && !coinAt(lx + 6), "Dragging with a coin paints a row of 6 coins, one per tile");
             CHECK(ed.placeSounds() - sounds0 == 1, "...one note for the whole stroke");
+            CHECK(viewer.itemAt(lx + 6, row) == 2002, "...and a drag over a tile holding another item leaves that item alone");
             if (gDragShotR) {
                 constexpr int W = 1280, H = 720;
                 SDL_Renderer* r = gDragShotR;

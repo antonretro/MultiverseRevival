@@ -1144,10 +1144,11 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
         }
         return true;
     }
-    // Items paint along a drag, one per tile (Anthony, Beta 6): a tile that already holds this item is skipped, so holding
-    // still or crossing a tile twice never stacks. Objects and enemies stay one per click, like the original.
+    // Items paint along a drag, one per tile (Anthony, Beta 6): a tile that already holds any item (or an enemy inside a block)
+    // is skipped, so holding still or crossing a tile twice never stacks and a drag never wipes existing block contents.
+    // Objects and enemies stay one per click, like the original.
     if (!startOfStroke && g != ObjectGroup::Item) return false;
-    if (!startOfStroke && viewer_.itemAt(tx, ty) == current_.type) return false;
+    if (!startOfStroke && viewer_.itemAt(tx, ty) != 0) return false;
     if (startOfStroke) {
         undoWhat_ = std::string("Place ") + current_.name;
         pushUndo();
