@@ -1,5 +1,6 @@
 #include "engine/core/GameLoop.h"
 #include <SDL.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
@@ -16,12 +17,15 @@ void GameLoop::run(const Callbacks& cb) {
     if (const char* path = std::getenv("MVR_FPS_LOG"); path && *path) fpsLog = std::fopen(path, "w");
     uint64_t fpsStart = SDL_GetPerformanceCounter(), fpsTicks0 = 0;
     int fpsFrames = 0;
+    double renderSum = 0;  // ms spent in cb.render this second (CPU side, includes present)
     auto countFrame = [&] {
         if (!fpsLog) return;
         ++fpsFrames;
+        renderSum += tm.renderMs;
         const uint64_t t = SDL_GetPerformanceCounter();
         if (static_cast<double>(t - fpsStart) < freq) return;
-        std::fprintf(fpsLog, "frames %d ticks %llu\n", fpsFrames, static_cast<unsigned long long>(ticks_ - fpsTicks0));
+        std::fprintf(fpsLog, "frames %d ticks %llu render_ms %.3f\n", fpsFrames, static_cast<unsigned long long>(ticks_ - fpsTicks0), renderSum / std::max(1, fpsFrames));
+        renderSum = 0;
         std::fflush(fpsLog);
         fpsStart = t;
         fpsTicks0 = ticks_;

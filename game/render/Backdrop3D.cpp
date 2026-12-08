@@ -62,6 +62,22 @@ void Backdrop3D::clear() {
     for (SDL_Texture* t : scene_.fogTex) if (t) SDL_DestroyTexture(t);
     scene_ = Scene3D{};
     loaded_ = false;
+    fellBack_ = false;
+    frames_ = slow_ = 0;
+    ema_ = 0;
+}
+
+void Backdrop3D::budgetCheck(double ms) {
+    static const double budget = std::getenv("MVR_B3_BUDGET_MS") ? std::atof(std::getenv("MVR_B3_BUDGET_MS")) : 7.0;
+    if (budget <= 0) return;
+    ema_ = ema_ == 0 ? ms : ema_ * 0.9 + ms * 0.1;
+    if (++frames_ < 60) return;  // warm-up: first uploads / shader warm-up are not representative
+    slow_ = ema_ > budget ? slow_ + 1 : 0;
+    if (slow_ >= 120) {
+        SDL_Log("Backdrop3D: %.1f ms/frame over the %.1f ms budget for 2 s: falling back to the 2D background layers", ema_, budget);
+        loaded_ = false;
+        fellBack_ = true;
+    }
 }
 
 bool Backdrop3D::load(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style, const std::string& theme) {
@@ -207,6 +223,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
             SDL_RenderCopyEx(r, t, nullptr, &dst, 0, nullptr, SDL_FLIP_VERTICAL);
             lastTris_ = 0;
             lastMs_ = (SDL_GetPerformanceCounter() - t0) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
+            budgetCheck(lastMs_ + b3glGpuMs(gl_));
             static const bool logGpu = std::getenv("MVR_B3_TIMING") != nullptr;
             static double sumGpu = 0;
             static int framesGpu = 0;
@@ -353,6 +370,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
         if (++frames == 20) { SDL_Log("Backdrop3D: %.3f ms/frame CPU (avg of 20), %d triangles", sumMs / 20.0, tris); frames = 0; sumMs = 0; }
     }
     lastMs_ = (SDL_GetPerformanceCounter() - t0) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
+    budgetCheck(lastMs_);
 }
 
 }  // namespace mvr
