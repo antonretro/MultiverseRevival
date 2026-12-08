@@ -465,6 +465,7 @@ void LevelViewer::spawnEnemies() {
 
 void LevelViewer::spawnAllObjects() {
     enemies_.clear();
+    emergingEnemies_.clear();
     for (const PlacedObject& o : level_.objects) {
         Enemy::Kind kind;
         if (o.group == "Enemy" && enemyKind(o.type, kind)) {
@@ -536,6 +537,16 @@ void LevelViewer::loadBlockContents() {
             // can't power-ups just be placed?"; loose coins were not drawn either).
             if (level_.tileAt(index % w, index / w) != 0) blockContents_[index] = type;
             else looseItems_.push_back({index, type, o.value("MVRStill", false)});
+        }
+    }
+    // Enemy contents (ours, the add-on list "MVREnemyBlock"): an enemy inside a ? / Brick / Hidden block, popped out when it is hit.
+    // An "Item" entry in the same cell wins (the original's own contents never change).
+    if (auto it = level_.raw.find(kEnemyBlockKey); it != level_.raw.end() && it->is_array()) {
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int index = o.value("Index", -1), type = o.value("Type", 0);
+            if (index < 0 || !enemyCanHide(type) || !containerTile(level_.tileAt(index % w, index / w))) continue;
+            blockContents_.emplace(index, type);
         }
     }
     // Beta 5.2 (#53): Enemies, Vehicles (including Kuribo's Shoe 8004), and Helmets placed inside ?/Brick/Hidden blocks.
@@ -838,9 +849,16 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
         if (enemyKind(itemType, ek)) {
             playSE("ItemPop");
             spawnEffect(FxKind::Twinkle, cx, topY - 4.0f);
-            enemies_.emplace_back(ek, cx, topY);
-            enemies_.back().setType(itemType);
-            enemies_.back().setLevelBottom(static_cast<float>(level_.heightTiles * T));
+            // Rises out of the block's top over kEnemyEmergeTicks, then walks (updateEmergingEnemies).
+            EmergingEnemy em{Enemy(ek, cx, topY), 0, topY};
+            em.enemy.carry(0.0f, topY + T);  // starts inside the block, feet on its bottom edge
+            em.enemy.setType(itemType);
+            em.enemy.setLevelBottom(static_cast<float>(level_.heightTiles * T));
+            if (const ESheet* es = enemySheet(itemType)) {
+                const float walk = costume::headHeight(es->sheet, "Walk", styleSpriteDirs_);
+                if (walk > 14.0f && walk <= 32.0f) em.enemy.setWalkHeight(walk);
+            }
+            emergingEnemies_.push_back(std::move(em));
             return;
         }
         if (itemType == 8004) {
@@ -969,7 +987,23 @@ int LevelViewer::bumpOffset(int tx, int ty) const {
     return 0;
 }
 
+void LevelViewer::updateEmergingEnemies() {
+    for (EmergingEnemy& em : emergingEnemies_) {
+        ++em.t;
+        // Feet rise from the block's bottom edge to its top edge in kEnemyEmergeTicks even steps.
+        em.enemy.carry(0.0f, em.topY + T - static_cast<float>(T) * std::min(em.t, kEnemyEmergeTicks) / kEnemyEmergeTicks);
+    }
+    for (size_t i = 0; i < emergingEnemies_.size();) {
+        if (emergingEnemies_[i].t < kEnemyEmergeTicks) { ++i; continue; }
+        Enemy e = std::move(emergingEnemies_[i].enemy);
+        emergingEnemies_.erase(emergingEnemies_.begin() + static_cast<std::ptrdiff_t>(i));
+        e.activate(player_.x());  // out: active from now (the on-screen wake rule does the rest)
+        enemies_.push_back(std::move(e));
+    }
+}
+
 void LevelViewer::updateItems() {
+    updateEmergingEnemies();
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     for (Bump& b : bumps_) ++b.t;
     bumps_.erase(std::remove_if(bumps_.begin(), bumps_.end(), [](const Bump& b) { return b.t > 8; }), bumps_.end());
@@ -2406,7 +2440,8 @@ void LevelViewer::resizeLevel(int pagesX, int pagesY) {
         }
         *it = std::move(kept);
     }
-    if (auto it = level_.raw.find("Item"); it != level_.raw.end() && it->is_array()) {
+    for (const char* itemKey : {"Item", kEnemyBlockKey})  // items and the add-on enemy contents sit by cell index
+    if (auto it = level_.raw.find(itemKey); it != level_.raw.end() && it->is_array()) {
         nlohmann::json kept = nlohmann::json::array();
         for (nlohmann::json o : *it) {
             const int idx = o.value("Index", -1);
@@ -2432,6 +2467,20 @@ void LevelViewer::resizeLevel(int pagesX, int pagesY) {
 
 int LevelViewer::itemAt(int tx, int ty) const {
     auto it = level_.raw.find("Item");
+    const int index = ty * level_.widthTiles + tx;
+    if (it != level_.raw.end() && it->is_array())
+        for (const auto& o : *it)
+            if (o.is_object() && o.value("Index", -1) == index) return o.value("Type", 0);
+    return enemyContentAt(tx, ty);  // no item: an enemy inside the block counts as its contents (editor)
+}
+
+bool LevelViewer::enemyCanHide(int type) {
+    Enemy::Kind k;
+    return enemyKind(type, k) && k != Enemy::Kind::Piranha;
+}
+
+int LevelViewer::enemyContentAt(int tx, int ty) const {
+    auto it = level_.raw.find(kEnemyBlockKey);
     if (it == level_.raw.end() || !it->is_array()) return 0;
     const int index = ty * level_.widthTiles + tx;
     for (const auto& o : *it)
@@ -2443,6 +2492,23 @@ int LevelViewer::itemAt(int tx, int ty) const {
 void LevelViewer::setItemAt(int tx, int ty, int type, int oursCostume) {
     if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return;
     const int index = ty * level_.widthTiles + tx;
+    // An enemy for a ? / Brick / Hidden block goes to the add-on list; anything else to the original's "Item" list. Either way the
+    // cell's old contents (item or enemy) are replaced.
+    if (auto eb = level_.raw.find(kEnemyBlockKey); eb != level_.raw.end() && eb->is_array()) {
+        for (size_t i = eb->size(); i-- > 0;)
+            if ((*eb)[i].is_object() && (*eb)[i].value("Index", -1) == index) eb->erase(i);
+        if (eb->empty()) level_.raw.erase(kEnemyBlockKey);  // never leave an empty add-on list in a level
+    }
+    if (type > 0 && enemyCanHide(type) && containerTile(level_.tileAt(tx, ty))) {
+        if (auto it = level_.raw.find("Item"); it != level_.raw.end() && it->is_array())
+            for (size_t i = it->size(); i-- > 0;)
+                if ((*it)[i].is_object() && (*it)[i].value("Index", -1) == index) it->erase(i);
+        nlohmann::json& eb = level_.raw[kEnemyBlockKey];
+        if (!eb.is_array()) eb = nlohmann::json::array();
+        eb.push_back({{"Index", index}, {"Type", type}});
+        objectsChanged();
+        return;
+    }
     nlohmann::json& list = level_.raw["Item"];
     if (!list.is_array()) list = nlohmann::json::array();
     for (size_t i = list.size(); i-- > 0;)
@@ -4120,6 +4186,13 @@ void LevelViewer::render(double alpha) {
     // Discord archive levels it put lava rows over grass and tint over ground rows (layer audit 2026-12-01).
     if (showSceneLayer(SceneLayer::Liquids)) { MVR_PROF(3, "liquids"); drawLiquids(cx, cy, false); drawLiquids(cx, cy, true); }
     if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
+    if (!emergingEnemies_.empty() && !hideObjects_ && showSceneLayer(SceneLayer::Enemies)) {  // so do enemies popping out of a block
+        std::vector<Enemy> rising;
+        for (EmergingEnemy& em : emergingEnemies_) rising.push_back(em.enemy);
+        rising.swap(enemies_);  // drawEnemies draws enemies_ (no interpolation for this list: it is not saved)
+        drawEnemies(cx, cy, DrawPass::Mid);
+        rising.swap(enemies_);
+    }
     if (playing_ && (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0)) drawPlayer(cx, cy, alpha);  // sliding inside a pipe: drawn behind tiles and pipe structures
     // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
     MVR_PROF(4, "tiles+rest");

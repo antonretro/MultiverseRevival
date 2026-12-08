@@ -21,6 +21,8 @@ struct LaunchArgs {
     std::string startDialogueShot;  // --dialogue-shot <level file>: play beside its first text and open it (screenshots)
     std::string startGameOver;      // --game-over <level file>: its free-play GAME OVER choice (screenshots)
     bool classicMenus = false;      // --classic-menus: Menu look Classic for this run (before / after shots)
+    std::string editorLevel;       // --editor-level <level file>: that level open in the editor (testing / screenshots)
+    std::string playLevel;         // --play-level <level file>: that level, playing at once (testing / screenshots)
     std::string startIntro;        // --intro <level file>: that level's stage intro card (screenshots; with --pad-script "wait N / shot")
     bool hidden = false;           // --hidden: the window is hidden (a screenshot run that must not pop up on the desktop)
     bool startInOptions = false, startInKitDemo = false;  // --options / --kit-demo (testing / screenshots, D1)
