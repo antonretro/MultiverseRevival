@@ -1548,6 +1548,20 @@ void LevelViewer::updateBatch3() {
     }
 }
 
+// Rocky Wrench (3036) in play: priority 14, behind the main tile layer (15) in every state of its hole cycle [C] (2019 vfunction224
+// @ 0x0057fc90). The ground covers it while it is sunk and while it rises; only the part above the surface shows.
+void LevelViewer::drawBatch3Back(int cx, int cy) {
+    if (!playing_) return;  // the editor draws the placed object in drawBatch3
+    for (const RockyWrench& rw : b3_.rockyWrenches) { const auto lerpHere = lerpScope(b3_.rockyWrenches, rw);
+        if (rw.gone()) continue;
+        const SpriteSheet* sheet = nullptr;
+        SDL_Texture* tex = nullptr;
+        const int legacy = rw.frame();
+        if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, rw.x(), rw.y(), cx, cy, player_.x() > rw.x());
+        else noteFallback("MISSING_ART", "Enemy 3036 (no Enemy frame " + std::to_string(legacy) + ")");
+    }
+}
+
 void LevelViewer::drawBatch3(int cx, int cy) {
     auto enemyFrame = [&](int type, const char* anim, int legacy, float x, float y, bool flip, double angle = 0.0, float scale = 1.0f) {
         if (const ESheet* es = enemySheet(type))
@@ -1760,9 +1774,14 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         enemyFrame(3035, "", mm.frame(), mm.x(), mm.y(), mm.facingRight());
     }
     for (const RockyWrench& rw : b3_.rockyWrenches) { const auto lerpHere = lerpScope(b3_.rockyWrenches, rw);
-        if (rw.gone() || (playing_ && !rw.popped())) continue;
-        enemyFrame(3036, "", rw.frame(), rw.x(), rw.y(), player_.x() > rw.x());
-        for (const EnemyShot& w : rw.wrenches()) enemyFrame(3036, "", 135, w.x, w.y, w.vx > 0);
+        if (rw.gone()) continue;
+        // In play the mole itself is drawn BEHIND the ground by drawBatch3Back (priority 14 [C]); here only the editor shows it.
+        if (!playing_) enemyFrame(3036, "", rw.frame(), rw.x(), rw.y(), player_.x() > rw.x());
+        // The Wrench is its own object, Enemy frame 0x11 = 17 (Wrench::vfunction223 @ 0x005bbee0 [C]). It used to be drawn with
+        // frame 135, a second Rocky Wrench body: that was the "copy" flying out of every mole.
+        if (playing_ && rw.holdingWrench())
+            enemyFrame(3036, "", 17, rw.x() + (player_.x() < rw.x() ? -16.0f : 16.0f), rw.y() - 20.0f, player_.x() < rw.x());
+        for (const EnemyShot& w : rw.wrenches()) enemyFrame(3036, "", 17, w.x, w.y, w.vx > 0);
     }
     for (const Magikoopa& mk : b3_.magikoopas) { const auto lerpHere = lerpScope(b3_.magikoopas, mk);
         if (mk.gone() || (playing_ && !mk.visible())) continue;

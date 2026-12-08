@@ -948,12 +948,30 @@ static void walkers() {
     RockyWrench rw(300, 208);
     CHECK(!rw.popped() && !rw.checkMario(300, 196, 12, 16, true, s, h), "Rocky Wrench: hidden at the start and cannot be stomped");
     int thrown = 0;
-    for (int i = 0; i < 40; ++i) thrown += rw.tick(100.0f);
-    CHECK(rw.popped() && thrown == 1 && rw.wrenches().size() == 1, "Rocky Wrench: pops up and throws its first Wrench at tick 40");
+    for (int i = 0; i < 80; ++i) thrown += rw.tick(100.0f);  // sunk 20, rise 20, up: release 40 ticks in
+    CHECK(rw.popped() && thrown == 1 && rw.wrenches().size() == 1, "Rocky Wrench: rises out of its hole and throws its first Wrench");
+    CHECK(nearf(rw.y(), 198.0f) && nearf(rw.homeY(), 208.0f), "Rocky Wrench: placed Y is the hidden spot, it rises 10 px (2019 vfunction111)");
     const EnemyShot wr = rw.wrenches()[0];
     CHECK(nearf(wr.vx, -1.0f) && nearf(wr.vy, -2.0f), "Rocky Wrench: Wrench flies toward Mario at vx -1.0, vy -2.0");
+    CHECK(nearf(wr.x, 300.0f - 16.0f), "Rocky Wrench: the Wrench spawns 16 px to the throwing side (confirmed)");
     CHECK(rw.hurtsMario(wr.x, wr.y, 12, 16) && !rw.hurtsMario(wr.x, wr.y, 12, 16), "Rocky Wrench: a Wrench touching Mario hurts once");
-    CHECK(rw.checkMario(300, 196, 12, 16, true, s, h) && s && rw.gone(), "Rocky Wrench: stomp kills it once it is up");
+    // Mario falls onto it with his feet 6 px below its head (rw.y() 198, box 182..198): a stomp. It shows only 10 px over the
+    // ground, so the stomp band is widened to the upper half of its body (feet up to 194).
+    CHECK(rw.checkMario(300, 188, 12, 16, true, s, h) && s && rw.gone(), "Rocky Wrench: stomp kills it once it is up");
+    RockyWrench rw2(300, 208);
+    for (int i = 0; i < 60; ++i) rw2.tick(100.0f);
+    CHECK(rw2.popped() && rw2.checkMario(300, 192, 12, 16, true, s, h) && s && !h && rw2.gone(),
+          "Rocky Wrench: a falling Mario on its upper half (feet 192, head at 182) stomps it");
+    RockyWrench rw4(300, 208);
+    for (int i = 0; i < 60; ++i) rw4.tick(100.0f);
+    CHECK(rw4.checkMario(310, 198, 12, 16, false, s, h) && h && !s && !rw4.gone(), "Rocky Wrench: a side touch (not falling) hurts");
+    RockyWrench rw3(300, 208);
+    CHECK(!rw3.popped() && !rw3.checkMario(300, 200, 12, 16, true, s, h) && !s && !h,
+          "Rocky Wrench: sunk in the ground, no contact");
+    int sunkAgain = 0;
+    for (int i = 0; i < 400 && !sunkAgain; ++i) { rw3.tick(100.0f); if (i > 100 && !rw3.popped()) sunkAgain = 1; }
+    CHECK(sunkAgain == 1, "Rocky Wrench: sinks back into the ground after its up phase");
+    CHECK(RockyWrench::kPriorityBehindTiles == 14, "Rocky Wrench: draw priority 14, behind the tile layer 15 (2019 vfunction224)");
 
     // Magikoopa: side touch hurts; a cast (counter 72) fires its aimed blast when the counter reaches 60 (tick 12), then it
     // teleports when the counter reaches 1 (tick 71). A stomp kills it.
@@ -1156,8 +1174,10 @@ static void e2Faithful() {
     CHECK(nearf(RockyWrench::kWrenchSpeedX, 1.0f) && nearf(RockyWrench::kWrenchSpeedUp, -2.0f), "E2 Rocky Wrench: Wrench 1.0 / -2.0 (confirmed)");
     RockyWrench rw(300, 208);
     CHECK(rw.frame() == 131, "E2 Rocky Wrench: hidden frame 131 (confirmed)");
-    for (int i = 0; i < 30; ++i) rw.tick(100.0f);
-    CHECK(rw.frame() == 133, "E2 Rocky Wrench: popped at phase 30, frame 133 (confirmed)");
+    for (int i = 0; i < 50; ++i) rw.tick(100.0f);  // up phase starts at tick 40; the throw timer is 60 - 10 = 50 >= 21
+    CHECK(rw.frame() == 133 && rw.holdingWrench(), "E2 Rocky Wrench: up with the Wrench in hand, frame 133 (confirmed)");
+    for (int i = 0; i < 30; ++i) rw.tick(100.0f);  // released at throw timer 20
+    CHECK(rw.frame() == 131 && !rw.holdingWrench(), "E2 Rocky Wrench: after the release frame 131 (confirmed)");
 
     // Fish Bone: trigger 64, wind-up 72, turn every 500 [C]; swim frames 124/125, charge 126/127 [C].
     CHECK(nearf(FishBone::kTriggerRadius, 64.0f) && FishBone::kWindupTicks == 72 && FishBone::kTurnInterval == 500,
