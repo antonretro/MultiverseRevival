@@ -1,4 +1,4 @@
-// The pause menu (Continue, Restart Stage, Give up 1 life, Sound settings, Go to Title); the stage music is held.
+// The pause menu (Continue, Restart Stage, Give up 1 life, Options, Go to Title); the stage music is held.
 // D1b: was the `Pause` code of app/main.cpp (tick, frame, event loop).
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
@@ -26,7 +26,7 @@ void Pause::update(const UiInput& in) {
             a.screen = ScreenId::Confirm;
             break;
         case mvr::PauseMenu::Action::GiveUp: a.viewer.giveUpLife(); a.screen = ScreenId::Play; break;
-        case mvr::PauseMenu::Action::SoundSettings: a.openOptions(ScreenId::Pause); break;
+        case mvr::PauseMenu::Action::Options: a.openOptions(ScreenId::Pause); break;  // the same Options as the title (Beta 6 #23)
         case mvr::PauseMenu::Action::EditLevel:  // Open in Editor: the player's own file, or a MyLevels copy (run progress ends)
             if (!a.openInEditor(a.viewer.currentFile(), a.fromHub)) a.screen = ScreenId::Play;
             break;

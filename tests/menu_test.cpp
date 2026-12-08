@@ -187,9 +187,9 @@ int main(int, char**) {
         p.update(press(&UiInput::down));
         CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GiveUp, "Third item is Give up 1 life");
         p.update(press(&UiInput::down));
-        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::SoundSettings, "Fourth item is Sound settings");
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::Options, "Fourth item is Options (the full settings, Beta 6 #23)");
         p.resume();
-        CHECK(p.menu().focus() == PauseMenu::kSoundSettings, "resume() keeps the focus");
+        CHECK(p.menu().focus() == PauseMenu::kOptions, "resume() keeps the focus");
         p.open();
         p.update(press(&UiInput::up));
         CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GoToTitle, "Up from Continue wraps to Go to Title");
