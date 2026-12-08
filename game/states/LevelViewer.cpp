@@ -3921,7 +3921,8 @@ void LevelViewer::tick() {
                 const float lvx = std::clamp(player_.vx() * 1.5f, -3.5f, 3.5f);
                 player_.boostJump(lvx, -3.0f);  // a low, long arc
                 jumpChain_ = 0;
-            } else if (jumpChain_ == 2 && hasAbility(ability::DoubleJump)) {
+            } else if (jumpChain_ == 2 && (hasAbility(ability::DoubleJump) || hasAbility(ability::TripleJump))) {
+                // Triple includes the double's 2nd jump: the editor lets only one of the two be ticked (ability::toggleCard).
                 player_.boostJump(player_.vx(), player_.vy() - 0.75f);
             } else if (jumpChain_ == 3) {
                 if (hasAbility(ability::TripleJump)) {

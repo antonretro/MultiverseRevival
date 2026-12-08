@@ -38,6 +38,16 @@ $errs = $out | Select-String -CaseSensitive -Pattern '(^|[\s:])error:|undefined 
 if ($LASTEXITCODE -ne 0 -or $errs) { "BUILD FAILED"; $errs | ForEach-Object { $_.Line.Substring(0, [Math]::Min(220, $_.Line.Length)) }; exit 1 }
 "build ok"
 
+# The Revival ability cards AbilityCard{Double,Long,Triple}Jump.png are drawn from Demo 2.1 art (Nintendo-derived, git-ignored),
+# so a fresh checkout has none: make them into data\ours every ship, before the play copies / single exe take data\ours.
+$cardSrc = @("$env:USERPROFILE\Downloads\Multiverse Revival\Data\Demo 2.1", $demo) |
+    Where-Object { Test-Path "$_\Resources\Sprite\AbilityFlag.sprite" } | Select-Object -First 1
+if ($cardSrc) {
+    $res = & python -I "$root\tools\make_ability_cards.py" $cardSrc - "$root\data\ours\Resources\Sprite" 2>&1
+    if ($LASTEXITCODE -ne 0) { "ABILITY CARDS FAILED"; $res | Select-Object -Last 4; exit 1 }
+    "ability cards ok"
+} else { "ability cards: no Demo 2.1 data (Resources\Sprite\AbilityFlag.sprite) - Double / Long / Triple jump cards not made" }
+
 # Tests write to fixed folders under TEMP (mvr_online_test, mvr_costume_test, ...). Every session's build_lock points TEMP
 # at the same E:\mvr_tmp, so a test run in another worktree at the same time clobbered ours (random FAILs, 2026-11-30).
 # Give this run its own TEMP; removed afterwards.

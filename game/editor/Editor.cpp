@@ -1904,7 +1904,7 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
     if (clearCondStep(f, data, dir, big)) return;  // the clear condition rows (virtual keys)
     const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key);
     switch (f.kind) {
-        case Field::Bit: data[f.key] = abilityValue(data) ^ (f.values.empty() ? 0 : f.values[0]); break;
+        case Field::Bit: data[f.key] = ability::toggleCard(abilityValue(data), f.values.empty() ? 0 : f.values[0]); break;  // exclusive cards
         case Field::Bool: data[f.key] = !(v.is_boolean() && v.get<bool>()); break;
         case Field::Int: {
             const double n = (v.is_number() ? v.get<int>() : 0) + dir * f.step * (big ? 10 : 1);

@@ -73,6 +73,20 @@ inline constexpr int kCount = static_cast<int>(sizeof kAll / sizeof kAll[0]);
 
 inline bool has(int flags, int bit) { return (flags & bit) == bit; }  // FUN_0055fd60: (f & bit) == bit [C]
 
+// The editor's card toggle (ours, Anthony b6 #25). Demo 2.1's "Select ability flags" dialog has no rule between cards: its
+// message map has no BN_CLICKED entry for the checkboxes 0x3f4..0x40c (MarioMapEditor.exe; the map at +0xd4 only pairs
+// checkbox and bit) [C], so any mix could be ticked. Ours: Double and Triple jump are one at a time (Triple already gives the
+// whole chain), and No jump takes Double / Long / Triple off; ticking one of those takes No jump off again.
+inline int toggleCard(int flags, int bit) {
+    flags ^= bit;
+    if (!has(flags, bit)) return flags;  // turning a card off never touches the others
+    if (bit == DoubleJump) flags &= ~TripleJump;
+    if (bit == TripleJump) flags &= ~DoubleJump;
+    if (bit == NoJump) flags &= ~(DoubleJump | LongJump | TripleJump);
+    if (bit == DoubleJump || bit == LongJump || bit == TripleJump) flags &= ~NoJump;
+    return flags;
+}
+
 // The original editor's presets ("Presets" combo, v7.8 MarioMapEditor 0x488fd5..0x48905d). [C]
 inline constexpr int kPresetSMB1Classic = 0x0;
 // Kept exactly as the original: our own cards (SlopeSlide...) are off unless a creator ticks them, so every Demo 2.1
