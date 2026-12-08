@@ -4390,7 +4390,7 @@ void LevelViewer::render(double alpha) {
     // Tiles: id n -> frame n in the 16-wide tile sheet (16x16 px each).
     MVR_PROF(4, "tiles+rest");
     // Piranha Plants moving in / out of a pipe: 32 in Demo 2.1 (FUN_0046d530 [C]), behind the tile layer (33) and every pipe.
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); drawEnemies(cx, cy, DrawPass::Back); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); drawEnemies(cx, cy, DrawPass::Back); drawVariantPiranhas(cx, cy); }
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 0);  // Goal Post left post: 32 (FUN_004ea2f0 [C])
     { MVR_PROF(11, "tiles"); tilePass(false); }
     // Objects whose Layer box says "In front of the ground" (ours).

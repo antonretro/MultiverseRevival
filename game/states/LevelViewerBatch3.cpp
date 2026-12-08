@@ -700,7 +700,14 @@ void LevelViewer::updateYoshi() {
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway) continue;
             if (e.kind() == Enemy::Kind::Piranha && e.type() == 0xbcc) continue;
-            if (std::fabs(e.x() - tx) < e.halfWidth() + YoshiVehicle::kTongueReach && ty > e.y() - e.height() - 2.0f && ty < e.y() + 2.0f) {
+            // A plant: only the part out of its pipe (above the mouth) can be reached; one fully inside is not touched, so the
+            // tongue never takes it through the pipe wall (ours [I]: the pipe tiles are in the way).
+            float bodyBottom = e.y();
+            if (e.kind() == Enemy::Kind::Piranha && !e.ceilingPiranha()) {
+                if (e.piranhaSink() >= e.height()) continue;
+                bodyBottom = e.y() - e.piranhaSink();  // the pipe mouth
+            }
+            if (std::fabs(e.x() - tx) < e.halfWidth() + YoshiVehicle::kTongueReach && ty > e.y() - e.height() - 2.0f && ty < bodyBottom + 2.0f) {
                 const bool hold = e.kind() == Enemy::Kind::GreenKoopa || e.kind() == Enemy::Kind::RedKoopa ||
                                   e.kind() == Enemy::Kind::Buzzy || e.kind() == Enemy::Kind::Spiny;
                 // RedKoopa 0xbc1 is held as 0xbba (FUN_005087a0) [C]; it comes back out as a red shell here [I].
@@ -712,13 +719,14 @@ void LevelViewer::updateYoshi() {
                 break;
             }
         }
-        // Aggressive / Jumping Piranha Plants: the same test on the plant's own 16 x 24 body as the plain plant above (its feet
-        // drawY() are 24 - rise below the pipe mouth, so one still in the pipe is out of the tongue's reach). This box used to sit
-        // 24 px above the drawn plant and skipped a plant with rise <= 4, so the tongue went through the plant on screen.
+        // Aggressive / Jumping Piranha Plants: the same rule as the plain plant above, on the part of the 16 x 24 body that is
+        // out of the pipe (bodyTop() down to the mouth y, or to the feet drawY() while a Jumping one is above the mouth). This box
+        // used to sit 24 px above the drawn plant and skipped a plant with rise <= 4, so the tongue went through it on screen.
         for (VariantEnemy& v : b3_.variants) {
             if (caught) break;
-            if (v.gone() || !v.isPiranha()) continue;
-            if (std::fabs(v.x - tx) < v.halfWidth() + YoshiVehicle::kTongueReach && ty > v.bodyTop() - 2.0f && ty < v.drawY() + 2.0f) {
+            if (v.gone() || !v.isPiranha() || v.rise() <= 0.0f) continue;
+            if (std::fabs(v.x - tx) < v.halfWidth() + YoshiVehicle::kTongueReach && ty > v.bodyTop() - 2.0f &&
+                ty < std::min(v.drawY(), v.y) + 2.0f) {
                 yv.catchWithTongue(v.type, 0, false);
                 tongueVariants_.push_back(v);
                 v.remove();
@@ -1630,9 +1638,14 @@ void LevelViewer::drawBatch3Back(int cx, int cy) {
         if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, rw.x(), rw.y(), cx, cy, player_.x() > rw.x());
         else noteFallback("MISSING_ART", "Enemy 3036 (no Enemy frame " + std::to_string(legacy) + ")");
     }
-    // Aggressive (3051) / Jumping (3084) Piranha Plants come up out of their pipe like the plain plant: Demo 2.1 draws the
-    // plants at 32, behind the tile layer 33 (FUN_0046d530 [C], drawEnemies Back), so the part still in the pipe is hidden.
-    // One riding Yoshi's tongue is drawn by drawBatch3 (in front: it is out of the pipe).
+}
+
+// Aggressive (3051) / Jumping (3084) Piranha Plants come up out of their pipe like the plain plant: Demo 2.1 draws the plants at
+// 32, behind the tile layer 33 (FUN_0046d530 [C]); render calls this right after drawEnemies(Back), so liquids, back structures
+// and the rest under 32 stay behind them and the part still in the pipe is hidden. In play only (the editor shows them in
+// drawBatch3); one riding Yoshi's tongue is drawn by drawBatch3 too (in front: it is out of the pipe).
+void LevelViewer::drawVariantPiranhas(int cx, int cy) {
+    if (!playing_) return;
     for (const VariantEnemy& v : b3_.variants) {
         if (v.gone() || !v.isPiranha()) continue;
         drawEnemyTypeFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, v.drawY(), false, cx, cy);

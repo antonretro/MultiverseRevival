@@ -491,6 +491,57 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (int i = 0; i < 25; ++i) v.tick();
         CHECK(!v.batch3().variants.empty() && !v.batch3().variants[0].gone(), "3051 hidden: the tongue passes over it");
     }
+    // A real 2-tile pipe (columns 9-10, head on row 11, body on row 12: mouth at y 176, x 144-176) with the plant in it.
+    // Yoshi on the ground beside it: his tongue (y 198) is at the height of the pipe body, so a plant hidden in the pipe is
+    // not eaten through the pipe wall. Yoshi on a 2-tile ledge level with the mouth: a plant that is out is eaten.
+    auto pipeLevel = [&](const char* name, int type, float yoshiX, bool ledge) {
+        v.newLevel(name, false);
+        v.editTile(9, 11, 14); v.editTile(10, 11, 15);
+        v.editTile(9, 12, 30); v.editTile(10, 12, 31);
+        if (ledge) for (int tx = 5; tx <= 8; ++tx) { v.editTile(tx, 11, 1); v.editTile(tx, 12, 1); }
+        const float yoshiY = ledge ? 176.0f : 208.0f;
+        put(v, "Vehicle", {{"Type", 8001}, {"X", yoshiX}, {"Y", yoshiY}});
+        put(v, "Enemy", {{"Type", type}, {"X", 160.0}, {"Y", 176.0}});
+        v.startPlaytest(yoshiX, yoshiY - 50.0f);
+        mount(v);
+    };
+    auto plantThere = [&](int type) {
+        if (type == 3051) return !v.batch3().variants.empty() && !v.batch3().variants[0].gone();
+        for (const Enemy& e : v.enemies())
+            if (e.type() == type && e.state() != Enemy::State::Gone) return true;
+        return false;
+    };
+    auto plainSink = [&](int type) {
+        for (const Enemy& e : v.enemies())
+            if (e.type() == type) return e.piranhaSink();
+        return -1.0f;
+    };
+    for (const int type : {3003, 3051}) {
+        // Ground, Yoshi's 12 px ride box against the pipe's left side (x 144) and Mario 23 px from the plant: the plain plant
+        // stays down (Mario beside the pipe, < 24 px), 3051 waits 120 ticks.
+        pipeLevel("yoshi pipe hidden", type, 138.0f, false);
+        const bool hidden = type == 3051 ? (!v.batch3().variants.empty() && v.batch3().variants[0].rise() <= 0.0f)
+                                         : plainSink(type) >= 24.0f;
+        CHECK(hidden, (std::to_string(type) + " in a pipe: still hidden when the tongue comes out").c_str());
+        press(run);
+        for (int i = 0; i < 25; ++i) v.tick();
+        CHECK(plantThere(type), (std::to_string(type) + " in a pipe: Yoshi on the ground cannot eat it through the pipe").c_str());
+
+        // On the ledge, level with the mouth: wait until the plant is out (16 of its 24 px), then the tongue takes it.
+        pipeLevel("yoshi pipe out", type, 128.0f, true);
+        auto outNow = [&]() {
+            if (type == 3051) return !v.batch3().variants.empty() && v.batch3().variants[0].rise() >= 16.0f;
+            const float s = plainSink(type);
+            return s >= 0.0f && s <= 8.0f;
+        };
+        int waited = 0;
+        while (!outNow() && waited < 400) { v.tick(); ++waited; }
+        CHECK(outNow(), (std::to_string(type) + " in a pipe: comes out").c_str());
+        press(run);
+        int f = 0;
+        for (int i = 0; i < 30; ++i) { v.tick(); if (i % 3 == 0) shot(v, "b6_yoshi_piranha/pipe_" + std::to_string(type), "f" + std::to_string(f++)); }
+        CHECK(!plantThere(type), (std::to_string(type) + " in a pipe: out of it, Yoshi on the ledge eats it").c_str());
+    }
 
     // ---- D. Ground pound (card 0x200): Demo 2.1 FUN_005dbfa0 (fall), FUN_005d73c0 (landing on blocks), FUN_005d6fb0 (enemies) ----
     // Mario starts in the air over column 10 (x 168); a block at (10, 9) has its top at y 144; the ground top is y 208.
