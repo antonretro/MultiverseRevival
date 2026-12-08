@@ -2709,6 +2709,21 @@ static void pipeChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir)
         const uint8_t before0 = sheet.px[probe];
         CHECK(pipegen::recolour(sheet, ref, 2) && sheet.px[probe] > before0, "PipeGen: Color 2 recolours the pipe pieces onto the reference block's ramp");
         CHECK(!pipegen::recolour(sheet, ref, 0) && !pipegen::recolour(sheet, ref, 4), "PipeGen: only colours 1-3 are recoloured");
+        // A sheet that cannot get a crossing (no horizontal body art, or too short) stays without crossing tiles: the renderer
+        // then draws the plain body (TextureCache::pipeGenerated reports hasCrossing = false), never a blank 2x2.
+        pipegen::Image bare;
+        bare.w = 256; bare.h = 512;
+        bare.px.assign(static_cast<size_t>(256) * 512 * 4, 0);
+        for (int t : {30, 31, 14, 15}) fill(bare, t, 20, 140, 20);  // vertical pieces only: no tiles 12 / 28
+        CHECK(!pipegen::addCrossing(bare) && pipegen::tileEmpty(bare, 142) && pipegen::tileEmpty(bare, 159),
+              "PipeGen: a sheet without horizontal body art gets no crossing (the plain body is drawn instead)");
+        for (int t : {12, 28}) fill(bare, t, 20, 140, 20);
+        pipegen::Image shortSheet = bare;
+        shortSheet.h = 128;  // 8 tile rows: the crossing tiles (rows 8-9) are not on it
+        shortSheet.px.resize(static_cast<size_t>(256) * 128 * 4);
+        CHECK(!pipegen::addCrossing(shortSheet) && pipegen::tileEmpty(shortSheet, 142), "PipeGen: a sheet under 10 rows gets no crossing");
+        pipegen::Image empty;
+        CHECK(!pipegen::addCrossing(empty) && pipegen::tileEmpty(empty, 142), "PipeGen: an empty image gets no crossing");
     }
 
     // In a level.

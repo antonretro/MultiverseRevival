@@ -300,6 +300,7 @@ void LevelViewer::setupLevel() {
         const TextureCache::Found tile = textures_->findThemed("Tile", theme_.suffixes("Tile"), "Tile");
         tileLookup_ = tile;
         if (!tile.image.empty()) { theme_.tileImage = tile.image; }
+        pipeArt_.valid = false;  // the pipe art of the new style / theme is decided again (ensurePipeArt)
     }
     laps.lap("tile");
     // Per-style HUD (game/ui/StyleHud, Beta 5): the style's own Hud sheet, the theme's HudSprite picture and the
@@ -1733,56 +1734,84 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
     }
 }
 
-void LevelViewer::drawStructures(int cx, int cy, bool front) {
-    SDL_Texture* tiles = textures_->get(theme_.tileImage);
+// The pipe art decisions of the current style / theme, made once (and again only when the texture cache or the tile / pipe sheet
+// changes), not per pipe tile per frame: the style's own Pipe.png, the crossing art flags, the ramp file for generated colours.
+void LevelViewer::ensurePipeArt() {
+    PipeArtCache& pa = pipeArt_;
+    if (pa.valid && pa.owner == textures_.get()) return;  // (setupLevel clears `valid` whenever the theme's sheets change)
     const auto pipeLookup = textures_->findThemed("Pipe", theme_.suffixes("Pipe"), "Pipe");
+    pa = PipeArtCache();
+    pa.valid = true;
+    pa.owner = textures_.get();
+    pa.tileImage = theme_.tileImage;
+    pa.pipeImage = pipeLookup.image;
+    pa.tiles = textures_->get(theme_.tileImage);
     // A style's own Pipe.png always wins and is drawn as it is (the original does the same; v7.25's WarioLand yellow / green /
-    // pink is that style's real art). Only the SHARED ramp file below must follow Demo 2.1's orange / blue / red order.
-    const std::string pipeFile = textures_->pathOf(pipeLookup.image);
-    const bool matchingAtlas = pipeLookup.tier >= 0 && pipeLookup.tier <= tileLookup_.tier && !pipeFile.empty();
-    const bool ownRejected = false;
-    if (!sharedPipeTried_) {  // the ramps come from the first Demo 2.1-order Pipe.png in the data folders
+    // pink is that style's real art). Only the SHARED ramp file must follow Demo 2.1's orange / blue / red order.
+    pa.pipeFile = textures_->pathOf(pipeLookup.image);
+    const bool matchingAtlas = pipeLookup.tier >= 0 && pipeLookup.tier <= tileLookup_.tier && !pa.pipeFile.empty();
+    if (matchingAtlas) {
+        pa.atlas = textures_->get(pipeLookup.image);
+        for (int c = 0; c < 3; ++c)
+            for (int r = 0; r < 4; ++r)
+                for (int k = 0; k < 5; ++k) pa.atlasArt[c][r][k] = textures_->tileHasArt(pipeLookup.image, r * 16 + c * 5 + k);
+    }
+    pa.realArt = true;
+    for (int t : {142, 143, 158, 159}) pa.realArt = pa.realArt && textures_->tileHasArt(theme_.tileImage, t);  // all four, else it is built whole
+    if (!sharedPipeTried_) {  // the data-folder ramp file: the first Demo 2.1-order Pipe.png (searched once)
         sharedPipeTried_ = true;
         for (const std::string& dir : dataDirs_) {
             const std::string f = (fs::path(dir) / "Resources" / "Sprite" / "Pipe.png").string();
             if (vfs::exists(f) && textures_->pipeFileFollowsOrder(f)) { sharedPipeFile_ = f; break; }
         }
-        if (sharedPipeFile_.empty() && matchingAtlas && textures_->pipeFileFollowsOrder(pipeFile)) sharedPipeFile_ = pipeFile;
     }
+    // The ramp for this style: the data-folder file, else (decided per style) its own Pipe.png when that follows the order.
+    pa.ramp = sharedPipeFile_;
+    if (pa.ramp.empty() && matchingAtlas && textures_->pipeFileFollowsOrder(pa.pipeFile)) pa.ramp = pa.pipeFile;
+}
+
+void LevelViewer::drawStructures(int cx, int cy, bool front) {
+    ensurePipeArt();
+    PipeArtCache& pa = pipeArt_;
+    SDL_Texture* tiles = pa.tiles;
     for (const PipeTile& pt : pipeTiles_) {
         if (pt.front != front) continue;
         SDL_Texture* sheet = tiles;
         int tileId = pt.tileId;
         int col = tileId % 16, row = tileId / 16;
-        // 1. The style's own Pipe.png (colours 1-3) always wins.
+        // 1. The style's own Pipe.png (colours 1-3) always wins (the original draws it as it is, whatever its colours).
         bool own = false;
         int pipeCol = -1, pipeRow = 0;
         const bool pipePiece = pipeart::atlasPiece(tileId, pipeCol, pipeRow);
-        if (pt.color >= 1 && pt.color <= 3 && pipePiece) {
-            const int base = (pt.color - 1) * 5;
-            SDL_Texture* atlas = matchingAtlas && textures_->tileHasArt(pipeLookup.image, pipeRow * 16 + base + pipeCol)
-                ? textures_->get(pipeLookup.image) : nullptr;
-            if (atlas) { sheet = atlas; col = base + pipeCol; row = pipeRow; own = true; }
+        if (pt.color >= 1 && pt.color <= 3 && pipePiece && pa.atlas && pa.atlasArt[pt.color - 1][pipeRow][pipeCol]) {
+            sheet = pa.atlas; col = (pt.color - 1) * 5 + pipeCol; row = pipeRow; own = true;
         }
         // 2. Otherwise a coloured pipe is recoloured from the theme's own green pipe tiles, and a crossing the sheet has no art
-        // for is built from its own body tiles (engine/render/PipeGen.h, runtime only); last resort: the old tint / the plain body.
+        // for is built from its own body tiles (engine/render/PipeGen.h, runtime only). Whatever sheet ends up drawn, a crossing
+        // it holds no art for is drawn as the plain body (never a blank 2x2 hole in the pipe).
         const bool crossing = pipeart::isCrossing(tileId);
-        const bool realArt = !crossing || (textures_->tileHasArt(theme_.tileImage, 142) && textures_->tileHasArt(theme_.tileImage, 143) &&
-                                           textures_->tileHasArt(theme_.tileImage, 158) && textures_->tileHasArt(theme_.tileImage, 159));  // all four, else it is built whole
+        const bool realArt = !crossing || pa.realArt;
         const bool recolour = pt.color >= 1 && pt.color <= 3 && pipePiece;
-        if (static const bool logPipes = std::getenv("MVR_PIPE_LOG") != nullptr; logPipes) {  // proof: what each pipe piece is drawn from
-            static std::set<std::string> said;
-            const std::string what = std::string(own ? "own Pipe.png" : recolour ? (ownRejected ? "generated recolour (own Pipe.png not orange/blue/red)" : "generated recolour") : "tile sheet") + (crossing ? (own || realArt ? ", crossing real" : ", crossing generated") : "");
-            const std::string line = "PIPEART style=" + styleName() + " tileSheet=" + theme_.tileImage + " pipeSheet=" + pipeLookup.image + " pipeFile=" + textures_->pathOf(pipeLookup.image) + " tier=" + std::to_string(pipeLookup.tier) + "/" + std::to_string(tileLookup_.tier) + " color=" + std::to_string(pt.color) + " " + what;
-            if (said.insert(line).second) SDL_Log("%s", line.c_str());
-        }
-        if (!own) {
-            if (recolour || !realArt) {
-                if (SDL_Texture* gen = textures_->pipeGenerated(theme_.tileImage, sharedPipeFile_, recolour ? pt.color : 0)) sheet = gen;
-                else if (recolour) { if (SDL_Texture* tint = textures_->pipeTint(theme_.tileImage, pt.color)) sheet = tint; }
-                if (crossing && sheet == tiles && !realArt) { tileId = pipeart::plainBodyFor(tileId); col = tileId % 16; row = tileId / 16; }
+        bool sheetCross = realArt;  // does the chosen sheet hold the crossing tiles
+        if (!own && (recolour || !realArt)) {
+            const int idx = recolour ? pt.color : 0;
+            if (!pa.genTried[idx]) {
+                pa.genTried[idx] = true;
+                pa.gen[idx] = textures_->pipeGenerated(theme_.tileImage, pa.ramp, idx, &pa.genCross[idx]);
+            }
+            if (pa.gen[idx]) { sheet = pa.gen[idx]; sheetCross = pa.genCross[idx]; }
+            else if (recolour) {
+                if (!pa.tintTried[idx]) { pa.tintTried[idx] = true; pa.tint[idx] = textures_->pipeTint(theme_.tileImage, idx); }
+                if (pa.tint[idx]) { sheet = pa.tint[idx]; sheetCross = pa.realArt; }
             }
         }
+        if (static const bool logPipes = std::getenv("MVR_PIPE_LOG") != nullptr; logPipes) {  // proof: what each pipe piece is drawn from
+            static std::set<std::string> said;
+            const std::string what = std::string(own ? "own Pipe.png" : recolour ? "generated recolour" : "tile sheet") + (crossing ? (own || realArt ? ", crossing real" : sheetCross ? ", crossing generated" : ", crossing plain body") : "");
+            const std::string line = "PIPEART style=" + styleName() + " tileSheet=" + theme_.tileImage + " pipeSheet=" + pa.pipeImage + " pipeFile=" + pa.pipeFile + " color=" + std::to_string(pt.color) + " " + what + (sheet ? (TextureCache::hasHdPartner(sheet) ? " [hd partner]" : " [no hd partner]") : "");
+            if (said.insert(line).second) SDL_Log("%s", line.c_str());
+        }
+        if (crossing && !own && !sheetCross) { tileId = pipeart::plainBodyFor(tileId); col = tileId % 16; row = tileId / 16; }
         if (!sheet) continue;
         SDL_Rect src{col * T, row * T, T, T};
         // bumpOffset: a Message Block (MapObject 1022, tile 0x14, drawn here, not by the tile layer) hops when hit, like a ?

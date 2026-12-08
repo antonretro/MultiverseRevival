@@ -25,15 +25,6 @@ bool tileOk(const Image& im, int tile) {
     const int ts = im.tile();
     return ts > 0 && (tile / 16 + 1) * ts <= im.h;
 }
-// The collar's half width at row v (0..31, in 16 px units): a rounded band through the middle of the 2x2, tapering at both ends.
-int collarHalf(int v) {
-    const int e = std::min(v, 31 - v);  // distance from the nearest end
-    if (e < 2) return 0;
-    if (e == 2) return 3;
-    if (e == 3) return 4;
-    if (e == 4) return 5;
-    return 6;
-}
 int distinctColours(const Image& im, const std::vector<int>& tiles) {
     std::map<uint32_t, int> seen;
     const int ts = im.tile();
@@ -47,16 +38,19 @@ int distinctColours(const Image& im, const std::vector<int>& tiles) {
     }
     return static_cast<int>(seen.size());
 }
-// Coverage (0..1) of the generated collar at a pixel of the 2x2 (S px square): a rounded capsule through the middle, 4x4 samples.
-double collarCover(int x, int y, int S) {
-    if (x < 0 || y < 0 || x >= S || y >= S) return 0;
-    const double a = S * 6.0 / 32.0, b = S * 14.5 / 32.0, cx = S / 2.0, cy = S / 2.0;
+// Coverage (0..1) of the horizontal pipe's end at a pixel of a crossing piece (ts wide, 2 * ts tall: both cells of the pipe), for a run
+// entering from the LEFT edge: the horizontal body runs from x = 0 to a rounded end about 45% across, the vertical body shows on the
+// right. `fromRight` mirrors it (the run entering from the right edge). 4x4 samples; x / y outside the piece cover nothing.
+double collarCover(int x, int y, int ts, bool fromRight) {
+    if (x < 0 || y < 0 || x >= ts || y >= ts * 2) return 0;
     int in = 0;
     for (int j = 0; j < 4; ++j)
         for (int i = 0; i < 4; ++i) {
-            const double px = x + (i + 0.5) / 4 - cx, py = y + (j + 0.5) / 4 - cy;
-            const double t = std::abs(py) / b;
-            if (t < 1 && std::abs(px) <= a * std::sqrt(1 - t * t * t * t)) ++in;
+            double sx = x + (i + 0.5) / 4;
+            const double sy = y + (j + 0.5) / 4;
+            if (fromRight) sx = ts - sx;
+            const double u = std::clamp((sy - ts) / ts, -1.0, 1.0);  // -1 .. 1 down the two cells
+            if (sx <= ts * 0.40 + ts * 0.14 * std::sqrt(std::max(0.0, 1 - u * u))) ++in;
         }
     return in / 16.0;
 }
@@ -122,45 +116,38 @@ bool addCrossing(Image& sheet) {
             if (opaque(c) && lum(c) < best) { best = lum(c); rim = c; }
         }
     if (!rim) return false;
-    const int S = ts * 2;
-    // A smooth (HD / gradient) sheet gets a seamless collar: the horizontal body is one straight cylinder, so its middle column is
-    // repeated across the collar (no tile-edge wrap), and the collar's edge is anti-aliased with a soft dark outline.
-    if (distinctColours(sheet, {12, 28, 30, 31}) > 24) {
-        for (int y = 0; y < S; ++y)
-            for (int x = 0; x < S; ++x) {
-                const int col = x / ts, row = y / ts;
-                const uint32_t base = tilePixel(sheet, col == 0 ? 30 : 31, x % ts, y % ts);
-                const double cov = collarCover(x, y, S);
+    // Two separate pieces, as in the original (each one is a 1 x 2 cell pair at the end of a run): column 1 (tiles 143 / 159) is the
+    // body-LEFT cell where a run enters from the left, column 0 (142 / 158) the body-RIGHT cell where a run enters from the right
+    // (its mirror). Each is the vertical pipe's own body cell with the horizontal pipe's rounded end over the entry side; the other
+    // side is the vertical body untouched, so nothing dark is ever filled in where the vertical pipe should show.
+    // A smooth (HD / gradient) sheet repeats the horizontal body's middle column (a straight cylinder: no tile-edge wrap) and
+    // anti-aliases the end with a soft dark outline; a pixel-art sheet keeps hard pixels and its own rim colour.
+    const bool smooth = distinctColours(sheet, {12, 28, 30, 31}) > 24;
+    for (int piece = 0; piece < 2; ++piece) {
+        const bool fromRight = piece == 0;  // column 0 = right-entry
+        const int baseTile = fromRight ? 31 : 30;
+        for (int y = 0; y < ts * 2; ++y)
+            for (int x = 0; x < ts; ++x) {
+                const int row = y / ts;
+                const uint32_t base = tilePixel(sheet, baseTile, x, y % ts);
+                const double cov = collarCover(x, y, ts, fromRight);
+                const int nx = fromRight ? x - 1 : x + 1;  // the neighbour on the end's side
                 uint32_t c = base;
                 if (cov > 0) {
-                    const uint32_t fill = tilePixel(sheet, row == 0 ? 12 : 28, ts / 2, y % ts);
+                    const uint32_t fill = tilePixel(sheet, row == 0 ? 12 : 28, smooth ? ts / 2 : x, y % ts);
                     if (opaque(fill)) {
-                        bool nearEdge = cov < 1;
-                        for (int k = 0; k < 4 && !nearEdge; ++k) {
-                            const int nx = x + (k == 0) - (k == 1), ny = y + (k == 2) - (k == 3);
-                            nearEdge = collarCover(nx, ny, S) < 1;
+                        if (smooth) {
+                            const bool edge = cov < 1 || collarCover(nx, y, ts, fromRight) < 1;
+                            c = mix(base, edge ? shade(fill, 0.55) : fill, cov);
+                        } else if (cov >= 0.5) {
+                            c = collarCover(nx, y, ts, fromRight) < 0.5 ? rim : fill;
                         }
-                        const uint32_t edge = nearEdge ? shade(fill, 0.55) : fill;
-                        c = mix(base, edge, cov);
                     }
                 }
-                setPixel(sheet, (kCrossTiles[row * 2 + col] % 16) * ts + x % ts, (kCrossTiles[row * 2 + col] / 16) * ts + y % ts, c);
+                const int tile = kCrossTiles[row * 2 + (fromRight ? 0 : 1)];
+                setPixel(sheet, (tile % 16) * ts + x, (tile / 16) * ts + y % ts, c);
             }
-        return true;
     }
-    for (int y = 0; y < S; ++y)
-        for (int x = 0; x < S; ++x) {
-            const int u = x * 16 / ts, v = y * 16 / ts;  // 0..31 in 16 px units
-            const int col = x / ts, row = y / ts;
-            uint32_t c = tilePixel(sheet, col == 0 ? 30 : 31, x % ts, y % ts);  // the vertical body underneath
-            const int half = collarHalf(v);
-            const int dx = u >= 16 ? u - 16 : 15 - u;  // distance from the centre line
-            if (half > 0 && dx < half) {
-                const bool edge = dx == half - 1 || collarHalf(v - 1) <= dx || collarHalf(v + 1) <= dx;
-                c = edge ? rim : tilePixel(sheet, row == 0 ? 12 : 28, (x + ts / 2) % ts, y % ts);
-            }
-            setPixel(sheet, (kCrossTiles[row * 2 + col] % 16) * ts + x % ts, (kCrossTiles[row * 2 + col] / 16) * ts + y % ts, c);
-        }
     return true;
 }
 
