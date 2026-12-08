@@ -3829,7 +3829,7 @@ void LevelViewer::tick() {
         if (player_.spinJump() && player_.onGround()) player_.setSpinJump(false);  // a spin jump ends on landing
         // Wall kick (7.8 ControllableObject state 0x13: new vx / vy, facing flipped, then "JumpBig" / "JumpSmall" by size
         // [C]; Demo 2.1 has no wall jump). The ground-jump test below never saw it, so it was silent (AccAppsBlued, Beta 6).
-        if (player_.wallKicked()) playSE(player_.big() ? "JumpBig" : "JumpSmall");
+        if (player_.takeWallKick()) playSE(player_.big() ? "JumpBig" : "JumpSmall");
         if (player_.swimming() || player_.inWater()) {
             player_.setSpinJump(false);
             if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");

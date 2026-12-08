@@ -34,6 +34,8 @@ public:
     void setWallJump(bool on) { wallJump_ = on; }
     bool wallSliding() const { return wallSliding_; }
     bool wallKicked() const { return wallKicked_; }  // a wall kick started this tick (the viewer plays its jump sound)
+    // One-shot read for the sound: the viewer skips tick() on vine / Sky ticks, so a plain read would replay it each tick.
+    bool takeWallKick() { const bool k = wallKicked_; wallKicked_ = false; return k; }
     void setSlopeSlide(bool on) { slopeSlide_ = on; if (!on) slopeSliding_ = false; }
     bool slopeSliding() const { return slopeSliding_; }
     static constexpr float kWallSlideSpeed = 1.25f, kWallKickSpeed = 2.0f;
