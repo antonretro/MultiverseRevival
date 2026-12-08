@@ -42,8 +42,12 @@ def pose(big, name):
     elif name == "jump":
         hip = (cx, fy - leg - 3)
         neck = (cx, hip[1] - tor); head = (cx, neck[1] - r)
-        p.update(hip=hip, neck=neck, head=head, hands=[a(neck, -150, arm), a(neck, 150, arm)],
-                 feet=[a(hip, -28, leg * 0.8), a(hip, 40, leg * 0.8)], knees=[a(hip, -50, leg / 2), a(hip, 30, leg / 2)])
+        # Facing right like every other frame: the front arm punches up and forward, the back arm swings down behind, the
+        # front knee is raised forward and the back leg trails. The hands stay clear of the solid head (at +-150 they sat
+        # inside it and the arms vanished, Beta 6 #26); both knees bend forward (the back knee used to point backwards).
+        p.update(hip=hip, neck=neck, head=head, hands=[a(neck, 100, arm), a(neck, -60, arm)],
+                 knees=[a(hip, 75, leg / 2), a(hip, -18, leg / 2)],
+                 feet=[(cx + 4.6, hip[1] + leg * 0.75), a(hip, -32, leg * 0.95)])
     elif name == "crouch":
         drop = leg * 0.55
         hip = (cx, fy - leg + drop)
@@ -87,7 +91,9 @@ SMALL = {
     "walk1":  dict(h=(7, 4), hip=(7, 11), hands=[(5, 11), (10, 9)], legs=[((4, 13), (3, 15)), ((9, 12), (11, 14))]),
     "walk2":  dict(h=(7, 4), hip=(7, 11), hands=[(6, 11), (8, 11)], legs=[((6, 13), (6, 15)), ((8, 13), (8, 15))]),
     "walk3":  dict(h=(7, 4), hip=(7, 11), hands=[(10, 11), (4, 9)], legs=[((10, 13), (11, 15)), ((5, 12), (3, 14))]),
-    "jump":   dict(h=(7, 3), hip=(7, 10), hands=[(3, 5), (11, 5)], legs=[((5, 11), (3, 13)), ((9, 12), (11, 12))]),
+    # jump: faces right like the walk; front arm up and forward, back arm down behind (both clear of the head ring), front
+    # knee raised forward with the shin hanging down, back leg trailing (Beta 6 #26: it read as jumping backwards).
+    "jump":   dict(h=(7, 3), hip=(7, 10), hands=[(11, 6), (4, 9)], legs=[((10, 11), (10, 13)), ((6, 12), (4, 14))]),
     "crouch": dict(h=(8, 7), hip=(8, 12), hands=[(5, 12), (11, 11)], legs=[((11, 13), (11, 15)), ((5, 13), (5, 15))]),
     "die":    dict(h=(7, 3), hip=(7, 10), hands=[(3, 6), (11, 6)], legs=[((5, 12), (4, 14)), ((9, 12), (10, 14))], x=True),
     "skid":   dict(h=(5, 4), hip=(7, 11), hands=[(9, 9), (11, 11)], legs=[((8, 13), (8, 15)), ((11, 13), (12, 15))]),

@@ -144,7 +144,204 @@ def tiles(name):
     cell(11, t_pipe(p, "mouth_t")); cell(27, t_pipe(p, "mouth_b"))
     cell(13, t_pipe(p, "mouthr_t")); cell(29, t_pipe(p, "mouthr_b"))
     cell(12, t_pipe(p, "shaft_t")); cell(28, t_pipe(p, "shaft_b"))
+    platform_tiles(p, cell)
     return sh
+
+
+# ---- platforms and the other terrain pieces (Beta 6 #26) -----------------------------------------------------------------
+# DERIVED pieces: Stickman never had these cells. Each one is drawn from the style's existing pieces and colours only:
+# the ground's 2-px ink surface line, grass ticks and pencil hatch (t_ground), the brick's mortar lines (t_brick), the block
+# frame with corner dots (t_q / t_hard), the mushroom's dots (i_mushroom), the pipe's flat fill + darker stripe (t_pipe),
+# the pencil cloud (bg_clouds) and the stick-figure ink. Cell numbers are the original's (Platforms.h, MapObjectTiles.h).
+SEMI_FILL = (GREEN, BRICK, BLUE_L)                  # Semi Solid SubType 0 / 1 / 2 (green ledge, clay ledge, sky ledge)
+CAP_FILL = (RED, GREEN_D, GOLD)                     # Mushroom Island SubType 0 / 1 / 2, the power-up mushroom's colours
+
+
+def t_semi(fill, piece, ink=INK):
+    """One Semi Solid / Island piece. piece: 0-2 top l/c/r, 3-5 body row A, 6-8 body row B, 9-11 bottom (Platforms.h order).
+    Top: the ground's surface line with grass ticks over a flat fill; body: the fill with the ground's hatch and ink sides."""
+    side = piece % 3                                # 0 left, 1 middle, 2 right
+    row = piece // 3
+    im = new(16, 16, fill)
+    hatch(im, 1, 4 if row == 0 else 2, 14, 13, 6, ink, row)
+    if row == 0:
+        for x in range(16):
+            put(im, x, 0, ink); put(im, x, 1, ink)
+        for x in range(0, 16, 3):
+            put(im, x, 2, ink)
+        if side == 0: put(im, 0, 0, CLEAR)         # rounded outer corners of the ledge
+        if side == 2: put(im, 15, 0, CLEAR)
+    if side == 0:
+        for y in range(1 if row == 0 else 0, 16): put(im, 0, y, ink)
+    if side == 2:
+        for y in range(1 if row == 0 else 0, 16): put(im, 15, y, ink)
+    if row == 3:
+        for x in range(16): put(im, x, 15, ink)
+    return im
+
+
+def t_cap(fill, side, ink=INK):
+    """Mushroom Island cap piece (0 left, 1 middle, 2 right): a flat-topped cap with the mushroom's pale dots, rounded ends."""
+    im = new(16, 16)
+    x0, x1 = (2 if side == 0 else 0), (13 if side == 2 else 15)
+    rect(im, x0, 0, x1, 9, None, fill)
+    for x in range(x0, x1 + 1):
+        put(im, x, 0, ink); put(im, x, 9, ink)
+    if side == 0:
+        for y in range(2, 8): put(im, 0, y, ink)
+        put(im, 1, 1, ink); put(im, 1, 8, ink)
+        for y in range(2, 8): put(im, 1, y, fill)
+        put(im, 2, 0, CLEAR); put(im, 2, 9, CLEAR); put(im, 2, 1, ink); put(im, 2, 8, ink)
+    if side == 2:
+        for y in range(2, 8): put(im, 15, y, ink)
+        put(im, 14, 1, ink); put(im, 14, 8, ink)
+        for y in range(2, 8): put(im, 14, y, fill)
+        put(im, 13, 0, CLEAR); put(im, 13, 9, CLEAR); put(im, 13, 1, ink); put(im, 13, 8, ink)
+    dot = (252, 252, 250, 255)
+    for cx in ((6,) if side == 0 else (10,) if side == 2 else (3, 11)):
+        ellipse(im, cx - 2, 3, cx + 1, 6, ink, dot)
+    return im
+
+
+def t_stem(part, ink=INK):
+    """Mushroom Island stem: 'top'/'low' one centred column, or 'top_l'/'top_r'/'low_l'/'low_r' the two-column halves."""
+    im = new(16, 16)
+    two = part.endswith("_l") or part.endswith("_r")
+    if two:
+        left = part.endswith("_l")
+        xa, xb = (8, 15) if left else (0, 7)
+    else:
+        xa, xb = 4, 11
+    rect(im, xa, 0, xb, 15, None, TAN)
+    if not two or left: [put(im, xa, y, ink) for y in range(16)]
+    if not two or not left: [put(im, xb, y, ink) for y in range(16)]
+    if part.startswith("top"):                      # the cap's shadow under it: two pencil strokes
+        for x in range(xa + 1, xb, 2): put(im, x, 0, ink); put(im, x + 1, 1, ink)
+    return im
+
+
+def t_bridge(part, ink=INK):
+    """River Bridge: deck 'deck_l'/'deck'/'deck_r' (a plank with the brick's seams) and its rail 'rail_l'/'rail'/'rail_r'."""
+    im = new(16, 16)
+    if part.startswith("deck"):
+        rect(im, 0, 0, 15, 5, None, TAN)
+        for x in range(16): put(im, x, 0, ink); put(im, x, 5, ink)
+        for x in (3, 7, 11): [put(im, x, y, ink) for y in range(1, 5)]
+        if part == "deck_l": [put(im, 0, y, ink) for y in range(6)]
+        if part == "deck_r": [put(im, 15, y, ink) for y in range(6)]
+    else:
+        for x in range(16): put(im, x, 9, ink)
+        if part in ("rail_l", "rail"): [put(im, 1, y, ink) for y in range(8, 16)]; [put(im, 2, y, ink) for y in range(8, 16)]
+        if part == "rail_r": [put(im, 13, y, ink) for y in range(8, 16)]; [put(im, 14, y, ink) for y in range(8, 16)]
+        for y in (7, 8): put(im, 1 if part != "rail_r" else 13, y, ink); put(im, 2 if part != "rail_r" else 14, y, ink)
+    return im
+
+
+def t_cloud(ink=INK):
+    """Cloud block: the pencil cloud of the background (bg_clouds), shrunk to one tile."""
+    im = new(16, 16)
+    white = (252, 252, 250, 255)
+    for x0, y0, x1, y1 in ((0, 5, 7, 12), (4, 1, 11, 9), (8, 5, 15, 12), (2, 7, 13, 14)):
+        ellipse(im, x0, y0, x1, y1, ink, white)
+    for x0, y0, x1, y1 in ((1, 6, 6, 11), (5, 2, 10, 8), (9, 6, 14, 11), (3, 8, 12, 13)):
+        ellipse(im, x0, y0, x1, y1, white, white)
+    return im
+
+
+def t_framed(fill, ink=INK):
+    """The ?-block / hard-block frame (ink outline, corner dots) around a flat fill: the base of the block pieces below."""
+    im = new(16, 16, fill)
+    rect(im, 0, 0, 15, 15, ink)
+    for x, y in ((2, 2), (13, 2), (2, 13), (13, 13)):
+        put(im, x, y, ink)
+    return im
+
+
+def t_donut(falling=False, ink=INK):
+    im = t_framed((250, 200, 150, 255) if falling else (250, 232, 190, 255), ink)
+    ellipse(im, 4, 4, 11, 11, ink, None)
+    ellipse(im, 6, 6, 9, 9, ink, PAPER)
+    return im
+
+
+def t_spike(ink=INK):
+    """Spike block: the hard block's stone with ink spikes on every side."""
+    im = new(16, 16)
+    rect(im, 3, 3, 12, 12, ink, STONE)
+    for k in (3, 7, 11):
+        for t in range(3):
+            put(im, k + 1, t, ink); put(im, k + 1, 15 - t, ink); put(im, t, k + 1, ink); put(im, 15 - t, k + 1, ink)
+        put(im, k, 2, ink); put(im, k + 2, 2, ink); put(im, k, 13, ink); put(im, k + 2, 13, ink)
+        put(im, 2, k, ink); put(im, 2, k + 2, ink); put(im, 13, k, ink); put(im, 13, k + 2, ink)
+    line(im, (5, 5), (10, 10), ink)
+    return im
+
+
+def t_ice(ink=INK):
+    im = t_framed(BLUE_L, ink)
+    white = (252, 252, 250, 255)
+    line(im, (3, 9), (9, 3), white); line(im, (4, 12), (12, 4), white)
+    return im
+
+
+def t_death(ink=INK):
+    im = t_framed((240, 150, 140, 255), ink)
+    for cx in (5, 10):                                   # the stick figure's dead "X" eyes
+        line(im, (cx - 1, 5), (cx + 1, 7), ink); line(im, (cx - 1, 7), (cx + 1, 5), ink)
+    line(im, (5, 11), (10, 11), ink)
+    return im
+
+
+def t_safe(ink=INK):
+    im = t_framed(GREEN, ink)
+    line(im, (4, 8), (7, 11), ink); line(im, (7, 11), (12, 4), ink)
+    return im
+
+
+def t_flip(k=0, ink=INK):
+    """Flip block: a gold framed block; frames 1-3 are the spin (narrower, then edge-on)."""
+    w = (16, 10, 2, 10)[k]
+    im = new(16, 16)
+    x0 = (16 - w) // 2
+    rect(im, x0, 0, x0 + w - 1, 15, ink, GOLD if k != 2 else GOLD_D)
+    if w >= 10:
+        ellipse(im, x0 + w // 2 - 3, 5, x0 + w // 2 + 2, 10, ink, None)
+    return im
+
+
+def t_wall(p, top=False):
+    """Castle wall (Wall 1026: 113 top, 114 body): the style's brick, with merlons along the top piece."""
+    im = t_brick(p)
+    if top:
+        for x in range(16):
+            for y in range(0, 4): put(im, x, y, CLEAR)
+        for x0 in (0, 8):
+            rect(im, x0, 0, x0 + 5, 4, p["ink"], p["brick"])
+        for x in range(16): put(im, x, 4, p["ink"])
+    return im
+
+
+def platform_tiles(p, cell):
+    # Semi Solid 1021 (SubType 0..2 = cell + 3 * SubType) and Island 1013 (= SubType 0): rows 3..6, columns 7..15
+    for st in range(3):
+        for piece in range(12):
+            base = (0x37, 0x38, 0x39, 0x47, 0x48, 0x49, 0x57, 0x58, 0x59, 0x67, 0x68, 0x69)[piece]
+            cell(base + 3 * st, t_semi(SEMI_FILL[st], piece, p["ink"]))
+    # Mushroom Island 1019: caps 0x23-0x25 (+16 per SubType), stems 0x36 / 0x46 and 0x16 0x17 / 0x26 0x27
+    for st in range(3):
+        for side in range(3):
+            cell(0x23 + side + 16 * st, t_cap(CAP_FILL[st], side, p["ink"]))
+    cell(0x36, t_stem("top")); cell(0x46, t_stem("low"))
+    cell(0x16, t_stem("top_l")); cell(0x17, t_stem("top_r")); cell(0x26, t_stem("low_l")); cell(0x27, t_stem("low_r"))
+    # River Bridge 1016: rail 0x20-0x22 over the deck 0x30-0x32
+    for k, s in enumerate(("_l", "", "_r")):
+        cell(0x20 + k, t_bridge("rail" + s)); cell(0x30 + k, t_bridge("deck" + s))
+    # Wall 1026 / 1020
+    cell(113, t_wall(p, True)); cell(114, t_wall(p))
+    # terrain blocks of the palette's Blocks panel
+    cell(102, t_cloud()); cell(64, t_donut()); cell(65, t_donut(True)); cell(66, t_spike()); cell(84, t_spike())
+    cell(120, t_ice()); cell(136, t_death()); cell(138, t_safe())
+    for k in range(4): cell(152 + k, t_flip(k))
 
 
 # ---- items (Item.sprite numbering) -----------------------------------------------------------------------------------
@@ -575,6 +772,18 @@ def design_palette():
     body = new(16, 16); rect(body, 3, 0, 12, 15, INK, GREEN); slot(18, body)
     slot(16, m_flag(GOLD, 12) if False else _start_icon())
     slot(84, m_checkpoint(0)); slot(85, m_pole_icon()); slot(86, m_castle())
+    # platform objects (Beta 6 #26): each icon is the object's own tiles, 2 x 2 (PaletteData.cpp slots)
+    p = PALETTES["Overworld"]
+    def quad(a, b, c, d):
+        im = new(32, 32)
+        for k, t in enumerate((a, b, c, d)):
+            if t is not None: im.alpha_composite(t, ((k % 2) * 16, (k // 2) * 16))
+        return im
+    slot(27, quad(t_semi(SEMI_FILL[0], 0), t_semi(SEMI_FILL[0], 2), t_semi(SEMI_FILL[0], 9), t_semi(SEMI_FILL[0], 11)))   # Semi Solid
+    slot(19, quad(t_semi(SEMI_FILL[0], 0), t_semi(SEMI_FILL[0], 2), t_semi(SEMI_FILL[0], 3), t_semi(SEMI_FILL[0], 5)))    # Island
+    slot(25, quad(t_cap(CAP_FILL[0], 0), t_cap(CAP_FILL[0], 2), t_stem("top_l"), t_stem("top_r")))                       # Mushroom Island
+    slot(22, quad(t_bridge("rail_l"), t_bridge("rail_r"), t_bridge("deck_l"), t_bridge("deck_r")))                       # River Bridge
+    slot(26, quad(t_wall(p, True), t_wall(p, True), t_wall(p), t_wall(p)))                                              # Wall
     return sheet
 
 

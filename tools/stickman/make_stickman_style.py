@@ -65,14 +65,34 @@ def shared():
     save(im, "Font.png")
     sprite_json("FontPP.sprite", frames, [(0, 0)] * len(frames))
     cells, anchors = sf.hud()
+    for i, im in hud_heads().items():
+        cells[i] = im; anchors[i] = (im.width // 2, im.height)       # heads anchor bottom-centre, like the shared sheet's
     n = max(cells) + 1
     ordered = [cells[i] for i in range(n)]
     sh, rects = sheet_from_cells(ordered, 8, 96, 32)
+    offs = [anchors[i] for i in range(n)]
     save(sh, "Hud.png")
-    sprite_json("Hud.sprite", rects, [anchors[i] for i in range(n)])
-    sh, rects, offs = su.ui_element()
-    save(sh, "UIElement.png"); sprite_json("UIElement.sprite", rects, offs)
+    sprite_json("Hud.sprite", rects, offs)
+    sh2, rects2, offs2 = su.ui_element()
+    save(sh2, "UIElement.png"); sprite_json("UIElement.sprite", rects2, offs2)
     OUT = keep
+    # The style's own HUD sheet (Stickman/Sprite/Hud.png): StyleHud uses a style's own Hud.sprite before the shared one, so
+    # the lives icon is the stick figure's head, never the first data folder's Mario / Toad head (Beta 6 #26).
+    save(sh, "Hud.png")
+    sprite_json("Hud.sprite", rects, offs)
+
+
+def hud_heads():
+    """HUD lives heads (Hud.sprite 25 Mario, 40 Luigi, 41 Toad, 42 unknown, 43 Peach): the head of the big player sheet's
+    stand frame in that character's headband colour, cut out of the same drawing the player uses."""
+    out = {}
+    for frame, band in ((25, BANDS["Mario"]), (40, BANDS["Luigi"]), (41, BANDS["Toad"]), (42, (150, 150, 160, 255)),
+                        (43, (240, 150, 190, 255))):
+        im = pl.draw(True, "stand", band)
+        top = im.getbbox()[1]
+        head = im.crop((0, top, 16, top + 11))                         # the head and a neck stub
+        out[frame] = head.crop(head.getbbox())
+    return out
 
 
 def theme_settings():
@@ -101,8 +121,12 @@ def theme_settings():
                 {"AutoScrollH": -0.06, "AutoScrollV": 0.0, "FixedTo": 0, "Name": "Clouds", "ScrollRatio": 0.12},
                 {"AutoScrollH": 0.0, "AutoScrollV": 0.0, "FixedTo": 1, "Name": "Hills", "ScrollRatio": 0.3}],
             "BgObjectDefinition": [], "BgObjectSetDefinition": [],
-            "ThemeDefinition": [theme("Overworld", "Sky", layers="Clouds,Hills"), theme("Underground", "Underground"),
-                                theme("Castle", "Underground"), theme("Underwater", "Water", env=1)],
+            # Music: Stickman is our own style and has no tracks of its own (no BGM folder; no Nintendo or other music in git).
+            # Each theme names the game's standard track for its theme (Resources/BGM/<name> in the data folders, the same
+            # ones the original plays for a theme), so the music never hangs on the theme-name fallback (Beta 6 #26).
+            "ThemeDefinition": [theme("Overworld", "Sky", layers="Clouds,Hills", bgm="Overworld"),
+                                theme("Underground", "Underground", bgm="Underground"),
+                                theme("Castle", "Underground", bgm="Castle"), theme("Underwater", "Water", env=1, bgm="UnderWater")],
         },
     }
     d = OUT.parent
