@@ -334,7 +334,9 @@ int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
     return SDL_RenderCopyExF(r, t, s, &f, angle, nullptr, static_cast<SDL_RendererFlip>(flip));
 }
 
-TextureCache::~TextureCache() {
+TextureCache::~TextureCache() { forgetTextures(); }
+
+void TextureCache::forgetTextures() {
     for (auto& [name, tex] : cache_) {
         if (!tex) continue;
         if (auto it = hdPartners().find(tex); it != hdPartners().end()) {
@@ -345,6 +347,8 @@ TextureCache::~TextureCache() {
         logicalSizes().erase(tex);
         SDL_DestroyTexture(tex);
     }
+    cache_.clear();
+    hdCount_ = 0;  // (counts the @2x partners loaded; they went with their pictures)
 }
 
 void TextureCache::setSearchTiers(std::vector<std::vector<std::string>> tiers) {

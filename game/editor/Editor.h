@@ -20,6 +20,7 @@
 #include "game/editor/MusicPicker.h"
 #include "game/editor/LevelBot.h"
 #include "game/editor/PixelArtEditor.h"
+#include "game/editor/PreviewHashes.h"
 #include "game/editor/shell/DockLayout.h"
 #include "game/editor/shell/Hotbar.h"
 #include "game/states/LevelViewer.h"
@@ -853,12 +854,25 @@ private:
     UiRect themeTabHits_[2]{};                           // the two tabs as last drawn (clicks)
     std::map<std::string, std::vector<std::string>> styleThemes_;
     std::map<std::string, SDL_Texture*> previews_;  // "style|theme" -> card picture
+    // SDL_RENDER_DEVICE_RESET (LevelViewer::renderResets): the card pictures, palette sheets, heads, costume thumbnails and
+    // toolbar art are dead textures; they are dropped and made again when next drawn.
+    unsigned renderResets_ = LevelViewer::renderResets();
+    void dropTexturesAfterReset();
     std::set<std::string> previewFailed_, previewQueued_, previewSeen_;
     mutable std::map<std::string, std::string> styleHashes_;  // styleHash memo
     std::vector<std::pair<std::string, std::string>> previewQueue_;
     std::map<std::string, bool> cacheValid_;        // style -> its ThemePreviews/<Style> PNGs match the data (per run)
     std::map<std::string, uint64_t> previewUsed_;   // "style|theme" -> tick last drawn (LRU for the textures)
     std::map<std::string, std::set<std::string>> previewOnDisk_;  // style -> theme names with a valid PNG (one dir listing)
+    // b6-themespeed: fingerprints on a worker thread; until a style's is ready its saved pictures show anyway ("unchecked"), and
+    // the ones that turn out stale are drawn again (kept on screen meanwhile).
+    mutable PreviewHashes previewHashes_;
+    std::map<std::string, std::set<std::string>> pngNames_;      // style -> theme names with a PNG file (any, checked or not)
+    std::map<std::string, std::set<std::string>> stalePngs_;     // style -> PNGs older than the style's files (never loaded again)
+    std::set<std::string> previewUnchecked_, previewRedraw_;     // "style|theme": shown before the check / to draw again
+    bool hashKnown(const std::string& style);                    // the fingerprint is ready (never waits; starts the worker)
+    bool pngExists(const std::string& style, const std::string& theme);
+    void checkPreviews();                                        // unchecked pictures whose fingerprint came in
     int themeIdle_ = 0;                             // ticks since the last input in the theme menu
     int themeStyle_ = 0, themeCard_ = 0, themeScroll_ = 0, styleScroll_ = 0;
     bool themeGrid_ = false;

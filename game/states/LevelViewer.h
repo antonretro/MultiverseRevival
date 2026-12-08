@@ -77,6 +77,16 @@ public:
     LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly = false);
     ~LevelViewer();
 
+    // SDL_RENDER_DEVICE_RESET (Direct3D device lost: every texture is gone): before it draws next (render) or at its next
+    // set-up, each viewer frees its pictures (its own cache, HUD, wide sheets, tile fallbacks, the 3D backdrop, ...; the
+    // parked caches go) and they load again when drawn. The stage and the run are never touched.
+    // (TARGETS_RESET keeps ordinary textures: not called there.)
+    static void renderReset();
+    static unsigned renderResets();  // how many so far (the editor drops its own pictures when this changes)
+    // How many texture caches of recently used styles a viewer keeps besides its own (b6-themespeed).
+    static size_t parkedTextureLimit(bool previewOnly);
+    size_t parkedTextureCount() const { return parkedTextures_.size(); }  // tests
+
     void handleEvent(const SDL_Event& e);
     void tick();
     // The world at 416x240 (Window::beginWorld). The HUD is drawn separately, in the UI pass (Window::beginUi).
@@ -633,6 +643,19 @@ private:
     void warmFormSheet();
     SpriteSheet loadCharacterSheet(const char* marioSheet, const std::string& who = std::string());  // the character's sheet of that Mario sheet name (who: default the current character)
     std::unique_ptr<TextureCache> textures_;
+    // Texture caches of recently used styles (b6-themespeed): switching back to a style, closing the theme picker (the stage's
+    // own style again) or applying the style just previewed takes its pictures from memory instead of decoding them again.
+    // Keyed by the exact search folders + HD, so a lookup answers what a fresh cache would. The stage's own cache is never the
+    // one dropped while the picker draws previews of other styles.
+    struct ParkedTextures { std::string key; std::unique_ptr<TextureCache> cache; };
+    std::vector<ParkedTextures> parkedTextures_;  // oldest first
+    std::string texturesKey_;                     // key of textures_
+    std::string stageTexturesKey_;                // key of the open stage's own cache (not a preview's)
+    unsigned texturesResets_ = 0;                 // renderReset() count the caches were made after (set in the constructor)
+    uint64_t texturesGen_ = 0;                    // bumps whenever textures_ is replaced or emptied: caches of its textures key on it
+    std::string backdrop3dStyle_;                 // the style backdrop3d_ was loaded for (reloaded after a device reset)
+    void reloadStyleTextures(bool reload3d = true);  // device reset: free and reload every picture, the stage untouched
+    void useTextures(const std::string& key, std::vector<std::vector<std::string>> tiers);
     std::function<SDL_Texture*()> paletteSheetSource_;
     std::unique_ptr<TextureCache> paletteTex_;  // fallback palette sheet (no editor)
     std::string paletteTexKey_;
@@ -641,6 +664,7 @@ private:
     Level level_;
     std::string slopeSheetStyle_, slopeSheetImage_;  // the slope sheet cache key (SlopeArt)
     SDL_Texture* slopeSheetTex_ = nullptr;
+    uint64_t slopeSheetGen_ = ~0ull;   // texturesGen_ the slope sheet came from
     uint64_t slopeShapeTick_ = ~0ull;  // cached ground-top picture the slopes are sheared from
     const void* slopeShapeLevel_ = nullptr;
     uint16_t slopeShape_ = 184;
@@ -933,7 +957,7 @@ private:
     struct IconFrame { SDL_Texture* tex = nullptr; SDL_Rect src{}; bool ok = false; };
     std::unordered_map<int, IconFrame> iconCache_;
     std::string iconStyle_, iconTheme_;   // what iconCache_ was made for (compared, never rebuilt per call)
-    const void* iconTextures_ = nullptr;
+    uint64_t iconTexturesGen_ = ~0ull;    // texturesGen_ iconCache_ was made from (a new cache may get the old one's address)
     bool computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src);
     SDL_Texture* themedTexture(const std::string& prefix, const SpriteSheet* sheet);
     std::unordered_map<std::string, TextureCache::Found> themedImages_;  // per sheet prefix, for the open theme

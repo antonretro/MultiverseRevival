@@ -45,11 +45,12 @@ bool iconItemKind(int type, Item::Kind& kind) {
 
 bool LevelViewer::typeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
     // Cached per style, theme and texture set: the palette asks for every variant each frame.
-    if (level_.gameTheme != iconStyle_ || level_.theme != iconTheme_ || textures_.get() != iconTextures_) {
+    if (texturesResets_ != renderResets()) reloadStyleTextures();  // device reset (the editor asks before render)
+    if (level_.gameTheme != iconStyle_ || level_.theme != iconTheme_ || texturesGen_ != iconTexturesGen_) {
         iconCache_.clear();
         iconStyle_ = level_.gameTheme;
         iconTheme_ = level_.theme;
-        iconTextures_ = textures_.get();
+        iconTexturesGen_ = texturesGen_;
     }
     auto it = iconCache_.find(type);
     if (it == iconCache_.end()) {

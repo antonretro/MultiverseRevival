@@ -34,6 +34,9 @@ class TextureCache {
 public:
     explicit TextureCache(SDL_Renderer* r) : renderer_(r) {}
     ~TextureCache();
+    // Frees every picture it made (SDL_RENDER_DEVICE_RESET: they are dead). The cache object and its search folders
+    // stay, so pointers to it stay valid; get() loads the pictures again.
+    void forgetTextures();
 
     void setSearchPaths(std::vector<std::string> dirs) { dirs_ = std::move(dirs); tiers_ = {dirs_}; themed_.clear(); }
     // Folder groups in the original's order (style, BaseTheme, shared; FUN_00613950 slots 1, 5, 9). get() still

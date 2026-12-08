@@ -32,9 +32,11 @@ namespace mvr {
 
 namespace fs = std::filesystem;
 static constexpr int T = Level::kTileSize;
+static unsigned gRenderResets = 0;  // LevelViewer::renderReset (main thread)
 
 LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly)
     : renderer_(r), dataDirs_(std::move(dataDirs)), textures_(std::make_unique<TextureCache>(r)), previewOnly_(previewOnly) {
+    texturesResets_ = gRenderResets;  // a reset before this viewer existed is not its business
     dataDir_ = dataDirs_.empty() ? std::string() : dataDirs_.front();
     catalog_.setDataDirs(dataDirs_);
     {
@@ -156,8 +158,89 @@ struct SetupLaps {
 };
 }  // namespace
 
+void LevelViewer::renderReset() { ++gRenderResets; }
+unsigned LevelViewer::renderResets() { return gRenderResets; }
+
+// After SDL_RENDER_DEVICE_RESET: every texture this viewer holds is dead. The pictures are freed and load again when next
+// drawn; the stage itself is never touched (no set-up: tiles, spawn, lives, timer and enemies stay as they are). The
+// TextureCache objects (textures_, hudTextures_) stay, with the same folders and key, so pointers to them stay valid (the
+// stage intro card holds textures()). What held a texture from them is dropped and looked up again.
+// reload3d false (setupLevel): the 3D backdrop is only dropped; the set-up loads the new stage's own.
+void LevelViewer::reloadStyleTextures(bool reload3d) {
+    texturesResets_ = gRenderResets;
+    parkedTextures_.clear();  // other styles' pictures: made again if that style comes back
+    if (textures_) textures_->forgetTextures();
+    if (hudTextures_) hudTextures_->forgetTextures();
+    styleHud_.forgetTextures();
+    ++texturesGen_;  // icon frames and the slope sheet are looked up again
+    pipeArt_.valid = false;
+    slopeSheetStyle_.clear();
+    slopeSheetImage_.clear();
+    slopeSheetTex_ = nullptr;
+    iconCache_.clear();
+    wideSheets_.clear();
+    tileFallbacks_.clear();
+    tileFallbackHit_.clear();
+    tileFallbackKey_.clear();
+    enemySheets_.clear();  // (they hold texture pointers; looked up again by enemySheet / sharedSheet)
+    sharedSheets_.clear();
+    siblingEnemyTex_.clear();
+    paletteTex_.reset();
+    paletteTexKey_.clear();
+    if (flakeTex_) SDL_DestroyTexture(flakeTex_);
+    flakeTex_ = nullptr;
+    if (backdrop3d_.active()) {  // the live 3D layer's pictures
+        backdrop3d_.clear();
+        if (reload3d && !backdrop3dStyle_.empty()) backdrop3d_.load(renderer_, dataDirs_, backdrop3dStyle_, theme_.name);
+    }
+}
+
+// The texture cache for these search folders: the current one, a parked one of a recently used style, or a new one. The one
+// it replaces is parked (b6-themespeed). The 3DS and the Wii keep none: their memory holds one style; Wii U and Android one,
+// desktop two. A preview-only viewer (thumbnails, the editor's background pictures, the gallery) keeps none either: it
+// draws one style after another and is thrown away.
+size_t LevelViewer::parkedTextureLimit(bool previewOnly) {
+    if (previewOnly) return 0;
+#if defined(__3DS__) || defined(__WII__)
+    return 0;
+#elif defined(__WIIU__) || defined(__ANDROID__)
+    return 1;
+#else
+    return 2;
+#endif
+}
+
+void LevelViewer::useTextures(const std::string& key, std::vector<std::vector<std::string>> tiers) {
+    if (textures_ && texturesKey_ == key) return;
+    const size_t kParked = parkedTextureLimit(previewOnly_);
+    std::unique_ptr<TextureCache> next;
+    for (auto it = parkedTextures_.begin(); it != parkedTextures_.end(); ++it)
+        if (it->key == key) {
+            next = std::move(it->cache);
+            parkedTextures_.erase(it);
+            break;
+        }
+    if (textures_ && kParked > 0 && !texturesKey_.empty()) parkedTextures_.push_back({texturesKey_, std::move(textures_)});
+    while (parkedTextures_.size() > kParked) {  // drop the oldest, but not the stage's own while previews run
+        auto drop = parkedTextures_.begin();
+        if (drop->key == stageTexturesKey_ && parkedTextures_.size() > 1) ++drop;
+        parkedTextures_.erase(drop);
+    }
+    textures_.reset();  // (kParked 0) the old pictures go before the new ones load
+    if (!next) {
+        next = std::make_unique<TextureCache>(renderer_);
+        next->setHd(hdTextures_);
+        next->setSearchTiers(std::move(tiers));
+    }
+    textures_ = std::move(next);
+    texturesKey_ = key;
+    ++texturesGen_;  // (a new cache may get the freed one's address: nothing may key on the pointer)
+    pipeArt_.valid = false;
+}
+
 void LevelViewer::setupLevel() {
     SetupLaps laps;
+    if (texturesResets_ != gRenderResets) reloadStyleTextures(false);  // the renderer's device was reset (3D: loaded below)
     const size_t index = current_;
     error_.clear();
     fallbacks_.clear();
@@ -248,6 +331,7 @@ void LevelViewer::setupLevel() {
     styleSpriteDirs_.clear();
     enemySheets_.clear();
     siblingEnemyTex_.clear();
+    ++texturesGen_;  // icon frames may point into the sibling caches just freed
     sharedSheets_.clear();
     for (const std::string& st : {style, base})
         if (!st.empty())
@@ -270,8 +354,6 @@ void LevelViewer::setupLevel() {
     if (const std::string ours = costume::oursDir(); !ours.empty()) spriteDirs_.push_back((fs::path(ours) / "Resources" / "Sprite").string());  // our own art, last
     spriteDirs_.erase(std::remove_if(spriteDirs_.begin(), spriteDirs_.end(), [](const std::string& d) { return !vfs::exists(d); }), spriteDirs_.end());
 
-    textures_ = std::make_unique<TextureCache>(renderer_);
-    textures_->setHd(hdTextures_);
     {
         // Sheet lookups go folder group by folder group: style, BaseTheme, shared (FUN_00613950 slots 1, 5, 9).
         // Confirmed order. Each group spans every data folder (the level's own first). "SMB" stays a last resort.
@@ -292,9 +374,15 @@ void LevelViewer::setupLevel() {
         for (const fs::path& p : oursTries)
             if (vfs::exists(p)) { tiers[0].insert(tiers[0].begin(), p.string()); break; }
         // SMB folders before the shared ones inside group 3 keep the old order there.
-        textures_->setSearchTiers(std::move(tiers));
+        std::string key = hdTextures_ ? "hd" : "sd";
+        for (const auto& t : tiers) {
+            key += '\n';
+            for (const auto& d : t) { key += d; key += '|'; }
+        }
+        useTextures(key, std::move(tiers));
     }
     }
+    if (!preview_) stageTexturesKey_ = texturesKey_;
     laps.lap("dirs+cache");
     {
         const TextureCache::Found tile = textures_->findThemed("Tile", theme_.suffixes("Tile"), "Tile");
@@ -383,6 +471,7 @@ void LevelViewer::setupLevel() {
     // game ignores Backdrop3D/, so shared themes / levels still load there; the FarBackground<Theme>.png layers are never
     // changed, they simply are not drawn while the 3D layer is (and are the fallback when the file is missing or 3D is off).
     backdrop3d_.clear();
+    backdrop3dStyle_ = style;
     if (!previewOnly_ && Backdrop3D::enabled()) backdrop3d_.load(renderer_, roots, style, theme_.name);
 
     laps.lap("backdrop");
@@ -2798,9 +2887,11 @@ nlohmann::json LevelViewer::documentForSave() const {
 
 // The slope sheet of the open theme's tile image, cached by (style, tile image).
 SDL_Texture* LevelViewer::slopeTexture() {
+    if (texturesResets_ != gRenderResets) reloadStyleTextures();  // (the editor asks before render)
     const std::string& styleName = shownStyle_.empty() ? level_.gameTheme : shownStyle_;
     if (!textures_ || styleName.empty() || theme_.tileImage.empty()) return nullptr;
-    if (slopeSheetStyle_ != styleName || slopeSheetImage_ != theme_.tileImage) {
+    if (slopeSheetStyle_ != styleName || slopeSheetImage_ != theme_.tileImage || slopeSheetGen_ != texturesGen_) {
+        slopeSheetGen_ = texturesGen_;  // (the sheet lives in textures_: a replaced cache freed it)
         slopeSheetStyle_ = styleName;
         slopeSheetImage_ = theme_.tileImage;
         slopeSheetTex_ = textures_->slopeSheet(styleName + "__" + theme_.tileImage, theme_.tileImage);
@@ -2850,6 +2941,7 @@ bool LevelViewer::drawDerivedMarimba(int id, const SDL_Rect& dst) {
 }
 
 bool LevelViewer::fallbackTile(int id, SDL_Texture*& tex, SDL_Rect& src) {
+    if (texturesResets_ != gRenderResets) reloadStyleTextures();  // (the editor asks before render)
     if (id <= 0 || !renderer_) return false;
     const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
     const std::string key = style + "|" + theme_.tileImage;
@@ -4262,6 +4354,8 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
 }
 
 void LevelViewer::render(double alpha) {
+    // The device was reset: the pictures load again before anything is drawn (the stage and the run are left alone).
+    if (texturesResets_ != gRenderResets) reloadStyleTextures();
     warmFormSheet();
     const EnvLook envLook = environmentLook(static_cast<uint32_t>((clearOverride_ >= 0 ? clearOverride_ : theme_.bgColor) & 0xFFFFFF));  // Environment 3 / 4 / 5
     const int bg = static_cast<int>(envLook.sky);

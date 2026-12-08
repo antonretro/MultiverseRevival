@@ -407,6 +407,9 @@ bool AppContext::pollEvents() {
         }
         if (e.type == SDL_RENDER_TARGETS_RESET || e.type == SDL_RENDER_DEVICE_RESET) {  // Direct3D: cached card pictures rebuilt
             mvr::abilities::forgetCardTextures();
+            // Device lost (every texture gone): the viewers and the editor make theirs again. A targets reset (D3D9
+            // resize / alt-tab) keeps ordinary textures, so the style caches stay.
+            if (e.type == SDL_RENDER_DEVICE_RESET) LevelViewer::renderReset();
             continue;
         }
         // A pad (or, on Android, a TV remote / handheld key) hides the touch overlay until the next touch. Not the phone's own

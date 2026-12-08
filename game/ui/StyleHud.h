@@ -36,6 +36,8 @@ public:
 
     // The shared HUD (Resources/Sprite/Hud.sprite) and the texture cache that finds its Hud.png and Font.png.
     void setShared(const Hud* shared, TextureCache* sharedTex) { shared_ = shared; sharedTex_ = sharedTex; }
+    // SDL_RENDER_DEVICE_RESET: the style's own HUD pictures are freed and load again when drawn.
+    void forgetTextures();
     // Picks the art for a style. `roots` are the game data folders (newest first); `hudSuffixes` is the theme's "Hud"
     // inheritance list (ResolvedTheme::suffixes("Hud")): Hud<suffix>.png is used when the style has it.
     void configure(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style,
