@@ -1,0 +1,5 @@
+# args: --intro "C:\Users\Anthony\Downloads\Multiverse Revival\Data\Demo 2.1\Resources\Map\BeginnerBrothers\1.sfmb_map"
+# Walk 11: the stage intro's ability card names (each on a kit pill). Proof shot for the card text.
+wait 75
+shot intro_cards
+wait 40

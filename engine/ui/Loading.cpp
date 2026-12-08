@@ -76,7 +76,11 @@ std::mutex g_histM;
 std::map<std::string, double> g_lastSec;
 }  // namespace
 
-LoadingScope::LoadingScope(const std::string& label, bool blocking) : label_(label), blocking_(blocking) {
+namespace loading { namespace { int g_cleanOpen = 0; } bool cleanBackdrop() { return g_cleanOpen > 0; } }
+
+LoadingScope::LoadingScope(const std::string& label, bool blocking, bool cleanBackdrop)
+    : label_(label), blocking_(blocking), clean_(blocking && cleanBackdrop) {
+    if (clean_) ++loading::g_cleanOpen;
     bool show = blocking;
     if (blocking) {
         std::lock_guard<std::mutex> lk(g_histM);
@@ -94,6 +98,7 @@ void LoadingScope::end() {
     if (!id_) return;
     LoadingIndicator::get().end(id_);
     id_ = 0;
+    if (clean_) { --loading::g_cleanOpen; clean_ = false; }
     if (blocking_ && loading::hasPresenter()) {  // loads before the first frame (boot, the attract level) do not count
         std::lock_guard<std::mutex> lk(g_histM);
         double& h = g_lastSec[label_];
@@ -138,7 +143,7 @@ void drawBlocking(SDL_Renderer* r) {
     const std::string label = li.label();
     mvr::kit::loadFonts(r);
     const mvr::kit::Canvas cv = mvr::kit::begin(r);
-    mvr::kit::scrim(r, 0.5f);  // over the last world picture (Window::repeatWorld)
+    if (!cleanBackdrop()) mvr::kit::scrim(r, 0.5f);  // over the last world picture (Window::repeatWorld); a clean one is black already
     const float size = 28.0f;
     const float ts = std::clamp(size * 0.55f, 7.0f, 14.0f);  // the size kit::spinner draws its label at
     const float tw = label.empty() ? 0.0f : mvr::kit::textW(label, ts, mvr::kit::Weight::Bold);

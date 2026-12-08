@@ -556,7 +556,9 @@ void AppContext::openAttract() {
             lastAttractLevel = pick;
         }
     }
+    viewer.setCleanLoadBackdrop(false);  // the title's attract rotation keeps its own look (its backdrop is the last picture)
     viewer.openLevel(pick);
+    viewer.setCleanLoadBackdrop(true);
     viewer.newGame();
     viewer.setPlaying(false);  // peaceful camera pan on the title screen (Mario does not auto-walk or die)
     viewer.setDemo(false);

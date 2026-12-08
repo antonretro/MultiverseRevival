@@ -150,6 +150,24 @@ void AppContext::tick() {
 // A frame: the world at 416x240 (scaled up whole-number sharp), then HUD / menus / editor on the UI canvas
 // (engine/platform/Screen.h). Menus are laid out for 416x240 and drawn in the centred menu area; dims cover
 // the whole canvas.
+namespace {
+// Testing (load-flash proof): MVR_FRAME_DUMP=<dir> writes every presented frame to <dir>/f_<n>.bmp, in order.
+void dumpFrame(SDL_Renderer* r) {
+    static const char* dir = std::getenv("MVR_FRAME_DUMP");
+    if (!dir || !*dir) return;
+    static int n = 0;
+    int w = 0, h = 0;
+    SDL_GetRendererOutputSize(r, &w, &h);
+    if (SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888)) {
+        SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+        char name[32];
+        std::snprintf(name, sizeof name, "/f_%05d.bmp", ++n);
+        SDL_SaveBMP(s, (std::string(dir) + name).c_str());
+        SDL_FreeSurface(s);
+    }
+}
+}  // namespace
+
 void AppContext::render(double alpha) {
     SDL_Renderer* r = window.renderer();
     {  // b55: the loading spinner's one-frame paint for main-thread waits; set from the first loop frame on (never during boot)
@@ -159,6 +177,10 @@ void AppContext::render(double alpha) {
             mvr::loading::setPresenter([this] {
                 SDL_Renderer* rr = window.renderer();
                 window.repeatWorld();  // the last world picture (no menus), dimmed, with the panel on it
+                if (mvr::loading::cleanBackdrop()) {  // a level load: plain black, never the attract stage / previous level
+                    SDL_SetRenderDrawColor(rr, 0, 0, 0, 255);
+                    SDL_RenderClear(rr);
+                }
                 mvr::loading::drawBlocking(rr);
                 if (const char* shotBase = std::getenv("MVR_LOADING_SHOT")) {  // testing: each blocking frame to <base>_<n>.bmp (proof shots)
                     static int n = 0;
@@ -170,6 +192,7 @@ void AppContext::render(double alpha) {
                         SDL_FreeSurface(s);
                     }
                 }
+                dumpFrame(rr);
                 window.present();
             });
         }
@@ -344,6 +367,7 @@ void AppContext::render(double alpha) {
         }
 #endif
     }
+    dumpFrame(r);  // testing: MVR_FRAME_DUMP=<dir> saves every presented frame
     window.present();
 }
 
