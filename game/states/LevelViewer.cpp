@@ -3171,7 +3171,7 @@ void LevelViewer::updateEnemies() {
         }
         // A thrown ice block that hit a wall breaks: "FrozenBlockBreak", the enemy inside is defeated (Enemy.h freeze).
         if (e.takeIceBreak()) {
-            e.knockAway(e.x() - static_cast<float>(e.vx() >= 0 ? 1 : -1));
+            e.knockAway(e.x() - static_cast<float>(e.iceBreakDir()));  // on, the way it flew (vx is 0 by now)
             score_ += 200;
             playSE("FrozenBlockBreak");
         }
@@ -3192,9 +3192,9 @@ void LevelViewer::updateEnemies() {
         }
     }
 
-    // Sliding shells knock out every other enemy they touch.
+    // Sliding shells knock out every other enemy they touch (not one frozen mid-slide or in Mario's hands: it is not moving).
     for (Enemy& s : enemies_) {
-        if (s.state() != Enemy::State::ShellSliding) continue;
+        if (s.state() != Enemy::State::ShellSliding || s.frozen() || s.held()) continue;
         for (Enemy& e : enemies_) {
             if (&e == &s || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone || e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.halfWidth() && e.y() > s.y() - s.height() && e.y() - e.height() < s.y()) {
@@ -3261,8 +3261,23 @@ void LevelViewer::updateEnemies() {
             // breaks it as before (ours).
             if (e.canPickUpIce() && !holding() && carryCooldown_ == 0 && canCarry()) { pickUp(idx); continue; }
             if (input_.run && !e.iceThrown()) { e.knockAway(px); score_ += 200; playSE("FrozenBlockBreak"); continue; }
-            if (px < e.x()) player_.shift(e.x() - e.solidHalfWidth() - player_.halfWidth() - px, 0);
-            else player_.shift(e.x() + e.solidHalfWidth() + player_.halfWidth() - px, 0);
+            // Pushed out at the nearer side, never into a solid tile (the box grows by 16 when an enemy freezes next to him):
+            // that side blocked -> the other side; both blocked -> he stays put.
+            const auto bodyFree = [&](float x) {
+                const int l = static_cast<int>(std::floor((x - player_.halfWidth()) / T));
+                const int r = static_cast<int>(std::floor((x + player_.halfWidth() - 0.01f) / T));
+                const int t0 = static_cast<int>(std::floor((player_.y() - player_.height()) / T));
+                const int t1 = static_cast<int>(std::floor((player_.y() - 0.01f) / T));
+                for (int ty = t0; ty <= t1; ++ty)
+                    for (int tx = l; tx <= r; ++tx)
+                        if (collisionAt(tx, ty) == TileCollision::Solid) return false;
+                return true;
+            };
+            const float leftX = e.x() - e.solidHalfWidth() - player_.halfWidth();
+            const float rightX = e.x() + e.solidHalfWidth() + player_.halfWidth();
+            const float first = px < e.x() ? leftX : rightX, second = px < e.x() ? rightX : leftX;
+            if (bodyFree(first)) player_.shift(first - px, 0);
+            else if (bodyFree(second)) player_.shift(second - px, 0);
             continue;
         }
         // Carry before stomp / kick (FUN_004cc650 [C]): a carriable shell touched with Run held is picked up.
@@ -3929,7 +3944,7 @@ void LevelViewer::tick() {
         if (player_.onGround() || player_.swimming()) airSpinUsed_ = false;
         if (airSpinTicks_ > 0) --airSpinTicks_;
         if (!player_.onGround() && !wasOnGround && input_.spin && !prevSpinHeld_ && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
-            !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !hasAbility(ability::NoJump) &&
+            !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !pounding_ && !hasAbility(ability::NoJump) &&
             !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
             form_ != powerup::Form::Propeller && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
             airSpinUsed_ = true;

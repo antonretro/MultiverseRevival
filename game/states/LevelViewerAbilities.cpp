@@ -175,7 +175,7 @@ void LevelViewer::releaseCarry() {
     Enemy& s = enemies_[static_cast<size_t>(heldEnemy_)];
     const bool right = player_.facing() > 0;
     if (s.frozen()) {  // ice block: set down, tossed up or kicked (FrozenIce 0x48 / 0x4a -> thrown [C]; speeds as the shell's [I])
-        if (input_.down) s.placeIce(player_.x() + player_.facing() * (player_.halfWidth() + s.solidHalfWidth()), player_.y());
+        if (input_.down) s.placeIce(player_.x() + player_.facing() * (player_.halfWidth() + s.solidHalfWidth()), player_.y(), right);
         else if (input_.up) s.throwIce(right, true);
         else { s.throwIce(right, false); kickPoseTicks_ = 8; }
     } else if (input_.down) s.releasePlace(player_.x() + player_.facing() * (player_.halfWidth() + s.halfWidth()), player_.y());  // 0x6a
@@ -190,7 +190,7 @@ void LevelViewer::releaseCarry() {
 void LevelViewer::dropCarry() {
     if (heldEnemy_ >= 0 && heldEnemy_ < static_cast<int>(enemies_.size()) && enemies_[static_cast<size_t>(heldEnemy_)].held()) {
         Enemy& s = enemies_[static_cast<size_t>(heldEnemy_)];
-        if (s.frozen()) s.placeIce(s.x(), s.y());
+        if (s.frozen()) s.placeIce(s.x(), s.y(), s.x() >= player_.x());
         else s.releasePlace(s.x(), s.y());
     }
     heldEnemy_ = -1;
@@ -206,7 +206,19 @@ void LevelViewer::updateCarry() {
     if (kickPoseTicks_ > 0) --kickPoseTicks_;
     if (carryCooldown_ > 0) --carryCooldown_;
     if (heldEnemy_ < 0) return;
-    if (heldEnemy_ >= static_cast<int>(enemies_.size()) || !enemies_[static_cast<size_t>(heldEnemy_)].held()) { heldEnemy_ = -1; return; }
+    if (heldEnemy_ >= static_cast<int>(enemies_.size())) { heldEnemy_ = -1; return; }
+    if (!enemies_[static_cast<size_t>(heldEnemy_)].held()) {
+        // The ice block melted in his hands (Enemy::tick thaw lets go): the enemy turns away from him and he does not touch
+        // it for the same 16 ticks as a let-go shell, so it cannot hurt him at once [ours].
+        Enemy& t = enemies_[static_cast<size_t>(heldEnemy_)];
+        if (!t.frozen() && t.state() != Enemy::State::Gone && t.state() != Enemy::State::KnockedAway) {
+            t.iceThawToward(t.x() >= player_.x(), true);
+            releasedEnemy_ = heldEnemy_;
+            carryCooldown_ = 16;
+        }
+        heldEnemy_ = -1;
+        return;
+    }
     if (!canCarry()) { releaseCarry(); return; }
     Enemy& s = enemies_[static_cast<size_t>(heldEnemy_)];
     const float holdY = player_.y() - (player_.big() && !player_.crouching() ? 6.0f : 2.0f);

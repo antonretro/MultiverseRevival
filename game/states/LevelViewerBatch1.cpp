@@ -653,10 +653,23 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
                 elapsed = d.timer() + 10;
             }
             const SpriteAnimation* a = es->sheet.animation(anim);
+            // A sheet without this animation: "Falter" falls back to the held last "Stomped" frame, then a missing one to a
+            // still "Walk" frame (last for the pile, first for standing up), and only then to the Enemy sheet (ours).
+            const bool isWalk = anim[0] == 'W', isFalter = anim[0] == 'F';
+            int still = -1;  // -1 = play `a` as chosen; 0 / 1 = hold its first / last frame
+            if ((!a || a->frames.empty()) && isFalter) {
+                a = es->sheet.animation("Stomped");
+                still = 1;
+            }
+            if ((!a || a->frames.empty()) && !isWalk) {
+                a = es->sheet.animation("Walk");
+                still = d.state() == DryBone::State::Rebuild ? 0 : 1;
+            }
             if (a && !a->frames.empty()) {
                 const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
-                const size_t at = once ? static_cast<size_t>(std::min<uint64_t>(n - 1, static_cast<uint64_t>(std::max(0, elapsed)) / delay))
-                                       : static_cast<size_t>((tick_ % (n * delay)) / delay);
+                const size_t at = still >= 0 ? static_cast<size_t>(still ? n - 1 : 0)
+                                  : once ? static_cast<size_t>(std::min<uint64_t>(n - 1, static_cast<uint64_t>(std::max(0, elapsed)) / delay))
+                                         : static_cast<size_t>((tick_ % (n * delay)) / delay);
                 // Knocked away (upside down): turned 180 degrees, which is flip X + flip Y (drawFrame has no flip Y).
                 const bool upside = d.flipY();
                 drawFrame(&es->sheet, es->tex, a->frames[at], d.x() + d.shake(), d.y(), cx, cy, upside ? !d.flipX() : d.flipX(), upside ? 180.0 : 0.0);
