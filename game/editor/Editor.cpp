@@ -1575,7 +1575,14 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         if (type != 6043) add({"MVRTextEffect", "Text effect", Field::Enum, {"Typewriter", "Instant", "Pop", "Wave", "Shake", "Fade-in", "Rainbow"}});
         // b6 #31 (ours): a character NPC turns to face Mario unless this is off (default on; NonPlayerCharacter::facesPlayer).
         // Not for the Sign Board (NpcType 2), which never turns.
-        if (type == 6032 && o.value("NpcType", 0) != NonPlayerCharacter::kNpcSignBoard) add({"MVRFacePlayer", "Face the player", Field::Bool});
+        // NpcType read as the game reads it (LevelViewerBatch3 spawnBatch3 `num`): a boolean is 1 / 0, a number is cut to an
+        // int, anything else (a string...) is the default 0; json::value would throw on those.
+        int npcType = 0;
+        if (auto it = o.find("NpcType"); it != o.end()) {
+            if (it->is_boolean()) npcType = it->get<bool>() ? 1 : 0;
+            else if (it->is_number()) npcType = static_cast<int>(it->get<double>());
+        }
+        if (type == 6032 && npcType != NonPlayerCharacter::kNpcSignBoard) add({"MVRFacePlayer", "Face the player", Field::Bool});
     } else if (type >= 3000 && type < 4000) {
         add({"MVRFrozen", "Start frozen (Revival)", Field::Bool});
         add({"MVRFreezeTicks", "Freeze ticks (Revival)", Field::Int, {}, {}, 60, 60, 3600});

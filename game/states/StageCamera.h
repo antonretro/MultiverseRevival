@@ -106,21 +106,43 @@ struct StageCamera {
     // As soon as a row of it opens (a broken brick, a gap) it is no wall; a pipe or door that takes Mario past it puts him on
     // its other side, where it bounds the view the other way. Mario's own side wins when two walls are closer than a screen.
     // `solid(tx, ty)`: the tile blocks from every side. Horizontal only; the vertical follow is untouched.
+    // A wall only STOPS the view, it never pushes it: `prevX` is the view before this tick's follow, `camX` where the follow
+    // wants it. When the follow would carry the view past a wall it eases toward the wall's bound by `ease` of the distance
+    // left (the follow's own kFollowX), always between prevX and camX, so the view never moves the other way (CanGoBack off
+    // stays true) and never jumps. A column whose bound the view had already passed (it turned solid behind the edge: on/off,
+    // P-switch, frozen blocks; or it became a full column as the view moved up or down) is not a wall until the view is back
+    // on its side. `snap` (stage start, respawn, pipe / door exit): no easing, the bound is applied at once.
     template <class Solid>
-    static double wallStopX(double camX, int viewW, double playerX, int rowTop, int rowBottom, int levelWTiles, int tile, Solid solid) {
+    static double wallStopX(double prevX, double camX, int viewW, double playerX, int rowTop, int rowBottom, int levelWTiles, int tile,
+                            Solid solid, bool snap = false, double ease = kFollowX) {
         if (rowTop > rowBottom || levelWTiles <= 0 || tile <= 0) return camX;
         auto wall = [&](int tx) {
             for (int ty = rowTop; ty <= rowBottom; ++ty)
                 if (!solid(tx, ty)) return false;
             return true;
         };
+        constexpr double kSlack = 0.5;  // px: a view eased up to a bound counts as on its side
         const int pt = static_cast<int>(std::floor(playerX / tile));
         const int rightEnd = std::min(levelWTiles - 1, static_cast<int>(std::floor((camX + viewW) / tile)));
-        for (int tx = std::max(0, pt + 1); tx <= rightEnd; ++tx)
-            if (wall(tx)) { camX = std::min(camX, static_cast<double>((tx + 1) * tile - viewW)); break; }
+        for (int tx = std::max(0, pt + 1); tx <= rightEnd; ++tx) {
+            if (!wall(tx)) continue;
+            const double bound = (tx + 1) * tile - viewW;
+            if (camX > bound) {
+                if (snap) camX = bound;
+                else if (prevX <= bound + kSlack) camX = std::min(camX, std::max(prevX, prevX + (bound - prevX) * ease));
+            }
+            break;
+        }
         const int leftEnd = std::max(0, static_cast<int>(std::floor(camX / tile)));
-        for (int tx = std::min(levelWTiles - 1, pt - 1); tx >= leftEnd; --tx)
-            if (wall(tx)) { camX = std::max(camX, static_cast<double>(tx * tile)); break; }
+        for (int tx = std::min(levelWTiles - 1, pt - 1); tx >= leftEnd; --tx) {
+            if (!wall(tx)) continue;
+            const double bound = static_cast<double>(tx * tile);
+            if (camX < bound) {
+                if (snap) camX = bound;
+                else if (prevX >= bound - kSlack) camX = std::max(camX, std::min(prevX, prevX + (bound - prevX) * ease));
+            }
+            break;
+        }
         return camX;
     }
     void clamp() {

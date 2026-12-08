@@ -43,9 +43,19 @@ if ($LASTEXITCODE -ne 0 -or $errs) { "BUILD FAILED"; $errs | ForEach-Object { $_
 $cardSrc = @("$env:USERPROFILE\Downloads\Multiverse Revival\Data\Demo 2.1", $demo) |
     Where-Object { Test-Path "$_\Resources\Sprite\AbilityFlag.sprite" } | Select-Object -First 1
 if ($cardSrc) {
-    $res = & python -I "$root\tools\make_ability_cards.py" $cardSrc - "$root\data\ours\Resources\Sprite" 2>&1
-    if ($LASTEXITCODE -ne 0) { "ABILITY CARDS FAILED"; $res | Select-Object -Last 4; exit 1 }
-    "ability cards ok"
+    # Python with Pillow first: without it, warn and carry on (the cards are extras; the rest of the ship still runs).
+    $global:LASTEXITCODE = 0
+    $havePil = $false
+    try { & python -I -c "import PIL" 2>$null; $havePil = $? -and $LASTEXITCODE -eq 0 } catch { $havePil = $false }
+    if (-not $havePil) {
+        "ability cards: WARNING - python or Pillow (PIL) not found - Double / Long / Triple jump cards not made"
+    } else {
+        $global:LASTEXITCODE = 0
+        $res = & python -I "$root\tools\make_ability_cards.py" $cardSrc - "$root\data\ours\Resources\Sprite" 2>&1
+        $made = @('DoubleJump', 'LongJump', 'TripleJump' | Where-Object { Test-Path "$root\data\ours\Resources\Sprite\AbilityCard$_.png" }).Count
+        if ($LASTEXITCODE -ne 0 -or $made -ne 3) { "ABILITY CARDS FAILED"; $res | Select-Object -Last 4; exit 1 }
+        "ability cards ok"
+    }
 } else { "ability cards: no Demo 2.1 data (Resources\Sprite\AbilityFlag.sprite) - Double / Long / Triple jump cards not made" }
 
 # Tests write to fixed folders under TEMP (mvr_online_test, mvr_costume_test, ...). Every session's build_lock points TEMP
