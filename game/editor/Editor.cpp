@@ -1562,8 +1562,10 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         // property list; Mario2019 decomp [C]). Ours: who you play as. Characters the style does not allow are listed
         // with "(not in this style)": the level then plays as Mario (StyleRules::characterAllowed).
         Field ch{"MVRCharacter", "Character", Field::Choice};
-        for (const char* n : character::kNames)
+        for (const char* n : character::kNames) {
+            if (std::string_view(n) == "Peach" && !viewer_.characterAvailable(n)) continue;  // Beta 6 #24a: no Peach without real art
             ch.options.push_back(viewer_.styleRules().characterAllowed(n) && viewer_.characterAvailable(n) ? std::string(n) : std::string(n) + " (not in this style)");
+        }
         add(std::move(ch));
     } else if (type == 1006) {
         add({"ExitIndex", "", Field::Int, {}, {}, 1, 0, 99});

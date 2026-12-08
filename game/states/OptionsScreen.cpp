@@ -37,7 +37,6 @@ const std::vector<RowDef>& rowDefs() {
     static const std::vector<RowDef> rows = {
         {O::kLanguage, O::kTabGame, "GENERAL"},  // the very first row (Anthony: wherever the language is changed, it is in Options, easy to find)
         {O::kSkipIntro, O::kTabGame, "GENERAL"},
-        {O::kCamera, O::kTabGame, "PLAY"},
         {O::kCharacter, O::kTabGame, "PLAY"},
         {O::kShowHitboxes, O::kTabGame, "PLAY"},
         {O::kRealtimeTimer, O::kTabGame, "PLAY"},
@@ -153,7 +152,6 @@ OptionsScreen::OptionsScreen() {
     labels_[kShowFps] = "FPS overlay";
     labels_[kWonder3D] = "Wonder 3D backgrounds";
     labels_[kHudStyle] = "HUD style";
-    labels_[kCamera] = "Camera";
     labels_[kCharacter] = "Character";
     labels_[kUpdates] = "Check for updates";
     labels_[kNeoarcPictures] = "Discord server pictures";
@@ -175,7 +173,7 @@ OptionsScreen::OptionsScreen() {
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
     case kBGM: case kSE: case kUiSize: case kViewZoom: return Kind::Slider;
-    case kZoom: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kHeaderFont: case kMenuFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: return Kind::Choice;
+    case kZoom: case kView: case kFrameRate: case kCharacter: case kTextOutline: case kMenuLook: case kHeaderFont: case kMenuFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
     default: return Kind::Switch;
@@ -236,7 +234,6 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
                         : c.screenShakeStrength <= 75 ? "Strong" : "Double";
     case kPixelPerfect: return c.pixelPerfect ? "Retro" : "Smooth";
     case kFrameRate: return c.frameRate == GameConfig::Fps60 ? "60" : c.frameRate == GameConfig::FpsUnlimited ? "Unlimited" : "Monitor";
-    case kCamera: return c.cameraMode == 0 ? "Original" : "Revival";
     case kCharacter: return c.character;
     case kUpdates: return c.checkUpdates ? "On" : "Off";
     case kNeoarcPictures: return c.neoarcPictures ? "On" : "Off";
@@ -266,6 +263,15 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     }
 }
 
+// The Character row's heroes, as indices into character::kNames: Mario, Luigi, Blue Toad, Yellow Toad, and Peach only when
+// the playing style has a real Peach sheet (Beta 6 #24a, roster rule: never a Peach made from Mario).
+std::vector<int> OptionsScreen::characterChoices() const {
+    std::vector<int> v;
+    for (int i = 0; i < character::kCount; ++i)
+        if (i != character::kPeach || peachAvailable) v.push_back(i);
+    return v;
+}
+
 std::vector<std::string> OptionsScreen::choices(int item) const {
     switch (item) {
 #ifdef __3DS__
@@ -290,10 +296,9 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
         for (int i = 0; i < edlook::Count; ++i) v.push_back(edlook::at(i).name);
         return v;
     }
-    case kCamera: return {"Original", "Revival"};
     case kCharacter: {
         std::vector<std::string> v;
-        for (const char* n : character::kNames) v.push_back(character::displayName(n));  // Peach plays only in styles that have her
+        for (int i : characterChoices()) v.push_back(character::displayName(character::kNames[static_cast<size_t>(i)]));
         return v;
     }
     case kLanguage: {
@@ -314,7 +319,6 @@ int OptionsScreen::choiceIndex(int item) const {
     case kView: return config.viewMode;
 #endif
     case kFrameRate: return config.frameRate;
-    case kCamera: return config.cameraMode;
     case kTextOutline: return config.textOutline;
     case kShake: return std::clamp((config.screenShakeStrength + 12) / 25, 0, 4);
     case kMenuLook: return config.classicMenus ? 1 : 0;
@@ -322,10 +326,12 @@ int OptionsScreen::choiceIndex(int item) const {
     case kMenuFont: return std::clamp(config.menuFont, 0, 2);
     case kDialogue: return config.pressToTalk ? 0 : 1;
     case kUiTheme: return config.uiTheme;
-    case kCharacter:
-        for (int i = 0; i < character::kCount; ++i)
-            if (config.character == character::kNames[static_cast<size_t>(i)]) return i;
-        return 0;
+    case kCharacter: {
+        const std::vector<int> list = characterChoices();
+        for (size_t i = 0; i < list.size(); ++i)
+            if (config.character == character::kNames[static_cast<size_t>(list[i])]) return static_cast<int>(i);
+        return 0;  // Peach chosen where she is hidden: the style plays Mario (LevelViewer::stageCharacter), so Mario shows
+    }
     case kLanguage: {
         const auto langs = lang::available();
         for (size_t i = 0; i < langs.size(); ++i)
@@ -370,7 +376,6 @@ void OptionsScreen::resetItem(int item) {
     case kShowFps: config.showFps = d.showFps; break;
     case kWonder3D: config.wonder3d = d.wonder3d; break;
     case kHudStyle: config.perGameHud = d.perGameHud; break;
-    case kCamera: config.cameraMode = d.cameraMode; break;
     case kCharacter: config.character = d.character; break;
     case kUpdates: config.checkUpdates = d.checkUpdates; break;
     case kNeoarcPictures: config.neoarcPictures = d.neoarcPictures; break;
@@ -426,7 +431,6 @@ std::string OptionsScreen::description(int item) const {
                "On: Wonder levels draw their real 3D backgrounds (needs the Wonder 3D pack and OpenGL). Off: the 2D background layers. Performance mode always uses the 2D layers.";
     case kVSync: return config.vsync ? "On: no tearing; frames wait for the screen." : "Off: Frame rate is the limit; the picture may tear.";
     case kHudStyle: return config.perGameHud ? "Per game: each style's HUD is laid out like its real game, in its own art." : "Multiverse: the original Multiverse layout, in the style's own art.";
-    case kCamera: return config.cameraMode == 0 ? "Original: Demo 2.1's vertical follow, looks ahead." : "Revival: looks ahead and stays calm when you jump.";
     case kCharacter: return "Who you play as: sprites and the HUD head. A style can limit who plays.";
     case kUpdates: return "Looks for a new version when the game starts (needs the online server).";
     case kNeoarcPictures: return "LEVELS > ONLINE > Discord server: show each level's picture from neoarc's level-sharing forum.";
@@ -567,7 +571,6 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kView: config.viewMode = next; break;
 #endif
         case kFrameRate: config.frameRate = next; break;
-        case kCamera: config.cameraMode = next; break;
         case kTextOutline: config.textOutline = next; break;
         case kShake: config.screenShakeStrength = next * 25; break;
         case kMenuLook: config.classicMenus = next == 1; break;
@@ -575,7 +578,11 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kMenuFont: config.menuFont = std::clamp(next, 0, 2); break;
         case kDialogue: config.pressToTalk = next == 0; break;
         case kUiTheme: config.uiTheme = next; break;
-        case kCharacter: config.character = character::kNames[static_cast<size_t>(next)]; break;
+        case kCharacter: {
+            const std::vector<int> list = characterChoices();
+            config.character = character::kNames[static_cast<size_t>(list[static_cast<size_t>(std::clamp(next, 0, static_cast<int>(list.size()) - 1))])];
+            break;
+        }
         case kLanguage: {
             const auto langs = lang::available();
             if (next >= 0 && next < static_cast<int>(langs.size())) {

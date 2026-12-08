@@ -387,11 +387,12 @@ public:
     enum class Action { None, Changed, Controls, Profile, TestOnline, WhatsNew, Tutorial, Back };
     // kViewZoom: in-level Zoom slider, GameConfig "ZoomPercent" 50..200 (100 reads "Original"; Screen.h playZoomPct, ours).
     // kView: world view size (Original 416x240 / Fill window / Large; v7.8's "AspectRatio" option, labels ours).
-    // kPixelPerfect ("Pixel grid") / kFrameRate / kCamera: GameConfig pixelPerfect / frameRate / cameraMode (ours).
+    // kPixelPerfect ("Pixel grid") / kFrameRate: GameConfig pixelPerfect / frameRate (ours). No Camera row (Beta 6 #24b:
+    // always the Revival camera, GameConfig::cameraMode).
     // kCharacter: GameConfig "Character" (ours). kAccent: GameConfig "UiAccent" (ours, D1). kProfile / kOnline /
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
-                kFrameRate, kVSync, kHudStyle, kCamera, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
+                kFrameRate, kVSync, kHudStyle, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
                 kTutorial, kControls, kUiTheme, kHeaderFont, kNeoarcPictures, kHelper, kLanguage, kRealtimeTimer, kShake, kDialogue, kMenuFont, kMenuAnim, kPerformance, kShowFps, kViewZoom, kWonder3D, kItemCount };  // kUiTheme: GameConfig "UiTheme" (edlook list); kLanguage: GameConfig "Language" (engine/ui/Lang.h); kRealtimeTimer / kShake: Demo 2.1 config
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };
@@ -418,6 +419,9 @@ public:
     // kWonder3D picks the renderer before the window opens (app/main.cpp): the value the game started with. A different
     // value shows "Restart to apply" (a renderer cannot change mid-run).
     bool wonder3dAtLaunch = false;
+    // Peach on the Character row (Beta 6 #24a): only when the playing style has a real Peach sheet (the caller sets it on open).
+    bool peachAvailable = true;
+    std::vector<int> characterChoices() const;  // the row's heroes as indices into character::kNames
     int tab() const { return tab_; }
     void setTab(int t);
     Zone zone() const { return zone_; }

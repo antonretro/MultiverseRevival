@@ -464,7 +464,7 @@ void AppContext::applyWindow() {
     mvr::kit::setMenuFont(config.menuFont);                // Options > Video > Menu text (b55)
     mvr::anim::setMenuAnimations(config.menuAnimations);   // Options > Comfort > Menu animations (b55)
     mvr::kit::setHeaderFont(config.headerFont);           // Options > Video > Header font (Beta 5.1 row 46)
-    viewer.setCameraMode(config.cameraMode);                 // Options > Camera (Original / Revival)
+    viewer.setCameraMode(config.cameraMode);                 // always Revival (Beta 6 #24b: no Camera row; GameConfig forces 1)
     const char* shotCharacter = std::getenv("MVR_SHOT_CHARACTER");  // hitbox proof shots (see --play)
     viewer.setCharacter(shotCharacter ? shotCharacter : config.character);  // Options > Character (Mario / Luigi / Toad / Peach)
     SDL_Window* w = SDL_RenderGetWindow(window.renderer());
@@ -1107,6 +1107,8 @@ void AppContext::toTitle(bool pressStart) {
 
 void AppContext::openOptions(ScreenId from) {
     options.config = config;
+    // Beta 6 #24a (roster rule): Peach is offered only where the style being shown has a real Peach sheet.
+    options.peachAvailable = viewer.characterAvailable("Peach") && viewer.styleRules().characterAllowed("Peach");
     options.open();
     optionsReturn = from;
     screen = ScreenId::Options;

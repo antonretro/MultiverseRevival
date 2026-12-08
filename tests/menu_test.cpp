@@ -376,14 +376,17 @@ int main(int, char**) {
         o.resetItem(OptionsScreen::kViewZoom);
         CHECK(o.config.zoomPercent == 100 && o.valueText(OptionsScreen::kViewZoom) == "Original", "Zoom: the reset goes back to Original");
         {
+            // Beta 6 #24b: no Camera option, always Revival; any saved value migrates silently.
             GameConfig fresh;
-            CHECK(fresh.cameraMode == 0, "Camera defaults to the original's follow");
+            CHECK(fresh.cameraMode == 1, "Camera is always Revival");
             GameConfig old;
             old.fromJson(R"({"ConfigVersion": 2, "CameraMode": 1})");
-            CHECK(old.cameraMode == 0, "A config from before version 3 moves to the Original camera once");
-            GameConfig kept;
-            kept.fromJson(R"({"ConfigVersion": 3, "CameraMode": 1})");
-            CHECK(kept.cameraMode == 1, "Revival chosen after the move is kept");
+            CHECK(old.cameraMode == 1, "An old config loads with the Revival camera");
+            GameConfig orig;
+            orig.fromJson(R"({"ConfigVersion": 3, "CameraMode": 0})");
+            CHECK(orig.cameraMode == 1, "A saved Original camera migrates to Revival");
+            CHECK(GameConfig().toJson().find("\"CameraMode\": 1") != std::string::npos || GameConfig().toJson().find("\"CameraMode\":1") != std::string::npos,
+                  "Revival is what gets saved");
         }
         o.update(press(&UiInput::down));  // Pixel grid
         CHECK(o.config.pixelPerfect && o.valueText(OptionsScreen::kPixelPerfect) == "Retro", "Pixel grid is on (Retro) by default");
@@ -508,17 +511,28 @@ int main(int, char**) {
         o.update(press(&UiInput::down));   // past Language (the first Game row)
         o.update(press(&UiInput::right));  // Skip stage intro
         CHECK(o.config.skipStageIntro, "Right toggles Skip stage intro");
-        o.update(press(&UiInput::down));  // Camera
-        CHECK(o.config.cameraMode == 0 && o.valueText(OptionsScreen::kCamera) == "Original", "Camera starts at Original (the original's follow)");
-        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.cameraMode == 1 &&
-                  o.valueText(OptionsScreen::kCamera) == "Revival",
-              "Right switches the camera to Revival");
         {
             GameConfig bad;
             bad.fromJson("{\"ConfigVersion\": 3, \"CameraMode\": 7, \"PixelGrid\": 3}");
             CHECK(bad.cameraMode == 1 && bad.pixelPerfect, "Bad camera / pixel grid values clamp or keep defaults");
         }
-        o.update(press(&UiInput::down));  // Character
+        o.update(press(&UiInput::down));  // Character (no Camera row since Beta 6 #24b)
+        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character follows Skip stage intro (the Camera row is gone)");
+        {
+            const std::vector<int> rows = o.visibleItems();
+            bool camera = false;
+            for (int it : rows) camera = camera || o.label(it) == "Camera";
+            CHECK(!camera, "No Camera row in Options");
+            OptionsScreen p;
+            p.peachAvailable = false;
+            p.config.character = "Mario";
+            CHECK(p.choices(OptionsScreen::kCharacter).size() == 4, "No real Peach in the style: four heroes, no Peach");
+            p.config.character = "Peach";
+            CHECK(p.choiceIndex(OptionsScreen::kCharacter) == 0, "Peach chosen where she is hidden shows Mario");
+            p.peachAvailable = true;
+            CHECK(p.choices(OptionsScreen::kCharacter).size() == 5 && p.choices(OptionsScreen::kCharacter)[4] == "Peach",
+                  "A style with a real Peach offers her as the fifth");
+        }
         o.update(press(&UiInput::down));  // Show hitboxes
         CHECK(!o.config.showHitboxes && o.valueText(OptionsScreen::kShowHitboxes) == "Off", "Show hitboxes starts off");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.showHitboxes && o.valueText(OptionsScreen::kShowHitboxes) == "On",
