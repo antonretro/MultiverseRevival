@@ -100,6 +100,29 @@ struct StageCamera {
         return std::max(0.0, right - viewW);
     }
     double bottomY() const { return levelH - 16.0 - viewH; }  // lowest camera Y
+    // Wall stop (ours, Anthony b6 #30, after Super Mario Maker; not in any original build): a tile column that is solid in
+    // every row the view shows (rowTop..rowBottom, ground to ceiling, no gap) is a camera boundary. The view stops with that
+    // column as its last (or first) one, so nothing past it shows; the nearest such column on each side of Mario counts.
+    // As soon as a row of it opens (a broken brick, a gap) it is no wall; a pipe or door that takes Mario past it puts him on
+    // its other side, where it bounds the view the other way. Mario's own side wins when two walls are closer than a screen.
+    // `solid(tx, ty)`: the tile blocks from every side. Horizontal only; the vertical follow is untouched.
+    template <class Solid>
+    static double wallStopX(double camX, int viewW, double playerX, int rowTop, int rowBottom, int levelWTiles, int tile, Solid solid) {
+        if (rowTop > rowBottom || levelWTiles <= 0 || tile <= 0) return camX;
+        auto wall = [&](int tx) {
+            for (int ty = rowTop; ty <= rowBottom; ++ty)
+                if (!solid(tx, ty)) return false;
+            return true;
+        };
+        const int pt = static_cast<int>(std::floor(playerX / tile));
+        const int rightEnd = std::min(levelWTiles - 1, static_cast<int>(std::floor((camX + viewW) / tile)));
+        for (int tx = std::max(0, pt + 1); tx <= rightEnd; ++tx)
+            if (wall(tx)) { camX = std::min(camX, static_cast<double>((tx + 1) * tile - viewW)); break; }
+        const int leftEnd = std::max(0, static_cast<int>(std::floor(camX / tile)));
+        for (int tx = std::min(levelWTiles - 1, pt - 1); tx >= leftEnd; --tx)
+            if (wall(tx)) { camX = std::max(camX, static_cast<double>(tx * tile)); break; }
+        return camX;
+    }
     void clamp() {
         x = std::clamp(x, 0.0, maxX());
         const double b = bottomY();

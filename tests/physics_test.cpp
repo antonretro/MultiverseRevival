@@ -140,6 +140,21 @@ static void cameraLookAhead() {
         const double lag = 2.5 * (1 - StageCamera::kFollowX) / StageCamera::kFollowX;
         CHECK(std::fabs((px - r.x) - (208 - 416 * StageCamera::kLead + lag)) < 1.0, "Camera Revival: running right, Mario the same lead left of the middle");
     }
+    {  // Wall stop (ours, b6 #30): a column solid in every shown row (0..14) is a camera boundary, Mario Maker style.
+        int wallCol = 50, gapRow = -1;
+        auto solid = [&](int tx, int ty) { return tx == wallCol && ty != gapRow; };
+        // Mario at x 640 (column 40), view 416 wide: the wall at 50 ends the view at its right side (x 816).
+        CHECK(StageCamera::wallStopX(500, 416, 640, 0, 14, 400, 16, solid) == 816 - 416, "Wall stop: the view's right edge stops after the wall column");
+        CHECK(StageCamera::wallStopX(300, 416, 640, 0, 14, 400, 16, solid) == 300, "Wall stop: a view short of the wall is untouched");
+        gapRow = 7;
+        CHECK(StageCamera::wallStopX(500, 416, 640, 0, 14, 400, 16, solid) == 500, "Wall stop: a gap anywhere in the column releases it");
+        gapRow = -1;
+        // Mario past the wall (a pipe took him to column 60): the wall now bounds the left side, its column the first one shown.
+        CHECK(StageCamera::wallStopX(700, 416, 960, 0, 14, 400, 16, solid) == 800, "Wall stop: from the other side it bounds the left edge");
+        // A wall that only spans part of a taller view (rows 0..14 of 0..29 shown) is not a wall.
+        auto lowWall = [&](int tx, int ty) { return tx == wallCol && ty >= 15; };
+        CHECK(StageCamera::wallStopX(500, 416, 640, 0, 29, 400, 16, lowWall) == 500, "Wall stop: needs the whole shown height, ground to ceiling");
+    }
 }
 
 int main() {

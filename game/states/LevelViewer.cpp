@@ -3094,6 +3094,19 @@ void LevelViewer::followCamera(bool snap) {
     }
     camX_ = c.x;
     camY_ = c.y;
+    // Wall stop (ours, b6 #30, StageCamera::wallStopX): in the Revival camera a solid column from the top to the bottom of the
+    // view stops the scroll like Mario Maker's; not while the stage auto-scrolls. The Original camera mode is left as it was.
+    if (playing_ && cameraMode_ == StageCamera::Revival) {
+        double sx = 0, sy = 0;
+        c.autoSpeed(sx, sy);
+        if (sx == 0 && sy == 0) {
+            const int rowTop = std::max(0, static_cast<int>(std::floor(camY_ / T)));
+            const int rowBottom = std::min(level_.heightTiles - 1, static_cast<int>(std::floor((camY_ + c.viewH - 1) / T)));
+            const double wx = StageCamera::wallStopX(camX_, c.viewW, player_.x(), rowTop, rowBottom, level_.widthTiles, T,
+                                                     [&](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::Solid; });
+            camX_ = std::clamp(wx, 0.0, c.maxX());
+        }
+    }
     // Camera Boundary (6053, CameraBoundary [C]; lock rule [guess], GizmosBatch4.h): until it unlocks, the view does not
     // scroll past it in its Direction. Unlock: Mario touches it (2), or any (0) / all (1) of the solid tiles inside it at the
     // start are gone; a boundary with no such tiles is open.
