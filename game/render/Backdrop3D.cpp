@@ -155,7 +155,7 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
         b.model = in.get<uint32_t>();
         for (float& f : b.m) f = in.get<float>();
         for (float& f : b.t) f = in.get<float>();
-        in.get<float>();
+        b.drift = in.get<float>();
         if (b.model >= scene_.models.size()) continue;
         float s0 = std::sqrt(b.m[0] * b.m[0] + b.m[3] * b.m[3] + b.m[6] * b.m[6]);
         float s1 = std::sqrt(b.m[1] * b.m[1] + b.m[4] * b.m[4] + b.m[7] * b.m[7]);
@@ -178,7 +178,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
     cam.dist = P[3];
     cam.screenW = screenW;
     cam.screenH = screenH;
-    cam.x = (camX + screenW / 2.0) / 16.0;
+    cam.x = (camX + screenW / 2.0) / 16.0 + P[19];  // P[19]: the course's start x offset
     cam.y = (levelHeightPx - (camY + screenH / 2.0)) / 16.0 + P[5];
 
     // Sky: the palette's gradient, top to horizon, in three stops (colours from the dump; the mix is a guess).
@@ -200,6 +200,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
     const double D = cam.dist;
     const double ppu = 16.0;  // px per unit on the play plane (one tile = 16 px)
     const double fogStart = P[15], fogEnd = P[16], fogMax = P[17];
+    const double fogDamp = P[27] > 0.01f ? P[27] : 1.0;  // Fog.Main.Damp (curve exponent; meaning inferred)
     const double fogSpan = std::max(1.0, fogEnd - fogStart);
     int tris = 0;
 
@@ -223,7 +224,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
             const B3Mesh& m = scene_.meshes[mi];
             // frustum cull: the bounding sphere's screen circle against the screen
             {
-                const double wx = inst.m[0] * m.cx + inst.m[1] * m.cy + inst.m[2] * m.cz + inst.t[0];
+                const double wx = inst.m[0] * m.cx + inst.m[1] * m.cy + inst.m[2] * m.cz + inst.t[0] + inst.drift * seconds;
                 const double wy = inst.m[3] * m.cx + inst.m[4] * m.cy + inst.m[5] * m.cz + inst.t[1];
                 const double wz = inst.m[6] * m.cx + inst.m[7] * m.cy + inst.m[8] * m.cz + inst.t[2];
                 const double dz = D - wz;
@@ -246,7 +247,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
             float fogHi = 0.f;
             for (size_t i = 0; i < nv; ++i) {
                 const B3Vertex& v = m.verts[i];
-                const double wx = inst.m[0] * v.x + inst.m[1] * v.y + inst.m[2] * v.z + inst.t[0];
+                const double wx = inst.m[0] * v.x + inst.m[1] * v.y + inst.m[2] * v.z + inst.t[0] + inst.drift * seconds;
                 const double wy = inst.m[3] * v.x + inst.m[4] * v.y + inst.m[5] * v.z + inst.t[1];
                 const double wz = inst.m[6] * v.x + inst.m[7] * v.y + inst.m[8] * v.z + inst.t[2];
                 const double dz = D - wz;
@@ -254,7 +255,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
                 const double k = ppu * D / dz;
                 sx[i] = static_cast<float>(screenW / 2.0 + (wx - cam.x) * k);
                 sy[i] = static_cast<float>(screenH / 2.0 - (wy - cam.y) * k);
-                const double f = std::clamp((dz - fogStart) / fogSpan, 0.0, 1.0) * fogMax;
+                const double f = std::pow(std::clamp((dz - fogStart) / fogSpan, 0.0, 1.0), fogDamp) * fogMax;
                 sf[i] = static_cast<float>(f);
                 fogHi = std::max(fogHi, sf[i]);
                 okv[i] = 1;
