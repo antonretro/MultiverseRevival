@@ -99,6 +99,7 @@ int main(int argc, char** argv) {
         if (mvr::vfs::isFile(pack / "Overworld.mvb3") || mvr::vfs::isFile(pack / "Mushroom.mvb3")) { mvr::Window::preferOpenGl = true; break; }
     }
 #endif
+    if (std::getenv("MVR_SHOT_HIDDEN")) mvr::Window::startHidden = true;  // dev proof shots (--snapshot / MVR_SHOT_*): never show a window, keep the real renderer
     if (!window.open("Multiverse Revival", 3, /*vsync=*/args.padScript.empty())) return 1;
     IMG_Init(IMG_INIT_PNG);
 #ifdef __WII__

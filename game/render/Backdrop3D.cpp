@@ -45,10 +45,15 @@ struct Reader {
 };
 }  // namespace
 
+static bool cpuPathAllowed() {
+    static const bool on = std::getenv("MVR_B3_CPU") != nullptr;
+    return on;
+}
+
 void Backdrop3D::setEnabled(bool on) { gEnabled = on; }
 bool Backdrop3D::enabled() {
-#if defined(__3DS__) || defined(__WII__)
-    return false;  // the 2D layers stay on the handhelds / Wii
+#if defined(__3DS__) || defined(__WII__) || defined(__WIIU__)
+    return false;  // the 2D layers stay on the handhelds / Wii / Wii U
 #else
     return gEnabled && !envOff();
 #endif
@@ -83,6 +88,7 @@ void Backdrop3D::budgetCheck(double ms) {
 bool Backdrop3D::load(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style, const std::string& theme) {
     clear();
     if (!enabled()) return false;
+    if (!b3glSupported(r) && !cpuPathAllowed()) return false;  // not an OpenGL renderer: the 2D layers draw (no need to read the file)
     namespace fs = std::filesystem;
     for (const std::string& root : roots) {
 #ifdef __3DS__
@@ -205,6 +211,10 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
     std::stable_sort(scene_.instances.begin(), scene_.instances.end(), [](const B3Instance& a, const B3Instance& b) { return a.t[2] < b.t[2]; });
     if (b3glSupported(r)) gl_ = b3glCreate(r, scene_);  // GPU path when the renderer is OpenGL; else the CPU path below
     if (gl_) SDL_Log("Backdrop3D: GPU path (OpenGL, own shaders, depth buffer, MSAA)");
+    else if (!cpuPathAllowed()) {  // no OpenGL renderer: the plain CPU projection looks worse than the 2D layers, so those draw (MVR_B3_CPU=1 forces it, dev)
+        clear();
+        return false;
+    }
     for (B3RawTex& t : scene_.raw) { t.rgba.clear(); t.rgba.shrink_to_fit(); }
     loaded_ = true;
     return true;
@@ -242,6 +252,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
         SDL_Log("Backdrop3D: GL path failed, using the CPU path for this level");
         b3glDestroy(gl_);
         gl_ = nullptr;
+        if (!cpuPathAllowed()) { loaded_ = false; fellBack_ = true; return; }  // the 2D layers draw instead
     }
 
     // Sky: the palette's gradient, top to horizon, in three stops (colours from the dump; the mix is a guess).
