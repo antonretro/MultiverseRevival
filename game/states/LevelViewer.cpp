@@ -3169,11 +3169,32 @@ void LevelViewer::updateEnemies() {
             if (block && tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles) hitBlock(tx, ty, true);
             else playSE("HitBlock");
         }
+        // A thrown ice block that hit a wall breaks: "FrozenBlockBreak", the enemy inside is defeated (Enemy.h freeze).
+        if (e.takeIceBreak()) {
+            e.knockAway(e.x() - static_cast<float>(e.iceBreakDir()));  // on, the way it flew (vx is 0 by now)
+            score_ += 200;
+            playSE("FrozenBlockBreak");
+        }
     }
 
-    // Sliding shells knock out every other enemy they touch.
+    // A thrown ice block breaks on the first enemy it hits and knocks it out (7.8 FrozenIce::vfunction153 / 155 [C 7.8]).
     for (Enemy& s : enemies_) {
-        if (s.state() != Enemy::State::ShellSliding) continue;
+        if (!s.iceThrown()) continue;
+        for (Enemy& e : enemies_) {
+            if (&e == &s || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone || e.state() == Enemy::State::Squashed) continue;
+            if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.iceHalfWidth() && e.y() > s.y() - s.iceHeight() && e.y() - e.height() < s.y()) {
+                e.knockAway(s.x());
+                s.knockAway(e.x());
+                score_ += 400;
+                playSE("FrozenBlockBreak");
+                break;
+            }
+        }
+    }
+
+    // Sliding shells knock out every other enemy they touch (not one frozen mid-slide or in Mario's hands: it is not moving).
+    for (Enemy& s : enemies_) {
+        if (s.state() != Enemy::State::ShellSliding || s.frozen() || s.held()) continue;
         for (Enemy& e : enemies_) {
             if (&e == &s || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone || e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.halfWidth() && e.y() > s.y() - s.height() && e.y() - e.height() < s.y()) {
@@ -3191,9 +3212,9 @@ void LevelViewer::updateEnemies() {
         bool keep = frozenStand_ < static_cast<int>(enemies_.size());
         if (keep) {
             const Enemy& f = enemies_[static_cast<size_t>(frozenStand_)];
-            const float top = f.y() - f.height();
-            keep = f.frozen() && f.state() != Enemy::State::Gone && f.state() != Enemy::State::KnockedAway && player_.vy() >= 0 &&
-                   !player_.swimming() && std::fabs(f.x() - player_.x()) < f.halfWidth() + player_.halfWidth() && player_.y() <= top + 6.0f;
+            const float top = f.y() - f.solidHeight();  // the ice block's top (Enemy.h freeze: size + 16)
+            keep = f.frozen() && !f.held() && f.state() != Enemy::State::Gone && f.state() != Enemy::State::KnockedAway && player_.vy() >= 0 &&
+                   !player_.swimming() && std::fabs(f.x() - player_.x()) < f.solidHalfWidth() + player_.halfWidth() && player_.y() <= top + 6.0f;
             if (keep) player_.standOn(top);
         }
         if (!keep) frozenStand_ = -1;
@@ -3219,9 +3240,9 @@ void LevelViewer::updateEnemies() {
         if (e.bubbled()) continue;  // inside a Bubble Flower bubble (LevelViewerBubbles.cpp): the bubble is what Mario touches
         if (carryCooldown_ > 0 && releasedEnemy_ == static_cast<int>(&e - enemies_.data())) continue;  // just let go: 16 ticks untouched [C]
         const bool frozenSolid = e.frozen();  // frozen enemies are solid: the terrain box touches them
-        const bool overlapX = frozenSolid ? std::fabs(e.x() - px) < e.halfWidth() + player_.halfWidth()
+        const bool overlapX = frozenSolid ? std::fabs(e.x() - px) < e.solidHalfWidth() + player_.halfWidth()
                                           : e.x() + e.halfWidth() > hurtL && e.x() - e.halfWidth() < hurtR;
-        const bool overlapY = py > e.y() - e.height() && (frozenSolid ? py - player_.height() : hurtT) < e.y();
+        const bool overlapY = py > e.y() - e.solidHeight() && (frozenSolid ? py - player_.height() : hurtT) < e.y();
         if (!overlapX || !overlapY) continue;
         if (starTicks_ > 0 && !e.frozen()) {  // Starman: flip, fall off screen, "Kicked", combo score
             e.knockAway(px);
@@ -3229,16 +3250,34 @@ void LevelViewer::updateEnemies() {
             playSE("Kicked");
             continue;
         }
-        if (e.frozen()) {  // a solid block: land on top, bump the head from below, pushed out at the sides; Run shatters it (ours)
+        if (e.frozen()) {  // a solid ice block: land on top, bump the head from below, pushed out at the sides
             const int idx = static_cast<int>(&e - enemies_.data());
             if (frozenStand_ == idx) continue;
-            const float top = e.y() - e.height(), bottom = e.y();
+            const float top = e.y() - e.solidHeight(), bottom = e.y();
             const float prevHead = prevPY_ - player_.height();
             if (player_.vy() >= 0 && prevPY_ <= top + 1.0f) { player_.standOn(top); frozenStand_ = idx; continue; }
             if (player_.vy() < 0 && prevHead >= bottom - 1.0f) { player_.bumpHead(bottom); playSE("HitBlock"); continue; }
-            if (input_.run) { e.knockAway(px); score_ += 200; playSE("Kicked"); continue; }
-            if (px < e.x()) player_.shift(e.x() - e.halfWidth() - player_.halfWidth() - px, 0);
-            else player_.shift(e.x() + e.halfWidth() + player_.halfWidth() - px, 0);
+            // Run at the side: carried like a shell (FrozenIce carry states 0x47 / 0x94 [C]); without the Carry card Run
+            // breaks it as before (ours).
+            if (e.canPickUpIce() && !holding() && carryCooldown_ == 0 && canCarry()) { pickUp(idx); continue; }
+            if (input_.run && !e.iceThrown()) { e.knockAway(px); score_ += 200; playSE("FrozenBlockBreak"); continue; }
+            // Pushed out at the nearer side, never into a solid tile (the box grows by 16 when an enemy freezes next to him):
+            // that side blocked -> the other side; both blocked -> he stays put.
+            const auto bodyFree = [&](float x) {
+                const int l = static_cast<int>(std::floor((x - player_.halfWidth()) / T));
+                const int r = static_cast<int>(std::floor((x + player_.halfWidth() - 0.01f) / T));
+                const int t0 = static_cast<int>(std::floor((player_.y() - player_.height()) / T));
+                const int t1 = static_cast<int>(std::floor((player_.y() - 0.01f) / T));
+                for (int ty = t0; ty <= t1; ++ty)
+                    for (int tx = l; tx <= r; ++tx)
+                        if (collisionAt(tx, ty) == TileCollision::Solid) return false;
+                return true;
+            };
+            const float leftX = e.x() - e.solidHalfWidth() - player_.halfWidth();
+            const float rightX = e.x() + e.solidHalfWidth() + player_.halfWidth();
+            const float first = px < e.x() ? leftX : rightX, second = px < e.x() ? rightX : leftX;
+            if (bodyFree(first)) player_.shift(first - px, 0);
+            else if (bodyFree(second)) player_.shift(second - px, 0);
             continue;
         }
         // Carry before stomp / kick (FUN_004cc650 [C]): a carriable shell touched with Run held is picked up.
@@ -3381,12 +3420,32 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         SDL_Rect src{f.x, f.y, f.w, f.h};
         float top = e.y() - f.oy;
         if (mirrorV) top = 2.0f * (e.y() - e.height() * 0.5f) - (top + f.h);
-        const WorldDst dst = worldDst(e.x() - ox, top, f.w, f.h, cx, cy);
+        // Melting ice (last 60 ticks): the block and the enemy shake by rand%200/100 - 1 px (FUN_004f3fc0 [C]; a hash of the
+        // tick instead of rand() so a redraw does not change it [I]).
+        const size_t idx = static_cast<size_t>(&e - enemies_.data());
+        const float shake = e.iceMelting() ? static_cast<float>((tick_ * 31u + idx * 17u) % 200u) / 100.0f - 1.0f : 0.0f;
+        const WorldDst dst = worldDst(e.x() - ox + shake, top, f.w, f.h, cx, cy);
         if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
         const int flip = (fx ? SDL_FLIP_HORIZONTAL : 0) | (fy ? SDL_FLIP_VERTICAL : 0);
-        if (e.frozen()) SDL_SetTextureColorMod(useTex, 150, 205, 255);  // frozen: pale blue (ours)
+        // Frozen: the FrozenIce block art over the enemy (Effect.sprite frame 0x81, sparkle 0x82..0x84 while the block's
+        // timer % 120 > 101, 6 ticks each: FUN_004f5b50 [C]), scaled from 32 x 32 to the enemy's size + 16 (FUN_004f3c50 /
+        // FUN_004f5c00 [C]), bottom on the enemy's feet [I]. Blinks in the last 60 ticks (FUN_004f4110 [C]). No Effect
+        // sheet with that frame: the old pale-blue tint (ours).
+        const SpriteSheet* ice = nullptr;
+        SDL_Texture* iceTex = nullptr;
+        const bool iceArt = e.frozen() && sheetWithFrame("Effect", 0x81, ice, iceTex);
+        if (e.frozen() && !iceArt) SDL_SetTextureColorMod(useTex, 150, 205, 255);
         drawTextureEx(renderer_, useTex, &src, dst, 0, flip);
-        if (e.frozen()) SDL_SetTextureColorMod(useTex, 255, 255, 255);
+        if (e.frozen() && !iceArt) SDL_SetTextureColorMod(useTex, 255, 255, 255);
+        if (iceArt && e.iceVisible()) {
+            const int t = (Enemy::kIceLife - e.frozenTicks()) % 120;
+            int iceFi = t > 0x65 ? 0x82 + (t - 0x66) / 6 : 0x81;
+            if (iceFi >= static_cast<int>(ice->frames.size())) iceFi = 0x81;
+            const SpriteFrame& g = ice->frames[iceFi];
+            const float w = 2.0f * e.iceHalfWidth(), h = e.iceHeight();
+            SDL_Rect isrc{g.x, g.y, g.w, g.h};
+            drawTexture(renderer_, iceTex, &isrc, worldDst(e.x() - w * 0.5f + shake, e.y() - h, w, h, cx, cy));
+        }
     }
 }
 
@@ -3825,6 +3884,8 @@ void LevelViewer::tick() {
             player_.setSlippery(onIce() || onSlipperyCustomBlock());  // Ice 120 / a Custom Block with Friction < 1 under the feet
             PlayerInput in = abilityInput(frozenTicks_ > 0 ? PlayerInput{} : input_);
             if (swallowJump_) in.jump = false;  // the press that closed a message box
+            // The propeller jump needs empty hands (+0x44 == 0 [C]): carrying, Up + Jump is a normal jump.
+            if (form_ == powerup::Form::Propeller && holding() && !player_.swimming()) in.up = false;
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
             if (player_.skidding() && player_.onGround() && tick_ % 4 == 0)  // RunBreak (FUN_005d2b50) -> Dust [I] cadence
                 spawnEffect(FxKind::Dust, player_.x() - (player_.facing() > 0 ? 4.0f : -4.0f), player_.y() - 4.0f);
@@ -3867,7 +3928,9 @@ void LevelViewer::tick() {
                 }
                 jumpChain_ = 0;
             }
-            playSE(player_.big() ? "JumpBig" : "JumpSmall");
+            // Propeller jump (Up + Jump, state 0x1f): its entry plays "PropellerFly" instead of the jump sound (Demo 2.1 [C]).
+            if (player_.spinning() && form_ == powerup::Form::Propeller) playSE("PropellerFly");
+            else playSE(player_.big() ? "JumpBig" : "JumpSmall");
             if (input_.jump) cc_.jumped = true;  // clear conditions: "without jumping" (a spring launch without the button is no jump)
         } else if (player_.onGround() && input_.spin && !prevSpinHeld_ && hasAbility(ability::SpinJump) &&
                    !holding() && !hasAbility(ability::NoJump) && form_ != powerup::Form::Propeller) {
@@ -3881,13 +3944,13 @@ void LevelViewer::tick() {
         if (player_.onGround() || player_.swimming()) airSpinUsed_ = false;
         if (airSpinTicks_ > 0) --airSpinTicks_;
         if (!player_.onGround() && !wasOnGround && input_.spin && !prevSpinHeld_ && hasAbility(ability::AirSpin) && !airSpinUsed_ &&
-            !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !hasAbility(ability::NoJump) &&
+            !player_.swimming() && !player_.inWater() && b1_.vine < 0 && !flying_ && !holding() && !pounding_ && !hasAbility(ability::NoJump) &&
             !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
             form_ != powerup::Form::Propeller && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
             airSpinUsed_ = true;
-            airSpinTicks_ = 16;  // how long the AirSpin frames show (ours)
-            player_.push(player_.vx(), -0.5f);
-            playSE("JumpSpin");
+            airSpinTicks_ = Player::kAirSpinTicks;  // the AirSpin frames show while state 0x11 lasts (18 ticks [C])
+            player_.startAirSpin();                  // vy -0.5, then the state-0x11 float (Player.h)
+            playSE("JumpSpinOnce");                  // state 0x11 entry sound (FUN_005d2b50 case 0x11 [C]); was "JumpSpin"
         }
         if (player_.onGround() && !wasOnGround) landedTick_ = static_cast<int>(tick_);  // the jump chain's window starts here
         updateGroundPound(wasOnGround);  // card GroundPound 0x200 (LevelViewerAbilities.cpp)

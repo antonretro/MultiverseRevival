@@ -635,6 +635,47 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
     for (const Podoboo& p : b.podoboos) { const auto lerpHere = lerpScope(b.podoboos, p); sprite("Enemy", p.frame(), p.x(), p.y(), false, p.flipped()); }
     for (const DryBone& d : b.dryBones) { const auto lerpHere = lerpScope(b.dryBones, d);
         if (d.state() == DryBone::State::Gone) continue;
+        // E_DryBone sheet (EnemySpriteVersion 2): Demo 2.1 FUN_004838a0 [C] plays "Walk" (looped) while walking, "Stomped"
+        // once as it falls apart and holds it as the pile, and "Falter" in the last 10 ticks before it stands up again;
+        // the stand-up (our Rebuild) plays "Falter" once [I: which flag picks Falter there]. Before, Dry Bones always drew
+        // Enemy.sprite frames 53..58, which in an HD style's Enemy sheet are other enemies.
+        if (const ESheet* es = enemySheet(3025)) {
+            const char* anim = "Walk";
+            int elapsed = d.timer();
+            bool once = false;
+            if (d.state() == DryBone::State::Pile) {
+                once = true;
+                if (d.timer() > DryBone::kPileTicks - 10) { anim = "Falter"; elapsed = d.timer() - (DryBone::kPileTicks - 10); }
+                else anim = "Stomped";
+            } else if (d.state() == DryBone::State::Rebuild) {
+                once = true;
+                anim = "Falter";
+                elapsed = d.timer() + 10;
+            }
+            const SpriteAnimation* a = es->sheet.animation(anim);
+            // A sheet without this animation: "Falter" falls back to the held last "Stomped" frame, then a missing one to a
+            // still "Walk" frame (last for the pile, first for standing up), and only then to the Enemy sheet (ours).
+            const bool isWalk = anim[0] == 'W', isFalter = anim[0] == 'F';
+            int still = -1;  // -1 = play `a` as chosen; 0 / 1 = hold its first / last frame
+            if ((!a || a->frames.empty()) && isFalter) {
+                a = es->sheet.animation("Stomped");
+                still = 1;
+            }
+            if ((!a || a->frames.empty()) && !isWalk) {
+                a = es->sheet.animation("Walk");
+                still = d.state() == DryBone::State::Rebuild ? 0 : 1;
+            }
+            if (a && !a->frames.empty()) {
+                const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
+                const size_t at = still >= 0 ? static_cast<size_t>(still ? n - 1 : 0)
+                                  : once ? static_cast<size_t>(std::min<uint64_t>(n - 1, static_cast<uint64_t>(std::max(0, elapsed)) / delay))
+                                         : static_cast<size_t>((tick_ % (n * delay)) / delay);
+                // Knocked away (upside down): turned 180 degrees, which is flip X + flip Y (drawFrame has no flip Y).
+                const bool upside = d.flipY();
+                drawFrame(&es->sheet, es->tex, a->frames[at], d.x() + d.shake(), d.y(), cx, cy, upside ? !d.flipX() : d.flipX(), upside ? 180.0 : 0.0);
+                continue;
+            }
+        }
         sprite("Enemy", d.frame(tick_), d.x() + d.shake(), d.y(), d.flipX(), d.flipY());
     }
     for (const HammerBro& h : b.hammerBros) { const auto lerpHere = lerpScope(b.hammerBros, h);

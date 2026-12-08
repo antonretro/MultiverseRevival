@@ -32,7 +32,7 @@ void Enemy::activate(float marioX) {
 }
 
 void Enemy::floatFrozen(bool inWater, float gravity, const CollisionFn& c, uint32_t rnd) {
-    if (!frozen() || held_) { floated_ = false; return; }
+    if (!frozen() || held_ || iceThrown_) { floated_ = false; return; }
     if (inWater) {
         floated_ = true;
         if (vy_ > 1.0f) vy_ += static_cast<float>(rnd % 50u) / 100.0f - 0.5f;
@@ -165,7 +165,7 @@ const char* Enemy::sheetKey(int type) {
         case 3022: return "E_Bobomb";
         case 3023: case 3077: case 3078: case 3079: return "E_SledgeBros";
         case 3024: return "E_Thwomp";
-        case 3025: return "E_DryBones";
+        case 3025: return "E_DryBone";  // Demo 2.1 table: 0xbd1 -> L"E_DryBone" [C]; the style files are E_DryBone.sprite
         case 3029: return "E_BoomerangBros";
         case 3030: return "E_FireBros";
         case 3031: case 3076: return "E_CharginChuck";
@@ -226,6 +226,37 @@ void Enemy::releaseKick(bool right) {
     kickGrace_ = 16;                           // the carrier's no-touch window +0xc = 0x10 [C value, role I]
 }
 
+void Enemy::iceThawToward(bool right, bool turnNow) {
+    if (state_ == State::ShellSliding || state_ == State::Shell) {  // a moved shell thaws at rest (as releasePlace leaves it)
+        if (state_ == State::ShellSliding && !galoomba()) shellAge_ = kCarryAfterStomp;
+        state_ = State::Shell;
+        thawVx_ = 0;
+        if (turnNow) vx_ = 0;
+        return;
+    }
+    float speed = std::fabs(turnNow ? vx_ : thawVx_);
+    if (speed == 0 && state_ == State::Walk) speed = kWalkSpeed;
+    thawVx_ = right ? speed : -speed;
+    if (turnNow) {
+        vx_ = thawVx_;
+        faceLeft_ = !right;
+    }
+}
+
+void Enemy::throwIce(bool right, bool up) {
+    held_ = false;
+    iceThrown_ = true;
+    onGround_ = false;
+    iceThawToward(right, false);
+    if (up) {  // the shell's toss-up numbers (releaseUp) [I for the block]
+        vx_ = right ? 1.0f : -1.0f;
+        vy_ = -8.0f;
+    } else {   // the shell's kick numbers (releaseKick) [I for the block]
+        vx_ = right ? kShellSpeed : -kShellSpeed;
+        vy_ = -2.0f;
+    }
+}
+
 void Enemy::releaseUp(bool right) {
     held_ = false;
     state_ = State::Shell;
@@ -256,8 +287,36 @@ void Enemy::knockAway(float fromX) {
 
 void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
     if (state_ == State::Gone || !active_) return;
-    if (frozenTicks_ > 0) {  // frozen: no movement at all, like the original's FrozenIce block (inferred)
-        --frozenTicks_; // Thaw resumes the original state (including resting/sliding shells).
+    if (frozenTicks_ > 0) {  // frozen: an ice block (Enemy.h freeze); it stands still unless thrown
+        if (--frozenTicks_ == 0) {  // thaw: let go of the carrier, resume the original state (including resting/sliding shells)
+            held_ = false;
+            iceThrown_ = false;
+            vx_ = thawVx_;
+            vy_ = 0;
+            return;
+        }
+        if (!iceThrown_ || held_) return;
+        vy_ = std::min(vy_ + stageGravity, kMaxFall);
+        const float before = vx_;
+        moveX(c);
+        wallBump_ = false;
+        if (vx_ != before) { iceBreak_ = true; iceBreakDir_ = before >= 0 ? 1 : -1; vx_ = 0; return; }  // hit a wall: the viewer breaks it [I]
+        moveY(c);
+        wallBump_ = false;  // moveY's ceiling check is the shell's (its own height); the block's is below
+        if (vy_ < 0) {      // flying up: the ice block's top stops at a solid ceiling (every state, the block's height)
+            const float top = y_ - iceHeight();
+            const int ty = static_cast<int>(std::floor(top / T));
+            const int left = static_cast<int>(std::floor((x_ - iceHalfWidth()) / T));
+            const int right = static_cast<int>(std::floor((x_ + iceHalfWidth() - 0.01f) / T));
+            for (int tx = left; tx <= right; ++tx) {
+                if (c(tx, ty) != TileCollision::Solid) continue;
+                y_ = static_cast<float>((ty + 1) * T) + iceHeight();
+                vy_ = 0;
+                break;
+            }
+        }
+        if (onGround_ && std::fabs(vx_) < kShellSpeed * 0.5f) { iceThrown_ = false; vx_ = 0; }  // a toss up lands and rests [I]
+        if (y_ > levelBottom_ + 64) state_ = State::Gone;
         return;
     }
     if (stoppedTicks_ > 0) { --stoppedTicks_; return; }  // Clock item: stands still (not an ice block)

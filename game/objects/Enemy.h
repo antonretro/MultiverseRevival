@@ -77,10 +77,56 @@ public:
     bool standing() const { return onGround_; }
     void bounce(float vy) { vy_ = vy; onGround_ = false; }
 
-    // Frozen by an Ice Ball (Mario's ice form): stands still like a block for `ticks` (ours: the frozen-enemy rule
-    // the original uses for the FrozenIce 6036 object; the exact enemy handling was not decoded) -> inferred.
-    void freeze(int ticks) { frozenTicks_ = std::max(0, ticks); }
+    // Frozen by an Ice Ball (Mario's ice form). Demo 2.1 makes a FrozenIce (event 6036) at the enemy and puts the enemy
+    // inside it (FUN_005685c0 -> factory 0x1794 [C]); here the enemy itself carries the block:
+    //   life       kIceLife = 600 ticks (FrozenIce ctor +0x56 = 600 [C]; that the enemy block starts from it [I])
+    //   box        the enemy's size + kIceMargin (16) each way (FUN_004f5c00: size + [0x5a] = 0x10 [C]); the art is
+    //              Effect.sprite frame 0x81, sparkle 0x82..0x84 while timer%120 > 101, every 6 ticks (FUN_004f5b50 [C]),
+    //              scaled to the box (FUN_004f3c50: size * 1/32 [C])
+    //   melt       the last 60 ticks it shakes (rand%200/100 - 1 px) and blinks (FUN_004f3fc0 / FUN_004f4110 [C]), then
+    //              lets the enemy go (vfunc+0x2a0 [C]; it walks on as before [I])
+    //   carry      it can be carried (states 0x47 / 0x94) and thrown (0x48 / 0x4a -> 0x97) (FUN_004f4280 [C]); a kicked
+    //              block slides on the ground (7.8 vfunction131, state 0x37 keeps vx [C 7.8]) and breaks on the first enemy it
+    //              hits, knocking it out (7.8 vfunction153/155 [C 7.8]); breaking on a wall is ours [I]
+    //   break      "FrozenBlockBreak", the enemy inside is defeated (FUN_004f4280 case 0x4e: enemy state 0x4a [C])
+    static constexpr int kIceLife = 600, kIceMeltTicks = 60;
+    static constexpr float kIceMargin = 16.0f;
+    void freeze(int ticks) {
+        if (!frozen()) { thawVx_ = vx_; iceThrown_ = false; }
+        frozenTicks_ = std::max(0, ticks);
+    }
     bool frozen() const { return frozenTicks_ > 0; }
+    int frozenTicks() const { return frozenTicks_; }
+    float iceHalfWidth() const { return halfWidth() + kIceMargin * 0.5f; }
+    float iceHeight() const { return height() + kIceMargin; }
+    // The solid box Mario touches: the ice block while frozen, else the enemy's own box.
+    float solidHalfWidth() const { return frozen() ? iceHalfWidth() : halfWidth(); }
+    float solidHeight() const { return frozen() ? iceHeight() : height(); }
+    // Melting (last kIceMeltTicks): the shake offset to draw with (rnd = the caller's rand()) and whether to draw this tick.
+    bool iceMelting() const { return frozen() && frozenTicks_ < kIceMeltTicks; }
+    bool iceVisible() const { return !iceMelting() || (frozenTicks_ & 3) < 2; }
+    // Carry: picked up with Run like a shell; the viewer places it every tick. Thrown: slides (kick) or flies up (Up).
+    // Not a Piranha (it lives in its pipe, as carriable() says) or a Spike Top (it crawls on walls and ceilings).
+    bool canPickUpIce() const {
+        return frozen() && !held_ && !iceThrown_ && kind_ != Kind::Piranha && kind_ != Kind::SpikeTop &&
+               state_ != State::KnockedAway && state_ != State::Gone;
+    }
+    void holdIce(float x, float feetY) {
+        held_ = true; iceThrown_ = false; x_ = x; y_ = feetY; vx_ = vy_ = 0; onGround_ = false; iceThawToward(thawVx_ >= 0, false);
+    }
+    void throwIce(bool right, bool up);
+    // Set down (Down + let go) on side `right` of Mario, so it walks off away from him when it thaws. Let go in mid-air it
+    // falls (a thrown block with vx 0) until it lands and rests (tick's land-and-rest rule).
+    void placeIce(float x, float feetY, bool right = true) {
+        held_ = false; x_ = x; y_ = feetY; vx_ = vy_ = 0; onGround_ = false; iceThrown_ = true; iceThawToward(right, false);
+    }
+    bool iceThrown() const { return iceThrown_ && frozen(); }
+    // A moved ice block no longer thaws back into its pre-freeze motion [ours]: a sliding shell thaws as a resting shell
+    // (vx 0), a walker walks off at its own speed toward `right`. turnNow: an enemy that has just thawed turns that way now.
+    void iceThawToward(bool right, bool turnNow);
+    // A thrown block that hit a wall this tick: true once (the viewer breaks it). iceBreakDir: the way it was flying (+1 / -1).
+    bool takeIceBreak() { const bool b = iceBreak_; iceBreak_ = false; return b; }
+    int iceBreakDir() const { return iceBreakDir_; }
     // Clock item (Beta 5.1): stops the enemy without turning it into an ice block (frozen() stays false).
     void stopForClock(int ticks) { stoppedTicks_ = std::max(0, ticks); }
     bool clockStopped() const { return stoppedTicks_ > 0; }
@@ -185,6 +231,9 @@ private:
     bool onGround_ = false, active_ = false;
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
     int frozenTicks_ = 0;
+    float thawVx_ = 0;  // the speed it had when it froze: back on thaw (a carried / thrown block moved it)
+    bool iceThrown_ = false, iceBreak_ = false;
+    int iceBreakDir_ = 1;
     int stoppedTicks_ = 0;  // Clock item stop (not ice): stands still, keeps its normal sprite and contact
     bool floated_ = false;  // floatFrozen: water has moved this ice block since it froze
     mutable uint64_t heldTick_ = 0;

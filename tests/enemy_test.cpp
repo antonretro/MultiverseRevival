@@ -146,6 +146,8 @@ int main() {
         CHECK(muncher.frame(0) == 51, "Muncher is 51/52");
         CHECK(Enemy::sheetKey(3001) && std::string(Enemy::sheetKey(3001)) == "E_Goomba" && !Enemy::sheetKey(3009),
               "E_ sheet keys from the skin table (aliases have none)");
+        CHECK(Enemy::sheetKey(3025) && std::string(Enemy::sheetKey(3025)) == "E_DryBone",
+              "Dry Bones uses E_DryBone (Demo 2.1 skin table 0xbd1), not E_DryBones");
         bool animated = false;
         CHECK(std::string(koopa.animation(animated)) == "ShellSpin" && animated, "Kicked shell plays ShellSpin");
     }

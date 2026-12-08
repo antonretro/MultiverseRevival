@@ -59,7 +59,8 @@ public:
     static constexpr float kFloatFallSpeed = 1.0f;
     //   Cloud / Bubble: one extra jump in the air (jumpPressed, then airTicks reset). Ours (NSMB rule) -> inferred.
     void setExtraJumps(int n) { extraJumps_ = extraJumpsMax_ = n; }
-    //   Propeller: a normal jump starts a spin that carries Mario up for kSpinTicks ticks. Ours -> inferred.
+    //   Propeller: Up + Jump starts a spin that carries Mario up for kSpinTicks ticks (trigger [C] Demo 2.1 state 0x1f;
+    //   rise numbers ours [I]). A plain jump is the normal jump.
     void setPropeller(bool on) { propeller_ = on; }
     static constexpr int kSpinTicks = 45;
     static constexpr float kSpinRiseSpeed = -1.5f;
@@ -68,6 +69,12 @@ public:
     // MaxSpeedOnAirSpinJump instead of MaxSpeedOnAirNormalJump (FUN_005fe470 reads another field in 0x1b [C]; which one [I]).
     void setSpinJump(bool on) { spinJump_ = on; }
     bool spinJump() const { return spinJump_; }
+    // Air spin (card AirSpin 0x400, state 0x11): entry vy -0.5 (FUN_005d2b50 case 0x11 [C]); then 13 ticks with no gravity,
+    // gravity x0.25 up to tick 18, then the normal fall (FUN_005dc9b0 [C]). Air control stays as in the fall [I].
+    static constexpr int kAirSpinTicks = 18, kAirSpinFloatTicks = 12;
+    static constexpr float kAirSpinGravity = 0.25f, kAirSpinVy = -0.5f;
+    void startAirSpin() { airSpinT_ = 0; vy_ = kAirSpinVy; jumpState_ = false; holdTicks_ = -1; }
+    bool airSpinning() const { return airSpinT_ >= 0; }
     //   Weird (2026 / 2103): lanky high-jump form. Ground and cloud jumps start at jumpSpeed x 1.25 and airborne
     //         gravity is x 0.78 ("floaty"). Both numbers are [guess]: the original's Weird jump was not decoded (the
     //         WeirdMushroom class only holds the item's frame and sound; ControllableObject's jump table is unread).
@@ -232,6 +239,7 @@ private:
     bool classicPack_ = false, invincible_ = false;
     bool frog_ = false, float_ = false, propeller_ = false, giant_ = false, extraJumped_ = false, weird_ = false;
     int extraJumps_ = 0, extraJumpsMax_ = 0, spinTicks_ = 0;
+    int airSpinT_ = -1;  // air spin state timer (-1 = not spinning)
     float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, curH_ = kSmallHeight;
     float costumeStand_ = 0, costumeCrouch_ = 0, halfW_ = kHalfWidth, widenedBy_ = 0;
     float rideStand_ = 0, rideCrouch_ = 0;  // Yoshi rider body (setRide)
