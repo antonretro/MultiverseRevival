@@ -88,9 +88,14 @@ void LevelViewer::updateGroundPound(bool wasOnGround) {
                 const int ty = static_cast<int>(std::floor((player_.y() + 1.0f) / T));
                 const int x0 = static_cast<int>(std::floor((player_.x() - player_.halfWidth()) / T));
                 const int x1 = static_cast<int>(std::floor((player_.x() + player_.halfWidth()) / T));
+                bool onOffHit = false;  // two On/Off blocks under one landing would flip twice and cancel out: flip once
                 for (int tx = x0; tx <= x1; ++tx) {
                     if (collisionAt(tx, ty - 1) == TileCollision::Solid) continue;
                     const uint16_t id = level_.tileAt(tx, ty);
+                    if (id == 0xB0) {
+                        if (onOffHit) continue;
+                        onOffHit = true;
+                    }
                     // hitBlock is the head-bump code with the same split as FUN_005d73c0: small Mario only bumps a brick, big
                     // Mario breaks an empty one, a Flip block spins, a "?" block gives its item, On/Off flips.
                     if (id == 1 || id == 2 || id == 152 || id == 0xB0) {
@@ -111,7 +116,7 @@ void LevelViewer::updateGroundPound(bool wasOnGround) {
             const float l = player_.x() - player_.halfWidth(), r = player_.x() + player_.halfWidth();
             const float top = player_.y() - player_.height() * 0.5f, bottom = player_.y() + 2.0f;
             for (Enemy& e : enemies_) {
-                if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway) continue;
+                if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
                 if (e.kind() == Enemy::Kind::Piranha && e.type() == 0xbcc) continue;
                 if (e.x() + e.halfWidth() < l || e.x() - e.halfWidth() > r || e.y() < top || e.y() - e.height() > bottom) continue;
                 e.knockAway(player_.x());
