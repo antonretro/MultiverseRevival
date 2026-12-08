@@ -113,15 +113,11 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
     for (float& f : scene_.params) f = in.get<float>();
     for (float& f : scene_.env) f = in.get<float>();
     const uint32_t ntex = in.get<uint32_t>();
-    const uint8_t fogR = static_cast<uint8_t>(std::clamp(scene_.params[12], 0.f, 1.f) * 255.f + 0.5f);
-    const uint8_t fogG = static_cast<uint8_t>(std::clamp(scene_.params[13], 0.f, 1.f) * 255.f + 0.5f);
-    const uint8_t fogB = static_cast<uint8_t>(std::clamp(scene_.params[14], 0.f, 1.f) * 255.f + 0.5f);
     for (uint32_t i = 0; i < ntex && in.ok; ++i) {
         in.get<uint32_t>(); in.get<uint32_t>();
         const uint32_t kind = in.get<uint32_t>();
         const uint32_t size = in.get<uint32_t>();
         const uint8_t* png = in.bytes(size);
-        SDL_Texture *t = nullptr, *f = nullptr;
         B3RawTex rt;
         rt.kind = static_cast<int>(kind);
         if (png) {
@@ -134,24 +130,12 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
                     rt.rgba.resize(static_cast<size_t>(rgba->w) * rgba->h * 4);
                     for (int y = 0; y < rgba->h; ++y)
                         std::memcpy(rt.rgba.data() + static_cast<size_t>(y) * rgba->w * 4, static_cast<uint8_t*>(rgba->pixels) + static_cast<size_t>(y) * rgba->pitch, static_cast<size_t>(rgba->w) * 4);
-                    if (kind == 0) {  // only albedo pictures are used by the CPU path
-                        t = SDL_CreateTextureFromSurface(r, rgba);
-                        // the fog copy: same alpha, fog colour (SDL colour modulation can only darken, so fog needs its own picture)
-                        uint8_t* px = static_cast<uint8_t*>(rgba->pixels);
-                        for (int y = 0; y < rgba->h; ++y)
-                            for (int x = 0; x < rgba->w; ++x) {
-                                uint8_t* q = px + y * rgba->pitch + x * 4;
-                                q[0] = fogR; q[1] = fogG; q[2] = fogB;
-                            }
-                        f = SDL_CreateTextureFromSurface(r, rgba);
-                    }
                     SDL_FreeSurface(rgba);
                 }
             }
         }
-        for (SDL_Texture* x : {t, f}) if (x) { SDL_SetTextureScaleMode(x, SDL_ScaleModeLinear); SDL_SetTextureBlendMode(x, SDL_BLENDMODE_BLEND); }
-        scene_.tex.push_back(t);
-        scene_.fogTex.push_back(f);
+        scene_.tex.push_back(nullptr);     // the CPU path's SDL pictures: made below, only when the GL path is not used
+        scene_.fogTex.push_back(nullptr);
         scene_.raw.push_back(std::move(rt));
     }
     const uint32_t nmesh = in.get<uint32_t>();
@@ -173,6 +157,7 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
         std::memcpy(m.verts.data(), vb, static_cast<size_t>(nv) * sizeof(B3Vertex));
         m.tris.resize(static_cast<size_t>(nt) * 3);
         std::memcpy(m.tris.data(), tb, static_cast<size_t>(nt) * 12);
+        if (nv == 0) m.tris.clear();  // triangles without vertices: nothing to draw (the remap below would point them at a missing vertex 0)
         for (uint32_t& ix : m.tris) if (ix >= nv) ix = 0;
         float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
         for (const B3Vertex& v : m.verts) {
@@ -214,6 +199,26 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
     else if (!cpuPathAllowed()) {  // no OpenGL renderer: the plain CPU projection looks worse than the 2D layers, so those draw (MVR_B3_CPU=1 forces it, dev)
         clear();
         return false;
+    }
+    if (!gl_) {
+        // CPU path only (the GL path has its own GL textures: building these too would double the VRAM and slow the level load).
+        // Albedo pictures plus a fog copy each: same alpha, fog colour (SDL colour modulation can only darken).
+        const uint8_t fogR = static_cast<uint8_t>(std::clamp(scene_.params[12], 0.f, 1.f) * 255.f + 0.5f);
+        const uint8_t fogG = static_cast<uint8_t>(std::clamp(scene_.params[13], 0.f, 1.f) * 255.f + 0.5f);
+        const uint8_t fogB = static_cast<uint8_t>(std::clamp(scene_.params[14], 0.f, 1.f) * 255.f + 0.5f);
+        for (size_t i = 0; i < scene_.raw.size(); ++i) {
+            B3RawTex& rt = scene_.raw[i];
+            if (rt.kind != 0 || rt.rgba.empty()) continue;
+            SDL_Surface* s = SDL_CreateRGBSurfaceWithFormatFrom(rt.rgba.data(), rt.w, rt.h, 32, rt.w * 4, SDL_PIXELFORMAT_RGBA32);
+            if (!s) continue;
+            SDL_Texture* t = SDL_CreateTextureFromSurface(r, s);
+            for (size_t p = 0; p + 3 < rt.rgba.size(); p += 4) { rt.rgba[p] = fogR; rt.rgba[p + 1] = fogG; rt.rgba[p + 2] = fogB; }
+            SDL_Texture* f = SDL_CreateTextureFromSurface(r, s);
+            SDL_FreeSurface(s);
+            for (SDL_Texture* x : {t, f}) if (x) { SDL_SetTextureScaleMode(x, SDL_ScaleModeLinear); SDL_SetTextureBlendMode(x, SDL_BLENDMODE_BLEND); }
+            scene_.tex[i] = t;
+            scene_.fogTex[i] = f;
+        }
     }
     for (B3RawTex& t : scene_.raw) { t.rgba.clear(); t.rgba.shrink_to_fit(); }
     loaded_ = true;
@@ -317,6 +322,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
                 if (tx) SDL_SetTextureBlendMode(tx, bm);
             }
             const size_t nv = m.verts.size();
+            if (nv == 0 || m.tris.empty()) continue;  // a piece with triangles but no vertices would index okv[0] out of bounds
             sx.assign(nv, 0); sy.assign(nv, 0); sf.assign(nv, 0); okv.assign(nv, 0);
             float fogHi = 0.f;
             for (size_t i = 0; i < nv; ++i) {

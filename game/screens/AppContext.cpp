@@ -218,6 +218,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
+    options.wonder3dAtLaunch = config.wonder3d;  // app/main.cpp read the same file before the window opened
     mvr::kit::setFontSearchDirs(args.dataDirs);  // Mario / Mario Maker header fonts (Beta 5.1 row 46)
     {   // UI language (engine/ui/Lang.h): <ours>/lang/<code>.json
         const std::string ours = mvr::costume::oursDir();

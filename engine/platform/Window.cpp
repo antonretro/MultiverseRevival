@@ -1,5 +1,6 @@
 #include "engine/platform/Window.h"
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include "engine/render/RenderTarget.h"
@@ -10,6 +11,33 @@
 #endif
 
 namespace mvr {
+
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+namespace {
+#ifdef _WIN32
+#define MVR_GLAPI __stdcall
+#else
+#define MVR_GLAPI
+#endif
+// SDL's OpenGL renderer has just made its context current: the Wonder 3D path needs GL 3.3 and a real driver. Windows' generic
+// GDI OpenGL 1.1 (remote desktop, no GPU driver) or Mesa's llvmpipe / softpipe would draw the whole game slowly in software.
+bool glUsable() {
+    using GetStringFn = const unsigned char*(MVR_GLAPI*)(unsigned int);
+    auto getString = reinterpret_cast<GetStringFn>(SDL_GL_GetProcAddress("glGetString"));
+    if (!getString) return false;
+    const char* ver = reinterpret_cast<const char*>(getString(0x1F02));       // GL_VERSION
+    const char* renderer = reinterpret_cast<const char*>(getString(0x1F01));  // GL_RENDERER
+    SDL_Log("OpenGL: %s / %s", ver ? ver : "?", renderer ? renderer : "?");
+    int major = 0, minor = 0;
+    if (!ver || std::sscanf(ver, "%d.%d", &major, &minor) != 2 || major < 3 || (major == 3 && minor < 3)) return false;
+    if (renderer && (std::strstr(renderer, "GDI Generic") || std::strstr(renderer, "llvmpipe") || std::strstr(renderer, "softpipe") ||
+                     std::strstr(renderer, "Software Rasterizer")))
+        return false;
+    return true;
+}
+#undef MVR_GLAPI
+}  // namespace
+#endif
 
 bool Window::open(const std::string& title, int scale, bool vsync) {
 #ifdef __WII__
@@ -70,8 +98,10 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
     vsync_ = vsync;
     worldW_ = kVirtualWidth;
     worldH_ = kVirtualHeight;
-    // The forced backend (OpenGL above) may not exist (old GL, remote desktop): when the renderer or the world target fails, destroy it,
-    // clear the hint so SDL picks its own (Direct3D 11 on Windows) and retry once.
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+    // Desktop only. The forced backend (OpenGL above) may not exist or be useless (remote desktop, no driver: Windows' generic GDI
+    // OpenGL 1.1): when the renderer, its GL version or the world target fails, destroy it, clear the hint so SDL picks its own
+    // (Direct3D 11 on Windows) and retry once. Consoles and Android create the renderer and world target once, as before.
     for (int attempt = 0; attempt < 2; ++attempt) {
         renderer_ = SDL_CreateRenderer(window_, -1, flags);
         bool good = false;
@@ -79,7 +109,9 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
             SDL_RendererInfo ri;
             const bool info = SDL_GetRendererInfo(renderer_, &ri) == 0;
             if (info) SDL_Log("render backend: %s", ri.name);
-            if (info && (ri.flags & SDL_RENDERER_TARGETTEXTURE)) {
+            if (info && std::strcmp(ri.name, "opengl") == 0 && !glUsable()) {
+                SDL_Log("OpenGL context is below 3.3 or a software one");
+            } else if (info && (ri.flags & SDL_RENDERER_TARGETTEXTURE)) {
                 world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, kVirtualWidth, kVirtualHeight);
                 good = world_ != nullptr;
                 if (!good) SDL_Log("SDL_CreateTexture (world) failed: %s", SDL_GetError());
@@ -92,7 +124,6 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
         if (good) break;
         if (renderer_) { SDL_DestroyRenderer(renderer_); renderer_ = nullptr; }
         const char* hint = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
         if (attempt == 0 && hint && *hint && std::strcmp(hint, "software") != 0) {
             SDL_Log("render driver '%s' did not work, letting SDL choose", hint);
             SDL_SetHint(SDL_HINT_RENDER_DRIVER, "");
@@ -103,11 +134,20 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
             if (!window_) return false;
             continue;
         }
-#else
-        (void)hint;
-#endif
         return false;
     }
+#else
+    renderer_ = SDL_CreateRenderer(window_, -1, flags);
+    if (!renderer_) {
+        SDL_Log("SDL_CreateRenderer failed: %s", SDL_GetError());
+        return false;
+    }
+    world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, kVirtualWidth, kVirtualHeight);
+    if (!world_) {
+        SDL_Log("SDL_CreateTexture (world) failed: %s", SDL_GetError());
+        return false;
+    }
+#endif
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
     return true;
 }

@@ -77,7 +77,11 @@ struct Scene3D {
 
 class Backdrop3D {
 public:
+    Backdrop3D() = default;
     ~Backdrop3D();
+    // Owns gl_ (raw) and SDL textures, freed in the destructor: never copied.
+    Backdrop3D(const Backdrop3D&) = delete;
+    Backdrop3D& operator=(const Backdrop3D&) = delete;
     // Master switch (Performance mode / settings hook). Env MVR_BACKDROP3D=0 also turns it off. Always off on 3DS / Wii.
     static void setEnabled(bool on);
     static bool enabled();
