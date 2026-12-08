@@ -46,6 +46,21 @@ void LevelViewer::updateEffects() {
     flyingCostumes_.erase(std::remove_if(flyingCostumes_.begin(), flyingCostumes_.end(), [bottom](const FlyingCostume& c) { return c.done(bottom); }), flyingCostumes_.end());
     for (Effect& e : fx_) e.tick();
     fx_.erase(std::remove_if(fx_.begin(), fx_.end(), [](const Effect& e) { return e.done(); }), fx_.end());
+    // The 10 / 30 / 50 Coin effect: at age 30 its score sign appears and adds the points (EffectScore age 0) [C].
+    for (BigCoinFx& b : bigCoinFx_) {
+        b.tick();
+        if (b.done()) {
+            ScoreFx s;
+            s.x = b.x;
+            s.y = b.y;
+            s.points = b.points();
+            scoreFx_.push_back(s);
+            score_ += s.points;
+        }
+    }
+    bigCoinFx_.erase(std::remove_if(bigCoinFx_.begin(), bigCoinFx_.end(), [](const BigCoinFx& b) { return b.done(); }), bigCoinFx_.end());
+    for (ScoreFx& s : scoreFx_) s.tick();
+    scoreFx_.erase(std::remove_if(scoreFx_.begin(), scoreFx_.end(), [](const ScoreFx& s) { return s.done(); }), scoreFx_.end());
     // Sound effects queued for later ticks (the 3UP Moon's three "1UP"s).
     for (auto& q : seQueue_)
         if (--q.first == 0) playSE(q.second);
@@ -68,6 +83,26 @@ void LevelViewer::drawEffects(int cx, int cy) {
         SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(e.alpha()));
         drawFrame(fx, tex, fi, e.x, e.y - e.rise(), cx, cy, e.flipX(), 0, e.scale());
         SDL_SetTextureAlphaMod(tex, 255);
+    }
+    for (const BigCoinFx& b : bigCoinFx_) {
+        const SpriteSheet* s = nullptr;
+        SDL_Texture* t = nullptr;
+        if (sheetWithFrame("Item", b.frame(), s, t)) drawFrame(s, t, b.frame(), b.x, b.y, cx, cy);
+    }
+    for (const ScoreFx& sc : scoreFx_) {
+        // Leading digit, then its zeros (FUN_0043e7b0: under 1000 three digits, under 10000 four) [C].
+        const int lead = sc.points < 1000 ? sc.points / 100 : sc.points / 1000;
+        const int zeros = sc.points < 1000 ? 2 : 3;
+        const float top = sc.y - (sc.points < 1000 ? 6.0f : 8.0f);
+        float dx = 0;
+        for (int i = 0; i <= zeros; ++i) {
+            const int fi = ScoreFx::digitFrame(i == 0 ? lead : 0);
+            const SpriteSheet* s = nullptr;
+            SDL_Texture* t = nullptr;
+            if (!sheetWithFrame("Effect", fi, s, t)) break;
+            drawFrame(s, t, fi, sc.x + dx, top, cx, cy);
+            dx += static_cast<float>(s->frames[static_cast<size_t>(fi)].w);
+        }
     }
 }
 

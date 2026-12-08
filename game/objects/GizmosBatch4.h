@@ -221,11 +221,30 @@ struct RainArea {
     bool darkSky = true, soft = false;
     int level = 0;  // 0..10
 };
+// The falling drops and ground splashes (v7.8 Rain spawner @0045db80, EffectRainDrop.c @00443460.. [C]):
+//   each tick, while the fullest area's counter is above 0, `counter` drops are made (half that with IsSoftRain);
+//   x random in camera left .. right + width, y random in camera top - 0x30 .. top - 0x10 [C: the ranges; which rect
+//   field is which is I]; velocity vx random in [-3, -2], vy in [6, 8] (soft: vx [-2, -1], vy [4, 6]) [C], constant.
+//   So the rain falls DOWN-LEFT, the way its Effect.sprite frames lean (0x7a small drop 4 x 8, 0x7b long drop 8 x 16,
+//   both drawn top-right to bottom-left [C]). Soft rain is always the small drop (effect 0x13b8); normal rain is a
+//   coin flip between the small and the long one (0x13b9) [C]. A drop is removed once it leaves the camera rect grown
+//   by 0x80 on every side [C].
+//   Every (11 - counter) ticks, up to 49 random camera tiles are tried; the first solid tile whose tile above is open
+//   gets one splash (effect 0x13ba) on its top: frame 0x7c for ages 0..3, 0x7d after, removed at age 9 [C]. The
+//   spot inside the tile is [I].
+struct RainDrop {
+    float x = 0, y = 0, vx = 0, vy = 0;
+    int age = 0;
+    bool splash = false, longDrop = false;
+    int frame() const { return splash ? (age > 3 ? 0x7d : 0x7c) : (longDrop ? 0x7b : 0x7a); }
+};
 struct WeatherEffect {
     bool windActive = false;
     float windVx = 0.6f;
     bool rainActive = false;
     std::vector<RainArea> rains;
+    std::vector<RainDrop> drops;
+    uint32_t rng = 20261207u;  // the original calls rand(); ours is seeded, deterministic
 };
 
 // 6044 Animated Pixel Art, 6063 Pixel Art Wall, 6059 Magnet, 6065 Crate, 6053 Camera Boundary,

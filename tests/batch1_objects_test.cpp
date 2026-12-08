@@ -455,6 +455,22 @@ static void inGame(const std::vector<std::string>& dirs) {
         const int before = v.coins();
         play(v, 3);
         CHECK(v.coins() == before + 10, "10 Coin: picking it up adds 10 coins");
+        // v7.8 EffectCoin 0x13c4: the coin spins and hops for 30 ticks, then a 1000 sign adds its points [C].
+        CHECK(v.bigCoinFxCount() == 1, "10 Coin: the pick-up leaves its spin-and-hop effect");
+        const int scoreBefore = v.score();
+        play(v, 32);
+        CHECK(v.bigCoinFxCount() == 0 && v.scoreFxCount() == 1, "10 Coin: after 30 ticks the effect becomes a score sign");
+        CHECK(v.score() == scoreBefore + 1000, "10 Coin: the sign is worth 1000 (30 Coin 2000, 50 Coin 5000)");
+    }
+    {
+        BigCoinFx f;
+        f.value = 50;
+        float minY = 0;
+        for (int i = 0; i < 30; ++i) { f.tick(); minY = std::min(minY, f.y); }
+        CHECK(f.done() && minY < -14.0f && minY > -15.0f && f.y > -4.0f && f.y < -2.0f, "50 Coin effect: hops ~14 px up, ends ~3 px above");
+        CHECK(f.points() == 5000 && BigCoinFx{}.frame() == 0x37, "50 Coin effect: 5000 points; 10 Coin frames from 0x37");
+        CHECK(ScoreFx::digitFrame(1) == 8 && ScoreFx::digitFrame(0) == 13 && ScoreFx::digitFrame(5) == 11 && ScoreFx::digitFrame(3) == 13,
+              "Score sign digits: Effect.sprite 8 ('1'), 13 ('0'), 11 ('5'); missing digits fall back to 13");
     }
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);

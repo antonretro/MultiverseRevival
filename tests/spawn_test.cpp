@@ -101,6 +101,30 @@ int main(int argc, char** argv) {
         CHECK(v.rainNow() >= 1 && v.rainNow() <= 3, "Rain: the counter climbs 1 per 20 ticks while Mario is inside");
         for (int i = 0; i < 400; ++i) v.tick();
         CHECK(v.rainNow() == 10, "Rain: it tops out at 10 (full rain, sky fully dark)");
+        {  // Anthony: "falling one way, but it's pointing in one way". v7.8 drops fall DOWN-LEFT (vx -3..-2, vy 6..8), the way
+           // their Effect.sprite frames 0x7a / 0x7b lean; the old streaks leaned left but scrolled right.
+            int drops = 0;
+            bool allDownLeft = true, framesOk = true;
+            for (const RainDrop& d : v.rainDrops()) {
+                if (d.splash) { framesOk = framesOk && (d.frame() == 0x7c || d.frame() == 0x7d); continue; }
+                ++drops;
+                allDownLeft = allDownLeft && d.vx >= -3.0f && d.vx <= -2.0f && d.vy >= 6.0f && d.vy <= 8.0f;
+                framesOk = framesOk && (d.frame() == 0x7a || d.frame() == 0x7b);
+            }
+            CHECK(drops > 50, "Rain: full rain keeps a screenful of drops falling");
+            CHECK(allDownLeft, "Rain: every drop moves down-left (vx -3..-2, vy 6..8), matching the sprite's lean");
+            CHECK(framesOk, "Rain: drops are Effect frames 0x7a / 0x7b, splashes 0x7c / 0x7d");
+            const std::vector<RainDrop> before = v.rainDrops();
+            v.tick();
+            int moved = 0;
+            for (const RainDrop& a : before) {
+                if (a.splash) continue;
+                for (const RainDrop& d : v.rainDrops())
+                    if (!d.splash && d.age == a.age + 1 && d.vx == a.vx && d.vy == a.vy &&
+                        std::fabs(d.x - (a.x + a.vx)) < 0.01f && std::fabs(d.y - (a.y + a.vy)) < 0.01f) { ++moved; break; }
+            }
+            CHECK(moved > 20, "Rain: drops move by their own velocity each tick (down-left, along their slant)");
+        }
         v.stopPlaytest();
     }
     // (And the environments' dark layer, Demo 2.1 FUN_00583ba0: 1 Dark cave max(65, 95 - n)%, 6 less max(45, 75 - n)%, 2 Lighthouse sine.)
