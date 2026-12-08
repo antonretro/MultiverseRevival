@@ -450,16 +450,22 @@ public:
             {"main-layer and stage liquid (Demo 2.1: 73; held at 32 for now)", 32},
             {"items coming out of blocks", 32},
             {"Piranha Plants moving in / out of a pipe", 32},
+            {"Goal Post left post", 32},
             {"main tile layer, platform tops", 33},
             {"objects set to Layer 'In front of the ground' (ours)", 33},
             {"PipeBody / PipeHorz, Bill Blaster tops", 33},
-            {"hazards (Thwomp, FireBar, Podoboo...), then NPCs, gizmos, Yoshi, helmets", 36},
+            {"band Low: hazards (Thwomp, Podoboo, RotoDisc...) 36, NPCs 39, gizmos / events 46", 36},
             {"lifts and platforms", 46},
-            {"items, coins", 47},
-            {"enemies", 59},
+            {"items, coins, Goal Post bar", 47},
+            {"band Enemy: enemy classes outside enemies_ (Wiggler 58)", 58},
+            {"enemies, the enemy on Yoshi's tongue", 59},
+            {"band Yoshi", 61},
             {"Mario (worn helmet 69 with him)", 67},
             {"objects set to Layer 'Over Mario' (ours)", 68},
-            {"MapObjectPipe 1001", 71},
+            {"band High: Shoe / Clown Car / helmets 69, projectiles 70", 69},
+            {"Yoshi's tongue", 70},
+            {"MapObjectPipe 1001, Goal Post right post", 71},
+            {"band Top: Boo, Bumper, Grinder, Fire Bar balls", 75},
             {"pixel art IsFront", 76},
             {"effects", 81},
         };
@@ -896,6 +902,26 @@ private:
     static DrawPass passFor(int layer, DrawPass byDefault) {
         return layer == 1 ? DrawPass::Back : layer == 2 ? DrawPass::Mid : layer == 3 ? DrawPass::Front : byDefault;
     }
+    // The Demo 2.1 priority band the object lists draw in now (docs/layer_order.md "Revival vs 2.1 vs 7.8"): render() calls
+    // drawV78Objects (and with it drawBatch1 / 2 / 3 / drawFinal) once per band, and each list draws only in its own band.
+    //   Low    36-46  hazards (Thwomp, Podoboo, FireBar body, RotoDisc, Skewer), NPC 39, gizmos / events 46, doors, signs
+    //   Enemy  58-59  every enemy class outside enemies_ (Bros, Wiggler, Chomp, Bowser, Rex, ...)
+    //   Yoshi  61     Yoshi (8001 / 8005-8007)
+    //   High   69-70  Shoe / Clown Car / helmets 69, projectiles 70 (hammers, fireballs, boomerangs, Banzai Bill, Yoshi's tongue)
+    //   Top    75     Boo, Bumper, Grinder, Fire Bar balls (over the pipes, 71)
+    enum class ObjBand { Low, Enemy, Yoshi, High, Top };
+    ObjBand objBand_ = ObjBand::Low;
+    bool inBand(ObjBand b) const { return objBand_ == b; }
+    // `for (const X& x : band(list, ObjBand::Enemy))`: the list in its own band, an empty one in every other band.
+    template <class V>
+    const V& band(const V& list, ObjBand b) const {
+        static const V none;
+        return objBand_ == b ? list : none;
+    }
+    // Goal Post 6029 (Demo 2.1 FUN_004ea2f0 [C]): left post + cap 0x20 (32, behind the tiles), bar 0x2f (47, with the items, only
+    // while not hit), right post + cap 0x47 (71, with the pipes, over Mario). part: 0 left post, 1 bar, 2 right post.
+    void drawGoalPosts(int cx, int cy, int part);
+    void drawYoshiTongues(int cx, int cy);  // 70: after Mario (Demo 2.1 FUN_00453eb0 [C])
     void drawBackStructures(int cx, int cy, DrawPass pass);
     void drawStructures(int cx, int cy, bool front = false);  // front: pipe pieces (priority 45), drawn above Mario / enemies / items
     void drawObjects(int cx, int cy);
@@ -1003,6 +1029,12 @@ private:
     struct EmergingEnemy { Enemy enemy; int t = 0; float topY = 0; };
     std::vector<EmergingEnemy> emergingEnemies_;
     void updateEmergingEnemies();
+    // What Yoshi's tongue caught, riding the tip back into his mouth (Demo 2.1 FUN_004532f0 [C]: the caught object is put at the
+    // tongue's x +-(length + 4), y + 4 every tick and destroyed at tick 0x15, when Yoshi takes it). A copy taken out of enemies_ /
+    // b3_.variants: no AI, no contact; drawn in the enemies band (59, under Yoshi 61), so it goes in behind his head.
+    std::vector<Enemy> tongueEnemies_;
+    std::vector<VariantEnemy> tongueVariants_;
+    void placeTongueCatch();
     struct BlockShoeExtra { bool stiletto = false, winged = false, powerUp = false; };
     std::unordered_map<int, BlockShoeExtra> blockShoeExtra_;
     static bool isContainerBlockTile(uint16_t id) { return id == 1 || id == 2 || id == 3; }

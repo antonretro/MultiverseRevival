@@ -714,7 +714,7 @@ void LevelViewer::drawBatch2(int cx, int cy) {
 
     // Bill Blasters (1018): dynamic tile stacks (#54).
     if (SDL_Texture* tiles = tileLookup_.image.empty() ? nullptr : textures_->get(tileLookup_.image)) {
-        for (const BillBlaster& bb : b.blasters) {
+        for (const BillBlaster& bb : band(b.blasters, ObjBand::Low)) {
             if (bb.fallen()) continue;
             for (int i = 0; i < bb.length(); ++i) {
                 const int tid = BillBlaster::tileId(i);
@@ -727,24 +727,16 @@ void LevelViewer::drawBatch2(int cx, int cy) {
     }
 
     // MapObject.sprite things.
-    for (const BossBridge& br : b.bridges) {
+    for (const BossBridge& br : band(b.bridges, ObjBand::Low)) {
         for (int i = 0; i < br.length(); ++i) sprite("MapObject", BossBridge::kTileFrame, br.x() + i * 16.0f, br.y());
         if (br.chain()) sprite("MapObject", BossBridge::kChainFrame, br.chainX(), br.chainY());
         for (const BossBridge::Piece& p : br.pieces()) sprite("MapObject", p.frame, p.x, p.y);
     }
-    for (const BossBridgeAxe& a : b.axes)
+    for (const BossBridgeAxe& a : band(b.axes, ObjBand::Low))
         if (!a.used) sprite("MapObject", a.frame(tick_), a.x, a.y);
-    for (const Princess& p : b.princesses) { const auto lerpHere = lerpScope(b.princesses, p); sprite("MapObject", p.frame(), p.x, p.y, p.facesLeft(player_.x())); }
-    for (const Spring& s : b.springs) { const auto lerpHere = lerpScope(b.springs, s); sprite("MapObject", s.frame(), s.x(), s.y()); }
-    for (const GoalPost& g : b.goalPosts) {
-        for (int i = 0; i < 9; ++i) {
-            sprite("MapObject", 77, g.x() - 16, g.y() - 16.0f * i);
-            sprite("MapObject", 79, g.x() + 16, g.y() - 16.0f * i);
-        }
-        sprite("MapObject", 76, g.x() - 16, g.y() - GoalPost::kHeight);
-        sprite("MapObject", 78, g.x() + 16, g.y() - GoalPost::kHeight);
-        sprite("MapObject", 80, g.x(), g.barY());
-    }
+    for (const Princess& p : band(b.princesses, ObjBand::Low)) { const auto lerpHere = lerpScope(b.princesses, p); sprite("MapObject", p.frame(), p.x, p.y, p.facesLeft(player_.x())); }
+    for (const Spring& s : band(b.springs, ObjBand::Low)) { const auto lerpHere = lerpScope(b.springs, s); sprite("MapObject", s.frame(), s.x(), s.y()); }
+    // Goal Posts: three priorities, drawn by render through drawGoalPosts.
 
     // A style's own E_<Name> sheet animation first (EnemySpriteVersion 2; the SM64 style's 64 models), else the
     // Enemy.sprite frame below (ours: these classes drew only Enemy.sprite frames before).
@@ -758,7 +750,7 @@ void LevelViewer::drawBatch2(int cx, int cy) {
     };
 
     // Enemy.sprite things.
-    for (const ChainChomp& c : b.chomps) { const auto lerpHere = lerpScope(b.chomps, c);
+    for (const ChainChomp& c : band(b.chomps, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.chomps, c);
         if (c.gone()) continue;
         if (c.chained()) {
             if (!enemyAnim(3021, "Stake", c.stakeX(), c.stakeY())) sprite("Enemy", 0x44, c.stakeX(), c.stakeY());  // the stake
@@ -767,7 +759,7 @@ void LevelViewer::drawBatch2(int cx, int cy) {
         }
         if (!enemyAnim(3021, c.dying() ? "Die" : "Idle", c.x(), c.y(), c.flipX())) sprite("Enemy", c.frame(), c.x(), c.y(), c.flipX(), c.dying());
     }
-    for (const Bowser& w : b.bowsers) { const auto lerpHere = lerpScope(b.bowsers, w);
+    for (const Bowser& w : band(b.bowsers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.bowsers, w);
         if (w.gone()) continue;
         if (w.flash() > 0 && (w.flash() & 2)) continue;  // blinks while hurt (placed by eye)
         // The style's own E_Bowser sheet first (EnemySpriteVersion 2, like every other E_<Name> enemy): Idle / AimFire while alive,
@@ -797,12 +789,33 @@ void LevelViewer::drawBatch2(int cx, int cy) {
         sprite("Enemy", w.frame(), w.x(), w.y(), w.facing() < 0, w.flipY());  // art faces right (see Enemy::flipX)
     }
 
-    // Bullet.sprite things: flames, the hammer in Bowser's hand.
-    if (const SpriteSheet* bullets = objectSheet("Bullet")) {
+    // Bullet.sprite things: flames, the hammer in Bowser's hand (projectiles, 70).
+    if (const SpriteSheet* bullets = inBand(ObjBand::High) ? objectSheet("Bullet") : nullptr) {
         SDL_Texture* btex = textures_->get(bullets->image);
         for (const BowserFire& f : b.flames) { const auto lerpHere = lerpScope(b.flames, f); blit(bullets, btex, f.frame(), f.x(), f.y(), f.dir() > 0, false); }
         for (const Bowser& w : b.bowsers)
             if (const auto lerpHere = lerpScope(b.bowsers, w); !w.gone() && w.holdingHammer()) blit(bullets, btex, 6, w.handX(), w.handY(), false, false);
+    }
+}
+
+// Goal Post 6029, Demo 2.1 draw FUN_004ea2f0 [C]: left post (MapObject 77 x 9 + cap 76, x - 16) at 0x20 = 32 (behind the main tiles,
+// 33, so behind Mario), right post (79 x 9 + cap 78, x + 16) at 0x47 = 71 (the pipes' priority: over Mario 67), the bar (80) at
+// 0x2f = 47 (the items') and only while the post is not hit (state 0). 7.8 GoalPost::vfunction48 has the same split (0x1b / 0x3a /
+// 0x29 against Mario 0x28). Mario runs between the posts: behind the right one, in front of the left one.
+void LevelViewer::drawGoalPosts(int cx, int cy, int part) {
+    for (const GoalPost& g : b2_.goalPosts) {
+        auto sprite = [&](int fi, float x, float y) {
+            const SpriteSheet* sh = nullptr;
+            SDL_Texture* tex = nullptr;
+            if (sheetWithFrame("MapObject", fi, sh, tex)) drawFrame(sh, tex, fi, x, y, cx, cy);
+        };
+        if (part == 1) {
+            if (!g.hit()) sprite(80, g.x(), g.barY());
+            continue;
+        }
+        const float px = part == 0 ? g.x() - 16 : g.x() + 16;
+        for (int i = 0; i < 9; ++i) sprite(part == 0 ? 77 : 79, px, g.y() - 16.0f * i);
+        sprite(part == 0 ? 76 : 78, px, g.y() - GoalPost::kHeight);
     }
 }
 

@@ -593,14 +593,16 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
             for (int i = 0; i < v.length(); ++i) sprite("MapObject", v.frame(i), v.x(), v.rowY(i));
         return;
     }
-    for (const CheckPointFlag& f : b.flags) {
+    // Each list in its Demo 2.1 band only (objBand_, LevelViewer.h): flags, signs, Thwomp / Podoboo (36) Low; enemies Enemy (59);
+    // hammers, fireballs, boomerangs High (70); Fire Bar balls Top (75).
+    for (const CheckPointFlag& f : band(b.flags, ObjBand::Low)) {
         if (playing_ && player_.classicPack()) continue;
         int fi = f.frame(tick_);
         if (fi < 0 && !playing_) fi = 36;  // invisible in play, but the editor needs something to select
         sprite("MapObject", fi, f.x(), f.y());
     }
-    for (const SignArrow& s : b.startSigns) sprite("MapObject", SignArrow::kStartFrame, s.x, s.y);
-    for (const SignArrow& s : b.signs) {
+    for (const SignArrow& s : band(b.startSigns, ObjBand::Low)) sprite("MapObject", SignArrow::kStartFrame, s.x, s.y);
+    for (const SignArrow& s : band(b.signs, ObjBand::Low)) {
         const SpriteSheet* sh = nullptr;
         SDL_Texture* tex = nullptr;
         if (!sheetWithFrame("MapObject", SignArrow::kFrame, sh, tex)) continue;
@@ -625,15 +627,15 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
     };
 
     // Enemy.sprite things.
-    for (const Thwomp& t : b.thwomps) { const auto lerpHere = lerpScope(b.thwomps, t);
+    for (const Thwomp& t : band(b.thwomps, ObjBand::Low)) { const auto lerpHere = lerpScope(b.thwomps, t);
         // E_Thwomp names (CandyArcade / NSMB sheets): Idle, Near, Anger; Horz* sideways (direction 1 / 3), Up* rising (2).
         const bool side = t.direction() == 1 || t.direction() == 3, up = t.direction() == 2;
         const std::string anim = t.angry() ? (side ? "HorzAnger" : up ? "UpAnger" : "Anger")
                                  : side ? "HorzNear" : t.nearMario() ? (up ? "UpNear" : "Near") : "Idle";
         if (!enemyAnim(3024, anim.c_str(), t.x(), t.y())) sprite("Enemy", t.frame(), t.x(), t.y());
     }
-    for (const Podoboo& p : b.podoboos) { const auto lerpHere = lerpScope(b.podoboos, p); sprite("Enemy", p.frame(), p.x(), p.y(), false, p.flipped()); }
-    for (const DryBone& d : b.dryBones) { const auto lerpHere = lerpScope(b.dryBones, d);
+    for (const Podoboo& p : band(b.podoboos, ObjBand::Low)) { const auto lerpHere = lerpScope(b.podoboos, p); sprite("Enemy", p.frame(), p.x(), p.y(), false, p.flipped()); }
+    for (const DryBone& d : band(b.dryBones, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.dryBones, d);
         if (d.state() == DryBone::State::Gone) continue;
         // E_DryBone sheet (EnemySpriteVersion 2): Demo 2.1 FUN_004838a0 [C] plays "Walk" (looped) while walking, "Stomped"
         // once as it falls apart and holds it as the pile, and "Falter" in the last 10 ticks before it stands up again;
@@ -678,49 +680,51 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
         }
         sprite("Enemy", d.frame(tick_), d.x() + d.shake(), d.y(), d.flipX(), d.flipY());
     }
-    for (const HammerBro& h : b.hammerBros) { const auto lerpHere = lerpScope(b.hammerBros, h);
+    for (const HammerBro& h : band(b.hammerBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.hammerBros, h);
         if (h.gone()) continue;
         sprite("Enemy", h.frame(tick_), h.x(), h.y(), h.facing() < 0, h.knockedAway());  // art faces right (see Enemy::flipX)
     }
-    for (const FireBrothers& fb : b.fireBros) { const auto lerpHere = lerpScope(b.fireBros, fb);
+    for (const FireBrothers& fb : band(b.fireBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.fireBros, fb);
         if (fb.gone()) continue;
         sprite("Enemy", fb.frame(tick_), fb.x(), fb.y(), fb.facing() < 0, fb.knockedAway());
     }
-    for (const BoomerangBrothers& bb : b.boomerangBros) { const auto lerpHere = lerpScope(b.boomerangBros, bb);
+    for (const BoomerangBrothers& bb : band(b.boomerangBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.boomerangBros, bb);
         if (bb.gone()) continue;
         sprite("Enemy", bb.frame(tick_), bb.x(), bb.y(), bb.facing() < 0, bb.knockedAway());
     }
-    for (const SledgeBrothers& sb : b.sledgeBros) { const auto lerpHere = lerpScope(b.sledgeBros, sb);
+    for (const SledgeBrothers& sb : band(b.sledgeBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.sledgeBros, sb);
         if (sb.gone()) continue;
         sprite("Enemy", sb.frame(tick_), sb.x(), sb.y(), sb.facing() < 0, sb.knockedAway());
     }
-    for (const HeavyBrothers& hb : b.heavyBros) { const auto lerpHere = lerpScope(b.heavyBros, hb);
+    for (const HeavyBrothers& hb : band(b.heavyBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.heavyBros, hb);
         if (hb.body.gone()) continue;
         sprite("Enemy", hb.body.frame(tick_), hb.body.x(), hb.body.y(), hb.body.facing() < 0, hb.body.knockedAway());
     }
-    for (const Blooper& bl : b.bloopers) { const auto lerpHere = lerpScope(b.bloopers, bl);
+    for (const Blooper& bl : band(b.bloopers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.bloopers, bl);
         if (bl.gone()) continue;
         sprite("Enemy", bl.frame(tick_), bl.x(), bl.y(), false, bl.knockedAway());
     }
-    for (const CheepCheep& cc : b.cheepCheeps) { const auto lerpHere = lerpScope(b.cheepCheeps, cc);
+    for (const CheepCheep& cc : band(b.cheepCheeps, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.cheepCheeps, cc);
         if (cc.gone()) continue;
         sprite("Enemy", cc.frame(tick_), cc.x(), cc.y(), cc.facing() > 0, cc.knockedAway());
     }
-    for (const Lakitu& lk : b.lakitus) { const auto lerpHere = lerpScope(b.lakitus, lk);
+    for (const Lakitu& lk : band(b.lakitus, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.lakitus, lk);
         if (lk.gone()) continue;
         sprite("Enemy", lk.frame(tick_), lk.x(), lk.y(), lk.facing() < 0, lk.knockedAway());
     }
-    for (const LakituCloud& c : b.clouds) { const auto lerpHere = lerpScope(b.clouds, c);
+    for (const LakituCloud& c : band(b.clouds, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.clouds, c);
         sprite("Enemy", c.frame(tick_), c.x(), c.y());
     }
-    for (const AngrySun& sun : b.suns)  // Enemy.sprite 196 / 197 [doc]; upside down while knocked out
+    for (const AngrySun& sun : band(b.suns, ObjBand::Enemy))  // Enemy.sprite 196 / 197 [doc]; upside down while knocked out
         if (sun.awake()) sprite("Enemy", sun.frame(), sun.x(), sun.y(), false, sun.knockedAway());
 
     // Bullet.sprite things: Fire Bar balls, hammers, fireballs, boomerangs.
-    if (const SpriteSheet* bullets = objectSheet("Bullet")) {
+    // Fire Bar balls 75 (Demo 2.1 arm pieces, docs/layer_order.md); everything else here is a projectile, 70.
+    if (const SpriteSheet* bullets = (inBand(ObjBand::High) || inBand(ObjBand::Top)) ? objectSheet("Bullet") : nullptr) {
         SDL_Texture* btex = textures_->get(bullets->image);
-        for (const FireBar& fb : b.fireBars)
+        for (const FireBar& fb : band(b.fireBars, ObjBand::Top))
             for (const FireBar::Ball& ball : fb.balls()) blit(bullets, btex, fb.frame(tick_), ball.x, ball.y, false, false);
+        if (!inBand(ObjBand::High)) return;
         for (const HammerBro& h : b.hammerBros)
             if (const auto lerpHere = lerpScope(b.hammerBros, h); !h.gone() && h.holding()) blit(bullets, btex, 6, h.handX(), h.handY(), false, false);
         for (const SledgeBrothers& sb : b.sledgeBros)

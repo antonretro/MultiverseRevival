@@ -473,6 +473,8 @@ void LevelViewer::spawnEnemies() {
 void LevelViewer::spawnAllObjects() {
     enemies_.clear();
     emergingEnemies_.clear();
+    tongueEnemies_.clear();
+    tongueVariants_.clear();
     for (const PlacedObject& o : level_.objects) {
         Enemy::Kind kind;
         if (o.group == "Enemy" && enemyKind(o.type, kind)) {
@@ -4133,6 +4135,8 @@ LevelViewer::MarioPose LevelViewer::poseFor(const SpriteSheet& look, const std::
     const playeranim::Timing t = playeranim::timing(marioAnim, anim->delay, marioSameSpeedAnim_);
     int counter = t.stepCounter ? walkStep_ : animAge_;
     if (marioAnim == "ThrowFire" || marioAnim == "ThrowBoomerang") counter = std::max(0, 8 - throwTicks_);  // elapsed since the throw (ours)
+    if (marioAnim == "RideCommand" && yoshiMounted())  // 0x16 - Yoshi's pose timer (Demo 2.1 [C]): a spit (12) starts on the last frame
+        counter = std::max(0, YoshiVehicle::kTonguePose - b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)].attackPoseTicks());
     pose.frames = static_cast<int>(anim->frames.size());
     if (t.stepCounter && styleWalkStride_ > 0.0f) counter = static_cast<int>(walkCycles_ * pose.frames);  // by distance (ours)
     pose.delay = t.delay;
@@ -4358,6 +4362,7 @@ void LevelViewer::render(double alpha) {
     MVR_PROF(4, "tiles+rest");
     // Piranha Plants moving in / out of a pipe: 32 in Demo 2.1 (FUN_0046d530 [C]), behind the tile layer (33) and every pipe.
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); drawEnemies(cx, cy, DrawPass::Back); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 0);  // Goal Post left post: 32 (FUN_004ea2f0 [C])
     { MVR_PROF(11, "tiles"); tilePass(false); }
     // Objects whose Layer box says "In front of the ground" (ours).
     if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, DrawPass::Mid); drawGizmoArt(cx, cy, DrawPass::Mid); }
@@ -4367,19 +4372,39 @@ void LevelViewer::render(double alpha) {
         if (showSceneLayer(SceneLayer::Objects)) {
             { MVR_PROF(6, "structures"); drawStructures(cx, cy); }
             { MVR_PROF(7, "objects"); drawObjects(cx, cy); }
+            objBand_ = ObjBand::Low;  // hazards 36, NPC 39, gizmos / events 46
             { MVR_PROF(8, "v78"); drawV78Objects(cx, cy); }
         }
     }
+    // The object lists of one Demo 2.1 band (objBand_): every list draws only in its own band, then back to Low.
+    auto objectBand = [&](ObjBand b) {
+        if (hideObjects_ || !showSceneLayer(SceneLayer::Objects)) return;
+        objBand_ = b;
+        drawV78Objects(cx, cy);
+        objBand_ = ObjBand::Low;
+    };
     if (showSceneLayer(SceneLayer::Platforms)) {
         MVR_PROF(9, "platforms");
         drawPlatforms(cx, cy);
         drawRoadmap(cx, cy);
     }
-    // Demo 2.1 order [C] (docs/layer_order.md): items 47, enemies 59, Mario 67 (his worn helmet 69 with him), MapObjectPipe
-    // 71, (main-layer / stage liquid 73-74: held back, see the liquid pass), front pixel art 76, effects 81. (2019 had Mario 28
-    // under items and enemies.)
+    // Demo 2.1 order [C] (docs/layer_order.md): items 47, enemies 59, Yoshi 61, Mario 67 (his worn helmet 69 with him), vehicles /
+    // helmets 69, projectiles and Yoshi's tongue 70, MapObjectPipe and the Goal Post's right post 71, (main-layer / stage liquid
+    // 73-74: held back, see the liquid pass), Boo / Bumper / Grinder 75, front pixel art 76, effects 81. (7.8 has Mario under
+    // items and enemies: docs/layer_order.md "Anthony decides".)
     if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(15, "enemiesF"); drawEnemies(cx, cy, DrawPass::Mid); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 1);  // the bar: 47
+    objectBand(ObjBand::Enemy);
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) {
+        MVR_PROF(15, "enemiesF");
+        drawEnemies(cx, cy, DrawPass::Mid);
+        if (!tongueEnemies_.empty()) {  // on Yoshi's tongue: an enemy (59), so it goes in under Yoshi's head (61)
+            tongueEnemies_.swap(enemies_);  // drawEnemies draws enemies_ (no interpolation for this list: it is not saved)
+            for (DrawPass p : {DrawPass::Back, DrawPass::Mid, DrawPass::Front}) drawEnemies(cx, cy, p);
+            tongueEnemies_.swap(enemies_);
+        }
+    }
+    objectBand(ObjBand::Yoshi);
     if (playing_) {
         // Frozen Mario: tinted ice blue (stand-in for the FrozenIce block, placed by eye).
         if (frozenTicks_ > 0) noteFallback("STANDIN", "frozen Mario: blue tint instead of the FrozenIce block art");
@@ -4402,7 +4427,13 @@ void LevelViewer::render(double alpha) {
     // Objects whose Layer box says "Over Mario" (ours); front pixel art comes after the pipes (76, drawBatch2Front).
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Front);
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, DrawPass::Front);
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawStructures(cx, cy, true);  // pipes: 71, above Mario (67) and enemies (59)
+    objectBand(ObjBand::High);  // Shoe / Clown Car / helmets 69, projectiles 70
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawYoshiTongues(cx, cy);  // 70: over Yoshi and his rider
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) {
+        drawStructures(cx, cy, true);  // pipes: 71, above Mario (67) and enemies (59)
+        drawGoalPosts(cx, cy, 2);      // Goal Post right post: 71, over Mario
+    }
+    objectBand(ObjBand::Top);  // Boo, Bumper, Grinder, Fire Bar balls 75
     if (showSceneLayer(SceneLayer::Foreground)) {
         MVR_PROF(14, "front");
         drawWarpZoneText(cx, cy, true);  // IsFront text and art stay above actors

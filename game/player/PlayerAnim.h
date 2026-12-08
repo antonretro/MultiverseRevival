@@ -70,6 +70,10 @@ inline Timing timing(const std::string& name, int sheetDelay, bool usesSameSpeed
     else if (name == "ClimbBack") d(5);  // 5 while climbing up / down, 4 only moving sideways (picker state 0x23 [C]); we climb vertically
     else if (name == "AirSpin") d(4);
     else if (name == "DieFreeze" || name == "Die") d(6);
+    // On Yoshi while his tongue / spit pose runs: played once at 4 ticks a frame on 0x16 - Yoshi's pose timer, then held on the
+    // last frame (Demo 2.1 picker ~0065bb6d: FUN_005a5d60(name "RideCommand", 0x16 - Yoshi+0x130, 4) [C]). It looped at 2
+    // before, so the rider flickered between the two frames the whole time.
+    else if (name == "RideCommand") d(4, true);
     if (sheetDelay > 0) t.delay = sheetDelay;
     return t;
 }

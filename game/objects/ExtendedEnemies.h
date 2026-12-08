@@ -1073,6 +1073,7 @@ struct VariantEnemy {
     float walkSpeed() const { return kWalkSpeed; }
     float halfWidth() const { return 8.0f; }
     float boxHeight() const { return 16.0f; }
+    void remove() { gone_ = true; }  // eaten (Yoshi's tongue)
     bool isPiranha() const { return type == 3051 || type == 3084; }
     bool gone() const { return gone_; }
     // A bump defeats a walker (Goombrat, Goombud; they die to a plain stomp). Piranhas sit in pipes: not touched [I].
