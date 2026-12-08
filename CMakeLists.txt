@@ -214,6 +214,7 @@ add_library(mvr_game STATIC
     game/player/PowerUp.cpp
     game/render/Backdrop.cpp
     game/render/Backdrop3D.cpp
+    game/render/Backdrop3DGL.cpp
     game/states/LevelViewer.cpp
     game/states/LevelViewerBatch1.cpp
     game/states/LevelViewerDoors.cpp

@@ -1,5 +1,6 @@
 #include "engine/platform/Window.h"
 #include <algorithm>
+#include <cstdlib>
 #include "engine/render/RenderTarget.h"
 #include "engine/render/TextureCache.h"
 #include <SDL.h>
@@ -20,6 +21,19 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
         return false;
     }
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");  // sharp pixels
+#if defined(_WIN32) || defined(__linux__) || defined(__ANDROID__)
+    // Render backend (Beta 5.5): OpenGL on desktop and OpenGL ES on Android, so the Wonder 3D background (game/render/Backdrop3D) can draw
+    // with its own GL shaders into a texture the 2D renderer then copies. Anything already chosen (the test modes' "software", or the
+    // SDL_RENDER_DRIVER env var) wins; MVR_RENDER_DRIVER=<name> (direct3d11, opengl, ...) switches it back without a rebuild.
+    if (const char* want = std::getenv("MVR_RENDER_DRIVER")) SDL_SetHint(SDL_HINT_RENDER_DRIVER, want);
+    else if (!SDL_GetHint(SDL_HINT_RENDER_DRIVER)) {
+#ifdef __ANDROID__
+        SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengles2");
+#else
+        SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengl");
+#endif
+    }
+#endif
 #if defined(__WIIU__) || defined(__ANDROID__) || defined(__3DS__) || defined(__WII__)
     SDL_DisplayMode dm;  // Wii: the TV mode libogc picked (640x480 NTSC / 480p, 640x528 PAL)
     int ww = 1280, wh = 720;
@@ -52,6 +66,10 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
 #endif
     renderer_ = SDL_CreateRenderer(window_, -1, flags);
     vsync_ = vsync;
+    if (renderer_) {
+        SDL_RendererInfo ri;
+        if (SDL_GetRendererInfo(renderer_, &ri) == 0) SDL_Log("render backend: %s", ri.name);
+    }
     if (!renderer_) {
         SDL_Log("SDL_CreateRenderer failed: %s", SDL_GetError());
         return false;

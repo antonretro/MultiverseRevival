@@ -22,15 +22,20 @@ struct SDL_Texture;
 
 namespace mvr {
 
+struct B3Gl;  // GPU path objects (Backdrop3DGL.h)
+
 struct B3Vertex {
     float x, y, z;       // model space
+    float nx, ny, nz;
+    float tx, ty, tz, tw;  // tangent + handedness (normal maps)
     float u, v;
-    uint8_t r, g, b, a;  // baked light (converter)
+    uint8_t r, g, b, a;  // baked light (CPU path)
 };
-static_assert(sizeof(B3Vertex) == 24, "the .mvb3 vertex record is 24 bytes");
+static_assert(sizeof(B3Vertex) == 52, "the .mvb3 vertex record is 52 bytes");
 
 struct B3Mesh {          // one material of one model
-    int tex = -1;
+    int tex = -1, texN = -1, texE = -1;  // albedo, normal map, emission map (texture indices; -1 none)
+    float mp[8] = {};    // const_color0 rgb, emission intensity, alpha-test ref (GPU path)
     uint32_t flags = 0;  // 1 blend, 2 additive, 4 cloud (soft), 8 double sided
     float scrollU = 0, scrollV = 0;  // texture units per second (UV scroll; 0 = none)
     std::vector<B3Vertex> verts;
@@ -54,8 +59,15 @@ struct B3Camera {
     int screenW = 416, screenH = 240;  // drawing size in world-target pixels
 };
 
+struct B3RawTex {        // decoded picture kept for the GPU path's upload
+    int w = 0, h = 0, kind = 0;  // kind: 0 albedo, 1 normal map, 2 emission
+    std::vector<uint8_t> rgba;
+};
+
 struct Scene3D {
     float params[48] = {};
+    float env[64] = {};                          // the course palette's lights / rim / shadow (see tools/wonder/export_bg_mesh.py env_block)
+    std::vector<B3RawTex> raw;
     std::vector<SDL_Texture*> tex, fogTex;       // fogTex: same picture, fog colour, same alpha
     std::vector<B3Mesh> meshes;
     std::vector<std::vector<uint32_t>> models;   // mesh indices per model
@@ -79,12 +91,14 @@ public:
     // Draws the sky gradient and every visible piece. screenW / screenH in world-target pixels.
     void draw(SDL_Renderer* r, double camX, double camY, int screenW, int screenH, int levelHeightPx, double seconds);
 
+    bool usesGpu() const { return gl_ != nullptr; }
     double lastDrawMs() const { return lastMs_; }  // CPU time of the last draw()
     int lastTriangles() const { return lastTris_; }
     const Scene3D& scene() const { return scene_; }
 
 private:
     Scene3D scene_;
+    B3Gl* gl_ = nullptr;  // the GL path (OpenGL backend only); null = the CPU path draws
     bool loaded_ = false;
     double lastMs_ = 0;
     int lastTris_ = 0;
