@@ -265,7 +265,7 @@ void LevelViewer::updateFormProjectiles() {
                 e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - b.x()) < e.halfWidth() + 4 &&
                 b.y() > e.y() - e.height() - 8 && b.y() - 8 < e.y()) {
-                e.freeze(360);  // 6 s (ours)
+                e.freeze(Enemy::kIceLife);  // 600 ticks, the FrozenIce block's life (Enemy.h freeze)
                 score_ += 100;
                 playSE("Freeze");  // name confirmed (Resources/Sound)
                 b.pop();

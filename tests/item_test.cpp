@@ -177,6 +177,31 @@ int main() {
         CHECK(std::fabs(e.x() - ex) < 0.01f, "A frozen enemy stands still");
         for (int i = 0; i < 6; ++i) e.tick(room, g, 100);
         CHECK(!e.frozen(), "The freeze wears off");
+
+        // Ice block (Demo 2.1 FrozenIce): box = size + 16, 600-tick life, melts (shake + blink) in the last 60, can be carried
+        // and kicked; a kicked block slides and breaks at a wall; on thaw the enemy walks on as before.
+        Enemy w(Enemy::Kind::Goomba, 20 * 16, 160);
+        w.activate(100.0f);
+        const float walkVx = w.vx();
+        w.freeze(Enemy::kIceLife);
+        CHECK(w.solidHalfWidth() == w.halfWidth() + 8.0f && w.solidHeight() == w.height() + 16.0f, "Ice block is the enemy's size + 16");
+        CHECK(!w.iceMelting() && w.canPickUpIce(), "A fresh ice block is not melting and can be picked up");
+        w.holdIce(200.0f, 150.0f);
+        for (int i = 0; i < 5; ++i) w.tick(room, g, 100);
+        CHECK(w.frozen() && w.held() && w.x() == 200.0f, "A carried ice block stays frozen where the carrier puts it");
+        w.throwIce(true, false);
+        bool broke = false;
+        for (int i = 0; i < 200 && !broke; ++i) { w.tick(room, g, 100); broke = w.takeIceBreak(); }
+        CHECK(broke && w.x() > 400.0f, "A kicked ice block slides right and breaks at the wall");
+        Enemy m(Enemy::Kind::Goomba, 20 * 16, 160);
+        m.activate(100.0f);
+        m.freeze(Enemy::kIceLife);
+        for (int i = 0; i < Enemy::kIceLife - 30; ++i) m.tick(room, g, 100);
+        bool blinked = false;
+        for (int i = 0; i < 8; ++i) { blinked = blinked || !m.iceVisible(); m.tick(room, g, 100); }
+        CHECK(m.iceMelting() && blinked, "The ice block blinks in its last 60 ticks");
+        for (int i = 0; i < 30; ++i) m.tick(room, g, 100);
+        CHECK(!m.frozen() && m.vx() == walkVx, "Thawed, the enemy walks on at its old speed");
     }
 
     // B8 Weird form: the Player's jump is higher while the form is on, and back to normal once it is off (a hit

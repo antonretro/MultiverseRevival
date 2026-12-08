@@ -165,14 +165,20 @@ void LevelViewer::pickUp(int index) {
     heldEnemy_ = index;
     Enemy& s = enemies_[static_cast<size_t>(index)];
     const float holdY = player_.y() - (player_.big() && !player_.crouching() ? 6.0f : 2.0f);
-    s.hold(player_.x() + player_.facing() * (player_.halfWidth() + s.halfWidth() - 2.0f), holdY);
+    const float holdX = player_.x() + player_.facing() * (player_.halfWidth() + s.solidHalfWidth() - 2.0f);
+    if (s.frozen()) s.holdIce(holdX, holdY);  // an ice block (Enemy.h freeze) stays frozen in his hands
+    else s.hold(holdX, holdY);
 }
 
 void LevelViewer::releaseCarry() {
     if (heldEnemy_ < 0 || heldEnemy_ >= static_cast<int>(enemies_.size())) { heldEnemy_ = -1; return; }
     Enemy& s = enemies_[static_cast<size_t>(heldEnemy_)];
     const bool right = player_.facing() > 0;
-    if (input_.down) s.releasePlace(player_.x() + player_.facing() * (player_.halfWidth() + s.halfWidth()), player_.y());  // 0x6a
+    if (s.frozen()) {  // ice block: set down, tossed up or kicked (FrozenIce 0x48 / 0x4a -> thrown [C]; speeds as the shell's [I])
+        if (input_.down) s.placeIce(player_.x() + player_.facing() * (player_.halfWidth() + s.solidHalfWidth()), player_.y());
+        else if (input_.up) s.throwIce(right, true);
+        else { s.throwIce(right, false); kickPoseTicks_ = 8; }
+    } else if (input_.down) s.releasePlace(player_.x() + player_.facing() * (player_.halfWidth() + s.halfWidth()), player_.y());  // 0x6a
     else if (input_.up) s.releaseUp(right);  // 0x6b
     else { s.releaseKick(right); kickPoseTicks_ = 8; }  // 0x37; the Kick frame's length is ours
     playSE("Kicked");
@@ -184,7 +190,8 @@ void LevelViewer::releaseCarry() {
 void LevelViewer::dropCarry() {
     if (heldEnemy_ >= 0 && heldEnemy_ < static_cast<int>(enemies_.size()) && enemies_[static_cast<size_t>(heldEnemy_)].held()) {
         Enemy& s = enemies_[static_cast<size_t>(heldEnemy_)];
-        s.releasePlace(s.x(), s.y());
+        if (s.frozen()) s.placeIce(s.x(), s.y());
+        else s.releasePlace(s.x(), s.y());
     }
     heldEnemy_ = -1;
     if (heldBobomb_ >= 0 && heldBobomb_ < static_cast<int>(b3_.bobombs.size())) b3_.bobombs[static_cast<size_t>(heldBobomb_)].throwBomb(0, 0);
@@ -203,10 +210,13 @@ void LevelViewer::updateCarry() {
     if (!canCarry()) { releaseCarry(); return; }
     Enemy& s = enemies_[static_cast<size_t>(heldEnemy_)];
     const float holdY = player_.y() - (player_.big() && !player_.crouching() ? 6.0f : 2.0f);
-    s.hold(player_.x() + player_.facing() * (player_.halfWidth() + s.halfWidth() - 2.0f), holdY);
+    const float holdX = player_.x() + player_.facing() * (player_.halfWidth() + s.solidHalfWidth() - 2.0f);
+    if (s.frozen()) s.holdIce(holdX, holdY);
+    else s.hold(holdX, holdY);
     for (Enemy& e : enemies_) {  // a held shell knocks out an enemy it touches and breaks too [guess: SMW rule]
         if (&e == &s || e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
-        if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.halfWidth() && e.y() > s.y() - s.height() && e.y() - e.height() < s.y()) {
+        if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.solidHalfWidth() && e.y() > s.y() - s.solidHeight() && e.y() - e.height() < s.y()) {
+            if (s.frozen()) playSE("FrozenBlockBreak");
             e.knockAway(s.x());
             s.knockAway(e.x());
             heldEnemy_ = -1;
