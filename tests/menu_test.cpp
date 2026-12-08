@@ -235,9 +235,8 @@ int main(int, char**) {
               "Options open on the Game tab, first row: Language");
         o.update(press(&UiInput::down));
         CHECK(o.focusItem() == OptionsScreen::kSkipIntro, "Skip stage intro follows Language");
-        o.update(press(&UiInput::down));
-        o.update(press(&UiInput::down));
-        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is the fourth Game row");
+        o.update(press(&UiInput::down));  // no Camera row since Beta 6 #24b
+        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is the third Game row");
         CHECK(o.valueText(OptionsScreen::kCharacter) == "Mario", "Character starts at Mario");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.character == "Luigi",
               "Right: Character = Luigi");
