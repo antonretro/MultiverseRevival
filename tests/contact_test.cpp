@@ -556,7 +556,9 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         // card off gives a plain jump.
         {
             v.newLevel("spin");
+            v.levelData()["AbilityFlag"] = 0x2;  // the card (a stage without the key has none since Beta 6, as the originals)
             v.startPlaytest(60, 208);
+            v.applyAbilities();
             v.setTestInput({}); v.tick();
             PlayerInput spinBtn;
             spinBtn.spin = true;
@@ -582,7 +584,9 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             for (const int type : {3001, 3018}) {  // Goomba, Spiny
                 v.newLevel(type == 3001 ? "spin goomba" : "spin spiny");
                 put(v, "Enemy", {{"Type", type}, {"X", 100.0}, {"Y", 208.0}});
+                v.levelData()["AbilityFlag"] = 0x2;  // card SpinJump (a stage without the key has none)
                 v.startPlaytest(60, 208);
+                v.applyAbilities();
                 v.setTestInput({}); v.tick();
                 PlayerInput spinR = spinBtn;
                 spinR.right = true;
@@ -860,7 +864,7 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                 v.newLevel(name);
                 put(v, "Enemy", {{"Type", 3002}, {"X", 120.0}, {"Y", 208.0}});
                 if (goomba) put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
-                if (cardOff) v.levelData()["AbilityFlag"] = 0;
+                v.levelData()["AbilityFlag"] = cardOff ? 0 : 0x1;  // card CarryObject (a stage without the key has none)
                 v.startPlaytest(60, 208);
                 v.applyAbilities();
                 v.testMakeShell(0);
@@ -916,7 +920,9 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         {
             v.newLevel("carry bobomb");
             put(v, "Enemy", {{"Type", 3022}, {"X", 120.0}, {"Y", 208.0}, {"Ignited", true}});
+            v.levelData()["AbilityFlag"] = 0x1;  // card CarryObject (a stage without the key has none)
             v.startPlaytest(60, 208);
+            v.applyAbilities();
             PlayerInput runRight;
             runRight.run = runRight.right = true;
             v.setTestInput(runRight);

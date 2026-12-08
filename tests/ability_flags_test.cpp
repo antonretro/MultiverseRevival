@@ -42,8 +42,8 @@ static void table() {
     CHECK(ability::kAll[6].bit == 0x40 && std::string(ability::kAll[6].anim) == "WallJump", "0x40 = WallJump card");
     CHECK(ability::kAll[12].bit == 0x1000 && std::string(ability::kAll[12].anim) == "HealthPoint", "0x1000 = HealthPoint (HP mode)");
     CHECK(ability::has(0x6d3, ability::WallJump) && !ability::has(0x6d3 & ~0x40, ability::WallJump), "has(): (f & bit) == bit");
-    CHECK(ability::defaultFlags(true) == 1747 && ability::defaultFlags(false) == 1747 - 0x40,
-          "default: the editor's example 1747, wall jump only in wall-jump styles");
+    CHECK(ability::defaultFlags(true) == 0x40 && ability::defaultFlags(false) == 0,
+          "default: no card (Demo 2.1 / v7.8 Stage reset = 0), wall jump only in wall-jump styles (ours)");
     CHECK(ability::kPresetNSMB == 0x6f1 && ability::kPresetMarioRun == 0x4e8, "editor presets (NSMB 0x6f1, Mario Run 0x4e8)");
     CHECK(ability::has(ability::kPresetMarioRun, ability::AutoWalk), "Mario Run preset has Auto Run (0x8)");
     nlohmann::json j = {{"AbilityFlag", "0x40"}};

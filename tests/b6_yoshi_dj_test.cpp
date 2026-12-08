@@ -1,0 +1,375 @@
+// Beta 6 playtest bugs in the real play loop (LevelViewer, hidden window):
+//  A. "double jump seems to be a default": a stage without "AbilityFlag" has no card (0, as Demo 2.1 / v7.8), and the Bubble
+//     Flower gives no second jump; a jump pressed in the air does nothing.
+//  B. Bubble Flower: Run blows a bubble that catches a Goomba, turns it into a coin, and the coin is Mario's when it pops.
+//  C. Yoshi and shells: a tongued shell stays in his mouth (mouth-full), Run spits it out as a sliding shell that knocks out
+//     an enemy; a red shell comes out as Yoshi fire (three in a spread with a Fire Mario rider); Blue flutters, Yellow quakes.
+// Shots (--shots <dir>) are the renderer's own frames, for frame strips.
+// Run: build/mvr_b6_yoshi_dj_tests [game data folder ...] [--shots <dir>]   (exit code 0 = all passed)
+#include <SDL.h>
+#include <SDL_image.h>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+#include <vector>
+#include "engine/assets/AbilityFlag.h"
+#include "game/objects/Bubble.h"
+#include "game/objects/Enemy.h"
+#include "game/objects/Vehicles.h"
+#include "game/player/PowerUp.h"
+#include "game/states/LevelViewer.h"
+
+using namespace mvr;
+
+static int failures = 0;
+#define CHECK(cond, msg)                                                                         \
+    do {                                                                                         \
+        if (!(cond)) { std::printf("FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++failures; } \
+        else std::printf("ok:   %s\n", msg);                                                     \
+    } while (0)
+
+static void put(LevelViewer& v, const char* group, nlohmann::json o) {
+    nlohmann::json& list = v.levelData()[group];
+    if (!list.is_array()) list = nlohmann::json::array();
+    list.push_back(std::move(o));
+    v.objectsChanged();
+}
+
+static SDL_Renderer* gR = nullptr;
+static SDL_Texture* gT = nullptr;
+static std::string gShots;
+static void shot(LevelViewer& v, const std::string& sub, const std::string& name) {
+    if (gShots.empty()) return;
+    const std::filesystem::path dir = std::filesystem::path(gShots) / sub;
+    std::filesystem::create_directories(dir);
+    SDL_SetRenderTarget(gR, gT);
+    v.render(1.0);
+    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 416, 240, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(gR, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+    IMG_SavePNG(s, (dir / (name + ".png")).string().c_str());
+    SDL_FreeSurface(s);
+    SDL_SetRenderTarget(gR, nullptr);
+}
+
+static void mount(LevelViewer& v) {
+    for (int i = 0; i < 90 && v.batch3().yoshiRider < 0; ++i) v.tick();
+}
+
+static int countState(const LevelViewer& v, Enemy::State st) {
+    int n = 0;
+    for (const Enemy& e : v.enemies()) n += e.state() == st;
+    return n;
+}
+
+// A jump, then Jump pressed again at the top: returns the lowest vy seen after the second press (a second jump makes it
+// strongly negative again). Shots every 3 ticks into `sub`.
+static float jumpTwice(LevelViewer& v, const std::string& sub, bool useSpin = false) {
+    PlayerInput in;
+    for (int i = 0; i < 20; ++i) v.tick();  // land
+    in.jump = true;
+    v.setTestInput(in);
+    int f = 0;
+    for (int i = 0; i < 6; ++i) { v.tick(); if (i % 3 == 0) shot(v, sub, "f" + std::to_string(f++)); }
+    in.jump = false;
+    v.setTestInput(in);
+    for (int i = 0; i < 40 && v.playerVy() < 0; ++i) { v.tick(); if (i % 3 == 0) shot(v, sub, "f" + std::to_string(f++)); }
+    // at the top of the jump: press again
+    if (useSpin) in.spin = true; else in.jump = true;
+    v.setTestInput(in);
+    v.tick();
+    float minVy = v.playerVy();
+    shot(v, sub, "f" + std::to_string(f++));
+    in.jump = in.spin = false;
+    v.setTestInput(in);
+    for (int i = 0; i < 40; ++i) {
+        v.tick();
+        minVy = std::min(minVy, v.playerVy());
+        if (i % 3 == 0) shot(v, sub, "f" + std::to_string(f++));
+    }
+    return minVy;
+}
+
+static void inGame(const std::vector<std::string>& dirs) {
+    SDL_Init(SDL_INIT_VIDEO);
+    IMG_Init(IMG_INIT_PNG);
+    SDL_Window* win = SDL_CreateWindow("b6 yoshi dj test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
+    gR = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    gT = SDL_CreateTexture(gR, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+    LevelViewer v(gR, dirs);
+
+    // ---- A. default cards and the Bubble Flower's jump ----
+    CHECK(ability::defaultFlags(false) == 0, "default: a stage without AbilityFlag has no card (Demo 2.1 / v7.8 Stage reset = 0)");
+    CHECK(!ability::has(ability::defaultFlags(false), ability::AirSpin) && !ability::has(ability::defaultFlags(true), ability::AirSpin),
+          "default: no Air Spin in any style");
+    {
+        v.newLevel("dj default");
+        v.startPlaytest(120, 208);
+        CHECK(!v.levelData().contains("AbilityFlag") && v.abilityFlags() == 0, "stage without the key plays with flags 0");
+        const float vy = jumpTwice(v, "b6_doublejump/after_spin_button_default", true);
+        std::printf("      default stage, Spin pressed in the air: lowest vy after it %.2f\n", vy);
+        CHECK(vy >= -0.01f, "default stage: Spin in the air does nothing (no Air Spin card)");
+        v.startPlaytest(120, 208);
+        const float vy2 = jumpTwice(v, "b6_doublejump/after_jump_default");
+        CHECK(vy2 >= -0.01f, "default stage: Jump in the air does nothing");
+    }
+    {
+        // The old default (0x6d3) still works when a stage asks for it: Air Spin = vy -0.5 (Demo state 0x11 entry) on Spin.
+        v.newLevel("dj old default");
+        v.levelData()["AbilityFlag"] = 0x6d3;
+        v.applyAbilities();
+        v.startPlaytest(120, 208);
+        const float vy = jumpTwice(v, "b6_doublejump/before_old_default_0x6d3_spin", true);
+        std::printf("      AbilityFlag 0x6d3 stage, Spin in the air: lowest vy %.2f (Air Spin sets -0.5)\n", vy);
+        CHECK(vy < -0.4f && vy > -0.6f, "AirSpin card (asked for by the stage): a small hop, vy -0.5, not a jump");
+    }
+    {
+        v.newLevel("dj bubble");
+        v.startPlaytest(120, 208);
+        for (int i = 0; i < 5; ++i) v.tick();
+        v.giveForm(powerup::Form::Bubble);
+        // Before: what Beta 6 did (the Bubble form had one extra air jump). Same frames with that one line put back.
+        const_cast<Player&>(v.player()).setExtraJumps(1);
+        const float before = jumpTwice(v, "b6_doublejump/before_bubble");
+        std::printf("      Bubble form, Beta 6 rule (extra jump 1): lowest vy after the 2nd press %.2f\n", before);
+        CHECK(before < -1.0f, "before (Beta 6 rule put back): the 2nd press was a full second jump");
+        v.newLevel("dj bubble 2");
+        v.startPlaytest(120, 208);
+        for (int i = 0; i < 5; ++i) v.tick();
+        v.giveForm(powerup::Form::Bubble);
+        const float after = jumpTwice(v, "b6_doublejump/after_bubble");
+        std::printf("      Bubble form now: lowest vy after the 2nd press %.2f\n", after);
+        CHECK(after >= -0.01f, "Bubble Flower: no double jump");
+    }
+
+    // ---- B. Bubble Flower bubbles ----
+    {
+        Bubble b(100, 100, 1, 0.0f);
+        CHECK(std::fabs(b.vx() - 1.5f) < 1e-4f && std::fabs(b.vy() - 0.5f) < 1e-4f, "bubble: starts at vx 1.5 forward, vy 0.5");
+        Bubble m(100, 100, -1, -2.0f);
+        CHECK(std::fabs(m.vx() + 2.5f) < 1e-4f, "bubble: running the way he faces adds half his speed (-2 * 0.5 - 1.5)");
+        Bubble back(100, 100, 1, -2.0f);
+        CHECK(std::fabs(back.vx() - 1.5f) < 1e-4f, "bubble: moving backwards adds nothing");
+        int armedAt = -1, poppedAt = -1;
+        for (int i = 0; i < 300 && poppedAt < 0; ++i) {
+            b.tick(12345u + i, 777u * i, nullptr);
+            if (armedAt < 0 && b.armed()) armedAt = i;
+            if (b.popping()) poppedAt = i;
+        }
+        CHECK(armedAt == 30, "bubble: armed at tick 30");
+        CHECK(poppedAt == 241, "bubble: pops after tick 240");
+    }
+    {
+        v.newLevel("bubble goomba");
+        put(v, "Enemy", {{"Type", 3001}, {"X", 220.0}, {"Y", 208.0}});
+        v.startPlaytest(120, 208);
+        for (int i = 0; i < 10; ++i) v.tick();
+        v.giveForm(powerup::Form::Bubble);
+        for (int i = 0; i < 70; ++i) v.tick();  // the shape change
+        const int coins0 = v.coins();
+        PlayerInput run;
+        run.run = true;
+        v.setTestInput(run);
+        v.tick();
+        v.setTestInput({});
+        CHECK(v.bubbles().size() == 1, "Bubble Flower: Run blows one bubble");
+        v.setTestInput(run); v.tick(); v.setTestInput({}); v.tick();
+        CHECK(v.bubbles().size() == 1, "Bubble Flower: a second Run at once is refused (heat over 20)");
+        bool caught = false, coin = false;
+        int f = 0;
+        for (int i = 0; i < 260; ++i) {
+            v.tick();
+            if (i % 4 == 0 && i < 120) shot(v, "b6_bubble", "f" + std::to_string(f++));
+            for (const auto& s : v.bubbles()) {
+                if (s.enemy >= 0) caught = true;
+                if (s.b.content() == Bubble::Content::Coin) coin = true;
+            }
+        }
+        CHECK(caught, "bubble: the Goomba goes inside");
+        CHECK(coin, "bubble: 20 ticks later a coin is inside instead");
+        CHECK(v.coins() == coins0 + 1, "bubble: the pop gives Mario the coin");
+        int goombas = 0;
+        for (const Enemy& e : v.enemies()) goombas += e.type() == 3001 && e.state() != Enemy::State::Gone;
+        CHECK(goombas == 0, "bubble: the Goomba is gone");
+    }
+    {
+        v.newLevel("bubble spiny");
+        put(v, "Enemy", {{"Type", 3018}, {"X", 190.0}, {"Y", 208.0}});
+        v.startPlaytest(120, 208);
+        for (int i = 0; i < 10; ++i) v.tick();
+        v.giveForm(powerup::Form::Bubble);
+        for (int i = 0; i < 70; ++i) v.tick();
+        PlayerInput run;
+        run.run = true;
+        v.setTestInput(run); v.tick(); v.setTestInput({});
+        bool caught = false;
+        for (int i = 0; i < 60; ++i) { v.tick(); for (const auto& s : v.bubbles()) caught |= s.enemy >= 0; }
+        int spinies = 0;
+        for (const Enemy& e : v.enemies()) spinies += e.type() == 3018 && e.state() == Enemy::State::Walk;
+        CHECK(!caught && spinies == 1, "bubble: a Spiny is not caught (Demo Spiny +0x46c = no), the bubble pops on it");
+    }
+
+    // ---- C. Yoshi and shells ----
+    PlayerInput run;
+    run.run = true;
+    auto press = [&](PlayerInput in) { v.setTestInput(in); v.tick(); v.setTestInput({}); };
+    {
+        v.newLevel("yoshi shell");
+        put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 330.0}, {"Y", 208.0}});
+        v.startPlaytest(120, 150);
+        mount(v);
+        CHECK(v.batch3().yoshiRider == 0, "shell: Mario rides Yoshi");
+        v.testMakeShell(0);
+        for (int i = 0; i < 4; ++i) v.tick();
+        int f = 0;
+        press(run);  // tongue
+        for (int i = 0; i < 30; ++i) { v.tick(); if (i % 3 == 0) shot(v, "b6_yoshi_shell", "f" + std::to_string(f++)); }
+        const YoshiVehicle& y = v.batch3().yoshis[0];
+        std::printf("      after the tongue: mouth item %d, timer %d, shell state %d\n", y.mouthItem(), y.mouthTimer(),
+                    static_cast<int>(v.enemies()[0].state()));
+        CHECK(y.hasMouthItem() && y.mouthItem() == 3002, "shell: the tongued shell is held in Yoshi's mouth (not swallowed)");
+        CHECK(std::string(y.swallowSuffix()) == "Swallow1", "shell: mouth-full pose (Swallow1) while holding it");
+        for (int i = 0; i < 30; ++i) { v.tick(); if (i % 6 == 0) shot(v, "b6_yoshi_shell", "f" + std::to_string(f++)); }
+        CHECK(v.batch3().yoshis[0].hasMouthItem(), "shell: still held a second later");
+        press(run);  // spit
+        bool sliding = false, goombaHit = false;
+        for (int i = 0; i < 80; ++i) {
+            v.tick();
+            if (i % 3 == 0) shot(v, "b6_yoshi_shell", "f" + std::to_string(f++));
+            for (const Enemy& e : v.enemies()) {
+                if (e.type() == 3002 && e.state() == Enemy::State::ShellSliding) sliding = true;
+                if (e.type() == 3001 && e.state() == Enemy::State::KnockedAway) goombaHit = true;
+            }
+        }
+        CHECK(!v.batch3().yoshis[0].hasMouthItem(), "shell: Run empties the mouth");
+        CHECK(sliding, "shell: it comes out as a sliding (kicked) shell");
+        CHECK(goombaHit, "shell: the spat shell knocks out the Goomba ahead");
+    }
+    {
+        // Held too long: swallowed after 362 ticks (FUN_00506110 [C]).
+        v.newLevel("yoshi shell swallow");
+        put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
+        v.startPlaytest(120, 150);
+        mount(v);
+        v.testMakeShell(0);
+        press(run);
+        for (int i = 0; i < 30; ++i) v.tick();
+        const bool held = v.batch3().yoshis[0].hasMouthItem();
+        for (int i = 0; i < 370; ++i) v.tick();
+        CHECK(held && !v.batch3().yoshis[0].hasMouthItem(), "shell: swallowed after about 6 s (362 ticks) if not spat");
+    }
+    for (bool fireRider : {false, true}) {
+        // Red shell (RedTurtle 3004 = Demo 0xbbc, in Yoshi's fire list FUN_005091f0): spat as YoshiFire.
+        v.newLevel("yoshi red shell");
+        put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3004}, {"X", 160.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 360.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 388.0}, {"Y", 160.0}});
+        for (int tx = 16; tx <= 25; ++tx) v.editTile(tx, 10, 1);  // a ledge for the second Goomba (the upper fire's path)
+        v.startPlaytest(120, 150);
+        v.testMakeShell(0);  // a resting shell from the start (a walking Koopa would reach Yoshi during the power-up)
+        if (fireRider) v.giveForm(powerup::Form::Fire);
+        mount(v);
+        for (int i = 0; i < 70; ++i) v.tick();
+        press(run);
+        for (int i = 0; i < 30; ++i) v.tick();
+        CHECK(v.batch3().yoshis[0].mouthItem() == 3004, "red shell: held");
+        const std::string sub = fireRider ? "b6_yoshi_shell/red_fire_mario" : "b6_yoshi_shell/red_small";
+        int f = 0;
+        shot(v, sub, "f" + std::to_string(f++));
+        press(run);
+        const size_t n = v.yoshiFires().size();
+        std::printf("      red shell spat (%s rider): %zu fire\n", fireRider ? "Fire Mario" : "plain", n);
+        CHECK(n == (fireRider ? 3u : 1u), fireRider ? "red shell + Fire Mario rider: three fireballs in a spread" : "red shell: one Yoshi fireball");
+        if (n == 3) CHECK(v.yoshiFires()[1].vy > 0 && v.yoshiFires()[2].vy < 0, "spread: one up, one down");
+        int knocked = 0;
+        std::vector<bool> hit(v.enemies().size(), false);  // a knocked Goomba falls off screen and is Gone later: count it once
+        for (int i = 0; i < 130; ++i) {
+            v.tick();
+            for (size_t k = 0; k < v.enemies().size() && k < hit.size(); ++k)
+                if (v.enemies()[k].kind() == Enemy::Kind::Goomba && v.enemies()[k].state() == Enemy::State::KnockedAway) hit[k] = true;
+            if (i % 3 == 0) shot(v, sub, "f" + std::to_string(f++));
+        }
+        knocked = static_cast<int>(std::count(hit.begin(), hit.end(), true));
+        std::printf("      Goombas knocked out by the fire: %d\n", knocked);
+        CHECK(knocked >= 1, "red shell fire knocks out the Goomba ahead");
+        if (fireRider) CHECK(knocked >= 2, "spread: the upper fireball knocks out the Goomba on the ledge too");
+    }
+    {
+        // Red Yoshi (8005): any shell comes out as fire [C 0x1f45 test].
+        v.newLevel("red yoshi");
+        put(v, "Vehicle", {{"Type", 8005}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
+        v.startPlaytest(120, 150);
+        mount(v);
+        v.testMakeShell(0);
+        press(run);
+        for (int i = 0; i < 30; ++i) v.tick();
+        press(run);
+        CHECK(v.yoshiFires().size() == 1, "Red Yoshi: a green shell comes out as fire");
+    }
+    {
+        // Blue Yoshi (8007) holding a shell: Jump flutters (state 0x58) [C].
+        v.newLevel("blue yoshi");
+        put(v, "Vehicle", {{"Type", 8007}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
+        v.startPlaytest(120, 150);
+        mount(v);
+        v.testMakeShell(0);
+        press(run);
+        for (int i = 0; i < 30; ++i) v.tick();
+        PlayerInput jump;
+        jump.jump = true;
+        press(jump);
+        bool flutter = false;
+        int f = 0;
+        for (int i = 0; i < 40; ++i) {
+            v.tick();
+            flutter |= v.batch3().yoshis[0].fluttering();
+            if (i % 4 == 0) shot(v, "b6_yoshi_shell/blue_flutter", "f" + std::to_string(f++));
+        }
+        CHECK(flutter, "Blue Yoshi holding a shell: a jump flutters");
+    }
+    {
+        // Yellow Yoshi (8006) holding a shell: landing sends shock waves that knock out a nearby enemy [C].
+        v.newLevel("yellow yoshi");
+        put(v, "Vehicle", {{"Type", 8006}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 175.0}, {"Y", 208.0}});
+        v.startPlaytest(120, 150);
+        mount(v);
+        v.testMakeShell(0);
+        press(run);
+        for (int i = 0; i < 30; ++i) v.tick();
+        PlayerInput jump;
+        jump.jump = true;
+        v.setTestInput(jump);
+        for (int i = 0; i < 6; ++i) v.tick();
+        v.setTestInput({});
+        int f = 0;
+        for (int i = 0; i < 60; ++i) { v.tick(); if (i % 4 == 0) shot(v, "b6_yoshi_shell/yellow_quake", "f" + std::to_string(f++)); }
+        int goombaOut = 0;
+        for (const Enemy& e : v.enemies()) goombaOut += e.type() == 3001 && e.state() == Enemy::State::KnockedAway;
+        CHECK(goombaOut == 1, "Yellow Yoshi holding a shell: the landing quake knocks out the Goomba");
+    }
+}
+
+int main(int argc, char** argv) {
+    std::vector<std::string> dirs;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--shots" && i + 1 < argc) gShots = argv[++i];
+        else dirs.push_back(a);
+    }
+    if (dirs.empty()) {
+        if (const char* home = std::getenv("USERPROFILE")) dirs.push_back(std::string(home) + "/Downloads/Multiverse Revival/Data/Demo 2.1");
+    }
+    if (!gShots.empty()) std::filesystem::create_directories(gShots);
+    inGame(dirs);
+    std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
+    return failures ? 1 : 0;
+}

@@ -28,6 +28,7 @@
 #include "game/objects/BallNChain.h"
 #include "game/objects/BgmArea.h"
 #include "game/objects/Boomerang.h"
+#include "game/objects/Bubble.h"
 #include "game/objects/Bumper.h"
 #include "game/objects/Door.h"
 #include "game/objects/Grinder.h"
@@ -1082,7 +1083,22 @@ private:
     float flyVy_ = 0;  // flight state 0x58: its own vertical speed (its own gravity, see updateFlight)
 public:
     bool flying() const { return flying_; }
+    // Bubble Flower bubbles (game/objects/Bubble.h, LevelViewerBubbles.cpp). enemy: the enemies_ index inside, or -1.
+    struct BubbleShot { Bubble b; int enemy = -1; };
+    const std::vector<BubbleShot>& bubbles() const { return bubbles_; }
+    // Yoshi's spat fire, YoshiFire 0xfa5 (Demo 2.1; LevelViewerBubbles.cpp): straight flight, Bullet.sprite frames 12 / 13.
+    struct YoshiFireShot { float x, y, vx, vy; int t = 0; bool alive = true; };
+    const std::vector<YoshiFireShot>& yoshiFires() const { return yoshiFires_; }
 private:
+    std::vector<YoshiFireShot> yoshiFires_;
+    void spitYoshiFire(float x, float y, int dir, bool riderFire);
+    void updateYoshiFires();
+    std::vector<BubbleShot> bubbles_;
+    int bubbleHeat_ = 0;              // Mario +0x150: shots refused over 20, +30 a shot, -1 a tick (Bubble.h)
+    uint32_t bubbleRng_ = 0x2f6b1u;   // the wobble's rand() (MSVC rand formula, ours seed)
+    uint32_t bubbleRand() { bubbleRng_ = bubbleRng_ * 214013u + 2531011u; return (bubbleRng_ >> 16) & 0x7fffu; }
+    void updateBubbles(bool runPressed);
+    void drawBubbles(int cx, int cy);
     void updateFormProjectiles();
     void drawFormProjectiles(int cx, int cy);
     void freezeEnemies(int ticks);  // Clock item

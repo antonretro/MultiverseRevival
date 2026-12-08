@@ -683,6 +683,9 @@ void LevelViewer::respawn() {
     fireballs_.clear();
     marioIceBalls_.clear();
     marioHammers_.clear();
+    bubbles_.clear();
+    yoshiFires_.clear();
+    bubbleHeat_ = 0;
     tailTicks_ = dashTicks_ = giantTicks_ = clockTicks_ = 0;
     throwTicks_ = 0;
     pipeEnterTicks_ = pipeExitTicks_ = 0;
@@ -1119,6 +1122,7 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
                 drawTexture(renderer_, btex, &src, worldDst(fb.x() - f.w / 2.0f, fb.y() - f.h / 2.0f, f.w, f.h, cx, cy));
             }
     drawFormProjectiles(cx, cy);
+    drawBubbles(cx, cy);
     // Brick debris: quarter-brick pieces from the tile sheet's brick (tile 1).
     if (SDL_Texture* tiles = textures_->get(theme_.tileImage))
         for (const Debris& d : debris_) { const auto lerpHere = lerpScope(debris_, d);
@@ -3002,6 +3006,7 @@ void LevelViewer::updateEnemies() {
     for (Enemy& e : enemies_) {
         if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
         if (e.held()) continue;  // the shell in his hands (updateCarry)
+        if (e.bubbled()) continue;  // inside a Bubble Flower bubble (LevelViewerBubbles.cpp): the bubble is what Mario touches
         if (carryCooldown_ > 0 && releasedEnemy_ == static_cast<int>(&e - enemies_.data())) continue;  // just let go: 16 ticks untouched [C]
         const bool frozenSolid = e.frozen();  // frozen enemies are solid: the terrain box touches them
         const bool overlapX = frozenSolid ? std::fabs(e.x() - px) < e.halfWidth() + player_.halfWidth()
@@ -3665,6 +3670,7 @@ void LevelViewer::tick() {
         updateFormAbilities(input_.run && !prevRun_ && frozenTicks_ == 0);
         updateBoomerangs(input_.run && !prevRun_ && frozenTicks_ == 0);
         updateFireballs(input_.run && !prevRun_ && frozenTicks_ == 0);
+        updateBubbles(input_.run && !prevRun_ && frozenTicks_ == 0);
         prevRun_ = input_.run;
         if (invincibleTicks_ > 0) --invincibleTicks_;
         if (starTicks_ > 0) --starTicks_;
@@ -3721,6 +3727,7 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
         return pipeEnterTicks_ > 0 && pipeWarp_.dir == Warp::Down ? "Crouch" : "Idle";
     }
     if (throwTicks_ > 0 && form_ == powerup::Form::Fire) return "ThrowFire";
+    if (throwTicks_ > 0 && form_ == powerup::Form::Bubble && look.animation("ThrowFire")) return "ThrowFire";  // MarioBubble's only throw pose
     if (throwTicks_ > 0 && form_ == powerup::Form::Boomerang) return "ThrowBoomerang";
     if (throwTicks_ > 0 && form_ == powerup::Form::Ice) return "ThrowIce";
     if (throwTicks_ > 0 && form_ == powerup::Form::Hammer) return "ThrowHammer";

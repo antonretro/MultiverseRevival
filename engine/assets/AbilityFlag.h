@@ -81,11 +81,14 @@ inline constexpr int kPresetNSMB = 0x6f1;
 inline constexpr int kPresetMarioRun = 0x4e8;
 inline constexpr int kPresetSFMB = 0x2b3;
 
-// A stage without the key. The original's value for a missing key was not traced, so (ours): the original editor's
-// own example of a default, 1747 = 0x6d3 ("Write combined value of AbilityFlag. eg. 1747" [C]), with the wall
-// jump bit following our style rule (NSMB family + Odyssey, LevelViewer) so stages that never had the key play as
-// they did before ability cards. [guess]
-inline int defaultFlags(bool styleWallJump) { return styleWallJump ? 0x6d3 : (0x6d3 & ~WallJump); }
+// A stage without the key: 0, no card at all ("It's classic SMB1 mode!"). [C] Both originals clear the field in the Stage
+// reset and the loader only overwrites it when the key is there: v7.8 FUN_0056b8b0 `*(stage + 0x234) = 0` (Mario78
+// _global.c:183192, called from the Stage ctor @00550950), Demo 2.1 FUN_00577620 `*(stage + 0x300) = 0` (MarioDemo21
+// _global.c:278240). (Until Beta 6 this was 0x6d3, the MapEditor help text's example "eg. 1747", which put Air Spin, Spin
+// Jump, Carry, Ground Pound... in every stage without the key; Anthony: "double jump seems to be a default".)
+// The one exception is ours: the wall jump bit still follows the style rule (NSMB family + Odyssey, ThemeSettings
+// "WallJump", LevelViewer) so those styles keep the wall jump they always had here. [ours]
+inline int defaultFlags(bool styleWallJump) { return styleWallJump ? static_cast<int>(WallJump) : 0; }
 
 // The stage's "AbilityFlag" if it has one: an integer (a float or a numeric string from an old file is read as one).
 inline std::optional<int> read(const nlohmann::json& stage) {

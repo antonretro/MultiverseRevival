@@ -58,6 +58,12 @@ public:
     // Fired from a Bill Blaster: awake at once and moving at vx (Bullet Bill 2.0 straight; others walk off at their pace).
     void launch(float vx) { active_ = true; vx_ = vx; }
     void remove() { state_ = State::Gone; }
+    // Caught in a Bubble Flower bubble (Demo 2.1 Bubble, enemy state 0x8d [C]; LevelViewerBubbles.cpp): it stops moving,
+    // cannot hurt Mario, and the bubble puts it at its centre every tick. Released (bubble popped early) it drops and walks
+    // on (EnemyObjectBase state 0x29: vx 0, falls [C numbers in v7.8; that it walks on after is I]).
+    void setBubbled(bool b) { bubbled_ = b; if (b) { vx_ = vy_ = 0; } else { vx_ = faceLeft_ ? -0.5f : 0.5f; onGround_ = false; } }
+    bool bubbled() const { return bubbled_; }
+    void bubbleAt(float x, float feetY) { x_ = x; y_ = feetY; }
     // Standing on solid ground this tick, and a note-block bounce (vy < 0 = up) [I: NoteBlock.h].
     bool standing() const { return onGround_; }
     void bounce(float vy) { vy_ = vy; onGround_ = false; }
@@ -177,6 +183,7 @@ private:
     int bumpQuiet_ = 0;  // ticks left before a wall hit makes the bump sound again (wedged shell)
     int age_ = 0, spikeCountdown_ = 0, pendingBurst_ = 0;
     bool held_ = false;
+    bool bubbled_ = false;
     int shellAge_ = 0;  // ticks resting as a shell (carriable() gate)
     bool spikeDiagonal_ = false;
     bool piranhaDown_ = false;
