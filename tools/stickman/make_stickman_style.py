@@ -121,8 +121,12 @@ def theme_settings():
                 {"AutoScrollH": -0.06, "AutoScrollV": 0.0, "FixedTo": 0, "Name": "Clouds", "ScrollRatio": 0.12},
                 {"AutoScrollH": 0.0, "AutoScrollV": 0.0, "FixedTo": 1, "Name": "Hills", "ScrollRatio": 0.3}],
             "BgObjectDefinition": [], "BgObjectSetDefinition": [],
-            "ThemeDefinition": [theme("Overworld", "Sky", layers="Clouds,Hills"), theme("Underground", "Underground"),
-                                theme("Castle", "Underground"), theme("Underwater", "Water", env=1)],
+            # Music: Stickman is our own style and has no tracks of its own (no BGM folder; no Nintendo or other music in git).
+            # Each theme names the game's standard track for its theme (Resources/BGM/<name> in the data folders, the same
+            # ones the original plays for a theme), so the music never hangs on the theme-name fallback (Beta 6 #26).
+            "ThemeDefinition": [theme("Overworld", "Sky", layers="Clouds,Hills", bgm="Overworld"),
+                                theme("Underground", "Underground", bgm="Underground"),
+                                theme("Castle", "Underground", bgm="Castle"), theme("Underwater", "Water", env=1, bgm="UnderWater")],
         },
     }
     d = OUT.parent
