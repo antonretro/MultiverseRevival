@@ -25,6 +25,7 @@
 #include "engine/audio/Audio.h"
 #include "game/states/LevelViewer.h"
 #include "game/render/PipeArt.h"
+#include "engine/render/PipeGen.h"
 
 namespace fs = std::filesystem;
 using namespace mvr;
@@ -2683,8 +2684,35 @@ static void pipeChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir)
           "Pipe: Color 0-3 are Green / Orange / Blue / Red");
     CHECK(pipeart::colourFromName("blue") == 2 && pipeart::colourFromName("Red") == 3 && pipeart::colourFromName("Purple") == -1, "Pipe: a colour name gives its int back");
 
+    {   // Generated art (engine/render/PipeGen.h): a sheet with only plain pipe tiles gets a crossing and a recolour.
+        pipegen::Image sheet;
+        sheet.w = 256; sheet.h = 512;
+        sheet.px.assign(static_cast<size_t>(256) * 512 * 4, 0);
+        auto fill = [&](pipegen::Image& im, int tile, uint8_t r, uint8_t g, uint8_t b) {
+            for (int y = 0; y < 16; ++y)
+                for (int x = 0; x < 16; ++x) {
+                    uint8_t* p = &im.px[(static_cast<size_t>((tile / 16) * 16 + y) * im.w + (tile % 16) * 16 + x) * 4];
+                    const int shade = (x + y) % 3 * 20;  // three tones per tile
+                    p[0] = static_cast<uint8_t>(r + shade); p[1] = static_cast<uint8_t>(g + shade); p[2] = static_cast<uint8_t>(b + shade); p[3] = 255;
+                }
+        };
+        for (int t : {11, 12, 13, 27, 28, 29, 30, 31, 14, 15}) fill(sheet, t, 20, 140, 20);
+        CHECK(pipegen::tileEmpty(sheet, 142) && !pipegen::tileEmpty(sheet, 30), "PipeGen: tileEmpty sees blank and drawn tiles");
+        CHECK(pipegen::addCrossing(sheet) && !pipegen::tileEmpty(sheet, 142) && !pipegen::tileEmpty(sheet, 143) && !pipegen::tileEmpty(sheet, 158) && !pipegen::tileEmpty(sheet, 159),
+              "PipeGen: a sheet without crossing art gets all four crossing tiles built from its own body pieces");
+        CHECK(!pipegen::addCrossing(sheet), "PipeGen: a sheet that has crossing art is left alone");
+        pipegen::Image ref;
+        ref.w = 256; ref.h = 512;
+        ref.px.assign(static_cast<size_t>(256) * 512 * 4, 0);
+        for (int t : {5, 6, 7, 8, 9, 21, 22, 23, 24, 25, 37, 38}) fill(ref, t, 30, 40, 200);  // a blue block (columns 5-9)
+        const size_t probe = (static_cast<size_t>(1 * 16) * 256 + 12 * 16 + 3) * 4 + 2;  // a blue byte of tile 12's pixel (3, 0)... row 1
+        const uint8_t before0 = sheet.px[probe];
+        CHECK(pipegen::recolour(sheet, ref, 2) && sheet.px[probe] > before0, "PipeGen: Color 2 recolours the pipe pieces onto the reference block's ramp");
+        CHECK(!pipegen::recolour(sheet, ref, 0) && !pipegen::recolour(sheet, ref, 4), "PipeGen: only colours 1-3 are recoloured");
+    }
+
     // In a level.
-    auto pipe = [](int type, int x, int y, int len, int dir, int color) {
+    auto pipe =[](int type, int x, int y, int len, int dir, int color) {
         return nlohmann::json{{"Type", type}, {"X", x}, {"Y", y}, {"Length", len}, {"Direction", dir}, {"Color", color}, {"PipeType", 0}};
     };
     viewer.levelData()["MapObject"] = nlohmann::json::array();

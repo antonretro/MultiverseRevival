@@ -1742,23 +1742,27 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
         SDL_Texture* sheet = tiles;
         int tileId = pt.tileId;
         int col = tileId % 16, row = tileId / 16;
-        // A crossing piece (pipeart.h): the sheet may not have the art (a style's own tile sheet), then the plain body shows.
-        if (pipeart::isCrossing(tileId)) {
-            int pc = 0, pr = 0;
-            const bool inAtlas = pt.color >= 1 && pt.color <= 3 && matchingAtlas && pipeart::atlasPiece(tileId, pc, pr) &&
-                                 textures_->tileHasArt(pipeLookup.image, pr * 16 + (pt.color - 1) * 5 + pc);
-            if (!inAtlas && !textures_->tileHasArt(theme_.tileImage, tileId)) tileId = pipeart::plainBodyFor(tileId);
-            col = tileId % 16; row = tileId / 16;
-        }
-        if (pt.color >= 1 && pt.color <= 3) {
+        // 1. The style's own Pipe.png (colours 1-3) always wins.
+        bool own = false;
+        int pipeCol = -1, pipeRow = 0;
+        const bool pipePiece = pipeart::atlasPiece(tileId, pipeCol, pipeRow);
+        if (pt.color >= 1 && pt.color <= 3 && pipePiece) {
             const int base = (pt.color - 1) * 5;
-            int pipeCol = -1, pipeRow = 0;
-            if (pipeart::atlasPiece(tileId, pipeCol, pipeRow)) {
-                const int atlasTile = pipeRow * 16 + base + pipeCol;
-                SDL_Texture* atlas = matchingAtlas && textures_->tileHasArt(pipeLookup.image, atlasTile)
-                    ? textures_->get(pipeLookup.image) : nullptr;
-                if (atlas) { sheet = atlas; col = base + pipeCol; row = pipeRow; }
-                else if (SDL_Texture* tint = textures_->pipeTint(theme_.tileImage, pt.color)) sheet = tint;
+            SDL_Texture* atlas = matchingAtlas && textures_->tileHasArt(pipeLookup.image, pipeRow * 16 + base + pipeCol)
+                ? textures_->get(pipeLookup.image) : nullptr;
+            if (atlas) { sheet = atlas; col = base + pipeCol; row = pipeRow; own = true; }
+        }
+        // 2. Otherwise a coloured pipe is recoloured from the theme's own green pipe tiles, and a crossing the sheet has no art
+        // for is built from its own body tiles (engine/render/PipeGen.h, runtime only); last resort: the old tint / the plain body.
+        if (!own) {
+            const bool crossing = pipeart::isCrossing(tileId);
+            const bool realArt = !crossing || (textures_->tileHasArt(theme_.tileImage, 142) && textures_->tileHasArt(theme_.tileImage, 143) &&
+                                               textures_->tileHasArt(theme_.tileImage, 158) && textures_->tileHasArt(theme_.tileImage, 159));  // all four, else it is built whole
+            const bool recolour = pt.color >= 1 && pt.color <= 3 && pipePiece;
+            if (recolour || !realArt) {
+                if (SDL_Texture* gen = textures_->pipeGenerated(theme_.tileImage, pipeLookup.image, recolour ? pt.color : 0)) sheet = gen;
+                else if (recolour) { if (SDL_Texture* tint = textures_->pipeTint(theme_.tileImage, pt.color)) sheet = tint; }
+                if (crossing && sheet == tiles && !realArt) { tileId = pipeart::plainBodyFor(tileId); col = tileId % 16; row = tileId / 16; }
             }
         }
         if (!sheet) continue;
