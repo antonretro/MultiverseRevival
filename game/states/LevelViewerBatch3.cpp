@@ -1731,7 +1731,16 @@ void LevelViewer::drawBatch3(int cx, int cy) {
 
     // Ghost House & Extended Enemies.
     for (const BooEnemy& boo : b3_.boos) { const auto lerpHere = lerpScope(b3_.boos, boo);
-        enemyFrame(3033, boo.isHiding() ? "Shy" : "Idle", boo.isHiding() ? 0x7a : 0x7b, boo.x(), boo.y(), player_.x() > boo.x());
+        // Frames (2019 Boo::vfunction223 @ 0x0057e680 [C]): chasing (state 0x43) = 0x7a, the tongue-out face; stopped and
+        // shy (0x46) = 0x7b, hands over the face. They were swapped, so a Boo looked shy while it chased (Anthony, Beta 6).
+        // Facing: Boo always turns toward Mario (+0xc0 face-left set while it is right of him, vf110 / vf115 [C]). The
+        // classic Enemy.sprite Boo looks left but every E_Boo sheet (NSMB, NSMBWii, NSMBU, CandyArcade, SM64, SMW
+        // packs) looks right, so the mirror depends on which art is drawn.
+        const ESheet* booSheet = enemySheet(3033);
+        const bool booArtLooksRight = booSheet && booSheet->sheet.animation(boo.isHiding() ? "Shy" : "Idle");
+        const bool marioRight = player_.x() > boo.x();
+        enemyFrame(3033, boo.isHiding() ? "Shy" : "Idle", boo.isHiding() ? 0x7b : 0x7a, boo.x(), boo.y(),
+                   booArtLooksRight ? !marioRight : marioRight);
     }
     for (const StretchEnemy& st : b3_.stretches) { const auto lerpHere = lerpScope(b3_.stretches, st);
         int frame = st.frame();  // 172 walk, 173..176 pop-up / sink [C]; -1 hidden
