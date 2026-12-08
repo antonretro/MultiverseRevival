@@ -302,19 +302,88 @@ void main() {
     oCol = vec4(c, 1.0);
 }
 )";
+// Ours (Anthony, b6: "no gap ... make sure that they touch the bottom"). A world whose nearest ground ends above the screen bottom
+// (Autumn: the sand floor starts at z -171; GhostHouse) left a flat strip of bare sky between it and the level's ground tiles.
+// kQFrag (one row, one texel per screen column) finds, from the screen bottom up, the first drawn piece within kGap of the bottom
+// and how much drawn picture is above that edge. kCompFrag fills a column only when the gap is a strip (kStripTaps columns across
+// the screen all end at nearly the same height, kFlat): the floor's own picture just above its soft (blurred) edge is mirrored back
+// and forth down to the bottom, so the floor reaches behind the tiles at every camera height and window size. Columns drawn down to
+// the bottom, ragged silhouettes (Castle battlements) and pieces floating higher than kGap (AirShip) keep exactly their pixels.
+const char* kGapLib = R"(
+uniform sampler2D uScene; uniform sampler2D uDepth;
+const float kGap = 0.25, kEdge = 0.025, kBand = 0.04;  // in screen heights: search range, soft-edge margin (past the DOF blur), mirrored band
+const float kFlat = 0.03;                              // strip test: the edge heights across the screen differ by less than this
+vec3 skyAt(float v) {                                 // the sky pass's colour at uv.y v (same formula as kSkyFrag)
+    float y = 1.0 - v;
+    vec3 c = y < 0.5 ? mix(uSkyTop.rgb, uSkyMid.rgb, y * 2.0) : mix(uSkyMid.rgb, uSkyLow.rgb, (y - 0.5) * 2.0);
+    return clamp(mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uGA.w) * uGB.w * uGB.rgb, 0.0, 1.0);
+}
+bool covered(vec2 uv) {                               // a piece is drawn here (opaque: depth; clouds: the colour is not the sky's)
+    if (texture(uDepth, uv).r < 0.99999) return true;
+    vec3 d = abs(texture(uScene, uv).rgb - skyAt(uv.y));
+    return max(d.r, max(d.g, d.b)) > 0.02;
+}
+)";
+const char* kQFrag = R"(
+B3_LOC(0) in vec2 vP;
+layout(location=0) out vec4 oCol;
+void main() {                                         // r: edge height / kGap, g: 1 = a gap with an edge, b: band / kBand
+    float x = vP.x;
+    oCol = vec4(0.0);
+    if (covered(vec2(x, 0.5 / float(textureSize(uScene, 0).y)))) return;
+    float q = -1.0;
+    for (int i = 1; i <= 64; ++i) {
+        float y = kGap * float(i) / 64.0;
+        if (covered(vec2(x, y))) { q = y; break; }
+    }
+    if (q < 0.0) return;
+    float e = q + kEdge, band = 0.0;
+    for (int i = 1; i <= 8; ++i) {
+        float y = e + kBand * float(i) / 8.0;
+        if (!covered(vec2(x, y))) break;
+        band = y - e;
+    }
+    oCol = vec4(q / kGap, 1.0, band / kBand, 1.0);
+}
+)";
 const char* kCompFrag = R"(
 B3_LOC(0) in vec2 vP;
-uniform sampler2D uScene; uniform sampler2D uDepth; uniform sampler2D uBlur;
+uniform sampler2D uBlur; uniform sampler2D uQ;
 layout(location=0) out vec4 oCol;
-void main() {
-    vec3 sc = texture(uScene, vP).rgb;
-    float zn = texture(uDepth, vP).r * 2.0 - 1.0;
+vec3 shade(vec2 uv) {
+    vec3 sc = texture(uScene, uv).rgb;
+    float zn = texture(uDepth, uv).r * 2.0 - 1.0;
     float vz = 2.0 * uGE.y * uGE.z / (uGE.z + uGE.y - zn * (uGE.z - uGE.y));   // linear view depth
-    vec3 bl = texture(uBlur, vP).rgb;
+    vec3 bl = texture(uBlur, uv).rgb;
     float coc = clamp((vz - uGD.z) / max(uGD.w, 1.0), 0.0, 1.0) * uGE.x;
     vec3 c = mix(sc, bl, coc);
     c += max(bl - vec3(uGD.y), vec3(0.0)) * uGD.x;                           // bloom: the bright part of the blur, added back
-    oCol = vec4(c, 1.0);
+    return c;
+}
+vec4 colQ(float x) {                                  // kQFrag's result for the column at uv.x x
+    int n = textureSize(uQ, 0).x;
+    return texelFetch(uQ, ivec2(clamp(int(x * float(n)), 0, n - 1), 0), 0);
+}
+void main() {
+    vec2 uv = vP;                                     // vP.y 0 = screen bottom
+    if (uv.y < kGap + kEdge) {
+        vec4 Q = colQ(uv.x);
+        float q = Q.r * kGap, e = q + kEdge;
+        if (Q.g > 0.5 && uv.y < e) {
+            bool strip = true;                        // a strip, not a ragged silhouette: every tap across the screen has a gap
+            for (int i = 0; i <= 8; ++i) {           // whose edge sits at nearly the same height
+                vec4 o = colQ((float(i) + 0.5) / 9.0);
+                if (o.g < 0.5 || abs(o.r * kGap - q) > kFlat) { strip = false; break; }
+            }
+            if (strip) {                              // the floor's own picture above the edge, mirrored back and forth (no seams,
+                float band = Q.b * kBand;             // no streaks); a floor thinner than that: its edge row, stretched
+                float d = e - uv.y;
+                float t = band > 0.0 ? mod(d, 2.0 * band) : 0.0;
+                uv.y = e + (t < band ? t : 2.0 * band - t);
+            }
+        }
+    }
+    oCol = vec4(shade(uv), 1.0);
 }
 )";
 
@@ -496,6 +565,8 @@ struct B3Gl {
     GLuint prog = 0, skyProg = 0, skyVao = 0;
     GLuint blurProg = 0, compProg = 0, texScene = 0, texDepth = 0, fboScene = 0, texA = 0, texB = 0, fboA = 0, fboB = 0;
     GLint uSrc = -1, uDir = -1, uScene = -1, uDepth = -1, uBlur = -1;
+    GLuint qProg = 0, texQ = 0, fboQ = 0;        // floor-gap pass (kQFrag): one texel per screen column
+    GLint uQScene = -1, uQDepth = -1, uQ = -1;
     bool post = true;
     GLuint query[2] = {0, 0};      // GPU time of the whole 3D pass (GL_TIME_ELAPSED), read one frame late so it never stalls
     bool queryBusy[2] = {false, false};
@@ -546,10 +617,11 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
     g->prog = program(kVert, kFrag);
     g->skyProg = program(kSkyVert, kSkyFrag);
     g->blurProg = program(kSkyVert, kBlurFrag);
-    g->compProg = program(kSkyVert, kCompFrag);
-    g->post = g->blurProg && g->compProg && !std::getenv("MVR_B3_POST0");   // MVR_B3_POST0=1: no bloom / DOF (compare / fallback)
+    g->compProg = program(kSkyVert, (std::string(kGapLib) + kCompFrag).c_str());
+    g->qProg = program(kSkyVert, (std::string(kGapLib) + kQFrag).c_str());
+    g->post = g->blurProg && g->compProg && g->qProg && !std::getenv("MVR_B3_POST0");   // MVR_B3_POST0=1: no bloom / DOF (compare / fallback)
     if (!g->prog || !g->skyProg) {  // partial failure: free whatever did compile
-        for (GLuint pr : {g->prog, g->skyProg, g->blurProg, g->compProg}) if (pr) gl.glDeleteProgram(pr);
+        for (GLuint pr : {g->prog, g->skyProg, g->blurProg, g->compProg, g->qProg}) if (pr) gl.glDeleteProgram(pr);
         st.restore();
         delete g;
         return nullptr;
@@ -560,7 +632,11 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
         g->uScene = gl.glGetUniformLocation(g->compProg, "uScene");
         g->uDepth = gl.glGetUniformLocation(g->compProg, "uDepth");
         g->uBlur = gl.glGetUniformLocation(g->compProg, "uBlur");
+        g->uQ = gl.glGetUniformLocation(g->compProg, "uQ");
         gl.glUniformBlockBinding(g->compProg, gl.glGetUniformBlockIndex(g->compProg, "Frame"), 0);
+        g->uQScene = gl.glGetUniformLocation(g->qProg, "uScene");
+        g->uQDepth = gl.glGetUniformLocation(g->qProg, "uDepth");
+        gl.glUniformBlockBinding(g->qProg, gl.glGetUniformBlockIndex(g->qProg, "Frame"), 0);
     }
     gl.glGenVertexArrays(1, &g->skyVao);
     for (GLuint pr : {g->prog, g->skyProg}) {
@@ -648,8 +724,9 @@ void b3glDestroy(B3Gl* g) {
 #endif
         if (g->blurProg) gl.glDeleteProgram(g->blurProg);
         if (g->compProg) gl.glDeleteProgram(g->compProg);
-        for (GLuint* f : {&g->fboScene, &g->fboA, &g->fboB}) if (*f) gl.glDeleteFramebuffers(1, f);
-        for (GLuint* t : {&g->texScene, &g->texDepth, &g->texA, &g->texB}) if (*t) g1.DeleteTextures(1, t);
+        if (g->qProg) gl.glDeleteProgram(g->qProg);
+        for (GLuint* f : {&g->fboScene, &g->fboA, &g->fboB, &g->fboQ}) if (*f) gl.glDeleteFramebuffers(1, f);
+        for (GLuint* t : {&g->texScene, &g->texDepth, &g->texA, &g->texB, &g->texQ}) if (*t) g1.DeleteTextures(1, t);
     }
     delete g;
 }
@@ -709,7 +786,15 @@ static bool ensureTarget(B3Gl* g, SDL_Renderer* r, int w, int h) {
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g->fboB);
         gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g->texB, 0);
         const bool e = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-        if (!c || !d || !e) { SDL_Log("Backdrop3D GL: post framebuffers incomplete (%d %d %d): bloom / DOF off", c, d, e); g->post = false; }
+        mk(g->texQ, w, 1, false);
+        g1.BindTexture(GL_TEXTURE_2D, g->texQ);
+        g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        if (!g->fboQ) gl.glGenFramebuffers(1, &g->fboQ);
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g->fboQ);
+        gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g->texQ, 0);
+        const bool f = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        if (!c || !d || !e || !f) { SDL_Log("Backdrop3D GL: post framebuffers incomplete (%d %d %d %d): bloom / DOF off", c, d, e, f); g->post = false; }
     }
     return true;
 }
@@ -893,13 +978,20 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     blurPass(g->texA, g->fboB, hw, hh, 0.f, 1.5f / static_cast<float>(hh));            // vertical
     blurPass(g->texB, g->fboA, hw, hh, 2.5f / static_cast<float>(hw), 0.f);            // wider second round
     blurPass(g->texA, g->fboB, hw, hh, 0.f, 2.5f / static_cast<float>(hh));
+    // floor-gap row (kQFrag): one texel per column
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g->fboQ);
+    g1.Viewport(0, 0, w, 1);
+    gl.glUseProgram(g->qProg);
+    gl.glUniform1i(g->uQScene, 0); gl.glUniform1i(g->uQDepth, 1);
+    bindTo(0, g->texScene); bindTo(1, g->texDepth);
+    g1.DrawArrays(GL_TRIANGLES, 0, 3);
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g->fboRes);
     g1.Viewport(0, 0, w, h);
     gl.glUseProgram(g->compProg);
-    gl.glUniform1i(g->uScene, 0); gl.glUniform1i(g->uDepth, 1); gl.glUniform1i(g->uBlur, 2);
-    bindTo(0, g->texScene); bindTo(1, g->texDepth); bindTo(2, g->texB);
+    gl.glUniform1i(g->uScene, 0); gl.glUniform1i(g->uDepth, 1); gl.glUniform1i(g->uBlur, 2); gl.glUniform1i(g->uQ, 3);
+    bindTo(0, g->texScene); bindTo(1, g->texDepth); bindTo(2, g->texB); bindTo(3, g->texQ);
     g1.DrawArrays(GL_TRIANGLES, 0, 3);
-    bindTo(1, 0); bindTo(2, 0); bindTo(0, 0);
+    bindTo(3, 0); bindTo(1, 0); bindTo(2, 0); bindTo(0, 0);
     if (timing) endTimer();
     st.restore();
     return g->target;
