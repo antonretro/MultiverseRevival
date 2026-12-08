@@ -203,7 +203,11 @@ void Window::beginWorld() {
     // target at 1x (or hd) and stretch it linearly by the whole worldPx (4.5 at 1080p): the whole game smeared.
     // Zoomed out (worldPx < 1, the editor) k is 1 and the linear stretch shrinks it smoothly, as before.
     // hd still picks the @2x partners (setWorldHdScale below); k only sets the target's resolution.
-    const int k = std::max(hd, std::max(1, static_cast<int>(s.worldPx + 1e-9)));
+    int k = std::max(hd, std::max(1, static_cast<int>(s.worldPx + 1e-9)));
+    // Never a target the GPU cannot make (row 41, ours: GLES boxes stop at 4096 / 2048 px). A failed target left the world
+    // drawn straight onto the screen at k times its size. A smaller k keeps the same view, only the final stretch grows.
+    if (const int limit = maxTextureSize(renderer_); limit > 0)
+        while (k > 1 && (s.worldW * k > limit || s.worldH * k > limit)) --k;
     if (s.worldW * k != worldW_ || s.worldH * k != worldH_) {
         if (world_) SDL_DestroyTexture(world_);
         world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, s.worldW * k, s.worldH * k);

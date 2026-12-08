@@ -1684,7 +1684,7 @@ bool LevelViewer::drawLiquidTile(int id, int x, int y, int worldTileX) {
     const auto found = textures_->findThemed("Liquid", theme_.suffixes("Liquid"), "Liquid");
     SDL_Texture* image = found.image.empty() ? nullptr : textures_->get(found.image);
     if (image) {
-        int width = 0, height = 0; SDL_QueryTexture(image, nullptr, nullptr, &width, &height);
+        int width = 0, height = 0; textureSize(image, &width, &height);
         const int phase = static_cast<int>((tick_ / 20 + worldTileX) % 4 + 4) % 4;
         const int frame = base + (body ? 17 : 1) + phase;
         const int cols = std::max(1, width / T);
@@ -2929,7 +2929,7 @@ bool LevelViewer::drawTile(uint16_t id, int x, int y) {
     SDL_Texture* sheet = textures_ ? textures_->get(theme_.tileImage) : nullptr;
     if (!sheet) return false;
     int sheetW = 0, sheetH = 0;
-    SDL_QueryTexture(sheet, nullptr, nullptr, &sheetW, &sheetH);
+    textureSize(sheet, &sheetW, &sheetH);  // file pixels (a sheet over the GPU limit is stored smaller; row 41)
     const int perRow = std::max(1, sheetW / T);
     if (id >= perRow * (sheetH / T) || (noteKind(id) != NoteKind::None && !textures_->tileHasArt(theme_.tileImage, id))) {
         // Not in this sheet: the fallback chain's picture, so the palette icon is what the level draws (Marimba Block 256).
@@ -2978,7 +2978,7 @@ int LevelViewer::tileSheetCount() {
     SDL_Texture* sheet = textures_ ? textures_->get(theme_.tileImage) : nullptr;
     if (!sheet) return 0;
     int w = 0, h = 0;
-    SDL_QueryTexture(sheet, nullptr, nullptr, &w, &h);
+    textureSize(sheet, &w, &h);
     return (w / T) * (h / T);
 }
 
@@ -4298,7 +4298,7 @@ void LevelViewer::render(double alpha) {
         SDL_Texture* sheet = (hideTiles_ || !showSceneLayer(SceneLayer::Tiles)) ? nullptr : textures_->get(theme_.tileImage);
         if (!sheet) return;
         int sheetW = 0, sheetH = 0;
-        SDL_QueryTexture(sheet, nullptr, nullptr, &sheetW, &sheetH);
+        textureSize(sheet, &sheetW, &sheetH);
         const int perRow = std::max(1, sheetW / T);
         const int maxId = perRow * (sheetH / T);
         struct TileTintReset {

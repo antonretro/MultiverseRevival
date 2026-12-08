@@ -40,22 +40,95 @@ std::string textureSource(SDL_Texture* tex) {
 }
 void setDrawLog(std::set<SDL_Texture*>* log) { gDrawLog = log; }
 
+// Pictures bigger than the GPU allows (row 41: Android GLES boxes stop at 4096 or 2048 px; the NSMBWii / NSMBU layer
+// pictures are up to 12238 px wide) are stored smaller. Such a texture keeps its file's size as its "logical" size: every
+// caller's rects stay in file pixels and are scaled to the stored picture here (pick, drawUiPicture, textureSize).
+namespace {
+std::unordered_map<SDL_Texture*, std::pair<int, int>>& logicalSizes() {
+    static std::unordered_map<SDL_Texture*, std::pair<int, int>> m;
+    return m;
+}
+int gMaxTextureOverride = 0;
+}  // namespace
+
+void setMaxTextureSizeOverride(int px) { gMaxTextureOverride = std::max(0, px); }
+
+int maxTextureSize(SDL_Renderer* r) {
+    if (gMaxTextureOverride > 0) return gMaxTextureOverride;
+    SDL_RendererInfo ri;
+    if (!r || SDL_GetRendererInfo(r, &ri) != 0) return 0;
+    const int w = ri.max_texture_width, h = ri.max_texture_height;  // 0 = no limit (software)
+    return w > 0 && h > 0 ? std::min(w, h) : std::max(w, h);
+}
+
+void textureSize(SDL_Texture* tex, int* w, int* h) {
+    int tw = 0, th = 0;
+    if (tex) {
+        if (auto it = logicalSizes().find(tex); it != logicalSizes().end()) {
+            tw = it->second.first;
+            th = it->second.second;
+        } else {
+            SDL_QueryTexture(tex, nullptr, nullptr, &tw, &th);
+        }
+    }
+    if (w) *w = tw;
+    if (h) *h = th;
+}
+
+bool textureShrunk(SDL_Texture* tex) { return tex && logicalSizes().count(tex) != 0; }
+
+SDL_Texture* textureFromSurfaceFitted(SDL_Renderer* r, SDL_Surface* s, bool keepLogicalSize) {
+    if (!r || !s) return nullptr;
+    const int limit = maxTextureSize(r);
+    if (limit <= 0 || (s->w <= limit && s->h <= limit)) return SDL_CreateTextureFromSurface(r, s);
+    // The largest size that fits, same shape; smoothed (a straight pixel drop would lose thin lines).
+    const double k = std::min(static_cast<double>(limit) / s->w, static_cast<double>(limit) / s->h);
+    const int nw = std::clamp(static_cast<int>(s->w * k), 1, limit), nh = std::clamp(static_cast<int>(s->h * k), 1, limit);
+    SDL_Texture* tex = nullptr;
+    if (SDL_Surface* full = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_ARGB8888, 0)) {
+        if (SDL_Surface* small = SDL_CreateRGBSurfaceWithFormat(0, nw, nh, 32, SDL_PIXELFORMAT_ARGB8888)) {
+            if (SDL_SoftStretchLinear(full, nullptr, small, nullptr) != 0) SDL_SoftStretch(full, nullptr, small, nullptr);
+            tex = SDL_CreateTextureFromSurface(r, small);
+            SDL_FreeSurface(small);
+        }
+        SDL_FreeSurface(full);
+    }
+    if (!tex) return nullptr;
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    SDL_Log("picture %dx%d over the GPU limit %d: stored at %dx%d", s->w, s->h, limit, nw, nh);
+    if (keepLogicalSize) logicalSizes()[tex] = {s->w, s->h};
+    return tex;
+}
+
+namespace {
+// src (in `from`'s logical units) in the pixels of `to` as it is stored.
+const SDL_Rect* rectFor(SDL_Texture* from, SDL_Texture* to, const SDL_Rect* src, SDL_Rect& scaled) {
+    if (!src) return nullptr;
+    int w = 0, h = 0, tw = 0, th = 0;
+    textureSize(from, &w, &h);
+    SDL_QueryTexture(to, nullptr, nullptr, &tw, &th);
+    if (w <= 0 || h <= 0 || (tw == w && th == h)) return src;
+    const double sx = static_cast<double>(tw) / w, sy = static_cast<double>(th) / h;
+    scaled = {static_cast<int>(std::lround(src->x * sx)), static_cast<int>(std::lround(src->y * sy)),
+              static_cast<int>(std::lround(src->w * sx)), static_cast<int>(std::lround(src->h * sy))};
+    return &scaled;
+}
+}  // namespace
+
 static SDL_Texture* pick(SDL_Texture* tex, const SDL_Rect* src, SDL_Rect& scaled, const SDL_Rect*& useSrc) {
     if (gDrawLog && tex) gDrawLog->insert(tex);
     useSrc = src;
-    if (gWorldScale < 2 || !tex) return tex;
-    auto it = hdPartners().find(tex);
-    if (it == hdPartners().end() || !it->second) return tex;
-    int w = 0, h = 0, hw = 0, hh = 0;
-    SDL_QueryTexture(tex, nullptr, nullptr, &w, &h);
-    SDL_QueryTexture(it->second, nullptr, nullptr, &hw, &hh);
-    if (w <= 0 || h <= 0) return tex;
-    if (src) {
-        const double sx = static_cast<double>(hw) / w, sy = static_cast<double>(hh) / h;
-        scaled = {static_cast<int>(std::lround(src->x * sx)), static_cast<int>(std::lround(src->y * sy)),
-                  static_cast<int>(std::lround(src->w * sx)), static_cast<int>(std::lround(src->h * sy))};
-        useSrc = &scaled;
+    if (!tex) return tex;
+    auto it = gWorldScale < 2 ? hdPartners().end() : hdPartners().find(tex);
+    if (it == hdPartners().end() || !it->second) {
+        // No partner: the picture itself, its rect scaled only when it is stored smaller than its file (row 41).
+        if (!logicalSizes().empty() && textureShrunk(tex)) useSrc = rectFor(tex, tex, src, scaled);
+        return tex;
     }
+    int w = 0, h = 0;
+    textureSize(tex, &w, &h);
+    if (w <= 0 || h <= 0) return tex;
+    useSrc = rectFor(tex, it->second, src, scaled);  // by the partner's real size (not always exactly 2x)
     // The partner is drawn in the picture's place: it takes the colour / alpha mod and blend mode callers set on the 1x
     // texture (tints, fades, the derived Marimba Block). Before, an HD style dropped them (row 3: the NSMBU Marimba
     // Block drew as a plain Music Block).
@@ -173,7 +246,7 @@ int drawUiPicture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
         if (it != hdPartners().end() && it->second) {
             SDL_Texture* p = it->second;
             int w = 0, h = 0, hw = 0, hh = 0;
-            SDL_QueryTexture(tex, nullptr, nullptr, &w, &h);
+            textureSize(tex, &w, &h);  // the file's size (a picture over the GPU limit is stored smaller)
             SDL_QueryTexture(p, nullptr, nullptr, &hw, &hh);
             if (w > 0 && h > 0 && hw > 0 && hh > 0) {
                 Uint8 cr = 255, cg = 255, cb = 255, ca = 255;
@@ -194,7 +267,8 @@ int drawUiPicture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
             }
         }
     }
-    return SDL_RenderCopy(r, tex, src, dst);
+    SDL_Rect scaled;
+    return SDL_RenderCopy(r, tex, textureShrunk(tex) ? rectFor(tex, tex, src, scaled) : src, dst);
 }
 
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, double angle, int flip) {
@@ -264,6 +338,7 @@ TextureCache::~TextureCache() {
             hdPartners().erase(it);
         }
         sources().erase(tex);
+        logicalSizes().erase(tex);
         SDL_DestroyTexture(tex);
     }
 }
@@ -545,19 +620,35 @@ SDL_Texture* TextureCache::get(const std::string& name) {
     for (const auto& dir : dirs_) {
         auto p = std::filesystem::path(dir) / (name + ".png");
         if (!vfs::exists(p)) continue;
+        // Row 41: a picture over the GPU's size limit is stored smaller (textureFromSurfaceFitted) instead of failing; the
+        // 3DS keeps its own path (vfs::loadTexture: make_3ds_data.py pre-shrunk files at their original size).
+#ifdef __3DS__
+        auto load = [&](const std::filesystem::path& f, bool) { return vfs::loadTexture(renderer_, f); };
+        auto upload = [&](SDL_Surface* s) { return SDL_CreateTextureFromSurface(renderer_, s); };
+#else
+        auto load = [&](const std::filesystem::path& f, bool keepLogical) -> SDL_Texture* {
+            SDL_Surface* s = vfs::loadSurface(f);
+            if (!s) return nullptr;
+            SDL_Texture* t = textureFromSurfaceFitted(renderer_, s, keepLogical);
+            SDL_FreeSurface(s);
+            return t;
+        };
+        auto upload = [&](SDL_Surface* s) { return textureFromSurfaceFitted(renderer_, s, true); };
+#endif
         if (!hd_)  // decoded in the background by the theme picker (TexturePrefetch): only the upload is left
             if (SDL_Surface* pre = prefetch::take(p)) {
-                tex = SDL_CreateTextureFromSurface(renderer_, pre);
+                tex = upload(pre);
                 SDL_FreeSurface(pre);
             }
-        if (!tex) tex = vfs::loadTexture(renderer_, p);
+        if (!tex) tex = load(p, true);
         if (tex) sources()[tex] = p.string();
         if (!tex) SDL_Log("IMG_LoadTexture failed for %s: %s", p.string().c_str(), IMG_GetError());
         else if (hd_) {
-            // Same folder only: an @2x file belongs to the image next to it.
+            // Same folder only: an @2x file belongs to the image next to it. A partner over the GPU limit is stored
+            // smaller with no logical size: pick scales rects by the partner's real size, so it still lines up.
             const auto hdPath = std::filesystem::path(dir) / (name + "@2x.png");
             if (vfs::exists(hdPath))
-                if (SDL_Texture* hd = vfs::loadTexture(renderer_, hdPath)) {
+                if (SDL_Texture* hd = load(hdPath, false)) {
                     hdPartners()[tex] = hd;
                     ++hdCount_;
                 }
