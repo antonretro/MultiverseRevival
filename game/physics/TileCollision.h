@@ -31,6 +31,14 @@ inline void slopeHeights(TileCollision c, int& left, int& right) {
     left = kH[i][0];
     right = kH[i][1];
 }
+// World Y of a slope tile's surface at world x (tile ty, 16 px tiles); x is clamped into the tile.
+inline float slopeSurfaceY(TileCollision c, int tx, int ty, float x) {
+    int l = 0, r = 0;
+    slopeHeights(c, l, r);
+    float f = (x - static_cast<float>(tx * 16)) / 16.0f;
+    f = f < 0.0f ? 0.0f : (f > 1.0f ? 1.0f : f);
+    return static_cast<float>(ty * 16) + static_cast<float>(l) + static_cast<float>(r - l) * f;
+}
 
 // Collision class of a tile id.
 // Original (v8.3): FUN_00599850 @ 0x00599850 — returns 1 (blocks) for the listed ids; ids 0x3A–0x41 only block when

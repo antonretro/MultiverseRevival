@@ -1,6 +1,7 @@
 // AppContext: what main() used to own, and the shared helpers that were its lambdas (D1b, docs/screens_refactor.md).
 #include <SDL.h>
 #include <SDL_image.h>
+#include "engine/ui/Loading.h"
 #include "game/abilities/AbilityCards.h"
 #include <algorithm>
 #include <cctype>
@@ -391,6 +392,7 @@ void AppContext::runLoop() {
 }
 
 void AppContext::shutdown() {
+    mvr::loading::setPresenter({});  // the presenter captures this AppContext; nothing may call it after app.reset() (review)
     pads.shutdown();
     workshop.shutdown();
     editor.reset();

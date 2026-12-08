@@ -46,7 +46,12 @@ void CheepCheep::tick(const CollisionFn& c, float stageGravity, const WaterFn& w
         const int row = static_cast<int>(std::floor(ny / T));
         const int col = static_cast<int>(std::floor(x_ / T));
         const TileCollision k = c(col, row);
-        if (vy_ >= 0.0f && (k == TileCollision::Solid || (k == TileCollision::SemiSolid && y_ <= row * T + 0.01f))) {
+        const float slopeY = isSlope(k) ? slopeSurfaceY(k, col, row, x_) : 0.0f;
+        if (vy_ >= 0.0f && isSlope(k) && ny >= slopeY) {  // lands on a slope's surface (review), not the solid row below
+            y_ = slopeY;
+            vy_ = 0.0f;
+            vx_ = 0.0f;
+        } else if (vy_ >= 0.0f && (k == TileCollision::Solid || (k == TileCollision::SemiSolid && y_ <= row * T + 0.01f))) {
             y_ = static_cast<float>(row * T);
             vy_ = 0.0f;
             vx_ = 0.0f;

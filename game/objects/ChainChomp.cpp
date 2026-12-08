@@ -21,10 +21,11 @@ void ChainChomp::settleStake(const CollisionFn& c) {
     if (winged_) return;  // the Winged chomp flutters about a stake where it was placed
     for (int ty = static_cast<int>(std::floor(stakeY_ / T)); ty < bottomRow; ++ty) {
         const TileCollision k = c(tx, ty);
-        if (k == TileCollision::Solid || k == TileCollision::SemiSolid) {
+        if (k == TileCollision::Solid || k == TileCollision::SemiSolid || isSlope(k)) {
+            const float groundY = isSlope(k) ? slopeSurfaceY(k, tx, ty, stakeX_) : static_cast<float>(ty * T);
             // The chomp falls with it (vf52 gravity); moved together here so the drop does not snap the chain.
-            if (chained_ && std::fabs(y_ - stakeY_) < 0.5f) y_ = static_cast<float>(ty * T);
-            stakeY_ = static_cast<float>(ty * T);
+            if (chained_ && std::fabs(y_ - stakeY_) < 0.5f) y_ = groundY;
+            stakeY_ = groundY;
             updateLinks();
             return;
         }
@@ -107,8 +108,9 @@ void ChainChomp::tick(const CollisionFn& c, float stageGravity, float marioX, fl
         facing_ = marioX < x_ ? -1 : 1;
         vx_ = 0;
         vy_ = std::min(vy_ + stageGravity, 4.0f);
+        const bool held = chainLimit() == 1;  // a stake over a pit / platform: the chain holds it (review)
         moveY(c);
-        if (onGround_) { falling_ = false; age_ = 0; }
+        if (onGround_ || held) { falling_ = false; age_ = 0; }
     } else if (state_ == State::Hop && winged_) {
         // Winged (state 0x46, vf115) [C]: the sine flutter, no gravity, drifting back toward the stake at 0.5.
         facing_ = marioX < x_ ? -1 : 1;
@@ -138,6 +140,7 @@ void ChainChomp::tick(const CollisionFn& c, float stageGravity, float marioX, fl
         vx_ = 0;
         if (!winged_ && !onGround_) vy_ = std::min(vy_ + stageGravity, 8.0f);
         else vy_ = 0;
+        chainLimit();  // no ground under the stake: it hangs on its chain instead of falling out of the level (review)
         moveY(c);  // settle on the ground
         if (age_ == kStandTicks) {
             // Pick the target (state 2) and start the lunge (state 7).
@@ -168,7 +171,7 @@ void ChainChomp::tick(const CollisionFn& c, float stageGravity, float marioX, fl
             y_ -= vy_;
             vx_ = vy_ = 0;
         }
-        if (age_ >= kLungeTicks) { state_ = State::Hop; age_ = 0; vx_ = vy_ = 0; falling_ = true; }
+        if (age_ >= kLungeTicks) { state_ = State::Hop; age_ = 0; vx_ = vy_ = 0; falling_ = !winged_; }  // Winged goes back to its flutter
     }
     if (y_ > levelBottom_ + 64) state_ = State::Gone;
     updateLinks();
@@ -199,6 +202,19 @@ void ChainChomp::moveY(const CollisionFn& c) {
         const TileCollision k = c(tx, ty);
         if (k == TileCollision::Solid || (k == TileCollision::SemiSolid && prevY <= ty * T + 0.01f)) {
             y_ = static_cast<float>(ty * T);
+            vy_ = 0;
+            onGround_ = true;
+            return;
+        }
+    }
+    // Slopes (review): stand on the slope surface under the centre instead of sinking to the solid row below.
+    const int scx = static_cast<int>(std::floor(x_ / T));
+    for (int sy = ty - 1; sy <= ty; ++sy) {
+        const TileCollision k = c(scx, sy);
+        if (!isSlope(k)) continue;
+        const float sY = slopeSurfaceY(k, scx, sy, x_);
+        if (y_ >= sY && prevY <= sY + 4.0f) {
+            y_ = sY;
             vy_ = 0;
             onGround_ = true;
             return;
