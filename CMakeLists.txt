@@ -158,6 +158,7 @@ add_library(mvr_game STATIC
     game/editor/EditorContext.cpp
     game/editor/ObjectStatus.cpp
     game/editor/EditorTheme.cpp
+    game/editor/PreviewHashes.cpp
     game/editor/EditorEnemyTemplate.cpp
     game/editor/EditorMusic.cpp
     game/editor/MusicPicker.cpp
