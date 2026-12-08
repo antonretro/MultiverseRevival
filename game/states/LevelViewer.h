@@ -693,6 +693,7 @@ public:
 private:
     int airSpinTicks_ = 0;          // AirSpin frames showing
     void pickUp(int index);
+    void carryAnchor(float& x, float& y) const;  // where a held shell sits (Demo 2.1 FUN_005e9390, LevelViewerAbilities.cpp)
     void updateCarry();             // each play tick before updateEnemies: hold, release, held-shell hits
     void releaseCarry();
     void dropCarry();               // lost without a throw (death, respawn, stage change)
@@ -1255,6 +1256,7 @@ private:
     void spawnBatch2();
     void updateBatch2();          // after updateBatch1; may hurt / kill Mario or start an ending sequence
     bool runBatch2Sequence();     // the castle / goal post / princess endings; true while one runs
+    void goalClearEnemies();      // a goal's entry: enemies still in play pop away for combo points (FUN_005ca270, GoalSequence.h)
     void drawBatch2(int cx, int cy);
     void drawBatch2Front(int cx, int cy);  // front-layer Pixel Art and the princess's thanks, above Mario
     void drawPixelArt(int cx, int cy, DrawPass pass);

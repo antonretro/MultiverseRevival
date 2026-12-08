@@ -91,8 +91,9 @@ void LevelViewer::drawEffects(int cx, int cy) {
     }
     for (const ScoreFx& sc : scoreFx_) {
         // Leading digit, then its zeros (FUN_0043e7b0: under 1000 three digits, under 10000 four) [C].
-        const int lead = sc.points < 1000 ? sc.points / 100 : sc.points / 1000;
-        const int zeros = sc.points < 1000 ? 2 : 3;
+        // 10000 (the goal's last combo step, FUN_005ca270) has five digits [I]: the old rule drew a lone "0" for it.
+        const int lead = sc.points < 1000 ? sc.points / 100 : sc.points < 10000 ? sc.points / 1000 : sc.points / 10000;
+        const int zeros = sc.points < 1000 ? 2 : sc.points < 10000 ? 3 : 4;
         const float top = sc.y - (sc.points < 1000 ? 6.0f : 8.0f);
         float dx = 0;
         for (int i = 0; i <= zeros; ++i) {

@@ -21,7 +21,10 @@ namespace mvr {
 // FireBoom 8. Our spawn points are [I] and listed where they are wired (LevelViewerEffects.cpp).
 //   Moon3Up   the 3UP Moon's "3UP" sign: Effect.sprite frame 151 (devlog 2023-12-31, neoarc: "effect in Effect.sprite index 151")
 //     [doc]; it rises 0.5 px a tick for 48 ticks from above Mario's head [I] (the Moon3UP class body is not in the Demo export).
-enum class FxKind { Dust, Twinkle, Hit, FireBoom, Moon3Up };
+//   Pop       5008 / 0x1390  ctor @0x0054f070, frame vf223 @0x0054f110, end vf32 @0x0054f150 (v5.22)
+//     frame = Effect.sprite 0x1c + {0,0,1,1,2,2,3,3}[age] (DAT_008776a4), 0x1f from age 8; at age 8 it ends (state 0x76).
+//     Demo 2.1 spawns one per enemy the goal clears away (FUN_005ca270, every goal state's entry) [C].
+enum class FxKind { Dust, Twinkle, Hit, FireBoom, Moon3Up, Pop };
 
 struct Effect {
     FxKind kind = FxKind::Dust;
@@ -35,6 +38,7 @@ struct Effect {
             case FxKind::Hit: return 13;
             case FxKind::FireBoom: return 7;
             case FxKind::Moon3Up: return 48;
+            case FxKind::Pop: return 9;  // ages 0..8; ends at age 8 [C], the last frame 0x1f shows one tick [I]
         }
         return 0;
     }
@@ -53,6 +57,7 @@ struct Effect {
             case FxKind::Hit: return 0x28;
             case FxKind::FireBoom: return 0x0f + std::min(age / 2, 2);
             case FxKind::Moon3Up: return 151;
+            case FxKind::Pop: return age < 8 ? 0x1c + age / 2 : 0x1f;
         }
         return -1;
     }
