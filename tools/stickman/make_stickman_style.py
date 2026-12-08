@@ -65,14 +65,34 @@ def shared():
     save(im, "Font.png")
     sprite_json("FontPP.sprite", frames, [(0, 0)] * len(frames))
     cells, anchors = sf.hud()
+    for i, im in hud_heads().items():
+        cells[i] = im; anchors[i] = (im.width // 2, im.height)       # heads anchor bottom-centre, like the shared sheet's
     n = max(cells) + 1
     ordered = [cells[i] for i in range(n)]
     sh, rects = sheet_from_cells(ordered, 8, 96, 32)
+    offs = [anchors[i] for i in range(n)]
     save(sh, "Hud.png")
-    sprite_json("Hud.sprite", rects, [anchors[i] for i in range(n)])
-    sh, rects, offs = su.ui_element()
-    save(sh, "UIElement.png"); sprite_json("UIElement.sprite", rects, offs)
+    sprite_json("Hud.sprite", rects, offs)
+    sh2, rects2, offs2 = su.ui_element()
+    save(sh2, "UIElement.png"); sprite_json("UIElement.sprite", rects2, offs2)
     OUT = keep
+    # The style's own HUD sheet (Stickman/Sprite/Hud.png): StyleHud uses a style's own Hud.sprite before the shared one, so
+    # the lives icon is the stick figure's head, never the first data folder's Mario / Toad head (Beta 6 #26).
+    save(sh, "Hud.png")
+    sprite_json("Hud.sprite", rects, offs)
+
+
+def hud_heads():
+    """HUD lives heads (Hud.sprite 25 Mario, 40 Luigi, 41 Toad, 42 unknown, 43 Peach): the head of the big player sheet's
+    stand frame in that character's headband colour, cut out of the same drawing the player uses."""
+    out = {}
+    for frame, band in ((25, BANDS["Mario"]), (40, BANDS["Luigi"]), (41, BANDS["Toad"]), (42, (150, 150, 160, 255)),
+                        (43, (240, 150, 190, 255))):
+        im = pl.draw(True, "stand", band)
+        top = im.getbbox()[1]
+        head = im.crop((0, top, 16, top + 11))                         # the head and a neck stub
+        out[frame] = head.crop(head.getbbox())
+    return out
 
 
 def theme_settings():
