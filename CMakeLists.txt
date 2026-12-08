@@ -216,6 +216,7 @@ add_library(mvr_game STATIC
     game/render/Backdrop.cpp
     game/render/Backdrop3D.cpp
     game/render/Backdrop3DGL.cpp
+    game/render/WonderOutline.cpp
     game/states/LevelViewer.cpp
     game/states/LevelViewerBatch1.cpp
     game/states/LevelViewerDoors.cpp
@@ -586,6 +587,13 @@ add_executable(mvr_profile_tests tests/profile_test.cpp)
 target_link_libraries(mvr_profile_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_profile_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Wonder ground outlines (b6, ours): tile grid -> walls, holes, belt rails: build/mvr_wonder_outline_tests
+add_executable(mvr_wonder_outline_tests tests/wonder_outline_test.cpp)
+target_link_libraries(mvr_wonder_outline_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_wonder_outline_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # Profile stats (D3, ours): counters, JSON, config round trip, stats screen keys: build/mvr_stats_tests
