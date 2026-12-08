@@ -122,6 +122,11 @@ layout(std140) uniform Frame {            // once per frame: camera + the course
     vec4 uFogCol;                         // rgb
     vec4 uFog;                            // x start, y end, z damp, w max alpha
     vec4 uSkyTop; vec4 uSkyMid; vec4 uSkyLow;
+    vec4 uGA;                             // colour grade: x saturation, y contrast, z lift, w sky saturation
+    vec4 uGB;                             // rgb tint (multiplies the lit colour before the tone map), w sky gain
+    vec4 uGC;                             // rgb fog tint target, w fog tint mix
+    vec4 uGD;                             // post: x bloom intensity, y bloom threshold, z DOF blur starts at this distance, w DOF ramp length
+    vec4 uGE;                             // post: x DOF max blur, y near plane, z far plane
 };
 layout(std140) uniform Draw {             // per mesh instance
     mat4 uM;                              // rotation * scale (3x3 in the corner)
@@ -186,15 +191,18 @@ void main() {
         vec3 irr = mix(uHemiGnd.rgb, uHemiSky.rgb, h) * uHemiSky.w;
         for (int i = 0; i < 4; ++i) irr += uLCol[i].rgb * uLCol[i].w * max(dot(N, uLDir[i].xyz), 0.0);
         float ex = uMisc.y;
-        vec3 c = tex.rgb * irr * ex;
+        vec3 c = tex.rgb * irr * ex * uGB.rgb;
         float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), uMisc.x) * uRim.w;
         c += uRim.rgb * rim * ex * 0.5 * tex.rgb;
         if (uFlags.y == 1) c += tex.rgb * dot(texture(uEmi, vUv).rgb, vec3(0.333)) * uScroll.z * 3.0;   // the emission map brightens its own albedo (as a mask)
         c = mix(uAO.rgb * 0.25, c, clamp(length(c) * 4.0, 0.0, 1.0));   // shadow colour in the darkest parts
         col = pow(aces(c), vec3(1.0 / 2.2));
     }
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(vec3(luma), col, uGA.x);                     // saturation
+    col = (col - 0.5) * uGA.y + 0.5 + uGA.z;               // contrast around mid grey, black lift
     float f = pow(clamp((dist - uFog.x) / max(uFog.y - uFog.x, 1.0), 0.0, 1.0), uFog.z) * uFog.w;
-    col = mix(col, uFogCol.rgb, f);
+    col = mix(col, mix(uFogCol.rgb, uGC.rgb, uGC.w), f);
     oCol = vec4(col, a);
 }
 )";
@@ -213,6 +221,37 @@ layout(location=0) out vec4 oCol;
 void main() {
     float y = 1.0 - vP.y;                         // 0 top .. 1 bottom
     vec3 c = y < 0.5 ? mix(uSkyTop.rgb, uSkyMid.rgb, y * 2.0) : mix(uSkyMid.rgb, uSkyLow.rgb, (y - 0.5) * 2.0);
+    c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uGA.w) * uGB.w * uGB.rgb;
+    oCol = vec4(c, 1.0);
+}
+)";
+
+// Post pass (half-res, cheap): 4 separable 9-tap gaussian passes on a half-size copy; the composite mixes the blurred picture over the
+// sharp one by linear depth (soft DOF: only the far layers soften, like Wonder's backgrounds) and adds the bright part of the blur as bloom.
+const char* kBlurFrag = R"(
+B3_LOC(0) in vec2 vP;
+uniform sampler2D uSrc;
+uniform vec2 uDir;                                    // one tap step in uv units
+layout(location=0) out vec4 oCol;
+void main() {
+    vec3 c = texture(uSrc, vP).rgb * 0.2270270270;
+    c += (texture(uSrc, vP + uDir * 1.3846153846).rgb + texture(uSrc, vP - uDir * 1.3846153846).rgb) * 0.3162162162;
+    c += (texture(uSrc, vP + uDir * 3.2307692308).rgb + texture(uSrc, vP - uDir * 3.2307692308).rgb) * 0.0702702703;
+    oCol = vec4(c, 1.0);
+}
+)";
+const char* kCompFrag = R"(
+B3_LOC(0) in vec2 vP;
+uniform sampler2D uScene; uniform sampler2D uDepth; uniform sampler2D uBlur;
+layout(location=0) out vec4 oCol;
+void main() {
+    vec3 sc = texture(uScene, vP).rgb;
+    float zn = texture(uDepth, vP).r * 2.0 - 1.0;
+    float vz = 2.0 * uGE.y * uGE.z / (uGE.z + uGE.y - zn * (uGE.z - uGE.y));   // linear view depth
+    vec3 bl = texture(uBlur, vP).rgb;
+    float coc = clamp((vz - uGD.z) / max(uGD.w, 1.0), 0.0, 1.0) * uGE.x;
+    vec3 c = mix(sc, bl, coc);
+    c += max(bl - vec3(uGD.y), vec3(0.0)) * uGD.x;                           // bloom: the bright part of the blur, added back
     oCol = vec4(c, 1.0);
 }
 )";
@@ -304,6 +343,54 @@ struct SavedState {
     }
 };
 
+// Per-world colour grade (step 1 of the colour pass): the palette gives the lights / fog / sky, this table is the by-eye match to
+// Wonder's tone map + post grade (GUESS values, tuned against reference frames at our framing). Neutral = {0.2, 1, 1, 0, 0.65, ...}.
+struct Grade {
+    float bloom = 1.f, dofMax = 0.75f, dofStart = 170.f, dofRange = 200.f;  // post pass: bloom strength (x the palette's), far-layer blur
+    float exposure = 0.2f, sat = 1.f, contrast = 1.f, lift = 0.f, fogScale = 0.65f, skySat = 1.f, skyGain = 1.f, fogMix = 0.f;
+    float tint[3] = {1, 1, 1}, fogTint[3] = {1, 1, 1};
+};
+
+Grade gradeFor(const std::string& theme) {
+    Grade g;
+    // all worlds: a touch brighter / more saturated than the raw palette light (Wonder's post grade), softer haze; then per world
+    g.exposure = 0.22f; g.sat = 1.08f; g.lift = 0.02f; g.fogScale = 0.7f;
+    if (theme == "Mushroom") {  // reference: Course046 thumbnail. Pale pink cream: pinker + paler fog, lower contrast, lighter sky
+        g.exposure = 0.24f; g.sat = 0.85f; g.contrast = 0.92f; g.lift = 0.05f; g.fogScale = 0.6f; g.skyGain = 1.04f; g.fogMix = 0.7f;
+        g.tint[0] = 1.f; g.tint[1] = 0.93f; g.tint[2] = 1.02f; g.fogTint[0] = 0.95f; g.fogTint[1] = 0.82f; g.fogTint[2] = 0.86f;
+    } else if (theme == "Autumn") {  // reference: the Pipe-Rock Plateau footage (E:\01 Footage Library): pink-lavender rocks in haze, deep blue sky
+        g.exposure = 0.25f; g.sat = 1.05f; g.contrast = 0.95f; g.lift = 0.03f; g.fogScale = 0.72f; g.skySat = 1.35f; g.fogMix = 0.5f;
+        g.tint[0] = 1.1f; g.tint[1] = 0.9f; g.tint[2] = 1.04f; g.fogTint[0] = 0.93f; g.fogTint[1] = 0.82f; g.fogTint[2] = 0.95f;
+    } else if (theme == "Forest") {  // palette alone gives lime green: calmer greens (by eye, no reference frame)
+        g.sat = 0.8f; g.tint[1] = 0.95f; g.fogMix = 0.25f; g.fogTint[0] = 0.9f; g.fogTint[1] = 0.97f; g.fogTint[2] = 0.85f;
+    } else if (theme == "Overworld") {  // reference: Course001 thumbnail. Brighter sea / sky, softer white-blue haze
+        g.exposure = 0.24f; g.sat = 1.12f; g.fogScale = 0.75f; g.skySat = 0.9f; g.skyGain = 1.1f; g.fogMix = 0.45f;
+        g.tint[0] = 0.96f; g.tint[1] = 1.04f; g.tint[2] = 1.f; g.fogTint[0] = 0.88f; g.fogTint[1] = 0.97f; g.fogTint[2] = 1.f;
+    }
+    // dev tuning: MVR_B3_GRADE="exp=0.2,sat=1,con=1,lift=0,fogs=0.65,ssat=1,sgain=1,fm=0,tr=1,tg=1,tb=1,fr=1,fg=1,fb=1"
+    if (const char* e = std::getenv("MVR_B3_GRADE")) {
+        std::string s = e;
+        size_t i = 0;
+        while (i < s.size()) {
+            size_t j = s.find(',', i);
+            if (j == std::string::npos) j = s.size();
+            const std::string kv = s.substr(i, j - i);
+            const size_t q = kv.find('=');
+            if (q != std::string::npos) {
+                const std::string k = kv.substr(0, q);
+                const float v = static_cast<float>(std::atof(kv.c_str() + q + 1));
+                if (k == "exp") g.exposure = v; else if (k == "sat") g.sat = v; else if (k == "con") g.contrast = v; else if (k == "lift") g.lift = v;
+                else if (k == "fogs") g.fogScale = v; else if (k == "ssat") g.skySat = v; else if (k == "sgain") g.skyGain = v; else if (k == "fm") g.fogMix = v;
+                else if (k == "tr") g.tint[0] = v; else if (k == "tg") g.tint[1] = v; else if (k == "tb") g.tint[2] = v;
+                else if (k == "bloom") g.bloom = v; else if (k == "dof") g.dofMax = v; else if (k == "dofs") g.dofStart = v; else if (k == "dofr") g.dofRange = v;
+                else if (k == "fr") g.fogTint[0] = v; else if (k == "fg") g.fogTint[1] = v; else if (k == "fb") g.fogTint[2] = v;
+            }
+            i = j + 1;
+        }
+    }
+    return g;
+}
+
 struct Mat4 { float m[16]; };  // column major
 Mat4 perspective(double fovY, double aspect, double zn, double zf) {
     const double f = 1.0 / std::tan(fovY / 2);
@@ -341,6 +428,10 @@ struct B3GlMesh {
 
 struct B3Gl {
     GLuint prog = 0, skyProg = 0, skyVao = 0;
+    GLuint blurProg = 0, compProg = 0, texScene = 0, texDepth = 0, fboScene = 0, texA = 0, texB = 0, fboA = 0, fboB = 0;
+    GLint uSrc = -1, uDir = -1, uScene = -1, uDepth = -1, uBlur = -1;
+    bool post = true;
+    float bloomThr = 0.6f, bloomI = 0.f;
     std::vector<B3GlMesh> meshes;
     std::vector<GLuint> tex;
     GLuint fboMs = 0, rboColor = 0, rboDepth = 0, fboRes = 0;
@@ -349,7 +440,7 @@ struct B3Gl {
     GLuint targetId = 0;
     GLuint uboFrame = 0, uboDraw = 0;
     GLint uAlb = -1, uNrm = -1, uEmi = -1;
-    float exposure = 0.2f;
+    Grade grade;
 };
 
 bool b3glSupported(SDL_Renderer* r) {
@@ -367,7 +458,18 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
     auto* g = new B3Gl();
     g->prog = program(kVert, kFrag);
     g->skyProg = program(kSkyVert, kSkyFrag);
+    g->blurProg = program(kSkyVert, kBlurFrag);
+    g->compProg = program(kSkyVert, kCompFrag);
+    g->post = g->blurProg && g->compProg && !std::getenv("MVR_B3_POST0");   // MVR_B3_POST0=1: no bloom / DOF (compare / fallback)
     if (!g->prog || !g->skyProg) { st.restore(); delete g; return nullptr; }
+    if (g->post) {
+        g->uSrc = gl.glGetUniformLocation(g->blurProg, "uSrc");
+        g->uDir = gl.glGetUniformLocation(g->blurProg, "uDir");
+        g->uScene = gl.glGetUniformLocation(g->compProg, "uScene");
+        g->uDepth = gl.glGetUniformLocation(g->compProg, "uDepth");
+        g->uBlur = gl.glGetUniformLocation(g->compProg, "uBlur");
+        gl.glUniformBlockBinding(g->compProg, gl.glGetUniformBlockIndex(g->compProg, "Frame"), 0);
+    }
     gl.glGenVertexArrays(1, &g->skyVao);
     for (GLuint pr : {g->prog, g->skyProg}) {
         gl.glUniformBlockBinding(pr, gl.glGetUniformBlockIndex(pr, "Frame"), 0);
@@ -378,7 +480,8 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
     g->uEmi = gl.glGetUniformLocation(g->prog, "uEmi");
     gl.glGenBuffers(1, &g->uboFrame);
     gl.glGenBuffers(1, &g->uboDraw);
-    if (const char* e = std::getenv("MVR_B3_EXPOSURE")) g->exposure = static_cast<float>(std::atof(e));
+    g->grade = gradeFor(scene.theme);
+    if (const char* e = std::getenv("MVR_B3_EXPOSURE")) g->grade.exposure = static_cast<float>(std::atof(e));
     // textures: albedo / emission are sRGB, normal maps linear
     for (const B3RawTex& t : scene.raw) {
         GLuint id = 0;
@@ -435,6 +538,10 @@ void b3glDestroy(B3Gl* g) {
         if (g->prog) gl.glDeleteProgram(g->prog);
         if (g->skyProg) gl.glDeleteProgram(g->skyProg);
         if (g->skyVao) gl.glDeleteVertexArrays(1, &g->skyVao);
+        if (g->blurProg) gl.glDeleteProgram(g->blurProg);
+        if (g->compProg) gl.glDeleteProgram(g->compProg);
+        for (GLuint* f : {&g->fboScene, &g->fboA, &g->fboB}) if (*f) gl.glDeleteFramebuffers(1, f);
+        for (GLuint* t : {&g->texScene, &g->texDepth, &g->texA, &g->texB}) if (*t) g1.DeleteTextures(1, t);
     }
     delete g;
 }
@@ -466,6 +573,32 @@ static bool ensureTarget(B3Gl* g, SDL_Renderer* r, int w, int h) {
     const bool b = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     g->w = w; g->h = h;
     if (!a || !b) SDL_Log("Backdrop3D GL: framebuffer incomplete (ms %d, resolve %d)", a, b);
+    if (a && b && g->post) {
+        auto mk = [&](GLuint& tex, int tw, int th, bool depth) {
+            if (!tex) g1.GenTextures(1, &tex);
+            g1.BindTexture(GL_TEXTURE_2D, tex);
+            if (depth) g1.TexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, tw, th, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+            else g1.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tw, th, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, depth ? GL_NEAREST : GL_LINEAR);
+            g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, depth ? GL_NEAREST : GL_LINEAR);
+            g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            g1.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        };
+        const int hw = std::max(1, w / 2), hh = std::max(1, h / 2);
+        mk(g->texScene, w, h, false); mk(g->texDepth, w, h, true); mk(g->texA, hw, hh, false); mk(g->texB, hw, hh, false);
+        if (!g->fboScene) { gl.glGenFramebuffers(1, &g->fboScene); gl.glGenFramebuffers(1, &g->fboA); gl.glGenFramebuffers(1, &g->fboB); }
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g->fboScene);
+        gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g->texScene, 0);
+        gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, g->texDepth, 0);
+        const bool c = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g->fboA);
+        gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g->texA, 0);
+        const bool d = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g->fboB);
+        gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g->texB, 0);
+        const bool e = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        if (!c || !d || !e) { SDL_Log("Backdrop3D GL: post framebuffers incomplete (%d %d %d): bloom / DOF off", c, d, e); g->post = false; }
+    }
     return a && b;
 }
 
@@ -497,8 +630,16 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     const double fovY = 2.0 * std::atan(visH / 2.0 / D);
     const Mat4 vp = mul(perspective(fovY, static_cast<double>(cam.screenW) / cam.screenH, 1.0, 3000.0), translation(-cam.x, -cam.y, -D));
     struct FrameUbo {
-        float vp[16], cam[4], hemiSky[4], hemiGnd[4], ldir[4][4], lcol[4][4], rim[4], misc[4], ao[4], fogCol[4], fog[4], skyTop[4], skyMid[4], skyLow[4];
+        float vp[16], cam[4], hemiSky[4], hemiGnd[4], ldir[4][4], lcol[4][4], rim[4], misc[4], ao[4], fogCol[4], fog[4], skyTop[4], skyMid[4], skyLow[4], gA[4], gB[4], gC[4], gD[4], gE[4];
     } fu{};
+    const Grade& G = g->grade;
+    fu.gA[0] = G.sat; fu.gA[1] = G.contrast; fu.gA[2] = G.lift; fu.gA[3] = G.skySat;
+    for (int c = 0; c < 3; ++c) { fu.gB[c] = G.tint[c]; fu.gC[c] = G.fogTint[c]; }
+    fu.gB[3] = G.skyGain; fu.gC[3] = G.fogMix;
+    fu.gD[0] = std::clamp(E[49], 0.f, 2.f) * 0.5f * G.bloom;   // the palette's Bloom.Intensity, scaled to our tone map (GUESS)
+    fu.gD[1] = std::clamp(E[48], 0.35f, 0.9f);                 // threshold on the blurred picture (palette value, clamped)
+    fu.gD[2] = G.dofStart; fu.gD[3] = G.dofRange;
+    fu.gE[0] = G.dofMax; fu.gE[1] = 1.f; fu.gE[2] = 3000.f;    // near / far as in perspective() below
     std::memcpy(fu.vp, vp.m, sizeof fu.vp);
     fu.cam[0] = static_cast<float>(cam.x); fu.cam[1] = static_cast<float>(cam.y); fu.cam[2] = static_cast<float>(D);
     for (int c = 0; c < 3; ++c) { fu.hemiSky[c] = E[c]; fu.hemiGnd[c] = E[3 + c]; fu.rim[c] = E[40 + c]; fu.ao[c] = E[45 + c]; fu.fogCol[c] = P[12 + c];
@@ -509,8 +650,9 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
         fu.lcol[k][3] = E[14 + 8 * k];
     }
     fu.rim[3] = E[43];
-    fu.misc[0] = E[44]; fu.misc[1] = g->exposure;
-    static const float fogScale = std::getenv("MVR_B3_FOG_SCALE") ? static_cast<float>(std::atof(std::getenv("MVR_B3_FOG_SCALE"))) : 0.65f;  // dev tuning (MVR_B3_FOG_SCALE); 0.65: the real fog start/end look too clear at our fixed 110-unit camera, tuned against the Mushroom thumbnail (guess)
+    fu.misc[0] = E[44]; fu.misc[1] = G.exposure;
+    static const float fogEnv = std::getenv("MVR_B3_FOG_SCALE") ? static_cast<float>(std::atof(std::getenv("MVR_B3_FOG_SCALE"))) : -1.f;  // dev tuning (MVR_B3_FOG_SCALE); the real fog start/end look too clear at our fixed 110-unit camera (guess, per-world in the grade table)
+    const float fogScale = fogEnv > 0 ? fogEnv : G.fogScale;
     fu.fog[0] = P[15] * fogScale; fu.fog[1] = P[16] * fogScale; fu.fog[2] = P[27] > 0.01f ? P[27] : 1.f; fu.fog[3] = P[17];
     gl.glBindBuffer(GL_UNIFORM_BUFFER, g->uboFrame);
     gl.glBufferData(GL_UNIFORM_BUFFER, sizeof fu, &fu, GL_DYNAMIC_DRAW);
@@ -589,10 +731,42 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     gl.glActiveTexture(GL_TEXTURE0);
     g1.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 
-    // resolve the multisampled picture into the SDL texture
+    if (!g->post) {
+        // resolve the multisampled picture straight into the SDL texture
+        gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g->fboMs);
+        gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g->fboRes);
+        gl.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        st.restore();
+        return g->target;
+    }
+    // resolve colour + depth into plain textures, then the post pass (bloom + soft DOF, half-res blur) writes the SDL texture
     gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g->fboMs);
-    gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g->fboRes);
-    gl.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g->fboScene);
+    gl.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    g1.Disable(GL_DEPTH_TEST); g1.Disable(GL_MULTISAMPLE); g1.Disable(GL_BLEND);
+    gl.glBindVertexArray(g->skyVao);
+    const int hw = std::max(1, w / 2), hh = std::max(1, h / 2);
+    auto bindTo = [&](int unit, GLuint tex) { gl.glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(unit)); g1.BindTexture(GL_TEXTURE_2D, tex); };
+    gl.glUseProgram(g->blurProg);
+    gl.glUniform1i(g->uSrc, 0);
+    auto blurPass = [&](GLuint srcTex, GLuint dstFbo, int dw, int dh, float dx, float dy) {
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, dstFbo);
+        g1.Viewport(0, 0, dw, dh);
+        bindTo(0, srcTex);
+        gl.glUniform2f(g->uDir, dx, dy);
+        g1.DrawArrays(GL_TRIANGLES, 0, 3);
+    };
+    blurPass(g->texScene, g->fboA, hw, hh, 2.0f / static_cast<float>(w), 0.f);       // horizontal + downsample
+    blurPass(g->texA, g->fboB, hw, hh, 0.f, 1.5f / static_cast<float>(hh));            // vertical
+    blurPass(g->texB, g->fboA, hw, hh, 2.5f / static_cast<float>(hw), 0.f);            // wider second round
+    blurPass(g->texA, g->fboB, hw, hh, 0.f, 2.5f / static_cast<float>(hh));
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g->fboRes);
+    g1.Viewport(0, 0, w, h);
+    gl.glUseProgram(g->compProg);
+    gl.glUniform1i(g->uScene, 0); gl.glUniform1i(g->uDepth, 1); gl.glUniform1i(g->uBlur, 2);
+    bindTo(0, g->texScene); bindTo(1, g->texDepth); bindTo(2, g->texB);
+    g1.DrawArrays(GL_TRIANGLES, 0, 3);
+    bindTo(1, 0); bindTo(2, 0); bindTo(0, 0);
     st.restore();
     return g->target;
 }

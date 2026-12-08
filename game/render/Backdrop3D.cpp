@@ -80,6 +80,7 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
     std::vector<uint8_t> buf;
     if (!vfs::read(path, buf) || buf.size() < 8 + 112 * 4) return false;
     Reader in{buf.data(), buf.size()};
+    scene_.theme = std::filesystem::path(path).stem().string();
     const uint8_t* magic = in.bytes(4);
     if (!magic || std::memcmp(magic, "MVB3", 4) != 0 || in.get<uint32_t>() != 2) return false;
     for (float& f : scene_.params) f = in.get<float>();
