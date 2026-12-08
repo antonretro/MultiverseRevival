@@ -754,6 +754,36 @@ void LevelViewer::setTile(int tx, int ty, uint16_t id) {
 
 // Block hit from below. Status: inferred — tile ids (1 brick, 2 "?", 3 hidden, 5 used) from the tile sheet and the
 // level data; contents from the level's Item list (Index = ty * width + tx); multi-coin bricks give up to 10 coins.
+int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
+    const float bcx = tx * T + T / 2.0f, top = static_cast<float>(ty * T);
+    int n = 0;
+    // `feet` = the enemy's feet y (HammerBro and friends report y() as feet too); standing on the block = feet at its top.
+    const auto on = [&](float x, float feet) { return std::fabs(x - bcx) < T && std::fabs(feet - top) < 2.0f; };
+    for (Enemy& e : enemies_)
+        if (e.state() != Enemy::State::Gone && on(e.x(), e.y())) { e.knockAway(bcx); ++n; }
+    // The Bros, Dry Bones, Blooper ... : the same message in 7.8 (they all run EnemyObjectBase's knocked-away state); [I] per class.
+    const auto each = [&](auto& list) {
+        for (auto& e : list)
+            if (!e.gone() && !e.knockedAway() && on(e.x(), e.y())) { e.knockAway(bcx); ++n; }
+    };
+    each(b1_.hammerBros);
+    each(b1_.fireBros);
+    each(b1_.boomerangBros);
+    each(b1_.sledgeBros);
+    each(iceBros_);
+    each(b1_.bloopers);
+    each(b1_.cheepCheeps);
+    each(b1_.lakitus);
+    each(b1_.suns);
+    for (HeavyBrothers& h : b1_.heavyBros)
+        if (!h.body.gone() && !h.body.knockedAway() && on(h.body.x(), h.body.y())) { h.body.knockAway(bcx); ++n; }
+    for (DryBone& d : b1_.dryBones)
+        if (d.state() != DryBone::State::Gone && d.state() != DryBone::State::KnockedAway && on(d.x(), d.y())) { d.knockAway(bcx); ++n; }
+    for (ChainChomp& c : b2_.chomps)
+        if (c.harmful() && on(c.x(), c.y())) { c.knockAway(bcx); ++n; }
+    return n;
+}
+
 void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
     hitFlashTx_ = tx; hitFlashTy_ = ty; hitFlashTicks_ = 12;  // hitbox overlay flash (cheap, always recorded)
     const uint16_t id = level_.tileAt(tx, ty);
@@ -768,9 +798,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
         playSE("HitBlock");  // name confirmed (Game::vfunction13 preload list); used for every bump: inferred
         // Anything standing on the block gets knocked away (enemies) or bounced (items like Mushrooms/1-Ups/Stars).
         const float bcx = tx * T + T / 2.0f;
-        for (Enemy& e : enemies_)
-            if (std::fabs(e.x() - bcx) < T && std::fabs(e.y() - ty * T) < 2 && e.state() != Enemy::State::Gone)
-                e.knockAway(bcx);
+        knockEnemiesOnBlock(tx, ty);
         for (Item& it : items_)
             if (it.state() == Item::State::Active && std::fabs(it.x() - bcx) < T && std::fabs(it.y() - ty * T) < 3.0f)
                 it.bumpFromBelow(bcx);
@@ -854,8 +882,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
             playSE("BreakBlock");
             for (int k = 0; k < 4; ++k)
                 debris_.push_back({tx * T + (k % 2 ? 12.0f : 4.0f), ty * T + (k < 2 ? 4.0f : 12.0f), k % 2 ? 1.0f : -1.0f, k < 2 ? -6.0f : -4.0f});
-            for (Enemy& e : enemies_)
-                if (std::fabs(e.x() - (tx * T + T / 2.0f)) < T && std::fabs(e.y() - ty * T) < 2) e.knockAway(tx * T + T / 2.0f);
+            knockEnemiesOnBlock(tx, ty);
             for (Item& it : items_)
                 if (it.state() == Item::State::Active && std::fabs(it.x() - (tx * T + T / 2.0f)) < T && std::fabs(it.y() - ty * T) < 3.0f)
                     it.bumpFromBelow(tx * T + T / 2.0f);
@@ -899,8 +926,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
             playSE("BreakBlock");  // ControllableObject::vfunction77 (confirmed name and caller)
             for (int k = 0; k < 4; ++k)
                 debris_.push_back({tx * T + (k % 2 ? 12.0f : 4.0f), ty * T + (k < 2 ? 4.0f : 12.0f), k % 2 ? 1.0f : -1.0f, k < 2 ? -6.0f : -4.0f});
-            for (Enemy& e : enemies_)
-                if (std::fabs(e.x() - (tx * T + T / 2.0f)) < T && std::fabs(e.y() - ty * T) < 2) e.knockAway(tx * T + T / 2.0f);
+            knockEnemiesOnBlock(tx, ty);
             for (Item& it : items_)
                 if (it.state() == Item::State::Active && std::fabs(it.x() - (tx * T + T / 2.0f)) < T && std::fabs(it.y() - ty * T) < 3.0f)
                     it.bumpFromBelow(tx * T + T / 2.0f);

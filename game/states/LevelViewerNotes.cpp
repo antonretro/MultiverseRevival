@@ -50,9 +50,7 @@ void LevelViewer::noteHit(int tx, int ty, int dir) {
                        notes_.anims.end());
     notes_.anims.push_back({tx, ty, 0, dir > 0 ? 1 : -1});
     if (dir < 0)  // anything standing on the block is knocked off, like a brick bump
-        for (Enemy& e : enemies_)
-            if (std::fabs(e.x() - (tx * T + T / 2.0f)) < T && std::fabs(e.y() - ty * T) < 2 && e.state() != Enemy::State::Gone)
-                e.knockAway(tx * T + T / 2.0f);
+        knockEnemiesOnBlock(tx, ty);
 }
 
 // Enemies that stand on a note block hop off it [I]: feet on the block's top, over its columns, on the ground.

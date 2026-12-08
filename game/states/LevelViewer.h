@@ -382,6 +382,7 @@ public:
     TalkPrompt talkPrompt() const;
     void requestTalk() { talkTap_ = true; }  // a click / tap while a prompt shows: talks on the next tick
     void killForTests() { hurtPlayer(true); }
+    const std::vector<IceBrothers>& iceBrosForTests() const { return iceBros_; }
     Player& playerForTests() { return player_; }
     void setTileForTests(int tx, int ty, uint16_t id) { setTile(tx, ty, id); }
     // The drawn tile at (tx, ty): the ground's picked piece (184..254) for ground cells.
@@ -985,6 +986,10 @@ private:
     // is saved with the new numbers next time. Returns how many entries changed.
     int migrateOurCostumes();
     void setTile(int tx, int ty, uint16_t id);
+    // A block at (tx, ty) was hit (bumped or broken): every enemy standing on it is knocked away, whichever list it lives in
+    // (Goomba, Koopa, Dry Bones, the Bros, Blooper, Cheep Cheep, Lakitu, Angry Sun, Chain Chomp ...). Hazards with no
+    // knock-away (Thwomp, Grinder, fire bars, Podoboo, bosses, cannons) are not touched. Returns how many were knocked.
+    int knockEnemiesOnBlock(int tx, int ty);
     void hitBlock(int tx, int ty, bool byShell = false);  // byShell: a sliding shell's side hit (breaks bricks at any Mario size)
     // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
     bool pressOnOff();  // swaps every 178/179 and 182/183 tile when the switch is idle; false if busy
