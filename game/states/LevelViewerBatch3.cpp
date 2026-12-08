@@ -1750,7 +1750,8 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         // classic Enemy.sprite Boo looks left but every E_Boo sheet (NSMB, NSMBWii, NSMBU, CandyArcade, SM64, SMW
         // packs) looks right, so the mirror depends on which art is drawn.
         const ESheet* booSheet = enemySheet(3033);
-        const bool booArtLooksRight = booSheet && booSheet->sheet.animation(boo.isHiding() ? "Shy" : "Idle");
+        const auto* booAnim = booSheet ? booSheet->sheet.animation(boo.isHiding() ? "Shy" : "Idle") : nullptr;
+        const bool booArtLooksRight = booAnim && !booAnim->frames.empty();  // same test enemyFrame uses to pick the E_ art
         const bool marioRight = player_.x() > boo.x();
         enemyFrame(3033, boo.isHiding() ? "Shy" : "Idle", boo.isHiding() ? 0x7b : 0x7a, boo.x(), boo.y(),
                    booArtLooksRight ? !marioRight : marioRight);
