@@ -1736,18 +1736,18 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
 void LevelViewer::drawStructures(int cx, int cy, bool front) {
     SDL_Texture* tiles = textures_->get(theme_.tileImage);
     const auto pipeLookup = textures_->findThemed("Pipe", theme_.suffixes("Pipe"), "Pipe");
-    // The style's own Pipe.png counts only when it follows Demo 2.1's orange / blue / red order (a Pipe.png of another version can
-    // be green / red / blue, or v7.25's WarioLand yellow / green / pink): else the colours are made from the theme's own tiles.
+    // A style's own Pipe.png always wins and is drawn as it is (the original does the same; v7.25's WarioLand yellow / green /
+    // pink is that style's real art). Only the SHARED ramp file below must follow Demo 2.1's orange / blue / red order.
     const std::string pipeFile = textures_->pathOf(pipeLookup.image);
-    const bool matchingAtlas = pipeLookup.tier >= 0 && pipeLookup.tier <= tileLookup_.tier && textures_->pipeFileFollowsOrder(pipeFile);
-    const bool ownRejected = pipeLookup.tier >= 0 && pipeLookup.tier <= tileLookup_.tier && !matchingAtlas;
+    const bool matchingAtlas = pipeLookup.tier >= 0 && pipeLookup.tier <= tileLookup_.tier && !pipeFile.empty();
+    const bool ownRejected = false;
     if (!sharedPipeTried_) {  // the ramps come from the first Demo 2.1-order Pipe.png in the data folders
         sharedPipeTried_ = true;
         for (const std::string& dir : dataDirs_) {
             const std::string f = (fs::path(dir) / "Resources" / "Sprite" / "Pipe.png").string();
             if (vfs::exists(f) && textures_->pipeFileFollowsOrder(f)) { sharedPipeFile_ = f; break; }
         }
-        if (sharedPipeFile_.empty() && matchingAtlas) sharedPipeFile_ = pipeFile;
+        if (sharedPipeFile_.empty() && matchingAtlas && textures_->pipeFileFollowsOrder(pipeFile)) sharedPipeFile_ = pipeFile;
     }
     for (const PipeTile& pt : pipeTiles_) {
         if (pt.front != front) continue;
