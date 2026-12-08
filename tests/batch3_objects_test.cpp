@@ -1180,6 +1180,30 @@ static void e2Faithful() {
     CHECK(f0 == 129 || f0 == 130, "E2 Monty Mole: walk frame 129/130");
     CHECK(mm.frame() != f0, "E2 Monty Mole: walk frame flips every 8 ticks (16-tick cycle, confirmed)");
 
+    // B6 (Demo 2.1 FUN_0048e660 / FUN_0048e530): it runs after Mario, 0.02 a tick up to 2.0; only a Winged mole hops.
+    {
+        MontyMole chase(200, 208);
+        float minY = 208.0f;
+        for (int i = 0; i < 400; ++i) { chase.tick(ground, 4000.0f, 6000.0f); minY = std::min(minY, chase.y()); }
+        CHECK(chase.facingRight() && chase.vx() > 1.99f && chase.vx() < 2.03f, "B6 Monty Mole: turns toward Mario and speeds up to 2.0 (Demo 2.1: adds 0.02 while under 2.0)");
+        CHECK(nearf(minY, 208.0f) && !chase.airborne(), "B6 Monty Mole: a plain mole never hops (the hop is the Winged state 7)");
+        CHECK(chase.frame() >= 129 && chase.frame() <= 130, "B6 Monty Mole: running frames stay 129/130");
+        MontyMole wing(200, 208, true);
+        std::vector<float> hops;
+        bool wasAir = false;
+        for (int i = 0; i < 400 && hops.size() < 3; ++i) {
+            wing.tick(ground, 400.0f, 100.0f);
+            if (wing.airborne() && !wasAir) hops.push_back(wing.vy() - MontyMole::kGravity);  // vy right after the hop
+            wasAir = wing.airborne();
+        }
+        CHECK(hops.size() == 3 && nearf(hops[0], -1.0f) && nearf(hops[1], -1.0f) && nearf(hops[2], -3.0f),
+              "B6 Monty Mole: Winged hops -1, -1, then -3 (Demo 2.1 state 7 enter)");
+        bool s2 = false, h2 = false;
+        for (int i = 0; i < 400 && wing.airborne(); ++i) wing.tick(ground, 400.0f, 100.0f);
+        CHECK(wing.checkMario(wing.x(), wing.y() - 12.0f, 12, 16, true, s2, h2) && s2 && !wing.winged() && !wing.squashed(),
+              "B6 Monty Mole: a stomp takes a Winged mole's wings off first (2019 vf45)");
+    }
+
     // Magikoopa: cast counter 72, fire at 60, teleport at 1; teleport timer 50/60/70/120; blast 0.75; relocation 48 px min [C].
     CHECK(Magikoopa::kCastStart == 72 && Magikoopa::kFireAt == 60 && Magikoopa::kTeleportAt == 1,
           "E2 Magikoopa: counter 72 / fire 60 / teleport 1 (confirmed)");

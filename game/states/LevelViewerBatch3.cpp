@@ -340,7 +340,7 @@ void LevelViewer::spawnBatch3() {
                     break;
                 case 3044: b3_.stretches.emplace_back(x, y); break;
                 case 3085: b3_.eeries.emplace_back(x, y, static_cast<int>(num(o, "MoveType", 0)), static_cast<int>(num(o, "Direction", 0)), num(o, "Winged", 0) != 0); break;
-                case 3035: b3_.montyMoles.emplace_back(x, y); break;
+                case 3035: b3_.montyMoles.emplace_back(x, y, num(o, "Winged", 0) != 0); break;  // Winged: the hopping mole [C]
                 case 3036: b3_.rockyWrenches.emplace_back(x, y); break;
                 case 3041: b3_.magikoopas.emplace_back(x, y); break;
                 case 3034: b3_.fishBones.emplace_back(x, y); break;
@@ -1771,6 +1771,13 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     // the Wrench and the Magikoopa blast (their sprites are not mapped yet).
     for (const MontyMole& mm : b3_.montyMoles) { const auto lerpHere = lerpScope(b3_.montyMoles, mm);
         if (mm.gone()) continue;
+        if (mm.winged() && !mm.squashed()) {  // the Winged mole's wing (E_Wing, the same sheet the Custom Enemy wings use) [I placement]
+            if (const ESheet* ws = sharedSheet("E_Wing"); ws && !ws->sheet.frames.empty()) {
+                const int n = static_cast<int>(ws->sheet.frames.size());
+                const int fi = static_cast<int>(tick_ / (n > 4 ? 3 : 6)) % n;
+                drawFrame(&ws->sheet, ws->tex, fi, mm.x() + (mm.facingRight() ? -5.0f : 5.0f), mm.y() - 10.0f, cx, cy, !mm.facingRight());
+            }
+        }
         enemyFrame(3035, "", mm.frame(), mm.x(), mm.y(), mm.facingRight());
     }
     for (const RockyWrench& rw : b3_.rockyWrenches) { const auto lerpHere = lerpScope(b3_.rockyWrenches, rw);
