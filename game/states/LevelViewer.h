@@ -1310,7 +1310,10 @@ private:
     bool wearableAbsorbHit();  // hurtPlayer hook after yoshiAbsorbHit: a ridden car / shoe or a worn helmet takes one hit
     bool wearingSpinyHelmet() const;  // a worn Spiny helmet lets Mario stomp Spiny enemies
     void drawBatch3(int cx, int cy);
-    void drawBatch3Back(int cx, int cy);  // Rocky Wrench in play: priority 14, behind the tile layer
+    void drawBatch3Back(int cx, int cy);  // in play, behind the tile layer: Rocky Wrench (14), Aggressive / Jumping Piranha (32)
+    // An enemy type's named animation from its own sheet, else Enemy.sprite frame `legacy` (drawBatch3's enemyFrame).
+    void drawEnemyTypeFrame(int type, const char* anim, int legacy, float x, float y, bool flip, int cx, int cy,
+                            double angle = 0.0, float scale = 1.0f);
     void drawPlayerSprite(int cx, int cy, double alpha);
     void drawWornHelmet(int cx, int cy);  // after the player sprite, only when it was drawn (not while blinking / hidden)
     bool playerSpriteDrawn_ = false;

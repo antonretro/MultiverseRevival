@@ -1266,10 +1266,17 @@ static void variants() {
     // 16 px away [C, demo 0xbeb]; it rises 1.0 a tick [C, DAT_00c32638]; out for 91 ticks [guess].
     VariantEnemy ap(3051, 300, 208);
     CHECK(!ap.checkMario(300.0f, 198.0f, 12, 16, false, s, h) && !h, "Aggressive Piranha: hidden in the pipe at the start, no contact");
+    CHECK(nearf(ap.drawY(), 232.0f) && nearf(ap.bodyTop(), 208.0f), "Aggressive Piranha: hidden = the whole 24 px body below the pipe mouth");
     for (int i = 0; i < 120; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // Mario 40 px away
     CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: still in the pipe after 120 ticks");
     for (int i = 0; i < 25; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // tick 121 comes out; 24 ticks at 1.0 a tick
-    CHECK(nearf(ap.rise(), 24.0f) && nearf(ap.drawY(), 184.0f), "Aggressive Piranha: fully out at 1.0 a tick, drawn 24 px above the pipe");
+    CHECK(nearf(ap.rise(), 24.0f) && nearf(ap.drawY(), 208.0f) && nearf(ap.bodyTop(), 184.0f),
+          "Aggressive Piranha: fully out at 1.0 a tick, feet on the pipe mouth (not floating 24 px over it)");
+    {
+        VariantEnemy held = ap;
+        held.setFeet(190.0f);
+        CHECK(nearf(held.drawY(), 190.0f), "Aggressive Piranha: setFeet puts the drawn feet there (a catch on Yoshi's tongue)");
+    }
     CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, false, s, h) && h && !s, "Aggressive Piranha: touch while out hurts");
     CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, true, s, h) && h && !s && !ap.gone(), "Aggressive Piranha: a falling stomp hurts instead, never stomped");
     for (int i = 0; i < 95; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // out 91 ticks, then sinks 24 px

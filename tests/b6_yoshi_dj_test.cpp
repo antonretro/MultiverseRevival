@@ -449,6 +449,48 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (const Enemy& e : v.enemies()) goombaOut += e.type() == 3001 && e.state() == Enemy::State::KnockedAway;
         CHECK(goombaOut == 1, "Yellow Yoshi holding a shell: the landing quake knocks out the Goomba");
     }
+    // Yoshi's tongue eats every Piranha Plant but the Muncher (Demo 2.1 FUN_0046cd50: catchable = type != 0xbcc [C]): the plain
+    // 3003 and Fire 3026 (Enemy) and the Aggressive 3051 / Jumping 3084 (VariantEnemy), once each is out of its pipe. Before
+    // (installed-build shot), the tongue went through 3051 / 3084: their box sat 24 px above the drawn plant.
+    for (const int type : {3003, 3026, 3051, 3084}) {
+        v.newLevel("yoshi piranha", false);
+        put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", type}, {"X", 158.0}, {"Y", 208.0}});
+        v.startPlaytest(120, 150);
+        mount(v);
+        const bool variant = type == 3051 || type == 3084;
+        auto out = [&]() {  // the plant's drawn feet at most 8 px under the pipe mouth (16 of its 24 px out)
+            if (variant) return !v.batch3().variants.empty() && v.batch3().variants[0].drawY() <= 216.0f;
+            for (const Enemy& e : v.enemies())
+                if (e.type() == type && e.state() != Enemy::State::Gone) return e.y() <= 216.0f;
+            return false;
+        };
+        auto there = [&]() {
+            if (variant) return !v.batch3().variants.empty() && !v.batch3().variants[0].gone();
+            for (const Enemy& e : v.enemies())
+                if (e.type() == type && e.state() != Enemy::State::Gone) return true;
+            return false;
+        };
+        int waited = 0;
+        while (!out() && waited < 400) { v.tick(); ++waited; }
+        CHECK(out(), (std::to_string(type) + " Piranha: comes out of its pipe").c_str());
+        press(run);
+        int f = 0;
+        for (int i = 0; i < 30; ++i) { v.tick(); if (i % 3 == 0) shot(v, "b6_yoshi_piranha/" + std::to_string(type), "f" + std::to_string(f++)); }
+        CHECK(!there(), (std::to_string(type) + " Piranha: Yoshi's tongue eats it").c_str());
+    }
+    {
+        // An Aggressive Piranha still down in its pipe (its first 120 ticks) is under the tongue: not caught.
+        v.newLevel("yoshi piranha hidden", false);
+        put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3051}, {"X", 158.0}, {"Y", 208.0}});
+        v.startPlaytest(120, 150);
+        mount(v);
+        CHECK(!v.batch3().variants.empty() && v.batch3().variants[0].rise() <= 0.0f, "3051 hidden: still in its pipe");
+        press(run);
+        for (int i = 0; i < 25; ++i) v.tick();
+        CHECK(!v.batch3().variants.empty() && !v.batch3().variants[0].gone(), "3051 hidden: the tongue passes over it");
+    }
 
     // ---- D. Ground pound (card 0x200): Demo 2.1 FUN_005dbfa0 (fall), FUN_005d73c0 (landing on blocks), FUN_005d6fb0 (enemies) ----
     // Mario starts in the air over column 10 (x 168); a block at (10, 9) has its top at y 144; the ground top is y 208.
