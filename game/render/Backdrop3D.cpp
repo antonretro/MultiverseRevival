@@ -1,0 +1,320 @@
+#include "game/render/Backdrop3D.h"
+
+#include <SDL.h>
+#include <SDL_image.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+
+#include "engine/platform/Vfs.h"
+
+namespace mvr {
+
+namespace {
+bool gEnabled = true;
+bool envOff() {
+    static const bool off = [] {
+        const char* e = std::getenv("MVR_BACKDROP3D");
+        return e && e[0] == '0';
+    }();
+    return off;
+}
+
+struct Reader {
+    const uint8_t* p;
+    size_t n, at = 0;
+    bool ok = true;
+    template <class T> T get() {
+        T v{};
+        if (at + sizeof(T) > n) { ok = false; return v; }
+        std::memcpy(&v, p + at, sizeof(T));
+        at += sizeof(T);
+        return v;
+    }
+    const uint8_t* bytes(size_t k) {
+        if (at + k > n) { ok = false; return nullptr; }
+        const uint8_t* r = p + at;
+        at += k;
+        return r;
+    }
+};
+}  // namespace
+
+void Backdrop3D::setEnabled(bool on) { gEnabled = on; }
+bool Backdrop3D::enabled() {
+#if defined(__3DS__) || defined(__WII__)
+    return false;  // the 2D layers stay on the handhelds / Wii
+#else
+    return gEnabled && !envOff();
+#endif
+}
+
+Backdrop3D::~Backdrop3D() { clear(); }
+
+void Backdrop3D::clear() {
+    for (SDL_Texture* t : scene_.tex) if (t) SDL_DestroyTexture(t);
+    for (SDL_Texture* t : scene_.fogTex) if (t) SDL_DestroyTexture(t);
+    scene_ = Scene3D{};
+    loaded_ = false;
+}
+
+bool Backdrop3D::load(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style, const std::string& theme) {
+    clear();
+    if (!enabled()) return false;
+    namespace fs = std::filesystem;
+    for (const std::string& root : roots) {
+        const fs::path p = fs::path(root) / "Resources" / "GameThemes" / style / "Backdrop3D" / (theme + ".mvb3");
+        if (vfs::isFile(p) && loadFile(r, p.string())) return true;
+    }
+    return false;
+}
+
+bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
+    clear();
+    std::vector<uint8_t> buf;
+    if (!vfs::read(path, buf) || buf.size() < 8 + 48 * 4) return false;
+    Reader in{buf.data(), buf.size()};
+    const uint8_t* magic = in.bytes(4);
+    if (!magic || std::memcmp(magic, "MVB3", 4) != 0 || in.get<uint32_t>() != 1) return false;
+    for (float& f : scene_.params) f = in.get<float>();
+    const uint32_t ntex = in.get<uint32_t>();
+    const uint8_t fogR = static_cast<uint8_t>(std::clamp(scene_.params[12], 0.f, 1.f) * 255.f + 0.5f);
+    const uint8_t fogG = static_cast<uint8_t>(std::clamp(scene_.params[13], 0.f, 1.f) * 255.f + 0.5f);
+    const uint8_t fogB = static_cast<uint8_t>(std::clamp(scene_.params[14], 0.f, 1.f) * 255.f + 0.5f);
+    for (uint32_t i = 0; i < ntex && in.ok; ++i) {
+        in.get<uint32_t>(); in.get<uint32_t>(); in.get<uint32_t>();
+        const uint32_t size = in.get<uint32_t>();
+        const uint8_t* png = in.bytes(size);
+        SDL_Texture *t = nullptr, *f = nullptr;
+        if (png) {
+            SDL_Surface* s = IMG_Load_RW(SDL_RWFromConstMem(png, static_cast<int>(size)), 1);
+            if (s) {
+                SDL_Surface* rgba = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_RGBA32, 0);
+                SDL_FreeSurface(s);
+                if (rgba) {
+                    t = SDL_CreateTextureFromSurface(r, rgba);
+                    // the fog copy: same alpha, fog colour (SDL colour modulation can only darken, so fog needs its own picture)
+                    uint8_t* px = static_cast<uint8_t*>(rgba->pixels);
+                    for (int y = 0; y < rgba->h; ++y)
+                        for (int x = 0; x < rgba->w; ++x) {
+                            uint8_t* q = px + y * rgba->pitch + x * 4;
+                            q[0] = fogR; q[1] = fogG; q[2] = fogB;
+                        }
+                    f = SDL_CreateTextureFromSurface(r, rgba);
+                    SDL_FreeSurface(rgba);
+                }
+            }
+        }
+        for (SDL_Texture* x : {t, f}) if (x) { SDL_SetTextureScaleMode(x, SDL_ScaleModeLinear); SDL_SetTextureBlendMode(x, SDL_BLENDMODE_BLEND); }
+        scene_.tex.push_back(t);
+        scene_.fogTex.push_back(f);
+    }
+    const uint32_t nmesh = in.get<uint32_t>();
+    for (uint32_t i = 0; i < nmesh && in.ok; ++i) {
+        B3Mesh m;
+        m.tex = in.get<int32_t>();
+        m.flags = in.get<uint32_t>();
+        m.scrollU = in.get<float>();
+        m.scrollV = in.get<float>();
+        const uint32_t nv = in.get<uint32_t>(), nt = in.get<uint32_t>();
+        if (nv > 4000000 || nt > 4000000) { in.ok = false; break; }
+        const uint8_t* vb = in.bytes(static_cast<size_t>(nv) * sizeof(B3Vertex));
+        const uint8_t* tb = in.bytes(static_cast<size_t>(nt) * 12);
+        if (!vb || !tb) break;
+        m.verts.resize(nv);
+        std::memcpy(m.verts.data(), vb, static_cast<size_t>(nv) * sizeof(B3Vertex));
+        m.tris.resize(static_cast<size_t>(nt) * 3);
+        std::memcpy(m.tris.data(), tb, static_cast<size_t>(nt) * 12);
+        for (uint32_t& ix : m.tris) if (ix >= nv) ix = 0;
+        float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
+        for (const B3Vertex& v : m.verts) {
+            const float p[3] = {v.x, v.y, v.z};
+            for (int k = 0; k < 3; ++k) { lo[k] = std::min(lo[k], p[k]); hi[k] = std::max(hi[k], p[k]); }
+        }
+        if (nv) {
+            m.cx = (lo[0] + hi[0]) / 2; m.cy = (lo[1] + hi[1]) / 2; m.cz = (lo[2] + hi[2]) / 2;
+            m.radius = 0.5f * std::sqrt((hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]) + (hi[2] - lo[2]) * (hi[2] - lo[2]));
+        }
+        scene_.meshes.push_back(std::move(m));
+    }
+    const uint32_t nmodel = in.get<uint32_t>();
+    for (uint32_t i = 0; i < nmodel && in.ok; ++i) {
+        const uint32_t k = in.get<uint32_t>();
+        if (k > 4096) { in.ok = false; break; }
+        std::vector<uint32_t> pieces(k);
+        for (uint32_t& p : pieces) { p = in.get<uint32_t>(); if (p >= scene_.meshes.size()) p = 0; }
+        scene_.models.push_back(std::move(pieces));
+    }
+    const uint32_t ninst = in.get<uint32_t>();
+    for (uint32_t i = 0; i < ninst && in.ok; ++i) {
+        B3Instance b;
+        b.model = in.get<uint32_t>();
+        for (float& f : b.m) f = in.get<float>();
+        for (float& f : b.t) f = in.get<float>();
+        in.get<float>();
+        if (b.model >= scene_.models.size()) continue;
+        float s0 = std::sqrt(b.m[0] * b.m[0] + b.m[3] * b.m[3] + b.m[6] * b.m[6]);
+        float s1 = std::sqrt(b.m[1] * b.m[1] + b.m[4] * b.m[4] + b.m[7] * b.m[7]);
+        float s2 = std::sqrt(b.m[2] * b.m[2] + b.m[5] * b.m[5] + b.m[8] * b.m[8]);
+        b.biggestScale = std::max(s0, std::max(s1, s2));
+        scene_.instances.push_back(b);
+    }
+    if (!in.ok) { clear(); return false; }
+    std::stable_sort(scene_.instances.begin(), scene_.instances.end(), [](const B3Instance& a, const B3Instance& b) { return a.t[2] < b.t[2]; });
+    loaded_ = true;
+    return true;
+}
+
+void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, int screenH, int levelHeightPx, double seconds) {
+    if (!loaded_) return;
+    const Uint64 t0 = SDL_GetPerformanceCounter();
+    const float* P = scene_.params;
+    B3Camera cam;
+    cam.viewHeightUnits = P[2];
+    cam.dist = P[3];
+    cam.screenW = screenW;
+    cam.screenH = screenH;
+    cam.x = (camX + screenW / 2.0) / 16.0;
+    cam.y = (levelHeightPx - (camY + screenH / 2.0)) / 16.0 + P[5];
+
+    // Sky: the palette's gradient, top to horizon, in three stops (colours from the dump; the mix is a guess).
+    {
+        auto col = [](float rr, float gg, float bb) {
+            return SDL_Color{static_cast<Uint8>(std::clamp(rr, 0.f, 1.f) * 255.f + 0.5f), static_cast<Uint8>(std::clamp(gg, 0.f, 1.f) * 255.f + 0.5f),
+                             static_cast<Uint8>(std::clamp(bb, 0.f, 1.f) * 255.f + 0.5f), 255};
+        };
+        const SDL_Color top = col(P[6], P[7], P[8]), low = col(P[9], P[10], P[11]), mid = col(P[24], P[25], P[26]);
+        const float h = static_cast<float>(screenH), w = static_cast<float>(screenW);
+        const SDL_Vertex v[6] = {
+            {{0, 0}, top, {0, 0}}, {{w, 0}, top, {0, 0}},
+            {{0, h * 0.5f}, mid, {0, 0}}, {{w, h * 0.5f}, mid, {0, 0}},
+            {{0, h}, low, {0, 0}}, {{w, h}, low, {0, 0}}};
+        const int idx[12] = {0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4};
+        SDL_RenderGeometry(r, nullptr, v, 6, idx, 12);
+    }
+
+    const double D = cam.dist;
+    const double ppu = 16.0;  // px per unit on the play plane (one tile = 16 px)
+    const double fogStart = P[15], fogEnd = P[16], fogMax = P[17];
+    const double fogSpan = std::max(1.0, fogEnd - fogStart);
+    int tris = 0;
+
+    std::vector<SDL_Vertex> vb, fb;
+    std::vector<int> ib, fib;
+    SDL_Texture* curTex = nullptr;
+    SDL_Texture* curFog = nullptr;
+    uint32_t curFlags = 0;
+    auto flush = [&]() {
+        if (!ib.empty()) SDL_RenderGeometry(r, curTex, vb.data(), static_cast<int>(vb.size()), ib.data(), static_cast<int>(ib.size()));
+        if (!fib.empty()) SDL_RenderGeometry(r, curFog, fb.data(), static_cast<int>(fb.size()), fib.data(), static_cast<int>(fib.size()));
+        vb.clear(); ib.clear(); fb.clear(); fib.clear();
+    };
+    std::vector<float> sx, sy, sf;
+    std::vector<char> okv;
+
+    for (const B3Instance& inst : scene_.instances) {
+        const double dzc = D - inst.t[2];
+        if (dzc < 2.0) continue;
+        for (uint32_t mi : scene_.models[inst.model]) {
+            const B3Mesh& m = scene_.meshes[mi];
+            // frustum cull: the bounding sphere's screen circle against the screen
+            {
+                const double wx = inst.m[0] * m.cx + inst.m[1] * m.cy + inst.m[2] * m.cz + inst.t[0];
+                const double wy = inst.m[3] * m.cx + inst.m[4] * m.cy + inst.m[5] * m.cz + inst.t[1];
+                const double wz = inst.m[6] * m.cx + inst.m[7] * m.cy + inst.m[8] * m.cz + inst.t[2];
+                const double dz = D - wz;
+                if (dz < 2.0) continue;
+                const double k = ppu * D / dz;
+                const double px = screenW / 2.0 + (wx - cam.x) * k, py = screenH / 2.0 - (wy - cam.y) * k;
+                const double rad = m.radius * inst.biggestScale * k;
+                if (px + rad < 0 || px - rad > screenW || py + rad < 0 || py - rad > screenH) continue;
+            }
+            SDL_Texture* tx = m.tex >= 0 && m.tex < static_cast<int>(scene_.tex.size()) ? scene_.tex[static_cast<size_t>(m.tex)] : nullptr;
+            SDL_Texture* fx = m.tex >= 0 && m.tex < static_cast<int>(scene_.fogTex.size()) ? scene_.fogTex[static_cast<size_t>(m.tex)] : nullptr;
+            if (tx != curTex || m.flags != curFlags) {
+                flush();
+                curTex = tx; curFog = fx; curFlags = m.flags;
+                const SDL_BlendMode bm = (m.flags & 2) ? SDL_BLENDMODE_ADD : SDL_BLENDMODE_BLEND;
+                if (tx) SDL_SetTextureBlendMode(tx, bm);
+            }
+            const size_t nv = m.verts.size();
+            sx.assign(nv, 0); sy.assign(nv, 0); sf.assign(nv, 0); okv.assign(nv, 0);
+            float fogHi = 0.f;
+            for (size_t i = 0; i < nv; ++i) {
+                const B3Vertex& v = m.verts[i];
+                const double wx = inst.m[0] * v.x + inst.m[1] * v.y + inst.m[2] * v.z + inst.t[0];
+                const double wy = inst.m[3] * v.x + inst.m[4] * v.y + inst.m[5] * v.z + inst.t[1];
+                const double wz = inst.m[6] * v.x + inst.m[7] * v.y + inst.m[8] * v.z + inst.t[2];
+                const double dz = D - wz;
+                if (dz < 1.0) continue;  // behind / on the near plane: triangles using it are dropped (no clipping needed for far scenery)
+                const double k = ppu * D / dz;
+                sx[i] = static_cast<float>(screenW / 2.0 + (wx - cam.x) * k);
+                sy[i] = static_cast<float>(screenH / 2.0 - (wy - cam.y) * k);
+                const double f = std::clamp((dz - fogStart) / fogSpan, 0.0, 1.0) * fogMax;
+                sf[i] = static_cast<float>(f);
+                fogHi = std::max(fogHi, sf[i]);
+                okv[i] = 1;
+            }
+            const bool cull = !(m.flags & 8) && !(m.flags & 1);
+            const float du = m.scrollU * static_cast<float>(seconds), dv = m.scrollV * static_cast<float>(seconds);
+            const bool wantFog = fogHi > 0.01f && fx;
+            const int base = static_cast<int>(vb.size());
+            // emit the whole piece's vertices once, then indices (front-facing triangles inside the screen)
+            bool any = false;
+            std::vector<int>& dst = ib;
+            const size_t before = dst.size();
+            for (size_t t = 0; t + 2 < m.tris.size(); t += 3) {
+                const uint32_t a = m.tris[t], b = m.tris[t + 1], c = m.tris[t + 2];
+                if (!okv[a] || !okv[b] || !okv[c]) continue;
+                const float minx = std::min(sx[a], std::min(sx[b], sx[c])), maxx = std::max(sx[a], std::max(sx[b], sx[c]));
+                const float miny = std::min(sy[a], std::min(sy[b], sy[c])), maxy = std::max(sy[a], std::max(sy[b], sy[c]));
+                if (maxx < 0 || minx > screenW || maxy < 0 || miny > screenH) continue;
+                if (cull) {
+                    const float area = (sx[b] - sx[a]) * (sy[c] - sy[a]) - (sx[c] - sx[a]) * (sy[b] - sy[a]);
+                    if (area > 0) continue;  // y-down screen: counter-clockwise front faces come out negative
+                }
+                dst.push_back(base + static_cast<int>(a));
+                dst.push_back(base + static_cast<int>(b));
+                dst.push_back(base + static_cast<int>(c));
+                any = true;
+                ++tris;
+            }
+            if (!any) { (void)before; continue; }
+            vb.reserve(vb.size() + nv);
+            for (size_t i = 0; i < nv; ++i) {
+                const B3Vertex& v = m.verts[i];
+                SDL_Vertex o;
+                o.position = {sx[i], sy[i]};
+                o.color = {v.r, v.g, v.b, v.a};
+                o.tex_coord = {v.u + du, v.v + dv};
+                vb.push_back(o);
+            }
+            if (wantFog) {
+                const int fbase = static_cast<int>(fb.size());
+                for (size_t i = 0; i < nv; ++i) {
+                    SDL_Vertex o = vb[static_cast<size_t>(base) + i];
+                    o.color = {255, 255, 255, static_cast<Uint8>(std::clamp(sf[i], 0.f, 1.f) * m.verts[i].a)};
+                    fb.push_back(o);
+                }
+                for (size_t k = before; k < ib.size(); ++k) fib.push_back(ib[k] - base + fbase);
+            }
+            if (wantFog) flush();  // fog goes over its own piece before the next (nearer) piece
+        }
+    }
+    flush();
+    lastTris_ = tris;
+    static const bool logTiming = std::getenv("MVR_B3_TIMING") != nullptr;
+    static double sumMs = 0;
+    static int frames = 0;
+    if (logTiming) {
+        sumMs += (SDL_GetPerformanceCounter() - t0) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
+        if (++frames == 20) { SDL_Log("Backdrop3D: %.3f ms/frame CPU (avg of 20), %d triangles", sumMs / 20.0, tris); frames = 0; sumMs = 0; }
+    }
+    lastMs_ = (SDL_GetPerformanceCounter() - t0) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
+}
+
+}  // namespace mvr
