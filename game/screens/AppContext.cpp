@@ -229,6 +229,15 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     stageRecords.load((fs::path(configPath).parent_path() / "stage_records.json").string());  // STAGE CLEAR best time / score
     saves.setDir(fs::path(configPath).parent_path().string());  // Classic Adventure saves, next to config.json
     if (!args.padScript.empty() && !padScript.load(args.padScript)) SDL_Log("pad script: cannot read %s", args.padScript.c_str());
+    padScript.setProbe([this](const std::string& what) -> std::string {  // "remember" / "same" (b6-exithang)
+        if (what == "level") return viewer.currentFile();
+        if (what == "hubfocus" && levelsHub) {
+            if (const mvr::LevelInfo* lv = levelsHub->focusedLevel()) return lv->path;
+            if (const mvr::StageMeta* s = levelsHub->focusedStage()) return "online:" + s->id;
+            return "(none)";
+        }
+        return "?";
+    });
     pads.init(padMappings);
 #ifdef __WII__
     wiiInput.init();
@@ -540,6 +549,7 @@ void AppContext::setTitleBgm(std::string choice) {
 }
 
 void AppContext::openAttract() {
+    attractStale = false;
     size_t pick = kAttractLevel;
     if (args.attractStyle.empty()) {
         if (attractPool.empty()) {
@@ -796,10 +806,24 @@ void AppContext::leavePlay() {
     transition(Fx::FadeOut, 30, [this, from, file] {
         const Run was = run;
         viewer.setStopAtGoal(false);
+        if (was == Run::None && levelsHub && (from == PlayFrom::Levels || from == PlayFrom::MyLevels)) {
+            // b6-exithang (Anthony: "died, tried exiting a level, not responding ... it went to another level"): straight
+            // back to the list. toTitle() here loaded a random title stage (openAttract: a full blocking level load, seconds
+            // for a big Wonder / SM64 one) that the hub then covered. The played stage stays in the viewer, stopped; the
+            // title stage loads when a screen that shows it comes up (attractStale, AppContext::tick / Levels Back).
+            playFrom = PlayFrom::Title;
+            viewer.newGame();
+            viewer.setPlaying(false);
+            viewer.setDemo(false);
+            viewer.releaseInput();
+            attractStale = true;
+            if (from == PlayFrom::Levels) { levelsHub->resume(); screen = ScreenId::Levels; }  // same tab and row
+            else openMyLevels(file);                                                         // on the level just played
+            fx.start(Fx::FadeIn, 40);
+            return;
+        }
         toTitle(false);
-        if (was != Run::None) runToPicker();                                       // its own list (progress lost)
-        else if (from == PlayFrom::Levels && levelsHub) { levelsHub->resume(); screen = ScreenId::Levels; }  // same tab and row
-        else if (from == PlayFrom::MyLevels) openMyLevels(file);                   // on the level just played
+        if (was != Run::None) runToPicker();  // its own list (progress lost)
     });
 }
 

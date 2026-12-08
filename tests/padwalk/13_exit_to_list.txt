@@ -1,0 +1,97 @@
+# Walk 13 (b6-exithang, Anthony: "I died and tried exiting a level and the game is not responding ... it went to another
+# level"): LEVELS hub > GAME LEVELS > a middle stage, then the last stage of the list > die (Give up 1 life) > pause >
+# Back to Levels. Back in the list on the same row, the viewer still on that stage (no other stage loaded), and no long
+# main-thread stall on the way back (maxgap: a blocking level load is seconds on the hidden software renderer).
+until Title 600
+wait 90
+press A
+wait 200
+press Right
+wait 30
+press A
+until Levels 300
+wait 30
+press RB
+wait 30
+log --- a middle stage
+press Down
+wait 10
+press Down
+wait 10
+press Down
+wait 20
+remember hubfocus
+shot middle_row
+press A 12
+wait 60
+press A 12
+until Play 1800
+wait 120
+remember level
+press Start 12
+wait 40
+press Down 12
+press Down 12
+press A 12
+until Intro 900
+until Play 900
+wait 60
+press Start 12
+wait 40
+press Up 12
+wait 10
+maxgap -1
+press A 12
+until Levels 600
+wait 30
+maxgap 1500
+same hubfocus
+same level
+shot middle_back
+log --- the last stage of the list
+press RT 12
+wait 10
+press RT 12
+wait 10
+press RT 12
+wait 10
+press RT 12
+wait 10
+press RT 12
+wait 10
+press RT 12
+wait 10
+press RT 12
+wait 10
+press RT 12
+wait 20
+remember hubfocus
+shot last_row
+press A 12
+wait 60
+press A 12
+until Play 1800
+wait 120
+remember level
+press Start 12
+wait 40
+press Down 12
+press Down 12
+press A 12
+until Intro 900
+until Play 900
+wait 60
+press Start 12
+wait 40
+press Up 12
+wait 10
+maxgap -1
+press A 12
+until Levels 600
+wait 30
+maxgap 1500
+same hubfocus
+same level
+shot last_back
+press B
+until Title 300

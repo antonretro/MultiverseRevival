@@ -72,6 +72,15 @@ void PadScript::setButton(int b, bool down) {
 bool PadScript::step(ScreenId current, const char* overlay) {
     ++frame_;
     const std::string here = overlay && *overlay ? overlay : screenName(current);  // what the player sees
+    {  // "maxgap": wall time between two ticks (a stall on the main thread shows as one long gap)
+        const Uint64 now = SDL_GetPerformanceCounter();
+        if (lastTick_ != 0) {
+            const double ms = static_cast<double>(now - lastTick_) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
+            maxGapMs_ = std::max(maxGapMs_, ms);
+            if (ms > 500.0) say("  slow  tick took " + std::to_string(static_cast<int>(ms)) + " ms (now on " + here + ")");
+        }
+        lastTick_ = now;
+    }
     if (!js_) { attach(); wait_ = 30; return false; }  // let the pad connect (SDL_CONTROLLERDEVICEADDED)
     if (release_ != -100 && releaseIn_ > 0 && --releaseIn_ == 0) { setButton(release_, false); release_ = -100; wait_ = std::max(wait_, 8); }
     if (stickOn_ && --stickLeft_ <= 0) {
@@ -163,6 +172,28 @@ bool PadScript::step(ScreenId current, const char* overlay) {
         }
         say(std::string("[") + here + "] " + line);
         wait_ = 8;
+    } else if (cmd == "remember" || cmd == "same") {
+        std::string what;
+        in >> what;
+        const std::string now = probe_ ? probe_(what) : std::string();
+        if (cmd == "remember") {
+            remembered_[what] = now;
+            say("-- remember " + what + " = " + now);
+        } else if (remembered_.count(what) && remembered_[what] == now) {
+            ++passed_;
+            say("  ok    same " + what + " (" + now + ")");
+        } else {
+            ++failed_;
+            say("  FAIL  " + what + " changed: was '" + remembered_[what] + "', now '" + now + "'");
+        }
+    } else if (cmd == "maxgap") {
+        int ms = 0;
+        in >> ms;
+        const int worst = static_cast<int>(maxGapMs_);
+        if (ms < 0) {}  // "maxgap -1": only starts a new measurement
+        else if (worst <= ms) { ++passed_; say("  ok    longest tick " + std::to_string(worst) + " ms (max " + std::to_string(ms) + ")"); }
+        else { ++failed_; say("  FAIL  longest tick " + std::to_string(worst) + " ms (max " + std::to_string(ms) + ")"); }
+        maxGapMs_ = 0;
     } else if (cmd == "log") {
         say("-- " + line.substr(4));
     } else {

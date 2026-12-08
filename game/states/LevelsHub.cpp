@@ -384,6 +384,14 @@ LevelsHub::Action LevelsHub::finishJob() {
         case JobKind::Download:
             if (!job->ok) { showToast(job->error.empty() ? "Download failed" : job->error); return Action::None; }
             rescanMine();
+            if (!playWhenDownloaded_) {  // the player left the hub meanwhile: saved, not started (b6-exithang)
+                std::string name = fs::path(job->playPath).stem().string();
+                if (const size_t at = name.rfind(" ["); at != std::string::npos && at > 0) name.resize(at);  // "<Title> [<id>]"
+                showToast("Downloaded: " + name);
+                applyFilter();
+                return Action::None;
+            }
+            playWhenDownloaded_ = false;
             closePopup();
             chosen_ = job->playPath;
             return Action::Play;
@@ -453,6 +461,7 @@ void LevelsHub::open() {
     popup_ = Popup::None;
     zone_ = Zone::List;
     pending_ = Action::None;
+    playWhenDownloaded_ = false;  // b6-exithang (see resume)
     chosen_.clear();
     applyFilter();
     sound_.clear();
@@ -467,6 +476,7 @@ void LevelsHub::resume() {
     rescanMine();
     popup_ = Popup::None;
     pending_ = Action::None;
+    playWhenDownloaded_ = false;  // b6-exithang: a download still running (or done meanwhile) does not start a stage now
     applyFilter();
     if (!keep.empty()) reselect(keep);
     sound_.clear();
@@ -1007,6 +1017,7 @@ LevelsHub::Action LevelsHub::playStage(const StageMeta& s) {
     if (!fs::exists(path) && listRemote()) {
         if (job_) { showToast("Please wait, still working..."); return Action::None; }
         showToast("Downloading...");
+        playWhenDownloaded_ = true;
         const StageMeta stage = s;
         startJob(JobKind::Download, [stage, dlDir](Job& j, IStageService& svc) { j.ok = svc.download(stage, dlDir, j.playPath, j.error); }, listService());
         return Action::None;
