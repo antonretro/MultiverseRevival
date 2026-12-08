@@ -97,6 +97,7 @@ typedef void (APIENTRY* PFN_glScissor)(GLint, GLint, GLsizei, GLsizei);
 typedef void (APIENTRY* PFN_glBlendFunc)(GLenum, GLenum);
 typedef void (APIENTRY* PFN_glCullFace)(GLenum);
 typedef const GLubyte* (APIENTRY* PFN_glGetString)(GLenum);
+typedef void (APIENTRY* PFN_glPixelStorei)(GLenum, GLint);
 #define B3_G1(N) PFN_gl##N N;
 #else
 #define B3_G1(N) decltype(&::gl##N) N;
@@ -105,6 +106,7 @@ struct Fn1 {
     B3_G1(Clear) B3_G1(ClearColor) B3_G1(Viewport) B3_G1(Enable) B3_G1(Disable) B3_G1(IsEnabled) B3_G1(DepthFunc) B3_G1(DepthMask)
     B3_G1(ColorMask) B3_G1(GetIntegerv) B3_G1(GetFloatv) B3_G1(GetBooleanv) B3_G1(BindTexture) B3_G1(GenTextures) B3_G1(DeleteTextures)
     B3_G1(TexImage2D) B3_G1(TexParameteri) B3_G1(DrawElements) B3_G1(DrawArrays) B3_G1(Scissor) B3_G1(BlendFunc) B3_G1(GetString)
+    B3_G1(PixelStorei)
 } g1;
 #undef B3_G1
 
@@ -148,7 +150,7 @@ bool loadGl() {
     B3_LOAD1(Clear) B3_LOAD1(ClearColor) B3_LOAD1(Viewport) B3_LOAD1(Enable) B3_LOAD1(Disable) B3_LOAD1(IsEnabled) B3_LOAD1(DepthFunc)
     B3_LOAD1(DepthMask) B3_LOAD1(ColorMask) B3_LOAD1(GetIntegerv) B3_LOAD1(GetFloatv) B3_LOAD1(GetBooleanv) B3_LOAD1(BindTexture)
     B3_LOAD1(GenTextures) B3_LOAD1(DeleteTextures) B3_LOAD1(TexImage2D) B3_LOAD1(TexParameteri) B3_LOAD1(DrawElements)
-    B3_LOAD1(DrawArrays) B3_LOAD1(Scissor) B3_LOAD1(BlendFunc)
+    B3_LOAD1(DrawArrays) B3_LOAD1(Scissor) B3_LOAD1(BlendFunc) B3_LOAD1(PixelStorei)
 #undef B3_LOAD1
     state = ok ? 1 : -1;
     return ok;
@@ -572,7 +574,14 @@ B3Gl* b3glCreate(SDL_Renderer* r, const Scene3D& scene) {
     gl.glGenBuffers(1, &g->uboDraw);
     g->grade = gradeFor(scene.theme);
     if (const char* e = std::getenv("MVR_B3_EXPOSURE")) g->grade.exposure = static_cast<float>(std::atof(e));
-    // textures: albedo / emission are sRGB, normal maps linear
+    // textures: albedo / emission are sRGB, normal maps linear.
+    // SDL's GL renderer leaves GL_UNPACK_ROW_LENGTH (the last picture it uploaded's width) and GL_UNPACK_ALIGNMENT 1 set: with a
+    // stale row length every picture of another width uploads sheared (striped, see-through). Tight rows here; SDL sets its own
+    // values again on each of its uploads.
+    g1.PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    g1.PixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+    g1.PixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+    g1.PixelStorei(GL_UNPACK_ALIGNMENT, 4);
     for (const B3RawTex& t : scene.raw) {
         GLuint id = 0;
         if (t.w > 0 && t.h > 0) {
