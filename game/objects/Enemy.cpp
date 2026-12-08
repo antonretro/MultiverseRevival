@@ -15,6 +15,8 @@ static constexpr int kKickGraceTicks = 10;      // inferred: a freshly kicked sh
 static constexpr float kPiranhaHeight = 24.0f;  // inferred from the 16x24 frames
 static constexpr int kPiranhaCycle = 180;       // confirmed (0xb4)
 static constexpr int kPiranhaTurn = 91;         // confirmed (0x5b)
+static constexpr int kBoxedTurnTicks = 12;      // ours [I]: a 2nd wall hit this soon after a turn = boxed in (<= 6 px of room at 0.5 px/tick)
+static constexpr int kBoxedRetryTicks = 120;    // ours [I]: a boxed-in walker tries again after this long
 
 Enemy::Enemy(Kind kind, float feetX, float feetY) : kind_(kind), x_(feetX), y_(feetY) {
     crawler_.x=feetX; crawler_.y=feetY;
@@ -309,6 +311,10 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
         }
         ++age_;
     }
+    if (state_ == State::Walk) {
+        if (sinceTurn_ < 1000) ++sinceTurn_;
+        if (boxedTicks_ > 0 && --boxedTicks_ == 0 && vx_ == 0) { vx_ = boxedVx_; sinceTurn_ = 0; }  // try the other way again
+    }
     if (state_ == State::Walk && onGround_ && kind_ == Kind::RedKoopa && !groundAhead(c)) vx_ = -vx_;  // red Koopas turn at ledges
 
     vy_ = std::min(vy_ + stageGravity, kMaxFall);
@@ -339,7 +345,19 @@ void Enemy::moveX(const CollisionFn& c) {
             // On a slope, the flat block at its top is a step, not a wall: walk onto it (as Player::stepOntoFlat; slopes are ours).
             if (ty == bottom && onSlope(c) && y_ - ty * T <= halfWidth() + std::fabs(vx_) + 2.0f && c(tx, ty - 1) != TileCollision::Solid) continue;
             x_ = vx_ > 0 ? tx * T - halfWidth() : (tx + 1) * T + halfWidth();
-            vx_ = -vx_;  // walkers and shells bounce off walls
+            // Walkers and shells bounce off walls. The original turns on EVERY wall contact with no cool-down [C: 2019
+            // EnemyObjectBase::vfunction54 @ 0x005d7e30 / vfunction55 @ 0x005d7d90 flip the speed and the facing flag; GameObjectBase::
+            // vfunction23 / vfunction54 @ 0x004d0..., the latter pushes out to the wall edge +-6 px (13 px wide, int(13/2)): ~1-2 px of
+            // slack in a 16 px gap]. So a walker in a one-block gap flips every 2-6 ticks there too. Ours (Anthony: "glitching like crazy"): the
+            // second wall hit within kBoxedTurnTicks of the last turn means it is boxed in; it stands still facing the wall
+            // instead of flipping its sprite every few ticks, and retries after kBoxedRetryTicks [I].
+            if (state_ == State::Walk) {
+                if (sinceTurn_ < kBoxedTurnTicks) { boxedVx_ = -vx_; vx_ = 0; boxedTicks_ = kBoxedRetryTicks; }
+                else vx_ = -vx_;
+                sinceTurn_ = 0;
+            } else {
+                vx_ = -vx_;
+            }
             // One "HitBlock" per contact: a shell wedged in a narrow gap hits a wall every tick or two; it stays quiet
             // until 8 ticks pass with no hit (Revival rule).
             if (state_ == State::ShellSliding) {
