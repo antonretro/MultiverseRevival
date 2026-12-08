@@ -130,6 +130,8 @@ public:
     // footer's "Server" button. Uploads, codes and the clear check always use the Revival service given to the constructor.
     void setNeoarcService(std::shared_ptr<IStageService> s) { neoarc_ = std::move(s); }
     bool onNeoarc() const { return onNeoarc_ && neoarc_; }
+    // "Revival server timed out" while the Discord list is shown because of it ("" = the player chose this source).
+    const std::string& fallbackReason() const { return fallbackWhy_; }
     void setOnlineSource(bool neoarc);  // switches the ONLINE list (keeps each server's list in its service)
     // The profile name, for "My levels" (neoarc's server: the levels by this creator) and "These are mine".
     void setPlayerName(std::string n) { playerName_ = std::move(n); }
@@ -319,6 +321,7 @@ private:
     bool gameScanned_ = false, onlineFetched_ = false;
     int onlineWait_ = 0;  // frames until the ONLINE list is fetched (one "Loading stage list" frame first)
     std::string onlineError_;
+    std::string fallbackWhy_;  // ONLINE: the Revival server failed and the Discord list is shown instead: why, one short line ("" = no fallback)
 
     Tab tab_ = Tab::Mine;
     LevelFilter filter_[kTabCount];
