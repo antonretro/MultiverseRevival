@@ -22,6 +22,8 @@ namespace mvr {
 //   log <text>
 //   tap <x> <y>               a stylus tap at that pixel of a 320x240 touch screen (3DS bottom screen)
 //   shot <name>               saves the screen to <file>.<name>.bmp (3DS: both screens, 400x480)
+//   key [ctrl+][shift+]<k>    a keyboard press: a letter, Escape or Return, with modifiers held for it (editor shortcuts)
+//   click <x> <y> / hover <x> <y>   the mouse at that point in UI units (a left click, or only a move)
 // Buttons: A B X Y Back Start LB RB LT RT LS RS Up Down Left Right. The run ends with "pad script: N passed, M failed"
 // on stdout and in <file>.log, and the game quits (exit code 1 when anything failed).
 class PadScript {
@@ -47,6 +49,7 @@ private:
     std::string untilScreen_;
     int untilLeft_ = 0;
     bool stickOn_ = false;
+    bool modsHeld_ = false;  // "key ctrl+shift+s" set the modifier state; cleared before the next line
     int stickLeft_ = 0;
     SDL_Joystick* js_ = nullptr;
     int index_ = -1;

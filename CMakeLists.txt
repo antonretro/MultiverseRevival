@@ -277,6 +277,7 @@ add_library(mvr_game STATIC
     game/ui/Changelog.cpp
     game/ui/HeadlineFonts.cpp
     game/ui/MenuPane.cpp
+    game/ui/TextPromptDialog.cpp
     game/ui/LevelText.cpp
     game/ui/MessageBox.cpp
     game/ui/DialogueBox.cpp
@@ -1065,6 +1066,12 @@ add_executable(mvr_style_fallback_audit tests/style_fallback_audit.cpp)
 target_link_libraries(mvr_style_fallback_audit PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_style_fallback_audit PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Style / theme picker list: no duplicate entries. build/mvr_style_picker_tests <data folders> [--list]
+add_executable(mvr_style_picker_tests tests/style_picker_test.cpp)
+target_link_libraries(mvr_style_picker_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_style_picker_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Theme fallbacks + the no-art hide rule: build/mvr_theme_fallback_tests <data folders> (from the repo root)
 add_executable(mvr_theme_fallback_tests tests/theme_fallback_test.cpp)

@@ -62,6 +62,10 @@ public:
     const ThemeSettings& settings(const std::string& style) const;    // newest folder's ThemeSettings ("" = none)
     std::vector<std::string> spriteDirs(const std::string& style) const;  // existing <root>/.../<style>/Sprite, newest first
     std::string baseOf(const std::string& addOn) const;  // "SMW" for "SMWE", else ""
+    // Twins (ours, Beta 6): a style shown inside another style's picker entry instead of beside it ("" = listed itself).
+    // SML1GB -> SML1 (the same art in Game Boy green; its themes join as "<Theme> (Game Boy)"); a "<Style> DEMO2" community
+    // pack (YH2014_FR's Demo 2.1 port of a style a data folder ships) -> that style (only themes the style lacks join it).
+    std::string twinOf(const std::string& style) const;
     // A style's own picture folders (ours, the Super Mario Maker rule): its GameThemes/<style>/Sprite in every data
     // folder, the E add-ons merged into it, its BaseTheme's, and for SMB and the original releases' SMB-based styles
     // (City, MegaSMM, SMBLL, SMO) the shared Resources/Sprite (SMB's art).

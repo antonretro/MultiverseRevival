@@ -18,6 +18,7 @@
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
+#include "game/ui/TextPromptDialog.h"
 #include "game/player/Costume.h"
 #include "game/profile/Profile.h"
 #include "game/levels/DesignFingerprint.h"
@@ -1336,6 +1337,35 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             viewer.levelData().erase("MVRHiddenDecorations");
         }
         for (const auto& [x, t] : was) viewer.editTile(x, row, t);
+    }
+    {  // The kit text prompt (every editor prompt: Save as, level code, fields ...): real Cancel / OK buttons, keys only as
+       // badges on them (Anthony: no key-only features). Clicks act on release over the button.
+        const textprompt::Layout l = textprompt::layout(static_cast<float>(screenLayout().uiW), static_cast<float>(screenLayout().uiH));
+        auto tap = [&](const kit::FRect& b) { click(ed, static_cast<int>(b.cx()), static_cast<int>(b.cy())); };
+        const fs::path cancelled = saveDir / "Prompt Cancel Check.sfmb_map";
+        bool asked = press("menu:0") && press("item:saveas");
+        CHECK(asked && ed.prompting() && ed.promptLabel() == "Save as (name)", "Save as opens the kit text prompt");
+        CHECK(l.ok.w > 0 && l.cancel.w > 0 && l.cancel.r() <= l.ok.x && l.win.contains(l.ok.cx(), l.ok.cy()) &&
+                  l.win.contains(l.cancel.cx(), l.cancel.cy()) && l.win.contains(l.field.cx(), l.field.cy()),
+              "The prompt has a field and Cancel / OK buttons inside its window");
+        CHECK(!textprompt::okBadge().empty() && !textprompt::cancelBadge().empty(), "OK and Cancel carry their key badges (Enter / Esc)");
+        tap(l.field);
+        CHECK(ed.prompting(), "A click on the field keeps the prompt open");
+        tap(l.cancel);
+        CHECK(!ed.prompting() && !fs::exists(cancelled), "Cancel (a click) closes the prompt and saves nothing");
+        asked = press("menu:0") && press("item:saveas");
+        const SDL_Event bs = keyDown(SDLK_BACKSPACE);
+        for (int i = 0; i < 64; ++i) ed.handleEvent(bs);
+        SDL_Event t{};
+        t.type = SDL_TEXTINPUT;
+        std::snprintf(t.text.text, sizeof t.text.text, "%s", "Prompt OK Check");
+        ed.handleEvent(t);
+        CHECK(ed.promptValue() == "Prompt OK Check", "Typing goes into the prompt's field");
+        tap(l.ok);
+        CHECK(asked && !ed.prompting() && fs::exists(saveDir / "Prompt OK Check.sfmb_map"), "OK (a click) answers the prompt: Save as writes the file");
+        asked = press("menu:0") && press("item:saveas");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        CHECK(asked && !ed.prompting(), "Esc still cancels (the Cancel button's badge)");
     }
     {  // File > Save as: the typed name is the file AND the level's name, so MY LEVELS shows it under that name (Anthony, ship
        // 62: a Save As kept the old title and the new level looked missing)

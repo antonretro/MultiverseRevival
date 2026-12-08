@@ -799,6 +799,9 @@ private:
     std::string promptLabel_, promptText_;
     std::function<void(const std::string&)> promptDone_;
     Mode promptReturn_ = Mode::Edit;
+    int promptMouseX_ = -1, promptMouseY_ = -1;  // the kit prompt's pointer (UI units; game/ui/TextPromptDialog)
+    bool promptHeld_ = false;
+    void drawPrompt();
 
     // object list / manage
     std::string listFilter_;
