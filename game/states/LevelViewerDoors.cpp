@@ -9,9 +9,9 @@
 //              Door frames: MapObject.sprite 57 (closed), 60 (locked), 61 (opened with a key), 120/124 (P door frame
 //              when its switch is off, locked/open), 121/125/126 (P door, switch on) — Door::vfunction223 @ 0x004ffbd0.
 //   Key        Item 2025 (DoorKey). Item.sprite frames 22-25. Collecting one adds a key to Mario (the original keeps them
-//              on the Player, Player::vf22; the HUD counter is kept). Up at a locked door sends a key flying to that
-//              door (KeyFlight in game/objects/DoorKey.h: 16-tick hop, 60-tick travel [C]); on arrival the pair unlocks and
-//              "DoorUnlock" plays. Which key / which door is picked ("the door touched") is [I].
+//              on the Player, Player::vf22; the HUD counter is kept). Up at a locked door with a key (Demo 2.1, B6 [C]):
+//              the key is used, "DoorUnlock" plays, the pair opens and Mario goes through in the same press. Without a key:
+//              "DoorLocked". (v7.8's key flight, KeyFlight in game/objects/DoorKey.h, is not used: Demo 2.1 has none.)
 //   KeyCoin    Item 2024 (DoorKeyCoin): a coin (vfunction45 @ 0x00500740 plays "Coin", case 0x24). Mapped to Coin.
 //   P-Switch   EventObject 6020. Event 0x38 sets the stage P timer (+0x11c) to 0x2d0 = 720 ticks and plays "Cannon"
 //              (PSwitch::vfunction204 @ 0x0059dd20); the timer counts down once per tick (FUN_0047fd30 @ 0x0047fd30).
@@ -198,20 +198,16 @@ bool LevelViewer::enterDoor() {
             return true;
         }
         if (locked && keys_ > 0) {
-            // The key leaves Mario and flies to THIS door (the one he touched [I]); the pair unlocks when it arrives
-            // (KeyFlight, DoorKey.h). One key per door pair at a time.
-            bool flying = false;
-            for (const KeyFlight& f : keyFlights_) flying = flying || (f.stage() == stage_ && f.pair() == d.pair);
-            if (!flying) {
-                --keys_;
-                keyFlights_.emplace_back(px, py - 16.0f, d.x, d.y - 16.0f, d.pair, stage_, d.stage.empty() ? -1 : findStageIndex(d.stage));
-            }
-            prevUp_ = true;
-            doorCooldown_ = 20;
-            return true;
-        }
-        if (locked && keys_ <= 0) {
-            playSE("DoorLocked");
+            // B6, Demo 2.1 (the player's door entry FUN_005e8980, Door FUN_004e5c20 / FUN_004e5bb0) [C]: a held key is used
+            // on the spot (holder vf 0x78), the door goes to state 0x70 ("DoorUnlock"; at age 1 the pair loses Locked and both
+            // show the opened-with-a-key frame), and the same press sends the enter-door event 0x2c, so Mario goes through.
+            // Before, this was the v7.8 key flight (76 ticks, then a second Up press): Demo 2.1 has no flight.
+            --keys_;
+            unlockDoorWithKey(d.pair, d.stage.empty() ? -1 : findStageIndex(d.stage));
+            playSE("DoorUnlock");
+            // falls through to the travel below
+        } else if (locked) {
+            playSE("DoorLocked");  // state 0x71 [C]
             prevUp_ = true;
             doorCooldown_ = 20;
             return true;
@@ -292,25 +288,32 @@ bool LevelViewer::enterDoor() {
 }
 
 // Keys in flight (Door::vf38 state 0x5d, DoorKey::vf133): on arrival both doors of the pair unlock and "DoorUnlock" plays.
+// A key opens the door pair `pair` of the current stage, and its far end in another stage (`farStage`, or a door there
+// whose StageName names this stage). Door state 0x70 at age 1 clears Locked on the pair (Demo 2.1 FUN_004e5c20) [C].
+void LevelViewer::unlockDoorWithKey(int pair, int farStage) {
+    unlockDoorPair(stage_, pair);
+    for (DoorInfo& o : doors_) if (o.pair == pair) o.locked = false;
+    if (farStage >= 0 && farStage != stage_) unlockDoorPair(farStage, pair);
+    // A door without StageName can be the return end of a door elsewhere that names this stage: that one opens too
+    // (the same search enterDoor does for the far end).
+    for (int s = 0; s < kStageCount; ++s) {
+        if (s == stage_ || !stageExists(s)) continue;
+        const nlohmann::json* raw = stageObjectsJson(s);
+        if (!raw) continue;
+        for (const DoorInfo& o : parseDoors(*raw))
+            if (o.pair == pair && findStageIndex(o.stage) == stage_) unlockDoorPair(s, pair);
+    }
+}
+
+// v7.8 key flights (DoorKey.h). Demo 2.1 has none and enterDoor no longer starts one (B6); kept so a flight still lands.
 void LevelViewer::updateKeyFlights() {
     for (KeyFlight& f : keyFlights_) {
         if (!f.tick()) continue;
         if (f.stage() == stage_) {
-            unlockDoorPair(stage_, f.pair());
-            for (DoorInfo& d : doors_) if (d.pair == f.pair()) d.locked = false;
+            unlockDoorWithKey(f.pair(), f.farStage());
         } else {
             unlockDoorPair(f.stage(), f.pair());
-        }
-        // the far end of the pair (another stage) opens too: Door::vf38 clears +0xfc on the paired door
-        if (f.farStage() >= 0 && f.farStage() != f.stage()) unlockDoorPair(f.farStage(), f.pair());
-        // A door without StageName can be the return end of a door elsewhere that names this stage: that one opens too
-        // (the same search enterDoor does for the far end).
-        for (int s = 0; s < kStageCount; ++s) {
-            if (s == f.stage() || !stageExists(s)) continue;
-            const nlohmann::json* raw = stageObjectsJson(s);
-            if (!raw) continue;
-            for (const DoorInfo& o : parseDoors(*raw))
-                if (o.pair == f.pair() && findStageIndex(o.stage) == f.stage()) unlockDoorPair(s, f.pair());
+            if (f.farStage() >= 0 && f.farStage() != f.stage()) unlockDoorPair(f.farStage(), f.pair());
         }
         playSE("DoorUnlock");
     }

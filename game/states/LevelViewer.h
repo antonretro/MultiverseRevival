@@ -814,6 +814,7 @@ private:
     std::vector<KeyFlight> keyFlights_;  // keys on their way to a locked door (DoorKey.h)
     void updateKeyFlights();
     void drawKeyFlights(int cx, int cy);
+    void unlockDoorWithKey(int pair, int farStage);  // a used key opens the pair here and its far end (LevelViewerDoors.cpp)
     bool pSwitchArmed_ = true, prevUp_ = false;
     PBlockSystem pBlocks_;  // P Block 81 -> 80 while the P timer runs (B14, StageTiles.h)
     // Block tiles (B15 / B16, LevelViewerBlockTiles.cpp): Donut 64 timers and falls, Flip 152 spins.
