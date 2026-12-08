@@ -1,0 +1,13 @@
+# args: --levels 1
+# Walk 12 (load-flash proof): Levels hub, GAME LEVELS tab -> open the first level -> play. Run with MVR_FRAME_DUMP=<dir> to keep
+# every frame from the click to the level playing (nothing but the circle, the loading card and the intro may show).
+until Levels 300
+wait 150
+shot hub
+press A
+wait 150
+shot detail
+press A
+until Play 1800
+wait 100
+shot play

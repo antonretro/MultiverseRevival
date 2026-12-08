@@ -76,7 +76,7 @@ void LevelViewer::openLevel(size_t index) {
     // b55: the whole load runs on this thread; a first "Loading level" frame goes up before it (only for the real viewer: the
     // editor's hidden picture viewer and the thumbnail maker open many levels quietly). Fast loads skip it (LoadingScope).
     std::unique_ptr<LoadingScope> wait;
-    if (!previewOnly_ && index < levelFiles_.size()) wait = std::make_unique<LoadingScope>("Loading level", true);
+    if (!previewOnly_ && index < levelFiles_.size()) wait = std::make_unique<LoadingScope>("Loading level", true, cleanLoadBackdrop_);
     current_ = index;
     talkSmooth_ = {};  // no talk bubble carried over from the last level
     poolPick_ = -1;  // "Once per play": a new level picks again (deaths and checkpoints keep the pick)
