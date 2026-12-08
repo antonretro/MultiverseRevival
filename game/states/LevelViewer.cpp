@@ -3933,9 +3933,9 @@ void LevelViewer::tick() {
             !player_.wallSliding() && player_.vy() >= prevVy - 0.5f &&  // a wall jump / other jump this tick keeps its own lift
             form_ != powerup::Form::Propeller && form_ != powerup::Form::Cloud && form_ != powerup::Form::Bubble) {
             airSpinUsed_ = true;
-            airSpinTicks_ = 16;  // how long the AirSpin frames show (ours)
-            player_.push(player_.vx(), -0.5f);
-            playSE("JumpSpin");
+            airSpinTicks_ = Player::kAirSpinTicks;  // the AirSpin frames show while state 0x11 lasts (18 ticks [C])
+            player_.startAirSpin();                  // vy -0.5, then the state-0x11 float (Player.h)
+            playSE("JumpSpinOnce");                  // state 0x11 entry sound (FUN_005d2b50 case 0x11 [C]); was "JumpSpin"
         }
         if (player_.onGround() && !wasOnGround) landedTick_ = static_cast<int>(tick_);  // the jump chain's window starts here
         updateGroundPound(wasOnGround);  // card GroundPound 0x200 (LevelViewerAbilities.cpp)
