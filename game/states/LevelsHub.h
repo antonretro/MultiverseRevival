@@ -256,6 +256,10 @@ private:
     };
     std::shared_ptr<Job> job_;
     JobKind jobKind_ = JobKind::None;
+    // b6-exithang: "Download & Play" plays the level when the download is done only while the player is still waiting for
+    // it in the hub. Leaving the hub (another level played, the title) and coming back clears it (resume / open), so a late
+    // download no longer starts a stage by itself the moment the list comes back ("it went to another level").
+    bool playWhenDownloaded_ = false;
     void startJob(JobKind kind, std::function<void(Job&, IStageService&)> work, std::shared_ptr<IStageService> svc = nullptr);
     Action finishJob();  // a finished job's effect; Action::Play when a download is ready
     bool remote() const;            // the Revival service is a network one (uploads, codes)

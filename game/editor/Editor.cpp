@@ -1159,6 +1159,14 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
         viewer_.setItemAt(tx, ty, current_.type, armedOurs ? armedCostume_ : -1);
         return true;
     }
+    // An enemy dropped on a ? / Brick / Hidden block goes inside it, the same gesture as an item (stored in the add-on
+    // "MVREnemyBlock" list; it pops out of the block's top when the block is hit). Anywhere else it is placed as before.
+    if (g == ObjectGroup::Enemy && !lockItems_ && LevelViewer::enemyCanHide(current_.type) &&
+        LevelViewer::containerTile(viewer_.level().tileAt(tx, ty))) {
+        viewer_.setItemAt(tx, ty, current_.type);
+        toast(std::string(current_.name) + " is inside the block (pops out when hit)");
+        return true;
+    }
     const std::string group = groupName(g);
     viewer_.addObject(group, current_.type, wx, wy);
     json& list = viewer_.levelData()[group];
@@ -1444,7 +1452,8 @@ void Editor::copySelection(bool cut) {
         }
         *it = std::move(kept);
     }
-    if (auto it = raw.find("Item"); it != raw.end() && it->is_array()) {
+    for (const char* itemKey : {"Item", LevelViewer::kEnemyBlockKey})  // block contents: items, and enemies inside blocks (add-on list)
+    if (auto it = raw.find(itemKey); it != raw.end() && it->is_array()) {
         json kept = json::array();
         for (const json& o : *it) {
             const int idx = o.value("Index", -1), x = idx % lv.widthTiles, y = idx / lv.widthTiles;
@@ -1452,7 +1461,7 @@ void Editor::copySelection(bool cut) {
             if (inside) {
                 json c = {{"DX", x - region_.x0}, {"DY", y - region_.y0}, {"Type", o.value("Type", 0)}};
                 if (const int ours = costume::itemCostumeOf(o); ours >= 0) c["MVRCostume"] = ours;  // one of our costumes
-                clip_.objects["Item"].push_back(std::move(c));
+                clip_.objects[itemKey].push_back(std::move(c));
             }
             if (!(inside && cut && !lockItems_)) kept.push_back(o);
         }
@@ -1477,15 +1486,18 @@ void Editor::paste(int tx, int ty, bool undoable) {
     json& raw = viewer_.levelData();
     const int w = viewer_.level().widthTiles, h = viewer_.level().heightTiles;
     for (auto it = clip_.objects.begin(); it != clip_.objects.end(); ++it) {
-        if (it.key() == "Item" ? lockItems_ : lockObjects_) continue;
-        if (it.key() == "Item") {
-            json& items = raw["Item"];
+        const bool isContents = it.key() == "Item" || it.key() == LevelViewer::kEnemyBlockKey;
+        if (isContents ? lockItems_ : lockObjects_) continue;
+        if (isContents) {
+            json& items = raw[it.key()];
             if (!items.is_array()) items = json::array();
             for (const json& c : *it) {
                 const int x = tx + c.value("DX", 0), y = ty + c.value("DY", 0);
                 if (x < 0 || y < 0 || x >= w || y >= h) continue;
-                for (size_t i = items.size(); i-- > 0;)  // one item per cell
-                    if (items[i].is_object() && items[i].value("Index", -1) == y * w + x) items.erase(i);
+                for (const char* k : {"Item", LevelViewer::kEnemyBlockKey})  // one thing inside a block per cell
+                    if (auto other = raw.find(k); other != raw.end() && other->is_array())
+                        for (size_t i = other->size(); i-- > 0;)
+                            if ((*other)[i].is_object() && (*other)[i].value("Index", -1) == y * w + x) other->erase(i);
                 json e = {{"Index", y * w + x}, {"Type", c.value("Type", 0)}};
                 if (const int ours = costume::itemCostumeOf(c); ours >= 0) e["MVRCostume"] = ours;  // one of our costumes
                 items.push_back(std::move(e));
@@ -3583,7 +3595,8 @@ void Editor::drawOverlays() {
     const json& raw = viewer_.levelData();
     // Items in their cells (inside a block they are hidden in play, so the editor shows a small icon on the block).
     if (!hideItems_)
-        if (auto it = raw.find("Item"); it != raw.end() && it->is_array())
+        for (const char* itemKey : {"Item", LevelViewer::kEnemyBlockKey})  // enemies inside blocks get the same small badge
+        if (auto it = raw.find(itemKey); it != raw.end() && it->is_array())
             for (const json& o : *it) {
                 const int idx = o.value("Index", -1);
                 if (idx < 0) continue;

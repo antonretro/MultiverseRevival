@@ -616,6 +616,45 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(bx * 16 + 8), sy(by * 16 + 8)));
         ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(bx * 16 + 8), sy(by * 16 + 8)));
         CHECK(viewer.itemAt(bx, by) == 2002, "Dropping a Mushroom on a ? block makes it the block's contents");
+        // --- enemies inside blocks (add-on "MVREnemyBlock"): drag a Goomba onto a brick; badge, replace, clear ---
+        press("search");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        press("search");
+        typeText(ed, "goomba");
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        if (ed.findButton("pal:3001", x, y)) {
+            const int gx = bx + 2;
+            viewer.editTile(gx, by, 1);  // a brick
+            const size_t enemiesBefore = viewer.levelData()["Enemy"].size();
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(gx * 16 + 8), sy(by * 16 + 8)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(gx * 16 + 8), sy(by * 16 + 8)));
+            CHECK(viewer.enemyContentAt(gx, by) == 3001, "Dropping a Goomba on a brick puts it inside the block (MVREnemyBlock)");
+            CHECK(viewer.levelData()["Enemy"].size() == enemiesBefore, "...no loose Goomba is placed");
+            CHECK(viewer.itemAt(gx, by) == 3001, "...it counts as the block's contents (badge, clear and replace use itemAt)");
+            bool inItems = false;
+            for (const auto& o : viewer.levelData()["Item"])
+                if (o.value("Index", -1) == by * viewer.level().widthTiles + gx) inItems = true;
+            CHECK(!inItems, "...the original's own Item list is untouched");
+            viewer.setItemAt(gx, by, 2002);  // replace with an item
+            CHECK(viewer.enemyContentAt(gx, by) == 0 && viewer.itemAt(gx, by) == 2002, "Replacing the contents with an item removes the enemy");
+            viewer.setItemAt(gx, by, 3001);
+            viewer.setItemAt(gx, by, 0);  // clear
+            CHECK(viewer.itemAt(gx, by) == 0 && !viewer.levelData().contains("MVREnemyBlock"), "Clearing the contents removes the enemy (and the empty add-on list)");
+            // a Goomba dropped on empty air is still a placed enemy
+            ed.findButton("pal:3001", x, y);
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(gx * 16 + 8), sy((by - 3) * 16 + 8)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(gx * 16 + 8), sy((by - 3) * 16 + 8)));
+            CHECK(viewer.levelData()["Enemy"].size() == enemiesBefore + 1, "A Goomba dropped on empty air is placed as before");
+            viewer.levelData()["Enemy"].erase(viewer.levelData()["Enemy"].size() - 1);
+            viewer.objectsChanged();
+            viewer.editTile(gx, by, 0);
+        } else {
+            CHECK(false, "the palette has the Goomba (pal:3001)");
+        }
         press("search");
         ed.handleEvent(keyDown(SDLK_ESCAPE));
 

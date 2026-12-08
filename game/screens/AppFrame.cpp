@@ -129,7 +129,12 @@ void AppContext::tick() {
         viewer.setDemo(false);
         viewer.releaseInput();
     }
-    if (overTitle) tickAttract();
+    // b6-exithang: the LEVELS hub covers the whole screen, so the title stage does not run (or rotate: each new title stage
+    // is a full blocking level load) behind it. A screen that shows the title stage loads it first if a stage left it stale.
+    if (overTitle && screen != ScreenId::Levels) {
+        if (attractStale) openAttract();
+        tickAttract();
+    }
     if (mvr::update::Info found; updateChecker.poll(found)) {  // a newer version exists: say so on the title
         updateInfo = found;
         updateAvailable = true;

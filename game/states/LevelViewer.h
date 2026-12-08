@@ -188,8 +188,14 @@ public:
     struct Snapshot { std::vector<uint16_t> tiles; nlohmann::json raw; int widthTiles = 0, heightTiles = 0; };
     Snapshot snapshot() const;
     void restore(const Snapshot& s);
-    // Items by tile cell (Index). type 0 removes.
+    // Items by tile cell (Index). type 0 removes. An enemy (Goomba, Koopa ...) inside a ? / Brick / Hidden block is stored apart,
+    // in the add-on list "MVREnemyBlock" ([{"Index", "Type"}], ours: the original ignores it, and its own "Item" list is
+    // untouched); itemAt / setItemAt treat it as that cell's contents, so the editor's badge, clear and replace work as for items.
+    static constexpr const char* kEnemyBlockKey = "MVREnemyBlock";
     int itemAt(int tx, int ty) const;
+    int enemyContentAt(int tx, int ty) const;  // the enemy type inside that block (0 = none)
+    static bool enemyCanHide(int type);        // a type an enemy block can hold (the Enemy class' walkers, not plants)
+    static bool containerTile(uint16_t id) { return id == 1 || id == 2 || id == 3; }
     // oursCostume: one of our costumes (1000+) for a Mystery shroom item, stored as "MVRCostume" on the entry (costume::itemTypeFor
     // gives 2800 for ours); -1 = none.
     void setItemAt(int tx, int ty, int type, int oursCostume = -1);
@@ -658,6 +664,7 @@ private:
     bool pounding_ = false, poundDownHeld_ = false;  // card GroundPound 0x200 (LevelViewerAbilities.cpp)
     int poundTicks_ = 0, poundCooldown_ = 0;
     float poundVy_ = 0;
+    int poundBlockHits_ = 0, poundEnemyHits_ = 0, poundCannons_ = 0;  // blocks / enemies hit, "Cannon" landings (tests)
     void updateGroundPound(bool wasOnGround);
     // Item box (card ItemBox 0x20, LevelViewerAbilities.cpp): the stored item type, -1 = empty (Player +0x154 [C]).
     int reserveItem_ = -1;
@@ -670,6 +677,9 @@ private:
     void updateItemBox();
 public:
     bool pounding() const { return pounding_; }
+    int poundBlockHits() const { return poundBlockHits_; }
+    int poundEnemyHits() const { return poundEnemyHits_; }
+    int poundCannons() const { return poundCannons_; }
     int reserveItem() const { return reserveItem_; }
     void useItemBox();  // releases the stored item (button 6, or a tap on the HUD box)
 private:
@@ -959,6 +969,13 @@ private:
     // Beta 5.2 (#53): Enemies (3000s), Vehicles (8001-8007 incl. Kuribo's Shoe 8004), and Helmets (9001+) placed inside
     // container blocks (? / Brick / Hidden) are also stored in blockContents_ and spawned when bumped.
     std::unordered_map<int, int> blockContents_;  // tile index -> item/enemy/vehicle/helmet type
+    // An enemy that came out of a block (hit from below or broken): it rises out of the block's top for kEnemyEmergeTicks, with no
+    // contact and no AI (like an item emerging; no enemy reaches Mario or the world yet), then joins enemies_ and walks on its own.
+    // Timing: 18 ticks for the tile (an item takes 32 at 0.5 px/tick; the task asked ~16-20) [guess; not traced in the original].
+    static constexpr int kEnemyEmergeTicks = 18;
+    struct EmergingEnemy { Enemy enemy; int t = 0; float topY = 0; };
+    std::vector<EmergingEnemy> emergingEnemies_;
+    void updateEmergingEnemies();
     struct BlockShoeExtra { bool stiletto = false, winged = false, powerUp = false; };
     std::unordered_map<int, BlockShoeExtra> blockShoeExtra_;
     static bool isContainerBlockTile(uint16_t id) { return id == 1 || id == 2 || id == 3; }
@@ -1287,6 +1304,7 @@ public:
     const PlatformState& platforms() const { return plat_; }
     PlatformState& platformsForTest() { return plat_; }  // proof tools only (tests/b55_proof.cpp drops a lift to watch it respawn)
     const std::vector<Enemy>& enemies() const { return enemies_; }
+    int emergingEnemyCount() const { return static_cast<int>(emergingEnemies_.size()); }  // read-only, for tests (enemy blocks)
     const std::vector<Item>& items() const { return items_; }  // read-only, for tests
     int flyingCostumeCount() const { return static_cast<int>(flyingCostumes_.size()); }  // costume fly-off pieces alive (tests)
     int blockBump(int tx, int ty) const { return bumpOffset(tx, ty); }  // px the block is drawn above its place (tests)

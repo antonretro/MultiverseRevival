@@ -766,6 +766,12 @@ target_link_libraries(mvr_emerge_clip_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_emerge_clip_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Enemies inside blocks (add-on MVREnemyBlock): save round trip + hit from below: build/mvr_enemy_block_tests <game data folder>
+add_executable(mvr_enemy_block_tests tests/enemy_block_test.cpp)
+target_link_libraries(mvr_enemy_block_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_enemy_block_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Release gate: every palette object x style x theme, lists placeholder boxes / missing art / our stand-ins:
 # build/mvr_placeholder_scan <out folder> <game data folder> [more folders] [--only <style>]
 add_executable(mvr_placeholder_scan tests/placeholder_scan.cpp)

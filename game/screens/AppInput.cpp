@@ -20,6 +20,7 @@
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Anim.h"
+#include "game/abilities/AbilityCards.h"
 #include "game/states/KitDemo.h"
 #include "game/ui/OptionsPreview.h"
 #include "game/states/StatsScreen.h"
@@ -402,6 +403,10 @@ bool AppContext::pollEvents() {
         }
         if (e.type == SDL_APP_WILLENTERBACKGROUND) {  // Android: SDL keeps pumping until this has been read, then blocks
             enterBackground();
+            continue;
+        }
+        if (e.type == SDL_RENDER_TARGETS_RESET || e.type == SDL_RENDER_DEVICE_RESET) {  // Direct3D: cached card pictures rebuilt
+            mvr::abilities::forgetCardTextures();
             continue;
         }
         // A pad (or, on Android, a TV remote / handheld key) hides the touch overlay until the next touch. Not the phone's own

@@ -357,6 +357,10 @@ struct AppContext {
     std::string activeTitleMusic;
     std::vector<size_t> attractPool;
     size_t lastAttractLevel = static_cast<size_t>(-1);
+    // b6-exithang: leaving a stage for the LEVELS hub keeps the stage in the viewer (the hub covers the whole screen) instead
+    // of loading a random title stage on the spot (a full blocking level load: "not responding", then "another level"). The
+    // title stage is loaded when a screen that shows it comes up (AppContext::tick).
+    bool attractStale = false;
     size_t attractIdx = 0;  // D2: the title cycles through shuffled stages: each scrolls past, fades out, the next fades in
     SceneTransition attractFx;
     double attractX = 0;
