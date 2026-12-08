@@ -11,8 +11,8 @@ B6C = E:/mvr_tmp/proof_b6c/shots (installed 80c25d6a)
 |---|---|---|---|---|
 | 1 | Delete button is square (My Levels / Levels hub pop-up) | modals-kit | DONE + proof (ship 69) | S69/row1_mylevels_delete_a.png |
 | 2 | Menu accent flashes red to blue entering Shop / Mail | modals-kit | done, no proof (f149131, merged 54b083c4; a one-frame flash, needs a clip) |  |
-| 3 | Marimba Block 8-bit in NSMBWii (and HD styles) | platform-art | NOT DONE for NSMBWii (NSMBU/NSMB now use the style's Music Block, c1428500); queued HD-art job | NOTES/shots/ship69_proof/proof69_sheet.png (top strip: NSMBWii still blocky, NSMBU good) |
-| 4 | Sign low-res in NSMBWii | platform-art | NOT DONE (no fix in git; queued HD-art job) |  |
+| 3 | Marimba Block 8-bit in NSMBWii (and HD styles) | b6-hdart | coded 2b38d213 (in review): no HD Marimba exists in any data; DECIDED (coordinator, "decide and keep going", Anthony may override): HD styles use the style's real HD Music Block recoloured red-orange, NSMBWii borrows NSMBU's; @2x now keeps the tint. Needs installed shot | NOTES/shots/ship69_proof/proof69_sheet.png (top strip: NSMBWii still blocky, NSMBU good) |
+| 4 | Sign low-res in NSMBWii | b6-hdart | coded b5a51f9b (in review): NSMBWii's own @2x arrow is blocky in the original data itself; DECIDED (fix, don't swap; Anthony may override): keep NSMBWii's real sign, not NSMBU's red/white one; editor palette icons now use the sharp MapObject frames. Needs installed shot |  |
 | 5 | Poison Mushroom 8-bit in NSMBWii | platform-art | NOT DONE (no fix in git; queued HD-art job) |  |
 | 6 | Toad low-res in NSMBWii / HD styles | platform-art | blocked: no real HD Toad art; needs a rip from his game copy (Scale2x @2x partners exist, 42d51f0d / db4a41ab) |  |
 | 7 | Koopas don't turn at walls | parity-objects | DONE + proof (01d6a41b / fa116545; single frame, older ship 69; a motion re-shoot would be stronger) | NOTES/proof_ship69/row7_koopa_wall_and_slope_SMB3.png |
