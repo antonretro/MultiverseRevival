@@ -470,6 +470,31 @@ void Editor::trimPreviews() {
     }
 }
 
+// SDL_RENDER_DEVICE_RESET: every texture made before it is dead. Each is freed and made again when next drawn (card
+// pictures from their PNGs, the palette sheet from its folder). The viewer does its own (LevelViewer::render).
+void Editor::dropTexturesAfterReset() {
+    renderResets_ = LevelViewer::renderResets();
+    for (auto& [k, t] : previews_) if (t) SDL_DestroyTexture(t);
+    previews_.clear();
+    previewUsed_.clear();
+    previewQueue_.clear();
+    previewQueued_.clear();
+    paletteTex_.reset();
+    paletteKey_.clear();
+    paletteCleanKey_.clear();
+    if (paletteClean_) SDL_DestroyTexture(paletteClean_);
+    paletteClean_ = nullptr;
+    for (auto& [n, t] : charHeads_) if (t) SDL_DestroyTexture(t);
+    charHeads_.clear();
+    freeCostumeThumbs();
+    for (SDL_Texture*& icon : toolIcons_) {
+        if (icon) SDL_DestroyTexture(icon);
+        icon = nullptr;
+    }
+    if (previewTarget_) SDL_DestroyTexture(previewTarget_);
+    previewTarget_ = nullptr;
+}
+
 // Makes one picture: from its PNG when the cache is valid, else by drawing the sample stage (and saving the PNG).
 // keep = false (background fill): no texture is kept. Returns true when it drew the sample stage.
 bool Editor::makePreview(const std::string& style, const std::string& theme, bool keep, LevelViewer* via) {

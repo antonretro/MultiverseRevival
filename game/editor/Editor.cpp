@@ -3801,6 +3801,7 @@ void Editor::drawPanel(const char* title, const std::vector<Field>& fields, cons
 }
 
 void Editor::renderWorld(double alpha) {
+    if (renderResets_ != LevelViewer::renderResets()) dropTexturesAfterReset();  // device lost: no dead textures drawn
     viewer_.render(mode_ == Mode::Playtest ? alpha : 1.0);
     if (mode_ == Mode::Theme) return;  // the sample stage of the previews; the menu covers it
     if (mode_ != Mode::Playtest) drawOverlays();
@@ -3810,6 +3811,7 @@ void Editor::renderWorld(double alpha) {
 }
 
 void Editor::renderUi() {
+    if (renderResets_ != LevelViewer::renderResets()) dropTexturesAfterReset();
     drawUi();
     if (ask_.open && !modern()) {  // the classic layout: the question box over the game-style UI
         kit::setMinTextScale(0);

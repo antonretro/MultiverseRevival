@@ -854,6 +854,10 @@ private:
     UiRect themeTabHits_[2]{};                           // the two tabs as last drawn (clicks)
     std::map<std::string, std::vector<std::string>> styleThemes_;
     std::map<std::string, SDL_Texture*> previews_;  // "style|theme" -> card picture
+    // SDL_RENDER_DEVICE_RESET (LevelViewer::renderResets): the card pictures, palette sheets, heads, costume thumbnails and
+    // toolbar art are dead textures; they are dropped and made again when next drawn.
+    unsigned renderResets_ = LevelViewer::renderResets();
+    void dropTexturesAfterReset();
     std::set<std::string> previewFailed_, previewQueued_, previewSeen_;
     mutable std::map<std::string, std::string> styleHashes_;  // styleHash memo
     std::vector<std::pair<std::string, std::string>> previewQueue_;

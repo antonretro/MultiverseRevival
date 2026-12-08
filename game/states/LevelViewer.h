@@ -77,9 +77,11 @@ public:
     LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly = false);
     ~LevelViewer();
 
-    // SDL_RENDER_TARGETS_RESET / SDL_RENDER_DEVICE_RESET (Direct3D: alt-tab, resize, device lost): every viewer's parked
-    // texture caches are dropped and its own cache is made again at its next level set-up (never reused after a reset).
+    // SDL_RENDER_DEVICE_RESET (Direct3D device lost: every texture is gone): each viewer drops its texture caches (its own,
+    // the parked ones, HUD, wide sheets, tile fallbacks and what points into them) and sets its stage up again before it
+    // draws next (render); a hidden viewer at its next set-up. (TARGETS_RESET keeps ordinary textures: not called there.)
     static void renderReset();
+    static unsigned renderResets();  // how many so far (the editor drops its own pictures when this changes)
     // How many texture caches of recently used styles a viewer keeps besides its own (b6-themespeed).
     static size_t parkedTextureLimit(bool previewOnly);
     size_t parkedTextureCount() const { return parkedTextures_.size(); }  // tests
@@ -649,6 +651,8 @@ private:
     std::string texturesKey_;                     // key of textures_
     std::string stageTexturesKey_;                // key of the open stage's own cache (not a preview's)
     unsigned texturesResets_ = 0;                 // renderReset() count the caches were made after
+    uint64_t texturesGen_ = 0;                    // bumps whenever textures_ is replaced: caches of its textures key on it
+    void dropTexturesAfterReset();
     void useTextures(const std::string& key, std::vector<std::vector<std::string>> tiers);
     std::function<SDL_Texture*()> paletteSheetSource_;
     std::unique_ptr<TextureCache> paletteTex_;  // fallback palette sheet (no editor)
@@ -658,6 +662,7 @@ private:
     Level level_;
     std::string slopeSheetStyle_, slopeSheetImage_;  // the slope sheet cache key (SlopeArt)
     SDL_Texture* slopeSheetTex_ = nullptr;
+    uint64_t slopeSheetGen_ = ~0ull;   // texturesGen_ the slope sheet came from
     uint64_t slopeShapeTick_ = ~0ull;  // cached ground-top picture the slopes are sheared from
     const void* slopeShapeLevel_ = nullptr;
     uint16_t slopeShape_ = 184;
@@ -950,7 +955,7 @@ private:
     struct IconFrame { SDL_Texture* tex = nullptr; SDL_Rect src{}; bool ok = false; };
     std::unordered_map<int, IconFrame> iconCache_;
     std::string iconStyle_, iconTheme_;   // what iconCache_ was made for (compared, never rebuilt per call)
-    const void* iconTextures_ = nullptr;
+    uint64_t iconTexturesGen_ = ~0ull;    // texturesGen_ iconCache_ was made from (a new cache may get the old one's address)
     bool computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src);
     SDL_Texture* themedTexture(const std::string& prefix, const SpriteSheet* sheet);
     std::unordered_map<std::string, TextureCache::Found> themedImages_;  // per sheet prefix, for the open theme
