@@ -1144,12 +1144,18 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
         }
         return true;
     }
-    if (!startOfStroke) return false;  // objects and items: one per click, like the original
-    undoWhat_ = std::string("Place ") + current_.name;
-    pushUndo();
+    // Items paint along a drag, one per tile (Anthony, Beta 6): a tile that already holds any item (or an enemy inside a block)
+    // is skipped, so holding still or crossing a tile twice never stacks and a drag never wipes existing block contents.
+    // Objects and enemies stay one per click, like the original.
+    if (!startOfStroke && g != ObjectGroup::Item) return false;
+    if (!startOfStroke && viewer_.itemAt(tx, ty) != 0) return false;
+    if (startOfStroke) {
+        undoWhat_ = std::string("Place ") + current_.name;
+        pushUndo();
+    }
     if (modern()) {
         addFx(0, tx * T, ty * T);
-        placeSound(current_.type);
+        if (startOfStroke) placeSound(current_.type);
     }
     if (g == ObjectGroup::Item) {
         // ours: "MVRCostume", only while the armed entry is still the one the costume picker set (its name is the costume's)

@@ -97,6 +97,8 @@ static int homeButtonX(const UiSkin& skin, const char* label) {
     }
     return -1;
 }
+static SDL_Renderer* gDragShotR = nullptr;  // set (with the folder) when MVR_EDITOR_SHOTS is: the drag-painted coin row is saved as a picture
+static std::string gDragShotDir;
 // The D7 layout (Demo 2.1's MapEditor modernized): title bar menus, the ribbon (Home, General, palette tabs with
 // search), the Properties grid and the dock (Palette, Layers, Objects... panels), UI scale, the classic switch.
 static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir) {
@@ -701,6 +703,82 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx((lx + 5) * 16 + 8), sy(row * 16 + 8)));
             CHECK(bricks(lx, row, lx + 5, row) == 6 && ed.placeSounds() - sounds0 == 1, "A paint stroke over 6 tiles plays one note");
             key(ed, SDLK_z, KMOD_LCTRL);
+        }
+        {  // items paint on a drag too, one per tile (Anthony, Beta 6: blocks did, coins didn't), and holding still adds none
+            press("search");
+            typeText(ed, "coin");
+            ed.handleEvent(keyDown(SDLK_RETURN));
+            const bool armed = press("pal:2001");
+            press("search");
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+            const int row = (camT + 120) / 16;
+            for (int k = 0; k <= 7; ++k) { viewer.editTile(lx + k, row, 0); viewer.setItemAt(lx + k, row, 0); }
+            auto coins = [&]() {
+                int n = 0;
+                for (const auto& o : viewer.levelData()["Item"]) n += o.value("Type", 0) == 2001;
+                return n;
+            };
+            auto coinAt = [&](int tx) { return viewer.itemAt(tx, row) == 2001; };
+            viewer.setItemAt(lx + 6, row, 2002);  // a Mushroom already there: the drag must leave it (review)
+            const int coins0 = coins(), sounds0 = ed.placeSounds();
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(lx * 16 + 8), sy(row * 16 + 8)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, sx(lx * 16 + 8), sy(row * 16 + 8)));
+            for (int i = 0; i < 30; ++i) {  // held still (the hand jitters inside the tile) for half a second
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(lx * 16 + 6 + i % 5), sy(row * 16 + 7 + i % 3)));
+                ed.tick();
+            }
+            std::printf("info: coin hold: coins %d -> %d, item at start %d, sounds %d\n", coins0, coins(), viewer.itemAt(lx, row),
+                        ed.placeSounds() - sounds0);
+            CHECK(armed && coins() == coins0 + 1 && coinAt(lx), "Holding the mouse with a coin places exactly one coin");
+            for (int k = 1; k <= 6; ++k) {
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, sx((lx + k) * 16 + 3), sy(row * 16 + 8)));
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, sx((lx + k) * 16 + 12), sy(row * 16 + 9)));  // twice in each tile
+                ed.tick();
+            }
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx((lx + 3) * 16 + 8), sy(row * 16 + 8)));  // back over a painted tile
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx((lx + 3) * 16 + 8), sy(row * 16 + 8)));
+            ed.tick();
+            int painted = 0;
+            for (int k = 0; k <= 5; ++k) painted += coinAt(lx + k);
+            std::printf("info: coin drag: coins %d -> %d, sounds %d\n", coins0, coins(), ed.placeSounds() - sounds0);
+            CHECK(painted == 6 && coins() == coins0 + 6 && !coinAt(lx + 6), "Dragging with a coin paints a row of 6 coins, one per tile");
+            CHECK(ed.placeSounds() - sounds0 == 1, "...one note for the whole stroke");
+            CHECK(viewer.itemAt(lx + 6, row) == 2002, "...and a drag over a tile holding another item leaves that item alone");
+            if (gDragShotR) {
+                constexpr int W = 1280, H = 720;
+                SDL_Renderer* r = gDragShotR;
+                SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+                if (target) {
+                    const ScreenLayout saved = screenLayout();
+                    SDL_SetRenderTarget(r, target);
+                    screenLayout().update(W, H);
+                    for (int i = 0; i < 3; ++i) ed.tick();
+                    const ScreenLayout& l = screenLayout();
+                    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+                    SDL_RenderClear(r);
+                    SDL_RenderSetScale(r, static_cast<float>(l.worldPx), static_cast<float>(l.worldPx));
+                    ed.renderWorld(1.0);
+                    SDL_RenderSetScale(r, l.uiScale, l.uiScale);
+                    ed.renderUi();
+                    SDL_RenderSetScale(r, 1, 1);
+                    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+                    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+                    IMG_SavePNG(shot, (gDragShotDir + "/drag_items.png").c_str());
+                    SDL_FreeSurface(shot);
+                    SDL_SetRenderTarget(r, nullptr);
+                    SDL_DestroyTexture(target);
+                    screenLayout() = saved;
+                    std::printf("  shot %s/drag_items.png\n", gDragShotDir.c_str());
+                }
+            }
+            key(ed, SDLK_z, KMOD_LCTRL);
+            CHECK(coins() == coins0, "...one undo takes the whole row away");
+            press("search");  // the Brick is the brush again for the rectangle checks below
+            typeText(ed, "brick");
+            ed.handleEvent(keyDown(SDLK_RETURN));
+            press("pal:1");
+            press("search");
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
         }
         dragWith(KMOD_LCTRL, lx * 16 + 8, 10 * 16 + 8, (lx + 2) * 16 + 8, 11 * 16 + 8);
         CHECK(bricks(lx, 10, lx + 2, 11) == 6, "Ctrl+drag fills a 3x2 rectangle");
@@ -2678,8 +2756,10 @@ int main(int argc, char** argv) {
             for (const auto& o : back.objects) enemiesBack += o.group == "Enemy" && o.type == 3001;
             CHECK(enemiesBack == 1, "Saved level keeps the Goomba");
         }
-        newFeatureChecks(ed, viewer, skin, saveDir);
+        if (!std::getenv("MVR_SKIP_NEWFEATURE")) newFeatureChecks(ed, viewer, skin, saveDir);  // (low-RAM machines: the theme-menu previews run out of memory)
+        if (const char* sd = std::getenv("MVR_EDITOR_SHOTS")) { gDragShotR = r; gDragShotDir = sd; }
         modernChecks(ed, viewer, saveDir);
+        gDragShotR = nullptr;
         {  // a fresh editor: the checks above leave panels hidden and the ribbon in odd states
             Editor botEd(r, viewer, skin, saveDir.string());
             botEd.setBackgroundPreviews(false);
