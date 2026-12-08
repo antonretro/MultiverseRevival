@@ -240,6 +240,10 @@ struct Opacity {  // scoped: multiplies the current opacity, restores it on exit
 // ---------------------------------------------------------------- shapes
 
 void fill(SDL_Renderer* r, FRect rc, Argb c);
+// Fills rc (units) in the current draw colour with its edges on whole pixels, each edge rounded from its own unit
+// position, so two rects that share an edge in units share it in pixels at any scale (3.25 px per unit too). Plain
+// SDL_RenderFillRect scales x and w separately and the software renderer truncates each: 1 px gaps (Beta 6 dock seam).
+void fillRectPx(SDL_Renderer* r, FRect rc);
 void roundFill(SDL_Renderer* r, FRect rc, float radius, Argb c);
 void roundGradient(SDL_Renderer* r, FRect rc, float radius, Argb top, Argb bottom);
 // A stroke `thick` u wide, inside the rect's edge (offset > 0 moves it outward).

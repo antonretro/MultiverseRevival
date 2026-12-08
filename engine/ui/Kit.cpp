@@ -252,8 +252,7 @@ void fallbackRect(SDL_Renderer* r, FRect rc, Argb c) {
     c = withAlpha(c, st().alpha);
     if (ch(c, 24) == 0) return;
     SDL_SetRenderDrawColor(r, ch(c, 16), ch(c, 8), ch(c, 0), ch(c, 24));
-    const SDL_FRect f{rc.x, rc.y, rc.w, rc.h};
-    SDL_RenderFillRectF(r, &f);
+    fillRectPx(r, rc);
 }
 
 // ---------------------------------------------------------------- text helpers
@@ -1035,6 +1034,34 @@ void textLines(SDL_Renderer* r, const TitleFit& tf, float cx, float y, float h, 
 // ================================================================ shapes
 
 void fill(SDL_Renderer* r, FRect rc, Argb c) { fallbackRect(r, rc, c); }
+
+void fillRectPx(SDL_Renderer* r, FRect rc) {
+    if (rc.w <= 0 || rc.h <= 0) return;
+    float sx = 1, sy = 1;
+    SDL_RenderGetScale(r, &sx, &sy);
+    // Whole-number scales (the game's menus, the 3DS) keep SDL's own path: half-unit borders there already land on pixels.
+    if (sx <= 0 || sy <= 0 || (sx == std::floor(sx) && sy == std::floor(sy))) {
+        const SDL_FRect f{rc.x, rc.y, rc.w, rc.h};
+        SDL_RenderFillRectF(r, &f);
+        return;
+    }
+    // Pixel span [p0, p1) of one axis: both edges rounded on their own; under a pixel: the pixel under its centre.
+    auto span = [](float pos, float len, float s, float& p0, float& p1) {
+        p0 = std::floor(pos * s + 0.5f);
+        p1 = std::floor((pos + len) * s + 0.5f);
+        if (p1 <= p0) {
+            p0 = std::floor((pos + len * 0.5f) * s);
+            p1 = p0 + 1;
+        }
+    };
+    float x0, x1, y0, y1;
+    span(rc.x, rc.w, sx, x0, x1);
+    span(rc.y, rc.h, sy, y0, y1);
+    // Back in units for SDL (which scales again), nudged 1/8 px in: the software renderer truncates x and w to exactly
+    // p0 and p1 - p0, and the GPU renderers' pixel-centre rule covers the same pixels.
+    const SDL_FRect f{(x0 + 0.125f) / sx, (y0 + 0.125f) / sy, (x1 - x0) / sx + 0.125f / sx, (y1 - y0) / sy + 0.125f / sy};
+    SDL_RenderFillRectF(r, &f);
+}
 
 void roundFill(SDL_Renderer* r, FRect rc, float radius, Argb c) {
     if (ch(c, 24) == 0) return;
