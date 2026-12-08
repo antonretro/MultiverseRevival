@@ -3389,6 +3389,7 @@ void LevelViewer::addRainArea(const nlohmann::json& o) {
 
 // Rain::vfunction38 [C]: every 20 ticks the counter goes up by 1 (to 10) while Mario is in the area, down by 1 (to 0) while he is out.
 void LevelViewer::tickRain() {
+    stepRainDrops();
     if (b3_.weather.rains.empty() || tick_ % 20 != 0) return;
     for (RainArea& r : b3_.weather.rains) {
         const bool inX = r.w <= 0 || std::fabs(player_.x() - r.x) <= r.w * 8.0f;
@@ -3396,6 +3397,54 @@ void LevelViewer::tickRain() {
         const bool inside = inX && inY;
         if (inside) r.level = std::min(10, r.level + 1);
         else r.level = std::max(0, r.level - 1);
+    }
+}
+
+// The drops and splashes of every Rain area whose counter is above 0 (v7.8 spawner @0045db80, EffectRainDrop @004434f0;
+// numbers in GizmosBatch4.h RainDrop). Drops move by their constant velocity, so the slant of their sprite (down-left)
+// and their motion (down-left) agree. The old screen-space streaks were drawn leaning down-left but scrolled down-RIGHT
+// (+4, +9 a tick): Anthony's "falling one way, pointing the other way".
+void LevelViewer::stepRainDrops() {
+    WeatherEffect& w = b3_.weather;
+    const float camL = static_cast<float>(camX_), camT = static_cast<float>(camY_);
+    const float camR = camL + screenLayout().worldW, camB = camT + screenLayout().worldH;
+    for (RainDrop& d : w.drops) { d.x += d.vx; d.y += d.vy; ++d.age; }
+    w.drops.erase(std::remove_if(w.drops.begin(), w.drops.end(), [&](const RainDrop& d) {
+        if (d.splash) return d.age >= 9;
+        return d.x < camL - 0x80 || d.x > camR + 0x80 || d.y < camT - 0x80 || d.y > camB + 0x80;
+    }), w.drops.end());
+    auto rnd = [&w]() { w.rng = w.rng * 1103515245u + 12345u; return (w.rng >> 16) & 0x7fff; };
+    auto range = [&](float a, float b) { return a + (b - a) * static_cast<float>(rnd()) / 32768.0f; };
+    for (const RainArea& r : w.rains) {
+        const int level = playing_ ? r.level : 10;
+        if (level <= 0) continue;
+        const int n = r.soft ? level / 2 : level;
+        for (int i = 0; i < n; ++i) {
+            RainDrop d;
+            d.x = range(camL, camR + (camR - camL));
+            d.y = range(camT - 0x30, camT - 0x10);
+            d.vx = r.soft ? range(-2.0f, -1.0f) : range(-3.0f, -2.0f);
+            d.vy = r.soft ? range(4.0f, 6.0f) : range(6.0f, 8.0f);
+            d.longDrop = !r.soft && (rnd() & 1) != 0;
+            w.drops.push_back(d);
+        }
+        if (tick_ % static_cast<uint64_t>(11 - level) != 0) continue;
+        const int tl = static_cast<int>(std::floor(camL / T)), tt = static_cast<int>(std::floor(camT / T));
+        const int tr = static_cast<int>(std::floor(camR / T)) + 1, tb = static_cast<int>(std::floor(camB / T)) + 1;
+        for (int tries = 0; tries < 49; ++tries) {
+            const int tx = tl + static_cast<int>(rnd() % static_cast<uint32_t>(tr - tl));
+            const int ty = tt + static_cast<int>(rnd() % static_cast<uint32_t>(tb - tt));
+            if (ty < 1 || tx < 0 || tx >= level_.widthTiles) continue;
+            const TileCollision c = collisionAt(tx, ty), up = collisionAt(tx, ty - 1);
+            if ((c == TileCollision::Solid || c == TileCollision::SemiSolid) && up == TileCollision::None) {
+                RainDrop s;
+                s.splash = true;
+                s.x = static_cast<float>(tx * T) + range(2.0f, 14.0f);
+                s.y = static_cast<float>(ty * T);
+                w.drops.push_back(s);
+                break;
+            }
+        }
     }
 }
 

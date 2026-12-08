@@ -476,6 +476,7 @@ public:
     // levels and ours "Main"; also "Main Stage", "Mainstage", "Main_Stage" and stray spaces.
     static bool isMainStageName(const std::string& name);
     int rainNow() const { return rainIntensity(); }  // tests: the Rain areas' counter, 0..10
+    const std::vector<RainDrop>& rainDrops() const { return b3_.weather.drops; }  // tests: the falling drops / splashes
     static int darknessAlpha(int env, size_t lights, uint64_t tick);  // the black layer's alpha of Environment 1 / 2 / 6 (tests/spawn_test.cpp)
     bool stageExists(int stage) const;  // Main always; a sub-stage when the level has one by that name
     // Opens a stage for editing (a missing sub-stage is created blank). The open stage's edits are kept.
@@ -1210,7 +1211,8 @@ private:
     void tickEnvironment();            // the lightning of 3 / 5 (render-only state: nothing in the simulation reads it)
     void addRainArea(const nlohmann::json& o);  // Rain 6039 (area)
     void tickRain();
-    int rainIntensity() const;                  // 0..10: the fullest area's counter (the editor shows them at full)
+    void stepRainDrops();                       // the drops / splashes (GizmosBatch4.h RainDrop), once a tick
+    int rainIntensity() const;                 // 0..10: the fullest area's counter (the editor shows them at full)
     int stormFlash_ = 0, stormSince_ = 31;
     uint32_t stormRng_ = 20241201u;
     const void* crateRide_ = nullptr;     // the crate / wall Mario stood on last tick (compared only, never dereferenced)

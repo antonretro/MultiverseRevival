@@ -2023,13 +2023,19 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Weather Rain (6039).
-    if (rainIntensity() > 0) {
-        SDL_SetRenderDrawColor(renderer_, 170, 205, 255, 160);
-        const int w = screenLayout().worldW, h = screenLayout().worldH;
-        for (int i = 0; i < 48 * rainIntensity() / 10; ++i) {
-            const int rx = ((i * 53 + static_cast<int>(tick_ * 4)) % (w + 32)) - 16;
-            const int ry = ((i * 37 + static_cast<int>(tick_ * 9)) % (h + 32)) - 16;
-            SDL_RenderDrawLine(renderer_, rx, ry, rx - 3, ry + 10);
+    // The original's drops: world-space Effect.sprite frames 0x7a / 0x7b (both lean down-left) moving down-left at their
+    // own velocity, and 0x7c / 0x7d splashes on the ground (GizmosBatch4.h RainDrop, LevelViewer::stepRainDrops). In the
+    // editor (no play ticks) the drops are stepped here, once a draw.
+    if (!playing_ && !b3_.weather.rains.empty()) stepRainDrops();
+    for (const RainDrop& d : b3_.weather.drops) {
+        const SpriteSheet* s = nullptr;
+        SDL_Texture* t = nullptr;
+        if (sheetWithFrame("Effect", d.frame(), s, t)) {
+            drawFrame(s, t, d.frame(), d.x, d.y, cx, cy);
+        } else if (!d.splash) {  // no Effect frame in this style: a streak along the drop's own velocity, so it still points the way it falls
+            SDL_SetRenderDrawColor(renderer_, 170, 205, 255, 160);
+            const int x1 = static_cast<int>(d.x) - cx, y1 = static_cast<int>(d.y) - cy;
+            SDL_RenderDrawLine(renderer_, static_cast<int>(x1 - d.vx * 1.5f), static_cast<int>(y1 - d.vy * 1.5f), x1, y1);
         }
     }
 }
