@@ -3080,6 +3080,7 @@ void LevelViewer::followCamera(bool snap) {
         if (o.group == "MapObject" && o.type == 1011) { c.stopX = o.x * T; break; }
     c.x = camX_;
     c.y = camY_;
+    const double prevFollowX = camX_;  // the view before this tick's follow (the wall stop never pushes it back past this)
     if (cameraMode_ == StageCamera::Revival) {
         c.forwardOnly = classicForwardStyle(styleName());
         c.catchV = revival_.catchV;
@@ -3104,6 +3105,21 @@ void LevelViewer::followCamera(bool snap) {
     }
     camX_ = c.x;
     camY_ = c.y;
+    // Wall stop (ours, b6 #30, StageCamera::wallStopX): a solid column from the top to the bottom of the view stops the scroll
+    // like Mario Maker's: the view eases up to it like the follow, never jumps and never moves backwards (CanGoBack holds); a
+    // column that turns solid behind the view's edge does not pull it back. The game camera is the Revival one (menus21
+    // drops the Camera option); this runs after whichever follow ran, not while the stage auto-scrolls; vertical untouched.
+    if (playing_) {
+        double sx = 0, sy = 0;
+        c.autoSpeed(sx, sy);
+        if (sx == 0 && sy == 0) {
+            const int rowTop = std::max(0, static_cast<int>(std::floor(camY_ / T)));
+            const int rowBottom = std::min(level_.heightTiles - 1, static_cast<int>(std::floor((camY_ + c.viewH - 1) / T)));
+            const double wx = StageCamera::wallStopX(prevFollowX, camX_, c.viewW, player_.x(), rowTop, rowBottom, level_.widthTiles, T,
+                                                     [&](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::Solid; }, snap);
+            camX_ = std::clamp(wx, 0.0, c.maxX());
+        }
+    }
     // Camera Boundary (6053, CameraBoundary [C]; lock rule [guess], GizmosBatch4.h): until it unlocks, the view does not
     // scroll past it in its Direction. Unlock: Mario touches it (2), or any (0) / all (1) of the solid tiles inside it at the
     // start are gone; a boundary with no such tiles is open.
@@ -3931,7 +3947,8 @@ void LevelViewer::tick() {
                 const float lvx = std::clamp(player_.vx() * 1.5f, -3.5f, 3.5f);
                 player_.boostJump(lvx, -3.0f);  // a low, long arc
                 jumpChain_ = 0;
-            } else if (jumpChain_ == 2 && hasAbility(ability::DoubleJump)) {
+            } else if (jumpChain_ == 2 && (hasAbility(ability::DoubleJump) || hasAbility(ability::TripleJump))) {
+                // Triple includes the double's 2nd jump: the editor lets only one of the two be ticked (ability::toggleCard).
                 player_.boostJump(player_.vx(), player_.vy() - 0.75f);
             } else if (jumpChain_ == 3) {
                 if (hasAbility(ability::TripleJump)) {

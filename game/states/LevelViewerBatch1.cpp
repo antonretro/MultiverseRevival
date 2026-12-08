@@ -234,6 +234,15 @@ void LevelViewer::updateBatch1() {
             spawnX_ = f.x();
             spawnY_ = f.y();
             f.touch();
+            // The touched flag's colours follow who touched it (Demo 2.1 FUN_004e6ca0 switch on the toucher's type; confirmed):
+            // Luigi 7002 / 7006 -> 158, Toad 7003 -> 162, Peach 7004 -> 188, a costume 7800.. -> 166, else 42. Yellow Toad
+            // (ours, not in the Demo) takes the yellow 166 run.
+            f.setToucherBase(costume_ >= 0                ? CheckPointFlag::kTouchedCostume
+                             : character_ == "Luigi"      ? CheckPointFlag::kTouchedLuigi
+                             : character_ == "Toad"       ? CheckPointFlag::kTouchedToad
+                             : character_ == "Peach"      ? CheckPointFlag::kTouchedPeach
+                             : character_ == "YellowToad" ? CheckPointFlag::kTouchedCostume
+                                                          : CheckPointFlag::kTouchedMario);
         }
     }
 
@@ -599,6 +608,12 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
         if (playing_ && player_.classicPack()) continue;
         int fi = f.frame(tick_);
         if (fi < 0 && !playing_) fi = 36;  // invisible in play, but the editor needs something to select
+        // A style sheet without the Demo's per-character runs (the 132-frame 7.8 / 2019 sheets) shows its own touched flag
+        // (42..45) rather than borrowing another data folder's picture (ours).
+        if (fi >= 100) {
+            const SpriteSheet* own = objectSheet("MapObject");
+            if (!own || fi >= static_cast<int>(own->frames.size())) fi = CheckPointFlag::kTouchedMario + (fi - f.touchedBase());
+        }
         sprite("MapObject", fi, f.x(), f.y());
     }
     for (const SignArrow& s : band(b.startSigns, ObjBand::Low)) sprite("MapObject", SignArrow::kStartFrame, s.x, s.y);

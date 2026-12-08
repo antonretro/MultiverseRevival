@@ -53,6 +53,14 @@ static void table() {
     CHECK(ability::read(j).value_or(-1) == 211, "read: a float");
     CHECK(!ability::read(nlohmann::json::object()).has_value(), "read: missing key -> none");
     CHECK(ability::effective(nlohmann::json::object(), false) == ability::defaultFlags(false), "effective: missing -> default");
+    // Editor toggles (ours, b6 #25): Double / Triple one at a time; No jump clears the jump cards and they clear No jump.
+    using namespace ability;
+    CHECK(toggleCard(DoubleJump, TripleJump) == TripleJump && toggleCard(TripleJump, DoubleJump) == DoubleJump, "Double and Triple jump are exclusive");
+    CHECK(toggleCard(DoubleJump | LongJump | TripleJump | SpinJump, NoJump) == (NoJump | SpinJump), "No jump clears Double / Long / Triple only");
+    CHECK(toggleCard(NoJump | CarryObject, LongJump) == (LongJump | CarryObject), "a jump card clears No jump");
+    CHECK(toggleCard(LongJump | DoubleJump, DoubleJump) == LongJump && toggleCard(DoubleJump, LongJump) == (DoubleJump | LongJump),
+          "turning off never touches others; Long jump goes with Double");
+    CHECK(toggleCard(SpinJump, CarryObject) == (SpinJump | CarryObject), "other cards: a plain toggle");
 }
 
 static void loaderWriter() {

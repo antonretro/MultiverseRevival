@@ -140,6 +140,43 @@ static void cameraLookAhead() {
         const double lag = 2.5 * (1 - StageCamera::kFollowX) / StageCamera::kFollowX;
         CHECK(std::fabs((px - r.x) - (208 - 416 * StageCamera::kLead + lag)) < 1.0, "Camera Revival: running right, Mario the same lead left of the middle");
     }
+    {  // Wall stop (ours, b6 #30): a column solid in every shown row (0..14) is a camera boundary, Mario Maker style.
+        int wallCol = 50, gapRow = -1;
+        auto solid = [&](int tx, int ty) { return tx == wallCol && ty != gapRow; };
+        // Mario at x 640 (column 40), view 416 wide: the wall at 50 bounds the view at 816 - 416 = 400 (its column the last one).
+        const double bound = 816 - 416;
+        CHECK(StageCamera::wallStopX(0, 500, 416, 640, 0, 14, 400, 16, solid, true) == bound, "Wall stop: snapped (stage start / pipe exit) at the wall");
+        CHECK(StageCamera::wallStopX(300, 300, 416, 640, 0, 14, 400, 16, solid) == 300, "Wall stop: a view short of the wall is untouched");
+        {  // Eased: the follow wants 4 px a tick past the wall; the view eases in, never jumps, never backs up, ends at the wall.
+            double x = 340, worst = 0;
+            bool forward = true;
+            for (int t = 0; t < 240; ++t) {
+                const double nx = StageCamera::wallStopX(x, x + 4, 416, 640, 0, 14, 400, 16, solid);
+                worst = std::max(worst, nx - x);
+                forward = forward && nx >= x && nx <= bound + 1e-9;
+                x = nx;
+            }
+            CHECK(forward && worst <= 4 + 1e-9, "Wall stop: eased, never past the follow's step, never backwards");
+            CHECK(std::fabs(x - bound) < 0.01, "Wall stop: the eased stop ends at the wall");
+        }
+        gapRow = 7;
+        CHECK(StageCamera::wallStopX(500, 500, 416, 640, 0, 14, 400, 16, solid) == 500, "Wall stop: a gap anywhere in the column releases it");
+        gapRow = -1;
+        // A column that turns solid where the view already shows past it (on/off, P-switch, frozen): no snap back, nothing moves.
+        CHECK(StageCamera::wallStopX(500, 503, 416, 640, 0, 14, 400, 16, solid) == 503, "Wall stop: a column that turns solid behind the view's edge does not pull it back");
+        CHECK(StageCamera::wallStopX(700, 696, 416, 960, 0, 14, 400, 16, solid) == 696, "...nor on the left side (no push forward either)");
+        // Mario past the wall (a pipe took him to column 60): the wall now bounds the left side, its column the first one shown.
+        CHECK(StageCamera::wallStopX(0, 700, 416, 960, 0, 14, 400, 16, solid, true) == 800, "Wall stop: from the other side it bounds the left edge");
+        {  // Running back left toward it: eased, only ever leftwards, ends at the wall's column.
+            double x = 860;
+            bool back = true;
+            for (int t = 0; t < 240; ++t) { const double nx = StageCamera::wallStopX(x, x - 4, 416, 960, 0, 14, 400, 16, solid); back = back && nx <= x && nx >= 800; x = nx; }
+            CHECK(back && std::fabs(x - 800) < 0.01, "Wall stop: from the other side it eases to the left edge, never moving right");
+        }
+        // A wall that only spans part of a taller view (rows 0..14 of 0..29 shown) is not a wall.
+        auto lowWall = [&](int tx, int ty) { return tx == wallCol && ty >= 15; };
+        CHECK(StageCamera::wallStopX(500, 500, 416, 640, 0, 29, 400, 16, lowWall) == 500, "Wall stop: needs the whole shown height, ground to ceiling");
+    }
 }
 
 int main() {

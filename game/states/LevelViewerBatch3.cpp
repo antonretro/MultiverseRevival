@@ -507,6 +507,7 @@ void LevelViewer::spawnBatch3() {
                     if (auto f = o.find("ProportionalPitch"); f != o.end() && f->is_boolean()) to.proportional = f->get<bool>();
                     if (auto f = o.find("WordWrap"); f != o.end() && f->is_boolean()) to.wordWrap = f->get<bool>();
                     b3_.npcs.back().setTextOptions(to);
+                    if (auto f = o.find("MVRFacePlayer"); f != o.end() && f->is_boolean()) b3_.npcs.back().setFacePlayer(f->get<bool>());
                     if (type == 6052) {
                         const std::string list = str(o, "PixelArtID", "");
                         std::vector<std::string> ids;

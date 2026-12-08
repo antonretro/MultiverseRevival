@@ -51,7 +51,9 @@ public:
     static constexpr int kNpcSignBoard = 2;
     // Characters turn to face Mario; a Sign Board and the picture NPC (6052) keep their drawn facing (Anthony: "NPCs
     // face you, but signs shouldn't") [I]. Split out of the 1.1 LookAt work (changelog-features b84e04e).
-    bool facesPlayer() const { return npcType_ != kNpcSignBoard && !pixelArt_; }
+    // Per NPC (ours, b6 #31): the editor's "Face the player" (key "MVRFacePlayer", default on) turns it off for one NPC.
+    bool facesPlayer() const { return facePlayer_ && npcType_ != kNpcSignBoard && !pixelArt_; }
+    void setFacePlayer(bool on) { facePlayer_ = on; }
 
     bool isTalking() const { return talking_; }
     int revealedChars() const { return revealedChars_; }
@@ -118,6 +120,7 @@ private:
     std::string message_;
     int itemAfter_ = 0;
     bool pixelArt_ = false;
+    bool facePlayer_ = true;
     std::vector<std::string> pixelArtIds_;
     TextOptions text_;
 

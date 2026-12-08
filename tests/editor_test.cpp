@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
 #include "engine/platform/GamePad.h"
@@ -369,6 +370,26 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             CHECK(tile && after >= 0 && (before ^ after) == 2,
                   "Ability cards: clicking the Spin jump card toggles just its bit");
             key(ed, SDLK_z, KMOD_LCTRL);
+            {  // b6 #25: Double and Triple jump are one at a time (ability::toggleCard); No jump takes the jump cards off.
+                const std::string dj = "card:" + std::to_string(ability::DoubleJump), tj = "card:" + std::to_string(ability::TripleJump),
+                                  nj = "card:" + std::to_string(ability::NoJump);
+                auto flags = [&] { const int s = viewer.levelData().value("AbilityFlag", -1); return s < 0 ? viewer.abilityFlags() : s; };
+                int steps = 0;
+                auto tap = [&](const std::string& id) { if (reveal(id) && press(id)) ++steps; };
+                if (!ability::has(flags(), ability::DoubleJump)) tap(dj);
+                const bool hadDouble = ability::has(flags(), ability::DoubleJump);
+                if (ability::has(flags(), ability::TripleJump)) tap(tj);  // off first, so the next tap turns it on
+                tap(tj);
+                const int afterTriple = flags();
+                if (ability::has(afterTriple, ability::NoJump)) tap(nj);
+                tap(nj);
+                const int afterNoJump = flags();
+                CHECK(hadDouble && ability::has(afterTriple, ability::TripleJump) && !ability::has(afterTriple, ability::DoubleJump),
+                      "Ability cards: ticking Triple jump takes Double jump off (one at a time)");
+                CHECK(ability::has(afterNoJump, ability::NoJump) && !ability::has(afterNoJump, ability::TripleJump),
+                      "Ability cards: No jump takes the jump cards off");
+                for (int i = 0; i < steps; ++i) key(ed, SDLK_z, KMOD_LCTRL);
+            }
             press("psearch");
             ed.handleEvent(keyDown(SDLK_ESCAPE));
         }
