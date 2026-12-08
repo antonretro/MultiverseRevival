@@ -2726,6 +2726,43 @@ static void pipeChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir)
     CHECK(blue && green, "Pipe: a saved level keeps Color as the same integer");
 }
 
+// Shot for the Beta 6 pipe report: a blue-on-blue crossing in the world and the Color value list open with its swatches.
+static void pipeShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std::string& dir) {
+    constexpr int W = 1280, H = 720;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) return;
+    ScreenLayout saved = screenLayout();
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(W, H);
+    ed.setClassicLayout(false);
+    ed.switchStyle("SMB");
+    // pipeChecks left the test pipes in the level (indices 0..8); pick the blue vertical (index 5), then open its Color list.
+    ed.selectObjectForTests("MapObject", 5);
+    ed.tick();
+    int x = 0, y = 0;
+    ed.renderUi();
+    if (ed.findButton("prop:Color", x, y)) click(ed, x, y);
+    ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y + 20));
+    for (int i = 0; i < 3; ++i) ed.tick();
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+    SDL_RenderClear(r);
+    SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+    ed.renderWorld(1.0);
+    SDL_RenderSetScale(r, static_cast<float>(screenLayout().uiScale), static_cast<float>(screenLayout().uiScale));
+    ed.renderUi();
+    SDL_RenderSetScale(r, 1, 1);
+    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+    const std::string file = dir + "/pipe_color_dropdown.png";
+    IMG_SavePNG(shot, file.c_str());
+    SDL_FreeSurface(shot);
+    std::printf("  shot %s\n", file.c_str());
+    ed.handleEvent(keyDown(SDLK_ESCAPE));
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
+}
+
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash still shows the last check
     if (argc < 2) { std::printf("usage: mvr_editor_tests <game data folder> [more]\n"); return 2; }
@@ -2908,6 +2945,7 @@ int main(int argc, char** argv) {
         }
         pipeChecks(ed, viewer, saveDir);
         if (const char* dir = std::getenv("MVR_EDITOR_SHOTS")) {
+            pipeShots(ed, viewer, r, dir);
             botShots(ed, viewer, r, dir);
             botPanelShot(ed, viewer, r, dir, 1280, 720, false);
             botPanelShot(ed, viewer, r, dir, 400, 240, false);
