@@ -36,7 +36,8 @@ OnlineStageService::Reply OnlineStageService::call(const std::string& method, co
     r.text = resp.body;
     if (resp.status == 0) {
         const std::string tls = tlsProblemMessage(resp.error);  // a bad certificate is not "offline": say so
-        r.error = tls.empty() ? offlineMessage() : tls;
+        const bool timedOut = resp.error.find("timeout") != std::string::npos || resp.error.find("timed out") != std::string::npos;
+        r.error = !tls.empty() ? tls : timedOut ? "The level server timed out." : offlineMessage();
         return r;
     }
     if (!resp.ok()) {

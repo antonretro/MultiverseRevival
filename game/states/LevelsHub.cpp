@@ -271,6 +271,7 @@ void LevelsHub::setOnlineSource(bool neoarc) {
     neoarc = neoarc && neoarc_;
     if (neoarc == onNeoarc_ || job_) return;  // a running request finishes on its own server first
     onNeoarc_ = neoarc;
+    fallbackWhy_.clear();  // the player picked a source: the "fell back" note no longer applies
     filter_[static_cast<int>(Tab::Online)] = {};
     onlineSort_ = {};
     focusOf_[static_cast<int>(Tab::Online)] = firstOf_[static_cast<int>(Tab::Online)] = 0;
@@ -360,6 +361,21 @@ LevelsHub::Action LevelsHub::finishJob() {
                 if (const auto svc = listService()) {
                     if (std::string n = svc->takeListNotice(); !n.empty()) showToast(n);
                 }
+            } else if (!onNeoarc() && neoarc_) {
+                // The Revival server failed or timed out: show neoarc's Discord list instead, with a note saying so.
+                const std::string& e = job->error;
+                const bool timedOut = e.find("timed out") != std::string::npos || e.find("timeout") != std::string::npos;
+                const bool problem = e.find("had a problem") != std::string::npos || e.find("unexpected") != std::string::npos;
+                fallbackWhy_ = timedOut ? "Revival server timed out" : problem ? "Revival server had a problem" : "Revival server is not reachable";
+                onNeoarc_ = true;
+                filter_[static_cast<int>(Tab::Online)] = {};
+                onlineSort_ = {};
+                focusOf_[static_cast<int>(Tab::Online)] = firstOf_[static_cast<int>(Tab::Online)] = 0;
+                if (tab_ == Tab::Online) { focus_ = 0; first_ = 0; scroll_ = 0; }
+                shown_.clear();
+                onlineFetched_ = false;
+                if (tab_ == Tab::Online) onlineWait_ = 2;
+                return Action::None;
             } else {
                 onlineError_ = job->error.empty() ? "Could not load the stage list" : job->error;
             }
@@ -2451,6 +2467,17 @@ void LevelsHub::drawList(SDL_Renderer* r) {
         kit::roundFill(r, {track.x, ty, track.w, th}, 1, kit::withAlpha(L.textDim, 0.8f));
     }
     SDL_RenderSetClipRect(r, nullptr);
+    // The Revival server failed: this is the Discord list. Two short lines in a pill over the bottom of the list.
+    if (tab_ == Tab::Online && onNeoarc() && !fallbackWhy_.empty() && onlineError_.empty()) {
+        const std::string l1 = "Showing Discord levels", l2 = fallbackWhy_ + ", switched to Discord";
+        const float w = std::min(listR_.w - 8, std::max(kit::textW(l1, kBody, kit::Weight::Bold), kit::textW(l2, kSmall)) + 20);
+        const FRect pill{listR_.cx() - w / 2, listR_.b() - 26, w, 22};
+        kit::shadow(r, pill, 8, 2);
+        kit::roundFill(r, pill, 8, L.window);
+        kit::roundFrame(r, pill, 8, 0.4f, L.rim);
+        kit::textMid(r, kit::fit(l1, kBody, w - 12, kit::Weight::Bold), pill.cx(), pill.y + 1, 10, kBody, L.text, kit::Align::Center, kit::Weight::Bold);
+        kit::textMid(r, kit::fit(l2, kSmall, w - 12), pill.cx(), pill.y + 11, 9, kSmall, L.textDim, kit::Align::Center);
+    }
     // States that replace the list.
     retryR_ = {};
     if (tab_ == Tab::Online && !onlineError_.empty()) {

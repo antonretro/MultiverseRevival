@@ -1263,6 +1263,69 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         const std::string msg = "in game (music): after the star the level's track (" + levelTrack + ") plays, not the style default (" + defaultTrack + ")";
         CHECK(Audio::get().bgm() == levelTrack && levelTrack != defaultTrack && levelTrack != "Starman", msg.c_str());
     }
+    {   // 5. Bumping a block from below defeats whatever stands on it, for every enemy type that can be knocked away (Beta 6: the Hammer
+        //    and Boomerang Bros survived). 7.8: the same knocked-away state for the whole EnemyObjectBase family [I per class].
+        //    Hazards that have no knocked-away state (Thwomp, Podoboo, fire bars) are immune: they are still there afterwards.
+        LevelViewer v(r, dirs);
+        v.newLevel("bump kills");
+        struct Spot { int type; int tx; };
+        const Spot spots[] = {
+            {3001, 3}, {3002, 6}, {3015, 9}, {3029, 12}, {3030, 15}, {3054, 18}, {3023, 21}, {3077, 24}, {3078, 27}, {3079, 30}, {3025, 33}, {3021, 36},
+        };
+        constexpr int ty = 10;  // brick row: its top is y = 160
+        for (const Spot& s : spots) {
+            v.setTileForTests(s.tx, ty, 1);
+            put(v, "Enemy", {{"Type", s.type}, {"X", s.tx * 16.0 + 8.0}, {"Y", ty * 16.0}});
+        }
+        for (int tx : {39, 42}) v.setTileForTests(tx, ty, 1);
+        put(v, "Enemy", {{"Type", 3024}, {"X", 39 * 16.0 + 8.0}, {"Y", ty * 16.0}});   // Thwomp: immune
+        put(v, "Enemy", {{"Type", 3007}, {"X", 42 * 16.0 + 8.0}, {"Y", ty * 16.0}});   // Podoboo: immune
+        v.startPlaytest(20, 208);
+        for (const Spot& s : spots) v.setTileForTests(s.tx, ty, 1);  // (play reloads the level: the bricks go in after it starts)
+        for (int tx : {39, 42}) v.setTileForTests(tx, ty, 1);
+        const auto& b1 = v.batch1();
+        const auto& b2 = v.batch2();
+        const auto nearX = [](float x, int tx) { return std::fabs(x - (tx * 16.0f + 8.0f)) < 12.0f; };
+        int before = 0;
+        for (const Enemy& e : v.enemies()) before += nearX(e.x(), 3) || nearX(e.x(), 6);
+        CHECK(before == 2, "bump: the Goomba and the Koopa stand on their bricks");
+        CHECK(b1.hammerBros.size() == 1 && b1.boomerangBros.size() == 1 && b1.fireBros.size() == 1 && b1.sledgeBros.size() == 1 &&
+                  b1.heavyBros.size() == 3 && b1.dryBones.size() == 1 && b2.chomps.size() == 1 && b1.thwomps.size() == 1 &&
+                  b1.podoboos.size() == 1 && v.iceBrosForTests().size() == 1,
+              "bump: every enemy type spawned from the level");
+        for (const Spot& s : spots) v.hitBlockForTests(s.tx, ty);
+        v.hitBlockForTests(39, ty);
+        v.hitBlockForTests(42, ty);
+        const auto knockedAt = [&](int tx) {
+            for (const Enemy& e : v.enemies())
+                if (nearX(e.x(), tx)) return e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone;
+            return false;
+        };
+        CHECK(knockedAt(3), "bump: Goomba defeated");
+        CHECK(knockedAt(6), "bump: Koopa defeated");
+        CHECK(!b1.hammerBros.empty() && b1.hammerBros[0].knockedAway(), "bump: Hammer Bro defeated (survived before Beta 6)");
+        CHECK(!b1.boomerangBros.empty() && b1.boomerangBros[0].knockedAway(), "bump: Boomerang Bro defeated (survived before Beta 6)");
+        CHECK(!b1.fireBros.empty() && b1.fireBros[0].knockedAway(), "bump: Fire Bro defeated");
+        CHECK(!v.iceBrosForTests().empty() && v.iceBrosForTests()[0].knockedAway(), "bump: Ice Bro defeated");
+        CHECK(!b1.sledgeBros.empty() && b1.sledgeBros[0].knockedAway(), "bump: Sledge Bro defeated");
+        for (size_t i = 0; i < b1.heavyBros.size(); ++i)
+            CHECK(b1.heavyBros[i].body.knockedAway(), (std::string("bump: Heavy Bro #") + std::to_string(i + 1) + " defeated").c_str());
+        CHECK(!b1.dryBones.empty() && (b1.dryBones[0].state() == DryBone::State::KnockedAway || b1.dryBones[0].state() == DryBone::State::Gone),
+              "bump: Dry Bones defeated");
+        CHECK(!b2.chomps.empty() && (b2.chomps[0].dying() || b2.chomps[0].gone()), "bump: Chain Chomp defeated");
+        CHECK(b1.thwomps.size() == 1 && b1.podoboos.size() == 1, "bump: Thwomp and Podoboo have no knocked-away state, so the bump leaves them alone");
+        LevelViewer w(r, dirs);  // a bump on another block leaves a Bro alone
+        w.newLevel("bump elsewhere");
+        w.setTileForTests(3, ty, 1);
+        w.setTileForTests(9, ty, 1);
+        put(w, "Enemy", {{"Type", 3015}, {"X", 9 * 16.0 + 8.0}, {"Y", ty * 16.0}});
+        w.startPlaytest(20, 208);
+        w.setTileForTests(3, ty, 1);
+        w.setTileForTests(9, ty, 1);
+        w.hitBlockForTests(3, ty);
+        CHECK(!w.batch1().hammerBros.empty() && !w.batch1().hammerBros[0].knockedAway(), "bump: a Hammer Bro on another block is not hit");
+        shot(r, target, v, shots, "bump_kills");
+    }
     SDL_DestroyTexture(target);
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
