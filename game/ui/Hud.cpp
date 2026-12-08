@@ -166,9 +166,12 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
     }
     const int dy = top - 14;
 
-    // Lives — FUN_00481010(16, 14): text at (x+4, y), head at (x+4, y+8).
-    text(r, tex, " *" + digits(v.lives, 3), 20, 14 + dy, tick);
+    // Lives — FUN_00481010(16, 14): text at (x+4, y), head at (x+4, y+8). The head goes UNDER the text: the original
+    // queues the head at depth 0x50 and the " *%03d" text at 0x51 (confirmed; Demo 2.1's lives row at 0x005b26ee: 0x6d / 0x6e),
+    // the higher one in front (inferred: NSMB's head frame 25 carries a teal brush stroke made to run under the digits).
+    // Drawn last, that stroke covered the top half of "x 003" (Anthony, NSMB BlueBeach, Multiverse HUD).
     frame(r, tex, kHeadFrame[c], 20, 22 + dy);
+    text(r, tex, " *" + digits(v.lives, 3), 20, 14 + dy, tick);
 
     // Coins — FUN_00480600(16, 28).
     text(r, tex, "$*" + digits(v.coins, 2), 16, 28 + dy, tick);
