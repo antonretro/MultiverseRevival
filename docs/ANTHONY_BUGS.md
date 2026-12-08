@@ -37,3 +37,8 @@ Rule: a row is DONE only with an in-game screenshot from the installed build (pa
 | 33 | (AccAppsBlued) Galoombas act like normal Goombas | b6-carry (Galoomba carry/throw) | in 20:21 ship; needs installed shot | |
 | 34 | (AccAppsBlued) Ice freeze: no ice block, the enemy just stops | queue | queued (paused) | |
 | 35 | (AccAppsBlued) NSMBU Dry Bones uses the SMW sprite | queue | queued (paused) | |
+| 36 | (AccAppsBlued) SMW goal gate in other styles: Mario/enemies freeze oddly and the stage music restarts; needs a proper clear in every style (with queue job 5) | queue | queued (paused) | |
+| 37 | (AccAppsBlued/Anthony) Layering like 7.8: player, enemies, items, goal posts, tiles, effects, Yoshi tongue | queue | queued (paused) | |
+| 38 | (AccAppsBlued) Air Spin plays the regular spin sound; needs its own sound | queue | queued (paused) | |
+| 39 | (AccAppsBlued) Holding spin does not change spin / air spin height | queue | queued (paused) | |
+| 40 | (AccAppsBlued) Liked "the old menu" | - | feedback, kept by design (ours is closer to Demo 2.1, Anthony) | |
