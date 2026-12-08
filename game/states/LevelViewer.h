@@ -48,6 +48,7 @@
 #include "game/player/Player.h"
 #include "game/player/PowerUp.h"
 #include "game/render/Backdrop.h"
+#include "game/render/Backdrop3D.h"
 #include "game/objects/GoalSequence.h"
 #include "game/player/Contact.h"
 #include "game/states/BgmChoice.h"
@@ -283,7 +284,7 @@ public:
     // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
     void setShowHitboxes(bool on) { showHitboxes_ = on; }
     // Options > Performance mode (Beta 5.5): the theme's ground decorations are not drawn (a lot of small draws on a 3DS / Wii).
-    void setPerformanceMode(bool on) { performance_ = on; }
+    void setPerformanceMode(bool on) { performance_ = on; Backdrop3D::setEnabled(!on); }  // Performance mode keeps the 2D far layers
     bool showHitboxes() const;
     // Mario's enemy / hurt box (game/player/HurtBox.h, per style family from the real games): left, top, right; the bottom is
     // his feet. The terrain box is unchanged. Giant Mario keeps the terrain box. (LevelViewerHitboxes.cpp)
@@ -292,7 +293,7 @@ public:
     // Multiverse one. Both use the style's own HUD art.
     void setPerGameHud(bool on) { perGameHud_ = on; }
     // The small sample stage in a style / theme (for the --play screenshot arg of styles that have no level of their own).
-    void openStyleSample(const std::string& style) { loadPreviewStage(style, previewThemes(style).front()); }
+    void openStyleSample(const std::string& style, const std::string& theme = "") { loadPreviewStage(style, theme.empty() ? previewThemes(style).front() : theme); }  // theme: dev shots (MVR_SHOT_THEME)
     void setTextOutlineMode(int mode) { styleHud_.setOutlineMode(mode); }  // GameConfig "TextOutline": 0 Auto, 1 On, 2 Off
     bool styleHasBanner(Hud::Banner b) const { return styleHud_.hasOwnBanner(b); }  // else ResultBanner draws letters
     void setWallJumpOption(bool on) { wallJumpOption_ = on; applyAbilities(); }  // GameConfig "WallJump" (ours)
@@ -651,6 +652,7 @@ private:
     std::function<bool(const PlacedObject&, int, int)> placeholder_;
     std::vector<Fallback> fallbacks_;  // this level's fallbacks (noteFallback), cleared by setupLevel
     Backdrop backdrop_;  // parallax layers + ground decorations
+    Backdrop3D backdrop3d_;  // Wonder: the live 3D far background (extra Backdrop3D/<Theme>.mvb3 file; the 2D layers stay as the fallback)
     std::string error_;
 
     // camera

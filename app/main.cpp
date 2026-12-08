@@ -19,6 +19,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cstdio>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -31,6 +32,7 @@
 #include "game/screens/AppContext.h"
 #include "game/screens/Boot.h"
 #include "game/screens/LaunchArgs.h"
+#include "game/states/GameConfig.h"
 #include "game/states/LevelViewer.h"
 #ifdef __3DS__
 #include "platform/3ds/N3dsSystem.h"
@@ -90,6 +92,25 @@ int main(int argc, char** argv) {
         mvr::Window::startHidden = true;
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
     }
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+    // Wonder's live 3D backgrounds draw with their own OpenGL shaders. Opt-in (review, Beta 6): only when Options > Wonder 3D
+    // backgrounds is on (config.json "Wonder3D", read here because the renderer is picked before the window opens) AND a Backdrop3D
+    // pack is installed (an Overworld or Mushroom .mvb3 for the Wonder style in a data folder) does the desktop use the OpenGL
+    // renderer; everyone else keeps SDL's default (Direct3D 11). If OpenGL does not come up (or is GL 1.1 / software), Window::open()
+    // falls back to SDL's pick and the 2D layers draw.
+    {
+        mvr::GameConfig startCfg;
+        const std::string user = mvr::vfs::userDir();
+        startCfg.load(user.empty() ? std::string("config.json") : user + "config.json");
+        if (startCfg.wonder3d) {
+            for (const std::string& d : dataDirs) {
+                const std::filesystem::path pack = std::filesystem::path(d) / "Resources" / "GameThemes" / "Wonder" / "Backdrop3D";
+                if (mvr::vfs::isFile(pack / "Overworld.mvb3") || mvr::vfs::isFile(pack / "Mushroom.mvb3")) { mvr::Window::preferOpenGl = true; break; }
+            }
+        }
+    }
+#endif
+    if (std::getenv("MVR_SHOT_HIDDEN")) mvr::Window::startHidden = true;  // dev proof shots (--snapshot / MVR_SHOT_*): never show a window, keep the real renderer
     if (!window.open("Multiverse Revival", 3, /*vsync=*/args.padScript.empty())) return 1;
     IMG_Init(IMG_INIT_PNG);
 #ifdef __WII__
