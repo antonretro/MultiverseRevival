@@ -246,6 +246,8 @@ public:
     bool facingRight() const { return dir_ > 0; }
     bool squashed() const { return squashTimer_ > 0; }
     bool gone() const { return gone_; }
+    // A block bump from below defeats it like a stomp does (squashed, then gone) [I].
+    void bumpDefeat() { if (!gone_ && squashTimer_ <= 0) squashTimer_ = 30; }
     // 128 squashed [confirmed]; walk 129 / 130 alternate every 8 ticks of a 16-tick cycle [confirmed].
     int frame() const { return squashed() ? 128 : 129 + ((tick_ % 16) >= 8 ? 1 : 0); }
 
@@ -330,6 +332,7 @@ public:
     float y() const { return y_; }
     bool popped() const { return timer_ >= 20; }
     bool gone() const { return gone_; }
+    void bumpDefeat() { gone_ = true; }  // like its stomp [I]
     const std::vector<EnemyShot>& wrenches() const { return wrenches_; }
     // Frames per the decomp (vfunction223 state 9 / states 2 / 0x58): 133 while the throw timer is 21..60 of a cycle [confirmed];
     // 134 / 135 for the throw window [guess]; 131 otherwise.
@@ -419,6 +422,7 @@ public:
     float y() const { return y_; }
     bool visible() const { return !vanished_; }
     bool gone() const { return gone_; }
+    void bumpDefeat() { gone_ = true; }  // like its stomp [I]
     bool teleporting() const { return teleporting_; }
     int castCounter() const { return counter_; }
     const std::vector<EnemyShot>& blasts() const { return blasts_; }
@@ -748,6 +752,7 @@ public:
     void stomp() {
         if (hp_ > 0) --hp_;
     }
+    void bumpDefeat() { hp_ = 0; }  // a bump knocks it out whole [I]
 
     // solid(tx, ty): collision test.
     template <typename SolidFn>
@@ -808,6 +813,7 @@ public:
     void stomp() {
         if (hp_ > 0) --hp_;
     }
+    void bumpDefeat() { hp_ = 0; }  // [I]
 
     // Each stomp takes one hit (bounce + Kicked); the third kills him [I, factory field 0x57 = 3]. A side touch hurts.
     // Box 24 x 26 px [guess].
@@ -912,6 +918,7 @@ public:
     bool defeated() const { return segments_ <= 0; }
 
     void hitSegment() { if (segments_ > 0) --segments_; }
+    void bumpDefeat() { segments_ = 0; }  // [I]
     void tick() { x_ += std::sin(++tick_ * 0.05f) * 0.3f; }
 
     // The column is 16 px a segment, its feet at (x, y). A side touch hurts. A falling stomp on the top segment bounces Mario
@@ -980,6 +987,8 @@ struct VariantEnemy {
     float boxHeight() const { return 16.0f; }
     bool isPiranha() const { return type == 3051 || type == 3084; }
     bool gone() const { return gone_; }
+    // A bump defeats a walker (Goombrat, Goombud; they die to a plain stomp). Piranhas sit in pipes: not touched [I].
+    void bumpDefeat() { if (walks()) gone_ = true; }
     float rise() const { return rise_; }
     // Where the sprite is drawn: a piranha is drawn rise_ above its pipe mouth.
     float drawY() const { return isPiranha() ? y - rise_ : y; }

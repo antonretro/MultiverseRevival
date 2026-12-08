@@ -1263,6 +1263,16 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         const std::string msg = "in game (music): after the star the level's track (" + levelTrack + ") plays, not the style default (" + defaultTrack + ")";
         CHECK(Audio::get().bgm() == levelTrack && levelTrack != defaultTrack && levelTrack != "Starman", msg.c_str());
     }
+    if (const char* out = std::getenv("MVR_WRITE_BUMP_LEVEL")) {  // proof helper: writes the level the installed-exe bump proof plays
+        LevelViewer b(r, dirs);
+        b.newLevel("bump proof");
+        put(b, "MapObject", {{"Type", 1003}, {"X", 10}, {"Y", 12}});  // Mario starts under the first brick
+        put(b, "Enemy", {{"Type", 3015}, {"X", 10 * 16.0 + 8.0}, {"Y", 160.0}});  // Hammer Bro
+        put(b, "Enemy", {{"Type", 3029}, {"X", 14 * 16.0 + 8.0}, {"Y", 160.0}});  // Boomerang Bro
+        put(b, "Enemy", {{"Type", 3023}, {"X", 18 * 16.0 + 8.0}, {"Y", 160.0}});  // Sledge Bro
+        for (int tx : {10, 14, 18}) b.setTileForTests(tx, 10, 1);  // after the puts: objectsChanged() reloads the tiles
+        b.saveLevelAs(out);
+    }
     {   // 5. Bumping a block from below defeats whatever stands on it, for every enemy type that can be knocked away (Beta 6: the Hammer
         //    and Boomerang Bros survived). 7.8: the same knocked-away state for the whole EnemyObjectBase family [I per class].
         //    Hazards that have no knocked-away state (Thwomp, Podoboo, fire bars) are immune: they are still there afterwards.
@@ -1271,6 +1281,8 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         struct Spot { int type; int tx; };
         const Spot spots[] = {
             {3001, 3}, {3002, 6}, {3015, 9}, {3029, 12}, {3030, 15}, {3054, 18}, {3023, 21}, {3077, 24}, {3078, 27}, {3079, 30}, {3025, 33}, {3021, 36},
+            {3039, 45}, {3022, 48}, {3035, 51}, {3036, 54}, {3041, 57}, {3034, 60}, {3083, 63}, {3031, 66}, {3080, 69}, {3060, 72}, {3074, 75},
+            {3033, 81}, {3085, 84},  // Boo, Eerie: immune
         };
         constexpr int ty = 10;  // brick row: its top is y = 160
         for (const Spot& s : spots) {
@@ -1310,9 +1322,26 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         CHECK(!b1.sledgeBros.empty() && b1.sledgeBros[0].knockedAway(), "bump: Sledge Bro defeated");
         for (size_t i = 0; i < b1.heavyBros.size(); ++i)
             CHECK(b1.heavyBros[i].body.knockedAway(), (std::string("bump: Heavy Bro #") + std::to_string(i + 1) + " defeated").c_str());
-        CHECK(!b1.dryBones.empty() && (b1.dryBones[0].state() == DryBone::State::KnockedAway || b1.dryBones[0].state() == DryBone::State::Gone),
-              "bump: Dry Bones defeated");
-        CHECK(!b2.chomps.empty() && (b2.chomps[0].dying() || b2.chomps[0].gone()), "bump: Chain Chomp defeated");
+        // Demo 2.1 canBeHit(2) (virtual +0x3f8) refuses the bump for Dry Bones (0x00483850), Chain Chomp (0x0047c570), Wiggler
+        // (0x0048c000), Fish Bone (0x0048fff0), Boo (0x00487da0) and Thwomp (0x00482380): they stay untouched.
+        CHECK(!b1.dryBones.empty() && b1.dryBones[0].state() != DryBone::State::KnockedAway && b1.dryBones[0].state() != DryBone::State::Gone,
+              "bump: Dry Bones is immune (Demo 2.1 0x00483850)");
+        CHECK(!b2.chomps.empty() && !b2.chomps[0].dying() && !b2.chomps[0].gone(), "bump: Chain Chomp is immune (Demo 2.1 0x0047c570)");
+        // The rest take the base 0x4a reaction (vy -3.0, dies); Batch3 classes have no flipped sprite and go the way their stomp does [I].
+        const auto& b3 = v.batch3();
+        CHECK(b3.wigglers.size() == 1 && !b3.wigglers[0].isAngry(), "bump: Wiggler is immune (Demo 2.1 0x0048c000)");
+        CHECK(b3.bobombs.size() == 1 && b3.bobombs[0].isIgnited(), "bump: Bob-omb takes type 2 (Demo 2.1 0x0047ee10), lit like a stomp [I]");
+        CHECK(b3.montyMoles.size() == 1 && b3.montyMoles[0].squashed(), "bump: Monty Mole defeated");
+        CHECK(b3.rockyWrenches.size() == 1 && b3.rockyWrenches[0].gone(), "bump: Rocky Wrench defeated");
+        CHECK(b3.magikoopas.size() == 1 && b3.magikoopas[0].gone(), "bump: Magikoopa defeated");
+        CHECK(b3.fishBones.size() == 1 && !b3.fishBones[0].gone(), "bump: Fish Bone is immune (Demo 2.1 0x0048fff0)");
+        CHECK(b3.rexes.size() == 1 && b3.rexes[0].defeated(), "bump: Rex defeated");
+        CHECK(b3.chucks.size() == 1 && b3.chucks[0].defeated(), "bump: Charging Chuck defeated");
+        CHECK(b3.pokeys.size() == 1 && b3.pokeys[0].defeated(), "bump: Pokey defeated");
+        int variantsGone = 0;
+        for (const VariantEnemy& ve : b3.variants) variantsGone += ve.gone();
+        CHECK(b3.variants.size() == 2 && variantsGone == 2, "bump: Goombrat and Goombud defeated");
+        CHECK(b3.boos.size() == 1 && b3.eeries.size() == 1, "bump: Boo and Eerie are immune (still there)");
         CHECK(b1.thwomps.size() == 1 && b1.podoboos.size() == 1, "bump: Thwomp and Podoboo have no knocked-away state, so the bump leaves them alone");
         LevelViewer w(r, dirs);  // a bump on another block leaves a Bro alone
         w.newLevel("bump elsewhere");

@@ -777,10 +777,33 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
     each(b1_.suns);
     for (HeavyBrothers& h : b1_.heavyBros)
         if (!h.body.gone() && !h.body.knockedAway() && on(h.body.x(), h.body.y())) { h.body.knockAway(bcx); ++n; }
-    for (DryBone& d : b1_.dryBones)
-        if (d.state() != DryBone::State::Gone && d.state() != DryBone::State::KnockedAway && on(d.x(), d.y())) { d.knockAway(bcx); ++n; }
-    for (ChainChomp& c : b2_.chomps)
-        if (c.harmful() && on(c.x(), c.y())) { c.knockAway(bcx); ++n; }
+    // Demo 2.1 decides per class whether the bump (generic hit 0x4a, hit-type 2) lands: virtual +0x3f8 (slot 254) canBeHit(type).
+    // The base FUN_00568be0 ignores the type (true while +0x6c < 1 and +0x64 < 1): Hammer/Boomerang/Fire/Sledge Bros, Magikoopa,
+    // Monty Mole, Pokey, Rex, Charging Chuck all take it. These classes override it and refuse type 2 (their switch lists the types
+    // they take, 2 is not one): Boo 0x00487da0, Thwomp 0x00482380, Wiggler 0x0048c000, Chain Chomp 0x0047c570, Dry Bones 0x00483850,
+    // Fish Bone 0x0048fff0, Buzzy Beetle 0x00478690. So those are left alone here (Dry Bones and Chain Chomp used to be knocked
+    // away: wrong for Demo 2.1). Rocky Wrench 0x0044e2f0 always says yes; Bobomb 0x0047ee10 says yes to type 2 (except lit state
+    // 0x97); Koopa/Red Koopa/Spiny 0x00468d10 say no only in state 0x92 and while a shell timer runs (+0xe8) [I: shell states].
+    // The base reaction FUN_005ab5e0 sets vy = -3.0 (0xc0400000) and pushes away from the source, then the enemy dies; the Batch3
+    // classes have no flipped sprite, so they leave the way their stomp does [I].
+    const auto defeat = [&](auto& list) {
+        for (auto& e : list)
+            if (!e.gone() && on(e.x(), e.y())) { e.bumpDefeat(); ++n; }
+    };
+    defeat(b3_.montyMoles);
+    defeat(b3_.rockyWrenches);
+    defeat(b3_.magikoopas);
+    for (VariantEnemy& ve : b3_.variants)  // public x / y members
+        if (!ve.gone() && on(ve.x, ve.y)) { ve.bumpDefeat(); ++n; }
+    const auto defeatHp = [&](auto& list) {
+        for (auto& e : list)
+            if (!e.defeated() && on(e.x(), e.y())) { e.bumpDefeat(); ++n; }
+    };
+    defeatHp(b3_.rexes);
+    defeatHp(b3_.chucks);
+    defeatHp(b3_.pokeys);
+    for (Bobomb& b : b3_.bobombs)  // 0x0047ee10: type 2 lands; lit like a stomp [I: the 0x4a reaction of Bobomb is not read]
+        if (b.state() == Bobomb::State::Walk && on(b.x(), b.y())) { b.ignite(); ++n; }
     return n;
 }
 
