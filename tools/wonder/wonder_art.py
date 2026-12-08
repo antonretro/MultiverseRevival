@@ -239,6 +239,16 @@ def _grade(im, mul=(1, 1, 1), add=(0, 0, 0), haze=0.0, hz=(205, 234, 244)):
     return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
 
 
+def wrap_composite(im: Image.Image, top: Image.Image, xy) -> None:
+    """alpha_composite that wraps sideways: a far layer is tiled side by side in the game (Backdrop::drawLayers), so a
+    piece hanging over one edge must come back in at the other, or the tiles show a hard seam (b6: Wonder Autumn's
+    cut cloud at x 0)."""
+    x, y = int(xy[0]) % im.width, int(xy[1])
+    im.alpha_composite(top, (x, y))                                # clipped at the right edge
+    if x + top.width > im.width:
+        im.alpha_composite(top, (0, y), (im.width - x, 0))         # the overhang comes back in at the left
+
+
 def _hills(W, H, k, y0, amp, col_top, col_low, seed, step):
     rng = np.random.default_rng(seed)
     xs = np.arange(W)
@@ -246,7 +256,8 @@ def _hills(W, H, k, y0, amp, col_top, col_low, seed, step):
     for c in range(-step, W + step, step):
         r = step * rng.uniform(0.7, 1.1)
         h = amp * rng.uniform(0.6, 1.0)
-        bump = h * np.sqrt(np.clip(1 - ((xs - c) / r) ** 2, 0, 1))
+        dx = (xs - c + W / 2) % W - W / 2   # wrapped distance: the hill line is periodic, so tiled copies meet (b6 seam)
+        bump = h * np.sqrt(np.clip(1 - (dx / r) ** 2, 0, 1))
         top = np.minimum(top, y0 - bump)
     yy = np.arange(H)[:, None]
     inside = yy >= top[None, :]
@@ -285,7 +296,7 @@ def far_background_simple(k):
         rgb = np.dstack([np.full(mm.size[::-1], 255.0) * g, np.full(mm.size[::-1], 255.0) * g,
                          np.full(mm.size[::-1], 255.0) * (0.03 + g * 0.97)])
         cl = Image.fromarray(np.dstack([rgb, np.asarray(mm, float)]).clip(0, 255).astype(np.uint8), "RGBA")
-        im.alpha_composite(cl, (cx * k, cy * k))
+        wrap_composite(im, cl, (cx * k, cy * k))
 
     ground_y = H - 34 * k
     # distant pipe-rock plateaus (MiddleIwaB, grey in the file): pastel pink-lilac, lit top, hazed (guess vs W1-1)
@@ -296,9 +307,9 @@ def far_background_simple(k):
     pil = _grade(Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA"), haze=0.35)
     pil2 = pil.resize((pil.width * 2 // 3, pil.height * 2 // 3), Image.LANCZOS)
     for x in (150, 470):
-        im.alpha_composite(pil2, (x * k, ground_y - pil2.height + 4 * k))
+        wrap_composite(im, pil2, (x * k, ground_y - pil2.height + 4 * k))
     for x in (300, -20):
-        im.alpha_composite(pil, (x * k, ground_y - pil.height + 10 * k))
+        wrap_composite(im, pil, (x * k, ground_y - pil.height + 10 * k))
     # rolling hills: far pale mint, near grass green (ours, coloured from the W1-1 hills)
     im.alpha_composite(_hills(W, H, k, ground_y - 6 * k, 46 * k, (170, 222, 196), (130, 200, 170), 3, 90 * k))
     im.alpha_composite(_hills(W, H, k, ground_y + 6 * k, 30 * k, (150, 214, 110), (96, 176, 80), 7, 70 * k))
