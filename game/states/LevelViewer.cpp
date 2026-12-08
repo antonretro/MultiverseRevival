@@ -155,6 +155,40 @@ struct SetupLaps {
 };
 }  // namespace
 
+// The texture cache for these search folders: the current one, a parked one of a recently used style, or a new one. The one
+// it replaces is parked (b6-themespeed). The 3DS keeps none: its memory holds one style.
+void LevelViewer::useTextures(const std::string& key, std::vector<std::vector<std::string>> tiers) {
+    if (textures_ && texturesKey_ == key) return;
+#if defined(__3DS__)
+    constexpr size_t kParked = 0;
+#elif defined(__WIIU__) || defined(__WII__)
+    constexpr size_t kParked = 1;
+#else
+    constexpr size_t kParked = 2;
+#endif
+    std::unique_ptr<TextureCache> next;
+    for (auto it = parkedTextures_.begin(); it != parkedTextures_.end(); ++it)
+        if (it->key == key) {
+            next = std::move(it->cache);
+            parkedTextures_.erase(it);
+            break;
+        }
+    if (textures_ && kParked > 0) parkedTextures_.push_back({texturesKey_, std::move(textures_)});
+    while (parkedTextures_.size() > kParked) {  // drop the oldest, but not the stage's own while previews run
+        auto drop = parkedTextures_.begin();
+        if (drop->key == stageTexturesKey_ && parkedTextures_.size() > 1) ++drop;
+        parkedTextures_.erase(drop);
+    }
+    textures_.reset();  // (kParked 0) the old pictures go before the new ones load
+    if (!next) {
+        next = std::make_unique<TextureCache>(renderer_);
+        next->setHd(hdTextures_);
+        next->setSearchTiers(std::move(tiers));
+    }
+    textures_ = std::move(next);
+    texturesKey_ = key;
+}
+
 void LevelViewer::setupLevel() {
     SetupLaps laps;
     const size_t index = current_;
@@ -269,8 +303,6 @@ void LevelViewer::setupLevel() {
     if (const std::string ours = costume::oursDir(); !ours.empty()) spriteDirs_.push_back((fs::path(ours) / "Resources" / "Sprite").string());  // our own art, last
     spriteDirs_.erase(std::remove_if(spriteDirs_.begin(), spriteDirs_.end(), [](const std::string& d) { return !vfs::exists(d); }), spriteDirs_.end());
 
-    textures_ = std::make_unique<TextureCache>(renderer_);
-    textures_->setHd(hdTextures_);
     {
         // Sheet lookups go folder group by folder group: style, BaseTheme, shared (FUN_00613950 slots 1, 5, 9).
         // Confirmed order. Each group spans every data folder (the level's own first). "SMB" stays a last resort.
@@ -291,9 +323,15 @@ void LevelViewer::setupLevel() {
         for (const fs::path& p : oursTries)
             if (vfs::exists(p)) { tiers[0].insert(tiers[0].begin(), p.string()); break; }
         // SMB folders before the shared ones inside group 3 keep the old order there.
-        textures_->setSearchTiers(std::move(tiers));
+        std::string key = hdTextures_ ? "hd" : "sd";
+        for (const auto& t : tiers) {
+            key += '\n';
+            for (const auto& d : t) { key += d; key += '|'; }
+        }
+        useTextures(key, std::move(tiers));
     }
     }
+    if (!preview_) stageTexturesKey_ = texturesKey_;
     laps.lap("dirs+cache");
     {
         const TextureCache::Found tile = textures_->findThemed("Tile", theme_.suffixes("Tile"), "Tile");

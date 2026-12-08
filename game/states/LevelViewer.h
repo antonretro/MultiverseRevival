@@ -614,6 +614,15 @@ private:
     void warmFormSheet();
     SpriteSheet loadCharacterSheet(const char* marioSheet, const std::string& who = std::string());  // the character's sheet of that Mario sheet name (who: default the current character)
     std::unique_ptr<TextureCache> textures_;
+    // Texture caches of recently used styles (b6-themespeed): switching back to a style, closing the theme picker (the stage's
+    // own style again) or applying the style just previewed takes its pictures from memory instead of decoding them again.
+    // Keyed by the exact search folders + HD, so a lookup answers what a fresh cache would. The stage's own cache is never the
+    // one dropped while the picker draws previews of other styles.
+    struct ParkedTextures { std::string key; std::unique_ptr<TextureCache> cache; };
+    std::vector<ParkedTextures> parkedTextures_;  // oldest first
+    std::string texturesKey_;                     // key of textures_
+    std::string stageTexturesKey_;                // key of the open stage's own cache (not a preview's)
+    void useTextures(const std::string& key, std::vector<std::vector<std::string>> tiers);
     std::function<SDL_Texture*()> paletteSheetSource_;
     std::unique_ptr<TextureCache> paletteTex_;  // fallback palette sheet (no editor)
     std::string paletteTexKey_;
