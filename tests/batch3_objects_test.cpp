@@ -973,6 +973,29 @@ static void walkers() {
     CHECK(sunkAgain == 1, "Rocky Wrench: sinks back into the ground after its up phase");
     CHECK(RockyWrench::kPriorityBehindTiles == 14, "Rocky Wrench: draw priority 14, behind the tile layer 15 (2019 vfunction224)");
 
+    // Burner (6033): Direction default 1 = up; 0 left, 2 right, 3 down; sprite rotation (Direction - 1) * 90 (2019 ctor @ 0x005a56e0,
+    // Burner::vfunction40 @ 0x005a5d10). A burner with no Direction key (Jenn's 3rd Attempt) shoots up, standing on the ground.
+    CHECK(BurnerHazard::kDefaultDirection == 1 && BurnerHazard(100, 208).direction() == 1, "Burner: default Direction 1 = up (confirmed)");
+    CHECK(nearf(static_cast<float>(BurnerHazard::spriteAngle(1)), 0.0f) && nearf(static_cast<float>(BurnerHazard::spriteAngle(2)), 90.0f) &&
+              nearf(static_cast<float>(BurnerHazard::spriteAngle(0)), -90.0f) && nearf(static_cast<float>(BurnerHazard::spriteAngle(3)), 180.0f),
+          "Burner: sprite rotation (Direction - 1) * 90 (confirmed)");
+    for (int d = 0; d < 4; ++d) {
+        float fx = 0, fy = 0;
+        BurnerHazard::flameSpot(100, 208, d, fx, fy);
+        const BurnerHazard::FlameBox b = BurnerHazard::flameBox(100, 208, d);
+        const float cx = (b.l + b.r) * 0.5f, cy = (b.t + b.b) * 0.5f;
+        const bool vertical = d == 1 || d == 3;
+        // The flame lies on the side its Direction names: left of / above / right of / below the 16x16 burner (92..108, 192..208).
+        const bool side = d == 0 ? b.r < 92 : d == 1 ? b.b < 192 : d == 2 ? b.l > 108 : b.t > 208;
+        CHECK(side && (vertical ? nearf(cx, 100.0f, 1.0f) : cy > 192 && cy < 208), "Burner: flame box on the side of its Direction");
+        CHECK(vertical ? nearf(fx, 100.0f) : (d == 0 ? fx < 92 : fx > 108), "Burner: flame sprite on the side of its Direction");
+    }
+    {
+        BurnerHazard up(100, 208);  // Action 0: in the flame state from the start; lit from tick 90 of the 180 cycle
+        for (int i = 0; i < 100; ++i) up.tick();
+        CHECK(up.flaming() && up.hurtsMario(100, 200, 12, 16) && !up.hurtsMario(140, 208, 12, 16), "Burner: an up flame hurts Mario above it, not beside it");
+    }
+
     // Magikoopa: side touch hurts; a cast (counter 72) fires its aimed blast when the counter reaches 60 (tick 12), then it
     // teleports when the counter reaches 1 (tick 71). A stomp kills it.
     Magikoopa mk(200, 208);

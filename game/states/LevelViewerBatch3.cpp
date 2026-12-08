@@ -478,7 +478,7 @@ void LevelViewer::spawnBatch3() {
                                              o.value("Ignited", false));
                     break;
                 case 6033:
-                    b3_.burners.emplace_back(x, y, num(o, "Direction", 0), 180, num(o, "Action", 0), num(o, "Bullet", 0));
+                    b3_.burners.emplace_back(x, y, num(o, "Direction", BurnerHazard::kDefaultDirection), 180, num(o, "Action", 0), num(o, "Bullet", 0));
                     break;
                 case 6054:
                     b3_.banzaiBlasters.emplace_back(x, y, num(o, "Interval", BanzaiBillBlaster::kDefaultIntervalSeconds));
@@ -1650,18 +1650,17 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const BurnerHazard& br : b3_.burners) {
         const SpriteSheet* s = mo;
         SDL_Texture* t = moTex;
-        const double ang = br.direction() * 90.0;
+        const double ang = BurnerHazard::spriteAngle(br.direction());  // (Direction - 1) * 90 [C], 0 left, 1 up, 2 right, 3 down
         if (sheetWithFrame("MapObject", 0x71, s, t)) drawFrame(s, t, 0x71, br.x(), br.y(), cx, cy, false, ang);
         if (br.flaming()) {
             const SpriteSheet* bs = nullptr;
             SDL_Texture* bt = nullptr;
-            const int ffi = 0x23 + static_cast<int>((tick_ / 4) % 3);
+            // The flame is Bullet frame 0x23 only [C] (Burner::vfunction40 passes 0x23); 0x24 / 0x25 are other, small bullets in
+            // every sheet, which the old 3-frame cycle flashed in (and 0x25 does not exist in most sheets).
+            const int ffi = 0x23;
             if (sheetWithFrame("Bullet", ffi, bs, bt)) {
                 float fx = br.x(), fy = br.y();
-                if (br.direction() == 0) fx += 24.0f;
-                else if (br.direction() == 1) fy += 24.0f;
-                else if (br.direction() == 2) fx -= 24.0f;
-                else fy -= 24.0f;
+                BurnerHazard::flameSpot(br.x(), br.y(), br.direction(), fx, fy);
                 drawFrame(bs, bt, ffi, fx, fy, cx, cy, false, ang);
             }
         }
