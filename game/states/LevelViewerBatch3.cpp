@@ -1655,9 +1655,10 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (br.flaming()) {
             const SpriteSheet* bs = nullptr;
             SDL_Texture* bt = nullptr;
-            // The flame is Bullet frame 0x23 only [C] (Burner::vfunction40 passes 0x23); 0x24 / 0x25 are other, small bullets in
-            // every sheet, which the old 3-frame cycle flashed in (and 0x25 does not exist in most sheets).
-            const int ffi = 0x23;
+            // The flame cycles Bullet frames 0x1d..0x22 (BurnerFlame::vfunction223 [C]); 0x23, drawn before, is only Burner's
+            // see-through preview (a black spike in the Demo 2.1 sheet), not the flame (Beta 6 installed-build check).
+            int ffi = BurnerHazard::flameFrame(br.flameAge(), br.flameLength());
+            if (!sheetWithFrame("Bullet", ffi, bs, bt)) ffi = 0x23;
             if (sheetWithFrame("Bullet", ffi, bs, bt)) {
                 float fx = br.x(), fy = br.y();
                 BurnerHazard::flameSpot(br.x(), br.y(), br.direction(), fx, fy);
@@ -1747,14 +1748,10 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         // Frames (2019 Boo::vfunction223 @ 0x0057e680 [C]): chasing (state 0x43) = 0x7a, the tongue-out face; stopped and
         // shy (0x46) = 0x7b, hands over the face. They were swapped, so a Boo looked shy while it chased (Anthony, Beta 6).
         // Facing: Boo always turns toward Mario (+0xc0 face-left set while it is right of him, vf110 / vf115 [C]). The
-        // classic Enemy.sprite Boo looks left but every E_Boo sheet (NSMB, NSMBWii, NSMBU, CandyArcade, SM64, SMW
-        // packs) looks right, so the mirror depends on which art is drawn.
-        const ESheet* booSheet = enemySheet(3033);
-        const auto* booAnim = booSheet ? booSheet->sheet.animation(boo.isHiding() ? "Shy" : "Idle") : nullptr;
-        const bool booArtLooksRight = booAnim && !booAnim->frames.empty();  // same test enemyFrame uses to pick the E_ art
+        // classic Enemy.sprite Boo (frames 0x7a / 0x7b) and every E_Boo sheet both look right (checked in the installed build:
+        // the SMB Boo looked away from Mario with the old per-sheet guess), so mirror when Mario is to the left.
         const bool marioRight = player_.x() > boo.x();
-        enemyFrame(3033, boo.isHiding() ? "Shy" : "Idle", boo.isHiding() ? 0x7b : 0x7a, boo.x(), boo.y(),
-                   booArtLooksRight ? !marioRight : marioRight);
+        enemyFrame(3033, boo.isHiding() ? "Shy" : "Idle", boo.isHiding() ? 0x7b : 0x7a, boo.x(), boo.y(), !marioRight);
     }
     for (const StretchEnemy& st : b3_.stretches) { const auto lerpHere = lerpScope(b3_.stretches, st);
         int frame = st.frame();  // 172 walk, 173..176 pop-up / sink [C]; -1 hidden
@@ -1784,11 +1781,19 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (rw.gone()) continue;
         // In play the mole itself is drawn BEHIND the ground by drawBatch3Back (priority 14 [C]); here only the editor shows it.
         if (!playing_) enemyFrame(3036, "", rw.frame(), rw.x(), rw.y(), player_.x() > rw.x());
-        // The Wrench is its own object, Enemy frame 0x11 = 17 (Wrench::vfunction223 @ 0x005bbee0 [C]). It used to be drawn with
-        // frame 135, a second Rocky Wrench body: that was the "copy" flying out of every mole.
-        if (playing_ && rw.holdingWrench())
-            enemyFrame(3036, "", 17, rw.x() + (player_.x() < rw.x() ? -16.0f : 16.0f), rw.y() - 20.0f, player_.x() < rw.x());
-        for (const EnemyShot& w : rw.wrenches()) enemyFrame(3036, "", 17, w.x, w.y, w.vx > 0);
+        // The Wrench is its own bullet object: BULLET frames 0x11..0x14, spinning (Wrench::vfunction223 @ 0x005bbee0 [C]). Enemy
+        // frame 17 (drawn before) is a Koopa shell; frame 135 (before that) was a second Rocky Wrench body.
+        const SpriteSheet* wsh = nullptr;
+        SDL_Texture* wtx = nullptr;
+        if (sheetWithFrame("Bullet", 0x11, wsh, wtx)) {
+            if (playing_ && rw.holdingWrench())
+                drawFrame(wsh, wtx, 0x11, rw.x() + (player_.x() < rw.x() ? -16.0f : 16.0f), rw.y() - 20.0f, cx, cy, player_.x() < rw.x());
+            for (const EnemyShot& w : rw.wrenches()) {
+                int wf = 0x11 + static_cast<int>((tick_ / 4) % 4);
+                if (wf >= static_cast<int>(wsh->frames.size())) wf = 0x11;
+                drawFrame(wsh, wtx, wf, w.x, w.y, cx, cy, w.vx > 0);
+            }
+        }
     }
     for (const Magikoopa& mk : b3_.magikoopas) { const auto lerpHere = lerpScope(b3_.magikoopas, mk);
         if (mk.gone() || (playing_ && !mk.visible())) continue;

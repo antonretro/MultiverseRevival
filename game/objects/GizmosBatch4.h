@@ -93,6 +93,22 @@ public:
     float y() const { return y_; }
     int direction() const { return dir_; }
     bool flaming() const { return (action_ == 0 || tick_ >= 180) && (tick_ % period_) >= (period_ / 2); }
+    // Ticks since the flame came on (valid while flaming()).
+    int flameAge() const { return (tick_ % period_) - period_ / 2; }
+    int flameLength() const { return period_ - period_ / 2; }
+    // The flame's Bullet frame [C] (2019 BurnerFlame::vfunction223 @ 0x005bee80, step 2 from its ctor): 0x1d/0x1e for 4 ticks,
+    // 0x1f/0x20 for 4, then 0x21/0x22 every 4 ticks at full size, 0x1f/0x20 then 0x1d/0x1e as it dies down. Frame 0x23 is not
+    // the flame: Burner draws it only as a see-through preview.
+    static int flameFrame(int age, int length) {
+        constexpr int s = 2;
+        if (age < s * 2) return 0x1d + (age % (s * 2)) / s;
+        if (age < s * 4) return 0x1f + (age % (s * 2)) / s;
+        if (age < length - s) {
+            if (age < length - s * 2) return 0x21 + (age % (s * 4)) / (s * 2);
+            return 0x1f + (age % (s * 2)) / s;
+        }
+        return 0x1d + (age % (s * 2)) / s;
+    }
 
     void tick() { ++tick_; }
 
