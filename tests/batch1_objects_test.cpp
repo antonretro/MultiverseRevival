@@ -359,8 +359,18 @@ static void checkpointVineSigns() {
     CHECK(f.touches(90, 140, 100, 160, false), "Checkpoint: a 32 x 32 box on the placed point");
     CHECK(!f.touches(90, 100, 100, 120, false), "...not 60 px up");
     CHECK(f.touches(90, 100, 100, 120, true), "Classic pack: a 256 px tall line");
-    CHECK(f.frame(0) == 36 && f.frame(4) == 37 && f.frame(8) == 38 && f.frame(12) == 36, "Direction 0: 36 + (t % 12) / 4");
-    CHECK(CheckPointFlag(0, 0, 1).frame(4) == 40 && CheckPointFlag(0, 0, 2).frame(5) == 43, "Direction 1: 39 + t % 3; 2: 42 + (t & 15) / 4");
+    static_assert(CheckPointFlag::kWaveSlow == 2, "the tests below assume the half-speed wave");
+    CHECK(f.frame(0) == 36 && f.frame(7) == 36 && f.frame(8) == 37 && f.frame(16) == 38 && f.frame(24) == 36,
+          "Direction 0: 36 + (w % 12) / 4, w = t / 2 (8 ticks a frame, ours: the original's 4 looked too fast)");
+    CHECK(CheckPointFlag(0, 0, 1).frame(4) == 40 && CheckPointFlag(0, 0, 2).frame(10) == 43, "Direction 1: 39 + t % 3 (original pace); 2: 42 + (w & 15) / 4");
+    {
+        CheckPointFlag g(0, 0);
+        g.touch();
+        g.setToucherBase(CheckPointFlag::kTouchedLuigi);
+        CHECK(g.frame(0) == 39, "Touched: the 5-tick flip first");
+        for (int i = 0; i < 5; ++i) g.tick();
+        CHECK(g.frame(0) == 158 && g.frame(8) == 159, "...then Luigi's run (Demo 2.1: 158 + (t & 15) / 4)");
+    }
     CHECK(CheckPointFlag(0, 0, 8).frame(0) == -1, "Other directions draw nothing");
 
     VineLadder v(48, 160);  // Length 3
