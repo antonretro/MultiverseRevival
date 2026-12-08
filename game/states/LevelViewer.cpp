@@ -2472,7 +2472,7 @@ LevelViewer::ThemeReport LevelViewer::themeReport() {
 
 std::vector<std::string> LevelViewer::styleNames() const { return catalog_.styles(); }
 
-void LevelViewer::newLevel(const std::string& name) {
+void LevelViewer::newLevel(const std::string& name, bool ourLevel) {
     Level lv;
     lv.widthTiles = 16 * Level::kPageTiles;
     lv.heightTiles = Level::kPageTiles;
@@ -2485,6 +2485,7 @@ void LevelViewer::newLevel(const std::string& name) {
     lv.raw = {{"Version", "Neoarc's Mario Map v2.4"}, {"Title", name}, {"Creator", ""}, {"GameTheme", lv.gameTheme},
               {"Theme", lv.theme}, {"MaxPage", 16}, {"MaxVerticalPage", 1}, {"Time", 300},
               {"MapObject", nlohmann::json::array({{{"Type", 1003}, {"X", 3}, {"Y", lv.heightTiles - 4}}})}};
+    lv.legacyAbilityDefault = ourLevel;  // documentForSave writes the key on the first save
     level_ = std::move(lv);
     takeSubStages();
     refreshObjects(level_);
@@ -2579,6 +2580,9 @@ void LevelViewer::saveLevelJson(const std::string& path) {
 
 nlohmann::json LevelViewer::documentForSave() const {
     nlohmann::json doc = documentJson();
+    // Every save carries the key (the original editor always writes it [I]): a stage without one gets the value it plays
+    // with (0 for a key-less original, the pre-Beta 6 default for ours), so it never changes meaning later. [ours]
+    if (doc.is_object() && !ability::read(doc)) doc["AbilityFlag"] = stageDefaultFlags();
     // A level opened as an old style (SMWE, SMB2v3, ...) is shown under the merged style; if the style and theme were
     // not changed, the file keeps its original values so the original game still opens it.
     if (!origStyle_.is_null() && doc.value("GameTheme", std::string()) == shownStyle_ &&

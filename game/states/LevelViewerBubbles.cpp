@@ -28,19 +28,15 @@ bool bubbleCatches(const Enemy& e) {
 }
 }  // namespace
 
-// YoshiFire 0xfa5 (Demo 2.1) [C]: factory FUN_0044ca60 case 0xfa5 sets vx 1.0, vy 0, state 4; the spit (FUN_005091f0) makes
-// one at the mouth and, when the rider's power state is 4 (Fire Mario), two more with shot params vx 1.0 / vy +0.4 and -0.4;
-// spit state 0x69 (FUN_00454690) then sets the speed: 1.5 forward, 1.25 for the two with a vertical speed. The state-4 tick
-// (FUN_00454770) only steers vy toward a target height that the spit never sets, so they fly straight; off screen ends them
-// (vtable 0x3a4 / 0x3a8). An enemy touched gets attack kind 4 (FUN_004547c0 -> vtable 0x3f8(4), message 0x4a) and the fire flies
-// on through it. Frames: Bullet.sprite 0xc + (t & 7) / 4 (FUN_00455350), anchored at the frame's offset.
-void LevelViewer::spitYoshiFire(float x, float y, int dir, bool riderFire) {
-    const float d = dir < 0 ? -1.0f : 1.0f;
-    yoshiFires_.push_back({x, y, 1.5f * d, 0.0f});
-    if (riderFire) {
-        yoshiFires_.push_back({x, y, 1.25f * d, 0.4f});
-        yoshiFires_.push_back({x, y, 1.25f * d, -0.4f});
-    }
+// YoshiFire 0xfa5. Reference: v7.8 (the full game; Yoshi is not SMB1) [C]: the spit FUN_005a7240 calls FUN_005a7bf0, which
+// turns a held 0xbbc / 0xbbd (red Koopa / red Paratroopa), 0xbbf (Podoboo), 0xfa1, 0xfa2 into 0xfa5, then makes ONE object with
+// FUN_00556f80 (no rider check) and plays "YoshiFire". YoshiFire::vfunction53 (@00436230, messages 0x56 / 0x57) sets vx = 1.5
+// toward the facing (0x3fc00000 / 0xbfc00000) and state 4; vfunction60 (@004362a0) only steers vy toward a target height the
+// spit never sets, so it flies straight. (Demo 2.1 FUN_005091f0 adds two more, vy +-0.4, with a Fire Mario rider; v7.8 does
+// not, and v7.8 is the reference here.) Off screen ends it. An enemy touched gets attack kind 4 (Demo FUN_004547c0) and the
+// fire flies on through it. Frames: Bullet.sprite 0xc + (t & 7) / 4 (Demo FUN_00455350), anchored at the frame's offset.
+void LevelViewer::spitYoshiFire(float x, float y, int dir) {
+    yoshiFires_.push_back({x, y, dir < 0 ? -1.5f : 1.5f, 0.0f});
 }
 
 void LevelViewer::updateYoshiFires() {

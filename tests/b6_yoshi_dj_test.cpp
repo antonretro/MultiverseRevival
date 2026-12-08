@@ -3,7 +3,7 @@
 //     Flower gives no second jump; a jump pressed in the air does nothing.
 //  B. Bubble Flower: Run blows a bubble that catches a Goomba, turns it into a coin, and the coin is Mario's when it pops.
 //  C. Yoshi and shells: a tongued shell stays in his mouth (mouth-full), Run spits it out as a sliding shell that knocks out
-//     an enemy; a red shell comes out as Yoshi fire (three in a spread with a Fire Mario rider); Blue flutters, Yellow quakes.
+//     an enemy; a red shell comes out as one Yoshi fireball (v7.8); Blue flutters, Yellow quakes.
 // Shots (--shots <dir>) are the renderer's own frames, for frame strips.
 // Run: build/mvr_b6_yoshi_dj_tests [game data folder ...] [--shots <dir>]   (exit code 0 = all passed)
 #include <SDL.h>
@@ -12,9 +12,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 #include "engine/assets/AbilityFlag.h"
+#include "engine/assets/Level.h"
 #include "game/objects/Bubble.h"
 #include "game/objects/Enemy.h"
 #include "game/objects/Vehicles.h"
@@ -22,6 +24,7 @@
 #include "game/states/LevelViewer.h"
 
 using namespace mvr;
+namespace fs = std::filesystem;
 
 static int failures = 0;
 #define CHECK(cond, msg)                                                                         \
@@ -99,12 +102,42 @@ static void inGame(const std::vector<std::string>& dirs) {
     gT = SDL_CreateTexture(gR, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
     LevelViewer v(gR, dirs);
 
+    // ---- A0. our own key-less levels keep the pre-Beta 6 default; every save writes the key ----
+    CHECK(ability::ourLevelFile("C:/x/MyLevels/Bro Trains.sfmb_map") && ability::ourLevelFile("Ours\\Tutorial\\Tutorial.map") &&
+              ability::ourLevelFile("E:/r/data/ours/Resources/Map/StickmanCave.map") &&
+              !ability::ourLevelFile("C:/D/Data/Demo 2.1/Resources/Map/1-1.map") && !ability::ourLevelFile("C:/D/Data/v7.8/Classic/W1.map"),
+          "ourLevelFile: .sfmb_map and Ours folders are ours, original data .map files are not");
+    {
+        v.newLevel("ours new");  // the editor's / Levels hub's new level
+        v.applyAbilities();
+        CHECK(!v.levelData().contains("AbilityFlag") && v.abilityFlags() == ability::legacyDefaultFlags(false) &&
+                  v.hasAbility(ability::CarryObject) && v.hasAbility(ability::SpinJump),
+              "a new level made here keeps Carry, Spin... (0x693 for SMB, as before Beta 6)");
+        const fs::path tmp = fs::temp_directory_path() / "mvr_b6_ours.sfmb_map";
+        v.saveLevelAs(tmp.string());
+        Level back = loadLevel(tmp.string());
+        CHECK(back.abilityFlag == ability::legacyDefaultFlags(false), "saving a new level writes the key with that value");
+        // A key-less .sfmb_map (made by our editor before this fix) loads with the old default.
+        back.raw.erase("AbilityFlag");
+        { std::ofstream o(tmp, std::ios::binary); o << back.raw.dump(); }
+        const Level old = loadLevel(tmp.string());
+        CHECK(old.abilityFlag < 0 && old.legacyAbilityDefault, "a key-less .sfmb_map is ours: legacy default");
+        v.newLevel("orig", false);
+        v.applyAbilities();
+        CHECK(v.abilityFlags() == 0 && !v.hasAbility(ability::CarryObject), "a key-less original level: no card");
+        v.saveLevelAs(tmp.string());
+        CHECK(loadLevel(tmp.string()).abilityFlag == 0, "saving a key-less original writes 0, the value it played with");
+        std::error_code ec;
+        fs::remove(tmp, ec);
+        fs::remove(tmp.string() + ".bak", ec);
+    }
+
     // ---- A. default cards and the Bubble Flower's jump ----
     CHECK(ability::defaultFlags(false) == 0, "default: a stage without AbilityFlag has no card (Demo 2.1 / v7.8 Stage reset = 0)");
     CHECK(!ability::has(ability::defaultFlags(false), ability::AirSpin) && !ability::has(ability::defaultFlags(true), ability::AirSpin),
           "default: no Air Spin in any style");
     {
-        v.newLevel("dj default");
+        v.newLevel("dj default", false);
         v.startPlaytest(120, 208);
         CHECK(!v.levelData().contains("AbilityFlag") && v.abilityFlags() == 0, "stage without the key plays with flags 0");
         const float vy = jumpTwice(v, "b6_doublejump/after_spin_button_default", true);
@@ -116,7 +149,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     }
     {
         // The old default (0x6d3) still works when a stage asks for it: Air Spin = vy -0.5 (Demo state 0x11 entry) on Spin.
-        v.newLevel("dj old default");
+        v.newLevel("dj old default", false);
         v.levelData()["AbilityFlag"] = 0x6d3;
         v.applyAbilities();
         v.startPlaytest(120, 208);
@@ -125,7 +158,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(vy < -0.4f && vy > -0.6f, "AirSpin card (asked for by the stage): a small hop, vy -0.5, not a jump");
     }
     {
-        v.newLevel("dj bubble");
+        v.newLevel("dj bubble", false);
         v.startPlaytest(120, 208);
         for (int i = 0; i < 5; ++i) v.tick();
         v.giveForm(powerup::Form::Bubble);
@@ -134,7 +167,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         const float before = jumpTwice(v, "b6_doublejump/before_bubble");
         std::printf("      Bubble form, Beta 6 rule (extra jump 1): lowest vy after the 2nd press %.2f\n", before);
         CHECK(before < -1.0f, "before (Beta 6 rule put back): the 2nd press was a full second jump");
-        v.newLevel("dj bubble 2");
+        v.newLevel("dj bubble 2", false);
         v.startPlaytest(120, 208);
         for (int i = 0; i < 5; ++i) v.tick();
         v.giveForm(powerup::Form::Bubble);
@@ -161,7 +194,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(poppedAt == 241, "bubble: pops after tick 240");
     }
     {
-        v.newLevel("bubble goomba");
+        v.newLevel("bubble goomba", false);
         put(v, "Enemy", {{"Type", 3001}, {"X", 220.0}, {"Y", 208.0}});
         v.startPlaytest(120, 208);
         for (int i = 0; i < 10; ++i) v.tick();
@@ -194,7 +227,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(goombas == 0, "bubble: the Goomba is gone");
     }
     {
-        v.newLevel("bubble spiny");
+        v.newLevel("bubble spiny", false);
         put(v, "Enemy", {{"Type", 3018}, {"X", 190.0}, {"Y", 208.0}});
         v.startPlaytest(120, 208);
         for (int i = 0; i < 10; ++i) v.tick();
@@ -215,7 +248,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     run.run = true;
     auto press = [&](PlayerInput in) { v.setTestInput(in); v.tick(); v.setTestInput({}); };
     {
-        v.newLevel("yoshi shell");
+        v.newLevel("yoshi shell", false);
         put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3001}, {"X", 330.0}, {"Y", 208.0}});
@@ -250,7 +283,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     }
     {
         // Held too long: swallowed after 362 ticks (FUN_00506110 [C]).
-        v.newLevel("yoshi shell swallow");
+        v.newLevel("yoshi shell swallow", false);
         put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
         v.startPlaytest(120, 150);
@@ -263,13 +296,13 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(held && !v.batch3().yoshis[0].hasMouthItem(), "shell: swallowed after about 6 s (362 ticks) if not spat");
     }
     for (bool fireRider : {false, true}) {
-        // Red shell (RedTurtle 3004 = Demo 0xbbc, in Yoshi's fire list FUN_005091f0): spat as YoshiFire.
-        v.newLevel("yoshi red shell");
+        // Red shell (RedTurtle 3004 = 0xbbc, in v7.8 FUN_005a7bf0's fire list): spat as ONE YoshiFire, whatever the rider's
+        // form (v7.8 FUN_005a7240 has no rider check). Two Goombas in a row: the fire flies on through the first.
+        v.newLevel("yoshi red shell", false);
         put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3004}, {"X", 160.0}, {"Y", 208.0}});
-        put(v, "Enemy", {{"Type", 3001}, {"X", 360.0}, {"Y", 208.0}});
-        put(v, "Enemy", {{"Type", 3001}, {"X", 388.0}, {"Y", 160.0}});
-        for (int tx = 16; tx <= 25; ++tx) v.editTile(tx, 10, 1);  // a ledge for the second Goomba (the upper fire's path)
+        put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 380.0}, {"Y", 208.0}});
         v.startPlaytest(120, 150);
         v.testMakeShell(0);  // a resting shell from the start (a walking Koopa would reach Yoshi during the power-up)
         if (fireRider) v.giveForm(powerup::Form::Fire);
@@ -284,8 +317,8 @@ static void inGame(const std::vector<std::string>& dirs) {
         press(run);
         const size_t n = v.yoshiFires().size();
         std::printf("      red shell spat (%s rider): %zu fire\n", fireRider ? "Fire Mario" : "plain", n);
-        CHECK(n == (fireRider ? 3u : 1u), fireRider ? "red shell + Fire Mario rider: three fireballs in a spread" : "red shell: one Yoshi fireball");
-        if (n == 3) CHECK(v.yoshiFires()[1].vy > 0 && v.yoshiFires()[2].vy < 0, "spread: one up, one down");
+        CHECK(n == 1u, fireRider ? "red shell, Fire Mario rider: still one Yoshi fireball (v7.8)" : "red shell: one Yoshi fireball");
+        if (n == 1) CHECK(v.yoshiFires()[0].vx == 1.5f && v.yoshiFires()[0].vy == 0.0f, "Yoshi fireball: vx 1.5 forward, flies straight (v7.8 @00436230)");
         int knocked = 0;
         std::vector<bool> hit(v.enemies().size(), false);  // a knocked Goomba falls off screen and is Gone later: count it once
         for (int i = 0; i < 130; ++i) {
@@ -297,11 +330,11 @@ static void inGame(const std::vector<std::string>& dirs) {
         knocked = static_cast<int>(std::count(hit.begin(), hit.end(), true));
         std::printf("      Goombas knocked out by the fire: %d\n", knocked);
         CHECK(knocked >= 1, "red shell fire knocks out the Goomba ahead");
-        if (fireRider) CHECK(knocked >= 2, "spread: the upper fireball knocks out the Goomba on the ledge too");
+        CHECK(knocked >= 2, "the fire flies on through the first Goomba and knocks out the second");
     }
     {
         // Red Yoshi (8005): any shell comes out as fire [C 0x1f45 test].
-        v.newLevel("red yoshi");
+        v.newLevel("red yoshi", false);
         put(v, "Vehicle", {{"Type", 8005}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
         v.startPlaytest(120, 150);
@@ -314,7 +347,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     }
     {
         // Blue Yoshi (8007) holding a shell: Jump flutters (state 0x58) [C].
-        v.newLevel("blue yoshi");
+        v.newLevel("blue yoshi", false);
         put(v, "Vehicle", {{"Type", 8007}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
         v.startPlaytest(120, 150);
@@ -336,7 +369,7 @@ static void inGame(const std::vector<std::string>& dirs) {
     }
     {
         // Yellow Yoshi (8006) holding a shell: landing sends shock waves that knock out a nearby enemy [C].
-        v.newLevel("yellow yoshi");
+        v.newLevel("yellow yoshi", false);
         put(v, "Vehicle", {{"Type", 8006}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3002}, {"X", 160.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3001}, {"X", 175.0}, {"Y", 208.0}});

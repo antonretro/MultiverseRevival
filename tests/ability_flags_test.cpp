@@ -138,7 +138,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         };
         auto ticks = [&](int n) { for (int i = 0; i < n; ++i) v.tick(); };
         auto stage = [&](const char* name, int flags) {
-            v.newLevel(name);
+            v.newLevel(name, false);  // plays like a key-less original
             if (flags >= 0) v.levelData()["AbilityFlag"] = flags;
             v.applyAbilities();
         };
@@ -261,11 +261,11 @@ static void inGame(const std::vector<std::string>& dirs) {
             press(SDLK_RETURN);                              // Stage settings
             for (int i = 0; i < 13; ++i) press(SDLK_UP);     // wraps to the last row (a clear-condition row), then up past 11 cards to "Card: Wall jump & slide"
             press(SDLK_RIGHT);
-            CHECK(v.levelData().value("AbilityFlag", -1) == (ability::defaultFlags(false) | ability::WallJump),
+            CHECK(v.levelData().value("AbilityFlag", -1) == (ability::legacyDefaultFlags(false) | ability::WallJump),
                   "editor: the wall jump checkbox sets bit 0x40 on top of the shown default");
             CHECK(v.hasAbility(ability::WallJump), "editor: the change reaches play at once (applyAbilities)");
             press(SDLK_RIGHT);
-            CHECK(v.levelData().value("AbilityFlag", -1) == ability::defaultFlags(false), "editor: toggling again clears it");
+            CHECK(v.levelData().value("AbilityFlag", -1) == ability::legacyDefaultFlags(false), "editor: toggling again clears it (a new editor level shows the pre-Beta 6 default)");
             // Screenshot of the scrolled panel for the report.
             SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
             SDL_SetRenderTarget(r, target);

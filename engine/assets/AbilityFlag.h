@@ -1,5 +1,7 @@
 #pragma once
+#include <cctype>
 #include <optional>
+#include <string>
 #include <nlohmann/json.hpp>
 
 // The stage key "AbilityFlag": one int, one bit per ability card (Beta 5 "ability cards").
@@ -89,6 +91,25 @@ inline constexpr int kPresetSFMB = 0x2b3;
 // The one exception is ours: the wall jump bit still follows the style rule (NSMB family + Odyssey, ThemeSettings
 // "WallJump", LevelViewer) so those styles keep the wall jump they always had here. [ours]
 inline int defaultFlags(bool styleWallJump) { return styleWallJump ? static_cast<int>(WallJump) : 0; }
+
+// Our own levels without the key keep the default they were made with until Beta 6 [ours]: 0x6d3 (Air Spin, Spin Jump,
+// Carry, Ground Pound...), the wall jump bit by the style rule. Our editor did not write the key for a new level, so 12
+// of Anthony's MyLevels and data/ours (Tutorial, Stickman) have none; giving them 0 would take their Carry and Spin away.
+inline int legacyDefaultFlags(bool styleWallJump) { return styleWallJump ? 0x6d3 : (0x6d3 & ~WallJump); }
+
+// A key-less file is "ours" (legacyDefaultFlags) when it is a .sfmb_map (our editor's and online levels: the original
+// editor always writes the key [I]) or lies in an "Ours" folder (data/ours: Tutorial, Stickman). Every other key-less
+// file is an original level (Demo 2.1, v7.8, Classic...) and gets defaultFlags.
+inline bool ourLevelFile(const std::string& path) {
+    std::string p = path;
+    for (char& c : p) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (c == '\\') c = '/';
+    }
+    const std::string ext = ".sfmb_map";
+    if (p.size() >= ext.size() && p.compare(p.size() - ext.size(), ext.size(), ext) == 0) return true;
+    return p.rfind("ours/", 0) == 0 || p.find("/ours/") != std::string::npos;
+}
 
 // The stage's "AbilityFlag" if it has one: an integer (a float or a numeric string from an old file is read as one).
 inline std::optional<int> read(const nlohmann::json& stage) {
