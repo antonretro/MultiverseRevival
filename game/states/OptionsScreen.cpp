@@ -1070,7 +1070,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const uint32_t cid = anim::id("opt.ctl", static_cast<uint32_t>(item) + 1);
         switch (kind(item)) {
         case Kind::Switch: {
-            const bool on = valueText(item) == "On" || valueText(item) == "Retro";
+            const bool on = valueTextOf(config, item) == "On" || valueTextOf(config, item) == "Retro";  // not valueText: "On - Restart to apply"
             hit.control = {right - kit::kSwitchW, rc.cy() - kit::kSwitchH / 2, kit::kSwitchW, kit::kSwitchH};
             kit::toggle(r, cid, hit.control.x, hit.control.y, on);
             break;
