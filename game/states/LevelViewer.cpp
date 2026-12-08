@@ -3094,9 +3094,10 @@ void LevelViewer::followCamera(bool snap) {
     }
     camX_ = c.x;
     camY_ = c.y;
-    // Wall stop (ours, b6 #30, StageCamera::wallStopX): in the Revival camera a solid column from the top to the bottom of the
-    // view stops the scroll like Mario Maker's; not while the stage auto-scrolls. The Original camera mode is left as it was.
-    if (playing_ && cameraMode_ == StageCamera::Revival) {
+    // Wall stop (ours, b6 #30, StageCamera::wallStopX): a solid column from the top to the bottom of the view stops the scroll
+    // like Mario Maker's, in both camera modes (both use our horizontal look-ahead; Original is the default and Anthony's
+    // setting); not while the stage auto-scrolls. The vertical follow of each mode is untouched.
+    if (playing_) {
         double sx = 0, sy = 0;
         c.autoSpeed(sx, sy);
         if (sx == 0 && sy == 0) {
