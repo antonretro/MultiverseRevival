@@ -233,6 +233,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewerOnOff.cpp
     game/states/LevelViewerObjects.cpp
     game/states/LevelViewerPowerUps.cpp
+    game/states/LevelViewerBubbles.cpp
     game/states/LevelViewerHitboxes.cpp
     game/states/LevelViewerStages.cpp
     game/states/LevelViewerPreview.cpp
@@ -903,6 +904,13 @@ add_executable(mvr_batch3_yoshi_tests tests/yoshi_play_test.cpp)
 target_link_libraries(mvr_batch3_yoshi_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_batch3_yoshi_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Beta 6 bugs: default ability flags / Bubble Flower jump, Bubble Flower bubbles, Yoshi shells (hold, spit, red fire, blue,
+# yellow): build/mvr_b6_yoshi_dj_tests [game data folder ...] [--shots dir]
+add_executable(mvr_b6_yoshi_dj_tests tests/b6_yoshi_dj_test.cpp)
+target_link_libraries(mvr_b6_yoshi_dj_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_b6_yoshi_dj_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Note Block, Music Block, Marimba Block, Music Block Tuner: build/mvr_noteblock_tests [game data folder ...]
 add_executable(mvr_noteblock_tests tests/noteblock_test.cpp)

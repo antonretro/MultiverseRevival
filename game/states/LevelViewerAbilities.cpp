@@ -169,13 +169,21 @@ void LevelViewer::updateCarry() {
 bool LevelViewer::abilitiesRestricted() const {
     std::optional<int> f = ability::read(mainStage_.raw);
     if (!f) f = ability::read(level_.raw);
-    return f && *f != ability::defaultFlags(styleWallJump_) && *f != ability::defaultFlags(!styleWallJump_);
+    // A level saved by us now carries the key (documentForSave): its old default value is not a restriction either.
+    return f && *f != ability::defaultFlags(styleWallJump_) && *f != ability::defaultFlags(!styleWallJump_) &&
+           *f != ability::legacyDefaultFlags(styleWallJump_) && *f != ability::legacyDefaultFlags(!styleWallJump_);
+}
+
+// What a stage without the key plays with: 0 for an original level, the pre-Beta 6 default for ours (AbilityFlag.h).
+int LevelViewer::stageDefaultFlags() const {
+    const Level& main = stage_ != 0 ? mainStage_ : level_;
+    return main.legacyAbilityDefault ? ability::legacyDefaultFlags(styleWallJump_) : ability::defaultFlags(styleWallJump_);
 }
 
 void LevelViewer::applyAbilities() {
     std::optional<int> f = ability::read(level_.raw);
     if (!f && stage_ != 0) f = ability::read(mainStage_.raw);  // a sub-stage without the key: the main stage's (ours) [I]
-    abilityFlags_ = f.value_or(ability::defaultFlags(styleWallJump_)) | bonusAbility_;  // + a Shop card (ours)
+    abilityFlags_ = f.value_or(stageDefaultFlags()) | bonusAbility_;  // + a Shop card (ours)
     // Wall slide / jump: the bit, and a Mario sheet newer than the first generation (v7.8 FUN_0068e9e0 / FUN_0068e8e0:
     // FUN_00505250(0x40) && vfunc+0x4d4 (= ThemeSettings MarioSpriteVersion) > 1). Confirmed. The GameConfig
     // "WallJump" option (ours) can still turn it off.

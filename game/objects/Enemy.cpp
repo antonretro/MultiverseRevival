@@ -67,7 +67,7 @@ float Enemy::height() const {
 }
 
 bool Enemy::harmful() const {
-    if (frozen()) return false;
+    if (frozen() || bubbled_) return false;
     switch (state_) {
         case State::Walk: return kind_ != Kind::Piranha || sink_ < kPiranhaHeight - 4;  // hidden piranha is harmless
         case State::ShellSliding: return kickGrace_ == 0;
@@ -243,6 +243,7 @@ void Enemy::releasePlace(float x, float feetY) {
 
 void Enemy::knockAway(float fromX) {
     held_ = false;
+    bubbled_ = false;  // a knocked-away enemy is out of any bubble (it would otherwise skip its tick and hang in the air)
     y_ = y();
     state_ = State::KnockedAway;
     sink_ = 0;
@@ -258,7 +259,7 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
         return;
     }
     if (stoppedTicks_ > 0) { --stoppedTicks_; return; }  // Clock item: stands still (not an ice block)
-    if (held_) return;  // carried: the viewer places it every tick
+    if (held_ || bubbled_) return;  // carried / in a bubble: the viewer places it every tick
     shellAge_ = state_ == State::Shell ? shellAge_ + 1 : 0;
     if (vx_ != 0) faceLeft_ = vx_ < 0;
     if (kickGrace_ > 0) --kickGrace_;

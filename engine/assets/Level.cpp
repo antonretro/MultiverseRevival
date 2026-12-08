@@ -153,9 +153,25 @@ void refreshObjects(Level& lv) {
     }
 }
 
+namespace {
+// A file without "AbilityFlag" gets the value it plays with written into raw (AbilityFlag.h: 0 for an original level,
+// the pre-Beta 6 default for ours, the wall jump bit by the style name), so every later save, copy, import, level code
+// or upload keeps that meaning. [ours]
+void stampAbilityFlag(Level& lv, const std::string& path) {
+    if (lv.abilityFlag >= 0 || !lv.raw.is_object()) return;
+    const bool ours = ability::ourLevelFile(path);
+    const bool wall = ability::styleWallJumpByName(lv.raw.value("GameTheme", std::string("SMB")));
+    lv.abilityFlag = ours ? ability::legacyDefaultFlags(wall) : ability::defaultFlags(wall);
+    lv.raw["AbilityFlag"] = lv.abilityFlag;
+    lv.legacyAbilityDefault = ours;
+}
+}  // namespace
+
 Level loadLevel(const std::string& path) {
     try {
-        return levelFromJson(parseLevelFile(codec::readFile(path)), path);
+        Level lv = levelFromJson(parseLevelFile(codec::readFile(path)), path);
+        stampAbilityFlag(lv, path);
+        return lv;
     } catch (const std::exception&) {
         // Save safety (ours): a level damaged by a crash or power loss opens from "<path>.bak", the copy before its last
         // save. Only for a file that is there but damaged: a missing (deleted) level never comes back. No backup: the
@@ -164,6 +180,7 @@ Level loadLevel(const std::string& path) {
         std::error_code ec;
         if (!std::filesystem::exists(path, ec) || !std::filesystem::exists(bak, ec)) throw;
         Level lv = levelFromJson(parseLevelFile(codec::readFile(bak)), path);
+        stampAbilityFlag(lv, path);
         vfs::noteRecovered(path);  // the game says so once (a toast)
         return lv;
     }

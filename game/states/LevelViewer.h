@@ -28,6 +28,7 @@
 #include "game/objects/BallNChain.h"
 #include "game/objects/BgmArea.h"
 #include "game/objects/Boomerang.h"
+#include "game/objects/Bubble.h"
 #include "game/objects/Bumper.h"
 #include "game/objects/Door.h"
 #include "game/objects/Grinder.h"
@@ -180,7 +181,9 @@ public:
     void objectsChanged();  // re-derive pipes, enemies, block contents, start point
     void applySettings();   // re-read settings from levelData() and set the level up again (style, theme, sprites)
     void resizeLevel(int pagesX, int pagesY);
-    void newLevel(const std::string& name);  // blank 16-page level with ground and a start point
+    // Blank 16-page level with ground and a start point. ourLevel: a level made here, so no AbilityFlag key means the
+    // pre-Beta 6 default (ability::legacyDefaultFlags) and the first save writes it; false plays like a key-less original.
+    void newLevel(const std::string& name, bool ourLevel = true);
     // Undo/redo snapshots (the original editor also keeps whole-level snapshots).
     struct Snapshot { std::vector<uint16_t> tiles; nlohmann::json raw; int widthTiles = 0, heightTiles = 0; };
     Snapshot snapshot() const;
@@ -282,9 +285,11 @@ public:
     bool styleHasBanner(Hud::Banner b) const { return styleHud_.hasOwnBanner(b); }  // else ResultBanner draws letters
     void setWallJumpOption(bool on) { wallJumpOption_ = on; applyAbilities(); }  // GameConfig "WallJump" (ours)
     // Ability cards (engine/assets/AbilityFlag.h): the stage's "AbilityFlag" bits in play (a sub-stage without the key
-    // uses the main stage's; a stage without it gets ability::defaultFlags). applyAbilities re-reads the key (the
+    // uses the main stage's; a stage without it gets stageDefaultFlags()). applyAbilities re-reads the key (the
     // editor calls it after a checkbox change) and sets Mario's wall jump and water jump from it.
     int abilityFlags() const { return abilityFlags_; }
+    // A key-less stage's flags: ability::defaultFlags (0) for an original level, ability::legacyDefaultFlags for ours.
+    int stageDefaultFlags() const;
     bool hasAbility(int bit) const { return (abilityFlags_ & bit) == bit; }
     void applyAbilities();
     // The Shop card (ours, game/levels/MapShop.h): one extra ability for this play, kept through sub-stages; newGame clears it.
@@ -1096,7 +1101,22 @@ private:
     float flyVy_ = 0;  // flight state 0x58: its own vertical speed (its own gravity, see updateFlight)
 public:
     bool flying() const { return flying_; }
+    // Bubble Flower bubbles (game/objects/Bubble.h, LevelViewerBubbles.cpp). enemy: the enemies_ index inside, or -1.
+    struct BubbleShot { Bubble b; int enemy = -1; };
+    const std::vector<BubbleShot>& bubbles() const { return bubbles_; }
+    // Yoshi's spat fire, YoshiFire 0xfa5 (Demo 2.1; LevelViewerBubbles.cpp): straight flight, Bullet.sprite frames 12 / 13.
+    struct YoshiFireShot { float x, y, vx, vy; int t = 0; bool alive = true; };
+    const std::vector<YoshiFireShot>& yoshiFires() const { return yoshiFires_; }
 private:
+    std::vector<YoshiFireShot> yoshiFires_;
+    void spitYoshiFire(float x, float y, int dir, bool riderFire);
+    void updateYoshiFires();
+    std::vector<BubbleShot> bubbles_;
+    int bubbleHeat_ = 0;              // Mario +0x150: shots refused over 20, +30 a shot, -1 a tick (Bubble.h)
+    uint32_t bubbleRng_ = 0x2f6b1u;   // the wobble's rand() (MSVC rand formula, ours seed)
+    uint32_t bubbleRand() { bubbleRng_ = bubbleRng_ * 214013u + 2531011u; return (bubbleRng_ >> 16) & 0x7fffu; }
+    void updateBubbles(bool runPressed);
+    void drawBubbles(int cx, int cy);
     void updateFormProjectiles();
     void drawFormProjectiles(int cx, int cy);
     void freezeEnemies(int ticks);  // Clock item

@@ -35,6 +35,8 @@ struct Level {
     int backgroundColor = -1;      // 0xRRGGBB from the level, or -1 = use theme
     int abilityFlag = -1;          // "AbilityFlag" as loaded (engine/assets/AbilityFlag.h), -1 = the stage has none;
                                    // play and the editor read raw (it may change after loading)
+    bool legacyAbilityDefault = false;  // no key and ours (ability::ourLevelFile, a new editor level): a missing key
+                                        // means ability::legacyDefaultFlags, not ability::defaultFlags
     nlohmann::json raw;            // everything, for fields not modelled yet
 
     uint16_t tileAt(int tx, int ty) const {

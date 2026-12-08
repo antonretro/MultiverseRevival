@@ -1,5 +1,7 @@
 #pragma once
+#include <cctype>
 #include <optional>
+#include <string>
 #include <nlohmann/json.hpp>
 
 // The stage key "AbilityFlag": one int, one bit per ability card (Beta 5 "ability cards").
@@ -81,11 +83,45 @@ inline constexpr int kPresetNSMB = 0x6f1;
 inline constexpr int kPresetMarioRun = 0x4e8;
 inline constexpr int kPresetSFMB = 0x2b3;
 
-// A stage without the key. The original's value for a missing key was not traced, so (ours): the original editor's
-// own example of a default, 1747 = 0x6d3 ("Write combined value of AbilityFlag. eg. 1747" [C]), with the wall
-// jump bit following our style rule (NSMB family + Odyssey, LevelViewer) so stages that never had the key play as
-// they did before ability cards. [guess]
-inline int defaultFlags(bool styleWallJump) { return styleWallJump ? 0x6d3 : (0x6d3 & ~WallJump); }
+// A stage without the key: 0, no card at all ("It's classic SMB1 mode!"). [C] Both originals clear the field in the Stage
+// reset and the loader only overwrites it when the key is there: v7.8 FUN_0056b8b0 `*(stage + 0x234) = 0` (Mario78
+// _global.c:183192, called from the Stage ctor @00550950), Demo 2.1 FUN_00577620 `*(stage + 0x300) = 0` (MarioDemo21
+// _global.c:278240). (Until Beta 6 this was 0x6d3, the MapEditor help text's example "eg. 1747", which put Air Spin, Spin
+// Jump, Carry, Ground Pound... in every stage without the key; Anthony: "double jump seems to be a default".)
+// The one exception is ours: the wall jump bit still follows the style rule (NSMB family + Odyssey, ThemeSettings
+// "WallJump", LevelViewer) so those styles keep the wall jump they always had here. [ours]
+inline int defaultFlags(bool styleWallJump) { return styleWallJump ? static_cast<int>(WallJump) : 0; }
+
+// Our own levels without the key keep the default they were made with until Beta 6 [ours]: 0x6d3 (Air Spin, Spin Jump,
+// Carry, Ground Pound...), the wall jump bit by the style rule. Our editor did not write the key for a new level, so 12
+// of Anthony's MyLevels and data/ours (Tutorial, Stickman) have none; giving them 0 would take their Carry and Spin away.
+inline int legacyDefaultFlags(bool styleWallJump) { return styleWallJump ? 0x6d3 : (0x6d3 & ~WallJump); }
+
+// A key-less file is "ours" (legacyDefaultFlags) when it is a .sfmb_map (our editor's and online levels: the original
+// editor always writes the key [I]) or lies in our own data root: the play copy's "Ours/" or the repo's "data/ours/",
+// with its Resources / Tutorial / WorldMap folders right below (Tutorial, Stickman). Any other folder named "ours" does
+// not count. Every other key-less file is an original level (Demo 2.1, v7.8, Classic...) and gets defaultFlags.
+inline bool ourLevelFile(const std::string& path) {
+    std::string p = path;
+    for (char& c : p) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (c == '\\') c = '/';
+    }
+    const std::string ext = ".sfmb_map";
+    if (p.size() >= ext.size() && p.compare(p.size() - ext.size(), ext.size(), ext) == 0) return true;
+    for (size_t at = p.find("ours/"); at != std::string::npos; at = p.find("ours/", at + 1)) {
+        if (at > 0 && p[at - 1] != '/') continue;  // a whole path segment ("hours/" is not it)
+        const std::string below = p.substr(at + 5);
+        if (below.rfind("resources/", 0) == 0 || below.rfind("tutorial/", 0) == 0 || below.rfind("worldmap/", 0) == 0) return true;
+    }
+    return false;
+}
+
+// The style rule for a key-less stage's wall jump bit when no ThemeSettings are at hand (loadLevel): the NSMB family and
+// Odyssey, the list LevelViewer falls back to (a ThemeSettings "WallJump" key is not read here).
+inline bool styleWallJumpByName(const std::string& style) {
+    return style == "NSMB" || style == "NSMBR" || style == "NSMBU" || style == "NSMBWii" || style == "SMO";
+}
 
 // The stage's "AbilityFlag" if it has one: an integer (a float or a numeric string from an old file is read as one).
 inline std::optional<int> read(const nlohmann::json& stage) {

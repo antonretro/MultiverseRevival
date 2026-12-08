@@ -683,6 +683,9 @@ void LevelViewer::respawn() {
     fireballs_.clear();
     marioIceBalls_.clear();
     marioHammers_.clear();
+    bubbles_.clear();
+    yoshiFires_.clear();
+    bubbleHeat_ = 0;
     tailTicks_ = dashTicks_ = giantTicks_ = clockTicks_ = 0;
     throwTicks_ = 0;
     pipeEnterTicks_ = pipeExitTicks_ = 0;
@@ -1145,6 +1148,7 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
                 drawTexture(renderer_, btex, &src, worldDst(fb.x() - f.w / 2.0f, fb.y() - f.h / 2.0f, f.w, f.h, cx, cy));
             }
     drawFormProjectiles(cx, cy);
+    drawBubbles(cx, cy);
     // Brick debris: quarter-brick pieces from the tile sheet's brick (tile 1).
     if (SDL_Texture* tiles = textures_->get(theme_.tileImage))
         for (const Debris& d : debris_) { const auto lerpHere = lerpScope(debris_, d);
@@ -2494,7 +2498,7 @@ LevelViewer::ThemeReport LevelViewer::themeReport() {
 
 std::vector<std::string> LevelViewer::styleNames() const { return catalog_.styles(); }
 
-void LevelViewer::newLevel(const std::string& name) {
+void LevelViewer::newLevel(const std::string& name, bool ourLevel) {
     Level lv;
     lv.widthTiles = 16 * Level::kPageTiles;
     lv.heightTiles = Level::kPageTiles;
@@ -2507,6 +2511,7 @@ void LevelViewer::newLevel(const std::string& name) {
     lv.raw = {{"Version", "Neoarc's Mario Map v2.4"}, {"Title", name}, {"Creator", ""}, {"GameTheme", lv.gameTheme},
               {"Theme", lv.theme}, {"MaxPage", 16}, {"MaxVerticalPage", 1}, {"Time", 300},
               {"MapObject", nlohmann::json::array({{{"Type", 1003}, {"X", 3}, {"Y", lv.heightTiles - 4}}})}};
+    lv.legacyAbilityDefault = ourLevel;  // documentForSave writes the key on the first save
     level_ = std::move(lv);
     takeSubStages();
     refreshObjects(level_);
@@ -2601,6 +2606,9 @@ void LevelViewer::saveLevelJson(const std::string& path) {
 
 nlohmann::json LevelViewer::documentForSave() const {
     nlohmann::json doc = documentJson();
+    // Every save carries the key (the original editor always writes it [I]): a stage without one gets the value it plays
+    // with (0 for a key-less original, the pre-Beta 6 default for ours), so it never changes meaning later. [ours]
+    if (doc.is_object() && !ability::read(doc)) doc["AbilityFlag"] = stageDefaultFlags();
     // A level opened as an old style (SMWE, SMB2v3, ...) is shown under the merged style; if the style and theme were
     // not changed, the file keeps its original values so the original game still opens it.
     if (!origStyle_.is_null() && doc.value("GameTheme", std::string()) == shownStyle_ &&
@@ -3034,6 +3042,7 @@ void LevelViewer::updateEnemies() {
     for (Enemy& e : enemies_) {
         if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
         if (e.held()) continue;  // the shell in his hands (updateCarry)
+        if (e.bubbled()) continue;  // inside a Bubble Flower bubble (LevelViewerBubbles.cpp): the bubble is what Mario touches
         if (carryCooldown_ > 0 && releasedEnemy_ == static_cast<int>(&e - enemies_.data())) continue;  // just let go: 16 ticks untouched [C]
         const bool frozenSolid = e.frozen();  // frozen enemies are solid: the terrain box touches them
         const bool overlapX = frozenSolid ? std::fabs(e.x() - px) < e.halfWidth() + player_.halfWidth()
@@ -3747,6 +3756,7 @@ void LevelViewer::tick() {
         updateFormAbilities(input_.run && !prevRun_ && frozenTicks_ == 0);
         updateBoomerangs(input_.run && !prevRun_ && frozenTicks_ == 0);
         updateFireballs(input_.run && !prevRun_ && frozenTicks_ == 0);
+        updateBubbles(input_.run && !prevRun_ && frozenTicks_ == 0);
         prevRun_ = input_.run;
         if (invincibleTicks_ > 0) --invincibleTicks_;
         if (starTicks_ > 0) --starTicks_;
@@ -3803,6 +3813,7 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
         return pipeEnterTicks_ > 0 && pipeWarp_.dir == Warp::Down ? "Crouch" : "Idle";
     }
     if (throwTicks_ > 0 && form_ == powerup::Form::Fire) return "ThrowFire";
+    if (throwTicks_ > 0 && form_ == powerup::Form::Bubble && look.animation("ThrowFire")) return "ThrowFire";  // MarioBubble's only throw pose
     if (throwTicks_ > 0 && form_ == powerup::Form::Boomerang) return "ThrowBoomerang";
     if (throwTicks_ > 0 && form_ == powerup::Form::Ice) return "ThrowIce";
     if (throwTicks_ > 0 && form_ == powerup::Form::Hammer) return "ThrowHammer";

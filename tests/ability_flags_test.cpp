@@ -42,8 +42,8 @@ static void table() {
     CHECK(ability::kAll[6].bit == 0x40 && std::string(ability::kAll[6].anim) == "WallJump", "0x40 = WallJump card");
     CHECK(ability::kAll[12].bit == 0x1000 && std::string(ability::kAll[12].anim) == "HealthPoint", "0x1000 = HealthPoint (HP mode)");
     CHECK(ability::has(0x6d3, ability::WallJump) && !ability::has(0x6d3 & ~0x40, ability::WallJump), "has(): (f & bit) == bit");
-    CHECK(ability::defaultFlags(true) == 1747 && ability::defaultFlags(false) == 1747 - 0x40,
-          "default: the editor's example 1747, wall jump only in wall-jump styles");
+    CHECK(ability::defaultFlags(true) == 0x40 && ability::defaultFlags(false) == 0,
+          "default: no card (Demo 2.1 / v7.8 Stage reset = 0), wall jump only in wall-jump styles (ours)");
     CHECK(ability::kPresetNSMB == 0x6f1 && ability::kPresetMarioRun == 0x4e8, "editor presets (NSMB 0x6f1, Mario Run 0x4e8)");
     CHECK(ability::has(ability::kPresetMarioRun, ability::AutoWalk), "Mario Run preset has Auto Run (0x8)");
     nlohmann::json j = {{"AbilityFlag", "0x40"}};
@@ -138,7 +138,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         };
         auto ticks = [&](int n) { for (int i = 0; i < n; ++i) v.tick(); };
         auto stage = [&](const char* name, int flags) {
-            v.newLevel(name);
+            v.newLevel(name, false);  // plays like a key-less original
             if (flags >= 0) v.levelData()["AbilityFlag"] = flags;
             v.applyAbilities();
         };
@@ -261,11 +261,11 @@ static void inGame(const std::vector<std::string>& dirs) {
             press(SDLK_RETURN);                              // Stage settings
             for (int i = 0; i < 13; ++i) press(SDLK_UP);     // wraps to the last row (a clear-condition row), then up past 11 cards to "Card: Wall jump & slide"
             press(SDLK_RIGHT);
-            CHECK(v.levelData().value("AbilityFlag", -1) == (ability::defaultFlags(false) | ability::WallJump),
+            CHECK(v.levelData().value("AbilityFlag", -1) == (ability::legacyDefaultFlags(false) | ability::WallJump),
                   "editor: the wall jump checkbox sets bit 0x40 on top of the shown default");
             CHECK(v.hasAbility(ability::WallJump), "editor: the change reaches play at once (applyAbilities)");
             press(SDLK_RIGHT);
-            CHECK(v.levelData().value("AbilityFlag", -1) == ability::defaultFlags(false), "editor: toggling again clears it");
+            CHECK(v.levelData().value("AbilityFlag", -1) == ability::legacyDefaultFlags(false), "editor: toggling again clears it (a new editor level shows the pre-Beta 6 default)");
             // Screenshot of the scrolled panel for the report.
             SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
             SDL_SetRenderTarget(r, target);
