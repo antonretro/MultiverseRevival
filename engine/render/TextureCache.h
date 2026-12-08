@@ -8,8 +8,25 @@ struct SDL_Renderer;
 struct SDL_Texture;
 struct SDL_Rect;
 struct SDL_FRect;
+struct SDL_Surface;
 
 namespace mvr {
+
+// GPU size limit (row 41, ours): Android GLES boxes stop at 4096 or 2048 px, and the NSMBWii / NSMBU layer pictures
+// are up to 12238 px wide. A picture over the limit is stored smaller but keeps its file's size as its logical size:
+// rects stay in file pixels everywhere and drawTexture / drawTextureEx / drawUiPicture scale them to the stored picture.
+// maxTextureSize: the renderer's limit (smaller of width / height; 0 = none), or the test override when one is set.
+void setMaxTextureSizeOverride(int px);  // tests: pretend the GPU stops at px (0 = the renderer's own limit)
+int maxTextureSize(SDL_Renderer* r);
+// A texture for the surface, shrunk to fit the limit when needed (smooth). keepLogicalSize: callers keep using the
+// surface's size (textureSize); off for @2x partners, whose rects are scaled by their real size anyway.
+SDL_Texture* textureFromSurfaceFitted(SDL_Renderer* r, SDL_Surface* s, bool keepLogicalSize);
+// SDL_QueryTexture's width / height, but the file's size for a picture stored smaller.
+void textureSize(SDL_Texture* tex, int* w, int* h);
+bool textureShrunk(SDL_Texture* tex);
+// A rect in file pixels to stored pixels (scale sx, sy): both edges rounded the same way, so neighbouring cells tile
+// with no seam or overlap (exposed for tests).
+void scaleRectEdges(int x, int y, int w, int h, double sx, double sy, int& ox, int& oy, int& ow, int& oh);
 
 // Loads PNGs once and keeps them. Looks through a list of folders in order, so a theme
 // folder can override the shared Resources/Sprite folder.

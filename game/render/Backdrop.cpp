@@ -201,7 +201,7 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
             const SpriteFrame& f = l.sheet->frames.front();
             src = {f.x, f.y, f.w, f.h};
         } else {
-            SDL_QueryTexture(img, nullptr, nullptr, &src.w, &src.h);
+            textureSize(img, &src.w, &src.h);  // the file's size, also for a picture stored smaller (GPU limit, row 41)
         }
         const int w = src.w, h = src.h;
         if (w <= 0 || h <= 0) continue;

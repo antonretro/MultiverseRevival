@@ -621,6 +621,12 @@ target_link_libraries(mvr_pixel_snap_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_pixel_snap_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Pictures over the GPU texture size limit (row 41, Android): shrunk sheets still draw the right rects: build/mvr_texture_limit_tests
+add_executable(mvr_texture_limit_tests tests/texture_limit_test.cpp)
+target_link_libraries(mvr_texture_limit_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_texture_limit_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Mario's hitbox per form, crouch and costume: build/mvr_hitbox_tests
 add_executable(mvr_hitbox_tests tests/hitbox_test.cpp)
 target_link_libraries(mvr_hitbox_tests PRIVATE mvr_game)

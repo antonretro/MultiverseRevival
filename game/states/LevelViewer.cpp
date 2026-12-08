@@ -1686,7 +1686,7 @@ bool LevelViewer::drawLiquidTile(int id, int x, int y, int worldTileX) {
     const auto found = textures_->findThemed("Liquid", theme_.suffixes("Liquid"), "Liquid");
     SDL_Texture* image = found.image.empty() ? nullptr : textures_->get(found.image);
     if (image) {
-        int width = 0, height = 0; SDL_QueryTexture(image, nullptr, nullptr, &width, &height);
+        int width = 0, height = 0; textureSize(image, &width, &height);
         const int phase = static_cast<int>((tick_ / 20 + worldTileX) % 4 + 4) % 4;
         const int frame = base + (body ? 17 : 1) + phase;
         const int cols = std::max(1, width / T);
@@ -2813,7 +2813,7 @@ void LevelViewer::drawSlopeSpill(int slopeIdx, int x, int y) {
     SDL_Texture* ov = slopeTexture();
     if (!ov) return;
     int sw = 0, sh = 0;
-    SDL_QueryTexture(ov, nullptr, nullptr, &sw, &sh);
+    textureSize(ov, &sw, &sh);
     if (sh < 2 * T || slopeIdx < 0 || slopeIdx >= 6) return;  // hand-made sheets may have no spill row
     SDL_Rect s{slopeIdx * T, T, T, T};
     SDL_Rect d{x, y, T, T};
@@ -2825,15 +2825,25 @@ bool LevelViewer::drawDerivedMarimba(int id, const SDL_Rect& dst) {
     static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
     const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
     if (std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) == std::end(kHd)) return false;
-    if (!textures_->tileHasArt(theme_.tileImage, 168)) return false;
-    SDL_Texture* sheet = textures_->get(theme_.tileImage);
+    SDL_Texture* sheet = nullptr;
+    SDL_Rect src{(168 % 16) * T, (168 / 16) * T, T, T};
+    if (style == "NSMBWii") {
+        // NSMBWii has no Music Block: its cell 168 is the red-white checker block in every Tile sheet (v7.8 and
+        // Classic 2019, 1x and @2x; checked for row 3), so the Marimba drew as a checker. The sibling HD style's Music
+        // Block instead (fallbackTile's chain: NSMBU first).
+        if (!fallbackTile(168, sheet, src)) return false;
+    } else {
+        if (!textures_->tileHasArt(theme_.tileImage, 168)) return false;
+        sheet = textures_->get(theme_.tileImage);
+    }
     if (!sheet) return false;
-    // Anthony, ship 67: "still 8-bit" in NSMBWii; no HD Marimba exists, so the style's own HD Music Block is recoloured
-    // (multiplied: its peach face turns red-orange, the black note stays black). Any tint already on the sheet is kept.
+    // Anthony, ship 67: "still 8-bit" in NSMBWii. No HD Marimba Block exists in any data folder (the only Marimba art is
+    // Demo 2.1's 8-bit tile 256 and the 1x v7.25 ASMB / SMBS sheets), so the HD Music Block is recoloured (multiplied:
+    // its peach face turns red-orange, the black note stays black). Any tint already on the sheet is kept; the @2x
+    // partner takes the tint too (TextureCache pick; before, NSMBU drew a plain Music Block).
     Uint8 r0 = 255, g0 = 255, b0 = 255;
     SDL_GetTextureColorMod(sheet, &r0, &g0, &b0);
     SDL_SetTextureColorMod(sheet, static_cast<Uint8>(r0 * 255 / 255), static_cast<Uint8>(g0 * 80 / 255), static_cast<Uint8>(b0 * 40 / 255));
-    const SDL_Rect src{(168 % 16) * T, (168 / 16) * T, T, T};
     drawTexture(renderer_, sheet, &src, &dst);
     SDL_SetTextureColorMod(sheet, r0, g0, b0);
     return true;
@@ -2921,7 +2931,7 @@ bool LevelViewer::drawTile(uint16_t id, int x, int y) {
     SDL_Texture* sheet = textures_ ? textures_->get(theme_.tileImage) : nullptr;
     if (!sheet) return false;
     int sheetW = 0, sheetH = 0;
-    SDL_QueryTexture(sheet, nullptr, nullptr, &sheetW, &sheetH);
+    textureSize(sheet, &sheetW, &sheetH);  // file pixels (a sheet over the GPU limit is stored smaller; row 41)
     const int perRow = std::max(1, sheetW / T);
     if (id >= perRow * (sheetH / T) || (noteKind(id) != NoteKind::None && !textures_->tileHasArt(theme_.tileImage, id))) {
         // Not in this sheet: the fallback chain's picture, so the palette icon is what the level draws (Marimba Block 256).
@@ -2970,7 +2980,7 @@ int LevelViewer::tileSheetCount() {
     SDL_Texture* sheet = textures_ ? textures_->get(theme_.tileImage) : nullptr;
     if (!sheet) return 0;
     int w = 0, h = 0;
-    SDL_QueryTexture(sheet, nullptr, nullptr, &w, &h);
+    textureSize(sheet, &w, &h);
     return (w / T) * (h / T);
 }
 
@@ -4294,7 +4304,7 @@ void LevelViewer::render(double alpha) {
         SDL_Texture* sheet = (hideTiles_ || !showSceneLayer(SceneLayer::Tiles)) ? nullptr : textures_->get(theme_.tileImage);
         if (!sheet) return;
         int sheetW = 0, sheetH = 0;
-        SDL_QueryTexture(sheet, nullptr, nullptr, &sheetW, &sheetH);
+        textureSize(sheet, &sheetW, &sheetH);
         const int perRow = std::max(1, sheetW / T);
         const int maxId = perRow * (sheetH / T);
         struct TileTintReset {
@@ -4513,7 +4523,7 @@ void LevelViewer::renderHud() {
             SDL_Rect isrc{};
             if (computeIconFrame(reserveItem_, itex, isrc) && itex) {
                 const SDL_Rect idst{s.uiW / 2 - isrc.w / 2, 26 - isrc.h / 2, isrc.w, isrc.h};
-                SDL_RenderCopy(renderer_, itex, &isrc, &idst);
+                drawUiPicture(renderer_, itex, &isrc, &idst, false);  // rect scaled if the sheet is stored smaller (row 41)
             }
         }
         if (showRealtimeTimer_ && !hideHud_ && textures_) {  // Demo 2.1 "Show realtime timer: show stage playtime in HUD" [C strings]

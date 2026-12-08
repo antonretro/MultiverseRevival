@@ -173,17 +173,25 @@ void Window::beginWorld() {
         // Free rendering: the target is the view's real on-screen size; the world is drawn into it at a float scale
         // with nearest-neighbour pictures (TextureCache.h free transform). @2x partners once a world pixel is at
         // least 1.5 real pixels (drawn at half size by the same rects).
-        if (s.screenW != worldW_ || s.screenH != worldH_) {
-            if (world_) SDL_DestroyTexture(world_);
-            world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, s.screenW, s.screenH);
-            worldW_ = s.screenW;
-            worldH_ = s.screenH;
+        // Never a target the GPU cannot make (row 41, ours): over the limit, the same shape at the largest size that fits,
+        // stretched (smoothly) to the screen by endWorld.
+        int tw = s.screenW, th = s.screenH;
+        if (const int limit = maxTextureSize(renderer_); limit > 0 && (tw > limit || th > limit)) {
+            const double k = std::min(static_cast<double>(limit) / tw, static_cast<double>(limit) / th);
+            tw = std::clamp(static_cast<int>(tw * k), 1, limit);
+            th = std::clamp(static_cast<int>(th * k), 1, limit);
         }
-        if (world_) SDL_SetTextureScaleMode(world_, SDL_ScaleModeNearest);
+        if (tw != worldW_ || th != worldH_) {
+            if (world_) SDL_DestroyTexture(world_);
+            world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, tw, th);
+            worldW_ = tw;
+            worldH_ = th;
+        }
+        if (world_) SDL_SetTextureScaleMode(world_, tw == s.screenW && th == s.screenH ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
         SDL_SetRenderTarget(renderer_, world_);
         SDL_RenderSetViewport(renderer_, nullptr);
-        SDL_RenderSetScale(renderer_, static_cast<float>(static_cast<double>(s.screenW) / s.worldW),
-                           static_cast<float>(static_cast<double>(s.screenH) / s.worldH));
+        SDL_RenderSetScale(renderer_, static_cast<float>(static_cast<double>(tw) / s.worldW),
+                           static_cast<float>(static_cast<double>(th) / s.worldH));
         setWorldHdScale(hdWorld_ && s.worldPx >= 1.5 ? 2 : 1);
         setWorldFree(true, world_);
         setWorldTarget(world_);
@@ -203,7 +211,11 @@ void Window::beginWorld() {
     // target at 1x (or hd) and stretch it linearly by the whole worldPx (4.5 at 1080p): the whole game smeared.
     // Zoomed out (worldPx < 1, the editor) k is 1 and the linear stretch shrinks it smoothly, as before.
     // hd still picks the @2x partners (setWorldHdScale below); k only sets the target's resolution.
-    const int k = std::max(hd, std::max(1, static_cast<int>(s.worldPx + 1e-9)));
+    int k = std::max(hd, std::max(1, static_cast<int>(s.worldPx + 1e-9)));
+    // Never a target the GPU cannot make (row 41, ours: GLES boxes stop at 4096 / 2048 px). A failed target left the world
+    // drawn straight onto the screen at k times its size. A smaller k keeps the same view, only the final stretch grows.
+    if (const int limit = maxTextureSize(renderer_); limit > 0)
+        while (k > 1 && (s.worldW * k > limit || s.worldH * k > limit)) --k;
     if (s.worldW * k != worldW_ || s.worldH * k != worldH_) {
         if (world_) SDL_DestroyTexture(world_);
         world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, s.worldW * k, s.worldH * k);

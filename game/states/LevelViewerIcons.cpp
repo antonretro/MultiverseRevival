@@ -6,6 +6,7 @@
 // decided by the style's DesignPalette art (Editor::iconMissing), never here.
 #include <cstdint>
 #include "engine/render/TextureCache.h"
+#include "game/objects/CheckPointFlag.h"
 #include "game/objects/Enemy.h"
 #include "game/objects/Item.h"
 #include "game/objects/ObjectSprites.h"
@@ -107,6 +108,13 @@ bool LevelViewer::computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
         const SpriteSheet* sheet = nullptr;
         SDL_Texture* t = nullptr;
         return sheetWithFrame("Helmet", 8, sheet, t) && frameOf(sheet, t, 8);
+    }
+    if (type == 6021 || type == 6022) {  // Start Point Sign / Sign: the MapObject.sprite frame the level draws (SignArrow,
+        // CheckPointFlag.h), so HD styles show their @2x art instead of the 16 px DesignPalette cell (row 4)
+        const int fi = type == 6021 ? SignArrow::kStartFrame : SignArrow::kFrame;
+        const SpriteSheet* sheet = nullptr;
+        SDL_Texture* t = nullptr;
+        return sheetWithFrame("MapObject", fi, sheet, t) && frameOf(sheet, t, fi);
     }
     const char* group = type >= 6000 && type < 7000 ? "EventObject" : type >= 8000 && type < 9000 ? "Vehicle"
                       : type >= 9000 && type < 10000 ? "Helmet" : nullptr;
