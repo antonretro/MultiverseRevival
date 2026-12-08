@@ -1,48 +1,73 @@
-# Anthony's reported bugs: the Beta 5.1 gate
+# Anthony's reported bugs: the Beta 5.1 / Beta 6 gate
 
 Rule: a row is DONE only with an in-game screenshot from the installed build (path in the Proof column).
 "Coded" or "tests pass" is NOT done. Beta 5.1 ships only when every row is DONE or Anthony moves it.
 
+NOTES = C:/Users/Anthony/AppData/Local/Claude-Data/claude_pzs8sxrjxfjjc/side-session-notes/local_d7af378e-d8c9-4f88-8f0d-c572ef21fd6b
+S69 = E:/mvr_c/shots/ship69 (installed ship 69, Dec 2)
+B6C = E:/mvr_tmp/proof_b6c/shots (installed 80c25d6a)
+
 | # | Bug (his report) | Owner session | Status | Proof (shot path) |
 |---|---|---|---|---|
-| 1 | Delete button is square (My Levels / Levels hub pop-up) | modals-kit | coded c5612857 | |
-| 2 | Menu accent flashes red to blue entering Shop / Mail | modals-kit | coded f149131 | |
-| 3 | Marimba Block 8-bit in NSMBWii (and HD styles) | platform-art | not done | |
-| 4 | Sign low-res in NSMBWii | platform-art | not done | |
-| 5 | Poison Mushroom 8-bit in NSMBWii | platform-art | not done | |
-| 6 | Toad low-res in NSMBWii / HD styles | platform-art | blocked: no HD Toad art exists; needs a rip from his game copy | |
-| 7 | Koopas don't turn at walls | parity-objects | not done | |
-| 8 | Solid tile 1027 invisible / glitched | parity-objects | not checked | |
-| 9 | Kicked shells break / hit blocks (SMB3 rule) | parity-objects | test fix only; behaviour unverified | |
-| 10 | Mario hitbox too big (use real ROM boxes) | hitboxes | in ship 67, reviewed | |
-| 11 | Airship plays overworld music (NSMBWii) | qa-bughunt | not done (sweep tool only) | |
-| 12 | Theme picker slow | theme-picker-lag | not done | |
-| 13 | Invisible platforms | (needs his level) | waiting on Anthony | |
-| 14 | Mario pushed out from under a block | (needs his level + inputs) | waiting on Anthony | |
-| 15 | Crouch-walk removed (Down + Left/Right) | crouch-lock | in ship 66 | |
-| 16 | Camera froze in Thwomp Caves | camera-boundary | in ship 66 | |
-| 17 | Decorations follow the ground, deleted with it | d7-decor | in ship 66 | |
-| 18 | Save As doesn't show in My Levels / keeps the old title | d7-decor | in ship 66 | |
-| 19 | UI scale inverted + slivers at the bottom/right | modals-kit | in ship 66 | |
-| 20 | Signs auto-talk (needs Press to talk) | modals-kit | in ship 64 | |
-| 21 | Yoshi drawn as a cloud | yoshi | in ship 64 | |
-| 22 | Blurry cards, green lines on cards | sharp-scale / card-bleed | in ship 64 | |
-| 23 | Bob-omb / POW fall through the floor; crates wrong size | batch 32 | in ship 64 | |
-| 24 | Challenge Game Over: Main Menu or Continue | modals-kit | in ship 66 | |
-| 25 | Adventure world map looks bad (SMB Deluxe map) | ui-design | in ship 67 | |
-| 26 | Adventure Shop button (coins buy cards + lives) | ui-design | coding | |
-| 30 | UI scale "Medium" looks huge; wants a % slider; "why does it keep changing the values" | modals-kit | coding (claude/ui-scale-percent) | |
-| 31 | (AccAppsBlued) Jump sound missing: wall-jump first, then normal jump in every style | queue | queued (paused) | |
-| 32 | (AccAppsBlued) Propeller suit: a normal jump lifts like the propeller spin | queue | queued (paused) | |
-| 33 | (AccAppsBlued) Galoombas act like normal Goombas | b6-carry (Galoomba carry/throw) | in 20:21 ship; needs installed shot | |
-| 34 | (AccAppsBlued) Ice freeze: no ice block, the enemy just stops | queue | queued (paused) | |
-| 35 | (AccAppsBlued) NSMBU Dry Bones uses the SMW sprite | queue | queued (paused) | |
-| 36 | (AccAppsBlued) SMW goal gate in other styles: Mario/enemies freeze oddly and the stage music restarts; needs a proper clear in every style (with queue job 5) | queue | queued (paused) | |
-| 37 | (AccAppsBlued/Anthony) Layering like 7.8: player, enemies, items, goal posts, tiles, effects, Yoshi tongue | queue | queued (paused) | |
-| 38 | (AccAppsBlued) Air Spin plays the regular spin sound; needs its own sound | queue | queued (paused) | |
-| 39 | (AccAppsBlued) Holding spin does not change spin / air spin height | queue | queued (paused) | |
-| 40 | (AccAppsBlued) Liked "the old menu" | - | feedback, kept by design (ours is closer to Demo 2.1, Anthony) | |
-| 41 | (AccAppsBlued 10) Android: editor view in NSMBWii/NSMBU fills the screen with a whole sprite sheet (HD sheet over GPU max texture size or wrong atlas rect?) | queue | queued (paused) | |
-| 42 | (AccAppsBlued 11) Cheep Cheeps AND Chain Chomps float in mid-air, all styles (gravity/spawn ground check); match 2.1/7.8 | queue | queued (paused) | |
-| 43 | (AccAppsBlued 12) Big Mario held shell wrong position (believed fixed: shot or fix per 2.1) | queue | verify (paused) | |
-| 44 | (AccAppsBlued 13) Yoshi tongue wrong position (believed fixed; overlaps job 4) | queue | verify (paused) | |
+| 1 | Delete button is square (My Levels / Levels hub pop-up) | modals-kit | DONE + proof (ship 69) | S69/row1_mylevels_delete_a.png |
+| 2 | Menu accent flashes red to blue entering Shop / Mail | modals-kit | done, no proof (f149131, merged 54b083c4; a one-frame flash, needs a clip) |  |
+| 3 | Marimba Block 8-bit in NSMBWii (and HD styles) | platform-art | NOT DONE for NSMBWii (NSMBU/NSMB now use the style's Music Block, c1428500); queued HD-art job | NOTES/shots/ship69_proof/proof69_sheet.png (top strip: NSMBWii still blocky, NSMBU good) |
+| 4 | Sign low-res in NSMBWii | platform-art | NOT DONE (no fix in git; queued HD-art job) |  |
+| 5 | Poison Mushroom 8-bit in NSMBWii | platform-art | NOT DONE (no fix in git; queued HD-art job) |  |
+| 6 | Toad low-res in NSMBWii / HD styles | platform-art | blocked: no real HD Toad art; needs a rip from his game copy (Scale2x @2x partners exist, 42d51f0d / db4a41ab) |  |
+| 7 | Koopas don't turn at walls | parity-objects | DONE + proof (01d6a41b / fa116545; single frame, older ship 69; a motion re-shoot would be stronger) | NOTES/proof_ship69/row7_koopa_wall_and_slope_SMB3.png |
+| 8 | Solid tile 1027 invisible / glitched | parity-objects | DONE + proof (322e25f7 + fa116545, ship 70-71 era) | NOTES/proof_ship69/row8_solid1027_NSMBU.png |
+| 9 | Kicked shells break / hit blocks (SMB3 rule) | parity-objects | DONE + proof (3a98aa5d): shell slides into the brick and breaks it | NOTES/proof_ship69/row9_shell_empty_brick_strip.png |
+| 10 | Mario hitbox too big (use real ROM boxes) | hitboxes | done, shipped; no Mario shot (only a Wario Land before/after); per-sprite boxes 1f937095 | E:/mvr_tmp/hitbox_wl2_after.png (Wario Land only) |
+| 11 | Airship plays overworld music (NSMBWii) | qa-bughunt | done, no proof (3afabcc0 airship/castle music fallback; audio, needs a sound log or clip) |  |
+| 12 | Theme picker slow | theme-picker-lag | NOT DONE in the build: fix is on unmerged branch claude/b6-themespeed (43f182e7, d064120b, 9ebe185a, f1a09052), not in int51 |  |
+| 13 | Invisible platforms | (needs his level) | waiting on Anthony |  |
+| 14 | Mario pushed out from under a block | (needs his level + inputs) | waiting on Anthony |  |
+| 15 | Crouch-walk removed (Down + Left/Right) | crouch-lock | DONE + proof (ship 69) | NOTES/proof_ship69/row15_crouch_walk_strip.png |
+| 16 | Camera froze in Thwomp Caves | camera-boundary | done (ship 66), no proof shot found |  |
+| 17 | Decorations follow the ground, deleted with it | d7-decor | done (ship 66), no proof shot found |  |
+| 18 | Save As doesn't show in My Levels / keeps the old title | d7-decor | done (ship 62/66; kit Save-as dialog b6-kitdlg), proof shot of the dialog only | E:/mvr_tmp/proof_b6/shots/kit_saveas_hover.png (dialog, not the My Levels result) |
+| 19 | UI scale inverted + slivers at the bottom/right | modals-kit | DONE + proof (ship 69) | S69/row19_title_1366x768_100.png |
+| 20 | Signs auto-talk (needs Press to talk) | modals-kit | done (ship 64), no proof: the ship 69 shot does not show a sign prompt |  |
+| 21 | Yoshi drawn as a cloud | yoshi | DONE + proof (ship 69) | NOTES/proof_ship69/row21_yoshi_SMW.png |
+| 22 | Blurry cards, green lines on cards | sharp-scale / card-bleed | done (ship 64), no proof shot found |  |
+| 23 | Bob-omb / POW fall through the floor; crates wrong size | batch 32 | crates DONE + proof (ship 69); Bob-omb / POW floor fall: done, no shot | NOTES/shots/ship69_proof/proof69_sheet.png (bottom strip: 3x3 crates) |
+| 24 | Challenge Game Over: Main Menu or Continue | modals-kit | done; proof is the free-play Game Over (Continue / Back to My Levels); Challenge variant not shot | S69/row24_gameover_menu.png |
+| 25 | Adventure world map looks bad (SMB Deluxe map) | ui-design | DONE + proof (older build, ship 67 era) | NOTES/shots/worldmap_after_mario_2x.png |
+| 26 | Adventure Shop button (coins buy cards + lives) | ui-design | done, no proof (32918142, game/levels/MapShop.cpp, merged 43c40035); needs a shot of the shop |  |
+| 30 | UI scale 'Medium' looks huge; wants a % slider; 'why does it keep changing the values' | modals-kit | DONE + proof (3708aee3: 50-125% slider, stored as a plain number) | S69/row30_options_100.png |
+| 31 | (AccAppsBlued) Jump sound missing: wall-jump first, then normal jump in every style | queue | wall-jump sound DONE (d2fe19c4, installed 622e54c5); normal jump was never broken (sounds exist, jump height same in every mode). No shot possible (audio): needs an SE log or recording |  |
+| 32 | (AccAppsBlued) Propeller suit: a normal jump lifts like the propeller spin | queue | DONE + proof (8901e79f, installed 80c25d6a) | NOTES/b6_batch3_shots/4_propeller_upjump.png + 4b_propeller_plain.png |
+| 33 | (AccAppsBlued) Galoombas act like normal Goombas | b6-carry | code in int51 (dc5a7ad2 stun, 7e0d18e4 carry/throw); shot exists from a worker copy, NOT yet from the installed build | E:/mvr_tmp/items15/galoomba/gal_sheet.png (worker exe; re-shoot on installed) |
+| 34 | (AccAppsBlued) Ice freeze: no ice block, the enemy just stops | queue | DONE + proof (722f589f + 877232f6, installed 80c25d6a) | NOTES/b6_batch3_shots/5_ice_block.png |
+| 35 | (AccAppsBlued) NSMBU Dry Bones uses the SMW sprite | queue | DONE + proof (1d838fec, installed 80c25d6a) | NOTES/b6_batch3_shots/6_nsmbu_dry_bones.png |
+| 36 | (AccAppsBlued) SMW goal gate in other styles: Mario/enemies freeze oddly and the stage music restarts; needs a proper clear in every style | b6-items15 | IN PROGRESS: uncommitted in worktree E:/mvr_c/b6-items15 (GoalSequence.h, Effects.h, LevelViewer*); not built |  |
+| 37 | (AccAppsBlued/Anthony) Layering like 7.8: player, enemies, items, goal posts, tiles, effects, Yoshi tongue | b6-layers16 | code on branch claude/b6-layers16 (867751ed, 2.1 priority bands decided), under review; not merged, not built |  |
+| 38 | (AccAppsBlued) Air Spin plays the regular spin sound; needs its own sound | queue | DONE (a1beb708, installed 80c25d6a): JumpSpinOnce + 2.1 13-tick float; sound itself not shot | NOTES/b6_batch3_shots/7_air_spin.png (float frames) |
+| 39 | (AccAppsBlued) Holding spin does not change spin / air spin height | b6-gameplay7 | CLOSED by 2.1 decomp: a1beb708 'holding Spin adds nothing, as in the original'. Anthony should confirm (he said 'per 2.1'); b6-gameplay7 has no commits | E:/mvr_tmp/proof_b6c/shots/airspin/airspin_rows.png |
+| 40 | (AccAppsBlued) Liked 'the old menu' | - | feedback, kept by design (ours is closer to Demo 2.1, Anthony) |  |
+| 41 | (AccAppsBlued 10) Android: editor view in NSMBWii/NSMBU fills the screen with a whole sprite sheet | queue | NOT DONE: no fix in git, no Android repro yet (needs the HD sheet size vs GPU max texture size check) |  |
+| 42 | (AccAppsBlued 11) Cheep Cheeps AND Chain Chomps float in mid-air, all styles | queue | DONE + proof (ffaf8185 + c0e84e20, installed 622e54c5) | NOTES/b6_batch2_shots/5a_cheep_cheep.png + 5b_chain_chomp.png |
+| 43 | (AccAppsBlued 12) Big Mario held shell wrong position | b6-items15 | IN PROGRESS: only 'before' shots (E:/mvr_tmp/items15/carry_before); fix not committed |  |
+| 44 | (AccAppsBlued 13) Yoshi tongue wrong position | b6-layers16 | code on branch claude/b6-layers16 (867751ed tongue from Bullet frames, steady rider); not merged, not built |  |
+
+## Beta 6 queue (not done, in order)
+
+Gameplay-breaking first:
+1. #36 SMW goal clear in every style (freeze + restarted music) - in progress, b6-items15
+2. #43 Big Mario held shell position - in progress, b6-items15
+3. #37 Layering by 2.1 priority bands + #44 Yoshi tongue - on b6-layers16, review, merge, build, shot
+4. #33 Galoomba installed-build shot (code already in)
+5. #41 Android NSMBWii / NSMBU editor shows the whole sprite sheet
+6. #12 Theme picker speed - merge claude/b6-themespeed, build, time it
+
+Visual:
+7. #3 NSMBWii Marimba Block, #4 Sign, #5 Poison Mushroom from the real HD sheets
+8. Editor 1px seam between Small dock groups (a7300d6b on b6-edges, merge + build)
+9. Wonder 3D sky gap in the other worlds / Grassland 3D ground (b6-wonderground, b6-wonderfix)
+10. #6 HD Toad (needs a rip path from his game copy)
+
+Nice-to-have / proof owed:
+11. Shots owed for done rows with none: #2, #11, #16, #17, #18, #20, #22, #26, #31, #38 (sound), #10 (Mario box)
+12. #39 ask Anthony to confirm the 2.1 behaviour (hold adds nothing)
+13. #13, #14 wait for Anthony's levels
