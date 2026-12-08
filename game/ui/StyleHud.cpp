@@ -213,6 +213,10 @@ const char* StyleHud::lookName(HudLook look) {
     }
 }
 
+void StyleHud::forgetTextures() {
+    if (ownTex_) ownTex_->forgetTextures();
+}
+
 void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style,
                          const std::vector<std::string>& hudSuffixes) {
     own_.reset();

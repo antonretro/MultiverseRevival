@@ -77,9 +77,10 @@ public:
     LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly = false);
     ~LevelViewer();
 
-    // SDL_RENDER_DEVICE_RESET (Direct3D device lost: every texture is gone): each viewer drops its texture caches (its own,
-    // the parked ones, HUD, wide sheets, tile fallbacks and what points into them) and sets its stage up again before it
-    // draws next (render); a hidden viewer at its next set-up. (TARGETS_RESET keeps ordinary textures: not called there.)
+    // SDL_RENDER_DEVICE_RESET (Direct3D device lost: every texture is gone): before it draws next (render) or at its next
+    // set-up, each viewer frees its pictures (its own cache, HUD, wide sheets, tile fallbacks, the 3D backdrop, ...; the
+    // parked caches go) and they load again when drawn. The stage and the run are never touched.
+    // (TARGETS_RESET keeps ordinary textures: not called there.)
     static void renderReset();
     static unsigned renderResets();  // how many so far (the editor drops its own pictures when this changes)
     // How many texture caches of recently used styles a viewer keeps besides its own (b6-themespeed).
@@ -650,9 +651,10 @@ private:
     std::vector<ParkedTextures> parkedTextures_;  // oldest first
     std::string texturesKey_;                     // key of textures_
     std::string stageTexturesKey_;                // key of the open stage's own cache (not a preview's)
-    unsigned texturesResets_ = 0;                 // renderReset() count the caches were made after
-    uint64_t texturesGen_ = 0;                    // bumps whenever textures_ is replaced: caches of its textures key on it
-    void dropTexturesAfterReset();
+    unsigned texturesResets_ = 0;                 // renderReset() count the caches were made after (set in the constructor)
+    uint64_t texturesGen_ = 0;                    // bumps whenever textures_ is replaced or emptied: caches of its textures key on it
+    std::string backdrop3dStyle_;                 // the style backdrop3d_ was loaded for (reloaded after a device reset)
+    void reloadStyleTextures();                   // device reset: free and reload every picture, the stage untouched
     void useTextures(const std::string& key, std::vector<std::vector<std::string>> tiers);
     std::function<SDL_Texture*()> paletteSheetSource_;
     std::unique_ptr<TextureCache> paletteTex_;  // fallback palette sheet (no editor)

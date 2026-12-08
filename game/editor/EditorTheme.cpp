@@ -491,8 +491,11 @@ void Editor::dropTexturesAfterReset() {
         if (icon) SDL_DestroyTexture(icon);
         icon = nullptr;
     }
-    if (previewTarget_) SDL_DestroyTexture(previewTarget_);
-    previewTarget_ = nullptr;
+    for (SDL_Texture** t : {&previewTarget_, &lastFrame_, &fxFrame_}) {  // render targets (made again when needed)
+        if (*t) SDL_DestroyTexture(*t);
+        *t = nullptr;
+    }
+    tplEd_.forgetTextures();  // the enemy template editor's pictures, if it is open
 }
 
 // Makes one picture: from its PNG when the cache is valid, else by drawing the sample stage (and saving the PNG).

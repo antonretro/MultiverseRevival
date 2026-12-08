@@ -83,6 +83,13 @@ public:
     // index: the template's place in level["CustomEnemyTemplate"], or -1 for a new one (made, but only added on Save).
     void open(SDL_Renderer* r, const nlohmann::json& level, int index);
     void close();
+    // SDL_RENDER_DEVICE_RESET: the preview pictures are freed; textureFor makes them again from the images.
+    void forgetTextures() {
+        for (SDL_Texture*& t : textures_) {
+            if (t) SDL_DestroyTexture(t);
+            t = nullptr;
+        }
+    }
     bool isOpen() const { return open_; }
 
     // Mouse in the 416x240 menu area. `level` is read for the picture and template lists.

@@ -3293,6 +3293,8 @@ void Editor::handleEditEvent(const SDL_Event& e) {
 // ---------------------------------------------------------------- tick / draw
 
 Editor::Action Editor::tick() {
+    // Device lost: dead pictures dropped before the background / picker makes any (never a blank PNG saved).
+    if (renderResets_ != LevelViewer::renderResets()) dropTexturesAfterReset();
     ++ticks_;
     screenLayout().playView = mode_ == Mode::Playtest;  // the play-test shows the game's own view (Options > View / Zoom)
     if (mode_ == Mode::Edit && bgPreviews_) tickBackgroundPreviews();

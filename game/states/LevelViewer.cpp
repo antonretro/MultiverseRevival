@@ -32,10 +32,12 @@ namespace mvr {
 
 namespace fs = std::filesystem;
 static constexpr int T = Level::kTileSize;
+static unsigned gRenderResets = 0;  // LevelViewer::renderReset (main thread)
 
 LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly)
     : renderer_(r), dataDirs_(std::move(dataDirs)), textures_(std::make_unique<TextureCache>(r)), previewOnly_(previewOnly) {
-    dataDir_ = dataDirs_.empty() ? std::string() : dataDirs_.front();
+    texturesResets_ = gRenderResets;  // a reset before this viewer existed is not its business
+    dataDir_ =dataDirs_.empty() ? std::string() : dataDirs_.front();
     catalog_.setDataDirs(dataDirs_);
     {
         // Theme fallbacks (data/ours/theme_fallbacks.json, "Ours" next to the exe): which theme a style shows for one it
@@ -154,21 +156,21 @@ struct SetupLaps {
         if (on) SDL_Log("setupLevel %.1f ms:%s", (last - t0) * 1000.0 / SDL_GetPerformanceFrequency(), text.c_str());
     }
 };
-unsigned gRenderResets = 0;  // LevelViewer::renderReset (main thread)
 }  // namespace
 
 void LevelViewer::renderReset() { ++gRenderResets; }
 unsigned LevelViewer::renderResets() { return gRenderResets; }
 
-// After SDL_RENDER_DEVICE_RESET: every texture this viewer holds is dead. Its caches go (nothing from before is drawn or
-// reused); the set-up that follows makes them again. textures_ is never left null (an empty cache until then).
-void LevelViewer::dropTexturesAfterReset() {
+// After SDL_RENDER_DEVICE_RESET: every texture this viewer holds is dead. The pictures are freed and load again when next
+// drawn; the stage itself is never touched (no set-up: tiles, spawn, lives, timer and enemies stay as they are). The
+// TextureCache objects (textures_, hudTextures_) stay, with the same folders and key, so pointers to them stay valid (the
+// stage intro card holds textures()). What held a texture from them is dropped and looked up again.
+void LevelViewer::reloadStyleTextures() {
     texturesResets_ = gRenderResets;
-    parkedTextures_.clear();
-    textures_ = std::make_unique<TextureCache>(renderer_);
-    texturesKey_.clear();
-    stageTexturesKey_.clear();
-    previewStyleKey_.clear();
+    parkedTextures_.clear();  // other styles' pictures: made again if that style comes back
+    if (textures_) textures_->forgetTextures();
+    if (hudTextures_) hudTextures_->forgetTextures();
+    styleHud_.forgetTextures();
     ++texturesGen_;  // icon frames and the slope sheet are looked up again
     pipeArt_.valid = false;
     slopeSheetStyle_.clear();
@@ -179,10 +181,16 @@ void LevelViewer::dropTexturesAfterReset() {
     tileFallbacks_.clear();
     tileFallbackHit_.clear();
     tileFallbackKey_.clear();
+    enemySheets_.clear();  // (they hold texture pointers; looked up again by enemySheet / sharedSheet)
+    sharedSheets_.clear();
     siblingEnemyTex_.clear();
-    if (hudTextures_) {  // (setupLevel hands the new one to styleHud_)
-        hudTextures_ = std::make_unique<TextureCache>(renderer_);
-        hudTextures_->setSearchPaths({(fs::path(dataDir_) / "Resources" / "Sprite").string()});
+    paletteTex_.reset();
+    paletteTexKey_.clear();
+    if (flakeTex_) SDL_DestroyTexture(flakeTex_);
+    flakeTex_ = nullptr;
+    if (backdrop3d_.active() && !backdrop3dStyle_.empty()) {  // the live 3D layer's pictures
+        backdrop3d_.clear();
+        backdrop3d_.load(renderer_, dataDirs_, backdrop3dStyle_, theme_.name);
     }
 }
 
@@ -231,7 +239,7 @@ void LevelViewer::useTextures(const std::string& key, std::vector<std::vector<st
 
 void LevelViewer::setupLevel() {
     SetupLaps laps;
-    if (texturesResets_ != gRenderResets) dropTexturesAfterReset();  // the renderer's device was reset
+    if (texturesResets_ != gRenderResets) reloadStyleTextures();  // the renderer's device was reset
     const size_t index = current_;
     error_.clear();
     fallbacks_.clear();
@@ -462,6 +470,7 @@ void LevelViewer::setupLevel() {
     // game ignores Backdrop3D/, so shared themes / levels still load there; the FarBackground<Theme>.png layers are never
     // changed, they simply are not drawn while the 3D layer is (and are the fallback when the file is missing or 3D is off).
     backdrop3d_.clear();
+    backdrop3dStyle_ = style;
     if (!previewOnly_ && Backdrop3D::enabled()) backdrop3d_.load(renderer_, roots, style, theme_.name);
 
     laps.lap("backdrop");
@@ -4315,16 +4324,8 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
 }
 
 void LevelViewer::render(double alpha) {
-    if (texturesResets_ != gRenderResets) {  // the device was reset: set the stage up again before drawing anything
-        dropTexturesAfterReset();
-        if (error_.empty() && !previewOnly_) {
-            const double camX = camX_, camY = camY_;
-            const bool playing = playing_;
-            setupLevel();
-            playing_ = playing;
-            setCamera(camX, camY);
-        }
-    }
+    // The device was reset: the pictures load again before anything is drawn (the stage and the run are left alone).
+    if (texturesResets_ != gRenderResets) reloadStyleTextures();
     warmFormSheet();
     const EnvLook envLook = environmentLook(static_cast<uint32_t>((clearOverride_ >= 0 ? clearOverride_ : theme_.bgColor) & 0xFFFFFF));  // Environment 3 / 4 / 5
     const int bg = static_cast<int>(envLook.sky);
