@@ -298,6 +298,17 @@ void AppContext::start() {
         viewer.releaseInput();
         showIntro();
     }
+    if (!args.editorLevel.empty()) {  // --editor-level <level>: that level open in the editor (screenshots)
+        viewer.openLevel(viewer.addLevelFile(args.editorLevel));
+        editor->open();
+        editor->setZoom(editor->comfortZoom(), false);
+        screen = ScreenId::Editor;
+    }
+    if (!args.playLevel.empty()) {  // --play-level <level>: that level playing at once (screenshots)
+        viewer.openLevel(viewer.addLevelFile(args.playLevel));
+        viewer.startPlaytest();
+        screen = ScreenId::Play;
+    }
     if (!args.startStageClear.empty()) {  // --stage-clear <level>: its STAGE CLEAR card, 6:24.98 played (screenshots)
         viewer.openLevel(viewer.addLevelFile(args.startStageClear));
         viewer.setPlaying(false);

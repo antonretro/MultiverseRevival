@@ -629,7 +629,8 @@ void Editor::drawPropertyGrid(UiRect rc) {
         if (type) {
             const PaletteEntry* e = editorEntry(type);
             if (e) drawEntryIconAt(*e, rc.x + 4.0f, rc.y + 2.0f, 10);
-            kit::textMid(r_, kit::fit("Item: " + std::string(e ? e->name : std::to_string(type)), kSmall, rc.w - 18.0f), rc.x + 17.0f,
+            const bool enemyInside = viewer_.enemyContentAt(selItemCell_ % w, selItemCell_ / w) == type;
+            kit::textMid(r_, kit::fit((enemyInside ? "Enemy inside: " : "Item: ") + std::string(e ? e->name : std::to_string(type)), kSmall, rc.w - 18.0f), rc.x + 17.0f,
                          rc.y + 1.0f, 12, kSmall, K().textBright, kit::Align::Left, kit::Weight::Bold);
             if (costume::isCostumeItem(type)) {
                 const UiRect b{rc.x + 6, rc.y + 18, rc.w - 12, 14};
