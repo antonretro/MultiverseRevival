@@ -3,7 +3,7 @@
 //     Flower gives no second jump; a jump pressed in the air does nothing.
 //  B. Bubble Flower: Run blows a bubble that catches a Goomba, turns it into a coin, and the coin is Mario's when it pops.
 //  C. Yoshi and shells: a tongued shell stays in his mouth (mouth-full), Run spits it out as a sliding shell that knocks out
-//     an enemy; a red shell comes out as one Yoshi fireball (v7.8); Blue flutters, Yellow quakes.
+//     an enemy; a red shell comes out as Yoshi fire (three in a spread with a Fire Mario rider, Demo 2.1); Blue flutters, Yellow quakes.
 // Shots (--shots <dir>) are the renderer's own frames, for frame strips.
 // Run: build/mvr_b6_yoshi_dj_tests [game data folder ...] [--shots <dir>]   (exit code 0 = all passed)
 #include <SDL.h>
@@ -17,6 +17,7 @@
 #include <vector>
 #include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Level.h"
+#include "game/levels/LevelCode.h"
 #include "game/objects/Bubble.h"
 #include "game/objects/Enemy.h"
 #include "game/objects/Vehicles.h"
@@ -105,8 +106,9 @@ static void inGame(const std::vector<std::string>& dirs) {
     // ---- A0. our own key-less levels keep the pre-Beta 6 default; every save writes the key ----
     CHECK(ability::ourLevelFile("C:/x/MyLevels/Bro Trains.sfmb_map") && ability::ourLevelFile("Ours\\Tutorial\\Tutorial.map") &&
               ability::ourLevelFile("E:/r/data/ours/Resources/Map/StickmanCave.map") &&
-              !ability::ourLevelFile("C:/D/Data/Demo 2.1/Resources/Map/1-1.map") && !ability::ourLevelFile("C:/D/Data/v7.8/Classic/W1.map"),
-          "ourLevelFile: .sfmb_map and Ours folders are ours, original data .map files are not");
+              !ability::ourLevelFile("C:/D/Data/Demo 2.1/Resources/Map/1-1.map") && !ability::ourLevelFile("C:/D/Data/v7.8/Classic/W1.map") &&
+              !ability::ourLevelFile("C:/x/Hours/Resources/Map/a.map") && !ability::ourLevelFile("C:/x/stuff/ours/levels/a.map"),
+          "ourLevelFile: .sfmb_map and the Ours data root are ours; original data .map files and other 'ours' folders are not");
     {
         v.newLevel("ours new");  // the editor's / Levels hub's new level
         v.applyAbilities();
@@ -121,13 +123,37 @@ static void inGame(const std::vector<std::string>& dirs) {
         back.raw.erase("AbilityFlag");
         { std::ofstream o(tmp, std::ios::binary); o << back.raw.dump(); }
         const Level old = loadLevel(tmp.string());
-        CHECK(old.abilityFlag < 0 && old.legacyAbilityDefault, "a key-less .sfmb_map is ours: legacy default");
+        CHECK(old.abilityFlag == ability::legacyDefaultFlags(false) && old.raw.value("AbilityFlag", -1) == ability::legacyDefaultFlags(false),
+              "a key-less .sfmb_map is ours: loads with the legacy default, stamped into raw");
         v.newLevel("orig", false);
         v.applyAbilities();
         CHECK(v.abilityFlags() == 0 && !v.hasAbility(ability::CarryObject), "a key-less original level: no card");
         v.saveLevelAs(tmp.string());
         CHECK(loadLevel(tmp.string()).abilityFlag == 0, "saving a key-less original writes 0, the value it played with");
+
+        // A key-less ORIGINAL .map (not ours): loads as 0, and every copy path keeps 0 (review F1).
+        const fs::path dir = fs::temp_directory_path() / "mvr_b6_keyless";
         std::error_code ec;
+        fs::remove_all(dir, ec);
+        fs::create_directories(dir / "Data" / "Demo 2.1" / "Resources" / "Map", ec);
+        const fs::path origMap = dir / "Data" / "Demo 2.1" / "Resources" / "Map" / "keyless.map";
+        back.raw.erase("AbilityFlag");
+        back.raw["GameTheme"] = "SMB";
+        { std::ofstream o(origMap, std::ios::binary); o << back.raw.dump(); }
+        CHECK(loadLevel(origMap.string()).abilityFlag == 0, "key-less original .map loads as 0 (stamped)");
+        const std::string my = (dir / "MyLevels").string();
+        const FileResult c1 = copyToMyLevels(origMap.string(), my);
+        CHECK(c1.ok && loadLevel(c1.path).abilityFlag == 0, "copyToMyLevels: the .sfmb_map copy keeps 0 (not the legacy default)");
+        const FileResult c2 = copyForEditing(origMap.string(), my, "test");
+        CHECK(c2.ok && loadLevel(c2.path).abilityFlag == 0, "copyForEditing: the copy keeps 0");
+        const FileResult c3 = importLevelFile(origMap.string(), my);
+        CHECK(c3.ok && loadLevel(c3.path).abilityFlag == 0, "importLevelFile: the import keeps 0");
+        std::string code, err;
+        const bool coded = levelFileToCode(origMap.string(), code, err);
+        const DecodedLevelCode d = coded ? decodeLevelCode(code) : DecodedLevelCode{};
+        const FileResult c4 = d.ok ? saveDecodedLevel(d, my) : FileResult{};
+        CHECK(coded && d.ok && c4.ok && loadLevel(c4.path).abilityFlag == 0, "level code export + import keeps 0");
+        fs::remove_all(dir, ec);
         fs::remove(tmp, ec);
         fs::remove(tmp.string() + ".bak", ec);
     }
@@ -296,13 +322,20 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(held && !v.batch3().yoshis[0].hasMouthItem(), "shell: swallowed after about 6 s (362 ticks) if not spat");
     }
     for (bool fireRider : {false, true}) {
-        // Red shell (RedTurtle 3004 = 0xbbc, in v7.8 FUN_005a7bf0's fire list): spat as ONE YoshiFire, whatever the rider's
-        // form (v7.8 FUN_005a7240 has no rider check). Two Goombas in a row: the fire flies on through the first.
+        // Red shell (RedTurtle 3004 = Demo 0xbbc, in Yoshi's fire list FUN_005091f0): spat as YoshiFire, one, or three in a
+        // spread with a Fire Mario rider (Demo 2.1 wins; v7.8 makes one always). Plain rider: two Goombas in a row (the fire
+        // flies on through the first); Fire rider: one on the ground, one on a ledge in the upper fireball's path.
         v.newLevel("yoshi red shell", false);
         put(v, "Vehicle", {{"Type", 8001}, {"X", 120.0}, {"Y", 208.0}});
         put(v, "Enemy", {{"Type", 3004}, {"X", 160.0}, {"Y", 208.0}});
-        put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
-        put(v, "Enemy", {{"Type", 3001}, {"X", 380.0}, {"Y", 208.0}});
+        if (fireRider) {
+            put(v, "Enemy", {{"Type", 3001}, {"X", 360.0}, {"Y", 208.0}});
+            put(v, "Enemy", {{"Type", 3001}, {"X", 388.0}, {"Y", 160.0}});
+            for (int tx = 16; tx <= 25; ++tx) v.editTile(tx, 10, 1);
+        } else {
+            put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
+            put(v, "Enemy", {{"Type", 3001}, {"X", 380.0}, {"Y", 208.0}});
+        }
         v.startPlaytest(120, 150);
         v.testMakeShell(0);  // a resting shell from the start (a walking Koopa would reach Yoshi during the power-up)
         if (fireRider) v.giveForm(powerup::Form::Fire);
@@ -317,8 +350,9 @@ static void inGame(const std::vector<std::string>& dirs) {
         press(run);
         const size_t n = v.yoshiFires().size();
         std::printf("      red shell spat (%s rider): %zu fire\n", fireRider ? "Fire Mario" : "plain", n);
-        CHECK(n == 1u, fireRider ? "red shell, Fire Mario rider: still one Yoshi fireball (v7.8)" : "red shell: one Yoshi fireball");
-        if (n == 1) CHECK(v.yoshiFires()[0].vx == 1.5f && v.yoshiFires()[0].vy == 0.0f, "Yoshi fireball: vx 1.5 forward, flies straight (v7.8 @00436230)");
+        CHECK(n == (fireRider ? 3u : 1u), fireRider ? "red shell + Fire Mario rider: three fireballs in a spread (Demo 2.1)" : "red shell: one Yoshi fireball");
+        if (n >= 1) CHECK(v.yoshiFires()[0].vx == 1.5f && v.yoshiFires()[0].vy == 0.0f, "Yoshi fireball: vx 1.5 forward, flies straight (Demo FUN_00454690)");
+        if (n == 3) CHECK(v.yoshiFires()[1].vy > 0 && v.yoshiFires()[2].vy < 0 && v.yoshiFires()[1].vx == 1.25f, "spread: 1.25 forward, one up, one down");
         int knocked = 0;
         std::vector<bool> hit(v.enemies().size(), false);  // a knocked Goomba falls off screen and is Gone later: count it once
         for (int i = 0; i < 130; ++i) {
@@ -330,7 +364,8 @@ static void inGame(const std::vector<std::string>& dirs) {
         knocked = static_cast<int>(std::count(hit.begin(), hit.end(), true));
         std::printf("      Goombas knocked out by the fire: %d\n", knocked);
         CHECK(knocked >= 1, "red shell fire knocks out the Goomba ahead");
-        CHECK(knocked >= 2, "the fire flies on through the first Goomba and knocks out the second");
+        CHECK(knocked >= 2, fireRider ? "spread: the upper fireball knocks out the Goomba on the ledge too"
+                                      : "the fire flies on through the first Goomba and knocks out the second");
     }
     {
         // Red Yoshi (8005): any shell comes out as fire [C 0x1f45 test].

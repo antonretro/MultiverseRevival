@@ -1095,7 +1095,7 @@ public:
     const std::vector<YoshiFireShot>& yoshiFires() const { return yoshiFires_; }
 private:
     std::vector<YoshiFireShot> yoshiFires_;
-    void spitYoshiFire(float x, float y, int dir);
+    void spitYoshiFire(float x, float y, int dir, bool riderFire);
     void updateYoshiFires();
     std::vector<BubbleShot> bubbles_;
     int bubbleHeat_ = 0;              // Mario +0x150: shots refused over 20, +30 a shot, -1 a tick (Bubble.h)

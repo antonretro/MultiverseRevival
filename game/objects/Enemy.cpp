@@ -236,6 +236,7 @@ void Enemy::releasePlace(float x, float feetY) {
 
 void Enemy::knockAway(float fromX) {
     held_ = false;
+    bubbled_ = false;  // a knocked-away enemy is out of any bubble (it would otherwise skip its tick and hang in the air)
     y_ = y();
     state_ = State::KnockedAway;
     sink_ = 0;

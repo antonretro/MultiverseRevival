@@ -60,7 +60,8 @@ public:
     void remove() { state_ = State::Gone; }
     // Caught in a Bubble Flower bubble (Demo 2.1 Bubble, enemy state 0x8d [C]; LevelViewerBubbles.cpp): it stops moving,
     // cannot hurt Mario, and the bubble puts it at its centre every tick. Released (bubble popped early) it drops and walks
-    // on (EnemyObjectBase state 0x29: vx 0, falls [C numbers in v7.8; that it walks on after is I]).
+    // on (state 0x29: vx 0, falls. The Demo 2.1 state-0x29 entry is not decoded yet, so these are v7.8 EnemyObjectBase
+    // numbers [C v7.8, I for Demo]; to be replaced by Demo 2.1's once traced. That it walks on after is I).
     void setBubbled(bool b) { bubbled_ = b; if (b) { vx_ = vy_ = 0; } else { vx_ = faceLeft_ ? -0.5f : 0.5f; onGround_ = false; } }
     bool bubbled() const { return bubbled_; }
     void bubbleAt(float x, float feetY) { x_ = x; y_ = feetY; }

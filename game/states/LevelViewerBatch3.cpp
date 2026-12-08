@@ -669,8 +669,8 @@ void LevelViewer::updateYoshi() {
             const int held = yv.spit();
             const int dir = yv.facing();
             const float sx = yv.x() + dir * YoshiVehicle::kTongueX, sy = yv.y() - YoshiVehicle::kTongueY;
-            if (yv.spitsFire(held)) {  // YoshiFire 0xfa5: one fireball (v7.8 FUN_005a7240) [C] (LevelViewerBubbles.cpp)
-                spitYoshiFire(sx, sy + 8.0f, dir);
+            if (yv.spitsFire(held)) {  // YoshiFire 0xfa5: one, three in a spread for a Fire Mario rider (Demo 2.1) [C] (LevelViewerBubbles.cpp)
+                spitYoshiFire(sx, sy + 8.0f, dir, form_ == powerup::Form::Fire);
                 playSE("YoshiFire");
             } else if (YoshiVehicle::isEnemyType(held)) {  // state 0x69 / 0x6a (Down): a kicked / placed shell [I]
                 enemies_.emplace_back(static_cast<Enemy::Kind>(kind), sx, yv.y());

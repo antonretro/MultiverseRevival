@@ -98,8 +98,9 @@ inline int defaultFlags(bool styleWallJump) { return styleWallJump ? static_cast
 inline int legacyDefaultFlags(bool styleWallJump) { return styleWallJump ? 0x6d3 : (0x6d3 & ~WallJump); }
 
 // A key-less file is "ours" (legacyDefaultFlags) when it is a .sfmb_map (our editor's and online levels: the original
-// editor always writes the key [I]) or lies in an "Ours" folder (data/ours: Tutorial, Stickman). Every other key-less
-// file is an original level (Demo 2.1, v7.8, Classic...) and gets defaultFlags.
+// editor always writes the key [I]) or lies in our own data root: the play copy's "Ours/" or the repo's "data/ours/",
+// with its Resources / Tutorial / WorldMap folders right below (Tutorial, Stickman). Any other folder named "ours" does
+// not count. Every other key-less file is an original level (Demo 2.1, v7.8, Classic...) and gets defaultFlags.
 inline bool ourLevelFile(const std::string& path) {
     std::string p = path;
     for (char& c : p) {
@@ -108,7 +109,18 @@ inline bool ourLevelFile(const std::string& path) {
     }
     const std::string ext = ".sfmb_map";
     if (p.size() >= ext.size() && p.compare(p.size() - ext.size(), ext.size(), ext) == 0) return true;
-    return p.rfind("ours/", 0) == 0 || p.find("/ours/") != std::string::npos;
+    for (size_t at = p.find("ours/"); at != std::string::npos; at = p.find("ours/", at + 1)) {
+        if (at > 0 && p[at - 1] != '/') continue;  // a whole path segment ("hours/" is not it)
+        const std::string below = p.substr(at + 5);
+        if (below.rfind("resources/", 0) == 0 || below.rfind("tutorial/", 0) == 0 || below.rfind("worldmap/", 0) == 0) return true;
+    }
+    return false;
+}
+
+// The style rule for a key-less stage's wall jump bit when no ThemeSettings are at hand (loadLevel): the NSMB family and
+// Odyssey, the list LevelViewer falls back to (a ThemeSettings "WallJump" key is not read here).
+inline bool styleWallJumpByName(const std::string& style) {
+    return style == "NSMB" || style == "NSMBR" || style == "NSMBU" || style == "NSMBWii" || style == "SMO";
 }
 
 // The stage's "AbilityFlag" if it has one: an integer (a float or a numeric string from an old file is read as one).
