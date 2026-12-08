@@ -60,7 +60,23 @@ void LevelViewer::updateItemBox() {
 // timer (+0x14c < 1), not in form 0xe -> state 0xe. Entry (v5.22 ControllableObject.c:3656 [C]): vx 0, vy -0.5.
 // Fall (Demo FUN_005dbfa0; that it is the pound's state is [I]): gravity 0.5 a tick for the first 8 ticks, then 2.5, falling at
 // most 5.0; after 12 ticks Up cancels it (vy -1.0, no re-pound for 16 ticks) [C]. Landing: dust (effect 0x1391) to both
-// sides [C]. What a pound does to the blocks / enemies under him was not found: a pound onto an enemy is the normal stomp.
+// sides [C].
+// Enemies (Demo FUN_005d6fb0, called by the pound tick while falling faster than 1.0) [C]: every object overlapping Mario's
+// lower half (his box from its middle down to 2 px under his feet) is asked canBeAttacked(3, Mario) (vtable +1000) and, on yes,
+// gets hit state 0x48 with attack type 3. Goomba / Koopa / Red Koopa / Bob-omb take it always (FUN_00568bc0), Spiny too
+// (FUN_00477bf0 lets type 3 through), Buzzy unless +0x7d (FUN_00478670), Piranha Plants except 0xbcc (FUN_0046cda0). So the
+// pound goes through them instead of stomping; here they are knocked away like a star kill ("Kicked", 200) [I: the 0x48
+// reaction and its score are not read]. Mario keeps falling (the vy -3.0 bounce, state 0x49, needs an object whose +0x39c says
+// so after the hit; Goomba's FUN_005ad420 says no in 0x48) [I: which classes bounce him].
+// Landing (Demo FUN_005d73c0 from FUN_005dbfa0) [C]: for each tile under his width (x - w/2 .. x + w/2) that is solid with a
+// free tile above, by its kind (FUN_00599e90: brick 1 / Flip 0x98 = 1, "?" 2 / 0xa1 / 0xa2 = 4, Note 4 / Music 0xa8 = 6; the
+// hidden block 3 is kind 0, never hit) and Mario's form (+0xb0: 1 = small):
+//   small: brick, "?" or On/Off 0xb0 -> FUN_0058b7e0, the block hit (bumps, gives its item; a brick does NOT break);
+//   big: "?" / On/Off -> hit; brick with contents -> hit (item), empty and breakable -> FUN_0058ad90 breaks it; an empty Flip
+//   block -> FUN_005973f0 (tile off, spinning object 0x179a), with contents -> hit;
+//   Note / Music -> FUN_0058cc60 (the note block's own reaction: our landing on a note block already does it).
+// Then "Cannon" when landing faster than 1.5, and the dust only when faster than 1.0 [C]. No bounce on landing: state 2
+// (0x6d on some ground) and vy 0 [C].
 void LevelViewer::updateGroundPound(bool wasOnGround) {
     const bool downEdge = input_.down && !poundDownHeld_;
     poundDownHeld_ = input_.down;
@@ -68,11 +84,41 @@ void LevelViewer::updateGroundPound(bool wasOnGround) {
     if (pounding_) {
         if (player_.onGround() || player_.swimming() || player_.inWater() || b1_.vine >= 0) {
             if (player_.onGround()) {
-                spawnEffect(FxKind::Dust, player_.x() - 8.0f, player_.y() - 4.0f);
-                spawnEffect(FxKind::Dust, player_.x() + 8.0f, player_.y() - 4.0f);
+                const float landVy = poundVy_;
+                const int ty = static_cast<int>(std::floor((player_.y() + 1.0f) / T));
+                const int x0 = static_cast<int>(std::floor((player_.x() - player_.halfWidth()) / T));
+                const int x1 = static_cast<int>(std::floor((player_.x() + player_.halfWidth()) / T));
+                for (int tx = x0; tx <= x1; ++tx) {
+                    if (collisionAt(tx, ty - 1) == TileCollision::Solid) continue;
+                    const uint16_t id = level_.tileAt(tx, ty);
+                    // hitBlock is the head-bump code with the same split as FUN_005d73c0: small Mario only bumps a brick, big
+                    // Mario breaks an empty one, a Flip block spins, a "?" block gives its item, On/Off flips.
+                    if (id == 1 || id == 2 || id == 152 || id == 0xB0) {
+                        hitBlock(tx, ty, false);
+                        ++poundBlockHits_;
+                    }
+                }
+                if (landVy > 1.5f) { playSE("Cannon"); ++poundCannons_; }
+                if (landVy > 1.0f) {
+                    spawnEffect(FxKind::Dust, player_.x() - 8.0f, player_.y() - 4.0f);
+                    spawnEffect(FxKind::Dust, player_.x() + 8.0f, player_.y() - 4.0f);
+                }
             }
             pounding_ = false;
             return;
+        }
+        if (poundVy_ > 1.0f) {  // FUN_005d6fb0: the enemies under him
+            const float l = player_.x() - player_.halfWidth(), r = player_.x() + player_.halfWidth();
+            const float top = player_.y() - player_.height() * 0.5f, bottom = player_.y() + 2.0f;
+            for (Enemy& e : enemies_) {
+                if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway) continue;
+                if (e.kind() == Enemy::Kind::Piranha && e.type() == 0xbcc) continue;
+                if (e.x() + e.halfWidth() < l || e.x() - e.halfWidth() > r || e.y() < top || e.y() - e.height() > bottom) continue;
+                e.knockAway(player_.x());
+                awardKill(200);
+                playSE("Kicked");
+                ++poundEnemyHits_;
+            }
         }
         ++poundTicks_;
         if (poundTicks_ > 12 && input_.up) {  // cancel

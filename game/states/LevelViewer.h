@@ -658,6 +658,7 @@ private:
     bool pounding_ = false, poundDownHeld_ = false;  // card GroundPound 0x200 (LevelViewerAbilities.cpp)
     int poundTicks_ = 0, poundCooldown_ = 0;
     float poundVy_ = 0;
+    int poundBlockHits_ = 0, poundEnemyHits_ = 0, poundCannons_ = 0;  // blocks / enemies hit, "Cannon" landings (tests)
     void updateGroundPound(bool wasOnGround);
     // Item box (card ItemBox 0x20, LevelViewerAbilities.cpp): the stored item type, -1 = empty (Player +0x154 [C]).
     int reserveItem_ = -1;
@@ -670,6 +671,9 @@ private:
     void updateItemBox();
 public:
     bool pounding() const { return pounding_; }
+    int poundBlockHits() const { return poundBlockHits_; }
+    int poundEnemyHits() const { return poundEnemyHits_; }
+    int poundCannons() const { return poundCannons_; }
     int reserveItem() const { return reserveItem_; }
     void useItemBox();  // releases the stored item (button 6, or a tap on the HUD box)
 private:
