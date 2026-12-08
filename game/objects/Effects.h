@@ -90,4 +90,41 @@ struct FlyingCostume {
     bool done(float levelBottomPx) const { return age >= kMaxAge || y > levelBottomPx + 48.0f; }
 };
 
+// The 10 / 30 / 50 Coin's collect effect (v7.8 / 2023 exe, all [C]): BigCoin's pick-up FUN_005a4710 spawns EffectCoin
+// (0x138a) with variant 0x13c4 / 0x13c5 / 0x13c6 at the coin. EffectCoin::vfunction38 @0043eea0: at age 0 the sound
+// "BigCoin"; for ages 0..29 y += kHop[age] / 3 (kHop = the int table DAT_008ca970.. + 4, 5; divisor DAT_008ca4c4 = 3.0):
+// a hop about 14 px up and 11 back down; vfunction238 @0043f250: Item.sprite frame 0x37 / 0x3b / 0x3f + (age % 12) / 3,
+// a spin four times faster than the resting coin; at age 30 an EffectScore (0x1389) worth 1000 / 2000 / 5000 with
+// vy -0.5 is made at the coin and the coin effect ends. (Sheet = Item: the variant switches the sprite slot to
+// +0x3bc in vfunction8; the frames are BigCoin's own [I].)
+struct BigCoinFx {
+    static constexpr int kHop[30] = {-5, -5, -5, -4, -4, -4, -4, -3, -2, -2, -2, -1, -1, -1, 0,
+                                     0,  0,  1,  1,  1,  2,  2,  2,  2,  3,  3,  4,  4,  4,  5};
+    float x = 0, y = 0;  // the coin's anchor, world px
+    int value = 10;      // 10 / 30 / 50
+    int age = 0;
+    int baseFrame() const { return value == 30 ? 0x3b : value == 50 ? 0x3f : 0x37; }
+    int frame() const { return baseFrame() + (age % 12) / 3; }
+    int points() const { return value == 30 ? 2000 : value == 50 ? 5000 : 1000; }
+    void tick() {
+        if (age < 30) y += static_cast<float>(kHop[age]) / 3.0f;
+        ++age;
+    }
+    bool done() const { return age >= 30; }
+};
+
+// EffectScore (0x1389, v7.8 / 2023 exe [C]): adds its points at age 0 (AddScore; 10000+ is a 1UP instead), rises by its
+// vy (-0.5 from the coin) and ends at age 48 (vfunction38 @0043e680). Drawn by FUN_0043e7b0 / FUN_0043ea20 from
+// Effect.sprite: each digit d is frame kDigit[d] (DAT_008ca9b0 / 008caa00 + 0xc, -1: -1 means frame 0xd), left to right,
+// each advancing by its frame's width, top at y - 8 (y - 6 under 1000).
+struct ScoreFx {
+    static constexpr int kDigit[10] = {13, 8, 9, -1, 10, 11, -1, -1, 12, -1};
+    float x = 0, y = 0, vy = -0.5f;
+    int points = 0;
+    int age = 0;
+    void tick() { y += vy; ++age; }
+    bool done() const { return age >= 48; }
+    static int digitFrame(int d) { const int f = (d >= 0 && d <= 9) ? kDigit[d] : -1; return f < 0 ? 0xd : f; }
+};
+
 }  // namespace mvr

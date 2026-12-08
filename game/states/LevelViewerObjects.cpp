@@ -559,13 +559,22 @@ void LevelViewer::collectV78Item(const Item& it) {
             setForm(powerup::Form::Boomerang);
             break;
         case Item::Kind::BigCoin:  // 10 / 30 / 50 Coin: BigCoin::vf87 @ 0x0055cbb0 hands its value (0xa / 0x1e / 0x32) to the coin counter
-            playSE("Coin");        // sound inferred (no sound call is visible in vf87)
+            // v7.8 pick-up FUN_005a4710 spawns EffectCoin 0x13c4/5/6 at the coin: it plays "BigCoin" at age 0, spins and hops for 30
+            // ticks, then its score sign adds 1000 / 2000 / 5000 (game/objects/Effects.h BigCoinFx / ScoreFx) [C]. It used to
+            // just vanish with the small "Coin" sound and 200 points a coin (Anthony: "right now it's weird").
+            playSE("BigCoin");
             cc_.coins += it.coinValue();  // clear conditions: a 10 / 30 / 50 coin counts its value
             for (int i = 0; i < it.coinValue(); ++i) {
                 stats::bump(stats::Coins);
                 if (++coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }
             }
-            score_ += 200 * it.coinValue();  // 200 per coin, like the block coin (inferred)
+            {
+                BigCoinFx fx;
+                fx.x = it.x();
+                fx.y = it.y();
+                fx.value = it.coinValue();
+                bigCoinFx_.push_back(fx);
+            }
             break;
         default: break;
     }

@@ -477,6 +477,8 @@ public:
     static bool isMainStageName(const std::string& name);
     int rainNow() const { return rainIntensity(); }  // tests: the Rain areas' counter, 0..10
     const std::vector<RainDrop>& rainDrops() const { return b3_.weather.drops; }  // tests: the falling drops / splashes
+    size_t bigCoinFxCount() const { return bigCoinFx_.size(); }                   // tests: 10 / 30 / 50 Coin effects alive
+    size_t scoreFxCount() const { return scoreFx_.size(); }                       // tests: score signs alive
     static int darknessAlpha(int env, size_t lights, uint64_t tick);  // the black layer's alpha of Environment 1 / 2 / 6 (tests/spawn_test.cpp)
     bool stageExists(int stage) const;  // Main always; a sub-stage when the level has one by that name
     // Opens a stage for editing (a missing sub-stage is created blank). The open stage's edits are kept.
@@ -778,6 +780,8 @@ private:
     std::vector<FlyingCostume> flyingCostumes_;  // costume fly-off on a hit (Effects.h, ours)
     void flingCostume();
     std::vector<Effect> fx_;  // Dust / Twinkle / Hit / FireBoom / Moon3Up (game/objects/Effects.h)
+    std::vector<BigCoinFx> bigCoinFx_;  // the 10 / 30 / 50 Coin's spin-and-hop after pick-up (Effects.h)
+    std::vector<ScoreFx> scoreFx_;      // its rising 1000 / 2000 / 5000 (Effects.h)
     std::vector<std::pair<int, std::string>> seQueue_;  // {ticks to wait, sound name}: played by updateEffects
     void spawnEffect(FxKind kind, float x, float y, int delay = 0);  // LevelViewerEffects.cpp
     void dustPuff(float x, float y, int n);
