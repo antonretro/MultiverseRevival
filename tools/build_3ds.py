@@ -75,11 +75,20 @@ def make_art(out, play_folder):
     ico_src = os.path.join(ROOT, "recovery", "data", "branding", "multiverse-revival.ico")
     logo_src = os.path.join(play_folder, "TitleLogo.png")
     sky_top, sky_bot = (92, 148, 252), (168, 208, 255)
+    # Local Discord-logo art (tools/make_icons.py -> recovery/data/branding/3ds, git-ignored) wins when present.
+    brand = os.path.join(ROOT, "recovery", "data", "branding", "3ds")
+    if os.path.exists(os.path.join(brand, "icon.png")) and os.path.exists(os.path.join(brand, "banner.png")):
+        shutil.copy(os.path.join(brand, "icon.png"), os.path.join(out, "icon.png"))
+        shutil.copy(os.path.join(brand, "banner.png"), os.path.join(out, "banner.png"))
+        branded = True
+    else:
+        branded = False
     icon = Image.new("RGBA", (48, 48), sky_top + (255,))
     if os.path.exists(ico_src):
         im = Image.open(ico_src).convert("RGBA").resize((44, 44), Image.NEAREST)
         icon.alpha_composite(im, (2, 2))
-    icon.convert("RGB").save(os.path.join(out, "icon.png"))  # the 3DS icon has no transparency
+    if not branded:
+        icon.convert("RGB").save(os.path.join(out, "icon.png"))  # the 3DS icon has no transparency
     banner = Image.new("RGBA", (256, 128))
     d = ImageDraw.Draw(banner)
     for y in range(128):
@@ -93,7 +102,8 @@ def make_art(out, play_folder):
         lg = Image.open(logo_src).convert("RGBA")
         lg = lg.resize((lg.width * 6 // 5, lg.height * 6 // 5), Image.NEAREST)
         banner.alpha_composite(lg, ((256 - lg.width) // 2, max(2, (112 - lg.height) // 2)))
-    banner.save(os.path.join(out, "banner.png"))
+    if not branded:
+        banner.save(os.path.join(out, "banner.png"))
     rate, notes = 22050, [(523, .09), (659, .09), (784, .09), (1047, .18), (0, .06), (784, .09), (1047, .4)]
     frames = bytearray()
     for f, dur in notes:

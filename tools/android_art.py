@@ -5,6 +5,7 @@ The pictures come from game art, so they are written to build/ (git-ignored), ne
 """
 import argparse
 import os
+import shutil
 
 from PIL import Image, ImageDraw
 
@@ -32,6 +33,15 @@ def main():
     ap.add_argument('--logo', required=True)
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
+    # Discord-logo art from tools/make_icons.py (recovery/data/branding/android, git-ignored) wins when present.
+    brand = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'recovery', 'data', 'branding', 'android')
+    if os.path.exists(os.path.join(brand, 'banner.png')):
+        shutil.copy(os.path.join(brand, 'banner.png'), os.path.join(a.out, 'drawable-xhdpi', 'banner.png')) if os.makedirs(os.path.join(a.out, 'drawable-xhdpi'), exist_ok=True) is None else None
+        for d in os.listdir(brand):
+            if d.startswith('mipmap-') or d == 'values':
+                shutil.copytree(os.path.join(brand, d), os.path.join(a.out, d), dirs_exist_ok=True)
+        print('android art (Discord logo) ->', a.out)
+        return
     logo = Image.open(a.logo).convert('RGBA')
     bbox = logo.getbbox()
     if bbox:
