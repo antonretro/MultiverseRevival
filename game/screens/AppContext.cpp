@@ -60,6 +60,7 @@
 #include <random>
 #include "game/states/MenuScreens.h"
 #include "game/states/PlayModeScreens.h"
+#include "game/ui/TitleLogos.h"
 #include "game/levels/Adventure.h"
 #include "game/levels/Tutorial.h"
 #include "game/states/AdventureScreens.h"
@@ -117,28 +118,16 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
         if (mvr::vfs::exists(logoDir / "Etc.sprite")) title->load(spriteDir, logoDir.string());
     }
     if (!title->releaseLogo()) title->load(spriteDir);
-    // Anthony's title logo (TitleLogo.png) and Editor card (EditorCard.png) replace the sheet logo / drawn card. First
-    // found wins: next to the exe (an override), then Ours next to the exe (packed releases), ../data/ours (build\),
-    // data/ours, then any data folder named "ours" (test folders that list it).
+    // Our title logos (Options > Logo, game/ui/TitleLogos.h: TitleLogo.png = Revival, TitleLogoClassic.png ...) and the
+    // Editor card (EditorCard.png) replace the sheet logo / drawn card. First found wins: next to the exe (an override),
+    // then Ours next to the exe (packed releases), ../data/ours (build\), data/ours, then any data folder named "ours".
+    // The logo itself is picked in applyLogo(), once config.json is read.
     {
-        std::vector<fs::path> picDirs;
-        if (const std::string base = mvr::vfs::baseDir(); !base.empty()) {
-            picDirs.push_back(fs::path(base));
-            picDirs.push_back(fs::path(base) / "Ours");
-            picDirs.push_back(fs::path(base) / ".." / "data" / "ours");
-        }
-        picDirs.push_back(fs::path("data") / "ours");
-        for (const std::string& d : args.dataDirs) {
-            std::string leaf = fs::path(d).filename().string();
-            for (char& c : leaf) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            if (leaf == "ours") picDirs.push_back(fs::path(d));
-        }
-        { std::vector<std::string> sd; for (const fs::path& d : picDirs) sd.push_back(d.generic_string()); statsScreen.setArtDirs(sd); }  // D3: Profile/stat_*.png
-        bool logo = false, card = false;
-        for (const fs::path& d : picDirs) {
-            if (!logo) logo = title->loadImageLogo((d / "TitleLogo.png").string());
+        logoDirs = mvr::titlelogo::pictureDirs(args.dataDirs);
+        { std::vector<std::string> sd; for (const fs::path& d : logoDirs) sd.push_back(d.generic_string()); statsScreen.setArtDirs(sd); }  // D3: Profile/stat_*.png
+        bool card = false;
+        for (const fs::path& d : logoDirs)
             if (!card) card = title->loadEditorCard((d / "EditorCard.png").string());  // the user's Editor card picture
-        }
     }
     mvr::bugreport::installLogRing();  // the last 200 log lines for Report a bug (game/screens/BugReport.h)
 #ifdef MVR_BUILD
@@ -219,6 +208,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
+    applyLogo();  // Options > Logo: title + credits
     options.wonder3dAtLaunch = config.wonder3d;  // app/main.cpp read the same file before the window opened
     mvr::kit::setFontSearchDirs(args.dataDirs);  // Mario / Mario Maker header fonts (Beta 5.1 row 46)
     {   // UI language (engine/ui/Lang.h): <ours>/lang/<code>.json
@@ -422,6 +412,15 @@ void AppContext::openProfile(int tab) {  // the default face follows Options > C
 }
 
 void AppContext::openStats() { openProfile(ProfileHub::kStats); }
+
+// Options > Logo (game/ui/TitleLogos.h): the title and the credits show the chosen (or, on Auto, today's) logo picture.
+// No picture found keeps the Etc sheet logo on the title and the text hero on the credits.
+void AppContext::applyLogo() {
+    const char* shot = std::getenv("MVR_LOGO");  // proof shots: MVR_LOGO=Christmas ... (not saved)
+    const std::string png = mvr::titlelogo::findPicture(logoDirs, shot ? std::string(shot) : config.logo, mvr::titlelogo::today());
+    if (!png.empty()) title->loadImageLogo(png);
+    credits.setLogo(png);
+}
 
 void AppContext::applyWindow() {
     mvr::screenLayout().uiPercent = config.uiScalePercent;  // Options > UI size (%): HUD / pixel menus

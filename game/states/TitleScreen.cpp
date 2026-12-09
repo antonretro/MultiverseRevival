@@ -8,6 +8,7 @@
 #include "engine/platform/Vfs.h"
 #include "game/profile/Profile.h"
 #include "game/states/MenuScreens.h"
+#include "game/ui/TitleLogos.h"
 
 namespace mvr {
 
@@ -176,6 +177,7 @@ bool TitleScreen::loadEditorCard(const std::string& pngPath) {
 
 bool TitleScreen::loadImageLogo(const std::string& pngPath) {
     if (!vfs::exists(pngPath)) return false;
+    if (imageLogo_ && logoPng_ == pngPath) return true;  // already showing it (Options > Logo re-applies on every change)
     logoPng_ = pngPath;
     imageLogo_ = true;
     if (logoTex_) SDL_DestroyTexture(logoTex_);
@@ -608,12 +610,16 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
     // size. Options > Pixel grid is a world / in-level setting and does not touch the title's UI art.
     const bool smoothLogo = true;
     smoothArt(logoTex_, smoothLogo);
-    struct Piece { SDL_Rect src; float x, y; int w, h; };  // x, y: design anchors (top-left)
+    // x, y: design anchors (top-left); w, h: design size; k: picture pixels per design unit (our logos are stored at 4x so
+    // they stay sharp under the linear filter at every UI scale, game/ui/TitleLogos.h).
+    struct Piece { SDL_Rect src; float x, y; int w, h; int k = 1; };
     std::vector<Piece> pieces;
     if (logoTex_ && imageLogo_) {
         int w = 0, h = 0;
         SDL_QueryTexture(logoTex_, nullptr, nullptr, &w, &h);
-        pieces.push_back({{0, 0, w, h}, kDesignW / 2 - w / 2.0f, static_cast<float>(kLogoBottom - h), w, h});
+        const int k = titlelogo::logoArtScale(h);
+        const int dw = w / k, dh = h / k;
+        pieces.push_back({{0, 0, dw * k, dh * k}, kDesignW / 2 - dw / 2.0f, static_cast<float>(kLogoBottom - dh), dw, dh, k});
     } else if (logoTex_) {
         auto piece = [&](int i, int x, int y) {
             const SpriteFrame& f = etc_.frames[static_cast<size_t>(i)];
@@ -670,7 +676,7 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
                 const float skew = (p.y + y - by0) / 2;
                 const float x0 = std::max(p.x, bandX - skew), x1 = std::min(p.x + p.w, bandX - skew + kBand);
                 if (x1 <= x0) continue;
-                const SDL_Rect src{p.src.x + static_cast<int>(x0 - p.x), p.src.y + y, static_cast<int>(x1 - x0), 1};
+                const SDL_Rect src{p.src.x + static_cast<int>(x0 - p.x) * p.k, p.src.y + y * p.k, static_cast<int>(x1 - x0) * p.k, p.k};
                 copyF(r, logoTex_, src, place(x0, p.y + y, x1 - x0, 1.0f + 0.02f));
             }
         SDL_SetTextureColorMod(logoTex_, 0xFF, 0xFF, 0xFF);

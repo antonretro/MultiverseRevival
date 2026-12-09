@@ -51,6 +51,7 @@ void Options::update(const UiInput& in) {
             a.saveConfig();
             if (a.neoarcService) a.neoarcService->setPicturesEnabled(a.config.neoarcPictures);
             a.applyWindow();
+            a.applyLogo();  // Options > Logo
             a.audio.setVolumes(a.config.volumeBGM, a.config.volumeSE);
             break;
         case mvr::OptionsScreen::Action::Profile:

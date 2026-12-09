@@ -14,6 +14,7 @@
 #include "game/ui/SceneTransition.h"
 #include "game/ui/DialogueBox.h"
 #include "game/ui/DialoguePacing.h"
+#include "game/ui/TitleLogos.h"
 #include "engine/platform/Screen.h"
 #include "engine/ui/ButtonGlyph.h"
 
@@ -567,6 +568,32 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.classicMenus && o.config.toJson().find("\"MenuLook\": \"Classic\"") != std::string::npos, "MenuLook is saved and loaded");
         }
+        o.update(press(&UiInput::down));  // Logo (Auto / Revival / Classic / Christmas / Halloween / New Year / Easter)
+        CHECK(o.focusItem() == OptionsScreen::kLogo && OptionsScreen::kind(OptionsScreen::kLogo) == OptionsScreen::Kind::Choice &&
+                  o.label(OptionsScreen::kLogo) == "Logo" && o.config.logo == "Auto" && o.valueText(OptionsScreen::kLogo) == "Auto" &&
+                  !o.changed(OptionsScreen::kLogo),
+              "Logo: a Video row, Auto by default");
+        {
+            const std::vector<std::string> want = {"Auto", "Revival", "Classic", "Christmas", "Halloween", "New Year", "Easter"};
+            CHECK(o.choices(OptionsScreen::kLogo) == want, "Logo: the seven choices in order");
+        }
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.logo == "Revival", "Logo: Right picks Revival");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.logo == "Classic" &&
+                  o.changed(OptionsScreen::kLogo),
+              "Logo: Right again picks Classic");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.logo == "Classic" && o.config.toJson().find("\"Logo\": \"Classic\"") != std::string::npos,
+                  "Logo is saved and loaded as a plain string");
+            GameConfig odd;
+            odd.fromJson("{\"Logo\": \"Sparkly\"}");
+            GameConfig none;
+            none.fromJson("{}");
+            GameConfig ny;
+            ny.fromJson("{\"Logo\": \"New Year\"}");
+            CHECK(odd.logo == "Auto" && none.logo == "Auto" && ny.logo == "New Year", "Logo: unknown / missing reads Auto");
+        }
         o.update(press(&UiInput::down));  // Header font (Beta 5.1 row 46)
         o.update(press(&UiInput::down));  // Menu text (b55)
         o.update(press(&UiInput::down));  // UI theme (design pass): one list for the menus and the editor
@@ -577,7 +604,7 @@ int main(int, char**) {
         o.update(press(&UiInput::left));
         CHECK(o.footerFocus() == 0, "Left: Reset tab");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.zoom == GameConfig().zoom &&
-                  o.config.uiAccent == 0 && !o.config.classicMenus && !o.config.fullscreen && o.config.pixelPerfect && o.config.vsync &&
+                  o.config.uiAccent == 0 && !o.config.classicMenus && o.config.logo == "Auto" && !o.config.fullscreen && o.config.pixelPerfect && o.config.vsync &&
                   o.config.volumeBGM == 90,
               "Reset tab restores the Video rows only (Music keeps 90)");
         o.update(press(&UiInput::right));
@@ -1025,6 +1052,38 @@ int main(int, char**) {
         fx.start(SceneTransition::Kind::FadeOut, 30);
         for (int i = 0; i < 30; ++i) fx.tick();
         CHECK(fx.fadeAlpha() == 255 && fx.active(), "Fade out ends black and holds");
+    }
+    {   // Options > Logo: Auto's calendar (game/ui/TitleLogos.h)
+        using namespace mvr::titlelogo;
+        auto on = [](int y, int m, int d) { return seasonal(Date{y, m, d}); };
+        CHECK(on(2026, 9, 30) == "Revival" && on(2026, 10, 1) == "Halloween" && on(2026, 11, 1) == "Halloween" && on(2026, 11, 2) == "Revival",
+              "Auto: Halloween Oct 1 - Nov 1");
+        CHECK(on(2026, 10, 19) == "Halloween" && on(2026, 10, 20) == "New Year" && on(2026, 10, 21) == "Halloween",
+              "Auto: Oct 20 shows the party logo");
+        CHECK(on(2026, 11, 30) == "Revival" && on(2026, 12, 1) == "Christmas" && on(2026, 12, 30) == "Christmas",
+              "Auto: Christmas Dec 1 - Dec 30");
+        CHECK(on(2026, 12, 31) == "New Year" && on(2027, 1, 1) == "New Year" && on(2027, 1, 2) == "New Year", "Auto: New Year Dec 31 - Jan 2");
+        CHECK(on(2027, 1, 3) == "Christmas" && on(2027, 1, 6) == "Christmas" && on(2027, 1, 7) == "Revival", "Auto: Christmas again Jan 3 - Jan 6");
+        const Date e27 = easterSunday(2027), e28 = easterSunday(2028), e29 = easterSunday(2029);
+        CHECK(e27.month == 3 && e27.day == 28 && e28.month == 4 && e28.day == 16 && e29.month == 4 && e29.day == 1,
+              "Easter Sunday: 2027 Mar 28, 2028 Apr 16, 2029 Apr 1");
+        CHECK(easterSunday(2024).month == 3 && easterSunday(2024).day == 31 && easterSunday(2025).month == 4 && easterSunday(2025).day == 20,
+              "Easter Sunday: 2024 Mar 31, 2025 Apr 20");
+        // 2027: Palm Sunday Mar 21 .. Easter Monday Mar 29; 2028: Apr 9 .. Apr 17; 2029 (crosses the month): Mar 25 .. Apr 2.
+        CHECK(on(2027, 3, 20) == "Revival" && on(2027, 3, 21) == "Easter" && on(2027, 3, 29) == "Easter" && on(2027, 3, 30) == "Revival",
+              "Auto: Easter 2027 window edges");
+        CHECK(on(2028, 4, 8) == "Revival" && on(2028, 4, 9) == "Easter" && on(2028, 4, 17) == "Easter" && on(2028, 4, 18) == "Revival",
+              "Auto: Easter 2028 window edges");
+        CHECK(on(2029, 3, 24) == "Revival" && on(2029, 3, 25) == "Easter" && on(2029, 4, 2) == "Easter" && on(2029, 4, 3) == "Revival",
+              "Auto: Easter 2029 window edges (across March / April)");
+        CHECK(resolve("Auto", Date{2026, 12, 25}) == "Christmas" && resolve("Classic", Date{2026, 12, 25}) == "Classic" &&
+                  resolve("bogus", Date{2026, 7, 1}) == "Revival" && resolve("Halloween", Date{2026, 7, 1}) == "Halloween",
+              "resolve: a fixed choice ignores the date; unknown = Auto");
+        CHECK(fileName("Revival") == "TitleLogoRevival.png" && fileName("Classic") == "TitleLogoClassic.png" &&
+                  fileName("New Year") == "TitleLogoNewYear.png" && fileName("Easter") == "TitleLogoEaster.png",
+              "Logo picture names");
+        CHECK(logoArtScale(87) == 1 && logoArtScale(352) == 4 && logoArtScale(396) == 4 && logoArtScale(261) == 3,
+              "Logo art scale: 1x pictures stay 1, our 4x pictures draw at about 90 units");
     }
     std::printf(failures ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;

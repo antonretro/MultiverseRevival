@@ -1086,6 +1086,13 @@ void CreditsScreen::open() {
     sound_.clear();
 }
 
+void CreditsScreen::setLogo(const std::string& png) {
+    if (png == logoPng_) return;
+    logoPng_ = png;
+    logoTex_.reset();
+    logoTried_ = false;
+}
+
 void CreditsScreen::pointer(int x, int y, bool click) {
     ptrX_ = x;
     ptrY_ = y;
@@ -1155,7 +1162,19 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     std::vector<Placed> placed;
     const float nameSz = 5.2f, labelSz = 3.9f, noteSz = 4.4f, headSz = 4.4f;
     float y = 10;
-    const float heroH = 46;
+    // Options > Logo: the hero's title is the logo picture when there is one (game/ui/TitleLogos.h), else the text.
+    if (!logoTried_ && !logoPng_.empty()) {
+        logoTried_ = true;
+        if (SDL_Texture* t = vfs::loadTexture(r, logoPng_)) {
+            SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);  // stored at 4x: smooth and sharp when drawn smaller
+            logoTex_.reset(t, SDL_DestroyTexture);
+        }
+    }
+    int logoW = 0, logoH = 0;
+    if (logoTex_) SDL_QueryTexture(logoTex_.get(), nullptr, nullptr, &logoW, &logoH);
+    constexpr float kHeroLogoH = 40;
+    const float titleH = logoTex_ && logoH > 0 ? kHeroLogoH : kit::lineH(12.0f);
+    const float heroH = 46 - kit::lineH(12.0f) + titleH;
     y += heroH;
     for (const Line& l : lines_) {
         Placed p{&l, {}, y, 0};
@@ -1192,9 +1211,18 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const float oy = view.y - scroll;
     {  // the hero
         const float hy = oy + 10;
-        kit::text(r, "MULTIVERSE REVIVAL", cx, hy, pixel ? 8.0f : 12.0f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
-        kit::text(r, "A fan-made rebuild of Mario Multiverse", cx, hy + kit::lineH(12.0f) + 3, 4.6f, L.textDim, kit::Align::Center);
-        kit::roundFill(r, {cx - 14, hy + kit::lineH(12.0f) + kit::lineH(4.6f) + 9, 28, 1.6f}, 0.8f, L.accent);
+        if (logoTex_ && logoH > 0) {
+            const float lw = std::min(cw, titleH * static_cast<float>(logoW) / static_cast<float>(logoH));
+            const float lh = lw * static_cast<float>(logoH) / static_cast<float>(logoW);
+            SDL_SetTextureAlphaMod(logoTex_.get(), static_cast<Uint8>(255.0f * kit::opacity()));
+            const SDL_FRect dst{cx - lw / 2, hy + (titleH - lh) / 2, lw, lh};
+            SDL_RenderCopyF(r, logoTex_.get(), nullptr, &dst);
+            SDL_SetTextureAlphaMod(logoTex_.get(), 0xFF);
+        } else {
+            kit::text(r, "MULTIVERSE REVIVAL", cx, hy, pixel ? 8.0f : 12.0f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
+        }
+        kit::text(r, "A fan-made rebuild of Mario Multiverse", cx, hy + titleH + 3, 4.6f, L.textDim, kit::Align::Center);
+        kit::roundFill(r, {cx - 14, hy + titleH + kit::lineH(4.6f) + 9, 28, 1.6f}, 0.8f, L.accent);
     }
     for (const Placed& p : placed) {
         const float py = oy + p.y;

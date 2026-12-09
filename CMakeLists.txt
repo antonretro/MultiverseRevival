@@ -288,6 +288,7 @@ add_library(mvr_game STATIC
     game/ui/DialoguePacing.cpp
     game/ui/OnScreenKeyboard.cpp
     game/ui/SceneTransition.cpp
+    game/ui/TitleLogos.cpp
 )
 target_link_libraries(mvr_game PUBLIC mvr_engine)
 if(NOT MVR_NO_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT ANDROID)
