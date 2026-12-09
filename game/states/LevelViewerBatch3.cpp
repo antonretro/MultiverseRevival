@@ -2015,7 +2015,10 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         styleOwn = styleOwn || nesYoshiStyle(level_.gameTheme);  // SMB1 / NES: the shared 8-bit V_Yoshi is its own (nesYoshiStyle)
         const SpriteSheet* vs = nullptr;
         SDL_Texture* vt = nullptr;
-        const bool twoPart = !styleOwn && yoshiVehicleArt(vs, vt);
+        // Baby Yoshi still asks for the Vehicle frames 3 / 5 when the grown one uses the style's V_Yoshi (SMB styles' shared
+        // 8-bit one has no baby frames): the review of a2971cdd, the baby lost its art there.
+        const bool vehicleArt = (!styleOwn || yv.baby()) && yoshiVehicleArt(vs, vt);
+        const bool twoPart = !styleOwn && vehicleArt;
         const SpriteSheet* ysh = twoPart ? nullptr : objectSheet(sheetName);
         SDL_Texture* ytex = ysh ? sheetTexture(sheetName, ysh) : nullptr;
         const bool ridden = yv.mounted() && yoshiMounted() && &yv == &b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)];
