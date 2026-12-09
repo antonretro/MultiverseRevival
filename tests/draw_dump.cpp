@@ -15,6 +15,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -161,7 +162,7 @@ int main(int argc, char** argv) {
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
-    LevelViewer v(r, dirs);
+    std::unique_ptr<LevelViewer> viewer;
     std::ifstream in(list);
     std::string line;
     int n = 0;
@@ -178,6 +179,11 @@ int main(int argc, char** argv) {
         nlohmann::json out;
         out["map"] = path;
         nlohmann::json draws = nlohmann::json::array();
+        // A fresh viewer per level, as each 2.1 capture is a fresh Mario.exe: the animation clock (tick_) starts with the
+        // level instead of carrying every earlier level's ticks (liquid / item / enemy / NPC frames were off by that).
+        viewer.reset();
+        viewer = std::make_unique<LevelViewer>(r, dirs);
+        LevelViewer& v = *viewer;
         try {
             const size_t idx = v.addLevelFile(path);
             v.newGame();
