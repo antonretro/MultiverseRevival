@@ -3846,6 +3846,7 @@ void Editor::drawUi() {
         viewer_.renderHud();
         if (viewer_.dialogue().on)  // the dialogue box (D14, kit), as in the game
             viewer_.setDialogueLayout(drawDialogue(r_, skin_, viewer_.dialogue(), anim::reduceMotion()));
+        drawClassicDialogueText(r_, skin_, viewer_.classicDialogueText());  // the Classic box's text, smooth (Beta 6 #29)
         if (showInputs_) drawInputs();
         if (botBusy() && modern()) drawBotHud();  // "Checking: try 2 of 3, 45%" + Stop
         const std::string back = PadPrompts::active ? std::string(padButtonLabel(PadButton::Start, PadPrompts::style)) + ": back to editor"

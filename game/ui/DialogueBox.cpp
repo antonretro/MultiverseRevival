@@ -11,6 +11,7 @@
 #include "engine/ui/ButtonGlyph.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
+#include "game/ui/DialoguePacing.h"
 #include "game/ui/MenuPane.h"
 #include "game/ui/MessageBox.h"
 
@@ -49,7 +50,10 @@ struct Paged {
     DialogueLayout layout;
 };
 
-Paged paginate(const std::string& text, float maxW, int perPage, int page, float size, bool wrap = true) {
+// emph: dlgpace::emphasisMask of `text` (or empty): its emphasis bits go into the page's flags, with a line-end bit on each
+// line's last byte (the typewriter stops there).
+Paged paginate(const std::string& text, float maxW, int perPage, int page, float size, bool wrap = true,
+               const std::vector<unsigned char>& emph = {}) {
     const std::vector<std::string> all = wrapAll(text, maxW, size, wrap);
     std::vector<size_t> starts;  // each line's byte offset in `text` (wrapping drops the spaces it breaks at)
     for (size_t cursor = 0; const std::string& l : all) {
@@ -64,8 +68,13 @@ Paged paginate(const std::string& text, float maxW, int perPage, int page, float
     for (int i = pg * perPage; i < std::min(static_cast<int>(all.size()), (pg + 1) * perPage); ++i) {
         p.lines.push_back(all[static_cast<size_t>(i)]);
         p.offsets.push_back(starts[static_cast<size_t>(i)]);
-        p.layout.pageChars += static_cast<int>(all[static_cast<size_t>(i)].size());
-        p.layout.pageText += all[static_cast<size_t>(i)];
+        const std::string& l = all[static_cast<size_t>(i)];
+        p.layout.pageChars += static_cast<int>(l.size());
+        p.layout.pageText += l;
+        const size_t at = starts[static_cast<size_t>(i)];
+        for (size_t k = 0; k < l.size(); ++k)
+            p.layout.pageFlags.push_back(at + k < emph.size() ? static_cast<unsigned char>(emph[at + k] & dlgpace::kEmphasis) : 0);
+        if (!l.empty()) p.layout.pageFlags.back() |= dlgpace::kLineEnd;
     }
     return p;
 }
@@ -136,7 +145,8 @@ std::string fillDialogueTokens(const std::string& text, const DialogueTokens& t)
 }
 
 DialogueLayout layoutDialogue(const std::string& text, float maxTextW, int linesPerPage, int page, float textSize, bool wordWrap) {
-    return paginate(stripDialogueTags(text), maxTextW, linesPerPage, page, textSize, wordWrap).layout;
+    const std::string plain = stripDialogueTags(text);
+    return paginate(plain, maxTextW, linesPerPage, page, textSize, wordWrap, dlgpace::emphasisMask(plain)).layout;
 }
 
 const char* const* textEffectNames() {
@@ -179,7 +189,9 @@ void drawTalkPrompt(SDL_Renderer* r, const UiSkin& skin, float worldX, float wor
     const kit::Look& L = kit::look();
     const ScreenLayout& sl = screenLayout();
     const float k = static_cast<float>(sl.uiScale) / cv.scale;  // UI units -> kit units
-    const bool pixel = cv.pixel;
+    // Smooth text wherever a unit is 1.5+ pixels (the box is smooth there too); the 3DS's 1:1 screen keeps the pixel font.
+    const kit::SmoothText smooth(cv.pixel && cv.scale >= 1.5f);
+    const bool pixel = cv.pixel && !(cv.scale >= 1.5f && kit::smoothTextAvailable());
     const float ts = pixel ? pane::kSmall : 4.6f, h = pixel ? 13.0f : 11.0f;
     const char* word = "Talk";
     const float keyW = std::max(h - 3, kit::textW(key, ts, kit::Weight::Bold) + 5);
@@ -207,6 +219,32 @@ void drawTalkPrompt(SDL_Renderer* r, const UiSkin& skin, float worldX, float wor
     kit::end(r);
 }
 
+void drawClassicDialogueText(SDL_Renderer* r, const UiSkin& skin, const ClassicDialogueText& t) {
+    if (t.lines.empty()) return;
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    const kit::Canvas cv = kit::begin(r);
+    const kit::SmoothText smooth(true);
+    const ScreenLayout& sl = screenLayout();
+    const float wp = static_cast<float>(sl.worldPx) / cv.scale;  // kit units per world pixel
+    const float lh = 8.0f * wp;                                   // the pixel font's 8 px line
+    const float dev = 1.0f / cv.scale;                            // one device pixel
+    const kit::Argb ink = kit::argb(t.argb & 0xFFFFFF, static_cast<uint8_t>((t.argb >> 24) ? (t.argb >> 24) : 0xFF));
+    for (const ClassicDialogueText::Line& l : t.lines) {
+        const float x = (static_cast<float>(sl.worldX) + static_cast<float>(l.x) * static_cast<float>(sl.worldPx)) / cv.scale;
+        const float y = (static_cast<float>(sl.worldY) + static_cast<float>(l.y) * static_cast<float>(sl.worldPx)) / cv.scale;
+        // As tall as the pixel font's letters; narrower if the smooth letters would run past the pixel line (the box fits that).
+        float size = lh * 1.1f;
+        const float room = static_cast<float>(l.w) * wp + 2 * wp, need = kit::textW(l.text, size, kit::Weight::Bold);
+        if (need > room && need > 0) size *= room / need;
+        if (t.outline)
+            for (const auto [dx, dy] : {std::pair{-1.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, -1.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}})
+                kit::textMid(r, l.text, x + dx * dev * 1.5f, y + dy * dev * 1.5f, lh, size, kit::argb(0x000000), kit::Align::Left, kit::Weight::Bold);
+        kit::textMid(r, l.text, x, y, lh, size, ink, kit::Align::Left, kit::Weight::Bold);
+    }
+    kit::end(r);
+}
+
 DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueView& d, bool reduceMotion) {
     if (!d.on) return {};
     kit::loadFonts(r);
@@ -215,7 +253,11 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     const kit::Look& L = kit::look();
     const ScreenLayout& sl = screenLayout();
     const float k = static_cast<float>(sl.uiScale) / cv.scale;  // UI units -> kit units
-    const bool pixel = cv.pixel;
+    // Beta 6 #29 (Anthony: the text was "stuck in the grid mode" while the box drew smooth): the text is drawn in the smooth font
+    // at the output's resolution whenever a unit is 1.5+ pixels, whatever Options > Menu text says (Auto / HD / Pixel) and in
+    // every style's colours. Only the 3DS's 1:1 screen (and a tiny window) keeps the pixel font, where the box is 1:1 too.
+    const kit::SmoothText smooth(cv.pixel && cv.scale >= 1.5f);
+    const bool pixel = cv.pixel && !(cv.scale >= 1.5f && kit::smoothTextAvailable());
 
     // Size: text big enough to read (16 px at 720p), the box at most a third of the screen.
     // b55 redo: a portrait / icon area on the left, bigger text, a thick name pill over the top-left edge, a bouncing "next" button.
@@ -231,7 +273,9 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     const int perPage = std::max(2, static_cast<int>(std::floor((cv.h / 3 - 2 * pad - nameH / 2 - hintH) / lineH)));
     std::vector<unsigned char> tagFx;
     const std::string plain = stripDialogueTags(d.text, &tagFx);  // effect tags are not typed, wrapped or counted
-    const Paged pg = paginate(plain, textW, perPage, d.page, size, d.wordWrap);
+    // Emphasis (Beta 6 #29): ALL-CAPS and "!" words pop in as they type; the mask also goes back to the typewriter (box shake).
+    const std::vector<unsigned char> emph = d.emphasis ? dlgpace::emphasisMask(plain) : std::vector<unsigned char>{};
+    const Paged pg = paginate(plain, textW, perPage, d.page, size, d.wordWrap, emph);
     const int baseEffect = std::clamp(d.effect, 0, static_cast<int>(TextEffect::Count) - 1);
     const int nLines = static_cast<int>(pg.lines.size());
     // Compact: as wide as the longest line of this page (at least a third of the screen), as tall as its lines.
@@ -249,7 +293,12 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     const float t = reduceMotion ? 1.0f : std::clamp(static_cast<float>(d.openTicks) / 8.0f, 0.0f, 1.0f);
     const float ease = anim::kOut.at(t);
     kit::Opacity op(ease);
-    const kit::FRect b = box.moved(0, (1 - ease) * -4);
+    // A small sideways shake when an emphasised word starts (Beta 6 #29; 1.5 units at most, none with Reduce motion).
+    const float shakeX = reduceMotion || d.shake <= 0 ? 0.0f : std::sin(anim::now() * 55.0f) * 1.5f * std::clamp(d.shake, 0.0f, 1.0f);
+    const kit::FRect b = box.moved(shakeX, (1 - ease) * -4);
+    // The name pill and the portrait hop once as a page starts (Beta 6 #29): 3 units up and back over 14 ticks.
+    const float hop = reduceMotion || d.pageTicks >= 14 ? 0.0f
+                                                        : std::sin(static_cast<float>(d.pageTicks) / 14.0f * 3.14159265f) * (pixel ? 2.0f : 3.0f);
 
     const bool cream = smbEraStyle(d.style);
     // Solid: a see-through box let bright blocks behind it read as drawn over the box (Anthony's NSMBU shot).
@@ -275,16 +324,30 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     const kit::Argb pc = speakerColour(d.speaker, d.kind, L.accent);
     const kit::Argb pink = kit::argb(kit::textOn(pc & 0xFFFFFF));
     {   // The portrait / icon area, left: a disc in the speaker's colour with its icon.
-        const kit::FRect disc{b.x + pad, b.y + nameH * 0.6f + (boxH - nameH * 0.6f - iconW) / 2 - (hintH > 0 ? hintH * 0.15f : 0.0f), iconW, iconW};
+        const float hopPx = pixel ? std::round(hop) : hop;
+        const kit::FRect disc{b.x + pad, b.y + nameH * 0.6f + (boxH - nameH * 0.6f - iconW) / 2 - (hintH > 0 ? hintH * 0.15f : 0.0f) - hopPx, iconW, iconW};
         kit::circle(r, disc.cx(), disc.cy(), iconW / 2 + px1, kit::withAlpha(kit::argb(0x000000), 0.25f));
         kit::circle(r, disc.cx(), disc.cy(), iconW / 2 - px1, pc);
-        kit::icon(r, speakerIcon(d.kind), disc.cx(), disc.cy(), iconW * 0.55f, pink, true);
+        if (d.portrait && d.portraitW > 0 && d.portraitH > 0) {
+            // The speaker's own sprite frame (Beta 6 #29): fitted into the disc, whole pixels where it can (crisp pixel art).
+            const float fitPx = (iconW - 4) * cv.scale;  // the disc's inside in screen pixels
+            float s = fitPx / static_cast<float>(std::max(d.portraitW, d.portraitH));
+            if (s >= 1.0f) s = std::floor(s);
+            const float w = static_cast<float>(d.portraitW) * s / cv.scale, h = static_cast<float>(d.portraitH) * s / cv.scale;
+            const SDL_Rect src{d.portraitX, d.portraitY, d.portraitW, d.portraitH};
+            const SDL_FRect dst{disc.cx() - w / 2, disc.cy() - h / 2, w, h};
+            SDL_SetTextureAlphaMod(d.portrait, static_cast<Uint8>(std::clamp(kit::opacity(), 0.0f, 1.0f) * 255));
+            SDL_RenderCopyExF(r, d.portrait, &src, &dst, 0.0, nullptr, d.portraitFlip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+            SDL_SetTextureAlphaMod(d.portrait, 255);
+        } else {
+            kit::icon(r, speakerIcon(d.kind), disc.cx(), disc.cy(), iconW * 0.55f, pink, true);
+        }
     }
     // The name pill: BOLD, thick, overlapping the top-left edge of the box.
     if (!d.speaker.empty()) {
         const float ns = pixel ? pane::kBody : 5.6f, iw = pixel ? 8.0f : 7.0f;
         const float pw = 8 + iw + 4 + kit::textW(d.speaker, ns, kit::Weight::Heavy) + 10;
-        const kit::FRect plate{b.x + pad - 2, b.y - nameH * 0.6f, pw, nameH};
+        const kit::FRect plate{b.x + pad - 2, b.y - nameH * 0.6f - (pixel ? std::round(hop) : hop), pw, nameH};
         kit::roundFill(r, plate.inset(-px1 * 2), nameH / 2 + px1 * 2, fill);  // a ring in the box colour, so it cuts into the edge
         kit::roundFill(r, plate, nameH / 2, pc);
         kit::roundFrame(r, plate, nameH / 2, pixel ? 1.0f : 1.2f, kit::withAlpha(kit::argb(0x000000), 0.4f));
@@ -302,9 +365,15 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
         const int leftBefore = left;  // bytes still to type at this line's start: a letter's age is leftBefore - its index
         left -= static_cast<int>(line.size());
         // The effect of each letter: an inline tag, else the message's own; Reduce motion keeps the plain typewriter.
+        // Seconds since a letter was typed: the speaker's ticks per letter for each letter after it, plus the time since the last one.
+        const float idleSec = static_cast<float>(std::min(d.idleTicks, 600)) / 60.0f;
+        const float secPerLetter = static_cast<float>(std::clamp(d.charTicks, 1, 30)) / 60.0f;
+        auto ageAt = [&](size_t bi) { return static_cast<float>(std::max(0, leftBefore - static_cast<int>(bi))) * secPerLetter + idleSec; };
         auto effectAt = [&](size_t bi) {
             const size_t at = pg.offsets[li] + bi;
             int e = at < tagFx.size() && tagFx[at] ? tagFx[at] : baseEffect;
+            // An emphasised word with the plain typewriter pops in (Beta 6 #29); once popped it draws plainly (cheap on the 3DS).
+            if (e == static_cast<int>(TextEffect::Typewriter) && at < emph.size() && emph[at] && ageAt(bi) < 0.2f) e = static_cast<int>(TextEffect::Pop);
             return (reduceMotion || e < static_cast<int>(TextEffect::Pop)) ? 0 : e;
         };
         bool fancy = false;
@@ -318,7 +387,7 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
                 while (bi + len < shown.size() && (static_cast<unsigned char>(shown[bi + len]) & 0xC0) == 0x80) ++len;
                 const std::string ch = shown.substr(bi, len);
                 const int e = effectAt(bi);
-                const float age = static_cast<float>(std::max(0, leftBefore - static_cast<int>(bi))) * 0.033f;  // seconds since it was typed (~2 frames a letter)
+                const float age = ageAt(bi);  // seconds since it was typed
                 float cx = b.x + textX0 + kit::textW(shown.substr(0, bi), size, kit::Weight::Bold), cy = ty, cs = size, ca = 1.0f;
                 kit::Argb col = ink;
                 const int idx = static_cast<int>(pg.offsets[li] + bi);

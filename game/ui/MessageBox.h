@@ -10,6 +10,7 @@
 //     an optional blinking ">" prompt in the corner.
 #include <SDL.h>
 #include <string>
+#include <vector>
 
 namespace mvr {
 
@@ -34,6 +35,11 @@ struct MessageBoxParams {
     bool prompt = false;        // the blinking ">" (more to read / press to close)
     int tick = 0;
     int maxTextWidth = 0;       // 0 = screen width - 64
+    // Beta 6 #29 (Anthony: "make sure the text is smooth as well"): when set, the text is not drawn on the world's pixel grid;
+    // its lines (world pixels, measured with this font; the ">" prompt as its own line) go here and the UI pass draws them
+    // smooth at the output's resolution (drawClassicDialogueText, game/ui/DialogueBox.h).
+    struct Line { std::string text; int x = 0, y = 0, w = 0; };
+    std::vector<Line>* textOut = nullptr;
 };
 // Draws `text` (already unescaped) in the box. Returns the box rectangle (for tests / hit checks).
 SDL_Rect drawMessageBox(SDL_Renderer* r, TextureCache& tex, const BitmapFont& font, const std::string& text,

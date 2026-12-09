@@ -57,6 +57,7 @@
 #include "game/ui/Hud.h"
 #include "game/ui/StyleHud.h"
 #include "game/ui/DialogueBox.h"
+#include "game/ui/DialoguePacing.h"
 
 struct SDL_Renderer;
 struct SDL_Texture;
@@ -388,7 +389,14 @@ public:
     // The in-level dialogue box (game/ui/DialogueBox.h): what shows this frame; the UI pass draws it and reports back how many
     // pages it needs and how long the shown page is. advanceDialogue(): a click / tap (Jump / A press the same).
     const DialogueView& dialogue() const { return dlg_; }
-    void setDialogueLayout(const DialogueLayout& l) { dlgPages_ = std::max(1, l.pages); dlgPageChars_ = l.pageChars; dlgPageText_ = l.pageText; }
+    // The Classic box's text for the UI pass (drawn smooth, Beta 6 #29); empty when the pixel font drew it (1:1 screens).
+    const ClassicDialogueText& classicDialogueText() const { return classicText_; }
+    void setDialogueLayout(const DialogueLayout& l) {
+        dlgPages_ = std::max(1, l.pages);
+        dlgPageChars_ = l.pageChars;
+        dlgPageText_ = l.pageText;
+        dlgPageFlags_ = l.pageFlags;
+    }
     void advanceDialogue() { dlgClick_ = true; }
     bool dialogueBlocking() const;  // play waits for a press (a Message Block's or an NPC's text)
     // Screenshots (--dialogue-shot): play from beside the first NPC / sign / Message Block that has text, and open it.
@@ -1011,14 +1019,16 @@ private:
         DialogueView::Kind kind = DialogueView::Kind::Message; std::string speaker; bool blocking = true;
         float textScale = 1.0f; bool wordWrap = true, proportional = true;  // an NPC's TextRendering options
         int effect = 0;  // TextEffect (the message's own "MVRTextEffect")
+        SDL_Texture* portrait = nullptr; SDL_Rect portraitSrc{0, 0, 0, 0}; bool portraitFlip = false;  // the speaker's own sprite frame
     };
     DialogueView dlg_;                 // the box this frame (dialogue())
-    int dlgPage_ = 0;                  // the page shown
-    float dlgReveal_ = 0;              // characters typed on that page
+    ClassicDialogueText classicText_;  // the Classic box's text this frame (classicDialogueText())
+    dlgpace::Typewriter dlgTw_;        // page, typed bytes, wait, blip gap, bounce / idle ticks (game/ui/DialoguePacing.h)
     int dlgPages_ = 1, dlgPageChars_ = 1 << 20;  // from the UI's layout (setDialogueLayout); until then nothing is fully typed
     bool dlgClick_ = false;            // a click / tap since the last tick
     std::string dlgPageText_;          // the shown page's characters (punctuation pauses)
-    int dlgWait_ = 0;                  // ticks until the next character
+    std::vector<unsigned char> dlgPageFlags_;  // per byte of it: emphasis / line end (dlgpace flags)
+    int dlgShake_ = 0;                 // ticks of box shake left (an emphasised word started)
     bool dlgReleased_ = false;         // Jump let go since the box opened (holding then types fast)
     bool classicDialogue_ = false;
     std::string playerName_;           // the profile name ({UserName})
