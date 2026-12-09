@@ -146,7 +146,11 @@ const char* Enemy::sheetKey(int type) {
         case 3004: return "E_RedKoopa";
         case 3017: return "E_BuzzyBeetle";
         case 3018: return "E_Spiny";
-        case 3003: return "E_PiranhaPlant";
+        // Aggressive Piranha 3051: Demo 2.1 factory case 0xbeb runs the plain plant's ctor, which sets the type word to 0xbbb
+        // (3003) [C], so it draws from the plain plant's sheet. Jumping Piranha 3084: no E_JumpingPiranhaPlant sheet exists in
+        // any data folder; the plain plant's sheet (same anchor as 3003) [I]. Before, both fell to the 8-bit Enemy.sprite frames
+        // 45 / 46 in every E_ style.
+        case 3003: case 3051: case 3084: return "E_PiranhaPlant";
         case 3026: return "E_FirePiranhaPlant";
         case 3020: return "E_Muncher";
         case 3019: return "E_BulletBill";
