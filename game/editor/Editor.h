@@ -409,6 +409,8 @@ private:
     std::vector<ManageRow> manageRows() const;
     void handleManageEvent(const SDL_Event& e);
     void drawManage();
+    void layoutEscMenu();   // the Esc menu's rows: kit list (modern) or the original's pixel buttons (Classic)
+    void drawEscMenuKit();  // the Esc menu in the kit, at the editor's size
     // Pixel art editor (game/editor/PixelArtEditor.cpp): index -1 = a new picture. Save writes the Texture entry back.
     void openPixelArt(int index);
     void handlePixelArtEvent(const SDL_Event& e);

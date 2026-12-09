@@ -132,7 +132,10 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
         out.push_back({"Play test", {big("test", "Start test"), small("fromcursor", "From cursor"),
                                      small("teststart", "From StartPoint"), small("ingame", "In game")}});
         out.push_back({"Options", {small("inputs", "Show inputs"), small("trail", "Show trail"), small("boundary", "Show boundary"),
-                                   small("theme", "Themes"), small("settings", "Stage properties")}});
+                                   small("theme", "Themes"), small("settings", "Stage properties"),
+                                   // under Stage properties (Anthony, Beta 6: "why can't I access the level bot underneath
+                                   // stage properties or playtest?"); the column is no wider ("Stage properties" sets it)
+                                   small("botsettings", "Level bot")}});
     } else if (tab == 1) {  // General (Stage size moved here and View / UI size / About to the View tab so Home fits:
                             // Anthony, "I can't see past stage size")
         out.push_back({"Tools", {big("select", "Select"), big("erase", "Eraser"), small("draw", "Draw"),
