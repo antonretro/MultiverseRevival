@@ -655,9 +655,14 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
         const bool side = t.direction() == 1 || t.direction() == 3, up = t.direction() == 2;
         const std::string anim = t.angry() ? (side ? "HorzAnger" : up ? "UpAnger" : "Anger")
                                  : side ? "HorzNear" : t.nearMario() ? (up ? "UpNear" : "Near") : "Idle";
-        if (!enemyAnim(3024, anim.c_str(), t.x(), t.y())) sprite("Enemy", t.frame(), t.x(), t.y());
+        // Mirrored unless it slams right: Thwomp update sets the facing flag (+0xf0) to Direction != 3 every tick (Demo 2.1
+        // _vtables/Thwomp.c:750 [C]; draw check: all 59 Thwomps of direction 0 / 2 drawn flipped, the 3 of direction 3 not).
+        const bool fx = t.direction() != 3;
+        if (!enemyAnim(3024, anim.c_str(), t.x(), t.y(), fx)) sprite("Enemy", t.frame(), t.x(), t.y(), fx);
     }
-    for (const Podoboo& p : band(b.podoboos, ObjBand::Low)) { const auto lerpHere = lerpScope(b.podoboos, p); sprite("Enemy", p.frame(), p.x(), p.y(), false, p.flipped()); }
+    // Always mirrored across x as well (the facing flag +0xf0 the shared enemy draw passes; draw check: all 56 Podoboo
+    // frames in 2.1's first frames have flip x, 48 falling = x + y, 8 rising = x only [I]).
+    for (const Podoboo& p : band(b.podoboos, ObjBand::Low)) { const auto lerpHere = lerpScope(b.podoboos, p); sprite("Enemy", p.frame(), p.x(), p.y(), true, p.flipped()); }
     for (const DryBone& d : band(b.dryBones, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.dryBones, d);
         if (d.state() == DryBone::State::Gone) continue;
         // E_DryBone sheet (EnemySpriteVersion 2): Demo 2.1 FUN_004838a0 [C] plays "Walk" (looped) while walking, "Stomped"

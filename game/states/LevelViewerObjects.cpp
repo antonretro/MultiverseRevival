@@ -748,8 +748,9 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
         enemyFrame(3056, "Ball", 0xb5, pts[0].x, pts[0].y + 8, false);
     }
     for (const RotoDisc& d : band(rotoDiscs_, ObjBand::Low)) enemyFrame(3064, "Idle", d.frame(tick_), d.x(), d.y(), false);
-    // Grinder / Bumper: 0x4b = 75, over the pipes (FUN_00499520 [C]).
-    for (const Grinder& g : band(grinders_, ObjBand::Top)) { const auto lerpHere = lerpScope(grinders_, g); enemyFrame(3048, "Idle", Grinder::kFrame, g.x(), g.y(), false, std::fmod(g.angle(), 360.0f)); }
+    // Grinder / Bumper: 0x4b = 75, over the pipes (FUN_00499520 [C]). The saw is mirrored across x, then turned (draw check:
+    // all 52 Grinder frames in 2.1's first frames have flip x [I]).
+    for (const Grinder& g : band(grinders_, ObjBand::Top)) { const auto lerpHere = lerpScope(grinders_, g); enemyFrame(3048, "Idle", Grinder::kFrame, g.x(), g.y(), true, std::fmod(g.angle(), 360.0f)); }
 
     if (const SpriteSheet* bullets = inBand(ObjBand::High) ? objectSheet("Bullet") : nullptr) {  // projectiles, 70
         SDL_Texture* btex = textures_->get(bullets->image);
