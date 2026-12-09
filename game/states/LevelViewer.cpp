@@ -2771,13 +2771,16 @@ void LevelViewer::findSpawn() {
         return c != TileCollision::None && c != TileCollision::Hidden && c != TileCollision::SemiSolid;
     };
     spawnX_ = 40;
-    spawnY_ = static_cast<float>(bottom + 1);
+    spawnY_ = static_cast<float>(bottom);
     for (int x = 40; x < level_.widthTiles * T; x += T) {
         int y = bottom;
         while (y >= 0 && blocked(x, y)) --y;
         if (y >= 0) {
             spawnX_ = static_cast<float>(x);
-            spawnY_ = static_cast<float>(y + 1);  // the first free pixel row: feet on the ground's top
+            // The feet go ON the first free pixel row, as the original stores it (no + 1): one pixel over a ground top, so
+            // Mario drops onto it and the first frame shows him falling (Demo 2.1's first frame: 124 stages without a start
+            // point draw MarioSmall frame 6 at y 207 [I: draw check, E:/mvr_tmp/parity/draw2/orig]; before, ours stood at 208).
+            spawnY_ = static_cast<float>(y);
             return;
         }
     }
