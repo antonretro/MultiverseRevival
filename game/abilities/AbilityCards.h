@@ -47,7 +47,7 @@ void setArtDrawer(ArtDrawer fn);
 // pixel, centred in the 40 x 52 u cartridge cell whose top-left is x, y at UI scale `uiScale`). `turn` 0..1 picks the spin frame
 // (0 = face-on). Use this where the sheet is loaded; false when the sheet has no such card.
 bool drawImprovedCard(SDL_Renderer* r, SDL_Texture* tex, const SpriteSheet& sheet, const Card& c, int x, int y, float uiScale,
-                      float scale, float turn = 0.0f);
+                      float scale, float turn = 0.0f, SDL_Rect* drawn = nullptr);  // `drawn` (optional) gets the rect the art was drawn into
 
 // One frame of the improved sheet in a texture of its own (no neighbour frame bleeding in when scaled). Cut from the sheet's PNG
 // and uploaded as a STATIC texture (never a render target: Direct3D wipes those on a resize / device reset), cached per

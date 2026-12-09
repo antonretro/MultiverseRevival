@@ -133,7 +133,7 @@ bool loadImprovedSheet(const std::vector<std::string>& dataDirs, SpriteSheet& ou
 Size cartridgeSize() { return {40, 52}; }
 
 bool drawImprovedCard(SDL_Renderer* r, SDL_Texture* tex, const SpriteSheet& sheet, const Card& c, int x, int y, float uiScale,
-                      float scale, float turn) {
+                      float scale, float turn, SDL_Rect* drawn) {
     const char* anim = nullptr;
     for (const ability::Info& a : ability::kAll)
         if (a.bit == c.id) anim = a.anim;
@@ -180,6 +180,7 @@ bool drawImprovedCard(SDL_Renderer* r, SDL_Texture* tex, const SpriteSheet& shee
             if (tex) SDL_GetTextureAlphaMod(tex, &am);
             SDL_SetTextureAlphaMod(stex, am);
             SDL_RenderCopy(r, stex, nullptr, &dst);
+            if (drawn) *drawn = dst;
             return true;
         }
     }
@@ -192,6 +193,7 @@ bool drawImprovedCard(SDL_Renderer* r, SDL_Texture* tex, const SpriteSheet& shee
     SDL_Rect src{f.x, f.y, f.w, f.h};
     const int w = std::max(1, static_cast<int>(std::lround(f.w * scale))), h = std::max(1, static_cast<int>(std::lround(f.h * scale)));
     SDL_Rect dst{x + (static_cast<int>(std::lround(cell.w * uiScale)) - w) / 2, y + (static_cast<int>(std::lround(cell.h * uiScale)) - h) / 2, w, h};
+    if (drawn) *drawn = dst;
     if (SDL_Texture* own = cardFrameTexture(r, tex, sheet, src)) {  // no neighbour frame to bleed in (green lines)
         Uint8 am = 255;
         SDL_GetTextureAlphaMod(tex, &am);  // the caller's fade (insert animation) is set on the sheet
