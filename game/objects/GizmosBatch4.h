@@ -329,6 +329,46 @@ struct StageGizmo {
     // 6065 Crate: SubType 0 Wooden, 1 Pumpkin, 2 Metal, 3 Ice, 4 Crystal; DamageState 0 none, 1 less, 2 more (Demo 2.1 Mario.exe option
     // tables [C]; only Ice and Crystal have damaged pictures)
     int crateKind = 0, crateDamage = 0;
+    // 6065 Crate HP: +0x12c, 6 from the factory (case 0x17b1 [C]); DamageState None / Less / More starts it at 6 / 4 / 2. At HP < 1
+    // the crate breaks (state 0x97, vf189 @005021f0) and lets its contents out (FUN_005037c0) [C].
+    int crateHp = 6;
+    int crateHitAge = -1;  // age of the last damage: one hit a tick (FUN_00502d60 checks and sets byte +0x15c) [C; cleared each tick: I]
+    // A hit on the crate: damage FUN_00502b60(c) for the crate's SubType (+0x168) [C, the switch's fall-throughs traced by hand].
+    // c is the crate's own hit class (vf61 @005019e0 maps the attack kind to it). 0 = no damage.
+    static int crateHitDamage(int c, int subType) {
+        const int s = subType < 0 ? 0 : subType > 4 ? 4 : subType;
+        const bool metal = s == 2, hard = s >= 3;  // 3 Ice, 4 Crystal
+        switch (c) {
+            case 1: return s == 3 ? 2 : 0;
+            case 2: case 3: case 0xb: case 0xf: return metal ? 0 : (c == 2 ? 2 : 3);
+            case 4: return hard ? 2 : 1;
+            case 5: return hard ? 3 : 1;
+            case 6: return hard ? 6 : 1;
+            case 7: case 8: return metal ? 0 : hard ? 2 : 1;
+            case 9: return metal ? 0 : hard ? 3 : 1;
+            case 10: return metal ? 0 : hard ? 6 : 1;
+            case 0xc: case 0x10: return metal ? 0 : 6;
+            case 0x11: return 6;
+            case 0xd: case 0xe: return metal ? 0 : s == 3 ? 6 : 3;
+            default: return 0;
+        }
+    }
+    // Message 0x33: the block under the crate was hit (sent by the stage's block hit FUN_0058a210 to the objects on that block).
+    // The damage skips FUN_00502b60: Wooden / Pumpkin 1, Metal 0, Ice / Crystal 3 (vf61 @005019e0 case 0x33) [C].
+    static int crateBumpDamage(int subType) {
+        const int s = subType < 0 ? 0 : subType > 4 ? 4 : subType;
+        return s <= 1 ? 1 : s == 2 ? 0 : 3;
+    }
+    // Ice / Crystal pictures follow the HP (FUN_00503e80: + 4 at HP 3-4, + 8 at HP <= 2) [C].
+    void crateTakeDamage(int dmg) {
+        if (dmg <= 0 || crateHp < 1 || crateHitAge == age) return;
+        crateHitAge = age;
+        crateHp -= dmg;
+        crateDamage = crateHp >= 5 ? 0 : crateHp >= 3 ? 1 : 2;
+    }
+    // The point a crate's contents are kept relative to: X centre, Y bottom (the Crate's position +0x80 / +0x84) [C].
+    float originX() const { return x + wTiles * 8.0f; }
+    float originY() const { return y + hTiles * 16.0f; }
     // 6065 Crate state
     float vx = 0, vy = 0;
     bool onGround = false;

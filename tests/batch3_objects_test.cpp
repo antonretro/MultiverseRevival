@@ -1134,6 +1134,58 @@ static void inGame(const std::vector<std::string>& dirs) {
             CHECK(dropped && nearf(dropped->bottom(), 160.0f), "Crate dropped onto a crate: rests on its top");
         }
 
+        // Crate contents (Demo 2.1 FUN_0058ff30 / FUN_00590150 / FUN_005037c0 [C]). Crate box x 176..224, y 160..208 (inner box,
+        // 4 px in: 180..220, 164..204). A coin in cell (12, 11) = 192..208 x 176..192 lies inside it: taken in at play start. A coin
+        // in cell (10, 11) = 160..176 only touches it: stays live.
+        {
+            v.newLevel("b3cratecoin");
+            put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 208.0}});
+            put(v, "Item", {{"Index", 11 * v.level().widthTiles + 12}, {"Type", 2001}});
+            put(v, "Item", {{"Index", 11 * v.level().widthTiles + 10}, {"Type", 2001}});
+            v.startPlaytest(40, 208);
+            ticks(30);
+            size_t crate = 0;
+            for (size_t i = 0; i < v.batch3().gizmos.size(); ++i)
+                if (v.batch3().gizmos[i].type == 6065) crate = i;
+            int liveInside = 0, liveBeside = 0;
+            for (const Item& it : v.items()) {
+                liveInside += it.type() == 2001 && nearf(it.x(), 200.0f, 1.0f);
+                liveBeside += it.type() == 2001 && nearf(it.x(), 168.0f, 1.0f);
+            }
+            const int coins0 = v.coins();
+            CHECK(v.batch3().crateItems.size() == 1 && liveInside == 0 && coins0 == 0,
+                  "Crate contents: a coin inside the crate is taken in at play start (not live, not collectable)");
+            CHECK(liveBeside == 1, "Crate contents: a coin half over the crate stays live");
+            v.damageCrate(crate, 6);
+            CHECK(v.coins() == coins0 + 1 && v.batch3().crateItems.empty() && !v.batch3().gizmos[crate].active,
+                  "Crate contents: breaking the crate collects the coin inside (2001)");
+        }
+        // An enemy inside does not move (no tick) until the break, then walks again from where it was.
+        {
+            v.newLevel("b3crateenemy");
+            put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 208.0}});
+            put(v, "Enemy", {{"Type", 3001}, {"X", 200.0}, {"Y", 192.0}});
+            v.startPlaytest(40, 208);
+            size_t crate = 0;
+            for (size_t i = 0; i < v.batch3().gizmos.size(); ++i)
+                if (v.batch3().gizmos[i].type == 6065) crate = i;
+            const bool taken = v.batch3().crateEnemies.size() == 1;
+            ticks(60);
+            const bool still = taken && v.batch3().crateEnemies.size() == 1 && nearf(v.batch3().crateEnemies[0].enemy.x(), 200.0f) &&
+                               nearf(v.batch3().crateEnemies[0].enemy.y(), 192.0f);
+            int liveGoombas = 0;
+            for (const Enemy& e : v.enemies()) liveGoombas += e.type() == 3001 && e.state() != Enemy::State::Gone;
+            CHECK(taken && still && liveGoombas == 0, "Crate contents: an enemy inside is taken in and does not move");
+            v.damageCrate(crate, 6);
+            liveGoombas = 0;
+            for (const Enemy& e : v.enemies()) liveGoombas += e.type() == 3001 && e.state() != Enemy::State::Gone;
+            CHECK(liveGoombas == 1 && v.batch3().crateEnemies.empty(), "Crate contents: the break gives the enemy back");
+        }
+        CHECK(StageGizmo::crateBumpDamage(0) == 1 && StageGizmo::crateBumpDamage(2) == 0 && StageGizmo::crateBumpDamage(4) == 3 &&
+                  StageGizmo::crateHitDamage(1, 3) == 2 && StageGizmo::crateHitDamage(1, 0) == 0 && StageGizmo::crateHitDamage(7, 0) == 1 &&
+                  StageGizmo::crateHitDamage(0xd, 3) == 6 && StageGizmo::crateHitDamage(0xc, 2) == 0,
+              "Crate damage table (FUN_00502b60 / vf61 case 0x33)");
+
         // Camera Boundary (6053, CameraBoundary scroll lock, GizmosBatch4.h): Direction 1 (Left) keeps the view's left edge at
         // or right of it; Direction 0 (Right) keeps the view's right edge at or left of it, while Mario is on his side.
         v.newLevel("b3camb");

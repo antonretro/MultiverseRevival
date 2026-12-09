@@ -7,11 +7,13 @@
 #include "game/objects/Cannon.h"
 #include "game/objects/ConveyorBelt.h"
 #include "game/objects/CustomEnemy.h"
+#include "game/objects/Enemy.h"
 #include "game/objects/EnemyGenerator.h"
 #include "game/objects/EnemyStop.h"
 #include "game/objects/ExtendedEnemies.h"
 #include "game/objects/GizmosBatch4.h"
 #include "game/objects/GoalBox.h"
+#include "game/objects/Item.h"
 #include "game/objects/LightBlock.h"
 #include "game/objects/LoopFlag.h"
 #include "game/objects/LoopHandler.h"
@@ -76,6 +78,12 @@ struct Batch3State {
     std::vector<BanzaiBillBlaster> banzaiBlasters;
     std::vector<MagicOrb> magicOrbs;
     std::vector<StageGizmo> gizmos;
+    // Crate (6065) contents, Demo 2.1 vector +0x13c [C]: objects taken out of the live lists at play start (FUN_0058ff30), kept at
+    // crate origin + (rx, ry) and drawn by the crate, given back when it breaks (FUN_005037c0). `crate` = index in gizmos.
+    struct CrateItem { size_t crate; Item item; float rx, ry; };
+    struct CrateEnemy { size_t crate; Enemy enemy; float rx, ry; };
+    std::vector<CrateItem> crateItems;
+    std::vector<CrateEnemy> crateEnemies;
     WeatherEffect weather;
 
     // Interactive Tile States
@@ -147,6 +155,8 @@ struct Batch3State {
         banzaiBlasters.clear();
         magicOrbs.clear();
         gizmos.clear();
+        crateItems.clear();
+        crateEnemies.clear();
         weather = WeatherEffect{};
         donutBlocks.clear();
         flipBlocks.clear();

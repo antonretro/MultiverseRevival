@@ -1156,6 +1156,12 @@ private:
     // (Goomba, Koopa, Dry Bones, the Bros, Blooper, Cheep Cheep, Lakitu, Angry Sun, Chain Chomp ...). Hazards with no
     // knock-away (Thwomp, Grinder, fire bars, Podoboo, bosses, cannons) are not touched. Returns how many were knocked.
     int knockEnemiesOnBlock(int tx, int ty);
+    // Crate (6065) contents, Demo 2.1 (LevelViewerBatch3.cpp, docs/accuracy/work/crate_contents_21.md): taken in at play start,
+    // moved with the crate, let out when it breaks.
+    void captureCrateContents();
+    void moveCrateContents();
+    void releaseCrate(size_t index);
+    void bumpCratesOnBlock(int tx, int ty);  // message 0x33 to the crates standing on a hit block
     void hitBlock(int tx, int ty, bool byShell = false);  // byShell: a sliding shell's side hit (breaks bricks at any Mario size)
     // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
     bool pressOnOff();  // swaps every 178/179 and 182/183 tile when the switch is idle; false if busy
@@ -1464,6 +1470,9 @@ public:
     const std::vector<Enemy>& enemies() const { return enemies_; }
     int emergingEnemyCount() const { return static_cast<int>(emergingEnemies_.size()); }  // read-only, for tests (enemy blocks)
     const std::vector<Item>& items() const { return items_; }  // read-only, for tests
+    // Crate (6065) number `index` in batch3().gizmos takes `damage` HP; at HP < 1 it breaks and lets its contents out. Hits from
+    // the game go through here too (bumpCratesOnBlock).
+    void damageCrate(size_t index, int damage);
     int flyingCostumeCount() const { return static_cast<int>(flyingCostumes_.size()); }  // costume fly-off pieces alive (tests)
     int blockBump(int tx, int ty) const { return bumpOffset(tx, ty); }  // px the block is drawn above its place (tests)
     TileCollision beatCollision(int tx, int ty) const { return collisionAt(tx, ty); }  // read-only, for tests/beat_check.cpp

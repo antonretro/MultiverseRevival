@@ -595,6 +595,7 @@ void LevelViewer::spawnBatch3() {
                     g.behavior = num(o, "Behavior", 0);
                     g.crateKind = std::clamp(num(o, "SubType", 0), 0, 4);
                     g.crateDamage = std::clamp(num(o, "DamageState", 0), 0, 2);
+                    g.crateHp = 6 - 2 * g.crateDamage;  // HP 6 / 4 / 2 (GizmosBatch4.h crateHp)
                     g.delay = std::clamp(num(o, "Delay", 16), 1, 0x7fff);  // Demo 2.1 default 0x10 (GizmosBatch4.h); < 1 counts as 1
                     g.animBase = num(o, "AnimationBase", 0);
                     g.wTiles = std::max(1, num(o, "Width", 1));
@@ -632,6 +633,136 @@ void LevelViewer::spawnBatch3() {
                 default: break;
             }
         }
+    }
+}
+
+// Crate (6065) contents, Demo 2.1 [C] (docs/accuracy/work/crate_contents_21.md).
+// At play start FUN_0058ff30 goes through every crate and, for each, scans the item list, then the enemy list, then the events and
+// the 8000 list (FUN_00590150). An object whose box, shrunk 2 px each side (DAT_00c326e0 = 2.0), lies completely inside the crate's
+// box shrunk 4 px (DAT_00c327b8 = 4.0) and that answers vf272 (0x440) "can go in a crate" yes is taken in: its state is saved and
+// set to 0x4f, its position becomes relative to the crate's X centre / Y bottom, it goes on the crate's vector (@00503c10) and is
+// erased from the stage list (FUN_004d3b00), so it neither ticks nor collides. One that only overlaps the crate is hit with
+// message 0x4a, attack kind 0x10, when its vf254(0x10) allows it: every EnemyObjectBase enemy (@00568be0, yes while its hurt
+// timers are 0) is knocked away; items say no (@0044e2b0) and stay where they are.
+// Here: items_ (every item, coins included, vf272 yes for all of them) and enemies_ (the EnemyObjectBase walkers). Revival's other
+// enemy lists, the events that can go in (PSwitch, POW, Spring...) and the vehicles are not taken in yet [ours: not done].
+void LevelViewer::captureCrateContents() {
+    auto& gz = b3_.gizmos;
+    b3_.crateItems.clear();
+    b3_.crateEnemies.clear();
+    for (size_t ci = 0; ci < gz.size(); ++ci) {
+        const StageGizmo& c = gz[ci];
+        if (!c.active || c.type != 6065) continue;
+        const float il = c.left() + 4.0f, itop = c.top() + 4.0f, ir = c.right() - 4.0f, ib = c.bottom() - 4.0f;
+        const float ox = c.originX(), oy = c.originY();
+        const auto inside = [&](float l, float t, float r, float b) {
+            return l + 2.0f >= il && t + 2.0f >= itop && r - 2.0f <= ir && b - 2.0f <= ib;
+        };
+        const auto overlaps = [&](float l, float t, float r, float b) {
+            return l + 2.0f <= c.right() && r - 2.0f >= c.left() && t + 2.0f <= c.bottom() && b - 2.0f >= c.top();
+        };
+        for (size_t k = 0; k < items_.size();) {  // items first (the stage list +0x90)
+            const Item& m = items_[k];
+            // An item's box: 16 x 16 above its feet (Item::halfWidth; the height is ours).
+            if (m.state() == Item::State::Active && inside(m.x() - m.halfWidth(), m.y() - 16.0f, m.x() + m.halfWidth(), m.y())) {
+                b3_.crateItems.push_back({ci, m, m.x() - ox, m.y() - oy});
+                items_.erase(items_.begin() + static_cast<std::ptrdiff_t>(k));
+            } else {
+                ++k;
+            }
+        }
+        for (size_t k = 0; k < enemies_.size();) {  // then enemies (+0x84)
+            Enemy& e = enemies_[k];
+            if (e.state() == Enemy::State::Gone) { ++k; continue; }
+            const float l = e.x() - e.halfWidth(), r = e.x() + e.halfWidth(), b = e.y(), t = b - e.height();
+            if (inside(l, t, r, b)) {
+                b3_.crateEnemies.push_back({ci, e, e.x() - ox, e.y() - oy});
+                enemies_.erase(enemies_.begin() + static_cast<std::ptrdiff_t>(k));
+                continue;
+            }
+            if (overlaps(l, t, r, b)) e.knockAway(ox);  // hit 0x4a / kind 0x10; the base reaction knocks it away [I: per-class refusals]
+            ++k;
+        }
+    }
+}
+
+// The contents ride with their crate: crate origin + the offset they were taken in at (FUN_00503c10 / the draw @005015f0) [C].
+void LevelViewer::moveCrateContents() {
+    auto& gz = b3_.gizmos;
+    for (auto& h : b3_.crateItems) {
+        if (h.crate >= gz.size()) continue;
+        const float tx = gz[h.crate].originX() + h.rx, ty = gz[h.crate].originY() + h.ry;
+        h.item.carry(tx - h.item.x(), ty);
+    }
+    for (auto& h : b3_.crateEnemies) {
+        if (h.crate >= gz.size()) continue;
+        const float tx = gz[h.crate].originX() + h.rx, ty = gz[h.crate].originY() + h.ry;
+        h.enemy.carry(tx - h.enemy.x(), ty);
+    }
+}
+
+// Breaking lets everything out, in the order it was taken in (FUN_005037c0) [C]: the old state comes back and the position becomes
+// absolute again (crate origin + offset). A Coin 0x7d1 (2001) is collected on the spot (vf63 0xfc(0xaa)) and an object 0x7e7 is
+// spawned where it was (the coin popping up: here the block coin, [I]); it does not come back. Other items (2000-2999) get vf64,
+// vx = 0 and state 0x29 (here: they hop out like an item on a bumped block and "ItemPop" plays [I]). Enemies and the rest come back
+// as they were.
+void LevelViewer::releaseCrate(size_t index) {
+    moveCrateContents();
+    bool popped = false;
+    const float ox = index < b3_.gizmos.size() ? b3_.gizmos[index].originX() : 0.0f;
+    for (auto& h : b3_.crateItems) {
+        if (h.crate != index) continue;
+        Item m = h.item;
+        if (m.type() == 2001) {
+            ++coins_;
+            ++cc_.coins;  // clear conditions
+            score_ += 200;
+            playSE("Coin");
+            if (coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }
+            const int tx = static_cast<int>(std::floor(m.x() / T));
+            const int ty = static_cast<int>(std::lround(m.y() / T)) - 1;
+            items_.emplace_back(Item::Kind::Coin, tx, ty);  // pops up and goes, like a block's coin
+            continue;
+        }
+        m.bumpFromBelow(ox);
+        items_.push_back(m);
+        popped = true;
+    }
+    if (popped) playSE("ItemPop");
+    for (auto& h : b3_.crateEnemies)
+        if (h.crate == index) enemies_.push_back(h.enemy);
+    b3_.crateItems.erase(std::remove_if(b3_.crateItems.begin(), b3_.crateItems.end(), [&](const auto& h) { return h.crate == index; }),
+                         b3_.crateItems.end());
+    b3_.crateEnemies.erase(std::remove_if(b3_.crateEnemies.begin(), b3_.crateEnemies.end(), [&](const auto& h) { return h.crate == index; }),
+                           b3_.crateEnemies.end());
+}
+
+// Damage, and the break at HP < 1: state 0x97 -> vf189 @005021f0: debris (FUN_00502ee0, effect 0x13cf pieces), the contents out
+// (FUN_005037c0), the crate removed (vf61), a sound by SubType [C]. The pieces are the brick debris and the sound the matching
+// CrateBreak* file here [I: the original's effect art and sound calls not mapped].
+void LevelViewer::damageCrate(size_t index, int damage) {
+    if (index >= b3_.gizmos.size()) return;
+    StageGizmo& c = b3_.gizmos[index];
+    if (!c.active || c.type != 6065) return;
+    c.crateTakeDamage(damage);
+    if (c.crateHp >= 1) return;
+    static const char* const kBreakSE[5] = {"CrateBreakWooden", "CrateBreakWooden", "CrateBreakMetal", "CrateBreakIce", "CrateBreakCrystal"};
+    playSE(kBreakSE[std::clamp(c.crateKind, 0, 4)]);
+    for (int k = 0; k < 4; ++k)
+        debris_.push_back({c.left() + (k % 2 ? c.width() - 4.0f : 4.0f), c.top() + (k < 2 ? 4.0f : c.height() - 4.0f), k % 2 ? 1.0f : -1.0f,
+                           k < 2 ? -6.0f : -4.0f});
+    releaseCrate(index);
+    c.active = false;
+}
+
+// A hit block sends message 0x33 to what stands on it (the stage's block hit FUN_0058a210, used by every block hitter) [C]; a crate
+// on it takes 1 (Wooden / Pumpkin), 0 (Metal) or 3 (Ice / Crystal) (StageGizmo::crateBumpDamage).
+void LevelViewer::bumpCratesOnBlock(int tx, int ty) {
+    const float bl = static_cast<float>(tx * T), br = bl + T, top = static_cast<float>(ty * T);
+    for (size_t i = 0; i < b3_.gizmos.size(); ++i) {
+        const StageGizmo& c = b3_.gizmos[i];
+        if (!c.active || c.type != 6065 || std::fabs(c.bottom() - top) > 2.0f || c.right() <= bl || c.left() >= br) continue;
+        damageCrate(i, StageGizmo::crateBumpDamage(c.crateKind));
     }
 }
 
@@ -1461,6 +1592,7 @@ void LevelViewer::updateBatch3() {
             c.tickCrate(stageGravity_, stageH, crateSolid, objectInWater(c.x + c.width() * 0.5f, c.y + c.height() * 0.5f), floatRand());
             c.settleOnCrates(gz);
         }
+        moveCrateContents();  // what a crate holds rides with it (no tick of its own)
         crateRideNow_ = nullptr;
         for (StageGizmo& g : gz) {
             if (!g.active || g.type != 6065) continue;  // only Crates are solid for Mario (6063 is a picture layer)
@@ -2226,6 +2358,27 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             // Base by kind (FUN_00503e80): Wooden 0, Pumpkin 4, Metal 8; Ice 0x30 / Crystal 0x60, + 4 at HP 3-4 and + 8 at HP <= 2
             // (DamageState None / Less / More = HP 6 / 4 / 2). A Pumpkin also gets its stem, frame base + 3, on top of the
             // middle. It used to be one 48 px cell squeezed into 16 px, a tile low and half a tile right (Anthony).
+            // What it holds is drawn first, behind it: the draw @005015f0 draws each content at crate position + its offset with the
+            // crate's priority - 2 (crate 0x2e = 46, contents 44; items are 47, enemies 59) [C].
+            {
+                const size_t ci = static_cast<size_t>(&gz - b3_.gizmos.data());
+                std::vector<Item> heldItems;
+                for (const auto& h : b3_.crateItems)
+                    if (h.crate == ci) heldItems.push_back(h.item);
+                if (!heldItems.empty()) {
+                    heldItems.swap(items_);  // drawItems draws items_ (like the tongue list below: no interpolation for this list)
+                    drawItems(cx, cy, false);
+                    heldItems.swap(items_);
+                }
+                std::vector<Enemy> heldEnemies;
+                for (const auto& h : b3_.crateEnemies)
+                    if (h.crate == ci) heldEnemies.push_back(h.enemy);
+                if (!heldEnemies.empty()) {
+                    heldEnemies.swap(enemies_);
+                    for (DrawPass p : {DrawPass::Back, DrawPass::Mid, DrawPass::Front}) drawEnemies(cx, cy, p);
+                    heldEnemies.swap(enemies_);
+                }
+            }
             SDL_Texture* ct = textures_ ? textures_->get("Crate") : nullptr;
             if (ct) {
                 const int kind = std::clamp(gz.crateKind, 0, 4);

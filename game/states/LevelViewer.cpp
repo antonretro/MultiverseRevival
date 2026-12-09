@@ -585,6 +585,9 @@ void LevelViewer::spawnEnemies() {
         level_.objects = std::move(keptObjects);
         for (auto it = keptRaw.begin(); it != keptRaw.end(); ++it) level_.raw[it.key()] = it.value();
     }
+    // Crates take in what lies inside them: once at play start, after every list is filled (Demo 2.1 Stage::OnLoadAfterSelectCharacter
+    // FUN_0057ec40 -> FUN_0058ff30 [C]). Not in the editor view: the editor shows every object where it was placed.
+    if (playing_) captureCrateContents();
 }
 
 void LevelViewer::spawnAllObjects() {
@@ -986,6 +989,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
         // Anything standing on the block gets knocked away (enemies) or bounced (items like Mushrooms/1-Ups/Stars).
         const float bcx = tx * T + T / 2.0f;
         knockEnemiesOnBlock(tx, ty);
+        bumpCratesOnBlock(tx, ty);
         for (Item& it : items_)
             if (it.state() == Item::State::Active && std::fabs(it.x() - bcx) < T && std::fabs(it.y() - ty * T) < 3.0f)
                 it.bumpFromBelow(bcx);
@@ -1077,6 +1081,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
             for (int k = 0; k < 4; ++k)
                 debris_.push_back({tx * T + (k % 2 ? 12.0f : 4.0f), ty * T + (k < 2 ? 4.0f : 12.0f), k % 2 ? 1.0f : -1.0f, k < 2 ? -6.0f : -4.0f});
             knockEnemiesOnBlock(tx, ty);
+            bumpCratesOnBlock(tx, ty);
             for (Item& it : items_)
                 if (it.state() == Item::State::Active && std::fabs(it.x() - (tx * T + T / 2.0f)) < T && std::fabs(it.y() - ty * T) < 3.0f)
                     it.bumpFromBelow(tx * T + T / 2.0f);
@@ -1121,6 +1126,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
             for (int k = 0; k < 4; ++k)
                 debris_.push_back({tx * T + (k % 2 ? 12.0f : 4.0f), ty * T + (k < 2 ? 4.0f : 12.0f), k % 2 ? 1.0f : -1.0f, k < 2 ? -6.0f : -4.0f});
             knockEnemiesOnBlock(tx, ty);
+            bumpCratesOnBlock(tx, ty);
             for (Item& it : items_)
                 if (it.state() == Item::State::Active && std::fabs(it.x() - (tx * T + T / 2.0f)) < T && std::fabs(it.y() - ty * T) < 3.0f)
                     it.bumpFromBelow(tx * T + T / 2.0f);
