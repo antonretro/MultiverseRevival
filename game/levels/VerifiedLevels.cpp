@@ -46,24 +46,27 @@ bool reasonRevival(std::string_view reason) {
 }
 
 VerifyMark classify(const Entry* e, bool loadsHere) {
-    if (!e) return VerifyMark::Hidden;
+    if (!loadsHere) return VerifyMark::Broken;  // our own loader cannot read it
+    if (!e) return VerifyMark::Unchecked;
     if (e->load == Verdict::Fail || reasonBroken(e->reason)) return VerifyMark::Broken;
     // A stage pack is a container the check cannot compare: not a level of its own (the hub lists its stages instead).
     const bool container = hasAny(e->reason, {"container"});
-    if (!container && (e->revivalOnly || e->load == Verdict::NotComparable || reasonRevival(e->reason))) {
-        if (!loadsHere || e->bot == 0) return VerifyMark::Broken;
-        return VerifyMark::Revival;
-    }
-    if (e->load != Verdict::Pass) return VerifyMark::Hidden;
-    if (!loadsHere) return VerifyMark::Broken;
-    if (e->play == Verdict::Pass && e->draw == Verdict::Pass) return VerifyMark::Verified;
-    return VerifyMark::Listed;
+    if (!container && (e->revivalOnly || reasonRevival(e->reason)))
+        return e->bot == 0 ? VerifyMark::Broken : VerifyMark::Revival;
+    // Load NOT-COMPARABLE (a 7.8 level Demo 2.1 refuses) or UNTESTED: no data to judge it by.
+    if (e->load != Verdict::Pass) return VerifyMark::Unchecked;
+    // The draw check (first play frame vs Demo 2.1). The play check (phase 2) is not run yet, so it does not gate the mark.
+    if (e->draw == Verdict::Pass) return VerifyMark::Verified;
+    if (e->draw == Verdict::Fail) return VerifyMark::Differs;
+    return VerifyMark::Unchecked;
 }
 
 const char* badgeText(VerifyMark m) {
     switch (m) {
-        case VerifyMark::Verified: return "Verified";
+        case VerifyMark::Verified: return "Looks right";
         case VerifyMark::Revival: return "Revival";
+        case VerifyMark::Differs: return "Differs from 2.1";
+        case VerifyMark::Unchecked: return "Not checked yet";
         case VerifyMark::Broken: return "Broken";
         default: return "";
     }

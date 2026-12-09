@@ -79,8 +79,9 @@ float chipW(std::string_view label, bool dot, float size = kSmall) {
     return (dot ? 8.0f / 3 : 4.0f) + (dot ? 8.0f : 0.0f) + kit::textW(label, size, kit::Weight::Bold) + 4;
 }
 
-// The verified-levels badge (game/levels/VerifiedLevels.h): "Verified" + check (green), "Revival" + check (blue), "Broken" +
-// warning (red). markChipW is 0 for a mark with no badge.
+// The verified-levels badge (game/levels/VerifiedLevels.h): "Looks right" + check (green), "Revival" + check (blue),
+// "Differs from 2.1" + info (amber), "Not checked yet" + eye-off (grey), "Broken" + warning (red). markChipW is 0 for a
+// mark with no badge.
 float markChipW(VerifyMark m) {
     const char* t = verified::badgeText(m);
     return *t ? chipW(t, true, kSmall - 0.3f) + 6.0f : 0.0f;
@@ -90,9 +91,17 @@ void markChip(SDL_Renderer* r, float x, float y, VerifyMark m) {
     const char* t = verified::badgeText(m);
     if (!*t) return;
     const kit::Look& L = kit::look();
-    const kit::Argb c = m == VerifyMark::Broken ? L.danger : m == VerifyMark::Verified ? L.ok : kit::argb(0x2F7FE0);
+    kit::Argb c = kit::argb(0x2F7FE0);
+    Icon ic = Icon::Check;
+    switch (m) {
+        case VerifyMark::Verified: c = L.ok; break;
+        case VerifyMark::Differs: c = L.warn; ic = Icon::Info; break;
+        case VerifyMark::Unchecked: c = L.textDim; ic = Icon::EyeOff; break;
+        case VerifyMark::Broken: c = L.danger; ic = Icon::Warning; break;
+        default: break;
+    }
     const float w = kit::chip(r, x, y, t, c, kSmall - 0.3f);
-    kit::icon(r, m == VerifyMark::Broken ? Icon::Warning : Icon::Check, x + w + 3.0f, y + 5.0f, 5.0f, c, true);
+    kit::icon(r, ic, x + w + 3.0f, y + 5.0f, 5.0f, c, true);
 }
 
 // Word wrap into at most `maxLines` lines (the last one is cut with "...").
@@ -714,17 +723,18 @@ void LevelsHub::loadVerified() {
     if (!verified_.loadFirst(titlelogo::pictureDirs(dataDirs_))) SDL_Log("Levels: no parity/verified_levels.json, lists are not filtered");
 }
 
-void LevelsHub::setShowUnverified(bool on) {
-    if (showUnverified_ == on) return;
-    showUnverified_ = on;
+void LevelsHub::setOnlyReady(bool on) {
+    if (onlyReady_ == on) return;
+    onlyReady_ = on;
     if (filtersVerified()) applyFilter();
 }
 
-void LevelsHub::toggleShowUnverified() {
-    showUnverified_ = !showUnverified_;
+void LevelsHub::toggleOnlyReady() {
+    onlyReady_ = !onlyReady_;
     applyFilter();
-    showToast(showUnverified_ ? "Showing unverified levels too (broken ones are marked)" : "Showing verified levels only");
-    if (onShowUnverified_) onShowUnverified_(showUnverified_);
+    showToast(onlyReady_ ? "Only ready levels: the ones that look right next to Demo 2.1"
+                         : "All levels: each one marked (broken ones stay hidden)");
+    if (onOnlyReady_) onOnlyReady_(onlyReady_);
 }
 
 // GAME: each file's hash is read on the first list load and kept (path + time + size), so this costs no file reads after
@@ -733,25 +743,15 @@ void LevelsHub::toggleShowUnverified() {
 void LevelsHub::markLists() {
     if (verified_.empty()) return;
     if (tab_ == Tab::Game) {
-        // Only data folders with a parity reference are filtered (Demo 2.1 maps, 7.8 levels): a folder none of whose files
-        // is in the verdict file (SM64, SML, Ours, v5.22 .map sets) has nothing to compare against, so its levels are
-        // listed normally, no badge, until Revival's own check covers them. The folder is the group's "<folder> / " part.
-        auto folderOf = [](const LevelInfo& lv) { return lv.group.substr(0, lv.group.find(" / ")); };
-        std::vector<const verified::Entry*> found(game_.size(), nullptr);
-        std::set<std::string> referenced;
-        for (size_t i = 0; i < game_.size(); ++i) {
-            const LevelInfo& lv = game_[i];
-            found[i] = verified_.find(hashes_.hashOf(lv.path, lv.mtime, lv.bytes));
-            if (found[i]) referenced.insert(folderOf(lv));
-        }
+        // A level not in the verdict file (SM64, SML, Ours, v5.22 .map sets have no 2.1 reference; edited copies) is
+        // "Not checked yet": listed, but not with "Only show ready levels" on.
         gameMark_.resize(game_.size());
         for (size_t i = 0; i < game_.size(); ++i) {
             const LevelInfo& lv = game_[i];
-            if (!found[i] && !referenced.count(folderOf(lv))) { gameMark_[i] = VerifyMark::Listed; continue; }
-            gameMark_[i] = verified::classify(found[i], !(lv.metaLoaded && lv.broken));
+            gameMark_[i] = verified::classify(verified_.find(hashes_.hashOf(lv.path, lv.mtime, lv.bytes)), !(lv.metaLoaded && lv.broken));
         }
     } else if (tab_ == Tab::Online && onlineMark_.size() != online_.size()) {
-        onlineMark_.assign(online_.size(), VerifyMark::Hidden);
+        onlineMark_.assign(online_.size(), VerifyMark::Unchecked);
         for (size_t i = 0; i < online_.size(); ++i) {
             const StageMeta& s = online_[i];
             if (s.mine) { onlineMark_[i] = VerifyMark::Listed; continue; }  // the player's own upload: never filtered
@@ -861,10 +861,12 @@ void LevelsHub::applyFilter() {
         shown_ = filterLevels(list(), f);
         sortLevels(list(), shown_, localSort_[tab_ == Tab::Game ? 1 : 0]);
     }
-    if (filtersVerified()) {  // verified levels: hide the unverified ones (unless shown), Verified first, Broken last
+    if (filtersVerified()) {  // verified levels: Looks right first; Broken hidden (a search still finds it); ready-only toggle
         markLists();
         auto markAt = [&](size_t i) { return tab_ == Tab::Online ? (online_[i].mine ? VerifyMark::Listed : onlineMark(i)) : gameMark(i); };
-        if (!showUnverified_) std::erase_if(shown_, [&](size_t i) { return !verified::shownByDefault(markAt(i)); });
+        const bool searching = !f.title.empty();
+        if (onlyReady_) std::erase_if(shown_, [&](size_t i) { return !verified::shownWhenReadyOnly(markAt(i)); });
+        else if (!searching) std::erase_if(shown_, [&](size_t i) { return !verified::shownByDefault(markAt(i)); });
         std::stable_sort(shown_.begin(), shown_.end(), [&](size_t a, size_t b) {
             return verified::sortRank(markAt(a)) < verified::sortRank(markAt(b));
         });
@@ -1085,8 +1087,8 @@ LevelsHub::Action LevelsHub::activateBar(int item) {
             return Action::None;
         case kBarFilter: openFilter(); return Action::None;
         case kBarSearch: openSearch(); return Action::None;
-        case kBarUnverified:
-            if (filtersVerified()) toggleShowUnverified();
+        case kBarReady:
+            if (filtersVerified()) toggleOnlyReady();
             return Action::None;
         case kBarShare:
             if (tab_ == Tab::Online && onNeoarc()) showMyNeoarcLevels();  // neoarc's server has no codes: "My levels" instead
@@ -1134,7 +1136,7 @@ LevelsHub::Action LevelsHub::pickRandom() {
     clampView();
     if (tab_ == Tab::Online) return askIfBroken("Play stage") ? Action::None : playStage(online_[shown_[i]]);
     actionPath_ = list()[shown_[i]].path;
-    if (askIfBroken("Play")) return Action::None;  // a broken level (Show unverified on) asks first
+    if (askIfBroken("Play")) return Action::None;  // a broken level (listed by a search) asks first
     chosen_ = actionPath_;
     return Action::Play;
 }
@@ -1948,9 +1950,9 @@ bool LevelsHub::padButton(int button) {
         case PadButton::RightShoulder: setTab(static_cast<Tab>((static_cast<int>(tab_) + 1) % kTabCount)); sound_ = MenuSound::Move; return true;
         case PadButton::X: openSearch(); return true;
         case PadButton::Y: openFilter(); return true;
-        case PadButton::RightStick:  // "Show unverified" (its badge shows this button)
+        case PadButton::RightStick:  // "Only show ready levels" (its badge shows this button)
             if (!filtersVerified()) return false;
-            toggleShowUnverified();
+            toggleOnlyReady();
             sound_ = MenuSound::Confirm;
             return true;
         case PadButton::LeftTrigger: zone_ = Zone::List; moveFocus(-std::max(1, visRows_) * cols_); return true;   // a page up
@@ -2188,7 +2190,7 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
         return true;
     }
     if (k == SDLK_F3) { openFilter(); return true; }
-    if (k == SDLK_v && !ctrl && filtersVerified()) { toggleShowUnverified(); sound_ = MenuSound::Confirm; return true; }  // the button's badge key
+    if (k == SDLK_v && !ctrl && filtersVerified()) { toggleOnlyReady(); sound_ = MenuSound::Confirm; return true; }  // the button's badge key
     if (k == SDLK_PAGEUP) { moveFocus(-visRows_ * cols_); return true; }
     if (k == SDLK_PAGEDOWN) { moveFocus(visRows_ * cols_); return true; }
     if (k == SDLK_HOME) { moveFocus(-rowCount()); return true; }
@@ -2305,13 +2307,13 @@ void LevelsHub::layout(float W, float H, bool pixel) {
         barRects_[order[i]] = compact_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
         x -= 4;
     }
-    // "Show unverified" (verified levels): left of the others, GAME / ONLINE only, when a verdict file loaded. Its key (V)
-    // is a small badge on its corner, never the only way to reach it.
-    barRects_[kBarUnverified] = {};
+    // "Only show ready levels" (verified levels): left of the others, GAME / ONLINE only, when a verdict file loaded. A kit
+    // button with the label and an on/off switch; its key (V / R3) is a small badge on its corner, never the only way in.
+    barRects_[kBarReady] = {};
     if (filtersVerified()) {
-        const float w = compact_ ? ib : kit::textW("Show unverified", kBody, kit::Weight::Bold) + 12 + kBody * 1.15f + 2.7f;
+        const float w = compact_ ? ib : kit::textW(kReadyLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12;
         x -= w;
-        barRects_[kBarUnverified] = compact_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
+        barRects_[kBarReady] = compact_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
     }
 }
 
@@ -2558,7 +2560,7 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
             kit::chip(r, tr - w, band(0) + (bh - 10) / 2, tag, kit::argb(0x2F7FE0), kSmall - 0.3f);
             tr -= w + 4;
         }
-        if (!s.mine && filtersVerified())  // Verified / Revival / Broken (never on the player's own upload)
+        if (!s.mine && filtersVerified())  // Looks right / Revival / Differs / Not checked yet / Broken (never on the player's own upload)
             if (const float w = markChipW(onlineMark(si)); w > 0) {
                 markChip(r, tr - w, band(0) + (bh - 10) / 2, onlineMark(si));
                 tr -= w + 4;
@@ -2598,7 +2600,7 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
     if (lv.source == LevelSource::Downloaded) { tag = "Downloaded"; dot = L.ok; }
     else if (tab_ == Tab::Game) tag = kit::fit(lv.group, kSmall - 0.3f, 96, kit::Weight::Bold);
     float tr = right;
-    if (tab_ == Tab::Game && filtersVerified())  // Verified / Revival / Broken (never on MY LEVELS)
+    if (tab_ == Tab::Game && filtersVerified())  // Looks right / Revival / Differs / Not checked yet / Broken (never on MY LEVELS)
         if (const VerifyMark m = gameMark(shown_[static_cast<size_t>(i)]); markChipW(m) > 0) {
             const float w = markChipW(m);
             markChip(r, tr - w, band(0) + (bh - 10) / 2, m);
@@ -2959,7 +2961,7 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
     }
     static const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
                                                      "Configure stage filters", "Search stage", "Level codes and files", "Server",
-                                                     "Show unverified"};
+                                                     kReadyLabel};
     const int tipItems[2] = {kBarFilter, kBarSearch};  // the shared Back says what it is
     for (int it : tipItems) {
         if (it == kBarSearch && !compact_) continue;
@@ -2980,7 +2982,7 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
                                               "Configure stage filters", "Search stage",
                                               neo ? "Find my levels (by your profile name)" : "Level codes and files",
                                               "Server: Revival levels.  Discord server: neoarc's Mario Multiverse community levels",
-                                              "Show unverified"};
+                                              kReadyLabel};
     for (int k = 0; k < 4; ++k) {
         const FRect b = barRects_[kItems[k]];
         if (b.w <= 0) continue;
@@ -3008,21 +3010,28 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
     }
     const float left = safe_.l + (pixel_ ? 6.0f : 10.0f);
     float leftBtn = barRects_[kBarSource].w > 0 ? std::min(barRects_[kBarSource].x, barRects_[kBarRandom].x) : barRects_[kBarRandom].x;
-    if (const FRect b = barRects_[kBarUnverified]; b.w > 0) {  // "Show unverified": a toggle, filled while on
+    if (const FRect b = barRects_[kBarReady]; b.w > 0) {  // "Only show ready levels": label + on/off switch
         leftBtn = std::min(leftBtn, b.x);
         const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
-        const bool pr = pressDown_ && pressBar_ == kBarUnverified && h;
+        const bool pr = pressDown_ && pressBar_ == kBarReady && h;
         const uint32_t id = anim::id("lv.foot", 9);
-        if (compact_) kit::iconButton(r, id, b, showUnverified_ ? Icon::Eye : Icon::EyeOff, {h, pr, false, false}, showUnverified_);
-        else kit::button(r, id, b, "Show unverified", showUnverified_, {h, pr, false, false}, showUnverified_ ? Icon::Check : Icon::EyeOff, kBody);
+        if (compact_) kit::iconButton(r, id, b, onlyReady_ ? Icon::Check : Icon::List, {h, pr, false, false}, onlyReady_);
+        else {
+            kit::button(r, id, b, "", false, {h, pr, false, false}, Icon::None, kBody);  // the pill (hover / press look)
+            kit::textMid(r, kReadyLabel, b.x + 6, b.y, b.h, kBody, L.text, kit::Align::Left, kit::Weight::Bold);
+            kit::toggle(r, anim::id("lv.foot", 10), b.r() - 6 - kit::kSwitchW, b.cy() - kit::kSwitchH / 2, onlyReady_);
+        }
         {  // the shortcut (V on a keyboard, R3 / the right stick click on a pad), as a badge only
             const std::string key = PadPrompts::active ? std::string(padButtonLabel(PadButton::RightStick, PadPrompts::style)) : std::string("V");
             const float kw = std::max(6.0f, kit::textW(key, 11.0f / 3, kit::Weight::Heavy) + 3.0f);
             const FRect kb{b.r() - kw + 1.5f, b.y - 2.5f, kw, 5.5f};
             kit::badge(r, kb, key, kit::withAlpha(L.panelAlt, 0.95f), L.textSoft);
         }
-        const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kBarUnverified) || h);
-        kit::tooltip(r, anim::id("lv.tipf", 9), b, showUnverified_ ? "On: every level, broken ones marked in red" : "Off: only levels the accuracy check passed", true, show);
+        const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kBarReady) || h);
+        kit::tooltip(r, anim::id("lv.tipf", 9), b,
+                     onlyReady_ ? "On: only levels that look right next to Demo 2.1"
+                                : "Off: every level, each marked (Looks right / Differs from 2.1 / Not checked yet)",
+                     true, show);
     }
     const float maxW = leftBtn - 6 - left;
     const int shown = static_cast<int>(shown_.size()), at = indexOfRow(focus_);

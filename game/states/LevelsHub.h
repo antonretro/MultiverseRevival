@@ -142,34 +142,34 @@ public:
     void typeText(const std::string& text);
     Action submitText();
 
-    // Verified levels (game/levels/VerifiedLevels.h, Anthony's design, Beta 6). GAME and ONLINE only: by default a list shows
-    // the levels the parity check passed ("Verified" badge, sorted first) and Revival-only levels our checks pass ("Revival"
-    // badge, right after Verified); the footer's "Show unverified" button (V / R3, shown as a badge) shows the rest too,
-    // broken ones under a red "Broken" label, and playing one of those asks first (kBrokenAsk). MY LEVELS and the player's
-    // own uploads are never filtered or badged; GAME folders with no parity reference (SM64, SML, Ours, v5.22) are listed
-    // normally. Without a verdict file nothing is filtered or badged.
+    // Verified levels (game/levels/VerifiedLevels.h, Anthony's design, Beta 6). GAME and ONLINE only: every row carries its
+    // mark ("Looks right" sorted first, "Revival", "Differs from 2.1", "Not checked yet"); Broken levels are left out unless a
+    // search names them, and playing one asks first (kBrokenAsk). The footer's "Only show ready levels" toggle (one kit
+    // button; V / R3 shown as a badge) lists only the "Looks right" ones. MY LEVELS and the player's own uploads are never
+    // filtered or badged. Without a verdict file nothing is filtered or badged.
     static constexpr const char* kBrokenTitle = "Broken level";
     static constexpr const char* kBrokenAsk = "This level may crash or can't be finished. Play anyway?";
-    void setShowUnverified(bool on);  // the saved setting (config "ShowUnverified"); does not call the hook
-    bool showUnverified() const { return showUnverified_; }
-    void setShowUnverifiedHook(std::function<void(bool)> f) { onShowUnverified_ = std::move(f); }  // the button: saves config
-    void toggleShowUnverified();      // what the button does
+    static constexpr const char* kReadyLabel = "Only show ready levels";
+    void setOnlyReady(bool on);  // the saved setting (config "OnlyReadyLevels"); does not call the hook
+    bool onlyReady() const { return onlyReady_; }
+    void setOnlyReadyHook(std::function<void(bool)> f) { onOnlyReady_ = std::move(f); }  // the button: saves config
+    void toggleOnlyReady();      // what the button does
     // The verdict table: read from <ours>/parity/verified_levels.json on the first open(); tests hand one in instead.
     void setVerifiedTable(verified::Table t) { verified_ = std::move(t); verifiedLoaded_ = true; onlineMark_.clear(); }
     const verified::Table& verifiedTable() const { return verified_; }
-    VerifyMark onlineMark(size_t onlineIndex) const { return onlineIndex < onlineMark_.size() ? onlineMark_[onlineIndex] : VerifyMark::Hidden; }
-    VerifyMark gameMark(size_t gameIndex) const { return gameIndex < gameMark_.size() ? gameMark_[gameIndex] : VerifyMark::Hidden; }
+    VerifyMark onlineMark(size_t onlineIndex) const { return onlineIndex < onlineMark_.size() ? onlineMark_[onlineIndex] : VerifyMark::Unchecked; }
+    VerifyMark gameMark(size_t gameIndex) const { return gameIndex < gameMark_.size() ? gameMark_[gameIndex] : VerifyMark::Unchecked; }
     size_t hashReads() const { return hashes_.reads(); }  // level files read for hashing (tests: once per list load)
-    bool unverifiedButtonShown() const { return barRects_[kBarUnverified].w > 0; }  // after a draw()
-    // Activates the footer's "Show unverified" button as a click / pad press on it would (tests).
-    Action pressUnverifiedButton() { return activateBar(kBarUnverified); }
+    bool readyButtonShown() const { return barRects_[kBarReady].w > 0; }  // after a draw()
+    // Activates the footer's "Only show ready levels" button as a click / pad press on it would (tests).
+    Action pressReadyButton() { return activateBar(kBarReady); }
 
 private:
     enum class Popup { None, Actions, Confirm, Text, Filter, Detail, Rate, Code };
     enum class Zone { List, Bar };
     enum class TextPurpose { Search, Rename, OnlineCode };
-    // kBarSource: ONLINE's server switch; kBarUnverified: "Show unverified" (GAME / ONLINE, when a verdict file loaded)
-    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarSource, kBarUnverified, kBarCount };
+    // kBarSource: ONLINE's server switch; kBarReady: "Only show ready levels" (GAME / ONLINE, when a verdict file loaded)
+    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarSource, kBarReady, kBarCount };
 
     std::vector<LevelInfo>& list();
     const std::vector<LevelInfo>& list() const;
@@ -337,15 +337,15 @@ private:
     int checkPick_ = 0;
     void loadLevelCheck();
     int checkOf(const StageMeta& s) const;             // 0 not checked
-    // Verified levels (see setShowUnverified). Marks are worked out in applyFilter(): the GAME tab's in gameMark_ (by game_
+    // Verified levels (see setOnlyReady). Marks are worked out in applyFilter(): the GAME tab's in gameMark_ (by game_
     // index), the ONLINE tab's in onlineMark_ (by online_ index). Hashes come from hashes_ (each file read once per path +
     // time + size).
     std::vector<VerifyMark> gameMark_;
     verified::Table verified_;
     bool verifiedLoaded_ = false;
     verified::HashCache hashes_;
-    bool showUnverified_ = false;
-    std::function<void(bool)> onShowUnverified_;
+    bool onlyReady_ = false;
+    std::function<void(bool)> onOnlyReady_;
     std::vector<VerifyMark> onlineMark_;
     bool brokenOk_ = false;       // "Play anyway" picked: the play action runs without asking again
     std::string brokenPlay_;      // the play action the broken-level question holds ("Play", "Play stage", ...)
