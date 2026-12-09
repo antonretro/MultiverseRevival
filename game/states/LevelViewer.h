@@ -175,8 +175,16 @@ public:
     // Pause menu "Give up 1 life": the player dies on the spot.
     void giveUpLife();
     // Play (Mario, HUD) or idle view (no player, camera still) — the title screen shows a level behind the menu.
-    void setPlaying(bool on) { playing_ = on; }
-    bool playing() const { return playing_; }
+    void setPlaying(bool on) { playing_ = on; scenery_ = false; }
+    bool playing() const { return playing_ && !scenery_; }  // the title's living scenery is not play (setScenery)
+    // The title's living background (ours, CLAUDE.md rule 2): the world runs and draws exactly as in play (enemies walk,
+    // platforms move, items, coins and ? blocks animate) but there is no player: Mario is parked off the level, never drawn,
+    // never hit, never dies; no input, timer, goal, camera follow, HUD or music. playing() stays false; the caller moves the
+    // camera (panCamera). Any setPlaying / openLevel / newLevel / playtest ends it.
+    void setScenery(bool on);
+    bool scenery() const { return scenery_; }
+    // Moves the camera keeping the previous tick's position, so frames between two ticks are interpolated (a smooth pan).
+    void panCamera(double x, double y);
     // Tests (tests/sm64_style_test.cpp): HP / power meter state, Mario's size, and one ordinary hit.
     const HealthPoint& health() const { return hp_; }
     const std::vector<WarpZoneText>& warpTexts() const { return warpTexts_; }  // Text objects (6009), escapes decoded (tests)
@@ -1146,6 +1154,7 @@ private:
 
     // play mode
     bool playing_ = true;
+    bool scenery_ = false;  // setScenery: the world ticks with no player (title background)
     Player player_;
     PlayerInput input_;
     SpriteSheet mario_, marioBig_;
@@ -1384,6 +1393,8 @@ private:
     struct EnvLook { uint32_t sky = 0; uint32_t layers = 0xFFFFFF, objects = 0xFFFFFF, tiles = 0xFFFFFF; };
     EnvLook environmentLook(uint32_t sky) const;
     void tickEnvironment();            // the lightning of 3 / 5 (render-only state: nothing in the simulation reads it)
+    void tickScenery();                // setScenery: one world tick with no player
+    void parkPlayer();                 // setScenery: Mario off the level, out of every object's reach
     void addRainArea(const nlohmann::json& o);  // Rain 6039 (area)
     void tickRain();
     void stepRainDrops();                       // the drops / splashes (GizmosBatch4.h RainDrop), once a tick

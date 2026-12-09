@@ -2251,7 +2251,7 @@ void LevelViewer::drawWornHelmet(int cx, int cy) {
 }
 
 void LevelViewer::drawDarkness(int cx, int cy) {
-    if (!playing_ || !error_.empty()) return;
+    if (!playing_ || scenery_ || !error_.empty()) return;  // the title background stays lit, as before (no Mario to light)
     const int env = level_.raw.value("Environment", 0);
     const int alpha = (env == 1 || env == 2 || env == 6) ? 1 : 0;  // 1 Dark cave, 2 Lighthouse, 6 Dark cave (less): the strength is darknessAlpha()
     if (alpha == 0) return;

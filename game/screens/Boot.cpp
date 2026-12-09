@@ -240,6 +240,14 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
         if (const char* co = std::getenv("MVR_SHOT_COSTUME")) viewer.wearCostume(std::atoi(co));  // costume proof shots (e.g. 1002 Yumetaro)
         if (std::getenv("MVR_SHOT_STAR")) viewer.addPreviewItem(Item::Kind::Star, 5, 11, 0, 2005);
         if (std::getenv("MVR_SHOT_NOPLAY")) viewer.setPlaying(false);
+        // MVR_SHOT_SCENERY=1: the title's living background (openAttract): no player, the world ticks, the camera pans 0.5 px a
+        // tick (AppContext::kAttractSpeed) through panCamera; every tick's camera x goes to the log ("attract cam").
+        const bool scenery = std::getenv("MVR_SHOT_SCENERY") != nullptr;
+        if (scenery) {
+            viewer.setPlaying(false);
+            viewer.setCamera(0, viewer.cameraY());
+            viewer.setScenery(true);
+        }
         // Dialogue proof shots (Beta 6 #29): MVR_SHOT_DIALOGUE=1 opens the level's first NPC / sign / Message Block at once (with
         // MVR_SHOT_HUD the box is in the shot); MVR_SHOT_CLASSIC=1 = Options > Menu look: Classic; MVR_SHOT_MENUFONT=0/1/2 =
         // Options > Menu text Auto / HD / Pixel.
@@ -275,8 +283,13 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
                     if (*p == ';') ++p;
                 }
             }
+            if (scenery) in = {};
             viewer.setTestInput(in);
             viewer.tick();
+            if (scenery) {
+                viewer.panCamera(t * 0.5, viewer.cameraY());
+                SDL_Log("attract cam t=%d x=%.2f", t, viewer.cameraX());
+            }
             if (t == 1 || t % 60 == 0) SDL_Log("shot t=%d playing=%d px=%.1f py=%.1f cam=%.0f,%.0f lvl=%dx%d", t, viewer.playing() ? 1 : 0, viewer.playerX(), viewer.player().y(), viewer.cameraX(), viewer.cameraY(), viewer.level().widthTiles, viewer.level().heightTiles);
             if (at.find("," + std::to_string(t) + ",") != std::string::npos) {
                 if (const char* cx = std::getenv("MVR_SHOT_CAM_X")) viewer.setCamera(std::atof(cx), viewer.cameraY());

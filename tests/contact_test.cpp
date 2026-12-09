@@ -1160,6 +1160,42 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(knocked && !ignited, "bump: a Bob-omb on a bumped block is knocked away, not lit (message 0x4a type 2) [C]");
         }
 
+        // 13d. Title living background (LevelViewer::setScenery, ours; CLAUDE.md rule 2): enemies walk as in play, Mario is
+        // parked off the level, never hit, no death / game over, playing() stays false; panCamera pans in sub-pixel steps.
+        {
+            v.newLevel("scenery");
+            put(v, "Enemy", {{"Type", 3001}, {"X", 120.0}, {"Y", 208.0}});
+            put(v, "Enemy", {{"Type", 3001}, {"X", 40.0}, {"Y", 208.0}});
+            v.newGame();
+            v.setPlaying(false);
+            v.setDemo(false);
+            v.setCamera(0, v.cameraY());
+            v.setScenery(true);
+            const int livesBefore = v.lives();
+            std::vector<float> x0;
+            for (const Enemy& e : v.enemies()) x0.push_back(e.x());
+            double cam = 0;
+            bool frac = false, event = false, moved = false;
+            std::string camList;
+            for (int i = 0; i < 600; ++i) {
+                v.setTestInput({});
+                v.tick();
+                event = event || v.takeEvent() != LevelViewer::Event::None;
+                cam += 0.5;
+                v.panCamera(cam, v.cameraY());
+                if (std::fabs(v.cameraX() - std::round(v.cameraX())) > 0.1) frac = true;
+                if (i < 12) camList += std::to_string(v.cameraX()).substr(0, 4) + " ";
+            }
+            for (size_t i = 0; i < v.enemies().size() && i < x0.size(); ++i) moved = moved || std::fabs(v.enemies()[i].x() - x0[i]) > 8.0f;
+            std::printf("      attract camera x per tick: %s...\n", camList.c_str());
+            CHECK(moved, "scenery: enemies walk on the title background as in play");
+            CHECK(!event && v.lives() == livesBefore && v.playerX() < -1000.0f, "scenery: Mario stays parked off the level; no death, time-up or game over");
+            CHECK(!v.playing() && !v.demo() && v.scenery(), "scenery: not play and not the demo (nobody walks Mario)");
+            CHECK(frac, "scenery: the attract pan moves in sub-pixel (0.5 px) steps");
+            v.newLevel("after scenery");
+            CHECK(!v.scenery(), "scenery: opening a level ends it");
+        }
+
         // 12. Goomba Shoe level keys (GoombaShoe::vfunction2 [C]): ShoeType / Winged / PowerUp reach the shoe; the PowerUp shoe leaps on Run.
         {
             v.newLevel("shoe keys");

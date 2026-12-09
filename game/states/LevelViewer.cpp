@@ -81,6 +81,7 @@ void LevelViewer::openLevel(size_t index) {
     std::unique_ptr<LoadingScope> wait;
     if (!previewOnly_ && index < levelFiles_.size()) wait = std::make_unique<LoadingScope>("Loading level", true, cleanLoadBackdrop_);
     current_ = index;
+    scenery_ = false;  // a level opened for play or the editor is never the title background (setScenery)
     talkSmooth_ = {};  // no talk bubble carried over from the last level
     poolPick_ = -1;  // "Once per play": a new level picks again (deaths and checkpoints keep the pick)
     returnStage_.clear();  // the way back through a sub-stage's pipe belongs to one level
@@ -1376,6 +1377,7 @@ void LevelViewer::awardKill(int base) {
 }
 
 void LevelViewer::hurtPlayer(bool lethal) {
+    if (scenery_) return;  // the title background has no player to hurt (setScenery)
     if (lethal) {  // lava and pits: no power-down step, and a star does not save Mario (inferred)
         starTicks_ = 0;
         dyingTicks_ = 1;
@@ -1431,6 +1433,7 @@ void LevelViewer::hurtPlayer(bool lethal) {
 
 // Lives: start with 3 (or stage InitialLifeCount; -1 = infinite). Below 0 it is GAME OVER (reported by reportDeath).
 void LevelViewer::loseLife() {
+    if (scenery_) return;  // never on the title background
     stats::bump(stats::Deaths);
     // GameStateDie::Enter: stop the BGM, then SE "Die" (the style's own Sound/Die.wav) [C v5.22 @004dd240; v7.8 same]. The old code played
     // BGM "Death", which only the v7.8 shared BGM folder has: any other style or data set died in silence.
@@ -1444,6 +1447,7 @@ void LevelViewer::loseLife() {
 // Order follows the original states: time ran out -> GameStateTimeUp (which then goes to StageIntro
 // or GameOver); no lives left -> GameStateGameOver; otherwise GameStateDie -> StageIntro.
 void LevelViewer::reportDeath() {
+    if (scenery_) return;  // no death, time-up or game over on the title background
     event_ = timeLeft_ <= 0 ? Event::TimeUp : lives_ < 0 ? Event::GameOver : Event::Died;
     deathReported_ = true;
 }
@@ -2801,6 +2805,7 @@ LevelViewer::ThemeReport LevelViewer::themeReport() {
 std::vector<std::string> LevelViewer::styleNames() const { return catalog_.styles(); }
 
 void LevelViewer::newLevel(const std::string& name, bool ourLevel) {
+    scenery_ = false;
     missingPack_.clear();
     missingStandIn_.clear();
     missingNoted_ = false;
@@ -2858,6 +2863,7 @@ void LevelViewer::setCamera(double x, double y, bool pad) {
 
 void LevelViewer::startPlaytest(float feetX, float feetY) {
     playing_ = true;
+    scenery_ = false;
     goal_ = Goal::None;
     goalCd_ = {};
     resetDoors();
@@ -2873,6 +2879,7 @@ void LevelViewer::startPlaytest(float feetX, float feetY) {
 
 void LevelViewer::stopPlaytest() {
     playing_ = false;
+    scenery_ = false;
     input_ = {};
     resetDoors();
     findSpawn();
@@ -3909,6 +3916,46 @@ void LevelViewer::tickEnvironment() {
     if (stormSince_ > 30 && (stormRng_ >> 16) % 100 == 4) { stormFlash_ = 70; stormSince_ = 0; }
 }
 
+void LevelViewer::setScenery(bool on) {
+    scenery_ = on;
+    if (!on) return;
+    playing_ = true;  // the world draws and ticks as in play (playing() still answers false)
+    input_ = {};
+    dyingTicks_ = 0;
+    deathReported_ = false;
+    event_ = Event::None;
+    parkPlayer();
+}
+
+void LevelViewer::parkPlayer() {
+    // Far left of the level, half way down: left of every object, so nothing touches, stomps, carries or warps him; enemies
+    // that face Mario on waking face left, as they do at a stage start. Never drawn (render) and never hit (hurtPlayer).
+    player_.spawn(-4096.0f, static_cast<float>(level_.heightTiles * T) * 0.5f);
+    prevPX_ = player_.x();
+    prevPY_ = player_.y();
+    invincibleTicks_ = 0;
+    starTicks_ = 0;
+}
+
+void LevelViewer::panCamera(double x, double y) {
+    const double maxX = std::max(0.0, static_cast<double>(level_.widthTiles * T - screenLayout().worldW));
+    const double fit = static_cast<double>(level_.heightTiles * T - screenLayout().worldH);
+    camX_ = std::clamp(x, 0.0, maxX);  // prevCamX_ stays last tick's: render interpolates between the two
+    camY_ = std::clamp(y, std::min(-32.0, fit - 16), std::max(0.0, fit) + 16);
+    camStepX_ = 0;
+}
+
+void LevelViewer::tickScenery() {
+    // The world half of the play tick (below), nothing of the player's: no input, physics, timer, goal, pipes, doors, camera
+    // follow or music. Objects wake by the camera (updateEnemies) as in play. Sounds are the caller's to mute.
+    parkPlayer();
+    saveInterp();
+    updateItems();
+    updateEnemies();
+    if (dyingTicks_ == 0) updateV78Objects();
+    parkPlayer();
+}
+
 void LevelViewer::tick() {
     restoreEntranceInput();  // the CommonEntrance walk-in hands the player's keys back (LevelViewerStages.cpp)
     if (recorder_) recorder_->push_back(inputMask(input_));
@@ -3923,6 +3970,7 @@ void LevelViewer::tick() {
     prevCamY_ = camY_;
     if (playing_ && error_.empty()) tickEnvironment();
     if (!error_.empty()) return;
+    if (playing_ && scenery_) { tickScenery(); return; }  // the title's living background (setScenery)
 
     if (playing_) {
         prevPX_ = player_.x();
@@ -4584,7 +4632,7 @@ void LevelViewer::render(double alpha) {
         }
     }
     objectBand(ObjBand::Yoshi);
-    if (playing_) {
+    if (playing_ && !scenery_) {  // the title background has no Mario (setScenery)
         // Frozen Mario: tinted ice blue (stand-in for the FrozenIce block, placed by eye).
         if (frozenTicks_ > 0) noteFallback("STANDIN", "frozen Mario: blue tint instead of the FrozenIce block art");
         const Uint8 g = frozenTicks_ > 0 ? 210 : 255, rr = frozenTicks_ > 0 ? 150 : 255;
@@ -4643,7 +4691,7 @@ void LevelViewer::renderHudPreview(int screenW) {
 }
 
 void LevelViewer::renderHud() {
-    if (playing_ && hudLoaded_) {
+    if (playing_ && !scenery_ && hudLoaded_) {
         // The HUD ignores Options > UI size (row 33): drawn on the world-locked HUD layout, the menus' layout restored after.
         struct HudScale {
             SDL_Renderer* r;
