@@ -114,6 +114,7 @@ public:
     void wheel(int dir);
     // Footer text, e.g. "Revival build 214 (1212af9)".
     void setVersion(std::string v) { version_ = std::move(v); }
+    void setStageName(std::string s) { stageName_ = std::move(s); }  // the attract stage behind the title (#90)
     // "Update available: <version>" bottom-left above the version line, in yellow ("" = none). hitNotice: a click at this point
     // (UI pixels of the whole screen) is on it. Set by the update check (game/update/UpdateCheck.h).
     void setUpdateNotice(std::string text) { notice_ = std::move(text); }
@@ -182,7 +183,7 @@ private:
     int leave_ = kLeaveFrames;       // frames since the press-start page was left
     int slide_ = kMenuSlideFrames + 8;   // frames since the menu started sliding in
     SpriteSheet etc_;
-    std::string logoPng_, version_;
+    std::string logoPng_, version_, stageName_;
     std::string notice_;  // the update notice (setUpdateNotice)
     mutable kit::FRect noticeRect_{};   // in kit units
     bool graphicsNotice_ = false;       // setGraphicsNotice

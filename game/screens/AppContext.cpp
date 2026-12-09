@@ -679,6 +679,10 @@ void AppContext::openAttract() {
     viewer.newGame();
     viewer.setPlaying(false);  // peaceful camera pan on the title screen (Mario does not auto-walk or die)
     viewer.setDemo(false);
+    if (title) {  // #90: "<name> by <author>" in the title's footer (the title ellipsises it)
+        const std::string who = viewer.level().creator;
+        title->setStageName(viewer.worldTitle() + (who.empty() ? std::string() : " by " + who));
+    }
     demoTick = demoStuck = demoJump = 0;
     demoLastX = viewer.playerX();
     viewer.releaseInput();
