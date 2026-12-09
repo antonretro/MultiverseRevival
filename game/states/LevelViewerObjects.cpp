@@ -589,24 +589,36 @@ SDL_Texture* LevelViewer::sheetTexture(const std::string& prefix, const SpriteSh
 // The 2019 package's shared sheets stop before the frames added in v7.x (Enemy 179, Item 67, Effect 136 frames, against
 // 198 / 76 / 137 in v7.8 and 244 / 85 / 162 in Demo 2.1, with the same rects for the frames used here). Those levels
 // were made with a 7.x editor, so the newer sheet (and its own folder's picture) stands in. Status: inferred.
-bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex) {
-    sheet = objectSheet(name);
+bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex, bool hdOnly) {
+    static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
+    const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
+    const bool hdStyle = style == "Wonder" ||  // Wonder's BaseTheme is NSMBU
+                         std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) != std::end(kHd);
+    // hdOnly in an HD style without its own <name>.sprite: objectSheet would find the shared 8-bit one (Demo 2.1
+    // Resources/Sprite/NPC: the 8-bit red Toad in NSMBU / Wonder), so only the siblings below count (ours, Beta 6).
+    bool ownSheet = true;
+    if (hdOnly && hdStyle) {
+        ownSheet = false;
+        for (const std::string& d : styleSpriteDirs_)
+            if (vfs::exists(fs::path(d) / (name + ".sprite"))) ownSheet = true;
+    }
+    sheet = ownSheet ? objectSheet(name) : nullptr;
     if (sheet && fi >= 0 && fi < static_cast<int>(sheet->frames.size())) {
         tex = themedTexture(name, sheet);
         return tex != nullptr;
     }
     // Where the style's own sheet has no such frame: the sibling HD styles first (NSMBU, NSMBWii, NSMBR, NSMB, in that
     // order, Anthony: the NSMBWii Poison Mushroom was the 8-bit one; "do they have Wii? then just use them"), then the
-    // shared Resources/Sprite of each data folder (the original's order for the rest). Ours for the siblings.
+    // shared Resources/Sprite of each data folder (the original's order for the rest; not with hdOnly in an HD style).
+    // Ours for the siblings.
     std::vector<fs::path> dirs;
     {
-        static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
-        const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
-        if (std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) != std::end(kHd))
+        if (hdStyle && (style != "Wonder" || hdOnly))  // Wonder: as before, unless hdOnly
             for (const char* sibling : kHd)
                 if (style != sibling)
                     for (const std::string& root : dataDirs_) dirs.push_back(fs::path(root) / "Resources" / "GameThemes" / sibling / "Sprite");
-        for (const std::string& root : dataDirs_) dirs.push_back(fs::path(root) / "Resources" / "Sprite");
+        if (!(hdOnly && hdStyle))
+            for (const std::string& root : dataDirs_) dirs.push_back(fs::path(root) / "Resources" / "Sprite");
     }
     for (const fs::path& dir : dirs) {
         if (!vfs::exists(dir)) continue;
