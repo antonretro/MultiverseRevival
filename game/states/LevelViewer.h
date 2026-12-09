@@ -687,6 +687,7 @@ private:
 
     // camera
     double camX_ = 0, camY_ = 0, prevCamX_ = 0, prevCamY_ = 0;
+    double camStepX_ = 0;  // followCamera: the view's horizontal move last tick (the wall stop brakes from it; 0 after a snap)
     bool autoScrollRight_ = false;  // this stage's camera moves right by itself (set by followCamera)
     bool wallJumpOption_ = true, styleWallJump_ = false;
     int abilityFlags_ = 0;          // the stage's AbilityFlag in play (applyAbilities)

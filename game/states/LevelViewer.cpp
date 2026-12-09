@@ -3208,7 +3208,8 @@ void LevelViewer::followCamera(bool snap) {
             const int rowTop = std::max(0, static_cast<int>(std::floor(camY_ / T)));
             const int rowBottom = std::min(level_.heightTiles - 1, static_cast<int>(std::floor((camY_ + c.viewH - 1) / T)));
             const double wx = StageCamera::wallStopX(prevFollowX, camX_, c.viewW, player_.x(), rowTop, rowBottom, level_.widthTiles, T,
-                                                     [&](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::Solid; }, snap);
+                                                     [&](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::Solid; }, snap,
+                                                     camStepX_);
             camX_ = std::clamp(wx, 0.0, c.maxX());
         }
     }
@@ -3237,6 +3238,7 @@ void LevelViewer::followCamera(bool snap) {
             }
             g.lockCamera(camX_, camY_, c.viewW, c.viewH, player_.x(), player_.y());
         }
+    camStepX_ = snap ? 0.0 : camX_ - prevFollowX;  // the wall stop's braking starts from this next tick
 }
 
 // Auto-scroll push (ours, [guess]): while the view scrolls right, Mario is carried along at its left edge. If a solid
