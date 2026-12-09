@@ -104,6 +104,13 @@ def run(map_path, out_path, demo_dir, timeout):
             raise RuntimeError("no image base")
         delta = base - od.IMAGE_BASE
         fl = VA_FLUSH + delta
+        # Test play picks rand() % n of the stage's PlayableCharacters (FUN_0058e700, `call _rand` @0058e988). Patched to
+        # xor eax,eax so the first listed character always starts; draw_dump.cpp does the same. MVR_CAP_CHAR=off keeps rand.
+        if os.environ.get("MVR_CAP_CHAR", "first") == "first":
+            pa = 0x58E988 + delta
+            if m.read(pa, 5) != bytes.fromhex("e863d13f00"):
+                raise RuntimeError("unexpected bytes at the test-play character pick")
+            m.write(pa, bytes.fromhex("31c0909090"))
         game, patched, states = 0, False, []
         while True:
             if time.time() - t0 > timeout:
