@@ -64,6 +64,7 @@ kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 ntdll = ctypes.WinDLL("ntdll")
 
 CREATE_SUSPENDED = 0x4
+BELOW_NORMAL_PRIORITY_CLASS = 0x4000
 PROCESS_ALL_ACCESS = 0x1F0FFF
 THREAD_ALL = 0x001F03FF
 TH32CS_SNAPTHREAD = 0x4
@@ -411,12 +412,14 @@ def run(map_path, out_path, demo_dir, timeout):
         blob = f.read()
     test_dir = os.path.join(demo_dir, "Resources", "Map", "ParityTest")
     os.makedirs(test_dir, exist_ok=True)
-    run_map = os.path.join(test_dir, "p_" + hashlib.sha1(blob).hexdigest()[:8] + ".sfmb_map")
+    # unique per run (sha + pid): several instances may run side by side, each with its own copy
+    run_map = os.path.join(test_dir, f"p_{hashlib.sha1(blob).hexdigest()[:8]}_{os.getpid()}.sfmb_map")
     with open(run_map, "wb") as f:
         f.write(blob)
     result["run_copy"] = run_map
     cmd = ctypes.create_unicode_buffer(f'"{exe}" -nosound -nobgm -t "{run_map}"')
-    if not kernel32.CreateProcessW(exe, cmd, None, None, False, CREATE_SUSPENDED, None, demo_dir,
+    # BELOW_NORMAL priority: Anthony plays while batches run
+    if not kernel32.CreateProcessW(exe, cmd, None, None, False, CREATE_SUSPENDED | BELOW_NORMAL_PRIORITY_CLASS, None, demo_dir,
                                    ctypes.byref(si), ctypes.byref(pi)):
         raise OSError(f"CreateProcessW failed: {ctypes.get_last_error()}")
     h = pi.hProcess

@@ -76,7 +76,7 @@ struct CustomEnemySpec {
     std::string templateId;           // the TemplateID the object named ("" for none)
     std::string pictureId;            // first ID of PixelArtID-Walk, else PixelArtID ("Imported,Imported_1" -> "Imported")
 
-    int behaviorPreset = 0;           // BehaviorPreset index (kBehaviorPresetNames). Stored only: the presets' contents are not known [guess: no effect]
+    int behaviorPreset = 0;           // BehaviorPreset index (kBehaviorPresetNames); presets 2-8 overwrite fields (CustomEnemyPreset.h) [C]
     Behavior behavior = Behavior::Walk;  // missing = Walk [guess] (the old walker)
     float halfWidth = 8.0f;           // HitBoxWidth / 2 (default 8, the walker box [C, walkerTouch callers])
     float height = 16.0f;             // HitBoxHeight (default 16, the walker box [C])

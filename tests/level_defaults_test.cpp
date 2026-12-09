@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <string>
 #include "engine/assets/Level.h"
+#include "game/objects/CustomEnemyPreset.h"
 
 using namespace mvr;
 
@@ -37,6 +38,17 @@ int main() {
     CHECK(levelFromJson(sub, "sub").creator == "Unknown", "a sub-stage without \"Creator\" -> \"Unknown\" too");
 
     CHECK(!none.raw.contains("Creator"), "the default is not written into the level data (saves stay as they were)");
+
+    // Custom enemy BehaviorPreset (Demo 2.1 FUN_004b07a0): values read back from the original's loaded enemies in three
+    // Discord levels (load parity check) -- preset 3 forced JumpStyle 3, WalkStyle 1, OnStomp 3, OnHitSpinJump 5, OnDie 0,
+    // OnHitShell 0, Weapon 0 over the file's 2/3/1/0/1/2/6; preset 2 forced Behavior 2, JumpStyle 0 over 3/7.
+    const nlohmann::json p3 = behaviorPresetJson(3);
+    CHECK(p3["JumpStyle"] == 3 && p3["WalkStyle"] == 1 && p3["OnStomp"] == 3 && p3["OnHitSpinJump"] == 5, "preset 3 (Goombrat) jump/walk/stomp");
+    CHECK(p3["OnDie"] == 0 && p3["OnHitShell"] == 0 && p3["Weapon"] == 0, "preset 3 clears OnDie / OnHitShell / Weapon");
+    const nlohmann::json p2 = behaviorPresetJson(2);
+    CHECK(p2["Behavior"] == 2 && p2["JumpStyle"] == 0, "preset 2 (Goomba) -> Behavior 2 Walk, JumpStyle 0");
+    CHECK(behaviorPresetJson(4)["JumpSpeed"] == 5.0 && behaviorPresetJson(5)["FlySpeed"] == 1.5, "float fields (0x40a00000, 0x3fc00000)");
+    CHECK(behaviorPresetJson(0).empty() && behaviorPresetJson(1).empty() && behaviorPresetJson(9).empty(), "presets 0, 1 and unknown change nothing");
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;

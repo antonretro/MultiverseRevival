@@ -11,6 +11,7 @@
 // substages [same]. "props" = the object's keys as Revival keeps them (raw JSON, without Type/X/Y/Index).
 #include "engine/assets/Codec.h"
 #include "engine/assets/Level.h"
+#include "game/objects/CustomEnemyPreset.h"
 #include <cstdio>
 #include <fstream>
 #include <iostream>
@@ -68,6 +69,12 @@ json stageJson(const mvr::Level& lv) {
                 json props = json::object();
                 for (auto pi = o.begin(); pi != o.end(); ++pi)
                     if (pi.key() != "Type" && pi.key() != "X" && pi.key() != "Y" && pi.key() != "Index") props[pi.key()] = *pi;
+                // A custom enemy plays with its BehaviorPreset's forced fields, not the file's (CustomEnemyPreset.h, the
+                // engine's own table): report the values the game uses, as the original's dump does after its init.
+                if (p.type == 3068 && props.contains("BehaviorPreset") && props["BehaviorPreset"].is_number()) {
+                    const json forced = mvr::behaviorPresetJson(props["BehaviorPreset"].get<int>());
+                    for (auto fi = forced.begin(); fi != forced.end(); ++fi) props[fi.key()] = fi.value();
+                }
                 e["type"] = p.type;
                 if (std::string(group) == "Item") {
                     e["index"] = o.contains("Index") ? o["Index"] : json(nullptr);

@@ -1,6 +1,7 @@
 // 3068 Custom Enemy: the template reader (every key of the C1 list) and the pure-logic enemy. Rules and evidence labels: CustomEnemy.h
 // and docs/object_index.md ("B12 custom enemy (3068)"). Every runtime number here is a [guess] unless CustomEnemy.h says otherwise.
 #include "game/objects/CustomEnemy.h"
+#include "game/objects/CustomEnemyPreset.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -103,7 +104,13 @@ float clampf(double v, double lo, double hi) { return static_cast<float>(v < lo 
 
 CustomEnemySpec resolveFrom(const json* obj, const json* tpl) {
     CustomEnemySpec s;
-    auto get = [&](const char* key) { return pick(obj, tpl, key); };
+    // A BehaviorPreset overwrites its fields after the properties load (Demo 2.1 FUN_004b07a0 [C], CustomEnemyPreset.h).
+    s.behaviorPreset = option(pick(obj, tpl, "BehaviorPreset"), kBehaviorPresetNames, 0);
+    const json preset = behaviorPresetJson(s.behaviorPreset);
+    auto get = [&](const char* key) -> const json* {
+        if (auto it = preset.find(key); it != preset.end()) return &*it;
+        return pick(obj, tpl, key);
+    };
 
     if (tpl) {
         if (auto it = tpl->find("ID"); it != tpl->end() && it->is_string()) s.templateId = it->get<std::string>();
@@ -119,7 +126,6 @@ CustomEnemySpec resolveFrom(const json* obj, const json* tpl) {
     s.pictureId = !s.walkIds.empty() ? s.walkIds[0] : (!s.pictureIds.empty() ? s.pictureIds[0] : std::string());
     s.found = tpl != nullptr || !s.pictureId.empty();
 
-    s.behaviorPreset = option(get("BehaviorPreset"), kBehaviorPresetNames, 0);
     s.behavior = static_cast<Behavior>(option(get("Behavior"), kBehaviorNames, static_cast<int>(Behavior::Walk)));
     if (const json* w = get("HitBoxWidth"); w && num(w, 0) > 0.0) s.halfWidth = static_cast<float>(num(w, 16)) * 0.5f;
     if (const json* h = get("HitBoxHeight"); h && num(h, 0) > 0.0) s.height = static_cast<float>(num(h, 16));
