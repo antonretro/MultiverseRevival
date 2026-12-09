@@ -133,6 +133,9 @@ int main() {
         Enemy gal(Enemy::Kind::Goomba, 100, 160);
         gal.setType(3043);
         CHECK(gal.frame(0) == 168 && gal.frame(16) == 169, "Galoomba walks on 168/169, every 16 ticks");
+        gal.stomp(90);
+        CHECK(gal.state() == Enemy::State::Shell && gal.flipY() && gal.frame(0) == 170 && gal.frame(16) == 170,
+              "Stunned Galoomba: 170 (then 171 after 30 ticks of its stun clock), upside down (Demo 2.1 FUN_004943c0)");
         Enemy goomba(Enemy::Kind::Goomba, 100, 160);
         CHECK(goomba.frame(0) == 0 && goomba.frame(8) == 0 && goomba.frame(16) == 1, "Goomba steps every 16 ticks");
         Enemy koopa(Enemy::Kind::GreenKoopa, 100, 160);

@@ -97,7 +97,9 @@ int Enemy::frame(uint64_t tick) const {
     const int step8 = (t >> 3) & 1, spin = (t % 12) / 3;
     switch (kind_) {
         case Kind::Goomba:
-            if (type_ == 3043) return 168 + ((t & 31) >> 4);              // Galoomba 168,169
+            // Galoomba walk 168,169; stunned (on its back, still): 170,171 by its timer % 60 / 30 (Demo 2.1 FUN_004943c0 [C];
+            // that the vf 0x430 test there is "stunned" is [I]), drawn upside down (flipY). Before: the walk frames upside down.
+            if (type_ == 3043) return state_ == State::Shell ? 170 + (shellAge_ % 60) / 30 : 168 + ((t & 31) >> 4);
             if (state_ == State::KnockedAway) return 0;
             return state_ == State::Squashed ? 2 : (t >> 4) & 1;           // 0,1 walk; 2 flat
         case Kind::GreenKoopa:

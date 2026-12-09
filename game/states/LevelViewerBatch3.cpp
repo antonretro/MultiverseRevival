@@ -1948,8 +1948,8 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             // (Enemy::flipX). Before: the Galoomba's 168 / 169, never mirrored, so they slid back and forth facing one way.
             if (v.type == 3060 && v.stomped())
                 enemyFrame(v.type, "Stomped", 205, v.x, v.drawY(), v.faceLeft());
-            else if (v.type == 3074 && v.stomped())  // no flat frame: upside down (half a turn, mirrored back) [guess]
-                enemyFrame(v.type, "Walk", 208, v.x, v.drawY(), !v.faceLeft(), 180.0);
+            else if (v.type == 3074 && v.stomped())  // the Galoomba base's stunned look: 210 / 211, upside down (FUN_004949d0 [C] frames; pose [I])
+                enemyFrame(v.type, "Walk", 210 + static_cast<int>((tick_ % 60) / 30), v.x, v.drawY(), !v.faceLeft(), 180.0);
             else if (v.type == 3060 || v.type == 3074)
                 enemyFrame(v.type, "Walk", (v.type == 3060 ? 203 : 208) + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), v.faceLeft());
             else if (v.type == 3051 || v.type == 3084) {
