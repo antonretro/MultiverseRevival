@@ -175,6 +175,7 @@ public:
     }
     int placeSounds() const { return placeSoundCount_; }
     bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
+    bool stageSettingsOpen() const { return mode_ == Mode::Settings; }  // tests: the Stage settings window (Stage properties)
     bool themeListView() const { return themeList_; }
     bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
     void selectItemCellForTests(int cell) { selItemCell_ = cell; selected_ = {}; }

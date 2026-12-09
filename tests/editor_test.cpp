@@ -1714,6 +1714,39 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         int bx = 0, by = 0;
         CHECK(ed.findButton("rtab:0", bx, by) && (click(ed, bx, by), ed.findButton("cmd:botsettings", bx, by)),
               "Home > Options: Level bot under Stage properties (1080p, Small)");
+        // Beta 6 (Anthony: "I press Stage properties. That button doesn't work anymore."): it only focused the Properties
+        // panel, already open on the stage, so nothing changed. Every entry point opens the Stage settings window now.
+        for (int sz = 1; sz <= 3; ++sz) {
+            const std::string tag = sz == 1 ? " (1080p, Small)" : sz == 2 ? " (1080p, Medium)" : " (1080p, Large)";
+            ed.setUiScale(sz);
+            ed.tick();
+            ed.selectNone();
+            CHECK(ed.findButton("rtab:0", bx, by) && (click(ed, bx, by), ed.findButton("cmd:settings", bx, by)),
+                  ("Home > Options: Stage properties has a button" + tag).c_str());
+            click(ed, bx, by);
+            ed.tick();
+            CHECK(ed.stageSettingsOpen(), ("Home > Stage properties opens the Stage settings window" + tag).c_str());
+            ed.renderUi();
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+            ed.tick();
+            CHECK(ed.editing(), ("Esc closes the Stage settings window" + tag).c_str());
+        }
+        ed.setUiScale(1);
+        ed.tick();
+        CHECK(ed.findButton("menu:3", bx, by) && (click(ed, bx, by), ed.findButton("item:settings", bx, by)) &&
+                  (click(ed, bx, by), ed.tick(), ed.stageSettingsOpen()),
+              "Stage > Stage settings... opens the Stage settings window");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        ed.handleEvent(keyDown(SDLK_ESCAPE));  // the Esc menu: Resume, Play-test, Stage properties
+        ed.tick();
+        for (int i = 0; i < 2; ++i) ed.handleEvent(keyDown(SDLK_DOWN));
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        ed.tick();
+        CHECK(ed.stageSettingsOpen(), "Esc menu > Stage properties opens the Stage settings window");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        CHECK(ed.editing(), "...and Esc closes it");
         ed.setUiScale(2);
         screenLayout() = saved;
         ed.tick();
