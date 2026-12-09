@@ -471,9 +471,27 @@ StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::
     // SML2Color is retired (Anthony, 2026-11-30: the SML2DX pack replaces it). Where it is not installed, a level that names it
     // loads as SML2DX when that is installed (ours; the level keeps its own GameTheme text).
     if (lower(s) == "sml2color" && !settings(s).raw().is_object() && settings("SML2DX").raw().is_object()) s = "SML2DX";
-    // A style no data folder has (a level made with a style that is not installed): drawn as SMB (ours; the level keeps
-    // its own GameTheme).
-    if (lower(s) != "smb" && baseOf(s).empty() && !settings(s).raw().is_object()) s = "SMB";
+    // A style no data folder has (a level made with a style pack that is not installed, e.g. neoarc's online packs "Construct
+    // SMW", "Construct SMB1", "NSMBDS", "Super Mario Land 2", "SMB2 (GG's Take)"): drawn as the nearest installed built-in
+    // style its name points to, else SMB (ours, Beta 6: Anthony "why are all levels just smb1"; the level keeps its own
+    // GameTheme). The first keyword found in the lower-case name wins, so the more specific keys come first.
+    if (lower(s) != "smb" && baseOf(s).empty() && !settings(s).raw().is_object()) {
+        const std::string n = lower(s);
+        static const std::pair<const char*, const char*> kNearest[] = {
+            {"nsmbu", "NSMBU"}, {"nsmbwii", "NSMBWii"}, {"nsmbw", "NSMBWii"}, {"nsmbr", "NSMBR"}, {"nsmb", "NSMB"},
+            {"smb3", "SMB3"}, {"smb 3", "SMB3"}, {"mario bros. 3", "SMB3"}, {"mario bros 3", "SMB3"},
+            {"smb2", "SMB2"}, {"smb 2", "SMB2"}, {"mario bros. 2", "SMB2"}, {"mario bros 2", "SMB2"},
+            {"super mario land 2", "SML2"}, {"sml2", "SML2"}, {"super mario land", "SML1"}, {"sml1", "SML1"},
+            {"smw", "SMW"}, {"mario world", "SMW"}, {"yoshi", "YoshiIsland"}, {"sm64", "SM64"}, {"wonder", "Wonder"},
+            {"smb1", "SMB"}, {"smb", "SMB"}};
+        std::string to = "SMB";
+        for (const auto& [key, style2] : kNearest)
+            if (n.find(key) != std::string::npos && settings(style2).raw().is_object()) {
+                to = style2;
+                break;
+            }
+        s = to;
+    }
     // SML1GB is shown inside SML1 (kGbTag): its theme is SML1's "<Theme> (Game Boy)" (real() draws it from SML1GB again).
     if (lower(s) == "sml1gb")
         if (const std::string b = twinOf(s); !b.empty()) {
