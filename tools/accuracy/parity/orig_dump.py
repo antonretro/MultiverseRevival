@@ -51,6 +51,8 @@ import time
 
 IMAGE_BASE = 0x00400000
 VA_LOADJSONMAP = 0x00578DB0
+COPY_EXT = ".sfmb_map"  # Demo 2.1 Stage::Load looks for <pack>\<name>.sfmb_map
+COPY_SUBDIR = ("ParityTest",)  # folder under Resources\Map for the copy
 
 S_ENEMIES, S_EVENTS, S_VEHICLES, S_HELMETS = 0x84, 0xB4, 0xC0, 0xCC
 S_MAXPAGE, S_MAXVPAGE, S_TILES = 0x16C, 0x170, 0x174
@@ -295,6 +297,10 @@ def class_map_addr(m, vtable, delta, exe_bytes_reader):
     addr = 0
     if len(code) == 6 and code[0] == 0xB8 and code[5] == 0xC3:
         addr = struct.unpack_from("<I", code, 1)[0]  # already relocated in memory
+    else:  # v7.8 (unoptimised build): push ebp; mov ebp,esp; push ecx; mov [ebp-4],ecx; mov eax, imm32 ... [C] 0x55bec0
+        code = m.read(fn, 16) or b""
+        if code[:8] == bytes.fromhex("558bec51894dfcb8"):
+            addr = struct.unpack_from("<I", code, 8)[0]
     _EXE_CACHE[vtable] = addr
     return addr
 
@@ -410,10 +416,10 @@ def run(map_path, out_path, demo_dir, timeout):
     # So the level is copied into the original's copy as Resources\Map\ParityTest\p_<sha1-8>.sfmb_map and removed after.
     with open(abs_map, "rb") as f:
         blob = f.read()
-    test_dir = os.path.join(demo_dir, "Resources", "Map", "ParityTest")
+    test_dir = os.path.join(demo_dir, "Resources", "Map", *COPY_SUBDIR)
     os.makedirs(test_dir, exist_ok=True)
     # unique per run (sha + pid): several instances may run side by side, each with its own copy
-    run_map = os.path.join(test_dir, f"p_{hashlib.sha1(blob).hexdigest()[:8]}_{os.getpid()}.sfmb_map")
+    run_map = os.path.join(test_dir, f"p_{hashlib.sha1(blob).hexdigest()[:8]}_{os.getpid()}{COPY_EXT}")
     with open(run_map, "wb") as f:
         f.write(blob)
     result["run_copy"] = run_map
