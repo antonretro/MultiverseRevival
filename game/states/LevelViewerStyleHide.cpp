@@ -12,7 +12,7 @@ constexpr const char* kGroups[] = {"Enemy", "Item", "MapObject", "EventObject", 
 }
 
 std::set<int> LevelViewer::noArtTypes() const {
-    const std::string style = catalog_.canonical(level_.gameTheme, "").style;
+    const std::string style = noArtStyleName();  // a pack-named level: its pack's rule, as before the style merge
     StyleRules r;
     r.addNoArt(style, [&](const std::string& picture) { return catalog_.hasPicture(style, picture); });
     return r.unsupportedTypes;

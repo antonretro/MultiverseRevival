@@ -980,6 +980,10 @@ private:
     void showMergedStyle();
     nlohmann::json origStyle_, origTheme_;  // the level's own GameTheme / Theme when shown merged (null: unchanged)
     std::string shownStyle_, shownTheme_;
+    // The GameTheme the level file has (the original name while it is shown merged and unchanged), and the style whose
+    // no-art rule it plays with: a pack-named level keeps its pack's, as before the style merge (b6-styledupe).
+    std::string savedStyleName() const;
+    std::string noArtStyleName() const;
     std::unordered_map<std::string, SpriteSheet> layerSheets_;  // Layer<Name>.sprite by "<folder>|<name>
     TextureCache::Found tileLookup_;     // how the tile sheet was found
     bool hdTextures_ = false;

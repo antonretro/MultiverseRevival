@@ -82,11 +82,13 @@ public:
     void mergeThemes(const ThemeSettings& other, const std::vector<std::string>& otherDirs,
                      const std::vector<std::string>& ownDirs,
                      const std::function<bool(const std::string&)>& keep = {});
-    // Ours (b6-styledupe): every top-level key of `official` that affects play (physics, power-ups, sprite versions,
-    // unsupported types, character rules, ...) replaces this one's; the theme list, art keys (BaseTheme, colours, HD UI,
-    // theme maps) and pack identity (names, UUID, ThemeVersion) stay this one's. A pack drawing an official style's entry
-    // keeps playing like the official style.
-    void takeGameplay(const ThemeSettings& official);
+    // Ours (b6-styledupe): these settings (the folder that DRAWS a level) play with `play`'s gameplay keys (the style the
+    // level is saved as, StyleCatalog::playStyle): every top-level key that is not art is play's value, or removed when play
+    // lacks it (its default then, as before). Art keys stay this one's: the theme list and format (ThemeVersion,
+    // GameThemeDefinitions, DefaultTheme), sprite formats (*SpriteVersion, UsePipeSprite, UseLiquidSprite), colours
+    // (Color*), BaseTheme, HD UI / theme-map keys and the pack's identity (names, UUID). isArtKey says which.
+    void takeGameplay(const ThemeSettings& play);
+    static bool isArtKey(const std::string& key);
     // The ThemeDefinition names, in list order (empty for a legacy list).
     std::vector<std::string> definitionNames() const;
     // ThemeVersion < 2 (or none): no ThemeDefinition list of its own. The Demo then builds the themes itself

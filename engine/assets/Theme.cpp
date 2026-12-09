@@ -167,18 +167,29 @@ void ThemeSettings::mergeThemes(const ThemeSettings& other, const std::vector<st
     }
 }
 
-void ThemeSettings::takeGameplay(const ThemeSettings& official) {
-    if (!official.json_.is_object()) return;
-    if (!json_.is_object()) json_ = json::object();
+bool ThemeSettings::isArtKey(const std::string& key) {
     static const char* const kArt[] = {"GameThemeDefinitions", "ThemeVersion", "ThemeStyle", "DefaultTheme", "DefaultPreviewTheme",
                                        "Theme", "UUID", "FullName", "Description", "Manager", "Contributors", "VerifyCode",
-                                       "BaseTheme", "ColorSky", "ColorWater", "ColorUnderground", "ShowThemeNameAsText",
+                                       "BaseTheme", "ShowThemeNameAsText", "UsePipeSprite", "UseLiquidSprite",
                                        "MvrHdUi", "MvrThemeMap", "MvrThemeDefault", "MvrExperimental"};
-    for (auto it = official.json_.begin(); it != official.json_.end(); ++it) {
-        bool art = false;
-        for (const char* k : kArt) art = art || it.key() == k;
-        if (!art) json_[it.key()] = *it;
-    }
+    for (const char* k : kArt)
+        if (key == k) return true;
+    const auto ends = [&](const char* tail) {
+        const std::string t = tail;
+        return key.size() >= t.size() && key.compare(key.size() - t.size(), t.size(), t) == 0;
+    };
+    return key.rfind("Color", 0) == 0 || ends("SpriteVersion");  // ColorSky / ColorPoisonDust ..., EnemySpriteVersion ...
+}
+
+void ThemeSettings::takeGameplay(const ThemeSettings& play) {
+    if (!json_.is_object()) json_ = json::object();
+    const json none = json::object();
+    const json& src = play.json_.is_object() ? play.json_ : none;
+    for (auto it = json_.begin(); it != json_.end();)  // gameplay keys the play style does not set: its default, as before
+        if (!isArtKey(it.key()) && !src.contains(it.key())) it = json_.erase(it);
+        else ++it;
+    for (auto it = src.begin(); it != src.end(); ++it)
+        if (!isArtKey(it.key())) json_[it.key()] = *it;
 }
 
 int ThemeSettings::styleColor(const std::string& key) const {

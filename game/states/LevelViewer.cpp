@@ -129,6 +129,16 @@ void LevelViewer::showMergedStyle() {
     }
 }
 
+std::string LevelViewer::savedStyleName() const {
+    if (origStyle_.is_string() && level_.gameTheme == shownStyle_) return origStyle_.get<std::string>();
+    return level_.gameTheme;
+}
+
+std::string LevelViewer::noArtStyleName() const {
+    if (const StyleCatalog::PackInfo* p = StyleCatalog::packFor(savedStyleName())) return p->style;
+    return catalog_.canonical(level_.gameTheme, "").style;
+}
+
 // Everything derived from level_: ground shapes, style, sprites, backdrop, objects, start point. Used after loading a
 // file and after the editor changes the level's style, theme or size.
 void LevelViewer::noteFallback(const char* kind, const std::string& what) {
@@ -273,6 +283,11 @@ void LevelViewer::setupLevel() {
     const std::string style = real.style;
     const std::vector<std::string>& roots = dataDirs_;
     ThemeSettings settings = catalog_.settings(style);
+    // Gameplay follows the level's SAVED GameTheme (b6-styledupe: a level plays exactly as before the style merge): a level
+    // saved as a pack ("SMB3 DEMO2", "SMM") drawn by its official entry keeps the pack's physics, power-ups, unsupported
+    // types ...; art keys (sprite formats, colours, theme list) stay the drawing folder's.
+    const std::string playStyle = catalog_.playStyle(savedStyleName(), level_.gameTheme, level_.theme);
+    if (playStyle != style) settings.takeGameplay(catalog_.settings(playStyle));
     static const nlohmann::json kNoSettings = nlohmann::json::object();
     const nlohmann::json& tj = settings.raw().is_object() ? settings.raw() : kNoSettings;  // a style folder without ThemeSettings
     const std::string base = tj.value("BaseTheme", std::string());
@@ -302,7 +317,7 @@ void LevelViewer::setupLevel() {
     marioMinRun_ = tj.value("MarioMinimumSpeedForRun", 3.11f);  // default inferred (the value 3.11 / 3.5 in every style)
     styleRules_ = StyleRules::from(tj);
     {
-        const std::string shown = catalog_.canonical(level_.gameTheme, "").style;
+        const std::string shown = noArtStyleName();
         styleRules_.addNoArt(shown, [&](const std::string& picture) { return catalog_.hasPicture(shown, picture); });
     }
     {
@@ -314,7 +329,8 @@ void LevelViewer::setupLevel() {
     // Wall slide / wall jump for stages WITHOUT an "AbilityFlag" key (ours): the NSMB-like styles plus Odyssey; a ThemeSettings
     // "WallJump" key wins if present. A stage with the key uses its bit 0x40 instead (applyAbilities, LevelViewerAbilities.cpp).
     styleWallJump_ = tj.contains("WallJump") ? tj.value("WallJump", false)
-                                             : (style == "NSMB" || style == "NSMBR" || style == "NSMBU" || style == "NSMBWii" || style == "SMO");
+                                             : (playStyle == "NSMB" || playStyle == "NSMBR" || playStyle == "NSMBU" ||
+                                                playStyle == "NSMBWii" || playStyle == "SMO");  // the saved style's rule
     marioSpriteVersion_ = tj.value("MarioSpriteVersion", 3);  // ThemeSettings, "(Default is v3)" (MapEditor text) [C]
     applyAbilities();
     player_.setBigHeight(std::min(30.0f, static_cast<float>(tj.value("ControllableObjectBigHeight", 30))));
