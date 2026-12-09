@@ -66,6 +66,7 @@ public:
         float x = 0, y = 0, hw = 8, h = 16, vx = 0;  // y = feet (bottom of the box)
         bool stompable = true;   // a jump on its head is safe
         bool shot = false;       // a projectile (hammer, fireball, boomerang): jump it / wait, never stomp
+        int delay = 0;           // > 0: a shot not fired yet, leaving (x, y) this many ticks from now
     };
     static std::vector<Threat> threats(const LevelViewer& v);
     struct Mark { float x, y; char ch; };  // the map's labels: G goal, P/D/B exits, V vine, C crate
@@ -120,7 +121,7 @@ private:
     int lastNode_ = -1, nodeTicks_ = 0, waitTicks_ = 0, actTicks_ = 0;
     float bestCost_ = 1e30f;
     int noBetter_ = 0;
-    int prevRun_ = 0, shotCool_ = 0;
+    int prevRun_ = 0, prevJump_ = 0, shotCool_ = 0;
     int coinsSeen_ = 0;
     std::vector<std::pair<int, int>> piranhaDown_;  // piranha (x, y key) -> ticks it has been down in its pipe
     // the old reactive runner (when the map has no way: no goal reachable it knows of)

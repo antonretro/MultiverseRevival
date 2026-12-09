@@ -131,11 +131,37 @@ std::vector<LevelBot::Threat> LevelBot::threats(const LevelViewer& v) {
         Threat t;
         t.name = "Custom Enemy";
         t.x = ce.x(); t.y = ce.y(); t.hw = ce.halfWidth(); t.h = ce.height(); t.vx = ce.vx();
+        if (ce.spec().jumpStyle != JumpStyle::None && ce.spec().gravity > 0.01f) {  // a hopper: its whole hop counts
+            const float hop = std::min(64.0f, ce.spec().jumpSpeed * ce.spec().jumpSpeed / (2.0f * ce.spec().gravity));
+            if (std::fabs(ce.vy()) > 0.01f) t.y += std::min(hop, 12.0f);  // in the air: its feet go back down
+            t.h += hop;
+        }
         t.stompable = ce.spec().onStomp != StompAction::HurtAttacker;
         out.push_back(t);
+        // a fireball shooter: its next shots, from its weapon timer (CustomEnemy::weaponLogic: every Interval s, 0 = 30 ticks)
+        if (ce.spec().weapon == Weapon::FireBall) {
+            const int period = ce.spec().weaponInterval > 0 ? ce.spec().weaponInterval * 60 : 30;
+            const bool facesMario = ce.spec().behavior != Behavior::Walk;
+            const int dir = facesMario ? (v.playerX() < ce.x() ? -1 : 1) : (ce.faceLeft() ? -1 : 1);
+            for (int n = 0, d = std::max(1, period - ce.weaponTimer()); n < 3 && d < 90; ++n, d += period) {
+                Threat s;
+                s.name = "fireball";
+                s.x = ce.x() + dir * ce.halfWidth() + ce.vx() * d;
+                s.y = ce.y() + 2.0f; s.hw = 5.0f; s.h = 34.0f; s.vx = 4.0f * dir;  // it drops to the floor, then bounces ~20 px
+                s.stompable = false; s.shot = true; s.delay = d;
+                out.push_back(s);
+            }
+        }
     }
     const Batch1State& b1 = v.batch1();
     addThreats(out, b1.dryBones, "Dry Bones", true);
+    for (const DryBone& d : b1.dryBones)  // a pile gets up again (245 ticks): near the end it counts as a Dry Bones that cannot be stomped
+        if ((d.state() == DryBone::State::Pile && d.timer() > DryBone::kShakeFrom - 60) || d.state() == DryBone::State::Rebuild) {
+            LevelBot::Threat t;
+            t.name = "Dry Bones";
+            t.x = d.x(); t.y = d.y(); t.hw = 8.0f; t.h = 24.0f; t.stompable = false;
+            out.push_back(t);
+        }
     addThreats(out, b1.hammerBros, "Hammer Bro", true);
     addThreats(out, b1.hammers, "hammer", false, true);
     addThreats(out, b1.spinySpikes, "spike", false, true);
@@ -171,7 +197,16 @@ std::vector<LevelBot::Threat> LevelBot::threats(const LevelViewer& v) {
     addThreats(out, b3.dryFlames, "fire breath", false, true);
     addThreats(out, b3.boos, "Boo", false);
     addThreats(out, b3.stretches, "Stretch", false);
-    addThreats(out, b3.eeries, "Eerie", false);
+    for (const EerieEnemy& e : b3.eeries) {  // ghosts: fly straight or in a wave (45 px up and down), cannot be stomped
+        Threat t;
+        t.name = "Eerie";
+        const bool wave = e.moveType() != 0;
+        t.x = e.x(); t.hw = 9.0f;
+        t.y = e.y() + (wave ? 18.0f : 9.0f); t.h = wave ? 36.0f : 18.0f;  // y is the centre of a 16 px box (ghostTouch)
+        t.vx = (e.facingRight() ? 1.0f : -1.0f) * (wave ? EerieEnemy::kWaveSpeed : EerieEnemy::kStraightSpeed);
+        t.stompable = false;
+        out.push_back(t);
+    }
     addThreats(out, b3.montyMoles, "Monty Mole", true);
     addThreats(out, b3.rockyWrenches, "Rocky Wrench", true);
     addThreats(out, b3.magikoopas, "Magikoopa", true);
@@ -187,8 +222,9 @@ std::vector<LevelBot::Threat> LevelBot::threats(const LevelViewer& v) {
         if (e.isPiranha()) {
             if (e.rise() <= 0.5f) continue;  // down in its pipe
             t.name = "Piranha Plant";
-            t.y = e.drawY();
-            t.h = std::max(8.0f, e.drawY() - e.bodyTop());
+            t.y = e.y;  // while it is out at all, its whole reach over the pipe counts (it is still rising or about to sink)
+            t.h = VariantEnemy::kPipeHeight + 2.0f;
+            t.hw = 9.0f;
             t.stompable = false;
         } else {
             t.name = e.type == 3074 ? "Goombud" : "Goombrat";
@@ -197,7 +233,7 @@ std::vector<LevelBot::Threat> LevelBot::threats(const LevelViewer& v) {
             t.vx = e.walking() ? (e.faceLeft() ? -VariantEnemy::kWalkSpeed : VariantEnemy::kWalkSpeed) : 0.0f;
         }
         t.x = e.x;
-        t.hw = e.halfWidth();
+        if (!e.isPiranha()) t.hw = e.halfWidth();
         out.push_back(t);
     }
     addThreats(out, b3.banzaiBills, "Banzai Bill", true);
@@ -233,7 +269,8 @@ std::vector<LevelBot::Mark> LevelBot::marks(LevelViewer& v) {
                 out.push_back({o.value("X", 0) * 16.0f + 8, o.value("Y", 0) * 16.0f + 8, 'P'});
     for (const StageGizmo& g : v.batch3().gizmos)
         if (g.active && g.type == 6065) out.push_back({g.left() + 4, g.top() + 4, 'C'});
-    for (const Threat& t : threats(v)) out.push_back({t.x, t.y - 8, t.stompable ? 'e' : 'X'});
+    for (const Threat& t : threats(v))
+        if (t.delay == 0) out.push_back({t.x, t.y - 8, t.stompable ? 'e' : 'X'});
     return out;
 }
 
@@ -334,8 +371,10 @@ bool LevelBot::simulate(float x0, float feet0, float vx, float vy0, int hold, in
         } else vy = std::min(vy + kFallG, kMaxFall);
         // across
         const float nx = x + vx;
-        if (hitBox(nx - kHalfW, y - hgt, nx + kHalfW, y, true)) vx = 0;
-        else x = nx;
+        if (hitBox(nx - kHalfW, y - hgt, nx + kHalfW, y, true)) {
+            // against a wall: stopped, but Left / Right is still held, so it goes on over the top once it clears it
+            if (vx != 0.0f) vx = (vx > 0 ? 1.0f : -1.0f) * std::min(std::fabs(vx), 0.6f);
+        } else x = nx;
         // up / down
         const float ny = y + vy;
         if (vy < 0) {
@@ -402,6 +441,8 @@ void LevelBot::build(LevelViewer& v) {
             std::vector<Edge>& es = out_[i];
             auto add = [&](int to, float cost, Move m, int dir, int hold, float landX) {
                 if (to < 0 || to == static_cast<int>(i)) return;
+                if (m == Move::Jump || m == Move::Drop)  // aim for the landing tile itself, not its corner (it would stop short)
+                    landX = std::clamp(landX, (to % w_) * T + 2.0f, (to % w_ + 1) * T - 2.0f);
                 for (Edge& e : es)
                     if (e.to == to) {
                         if (cost < e.cost) e = Edge{to, cost, m, static_cast<int8_t>(dir), static_cast<uint8_t>(hold), landX};
@@ -662,7 +703,7 @@ PlayerInput LevelBot::runner(LevelViewer& v, int tick, int dirWanted) {
     if (var_.jumpEnemies) {
         const float reach = set_.skill == 0 ? 30.0f : set_.skill == 2 ? 56.0f : 44.0f;
         for (const Threat& t : threats(v))
-            if ((t.x - x) * d > 0 && (t.x - x) * d - t.hw < reach && std::fabs(t.y - y) < 24.0f + t.h * 0.5f) enemy = true;
+            if (t.delay == 0 && (t.x - x) * d > 0 && (t.x - x) * d - t.hw < reach && std::fabs(t.y - y) < 24.0f + t.h * 0.5f) enemy = true;
     }
     auto may = [&](bool wanted, int bit) { return wanted && (!set_.cardsOnly || v.hasAbility(bit)); };
     if (onGround && (wall || pit || enemy) && jumpLeft_ <= 0) {
@@ -715,7 +756,7 @@ void LevelBot::pickDetour(LevelViewer& v, int here) {
         if (node < 0 || static_cast<size_t>(node) >= n || dist[static_cast<size_t>(node)] >= kInf) return;
         const float nx = (node % w_) * T + T * 0.5f, ny = static_cast<float>((node / w_ + 1) * T);
         for (const Threat& t : th)  // never next to an enemy for a coin
-            if (std::fabs(t.x - nx) < 40.0f + t.hw && std::fabs(t.y - ny) < 40.0f) return;
+            if (t.delay == 0 &&std::fabs(t.x - nx) < 40.0f + t.hw && std::fabs(t.y - ny) < 40.0f) return;
         if (std::find(detourDone_.begin(), detourDone_.end(), key) != detourDone_.end()) return;
         const float extra = dist[static_cast<size_t>(node)] + cost_[static_cast<size_t>(node)] - hereCost;
         if (cost_[static_cast<size_t>(node)] >= kInf || extra > budget) return;
@@ -789,6 +830,7 @@ PlayerInput LevelBot::think(LevelViewer& v, int tick) {
     const float x = v.playerX(), y = v.playerY();
     const bool onGround = v.playerOnGround(), big = v.playerBig();
     const bool climbing = v.batch1().vine >= 0;
+    const bool perched = !onGround && !climbing && v.playerVy() == 0.0f;  // standing on something that is not ground (a Dry Bones pile, a shell...)
     if (v.stage() != stage_) {
         if (stage_ >= 0) prevStages_.push_back(stage_);
         penalty_.clear();
@@ -930,7 +972,13 @@ PlayerInput LevelBot::think(LevelViewer& v, int tick) {
             curEdge_ = -1;
             const float dx = t.x - x;
             switch (t.act) {
-                case Act::Goal: dirWanted = dx >= 0 ? 1 : -1; in.right = dx > -8; in.left = dx < -8; break;
+                case Act::Goal: {
+                    dirWanted = dx >= 0 ? 1 : -1; in.right = dx > -8; in.left = dx < -8;
+                    // the pole's base block (or a wall) in front: jump onto / at the pole
+                    const int gx = static_cast<int>(std::floor((x + dirWanted * (kHalfW + 2.0f)) / T)), gy = static_cast<int>(std::floor((y - 1) / T));
+                    if (onGround && std::fabs(dx) > 2.0f && blocks(gx, gy) && jumpHeld_ == 0) { in.jump = true; jumpHeld_ = 1; holdWant_ = kHoldMax; airborne_ = true; landX_ = t.x; }
+                    break;
+                }
                 case Act::PipeDown:
                     in.right = dx > 3; in.left = dx < -3; in.run = false;
                     if (std::fabs(dx) <= 6) { in.down = true; in.right = in.left = false; }
@@ -987,7 +1035,9 @@ PlayerInput LevelBot::think(LevelViewer& v, int tick) {
                 in.right = e.dir > 0 || (e.dir == 0 && cx - x > 3);
                 in.left = e.dir < 0 || (e.dir == 0 && cx - x < -3);
                 in.run = set_.run;
-                if (go && e.dir != 0 && gapAhead && std::fabs(vxNow) + 0.4f < std::min(need, 3.0f) && nodeTicks_ < 60 && onGround) {
+                // (not once it is past the take-off spot with speed toward the gap: backing up there slides it off the edge)
+                const bool committed = (x - takeoff) * e.dir > -2.0f && vxNow * e.dir > 0.3f;
+                if (go && !committed && e.dir != 0 && gapAhead && std::fabs(vxNow) + 0.4f < std::min(need, 3.0f) && nodeTicks_ < 60 && onGround) {
                     // too slow for this gap: back up a little first, then run at it
                     go = false;
                     if ((x - cx) * e.dir > -6.0f) { in.right = e.dir < 0; in.left = e.dir > 0; }
@@ -1003,7 +1053,7 @@ PlayerInput LevelBot::think(LevelViewer& v, int tick) {
         } else {
             return runner(v, tick, 1);  // the map has no move from here: the old runner
         }
-    } else if (!onGround && !climbing) {
+    } else if (!onGround && !climbing && !perched) {
         // in the air: keep Jump held as long as the move wants, steer toward where it should land
         if (jumpHeld_ > 0 && jumpHeld_ < holdWant_) { in.jump = true; ++jumpHeld_; }
         const float dx = landX_ - x;
@@ -1034,7 +1084,7 @@ PlayerInput LevelBot::think(LevelViewer& v, int tick) {
             in.right = true;  // fell off something: keep going
         }
         in.run = set_.run;
-        if (here < 0 && lastNode_ < 0) return runner(v, tick, 1);
+        if (here < 0 && lastNode_ < 0) in = runner(v, tick, 1);  // (enemies below still steer it)
     } else {
         // standing where the map has no place (on a lift, a moving top, an enemy): the old runner, toward the cheaper side
         int d = 1;
@@ -1048,7 +1098,7 @@ PlayerInput LevelBot::think(LevelViewer& v, int tick) {
                 if (tx + k < w_ && stand_[static_cast<size_t>(yy) * w_ + tx + k]) br = std::min(br, field[static_cast<size_t>(yy) * w_ + tx + k]);
             }
         if (bl < br) d = -1;
-        return runner(v, tick, d);
+        in = runner(v, tick, d);
     }
 
     // ---- enemies and shots: look a little ahead in time. Would the move it is about to make touch one (other than landing on
@@ -1087,7 +1137,8 @@ PlayerInput LevelBot::think(LevelViewer& v, int tick) {
                         if (holds(cx, r) && !blocks(cx, r - 1) && r * T >= pfeet - 0.5f) { my = static_cast<float>(r * T); mvy = 0; air = false; break; }
             }
             for (const Threat& t : th) {
-                const float tx = t.x + t.vx * k;
+                if (k < t.delay) continue;  // not fired yet
+                const float tx = t.x + t.vx * (k - t.delay);
                 if (mx + kHalfW <= tx - t.hw + 1 || mx - kHalfW >= tx + t.hw - 1) continue;
                 if (my <= t.y - t.h + 1 || my - bodyH >= t.y - 1) continue;
                 if (t.stompable && set_.stomp && mvy > 0.0f && pfeet <= t.y - t.h + 5.0f) return 0;  // a stomp: fine (it bounces)
@@ -1097,44 +1148,44 @@ PlayerInput LevelBot::think(LevelViewer& v, int tick) {
         return 0;
     };
     const int moveDir = in.right ? 1 : in.left ? -1 : 0;
-    if (onGround && !th.empty()) {
+    if ((onGround || perched) && !th.empty()) {
         int lookN = set_.skill == 0 ? 14 : set_.skill == 2 ? 34 : 26;
         if (curEdgeFrom_ == here && curEdge_ >= 0 && here >= 0 && out_[static_cast<size_t>(here)][static_cast<size_t>(curEdge_)].move == Move::Drop) lookN += 30;  // a drop: see the landing
         const int h0 = hitSoon(moveDir, in.jump, in.jump ? 70 : lookN, true);
         if (h0 > 0) {
-            // 1. a jump forward that touches nothing and lands on the map
-            bool jumped = false;
-            for (int d : {moveDir, 0}) {
-                if (jumped || (d == 0 && moveDir == 0 && false)) break;
-                if (hitSoon(d, true, 70, true) == 0) {
-                    int ln = -1, tk = 0;
-                    float lx = 0;
-                    const float jvy = base - (std::fabs(v.playerVx()) > 1.5f ? 0.5f : std::fabs(v.playerVx()) > 1.0f ? 0.25f : 0.0f);
-                    if (simulate(x, y, v.playerVx() + d * 0.4f, jvy, kHoldMax, d, big, ln, lx, tk) && ln >= 0) {
-                        in.jump = true;
-                        in.right = d > 0; in.left = d < 0;
-                        jumpHeld_ = 1;
-                        holdWant_ = kHoldMax;
-                        airborne_ = true;
-                        landX_ = lx + d * 8.0f;
-                        curEdge_ = -1;
-                        jumped = true;
-                        waitTicks_ = 0;
-                    }
-                }
+            // the choices, in order of preference: jump forward / up / back (landing on the map), back off, stand still.
+            // The first that touches nothing wins; if all touch something, the one that touches it latest (more time to rethink).
+            struct Opt { int steer; bool jump; float landX; int score; };
+            std::vector<Opt> opts;
+            const float jvy = base - (std::fabs(v.playerVx()) > 1.5f ? 0.5f : std::fabs(v.playerVx()) > 1.0f ? 0.25f : 0.0f);
+            for (int d : {moveDir, 0, -moveDir}) {
+                if (d == -moveDir && d == 0) continue;
+                int ln = -1, tk = 0;
+                float lx = 0;
+                if (!simulate(x, y, v.playerVx() + d * 0.4f, jvy, kHoldMax, d, big, ln, lx, tk) || ln < 0) continue;
+                const int hh = hitSoon(d, true, 70, true);
+                opts.push_back({d, true, lx + d * 8.0f, hh == 0 ? 1000 : hh});
             }
-            if (!jumped) {
-                // 2. back off / stand still, whichever stays clear; after a long wait, go anyway
-                ++waitTicks_;
-                if (waitTicks_ < 240) {
-                    in.jump = false;
-                    if (moveDir != 0 && hitSoon(-moveDir, false, lookN, true) == 0) { in.right = moveDir < 0; in.left = moveDir > 0; }
-                    else if (hitSoon(0, false, lookN, true) == 0) { in.right = in.left = false; }
-                    else if (hitSoon(0, true, 70, true) == 0) { in.jump = true; in.right = in.left = false; jumpHeld_ = 1; holdWant_ = kHoldMax; airborne_ = true; landX_ = x; }
+            if (moveDir != 0) { const int hh = hitSoon(-moveDir, false, lookN, true); opts.push_back({-moveDir, false, 0, hh == 0 ? 999 : hh}); }
+            { const int hh = hitSoon(0, false, lookN, true); opts.push_back({0, false, 0, hh == 0 ? 998 : hh}); }
+            const Opt* best = nullptr;
+            for (const Opt& o : opts)
+                if (!best || o.score > best->score) best = &o;
+            ++waitTicks_;
+            if (best && (waitTicks_ < 240 || best->score >= 998)) {
+                in.right = best->steer > 0; in.left = best->steer < 0;
+                in.jump = best->jump;
+                if (best->jump) {
+                    jumpHeld_ = 1;
+                    holdWant_ = kHoldMax;
+                    airborne_ = true;
+                    landX_ = best->landX;
+                    curEdge_ = -1;
+                    waitTicks_ = 0;
                 }
             }
         } else if (!in.jump && waitTicks_ > 0) waitTicks_ = std::max(0, waitTicks_ - 1);
-    } else if (!onGround && !climbing && !th.empty()) {
+    } else if (!onGround && !climbing && !perched && !th.empty()) {
         const int steer = in.right ? 1 : in.left ? -1 : 0;
         if (hitSoon(steer, false, 40, false) > 0) {
             int bestS = steer, bestH = 0;
@@ -1166,6 +1217,9 @@ PlayerInput LevelBot::think(LevelViewer& v, int tick) {
         if (gapBelow) in.jump = (tick & 1) == 0;
     }
     prevRun_ = in.run ? 1 : 0;
+    // a new jump from the ground needs a fresh press: Jump still held from the last one is let go for a tick first
+    if (in.jump && onGround && prevJump_) { in.jump = false; jumpHeld_ = 0; }
+    prevJump_ = in.jump ? 1 : 0;
     if (in.right && in.left) in.left = false;
     return in;
 }
@@ -1179,6 +1233,7 @@ std::string LevelBot::deathCause(LevelViewer& v, float x, float y) {
     float bd = 1e9f;
     const std::vector<Threat> th = threats(v);
     for (const Threat& t : th) {
+        if (t.delay > 0) continue;  // a shot not fired yet
         const float d = std::fabs(t.x - x) + std::fabs(t.y - t.h * 0.5f - (y - 8));
         if (d < bd) { bd = d; best = &t; }
     }

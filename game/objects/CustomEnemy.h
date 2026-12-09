@@ -226,6 +226,7 @@ public:
     int maxHp() const { return maxHp_; }
     float hpRatio() const { return maxHp_ > 0 ? static_cast<float>(hp_ < 0 ? 0 : hp_) / static_cast<float>(maxHp_) : 0.0f; }
     bool faceLeft() const { return faceLeft_; }
+    int weaponTimer() const { return weaponTimer_; }  // ticks since the last shot (read-only, for the level bot)
     void setFaceLeft(bool left) { faceLeft_ = left; heading_ = left ? 180.0f : 0.0f; }  // start facing (the level may set it)
     bool grounded() const { return grounded_; }
     bool frozen() const { return frozen_ > 0; }

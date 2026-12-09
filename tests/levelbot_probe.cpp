@@ -106,6 +106,7 @@ int main(int argc, char** argv) {
             const PlayerInput in = bot.think(viewer, t);
             viewer.setTestInput(in);
             const float x0 = viewer.playerX(), y0 = viewer.playerY();
+            const std::vector<LevelBot::Threat> before = LevelBot::threats(viewer);  // what was there the tick before (a shot pops when it hits)
             viewer.tick();
             if (viewer.stage() != stage) { std::printf("  t%-6d stage %d -> %d at %.0f,%.0f\n", t, stage, viewer.stage(), viewer.playerX(), viewer.playerY()); stage = viewer.stage(); }
             if (every > 0 && t % every == 0)
@@ -117,6 +118,9 @@ int main(int argc, char** argv) {
             if (viewer.lives() < lives0) {
                 std::printf("  t%-6d DIED at %.0f,%.0f (s%d): %s\n", t, x0, y0, viewer.stage(), LevelBot::deathCause(viewer, x0, y0).c_str());
                 std::printf("    %s\n", bot.debugLine().c_str());
+                for (const LevelBot::Threat& th : before)
+                    if (std::abs(th.x - x0) < 40 && std::abs(th.y - y0) < 60)
+                        std::printf("    touching before: %-14s x%.0f y%.0f hw%.0f h%.0f vx%.2f\n", th.name, th.x, th.y, th.hw, th.h, th.vx);
                 for (const LevelBot::Threat& th : LevelBot::threats(viewer))
                     if (std::abs(th.x - x0) < 200)
                         std::printf("    threat %-14s x%.0f y%.0f hw%.0f h%.0f vx%.2f stomp%d\n", th.name, th.x, th.y, th.hw, th.h, th.vx, th.stompable ? 1 : 0);
