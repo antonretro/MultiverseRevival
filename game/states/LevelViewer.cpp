@@ -4855,6 +4855,7 @@ LevelViewer::MarioPose LevelViewer::poseFor(const SpriteSheet& look, const std::
     pose.frames = static_cast<int>(anim->frames.size());
     if (t.stepCounter && styleWalkStride_ > 0.0f) counter = static_cast<int>(walkCycles_ * pose.frames);  // by distance (ours)
     pose.delay = t.delay;
+    if (marioAnim == "ClimbIdle" || marioAnim == "ClimbBackIdle") counter = 0;  // #66: holding still on a vine / ladder / fence = no animation, only moving animates [guess, verify vs 2.1]
     pose.slot = playeranim::frameSlot(counter, pose.frames, t.delay, t.once);
     pose.frame = anim->frames[static_cast<size_t>(pose.slot)];
     return pose;
