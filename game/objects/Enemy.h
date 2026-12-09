@@ -30,8 +30,9 @@ public:
 
     Enemy(Kind kind, float feetX, float feetY);
 
-    // marioX lets Piranha Plants stay hidden when Mario stands next to the pipe.
-    void tick(const CollisionFn& collisionAt, float stageGravity, float marioX = -1e9f);
+    // marioX lets Piranha Plants stay hidden when Mario stands next to the pipe; marioY (his feet) does the same for a
+    // sideways plant, whose pipe is the wall beside it (Mario level with its row).
+    void tick(const CollisionFn& collisionAt, float stageGravity, float marioX = -1e9f, float marioY = -1e9f);
 
     // Mario landed on it. Returns true if Mario should bounce (false: it can't be stomped).
     bool stomp(float marioX);

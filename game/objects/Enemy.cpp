@@ -283,6 +283,7 @@ void Enemy::releasePlace(float x, float feetY) {
 void Enemy::knockAway(float fromX) {
     held_ = false;
     bubbled_ = false;  // a knocked-away enemy is out of any bubble (it would otherwise skip its tick and hang in the air)
+    x_ = x();  // a sideways / ceiling plant pops from where it is drawn (x() / y() still read its direction here)
     y_ = y();
     state_ = State::KnockedAway;
     sink_ = 0;
@@ -291,7 +292,7 @@ void Enemy::knockAway(float fromX) {
     frozenTicks_ = 0;  // a frozen enemy that is kicked breaks free and falls away
 }
 
-void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
+void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float marioY) {
     if (state_ == State::Gone || !active_) return;
     if (frozenTicks_ > 0) {  // frozen: an ice block (Enemy.h freeze); it stands still unless thrown
         if (--frozenTicks_ == 0) {  // thaw: let go of the carrier, resume the original state (including resting/sliding shells)
@@ -354,7 +355,9 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
         // Up for the first half of the cycle, down for the second, 0.5 px/tick. Stays hidden while Mario is beside
         // the pipe (classic rule; inferred).
         const int t = cycle_++ % kPiranhaCycle;
-        const bool marioNear = std::fabs(marioX - x_) < 24.0f;
+        // Beside the pipe = across the plant's axis: x for Direction 0 / 2, y for a sideways plant (his middle, feet - 8,
+        // against its row Y; ours [I], the same 24 px).
+        const bool marioNear = sidePiranha() ? std::fabs(marioY - 8.0f - y_) < 24.0f : std::fabs(marioX - x_) < 24.0f;
         if (t < kPiranhaTurn) {
             if (!(marioNear && sink_ >= kPiranhaHeight)) sink_ = std::max(0.0f, sink_ - 0.5f);
         } else {

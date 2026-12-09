@@ -343,6 +343,30 @@ int main() {
         for (int i = 0; i < 110; ++i) right.tick(room, g, 1000.0f);  // going back in
         const Enemy::Box half = right.piranhaOutBox();
         CHECK(half.empty() || (half.l == 96.0f && half.r - half.l < 24.0f), "Going in: only the part right of the wall face is out");
+
+        // Mario beside the "pipe" keeps a hidden plant in: across its axis (y for a sideways plant, x for upright).
+        Enemy side(Enemy::Kind::Piranha, 104, 120), sideFar(Enemy::Kind::Piranha, 104, 120);
+        side.setPiranhaDirection(1);
+        sideFar.setPiranhaDirection(1);
+        for (Enemy* p : {&side, &sideFar}) { p->setType(3003); p->activate(); }
+        float sideMin = 1e9f, farMin = 1e9f;
+        for (int i = 0; i < 180; ++i) {
+            side.tick(room, g, 104.0f, 128.0f);        // level with its row, some way out from the wall
+            sideFar.tick(room, g, 104.0f, 40.0f);      // same x, far above: not beside it
+            sideMin = std::min(sideMin, side.piranhaSink());
+            farMin = std::min(farMin, sideFar.piranhaSink());
+        }
+        CHECK(sideMin >= 24.0f && farMin == 0.0f, "Sideways plant stays in while Mario is level with its row, not when he is just above in x");
+
+        // Knocked away, a sideways plant starts falling from where it was drawn.
+        Enemy pop(Enemy::Kind::Piranha, 104, 120);
+        pop.setPiranhaDirection(1);
+        pop.setType(3003);
+        pop.activate();
+        for (int i = 0; i < 80; ++i) pop.tick(room, g, 1000.0f);
+        const float drawnX = pop.x(), drawnY = pop.y();
+        pop.knockAway(0.0f);
+        CHECK(pop.x() == drawnX && pop.y() == drawnY, "A knocked-away sideways plant pops from its drawn position");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

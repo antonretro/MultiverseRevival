@@ -3415,7 +3415,7 @@ void LevelViewer::updateEnemies() {
                 e.activate(player_.x());
     }
     for (Enemy& e : enemies_) {
-        e.tick(collide, stageGravity_, player_.x());
+        e.tick(collide, stageGravity_, player_.x(), player_.y());
         // Ice-frozen enemy (Ice Ball) floats in water like the Demo 2.1 FrozenIce block (Enemy::floatFrozen). Water is
         // tested at the block's middle [I]. Only the ice freeze: the Stopwatch freeze never calls Enemy::freeze.
         if (e.frozen()) e.floatFrozen(objectInWater(e.x(), e.y() - e.height() * 0.5f), stageGravity_, collide, floatRand());
