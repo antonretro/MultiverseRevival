@@ -842,7 +842,8 @@ void LevelViewer::drawGoalPosts(int cx, int cy, int part) {
             if (sheetWithFrame("MapObject", fi, sh, tex)) drawFrame(sh, tex, fi, x, y, cx, cy);
         };
         if (part == 1) {
-            if (!g.hit()) sprite(80, g.x(), g.barY());
+            // Between its last two ticks at this frame's alpha (smooth at any frame rate, with the interpolated camera).
+            if (!g.hit()) sprite(80, g.x(), g.y() + (playing_ ? g.drawOffset(alpha_) : g.offset()));
             continue;
         }
         const float px = part == 0 ? g.x() - 16 : g.x() + 16;

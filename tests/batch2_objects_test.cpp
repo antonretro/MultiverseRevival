@@ -237,7 +237,26 @@ static void goalPrincess() {
         lo = std::fmin(lo, g.offset());
         hi = std::fmax(hi, g.offset());
     }
-    CHECK(nearf(lo, -128) && hi <= 2.01f && hi >= 0, "...between -128 and the bottom");
+    CHECK(nearf(lo, -130) && hi <= 2.01f && hi >= 0, "...between -130 (Demo 2.1 turns once past -128) and the bottom");
+    {
+        // Every tick the same 2 px step (no stall at either end), and the drawn bar glides between ticks (ours).
+        GoalPost m(100, 208);
+        bool even = true;
+        for (int i = 0; i < 300; ++i) {
+            m.savePrev();
+            const float before = m.offset();
+            m.tick();
+            even = even && nearf(std::fabs(m.offset() - before), 2);
+            if (i == 10) {
+                CHECK(nearf(m.drawOffset(0.0), before) && nearf(m.drawOffset(1.0), m.offset()) &&
+                          nearf(m.drawOffset(0.5), (before + m.offset()) / 2),
+                      "Goal Post: the drawn bar is between its last two ticks at the frame's alpha");
+            }
+        }
+        CHECK(even, "Goal Post: the bar moves exactly 2 px every tick, turning without a held frame");
+        m.savePrev();
+        CHECK(nearf(m.drawOffset(0.3), m.offset()), "Goal Post: a tick it did not move draws still (no jitter)");
+    }
     GoalPost s(100, 208);
     GoalPost s2(100, 208);
     for (int i = 0; i < 32; ++i) s.tick();

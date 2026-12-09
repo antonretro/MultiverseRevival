@@ -3714,6 +3714,7 @@ void LevelViewer::saveInterp() {
     interp_.save(marioIceBalls_);
     interp_.save(plat_.lifts);
     interp_.save(skulls_);
+    for (GoalPost& g : b2_.goalPosts) g.savePrev();  // the bar moves by its offset, not its position (GoalPost::drawOffset)
 }
 
 // The dark layer of Environments 1 / 2 / 6: black at alpha% * 255 / 100 (Demo 2.1 Stage draw FUN_00583ba0, end of the function [C]), n = the number
