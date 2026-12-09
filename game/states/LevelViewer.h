@@ -737,8 +737,12 @@ private:
     bool hideTiles_ = false, hideObjects_ = false;
     bool styleBlocksVanish_ = false, vanishOption_ = true;  // ours: style flag "MvrBlocksVanish" (SM64: a hit ! box breaks away, no used block) and GameConfig "SpentBlocksVanish" (off: a grey used block)
     std::array<bool, 9> sceneLayers_ = {true,true,true,true,true,true,true,true,true};
-    bool drawLiquidTile(int id, int x, int y, int worldTileX);
+    // stageLayer: the stage-wide liquid (BgLiquidBase) draws its body animated; a body tile of the tile layers does not.
+    bool drawLiquidTile(int id, int x, int y, int worldTileX, bool stageLayer = false);
     void drawLiquids(int cx, int cy, bool front);
+    // Looked up once per drawLiquids call: the themed Liquid sheet and the style's ClassicWaterAnimationStyle.
+    SDL_Texture* liquidImage_ = nullptr;
+    bool liquidClassic_ = false;
 
     std::function<bool(const PlacedObject&, int, int)> placeholder_;
     std::vector<Fallback> fallbacks_;  // this level's fallbacks (noteFallback), cleared by setupLevel
@@ -1342,6 +1346,8 @@ private:
     SDL_Texture* flakeTex_ = nullptr;
     BitmapFont speechFont_;   // world font for Speech Point bubbles (FontPP)
     bool speechFontTried_ = false;
+    BitmapFont warpTextFont_;  // Text objects (6009): the fixed 8 px grid, as Demo 2.1 draws them
+    bool warpTextFontTried_ = false;
     BitmapFont speechFontMono_;  // the same font, fixed width (an NPC with ProportionalPitch off)
     bool speechFontMonoTried_ = false;
     unsigned objRand_ = 12345;

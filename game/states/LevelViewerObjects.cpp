@@ -481,20 +481,22 @@ void LevelViewer::updateWarpZones() {
     }
 }
 
-// The world font is shared with the Speech Point bubbles; it is loaded on first use.
+// Text objects use the fixed-pitch Font grid (8 px a character, spaces included), not the proportional FontPP of the
+// Speech Point bubbles: Demo 2.1's draw queue for "+Let's Go!+" puts "Collect The Red Coins!" at x0 + 8 * i, frame =
+// character code, shadow at (+1, +1) [C, measured 2026-12-09]. Loaded on first use.
 void LevelViewer::drawWarpZoneText(int cx, int cy, bool front) {
     if (warpTexts_.empty()) return;
-    if (!speechFontTried_) {
-        speechFontTried_ = true;
-        try { speechFont_ = BitmapFont::load((fs::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
+    if (!warpTextFontTried_) {
+        warpTextFontTried_ = true;
+        try { warpTextFont_ = BitmapFont::load((fs::path(dataDir_) / "Resources" / "Sprite").string(), false); } catch (...) {}
     }
-    if (!speechFont_.loaded()) return;
+    if (!warpTextFont_.loaded()) return;
     const int worldW = screenLayout().worldW, worldH = screenLayout().worldH;
     for (const WarpZoneText& t : warpTexts_) {
         if (t.front != front || !t.visible() || t.text.empty()) continue;
         const float sxf = t.x - 8.0f - static_cast<float>(cx);
         const float syf = t.y - 16.0f - static_cast<float>(cy);
-        const int tw = speechFont_.textWidth(t.text), th = speechFont_.textHeight(t.text);
+        const int tw = warpTextFont_.textWidth(t.text), th = warpTextFont_.textHeight(t.text);
         if (sxf + tw * t.scale < -16 || syf + th * t.scale < -16 || sxf > worldW + 16 || syf > worldH + 16) continue;
         const unsigned argb = t.color | 0xFF000000u;
         if (t.scale <= 0.0f) continue;
@@ -512,12 +514,12 @@ void LevelViewer::drawWarpZoneText(int cx, int cy, bool front) {
         const int iy = smooth ? static_cast<int>(std::floor(ey)) : static_cast<int>(std::lround(ey));
         if (smooth) BitmapFont::setSubpixel((ex - ix) + subX / sc, (ey - iy) + subY / sc);
         if (std::fabs(t.scale - 1.0f) < 0.001f) {
-            speechFont_.draw(renderer_, *textures_, t.text, ix, iy, argb, BitmapFont::Align::Left, t.shadow);
+            warpTextFont_.draw(renderer_, *textures_, t.text, ix, iy, argb, BitmapFont::Align::Left, t.shadow);
         } else {
             float sx = 1, sy = 1;
             SDL_RenderGetScale(renderer_, &sx, &sy);
             SDL_RenderSetScale(renderer_, sx * t.scale, sy * t.scale);
-            speechFont_.draw(renderer_, *textures_, t.text, ix, iy, argb, BitmapFont::Align::Left, t.shadow);
+            warpTextFont_.draw(renderer_, *textures_, t.text, ix, iy, argb, BitmapFont::Align::Left, t.shadow);
             SDL_RenderSetScale(renderer_, sx, sy);
         }
         if (smooth) BitmapFont::setSubpixel(0.0, 0.0);
