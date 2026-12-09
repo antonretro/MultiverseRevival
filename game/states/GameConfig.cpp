@@ -11,6 +11,7 @@
 #include "game/profile/Mailbox.h"
 #include "game/profile/Shop.h"
 #include "game/profile/Stats.h"
+#include "game/ui/TitleLogos.h"
 
 namespace mvr {
 
@@ -136,6 +137,7 @@ std::string GameConfig::toJson() const {
     j["UiAccent"] = uiAccent;
     j["UiTheme"] = uiTheme;
     j["MenuLook"] = classicMenus ? "Classic" : "Modern";
+    j["Logo"] = logo;
     j["MenuFont"] = menuFont == 1 ? "HD" : menuFont == 2 ? "Pixel" : "Auto";
     j["MenuAnimations"] = menuAnimations;
     j["DustEffects"] = dustEffects;
@@ -227,6 +229,7 @@ bool GameConfig::fromJson(std::string_view text) {
     num("UiAccent", uiAccent, 0, 5);
     num("UiTheme", uiTheme, 0, 9);
     if (auto it = j.find("MenuLook"); it != j.end() && it->is_string()) classicMenus = it->get<std::string>() == "Classic";
+    if (auto it = j.find("Logo"); it != j.end() && it->is_string()) logo = titlelogo::normalise(it->get<std::string>());
     if (auto it = j.find("MenuFont"); it != j.end() && it->is_string()) {
         const std::string s = it->get<std::string>();
         menuFont = s == "HD" ? 1 : s == "Pixel" ? 2 : 0;

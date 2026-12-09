@@ -49,6 +49,12 @@ private:
     std::unique_ptr<UiSkin> bootSkin;
     std::unique_ptr<SpriteSheet> runSheet;  // MarioSmall (null: no Mario)
     SDL_Texture* runTex = nullptr;          // owned by bootTex
+    // Options > Logo (game/ui/TitleLogos.h): the title logo above LOADING, the setting read from config.json in the constructor.
+    std::string logoSetting = "Auto";
+    bool logoTried = false;
+    SDL_Texture* logoTex = nullptr;  // owned here (done() / the destructor free it)
+    int logoScale = 1;               // picture pixels per design unit (titlelogo::pictureScale)
+    void loadLogo();
 };
 
 // Snapshot mode (testing): --snapshot <folder> (or MVR_SNAPSHOT) renders every level once at its start

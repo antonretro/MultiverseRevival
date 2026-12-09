@@ -21,24 +21,37 @@
 #include "game/screens/LaunchArgs.h"
 #include "game/states/LevelViewer.h"
 #include "game/ui/Hud.h"
+#include "game/ui/TitleLogos.h"
 
 namespace mvr {
 
 BootScreen::BootScreen(Window& w, const std::vector<std::string>& dirs) : window(w), dataDirs(dirs) {
     // The player's UI theme (Options > UI theme) from the very first frame, so a light theme gets a light page with dark ink
     // (the loop applies it again each frame: AppFrame). One small file; MVR_UI_THEME=<n> overrides it for proof shots.
-    int theme = 0;
-    if (const char* th = std::getenv("MVR_UI_THEME")) {
-        theme = std::atoi(th);
-    } else {
-        GameConfig cfg;
-        const std::string user = vfs::userDir();
-        cfg.load(user.empty() ? std::string("config.json") : user + "config.json");
-        theme = cfg.uiTheme;
-    }
+    GameConfig cfg;
+    const std::string user = vfs::userDir();
+    cfg.load(user.empty() ? std::string("config.json") : user + "config.json");
+    int theme = cfg.uiTheme;
+    if (const char* th = std::getenv("MVR_UI_THEME")) theme = std::atoi(th);
     edlook::applyToKit(std::clamp(theme, 0, static_cast<int>(edlook::Count) - 1));
+    logoSetting = cfg.logo;
+    if (const char* lg = std::getenv("MVR_LOGO")) logoSetting = lg;  // proof shots: MVR_LOGO=Christmas ...
 }
-BootScreen::~BootScreen() = default;
+BootScreen::~BootScreen() {
+    if (logoTex) SDL_DestroyTexture(logoTex);
+}
+
+// The logo picture for Options > Logo (today's on Auto). Small enough to load at once on PC; the 3DS loads it from the
+// second boot frame on, so frame(0) is never held back (CLAUDE.md rule 1).
+void BootScreen::loadLogo() {
+    if (logoTried) return;
+    logoTried = true;
+    const std::string png = titlelogo::findPicture(titlelogo::pictureDirs(dataDirs), logoSetting, titlelogo::today());
+    if (png.empty()) return;
+    logoTex = vfs::loadTexture(window.renderer(), png);
+    logoScale = titlelogo::pictureScale(png);
+    if (logoTex) SDL_SetTextureScaleMode(logoTex, SDL_ScaleModeLinear);  // smooth at any size (4x on PC, 1x on consoles)
+}
 
 void BootScreen::loadAssets() {
     if (assetsTried || dataDirs.empty()) return;
@@ -82,6 +95,18 @@ void BootScreen::drawCard(SDL_Renderer* r, int pct, float runSec) {
     const kit::Look& L = kit::look();
     kit::fill(r, {0, 0, cv.w, cv.h}, L.bg);
     const float cx = cv.w / 2, cy = cv.h / 2;
+    // Options > Logo: the title logo above the headline, at its design size (shrunk to fit a small screen).
+    if (logoTex) {
+        int w = 0, h = 0;
+        SDL_QueryTexture(logoTex, nullptr, nullptr, &w, &h);
+        const float k = static_cast<float>(std::max(1, logoScale));
+        const float dw = w / k, dh = h / k, top = 8, bottom = cy - 36;
+        const float s = std::min({1.0f, (bottom - top) / std::max(1.0f, dh), (cv.w - 24) / std::max(1.0f, dw)});
+        if (s > 0) {
+            const SDL_FRect dst{cx - dw * s / 2, (top + bottom) / 2 - dh * s / 2, dw * s, dh * s};
+            SDL_RenderCopyF(r, logoTex, nullptr, &dst);
+        }
+    }
     // The in-game headline treatment (the game's pixel font, outline + shadow), like PAUSE / STAGE CLEAR.
     if (bootSkin) kit::headline(r, "LOADING", cx, cy - 30, 16, cv.w - 32, kit::HeadlineColours::Classic);
     // The bar: a pill track, its fill the striped header look (area colour + slow darker diagonal stripes) in Mario red.
@@ -146,13 +171,18 @@ void BootScreen::frame(int pct) {
     static bool shotsDone = false;  // dev proof shots, once, before the 100 ms gate
     if (!shotsDone) {
         shotsDone = true;
-        if (std::getenv("MVR_BOOT_SHOT")) { loadAssets(); saveProofShots(); }
+        if (std::getenv("MVR_BOOT_SHOT")) { loadAssets(); loadLogo(); saveProofShots(); }
     }
 #if !defined(__3DS__) && !defined(__WII__)  // consoles: the loading screen at once (CLAUDE.md)
     if (!bootShownAt && SDL_GetTicks() - bootStart < 100) return;
 #endif
     SDL_PumpEvents();  // keeps the window responsive (not "not responding") while loading
     loadAssets();      // once; small (the font sheet + MarioSmall), and a failure only leaves parts out
+#ifdef __3DS__
+    if (pct > 0) loadLogo();  // the 3DS's first frame shows at once; the logo joins on the next one
+#else
+    loadLogo();
+#endif
     const Uint32 now = SDL_GetTicks();
     if (!bootShownAt) bootShownAt = now;
     anim::tick(lastFrameAt ? static_cast<float>(now - lastFrameAt) / 1000.0f : 0.0f);  // the stripes' clock
@@ -175,6 +205,8 @@ void BootScreen::done() {
     runTex = nullptr;
     bootSkin.reset();
     bootTex.reset();
+    if (logoTex) SDL_DestroyTexture(logoTex);
+    logoTex = nullptr;
 }
 
 int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const LaunchArgs& args) {

@@ -1,5 +1,6 @@
 #pragma once
 #include <functional>
+#include <memory>
 #include <string>
 #include <SDL_keycode.h>
 #include <array>
@@ -190,6 +191,7 @@ private:
     pixelart::Bitmap profileAvatar_;
     int profileFlag_ = -1, profileBg_ = 0;
     bool imageLogo_ = false;  // logoPng_ is a whole picture, not an Etc sheet
+    int logoScale_ = 1;       // its picture pixels per design unit (titlelogo::pictureScale: 4 for ours on PC)
     mutable SDL_Texture* logoTex_ = nullptr;  // created on first draw (needs the renderer)
     // Hit rects measured by layout() / draw() (kit units).
     mutable kit::FRect rects_[kItemCount]{};
@@ -393,7 +395,7 @@ public:
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
                 kFrameRate, kVSync, kHudStyle, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
-                kTutorial, kControls, kUiTheme, kHeaderFont, kNeoarcPictures, kHelper, kLanguage, kRealtimeTimer, kShake, kDialogue, kMenuFont, kMenuAnim, kPerformance, kShowFps, kViewZoom, kWonder3D, kPauseMusic, kDustFx, kItemCount };  // kDustFx: GameConfig "DustEffects" (ours); kPauseMusic: GameConfig "PauseMusic" (engine/audio/PauseMusic.h); kUiTheme: GameConfig "UiTheme" (edlook list); kLanguage: GameConfig "Language" (engine/ui/Lang.h); kRealtimeTimer / kShake: Demo 2.1 config
+                kTutorial, kControls, kUiTheme, kHeaderFont, kNeoarcPictures, kHelper, kLanguage, kRealtimeTimer, kShake, kDialogue, kMenuFont, kMenuAnim, kPerformance, kShowFps, kViewZoom, kWonder3D, kPauseMusic, kDustFx, kLogo, kItemCount };  // kLogo: GameConfig "Logo" (game/ui/TitleLogos.h); kDustFx: GameConfig "DustEffects" (ours); kPauseMusic: GameConfig "PauseMusic" (engine/audio/PauseMusic.h); kUiTheme: GameConfig "UiTheme" (edlook list); kLanguage: GameConfig "Language" (engine/ui/Lang.h); kRealtimeTimer / kShake: Demo 2.1 config
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };
     enum class Zone { Tabs, Rows, Footer, Search };
@@ -568,6 +570,9 @@ public:
     void pointer(int x, int y, bool click);  // window-UI coordinates
     void wheel(int dy);
     float scrollTarget() const { return target_; }  // where the roll is heading (u from the top)
+    // Options > Logo: the logo picture the hero shows instead of the "MULTIVERSE REVIVAL" text ("" = the text).
+    void setLogo(const std::string& png);
+    const std::string& logo() const { return logoPng_; }
 
     enum class Kind { Heading, Label, Name, Note, Gap };
     struct Line {
@@ -578,6 +583,9 @@ public:
 
 private:
     std::vector<Line> lines_;
+    std::string logoPng_;
+    mutable std::shared_ptr<SDL_Texture> logoTex_;  // loaded on first draw (needs the renderer)
+    mutable bool logoTried_ = false;
     mutable float target_ = 0;
     int idle_ = 0, pendingWheel_ = 0;
     bool pendingBack_ = false, dragBar_ = false;

@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="Mario Multiverse Revival" width="600"></p>
+
 # Multiverse Revival
 
 A preservation and reconstruction project for **Mario Multiverse** (internal name *SFMB*, by neoarc), shared publicly with neoarc's permission.

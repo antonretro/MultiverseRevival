@@ -124,6 +124,9 @@ struct GameConfig {
     // (the kit, default); true = Classic, the Beta 4 orange-box pixel menus where a screen still has them (Adventure save
     // files, Select World). Saved as "Modern" / "Classic".
     bool classicMenus = false;
+    // "Logo" (ours, Anthony 2026-12-08): Options > Video > Logo, the title / boot / credits logo. A plain string: "Auto"
+    // (default, seasonal), "Revival", "Classic", "Christmas", "Halloween", "New Year", "Easter" (game/ui/TitleLogos.h).
+    std::string logo = "Auto";
     // "HeaderFont" (ours, Beta 5.1 row 46): Options > Video > Font. 0 = Default, 1 = Mario (MARIO_Font_v3_Solid.otf),
     // 2 = Mario Maker (MARIOMAKER.otf), 3 = Pixel.
     // Anthony 2026-12-04: the Mario font is the default on HD systems (PC, Android, macOS, Linux, Wii U); the

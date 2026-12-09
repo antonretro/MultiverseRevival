@@ -52,6 +52,7 @@ void Options::update(const UiInput& in) {
             a.saveConfig();
             if (a.neoarcService) a.neoarcService->setPicturesEnabled(a.config.neoarcPictures);
             a.applyWindow();
+            a.applyLogo();  // Options > Logo
             a.audio.setVolumes(a.config.volumeBGM, a.config.volumeSE);
             // Wonder 3D backgrounds picks the renderer at start: offer to restart for the player (Anthony: "Shouldn't it
             // restart it for me?"). Later = back to Options (the row keeps "Restart to apply").
