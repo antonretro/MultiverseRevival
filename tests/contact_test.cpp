@@ -154,8 +154,11 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         // 3. Stomp chain: falling onto two overlapping Goombas: both stomped, 100 then 200, Mario not hurt.
         v.newLevel("stomp chain");
         // Both walk left 0.5 px/tick and Mario lands ~17 ticks later: they start 8.5 px right so both are under him then.
-        put(v, "Enemy", {{"Type", 3001}, {"X", 108.5}, {"Y", 208.0}});
-        put(v, "Enemy", {{"Type", 3001}, {"X", 116.5}, {"Y", 208.0}});
+        // Stacked on the same X: since walkers turn on an enemy ahead of them (Enemy::enemyAhead, 7.8 vfunction224 [C 7.8]), a pair
+        // 8 px apart split at once (the rear one turned and walked away, so only one was under Mario); at the same X neither is
+        // "ahead" of the other and they walk together, as two overlapping Goombas do.
+        put(v, "Enemy", {{"Type", 3001}, {"X", 112.5}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 112.5}, {"Y", 208.0}});
         v.startPlaytest(104, 150);
         const int scoreC = v.score();
         dead = false;
@@ -1144,21 +1147,17 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             }
         }
         {  // A block bumped from below under a walking Bob-omb knocks it away (type 2), it does not light it.
+            // The brick goes in after the play starts (play reloads the level, as in "bump kills" below); a tile edited before
+            // startPlaytest was dropped, so the Bob-omb fell to the floor and there was nothing to bump (the first FAIL).
             v.newLevel("bump bobomb");
-            v.editTile(10, 10, 1);
             put(v, "Enemy", {{"Type", 3022}, {"X", 168.0}, {"Y", 160.0}});
-            v.startPlaytest(168, 208);
-            PlayerInput jump;
-            jump.jump = true;
-            bool knocked = false, ignited = false;
-            for (int i = 0; i < 30; ++i) {
-                v.setTestInput(i < 12 ? jump : PlayerInput{});
-                v.tick();
-                const Bobomb& b = v.batch3().bobombs[0];
-                knocked = knocked || b.isKnockedAway();
-                ignited = ignited || b.isIgnited();
-            }
-            v.setTestInput({});
+            v.startPlaytest(60, 208);
+            v.setTileForTests(10, 10, 1);
+            const float vx0 = v.batch3().bobombs[0].vx(), vy0 = v.batch3().bobombs[0].vy();
+            v.hitBlockForTests(10, 10);
+            const Bobomb& b = v.batch3().bobombs[0];
+            const bool knocked = b.isKnockedAway() && std::fabs(b.vx() - vx0) < 1e-4f && std::fabs(b.vy() - vy0) < 1e-4f;
+            const bool ignited = b.isIgnited();
             CHECK(knocked && !ignited, "bump: a Bob-omb on a bumped block is knocked away (state 9, vx / vy unchanged: the handler sets them only for 0xfa1 / 0xbcc / 0xfa7), not lit [C]");
         }
 
@@ -1484,7 +1483,9 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         // The rest take the base 0x4a reaction (vy -3.0, dies); Batch3 classes have no flipped sprite and go the way their stomp does [I].
         const auto& b3 = v.batch3();
         CHECK(b3.wigglers.size() == 1 && !b3.wigglers[0].isAngry(), "bump: Wiggler is immune (Demo 2.1 0x0048c000)");
-        CHECK(b3.bobombs.size() == 1 && b3.bobombs[0].isIgnited(), "bump: Bob-omb takes type 2 (Demo 2.1 0x0047ee10), lit like a stomp [I]");
+        // Was "lit like a stomp [I]" (a guess); the handler FUN_0047cc70 knocks it away (state 9, no fuse) [C], see 13c.
+        CHECK(b3.bobombs.size() == 1 && b3.bobombs[0].isKnockedAway() && !b3.bobombs[0].isIgnited(),
+              "bump: Bob-omb takes type 2 (Demo 2.1 0x0047ee10) and is knocked away, not lit (FUN_0047cc70) [C]");
         CHECK(b3.montyMoles.size() == 1 && b3.montyMoles[0].squashed(), "bump: Monty Mole defeated");
         CHECK(b3.rockyWrenches.size() == 1 && b3.rockyWrenches[0].gone(), "bump: Rocky Wrench defeated");
         CHECK(b3.magikoopas.size() == 1 && b3.magikoopas[0].gone(), "bump: Magikoopa defeated");
