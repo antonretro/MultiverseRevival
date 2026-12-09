@@ -49,6 +49,19 @@ struct B3Instance {
     float t[3] = {0, 0, 0};
     float biggestScale = 1;
     float drift = 0;  // world units per second along x (cloud drift, DVBasePosLocator TimeScrollRateX)
+    int cluster = -1;       // its depth group (Scene3D::clusters), for the sideways repeat
+    bool mirrored = false;  // a drawn copy mirrored in x (the repeat's odd copies): the winding flips
+};
+
+// Ours (Anthony's rule: no gaps, backgrounds reach every edge). The exported worlds are only as long as the course piece they
+// came from (GhostHouse ~50 units, Autumn ~150), far shorter than a level, so past their end only sky showed. Instances are
+// grouped by depth; each group repeats along x with its own width, every other copy mirrored (each seam meets its own edge, so
+// no hard seam). top: the highest world y the group covers across most of its width (the tall-level camera cap, Backdrop3D::draw).
+struct B3Cluster {
+    float a = 0, b = 0;      // world x extent
+    float zNear = 0, zFar = 0;
+    float top = -1e30f;      // highest row covered over >= 60 % of [a, b]; -1e30 none
+    bool mirror = true;      // false when a member drifts (clouds): plain repeat, the drift wrapped by the width
 };
 
 // Camera: the level camera's centre in Wonder world units (1 unit = one 16 px tile) and the lens.
@@ -73,6 +86,7 @@ struct Scene3D {
     std::vector<B3Mesh> meshes;
     std::vector<std::vector<uint32_t>> models;   // mesh indices per model
     std::vector<B3Instance> instances;           // sorted back to front
+    std::vector<B3Cluster> clusters;             // depth groups (B3Cluster)
 };
 
 class Backdrop3D {
@@ -119,6 +133,12 @@ private:
     double groundShift(int screenH, double dist);
     int shiftH_ = -1;
     double shiftD_ = -1, shift_ = 0;
+    // Sideways repeat (B3Cluster): groups made once at load; the copies to draw this frame (both paths read drawn_).
+    void buildClusters();
+    void layoutCopies(const B3Camera& cam, double seconds);
+    std::vector<B3Instance> drawn_;
+    // Tall levels: how far (units) the 3D camera may rise above the lowest camera before no group reaches the screen top.
+    double riseCap(const B3Camera& bottomCam) const;
 };
 
 }  // namespace mvr

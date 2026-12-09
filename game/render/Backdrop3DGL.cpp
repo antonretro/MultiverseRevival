@@ -236,11 +236,12 @@ void main() {
     if (uFlags.w == 1 && a < 0.02) discard;
     vec3 N = normalize(vN);
     vec3 V = normalize(uCam.xyz - vW);
-    if (!gl_FrontFacing) N = -N;
+    bool mirrored = uScroll.w > 0.5;                  // a mirrored repeat copy: the winding and the bitangent's handedness flip
+    if (gl_FrontFacing == mirrored) N = -N;
     if (uFlags.x == 1) {
         vec3 tn = texture(uNrm, vUv).xyz * 2.0 - 1.0;
         vec3 T = normalize(vT.xyz - N * dot(vT.xyz, N));
-        vec3 B = cross(N, T) * vT.w;
+        vec3 B = cross(N, T) * vT.w * (mirrored ? -1.0 : 1.0);
         N = normalize(mat3(T, B, N) * vec3(tn.xy, max(tn.z, 0.2)));
     }
     vec3 col;
@@ -355,7 +356,7 @@ void main() {                                         // r: edge height / kGap, 
         oCol = vec4(qt / kGap, 1.0, bandT / kBandTop, 0.0);
         return;
     }
-    if (covered(vec2(x, 0.5 / float(textureSize(uScene, 0).y)))) return;
+    if (covered(vec2(x, 0.5 / float(textureSize(uScene, 0).y)))) { oCol = vec4(0.0, 0.0, 0.0, 1.0); return; }  // a: drawn down to the bottom
     float q = -1.0;
     for (int i = 1; i <= 64; ++i) {
         float y = kGap * float(i) / 64.0;
@@ -368,7 +369,7 @@ void main() {                                         // r: edge height / kGap, 
         if (!covered(vec2(x, y))) break;
         band = y - e;
     }
-    oCol = vec4(q / kGap, 1.0, band / kBand, 1.0);
+    oCol = vec4(q / kGap, 1.0, band / kBand, 0.0);
 }
 )";
 const char* kCompFrag = R"(
@@ -417,11 +418,14 @@ void main() {
         float q = Q.r * kGap, e = q + kEdge;
         if (Q.g > 0.5 && uv.y < e) {
             bool strip = true;                        // a strip, not a ragged silhouette: every tap across the screen has a gap
-            for (int i = 0; i <= 8; ++i) {           // whose edge sits at nearly the same height
+            int edges = 0;                            // whose edge sits at nearly the same height, or is drawn down to the bottom
+            for (int i = 0; i <= 8; ++i) {           // (a pillar foot of a repeated GhostHouse copy); at least 5 taps show the edge
                 vec4 o = colQ((float(i) + 0.5) / 9.0);
+                if (o.a > 0.5) continue;
                 if (o.g < 0.5 || abs(o.r * kGap - q) > kFlat) { strip = false; break; }
+                ++edges;
             }
-            if (strip) {                              // the floor's own picture above the edge, mirrored back and forth (no seams,
+            if (strip && edges >= 5) {                // the floor's own picture above the edge, mirrored back and forth (no seams,
                 float band = Q.b * kBand;             // no streaks); a floor thinner than that: its edge row, stretched
                 float d = e - uv.y;
                 float t = band > 0.0 ? mod(d, 2.0 * band) : 0.0;
@@ -845,7 +849,7 @@ static bool ensureTarget(B3Gl* g, SDL_Renderer* r, int w, int h) {
     return true;
 }
 
-SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Camera& cam, double seconds) {
+SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const std::vector<B3Instance>& insts, const B3Camera& cam, double seconds) {
     if (!g) return nullptr;
     float sx = 1, sy = 1;
     SDL_RenderGetScale(r, &sx, &sy);
@@ -940,7 +944,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
     };
     for (int pass = 0; pass < 2; ++pass) {  // 0: opaque + cut-outs (depth buffer), 1: clouds (blended, back to front, no depth write)
         if (pass == 1) { g1.Enable(GL_BLEND); gl.glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); g1.DepthMask(0); g1.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE); }
-        for (const B3Instance& inst : scene.instances) {
+        for (const B3Instance& inst : insts) {
             const double dzc = D - inst.t[2];
             if (dzc < 2.0) continue;
             float M[9];
@@ -981,6 +985,7 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const B3Ca
                 du.flags[2] = cloud;
                 du.flags[3] = (m.flags & 1) != 0;
                 du.scroll[0] = m.scrollU * static_cast<float>(seconds); du.scroll[1] = m.scrollV * static_cast<float>(seconds); du.scroll[2] = m.mp[3];
+                du.scroll[3] = inst.mirrored ? 1.f : 0.f;
                 gl.glBufferData(GL_UNIFORM_BUFFER, sizeof du, &du, GL_STREAM_DRAW);
                 if (pass == 0) { if (m.flags & 1) g1.Enable(GL_SAMPLE_ALPHA_TO_COVERAGE); else g1.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE); }
                 const B3GlMesh& gm = g->meshes[mi];
@@ -1052,7 +1057,7 @@ bool b3glSupported(SDL_Renderer*) { return false; }
 B3Gl* b3glCreate(SDL_Renderer*, const Scene3D&) { return nullptr; }
 void b3glDestroy(B3Gl*) {}
 double b3glGpuMs(const B3Gl*) { return 0.0; }
-SDL_Texture* b3glDraw(B3Gl*, SDL_Renderer*, const Scene3D&, const B3Camera&, double) { return nullptr; }
+SDL_Texture* b3glDraw(B3Gl*, SDL_Renderer*, const Scene3D&, const std::vector<B3Instance>&, const B3Camera&, double) { return nullptr; }
 }  // namespace mvr
 
 #endif

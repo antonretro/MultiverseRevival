@@ -73,6 +73,146 @@ void Backdrop3D::clear() {
     shiftH_ = -1;
     shiftD_ = -1;
     shift_ = 0;
+    drawn_.clear();
+}
+
+// Sideways repeat, step 1 (once per load; B3Cluster in Backdrop3D.h). Instances are grouped by depth: sorted by their centre z,
+// a new group starts where the next one is more than kDepthGap units further forward. Each group's x extent is its repeat width.
+// top: a coarse raster (kCell units) of the group's solid triangles (no clouds, no additive glow) seen straight on; the highest
+// row covered across >= 60 % of the width. A lone pillar or tower does not count; a wall or a ridge line does.
+void Backdrop3D::buildClusters() {
+    constexpr double kDepthGap = 10.0, kCell = 0.5, kTopCover = 0.6;
+    scene_.clusters.clear();
+    const size_t n = scene_.instances.size();
+    struct Box { double x0 = 1e30, x1 = -1e30, y0 = 1e30, y1 = -1e30, z0 = 1e30, z1 = -1e30; };
+    std::vector<Box> box(n);
+    auto world = [](const B3Instance& in, const B3Vertex& v, int k) {
+        return static_cast<double>(in.m[k * 3] * v.x + in.m[k * 3 + 1] * v.y + in.m[k * 3 + 2] * v.z + in.t[k]);
+    };
+    for (size_t i = 0; i < n; ++i) {
+        const B3Instance& in = scene_.instances[i];
+        for (uint32_t mi : scene_.models[in.model])
+            for (const B3Vertex& v : scene_.meshes[mi].verts) {
+                const double x = world(in, v, 0), y = world(in, v, 1), z = world(in, v, 2);
+                Box& b = box[i];
+                b.x0 = std::min(b.x0, x); b.x1 = std::max(b.x1, x);
+                b.y0 = std::min(b.y0, y); b.y1 = std::max(b.y1, y);
+                b.z0 = std::min(b.z0, z); b.z1 = std::max(b.z1, z);
+            }
+    }
+    std::vector<size_t> order;
+    for (size_t i = 0; i < n; ++i) if (box[i].x0 <= box[i].x1) order.push_back(i);
+    std::stable_sort(order.begin(), order.end(), [&](size_t p, size_t q) { return box[p].z0 + box[p].z1 < box[q].z0 + box[q].z1; });
+    double lastZ = -1e30;
+    std::vector<std::vector<size_t>> groups;
+    for (size_t i : order) {
+        const double zc = (box[i].z0 + box[i].z1) / 2;
+        if (groups.empty() || zc - lastZ > kDepthGap) groups.emplace_back();
+        groups.back().push_back(i);
+        lastZ = zc;
+    }
+    for (const std::vector<size_t>& g : groups) {
+        B3Cluster c;
+        double x0 = 1e30, x1 = -1e30, y0 = 1e30, y1 = -1e30, z0 = 1e30, z1 = -1e30;
+        for (size_t i : g) {
+            x0 = std::min(x0, box[i].x0); x1 = std::max(x1, box[i].x1);
+            y0 = std::min(y0, box[i].y0); y1 = std::max(y1, box[i].y1);
+            z0 = std::min(z0, box[i].z0); z1 = std::max(z1, box[i].z1);
+            if (scene_.instances[i].drift != 0.f) c.mirror = false;
+        }
+        c.a = static_cast<float>(x0); c.b = static_cast<float>(x1);
+        c.zFar = static_cast<float>(z0); c.zNear = static_cast<float>(z1);
+        // coverage raster for the top (capped size: very wide or tall groups use bigger cells)
+        const double cell = std::max(kCell, std::max((x1 - x0) / 1024.0, (y1 - y0) / 512.0));
+        const int cw = std::max(1, static_cast<int>(std::ceil((x1 - x0) / cell))), ch = std::max(1, static_cast<int>(std::ceil((y1 - y0) / cell)));
+        std::vector<uint8_t> grid(static_cast<size_t>(cw) * ch, 0);
+        for (size_t i : g) {
+            const B3Instance& in = scene_.instances[i];
+            for (uint32_t mi : scene_.models[in.model]) {
+                const B3Mesh& m = scene_.meshes[mi];
+                if (m.flags & (2 | 4)) continue;
+                for (size_t t = 0; t + 2 < m.tris.size(); t += 3) {
+                    double px[3], py[3];
+                    for (int k = 0; k < 3; ++k) {
+                        const B3Vertex& v = m.verts[m.tris[t + k]];
+                        px[k] = (world(in, v, 0) - x0) / cell;
+                        py[k] = (world(in, v, 1) - y0) / cell;
+                    }
+                    const double area = (px[1] - px[0]) * (py[2] - py[0]) - (px[2] - px[0]) * (py[1] - py[0]);
+                    if (std::fabs(area) < 1e-9) continue;
+                    const int gx0 = std::max(0, static_cast<int>(std::floor(std::min({px[0], px[1], px[2]})))),
+                              gx1 = std::min(cw - 1, static_cast<int>(std::ceil(std::max({px[0], px[1], px[2]})))),
+                              gy0 = std::max(0, static_cast<int>(std::floor(std::min({py[0], py[1], py[2]})))),
+                              gy1 = std::min(ch - 1, static_cast<int>(std::ceil(std::max({py[0], py[1], py[2]}))));
+                    for (int gy = gy0; gy <= gy1; ++gy)
+                        for (int gx = gx0; gx <= gx1; ++gx) {
+                            const double qx = gx + 0.5, qy = gy + 0.5;
+                            const double w0 = (px[1] - qx) * (py[2] - qy) - (px[2] - qx) * (py[1] - qy);
+                            const double w1 = (px[2] - qx) * (py[0] - qy) - (px[0] - qx) * (py[2] - qy);
+                            const double w2 = (px[0] - qx) * (py[1] - qy) - (px[1] - qx) * (py[0] - qy);
+                            if ((w0 >= 0 && w1 >= 0 && w2 >= 0) || (w0 <= 0 && w1 <= 0 && w2 <= 0)) grid[static_cast<size_t>(gy) * cw + gx] = 1;
+                        }
+                }
+            }
+        }
+        for (int gy = ch - 1; gy >= 0; --gy) {
+            int on = 0;
+            for (int gx = 0; gx < cw; ++gx) on += grid[static_cast<size_t>(gy) * cw + gx];
+            if (on >= kTopCover * cw) { c.top = static_cast<float>(y0 + (gy + 1) * cell); break; }
+        }
+        for (size_t i : g) scene_.instances[i].cluster = static_cast<int>(scene_.clusters.size());
+        scene_.clusters.push_back(c);
+    }
+}
+
+// Sideways repeat, step 2 (per frame): every instance, plus its copies k * width along x where its group is in view. Odd copies
+// of a group without drift are mirrored about the group's middle (x -> a + b - x + k * width): copy 1 starts with copy 0's last
+// column, so no seam. A drifting group (clouds) repeats plainly, its drift wrapped by the width so the copies flow on.
+void Backdrop3D::layoutCopies(const B3Camera& cam, double seconds) {
+    drawn_.clear();
+    const double D = cam.dist;
+    for (const B3Instance& inst : scene_.instances) {
+        const B3Cluster* c = inst.cluster >= 0 && inst.cluster < static_cast<int>(scene_.clusters.size()) ? &scene_.clusters[static_cast<size_t>(inst.cluster)] : nullptr;
+        const double P = c ? static_cast<double>(c->b) - c->a : 0.0;
+        if (!c || P < 4.0) { drawn_.push_back(inst); continue; }
+        const double dzFar = std::max(2.0, D - c->zFar);
+        const double halfW = cam.screenW / 32.0 * dzFar / D + 1.0;  // the widest view of the group (its farthest piece), units
+        // Copies step a little less than the width (kOverlap units), so the soft / alpha-cut edge of a piece never leaves a
+        // hairline at the seam: the next copy's front covers this one's end face (Beach's wave wall showed a light line).
+        constexpr double kOverlap = 1.0;
+        const double S = P - kOverlap;
+        const double off = c->mirror ? 0.0 : std::fmod(static_cast<double>(inst.drift) * seconds, S);
+        const int k0 = static_cast<int>(std::floor((cam.x - halfW - c->b - std::fabs(off)) / S));
+        const int k1 = std::min(k0 + 64, static_cast<int>(std::ceil((cam.x + halfW - c->a + std::fabs(off)) / S)));
+        for (int k = k0; k <= k1; ++k) {
+            B3Instance cp = inst;
+            cp.drift = 0;
+            if (c->mirror && (k & 1)) {
+                for (int j = 0; j < 3; ++j) cp.m[j] = -inst.m[j];
+                cp.t[0] = static_cast<float>(static_cast<double>(c->a) + c->b - inst.t[0] + k * S);
+                cp.mirrored = true;
+            } else {
+                cp.t[0] = static_cast<float>(inst.t[0] + off + k * S);
+            }
+            drawn_.push_back(cp);
+        }
+    }
+}
+
+// Tall levels (ours, like the 2D TopAndBottom layers): at the lowest camera bottomCam, how far (units) the 3D camera can rise while
+// some group's top (B3Cluster::top, at its middle depth) still reaches the screen top. 0 when none reaches it even there.
+double Backdrop3D::riseCap(const B3Camera& bottomCam) const {
+    const double D = bottomCam.dist;
+    double best = 0.0;
+    for (const B3Cluster& c : scene_.clusters) {
+        if (c.top < -1e29f) continue;
+        const double dz = D - (static_cast<double>(c.zNear) + c.zFar) / 2.0;
+        if (dz < 2.0) continue;
+        // the screen top shows world y cam.y + (screenH / 2) * dz / (16 D) at that depth
+        const double camYTop = c.top - bottomCam.screenH / 2.0 * dz / (16.0 * D);
+        best = std::max(best, camYTop - bottomCam.y);
+    }
+    return best;
 }
 
 // Ours (Anthony's b6 report: a lavender band between the Wonder 3D floor and the level's tiles). A world whose nearest
@@ -230,6 +370,7 @@ bool Backdrop3D::loadFile(SDL_Renderer* r, const std::string& path) {
     }
     if (!in.ok) { clear(); return false; }
     std::stable_sort(scene_.instances.begin(), scene_.instances.end(), [](const B3Instance& a, const B3Instance& b) { return a.t[2] < b.t[2]; });
+    buildClusters();
     if (b3glSupported(r)) gl_ = b3glCreate(r, scene_);  // GPU path when the renderer is OpenGL; else the CPU path below
     if (gl_) SDL_Log("Backdrop3D: GPU path (OpenGL, own shaders, depth buffer, MSAA)");
     else if (!cpuPathAllowed()) {  // no OpenGL renderer: the plain CPU projection looks worse than the 2D layers, so those draw (MVR_B3_CPU=1 forces it, dev)
@@ -272,9 +413,25 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
     cam.screenW = screenW;
     cam.screenH = screenH;
     cam.x = (camX + screenW / 2.0) / 16.0 + P[19];  // P[19]: the course's start x offset
-    cam.y = (levelHeightPx - (camY + screenH / 2.0)) / 16.0 + P[5] + groundShift(screenH, cam.dist);
+    // Tall levels (ours, Anthony's no-gap rule; the 2D TopAndBottom layers squeeze their travel the same way): camMax is the lowest
+    // camera (Backdrop.cpp). The 3D camera follows the level camera's rise 1:1 only while some group still reaches the screen top
+    // (riseCap); a level taller than that squeezes the whole climb into it, so the world stays in view at the very top. What is left
+    // (a wall that never reaches the top, GhostHouse) the GL top / bottom gap fills cover.
+    const double camMax = levelHeightPx - (screenH + 16.0);
+    double camYUse = camY;
+    if (camMax > 0) {
+        B3Camera bottom = cam;
+        bottom.y = (levelHeightPx - (camMax + screenH / 2.0)) / 16.0 + P[5] + groundShift(screenH, cam.dist);
+        const double riseMax = camMax / 16.0, cap = riseCap(bottom);
+        if (riseMax > cap) {
+            const double rise = std::clamp((camMax - camY) / 16.0, 0.0, riseMax);
+            camYUse = camMax - rise * (cap / riseMax) * 16.0;
+        }
+    }
+    cam.y = (levelHeightPx - (camYUse + screenH / 2.0)) / 16.0 + P[5] + groundShift(screenH, cam.dist);
+    layoutCopies(cam, seconds);
     if (gl_) {
-        if (SDL_Texture* t = b3glDraw(gl_, r, scene_, cam, seconds)) {
+        if (SDL_Texture* t = b3glDraw(gl_, r, scene_, drawn_, cam, seconds)) {
             const SDL_Rect dst{0, 0, screenW, screenH};
             SDL_RenderCopyEx(r, t, nullptr, &dst, 0, nullptr, SDL_FLIP_VERTICAL);
             lastTris_ = 0;
@@ -332,7 +489,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
     std::vector<float> sx, sy, sf;
     std::vector<char> okv;
 
-    for (const B3Instance& inst : scene_.instances) {
+    for (const B3Instance& inst : drawn_) {
         const double dzc = D - inst.t[2];
         if (dzc < 2.0) continue;
         for (uint32_t mi : scene_.models[inst.model]) {
@@ -392,7 +549,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
                 if (maxx < 0 || minx > screenW || maxy < 0 || miny > screenH) continue;
                 if (cull) {
                     const float area = (sx[b] - sx[a]) * (sy[c] - sy[a]) - (sx[c] - sx[a]) * (sy[b] - sy[a]);
-                    if (area > 0) continue;  // y-down screen: counter-clockwise front faces come out negative
+                    if (inst.mirrored ? area < 0 : area > 0) continue;  // y-down screen: counter-clockwise front faces come out negative (a mirrored copy: flipped)
                 }
                 dst.push_back(base + static_cast<int>(a));
                 dst.push_back(base + static_cast<int>(b));
