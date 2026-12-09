@@ -1684,7 +1684,7 @@ void LevelViewer::buildStructures() {
     checkpoints_.clear();
     flagX_ = goalX_ = -1;
     goalDecor_.clear();
-    flagCanJumpOver_ = true;
+    flagCanJumpOver_ = false;
     structureSolid_.assign(static_cast<size_t>(level_.widthTiles) * level_.heightTiles, 0);
     auto solidify = [&](int tx, int ty) {
         if (tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles) structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx] = 1;
@@ -1709,7 +1709,7 @@ void LevelViewer::buildStructures() {
             if (type == 6001) {
                 flagX_ = o.value("X", 0.0f);
                 flagBaseY_ = o.value("Y", 0.0f);
-                flagCanJumpOver_ = o.value("PlayerCanJumpOver", true);
+                flagCanJumpOver_ = o.value("PlayerCanJumpOver", false);  // default false: invisible wall above the pole top, touching it clears [guess, verify vs 2.1]
             }  // FlagPole (pixels, base)
             if (type == 6002) { goalX_ = o.value("X", 0.0f); goalY_ = o.value("Y", 0.0f); goalBigCastle_ = o.value("IsBigCastle", false); goalDecor_.push_back({goalX_, goalY_, goalBigCastle_}); }  // GoalPoint
         }
