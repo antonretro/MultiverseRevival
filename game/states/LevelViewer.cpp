@@ -18,6 +18,7 @@
 #include <fstream>
 #include <map>
 #include <new>
+#include <unordered_set>
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/assets/AbilityFlag.h"
 #include "engine/audio/Audio.h"
@@ -2182,12 +2183,12 @@ void LevelViewer::ensurePipeArt() {
     if (pa.ramp.empty() && matchingAtlas && textures_->pipeFileFollowsOrder(pa.pipeFile)) pa.ramp = pa.pipeFile;
 }
 
-void LevelViewer::drawStructures(int cx, int cy, bool front) {
+// One pipe piece, from the style's own Pipe.png, a recoloured sheet or the tile sheet (drawStructures, drawPipeRoots).
+void LevelViewer::drawPipePiece(const PipeTile& pt, int cx, int cy) {
     ensurePipeArt();
     PipeArtCache& pa = pipeArt_;
     SDL_Texture* tiles = pa.tiles;
-    for (const PipeTile& pt : pipeTiles_) {
-        if (pt.front != front) continue;
+    {
         SDL_Texture* sheet = tiles;
         int tileId = pt.tileId;
         int col = tileId % 16, row = tileId / 16;
@@ -2224,14 +2225,42 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
             if (said.insert(line).second) SDL_Log("%s", line.c_str());
         }
         if (crossing && !own && !sheetCross) { tileId = pipeart::plainBodyFor(tileId); col = tileId % 16; row = tileId / 16; }
-        if (!sheet) continue;
+        if (!sheet) return;
         SDL_Rect src{col * T, row * T, T, T};
         // bumpOffset: a Message Block (MapObject 1022, tile 0x14, drawn here, not by the tile layer) hops when hit, like a ?
         // block (Anthony: the NSMBU / NSMBWii "speaker" block gave no sign it was hit; its bump was set but not drawn).
         SDL_Rect dst{pt.tx * T - cx, pt.ty * T - cy + bumpOffset(pt.tx, pt.ty), T, T};
-        if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) continue;
+        if (dst.x + T < 0 || dst.x > screenLayout().worldW || dst.y + T < 0 || dst.y > screenLayout().worldH) return;
         drawTexture(renderer_, sheet, &src, &dst);
     }
+}
+
+// The root of a vertical pipe in the ground: a body piece (30 / 31) standing on a ground tile is drawn once more in that
+// ground cell, behind the main tile layer (tile layer 2, priority 20), so it shows through the open parts of the ground's
+// top edge. Measured on Demo 2.1's first frames [I: draw check, E:/mvr_tmp/parity/draw2/orig]: every 30 / 31 piece over a
+// ground cell gets it (287 of 287), no other piece does (head 14 / 15, horizontal 12 / 28, crossings 0x8e-0x9f: 0 of 193),
+// nor a body over a block or another pipe piece.
+void LevelViewer::drawPipeRoots(int cx, int cy) {
+    if (pipeTiles_.empty()) return;
+    std::unordered_set<long long> pipeCells;
+    const auto key = [](int tx, int ty) { return (static_cast<long long>(ty) << 32) ^ static_cast<unsigned>(tx); };
+    for (const PipeTile& pt : pipeTiles_) pipeCells.insert(key(pt.tx, pt.ty));
+    for (const PipeTile& pt : pipeTiles_) {
+        if (pt.tileId != 30 && pt.tileId != 31) continue;
+        const int ty = pt.ty + 1;
+        if (pt.tx < 0 || pt.tx >= level_.widthTiles || ty < 0 || ty >= level_.heightTiles || pipeCells.count(key(pt.tx, ty))) continue;
+        if (!GroundAutoTile::isGround(level_.tileAt(pt.tx, ty))) continue;
+        PipeTile root = pt;
+        root.ty = ty;
+        drawPipePiece(root, cx, cy);
+    }
+}
+
+void LevelViewer::drawStructures(int cx, int cy, bool front) {
+    ensurePipeArt();
+    SDL_Texture* tiles = pipeArt_.tiles;
+    for (const PipeTile& pt : pipeTiles_)
+        if (pt.front == front) drawPipePiece(pt, cx, cy);
     // Ground in front of pipes (Anthony: a pipe going into the ground is hidden by it, in every style, play and editor).
     // The original draws MapObjectPipe at priority 45, over the ground tiles (15) as well as Mario (28) and enemies (41)
     // (docs/layer_order.md [C]); the pipe keeps its place over Mario / Piranha Plants, and only the ground tiles that
@@ -4950,6 +4979,8 @@ void LevelViewer::render(double alpha) {
                 }
             }
     };
+    // Pipe roots in the ground (tile layer 2, priority 20): before the decoration tiles (22) and the main layer (33).
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawPipeRoots(cx, cy);
     { MVR_PROF(11, "tiles7"); tilePass(true); }
     // Background pixel art (6040 / 6044 / 6063 without IsFront): layer 0xE, the Semi Solid body's layer, behind the tiles
     // (PixelArt.h; confirmed layer numbers, relative order inferred). It used to be drawn after the tiles and could
