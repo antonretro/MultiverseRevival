@@ -2660,7 +2660,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                 try { speechFontMono_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), false); } catch (...) {}
             }
             // The dialogue box (kit, UI pass; Classic: the pixel box): typed out, paged, a tail to the NPC, its name plate.
-            static const char* const kNpcNames[] = {"neoarc", "Toad", "Sign"};  // NpcType 0 / 1 / 2 (Demo 2.1's list [C])
+            static const char* const kNpcNames[] = {"Talking Flower", "Toad", "Sign"};  // NpcType 0 / 1 / 2 (Demo 2.1's list [C]); type 0 is the Talking Flower, its plate names the object, never a credit name (#96)
             const bool sign = npc.npcType() == NonPlayerCharacter::kNpcSignBoard;
             const std::string name = npc.isPixelArt() ? std::string() : npc.npcType() >= 0 && npc.npcType() <= 2 ? kNpcNames[npc.npcType()] : std::string();
             drawLevelMessage(&npc, unescapeLevelText(npc.message()), static_cast<int>(npc.x()) - cx, static_cast<int>(npc.y()) - cy - 24, true,
