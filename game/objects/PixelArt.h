@@ -13,7 +13,12 @@ namespace mvr {
 //   properties   PixelArtID, IsFront, Opacity (percent, default 100), Scale (default 2), FlipH, FlipV, Behavior (0), Angle (0)
 //                                                                                                                (confirmed names, defaults)
 //   pixels       RGBA, 4 bytes a pixel, rows top to bottom (the first pixel of "Hard1" is 1f1f1fff)               (confirmed from the files)
-//   size         the picture's size times Scale; Scale is clamped to 2 .. 16 when it is drawn (a stored 1 draws at 2)  (confirmed)
+//   size         the picture's size times Scale; Scale is clamped to 1 .. 16 when it is drawn                      (confirmed:
+//                Demo 2.1 property list default 2, _global.c l.13636; v7.8 PixelArtAttachable draw vf1 @ 0x006e1630
+//                clamps 1 .. 0x10. The 2019 build clamped 2 .. 16, which drew the stored 1 of 2.x levels at 2x: the
+//                Grassy Green Plains tree trunks, Scale 1, are 16 px)
+//   PixelArtID   only the first ID of a comma list is shown (2.1 PixelArt ctor @ 0x004f65a0 sets the attachable's list
+//                mode [0xf] = 0; v7.8 InitSprite vf4 stops after the first ID in mode 0)                       (confirmed)
 //   position     (X, Y) is the picture's top-left corner in pixels                                                (inferred; checked against real levels)
 //   opacity      Opacity * 255 / 100 in the alpha channel                                                         (confirmed)
 //   layer        IsFront draws on layer 0x30 (above the enemies and Mario), otherwise 0xe (with the tiles)          (confirmed numbers; relative order inferred)
@@ -46,7 +51,13 @@ public:
     int layer() const { return layer_; }
     int opacity() const { return opacity_; }
     int alpha() const { return opacity_ * 255 / 100; }
-    int drawScale() const { return scale_ < 2 ? 2 : scale_ > 16 ? 16 : scale_; }
+    int drawScale() const { return scale_ < 1 ? 1 : scale_ > 16 ? 16 : scale_; }
+    // The ID drawn from a PixelArtID value: the first of a comma list, spaces trimmed ("a, b" -> "a").
+    static std::string firstId(const std::string& list) {
+        const std::string first = list.substr(0, list.find(','));
+        const size_t a = first.find_first_not_of(" \t"), b = first.find_last_not_of(" \t");
+        return a == std::string::npos ? std::string() : first.substr(a, b - a + 1);
+    }
     bool flipH() const { return flipH_; }
     bool flipV() const { return flipV_; }
     float angle() const { return angle_; }

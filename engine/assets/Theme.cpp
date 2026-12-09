@@ -194,6 +194,31 @@ void ThemeSettings::mergeThemes(const ThemeSettings& other, const std::vector<st
     }
 }
 
+bool ThemeSettings::isArtKey(const std::string& key) {
+    static const char* const kArt[] = {"GameThemeDefinitions", "ThemeVersion", "ThemeStyle", "DefaultTheme", "DefaultPreviewTheme",
+                                       "Theme", "UUID", "FullName", "Description", "Manager", "Contributors", "VerifyCode",
+                                       "BaseTheme", "ShowThemeNameAsText", "UsePipeSprite", "UseLiquidSprite",
+                                       "MvrHdUi", "MvrThemeMap", "MvrThemeDefault", "MvrExperimental"};
+    for (const char* k : kArt)
+        if (key == k) return true;
+    const auto ends = [&](const char* tail) {
+        const std::string t = tail;
+        return key.size() >= t.size() && key.compare(key.size() - t.size(), t.size(), t) == 0;
+    };
+    return key.rfind("Color", 0) == 0 || ends("SpriteVersion");  // ColorSky / ColorPoisonDust ..., EnemySpriteVersion ...
+}
+
+void ThemeSettings::takeGameplay(const ThemeSettings& play) {
+    if (!json_.is_object()) json_ = json::object();
+    const json none = json::object();
+    const json& src = play.json_.is_object() ? play.json_ : none;
+    for (auto it = json_.begin(); it != json_.end();)  // gameplay keys the play style does not set: its default, as before
+        if (!isArtKey(it.key()) && !src.contains(it.key())) it = json_.erase(it);
+        else ++it;
+    for (auto it = src.begin(); it != src.end(); ++it)
+        if (!isArtKey(it.key())) json_[it.key()] = *it;
+}
+
 int ThemeSettings::styleColor(const std::string& key) const {
     if (auto c = json_.find(key); c != json_.end() && c->is_number()) return static_cast<int>(c->get<int64_t>() & 0xFFFFFF);
     return key == "ColorWater" ? 0x4040FF : key == "ColorUnderground" ? 0x000000 : 0x708BFF;

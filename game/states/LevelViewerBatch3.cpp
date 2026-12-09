@@ -56,6 +56,16 @@ std::vector<std::string> yoshiFamily(const std::string& style) {
     if (u.find("NSMB") != std::string::npos || u == "SMO" || u == "SMBS") return {"NSMBWii", "NSMBR", "NSMB", "SMW"};
     return {"SMW", "SMWv3", "NSMB"};
 }
+// The 8-bit (NES) styles whose own Yoshi is the shared Demo 2.1 V_Yoshi sheets (Resources/Sprite/V_Yoshi*.png: an NES Yoshi,
+// the art the Demo 2.1 SMB style draws [C sheet names D:28702-28711; that the default style reads them from Resources/Sprite
+// is [I]]). They must not borrow the SMW family's 16-bit two-part Yoshi: Anthony's shot 13 (b6-smb1fix) was that SMW Yoshi
+// under an 8-bit Mario, its body hidden by the rider and the tongue (placed for the V_Yoshi mouth, y - 10) hanging below
+// the raised SMW head.
+bool nesYoshiStyle(const std::string& style) {
+    std::string u;
+    for (const char c : style) u += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return u.empty() || u == "SMB" || u == "SMBLL" || u == "SMB1E";
+}
 }  // namespace
 
 bool LevelViewer::yoshiVehicleArt(const SpriteSheet*& sheet, SDL_Texture*& tex) {
@@ -315,7 +325,10 @@ void LevelViewer::spawnBatch3() {
         auto f = o.find(key);
         if (f == o.end()) return def;
         if (f->is_boolean()) return f->get<bool>() ? 1 : 0;
-        return f->is_number() ? static_cast<int>(f->get<double>()) : def;
+        if (!f->is_number()) return def;
+        // Clamped before the cast: a double outside int (an internet level) is undefined behaviour in static_cast<int>.
+        const double d = f->get<double>();
+        return d != d ? def : static_cast<int>(std::clamp(d, -1.0e9, 1.0e9));
     };
     auto str = [](const nlohmann::json& o, const char* key, const char* def) {
         auto f = o.find(key);
@@ -543,21 +556,12 @@ void LevelViewer::spawnBatch3() {
                     if (auto f = o.find("ProportionalPitch"); f != o.end() && f->is_boolean()) to.proportional = f->get<bool>();
                     if (auto f = o.find("WordWrap"); f != o.end() && f->is_boolean()) to.wordWrap = f->get<bool>();
                     b3_.npcs.back().setTextOptions(to);
-                    if (auto f = o.find("MVRFacePlayer"); f != o.end() && f->is_boolean()) b3_.npcs.back().setFacePlayer(f->get<bool>());
-                    if (type == 6052) {
-                        const std::string list = str(o, "PixelArtID", "");
-                        std::vector<std::string> ids;
-                        size_t pos = 0;
-                        while (pos < list.size()) {
-                            const size_t c = list.find(',', pos);
-                            std::string part = list.substr(pos, c == std::string::npos ? std::string::npos : c - pos);
-                            while (!part.empty() && part.front() == ' ') part.erase(part.begin());
-                            while (!part.empty() && part.back() == ' ') part.pop_back();
-                            if (!part.empty()) ids.push_back(std::move(part));
-                            if (c == std::string::npos) break;
-                            pos = c + 1;
-                        }
-                        b3_.npcs.back().setPixelArtIds(std::move(ids));
+                    b3_.npcs.back().setFacing(npcFacingOf(o));  // MVRFacing, else the old MVRFacePlayer, else LookAt (NonPlayerCharacter.h)
+                    if (type == 6052) {  // idle and talk picture lists, PixelArtDelay (NonPlayerCharacter.h)
+                        NonPlayerCharacter& n = b3_.npcs.back();
+                        n.setPixelArtIds(NonPlayerCharacter::splitIds(str(o, "PixelArtID", "")));
+                        n.setTalkPixelArtIds(NonPlayerCharacter::splitIds(str(o, "PixelArtID-Talk", "")));
+                        n.setPixelArtDelay(num(o, "PixelArtDelay", NonPlayerCharacter::kDefaultPixelArtDelay));
                     }
                     break;
                 }
@@ -583,24 +587,31 @@ void LevelViewer::spawnBatch3() {
                     g.layer = num(o, "Layer", 0);
                     g.opacity = num(o, "Opacity", 100);
                     g.scale = std::max(1, num(o, "Scale", type == 6063 ? 2 : 1));
-                    if (type == 6063) g.scale = std::min(16, g.scale);  // an ABSENT Scale is 2 (8x8 art fills a tile), an explicit 1 is 1: a minimum of 2 doubled Into the Nether's 16x16 obsidian / planks (the author's picture shows 16 px tiles)
+                    g.scale = std::min(16, g.scale);  // 1..16 for 6044 and 6063 (the attachable's clamp, GizmosBatch4.h). For 6063 an ABSENT Scale is 2 (8x8 art fills a tile), an explicit 1 is 1: a minimum of 2 doubled Into the Nether's 16x16 obsidian / planks (the author's picture shows 16 px tiles)
                     if (auto f = o.find("FlipH"); f != o.end() && f->is_boolean()) g.flipH = f->get<bool>();
                     if (auto f = o.find("FlipV"); f != o.end() && f->is_boolean()) g.flipV = f->get<bool>();
                     g.behavior = num(o, "Behavior", 0);
                     g.crateKind = std::clamp(num(o, "SubType", 0), 0, 4);
                     g.crateDamage = std::clamp(num(o, "DamageState", 0), 0, 2);
-                    g.delay = num(o, "Delay", 8);
+                    g.delay = std::clamp(num(o, "Delay", 16), 1, 0x7fff);  // Demo 2.1 default 0x10 (GizmosBatch4.h); < 1 counts as 1
                     g.animBase = num(o, "AnimationBase", 0);
                     g.wTiles = std::max(1, num(o, "Width", 1));
                     g.hTiles = std::max(1, num(o, "Height", 1));
+                    // The Pixel Art Wall and the Crate draw (and collide) tile by tile: 1..256 tiles each way, so a level
+                    // from the internet cannot make every frame loop over millions of tiles (ours, review).
+                    constexpr int kMaxGizmoTiles = 256;
+                    if (type == 6063) {
+                        g.wTiles = std::min(g.wTiles, kMaxGizmoTiles);
+                        g.hTiles = std::min(g.hTiles, kMaxGizmoTiles);
+                    }
                     if (type == 6053) {  // CameraBoundary [C keys]: Direction 0 Right / 1 Left / 2 Bottom, UnlockCondition 0 any / 1 all / 2 touch
                         g.camDir = std::clamp(num(o, "Direction", 0), 0, 2);
                         g.unlockCond = std::clamp(num(o, "UnlockCondition", 0), 0, 2);
                     }
                     if (type == 6065) {  // Demo 2.1 Crate [C] (factory case 0x17b1, box FUN_00503f80): Width x Height tiles,
                         // default 3 x 3; X is the box's centre, Y its bottom. Kept here as the top-left corner.
-                        g.wTiles = std::max(1, num(o, "Width", 3));
-                        g.hTiles = std::max(1, num(o, "Height", 3));
+                        g.wTiles = std::clamp(num(o, "Width", 3), 1, kMaxGizmoTiles);
+                        g.hTiles = std::clamp(num(o, "Height", 3), 1, kMaxGizmoTiles);
                         g.x = x - g.wTiles * 8.0f;
                         g.y = y - g.hTiles * 16.0f;
                     }
@@ -1242,8 +1253,15 @@ void LevelViewer::updateBatch3() {
                 if (f.alive() && std::fabs(ex - f.x()) < halfW + 4 && f.y() > ey - h - 4 && f.y() < ey + 4) { f.pop(); return true; }
             return false;
         };
+        const BowserJr::CollisionFn bossGround = [this](int tx, int ty) {
+            for (const auto& es : b3_.enemyStops)
+                if (es.contains(tx, ty)) return TileCollision::Solid;
+            return collisionAt(tx, ty);  // solid, semi-solid, slopes; lifts carry him in updatePlatforms
+        };
         for (BowserJr& bj : b3_.bowserJrs) {
+            const float prevX = bj.x();
             bj.tick(px, stageGravity_, stageH);
+            bj.collide(bossGround, stageGravity_, prevX);  // falls and lands (2019 BowserJunior [C]); he floated before
             if (bj.defeated()) continue;
             // His throws go in the shared enemy projectile lists (moved, drawn and hurting Mario in LevelViewerBatch1.cpp).
             // 0xfa1 is the FireBall class, the same bouncing fireball a Fire Bro throws [C]; the decomp aims it at Mario's
@@ -1387,9 +1405,16 @@ void LevelViewer::updateBatch3() {
         const float pcx = px, pcy = py - ph * 0.5f;
         for (StageGizmo& g : gz) {
             g.tick();
-            if (g.type == 6063 && g.wPx <= 0) {  // wall size = the picture's size times Scale, else Width/Height tiles
-                for (const PixelArtImage& im : b2_.images)
-                    if (!g.ids.empty() && im.id == g.ids[0]) { g.wPx = static_cast<float>(im.width * g.scale); g.hPx = static_cast<float>(im.height * g.scale); break; }
+            // Wall size = the largest of its frames' pictures times Scale (6063 steps through its whole list, so the box must
+            // not depend on the frame shown nor on the first picture alone), else Width / Height tiles.
+            if (g.type == 6063 && g.wPx <= 0) {
+                for (const std::string& id : g.ids)
+                    for (const PixelArtImage& im : b2_.images)
+                        if (im.id == id) {
+                            g.wPx = std::max(g.wPx, static_cast<float>(im.width * g.scale));
+                            g.hPx = std::max(g.hPx, static_cast<float>(im.height * g.scale));
+                            break;
+                        }
             }
         }
         auto wallAt = [&](int tx, int ty) {
@@ -1587,7 +1612,10 @@ void LevelViewer::updateBatch3() {
         if (v.checkMario(px, py, mw, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
-                playSE("Kicked");
+                // Goombrat goes flat like a Goomba ("Stomped" frame [C], "Pressed" + 100 like the Goomba stomp [I]); Goombud keeps
+                // its base class's Kicked [I].
+                if (v.type == 3060) { awardKill(100); playSE("Pressed"); }
+                else playSE("Kicked");
             } else if (hurt) {
                 hurtPlayer();
             }
@@ -1647,9 +1675,12 @@ void LevelViewer::updateBatch3() {
     }
 
     // NPCs (6032, 6052).
-    for (NonPlayerCharacter& npc : b3_.npcs) {
-        // Talking: the box, its typewriter, pages and closing are the shared dialogue (tickDialogue); play waits meanwhile.
-        if (!npc.isTalking()) npc.checkTrigger(px, py, player_.halfWidth() * 2.0f, ph, talkHeld_, pressToTalk_);
+    // Talking: the box, its typewriter, pages and closing are the shared dialogue (tickDialogue); play waits meanwhile.
+    // Only the nearest NPC that would talk starts (startNearestTalk). A talk with a person (not a Sign Board; Message Blocks
+    // are not NPCs) turns Mario to face them (Beta 6, ours).
+    if (const int who = startNearestTalk(b3_.npcs, px, py, talkHeld_, pressToTalk_); who >= 0) {
+        const NonPlayerCharacter& npc = b3_.npcs[static_cast<size_t>(who)];
+        if (npc.npcType() != NonPlayerCharacter::kNpcSignBoard && npc.x() != px) player_.setFacing(npc.x() > px ? 1 : -1);
     }
     for (MessageBlock& mb : b3_.messageBlocks) {  // the popup opens after the block's hop, with the "MessageBlock" sound [C]
         const bool was = mb.activePopup();
@@ -1862,7 +1893,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (bj.gone() || (bj.flash() > 0 && (bj.flash() & 2))) continue;
         const bool spin = bj.state() == BowserJr::State::ShellSpin;
         const int fi = spin ? (0x70 + static_cast<int>((tick_ / 4) % 4)) : (0x6c + static_cast<int>((tick_ / 8) & 1));
-        enemyFrame(3032, spin ? "Shell" : "Walk", fi, bj.x(), bj.y(), player_.x() > bj.x(), bj.flipY() ? 180.0 : 0.0);
+        // Faces Mario: his art faces right (Enemy.sprite 0x6c / 0x6d, like every enemy: Enemy::flipX), so it is mirrored when
+        // Mario is on his LEFT. It was mirrored when Mario was on his right: he always looked away (Anthony, "facing opposite ways").
+        enemyFrame(3032, spin ? "Shell" : "Walk", fi, bj.x(), bj.y(), player_.x() < bj.x(), bj.flipY() ? 180.0 : 0.0);
     }
     for (const BoomBoom& bm : band(b3_.boomBooms, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.boomBooms, bm);
         if (bm.gone() || (bm.flash() > 0 && (bm.flash() & 2))) continue;
@@ -1943,8 +1976,21 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         enemyFrame(3034, "Swim", 0x7c + static_cast<int>((tick_ / 8) & 1), fb.x(), fb.y(), fb.charging() && player_.x() > fb.x());
     }
     for (const RexEnemy& rx : band(b3_.rexes, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.rexes, rx);
-        if (rx.defeated()) continue;
-        enemyFrame(3083, "Walk", rx.squashedOnce() ? 0x10 : (0x0d + static_cast<int>((tick_ / 8) & 1)), rx.x(), rx.y(), false);
+        // Demo 2.1 Rex frame function FUN_004ac4e0 [C]: Enemy.sprite walk 233 / 234 by timer % 16 / 8, squished walk 235 / 236
+        // by timer % 8 / 4, Stomped 237; named animations Walk / SquishedWalk / Stomped. Mirrored while facing left (every
+        // enemy, Enemy::flipX). Before: the Red Koopa's 13 / 14 and its shell-with-feet 16, never mirrored, so in SMB a squashed
+        // Rex looked like a red shell sliding back and forth "with its legs out" (shot 18, Forest of the Wild's Rex).
+        // Which art (drawEnemyTypeFrame): a style's own E_Rex sheet first, then the style's Enemy.sprite when it has frames
+        // 233-237, else the shared Demo 2.1 sheet (8-bit). Scan of the data (b6-smb1fix review): no style has an E_Rex sheet,
+        // and only SMB (Demo 2.1) and SM64 (the same 244-frame layout) reach frame 233; Rex is a Demo 2.1 enemy (only its
+        // decomp has SquishedWalk), the v7.25 / v7.8 / 2019 Enemy sheets stop at 173-216 frames. So every other style shows
+        // the shared Rex: the only real Rex art there is.
+        if (rx.defeated()) {
+            if (rx.showingStomp()) enemyFrame(3083, "Stomped", 237, rx.x(), rx.y(), rx.faceLeft());
+            continue;
+        }
+        if (rx.squashedOnce()) enemyFrame(3083, "SquishedWalk", 235 + static_cast<int>((tick_ % 8) / 4), rx.x(), rx.y(), rx.faceLeft());
+        else enemyFrame(3083, "Walk", 233 + static_cast<int>((tick_ % 16) / 8), rx.x(), rx.y(), rx.faceLeft());
     }
     for (const ChargingChuck& cc : band(b3_.chucks, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.chucks, cc);
         if (cc.defeated()) continue;
@@ -1971,8 +2017,15 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const std::vector<VariantEnemy>* list : {&b3_.variants, &tongueVariants_})  // the placed ones, then one on Yoshi's tongue
         for (const VariantEnemy& v : band(*list, ObjBand::Enemy)) {
             if (v.gone()) continue;
-            if (v.type == 3060 || v.type == 3074)
-                enemyFrame(v.type, "Walk", 168 + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), false);
+            // Goombrat / Goombud: their own Enemy.sprite frames (Demo 2.1 frame functions [C]: Goombrat FUN_00465660 walk 203 / 204
+            // by timer / 16, Stomped 205; Goombud FUN_004949d0 walk 208 / 209), mirrored while facing left like every enemy
+            // (Enemy::flipX). Before: the Galoomba's 168 / 169, never mirrored, so they slid back and forth facing one way.
+            if (v.type == 3060 && v.stomped())
+                enemyFrame(v.type, "Stomped", 205, v.x, v.drawY(), v.faceLeft());
+            else if (v.type == 3074 && v.stomped())  // the Galoomba base's stunned look: 210 / 211, upside down (FUN_004949d0 [C] frames; pose [I])
+                enemyFrame(v.type, "Walk", 210 + static_cast<int>((tick_ % 60) / 30), v.x, v.drawY(), !v.faceLeft(), 180.0);
+            else if (v.type == 3060 || v.type == 3074)
+                enemyFrame(v.type, "Walk", (v.type == 3060 ? 203 : 208) + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), v.faceLeft());
             else if (v.type == 3051 || v.type == 3084) {
                 // In play a placed plant is drawn behind the tiles (drawBatch3Back); the editor shows it fully out, on the
                 // pipe mouth; one on Yoshi's tongue is drawn here, in front.
@@ -2009,9 +2062,13 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         // a cloud?", ship 62).
         bool styleOwn = false;
         for (const std::string& d : styleSpriteDirs_) styleOwn = styleOwn || vfs::exists(std::filesystem::path(d) / (std::string(sheetName) + ".sprite"));
+        styleOwn = styleOwn || nesYoshiStyle(level_.gameTheme);  // SMB1 / NES: the shared 8-bit V_Yoshi is its own (nesYoshiStyle)
         const SpriteSheet* vs = nullptr;
         SDL_Texture* vt = nullptr;
-        const bool twoPart = !styleOwn && yoshiVehicleArt(vs, vt);
+        // Baby Yoshi still asks for the Vehicle frames 3 / 5 when the grown one uses the style's V_Yoshi (SMB styles' shared
+        // 8-bit one has no baby frames): the review of a2971cdd, the baby lost its art there.
+        const bool vehicleArt = (!styleOwn || yv.baby()) && yoshiVehicleArt(vs, vt);
+        const bool twoPart = !styleOwn && vehicleArt;
         const SpriteSheet* ysh = twoPart ? nullptr : objectSheet(sheetName);
         SDL_Texture* ytex = ysh ? sheetTexture(sheetName, ysh) : nullptr;
         const bool ridden = yv.mounted() && yoshiMounted() && &yv == &b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)];
@@ -2086,13 +2143,16 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const SpriteSheet* s = nullptr;
         SDL_Texture* t = nullptr;
         const int fi = std::clamp(npc.npcType(), 0, 10) * 5 + static_cast<int>((tick_ / 16) & 1);
-        const bool drawnArt = npc.isPixelArt() && drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_)), npc.x(), npc.y(), cx, cy, false);
+        const bool flip = npc.flipped(player_.x());  // Facing Auto / When talking / Off; signs never flip (NonPlayerCharacter.h)
+        // A 6052 draws its talk / idle picture; a talk list with no such pictures falls back to the idle one (NonPlayerCharacter.h).
+        const bool drawnArt = npc.isPixelArt() && (drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_)), npc.x(), npc.y(), cx, cy, flip) ||
+                                                   (npc.isTalking() && drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_), true), npc.x(), npc.y(), cx, cy, flip)));
         SDL_Texture* portrait = nullptr;  // the frame drawn, for the dialogue box's portrait (Beta 6 #29)
         SDL_Rect portraitSrc{0, 0, 0, 0};
-        const bool flip = npc.facesPlayer() && player_.x() < npc.x();  // signs never flip
         if (!drawnArt) {
             int drawn = -1;
-            if (sheetWithFrame("NPC", fi, s, t)) { drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, flip); drawn = fi; }
+            // hdOnly: NSMBU / Wonder have no NPC sheet: the sibling NSMBWii one before the shared 8-bit Toad (Beta 6).
+            if (sheetWithFrame("NPC", fi, s, t, true)) { drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, flip); drawn = fi; }
             else if (sheetWithFrame("MapObject", 3, s, t)) { drawFrame(s, t, 3, npc.x(), npc.y(), cx, cy); drawn = 3; }
             if (drawn >= 0 && s && t && drawn < static_cast<int>(s->frames.size())) {
                 const SpriteFrame& f = s->frames[static_cast<size_t>(drawn)];
@@ -2140,7 +2200,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (playing_ && (gz.type == 6053 || gz.type == 6061)) continue;  // invisible camera/tuner markers in play
         if (gz.type == 6044 || gz.type == 6063) {  // the picture itself is drawn by drawGizmoArt; placeholder only if it is missing
             bool found = false;
-            const std::string& id = gz.type == 6044 ? gz.currentId() : (gz.ids.empty() ? std::string() : gz.ids[0]);
+            const std::string& id = gz.currentId();  // the frame shown now, for both (a missing frame gets the placeholder)
             for (const PixelArtImage& im : b2_.images) found = found || im.id == id;
             if (found || playing_) continue;
         }

@@ -153,7 +153,8 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     CHECK(press("menu:5") && press("item:win:Palette") && ed.dockLayout().shown(dock::Panel::Palette), "Window > Palette docks the palette panel");
     ed.renderUi();
     CHECK(!ed.findButton("pal:1", x, y), "Recent is off by default (nothing in the dock moves)");
-    CHECK(press("menu:2") && press("item:recent") && ed.findButton("pal:1", x, y), "View > Recent row shows Brick");
+    CHECK(press("menu:0") && press("item:prefs") && ed.openMenu() == Editor::kPrefsMenu, "File > Preferences opens the editor's settings");
+    CHECK(press("item:recent") && ed.findButton("pal:1", x, y), "Preferences > Recent row shows Brick");
     {  // fixed slots: arming more types never moves Brick
         const int bx = x, by = y;
         for (int c : {1, 2, 3}) press("cell:" + std::to_string(c));  // arm three more from the category grid
@@ -210,7 +211,11 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                   "...and the theme the level has, in that style's list");
             closePicker();
             CHECK(viewer.levelData().value("GameTheme", std::string()) == p.style, "...and the level file keeps the pack's name");
-            CHECK(lowerS(cat.real(p.style, theme).style) == lowerS(p.style), "A DEMO2-pack level still resolves to the pack's own art (real)");
+            {  // b6-styledupe: it draws with the entry's winning copy; only a theme just the pack has stays the pack's
+                const std::string drawn = lowerS(cat.real(p.style, theme).style);
+                CHECK(drawn == lowerS(cat.winnerOf(base)) || drawn == lowerS(p.style),
+                      "A DEMO2-pack level draws with its entry's winning copy (the pack only for a theme just it has)");
+            }
             ranPack = true;
             break;
         }
@@ -273,12 +278,13 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             CHECK(press("pal:" + std::to_string(todo)), "Search lists the unfinished object (greyed)");
             click(ed, 160, 150);
             CHECK(count(viewer.levelData(), group, todo) == before, "An unfinished object can't be armed or placed");
-            CHECK(press("menu:2") && press("item:unfinished"), "View > Show unfinished objects");
+            CHECK(press("menu:0") && press("item:prefs") && press("item:unfinished"), "Preferences > Show unfinished objects");
             press("pal:" + std::to_string(todo));
             click(ed, 160, 150);
             CHECK(count(viewer.levelData(), group, todo) == before + 1, "With Show unfinished on it can be placed (testing)");
             key(ed, SDLK_z, KMOD_LCTRL);
-            press("menu:2");
+            press("menu:0");
+            press("item:prefs");
             press("item:unfinished");
             press("search");
             ed.handleEvent(keyDown(SDLK_ESCAPE));
@@ -502,14 +508,16 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(classicSq && orangeSq && darkRound, "Classic box style: Classic / Retro Orange windows have square corners, Dark stays rounded");
         kit::setShapes(keep);
     }
-    CHECK(press("menu:2") && press("item:look1") && edlook::index() == edlook::Light, "View > Theme: Light applies at once");
+    CHECK(press("menu:0") && press("item:prefs") && press("item:lookmenu") && ed.openMenu() == Editor::kLookMenu &&
+          press("item:look1") && edlook::index() == edlook::Light, "Preferences > Colour theme: Light applies at once");
     {
         std::ifstream in(saveDir / "editor_ui.json");
         const auto j = nlohmann::json::parse(in, nullptr, false);
         CHECK(j.is_object() && j.value("Theme", -1) == edlook::Light, "The editor theme is saved");
     }
     ed.renderUi();
-    CHECK(press("menu:2") && press("item:look0") && edlook::index() == edlook::Dark, "View > Theme: back to Dark");
+    CHECK(press("menu:0") && press("item:prefs") && press("item:lookmenu") && press("item:look0") && edlook::index() == edlook::Dark,
+          "Preferences > Colour theme: back to Dark");
     // Keyboard: Ctrl+A / Del / Ctrl+Z / Ctrl+Shift+Z, zoom toward the mouse, F1 sheet, Space plays, Space+drag pans.
     {
         auto keyUp = [&](SDL_Keycode k) {
@@ -1681,9 +1689,88 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(orange && kit::theme().panel == kit::baseLook().panel, "View > Theme recolours the editor (Retro Orange, then back to Dark)");
         edlook::set(was);
     }
+    {  // Beta 6 (Anthony: "when you press escape, it changes the UI scale"; "the editor needs to be different from the UI
+       // of the game"): at 1920x1080 every editor screen keeps the editor's own size, whatever the game's UI size slider says.
+        const ScreenLayout saved = screenLayout();
+        ed.selectNone();
+        const float want[] = {3.25f, 3.5f, 4.0f};  // Small / Medium / Large at 1080p (Screen.h finishUi: never change)
+        for (int pct : {100, 50, 125}) {  // the game's UI size slider (Options) must not reach the editor
+            screenLayout().uiPercent = pct;
+            kit::setUiPercent(pct);
+            screenLayout().update(1920, 1080);
+            for (int sz = 1; sz <= 3; ++sz) {
+                const std::string tag = " (size " + std::to_string(sz) + ", game UI " + std::to_string(pct) + "%)";
+                ed.setUiScale(sz);
+                ed.tick();
+                CHECK(screenLayout().editorUi == sz && screenLayout().uiScale == want[sz - 1], ("1080p editor size: 3.25 / 3.5 / 4 px per unit" + tag).c_str());
+                ed.handleEvent(keyDown(SDLK_ESCAPE));  // the Esc menu
+                ed.tick();
+                CHECK(!ed.editing() && screenLayout().editorUi == sz && screenLayout().uiScale == want[sz - 1],
+                      ("The Esc menu keeps the editor's size" + tag).c_str());
+                ed.renderUi();  // the kit Esc menu draws at that size
+                ed.handleEvent(keyDown(SDLK_ESCAPE));  // Resume
+                ed.tick();
+                CHECK(ed.editing() && screenLayout().uiScale == want[sz - 1], ("Resume: the editor at the same size" + tag).c_str());
+                key(ed, SDLK_t, KMOD_LCTRL);  // the style and theme picker
+                ed.tick();
+                CHECK(!ed.editing() && screenLayout().uiScale == want[sz - 1], ("The style and theme picker keeps the editor's size" + tag).c_str());
+                ed.handleEvent(keyDown(SDLK_ESCAPE));
+                for (int i = 0; i < 3; ++i) ed.tick();
+                CHECK(screenLayout().uiScale == want[sz - 1], ("After the theme picker: the same size" + tag).c_str());
+            }
+        }
+        kit::setUiPercent(100);
+        ed.setUiScale(1);  // his size, at 1080p: the Home ribbon shows Level bot under Stage properties
+        ed.tick();
+        int bx = 0, by = 0;
+        CHECK(ed.findButton("rtab:0", bx, by) && (click(ed, bx, by), ed.findButton("cmd:botsettings", bx, by)),
+              "Home > Options: Level bot under Stage properties (1080p, Small)");
+        ed.setUiScale(2);
+        screenLayout() = saved;
+        ed.tick();
+    }
+    {  // the Esc menu: Level bot and Preferences (File > Preferences) are rows of it; the bot is under Stage properties too
+        ed.selectNone();
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        for (int i = 0; i < 4; ++i) ed.handleEvent(keyDown(SDLK_DOWN));  // Resume, Play-test, Stage properties, Level bot, Preferences
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        ed.tick();
+        CHECK(ed.editing() && ed.openMenu() == Editor::kPrefsMenu, "Esc menu > Preferences opens File > Preferences");
+        CHECK(press("item:uismall") && ed.uiScale() == 1, "Preferences > Editor size: Small");
+        ed.setUiScale(2);
+        ed.tick();
+        CHECK(press("menu:2") && press("item:prefs") && ed.openMenu() == Editor::kPrefsMenu, "View > Editor size and preferences opens Preferences");
+        CHECK(press("item:uimed") && ed.uiScale() == 2, "Preferences (from View) > Editor size: Medium");
+    }
+    {  // the fixed 416x240 pop-ups never clip (review): 1024x768 at Large is 3 px per unit = 341 units wide, so the Esc menu
+       // and Manage cap the size to 2.25 (416 units fit); the editor itself keeps Large's 3
+        const ScreenLayout saved = screenLayout();
+        screenLayout().update(1024, 768);
+        ed.setUiScale(3);
+        ed.tick();
+        CHECK(ed.editing() && screenLayout().uiScale == 3.0f, "1024x768 Large: the editor at 3 px per unit");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        CHECK(screenLayout().uiW >= 416 && screenLayout().uiH >= 240 && screenLayout().uiScale == 2.25f,
+              "1024x768 Large: the Esc menu's 416x240 area fits (2.25 px per unit)");
+        ed.renderUi();
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        CHECK(ed.editing() && screenLayout().uiScale == 3.0f, "1024x768 Large: back to 3 after the Esc menu");
+        CHECK(press("menu:0") && press("item:manage") && !ed.editing(), "File > Manage opens");
+        ed.tick();
+        CHECK(screenLayout().uiW >= 416 && screenLayout().uiH >= 240, "1024x768 Large: Manage's 416x240 area fits");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        CHECK(ed.editing() && screenLayout().uiScale == 3.0f, "1024x768 Large: back to 3 after Manage");
+        ed.setUiScale(2);
+        screenLayout() = saved;
+        ed.tick();
+    }
     ed.setUiScale(2);
     ed.tick();
-    CHECK(press("menu:2") && press("item:classic") && ed.classicLayout(), "View > Classic layout");
+    CHECK(press("menu:0") && press("item:prefs") && press("item:classic") && ed.classicLayout(), "Preferences > Classic layout");
     ed.tick();
     CHECK(screenLayout().editorUi == 0, "Classic layout uses the game's UI size");
 }
@@ -2796,6 +2883,55 @@ static void pipeChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir)
     CHECK(viewer.pipePieceAt(54, 5) == 0x8f && viewer.pipePieceAt(54, 6) == 0x9f, "Pipe: PipeHorz crosses a PipeBody");
     CHECK(viewer.pipePieceAt(19, 5) == 12 && viewer.pipePieceAt(19, 6) == 28, "Pipe: the run's own pieces are unchanged");
 
+    // b6-smb1fix (Forest of the Wild (81,11), "what if mario peach married bowser" (12,11)): a set Length is only a cap; the
+    // run still stops at the first vertical pipe cell (Demo 2.1 FUN_00512c10 / FUN_005134c0 [C]), whatever the file order.
+    // Appended after the pipes above (pipeShots and the save check below still use those, indices 0..8).
+    mo.push_back(pipe(1001, 61, 5, 9, 2, 0));   // horizontal, Length 9 (cols 62..69), listed BEFORE the vertical it reaches
+    mo.push_back(pipe(1001, 64, 2, 8, 1, 0));    // vertical, cols 64-65
+    mo.push_back(pipe(1001, 78, 5, 9, 5, 0));    // horizontal, mouth right, Length 9 going left, reaches the PipeBody below
+    nlohmann::json body = pipe(1010, 72, 0, 14, 0, 0);
+    mo.push_back(body);                          // vertical PipeBody, cols 72-73
+    // Pipe Body with IsVertical false (Demo 2.1 FUN_00518430 pass 3 [C]; Sunny Waterfalls, shot 28): a horizontal body; both
+    // ends cross vertical pipes.
+    mo.push_back(pipe(1001, 84, 2, 8, 1, 0));    // vertical, cols 84-85
+    mo.push_back(pipe(1001, 90, 2, 8, 1, 0));    // vertical, cols 90-91
+    body = pipe(1010, 84, 5, 9, 0, 0);
+    body["IsVertical"] = false;
+    mo.push_back(body);                          // cols 84..92: 84-85 taken (skipped), 86-89 body, stops at 90
+    viewer.objectsChanged();
+    CHECK(viewer.pipePieceAt(63, 5) == 12 && viewer.pipePieceAt(64, 5) == 0x8f && viewer.pipePieceAt(64, 6) == 0x9f && viewer.pipePieceAt(65, 5) == 31,
+          "Pipe: a Length-9 run stops at the vertical pipe and forms the crossing (file order: run first)");
+    CHECK(viewer.pipePieceAt(66, 5) == -1, "Pipe: no body piece past the vertical pipe");
+    CHECK(viewer.pipePieceAt(74, 5) == 12 && viewer.pipePieceAt(73, 5) == 0x8e && viewer.pipePieceAt(73, 6) == 0x9e,
+          "Pipe: a Length-9 leftward run stops at the PipeBody's right column (0x8e / 0x9e)");
+    CHECK(viewer.pipePieceAt(86, 5) == 12 && viewer.pipePieceAt(89, 6) == 28 && viewer.pipePieceAt(84, 3) == 30 && viewer.pipePieceAt(86, 7) == -1,
+          "Pipe: PipeBody IsVertical false lays a horizontal body (not a flat-topped vertical one)");
+    CHECK(viewer.pipePieceAt(90, 5) == 0x8f && viewer.pipePieceAt(90, 6) == 0x9f && viewer.pipePieceAt(85, 5) == 0x8e && viewer.pipePieceAt(85, 6) == 0x9e,
+          "Pipe: a horizontal PipeBody crosses the vertical pipes at both ends");
+
+    // Review of the pipe fixes: (a) a vertical pipe with no Length ends with the horizontal pipe it runs down onto (an L joint
+    // with the crossing, nothing below), in either file order; (b) an upside-down pipe with no Length stops a horizontal run;
+    // (c) a horizontal pipe on the stage's last row keeps its body (the row below the stage is free, not solid).
+    mo.push_back(pipe(1001, 100, 6, 6, 2, 0));   // horizontal (row 6-7), cols 101..105, listed first
+    mo.push_back(pipe(1001, 104, 1, 0, 1, 0));   // vertical, no Length, cols 104-105, runs down onto it
+    mo.push_back(pipe(1001, 114, 1, 0, 1, 0));   // the same, vertical listed first
+    mo.push_back(pipe(1001, 110, 6, 6, 2, 0));   // horizontal, cols 111..115
+    mo.push_back(pipe(1001, 124, 6, 0, 4, 0));   // upside-down, no Length: head row 6, body up
+    mo.push_back(pipe(1001, 120, 5, 9, 2, 0));   // horizontal at rows 5-6 toward it
+    const int lastRow = viewer.level().heightTiles - 1;
+    mo.push_back(pipe(1001, 130, lastRow, 4, 2, 0));  // horizontal on the last row (its lower row is past the stage)
+    viewer.objectsChanged();
+    CHECK(viewer.pipePieceAt(104, 6) == 0x8f && viewer.pipePieceAt(104, 7) == 0x9f && viewer.pipePieceAt(104, 8) == -1,
+          "Pipe: a no-Length vertical listed after the horizontal ends at the joint, with the crossing");
+    CHECK(viewer.pipePieceAt(114, 6) == 0x8f && viewer.pipePieceAt(114, 7) == 0x9f && viewer.pipePieceAt(114, 8) == -1,
+          "Pipe: the same joint when the vertical is listed first (file order does not matter)");
+    CHECK(viewer.pipePieceAt(123, 5) == 12 && viewer.pipePieceAt(124, 5) != 12 && viewer.pipePieceAt(125, 5) != 12,
+          "Pipe: a run stops at an upside-down pipe with no Length (it is in the vertical cells now)");
+    if (viewer.pipePieceAt(131, lastRow) != 12)
+        CHECK(viewer.level().tileAt(131, lastRow) != 0, "Pipe: a last-row horizontal pipe keeps its body unless terrain is there");
+    else
+        CHECK(true, "Pipe: a last-row horizontal pipe keeps its body");
+
     // The editor's Color row: a value list, the ints 0-3.
     std::vector<std::string> names;
     std::vector<int> values;
@@ -2862,6 +2998,39 @@ int main(int argc, char** argv) {
     std::vector<std::string> dirs(argv + 1, argv + argc);
     const fs::path saveDir = fs::temp_directory_path() / "mvr_editor_test";
     fs::remove_all(saveDir);
+    // b6-styledupe: a level saved with a merged pack's name ("SMB3 DEMO2") plays with the name it will be saved with. Unchanged:
+    // the pack's; after a theme change (documentForSave then writes the entry's name): the entry's. Never one without the other.
+    {
+        LevelViewer tv(r, dirs, true);  // preview-only: no level list, no music; the check writes and opens its own file
+        const StyleCatalog& cat = tv.catalog();
+        std::string pack, theme, other;
+        for (const StyleCatalog::PackInfo& p : StyleCatalog::packs()) {
+            const std::string base = cat.twinOf(p.style);
+            if (base.empty() || !cat.settings(p.style).raw().is_object()) continue;
+            for (const std::string& t : cat.settings(p.style).themeNames(cat.spriteDirs(p.style)))
+                if (cat.canonical(p.style, t).style == base) { theme = t; break; }
+            for (const std::string& t : cat.themes(base))
+                if (!theme.empty() && t != cat.canonical(p.style, theme).theme) { other = t; break; }
+            if (!other.empty()) { pack = p.style; break; }
+            theme.clear();
+        }
+        if (!pack.empty()) {
+            fs::create_directories(saveDir);
+            const std::string file = (saveDir / "Twin Style Check.sfmb_map").string();
+            tv.openStyleSample("SMB");  // any stage; it is saved under the pack's name below
+            tv.levelData()["GameTheme"] = pack;
+            tv.levelData()["Theme"] = theme;
+            tv.saveLevelAs(file, false);
+            tv.openLevel(tv.addLevelFile(file));
+            CHECK(tv.savedStyleName() == pack && tv.documentForSave().value("GameTheme", std::string()) == pack,
+                  "An unchanged pack-named level plays and saves as the pack");
+            tv.levelData()["Theme"] = other;
+            tv.applySettings();
+            const std::string saved = tv.documentForSave().value("GameTheme", std::string());
+            CHECK(saved != pack && tv.savedStyleName() == saved,
+                  "...after a theme change it saves as the entry's style and plays as that too (playtest = saved file)");
+        } else std::printf("(no merged pack installed: saved-name playtest check skipped)\n");
+    }
     {
         const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
         TextureCache tex(r);

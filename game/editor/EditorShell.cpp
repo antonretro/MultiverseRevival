@@ -1155,9 +1155,10 @@ void Editor::drawTitleBar() {
             if (hover) hoverName_ = "Home (title screen)";
         } else if (c.rfind("menu:", 0) == 0) {
             const int m = c[5] - '0';
-            if (m == menuOpen_) kit::roundFill(r_, F(h.rc), kit::rSmall, K().accent);
+            const bool lit = m == menuOpen_ || (menuOpen_ >= kTitleMenus && m == menuFrom_);  // Preferences: its title stays lit
+            if (lit) kit::roundFill(r_, F(h.rc), kit::rSmall, K().accent);
             else if (hover) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
-            kit::textMid(r_, kMenus[m], h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h, kTxt, m == menuOpen_ ? K().accentText : K().text, kit::Align::Center);
+            kit::textMid(r_, kMenus[m], h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h, kTxt, lit ? K().accentText : K().text, kit::Align::Center);
         } else if (c == "doc") {
             const kit::FRect r = F(h.rc);
             kit::roundFill(r_, {r.x, r.y, r.w, r.h + 3}, 3, K().bg);
@@ -2132,6 +2133,7 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
             const int row = (y - drop.y - 2) / kRow;
             if (row >= 0 && row < static_cast<int>(items.size())) {
                 const std::string id = items[static_cast<size_t>(row)].id;
+                if (menuOpen_ < kTitleMenus) menuFrom_ = menuOpen_;  // Preferences drops down under this title
                 menuOpen_ = -1;
                 shellCommand(id);
             }

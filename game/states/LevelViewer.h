@@ -136,6 +136,11 @@ public:
     // number such as "1-1" in the file name; never an internal file name like "CommonExit".
     std::string hudWorldName() const;
     std::string levelLabel(size_t index) const;  // "<folder>/<file>" for the stage select list
+    // The GameTheme the level file is saved with (documentForSave: the original name while it is shown merged and neither
+    // style nor theme changed), and the style whose no-art rule it plays with: a pack-named level keeps its pack's, as
+    // before the style merge (b6-styledupe). A playtest plays exactly like the saved file.
+    std::string savedStyleName() const;
+    std::string noArtStyleName() const;
     const std::string& levelPath(size_t index) const { return levelFiles_[index]; }  // full file path
     size_t levelRoot(size_t index) const { return levelRoots_[index]; }  // which data folder it came from
 
@@ -1316,9 +1321,15 @@ private:
     SDL_Texture* sheetTexture(const std::string& prefix, const SpriteSheet* sheet);
     // The level's own <name>.sprite when it has frame fi, else the first data folder whose sheet does, with that
     // folder's picture (2019-package levels load the 2019 sheets, which end before the v7.x frames).
-    bool sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex);
+    // hdOnly: in an HD style (NSMBU / NSMBWii / NSMBR / NSMB, Wonder) whose own folders lack <name>.sprite, a sibling HD
+    // style's sheet with the frame comes before the shared 8-bit Resources/Sprite one (the NPC sheet: the modern Toad in
+    // NSMBU / Wonder); the shared sheet is still the last resort.
+    bool sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex, bool hdOnly = false);
     struct WideSheet { SpriteSheet sheet; std::unique_ptr<TextureCache> tex; };
     std::unordered_map<std::string, WideSheet> wideSheets_;
+    // hdOnly look-up, once per "style|name": the style has its own sheet, else the sibling HD folders that have one.
+    struct HdSheetPick { bool own = false; std::vector<std::string> dirs; };
+    std::unordered_map<std::string, HdSheetPick> hdSheetPicks_;
     // Yoshi's art (LevelViewerBatch3.cpp yoshiVehicleArt): the first Vehicle sheet that really holds Yoshi frames, from
     // the style, its family, then the shared folders. Never the cloud / egg frames. Cached per style + theme.
     bool yoshiVehicleArt(const SpriteSheet*& sheet, SDL_Texture*& tex);
@@ -1419,6 +1430,7 @@ private:
     PlatformState plat_;
     static bool isPlatformObject(const std::string& group, int type);
     void addPlatformCells(const nlohmann::json& o);
+    std::vector<struct PlatformCell> platformCellsOf(const nlohmann::json& o) const;  // game/objects/Platforms.h, no side effects
     void spawnPlatforms();
     void updatePlatforms();  // after Mario's tick: lifts move, carry him and catch him from above
     void drawPlatforms(int cx, int cy);

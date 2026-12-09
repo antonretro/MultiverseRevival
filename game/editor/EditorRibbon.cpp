@@ -132,7 +132,10 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
         out.push_back({"Play test", {big("test", "Start test"), small("fromcursor", "From cursor"),
                                      small("teststart", "From StartPoint"), small("ingame", "In game")}});
         out.push_back({"Options", {small("inputs", "Show inputs"), small("trail", "Show trail"), small("boundary", "Show boundary"),
-                                   small("theme", "Themes"), small("settings", "Stage properties")}});
+                                   small("theme", "Themes"), small("settings", "Stage properties"),
+                                   // under Stage properties (Anthony, Beta 6: "why can't I access the level bot underneath
+                                   // stage properties or playtest?"); the column is no wider ("Stage properties" sets it)
+                                   small("botsettings", "Level bot")}});
     } else if (tab == 1) {  // General (Stage size moved here and View / UI size / About to the View tab so Home fits:
                             // Anthony, "I can't see past stage size")
         out.push_back({"Tools", {big("select", "Select"), big("erase", "Eraser"), small("draw", "Draw"),
@@ -994,6 +997,7 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
                 apply(f, [&](json& d) {
                     // The clear condition rows keep their list (virtual keys, EditorClearCondition.cpp).
                     if (clearCondSet(f.key, d, f.values.empty() ? i : f.values[static_cast<size_t>(i)])) return;
+                    if (f.key == "MVRFacing") { setNpcFacingKeys(d, i); return; }  // NPC facing (LookAt only when needed)
                     if (f.kind == Field::Enum) {  // the stored number (the label used to overwrite it: every enum list)
                         d[f.key] = f.values.empty() ? i : f.values[static_cast<size_t>(i)];
                         if (f.key == "Layer" && d[f.key] == 0) d.erase("Layer");                        // Default is not stored

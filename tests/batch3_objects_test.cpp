@@ -241,6 +241,12 @@ static void expandedBatch3() {
     bool wStomp = false, wHurt = false;
     CHECK(wig.checkMario(200, 182, 12, 16, true, wStomp, wHurt) && wStomp && !wHurt, "Wiggler: stomp bounces Mario without hurting");
     CHECK(wig.isAngry() && nearf(std::fabs(wig.vx()), 1.5f), "Wiggler: stomp triggers anger and triples speed to 1.5");
+    {   // b6-smb1fix (Forest of the Wild, shot 16): it stands on the ground instead of sinking to the stage's bottom edge.
+        const auto ground = [](int, int ty) { return ty >= 13; };  // ground top y = 208
+        Wiggler standing(400, 208, false, true), falling(500, 150, false, true);
+        for (int i = 0; i < 120; ++i) { standing.tick(ground, 0.3f, 2000.0f); falling.tick(ground, 0.3f, 2000.0f); }
+        CHECK(nearf(standing.y(), 208.0f) && nearf(falling.y(), 208.0f), "Wiggler: walks on the ground and lands on it from the air");
+    }
 
     // 3022 Bob-omb
     Bobomb bob(200, 200, false, true);
@@ -316,12 +322,149 @@ static void expandedBatch3() {
     }
     CHECK(npc.facesPlayer() && NonPlayerCharacter(0, 0, 1).facesPlayer(), "NPC: characters (neoarc, Toad) turn to face Mario");
     CHECK(!NonPlayerCharacter(0, 0, NonPlayerCharacter::kNpcSignBoard).facesPlayer(), "NPC: a Sign Board never flips with Mario");
-    CHECK(!NonPlayerCharacter(0, 0, 0, NonPlayerCharacter::Trigger::Touch, "", 0, true).facesPlayer(),
-          "NPC: the picture NPC (6052) never flips with Mario");
+    {  // Talk range (v7.8 vf38): |dy| < 24, |dx| < 32 (Touch) / 24 (Up); Mario on the tile beside the NPC can talk
+        NonPlayerCharacter up(160, 208, 1, NonPlayerCharacter::Trigger::UpButton, "Hi");
+        CHECK(!up.checkTrigger(160 - 16, 208, 12, 16, false) && up.inRange(), "Talk range: one tile beside an Up NPC is in range (prompt shows at once)");
+        CHECK(up.checkTrigger(160 - 16, 208, 12, 16, true) && up.isTalking(), "Talk range: Up from one tile beside talks (no overlap needed)");
+        up.finishTalk();
+        CHECK(up.checkTrigger(160 + 23, 208, 12, 16, false) == false && up.inRange() && !up.inTalkRange(160 + 24, 208),
+              "Talk range: an Up NPC reaches 23 px to the side, not 24");
+        CHECK(up.inTalkRange(160, 208 - 23) && !up.inTalkRange(160, 208 - 24) && !up.inTalkRange(160, 208 + 24),
+              "Talk range: less than 24 px above / below");
+        NonPlayerCharacter touch(160, 208, 1, NonPlayerCharacter::Trigger::Touch, "Hi");
+        CHECK(touch.inTalkRange(160 - 31, 208) && !touch.inTalkRange(160 - 32, 208), "Talk range: a Touch NPC reaches 31 px to the side");
+        CHECK(touch.checkTrigger(160 + 20, 208, 12, 16, false) && touch.isTalking(), "Talk range: walking up beside a Touch NPC talks");
+        NonPlayerCharacter pic(160, 208, 0, NonPlayerCharacter::Trigger::UpButton, "Hi", 0, true);
+        CHECK(pic.inTalkRange(160 - 16, 208), "Talk range: picture NPCs (6052) use the same range");
+        // Two touch NPCs in range in the same tick: only the nearest talks; the other waits its turn (no message lost).
+        std::vector<NonPlayerCharacter> two{NonPlayerCharacter(200, 208, 1, NonPlayerCharacter::Trigger::Touch, "far"),
+                                            NonPlayerCharacter(236, 208, 1, NonPlayerCharacter::Trigger::Touch, "near")};
+        CHECK(startNearestTalk(two, 220, 208, false, false) == 1 && two[1].isTalking() && !two[0].isTalking(),
+              "Talk: two NPCs in range at once, only the nearest (16 px against 20 px) talks");
+        CHECK(startNearestTalk(two, 220, 208, false, false) == -1 && !two[0].isTalking(), "Talk: nothing else starts while one talks");
+        two[1].finishTalk();
+        CHECK(startNearestTalk(two, 220, 208, false, false) == 0 && two[0].isTalking() && !two[1].isTalking(),
+              "Talk: after that talk the other touch NPC has its turn");
+        two[0].finishTalk();
+        CHECK(startNearestTalk(two, 220, 208, false, false) == -1, "Talk: then neither reopens while Mario stands there");
+        std::vector<NonPlayerCharacter> ups{NonPlayerCharacter(200, 208, 1, NonPlayerCharacter::Trigger::UpButton, "a"),
+                                            NonPlayerCharacter(214, 208, 1, NonPlayerCharacter::Trigger::UpButton, "b")};
+        CHECK(startNearestTalk(ups, 210, 208, true, false) == 1 && !ups[0].isTalking(), "Talk: one Up press talks to the nearest Up NPC only");
+        // A message-less decoration NPC (nearer) beside a real one: it never talks, never blocks, later talks still work.
+        std::vector<NonPlayerCharacter> deco{NonPlayerCharacter(214, 208, 1, NonPlayerCharacter::Trigger::Touch, ""),
+                                             NonPlayerCharacter(232, 208, 1, NonPlayerCharacter::Trigger::Touch, "real")};
+        CHECK(startNearestTalk(deco, 220, 208, false, false) == 1 && deco[1].isTalking() && !deco[0].isTalking(),
+              "Talk: an empty-message NPC is never picked; the real one beside it talks");
+        deco[1].finishTalk();
+        startNearestTalk(deco, 500, 208, false, false);  // Mario walks away...
+        CHECK(startNearestTalk(deco, 220, 208, false, false) == 1 && deco[1].isTalking(), "Talk: ...and back: the real NPC talks again");
+        deco[1].finishTalk();
+        deco[0].startTalk();  // an empty NPC left talking (old state) must not block the others
+        startNearestTalk(deco, 500, 208, false, false);
+        CHECK(!deco[0].isTalking() && startNearestTalk(deco, 220, 208, false, false) == 1,
+              "Talk: a stuck empty-message talk is ended and does not block later talks");
+    }
+    {  // Facing modes (Beta 6): Auto / When talking / Off; LookAt and the old MVRFacePlayer mapped
+        using F = NonPlayerCharacter::Facing;
+        NonPlayerCharacter toad(100, 200, 1, NonPlayerCharacter::Trigger::UpButton, "Hi");
+        toad.setFacing({F::Auto, false});
+        CHECK(toad.flipped(50) && !toad.flipped(150), "NPC facing Auto: always turns toward Mario (mirrored when he is on the left)");
+        toad.setFacing({F::WhenTalking, false});
+        CHECK(!toad.flipped(50), "NPC facing When talking: keeps its own side while not talking");
+        toad.startTalk();
+        CHECK(toad.flipped(50) && !toad.flipped(150), "NPC facing When talking: turns toward Mario while talking");
+        toad.finishTalk();
+        CHECK(!toad.flipped(50), "NPC facing When talking: back to its own side after the talk");
+        toad.setFacing({F::Off, true});
+        CHECK(toad.flipped(150) && toad.flipped(50), "NPC facing Off: never turns (LookAt 2 = faces left)");
+        NonPlayerCharacter sign(100, 200, NonPlayerCharacter::kNpcSignBoard, NonPlayerCharacter::Trigger::Touch, "READ");
+        sign.setFacing({F::Auto, true});
+        CHECK(!sign.flipped(50) && !sign.flipped(150), "NPC facing: a Sign Board never turns, whatever is set (v7.8 draw)");
+        NonPlayerCharacter pic(100, 200, 0, NonPlayerCharacter::Trigger::UpButton, "Hi", 0, true);
+        pic.setFacing(npcFacingOf({{"Type", 6052}, {"LookAt", 2}, {"Message", "Hi"}}));
+        CHECK(pic.facing() == F::Off && !pic.flipped(150) && !pic.flipped(50),
+              "NPC facing: an old picture NPC (no MVRFacing / MVRFacePlayer; TV Land's LookAt 2) is Off, never mirrored");
+        pic.setFacing(npcFacingOf({{"Type", 6052}, {"Message", "Hi"}}));
+        CHECK(pic.facing() == F::Off && !pic.flipped(50), "NPC facing: a picture NPC with no keys at all is Off (text in pictures stays readable)");
+        pic.setFacing(npcFacingOf({{"Type", 6052}, {"MVRFacing", 0}, {"Message", "Hi"}}));
+        CHECK(pic.facing() == F::Auto && pic.flipped(50), "NPC facing: a picture NPC set to Auto in the editor turns");
+        pic.setFacing(npcFacingOf({{"Type", 6052}, {"MVRFacePlayer", true}}));
+        CHECK(pic.facing() == F::Auto, "NPC facing: a picture NPC with the old MVRFacePlayer on turns");
+        auto mode = [](const nlohmann::json& o) { return npcFacingOf(o).mode; };
+        CHECK(mode({{"Message", "Hi"}}) == F::Auto && mode(nlohmann::json::object()) == F::Off && mode({{"LookAt", 1}}) == F::Auto &&
+              mode({{"LookAt", 3}, {"Message", "x"}}) == F::Off && !npcFacingOf({{"LookAt", 3}}).left,
+              "NPC facing from LookAt: 0 (default) Auto with a message, 1 Auto, 2 / 3 Off left / right (Demo 2.1 / v7.8)");
+        CHECK(mode({{"MVRFacePlayer", false}, {"Message", "x"}}) == F::Off && mode({{"MVRFacePlayer", true}, {"LookAt", 3}}) == F::Auto &&
+              mode({{"MVRFacing", 1}, {"MVRFacePlayer", false}, {"LookAt", 3}}) == F::WhenTalking,
+              "NPC facing: MVRFacing wins, then the old MVRFacePlayer, then LookAt");
+        nlohmann::json old = {{"Type", 6032}, {"MVRFacePlayer", false}};
+        CHECK(migrateFacingKey(old) == 1 && old.value("MVRFacing", -1) == 2 && !old.contains("MVRFacePlayer"),
+              "NPC facing: MVRFacePlayer false migrates to MVRFacing 2 (Off)");
+        nlohmann::json on = {{"Type", 6032}, {"MVRFacePlayer", true}};
+        CHECK(migrateFacingKey(on) == 1 && on.value("MVRFacing", -1) == 0 && migrateFacingKey(on) == 0, "NPC facing: MVRFacePlayer true migrates to Auto, once");
+        nlohmann::json num0 = {{"Type", 6032}, {"MVRFacePlayer", 0}}, num1 = {{"Type", 6032}, {"MVRFacePlayer", 1.0}};
+        CHECK(migrateFacingKey(num0) == 1 && num0.value("MVRFacing", -1) == 2 && migrateFacingKey(num1) == 1 &&
+              num1.value("MVRFacing", -1) == 0 && !num1.contains("MVRFacePlayer"),
+              "NPC facing: a numeric MVRFacePlayer migrates too (0 = Off, non-zero = Auto)");
+        CHECK(npcFacingOf({{"LookAt", 4}, {"X", -16.0}}).left && !npcFacingOf({{"LookAt", 4}, {"X", -32.0}}).left &&
+              npcFacingOf({{"LookAt", 4}, {"X", 1.0e300}}).mode == F::Off && npcFacingOf({{"LookAt", 1.0e300}, {"Message", "x"}}).mode == F::Auto &&
+              npcFacingOf({{"MVRFacePlayer", 0.5}}).mode == F::Auto,
+              "NPC facing: negative / huge X and LookAt read safely (random side from the tile column)");
+        nlohmann::json ed = {{"Type", 6052}, {"LookAt", 2}, {"MVRFacePlayer", true}};
+        setNpcFacingKeys(ed, 2);
+        CHECK(ed.value("MVRFacing", -1) == 2 && ed.value("LookAt", -1) == 2 && !ed.contains("MVRFacePlayer"),
+              "NPC facing (editor): Off keeps the side in the original's LookAt, the old key goes");
+        setNpcFacingKeys(ed, 1);
+        CHECK(ed.value("MVRFacing", -1) == 1 && ed.value("LookAt", -1) == 2, "NPC facing (editor): When talking keeps the stored side (LookAt 2)");
+        setNpcFacingKeys(ed, 3);
+        CHECK(ed.value("MVRFacing", -1) == 0 && ed.value("LookAt", -1) == 1, "NPC facing (editor): Auto (wraps around) writes LookAt 1 when needed");
+        setNpcFacingKeys(ed, 1);
+        CHECK(ed.value("LookAt", -1) == 0, "NPC facing (editor): When talking after Auto writes LookAt 0 (no side stored)");
+        nlohmann::json rnd = {{"Type", 6032}, {"LookAt", 5}, {"Message", "x"}};
+        setNpcFacingKeys(rnd, 2);
+        CHECK(rnd.value("LookAt", -1) == 5, "NPC facing (editor): Off keeps the original's random look (LookAt 5)");
+        setNpcFacingKeys(rnd, 1);
+        CHECK(rnd.value("LookAt", -1) == 5, "NPC facing (editor): When talking keeps the random look too");
+        nlohmann::json plain = {{"Type", 6032}, {"Message", "x"}};
+        setNpcFacingKeys(plain, 0);
+        CHECK(!plain.contains("LookAt") && plain.value("MVRFacing", -1) == 0,
+              "NPC facing (editor): Auto with a message does not write LookAt (the original's default 0 turns already)");
+        setNpcFacingKeys(plain, 2);
+        CHECK(plain.value("LookAt", -1) == 3, "NPC facing (editor): Off with no side stored writes LookAt 3 (faces right)");
+    }
+    {  // 6052 pictures: idle list every PixelArtDelay ticks (default 16), the talk list while talking
+        NonPlayerCharacter pic(0, 0, 0, NonPlayerCharacter::Trigger::UpButton, "Hi", 0, true);
+        pic.setPixelArtIds(NonPlayerCharacter::splitIds("Imported_6"));
+        pic.setTalkPixelArtIds(NonPlayerCharacter::splitIds("Imported_6, Imported_5"));
+        CHECK(pic.pixelArtDelay() == 16 && pic.pixelArtId(0) == "Imported_6" && pic.pixelArtId(40) == "Imported_6",
+              "NPC (PixelArt): idle picture, PixelArtDelay default 16 (Demo 2.1)");
+        pic.startTalk();
+        CHECK(pic.pixelArtId(0) == "Imported_6" && pic.pixelArtId(16) == "Imported_5" && pic.pixelArtId(32) == "Imported_6",
+              "NPC (PixelArt): PixelArtID-Talk animates while talking, one picture every 16 ticks");
+        CHECK(pic.pixelArtId(16, true) == "Imported_6", "NPC (PixelArt): the idle list is still there (fallback for missing talk pictures)");
+        pic.setPixelArtDelay(10);
+        CHECK(pic.pixelArtId(10) == "Imported_5" && pic.pixelArtId(9) == "Imported_6", "NPC (PixelArt): PixelArtDelay 10 (TV Land) steps every 10 ticks");
+        pic.finishTalk();
+        CHECK(pic.pixelArtId(10) == "Imported_6", "NPC (PixelArt): back to the idle picture after the talk");
+        CHECK(NonPlayerCharacter::splitIds(" a ,, b ").size() == 2, "NPC (PixelArt): comma lists trimmed, empty parts dropped");
+        // An internet level with PixelArtDelay 1073741824 and 4 pictures: n * delay used to overflow to 0 (divide by zero).
+        NonPlayerCharacter huge(0, 0, 0, NonPlayerCharacter::Trigger::UpButton, "Hi", 0, true);
+        huge.setPixelArtIds(NonPlayerCharacter::splitIds("a,b,c,d"));
+        huge.setPixelArtDelay(1073741824);
+        CHECK(huge.pixelArtDelay() == 0x7fff && huge.pixelArtId(0) == "a" && huge.pixelArtId(2147483647) == "c" /* (2^31-1) / 0x7fff = 65538, % 4 = 2 */ &&
+              huge.pixelArtId(0x7fff) == "b",
+              "NPC (PixelArt): PixelArtDelay 1073741824 with 4 pictures is clamped to 0x7fff, no overflow / crash");
+        StageGizmo hg{6044, 0, 0, true};
+        hg.ids = {"a", "b", "c", "d"};
+        hg.delay = 1073741824;
+        hg.animBase = 2147483647;
+        hg.age = 2147483647;
+        CHECK(hg.animFrame() >= 0 && hg.animFrame() < 4, "Animated Pixel Art: a huge Delay / AnimationBase stays a valid frame");
+    }
     {
         NonPlayerCharacter still(0, 0, 1);
         still.setFacePlayer(false);
-        CHECK(!still.facesPlayer(), "NPC: \"Face the player\" off (MVRFacePlayer false) keeps its drawn facing (b6 #31)");
+        CHECK(!still.facesPlayer() && !still.flipped(-100), "NPC: facing Off (setFacePlayer false) keeps its drawn facing (b6 #31)");
     }
 
     // 8001 / 8005 / 8006 / 8007 Yoshi, 8004 Shoe, 8003 Clown Car, 9001/9002 Helmets
@@ -513,6 +656,50 @@ static void expandedBatch3() {
         BowserJr runner(50, 200);
         wait(runner, 30);  // +0.1 a tick to 1.8 (18 ticks, 17.1 px), then 12 x 1.8 = 21.6 px: 38.7 px
         CHECK(std::fabs(runner.x() - 50.0f - 38.7f) < 0.5f, "BowserJr: walks toward Mario, +0.1 a tick up to 1.8 (vf107 [C])");
+        {   // b6-smb1fix: he falls and lands (2019 BowserJunior vf62(1.0, 4.0) [C]); a wall stops his walk. He floated before.
+            const auto floor13 = [](int tx, int ty) { return ty >= 13 || tx >= 20 ? TileCollision::Solid : TileCollision::None; };
+            BowserJr air(100, 80);
+            float maxVy = 0;
+            for (int i = 0; i < 120; ++i) {
+                const float px0 = air.x(), py0 = air.y();
+                air.tick(100.0f, 0.5f, 400.0f);
+                air.collide(floor13, 0.5f, px0);
+                maxVy = std::max(maxVy, air.y() - py0);
+            }
+            CHECK(air.onGround() && nearf(air.y(), 208.0f) && maxVy <= BowserJr::kFallMax + 0.01f,
+                  "BowserJr: placed in the air he falls (at most 4 px a tick) and stands on the ground");
+            BowserJr walker(280, 208);
+            for (int i = 0; i < 120; ++i) { const float px0 = walker.x(); walker.tick(600.0f, 0.5f, 400.0f); walker.collide(floor13, 0.5f, px0); }
+            CHECK(walker.x() <= 20 * 16 - BowserJr::kHalfWidth + 0.01f && nearf(walker.y(), 208.0f), "BowserJr: a wall stops his walk");
+            // Review fixes: a pit removes him; semi-solids are no walls; a one-tile step is climbed; slopes are walked on.
+            const auto pit = [](int, int) { return TileCollision::None; };
+            BowserJr faller(100, 100);
+            for (int i = 0; i < 200 && !faller.gone(); ++i) { const float px0 = faller.x(); faller.tick(100.0f, 0.5f, 256.0f); faller.collide(pit, 0.5f, px0); }
+            CHECK(faller.gone(), "BowserJr: falling into a pit (past the stage bottom + 64) removes him");
+            const auto semiCol = [](int tx, int ty) {
+                return ty >= 13 ? TileCollision::Solid : tx == 20 && ty == 12 ? TileCollision::SemiSolid : TileCollision::None;
+            };
+            BowserJr passer(280, 208);
+            for (int i = 0; i < 60; ++i) { const float px0 = passer.x(); passer.tick(600.0f, 0.5f, 400.0f); passer.collide(semiCol, 0.5f, px0); }
+            CHECK(passer.x() > 20 * 16 + 16, "BowserJr: a semi-solid tile is not a wall");
+            const auto step = [](int tx, int ty) { return ty >= 13 || (tx >= 20 && ty == 12) ? TileCollision::Solid : TileCollision::None; };
+            BowserJr climber(280, 208);
+            for (int i = 0; i < 60; ++i) { const float px0 = climber.x(); climber.tick(600.0f, 0.5f, 400.0f); climber.collide(step, 0.5f, px0); }
+            CHECK(climber.x() > 20 * 16 + 16 && nearf(climber.y(), 192.0f), "BowserJr: climbs a one-tile step instead of being pinned");
+            const auto slope = [](int tx, int ty) {  // a 45-degree "/" at tile 20 row 12, a raised floor after it
+                if (ty >= 13 || (tx >= 21 && ty == 12)) return TileCollision::Solid;
+                return tx == 20 && ty == 12 ? TileCollision::SlopeSteepUp : TileCollision::None;
+            };
+            BowserJr up(300, 208);
+            bool onSurface = false;
+            for (int i = 0; i < 60; ++i) {
+                const float px0 = up.x();
+                up.tick(600.0f, 0.5f, 400.0f);
+                up.collide(slope, 0.5f, px0);
+                onSurface = onSurface || (up.onGround() && up.y() > 193.0f && up.y() < 207.0f);
+            }
+            CHECK(onSurface && up.x() > 21 * 16 + 16 && nearf(up.y(), 192.0f), "BowserJr: walks up a slope on its surface onto the floor above");
+        }
         BowserJr fire(0, 0);
         CHECK(!fire.hurt(BowserJr::kFireDamage) && fire.hp() == 3300, "BowserJr: a fireball takes 1700");
         // Throws (vf57 / vf52 [C]): a fireball every 120 ticks (the first at tick 60), none without CanFire; with
@@ -624,9 +811,10 @@ static void stageGizmos() {
     CHECK(a.animFrame() == 0, "Animated Pixel Art: loops back after the last frame");
     StageGizmo d{6044, 0, 0, true};
     d.ids = {"A", "B"};
+    CHECK(d.delay == 16, "Animated Pixel Art / Pixel Art Wall: Delay default 16 (Demo 2.1 property list)");
     d.delay = 0;
-    for (int i = 0; i < 8; ++i) d.tick();
-    CHECK(d.animFrame() == 1, "Animated Pixel Art: missing Delay counts as 8");
+    d.tick();
+    CHECK(d.animFrame() == 1, "Animated Pixel Art: Delay 0 counts as 1 (attachable vf8 clamp)");
     d.animBase = 1;
     CHECK(d.animFrame() == 0, "Animated Pixel Art: AnimationBase offsets the frame");
     StageGizmo none{6044, 0, 0, true};
@@ -764,6 +952,41 @@ static void inGame(const std::vector<std::string>& dirs) {
         LevelViewer::Event ev = LevelViewer::Event::None;
         for (int i = 0; i < 600 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
         CHECK(ev == LevelViewer::Event::Died, "Grinder V1: touching the saw kills small Mario");
+
+        // NPC talk in play: from the tile beside (no overlap), Mario turns to face a person; a sign does not turn him.
+        v.newLevel("b3npc");
+        put(v, "EventObject", {{"Type", 6032}, {"X", 200.0}, {"Y", 208.0}, {"NpcType", 1}, {"Message", "Hi Mario"}});
+        v.startPlaytest(220, 208);
+        const bool facedRight = v.player().facing() == 1;
+        v.tick();
+        CHECK(!v.batch3().npcs.empty() && v.batch3().npcs[0].isTalking(), "NPC in play: walking up beside a touch NPC (20 px) talks");
+        CHECK(facedRight && v.player().facing() == -1, "NPC in play: Mario turns to face the NPC he talks to");
+        v.newLevel("b3sign");
+        put(v, "EventObject", {{"Type", 6032}, {"X", 200.0}, {"Y", 208.0}, {"NpcType", 2}, {"Message", "READ"}});
+        v.startPlaytest(180, 208);  // left of the sign, still facing left from the talk above: a sign must not turn him right
+        const int before = v.player().facing();
+        v.tick();
+        CHECK(!v.batch3().npcs.empty() && v.batch3().npcs[0].isTalking() && v.player().facing() == before, "NPC in play: reading a sign does not turn Mario");
+        v.newLevel("b3npc2");
+        put(v, "EventObject", {{"Type", 6032}, {"X", 200.0}, {"Y", 208.0}, {"NpcType", 1}, {"Message", "far"}});
+        put(v, "EventObject", {{"Type", 6032}, {"X", 236.0}, {"Y", 208.0}, {"NpcType", 1}, {"Message", "near"}});
+        v.startPlaytest(220, 208);
+        v.tick();
+        CHECK(v.batch3().npcs.size() == 2 && !v.batch3().npcs[0].isTalking() && v.batch3().npcs[1].isTalking(),
+              "NPC in play: two NPCs in range, only the nearest talks");
+        v.newLevel("b3scale");
+        put(v, "EventObject", {{"Type", 6044}, {"X", 100.0}, {"Y", 100.0}, {"Scale", 1000}, {"Delay", 1.0e300}});
+        v.startPlaytest(60, 208);
+        CHECK(v.batch3().gizmos.size() == 1 && v.batch3().gizmos[0].scale == 16 && v.batch3().gizmos[0].delay == 0x7fff,
+              "Animated Pixel Art: Scale 1000 is clamped to 16 and a huge Delay to 0x7fff on load");
+        v.newLevel("b3huge");
+        put(v, "EventObject", {{"Type", 6063}, {"X", 100.0}, {"Y", 100.0}, {"Width", 1.0e9}, {"Height", 5000000}});
+        put(v, "EventObject", {{"Type", 6065}, {"X", 300.0}, {"Y", 208.0}, {"Width", 2147483647}, {"Height", -5}});
+        v.startPlaytest(60, 208);
+        v.tick();
+        CHECK(v.batch3().gizmos.size() == 2 && v.batch3().gizmos[0].wTiles == 256 && v.batch3().gizmos[0].hTiles == 256 &&
+                  v.batch3().gizmos[1].wTiles == 256 && v.batch3().gizmos[1].hTiles == 1,
+              "Pixel Art Wall / Crate: Width / Height from the level capped to 1..256 tiles (no stalled draw loop)");
 
         auto key = [&](SDL_Keycode k, bool down) {
             SDL_Event e{};
@@ -1044,6 +1267,16 @@ static void walkers() {
     CHECK(rx.checkMario(rx.x(), 196.0f, 12, 16, true, s, h) && s && rx.squashedOnce() && !rx.defeated(),
           "Rex: first stomp squashes it and it is not defeated yet");
     CHECK(rx.checkMario(rx.x(), 204.0f, 12, 16, true, s, h) && s && rx.defeated(), "Rex: second stomp defeats it");
+    CHECK(rx.showingStomp(), "Rex: the second stomp shows the flat Stomped frame (Demo 2.1 FUN_004ac4e0 [C])");
+    for (int i = 0; i < RexEnemy::kStompedTicks; ++i) rx.tick(ground, 400.0f);
+    CHECK(!rx.showingStomp() && !rx.checkMario(rx.x(), 204.0f, 12, 16, true, s, h), "Rex: then it is gone (30 ticks [I])");
+    {   // it faces the way it walks (drawn mirrored while facing left, every enemy)
+        const auto wallAt = [](int tx, int ty) { return ty >= 13 || tx >= 14; };
+        RexEnemy rw(216, 208, false);
+        bool turned = false;
+        for (int i = 0; i < 60 && !turned; ++i) { rw.tick(wallAt, 400.0f); turned = rw.faceLeft(); }
+        CHECK(turned, "Rex: turns at a wall and faces the other way");
+    }
     RexEnemy rs(200, 208, true, true);
     CHECK(rs.squashedOnce(), "Rex: IsSquished starts it squashed (one stomp left)");
 }
@@ -1268,13 +1501,22 @@ static void variants() {
     gb.tick(ground, 208.0f);  // front column 10 has no ground: turns and steps back right
     CHECK(nearf(gb.x, 184.0f), "Goombrat: turns at a ledge and walks back right");
     CHECK(gb.checkMario(gb.x + 10.0f, 208.0f, 12, 16, false, s, h) && h && !s && !gb.gone(), "Goombrat: side touch hurts");
-    CHECK(gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h) && s && !h && gb.gone(), "Goombrat: a stomp kills it (bounce)");
-    CHECK(!gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h) && gb.gone(), "Goombrat: no contact once it is dead");
+    // b6-smb1fix: a stomp leaves it flat on the spot ("Stomped", Demo 2.1 FUN_00465660 [C]) for 30 ticks, then it goes (it used
+    // to vanish at once).
+    const float gbx = gb.x;
+    CHECK(gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h) && s && !h && gb.stomped() && !gb.gone(), "Goombrat: a stomp flattens it (bounce)");
+    CHECK(!gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h), "Goombrat: no contact while it lies flat");
+    for (int i = 0; i < VariantEnemy::kStompedTicks - 1; ++i) gb.tick(ground, 208.0f);
+    CHECK(gb.stomped() && !gb.gone() && nearf(gb.x, gbx), "Goombrat: lies flat and still for 30 ticks");
+    gb.tick(ground, 208.0f);
+    CHECK(gb.gone() && !gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h), "Goombrat: then it goes; no contact once it is dead");
 
     // Goombud: the same walker rule and stomp.
     VariantEnemy gd(3074, 100, 208);
     gd.tick(noFloor, 208.0f);
-    CHECK(gd.checkMario(gd.x, 196.0f, 12, 16, true, s, h) && s && !h && gd.gone(), "Goombud: a stomp kills it");
+    CHECK(gd.checkMario(gd.x, 196.0f, 12, 16, true, s, h) && s && !h && gd.stomped(), "Goombud: a stomp defeats it");
+    for (int i = 0; i < VariantEnemy::kStompedTicks; ++i) gd.tick(noFloor, 208.0f);
+    CHECK(gd.gone(), "Goombud: gone after its stomped pose");
 
     // Aggressive Piranha (3051, E3): in the pipe while its timer is 120 or less; it comes out only when Mario is more than
     // 16 px away [C, demo 0xbeb]; it rises 1.0 a tick [C, DAT_00c32638]; out for 91 ticks [guess].
@@ -1350,7 +1592,30 @@ static void customEnemy() {
     CHECK(!m.found && nearf(m.walkSpeed, 0.5f) && nearf(m.halfWidth, 8.0f) && nearf(m.height, 16.0f) && m.behavior == Behavior::Walk && m.hp == 100,
           "Custom Enemy: a missing template gives the placeholder walker (Goomba speed and box) [guess]");
     CHECK(!resolveCustomEnemy(json(5), nullptr).found, "Custom Enemy: a non-object entry does not crash and gives the placeholder");
-    CHECK(nearf(m.jumpSpeed, 3.0f) && m.pixelArtDelay == 8 && nearf(m.gravity, 0.15f) && m.canHurtPlayer, "Custom Enemy: defaults JumpSpeed 3.0, PixelArtDelay 8, gravity 0.15, hurts");
+    CHECK(nearf(m.jumpSpeed, 3.0f) && m.pixelArtDelay == 16 && nearf(m.gravity, 0.15f) && m.canHurtPlayer, "Custom Enemy: defaults JumpSpeed 3.0, PixelArtDelay 16 (Demo 2.1), gravity 0.15, hurts");
+    {  // a one-way top (semi-solid row, MINECRAFT's cloud blocks) holds a custom enemy that comes down onto it; a solid floor stays
+        CustomEnemy onCloud(100, 180, b);
+        auto noSolid = [](int, int ty) { return ty >= 20; };
+        onCloud.setPlatformTest([](int, int ty) { return ty == 13; });
+        for (int i = 0; i < 120; ++i) onCloud.tick(noSolid, 1000.0f);
+        CHECK(nearf(onCloud.y(), 208.0f) && onCloud.grounded(), "Custom Enemy: lands on a one-way top (y 208) instead of falling through");
+        CustomEnemy below(100, 230, b);  // starts under the top: passes it (one-way) and lands on the solid floor
+        below.setPlatformTest([](int, int ty) { return ty == 13; });
+        for (int i = 0; i < 200; ++i) below.tick(noSolid, 1000.0f);
+        CHECK(nearf(below.y(), 320.0f), "Custom Enemy: a one-way top does not catch it from below");
+        // Jumping up through it: a hopper on the floor (y 320) under a one-way top (row 18, y 288) rises past the top
+        // (peak about 83 px with JumpSpeed 5, gravity 0.15) and lands on it coming down.
+        CustomEnemySpec hop = resolveCustomEnemy({{"Type", 3068}, {"Behavior", 1}, {"JumpStyle", 1}, {"JumpSpeed", 5.0}}, nullptr);
+        CustomEnemy hopper(100, 320, hop);
+        hopper.setPlatformTest([](int, int ty) { return ty == 18; });
+        float minY = 1.0e9f;
+        for (int i = 0; i < 85; ++i) {
+            hopper.tick(noSolid, 1000.0f);
+            minY = std::min(minY, hopper.y());
+        }
+        CHECK(minY < 260.0f && nearf(hopper.y(), 288.0f) && hopper.grounded(),
+              "Custom Enemy: jumps up through a one-way top (not caught from below) and lands on it");
+    }
 
     // Every key of the C1 list, from a template alone.
     json full = {{"ID", "Full"}, {"BehaviorPreset", 4}, {"Behavior", 3}, {"HitBoxWidth", 20}, {"HitBoxHeight", 24}, {"AIUpdateFrequency", 7},

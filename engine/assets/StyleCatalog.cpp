@@ -1,8 +1,10 @@
 #include "engine/assets/StyleCatalog.h"
 #include "engine/platform/Vfs.h"
+#include <SDL_log.h>
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <set>
 
 namespace mvr {
 
@@ -82,6 +84,16 @@ constexpr const char* kExtraTag = " (E)";
 //    style lacks, also under its old name (kRenames), joins it, drawn from the pack. A level naming the pack still draws with it.
 constexpr const char* kGbTag = " (Game Boy)";
 constexpr const char* kDemoTwin = " demo2";
+// Community packs that are copies of an official style (ours, b6-styledupe, judged by content on Anthony's install):
+// pack folder -> the official style. Not by name: "Candy", "SMB1 Reimagined",
+// "SMBPlus", "SMASSMB3", "SMB2AS", "Construct SMW", "Creepers_NSMBU", "SML2DX" and "Super Mario Land v1.2" redraw their
+// tiles, players and enemies (tens to hundreds of pictures of their own) and stay separate styles.
+//  - "SML2 Up-To-Date" (style "Super Mario Land 2"): 201 of its 229 pictures are byte copies of SMB's shared art, the
+//    other 28 are the SML2 Overworld set; the official SML2 (v7.25 + v7.8) has all of its themes plus Beehive, Casino,
+//    Gearworks, Tree, Toyland, ... and the SML2 enemies it lacks.
+//  - "SMM": 186 of 198 pictures are SMB's shared art, the other 12 are MegaSMM's own files (Effect*, Bullet, Vehicle,
+//    ThemeIcon, ...): the v7.25 / v7.8 MegaSMM with SMB's art copied in.
+const std::pair<const char*, const char*> kPackCopies[] = {{"SML2 Up-To-Date", "SML2"}, {"SMM", "MegaSMM"}};
 std::vector<StyleCatalog::PackInfo> gPacks;
 std::vector<std::string> gExtraPackDirs;
 // What the last pack scan was made from (b6-themespeed review): every LevelViewer calls setDataDirs, nearly always with the
@@ -95,6 +107,55 @@ PackScan gPackScan;
 
 bool hasThemeSettings(const fs::path& d) {
     return vfs::exists(d / "ThemeSettings.sfmb_theme") || vfs::exists(d / "ThemeSettings.json");
+}
+
+// The official style a pack is a copy of, by kPackCopies or the "<Style> DEMO2" folder name ("" = none). An E add-on's
+// DEMO2 ("SMWE DEMO2") joins the add-on's base (SMW), where the add-on's themes are.
+std::string packBase(const StyleCatalog::PackInfo& p) {
+    const std::string id = lower(p.id), tag = kDemoTwin;
+    std::string base;
+    for (const auto& [pack, official] : kPackCopies)
+        if (id == lower(pack)) base = official;
+    if (base.empty()) {
+        if (id.size() <= tag.size() || id.compare(id.size() - tag.size(), tag.size(), tag) != 0) return {};
+        base = p.id.substr(0, p.id.size() - tag.size());
+    }
+    for (const auto& [addOn, b] : kAddOns)
+        if (lower(base) == lower(addOn)) return b;
+    return base;
+}
+
+// The folder name of an official style with ThemeSettings in these game folders, first match ("" = not installed).
+std::string officialFolderName(const std::vector<std::string>& roots, const std::string& style) {
+    for (const auto& root : roots)
+        for (const vfs::Entry& e : vfs::list(fs::path(root) / "Resources" / "GameThemes"))
+            if (e.is_directory() && lower(e.path().filename().string()) == lower(style) && hasThemeSettings(e.path()))
+                return e.path().filename().string();
+    return {};
+}
+
+// Is this picture a byte copy of SMB's shared picture of the same name (Resources/Sprite in a game folder)? Most community
+// packs ship SMB's art in every slot they did not redraw. Cached by path (every viewer has its own catalog).
+bool smbCopy(const std::vector<std::string>& roots, const fs::path& file) {
+    static std::map<std::string, bool> cache;
+    const std::string key = file.string();
+    if (auto it = cache.find(key); it != cache.end()) return it->second;
+    bool copy = false;
+    std::vector<uint8_t> a;
+    for (const auto& root : roots) {
+        const fs::path smb = fs::path(root) / "Resources" / "Sprite" / file.filename();
+        if (vfs::fileSize(smb) < 0 || vfs::fileSize(smb) != vfs::fileSize(file)) continue;
+        std::vector<uint8_t> b;
+        if (a.empty() && !vfs::read(file, a)) break;
+        if (vfs::read(smb, b) && a == b) { copy = true; break; }
+    }
+    return cache[key] = copy;
+}
+
+bool sameBytes(const fs::path& x, const fs::path& y) {
+    if (vfs::fileSize(x) != vfs::fileSize(y)) return false;
+    std::vector<uint8_t> a, b;
+    return vfs::read(x, a) && vfs::read(y, b) && a == b;
 }
 }  // namespace
 
@@ -165,6 +226,9 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
         own_.clear();
         extras_.clear();
         merged_.clear();
+        winners_.clear();
+        twins_.clear();
+        pictures_.clear();
         return;
     }
     gPackScan.done = false;
@@ -225,6 +289,9 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
     own_.clear();
     extras_.clear();
     merged_.clear();
+    winners_.clear();
+    twins_.clear();
+    pictures_.clear();
 }
 
 std::string StyleCatalog::v3Base(const std::string& style) {
@@ -233,10 +300,12 @@ std::string StyleCatalog::v3Base(const std::string& style) {
 }
 
 std::vector<std::string> StyleCatalog::familyDirs(const std::string& style) const {
-    std::vector<std::string> out = spriteDirs(style);
+    std::vector<std::string> out;
+    if (const std::string w = winnerOf(style); lower(w) != lower(style)) out = spriteDirs(w);  // a twin pack that won the entry
+    for (const auto& d : spriteDirs(style)) out.push_back(d);
     for (const auto& [addOn, b] : kAddOns)
         if (lower(b) == lower(style)) for (const auto& d : spriteDirs(addOn)) out.push_back(d);
-    const std::string base = settings(style).raw().is_object() ? settings(style).raw().value("BaseTheme", std::string()) : std::string();
+    const std::string base = rawSettings(style).raw().is_object() ? rawSettings(style).raw().value("BaseTheme", std::string()) : std::string();
     if (!base.empty() && lower(base) != lower(style)) for (const auto& d : spriteDirs(base)) out.push_back(d);
     // SMB's art (the shared folder) is its own, and the original releases' styles built on it (BaseTheme SMB, made to
     // use its enemies and items), and ASMB (the real 25th Anniversary SMB keeps SMB1's enemy and item sprites, only the
@@ -275,19 +344,20 @@ std::string StyleCatalog::twinOf(const std::string& style) const {
     const std::string l = lower(style);
     std::string base;
     if (l == "sml1gb") base = "SML1";
-    else if (const PackInfo* p = packFor(style)) {
-        const std::string id = lower(p->id), tag = kDemoTwin;
-        if (id.size() <= tag.size() || id.compare(id.size() - tag.size(), tag.size(), tag) != 0) return {};
-        base = p->id.substr(0, p->id.size() - tag.size());
-        if (std::string b = baseOf(base); !b.empty()) base = b;  // "SMWE DEMO2" joins SMW, where SMWE's themes are
-    } else {
-        return {};
+    else if (const PackInfo* p = packFor(style)) base = packBase(*p);
+    if (base.empty()) return {};
+    // The official style's folder name, as styles() lists it (cached: canonical asks on every call).
+    if (auto it = twins_.find(l); it != twins_.end()) return it->second;
+    return twins_[l] = officialFolderName(dirs_, base);
+}
+
+std::vector<fs::path> StyleCatalog::twinPackFolders(const std::vector<std::string>& roots, const std::string& style) {
+    std::vector<fs::path> out;
+    for (const PackInfo& p : gPacks) {
+        const std::string base = packBase(p);
+        if (!base.empty() && lower(base) == lower(style) && !officialFolderName(roots, base).empty()) out.push_back(fs::path(p.folder));
     }
-    for (const auto& root : dirs_)  // the official style's folder name, as styles() lists it
-        for (const vfs::Entry& e : vfs::list(fs::path(root) / "Resources" / "GameThemes"))
-            if (e.is_directory() && lower(e.path().filename().string()) == lower(base) && hasThemeSettings(e.path()))
-                return e.path().filename().string();
-    return {};
+    return out;
 }
 
 std::string StyleCatalog::rename(const std::string& style, const std::string& theme) {
@@ -344,7 +414,22 @@ bool StyleCatalog::smbClone(const ThemeSettings& s, const std::string& style) co
 // The settings a style plays with: the newest version that is not a theme-pack copy of SMB supplies the gameplay
 // keys (physics, power-ups, sprite versions, colours); the theme list is every version's themes, newest real version
 // first, then the themes the other versions add (ThemeSettings::mergeThemes). Ours: "newest wins, keep every theme".
-const ThemeSettings& StyleCatalog::settings(const std::string& style) const {
+// settings() is a style folder's own settings (art and gameplay); which style's GAMEPLAY keys a level uses is playStyle().
+const ThemeSettings& StyleCatalog::settings(const std::string& style) const { return rawSettings(style); }
+
+// b6-styledupe review (coordinator's rule: a level keeps playing exactly as it did before the merge): gameplay follows the
+// level's SAVED GameTheme. A level saved with a pack's name ("SMB3 DEMO2", "SMM", "Super Mario Land 2") plays with that
+// pack's own keys, whatever copy now draws it; any other level plays with what drew it before (real()), except that a pack
+// which won an official entry only lends its art: the official style's keys stay.
+std::string StyleCatalog::playStyle(const std::string& saved, const std::string& style, const std::string& theme) const {
+    if (const PackInfo* p = packFor(saved.empty() ? "SMB" : saved)) return p->style;
+    const Pair r = real(style, theme);
+    if (lower(r.style) != "sml1gb")
+        if (const std::string e = twinOf(r.style); !e.empty() && lower(winnerOf(e)) == lower(r.style)) return e;
+    return r.style;
+}
+
+const ThemeSettings& StyleCatalog::rawSettings(const std::string& style) const {
     auto it = settings_.find(style);
     if (it != settings_.end()) return it->second;
     auto all = versions(style);
@@ -402,7 +487,7 @@ std::vector<std::string> StyleCatalog::own(const std::string& style) const {
             break;
         }
     }
-    return own_.emplace(style, settings(style).themeNames(dirs)).first->second;
+    return own_.emplace(style, rawSettings(style).themeNames(dirs)).first->second;
 }
 
 std::string StyleCatalog::find(const std::vector<std::string>& list, const std::string& name) const {
@@ -412,10 +497,99 @@ std::string StyleCatalog::find(const std::vector<std::string>& list, const std::
 
 // An add-on theme "has art" when its tile picture is in the add-on's own Sprite folder (Tile<TileSprite or name>).
 bool StyleCatalog::hasArt(const std::string& addOn, const std::string& theme) const {
-    const std::string tile = "Tile" + settings(addOn).resolve(theme).tileSuffix + ".png";
+    const std::string tile = "Tile" + rawSettings(addOn).resolve(theme).tileSuffix + ".png";
     for (const auto& d : spriteDirs(addOn))
         if (vfs::exists(fs::path(d) / tile)) return true;
     return false;
+}
+
+bool StyleCatalog::hasOwnArt(const std::string& pack, const std::string& theme) const {
+    const std::string tile = "Tile" + rawSettings(pack).resolve(theme).tileSuffix + ".png";
+    for (const auto& d : spriteDirs(pack))
+        if (vfs::exists(fs::path(d) / tile)) return !smbCopy(dirs_, fs::path(d) / tile);  // not SMB's picture under its name
+    return false;
+}
+
+// The winner rule (ours, b6-styledupe): 1. a copy in the main data folder (Demo 2.1) wins; 2. else a twin pack that is a
+// superset of every official copy wins: every picture of the official style's own (SMB's shared art copied into a folder
+// does not count) is in the pack byte for byte, every official theme is in it, and it has more pictures of its own; 3. else
+// the official style, whose own copies already merge newest first (v7.25 / v7.8 / 2019, see settings()). Twins add only
+// themes with art of their own (extras). A winner lends art only: playStyle keeps the official gameplay.
+std::string StyleCatalog::winnerOf(const std::string& entry) const {
+    const std::string key = lower(entry);
+    if (auto it = winners_.find(key); it != winners_.end()) return it->second.first;
+    std::string winner = entry, why;
+    std::vector<std::string> twins;
+    for (const PackInfo& p : gPacks)
+        if (lower(twinOf(p.style)) == key) twins.push_back(p.style);
+    const std::vector<fs::path> official = styleFolders(dirs_, entry);
+    auto norm = [](const fs::path& p) {
+        std::error_code ec;
+        std::string s = lower(fs::weakly_canonical(p, ec).lexically_normal().generic_string());
+        while (!s.empty() && s.back() == '/') s.pop_back();
+        return s;
+    };
+    const bool inMain = !dirs_.empty() && !official.empty() &&
+                        norm(official.front().parent_path().parent_path().parent_path()) == norm(fs::path(dirs_.front()));
+    // A folder's own pictures: lower-case name -> path (newest copy first), SMB's shared art copied in left out.
+    auto ownFiles = [&](const std::vector<fs::path>& sprites) {
+        std::map<std::string, fs::path> out;
+        for (const fs::path& d : sprites)
+            for (const vfs::Entry& e : vfs::list(d)) {
+                if (e.is_directory()) continue;
+                const std::string n = lower(e.path().filename().string());
+                if (!out.count(n) && !smbCopy(dirs_, e.path())) out.emplace(n, e.path());
+            }
+        return out;
+    };
+    if (twins.empty()) {
+        why = "only copy";
+    } else if (inMain) {
+        why = "the main data folder (Demo 2.1) has it";
+    } else {
+        std::vector<fs::path> officialSprites;
+        for (const fs::path& f : official) officialSprites.push_back(f / "Sprite");
+        const std::map<std::string, fs::path> files = ownFiles(officialSprites);  // the official style's own pictures
+        for (const std::string& tw : twins) {
+            std::vector<fs::path> packSprites;
+            for (const auto& d : spriteDirs(tw)) packSprites.push_back(fs::path(d));
+            const std::map<std::string, fs::path> have = ownFiles(packSprites);
+            size_t missing = 0;  // an official picture the pack lacks or has only as SMB's copy
+            for (const auto& [n, path] : files) missing += !have.count(n);
+            if (missing == 0)  // the names are all there: the pictures must be the same, or the official art would be lost
+                for (const auto& [n, path] : files) missing += !sameBytes(path, have.at(n));
+            const std::vector<std::string> mine = own(tw);
+            size_t lost = 0;
+            for (const std::string& t : own(entry)) {
+                const std::string to = rename(entry, t);
+                lost += find(mine, t).empty() && (to.empty() || find(mine, to).empty());
+            }
+            if (missing == 0 && lost == 0 && have.size() > files.size()) {
+                winner = tw;
+                why = "pack " + tw + " has every own picture and theme of the official copies, and more";
+                break;
+            }
+            if (!why.empty()) why += "; ";
+            why += tw + " lacks or changes " + std::to_string(missing) + " of " + std::to_string(files.size()) +
+                   " official pictures and lacks " + std::to_string(lost) + " themes";
+        }
+        if (lower(winner) == key) why = "official copies win (" + why + ")";
+    }
+    winners_[key] = {winner, why};
+    static std::set<std::string> logged;  // every viewer has its own catalog: log each pick once
+    if (!twins.empty() && logged.insert(key + "|" + lower(winner)).second) {
+        std::string losers;
+        for (const std::string& tw : twins)
+            if (tw != winner) losers += (losers.empty() ? "" : ", ") + tw;
+        if (lower(winner) != key) losers += (losers.empty() ? "" : ", ") + entry;
+        SDL_Log("Styles: %s -> drawn from %s; merged in: %s (%s)", entry.c_str(), winner.c_str(), losers.c_str(), why.c_str());
+    }
+    return winner;
+}
+
+std::string StyleCatalog::pickReason(const std::string& entry) const {
+    winnerOf(entry);
+    return winners_[lower(entry)].second;
 }
 
 // Merged list of a base style: its own themes, then each add-on theme that has its own art (named "<Theme> (E)"
@@ -426,8 +600,30 @@ const std::map<std::string, StyleCatalog::Extra>& StyleCatalog::extras(const std
     if (it != extras_.end()) return it->second;
     std::map<std::string, Extra> out;
     std::vector<std::string> merged = own(base);
+    // The same theme under its old and new name (the Demo's renames) is one theme: the name already listed wins.
+    auto listed = [&](const std::string& t) -> std::string {
+        if (std::string hit = find(merged, t); !hit.empty()) return hit;
+        if (std::string to = rename(base, t); !to.empty())
+            if (std::string hit = find(merged, to); !hit.empty()) return hit;
+        for (const std::string& m : merged)
+            if (lower(rename(base, m)) == lower(t)) return m;
+        return {};
+    };
+    // A twin pack that won the entry (winnerOf): the official list stays; each winner theme with a tile picture of its own
+    // (not SMB's copied in) draws the official theme of that name, or joins the list when the official style lacks it.
+    const std::string winner = winnerOf(base);
+    if (lower(winner) != lower(base))
+        for (const std::string& t : own(winner)) {
+            if (!hasOwnArt(winner, t)) continue;
+            std::string name = listed(t);
+            if (name.empty()) {
+                name = t;
+                merged.push_back(t);
+            }
+            out.emplace(lower(name), Extra{winner, t});  // an old-name twin of a theme already taken does not replace it
+        }
     for (const auto& [addOn, b] : kAddOns) {
-        if (lower(b) != lower(base) || settings(addOn).raw().is_null()) continue;
+        if (lower(b) != lower(base) || rawSettings(addOn).raw().is_null()) continue;
         for (const std::string& t : own(addOn)) {
             if (!hasArt(addOn, t)) continue;
             const std::string name = find(own(base), t).empty() ? t : t + kExtraTag;
@@ -436,18 +632,18 @@ const std::map<std::string, StyleCatalog::Extra>& StyleCatalog::extras(const std
             out[lower(name)] = {addOn, t};
         }
     }
-    // Twins (see kGbTag): SML1GB's themes all join as "<Theme> (Game Boy)"; a DEMO2 pack adds only the themes this style lacks.
+    // Twins (see kGbTag): SML1GB's themes all join as "<Theme> (Game Boy)"; a twin pack that lost adds only the themes the
+    // entry lacks, and only where its tile picture is its own (not SMB's art copied into the pack).
     std::vector<std::string> twins;
-    if (lower(twinOf("SML1GB")) == lower(base) && settings("SML1GB").raw().is_object()) twins.push_back("SML1GB");
+    if (lower(twinOf("SML1GB")) == lower(base) && rawSettings("SML1GB").raw().is_object()) twins.push_back("SML1GB");
     for (const PackInfo& p : gPacks)
-        if (lower(twinOf(p.style)) == lower(base)) twins.push_back(p.style);
+        if (lower(twinOf(p.style)) == lower(base) && lower(p.style) != lower(winner)) twins.push_back(p.style);
     for (const std::string& tw : twins) {
         const bool gb = lower(tw) == "sml1gb";
         for (const std::string& t : own(tw)) {
             if (!gb) {
-                if (!find(merged, t).empty()) continue;  // the official style has it (fuller art)
-                if (std::string to = rename(base, t); !to.empty() && !find(own(base), to).empty()) continue;  // ... under its new name
-                if (!hasArt(tw, t)) continue;
+                if (!listed(t).empty()) continue;  // the entry has it (fuller art), maybe under its old or new name
+                if (!hasOwnArt(tw, t)) continue;
             }
             const std::string name = gb ? t + kGbTag : t;
             if (!find(merged, name).empty()) continue;
@@ -468,8 +664,12 @@ std::vector<std::string> StyleCatalog::themes(const std::string& style) const {
 bool StyleCatalog::missing(const std::string& style) const {
     std::string s = style.empty() ? "SMB" : style;
     if (std::string b = v3Base(s); !b.empty()) s = b;
-    if (lower(s) == "sml2color" && !settings(s).raw().is_object() && settings("SML2DX").raw().is_object()) return false;
-    return lower(s) != "smb" && baseOf(s).empty() && !settings(s).raw().is_object();
+    if (lower(s) == "sml2color" && !rawSettings(s).raw().is_object() && rawSettings("SML2DX").raw().is_object()) return false;
+    // A pack named by its folder ("SML2 Up-To-Date") rather than its style is installed (b6-styledupe; canonical maps it).
+    if (!packFor(s) && !rawSettings(s).raw().is_object())
+        for (const PackInfo& p : gPacks)
+            if (lower(p.id) == lower(s)) return false;
+    return lower(s) != "smb" && baseOf(s).empty() && !rawSettings(s).raw().is_object();
 }
 
 StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::string& theme) const {
@@ -477,7 +677,11 @@ StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::
     if (std::string b = v3Base(s); !b.empty()) s = b;
     // SML2Color is retired (Anthony, 2026-11-30: the SML2DX pack replaces it). Where it is not installed, a level that names it
     // loads as SML2DX when that is installed (ours; the level keeps its own GameTheme text).
-    if (lower(s) == "sml2color" && !settings(s).raw().is_object() && settings("SML2DX").raw().is_object()) s = "SML2DX";
+    if (lower(s) == "sml2color" && !rawSettings(s).raw().is_object() && rawSettings("SML2DX").raw().is_object()) s = "SML2DX";
+    // A level that names a pack by its folder ("SML2 Up-To-Date") rather than its style ("Super Mario Land 2"): that pack.
+    if (!packFor(s) && !rawSettings(s).raw().is_object())
+        for (const PackInfo& p : gPacks)
+            if (lower(p.id) == lower(s)) { s = p.style; break; }
     // A style no data folder has (a level made with a style pack that is not installed, e.g. neoarc's online packs "Construct
     // SMW", "Construct SMB1", "NSMBDS", "Super Mario Land 2", "SMB2 (GG's Take)"): drawn as the nearest installed built-in
     // style its name points to, else SMB (ours, Beta 6: Anthony "why are all levels just smb1"; the level keeps its own
@@ -493,7 +697,7 @@ StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::
             {"smb1", "SMB"}, {"smb", "SMB"}};
         std::string to = "SMB";
         for (const auto& [key, style2] : kNearest)
-            if (n.find(key) != std::string::npos && settings(style2).raw().is_object()) {
+            if (n.find(key) != std::string::npos && rawSettings(style2).raw().is_object()) {
                 to = style2;
                 break;
             }
@@ -506,6 +710,21 @@ StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::
             for (const auto& [name, src] : extras(b))
                 if (lower(src.addOn) == "sml1gb" && lower(src.theme) == lower(theme)) return {b, find(merged_[b], name)};
             return {b, theme + kGbTag};  // a name SML1GB lacks: real() falls back inside SML1
+        }
+    // A twin pack ("SMB3 DEMO2", "Super Mario Land 2", ...) opens as its picker entry (b6-styledupe): a theme only the pack has
+    // stays the pack's (an extra of the entry); any other theme is the entry's of that name or its Demo rename, drawn by the
+    // winner. The level keeps its own GameTheme text (LevelViewer::showMergedStyle saves the original back).
+    if (lower(s) != "sml1gb")
+        if (const std::string b = twinOf(s); !b.empty()) {
+            if (theme.empty()) return {b, theme};
+            for (const auto& [name, src] : extras(b))
+                if (lower(src.addOn) == lower(s) && lower(src.theme) == lower(theme)) return {b, find(merged_[b], name)};
+            if (std::string hit = find(merged_[b], theme); !hit.empty()) return {b, hit};
+            if (std::string to = rename(b, theme); !to.empty())
+                if (std::string hit = find(merged_[b], to); !hit.empty()) return {b, hit};
+            for (const std::string& m : merged_[b])  // the entry lists it under its old name (one theme, extras' dedupe)
+                if (lower(rename(b, m)) == lower(theme)) return {b, m};
+            return {b, theme};
         }
     if (std::string b = baseOf(s); !b.empty()) {
         const std::string addOn = s;
@@ -528,7 +747,7 @@ StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::
     // Ours: a style that draws only its own themes maps the others to its closest one (the SM64 style's courses):
     // ThemeSettings "MvrThemeMap" = [[keyword, theme], ...], the first keyword found in the lower-case theme name
     // wins, else "MvrThemeDefault". Styles without these keys are unchanged.
-    const nlohmann::json& raw = settings(s).raw();
+    const nlohmann::json& raw = rawSettings(s).raw();
     if (auto mp = raw.find("MvrThemeMap"); mp != raw.end() && mp->is_array())
         for (const auto& kv : *mp)
             if (kv.is_array() && kv.size() == 2 && kv[0].is_string() && kv[1].is_string() &&
@@ -554,7 +773,7 @@ std::string StyleCatalog::fallbackTheme(const std::string& style, const std::str
         if (lower(it.key()) == lower(style)) addList(*it, theme);
     addList(fallbacks_.value("themes", nlohmann::json::object()), theme);  // standard theme names only
     // Anything else (a custom or style-only theme): the style's first, classic theme.
-    tries.push_back(settings(style).defaultTheme());
+    tries.push_back(rawSettings(style).defaultTheme());
     tries.push_back("Overworld");
     for (const std::string& t : tries)
         if (std::string hit = find(list, t); !hit.empty()) return hit;

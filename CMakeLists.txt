@@ -1168,6 +1168,13 @@ if(MINGW)
     target_link_options(mvr_sml2dx_alias_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# One picker entry per real style, best copy wins (b6-styledupe): build/mvr_style_dupe_tests (no game data needed)
+add_executable(mvr_style_dupe_tests tests/style_dupe_test.cpp)
+target_link_libraries(mvr_style_dupe_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_style_dupe_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # Theme picker picture scheduling + prefetch warm-up (b6-pickerperf): build/mvr_preview_schedule_tests (no game data needed)
 add_executable(mvr_preview_schedule_tests tests/preview_schedule_test.cpp)
 target_link_libraries(mvr_preview_schedule_tests PRIVATE mvr_game)

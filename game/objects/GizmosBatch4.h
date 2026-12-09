@@ -293,9 +293,12 @@ struct WeatherEffect {
 //
 // 6044 Animated Pixel Art: REAL. Original class PixelArtAnimation (Mario78 decomp, loader @00462c10). Property names
 //   PixelArtID / IsFront / Opacity / Scale / FlipH / FlipV / Behavior / Delay / AnimationBase are [C]; PixelArtID is a comma
-//   list of the level's pixel-art pictures = the frames [C]. The frame loop (one frame every Delay ticks, Delay default 8)
-//   is [guess]; Behavior (2 or 4 in levels) has no known meaning [unknown] -> always loops; AnimationBase is used as a
-//   frame offset [guess]; Scale is used as stored, minimum 1 [guess] (6040 clamps 2..16, 6044 levels store 1 or 4).
+//   list of the level's pixel-art pictures = the frames [C]. One frame every Delay ticks (v7.8 PixelArtAttachable vf8 @
+//   0x006e0c60: (tick % (n * delay)) / delay [C]); Delay default 16 (Demo 2.1 property lists of 6044 and 6063, _global.c
+//   l.14636 / l.16911, 0x10 [C]); Behavior (2 or 4 in levels) has no known meaning [unknown] -> always loops; AnimationBase is
+//   used as a frame offset [guess]; Scale is used as stored, minimum 1 (the attachable clamps 1..16 [C]).
+//   6063 animates through its whole list too: 2.1 PixelArtWall sets the attachable's list mode [0xf] = 1 (every ID), where
+//   6040 has 0 (first ID only) [C, factory case 0x17af].
 // 6063 Pixel Art Wall: a real Demo 2.1 class, PixelArtWall (EventObjectBase; factory FUN_004cdfc0 case 0x17af, 0x18c bytes;
 //   destructor @00500cc0) [C]. Its methods are not in the export, so its keys and collision are still [guess]; it tiles
 //   Width x Height (LevelViewerBatch2.cpp) and is solid over that area (test: batch3_objects_test "3 x 2").
@@ -314,7 +317,7 @@ struct StageGizmo {
     int scale = 1;
     bool flipH = false, flipV = false;
     int behavior = 0;
-    int delay = 8;
+    int delay = 16;
     int animBase = 0;
     // size in tiles (6053 area, 6063 when no picture is found, [guess]) and in pixels (6063: filled in from the picture)
     int wTiles = 1, hTiles = 1;
@@ -331,12 +334,15 @@ struct StageGizmo {
 
     void tick() { ++age; }
 
-    // 6044: which frame is shown. One frame every Delay ticks (Delay < 1 counts as 8), then AnimationBase added. [guess]
+    // 6044 / 6063: which frame is shown. One frame every Delay ticks (Delay < 1 counts as 1, attachable vf8 [C]), then
+    // AnimationBase added [guess].
+    // 64-bit with Delay clamped to 1..0x7fff: level numbers can be anything (an internet level must not crash or overflow).
     int animFrame() const {
-        const int n = static_cast<int>(ids.size());
+        const std::int64_t n = static_cast<std::int64_t>(ids.size());
         if (n <= 0) return -1;
-        const int d = delay < 1 ? 8 : delay;
-        return ((age / d + animBase) % n + n) % n;
+        const std::int64_t d = delay < 1 ? 1 : delay > 0x7fff ? 0x7fff : delay;
+        const std::int64_t a = age < 0 ? 0 : age;
+        return static_cast<int>(((a / d + animBase) % n + n) % n);
     }
     const std::string& currentId() const {
         static const std::string none;

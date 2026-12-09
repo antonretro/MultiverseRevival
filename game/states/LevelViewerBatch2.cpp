@@ -69,9 +69,12 @@ void LevelViewer::spawnBatch2() {
         if (t) SDL_DestroyTexture(t);
     b2_.reset();
     Batch2State& b = b2_;
+    // Clamped to +-1e9 (NaN = the default): the int casts of these numbers stay defined for anything an internet level holds.
     auto num = [](const nlohmann::json& o, const char* key, double def) {
         auto it = o.find(key);
-        return it != o.end() && it->is_number() ? it->get<double>() : def;
+        if (it == o.end() || !it->is_number()) return def;
+        const double d = it->get<double>();
+        return d != d ? def : std::clamp(d, -1.0e9, 1.0e9);
     };
     auto flag = [](const nlohmann::json& o, const char* key, bool def) {
         auto it = o.find(key);
@@ -135,7 +138,8 @@ void LevelViewer::spawnBatch2() {
                 case 6029: b.goalPosts.emplace_back(x, y); break;
                 case 6040:
                     // IsFront defaults to off: the PixelArt ctor (Mario78 PixelArt.c, 0x1798) sets it to 0 [C]; we had it on.
-                    b.arts.emplace_back(x, y, str(o, "PixelArtID"), flag(o, "IsFront", false), static_cast<int>(num(o, "Opacity", 100)),
+                    // A comma list shows its first picture (PixelArt.h): the whole text matched no picture and drew nothing.
+                    b.arts.emplace_back(x, y, PixelArt::firstId(str(o, "PixelArtID")), flag(o, "IsFront", false), static_cast<int>(num(o, "Opacity", 100)),
                                         static_cast<int>(num(o, "Scale", 2)), flag(o, "FlipH", false), flag(o, "FlipV", false),
                                         static_cast<float>(num(o, "Angle", 0)), static_cast<int>(num(o, "Behavior", 0)),
                                         static_cast<int>(num(o, "Brightness", 0)));
@@ -390,6 +394,21 @@ void LevelViewer::updateBatch2() {
         c.tick(collide, stageGravity_, px, py - ph * 0.5f);
         if (c.dying() || !alive) continue;
         fireballHit(c.x(), c.y(), c.halfWidth(), c.height());  // fireballs just burst on it (vf181 lists no fire source)
+        // A kicked shell: Demo 2.1 hurt table FUN_0047c570 (ChainChomp vtable 0xbbee04 slot 254) [C] takes source 0xd only
+        // while the chomp has no stake (+0x150 null, or the stake's +4 clear); 2019 vf181 has the same rule for its source 9.
+        // That 0xd / 9 is the kicked shell is [I]: it is the one source BuzzyBeetle and FrozenIce take and Boo does not. So a
+        // shell passes a chomp still on its chain (as before) and knocks out a free one (chain snapped, or ChainedToStake off).
+        if (!c.chained()) {
+            bool shelled = false;
+            for (const Enemy& e : enemies_)
+                if (e.state() == Enemy::State::ShellSliding &&
+                    boxesOverlap(c.x() - c.halfWidth(), c.y() - c.height(), c.x() + c.halfWidth(), c.y(), e.x() - e.halfWidth(), e.y() - e.height(), e.x() + e.halfWidth(), e.y())) {
+                    c.knockAway(e.x());
+                    shelled = true;
+                    break;
+                }
+            if (shelled) { awardKill(200); playSE("Kicked"); continue; }
+        }
         if (!boxesOverlap(ml, mt, mr, mb, c.x() - c.halfWidth(), c.y() - c.height(), c.x() + c.halfWidth(), c.y())) continue;
         if (starTicks_ > 0) { c.knockAway(px); awardKill(200); playSE("Kicked"); }
         else if (hazard()) return;
@@ -625,13 +644,13 @@ void LevelViewer::drawPixelArt(int cx, int cy, DrawPass pass) {
     }
 }
 
-// 6044 shows frame animFrame() of its PixelArtID list; 6063 shows the first picture. Same drawing as 6040 (scaled picture,
+// 6044 shows frame animFrame() of its PixelArtID list; 6063 steps through its list the same way (2.1 PixelArtWall list mode 1). Same drawing as 6040 (scaled picture,
 // top-left at X/Y, alpha = Opacity). Returns nothing if the picture does not exist (the placeholder is drawn instead).
 void LevelViewer::drawGizmoArt(int cx, int cy, DrawPass pass) {
     Batch2State& b = b2_;
     for (const StageGizmo& g : b3_.gizmos) {
         if (!g.active || (g.type != 6044 && g.type != 6063) || passFor(g.layer, g.front ? DrawPass::Front : DrawPass::Back) != pass) continue;
-        const std::string& id = g.type == 6044 ? g.currentId() : (g.ids.empty() ? std::string() : g.ids[0]);
+        const std::string& id = g.currentId();  // 6044 and 6063 both step through their list (GizmosBatch4.h)
         size_t idx = b.images.size();
         for (size_t i = 0; i < b.images.size(); ++i)
             if (b.images[i].id == id) { idx = i; break; }

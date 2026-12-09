@@ -24,10 +24,12 @@ void LevelViewer::updateCustomEnemies() {
             if (es.contains(tx, ty)) return true;
         return collisionAt(tx, ty) == TileCollision::Solid;
     };
+    auto oneWayTop = [this](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::SemiSolid; };
 
     for (CustomEnemy& ce : list) {
         if (ce.gone()) continue;
         if (ce.x() < nearL || ce.x() > nearR) continue;  // asleep far from the screen (the other batch-3 enemies do the same) [guess range]
+        ce.setPlatformTest(oneWayTop);
         ce.tick(solid, stageH, px, py, player_.facing());
         if (!ce.alive()) {
             // dying: events below
