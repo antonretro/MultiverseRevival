@@ -1405,6 +1405,11 @@ static void customEnemy() {
     CHECK(!m.found && nearf(m.walkSpeed, 0.5f) && nearf(m.halfWidth, 8.0f) && nearf(m.height, 16.0f) && m.behavior == Behavior::Walk && m.hp == 100,
           "Custom Enemy: a missing template gives the placeholder walker (Goomba speed and box) [guess]");
     CHECK(!resolveCustomEnemy(json(5), nullptr).found, "Custom Enemy: a non-object entry does not crash and gives the placeholder");
+    // Play skips a template-less one entirely (draw, move, contact, hits: LevelViewer drawBatch3 / updateCustomEnemies); one
+    // with a template or inline keys plays (Beta 6, "Bowser's Snow Base": an invisible 3068 still walked and hurt Mario).
+    CHECK(!mk({{"Type", 3068}}).inPlay() && !mk({{"Type", 3068}, {"TemplateID", "Nope"}}, &tpls).inPlay(),
+          "Custom Enemy: no template and no picture is not in play (nothing to see or touch)");
+    CHECK(mk(withTpl, &tpls).inPlay() && CustomEnemy(100.0f, 208.0f, b).inPlay(), "Custom Enemy: a template or inline keys put it in play");
     CHECK(nearf(m.jumpSpeed, 3.0f) && m.pixelArtDelay == 8 && nearf(m.gravity, 0.15f) && m.canHurtPlayer, "Custom Enemy: defaults JumpSpeed 3.0, PixelArtDelay 8, gravity 0.15, hurts");
 
     // Every key of the C1 list, from a template alone.
