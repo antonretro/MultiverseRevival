@@ -588,12 +588,14 @@ void AppContext::openAttract() {
         }
     }
     viewer.setCleanLoadBackdrop(false);  // the title's attract rotation keeps its own look (its backdrop is the last picture)
+    viewer.setQuietLoad(true);           // a menu backdrop: fade to blank and back in on the new theme, no loading card or bar
     // A damaged / vanished level in the pool: the next few picks instead, then the first level (never an empty title stage).
     for (int tries = 0; !viewer.openLevel(pick) && tries < 4; ++tries) {
         if (!attractPool.empty()) { pick = attractPool.back(); attractPool.pop_back(); }
         else pick = kAttractLevel;
     }
     viewer.setCleanLoadBackdrop(true);
+    viewer.setQuietLoad(false);
     viewer.newGame();
     viewer.setPlaying(false);  // peaceful camera pan on the title screen (Mario does not auto-walk or die)
     viewer.setDemo(false);

@@ -82,7 +82,7 @@ bool LevelViewer::openLevel(size_t index) {
     // b55: the whole load runs on this thread; a first "Loading level" frame goes up before it (only for the real viewer: the
     // editor's hidden picture viewer and the thumbnail maker open many levels quietly). Fast loads skip it (LoadingScope).
     std::unique_ptr<LoadingScope> wait;
-    if (!previewOnly_ && index < levelFiles_.size()) wait = std::make_unique<LoadingScope>("Loading level", true, cleanLoadBackdrop_);
+    if (!previewOnly_ && !quietLoad_ && index < levelFiles_.size()) wait = std::make_unique<LoadingScope>("Loading level", true, cleanLoadBackdrop_);
     if (index < levelFiles_.size()) current_ = index;  // status() / currentFile() index the list: never past its end
     scenery_ = false;  // a level opened for play or the editor is never the title background (setScenery)
     talkSmooth_ = {};  // no talk bubble carried over from the last level

@@ -266,6 +266,17 @@ void TitleScreen::layout(float w, float h) const {
     n = std::max(n, 1);
     const float rowGap = pix ? 5.0f : 8.0f;
     float tw = std::clamp((w - 2 * m - (n - 1) * rowGap) / n, 40.0f, 76.0f);
+    {   // Pixel-nice cards (Anthony: "make them like pixel nice"): the picture shows each of its pixels as a whole number of
+        // screen pixels, so the tile's picture area is kCardW x m device pixels wide (m = 1, 2, 3 ...), never an odd fraction.
+        const float cs = kit::canvas().scale;
+        if (cs >= 1.5f) {  // (the small 1:1 canvases of the 3DS draw the picture scaled down to fit, as before)
+            // The nearest whole number (1.8 -> 2, never a shrink to 1 that halves the cards); stepped down only if the row
+            // would no longer fit between the margins.
+            float mm = std::max(1.0f, std::round((tw - 4) * cs / kCardW));
+            while (mm > 1.0f && n * (kCardW * mm / cs + 4) + (n - 1) * rowGap > w - 2 * m) mm -= 1.0f;
+            tw = kCardW * mm / cs + 4;
+        }
+    }
     const float th = std::round((tw - 4) * kCardH / kCardW) + 4;
     const float pitch = tw + rowGap;
     const float rowW = tw + pitch * (n - 1);
@@ -454,6 +465,13 @@ void copyF(SDL_Renderer* r, SDL_Texture* t, const SDL_Rect& src, FRect d) {
     SDL_RenderCopyF(r, t, &src, &dst);
 }
 
+// A rect moved onto whole screen pixels (cs = screen pixels per unit): its edges are rounded, never straddling a pixel.
+FRect snapRect(FRect d, float cs) {
+    const float x0 = std::round(d.x * cs), y0 = std::round(d.y * cs);
+    const float x1 = std::round(d.r() * cs), y1 = std::round(d.b() * cs);
+    return {x0 / cs, y0 / cs, (x1 - x0) / cs, (y1 - y0) / cs};
+}
+
 // UI art (mode pictures, flags, an HD logo) is drawn at fractional scales: smooth, never nearest-neighbour blocks (Anthony:
 // "make sure it's not pixelized when it shouldn't be"). Only pixel sprites follow Options > Pixel grid (Retro = crisp).
 void smoothArt(SDL_Texture* t, bool smooth) {
@@ -484,22 +502,31 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
     const Uint8 alpha = static_cast<Uint8>(255.0f * kit::opacity());
     const int fi = sheetFrame(item);
     if (item == kEditor && !editorPng_.empty() && !editorTex_) editorTex_ = vfs::loadTexture(r, editorPng_);
-    smoothArt(editorTex_, true);
-    smoothArt(cardsTex_, true);
+    // The card pictures are pixel art: nearest-neighbour, drawn at a whole number of screen pixels per picture pixel and on a
+    // whole screen pixel (Anthony: "why are they blurry? make them like pixel nice"). The tile row is laid out for it (layout()).
+    smoothArt(editorTex_, false);
+    smoothArt(cardsTex_, false);
+    const float cs = std::max(0.01f, kit::canvas().scale);
+    auto pixelFit = [&](int sw, int sh) {
+        if (sw <= 0 || sh <= 0 || sw > art.w * cs) return snapRect(art, cs);  // a bigger picture: just a snapped, filled area
+        const float m = std::max(1.0f, std::floor(art.w * cs / sw + 0.15f));  // 0.15: the lift / bounce wobble of the tile must not flip m
+        const float dw = sw * m / cs, dh = sh * m / cs;
+        return snapRect(FRect{art.cx() - dw / 2, art.cy() - dh / 2, dw, dh}, cs);
+    };
     if (item == kEditor && editorTex_) {  // EditorCard.png (ours), dimmed like the sheet pictures
         SDL_SetTextureColorMod(editorTex_, mod, mod, mod);
         SDL_SetTextureAlphaMod(editorTex_, alpha);
         int tw = 0, th = 0;
         SDL_QueryTexture(editorTex_, nullptr, nullptr, &tw, &th);
-        copyF(r, editorTex_, SDL_Rect{0, 0, tw, th}, art);
+        copyF(r, editorTex_, SDL_Rect{0, 0, tw, th}, pixelFit(tw, th));
     } else if (fi >= 0) {
         if (!cardsTex_) cardsTex_ = vfs::loadTexture(r, cardsPng_);
         if (cardsTex_) {
-            smoothArt(cardsTex_, true);
+            smoothArt(cardsTex_, false);
             const SpriteFrame& f = cards_.frames[static_cast<size_t>(fi)];
             SDL_SetTextureColorMod(cardsTex_, mod, mod, mod);
             SDL_SetTextureAlphaMod(cardsTex_, alpha);
-            copyF(r, cardsTex_, SDL_Rect{f.x, f.y, f.w, f.h}, art);
+            copyF(r, cardsTex_, SDL_Rect{f.x, f.y, f.w, f.h}, pixelFit(f.w, f.h));
             SDL_SetTextureColorMod(cardsTex_, 0xFF, 0xFF, 0xFF);
             SDL_SetTextureAlphaMod(cardsTex_, 0xFF);
         }
@@ -609,8 +636,11 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
     }
     // Everything on the title is smooth (Anthony: "pixelated, add smoothing"): the logo too, pixel sprite or HD image, at any
     // size. Options > Pixel grid is a world / in-level setting and does not touch the title's UI art.
-    const bool smoothLogo = true;
+    // Anthony (2026-12-09): "the logo ... why are they blurry? make them like pixel nice": the logo is pixel art too, so it is
+    // drawn nearest-neighbour at a whole number of screen pixels per logo pixel, on whole screen pixels (see s below).
+    const bool smoothLogo = false;
     smoothArt(logoTex_, smoothLogo);
+    const float cs = std::max(0.01f, kit::canvas().scale);
     // x, y: design anchors (top-left); w, h: design size; k: picture pixels per design unit (our logos are stored at 4x so
     // they stay sharp under the linear filter at every UI scale, game/ui/TitleLogos.h).
     struct Piece { SDL_Rect src; float x, y; int w, h; int k = 1; };
@@ -649,6 +679,10 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
     float s = 1.0f;
     if (smoothLogo) {
         s = std::min(1.0f, availH / std::max(1.0f, by1 - by0));  // smooth: any size that fits, no stepping
+    } else if (cs >= 1.5f) {
+        // Whole screen pixels per logo pixel: the largest whole number that fits (never above 1 u per logo pixel).
+        const float fit = std::min(1.0f, availH / std::max(1.0f, by1 - by0));
+        s = std::max(1.0f, std::floor(fit * cs * 1.12f)) / cs;  // up to 12 % over the space rather than a big shrink
     } else {
         for (float c : {1.0f, 0.75f, 0.5f}) {
             s = c;
@@ -656,7 +690,7 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
         }
     }
     const float ox = cw / 2 - (bx0 + bx1) / 2 * s, oy = top + std::max(0.0f, (availH - (by1 - by0) * s) / 2) - by0 * s + dy;
-    auto place = [&](float x, float y, float w, float h) { return FRect{ox + x * s, oy + y * s, w * s, h * s}; };
+    auto place = [&](float x, float y, float w, float h) { return snapRect(FRect{ox + x * s, oy + y * s, w * s, h * s}, cs); };
     // A wide, very soft shade behind the logo (b6-polish3): the attract stage's blocks and bricks behind the letters were busy
     // (a ? block over MARIO, bricks behind REVIVAL). Its edges fade over ~40 u, so it reads as depth, not as a box; the stage
     // keeps panning and stays visible around and through it.
@@ -779,11 +813,11 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             const float bandW = std::min(W - 8.0f, std::round(tw + bandH * 1.6f));
             const FRect band{std::round((W - bandW) / 2), std::round(H * 0.62f - bandH / 2), bandW, bandH};
             kit::Opacity op(bandIn);
-            kit::shadow(r, band, kit::windowR(), 2);
-            kit::stripedHeader(r, band, L.accent, kit::windowR());
-            kit::fill(r, {band.x, band.b() - 2.0f, band.w, 2.0f}, kit::mix(L.accent, kit::argb(0x000000), 0.55f));
+            // Anthony: "rounded corners on all 4, no dark bar, just the colour with the lines, then the text": a pill (all four
+            // corners rounded), no shadow, no dark rule under it.
+            kit::stripedHeader(r, band, L.accent, band.h / 2, band.h / 2);
             kit::Opacity words(std::max(0.45f, alpha));
-            kit::displayText(r, press, band.cx(), band.y, band.h - 2.0f, size, kit::Align::Center, kit::argb(0xFFFFFF));
+            kit::displayText(r, press, band.cx(), band.y, band.h, size, kit::Align::Center, kit::argb(0xFFFFFF));
         }
     } else {
         // --- the tile row: rises in one after another, the focused one lifts and glows
@@ -829,17 +863,23 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const float headH = pix ? 9.5f : 12.5f, hintSize = pix ? 4.6f : 5.2f, hintY = capY + (pix ? 10.5f : 14.0f);
         for (Item it : kModes) {
             if (!menu_.items[it].enabled) continue;
-            const float f = anim::fade(anim::id("title.cap", static_cast<uint32_t>(it)), it == menu_.focus() ? 1.0f : 0.0f);
-            if (f < 0.02f) continue;
-            kit::Opacity o(f * std::clamp(static_cast<float>(slide_ - 10) / 10.0f, 0.0f, 1.0f));
+            const bool focusIt = it == menu_.focus();
+            const float f = anim::fade(anim::id("title.cap", static_cast<uint32_t>(it)), focusIt ? 1.0f : 0.0f, anim::tPanel);
+            // The two captions never overlap (they used to cross-fade on top of each other: "ADVENTURE" under "LEVELS"): the
+            // old one fades out over the first half of the change, the new one fades in over the second (f + f' = 1), and both
+            // glide DOWN with an ease-out: the new one settles into place from just above, the old one leaves downwards.
+            const float vis = anim::kDecel.at(std::clamp((f - 0.5f) * 2.0f, 0.0f, 1.0f));
+            if (vis < 0.02f) continue;
+            const float glide = anim::reduceMotion() ? 0.0f : (1.0f - vis) * 3.0f * (focusIt ? -1.0f : 1.0f);
+            kit::Opacity o(vis * std::clamp(static_cast<float>(slide_ - 10) / 10.0f, 0.0f, 1.0f));
             const char* nm = modeName(it);
             const float tw = std::max(kit::textW(nm, headH * 0.9f, kit::Weight::Heavy) * 1.2f, kit::textW(hint(it), hintSize, kit::Weight::Bold));
             const float bw = std::min(W - 8.0f, tw + 18.0f), bh = hintY + hintSize * 1.5f - (capY - 3.0f);
-            kit::captionBand(r, {W / 2 - bw / 2, capY - 3.0f, bw, bh});
+            kit::captionBand(r, {W / 2 - bw / 2, capY - 3.0f + glide, bw, bh});
             // The mode name: the menu header look (smooth Display weight, dark outline, soft shadow), crisp at any window size.
-            kit::headline(r, nm, W / 2, capY + headH * 0.45f + (1 - f) * 2, headH, W - 24, kit::HeadlineColours::Classic);  // the game's own letters
-            kit::textMid(r, hint(it), W / 2 + 0.3f, hintY - 0.5f, hintSize * 1.5f, hintSize, kit::argb(0x000000, 0xA0), kit::Align::Center, kit::Weight::Bold);
-            kit::textMid(r, hint(it), W / 2, hintY - 1.0f, hintSize * 1.5f, hintSize, L.textBright, kit::Align::Center, kit::Weight::Bold);
+            kit::headline(r, nm, W / 2, capY + headH * 0.45f + glide, headH, W - 24, kit::HeadlineColours::Classic);  // the game's own letters
+            // One clean line on the caption band: the band gives the contrast (an offset duplicate read as a doubled shadow; Anthony).
+            kit::textMid(r, hint(it), W / 2, hintY - 1.0f + glide, hintSize * 1.5f, hintSize, L.textBright, kit::Align::Center, kit::Weight::Bold);
         }
         {
             std::vector<float> ws;

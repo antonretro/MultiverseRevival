@@ -90,6 +90,17 @@ int main(int argc, char** argv) {
                 save("row");
                 UiInput right;
                 right.right = true;
+                if (std::string(st.style) == "SMB" && std::string(sz.tag) == "720p") {
+                    // The hover animation (Anthony: the card name strip "shows up and then slides down"): focus moves to the
+                    // next card; one frame per listed tick after the move (proof shots: title-hover-<tick>-...).
+                    frame(right, 1);
+                    int t = 1;
+                    for (int T : {1, 3, 5, 8, 12, 16, 22, 30, 45}) {
+                        if (T > t) frame({}, T - t);
+                        t = T;
+                        save("hover-" + std::to_string(T));
+                    }
+                }
                 frame(right, 4);
                 frame({}, 1);
                 save("row-moving");

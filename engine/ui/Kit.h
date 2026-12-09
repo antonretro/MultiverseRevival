@@ -298,7 +298,7 @@ void scrim(SDL_Renderer* r, float alpha);       // full canvas, black
 void panel(SDL_Renderer* r, FRect rc);           // panel fill, rim, e1
 void window(SDL_Renderer* r, FRect rc, float open = 1);  // window fill, rim, e3; open 0..1 scales 0.94 -> 1 + fades
 void headerStrip(SDL_Renderer* r, FRect rc);     // panelAlt with a border line under it
-void stripedHeader(SDL_Renderer* r, FRect rc, Argb base, float topRadius = 0);  // area colour + slow darker diagonal stripes (Reduce motion: still)
+void stripedHeader(SDL_Renderer* r, FRect rc, Argb base, float topRadius = 0, float bottomRadius = 0);  // area colour + slow darker diagonal stripes (Reduce motion: still); bottomRadius > 0 rounds the bottom corners too (a free-standing pill)
 void divider(SDL_Renderer* r, float x, float y, float w, bool vertical = false, float len = 0);
 
 // ---------------------------------------------------------------- glyphs (section 8.1, our own drawings)
