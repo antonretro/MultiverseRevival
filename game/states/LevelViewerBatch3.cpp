@@ -54,6 +54,16 @@ std::vector<std::string> yoshiFamily(const std::string& style) {
     if (u.find("NSMB") != std::string::npos || u == "SMO" || u == "SMBS") return {"NSMBWii", "NSMBR", "NSMB", "SMW"};
     return {"SMW", "SMWv3", "NSMB"};
 }
+// The 8-bit (NES) styles whose own Yoshi is the shared Demo 2.1 V_Yoshi sheets (Resources/Sprite/V_Yoshi*.png: an NES Yoshi,
+// the art the Demo 2.1 SMB style draws [C sheet names D:28702-28711; that the default style reads them from Resources/Sprite
+// is [I]]). They must not borrow the SMW family's 16-bit two-part Yoshi: Anthony's shot 13 (b6-smb1fix) was that SMW Yoshi
+// under an 8-bit Mario, its body hidden by the rider and the tongue (placed for the V_Yoshi mouth, y - 10) hanging below
+// the raised SMW head.
+bool nesYoshiStyle(const std::string& style) {
+    std::string u;
+    for (const char c : style) u += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return u.empty() || u == "SMB" || u == "SMBLL" || u == "SMB1E";
+}
 }  // namespace
 
 bool LevelViewer::yoshiVehicleArt(const SpriteSheet*& sheet, SDL_Texture*& tex) {
@@ -1988,6 +1998,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         // a cloud?", ship 62).
         bool styleOwn = false;
         for (const std::string& d : styleSpriteDirs_) styleOwn = styleOwn || vfs::exists(std::filesystem::path(d) / (std::string(sheetName) + ".sprite"));
+        styleOwn = styleOwn || nesYoshiStyle(level_.gameTheme);  // SMB1 / NES: the shared 8-bit V_Yoshi is its own (nesYoshiStyle)
         const SpriteSheet* vs = nullptr;
         SDL_Texture* vt = nullptr;
         const bool twoPart = !styleOwn && yoshiVehicleArt(vs, vt);
