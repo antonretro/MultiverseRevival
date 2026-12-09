@@ -273,6 +273,12 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     installCrashNote((fs::path(configPath).parent_path() / "crash_log.txt").string(), args.padScript.empty());
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
+    // LEVELS: "Only show ready levels" (verified levels list) is remembered in config.json ("OnlyReadyLevels").
+    levelsHub->setOnlyReady(config.onlyReadyLevels);
+    levelsHub->setOnlyReadyHook([this](bool on) {
+        config.onlyReadyLevels = on;
+        if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+    });
     applyLogo();  // Options > Logo: title + credits
     options.wonder3dAtLaunch = config.wonder3d;  // app/main.cpp read the same file before the window opened
     mvr::relaunch::captureLaunch();  // Options > Wonder 3D backgrounds > Restart now: this exe, these arguments, this folder

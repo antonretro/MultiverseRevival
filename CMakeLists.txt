@@ -167,6 +167,7 @@ add_library(mvr_game STATIC
     game/editor/PaletteData.cpp
     game/levels/LevelCode.cpp
     game/levels/LevelLibrary.cpp
+    game/levels/VerifiedLevels.cpp
     game/levels/DesignFingerprint.cpp
     game/levels/StageRecords.cpp
     game/levels/ClearCondition.cpp
@@ -987,6 +988,13 @@ add_executable(mvr_levels_tests tests/levels_test.cpp)
 target_link_libraries(mvr_levels_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_levels_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Verified levels list (game/levels/VerifiedLevels.h): badges, order, Show unverified, broken question, own levels:
+# build/mvr_verified_levels_tests
+add_executable(mvr_verified_levels_tests tests/verified_levels_test.cpp)
+target_link_libraries(mvr_verified_levels_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_verified_levels_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # neoarc's server (docs/neoarc_server.md): list parser, session cache, expired links, credits, "These are mine", hub switch:

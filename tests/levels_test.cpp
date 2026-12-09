@@ -225,6 +225,7 @@ int main(int argc, char** argv) {
     // --- the hub ---
     {
         LevelsHub hub(my.string(), {data.string()}, std::make_unique<MockStageService>(mock.string()));
+        hub.setVerifiedTable({});  // no verdict file: nothing filtered (verified lists: mvr_verified_levels_tests)
         hub.open();
         CHECK(hub.tab() == LevelsHub::Tab::Mine && hub.shownCount() == 3, "Hub opens on MY LEVELS with the files");
         CHECK(hub.focusRow() == 0 && hub.update(press(&UiInput::confirm)) == LevelsHub::Action::NewLevel, "Row 0 is New level");
@@ -355,6 +356,7 @@ int main(int argc, char** argv) {
         auto svc2 = std::make_shared<SlowRemote>(mock.string());
         const auto go = svc2->go;
         LevelsHub hub(my2.string(), {data.string()}, svc2);
+        hub.setVerifiedTable({});
         hub.open();
         hub.setTab(LevelsHub::Tab::Online);
         for (int i = 0; i < 400 && hub.totalCount() == 0; ++i) { hub.update({}); SDL_Delay(5); }
@@ -430,6 +432,7 @@ int main(int argc, char** argv) {
     // --- ONLINE with a server that never answers (Beta 5: the hub froze): every request runs off the UI thread ---
     {
         LevelsHub hub(my.string(), {data.string()}, std::make_shared<OnlineStageService>("http://10.255.255.1:9", ""));
+        hub.setVerifiedTable({});
         hub.open();
         for (int round = 0; round < 3; ++round)  // MY -> GAME -> ONLINE: the old tab's rows once indexed the empty online list
             for (LevelsHub::Tab t : {LevelsHub::Tab::Mine, LevelsHub::Tab::Game, LevelsHub::Tab::Online}) hub.setTab(t);
