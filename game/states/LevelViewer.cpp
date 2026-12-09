@@ -1008,11 +1008,11 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
     // `feet` = the enemy's feet y (HammerBro and friends report y() as feet too); standing on the block = feet at its top.
     const auto on = [&](float x, float feet) { return std::fabs(x - bcx) < T && std::fabs(feet - top) < 2.0f; };
     for (Enemy& e : enemies_)
-        if (e.state() != Enemy::State::Gone && on(e.x(), e.y())) { e.knockAway(bcx); ++n; }
+        if (e.state() != Enemy::State::Gone && e.state() != Enemy::State::KnockedAway && on(e.x(), e.y())) { e.knockAway(bcx); ++n; playSE("Kicked"); awardKill(100); }  // kick sound + points (rows 56 / 73)
     // The Bros, Dry Bones, Blooper ... : the same message in 7.8 (they all run EnemyObjectBase's knocked-away state); [I] per class.
     const auto each = [&](auto& list) {
         for (auto& e : list)
-            if (!e.gone() && !e.knockedAway() && on(e.x(), e.y())) { e.knockAway(bcx); ++n; }
+            if (!e.gone() && !e.knockedAway() && on(e.x(), e.y())) { e.knockAway(bcx); ++n; playSE("Kicked"); awardKill(100); }
     };
     each(b1_.hammerBros);
     each(b1_.fireBros);

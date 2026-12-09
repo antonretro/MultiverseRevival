@@ -1931,9 +1931,15 @@ void LevelViewer::updateBatch3() {
     tickDeathGhosts();
 
     // Wigglers (3039).
-    auto solidCheck = [this](int tx, int ty) {
+    // Crates are solid to enemies (Demo 2.1 Crate FUN_00503db0; the plain Enemy already takes them as SolidBox): the Batch 3 walkers
+    // (Wiggler, Rex, Goombud...) walked straight through them (row 64). A tile counts as solid while a crate box covers it.
+    const std::vector<SolidBox>* crateBx = crateBoxes();
+    auto solidCheck = [this, crateBx](int tx, int ty) {
         for (const auto& es : b3_.enemyStops)
             if (es.contains(tx, ty)) return true;
+        if (crateBx)
+            for (const SolidBox& sb : *crateBx)
+                if (sb.r > tx * T + 2.0f && sb.l < (tx + 1) * T - 2.0f && sb.b > ty * T + 2.0f && sb.t < (ty + 1) * T - 2.0f) return true;
         return collisionAt(tx, ty) == TileCollision::Solid;
     };
     for (Wiggler& w : b3_.wigglers) {
