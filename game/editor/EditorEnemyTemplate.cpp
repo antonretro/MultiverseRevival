@@ -142,7 +142,7 @@ std::vector<FieldDef> buildDefs() {
     f.push_back(mk(A, "PixelArtDelay", "Picture delay", Kind::Int, 1, 1, 120, S::kDefaultPixelArtDelay));
     f.push_back(mk(A, "Winged", "Winged", Kind::Bool, 1, 0, 1, false));
     f.push_back(en(A, "WingPosition", "Wing position", labels(kWingPositionNames)));
-    f.push_back(mk(A, "AbleToFlip", "Able to flip", Kind::Bool, 1, 0, 1, false));
+    f.push_back(mk(A, "AbleToFlip", "Able to flip", Kind::Bool, 1, 0, 1, true));  // absent = true, as in play (CustomEnemy.h)
     f.push_back(mk(A, "ShowHPBar", "Show HP bar", Kind::Bool, 1, 0, 1, false));
 
     f.push_back(en(T, "Weapon", "Weapon", labels(kWeaponNames)));

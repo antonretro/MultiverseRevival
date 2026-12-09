@@ -32,6 +32,11 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) {  // a crate lets it out (LevelViewer::releaseCrate): the trail moves with the head
+        for (auto& s : trail_) { s.x += x - x_; s.y += y - y_; }
+        x_ = x;
+        y_ = y;
+    }
     float vx() const { return vx_; }
     bool isAngry() const { return angry_; }
     bool isFaceLeft() const { return faceLeft_; }

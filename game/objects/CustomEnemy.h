@@ -86,7 +86,10 @@ struct CustomEnemySpec {
     bool canPlayerStandOn = false;    // a solid top Mario can ride
     bool canHurtPlayer = true;        // [guess] default
     bool showHPBar = false;
-    bool ableToFlip = false;          // the picture mirrors with the facing [guess default]
+    // The picture mirrors with the facing. Absent = true [C]: CustomEnemy +0x179, read at CustomEnemy.c:631; Demo 2.1's memory
+    // dump holds true for all 5489 Discord-level Custom Enemies without the key (no template carries it); the 4044 that set
+    // it are kept. Rolla Koopa Lane's Rolla Koopas faced the other way without this.
+    bool ableToFlip = true;
     bool winged = false;
     int wingPosition = 0;             // 0 None, 1 Single, 2 Double
     // Picture lists (comma lists in the data). PixelArtID is the standing / default list.
@@ -217,6 +220,12 @@ public:
     // --- state for drawing / the level ---
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) {  // a crate lets it out (LevelViewer::releaseCrate)
+        originX_ += x - x_;
+        originY_ += y - y_;
+        x_ = prevX_ = x;
+        y_ = prevY_ = y;
+    }
     float halfWidth() const { return spec_.halfWidth; }
     float height() const { return spec_.height; }
     Mode mode() const { return mode_; }
@@ -240,7 +249,9 @@ public:
     // there is nothing to see or touch [I]. Play skips it (no draw, no move, no contact, no hits); the editor still shows
     // the placeholder so it can be selected (Beta 6, "Bowser's Snow Base").
     bool inPlay() const { return spec_.found; }
-    bool flipX() const { return spec_.ableToFlip && !faceLeft_; }  // the art faces left [guess]
+    // The art faces right and is mirrored while heading left [C]: with AbleToFlip the move sets the flip flag +0xf0 = (vx < 0)
+    // (CustomEnemy.c:3161-3162); Rolla Koopa Lane's 2.1 capture shows its right-facing Rolla Koopas mirrored as they set off left.
+    bool flipX() const { return spec_.ableToFlip && faceLeft_; }
     bool flipY() const { return mode_ == Mode::Knocked; }
     // Placed flip (the level's "FlipH" / "FlipV", the keys the original gives Pixel Art; ours on enemies, Anthony: "a
     // setting to flip enemies upside down"): only the drawing is mirrored, around the enemy's box; the box never changes.

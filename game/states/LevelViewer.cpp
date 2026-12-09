@@ -614,6 +614,9 @@ void LevelViewer::spawnEnemies() {
         level_.objects = std::move(keptObjects);
         for (auto it = keptRaw.begin(); it != keptRaw.end(); ++it) level_.raw[it.key()] = it.value();
     }
+    // Crates take in what lies inside them: once at play start, after every list is filled (Demo 2.1 Stage::OnLoadAfterSelectCharacter
+    // FUN_0057ec40 -> FUN_0058ff30 [C]). Not in the editor view: the editor shows every object where it was placed.
+    if (playing_) captureCrateContents();
 }
 
 void LevelViewer::spawnAllObjects() {
@@ -1015,6 +1018,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
         // Anything standing on the block gets knocked away (enemies) or bounced (items like Mushrooms/1-Ups/Stars).
         const float bcx = tx * T + T / 2.0f;
         knockEnemiesOnBlock(tx, ty);
+        bumpCratesOnBlock(tx, ty);
         for (Item& it : items_)
             if (it.state() == Item::State::Active && std::fabs(it.x() - bcx) < T && std::fabs(it.y() - ty * T) < 3.0f)
                 it.bumpFromBelow(bcx);
@@ -1106,6 +1110,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
             for (int k = 0; k < 4; ++k)
                 debris_.push_back({tx * T + (k % 2 ? 12.0f : 4.0f), ty * T + (k < 2 ? 4.0f : 12.0f), k % 2 ? 1.0f : -1.0f, k < 2 ? -6.0f : -4.0f});
             knockEnemiesOnBlock(tx, ty);
+            bumpCratesOnBlock(tx, ty);
             for (Item& it : items_)
                 if (it.state() == Item::State::Active && std::fabs(it.x() - (tx * T + T / 2.0f)) < T && std::fabs(it.y() - ty * T) < 3.0f)
                     it.bumpFromBelow(tx * T + T / 2.0f);
@@ -1150,6 +1155,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
             for (int k = 0; k < 4; ++k)
                 debris_.push_back({tx * T + (k % 2 ? 12.0f : 4.0f), ty * T + (k < 2 ? 4.0f : 12.0f), k % 2 ? 1.0f : -1.0f, k < 2 ? -6.0f : -4.0f});
             knockEnemiesOnBlock(tx, ty);
+            bumpCratesOnBlock(tx, ty);
             for (Item& it : items_)
                 if (it.state() == Item::State::Active && std::fabs(it.x() - (tx * T + T / 2.0f)) < T && std::fabs(it.y() - ty * T) < 3.0f)
                     it.bumpFromBelow(tx * T + T / 2.0f);
@@ -1438,6 +1444,18 @@ void LevelViewer::updateFireballs(bool runPressed) {
                 f.pop();
                 break;
             }
+        }
+        if (!f.alive()) continue;
+        // Crates (Demo 2.1 FireBall vf40 -> FUN_0044ea80) [C]: the object it meets is asked vf254(2); an Ice crate says yes and takes
+        // attack kind 2 (class 1, 2 damage), any other crate says no and "HitBlock" plays. Either way FireBoom (0x138c) at the
+        // fireball (x, y - 4) and the fireball is gone. Its box: 8 x 8 [I].
+        for (const StageGizmo& c : b3_.gizmos) {
+            if (!c.active || c.type != 6065 || c.left() > f.x() + 4.0f || c.right() < f.x() - 4.0f || c.top() > f.y() + 4.0f ||
+                c.bottom() < f.y() - 4.0f) continue;
+            if (!attackCrates(f.x() - 4.0f, f.y() - 4.0f, f.x() + 4.0f, f.y() + 4.0f, 2)) playSE("HitBlock");
+            spawnEffect(FxKind::FireBoom, f.x(), f.y() - 4.0f);
+            f.pop();
+            break;
         }
     }
     fireballs_.erase(std::remove_if(fireballs_.begin(), fireballs_.end(), [](const Fireball& f) { return !f.alive(); }), fireballs_.end());
@@ -2529,7 +2547,8 @@ std::vector<std::string> LevelViewer::stageListedCharacters() const {
 bool LevelViewer::stageAllowsCharacter(const std::string& who) const {
     const std::vector<std::string> listed = stageListedCharacters();
     const std::string as = who == "YellowToad" ? std::string("Toad") : who;
-    return listed.empty() || std::find(listed.begin(), listed.end(), as) != listed.end();
+    return listed.empty() || std::find(listed.begin(), listed.end(), as) != listed.end() ||
+           std::find(listed.begin(), listed.end(), who) != listed.end();  // a stage that lists "YellowToad" itself
 }
 
 std::string LevelViewer::stageCharacter() const {
@@ -2541,7 +2560,8 @@ std::string LevelViewer::stageCharacter() const {
     };
     // A stage that lists "Toad" lets either Toad play (Yellow Toad is a Toad).
     const std::string chosenAs = chosenCharacter_ == "YellowToad" ? std::string("Toad") : chosenCharacter_;
-    if (listed.empty() || std::find(listed.begin(), listed.end(), chosenAs) != listed.end())
+    if (listed.empty() || std::find(listed.begin(), listed.end(), chosenAs) != listed.end() ||
+        std::find(listed.begin(), listed.end(), chosenCharacter_) != listed.end())
         if (playable(chosenCharacter_)) return chosenCharacter_;
     for (const std::string& n : listed)
         if (playable(n)) return n;
@@ -3585,6 +3605,11 @@ void LevelViewer::updateEnemies() {
     // Sliding shells knock out every other enemy they touch (not one frozen mid-slide or in Mario's hands: it is not moving).
     for (Enemy& s : enemies_) {
         if (s.state() != Enemy::State::ShellSliding || s.frozen() || s.held()) continue;
+        // Crates: a kicked Koopa / Red Koopa / Buzzy / Dry Bones shell (vf130 / vf186 -> FUN_004686a0) sends attack kind 5 to the
+        // events list objects whose box meets its own, skipping a POW or crate it rests on (its bottom 0..2 px into the top) [C]:
+        // class 0xb, 3 damage, not Metal (0xc for a giant shell, byte +0x7c: Revival has none).
+        // Its box grown 1 px sideways: the crate is solid to it, so the shell only meets its side (a shared edge counts) [I].
+        attackCrates(s.x() - s.halfWidth() - 1.0f, s.y() - s.height(), s.x() + s.halfWidth() + 1.0f, s.y() - 3.0f, 5);
         for (Enemy& e : enemies_) {
             if (&e == &s || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone || e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.halfWidth() && e.y() > s.y() - s.height() && e.y() - e.height() < s.y()) {
@@ -4215,6 +4240,8 @@ void LevelViewer::tickScenery() {
 }
 
 void LevelViewer::tick() {
+    // The one flush point for crate contents, at the end of the tick whatever return it takes (LevelViewer::releaseCrate).
+    struct CrateFlush { LevelViewer* v; ~CrateFlush() { v->flushCrateReleases(); } } crateFlush{this};
     restoreEntranceInput();  // the CommonEntrance walk-in hands the player's keys back (LevelViewerStages.cpp)
     if (recorder_) recorder_->push_back(inputMask(input_));
     // Press to talk: a fresh Up this tick, or a click / tap on the play screen while a talk prompt shows (requestTalk).
@@ -4927,7 +4954,10 @@ void LevelViewer::render(double alpha) {
         drawFireworks(cx, cy);
         drawSnow(cx, cy);
     }
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawEffects(cx, cy);  // effects: 81, above everything in the level
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) {
+        drawEffects(cx, cy);      // effects: 81, above everything in the level
+        drawCratePieces(cx, cy);  // EffectCrateDebris: 0x51 = 81 too (vf55 @004cd0d0 [C])
+    }
     if (!hideObjects_) drawSpeech(cx, cy);
     { MVR_PROF(10, "darkness"); drawDarkness(cx, cy); }
     if (showHitboxes()) drawHitboxes(cx, cy);

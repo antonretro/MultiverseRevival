@@ -234,6 +234,19 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
         dashTicks_ = 45;    if (dashTicks_ > 0 && (form_ == powerup::Form::Shell || form_ == powerup::Form::Penguin))
         player_.slide(3.3f * static_cast<float>(dir));  // original's kicked-shell speed; the slide itself is ours
 
+    // Crates (Demo 2.1, Crate vf61 @005019e0):
+    //   Blue Shell slide: ControllableObject vf130 / vf143 (@005d8fe0 / @005db230, form 0xc) send attack kind 5 to the events
+    //   list objects their box meets, skipping a POW / crate they stand on (bottom overlap 0..2 px) [C]: class 0xb, 3 damage, not
+    //   Metal (Mario's +0x7c "big" byte taken as 0 [I]). The Penguin slide is ours, not that state: no crate hit.
+    //   Tail: RaccoonTail 0xfa? (vf40 @00458360 -> @004584b0) sends kind 1 to the events list too [C]: class 3, 3 damage, not
+    //   Metal. Its box is our tail window's (24 px each side) [I]; it hits every tick of the window, the crate's own 2-tick wait
+    //   (+0x148) spacing the hits [I: whether the tail object skips what it already hit is not read].
+    {
+        const float px = player_.x(), py = player_.y(), ph = player_.height(), hw = player_.halfWidth();
+        if (dashTicks_ > 0 && form_ == powerup::Form::Shell) attackCrates(px - hw, py - ph, px + hw, py - 3.0f, 5);
+        if (tailTicks_ > 0) attackCrates(px - 24.0f, py - ph - 4.0f, px + 24.0f, py + 4.0f, 1);
+    }
+
     // Tail attack: every enemy close to Mario is knocked away (RaccoonAttack window).
     if (tailTicks_ > 0) {
         const float px = player_.x(), py = player_.y(), ph = player_.height();
@@ -282,6 +295,10 @@ void LevelViewer::updateFormProjectiles() {
         h.tick(stageGravity_);
         if (h.x() < camX_ - T || h.x() > right + T || h.y() > bottom) h.pop();
         if (!h.alive()) continue;
+        // Crates: ThrownHammer vf359 (@00452b10) sends attack kind 7 to the events list objects it meets [C]: class 2, 2 damage,
+        // not Metal; the hammer flies on [I].
+        attackCrates(h.x() - ThrownHammer::kHalfWidth, h.y() - ThrownHammer::kHalfHeight, h.x() + ThrownHammer::kHalfWidth,
+                     h.y() + ThrownHammer::kHalfHeight, 7);
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway ||
                 e.state() == Enemy::State::Squashed) continue;
