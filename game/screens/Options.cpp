@@ -64,7 +64,7 @@ void Options::update(const UiInput& in) {
                                a.askOverPause = false;
                                a.screen = ScreenId::Options;
                                if (yes) a.restartGame();  // saves, starts the new copy, quits; on failure a toast and Options stays
-                           });
+                           }, mvr::kit::Icon::Reset);  // the badge: a restart arrow (b6-polish3; was the empty warning circle)
             }
             break;
         case mvr::OptionsScreen::Action::Profile:

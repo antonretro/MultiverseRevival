@@ -540,6 +540,7 @@ void Editor::importLevel() {
                                            "Multiverse levels (*.map;*.sfmb_map)\0*.map;*.sfmb_map\0All files (*.*)\0*.*\0",
                                            fs::path(saveDir_).string());
     if (src.empty()) return;
+    if (!LevelViewer::canOpen(src)) { toast(LevelViewer::openErrorText(src)); return; }  // the open level stays (b6-polish3)
     try {
         fs::create_directories(saveDir_);
         if (dirty_ && !viewer_.previewing()) {
@@ -643,6 +644,12 @@ void Editor::useLevelCode(const std::string& text) {
     }
     const FileResult r = saveDecodedLevel(d, saveDir_);
     if (!r.ok) { toast(r.error); return; }
+    if (!LevelViewer::canOpen(r.path)) {  // the open level stays; the unreadable decoded file is not left in MyLevels
+        toast(LevelViewer::openErrorText(r.path));
+        std::error_code ec;
+        fs::remove(r.path, ec);
+        return;
+    }
     try {
         viewer_.addLevelFile(r.path);
         viewer_.openLevel(viewer_.levelCount() - 1);
@@ -2514,8 +2521,23 @@ int Editor::panelFirstRow(int count, int focus, UiRect rc) {
     return std::clamp(focus - visible + 2, 0, std::max(0, count - visible));
 }
 
+namespace {
+constexpr float kPanelTxt = 6.0f;  // the modern field panel's text size (the Properties panel's)
+// The modern field panel's row in menu-area units (drawPanel and handlePanelEvent share it): rc minus its margins.
+kit::FRect panelRow(const UiRect& rc, int y, int rowH) {
+    return {rc.x + 3.0f, static_cast<float>(y), rc.w - 9.0f, static_cast<float>(rowH - 1)};
+}
+// Where a steppable row's "<" sits (its centre x), from the value's drawn width; ">" is always at row.r() - 4.5.
+float panelLeftArrowX(const kit::FRect& row, const std::string& value, bool steps) {
+    const float valR = row.r() - (steps ? 9.0f : 4.0f);
+    const float valW = std::min(row.w * 0.5f, kit::textW(value, kPanelTxt) + 1);
+    return valR - valW - 5;
+}
+}  // namespace
+
 bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fields, json& data, int& focus, UiRect rc,
-                              const std::function<void(const std::string&)>& changed) {
+                              const std::function<void(const std::string&)>& changed, bool kitRows) {
+    if (kitRows && e.type == SDL_MOUSEMOTION) { mouseX_ = e.motion.x; mouseY_ = e.motion.y; }  // the modern rows' hover (menu-area units)
     if (fields.empty()) return false;
     focus = std::clamp(focus, 0, static_cast<int>(fields.size()) - 1);
     const int top = rc.y + 16;
@@ -2524,7 +2546,8 @@ bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fiel
         return true;
     }
     if (e.type == SDL_MOUSEBUTTONDOWN && rc.contains(e.button.x, e.button.y)) {
-        const int row = panelFirstRow(static_cast<int>(fields.size()), focus, rc) + (e.button.y - top) / kRow;
+        const int shownFirst = panelFirstRow(static_cast<int>(fields.size()), focus, rc);  // as drawn (before the focus moves)
+        const int row = shownFirst + (e.button.y - top) / kRow;
         if (e.button.y < top || row >= static_cast<int>(fields.size())) return true;
         focus = row;
         const Field& f = fields[static_cast<size_t>(row)];
@@ -2535,6 +2558,11 @@ bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fiel
         }
         // Click the left half of the value to go down, the right half (or right-click: down) to go up.
         int dir = e.button.x < rc.x + rc.w - 30 ? -1 : 1;
+        if (kitRows && modern()) {  // the kit rows (not the object popover / property grid, drawn differently): "<" and everything left of it steps down, the value and ">" step up (b6-polish3 review)
+            const kit::FRect r = panelRow(rc, top + (row - shownFirst) * kRow, kRow);
+            const bool steps = (f.kind != Field::Text && f.kind != Field::Music) || !f.options.empty();
+            dir = static_cast<float>(e.button.x) < panelLeftArrowX(r, fieldValue(f, data), steps) + 4.0f ? -1 : 1;
+        }
         if (f.kind == Field::Bool || f.kind == Field::Bit || f.kind == Field::Text) dir = 1;
         else if (e.button.button == SDL_BUTTON_RIGHT) dir = -1;
         undoWhat_ = "Change " + f.label;
@@ -2688,6 +2716,10 @@ void Editor::handleEvent(const SDL_Event& event) {
                 case StageSelectScreen::Action::Play: {
                     const size_t pickIndex = static_cast<size_t>(openList_.selected());
                     mode_ = Mode::Edit;
+                    if (pickIndex >= viewer_.levelCount() || !LevelViewer::canOpen(viewer_.levelPath(pickIndex))) {  // b6-polish3
+                        toast(LevelViewer::openErrorText(pickIndex < viewer_.levelCount() ? viewer_.levelPath(pickIndex) : std::string()));
+                        break;
+                    }
                     askLeave([this, pickIndex] {
                         viewer_.openLevel(pickIndex);
                         open();
@@ -2704,7 +2736,7 @@ void Editor::handleEvent(const SDL_Event& event) {
             if (e.type == SDL_KEYDOWN && (key == SDLK_ESCAPE || (key == SDLK_x && !ctrl))) { mode_ = Mode::Edit; return; }
             if (e.type == SDL_MOUSEBUTTONDOWN && !settingsRect().contains(e.button.x, e.button.y)) { mode_ = Mode::Edit; return; }
             handlePanelEvent(e, settingsFields(), viewer_.levelData(), settingsFocus_, settingsRect(),
-                             [this](const std::string& k) { settingsChanged(k); });
+                             [this](const std::string& k) { settingsChanged(k); }, true);
             return;
         }
 
@@ -2713,7 +2745,7 @@ void Editor::handleEvent(const SDL_Event& event) {
             if (customBlocksListEvent(e)) return;
             if (e.type == SDL_MOUSEBUTTONDOWN && !cbPanelRect().contains(e.button.x, e.button.y)) { mode_ = Mode::Edit; return; }
             handlePanelEvent(e, customBlockFields(), cbView_, cbFocus_, cbPanelRect(),
-                             [this](const std::string& k) { customBlockChanged(k); });
+                             [this](const std::string& k) { customBlockChanged(k); }, true);
             return;
         }
 
@@ -3869,6 +3901,70 @@ void Editor::drawInputs() {
 }
 
 void Editor::drawPanel(const char* title, const std::vector<Field>& fields, const json& data, int focus, UiRect rc) {
+    if (modern()) {
+        // The editor kit look at the editor's size (b6-polish3: Stage settings / Custom blocks drew the old 8 px pixel font,
+        // huge next to the Small editor): window + header strip, kit rows like the Properties panel. Same geometry as the
+        // classic window (16 u title, kRow rows; panelRow / panelLeftArrowX shared with handlePanelEvent).
+        // rc, the rows and the mouse are menu-area units (events arrive minus menuX / menuY); kit::beginScaled draws on the
+        // whole canvas (it drops the menu viewport), so every kit shape is moved by (ox, oy) (review: it sat up-left).
+        if (!abilitySheetTried_) { abilitySheetTried_ = true; abilities::loadImprovedSheet(viewer_.dataDirs(), abilitySheet_); }
+        SDL_Texture* cardTex = paletteTex_ && !abilitySheet_.frames.empty() ? paletteTex_->get(abilitySheet_.image) : nullptr;
+        struct CardIcon { int value; std::string label; int x, y; };
+        std::vector<CardIcon> cards;
+        kit::loadFonts(r_);
+        kit::setPixelFont(&skin_);
+        const ScreenLayout& sl = screenLayout();
+        kit::beginScaled(r_, static_cast<float>(sl.uiScale));
+        const float ox = static_cast<float>(sl.menuX), oy = static_cast<float>(sl.menuY);
+        const kit::Look& K = kit::look();
+        constexpr float kPTxt = kPanelTxt, kPHead = 16.0f;
+        const kit::FRect win{rc.x + ox, rc.y + oy, static_cast<float>(rc.w), static_cast<float>(rc.h)};
+        kit::window(r_, win);
+        kit::headerStrip(r_, {win.x, win.y, win.w, kPHead});
+        kit::icon(r_, kit::Icon::Gear, win.x + 10, win.y + kPHead / 2, 8, K.accent, true);
+        kit::textMid(r_, kit::fit(title, 7, win.w - 30, kit::Weight::Bold), win.x + 19, win.y, kPHead, 7, K.text, kit::Align::Left, kit::Weight::Bold);
+        const int top = rc.y + 16;
+        const int first = panelFirstRow(static_cast<int>(fields.size()), focus, rc);
+        int shown = 0;
+        for (size_t i = static_cast<size_t>(first); i < fields.size(); ++i) {
+            const int y = top + static_cast<int>(i - static_cast<size_t>(first)) * kRow;
+            if (y + kRow > rc.y + rc.h) break;
+            ++shown;
+            const Field& fd = fields[i];
+            const bool f = static_cast<int>(i) == focus;
+            const kit::FRect hit = panelRow(rc, y, kRow);  // menu-area units, as the clicks and mouseX_ are
+            const bool hov = hit.contains(static_cast<float>(mouseX_), static_cast<float>(mouseY_));
+            const kit::FRect row = hit.moved(ox, oy);  // where it is drawn
+            kit::propRow(r_, anim::id("edpanel.row", static_cast<uint32_t>(i - static_cast<size_t>(first)) + 1), row, {hov, false, f, false});
+            float labelX = row.x + 4;
+            if (fd.kind == Field::Bit && !fd.values.empty() && cardTex) {  // ability row: its improved card, drawn after the kit pass
+                const int ih = kRow - 1, iw = std::max(1, ih * 34 / 42);
+                cards.push_back({fd.values[0], fd.label, static_cast<int>(hit.x) + 1, y});  // menu-area units (the menu viewport)
+                labelX += iw + 3;
+            }
+            const bool steps = (fd.kind != Field::Text && fd.kind != Field::Music) || !fd.options.empty();
+            const std::string v = fieldValue(fd, data);
+            const float valR = row.r() - (steps ? 9.0f : 4.0f);
+            const float leftX = panelLeftArrowX(row, v, steps);
+            kit::textMid(r_, kit::fit(fd.label, kPTxt, leftX - 5 - labelX - 2, kit::Weight::Bold), labelX, row.y, row.h, kPTxt,
+                         f ? K.textBright : K.text, kit::Align::Left, kit::Weight::Bold);
+            kit::textMid(r_, kit::fit(v, kPTxt, row.w * 0.5f), valR, row.y, row.h, kPTxt, f ? K.textBright : K.textDim, kit::Align::Right);
+            if (steps) {  // the < > the clicks and Left / Right step
+                kit::icon(r_, kit::Icon::Left, leftX, row.cy(), 6, f ? K.accent : K.iconOff);
+                kit::icon(r_, kit::Icon::Right, row.r() - 4.5f, row.cy(), 6, f ? K.accent : K.iconOff);
+            }
+        }
+        if (static_cast<int>(fields.size()) > shown && shown > 0)
+            pane::scrollbar(r_, {win.r() - 3.5f, top + oy, 2, static_cast<float>(rc.y + rc.h - top - 2)}, static_cast<float>(first),
+                            static_cast<float>(shown), static_cast<float>(fields.size()), false);
+        kit::end(r_);  // back to the menu viewport and the UI scale
+        for (const CardIcon& c : cards) {  // the cards in menu-area UI units (the menu viewport, outside the kit canvas)
+            const int ih = kRow - 1, iw = std::max(1, ih * 34 / 42);
+            abilities::Card card{c.value, abilities::kindOf(c.value), c.label};
+            abilities::drawImprovedCard(r_, cardTex, abilitySheet_, card, c.x, c.y, static_cast<float>(iw) / 40.0f, static_cast<float>(ih) / 42.0f);
+        }
+        return;
+    }
     edlook::window(r_, skin_, rc, title);
     const int top = rc.y + 16;
     const size_t first = static_cast<size_t>(panelFirstRow(static_cast<int>(fields.size()), focus, rc));

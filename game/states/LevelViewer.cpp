@@ -78,12 +78,12 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, boo
 
 LevelViewer::~LevelViewer() = default;
 
-void LevelViewer::openLevel(size_t index) {
+bool LevelViewer::openLevel(size_t index) {
     // b55: the whole load runs on this thread; a first "Loading level" frame goes up before it (only for the real viewer: the
     // editor's hidden picture viewer and the thumbnail maker open many levels quietly). Fast loads skip it (LoadingScope).
     std::unique_ptr<LoadingScope> wait;
     if (!previewOnly_ && index < levelFiles_.size()) wait = std::make_unique<LoadingScope>("Loading level", true, cleanLoadBackdrop_);
-    current_ = index;
+    if (index < levelFiles_.size()) current_ = index;  // status() / currentFile() index the list: never past its end
     scenery_ = false;  // a level opened for play or the editor is never the title background (setScenery)
     talkSmooth_ = {};  // no talk bubble carried over from the last level
     poolPick_ = -1;  // "Once per play": a new level picks again (deaths and checkpoints keep the pick)
@@ -97,12 +97,17 @@ void LevelViewer::openLevel(size_t index) {
     missingNoted_ = false;
     resetDoors();
     try {
+        if (index >= levelFiles_.size()) throw std::runtime_error("no level number " + std::to_string(index + 1));
         level_ = loadLevel(levelFiles_[index]);
+        if (!level_.raw.is_object()) throw std::runtime_error("not a level file");
     } catch (const std::exception& ex) {
         error_ = ex.what();
+        if (error_.empty()) error_ = "unreadable level";
         level_ = Level{};
+        level_.raw = nlohmann::json::object();  // never null: .value() on null was json type_error.306 (a hard crash)
         takeSubStages();
-        return;
+        SDL_Log("Level not opened: %s (%s)", index < levelFiles_.size() ? levelFiles_[index].c_str() : "?", error_.c_str());
+        return false;
     }
     takeSubStages();  // the main stage opens; sub-stages wait in subStages_ (LevelViewerStages.cpp)
     pristineTiles_.clear();
@@ -114,6 +119,30 @@ void LevelViewer::openLevel(size_t index) {
     skyIntroTicks_ = -1;
     skyVine_ = -1;
     skyFrom_ = -1;
+    return true;
+}
+
+std::string LevelViewer::openErrorText(const std::string& path) {
+    const fs::path p(path);
+    const std::string name = p.stem().string().empty() ? path : p.stem().string();
+    std::error_code ec;
+    if (path.empty() || !fs::exists(p, ec)) return "Level not found: " + name;
+    return "Could not open " + name + ": the file is damaged or not a level";
+}
+
+bool LevelViewer::hopTargetOk(const std::string& path) {
+    if (canOpen(path)) return true;
+    hopNotice_ = openErrorText(path);
+    SDL_Log("Stage hop skipped: %s", hopNotice_.c_str());
+    return false;
+}
+
+bool LevelViewer::canOpen(const std::string& path) {
+    try {
+        return !path.empty() && loadLevel(path).raw.is_object();
+    } catch (const std::exception&) {
+        return false;
+    }
 }
 
 // Old style names (v3 copies, E add-ons, renamed themes) are shown as the merged style / theme (StyleCatalog); the
@@ -2365,6 +2394,7 @@ bool LevelViewer::goToStage(const std::string& stage, int exitIndex) {
     for (size_t i = 0; i < levelFiles_.size(); ++i) {
         const fs::path p(levelFiles_[i]);
         if (p.parent_path() != dir || p.stem().string() != stage) continue;
+        if (!hopTargetOk(levelFiles_[i])) return false;  // a missing / damaged file: Mario stays here (toast), never an empty stage
         const bool big = player_.big();
         const powerup::Form form = form_;
         keepPower_ = true;

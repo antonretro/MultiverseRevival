@@ -208,7 +208,11 @@ void textLines(SDL_Renderer* r, const TitleFit& tf, float cx, float y, float h, 
 //    at a whole number of device pixels per font pixel (always crisp), with a dark 1-pixel outline and a drop shadow,
 //    coloured per style: classic white (SMB ...), gold (SMW, Yoshi), one colour per letter (NSMB, Mario Maker-like).
 //  - Menu headers (window titles, hub headers): displayText, the Display weight with a dark outline and a soft shadow.
-enum class HeadlineColours { Classic, Gold, Rainbow };
+// Ink: for a headline straight on a LIGHT page (no art or stripe behind it, e.g. the boot screen in a light UI theme):
+// the theme's text colour with a light outline, as displayText draws dark text on light themes.
+enum class HeadlineColours { Classic, Gold, Rainbow, Ink };
+// Classic on a dark page, Ink on a light one (the page colour's luminance; the boot screen picks with it).
+HeadlineColours headlineColoursOnPage(Argb page);
 HeadlineColours headlineColoursFor(std::string_view style);  // from the style the kit follows (setStyle)
 // Each theme's own letters (Anthony: headers "in each theme's own font"): the game hands the kit the fonts to try first,
 // in order (the style's Sprite/Font.png, then its BaseTheme's; game/ui/HeadlineFonts). A character whose cell is empty
@@ -284,6 +288,7 @@ void shadow(SDL_Renderer* r, FRect rc, float radius, int level, float strength =
 void glow(SDL_Renderer* r, FRect rc, float radius, Argb c, float strength = 1);
 // A soft blurred rounded rect: alpha `c` inside, fading to 0 over `blur` u.
 void soft(SDL_Renderer* r, FRect rc, float radius, float blur, Argb c);
+bool softShapes();  // false where the renderer has no geometry (soft() then fills a hard box: 3DS / Wii)
 // Section 7 / 17.3 cue names -> the game's sound files (MenuTok, MenuTak, ...); "" = none.
 const char* soundName(UiSfx sfx);
 

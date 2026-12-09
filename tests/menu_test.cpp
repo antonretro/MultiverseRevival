@@ -251,6 +251,11 @@ int main(int, char**) {
         CHECK(c.update(press(&UiInput::confirm)) == ConfirmDialog::Action::Yes, "Right then confirm answers Yes");
         c.open("?");
         CHECK(c.update(press(&UiInput::cancel)) == ConfirmDialog::Action::No, "Back answers No");
+        CHECK(c.icon() == kit::Icon::Warning, "A question's badge is the warning sign by default");
+        c.open(OptionsScreen::restartQuestion(true, false), "Later", "Restart now", kit::Icon::Reset);
+        CHECK(c.icon() == kit::Icon::Reset && kit::iconCodepoint(c.icon()) != 0, "Restart now's badge is the restart arrow (b6-polish3)");
+        c.open("?", "No", "Yes", kit::Icon::None);
+        CHECK(c.icon() == kit::Icon::Warning, "No picture given: the warning sign, never an empty circle");
     }
     {
         // Options (D1 restyle): six tabs, rows per tab, search, footer. Character (R3, ours): Mario < Luigi < Toad < Peach.
