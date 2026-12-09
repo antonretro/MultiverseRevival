@@ -662,6 +662,10 @@ void AppContext::showIntro() {
     intro.setWorldLabel(mvr::StageIntroCard::worldLabelFor(viewer.hudWorldName(), viewer.worldTitle()));  // "WORLD 1-3" in the top strip
     intro.setAbilities(viewer.abilityFlags());  // ability cards along the bottom (GameStateStageIntro FUN_005e6c30)
     intro.setClearConditions(viewer.clearConditions());  // the clear condition card above them (ours, MM2)
+    // A level made with a style pack this game does not have (Beta 6, "why are all levels just smb1"): say which built-in
+    // style stands in for it (StyleCatalog::canonical picks the nearest one). Once per level open: this intro also runs after
+    // every death and time-up, the note does not (LevelViewer::takeMissingPackNote).
+    if (const std::string note = viewer.takeMissingPackNote(); !note.empty()) gameToasts.push(note);
     screen = config.skipStageIntro ? ScreenId::Play : ScreenId::Intro;
     // StageIntro starts with a 40-frame fade in (GameStateTitle.c:293, confirmed).
     if (screen == ScreenId::Intro) fx.start(Fx::FadeIn, 40);
