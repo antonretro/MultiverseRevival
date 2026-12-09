@@ -929,7 +929,7 @@ void card(SDL_Renderer* r, FRect rc, float lit, Argb area) {
 }
 
 void cardNameStrip(SDL_Renderer* r, FRect card, FRect strip, float lit, Argb area, uint32_t id,
-                   const std::function<void(float dy, float alpha)>& label) {
+                   const std::function<void(float dy, float alpha)>& label, int holdTicks) {
     const bool still = anim::reduceMotion();
     // Anthony: the name strip "stays a moment first" on the focused card: it is held in place for 25 ticks (25 / 60 s) of
     // focus, then slides down with the ease-out. Focus leaving before that clears the timer, so the strip never moves (no pop);
@@ -941,7 +941,7 @@ void cardNameStrip(SDL_Renderer* r, FRect card, FRect strip, float lit, Argb are
         auto it = litSince.find(id);
         if (it == litSince.end() || nowS - it->second.second > 0.25) it = litSince.insert_or_assign(id, std::make_pair(nowS, nowS)).first;
         it->second.second = nowS;
-        target = still || nowS - it->second.first >= 25.0 / 60.0 ? 1.0f : 0.0f;
+        target = still || nowS - it->second.first >= holdTicks / 60.0 ? 1.0f : 0.0f;
     } else {
         litSince.erase(id);
     }

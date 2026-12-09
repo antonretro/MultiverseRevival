@@ -48,18 +48,20 @@ public:
     // [C] The count is made from the object's field +0x154 (the BASE coordinate: y for Direction 0 / 2, x for 1 / 3; the same
     // field FUN_00498500 and vf328 / vf332 use as the rest position): 0 up to 16, then ((base - 16) - 1) >> 4) + 1 pieces behind
     // the tip, enough to reach back into the wall (which hides them: the shaft is drawn behind the tiles).
-    static int bodyPieces(float baseCoordinate) {
-        const int past = static_cast<int>(baseCoordinate - 16.0f);
+    // CORRECTION (re-review, 2.1's real draw queue): the count is NOT from the base coordinate. `len` is the pillar's drawn length
+    // (extension + 48): at rest 48 -> 2 pieces; 0 up to 16, then ((len - 16) - 1) / 16 + 1.
+    static int bodyPieces(float len) {
+        const int past = static_cast<int>(len - 16.0f);
         return past > 0 ? (past - 1) / 16 + 1 : 0;
     }
-    float baseCoordinate() const { return dir_ == 0 || dir_ == 2 ? y_ : x_; }
-    int bodyPieces() const { return bodyPieces(baseCoordinate()); }
+    int bodyPieces() const { return bodyPieces(extension_ + 48.0f); }
     // [C] FUN_00498500: the tip (the object's own x / y) at rest and when thrust by `travel` px (0 .. max). Direction 0 rests
     // 16 px below the placed y; 1, 2, 3 rest on it; the thrust adds to Down / Right and subtracts for Left / Up.
     void tip(float& tx, float& ty) const { tipAt(dir_, x_, y_, extension_, tx, ty); }
     static void tipAt(int dir, float x, float y, float travel, float& tx, float& ty) {
-        tx = dir == 1 ? x - travel : dir == 3 ? x + travel : x;
-        ty = dir == 0 ? y + 16.0f + travel : dir == 2 ? y - travel : y;
+        // Measured from 2.1's draw queue (before pictureShiftY): Down (X, Y+t), Up (X, Y-48-t), Left (X-24-t, Y), Right (X+24+t, Y).
+        tx = dir == 1 ? x - 24.0f - travel : dir == 3 ? x + 24.0f + travel : x;
+        ty = dir == 0 ? y + travel : dir == 2 ? y - 48.0f - travel : y;
     }
     // The pillar's length ("ext" of vf332 FUN_00498940) and its thickness (48 = DAT_00c328a8, scale 1).
     float length() const { return extension_ + 16.0f; }
@@ -115,26 +117,26 @@ public:
     // default rect: x - w/2 .. x + w/2 - 1, y - h + 1 .. y): Down / Up are 48 wide (x - 24 .. x + 23) and run from the base to the
     // tip; Left / Right are the default rect moved UP 8 (y - 55 .. y - 8) and run from the base (+7 / -8) to the tip (-8 / +8).
     void getBounds(float& l, float& t, float& r, float& b) const {
-        float tx = 0.0f, ty = 0.0f;
-        tip(tx, ty);
-        const float half = kThickness / 2.0f;
+        // From the art (2.1 draw queue, t = extension): Down x X-24..X+24, y Y-48..Y+t; Up y Y-64-t..Y-16; Right x X-16..X+32+t,
+        // y Y-60..Y-4; Left x X-32-t..X+16.
+        const float e = extension_;
         switch (dir_) {
             case 3: // Right
-                l = x_ - 8.0f; r = tx + 8.0f;
-                t = y_ - kThickness + 1.0f - 8.0f; b = y_ - 8.0f;
+                l = x_ - 16.0f; r = x_ + 32.0f + e;
+                t = y_ - 60.0f; b = y_ - 4.0f;
                 break;
             case 0: // Down
             default:
-                l = x_ - half; r = x_ + half - 1.0f;
-                t = y_ + 1.0f; b = ty;
+                l = x_ - 24.0f; r = x_ + 24.0f;
+                t = y_ - 48.0f; b = y_ + e;
                 break;
             case 1: // Left
-                l = tx - 8.0f; r = x_ + 7.0f;
-                t = y_ - kThickness + 1.0f - 8.0f; b = y_ - 8.0f;
+                l = x_ - 32.0f - e; r = x_ + 16.0f;
+                t = y_ - 60.0f; b = y_ - 4.0f;
                 break;
             case 2: // Up
-                l = x_ - half; r = x_ + half - 1.0f;
-                t = y_ - length(); b = y_;
+                l = x_ - 24.0f; r = x_ + 24.0f;
+                t = y_ - 64.0f - e; b = y_ - 16.0f;
                 break;
         }
     }

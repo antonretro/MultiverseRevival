@@ -246,7 +246,7 @@ void card(SDL_Renderer* r, FRect rc, float lit, Argb area);
 // the whole picture shows (the caption under the row already names it); Reduce Motion fades instead. It is clipped to `card`
 // (the card's art rect). `label(dy, alpha)` draws the name text with the same offset / alpha; `id` keys the animation.
 void cardNameStrip(SDL_Renderer* r, FRect card, FRect strip, float lit, Argb area, uint32_t id,
-                   const std::function<void(float dy, float alpha)>& label);
+                   const std::function<void(float dy, float alpha)>& label, int holdTicks = 0);  // holdTicks: stay in place first (title row: 25)
 // A soft dark pill/band behind a caption so it reads over a busy picture. Drawn under the text.
 void captionBand(SDL_Renderer* r, FRect rc);
 // Pill page dots centred on cx: `count` dots, `active` wider and in `area`; `widths` (optional, count floats) are the eased widths.

@@ -577,7 +577,7 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
     kit::cardNameStrip(r, art, strip, lit, col, anim::id("title.strip", static_cast<uint32_t>(item)), [&](float dy, float alpha) {
         kit::Opacity op(alpha);
         kit::headline(r, label, rc.cx(), strip.y + dy + (stripH - 1) / 2, std::min(stripH * 0.7f, size * 1.5f), room, kit::HeadlineColours::Classic);
-    });
+    }, 25);  // the title row's cards: the strip stays 25 ticks (Anthony), then slides
 }
 
 // The profile chip: pill, circle avatar (its icon colour behind, the painted face in front), name, flag, a dim second line.

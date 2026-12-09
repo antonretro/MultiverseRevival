@@ -324,23 +324,36 @@ static void expandedBatch3() {
         for (int i = 0; i < 200; ++i) up.tick();
         float l, t, r, b;
         up.getBounds(l, t, r, b);
-        CHECK(b == 100.0f && t < 100.0f, "Skewer: Direction 2 pillar rises from its base");
-        // [C] FUN_00498500 / vf328 / vf332: the tip of Direction 0 rests 16 px below the placed y, the others rest on it; the box is
-        // 48 across and (travel + 16) long; Left / Right are the default box moved up 8.
-        float tx = 0, ty = 0;
-        Skewer::tipAt(0, 100, 100, 0.0f, tx, ty);
-        CHECK(tx == 100.0f && ty == 116.0f, "Skewer: Direction 0 rests 16 px below its y");
-        Skewer::tipAt(2, 100, 100, 64.0f, tx, ty);
-        CHECK(tx == 100.0f && ty == 36.0f, "Skewer: Direction 2 tip = base - travel");
-        Skewer::tipAt(1, 100, 100, 64.0f, tx, ty);
-        CHECK(tx == 36.0f && ty == 100.0f, "Skewer: Direction 1 tip = base x - travel");
-        Skewer::tipAt(3, 100, 100, 64.0f, tx, ty);
-        CHECK(tx == 164.0f && ty == 100.0f, "Skewer: Direction 3 tip = base x + travel");
-        CHECK(r - l == 47.0f && t == 100.0f - (up.extension() + 16.0f), "Skewer: Up box is 48 wide and travel + 16 long");
+        CHECK(b == 84.0f && t < 84.0f, "Skewer: Direction 2 pillar rises from its base");
+        // The re-reviewer's capture of 2.1's real draw queue at rest (relative to the placed X, Y): tip, 0x76, 0x75.
+        struct Rest { int dir; float tx, ty, ax, ay, bx, by; };
+        const Rest rest[] = {{0, 0, 0, 0, -16, 0, -32},      {2, 0, -48, 0, -32, 0, -16},
+                             {1, -24, -24, -8, -24, 8, -24}, {3, 24, -24, 8, -24, -8, -24}};
+        for (const Rest& q : rest) {
+            float tx = 0, ty = 0, dx = 0, dy = 0;
+            Skewer::tipAt(q.dir, 1392, 192, 0.0f, tx, ty);
+            Skewer::thrustVector(q.dir, dx, dy);
+            const float sy = Skewer::pictureShiftY(q.dir);
+            const bool tipOk = tx == 1392 + q.tx && ty + sy == 192 + q.ty;
+            const bool aOk = tx - dx * 16 == 1392 + q.ax && ty + sy - dy * 16 == 192 + q.ay;
+            const bool bOk = tx - dx * 32 == 1392 + q.bx && ty + sy - dy * 32 == 192 + q.by;
+            CHECK(tipOk && aOk && bOk && Skewer::bodyPieces(48.0f) == 2, "Skewer: rest pose = tip + 2 body pieces at the 2.1 positions");
+        }
+        Skewer far(1392, 192, 3, 6);
+        CHECK(far.bodyPieces() == 2, "Skewer: Direction 3 at X 1392 has 2 body pieces at rest (not 86)");
+        Skewer down(100, 100, 0, 4);
+        down.getBounds(l, t, r, b);
+        CHECK(l == 76.0f && r == 124.0f && t == 52.0f && b == 100.0f + down.extension(), "Skewer: Down box x X-24..X+24, y Y-48..Y+t");
+        up.getBounds(l, t, r, b);
+        CHECK(l == 76.0f && r == 124.0f && t == 36.0f - up.extension() && b == 84.0f, "Skewer: Up box y Y-64-t..Y-16");
         Skewer right(100, 100, 3, 4);
         for (int i = 0; i < 200; ++i) right.tick();
         right.getBounds(l, t, r, b);
-        CHECK(t == 100.0f - 48.0f + 1.0f - 8.0f && b == 92.0f && l == 92.0f, "Skewer: Right box = the default box moved up 8");
+        CHECK(l == 84.0f && r == 132.0f + right.extension() && t == 40.0f && b == 96.0f, "Skewer: Right box x X-16..X+32+t, y Y-60..Y-4");
+        Skewer left(100, 100, 1, 4);
+        for (int i = 0; i < 200; ++i) left.tick();
+        left.getBounds(l, t, r, b);
+        CHECK(l == 68.0f - left.extension() && r == 116.0f && t == 40.0f && b == 96.0f, "Skewer: Left box x X-32-t..X+16, y Y-60..Y-4");
     }
 
     // 6032 NPC

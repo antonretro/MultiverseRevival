@@ -2303,7 +2303,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const Skewer& sk : band(b3_.skewers, ObjBand::Low)) { const auto lerpHere = lerpScope(b3_.skewers, sk);
         // Demo 2.1 Skewer::vf55 FUN_00495bc0 @0x00495bc0 [C]: MapObject.sprite frames, not Enemy ones (0x75..0x77 on the Enemy sheet
         // are Bowser Jr.). The tip (0x77) sits at the pillar's end; the shaft is 0x76 / 0x75 alternating, one every 16 px behind it.
-        const float ext = playing_ ? sk.extension() : 48.0f;
+        const float ext = playing_ ? sk.extension() : 0.0f;
         const int dir = sk.direction();
         float dx = 0.0f, dy = 0.0f;
         Skewer::thrustVector(dir, dx, dy);
@@ -2316,8 +2316,8 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             else noteFallback("MISSING_ART", "MapObject 3045 Skewer (no MapObject frame " + std::to_string(fi) + ")");
         };
         float tipX = 0.0f, tipY = 0.0f;
-        Skewer::tipAt(dir, sk.x(), sk.y(), ext, tipX, tipY);  // [C] FUN_00498500: Direction 0 rests 16 px below the placed y
-        const int pieces = Skewer::bodyPieces(sk.baseCoordinate());  // [C] counted from the base coordinate (field +0x154), see Skewer.h
+        Skewer::tipAt(dir, sk.x(), sk.y(), ext, tipX, tipY);  // [C] 2.1 draw queue offsets, see Skewer.h
+        const int pieces = Skewer::bodyPieces(ext + 48.0f);  // [C] 2.1 draw queue: 2 pieces at rest
         for (int i = 0; i < pieces; ++i) {  // 0x76 first, then 0x75 (local_11 starts at 1, ^= 1)
             const float back = Skewer::kSegmentStep * static_cast<float>(i + 1);
             piece((i & 1) ? Skewer::kBodyFrameA : Skewer::kBodyFrameB, tipX - dx * back, tipY - dy * back, false);
