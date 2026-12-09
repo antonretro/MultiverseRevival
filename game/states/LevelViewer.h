@@ -352,8 +352,17 @@ public:
     struct Fallback { std::string kind, what; };
     const std::vector<Fallback>& fallbacks() const { return fallbacks_; }
     void noteFallback(const char* kind, const std::string& what);
-    // The open level names a style pack that is not installed: its name ("" = none); styleName() is the built-in stand-in.
+    // The open level names a style pack that is not installed: its name ("" = none); missingStandIn() is the built-in style
+    // its main stage draws with instead.
     const std::string& missingStylePack() const { return missingPack_; }
+    const std::string& missingStandIn() const { return missingStandIn_; }
+    // "Style pack <name> missing, using <style>" the first time after the level was opened (openLevel / newLevel), then "":
+    // the stage intro runs again after each death and time-up, the note does not.
+    std::string takeMissingPackNote() {
+        if (missingPack_.empty() || missingNoted_ || missingStandIn_ == missingPack_) return {};
+        missingNoted_ = true;
+        return "Style pack " + missingPack_ + " missing, using " + missingStandIn_;
+    }
     const std::vector<std::string>& spriteDirs() const { return spriteDirs_; }
     // The open style's and its BaseTheme's own Sprite folders (level's data folder first), e.g. for the editor palette.
     const std::vector<std::string>& styleSpriteDirs() const { return styleSpriteDirs_; }
@@ -983,6 +992,8 @@ private:
     nlohmann::json origStyle_, origTheme_;  // the level's own GameTheme / Theme when shown merged (null: unchanged)
     std::string shownStyle_, shownTheme_;
     std::string missingPack_;  // the level's GameTheme when that style pack is not installed (drawn as shownStyle_), else ""
+    std::string missingStandIn_;  // the main stage's stand-in style for missingPack_
+    bool missingNoted_ = false;   // takeMissingPackNote gave its note since the level was opened
     std::unordered_map<std::string, SpriteSheet> layerSheets_;  // Layer<Name>.sprite by "<folder>|<name>
     TextureCache::Found tileLookup_;     // how the tile sheet was found
     bool hdTextures_ = false;
