@@ -2025,6 +2025,11 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const CustomEnemy& ce : band(b3_.customEnemies, ObjBand::Enemy)) {  // 3068: the template's picture; the Goomba placeholder frame when there is none
         const auto lerpHere = lerpScope(b3_.customEnemies, ce);
         if (ce.gone()) continue;
+        // No template and no picture at all (found == false): Demo 2.1's CustomEnemy is a PixelArtMetaEnemy (enemy factory
+        // FUN_00461130 case 0xbfc [C]) that draws only its pixel-art lists, so with none it shows nothing [I]. The Goomba
+        // placeholder stays in the editor (something to select). Beta 6, "Bowser's Snow Base": a template-less 3068 placed
+        // 6 rows deep in solid snow (X 368, Y 7136 = tile 23, 445, tile 121) showed as a Goomba stuck in the ground.
+        if (playing_ && !ce.spec().found) continue;
         if (!drawCustomEnemyArt(ce, cx, cy)) enemyFrame(3001, "Walk", static_cast<int>((tick_ / 16) & 1), ce.x(), ce.y(), ce.flipX());
         drawCustomEnemyExtras(ce, cx, cy);
     }
