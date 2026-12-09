@@ -25,6 +25,8 @@ namespace mvr {
 //   Broken    load FAIL, or the reason says crash / no goal / unfinishable: hidden; with "Show unverified" on, shown under a
 //             red "Broken" label and Play asks first.
 //   Hidden    not in the file (new uploads, edited copies) or not checked yet: hidden unless "Show unverified" is on.
+//             Exception (GAME tab): a data folder with no parity reference at all (none of its files in the verdict file:
+//             SM64, SML, Ours, v5.22 .map sets) is listed normally, no badge, until Revival's own check covers it.
 enum class VerifyMark : uint8_t { Hidden, Listed, Verified, Revival, Broken };
 
 namespace verified {
@@ -47,8 +49,10 @@ bool reasonRevival(std::string_view reason);
 // loadsHere: our own loader read the file (false only when it is known not to: LevelInfo::broken after loadMeta).
 VerifyMark classify(const Entry* e, bool loadsHere = true);
 inline bool shownByDefault(VerifyMark m) { return m == VerifyMark::Listed || m == VerifyMark::Verified || m == VerifyMark::Revival; }
-// List order: Verified first, Broken last, the rest keep their order (stable).
-inline int sortRank(VerifyMark m) { return m == VerifyMark::Verified ? 0 : m == VerifyMark::Broken ? 2 : 1; }
+// List order: Verified first, then Revival, Broken last, the rest keep their order (stable).
+inline int sortRank(VerifyMark m) {
+    return m == VerifyMark::Verified ? 0 : m == VerifyMark::Revival ? 1 : m == VerifyMark::Broken ? 3 : 2;
+}
 // The badge text ("" = none): "Verified", "Revival", "Broken" (drawn with a check / warning icon).
 const char* badgeText(VerifyMark m);
 

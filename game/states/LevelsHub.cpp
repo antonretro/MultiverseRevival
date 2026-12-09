@@ -733,11 +733,22 @@ void LevelsHub::toggleShowUnverified() {
 void LevelsHub::markLists() {
     if (verified_.empty()) return;
     if (tab_ == Tab::Game) {
+        // Only data folders with a parity reference are filtered (Demo 2.1 maps, 7.8 levels): a folder none of whose files
+        // is in the verdict file (SM64, SML, Ours, v5.22 .map sets) has nothing to compare against, so its levels are
+        // listed normally, no badge, until Revival's own check covers them. The folder is the group's "<folder> / " part.
+        auto folderOf = [](const LevelInfo& lv) { return lv.group.substr(0, lv.group.find(" / ")); };
+        std::vector<const verified::Entry*> found(game_.size(), nullptr);
+        std::set<std::string> referenced;
+        for (size_t i = 0; i < game_.size(); ++i) {
+            const LevelInfo& lv = game_[i];
+            found[i] = verified_.find(hashes_.hashOf(lv.path, lv.mtime, lv.bytes));
+            if (found[i]) referenced.insert(folderOf(lv));
+        }
         gameMark_.resize(game_.size());
         for (size_t i = 0; i < game_.size(); ++i) {
             const LevelInfo& lv = game_[i];
-            const verified::Entry* e = verified_.find(hashes_.hashOf(lv.path, lv.mtime, lv.bytes));
-            gameMark_[i] = verified::classify(e, !(lv.metaLoaded && lv.broken));
+            if (!found[i] && !referenced.count(folderOf(lv))) { gameMark_[i] = VerifyMark::Listed; continue; }
+            gameMark_[i] = verified::classify(found[i], !(lv.metaLoaded && lv.broken));
         }
     } else if (tab_ == Tab::Online && onlineMark_.size() != online_.size()) {
         onlineMark_.assign(online_.size(), VerifyMark::Hidden);
@@ -1937,6 +1948,11 @@ bool LevelsHub::padButton(int button) {
         case PadButton::RightShoulder: setTab(static_cast<Tab>((static_cast<int>(tab_) + 1) % kTabCount)); sound_ = MenuSound::Move; return true;
         case PadButton::X: openSearch(); return true;
         case PadButton::Y: openFilter(); return true;
+        case PadButton::RightStick:  // "Show unverified" (its badge shows this button)
+            if (!filtersVerified()) return false;
+            toggleShowUnverified();
+            sound_ = MenuSound::Confirm;
+            return true;
         case PadButton::LeftTrigger: zone_ = Zone::List; moveFocus(-std::max(1, visRows_) * cols_); return true;   // a page up
         case PadButton::RightTrigger: zone_ = Zone::List; moveFocus(std::max(1, visRows_) * cols_); return true;   // a page down
         case PadButton::Back:  // reload the Online list (F5)
@@ -2999,9 +3015,11 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
         const uint32_t id = anim::id("lv.foot", 9);
         if (compact_) kit::iconButton(r, id, b, showUnverified_ ? Icon::Eye : Icon::EyeOff, {h, pr, false, false}, showUnverified_);
         else kit::button(r, id, b, "Show unverified", showUnverified_, {h, pr, false, false}, showUnverified_ ? Icon::Check : Icon::EyeOff, kBody);
-        if (!PadPrompts::active) {  // the keyboard shortcut, as a badge only
-            const FRect kb{b.r() - 4.5f, b.y - 2.5f, 6.0f, 5.5f};
-            kit::badge(r, kb, "V", kit::withAlpha(L.panelAlt, 0.95f), L.textSoft);
+        {  // the shortcut (V on a keyboard, R3 / the right stick click on a pad), as a badge only
+            const std::string key = PadPrompts::active ? std::string(padButtonLabel(PadButton::RightStick, PadPrompts::style)) : std::string("V");
+            const float kw = std::max(6.0f, kit::textW(key, 11.0f / 3, kit::Weight::Heavy) + 3.0f);
+            const FRect kb{b.r() - kw + 1.5f, b.y - 2.5f, kw, 5.5f};
+            kit::badge(r, kb, key, kit::withAlpha(L.panelAlt, 0.95f), L.textSoft);
         }
         const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kBarUnverified) || h);
         kit::tooltip(r, anim::id("lv.tipf", 9), b, showUnverified_ ? "On: every level, broken ones marked in red" : "Off: only levels the accuracy check passed", true, show);

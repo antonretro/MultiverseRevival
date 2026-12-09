@@ -11,6 +11,7 @@
 #include <fstream>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include "engine/platform/GamePad.h"
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/StageService.h"
 #include "game/levels/VerifiedLevels.h"
@@ -158,6 +159,7 @@ int main() {
         CHECK(!has(names, "Unknown.sfmb_map"), "A level not in the verdict file is hidden by default");
         CHECK(!has(names, "LoadFail.sfmb_map") && !has(names, "Crashes.sfmb_map"), "Broken levels (load FAIL, crash) are hidden by default");
         CHECK(!names.empty() && names.front() == "Verified.sfmb_map", "Verified levels sort first");
+        CHECK(names.size() == 3 && names[1] == "RevivalOnly.sfmb_map", "Revival levels sort right after Verified");
         for (size_t i = 0; i < hub.gameLevels().size(); ++i) {
             const std::string f = fs::path(hub.gameLevels()[i].path).filename().string();
             if (f == "Verified.sfmb_map") CHECK(hub.gameMark(i) == VerifyMark::Verified, "Verified badge on the all-PASS level");
@@ -208,6 +210,28 @@ int main() {
 
         hub.pressUnverifiedButton();
         CHECK(!hub.showUnverified() && saved && !savedValue && hub.shownCount() == 3, "The button turns it off again");
+        CHECK(hub.padButton(PadButton::RightStick) && hub.showUnverified() && savedValue && hub.shownCount() == 6,
+              "The pad shortcut (right stick click) toggles it too");
+        hub.padButton(PadButton::RightStick);
+        CHECK(!hub.showUnverified() && hub.shownCount() == 3, "and back off");
+    }
+
+    // --- a data folder with no parity reference (SM64, SML, Ours, v5.22 .map sets): listed normally, no badge ---
+    {
+        const fs::path other = root / "SM64 Data", otherMap = other / "Resources" / "Map" / "Bob-omb";
+        fs::create_directories(otherMap);
+        fs::copy_file(mock / "Koopa Keep.sfmb_map", otherMap / "Unreferenced.sfmb_map");
+        LevelsHub hub(my.string(), {data.string(), other.string()}, std::make_shared<MockStageService>(mock.string()));
+        hub.setVerifiedTable(table());
+        hub.open();
+        hub.setTab(LevelsHub::Tab::Game);
+        const std::vector<std::string> names = shownNames(hub);
+        CHECK(has(names, "Unreferenced.sfmb_map"), "A level from a folder with no parity reference is listed by default");
+        CHECK(!has(names, "Unknown.sfmb_map"), "An unknown level in a referenced folder (Demo 2.1) stays hidden");
+        for (size_t i = 0; i < hub.gameLevels().size(); ++i)
+            if (fs::path(hub.gameLevels()[i].path).filename() == "Unreferenced.sfmb_map")
+                CHECK(hub.gameMark(i) == VerifyMark::Listed, "and it has no badge");
+        fs::remove_all(other);
     }
 
     // --- the setting is remembered in config.json ---
