@@ -310,7 +310,7 @@ bool LevelBot::canStand(int x, int y, bool big) const {
 }
 
 // Every tile as the bot sees it right now: solid / semi-solid / slope from the engine's own collision, the crates (solid boxes
-// Mario can stand on), lifts (a top to stand on where they are now), Custom Enemies with a solid top, spikes and lava.
+// Mario can stand on), vines, spikes and lava. Nothing that moves by itself (lifts, Custom Enemy tops).
 void LevelBot::rasterize(LevelViewer& v, std::vector<uint8_t>& out) const {
     const int w = v.level().widthTiles, h = v.level().heightTiles;
     out.assign(static_cast<size_t>(w) * h, 0);
@@ -332,10 +332,8 @@ void LevelBot::rasterize(LevelViewer& v, std::vector<uint8_t>& out) const {
     };
     for (const StageGizmo& g : v.batch3().gizmos)
         if (g.active && g.type == 6065) box(g.left(), g.top(), g.right(), g.bottom(), kBlock | kHold);
-    for (const Lift& l : v.platforms().lifts)
-        if (l.exists() && !l.fallen()) box(l.left(), l.top(), l.right(), l.top() + 8, kHold);
-    for (const CustomEnemy& ce : v.batch3().customEnemies)
-        if (ce.alive() && ce.spec().canPlayerStandOn) box(ce.x() - ce.halfWidth(), ce.y() - ce.height(), ce.x() + ce.halfWidth(), ce.y() - ce.height() + 8, kHold);
+    // (lifts and Custom Enemies with a top move: they are left out of the map, so it is not rebuilt as they go; standing on one,
+    // think() steers from where Mario is)
     for (const VineLadder& vl : v.batch1().vines) {
         const int x = static_cast<int>(std::floor(vl.x() / T));
         const int y0 = std::max(0, static_cast<int>(std::floor(vl.top() / T))), y1 = std::min(h - 1, static_cast<int>(std::floor((vl.y() - 1) / T)));
@@ -349,6 +347,7 @@ void LevelBot::rasterize(LevelViewer& v, std::vector<uint8_t>& out) const {
 // hurts or never landed.
 bool LevelBot::simulate(float x0, float feet0, float vx, float vy0, int hold, int dir, bool big, int& landNode, float& landX, int& ticks) const {
     (void)dir;
+    ++sims_;
     const float hgt = big ? 30.0f : 15.0f;
     float x = x0, y = feet0, vy = vy0;
     bool rising = vy0 < 0;
@@ -416,13 +415,37 @@ int LevelBot::nodeAt(float x, float y, bool onGround) const {
     return -1;
 }
 
+uint64_t LevelBot::hashCells(const std::vector<uint8_t>& c) {
+    uint64_t hsh = 1469598103934665603ull;
+    for (size_t i = 0; i < c.size(); ++i) hsh = (hsh ^ (c[i] + i * 31u)) * 1099511628211ull;
+    return hsh;
+}
+
+// the pending map's arrays <-> the live ones (canStand / simulate / the move loop read the members)
+void LevelBot::swapPending() {
+    std::swap(cell_, pend_.cell);
+    std::swap(stand_, pend_.stand);
+    std::swap(out_, pend_.out);
+    std::swap(w_, pend_.w);
+    std::swap(h_, pend_.h);
+}
+
 void LevelBot::build(LevelViewer& v) {
-    stage_ = v.stage();
-    w_ = v.level().widthTiles;
-    h_ = v.level().heightTiles;
-    const bool big = v.playerBig();
-    builtBig_ = big ? 1 : 0;
-    rasterize(v, cell_);
+    beginBuild(v);
+    buildSlice(1 << 30);
+    finishBuild(v);
+}
+
+void LevelBot::beginBuild(LevelViewer& v) {
+    pend_.active = true;
+    pend_.stage = v.stage();
+    pend_.big = v.playerBig() ? 1 : 0;
+    pend_.next = 0;
+    pend_.w = v.level().widthTiles;
+    pend_.h = v.level().heightTiles;
+    rasterize(v, pend_.cell);
+    swapPending();
+    const bool big = pend_.big == 1;
     const size_t n = static_cast<size_t>(w_) * h_;
     stand_.assign(n, 0);
     for (int y = 0; y < h_; ++y)
@@ -430,13 +453,37 @@ void LevelBot::build(LevelViewer& v) {
             if (canStand(x, y, big)) stand_[static_cast<size_t>(y) * w_ + x] = 1;
             else if ((cell_[static_cast<size_t>(y) * w_ + x] & kVine) && set_.vines && !blocks(x, y)) stand_[static_cast<size_t>(y) * w_ + x] = 2;  // on a vine
     out_.assign(n, {});
+    swapPending();
+}
+
+void LevelBot::finishBuild(LevelViewer& v) {
+    swapPending();  // the new map goes live; the old one is dropped
+    pend_.cell.clear();
+    pend_.stand.clear();
+    pend_.out.clear();
+    pend_.active = false;
+    stage_ = pend_.stage;
+    builtBig_ = pend_.big;
+    solidHash_ = hashCells(cell_);
+    const size_t n = static_cast<size_t>(w_) * h_;
     if (penalty_.size() != n) penalty_.assign(n, 0.0f);
+    planCosts(v);
+    lastNode_ = -1;
+    curEdge_ = -1;
+}
+
+bool LevelBot::buildSlice(int simBudget) {
+    swapPending();
+    const int sims0 = sims_;
+    const bool big = pend_.big == 1;
+    const size_t n = static_cast<size_t>(w_) * h_;
     const float base = jumpBase(set_.character);
     static const float kSpeeds[] = {0.0f, 0.6f, 1.2f, 1.8f, 2.4f, 3.0f};
     static const int kHolds[] = {2, 8, 16, kHoldMax};
-    for (int y = 0; y < h_; ++y)
-        for (int x = 0; x < w_; ++x) {
-            const size_t i = static_cast<size_t>(y) * w_ + x;
+    for (; pend_.next < n && sims_ - sims0 < simBudget; ++pend_.next) {
+        {
+            const size_t i = pend_.next;
+            const int x = static_cast<int>(i % static_cast<size_t>(w_)), y = static_cast<int>(i / static_cast<size_t>(w_));
             if (!stand_[i]) continue;
             std::vector<Edge>& es = out_[i];
             auto add = [&](int to, float cost, Move m, int dir, int hold, float landX) {
@@ -509,9 +556,10 @@ void LevelBot::build(LevelViewer& v) {
                         if (stand_[static_cast<size_t>(vy) * w_ + vx] == 2) { add(vy * w_ + vx, 2.0f + dy, Move::Climb, dx, 0, vx * T + T * 0.5f); dy = 99; }
                     }
         }
-    planCosts(v);
-    lastNode_ = -1;
-    curEdge_ = -1;
+    }
+    const bool done = pend_.next >= n;
+    swapPending();
+    return done;
 }
 
 // Where the stage is left / won, and what each place costs from there (a shortest-path pass over the moves, run backwards).
@@ -831,23 +879,26 @@ PlayerInput LevelBot::think(LevelViewer& v, int tick) {
     const bool onGround = v.playerOnGround(), big = v.playerBig();
     const bool climbing = v.batch1().vine >= 0;
     const bool perched = !onGround && !climbing && v.playerVy() == 0.0f;  // standing on something that is not ground (a Dry Bones pile, a shell...)
-    if (v.stage() != stage_) {
-        if (stage_ >= 0) prevStages_.push_back(stage_);
+    // ---- the map: built whole on the first tick; after that a new stage, a size change or changed tiles / crates start a
+    // rebuild that runs a slice a tick (kSimsPerTick jump arcs, a few ms), the old plan in use until it is done
+    if (stage_ < 0) build(v);
+    else if (v.stage() != stage_ && !(pend_.active && pend_.stage == v.stage())) {
+        prevStages_.push_back(stage_);
         penalty_.clear();
-        build(v);
         bestCost_ = kInf;
         noBetter_ = 0;
         detour_ = -1;
         detourDone_.clear();
         waitTicks_ = 0;
-    } else if ((big ? 1 : 0) != builtBig_) build(v);
-    else if (tick % 20 == 0) {  // crates pushed, blocks broken, lifts moved: rebuild when the solids changed
+        beginBuild(v);
+    } else if (!pend_.active && (big ? 1 : 0) != builtBig_) beginBuild(v);
+    else if (!pend_.active && tick % 20 == 0) {  // crates pushed, blocks broken: rebuild when the tiles changed
         std::vector<uint8_t> now;
         rasterize(v, now);
-        uint64_t hsh = 1469598103934665603ull;
-        for (size_t i = 0; i < now.size(); ++i) hsh = (hsh ^ (now[i] + i * 31u)) * 1099511628211ull;
-        if (hsh != solidHash_) { solidHash_ = hsh; build(v); }
+        if (hashCells(now) != solidHash_) beginBuild(v);
     }
+    if (pend_.active && buildSlice(kSimsPerTick)) finishBuild(v);
+    if (v.stage() != stage_) return in;  // just came into a new stage (out of a pipe / door): still mapping it, stand still
     if (shotCool_ > 0) --shotCool_;
     in.run = set_.run;
 

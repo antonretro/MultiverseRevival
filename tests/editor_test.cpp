@@ -2652,10 +2652,22 @@ static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
             setQ(2);
             return hit;
         };
-        const bool off = hits(false);
+        CHECK(!hits(false), "Bot: with Collect off, the bot leaves a ? block over its path alone");
         CHECK(hits(true), "Bot: with Collect on, the bot hits a ? block placed over its path");
-        std::printf("  bot ? block with Collect off: %s\n", off ? "hit" : "left alone");
         setQ(0);
+    }
+    // 2b4. The Collect switches are level settings: saved in Design.Bot and read back (Watch on / Check off by default).
+    {
+        CHECK(ed.botSettings().collectWatch && !ed.botSettings().collectCheck, "Bot settings: Collect defaults on for Watch, off for the check");
+        CHECK(playItem("botsettings") && press("bot:collect:watch") && press("bot:collect:check") && press("bot:close"), "Bot settings: both Collect switches flip");
+        const nlohmann::json bot = viewer.levelData().value("Design", nlohmann::json::object()).value("Bot", nlohmann::json::object());
+        CHECK(bot.value("CollectWatch", true) == false && bot.value("CollectCheck", false) == true, "Bot settings: Collect is stored in Design.Bot");
+        ed.botSettings() = BotSettings{};  // forget the in-memory copy: reopening the panel reads the level again
+        CHECK(playItem("botsettings") && !ed.botSettings().collectWatch && ed.botSettings().collectCheck && press("bot:close"),
+              "Bot settings: Collect is read back from Design.Bot");
+        CHECK(playItem("botsettings") && press("bot:collect:watch") && press("bot:collect:check") && press("bot:close") &&
+                  ed.botSettings().collectWatch && !ed.botSettings().collectCheck,
+              "Bot settings: Collect back to the defaults");
     }
     // 2c. Effort: Fast tries once, Normal three times (the wall below gives it something it cannot pass).
     // 3. A wall too high for it: stuck right at the wall, with the reason.

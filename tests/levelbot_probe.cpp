@@ -5,6 +5,7 @@
 // --map writes each stage's collision as text (# solid, = semi-solid, ^ hurts, ~ water, . air) with the bot's targets on it.
 #include <SDL.h>
 #include <SDL_image.h>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -102,8 +103,17 @@ int main(int argc, char** argv) {
         int stage = viewer.stage(), idle = 0;
         float prog = -1e9f;
         std::printf("=== try %d\n", at);
+        double thinkMax = 0, thinkSum = 0;
+        int thinkMaxAt = -1, over8 = 0, thinkN = 0;
         for (int t = 0; t < maxTicks; ++t) {
+            const auto c0 = std::chrono::steady_clock::now();
             const PlayerInput in = bot.think(viewer, t);
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - c0).count();
+            if (t > 0) {  // the first tick builds the whole map at once
+                thinkSum += ms; ++thinkN;
+                if (ms > thinkMax) { thinkMax = ms; thinkMaxAt = t; }
+                if (ms > 8.0) ++over8;
+            }
             viewer.setTestInput(in);
             const float x0 = viewer.playerX(), y0 = viewer.playerY();
             const std::vector<LevelBot::Threat> before = LevelBot::threats(viewer);  // what was there the tick before (a shot pops when it hits)
@@ -140,6 +150,8 @@ int main(int argc, char** argv) {
                                           LevelBot::stuckCause(viewer, viewer.playerX(), viewer.playerY()).c_str(), bot.debugLine().c_str()); break; }
         }
         std::printf("  coins %d\n", viewer.coins());
+        std::printf("  think() after the first tick: avg %.3f ms, max %.2f ms (t%d), over 8 ms: %d of %d ticks\n", thinkN ? thinkSum / thinkN : 0.0, thinkMax,
+                    thinkMaxAt, over8, thinkN);
         viewer.stopPlaytest();
     }
     std::printf("RESULT %s\n", cleared >= 0 ? "CLEARED" : "NOT CLEARED");

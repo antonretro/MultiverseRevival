@@ -189,16 +189,37 @@ def main():
     print("Level:  " + level)
     print("Build:  " + exe)
     p = spawn_hidden(cmd, os.path.dirname(exe), env)
+    killed = False
     try:
         p.wait(timeout=a.timeout)
     except subprocess.TimeoutExpired:
         p.kill()  # only the process this script started
+        p.wait()
+        killed = True
         print("Timed out after %d s; stopped the bot's game." % a.timeout)
-    # the recorder joins video + sound at exit: wait for the file to settle
-    for _ in range(120):
-        if os.path.exists(mp4) and not os.path.exists(mp4 + ".video.mp4"):
-            break
-        time.sleep(0.5)
+    partial = mp4 + ".video.mp4"
+    if killed or p.returncode != 0:
+        # the game did not get to join video + sound: its encoder finishes the video part once its input closes; keep that
+        last = -1
+        for _ in range(20):  # up to 10 s for the file to stop growing
+            size = os.path.getsize(partial) if os.path.exists(partial) else -1
+            if size == last:
+                break
+            last = size
+            time.sleep(0.5)
+        if not os.path.exists(mp4) and os.path.exists(partial):
+            r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", partial, "-c", "copy", mp4], capture_output=True)
+            if r.returncode == 0:
+                os.remove(partial)
+                print("The game stopped early (exit %s): kept the video so far, without sound." % p.returncode)
+            else:
+                print("The game stopped early (exit %s); the part video %s could not be read." % (p.returncode, partial))
+    else:
+        # the recorder joins video + sound at exit: wait for the file to settle
+        for _ in range(120):
+            if os.path.exists(mp4) and not os.path.exists(partial):
+                break
+            time.sleep(0.5)
     verdict = {}
     if os.path.exists(result):
         for line in open(result, encoding="utf-8", errors="replace"):

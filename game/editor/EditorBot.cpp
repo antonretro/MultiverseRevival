@@ -477,7 +477,8 @@ void Editor::botTick() {
     const int idleTicks = kBotEfforts[static_cast<size_t>(std::clamp(botSet_.effort, 0, 2))].idleTicks;
     const float levelW = static_cast<float>(viewer_.level().widthTiles * Level::kTileSize);
     for (int i = 0; i < steps; ++i) {
-        if (check && (i & 63) == 63 && std::chrono::duration<double, std::milli>(Clock::now() - t0).count() > 12.0) break;
+        // (checked every 4 ticks: a map rebuild slice costs a few ms, so 64 ticks between looks could run far past the 12 ms)
+        if (check && (i & 3) == 3 && std::chrono::duration<double, std::milli>(Clock::now() - t0).count() > 12.0) break;
         viewer_.setTestInput(r.bot.think(viewer_, r.tick));
         const float x0 = viewer_.playerX(), y0 = viewer_.playerY();
         const bool main = viewer_.stage() == 0;

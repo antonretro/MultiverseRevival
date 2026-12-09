@@ -105,7 +105,23 @@ private:
     std::vector<int> prevStages_;       // stages walked through (a return pipe goes back to the last)
     std::string targetText_;
     bool goalHere_ = false;
-    void build(LevelViewer& v);
+    // The map is (re)built a slice at a time (a few ms a tick): the plan in use stays until the new one is done.
+    struct PendingBuild {
+        bool active = false;
+        int stage = -1, w = 0, h = 0, big = 0;
+        size_t next = 0;  // the next tile whose moves are worked out
+        std::vector<uint8_t> cell, stand;
+        std::vector<std::vector<Edge>> out;
+    };
+    PendingBuild pend_;
+    mutable int sims_ = 0;  // simulate() calls so far (the unit of the build's work budget)
+    static constexpr int kSimsPerTick = 600;
+    void build(LevelViewer& v);  // all at once (the first tick)
+    void beginBuild(LevelViewer& v);
+    bool buildSlice(int simBudget);  // true once every tile is done
+    void finishBuild(LevelViewer& v);
+    void swapPending();
+    static uint64_t hashCells(const std::vector<uint8_t>& c);
     void rasterize(LevelViewer& v, std::vector<uint8_t>& out) const;
     void planCosts(LevelViewer& v);
     bool blocks(int x, int y) const;
