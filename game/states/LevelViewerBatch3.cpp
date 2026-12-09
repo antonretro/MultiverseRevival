@@ -1381,9 +1381,16 @@ void LevelViewer::updateBatch3() {
         const float pcx = px, pcy = py - ph * 0.5f;
         for (StageGizmo& g : gz) {
             g.tick();
-            if (g.type == 6063 && g.wPx <= 0) {  // wall size = the picture's size times Scale, else Width/Height tiles
-                for (const PixelArtImage& im : b2_.images)
-                    if (!g.ids.empty() && im.id == g.ids[0]) { g.wPx = static_cast<float>(im.width * g.scale); g.hPx = static_cast<float>(im.height * g.scale); break; }
+            // Wall size = the largest of its frames' pictures times Scale (6063 steps through its whole list, so the box must
+            // not depend on the frame shown nor on the first picture alone), else Width / Height tiles.
+            if (g.type == 6063 && g.wPx <= 0) {
+                for (const std::string& id : g.ids)
+                    for (const PixelArtImage& im : b2_.images)
+                        if (im.id == id) {
+                            g.wPx = std::max(g.wPx, static_cast<float>(im.width * g.scale));
+                            g.hPx = std::max(g.hPx, static_cast<float>(im.height * g.scale));
+                            break;
+                        }
             }
         }
         auto wallAt = [&](int tx, int ty) {
@@ -2138,7 +2145,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (playing_ && (gz.type == 6053 || gz.type == 6061)) continue;  // invisible camera/tuner markers in play
         if (gz.type == 6044 || gz.type == 6063) {  // the picture itself is drawn by drawGizmoArt; placeholder only if it is missing
             bool found = false;
-            const std::string& id = gz.type == 6044 ? gz.currentId() : (gz.ids.empty() ? std::string() : gz.ids[0]);
+            const std::string& id = gz.currentId();  // the frame shown now, for both (a missing frame gets the placeholder)
             for (const PixelArtImage& im : b2_.images) found = found || im.id == id;
             if (found || playing_) continue;
         }
