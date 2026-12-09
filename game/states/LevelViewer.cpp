@@ -4780,11 +4780,15 @@ void LevelViewer::renderHud() {
         }
         hv.showReserve = hasAbility(ability::ItemBox);  // the item box (card 0x20)
         if (!hideHud_) styleHud_.draw(renderer_, hv, static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, s.uiW);
-        if (!hideHud_ && hv.showReserve && reserveItem_ >= 0) {  // the stored item, centred in the box (box 28x28 at W/2, bottom 40; ours)
+        if (!hideHud_ && hv.showReserve && reserveItem_ >= 0) {  // the stored item, centred both ways in the box the HUD drew (ours)
             SDL_Texture* itex = nullptr;
             SDL_Rect isrc{};
             if (computeIconFrame(reserveItem_, itex, isrc) && itex) {
-                const SDL_Rect idst{s.uiW / 2 - isrc.w / 2, 26 - isrc.h / 2, isrc.w, isrc.h};
+                // StyleHud::reserveBoxCenter: the box picture's own middle, safe-area inset included. A look with no box keeps
+                // the old spot (W/2, 26: the middle of the shared 28x28 box at bottom 40), moved by the inset.
+                int bx = s.uiW / 2, by = 26 + (screenLayout().uiW == s.uiW ? screenLayout().hudInsetY() : 0);
+                styleHud_.reserveBoxCenter(perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, s.uiW, bx, by);
+                const SDL_Rect idst{bx - isrc.w / 2, by - isrc.h / 2, isrc.w, isrc.h};
                 drawUiPicture(renderer_, itex, &isrc, &idst, false);  // rect scaled if the sheet is stored smaller (row 41)
             }
         }

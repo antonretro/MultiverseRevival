@@ -324,6 +324,31 @@ void StyleHud::piece(SDL_Renderer* r, int frame, int x, int y, unsigned argb) co
     hud().frame(r, tex(), frame, x, y, mul(argb, tint_));
 }
 
+bool StyleHud::reserveBoxCenter(Mode mode, int screenW, int& cx, int& cy) const {
+    if (!shared_) return false;
+    const bool multiverse = mode == Mode::Multiverse || look_ == HudLook::Multiverse;
+    if (!multiverse && look_ != HudLook::SMW) return false;  // only these two draw the box (draw / drawSMW)
+    // The same safe-area inset as draw() / Hud::draw.
+    const ScreenLayout& sl = screenLayout();
+    const int ix = sl.uiW == screenW ? sl.hudInsetX() : 0, iy = ix ? sl.hudInsetY() : 0;
+    const int w = screenW - 2 * ix;
+    // The frame Hud::frame draws: this sheet's, else the shared one.
+    const Hud* h = &hud();
+    if (kReserveBox >= static_cast<int>(h->sheet().frames.size())) h = shared_;
+    if (kReserveBox >= static_cast<int>(h->sheet().frames.size())) return false;
+    const SpriteFrame& f = h->sheet().frames[static_cast<size_t>(kReserveBox)];
+    int x = w / 2, y = multiverse ? 40 : 36;  // Hud::drawModern (W/2, 40) / drawSMW (W/2, 36)
+    if (!multiverse) {  // piece()'s keep-off-the-edge shift
+        const int top = y - static_cast<int>(f.oy), left = x - static_cast<int>(f.ox);
+        if (top < 2) y += 2 - top;
+        if (left < 2) x += 2 - left;
+    }
+    frameCenter(f, x, y, cx, cy);
+    cx += ix;
+    cy += iy;
+    return true;
+}
+
 int StyleHud::pieceW(int frame) const {
     const Hud* h = &hud();
     if (frame >= static_cast<int>(h->sheet().frames.size()) && shared_) h = shared_;
