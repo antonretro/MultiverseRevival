@@ -161,15 +161,22 @@ std::string lower(std::string s) {
 // The Esc menu (Mode::Menu): its rows, the command each runs ("" = Resume), the key shown beside it and its icon.
 // Beta 6 (Anthony: "editor, resume, start test, stage settings, level bot. All that stuff is old"): drawn in the kit at
 // the editor's size in the modern layout (drawEscMenuKit), with Preferences; the Classic layout keeps the pixel look.
-struct EscRow { const char* id; const char* label; const char* key; kit::Icon icon; };
+// `classic`: the Classic layout's own label (its old pixel menu), nullptr = not in that menu (Preferences is modern only).
+struct EscRow { const char* id; const char* label; const char* key; kit::Icon icon; const char* classic; };
 constexpr EscRow kEscRows[] = {
-    {"", "Resume", "Esc", kit::Icon::Back},           {"test", "Play-test", "F5", kit::Icon::Play},
-    {"settings", "Stage properties", "", kit::Icon::Bounds}, {"botsettings", "Level bot", "", kit::Icon::Runner},
-    {"prefs", "Preferences", "", kit::Icon::Gear},     {"save", "Save", "Ctrl+S", kit::Icon::Save},
-    {"saveas", "Save as...", "Ctrl+Shift+S", kit::Icon::SaveAs}, {"open", "Open...", "Ctrl+O", kit::Icon::Folder},
-    {"new", "New", "Ctrl+N", kit::Icon::FileNew},     {"exit", "Exit editor", "", kit::Icon::Exit},
+    {"", "Resume", "Esc", kit::Icon::Back, "Resume"},           {"test", "Play-test", "F5", kit::Icon::Play, "Start test"},
+    {"settings", "Stage properties", "", kit::Icon::Bounds, "Stage settings"}, {"botsettings", "Level bot", "", kit::Icon::Runner, "Level bot"},
+    {"prefs", "Preferences", "", kit::Icon::Gear, nullptr},     {"save", "Save", "Ctrl+S", kit::Icon::Save, "Save"},
+    {"saveas", "Save as...", "Ctrl+Shift+S", kit::Icon::SaveAs, "Save as"}, {"open", "Open...", "Ctrl+O", kit::Icon::Folder, "Open"},
+    {"new", "New", "Ctrl+N", kit::Icon::FileNew, "New"},        {"exit", "Exit editor", "", kit::Icon::Exit, "Exit editor"},
 };
 constexpr int kEscRowH = 14, kEscGap = 2, kEscW = 156, kEscHead = 16;  // kit layout, UI units inside the 416x240 menu area
+// The row the menu's item `i` stands for (the Classic menu skips the modern-only rows); nullptr past the end.
+const EscRow* escRowAt(int i, bool classic) {
+    for (const EscRow& row : kEscRows)
+        if ((!classic || row.classic) && i-- == 0) return &row;
+    return nullptr;
+}
 }  // namespace
 
 // The ribbon button labels, shared with the theme menu (EditorTheme.cpp).
@@ -177,7 +184,6 @@ const char* editorCommandLabel(const std::string& id) { return commandLabel(id);
 
 Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::string saveDir)
     : r_(r), viewer_(viewer), skin_(skin), saveDir_(std::move(saveDir)) {
-    for (const EscRow& row : kEscRows) menu_.add(lang::pixelSafe(lang::tr(row.label)));  // UiMenu: the ASCII pixel font
     layoutEscMenu();
     {
         std::vector<std::string> faces;
@@ -1144,7 +1150,7 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     const ObjectGroup g = groupOfType(current_.type);
     if (locked(g)) return false;
     if (!placeable(current_.type)) {  // armed by Pick or the classic ribbon: not in the game yet
-        if (startOfStroke) toast(std::string(current_.name) + ": not in the game yet (View > Show unfinished objects)");
+        if (startOfStroke) toast(std::string(current_.name) + ": not in the game yet (File > Preferences > Show unfinished objects)");
         return false;
     }
     if (g == ObjectGroup::Tile) {
@@ -2310,6 +2316,9 @@ void Editor::handleManageEvent(const SDL_Event& e) {
 // The Esc menu's rows (menu_ rects, UI units inside the 416x240 menu area; the clicks use the same rects): the kit list
 // in the modern layout, the original's centred pixel buttons in the Classic one.
 void Editor::layoutEscMenu() {
+    menu_.items.clear();  // the rows follow the layout: the Classic menu keeps its old labels and has no Preferences
+    for (const EscRow& row : kEscRows)
+        if (modern() || row.classic) menu_.add(lang::pixelSafe(lang::tr(modern() ? row.label : row.classic)));  // the ASCII pixel font
     if (!modern()) { menu_.layoutCentered(skin_.font(), W / 2, 52, 12, 6); return; }
     const int n = static_cast<int>(std::size(kEscRows));
     const int listH = n * (kEscRowH + kEscGap) - kEscGap;
@@ -2646,7 +2655,8 @@ void Editor::handleEvent(const SDL_Event& event) {
             if (ev != UiMenu::Event::Activated) return;
             mode_ = Mode::Edit;
             // "Level bot": the pad's way to the bot panel; "Preferences" opens File > Preferences (modernCommand)
-            if (const int f = menu_.focus(); f > 0 && f < static_cast<int>(std::size(kEscRows))) modernCommand(kEscRows[f].id);
+            menuFrom_ = 0;  // Preferences from here drops down under File
+            if (const EscRow* row = escRowAt(menu_.focus(), !modern()); row && row->id[0]) modernCommand(row->id);
             return;
         }
 
@@ -3375,10 +3385,7 @@ Editor::Action Editor::tick() {
         if (then) then();
     }
     fx_.tick();
-    if (ScreenLayout& s = screenLayout(); s.editorUi != layoutScale()) {  // modern layout: its own UI scale while editing
-        s.editorUi = layoutScale();
-        s.update(s.outW, s.outH);
-    }
+    syncLayout();  // modern layout: its own UI scale on every editor screen (the 416x240 pop-ups capped to fit)
     if (toastTicks_ > 0) --toastTicks_;
     if (fxTicks_ > 0) --fxTicks_;
     if (mode_ == Mode::Theme) { tickThemeMenu(); return Action::None; }
@@ -3392,6 +3399,7 @@ Editor::Action Editor::tick() {
         viewer_.setPlaceholderDrawer(nullptr);
         viewer_.setHidden(false, false);
         screenLayout().editorUi = 0;
+        screenLayout().editorFitMenu = false;
         screenLayout().setZoom(100);
         return a;
     }

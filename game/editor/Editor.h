@@ -242,6 +242,13 @@ public:
     // the whole window out at the game's UI size slider and view (1080p: 3 px per unit and the game's Fill view instead
     // of Small's 3.25), and the editor behind them jumped.
     int layoutScale() const { return !classic_ && mode_ != Mode::Playtest ? uiScale_ : 0; }
+    // The fixed 416x240 pop-up screens: the editor size is capped so their menu area fits (ScreenLayout::editorFitMenu).
+    bool fitMenuMode() const {
+        return mode_ == Mode::Menu || mode_ == Mode::Settings || mode_ == Mode::Open || mode_ == Mode::Prompt ||
+               mode_ == Mode::ObjectList || mode_ == Mode::Manage || mode_ == Mode::CustomBlocks || mode_ == Mode::PixelArt ||
+               mode_ == Mode::EnemyTemplate || mode_ == Mode::Music;
+    }
+    void syncLayout();  // screenLayout() editorUi / editorFitMenu for this mode, re-laid out when they change
 
     static constexpr int kMenuH = 12, kToolbarH = 18, kToolW = 18, kTabBarH = 12, kPanelTabH = 12, kShutW = 12;
     static constexpr int kTabH = 11, kStripH = 20, kStatusH = 10, kThemeBtnW = 32;
@@ -671,7 +678,8 @@ private:
     // modern layout
     bool classic_ = false;
     int uiScale_ = 1;  // Small (Anthony 2026-12-02: "I want the default to be way smaller")
-    int menuOpen_ = -1;                // open drop-down (0 File .. 4 Play), -1 none
+    int menuOpen_ = -1;                // open drop-down (0 File .. 5 Window, 6 Preferences, 7 Colour theme), -1 none
+    int menuFrom_ = 0;                 // the title menu Preferences was opened from (it drops down there, the title lit)
     int dockTab_ = 0;                  // 0 / 1 Props, 2 Layers (Objects is always the left palette)
     bool dockShut_ = false;            // collapsed to a thin strip
     bool bottomShut_ = false;          // Themes / assets strip collapsed

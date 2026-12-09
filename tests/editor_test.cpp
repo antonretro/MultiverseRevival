@@ -1729,6 +1729,33 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(press("item:uismall") && ed.uiScale() == 1, "Preferences > Editor size: Small");
         ed.setUiScale(2);
         ed.tick();
+        CHECK(press("menu:2") && press("item:prefs") && ed.openMenu() == Editor::kPrefsMenu, "View > Editor size and preferences opens Preferences");
+        CHECK(press("item:uimed") && ed.uiScale() == 2, "Preferences (from View) > Editor size: Medium");
+    }
+    {  // the fixed 416x240 pop-ups never clip (review): 1024x768 at Large is 3 px per unit = 341 units wide, so the Esc menu
+       // and Manage cap the size to 2.25 (416 units fit); the editor itself keeps Large's 3
+        const ScreenLayout saved = screenLayout();
+        screenLayout().update(1024, 768);
+        ed.setUiScale(3);
+        ed.tick();
+        CHECK(ed.editing() && screenLayout().uiScale == 3.0f, "1024x768 Large: the editor at 3 px per unit");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        CHECK(screenLayout().uiW >= 416 && screenLayout().uiH >= 240 && screenLayout().uiScale == 2.25f,
+              "1024x768 Large: the Esc menu's 416x240 area fits (2.25 px per unit)");
+        ed.renderUi();
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        CHECK(ed.editing() && screenLayout().uiScale == 3.0f, "1024x768 Large: back to 3 after the Esc menu");
+        CHECK(press("menu:0") && press("item:manage") && !ed.editing(), "File > Manage opens");
+        ed.tick();
+        CHECK(screenLayout().uiW >= 416 && screenLayout().uiH >= 240, "1024x768 Large: Manage's 416x240 area fits");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        CHECK(ed.editing() && screenLayout().uiScale == 3.0f, "1024x768 Large: back to 3 after Manage");
+        ed.setUiScale(2);
+        screenLayout() = saved;
+        ed.tick();
     }
     ed.setUiScale(2);
     ed.tick();

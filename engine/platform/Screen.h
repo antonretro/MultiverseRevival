@@ -56,6 +56,10 @@ struct ScreenLayout {
     // Small / Medium / Large. Medium follows the window height: about one UI unit per 360th of it, whole pixels so the
     // font stays sharp (720 lines: 2, 1080: 3, 1440: 4); Small is one less (at least 1), Large one more.
     int editorUi = 0;
+    // The editor's fixed 416x240 pop-up screens (Esc menu, Manage, Open, Music, Custom blocks...): the editor size, made
+    // only as small as lets the 416x240 menu area fit (quarter steps), so a narrow canvas never clips them (1024x768 at
+    // Large is 3 px per unit = 341 units wide: 2.25 there). When it fits, the editor size is used unchanged.
+    bool editorFitMenu = false;
 
     // The game's own view (not the editor's edit view): play, menus, title, the editor's play-test.
     bool gameView() const { return editorUi == 0 || playView; }
@@ -228,6 +232,13 @@ private:
             // Text never under Medium's size in Small, and never under 2 px per unit (12 px text: smaller, thin
             // letters drop out, e.g. 720p's 1.5).
             editorTextScale = std::max(editorUi == 1 ? medium : 0.0f, uiScale < 2 ? 2.0f : 0.0f);
+            if (editorFitMenu) {
+                const float fit = std::floor(std::min(outW / static_cast<float>(kWorldW), outH / static_cast<float>(kWorldH)) * 4.0f) / 4.0f;
+                if (fit >= 1.0f && uiScale > fit) {
+                    uiScale = fit;
+                    editorTextScale = std::min(editorTextScale, fit);  // text that still fits the 416-unit rows
+                }
+            }
         } else {
             editorTextScale = 0;
         }

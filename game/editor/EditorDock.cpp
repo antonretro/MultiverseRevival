@@ -173,8 +173,9 @@ void Editor::setClassicLayout(bool on) {
     saveUiPrefs();
     ScreenLayout& s = screenLayout();
     s.editorUi = layoutScale();
+    s.editorFitMenu = s.editorUi > 0 && fitMenuMode();
     s.update(s.outW, s.outH);
-    toast(on ? "Classic layout (Home > New UI goes back)" : "New layout (View > Classic layout goes back)");
+    toast(on ? "Classic layout (Home > New UI goes back)" : "New layout (File > Preferences > Classic layout goes back)");
 }
 
 void Editor::setUiScale(int sc) {
@@ -182,6 +183,17 @@ void Editor::setUiScale(int sc) {
     saveUiPrefs();
     ScreenLayout& s = screenLayout();
     s.editorUi = layoutScale();
+    s.editorFitMenu = s.editorUi > 0 && fitMenuMode();
+    s.update(s.outW, s.outH);
+}
+
+void Editor::syncLayout() {
+    ScreenLayout& s = screenLayout();
+    const int ui = layoutScale();
+    const bool fit = ui > 0 && fitMenuMode();
+    if (s.editorUi == ui && s.editorFitMenu == fit) return;
+    s.editorUi = ui;
+    s.editorFitMenu = fit;
     s.update(s.outW, s.outH);
 }
 
@@ -220,7 +232,7 @@ void Editor::modernCommand(const std::string& id) {
     else if (id == "uismall") setUiScale(1);
     else if (id == "uimed") setUiScale(2);
     else if (id == "uilarge") setUiScale(3);
-    else if (id == "prefs" && !classic_) menuOpen_ = kPrefsMenu;  // File > Preferences: drops down under File
+    else if (id == "prefs" && !classic_) menuOpen_ = kPrefsMenu;  // File / View > Preferences: drops down under that title (menuFrom_)
     else if (id == "lookmenu" && !classic_) menuOpen_ = kLookMenu;
     else if (id == "duplicate") duplicateSelection();
     else if (id == "fromcursor") playFromCursor();
@@ -260,7 +272,7 @@ void Editor::pasteHere() {
 
 void Editor::armEntry(const PaletteEntry& e, bool fromPalette) {
     if (!placeable(e.type)) {
-        toast(std::string(e.name) + ": not in the game yet (View > Show unfinished objects)");
+        toast(std::string(e.name) + ": not in the game yet (File > Preferences > Show unfinished objects)");
         return;
     }
     const PaletteEntry before = current_;
@@ -300,7 +312,8 @@ void Editor::toggleFavourite(int type) {
 // ---------------------------------------------------------------- layout
 
 UiRect Editor::menuTitleRect(int menu) const {
-    if (menu >= kTitleMenus) menu = 0;  // Preferences and its Colour theme list have no title: they drop down under File
+    // Preferences and its Colour theme list have no title: they drop down under the menu they came from (File, View)
+    if (menu >= kTitleMenus) menu = std::clamp(menuFrom_, 0, kTitleMenus - 1);
     int x = 22;  // after the brand
     for (int m = 0; m < menu; ++m) x += static_cast<int>(std::ceil(kit::textW(kMenus[m], 6.0f))) + 10;
     return {x, 2, static_cast<int>(std::ceil(kit::textW(kMenus[menu], 6.0f))) + 10, 16};
