@@ -226,11 +226,8 @@ void Enemy::kick(float marioX) {
 
 void Enemy::releaseKick(bool right) {
     held_ = false;
-    if (galoomba()) {  // still stunned: thrown at +-3.5, vy -2.0 (7.8 Galoomba::vfunction54 case 0x37 [C]); stops where it lands (state Shell rule)
-        state_ = State::Shell;
-        vx_ = right ? kGaloombaKickSpeed : -kGaloombaKickSpeed;
-        vy_ = -2.0f;
-        kickGrace_ = 16;
+    if (galoomba()) {  // still stunned: thrown at +-3.5, vy -2.0 (7.8 Galoomba::vfunction54 case 0x37 [C]; Demo 2.1 state 0x47 [T])
+        galoombaKick(right);
         return;
     }
     state_ = State::ShellSliding;
@@ -435,10 +432,26 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
     }
     if (state_ == State::Walk && onGround_ && kind_ == Kind::RedKoopa && !groundAhead(c)) vx_ = -vx_;  // red Koopas turn at ledges
 
-    vy_ = std::min(vy_ + stageGravity, kMaxFall);
+    if (thrown_ && (state_ != State::Shell || !galoomba())) thrown_ = false;
+    // A thrown Galoomba (Demo 2.1 state 0x47, traced): gravity x0.75 while |vx| > 1.0, falling at most 4.0.
+    vy_ = std::min(vy_ + stageGravity * (thrown_ && std::fabs(vx_) > 1.0f ? 0.75f : 1.0f), kMaxFall);
+    const float fallVy = vy_;
     moveX(c);
     moveY(c);
-    if (state_ == State::Shell && onGround_) vx_ = 0;  // a shell thrown up stops where it lands (ours)
+    if (thrown_ && onGround_) {
+        // Its landing (Demo 2.1 Galoomba FUN_004938d0 [C]): while |vy| + |vx| > 0.25 it bounces, vy x -0.85, vx x 0.75 (traced vx
+        // 3.5 -> 2.62 -> 1.97 -> 1.48 ...); then it rests, still stunned. Before, ours stopped it dead on the first touch down.
+        if (std::fabs(fallVy) + std::fabs(vx_) > 0.25f) {
+            vy_ = -0.85f * fallVy;
+            vx_ *= 0.75f;
+            onGround_ = vy_ >= 0.0f;
+        } else {
+            vy_ = 0;
+            vx_ = 0;
+            thrown_ = false;
+        }
+    }
+    if (state_ == State::Shell && onGround_ && !thrown_) vx_ = 0;  // a shell thrown up stops where it lands (ours)
     if (y_ > levelBottom_ + 64) state_ = State::Gone;
 }
 

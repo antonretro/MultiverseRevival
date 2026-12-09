@@ -648,17 +648,41 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             PlayerInput jr;
             jr.jump = jr.right = true;
             v.setTestInput(jr);
-            for (int i = 0; i < 12; ++i) v.tick();
+            for (int i = 0; i < 20; ++i) v.tick();
             PlayerInput down;
             down.down = true;
             v.setTestInput(down);
             v.tick();
-            CHECK(v.pounding() && v.playerForTests().vx() == 0.0f, "ground pound: Down in the air starts it, sideways speed 0 (state 0xe [C])");
-            float maxVy = 0;
-            for (int i = 0; i < 60 && v.pounding(); ++i) { v.tick(); maxVy = std::max(maxVy, v.playerForTests().vy()); }
+            CHECK(v.pounding() && v.playerForTests().vx() == 0.0f && std::fabs(v.playerForTests().vy() + 0.5f) < 1e-4f,
+                  "ground pound: Down in the air starts it, vx 0, vy -0.5 (state 0xe, FUN_005d2b50 [C])");
+            // Demo 2.1 traced with the default gravity 0.33 (E:/mvr_tmp/gameplay/orig_pound_*.csv): +0.165 a tick for 8 ticks (the
+            // flip, almost in place), then +0.825 a tick up to 5.0; Right held does nothing.
+            PlayerInput dr;
+            dr.right = true;
+            v.setTestInput(dr);
+            const float x0 = v.playerForTests().x();
+            std::vector<float> vys;
+            for (int i = 0; i < 60 && v.pounding(); ++i) {
+                v.tick();
+                if (v.pounding()) vys.push_back(v.playerForTests().vy());
+                if (i == 3 || i == 7 || i == 10) shot(r, target, v, shots, "b6_pound_air_t" + std::to_string(i + 1));  // the flip, then the drop
+            }
+            shot(r, target, v, shots, "b6_pound_landed");
+            bool slow = vys.size() > 10, fast = true;
+            for (size_t i = 0; slow && i < 8; ++i) slow = std::fabs(vys[i] - (-0.5f + 0.165f * static_cast<float>(i + 1))) < 1e-3f;
+            for (size_t i = 8; i < vys.size(); ++i) fast = fast && std::fabs(vys[i] - std::min(vys[i - 1] + 0.825f, 5.0f)) < 1e-3f;
+            const float maxVy = vys.empty() ? 0.0f : *std::max_element(vys.begin(), vys.end());
+            CHECK(slow && fast && maxVy == 5.0f, "ground pound: vy +0.165 a tick for 8 ticks, then +0.825, at most 5.0 (FUN_005dbfa0 x g 0.33 [C, T])");
+            CHECK(!v.pounding() && v.playerForTests().onGround() && v.poundStalled() && v.playerForTests().x() == x0,
+                  "ground pound: lands straight down (Right ignored) into the landing stall (state 0xf)");
+            // Landing stall GroundPoundDelay: 13 ticks with no movement, Right still held; then he walks.
+            int stall = 0;
+            while (v.poundStalled() && stall < 40) { v.tick(); ++stall; if (stall == 8) shot(r, target, v, shots, "b6_pound_stall_t8"); }
+            const float xStall = v.playerForTests().x();
+            for (int i = 0; i < 10; ++i) v.tick();
             v.setTestInput({});
-            CHECK(!v.pounding() && v.playerForTests().onGround() && maxVy > 4.0f && maxVy <= 5.0f,
-                  "ground pound: a fast drop (up to 5.0) that ends on the ground");
+            CHECK(stall == 14 && xStall == x0 && v.playerForTests().x() > x0 + 2.0f,
+                  "ground pound: 13-tick landing stall (FUN_005dc4a0 age > 12), no movement, then he walks again");
         }
 
         // 19. Item box (card ItemBox 0x20): a Fire Flower taken by big Mario stores a Mushroom; a second Mushroom does not replace
@@ -1050,6 +1074,57 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                 for (int i = 0; i < 60; ++i) v.tick();
                 CHECK(v.enemies()[0].x() > x0 + 10 && v.enemies()[0].state() != Enemy::State::Gone, "galoomba carry: the thrown Galoomba flies on and lands, not removed");
                 v.setTestInput({});
+            }
+
+            // 13d2. A thrown Galoomba is a projectile (Beta 6, Anthony: thrown at another Galoomba it "went layered in front of it.
+            // Didn't even interact"). Demo 2.1 traced (E:/mvr_tmp/gameplay/orig_throw_galoomba_*.csv): state 0x47 knocks out the
+            // Goomba / Galoomba it touches and turns back; it bounces (vx x0.75 a landing: 3.5 -> 2.62 -> 1.97) before it rests.
+            for (const int victim : {3001, 3043}) {
+                v.newLevel("galoomba throw hit");
+                v.levelData()["GameTheme"] = "SMW";
+                v.applySettings();
+                put(v, "Enemy", {{"Type", 3043}, {"X", 120.0}, {"Y", 208.0}});
+                put(v, "Enemy", {{"Type", victim}, {"X", 300.0}, {"Y", 208.0}});
+                v.startPlaytest(120, 150);  // falls onto the first one
+                v.applyAbilities();
+                for (int i = 0; i < 60 && v.enemies()[0].state() != Enemy::State::Shell; ++i) v.tick();
+                PlayerInput left;
+                left.left = true;
+                v.setTestInput(left);
+                for (int i = 0; i < 40; ++i) v.tick();
+                v.setTestInput({});
+                for (int i = 0; i < 10; ++i) v.tick();
+                PlayerInput toward;
+                toward.run = toward.right = true;
+                v.setTestInput(toward);
+                for (int i = 0; i < 90 && v.heldEnemy() < 0; ++i) v.tick();
+                v.setTestInput({});
+                v.tick();  // let go of Run, no direction: the 0x37 kick forward
+                const bool thrown = v.heldEnemy() < 0 && v.enemies()[0].thrown() && v.enemies()[0].vx() > 3.0f;
+                bool hit = false, turned = false;
+                std::vector<float> landVx;
+                float lastVy = 0;
+                const std::string tag = victim == 3001 ? "b6_galthrow_goomba_" : "b6_galthrow_galoomba_";
+                shot(r, target, v, shots, tag + "1_thrown");
+                for (int i = 0; i < 120 && !hit; ++i) {
+                    v.tick();
+                    if (std::fabs(v.enemies()[0].x() - v.enemies()[1].x()) < 30.0f && v.enemies()[1].state() != Enemy::State::KnockedAway)
+                        shot(r, target, v, shots, tag + "2_about_to_hit");
+                    const Enemy& g = v.enemies()[0];
+                    if (lastVy > 0.0f && g.vy() < 0.0f) landVx.push_back(std::fabs(g.vx()));  // a bounce off the ground
+                    lastVy = g.vy();
+                    hit = v.enemies()[1].state() == Enemy::State::KnockedAway;
+                    turned = hit && g.vx() < 0.0f;
+                }
+                for (int i = 0; i < 6; ++i) v.tick();
+                shot(r, target, v, shots, tag + "3_knocked_out");
+                CHECK(thrown && hit && turned, victim == 3001 ? "galoomba throw: the thrown Galoomba knocks out a Goomba and turns back (state 0x47 [T])"
+                                                              : "galoomba throw: the thrown Galoomba knocks out another Galoomba and turns back (state 0x47 [T])");
+                if (victim == 3001)
+                    CHECK(!landVx.empty() && std::fabs(landVx[0] - 3.5f * 0.75f) < 0.05f,
+                          "galoomba throw: each landing bounces it, vx x0.75 (FUN_004938d0 [C], traced 3.5 -> 2.62)");
+                for (int i = 0; i < 400; ++i) v.tick();
+                CHECK(!v.enemies()[0].thrown() && v.enemies()[0].state() != Enemy::State::Gone, "galoomba throw: the bounces die out and it rests");
             }
 
             // 13e. A stomped shell is never removed (int51 playtest: "I jumped on a Koopa, and I jumped on it again and it disappeared").

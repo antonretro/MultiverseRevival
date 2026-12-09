@@ -34,11 +34,62 @@ BootScreen::BootScreen(Window& w, const std::vector<std::string>& dirs) : window
     int theme = cfg.uiTheme;
     if (const char* th = std::getenv("MVR_UI_THEME")) theme = std::atoi(th);
     edlook::applyToKit(std::clamp(theme, 0, static_cast<int>(edlook::Count) - 1));
+    // Options > UI size (%) from the first frame too, so the boot card is laid out at the player's size and does not jump
+    // when AppContext applies it at 50-100 % (MVR_UI_PERCENT=<n> overrides it for proof shots).
+    int uiPct = cfg.uiScalePercent;
+    if (const char* up = std::getenv("MVR_UI_PERCENT")) uiPct = std::atoi(up);
+    kit::setUiPercent(uiPct);
     logoSetting = cfg.logo;
     if (const char* lg = std::getenv("MVR_LOGO")) logoSetting = lg;  // proof shots: MVR_LOGO=Christmas ...
 }
 BootScreen::~BootScreen() {
     if (logoTex) SDL_DestroyTexture(logoTex);
+    if (backdropTex) SDL_DestroyTexture(backdropTex);
+}
+
+// The backdrop: SMB's Overworld far background (the shared 2019 picture: clouds and green hills, 512 x 512, transparent sky).
+// One PNG, loaded with the logo (so on the 3DS from the second boot frame on). Not found: the softened sky alone.
+void BootScreen::loadBackdrop() {
+    if (backdropTried) return;
+    backdropTried = true;
+    for (const std::string& d : dataDirs) {
+        const std::filesystem::path res = std::filesystem::path(d) / "Resources";
+        for (const std::filesystem::path& p : {res / "Sprite" / "FarBackgroundOverworld.png",
+                                               res / "GameThemes" / "SMB" / "Sprite" / "FarBackgroundOverworld.png"}) {
+            if (!vfs::isFile(p)) continue;
+            backdropTex = vfs::loadTexture(window.renderer(), p);
+            if (backdropTex) return;
+        }
+    }
+}
+
+// SMB's sky (the NES Overworld blue, 0x5C94FC) with the far background tiled along the bottom, drifting left slowly, then
+// softened under the kit's page colour so the logo, the headline and the bar stay the clear front layer.
+void BootScreen::drawBackdrop(SDL_Renderer* r, float runSec) {
+    const kit::Canvas cv = kit::canvas();
+    const kit::Look& L = kit::look();
+    constexpr kit::Argb kSky = kit::argb(0x5C94FC);
+    kit::fill(r, {0, 0, cv.w, cv.h}, kSky);
+    if (backdropTex) {
+        int w = 0, h = 0;
+        SDL_QueryTexture(backdropTex, nullptr, nullptr, &w, &h);
+        if (w > 0 && h > 0) {
+            // Whole device pixels per picture pixel (crisp), about one unit per picture pixel like the game's own view.
+            const float cs = std::max(0.01f, cv.scale);
+            const bool crisp = cs >= 1.5f;
+            SDL_SetTextureScaleMode(backdropTex, crisp ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+            const float px = crisp ? std::max(1.0f, std::round(cs)) / cs : 1.0f;
+            const float tw = w * px, th = h * px;
+            const float drift = std::fmod(std::max(0.0f, runSec) * 6.0f, tw);  // 6 u a second (Reduce motion: still)
+            const float x0 = std::round((-(anim::reduceMotion() ? 0.0f : drift)) * cs) / cs;
+            const float y0 = std::round((cv.h - th) * cs) / cs;  // hills on the bottom edge
+            for (float x = x0; x < cv.w; x += tw) {
+                const SDL_FRect dst{x, y0, tw, th};
+                SDL_RenderCopyF(r, backdropTex, nullptr, &dst);
+            }
+        }
+    }
+    kit::fill(r, {0, 0, cv.w, cv.h}, kit::withAlpha(L.bg, 0.55f));  // softened: the page colour over it
 }
 
 // The logo picture for Options > Logo (today's on Auto). Small enough to load at once on PC; the 3DS loads it from the
@@ -69,75 +120,86 @@ void BootScreen::loadAssets() {
     } catch (const std::exception&) {
         bootSkin.reset();  // no font yet: the screen draws without text
     }
-    try {  // Mario's real run frames (the shared SMB MarioSmall sheet); no sheet = no Mario, never a stand-in
-        auto sheet = std::make_unique<SpriteSheet>(loadSprite(sd, "MarioSmall"));
-        const SpriteAnimation* run = sheet->animation("Run");
-        bool ok = run && !run->frames.empty();
-        if (ok)
-            for (int f : run->frames) ok = ok && f >= 0 && f < static_cast<int>(sheet->frames.size());
-        if (ok) runTex = bootTex->get(sheet->image.empty() ? std::string("MarioSmall") : sheet->image);
-        if (ok && runTex) {
-            SDL_SetTextureScaleMode(runTex, SDL_ScaleModeNearest);  // sharp pixels at any whole scale
-            runSheet = std::move(sheet);
-        } else {
-            runTex = nullptr;
-        }
-    } catch (const std::exception&) {
-        runTex = nullptr;
-    }
+    runner = runbar::load(*bootTex, sd);  // Mario's real run frames (the shared SMB MarioSmall sheet); none = no Mario
 }
+
+namespace {
+// What the next boot step loads (the steps between boot.frame() calls: app/main.cpp, AppContext::AppContext).
+const char* bootStatus(int pct) {
+    if (pct >= 100) return "Ready!";
+    if (pct >= 95) return "Loading the title screen";
+    if (pct >= 80) return "Loading sounds";
+    if (pct >= 70) return "Loading settings";
+    if (pct >= 60) return "Loading the editor";
+    if (pct >= 50) return "Loading your levels";
+    if (pct >= 40) return "Loading menus";
+    return "Loading levels";
+}
+}  // namespace
 
 void BootScreen::drawCard(SDL_Renderer* r, int pct, float runSec) {
     const int clamped = std::clamp(pct, 0, 100);
+    // The game's pixel font for every line here (Anthony: "Loading... 100%" came out in the smooth system-looking font once
+    // the menus had loaded it, late in the boot). Held on Pixel for this card only, the player's choice restored after.
+    const int prevMenuFont = kit::menuFont();
+    kit::setMenuFont(2);
     const kit::Canvas cv = kit::begin(r);
     const UiSkin* prevFont = kit::pixelFont();  // borrowed for this frame only (the skin dies in done())
     kit::setPixelFont(bootSkin.get());
     const kit::Look& L = kit::look();
-    kit::fill(r, {0, 0, cv.w, cv.h}, L.bg);
-    const float cx = cv.w / 2, cy = cv.h / 2;
-    // Options > Logo: the title logo above the headline, at its design size (shrunk to fit a small screen).
+    drawBackdrop(r, runSec);
+    const float cx = cv.w / 2, cs = std::max(0.01f, cv.scale);
+    auto snapY = [cs](float v) { return std::round(v * cs) / cs; };
+    // One group, centred on the screen: logo, gap, LOADING, room for Mario, the bar, gap, the status line.
+    constexpr float kHead = 16, kGapLogo = 8, kMarioRoom = 20, kBarH = 12, kGapStatus = 7, kStatusH = 13;
+    // The logo (Options > Logo), as the title draws it (Kit fix, Anthony 2026-12-09 "make them like pixel nice"): pixel art at
+    // a whole number of screen pixels per logo pixel, nearest-neighbour, on whole screen pixels; never over its design size.
+    // Small canvases (under 1.5 px per unit: the 3DS, UI 50 %) draw it smaller than 1:1 and smooth.
+    float logoW = 0, logoH = 0, logoS = 0;
+    int texW = 0, texH = 0;
     if (logoTex) {
-        int w = 0, h = 0;
-        SDL_QueryTexture(logoTex, nullptr, nullptr, &w, &h);
+        SDL_QueryTexture(logoTex, nullptr, nullptr, &texW, &texH);
         const float k = static_cast<float>(std::max(1, logoScale));
-        const float dw = w / k, dh = h / k, top = 8, bottom = cy - 36;
-        const float s = std::min({1.0f, (bottom - top) / std::max(1.0f, dh), (cv.w - 24) / std::max(1.0f, dw)});
-        if (s > 0) {
-            const SDL_FRect dst{cx - dw * s / 2, (top + bottom) / 2 - dh * s / 2, dw * s, dh * s};
-            SDL_RenderCopyF(r, logoTex, nullptr, &dst);
-        }
+        const float dw = texW / k, dh = texH / k;
+        const float rest = kGapLogo + kHead + kMarioRoom + kBarH + kGapStatus + kStatusH;
+        const float maxH = std::max(0.0f, std::min(cv.h * 0.46f, cv.h - 16 - rest));
+        const float fit = std::min({1.0f, maxH / std::max(1.0f, dh), (cv.w - 24) / std::max(1.0f, dw)});
+        const bool crisp = cs >= 1.5f;
+        SDL_SetTextureScaleMode(logoTex, crisp ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+        // Crisp: the largest whole number of screen pixels per logo pixel, up to 12 % over the space rather than a big shrink
+        // (the title's rule; plain floor() halved the logo at UI 50 %, where a unit is 1.8 px).
+        logoS = crisp ? std::max(1.0f, std::floor(fit * cs * 1.12f)) / cs : fit;
+        logoW = dw * logoS;
+        logoH = dh * logoS;
     }
-    // The in-game headline treatment (the game's pixel font, outline + shadow), like PAUSE / STAGE CLEAR.
-    // A light UI theme: the kit's light-page colours (dark letters, light outline); white on pale grey hardly showed.
-    if (bootSkin) kit::headline(r, "LOADING", cx, cy - 30, 16, cv.w - 32, kit::headlineColoursOnPage(L.bg));
-    // The bar: a pill track, its fill the striped header look (area colour + slow darker diagonal stripes) in Mario red.
-    const float barW = std::min(240.0f, cv.w - 48), barH = 10, pad = 2;
-    const kit::FRect track{std::round(cx - barW / 2), std::round(cy + 2), barW, barH};
-    kit::roundFill(r, track, barH / 2, L.panel);
-    kit::roundFrame(r, track, barH / 2, 1.0f / cv.scale, L.border);
-    const kit::FRect inner{track.x + pad, track.y + pad, track.w - 2 * pad, track.h - 2 * pad};
-    const float fillW = inner.w * static_cast<float>(clamped) / 100.0f;
-    if (fillW > 0) kit::stripedHeader(r, {inner.x, inner.y, fillW, inner.h}, kit::argb(kit::areaRgb(kit::Area::Adventure)), 0);
-    // "Loading... 40%" under the bar (the original's words: "Loading..." then "Loading... %d" [C]).
-    const std::string label = clamped <= 0 ? std::string("Loading...") : "Loading... " + std::to_string(clamped) + "%";
-    if (bootSkin || kit::smoothTextAvailable()) kit::text(r, label, cx, track.b() + 6, 8, L.textDim, kit::Align::Center);
-    // Mario runs on the bar at its fill edge: whole device pixels per sprite pixel (crisp), feet on the track's top.
-    if (runSheet && runTex) {
-        const SpriteAnimation& run = *runSheet->animation("Run");
-        const int delay = run.delay > 0 ? run.delay : 4;  // ticks per frame; the sheet gives none here [I]
-        const int idx = static_cast<int>(runSec * 60.0f / static_cast<float>(delay)) % static_cast<int>(run.frames.size());
-        const SpriteFrame& f = runSheet->frames[static_cast<size_t>(run.frames[static_cast<size_t>(idx)])];
-        const float s = cv.scale;
-        const float k = std::max(1.0f, std::floor(s + 0.01f));
-        const float half = f.w * k / s / 2;
-        const float footX = std::clamp(inner.x + fillW, track.x + half, track.r() - half);
-        const float dx = std::round(footX * s - f.ox * k), dy = std::round(track.y * s - f.oy * k);
-        const SDL_Rect src{f.x, f.y, f.w, f.h};
-        const SDL_FRect dst{dx / s, dy / s, f.w * k / s, f.h * k / s};
-        SDL_RenderCopyF(r, runTex, &src, &dst);
+    const float total = (logoH > 0 ? logoH + kGapLogo : 0) + kHead + kMarioRoom + kBarH + kGapStatus + kStatusH;
+    float y = snapY((cv.h - total) / 2);
+    if (logoH > 0) {
+        const float x0 = std::round((cx - logoW / 2) * cs) / cs;
+        const SDL_FRect dst{x0, y, std::round(logoW * cs) / cs, std::round(logoH * cs) / cs};
+        SDL_RenderCopyF(r, logoTex, nullptr, &dst);
+        y += logoH + kGapLogo;
+    }
+    // The in-game headline treatment (the game's pixel font, outline + shadow), like PAUSE / STAGE CLEAR; its colours from
+    // the softened backdrop's brightness (a light UI theme: dark letters, light outline).
+    const kit::Argb page = kit::mix(kit::argb(0x5C94FC), L.bg | 0xFF000000u, 0.55f);
+    if (bootSkin) kit::headline(r, "LOADING", cx, y + kHead / 2, kHead, cv.w - 32, kit::headlineColoursOnPage(page));
+    y += kHead + kMarioRoom;
+    // The running-Mario pill bar (shared with the level-load screen: game/ui/RunBar.h).
+    const float barW = std::min(240.0f, cv.w - 48);
+    runbar::draw(r, {std::round(cx - barW / 2), y, barW, kBarH}, clamped / 100.0f, runSec, runner);
+    y += kBarH + kGapStatus;
+    // What is loading now, in a small kit pill (the page's panel colour) so it reads on the backdrop.
+    if (bootSkin) {
+        const char* label = bootStatus(clamped);
+        const float tw = kit::textW(label, 8);
+        const kit::FRect chip{std::round(cx - tw / 2 - 8), y, std::round(tw + 16), kStatusH};
+        kit::roundFill(r, chip, chip.h / 2, kit::withAlpha(L.panel, 0.88f));
+        kit::textMid(r, label, cx, chip.y, chip.h, 8, L.text, kit::Align::Center);
     }
     kit::setPixelFont(prevFont);
     kit::end(r);
+    kit::setMenuFont(prevMenuFont);
 }
 
 void BootScreen::saveProofShots() {
@@ -172,7 +234,7 @@ void BootScreen::frame(int pct) {
     static bool shotsDone = false;  // dev proof shots, once, before the 100 ms gate
     if (!shotsDone) {
         shotsDone = true;
-        if (std::getenv("MVR_BOOT_SHOT")) { loadAssets(); loadLogo(); saveProofShots(); }
+        if (std::getenv("MVR_BOOT_SHOT")) { loadAssets(); loadLogo(); loadBackdrop(); saveProofShots(); }
     }
 #if !defined(__3DS__) && !defined(__WII__)  // consoles: the loading screen at once (CLAUDE.md)
     if (!bootShownAt && SDL_GetTicks() - bootStart < 100) return;
@@ -180,9 +242,14 @@ void BootScreen::frame(int pct) {
     SDL_PumpEvents();  // keeps the window responsive (not "not responding") while loading
     loadAssets();      // once; small (the font sheet + MarioSmall), and a failure only leaves parts out
 #ifdef __3DS__
-    if (pct > 0) loadLogo();  // the 3DS's first frame shows at once; the logo joins on the next one
+    if (pct > 0) { loadLogo(); loadBackdrop(); }  // the 3DS's first frame shows at once (sky only); logo + picture join next
 #else
     loadLogo();
+#ifdef __WII__
+    if (pct > 0) loadBackdrop();  // Wii: no extra picture decode before the first frame shows
+#else
+    loadBackdrop();
+#endif
 #endif
     const Uint32 now = SDL_GetTicks();
     if (!bootShownAt) bootShownAt = now;
@@ -197,13 +264,25 @@ void BootScreen::frame(int pct) {
     drawCard(r, pct, static_cast<float>(now - bootShownAt) / 1000.0f);
     window.endUi();
     window.present();
+#if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)
+    // Dev: MVR_BOOT_HOLD=<seconds> keeps the real window on the 40 % frame (screenshots of the screen mid-load).
+    static bool holding = false;
+    if (pct == 40 && !holding) {
+        if (const char* hold = std::getenv("MVR_BOOT_HOLD")) {
+            holding = true;
+            const Uint32 until = SDL_GetTicks() + static_cast<Uint32>(std::max(0.0, std::atof(hold)) * 1000.0);
+            while (SDL_GetTicks() < until) { SDL_Delay(16); frame(40); }
+        }
+    }
+#endif
 }
 
 void BootScreen::done() {
     if (bootShownAt)
         while (SDL_GetTicks() - bootShownAt < 300) { frame(100); SDL_Delay(16); }  // min 0.3 s once shown (ours)
-    runSheet.reset();
-    runTex = nullptr;
+    runner = runbar::Runner{};
+    if (backdropTex) SDL_DestroyTexture(backdropTex);
+    backdropTex = nullptr;
     bootSkin.reset();
     bootTex.reset();
     if (logoTex) SDL_DestroyTexture(logoTex);

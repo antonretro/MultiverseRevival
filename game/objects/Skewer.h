@@ -34,6 +34,11 @@ public:
     // first, one every 16 px behind the tip, as many as ((extension - 16 - 1) >> 4) + 1 once the extension passes 16), the
     // tip is frame 0x77. Every piece is turned by angleDeg() and the tip / Direction 1 and 3 pieces are mirrored (flipX) [C].
     static constexpr int kBodyFrameA = 0x75, kBodyFrameB = 0x76, kTipFrame = 0x77;
+    // The riveted base plate (MapObject 0x74, 64x16), from 2.1's draw queue, before pictureShiftY: Down (X, Y-48), Up (X, Y),
+    // Left (X+24, Y), Right (X-24, Y). Turned like the shaft.
+    static constexpr int kPlateFrame = 0x74;
+    static float plateOffsetX(int dir) { return dir == 1 ? 24.0f : dir == 3 ? -24.0f : 0.0f; }
+    static float plateOffsetY(int dir) { return dir == 0 ? -48.0f : 0.0f; }
     static constexpr float kSegmentStep = 16.0f;  // [C] DAT_00c32834 = 16.0, the shift (<< 4) per body piece
     static double angleDeg(int dir) {  // [C] DAT_00c32b68 -90, DAT_00c32934 180, DAT_00c328d8 90
         return dir == 1 ? -90.0 : dir == 2 ? 180.0 : dir == 3 ? 90.0 : 0.0;
