@@ -144,9 +144,10 @@ public:
 
     // Verified levels (game/levels/VerifiedLevels.h, Anthony's design, Beta 6). GAME and ONLINE only: by default a list shows
     // the levels the parity check passed ("Verified" badge, sorted first) and Revival-only levels our checks pass ("Revival"
-    // badge); the footer's "Show unverified" button (V) shows the rest too, broken ones under a red "Broken" label, and
-    // playing one of those asks first (kBrokenAsk). MY LEVELS and the player's own uploads are never filtered or badged.
-    // Without a verdict file nothing is filtered or badged.
+    // badge, right after Verified); the footer's "Show unverified" button (V / R3, shown as a badge) shows the rest too,
+    // broken ones under a red "Broken" label, and playing one of those asks first (kBrokenAsk). MY LEVELS and the player's
+    // own uploads are never filtered or badged; GAME folders with no parity reference (SM64, SML, Ours, v5.22) are listed
+    // normally. Without a verdict file nothing is filtered or badged.
     static constexpr const char* kBrokenTitle = "Broken level";
     static constexpr const char* kBrokenAsk = "This level may crash or can't be finished. Play anyway?";
     void setShowUnverified(bool on);  // the saved setting (config "ShowUnverified"); does not call the hook
