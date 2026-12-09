@@ -36,7 +36,8 @@ def main():
     # Discord-logo art from tools/make_icons.py (recovery/data/branding/android, git-ignored) wins when present.
     brand = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'recovery', 'data', 'branding', 'android')
     if os.path.exists(os.path.join(brand, 'banner.png')):
-        shutil.copy(os.path.join(brand, 'banner.png'), os.path.join(a.out, 'drawable-xhdpi', 'banner.png')) if os.makedirs(os.path.join(a.out, 'drawable-xhdpi'), exist_ok=True) is None else None
+        os.makedirs(os.path.join(a.out, 'drawable-xhdpi'), exist_ok=True)
+        shutil.copy(os.path.join(brand, 'banner.png'), os.path.join(a.out, 'drawable-xhdpi', 'banner.png'))
         for d in os.listdir(brand):
             if d.startswith('mipmap-') or d == 'values':
                 shutil.copytree(os.path.join(brand, d), os.path.join(a.out, d), dirs_exist_ok=True)
