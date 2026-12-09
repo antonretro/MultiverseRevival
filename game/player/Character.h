@@ -1,7 +1,9 @@
 #pragma once
+#include <algorithm>
 #include <array>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace mvr::character {
 
@@ -51,6 +53,41 @@ inline const char* displayName(std::string_view s) {
     for (const char* n : kNames)
         if (s == n) return n;
     return "Mario";
+}
+
+// The stage intro's character select (Demo 2.1 [C]: StageIntroVisualizerV4 FUN_0065e450 / V3 FUN_00661020, input FUN_0065f6c0,
+// recovery/export/MarioDemo21/decomp). 2.1 splits the stage's PlayableCharacters (Stage default "Mario", _global.c:278241) at ",",
+// keeps the names the style supports (FUN_005bd440) and takes the first 5. 0 left: Mario (0x1b59 = 7001); 1: that one, no select;
+// 2+: the select screen, the FIRST name highlighted, Left / Right wrap around (MenuTok), confirm picks, the intro waits for the
+// pick. Only on the first entry: after a death / time-up the intro keeps the hero (GameStateStageIntro FUN_0062eff0 sets the flag
+// +0x24 only when the attempt count +0x418 is 0). 2.1's names: Mario 7001, Luigi 7002, Toad 7003, Peach 7004 (FUN_00554b00).
+// Test play from the editor picks rand() % n of the same list instead (FUN_0058e700); ours keeps the editor's own hero picker.
+// Ours, the roster rule: a listed "Toad" offers the Blue Toad and, right after it, the Yellow Toad; Peach only with a real Peach
+// sheet (`playable`); a stage that lists nobody offers every playable hero in kNames order (Mario, Luigi, Blue / Yellow Toad, Peach).
+// Returns indices into kNames, never empty (Mario when nothing is playable).
+template <typename Playable>
+inline std::vector<int> introRoster(const std::vector<std::string>& listed, Playable playable) {
+    std::vector<int> out;
+    auto add = [&](const char* n) {
+        const int i = index(n);
+        if (std::string_view(kNames[static_cast<size_t>(i)]) == n && playable(std::string(n)) &&
+            std::find(out.begin(), out.end(), i) == out.end())
+            out.push_back(i);
+    };
+    if (listed.empty()) {
+        for (const char* n : kNames) add(n);
+    } else {
+        int taken = 0;  // 2.1's first 5 supported names
+        for (const std::string& n : listed) {
+            if (taken >= 5) break;
+            if (!isName(n) || n == "YellowToad" || !playable(n)) continue;
+            ++taken;
+            add(kNames[static_cast<size_t>(index(n))]);
+            if (n == "Toad") add("YellowToad");
+        }
+    }
+    if (out.empty()) out.push_back(0);
+    return out;
 }
 
 // HudValues::Character index (Mario 0, Luigi 1, Toad 2, Peach 3): Yellow Toad wears Toad's HUD head. Unknown names give Mario.

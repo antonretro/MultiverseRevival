@@ -85,7 +85,7 @@ void Result::update(const UiInput& in) {
             a.result.open(mvr::ResultBanner::Kind::GameOver, a.gameOverExit(), a.gameOverMenu());  // GameStateTimeUp -> GameOver
         } else if (a.result.kind() == mvr::ResultBanner::Kind::TimeUp) {
             a.viewer.continueAfterDeath();  // GameStateTimeUp -> StageIntro
-            a.showIntro();
+            a.showIntro(true);
         } else {
             leave();
         }
