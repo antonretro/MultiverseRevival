@@ -51,7 +51,7 @@ void Backdrop::load(const json& defs, const ResolvedTheme& theme, int widthTiles
     levelW_ = widthTiles * T;
     levelH_ = heightTiles * T;
 
-    // Layers. Image: Layer<Name>.sprite (frame 0 gives the size; its Offset is not read by the layer code).
+    // Layers. Image: Layer<Name>.sprite (frame 0 gives the size, and its Offset shifts the picture: drawLayers).
     // Fallback: the layer loader tries Layer<Name>, then FarBackground<Name> (2019 images without .sprite files).
     // Status: confirmed order (Demo FUN_005bd550 legacy builder).
     // 2019 styles (no GameThemeDefinitions of their own): exactly one image, FarBackground<ThemeName>.png, whole image,
@@ -197,9 +197,16 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
         // 3DS 3D: a layer's depth from its scroll ratio (fixed sky = farthest, moving with the level = the screen; ours).
         setStereoDepth(static_cast<float>(std::clamp(1.0 - l.ratioX, -0.5, 1.0)));
         SDL_Rect src{0, 0, 0, 0};
+        // The frame's Offset: 2.1 draws the layer with the ordinary sprite draw (FUN_006102d0 -> FUN_00610620 ->
+        // FUN_005a6590, frame 0 at the computed x / y), which puts the frame's Offset point there: the picture's top-left
+        // is (x - ox, y - oy) [C]. The wrap and repeat tests below still use the un-offset x / y, as 2.1's do. SMB
+        // LayerClouds (Offset 0 112) sits 112 px higher for it: 2.1 captures show the picture's top at -270, ours was -160.
+        double offX = 0, offY = 0;
         if (l.sheet && !l.sheet->frames.empty()) {
             const SpriteFrame& f = l.sheet->frames.front();
             src = {f.x, f.y, f.w, f.h};
+            offX = f.ox;
+            offY = f.oy;
         } else {
             textureSize(img, &src.w, &src.h);  // the file's size, also for a picture stored smaller (GPU limit, row 41)
         }
@@ -228,8 +235,10 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
             if (l.fixedTo == BottomRepeat) y += t * l.autoY;
         }
 
-        auto row = [&](double yy) {
-            for (double xx = x; xx < W; xx += w) {
+        auto row = [&](double yy0) {
+            const double yy = yy0 - offY;
+            for (double xx0 = x; xx0 < W; xx0 += w) {
+                const double xx = xx0 - offX;
                 if (free) {
                     drawTexture(r, img, &src, worldDst(xx, yy, w, h, 0, 0));
                     continue;
@@ -246,14 +255,16 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
             // Ours (Anthony, 2026-12-02): a sky picture shorter than a tall view (SMAS at 1080p) left a flat band of
             // the clear colour above it. Its top pixel row is stretched up to the screen top, so the sky continues.
             // It ends exactly where the picture starts: an overlap draws a half-transparent sky twice (a dark seam).
-            if (sky && y > 0) {
+            const double drawnY = y - offY;
+            if (sky && drawnY > 0) {
                 const SDL_Rect top{src.x, src.y, w, 1};
-                for (double xx = x; xx < W; xx += w) {
+                for (double xx0 = x; xx0 < W; xx0 += w) {
+                    const double xx = xx0 - offX;
                     if (free) {
-                        drawTexture(r, img, &top, worldDst(xx, 0, w, y, 0, 0));
+                        drawTexture(r, img, &top, worldDst(xx, 0, w, drawnY, 0, 0));
                         continue;
                     }
-                    SDL_Rect dst{static_cast<int>(std::floor(xx)), 0, w, static_cast<int>(std::floor(y))};
+                    SDL_Rect dst{static_cast<int>(std::floor(xx)), 0, w, static_cast<int>(std::floor(drawnY))};
                     drawTexture(r, img, &top, &dst);
                 }
             }

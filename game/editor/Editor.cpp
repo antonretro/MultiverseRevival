@@ -1213,7 +1213,7 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     defaultsFor(current_.type, list.back());
     // Platform art = palette icon (Anthony's rule): a new Semi Solid uses the tile set its icon shows in this style.
     if (current_.type == 1021)
-        if (const int st = viewer_.semiSolidIconSubType(); st > 0) list.back()["SubType"] = st;
+        list.back()["SubType"] = viewer_.semiSolidIconSubType();  // always written: an absent SubType is 1 in 2.1 (Platforms.h)
     viewer_.objectsChanged();
     extraSel_.clear();
     selected_ = {group, static_cast<int>(list.size()) - 1};
