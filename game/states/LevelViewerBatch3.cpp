@@ -1188,7 +1188,7 @@ void LevelViewer::updateBatch3() {
     // Light Blocks (6041).
     for (LightBlock& lb : b3_.lightBlocks) {
         lb.tick(stageGravity_, stageH);
-        lb.tickLight(static_cast<int64_t>(tick_));
+        lb.tickLight(static_cast<int64_t>(playClock_));  // 2.1's stage frame counter (+0x36c), from 0 each run
     }
 
     // Cannons (6024) and Cannon Balls (3037).
@@ -1811,7 +1811,8 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         SDL_Texture* t = moTex;
         // The glow (LightBlock.h): dark 0x83 under the lit 0x82 at alpha lit * 255 / 100 until fully lit [C].
         if (sheetWithFrame("MapObject", 0x82, s, t)) {
-            const int lit = std::clamp(lb.lit(), 0, 100);
+            // In the editor the block is not ticked, so it is drawn lit, matching its palette icon (0x82).
+            const int lit = playing_ ? std::clamp(lb.lit(), 0, 100) : 100;
             if (lit < 100) {
                 const SpriteSheet* ds = mo;
                 SDL_Texture* dt = moTex;
@@ -2198,8 +2199,12 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         // [C art: Demo 2.1 Etc.png; which bubble per Trigger is measured: Beginner Brothers 1 / Mushroomlion (Trigger 1) show
         // "!!", Rolla Koopa Lane (Trigger 0) shows "...."]. Drawn at 160/255 alpha, centred on X, its bottom (offset 8,13) 4 px
         // over a picture NPC's top and 6 px over a sheet NPC's frame top [measured from 2.1 captures, E:/mvr_tmp/parity].
-        // Ours: hidden while our press-to-talk prompt shows over the NPC (no two bubbles).
-        if (playing_ && !npc.isTalking() && !npc.message().empty() && !(npc.inRange() && npc.waitsForPress(pressToTalk_))) {
+        // Ours: hidden exactly while our press-to-talk prompt is over this NPC (no two bubbles): when talkPrompt() wants it
+        // (same test: not dying, no dialogue open) and while that prompt is still fading out (talkSmooth_, ~0.27 s).
+        const int npcIdx = static_cast<int>(&npc - b3_.npcs.data());
+        const bool promptWanted = dyingTicks_ == 0 && !dlg_.on && npc.inRange() && npc.waitsForPress(pressToTalk_);
+        const bool promptShown = talkSmooth_.id == npcIdx && (talkSmooth_.want || talkSmooth_.a > 0.0f);
+        if (playing_ && !npc.isTalking() && !npc.message().empty() && !promptWanted && !promptShown) {
             const int hint = npc.trigger() == NonPlayerCharacter::Trigger::UpButton ? 0x2b : 0x2a;
             const SpriteSheet* etc = objectSheet("Etc");
             SDL_Texture* etcTex = etc ? textures_->get(etc->image) : nullptr;
@@ -2368,7 +2373,9 @@ void LevelViewer::drawDarkness(int cx, int cy) {
     constexpr float kMarioRadius = 80.0f;  // [guess]
     std::vector<LightSource> lights;
     lights.push_back({static_cast<float>(player_.x() - cx), static_cast<float>(player_.y() - player_.height() * 0.5f - cy), kMarioRadius});
-    for (const LightBlock& lb : b3_.lightBlocks) lights.push_back({lb.x() - cx, lb.y() - cy, lb.radius()});
+    // The eased light radius (LightBlock.h); 2.1's light pass skips a block whose radius is 0 (FUN_005840b0 [C]).
+    for (const LightBlock& lb : b3_.lightBlocks)
+        if (lb.lightRadius() > 0) lights.push_back({lb.x() - cx, lb.y() - cy, static_cast<float>(lb.lightRadius())});
     // 6040 Pixel Art with Brightness > 0 glows in dark environments (radius in pixels, confirmed from devlog).
     for (const PixelArt& pa : b2_.arts) {
         if (!pa.visible() || pa.brightness() <= 0) continue;

@@ -28,9 +28,10 @@ inline int platformCellPriority(const PlatformCell& c) { return c.coll == Platfo
 // piece picker FUN_005f6760, tile table FUN_005f6920).
 //   Width    tiles, default 3, at least 2                                                   (confirmed)
 //   SubType  0..2 picks the art column set (tiles 0x37-0x39 / 0x3A-0x3C / 0x3D-0x3F); clamped (confirmed).
-//            Absent from the level = 1 in Demo 2.1 (confirmed: all 38 built-in Semi Solids without the key load as
-//            SubType 1 in 2.1's own memory dump, E:/mvr_tmp/parity/orig; 0 and 2 are always written). Beginner Brothers 1's
-//            tower is SubType 1 (dark teal bricks in Athletic); reading it as 0 drew the tree set.
+//            Absent from the level = 1 [C]: the constructor sets it (v7.8 recovery/export/Mario78/decomp/
+//            MapObjectSemiSolid.c:28, field +0x50 = SubType, the key read at line 86), and Demo 2.1 loads all 38 built-in
+//            Semi Solids without the key as SubType 1. Beginner Brothers 1's tower is SubType 1 (dark teal bricks in
+//            Athletic); reading it as 0 drew the tree set.
 //   height   1 + the rows below (up to 256) until a whole row of the width is blocked, or the stage ends: the stem
 //            runs down to the ground; "blocked" = the tile class is not None, or it is a River Bridge deck 0x31
 //            (vf6 + MapObjectBase::vf10; confirmed). A level's own "Height" (newer builds) wins (inferred).
@@ -139,10 +140,15 @@ inline std::vector<PlatformCell> solidCells(int x, int y, int width, int height,
 //   Cap: row 0 left 0x23, mid 0x24, right 0x25 (+ 16 * SubType), one-way semi-solid
 //   Stem: rows below down to ground / stage bottom; odd width = 1 col at X + Width/2 (top 0x36, lower 0x46);
 //         even width = 2 cols at X + Width/2 - 1 and X + Width/2 (top 0x16/0x17, lower 0x26/0x27), decoration
+//   Height (Demo 2.1 levels): rows including the cap; > 0 = exactly that many, the stem never runs further. 2.1 keeps the
+//         key for 1019 and 1013 like 1021 (its memory dump of every Discord / built-in level: 824 kept as written, absent
+//         = 0 = down to the ground). Rolla Koopa Lane: Height 5 stops the stem at the bridge; without it the stem ran on
+//         under the bridge into the poison (the light strip at the water's edge).
 inline std::vector<PlatformCell> mushroomIslandCells(int x, int y, int width, int subType, int stageHeightTiles,
-                                                     const std::function<int(int, int)>& tileAt) {
+                                                     const std::function<int(int, int)>& tileAt, int heightProp = 0) {
     if (width < 2) width = 2;
     subType = std::clamp(subType, 0, 2);
+    if (heightProp > 0) stageHeightTiles = std::min(stageHeightTiles, y + heightProp);
     std::vector<PlatformCell> v;
     // Cap row:
     const int capBase = subType * 16;
@@ -183,8 +189,9 @@ inline std::vector<PlatformCell> mushroomIslandCells(int x, int y, int width, in
 //   Cap: row 0 left 0x37, mid 0x38, right 0x39, one-way semi-solid
 //   Body: rows below down to ground; left 0x47, mid 0x48, right 0x49, decoration
 inline std::vector<PlatformCell> islandCells(int x, int y, int width, int stageHeightTiles,
-                                             const std::function<int(int, int)>& tileAt) {
+                                             const std::function<int(int, int)>& tileAt, int heightProp = 0) {
     if (width < 2) width = 2;
+    if (heightProp > 0) stageHeightTiles = std::min(stageHeightTiles, y + heightProp);  // Height: as 1019 above
     std::vector<PlatformCell> v;
     // Cap row:
     for (int col = 0; col < width; ++col) {
