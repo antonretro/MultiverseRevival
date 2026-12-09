@@ -568,8 +568,10 @@ void LevelViewer::setupLevel() {
     respawn();
     laps.lap("spawn");
 
-    std::string title = "Multiverse Revival — " + status();
-    SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), title.c_str());
+    // The window keeps the plain game name. It used to add status() ("[1/400] <level> (SMB/Athletic, 400x16 tiles)"), a debug
+    // line Anthony saw at the top-left edge over the boot loading screen (the viewer opens its first level at boot 40 %);
+    // status() still goes to the log (app/main.cpp) and to --snapshot's index.txt.
+    SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), "Multiverse Revival");
 }
 
 bool enemyKind(int type, Enemy::Kind& kind) {
