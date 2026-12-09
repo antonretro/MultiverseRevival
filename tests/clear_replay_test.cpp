@@ -4,6 +4,7 @@
 // 2. Some shipped level is cleared by a simple scripted autoplay (run right, jump now and then); its recording re-plays to the goal
 //    on exactly the last tick (determinism), and the same recording on a second viewer does too.
 // 3. A damaged recording (cut short, or inputs changed) does not verify.
+#include <memory>
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cstdio>
@@ -69,7 +70,9 @@ int main(int argc, char** argv) {
     IMG_Init(IMG_INIT_PNG);
     SDL_Window* win = SDL_CreateWindow("clear test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
-    LevelViewer v(r, dirs);
+    // The viewer owns textures made on this renderer: destroy it BEFORE the renderer (the other order freed them twice and crashed at exit).
+    auto viewer = std::make_unique<LevelViewer>(r, dirs);
+    LevelViewer& v = *viewer;
 
     std::vector<uint8_t> rec;
     size_t found = SIZE_MAX;
@@ -103,6 +106,7 @@ int main(int argc, char** argv) {
         check(!verifyReplay(v, found, {}, why), "an empty recording does not verify");
     }
 
+    viewer.reset();
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
     std::printf(failures ? "clear replay tests: %d FAILED\n" : "clear replay tests passed\n", failures);
