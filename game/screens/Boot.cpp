@@ -14,6 +14,9 @@
 #include "engine/render/TextureCache.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
+#include "engine/platform/Vfs.h"
+#include "game/editor/EditorLook.h"
+#include "game/states/GameConfig.h"
 #include "game/ui/DialogueBox.h"
 #include "game/screens/LaunchArgs.h"
 #include "game/states/LevelViewer.h"
@@ -21,7 +24,20 @@
 
 namespace mvr {
 
-BootScreen::BootScreen(Window& w, const std::vector<std::string>& dirs) : window(w), dataDirs(dirs) {}
+BootScreen::BootScreen(Window& w, const std::vector<std::string>& dirs) : window(w), dataDirs(dirs) {
+    // The player's UI theme (Options > UI theme) from the very first frame, so a light theme gets a light page with dark ink
+    // (the loop applies it again each frame: AppFrame). One small file; MVR_UI_THEME=<n> overrides it for proof shots.
+    int theme = 0;
+    if (const char* th = std::getenv("MVR_UI_THEME")) {
+        theme = std::atoi(th);
+    } else {
+        GameConfig cfg;
+        const std::string user = vfs::userDir();
+        cfg.load(user.empty() ? std::string("config.json") : user + "config.json");
+        theme = cfg.uiTheme;
+    }
+    edlook::applyToKit(std::clamp(theme, 0, static_cast<int>(edlook::Count) - 1));
+}
 BootScreen::~BootScreen() = default;
 
 void BootScreen::loadAssets() {

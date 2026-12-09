@@ -133,8 +133,11 @@ void drawOverlay(SDL_Renderer* r) {
     const float labelW = label.empty() ? 0.0f : mvr::kit::textW(label, 8.0f, mvr::kit::Weight::Bold) + 8.0f;
     const float w = size + 12.0f + labelW, h = size + 8.0f;
     const float x = cv.w - 6.0f - w, y = 6.0f;
-    mvr::kit::fill(r, {x, y, w, h}, mvr::kit::argb(0x000000, 170));
-    mvr::kit::spinner(r, x + 6.0f + size * 0.5f, y + h * 0.5f, size, mvr::kit::look().accent, label);
+    // The theme's panel and ink (light mode: a light chip with dark ink; it was a black chip with white ink in every theme).
+    const mvr::kit::Look& L = mvr::kit::look();
+    mvr::kit::fill(r, {x, y, w, h}, mvr::kit::withAlpha(L.panel, 0.92f));
+    mvr::kit::roundFrame(r, {x, y, w, h}, 0, 1.0f / cv.scale, L.border);
+    mvr::kit::spinner(r, x + 6.0f + size * 0.5f, y + h * 0.5f, size, L.text, label);
     mvr::kit::end(r);
 }
 
@@ -150,7 +153,7 @@ void drawBlocking(SDL_Renderer* r) {
     const float w = std::max(110.0f, 14.0f + size + std::max(3.0f, size * 0.3f) + tw + 16.0f), h = 48.0f;
     const float x = (cv.w - w) * 0.5f, y = (cv.h - h) * 0.5f;
     mvr::kit::panel(r, {x, y, w, h});
-    mvr::kit::spinner(r, x + 14.0f + size * 0.5f, y + h * 0.5f, size, mvr::kit::look().accent, label);
+    mvr::kit::spinner(r, x + 14.0f + size * 0.5f, y + h * 0.5f, size, mvr::kit::look().text, label);  // theme ink on the theme panel
     mvr::kit::end(r);
 }
 

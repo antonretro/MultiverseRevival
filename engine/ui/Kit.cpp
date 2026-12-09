@@ -1144,11 +1144,12 @@ void ring(SDL_Renderer* r, float cx, float cy, float rad, float thick, Argb c) {
 
 float spinner(SDL_Renderer* r, float cx, float cy, float size, Argb c, std::string_view label, bool pixel) {
     if (st().geomOk) {
-        // Modern spinner (Anthony: "like the YouTube one", round, not square dots): a faint white track and a smooth white arc
-        // that spins while it grows and shrinks. Wall clock, so it keeps turning while another thread works.
+        // Modern spinner (Anthony: "like the YouTube one", round, not square dots): a faint track and a smooth arc that spins
+        // while it grows and shrinks, in the ink `c` (callers pass the theme's text colour: dark on a light page, light on a
+        // dark one; it was always white and vanished in light mode). Wall clock, so it keeps turning while another thread works.
         const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
         constexpr double kPi = 3.14159265358979;
-        const Argb white = 0xFFFFFFFFu;
+        const Argb white = c;  // the ink (named for the old look)
         const float thick = std::max(2.0f, size / 9.0f);
         const float R = size * 0.5f - thick * 0.5f - 0.5f;
         arc(r, cx, cy, R, 0.0f, 6.2831853f, thick, withAlpha(white, 0.16f));  // the track (one smooth mesh, no seams)
@@ -1180,7 +1181,6 @@ float spinner(SDL_Renderer* r, float cx, float cy, float size, Argb c, std::stri
             textMid(r, label, lx, cy - size * 0.5f, size, ts, white, Align::Left, Weight::Bold);
             used = (lx - (cx - size * 0.5f)) + textW(label, ts, Weight::Bold);
         }
-        (void)c;
         (void)pixel;
         return used;
     }
