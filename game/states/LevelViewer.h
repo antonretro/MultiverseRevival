@@ -5,6 +5,7 @@
 #include <array>
 #include <set>
 #include <cmath>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -582,6 +583,10 @@ public:
     // Starts decoding the big pictures a switch to style / theme will load (layers, backgrounds, tiles, Mario) on worker
     // threads (engine/render/TexturePrefetch), so applying it finds them decoded. A newer call replaces the older.
     void prefetchStyle(const std::string& style, const std::string& theme);
+    // The picture files a sample stage of style / theme will most likely load (b6-pickerperf): the style's (and its
+    // BaseTheme's) sheets named after the theme or its Overworld fallback, plus the shared ones (Background, MapObject,
+    // Pipe, Mario...). A best guess (a file it misses loads on the main thread as before); biggest first, capped.
+    std::vector<std::filesystem::path> previewSpriteFiles(const std::string& style, const std::string& theme);
     // Draws the sample stage in style/theme into `target` (a 416x240 render target). False on failure.
     bool renderPreview(const std::string& style, const std::string& theme, SDL_Texture* target);
     // The camera's whole-pixel position for a frame: interpolated once, then rounded (sprites use lround too).

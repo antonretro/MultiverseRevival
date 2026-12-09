@@ -190,7 +190,9 @@ Editor::~Editor() {
     drainPreviewLoads();  // theme pictures still being decoded (their surfaces)
     syncPreviewWait(false);  // never leave the "Loading previews" spinner open after the editor goes
     for (auto& [n, t] : charHeads_) if (t) SDL_DestroyTexture(t);
-    bgViewer_.reset();
+    pollPreviewSaves(true);  // theme PNGs still being written (their surfaces)
+    endWarmUp();
+    previewViewer_.reset();
     for (SDL_Texture* icon : toolIcons_) if (icon) SDL_DestroyTexture(icon);
     for (auto& [k, t] : previews_) if (t) SDL_DestroyTexture(t);
     freeCostumeThumbs();
@@ -3310,6 +3312,7 @@ Editor::Action Editor::tick() {
     if (renderResets_ != LevelViewer::renderResets()) dropTexturesAfterReset();
     ++ticks_;
     screenLayout().playView = mode_ == Mode::Playtest;  // the play-test shows the game's own view (Options > View / Zoom)
+    if (!previewSaves_.empty()) pollPreviewSaves();  // new theme PNGs written on a worker thread (any mode)
     if (mode_ == Mode::Edit && bgPreviews_) tickBackgroundPreviews();
     if (ticks_ >= 20 && ticks_ % 30 == 20 && mode_ == Mode::Edit && modern())  // screenshot checks (dev): MVR_EDITOR_DEMO
         if (const char* demo = std::getenv("MVR_EDITOR_DEMO"))

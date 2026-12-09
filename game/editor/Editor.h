@@ -21,6 +21,7 @@
 #include "game/editor/LevelBot.h"
 #include "game/editor/PixelArtEditor.h"
 #include "game/editor/PreviewHashes.h"
+#include "game/editor/PreviewSchedule.h"
 #include "game/editor/shell/DockLayout.h"
 #include "game/editor/shell/Hotbar.h"
 #include "game/states/LevelViewer.h"
@@ -206,6 +207,8 @@ public:
         setCharacter_ = std::move(set);
     }
     bool backgroundPreviewsDone() const { return bgDone_; }
+    bool backgroundPreviewsOn() const { return bgPreviews_; }       // tests: off by default (b6-pickerperf)
+    void waitPreviewSaves() { pollPreviewSaves(true); }             // tests: new theme PNGs are written on a worker thread
     const char* backgroundStep() const { return bgStep_; }  // tests: what the last idle step did  // placement notes played so far (tests: one per stroke)
     void selectNone() { clearSelection(); region_ = {}; pop_.open = false; selItemCell_ = -1; }  // Esc without opening the menu
     void padSelectToggle();
@@ -426,18 +429,39 @@ private:
     void drawThemeMenu();
     void applyTheme(const std::string& style, const std::string& theme);
     SDL_Texture* previewFor(const std::string& style, const std::string& theme);  // nullptr while it is being made
+    // via: the viewer that draws it (default: previewViewer(), never the open stage's viewer).
     bool makePreview(const std::string& style, const std::string& theme, bool keep, LevelViewer* via = nullptr);
     // Background theme pictures (ours, Anthony 2026-11-30: "takes such a long time to load"): while the editor sits idle
-    // (1.5 s without input, Edit mode), one missing picture per frame for every style, drawn by a hidden preview-only
-    // viewer (the open level is never touched; it is freed after each style). Saved PNGs are then ready when the picker
-    // opens; a style whose files change (new / imported) gets new ones (styleHash).
+    // (1.5 s without input, Edit mode), one missing picture per frame for every style, drawn by the hidden preview-only
+    // viewer (the open level is never touched). Off by default since b6-pickerperf (previewsched::kBackgroundPassDefault):
+    // each picture held the UI thread 100-3000 ms, so the idle editor stuttered for half a minute and wrote ~900 PNGs.
+    // The picker makes only what it shows; tests turn the pass on.
     void tickBackgroundPreviews();
-    std::unique_ptr<LevelViewer> bgViewer_;
     std::vector<std::string> bgStyles_;
     size_t bgNext_ = 0;
     int bgIdle_ = 0;
     bool bgDone_ = false;
-    bool bgPreviews_ = true;
+    bool bgPreviews_ = previewsched::kBackgroundPassDefault;
+    // b6-pickerperf: the picker's pictures are drawn by their own preview-only viewer, kept for the run (its catalog has the
+    // styles' settings parsed; the open stage's viewer is never switched to a sample stage, so closing the picker and
+    // applying a theme no longer set the stage up twice, and its parked style textures survive the picker).
+    std::unique_ptr<LevelViewer> previewViewer_;
+    LevelViewer& previewViewer();
+    std::string previewHeldStyle_;                  // the style previewViewer_ last drew (its sheets are loaded)
+    struct WarmUp {                                 // the next picture to draw: its sheets decoding on the prefetch workers
+        std::string key;
+        std::vector<std::filesystem::path> files;
+        int ticks = 0;
+    } warm_;
+    void endWarmUp();                               // forgets the decoded sheets nobody took
+    int ticksSinceDraw_ = 1000;
+    previewsched::Budget previewBudget_;
+    struct PendingSave {                            // a new picture being encoded and written on a worker thread
+        std::string style, theme;
+        std::future<bool> done;
+    };
+    std::vector<PendingSave> previewSaves_;
+    void pollPreviewSaves(bool wait = false);       // finished saves count as on disk; wait: all of them (tests, exit)
     std::function<std::string()> getCharacter_;
     std::function<void(const std::string&)> setCharacter_;
     std::string currentCharacter() const;

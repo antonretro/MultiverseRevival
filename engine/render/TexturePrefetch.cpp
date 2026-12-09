@@ -23,6 +23,8 @@ struct Entry {
     size_t bytes = 0;
     uint64_t order = 0;
     std::filesystem::path path;  // as asked for (the key is lower-cased on Windows)
+    bool added = false;          // asked for by add() (a picker picture's warm-up): request() leaves it alone, forget() drops it
+    bool orphan = false;         // forgotten while decoding: freed as soon as the decode ends
 };
 
 class Pool {
@@ -51,12 +53,17 @@ public:
 
     void request(const std::vector<std::filesystem::path>& files) {
         std::lock_guard<std::mutex> lock(m_);
-        for (const std::string& k : queue_) map_.erase(k);  // an older request's files that never started
-        queue_.clear();
+        std::deque<std::string> keep;  // add()'s files stay queued (b6-pickerperf)
+        for (const std::string& k : queue_) {  // an older request's files that never started
+            auto it = map_.find(k);
+            if (it != map_.end() && it->second.added) keep.push_back(k);
+            else map_.erase(k);
+        }
+        queue_ = std::move(keep);
         std::set<std::string> wanted;
         for (const auto& f : files) wanted.insert(keyOf(f));
         for (auto it = map_.begin(); it != map_.end();)  // decoded for an older request and never taken (a card only hovered)
-            if (it->second.state == Entry::Done && !wanted.count(it->first)) {
+            if (it->second.state == Entry::Done && !it->second.added && !wanted.count(it->first)) {
                 if (it->second.surface) SDL_FreeSurface(it->second.surface);
                 bytes_ -= it->second.bytes;
                 it = map_.erase(it);
@@ -65,13 +72,62 @@ public:
             }
         for (const auto& f : files) {
             const std::string k = keyOf(f);
-            if (map_.count(k)) continue;
+            if (auto e = map_.find(k); e != map_.end()) {
+                e->second.added = false;  // the switch wants it too: forget() no longer drops it
+                e->second.orphan = false;
+                continue;
+            }
             map_[k].order = ++counter_;
             map_[k].path = f;
             queue_.push_back(k);
             ++stats_.requested;
         }
         cv_.notify_all();
+    }
+
+    void add(const std::vector<std::filesystem::path>& files) {
+        std::lock_guard<std::mutex> lock(m_);
+        for (const auto& f : files) {
+            const std::string k = keyOf(f);
+            if (auto e = map_.find(k); e != map_.end()) {
+                e->second.orphan = false;  // wanted again while its decode runs
+                continue;
+            }
+            map_[k].order = ++counter_;
+            map_[k].path = f;
+            map_[k].added = true;
+            queue_.push_back(k);
+            ++stats_.requested;
+        }
+        cv_.notify_all();
+    }
+
+    int pending(const std::vector<std::filesystem::path>& files) {
+        std::lock_guard<std::mutex> lock(m_);
+        int n = 0;
+        for (const auto& f : files) {
+            auto it = map_.find(keyOf(f));
+            if (it != map_.end() && it->second.state != Entry::Done) ++n;
+        }
+        return n;
+    }
+
+    void forget(const std::vector<std::filesystem::path>& files) {
+        std::lock_guard<std::mutex> lock(m_);
+        for (const auto& f : files) {
+            const std::string k = keyOf(f);
+            auto it = map_.find(k);
+            if (it == map_.end() || !it->second.added) continue;
+            if (it->second.state == Entry::Running) { it->second.orphan = true; continue; }
+            if (it->second.state == Entry::Queued) {
+                for (auto q = queue_.begin(); q != queue_.end(); ++q)
+                    if (*q == k) { queue_.erase(q); break; }
+            } else if (it->second.surface) {
+                SDL_FreeSurface(it->second.surface);
+                bytes_ -= it->second.bytes;
+            }
+            map_.erase(it);
+        }
     }
 
     SDL_Surface* take(const std::filesystem::path& file) {
@@ -121,8 +177,9 @@ private:
             {
                 std::lock_guard<std::mutex> lock(m_);
                 auto it = map_.find(k);
-                if (it == map_.end()) {
+                if (it == map_.end() || it->second.orphan) {
                     if (s) SDL_FreeSurface(s);
+                    if (it != map_.end()) map_.erase(it);
                 } else {
                     it->second.state = Entry::Done;
                     it->second.surface = s;
@@ -188,6 +245,20 @@ SDL_Surface* take(const std::filesystem::path& file) {
     (void)file;
     return nullptr;
 #endif
+}
+void add(const std::vector<std::filesystem::path>& files) {
+#ifndef __3DS__
+    if (!files.empty()) pool().add(files);
+#else
+    (void)files;
+#endif
+}
+int pending(const std::vector<std::filesystem::path>& files) {
+    auto& p = poolRef();
+    return p ? p->pending(files) : 0;
+}
+void forget(const std::vector<std::filesystem::path>& files) {
+    if (auto& p = poolRef()) p->forget(files);
 }
 void shutdown() { poolRef().reset(); }
 Stats stats() {
