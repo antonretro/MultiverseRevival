@@ -1223,6 +1223,15 @@ target_link_libraries(mvr_parity_dump PRIVATE mvr_engine)
 if(MINGW)
     target_link_options(mvr_parity_dump PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Release gate phase 3 (draw check): build/mvr_draw_dump --out <dir> --list <maps.txt> <data folder>...
+# Every picture of the first play frame as JSON for tools/accuracy/parity/draw_compare.py (vs orig_draw.py on Demo 2.1).
+# The SDL draw / texture calls are intercepted with --wrap (no engine changes).
+add_executable(mvr_draw_dump tests/draw_dump.cpp)
+target_link_libraries(mvr_draw_dump PRIVATE mvr_game SDL2::SDL2main)
+target_link_options(mvr_draw_dump PRIVATE "LINKER:--wrap=SDL_CreateTextureFromSurface,--wrap=SDL_DestroyTexture,--wrap=SDL_RWFromFile,--wrap=SDL_RenderCopy,--wrap=SDL_RenderCopyF,--wrap=SDL_RenderCopyEx,--wrap=SDL_RenderCopyExF")
+if(MINGW)
+    target_link_options(mvr_draw_dump PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Loader defaults vs Demo 2.1 (stage keys a file does not have): build/mvr_level_defaults_tests
 add_executable(mvr_level_defaults_tests tests/level_defaults_test.cpp)
 target_link_libraries(mvr_level_defaults_tests PRIVATE mvr_engine)
