@@ -252,6 +252,20 @@ static void expandedBatch3() {
         exploded = bob.tick([](int, int) { return false; }, 0.3f, 200.0f);
     }
     CHECK(exploded && bob.isExploding(), "Bob-omb: detonates when 180-tick fuse expires");
+    {  // Type-2 hit (fireball / bump), Demo 2.1 FUN_0047ee10 + FUN_0047cc70 [C]
+        Bobomb walker(200, 200, false, true);
+        CHECK(walker.hitType2(4.0f) && walker.isKnockedAway() && nearf(walker.vx(), 0.8f) && walker.defeated(),
+              "Bob-omb: a type-2 hit knocks a walking one away, vx = source vx x 0.2 [C]");
+        bool boom = false;
+        for (int i = 0; i < 300 && !walker.isDead(); ++i) boom = boom || walker.tick([](int, int) { return true; }, 0.3f, 200.0f);
+        CHECK(walker.isDead() && !boom, "Bob-omb: knocked away it falls through the ground and off the stage, no explosion [C]");
+        Bobomb litOne(200, 200, true, true);
+        CHECK(!litOne.hitType2(4.0f) && litOne.isIgnited(), "Bob-omb: a lit one ignores type 2 (takes only type 6) [C]");
+        bool st = false, hu = false;
+        Bobomb gone(200, 200, false, true);
+        gone.hitType2(0.0f);
+        CHECK(!gone.checkMario(200, 200, 12, 16, true, st, hu), "Bob-omb: knocked away it no longer touches Mario");
+    }
 
     // 3045 Skewer
     Skewer sk(100, 100, 1, 4); // Down, 4 tiles = 64 px

@@ -1112,6 +1112,54 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(v.heldBobomb() < 0 && !v.batch3().bobombs[0].isCarried(), "carry: letting go of Run throws the Bob-omb");
         }
 
+        // 13c. Fireballs and block bumps on Bob-ombs (Demo 2.1 [C]: FireBall contact FUN_0044f2a0 -> hurt gate FUN_0047ee10 ->
+        // handler FUN_0047cc70; the bump is the same message 0x4a, type 2).
+        for (const bool lit : {false, true}) {
+            v.newLevel(lit ? "fire lit bobomb" : "fire bobomb");
+            put(v, "Enemy", {{"Type", 3022}, {"X", 130.0}, {"Y", 208.0}, {"Ignited", lit}});
+            v.startPlaytest(60, 208);
+            v.giveForm(powerup::Form::Fire);
+            bool knocked = false, explodedEarly = false;
+            for (int i = 0; i < 40; ++i) {
+                PlayerInput in;
+                in.run = (i % 8) < 2;  // a fresh Run press every 8 ticks throws
+                v.setTestInput(in);
+                v.tick();
+                if (v.batch3().bobombs.empty()) break;
+                const Bobomb& b = v.batch3().bobombs[0];
+                knocked = knocked || b.isKnockedAway() || (b.isDead() && !b.isExploding() && !lit);
+                explodedEarly = explodedEarly || b.isExploding();
+            }
+            v.setTestInput({});
+            if (!lit) {
+                CHECK(knocked && !explodedEarly, "fireball: a walking Bob-omb is knocked away (state 9), no fuse, no explosion [C]");
+                bool fell = false;
+                for (int i = 0; i < 200 && !fell; ++i) { v.tick(); fell = v.batch3().bobombs.empty() || v.batch3().bobombs[0].isDead(); }
+                CHECK(fell && !v.batch3().bobombs.empty() && !v.batch3().bobombs[0].isExploding(), "fireball: ...it falls off the stage, never exploding");
+            } else {
+                CHECK(!knocked && !v.batch3().bobombs.empty() && v.batch3().bobombs[0].isIgnited(),
+                      "fireball: a lit Bob-omb ignores fireballs (FUN_0047ee10 takes only type 6 in state 0x97) [C]");
+            }
+        }
+        {  // A block bumped from below under a walking Bob-omb knocks it away (type 2), it does not light it.
+            v.newLevel("bump bobomb");
+            v.editTile(10, 10, 1);
+            put(v, "Enemy", {{"Type", 3022}, {"X", 168.0}, {"Y", 160.0}});
+            v.startPlaytest(168, 208);
+            PlayerInput jump;
+            jump.jump = true;
+            bool knocked = false, ignited = false;
+            for (int i = 0; i < 30; ++i) {
+                v.setTestInput(i < 12 ? jump : PlayerInput{});
+                v.tick();
+                const Bobomb& b = v.batch3().bobombs[0];
+                knocked = knocked || b.isKnockedAway();
+                ignited = ignited || b.isIgnited();
+            }
+            v.setTestInput({});
+            CHECK(knocked && !ignited, "bump: a Bob-omb on a bumped block is knocked away, not lit (message 0x4a type 2) [C]");
+        }
+
         // 12. Goomba Shoe level keys (GoombaShoe::vfunction2 [C]): ShoeType / Winged / PowerUp reach the shoe; the PowerUp shoe leaps on Run.
         {
             v.newLevel("shoe keys");

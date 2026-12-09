@@ -1835,7 +1835,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const int fi = b.isIgnited() ? (0xa2 + static_cast<int>((tick_ / 4) & 1)) : (0x56 + static_cast<int>((tick_ / 8) & 1));
         // Every Bob-omb picture faces right (Enemy.sprite in SMW / SMB1, the E_Bobomb sheets of SMB3, SMB2, NSMB...):
         // mirrored while it moves left, like Enemy::flipX. It was mirrored moving right: walked backwards (Beta 5.1).
-        enemyFrame(3022, b.isIgnited() ? "Lit" : "Walk", fi, b.x(), b.y(), b.vx() < 0);
+        // Knocked away (state 9, a fireball / a bump): upside down while it falls [I: the flipped picture].
+        if (b.isKnockedAway()) enemyFrame(3022, "Walk", fi, b.x(), b.y(), b.vx() < 0, 180.0);
+        else enemyFrame(3022, b.isIgnited() ? "Lit" : "Walk", fi, b.x(), b.y(), b.vx() < 0);
     }
 
     // Skewers (3045).

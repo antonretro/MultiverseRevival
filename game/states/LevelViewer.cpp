@@ -919,8 +919,11 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
     defeatHp(b3_.rexes);
     defeatHp(b3_.chucks);
     defeatHp(b3_.pokeys);
-    for (Bobomb& b : b3_.bobombs)  // 0x0047ee10: type 2 lands; lit like a stomp [I: the 0x4a reaction of Bobomb is not read]
-        if (b.state() == Bobomb::State::Walk && on(b.x(), b.y())) { b.ignite(); ++n; }
+    // Bob-omb: the bump is message 0x4a with hit type 2 (the comment above) [C]; FUN_0047ee10 takes type 2 unless lit (0x97), and
+    // the handler FUN_0047cc70 knocks it away (vx = source vx x 0.2, vy -1.0, state 9: no fuse, no explosion) [C]. The block's
+    // vx is taken as 0 [I]. (It used to light the fuse, a guess.)
+    for (Bobomb& b : b3_.bobombs)
+        if (b.state() == Bobomb::State::Walk && on(b.x(), b.y()) && b.hitType2(0.0f)) ++n;
     return n;
 }
 
@@ -1343,6 +1346,21 @@ void LevelViewer::updateFireballs(bool runPressed) {
                 if (!e.fireproof()) { e.knockAway(f.x()); score_ += 200; playSE("Kicked"); }  // knocked out: Goomba::vfunction54 "Kicked" (confirmed)
                 else playSE("HitBlock");  // FireBall::vfunction62 "HitBlock" (confirmed name; this use inferred)
                 spawnEffect(FxKind::FireBoom, f.x(), f.y());  // [I] spawn point; frames / life [C] (Effects.h)
+                f.pop();
+                break;
+            }
+        }
+        if (!f.alive()) continue;
+        // Bob-ombs (Demo 2.1 FireBall 0xfa1, enemy contact FUN_0044f2a0) [C]: canBeHit(2) through the hurt gate FUN_0047ee10;
+        // a walking Bob-omb takes it (message 0x4a, type 2: knocked away, vx = fireball vx x 0.2, vy -1.0, state 9, no fuse,
+        // no explosion), the fireball makes FireBoom (0x138c) and is destroyed (state 0xaa). A lit one (0x97) takes only type 6:
+        // the fireball goes on. Box: the Bob-omb's 16 x 16 [I], the same 4 px margin as the enemies above [I].
+        for (Bobomb& b : b3_.bobombs) {
+            if (b.state() != Bobomb::State::Walk || b.isCarried()) continue;
+            if (std::fabs(b.x() - f.x()) < 8.0f + 4 && f.y() > b.y() - 16.0f - 4 && f.y() < b.y() + 4 && b.hitType2(f.vx())) {
+                score_ += 200;  // as the enemies above [I]
+                playSE("Kicked");
+                spawnEffect(FxKind::FireBoom, f.x(), f.y());
                 f.pop();
                 break;
             }
