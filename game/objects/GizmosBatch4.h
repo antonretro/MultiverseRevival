@@ -336,11 +336,13 @@ struct StageGizmo {
 
     // 6044 / 6063: which frame is shown. One frame every Delay ticks (Delay < 1 counts as 1, attachable vf8 [C]), then
     // AnimationBase added [guess].
+    // 64-bit with Delay clamped to 1..0x7fff: level numbers can be anything (an internet level must not crash or overflow).
     int animFrame() const {
-        const int n = static_cast<int>(ids.size());
+        const std::int64_t n = static_cast<std::int64_t>(ids.size());
         if (n <= 0) return -1;
-        const int d = delay < 1 ? 1 : delay;
-        return ((age / d + animBase) % n + n) % n;
+        const std::int64_t d = delay < 1 ? 1 : delay > 0x7fff ? 0x7fff : delay;
+        const std::int64_t a = age < 0 ? 0 : age;
+        return static_cast<int>(((a / d + animBase) % n + n) % n);
     }
     const std::string& currentId() const {
         static const std::string none;

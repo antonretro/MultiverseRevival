@@ -41,16 +41,20 @@ public:
     static constexpr int kDefaultPixelArtDelay = 16;
     void setPixelArtIds(std::vector<std::string> ids) { pixelArtIds_ = std::move(ids); }
     void setTalkPixelArtIds(std::vector<std::string> ids) { talkIds_ = std::move(ids); }
-    void setPixelArtDelay(int d) { pixelArtDelay_ = d < 1 ? 1 : d; }
+    // Clamped to 1..0x7fff: a level from the internet can hold any number (a huge delay made n * delay overflow to 0).
+    static constexpr int kMaxPixelArtDelay = 0x7fff;
+    void setPixelArtDelay(int d) { pixelArtDelay_ = std::clamp(d, 1, kMaxPixelArtDelay); }
     int pixelArtDelay() const { return pixelArtDelay_; }
     // The picture now: the talk list while talking (when it has one), else the idle list. idleOnly: the idle list always.
+    // (t / delay) % n is the same frame as the attachable's (t % (n * delay)) / delay, without the product.
     const std::string& pixelArtId(int tick, bool idleOnly = false) const {
         static const std::string kEmpty;
         const std::vector<std::string>& list = (!idleOnly && talking_ && !talkIds_.empty()) ? talkIds_ : pixelArtIds_;
         if (list.empty()) return kEmpty;
-        const int n = static_cast<int>(list.size());
-        const int t = tick < 0 ? 0 : tick;
-        return list[static_cast<size_t>((t % (n * pixelArtDelay_)) / pixelArtDelay_)];
+        const std::int64_t n = static_cast<std::int64_t>(list.size());
+        const std::int64_t t = tick < 0 ? 0 : tick;
+        const std::int64_t d = std::clamp(pixelArtDelay_, 1, kMaxPixelArtDelay);
+        return list[static_cast<size_t>((t / d) % n)];
     }
     // A comma list ("a, b") as IDs, spaces trimmed, empty parts dropped.
     static std::vector<std::string> splitIds(const std::string& list) {

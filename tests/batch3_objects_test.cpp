@@ -372,6 +372,19 @@ static void expandedBatch3() {
         pic.finishTalk();
         CHECK(pic.pixelArtId(10) == "Imported_6", "NPC (PixelArt): back to the idle picture after the talk");
         CHECK(NonPlayerCharacter::splitIds(" a ,, b ").size() == 2, "NPC (PixelArt): comma lists trimmed, empty parts dropped");
+        // An internet level with PixelArtDelay 1073741824 and 4 pictures: n * delay used to overflow to 0 (divide by zero).
+        NonPlayerCharacter huge(0, 0, 0, NonPlayerCharacter::Trigger::UpButton, "Hi", 0, true);
+        huge.setPixelArtIds(NonPlayerCharacter::splitIds("a,b,c,d"));
+        huge.setPixelArtDelay(1073741824);
+        CHECK(huge.pixelArtDelay() == 0x7fff && huge.pixelArtId(0) == "a" && huge.pixelArtId(2147483647) == "c" /* (2^31-1) / 0x7fff = 65538, % 4 = 2 */ &&
+              huge.pixelArtId(0x7fff) == "b",
+              "NPC (PixelArt): PixelArtDelay 1073741824 with 4 pictures is clamped to 0x7fff, no overflow / crash");
+        StageGizmo hg{6044, 0, 0, true};
+        hg.ids = {"a", "b", "c", "d"};
+        hg.delay = 1073741824;
+        hg.animBase = 2147483647;
+        hg.age = 2147483647;
+        CHECK(hg.animFrame() >= 0 && hg.animFrame() < 4, "Animated Pixel Art: a huge Delay / AnimationBase stays a valid frame");
     }
     {
         NonPlayerCharacter still(0, 0, 1);

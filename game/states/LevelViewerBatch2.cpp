@@ -69,9 +69,12 @@ void LevelViewer::spawnBatch2() {
         if (t) SDL_DestroyTexture(t);
     b2_.reset();
     Batch2State& b = b2_;
+    // Clamped to +-1e9 (NaN = the default): the int casts of these numbers stay defined for anything an internet level holds.
     auto num = [](const nlohmann::json& o, const char* key, double def) {
         auto it = o.find(key);
-        return it != o.end() && it->is_number() ? it->get<double>() : def;
+        if (it == o.end() || !it->is_number()) return def;
+        const double d = it->get<double>();
+        return d != d ? def : std::clamp(d, -1.0e9, 1.0e9);
     };
     auto flag = [](const nlohmann::json& o, const char* key, bool def) {
         auto it = o.find(key);

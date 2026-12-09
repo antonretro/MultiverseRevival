@@ -315,7 +315,10 @@ void LevelViewer::spawnBatch3() {
         auto f = o.find(key);
         if (f == o.end()) return def;
         if (f->is_boolean()) return f->get<bool>() ? 1 : 0;
-        return f->is_number() ? static_cast<int>(f->get<double>()) : def;
+        if (!f->is_number()) return def;
+        // Clamped before the cast: a double outside int (an internet level) is undefined behaviour in static_cast<int>.
+        const double d = f->get<double>();
+        return d != d ? def : static_cast<int>(std::clamp(d, -1.0e9, 1.0e9));
     };
     auto str = [](const nlohmann::json& o, const char* key, const char* def) {
         auto f = o.find(key);
@@ -580,7 +583,7 @@ void LevelViewer::spawnBatch3() {
                     g.behavior = num(o, "Behavior", 0);
                     g.crateKind = std::clamp(num(o, "SubType", 0), 0, 4);
                     g.crateDamage = std::clamp(num(o, "DamageState", 0), 0, 2);
-                    g.delay = num(o, "Delay", 16);  // Demo 2.1 default 0x10 (GizmosBatch4.h)
+                    g.delay = std::clamp(num(o, "Delay", 16), 1, 0x7fff);  // Demo 2.1 default 0x10 (GizmosBatch4.h); < 1 counts as 1
                     g.animBase = num(o, "AnimationBase", 0);
                     g.wTiles = std::max(1, num(o, "Width", 1));
                     g.hTiles = std::max(1, num(o, "Height", 1));

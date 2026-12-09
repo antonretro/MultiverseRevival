@@ -43,9 +43,11 @@ bool toNumber(const json* v, double& out) {
     return false;
 }
 
+// Clamped to +-1e9 (NaN = the default) so the int casts below stay defined for any number an internet level holds.
 double num(const json* v, double def) {
     double d = def;
-    return toNumber(v, d) ? d : def;
+    if (!toNumber(v, d) || d != d) return def;
+    return std::clamp(d, -1.0e9, 1.0e9);
 }
 
 bool flag(const json* v, bool def) {
@@ -130,7 +132,7 @@ CustomEnemySpec resolveFrom(const json* obj, const json* tpl) {
     s.ableToFlip = flag(get("AbleToFlip"), false);
     s.winged = flag(get("Winged"), false);
     s.wingPosition = option(get("WingPosition"), kWingPositionNames, 0);
-    s.pixelArtDelay = std::max(1, static_cast<int>(num(get("PixelArtDelay"), CustomEnemySpec::kDefaultPixelArtDelay)));
+    s.pixelArtDelay = std::clamp(static_cast<int>(num(get("PixelArtDelay"), CustomEnemySpec::kDefaultPixelArtDelay)), 1, 0x7fff);
 
     s.rollingStyle = static_cast<RollingStyle>(option(get("RollingStyle"), kRollingStyleNames, 0));
     s.rollingSpeed = clampf(num(get("RollingSpeed"), 0.0), 0.0, 16.0);
