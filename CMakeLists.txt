@@ -276,6 +276,7 @@ add_library(mvr_game STATIC
     game/states/StyleRules.cpp
     game/states/StyleUnsupported.cpp
     game/ui/Hud.cpp
+    game/ui/RunBar.cpp
     game/ui/ClearConditionUi.cpp
     game/ui/OptionsPreview.cpp
     game/ui/StyleHud.cpp
