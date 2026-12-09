@@ -24,6 +24,7 @@ public:
     float x() const { return x_; }
     float y() const { return y_; }
     float vx() const { return vx_; }
+    float vy() const { return vy_; }
     State state() const { return state_; }
     bool isIgnited() const { return state_ == State::Ignited; }
     bool isExploding() const { return state_ == State::Exploding; }
@@ -47,13 +48,17 @@ public:
 
     // A hit of type 2 (message 0x4a: a fireball, a block bumped from below), Demo 2.1 [C]: the hurt gate FUN_0047ee10 lets
     // type 2 through for a normal Bob-omb; a lit one (state 0x97) takes only type 6, so it ignores the hit (returns false).
-    // On a hit (handler FUN_0047cc70): vx = the source's vx x 0.2 (DAT_00c325b0), vy = -1.0, state 9 = knocked away: it
-    // flips and falls off the stage, no fuse, no explosion (FUN_0047d900).
-    bool hitType2(float sourceVx) {
+    // On a hit (handler FUN_0047cc70): state 9 = knocked away: it flips and falls off the stage, no fuse, no explosion
+    // (FUN_0047d900). Only for the sources 0xfa1 / 0xbcc / 0xfa7 (the fireball among them) does the handler also set
+    // vx = the source's vx x 0.2 (DAT_00c325b0) and vy = -1.0; for any other source (a bumped block) vx / vy stay as they
+    // were [C]: `fromProjectile` false.
+    bool hitType2(float sourceVx, bool fromProjectile = true) {
         if (state_ != State::Walk || carried_) return false;
         state_ = State::KnockedAway;
-        vx_ = sourceVx * 0.2f;
-        vy_ = -1.0f;
+        if (fromProjectile) {
+            vx_ = sourceVx * 0.2f;
+            vy_ = -1.0f;
+        }
         return true;
     }
 

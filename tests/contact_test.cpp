@@ -18,6 +18,8 @@
 #include "game/states/LevelViewer.h"
 #include "game/editor/CustomBlocksEdit.h"
 #include "engine/audio/Audio.h"
+#include "engine/platform/Screen.h"
+#include "game/profile/Stats.h"
 
 using namespace mvr;
 using namespace mvr::contact;
@@ -1157,7 +1159,7 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                 ignited = ignited || b.isIgnited();
             }
             v.setTestInput({});
-            CHECK(knocked && !ignited, "bump: a Bob-omb on a bumped block is knocked away, not lit (message 0x4a type 2) [C]");
+            CHECK(knocked && !ignited, "bump: a Bob-omb on a bumped block is knocked away (state 9, vx / vy unchanged: the handler sets them only for 0xfa1 / 0xbcc / 0xfa7), not lit [C]");
         }
 
         // 13d. Title living background (LevelViewer::setScenery, ours; CLAUDE.md rule 2): enemies walk as in play, Mario is
@@ -1171,7 +1173,9 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.setDemo(false);
             v.setCamera(0, v.cameraY());
             v.setScenery(true);
-            const int livesBefore = v.lives();
+            v.setRunStats(4, 17, 1230);
+            const int livesBefore = v.lives(), coinsBefore = v.coins(), scoreBefore = v.score();
+            const stats::Stats statsBefore = stats::current();
             std::vector<float> x0;
             for (const Enemy& e : v.enemies()) x0.push_back(e.x());
             double cam = 0;
@@ -1189,9 +1193,28 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             for (size_t i = 0; i < v.enemies().size() && i < x0.size(); ++i) moved = moved || std::fabs(v.enemies()[i].x() - x0[i]) > 8.0f;
             std::printf("      attract camera x per tick: %s...\n", camList.c_str());
             CHECK(moved, "scenery: enemies walk on the title background as in play");
-            CHECK(!event && v.lives() == livesBefore && v.playerX() < -1000.0f, "scenery: Mario stays parked off the level; no death, time-up or game over");
+            CHECK(!event && v.lives() == livesBefore && v.player().y() < -1000.0f, "scenery: Mario stays parked above the level; no death, time-up or game over");
+            CHECK(std::fabs(v.playerX() - static_cast<float>(v.cameraX() + screenLayout().worldW * 0.5)) < 1.0f,
+                  "scenery: the neutral target is the middle of the view across (chasers do not all drift one way)");
+            CHECK(v.coins() == coinsBefore && v.score() == scoreBefore && stats::current().n == statsBefore.n && !stats::frozen(),
+                  "scenery: coins, score, lives and the profile stats stay unchanged");
+            {  // anything the world tick counts is dropped while frozen (a shell hitting a coin block bumps Coins: LevelViewer ~1006)
+                const uint64_t c0 = stats::get(stats::Coins);
+                stats::setFrozen(true);
+                stats::bump(stats::Coins, 5);
+                stats::setFrozen(false);
+                CHECK(stats::get(stats::Coins) == c0, "scenery: a frozen stats::bump counts nothing");
+            }
             CHECK(!v.playing() && !v.demo() && v.scenery(), "scenery: not play and not the demo (nobody walks Mario)");
             CHECK(frac, "scenery: the attract pan moves in sub-pixel (0.5 px) steps");
+            v.setPlaying(false);
+            CHECK(!v.scenery(), "scenery: setPlaying ends it");
+            v.setScenery(true);
+            v.startPlaytest(60, 208);
+            CHECK(!v.scenery() && v.playing(), "scenery: startPlaytest ends it (real play)");
+            v.setScenery(true);
+            v.stopPlaytest();
+            CHECK(!v.scenery(), "scenery: stopPlaytest ends it");
             v.newLevel("after scenery");
             CHECK(!v.scenery(), "scenery: opening a level ends it");
         }

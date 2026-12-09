@@ -953,10 +953,10 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
     defeatHp(b3_.chucks);
     defeatHp(b3_.pokeys);
     // Bob-omb: the bump is message 0x4a with hit type 2 (the comment above) [C]; FUN_0047ee10 takes type 2 unless lit (0x97), and
-    // the handler FUN_0047cc70 knocks it away (vx = source vx x 0.2, vy -1.0, state 9: no fuse, no explosion) [C]. The block's
-    // vx is taken as 0 [I]. (It used to light the fuse, a guess.)
+    // the handler FUN_0047cc70 knocks it away (state 9: no fuse, no explosion) [C]; it sets vx / vy only for the sources
+    // 0xfa1 / 0xbcc / 0xfa7, so for a block they stay as they were [C]. (It used to light the fuse, a guess.)
     for (Bobomb& b : b3_.bobombs)
-        if (b.state() == Bobomb::State::Walk && on(b.x(), b.y()) && b.hitType2(0.0f)) ++n;
+        if (b.state() == Bobomb::State::Walk && on(b.x(), b.y()) && b.hitType2(0.0f, false)) ++n;
     return n;
 }
 
@@ -4074,9 +4074,10 @@ void LevelViewer::setScenery(bool on) {
 }
 
 void LevelViewer::parkPlayer() {
-    // Far left of the level, half way down: left of every object, so nothing touches, stomps, carries or warps him; enemies
-    // that face Mario on waking face left, as they do at a stage start. Never drawn (render) and never hit (hurtPlayer).
-    player_.spawn(-4096.0f, static_cast<float>(level_.heightTiles * T) * 0.5f);
+    // A neutral target: the middle of the view across, far above the level. Enemies that face or chase Mario turn toward the
+    // screen's centre (as if he stood there), not all to one side; he is 4096 px above everything, so nothing touches, stomps,
+    // carries, collects or warps him. Never drawn (render) and never hit (hurtPlayer).
+    player_.spawn(static_cast<float>(camX_ + screenLayout().worldW * 0.5), -4096.0f);
     prevPX_ = player_.x();
     prevPY_ = player_.y();
     invincibleTicks_ = 0;
@@ -4093,13 +4094,23 @@ void LevelViewer::panCamera(double x, double y) {
 
 void LevelViewer::tickScenery() {
     // The world half of the play tick (below), nothing of the player's: no input, physics, timer, goal, pipes, doors, camera
-    // follow or music. Objects wake by the camera (updateEnemies) as in play. Sounds are the caller's to mute.
+    // follow or music. Objects wake by the camera (updateEnemies) as in play. Sounds are the caller's to mute (Note blocks'
+    // tunes are skipped here: playNote ignores the SE mute).
+    // Nothing of the run or the profile changes: a shell hitting a coin block, an enemy knocked off... count no stats (frozen),
+    // and coins, score and lives are put back after the tick.
+    const int coins = coins_, lives = lives_, score = score_;
+    const bool wasFrozen = stats::frozen();
+    stats::setFrozen(true);
     parkPlayer();
     saveInterp();
     updateItems();
     updateEnemies();
     if (dyingTicks_ == 0) updateV78Objects();
     parkPlayer();
+    stats::setFrozen(wasFrozen);
+    coins_ = coins;
+    lives_ = lives;
+    score_ = score;
 }
 
 void LevelViewer::tick() {
@@ -4934,6 +4945,7 @@ void LevelViewer::drawFireworks(int cx, int cy) {
 // Goal Box / Magic Orb: the jingle named after the state (HitGoalBox / HitGoalOrb, confirmed strings) plays once, then
 // the time converts to points like at the flagpole, then the stage clear.
 void LevelViewer::beginGoalEnd(const char* music, bool viaEvent) {
+    if (scenery_) return;  // no goal, jingle or clear on the title background
     goal_ = Goal::Done;
     goalTicks_ = 0;
     goalViaEvent_ = viaEvent;

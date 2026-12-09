@@ -42,7 +42,7 @@ void LevelViewer::noteHit(int tx, int ty, int dir) {
     } else {
         program = kind == NoteKind::Marimba ? note::kMarimba : tunedProgram(notes_.tuners, tx * T + T / 2.0f);
         key = noteKey(level_.heightTiles, ty, player_.big());
-        Audio::get().playNote(program, key, note::kLength * 1000 / 60, note::kVelocity);
+        if (!scenery_) Audio::get().playNote(program, key, note::kLength * 1000 / 60, note::kVelocity);  // silent behind the title (setScenery; playNote ignores the SE mute)
     }
     ++notes_.hits;
     if (notes_.log.size() < 256) notes_.log.push_back({kind, tx, ty, key, program, dir});

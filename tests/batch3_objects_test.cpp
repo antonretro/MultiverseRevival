@@ -269,7 +269,9 @@ static void expandedBatch3() {
         CHECK(!litOne.hitType2(4.0f) && litOne.isIgnited(), "Bob-omb: a lit one ignores type 2 (takes only type 6) [C]");
         bool st = false, hu = false;
         Bobomb gone(200, 200, false, true);
-        gone.hitType2(0.0f);
+        const float walkVx = gone.vx(), walkVy = gone.vy();
+        CHECK(gone.hitType2(0.0f, false) && gone.isKnockedAway() && nearf(gone.vx(), walkVx) && nearf(gone.vy(), walkVy),
+              "Bob-omb: a bump (not 0xfa1 / 0xbcc / 0xfa7) knocks it away with vx / vy unchanged [C]");
         CHECK(!gone.checkMario(200, 200, 12, 16, true, st, hu), "Bob-omb: knocked away it no longer touches Mario");
     }
 
