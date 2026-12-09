@@ -6,6 +6,7 @@
 #include <cmath>
 #include <SDL.h>
 #include <cstdio>
+#include "engine/audio/PauseMusic.h"
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
 #include "game/states/StageClearScreen.h"
@@ -296,6 +297,47 @@ int main(int, char**) {
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::left));
         CHECK(o.config.volumeSE == 90 && o.config.volumeBGM == 90, "Left on Sound effects changes only S.E");
+        // Music when paused (Beta 6): Lower (default) / Off / Keep playing, a choice row under the volumes.
+        o.update(press(&UiInput::down));
+        CHECK(o.focusItem() == OptionsScreen::kPauseMusic && OptionsScreen::kind(OptionsScreen::kPauseMusic) == OptionsScreen::Kind::Choice,
+              "Sound: Music when paused follows the volumes, a choice row");
+        CHECK(o.config.pauseMusic == GameConfig::PauseMusicLower && o.valueText(OptionsScreen::kPauseMusic) == "Lower",
+              "Music when paused defaults to Lower");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.pauseMusic == GameConfig::PauseMusicOff,
+              "Right: Off");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.pauseMusic == GameConfig::PauseMusicKeep &&
+                  o.valueText(OptionsScreen::kPauseMusic) == "Keep playing",
+              "Right again: Keep playing");
+        {
+            GameConfig saved;
+            CHECK(saved.fromJson(o.config.toJson()) && saved.pauseMusic == GameConfig::PauseMusicKeep, "Music when paused is saved and loaded");
+            GameConfig old;
+            CHECK(old.fromJson(R"({"VolumeBGM": 80})") && old.pauseMusic == GameConfig::PauseMusicLower, "an old config without the key reads Lower");
+            GameConfig odd;
+            CHECK(odd.fromJson(R"({"PauseMusic": "Loud"})") && odd.pauseMusic == GameConfig::PauseMusicLower, "an unknown value reads Lower");
+        }
+        o.resetItem(OptionsScreen::kPauseMusic);
+        CHECK(o.config.pauseMusic == GameConfig::PauseMusicLower && !o.changed(OptionsScreen::kPauseMusic), "the row reset restores Lower");
+        {
+            // The fade: Lower eases the music to 30% in ~0.25 s and back after Continue; Off holds it; Keep leaves it.
+            PauseMusic pm;
+            pm.tick(PauseMusic::Lower, true, 1.0f / 60);
+            CHECK(pm.gain < 1.0f && pm.gain > 0.9f && !pm.held, "Lower: the first paused frame starts a fade, not a jump");
+            float last = pm.gain;
+            bool down = true;
+            for (int i = 0; i < 30; ++i) { pm.tick(PauseMusic::Lower, true, 1.0f / 60); down = down && pm.gain <= last; last = pm.gain; }
+            CHECK(down && std::fabs(pm.gain - PauseMusic::kLowGain) < 1e-4f, "Lower: down to 30% within half a second, never back up");
+            for (int i = 0; i < 30; ++i) pm.tick(PauseMusic::Lower, false, 1.0f / 60);
+            CHECK(std::fabs(pm.gain - 1.0f) < 1e-4f && !pm.held, "Lower: Continue brings the music back to full");
+            PauseMusic off;
+            off.tick(PauseMusic::Off, true, 1.0f / 60);
+            CHECK(off.held && off.gain == 1.0f, "Off: the music is held at once (the original's pause)");
+            off.tick(PauseMusic::Off, false, 1.0f / 60);
+            CHECK(!off.held, "Off: Continue resumes it");
+            PauseMusic keep;
+            for (int i = 0; i < 30; ++i) keep.tick(PauseMusic::Keep, true, 1.0f / 60);
+            CHECK(!keep.held && keep.gain == 1.0f, "Keep playing: no change");
+        }
         // Video tab: window size, UI size, view, full screen, pixel grid, HD, frame rate, VSync, accent.
         o.setTab(OptionsScreen::kTabVideo);
         CHECK(o.focusItem() == OptionsScreen::kZoom, "Video opens on Window size");

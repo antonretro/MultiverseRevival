@@ -141,6 +141,7 @@ std::string GameConfig::toJson() const {
     static constexpr const char* kFontNames[] = {"Default", "Mario", "MarioMaker", "Pixel"};
     j["HeaderFont"] = kFontNames[std::clamp(headerFont, 0, 3)];
     j["Dialogue"] = pressToTalk ? "PressToTalk" : "Automatic";
+    j["PauseMusic"] = pauseMusic == PauseMusicOff ? "Off" : pauseMusic == PauseMusicKeep ? "Keep" : "Lower";
     j["Profile"] = profile::toJson(profile::current());  // R6 (ours): name, flag, avatar
     j["Stats"] = stats::toJson(stats::current());  // D3 (ours): the profile screen's counters
     j["Shop"] = shop::toJson(shop::state());  // coins spent, coupons, bought costumes (the title Shop icon)
@@ -235,6 +236,10 @@ bool GameConfig::fromJson(std::string_view text) {
         headerFont = s == "Mario" ? 1 : s == "MarioMaker" ? 2 : s == "Pixel" ? 3 : 0;
     }
     if (auto it = j.find("Dialogue"); it != j.end() && it->is_string()) pressToTalk = it->get<std::string>() != "Automatic";
+    if (auto it = j.find("PauseMusic"); it != j.end() && it->is_string()) {
+        const std::string s = it->get<std::string>();
+        pauseMusic = s == "Off" ? PauseMusicOff : s == "Keep" ? PauseMusicKeep : PauseMusicLower;
+    }
     if (auto it = j.find("Character"); it != j.end() && it->is_string() && character::isName(it->get<std::string>()))
         character = it->get<std::string>();
     if (auto it = j.find("Language"); it != j.end() && it->is_string() && !it->get<std::string>().empty())

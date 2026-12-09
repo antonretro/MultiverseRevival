@@ -70,6 +70,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kUiTheme, O::kTabVideo, "LOOK"},
         {O::kBGM, O::kTabAudio, "VOLUME"},
         {O::kSE, O::kTabAudio, "VOLUME"},
+        {O::kPauseMusic, O::kTabAudio, "PAUSE"},
         {O::kControls, O::kTabControls, "INPUT"},
         {O::kProfile, O::kTabOnline, "ACCOUNT"},
         {O::kOnline, O::kTabOnline, "ACCOUNT"},
@@ -144,6 +145,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kShowHitboxes] = "Show hitboxes";
     labels_[kRealtimeTimer] = "Show realtime timer";
     labels_[kDialogue] = "Dialogue";
+    labels_[kPauseMusic] = "Music when paused";
     labels_[kShake] = "Screen shake";
     labels_[kPixelPerfect] = "Pixel grid";
     labels_[kFrameRate] = "Frame rate";
@@ -173,7 +175,7 @@ OptionsScreen::OptionsScreen() {
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
     case kBGM: case kSE: case kUiSize: case kViewZoom: return Kind::Slider;
-    case kZoom: case kView: case kFrameRate: case kCharacter: case kTextOutline: case kMenuLook: case kHeaderFont: case kMenuFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: return Kind::Choice;
+    case kZoom: case kView: case kFrameRate: case kCharacter: case kTextOutline: case kMenuLook: case kHeaderFont: case kMenuFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: case kPauseMusic: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
     default: return Kind::Switch;
@@ -251,6 +253,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kMenuFont: return c.menuFont == 1 ? "HD" : c.menuFont == 2 ? "Pixel" : "Auto";
     case kMenuAnim: return c.menuAnimations ? "On" : "Off";
     case kDialogue: return c.pressToTalk ? "Press to talk" : "Automatic (original)";
+    case kPauseMusic: return c.pauseMusic == GameConfig::PauseMusicOff ? "Off" : c.pauseMusic == GameConfig::PauseMusicKeep ? "Keep playing" : "Lower";
     case kUiTheme: return edlook::at(c.uiTheme).name;
     case kLanguage:
         for (const lang::Language& l : lang::available())
@@ -296,6 +299,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kHeaderFont: return {"Default", "Mario", "Mario Maker", "Pixel"};
     case kMenuFont: return {"Auto", "HD", "Pixel"};
     case kDialogue: return {"Press to talk", "Automatic (original)"};
+    case kPauseMusic: return {"Lower", "Off", "Keep playing"};  // GameConfig::PauseMusicMode order
     case kUiTheme: {
         std::vector<std::string> v;
         for (int i = 0; i < edlook::Count; ++i) v.push_back(edlook::at(i).name);
@@ -330,6 +334,7 @@ int OptionsScreen::choiceIndex(int item) const {
     case kHeaderFont: return std::clamp(config.headerFont, 0, 3);
     case kMenuFont: return std::clamp(config.menuFont, 0, 2);
     case kDialogue: return config.pressToTalk ? 0 : 1;
+    case kPauseMusic: return std::clamp(config.pauseMusic, 0, 2);
     case kUiTheme: return config.uiTheme;
     case kCharacter: {
         const std::vector<int> list = characterChoices();
@@ -391,6 +396,7 @@ void OptionsScreen::resetItem(int item) {
     case kMenuFont: config.menuFont = d.menuFont; break;
     case kMenuAnim: config.menuAnimations = d.menuAnimations; break;
     case kDialogue: config.pressToTalk = d.pressToTalk; break;
+    case kPauseMusic: config.pauseMusic = d.pauseMusic; break;
     case kUiTheme: config.uiTheme = d.uiTheme; break;
     case kLanguage: config.language = d.language; lang::set(config.language); break;
     default: break;
@@ -401,6 +407,8 @@ std::string OptionsScreen::description(int item) const {
     switch (item) {
     case kBGM: return "How loud the stage music is (Demo 2.1: \"Change volume of BGM\"). The music playing now follows it.";
     case kSE: return "How loud jumps, coins and menu sounds are (Demo 2.1: \"Change volume of Sound-effect\").";
+    case kPauseMusic: return "What the stage music does in the pause menu. Lower: it goes quiet and comes back on Continue. Off: it stops "
+                             "and carries on where it was (as in the original). Keep playing: no change.";
 #ifdef __3DS__
     case kZoom: return "How deep the 3D slider goes.";
     case kFullscreen: return "Use the 3D slider. Off keeps the picture 2D whatever the slider says.";
@@ -582,6 +590,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kHeaderFont: config.headerFont = std::clamp(next, 0, 3); break;
         case kMenuFont: config.menuFont = std::clamp(next, 0, 2); break;
         case kDialogue: config.pressToTalk = next == 0; break;
+        case kPauseMusic: config.pauseMusic = std::clamp(next, 0, 2); break;
         case kUiTheme: config.uiTheme = next; break;
         case kCharacter: {
             const std::vector<int> list = characterChoices();

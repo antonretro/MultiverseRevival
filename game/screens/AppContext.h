@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 #include "engine/audio/Audio.h"
+#include "engine/audio/PauseMusic.h"
 #include "engine/core/GameLoop.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/TouchControls.h"
@@ -331,6 +332,7 @@ struct AppContext {
     wii::WiiInput wiiInput;  // Wii Remote / Nunchuk / Classic / GameCube pads and the IR pointer (platform/wii/WiiInput.h)
 #endif
     Audio& audio = Audio::get();
+    PauseMusic pauseMusic;  // Options > Sound > Music when paused: the fade / hold, ticked in tick()
     GameLoop loop;  // fixed 60 Hz logic; Options > Frame rate sets how often it draws (applyWindow)
     std::array<int, GameConfig::kActionCount> defaultKeys = GameConfig::viewerKeys();  // the level code's own keys; the player's bindings are config.keys
 

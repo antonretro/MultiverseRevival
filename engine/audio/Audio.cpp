@@ -574,6 +574,15 @@ void Audio::pauseBGM(bool paused) {
     SDL_UnlockMutex(g_lock);
 }
 
+void Audio::setBgmGain(float gain) {
+    gain = std::clamp(gain, 0.0f, 1.0f);
+    if (gain == bgmGain_) return;
+    if (!open_) { bgmGain_ = gain; return; }
+    SDL_LockMutex(g_lock);
+    bgmGain_ = gain;
+    SDL_UnlockMutex(g_lock);
+}
+
 bool Audio::bgmFinished() const {
     if (!pendingName_.empty()) return false;  // a song still decoding is not "finished" (callers would restart it)
     if (!open_) return !bgmName_.empty();  // no device: jingles "end" at once so the game moves on
@@ -614,7 +623,7 @@ void Audio::hook(void* self, uint8_t* stream, int len) {
     Music* m = a->music_.get();
     if (m && !m->paused && !m->finished && m->frames > 0) {
         const int ch = std::max(1, a->channels_);
-        const int vol = a->volumeBGM_ * 256 / 100;
+        const int vol = static_cast<int>(a->volumeBGM_ * 256 / 100 * a->bgmGain_);  // bgmGain_: the pause menu's Lower
         auto* out = reinterpret_cast<int16_t*>(stream);
         const int16_t* src = m->data;
         const int64_t outFrames = len / (2 * ch);
