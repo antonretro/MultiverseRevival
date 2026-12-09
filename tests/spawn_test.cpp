@@ -84,7 +84,7 @@ int main(int argc, char** argv) {
         v.objectsChanged();
         v.startPlaytest();
         CHECK(std::fabs(v.playerX() - 40.0f) < 0.01f, "No start: x 40 (not the PlayBot at x 3000)");
-        CHECK(std::fabs(v.playerY() - static_cast<float>((h - 3) * 16)) < 0.01f, "No start: feet on the ground's top row");
+        CHECK(std::fabs(v.playerY() - static_cast<float>((h - 3) * 16 - 1)) < 0.01f, "No start (2.1: first free row, 1 px above the ground, then falls): feet on the ground's top row");
         CHECK(!inSolid(v), "No start: not inside solid tiles");
         v.stopPlaytest();
         // A column solid from the bottom to the top at x 40: the next tile column (x 56).
@@ -92,7 +92,7 @@ int main(int argc, char** argv) {
         v.objectsChanged();
         v.startPlaytest();
         CHECK(std::fabs(v.playerX() - 56.0f) < 0.01f, "No start, column solid to the top: one tile right (x 56)");
-        CHECK(std::fabs(v.playerY() - static_cast<float>((h - 3) * 16)) < 0.01f, "No start, next column: feet on the ground's top row");
+        CHECK(std::fabs(v.playerY() - static_cast<float>((h - 3) * 16 - 1)) < 0.01f, "No start, next column (2.1: 1 px above the ground): feet on the ground's top row");
         CHECK(!inSolid(v), "No start, next column: not inside solid tiles");
         v.stopPlaytest();
 
