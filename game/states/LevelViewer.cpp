@@ -943,8 +943,14 @@ void LevelViewer::respawn() {
         // a start whose head overlaps a block above (a test starting under a Music Block) is left alone, and touching a tile's top is not inside it.
         auto blocked = [&](float feet) {
             const int ty = static_cast<int>(std::floor((feet - 1.0f) / T));
-            for (const float dx : {-5.0f, 0.0f, 5.0f})
-                if (collisionAt(static_cast<int>(std::floor((spawnX_ + dx) / T)), ty) == TileCollision::Solid) return true;
+            for (const float dx : {-5.0f, 0.0f, 5.0f}) {
+                const int tx = static_cast<int>(std::floor((spawnX_ + dx) / T));
+                // Pipes and other placed structures do not count: Demo 2.1 leaves Mario on the Start Point even in a pipe's column.
+                if (tx >= 0 && tx < level_.widthTiles && ty >= 0 && ty < level_.heightTiles &&
+                    structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx])
+                    continue;
+                if (collisionAt(tx, ty) == TileCollision::Solid) return true;
+            }
             return false;
         };
         for (int guard = 0; guard < level_.heightTiles * T && spawnFeetY > 16.0f && blocked(spawnFeetY); ++guard) spawnFeetY -= 1.0f;

@@ -211,7 +211,8 @@ void LevelViewer::updatePlatforms() {
             for (size_t i = 0; i < v.size(); ++i) {
                 const Lift& l = v[i];
                 if (l.fallen() || !l.solid() || !(px + hw > l.left() && px - hw < l.right())) continue;
-                if (plat_.prevFeet <= l.prevTop() + 1.0f && feet >= l.top()) {
+                // No feet from the tick before (stage start): nothing is caught (a stale 0 caught Mario from 1500 px below a deck).
+                if (plat_.prevFeet > -1e8f && plat_.prevFeet <= l.prevTop() + 1.0f && feet >= l.top()) {
                     plat_.standing = static_cast<int>(i);
                     player_.standOn(l.top());
                     break;

@@ -274,9 +274,9 @@ struct PlatformState {
     std::vector<Lift> lifts;
     std::vector<OneWayWall> oneWayWalls;
     int standing = -1;
-    float prevFeet = 0;
+    float prevFeet = -1e9f;  // Mario's feet last tick; -1e9 = none yet (stage start)
     std::vector<int> enemyOwner, itemOwner, blasterOwner, bossOwner;  // per frame: the lift each enemy / item / blaster / Bowser Jr. rides (-1 none)
-    void reset() { lifts.clear(); oneWayWalls.clear(); standing = -1; prevFeet = 0; enemyOwner.clear(); itemOwner.clear(); blasterOwner.clear(); bossOwner.clear(); }
+    void reset() { lifts.clear(); oneWayWalls.clear(); standing = -1; prevFeet = -1e9f; enemyOwner.clear(); itemOwner.clear(); blasterOwner.clear(); bossOwner.clear(); }
 };
 
 }  // namespace mvr
