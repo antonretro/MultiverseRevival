@@ -42,7 +42,7 @@ TORSO_H, TORSO_W, TORSO_D = 5.6, 6.0, 4.0
 ARM_L, ARM_W = 5.4, 2.6
 HEAD_W, HEAD_H = 6, 6
 HIP_X, SHO_X = 1.8, 4.9
-SIDE = 90.0              # the one gameplay view: a true side profile facing right (0 = faces the camera, 180 = back)
+SIDE = 45.0              # the one gameplay view: wide 3/4 facing right (0 = faces the camera, 90 = side, 180 = back)
 
 
 def rad(a):
@@ -57,7 +57,7 @@ def limb_dir(s, o, side):
 
 def pose(**k):
     d = dict(yaw=SIDE, lean=0.0, dx=0.0, lift=None, hip=None, sx=1.0, sy=1.0, hy=0.0, legscale=1.0, face='smile',
-             near_leg=(0, 2), far_leg=(0, 2), near_arm=(0, 6), far_arm=(0, 6))
+             near_leg=(0, 2), far_leg=(0, 2), near_arm=(0, 6), far_arm=(0, 6), foot=None, hand=None, bob=0.0)
     d.update(k)
     return d
 
@@ -134,6 +134,8 @@ def render(P):
     leg_len = LEG_L * P['legscale']
     low = min(limb_dir(*P[k], side)[1] * leg_len for k, side in (('near_leg', -1), ('far_leg', 1)))
     hipY = -low if P['hip'] is None else P['hip']
+    if P['foot'] is not None:
+        hipY = LEG_L + P['bob']
     if P['lift'] is not None:
         hipY = -low + P['lift']
     parts = []
@@ -150,10 +152,24 @@ def render(P):
         m = mask_poly([(ax + nx, ay + ny), (bx + nx, by + ny), (bx - nx, by - ny), (ax - nx, ay - ny)])
         parts.append(((a[2] + b[2]) / 2, m, cols))
 
+    def seg2d(ax, ay, bx, by, w, cols, depth, ext0=0.0):
+        dxv, dyv = bx - ax, by - ay
+        ln = math.hypot(dxv, dyv) or 1.0
+        ux, uy = dxv / ln, dyv / ln
+        ax, ay = ax - ux * ext0, ay - uy * ext0
+        nx, ny = -uy * w / 2, ux * w / 2
+        parts.append((depth, mask_poly([(ax + nx, ay + ny), (bx + nx, by + ny), (bx - nx, by - ny), (ax - nx, ay - ny)]), cols))
+
     def wproj(wx, wz):
         return abs(wx * math.cos(rad(th))) + abs(wz * math.sin(rad(th)))
 
-    for side, key, cols in ((-1, 'near_leg', PANTS), (1, 'far_leg', PANTS_B)):
+    if P['foot'] is not None:
+        # pixel-artist walk: the feet slide along the ground by whole pixels instead of the legs rotating
+        ndx, nrise, fdx, frise = P['foot']
+        for side, dxf, rise, cols in ((-1, ndx, nrise, PANTS), (1, fdx, frise, PANTS_B)):
+            hx = OX + proj(side * HIP_X, 0, 0)[0] + P['dx']
+            seg2d(hx, OY - hipY, hx + dxf, OY - rise, 3.2, cols, side * -5.0, ext0=0.6)
+    for side, key, cols in (() if P['foot'] is not None else ((-1, 'near_leg', PANTS), (1, 'far_leg', PANTS_B))):
         d = limb_dir(*P[key], side)
         hip = (side * HIP_X, 0.0, 0.0)
         foot = tuple(hip[i] + d[i] * leg_len for i in range(3))
@@ -163,7 +179,12 @@ def render(P):
         return (x, y * math.cos(lean) - z * math.sin(lean), y * math.sin(lean) + z * math.cos(lean))
 
     seg(up(0, 0, 0), up(0, TORSO_H, 0), wproj(TORSO_W, TORSO_D), SHIRT)
-    for side, key, cols in ((-1, 'near_arm', SKIN), (1, 'far_arm', SKIN_B)):
+    if P['hand'] is not None:
+        for side, dxh, cols in ((-1, P['hand'][0], SKIN), (1, P['hand'][1], SKIN_B)):
+            sx0 = OX + proj(*up(side * SHO_X, TORSO_H - 0.6, 0))[0] + P['dx']
+            sy0 = OY - (hipY + up(side * SHO_X, TORSO_H - 0.6, 0)[1])
+            seg2d(sx0, sy0, sx0 + dxh, sy0 + ARM_L * 0.95, 3.0, cols, side * -5.5, ext0=0.6)
+    for side, key, cols in (() if P['hand'] is not None else ((-1, 'near_arm', SKIN), (1, 'far_arm', SKIN_B))):
         sh = up(side * SHO_X, TORSO_H - 0.6, 0)
         d = limb_dir(*P[key], side)
         ha = tuple(sh[i] + d[i] * ARM_L for i in range(3))
@@ -218,9 +239,14 @@ def render(P):
 # poses. Limb spec = (swing forward, raise sideways) in degrees; near_* is the limb on the camera side.
 
 def walk(i, amp, lean, hop=0.0):
-    s = max(-1.0, min(1.0, 1.3 * math.sin(math.radians(i * 60 + 22))))   # 6 distinct phases, lingering near full stride
-    lift = hop * max(0.0, 1 - abs(s) * 1.3) if hop else None   # run: both feet leave the ground as the legs pass
-    return pose(near_leg=(amp * s, 2), far_leg=(-amp * s, 2), near_arm=(-amp * s, 6), far_arm=(amp * s, 6), lean=lean, lift=lift)
+    """Pixel-artist 3/4 walk: the near foot goes -a, -a/2, +a/4, +a, +a/2, -a/4 px from the hip and the far foot the opposite;
+    the foot that is swinging forward rises 1-2 px; the body bobs up 1 px on the two passing frames; hands swing opposite."""
+    k = amp / 4.0
+    near = [-4, -2, 1, 4, 2, -1][i] * k
+    rise_n = [0, 1.2, 2.0, 0, 0, 0][i] * (k if amp > 4 else 1.0) ** 0.5
+    rise_f = [0, 0, 0, 0, 1.2, 2.0][i] * (k if amp > 4 else 1.0) ** 0.5
+    bob = (1.0 if i in (2, 5) else 0.0) + (hop if hop else 0.0) * (1.0 if i in (1, 4) else 0.0)
+    return pose(foot=(near, rise_n, -near, rise_f), hand=(-near * 0.75, near * 0.75), bob=bob, lean=lean)
 
 
 def lie_down(im):
@@ -243,10 +269,10 @@ def build():
     def same(name, src, first=False):
         names[name] = names[src][:1] if first else list(names[src])
 
-    add('Idle', pose(near_arm=(-8, 5), far_arm=(10, 5), near_leg=(5, 2), far_leg=(-5, 2)))
-    add('Walk', *[walk(i, 38, 3) for i in range(6)])
+    add('Idle', pose(near_arm=(4, 6), far_arm=(-4, 6), near_leg=(2, 3), far_leg=(-2, 3), lean=2))
+    add('Walk', *[walk(i, 4, 3) for i in range(6)])
     same('Run', 'Walk')
-    add('RunMax', *[walk(i, 60, 14, hop=1.2) for i in range(6)])
+    add('RunMax', *[walk(i, 6, 9, hop=1.0) for i in range(6)])
     add('Jump', pose(near_arm=(168, 6), far_arm=(-30, 6), near_leg=(62, 2), far_leg=(-32, 2), lift=2.0, sy=1.03, sx=0.98))
     add('JumpDown', pose(near_arm=(172, 16), far_arm=(172, 16), near_leg=(2, 2), far_leg=(-2, 2), lift=2.0, sy=1.04, sx=0.97))
     add('Skid', pose(lean=-14, near_leg=(60, 2), far_leg=(-14, 2), near_arm=(-50, 8), far_arm=(-38, 8), face='wow'))
