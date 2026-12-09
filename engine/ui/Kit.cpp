@@ -967,11 +967,12 @@ void cardNameStrip(SDL_Renderer* r, FRect card, FRect strip, float lit, Argb are
     else SDL_RenderSetClipRect(r, nullptr);
 }
 
-void captionBand(SDL_Renderer* r, FRect rc) {
+void captionBand(SDL_Renderer* r, FRect rc, float opacity) {
     const Look& l = look();
-    roundFill(r, rc.moved(0, 0.6f), rc.h / 2, withAlpha(l.shadow, 0.28f));
-    roundFill(r, rc, rc.h / 2, withAlpha(l.window, 0.74f));
-    roundFrame(r, rc, rc.h / 2, 0.4f, withAlpha(l.rim, 0.7f));
+    const float rad = std::min(rc.h / 2, 6.0f);  // a tall (multi-line) pill keeps a sane corner
+    roundFill(r, rc.moved(0, 0.6f), rad, withAlpha(l.shadow, 0.28f * opacity / 0.74f));
+    roundFill(r, rc, rad, withAlpha(l.window, opacity));
+    roundFrame(r, rc, rad, 0.4f, withAlpha(l.rim, opacity >= 0.9f ? 1.0f : 0.7f));
 }
 
 void pageDots(SDL_Renderer* r, float cx, float y, int count, int active, Argb area, const float* widths) {
@@ -1807,13 +1808,11 @@ float windowR() { return shapes().squareWindows ? 0.0f : rWindow; }
 void focusRing(SDL_Renderer* r, FRect rc, float radius, float alpha) {
     if (alpha <= 0) return;
     const Look& l = look();
-    // Focus / hover (Anthony, 2026-12-09: "I don't like the dark thing that shows what you're hovering over ... it covers
-    // buttons and makes everything darker"): NO fill over the control any more. Buttons, icon buttons, Back and tabs show
-    // focus / hover with their own hover look (kit::button & co. no longer call this). What still calls it (the gliding rim
-    // of cards and rows, a few list chips) gets one thin outline 1 u past the edge, so nothing underneath is darkened.
-    const float pad = 1.0f;
-    const float hair = std::max(1.0f / st().canvas.scale, 0.6f);
-    roundFrame(r, rc.inset(-pad), radius + pad, hair, withAlpha(l.textBright, 0.85f * alpha));
+    // ONE highlight (Anthony, 2026-12-09: "3 means of highlighting ... we don't need that black outline ... or make the blue thing
+    // do that instead"): no dark / white outline any more. The focus marker is the accent (area / blue) colour itself, a light
+    // tint over the focused item, and the gliding FocusRim moves that tint to the new item. Buttons, icon buttons, Back and tabs
+    // show focus with their own hover look and do not call this.
+    roundFill(r, rc, radius, withAlpha(l.accent, 0.30f * alpha));
 }
 
 void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath) {
@@ -1866,9 +1865,6 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
     }
     textMid(r, label, x, b.y, b.h, size, tc, Align::Left, Weight::Bold);
     // Focus / hover is the button's own look above (hov: lighter fill + brighter rim, and the focus lift), never a wash over it.
-    // A primary button's hover change is small (+15 % light), so a FOCUSED one (pad / keys) also gets the thin outline: clear
-    // without darkening anything. (Secondary buttons already light up fully.)
-    if (primary && s.focused) focusRing(r, b, rad, alpha);
 }
 
 void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact s, bool accentFill) {
@@ -1996,8 +1992,8 @@ float tabs(SDL_Renderer* r, uint32_t id, FRect track, const std::vector<TabItem>
         const float pillX = anim::ease(anim::id(id, 1), s.x), pw = anim::ease(anim::id(id, 2), s.w);
         const FRect pill{pillX, s.y, pw, s.h};
         shadow(r, pill, pressR(pill), 1);
-        roundFill(r, pill, pressR(pill), l.accent);
-        if (focused) focusRing(r, pill, pressR(pill));  // pad / key focus on the strip: the thin outline round the selected pill (no fill)
+        // pad / key focus on the strip: the selected pill takes the hover look (lighter), no ring
+        roundFill(r, pill, pressR(pill), focused ? mix(l.accent, l.textBright, 0.22f) : l.accent);
     }
     for (size_t i = 0; i < items.size(); ++i) {
         const TabItem& it = items[i];

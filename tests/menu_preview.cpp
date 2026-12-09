@@ -166,10 +166,17 @@ int main(int argc, char** argv) {
             const std::filesystem::path dataDir = std::filesystem::path(spriteDir).parent_path().parent_path();
             if (abilities::loadImprovedSheet({dataDir.string()}, cards)) {
                 intro.setCards(std::move(cards));
-                intro.setAbilities(0x3fff);  // all 14 cards
+                intro.setAbilities(0x7f);  // 7 cards: the row is wide enough for each name under its card
                 intro.open("1-1", 5);
-                for (int i = 0; i < StageIntroCard::kCardStart + 30; ++i) intro.update(UiInput{});
-                shot("intro_cartridges", [&] { intro.draw(r, skin); });
+                for (int i = 0; i < StageIntroCard::kCardStart + 90; ++i) intro.update(UiInput{});
+                SDL_Texture* busy = nullptr;
+                if (const char* bp = std::getenv("MVR_INTRO_BG")) busy = IMG_LoadTexture(r, bp);
+                for (const int th : {static_cast<int>(edlook::Light), static_cast<int>(edlook::Dark)}) {
+                    edlook::applyToKit(th);
+                    shot(th == edlook::Light ? "intro_cartridges_light" : "intro_cartridges_dark",
+                         [&] { if (busy) SDL_RenderCopy(r, busy, nullptr, nullptr); intro.draw(r, skin); });
+                }
+                edlook::applyToKit(edlook::Dark);
             }
         }
         // Names the card has to cope with (ours): short, long, a number, non-ASCII, escape codes.
@@ -191,7 +198,9 @@ int main(int argc, char** argv) {
             const std::filesystem::path dataDir = std::filesystem::path(spriteDir).parent_path().parent_path();
             const bool haveCards = abilities::loadImprovedSheet({dataDir.string()}, cards);
             const std::pair<int, int> sizes[] = {{1280, 720}, {400, 240}};
+            for (const int th : {static_cast<int>(edlook::Light), static_cast<int>(edlook::Dark)})
             for (const auto& [sw, sh] : sizes) {
+                edlook::applyToKit(th);
                 screenLayout() = ScreenLayout{};
                 screenLayout().update(sw, sh);
                 SDL_Texture* t2 = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, sw, sh);
@@ -201,7 +210,7 @@ int main(int argc, char** argv) {
                 spot.load(spriteDir);
                 if (haveCards) spot.setCards(cards);
                 spot.setRoster({0, 1, 2, 3});
-                spot.setAbilities(0x0B);
+                spot.setAbilities(0x7f);
                 spot.setClearConditions({clearcond::Condition{clearcond::Type::Coins, 30, 0}});
                 spot.open("Mushroom Gorge", 5, false, "Speedy", "Mario");
                 spot.setWorldLabel("WORLD 1-3");
@@ -210,7 +219,7 @@ int main(int argc, char** argv) {
                 spot.draw(r, skin);
                 SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, sw, sh, 32, SDL_PIXELFORMAT_ARGB8888);
                 SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
-                const std::string path = out + "/intro_spotlight_" + std::to_string(sw) + "x" + std::to_string(sh) + ".png";
+                const std::string path = out + "/intro_spotlight_" + std::string(th == edlook::Light ? "light_" : "dark_") + std::to_string(sw) + "x" + std::to_string(sh) + ".png";
                 if (IMG_SavePNG(s, path.c_str()) != 0) rc = 1;
                 std::printf("%s\n", path.c_str());
                 SDL_FreeSurface(s);
