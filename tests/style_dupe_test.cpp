@@ -46,14 +46,19 @@ int main() {
     // v7.8: SMB3 (Overworld, Castle) and SML2 (Overworld, Beehive).
     put(official(old, "SMB3") / "ThemeSettings.json", defs({"Overworld", "Castle"}));
     for (const char* f : {"TileOverworld.png", "TileCastle.png", "Enemy.png", "LuigiMask.png"}) put(official(old, "SMB3") / "Sprite" / f, f);
-    put(official(old, "SML2") / "ThemeSettings.json", defs({"Overworld", "Beehive"}));
+    // SML2's official gameplay keys differ from the pack's: the pack must play like the official style.
+    std::string sml2Defs = defs({"Overworld", "Beehive"});
+    sml2Defs.insert(1, R"("PhysicsMode":"","EnemySpriteVersion":1,"UnsupportedTypes":"2042,3064","FullName":"Official SML2",)");
+    put(official(old, "SML2") / "ThemeSettings.json", sml2Defs);
     for (const char* f : {"TileOverworld.png", "TileBeehive.png"}) put(official(old, "SML2") / "Sprite" / f, f);
     // "SMB3 DEMO2": a subset (no LuigiMask) with one theme of its own art (Desert) and one slot that is SMB's picture (Sky).
     put(packs / "SMB3 DEMO2" / "ThemeSettings.json", defs({"Overworld", "Castle", "Desert", "Sky"}));
     for (const char* f : {"TileOverworld.png", "TileCastle.png", "TileDesert.png", "Enemy.png"}) put(packs / "SMB3 DEMO2" / "Sprite" / f, f);
     put(packs / "SMB3 DEMO2" / "Sprite" / "TileSky.png", "smb sky picture");
     // "SML2 Up-To-Date" (style "Super Mario Land 2", listed as a copy of SML2): every SML2 file and theme, and more.
-    put(packs / "SML2 Up-To-Date" / "ThemeSettings.json", defs({"Overworld", "Beehive", "Forest"}));
+    std::string utdDefs = defs({"Overworld", "Beehive", "Forest"});
+    utdDefs.insert(1, R"("PhysicsMode":"SMW","EnemySpriteVersion":2,"UnsupportedTypes":"3049","FullName":"Reconstructed",)");
+    put(packs / "SML2 Up-To-Date" / "ThemeSettings.json", utdDefs);
     put(packs / "SML2 Up-To-Date" / "pack.json", R"j({"style":"Super Mario Land 2","name":"SML2 (Up-To-Date)"})j");
     for (const char* f : {"TileOverworld.png", "TileBeehive.png", "TileForest.png", "Hud.png"}) put(packs / "SML2 Up-To-Date" / "Sprite" / f, f);
     // An "SMB DEMO2" pack: SMB is in the main folder, so SMB wins whatever the pack has.
@@ -91,6 +96,17 @@ int main() {
     check(cat.canonical("Super Mario Land 2", "Forest").style == "SML2", "a level saved with the pack's style opens as SML2");
     check(cat.canonical("SML2 Up-To-Date", "Forest").style == "SML2", "...and one saved with the pack's folder name");
     check(cat.canonical("SML2 Up-To-Date", "Forest").theme == "Forest", "...keeping its theme");
+    // Review: art and themes from the winning pack, gameplay from the official style (old levels play the same).
+    {
+        const ThemeSettings& played = cat.settings(cat.real("SML2", "Overworld").style);
+        const nlohmann::json& j = played.raw();
+        check(j.value("PhysicsMode", std::string("?")).empty() && j.value("EnemySpriteVersion", 0) == 1 &&
+                  j.value("UnsupportedTypes", std::string()) == "2042,3064",
+              "the winning pack plays with the official SML2's physics, sprite version and unsupported types");
+        check(j.value("FullName", std::string()) == "Reconstructed" && has(played.definitionNames(), "Forest"),
+              "...while keeping its own themes and identity (art)");
+        check(cat.settings("Candy").raw().is_object() && cat.twinOf("Candy").empty(), "a pack that is the only copy keeps its own settings");
+    }
 
     // Main data folder: SMB wins over any pack; the pack's own-art Snow joins.
     check(cat.winnerOf("SMB") == "SMB", "SMB: the main data folder's copy wins");
@@ -109,6 +125,8 @@ int main() {
     check(has(again.themes("SML2"), "Forest") && again.real("SML2", "Forest").style == "Super Mario Land 2",
           "...and only its theme SML2 lacks joins, drawn from it");
     check(again.real("SML2", "Overworld").style == "SML2", "...the rest draw from the official copy");
+    check(again.settings(again.real("SML2", "Forest").style).raw().value("PhysicsMode", std::string("?")).empty(),
+          "...and its merged theme plays with the official SML2's physics too");
 
     fs::remove_all(root);
     std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);

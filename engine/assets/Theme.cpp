@@ -167,6 +167,20 @@ void ThemeSettings::mergeThemes(const ThemeSettings& other, const std::vector<st
     }
 }
 
+void ThemeSettings::takeGameplay(const ThemeSettings& official) {
+    if (!official.json_.is_object()) return;
+    if (!json_.is_object()) json_ = json::object();
+    static const char* const kArt[] = {"GameThemeDefinitions", "ThemeVersion", "ThemeStyle", "DefaultTheme", "DefaultPreviewTheme",
+                                       "Theme", "UUID", "FullName", "Description", "Manager", "Contributors", "VerifyCode",
+                                       "BaseTheme", "ColorSky", "ColorWater", "ColorUnderground", "ShowThemeNameAsText",
+                                       "MvrHdUi", "MvrThemeMap", "MvrThemeDefault", "MvrExperimental"};
+    for (auto it = official.json_.begin(); it != official.json_.end(); ++it) {
+        bool art = false;
+        for (const char* k : kArt) art = art || it.key() == k;
+        if (!art) json_[it.key()] = *it;
+    }
+}
+
 int ThemeSettings::styleColor(const std::string& key) const {
     if (auto c = json_.find(key); c != json_.end() && c->is_number()) return static_cast<int>(c->get<int64_t>() & 0xFFFFFF);
     return key == "ColorWater" ? 0x4040FF : key == "ColorUnderground" ? 0x000000 : 0x708BFF;

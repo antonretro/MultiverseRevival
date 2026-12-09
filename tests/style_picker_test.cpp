@@ -130,17 +130,32 @@ int main(int argc, char** argv) {
 
     // b6-styledupe: the content-judged copies ("SML2 Up-To-Date" = SML2, "SMM" = MegaSMM) are not listed beside their official
     // style, levels naming them (by style or by pack folder) open in that entry, and every entry with twins has a logged pick.
-    bool copyListed = false, pickMissing = false;
+    bool copyListed = false, pickMissing = false, gameplay = false;
     for (const StyleCatalog::PackInfo& p : StyleCatalog::packs()) {
         const std::string base = cat.twinOf(p.style);
         if (base.empty()) continue;
         if (std::find(styles.begin(), styles.end(), p.style) != styles.end()) { copyListed = true; std::printf("  copy listed: %s\n", p.style.c_str()); }
         if (lower(cat.canonical(p.id, "").style) != lower(base)) { copyListed = true; std::printf("  pack folder name %s does not open as %s\n", p.id.c_str(), base.c_str()); }
         if (cat.pickReason(base).empty()) pickMissing = true;
+        // Review: a twin pack (winner or loser) plays with the official style's gameplay keys, so old levels play the same.
+        for (const char* k : {"PhysicsMode", "EnemySpriteVersion", "SupportedPowerUps", "UnsupportedTypes", "MarioMinimumSpeedForRun"}) {
+            const nlohmann::json& off = cat.settings(base).raw();
+            const nlohmann::json& pk = cat.settings(p.style).raw();
+            if (off.is_object() && off.contains(k) && (!pk.is_object() || !pk.contains(k) || pk[k] != off[k])) {
+                gameplay = true;
+                std::printf("  %s plays with its own %s, not %s's\n", p.style.c_str(), k, base.c_str());
+            }
+        }
         if (list) std::printf("pick: %s -> %s (%s)\n", base.c_str(), cat.winnerOf(base).c_str(), cat.pickReason(base).c_str());
     }
     CHECK(!copyListed, "No pack that is a copy of an official style is listed beside it; its saved names open that style");
     CHECK(!pickMissing, "Every merged style has a pick reason");
+    CHECK(!gameplay, "Every pack folded into an official style plays with that style's gameplay keys (MegaSMM via SMM too)");
+    if (const std::string w = cat.winnerOf("MegaSMM"); !w.empty() && w != "MegaSMM" && cat.settings("MegaSMM").raw().is_object()) {
+        const nlohmann::json& j = cat.settings(cat.real("MegaSMM", "Overworld").style).raw();
+        CHECK(j.value("EnemySpriteVersion", 0) == cat.settings("MegaSMM").raw().value("EnemySpriteVersion", 0),
+              "MegaSMM drawn by the SMM pack keeps MegaSMM's EnemySpriteVersion");
+    }
     std::printf("%d styles listed\n", static_cast<int>(styles.size()));
     return failures ? 1 : 0;
 }

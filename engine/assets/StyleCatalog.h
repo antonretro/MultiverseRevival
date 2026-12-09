@@ -59,7 +59,8 @@ public:
     // Which style folder and theme name draw it (an add-on extra goes back to its add-on).
     Pair real(const std::string& style, const std::string& theme) const;
     std::vector<std::string> themes(const std::string& style) const;  // merged theme list of a shown style
-    const ThemeSettings& settings(const std::string& style) const;    // newest folder's ThemeSettings ("" = none)
+    // newest folder's ThemeSettings ("" = none); a twin pack that won its entry plays with the official style's gameplay keys
+    const ThemeSettings& settings(const std::string& style) const;
     std::vector<std::string> spriteDirs(const std::string& style) const;  // existing <root>/.../<style>/Sprite, newest first
     std::string baseOf(const std::string& addOn) const;  // "SMW" for "SMWE", else ""
     // Twins (ours, Beta 6): a style shown inside another style's picker entry instead of beside it ("" = listed itself).
@@ -99,6 +100,9 @@ public:
     bool hasArt(const std::string& addOn, const std::string& theme) const;  // the add-on theme has its own tile picture (tests)
 private:
     std::vector<std::string> own(const std::string& style) const;  // the style's own theme list
+    // The style's merged settings from its own folders only (no official gameplay keys on a winning pack): every
+    // lookup inside the catalog uses this, so settings() can ask winnerOf without going round in a circle.
+    const ThemeSettings& rawSettings(const std::string& style) const;
     std::vector<std::pair<ThemeSettings, std::vector<std::string>>> versions(const std::string& style) const;
     bool smbClone(const ThemeSettings& s, const std::string& style) const;
     std::string find(const std::vector<std::string>& list, const std::string& name) const;  // case-insensitive
@@ -114,6 +118,7 @@ private:
     mutable std::map<std::string, std::vector<std::string>> merged_;
     mutable std::map<std::string, std::pair<std::string, std::string>> winners_;  // lower-case entry -> (winner, reason)
     mutable std::map<std::string, std::string> twins_;  // lower-case pack style -> its entry ("" = none), see twinOf
+    mutable std::map<std::string, ThemeSettings> played_;  // settings(): rawSettings + the official gameplay keys on a winning pack
 };
 
 }  // namespace mvr

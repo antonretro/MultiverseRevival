@@ -179,6 +179,7 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
         merged_.clear();
         winners_.clear();
         twins_.clear();
+        played_.clear();
         pictures_.clear();
         return;
     }
@@ -242,6 +243,7 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
     merged_.clear();
     winners_.clear();
     twins_.clear();
+    played_.clear();
     pictures_.clear();
 }
 
@@ -256,7 +258,7 @@ std::vector<std::string> StyleCatalog::familyDirs(const std::string& style) cons
     for (const auto& d : spriteDirs(style)) out.push_back(d);
     for (const auto& [addOn, b] : kAddOns)
         if (lower(b) == lower(style)) for (const auto& d : spriteDirs(addOn)) out.push_back(d);
-    const std::string base = settings(style).raw().is_object() ? settings(style).raw().value("BaseTheme", std::string()) : std::string();
+    const std::string base = rawSettings(style).raw().is_object() ? rawSettings(style).raw().value("BaseTheme", std::string()) : std::string();
     if (!base.empty() && lower(base) != lower(style)) for (const auto& d : spriteDirs(base)) out.push_back(d);
     // SMB's art (the shared folder) is its own, and the original releases' styles built on it (BaseTheme SMB, made to
     // use its enemies and items), and ASMB (the real 25th Anniversary SMB keeps SMB1's enemy and item sprites, only the
@@ -375,7 +377,19 @@ bool StyleCatalog::smbClone(const ThemeSettings& s, const std::string& style) co
 // The settings a style plays with: the newest version that is not a theme-pack copy of SMB supplies the gameplay
 // keys (physics, power-ups, sprite versions, colours); the theme list is every version's themes, newest real version
 // first, then the themes the other versions add (ThemeSettings::mergeThemes). Ours: "newest wins, keep every theme".
+// A twin pack (the winner of its entry, or a loser drawing a theme only it has) draws with its own art and themes, but
+// plays with the official style's gameplay keys (b6-styledupe review: old levels must not play differently); a pack that
+// is the only copy of its style keeps its own. SML1GB is official data with its own settings: unchanged.
 const ThemeSettings& StyleCatalog::settings(const std::string& style) const {
+    auto it = played_.find(style);
+    if (it != played_.end()) return it->second;
+    ThemeSettings s = rawSettings(style);
+    if (const std::string entry = lower(style) == "sml1gb" ? std::string() : twinOf(style); !entry.empty())
+        s.takeGameplay(rawSettings(entry));
+    return played_.emplace(style, std::move(s)).first->second;
+}
+
+const ThemeSettings& StyleCatalog::rawSettings(const std::string& style) const {
     auto it = settings_.find(style);
     if (it != settings_.end()) return it->second;
     auto all = versions(style);
@@ -433,7 +447,7 @@ std::vector<std::string> StyleCatalog::own(const std::string& style) const {
             break;
         }
     }
-    return own_.emplace(style, settings(style).themeNames(dirs)).first->second;
+    return own_.emplace(style, rawSettings(style).themeNames(dirs)).first->second;
 }
 
 std::string StyleCatalog::find(const std::vector<std::string>& list, const std::string& name) const {
@@ -443,14 +457,14 @@ std::string StyleCatalog::find(const std::vector<std::string>& list, const std::
 
 // An add-on theme "has art" when its tile picture is in the add-on's own Sprite folder (Tile<TileSprite or name>).
 bool StyleCatalog::hasArt(const std::string& addOn, const std::string& theme) const {
-    const std::string tile = "Tile" + settings(addOn).resolve(theme).tileSuffix + ".png";
+    const std::string tile = "Tile" + rawSettings(addOn).resolve(theme).tileSuffix + ".png";
     for (const auto& d : spriteDirs(addOn))
         if (vfs::exists(fs::path(d) / tile)) return true;
     return false;
 }
 
 bool StyleCatalog::hasOwnArt(const std::string& pack, const std::string& theme) const {
-    const std::string tile = "Tile" + settings(pack).resolve(theme).tileSuffix + ".png";
+    const std::string tile = "Tile" + rawSettings(pack).resolve(theme).tileSuffix + ".png";
     fs::path mine;
     for (const auto& d : spriteDirs(pack))
         if (vfs::exists(fs::path(d) / tile)) { mine = fs::path(d) / tile; break; }
@@ -549,7 +563,7 @@ const std::map<std::string, StyleCatalog::Extra>& StyleCatalog::extras(const std
             if (find(merged, t).empty()) merged.push_back(t);
     }
     for (const auto& [addOn, b] : kAddOns) {
-        if (lower(b) != lower(base) || settings(addOn).raw().is_null()) continue;
+        if (lower(b) != lower(base) || rawSettings(addOn).raw().is_null()) continue;
         for (const std::string& t : own(addOn)) {
             if (!hasArt(addOn, t)) continue;
             const std::string name = find(own(base), t).empty() ? t : t + kExtraTag;
@@ -561,7 +575,7 @@ const std::map<std::string, StyleCatalog::Extra>& StyleCatalog::extras(const std
     // Twins (see kGbTag): SML1GB's themes all join as "<Theme> (Game Boy)"; a twin pack that lost adds only the themes the
     // entry lacks, and only where its tile picture is its own (not SMB's art copied into the pack).
     std::vector<std::string> twins;
-    if (lower(twinOf("SML1GB")) == lower(base) && settings("SML1GB").raw().is_object()) twins.push_back("SML1GB");
+    if (lower(twinOf("SML1GB")) == lower(base) && rawSettings("SML1GB").raw().is_object()) twins.push_back("SML1GB");
     for (const PackInfo& p : gPacks)
         if (lower(twinOf(p.style)) == lower(base) && lower(p.style) != lower(winner)) twins.push_back(p.style);
     for (const std::string& tw : twins) {
@@ -593,16 +607,16 @@ StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::
     if (std::string b = v3Base(s); !b.empty()) s = b;
     // SML2Color is retired (Anthony, 2026-11-30: the SML2DX pack replaces it). Where it is not installed, a level that names it
     // loads as SML2DX when that is installed (ours; the level keeps its own GameTheme text).
-    if (lower(s) == "sml2color" && !settings(s).raw().is_object() && settings("SML2DX").raw().is_object()) s = "SML2DX";
+    if (lower(s) == "sml2color" && !rawSettings(s).raw().is_object() && rawSettings("SML2DX").raw().is_object()) s = "SML2DX";
     // A level that names a pack by its folder ("SML2 Up-To-Date") rather than its style ("Super Mario Land 2"): that pack.
-    if (!packFor(s) && !settings(s).raw().is_object())
+    if (!packFor(s) && !rawSettings(s).raw().is_object())
         for (const PackInfo& p : gPacks)
             if (lower(p.id) == lower(s)) { s = p.style; break; }
     // A style no data folder has (a level made with a style pack that is not installed, e.g. neoarc's online packs "Construct
     // SMW", "Construct SMB1", "NSMBDS", "Super Mario Land 2", "SMB2 (GG's Take)"): drawn as the nearest installed built-in
     // style its name points to, else SMB (ours, Beta 6: Anthony "why are all levels just smb1"; the level keeps its own
     // GameTheme). The first keyword found in the lower-case name wins, so the more specific keys come first.
-    if (lower(s) != "smb" && baseOf(s).empty() && !settings(s).raw().is_object()) {
+    if (lower(s) != "smb" && baseOf(s).empty() && !rawSettings(s).raw().is_object()) {
         const std::string n = lower(s);
         static const std::pair<const char*, const char*> kNearest[] = {
             {"nsmbu", "NSMBU"}, {"nsmbwii", "NSMBWii"}, {"nsmbw", "NSMBWii"}, {"nsmbr", "NSMBR"}, {"nsmb", "NSMB"},
@@ -613,7 +627,7 @@ StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::
             {"smb1", "SMB"}, {"smb", "SMB"}};
         std::string to = "SMB";
         for (const auto& [key, style2] : kNearest)
-            if (n.find(key) != std::string::npos && settings(style2).raw().is_object()) {
+            if (n.find(key) != std::string::npos && rawSettings(style2).raw().is_object()) {
                 to = style2;
                 break;
             }
@@ -661,7 +675,7 @@ StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::
     // Ours: a style that draws only its own themes maps the others to its closest one (the SM64 style's courses):
     // ThemeSettings "MvrThemeMap" = [[keyword, theme], ...], the first keyword found in the lower-case theme name
     // wins, else "MvrThemeDefault". Styles without these keys are unchanged.
-    const nlohmann::json& raw = settings(s).raw();
+    const nlohmann::json& raw = rawSettings(s).raw();
     if (auto mp = raw.find("MvrThemeMap"); mp != raw.end() && mp->is_array())
         for (const auto& kv : *mp)
             if (kv.is_array() && kv.size() == 2 && kv[0].is_string() && kv[1].is_string() &&
@@ -687,7 +701,7 @@ std::string StyleCatalog::fallbackTheme(const std::string& style, const std::str
         if (lower(it.key()) == lower(style)) addList(*it, theme);
     addList(fallbacks_.value("themes", nlohmann::json::object()), theme);  // standard theme names only
     // Anything else (a custom or style-only theme): the style's first, classic theme.
-    tries.push_back(settings(style).defaultTheme());
+    tries.push_back(rawSettings(style).defaultTheme());
     tries.push_back("Overworld");
     for (const std::string& t : tries)
         if (std::string hit = find(list, t); !hit.empty()) return hit;
