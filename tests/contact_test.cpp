@@ -685,6 +685,41 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                   "ground pound: 13-tick landing stall (FUN_005dc4a0 age > 12), no movement, then he walks again");
         }
 
+        // 18b. #69: a pound by big Mario goes through a stack of two bricks and lands on what is solid (ours; 2.1 stops at one block).
+        {
+            v.newLevel("pound stack");
+            v.levelData()["AbilityFlag"] = 0x200;
+            v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
+            v.applyAbilities();
+            v.giveBig();
+            for (int tx = 0; tx < 20; ++tx) { v.setTileForTests(tx, 13, 1); v.setTileForTests(tx, 14, 1); }
+            PlayerInput jr;
+            jr.jump = jr.right = true;
+            v.setTestInput(jr);
+            for (int i = 0; i < 20; ++i) v.tick();
+            PlayerInput down;
+            down.down = true;
+            v.setTestInput(down);
+            for (int i = 0; i < 120 && !(v.playerForTests().onGround() && !v.pounding()); ++i) { v.tick(); down.down = false; v.setTestInput(down); }
+            CHECK(v.displayTileForTests(3, 13) == 0 || v.displayTileForTests(5, 13) == 0, "pound stack: the upper brick row broke");
+            int broken14 = 0;
+            for (int tx = 0; tx < 20; ++tx) broken14 += v.displayTileForTests(tx, 14) == 0 ? 1 : 0;
+            CHECK(broken14 > 0, "pound stack: one pound broke the second brick row too (goes through the whole stack, #69)");
+            CHECK(std::fabs(v.playerForTests().y() - 240.0f) < 1.5f, "pound stack: he ends on the solid ground under the stack");
+        }
+        // 18c. #72: bumping a brick from below collects a coin lying on it.
+        {
+            v.newLevel("bump coin");
+            v.startPlaytest(60, 208);
+            v.setTestInput({}); v.tick();
+            v.setTileForTests(10, 11, 1);
+            v.addPlacedCoinForTests(10, 10);
+            const int c0 = v.coins();
+            v.hitBlockForTests(10, 11);
+            CHECK(v.coins() == c0 + 1, "bump: a coin resting on the block is collected (#72)");
+        }
+
         // 19. Item box (card ItemBox 0x20): a Fire Flower taken by big Mario stores a Mushroom; a second Mushroom does not replace
         // it; Item drops it from the top of the view and empties the box.
         {

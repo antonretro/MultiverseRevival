@@ -1000,6 +1000,25 @@ void LevelViewer::setTile(int tx, int ty, uint16_t id) {
     slopeShapeTick_ = ~0ull;
 }
 
+// #72: a placed coin resting on top of a bumped / broken block is collected for Mario (SMB1+ rule; ours, Anthony's call, 2.1 has none
+// to match). Same count / score / sound as touching it.
+int LevelViewer::collectCoinsOnBlock(int tx, int ty) {
+    const float bcx = tx * T + T / 2.0f, top = static_cast<float>(ty * T);
+    int n = 0;
+    for (Item& it : items_) {
+        if (it.state() != Item::State::Active || it.kind() != Item::Kind::Coin || !it.isPlaced()) continue;
+        if (std::fabs(it.x() - bcx) >= T * 0.75f || it.y() > top + 1.0f || it.y() < top - T - 2.0f) continue;
+        it.collect();
+        ++coins_;
+        ++cc_.coins;
+        score_ += 200;
+        playSE("Coin");
+        if (coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }
+        ++n;
+    }
+    return n;
+}
+
 // Block hit from below. Status: inferred — tile ids (1 brick, 2 "?", 3 hidden, 5 used) from the tile sheet and the
 // level data; contents from the level's Item list (Index = ty * width + tx); multi-coin bricks give up to 10 coins.
 int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
@@ -1077,6 +1096,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
         for (Item& it : items_)
             if (it.state() == Item::State::Active && std::fabs(it.x() - bcx) < T && std::fabs(it.y() - ty * T) < 3.0f)
                 it.bumpFromBelow(bcx);
+        collectCoinsOnBlock(tx, ty);
     };
     auto spawnItem = [&](int itemType) {
         if (itemType == 2019) { spawnYoshiEgg(tx, ty); return; }  // Yoshi Egg (YoshiEgg.h)
@@ -1169,6 +1189,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
             for (Item& it : items_)
                 if (it.state() == Item::State::Active && std::fabs(it.x() - (tx * T + T / 2.0f)) < T && std::fabs(it.y() - ty * T) < 3.0f)
                     it.bumpFromBelow(tx * T + T / 2.0f);
+            collectCoinsOnBlock(tx, ty);
         } else if (cb->bounceOnHit) {
             bump();
         }
@@ -1214,6 +1235,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
             for (Item& it : items_)
                 if (it.state() == Item::State::Active && std::fabs(it.x() - (tx * T + T / 2.0f)) < T && std::fabs(it.y() - ty * T) < 3.0f)
                     it.bumpFromBelow(tx * T + T / 2.0f);
+            collectCoinsOnBlock(tx, ty);
         } else {
             bump();
         }
@@ -2428,7 +2450,7 @@ bool LevelViewer::enterPipe() {
             inside = input_.left && player_.onGround() && std::fabs(player_.y() - (w.y + 2) * T) < 0.5f &&
                      player_.x() - player_.halfWidth() <= (w.x + 1) * T + 0.5f && player_.x() > (w.x + 1) * T;
         if (!inside) continue;
-        if (w.stage.empty() && !(isReturnPipe(w) && !returnStage_.empty()) && entranceFrom_ < 0) continue;
+        if (w.stage.empty() && !(isReturnPipe(w) && !returnStage_.empty()) && entranceFrom_ < 0 && !(w.pipeType == 2 && pipeExits_.count(w.exitIndex))) continue;
         pipeWarp_ = w;
         pipeEnterTicks_ = kPipeAnimTicks;
         pipeAnimHorz_ = (w.dir == Warp::Right || w.dir == Warp::Left);
@@ -2459,7 +2481,7 @@ bool LevelViewer::enterPipe() {
     return false;
 }
 
-void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form) {
+void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form, bool inPlace) {
     keepPower_ = true;
     player_.setBig(big);
     setForm(form);
@@ -2498,7 +2520,7 @@ void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form) {
     keepPower_ = true;
     player_.setBig(big);
     setForm(form);
-    respawn();
+    if (!inPlace) respawn();  // a same-stage pipe (PipeType 2) keeps the stage as it is: blocks, enemies and items stay (#68)
     player_.setBig(big);
     setForm(form);
     if (hasExit && playing_) {
@@ -2508,6 +2530,12 @@ void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form) {
         pipeStartY_ = startY;
         pipeEndX_ = endX;
         pipeEndY_ = endY;
+        // #77: the view is framed on the spot Mario comes out at, now, behind the fade: no pan from the old area, no jump while he
+        // climbs out (the exit animation holds it), bounds and the dead zone as the normal follow has them.
+        player_.spawn(endX, endY);
+        prevPX_ = endX;
+        prevPY_ = endY;
+        followCamera(true);
         player_.spawn(startX, startY);
         prevPX_ = startX;
         prevPY_ = startY;
@@ -4478,6 +4506,8 @@ void LevelViewer::tick() {
                         returnExit_ = pipeAtKey(w.x, w.y);
                     }
                     goToStage(w.stage, w.exitIndex);
+                } else if (w.pipeType == 2 && pipeExits_.count(w.exitIndex)) {
+                    spawnAtPipeExit(w.exitIndex, player_.big(), form_, true);  // same-stage pipe (gameflow EnterPipe kind 2) [C]
                 } else if (isReturnPipe(w) && !returnStage_.empty()) {
                     const std::string ret = returnStage_;
                     const int retExit = returnExit_;
@@ -4493,7 +4523,7 @@ void LevelViewer::tick() {
             --pipeExitTicks_;
             const float t = 1.0f - static_cast<float>(pipeExitTicks_) / static_cast<float>(kPipeAnimTicks);
             player_.spawn(pipeStartX_ + (pipeEndX_ - pipeStartX_) * t, pipeStartY_ + (pipeEndY_ - pipeStartY_) * t);
-            followCamera();
+            if (pipeExitTicks_ == 0) followCamera();  // held on the final frame while he climbs out (#77); follows again from the last tick
             return;
         }
         if (goal_ != Goal::None || b2_.seq != Batch2State::Seq::None) {
