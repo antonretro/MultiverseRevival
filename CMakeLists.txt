@@ -946,6 +946,12 @@ target_link_libraries(mvr_b6_yoshi_dj_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_b6_yoshi_dj_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Yoshi in an SMB1 stage, one PNG: build/mvr_yoshi_smb1_snapshot <out png> <game data folder>...
+add_executable(mvr_yoshi_smb1_snapshot tests/yoshi_smb1_snapshot.cpp)
+target_link_libraries(mvr_yoshi_smb1_snapshot PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_yoshi_smb1_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Note Block, Music Block, Marimba Block, Music Block Tuner: build/mvr_noteblock_tests [game data folder ...]
 add_executable(mvr_noteblock_tests tests/noteblock_test.cpp)
 target_link_libraries(mvr_noteblock_tests PRIVATE mvr_game SDL2::SDL2main)
