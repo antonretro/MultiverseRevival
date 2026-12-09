@@ -1,6 +1,7 @@
 #include "engine/ui/Kit.h"
 #include <SDL.h>
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -1847,7 +1848,7 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
     const float alpha = s.disabled ? 0.4f : 1.0f;
     const float hair = 1.0f / st().canvas.scale;
     if (primary) {
-        const Argb fillC = mix(l.accent, mix(l.accent, l.inkLight, 0.15f), hov);
+        const Argb fillC = mix(l.accent, mix(l.accent, l.inkLight, 0.34f), hov);  // hover / focus: a clearly lighter accent
         if (lip > 0) roundFill(r, b.moved(0, lip), rad, withAlpha(mix(l.accent, 0xFF000000u, 0.35f), alpha));
         roundFill(r, b, rad, withAlpha(fillC, alpha));
     } else {
@@ -1993,7 +1994,7 @@ float tabs(SDL_Renderer* r, uint32_t id, FRect track, const std::vector<TabItem>
         const FRect pill{pillX, s.y, pw, s.h};
         shadow(r, pill, pressR(pill), 1);
         // pad / key focus on the strip: the selected pill takes the hover look (lighter), no ring
-        roundFill(r, pill, pressR(pill), focused ? mix(l.accent, l.textBright, 0.22f) : l.accent);
+        roundFill(r, pill, pressR(pill), focused ? mix(l.accent, l.inkLight, 0.38f) : l.accent);
     }
     for (size_t i = 0; i < items.size(); ++i) {
         const TabItem& it = items[i];
@@ -2234,21 +2235,27 @@ void FocusRim::draw(SDL_Renderer* r, float radius, bool asBrackets) {
     const FRect rc = rect();
     // ONE marker: while the mouse is the input device (it moved a moment ago, or it rests on the focused item) the item's own
     // hover look IS the highlight and the rim stays out of the way; with keys / a pad the rim (the accent tint) is the highlight.
+#if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)  // consoles are pad-only (a touch-emulated mouse point sticks): always the rim
     {
-        static int lastMx = -1, lastMy = -1;
-        static double lastMove = -100.0;
-        int mx = 0, my = 0;
-        SDL_GetMouseState(&mx, &my);
-        const double now = anim::now();
-        if (mx != lastMx || my != lastMy) {
-            if (lastMx >= 0) lastMove = now;
-            lastMx = mx;
-            lastMy = my;
+        // The input device is whichever sent the last REAL event: a mouse motion / click (not a touch-emulated one) or a key / pad
+        // press. Only genuine events count, so a screen change never hides the rim.
+        static std::atomic<int> lastDevice{0};  // 0 = keys / pad, 1 = mouse
+        static bool watching = false;
+        if (!watching) {
+            watching = true;
+            SDL_AddEventWatch([](void*, SDL_Event* e) -> int {
+                switch (e->type) {
+                    case SDL_MOUSEMOTION: if (e->motion.which != SDL_TOUCH_MOUSEID) lastDevice = 1; break;
+                    case SDL_MOUSEBUTTONDOWN: if (e->button.which != SDL_TOUCH_MOUSEID) lastDevice = 1; break;
+                    case SDL_KEYDOWN: case SDL_CONTROLLERBUTTONDOWN: case SDL_JOYBUTTONDOWN: case SDL_JOYHATMOTION: lastDevice = 0; break;
+                    default: break;
+                }
+                return 0;
+            }, nullptr);
         }
-        const float sc = std::max(0.01f, st().canvas.scale);
-        const bool over = rc.contains(static_cast<float>(mx) / sc, static_cast<float>(my) / sc);
-        if (now - lastMove < 0.6 || over) return;
+        if (lastDevice == 1) return;  // mouse: the item's own hover look is the one highlight
     }
+#endif
     (void)asBrackets;  // the corner brackets are gone everywhere (Anthony): the same grey wash as focusRing()
     // A button-sized radius (rSmall or less) means a pressable control: it follows the skin's shape (pill / circle).
     focusRing(r, rc, radius <= rSmall + 0.01f ? pressR(rc) : radius);
