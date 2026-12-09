@@ -56,6 +56,9 @@ public:
     std::vector<std::string> styles() const;  // shown styles, sorted (no v3 copies, no add-ons)
     // What a level's (GameTheme, Theme) means in the merged list (editor values). "" style = SMB.
     Pair canonical(const std::string& style, const std::string& theme) const;
+    // A style name no data folder or pack has (a level made with a pack that is not installed): canonical draws it as the
+    // nearest built-in style. "" / "SMB" / v3 copies / add-ons / installed styles are not missing.
+    bool missing(const std::string& style) const;
     // Which style folder and theme name draw it (an add-on extra goes back to its add-on).
     Pair real(const std::string& style, const std::string& theme) const;
     std::vector<std::string> themes(const std::string& style) const;  // merged theme list of a shown style

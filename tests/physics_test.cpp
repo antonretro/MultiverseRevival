@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <utility>
+#include <vector>
 #include "game/player/Player.h"
 #include "game/player/PlayerAnim.h"
 #include "game/states/StageCamera.h"
@@ -158,6 +159,58 @@ static void cameraLookAhead() {
             }
             CHECK(forward && worst <= 4 + 1e-9, "Wall stop: eased, never past the follow's step, never backwards");
             CHECK(std::fabs(x - bound) < 0.01, "Wall stop: the eased stop ends at the wall");
+        }
+        {  // Braking (Beta 6): the installed build went 9, 9, 9, 12 px a tick, then 0. Now, with the follow wanting 9 px a tick
+           // and the last step fed back (LevelViewer::camStepX_): every step <= the one before, <= the follow's 9, never
+           // backwards, the slowdown spread over the last tile (several shrinking steps, not one), landing on the wall.
+            double x = 300, last = 0;
+            bool shrink = true, forward = true;
+            int braking = 0;
+            std::vector<double> steps;
+            for (int t = 0; t < 240; ++t) {
+                const double nx = StageCamera::wallStopX(x, x + 9, 416, 640, 0, 14, 400, 16, solid, false, last);
+                const double step = nx - x;
+                if (!steps.empty() && step > steps.back() + 1e-9) shrink = false;
+                forward = forward && step >= 0 && step <= 9 + 1e-9 && nx <= bound + 1e-9;
+                if (step > 0 && step < 9 - 1e-9) ++braking;
+                steps.push_back(step);
+                last = step;
+                x = nx;
+            }
+            CHECK(shrink, "Wall stop: each step is no longer than the one before (monotonic slowdown, no big last step)");
+            CHECK(forward, "Wall stop: no step longer than the follow's own, never backwards, never past the wall");
+            CHECK(braking >= 4, "Wall stop: the slowdown takes several ticks over the last tile, not a hard stop");
+            CHECK(std::fabs(x - bound) < 1e-6, "Wall stop: it lands exactly on the wall");
+            double before = 0;  // the follow's own 9 px steps come first: the braking starts inside about the last tile
+            for (double s : steps) { if (s < 9 - 1e-9) break; before += s; }
+            CHECK(bound - (300 + before) <= 16 + 9 + 1e-9, "Wall stop: braking starts within about one tile of the wall");
+            // Stopped in the last tile, then running on: it moves again (never stuck short of the wall), no faster than the follow.
+            const double y = bound - 10;
+            const double first = StageCamera::wallStopX(y, y + 3, 416, 640, 0, 14, 400, 16, solid, false, 0) - y;
+            CHECK(first > 0 && first <= 3, "Wall stop: from still inside the last tile it moves on, no faster than the follow");
+            {  // Near still (the follow's ease left a tiny last step), then pushing on: it rejoins the curve and lands in a few ticks.
+                double z = bound - 10, zl = 0.01;
+                int ticks = 0;
+                while (ticks < 12 && std::fabs(z - bound) >= 1e-6) {
+                    const double nz = StageCamera::wallStopX(z, z + 3, 416, 640, 0, 14, 400, 16, solid, false, zl);
+                    zl = nz - z;
+                    z = nz;
+                    ++ticks;
+                }
+                CHECK(std::fabs(z - bound) < 1e-6, "Wall stop: from a near-still view (last step 0.01) it still lands on the wall within a few ticks");
+            }
+            // The same toward a wall on the left (Mario past it, column 60).
+            double lx = 900, ll = 0, prevStep = 1e9;
+            bool lshrink = true;
+            for (int t = 0; t < 240; ++t) {
+                const double nx = StageCamera::wallStopX(lx, lx - 9, 416, 960, 0, 14, 400, 16, solid, false, ll);
+                const double step = lx - nx;
+                lshrink = lshrink && step <= prevStep + 1e-9 && step >= 0 && nx >= 800 - 1e-9;
+                prevStep = step;
+                ll = nx - lx;
+                lx = nx;
+            }
+            CHECK(lshrink && std::fabs(lx - 800) < 1e-6, "Wall stop (left): the same smooth slowdown onto the wall");
         }
         gapRow = 7;
         CHECK(StageCamera::wallStopX(500, 500, 416, 640, 0, 14, 400, 16, solid) == 500, "Wall stop: a gap anywhere in the column releases it");

@@ -755,12 +755,33 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
 
 void setHeadlineFonts(std::vector<HeadlineFont> chain) { st().headFonts = std::move(chain); }
 
+namespace {
+// displayText with the INK of the letters (their drawn pixels, from the font's own glyph boxes) centred on cy, at any size.
+// The Display face's line box is taller than its capitals and they sit high in it, so centring the box (or a fixed nudge,
+// the old `height * 0.14`) left headers low in their stripes at some sizes (Anthony's PAUSE shot, Beta 6).
+void displayInkCentred(SDL_Renderer* r, std::string_view s, float cx, float cy, float size, Argb c) {
+    const float h = lineH(size);
+    if (pixelText(Weight::Display)) {
+        displayText(r, s, cx, cy - h / 2, h, size, Align::Center, c);
+        return;
+    }
+    const TrueTypeFont* f = face(Weight::Display);
+    const float g = glyphSize(size), px = ttfSize(f, g);
+    float top = -0.7f * px, bottom = 0;  // no ink (all spaces): a capital's height on the baseline
+    if (!f->inkF(lang::trv(s), px, top, bottom)) { top = -0.7f * px; bottom = 0; }
+    const float baseline = cy - (top + bottom) / 2;
+    // displayText -> textMid -> text(): baseline = y + (h - 1.35 size) / 2 + lineH(size) / 2 + 0.35 g, solved for y.
+    const float y = baseline - (h - size * 1.35f) / 2 - lineH(size) / 2 - 0.35f * g;
+    displayText(r, s, cx, y, h, size, Align::Center, c);
+}
+}  // namespace
+
 float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float height, float maxW, HeadlineColours colours) {
     State& g = st();
     if (g.alpha < 0.01f || s.empty()) return 0;
     if (!g.skin || !g.skin->font().loaded()) {  // no pixel font: the menu header look
         const float size = height * 0.9f;
-        displayText(r, s, cx, cy - lineH(size) / 2, lineH(size), size, Align::Center);
+        displayInkCentred(r, s, cx, cy, size, 0xFFFFFFFF);
         return textW(s, size, Weight::Display);
     }
     // The header font (Options > Video > Header font; the default on PC is Mario: MARIO_Font_v3_Solid.otf, the one the LEVELS
@@ -769,15 +790,14 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
     if (g.fonts.customDisplay && g.fonts.display && g.fonts.headerFontStyle != 3) {  // also at 400x240: headers are big enough for the Mario font
         std::string up(s);
         for (char& ch : up) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-        // The font's line box is taller than its capitals and its glyphs sit high in it, so a header sized to its stripe overflowed
-        // the top edge at small sizes: 0.82 of the height and a nudge down keep letters and outline inside the stripe.
+        // 0.82 of the height keeps letters and outline inside the stripe; the letters' ink is centred on cy (displayInkCentred).
         float size = height * 0.82f;
         if (maxW > 0) {
             const float w = textW(up, size, Weight::Display);
             if (w > maxW && w > 0) size *= maxW / w;
         }
         const Argb c = colours == HeadlineColours::Gold ? argb(0xF8D838) : argb(0xFFFFFF);
-        displayText(r, up, cx, cy - height * 0.65f + height * 0.14f, height * 1.3f, size, Align::Center, c);
+        displayInkCentred(r, up, cx, cy, size, c);
         return textW(up, size, Weight::Display);
     }
     std::string up(s);
@@ -791,17 +811,34 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
     };
     std::vector<Pick> picks;
     int textPx = 0;  // font pixels (the outline is a separate 1 device pixel pass, not part of the width)
+    // The line's ink rows in the 8-pixel cell (first inked row, one past the last), so the LETTERS centre on cy, not the cell:
+    // the Demo 2.1 Font.png capitals fill rows 0-6 [C, measured from the file], SML1's 1-6, a few styles' 0-7.
+    int inkTop = BitmapFont::kCell, inkBottom = 0;
     for (size_t i = 0; i < up.size();) {
         size_t j = i;
         const unsigned code = BitmapFont::nextCode(up, j);
         Pick p{i, j - i, code, &g.skin->font(), &g.skin->textures()};
+        int top = 0, bottom = BitmapFont::kCell - 1;  // the skin's font (Demo 2.1 Font / FontPP): rows 0-6
         if (code < 256)
             for (const HeadlineFont& hf : g.headFonts)
-                if (hf.font && hf.tex && hf.has[code]) { p.font = hf.font; p.tex = hf.tex; break; }
+                if (hf.font && hf.tex && hf.has[code]) {
+                    p.font = hf.font;
+                    p.tex = hf.tex;
+                    if (hf.inkBottom[code] > hf.inkTop[code]) top = hf.inkTop[code], bottom = hf.inkBottom[code];
+                    else top = 0, bottom = BitmapFont::kCell;
+                    break;
+                }
+        if (code != ' ') {
+            const SpriteFrame* fr = p.font->glyph(code);
+            const int oy = fr ? static_cast<int>(fr->oy) : 0;  // drawn at y - oy (BitmapFont::drawRun)
+            inkTop = std::min(inkTop, top - oy);
+            inkBottom = std::max(inkBottom, bottom - oy);
+        }
         textPx += p.font->advance(code);
         picks.push_back(p);
         i = j;
     }
+    if (inkBottom <= inkTop) inkTop = 0, inkBottom = BitmapFont::kCell;
     const float scale = g.canvas.scale;  // device pixels per u
     // Whole device pixels per font pixel, so the letters stay crisp; one step smaller until the line fits.
     int n = std::max(1, static_cast<int>(std::lround(height * scale / BitmapFont::kCell)));
@@ -811,7 +848,11 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
     SDL_RenderGetScale(r, &sx, &sy);
     SDL_RenderSetScale(r, static_cast<float>(n), static_cast<float>(n));
     const int x0 = static_cast<int>(std::lround(cx * scale / n - textPx / 2.0f));
-    const int y0 = static_cast<int>(std::lround(cy * scale / n - BitmapFont::kCell / 2.0f));
+    // The cell top in device pixels with the ink's middle on cy; whole font pixels for the draw, the rest (0..n-1 device
+    // pixels) as a viewport shift in every pass, so the letters sit exactly centred at any scale.
+    const float topDev = cy * scale - (inkTop + inkBottom) * n / 2.0f;
+    const int y0 = static_cast<int>(std::floor(topDev / n));
+    const int yFix = static_cast<int>(std::lround(topDev - static_cast<float>(y0 * n)));
     auto withA = [&](unsigned rgb, float a) {
         const unsigned al = static_cast<unsigned>(std::lround(255.0f * std::clamp(a * g.alpha, 0.0f, 1.0f)));
         return (std::max(1u, al) << 24) | (rgb & 0xFFFFFF);
@@ -824,7 +865,7 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
         else SDL_GetRendererOutputSize(r, &ow, &oh);
         // The viewport is stored in device pixels when the scale is 1, so shift it there, then go back to n.
         SDL_RenderSetScale(r, 1.0f, 1.0f);
-        const SDL_Rect dev{dx, dy, ow, oh};
+        const SDL_Rect dev{dx, dy + yFix, ow, oh};
         SDL_RenderSetViewport(r, &dev);
         SDL_RenderSetScale(r, static_cast<float>(n), static_cast<float>(n));
         int x = x0, k = 0;

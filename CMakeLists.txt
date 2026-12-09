@@ -1175,6 +1175,13 @@ if(MINGW)
     target_link_options(mvr_style_dupe_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Theme picker picture scheduling + prefetch warm-up (b6-pickerperf): build/mvr_preview_schedule_tests (no game data needed)
+add_executable(mvr_preview_schedule_tests tests/preview_schedule_test.cpp)
+target_link_libraries(mvr_preview_schedule_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_preview_schedule_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # Door key flight: build/mvr_door_key_tests
 add_executable(mvr_door_key_tests tests/door_key_test.cpp)
 target_link_libraries(mvr_door_key_tests PRIVATE mvr_game)

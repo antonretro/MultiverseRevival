@@ -133,6 +133,9 @@ int main() {
         Enemy gal(Enemy::Kind::Goomba, 100, 160);
         gal.setType(3043);
         CHECK(gal.frame(0) == 168 && gal.frame(16) == 169, "Galoomba walks on 168/169, every 16 ticks");
+        gal.stomp(90);
+        CHECK(gal.state() == Enemy::State::Shell && gal.flipY() && gal.frame(0) == 170 && gal.frame(16) == 170,
+              "Stunned Galoomba: 170 (then 171 after 30 ticks of its stun clock), upside down (Demo 2.1 FUN_004943c0)");
         Enemy goomba(Enemy::Kind::Goomba, 100, 160);
         CHECK(goomba.frame(0) == 0 && goomba.frame(8) == 0 && goomba.frame(16) == 1, "Goomba steps every 16 ticks");
         Enemy koopa(Enemy::Kind::GreenKoopa, 100, 160);
@@ -148,6 +151,9 @@ int main() {
               "E_ sheet keys from the skin table (aliases have none)");
         CHECK(Enemy::sheetKey(3025) && std::string(Enemy::sheetKey(3025)) == "E_DryBone",
               "Dry Bones uses E_DryBone (Demo 2.1 skin table 0xbd1), not E_DryBones");
+        CHECK(Enemy::sheetKey(3051) && std::string(Enemy::sheetKey(3051)) == "E_PiranhaPlant" && Enemy::sheetKey(3084) &&
+                  std::string(Enemy::sheetKey(3084)) == "E_PiranhaPlant",
+              "Aggressive / Jumping Piranha draw from the plain plant's E_PiranhaPlant (Demo 2.1 ctor type word 0xbbb)");
         bool animated = false;
         CHECK(std::string(koopa.animation(animated)) == "ShellSpin" && animated, "Kicked shell plays ShellSpin");
     }

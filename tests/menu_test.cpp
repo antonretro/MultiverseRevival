@@ -6,6 +6,7 @@
 #include <cmath>
 #include <SDL.h>
 #include <cstdio>
+#include "engine/audio/PauseMusic.h"
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
 #include "game/states/StageClearScreen.h"
@@ -33,6 +34,25 @@ static UiInput press(bool UiInput::*key) {
 static const UiInput kIdle{};
 
 int main(int, char**) {
+    {
+        // The dialogue box's Next / Close idle hop (Beta 6, "make its bobbing smooth"): sine-eased, never rounded, small steps
+        // every 60 fps frame, resting softly at the bottom (no bounce).
+        float lo = 0, hi = -9, worst = 0;
+        int distinct = 0;
+        float last = mvr::idleHop(0.0f);
+        for (int f = 1; f <= 120; ++f) {
+            const float y = mvr::idleHop(f / 60.0f);
+            lo = std::min(lo, y);
+            hi = std::max(hi, y);
+            worst = std::max(worst, std::fabs(y - last));
+            if (std::fabs(y - last) > 1e-4f && std::fabs(y * 2 - std::round(y * 2)) > 1e-3f) ++distinct;  // off the old half-unit grid
+            last = y;
+        }
+        CHECK(lo > -1.5f - 1e-4f && lo < -1.45f && hi <= 1e-6f, "Close hop: 0 (rest) to -1.5 u");
+        CHECK(worst < 0.25f, "Close hop: no frame moves more than a quarter unit (no visible steps)");
+        CHECK(distinct > 60, "Close hop: sub-unit positions, not snapped to half units");
+        CHECK(std::fabs(mvr::idleHop(1.0f / 60) - mvr::idleHop(0.0f)) < 0.05f, "Close hop: eases off the rest position (no hard bounce)");
+    }
     {
         TitleScreen t;
         CHECK(t.pressStart(), "Title opens on PRESS ANY KEY TO START");
@@ -297,6 +317,47 @@ int main(int, char**) {
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::left));
         CHECK(o.config.volumeSE == 90 && o.config.volumeBGM == 90, "Left on Sound effects changes only S.E");
+        // Music when paused (Beta 6): Lower (default) / Off / Keep playing, a choice row under the volumes.
+        o.update(press(&UiInput::down));
+        CHECK(o.focusItem() == OptionsScreen::kPauseMusic && OptionsScreen::kind(OptionsScreen::kPauseMusic) == OptionsScreen::Kind::Choice,
+              "Sound: Music when paused follows the volumes, a choice row");
+        CHECK(o.config.pauseMusic == GameConfig::PauseMusicLower && o.valueText(OptionsScreen::kPauseMusic) == "Lower",
+              "Music when paused defaults to Lower");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.pauseMusic == GameConfig::PauseMusicOff,
+              "Right: Off");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.pauseMusic == GameConfig::PauseMusicKeep &&
+                  o.valueText(OptionsScreen::kPauseMusic) == "Keep playing",
+              "Right again: Keep playing");
+        {
+            GameConfig saved;
+            CHECK(saved.fromJson(o.config.toJson()) && saved.pauseMusic == GameConfig::PauseMusicKeep, "Music when paused is saved and loaded");
+            GameConfig old;
+            CHECK(old.fromJson(R"({"VolumeBGM": 80})") && old.pauseMusic == GameConfig::PauseMusicLower, "an old config without the key reads Lower");
+            GameConfig odd;
+            CHECK(odd.fromJson(R"({"PauseMusic": "Loud"})") && odd.pauseMusic == GameConfig::PauseMusicLower, "an unknown value reads Lower");
+        }
+        o.resetItem(OptionsScreen::kPauseMusic);
+        CHECK(o.config.pauseMusic == GameConfig::PauseMusicLower && !o.changed(OptionsScreen::kPauseMusic), "the row reset restores Lower");
+        {
+            // The fade: Lower eases the music to 30% in ~0.25 s and back after Continue; Off holds it; Keep leaves it.
+            PauseMusic pm;
+            pm.tick(PauseMusic::Lower, true, 1.0f / 60);
+            CHECK(pm.gain < 1.0f && pm.gain > 0.9f && !pm.held, "Lower: the first paused frame starts a fade, not a jump");
+            float last = pm.gain;
+            bool down = true;
+            for (int i = 0; i < 30; ++i) { pm.tick(PauseMusic::Lower, true, 1.0f / 60); down = down && pm.gain <= last; last = pm.gain; }
+            CHECK(down && std::fabs(pm.gain - PauseMusic::kLowGain) < 1e-4f, "Lower: down to 30% within half a second, never back up");
+            for (int i = 0; i < 30; ++i) pm.tick(PauseMusic::Lower, false, 1.0f / 60);
+            CHECK(std::fabs(pm.gain - 1.0f) < 1e-4f && !pm.held, "Lower: Continue brings the music back to full");
+            PauseMusic off;
+            off.tick(PauseMusic::Off, true, 1.0f / 60);
+            CHECK(off.held && off.gain == 1.0f, "Off: the music is held at once (the original's pause)");
+            off.tick(PauseMusic::Off, false, 1.0f / 60);
+            CHECK(!off.held, "Off: Continue resumes it");
+            PauseMusic keep;
+            for (int i = 0; i < 30; ++i) keep.tick(PauseMusic::Keep, true, 1.0f / 60);
+            CHECK(!keep.held && keep.gain == 1.0f, "Keep playing: no change");
+        }
         // Video tab: window size, UI size, view, full screen, pixel grid, HD, frame rate, VSync, accent.
         o.setTab(OptionsScreen::kTabVideo);
         CHECK(o.focusItem() == OptionsScreen::kZoom, "Video opens on Window size");

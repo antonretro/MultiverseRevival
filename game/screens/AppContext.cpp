@@ -662,6 +662,10 @@ void AppContext::showIntro() {
     intro.setWorldLabel(mvr::StageIntroCard::worldLabelFor(viewer.hudWorldName(), viewer.worldTitle()));  // "WORLD 1-3" in the top strip
     intro.setAbilities(viewer.abilityFlags());  // ability cards along the bottom (GameStateStageIntro FUN_005e6c30)
     intro.setClearConditions(viewer.clearConditions());  // the clear condition card above them (ours, MM2)
+    // A level made with a style pack this game does not have (Beta 6, "why are all levels just smb1"): say which built-in
+    // style stands in for it (StyleCatalog::canonical picks the nearest one). Once per level open: this intro also runs after
+    // every death and time-up, the note does not (LevelViewer::takeMissingPackNote).
+    if (const std::string note = viewer.takeMissingPackNote(); !note.empty()) gameToasts.push(note);
     screen = config.skipStageIntro ? ScreenId::Play : ScreenId::Intro;
     // StageIntro starts with a 40-frame fade in (GameStateTitle.c:293, confirmed).
     if (screen == ScreenId::Intro) fx.start(Fx::FadeIn, 40);
@@ -776,8 +780,8 @@ void AppContext::openStageClear() {
     } else {
         rec.best = {ms, viewer.score()};  // a new, unsaved level: shown, not kept
     }
-    std::string title = viewer.level().title;
-    if (title.empty()) title = fs::path(file).stem().string();
+    // The level's own name, never the downloaded file's "[online id]" (displayNameFor via worldTitle; Anthony, Beta 6).
+    const std::string title = viewer.worldTitle();
     const std::string back = backLabel();  // where the stage was started from (Anthony)
     stageClear.open(title, ms, viewer.score(), rec, back, !file.empty());
     {  // the clear conditions' results ("Collect 50 coins   50 / 50"), as Mario was at the goal (ours, MM2)
@@ -1200,8 +1204,9 @@ void AppContext::openPause() {
         pause.setEditable(!file.empty() && run != Run::Challenge, !file.empty() && !mvr::isInFolder(file, saveDir));
         pause.setBackLabel(backLabel());  // "Back to Levels" / "Back to My Levels" / ... / "Go to Title"
         // The level card under PAUSE (which level this is): title, creator, where it is from and the sub-area Mario is in.
-        std::string title = viewer.level().title;
-        if (title.empty() && !file.empty()) title = fs::path(file).stem().string();
+        // Its own saved name, else the file name without a downloaded level's " [online id]" (displayNameFor via worldTitle, the
+        // same as the intro card, the clear screen, the hub and the editor; Anthony: "random ass code shouldn't show").
+        const std::string title = viewer.worldTitle();
         const std::string credited = file.empty() ? std::string() : creditedCreator(file);  // a Discord level: its forum author
         std::string where;
         if (run == Run::Pack && packIndex < packs.size()) where = "Stage pack: " + packs[packIndex].name;

@@ -5,6 +5,7 @@
 #include <array>
 #include <set>
 #include <cmath>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -271,6 +272,7 @@ public:
     bool legacyStyle() const { return themeSettings_.legacy(); }
     // HD textures (<name>@2x.png partners). Takes effect on the next level set-up.
     void setHdTextures(bool on) { hdTextures_ = on; }
+    bool hdTextures() const { return hdTextures_; }
     // Options > Camera: StageCamera::Original (Demo 2.1) or StageCamera::Revival (ours, the default).
     void setCameraMode(int mode) { cameraMode_ = mode; }
     // Options > Character (GameConfig "Character", ours): Mario, Luigi, Toad or Peach. The level plays as the chosen one
@@ -357,6 +359,17 @@ public:
     struct Fallback { std::string kind, what; };
     const std::vector<Fallback>& fallbacks() const { return fallbacks_; }
     void noteFallback(const char* kind, const std::string& what);
+    // The open level names a style pack that is not installed: its name ("" = none); missingStandIn() is the built-in style
+    // its main stage draws with instead.
+    const std::string& missingStylePack() const { return missingPack_; }
+    const std::string& missingStandIn() const { return missingStandIn_; }
+    // "Style pack <name> missing, using <style>" the first time after the level was opened (openLevel / newLevel), then "":
+    // the stage intro runs again after each death and time-up, the note does not.
+    std::string takeMissingPackNote() {
+        if (missingPack_.empty() || missingNoted_ || missingStandIn_ == missingPack_) return {};
+        missingNoted_ = true;
+        return "Style pack " + missingPack_ + " missing, using " + missingStandIn_;
+    }
     const std::vector<std::string>& spriteDirs() const { return spriteDirs_; }
     // The open style's and its BaseTheme's own Sprite folders (level's data folder first), e.g. for the editor palette.
     const std::vector<std::string>& styleSpriteDirs() const { return styleSpriteDirs_; }
@@ -587,6 +600,10 @@ public:
     // Starts decoding the big pictures a switch to style / theme will load (layers, backgrounds, tiles, Mario) on worker
     // threads (engine/render/TexturePrefetch), so applying it finds them decoded. A newer call replaces the older.
     void prefetchStyle(const std::string& style, const std::string& theme);
+    // The picture files a sample stage of style / theme will most likely load (b6-pickerperf): the style's (and its
+    // BaseTheme's) sheets named after the theme or its Overworld fallback, plus the shared ones (Background, MapObject,
+    // Pipe, Mario...). A best guess (a file it misses loads on the main thread as before); biggest first, capped.
+    std::vector<std::filesystem::path> previewSpriteFiles(const std::string& style, const std::string& theme);
     // Draws the sample stage in style/theme into `target` (a 416x240 render target). False on failure.
     bool renderPreview(const std::string& style, const std::string& theme, SDL_Texture* target);
     // The camera's whole-pixel position for a frame: interpolated once, then rounded (sprites use lround too).
@@ -700,6 +717,7 @@ private:
 
     // camera
     double camX_ = 0, camY_ = 0, prevCamX_ = 0, prevCamY_ = 0;
+    double camStepX_ = 0;  // followCamera: the view's horizontal move last tick (the wall stop brakes from it; 0 after a snap)
     bool autoScrollRight_ = false;  // this stage's camera moves right by itself (set by followCamera)
     bool wallJumpOption_ = true, styleWallJump_ = false;
     int abilityFlags_ = 0;          // the stage's AbilityFlag in play (applyAbilities)
@@ -985,6 +1003,9 @@ private:
     void showMergedStyle();
     nlohmann::json origStyle_, origTheme_;  // the level's own GameTheme / Theme when shown merged (null: unchanged)
     std::string shownStyle_, shownTheme_;
+    std::string missingPack_;  // the level's GameTheme when that style pack is not installed (drawn as shownStyle_), else ""
+    std::string missingStandIn_;  // the main stage's stand-in style for missingPack_
+    bool missingNoted_ = false;   // takeMissingPackNote gave its note since the level was opened
     std::unordered_map<std::string, SpriteSheet> layerSheets_;  // Layer<Name>.sprite by "<folder>|<name>
     TextureCache::Found tileLookup_;     // how the tile sheet was found
     bool hdTextures_ = false;
@@ -1388,6 +1409,7 @@ private:
     PlatformState plat_;
     static bool isPlatformObject(const std::string& group, int type);
     void addPlatformCells(const nlohmann::json& o);
+    std::vector<struct PlatformCell> platformCellsOf(const nlohmann::json& o) const;  // game/objects/Platforms.h, no side effects
     void spawnPlatforms();
     void updatePlatforms();  // after Mario's tick: lifts move, carry him and catch him from above
     void drawPlatforms(int cx, int cy);

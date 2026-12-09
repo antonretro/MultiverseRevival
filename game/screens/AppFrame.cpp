@@ -148,8 +148,11 @@ void AppContext::tick() {
     // states: GameStateTitle "Title", GameStateWorldStage "StageList", GameStateCredits "CreditsMenu",
     // GameStateGameOver "GameOver". The stage intro card is silent (inferred).
     current().music();  // the screen's own (most screens: none)
-    // Pause holds the stage music where it is (FMOD Channel::setPaused, confirmed).
-    audio.pauseBGM(flags().pausesMusic);
+    // The pause menu and what opens from it: Options > Sound > Music when paused. Lower fades the music to ~30% and back on
+    // Continue; Off holds it where it is (Demo 2.1: FMOD Channel::setPaused, confirmed); Keep playing leaves it.
+    pauseMusic.tick(config.pauseMusic, flags().pausesMusic, 1.0f / 60);
+    audio.pauseBGM(pauseMusic.held);
+    audio.setBgmGain(pauseMusic.gain);
 }
 
 // A frame: the world at 416x240 (scaled up whole-number sharp), then HUD / menus / editor on the UI canvas

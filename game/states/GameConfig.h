@@ -138,6 +138,12 @@ struct GameConfig {
     // to talk (default): NPCs set to talk on touch and Speech Points wait for Up / a tap; false = Automatic (original).
     // Saved as "PressToTalk" / "Automatic".
     bool pressToTalk = true;
+    // "PauseMusic" (ours, Beta 6; Options > Sound > Music when paused): what the stage music does while the pause menu is up.
+    // Lower (default): fades to ~30% and back on Continue; Off: held silent, resumes where it was (Demo 2.1's own pause:
+    // FMOD Channel::setPaused on the music channels, GameStatePause enter @00622940 [C]); Keep playing: unchanged.
+    // Saved as "Lower" / "Off" / "Keep"; a config without the key (older builds) reads Lower.
+    enum PauseMusicMode { PauseMusicLower, PauseMusicOff, PauseMusicKeep };
+    int pauseMusic = PauseMusicLower;
     std::array<int, kActionCount> keys = defaultKeys();  // SDL_Keycode per action
     // Pad buttons per action (engine/platform/GamePad.h PadButton ids, -1 = none). Slot 0 is the one rebinding sets.
     static constexpr int kPadSlots = 2;

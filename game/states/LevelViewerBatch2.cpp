@@ -390,6 +390,21 @@ void LevelViewer::updateBatch2() {
         c.tick(collide, stageGravity_, px, py - ph * 0.5f);
         if (c.dying() || !alive) continue;
         fireballHit(c.x(), c.y(), c.halfWidth(), c.height());  // fireballs just burst on it (vf181 lists no fire source)
+        // A kicked shell: Demo 2.1 hurt table FUN_0047c570 (ChainChomp vtable 0xbbee04 slot 254) [C] takes source 0xd only
+        // while the chomp has no stake (+0x150 null, or the stake's +4 clear); 2019 vf181 has the same rule for its source 9.
+        // That 0xd / 9 is the kicked shell is [I]: it is the one source BuzzyBeetle and FrozenIce take and Boo does not. So a
+        // shell passes a chomp still on its chain (as before) and knocks out a free one (chain snapped, or ChainedToStake off).
+        if (!c.chained()) {
+            bool shelled = false;
+            for (const Enemy& e : enemies_)
+                if (e.state() == Enemy::State::ShellSliding &&
+                    boxesOverlap(c.x() - c.halfWidth(), c.y() - c.height(), c.x() + c.halfWidth(), c.y(), e.x() - e.halfWidth(), e.y() - e.height(), e.x() + e.halfWidth(), e.y())) {
+                    c.knockAway(e.x());
+                    shelled = true;
+                    break;
+                }
+            if (shelled) { awardKill(200); playSE("Kicked"); continue; }
+        }
         if (!boxesOverlap(ml, mt, mr, mb, c.x() - c.halfWidth(), c.y() - c.height(), c.x() + c.halfWidth(), c.y())) continue;
         if (starTicks_ > 0) { c.knockAway(px); awardKill(200); playSE("Kicked"); }
         else if (hazard()) return;
@@ -842,7 +857,8 @@ void LevelViewer::drawGoalPosts(int cx, int cy, int part) {
             if (sheetWithFrame("MapObject", fi, sh, tex)) drawFrame(sh, tex, fi, x, y, cx, cy);
         };
         if (part == 1) {
-            if (!g.hit()) sprite(80, g.x(), g.barY());
+            // Between its last two ticks at this frame's alpha (smooth at any frame rate, with the interpolated camera).
+            if (!g.hit()) sprite(80, g.x(), g.y() + (playing_ ? g.drawOffset(alpha_) : g.offset()));
             continue;
         }
         const float px = part == 0 ? g.x() - 16 : g.x() + 16;

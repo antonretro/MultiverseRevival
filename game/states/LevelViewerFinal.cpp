@@ -87,6 +87,7 @@ bool LevelViewer::skyExitFall() {
     player_.spawn(fin_.skyExit.exitX, SkyExit::kReturnY);
     const double maxCam = std::max(0.0, static_cast<double>(level_.widthTiles * T - screenLayout().worldW));
     camX_ = prevCamX_ = std::clamp(static_cast<double>(fin_.skyExit.cameraX()), 0.0, maxCam);
+    camStepX_ = 0;
     ++fin_.skyReturns;
     return true;
 }

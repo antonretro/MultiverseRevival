@@ -10,6 +10,7 @@
 // close hint. Look: a style-aware card (cream with dark ink for the SMB-era styles, dark with white text for the rest),
 // the speaker's name plate with an icon, a tail to the speaker when it is on screen, a short pop-in (none with Reduce
 // motion). Options > Menu look: Classic keeps the Beta 4 pixel box (game/ui/MessageBox.h), drawn in the world pass.
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -75,6 +76,10 @@ struct ClassicDialogueText {
     bool outline = false;        // dark boxes: outlined white text
 };
 void drawClassicDialogueText(SDL_Renderer* r, const UiSkin& skin, const ClassicDialogueText& t);
+
+// The idle hop of the box's Next / Close button (ours, Beta 6: Anthony "make its bobbing smooth"): `t` seconds of real time ->
+// a y offset in kit units, 0 (rest) up to -1.5, sine-eased at both ends (a cosine), one hop every 0.63 s, never rounded.
+inline float idleHop(float t) { return -0.75f * (1.0f - std::cos(t * 10.0f)); }
 
 // Press to talk (Options > Game > Dialogue, ours): a small "Talk" bubble over the speaker (worldX / worldY: its top centre
 // on the world view, world pixels) with the button to press: `key` drawn as a badge ("Up", the bound key, "Tap").

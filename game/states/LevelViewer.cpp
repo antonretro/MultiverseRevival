@@ -16,12 +16,14 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/assets/AbilityFlag.h"
 #include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
 #include "game/objects/ObjectSprites.h"
+#include "game/objects/Platforms.h"
 #include "game/player/Character.h"
 #include "game/player/Costume.h"
 #include "game/player/PlayerAnim.h"
@@ -88,6 +90,9 @@ void LevelViewer::openLevel(size_t index) {
     returnStack_.clear();
     newName_.clear();
     error_.clear();
+    missingPack_.clear();
+    missingStandIn_.clear();
+    missingNoted_ = false;
     resetDoors();
     try {
         level_ = loadLevel(levelFiles_[index]);
@@ -116,6 +121,8 @@ void LevelViewer::showMergedStyle() {
     origTheme_ = nullptr;
     const std::string gs = level_.raw.value("GameTheme", std::string());
     const StyleCatalog::Pair c = catalog_.canonical(gs, level_.theme);
+    missingPack_ = catalog_.missing(gs) ? gs : std::string();  // openLevel runs this for the main stage only
+    missingStandIn_ = missingPack_.empty() ? std::string() : c.style;
     if (c.style == (gs.empty() ? "SMB" : gs) && c.theme == level_.theme) return;
     origStyle_ = gs;
     origTheme_ = level_.raw.contains("Theme") ? level_.raw["Theme"] : nlohmann::json();
@@ -1532,7 +1539,95 @@ void LevelViewer::buildStructures() {
     struct RunEnd { int ex, y, color; bool runsRight; int obj; };  // the column just past a horizontal pipe's last body piece
     std::vector<RunEnd> runEnds;
     for (const auto& o : *it)
-        if (o.is_object() && o.value("Type", 0) == 1010) bodyColumns.push_back(o.value("X", 0));
+        if (o.is_object() && o.value("Type", 0) == 1010 && o.value("IsVertical", true)) bodyColumns.push_back(o.value("X", 0));
+    // The cells every vertical pipe body covers (1001 upright / upside-down with its Length or run, 1010 vertical). Demo 2.1 [C]
+    // writes every pipe object's first pass (vertical pieces) into the stage before any horizontal body run (pass 3 of
+    // FUN_00512c10 / FUN_005134c0 / FUN_00518430), so a horizontal run stops at a vertical pipe whatever the file order.
+    // This pre-pass is also the ONE place a vertical pipe's extent is measured: it runs in file order like Demo 2.1's first pass,
+    // each run seeing the tiles and the vertical pieces of the objects before it (marked in structureSolid_ as it goes; cleared
+    // again below), never a horizontal run. The real pass draws exactly these rows (vertRows), so the two always agree whatever
+    // the object order (review: before, the pre-pass ran with structureSolid_ empty while the real pass saw earlier objects).
+    std::set<std::pair<int, int>> vertPipeCells;
+    std::map<int, std::pair<int, int>> vertRows;  // object index -> (top row, rows)
+    {
+        const auto cellFree = [&](int tx, int ty) {  // the upside-down pipe's climb test (the dir 4 branch below)
+            return tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles &&
+                   tileCollision(level_.tileAt(tx, ty)) != TileCollision::Solid;
+        };
+        // Where the horizontal pipes lie (their top row; tiles-only stop, Length or 16 cells): a vertical pipe with no Length
+        // that runs down onto one ends with that pipe's two rows (an L / T joint: the crossing forms there, nothing hangs below),
+        // whatever the file order. A designer's Length does that in Demo 2.1 (pass 2 writes Length rows [C]); our run to the
+        // ground is ours. Before, the joint depended on the order: listed after the horizontal pipe the vertical stopped above it
+        // (no crossing), listed before it ran on to the ground under it.
+        std::set<std::pair<int, int>> horizTop;
+        for (const auto& o : *it) {
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0), x = o.value("X", 0), y = o.value("Y", 0), len = o.value("Length", 0);
+            int dir = o.value("Direction", 0);
+            if (type == 1001 && dir == 0) dir = o.value("UpToDown", true) ? 1 : 4;
+            int step = 0, count = 0;
+            if (type == 1001 && dir == 2) { step = 1; count = len > 0 ? len : 16; }
+            else if (type == 1001 && (dir == 5 || dir == 3)) { step = -1; count = len > 0 ? len : 16; }
+            else if (type == 1009) { step = 1; count = len > 0 ? len : 16; }
+            else if (type == 1010 && !o.value("IsVertical", true)) { step = 1; count = std::max(1, len); }
+            if (step == 0) continue;
+            horizTop.insert({x, y});
+            for (int k = 1; k < count; ++k) {
+                const int cx = x + step * k;
+                if (!cellFree(cx, y) || !(y + 1 >= level_.heightTiles || cellFree(cx, y + 1))) break;
+                horizTop.insert({cx, y});
+            }
+        }
+        const auto endAtJoint = [&](int x, int top, int rows) {
+            for (int ty = top + 1; ty < top + rows; ++ty)
+                if (horizTop.count({x, ty}) || horizTop.count({x + 1, ty})) return std::min(rows, ty + 2 - top);
+            return rows;
+        };
+        int idx = -1;
+        for (const auto& o : *it) {
+            ++idx;
+            if (!o.is_object()) continue;
+            const int type = o.value("Type", 0), x = o.value("X", 0), y = o.value("Y", 0), len = o.value("Length", 0);
+            // The other things the real pass writes into structureSolid_ before a later pipe runs down (same marks, same
+            // order): message blocks, Bill Blaster stacks / walls / water, platforms. Only horizontal pipe runs are left out.
+            if (type == 1022) { solidify(x, y); continue; }
+            if (type == 1018 || type == 1020 || type == 1026 || type == 1023 || type == 1024 || type == 1025 || type == 1014) {
+                for (const MapCell& mc : batch2Cells(o)) if (mc.solid) solidify(mc.tx, mc.ty);
+                continue;
+            }
+            if (isPlatformObject("MapObject", type)) {
+                for (const PlatformCell& c : platformCellsOf(o)) {
+                    if (c.tx < 0 || c.ty < 0 || c.tx >= level_.widthTiles || c.ty >= level_.heightTiles) continue;
+                    uint8_t& s = structureSolid_[static_cast<size_t>(c.ty) * level_.widthTiles + c.tx];
+                    if (c.coll == PlatformCell::Coll::Solid) s = 1;
+                    else if (c.coll == PlatformCell::Coll::Semi && s == 0) s = 2;
+                }
+                continue;
+            }
+            int top = 0, rows = 0;
+            if (type == 1001) {
+                int dir = o.value("Direction", 0);
+                if (dir == 0) dir = o.value("UpToDown", true) ? 1 : 4;
+                if (dir == 1) { top = y; rows = len > 0 ? len : endAtJoint(x, y, runDown(x, y)); }
+                else if (dir == 4) {  // head at y, body up: Length rows, or (Length 0) up to the first solid tile, 16 at most
+                    rows = 1;
+                    const int maxLen = len > 0 ? len : 16;
+                    while (rows < maxLen && y - rows >= 0 && (len > 0 || (cellFree(x, y - rows) && cellFree(x + 1, y - rows)))) ++rows;
+                    top = y - rows + 1;
+                }
+            } else if (type == 1010 && o.value("IsVertical", true)) {
+                top = y; rows = endAtJoint(x, y, runDown(x, y - 1));
+            }
+            if (rows <= 0) continue;
+            vertRows[idx] = {top, rows};
+            for (int dy = 0; dy < rows; ++dy) {
+                vertPipeCells.insert({x, top + dy}); vertPipeCells.insert({x + 1, top + dy});
+                solidify(x, top + dy); solidify(x + 1, top + dy);  // later vertical runs stop on it (runDown)
+            }
+        }
+        std::fill(structureSolid_.begin(), structureSolid_.end(), 0);  // the real pass marks everything again
+    }
+    const auto vertPipeAt = [&](int tx, int ty) { return vertPipeCells.count({tx, ty}) != 0; };
 
     int objIndex = -1;
     for (const auto& o : *it) {
@@ -1570,17 +1665,15 @@ void LevelViewer::buildStructures() {
             builtPipes.push_back({x, y, dir});
             if (const int ex = o.value("UseAsExitIndex", -1); ex >= 0 && !pipeExits_.count(ex)) pipeExits_[ex] = {x, y, dir};
             pipeExits_[pipeAtKey(x, y)] = {x, y, dir};  // the way back from a sub-stage lands on the pipe that was entered
+            // A horizontal run's lower row past the stage bottom counts as free (review: a pipe on the last row lost its whole body).
             const auto notSolid = [&](int tx, int ty) {
-                return tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles &&
-                       tileCollision(level_.tileAt(tx, ty)) != TileCollision::Solid;
+                if (tx < 0 || ty < 0 || tx >= level_.widthTiles) return false;
+                return ty >= level_.heightTiles || tileCollision(level_.tileAt(tx, ty)) != TileCollision::Solid;
             };
             if (dir == 4) {  // Upside-down vertical pipe (FUN_005f0090: head 46/47 at y, body 30/31 going up)
                 add(x, y, 46); add(x + 1, y, 47);
-                const int maxLen = p.length > 0 ? p.length : 16;
-                for (int dy = 1; dy < maxLen && y - dy >= 0; ++dy) {
-                    if (p.length <= 0 && (!notSolid(x, y - dy) || !notSolid(x + 1, y - dy))) break;
-                    add(x, y - dy, 30); add(x + 1, y - dy, 31);
-                }
+                const int rows = vertRows.count(objIndex) ? vertRows[objIndex].second : 1;  // measured in the pre-pass
+                for (int dy = 1; dy < rows; ++dy) { add(x, y - dy, 30); add(x + 1, y - dy, 31); }
                 if (o.contains("StageName") || o.contains("PipeType") || o.contains("UseAsExitIndex"))
                     warps_.push_back({Warp::Up, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
                 continue;
@@ -1589,9 +1682,12 @@ void LevelViewer::buildStructures() {
                 add(x, y, 11); add(x, y + 1, 27);
                 const int maxLen = p.length > 0 ? p.length : 16;
                 int dx = 1;
+                // Demo 2.1 FUN_00512c10 [C]: the run goes from x+1 to x+Length and breaks at the first cell where either row is
+                // taken (a vertical pipe's body, solid ground); Length is only the cap. Before (ours) a set Length skipped the stop
+                // test, so a run overran a vertical pipe and the crossing never formed (Forest of the Wild (81,11)).
                 for (; dx < maxLen && x + dx < level_.widthTiles; ++dx) {
-                    if (p.length <= 0 && (std::find(bodyColumns.begin(), bodyColumns.end(), x + dx) != bodyColumns.end() ||
-                                          !notSolid(x + dx, y) || !notSolid(x + dx, y + 1))) break;
+                    if ((p.length <= 0 && std::find(bodyColumns.begin(), bodyColumns.end(), x + dx) != bodyColumns.end()) ||
+                        vertPipeAt(x + dx, y) || vertPipeAt(x + dx, y + 1) || !notSolid(x + dx, y) || !notSolid(x + dx, y + 1)) break;
                     add(x + dx, y, 12); add(x + dx, y + 1, 28);
                 }
                 runEnds.push_back({x + dx, y, color, true, objIndex});  // body ends on a vertical pipe: crossing (pipeart::crossingFor)
@@ -1604,7 +1700,8 @@ void LevelViewer::buildStructures() {
                 const int maxLen = p.length > 0 ? p.length : 16;
                 int dx = 1;
                 for (; dx < maxLen && x - dx >= 0; ++dx) {
-                    if (p.length <= 0 && (!notSolid(x - dx, y) || !notSolid(x - dx, y + 1))) break;
+                    // FUN_005134c0 [C]: same stop test as the rightward run, Length only caps it.
+                    if (vertPipeAt(x - dx, y) || vertPipeAt(x - dx, y + 1) || !notSolid(x - dx, y) || !notSolid(x - dx, y + 1)) break;
                     add(x - dx, y, 12); add(x - dx, y + 1, 28);
                 }
                 runEnds.push_back({x - dx, y, color, false, objIndex});  // FUN_005134c0: body runs left, ends on the vertical body's right column
@@ -1619,12 +1716,35 @@ void LevelViewer::buildStructures() {
                     warps_.push_back({p.direction == 1 ? Warp::Down : Warp::Right, x, y, to, o.value("ExitIndex", 0), o.value("PipeType", 0)});
                 continue;
             }
-            if (p.length <= 0) p.length = runDown(x, y);
+            if (p.length <= 0) p.length = vertRows.count(objIndex) ? vertRows[objIndex].second : runDown(x, y);  // the pre-pass run
             for (int dy = 0; dy < p.length; ++dy) { add(x, y + dy, dy == 0 ? 14 : 30); add(x + 1, y + dy, dy == 0 ? 15 : 31); }
             if (o.contains("StageName") || o.contains("PipeType") || o.contains("UseAsExitIndex"))
                 warps_.push_back({Warp::Down, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
+        } else if (type == 1010 && !o.value("IsVertical", true)) {
+            // MapObjectPipeBody with IsVertical false: a horizontal body (Demo 2.1 FUN_00518430 pass 3 [C]): cells x .. x+Length-1,
+            // pieces 12 / 28 on every cell whose two rows are free, the run ends at the first taken cell after it began; then the
+            // column past each end becomes a crossing when it is a vertical pipe's body (right end 30 -> 0x8f / 0x9f, left end
+            // 31 -> 0x8e / 0x9e). Before (ours) IsVertical was never read and these drew as a flat-topped vertical body
+            // (Sunny Waterfalls, Anthony's shot 28; Forest of the Wild (176,13)). Length missing: one cell [I].
+            const int len = std::max(1, o.value("Length", 0));
+            const auto taken = [&](int tx) {
+                return tx < 0 || tx >= level_.widthTiles || vertPipeAt(tx, y) || vertPipeAt(tx, y + 1) ||
+                       tileCollision(level_.tileAt(tx, y)) == TileCollision::Solid || tileCollision(level_.tileAt(tx, y + 1)) == TileCollision::Solid;
+            };
+            int first = -1, cx = x;
+            for (; cx < x + len; ++cx) {
+                if (taken(cx)) { if (first >= 0) break; continue; }
+                if (first < 0) first = cx;
+                add(cx, y, 12); add(cx, y + 1, 28);
+            }
+            if (first >= 0) {
+                runEnds.push_back({cx, y, color, true, objIndex});
+                runEnds.push_back({first - 1, y, color, false, objIndex});
+            }
         } else if (type == 1010) {  // MapObjectPipeBody: vertical body, no head
-            const int len = runDown(x, y - 1);
+            // Demo 2.1 FUN_00518430 pass 2 [C] stops after Length rows; ours still runs down to the ground (levels made in our
+            // editor store Length 2 and show a full body), so the pre-pass above uses the same run.
+            const int len = vertRows.count(objIndex) ? vertRows[objIndex].second : runDown(x, y - 1);  // the pre-pass run
             for (int dy = 0; dy < len; ++dy) { add(x, y + dy, 30); add(x + 1, y + dy, 31); }
         } else if (type == 1009) {  // MapObjectPipeHorz: mouth facing left at (x, y..y+1), runs right
             const int pdir = o.value("UpToDown", true) ? 2 : 5;
@@ -1696,12 +1816,13 @@ void LevelViewer::buildStructures() {
         std::map<int, bool> buried;  // pipe object -> every piece on terrain so far
         for (const PipeTile& pt : pipeTiles_) {
             if (pt.obj < 0) continue;
-            bool terrain = false;
-            if (pt.tx >= 0 && pt.ty >= 0 && pt.tx < level_.widthTiles && pt.ty < level_.heightTiles) {
-                const uint16_t id = level_.tileAt(pt.tx, pt.ty);
-                terrain = GroundAutoTile::isGround(id) || isSlopeTile(id) ||
-                          platformCells.count(static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx) != 0;
-            }
+            // A piece past the stage edge (a Length 17 pipe from row 9 of a 16-row stage) shows nowhere, so it neither buries nor
+            // un-buries the pipe. Before, it counted as "not on terrain": SMBXA 5-2 Raft Ride's pipe inside a Semi Solid body
+            // (IsBodyPartOnly, the forest fill) stayed behind it and was invisible (Anthony, "pipes invisible and broken").
+            if (pt.tx < 0 || pt.ty < 0 || pt.tx >= level_.widthTiles || pt.ty >= level_.heightTiles) continue;
+            const uint16_t id = level_.tileAt(pt.tx, pt.ty);
+            const bool terrain = GroundAutoTile::isGround(id) || isSlopeTile(id) ||
+                                 platformCells.count(static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx) != 0;
             auto [b, fresh] = buried.emplace(pt.obj, terrain);
             if (!fresh) b->second = b->second && terrain;
         }
@@ -2465,24 +2586,38 @@ void LevelViewer::setCharacter(const std::string& name) {
 }
 
 void LevelViewer::findSpawn() {
-    // Start point: MapObject 1003 (present exactly once in 91 of 94 demo levels; tile coordinates),
-    // else the editor's "Design.PlayBot" position (pixels, feet), else the left edge.
-    spawnX_ = 24;
-    spawnY_ = static_cast<float>(level_.heightTiles * T - 3 * T);
-    bool found = false;
+    // Start point: MapObject 1003 (present exactly once in 91 of 94 demo levels; tile coordinates).
     for (const PlacedObject& o : level_.objects)
         if (o.group == "MapObject" && o.type == 1003) {
             spawnX_ = static_cast<float>(o.x * T + T / 2);
             spawnY_ = static_cast<float>((o.y + 1) * T);
-            found = true;
-            break;
+            return;
         }
-    if (!found)
-        if (auto d = level_.raw.find("Design"); d != level_.raw.end() && d->is_object())
-            if (auto p = d->find("PlayBot"); p != d->end() && p->is_object()) {
-                spawnX_ = p->value("X", spawnX_);
-                spawnY_ = p->value("Y", spawnY_) + 1.0f;
-            }
+    // No start point: the original's default (2019 Stage OnLoad @ _global.c:100563, [C]): x = 40 px; y starts at the bottom
+    // (level height * 16 - 49) and climbs one pixel at a time while the tile there is solid (FUN_0048ed90: empty, hidden,
+    // one-way and liquid tiles are not). The original moves one tile right when it climbs past -16; above the stage top
+    // there are no tiles, so we move right as soon as a column is solid up to the top row (ours: same intent, the
+    // original's literal check could never fire). Never past the last column; a stage solid everywhere keeps x 40.
+    // Design.PlayBot is the editor's test-bot spot and is never the play start (Beta 6: "why did this stage begin at the end":
+    // SML 1-1 has no start point and its PlayBot sat by the goal). The editor's "Start test" reads PlayBot itself.
+    const int bottom = level_.heightTiles * T - 49;
+    auto blocked = [&](int px, int py) {
+        const int tx = px / T, ty = py / T;  // px, py >= 0 here
+        if (tx >= level_.widthTiles || ty >= level_.heightTiles) return false;
+        const TileCollision c = collisionAt(tx, ty);
+        return c != TileCollision::None && c != TileCollision::Hidden && c != TileCollision::SemiSolid;
+    };
+    spawnX_ = 40;
+    spawnY_ = static_cast<float>(bottom + 1);
+    for (int x = 40; x < level_.widthTiles * T; x += T) {
+        int y = bottom;
+        while (y >= 0 && blocked(x, y)) --y;
+        if (y >= 0) {
+            spawnX_ = static_cast<float>(x);
+            spawnY_ = static_cast<float>(y + 1);  // the first free pixel row: feet on the ground's top
+            return;
+        }
+    }
 }
 
 static const char* const kObjectGroups[] = {"MapObject", "Enemy", "EventObject", "Vehicle", "Helmet"};
@@ -2781,6 +2916,9 @@ LevelViewer::ThemeReport LevelViewer::themeReport() {
 std::vector<std::string> LevelViewer::styleNames() const { return catalog_.styles(); }
 
 void LevelViewer::newLevel(const std::string& name, bool ourLevel) {
+    missingPack_.clear();
+    missingStandIn_.clear();
+    missingNoted_ = false;
     Level lv;
     lv.widthTiles = 16 * Level::kPageTiles;
     lv.heightTiles = Level::kPageTiles;
@@ -2823,11 +2961,13 @@ void LevelViewer::setCamera(double x, double y, bool pad) {
         // Editor (#51): allow scrolling past all 4 level edges so docked side/bottom UI panels never hide the level.
         const double padX = vw * 0.45, padY = vh * 0.45;
         camX_ = prevCamX_ = std::clamp(x, -padX, maxX + padX);
+        camStepX_ = 0;
         // y >= 1e8 means "the bottom" (new level / sub-stage, where stages are built from): the real bottom, not the padding.
         camY_ = prevCamY_ = y >= 1e8 ? maxY : std::clamp(y, std::min(-32.0, fit - 16) - padY, maxY + padY);
         return;
     }
     camX_ = prevCamX_ = std::clamp(x, 0.0, maxX);
+    camStepX_ = 0;
     camY_ = prevCamY_ = std::clamp(y, std::min(-32.0, fit - 16), maxY);
 }
 
@@ -3225,7 +3365,8 @@ void LevelViewer::followCamera(bool snap) {
             const int rowTop = std::max(0, static_cast<int>(std::floor(camY_ / T)));
             const int rowBottom = std::min(level_.heightTiles - 1, static_cast<int>(std::floor((camY_ + c.viewH - 1) / T)));
             const double wx = StageCamera::wallStopX(prevFollowX, camX_, c.viewW, player_.x(), rowTop, rowBottom, level_.widthTiles, T,
-                                                     [&](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::Solid; }, snap);
+                                                     [&](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::Solid; }, snap,
+                                                     camStepX_);
             camX_ = std::clamp(wx, 0.0, c.maxX());
         }
     }
@@ -3254,6 +3395,7 @@ void LevelViewer::followCamera(bool snap) {
             }
             g.lockCamera(camX_, camY_, c.viewW, c.viewH, player_.x(), player_.y());
         }
+    camStepX_ = snap ? 0.0 : camX_ - prevFollowX;  // the wall stop's braking starts from this next tick
 }
 
 // Auto-scroll push (ours, [guess]): while the view scrolls right, Mario is carried along at its left edge. If a solid
@@ -3663,6 +3805,7 @@ const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
 void LevelViewer::panCamera(double dx) {
     const double maxX = std::max(0, level_.widthTiles * T - screenLayout().worldW);
     camX_ = prevCamX_ = std::clamp(camX_ + dx, 0.0, maxX);
+    camStepX_ = 0;
 }
 
 // Where every moving object list stands before this tick moves it (draw interpolation only; Interp.h).
@@ -3731,6 +3874,7 @@ void LevelViewer::saveInterp() {
     interp_.save(marioIceBalls_);
     interp_.save(plat_.lifts);
     interp_.save(skulls_);
+    for (GoalPost& g : b2_.goalPosts) g.savePrev();  // the bar moves by its offset, not its position (GoalPost::drawOffset)
 }
 
 // The dark layer of Environments 1 / 2 / 6: black at alpha% * 255 / 100 (Demo 2.1 Stage draw FUN_00583ba0, end of the function [C]), n = the number

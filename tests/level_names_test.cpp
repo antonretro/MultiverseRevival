@@ -36,6 +36,16 @@ int main(int argc, char** argv) {
     check(looksNumeric("1-1") && looksNumeric("534515") && looksNumeric("2019 10.05") && !looksNumeric("World 1-1") && !looksNumeric("") && !looksNumeric("-"),
           "looksNumeric");
     for (const char* stem : {"1-1", "6-10", "534515", "0", "7", "12-3"}) check(!looksNumeric(displayNameFor(stem, "")), std::string("never numeric: ") + stem);
+    // Downloaded levels: "<Title> [<online id>]" (Beta 6, Anthony: the pause card read "Bowser's Secret Base [1482863886150537288]").
+    check(stripOnlineId("Bowser's Secret Base [1482863886150537288]") == "Bowser's Secret Base", "stripOnlineId: the id goes");
+    check(stripOnlineId("  Mushroom Forest  ") == "Mushroom Forest", "stripOnlineId: no id, only trimmed");
+    check(stripOnlineId("World [1-1]") == "World [1-1]" && stripOnlineId("Mario [beta]") == "Mario [beta]" && stripOnlineId("Odd []") == "Odd []",
+          "stripOnlineId: only a trailing bracket of digits counts");
+    check(stripOnlineId("[123]") == "[123]", "stripOnlineId: a name that is only the bracket keeps it");
+    check(displayNameFor("Bowser's Secret Base [1482863886150537288]", "") == "Bowser's Secret Base",
+          "file name of a downloaded level without a saved title: no id");
+    check(displayNameFor("Bowser's Secret Base [1482863886150537288]", "Bowser's Base") == "Bowser's Base", "its own saved title wins");
+    check(displayNameFor("x [99]", "Sunset Duty [1566285987120812193]") == "Sunset Duty", "a title carrying an id loses it too");
 
     // 2. real data
     if (argc < 2) { std::printf("level names: no data folders given, real-level part skipped\n"); return failures ? 1 : 0; }
