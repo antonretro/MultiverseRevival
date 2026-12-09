@@ -3707,17 +3707,21 @@ void LevelViewer::updateEnemies() {
             if (es.contains(tx, ty)) return TileCollision::Solid;
         return collisionFor(tx, ty, kMoverEnemy);  // a Custom Block's CollideWith: the enemy bit
     };
+    std::set<const Enemy*> wokeThisTick;
     // Wake enemies inside the Demo 2.1 object window: the view widened by 128 px left, 32 right, 256 up and 128 down
     // (FUN_00588d40, ENT-006; constants 0x00c32900 = 128, 0x00c32888 = 32, 0x00c32950 = 256 [C]).
     {
         const ScreenLayout& sl = screenLayout();
         for (Enemy& e : enemies_)
             if (!e.active() && e.x() > camX_ - 128.0f && e.x() < camX_ + sl.worldW + 32.0f && e.y() > camY_ - 256.0f &&
-                e.y() < camY_ + sl.worldH + 128.0f)
+                e.y() < camY_ + sl.worldH + 128.0f) {
                 e.activate(player_.x());
+                if (e.x() >= camX_ + sl.worldW) wokeThisTick.insert(&e);  // woken past the right edge: 2.1 first moves it next tick [I: draw check, Classic 3-3, 8-1 and 5 more]
+            }
     }
     const std::vector<SolidBox>* crates = crateBoxes();  // crates are solid to enemies (TileCollision.h SolidBox) [C 2.1]
     for (Enemy& e : enemies_) {
+        if (wokeThisTick.count(&e)) continue;
         e.tick(collide, stageGravity_, player_.x(), player_.y(), crates);
         // Ice-frozen enemy (Ice Ball) floats in water like the Demo 2.1 FrozenIce block (Enemy::floatFrozen). Water is
         // tested at the block's middle [I]. Only the ice freeze: the Stopwatch freeze never calls Enemy::freeze.
