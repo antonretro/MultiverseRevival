@@ -102,6 +102,12 @@ static void mushroomIsland() {
           "Mushroom Island: even width has 2-col stalk top (0x16, 0x17)");
     CHECK(cellAt(v4, 3, 6)->tile == 0x26 && cellAt(v4, 4, 6)->tile == 0x27,
           "Mushroom Island: even width has 2-col stalk body (0x26, 0x27)");
+
+    // Height (Demo 2.1 keeps it): rows including the cap, the stem stops there (Rolla Koopa Lane: Height 5 over the bridge)
+    auto h3 = mushroomIslandCells(2, 4, 3, 0, 20, tileAt, 3);
+    CHECK(cellAt(h3, 3, 6) != nullptr && cellAt(h3, 3, 7) == nullptr, "Mushroom Island: Height 3 = cap + 2 stem rows only");
+    auto h0 = mushroomIslandCells(2, 4, 3, 0, 20, tileAt, 0);
+    CHECK(cellAt(h0, 3, 9) != nullptr, "Mushroom Island: Height 0 / absent = down to the ground");
 }
 
 static void island() {
@@ -114,6 +120,8 @@ static void island() {
           "Island: body row 0x47 0x48 0x49 (decoration)");
     CHECK(cellAt(v, 2, 5)->coll == PlatformCell::Coll::None, "Island: body is decoration");
     CHECK(cellAt(v, 2, 10) == nullptr, "Island: stops above ground");
+    auto h = islandCells(2, 4, 3, 20, tileAt, 2);
+    CHECK(cellAt(h, 2, 5) != nullptr && cellAt(h, 2, 6) == nullptr, "Island: Height 2 = cap + 1 body row only");
 }
 
 static void wall() {
