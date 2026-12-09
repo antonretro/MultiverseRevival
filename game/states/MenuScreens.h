@@ -607,7 +607,7 @@ private:
 //   font, white; then the HUD. The card holds 150 frames (FUN_004EC550: timer == 0x96) and then
 //   starts a 30-frame transition. Confirmed. Not traced: the y of the WORLD line (80 here,
 //   placed by eye) and where the character is drawn (left of "*", placed by eye).
-//   The modern branch (character select, blinking lives) is not reproduced.
+//   The modern branch's character select (Demo 2.1 StageIntroVisualizerV4) is: setSelecting / character::introRoster.
 class StageIntroCard : public MenuScreenBase {
 public:
     enum class Action { None, Done };
@@ -622,11 +622,12 @@ public:
     // creator: the level's author, drawn under the title. infiniteLives: draw an infinity mark instead of the number.
     void open(std::string worldName, int lives, bool infiniteLives = false, std::string creator = {}, std::string character = "Mario");
     // 1.0 (ours, D4 stage intro): only the hero being played is shown, a bit bigger, above the lives (Anthony: "since I'm just playing as
-    // one character, why do a bunch of characters show up?"). When the level allows more than one, small arrows beside him (with the
-    // key / pad words) switch with Left / Right or a click / tap on an arrow, the new hero sliding in. Confirm does NOT skip: the
-    // original card cannot be skipped [C], it always holds 150 frames.
+    // one character, why do a bunch of characters show up?"). While selecting (setSelecting), small arrows beside him (with the
+    // key / pad words) switch with Left / Right or a click / tap on an arrow, the new hero sliding in, and a Start pill under him
+    // (or confirm) picks. Confirm does not skip the card: it holds at least 150 frames [C].
     Action update(const UiInput& in);
-    // A click / tap in window-UI coordinates (the Intro screen's mouse events): on an arrow it switches the hero.
+    // A click / tap in window-UI coordinates (the Intro screen's mouse events): on an arrow it switches the hero, on Start it picks.
+    // Without a click it only moves the hover.
     void pointer(int uiX, int uiY, bool click);
     static constexpr int kSlideFrames = 8;  // the quick slide when the hero changes
     // The one whole-number scale every hero on the row is drawn at (Beta 6 item 21: same form, same scale): x2 while the
@@ -636,6 +637,13 @@ public:
         for (int h : frameHeights) tallest = std::max(tallest, h);
         return tallest <= 20 ? 2 : 1;
     }
+    // Demo 2.1's character select (character::introRoster [C]): call after open() with true on the first entry of a stage whose
+    // roster has 2+ heroes. The card then waits for the pick: Left / Right (or the arrows) move around the row and wrap, the
+    // "Start" pill or confirm picks; it ends kAfterPickFrames after the pick (V4 state 4 lasts 0x3c frames [C]) and never
+    // before the usual 150. Without it (after a death, one hero) nothing can be switched.
+    void setSelecting(bool on) { selecting_ = on && roster_.size() > 1; }
+    bool selecting() const { return selecting_; }
+    static constexpr int kAfterPickFrames = 60;
     // The character picked since the last call ("" when none): the caller sets the player's character to it.
     std::string takeCharacterChange() { std::string c = std::move(chosen_); chosen_.clear(); return c; }
     int selectedCharacter() const { return selected_; }  // position in the roster
@@ -711,8 +719,12 @@ private:
     int selected_ = 0;
     int slidePrev_ = -1, slideDir_ = 0, slideT_ = 0;  // the hero sliding out (roster position) / +1 right / -1 left / frames left
     int pendingStep_ = 0;  // from pointer(): -1 / +1
+    bool selecting_ = false;     // setSelecting: waiting for the pick
+    bool pendingPick_ = false;   // from pointer(): the Start pill was clicked
+    int sincePick_ = -1;         // frames since the pick (-1: no pick made on this card)
+    mutable float ptrX_ = -1, ptrY_ = -1;  // the pointer in kit units (hover on the Start pill)
     struct HitBox { float x = 0, y = 0, w = 0, h = 0; bool contains(float px, float py) const { return w > 0 && px >= x && py >= y && px < x + w && py < y + h; } };
-    mutable HitBox arrowL_, arrowR_;  // kit units, set by draw()
+    mutable HitBox arrowL_, arrowR_, startBtn_;  // kit units, set by draw()
     void step(int dir);
     bool hd_ = false;
     std::string chosen_;

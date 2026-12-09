@@ -112,7 +112,8 @@ struct AppContext {
     void playTitleBgm();
     void setTitleBgm(std::string choice);
     void tickAttract();
-    void showIntro();
+    // afterDeath: the intro after a death / time-up (2.1 keeps the hero then: no character select).
+    void showIntro(bool afterDeath = false);
     void startLevel(size_t index);
     void startFromTitle(size_t index);
     LevelViewer::Event clearCheckEvent(LevelViewer::Event ev);
