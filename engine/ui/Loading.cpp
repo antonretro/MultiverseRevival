@@ -7,8 +7,28 @@
 #include <map>
 #include <thread>
 #include "engine/ui/Kit.h"
+#if defined(_WIN32) && !defined(__3DS__)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <psapi.h>
+#endif
 
 namespace mvr {
+
+namespace {
+// b6-loadfix: the game's private memory in MB (the log line after a slow load: a leak across levels shows as a climb); -1 elsewhere.
+long privateMb() {
+#if defined(_WIN32) && !defined(__3DS__)
+    PROCESS_MEMORY_COUNTERS_EX pmc{};
+    // (kernel32's K32 entry: no psapi library to link)
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc), sizeof pmc))
+        return static_cast<long>(pmc.PrivateUsage / (1024 * 1024));
+#endif
+    return -1;
+}
+}  // namespace
 
 LoadingIndicator& LoadingIndicator::get() {
     static LoadingIndicator inst;
@@ -125,8 +145,8 @@ void LoadingScope::end() {
         const double now = LoadingIndicator::nowSec(), took = now - t0_;
         loading::g_maxStill = std::max(loading::g_maxStill, now - loading::g_lastFrame);
         if (took >= 0.5 || std::getenv("MVR_TIMING"))
-            SDL_Log("%s: %.0f ms, %d loading frames, screen still at most %.0f ms", label_.c_str(), took * 1000.0, loading::g_frames,
-                    loading::g_maxStill * 1000.0);
+            SDL_Log("%s: %.0f ms, %d loading frames, screen still at most %.0f ms, memory %ld MB", label_.c_str(), took * 1000.0,
+                    loading::g_frames, loading::g_maxStill * 1000.0, privateMb());
     }
     if (blocking_ && loading::hasPresenter()) {  // loads before the first frame (boot, the attract level) do not count
         std::lock_guard<std::mutex> lk(g_histM);
