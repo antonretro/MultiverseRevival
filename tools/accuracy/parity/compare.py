@@ -136,7 +136,8 @@ def compare_stage(diff, scope, o, r, known_types):
                 continue
             # a sub-stage's own AbilityFlag is never read in play: Game::HasAbility (FUN_00545c50) walks Stage+0x480 to the
             # root stage and tests ITS +0x300 [C]; Revival likewise plays a key-less sub-stage with the main stage's. Not
-            # compared for sub-stages (the original holds 0 there, Revival -1 = "none, use the main stage's").
+            # compared for sub-stages (the original holds 0 there, Revival -1 = "none, use the main stage's"). Proof: every
+            # +0x300 xref + a DR data-breakpoint watch + an A/B/C behaviour test: docs/accuracy/work/parity/ability_flag_proof.json
             if k == "AbilityFlag" and scope != "main" and k not in rprops:
                 continue
             # the default style: the original holds "" where the file says "SMB" (its only shipped GameThemes folder) [I]
