@@ -172,29 +172,29 @@ void Editor::setClassicLayout(bool on) {
     if (searching_) SDL_StopTextInput();
     searching_ = false;
     saveUiPrefs();
-    ScreenLayout& s = screenLayout();
-    s.editorUi = layoutScale();
-    s.editorFitMenu = s.editorUi > 0 && fitMenuMode();
-    s.update(s.outW, s.outH);
+    applySavedUiSize();
     toast(on ? "Classic layout (Home > New UI goes back)" : "New layout (File > Preferences > Classic layout goes back)");
 }
 
 void Editor::setUiScale(int sc) {
     uiScale_ = std::clamp(sc, 1, 3);
     saveUiPrefs();
-    ScreenLayout& s = screenLayout();
-    s.editorUi = layoutScale();
-    s.editorFitMenu = s.editorUi > 0 && fitMenuMode();
-    s.update(s.outW, s.outH);
+    applySavedUiSize();
 }
 
 void Editor::syncLayout() {
     ScreenLayout& s = screenLayout();
-    const int ui = layoutScale();
-    const bool fit = ui > 0 && fitMenuMode();
-    if (s.editorUi == ui && s.editorFitMenu == fit) return;
-    s.editorUi = ui;
-    s.editorFitMenu = fit;
+    if (s.editorUi == layoutScale() && s.editorFitMenu == (layoutScale() > 0 && fitMenuMode())) return;  // already laid out at the saved size
+    applySavedUiSize();
+}
+
+// THE one place the editor's size is written (#83 / #46, Anthony: it kept falling back to Large). The size is the saved Small / Medium /
+// Large (uiScale_ -> ScreenLayout::finishUi: 3.25 / 3.5 / 4 at 1080p); every entry path (open, setZoom, the classic toggle, the size
+// buttons, each tick) comes through here, so the game's own UI percent can never be what the editor lays out with.
+void Editor::applySavedUiSize() {
+    ScreenLayout& s = screenLayout();
+    s.editorUi = layoutScale();
+    s.editorFitMenu = s.editorUi > 0 && fitMenuMode();
     s.update(s.outW, s.outH);
 }
 

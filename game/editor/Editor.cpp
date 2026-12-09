@@ -234,6 +234,7 @@ void Editor::open() {
     camY_ = viewer_.cameraY();
     viewer_.setCamera(camX_, camY_);
     mode_ = Mode::Edit;
+    applySavedUiSize();  // #83: the saved Small / Medium / Large is applied and laid out BEFORE the first draw, on every entry path
     undo_.clear();
     redo_.clear();
     for (auto& s : stageUndo_) s.clear();
@@ -269,7 +270,10 @@ void Editor::setZoom(int pct, bool announce) {
     const ScreenLayout& s = screenLayout();
     const double cx = camX_ + s.worldW / 2.0, cy = camY_ + s.worldH / 2.0;
     zoom_ = pct;
-    if (mode_ != Mode::Playtest) screenLayout().setZoom(pct);
+    if (mode_ != Mode::Playtest) {
+        applySavedUiSize();  // the saved editor size is in place BEFORE the zoom relayout (entry paths call setZoom first: #83)
+        screenLayout().setZoom(pct);
+    }
     camX_ = cx - s.worldW / 2.0;
     camY_ = cy - s.worldH / 2.0;
     viewer_.setCamera(camX_, camY_, false);  // re-centering on a zoom stays inside the level (panning may pad past the edges)

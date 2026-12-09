@@ -254,6 +254,7 @@ public:
                mode_ == Mode::EnemyTemplate || mode_ == Mode::Music;
     }
     void syncLayout();  // screenLayout() editorUi / editorFitMenu for this mode, re-laid out when they change
+    void applySavedUiSize();  // THE one place the editor size (saved Small / Medium / Large) is written into screenLayout() and laid out (#83 / #46)
 
     static constexpr int kMenuH = 12, kToolbarH = 18, kToolW = 18, kTabBarH = 12, kPanelTabH = 12, kShutW = 12;
     static constexpr int kTabH = 11, kStripH = 20, kStatusH = 10, kThemeBtnW = 32;
