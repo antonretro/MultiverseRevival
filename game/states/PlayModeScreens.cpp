@@ -124,7 +124,7 @@ bool paneBegin(SDL_Renderer* r, kit::Layer& layer, float openAt, const Frame& f,
     kit::window(r, f.win);
     kit::roundFill(r, {f.win.x, f.win.y, f.win.w, f.head.h + kit::windowR()}, kit::windowR(), lk.panelAlt);
     if (footH > 0) kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::windowR(), f.win.w, footH + kit::windowR()}, kit::windowR(), lk.panelAlt);
-    kit::fill(r, f.body, lk.window);
+    kit::fill(r, footH > 0 ? f.body : kit::FRect{f.body.x, f.body.y, f.body.w, std::max(0.0f, f.body.h - kit::windowR())}, lk.window);  // keep the rounded bottom corners (#82)
     const float px1 = 1.0f / kit::canvas().scale;
     kit::fill(r, {f.win.x, f.body.y - px1, f.win.w, px1}, lk.border);
     if (footH > 0) kit::fill(r, {f.win.x, f.body.b(), f.win.w, px1}, lk.border);
