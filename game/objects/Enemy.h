@@ -89,12 +89,21 @@ public:
     // Tests: a shelled enemy becomes a resting shell that may be carried at once.
     void testMakeShell() { if (hasShell()) { state_ = State::Shell; vx_ = 0; shellAge_ = kCarryAfterStomp; active_ = true; } }
     // Held: the viewer puts it at (x, feetY) every tick; it does not move or fall by itself.
-    void hold(float x, float feetY) { held_ = true; state_ = State::Shell; x_ = x; y_ = feetY; vx_ = vy_ = 0; onGround_ = false; }
+    void hold(float x, float feetY) { held_ = true; thrown_ = false; state_ = State::Shell; x_ = x; y_ = feetY; vx_ = vy_ = 0; onGround_ = false; }
     // Release (GameObjectBase::vfunction46 messages [C]): 0x37 kick = slides at 3.3 with vy -2.0; 0x6b kick up = vy -8.0,
     // vx +-1.0; 0x6a place = set down where it is. A Galoomba stays stunned through all three; its 0x37 kick flies at +-3.5
     // with vy -2.0 (7.8 Galoomba::vfunction54 case 0x37: DAT_008ca4d4 / DAT_008ca69c, +0x74 = 0xc0000000 [C]).
     static constexpr float kGaloombaKickSpeed = 3.5f;
     void releaseKick(bool right);
+    // A stunned Galoomba sent flying (thrown, or walked into while it still moves): Demo 2.1 state 0x47 [T]. It is a projectile on
+    // the kicked-shell path (LevelViewer: knocks out each enemy it touches, then turns back), bouncing until it rests (Enemy::tick).
+    void galoombaKick(bool right) {
+        held_ = false; state_ = State::Shell; thrown_ = true;
+        vx_ = right ? kGaloombaKickSpeed : -kGaloombaKickSpeed; vy_ = -2.0f; kickGrace_ = 16; onGround_ = false;
+    }
+    bool thrown() const { return thrown_; }
+    bool kickGraceActive() const { return kickGrace_ > 0; }
+    void turnBack() { vx_ = -vx_; }  // a thrown Galoomba after a hit: vx reversed (Demo 2.1, traced 1.97 -> -1.97)
     void releaseUp(bool right);
     void releasePlace(float x, float feetY);
     // Hit by a sliding shell, fireball, bumped block … knocks it away (flipped, falls off screen).
@@ -359,6 +368,7 @@ private:
     int layer_ = 0;
     bool onGround_ = false, active_ = false;
     int timer_ = 0, kickGrace_ = 0, cycle_ = 0;
+    bool thrown_ = false;  // a stunned Galoomba in flight (galoombaKick)
     int frozenTicks_ = 0;
     float thawVx_ = 0;  // the speed it had when it froze: back on thaw (a carried / thrown block moved it)
     bool iceThrown_ = false, iceBreak_ = false;

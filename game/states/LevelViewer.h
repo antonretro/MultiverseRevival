@@ -765,6 +765,11 @@ private:
     bool pounding_ = false, poundDownHeld_ = false;  // card GroundPound 0x200 (LevelViewerAbilities.cpp)
     int poundTicks_ = 0, poundCooldown_ = 0;
     float poundVy_ = 0;
+    // Landing stall (Demo 2.1 state 0xf "GroundPoundDelay", FUN_005dc4a0 [C]): its age, -1 = not in it. Mario stays in the last
+    // pound frame, reads no buttons and does not move until the age passes 12; Down held past age 3 presses again (state 0x10).
+    int poundLandAge_ = -1;
+    bool poundPressTick_ = false;  // the tick after a press (0x10 -> 0xf entry, age stays 0): traced 0x10 every 6 ticks
+    void poundLand(float landVy);  // the landing of state 0xe / 0x10 (FUN_005dbfa0 / FUN_005dc560): blocks, Cannon, dust
     int poundBlockHits_ = 0, poundEnemyHits_ = 0, poundCannons_ = 0;  // blocks / enemies hit, "Cannon" landings (tests)
     void updateGroundPound(bool wasOnGround);
     // Item box (card ItemBox 0x20, LevelViewerAbilities.cpp): the stored item type, -1 = empty (Player +0x154 [C]).
@@ -778,6 +783,7 @@ private:
     void updateItemBox();
 public:
     bool pounding() const { return pounding_; }
+    bool poundStalled() const { return poundLandAge_ >= 0; }  // the landing stall (state 0xf / 0x10)
     int poundBlockHits() const { return poundBlockHits_; }
     int poundEnemyHits() const { return poundEnemyHits_; }
     int poundCannons() const { return poundCannons_; }
