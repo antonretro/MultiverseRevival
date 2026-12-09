@@ -113,7 +113,7 @@ struct GameConfig {
     bool tutorialOffered = false;
     bool editorTipsShown = false;
     // "TextOutline" (ours): the 1 px black outline round text and HUD pictures over the game world (Options > Text outline).
-    // 0 Auto (default: each style's HUD decides, see StyleHud::treatmentFor), 1 On (outline), 2 Off. Saved as "Auto" / "On" / "Off";
+    // 0 Off (default, like 2.1), 1 On (outline). Saved as "On" / "Off"; the old "Auto" loads as Off.
     // an old true / false setting loads as Auto / Off.
     int textOutline = 0;
     // "UiAccent" (ours, D1): Options > Accent colour. 0 = follow the game style (docs/ui_design_system.md 1.3), 1..5 the fixed
