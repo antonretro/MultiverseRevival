@@ -60,6 +60,7 @@ def meadow(tile, block, coin, objs):
                       {"Type": 3002, "X": 42 * 16, "Y": 208}, {"Type": 3001, "X": 50 * 16, "Y": 208}]
     for i in range(4): block(52 + i, 12 - i, HARD)     # stairs
     for i in range(3): block(56, 12 - i, HARD)
+    tile(59, 12, HARD)                                 # the flagpole's base block (the pole stands on it)
     objs["EventObject"] += [{"Type": 6001, "X": 59 * 16, "Y": 192}, {"IsBigCastle": False, "Type": 6002, "X": 62 * 16, "Y": 208}]
 
 
@@ -78,6 +79,7 @@ def cave(tile, block, coin, objs):
     for i in range(3): block(26 + i, 12 - i, HARD)
     for x in (30, 31, 32, 33): coin(x, 9)
     for x in range(37, 41): block(x, 10, BRICK)
+    tile(59, 12, HARD)                                 # the flagpole's base block (the pole stands on it)
     objs["MapObject"].append({"Direction": 0, "Length": 0, "Type": 1001, "X": 44, "Y": 11})
     objs["Enemy"] += [{"Type": 3001, "X": 17 * 16, "Y": 208}, {"Type": 3001, "X": 24 * 16, "Y": 208},
                       {"Type": 3018, "X": 38 * 16, "Y": 208}, {"Type": 3001, "X": 48 * 16, "Y": 208}]
