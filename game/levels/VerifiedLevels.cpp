@@ -26,6 +26,14 @@ bool hasAny(std::string_view text, std::initializer_list<const char*> words) {
 
 uint32_t rol(uint32_t v, int n) { return (v << n) | (v >> (32 - n)); }
 
+// "123__Title" or "discord__123__Title..." -> "123" ("" when there is no such prefix; the id has 15+ digits).
+std::string leadingId(std::string_view name) {
+    if (name.substr(0, 9) == "discord__") name.remove_prefix(9);
+    size_t n = 0;
+    while (n < name.size() && name[n] >= '0' && name[n] <= '9') ++n;
+    return n >= 15 && name.substr(n, 2) == "__" ? std::string(name.substr(0, n)) : std::string();
+}
+
 }  // namespace
 
 Verdict parseVerdict(std::string_view s) {
@@ -102,6 +110,8 @@ bool Table::loadText(std::string_view text) {
             const std::string id = e.name.substr(open + 1, close - open - 1);
             if (id.find_first_not_of("0123456789") == std::string::npos) shaByOnlineId_[id] = key;
         }
+        // "<digits>__<title>.sfmb_map": the chart / folder naming, the digits are the Discord thread id.
+        if (const std::string id = leadingId(e.name); !id.empty()) shaByOnlineId_[id] = key;
         bySha_[key] = std::move(e);
     }
     return true;
@@ -129,6 +139,8 @@ bool Table::loadApprovedText(std::string_view text) {
         Entry& e = bySha_[key];  // an approved level the verdict file does not know: made here
         if (e.name.empty() && v.is_object() && v.contains("name") && v["name"].is_string()) e.name = v["name"].get<std::string>();
         if (e.load == Verdict::Untested) e.load = Verdict::Pass;
+        if (v.is_object() && v.contains("id") && v["id"].is_string())
+            if (const std::string id = leadingId(v["id"].get<std::string>()); !id.empty()) shaByOnlineId_[id] = key;
         if (!e.approved) ++approved_;
         e.approved = true;
     }

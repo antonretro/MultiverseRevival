@@ -290,6 +290,7 @@ int main() {
         verified::Table t2 = table();
         CHECK(t2.loadApprovedText(nlohmann::json{{"version", 1}, {"levels", ap}}.dump()) && t2.approvedCount() == 1, "approved_levels.json loads");
         hub.setVerifiedTable(t2);
+        hub.applyFilter();
         CHECK(has(shownNames(hub), "Unknown.sfmb_map") && shownNames(hub).size() == 2, "An approved level with no verdict entry is ready");
     }
 
