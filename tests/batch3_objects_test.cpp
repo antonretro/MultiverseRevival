@@ -302,8 +302,46 @@ static void expandedBatch3() {
     }
     CHECK(npc.facesPlayer() && NonPlayerCharacter(0, 0, 1).facesPlayer(), "NPC: characters (neoarc, Toad) turn to face Mario");
     CHECK(!NonPlayerCharacter(0, 0, NonPlayerCharacter::kNpcSignBoard).facesPlayer(), "NPC: a Sign Board never flips with Mario");
-    CHECK(!NonPlayerCharacter(0, 0, 0, NonPlayerCharacter::Trigger::Touch, "", 0, true).facesPlayer(),
-          "NPC: the picture NPC (6052) never flips with Mario");
+    {  // Facing modes (Beta 6): Auto / When talking / Off; LookAt and the old MVRFacePlayer mapped
+        using F = NonPlayerCharacter::Facing;
+        NonPlayerCharacter toad(100, 200, 1, NonPlayerCharacter::Trigger::UpButton, "Hi");
+        toad.setFacing({F::Auto, false});
+        CHECK(toad.flipped(50) && !toad.flipped(150), "NPC facing Auto: always turns toward Mario (mirrored when he is on the left)");
+        toad.setFacing({F::WhenTalking, false});
+        CHECK(!toad.flipped(50), "NPC facing When talking: keeps its own side while not talking");
+        toad.startTalk();
+        CHECK(toad.flipped(50) && !toad.flipped(150), "NPC facing When talking: turns toward Mario while talking");
+        toad.finishTalk();
+        CHECK(!toad.flipped(50), "NPC facing When talking: back to its own side after the talk");
+        toad.setFacing({F::Off, true});
+        CHECK(toad.flipped(150) && toad.flipped(50), "NPC facing Off: never turns (LookAt 2 = faces left)");
+        NonPlayerCharacter sign(100, 200, NonPlayerCharacter::kNpcSignBoard, NonPlayerCharacter::Trigger::Touch, "READ");
+        sign.setFacing({F::Auto, true});
+        CHECK(!sign.flipped(50) && !sign.flipped(150), "NPC facing: a Sign Board never turns, whatever is set (v7.8 draw)");
+        NonPlayerCharacter pic(100, 200, 0, NonPlayerCharacter::Trigger::UpButton, "Hi", 0, true);
+        pic.setFacing(npcFacingOf({{"Type", 6052}, {"LookAt", 2}, {"Message", "Hi"}}));
+        CHECK(pic.facing() == F::Off && pic.flipped(150), "NPC facing: a picture NPC with LookAt 2 (Mario in TV Land) faces left and stays");
+        auto mode = [](const nlohmann::json& o) { return npcFacingOf(o).mode; };
+        CHECK(mode({{"Message", "Hi"}}) == F::Auto && mode(nlohmann::json::object()) == F::Off && mode({{"LookAt", 1}}) == F::Auto &&
+              mode({{"LookAt", 3}, {"Message", "x"}}) == F::Off && !npcFacingOf({{"LookAt", 3}}).left,
+              "NPC facing from LookAt: 0 (default) Auto with a message, 1 Auto, 2 / 3 Off left / right (Demo 2.1 / v7.8)");
+        CHECK(mode({{"MVRFacePlayer", false}, {"Message", "x"}}) == F::Off && mode({{"MVRFacePlayer", true}, {"LookAt", 3}}) == F::Auto &&
+              mode({{"MVRFacing", 1}, {"MVRFacePlayer", false}, {"LookAt", 3}}) == F::WhenTalking,
+              "NPC facing: MVRFacing wins, then the old MVRFacePlayer, then LookAt");
+        nlohmann::json old = {{"Type", 6032}, {"MVRFacePlayer", false}};
+        CHECK(migrateFacingKey(old) == 1 && old.value("MVRFacing", -1) == 2 && !old.contains("MVRFacePlayer"),
+              "NPC facing: MVRFacePlayer false migrates to MVRFacing 2 (Off)");
+        nlohmann::json on = {{"Type", 6032}, {"MVRFacePlayer", true}};
+        CHECK(migrateFacingKey(on) == 1 && on.value("MVRFacing", -1) == 0 && migrateFacingKey(on) == 0, "NPC facing: MVRFacePlayer true migrates to Auto, once");
+        nlohmann::json ed = {{"Type", 6052}, {"LookAt", 2}, {"MVRFacePlayer", true}};
+        setNpcFacingKeys(ed, 2);
+        CHECK(ed.value("MVRFacing", -1) == 2 && ed.value("LookAt", -1) == 2 && !ed.contains("MVRFacePlayer"),
+              "NPC facing (editor): Off keeps the side in the original's LookAt, the old key goes");
+        setNpcFacingKeys(ed, 1);
+        CHECK(ed.value("MVRFacing", -1) == 1 && ed.value("LookAt", -1) == 0, "NPC facing (editor): When talking writes LookAt 0 for the original");
+        setNpcFacingKeys(ed, 3);
+        CHECK(ed.value("MVRFacing", -1) == 0 && ed.value("LookAt", -1) == 1, "NPC facing (editor): Auto (wraps around) writes LookAt 1");
+    }
     {  // 6052 pictures: idle list every PixelArtDelay ticks (default 16), the talk list while talking
         NonPlayerCharacter pic(0, 0, 0, NonPlayerCharacter::Trigger::UpButton, "Hi", 0, true);
         pic.setPixelArtIds(NonPlayerCharacter::splitIds("Imported_6"));
@@ -323,7 +361,7 @@ static void expandedBatch3() {
     {
         NonPlayerCharacter still(0, 0, 1);
         still.setFacePlayer(false);
-        CHECK(!still.facesPlayer(), "NPC: \"Face the player\" off (MVRFacePlayer false) keeps its drawn facing (b6 #31)");
+        CHECK(!still.facesPlayer() && !still.flipped(-100), "NPC: facing Off (setFacePlayer false) keeps its drawn facing (b6 #31)");
     }
 
     // 8001 / 8005 / 8006 / 8007 Yoshi, 8004 Shoe, 8003 Clown Car, 9001/9002 Helmets

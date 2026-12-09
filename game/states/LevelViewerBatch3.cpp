@@ -543,7 +543,7 @@ void LevelViewer::spawnBatch3() {
                     if (auto f = o.find("ProportionalPitch"); f != o.end() && f->is_boolean()) to.proportional = f->get<bool>();
                     if (auto f = o.find("WordWrap"); f != o.end() && f->is_boolean()) to.wordWrap = f->get<bool>();
                     b3_.npcs.back().setTextOptions(to);
-                    if (auto f = o.find("MVRFacePlayer"); f != o.end() && f->is_boolean()) b3_.npcs.back().setFacePlayer(f->get<bool>());
+                    b3_.npcs.back().setFacing(npcFacingOf(o));  // MVRFacing, else the old MVRFacePlayer, else LookAt (NonPlayerCharacter.h)
                     if (type == 6052) {  // idle and talk picture lists, PixelArtDelay (NonPlayerCharacter.h)
                         NonPlayerCharacter& n = b3_.npcs.back();
                         n.setPixelArtIds(NonPlayerCharacter::splitIds(str(o, "PixelArtID", "")));
@@ -2075,12 +2075,12 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const SpriteSheet* s = nullptr;
         SDL_Texture* t = nullptr;
         const int fi = std::clamp(npc.npcType(), 0, 10) * 5 + static_cast<int>((tick_ / 16) & 1);
+        const bool flip = npc.flipped(player_.x());  // Facing Auto / When talking / Off; signs never flip (NonPlayerCharacter.h)
         // A 6052 draws its talk / idle picture; a talk list with no such pictures falls back to the idle one (NonPlayerCharacter.h).
-        const bool drawnArt = npc.isPixelArt() && (drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_)), npc.x(), npc.y(), cx, cy, false) ||
-                                                   (npc.isTalking() && drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_), true), npc.x(), npc.y(), cx, cy, false)));
+        const bool drawnArt = npc.isPixelArt() && (drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_)), npc.x(), npc.y(), cx, cy, flip) ||
+                                                   (npc.isTalking() && drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_), true), npc.x(), npc.y(), cx, cy, flip)));
         SDL_Texture* portrait = nullptr;  // the frame drawn, for the dialogue box's portrait (Beta 6 #29)
         SDL_Rect portraitSrc{0, 0, 0, 0};
-        const bool flip = npc.facesPlayer() && player_.x() < npc.x();  // signs never flip
         if (!drawnArt) {
             int drawn = -1;
             if (sheetWithFrame("NPC", fi, s, t)) { drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, flip); drawn = fi; }

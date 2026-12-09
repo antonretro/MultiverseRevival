@@ -21,6 +21,7 @@
 #include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
+#include "game/objects/NonPlayerCharacter.h"
 #include "game/objects/ObjectSprites.h"
 #include "game/player/Character.h"
 #include "game/player/Costume.h"
@@ -627,6 +628,16 @@ void LevelViewer::loadBlockContents() {
     coinBrickHits_.clear();
     looseItems_.clear();
     migrateOurCostumes();
+    {  // NPCs: the old "MVRFacePlayer" becomes "MVRFacing" (NonPlayerCharacter.h), in the stage and its sub-stages
+        auto npcKeys = [](nlohmann::json& stage) {
+            if (!stage.is_object()) return;
+            if (auto ev = stage.find("EventObject"); ev != stage.end() && ev->is_array())
+                for (auto& o : *ev) migrateFacingKey(o);
+        };
+        npcKeys(level_.raw);
+        if (auto subs = level_.raw.find("SubStage"); subs != level_.raw.end() && subs->is_array())
+            for (auto& s : *subs) npcKeys(s);
+    }
     const int w = std::max(1, level_.widthTiles);
     if (auto it = level_.raw.find("Item"); it != level_.raw.end() && it->is_array()) {
         for (const auto& o : *it) {

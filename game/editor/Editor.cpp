@@ -138,7 +138,6 @@ json fieldDefault(const std::string& key) {
     if (key == "Direction") return 1;
     if (key == "BackgroundTheme") return -1;  // absent: the theme's own background set
     if (key == "PlayerCanJumpOver") return true;
-    if (key == "MVRFacePlayer") return true;  // NPCs face Mario unless turned off (ours, b6 #31)
     if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
     return nullptr;
 }
@@ -1577,8 +1576,9 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         // Text effect (b55, ours): how the message shows in play. Typewriter is the default; one word can have its own with
         // tags: {shake}WHAT{/}  {wave}..{/}  {pop}..{/}  {fade}..{/}  {rainbow}..{/}.
         if (type != 6043) add({"MVRTextEffect", "Text effect", Field::Enum, {"Typewriter", "Instant", "Pop", "Wave", "Shake", "Fade-in", "Rainbow"}});
-        // b6 #31 (ours): a character NPC turns to face Mario unless this is off (default on; NonPlayerCharacter::facesPlayer).
-        // Not for the Sign Board (NpcType 2), which never turns.
+        // Facing (Beta 6, per NPC): Auto / When talking / Off (NonPlayerCharacter::Facing; key "MVRFacing", shown from the old
+        // MVRFacePlayer or the original's LookAt when it is not set). For characters and picture NPCs; not for the Sign Board
+        // (NpcType 2), which never turns.
         // NpcType read as the game reads it (LevelViewerBatch3 spawnBatch3 `num`): a boolean is 1 / 0, a number is cut to an
         // int, anything else (a string...) is the default 0; json::value would throw on those.
         int npcType = 0;
@@ -1586,7 +1586,8 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
             if (it->is_boolean()) npcType = it->get<bool>() ? 1 : 0;
             else if (it->is_number()) npcType = static_cast<int>(it->get<double>());
         }
-        if (type == 6032 && npcType != NonPlayerCharacter::kNpcSignBoard) add({"MVRFacePlayer", "Face the player", Field::Bool});
+        if ((type == 6032 || type == 6052) && npcType != NonPlayerCharacter::kNpcSignBoard)
+            add({"MVRFacing", "Facing", Field::Enum, {"Auto", "When talking", "Off"}});
     } else if (type >= 3000 && type < 4000) {
         add({"MVRFrozen", "Start frozen (Revival)", Field::Bool});
         add({"MVRFreezeTicks", "Freeze ticks (Revival)", Field::Int, {}, {}, 60, 60, 3600});
@@ -1894,6 +1895,10 @@ std::string Editor::fieldValue(const Field& f, const json& data) const {
             if (o.rfind(cur, 0) == 0) return o;
         return cur;
     }
+    if (f.key == "MVRFacing") {  // NPC facing as the game reads it (MVRFacing, else MVRFacePlayer, else LookAt)
+        const int m = static_cast<int>(npcFacingOf(data).mode);
+        return m >= 0 && m < static_cast<int>(f.options.size()) ? f.options[static_cast<size_t>(m)] : std::to_string(m);
+    }
     const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key);
     switch (f.kind) {
         case Field::Bit: return ability::has(abilityValue(data), f.values.empty() ? 0 : f.values[0]) ? "Yes" : "No";
@@ -1917,6 +1922,11 @@ std::string Editor::fieldValue(const Field& f, const json& data) const {
 
 void Editor::stepField(const Field& f, json& data, int dir, bool big) {
     if (clearCondStep(f, data, dir, big)) return;  // the clear condition rows (virtual keys)
+    if (f.key == "MVRFacing") {
+        // NPC facing: step from what the game shows now (setNpcFacingKeys also writes the original's LookAt).
+        setNpcFacingKeys(data, static_cast<int>(npcFacingOf(data).mode) + dir);
+        return;
+    }
     const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key);
     switch (f.kind) {
         case Field::Bit: data[f.key] = ability::toggleCard(abilityValue(data), f.values.empty() ? 0 : f.values[0]); break;  // exclusive cards
