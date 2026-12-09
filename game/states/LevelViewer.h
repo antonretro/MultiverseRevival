@@ -1039,6 +1039,13 @@ private:
     void spawnEnemies();
     void spawnAllObjects();  // spawnEnemies minus the style's hidden types (ours)
     void updateEnemies();
+    // Walkers turn on an enemy ahead across every enemy list (Enemy, Goombrat / Goombud, Rex, Chuck, Pokey; Enemy.h
+    // decideWalkerTurns) [C 2.1]. walkerBodies_ is kept between ticks so the pass allocates nothing.
+    void turnWalkersAcrossKinds();
+    std::vector<WalkerBody> walkerBodies_;
+    // The crates as solid boxes for enemies and items this tick (TileCollision.h SolidBox); nullptr when there are none.
+    const std::vector<SolidBox>* crateBoxes();
+    std::vector<SolidBox> crateBoxes_;
     void drawEnemies(int cx, int cy, DrawPass pass);  // Back: Piranha Plants moving + Layer 1; Mid: the rest; Front: Layer 3
     int dyingTicks_ = 0;  // > 0 while Mario's death animation plays
     Event event_ = Event::None;

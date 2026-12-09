@@ -899,6 +899,41 @@ static void stageGizmos() {
     CHECK(nearf(crate.x + 16.0f, 160.0f) && moved > 0, "Crate: stops flush against a wall tile");
     CHECK(nearf(crate.pushX(5.0f, solid), 0.0f), "Crate: cannot be pushed into the wall");
 
+    {  // Crates are solid to each other (Demo 2.1 Crate FUN_00503db0: solid to any mover, every side) [C]. Beta 6: stacked crates
+       // in water floated into each other, and a pushed crate slid into its neighbour.
+        auto floor = [](int, int ty) { return ty >= 13; };  // floor at y 208
+        auto overlap = [](const StageGizmo& a, const StageGizmo& b) {
+            return a.left() < b.right() - 0.01f && a.right() > b.left() + 0.01f && a.top() < b.bottom() - 0.01f && a.bottom() > b.top() + 0.01f;
+        };
+        // Two 16 px crates stacked on the floor, in water: both float up, the lower one never rises into the upper one.
+        std::vector<StageGizmo> st{StageGizmo{6065, 64, 192, true}, StageGizmo{6065, 64, 176, true}};
+        bool apart = true;
+        for (int i = 0; i < 120; ++i)
+            for (StageGizmo& c : st) {
+                c.tickCrate(0.25f, 800, floor, true, static_cast<uint32_t>(i * 13 + (&c == &st[0] ? 0 : 5)));
+                c.settleOnCrates(st);
+                apart = apart && !overlap(st[0], st[1]);
+            }
+        CHECK(apart && st[0].y < 192.0f, "Crates: a stack floating up in water never overlaps");
+        // Three crates dropped as a column from the air settle as a neat stack, top crate handled first.
+        std::vector<StageGizmo> col{StageGizmo{6065, 64, 100, true}, StageGizmo{6065, 64, 120, true}, StageGizmo{6065, 64, 140, true}};
+        for (int i = 0; i < 120; ++i)
+            for (StageGizmo& c : col) {
+                c.tickCrate(0.25f, 800, floor);
+                c.settleOnCrates(col);
+            }
+        CHECK(nearf(col[2].y, 192.0f) && nearf(col[1].y, 176.0f) && nearf(col[0].y, 160.0f), "Crates: a dropped column stacks 192 / 176 / 160");
+        // Side by side on the floor: a push stops at the neighbour.
+        std::vector<StageGizmo> row{StageGizmo{6065, 64, 192, true}, StageGizmo{6065, 82, 192, true}};
+        CHECK(nearf(row[0].crateRoomX(5.0f, row), 2.0f) && nearf(row[1].crateRoomX(-5.0f, row), -2.0f), "Crates: a push stops flush at the next crate");
+        CHECK(nearf(row[1].crateRoomX(5.0f, row), 5.0f), "Crates: pushing away from the neighbour is free");
+        StageGizmo above{6065, 70, 150, true};  // not level with row[1]: does not block it
+        row.push_back(above);
+        CHECK(nearf(row[0].crateRoomX(5.0f, row), 2.0f), "Crates: only a crate level with it blocks a push");
+        const SolidBox sb = row[0].solidBox();
+        CHECK(nearf(sb.l, 64.0f) && nearf(sb.t, 192.0f) && nearf(sb.r, 80.0f) && nearf(sb.b, 208.0f), "Crate: its solid box for enemies and items");
+    }
+
     // Magnet: weak constant pull toward it, only in range.
     StageGizmo mg{6059, 100, 100, true};  // centre (108, 108)
     CHECK(nearf(mg.magnetPull(150, 110), -0.4f) && nearf(mg.magnetPull(60, 100), 0.4f), "Magnet: pulls toward its centre from either side");

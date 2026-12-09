@@ -5,6 +5,7 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include "game/physics/TileCollision.h"
 
 namespace mvr {
 
@@ -492,6 +493,40 @@ struct StageGizmo {
         if (!onGround) y += vy;
         if (y > stageH + 64.0f) { active = false; }  // fell out of the stage
     }
+
+    // Crates are solid to each other: Demo 2.1 moves a crate through the same object sweep as everything else (slot 0x60,
+    // FUN_00561b80) and the Crate's "solid on this side" answer (FUN_00503db0) is yes for any mover [C]. So a pushed (or
+    // magnet-pulled) crate stops against the next crate, and a crate never sinks into, or floats up into, another one.
+    // Before, only a crate falling from above onto another's top was stopped: a crate floating up in water rose into the one
+    // stacked on it, and a pushed crate slid into its neighbour (Beta 6, crates overlapping in water levels).
+    static bool isCrate(const StageGizmo& g) { return g.active && g.type == 6065; }
+    // How much of a sideways move dx is free before this crate's side meets another crate it is level with.
+    float crateRoomX(float dx, const std::vector<StageGizmo>& all) const {
+        for (const StageGizmo& d : all) {
+            if (&d == this || !isCrate(d) || !(top() < d.bottom() - 0.01f && bottom() > d.top() + 0.01f)) continue;
+            if (dx > 0 && d.left() >= right() - 0.01f) dx = std::min(dx, std::max(0.0f, d.left() - right()));
+            if (dx < 0 && d.right() <= left() + 0.01f) dx = std::max(dx, std::min(0.0f, d.right() - left()));
+        }
+        return dx;
+    }
+    // After this crate moved: out of any crate it now overlaps. Its middle above the other's: it sits on that crate's top
+    // (stops falling). Below it while rising (floating): its top stops at that crate's bottom.
+    void settleOnCrates(const std::vector<StageGizmo>& all) {
+        for (const StageGizmo& d : all) {
+            if (&d == this || !isCrate(d)) continue;
+            if (!(left() < d.right() - 0.01f && right() > d.left() + 0.01f && top() < d.bottom() && bottom() > d.top())) continue;
+            if (top() + bottom() < d.top() + d.bottom()) {
+                y = d.top() - height();
+                if (vy > 0) vy = 0;
+                onGround = true;
+            } else if (vy < 0) {
+                y = d.bottom();
+                vy = 0;
+            }
+        }
+    }
+    // The box enemies and items collide with (TileCollision.h SolidBox).
+    SolidBox solidBox() const { return {left(), top(), right(), bottom()}; }
 };
 
 // Mario against a solid rectangle (Pixel Art Wall, Crate). dx = how far Mario must move horizontally to leave it (0 if

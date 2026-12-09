@@ -3,7 +3,9 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 #include "game/objects/Enemy.h"
+#include "game/objects/ExtendedEnemies.h"
 
 using namespace mvr;
 
@@ -389,6 +391,161 @@ int main() {
         const float drawnX = pop.x(), drawnY = pop.y();
         pop.knockAway(0.0f);
         CHECK(pop.x() == drawnX && pop.y() == drawnY, "A knocked-away sideways plant pops from its drawn position");
+    }
+
+    {
+        // Demo 2.1 walker-vs-walker rule (FUN_0056c470, read from the exe): only the walker's OWN direction counts.
+        std::vector<Enemy> pair;
+        pair.emplace_back(Enemy::Kind::Goomba, 100, 160);  // front
+        pair.emplace_back(Enemy::Kind::Goomba, 108, 160);  // rear, 8 px behind; both walk left
+        for (Enemy& e : pair) e.activate();
+        turnWalkersOnEnemies(pair);
+        CHECK(pair[0].vx() < 0 && pair[1].vx() > 0, "2.1: two walkers going the same way 8 px apart: the rear one turns, the front walks on");
+        // Spiny and Buzzy Beetle share the Koopa walk state (FUN_00467300 -> slot 0x498): they turn on an enemy ahead too.
+        for (Enemy::Kind k : {Enemy::Kind::Spiny, Enemy::Kind::Buzzy}) {
+            std::vector<Enemy> l;
+            l.emplace_back(Enemy::Kind::Goomba, 100, 160);
+            l.emplace_back(k, 110, 160);
+            for (Enemy& e : l) e.activate();
+            turnWalkersOnEnemies(l);
+            CHECK(l[1].vx() > 0 && l[0].vx() < 0, k == Enemy::Kind::Spiny ? "2.1: a Spiny turns on a Goomba ahead" : "2.1: a Buzzy Beetle turns on a Goomba ahead");
+        }
+        // Slot 0x454: the Muncher (3020) is a body, a Piranha Plant (3003) and a Bullet Bill are not.
+        Enemy muncher(Enemy::Kind::Piranha, 96, 160), plant(Enemy::Kind::Piranha, 96, 160), bill(Enemy::Kind::BulletBill, 96, 150);
+        muncher.setType(3020);
+        plant.setType(3003);
+        for (Enemy* e : {&muncher, &plant, &bill}) e->activate();
+        CHECK(muncher.bumpable() && !plant.bumpable() && !bill.bumpable(), "2.1 slot 0x454: Muncher is a body; Piranha Plant and Bullet Bill are not");
+    }
+
+    {
+        // Across classes (Beta 6 "Goombrat walks through Rex"): Goombrat's walk state FUN_00465290 and Rex's FUN_004ac240 both
+        // call slot 0x498, and Rex's 0x454 says yes [C 2.1]. A Rex bounces off the left wall and walks back into a Goombrat.
+        auto solid = [](int tx, int ty) { return room(tx, ty) == TileCollision::Solid; };
+        RexEnemy rex(40, 160);          // walks left, turns at the wall
+        VariantEnemy brat(3060, 120, 160);  // walks left
+        std::vector<WalkerBody> b;
+        float minGap = 1e9f;
+        bool bratTurned = false, rexTurned = false;
+        for (int i = 0; i < 300; ++i) {
+            rex.tick(solid, 400.0f);
+            brat.tick(solid, 400.0f);
+            b.clear();
+            b.push_back({rex.x(), rex.y(), rex.bodyHalfWidth(), rex.bodyHeight(), rex.vx(), !rex.defeated(), !rex.defeated(), false});
+            b.push_back({brat.x, brat.y, brat.halfWidth(), brat.boxHeight(), brat.faceLeft() ? -brat.walkSpeed() : brat.walkSpeed(),
+                         brat.walking(), brat.walking(), false});
+            decideWalkerTurns(b);
+            if (b[0].turn) { rex.turnFromEnemy(); rexTurned = true; }
+            if (b[1].turn) { brat.turnFromEnemy(); bratTurned = true; }
+            if (i > 20) minGap = std::min(minGap, brat.x - rex.x());
+        }
+        CHECK(rexTurned && bratTurned, "Goombrat and Rex turn when they meet (they used to walk through each other)");
+        CHECK(minGap > 10.0f, "Goombrat and Rex never overlap into one sprite");
+        CHECK(rex.x() < brat.x, "Rex and Goombrat keep their order");
+    }
+
+    {
+        // Winged (Enemy.h setWinged), Demo 2.1 numbers [C]. Paragoomba: hops -1, -1, then -3 and turns to face Mario.
+        Enemy pg(Enemy::Kind::Goomba, 160, 160);
+        pg.setWinged(true);
+        pg.activate();
+        std::vector<float> hops;
+        bool wasStanding = false;
+        float vxAfterBig = 0;
+        for (int i = 0; i < 400 && hops.size() < 7; ++i) {
+            pg.tick(room, g, 400.0f);  // Mario to the right
+            if (wasStanding && pg.vy() < 0) {
+                hops.push_back(pg.vy() - g);  // the hop speed (gravity is added the same tick)
+                if (hops.size() == 4) vxAfterBig = pg.vx();  // the landing after the first big hop
+            }
+            wasStanding = pg.standing();
+        }
+        CHECK(hops.size() >= 6 && std::fabs(hops[0] + 1.0f) < 0.01f && std::fabs(hops[1] + 1.0f) < 0.01f &&
+                  std::fabs(hops[2] + 3.0f) < 0.01f && std::fabs(hops[3] + 1.0f) < 0.01f && std::fabs(hops[5] + 3.0f) < 0.01f,
+              "Paragoomba hops vy -1.0, -1.0, -3.0, repeating (2.1 FUN_00463ca0 state 7)");
+        CHECK(vxAfterBig > 0, "Paragoomba: after its big hop it lands facing Mario (to its right) and walks his way");
+        CHECK(pg.stomp(300.0f) && !pg.winged() && pg.state() == Enemy::State::Walk && pg.vy() == 0.0f,
+              "Stomping a Paragoomba knocks its wings off: it stays a walking Goomba (2.1 event 0x48: vy 0, state 4)");
+        for (int i = 0; i < 60; ++i) pg.tick(room, g, 400.0f);
+        CHECK(pg.y() == 160.0f && pg.standing(), "A Goomba that lost its wings walks on the floor (no more hops)");
+
+        // Parakoopa (and winged Buzzy / Spiny): vy -4.0 on every landing (FUN_00466b40 case 7).
+        for (Enemy::Kind k : {Enemy::Kind::GreenKoopa, Enemy::Kind::Buzzy, Enemy::Kind::Spiny}) {
+            Enemy pk(k, 160, 160);
+            pk.setWinged(true);
+            pk.activate();
+            int n = 0;
+            bool all4 = true;
+            wasStanding = false;
+            for (int i = 0; i < 300; ++i) {
+                pk.tick(room, g, 400.0f);
+                if (wasStanding && pk.vy() < 0) { ++n; all4 = all4 && std::fabs(pk.vy() - g + 4.0f) < 0.01f; }
+                wasStanding = pk.standing();
+            }
+            CHECK(n >= 3 && all4, k == Enemy::Kind::GreenKoopa ? "Parakoopa hops vy -4.0 on every landing (2.1 FUN_00466b40 case 7)"
+                                  : k == Enemy::Kind::Buzzy  ? "Winged Buzzy Beetle hops vy -4.0 (its state entry passes 7 on)"
+                                                             : "Winged Spiny hops vy -4.0 (FUN_00477420 passes 7 on)");
+        }
+
+        // Red Koopa: flies a patrol (FUN_004697f0). Vertical: from the placed spot down MoveDistance and back in 360 ticks.
+        auto air = [](int, int) { return TileCollision::None; };
+        Enemy rk(Enemy::Kind::RedKoopa, 200, 100);
+        rk.setWinged(true);
+        rk.setFlight(104, 0);
+        rk.activate();
+        CHECK(rk.flying() && !rk.turnsOnEnemies(), "Flying Red Koopa (state 0x55) does not take part in the walker turn");
+        float maxY = 0;
+        for (int i = 0; i < 180; ++i) { rk.tick(air, g); maxY = std::max(maxY, rk.y()); }
+        CHECK(std::fabs(rk.y() - 204.0f) < 0.5f && rk.x() == 200.0f, "Red Koopa (Vertical): 180 ticks take it MoveDistance (104) down, x fixed");
+        for (int i = 0; i < 180; ++i) rk.tick(air, g);
+        CHECK(std::fabs(rk.y() - 100.0f) < 0.5f && maxY < 204.5f, "Red Koopa (Vertical): back at the placed spot after 360 ticks, never past the end");
+        Enemy rh(Enemy::Kind::RedKoopa, 200, 100);
+        rh.setWinged(true);
+        rh.setFlight(64, 1);
+        rh.activate();
+        bool faceRightOut = true;
+        float minY = 1e9f, maxY2 = -1e9f;
+        for (int i = 0; i < 180; ++i) {
+            rh.tick(air, g);
+            if (i > 2 && i < 178) faceRightOut = faceRightOut && !rh.facingLeft();
+            minY = std::min(minY, rh.y());
+            maxY2 = std::max(maxY2, rh.y());
+        }
+        CHECK(std::fabs(rh.x() - 264.0f) < 0.5f && faceRightOut, "Red Koopa (Horizontal): out MoveDistance to the right, facing its way");
+        CHECK(minY > 99.5f && maxY2 < 116.5f, "Red Koopa (Horizontal): bobs 0..16 px (8 * sin of 3 deg a tick)");
+        CHECK(rh.stomp(0.0f) && !rh.winged() && !rh.flying() && std::fabs(rh.vx()) == 0.5f, "Stomped Red Koopa loses its wings and walks");
+        rh.tick(air, g);
+        CHECK(rh.vy() > 0, "...and falls (gravity again)");
+        Enemy galoomba(Enemy::Kind::Goomba, 160, 160);
+        galoomba.setType(3043);
+        galoomba.setWinged(true);
+        CHECK(!galoomba.winged(), "Galoomba: no winged form here (its own walk class, not traced)");
+    }
+
+    {
+        // Crates are solid to enemies (TileCollision.h SolidBox; Demo 2.1 Crate FUN_00503db0 in the object sweep) [C].
+        const std::vector<SolidBox> crate{{48.0f, 112.0f, 96.0f, 160.0f}};  // a 3 x 3 crate on the room floor
+        Enemy gw(Enemy::Kind::Goomba, 160, 160);
+        gw.activate();
+        float minX = 1e9f;
+        for (int i = 0; i < 200; ++i) { gw.tick(room, g, -1e9f, -1e9f, &crate); minX = std::min(minX, gw.x()); }
+        CHECK(minX >= 96.0f + gw.halfWidth() - 0.01f && gw.vx() > 0, "A Goomba walking into a crate turns at its side");
+        Enemy fall(Enemy::Kind::Goomba, 72, 60);
+        fall.activate();
+        for (int i = 0; i < 30; ++i) fall.tick(room, g, -1e9f, -1e9f, &crate);
+        CHECK(fall.y() == 112.0f && fall.standing(), "An enemy falling onto a crate lands on its top");
+        Enemy red(Enemy::Kind::RedKoopa, 72, 112);  // Beta 6: the red Koopa fell through its crate
+        red.activate();
+        bool stayed = true;
+        for (int i = 0; i < 400; ++i) {
+            red.tick(room, g, -1e9f, -1e9f, &crate);
+            stayed = stayed && red.y() == 112.0f && red.x() > 44.0f && red.x() < 100.0f;
+        }
+        CHECK(stayed, "A red Koopa on a crate walks its top and turns at both edges (never falls through)");
+        Enemy noBox(Enemy::Kind::Goomba, 72, 112);
+        noBox.activate();
+        for (int i = 0; i < 30; ++i) noBox.tick(room, g);
+        CHECK(noBox.y() == 160.0f, "(control) without the crate box it drops to the floor");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

@@ -1,6 +1,7 @@
 #pragma once
 #include <cmath>
 #include <functional>
+#include <vector>
 #include "game/physics/TileCollision.h"
 
 namespace mvr {
@@ -51,7 +52,9 @@ public:
     static Item placed(Kind kind, int tx, int ty, int type, bool still = false);
     bool isPlaced() const { return placed_; }
 
-    void tick(const CollisionFn& collisionAt, float stageGravity);
+    // boxes: solid boxes off the tile grid (crates, TileCollision.h SolidBox): a moving item lands on them and bounces off
+    // their sides like a wall (Demo 2.1: every object moves through the same sweep, which the Crate blocks) [C].
+    void tick(const CollisionFn& collisionAt, float stageGravity, const std::vector<SolidBox>* boxes = nullptr);
     // Rotten Mushroom: where Mario is, and whether it should run away (star).
     void setTarget(float marioX, bool flee) { targetX_ = marioX; flee_ = flee; }
     void setWinged(bool w) { winged_ = w; }
@@ -102,6 +105,7 @@ public:
 private:
     void moveX(const CollisionFn& c);
     void moveY(const CollisionFn& c);
+    const std::vector<SolidBox>* boxes_ = nullptr;  // this tick's solid boxes (only read inside tick)
 
     Kind kind_;
     int type_ = 0;

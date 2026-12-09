@@ -193,6 +193,13 @@ bool Enemy::stomp(float marioX) {
     if (!stompable()) return false;
     switch (state_) {
         case State::Walk:
+            if (winged_) {  // the wings come off; it walks on at +-0.5 from its facing, vy 0 (Enemy.h setWinged) [C]
+                winged_ = false;
+                vy_ = 0;
+                vx_ = faceLeft_ ? -kWalkSpeed : kWalkSpeed;
+                hopFace_ = 0;
+                return true;
+            }
             if (galoomba()) { state_ = State::Shell; vx_ = 0; shellAge_ = 0; }
             else if (kind_ == Kind::Goomba) { state_ = State::Squashed; timer_ = kSquashTicks; vx_ = 0; }
             else if (hasShell()) { state_ = State::Shell; vx_ = 0; }
@@ -292,7 +299,8 @@ void Enemy::knockAway(float fromX) {
     frozenTicks_ = 0;  // a frozen enemy that is kicked breaks free and falls away
 }
 
-void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float marioY) {
+void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float marioY, const std::vector<SolidBox>* boxes) {
+    boxes_ = boxes && !boxes->empty() ? boxes : nullptr;
     if (state_ == State::Gone || !active_) return;
     if (frozenTicks_ > 0) {  // frozen: an ice block (Enemy.h freeze); it stands still unless thrown
         if (--frozenTicks_ == 0) {  // thaw: let go of the carrier, resume the original state (including resting/sliding shells)
@@ -386,6 +394,45 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
         if (sinceTurn_ < 1000) ++sinceTurn_;
         if (boxedTicks_ > 0 && --boxedTicks_ == 0 && vx_ == 0) { vx_ = boxedVx_; sinceTurn_ = 0; }  // try the other way again
     }
+    if (flying()) {  // winged Red Koopa: the patrol flight, velocity from the state clock (Enemy.h setWinged) [C FUN_004697f0]
+        constexpr double kDeg = 3.14159265358979323846 / 180.0;  // 0xcb29bc = acos(-1) / 180
+        const int t = flightTicks_;
+        flightTicks_ = (flightTicks_ + 1) % 360;  // every term repeats each 360 ticks
+        const auto s = [kDeg](int deg) { return static_cast<float>(std::sin(deg * kDeg)); };
+        const float d = static_cast<float>(moveDistance_) * 0.5f * (s(t - 89) - s(t - 90));
+        if (flyMode_ == 1) {
+            vx_ = d;
+            vy_ = 8.0f * (s(3 * (t - 29)) - s(3 * (t - 30)));  // DAT_00c32800 = 8.0
+        } else {
+            vx_ = 0;  // Vertical: vx is never set (the RedKoopa ctor leaves it 0; state 4 never ran) [C]
+            vy_ = d;
+        }
+        x_ += vx_;
+        y_ += vy_;
+        onGround_ = false;
+        if (y_ > levelBottom_ + 64) state_ = State::Gone;
+        return;
+    }
+    if (winged_ && state_ == State::Walk && onGround_) {  // Paragoomba / Parakoopa / winged Buzzy, Spiny: a hop on each landing [C]
+        if (hopFace_ != 0) {  // the big hop's facing, set at this landing (state 4 entry: vx +-0.5 from the facing flag) [C]
+            vx_ = static_cast<float>(hopFace_) * kWalkSpeed;
+            faceLeft_ = hopFace_ < 0;
+            hopFace_ = 0;
+        }
+        if (kind_ == Kind::Goomba) {
+            if (hopCount_ > 1) {
+                vy_ = kParagoombaBigHop;
+                hopCount_ = 0;
+                hopFace_ = marioX <= x_ ? -1 : 1;  // +0xf0 = Mario x <= its x (1 = facing left) [C FUN_00463ca0]
+            } else {
+                vy_ = kParagoombaHop;
+                ++hopCount_;
+            }
+        } else {
+            vy_ = kParakoopaHop;
+        }
+        onGround_ = false;
+    }
     if (state_ == State::Walk && onGround_ && kind_ == Kind::RedKoopa && !groundAhead(c)) vx_ = -vx_;  // red Koopas turn at ledges
 
     vy_ = std::min(vy_ + stageGravity, kMaxFall);
@@ -401,15 +448,35 @@ bool Enemy::groundAhead(const CollisionFn& c) const {
     const float aheadX = x_ + (vx_ > 0 ? 4.0f : -4.0f);
     const int tx = static_cast<int>(std::floor(aheadX / T));
     const int ty = static_cast<int>(std::floor((y_ + 1) / T));
-    return c(tx, ty) != TileCollision::None;
+    if (c(tx, ty) != TileCollision::None) return true;
+    if (boxes_)  // a crate's top under the probe is ground too (a red Koopa walks to a crate's edge and turns there)
+        for (const SolidBox& b : *boxes_)
+            if (aheadX >= b.l && aheadX < b.r && y_ + 1 > b.t && y_ + 1 < b.b) return true;
+    return false;
+}
+
+bool walkerBodyAhead(const WalkerBody& w, const WalkerBody& o) {
+    if (&w == &o || !o.bumpable) return false;
+    const float top = w.feetY - w.height, oTop = o.feetY - o.height;
+    const bool touching = std::fabs(o.x - w.x) < w.halfW + o.halfW && top < o.feetY && oTop < w.feetY;
+    if (!touching || w.feetY - oTop < Enemy::kEnemyBumpDepth) return false;  // standing on it is not a bump [C 2.1 / 7.8]
+    return w.vx < 0 ? o.x < w.x : w.vx > 0 ? w.x < o.x : false;
+}
+
+void decideWalkerTurns(std::vector<WalkerBody>& bodies) {
+    for (WalkerBody& w : bodies) {
+        w.turn = false;
+        if (!w.turns) continue;
+        for (const WalkerBody& o : bodies)
+            if (walkerBodyAhead(w, o)) { w.turn = true; break; }
+    }
 }
 
 bool Enemy::enemyAhead(const Enemy& o) const {
     if (&o == this || !o.bumpable()) return false;
-    const float top = y() - height(), oTop = o.y() - o.height();
-    const bool touching = std::fabs(o.x() - x()) < halfWidth() + o.halfWidth() && top < o.y() && oTop < y();
-    if (!touching || y() - oTop < kEnemyBumpDepth) return false;  // standing on it is not a bump (FUN_005b63c0 [C 7.8])
-    return vx_ < 0 ? o.x() < x() : vx_ > 0 ? x() < o.x() : false;
+    const WalkerBody w{x(), y(), halfWidth(), height(), vx_, true, true, false};
+    const WalkerBody b{o.x(), o.y(), o.halfWidth(), o.height(), o.vx_, true, false, false};
+    return walkerBodyAhead(w, b);
 }
 
 void turnWalkersOnEnemies(std::vector<Enemy>& enemies) {
@@ -435,27 +502,44 @@ void Enemy::moveX(const CollisionFn& c) {
             // On a slope, the flat block at its top is a step, not a wall: walk onto it (as Player::stepOntoFlat; slopes are ours).
             if (ty == bottom && onSlope(c) && y_ - ty * T <= halfWidth() + std::fabs(vx_) + 2.0f && c(tx, ty - 1) != TileCollision::Solid) continue;
             x_ = vx_ > 0 ? tx * T - halfWidth() : (tx + 1) * T + halfWidth();
-            // Walkers and shells bounce off walls. The original turns on EVERY wall contact with no cool-down [C: 2019
-            // EnemyObjectBase::vfunction54 @ 0x005d7e30 / vfunction55 @ 0x005d7d90 flip the speed and the facing flag; GameObjectBase::
-            // vfunction23 / vfunction54 @ 0x004d0..., the latter pushes out to the wall edge +-6 px (13 px wide, int(13/2)): ~1-2 px of
-            // slack in a 16 px gap]. So a walker in a one-block gap flips every 2-6 ticks there too. Ours (Anthony: "glitching like crazy"): the
-            // second wall hit within kBoxedTurnTicks of the last turn means it is boxed in; it stands still facing the wall
-            // instead of flipping its sprite every few ticks, and retries after kBoxedRetryTicks [I].
-            if (state_ == State::Walk) {
-                if (sinceTurn_ < kBoxedTurnTicks) { boxedVx_ = -vx_; vx_ = 0; boxedTicks_ = kBoxedRetryTicks; }
-                else vx_ = -vx_;
-                sinceTurn_ = 0;
-            } else {
-                vx_ = -vx_;
-            }
-            // One "HitBlock" per contact: a shell wedged in a narrow gap hits a wall every tick or two; it stays quiet
-            // until 8 ticks pass with no hit (Revival rule).
-            if (state_ == State::ShellSliding) {
-                if (bumpQuiet_ == 0) { wallBump_ = true; wallTx_ = tx; wallTy_ = ty; }
-                bumpQuiet_ = 8;
-            }
-            break;
+            wallTurn(tx, ty);
+            return;
         }
+    // A crate's side is a wall too (TileCollision.h SolidBox) [C 2.1 crate FUN_00503db0]. Feet within kSolidBoxStep of its top:
+    // moveY stands it on top instead. Pushed out on the side its centre is on; it turns only if it was walking into the crate
+    // (a crate pushed against its back just shoves it along).
+    if (!boxes_ || vx_ == 0) return;
+    const float headY = y_ - height();
+    for (const SolidBox& b : *boxes_) {
+        if (y_ <= b.t + kSolidBoxStep || headY >= b.b) continue;
+        if (x_ + halfWidth() <= b.l || x_ - halfWidth() >= b.r) continue;
+        const bool fromLeft = x_ < (b.l + b.r) * 0.5f;
+        x_ = fromLeft ? b.l - halfWidth() : b.r + halfWidth();
+        if ((vx_ > 0) == fromLeft) wallTurn(-1, -1);  // no tile: a shell's bump plays "HitBlock" only (LevelViewer)
+        return;
+    }
+}
+
+void Enemy::wallTurn(int tx, int ty) {
+    // Walkers and shells bounce off walls. The original turns on EVERY wall contact with no cool-down [C: 2019
+    // EnemyObjectBase::vfunction54 @ 0x005d7e30 / vfunction55 @ 0x005d7d90 flip the speed and the facing flag; GameObjectBase::
+    // vfunction23 / vfunction54 @ 0x004d0..., the latter pushes out to the wall edge +-6 px (13 px wide, int(13/2)): ~1-2 px of
+    // slack in a 16 px gap]. So a walker in a one-block gap flips every 2-6 ticks there too. Ours (Anthony: "glitching like crazy"): the
+    // second wall hit within kBoxedTurnTicks of the last turn means it is boxed in; it stands still facing the wall
+    // instead of flipping its sprite every few ticks, and retries after kBoxedRetryTicks [I].
+    if (state_ == State::Walk) {
+        if (sinceTurn_ < kBoxedTurnTicks) { boxedVx_ = -vx_; vx_ = 0; boxedTicks_ = kBoxedRetryTicks; }
+        else vx_ = -vx_;
+        sinceTurn_ = 0;
+    } else {
+        vx_ = -vx_;
+    }
+    // One "HitBlock" per contact: a shell wedged in a narrow gap hits a wall every tick or two; it stays quiet
+    // until 8 ticks pass with no hit (Revival rule).
+    if (state_ == State::ShellSliding) {
+        if (bumpQuiet_ == 0) { wallBump_ = true; wallTx_ = tx; wallTy_ = ty; }
+        bumpQuiet_ = 8;
+    }
 }
 
 // Slopes (ours, no original build has them): the slope surface under the feet centre within 8 px of the feet.
@@ -496,8 +580,25 @@ void Enemy::moveY(const CollisionFn& c) {
                 wallTy_ = ty;
             }
         }
+        if (boxes_)  // rising into a crate's underside (a hopping Paragoomba): the head stops there
+            for (const SolidBox& b : *boxes_)
+                if (x_ + halfWidth() > b.l && x_ - halfWidth() < b.r && prevY - height() >= b.b - 0.01f && y_ - height() < b.b) {
+                    y_ = b.b + height();
+                    vy_ = 0;
+                    break;
+                }
         return;
     }
+    // Standing on / landing on a crate (TileCollision.h SolidBox): feet that were no more than kSolidBoxStep below its top a
+    // tick ago and are at or under it now (the crate may have risen in water or fallen under the walker this tick).
+    if (boxes_)
+        for (const SolidBox& b : *boxes_)
+            if (x_ + halfWidth() > b.l && x_ - halfWidth() < b.r && prevY <= b.t + kSolidBoxStep && y_ >= b.t) {
+                y_ = b.t;
+                vy_ = 0;
+                onGround_ = true;
+                return;
+            }
     // Walkers follow a slope's surface instead of walking through it or sinking into it (ours; before, slope tiles were
     // air to enemies, so a Koopa walked straight through a rising slope).
     float s = 0;

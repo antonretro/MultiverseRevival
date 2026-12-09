@@ -288,6 +288,30 @@ int main() {
         CHECK(m.state() == Item::State::Active && m.hiddenRows(m.y() - 16, 16, -4) == 0, "Out of the block: never cut");
     }
 
+    {
+        // Crates are solid to items (TileCollision.h SolidBox; Demo 2.1: the Crate blocks the shared object sweep) [C].
+        // Beta 6 (Turtle Tides): a 1-UP placed on its crate fell through it.
+        const std::vector<SolidBox> crate{{48.0f, 112.0f, 96.0f, 160.0f}};  // 3 x 3 crate on the floor, x 48..96
+        Item up = Item::placed(Item::Kind::OneUp, 4, 6, 2003);  // feet on y 112 = the crate's top, x 72, moving right
+        for (int i = 0; i < 10; ++i) up.tick(room, g, &crate);
+        CHECK(up.y() == 112.0f && up.x() > 72.0f, "A 1-UP placed on a crate stays on its top and slides along it");
+        for (int i = 0; i < 60; ++i) up.tick(room, g, &crate);
+        CHECK(up.y() == 160.0f && up.x() > 96.0f, "...and drops to the floor past the crate's edge");
+        Item m = Item::placed(Item::Kind::Mushroom, 2, 9, 2002);  // x 40 on the floor, moving right into the crate's side
+        float maxX = 0, lastX = m.x();
+        bool back = false;
+        for (int i = 0; i < 100; ++i) {
+            m.tick(room, g, &crate);
+            maxX = std::max(maxX, m.x());
+            back = back || m.x() < lastX;
+            lastX = m.x();
+        }
+        CHECK(maxX <= 41.01f && back, "A mushroom bounces off a crate's side like a wall");
+        Item none = Item::placed(Item::Kind::OneUp, 4, 6, 2003);
+        for (int i = 0; i < 30; ++i) none.tick(room, g);
+        CHECK(none.y() == 160.0f, "(control) without the crate box it falls to the floor");
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

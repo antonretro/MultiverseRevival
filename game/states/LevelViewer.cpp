@@ -609,6 +609,17 @@ void LevelViewer::spawnAllObjects() {
                     if (raw.value("MVRFrozen", false)) enemies_.back().freeze(raw.value("MVRFreezeTicks", 600));
                     enemies_.back().setPiranhaDirection(raw.value("Direction", 0));
                     enemies_.back().setArtFlip(raw.value("FlipH", false), raw.value("FlipV", false));
+                    // Winged (Paragoomba, Parakoopa, flying Red Koopa ...; Enemy.h setWinged) [C keys]. Stored as a bool or a
+                    // number by the different editors.
+                    const auto key = [&](const char* k, double dflt) {
+                        const auto it = raw.find(k);
+                        if (it == raw.end()) return dflt;
+                        if (it->is_boolean()) return it->get<bool>() ? 1.0 : 0.0;
+                        return it->is_number() ? it->get<double>() : dflt;
+                    };
+                    enemies_.back().setWinged(key("Winged", 0) != 0);
+                    enemies_.back().setFlight(static_cast<int>(key("MoveDistance", Enemy::kDefaultMoveDistance)),
+                                              static_cast<int>(key("FlyMode", 0)));
                     break;
                 }
             enemies_.back().setLevelBottom(static_cast<float>(level_.heightTiles * T));
@@ -1149,9 +1160,10 @@ void LevelViewer::updateItems() {
     for (Debris& d : debris_) { d.vy += stageGravity_ * 2; d.x += d.vx; d.y += d.vy; }
     debris_.erase(std::remove_if(debris_.begin(), debris_.end(), [this](const Debris& d) { return d.y > level_.heightTiles * T + 32; }), debris_.end());
 
+    const std::vector<SolidBox>* crates = crateBoxes();  // crates are solid to items (TileCollision.h SolidBox) [C 2.1]
     for (Item& it : items_) {
         it.setTarget(player_.x(), starTicks_ > 0);
-        it.tick(collide, stageGravity_);
+        it.tick(collide, stageGravity_, crates);
         if (!it.collectable()) continue;
         const bool touch = std::fabs(it.x() - player_.x()) < 7 + player_.halfWidth() &&
                            it.y() > player_.y() - player_.height() && it.y() - 14 < player_.y();
@@ -3454,6 +3466,33 @@ void LevelViewer::pushByAutoScroll() {
     player_.setFeetX(nx);
 }
 
+const std::vector<SolidBox>* LevelViewer::crateBoxes() {
+    crateBoxes_.clear();
+    for (const StageGizmo& g : b3_.gizmos)
+        if (StageGizmo::isCrate(g)) crateBoxes_.push_back(g.solidBox());
+    return crateBoxes_.empty() ? nullptr : &crateBoxes_;
+}
+
+void LevelViewer::turnWalkersAcrossKinds() {
+    // One body per enemy, list by list; the same order is used to hand the turns back.
+    std::vector<WalkerBody>& b = walkerBodies_;
+    b.clear();
+    for (const Enemy& e : enemies_) b.push_back({e.x(), e.y(), e.halfWidth(), e.height(), e.vx(), e.bumpable(), e.turnsOnEnemies(), false});
+    for (const RexEnemy& r : b3_.rexes)
+        b.push_back({r.x(), r.y(), r.bodyHalfWidth(), r.bodyHeight(), r.vx(), !r.defeated(), !r.defeated(), false});
+    for (const VariantEnemy& v : b3_.variants)  // Goombrat / Goombud walk; the piranhas are not bodies (slot 0x454 no) [C]
+        b.push_back({v.x, v.y, v.halfWidth(), v.boxHeight(), v.faceLeft() ? -v.walkSpeed() : v.walkSpeed(), v.walking(), v.walking(), false});
+    // Bodies only (they do not turn here): Chargin' Chuck charges at Mario; Pokey has its own slot 0x498 (FUN_004a8a90) [C].
+    for (const ChargingChuck& ch : b3_.chucks) b.push_back({ch.x(), ch.y(), 12.0f, 26.0f, 0.0f, !ch.defeated(), false, false});
+    for (const PokeyEnemy& p : b3_.pokeys)
+        b.push_back({p.x(), p.y(), 8.0f, p.segments() * PokeyEnemy::kSegmentHeight, 0.0f, !p.defeated(), false, false});
+    decideWalkerTurns(b);
+    size_t i = 0;
+    for (Enemy& e : enemies_) if (b[i++].turn) e.turnFromEnemy();
+    for (RexEnemy& r : b3_.rexes) if (b[i++].turn) r.turnFromEnemy();
+    for (VariantEnemy& v : b3_.variants) if (b[i++].turn) v.turnFromEnemy();
+}
+
 void LevelViewer::updateEnemies() {
     auto collide = [this](int tx, int ty) {
         for (const auto& es : b3_.enemyStops)
@@ -3469,8 +3508,9 @@ void LevelViewer::updateEnemies() {
                 e.y() < camY_ + sl.worldH + 128.0f)
                 e.activate(player_.x());
     }
+    const std::vector<SolidBox>* crates = crateBoxes();  // crates are solid to enemies (TileCollision.h SolidBox) [C 2.1]
     for (Enemy& e : enemies_) {
-        e.tick(collide, stageGravity_, player_.x(), player_.y());
+        e.tick(collide, stageGravity_, player_.x(), player_.y(), crates);
         // Ice-frozen enemy (Ice Ball) floats in water like the Demo 2.1 FrozenIce block (Enemy::floatFrozen). Water is
         // tested at the block's middle [I]. Only the ice freeze: the Stopwatch freeze never calls Enemy::freeze.
         if (e.frozen()) e.floatFrozen(objectInWater(e.x(), e.y() - e.height() * 0.5f), stageGravity_, collide, floatRand());
@@ -3493,8 +3533,9 @@ void LevelViewer::updateEnemies() {
             playSE("FrozenBlockBreak");
         }
     }
-    // Walkers that meet another enemy turn around (Enemy.h turnsOnEnemies; 7.8 GameObjectBase::vfunction224 [C 7.8]).
-    turnWalkersOnEnemies(enemies_);
+    // Walkers that meet another enemy ahead turn around, whatever list the other one is in (Enemy.h turnsOnEnemies;
+    // Demo 2.1 slot 0x498 FUN_00568f30 / FUN_0056c470 [C]).
+    turnWalkersAcrossKinds();
 
     // A thrown ice block breaks on the first enemy it hits and knocks it out (7.8 FrozenIce::vfunction153 / 155 [C 7.8]).
     for (Enemy& s : enemies_) {
@@ -3771,6 +3812,17 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         SDL_Texture* iceTex = nullptr;
         const bool iceArt = e.frozen() && sheetWithFrame("Effect", 0x81, ice, iceTex);
         if (e.frozen() && !iceArt) SDL_SetTextureColorMod(useTex, 150, 205, 255);
+        // Winged: a wing behind the body (Demo 2.1 Goomba / RedKoopa draw FUN_00463690 / FUN_004699c0 call the wing draw, slot
+        // 0xe0, after the body when +0x7d is set [C]). E_Wing, the sheet the Monty Mole and Custom Enemy wings use; placed on
+        // its back, about 60% up the box [I].
+        if (e.winged() && e.state() == Enemy::State::Walk && !e.frozen()) {
+            if (const ESheet* ws = sharedSheet("E_Wing"); ws && !ws->sheet.frames.empty()) {
+                const int n = static_cast<int>(ws->sheet.frames.size());
+                const int wf = static_cast<int>(e.animTick(tick_) / (n > 4 ? 3 : 6)) % n;
+                const bool right = !e.facingLeft();
+                drawFrame(&ws->sheet, ws->tex, wf, e.x() + (right ? -5.0f : 5.0f), e.y() - e.height() * 0.6f, cx, cy, !right);
+            } else if (playing_) noteFallback("MISSING_ART", "Winged enemy: no E_Wing sheet in the style, the data or data/ours");
+        }
         drawTextureEx(renderer_, useTex, &src, dst, angle, flip);
         if (e.frozen() && !iceArt) SDL_SetTextureColorMod(useTex, 255, 255, 255);
         if (iceArt && e.iceVisible()) {

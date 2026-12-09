@@ -77,7 +77,8 @@ int Item::wingFrame(uint64_t tick) const {
     return tick % 12 > 5 ? 0x54 : 0x53;
 }
 
-void Item::tick(const CollisionFn& c, float stageGravity) {
+void Item::tick(const CollisionFn& c, float stageGravity, const std::vector<SolidBox>* boxes) {
+    boxes_ = boxes && !boxes->empty() ? boxes : nullptr;
     if (state_ == State::Gone) return;
     ++timer_;
 
@@ -136,6 +137,19 @@ void Item::moveX(const CollisionFn& c) {
             vx_ = kind_ == Kind::RottenMushroom ? 0.0f : -vx_;  // the chaser keeps pushing toward Mario
             return;
         }
+    // A crate's side (TileCollision.h SolidBox): pushed out on the side its centre is on; it turns only when it was moving
+    // into the crate. Feet within kSolidBoxStep of the top: moveY stands it on top instead.
+    if (!boxes_) return;
+    for (const SolidBox& b : *boxes_) {
+        if (y_ <= b.t + kSolidBoxStep || y_ - 14 >= b.b || x_ + half <= b.l || x_ - half >= b.r) continue;
+        const bool fromLeft = x_ < (b.l + b.r) * 0.5f;
+        x_ = fromLeft ? b.l - half : b.r + half;
+        if (vx_ != 0 && (vx_ > 0) == fromLeft) {
+            blocked_ = true;
+            vx_ = kind_ == Kind::RottenMushroom ? 0.0f : -vx_;
+        }
+        return;
+    }
 }
 
 void Item::moveY(const CollisionFn& c) {
@@ -144,6 +158,14 @@ void Item::moveY(const CollisionFn& c) {
     onGround_ = false;
     if (vy_ < 0) return;
     const float half = 7.0f;
+    if (boxes_)  // landing on / standing on a crate (TileCollision.h SolidBox), the same rule as the walkers (Enemy::moveY)
+        for (const SolidBox& b : *boxes_)
+            if (x_ + half > b.l && x_ - half < b.r && prevY <= b.t + kSolidBoxStep && y_ >= b.t) {
+                y_ = b.t;
+                vy_ = (kind_ == Kind::Star) ? -4.0f : 0.0f;
+                onGround_ = kind_ != Kind::Star;
+                return;
+            }
     const int ty = static_cast<int>(std::floor(y_ / T));
     for (int tx = static_cast<int>(std::floor((x_ - half) / T)); tx <= static_cast<int>(std::floor((x_ + half - 0.01f) / T)); ++tx) {
         const TileCollision k = c(tx, ty);

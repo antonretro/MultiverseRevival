@@ -1431,22 +1431,14 @@ void LevelViewer::updateBatch3() {
             if (pull != 0 && !(collisionAt(static_cast<int>(std::floor((pcx + (pull > 0 ? 1 : -1) * player_.halfWidth()) / T)), static_cast<int>(std::floor(pcy / T))) == TileCollision::Solid))
                 player_.shift(pull, 0);
             for (StageGizmo& c : gz)
-                if (c.active && c.type == 6065) c.pushX(m.magnetPull(c.x + c.width() * 0.5f, c.y + c.height() * 0.5f), crateSolid);
+                if (c.active && c.type == 6065) c.pushX(c.crateRoomX(m.magnetPull(c.x + c.width() * 0.5f, c.y + c.height() * 0.5f), gz), crateSolid);
         }
-        // Crates fall and get pushed; walls and crates are solid for Mario.
+        // Crates fall and get pushed; walls and crates are solid for Mario. Crates are solid to each other too, every side
+        // (StageGizmo::settleOnCrates / crateRoomX) [C: Demo 2.1 Crate FUN_00503db0].
         for (StageGizmo& c : gz) {
             if (!c.active || c.type != 6065) continue;
-            const float before = c.bottom();
             c.tickCrate(stageGravity_, stageH, crateSolid, objectInWater(c.x + c.width() * 0.5f, c.y + c.height() * 0.5f), floatRand());
-            // A crate lands on another crate it falls onto (stacked crates) [I: crates are solid to each other].
-            for (const StageGizmo& d : gz) {
-                if (&d == &c || !d.active || d.type != 6065) continue;
-                if (c.left() < d.right() && c.right() > d.left() && before <= d.top() + 0.01f && c.bottom() > d.top()) {
-                    c.y = d.top() - c.height();
-                    c.vy = 0;
-                    c.onGround = true;
-                }
-            }
+            c.settleOnCrates(gz);
         }
         crateRideNow_ = nullptr;
         for (StageGizmo& g : gz) {
@@ -1466,7 +1458,7 @@ void LevelViewer::updateBatch3() {
             float dx = h.dx;
             float moved = 0;
             if (g.type == 6065) {  // pushed at most 1 px a tick [guess]; what it cannot move blocks Mario
-                const float want = std::clamp(-dx, -1.0f, 1.0f);
+                const float want = g.crateRoomX(std::clamp(-dx, -1.0f, 1.0f), gz);  // never into the next crate
                 moved = g.pushX(want, crateSolid);
                 dx += moved;
             }

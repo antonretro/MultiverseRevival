@@ -31,8 +31,45 @@ public:
     Enemy(Kind kind, float feetX, float feetY);
 
     // marioX lets Piranha Plants stay hidden when Mario stands next to the pipe; marioY (his feet) does the same for a
-    // sideways plant, whose pipe is the wall beside it (Mario level with its row).
-    void tick(const CollisionFn& collisionAt, float stageGravity, float marioX = -1e9f, float marioY = -1e9f);
+    // sideways plant, whose pipe is the wall beside it (Mario level with its row). boxes: solid boxes off the tile grid
+    // (crates, TileCollision.h SolidBox): walkers stand on them, turn at their sides and see their tops as ground ahead.
+    void tick(const CollisionFn& collisionAt, float stageGravity, float marioX = -1e9f, float marioY = -1e9f,
+              const std::vector<SolidBox>* boxes = nullptr);
+
+    // Winged (the level's "Winged" key; Demo 2.1 enemy base +0x7d, read by the Goomba / Koopa / RedKoopa key loaders [C]).
+    //   Goomba (Paragoomba)  each time it is on the ground it hops (Goomba slot 0x110 FUN_00463de0 -> state 7; state 7 entry
+    //                        FUN_00463ca0): vy -1.0 twice, then vy -3.0 and it turns to face Mario (+0xf0 = Mario x <= its
+    //                        x), the counter +0x14c going 0, 1, 2 -> 0 [C]. The new facing takes effect on the next landing,
+    //                        where state 4 sets vx +-0.5 from the facing flag (FUN_00463ca0 case 4) [C].
+    //   Koopa / Buzzy / Spiny each time it is on the ground it hops vy -4.0 (shared slot 0x110 FUN_004672b0 -> state 7;
+    //                        FUN_00466b40 case 7: +0x8c = 0xc0800000; Spiny's own state entry FUN_00477420 and Buzzy's pass
+    //                        state 7 on to it) [C].
+    //   Red Koopa            flies a patrol instead (spawn FUN_004696a0 / FUN_00469920: Winged -> state 0x55) [C]; the
+    //                        velocity each tick is FUN_004697f0 [C]: A = MoveDistance (+0x154, default 0x68 = 104, ctor
+    //                        FUN_004695f0) * 0.5, t = ticks in the state (+0xe8), d = A * (sin((t-89) deg) - sin((t-90) deg))
+    //                        (the step 0xcb29bc = acos(-1) / 180 is set at start-up by FUN_00404110 [C]; FUN_00460970 is
+    //                        sin: the Fire Bar FUN_0046e970 uses it with the other wrapper FUN_00465d30 as x = r cos - r
+    //                        sin, y = r sin + r cos [I]). FlyMode (+0x158) 0 = Vertical: vy = d (vx left as it was, 0);
+    //                        1 = Horizontal: vx = d, facing from its sign, vy = 8 * (sin(3(t-29) deg) - sin(3(t-30) deg))
+    //                        (DAT_00c32800 = 8.0) [C]. So it starts at the placed spot, eases down (or right) MoveDistance
+    //                        px and back in 360 ticks. No gravity while flying and no tile collision [I].
+    //   Stomped              the wings come off and it walks: vy 0, state 4, slot 0x390 (FUN_00568880 clears +0x7d)
+    //                        (Goomba FUN_00463930 / Koopa FUN_00466660 event 0x48, plain stomp) [C]. A Spiny still hurts.
+    void setWinged(bool w) {
+        winged_ = w && (kind_ == Kind::Goomba || kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa || kind_ == Kind::Buzzy ||
+                        kind_ == Kind::Spiny) && !galoomba();
+        flightTicks_ = 0;
+        hopCount_ = 0;
+    }
+    bool winged() const { return winged_; }
+    // Red Koopa patrol keys: "MoveDistance" (px, default 104) and "FlyMode" (0 Vertical, 1 Horizontal) [C: RedKoopa key loader FUN_00469470
+    // binds them to +0x154 / +0x158].
+    static constexpr int kDefaultMoveDistance = 0x68;
+    // The editor field runs -1024..1024 (descriptor min 0xfffffc00 / max 0x400 [C]); negative goes up (left) first.
+    void setFlight(int moveDistance, int flyMode) { moveDistance_ = std::clamp(moveDistance, -1024, 1024); flyMode_ = flyMode == 1 ? 1 : 0; }
+    bool flying() const { return winged_ && kind_ == Kind::RedKoopa && state_ == State::Walk; }
+    static constexpr float kParagoombaHop = -1.0f, kParagoombaBigHop = -3.0f, kParakoopaHop = -4.0f;
+    bool facingLeft() const { return faceLeft_; }
 
     // Mario landed on it. Returns true if Mario should bounce (false: it can't be stomped).
     bool stomp(float marioX);
@@ -261,26 +298,45 @@ public:
     // Turtle / RedTurtle walk update: "if (vfunction224()) vfunction55()" = speed * -1, facing flipped) [C 7.8]: only for
     // type ids 3000..3999; it queries the enemy-category bodies (mask 8) touching this one and returns true if one passes
     // FUN_005b63c0: this feet y - its top >= 1.1 (DAT_008ca430, not standing on it) and it lies the way this one walks
-    // (vx < 0: its x < ours; vx > 0: ours < its x; vx 0 never) [C 7.8 R6818]. Demo 2.1 has the same query (FUN_00568f30: id
-    // 3000..3999, category 8, find) [C]; its predicate body was lost by Ghidra, taken as 7.8's [I].
+    // (vx < 0: its x < ours; vx > 0: ours < its x; vx 0 never) [C 7.8 R6818].
+    // Demo 2.1 (the reference) has the same rule [C 2.1]: GameObjectBase slot 0x498 = FUN_00568f30 (only ids 3000..3999)
+    // collects the category-8 bodies touching this one (FUN_00572120) and scans them with FUN_0056c470, whose body Ghidra
+    // dropped; read from the exe (disassembly 0x0056c4b0..0x0056c587): the other object's slot 0x454 must say yes, then
+    // "this feet (+0x84) - its body top (+0x28) < 1.1 (DAT_00c3263c) -> no" and "this vx (+0x88) > 0 and its x > ours, or
+    // vx < 0 and its x < ours -> yes" (vx 0 never). The other one's own direction does not matter: a walker that touches one
+    // ahead of it turns even when both go the same way (the rear one turns, the front one walks on).
+    // Who turns (walk-state handler slot 0x124 / 0x110 calls 0x498, then 0x11c = turn) [C]: Goomba and Galoomba (FUN_00463ee0),
+    // Koopa, Red Koopa, Spiny, Buzzy Beetle, Dry Bones (FUN_00467300 / FUN_00469720), Goombrat and Goombud (FUN_00465290),
+    // Rex (FUN_004ac240), Bob-omb (FUN_005abcc0), Wiggler, Monty Mole, Chargin' Chuck. A flying Red Koopa is in state 0x55,
+    // not a walk state: it does not turn [I].
     // Before this a pair of Koopas walked into each other and showed as one merged sprite (Beta 6, "Revamped Mario Land 2").
     bool turnsOnEnemies() const {
-        return active_ && state_ == State::Walk && !held_ && !bubbled_ && !frozen() && stoppedTicks_ <= 0 &&
-               (kind_ == Kind::Goomba || kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa);
+        return active_ && state_ == State::Walk && !held_ && !bubbled_ && !frozen() && stoppedTicks_ <= 0 && !flying() &&
+               (kind_ == Kind::Goomba || kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa || kind_ == Kind::Buzzy ||
+                kind_ == Kind::Spiny);
     }
-    // Another enemy counts as a body to bump into (ours [I]: the category-8 bodies are every live enemy; plants in their
-    // pipe and flying Bullet Bills are left out; so are an enemy in a bubble and a thrown ice block, which fly through).
+    // Another enemy counts as a body to bump into: Demo 2.1 slot 0x454 says yes (FUN_0044e220) for almost every enemy; no
+    // (FUN_0044e200) for Bullet Bill, Banzai Bill, Lakitu, Boo, Fire Bar, Roto-Disc, Ball 'n' Chain, Stretch, Boom Boom,
+    // Boulder, Rugby Ball; the Piranha Plant classes say yes only for type 0xbcc = 3020, the Muncher (FUN_0046cde0) [C]. Ours
+    // [I]: an enemy in a bubble, a thrown ice block, a squashed / knocked-out one are not bodies.
     bool bumpable() const {
         return active_ && !held_ && !bubbled_ && !iceThrown() && state_ != State::Gone && state_ != State::KnockedAway &&
-               state_ != State::Squashed && kind_ != Kind::Piranha && kind_ != Kind::BulletBill;
+               state_ != State::Squashed && (kind_ != Kind::Piranha || type_ == 3020) && kind_ != Kind::BulletBill;
     }
     // The 7.8 predicate for one other enemy whose box touches this one's.
     bool enemyAhead(const Enemy& o) const;
     void turnFromEnemy() { vx_ = -vx_; faceLeft_ = vx_ < 0; }
     friend void turnWalkersOnEnemies(std::vector<Enemy>& enemies);
-    static constexpr float kEnemyBumpDepth = 1.1f;  // DAT_008ca430 (v7.8 R6818) [C]
+    static constexpr float kEnemyBumpDepth = 1.1f;  // DAT_008ca430 (v7.8 R6818) = DAT_00c3263c (Demo 2.1) [C]
 
 private:
+    const std::vector<SolidBox>* boxes_ = nullptr;  // this tick's solid boxes (tick's argument; only read inside tick)
+    void wallTurn(int tx, int ty);                  // hit a wall (tile or box) this tick: turn / stand boxed in / bump sound
+    bool winged_ = false;
+    int hopCount_ = 0;         // Paragoomba hops since the last big one (+0x14c)
+    int hopFace_ = 0;          // Paragoomba: -1 / +1 = the facing its big hop picked, applied at the next landing; 0 none
+    int flightTicks_ = 0;      // flying Red Koopa: ticks in the flight (+0xe8)
+    int moveDistance_ = kDefaultMoveDistance, flyMode_ = 0;
     // turnWalkersOnEnemies: decided for every walker first, then applied (so two that meet both turn); a flag, not a list,
     // so the per-tick pass allocates nothing.
     bool bumpTurn_ = false;
@@ -330,5 +386,18 @@ private:
 // One pass over the enemies after they moved: each walker that touches another enemy ahead turns (Enemy::enemyAhead). All
 // tests use the positions from before any turn of this pass, so a meeting pair both turn and walk apart.
 void turnWalkersOnEnemies(std::vector<Enemy>& enemies);
+
+// The same rule across enemy classes (Enemy, Goombrat / Goombud, Rex, Chargin' Chuck, Pokey ... live in different lists):
+// each one is a body; Demo 2.1 runs it on every enemy object, whatever its class (Enemy.h turnsOnEnemies) [C].
+struct WalkerBody {
+    float x = 0, feetY = 0, halfW = 8, height = 16, vx = 0;
+    bool bumpable = true;  // other walkers turn on it (2.1 slot 0x454)
+    bool turns = false;    // in a walk state: turns on a body ahead (2.1 slot 0x498 -> 0x11c)
+    bool turn = false;     // out: decideWalkerTurns says it turns this tick
+};
+// w touches o and o lies the way w walks, and w is not standing on it (feet >= kEnemyBumpDepth into its box) [C 2.1 0x0056c470].
+bool walkerBodyAhead(const WalkerBody& w, const WalkerBody& o);
+// Sets `turn` for every body that turns, all from the same positions (a meeting pair both turn).
+void decideWalkerTurns(std::vector<WalkerBody>& bodies);
 
 }  // namespace mvr

@@ -838,6 +838,12 @@ public:
     float speed() const { return hp_ == 2 ? 0.5f : 1.2f; }
 
     bool faceLeft() const { return faceLeft_; }
+    // Walks into another enemy ahead: turns (Demo 2.1 Rex walk state FUN_004ac240 calls slot 0x498 -> 0x11c; Enemy.h
+    // decideWalkerTurns) [C]. Its body for that rule: the box Mario touches.
+    void turnFromEnemy() { faceLeft_ = !faceLeft_; }
+    float vx() const { return defeated() ? 0.0f : (faceLeft_ ? -speed() : speed()); }
+    float bodyHalfWidth() const { return squashedOnce() ? 6.0f : 8.0f; }
+    float bodyHeight() const { return squashedOnce() ? 8.0f : 16.0f; }
     // The squashed Rex stomped again lies flat for a moment before it goes: Demo 2.1 Rex frame function FUN_004ac4e0
     // (Rex::vftable 0xbceaec slot 319) draws "Stomped" / Enemy.sprite 237 in state 0x48 when squished [C]; 30 ticks like the
     // flat Goomba [I]. Before, it vanished on the spot.
@@ -1087,6 +1093,10 @@ struct VariantEnemy {
     bool isPiranha() const { return type == 3051 || type == 3084; }
     bool gone() const { return gone_; }
     bool faceLeft() const { return faceLeft_; }
+    // Goombrat / Goombud walk into another enemy ahead: turn (Demo 2.1 shared walk state FUN_00465290 calls slot 0x498 ->
+    // 0x11c; Enemy.h decideWalkerTurns) [C]. The piranhas are not bodies: their slot 0x454 is no (FUN_0046cde0, Muncher only).
+    void turnFromEnemy() { if (walks()) faceLeft_ = !faceLeft_; }
+    bool walking() const { return walks() && !gone_ && stomped_ == 0; }
     // A stomped walker stays on the spot in its stomped pose for kStompedTicks, then goes (b6-smb1fix: it used to vanish on
     // the stomp). Goombrat: Demo 2.1 frame function FUN_00465660 (Goombrat::vftable 0xbb7208 slot 319) shows "Stomped" /
     // Enemy.sprite 205 in state 0x48 [C]; how long it stays: the flat Goomba's 30 ticks [I]. Goombud (Galoomba base,
