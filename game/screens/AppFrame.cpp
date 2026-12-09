@@ -4,6 +4,7 @@
 #include <SDL_mixer.h>
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -308,12 +309,55 @@ void AppContext::render(double alpha) {
             presenterSet = true;
             mvr::loading::setPresenter([this] {
                 SDL_Renderer* rr = window.renderer();
+                // b6-loadfix: loading::pump() presents between the steps of a level load, so this frame puts the renderer's
+                // state back as it found it (a loader may be part-way through its own drawing set-up).
+                struct Keep {
+                    SDL_Renderer* r;
+                    SDL_Texture* target = SDL_GetRenderTarget(r);
+                    float sx = 1, sy = 1;
+                    SDL_Rect vp{}, clip{};
+                    bool clipOn = false;
+                    Uint8 c[4] = {0, 0, 0, 255};
+                    SDL_BlendMode bm = SDL_BLENDMODE_NONE;
+                    explicit Keep(SDL_Renderer* rr) : r(rr) {
+                        SDL_RenderGetScale(r, &sx, &sy);
+                        SDL_RenderGetViewport(r, &vp);
+                        clipOn = SDL_RenderIsClipEnabled(r) == SDL_TRUE;
+                        SDL_RenderGetClipRect(r, &clip);
+                        SDL_GetRenderDrawColor(r, &c[0], &c[1], &c[2], &c[3]);
+                        SDL_GetRenderDrawBlendMode(r, &bm);
+                    }
+                    ~Keep() {
+                        SDL_SetRenderTarget(r, target);
+                        SDL_RenderSetScale(r, sx, sy);
+                        SDL_RenderSetViewport(r, &vp);
+                        SDL_RenderSetClipRect(r, clipOn ? &clip : nullptr);
+                        SDL_SetRenderDrawColor(r, c[0], c[1], c[2], c[3]);
+                        SDL_SetRenderDrawBlendMode(r, bm);
+                    }
+                } keep(rr);
                 window.repeatWorld();  // the last world picture (no menus), dimmed, with the panel on it
                 if (mvr::loading::cleanBackdrop()) {  // a level load: plain black, never the attract stage / previous level
                     SDL_SetRenderDrawColor(rr, 0, 0, 0, 255);
                     SDL_RenderClear(rr);
                 }
                 mvr::loading::drawBlocking(rr);
+#if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)  // consoles: no Mario sheet in memory, the plain card
+                if (mvr::loading::cleanBackdrop()) {
+                    // b6-loadfix (Anthony: "a line with Mario running across the screen for when the levels are loading"): the boot
+                    // screen's running-Mario pill bar under the card, progress unknown (Mario runs across and loops).
+                    if (!loadRunnerTried && menuTex) {
+                        loadRunnerTried = true;
+                        loadRunner = runbar::load(*menuTex, spriteDir);
+                    }
+                    const kit::Canvas cv = kit::begin(rr);
+                    const float barW = std::min(200.0f, cv.w - 48), barH = 12.0f;
+                    const float y = std::round(cv.h * 0.5f + 24 + 22);  // the card is 48 u tall, centred; ~20 u for Mario above
+                    const float t = static_cast<float>(std::fmod(mvr::LoadingIndicator::nowSec(), 1000.0));
+                    runbar::draw(rr, {std::round((cv.w - barW) * 0.5f), y, barW, barH}, -1.0f, t, loadRunner);
+                    kit::end(rr);
+                }
+#endif
                 if (const char* shotBase = std::getenv("MVR_LOADING_SHOT")) {  // testing: each blocking frame to <base>_<n>.bmp (proof shots)
                     static int n = 0;
                     int w = 0, h = 0;

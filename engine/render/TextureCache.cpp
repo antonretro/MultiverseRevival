@@ -4,6 +4,7 @@
 #include "engine/render/PipeGen.h"
 #include "engine/platform/Vfs.h"
 #include "engine/render/TexturePrefetch.h"
+#include "engine/ui/Loading.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
@@ -665,6 +666,7 @@ SDL_Texture* TextureCache::get(const std::string& name) {
     }
     if (!tex) SDL_Log("Texture not found: %s", name.c_str());
     cache_[name] = tex;
+    if (tex) loading::pump();  // b6-loadfix: a level load reads dozens of pictures; the loading card keeps moving between them
     return tex;
 }
 

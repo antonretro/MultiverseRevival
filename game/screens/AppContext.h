@@ -20,6 +20,7 @@
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
+#include "game/ui/RunBar.h"
 #include "game/editor/Editor.h"
 #include "game/editor/PixelArtEditor.h"
 #include "game/levels/Adventure.h"
@@ -201,6 +202,10 @@ struct AppContext {
     std::vector<std::filesystem::path> logoDirs;  // where our own pictures (logos, Editor card, stat art) are looked for
     std::string appliedLogo;                      // the logo applyLogo() last showed ("Revival", "Christmas" ...)
     std::unique_ptr<TextureCache> menuTex;
+    // b6-loadfix: Mario's run frames for the level-load screen's running-Mario bar (game/ui/RunBar.h, the boot screen's);
+    // loaded on the first level load through menuTex.
+    runbar::Runner loadRunner;
+    bool loadRunnerTried = false;
     UiSkin skin;
     HeadlineFonts headlineFonts;  // each theme's own letters for kit::headline (AppFrame picks them per style)
     // B9 (ours): the pause menu, confirm box and stage-clear screen use the played style's own UIElement.sprite / FontPP.sprite

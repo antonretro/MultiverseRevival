@@ -547,6 +547,8 @@ public:
     const std::string& loadError() const { return error_; }
     // The toast for a level that could not be opened: "Level not found: X" (no file) or "Could not open X: ..." (damaged).
     static std::string openErrorText(const std::string& path);
+    // b6-loadfix: loadError() after a set-up that ran out of memory (std::bad_alloc): the toast says so instead of "damaged".
+    static constexpr const char* kOutOfMemoryError = "Not enough memory to open this level: close other programs and try again";
     // The file loads as a level (a dry run of openLevel's read): the editor checks before it replaces the open level.
     static bool canOpen(const std::string& path);
     // A stage hop (pipe to another file, CommonEntrance, sky stage) whose file would not open was skipped, Mario stays in
@@ -669,6 +671,9 @@ private:
     std::shared_ptr<PreviewSave> preview_;
     std::string previewStyleKey_;  // style+base of the last preview stage: same key = keep the style assets
     void loadPreviewStage(const std::string& style, const std::string& theme);
+    // b6-loadfix: openLevel draws the start view once into a scratch picture, inside its loading card, so the pictures the
+    // first frame needs are read there (the card keeps moving) and not on the stage intro's first frame (a frozen card).
+    void warmFirstFrame();
     int stage_ = 0;
     nlohmann::json subStages_ = nlohmann::json::array();  // the level's SubStage list (the open sub-stage's edits are in level_)
     Level mainStage_;                                       // the main stage while a sub-stage is open
