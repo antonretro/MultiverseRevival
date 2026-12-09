@@ -108,7 +108,7 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
         viewer.renderHud();
         // The dialogue box too (Beta 6 #29 proof shots: the typing across ticks; Classic's smooth text), as the play screen draws it.
         if (viewer.dialogue().on || !viewer.classicDialogueText().lines.empty()) {
-            if (!shotSkin) {
+            if (!shotSkin && !args.dataDirs.empty()) {
                 try {
                     const std::string sd = (std::filesystem::path(args.dataDirs.front()) / "Resources" / "Sprite").string();
                     shotTex = std::make_unique<TextureCache>(r);

@@ -38,6 +38,7 @@ struct DialogueView {
     int pageTicks = 1 << 20; // ticks since the page started: the name pill and the portrait hop once
     int idleTicks = 1 << 20; // ticks since the last letter was typed (a letter's pop finishes even when it is the page's last)
     float shake = 0;         // 0..1: the box's small shake when an emphasised word starts
+    int charTicks = 2;       // the speaker's ticks per letter (a letter's age for its pop: dlgpace::Voice::charTicks)
     bool emphasis = false;   // ALL-CAPS / "!" words pop in as they type (only with the plain Typewriter effect)
     SDL_Texture* portrait = nullptr;  // the speaker's own sprite frame in the portrait disc (else the kind's icon)
     int portraitX = 0, portraitY = 0, portraitW = 0, portraitH = 0;  // its rectangle on the sheet

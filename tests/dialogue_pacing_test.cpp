@@ -78,6 +78,19 @@ int main() {
         CHECK(toadette.pitchPct != toad.pitchPct, "Toadette is not matched as Toad");
         CHECK(sign.charTicks > toad.charTicks && sign.pitchPct < 100, "a sign reads slower, lower");
         CHECK(msg.charTicks == 5 && msg.longPause == 25, "a Message Block keeps the original's 5 / 25");
+        // Modern Message Blocks keep the original's stops exactly: 25 after '.' only, nothing after ! ? , ; : or at a line end.
+        std::vector<unsigned char> fl(12, 0);
+        fl[3] = kLineEnd;
+        const std::string t = "Hey! Why? a, b; c: d.";
+        CHECK(delayAfter(msg, kMsg, t, none, 3, false) == 5, "Message Block (Modern): no stop after '!'");
+        CHECK(delayAfter(msg, kMsg, t, none, 8, false) == 5, "Message Block (Modern): no stop after '?'");
+        CHECK(delayAfter(msg, kMsg, t, none, 11, false) == 5 && delayAfter(msg, kMsg, t, none, 14, false) == 5 &&
+                  delayAfter(msg, kMsg, t, none, 17, false) == 5,
+              "Message Block (Modern): no stop after , ; :");
+        CHECK(delayAfter(msg, kMsg, "Hi. you", none, 2, false) == 25, "Message Block (Modern): 25 after '.'");
+        CHECK(delayAfter(msg, kMsg, "Helonext", fl, 3, false) == 5, "Message Block (Modern): no stop at a line end");
+        CHECK(ticksToType(msg, kMsg, "Hi! A. b", none, false) == ticksToType(voiceFor(kMsg, "", true), kMsg, "Hi! A. b", none, true),
+              "Message Block (Modern): whole text at exactly the Classic / original pace");
     }
 
     // ---- Typewriter: press finishes the page, then next page, then close; hold types one a tick.

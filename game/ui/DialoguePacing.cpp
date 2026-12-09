@@ -68,8 +68,8 @@ Voice voiceFor(int kind, const std::string& speaker, bool classic) {
         return v;
     }
     switch (kind) {
-        case 0:  // a Message Block: the original's slow, steady 5 ticks a letter; every letter ticks
-            v = {5, 25, 12, 12, 0, 100};
+        case 0:  // a Message Block: the original's stops exactly (5 a letter, 25 after "." only: delayAfter); every letter ticks
+            v = {5, 25, 5, 0, 0, 100};
             break;
         case 2:  // a Sign Board: read a little slower, a lower tick
             v = {3, 12, 6, 8, 4, 85};
@@ -92,7 +92,8 @@ Voice voiceFor(int kind, const std::string& speaker, bool classic) {
 
 int delayAfter(const Voice& v, int kind, const std::string& page, const std::vector<unsigned char>& flags, int at, bool classic) {
     const unsigned char c = at >= 0 && at < static_cast<int>(page.size()) ? static_cast<unsigned char>(page[static_cast<size_t>(at)]) : ' ';
-    if (classic) {  // v7.8 [C], exactly as before
+    // Classic, and a Message Block in either look (Demo 2.1 / v7.8 [C], the box's behaviour wins): the original's stops exactly.
+    if (classic || kind == 0) {
         const bool pause = kind != 0 ? (c == '.' || c == ',' || c == '!') : c == '.';
         return pause ? v.longPause : v.charTicks;
     }

@@ -4,7 +4,8 @@
 //
 // Pace: each speaker has a voice (voiceFor): ticks per letter, a long stop after . ! ? (and each dot of "..."), a short one
 // after , ; : and at the end of a line. Holding the button types one letter a tick and skips the stops; a press shows the whole
-// page, the next press goes to the next page, the last one closes the box.
+// page, the next press goes to the next page, the last one closes the box. A Message Block keeps the original's stops in both
+// looks (5 ticks a letter, 25 after "." only); only its blips are ours.
 // Classic (Options > Menu look: Classic) keeps the original's pace exactly (v7.8 [C]): a Message Block 1 letter every 5 ticks,
 // 25 after "."; an NPC / sign every 2, 10 after "." "," "!"; the "Text" sound on every letter.
 // Blips (ours): the style's own "Text" sound, played at the voice's pitch, only on letters / digits and at most one every

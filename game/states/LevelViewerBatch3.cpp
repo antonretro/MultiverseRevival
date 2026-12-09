@@ -188,7 +188,12 @@ void LevelViewer::flushLevelMessage() {
     dlg_.pageTicks = m.blocking ? dlgTw_.pageTicks : static_cast<int>(tick_ - msgOpenTick_);
     dlg_.idleTicks = m.blocking ? dlgTw_.idle : 1 << 20;
     dlg_.shake = static_cast<float>(dlgShake_) / 8.0f;
+    dlg_.charTicks = dlgpace::voiceFor(static_cast<int>(m.kind), m.speaker, false).charTicks;
+#ifdef __WII__
+    dlg_.emphasis = false;  // the Wii keeps the smooth text but skips the per-letter pop and the box shake (speed)
+#else
     dlg_.emphasis = m.effect == static_cast<int>(TextEffect::Typewriter);
+#endif
     dlg_.portrait = m.portrait;
     dlg_.portraitX = m.portraitSrc.x;
     dlg_.portraitY = m.portraitSrc.y;
@@ -225,7 +230,9 @@ void LevelViewer::tickDialogue() {
         if (classicDialogue_) playSE("Text");
         else playSEPitched("Text", voice.pitchPct);
     }
+#ifndef __WII__  // the Wii: no box shake (speed)
     if (s.emphasis && !reduceMotion_) dlgShake_ = 8;
+#endif
     if (s.action == dlgpace::Action::NextPage) {
         dlgPageChars_ = 1 << 20;  // until the UI lays the new page out
         dlgPageText_.clear();

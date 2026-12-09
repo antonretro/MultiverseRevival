@@ -365,9 +365,10 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
         const int leftBefore = left;  // bytes still to type at this line's start: a letter's age is leftBefore - its index
         left -= static_cast<int>(line.size());
         // The effect of each letter: an inline tag, else the message's own; Reduce motion keeps the plain typewriter.
-        // Seconds since a letter was typed (~2 frames a letter after it, plus the time since the last one).
+        // Seconds since a letter was typed: the speaker's ticks per letter for each letter after it, plus the time since the last one.
         const float idleSec = static_cast<float>(std::min(d.idleTicks, 600)) / 60.0f;
-        auto ageAt = [&](size_t bi) { return static_cast<float>(std::max(0, leftBefore - static_cast<int>(bi))) * 0.033f + idleSec; };
+        const float secPerLetter = static_cast<float>(std::clamp(d.charTicks, 1, 30)) / 60.0f;
+        auto ageAt = [&](size_t bi) { return static_cast<float>(std::max(0, leftBefore - static_cast<int>(bi))) * secPerLetter + idleSec; };
         auto effectAt = [&](size_t bi) {
             const size_t at = pg.offsets[li] + bi;
             int e = at < tagFx.size() && tagFx[at] ? tagFx[at] : baseEffect;
