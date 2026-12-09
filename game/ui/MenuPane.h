@@ -48,13 +48,23 @@ public:
     // finish() draws it with `st` (hover / pressed / focused). Its rect is kit::backRect(frame.compact).
     void setBack(bool on) { back_ = on; }
     void backState(kit::Interact st) { backSt_ = st; }
+    // Frameless (the style's own pixel-art window draws the box, Classic box style): shell() lays out and dims but draws no kit
+    // window, header strip, shadow or rim, and finish() no rounded rim, so nothing smooth or rounded shows round the art.
+    void setFrameless(bool on) { frameless_ = on; }
 
 private:
     kit::Layer layer_;
     float openAt_ = 0;
     bool back_ = false;
+    bool frameless_ = false;
     kit::Interact backSt_;
 };
+
+// A UiSkin panel (the game's / the style's pixel-art window) over the kit rect `rc` (u), drawn at a whole number of device
+// pixels per art pixel (floor of the canvas scale, at least 1) on whole device pixels: straight edges and crisp pixel-stepped
+// corners at any window size, never resampled at a fractional scale. `plateText` (optional) is drawn centred on it in the
+// skin's pixel font at that same scale.
+void pixelPanel(SDL_Renderer* r, const UiSkin& skin, FRect rc, int style, std::string_view plateText = {});
 
 // Window-UI coordinates (what main.cpp hands the pointer functions: menu-area units + the menu offset) -> kit units.
 void toKit(int x, int y, float& px, float& py);

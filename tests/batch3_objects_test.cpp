@@ -258,6 +258,22 @@ static void expandedBatch3() {
         exploded = bob.tick([](int, int) { return false; }, 0.3f, 200.0f);
     }
     CHECK(exploded && bob.isExploding(), "Bob-omb: detonates when 180-tick fuse expires");
+    {  // Type-2 hit (fireball / bump), Demo 2.1 FUN_0047ee10 + FUN_0047cc70 [C]
+        Bobomb walker(200, 200, false, true);
+        CHECK(walker.hitType2(4.0f) && walker.isKnockedAway() && nearf(walker.vx(), 0.8f) && walker.defeated(),
+              "Bob-omb: a type-2 hit knocks a walking one away, vx = source vx x 0.2 [C]");
+        bool boom = false;
+        for (int i = 0; i < 300 && !walker.isDead(); ++i) boom = boom || walker.tick([](int, int) { return true; }, 0.3f, 200.0f);
+        CHECK(walker.isDead() && !boom, "Bob-omb: knocked away it falls through the ground and off the stage, no explosion [C]");
+        Bobomb litOne(200, 200, true, true);
+        CHECK(!litOne.hitType2(4.0f) && litOne.isIgnited(), "Bob-omb: a lit one ignores type 2 (takes only type 6) [C]");
+        bool st = false, hu = false;
+        Bobomb gone(200, 200, false, true);
+        const float walkVx = gone.vx(), walkVy = gone.vy();
+        CHECK(gone.hitType2(0.0f, false) && gone.isKnockedAway() && nearf(gone.vx(), walkVx) && nearf(gone.vy(), walkVy),
+              "Bob-omb: a bump (not 0xfa1 / 0xbcc / 0xfa7) knocks it away with vx / vy unchanged [C]");
+        CHECK(!gone.checkMario(200, 200, 12, 16, true, st, hu), "Bob-omb: knocked away it no longer touches Mario");
+    }
 
     // 3045 Skewer
     Skewer sk(100, 100, 1, 4); // Down, 4 tiles = 64 px
@@ -1578,6 +1594,11 @@ static void customEnemy() {
     CHECK(!m.found && nearf(m.walkSpeed, 0.5f) && nearf(m.halfWidth, 8.0f) && nearf(m.height, 16.0f) && m.behavior == Behavior::Walk && m.hp == 100,
           "Custom Enemy: a missing template gives the placeholder walker (Goomba speed and box) [guess]");
     CHECK(!resolveCustomEnemy(json(5), nullptr).found, "Custom Enemy: a non-object entry does not crash and gives the placeholder");
+    // Play skips a template-less one entirely (draw, move, contact, hits: LevelViewer drawBatch3 / updateCustomEnemies); one
+    // with a template or inline keys plays (Beta 6, "Bowser's Snow Base": an invisible 3068 still walked and hurt Mario).
+    CHECK(!mk({{"Type", 3068}}).inPlay() && !mk({{"Type", 3068}, {"TemplateID", "Nope"}}, &tpls).inPlay(),
+          "Custom Enemy: no template and no picture is not in play (nothing to see or touch)");
+    CHECK(mk(withTpl, &tpls).inPlay() && CustomEnemy(100.0f, 208.0f, b).inPlay(), "Custom Enemy: a template or inline keys put it in play");
     CHECK(nearf(m.jumpSpeed, 3.0f) && m.pixelArtDelay == 16 && nearf(m.gravity, 0.15f) && m.canHurtPlayer, "Custom Enemy: defaults JumpSpeed 3.0, PixelArtDelay 16 (Demo 2.1), gravity 0.15, hurts");
     {  // a one-way top (semi-solid row, MINECRAFT's cloud blocks) holds a custom enemy that comes down onto it; a solid floor stays
         CustomEnemy onCloud(100, 180, b);
@@ -2187,6 +2208,26 @@ static void effectsBatch1() {
     CHECK(d.frame() == 0x20 && d.alpha() == 255 - 4 * 16, "Dust: ends on frame 0x20 and fades 0x10 a tick [C]");
     d.tick(); d.tick();
     CHECK(d.done() && d.frame() == -1, "Dust: gone after 14 ticks [C]");
+    {  // Demo 2.1 frame by frame (FUN_004c7af0: age * 0.0625 + 0.5 for ages 0-7, then 1) and the pixel-grid sizes of the
+       // SMB puff frame 0x23 (13 x 15 px) in pixel styles (ours: whole source pixels, never 6.5 x 7.5).
+        static constexpr int kW[8] = {7, 7, 8, 9, 10, 11, 11, 12}, kH[8] = {8, 8, 9, 10, 11, 12, 13, 14};
+        Effect g; g.kind = FxKind::Dust;
+        bool sizes = true, grid = true, grows = true;
+        int lastW = 0, lastH = 0;
+        for (int a = 0; a < 8; ++a, g.tick()) {
+            sizes = sizes && nearf(g.scale(), static_cast<float>(a) / 16.0f + 0.5f);
+            const float w = Effect::pixelScale(g.scale(), 13) * 13, h = Effect::pixelScale(g.scale(), 15) * 15;
+            grid = grid && nearf(w, static_cast<float>(kW[a])) && nearf(h, static_cast<float>(kH[a])) &&
+                   nearf(w, std::round(w)) && nearf(h, std::round(h));
+            grows = grows && static_cast<int>(std::lround(w)) >= lastW && static_cast<int>(std::lround(h)) >= lastH;
+            lastW = static_cast<int>(std::lround(w));
+            lastH = static_cast<int>(std::lround(h));
+        }
+        CHECK(sizes, "Dust: age / 16 + 0.5 for ages 0-7, the Demo 2.1 size [C]");
+        CHECK(grid && grows, "Dust: pixel styles draw whole source pixels (7x8, 7x8, 8x9 ... 12x14), never shrinking while it grows");
+        CHECK(nearf(g.scale(), 1.0f) && nearf(Effect::pixelScale(1.0f, 13), 1.0f), "Dust: 1x (13 x 15) from age 8, unchanged by the snap");
+        CHECK(nearf(Effect::pixelScale(0.01f, 7) * 7, 1.0f), "pixelScale: never under one source pixel");
+    }
     Effect t; t.kind = FxKind::Twinkle;
     CHECK(t.frame() == 0x2e, "Twinkle: starts on frame 0x2e [C]");
     for (int i = 0; i < 4; ++i) t.tick();

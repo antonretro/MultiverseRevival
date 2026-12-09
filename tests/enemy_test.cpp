@@ -230,6 +230,167 @@ int main() {
         CHECK(openFlips >= 1 && open.vx() != 0.0f, "A Koopa in an open corridor still turns at walls and keeps walking");
     }
 
+    {
+        // Walkers turn on each other (7.8 GameObjectBase::vfunction224): two red Koopas walking at each other in the room.
+        // The left one starts at x 40 walking left, bounces off the wall, and meets the right one (x 120, walking left).
+        std::vector<Enemy> list;
+        list.emplace_back(Enemy::Kind::RedKoopa, 40, 160);
+        list.emplace_back(Enemy::Kind::RedKoopa, 120, 160);
+        for (Enemy& e : list) e.activate();
+        float minGap = 1e9f;
+        bool aTurnedBack = false;
+        for (int i = 0; i < 300; ++i) {
+            for (Enemy& e : list) e.tick(room, g);
+            turnWalkersOnEnemies(list);
+            minGap = std::min(minGap, list[1].x() - list[0].x());
+            if (i > 60 && list[0].vx() < 0) aTurnedBack = true;
+        }
+        CHECK(minGap > 10.0f && minGap < 16.0f, "Meeting walkers turn when their boxes touch (never overlap into one sprite)");
+        CHECK(aTurnedBack && list[0].x() < list[1].x(), "Both walk apart again and keep their order");
+        // Standing on another enemy is not a bump: feet less than 1.1 px into its box.
+        Enemy low(Enemy::Kind::Goomba, 100, 160), top(Enemy::Kind::Goomba, 104, 160 - low.height() + 1.0f);
+        low.activate();
+        top.activate();
+        CHECK(!top.enemyAhead(low), "A walker standing on another enemy does not turn on it (depth < 1.1)");
+        Enemy left(Enemy::Kind::Goomba, 96, 160);
+        left.activate();  // walks left: an enemy on its right (behind it) does not turn it
+        Enemy right(Enemy::Kind::Goomba, 106, 160);
+        right.activate();
+        CHECK(!left.enemyAhead(right) && right.enemyAhead(left), "Only the enemy ahead in the walking direction counts");
+        // A bubbled enemy and a thrown ice block fly through: walkers do not turn on them.
+        Enemy bubbled(Enemy::Kind::Goomba, 96, 160);
+        bubbled.activate();
+        bubbled.setBubbled(true);
+        CHECK(!right.enemyAhead(bubbled), "A walker does not turn on an enemy in a bubble");
+        Enemy ice(Enemy::Kind::Goomba, 96, 160);
+        ice.activate();
+        ice.freeze(600);
+        CHECK(right.enemyAhead(ice), "An enemy frozen where it stands still turns a walker");
+        ice.throwIce(true, false);
+        CHECK(ice.iceThrown() && !right.enemyAhead(ice), "A thrown ice block does not turn a walker");
+    }
+
+    {
+        // Sideways Piranha Plants (Direction 1 right / 3 left, Demo 2.1 +0x160): they come out of the wall beside them and go
+        // back into it, so hidden they sit wholly behind the wall face (X -+ 8), never in the open air under a block.
+        Enemy right(Enemy::Kind::Piranha, 104, 120), left(Enemy::Kind::Piranha, 104, 120), up(Enemy::Kind::Piranha, 104, 120);
+        right.setPiranhaDirection(1);
+        left.setPiranhaDirection(3);
+        for (Enemy* p : {&right, &left, &up}) { p->setType(3003); p->activate(); }
+        CHECK(right.sidePiranha() && left.sidePiranha() && !up.sidePiranha(), "Direction 1 / 3 are sideways plants, 0 is upright");
+        CHECK(right.sideAngle() == 90.0 && left.sideAngle() == -90.0, "Turned 90 (head right) / -90 (head left) as FUN_0046da80");
+        // Starts hidden (sink 26): the plant's right edge (middle + 12) is behind the wall face at 96.
+        CHECK(right.x() + 12.0f <= 96.0f + 0.01f && left.x() - 12.0f >= 112.0f - 0.01f, "Hidden sideways plants are inside their wall");
+        CHECK(right.y() == 128.0f && right.height() == 16.0f, "A sideways plant is one row tall, centred on Y");
+        float maxRight = -1e9f;
+        for (int i = 0; i < 180; ++i) { right.tick(room, g, 1000.0f); maxRight = std::max(maxRight, right.x() + 12.0f); }
+        CHECK(std::fabs(maxRight - 120.0f) < 0.6f, "Fully out it reaches 24 px from the wall face (96 -> 120)");
+    }
+
+    {
+        // Hidden plants sit wholly inside the solid they come out of, every Direction (Beta 6 #45, "Revamped Mario Land 2"
+        // Sub1 Enemy[1]: a Direction 2 plant at Y 96 under a ceiling ending at y 80 hung into the open air while hidden).
+        // Placed at (104, 120): 0 on a pipe top at y 120, 1 beside a wall ending at x 96, 2 under a ceiling ending at y 104,
+        // 3 beside a wall starting at x 112.
+        auto solidFor = [](int dir) {
+            return [dir](float px, float py) {
+                switch (dir) {
+                    case 1: return px <= 96.0f;
+                    case 2: return py <= 104.0f;
+                    case 3: return px >= 112.0f;
+                    default: return py >= 120.0f;
+                }
+            };
+        };
+        for (int dir = 0; dir < 4; ++dir) {
+            Enemy p(Enemy::Kind::Piranha, 104, 120);
+            p.setPiranhaDirection(dir);
+            p.setType(3003);
+            p.activate();
+            const auto solid = solidFor(dir);
+            auto inside = [&](const Enemy::Box& b) { return solid(b.l, b.t) && solid(b.r, b.t) && solid(b.l, b.b) && solid(b.r, b.b); };
+            char what[96];
+            std::snprintf(what, sizeof what, "Direction %d: hidden, its box is wholly inside the solid and nothing is out", dir);
+            CHECK(inside(p.box()) && p.piranhaOutBox().empty() && p.behindScenery(), what);
+            bool everInsideWhenHidden = true, cameOut = false;
+            for (int i = 0; i < 360; ++i) {
+                p.tick(room, g, 1000.0f);
+                if (p.piranhaSink() >= 24.0f && !inside(p.box())) everInsideWhenHidden = false;
+                if (p.piranhaSink() <= 0.0f) cameOut = true;
+            }
+            std::snprintf(what, sizeof what, "Direction %d: every hidden moment of two cycles stays inside the solid", dir);
+            CHECK(everInsideWhenHidden && cameOut, what);
+        }
+        Enemy ceil(Enemy::Kind::Piranha, 104, 96);
+        ceil.setPiranhaDirection(2);
+        ceil.setType(3003);
+        ceil.activate();
+        for (int i = 0; i < 80; ++i) ceil.tick(room, g, 1000.0f);
+        const Enemy::Box b = ceil.box();
+        CHECK(ceil.piranhaSink() == 0.0f && b.t == 72.0f && b.b == 96.0f, "Direction 2 fully out: the upright box Y-24..Y (FUN_0046da80 turns the picture inside it)");
+        CHECK(ceil.piranhaAngle() == 180.0, "Direction 2 is a real 180 turn, not a mirror");
+        CHECK(!ceil.behindScenery(), "Fully out: drawn in front of the tiles (46, FUN_0046d530)");
+        ceil.tick(room, g, 1000.0f);
+        for (int i = 0; i < 20; ++i) ceil.tick(room, g, 1000.0f);
+        bool behindWhileMoving = true;
+        for (int i = 0; i < 100; ++i) {
+            ceil.tick(room, g, 1000.0f);
+            if (ceil.piranhaSink() > 0.0f && !ceil.behindScenery()) behindWhileMoving = false;
+        }
+        CHECK(behindWhileMoving, "Moving in / out: drawn behind the tiles (32)");
+    }
+
+    {
+        // Sideways plants: the contact box is the drawn 24 x 16, and what is out of the wall (Yoshi's tongue reach) runs along x.
+        Enemy right(Enemy::Kind::Piranha, 104, 120), left(Enemy::Kind::Piranha, 104, 120);
+        right.setPiranhaDirection(1);
+        left.setPiranhaDirection(3);
+        for (Enemy* p : {&right, &left}) { p->setType(3003); p->activate(); }
+        for (int i = 0; i < 80; ++i) { right.tick(room, g, 1000.0f); left.tick(room, g, 1000.0f); }
+        const Enemy::Box rb = right.box(), lb = left.box();
+        CHECK(rb.r - rb.l == 24.0f && rb.b - rb.t == 16.0f && lb.r - lb.l == 24.0f, "Sideways plant box is 24 wide, 16 tall (as drawn)");
+        const Enemy::Box ro = right.piranhaOutBox(), lo = left.piranhaOutBox();
+        CHECK(ro.l == 96.0f && ro.r == 120.0f && lo.l == 88.0f && lo.r == 112.0f, "Fully out: the whole 24 px out of the wall face");
+        for (int i = 0; i < 110; ++i) right.tick(room, g, 1000.0f);  // going back in
+        const Enemy::Box half = right.piranhaOutBox();
+        CHECK(half.empty() || (half.l == 96.0f && half.r - half.l < 24.0f), "Going in: only the part right of the wall face is out");
+
+        // Mario beside the "pipe" keeps a hidden plant in: across its axis (y for a sideways plant, x for upright).
+        Enemy side(Enemy::Kind::Piranha, 104, 120), sideFar(Enemy::Kind::Piranha, 104, 120);
+        side.setPiranhaDirection(1);
+        sideFar.setPiranhaDirection(1);
+        for (Enemy* p : {&side, &sideFar}) { p->setType(3003); p->activate(); }
+        float sideMin = 1e9f, farMin = 1e9f;
+        for (int i = 0; i < 180; ++i) {
+            side.tick(room, g, 104.0f, 128.0f);        // level with its row, some way out from the wall
+            sideFar.tick(room, g, 104.0f, 40.0f);      // same x, far above: not beside it
+            sideMin = std::min(sideMin, side.piranhaSink());
+            farMin = std::min(farMin, sideFar.piranhaSink());
+        }
+        CHECK(sideMin >= 24.0f && farMin == 0.0f, "Sideways plant stays in while Mario is level with its row, not when he is just above in x");
+        // Level with its row but far along the floor (review): not beside the wall, so it still comes out.
+        Enemy sideAway(Enemy::Kind::Piranha, 104, 120);
+        sideAway.setPiranhaDirection(1);
+        sideAway.setType(3003);
+        sideAway.activate();
+        float awayMin = 1e9f;
+        for (int i = 0; i < 180; ++i) {
+            sideAway.tick(room, g, 400.0f, 128.0f);
+            awayMin = std::min(awayMin, sideAway.piranhaSink());
+        }
+        CHECK(awayMin == 0.0f, "Sideways plant still comes out while Mario walks the same floor far from its wall");
+
+        // Knocked away, a sideways plant starts falling from where it was drawn.
+        Enemy pop(Enemy::Kind::Piranha, 104, 120);
+        pop.setPiranhaDirection(1);
+        pop.setType(3003);
+        pop.activate();
+        for (int i = 0; i < 80; ++i) pop.tick(room, g, 1000.0f);
+        const float drawnX = pop.x(), drawnY = pop.y();
+        pop.knockAway(0.0f);
+        CHECK(pop.x() == drawnX && pop.y() == drawnY, "A knocked-away sideways plant pops from its drawn position");
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

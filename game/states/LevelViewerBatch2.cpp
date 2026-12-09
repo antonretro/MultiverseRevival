@@ -279,7 +279,7 @@ void LevelViewer::updateBatch2() {
         // enemies froze in place (Beta 6 #15).
         b.walk = true;
         goalClearEnemies();
-        if (!demo_) Audio::get().playBGM("HitGoalPost", false);  // not under the title (its demo)  // GameStateHitGoalPost::vf3 (confirmed name)
+        if (!demo_ && !scenery_) Audio::get().playBGM("HitGoalPost", false);  // not under the title (its demo)  // GameStateHitGoalPost::vf3 (confirmed name)
         return;
     }
     // Princess -> rescue.
@@ -491,7 +491,7 @@ bool LevelViewer::runBatch2Sequence() {
             if (b.emptyAnnounced) {
                 const int dt = b.seqTicks - b.emptyAt;
                 if (dt == BossBridge::kJingleDelay) {
-                    if (!demo_) Audio::get().playBGM("CastleComplete", false);  // not under the title (its demo)  // GameStateCutBridge::vf4 (confirmed name)
+                    if (!demo_ && !scenery_) Audio::get().playBGM("CastleComplete", false);  // not under the title (its demo)  // GameStateCutBridge::vf4 (confirmed name)
                     b.keepJingle = true;
                     b.walk = true;
                 }

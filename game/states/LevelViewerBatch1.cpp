@@ -614,7 +614,11 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
             const SpriteSheet* own = objectSheet("MapObject");
             if (!own || fi >= static_cast<int>(own->frames.size())) fi = CheckPointFlag::kTouchedMario + (fi - f.touchedBase());
         }
-        sprite("MapObject", fi, f.x(), f.y());
+        // A pack that ships this frame upside down (the SML2 Up-To-Date bell) is drawn the right way up at draw time
+        // (engine/assets/PackArtFixes.h; his Data files stay untouched).
+        const SpriteSheet* fsh = nullptr;
+        SDL_Texture* ftex = nullptr;
+        if (sheetWithFrame("MapObject", fi, fsh, ftex)) blit(fsh, ftex, fi, f.x(), f.y(), false, packArtFlipV("MapObject", fi));
     }
     for (const SignArrow& s : band(b.startSigns, ObjBand::Low)) sprite("MapObject", SignArrow::kStartFrame, s.x, s.y);
     for (const SignArrow& s : band(b.signs, ObjBand::Low)) {

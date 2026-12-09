@@ -234,6 +234,11 @@ public:
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     const CustomEnemySpec& spec() const { return spec_; }
+    // In play at all? Not when neither the object nor a template gave a picture or data (found == false): Demo 2.1's
+    // CustomEnemy is a PixelArtMetaEnemy (FUN_00461130 case 0xbfc [C]) made only of its pixel-art lists, so with none
+    // there is nothing to see or touch [I]. Play skips it (no draw, no move, no contact, no hits); the editor still shows
+    // the placeholder so it can be selected (Beta 6, "Bowser's Snow Base").
+    bool inPlay() const { return spec_.found; }
     bool flipX() const { return spec_.ableToFlip && !faceLeft_; }  // the art faces left [guess]
     bool flipY() const { return mode_ == Mode::Knocked; }
     // Placed flip (the level's "FlipH" / "FlipV", the keys the original gives Pixel Art; ours on enemies, Anthony: "a

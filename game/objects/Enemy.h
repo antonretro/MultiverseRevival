@@ -30,8 +30,9 @@ public:
 
     Enemy(Kind kind, float feetX, float feetY);
 
-    // marioX lets Piranha Plants stay hidden when Mario stands next to the pipe.
-    void tick(const CollisionFn& collisionAt, float stageGravity, float marioX = -1e9f);
+    // marioX lets Piranha Plants stay hidden when Mario stands next to the pipe; marioY (his feet) does the same for a
+    // sideways plant, whose pipe is the wall beside it (Mario level with its row).
+    void tick(const CollisionFn& collisionAt, float stageGravity, float marioX = -1e9f, float marioY = -1e9f);
 
     // Mario landed on it. Returns true if Mario should bounce (false: it can't be stomped).
     bool stomp(float marioX);
@@ -163,16 +164,59 @@ public:
     bool stompable() const { return kind_ != Kind::SpikeTop && kind_ != Kind::Spiny && kind_ != Kind::Piranha; }
     bool fireproof() const { return kind_ == Kind::SpikeTop || kind_ == Kind::BulletBill || (kind_ == Kind::Buzzy && isShell()); }
     bool isShell() const { return state_ == State::Shell || state_ == State::ShellSliding; }
-    bool behindScenery() const { return kind_ == Kind::Piranha; }  // drawn behind pipes
+    // Piranha Plants (FUN_0046d530 [C]): 32, behind the tiles and pipes, while moving in or out (or hidden); 46, in front of the
+    // tiles, once fully out (sink 0). Every direction.
+    bool behindScenery() const { return kind_ == Kind::Piranha && !(state_ == State::Walk && sink_ <= 0.0f); }
 
-    float x() const { return x_; }
-    float y() const { return ceilingPiranha() ? y_ + height() - sink_ : y_ + sink_; }
-    void setPiranhaDirection(int direction) { piranhaDown_ = kind_ == Kind::Piranha && direction == 2; }
-    bool ceilingPiranha() const { return piranhaDown_ && state_ == State::Walk; }
+    // Piranha "Direction" (Demo 2.1 PiranhaPlant +0x160, editor cycle FUN_0046db30 0..3) [C]: 0 up, 1 right, 2 down (from a
+    // ceiling), 3 left. Out / in speed per direction (event FUN_0046aac0 states 0x56 / 0x57): 0 / 2 move on y, 1 / 3 on x,
+    // and coming out (0x56) 1 moves right, 3 left [C]; drawn turned by FUN_0046da80: 1 -> 90, 2 -> -180, 3 -> -90 degrees
+    // (the sign swaps when mirrored) [C]. A sideways plant was drawn upright before and sank into the open air beside its
+    // wall, so it stayed in sight under / beside the block it should hide in (Beta 6 #45, "Revamped Mario Land 2" Sub1).
+    // Sideways placement (ours [I]): (X, Y) is the middle of the cell in front of the wall, so the mouth is the wall face
+    // X -+ 8 and the plant's middle row is Y; fully out it reaches 24 px (its upright height) from the wall.
+    float x() const {
+        if (!sidePiranha()) return x_;
+        const float out = kSidePiranhaReach * 0.5f - sink_;  // middle of the plant, from the wall face
+        return piranhaDir_ == 1 ? x_ - 8.0f + out : x_ + 8.0f - out;
+    }
+    // Direction 2 (ceiling): FUN_0046da80 turns the picture -180 inside the plant's own box, so the box is the upright one,
+    // Y-24..Y fully out, and it goes in upwards (state 0x57 moves 2 on -y [C]): hidden it is Y-50..Y-26, wholly inside the
+    // ceiling above (Beta 6 #45: it was 24 px too low and hung into the open air while "hidden").
+    float y() const { return sidePiranha() ? y_ + 8.0f : ceilingPiranha() ? y_ - sink_ : y_ + sink_; }
+    // The plant's box as drawn (sideways: 24 wide, one row tall).
+    struct Box { float l, t, r, b; bool empty() const { return r <= l || b <= t; } };
+    Box box() const { return {x() - halfWidth(), y() - height(), x() + halfWidth(), y()}; }
+    // A plant's mouth: the pipe top (0), the wall face (1 / 3) or the ceiling face (2) it comes out of. Only the part of
+    // box() on the open side of it is out (piranhaOutBox, empty when hidden). Other enemies: the whole box.
+    Box piranhaOutBox() const {
+        Box b = box();
+        if (kind_ != Kind::Piranha || state_ != State::Walk) return b;
+        switch (piranhaDir_) {
+            case 1: b.l = std::max(b.l, x_ - 8.0f); break;
+            case 2: b.t = std::max(b.t, y_ - kSidePiranhaReach); break;
+            case 3: b.r = std::min(b.r, x_ + 8.0f); break;
+            default: b.b = std::min(b.b, y_); break;
+        }
+        return b;
+    }
+    // Degrees to turn the upright picture by (FUN_0046da80, unmirrored): 1 -> 90, 2 -> 180, 3 -> -90; 0 upright.
+    double piranhaAngle() const {
+        if (kind_ != Kind::Piranha || state_ != State::Walk) return 0.0;
+        return piranhaDir_ == 1 ? 90.0 : piranhaDir_ == 2 ? 180.0 : piranhaDir_ == 3 ? -90.0 : 0.0;
+    }
+    void setPiranhaDirection(int direction) { piranhaDir_ = kind_ == Kind::Piranha && direction >= 0 && direction <= 3 ? direction : 0; }
+    int piranhaDirection() const { return piranhaDir_; }
+    bool ceilingPiranha() const { return piranhaDir_ == 2 && state_ == State::Walk; }
+    bool sidePiranha() const { return (piranhaDir_ == 1 || piranhaDir_ == 3) && state_ == State::Walk; }
+    // Degrees to turn the upright picture by (FUN_0046da80, unmirrored): 1 -> 90 (head right), 3 -> -90 (head left).
+    double sideAngle() const { return piranhaDir_ == 1 ? 90.0 : piranhaDir_ == 3 ? -90.0 : 0.0; }
+    static constexpr float kSidePiranhaReach = 24.0f;  // = kPiranhaHeight (Enemy.cpp), the upright plant's length
     float piranhaSink() const { return kind_ == Kind::Piranha ? sink_ : 0.0f; }  // how far a plant is down its pipe (0 = out)
     float vx() const { return vx_; }
     float vy() const { return vy_; }
-    float halfWidth() const { return 7.0f; }
+    // Sideways plants lie along x: the drawn 24 x 16 (kSidePiranhaReach wide, height() one row), so the contact box matches.
+    float halfWidth() const { return sidePiranha() ? kSidePiranhaReach * 0.5f : 7.0f; }
     float height() const;
     // Can stand on a lift and be carried (Lift.h claimRiders): walking or a shell, not a plant / flying Bill / falling.
     bool carriable() const {
@@ -213,7 +257,33 @@ public:
     bool artFlipH() const { return artFlipH_; }
     bool artFlipV() const { return artFlipV_; }
 
+    // Walkers turn around on another enemy ahead (SMB1 / Mario Maker rule). v7.8 GameObjectBase::vfunction224 (Goomba /
+    // Turtle / RedTurtle walk update: "if (vfunction224()) vfunction55()" = speed * -1, facing flipped) [C 7.8]: only for
+    // type ids 3000..3999; it queries the enemy-category bodies (mask 8) touching this one and returns true if one passes
+    // FUN_005b63c0: this feet y - its top >= 1.1 (DAT_008ca430, not standing on it) and it lies the way this one walks
+    // (vx < 0: its x < ours; vx > 0: ours < its x; vx 0 never) [C 7.8 R6818]. Demo 2.1 has the same query (FUN_00568f30: id
+    // 3000..3999, category 8, find) [C]; its predicate body was lost by Ghidra, taken as 7.8's [I].
+    // Before this a pair of Koopas walked into each other and showed as one merged sprite (Beta 6, "Revamped Mario Land 2").
+    bool turnsOnEnemies() const {
+        return active_ && state_ == State::Walk && !held_ && !bubbled_ && !frozen() && stoppedTicks_ <= 0 &&
+               (kind_ == Kind::Goomba || kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa);
+    }
+    // Another enemy counts as a body to bump into (ours [I]: the category-8 bodies are every live enemy; plants in their
+    // pipe and flying Bullet Bills are left out; so are an enemy in a bubble and a thrown ice block, which fly through).
+    bool bumpable() const {
+        return active_ && !held_ && !bubbled_ && !iceThrown() && state_ != State::Gone && state_ != State::KnockedAway &&
+               state_ != State::Squashed && kind_ != Kind::Piranha && kind_ != Kind::BulletBill;
+    }
+    // The 7.8 predicate for one other enemy whose box touches this one's.
+    bool enemyAhead(const Enemy& o) const;
+    void turnFromEnemy() { vx_ = -vx_; faceLeft_ = vx_ < 0; }
+    friend void turnWalkersOnEnemies(std::vector<Enemy>& enemies);
+    static constexpr float kEnemyBumpDepth = 1.1f;  // DAT_008ca430 (v7.8 R6818) [C]
+
 private:
+    // turnWalkersOnEnemies: decided for every walker first, then applied (so two that meet both turn); a flag, not a list,
+    // so the per-tick pass allocates nothing.
+    bool bumpTurn_ = false;
     bool artFlipH_ = false, artFlipV_ = false;
     void moveX(const CollisionFn& c);
     void moveY(const CollisionFn& c);
@@ -251,10 +321,14 @@ private:
     bool bubbled_ = false;
     int shellAge_ = 0;  // ticks resting as a shell (carriable() gate)
     bool spikeDiagonal_ = false;
-    bool piranhaDown_ = false;
+    int piranhaDir_ = 0;  // 0 up, 1 right, 2 down, 3 left (setPiranhaDirection)
     int type_ = 0;
     float walkH_ = 0;
     bool faceLeft_ = true;  // the original's facing flag (GameObjectBase +0xc0; enemies start facing left)
 };
+
+// One pass over the enemies after they moved: each walker that touches another enemy ahead turns (Enemy::enemyAhead). All
+// tests use the positions from before any turn of this pass, so a meeting pair both turn and walk apart.
+void turnWalkersOnEnemies(std::vector<Enemy>& enemies);
 
 }  // namespace mvr

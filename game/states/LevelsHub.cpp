@@ -3011,14 +3011,14 @@ void LevelsHub::drawPopup(SDL_Renderer* r) {
         popWin_ = win;
         kit::window(r, win, open);
         kit::Opacity op(open);
-        kit::roundFill(r, {win.x, win.y, win.w, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
-        kit::fill(r, {win.x, win.y + topH, win.w, win.h - topH - kit::rWindow}, L.window);
-        kit::roundFill(r, {win.x, win.b() - kit::rWindow * 2, win.w, kit::rWindow * 2}, kit::rWindow, L.window);
+        kit::roundFill(r, {win.x, win.y, win.w, topH + kit::windowR()}, kit::windowR(), L.panelAlt);
+        kit::fill(r, {win.x, win.y + topH, win.w, win.h - topH - kit::windowR()}, L.window);
+        kit::roundFill(r, {win.x, win.b() - kit::windowR() * 2, win.w, kit::windowR() * 2}, kit::windowR(), L.window);
         kit::fill(r, {win.x, win.y + topH - 0.4f, win.w, 0.4f}, L.border);
         float x = win.x + 8;
         if (ic != Icon::None) { kit::icon(r, ic, x + 3.5f, win.y + topH / 2, 7.5f, L.accent, true); x += 11; }
         kit::textMid(r, kit::fit(title, 6.2f, win.r() - x - 8, kit::Weight::Heavy), x, win.y, topH, 6.2f, L.text, kit::Align::Left, kit::Weight::Heavy);
-        kit::roundFrame(r, win, kit::rWindow, 0.4f, L.rim);
+        kit::roundFrame(r, win, kit::windowR(), 0.4f, L.rim);
     };
     auto center = [&](float w, float h) {
         h = std::min(h, H - 2 * margin);

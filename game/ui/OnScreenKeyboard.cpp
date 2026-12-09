@@ -243,9 +243,9 @@ void OnScreenKeyboard::draw(SDL_Renderer* r, const UiSkin& skin, bool bottomScre
     const float keyH = std::clamp((cv.h - 70) / 5.0f, 14.0f, 22.0f);
     const float ph = 28 + 16 + 5 * (keyH + 2) + 14;
     const kit::FRect panel{(cv.w - pw) / 2, bottomScreen ? (cv.h - ph) / 2 : cv.h - ph - 6, pw, ph};
-    kit::shadow(r, panel, kit::rWindow, 3);
-    kit::roundFill(r, panel, kit::rWindow, L.window);
-    kit::roundFrame(r, panel, kit::rWindow, 0.6f, L.border);
+    kit::shadow(r, panel, kit::windowR(), 3);
+    kit::roundFill(r, panel, kit::windowR(), L.window);
+    kit::roundFrame(r, panel, kit::windowR(), 0.6f, L.border);
     const float m = 6;
     const float small = pix ? 7.0f : 11.0f / 3, body = pix ? 8.0f : 14.0f / 3;
     kit::textMid(r, kit::fit(title_, body, pw - 2 * m, kit::Weight::Bold), panel.x + m, panel.y + 2, 12, body, L.text, kit::Align::Left,

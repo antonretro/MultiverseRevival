@@ -61,7 +61,7 @@ void Enemy::floatFrozen(bool inWater, float gravity, const CollisionFn& c, uint3
 }
 
 float Enemy::height() const {
-    if (kind_ == Kind::Piranha) return kPiranhaHeight;
+    if (kind_ == Kind::Piranha) return sidePiranha() ? 16.0f : kPiranhaHeight;  // sideways: one row tall (Enemy.h x())
     if (kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa)
         return (state_ == State::Walk) ? std::max(24.0f, walkH_) : 14.0f;  // walking Koopa is tall (16x27 frame; inferred)
     if (state_ == State::Walk && walkH_ > 14.0f) return walkH_;
@@ -283,6 +283,7 @@ void Enemy::releasePlace(float x, float feetY) {
 void Enemy::knockAway(float fromX) {
     held_ = false;
     bubbled_ = false;  // a knocked-away enemy is out of any bubble (it would otherwise skip its tick and hang in the air)
+    x_ = x();  // a sideways / ceiling plant pops from where it is drawn (x() / y() still read its direction here)
     y_ = y();
     state_ = State::KnockedAway;
     sink_ = 0;
@@ -291,7 +292,7 @@ void Enemy::knockAway(float fromX) {
     frozenTicks_ = 0;  // a frozen enemy that is kicked breaks free and falls away
 }
 
-void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
+void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float marioY) {
     if (state_ == State::Gone || !active_) return;
     if (frozenTicks_ > 0) {  // frozen: an ice block (Enemy.h freeze); it stands still unless thrown
         if (--frozenTicks_ == 0) {  // thaw: let go of the carrier, resume the original state (including resting/sliding shells)
@@ -354,7 +355,12 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX) {
         // Up for the first half of the cycle, down for the second, 0.5 px/tick. Stays hidden while Mario is beside
         // the pipe (classic rule; inferred).
         const int t = cycle_++ % kPiranhaCycle;
-        const bool marioNear = std::fabs(marioX - x_) < 24.0f;
+        // Beside the pipe = across the plant's axis: x for Direction 0 / 2, y for a sideways plant (his middle, feet - 8,
+        // against its row Y; ours [I], the same 24 px), and only while he is near the wall it comes out of (48 px along it),
+        // else a floor-level side plant would never come out while Mario walks anywhere on that floor (review).
+        const bool marioNear = sidePiranha()
+                                   ? std::fabs(marioY - 8.0f - y_) < 24.0f && std::fabs(marioX - x_) < 48.0f
+                                   : std::fabs(marioX - x_) < 24.0f;
         if (t < kPiranhaTurn) {
             if (!(marioNear && sink_ >= kPiranhaHeight)) sink_ = std::max(0.0f, sink_ - 0.5f);
         } else {
@@ -396,6 +402,25 @@ bool Enemy::groundAhead(const CollisionFn& c) const {
     const int tx = static_cast<int>(std::floor(aheadX / T));
     const int ty = static_cast<int>(std::floor((y_ + 1) / T));
     return c(tx, ty) != TileCollision::None;
+}
+
+bool Enemy::enemyAhead(const Enemy& o) const {
+    if (&o == this || !o.bumpable()) return false;
+    const float top = y() - height(), oTop = o.y() - o.height();
+    const bool touching = std::fabs(o.x() - x()) < halfWidth() + o.halfWidth() && top < o.y() && oTop < y();
+    if (!touching || y() - oTop < kEnemyBumpDepth) return false;  // standing on it is not a bump (FUN_005b63c0 [C 7.8])
+    return vx_ < 0 ? o.x() < x() : vx_ > 0 ? x() < o.x() : false;
+}
+
+void turnWalkersOnEnemies(std::vector<Enemy>& enemies) {
+    for (Enemy& e : enemies) {
+        e.bumpTurn_ = false;
+        if (!e.turnsOnEnemies()) continue;
+        for (const Enemy& o : enemies)
+            if (e.enemyAhead(o)) { e.bumpTurn_ = true; break; }
+    }
+    for (Enemy& e : enemies)
+        if (e.bumpTurn_) { e.turnFromEnemy(); e.bumpTurn_ = false; }
 }
 
 void Enemy::moveX(const CollisionFn& c) {

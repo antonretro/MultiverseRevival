@@ -198,8 +198,8 @@ void RoadmapHub::draw(SDL_Renderer* r, const UiSkin& skin) {
     const FRect head{win.x, win.y, W, headH}, foot{win.x, win.b() - footH, W, footH}, body{win.x, win.y + headH, W, H - headH - footH};
     const bool layered = pOpen < 1 && layer_.begin(r);
     kit::window(r, win);
-    kit::roundFill(r, {win.x, win.y, W, headH + kit::rWindow}, kit::rWindow, lk.panelAlt);
-    kit::roundFill(r, {win.x, win.b() - footH - kit::rWindow, W, footH + kit::rWindow}, kit::rWindow, lk.panelAlt);
+    kit::roundFill(r, {win.x, win.y, W, headH + kit::windowR()}, kit::windowR(), lk.panelAlt);
+    kit::roundFill(r, {win.x, win.b() - footH - kit::windowR(), W, footH + kit::windowR()}, kit::windowR(), lk.panelAlt);
     kit::fill(r, body, lk.window);
     const float px1 = 1.0f / cv.scale;
     kit::fill(r, {win.x, body.y - px1, W, px1}, lk.border);
@@ -582,7 +582,7 @@ void RoadmapHub::draw(SDL_Renderer* r, const UiSkin& skin) {
         if (!cv.pixel) kit::textMid(r, kit::fit("Wario and Yoshi use the costume art supplied with your game data.", kSmall, in.w), in.x, in.b() - 12, 12, kSmall, lk.textDim);
     }
 
-    kit::roundFrame(r, win, kit::rWindow, px1, lk.rim);  // the glass rim over the strips
+    kit::roundFrame(r, win, kit::windowR(), px1, lk.rim);  // the glass rim over the strips
     if (layered) layer_.end(r, anim::kOut.at(pOpen), 0.94f + 0.06f * anim::kSnap.at(pOpen), 0);
     kit::end(r);
 }

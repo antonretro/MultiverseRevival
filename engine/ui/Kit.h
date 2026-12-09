@@ -73,11 +73,14 @@ struct Shapes {
     bool pills = true;         // buttons, tabs, choices, the Back: round ends (false: rSmall corners)
     bool roundIcons = true;    // icon buttons are circles (false: rCard squares)
     float focusLift = 1.03f;   // the focused button's scale
+    bool squareWindows = false;  // Classic box style: windows, header strips and rims have square corners (Anthony)
 };
 const Shapes& shapes();
 void setShapes(const Shapes& s);
 // The corner radius of a pressable rect under the current shapes.
 float pressR(const FRect& rc);
+// The corner radius of a window / modal card under the current shapes: rWindow, or 0 with squareWindows.
+float windowR();
 
 // The current look (cross-fades over 240 ms after setStyle / setTheme; instant under Reduce motion).
 const Look& look();
@@ -144,6 +147,7 @@ int headerFont();
 // Frees the fonts' textures (UI text and icons). Call before the renderer is destroyed; loadFonts may run again after.
 void shutdown();
 void setPixelFont(const UiSkin* skin);
+const UiSkin* pixelFont();  // the skin given to setPixelFont (nullptr = none): to restore it after borrowing the slot
 void forcePixelText(bool on);  // tests / previews
 // The smooth font is loaded (and not forced off): SmoothText can take effect.
 bool smoothTextAvailable();

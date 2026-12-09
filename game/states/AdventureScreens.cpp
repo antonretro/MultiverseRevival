@@ -164,10 +164,10 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
     d_->layered = d_->pOpen < 1 && !anim::reduceMotion() && d_->layer.begin(r);
 #endif
     kit::window(r, f.win);
-    kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::rWindow, W, footH + kit::rWindow}, kit::rWindow, L.panelAlt);
-    kit::roundFill(r, {f.win.x, f.win.y, W, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
+    kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::windowR(), W, footH + kit::windowR()}, kit::windowR(), L.panelAlt);
+    kit::roundFill(r, {f.win.x, f.win.y, W, topH + kit::windowR()}, kit::windowR(), L.panelAlt);
     f.head = {f.win.x, f.win.y, W, topH};
-    kit::stripedHeader(r, f.head, L.accent, kit::rWindow);  // solid accent + slow darker diagonal stripes (b55), like every menu
+    kit::stripedHeader(r, f.head, L.accent, kit::windowR());  // solid accent + slow darker diagonal stripes (b55), like every menu
     kit::fill(r, {f.head.x, f.head.b() - 2.0f, W, 2.0f}, kit::mix(L.accent, kit::argb(0x000000), 0.55f));
     f.foot = {f.win.x, f.win.b() - footH, W, footH};
     f.body = {f.win.x, f.win.y + topH, W, H - topH - footH};
@@ -193,7 +193,7 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
 }
 
 void Shell::end(SDL_Renderer* r) {
-    kit::roundFrame(r, d_->win, kit::rWindow, 1.0f / kit::canvas().scale, kit::look().rim);  // the glass rim over the strips
+    kit::roundFrame(r, d_->win, kit::windowR(), 1.0f / kit::canvas().scale, kit::look().rim);  // the glass rim over the strips
     if (d_->layered) d_->layer.end(r, anim::kOut.at(d_->pOpen), 0.94f + 0.06f * anim::kSnap.at(d_->pOpen), 0);
     kit::backButton(r, {d_->backHover, d_->backHover && (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0, false, false}, d_->compact);  // outside the open motion: Back never moves
 }

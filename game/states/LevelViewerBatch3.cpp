@@ -747,14 +747,12 @@ void LevelViewer::updateYoshi() {
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway) continue;
             if (e.kind() == Enemy::Kind::Piranha && e.type() == 0xbcc) continue;
-            // A plant: only the part out of its pipe (above the mouth) can be reached; one fully inside is not touched, so the
-            // tongue never takes it through the pipe wall (ours [I]: the pipe tiles are in the way).
-            float bodyBottom = e.y();
-            if (e.kind() == Enemy::Kind::Piranha && !e.ceilingPiranha()) {
-                if (e.piranhaSink() >= e.height()) continue;
-                bodyBottom = e.y() - e.piranhaSink();  // the pipe mouth
-            }
-            if (std::fabs(e.x() - tx) < e.halfWidth() + YoshiVehicle::kTongueReach && ty > e.y() - e.height() - 2.0f && ty < bodyBottom + 2.0f) {
+            // A plant: only the part out of its pipe / wall / ceiling can be reached (Enemy::piranhaOutBox, along the plant's own
+            // axis: vertical for Direction 0 / 2, horizontal for 1 / 3); one fully inside is not touched, so the tongue never
+            // takes it through the tiles (ours [I]: they are in the way). Other enemies: their whole box.
+            const Enemy::Box ob = e.piranhaOutBox();
+            if (ob.empty()) continue;
+            if (tx > ob.l - YoshiVehicle::kTongueReach && tx < ob.r + YoshiVehicle::kTongueReach && ty > ob.t - 2.0f && ty < ob.b + 2.0f) {
                 const bool hold = e.kind() == Enemy::Kind::GreenKoopa || e.kind() == Enemy::Kind::RedKoopa ||
                                   e.kind() == Enemy::Kind::Buzzy || e.kind() == Enemy::Kind::Spiny;
                 // RedKoopa 0xbc1 is held as 0xbba (FUN_005087a0) [C]; it comes back out as a red shell here [I].
@@ -1866,7 +1864,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const int fi = b.isIgnited() ? (0xa2 + static_cast<int>((tick_ / 4) & 1)) : (0x56 + static_cast<int>((tick_ / 8) & 1));
         // Every Bob-omb picture faces right (Enemy.sprite in SMW / SMB1, the E_Bobomb sheets of SMB3, SMB2, NSMB...):
         // mirrored while it moves left, like Enemy::flipX. It was mirrored moving right: walked backwards (Beta 5.1).
-        enemyFrame(3022, b.isIgnited() ? "Lit" : "Walk", fi, b.x(), b.y(), b.vx() < 0);
+        // Knocked away (state 9, a fireball / a bump): upside down while it falls [I: the flipped picture].
+        if (b.isKnockedAway()) enemyFrame(3022, "Walk", fi, b.x(), b.y(), b.vx() < 0, 180.0);
+        else enemyFrame(3022, b.isIgnited() ? "Lit" : "Walk", fi, b.x(), b.y(), b.vx() < 0);
     }
 
     // Skewers (3045).
@@ -2036,6 +2036,11 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const CustomEnemy& ce : band(b3_.customEnemies, ObjBand::Enemy)) {  // 3068: the template's picture; the Goomba placeholder frame when there is none
         const auto lerpHere = lerpScope(b3_.customEnemies, ce);
         if (ce.gone()) continue;
+        // No template and no picture at all (found == false): Demo 2.1's CustomEnemy is a PixelArtMetaEnemy (enemy factory
+        // FUN_00461130 case 0xbfc [C]) that draws only its pixel-art lists, so with none it shows nothing [I]. The Goomba
+        // placeholder stays in the editor (something to select). Beta 6, "Bowser's Snow Base": a template-less 3068 placed
+        // 6 rows deep in solid snow (X 368, Y 7136 = tile 23, 445, tile 121) showed as a Goomba stuck in the ground.
+        if (playing_ && !ce.inPlay()) continue;
         if (!drawCustomEnemyArt(ce, cx, cy)) enemyFrame(3001, "Walk", static_cast<int>((tick_ / 16) & 1), ce.x(), ce.y(), ce.flipX());
         drawCustomEnemyExtras(ce, cx, cy);
     }
@@ -2309,7 +2314,7 @@ void LevelViewer::drawWornHelmet(int cx, int cy) {
 }
 
 void LevelViewer::drawDarkness(int cx, int cy) {
-    if (!playing_ || !error_.empty()) return;
+    if (!playing_ || scenery_ || !error_.empty()) return;  // the title background stays lit, as before (no Mario to light)
     const int env = level_.raw.value("Environment", 0);
     const int alpha = (env == 1 || env == 2 || env == 6) ? 1 : 0;  // 1 Dark cave, 2 Lighthouse, 6 Dark cave (less): the strength is darknessAlpha()
     if (alpha == 0) return;

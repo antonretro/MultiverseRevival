@@ -99,16 +99,16 @@ void StageClearScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // The last term is the key-hint line at the bottom (card.b() - 11): on the pixel canvas too, where it overlapped the buttons.
     const float H = headH + pad + titleH + 6 + 3 * rowH + condH + 8 + btnsH + pad + (pixel ? 6.0f : 10.0f);
     const kit::FRect card{std::round((cv.w - W) / 2), std::round(std::max(top, (cv.h - H) / 2)), W, H};
-    kit::shadow(r, card, kit::rWindow, 3);
-    kit::roundFill(r, card, kit::rWindow, kit::mix(L.window, L.accent, 0.16f));
+    kit::shadow(r, card, kit::windowR(), 3);
+    kit::roundFill(r, card, kit::windowR(), kit::mix(L.window, L.accent, 0.16f));
     // The header: the same moving diagonal stripes as the Pause window and the other kit modals (pane::Chrome::shell), closed
     // by the darker 2 u rule, so every in-level window reads as one family.
     const kit::FRect head{card.x, card.y, W, headH};
-    kit::stripedHeader(r, head, L.accent, kit::rWindow);
+    kit::stripedHeader(r, head, L.accent, kit::windowR());
     kit::fill(r, {head.x, head.b() - 2.0f, head.w, 2.0f}, kit::mix(L.accent, kit::argb(0x000000), 0.55f));
     // A faint light edge under the rule: the body reads as a raised card, not a flat block.
     kit::fill(r, {card.x + 1, head.b(), W - 2, px1}, kit::withAlpha(kit::argb(0xFFFFFF), 0.06f));
-    kit::roundFrame(r, card, kit::rWindow, px1, kit::withAlpha(L.accent, 0.8f));
+    kit::roundFrame(r, card, kit::windowR(), px1, kit::withAlpha(L.accent, 0.8f));
     // Heading (a little bounce in, then still): the game's own Mario letters, big, outlined, in the style's colours
     // (kit::headline; Anthony: "for stage clear, that should be like a Mario looking font"), centred in the striped band.
     {
