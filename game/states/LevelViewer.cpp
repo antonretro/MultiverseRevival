@@ -3438,6 +3438,8 @@ void LevelViewer::updateEnemies() {
             playSE("FrozenBlockBreak");
         }
     }
+    // Walkers that meet another enemy turn around (Enemy.h turnsOnEnemies; 7.8 GameObjectBase::vfunction224 [C 7.8]).
+    turnWalkersOnEnemies(enemies_);
 
     // A thrown ice block breaks on the first enemy it hits and knocks it out (7.8 FrozenIce::vfunction153 / 155 [C 7.8]).
     for (Enemy& s : enemies_) {

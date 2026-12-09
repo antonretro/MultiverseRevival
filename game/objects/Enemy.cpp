@@ -398,6 +398,24 @@ bool Enemy::groundAhead(const CollisionFn& c) const {
     return c(tx, ty) != TileCollision::None;
 }
 
+bool Enemy::enemyAhead(const Enemy& o) const {
+    if (&o == this || !o.bumpable()) return false;
+    const float top = y() - height(), oTop = o.y() - o.height();
+    const bool touching = std::fabs(o.x() - x()) < halfWidth() + o.halfWidth() && top < o.y() && oTop < y();
+    if (!touching || y() - oTop < kEnemyBumpDepth) return false;  // standing on it is not a bump (FUN_005b63c0 [C 7.8])
+    return vx_ < 0 ? o.x() < x() : vx_ > 0 ? x() < o.x() : false;
+}
+
+void turnWalkersOnEnemies(std::vector<Enemy>& enemies) {
+    std::vector<size_t> turn;
+    for (size_t i = 0; i < enemies.size(); ++i) {
+        if (!enemies[i].turnsOnEnemies()) continue;
+        for (const Enemy& o : enemies)
+            if (enemies[i].enemyAhead(o)) { turn.push_back(i); break; }
+    }
+    for (size_t i : turn) enemies[i].turnFromEnemy();
+}
+
 void Enemy::moveX(const CollisionFn& c) {
     if (bumpQuiet_ > 0) --bumpQuiet_;
     x_ += vx_;

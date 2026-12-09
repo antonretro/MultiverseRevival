@@ -213,6 +213,28 @@ public:
     bool artFlipH() const { return artFlipH_; }
     bool artFlipV() const { return artFlipV_; }
 
+    // Walkers turn around on another enemy ahead (SMB1 / Mario Maker rule). v7.8 GameObjectBase::vfunction224 (Goomba /
+    // Turtle / RedTurtle walk update: "if (vfunction224()) vfunction55()" = speed * -1, facing flipped) [C 7.8]: only for
+    // type ids 3000..3999; it queries the enemy-category bodies (mask 8) touching this one and returns true if one passes
+    // FUN_005b63c0: this feet y - its top >= 1.1 (DAT_008ca430, not standing on it) and it lies the way this one walks
+    // (vx < 0: its x < ours; vx > 0: ours < its x; vx 0 never) [C 7.8 R6818]. Demo 2.1 has the same query (FUN_00568f30: id
+    // 3000..3999, category 8, find) [C]; its predicate body was lost by Ghidra, taken as 7.8's [I].
+    // Before this a pair of Koopas walked into each other and showed as one merged sprite (Beta 6, "Revamped Mario Land 2").
+    bool turnsOnEnemies() const {
+        return active_ && state_ == State::Walk && !held_ && !bubbled_ && !frozen() && stoppedTicks_ <= 0 &&
+               (kind_ == Kind::Goomba || kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa);
+    }
+    // Another enemy counts as a body to bump into (ours [I]: the category-8 bodies are every live enemy; plants in their
+    // pipe and flying Bullet Bills are left out).
+    bool bumpable() const {
+        return active_ && !held_ && state_ != State::Gone && state_ != State::KnockedAway && state_ != State::Squashed &&
+               kind_ != Kind::Piranha && kind_ != Kind::BulletBill;
+    }
+    // The 7.8 predicate for one other enemy whose box touches this one's.
+    bool enemyAhead(const Enemy& o) const;
+    void turnFromEnemy() { vx_ = -vx_; faceLeft_ = vx_ < 0; }
+    static constexpr float kEnemyBumpDepth = 1.1f;  // DAT_008ca430 (v7.8 R6818) [C]
+
 private:
     bool artFlipH_ = false, artFlipV_ = false;
     void moveX(const CollisionFn& c);
@@ -256,5 +278,9 @@ private:
     float walkH_ = 0;
     bool faceLeft_ = true;  // the original's facing flag (GameObjectBase +0xc0; enemies start facing left)
 };
+
+// One pass over the enemies after they moved: each walker that touches another enemy ahead turns (Enemy::enemyAhead). All
+// tests use the positions from before any turn of this pass, so a meeting pair both turn and walk apart.
+void turnWalkersOnEnemies(std::vector<Enemy>& enemies);
 
 }  // namespace mvr

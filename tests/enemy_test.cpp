@@ -230,6 +230,35 @@ int main() {
         CHECK(openFlips >= 1 && open.vx() != 0.0f, "A Koopa in an open corridor still turns at walls and keeps walking");
     }
 
+    {
+        // Walkers turn on each other (7.8 GameObjectBase::vfunction224): two red Koopas walking at each other in the room.
+        // The left one starts at x 40 walking left, bounces off the wall, and meets the right one (x 120, walking left).
+        std::vector<Enemy> list;
+        list.emplace_back(Enemy::Kind::RedKoopa, 40, 160);
+        list.emplace_back(Enemy::Kind::RedKoopa, 120, 160);
+        for (Enemy& e : list) e.activate();
+        float minGap = 1e9f;
+        bool aTurnedBack = false;
+        for (int i = 0; i < 300; ++i) {
+            for (Enemy& e : list) e.tick(room, g);
+            turnWalkersOnEnemies(list);
+            minGap = std::min(minGap, list[1].x() - list[0].x());
+            if (i > 60 && list[0].vx() < 0) aTurnedBack = true;
+        }
+        CHECK(minGap > 10.0f && minGap < 16.0f, "Meeting walkers turn when their boxes touch (never overlap into one sprite)");
+        CHECK(aTurnedBack && list[0].x() < list[1].x(), "Both walk apart again and keep their order");
+        // Standing on another enemy is not a bump: feet less than 1.1 px into its box.
+        Enemy low(Enemy::Kind::Goomba, 100, 160), top(Enemy::Kind::Goomba, 104, 160 - low.height() + 1.0f);
+        low.activate();
+        top.activate();
+        CHECK(!top.enemyAhead(low), "A walker standing on another enemy does not turn on it (depth < 1.1)");
+        Enemy left(Enemy::Kind::Goomba, 96, 160);
+        left.activate();  // walks left: an enemy on its right (behind it) does not turn it
+        Enemy right(Enemy::Kind::Goomba, 106, 160);
+        right.activate();
+        CHECK(!left.enemyAhead(right) && right.enemyAhead(left), "Only the enemy ahead in the walking direction counts");
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }
