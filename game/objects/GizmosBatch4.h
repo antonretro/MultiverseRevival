@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <array>
 #include <vector>
 #include "game/physics/TileCollision.h"
 
@@ -285,6 +286,7 @@ struct RainDrop {
 struct WeatherEffect {
     bool windActive = false;
     float windVx = 0.6f;
+    std::vector<std::array<float, 4>> windAreas;  // left, top, right, bottom in px (Wind.c vf50: Width * 16 centred on x, Height * 16 up from y)
     bool rainActive = false;
     std::vector<RainArea> rains;
     std::vector<RainDrop> drops;
