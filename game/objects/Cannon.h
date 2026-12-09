@@ -97,6 +97,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     int direction() const { return dir_; }
     int interval() const { return interval_; }
     const std::vector<CannonBall>& balls() const { return balls_; }

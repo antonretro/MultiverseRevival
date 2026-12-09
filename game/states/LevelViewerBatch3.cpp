@@ -656,16 +656,55 @@ void LevelViewer::spawnBatch3() {
 // own vf328 box is not read], and the crate does not draw them (a see-through Ice / Crystal crate shows only items and enemies_)
 // [ours: their draw code lives in the per-list band loops]. Not taken in: PSwitch (a door-system list, no position setter), the
 // Cloud vehicle, Frozen Ice and the Chain Chomp stake (no such list objects at play start in Revival) [ours: not done].
+// Which classes say yes, from the 2.1 vtables [C]: vf272 @0044e2d0 calls vf270 (0x438); vf270 @0044e220 returns 1, @0044e200
+// returns 0; a few classes have vf272 = @0044e220 itself. Yes: every item, the EnemyObjectBase walkers, CustomEnemy (3068: vf272
+// @0044e2d0 -> vf270 @0044e220), DryBone, Thwomp, the Hammer / Fire / Boomerang / Sledge / Ice Bros and the three Heavy Bros,
+// Lakitu, Blooper, Cheep Cheep, Bob-omb, Chain Chomp, Bill Blaster, Bowser, Dry Bowser, Bowser Junior, Boom Boom, Boo, Stretch,
+// Eerie, Monty Mole, MagiKoopa, Fish Bone, Wiggler, Rex, Goombrat / Goombud / Jumping Piranha (Revival's VariantEnemy), Cannon,
+// Banzai Bill, Banzai Bill Blaster, POW Block, Spring, Light Block, PSwitch, FrozenIce, ChainChompStake, Yoshi, Goomba's Shoe,
+// Clown Car, Cloud. No (vf270 @0044e200): Rocky Wrench, Rugby Ball, Boulder, Pokey, Skewer, Fire Bar, Roto Disc, Ball 'n'
+// Chain, Grinder, Bumper, Burner, Conveyor Belt, Donut / Flip blocks, NPCs, Pixel Art, signs, the goal objects. Unread (the
+// export has only 13 slots of their vtables): Chargin' Chuck, Podoboo; Revival's Angry Sun is ours: those stay out [I].
+// Box: 16 x 16 above the (x, y) point for the classes whose vf328 is not read [I]; CustomEnemy's vf328 @00483ed0 is
+// X - W/2 .. X + W/2 - 1, Y - H + 1 .. Y with vf332 @004afe10's size (16 x 16, else HitBoxWidth / Height) [C].
 namespace {
+template <class T> float crateObjX(const T& o) { return o.x(); }
+template <class T> float crateObjY(const T& o) { return o.y(); }
+template <class T> void crateObjPlace(T& o, float x, float y) { o.setPosition(x, y); }
+template <class T> int crateObjType(const T&, int type) { return type; }
+template <class T> void crateObjBox(const T& o, float& l, float& t, float& r, float& b) {
+    l = crateObjX(o) - 8.0f; r = crateObjX(o) + 8.0f; t = crateObjY(o) - 16.0f; b = crateObjY(o);
+}
+// Revival's VariantEnemy keeps its position in public fields.
+float crateObjX(const VariantEnemy& o) { return o.x; }
+float crateObjY(const VariantEnemy& o) { return o.y; }
+void crateObjPlace(VariantEnemy& o, float x, float y) { o.x = x; o.y = y; }
+int crateObjType(const VariantEnemy& o, int) { return o.type; }
+void crateObjBox(const VariantEnemy& o, float& l, float& t, float& r, float& b) {
+    l = o.x - 8.0f; r = o.x + 8.0f; t = o.y - 16.0f; b = o.y;
+}
+// A Heavy Bro is a Sledge Bro body plus its stomp count.
+float crateObjX(const HeavyBrothers& o) { return o.body.x(); }
+float crateObjY(const HeavyBrothers& o) { return o.body.y(); }
+void crateObjPlace(HeavyBrothers& o, float x, float y) { o.body.setPosition(x, y); }
+void crateObjBox(const HeavyBrothers& o, float& l, float& t, float& r, float& b) {
+    l = o.body.x() - 8.0f; r = o.body.x() + 8.0f; t = o.body.y() - 16.0f; b = o.body.y();
+}
+void crateObjBox(const CustomEnemy& o, float& l, float& t, float& r, float& b) {
+    l = o.x() - o.halfWidth(); r = o.x() + o.halfWidth() - 1.0f; t = o.y() - o.height() + 1.0f; b = o.y();
+}
+
 template <class T>
 void takeIntoCrate(std::vector<T>& list, int type, size_t ci, float ox, float oy,
                    const std::function<bool(float, float, float, float)>& inside, std::vector<Batch3State::CrateOther>& out) {
     for (size_t k = 0; k < list.size();) {
         const T& o = list[k];
-        if (!inside(o.x() - 8.0f, o.y() - 16.0f, o.x() + 8.0f, o.y())) { ++k; continue; }
+        float l, t, r, b;
+        crateObjBox(o, l, t, r, b);
+        if (!inside(l, t, r, b)) { ++k; continue; }
         std::vector<T>* home = &list;
-        out.push_back({ci, type, o.x() - ox, o.y() - oy, [held = o, home](float x, float y) mutable {
-                           held.setPosition(x, y);
+        out.push_back({ci, crateObjType(o, type), crateObjX(o) - ox, crateObjY(o) - oy, [held = o, home](float x, float y) mutable {
+                           crateObjPlace(held, x, y);
                            home->push_back(held);
                        }});
         list.erase(list.begin() + static_cast<std::ptrdiff_t>(k));
@@ -722,6 +761,29 @@ void LevelViewer::captureCrateContents() {
         takeIntoCrate(b1_.cheepCheeps, 3011, ci, ox, oy, in, o);
         takeIntoCrate(b3_.rexes, 3083, ci, ox, oy, in, o);
         takeIntoCrate(b3_.bobombs, 3022, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.customEnemies, 3068, ci, ox, oy, in, o);
+        takeIntoCrate(b1_.dryBones, 3025, ci, ox, oy, in, o);
+        takeIntoCrate(b1_.thwomps, 3024, ci, ox, oy, in, o);
+        takeIntoCrate(b1_.heavyBros, 3077, ci, ox, oy, in, o);
+        takeIntoCrate(iceBros_, 3054, ci, ox, oy, in, o);
+        takeIntoCrate(b1_.lakitus, 3016, ci, ox, oy, in, o);
+        takeIntoCrate(b2_.chomps, 3021, ci, ox, oy, in, o);
+        takeIntoCrate(b2_.blasters, 1018, ci, ox, oy, in, o);
+        takeIntoCrate(b2_.bowsers, 3008, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.dryBowsers, 3082, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.bowserJrs, 3032, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.boomBooms, 3042, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.boos, 3033, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.stretches, 3044, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.eeries, 3085, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.montyMoles, 3035, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.magikoopas, 3041, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.fishBones, 3034, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.wigglers, 3039, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.variants, 3060, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.cannons, 6024, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.banzaiBills, 3069, ci, ox, oy, in, o);
+        takeIntoCrate(b3_.banzaiBlasters, 6054, ci, ox, oy, in, o);
         takeIntoCrate(b3_.powBlocks, 6026, ci, ox, oy, in, o);
         takeIntoCrate(b2_.springs, 6017, ci, ox, oy, in, o);
         takeIntoCrate(b3_.lightBlocks, 6041, ci, ox, oy, in, o);
@@ -742,7 +804,7 @@ void LevelViewer::moveCrateContents() {
     for (auto& h : b3_.crateEnemies) {
         if (h.crate >= gz.size()) continue;
         const float tx = gz[h.crate].originX() + h.rx, ty = gz[h.crate].originY() + h.ry;
-        h.enemy.carry(tx - h.enemy.x(), ty);
+        h.enemy.shiftBy(tx - h.enemy.x(), ty - h.enemy.y());  // y() stays the placed y (not carry: that subtracts sink_)
     }
 }
 
@@ -752,6 +814,15 @@ void LevelViewer::moveCrateContents() {
 // (the pending state is applied, @00565ed0), vx = 0 and state 0x29, whose enter (@005b6f20) sets vx 0, vy -4.0: they jump
 // straight up (Item::popFromCrate) [C]; no sound of its own [C: FUN_005037c0 plays none]. Enemies and the rest come back as they
 // were.
+// Ours: the break can come from inside a loop over enemies_, items_, b3_.bobombs... (a kicked shell, a block bumped by a shell,
+// a Bob-omb blast), so nothing is pushed onto a stage list here: the returns wait in b3_.crateOut and flushCrateReleases() adds
+// them once, at the end of the tick (a guard in tick()). They show from the next frame.
+void LevelViewer::flushCrateReleases() {
+    auto out = std::move(b3_.crateOut);
+    b3_.crateOut.clear();
+    for (auto& f : out) f();
+}
+
 void LevelViewer::releaseCrate(size_t index) {
     moveCrateContents();
     const float ox = index < b3_.gizmos.size() ? b3_.gizmos[index].originX() : 0.0f;
@@ -766,18 +837,18 @@ void LevelViewer::releaseCrate(size_t index) {
             if (coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }
             const int tx = static_cast<int>(std::floor(m.x() / T));
             const int ty = static_cast<int>(std::lround(m.y() / T)) - 1;
-            items_.emplace_back(Item::Kind::Coin, tx, ty);  // pops up and goes, like a block's coin
+            b3_.crateOut.push_back([this, tx, ty] { items_.emplace_back(Item::Kind::Coin, tx, ty); });  // pops up and goes, like a block's coin
             continue;
         }
         m.popFromCrate();
-        items_.push_back(m);
+        b3_.crateOut.push_back([this, m] { items_.push_back(m); });
     }
     for (auto& h : b3_.crateEnemies)
-        if (h.crate == index) enemies_.push_back(h.enemy);
+        if (h.crate == index) b3_.crateOut.push_back([this, e = h.enemy] { enemies_.push_back(e); });
     if (index < b3_.gizmos.size()) {
         const float oy = b3_.gizmos[index].originY();
         for (auto& h : b3_.crateOthers)
-            if (h.crate == index) h.giveBack(ox + h.rx, oy + h.ry);
+            if (h.crate == index) b3_.crateOut.push_back([give = h.giveBack, x = ox + h.rx, y = oy + h.ry]() mutable { give(x, y); });
     }
     b3_.crateOthers.erase(std::remove_if(b3_.crateOthers.begin(), b3_.crateOthers.end(), [&](const auto& h) { return h.crate == index; }),
                           b3_.crateOthers.end());

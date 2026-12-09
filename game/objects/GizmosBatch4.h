@@ -150,6 +150,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     bool stomped() const { return stomped_; }
 
     // Mario's box (mx centre, my feet, mw wide, mh tall). Returns true on contact. stompOut: a falling touch from above
@@ -205,6 +206,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     int period() const { return period_; }
 
     // onScreen: the blaster is in the camera range. Returns true on the tick a bill should be fired.

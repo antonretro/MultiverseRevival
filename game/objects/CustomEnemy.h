@@ -217,6 +217,12 @@ public:
     // --- state for drawing / the level ---
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) {  // a crate lets it out (LevelViewer::releaseCrate)
+        originX_ += x - x_;
+        originY_ += y - y_;
+        x_ = prevX_ = x;
+        y_ = prevY_ = y;
+    }
     float halfWidth() const { return spec_.halfWidth; }
     float height() const { return spec_.height; }
     Mode mode() const { return mode_; }

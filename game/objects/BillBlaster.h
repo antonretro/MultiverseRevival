@@ -43,6 +43,7 @@ public:
     void tickGravity(const std::function<bool(int, int)>& solidAt, float gravity, float stageH);
     bool carriable() const { return !fallen_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     float halfWidth() const { return 8.0f; }
     float left() const { return x_ - 8.0f; }
     float right() const { return x_ + 8.0f; }

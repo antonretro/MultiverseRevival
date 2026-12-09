@@ -1175,6 +1175,7 @@ static void inGame(const std::vector<std::string>& dirs) {
                   "Crate contents: coins inside the crate (a middle tile and an edge tile) are taken in at play start");
             CHECK(liveBeside == 1, "Crate contents: a coin half over the crate stays live");
             v.damageCrate(crate, 6);
+            v.flushCrateReleases();
             CHECK(v.coins() == coins0 + 2 && v.batch3().crateItems.empty() && !v.batch3().gizmos[crate].active,
                   "Crate contents: breaking the crate collects the coins inside (2001)");
         }
@@ -1195,6 +1196,7 @@ static void inGame(const std::vector<std::string>& dirs) {
             for (const Enemy& e : v.enemies()) liveGoombas += e.type() == 3001 && e.state() != Enemy::State::Gone;
             CHECK(taken && still && liveGoombas == 0, "Crate contents: an enemy inside is taken in and does not move");
             v.damageCrate(crate, 6);
+            v.flushCrateReleases();
             liveGoombas = 0;
             for (const Enemy& e : v.enemies()) liveGoombas += e.type() == 3001 && e.state() != Enemy::State::Gone;
             CHECK(liveGoombas == 1 && v.batch3().crateEnemies.empty(), "Crate contents: the break gives the enemy back");
@@ -1242,8 +1244,77 @@ static void inGame(const std::vector<std::string>& dirs) {
             CHECK(w.crateHp == 3 && w.active, "Crate attacks: a Bob-omb blast takes 3 from a Wooden crate");
             ticks(3);
             v.attackCrates(w.left(), w.top(), w.right(), w.bottom(), 5);  // a kicked shell: 3 more breaks it
+            v.flushCrateReleases();
             CHECK(!w.active && v.crateOtherCount() == 0 && v.batch1().hammerBros.size() == 1 && v.batch3().cratePieces.size() == 19,
                   "Crate attacks: a shell breaks it; the Hammer Bro comes back; 3 x 3 tiles + 10 = 19 pieces");
+        }
+        // The break from inside the list loops, through the real tick: the returns wait until the end of the tick, so no list
+        // grows while it is walked. The lists are shrunk to their size first, so a push in the loop would reallocate under it.
+        {
+            v.newLevel("b3crateshell");
+            put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 208.0}});
+            put(v, "Enemy", {{"Type", 3001}, {"X", 200.0}, {"Y", 192.0}});  // a Goomba inside
+            put(v, "Enemy", {{"Type", 3002}, {"X", 120.0}, {"Y", 208.0}});  // a Koopa, kicked into a shell below
+            v.startPlaytest(40, 208);
+            ticks(2);
+            size_t crate = 0;
+            for (size_t i = 0; i < v.batch3().gizmos.size(); ++i)
+                if (v.batch3().gizmos[i].type == 6065) crate = i;
+            v.batch3ForTest().gizmos[crate].crateHp = 1;
+            for (Enemy& e : v.enemiesForTest())
+                if (e.type() == 3002) e.kick(0.0f);
+            v.enemiesForTest().shrink_to_fit();
+            const bool held = v.batch3().crateEnemies.size() == 1;
+            for (int i = 0; i < 90 && v.batch3().gizmos[crate].active; ++i) v.tick();
+            int goombas = 0;
+            for (const Enemy& e : v.enemies()) goombas += e.type() == 3001;
+            CHECK(held && !v.batch3().gizmos[crate].active && goombas == 1 && v.batch3().crateEnemies.empty(),
+                  "Crate in play: a kicked shell breaks a crate holding a Goomba; the Goomba comes back after the loop");
+        }
+        {
+            v.newLevel("b3crateblast");
+            put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 208.0}});
+            put(v, "Enemy", {{"Type", 3022}, {"X", 200.0}, {"Y", 208.0}});  // a Bob-omb inside
+            put(v, "Enemy", {{"Type", 3022}, {"X", 160.0}, {"Y", 208.0}});  // a Bob-omb beside it (its blast, x +-24, reaches 184), lit below
+            v.startPlaytest(40, 208);
+            ticks(2);
+            size_t crate = 0;
+            for (size_t i = 0; i < v.batch3().gizmos.size(); ++i)
+                if (v.batch3().gizmos[i].type == 6065) crate = i;
+            v.batch3ForTest().gizmos[crate].crateHp = 1;
+            const bool held = v.crateOtherCount() == 1 && v.batch3().bobombs.size() == 1;
+            for (Bobomb& b : v.batch3ForTest().bobombs) { b.ignite(); b.setFuse(2); }
+            v.batch3ForTest().bobombs.shrink_to_fit();
+            for (int i = 0; i < 60 && v.batch3().gizmos[crate].active; ++i) v.tick();
+            bool back = false;
+            for (const Bobomb& b : v.batch3().bobombs) back = back || nearf(b.x(), 200.0f, 1.0f);
+            CHECK(held && !v.batch3().gizmos[crate].active && v.crateOtherCount() == 0 && back,
+                  "Crate in play: a Bob-omb blast breaks a crate holding a Bob-omb; it comes back after the loop");
+        }
+        // Custom enemies (3068) and the other lists 2.1 takes (vf272 / vf270 yes): a Splunkin-style custom enemy, a Dry Bones,
+        // a Goombud (VariantEnemy) and a Chain Chomp are taken in, a Rocky Wrench (vf270 no) is not.
+        {
+            v.newLevel("b3crateothers");
+            put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 208.0}, {"Width", 6}});
+            put(v, "Enemy", {{"Type", 3068}, {"X", 168.0}, {"Y", 200.0}});
+            put(v, "Enemy", {{"Type", 3025}, {"X", 184.0}, {"Y", 208.0}});
+            put(v, "Enemy", {{"Type", 3074}, {"X", 200.0}, {"Y", 208.0}});
+            put(v, "Enemy", {{"Type", 3021}, {"X", 216.0}, {"Y", 208.0}});
+            put(v, "Enemy", {{"Type", 3036}, {"X", 240.0}, {"Y", 208.0}});
+            v.startPlaytest(40, 208);
+            ticks(2);
+            const size_t taken = v.crateOtherCount();
+            CHECK(taken == 4 && v.batch3().customEnemies.empty() && v.batch1().dryBones.empty() && v.batch3().variants.empty() &&
+                      v.batch2().chomps.empty() && v.batch3().rockyWrenches.size() == 1,
+                  "Crate contents: custom enemy, Dry Bones, Goombud, Chain Chomp taken in; Rocky Wrench (2.1 says no) stays");
+            size_t crate = 0;
+            for (size_t i = 0; i < v.batch3().gizmos.size(); ++i)
+                if (v.batch3().gizmos[i].type == 6065) crate = i;
+            v.damageCrate(crate, 6);
+            v.flushCrateReleases();
+            CHECK(v.crateOtherCount() == 0 && v.batch3().customEnemies.size() == 1 && nearf(v.batch3().customEnemies[0].x(), 168.0f) &&
+                      nearf(v.batch3().customEnemies[0].y(), 200.0f) && v.batch3().variants.size() == 1 && v.batch1().dryBones.size() == 1,
+                  "Crate contents: the break gives them back where they were placed");
         }
 
         // Camera Boundary (6053, CameraBoundary scroll lock, GizmosBatch4.h): Direction 1 (Left) keeps the view's left edge at

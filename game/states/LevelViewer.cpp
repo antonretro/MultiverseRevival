@@ -4238,6 +4238,8 @@ void LevelViewer::tickScenery() {
 }
 
 void LevelViewer::tick() {
+    // The one flush point for crate contents, at the end of the tick whatever return it takes (LevelViewer::releaseCrate).
+    struct CrateFlush { LevelViewer* v; ~CrateFlush() { v->flushCrateReleases(); } } crateFlush{this};
     restoreEntranceInput();  // the CommonEntrance walk-in hands the player's keys back (LevelViewerStages.cpp)
     if (recorder_) recorder_->push_back(inputMask(input_));
     // Press to talk: a fresh Up this tick, or a click / tap on the play screen while a talk prompt shows (requestTalk).

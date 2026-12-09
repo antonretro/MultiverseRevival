@@ -1485,6 +1485,8 @@ public:
     const FinalObjectsState& finalObjects() const { return fin_; }
     const PlatformState& platforms() const { return plat_; }
     PlatformState& platformsForTest() { return plat_; }  // proof tools only (tests/b55_proof.cpp drops a lift to watch it respawn)
+    Batch3State& batch3ForTest() { return b3_; }        // tests only (crate breaks inside list loops)
+    std::vector<Enemy>& enemiesForTest() { return enemies_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
     int emergingEnemyCount() const { return static_cast<int>(emergingEnemies_.size()); }  // read-only, for tests (enemy blocks)
     const std::vector<Item>& items() const { return items_; }  // read-only, for tests
@@ -1495,6 +1497,8 @@ public:
     // attacker's +0x7c flag, shoe = a Goomba's Shoe attacker. True when a crate took the attack (vf254 said yes).
     bool attackCrates(float l, float t, float r, float b, int kind, bool big = false, bool shoe = false);
     size_t crateOtherCount() const { return b3_.crateOthers.size(); }  // tests: held objects of the other lists
+    // Adds what broken crates gave back to the stage lists (run once at the end of every tick; tests call it after damageCrate).
+    void flushCrateReleases();
     int flyingCostumeCount() const { return static_cast<int>(flyingCostumes_.size()); }  // costume fly-off pieces alive (tests)
     int blockBump(int tx, int ty) const { return bumpOffset(tx, ty); }  // px the block is drawn above its place (tests)
     TileCollision beatCollision(int tx, int ty) const { return collisionAt(tx, ty); }  // read-only, for tests/beat_check.cpp
