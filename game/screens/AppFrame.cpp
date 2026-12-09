@@ -336,6 +336,7 @@ void AppContext::render(double alpha) {
             SDL_OpenURL(url.c_str());
         }
     }
+    if (const std::string hop = viewer.takeHopNotice(); !hop.empty()) gameToasts.push(hop, true);  // a skipped stage hop (b6-polish3)
     for (const std::string& name : mvr::vfs::takeRecovered())  // save safety: a damaged file was opened from its .bak
         gameToasts.push("Recovered " + name + " from its backup (the last save was damaged)", true);
     {  // Options > FPS overlay (Beta 5.5): frames a second and the smoothed frame time, top-left, over everything

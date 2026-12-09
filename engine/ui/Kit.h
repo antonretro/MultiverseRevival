@@ -288,6 +288,7 @@ void shadow(SDL_Renderer* r, FRect rc, float radius, int level, float strength =
 void glow(SDL_Renderer* r, FRect rc, float radius, Argb c, float strength = 1);
 // A soft blurred rounded rect: alpha `c` inside, fading to 0 over `blur` u.
 void soft(SDL_Renderer* r, FRect rc, float radius, float blur, Argb c);
+bool softShapes();  // false where the renderer has no geometry (soft() then fills a hard box: 3DS / Wii)
 // Section 7 / 17.3 cue names -> the game's sound files (MenuTok, MenuTak, ...); "" = none.
 const char* soundName(UiSfx sfx);
 

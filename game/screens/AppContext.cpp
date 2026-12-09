@@ -704,21 +704,29 @@ void AppContext::startLevel(size_t index) {
     showIntro();
 }
 
-// A stage that could not be opened (openLevelOrToast already put up the toast): no run, nothing playing, back to where
-// play was started from (the LEVELS hub tab, MY LEVELS) or the title.
+// A stage that could not be opened (the caller already put up the toast): nothing playing, back where play was started
+// from, with leavePlay's routing: a run (adventure / pack / challenge / tutorial) to its map or picker, the editor's
+// play-test back into the editor when its file opens, the LEVELS hub tab, MY LEVELS, else the title.
 void AppContext::backFromFailedLoad() {
-    endRun();
     clearCheck = false;
     viewer.setInputRecorder(nullptr);
+    viewer.setStopAtGoal(false);
     viewer.setPlaying(false);
     viewer.setDemo(false);
     viewer.releaseInput();
     attractStale = true;
     const PlayFrom from = playFrom;
+    if (run != Run::None) { playFrom = PlayFrom::Title; runToPicker(); return; }  // endRun, then its map / picker
+    endRun();
+    if (from == PlayFrom::Editor) {
+        const std::string file = viewer.currentFile();
+        const bool toMine = editorToMyLevels;
+        if (!file.empty() && mvr::LevelViewer::canOpen(file) && openInEditor(file, fromHub)) { editorToMyLevels = toMine; return; }
+    }
     playFrom = PlayFrom::Title;
     if (levelsHub && from == PlayFrom::Levels) { levelsHub->resume(); screen = ScreenId::Levels; }
     else if (levelsHub && from == PlayFrom::MyLevels) openMyLevels();
-    else { title->showMenu(); screen = ScreenId::Title; }
+    else { toTitle(false); return; }
     fx.start(Fx::FadeIn, 20);
 }
 // Title -> StageIntro: circle closing on the screen centre, 30 frames (FUN_004E46F0, confirmed).
@@ -1012,6 +1020,7 @@ void AppContext::playCourse(int course) {
         viewer.newGame();
         viewer.setRunStats(s.lives, s.coins, s.score);
         openRunStage(path, false);
+        if (run != Run::Adventure) return;  // the course file failed (toast, back to the map): the armed card and the save stay
         viewer.setPowerState(s.big, s.form);
         // The Shop card picked on the map (ours): used up here when this course allows it, else it stays in the inventory.
         mvr::adventure::Slot& live = saves.slot(advSlot);

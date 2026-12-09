@@ -130,6 +130,13 @@ std::string LevelViewer::openErrorText(const std::string& path) {
     return "Could not open " + name + ": the file is damaged or not a level";
 }
 
+bool LevelViewer::hopTargetOk(const std::string& path) {
+    if (canOpen(path)) return true;
+    hopNotice_ = openErrorText(path);
+    SDL_Log("Stage hop skipped: %s", hopNotice_.c_str());
+    return false;
+}
+
 bool LevelViewer::canOpen(const std::string& path) {
     try {
         return !path.empty() && loadLevel(path).raw.is_object();
@@ -2375,6 +2382,7 @@ bool LevelViewer::goToStage(const std::string& stage, int exitIndex) {
     for (size_t i = 0; i < levelFiles_.size(); ++i) {
         const fs::path p(levelFiles_[i]);
         if (p.parent_path() != dir || p.stem().string() != stage) continue;
+        if (!hopTargetOk(levelFiles_[i])) return false;  // a missing / damaged file: Mario stays here (toast), never an empty stage
         const bool big = player_.big();
         const powerup::Form form = form_;
         keepPower_ = true;

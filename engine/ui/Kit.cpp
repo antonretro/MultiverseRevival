@@ -1283,6 +1283,8 @@ void triangle(SDL_Renderer* r, float x0, float y0, float x1, float y1, float x2,
     flush(r);
 }
 
+bool softShapes() { return st().geomOk; }
+
 void soft(SDL_Renderer* r, FRect rc, float radius, float blur, Argb c) {
     if (ch(c, 24) == 0) return;
     if (!st().geomOk) { fallbackRect(r, rc, c); return; }

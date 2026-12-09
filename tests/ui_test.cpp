@@ -12,6 +12,7 @@
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/IconFont.h"
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -537,7 +538,21 @@ int main(int argc, char** argv) {
         // folders too (setFontSearchDirs), not only next to the exe.
         kit::setFontSearchDirs({"data/ours", "../data/ours"});
         const std::string dir = kit::fontFile("Phosphor.ttf");
-        CHECK(!dir.empty(), "Phosphor.ttf is found through the font search folders");
+        CHECK(!dir.empty(), "Phosphor.ttf is found");
+        {   // the data-folder path itself: a font only a search folder holds (as Ours passed on the command line, the exe elsewhere)
+            namespace fs = std::filesystem;
+            std::error_code ec;
+            const fs::path probe = fs::temp_directory_path(ec) / "mvr_font_search_probe";
+            fs::create_directories(probe / "Resources" / "Font", ec);
+            fs::copy_file(dir, probe / "Resources" / "Font" / "MvrSearchProbe.ttf", fs::copy_options::overwrite_existing, ec);
+            CHECK(kit::fontFile("MvrSearchProbe.ttf").empty(), "The probe font is not next to the exe");
+            kit::setFontSearchDirs({probe.string()});
+            const std::string found = kit::fontFile("MvrSearchProbe.ttf");
+            CHECK(!found.empty() && found.find("mvr_font_search_probe") != std::string::npos,
+                  "A font in a data folder is found through setFontSearchDirs (b6-polish3: icons were blank outside the install)");
+            kit::setFontSearchDirs({"data/ours", "../data/ours"});
+            fs::remove_all(probe, ec);
+        }
         for (const char* file : {"Phosphor.ttf", "Phosphor-Bold.ttf", "Phosphor-Fill.ttf"}) {
             const std::string path = kit::fontFile(file);
             std::ifstream in(path, std::ios::binary);

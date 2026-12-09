@@ -546,6 +546,10 @@ public:
     static std::string openErrorText(const std::string& path);
     // The file loads as a level (a dry run of openLevel's read): the editor checks before it replaces the open level.
     static bool canOpen(const std::string& path);
+    // A stage hop (pipe to another file, CommonEntrance, sky stage) whose file would not open was skipped, Mario stays in
+    // the stage he is in; the game shows this once as a toast (AppFrame). Empty = nothing new.
+    std::string takeHopNotice() { std::string n; n.swap(hopNotice_); return n; }
+    bool hopTargetOk(const std::string& path);  // canOpen, else notes the hop notice and logs; false = skip the hop
     // Testing: move the camera right by dx pixels from where it is (clamped), no interpolation.
     void panCamera(double dx);
 
@@ -734,6 +738,7 @@ private:
     Backdrop backdrop_;  // parallax layers + ground decorations
     Backdrop3D backdrop3d_;  // Wonder: the live 3D far background (extra Backdrop3D/<Theme>.mvb3 file; the 2D layers stay as the fallback)
     std::string error_;
+    std::string hopNotice_;  // takeHopNotice
 
     // camera
     double camX_ = 0, camY_ = 0, prevCamX_ = 0, prevCamY_ = 0;
