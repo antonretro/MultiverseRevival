@@ -2798,6 +2798,29 @@ static void pipeChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir)
     CHECK(viewer.pipePieceAt(90, 5) == 0x8f && viewer.pipePieceAt(90, 6) == 0x9f && viewer.pipePieceAt(85, 5) == 0x8e && viewer.pipePieceAt(85, 6) == 0x9e,
           "Pipe: a horizontal PipeBody crosses the vertical pipes at both ends");
 
+    // Review of the pipe fixes: (a) a vertical pipe with no Length ends with the horizontal pipe it runs down onto (an L joint
+    // with the crossing, nothing below), in either file order; (b) an upside-down pipe with no Length stops a horizontal run;
+    // (c) a horizontal pipe on the stage's last row keeps its body (the row below the stage is free, not solid).
+    mo.push_back(pipe(1001, 100, 6, 6, 2, 0));   // horizontal (row 6-7), cols 101..105, listed first
+    mo.push_back(pipe(1001, 104, 1, 0, 1, 0));   // vertical, no Length, cols 104-105, runs down onto it
+    mo.push_back(pipe(1001, 114, 1, 0, 1, 0));   // the same, vertical listed first
+    mo.push_back(pipe(1001, 110, 6, 6, 2, 0));   // horizontal, cols 111..115
+    mo.push_back(pipe(1001, 124, 6, 0, 4, 0));   // upside-down, no Length: head row 6, body up
+    mo.push_back(pipe(1001, 120, 5, 9, 2, 0));   // horizontal at rows 5-6 toward it
+    const int lastRow = viewer.level().heightTiles - 1;
+    mo.push_back(pipe(1001, 130, lastRow, 4, 2, 0));  // horizontal on the last row (its lower row is past the stage)
+    viewer.objectsChanged();
+    CHECK(viewer.pipePieceAt(104, 6) == 0x8f && viewer.pipePieceAt(104, 7) == 0x9f && viewer.pipePieceAt(104, 8) == -1,
+          "Pipe: a no-Length vertical listed after the horizontal ends at the joint, with the crossing");
+    CHECK(viewer.pipePieceAt(114, 6) == 0x8f && viewer.pipePieceAt(114, 7) == 0x9f && viewer.pipePieceAt(114, 8) == -1,
+          "Pipe: the same joint when the vertical is listed first (file order does not matter)");
+    CHECK(viewer.pipePieceAt(123, 5) == 12 && viewer.pipePieceAt(124, 5) != 12 && viewer.pipePieceAt(125, 5) != 12,
+          "Pipe: a run stops at an upside-down pipe with no Length (it is in the vertical cells now)");
+    if (viewer.pipePieceAt(131, lastRow) != 12)
+        CHECK(viewer.level().tileAt(131, lastRow) != 0, "Pipe: a last-row horizontal pipe keeps its body unless terrain is there");
+    else
+        CHECK(true, "Pipe: a last-row horizontal pipe keeps its body");
+
     // The editor's Color row: a value list, the ints 0-3.
     std::vector<std::string> names;
     std::vector<int> values;
