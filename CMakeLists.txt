@@ -89,7 +89,8 @@ add_library(mvr_engine STATIC
     engine/platform/GamePad.cpp
     engine/platform/TouchControls.cpp
     engine/platform/FileDialog.cpp
-    engine/platform/Vfs.cpp    
+    engine/platform/Vfs.cpp
+    engine/platform/Relaunch.cpp
     engine/net/Http.cpp
     engine/net/HttpWire.cpp
     engine/net/HttpSockets.cpp
@@ -118,7 +119,7 @@ add_library(mvr_engine STATIC
 target_include_directories(mvr_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image-static SDL2_mixer::SDL2_mixer-static nlohmann_json::nlohmann_json miniz)
 if(WIN32)
-    target_link_libraries(mvr_engine PUBLIC comdlg32 winhttp ws2_32)
+    target_link_libraries(mvr_engine PUBLIC comdlg32 winhttp ws2_32 shell32)  # shell32: CommandLineToArgvW (Relaunch)
 endif()
 
 # Precompiled header (Beta 5.5 build speed): the standard / SDL / json headers nearly every file pulls in, parsed once per

@@ -3,6 +3,7 @@
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
 #include "app/Version.h"
+#include "engine/platform/Relaunch.h"
 
 namespace mvr::screens {
 
@@ -52,6 +53,17 @@ void Options::update(const UiInput& in) {
             if (a.neoarcService) a.neoarcService->setPicturesEnabled(a.config.neoarcPictures);
             a.applyWindow();
             a.audio.setVolumes(a.config.volumeBGM, a.config.volumeSE);
+            // Wonder 3D backgrounds picks the renderer at start: offer to restart for the player (Anthony: "Shouldn't it
+            // restart it for me?"). Later = back to Options (the row keeps "Restart to apply").
+            if (a.options.focusItem() == mvr::OptionsScreen::kWonder3D && a.options.restartNeeded() && mvr::relaunch::supported()) {
+                a.askKeepMusic = true;
+                a.askYesNo(a.config.wonder3d ? "Restart now to turn on Wonder 3D backgrounds?" : "Restart now to turn off Wonder 3D backgrounds?",
+                           "Later", "Restart now", [this](bool yes) {
+                               a.askKeepMusic = false;
+                               a.screen = ScreenId::Options;
+                               if (yes) a.restartGame();  // saves, starts the new copy, quits; on failure a toast and Options stays
+                           });
+            }
             break;
         case mvr::OptionsScreen::Action::Profile:
             a.profileNav.enter(ScreenId::Options);

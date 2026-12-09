@@ -15,7 +15,11 @@
 #include "game/ui/DialogueBox.h"
 #include "game/ui/DialoguePacing.h"
 #include "engine/platform/Screen.h"
+#include "engine/platform/Relaunch.h"
 #include "engine/ui/ButtonGlyph.h"
+#include <filesystem>
+#include <string>
+#include <vector>
 
 using namespace mvr;
 
@@ -536,6 +540,44 @@ int main(int, char**) {
             GameConfig off;
             off.fromJson(on.toJson());
             CHECK(!off.wonder3d, "Wonder3DOn off is saved and loaded");
+        }
+        CHECK(o.restartNeeded(), "A changed Wonder 3D backgrounds asks for a restart (the caller offers Restart now)");
+        {   // "Restart now" (Anthony: "Shouldn't it restart it for me?"): the config is saved first, then the same exe, arguments
+            // and working folder start (the spawn is mocked here); a failed save or spawn starts nothing and the game keeps running.
+            namespace rl = mvr::relaunch;
+            namespace fs = std::filesystem;
+            const rl::Plan p{"C:\\Games\\Multiverse Revival\\MultiverseRevival.exe",
+                             {"Data\\Demo 2.1", "--editor", "say \"hi\"", "C:\\a b\\", ""},
+                             "C:\\Games\\Multiverse Revival"};
+            CHECK(rl::commandLine(p) == "\"C:\\Games\\Multiverse Revival\\MultiverseRevival.exe\" \"Data\\Demo 2.1\" --editor "
+                                        "\"say \\\"hi\\\"\" \"C:\\a b\\\\\" \"\"",
+                  "Restart now: the command line quotes every argument the way Windows splits it back");
+            const fs::path cfgPath = fs::temp_directory_path() / "mvr_menu_test_relaunch_config.json";
+            std::error_code ec;
+            fs::remove(cfgPath, ec);
+            GameConfig cfg;
+            cfg.wonder3d = !GameConfig().wonder3d;
+            std::vector<std::string> order;
+            rl::Plan got;
+            const bool ok = rl::restart([&] { order.push_back("save"); return cfg.save(cfgPath.string()); }, p,
+                                        [&](const rl::Plan& q) { order.push_back("spawn"); got = q; return true; });
+            GameConfig back;
+            back.load(cfgPath.string());
+            CHECK(ok && order == std::vector<std::string>({"save", "spawn"}) && back.wonder3d == cfg.wonder3d,
+                  "Restart now: the config is saved (with the new Wonder 3D value) before the new copy starts");
+            CHECK(got.exe == p.exe && got.args == p.args && got.workDir == p.workDir,
+                  "Restart now: the same exe, the same arguments, the same working folder");
+            bool spawned = false;
+            CHECK(!rl::restart([] { return false; }, p, [&](const rl::Plan&) { spawned = true; return true; }) && !spawned,
+                  "Restart now: a failed save starts nothing (the game keeps running)");
+            CHECK(!rl::restart([] { return true; }, p, [](const rl::Plan&) { return false; }),
+                  "Restart now: a failed start reports false (the caller shows a toast and keeps running)");
+            const rl::Plan& me = rl::launchPlan();
+            auto u8 = [](const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); };
+            CHECK(!me.exe.empty() && fs::exists(u8(me.exe)) && fs::equivalent(u8(me.workDir), fs::current_path(), ec),
+                  "Restart now: the running exe and the working folder are found");
+            fs::remove(cfgPath, ec);
+            fs::remove(cfgPath.string() + ".bak", ec);
         }
         o.update(press(&UiInput::confirm));  // back off: the same as at launch, no restart note
         CHECK(!o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "Off", "Back to the launch value: no restart note");

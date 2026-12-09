@@ -2,6 +2,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include "engine/ui/Loading.h"
+#include "engine/platform/Relaunch.h"
 #include "game/abilities/AbilityCards.h"
 #include <algorithm>
 #include <cctype>
@@ -220,6 +221,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
     options.wonder3dAtLaunch = config.wonder3d;  // app/main.cpp read the same file before the window opened
+    mvr::relaunch::captureLaunch();  // Options > Wonder 3D backgrounds > Restart now: this exe, these arguments, this folder
     mvr::kit::setFontSearchDirs(args.dataDirs);  // Mario / Mario Maker header fonts (Beta 5.1 row 46)
     {   // UI language (engine/ui/Lang.h): <ours>/lang/<code>.json
         const std::string ours = mvr::costume::oursDir();
@@ -1155,6 +1157,18 @@ void AppContext::syncCreator() {
 void AppContext::saveConfig() {
     if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
     syncCreator();  // the profile (name, icon) may have changed
+}
+// Options > Wonder 3D backgrounds > "Restart now" (Anthony: "Shouldn't it restart it for me?"): save the config, start a
+// new copy (same exe, arguments and working folder), then quit the normal way. If it fails the game keeps running.
+bool AppContext::restartGame() {
+    const bool started = mvr::relaunch::restart([this] {
+        const bool ok = config.save(configPath);
+        if (!ok) SDL_Log("Could not save %s", configPath.c_str());
+        return ok;
+    }, mvr::relaunch::launchPlan());
+    if (started) quit = true;
+    else gameToasts.push("Could not restart the game. Close it and start it again to apply.", true);
+    return started;
 }
 // A server was chosen (known list or typed): remember it, point the online code at it, forget the old server's list.
 void AppContext::useServer(const std::string& url) {

@@ -146,6 +146,7 @@ struct AppContext {
     void openOptions(ScreenId from);
     void syncCreator();
     void saveConfig();
+    bool restartGame();  // saves the config, starts a new copy, quits; false (a toast, keeps running) when it could not
     void useServer(const std::string& url);
     void openServerScreen();
     void handleAvatar(const SDL_Event& e);
@@ -309,6 +310,7 @@ struct AppContext {
     // The world map (SMW rules, SMB Deluxe look): game/levels/WorldMap.h, Ours/WorldMap/classic.json.
     worldmap::Map worldMap;
     bool worldMapTried = false, askOverMap = false, castlePrompt = false;
+    bool askKeepMusic = false;  // the Ask screen leaves the music alone (Options > Restart now, also from the pause menu)
     WorldMapScreen mapScreen;
     // What's new / welcome (game/ui/Changelog.h) and a yes / no question with a follow-up (delete a save, the tutorial offer).
     std::vector<changelog::Entry> changes;
