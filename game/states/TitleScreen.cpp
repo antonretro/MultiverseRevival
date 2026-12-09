@@ -816,6 +816,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::Opacity op(bandIn);
             // Anthony: "rounded corners on all 4, no dark bar, just the colour with the lines, then the text": a pill (all four
             // corners rounded), no shadow, no dark rule under it.
+            kit::shadow(r, band, band.h / 2, 2);  // Beta 6 (Anthony): a drop shadow under the pill, the kit's own (elevation 2)
             kit::stripedHeader(r, band, L.accent, band.h / 2, band.h / 2);
             kit::Opacity words(std::max(0.45f, alpha));
             kit::displayText(r, press, band.cx(), band.y, band.h, size, kit::Align::Center, kit::argb(0xFFFFFF));

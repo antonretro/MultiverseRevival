@@ -2320,13 +2320,14 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         };
         float tipX = 0.0f, tipY = 0.0f;
         Skewer::tipAt(dir, sk.x(), sk.y(), ext, tipX, tipY);  // [C] 2.1 draw queue offsets, see Skewer.h
-        piece(Skewer::kPlateFrame, sk.x() + Skewer::plateOffsetX(dir), sk.y() + Skewer::plateOffsetY(dir), false);  // base plate, 0x74
         const int pieces = Skewer::bodyPieces(ext + 48.0f);  // [C] 2.1 draw queue: 2 pieces at rest
         for (int i = 0; i < pieces; ++i) {  // 0x76 first, then 0x75 (local_11 starts at 1, ^= 1)
             const float back = Skewer::kSegmentStep * static_cast<float>(i + 1);
             piece((i & 1) ? Skewer::kBodyFrameA : Skewer::kBodyFrameB, tipX - dx * back, tipY - dy * back, false);
         }
         piece(Skewer::kTipFrame, tipX, tipY, Skewer::flipX(dir));
+        // [C] 2.1's draw queue (FUN_00495f30 cases 1..3) draws the base plate 0x74 LAST: the shaft and tip sit BEHIND the pad.
+        piece(Skewer::kPlateFrame, sk.x() + Skewer::plateOffsetX(dir), sk.y() + Skewer::plateOffsetY(dir), false);  // base plate, 0x74
     }
 
     // Bosses (3032 Bowser Jr., 3042 Boom Boom, 3082 Dry Bowser).
