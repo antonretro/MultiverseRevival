@@ -183,7 +183,12 @@ int main(int argc, char** argv) {
             v.newGame();
             v.setCameraMode(static_cast<int>(StageCamera::Original));
             v.openLevel(idx);
-            v.setPlaying(true);
+            // The original is captured in test play (-t): no stage entrance, and its rand() % n character pick is patched to
+            // index 0 (orig_draw.py). So: the editor's playtest start, as the stage's first listed character ("Mario" if none).
+            const std::vector<std::string> listed = v.stageListedCharacters();
+            v.setCharacter(listed.empty() ? std::string("Mario") : listed.front());
+            out["character"] = listed.empty() ? std::string("Mario") : listed.front();
+            v.startPlaytest();
             v.releaseInput();
             for (int k = 0; k < ticks; ++k) v.tick();  // the original's frame is taken after <ticks> game ticks in TestPlay
             out["ticks"] = ticks;
