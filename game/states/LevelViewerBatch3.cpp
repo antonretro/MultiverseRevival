@@ -640,11 +640,15 @@ void LevelViewer::spawnBatch3() {
 // Crate (6065) contents, Demo 2.1 [C] (docs/accuracy/work/crate_contents_21.md).
 // At play start FUN_0058ff30 goes through every crate and, for each, scans the item list, then the enemy list, then the events and
 // the 8000 list (FUN_00590150). An object whose box, shrunk 2 px each side (DAT_00c326e0 = 2.0), lies completely inside the crate's
-// box shrunk 4 px (DAT_00c327b8 = 4.0) and that answers vf272 (0x440) "can go in a crate" yes is taken in: its state is saved and
-// set to 0x4f, its position becomes relative to the crate's X centre / Y bottom, it goes on the crate's vector (@00503c10) and is
-// erased from the stage list (FUN_004d3b00), so it neither ticks nor collides. One that only overlaps the crate is hit with
-// message 0x4a, attack kind 0x10, when its vf254(0x10) allows it: every EnemyObjectBase enemy (@00568be0, yes while its hurt
-// timers are 0) is knocked away; items say no (@0044e2b0) and stay where they are.
+// own box (vf328) and that answers vf272 (0x440) "can go in a crate" yes is taken in: its state is saved and set to 0x4f, its
+// position becomes relative to the crate's X centre / Y bottom, it goes on the crate's vector (@00503c10) and is erased from the
+// stage list (FUN_004d3b00), so it neither ticks nor collides. One that is not inside but whose shrunk box overlaps the crate's
+// box shrunk 4 px (DAT_00c327b8 = 4.0) is hit with message 0x4a, attack kind 0x10, when its vf254(0x10) allows it: every
+// EnemyObjectBase enemy (@00568be0, yes while its hurt timers are 0) is knocked away; items say no (@0044e2b0) and stay.
+// (The call site at 0059002b builds {crate, &full box, &box - 4} for FUN_00590150: its param_1[1] is the full box, [2] the shrunk
+// one; the first version had them the other way round, and the coins in the top and bottom rows of Splunkin Groveyard's first
+// Pumpkin crate stayed out. The 2.1 draw dump of that level has all four at priority 44, the crate's contents [C].)
+// An item's box (vf328 @005b8120 with vf332 @005b8260 at scale 1): 13 x 16, x - 6 .. x + 5, y - 15 .. y [C].
 // Here: items_ (every item, coins included, vf272 yes for all of them), enemies_ (the EnemyObjectBase walkers), then Revival's
 // other lists whose classes say yes: the Bros, Blooper, Cheep Cheep, Rex, Bob-omb (enemies, +0x84), the POW Block, Spring and
 // Light Block (events, +0xb4) and Yoshi, the Goomba's Shoe and the Clown Car (vehicles, +0xc0). Those are kept inside a
@@ -677,18 +681,19 @@ void LevelViewer::captureCrateContents() {
     for (size_t ci = 0; ci < gz.size(); ++ci) {
         const StageGizmo& c = gz[ci];
         if (!c.active || c.type != 6065) continue;
-        const float il = c.left() + 4.0f, itop = c.top() + 4.0f, ir = c.right() - 4.0f, ib = c.bottom() - 4.0f;
+        // The crate's box as vf328 @00503f80 gives it: X - W/2 .. X + W/2 - 1, Y - 16 H .. Y [C].
+        const float cl = c.left(), ct = c.top(), cr = c.right() - 1.0f, cb = c.bottom();
+        const float il = cl + 4.0f, itop = ct + 4.0f, ir = cr - 4.0f, ib = cb - 4.0f;
         const float ox = c.originX(), oy = c.originY();
         const auto inside = [&](float l, float t, float r, float b) {
-            return l + 2.0f >= il && t + 2.0f >= itop && r - 2.0f <= ir && b - 2.0f <= ib;
+            return l + 2.0f >= cl && t + 2.0f >= ct && r - 2.0f <= cr && b - 2.0f <= cb;
         };
         const auto overlaps = [&](float l, float t, float r, float b) {
-            return l + 2.0f <= c.right() && r - 2.0f >= c.left() && t + 2.0f <= c.bottom() && b - 2.0f >= c.top();
+            return l + 2.0f <= ir && r - 2.0f >= il && t + 2.0f <= ib && b - 2.0f >= itop;
         };
         for (size_t k = 0; k < items_.size();) {  // items first (the stage list +0x90)
             const Item& m = items_[k];
-            // An item's box: 16 x 16 above its feet (Item::halfWidth; the height is ours).
-            if (m.state() == Item::State::Active && inside(m.x() - m.halfWidth(), m.y() - 16.0f, m.x() + m.halfWidth(), m.y())) {
+            if (m.state() == Item::State::Active && inside(m.x() - 6.0f, m.y() - 15.0f, m.x() + 5.0f, m.y())) {
                 b3_.crateItems.push_back({ci, m, m.x() - ox, m.y() - oy});
                 items_.erase(items_.begin() + static_cast<std::ptrdiff_t>(k));
             } else {

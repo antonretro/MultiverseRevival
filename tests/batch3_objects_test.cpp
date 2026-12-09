@@ -1149,14 +1149,17 @@ static void inGame(const std::vector<std::string>& dirs) {
             CHECK(dropped && nearf(dropped->bottom(), 160.0f), "Crate dropped onto a crate: rests on its top");
         }
 
-        // Crate contents (Demo 2.1 FUN_0058ff30 / FUN_00590150 / FUN_005037c0 [C]). Crate box x 176..224, y 160..208 (inner box,
-        // 4 px in: 180..220, 164..204). A coin in cell (12, 11) = 192..208 x 176..192 lies inside it: taken in at play start. A coin
-        // in cell (10, 11) = 160..176 only touches it: stays live.
+        // Crate contents (Demo 2.1 FUN_0058ff30 / FUN_00590150 / FUN_005037c0 [C]). Crate box x 176..224, y 160..208. A coin in
+        // cell (12, 11) = 192..208 x 176..192 lies inside it: taken in at play start. A coin in cell (10, 11) = 160..176 only
+        // touches it and misses the box 4 px in (180..220): stays live, unhit.
         {
             v.newLevel("b3cratecoin");
             put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 208.0}});
             put(v, "Item", {{"Index", 11 * v.level().widthTiles + 12}, {"Type", 2001}});
             put(v, "Item", {{"Index", 11 * v.level().widthTiles + 10}, {"Type", 2001}});
+            // Splunkin Groveyard: a coin in the crate's top-left tile (11, 10) = 176..192 x 160..176 is inside the crate's own
+            // box (the 2.1 draw dump has such coins at the contents' priority 44) [C].
+            put(v, "Item", {{"Index", 10 * v.level().widthTiles + 11}, {"Type", 2001}});
             v.startPlaytest(40, 208);
             ticks(30);
             size_t crate = 0;
@@ -1168,12 +1171,12 @@ static void inGame(const std::vector<std::string>& dirs) {
                 liveBeside += it.type() == 2001 && nearf(it.x(), 168.0f, 1.0f);
             }
             const int coins0 = v.coins();
-            CHECK(v.batch3().crateItems.size() == 1 && liveInside == 0 && coins0 == 0,
-                  "Crate contents: a coin inside the crate is taken in at play start (not live, not collectable)");
+            CHECK(v.batch3().crateItems.size() == 2 && liveInside == 0 && coins0 == 0,
+                  "Crate contents: coins inside the crate (a middle tile and an edge tile) are taken in at play start");
             CHECK(liveBeside == 1, "Crate contents: a coin half over the crate stays live");
             v.damageCrate(crate, 6);
-            CHECK(v.coins() == coins0 + 1 && v.batch3().crateItems.empty() && !v.batch3().gizmos[crate].active,
-                  "Crate contents: breaking the crate collects the coin inside (2001)");
+            CHECK(v.coins() == coins0 + 2 && v.batch3().crateItems.empty() && !v.batch3().gizmos[crate].active,
+                  "Crate contents: breaking the crate collects the coins inside (2001)");
         }
         // An enemy inside does not move (no tick) until the break, then walks again from where it was.
         {
