@@ -58,6 +58,8 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
         else if (a == "--my-levels") la.startInMyLevels = true;
         else if (a == "--stage-clear" && i + 1 < args.size()) la.startStageClear = args[++i];
         else if (a == "--editor-level" && i + 1 < args.size()) la.editorLevel = args[++i];
+        else if (a == "--record" && i + 1 < args.size()) la.recordFile = args[++i];
+        else if (a == "--bot-watch") la.botWatch = true;
         else if (a == "--play-level" && i + 1 < args.size()) la.playLevel = args[++i];
         else if (a == "--dialogue-shot" && i + 1 < args.size()) la.startDialogueShot = args[++i];
         else if (a == "--game-over" && i + 1 < args.size()) la.startGameOver = args[++i];

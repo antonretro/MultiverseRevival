@@ -99,6 +99,11 @@ static mvr::kit::Area areaFor(mvr::ScreenId id) {
 }
 
 void AppContext::tick() {
+    if (args.botWatch && screen == ScreenId::Editor && editor) {  // --bot-watch: "Watch bot play" at once, quit once it is over
+        static int phase = 0, wait = 0;
+        if (phase == 0 && ++wait > 30) { editor->watchBot(); phase = editor->botBusy() ? 1 : 0; wait = phase ? 0 : wait; }
+        else if (phase == 1 && !editor->botBusy() && ++wait > 90) quit = true;  // 1.5 s on the result, then stop
+    }
     if (padScript.active()) {  // --pad-script: one step a tick; the walk over -> quit
         const char* over = osk.active() ? "Keyboard" : workshop.active() ? "Workshop" : kitDemo.active() ? "KitDemo" : "";
         if (padScript.step(screen, over)) quit = true;
@@ -173,6 +178,33 @@ void dumpFrame(SDL_Renderer* r) {
         SDL_SaveBMP(s, (std::string(dir) + name).c_str());
         SDL_FreeSurface(s);
     }
+}
+// --record <file.mp4> (ours, b6): every presented frame piped to ffmpeg as raw BGRA, 60 fps; the game loop runs in lockstep
+// (one tick per frame) while recording, so the video plays at true game speed however slow the capture is. PC only.
+void recordFrame(SDL_Renderer* r, const std::string& file) {
+#if defined(_WIN32) && !defined(__3DS__)
+    static FILE* pipe = nullptr;
+    static int pw = 0, ph = 0;
+    static bool failed = false;
+    if (file.empty() || failed) return;
+    int w = 0, h = 0;
+    SDL_GetRendererOutputSize(r, &w, &h);
+    w &= ~1; h &= ~1;  // yuv420p needs even sizes
+    if (!pipe) {
+        pw = w; ph = h;
+        const std::string cmd = "ffmpeg -loglevel error -y -f rawvideo -pix_fmt bgra -s " + std::to_string(w) + "x" + std::to_string(h) +
+                                " -r 60 -i - -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p \"" + file + "\"";
+        pipe = _popen(cmd.c_str(), "wb");
+        if (!pipe) { failed = true; SDL_Log("record: cannot start ffmpeg (is it on PATH?)"); return; }
+        std::atexit([] { if (pipe) { _pclose(pipe); pipe = nullptr; } });
+    }
+    std::vector<Uint8> px(static_cast<size_t>(pw) * ph * 4);
+    const SDL_Rect area{0, 0, pw, ph};
+    if (SDL_RenderReadPixels(r, &area, SDL_PIXELFORMAT_ARGB8888, px.data(), pw * 4) == 0)
+        std::fwrite(px.data(), 1, px.size(), pipe);
+#else
+    (void)r; (void)file;
+#endif
 }
 }  // namespace
 
@@ -376,6 +408,7 @@ void AppContext::render(double alpha) {
 #endif
     }
     dumpFrame(r);  // testing: MVR_FRAME_DUMP=<dir> saves every presented frame
+    recordFrame(r, args.recordFile);  // --record <file.mp4>: the frame into the video
     window.present();
 }
 
