@@ -645,7 +645,7 @@ void LevelViewer::drawPixelArt(int cx, int cy, DrawPass pass) {
 }
 
 // 6044 shows frame animFrame() of its PixelArtID list; 6063 steps through its list the same way (2.1 PixelArtWall list mode 1). Same drawing as 6040 (scaled picture,
-// top-left at X/Y, alpha = Opacity). Returns nothing if the picture does not exist (the placeholder is drawn instead).
+// alpha = Opacity), anchored bottom-centre (6044 at its picture, 6063 at its whole Width x Height block). Returns nothing if the picture does not exist (the placeholder is drawn instead).
 void LevelViewer::drawGizmoArt(int cx, int cy, DrawPass pass) {
     Batch2State& b = b2_;
     for (const StageGizmo& g : b3_.gizmos) {

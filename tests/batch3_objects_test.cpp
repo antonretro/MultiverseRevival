@@ -881,13 +881,13 @@ static void stageGizmos() {
     wall.wTiles = 2;
     wall.hTiles = 2;
     SolidHit h = resolveAgainstRect(90, 110, 102, 126, 0, wall.left(), wall.top(), wall.right(), wall.bottom());
-    CHECK(h.hit && !h.landOn && nearf(h.dx, -2.0f), "Pixel Art Wall: Mario overlapping from the left is pushed out left");
+    CHECK(h.hit && !h.landOn && nearf(h.dx, -2.0f), "Solid box: Mario overlapping from the left is pushed out left");
     h = resolveAgainstRect(125, 110, 137, 126, 0, wall.left(), wall.top(), wall.right(), wall.bottom());
-    CHECK(h.hit && nearf(h.dx, 7.0f), "Pixel Art Wall: from the right pushed out right");
+    CHECK(h.hit && nearf(h.dx, 7.0f), "Solid box: from the right pushed out right");
     h = resolveAgainstRect(110, 85, 122, 102, 1, wall.left(), wall.top(), wall.right(), wall.bottom());
-    CHECK(h.hit && h.landOn && nearf(h.landY, 100.0f), "Pixel Art Wall: landing on top");
+    CHECK(h.hit && h.landOn && nearf(h.landY, 100.0f), "Solid box: landing on top");
     h = resolveAgainstRect(10, 10, 22, 26, 0, wall.left(), wall.top(), wall.right(), wall.bottom());
-    CHECK(!h.hit, "Pixel Art Wall: no overlap, no hit");
+    CHECK(!h.hit, "Solid box: no overlap, no hit");
     // Beta 5.1 crate jitter: top / bottom contact before the sideways push.
     h = resolveAgainstRect(110, 92, 122, 108, 9, wall.left(), wall.top(), wall.right(), wall.bottom());  // fast fall, 8 px in
     CHECK(h.hit && h.landOn && nearf(h.landY, 100.0f) && nearf(h.dx, 0.0f), "Solid rect: a fast fall lands on top (no sideways shove)");

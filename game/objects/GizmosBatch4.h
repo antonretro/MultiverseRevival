@@ -310,7 +310,7 @@ struct WeatherEffect {
 //   [guess] (see each function). They are kept small and safe on purpose.
 struct StageGizmo {
     int type = 0;
-    float x = 0, y = 0;  // top-left corner in pixels [inferred like 6040]
+    float x = 0, y = 0;  // in pixels: top-left corner, except 6063 (bottom-centre of its block, see left() / top())
     bool active = true;
 
     // 6044 / 6063 picture
@@ -370,8 +370,8 @@ struct StageGizmo {
         if (type == 6063) return (hPx > 0 ? hPx : 16.0f) * hTiles;
         return hPx > 0 ? hPx : hTiles * 16.0f;
     }
-    float right() const { return x + width(); }
-    float bottom() const { return y + height(); }
+    float right() const { return left() + width(); }
+    float bottom() const { return top() + height(); }
 
     // 6053 Camera Boundary: Demo 2.1 class CameraBoundary [C] (factory case 0x17a5; keys Width / Height / Direction /
     // UnlockCondition, Width and Height default 1). Direction options "Right ->", "Left <-", "Bottom", UnlockCondition options
