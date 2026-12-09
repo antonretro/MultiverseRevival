@@ -1215,11 +1215,10 @@ void LevelViewer::updateBatch3() {
                 if (f.alive() && std::fabs(ex - f.x()) < halfW + 4 && f.y() > ey - h - 4 && f.y() < ey + 4) { f.pop(); return true; }
             return false;
         };
-        const BowserJr::SolidFn bossGround = [this](int tx, int ty) {
+        const BowserJr::CollisionFn bossGround = [this](int tx, int ty) {
             for (const auto& es : b3_.enemyStops)
-                if (es.contains(tx, ty)) return true;
-            const TileCollision c = collisionAt(tx, ty);
-            return c == TileCollision::Solid || c == TileCollision::SemiSolid;
+                if (es.contains(tx, ty)) return TileCollision::Solid;
+            return collisionAt(tx, ty);  // solid, semi-solid, slopes; lifts carry him in updatePlatforms
         };
         for (BowserJr& bj : b3_.bowserJrs) {
             const float prevX = bj.x();

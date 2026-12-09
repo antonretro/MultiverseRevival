@@ -506,7 +506,7 @@ static void expandedBatch3() {
         wait(runner, 30);  // +0.1 a tick to 1.8 (18 ticks, 17.1 px), then 12 x 1.8 = 21.6 px: 38.7 px
         CHECK(std::fabs(runner.x() - 50.0f - 38.7f) < 0.5f, "BowserJr: walks toward Mario, +0.1 a tick up to 1.8 (vf107 [C])");
         {   // b6-smb1fix: he falls and lands (2019 BowserJunior vf62(1.0, 4.0) [C]); a wall stops his walk. He floated before.
-            const auto floor13 = [](int tx, int ty) { return ty >= 13 || tx >= 20; };
+            const auto floor13 = [](int tx, int ty) { return ty >= 13 || tx >= 20 ? TileCollision::Solid : TileCollision::None; };
             BowserJr air(100, 80);
             float maxVy = 0;
             for (int i = 0; i < 120; ++i) {
@@ -520,6 +520,34 @@ static void expandedBatch3() {
             BowserJr walker(280, 208);
             for (int i = 0; i < 120; ++i) { const float px0 = walker.x(); walker.tick(600.0f, 0.5f, 400.0f); walker.collide(floor13, 0.5f, px0); }
             CHECK(walker.x() <= 20 * 16 - BowserJr::kHalfWidth + 0.01f && nearf(walker.y(), 208.0f), "BowserJr: a wall stops his walk");
+            // Review fixes: a pit removes him; semi-solids are no walls; a one-tile step is climbed; slopes are walked on.
+            const auto pit = [](int, int) { return TileCollision::None; };
+            BowserJr faller(100, 100);
+            for (int i = 0; i < 200 && !faller.gone(); ++i) { const float px0 = faller.x(); faller.tick(100.0f, 0.5f, 256.0f); faller.collide(pit, 0.5f, px0); }
+            CHECK(faller.gone(), "BowserJr: falling into a pit (past the stage bottom + 64) removes him");
+            const auto semiCol = [](int tx, int ty) {
+                return ty >= 13 ? TileCollision::Solid : tx == 20 && ty == 12 ? TileCollision::SemiSolid : TileCollision::None;
+            };
+            BowserJr passer(280, 208);
+            for (int i = 0; i < 60; ++i) { const float px0 = passer.x(); passer.tick(600.0f, 0.5f, 400.0f); passer.collide(semiCol, 0.5f, px0); }
+            CHECK(passer.x() > 20 * 16 + 16, "BowserJr: a semi-solid tile is not a wall");
+            const auto step = [](int tx, int ty) { return ty >= 13 || (tx >= 20 && ty == 12) ? TileCollision::Solid : TileCollision::None; };
+            BowserJr climber(280, 208);
+            for (int i = 0; i < 60; ++i) { const float px0 = climber.x(); climber.tick(600.0f, 0.5f, 400.0f); climber.collide(step, 0.5f, px0); }
+            CHECK(climber.x() > 20 * 16 + 16 && nearf(climber.y(), 192.0f), "BowserJr: climbs a one-tile step instead of being pinned");
+            const auto slope = [](int tx, int ty) {  // a 45-degree "/" at tile 20 row 12, a raised floor after it
+                if (ty >= 13 || (tx >= 21 && ty == 12)) return TileCollision::Solid;
+                return tx == 20 && ty == 12 ? TileCollision::SlopeSteepUp : TileCollision::None;
+            };
+            BowserJr up(300, 208);
+            bool onSurface = false;
+            for (int i = 0; i < 60; ++i) {
+                const float px0 = up.x();
+                up.tick(600.0f, 0.5f, 400.0f);
+                up.collide(slope, 0.5f, px0);
+                onSurface = onSurface || (up.onGround() && up.y() > 193.0f && up.y() < 207.0f);
+            }
+            CHECK(onSurface && up.x() > 21 * 16 + 16 && nearf(up.y(), 192.0f), "BowserJr: walks up a slope on its surface onto the floor above");
         }
         BowserJr fire(0, 0);
         CHECK(!fire.hurt(BowserJr::kFireDamage) && fire.hp() == 3300, "BowserJr: a fireball takes 1700");
