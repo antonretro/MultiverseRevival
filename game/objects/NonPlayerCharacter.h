@@ -88,9 +88,10 @@ public:
     //   When talking  faces Mario only while talking, otherwise its own facing
     //   Off           never turns (its own facing)
     // A Sign Board never turns, whatever is set (v7.8 draw vf48 / vf50 pass the flip only when NpcType != 2 [C]; Anthony:
-    // "NPCs face you, but signs shouldn't"). The picture NPC (6052) turns too: 2.1 PixelArtNPC is built on the NPC
-    // (factory case 0x17a4 calls the NPC ctor FUN_004ebc80 [C]) and v7.8's facing switch is in the shared class.
-    // Pictures and sprites face right; turned to the left = mirrored (v7.8 vf58 sets the flip when Mario.x < NPC.x [C]).
+    // "NPCs face you, but signs shouldn't"). The picture NPC (6052) is Off unless MVRFacing / MVRFacePlayer says otherwise:
+    // 2.1 PixelArtNPC is built on the NPC (factory case 0x17a4 calls the NPC ctor FUN_004ebc80 [C]), but nothing found
+    // shows its attachable picture taking the NPC's flip, and mirroring would mirror text drawn in the pictures [unknown].
+    // Sprites face right; turned to the left = mirrored (v7.8 vf58 sets the flip when Mario.x < NPC.x [C]).
     enum class Facing { Auto = 0, WhenTalking = 1, Off = 2 };
     // Where an NPC's facing comes from, in this order (facingFrom):
     //   1. "MVRFacing" (ours, Beta 6).
@@ -100,13 +101,16 @@ public:
     //      Auto; 2 "Left" = Off facing left; 3 "Right" = Off facing right; 4..6 (v7.8 random looks) = Off, a random side
     //      once [simplified: 5 / 6 also turn at random in v7.8].
     // Off and When talking keep LookAt's side (2 = left), else right.
+    // A picture NPC (6052) with neither of our keys: Off, facing right (its pictures as drawn; see above).
     struct FacingSetup { Facing mode = Facing::Auto; bool left = false; };
     // mvrFacing / facePlayer / lookAt: -1 when the key is missing (facePlayer 0 / 1). seed: any number for LookAt 4..6.
-    static FacingSetup facingFrom(int mvrFacing, int facePlayer, int lookAt, bool hasMessage, unsigned seed = 0) {
+    static FacingSetup facingFrom(int mvrFacing, int facePlayer, int lookAt, bool hasMessage, unsigned seed = 0,
+                                  bool picture = false) {
         FacingSetup f;
         f.left = lookAt == 2 || (lookAt >= 4 && lookAt <= 6 && (seed & 1u));
         if (mvrFacing >= 0 && mvrFacing <= 2) { f.mode = static_cast<Facing>(mvrFacing); return f; }
         if (facePlayer >= 0) { f.mode = facePlayer ? Facing::Auto : Facing::Off; return f; }
+        if (picture) return {Facing::Off, false};
         switch (lookAt < 0 ? 0 : lookAt) {
             case 0: f.mode = hasMessage ? Facing::Auto : Facing::Off; break;
             case 1: f.mode = Facing::Auto; break;
@@ -234,7 +238,7 @@ inline NonPlayerCharacter::FacingSetup npcFacingOf(const nlohmann::json& o) {
     const bool hasMessage = msg != o.end() && msg->is_string() && !msg->get_ref<const std::string&>().empty();
     const float x = o.contains("X") && o["X"].is_number() ? o["X"].get<float>() : 0.0f;
     return NonPlayerCharacter::facingFrom(intKey("MVRFacing"), intKey("MVRFacePlayer"), intKey("LookAt"), hasMessage,
-                                          static_cast<unsigned>(x / 16.0f));
+                                          static_cast<unsigned>(x / 16.0f), intKey("Type") == 6052);
 }
 
 // The editor's Facing row: stores MVRFacing (0 Auto, 1 When talking, 2 Off), drops the old MVRFacePlayer, and writes the

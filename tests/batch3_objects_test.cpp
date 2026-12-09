@@ -335,7 +335,14 @@ static void expandedBatch3() {
         CHECK(!sign.flipped(50) && !sign.flipped(150), "NPC facing: a Sign Board never turns, whatever is set (v7.8 draw)");
         NonPlayerCharacter pic(100, 200, 0, NonPlayerCharacter::Trigger::UpButton, "Hi", 0, true);
         pic.setFacing(npcFacingOf({{"Type", 6052}, {"LookAt", 2}, {"Message", "Hi"}}));
-        CHECK(pic.facing() == F::Off && pic.flipped(150), "NPC facing: a picture NPC with LookAt 2 (Mario in TV Land) faces left and stays");
+        CHECK(pic.facing() == F::Off && !pic.flipped(150) && !pic.flipped(50),
+              "NPC facing: an old picture NPC (no MVRFacing / MVRFacePlayer; TV Land's LookAt 2) is Off, never mirrored");
+        pic.setFacing(npcFacingOf({{"Type", 6052}, {"Message", "Hi"}}));
+        CHECK(pic.facing() == F::Off && !pic.flipped(50), "NPC facing: a picture NPC with no keys at all is Off (text in pictures stays readable)");
+        pic.setFacing(npcFacingOf({{"Type", 6052}, {"MVRFacing", 0}, {"Message", "Hi"}}));
+        CHECK(pic.facing() == F::Auto && pic.flipped(50), "NPC facing: a picture NPC set to Auto in the editor turns");
+        pic.setFacing(npcFacingOf({{"Type", 6052}, {"MVRFacePlayer", true}}));
+        CHECK(pic.facing() == F::Auto, "NPC facing: a picture NPC with the old MVRFacePlayer on turns");
         auto mode = [](const nlohmann::json& o) { return npcFacingOf(o).mode; };
         CHECK(mode({{"Message", "Hi"}}) == F::Auto && mode(nlohmann::json::object()) == F::Off && mode({{"LookAt", 1}}) == F::Auto &&
               mode({{"LookAt", 3}, {"Message", "x"}}) == F::Off && !npcFacingOf({{"LookAt", 3}}).left,
