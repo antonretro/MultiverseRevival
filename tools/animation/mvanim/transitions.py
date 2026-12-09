@@ -93,3 +93,51 @@ def placeholder_card(ep, t0, dur, text='ROBLOX COLD OPEN', note='REAL ROBLOX STU
         left = max(0.0, t0 + dur - t)
         X.paste_center(img, X.label(f'{left:0.1f}s', int(60 * k), (120, 220, 255, 255), 'impact', stroke=int(5 * k)), W / 2, H * 0.70)
     return ep.overlay(t0, t0 + dur, fn, z=95)
+
+
+class _ClipReader:
+    """Sequential ffmpeg frame reader with seek fallback, so render order and random stills both work."""
+    def __init__(self, path, size, fps):
+        self.path, self.size, self.fps = path, size, fps
+        self.p = None
+        self.next = None
+
+    def _start(self, i):
+        import subprocess
+        self.close()
+        W, H = self.size
+        self.p = subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{i / self.fps:.4f}', '-i', self.path, '-an',
+                                   '-vf', f'fps={self.fps},scale={W}:{H}', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.next = i
+
+    def close(self):
+        if self.p:
+            self.p.stdout.close(); self.p.kill(); self.p.wait()
+        self.p = None
+
+    def frame(self, i):
+        if self.p is None or i != self.next:
+            self._start(i)
+        W, H = self.size
+        raw = self.p.stdout.read(W * H * 3)
+        self.next = i + 1
+        if len(raw) < W * H * 3:
+            return None
+        return Image.frombytes('RGB', (W, H), raw)
+
+
+def video_clip(ep, t0, dur, path, fps=30):
+    """Play a real recorded clip (its own audio is added by the caller via ep.sounds) over [t0, t0 + dur), full frame."""
+    rd = _ClipReader(path, ep.out, fps)
+    last = [None]
+    def fn(img, t, e):
+        i = int(round((t - t0) * fps + 1e-6))
+        fr = rd.frame(i)
+        if fr is None:
+            fr = last[0]
+        if fr is None:
+            return
+        last[0] = fr
+        img.paste(fr.convert('RGBA'), (0, 0))
+    return ep.overlay(t0, t0 + dur, fn, z=95)

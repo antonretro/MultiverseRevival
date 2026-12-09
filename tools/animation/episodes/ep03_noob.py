@@ -1,8 +1,9 @@
 """Multiverse Mayhem, episode 3: "A Roblox NOOB Fell Into Mario's World!"  (Super Mario World / SNES style)
 
-Order: [ROBLOX COLD OPEN slot: a real Roblox Studio clip is cut in here] -> [Multiverse Mayhem intro] -> [swirl + pixelate-in
-(mvanim/transitions.py portal_swirl)] and the noob falls out of the portal into Mario's world, T-posing. He never changes style (he's not from here), says OOF and
-respawns, jumps with floaty Roblox physics, can't use Mario items ("ERROR: ITEM NOT SUPPORTED"), wins a dance battle and
+Order: [Multiverse Mayhem intro] -> [swirl + pixelate-in (mvanim/transitions.py portal_swirl)] and the noob falls out of the
+portal into Mario's world, T-posing, and lands with an OOF. Mario asks how he got here: "Well..." -> a quick FLASHBACK of the
+real Roblox Studio footage (graded, wavy dissolve, SMW music) of him walking into a portal. He never changes style (he's not
+from here), says OOF and respawns, jumps with floaty Roblox physics, can't use Mario items ("ERROR: ITEM NOT SUPPORTED"), wins a dance battle and
 scares Bowser off with a T-pose. Then a portal opens... and pulls MARIO into Roblox (hook for episode 4).
 
     python -I episodes/ep03_noob.py contact | contact_short | main | short | thumb
@@ -17,7 +18,101 @@ TITLE = "A Roblox NOOB Fell Into Mario's World!"
 G = 192
 BASE = 'SMW'
 Z = 1.6
-COLD_OPEN = 6.0      # seconds reserved for the real Roblox Studio clip (change to the clip's length)
+# Anthony (Dec 9): no cold open. The Roblox Studio footage is a quick FLASHBACK instead, under Mario music (not the
+# custom piano score): Mario asks how he got here, the noob says "Well...", and we see him walk into the portal.
+ROBLOX_CLIP = os.environ.get('MM_ROBLOX_CLIP', 'E:/mvr_c/roblox-coldopen/coldopen_v2.mp4')   # silent picture-only cut
+FLASHBACK_CUTS = [(9.5, 10.8), (16.9, 18.5), (21.8, 23.3), (27.0, 29.3)]   # alone -> portal blooms -> walks up -> pulled in
+FLASHBACK_XF = 0.25                                                       # soft crossfades between the shots
+FLASHBACK_LEN = sum(b - a for a, b in FLASHBACK_CUTS) - FLASHBACK_XF * (len(FLASHBACK_CUTS) - 1)
+WAVE_IN, WAVE_OUT = 0.5, 0.45                                             # the classic wavy dissolve in and out
+
+
+def flashback_clip():
+    """Cut + grade the Roblox Studio footage into a short flashback clip (cached in out/): faded, warm, vignetted."""
+    import subprocess
+    dst = os.path.join(OUT, 'ep03_flashback.mp4')
+    if os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(ROBLOX_CLIP):
+        return dst
+    parts, chain, off, last = [], [], 0.0, '[v0]'
+    for i, (a, b) in enumerate(FLASHBACK_CUTS):
+        parts.append(f'[0:v]trim={a}:{b},setpts=PTS-STARTPTS,fps=30[v{i}]')
+    for i, (a, b) in enumerate(FLASHBACK_CUTS[:-1]):
+        off += (b - a) - FLASHBACK_XF
+        chain.append(f'{last}[v{i + 1}]xfade=transition=fade:duration={FLASHBACK_XF}:offset={off:.3f}[x{i}]')
+        last = f'[x{i}]'
+    grade = (f'{last}eq=saturation=0.45:contrast=0.95:brightness=0.03,'
+             'colorbalance=rs=0.10:gs=0.04:bs=-0.10:rm=0.06:bm=-0.06,vignette=angle=PI/4,format=yuv420p[out]')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', ROBLOX_CLIP, '-filter_complex', ';'.join(parts + chain + [grade]),
+                    '-map', '[out]', '-an', '-c:v', 'libx264', '-crf', '14', '-preset', 'medium', dst], check=True)
+    return dst
+
+
+def flashback(ep, t0, music_resume):
+    """Wavy dissolve out of the scene -> the Roblox footage (graded as a memory) -> wavy dissolve back. The world
+    waits underneath. Returns the time the scene is back."""
+    import numpy as np
+    clip = flashback_clip()
+    c0 = t0 + WAVE_IN                       # the footage starts
+    c1 = c0 + FLASHBACK_LEN                 # ...and ends (on the full-screen portal colour)
+    t1 = c1 + WAVE_OUT                      # back in the scene
+    W, H = ep.out
+    s = min(W / 1920, H / 1080)             # fit (letterboxed) in either format
+    fw, fh = int(1920 * s) // 2 * 2, int(1080 * s) // 2 * 2
+    rd = transitions._ClipReader(clip, (fw, fh), 30)
+    last = [None]
+
+    def wave(img, amp, phase):
+        if amp < 0.5:
+            return img
+        a = np.asarray(img).copy()
+        band = 6
+        for y in range(0, a.shape[0], band):
+            dx = int(round(amp * math.sin(y / a.shape[0] * math.pi * 6 + phase)))
+            if dx:
+                a[y:y + band] = np.roll(a[y:y + band], dx, axis=1)
+        return Image.fromarray(a, img.mode)
+
+    def fn(img, t, e):
+        if c0 <= t < c1:                                   # the memory
+            fr = rd.frame(int(round((t - c0) * 30 + 1e-6)))
+            fr = fr if fr is not None else last[0]
+            if fr is not None:
+                last[0] = fr
+                img.paste((0, 0, 0, 255), (0, 0, W, H))
+                img.paste(fr.convert('RGBA'), ((W - fw) // 2, (H - fh) // 2))
+        if t < c0:                                         # dissolving out of the scene
+            u = (t - t0) / WAVE_IN
+            amp, white = 40 * s * u, 0.85 * u
+        elif t < c0 + 0.4:                                 # settling into the memory
+            u = (t - c0) / 0.4
+            amp, white = 40 * s * (1 - u), 0.85 * (1 - u)
+        elif t < c1 - 0.35:
+            amp, white = 0, 0
+        elif t < c1:                                       # the memory dissolves
+            u = (t - (c1 - 0.35)) / 0.35
+            amp, white = 40 * s * u, 0.85 * u
+        else:                                              # back in the scene
+            u = (t - c1) / WAVE_OUT
+            amp, white = 40 * s * (1 - u), 0.85 * (1 - u)
+        out = wave(img, amp, t * 9)
+        if white > 0.01:
+            out = Image.blend(out, Image.new(out.mode, out.size, (255, 250, 235, 255)), white)
+        if out is not img:
+            img.paste(out, (0, 0))
+
+    ep.overlay(t0, t1, fn, z=96)
+    ep.hold(t0, t1)                                        # the scene waits while he remembers
+    ep.hud(t0 + WAVE_IN, False); ep.hud(c1, True)
+    ep.allow(t0, t1)                                       # the scene is under the footage: nothing to check there
+    ep.music(t0, 'Underwater', theme=BASE, vol=0.5)        # SMW's dreamy waltz under the memory (Mario music, not the piano)
+    ep.sfx(t0, 'Vine', vol=0.45)                           # the wavy "remembering" rise
+    def shot(i):                                           # when shot i starts in the episode
+        return c0 + sum(b - a - FLASHBACK_XF for a, b in FLASHBACK_CUTS[:i])
+    ep.sfx(shot(1) + (17.0 - FLASHBACK_CUTS[1][0]), 'MagicBlast', vol=0.5)   # the portal blooms (source 17.0 s)
+    ep.sfx(shot(3) + (27.1 - FLASHBACK_CUTS[3][0]), 'CircleOut', vol=0.6)    # yanked in (27.1 s)
+    ep.sfx(shot(3) + (28.35 - FLASHBACK_CUTS[3][0]), 'PipeEnter', vol=0.7)   # swallowed (28.35 s)
+    ep.music(t1, 'Overworld', theme=BASE, vol=0.5, offset=music_resume)     # the scene's music picks up where it was
+    return t1
 
 
 def make_level():
@@ -72,16 +167,11 @@ def build(portrait=False):
         noob.set_anim(t + 0.5, 'Idle')
         return t + 0.5
 
-    # ================= SLOT 1: ROBLOX COLD OPEN (the real Roblox Studio clip is cut in here) =================
-    # Order: [Roblox clip] -> [Multiverse Mayhem intro] -> [swirl + the noob falls out of the portal into Mario's world].
-    # The clip ends on the full-screen portal colour, so the cut into the swirl is invisible.
+    # ================= INTRO (no cold open: the Roblox footage is the flashback in scene 1) =================
     ep.set_theme(0, BASE)
     ep.cam_set(0, 190, None, Z)
     luigi.face(0, 1); toad.face(0, 1)
-    ep.hold(0, COLD_OPEN)                              # the world waits behind the slot
-    transitions.placeholder_card(ep, 0, COLD_OPEN, 'ROBLOX COLD OPEN')
-    M['cold_open'] = 0.0
-    t = COLD_OPEN
+    t = 0.0
     M['intro'] = t
     cards.logo_sting(ep, t, 2.6)
     t += 2.6
@@ -105,6 +195,7 @@ def build(portrait=False):
     noob.spin(ta, 1.0, 2.0)                            # two full turns: lands upright
     t = noob.move(ta, 1.0, y=G, kind='in')
     noob.set_anim(t, 'Oof')
+    ep.voice('Noob', t + 0.05, 'oof')                  # Anthony: he says OOF when he hits the ground (the real Roblox oof)
     ep.shake(t, 0.4, 6); ep.sfx(t, 'HitGround'); ep.sfx(t + 0.02, 'BowserFall', vol=0.5)
     for i in range(4):                                 # landing dust puffs
         ep.effect(t + i * 0.05, 'star_hit', exit_x - 18 + 12 * i, G - 6, dur=0.15)
@@ -140,7 +231,19 @@ def build(portrait=False):
     t += 1.4
     ep.emote(noob, t, t + 1.6, "I'M FROM ROBLOX")
     ep.emote(toad, t + 0.5, t + 2.0, "WHAT'S A ROBLOX?")
-    t += 2.9                                         # Toad's line finishes before the camera turns to the Goomba
+    t += 2.2                                         # Toad's line finishes first (one bubble at a time)
+    # ---- the flashback (Anthony): "How did you get here?" - "Well..." - the Roblox footage, under Mario music ----
+    noob.face(t, -1)                                 # he's asked: he looks at Mario
+    ep.emote(mario, t, t + 1.5, 'HOW DID YOU GET HERE?')
+    t = ep.last_bubble[1] + 0.1                      # (the bubble queue may move a line: chain off when it's really said)
+    noob.set_anim(t, 'Front')
+    ep.emote(noob, t, t + 1.0, 'WELL...')
+    t = max(ep.last_bubble[1], ep.last_bubble[2]) + 0.05   # the bubble is closed before the memory starts
+    M['flashback'] = t
+    t = flashback(ep, t, music_resume=t - M['hook_end'])
+    noob.set_anim(t + 0.3, 'Idle')
+    ep.emote(mario, t + 0.4, t + 1.4, '!!')
+    t += 1.8                                         # the reaction finishes before the camera turns to the Goomba
     M['meet_end'] = t
 
     # ================= SCENE 2: the Goomba, the health bar, OOF =================
