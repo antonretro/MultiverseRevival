@@ -241,6 +241,12 @@ static void expandedBatch3() {
     bool wStomp = false, wHurt = false;
     CHECK(wig.checkMario(200, 182, 12, 16, true, wStomp, wHurt) && wStomp && !wHurt, "Wiggler: stomp bounces Mario without hurting");
     CHECK(wig.isAngry() && nearf(std::fabs(wig.vx()), 1.5f), "Wiggler: stomp triggers anger and triples speed to 1.5");
+    {   // b6-smb1fix (Forest of the Wild, shot 16): it stands on the ground instead of sinking to the stage's bottom edge.
+        const auto ground = [](int, int ty) { return ty >= 13; };  // ground top y = 208
+        Wiggler standing(400, 208, false, true), falling(500, 150, false, true);
+        for (int i = 0; i < 120; ++i) { standing.tick(ground, 0.3f, 2000.0f); falling.tick(ground, 0.3f, 2000.0f); }
+        CHECK(nearf(standing.y(), 208.0f) && nearf(falling.y(), 208.0f), "Wiggler: walks on the ground and lands on it from the air");
+    }
 
     // 3022 Bob-omb
     Bobomb bob(200, 200, false, true);
