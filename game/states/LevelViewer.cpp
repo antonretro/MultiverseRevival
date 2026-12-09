@@ -1725,12 +1725,13 @@ void LevelViewer::buildStructures() {
         std::map<int, bool> buried;  // pipe object -> every piece on terrain so far
         for (const PipeTile& pt : pipeTiles_) {
             if (pt.obj < 0) continue;
-            bool terrain = false;
-            if (pt.tx >= 0 && pt.ty >= 0 && pt.tx < level_.widthTiles && pt.ty < level_.heightTiles) {
-                const uint16_t id = level_.tileAt(pt.tx, pt.ty);
-                terrain = GroundAutoTile::isGround(id) || isSlopeTile(id) ||
-                          platformCells.count(static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx) != 0;
-            }
+            // A piece past the stage edge (a Length 17 pipe from row 9 of a 16-row stage) shows nowhere, so it neither buries nor
+            // un-buries the pipe. Before, it counted as "not on terrain": SMBXA 5-2 Raft Ride's pipe inside a Semi Solid body
+            // (IsBodyPartOnly, the forest fill) stayed behind it and was invisible (Anthony, "pipes invisible and broken").
+            if (pt.tx < 0 || pt.ty < 0 || pt.tx >= level_.widthTiles || pt.ty >= level_.heightTiles) continue;
+            const uint16_t id = level_.tileAt(pt.tx, pt.ty);
+            const bool terrain = GroundAutoTile::isGround(id) || isSlopeTile(id) ||
+                                 platformCells.count(static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx) != 0;
             auto [b, fresh] = buried.emplace(pt.obj, terrain);
             if (!fresh) b->second = b->second && terrain;
         }
