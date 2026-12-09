@@ -245,7 +245,11 @@ void BootScreen::frame(int pct) {
     if (pct > 0) { loadLogo(); loadBackdrop(); }  // the 3DS's first frame shows at once (sky only); logo + picture join next
 #else
     loadLogo();
+#ifdef __WII__
+    if (pct > 0) loadBackdrop();  // Wii: no extra picture decode before the first frame shows
+#else
     loadBackdrop();
+#endif
 #endif
     const Uint32 now = SDL_GetTicks();
     if (!bootShownAt) bootShownAt = now;
