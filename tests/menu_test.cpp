@@ -35,6 +35,25 @@ static const UiInput kIdle{};
 
 int main(int, char**) {
     {
+        // The dialogue box's Next / Close idle hop (Beta 6, "make its bobbing smooth"): sine-eased, never rounded, small steps
+        // every 60 fps frame, resting softly at the bottom (no bounce).
+        float lo = 0, hi = -9, worst = 0;
+        int distinct = 0;
+        float last = mvr::idleHop(0.0f);
+        for (int f = 1; f <= 120; ++f) {
+            const float y = mvr::idleHop(f / 60.0f);
+            lo = std::min(lo, y);
+            hi = std::max(hi, y);
+            worst = std::max(worst, std::fabs(y - last));
+            if (std::fabs(y - last) > 1e-4f && std::fabs(y * 2 - std::round(y * 2)) > 1e-3f) ++distinct;  // off the old half-unit grid
+            last = y;
+        }
+        CHECK(lo > -1.5f - 1e-4f && lo < -1.45f && hi <= 1e-6f, "Close hop: 0 (rest) to -1.5 u");
+        CHECK(worst < 0.25f, "Close hop: no frame moves more than a quarter unit (no visible steps)");
+        CHECK(distinct > 60, "Close hop: sub-unit positions, not snapped to half units");
+        CHECK(std::fabs(mvr::idleHop(1.0f / 60) - mvr::idleHop(0.0f)) < 0.05f, "Close hop: eases off the rest position (no hard bounce)");
+    }
+    {
         TitleScreen t;
         CHECK(t.pressStart(), "Title opens on PRESS ANY KEY TO START");
         CHECK(t.update(press(&UiInput::down)) == TitleScreen::Action::None && t.pressStart(),

@@ -198,7 +198,9 @@ void drawTalkPrompt(SDL_Renderer* r, const UiSkin& skin, float worldX, float wor
     const float w = 3 + keyW + 4 + kit::textW(word, ts, kit::Weight::Bold) + 6;
     // Smooth, not stepped: a sine bob (no rounding), the ease-out rise while it fades in, and the bubble placed from the fractional
     // world position through the UI scale (it used to be whole world pixels, so it stepped with Mario).
-    const float bob = reduceMotion ? 0.0f : std::sin(static_cast<float>(tick) * 0.12f) * 1.5f;
+    // From real time (it was the 60 Hz tick: stepped at higher frame rates); the same 7.2 rad/s as 0.12 a tick.
+    (void)tick;
+    const float bob = reduceMotion ? 0.0f : std::sin(anim::now() * 7.2f) * 1.5f;
     const float a = std::clamp(alpha, 0.0f, 1.0f), ease = 1.0f - (1.0f - a) * (1.0f - a);
     const float rise = reduceMotion ? 0.0f : (1.0f - ease) * 4.0f;
     const float uiX = (static_cast<float>(sl.worldX) + worldX * static_cast<float>(sl.worldPx)) / static_cast<float>(sl.uiScale);
@@ -429,7 +431,9 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
         const float hs = pixel ? pane::kSmall : 4.6f;
         const std::string key = Prompt::fmt("{OK}"), word = more ? "Next" : "Close";
         const kit::Argb soft = cream ? kit::withAlpha(ink, 0.75f) : kit::withAlpha(ink, 0.8f);
-        const float bob = reduceMotion ? 0.0f : std::round(std::abs(std::sin(anim::now() * 5.0f)) * 1.5f * 2) / 2 * -1;
+        // The idle hop (Anthony: "make its bobbing smooth"): a sine-eased rise and fall, 1.5 u, every frame from real time, at
+        // the kit's sub-pixel positions. It was |sin| rounded to half units: 4 visible steps and a hard bounce at the bottom.
+        const float bob = reduceMotion ? 0.0f : idleHop(anim::now());
         const float keyW = std::max(hintH - 3, kit::textW(key, hs, kit::Weight::Bold) + 5);
         const float bw = 4 + keyW + 4 + kit::textW(word, hs, kit::Weight::Bold) + (more ? 12.0f : 6.0f);
         const kit::FRect btn{b.r() - pad - bw, b.b() - hintH - pad * 0.45f + bob, bw, hintH};
