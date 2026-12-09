@@ -510,6 +510,10 @@ void LevelViewer::drawWarpZoneText(int cx, int cy, bool front) {
         double subX = 0.0, subY = 0.0;
         if (smooth) {
             worldSubpixel(subX, subY);
+            double lx = 0.0, ly = 0.0;
+            worldLerp(lx, ly);  // the same per-object shift sprites and bubbles carry (snapped() adds it too)
+            subX += lx;
+            subY += ly;
             if (playing_ && t.action == 2) subY += 0.5 * (1.0 - alpha_);  // it rose 0.5 px last tick: draw between the two
         }
         const double sc = t.scale;
