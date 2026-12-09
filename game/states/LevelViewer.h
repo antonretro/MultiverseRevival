@@ -364,6 +364,9 @@ public:
     // The "Loading level" frame of openLevel: true (default) = the card on plain black, so the title's attract stage / the previous
     // level never flashes before the chosen level. The title's own attract rotation turns it off (its backdrop IS the last picture).
     void setCleanLoadBackdrop(bool on) { cleanLoadBackdrop_ = on; }
+    // A menu's theme / stage backdrop (the title's attract stage): no "Loading level" card at all; the caller fades to blank
+    // around the load and back in on the new one (Anthony: "just fade it, don't even show the loading thing").
+    void setQuietLoad(bool on) { quietLoad_ = on; }
     // Release gate (tests/placeholder_scan.cpp, tests/release_check.cpp): every fallback drawn in play is noted once per
     // level and logged as "<KIND>: <what> (<style>/<theme>)". Kinds: PLACEHOLDER (a coloured box / outline instead of
     // art), MISSING_ART (nothing drawn: the style has no frame), STANDIN (art we drew or borrowed, by design).
@@ -1218,7 +1221,8 @@ private:
     bool msgJumpHeld_ = true;    // Message Block popup: jump must be let go, then pressed, to close it
     bool swallowJump_ = false;   // the press that closed a popup does not also jump: Mario sees no jump until it is let go
     bool previewOnly_ = false;   // a hidden viewer for theme pictures: never touches the game's audio
-    bool cleanLoadBackdrop_ = true;  // openLevel's "Loading level" frame is the card on black (never the last world picture)
+    bool quietLoad_ = false;  // openLevel shows no loading card (a menu backdrop; see setQuietLoad)
+    bool cleanLoadBackdrop_ = true; // openLevel's "Loading level" frame is the card on black (never the last world picture)
     float spawnX_ = 24, spawnY_ = 208;
     float prevPX_ = 0, prevPY_ = 0;
     // Draw interpolation of every moving object between its last two ticks (engine/core/Interp.h; ours). Saved at the

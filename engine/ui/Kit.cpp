@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <unordered_map>
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Vfs.h"
 #include "engine/ui/ButtonGlyph.h"
@@ -928,10 +929,24 @@ void card(SDL_Renderer* r, FRect rc, float lit, Argb area) {
 }
 
 void cardNameStrip(SDL_Renderer* r, FRect card, FRect strip, float lit, Argb area, uint32_t id,
-                   const std::function<void(float dy, float alpha)>& label) {
-    const float gone = anim::fade(id, lit > 0.9f ? 1.0f : 0.0f, 0.15f);  // 0 = in place, 1 = slid out
-    const float e = anim::kDecel.at(gone);
+                   const std::function<void(float dy, float alpha)>& label, int holdTicks) {
     const bool still = anim::reduceMotion();
+    // Anthony: the name strip "stays a moment first" on the focused card: it is held in place for 25 ticks (25 / 60 s) of
+    // focus, then slides down with the ease-out. Focus leaving before that clears the timer, so the strip never moves (no pop);
+    // after it has started sliding, it eases back up from wherever it is. Reduce Motion has no hold (as before).
+    static std::unordered_map<uint32_t, std::pair<double, double>> litSince;  // id -> {focus start, last drawn}
+    const double nowS = anim::now();
+    float target = 0.0f;
+    if (lit > 0.9f) {
+        auto it = litSince.find(id);
+        if (it == litSince.end() || nowS - it->second.second > 0.25) it = litSince.insert_or_assign(id, std::make_pair(nowS, nowS)).first;
+        it->second.second = nowS;
+        target = still || nowS - it->second.first >= holdTicks / 60.0 ? 1.0f : 0.0f;
+    } else {
+        litSince.erase(id);
+    }
+    const float gone = anim::fade(id, target, 0.15f);  // 0 = in place, 1 = slid out
+    const float e = anim::kDecel.at(gone);
     const float dy = still ? 0.0f : strip.h * 1.1f * e;
     const float alpha = still ? 1.0f - gone : 1.0f;
     if (alpha < 0.01f || (!still && e > 0.999f)) return;
@@ -1386,7 +1401,7 @@ static void fanPoly(SDL_Renderer* r, const std::vector<SDL_FPoint>& poly, Argb c
 
 // Everything is exact geometry inside the header shape (top corners rounded by topRadius, bottom square): the base and
 // every stripe are clipped polygons, so nothing is drawn outside it (no pixel-snapped fill, nothing below its bottom edge).
-void stripedHeader(SDL_Renderer* r, FRect rc, Argb base, float topRadius) {
+void stripedHeader(SDL_Renderer* r, FRect rc, Argb base, float topRadius, float bottomRadius) {
     if (rc.w <= 0 || rc.h <= 0) return;
     const float R = std::clamp(topRadius, 0.0f, std::min(rc.w, rc.h) / 2);
     std::vector<SDL_FPoint> shape;
@@ -1402,9 +1417,22 @@ void stripedHeader(SDL_Renderer* r, FRect rc, Argb base, float topRadius) {
     if (R <= 0) { shape.push_back({rc.x, rc.y}); shape.push_back({rc.r(), rc.y}); }
     // One device pixel short of the bottom edge: the pixel-snapped lip / body fills beside it end on a whole pixel, and
     // exact geometry could spill a row past it (the dashes under the Welcome header); callers draw a lip over the edge.
-    const float bottom = rc.b() - 1.0f / std::max(0.01f, st().canvas.scale);
-    shape.push_back({rc.r(), bottom});
-    shape.push_back({rc.x, bottom});
+    const float RB = std::clamp(bottomRadius, 0.0f, std::min(rc.w, rc.h) / 2);
+    if (RB > 0) {  // a free-standing pill / card: all four corners rounded, the bottom edge is the real edge
+        const int bsegs = cornerSegs(RB);
+        for (int i = 0; i <= bsegs; ++i) {  // bottom-right arc: 0 -> 90 degrees
+            const float a = (kPi / 2) * static_cast<float>(i) / bsegs;
+            shape.push_back({rc.r() - RB + RB * std::cos(a), rc.b() - RB + RB * std::sin(a)});
+        }
+        for (int i = 0; i <= bsegs; ++i) {  // bottom-left arc: 90 -> 180 degrees
+            const float a = kPi / 2 + (kPi / 2) * static_cast<float>(i) / bsegs;
+            shape.push_back({rc.x + RB + RB * std::cos(a), rc.b() - RB + RB * std::sin(a)});
+        }
+    } else {
+        const float bottom = rc.b() - 1.0f / std::max(0.01f, st().canvas.scale);
+        shape.push_back({rc.r(), bottom});
+        shape.push_back({rc.x, bottom});
+    }
     fanPoly(r, shape, base);
     const Argb dark = mix(base, argb(0x000000), 0.16f);
     const float period = 16.0f, band = 7.0f;
@@ -1779,12 +1807,13 @@ float windowR() { return shapes().squareWindows ? 0.0f : rWindow; }
 void focusRing(SDL_Renderer* r, FRect rc, float radius, float alpha) {
     if (alpha <= 0) return;
     const Look& l = look();
-    // Focus / hover (Anthony, 2026-12-01: "just highlighting grey, like the Stats page"): a soft wash in the control's
-    // own shape, 1 u past its edge, no ring and no corner brackets. The theme's text colour at low alpha reads as light
-    // grey on dark themes and grey on light ones; a little stronger on the 3DS's pixel screens. Callers lift buttons
-    // (kit::Shapes::focusLift); spacing between controls keeps the wash off its neighbours.
+    // Focus / hover (Anthony, 2026-12-09: "I don't like the dark thing that shows what you're hovering over ... it covers
+    // buttons and makes everything darker"): NO fill over the control any more. Buttons, icon buttons, Back and tabs show
+    // focus / hover with their own hover look (kit::button & co. no longer call this). What still calls it (the gliding rim
+    // of cards and rows, a few list chips) gets one thin outline 1 u past the edge, so nothing underneath is darkened.
     const float pad = 1.0f;
-    roundFill(r, rc.inset(-pad), radius + pad, withAlpha(l.text, (st().canvas.pixel ? 0.20f : 0.13f) * alpha));
+    const float hair = std::max(1.0f / st().canvas.scale, 0.6f);
+    roundFrame(r, rc.inset(-pad), radius + pad, hair, withAlpha(l.textBright, 0.85f * alpha));
 }
 
 void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath) {
@@ -1836,12 +1865,15 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
         x += gw;
     }
     textMid(r, label, x, b.y, b.h, size, tc, Align::Left, Weight::Bold);
-    if (s.focused) focusRing(r, b, rad, anim::fade(anim::id(id, 3), 1, anim::tHover));
+    // Focus / hover is the button's own look above (hov: lighter fill + brighter rim, and the focus lift), never a wash over it.
+    // A primary button's hover change is small (+15 % light), so a FOCUSED one (pad / keys) also gets the thin outline: clear
+    // without darkening anything. (Secondary buttons already light up fully.)
+    if (primary && s.focused) focusRing(r, b, rad, alpha);
 }
 
 void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact s, bool accentFill) {
     const Look& l = look();
-    const float hov = anim::fade(anim::id(id, 1), s.hover ? 1.0f : 0.0f, anim::tHover);
+    const float hov = anim::fade(anim::id(id, 1), s.hover || s.focused ? 1.0f : 0.0f, anim::tHover);
     const float lift = anim::reduceMotion() ? 0 : -2 * hov;  // hover lift 2 u, shadow e1 -> e2
     const float sx = anim::ease(anim::id(id, 2), s.pressed ? 1.06f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
     const float sy = anim::ease(anim::id(id, 3), s.pressed ? 0.92f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
@@ -1854,7 +1886,6 @@ void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact s, bool
     roundGradient(r, b, rad, top, bot);
     roundFrame(r, b, rad, 1.0f / st().canvas.scale, l.rim);
     icon(r, g, b.cx(), b.cy(), b.w * 0.66f, accentFill ? l.accentText : mix(l.icon, l.textBright, hov), accentFill);
-    if (s.focused) focusRing(r, b, rad);
 }
 
 // ---------------------------------------------------------------- the shared Back (sheet c)
@@ -1907,7 +1938,6 @@ void backButton(SDL_Renderer* r, Interact s, bool compact) {
         roundFill(r, chipR, kh / 2, withAlpha(0xFFFFFFFFu, 0.18f * a));
         textMid(r, key, chipR.cx(), chipR.y, chipR.h, kBackKeyText, withAlpha(0xFFDDDDDDu, a), Align::Center, Weight::Bold);
     }
-    if (s.focused) focusRing(r, b, rad);
     (void)l;
     BackState& g = back();
     g.rc = rc;
@@ -1967,7 +1997,7 @@ float tabs(SDL_Renderer* r, uint32_t id, FRect track, const std::vector<TabItem>
         const FRect pill{pillX, s.y, pw, s.h};
         shadow(r, pill, pressR(pill), 1);
         roundFill(r, pill, pressR(pill), l.accent);
-        if (focused) focusRing(r, pill, pressR(pill));
+        if (focused) focusRing(r, pill, pressR(pill));  // pad / key focus on the strip: the thin outline round the selected pill (no fill)
     }
     for (size_t i = 0; i < items.size(); ++i) {
         const TabItem& it = items[i];

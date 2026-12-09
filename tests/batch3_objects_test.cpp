@@ -304,11 +304,57 @@ static void expandedBatch3() {
     }
 
     // 3045 Skewer
-    Skewer sk(100, 100, 1, 4); // Down, 4 tiles = 64 px
+    Skewer sk(100, 100, 0, 4); // Direction 0 = Down [C] Demo 2.1 FUN_004983f0, 4 tiles = 64 px
     bool slammedSkewer = false;
     for (int i = 0; i < 200 && !slammedSkewer; ++i) slammedSkewer = sk.tick();
     CHECK(slammedSkewer && nearf(sk.extension(), 64.0f), "Skewer: thrusts to full 64 px extension and slams");
     CHECK(sk.checkMario(100, 140, 12, 16), "Skewer: extended pillar hits Mario");
+    // The Skewer's picture is the Demo 2.1 one (vf55 FUN_00495bc0 @0x00495bc0 [C]): MapObject frames 0x75 / 0x76 body, 0x77 tip
+    // (they were Enemy-sheet frames: Bowser Jr.), turned -90 / 180 / 90 for Direction 1 / 2 / 3, mirrored for 1 and 3.
+    CHECK(Skewer::kBodyFrameA == 0x75 && Skewer::kBodyFrameB == 0x76 && Skewer::kTipFrame == 0x77, "Skewer: 2.1 frames 0x75 / 0x76 body, 0x77 tip");
+    CHECK(Skewer::angleDeg(0) == 0.0 && Skewer::angleDeg(1) == -90.0 && Skewer::angleDeg(2) == 180.0 && Skewer::angleDeg(3) == 90.0, "Skewer: 2.1 turn per Direction");
+    CHECK(!Skewer::flipX(0) && Skewer::flipX(1) && !Skewer::flipX(2) && Skewer::flipX(3), "Skewer: tip mirrored for Direction 1 and 3");
+    CHECK(Skewer::bodyPieces(16.0f) == 0 && Skewer::bodyPieces(17.0f) == 1 && Skewer::bodyPieces(32.0f) == 1 && Skewer::bodyPieces(33.0f) == 2 && Skewer::bodyPieces(96.0f) == 5,
+          "Skewer: body pieces every 16 px past the first 16 (2.1 count)");
+    {
+        float vx = 9, vy = 9;
+        Skewer::thrustVector(2, vx, vy);
+        CHECK(vx == 0.0f && vy == -1.0f, "Skewer: Direction 2 thrusts up (floor pillars of Skewer Sanctum)");
+        Skewer up(100, 100, 2, 4);
+        for (int i = 0; i < 200; ++i) up.tick();
+        float l, t, r, b;
+        up.getBounds(l, t, r, b);
+        CHECK(b == 84.0f && t < 84.0f, "Skewer: Direction 2 pillar rises from its base");
+        // The re-reviewer's capture of 2.1's real draw queue at rest (relative to the placed X, Y): tip, 0x76, 0x75.
+        struct Rest { int dir; float tx, ty, ax, ay, bx, by; };
+        const Rest rest[] = {{0, 0, 0, 0, -16, 0, -32},      {2, 0, -48, 0, -32, 0, -16},
+                             {1, -24, -24, -8, -24, 8, -24}, {3, 24, -24, 8, -24, -8, -24}};
+        for (const Rest& q : rest) {
+            float tx = 0, ty = 0, dx = 0, dy = 0;
+            Skewer::tipAt(q.dir, 1392, 192, 0.0f, tx, ty);
+            Skewer::thrustVector(q.dir, dx, dy);
+            const float sy = Skewer::pictureShiftY(q.dir);
+            const bool tipOk = tx == 1392 + q.tx && ty + sy == 192 + q.ty;
+            const bool aOk = tx - dx * 16 == 1392 + q.ax && ty + sy - dy * 16 == 192 + q.ay;
+            const bool bOk = tx - dx * 32 == 1392 + q.bx && ty + sy - dy * 32 == 192 + q.by;
+            CHECK(tipOk && aOk && bOk && Skewer::bodyPieces(48.0f) == 2, "Skewer: rest pose = tip + 2 body pieces at the 2.1 positions");
+        }
+        Skewer far(1392, 192, 3, 6);
+        CHECK(far.bodyPieces() == 2, "Skewer: Direction 3 at X 1392 has 2 body pieces at rest (not 86)");
+        Skewer down(100, 100, 0, 4);
+        down.getBounds(l, t, r, b);
+        CHECK(l == 76.0f && r == 124.0f && t == 52.0f && b == 100.0f + down.extension(), "Skewer: Down box x X-24..X+24, y Y-48..Y+t");
+        up.getBounds(l, t, r, b);
+        CHECK(l == 76.0f && r == 124.0f && t == 36.0f - up.extension() && b == 84.0f, "Skewer: Up box y Y-64-t..Y-16");
+        Skewer right(100, 100, 3, 4);
+        for (int i = 0; i < 200; ++i) right.tick();
+        right.getBounds(l, t, r, b);
+        CHECK(l == 84.0f && r == 132.0f + right.extension() && t == 40.0f && b == 96.0f, "Skewer: Right box x X-16..X+32+t, y Y-60..Y-4");
+        Skewer left(100, 100, 1, 4);
+        for (int i = 0; i < 200; ++i) left.tick();
+        left.getBounds(l, t, r, b);
+        CHECK(l == 68.0f - left.extension() && r == 116.0f && t == 40.0f && b == 96.0f, "Skewer: Left box x X-32-t..X+16, y Y-60..Y-4");
+    }
 
     // 6032 NPC
     NonPlayerCharacter npc(150, 200, 0, NonPlayerCharacter::Trigger::Touch, "HELLO MARIO!");
@@ -1056,6 +1102,17 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.startPlaytest(800, 208);
         v.tick();
         CHECK(v.batch3().loops == 0 && v.playerX() > 700, "Loop: the flag was touched first, Mario passes");
+
+        // A level that LOADS Skewers: each is one Skewer (no Bowser Jr. beside it: the 3045 case once fell through into 3032), and
+        // Direction 0 is the default (Down).
+        v.newLevel("b3skewer");
+        put(v, "Enemy", {{"Type", 3045}, {"X", 200.0}, {"Y", 80.0}});
+        put(v, "Enemy", {{"Type", 3045}, {"X", 300.0}, {"Y", 208.0}, {"Direction", 2}});
+        v.startPlaytest(60, 208);
+        v.tick();
+        CHECK(v.batch3().skewers.size() == 2 && v.batch3().bowserJrs.empty(), "Skewer: loads as Skewers only, no Bowser Jr. spawned");
+        CHECK(v.batch3().skewers.size() == 2 && v.batch3().skewers[0].direction() == 0 && v.batch3().skewers[1].direction() == 2,
+              "Skewer: no Direction key = 0 (Down), Direction 2 = Up");
 
         // Grinder V1 hurts.
         v.newLevel("b3grind");

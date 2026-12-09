@@ -130,14 +130,14 @@ void defaultsFor(int type, json& o) {
 }
 
 // Shown for keys a level/object doesn't have yet (MaxPage 16, MaxVerticalPage 1, Time 300, Gravity 0.33).
-json fieldDefault(const std::string& key) {
+json fieldDefault(const std::string& key, int type = 0) {
     if (key == "MVRThemeDecorations") return true;  // the theme's decorations show unless a level turns them off (ours)
     if (key == "MaxPage") return 16;
     if (key == "MaxVerticalPage") return 1;
     if (key == "Time") return 300;
     if (key == "LiquidLayerHeight") return 1;
     if (key == "Gravity") return 0.33;
-    if (key == "Direction") return 1;
+    if (key == "Direction") return type == 3045 ? 0 : 1;  // a Skewer without the key is Direction 0 (Down) [C] Demo 2.1 data
     if (key == "BackgroundTheme") return -1;  // absent: the theme's own background set
     if (key == "PlayerCanJumpOver") return true;
     if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
@@ -1933,7 +1933,7 @@ std::string Editor::fieldValue(const Field& f, const json& data) const {
         const int m = static_cast<int>(npcFacingOf(data).mode);
         return m >= 0 && m < static_cast<int>(f.options.size()) ? f.options[static_cast<size_t>(m)] : std::to_string(m);
     }
-    const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key);
+    const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key, data.is_object() ? data.value("Type", 0) : 0);
     switch (f.kind) {
         case Field::Bit: return ability::has(abilityValue(data), f.values.empty() ? 0 : f.values[0]) ? "Yes" : "No";
         case Field::Bool: return v.is_boolean() && v.get<bool>() ? "Yes" : "No";
@@ -1962,7 +1962,7 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
         setNpcFacingKeys(data, static_cast<int>(npcFacingOf(data).mode) + dir);
         return;
     }
-    const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key);
+    const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key, data.is_object() ? data.value("Type", 0) : 0);
     switch (f.kind) {
         case Field::Bit: data[f.key] = ability::toggleCard(abilityValue(data), f.values.empty() ? 0 : f.values[0]); break;  // exclusive cards
         case Field::Bool: data[f.key] = !(v.is_boolean() && v.get<bool>()); break;

@@ -589,10 +589,19 @@ void AppContext::openAttract() {
         }
     }
     viewer.setCleanLoadBackdrop(false);  // the title's attract rotation keeps its own look (its backdrop is the last picture)
-    // A damaged / vanished level in the pool: the next few picks instead, then the first level (never an empty title stage).
-    for (int tries = 0; !viewer.openLevel(pick) && tries < 4; ++tries) {
-        if (!attractPool.empty()) { pick = attractPool.back(); attractPool.pop_back(); }
-        else pick = kAttractLevel;
+    {
+        // A menu backdrop: fade to blank and back in on the new theme, no loading card or bar. A guard, so an exception in the
+        // load can never leave the quiet flag on for the next real level load.
+        struct QuietLoadGuard {
+            LevelViewer& v;
+            explicit QuietLoadGuard(LevelViewer& viewerRef) : v(viewerRef) { v.setQuietLoad(true); }
+            ~QuietLoadGuard() { v.setQuietLoad(false); }
+        } quiet(viewer);
+        // A damaged / vanished level in the pool: the next few picks instead, then the first level (never an empty title stage).
+        for (int tries = 0; !viewer.openLevel(pick) && tries < 4; ++tries) {
+            if (!attractPool.empty()) { pick = attractPool.back(); attractPool.pop_back(); }
+            else pick = kAttractLevel;
+        }
     }
     viewer.setCleanLoadBackdrop(true);
     viewer.newGame();

@@ -372,7 +372,7 @@ void LevelViewer::spawnBatch3() {
             switch (type) {
                 case 3039: b3_.wigglers.emplace_back(x, y, num(o, "IsAnger", 0) != 0); break;
                 case 3022: b3_.bobombs.emplace_back(x, y, num(o, "Ignited", 0) != 0); break;
-                case 3045: b3_.skewers.emplace_back(x, y, num(o, "Direction", 1), num(o, "Length", 6)); break;
+                case 3045: b3_.skewers.emplace_back(x, y, num(o, "Direction", 0), num(o, "Length", 6)); break;  // no key = Direction 0 (Down), [C] Demo 2.1 data
                 case 3032:
                     b3_.bowserJrs.emplace_back(x, y);
                     b3_.bowserJrs.back().setAttacks(num(o, "CanFire", 1) != 0, num(o, "CanThrowHammer", 0) != 0, num(o, "PowerUp", 0) != 0);
@@ -2301,18 +2301,28 @@ void LevelViewer::drawBatch3(int cx, int cy) {
 
     // Skewers (3045).
     for (const Skewer& sk : band(b3_.skewers, ObjBand::Low)) { const auto lerpHere = lerpScope(b3_.skewers, sk);
-        const float ext = std::max(16.0f, playing_ ? sk.extension() : 48.0f);
-        const double ang = (sk.direction() - 1) * 90.0;
+        // Demo 2.1 Skewer::vf55 FUN_00495bc0 @0x00495bc0 [C]: MapObject.sprite frames, not Enemy ones (0x75..0x77 on the Enemy sheet
+        // are Bowser Jr.). The tip (0x77) sits at the pillar's end; the shaft is 0x76 / 0x75 alternating, one every 16 px behind it.
+        const float ext = playing_ ? sk.extension() : 0.0f;
+        const int dir = sk.direction();
         float dx = 0.0f, dy = 0.0f;
-        if (sk.direction() == 0) dx = 1.0f;
-        else if (sk.direction() == 1) dy = 1.0f;
-        else if (sk.direction() == 2) dx = -1.0f;
-        else dy = -1.0f;
-        const int segs = std::max(1, static_cast<int>(ext / 16.0f));
-        for (int i = 0; i < segs - 1; ++i) {
-            enemyFrame(3045, "Body", (i & 1) ? 0x76 : 0x75, sk.x() + dx * (i * 16.0f + 8.0f), sk.y() + dy * (i * 16.0f + 8.0f), false, ang);
+        Skewer::thrustVector(dir, dx, dy);
+        const double ang = Skewer::angleDeg(dir);
+        const float shiftY = Skewer::pictureShiftY(dir);
+        auto piece = [&](int fi, float px, float py, bool flip) {
+            const SpriteSheet* s = mo;
+            SDL_Texture* t = moTex;
+            if (sheetWithFrame("MapObject", fi, s, t)) drawFrame(s, t, fi, px, py + shiftY, cx, cy, flip, ang);
+            else noteFallback("MISSING_ART", "MapObject 3045 Skewer (no MapObject frame " + std::to_string(fi) + ")");
+        };
+        float tipX = 0.0f, tipY = 0.0f;
+        Skewer::tipAt(dir, sk.x(), sk.y(), ext, tipX, tipY);  // [C] 2.1 draw queue offsets, see Skewer.h
+        const int pieces = Skewer::bodyPieces(ext + 48.0f);  // [C] 2.1 draw queue: 2 pieces at rest
+        for (int i = 0; i < pieces; ++i) {  // 0x76 first, then 0x75 (local_11 starts at 1, ^= 1)
+            const float back = Skewer::kSegmentStep * static_cast<float>(i + 1);
+            piece((i & 1) ? Skewer::kBodyFrameA : Skewer::kBodyFrameB, tipX - dx * back, tipY - dy * back, false);
         }
-        enemyFrame(3045, "Spike", 0x77, sk.x() + dx * ext, sk.y() + dy * ext, false, ang);
+        piece(Skewer::kTipFrame, tipX, tipY, Skewer::flipX(dir));
     }
 
     // Bosses (3032 Bowser Jr., 3042 Boom Boom, 3082 Dry Bowser).
