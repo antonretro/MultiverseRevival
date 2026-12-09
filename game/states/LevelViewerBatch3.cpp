@@ -1550,7 +1550,10 @@ void LevelViewer::updateBatch3() {
         if (v.checkMario(px, py, mw, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
-                playSE("Kicked");
+                // Goombrat goes flat like a Goomba ("Stomped" frame [C], "Pressed" + 100 like the Goomba stomp [I]); Goombud keeps
+                // its base class's Kicked [I].
+                if (v.type == 3060) { awardKill(100); playSE("Pressed"); }
+                else playSE("Kicked");
             } else if (hurt) {
                 hurtPlayer();
             }
@@ -1904,8 +1907,16 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         enemyFrame(3034, "Swim", 0x7c + static_cast<int>((tick_ / 8) & 1), fb.x(), fb.y(), fb.charging() && player_.x() > fb.x());
     }
     for (const RexEnemy& rx : band(b3_.rexes, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.rexes, rx);
-        if (rx.defeated()) continue;
-        enemyFrame(3083, "Walk", rx.squashedOnce() ? 0x10 : (0x0d + static_cast<int>((tick_ / 8) & 1)), rx.x(), rx.y(), false);
+        // Demo 2.1 Rex frame function FUN_004ac4e0 [C]: Enemy.sprite walk 233 / 234 by timer % 16 / 8, squished walk 235 / 236
+        // by timer % 8 / 4, Stomped 237; named animations Walk / SquishedWalk / Stomped. Mirrored while facing left (every
+        // enemy, Enemy::flipX). Before: the Red Koopa's 13 / 14 and its shell-with-feet 16, never mirrored, so in SMB a squashed
+        // Rex looked like a red shell sliding back and forth "with its legs out" (shot 18, Forest of the Wild's Rex).
+        if (rx.defeated()) {
+            if (rx.showingStomp()) enemyFrame(3083, "Stomped", 237, rx.x(), rx.y(), rx.faceLeft());
+            continue;
+        }
+        if (rx.squashedOnce()) enemyFrame(3083, "SquishedWalk", 235 + static_cast<int>((tick_ % 8) / 4), rx.x(), rx.y(), rx.faceLeft());
+        else enemyFrame(3083, "Walk", 233 + static_cast<int>((tick_ % 16) / 8), rx.x(), rx.y(), rx.faceLeft());
     }
     for (const ChargingChuck& cc : band(b3_.chucks, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.chucks, cc);
         if (cc.defeated()) continue;
@@ -1932,8 +1943,15 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const std::vector<VariantEnemy>* list : {&b3_.variants, &tongueVariants_})  // the placed ones, then one on Yoshi's tongue
         for (const VariantEnemy& v : band(*list, ObjBand::Enemy)) {
             if (v.gone()) continue;
-            if (v.type == 3060 || v.type == 3074)
-                enemyFrame(v.type, "Walk", 168 + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), false);
+            // Goombrat / Goombud: their own Enemy.sprite frames (Demo 2.1 frame functions [C]: Goombrat FUN_00465660 walk 203 / 204
+            // by timer / 16, Stomped 205; Goombud FUN_004949d0 walk 208 / 209), mirrored while facing left like every enemy
+            // (Enemy::flipX). Before: the Galoomba's 168 / 169, never mirrored, so they slid back and forth facing one way.
+            if (v.type == 3060 && v.stomped())
+                enemyFrame(v.type, "Stomped", 205, v.x, v.drawY(), v.faceLeft());
+            else if (v.type == 3074 && v.stomped())  // no flat frame: upside down (half a turn, mirrored back) [guess]
+                enemyFrame(v.type, "Walk", 208, v.x, v.drawY(), !v.faceLeft(), 180.0);
+            else if (v.type == 3060 || v.type == 3074)
+                enemyFrame(v.type, "Walk", (v.type == 3060 ? 203 : 208) + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), v.faceLeft());
             else if (v.type == 3051 || v.type == 3084) {
                 // In play a placed plant is drawn behind the tiles (drawBatch3Back); the editor shows it fully out, on the
                 // pipe mouth; one on Yoshi's tongue is drawn here, in front.

@@ -1036,6 +1036,16 @@ static void walkers() {
     CHECK(rx.checkMario(rx.x(), 196.0f, 12, 16, true, s, h) && s && rx.squashedOnce() && !rx.defeated(),
           "Rex: first stomp squashes it and it is not defeated yet");
     CHECK(rx.checkMario(rx.x(), 204.0f, 12, 16, true, s, h) && s && rx.defeated(), "Rex: second stomp defeats it");
+    CHECK(rx.showingStomp(), "Rex: the second stomp shows the flat Stomped frame (Demo 2.1 FUN_004ac4e0 [C])");
+    for (int i = 0; i < RexEnemy::kStompedTicks; ++i) rx.tick(ground, 400.0f);
+    CHECK(!rx.showingStomp() && !rx.checkMario(rx.x(), 204.0f, 12, 16, true, s, h), "Rex: then it is gone (30 ticks [I])");
+    {   // it faces the way it walks (drawn mirrored while facing left, every enemy)
+        const auto wallAt = [](int tx, int ty) { return ty >= 13 || tx >= 14; };
+        RexEnemy rw(216, 208, false);
+        bool turned = false;
+        for (int i = 0; i < 60 && !turned; ++i) { rw.tick(wallAt, 400.0f); turned = rw.faceLeft(); }
+        CHECK(turned, "Rex: turns at a wall and faces the other way");
+    }
     RexEnemy rs(200, 208, true, true);
     CHECK(rs.squashedOnce(), "Rex: IsSquished starts it squashed (one stomp left)");
 }
@@ -1260,13 +1270,22 @@ static void variants() {
     gb.tick(ground, 208.0f);  // front column 10 has no ground: turns and steps back right
     CHECK(nearf(gb.x, 184.0f), "Goombrat: turns at a ledge and walks back right");
     CHECK(gb.checkMario(gb.x + 10.0f, 208.0f, 12, 16, false, s, h) && h && !s && !gb.gone(), "Goombrat: side touch hurts");
-    CHECK(gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h) && s && !h && gb.gone(), "Goombrat: a stomp kills it (bounce)");
-    CHECK(!gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h) && gb.gone(), "Goombrat: no contact once it is dead");
+    // b6-smb1fix: a stomp leaves it flat on the spot ("Stomped", Demo 2.1 FUN_00465660 [C]) for 30 ticks, then it goes (it used
+    // to vanish at once).
+    const float gbx = gb.x;
+    CHECK(gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h) && s && !h && gb.stomped() && !gb.gone(), "Goombrat: a stomp flattens it (bounce)");
+    CHECK(!gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h), "Goombrat: no contact while it lies flat");
+    for (int i = 0; i < VariantEnemy::kStompedTicks - 1; ++i) gb.tick(ground, 208.0f);
+    CHECK(gb.stomped() && !gb.gone() && nearf(gb.x, gbx), "Goombrat: lies flat and still for 30 ticks");
+    gb.tick(ground, 208.0f);
+    CHECK(gb.gone() && !gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h), "Goombrat: then it goes; no contact once it is dead");
 
     // Goombud: the same walker rule and stomp.
     VariantEnemy gd(3074, 100, 208);
     gd.tick(noFloor, 208.0f);
-    CHECK(gd.checkMario(gd.x, 196.0f, 12, 16, true, s, h) && s && !h && gd.gone(), "Goombud: a stomp kills it");
+    CHECK(gd.checkMario(gd.x, 196.0f, 12, 16, true, s, h) && s && !h && gd.stomped(), "Goombud: a stomp defeats it");
+    for (int i = 0; i < VariantEnemy::kStompedTicks; ++i) gd.tick(noFloor, 208.0f);
+    CHECK(gd.gone(), "Goombud: gone after its stomped pose");
 
     // Aggressive Piranha (3051, E3): in the pipe while its timer is 120 or less; it comes out only when Mario is more than
     // 16 px away [C, demo 0xbeb]; it rises 1.0 a tick [C, DAT_00c32638]; out for 91 ticks [guess].
