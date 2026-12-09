@@ -662,20 +662,17 @@ void AppContext::showIntro(bool afterDeath) {
     {  // the row of heroes uses the playing style's own sheets (the ones the level draws them with)
         SpriteSheet heads[5];
         for (size_t i = 0; i < character::kNames.size(); ++i) heads[i] = viewer.characterHead(character::kNames[i]);
-        // Demo 2.1's character select (character::introRoster [C]): the stage's PlayableCharacters in their own order (first 5),
-        // the first one highlighted; every playable hero when it lists nobody (the roster rule, ours: then the Options choice
-        // stays highlighted). Peach only where the style has a real Peach sheet, a listed Toad offers Blue and Yellow Toad.
-        const std::vector<std::string> listed = viewer.stageListedCharacters();
-        std::vector<int> roster = character::introRoster(listed, [&](const std::string& who) {
-            return viewer.characterAvailable(who) && viewer.styleRules().characterAllowed(who);
-        });
-        // After a death / time-up 2.1 keeps the hero and shows no select (the intro's flag +0x24 is set on the first entry only).
-        if (afterDeath) roster = {character::index(viewer.character())};
-        selecting = roster.size() > 1;
-        if (selecting && !listed.empty()) {
-            const std::string first = character::kNames[static_cast<size_t>(roster.front())];
-            if (viewer.character() != first) viewer.setCharacter(first);  // 2.1 highlights (and starts as) the first listed hero
-        }
+        // Demo 2.1's character select (character::introPlan / introRoster [C]): a stage listing 2+ playable heroes gets the
+        // blocking select, the first listed one highlighted; a stage listing nobody keeps the non-blocking card with every
+        // playable hero and the Options choice (the roster rule, ours). After a death / time-up the hero is kept (flag +0x24).
+        // Skip Stage Intro: no select and no forced first hero (the Options hero plays when the stage lists it).
+        const character::IntroPlan plan = character::introPlan(
+            viewer.stageListedCharacters(),
+            [&](const std::string& who) { return viewer.characterAvailable(who) && viewer.styleRules().characterAllowed(who); },
+            viewer.character(), afterDeath, config.skipStageIntro);
+        const std::vector<int>& roster = plan.roster;
+        selecting = plan.selecting;
+        if (!plan.startAs.empty()) viewer.setCharacter(plan.startAs);  // 2.1 highlights (and starts as) the first listed hero
         intro.setRoster(roster);
         // Only one hero can play here while another was chosen: say so on the card instead of a silent swap (Beta 5.1).
         intro.setForcedNote(!afterDeath && roster.size() == 1 && character::normalize(config.character) != viewer.character()

@@ -849,11 +849,24 @@ int main(int, char**) {
                       four.takeCharacterChange() == "YellowToad", "intro: confirm picks the highlighted hero");
             while (four.update(UiInput{}) == StageIntroCard::Action::None && after < 400) ++after;
             CHECK(after + 1 == StageIntroCard::kAfterPickFrames, "intro: ends 60 frames after the pick (V4 state 4)");
-            StageIntroCard keep;  // after a death: one hero, nothing to switch
-            keep.setRoster({0, 1, 2, 3});
+            // The non-blocking card (a stage listing nobody): Left / Right still switch, it stops at the ends and closes on time.
+            StageIntroCard browse;
+            browse.setRoster({0, 1, 2, 3});
+            browse.open("Test", 3, false, {}, "Luigi");
+            CHECK(!browse.selecting() && browse.browsing(), "intro: no select: the non-blocking card");
+            int frames = 1;
+            browse.update(right);
+            CHECK(browse.selectedCharacter() == 2 && browse.takeCharacterChange() == "Toad", "intro: non-blocking card: Right switches");
+            for (int i = 0; i < 4; ++i, ++frames) browse.update(right);
+            CHECK(browse.selectedCharacter() == 3, "intro: non-blocking card stops at the last hero (no wrap)");
+            while (browse.update(UiInput{}) == StageIntroCard::Action::None && frames < 400) ++frames;
+            CHECK(frames + 1 == StageIntroCard::kHoldFrames, "intro: non-blocking card closes on time (150 frames), no pick needed");
+            StageIntroCard keep;  // after a death: the hero in play only, nothing to switch
+            keep.setRoster({1});
             keep.open("Test", 3, false, {}, "Luigi");
+            keep.setSelecting(true);
             keep.update(right);
-            CHECK(keep.selectedCharacter() == 1 && keep.takeCharacterChange().empty(), "intro: not selecting: Right changes nothing");
+            CHECK(!keep.selecting() && keep.selectedCharacter() == 0 && keep.takeCharacterChange().empty(), "intro: one hero: Right changes nothing");
             // The roster from the stage list (character::introRoster): 2.1's order, first 5, Toad brings Yellow Toad, Peach only with art.
             auto all = [](const std::string&) { return true; };
             auto noPeach = [](const std::string& w) { return w != "Peach"; };
@@ -864,6 +877,24 @@ int main(int, char**) {
             CHECK(character::introRoster({}, noPeach) == V({0, 1, 2, 3}), "intro roster: no list = every playable hero");
             CHECK(character::introRoster({"Peach"}, noPeach) == V({0}), "intro roster: nothing playable = Mario (2.1 7001)");
             CHECK(character::introRoster({"Mario", "Mario", "Luigi", "Luigi", "Peach", "Toad"}, all) == V({0, 1, 4}), "intro roster: only the first 5 names count");
+            CHECK(character::introRoster({"YellowToad"}, all) == V({3}), "intro roster: a Yellow-Toad-only stage shows Yellow Toad");
+            // What showIntro does (character::introPlan): the blocking select only when the stage lists 2+ playable heroes.
+            using character::introPlan;
+            const auto unlisted = introPlan({}, noPeach, "Luigi", false, false);
+            CHECK(!unlisted.selecting && unlisted.startAs.empty() && unlisted.roster == V({0, 1, 2, 3}),
+                  "intro plan: a stage listing nobody: no blocking select, the Options hero, every hero to browse");
+            const auto two = introPlan({"Luigi", "Mario"}, all, "Mario", false, false);
+            CHECK(two.selecting && two.startAs == "Luigi", "intro plan: 2 listed: the select, starting on the first listed hero");
+            const auto onFirst = introPlan({"Luigi", "Mario"}, all, "Luigi", false, false);
+            CHECK(onFirst.selecting && onFirst.startAs.empty(), "intro plan: already the first listed hero: no switch");
+            const auto toad = introPlan({"Toad"}, all, "Toad", false, false);
+            CHECK(!toad.selecting && toad.roster == V({2, 3}), "intro plan: one listed name (Toad -> 2 Toads) is not a select");
+            const auto dead = introPlan({"Luigi", "Mario"}, all, "Mario", true, false);
+            CHECK(!dead.selecting && dead.startAs.empty() && dead.roster == V({0}), "intro plan: after a death the hero is kept");
+            const auto skip = introPlan({"Luigi", "Mario"}, all, "Mario", false, true);
+            CHECK(!skip.selecting && skip.startAs.empty(), "intro plan: Skip Stage Intro: no select, the Options hero is not replaced");
+            const auto dup = introPlan({"Mario", "Mario"}, all, "Mario", false, false);
+            CHECK(!dup.selecting && dup.roster == V({0}), "intro plan: one hero listed twice: no select");
             // Beta 6 item 21: one scale for the whole row (NSMB: Mario 21, Luigi 20, Toad 23 px all draw x1, never Luigi x2 / Toad x1).
             CHECK(StageIntroCard::heroScaleFor({21, 20, 23, 23}) == 1, "intro: a row with one tall hero draws everyone x1");
             CHECK(StageIntroCard::heroScaleFor({16, 16, 16, 16}) == 2, "intro: SMB1-sized heroes all draw x2");

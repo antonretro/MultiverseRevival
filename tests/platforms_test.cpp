@@ -108,6 +108,13 @@ static void mushroomIsland() {
     CHECK(cellAt(h3, 3, 6) != nullptr && cellAt(h3, 3, 7) == nullptr, "Mushroom Island: Height 3 = cap + 2 stem rows only");
     auto h0 = mushroomIslandCells(2, 4, 3, 0, 20, tileAt, 0);
     CHECK(cellAt(h0, 3, 9) != nullptr, "Mushroom Island: Height 0 / absent = down to the ground");
+    // Levels saved by the old editor carry Height 1 on new islands: 2.1 draws those as the cap only (no migration, pinned here).
+    auto h1 = mushroomIslandCells(2, 4, 3, 0, 20, tileAt, 1);
+    CHECK(h1.size() == 3 && cellAt(h1, 3, 5) == nullptr, "Mushroom Island: Height 1 (old editor default) = the cap only");
+    // A set Height is not scanned (2.1 returns it before the ground scan): the stem runs into solid tiles.
+    auto h8 = mushroomIslandCells(2, 4, 3, 0, 20, tileAt, 8);
+    CHECK(cellAt(h8, 3, 10) != nullptr && cellAt(h8, 3, 11) != nullptr && cellAt(h8, 3, 12) == nullptr,
+          "Mushroom Island: Height 8 runs through the ground to row Y+7");
 }
 
 static void island() {
@@ -122,6 +129,11 @@ static void island() {
     CHECK(cellAt(v, 2, 10) == nullptr, "Island: stops above ground");
     auto h = islandCells(2, 4, 3, 20, tileAt, 2);
     CHECK(cellAt(h, 2, 5) != nullptr && cellAt(h, 2, 6) == nullptr, "Island: Height 2 = cap + 1 body row only");
+    auto h1 = islandCells(2, 4, 3, 20, tileAt, 1);
+    CHECK(h1.size() == 3 && cellAt(h1, 2, 5) == nullptr, "Island: Height 1 (old editor default) = the cap only");
+    auto h8 = islandCells(2, 4, 3, 20, tileAt, 8);
+    CHECK(cellAt(h8, 2, 10) != nullptr && cellAt(h8, 2, 11) != nullptr && cellAt(h8, 2, 12) == nullptr,
+          "Island: a set Height is not stopped by the ground (2.1 skips the scan)");
 }
 
 static void wall() {

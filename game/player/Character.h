@@ -65,6 +65,19 @@ inline const char* displayName(std::string_view s) {
 // Ours, the roster rule: a listed "Toad" offers the Blue Toad and, right after it, the Yellow Toad; Peach only with a real Peach
 // sheet (`playable`); a stage that lists nobody offers every playable hero in kNames order (Mario, Luigi, Blue / Yellow Toad, Peach).
 // Returns indices into kNames, never empty (Mario when nothing is playable).
+// introListed: the stage's own names after 2.1's filter (known, playable, first 5); its size decides the select (2+).
+// A listed "YellowToad" (ours, 2.1 has no such name) counts as its own entry.
+template <typename Playable>
+inline std::vector<std::string> introListed(const std::vector<std::string>& listed, Playable playable) {
+    std::vector<std::string> out;
+    for (const std::string& n : listed) {
+        if (out.size() >= 5) break;  // 2.1's first 5 supported names
+        if (!isName(n) || !playable(n)) continue;  // a repeated name still takes one of the 5 places, as in 2.1
+        out.push_back(n);
+    }
+    return out;
+}
+
 template <typename Playable>
 inline std::vector<int> introRoster(const std::vector<std::string>& listed, Playable playable) {
     std::vector<int> out;
@@ -77,17 +90,36 @@ inline std::vector<int> introRoster(const std::vector<std::string>& listed, Play
     if (listed.empty()) {
         for (const char* n : kNames) add(n);
     } else {
-        int taken = 0;  // 2.1's first 5 supported names
-        for (const std::string& n : listed) {
-            if (taken >= 5) break;
-            if (!isName(n) || n == "YellowToad" || !playable(n)) continue;
-            ++taken;
+        for (const std::string& n : introListed(listed, playable)) {
             add(kNames[static_cast<size_t>(index(n))]);
             if (n == "Toad") add("YellowToad");
         }
     }
     if (out.empty()) out.push_back(0);
     return out;
+}
+
+// What the stage intro card does (AppContext::showIntro). The blocking select only when the stage itself lists 2+ playable
+// heroes (2.1); a stage that lists nobody keeps the old non-blocking card (150 frames, the Options hero, Anthony: "why do a
+// bunch of characters show up?"). After a death / time-up: the hero in play only, no select. `startAs`: the hero to switch to
+// before the card opens (2.1 starts on the first listed name), empty to keep the current one; never with Skip Stage Intro on
+// (no card to pick on: the Options hero plays when the stage lists it, LevelViewer::stageCharacter).
+struct IntroPlan {
+    std::vector<int> roster;
+    bool selecting = false;
+    std::string startAs;
+};
+template <typename Playable>
+inline IntroPlan introPlan(const std::vector<std::string>& listed, Playable playable, std::string_view current, bool afterDeath,
+                           bool skipIntro) {
+    IntroPlan p;
+    p.roster = afterDeath ? std::vector<int>{index(current)} : introRoster(listed, playable);
+    p.selecting = !afterDeath && !skipIntro && introListed(listed, playable).size() >= 2 && p.roster.size() > 1;
+    if (p.selecting) {
+        const std::string first = kNames[static_cast<size_t>(p.roster.front())];
+        if (current != first) p.startAs = first;
+    }
+    return p;
 }
 
 // HudValues::Character index (Mario 0, Luigi 1, Toad 2, Peach 3): Yellow Toad wears Toad's HUD head. Unknown names give Mario.

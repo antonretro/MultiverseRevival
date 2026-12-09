@@ -140,7 +140,8 @@ inline std::vector<PlatformCell> solidCells(int x, int y, int width, int height,
 //   Cap: row 0 left 0x23, mid 0x24, right 0x25 (+ 16 * SubType), one-way semi-solid
 //   Stem: rows below down to ground / stage bottom; odd width = 1 col at X + Width/2 (top 0x36, lower 0x46);
 //         even width = 2 cols at X + Width/2 - 1 and X + Width/2 (top 0x16/0x17, lower 0x26/0x27), decoration
-//   Height (Demo 2.1 levels): rows including the cap; > 0 = exactly that many, the stem never runs further. 2.1 keeps the
+//   Height (Demo 2.1 levels): rows including the cap; > 0 = exactly that many (1 = the cap only), the stem never runs further
+//         and is not stopped by solid tiles (2.1 returns the set Height before its ground scan). 2.1 keeps the
 //         key for 1019 and 1013 like 1021 (its memory dump of every Discord / built-in level: 824 kept as written, absent
 //         = 0 = down to the ground). Rolla Koopa Lane: Height 5 stops the stem at the bridge; without it the stem ran on
 //         under the bridge into the poison (the light strip at the water's edge).
@@ -162,7 +163,7 @@ inline std::vector<PlatformCell> mushroomIslandCells(int x, int y, int width, in
         if (odd) {
             const int sx = x + width / 2;
             const int t = tileAt(sx, row);
-            if (tileCollision(static_cast<uint16_t>(t)) != TileCollision::None || t == 0x31) break;
+            if (heightProp <= 0 && (tileCollision(static_cast<uint16_t>(t)) != TileCollision::None || t == 0x31)) break;
             const int tile = (row == y + 1) ? 0x36 : 0x46;
             v.push_back({sx, row, tile, PlatformCell::Coll::None});
         } else {
@@ -172,7 +173,7 @@ inline std::vector<PlatformCell> mushroomIslandCells(int x, int y, int width, in
             const int t2 = tileAt(sx2, row);
             const bool b1 = tileCollision(static_cast<uint16_t>(t1)) != TileCollision::None || t1 == 0x31;
             const bool b2 = tileCollision(static_cast<uint16_t>(t2)) != TileCollision::None || t2 == 0x31;
-            if (b1 && b2) break;
+            if (heightProp <= 0 && b1 && b2) break;  // a set Height is not scanned (2.1 returns before the scan)
             const int tile1 = (row == y + 1) ? 0x16 : 0x26;
             const int tile2 = (row == y + 1) ? 0x17 : 0x27;
             v.push_back({sx1, row, tile1, PlatformCell::Coll::None});
@@ -205,7 +206,7 @@ inline std::vector<PlatformCell> islandCells(int x, int y, int width, int stageH
             const int t = tileAt(x + col, row);
             if (tileCollision(static_cast<uint16_t>(t)) != TileCollision::None || t == 0x31) ++blocked;
         }
-        if (blocked == width || row >= stageHeightTiles) break;
+        if ((heightProp <= 0 && blocked == width) || row >= stageHeightTiles) break;  // a set Height is not scanned
         for (int col = 0; col < width; ++col) {
             const int tile = (col == 0) ? 0x47 : (col == width - 1) ? 0x49 : 0x48;
             v.push_back({x + col, row, tile, PlatformCell::Coll::None});

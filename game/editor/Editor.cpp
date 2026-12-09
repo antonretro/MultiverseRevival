@@ -1661,7 +1661,9 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"Height", "", Field::Int, {}, {}, 1, 1, 32});
     } else if (type == 1027 || type == 1021 || type == 1013 || type == 1019 || type == 1016 || type == 1026) {
         add({"Width", "", Field::Int, {}, {}, 1, 1, 64});
-        add({"Height", "", Field::Int, {}, {}, 1, 1, 64});
+        // Islands (1013 / 1019): Height 0 = down to the ground (2.1's default), so the field goes down to 0 (Platforms.h).
+        const bool island = type == 1013 || type == 1019;
+        add({"Height", "", Field::Int, {}, {}, 1, island ? 0.0 : 1.0, 64});
     }
     // Layer (ours, Anthony: "each object type goes on a layer"): pipes, platforms, pixel art, waterfalls, enemies. Default
     // is the type's own layer and is not stored (the key is removed), so levels stay as they were.

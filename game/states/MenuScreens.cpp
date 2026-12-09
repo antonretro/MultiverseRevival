@@ -1379,10 +1379,10 @@ std::string StageIntroCard::worldLabelFor(const std::string& levelName, const st
 }
 
 void StageIntroCard::step(int dir) {
-    // Wraps around both ends, as 2.1's select does (FUN_0065f6c0 [C]).
+    // The select wraps around both ends, as 2.1's does (FUN_0065f6c0 [C]); the non-blocking card stops at the ends (ours, as before).
     const int n = static_cast<int>(roster_.size());
     if (n < 2) return;
-    const int to = ((selected_ + dir) % n + n) % n;
+    const int to = selecting_ ? ((selected_ + dir) % n + n) % n : std::clamp(selected_ + dir, 0, n - 1);
     if (to == selected_) return;
     slidePrev_ = selected_;
     slideDir_ = dir;
@@ -1397,7 +1397,7 @@ void StageIntroCard::pointer(int uiX, int uiY, bool click) {
     const float px = uiX * k, py = uiY * k;
     ptrX_ = px;
     ptrY_ = py;
-    if (!click || !selecting_) return;
+    if (!click || !(selecting_ || browsing())) return;
     if (arrowL_.contains(px, py)) pendingStep_ = -1;
     else if (arrowR_.contains(px, py)) pendingStep_ = 1;
     else if (startBtn_.contains(px, py)) pendingPick_ = true;
@@ -1415,6 +1415,9 @@ StageIntroCard::Action StageIntroCard::update(const UiInput& in) {
             chosen_ = character::kNames[static_cast<size_t>(roster_[static_cast<size_t>(selected_)])];
             sound_ = "MenuTak";  // the confirm click [guess]
         }
+    } else if (browsing()) {  // the non-blocking card (stage lists nobody): Left / Right switch until the card closes
+        if (in.left || in.right) step(in.right ? 1 : -1);
+        else if (pendingStep_) step(pendingStep_);
     } else if (sincePick_ >= 0 && sincePick_ < kAfterPickFrames) {
         ++sincePick_;
     }
@@ -1593,12 +1596,13 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const std::string lkPrompt = padPrompt ? padButtonLabel(PadButton::DpadLeft, PadPrompts::style) : std::string("Left");
     const std::string rkPrompt = padPrompt ? padButtonLabel(PadButton::DpadRight, PadPrompts::style) : std::string("Right");
     const float promptSize = 5.5f;
-    const float sidePromptW = selecting_
+    const bool arrows = selecting_ || browsing();  // the select (wraps) or the non-blocking card (stops at the ends)
+    const float sidePromptW = arrows
         ? std::max(18.0f, std::max(kit::textW(lkPrompt, promptSize, kit::Weight::Bold), kit::textW(rkPrompt, promptSize, kit::Weight::Bold)))
         : 0.0f;
     {
         const kit::Opacity op(inHero * 0.55f);
-        const float padW = static_cast<float>(groupW) + (selecting_ ? 2.0f * (sidePromptW + 24.0f) : 24.0f);
+        const float padW = static_cast<float>(groupW) + (arrows ? 2.0f * (sidePromptW + 24.0f) : 24.0f);
         const float padH = static_cast<float>(heroPxH + 14);
         kit::roundFill(r, {std::round(cw / 2 - padW / 2), std::round(midY - padH / 2.0f), padW, padH}, padH / 2, 0xA0000000);
     }
@@ -1622,10 +1626,11 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         kit::text(r, forcedNote_, static_cast<float>(W / 2), static_cast<float>(midY + heroPxH / 2 + 8), 8.0f, 0xFFFFE070,
                   kit::Align::Center, kit::Weight::Regular);
     }
-    if (selecting_) {  // 2.1's character select: arrows at the ends of the row (they wrap), key / pad words centred cleanly under them
+    if (arrows) {  // arrows at the ends of the row, key / pad words centred cleanly under them
         const kit::Opacity op(inHero);
         for (int side = -1; side <= 1; side += 2) {
-            const bool can = true;  // the row wraps around (FUN_0065f6c0 [C])
+            // 2.1's select wraps around (FUN_0065f6c0 [C]); the non-blocking card greys the arrow at an end.
+            const bool can = selecting_ || (side < 0 ? selected_ > 0 : selected_ + 1 < static_cast<int>(roster_.size()));
             const int ax = W / 2 + side * (groupW / 2 + 12 + static_cast<int>(std::ceil(sidePromptW * 0.5f)));  // centre of the arrow + label
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(r, 0xFF, 0xFF, 0xFF, static_cast<Uint8>((can ? 255 : 80) * inHero));
@@ -1638,7 +1643,9 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
             HitBox& hb = side < 0 ? arrowL_ : arrowR_;  // generous: the arrow and its word (a finger on a phone / 3DS stylus)
             hb = HitBox{static_cast<float>(ax) - sidePromptW * 0.5f - 8.0f, static_cast<float>(midY - 12), sidePromptW + 16.0f, 28.0f};
         }
-        // The pick: a primary kit pill "Play as <hero>" under the row (click / tap), its confirm key as a chip beside it.
+    }
+    if (selecting_) {  // the pick: a primary kit pill "Play as <hero>" under the row (click / tap), its confirm key as a chip beside it
+        const kit::Opacity op(inHero);
         const std::string who = character::displayName(character::kNames[static_cast<size_t>(roster_[static_cast<size_t>(selected_)])]);
         const std::string label = "Play as " + who;
         constexpr float kBtnH = 14.0f, kBtnText = 14.0f / 3;

@@ -644,9 +644,12 @@ public:
     // Demo 2.1's character select (character::introRoster [C]): call after open() with true on the first entry of a stage whose
     // roster has 2+ heroes. The card then waits for the pick: Left / Right (or the arrows) move around the row and wrap, the
     // "Start" pill or confirm picks; it ends kAfterPickFrames after the pick (V4 state 4 lasts 0x3c frames [C]) and never
-    // before the usual 150. Without it (after a death, one hero) nothing can be switched.
+    // before the usual 150. Without it the card closes on time: with 2+ heroes (a stage listing nobody) Left / Right still
+    // switch while it shows (browsing, as before the select); after a death or with one hero nothing can be switched.
     void setSelecting(bool on) { selecting_ = on && roster_.size() > 1; }
     bool selecting() const { return selecting_; }
+    // The non-blocking card (no select): more than one hero, Left / Right switch while it shows, it closes on time.
+    bool browsing() const { return !selecting_ && sincePick_ < 0 && roster_.size() > 1; }
     static constexpr int kAfterPickFrames = 60;
     // The character picked since the last call ("" when none): the caller sets the player's character to it.
     std::string takeCharacterChange() { std::string c = std::move(chosen_); chosen_.clear(); return c; }
