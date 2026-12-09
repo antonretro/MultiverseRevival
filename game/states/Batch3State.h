@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <memory>
 #include <vector>
 #include "game/objects/Bobomb.h"
@@ -7,11 +8,13 @@
 #include "game/objects/Cannon.h"
 #include "game/objects/ConveyorBelt.h"
 #include "game/objects/CustomEnemy.h"
+#include "game/objects/Enemy.h"
 #include "game/objects/EnemyGenerator.h"
 #include "game/objects/EnemyStop.h"
 #include "game/objects/ExtendedEnemies.h"
 #include "game/objects/GizmosBatch4.h"
 #include "game/objects/GoalBox.h"
+#include "game/objects/Item.h"
 #include "game/objects/LightBlock.h"
 #include "game/objects/LoopFlag.h"
 #include "game/objects/LoopHandler.h"
@@ -76,6 +79,22 @@ struct Batch3State {
     std::vector<BanzaiBillBlaster> banzaiBlasters;
     std::vector<MagicOrb> magicOrbs;
     std::vector<StageGizmo> gizmos;
+    // Crate (6065) contents, Demo 2.1 vector +0x13c [C]: objects taken out of the live lists at play start (FUN_0058ff30), kept at
+    // crate origin + (rx, ry) and drawn by the crate, given back when it breaks (FUN_005037c0). `crate` = index in gizmos.
+    struct CrateItem { size_t crate; Item item; float rx, ry; };
+    struct CrateEnemy { size_t crate; Enemy enemy; float rx, ry; };
+    std::vector<CrateItem> crateItems;
+    std::vector<CrateEnemy> crateEnemies;
+    // Held objects of the other lists (Bros, batch enemies, POW / Spring / Light Block, vehicles): the object is kept inside
+    // `giveBack`, which puts it at the point it is given and back on its own list. type = the object's type id (tests).
+    struct CrateOther { size_t crate; int type; float rx, ry; std::function<void(float x, float y)> giveBack; };
+    std::vector<CrateOther> crateOthers;
+    // What a broken crate gives back this tick, added to the stage lists at the end of the tick (LevelViewer::flushCrateReleases).
+    std::vector<std::function<void()>> crateOut;
+    // A broken crate's pieces, EffectCrateDebris 0x13cf (FUN_00502ee0 spawns them, tick @004ccf40) [C]: Crate.png frame `frame`,
+    // turned by `angle` degrees, a 12 x 12 box. bounce: the 50% roll of the constructor (+0x138 byte), one bounce on landing.
+    struct CratePiece { float x, y, vx, vy, angle, spin; int frame, age; bool bounce, bounced, onGround; };
+    std::vector<CratePiece> cratePieces;
     WeatherEffect weather;
 
     // Interactive Tile States
@@ -147,6 +166,11 @@ struct Batch3State {
         banzaiBlasters.clear();
         magicOrbs.clear();
         gizmos.clear();
+        crateItems.clear();
+        crateEnemies.clear();
+        crateOthers.clear();
+        crateOut.clear();
+        cratePieces.clear();
         weather = WeatherEffect{};
         donutBlocks.clear();
         flipBlocks.clear();

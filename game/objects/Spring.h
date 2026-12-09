@@ -28,6 +28,7 @@ public:
     bool tick(bool riderOn);
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     Kind kind() const { return kind_; }
     bool horizontal() const { return horizontal_; }
     bool squashing() const { return state_ == 1; }

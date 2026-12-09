@@ -112,6 +112,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }  // feet
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     int facing() const { return facing_; }
@@ -354,6 +355,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     Type type() const { return type_; }
     bool winged() const { return winged_; }
     bool powerUp() const { return powerUp_; }
@@ -417,6 +419,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     bool mounted() const { return mounted_; }

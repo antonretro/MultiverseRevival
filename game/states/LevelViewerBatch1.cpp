@@ -308,6 +308,10 @@ void LevelViewer::updateBatch1() {
     for (ThrownHammer& h : b.hammers) {
         h.tick(stageGravity_);
         if (h.x() < nearL - 4 * T || h.x() > nearR + 4 * T || h.y() > stageH + 32) { h.pop(); continue; }
+        // Crates: the enemies' ThrownHammer (0xfa3, and Dry Bowser's bones) vf359 @00452b10 sends attack kind 7 to the events list
+        // objects it meets [C]: class 2, 2 damage, not Metal (LevelViewer::attackCrates); it flies on [I].
+        attackCrates(h.x() - ThrownHammer::kHalfWidth, h.y() - ThrownHammer::kHalfHeight, h.x() + ThrownHammer::kHalfWidth,
+                     h.y() + ThrownHammer::kHalfHeight, 7);
         if (alive && boxesOverlap(ml, mt, mr, mb, h.x() - ThrownHammer::kHalfWidth, h.y() - ThrownHammer::kHalfHeight,
                                   h.x() + ThrownHammer::kHalfWidth, h.y() + ThrownHammer::kHalfHeight)) {
             h.pop();

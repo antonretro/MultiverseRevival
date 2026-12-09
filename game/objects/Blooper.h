@@ -26,6 +26,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     float halfWidth() const { return 8.0f; }
     float height() const { return 24.0f; }
     bool knockedAway() const { return knocked_; }
