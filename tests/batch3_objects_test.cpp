@@ -1499,6 +1499,18 @@ static void customEnemy() {
         below.setPlatformTest([](int, int ty) { return ty == 13; });
         for (int i = 0; i < 200; ++i) below.tick(noSolid, 1000.0f);
         CHECK(nearf(below.y(), 320.0f), "Custom Enemy: a one-way top does not catch it from below");
+        // Jumping up through it: a hopper on the floor (y 320) under a one-way top (row 18, y 288) rises past the top
+        // (peak about 83 px with JumpSpeed 5, gravity 0.15) and lands on it coming down.
+        CustomEnemySpec hop = resolveCustomEnemy({{"Type", 3068}, {"Behavior", 1}, {"JumpStyle", 1}, {"JumpSpeed", 5.0}}, nullptr);
+        CustomEnemy hopper(100, 320, hop);
+        hopper.setPlatformTest([](int, int ty) { return ty == 18; });
+        float minY = 1.0e9f;
+        for (int i = 0; i < 85; ++i) {
+            hopper.tick(noSolid, 1000.0f);
+            minY = std::min(minY, hopper.y());
+        }
+        CHECK(minY < 260.0f && nearf(hopper.y(), 288.0f) && hopper.grounded(),
+              "Custom Enemy: jumps up through a one-way top (not caught from below) and lands on it");
     }
 
     // Every key of the C1 list, from a template alone.
