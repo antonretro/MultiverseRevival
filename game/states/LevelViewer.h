@@ -1304,6 +1304,9 @@ private:
     // The level's own <name>.sprite when it has frame fi, else the first data folder whose sheet does, with that
     // folder's picture (2019-package levels load the 2019 sheets, which end before the v7.x frames).
     bool sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex);
+    // engine/assets/PackArtFixes.h: should frame fi of this sheet (as last drawn through themedTexture) be drawn mirrored
+    // top-to-bottom, because the open style's pack ships it upside down? Only when the pack's own PNG is the one in use.
+    bool packArtFlipV(const std::string& sheet, int fi) const;
     struct WideSheet { SpriteSheet sheet; std::unique_ptr<TextureCache> tex; };
     std::unordered_map<std::string, WideSheet> wideSheets_;
     // Yoshi's art (LevelViewerBatch3.cpp yoshiVehicleArt): the first Vehicle sheet that really holds Yoshi frames, from
