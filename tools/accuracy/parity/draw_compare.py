@@ -33,6 +33,16 @@ _PNG = {}
 _HASH = {}
 POS_TOL = 1.0
 NEAR = 24.0
+
+
+def blank_hash(size):
+    """The hash of a fully transparent w x h cut (every pixel 0,0,0,0): such a draw shows nothing, so it is never a diff
+    (2.1 queues the blank space glyph of a level text, Revival skips it)."""
+    w, h = int(size[0]), int(size[1])
+    hv, mask = 1469598103934665603, (1 << 64) - 1
+    for _ in range(w * h * 4):
+        hv = (hv * 1099511628211) & mask
+    return f"{hv:016x}"
 BACKDROP = 14  # priority 2 BgLayer, 14 BgObject / BgUnderWater: compared by picture only (present or not)
 
 
@@ -169,9 +179,9 @@ def compare(o, r):
     rc = r.get("cam") or [0, 0]
     if abs(cam[0] - rc[0]) > 0.5 or abs(cam[1] - rc[1]) > 0.5:
         diffs.append({"cat": "camera", "what": f"orig {cam[0]:.1f},{cam[1]:.1f} ours {rc[0]:.1f},{rc[1]:.1f}"})
-    O = [x for x in orig_items(o) if x["pri"] > BACKDROP and in_view(x["rect"], cam)]
+    O = [x for x in orig_items(o) if x["pri"] > BACKDROP and in_view(x["rect"], cam) and x["hash"] != blank_hash(x["size"])]
     layers_o = collections.Counter(x["hash"] for x in orig_items(o) if x["pri"] <= BACKDROP)
-    R_all = ours_items(r)
+    R_all = [x for x in ours_items(r) if x["hash"] != blank_hash(x["size"])]
     # Revival's backdrop layers: pictures whose hash is one of the original's layer pictures
     R = [x for x in R_all if x["hash"] not in layers_o and in_view(x["rect"], cam)]
     layers_r = collections.Counter(x["hash"] for x in R_all if x["hash"] in layers_o)

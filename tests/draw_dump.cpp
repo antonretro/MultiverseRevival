@@ -32,6 +32,7 @@ std::string gLastFile;
 bool gRecord = false;
 nlohmann::json* gDraws = nullptr;
 int gCamX = 0, gCamY = 0;
+float gBaseScaleX = 1.0f, gBaseScaleY = 1.0f;  // the renderer scale when recording starts
 int gTicks = 1;
 
 void capture(SDL_Texture* t, SDL_Surface* s) {
@@ -91,7 +92,11 @@ void record(SDL_Renderer* r, SDL_Texture* t, const SDL_Rect* s, float dx, float 
         d["hash"] = nullptr;  // a render target or a texture made without a surface
     }
     d["src"] = {sx, sy, sw, sh};
-    d["dst"] = {dx + gCamX, dy + gCamY, dw, dh};
+    // A draw under a changed renderer scale (scaled level text: SDL_RenderSetScale) lands at dst * scale / base scale.
+    float rsx = 1.0f, rsy = 1.0f;
+    SDL_RenderGetScale(r, &rsx, &rsy);
+    const float kx = gBaseScaleX > 0 ? rsx / gBaseScaleX : 1.0f, ky = gBaseScaleY > 0 ? rsy / gBaseScaleY : 1.0f;
+    d["dst"] = {dx * kx + gCamX, dy * ky + gCamY, dw * kx, dh * ky};
     d["flip"] = flip;
     if (angle != 0) d["angle"] = angle;
     Uint8 cr = 255, cg = 255, cb = 255, ca = 255;
@@ -203,6 +208,7 @@ int main(int argc, char** argv) {
             out["cam"] = {v.cameraX(), v.cameraY()};
             SDL_SetRenderTarget(r, target);
             gDraws = &draws;
+            SDL_RenderGetScale(r, &gBaseScaleX, &gBaseScaleY);
             gRecord = true;
             v.render(1.0);
             gRecord = false;
