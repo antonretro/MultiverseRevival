@@ -69,10 +69,10 @@ std::vector<std::vector<Cell>> OnScreenKeyboard::rows() const {
         out.push_back(r3);
     }
     out.push_back({{K::Symbols, symbols_ ? "ABC" : "#+=", 1.5f},
-                   {K::Space, "Space", 3.5f},
+                   {K::Space, "Space", 4},
                    {K::Paste, "Paste", 1.5f},
-                   {K::Cancel, "Cancel", 1.5f},
-                   {K::Ok, "OK", 2}});
+                   {K::Cancel, "Back", 1.5f},  // #104: Back and Go are the same size
+                   {K::Ok, "Go", 1.5f}});      // Go submits (Enter on a keyboard, Start on a pad)
     // Drop the characters this kind can't type (Code: no symbols page letters stay; a dropped key leaves a gap).
     for (auto& row : out)
         for (Cell& c : row)
@@ -280,6 +280,13 @@ void OnScreenKeyboard::draw(SDL_Renderer* r, const UiSkin& skin, bool bottomScre
             if (c.key == K::Char && c.text.empty()) fillC = kit::mix(L.panel, L.window, 0.5f);
             kit::roundFill(r, k, kit::rSmall, fillC);
             if (on) kit::roundFrame(r, k, kit::rSmall, 0.6f, L.focus);
+            if (c.key == K::Ok || c.key == K::Cancel) {  // #104: a label and its key badge (Enter / Start on Go, Esc / Back on Back)
+                const std::string bd = c.key == K::Ok ? (PadPrompts::active ? Prompt::label(Prompt::Menu) : std::string("Enter"))
+                                                      : (PadPrompts::active ? Prompt::label(Prompt::Back) : std::string("Esc"));
+                const float bw = std::min(k.w * 0.5f, kit::textW(bd, small * 0.8f) + 5);
+                kit::textMid(r, c.text, k.x + 3, k.y, k.h, small, on ? L.accentText : L.text, kit::Align::Left, kit::Weight::Bold);
+                kit::badge(r, {k.r() - bw - 2, k.y + (k.h - 8) / 2, bw, 8}, bd, kit::argb(0x000000, 0x50), L.textBright);
+            } else
             kit::textMid(r, kit::fit(c.text, special ? small : body, k.w - 2), k.cx(), k.y, k.h, special ? small : body,
                          on ? L.accentText : L.text, kit::Align::Center, special ? kit::Weight::Bold : kit::Weight::Regular);
         }
@@ -290,9 +297,9 @@ void OnScreenKeyboard::draw(SDL_Renderer* r, const UiSkin& skin, bool bottomScre
     if (PadPrompts::active) {
         hint = Prompt::label(Prompt::Confirm) + " type   " + Prompt::label(Prompt::Back) + " delete   " + Prompt::label(Prompt::Alt2) +
                " space   " + Prompt::label(Prompt::PrevTab) + " shift   " + Prompt::label(Prompt::NextTab) + " symbols   " +
-               Prompt::label(Prompt::Menu) + " OK";
+               Prompt::label(Prompt::Menu) + " Go";
     } else {
-        hint = "Type or tap the keys   Enter OK   Esc cancel   Ctrl+V paste";
+        hint = "Type or tap the keys   Enter Go   Esc back   Ctrl+V paste";
     }
     kit::textMid(r, kit::fit(hint, small, pw - 2 * m, kit::Weight::Bold), panel.cx(), y, 12, small, L.textDim, kit::Align::Center,
                  kit::Weight::Bold);
