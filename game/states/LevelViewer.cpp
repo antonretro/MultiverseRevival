@@ -1406,6 +1406,17 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
     if (!sheet) return;
     SDL_Texture* tex = themedTexture("Item", sheet);
     if (!tex) return;
+    if (!emergingOnly) {
+        // A Vine item (2017) standing free in an empty cell (sky stages) is drawn as its head (Item frame 11, feet 15 px below the
+        // cell's top) over its body (frame 12, 16 px lower) [I: Demo 2.1 draw check, Classic 4-2Sky, BonusSky1, BonusSky2].
+        const int w = std::max(1, level_.widthTiles);
+        for (const auto& [index, type, still] : looseItems_) {
+            if (type != 2017) continue;
+            const float vx = static_cast<float>(index % w * T + T / 2), vy = static_cast<float>(index / w * T);
+            drawFrame(sheet, tex, 11, vx, vy + 15.0f, cx, cy);
+            drawFrame(sheet, tex, 12, vx, vy + 31.0f, cx, cy);
+        }
+    }
     for (const Item& it : items_) { const auto lerpHere = lerpScope(items_, it);
         if ((it.state() == Item::State::Emerging) != emergingOnly) continue;
         // v7.8 items (frames 67-84) in levels whose Item.sprite ends sooner: the newer sheet (sheetWithFrame).
