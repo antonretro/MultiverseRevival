@@ -746,14 +746,12 @@ void LevelViewer::updateYoshi() {
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway) continue;
             if (e.kind() == Enemy::Kind::Piranha && e.type() == 0xbcc) continue;
-            // A plant: only the part out of its pipe (above the mouth) can be reached; one fully inside is not touched, so the
-            // tongue never takes it through the pipe wall (ours [I]: the pipe tiles are in the way).
-            float bodyBottom = e.y();
-            if (e.kind() == Enemy::Kind::Piranha && !e.ceilingPiranha()) {
-                if (e.piranhaSink() >= e.height()) continue;
-                bodyBottom = e.y() - e.piranhaSink();  // the pipe mouth
-            }
-            if (std::fabs(e.x() - tx) < e.halfWidth() + YoshiVehicle::kTongueReach && ty > e.y() - e.height() - 2.0f && ty < bodyBottom + 2.0f) {
+            // A plant: only the part out of its pipe / wall / ceiling can be reached (Enemy::piranhaOutBox, along the plant's own
+            // axis: vertical for Direction 0 / 2, horizontal for 1 / 3); one fully inside is not touched, so the tongue never
+            // takes it through the tiles (ours [I]: they are in the way). Other enemies: their whole box.
+            const Enemy::Box ob = e.piranhaOutBox();
+            if (ob.empty()) continue;
+            if (tx > ob.l - YoshiVehicle::kTongueReach && tx < ob.r + YoshiVehicle::kTongueReach && ty > ob.t - 2.0f && ty < ob.b + 2.0f) {
                 const bool hold = e.kind() == Enemy::Kind::GreenKoopa || e.kind() == Enemy::Kind::RedKoopa ||
                                   e.kind() == Enemy::Kind::Buzzy || e.kind() == Enemy::Kind::Spiny;
                 // RedKoopa 0xbc1 is held as 0xbba (FUN_005087a0) [C]; it comes back out as a red shell here [I].

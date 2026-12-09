@@ -214,7 +214,8 @@ public:
     float piranhaSink() const { return kind_ == Kind::Piranha ? sink_ : 0.0f; }  // how far a plant is down its pipe (0 = out)
     float vx() const { return vx_; }
     float vy() const { return vy_; }
-    float halfWidth() const { return 7.0f; }
+    // Sideways plants lie along x: the drawn 24 x 16 (kSidePiranhaReach wide, height() one row), so the contact box matches.
+    float halfWidth() const { return sidePiranha() ? kSidePiranhaReach * 0.5f : 7.0f; }
     float height() const;
     // Can stand on a lift and be carried (Lift.h claimRiders): walking or a shell, not a plant / flying Bill / falling.
     bool carriable() const {

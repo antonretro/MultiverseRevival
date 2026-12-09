@@ -329,6 +329,22 @@ int main() {
         CHECK(behindWhileMoving, "Moving in / out: drawn behind the tiles (32)");
     }
 
+    {
+        // Sideways plants: the contact box is the drawn 24 x 16, and what is out of the wall (Yoshi's tongue reach) runs along x.
+        Enemy right(Enemy::Kind::Piranha, 104, 120), left(Enemy::Kind::Piranha, 104, 120);
+        right.setPiranhaDirection(1);
+        left.setPiranhaDirection(3);
+        for (Enemy* p : {&right, &left}) { p->setType(3003); p->activate(); }
+        for (int i = 0; i < 80; ++i) { right.tick(room, g, 1000.0f); left.tick(room, g, 1000.0f); }
+        const Enemy::Box rb = right.box(), lb = left.box();
+        CHECK(rb.r - rb.l == 24.0f && rb.b - rb.t == 16.0f && lb.r - lb.l == 24.0f, "Sideways plant box is 24 wide, 16 tall (as drawn)");
+        const Enemy::Box ro = right.piranhaOutBox(), lo = left.piranhaOutBox();
+        CHECK(ro.l == 96.0f && ro.r == 120.0f && lo.l == 88.0f && lo.r == 112.0f, "Fully out: the whole 24 px out of the wall face");
+        for (int i = 0; i < 110; ++i) right.tick(room, g, 1000.0f);  // going back in
+        const Enemy::Box half = right.piranhaOutBox();
+        CHECK(half.empty() || (half.l == 96.0f && half.r - half.l < 24.0f), "Going in: only the part right of the wall face is out");
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }
