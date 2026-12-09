@@ -31,6 +31,9 @@ public:
     // Pixel height for a CSS-style em size: em * this (Segoe UI ~1.33).
     float emToHeight() const { return emToHeight_; }
     float ascentF(float size) const { return ascent_ * size / atlasPx_; }
+    // The ink (drawn pixels) of `text` at `size`, from the baseline: top is negative (above it), bottom positive below it.
+    // False when nothing in it has pixels (spaces, an empty string).
+    bool inkF(std::string_view text, float size, float& top, float& bottom) const;
     void drawF(SDL_Renderer* r, std::string_view text, float x, float y, float size, unsigned argb) const;
 
     // World languages (ours): characters this face lacks come from fallback faces, rasterised on first use into extra

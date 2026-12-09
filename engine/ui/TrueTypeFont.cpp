@@ -279,6 +279,21 @@ float TrueTypeFont::widthF(std::string_view text, float size) const {
     return w;
 }
 
+bool TrueTypeFont::inkF(std::string_view text, float size, float& top, float& bottom) const {
+    if (!texture_ || size <= 0) return false;
+    const float s = size / atlasPx_;
+    bool any = false;
+    for (uint32_t cp : text::visual(text)) {
+        const Glyph* g = glyph(cp);
+        if (!g || g->w <= 0 || g->h <= 0) continue;
+        const float t = g->yoff * s, b = (g->yoff + g->h) * s;
+        top = any ? std::min(top, t) : t;
+        bottom = any ? std::max(bottom, b) : b;
+        any = true;
+    }
+    return any;
+}
+
 void TrueTypeFont::drawF(SDL_Renderer* r, std::string_view text, float x, float y, float size, unsigned argb) const {
     if (!texture_ || size <= 0) return;
     drawOnce(r, text, x, y, size, argb);

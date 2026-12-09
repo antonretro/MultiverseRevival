@@ -28,6 +28,7 @@ private:
         std::unique_ptr<TextureCache> tex;
         BitmapFont font;
         std::array<bool, 256> has{};
+        std::array<uint8_t, 256> inkTop{}, inkBottom{};  // per cell: first inked row, one past the last (0..8)
         bool ok = false;
     };
     const Loaded* load(SDL_Renderer* r, const std::string& spriteDir);  // nullptr: no Font.png there

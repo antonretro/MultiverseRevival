@@ -733,7 +733,8 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
         skin.text(r, "PAUSE", plate.x + plate.w / 2, plate.y + 4, UiColor::Text, BitmapFont::Align::Center);
     } else {
         // An in-game headline: the game's own Mario letters (kit::headline; Anthony: "a Mario looking font").
-        kit::headline(r, "PAUSE", f.head.cx(), f.head.cy(), f.head.h * 0.72f, f.head.w - 12);
+        // Centred in the striped band, above the 2 u dark rule that closes the header (pane::Chrome::shell).
+        kit::headline(r, "PAUSE", f.head.cx(), f.head.y + (f.head.h - 2.0f) / 2, f.head.h * 0.72f, f.head.w - 12);
     }
     const float x0 = f.win.x + pad, w0 = W - 2 * pad;
     if (infoH > 0) {

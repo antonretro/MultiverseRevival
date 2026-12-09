@@ -200,6 +200,9 @@ struct HeadlineFont {
     const BitmapFont* font = nullptr;
     TextureCache* tex = nullptr;  // finds that font's image ("Font") in its own folder
     std::array<bool, 256> has{};  // the cell has pixels
+    // Per cell: the first row with pixels and one past the last (0..8), so headline() centres the letters' ink, not the
+    // 8-pixel cell (most fonts leave the bottom row empty, SML1's the top one too). Both 0 = unknown (rows 0..7 used).
+    std::array<uint8_t, 256> inkTop{}, inkBottom{};
 };
 void setHeadlineFonts(std::vector<HeadlineFont> chain);
 // `height` is the wanted letter height in u (8 font pixels); it shrinks to whole steps until the line fits `maxW` u
