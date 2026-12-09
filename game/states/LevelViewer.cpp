@@ -1515,7 +1515,7 @@ void LevelViewer::buildStructures() {
     struct RunEnd { int ex, y, color; bool runsRight; int obj; };  // the column just past a horizontal pipe's last body piece
     std::vector<RunEnd> runEnds;
     for (const auto& o : *it)
-        if (o.is_object() && o.value("Type", 0) == 1010) bodyColumns.push_back(o.value("X", 0));
+        if (o.is_object() && o.value("Type", 0) == 1010 && o.value("IsVertical", true)) bodyColumns.push_back(o.value("X", 0));
     // The cells every vertical pipe body covers (1001 upright / upside-down with its Length or run, 1010 vertical). Demo 2.1 [C]
     // writes every pipe object's first pass (vertical pieces) into the stage before any horizontal body run (pass 3 of
     // FUN_00512c10 / FUN_005134c0 / FUN_00518430), so a horizontal run stops at a vertical pipe whatever the file order.
@@ -1529,7 +1529,7 @@ void LevelViewer::buildStructures() {
             if (dir == 0) dir = o.value("UpToDown", true) ? 1 : 4;
             if (dir == 1) { top = y; rows = len > 0 ? len : runDown(x, y); }
             else if (dir == 4 && len > 0) { top = y - len + 1; rows = len; }
-        } else if (type == 1010) {
+        } else if (type == 1010 && o.value("IsVertical", true)) {
             top = y; rows = runDown(x, y - 1);  // same run as the 1010 branch below
         }
         for (int dy = 0; dy < rows; ++dy) { vertPipeCells.insert({x, top + dy}); vertPipeCells.insert({x + 1, top + dy}); }
@@ -1629,6 +1629,27 @@ void LevelViewer::buildStructures() {
             for (int dy = 0; dy < p.length; ++dy) { add(x, y + dy, dy == 0 ? 14 : 30); add(x + 1, y + dy, dy == 0 ? 15 : 31); }
             if (o.contains("StageName") || o.contains("PipeType") || o.contains("UseAsExitIndex"))
                 warps_.push_back({Warp::Down, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
+        } else if (type == 1010 && !o.value("IsVertical", true)) {
+            // MapObjectPipeBody with IsVertical false: a horizontal body (Demo 2.1 FUN_00518430 pass 3 [C]): cells x .. x+Length-1,
+            // pieces 12 / 28 on every cell whose two rows are free, the run ends at the first taken cell after it began; then the
+            // column past each end becomes a crossing when it is a vertical pipe's body (right end 30 -> 0x8f / 0x9f, left end
+            // 31 -> 0x8e / 0x9e). Before (ours) IsVertical was never read and these drew as a flat-topped vertical body
+            // (Sunny Waterfalls, Anthony's shot 28; Forest of the Wild (176,13)). Length missing: one cell [I].
+            const int len = std::max(1, o.value("Length", 0));
+            const auto taken = [&](int tx) {
+                return tx < 0 || tx >= level_.widthTiles || vertPipeAt(tx, y) || vertPipeAt(tx, y + 1) ||
+                       tileCollision(level_.tileAt(tx, y)) == TileCollision::Solid || tileCollision(level_.tileAt(tx, y + 1)) == TileCollision::Solid;
+            };
+            int first = -1, cx = x;
+            for (; cx < x + len; ++cx) {
+                if (taken(cx)) { if (first >= 0) break; continue; }
+                if (first < 0) first = cx;
+                add(cx, y, 12); add(cx, y + 1, 28);
+            }
+            if (first >= 0) {
+                runEnds.push_back({cx, y, color, true, objIndex});
+                runEnds.push_back({first - 1, y, color, false, objIndex});
+            }
         } else if (type == 1010) {  // MapObjectPipeBody: vertical body, no head
             // Demo 2.1 FUN_00518430 pass 2 [C] stops after Length rows; ours still runs down to the ground (levels made in our
             // editor store Length 2 and show a full body), so the pre-pass above uses the same run.

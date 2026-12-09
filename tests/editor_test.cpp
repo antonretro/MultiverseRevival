@@ -2780,12 +2780,23 @@ static void pipeChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir)
     mo.push_back(pipe(1001, 78, 5, 9, 5, 0));    // horizontal, mouth right, Length 9 going left, reaches the PipeBody below
     nlohmann::json body = pipe(1010, 72, 0, 14, 0, 0);
     mo.push_back(body);                          // vertical PipeBody, cols 72-73
+    // Pipe Body with IsVertical false (Demo 2.1 FUN_00518430 pass 3 [C]; Sunny Waterfalls, shot 28): a horizontal body; both
+    // ends cross vertical pipes.
+    mo.push_back(pipe(1001, 84, 2, 8, 1, 0));    // vertical, cols 84-85
+    mo.push_back(pipe(1001, 90, 2, 8, 1, 0));    // vertical, cols 90-91
+    body = pipe(1010, 84, 5, 9, 0, 0);
+    body["IsVertical"] = false;
+    mo.push_back(body);                          // cols 84..92: 84-85 taken (skipped), 86-89 body, stops at 90
     viewer.objectsChanged();
     CHECK(viewer.pipePieceAt(63, 5) == 12 && viewer.pipePieceAt(64, 5) == 0x8f && viewer.pipePieceAt(64, 6) == 0x9f && viewer.pipePieceAt(65, 5) == 31,
           "Pipe: a Length-9 run stops at the vertical pipe and forms the crossing (file order: run first)");
     CHECK(viewer.pipePieceAt(66, 5) == -1, "Pipe: no body piece past the vertical pipe");
     CHECK(viewer.pipePieceAt(74, 5) == 12 && viewer.pipePieceAt(73, 5) == 0x8e && viewer.pipePieceAt(73, 6) == 0x9e,
           "Pipe: a Length-9 leftward run stops at the PipeBody's right column (0x8e / 0x9e)");
+    CHECK(viewer.pipePieceAt(86, 5) == 12 && viewer.pipePieceAt(89, 6) == 28 && viewer.pipePieceAt(84, 3) == 30 && viewer.pipePieceAt(86, 7) == -1,
+          "Pipe: PipeBody IsVertical false lays a horizontal body (not a flat-topped vertical one)");
+    CHECK(viewer.pipePieceAt(90, 5) == 0x8f && viewer.pipePieceAt(90, 6) == 0x9f && viewer.pipePieceAt(85, 5) == 0x8e && viewer.pipePieceAt(85, 6) == 0x9e,
+          "Pipe: a horizontal PipeBody crosses the vertical pipes at both ends");
 
     // The editor's Color row: a value list, the ints 0-3.
     std::vector<std::string> names;
