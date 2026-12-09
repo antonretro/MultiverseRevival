@@ -301,13 +301,16 @@ struct WeatherEffect {
 //   6063 animates through its whole list too: 2.1 PixelArtWall sets the attachable's list mode [0xf] = 1 (every ID), where
 //   6040 has 0 (first ID only) [C, factory case 0x17af].
 // 6063 Pixel Art Wall: a real Demo 2.1 class, PixelArtWall (EventObjectBase; factory FUN_004cdfc0 case 0x17af, 0x18c bytes;
-//   destructor @00500cc0) [C]. Its methods are not in the export, so its keys and collision are still [guess]; it tiles
-//   Width x Height (LevelViewerBatch2.cpp) and is solid over that area (test: batch3_objects_test "3 x 2").
+//   destructor @00500cc0) [C]. It tiles Width x Height (LevelViewerBatch2.cpp), anchored bottom-centre (left() / top()).
+//   It is NOT solid: its property list (@0041b2f0) has only PixelArt / Visual / Behavior / PixelArt Wall / Animation keys and
+//   no collision key, and its Behavior options are all visibility rules (0 Fade if near, 1 Fade if near & able to troll,
+//   2 Disappear with smoke if near, 3 Blinking forever, 4 Do nothing, 5 Appear if near, 7 Forever On, table 00c9cfcc) [C]:
+//   a picture layer the player walks through (Splunkin Groveyard's trees, clouds and ground strips) [I].
 // 6059 Magnet, 6065 Crate, 6053 Camera Boundary: in no level file and with no decomp class, so everything about them is
 //   [guess] (see each function). They are kept small and safe on purpose.
 struct StageGizmo {
     int type = 0;
-    float x = 0, y = 0;  // top-left corner in pixels [inferred like 6040]
+    float x = 0, y = 0;  // in pixels: top-left corner, except 6063 (bottom-centre of its block, see left() / top())
     bool active = true;
 
     // 6044 / 6063 picture
@@ -335,6 +338,40 @@ struct StageGizmo {
 
     void tick() { ++age; }
 
+    // 6063 Pixel Art Wall Behavior, Demo 2.1 tick vf40 @004f6720 (shared with PixelArt) [C]. d = Mario's distance (@00569cc0:
+    // 0 when the boxes overlap, else centre distance - (wallW + wallH) / 4 - (marioW + marioH) / 4). Returns the share of Opacity
+    // to draw (0..1). Sets `vanish` for 2 (the caller puffs smoke and removes the wall). trollable: Behavior 1 fades only when
+    // some tile under the wall is empty (@004f6bd0) [C; the tile kinds 0x42 / 0xb0.. it also accepts are not mapped, [I]].
+    float wallAlpha = 1.0f;
+    bool vanish = false;
+    bool trollChecked = false, trollable = false;
+    void tickWallBehavior(float d, bool canTroll) {
+        auto clamp01 = [](float v) { return v < 0 ? 0.0f : v > 1 ? 1.0f : v; };
+        auto fade = [&] { wallAlpha = d >= 150.0f ? 1.0f : clamp01(((d - 50.0f) * 0.5f + 50.0f) / 100.0f); };
+        switch (behavior) {
+            case 1:  // Fade if near & able to troll
+                if (!canTroll) { wallAlpha = 1.0f; break; }
+                fade();
+                break;
+            case 2:  // Disappear with smoke if near
+                if (d < 32.0f) vanish = true;
+                wallAlpha = 1.0f;
+                break;
+            case 3:  // Blinking forever: 16 ticks hidden, 16 shown, hidden first
+                wallAlpha = age % 32 < 16 ? 0.0f : 1.0f;
+                break;
+            case 5:  // Appear if near: full under 20, fading out to nothing at 70
+                wallAlpha = d < 20.0f ? 1.0f : d >= 70.0f ? 0.0f : 1.0f - clamp01(2.0f * (d - 20.0f) / 100.0f);
+                break;
+            case 4:  // Do nothing
+                wallAlpha = 1.0f;
+                break;
+            default:  // 0 Fade if near (FUN_004f6da0): 25% at d 0, full from 150. Unknown values land here too, as in 2.1's switch [C]
+                fade();
+                break;
+        }
+    }
+
     // 6044 / 6063: which frame is shown. One frame every Delay ticks (Delay < 1 counts as 1, attachable vf8 [C]), then
     // AnimationBase added [guess].
     // 64-bit with Delay clamped to 1..0x7fff: level numbers can be anything (an internet level must not crash or overflow).
@@ -352,18 +389,23 @@ struct StageGizmo {
     }
 
     // Rectangle in pixels: Wall / Crate / Camera Boundary.
-    float left() const { return x; }
-    float top() const { return y; }
+    // 6063 Pixel Art Wall: X is the centre of the whole Width x Height block and Y its bottom, like the Crate (measured in Demo
+    // 2.1 captures, "Splunkin Groveyard": a 64x64 tree at (320,176) draws x 289-351 bottom 175; a 29-wide ground strip at
+    // X 232 draws 0..464) [C, measured]. The block is Width x Height copies of the picture (largest frame) times Scale.
+    float left() const { return type == 6063 ? x - width() * 0.5f : x; }
+    float top() const { return type == 6063 ? y - height() : y; }
     float width() const {
         if (type == 6065) return wTiles * 16.0f;  // Crate: Width x Height tiles (Demo 2.1 box FUN_00503f80 [C], default 3 x 3)
+        if (type == 6063) return (wPx > 0 ? wPx : 16.0f) * wTiles;
         return wPx > 0 ? wPx : wTiles * 16.0f;
     }
     float height() const {
         if (type == 6065) return hTiles * 16.0f;
+        if (type == 6063) return (hPx > 0 ? hPx : 16.0f) * hTiles;
         return hPx > 0 ? hPx : hTiles * 16.0f;
     }
-    float right() const { return x + width(); }
-    float bottom() const { return y + height(); }
+    float right() const { return left() + width(); }
+    float bottom() const { return top() + height(); }
 
     // 6053 Camera Boundary: Demo 2.1 class CameraBoundary [C] (factory case 0x17a5; keys Width / Height / Direction /
     // UnlockCondition, Width and Height default 1). Direction options "Right ->", "Left <-", "Bottom", UnlockCondition options

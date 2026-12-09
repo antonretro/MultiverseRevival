@@ -153,6 +153,7 @@ public:
         std::vector<std::array<float, 2>> path;    // the best try's path (feet) on stage 0
     };
     bool botBusy() const { return botRun_.kind != BotRun::Kind::None; }
+    void watchBot() { botStart(true); }  // "Watch bot play" (the --bot-watch launch flag)
     bool botSettingsOpen() const { return botOpen_; }
     BotSettings& botSettings() { return botSet_; }
     int botTicksRun() const { return botRun_.tick; }   // the running try's tick count (tests: watch speed)

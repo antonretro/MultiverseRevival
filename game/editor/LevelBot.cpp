@@ -149,6 +149,11 @@ PlayerInput LevelBot::think(LevelViewer& v, int tick) {
         const float reach = set_.skill == 0 ? 30.0f : set_.skill == 2 ? 56.0f : 44.0f;
         for (const Enemy& e : v.enemies())
             if (e.state() == Enemy::State::Walk && e.x() > x && e.x() - x < reach && std::fabs(e.y() - y) < 24.0f) enemy = true;
+        // Custom Enemies (3068) hurt too: the bot jumped straight into Splunkin Groveyard's pumpkins (ours, b6).
+        for (const CustomEnemy& ce : v.batch3().customEnemies)
+            if (ce.alive() && ce.spec().canHurtPlayer && ce.x() > x && ce.x() - ce.halfWidth() - x < reach &&
+                std::fabs(ce.y() - y) < 24.0f + ce.height() * 0.5f)
+                enemy = true;
     }
     // Extra moves: only when allowed in the panel, and (cards only) only where the level's ability cards turn them on.
     auto may = [&](bool wanted, int bit) { return wanted && (!set_.cardsOnly || v.hasAbility(bit)); };
@@ -185,6 +190,9 @@ std::string LevelBot::deathCause(LevelViewer& v, float x, float y) {
         const size_t k = static_cast<size_t>(best->kind());
         return std::string("an enemy (") + (k < 8 ? names[k] : "?") + ")";
     }
+    for (const CustomEnemy& ce : v.batch3().customEnemies)
+        if (std::fabs(ce.x() - x) + std::fabs(ce.y() - y) < 40.0f)
+            return std::string("a custom enemy (") + (ce.spec().templateId.empty() ? "unnamed" : ce.spec().templateId) + ")";
     const int tx = static_cast<int>(std::floor(x / T)), ty = static_cast<int>(std::floor((y - 8) / T));
     for (int dy = -1; dy <= 1; ++dy)
         for (int dx = -1; dx <= 1; ++dx) {
