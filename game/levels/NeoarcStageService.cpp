@@ -378,14 +378,43 @@ std::string NeoarcStageService::picturePath(const StageMeta& stage) {
     return {};
 }
 
+// Called per visible card without a picture, every frame: set lookups only, the disk is checked once per level.
+std::string NeoarcStageService::previewLevelFile(const StageMeta& stage, bool request) {
+    if (!pictures_) return {};
+    const std::string file = levelCachePath(stage.id);
+    std::lock_guard<std::mutex> lock(mu_);
+    const auto it = byId_.find(stage.id);
+    if (it == byId_.end()) return {};
+    if (previewReady_.count(stage.id)) return file;
+    // The real picture wins: while one is still expected (a link, and no failure yet) nothing is generated.
+    if (!list_[it->second].pictureUrl.empty() && !picFailed_.count(stage.id)) return {};
+    if (!previewAsked_.count(stage.id)) {
+        std::error_code ec;
+        if (fs::exists(file, ec)) {  // downloaded before (Play, prefetch): no network needed
+            previewAsked_.insert(stage.id);
+            previewReady_.insert(stage.id);
+            return file;
+        }
+        if (!request) return {};
+        previewAsked_.insert(stage.id);
+        previewQueue_.push_front({stage.id, list_[it->second].mapUrl, file});
+        if (previewQueue_.size() > kMaxPreviewQueue) {  // a long scroll forgets the old ones (they may be asked again)
+            previewAsked_.erase(previewQueue_.back().id);
+            previewQueue_.pop_back();
+        }
+        cv_.notify_one();
+    }
+    return {};
+}
+
 void NeoarcStageService::pictureWorker() {
     for (;;) {
-        enum { kRefresh, kLevel, kPicture } kind = kPicture;
+        enum { kRefresh, kLevel, kPicture, kPreview } kind = kPicture;
         LevelJob level;
         PicJob pic;
         {
             std::unique_lock<std::mutex> lock(mu_);
-            cv_.wait(lock, [this] { return stop_ || wantRefresh_ || !levelQueue_.empty() || !queue_.empty(); });
+            cv_.wait(lock, [this] { return stop_ || wantRefresh_ || !levelQueue_.empty() || !queue_.empty() || !previewQueue_.empty(); });
             if (stop_) return;
             if (wantRefresh_) {
                 wantRefresh_ = false;
@@ -394,6 +423,10 @@ void NeoarcStageService::pictureWorker() {
                 kind = kLevel;
                 level = levelQueue_.front();
                 levelQueue_.pop_front();
+            } else if (queue_.empty()) {  // pictures first; previews only when nothing else waits
+                kind = kPreview;
+                level = previewQueue_.front();
+                previewQueue_.pop_front();
             } else {
                 kind = kPicture;
                 pic = queue_.front();
@@ -422,6 +455,42 @@ void NeoarcStageService::pictureWorker() {
             if (r.ok() && r.body.size() <= kMaxLevelBytes && looksLikeLevel(r.body)) writeFile(level.file, r.body);
             continue;  // an expired link is refreshed by download() when the player really plays it
         }
+        if (kind == kPreview) {  // a level file for a card without a picture: one request, the expired-link refresh once
+            std::error_code ec;
+            bool ok = fs::exists(level.file, ec);
+            std::string url = level.url;
+            for (int attempt = 0; attempt < 2 && !ok && pictures_; ++attempt) {
+                const net::HttpResponse r = fetch_(url, timeoutMs_);
+                if (r.ok() && r.body.size() <= kMaxLevelBytes && looksLikeLevel(r.body)) {
+                    ok = writeFile(level.file, r.body);
+                    break;
+                }
+                if (attempt == 1) break;
+                {  // Discord's links expire after about a day: ask the server's list again (gently, not within a minute)
+                    std::lock_guard<std::mutex> lock(mu_);
+                    if (fetchedAt_ != 0 && steadySeconds() - fetchedAt_ < kMinRefreshSeconds) break;
+                }
+                std::vector<Entry> fresh;
+                std::string error;
+                bool fromCache = false;
+                const bool got = loadList(fresh, error, fromCache) && !fromCache;
+                std::lock_guard<std::mutex> lock(mu_);
+                if (!got) break;
+                fetchedAt_ = steadySeconds();
+                setList(std::move(fresh));
+                const auto it = byId_.find(level.id);
+                if (it == byId_.end() || list_[it->second].mapUrl == url) break;
+                url = list_[it->second].mapUrl;
+            }
+            {
+                std::lock_guard<std::mutex> lock(mu_);
+                if (ok) previewReady_.insert(level.id);
+                else if (!pictures_) previewAsked_.erase(level.id);  // abandoned (pictures turned off), not failed: may be asked again
+                // else previewAsked_ keeps it: a failure is not asked again this session
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(40));  // never while holding mu_ (the UI thread takes it every frame)
+            continue;
+        }
         if (!pictures_) continue;
         std::string bytes;
         if (pic.url.empty()) {
@@ -431,10 +500,11 @@ void NeoarcStageService::pictureWorker() {
             if (r.ok() && !r.body.empty() && r.body.size() <= kMaxPictureBytes) bytes = r.body;
         }
         bool done = false;
-        if (!bytes.empty()) done = makeThumb(bytes, pic.thumb) || writeFile(pic.thumb, bytes);  // undecodable: the raw file (the hub skips it)
-        if (done) {
+        if (!bytes.empty()) done = makeThumb(bytes, pic.thumb);  // undecodable (e.g. an error page sent with 200): no picture
+        {
             std::lock_guard<std::mutex> lock(mu_);
-            ready_.insert(pic.id);
+            if (done) ready_.insert(pic.id);
+            else picFailed_.insert(pic.id);  // no picture after all: the hub draws a preview of the level instead
         }
         if (!pic.url.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(40));
     }

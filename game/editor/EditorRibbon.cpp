@@ -17,6 +17,7 @@
 #include "engine/ui/Lang.h"
 #include "game/editor/Editor.h"
 #include "game/player/Costume.h"
+#include "game/render/PipeArt.h"
 
 namespace mvr {
 
@@ -131,7 +132,10 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
         out.push_back({"Play test", {big("test", "Start test"), small("fromcursor", "From cursor"),
                                      small("teststart", "From StartPoint"), small("ingame", "In game")}});
         out.push_back({"Options", {small("inputs", "Show inputs"), small("trail", "Show trail"), small("boundary", "Show boundary"),
-                                   big("settings", "Stage settings")}});
+                                   small("theme", "Themes"), small("settings", "Stage properties"),
+                                   // under Stage properties (Anthony, Beta 6: "why can't I access the level bot underneath
+                                   // stage properties or playtest?"); the column is no wider ("Stage properties" sets it)
+                                   small("botsettings", "Level bot")}});
     } else if (tab == 1) {  // General (Stage size moved here and View / UI size / About to the View tab so Home fits:
                             // Anthony, "I can't see past stage size")
         out.push_back({"Tools", {big("select", "Select"), big("erase", "Eraser"), small("draw", "Draw"),
@@ -149,6 +153,9 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
                                 small("grid", "Grid"), small("objects", "Object list"), small("keys", "Shortcuts"),
                                 small("theme", "Game themes")}});
         out.push_back({"UI size", {small("uismall", "Small"), small("uimed", "Medium"), small("uilarge", "Large")}});
+        // The level bot (Beta 5.5) lives here: Home is exactly full at 1280x720 (see the clipped-ribbon check). Also in the Play menu.
+        out.push_back({"Level bot", {big("botcheck", "Can this be beaten?"), small("botwatch", "Watch bot play"),
+                                     small("botsettings", "Bot settings")}});
         out.push_back({"Etc", {big("about", "About")}});
     } else if (tab >= 3) {  // a palette tab: its panels, the style's sprites
         const auto& tabs = paletteTabs();
@@ -281,6 +288,7 @@ kit::Icon ribbonIcon(const std::string& id) {
         {"customblocks", kit::Icon::Grid},
         {"theme", kit::Icon::Palette},      {"test", kit::Icon::Play},         {"fromcursor", kit::Icon::Crosshair},
         {"teststart", kit::Icon::Flag},     {"ingame", kit::Icon::Pad},        {"inputs", kit::Icon::Keyboard},
+        {"botcheck", kit::Icon::Runner},    {"botwatch", kit::Icon::Eye},      {"botsettings", kit::Icon::Gear},
         {"trail", kit::Icon::PathLine},     {"boundary", kit::Icon::Bounds},   {"settings", kit::Icon::Gear},
         {"zoomin", kit::Icon::ZoomIn},      {"zoomout", kit::Icon::ZoomOut},   {"zoom100", kit::Icon::Search},
         {"uismall", kit::Icon::TextSize},   {"uimed", kit::Icon::TextSize},    {"uilarge", kit::Icon::TextSize},
@@ -290,15 +298,34 @@ kit::Icon ribbonIcon(const std::string& id) {
         {"draw", kit::Icon::Pencil},        {"erase", kit::Icon::Eraser},      {"fill", kit::Icon::Bucket},
         {"pick", kit::Icon::Eyedropper},    {"pan", kit::Icon::Hand},          {"playbot", kit::Icon::Runner}};
     const auto it = k.find(id);
-    return it == k.end() ? kit::Icon::None : it->second;
+    if (it != k.end()) return it->second;
+    if (id.rfind("lock", 0) == 0) return kit::Icon::Lock;  // drawn by drawRibbonIcon's own branches (lock / hide)
+    if (id.rfind("hide", 0) == 0) return kit::Icon::Eye;
+    return kit::Icon::None;
+}
+
+std::vector<std::string> Editor::ribbonButtonsWithoutIcon() const {
+    std::vector<std::string> out;
+    for (int tab = 0; tab < 3; ++tab)
+        for (const RibbonGroup& g : ribbonGroups(tab))
+            for (const RibbonItem& it : g.items) {
+                if (it.size > 1 || it.id.rfind("label:", 0) == 0) continue;
+                const std::string id = baseId(it.id);
+                if (id.rfind("stage", 0) == 0) continue;  // the sub-stage pages: our page drawing with its letter
+                const kit::Icon ic = ribbonIcon(id);
+                if (ic == kit::Icon::None || kit::iconCodepoint(ic) == 0) out.push_back(it.id);
+            }
+    return out;
 }
 
 void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float s, bool on) {
     const std::string id = baseId(rawId);
     const kit::Argb ink = on ? K().accentText : K().icon, acc = on ? K().accentText : K().accent;
     if (id.rfind("lock", 0) == 0) { kit::icon(r_, kit::Icon::Lock, cx, cy, s * 1.15f, on ? ink : K().iconOff, on); return; }
-    if (id.rfind("hide", 0) == 0) { kit::icon(r_, on ? kit::Icon::EyeOff : kit::Icon::Eye, cx, cy, s * 1.15f, ink); return; }
-    if (const kit::Icon ic = ribbonIcon(id); ic != kit::Icon::None) {
+    // Phosphor when its font is there; without it (a damaged / partial install) our own drawings below, never a blank button.
+    const bool font = kit::iconFontLoaded();
+    if (font && id.rfind("hide", 0) == 0) { kit::icon(r_, on ? kit::Icon::EyeOff : kit::Icon::Eye, cx, cy, s * 1.15f, ink); return; }
+    if (const kit::Icon ic = ribbonIcon(id); font && ic != kit::Icon::None) {
         const float k = id == "uismall" ? 0.85f : id == "uilarge" ? 1.3f : 1.15f;  // the three sizes read at a glance
         kit::icon(r_, ic, cx, cy, s * k, id == "test" ? (on ? ink : 0xFF3DD68Cu) : ink, on);
         if (id == "pagew-" || id == "pageh-") kit::icon(r_, kit::Icon::Minus, cx + s * 0.45f, cy + s * 0.45f, s * 0.6f, acc);
@@ -338,7 +365,9 @@ void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float 
     } else if (id == "inputs") { kit::roundFrame(r_, {cx - h, cy - h * 0.55f, s, h * 1.1f}, h * 0.5f, t, ink); kit::circle(r_, cx + h * 0.45f, cy, h * 0.18f, acc); kit::line(r_, cx - h * 0.65f, cy, cx - h * 0.15f, cy, t, ink); kit::line(r_, cx - h * 0.4f, cy - h * 0.25f, cx - h * 0.4f, cy + h * 0.25f, t, ink); }
     else if (id == "trail") { for (int k = 0; k < 4; ++k) kit::circle(r_, cx - h + k * h * 0.65f, cy + h * 0.5f - std::sin(k * 1.1f) * h * 0.9f, h * 0.16f, k == 3 ? acc : ink); }
     else if (id == "boundary") { for (int k = 0; k < 4; ++k) { kit::line(r_, cx - h + k * h * 0.5f, cy - h * 0.7f, cx - h + k * h * 0.5f + h * 0.3f, cy - h * 0.7f, t, ink); kit::line(r_, cx - h + k * h * 0.5f, cy + h * 0.7f, cx - h + k * h * 0.5f + h * 0.3f, cy + h * 0.7f, t, ink); } kit::line(r_, cx - h, cy - h * 0.7f, cx - h, cy + h * 0.7f, t, acc); kit::line(r_, cx + h, cy - h * 0.7f, cx + h, cy + h * 0.7f, t, acc); }
-    else if (id == "settings") kit::icon(r_, kit::Icon::Gear, cx, cy, s, ink);
+    else if (id == "settings" || id == "botsettings") kit::icon(r_, kit::Icon::Gear, cx, cy, s, ink);
+    else if (id == "botwatch") kit::icon(r_, kit::Icon::Eye, cx, cy, s, ink);
+    else if (id == "botcheck") kit::icon(r_, kit::Icon::Play, cx, cy, s, 0xFF3DD68Cu);
     else if (id == "zoomin" || id == "zoomout" || id == "zoom100") { kit::ring(r_, cx - h * 0.2f, cy - h * 0.2f, h * 0.6f, t, ink); kit::line(r_, cx + h * 0.25f, cy + h * 0.25f, cx + h * 0.85f, cy + h * 0.85f, t * 1.3f, ink); if (id != "zoom100") kit::line(r_, cx - h * 0.5f, cy - h * 0.2f, cx + h * 0.1f, cy - h * 0.2f, t, acc); if (id == "zoomin") kit::line(r_, cx - h * 0.2f, cy - h * 0.5f, cx - h * 0.2f, cy + h * 0.1f, t, acc); }
     else if (id == "uismall" || id == "uimed" || id == "uilarge") {
         const float k = id == "uismall" ? 0.55f : id == "uimed" ? 0.75f : 0.95f;
@@ -353,7 +382,7 @@ void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float 
         else kit::triangle(r_, cx - h * 0.45f, cy - (grow ? h * 0.2f : h * 0.75f), cx + h * 0.45f, cy - (grow ? h * 0.2f : h * 0.75f),
                            cx, cy - (grow ? h * 0.75f : h * 0.2f), acc);
     }
-    else if (id == "grid") { for (int k = 0; k < 3; ++k) { kit::line(r_, cx - h + k * h, cy - h, cx - h + k * h, cy + h, t * 0.8f, ink); kit::line(r_, cx - h, cy - h + k * h, cx + h, cy - h + k * h, t * 0.8f, ink); } }
+    else if (id == "grid" || id == "customblocks") { for (int k = 0; k < 3; ++k) { kit::line(r_, cx - h + k * h, cy - h, cx - h + k * h, cy + h, t * 0.8f, ink); kit::line(r_, cx - h, cy - h + k * h, cx + h, cy - h + k * h, t * 0.8f, ink); } }
     else if (id == "objects") { for (int k = 0; k < 3; ++k) { kit::circle(r_, cx - h * 0.75f, cy - h * 0.6f + k * h * 0.6f, h * 0.15f, acc); kit::line(r_, cx - h * 0.4f, cy - h * 0.6f + k * h * 0.6f, cx + h, cy - h * 0.6f + k * h * 0.6f, t, ink); } }
     else if (id == "keys") { kit::roundFrame(r_, {cx - h, cy - h * 0.6f, s, h * 1.2f}, 1, t, ink); for (int k = 0; k < 3; ++k) kit::fill(r_, {cx - h * 0.7f + k * h * 0.55f, cy - h * 0.25f, h * 0.3f, h * 0.2f}, ink); kit::fill(r_, {cx - h * 0.5f, cy + h * 0.15f, h, h * 0.2f}, acc); }
     else if (id == "about") { kit::ring(r_, cx, cy, h * 0.9f, t, ink); kit::fill(r_, {cx - t / 2, cy - h * 0.1f, t, h * 0.55f}, acc); kit::circle(r_, cx, cy - h * 0.4f, t * 0.7f, acc); }
@@ -625,7 +654,8 @@ void Editor::drawPropertyGrid(UiRect rc) {
         if (type) {
             const PaletteEntry* e = editorEntry(type);
             if (e) drawEntryIconAt(*e, rc.x + 4.0f, rc.y + 2.0f, 10);
-            kit::textMid(r_, kit::fit("Item: " + std::string(e ? e->name : std::to_string(type)), kSmall, rc.w - 18.0f), rc.x + 17.0f,
+            const bool enemyInside = viewer_.enemyContentAt(selItemCell_ % w, selItemCell_ / w) == type;
+            kit::textMid(r_, kit::fit((enemyInside ? "Enemy inside: " : "Item: ") + std::string(e ? e->name : std::to_string(type)), kSmall, rc.w - 18.0f), rc.x + 17.0f,
                          rc.y + 1.0f, 12, kSmall, K().textBright, kit::Align::Left, kit::Weight::Bold);
             if (costume::isCostumeItem(type)) {
                 const UiRect b{rc.x + 6, rc.y + 18, rc.w - 12, 14};
@@ -738,7 +768,18 @@ void Editor::drawPropertyGrid(UiRect rc) {
                 const json raw = data.contains(f.key) ? data[f.key] : json();
                 if (raw.is_number()) shown = std::to_string(raw.get<int>()) + " (" + v + ")";
             }
-            kit::textMid(r_, kit::fit(shown, kSmall, vw - (list ? 8 : 0)), vx, row.rc.y, row.rc.h, kSmall,
+            // A pipe's Color: its swatch before the name (Green / Orange / Blue / Red).
+            const bool pipeColour = f.key == "Color" && f.kind == Field::Enum && f.options.size() == 4 && f.options[0] == pipeart::kColours[0].name;
+            float textX = vx;
+            if (pipeColour) {
+                const int ci = pipeart::colourFromName(v.c_str());
+                const float sz = std::min(7.0f, static_cast<float>(row.rc.h) - 3.0f);
+                const kit::FRect sw{vx, row.rc.y + (row.rc.h - sz) / 2.0f, sz, sz};
+                kit::roundFill(r_, sw, 1, kit::argb(pipeart::kColours[ci < 0 ? 0 : ci].rgb));
+                kit::roundFrame(r_, sw, 1, 0.5f, K().border);
+                textX += sz + 3.0f;
+            }
+            kit::textMid(r_, kit::fit(shown, kSmall, vw - (list ? 8 : 0) - (textX - vx)), textX, row.rc.y, row.rc.h, kSmall,
                          v.empty() || f.key == "Creator" ? K().textDim : K().text);  // Creator: read-only (greyed)
             if (list) kit::triangle(r_, vx + vw - 5, row.rc.y + 4.5f, vx + vw - 1, row.rc.y + 4.5f, vx + vw - 3, row.rc.y + 6.8f, hover ? K().accent : K().icon);
         }
@@ -838,6 +879,13 @@ void Editor::drawPropDrop() {
             const std::string label = f.kind == Field::Enum ? std::to_string(f.values.empty() ? i : f.values[static_cast<size_t>(i)]) + " (" + f.options[static_cast<size_t>(i)] + ")"
                                                             : f.options[static_cast<size_t>(i)];
             float tx = row.x + 11.0f;
+            if (f.key == "Color" && f.kind == Field::Enum && f.options.size() == 4 && f.options[0] == pipeart::kColours[0].name) {  // pipe colours: a swatch beside each name
+                const float sz = std::min(8.0f, row.h - 2.0f);
+                const kit::FRect sw{tx, row.y + (row.h - sz) / 2.0f, sz, sz};
+                kit::roundFill(r_, sw, 1, kit::argb(pipeart::kColours[std::min(i, 3)].rgb));
+                kit::roundFrame(r_, sw, 1, 0.5f, K().border);
+                tx += sz + 3.0f;
+            }
             if (f.key == "MVRCharacter") {  // each character's head beside its name
                 const std::string name = label.substr(0, label.find(' '));
                 if (SDL_Texture* head = characterHead(name)) {
@@ -926,10 +974,18 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
         playSE("DesignToggleProperty");
     };
     if (propSearching_) {
-        if (e.type == SDL_TEXTINPUT) { if (propSearch_.size() < 30) propSearch_ += e.text.text; return true; }
+        // A changed search starts the filtered list at the top: the old scroll of the full list hid the matches (B5.5).
+        if (e.type == SDL_TEXTINPUT) {
+            if (propSearch_.size() < 30) propSearch_ += e.text.text;
+            panelScroll_[static_cast<int>(dock::Panel::Properties)] = 0;
+            return true;
+        }
         if (e.type == SDL_KEYDOWN) {
             const SDL_Keycode k = e.key.keysym.sym;
-            if (k == SDLK_BACKSPACE && !propSearch_.empty()) propSearch_.pop_back();
+            if (k == SDLK_BACKSPACE && !propSearch_.empty()) {
+                propSearch_.pop_back();
+                panelScroll_[static_cast<int>(dock::Panel::Properties)] = 0;
+            }
             else if (k == SDLK_ESCAPE || k == SDLK_RETURN || k == SDLK_KP_ENTER) {
                 if (k == SDLK_ESCAPE) propSearch_.clear();
                 propSearching_ = false;
@@ -962,6 +1018,7 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
                 apply(f, [&](json& d) {
                     // The clear condition rows keep their list (virtual keys, EditorClearCondition.cpp).
                     if (clearCondSet(f.key, d, f.values.empty() ? i : f.values[static_cast<size_t>(i)])) return;
+                    if (f.key == "MVRFacing") { setNpcFacingKeys(d, i); return; }  // NPC facing (LookAt only when needed)
                     if (f.kind == Field::Enum) {  // the stored number (the label used to overwrite it: every enum list)
                         d[f.key] = f.values.empty() ? i : f.values[static_cast<size_t>(i)];
                         if (f.key == "Layer" && d[f.key] == 0) d.erase("Layer");                        // Default is not stored
@@ -1000,7 +1057,7 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
     }
     if (e.type == SDL_MOUSEWHEEL && rc.contains(mouseX_, mouseY_)) {
         int& s = panelScroll_[static_cast<int>(dock::Panel::Properties)];
-        s = std::max(0, s - e.wheel.y * kRow * 2);
+        s = std::max(0, s - e.wheel.y * kRow);  // one row a notch: two skipped the one-tile window of a small panel
         return true;
     }
     if (e.type != SDL_MOUSEBUTTONDOWN || !rc.contains(e.button.x, e.button.y)) return false;

@@ -14,6 +14,14 @@ namespace mvr {
 namespace goalseq {
 
 constexpr int kPointsPerTimeUnit = 50;  // [I]
+
+// Every goal state's entry (FlagDown @00639900, HitGoalBox @00639c80, HitGoalPost @00639f10, HitGoalOrb @0063a1a0, Demo 2.1)
+// calls FUN_005ca270: each enemy still in play is taken away in an EffectPop (0x1390) and scores by a combo that starts at
+// 0 for this goal: 100, 200, 400, 500, 1000, 2000, 4000, 8000 (DAT_00c32f80 / DAT_00c33070), then 10000 each [C].
+inline int clearScore(int nth) {
+    static constexpr int kTable[8] = {100, 200, 400, 500, 1000, 2000, 4000, 8000};
+    return nth < 0 ? 100 : nth < 8 ? kTable[nth] : 10000;
+}
 constexpr int kFireworkInterval = 24;   // ticks between fireworks [I]
 constexpr int kFireworkTail = 30;       // ticks after the last firework [I]
 

@@ -7,6 +7,7 @@
 #include "game/profile/Stats.h"
 #include "game/profile/Profile.h"
 #include "game/editor/EditorLook.h"
+#include "game/render/PipeArt.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
@@ -29,7 +30,9 @@
 #include "engine/ui/Kit.h"
 #include "engine/ui/Lang.h"
 #include "engine/ui/Anim.h"
+#include "engine/ui/Loading.h"
 #include "game/ui/MenuPane.h"
+#include "game/ui/TextPromptDialog.h"
 
 namespace mvr {
 
@@ -121,18 +124,20 @@ void defaultsFor(int type, json& o) {
     if (type == 1010) o["Length"] = 2;
     if (type == 6003 || type == 6010) { o["Length"] = 3; o["BridgeType"] = 0; }
     if (type == 6065) { o["Width"] = 3; o["Height"] = 3; o["SubType"] = 0; o["DamageState"] = 0; }  // Demo 2.1 Crate ctor [C]
-    if (type == 1027 || type == 1021 || type == 1013 || type == 1019 || type == 1016 || type == 1026) { o["Width"] = 3; o["Height"] = 1; }
+    if (type == 1027 || type == 1021 || type == 1016 || type == 1026) { o["Width"] = 3; o["Height"] = 1; }
+    // Islands: no Height, so the stem / body still runs down to the ground (Height > 0 now limits them, as in 2.1: Platforms.h).
+    if (type == 1013 || type == 1019) o["Width"] = 3;
 }
 
 // Shown for keys a level/object doesn't have yet (MaxPage 16, MaxVerticalPage 1, Time 300, Gravity 0.33).
-json fieldDefault(const std::string& key) {
+json fieldDefault(const std::string& key, int type = 0) {
     if (key == "MVRThemeDecorations") return true;  // the theme's decorations show unless a level turns them off (ours)
     if (key == "MaxPage") return 16;
     if (key == "MaxVerticalPage") return 1;
     if (key == "Time") return 300;
     if (key == "LiquidLayerHeight") return 1;
     if (key == "Gravity") return 0.33;
-    if (key == "Direction") return 1;
+    if (key == "Direction") return type == 3045 ? 0 : 1;  // a Skewer without the key is Direction 0 (Down) [C] Demo 2.1 data
     if (key == "BackgroundTheme") return -1;  // absent: the theme's own background set
     if (key == "PlayerCanJumpOver") return true;
     if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
@@ -153,6 +158,26 @@ std::string lower(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
+
+// The Esc menu (Mode::Menu): its rows, the command each runs ("" = Resume), the key shown beside it and its icon.
+// Beta 6 (Anthony: "editor, resume, start test, stage settings, level bot. All that stuff is old"): drawn in the kit at
+// the editor's size in the modern layout (drawEscMenuKit), with Preferences; the Classic layout keeps the pixel look.
+// `classic`: the Classic layout's own label (its old pixel menu), nullptr = not in that menu (Preferences is modern only).
+struct EscRow { const char* id; const char* label; const char* key; kit::Icon icon; const char* classic; };
+constexpr EscRow kEscRows[] = {
+    {"", "Resume", "Esc", kit::Icon::Back, "Resume"},           {"test", "Play-test", "F5", kit::Icon::Play, "Start test"},
+    {"settings", "Stage properties", "", kit::Icon::Bounds, "Stage settings"}, {"botsettings", "Level bot", "", kit::Icon::Runner, "Level bot"},
+    {"prefs", "Preferences", "", kit::Icon::Gear, nullptr},     {"save", "Save", "Ctrl+S", kit::Icon::Save, "Save"},
+    {"saveas", "Save as...", "Ctrl+Shift+S", kit::Icon::SaveAs, "Save as"}, {"open", "Open...", "Ctrl+O", kit::Icon::Folder, "Open"},
+    {"new", "New", "Ctrl+N", kit::Icon::FileNew, "New"},        {"exit", "Exit editor", "", kit::Icon::Exit, "Exit editor"},
+};
+constexpr int kEscRowH = 14, kEscGap = 2, kEscW = 156, kEscHead = 16;  // kit layout, UI units inside the 416x240 menu area
+// The row the menu's item `i` stands for (the Classic menu skips the modern-only rows); nullptr past the end.
+const EscRow* escRowAt(int i, bool classic) {
+    for (const EscRow& row : kEscRows)
+        if ((!classic || row.classic) && i-- == 0) return &row;
+    return nullptr;
+}
 }  // namespace
 
 // The ribbon button labels, shared with the theme menu (EditorTheme.cpp).
@@ -160,9 +185,7 @@ const char* editorCommandLabel(const std::string& id) { return commandLabel(id);
 
 Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::string saveDir)
     : r_(r), viewer_(viewer), skin_(skin), saveDir_(std::move(saveDir)) {
-    for (const char* label : {"Resume", "Start test", "Stage settings", "Save", "Save as", "Open", "New", "Exit editor"})
-        menu_.add(lang::pixelSafe(lang::tr(label)));  // UiMenu draws with the ASCII pixel font
-    menu_.layoutCentered(skin_.font(), W / 2, 52, 12, 6);
+    layoutEscMenu();
     {
         std::vector<std::string> faces;
         if (const char* win = std::getenv("WINDIR")) {
@@ -181,10 +204,14 @@ Editor::Editor(SDL_Renderer* r, LevelViewer& viewer, const UiSkin& skin, std::st
 }
 
 Editor::~Editor() {
+    updateResizeCursor(false);  // never leave a resize / hand cursor on the menus
     viewer_.setPaletteSheetSource({});
     drainPreviewLoads();  // theme pictures still being decoded (their surfaces)
+    syncPreviewWait(false);  // never leave the "Loading previews" spinner open after the editor goes
     for (auto& [n, t] : charHeads_) if (t) SDL_DestroyTexture(t);
-    bgViewer_.reset();
+    pollPreviewSaves(true);  // theme PNGs still being written (their surfaces)
+    endWarmUp();
+    previewViewer_.reset();
     for (SDL_Texture* icon : toolIcons_) if (icon) SDL_DestroyTexture(icon);
     for (auto& [k, t] : previews_) if (t) SDL_DestroyTexture(t);
     freeCostumeThumbs();
@@ -194,6 +221,8 @@ Editor::~Editor() {
 // ---------------------------------------------------------------- lifecycle
 
 void Editor::open() {
+    botRestore();            // a bot run never survives into another editor session
+    botRes_ = BotResult{};   // and a new / opened level has no verdict yet
     viewer_.setPlaying(false);
     viewer_.releaseInput();
     viewer_.setPlaceholderDrawer([this](const PlacedObject& o, int sx, int sy) {
@@ -243,7 +272,7 @@ void Editor::setZoom(int pct, bool announce) {
     if (mode_ != Mode::Playtest) screenLayout().setZoom(pct);
     camX_ = cx - s.worldW / 2.0;
     camY_ = cy - s.worldH / 2.0;
-    viewer_.setCamera(camX_, camY_);
+    viewer_.setCamera(camX_, camY_, false);  // re-centering on a zoom stays inside the level (panning may pad past the edges)
     camX_ = viewer_.cameraX();
     camY_ = viewer_.cameraY();
     if (announce) {
@@ -310,7 +339,7 @@ void Editor::zoomAround(int pct, int ux, int uy) {
     setZoom(pct);
     camX_ = wx - px / s.worldPx;  // s is the layout after the change (setZoom re-lays it out)
     camY_ = wy - py / s.worldPx;
-    viewer_.setCamera(camX_, camY_);
+    viewer_.setCamera(camX_, camY_, false);
     camX_ = viewer_.cameraX();
     camY_ = viewer_.cameraY();
 }
@@ -401,6 +430,7 @@ void Editor::nextStage(int dir) {
 // ---------------------------------------------------------------- undo / files
 
 void Editor::pushUndo() {
+    botRes_ = BotResult{};  // an edit makes the bot's verdict stale
     undoNames_.resize(undo_.size(), "Edit");
     undo_.push_back(viewer_.snapshot());
     undoNames_.push_back(undoWhat_.empty() ? std::string("Edit") : undoWhat_);
@@ -419,7 +449,7 @@ void Editor::undo() {
         startSwitchFx();  // undoing a style change sweeps back the same way
     viewer_.restore(undo_.back());
     undo_.pop_back();
-    undoNames_.resize(undo_.size() + 1, "Edit");
+    undoNames_.resize(undo_.size() + 1, "Edit"); botRes_ = BotResult{}; trail_.clear();  // a bot verdict never describes undone settings
     redoNames_.resize(redo_.size() - 1, "Edit");
     redoNames_.push_back(undoNames_.back());
     undoNames_.pop_back();
@@ -437,7 +467,7 @@ void Editor::redo() {
     viewer_.restore(redo_.back());
     redo_.pop_back();
     redoNames_.resize(redo_.size() + 1, "Edit");
-    undoNames_.resize(undo_.size() - 1, "Edit");
+    undoNames_.resize(undo_.size() - 1, "Edit"); botRes_ = BotResult{}; trail_.clear();  // ...nor redone ones
     undoNames_.push_back(redoNames_.back());
     redoNames_.pop_back();
     clearSelection();
@@ -512,6 +542,7 @@ void Editor::importLevel() {
                                            "Multiverse levels (*.map;*.sfmb_map)\0*.map;*.sfmb_map\0All files (*.*)\0*.*\0",
                                            fs::path(saveDir_).string());
     if (src.empty()) return;
+    if (!LevelViewer::canOpen(src)) { toast(LevelViewer::openErrorText(src)); return; }  // the open level stays (b6-polish3)
     try {
         fs::create_directories(saveDir_);
         if (dirty_ && !viewer_.previewing()) {
@@ -615,6 +646,12 @@ void Editor::useLevelCode(const std::string& text) {
     }
     const FileResult r = saveDecodedLevel(d, saveDir_);
     if (!r.ok) { toast(r.error); return; }
+    if (!LevelViewer::canOpen(r.path)) {  // the open level stays; the unreadable decoded file is not left in MyLevels
+        toast(LevelViewer::openErrorText(r.path));
+        std::error_code ec;
+        fs::remove(r.path, ec);
+        return;
+    }
     try {
         viewer_.addLevelFile(r.path);
         viewer_.openLevel(viewer_.levelCount() - 1);
@@ -642,6 +679,7 @@ void Editor::togglePlaytest(bool fromStart) {
         mode_ = Mode::Edit;
         screenLayout().setZoom(zoom_);
         viewer_.setCamera(camX_, camY_);
+        botRestore();  // a bot run ends with the test (its character back, sound on)
         return;
     }
     leftDown_ = rightDown_ = false;
@@ -753,14 +791,25 @@ void Editor::command(const std::string& id) {
     else if (id == "redo") redo();
     else if (id == "test") togglePlaytest(false);
     else if (id == "teststart") togglePlaytest(true);
+    else if (id == "botcheck") botStart(false);
+    else if (id == "botwatch") botStart(true);
+    else if (id == "botsettings") openBotSettings();
     else if (id == "ingame") playInGame();
-    else if (id == "settings") { settingsFocus_ = 0; mode_ = Mode::Settings; }
+    else if (id == "settings") {
+        // Stage properties (Home ribbon, Stage menu, Esc menu): always the Stage settings window. The modern layout only
+        // focused the Properties panel, so with that panel already open on the stage (Anthony's layout: docked left) the
+        // button did nothing visible (Beta 6: "That button doesn't work anymore"). The panel shows the stage again after.
+        if (modern()) clearSelection();
+        settingsFocus_ = 0;
+        mode_ = Mode::Settings;
+    }
     else if (id == "customblocks") openCustomBlocks();
     else if (id == "manage") {
         if (viewer_.stage() != 0) switchStage(0);  // templates and pixel art belong to the main stage
         manageFocus_ = 0;
         mode_ = Mode::Manage;
-    } else if (id == "objects") openObjectList();
+    } else if (id == "prefs") toast("Preferences are in the new layout (Home > New UI)");  // the modern one: modernCommand
+    else if (id == "objects") openObjectList();
     else if (id == "theme") openThemeMenu();
     else if (id == "zoomin") zoomStep(1);
     else if (id == "zoomout") zoomStep(-1);
@@ -1113,7 +1162,7 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     const ObjectGroup g = groupOfType(current_.type);
     if (locked(g)) return false;
     if (!placeable(current_.type)) {  // armed by Pick or the classic ribbon: not in the game yet
-        if (startOfStroke) toast(std::string(current_.name) + ": not in the game yet (View > Show unfinished objects)");
+        if (startOfStroke) toast(std::string(current_.name) + ": not in the game yet (File > Preferences > Show unfinished objects)");
         return false;
     }
     if (g == ObjectGroup::Tile) {
@@ -1132,12 +1181,18 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
         }
         return true;
     }
-    if (!startOfStroke) return false;  // objects and items: one per click, like the original
-    undoWhat_ = std::string("Place ") + current_.name;
-    pushUndo();
+    // Items paint along a drag, one per tile (Anthony, Beta 6): a tile that already holds any item (or an enemy inside a block)
+    // is skipped, so holding still or crossing a tile twice never stacks and a drag never wipes existing block contents.
+    // Objects and enemies stay one per click, like the original.
+    if (!startOfStroke && g != ObjectGroup::Item) return false;
+    if (!startOfStroke && viewer_.itemAt(tx, ty) != 0) return false;
+    if (startOfStroke) {
+        undoWhat_ = std::string("Place ") + current_.name;
+        pushUndo();
+    }
     if (modern()) {
         addFx(0, tx * T, ty * T);
-        placeSound(current_.type);
+        if (startOfStroke) placeSound(current_.type);
     }
     if (g == ObjectGroup::Item) {
         // ours: "MVRCostume", only while the armed entry is still the one the costume picker set (its name is the costume's)
@@ -1146,13 +1201,21 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
         viewer_.setItemAt(tx, ty, current_.type, armedOurs ? armedCostume_ : -1);
         return true;
     }
+    // An enemy dropped on a ? / Brick / Hidden block goes inside it, the same gesture as an item (stored in the add-on
+    // "MVREnemyBlock" list; it pops out of the block's top when the block is hit). Anywhere else it is placed as before.
+    if (g == ObjectGroup::Enemy && !lockItems_ && LevelViewer::enemyCanHide(current_.type) &&
+        LevelViewer::containerTile(viewer_.level().tileAt(tx, ty))) {
+        viewer_.setItemAt(tx, ty, current_.type);
+        toast(std::string(current_.name) + " is inside the block (pops out when hit)");
+        return true;
+    }
     const std::string group = groupName(g);
     viewer_.addObject(group, current_.type, wx, wy);
     json& list = viewer_.levelData()[group];
     defaultsFor(current_.type, list.back());
     // Platform art = palette icon (Anthony's rule): a new Semi Solid uses the tile set its icon shows in this style.
     if (current_.type == 1021)
-        if (const int st = viewer_.semiSolidIconSubType(); st > 0) list.back()["SubType"] = st;
+        list.back()["SubType"] = viewer_.semiSolidIconSubType();  // always written: an absent SubType is 1 in 2.1 (Platforms.h)
     viewer_.objectsChanged();
     extraSel_.clear();
     selected_ = {group, static_cast<int>(list.size()) - 1};
@@ -1431,7 +1494,8 @@ void Editor::copySelection(bool cut) {
         }
         *it = std::move(kept);
     }
-    if (auto it = raw.find("Item"); it != raw.end() && it->is_array()) {
+    for (const char* itemKey : {"Item", LevelViewer::kEnemyBlockKey})  // block contents: items, and enemies inside blocks (add-on list)
+    if (auto it = raw.find(itemKey); it != raw.end() && it->is_array()) {
         json kept = json::array();
         for (const json& o : *it) {
             const int idx = o.value("Index", -1), x = idx % lv.widthTiles, y = idx / lv.widthTiles;
@@ -1439,7 +1503,7 @@ void Editor::copySelection(bool cut) {
             if (inside) {
                 json c = {{"DX", x - region_.x0}, {"DY", y - region_.y0}, {"Type", o.value("Type", 0)}};
                 if (const int ours = costume::itemCostumeOf(o); ours >= 0) c["MVRCostume"] = ours;  // one of our costumes
-                clip_.objects["Item"].push_back(std::move(c));
+                clip_.objects[itemKey].push_back(std::move(c));
             }
             if (!(inside && cut && !lockItems_)) kept.push_back(o);
         }
@@ -1464,15 +1528,18 @@ void Editor::paste(int tx, int ty, bool undoable) {
     json& raw = viewer_.levelData();
     const int w = viewer_.level().widthTiles, h = viewer_.level().heightTiles;
     for (auto it = clip_.objects.begin(); it != clip_.objects.end(); ++it) {
-        if (it.key() == "Item" ? lockItems_ : lockObjects_) continue;
-        if (it.key() == "Item") {
-            json& items = raw["Item"];
+        const bool isContents = it.key() == "Item" || it.key() == LevelViewer::kEnemyBlockKey;
+        if (isContents ? lockItems_ : lockObjects_) continue;
+        if (isContents) {
+            json& items = raw[it.key()];
             if (!items.is_array()) items = json::array();
             for (const json& c : *it) {
                 const int x = tx + c.value("DX", 0), y = ty + c.value("DY", 0);
                 if (x < 0 || y < 0 || x >= w || y >= h) continue;
-                for (size_t i = items.size(); i-- > 0;)  // one item per cell
-                    if (items[i].is_object() && items[i].value("Index", -1) == y * w + x) items.erase(i);
+                for (const char* k : {"Item", LevelViewer::kEnemyBlockKey})  // one thing inside a block per cell
+                    if (auto other = raw.find(k); other != raw.end() && other->is_array())
+                        for (size_t i = other->size(); i-- > 0;)
+                            if ((*other)[i].is_object() && (*other)[i].value("Index", -1) == y * w + x) other->erase(i);
                 json e = {{"Index", y * w + x}, {"Type", c.value("Type", 0)}};
                 if (const int ours = costume::itemCostumeOf(c); ours >= 0) e["MVRCostume"] = ours;  // one of our costumes
                 items.push_back(std::move(e));
@@ -1517,7 +1584,9 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
     if (type == 1001 || type == 1009 || type == 1010) {
         add({"Length", "", Field::Int, {}, {}, 1, 1, 64});
         add({"Direction", "", Field::Enum, kPipeDirs, kPipeDirValues});
-        add({"Color", "", Field::Int, {}, {}, 1, 0, 3});
+        // Colour: a value list with names and swatches (was a plain 0-3 box). The stored value is the same int the original
+        // writes (0 green, 1 orange, 2 blue, 3 red: Demo 2.1's Pipe.png order [C]), so old levels and the original game are untouched.
+        add({"Color", "", Field::Enum, {pipeart::kColours[0].name, pipeart::kColours[1].name, pipeart::kColours[2].name, pipeart::kColours[3].name}, {0, 1, 2, 3}});
         add({"PipeType", "", Field::Enum, kPipeTypes});
         add({"StageName", "", Field::Text, stageNameChoices()});  // left/right: Main, Sub1..4; click: type a level name
         add({"ExitIndex", "", Field::Int, {}, {}, 1, 0, 99});
@@ -1527,13 +1596,30 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         // property list; Mario2019 decomp [C]). Ours: who you play as. Characters the style does not allow are listed
         // with "(not in this style)": the level then plays as Mario (StyleRules::characterAllowed).
         Field ch{"MVRCharacter", "Character", Field::Choice};
-        for (const char* n : character::kNames)
+        for (const char* n : character::kNames) {
+            if (std::string_view(n) == "Peach" && !viewer_.characterAvailable(n)) continue;  // Beta 6 #24a: no Peach without real art
             ch.options.push_back(viewer_.styleRules().characterAllowed(n) && viewer_.characterAvailable(n) ? std::string(n) : std::string(n) + " (not in this style)");
+        }
         add(std::move(ch));
     } else if (type == 1006) {
         add({"ExitIndex", "", Field::Int, {}, {}, 1, 0, 99});
     } else if (type == 1022 || type == 6032 || type == 6052 || type == 6043) {
         add({"Message", "", Field::Text});
+        // Text effect (b55, ours): how the message shows in play. Typewriter is the default; one word can have its own with
+        // tags: {shake}WHAT{/}  {wave}..{/}  {pop}..{/}  {fade}..{/}  {rainbow}..{/}.
+        if (type != 6043) add({"MVRTextEffect", "Text effect", Field::Enum, {"Typewriter", "Instant", "Pop", "Wave", "Shake", "Fade-in", "Rainbow"}});
+        // Facing (Beta 6, per NPC): Auto / When talking / Off (NonPlayerCharacter::Facing; key "MVRFacing", shown from the old
+        // MVRFacePlayer or the original's LookAt when it is not set). For characters and picture NPCs; not for the Sign Board
+        // (NpcType 2), which never turns.
+        // NpcType read as the game reads it (LevelViewerBatch3 spawnBatch3 `num`): a boolean is 1 / 0, a number is cut to an
+        // int, anything else (a string...) is the default 0; json::value would throw on those.
+        int npcType = 0;
+        if (auto it = o.find("NpcType"); it != o.end()) {
+            if (it->is_boolean()) npcType = it->get<bool>() ? 1 : 0;
+            else if (it->is_number()) npcType = static_cast<int>(it->get<double>());
+        }
+        if ((type == 6032 || type == 6052) && npcType != NonPlayerCharacter::kNpcSignBoard)
+            add({"MVRFacing", "Facing", Field::Enum, {"Auto", "When talking", "Off"}});
     } else if (type >= 3000 && type < 4000) {
         add({"MVRFrozen", "Start frozen (Revival)", Field::Bool});
         add({"MVRFreezeTicks", "Freeze ticks (Revival)", Field::Int, {}, {}, 60, 60, 3600});
@@ -1554,6 +1640,7 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"MoveDistance", "", Field::Int, {}, {}, 1, 0, 999});
         add({"MoveDuration", "", Field::Int, {}, {}, 10, 0, 9999});
         add({"IsShortSize", "", Field::Bool});
+        add({"RespawnMode", "Falling lift respawn", Field::Enum, {"On-Screen (3s)", "Off-Screen", "Never"}});
     } else if (type == 6001) {
         add({"PlayerCanJumpOver", "Player can jump over", Field::Bool});
     } else if (type == 6040) {
@@ -1574,7 +1661,9 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"Height", "", Field::Int, {}, {}, 1, 1, 32});
     } else if (type == 1027 || type == 1021 || type == 1013 || type == 1019 || type == 1016 || type == 1026) {
         add({"Width", "", Field::Int, {}, {}, 1, 1, 64});
-        add({"Height", "", Field::Int, {}, {}, 1, 1, 64});
+        // Islands (1013 / 1019): Height 0 = down to the ground (2.1's default), so the field goes down to 0 (Platforms.h).
+        const bool island = type == 1013 || type == 1019;
+        add({"Height", "", Field::Int, {}, {}, 1, island ? 0.0 : 1.0, 64});
     }
     // Layer (ours, Anthony: "each object type goes on a layer"): pipes, platforms, pixel art, waterfalls, enemies. Default
     // is the type's own layer and is not stored (the key is removed), so levels stay as they were.
@@ -1840,7 +1929,11 @@ std::string Editor::fieldValue(const Field& f, const json& data) const {
             if (o.rfind(cur, 0) == 0) return o;
         return cur;
     }
-    const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key);
+    if (f.key == "MVRFacing") {  // NPC facing as the game reads it (MVRFacing, else MVRFacePlayer, else LookAt)
+        const int m = static_cast<int>(npcFacingOf(data).mode);
+        return m >= 0 && m < static_cast<int>(f.options.size()) ? f.options[static_cast<size_t>(m)] : std::to_string(m);
+    }
+    const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key, data.is_object() ? data.value("Type", 0) : 0);
     switch (f.kind) {
         case Field::Bit: return ability::has(abilityValue(data), f.values.empty() ? 0 : f.values[0]) ? "Yes" : "No";
         case Field::Bool: return v.is_boolean() && v.get<bool>() ? "Yes" : "No";
@@ -1863,9 +1956,15 @@ std::string Editor::fieldValue(const Field& f, const json& data) const {
 
 void Editor::stepField(const Field& f, json& data, int dir, bool big) {
     if (clearCondStep(f, data, dir, big)) return;  // the clear condition rows (virtual keys)
-    const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key);
+    if (f.key == "MVRFacing") {
+        // NPC facing: step from what the game shows now (setNpcFacingKeys changes the original's LookAt only when needed,
+        // keeping its side and random looks).
+        setNpcFacingKeys(data, static_cast<int>(npcFacingOf(data).mode) + dir);
+        return;
+    }
+    const json v = data.contains(f.key) && !data[f.key].is_null() ? data[f.key] : fieldDefault(f.key, data.is_object() ? data.value("Type", 0) : 0);
     switch (f.kind) {
-        case Field::Bit: data[f.key] = abilityValue(data) ^ (f.values.empty() ? 0 : f.values[0]); break;
+        case Field::Bit: data[f.key] = ability::toggleCard(abilityValue(data), f.values.empty() ? 0 : f.values[0]); break;  // exclusive cards
         case Field::Bool: data[f.key] = !(v.is_boolean() && v.get<bool>()); break;
         case Field::Int: {
             const double n = (v.is_number() ? v.get<int>() : 0) + dir * f.step * (big ? 10 : 1);
@@ -1893,7 +1992,8 @@ void Editor::stepField(const Field& f, json& data, int dir, bool big) {
         case Field::Music: break;
         case Field::Choice: case Field::Text: {  // Text with options: left / right walk the suggestions
             if (f.options.empty()) break;
-            const std::string cur = v.is_string() ? v.get<std::string>() : "";
+            std::string cur = v.is_string() ? v.get<std::string>() : "";
+            if (f.key == "GameTheme") cur = pickerPair(cur, "").first;  // a twin style's listed entry (the file keeps its name until changed)
             auto it = std::find(f.options.begin(), f.options.end(), cur);
             const int n = static_cast<int>(f.options.size());
             int i = it == f.options.end() ? 0 : static_cast<int>(it - f.options.begin()) + dir;
@@ -1934,7 +2034,27 @@ void Editor::prompt(std::string label, std::string value, std::function<void(con
     promptText_ = std::move(value);
     promptDone_ = std::move(done);
     mode_ = Mode::Prompt;
+    promptDown_ = 0;
     SDL_StartTextInput();
+}
+
+// Every editor text prompt in the kit look (game/ui/TextPromptDialog): window, field, Cancel / OK pills with their key
+// badges, and the shared Back (the app turns a click on it into Esc = Cancel). Drawn over the whole UI canvas.
+void Editor::drawPrompt() {
+    kit::loadFonts(r_);
+    kit::setPixelFont(&skin_);
+    const kit::Canvas cv = kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
+    const textprompt::Layout l = textprompt::layout(cv.w, cv.h);
+    textprompt::View v;
+    v.label = promptLabel_;
+    v.text = promptText_;
+    v.mouseX = static_cast<float>(promptMouseX_);
+    v.mouseY = static_cast<float>(promptMouseY_);
+    v.down = static_cast<textprompt::Hit>(promptDown_);
+    textprompt::draw(r_, l, v);
+    const kit::FRect b = kit::backRect(cv.w < 340);
+    kit::backButton(r_, {b.contains(v.mouseX, v.mouseY), false, false, false}, cv.w < 340);
+    kit::end(r_);
 }
 
 // F2 "live text edit": the selected Text / Message object's text, typed straight in.
@@ -1961,6 +2081,10 @@ void Editor::settingsChanged(const std::string& key) {
         region_ = {};
         selItemCell_ = -1;
     } else if (key == "GameTheme" || key == "Theme" || key == "Title" || key == "MVRMusic" || key == "BackgroundTheme" || key == "PlayableCharacters") {
+        // b55: a style / theme switch loads sprites and sounds on this thread: "Loading theme" is painted first
+        // (only for the style / theme itself; the other keys are quick, and LoadingScope skips the frame when the last one was fast)
+        std::unique_ptr<LoadingScope> wait;
+        if (key == "GameTheme" || key == "Theme") wait = std::make_unique<LoadingScope>("Loading theme", true);
         viewer_.applySettings();
     } else if (key == "AbilityFlag") {
         viewer_.applyAbilities();
@@ -2030,7 +2154,7 @@ void Editor::jumpTo(const ListEntry& e) {
     tool_ = Tool::Select;
     camX_ = e.tx * T + T / 2 - WW() / 2.0;
     camY_ = e.ty * T + T / 2 - WH() / 2.0;
-    viewer_.setCamera(camX_, camY_);
+    viewer_.setCamera(camX_, camY_, false);  // centering on a found object stays inside the level
     camX_ = viewer_.cameraX();
     camY_ = viewer_.cameraY();
     SDL_StopTextInput();
@@ -2136,7 +2260,7 @@ std::vector<Editor::ManageRow> Editor::manageRows() const {
             rows.push_back({"Pixel art " + id, size, 1, i});
         }
     rows.push_back({"New pixel art...", "", 3, -1});
-    const std::string cur = raw.value("GameTheme", std::string());
+    const std::string cur = pickerPair(raw.value("GameTheme", std::string()), "").first;  // a DEMO2 pack / SML1GB level: its official entry
     int i = 0;
     for (const std::string& s : viewer_.styleNames())
         rows.push_back({"Game theme: " + s, s == cur || (cur.empty() && s == "SMB") ? "(this stage)" : "", 2, i++});
@@ -2213,6 +2337,47 @@ void Editor::handleManageEvent(const SDL_Event& e) {
         case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_z: case SDLK_SPACE: activate(manageFocus_); return;
         default: return;
     }
+}
+
+// The Esc menu's rows (menu_ rects, UI units inside the 416x240 menu area; the clicks use the same rects): the kit list
+// in the modern layout, the original's centred pixel buttons in the Classic one.
+void Editor::layoutEscMenu() {
+    menu_.items.clear();  // the rows follow the layout: the Classic menu keeps its old labels and has no Preferences
+    for (const EscRow& row : kEscRows)
+        if (modern() || row.classic) menu_.add(lang::pixelSafe(lang::tr(modern() ? row.label : row.classic)));  // the ASCII pixel font
+    if (!modern()) { menu_.layoutCentered(skin_.font(), W / 2, 52, 12, 6); return; }
+    const int n = static_cast<int>(std::size(kEscRows));
+    const int listH = n * (kEscRowH + kEscGap) - kEscGap;
+    menu_.layout((W - kEscW) / 2, (H - listH + kEscHead) / 2, kEscW, kEscRowH, kEscGap);
+}
+
+// The Esc menu in the kit (Beta 6): a window with a header strip, one row per command with its icon and key, the
+// focused row in the focus ring, at the editor's own size (beginScaled(uiScale): UI units = kit units).
+void Editor::drawEscMenuKit() {
+    const ScreenLayout& s = screenLayout();
+    kit::loadFonts(r_);
+    kit::setPixelFont(&skin_);
+    kit::beginScaled(r_, static_cast<float>(s.uiScale));
+    const kit::Look& K = kit::look();
+    constexpr float kTxt = 6.0f, kTiny = 5.0f;
+    const float ox = static_cast<float>(s.menuX), oy = static_cast<float>(s.menuY);
+    const UiRect b = menu_.bounds();
+    const kit::FRect win{ox + b.x - 6, oy + b.y - kEscHead - 4, b.w + 12.0f, b.h + kEscHead + 10.0f};
+    kit::window(r_, win);
+    kit::headerStrip(r_, {win.x, win.y, win.w, static_cast<float>(kEscHead)});
+    kit::icon(r_, kit::Icon::Pencil, win.x + 10, win.y + kEscHead / 2.0f, 8, K.accent, true);
+    kit::textMid(r_, "Editor", win.x + 18, win.y, static_cast<float>(kEscHead), 7, K.text, kit::Align::Left, kit::Weight::Bold);
+    for (size_t i = 0; i < menu_.items.size() && i < std::size(kEscRows); ++i) {
+        const UiRect& it = menu_.items[i].rect;
+        const kit::FRect rc{ox + it.x, oy + it.y, static_cast<float>(it.w), static_cast<float>(it.h)};
+        const bool f = static_cast<int>(i) == menu_.focus();
+        kit::propRow(r_, anim::id("escmenu.row", static_cast<uint32_t>(i) + 1), rc, {false, false, f, false});  // (the mouse moves the focus)
+        kit::icon(r_, kEscRows[i].icon, rc.x + 8, rc.cy(), 7, f ? K.accent : K.icon, f);
+        kit::textMid(r_, lang::tr(kEscRows[i].label), rc.x + 17, rc.y, rc.h, kTxt, f ? K.textBright : K.text, kit::Align::Left, kit::Weight::Bold);
+        if (kEscRows[i].key[0] && !PadPrompts::active)
+            kit::textMid(r_, kEscRows[i].key, rc.r() - 5, rc.y, rc.h, kTiny, K.textDim, kit::Align::Right);
+    }
+    kit::end(r_);
 }
 
 void Editor::drawManage() {
@@ -2360,8 +2525,23 @@ int Editor::panelFirstRow(int count, int focus, UiRect rc) {
     return std::clamp(focus - visible + 2, 0, std::max(0, count - visible));
 }
 
+namespace {
+constexpr float kPanelTxt = 6.0f;  // the modern field panel's text size (the Properties panel's)
+// The modern field panel's row in menu-area units (drawPanel and handlePanelEvent share it): rc minus its margins.
+kit::FRect panelRow(const UiRect& rc, int y, int rowH) {
+    return {rc.x + 3.0f, static_cast<float>(y), rc.w - 9.0f, static_cast<float>(rowH - 1)};
+}
+// Where a steppable row's "<" sits (its centre x), from the value's drawn width; ">" is always at row.r() - 4.5.
+float panelLeftArrowX(const kit::FRect& row, const std::string& value, bool steps) {
+    const float valR = row.r() - (steps ? 9.0f : 4.0f);
+    const float valW = std::min(row.w * 0.5f, kit::textW(value, kPanelTxt) + 1);
+    return valR - valW - 5;
+}
+}  // namespace
+
 bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fields, json& data, int& focus, UiRect rc,
-                              const std::function<void(const std::string&)>& changed) {
+                              const std::function<void(const std::string&)>& changed, bool kitRows) {
+    if (kitRows && e.type == SDL_MOUSEMOTION) { mouseX_ = e.motion.x; mouseY_ = e.motion.y; }  // the modern rows' hover (menu-area units)
     if (fields.empty()) return false;
     focus = std::clamp(focus, 0, static_cast<int>(fields.size()) - 1);
     const int top = rc.y + 16;
@@ -2370,7 +2550,8 @@ bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fiel
         return true;
     }
     if (e.type == SDL_MOUSEBUTTONDOWN && rc.contains(e.button.x, e.button.y)) {
-        const int row = panelFirstRow(static_cast<int>(fields.size()), focus, rc) + (e.button.y - top) / kRow;
+        const int shownFirst = panelFirstRow(static_cast<int>(fields.size()), focus, rc);  // as drawn (before the focus moves)
+        const int row = shownFirst + (e.button.y - top) / kRow;
         if (e.button.y < top || row >= static_cast<int>(fields.size())) return true;
         focus = row;
         const Field& f = fields[static_cast<size_t>(row)];
@@ -2381,6 +2562,11 @@ bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fiel
         }
         // Click the left half of the value to go down, the right half (or right-click: down) to go up.
         int dir = e.button.x < rc.x + rc.w - 30 ? -1 : 1;
+        if (kitRows && modern()) {  // the kit rows (not the object popover / property grid, drawn differently): "<" and everything left of it steps down, the value and ">" step up (b6-polish3 review)
+            const kit::FRect r = panelRow(rc, top + (row - shownFirst) * kRow, kRow);
+            const bool steps = (f.kind != Field::Text && f.kind != Field::Music) || !f.options.empty();
+            dir = static_cast<float>(e.button.x) < panelLeftArrowX(r, fieldValue(f, data), steps) + 4.0f ? -1 : 1;
+        }
         if (f.kind == Field::Bool || f.kind == Field::Bit || f.kind == Field::Text) dir = 1;
         else if (e.button.button == SDL_BUTTON_RIGHT) dir = -1;
         undoWhat_ = "Change " + f.label;
@@ -2426,8 +2612,8 @@ void Editor::handleEvent(const SDL_Event& event) {
             break;
         default: break;
     }
-    if (mode_ != Mode::Edit && mode_ != Mode::Playtest && mode_ != Mode::Theme &&
-        !(mode_ == Mode::Costume && modern())) {  // the Theme menu and the kit costume picker use the whole canvas
+    if (mode_ != Mode::Edit && mode_ != Mode::Playtest && mode_ != Mode::Theme && mode_ != Mode::Prompt &&
+        !(mode_ == Mode::Costume && modern())) {  // the Theme menu, the kit prompt and the kit costume picker use the whole canvas
         const ScreenLayout& s = screenLayout();
         if (e.type == SDL_MOUSEMOTION) { e.motion.x -= s.menuX; e.motion.y -= s.menuY; }
         if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) { e.button.x -= s.menuX; e.button.y -= s.menuY; }
@@ -2439,6 +2625,12 @@ void Editor::handleEvent(const SDL_Event& event) {
 
     switch (mode_) {
         case Mode::Playtest:
+            if (botBusy()) {  // the bot drives: no keys reach the game; the Stop button, F5 and Esc end it
+                if (e.type == SDL_MOUSEMOTION) { mouseX_ = e.motion.x; mouseY_ = e.motion.y; }
+                else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT && botStopRect().contains(e.button.x, e.button.y)) botStop();
+                else if (e.type == SDL_KEYDOWN && !e.key.repeat && (key == SDLK_F5 || key == SDLK_ESCAPE)) botStop();
+                return;
+            }
             if (e.type == SDL_KEYDOWN && !e.key.repeat && (key == SDLK_F5 || key == SDLK_ESCAPE)) {
                 endPlaytest(15);
                 return;
@@ -2454,14 +2646,26 @@ void Editor::handleEvent(const SDL_Event& event) {
                     while (!promptText_.empty() && (static_cast<unsigned char>(promptText_.back()) & 0xC0) == 0x80) promptText_.pop_back();
                     if (!promptText_.empty()) promptText_.pop_back();  // a whole UTF-8 character: continuation bytes, then the lead
                 } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_ESCAPE) {
-                    SDL_StopTextInput();
-                    mode_ = promptReturn_;
-                    if (key != SDLK_ESCAPE && promptDone_) {
-                        auto done = std::move(promptDone_);  // done() may open another prompt
-                        promptDone_ = nullptr;
-                        done(promptText_);
-                    }
+                    answerPrompt(std::string(promptText_), key != SDLK_ESCAPE);  // the keys are the buttons' badges
                 }
+            } else if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
+                // The kit prompt's real OK / Cancel buttons (mouse, and touch: SDL turns taps into mouse events). A button
+                // acts on release over it, so the release never falls through to the editor under the closed prompt.
+                const bool motion = e.type == SDL_MOUSEMOTION;
+                promptMouseX_ = motion ? e.motion.x : e.button.x;
+                promptMouseY_ = motion ? e.motion.y : e.button.y;
+                if (motion || (e.button.button != SDL_BUTTON_LEFT)) return;
+                const textprompt::Layout l = textprompt::layout(static_cast<float>(uiW()), static_cast<float>(uiH()));
+                const textprompt::Hit h = textprompt::hit(l, static_cast<float>(promptMouseX_), static_cast<float>(promptMouseY_));
+                if (e.type == SDL_MOUSEBUTTONDOWN) {
+                    promptDown_ = static_cast<int>(h);
+                    if (h == textprompt::Hit::Field) SDL_StartTextInput();  // a tap on the field brings the system keyboard back
+                    return;
+                }
+                const int downOn = promptDown_;  // a release counts only on the button the press started on
+                promptDown_ = 0;
+                if (h == textprompt::Hit::Ok && downOn == static_cast<int>(h)) answerPrompt(std::string(promptText_), true);
+                else if (h == textprompt::Hit::Cancel && downOn == static_cast<int>(h)) answerPrompt(std::string(promptText_), false);
             }
             return;
 
@@ -2497,8 +2701,9 @@ void Editor::handleEvent(const SDL_Event& event) {
             if (ev == UiMenu::Event::Cancelled) mode_ = Mode::Edit;
             if (ev != UiMenu::Event::Activated) return;
             mode_ = Mode::Edit;
-            static const char* const ids[] = {"", "test", "settings", "save", "saveas", "open", "new", "exit"};
-            if (menu_.focus() > 0) command(ids[menu_.focus()]);
+            // "Level bot": the pad's way to the bot panel; "Preferences" opens File > Preferences (modernCommand)
+            menuFrom_ = 0;  // Preferences from here drops down under File
+            if (const EscRow* row = escRowAt(menu_.focus(), !modern()); row && row->id[0]) modernCommand(row->id);
             return;
         }
 
@@ -2515,6 +2720,10 @@ void Editor::handleEvent(const SDL_Event& event) {
                 case StageSelectScreen::Action::Play: {
                     const size_t pickIndex = static_cast<size_t>(openList_.selected());
                     mode_ = Mode::Edit;
+                    if (pickIndex >= viewer_.levelCount() || !LevelViewer::canOpen(viewer_.levelPath(pickIndex))) {  // b6-polish3
+                        toast(LevelViewer::openErrorText(pickIndex < viewer_.levelCount() ? viewer_.levelPath(pickIndex) : std::string()));
+                        break;
+                    }
                     askLeave([this, pickIndex] {
                         viewer_.openLevel(pickIndex);
                         open();
@@ -2531,7 +2740,7 @@ void Editor::handleEvent(const SDL_Event& event) {
             if (e.type == SDL_KEYDOWN && (key == SDLK_ESCAPE || (key == SDLK_x && !ctrl))) { mode_ = Mode::Edit; return; }
             if (e.type == SDL_MOUSEBUTTONDOWN && !settingsRect().contains(e.button.x, e.button.y)) { mode_ = Mode::Edit; return; }
             handlePanelEvent(e, settingsFields(), viewer_.levelData(), settingsFocus_, settingsRect(),
-                             [this](const std::string& k) { settingsChanged(k); });
+                             [this](const std::string& k) { settingsChanged(k); }, true);
             return;
         }
 
@@ -2540,7 +2749,7 @@ void Editor::handleEvent(const SDL_Event& event) {
             if (customBlocksListEvent(e)) return;
             if (e.type == SDL_MOUSEBUTTONDOWN && !cbPanelRect().contains(e.button.x, e.button.y)) { mode_ = Mode::Edit; return; }
             handlePanelEvent(e, customBlockFields(), cbView_, cbFocus_, cbPanelRect(),
-                             [this](const std::string& k) { customBlockChanged(k); });
+                             [this](const std::string& k) { customBlockChanged(k); }, true);
             return;
         }
 
@@ -2647,7 +2856,7 @@ void Editor::handleEvent(const SDL_Event& event) {
             }
             case SDLK_ESCAPE:
                 if (selected_.valid() || region_.valid()) { clearSelection(); region_ = {}; }
-                else { menu_.setFocus(0); mode_ = Mode::Menu; }
+                else { layoutEscMenu(); menu_.setFocus(0); mode_ = Mode::Menu; }
                 return;
             case SDLK_DELETE: case SDLK_BACKSPACE: deleteSelection(); return;
             case SDLK_e: tool_ = Tool::Erase; return;
@@ -2774,7 +2983,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
                 if (worldAt(mouseX_, mouseY_, sx, sy)) { shapeX1_ = sx / T; shapeY1_ = sy / T; }
                 return;
             }
-            if (midDown_ && !panning_ && (std::abs(mouseX_ - panX_) > 3 || std::abs(mouseY_ - panY_) > 3)) panning_ = true;  // middle-drag
+            if (midDown_ && !panning_ && (std::abs(mouseX_ - panX_) >= 2 || std::abs(mouseY_ - panY_) >= 2)) panning_ = true;  // middle-drag
             if (panning_) {  // Hand tool, Space+drag, middle-drag: the level follows the mouse
                 const ScreenLayout& s = screenLayout();
                 camX_ = panCamX_ - (mouseX_ - panX_) * s.uiScale / s.worldPx;
@@ -3211,7 +3420,11 @@ void Editor::handleEditEvent(const SDL_Event& e) {
 // ---------------------------------------------------------------- tick / draw
 
 Editor::Action Editor::tick() {
+    // Device lost: dead pictures dropped before the background / picker makes any (never a blank PNG saved).
+    if (renderResets_ != LevelViewer::renderResets()) dropTexturesAfterReset();
     ++ticks_;
+    screenLayout().playView = mode_ == Mode::Playtest;  // the play-test shows the game's own view (Options > View / Zoom)
+    if (!previewSaves_.empty()) pollPreviewSaves();  // new theme PNGs written on a worker thread (any mode)
     if (mode_ == Mode::Edit && bgPreviews_) tickBackgroundPreviews();
     if (ticks_ >= 20 && ticks_ % 30 == 20 && mode_ == Mode::Edit && modern())  // screenshot checks (dev): MVR_EDITOR_DEMO
         if (const char* demo = std::getenv("MVR_EDITOR_DEMO"))
@@ -3223,27 +3436,27 @@ Editor::Action Editor::tick() {
         if (then) then();
     }
     fx_.tick();
-    if (ScreenLayout& s = screenLayout(); s.editorUi != layoutScale()) {  // modern layout: its own UI scale while editing
-        s.editorUi = layoutScale();
-        s.update(s.outW, s.outH);
-    }
+    syncLayout();  // modern layout: its own UI scale on every editor screen (the 416x240 pop-ups capped to fit)
     if (toastTicks_ > 0) --toastTicks_;
     if (fxTicks_ > 0) --fxTicks_;
     if (mode_ == Mode::Theme) { tickThemeMenu(); return Action::None; }
     if (mode_ == Mode::Music) musicPicker_.tick();
     if (mode_ == Mode::EnemyTemplate) tplEd_.tick();  // the preview runs at 60 Hz while the template editor is open
     if (exit_ || playInGame_) {
+        botRestore();  // insurance: the muted SFX / the player's character must never leak out of the editor
         restoreKitLook();  // the game's menus get their own look back
         const Action a = exit_ ? Action::Exit : Action::PlayInGame;
         exit_ = playInGame_ = false;
         viewer_.setPlaceholderDrawer(nullptr);
         viewer_.setHidden(false, false);
         screenLayout().editorUi = 0;
+        screenLayout().editorFitMenu = false;
         screenLayout().setZoom(100);
         return a;
     }
     if (mode_ == Mode::Playtest) {
         if (fx_.blocksInput()) return Action::None;  // the original skips the update while a fade out runs
+        if (botBusy()) { botTick(); return Action::None; }  // the level bot plays (EditorBot.cpp)
         viewer_.tick();
         switch (viewer_.takeEvent()) {
             case LevelViewer::Event::Cleared: endPlaytest(30); break;  // after the goal walk
@@ -3259,12 +3472,15 @@ Editor::Action Editor::tick() {
         }
         return Action::None;
     }
-    if (mode_ == Mode::Edit && tab_ == 2 && !modern() && ribbon_ && !previewQueue_.empty()) {  // Themes strip: one picture per frame
+    const bool themeStrip = mode_ == Mode::Edit && tab_ == 2 && !modern() && ribbon_;
+    if (themeStrip && !previewQueue_.empty()) {  // Themes strip: one picture per frame
         auto [style, theme] = previewQueue_.front();
         previewQueue_.erase(previewQueue_.begin());
         makePreview(style, theme, true);
-        if (viewer_.previewing()) viewer_.endPreview();
+        if (viewer_.previewing()) viewer_.endPreview();  // (3DS: drawn by the stage's viewer)
     }
+    // Small-memory platforms: the separate preview viewer goes once the strip is closed (the picker frees it on close too).
+    if (mode_ == Mode::Edit && !themeStrip && !bgPreviews_ && previewViewer_) releasePreviewViewer();
     if (mode_ == Mode::Edit) {
         camX_ += scrollX_ * kScrollSpeed * 100.0 / zoom_;
         camY_ += scrollY_ * kScrollSpeed * 100.0 / zoom_;
@@ -3520,7 +3736,8 @@ void Editor::drawOverlays() {
     const json& raw = viewer_.levelData();
     // Items in their cells (inside a block they are hidden in play, so the editor shows a small icon on the block).
     if (!hideItems_)
-        if (auto it = raw.find("Item"); it != raw.end() && it->is_array())
+        for (const char* itemKey : {"Item", LevelViewer::kEnemyBlockKey})  // enemies inside blocks get the same small badge
+        if (auto it = raw.find(itemKey); it != raw.end() && it->is_array())
             for (const json& o : *it) {
                 const int idx = o.value("Index", -1);
                 if (idx < 0) continue;
@@ -3622,6 +3839,7 @@ void Editor::drawOverlays() {
             SDL_RenderDrawLine(r_, static_cast<int>(trail_[i - 1][0]) - cx, static_cast<int>(trail_[i - 1][1]) - 1 - cy,
                                static_cast<int>(trail_[i][0]) - cx, static_cast<int>(trail_[i][1]) - 1 - cy);
     }
+    if (viewer_.stage() == 0) drawBotOverlay(cx, cy);  // the level bot's last answer: stuck / beaten tag, ghost
     // Selection: box and resize handle of the selected object, boxes of the others.
     const bool blink = (ticks_ / 15) % 2 == 0;
     auto drawSel = [&](const ObjRef& ref, bool primary) {
@@ -3687,6 +3905,70 @@ void Editor::drawInputs() {
 }
 
 void Editor::drawPanel(const char* title, const std::vector<Field>& fields, const json& data, int focus, UiRect rc) {
+    if (modern()) {
+        // The editor kit look at the editor's size (b6-polish3: Stage settings / Custom blocks drew the old 8 px pixel font,
+        // huge next to the Small editor): window + header strip, kit rows like the Properties panel. Same geometry as the
+        // classic window (16 u title, kRow rows; panelRow / panelLeftArrowX shared with handlePanelEvent).
+        // rc, the rows and the mouse are menu-area units (events arrive minus menuX / menuY); kit::beginScaled draws on the
+        // whole canvas (it drops the menu viewport), so every kit shape is moved by (ox, oy) (review: it sat up-left).
+        if (!abilitySheetTried_) { abilitySheetTried_ = true; abilities::loadImprovedSheet(viewer_.dataDirs(), abilitySheet_); }
+        SDL_Texture* cardTex = paletteTex_ && !abilitySheet_.frames.empty() ? paletteTex_->get(abilitySheet_.image) : nullptr;
+        struct CardIcon { int value; std::string label; int x, y; };
+        std::vector<CardIcon> cards;
+        kit::loadFonts(r_);
+        kit::setPixelFont(&skin_);
+        const ScreenLayout& sl = screenLayout();
+        kit::beginScaled(r_, static_cast<float>(sl.uiScale));
+        const float ox = static_cast<float>(sl.menuX), oy = static_cast<float>(sl.menuY);
+        const kit::Look& K = kit::look();
+        constexpr float kPTxt = kPanelTxt, kPHead = 16.0f;
+        const kit::FRect win{rc.x + ox, rc.y + oy, static_cast<float>(rc.w), static_cast<float>(rc.h)};
+        kit::window(r_, win);
+        kit::headerStrip(r_, {win.x, win.y, win.w, kPHead});
+        kit::icon(r_, kit::Icon::Gear, win.x + 10, win.y + kPHead / 2, 8, K.accent, true);
+        kit::textMid(r_, kit::fit(title, 7, win.w - 30, kit::Weight::Bold), win.x + 19, win.y, kPHead, 7, K.text, kit::Align::Left, kit::Weight::Bold);
+        const int top = rc.y + 16;
+        const int first = panelFirstRow(static_cast<int>(fields.size()), focus, rc);
+        int shown = 0;
+        for (size_t i = static_cast<size_t>(first); i < fields.size(); ++i) {
+            const int y = top + static_cast<int>(i - static_cast<size_t>(first)) * kRow;
+            if (y + kRow > rc.y + rc.h) break;
+            ++shown;
+            const Field& fd = fields[i];
+            const bool f = static_cast<int>(i) == focus;
+            const kit::FRect hit = panelRow(rc, y, kRow);  // menu-area units, as the clicks and mouseX_ are
+            const bool hov = hit.contains(static_cast<float>(mouseX_), static_cast<float>(mouseY_));
+            const kit::FRect row = hit.moved(ox, oy);  // where it is drawn
+            kit::propRow(r_, anim::id("edpanel.row", static_cast<uint32_t>(i - static_cast<size_t>(first)) + 1), row, {hov, false, f, false});
+            float labelX = row.x + 4;
+            if (fd.kind == Field::Bit && !fd.values.empty() && cardTex) {  // ability row: its improved card, drawn after the kit pass
+                const int ih = kRow - 1, iw = std::max(1, ih * 34 / 42);
+                cards.push_back({fd.values[0], fd.label, static_cast<int>(hit.x) + 1, y});  // menu-area units (the menu viewport)
+                labelX += iw + 3;
+            }
+            const bool steps = (fd.kind != Field::Text && fd.kind != Field::Music) || !fd.options.empty();
+            const std::string v = fieldValue(fd, data);
+            const float valR = row.r() - (steps ? 9.0f : 4.0f);
+            const float leftX = panelLeftArrowX(row, v, steps);
+            kit::textMid(r_, kit::fit(fd.label, kPTxt, leftX - 5 - labelX - 2, kit::Weight::Bold), labelX, row.y, row.h, kPTxt,
+                         f ? K.textBright : K.text, kit::Align::Left, kit::Weight::Bold);
+            kit::textMid(r_, kit::fit(v, kPTxt, row.w * 0.5f), valR, row.y, row.h, kPTxt, f ? K.textBright : K.textDim, kit::Align::Right);
+            if (steps) {  // the < > the clicks and Left / Right step
+                kit::icon(r_, kit::Icon::Left, leftX, row.cy(), 6, f ? K.accent : K.iconOff);
+                kit::icon(r_, kit::Icon::Right, row.r() - 4.5f, row.cy(), 6, f ? K.accent : K.iconOff);
+            }
+        }
+        if (static_cast<int>(fields.size()) > shown && shown > 0)
+            pane::scrollbar(r_, {win.r() - 3.5f, top + oy, 2, static_cast<float>(rc.y + rc.h - top - 2)}, static_cast<float>(first),
+                            static_cast<float>(shown), static_cast<float>(fields.size()), false);
+        kit::end(r_);  // back to the menu viewport and the UI scale
+        for (const CardIcon& c : cards) {  // the cards in menu-area UI units (the menu viewport, outside the kit canvas)
+            const int ih = kRow - 1, iw = std::max(1, ih * 34 / 42);
+            abilities::Card card{c.value, abilities::kindOf(c.value), c.label};
+            abilities::drawImprovedCard(r_, cardTex, abilitySheet_, card, c.x, c.y, static_cast<float>(iw) / 40.0f, static_cast<float>(ih) / 42.0f);
+        }
+        return;
+    }
     edlook::window(r_, skin_, rc, title);
     const int top = rc.y + 16;
     const size_t first = static_cast<size_t>(panelFirstRow(static_cast<int>(fields.size()), focus, rc));
@@ -3714,6 +3996,7 @@ void Editor::drawPanel(const char* title, const std::vector<Field>& fields, cons
 }
 
 void Editor::renderWorld(double alpha) {
+    if (renderResets_ != LevelViewer::renderResets()) dropTexturesAfterReset();  // device lost: no dead textures drawn
     viewer_.render(mode_ == Mode::Playtest ? alpha : 1.0);
     if (mode_ == Mode::Theme) return;  // the sample stage of the previews; the menu covers it
     if (mode_ != Mode::Playtest) drawOverlays();
@@ -3723,6 +4006,7 @@ void Editor::renderWorld(double alpha) {
 }
 
 void Editor::renderUi() {
+    if (renderResets_ != LevelViewer::renderResets()) dropTexturesAfterReset();
     drawUi();
     if (ask_.open && !modern()) {  // the classic layout: the question box over the game-style UI
         kit::setMinTextScale(0);
@@ -3737,11 +4021,14 @@ void Editor::drawUi() {
         explicit TextFloor(float s) { kit::setMinTextScale(s); }
         ~TextFloor() { kit::setMinTextScale(0); }
     } textFloor(modern() ? screenLayout().editorTextScale : 0.0f);
+    if (!modern() || mode_ == Mode::Playtest || mode_ == Mode::Theme) updateResizeCursor(false);  // only the shell sets one
     if (mode_ == Mode::Playtest) {
         viewer_.renderHud();
         if (viewer_.dialogue().on)  // the dialogue box (D14, kit), as in the game
             viewer_.setDialogueLayout(drawDialogue(r_, skin_, viewer_.dialogue(), anim::reduceMotion()));
+        drawClassicDialogueText(r_, skin_, viewer_.classicDialogueText());  // the Classic box's text, smooth (Beta 6 #29)
         if (showInputs_) drawInputs();
+        if (botBusy() && modern()) drawBotHud();  // "Checking: try 2 of 3, 45%" + Stop
         const std::string back = PadPrompts::active ? std::string(padButtonLabel(PadButton::Start, PadPrompts::style)) + ": back to editor"
                                                     : "F5 / Esc: back to editor";
         if (modern()) {  // a small pill in the corner at the editor's text size (Anthony: the old 4x pixel hint was huge)
@@ -3770,6 +4057,10 @@ void Editor::drawUi() {
         return;
     }
     if (mode_ == Mode::Theme) {
+        // The pictures this frame shows (previewFor fills it): kept until the next render, so every tick between two
+        // renders (GameLoop runs up to 5) works in the same order (b6-pickerperf review: it was cleared each tick).
+        previewSeen_.clear();
+        drawnSinceRender_ = false;
         if (modern()) { drawThemeKit(); return; }
         edlook::fill(r_, {0, 0, uiW(), uiH()}, L().bg);
         drawThemeMenu();
@@ -3796,6 +4087,7 @@ void Editor::drawUi() {
     }
     switch (mode_) {
         case Mode::Menu: {
+            if (modern()) { drawEscMenuKit(); break; }
             const UiRect b = menu_.bounds();
             edlook::window(r_, skin_, {b.x - 16, b.y - 22, b.w + 32, b.h + 32}, "Editor");
             for (size_t i = 0; i < menu_.items.size(); ++i) {  // themed rows (UiMenu::draw is the game's look)
@@ -3824,18 +4116,7 @@ void Editor::drawUi() {
         case Mode::PixelArt: drawPixelArt(); break;
         case Mode::EnemyTemplate: drawEnemyTemplate(); break;
         case Mode::Music: musicPicker_.draw(r_, skin_); break;
-        case Mode::Prompt: {
-            const UiRect rc{40, 88, W - 80, 52};
-            edlook::window(r_, skin_, rc, promptLabel_);
-            std::string shown = promptText_ + ((ticks_ / 20) % 2 ? "_" : " ");
-            const int maxChars = (rc.w - 20) / 6;  // long messages: show the end being typed
-            if (static_cast<int>(shown.size()) > maxChars) shown = "~" + shown.substr(shown.size() - static_cast<size_t>(maxChars - 1));
-            skin_.text(r_, shown, rc.x + 10, rc.y + 22, edlook::text(), BitmapFont::Align::Left, false);
-            skin_.text(r_, PadPrompts::active ? std::string(padButtonLabel(PadButton::A, PadPrompts::style)) + " = OK   " +
-                               padButtonLabel(PadButton::B, PadPrompts::style) + " = cancel"
-                                              : std::string("Enter = OK   Esc = cancel"), rc.x + rc.w / 2, rc.y + 38, edlook::text(), BitmapFont::Align::Center, false);
-            break;
-        }
+        case Mode::Prompt: drawPrompt(); break;
         default: break;
     }
     SDL_RenderSetViewport(r_, nullptr);

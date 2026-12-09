@@ -22,7 +22,7 @@ using worldmap::kCell;
 using worldmap::NodeType;
 constexpr int kW = Hud::kScreenW;
 constexpr int kTop = 32;  // the map starts under the HUD bar
-constexpr unsigned kHint = 0xFFB0B0B0, kGold = 0xFFFFD800;
+constexpr unsigned kHint = UiColor::TextSecondary, kGold = 0xFFFFD800;
 // Colours: the SMBD overworld palette's daytime row (ExGFX pack "SMBD Overworld.pal", row 4):
 // 008800 dark green, 58D800 grass, F8F8F8 white, B84018 brown, F8E878 sand, 6848F8 sea, 78A0F8 light blue, F8C040 orange.
 constexpr SDL_Color kGrass{0x58, 0xD8, 0x00, 255}, kSand{0xF8, 0xE8, 0x78, 255}, kEdge{0xB8, 0x40, 0x18, 255},
@@ -672,20 +672,8 @@ void WorldMapScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     else SDL_GetRendererOutputSize(r, &ow, &oh);
     const int k = std::max(1, std::min(ow / kW, oh / 240));
     const int mx = (ow - kW * k) / 2, my = (oh - 240 * k) / 2;
-    if (!seaTex_) {
-        std::vector<uint32_t> tile(64);
-        for (int y = 0; y < 8; ++y)
-            for (int x = 0; x < 8; ++x) tile[static_cast<size_t>(y * 8 + x)] = seaPixel(x, y);
-        seaTex_ = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 8, 8);
-        if (seaTex_) SDL_UpdateTexture(seaTex_, nullptr, tile.data(), 32);
-    }
-    const int t = 8 * 2 * k;  // the sea tile at the map's own scale (cells are 16 px = 8 GBC px at 2x)
-    if (seaTex_)
-        for (int y = ((my % t) + t) % t - t; y < oh; y += t)
-            for (int x = ((mx % t) + t) % t - t; x < ow; x += t) {
-                const SDL_Rect d{x, y, t, t};
-                SDL_RenderCopy(r, seaTex_, nullptr, &d);
-            }
+    // Beta 6 (Anthony): no water around the map; outside it is the plain dark menu backdrop (the picture maps' colour).
+    fill(r, SDL_Color{0x10, 0x10, 0x18, 255}, 0, 0, ow, oh);
     const SDL_Rect dst{mx, my, kW * k, 240 * k};
     SDL_RenderCopy(r, canvas_, nullptr, &dst);
     SDL_RenderSetScale(r, sx, sy);
@@ -900,8 +888,8 @@ void WorldMapScreen::drawOverlay(SDL_Renderer* r, const UiSkin& skin, int mx, in
         const float H = topH + 8 + kMenuItems * btnH + (kMenuItems - 1) * gap + 6 + footH;
         const FRect win{std::round(map.cx() - W / 2), std::round(cv.h / 2 - H / 2 + (1 - oc) * 4), W, H};
         kit::window(r, win, oc);
-        kit::roundFill(r, {win.x, win.y, W, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
-        kit::fill(r, {win.x, win.y + topH, W, win.h - topH - kit::rWindow}, L.window);
+        kit::roundFill(r, {win.x, win.y, W, topH + kit::windowR()}, kit::windowR(), L.panelAlt);
+        kit::fill(r, {win.x, win.y + topH, W, win.h - topH - kit::windowR()}, L.window);
         kit::fill(r, {win.x, win.y + topH - px1, W, px1}, L.border);
         kit::icon(r, Icon::Flag, win.x + 14, win.y + topH / 2, 9, L.accent, true);
         kit::textMid(r, "Map", win.x + 24, win.y, topH, 20.0f / 3, L.text, kit::Align::Left, kit::Weight::Heavy);
@@ -948,8 +936,8 @@ void WorldMapScreen::drawShop(SDL_Renderer* r, const kit::FRect& map) const {
     const float H = topH + 4 + rows * rowH + 4 + footH;
     const FRect win{std::round(map.cx() - W / 2), std::round(std::max(4.0f, cv.h / 2 - H / 2)), W, H};
     kit::window(r, win, 1);
-    kit::roundFill(r, {win.x, win.y, W, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
-    kit::fill(r, {win.x, win.y + topH, W, win.h - topH - kit::rWindow}, L.window);
+    kit::roundFill(r, {win.x, win.y, W, topH + kit::windowR()}, kit::windowR(), L.panelAlt);
+    kit::fill(r, {win.x, win.y + topH, W, win.h - topH - kit::windowR()}, L.window);
     kit::icon(r, Icon::Shop, win.x + 13, win.y + topH / 2, 9, L.accent, true);
     kit::textMid(r, "Shop", win.x + 23, win.y, topH, 20.0f / 3, L.text, kit::Align::Left, kit::Weight::Heavy);
     kit::textMid(r, "World " + std::to_string(world()) + " prices", win.x + 23 + kit::textW("Shop", 20.0f / 3, kit::Weight::Heavy) + 8, win.y, topH,

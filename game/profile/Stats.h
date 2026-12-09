@@ -25,6 +25,9 @@ void setCurrent(const Stats& s);
 uint64_t get(Counter c);
 // Adds `by` (never overflows past 999,999,999) and marks the stats as changed (for the autosave).
 void bump(Counter c, int by = 1);
+// Frozen: bump() counts nothing (the title's living background, LevelViewer::setScenery: no player, nothing is the player's).
+void setFrozen(bool on);
+bool frozen();
 // True once after a change: the caller saves the config.
 bool takeDirty();
 

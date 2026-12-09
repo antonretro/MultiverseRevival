@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <vector>
 
 namespace mvr {
@@ -38,6 +39,20 @@ public:
     // blockedAhead: the tile one step toward Mario is solid at the muzzle row. existing: live enemies of the fired id.
     Shot tick(bool inRange, bool blockedAhead, int existing, float marioX);
 
+    // Beta 5.2 (#54): gravity so Bill Blasters fall and ride moving platforms (Lift.h claimRiders/carryRiders).
+    void tickGravity(const std::function<bool(int, int)>& solidAt, float gravity, float stageH);
+    bool carriable() const { return !fallen_; }
+    float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
+    float halfWidth() const { return 8.0f; }
+    float left() const { return x_ - 8.0f; }
+    float right() const { return x_ + 8.0f; }
+    float carriedDx() const { return carriedDx_; }
+    bool fallen() const { return fallen_; }
+    bool onGround() const { return onGround_; }
+    void landOn(float topY) { y_ = topY; vy_ = 0.0f; onGround_ = true; }
+    void carry(float dx, float topY) { x_ += dx; y_ = topY; vy_ = 0.0f; carriedDx_ = dx; onGround_ = true; }
+
     float x() const { return x_; }
     float bottom() const { return y_; }
     int length() const { return length_; }
@@ -54,6 +69,8 @@ public:
 private:
     unsigned rand();
     float x_, y_;
+    float vy_ = 0.0f, carriedDx_ = 0.0f;
+    bool onGround_ = false, fallen_ = false;
     int length_, fireType_, interval_, chance_, maxCount_, age_ = 0;
     unsigned seed_;
 };

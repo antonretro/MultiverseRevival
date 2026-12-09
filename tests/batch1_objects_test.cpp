@@ -323,6 +323,20 @@ static void cheepCheep() {
     float startX = cc1.x();
     cc1.tick(ground, 0.33f);
     CHECK(cc1.x() < startX, "Cheep Cheep swims horizontally");
+
+    // B6 (Demo 2.1 FUN_00473ef0 / FUN_004742d0): out of water it falls (0.5 x gravity, cap 4) and lands; in water it swims and
+    // turns at the water's edge.
+    auto floorAt13 = [](int, int ty) { return ty >= 13 ? TileCollision::Solid : TileCollision::None; };
+    auto pool = [](float x, float y) { return x >= 64.0f && x < 160.0f && y >= 120.0f; };
+    CheepCheep dry(40, 100, 3011);
+    dry.tick(floorAt13, 0.33f, pool);
+    CHECK(!dry.swimming() && dry.y() > 100.0f && dry.vy() > 0.16f && dry.vy() < 0.17f, "B6 Cheep Cheep: out of water it falls (0.5 x stage gravity)");
+    for (int i = 0; i < 200; ++i) dry.tick(floorAt13, 0.33f, pool);
+    CHECK(dry.y() == 208.0f && !dry.swimming(), "B6 Cheep Cheep: out of water it lands on the ground, no floating");
+    CheepCheep wet(100, 160, 3011);
+    float minX = 1e9f, maxX = -1e9f;
+    for (int i = 0; i < 2000; ++i) { wet.tick(floorAt13, 0.33f, pool); minX = std::min(minX, wet.x()); maxX = std::max(maxX, wet.x()); }
+    CHECK(wet.swimming() && wet.y() == 160.0f && minX >= 64.0f && maxX < 160.0f, "B6 Cheep Cheep: in water it swims and turns at the water's edge");
 }
 
 static void lakituAndCloud() {
@@ -345,8 +359,18 @@ static void checkpointVineSigns() {
     CHECK(f.touches(90, 140, 100, 160, false), "Checkpoint: a 32 x 32 box on the placed point");
     CHECK(!f.touches(90, 100, 100, 120, false), "...not 60 px up");
     CHECK(f.touches(90, 100, 100, 120, true), "Classic pack: a 256 px tall line");
-    CHECK(f.frame(0) == 36 && f.frame(4) == 37 && f.frame(8) == 38 && f.frame(12) == 36, "Direction 0: 36 + (t % 12) / 4");
-    CHECK(CheckPointFlag(0, 0, 1).frame(4) == 40 && CheckPointFlag(0, 0, 2).frame(5) == 43, "Direction 1: 39 + t % 3; 2: 42 + (t & 15) / 4");
+    static_assert(CheckPointFlag::kWaveSlow == 2, "the tests below assume the half-speed wave");
+    CHECK(f.frame(0) == 36 && f.frame(7) == 36 && f.frame(8) == 37 && f.frame(16) == 38 && f.frame(24) == 36,
+          "Direction 0: 36 + (w % 12) / 4, w = t / 2 (8 ticks a frame, ours: the original's 4 looked too fast)");
+    CHECK(CheckPointFlag(0, 0, 1).frame(4) == 40 && CheckPointFlag(0, 0, 2).frame(10) == 43, "Direction 1: 39 + t % 3 (original pace); 2: 42 + (w & 15) / 4");
+    {
+        CheckPointFlag g(0, 0);
+        g.touch();
+        g.setToucherBase(CheckPointFlag::kTouchedLuigi);
+        CHECK(g.frame(0) == 39, "Touched: the 5-tick flip first");
+        for (int i = 0; i < 5; ++i) g.tick();
+        CHECK(g.frame(0) == 158 && g.frame(8) == 159, "...then Luigi's run (Demo 2.1: 158 + (t & 15) / 4)");
+    }
     CHECK(CheckPointFlag(0, 0, 8).frame(0) == -1, "Other directions draw nothing");
 
     VineLadder v(48, 160);  // Length 3
@@ -455,6 +479,22 @@ static void inGame(const std::vector<std::string>& dirs) {
         const int before = v.coins();
         play(v, 3);
         CHECK(v.coins() == before + 10, "10 Coin: picking it up adds 10 coins");
+        // v7.8 EffectCoin 0x13c4: the coin spins and hops for 30 ticks, then a 1000 sign adds its points [C].
+        CHECK(v.bigCoinFxCount() == 1, "10 Coin: the pick-up leaves its spin-and-hop effect");
+        const int scoreBefore = v.score();
+        play(v, 32);
+        CHECK(v.bigCoinFxCount() == 0 && v.scoreFxCount() == 1, "10 Coin: after 30 ticks the effect becomes a score sign");
+        CHECK(v.score() == scoreBefore + 1000, "10 Coin: the sign is worth 1000 (30 Coin 2000, 50 Coin 5000)");
+    }
+    {
+        BigCoinFx f;
+        f.value = 50;
+        float minY = 0;
+        for (int i = 0; i < 30; ++i) { f.tick(); minY = std::min(minY, f.y); }
+        CHECK(f.done() && minY < -14.0f && minY > -15.0f && f.y > -4.0f && f.y < -2.0f, "50 Coin effect: hops ~14 px up, ends ~3 px above");
+        CHECK(f.points() == 5000 && BigCoinFx{}.frame() == 0x37, "50 Coin effect: 5000 points; 10 Coin frames from 0x37");
+        CHECK(ScoreFx::digitFrame(1) == 8 && ScoreFx::digitFrame(0) == 13 && ScoreFx::digitFrame(5) == 11 && ScoreFx::digitFrame(3) == 13,
+              "Score sign digits: Effect.sprite 8 ('1'), 13 ('0'), 11 ('5'); missing digits fall back to 13");
     }
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);

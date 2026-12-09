@@ -13,9 +13,14 @@ namespace mvr {
 //   stake        a ChainChompStake (frame 0x44) is made at the chomp's own place; the chain anchors 2 px above it      (confirmed)
 //   chain        4 links (frame 0x43), 12 px apart at most; the chomp stops dead (vx = vy = 0) more than 48 px from the
 //                anchor (measured from y - 4); at 64 px the chain snaps, "Kicked", and it runs free                    (confirmed numbers)
-//   waiting      hops: vy = -sin(2 deg * age) * 0.5, so a hop is 90 ticks up and 90 down; once the hop is older than
-//                120 ticks and it is within 16 px of the stake it stands still (state 2)                               (confirmed formula;
-//                                                                                                                       the walk back to the stake inferred)
+//   waiting      (state 4, vf52 @ 0x00571690; B6 fix) real hops: off the ground gravity 1.0 x stage gravity, capped 4.0
+//                (vf62(1.0, 4.0)); on the ground vy = -2.0, so it hops on every landing; at the chain limit it heads back
+//                to the stake at +-1.0; a missing floor tile ahead (the stake's row, 4 px past its edge) turns it round;
+//                once older than 120 ticks and within 16 px of the stake it stands still (state 2)                     (confirmed)
+//                The old build used vf115's sine bob (vy = -sin(2 deg * age) * 0.5, no gravity) for every chomp, so a
+//                chomp hung in the air: vf115 is the Winged flutter (state 0x46, entered only when Winged is set) (confirmed)
+//   standing     off the ground it falls (vf50: vf62(1.0, no cap)) unless Winged                                       (confirmed)
+//   stake        the ChainChompStake settles on the ground under its spot (its vf122 snaps Y to the ground)          (inferred)
 //   standing     36 ticks (age 0x24), then the lunge                                                                    (confirmed)
 //   lunge target Mario's position, or with 1 in 2 odds Mario +- (rand % 100 - rand % 100) in each axis; a target below
 //                the chomp is mirrored above it; v = (target - position) / 10 per axis, clamped to +-4                  (confirmed)
@@ -31,13 +36,14 @@ public:
     enum class State { Hop, Stand, Lunge, Dying, Gone };
     using CollisionFn = std::function<TileCollision(int tx, int ty)>;
 
-    ChainChomp(float feetX, float feetY, bool chained = true, bool powerUp = false, unsigned seed = 3021);
+    ChainChomp(float feetX, float feetY, bool chained = true, bool powerUp = false, unsigned seed = 3021, bool winged = false);
 
     void tick(const CollisionFn& c, float stageGravity, float marioX, float marioY);
     void knockAway(float fromX);
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { stakeX_ += x - x_; stakeY_ += y - y_; x_ = x; y_ = y; }  // a crate lets it out
     float halfWidth() const { return 7.0f; }
     float height() const { return 16.0f; }
     State state() const { return state_; }
@@ -46,6 +52,10 @@ public:
     bool gone() const { return state_ == State::Gone; }
     bool harmful() const { return state_ != State::Dying && state_ != State::Gone; }
     bool powerUp() const { return powerUp_; }
+    bool winged() const { return winged_; }
+    bool onGround() const { return onGround_; }
+    float vy() const { return vy_; }
+    static constexpr float kHopVy = -2.0f, kFreeHopVy = -2.5f, kFallCap = 4.0f;
     float stakeX() const { return stakeX_; }
     float stakeY() const { return stakeY_; }
     float anchorX() const { return stakeX_; }
@@ -67,8 +77,10 @@ private:
     void moveX(const CollisionFn& c);
     void moveY(const CollisionFn& c);
     void updateLinks();
+    void settleStake(const CollisionFn& c);
+    int chainLimit();  // 0 slack, 1 taut (stopped dead), 2 snapped (FUN_00570800)
     float x_, y_, stakeX_, stakeY_, vx_ = 0, vy_ = 0, levelBottom_ = 4096;
-    bool chained_, powerUp_, onGround_ = false, falling_ = false;
+    bool chained_, powerUp_, winged_ = false, onGround_ = false, falling_ = false, stakeSettled_ = false;
     State state_ = State::Hop;
     int age_ = 0, facing_ = -1;
     unsigned seed_;

@@ -40,7 +40,7 @@ void Changelog::update(const UiInput& in) {
 void Changelog::music() {
     // The title's music when it opened at start, or from Options over the title.
     if (a.changelogReturn == ScreenId::Title || (a.changelogReturn == ScreenId::Options && a.optionsReturn == ScreenId::Title))
-        a.audio.playBGM(mvr::TitleScreen::kBgm);
+        a.playTitleBgm();
 }
 
 const MenuScreenBase* Changelog::menu() {

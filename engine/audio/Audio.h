@@ -33,6 +33,9 @@ public:
     void setSearchDirs(std::vector<std::string> soundDirs, std::vector<std::string> bgmDirs);
 
     void playSE(const std::string& name);
+    // The same effect at another pitch (100 = as recorded; 125 = higher and shorter): the dialogue's talk blips give each speaker
+    // a voice from the style's own "Text" sound (ours). The pitched copy is made once (resampled) and cached with the effect.
+    void playSEPitched(const std::string& name, int pitchPct);
     // Sound effects muted (the title's demo play behind the menu, ours); the music is not affected.
     void setSeMuted(bool on) { seMuted_ = on; }
     // A synthesized General MIDI note (music blocks; engine/audio/NoteSynth.h). Cached per program / note / length / velocity.
@@ -58,6 +61,9 @@ public:
     std::string findBgmIn(const std::string& name, const std::vector<std::string>& bgmDirs) { return lib_.findMusic(name, bgmDirs); }
     void stopBGM();
     void pauseBGM(bool paused);  // GameStatePause: FMOD Channel::setPaused on the BGM channel (confirmed)
+    // A factor on the Music volume, 0..1 (ours: the pause menu's "Lower", engine/audio/PauseMusic.h). 1 = unchanged.
+    void setBgmGain(float gain);
+    float bgmGain() const { return bgmGain_; }
     const std::string& bgm() const { return bgmName_; }
     // Full path of the track `name` in the current BGM folders ("" = none). Works without a device (release check).
     std::string bgmPath(const std::string& name) { return lib_.findMusic(name, bgmDirs_); }
@@ -99,12 +105,15 @@ private:
     std::vector<Task> tasks_;
     std::string pendingName_, pendingPath_;  // a playBGMAsync waiting for its decode
     bool pendingLoop_ = true;
+    int loadingId_ = 0;  // the "Loading music" wait (engine/ui/Loading.h) while a playBGMAsync decode is pending
+    void syncLoading();
     std::shared_ptr<Music> loadMidi(const std::string& path, const std::vector<uint8_t>& bytes);
     static int renderThread(void* music);
 
     bool open_ = false;
     int freq_ = 44100, channels_ = 2;
     int volumeBGM_ = 100, volumeSE_ = 100;
+    float bgmGain_ = 1.0f;  // setBgmGain; read by the audio thread under the lock
     SoundLibrary lib_;
     std::vector<std::string> soundDirs_, bgmDirs_;
     std::unordered_map<std::string, Mix_Chunk*> chunks_;          // SE cache (nullptr = not found)
@@ -119,5 +128,6 @@ private:
 };
 
 inline void playSE(const std::string& name) { Audio::get().playSE(name); }
+inline void playSEPitched(const std::string& name, int pitchPct) { Audio::get().playSEPitched(name, pitchPct); }
 
 }  // namespace mvr

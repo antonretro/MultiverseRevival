@@ -78,13 +78,21 @@ bool Play::touch(const TouchEdge& t) {
 
 void Play::update([[maybe_unused]] const UiInput& in) {
     a.viewer.tick();
+    if (a.viewer.loadFailed()) {  // b6-loadfix review: a stage hop (pipe, sky, entrance stage) whose set-up failed (out of memory):
+        // the viewer holds an empty stage, so a toast and back where the run came from, never a blank screen
+        a.gameToasts.push(a.viewer.loadError() == mvr::LevelViewer::kOutOfMemoryError ? a.viewer.loadError()
+                                                                                        : std::string("This stage could not be opened"),
+                          true);
+        a.backFromFailedLoad();
+        return;
+    }
     ++a.stageFrames;  // the STAGE CLEAR card's CLEAR TIME (60 ticks a second)
     if (a.run == Run::Adventure) ++a.advFrames;
     if (a.run == Run::Tutorial)  // tip boxes by Mario's column, main stage only (the pipe room has none)
         a.tutTip = a.viewer.stage() == 0 ? a.tutTracker.update(a.tutScript, static_cast<int>(a.viewer.playerX()) / 16) : -1;
     switch (a.clearCheck ? a.clearCheckEvent(a.viewer.takeEvent()) : a.viewer.takeEvent()) {
         case mvr::LevelViewer::Event::Died:  // GameStateDie: 20-frame fade out (confirmed)
-            a.transition(Fx::FadeOut, 20, [&] { a.viewer.continueAfterDeath(); a.showIntro(); });
+            a.transition(Fx::FadeOut, 20, [&] { a.viewer.continueAfterDeath(); a.showIntro(true); });
             break;
         case mvr::LevelViewer::Event::TimeUp:
             a.result.open(mvr::ResultBanner::Kind::TimeUp);
@@ -196,10 +204,11 @@ void Play::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int
         const std::string key = mvr::PadPrompts::active ? std::string("Up")
                                                          : std::string(SDL_GetKeyName(a.config.keys[mvr::GameConfig::kUp]));
 #endif
-        mvr::drawTalkPrompt(r, a.skin, tp.screenX, tp.screenY, key, static_cast<int>(SDL_GetTicks() / 16), a.config.reduceMotion);
+        mvr::drawTalkPrompt(r, a.skin, tp.screenX, tp.screenY, key, static_cast<int>(SDL_GetTicks() / 16), a.config.reduceMotion, tp.alpha);
     }
     if (a.viewer.dialogue().on)  // the dialogue box (D14, kit), above the HUD; it reports its pages back to the level
         a.viewer.setDialogueLayout(mvr::drawDialogue(r, a.skin, a.viewer.dialogue(), a.config.reduceMotion));
+    mvr::drawClassicDialogueText(r, a.skin, a.viewer.classicDialogueText());  // the Classic box's text, smooth (Beta 6 #29)
     if (a.run == Run::Tutorial && a.tutTip >= 0 && a.tutTip < static_cast<int>(a.tutScript.tips.size())) {
         const mvr::tutorial::Tip& tip = a.tutScript.tips[static_cast<size_t>(a.tutTip)];
         const std::string text = mvr::tutorial::fillKeys(tip.text, [&](const std::string& act) {

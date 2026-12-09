@@ -139,12 +139,14 @@ int main() {
         OnlineLevelStore store((tmp / "dead.json").string());
         std::vector<StageMeta> list;
         std::string error;
+        // A dead server reads as offline, or as timed out when the connect attempt hits the 1.5 s limit (both mean unreachable).
+        auto unreachable = [](const std::string& e) { return e == OnlineStageService::offlineMessage() || e == "The level server timed out."; };
         const auto t0 = std::chrono::steady_clock::now();
         check(!dead.fetchList(list, error), "offline fetch fails");
-        check(error == OnlineStageService::offlineMessage(), "offline text: " + error);
+        check(unreachable(error), "offline text: " + error);
         check(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(8), "offline fetch does not hang");
         StageMeta found;
-        check(!dead.findByCode("ABC-DEF-GHJ", found, error) && error == OnlineStageService::offlineMessage(), "offline code lookup");
+        check(!dead.findByCode("ABC-DEF-GHJ", found, error) && unreachable(error), "offline code lookup: " + error);
         check(!dead.findByCode("nope", found, error) && error.find("9 letters") != std::string::npos, "bad code text: " + error);
         UploadResult up;
         check(!runUpload(dead, store, "a.sfmb_map", c1, up) && up.message.find("clear check") != std::string::npos, "no proof: locked: " + up.message);

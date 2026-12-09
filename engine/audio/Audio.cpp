@@ -1,5 +1,6 @@
 #include "engine/audio/Audio.h"
 #include "engine/platform/Vfs.h"
+#include "engine/ui/Loading.h"
 
 #include <SDL.h>
 #include <SDL_mixer.h>
@@ -162,6 +163,56 @@ void Audio::playSE(const std::string& name) {
     // The same effect again cuts the previous one off instead of stacking (coins, stomps). Status: inferred.
     if (auto it = lastChannel_.find(name); it != lastChannel_.end() && Mix_Playing(it->second) && Mix_GetChunk(it->second) == c)
         Mix_HaltChannel(it->second);
+    const int ch = Mix_PlayChannel(-1, c, 0);
+    if (ch >= 0) lastChannel_[name] = ch;
+}
+
+void Audio::playSEPitched(const std::string& name, int pitchPct) {
+    pitchPct = std::clamp(pitchPct, 50, 200);
+    if (pitchPct == 100) return playSE(name);
+    if (!open_ || name.empty() || volumeSE_ == 0 || seMuted_) return;
+    // Cached beside the plain effect (chunks_ is cleared when the style's sound folders change); the key can't be a file name.
+    const std::string key = name + "\x01" + std::to_string(pitchPct);
+    Mix_Chunk* c = nullptr;
+    if (auto it = chunks_.find(key); it != chunks_.end()) {
+        c = it->second;
+    } else {
+        Mix_Chunk* src = chunk(name);
+        const size_t chans = static_cast<size_t>(std::max(1, channels_));
+        const size_t frames = src ? src->alen / (sizeof(int16_t) * chans) : 0;
+        if (frames > 1) {
+            // Linear resampling of the device-format (16-bit) PCM: pitch up = fewer frames.
+            const size_t out = std::max<size_t>(1, frames * 100 / static_cast<size_t>(pitchPct));
+            c = static_cast<Mix_Chunk*>(SDL_calloc(1, sizeof(Mix_Chunk)));
+            if (c) {
+                c->alen = static_cast<Uint32>(out * chans * sizeof(int16_t));
+                c->abuf = static_cast<Uint8*>(SDL_malloc(c->alen));
+                c->allocated = 1;
+                c->volume = src->volume;
+                if (!c->abuf) { SDL_free(c); c = nullptr; }
+            }
+            if (c) {
+                const auto* in = reinterpret_cast<const int16_t*>(src->abuf);
+                auto* dst = reinterpret_cast<int16_t*>(c->abuf);
+                for (size_t j = 0; j < out; ++j) {
+                    const double pos = static_cast<double>(j) * pitchPct / 100.0;
+                    const size_t i0 = std::min(static_cast<size_t>(pos), frames - 1), i1 = std::min(i0 + 1, frames - 1);
+                    const double f = pos - static_cast<double>(i0);
+                    for (size_t k = 0; k < chans; ++k) {
+                        const double a = in[i0 * chans + k], b = in[i1 * chans + k];
+                        dst[j * chans + k] = static_cast<int16_t>(a + (b - a) * f);
+                    }
+                }
+            }
+        }
+        chunks_[key] = c;
+    }
+    if (!c) return playSE(name);  // nothing to resample: the plain effect (or silence when it is missing)
+    // A blip cuts the last one off (as playSE does for the same effect), only if that channel still plays this effect.
+    if (auto it = lastChannel_.find(name); it != lastChannel_.end() && Mix_Playing(it->second)) {
+        const Mix_Chunk* playing = Mix_GetChunk(it->second);
+        if (playing == c || playing == chunks_[name]) Mix_HaltChannel(it->second);
+    }
     const int ch = Mix_PlayChannel(-1, c, 0);
     if (ch >= 0) lastChannel_[name] = ch;
 }
@@ -377,6 +428,11 @@ void Audio::playBGMAsync(const std::string& name, bool loop) {
     bool prepared = false;
     for (const Task& t : tasks_) prepared = prepared || (t.path == path && t.done->load());
     if (!open_ || path.empty() || cached || prepared || midiName(path)) {  // nothing slow to wait for
+        if (open_ && !path.empty() && !cached && !prepared) {  // a MIDI: its SoundFont loads here, on the main thread, so say so
+            LoadingScope wait("Loading music", true);
+            restartBGM(name, loop);
+            return;
+        }
         restartBGM(name, loop);
         return;
     }
@@ -389,9 +445,16 @@ void Audio::playBGMAsync(const std::string& name, bool loop) {
 #endif
 }
 
+// The "Loading music" spinner follows pendingName_: open while a song waits for its decode (the screen keeps running).
+void Audio::syncLoading() {
+    if (!pendingName_.empty() && !loadingId_) loadingId_ = LoadingIndicator::get().begin("Loading music");
+    else if (pendingName_.empty() && loadingId_) { LoadingIndicator::get().end(loadingId_); loadingId_ = 0; }
+}
+
 void Audio::pump() {
+    syncLoading();
     if (!open_ || pendingName_.empty()) return;
-    if (pendingName_ != bgmName_) { pendingName_.clear(); return; }  // something else was asked for meanwhile
+    if (pendingName_ != bgmName_) { pendingName_.clear(); syncLoading(); return; }  // something else was asked for meanwhile
     bool queued = false;
     for (const Task& t : tasks_)
         if (t.path == pendingPath_) {
@@ -401,6 +464,7 @@ void Audio::pump() {
     const std::string name = pendingName_;
     pendingName_.clear();
     restartBGM(name, pendingLoop_);  // the finished decode is taken from tasks_ (or, if it was dropped, loaded here)
+    syncLoading();
     (void)queued;
 }
 
@@ -560,6 +624,15 @@ void Audio::pauseBGM(bool paused) {
     SDL_UnlockMutex(g_lock);
 }
 
+void Audio::setBgmGain(float gain) {
+    gain = std::clamp(gain, 0.0f, 1.0f);
+    if (gain == bgmGain_) return;
+    if (!open_) { bgmGain_ = gain; return; }
+    SDL_LockMutex(g_lock);
+    bgmGain_ = gain;
+    SDL_UnlockMutex(g_lock);
+}
+
 bool Audio::bgmFinished() const {
     if (!pendingName_.empty()) return false;  // a song still decoding is not "finished" (callers would restart it)
     if (!open_) return !bgmName_.empty();  // no device: jingles "end" at once so the game moves on
@@ -600,7 +673,7 @@ void Audio::hook(void* self, uint8_t* stream, int len) {
     Music* m = a->music_.get();
     if (m && !m->paused && !m->finished && m->frames > 0) {
         const int ch = std::max(1, a->channels_);
-        const int vol = a->volumeBGM_ * 256 / 100;
+        const int vol = static_cast<int>(a->volumeBGM_ * 256 / 100 * a->bgmGain_);  // bgmGain_: the pause menu's Lower
         auto* out = reinterpret_cast<int16_t*>(stream);
         const int16_t* src = m->data;
         const int64_t outFrames = len / (2 * ch);

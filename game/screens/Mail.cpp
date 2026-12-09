@@ -27,7 +27,7 @@ void Mail::update(const UiInput& in) {
 }
 
 // The title music keeps playing under it.
-void Mail::music() { a.audio.playBGM(mvr::TitleScreen::kBgm); }
+void Mail::music() { a.playTitleBgm(); }
 
 void Mail::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
     a.mailScreen.draw(r, a.skin);

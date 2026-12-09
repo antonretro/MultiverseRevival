@@ -55,9 +55,23 @@ const SpriteSheet& LevelViewer::marioLook() const {
 // that pokes out of the box is fixed with the sprite's draw offset, never the box.
 void LevelViewer::fitBoxToSprites() {
     const auto& tj = themeSettings_.raw();
-    player_.setSmallHeight(static_cast<float>(tj.value("ControllableObjectSmallHeight", 16)));
-    // Toad's big hitbox is 24 px (Toad::vfunction232 @005c1610, confirmed); every other character uses the style's height.
-    player_.setBigHeight(character::baseName(character_) == "Toad" ? 24.0f : static_cast<float>(tj.value("ControllableObjectBigHeight", 32)));
+    float small = static_cast<float>(tj.value("ControllableObjectSmallHeight", 16));
+    // Toad's big hitbox is 24 px; every other tall character is capped at 30 px (never 32 px, so 2-tile tunnels never snag).
+    const float styleBig = std::min(30.0f, static_cast<float>(tj.value("ControllableObjectBigHeight", 30)));
+    float big = character::baseName(character_) == "Toad" ? 24.0f : styleBig;
+    // Beta 5.5 (Anthony, hitbox per sprite): each form's box is its own sprite measured, not a style number: small = the small
+    // Idle sprite's height (at most one tile), big / suit = the worn form's Idle sprite height minus 2 px (SMB1 32 -> 30, at most
+    // 30 so two-tile gaps stay open), never below the small box. The style numbers above stay as the fallback when a sheet
+    // can't be read. [ours]
+    const float sIdle = mario_.frames.empty() ? 0.0f : costume::headHeight(mario_, "Idle", spriteDirs_);
+    if (sIdle > 0) small = std::clamp(sIdle, 8.0f, 16.0f);
+    const SpriteSheet* bigSheet = formSheet();
+    if (!bigSheet && !marioBig_.frames.empty()) bigSheet = &marioBig_;
+    const float bIdle = bigSheet ? costume::headHeight(*bigSheet, "Idle", spriteDirs_) : 0.0f;
+    // Toad's 24 px is the decomp's own (Toad::vfunction232 @005c1610): it stays, whatever his sprite measures.
+    if (bIdle > 0 && character::baseName(character_) != "Toad") big = std::clamp(bIdle - costume::kBoxBelowSprite, small, 30.0f);
+    player_.setSmallHeight(small);
+    player_.setBigHeight(big);
 }
 
 // Applies a form to the player and the form's movement flags. Clearing a form never changes Mario's size (the callers
@@ -68,7 +82,10 @@ void LevelViewer::setForm(powerup::Form f) {
     if (f != powerup::Form::None) player_.setBig(true);  // every suit is a big form
     player_.setFrog(f == powerup::Form::Frog);
     player_.setFloat(f == powerup::Form::Raccoon || f == powerup::Form::Tanooki);
-    player_.setExtraJumps(f == powerup::Form::Cloud || f == powerup::Form::Bubble ? 1 : 0);
+    // Cloud: one extra jump (ours). Bubble Flower: none. Its only move is the bubble shot on Run (Demo 2.1 FUN_005d68a0,
+    // LevelViewerBubbles.cpp); the Demo's air-move check FUN_005e7c80 lets power state 0x11 (Cloud) through, never 0x17
+    // (Bubble). [C] The extra jump it had here was ours and played as a double jump (Anthony, Beta 6).
+    player_.setExtraJumps(f == powerup::Form::Cloud ? 1 : 0);
     player_.setPropeller(f == powerup::Form::Propeller);
     player_.setWeird(f == powerup::Form::Weird);  // high jump, floaty gravity ([guess] numbers in Player.h)
     player_.setGiant(giant);
@@ -217,6 +234,19 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
         dashTicks_ = 45;    if (dashTicks_ > 0 && (form_ == powerup::Form::Shell || form_ == powerup::Form::Penguin))
         player_.slide(3.3f * static_cast<float>(dir));  // original's kicked-shell speed; the slide itself is ours
 
+    // Crates (Demo 2.1, Crate vf61 @005019e0):
+    //   Blue Shell slide: ControllableObject vf130 / vf143 (@005d8fe0 / @005db230, form 0xc) send attack kind 5 to the events
+    //   list objects their box meets, skipping a POW / crate they stand on (bottom overlap 0..2 px) [C]: class 0xb, 3 damage, not
+    //   Metal (Mario's +0x7c "big" byte taken as 0 [I]). The Penguin slide is ours, not that state: no crate hit.
+    //   Tail: RaccoonTail 0xfa? (vf40 @00458360 -> @004584b0) sends kind 1 to the events list too [C]: class 3, 3 damage, not
+    //   Metal. Its box is our tail window's (24 px each side) [I]; it hits every tick of the window, the crate's own 2-tick wait
+    //   (+0x148) spacing the hits [I: whether the tail object skips what it already hit is not read].
+    {
+        const float px = player_.x(), py = player_.y(), ph = player_.height(), hw = player_.halfWidth();
+        if (dashTicks_ > 0 && form_ == powerup::Form::Shell) attackCrates(px - hw, py - ph, px + hw, py - 3.0f, 5);
+        if (tailTicks_ > 0) attackCrates(px - 24.0f, py - ph - 4.0f, px + 24.0f, py + 4.0f, 1);
+    }
+
     // Tail attack: every enemy close to Mario is knocked away (RaccoonAttack window).
     if (tailTicks_ > 0) {
         const float px = player_.x(), py = player_.y(), ph = player_.height();
@@ -248,7 +278,7 @@ void LevelViewer::updateFormProjectiles() {
                 e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - b.x()) < e.halfWidth() + 4 &&
                 b.y() > e.y() - e.height() - 8 && b.y() - 8 < e.y()) {
-                e.freeze(360);  // 6 s (ours)
+                e.freeze(Enemy::kIceLife);  // 600 ticks, the FrozenIce block's life (Enemy.h freeze)
                 score_ += 100;
                 playSE("Freeze");  // name confirmed (Resources/Sound)
                 b.pop();
@@ -265,6 +295,10 @@ void LevelViewer::updateFormProjectiles() {
         h.tick(stageGravity_);
         if (h.x() < camX_ - T || h.x() > right + T || h.y() > bottom) h.pop();
         if (!h.alive()) continue;
+        // Crates: ThrownHammer vf359 (@00452b10) sends attack kind 7 to the events list objects it meets [C]: class 2, 2 damage,
+        // not Metal; the hammer flies on [I].
+        attackCrates(h.x() - ThrownHammer::kHalfWidth, h.y() - ThrownHammer::kHalfHeight, h.x() + ThrownHammer::kHalfWidth,
+                     h.y() + ThrownHammer::kHalfHeight, 7);
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway ||
                 e.state() == Enemy::State::Squashed) continue;

@@ -57,6 +57,11 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
         else if (a == "--levels-discord") la.startOnDiscord = true;
         else if (a == "--my-levels") la.startInMyLevels = true;
         else if (a == "--stage-clear" && i + 1 < args.size()) la.startStageClear = args[++i];
+        else if (a == "--editor-level" && i + 1 < args.size()) la.editorLevel = args[++i];
+        else if (a == "--record" && i + 1 < args.size()) la.recordFile = args[++i];
+        else if (a == "--bot-watch") la.botWatch = true;
+        else if (a == "--bot-result" && i + 1 < args.size()) la.botResultFile = args[++i];
+        else if (a == "--play-level" && i + 1 < args.size()) la.playLevel = args[++i];
         else if (a == "--dialogue-shot" && i + 1 < args.size()) la.startDialogueShot = args[++i];
         else if (a == "--game-over" && i + 1 < args.size()) la.startGameOver = args[++i];
         else if (a == "--classic-menus") la.classicMenus = true;
@@ -111,6 +116,25 @@ LaunchArgs parseLaunchArgs(int argc, char** argv) {
     for (auto it = dataDirs.begin(); it != dataDirs.end();)
         if (mvr::StyleCatalog::looksLikePackDir(*it)) { mvr::StyleCatalog::addPackDir(*it); it = dataDirs.erase(it); }
         else ++it;
+    // Ours (data/ours, "Ours" next to the exe): the original Stickman style ships with every build. It goes in as the LAST data
+    // folder, so the real games' styles win everywhere and it only fills in what is missing; with no other data at all it is
+    // the whole game (oursOnly), playable without the separate graphics download.
+    {
+        namespace fs = std::filesystem;
+        const std::string base = mvr::vfs::baseDir();
+        const fs::path tries[] = {fs::path(base) / "Ours", fs::path(base) / ".." / "data" / "ours", fs::path("data") / "ours"};
+        for (const fs::path& p : tries) {
+            if (!mvr::vfs::exists(p / "Resources" / "GameThemes" / "Stickman")) continue;
+            const std::string canon = p.lexically_normal().generic_string();  // plain text compare: no disk calls (pak paths on 3DS)
+            bool listed = false;
+            for (const std::string& d : dataDirs) {
+                if (fs::path(d).lexically_normal().generic_string() == canon) listed = true;
+            }
+            if (!listed) { la.oursOnly = dataDirs.empty(); dataDirs.push_back(p.string()); }
+            else la.oursOnly = dataDirs.size() == 1;
+            break;
+        }
+    }
     if (snapshotDir.empty())
         if (const char* env = std::getenv("MVR_SNAPSHOT")) snapshotDir = env;
     return la;

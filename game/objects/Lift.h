@@ -55,6 +55,7 @@ public:
         float moveDistance = 104.0f;
         float moveDuration = 6.0f;
         float anchor = 80.0f;
+        int respawnMode = 0;  // 0 = on-screen cooldown (3s, default), 1 = off-screen, 2 = never (Anthony)
     };
     static constexpr float kHeight = 9.0f, kSkyHeight = 8.0f, kFall = 3.0f, kPulleySpeed = 2.0f;
     static constexpr float kPairRange = 128.0f;
@@ -91,6 +92,7 @@ public:
     // Speed from the type (vf110 / FUN_00592xxx), then the move (vf36). `others` is the whole list, for pulley pairs.
     void step(std::vector<Lift>& others) {
         ++age_;
+        if (grow_ < kGrowTicks) ++grow_;
         if (kind_ == Kind::SkyLift) {
             vx_ = 1.0f;
         } else if (!fallen_) {
@@ -116,6 +118,41 @@ public:
 
     // Both ends of a broken rope fall (vf45(9)); riders are released by the viewer.
     void drop() { fallen_ = true; partner_ = -1; }
+    // Falling lifts (type 9 / blue type 10) respawn cleanly so backtracking never soft-locks (Anthony):
+    //   respawnMode 0 (default): on-screen cooldown (3 seconds = 180 ticks after falling off the bottom)
+    //   respawnMode 1: off-screen respawn (once original spawn spot scrolls offscreen)
+    //   respawnMode 2: never respawn
+    void tryRespawn(float camL, float camR) {
+        if (kind_ != Kind::Lift || (p_.type != 9 && p_.type != 10) || p_.respawnMode == 2) return;
+        if (y_ <= stageH_ + 32.0f) { respawnTicks_ = 0; return; }
+        bool ready = false;
+        if (p_.respawnMode == 0) {
+            if (++respawnTicks_ >= 180) ready = true;
+        } else if (p_.respawnMode == 1) {
+            const float hw = width() * 0.5f;
+            if (startX_ + hw < camL - 32.0f || startX_ - hw > camR + 32.0f) ready = true;
+        }
+        if (ready) {
+            x_ = startX_;
+            y_ = startY_;
+            vx_ = vy_ = dx_ = dy_ = 0;
+            started_ = false;
+            fallSpeed_ = 0;
+            fallen_ = false;
+            respawnTicks_ = 0;
+            if (p_.type == 9 || p_.type == 10) grow_ = 0;  // both respawning fallers grow back in (Anthony's design choice, b55): no collision until full size
+        }
+    }
+    // Growing back in after a respawn (blue type 10): kGrowTicks = 16 ticks = 0.27 s, an ease-out with a small overshoot "pop".
+    // Collision (Mario landing, riders) only exists once it is full size.
+    static constexpr int kGrowTicks = 16;
+    bool solid() const { return grow_ >= kGrowTicks; }
+    float growScale() const {
+        if (grow_ >= kGrowTicks) return 1.0f;
+        const float t = static_cast<float>(grow_) / kGrowTicks - 1.0f;  // -1 .. 0
+        const float c1 = 1.1f, c3 = c1 + 1.0f;                           // ease-out-back
+        return std::max(0.05f, 1.0f + c3 * t * t * t + c1 * t * t);
+    }
     // The partner shares the pulley: its rope is as long as ours plus the height difference (FUN_00591d90).
     void syncAnchor(const Lift& a) { anchor_ = a.anchor_ - (a.y_ - y_); }
 
@@ -172,7 +209,7 @@ private:
     Params p_;
     float x_, y_, startX_, startY_, stageH_, anchor_;
     float vx_ = 0, vy_ = 0, dx_ = 0, dy_ = 0;
-    int age_ = 0, partner_ = -1, startAge_ = 0;
+    int age_ = 0, partner_ = -1, startAge_ = 0, respawnTicks_ = 0, grow_ = kGrowTicks;
     bool fallen_ = false;
     bool started_ = false;  // types 10-14: triggered once (Demo +0x161)
     float fallSpeed_ = 0;   // type 10: accumulated fall speed
@@ -213,7 +250,7 @@ void claimRiders(std::vector<Lift>& lifts, const std::vector<T>& objs, std::vect
         if (!o.carriable()) continue;
         for (size_t l = 0; l < lifts.size(); ++l) {
             const Lift& k = lifts[l];
-            if (!k.exists()) continue;
+            if (!k.exists() || !k.solid()) continue;
             const bool over = o.x() + o.halfWidth() > k.left() && o.x() - o.halfWidth() < k.right();
             if (!over || o.y() < k.top() - 2.0f || o.y() > k.top() + 6.0f) continue;
             owner[i] = static_cast<int>(l);
@@ -238,8 +275,8 @@ struct PlatformState {
     std::vector<OneWayWall> oneWayWalls;
     int standing = -1;
     float prevFeet = 0;
-    std::vector<int> enemyOwner, itemOwner;  // per frame: the lift each enemy / item rides (-1 none)
-    void reset() { lifts.clear(); oneWayWalls.clear(); standing = -1; prevFeet = 0; enemyOwner.clear(); itemOwner.clear(); }
+    std::vector<int> enemyOwner, itemOwner, blasterOwner, bossOwner;  // per frame: the lift each enemy / item / blaster / Bowser Jr. rides (-1 none)
+    void reset() { lifts.clear(); oneWayWalls.clear(); standing = -1; prevFeet = 0; enemyOwner.clear(); itemOwner.clear(); blasterOwner.clear(); bossOwner.clear(); }
 };
 
 }  // namespace mvr

@@ -234,6 +234,15 @@ void LevelViewer::updateBatch1() {
             spawnX_ = f.x();
             spawnY_ = f.y();
             f.touch();
+            // The touched flag's colours follow who touched it (Demo 2.1 FUN_004e6ca0 switch on the toucher's type; confirmed):
+            // Luigi 7002 / 7006 -> 158, Toad 7003 -> 162, Peach 7004 -> 188, a costume 7800.. -> 166, else 42. Yellow Toad
+            // (ours, not in the Demo) takes the yellow 166 run.
+            f.setToucherBase(costume_ >= 0                ? CheckPointFlag::kTouchedCostume
+                             : character_ == "Luigi"      ? CheckPointFlag::kTouchedLuigi
+                             : character_ == "Toad"       ? CheckPointFlag::kTouchedToad
+                             : character_ == "Peach"      ? CheckPointFlag::kTouchedPeach
+                             : character_ == "YellowToad" ? CheckPointFlag::kTouchedCostume
+                                                          : CheckPointFlag::kTouchedMario);
         }
     }
 
@@ -299,6 +308,10 @@ void LevelViewer::updateBatch1() {
     for (ThrownHammer& h : b.hammers) {
         h.tick(stageGravity_);
         if (h.x() < nearL - 4 * T || h.x() > nearR + 4 * T || h.y() > stageH + 32) { h.pop(); continue; }
+        // Crates: the enemies' ThrownHammer (0xfa3, and Dry Bowser's bones) vf359 @00452b10 sends attack kind 7 to the events list
+        // objects it meets [C]: class 2, 2 damage, not Metal (LevelViewer::attackCrates); it flies on [I].
+        attackCrates(h.x() - ThrownHammer::kHalfWidth, h.y() - ThrownHammer::kHalfHeight, h.x() + ThrownHammer::kHalfWidth,
+                     h.y() + ThrownHammer::kHalfHeight, 7);
         if (alive && boxesOverlap(ml, mt, mr, mb, h.x() - ThrownHammer::kHalfWidth, h.y() - ThrownHammer::kHalfHeight,
                                   h.x() + ThrownHammer::kHalfWidth, h.y() + ThrownHammer::kHalfHeight)) {
             h.pop();
@@ -488,7 +501,7 @@ void LevelViewer::updateBatch1() {
     // 3011 / 3012 Cheep Cheep
     for (CheepCheep& cc : b.cheepCheeps) {
         if (cc.gone() || cc.x() < nearL || cc.x() > nearR) continue;
-        cc.tick(collide, stageGravity_);
+        cc.tick(collide, stageGravity_, [this](float wx, float wy) { return objectInWater(wx, wy); });  // out of water it falls (B6)
         if (!alive || cc.knockedAway()) continue;
         if (fireballHit(cc.x(), cc.y(), cc.halfWidth(), cc.height())) {
             cc.knockAway(cc.x() - 1);
@@ -593,14 +606,26 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
             for (int i = 0; i < v.length(); ++i) sprite("MapObject", v.frame(i), v.x(), v.rowY(i));
         return;
     }
-    for (const CheckPointFlag& f : b.flags) {
+    // Each list in its Demo 2.1 band only (objBand_, LevelViewer.h): flags, signs, Thwomp / Podoboo (36) Low; enemies Enemy (59);
+    // hammers, fireballs, boomerangs High (70); Fire Bar balls Top (75).
+    for (const CheckPointFlag& f : band(b.flags, ObjBand::Low)) {
         if (playing_ && player_.classicPack()) continue;
         int fi = f.frame(tick_);
         if (fi < 0 && !playing_) fi = 36;  // invisible in play, but the editor needs something to select
-        sprite("MapObject", fi, f.x(), f.y());
+        // A style sheet without the Demo's per-character runs (the 132-frame 7.8 / 2019 sheets) shows its own touched flag
+        // (42..45) rather than borrowing another data folder's picture (ours).
+        if (fi >= 100) {
+            const SpriteSheet* own = objectSheet("MapObject");
+            if (!own || fi >= static_cast<int>(own->frames.size())) fi = CheckPointFlag::kTouchedMario + (fi - f.touchedBase());
+        }
+        // A pack that ships this frame upside down (the SML2 Up-To-Date bell) is drawn the right way up at draw time
+        // (engine/assets/PackArtFixes.h; his Data files stay untouched).
+        const SpriteSheet* fsh = nullptr;
+        SDL_Texture* ftex = nullptr;
+        if (sheetWithFrame("MapObject", fi, fsh, ftex)) blit(fsh, ftex, fi, f.x(), f.y(), false, packArtFlipV("MapObject", fi));
     }
-    for (const SignArrow& s : b.startSigns) sprite("MapObject", SignArrow::kStartFrame, s.x, s.y);
-    for (const SignArrow& s : b.signs) {
+    for (const SignArrow& s : band(b.startSigns, ObjBand::Low)) sprite("MapObject", SignArrow::kStartFrame, s.x, s.y);
+    for (const SignArrow& s : band(b.signs, ObjBand::Low)) {
         const SpriteSheet* sh = nullptr;
         SDL_Texture* tex = nullptr;
         if (!sheetWithFrame("MapObject", SignArrow::kFrame, sh, tex)) continue;
@@ -625,61 +650,109 @@ void LevelViewer::drawBatch1(int cx, int cy, bool vinesOnly) {
     };
 
     // Enemy.sprite things.
-    for (const Thwomp& t : b.thwomps) { const auto lerpHere = lerpScope(b.thwomps, t);
+    for (const Thwomp& t : band(b.thwomps, ObjBand::Low)) { const auto lerpHere = lerpScope(b.thwomps, t);
         // E_Thwomp names (CandyArcade / NSMB sheets): Idle, Near, Anger; Horz* sideways (direction 1 / 3), Up* rising (2).
         const bool side = t.direction() == 1 || t.direction() == 3, up = t.direction() == 2;
         const std::string anim = t.angry() ? (side ? "HorzAnger" : up ? "UpAnger" : "Anger")
                                  : side ? "HorzNear" : t.nearMario() ? (up ? "UpNear" : "Near") : "Idle";
-        if (!enemyAnim(3024, anim.c_str(), t.x(), t.y())) sprite("Enemy", t.frame(), t.x(), t.y());
+        // Mirrored unless it slams right: Thwomp update sets the facing flag (+0xf0) to Direction != 3 every tick (Demo 2.1
+        // _vtables/Thwomp.c:750 [C]; draw check: all 59 Thwomps of direction 0 / 2 drawn flipped, the 3 of direction 3 not).
+        const bool fx = t.direction() != 3;
+        if (!enemyAnim(3024, anim.c_str(), t.x(), t.y(), fx)) sprite("Enemy", t.frame(), t.x(), t.y(), fx);
     }
-    for (const Podoboo& p : b.podoboos) { const auto lerpHere = lerpScope(b.podoboos, p); sprite("Enemy", p.frame(), p.x(), p.y(), false, p.flipped()); }
-    for (const DryBone& d : b.dryBones) { const auto lerpHere = lerpScope(b.dryBones, d);
+    // Always mirrored across x as well (the facing flag +0xf0 the shared enemy draw passes; draw check: all 56 Podoboo
+    // frames in 2.1's first frames have flip x, 48 falling = x + y, 8 rising = x only [I]).
+    for (const Podoboo& p : band(b.podoboos, ObjBand::Low)) { const auto lerpHere = lerpScope(b.podoboos, p); sprite("Enemy", p.frame(), p.x(), p.y(), true, p.flipped()); }
+    for (const DryBone& d : band(b.dryBones, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.dryBones, d);
         if (d.state() == DryBone::State::Gone) continue;
+        // E_DryBone sheet (EnemySpriteVersion 2): Demo 2.1 FUN_004838a0 [C] plays "Walk" (looped) while walking, "Stomped"
+        // once as it falls apart and holds it as the pile, and "Falter" in the last 10 ticks before it stands up again;
+        // the stand-up (our Rebuild) plays "Falter" once [I: which flag picks Falter there]. Before, Dry Bones always drew
+        // Enemy.sprite frames 53..58, which in an HD style's Enemy sheet are other enemies.
+        if (const ESheet* es = enemySheet(3025)) {
+            const char* anim = "Walk";
+            int elapsed = d.timer();
+            bool once = false;
+            if (d.state() == DryBone::State::Pile) {
+                once = true;
+                if (d.timer() > DryBone::kPileTicks - 10) { anim = "Falter"; elapsed = d.timer() - (DryBone::kPileTicks - 10); }
+                else anim = "Stomped";
+            } else if (d.state() == DryBone::State::Rebuild) {
+                once = true;
+                anim = "Falter";
+                elapsed = d.timer() + 10;
+            }
+            const SpriteAnimation* a = es->sheet.animation(anim);
+            // A sheet without this animation: "Falter" falls back to the held last "Stomped" frame, then a missing one to a
+            // still "Walk" frame (last for the pile, first for standing up), and only then to the Enemy sheet (ours).
+            const bool isWalk = anim[0] == 'W', isFalter = anim[0] == 'F';
+            int still = -1;  // -1 = play `a` as chosen; 0 / 1 = hold its first / last frame
+            if ((!a || a->frames.empty()) && isFalter) {
+                a = es->sheet.animation("Stomped");
+                still = 1;
+            }
+            if ((!a || a->frames.empty()) && !isWalk) {
+                a = es->sheet.animation("Walk");
+                still = d.state() == DryBone::State::Rebuild ? 0 : 1;
+            }
+            if (a && !a->frames.empty()) {
+                const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
+                const size_t at = still >= 0 ? static_cast<size_t>(still ? n - 1 : 0)
+                                  : once ? static_cast<size_t>(std::min<uint64_t>(n - 1, static_cast<uint64_t>(std::max(0, elapsed)) / delay))
+                                         : static_cast<size_t>((tick_ % (n * delay)) / delay);
+                // Knocked away (upside down): turned 180 degrees, which is flip X + flip Y (drawFrame has no flip Y).
+                const bool upside = d.flipY();
+                drawFrame(&es->sheet, es->tex, a->frames[at], d.x() + d.shake(), d.y(), cx, cy, upside ? !d.flipX() : d.flipX(), upside ? 180.0 : 0.0);
+                continue;
+            }
+        }
         sprite("Enemy", d.frame(tick_), d.x() + d.shake(), d.y(), d.flipX(), d.flipY());
     }
-    for (const HammerBro& h : b.hammerBros) { const auto lerpHere = lerpScope(b.hammerBros, h);
+    for (const HammerBro& h : band(b.hammerBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.hammerBros, h);
         if (h.gone()) continue;
         sprite("Enemy", h.frame(tick_), h.x(), h.y(), h.facing() < 0, h.knockedAway());  // art faces right (see Enemy::flipX)
     }
-    for (const FireBrothers& fb : b.fireBros) { const auto lerpHere = lerpScope(b.fireBros, fb);
+    for (const FireBrothers& fb : band(b.fireBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.fireBros, fb);
         if (fb.gone()) continue;
         sprite("Enemy", fb.frame(tick_), fb.x(), fb.y(), fb.facing() < 0, fb.knockedAway());
     }
-    for (const BoomerangBrothers& bb : b.boomerangBros) { const auto lerpHere = lerpScope(b.boomerangBros, bb);
+    for (const BoomerangBrothers& bb : band(b.boomerangBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.boomerangBros, bb);
         if (bb.gone()) continue;
         sprite("Enemy", bb.frame(tick_), bb.x(), bb.y(), bb.facing() < 0, bb.knockedAway());
     }
-    for (const SledgeBrothers& sb : b.sledgeBros) { const auto lerpHere = lerpScope(b.sledgeBros, sb);
+    for (const SledgeBrothers& sb : band(b.sledgeBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.sledgeBros, sb);
         if (sb.gone()) continue;
         sprite("Enemy", sb.frame(tick_), sb.x(), sb.y(), sb.facing() < 0, sb.knockedAway());
     }
-    for (const HeavyBrothers& hb : b.heavyBros) { const auto lerpHere = lerpScope(b.heavyBros, hb);
+    for (const HeavyBrothers& hb : band(b.heavyBros, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.heavyBros, hb);
         if (hb.body.gone()) continue;
         sprite("Enemy", hb.body.frame(tick_), hb.body.x(), hb.body.y(), hb.body.facing() < 0, hb.body.knockedAway());
     }
-    for (const Blooper& bl : b.bloopers) { const auto lerpHere = lerpScope(b.bloopers, bl);
+    for (const Blooper& bl : band(b.bloopers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.bloopers, bl);
         if (bl.gone()) continue;
         sprite("Enemy", bl.frame(tick_), bl.x(), bl.y(), false, bl.knockedAway());
     }
-    for (const CheepCheep& cc : b.cheepCheeps) { const auto lerpHere = lerpScope(b.cheepCheeps, cc);
+    for (const CheepCheep& cc : band(b.cheepCheeps, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.cheepCheeps, cc);
         if (cc.gone()) continue;
         sprite("Enemy", cc.frame(tick_), cc.x(), cc.y(), cc.facing() > 0, cc.knockedAway());
     }
-    for (const Lakitu& lk : b.lakitus) { const auto lerpHere = lerpScope(b.lakitus, lk);
+    for (const Lakitu& lk : band(b.lakitus, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.lakitus, lk);
         if (lk.gone()) continue;
         sprite("Enemy", lk.frame(tick_), lk.x(), lk.y(), lk.facing() < 0, lk.knockedAway());
     }
-    for (const LakituCloud& c : b.clouds) { const auto lerpHere = lerpScope(b.clouds, c);
+    for (const LakituCloud& c : band(b.clouds, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.clouds, c);
         sprite("Enemy", c.frame(tick_), c.x(), c.y());
     }
-    for (const AngrySun& sun : b.suns)  // Enemy.sprite 196 / 197 [doc]; upside down while knocked out
+    for (const AngrySun& sun : band(b.suns, ObjBand::Enemy))  // Enemy.sprite 196 / 197 [doc]; upside down while knocked out
         if (sun.awake()) sprite("Enemy", sun.frame(), sun.x(), sun.y(), false, sun.knockedAway());
 
     // Bullet.sprite things: Fire Bar balls, hammers, fireballs, boomerangs.
-    if (const SpriteSheet* bullets = objectSheet("Bullet")) {
+    // Fire Bar balls 75 (Demo 2.1 arm pieces, docs/layer_order.md); everything else here is a projectile, 70.
+    if (const SpriteSheet* bullets = (inBand(ObjBand::High) || inBand(ObjBand::Top)) ? objectSheet("Bullet") : nullptr) {
         SDL_Texture* btex = textures_->get(bullets->image);
-        for (const FireBar& fb : b.fireBars)
+        for (const FireBar& fb : band(b.fireBars, ObjBand::Top))
             for (const FireBar::Ball& ball : fb.balls()) blit(bullets, btex, fb.frame(tick_), ball.x, ball.y, false, false);
+        if (!inBand(ObjBand::High)) return;
         for (const HammerBro& h : b.hammerBros)
             if (const auto lerpHere = lerpScope(b.hammerBros, h); !h.gone() && h.holding()) blit(bullets, btex, 6, h.handX(), h.handY(), false, false);
         for (const SledgeBrothers& sb : b.sledgeBros)

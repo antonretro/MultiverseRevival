@@ -15,7 +15,7 @@ namespace mvr {
 //   Explosion  plays "Cannon" sound, destroys blocks & enemies within radius         (confirmed)
 class Bobomb {
 public:
-    enum class State { Walk, Ignited, Exploding, Dead };
+    enum class State { Walk, Ignited, Exploding, Dead, KnockedAway };
 
     Bobomb(float x, float y, bool ignited = false, bool facingLeft = true)
         : x_(x), y_(y), state_(ignited ? State::Ignited : State::Walk),
@@ -24,10 +24,13 @@ public:
     float x() const { return x_; }
     float y() const { return y_; }
     float vx() const { return vx_; }
+    float vy() const { return vy_; }
     State state() const { return state_; }
     bool isIgnited() const { return state_ == State::Ignited; }
     bool isExploding() const { return state_ == State::Exploding; }
     bool isDead() const { return state_ == State::Dead; }
+    bool isKnockedAway() const { return state_ == State::KnockedAway; }
+    bool defeated() const { return state_ == State::Dead || state_ == State::KnockedAway; }  // clear conditions
     bool isCarried() const { return carried_; }
     int fuse() const { return fuse_; }
 
@@ -43,6 +46,22 @@ public:
         }
     }
 
+    // A hit of type 2 (message 0x4a: a fireball, a block bumped from below), Demo 2.1 [C]: the hurt gate FUN_0047ee10 lets
+    // type 2 through for a normal Bob-omb; a lit one (state 0x97) takes only type 6, so it ignores the hit (returns false).
+    // On a hit (handler FUN_0047cc70): state 9 = knocked away: it flips and falls off the stage, no fuse, no explosion
+    // (FUN_0047d900). Only for the sources 0xfa1 / 0xbcc / 0xfa7 (the fireball among them) does the handler also set
+    // vx = the source's vx x 0.2 (DAT_00c325b0) and vy = -1.0; for any other source (a bumped block) vx / vy stay as they
+    // were [C]: `fromProjectile` false.
+    bool hitType2(float sourceVx, bool fromProjectile = true) {
+        if (state_ != State::Walk || carried_) return false;
+        state_ = State::KnockedAway;
+        if (fromProjectile) {
+            vx_ = sourceVx * 0.2f;
+            vy_ = -1.0f;
+        }
+        return true;
+    }
+
     void throwBomb(float vx, float vy) {
         carried_ = false;
         vx_ = vx;
@@ -53,6 +72,13 @@ public:
     bool tick(const CollisionFn& collide, float gravity, float stageFloor = 1000.0f) {
         if (state_ == State::Dead) return false;
         tickCount_++;
+        if (state_ == State::KnockedAway) {  // falls through everything (state 9) [C]; gone once well below the stage [I]
+            x_ += vx_;
+            vy_ += gravity;
+            y_ += vy_;
+            if (y_ > stageFloor + 48.0f) state_ = State::Dead;
+            return false;
+        }
 
         if (state_ == State::Exploding) {
             if (++explosionTimer_ >= 20) {
@@ -80,6 +106,16 @@ public:
                 faceLeft_ = !faceLeft_;
                 vx_ = faceLeft_ ? -0.5f : 0.5f;
             }
+        } else if (vx_ != 0.0f) {
+            // Lit, kicked or thrown: a wall stops it and bounces it back at half speed (it used to slide straight through
+            // walls after a stomp: only the walking state looked ahead). Checked at the body's middle and its feet row.
+            const float lead = x_ + (vx_ > 0.0f ? 8.0f : -8.0f);
+            const int tx = static_cast<int>(std::floor(lead / 16.0f));
+            if (collide(tx, static_cast<int>(std::floor((y_ - 8.0f) / 16.0f))) || collide(tx, static_cast<int>(std::floor((y_ - 1.0f) / 16.0f)))) {
+                x_ -= vx_;
+                vx_ = -vx_ * 0.5f;
+                faceLeft_ = vx_ < 0.0f;
+            }
         }
 
         // Gravity: lands on a solid tile under its feet (the stage floor is only the last stop). It used to fall straight to
@@ -106,7 +142,7 @@ public:
 
     // Mario interaction: stomp ignites it and bounces Mario; walking into lit bomb picks it up / kicks it
     bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
-        if (state_ == State::Dead || state_ == State::Exploding || carried_) return false;
+        if (state_ == State::Dead || state_ == State::Exploding || state_ == State::KnockedAway || carried_) return false;
         stompBounce = false;
         hurtMario = false;
 

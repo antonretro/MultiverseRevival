@@ -177,6 +177,71 @@ int main() {
         CHECK(std::fabs(e.x() - ex) < 0.01f, "A frozen enemy stands still");
         for (int i = 0; i < 6; ++i) e.tick(room, g, 100);
         CHECK(!e.frozen(), "The freeze wears off");
+
+        // Ice block (Demo 2.1 FrozenIce): box = size + 16, 600-tick life, melts (shake + blink) in the last 60, can be carried
+        // and kicked; a kicked block slides and breaks at a wall; on thaw the enemy walks on as before.
+        Enemy w(Enemy::Kind::Goomba, 20 * 16, 160);
+        w.activate(100.0f);
+        const float walkVx = w.vx();
+        w.freeze(Enemy::kIceLife);
+        CHECK(w.solidHalfWidth() == w.halfWidth() + 8.0f && w.solidHeight() == w.height() + 16.0f, "Ice block is the enemy's size + 16");
+        CHECK(!w.iceMelting() && w.canPickUpIce(), "A fresh ice block is not melting and can be picked up");
+        w.holdIce(200.0f, 150.0f);
+        for (int i = 0; i < 5; ++i) w.tick(room, g, 100);
+        CHECK(w.frozen() && w.held() && w.x() == 200.0f, "A carried ice block stays frozen where the carrier puts it");
+        w.throwIce(true, false);
+        bool broke = false;
+        for (int i = 0; i < 200 && !broke; ++i) { w.tick(room, g, 100); broke = w.takeIceBreak(); }
+        CHECK(broke && w.x() > 400.0f, "A kicked ice block slides right and breaks at the wall");
+        Enemy m(Enemy::Kind::Goomba, 20 * 16, 160);
+        m.activate(100.0f);
+        m.freeze(Enemy::kIceLife);
+        for (int i = 0; i < Enemy::kIceLife - 30; ++i) m.tick(room, g, 100);
+        bool blinked = false;
+        for (int i = 0; i < 8; ++i) { blinked = blinked || !m.iceVisible(); m.tick(room, g, 100); }
+        CHECK(m.iceMelting() && blinked, "The ice block blinks in its last 60 ticks");
+        for (int i = 0; i < 30; ++i) m.tick(room, g, 100);
+        CHECK(!m.frozen() && m.vx() == walkVx, "Thawed, the enemy walks on at its old speed");
+
+        // A moved block does not thaw into its old motion: a walker set down on Mario's right walks off right, a frozen
+        // sliding shell that was carried thaws as a resting shell.
+        Enemy p(Enemy::Kind::Goomba, 20 * 16, 160);
+        p.activate(100.0f);
+        CHECK(p.vx() < 0, "The test Goomba walks left");
+        p.freeze(20);
+        p.holdIce(200.0f, 150.0f);
+        p.placeIce(220.0f, 160.0f, true);
+        for (int i = 0; i < 25; ++i) p.tick(room, g, 100);
+        CHECK(!p.frozen() && p.vx() > 0, "Set down on the right, a thawed walker walks off to the right");
+        Enemy k(Enemy::Kind::GreenKoopa, 20 * 16, 160);
+        k.activate(100.0f);
+        k.testMakeShell();
+        k.releaseKick(true);
+        k.freeze(20);
+        k.holdIce(200.0f, 150.0f);
+        k.placeIce(220.0f, 160.0f, true);
+        for (int i = 0; i < 25; ++i) k.tick(room, g, 100);
+        CHECK(!k.frozen() && k.state() == Enemy::State::Shell && k.vx() == 0, "A carried frozen sliding shell thaws at rest");
+
+        // Set down in mid-air, the block falls to the floor and rests there.
+        Enemy a(Enemy::Kind::Goomba, 20 * 16, 160);
+        a.activate(100.0f);
+        a.freeze(Enemy::kIceLife);
+        a.holdIce(200.0f, 100.0f);
+        a.placeIce(200.0f, 100.0f, true);
+        for (int i = 0; i < 60; ++i) a.tick(room, g, 100);
+        CHECK(a.frozen() && std::fabs(a.y() - 160.0f) < 0.01f && std::fabs(a.x() - 200.0f) < 0.01f && !a.iceThrown() && a.canPickUpIce(),
+              "An ice block set down in mid-air falls to the floor and rests");
+
+        // Tossed up under a block, the ice block's top stops at the block (it used to fly through ceilings).
+        Enemy u(Enemy::Kind::Goomba, 20 * 16, 160);
+        u.activate(100.0f);
+        u.freeze(Enemy::kIceLife);
+        u.holdIce(160.0f, 150.0f);
+        u.throwIce(true, true);
+        float minTop = 1e9f;
+        for (int i = 0; i < 12; ++i) { u.tick(room, g, 100); minTop = std::min(minTop, u.y() - u.solidHeight()); }
+        CHECK(minTop >= 7 * 16 - 0.01f, "A tossed-up ice block stops at the block above (row 6)");
     }
 
     // B8 Weird form: the Player's jump is higher while the form is on, and back to normal once it is off (a hit
@@ -221,6 +286,30 @@ int main() {
         CHECK(m.hiddenRows(top0 + 0.5f, 16) == 1, "Half a pixel below: one row cut");
         for (int i = 0; i < 40; ++i) m.tick(noAir, 0.4f);
         CHECK(m.state() == Item::State::Active && m.hiddenRows(m.y() - 16, 16, -4) == 0, "Out of the block: never cut");
+    }
+
+    {
+        // Crates are solid to items (TileCollision.h SolidBox; Demo 2.1: the Crate blocks the shared object sweep) [C].
+        // Beta 6 (Turtle Tides): a 1-UP placed on its crate fell through it.
+        const std::vector<SolidBox> crate{{48.0f, 112.0f, 96.0f, 160.0f}};  // 3 x 3 crate on the floor, x 48..96
+        Item up = Item::placed(Item::Kind::OneUp, 4, 6, 2003);  // feet on y 112 = the crate's top, x 72, moving right
+        for (int i = 0; i < 10; ++i) up.tick(room, g, &crate);
+        CHECK(up.y() == 112.0f && up.x() > 72.0f, "A 1-UP placed on a crate stays on its top and slides along it");
+        for (int i = 0; i < 60; ++i) up.tick(room, g, &crate);
+        CHECK(up.y() == 160.0f && up.x() > 96.0f, "...and drops to the floor past the crate's edge");
+        Item m = Item::placed(Item::Kind::Mushroom, 2, 9, 2002);  // x 40 on the floor, moving right into the crate's side
+        float maxX = 0, lastX = m.x();
+        bool back = false;
+        for (int i = 0; i < 100; ++i) {
+            m.tick(room, g, &crate);
+            maxX = std::max(maxX, m.x());
+            back = back || m.x() < lastX;
+            lastX = m.x();
+        }
+        CHECK(maxX <= 41.01f && back, "A mushroom bounces off a crate's side like a wall");
+        Item none = Item::placed(Item::Kind::OneUp, 4, 6, 2003);
+        for (int i = 0; i < 30; ++i) none.tick(room, g);
+        CHECK(none.y() == 160.0f, "(control) without the crate box it falls to the floor");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

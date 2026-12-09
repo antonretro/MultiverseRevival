@@ -5,8 +5,16 @@ project(MultiverseRevival VERSION 1.0.0 LANGUAGES C CXX)
 # base_dir = E:/). Off automatically when ccache isn't installed, and for console cross-builds.
 find_program(MVR_CCACHE ccache)
 if(MVR_CCACHE AND NOT CMAKE_CROSSCOMPILING AND NOT MVR_NO_CCACHE)
-  set(CMAKE_C_COMPILER_LAUNCHER "${MVR_CCACHE}")
-  set(CMAKE_CXX_COMPILER_LAUNCHER "${MVR_CCACHE}")
+  # Build speed (Beta 5.5): the launcher sets two ccache options for this build only (the user's ccache.conf is untouched):
+  #  - CCACHE_BASEDIR = this checkout: absolute paths under it are hashed relative to the compile's folder (build/), so
+  #    a hit made in one worktree / build folder is a hit in every other (the config's base_dir is one fixed folder and
+  #    misses whenever a checkout lives elsewhere);
+  #  - CCACHE_SLOPPINESS = pch_defines,time_macros: lets ccache cache compiles that use the precompiled header below.
+  set(MVR_CCACHE_LAUNCH ${CMAKE_COMMAND} -E env "CCACHE_BASEDIR=${CMAKE_SOURCE_DIR}"
+      "CCACHE_SLOPPINESS=pch_defines,time_macros" ${MVR_CCACHE})
+  set(CMAKE_C_COMPILER_LAUNCHER "${MVR_CCACHE_LAUNCH}")
+  set(CMAKE_CXX_COMPILER_LAUNCHER "${MVR_CCACHE_LAUNCH}")
+  set(SDL_CCACHE OFF CACHE BOOL "SDL would put its own plain ccache launcher over ours" FORCE)  # ours covers SDL too
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
@@ -81,7 +89,8 @@ add_library(mvr_engine STATIC
     engine/platform/GamePad.cpp
     engine/platform/TouchControls.cpp
     engine/platform/FileDialog.cpp
-    engine/platform/Vfs.cpp    
+    engine/platform/Vfs.cpp
+    engine/platform/Relaunch.cpp
     engine/net/Http.cpp
     engine/net/HttpWire.cpp
     engine/net/HttpSockets.cpp
@@ -90,24 +99,37 @@ add_library(mvr_engine STATIC
     engine/assets/Codec.cpp
     engine/assets/Level.cpp
     engine/assets/LevelWriter.cpp
+    engine/assets/OriginalCompat.cpp
     engine/assets/GroundAutoTile.cpp
     engine/assets/SlopeArt.cpp
     engine/assets/Sprite.cpp
     engine/assets/StyleCatalog.cpp
     engine/assets/Theme.cpp
     engine/render/TextureCache.cpp
+    engine/render/PipeGen.cpp
     engine/render/TexturePrefetch.cpp
     engine/ui/BitmapFont.cpp
     engine/ui/TrueTypeFont.cpp
     engine/ui/UiKit.cpp
     engine/ui/Anim.cpp
     engine/ui/Kit.cpp
+    engine/ui/Loading.cpp
     engine/ui/IconFont.cpp
 )
 target_include_directories(mvr_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mvr_engine PUBLIC SDL2::SDL2-static SDL2_image::SDL2_image-static SDL2_mixer::SDL2_mixer-static nlohmann_json::nlohmann_json miniz)
 if(WIN32)
-    target_link_libraries(mvr_engine PUBLIC comdlg32 winhttp ws2_32)
+    target_link_libraries(mvr_engine PUBLIC comdlg32 winhttp ws2_32 shell32)  # shell32: CommandLineToArgvW (Relaunch)
+endif()
+
+# Precompiled header (Beta 5.5 build speed): the standard / SDL / json headers nearly every file pulls in, parsed once per
+# target instead of once per file. Only third-party and standard headers: our own change all the time and would rebuild
+# everything. mvr_game reuses the engine's; the app has its own (it adds a define). Off: -DMVR_NO_PCH=ON, and for console /
+# Android cross-builds.
+if(NOT MVR_NO_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT ANDROID)
+    set(MVR_PCH_HEADERS <algorithm> <array> <cmath> <cstdio> <cstdlib> <filesystem> <fstream> <functional> <map> <memory>
+        <set> <sstream> <string> <vector> <SDL.h> <nlohmann/json.hpp>)
+    target_precompile_headers(mvr_engine PRIVATE ${MVR_PCH_HEADERS})
 endif()
 
 # --- Game ---
@@ -128,6 +150,8 @@ add_library(mvr_game STATIC
     game/editor/EditorClearCondition.cpp
     game/editor/EditorShell.cpp
     game/editor/EditorInventory.cpp
+    game/editor/EditorBot.cpp
+    game/editor/LevelBot.cpp
     game/editor/EditorRibbon.cpp
     game/states/LevelViewerIcons.cpp
     game/editor/shell/DockLayout.cpp
@@ -136,12 +160,14 @@ add_library(mvr_game STATIC
     game/editor/EditorContext.cpp
     game/editor/ObjectStatus.cpp
     game/editor/EditorTheme.cpp
+    game/editor/PreviewHashes.cpp
     game/editor/EditorEnemyTemplate.cpp
     game/editor/EditorMusic.cpp
     game/editor/MusicPicker.cpp
     game/editor/PaletteData.cpp
     game/levels/LevelCode.cpp
     game/levels/LevelLibrary.cpp
+    game/levels/VerifiedLevels.cpp
     game/levels/DesignFingerprint.cpp
     game/levels/StageRecords.cpp
     game/levels/ClearCondition.cpp
@@ -191,6 +217,8 @@ add_library(mvr_game STATIC
     game/player/Player.cpp
     game/player/PowerUp.cpp
     game/render/Backdrop.cpp
+    game/render/Backdrop3D.cpp
+    game/render/Backdrop3DGL.cpp
     game/states/LevelViewer.cpp
     game/states/LevelViewerBatch1.cpp
     game/states/LevelViewerDoors.cpp
@@ -211,6 +239,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewerOnOff.cpp
     game/states/LevelViewerObjects.cpp
     game/states/LevelViewerPowerUps.cpp
+    game/states/LevelViewerBubbles.cpp
     game/states/LevelViewerHitboxes.cpp
     game/states/LevelViewerStages.cpp
     game/states/LevelViewerPreview.cpp
@@ -248,19 +277,26 @@ add_library(mvr_game STATIC
     game/states/StyleRules.cpp
     game/states/StyleUnsupported.cpp
     game/ui/Hud.cpp
+    game/ui/RunBar.cpp
     game/ui/ClearConditionUi.cpp
     game/ui/OptionsPreview.cpp
     game/ui/StyleHud.cpp
     game/ui/Changelog.cpp
     game/ui/HeadlineFonts.cpp
     game/ui/MenuPane.cpp
+    game/ui/TextPromptDialog.cpp
     game/ui/LevelText.cpp
     game/ui/MessageBox.cpp
     game/ui/DialogueBox.cpp
+    game/ui/DialoguePacing.cpp
     game/ui/OnScreenKeyboard.cpp
     game/ui/SceneTransition.cpp
+    game/ui/TitleLogos.cpp
 )
 target_link_libraries(mvr_game PUBLIC mvr_engine)
+if(NOT MVR_NO_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT ANDROID)
+    target_precompile_headers(mvr_game REUSE_FROM mvr_engine)
+endif()
 
 # --- App: the single executable (Play / Editor / Settings modes) ---
 # The app: main() and game/screens/ (D1b, docs/screens_refactor.md; the 3DS / Wii U scripts glob game/**).
@@ -348,6 +384,9 @@ endif()
 if(NOT ANDROID)
     target_link_libraries(MultiverseRevival PRIVATE mvr_game SDL2::SDL2main)
 endif()
+if(NOT MVR_NO_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT ANDROID)
+    target_precompile_headers(MultiverseRevival PRIVATE ${MVR_PCH_HEADERS})
+endif()
 if(WIN32)
     set_target_properties(MultiverseRevival PROPERTIES WIN32_EXECUTABLE ON)
     if(MINGW)
@@ -384,6 +423,12 @@ target_link_libraries(mvr_anim_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_anim_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Dialogue typewriter logic (pace, stops, hold / press, blips, emphasis): build/mvr_dialogue_tests
+add_executable(mvr_dialogue_tests tests/dialogue_pacing_test.cpp)
+target_link_libraries(mvr_dialogue_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_dialogue_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 add_executable(mvr_ui_tests tests/ui_test.cpp)
 target_link_libraries(mvr_ui_tests PRIVATE mvr_game)
 if(MINGW)
@@ -394,6 +439,12 @@ add_executable(mvr_ui_preview tests/ui_preview.cpp)
 target_link_libraries(mvr_ui_preview PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_ui_preview PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Known pack-art fixes table (engine/assets/PackArtFixes.h): build/mvr_pack_art_fix_tests (no data needed)
+add_executable(mvr_pack_art_fix_tests tests/pack_art_fixes_test.cpp)
+target_include_directories(mvr_pack_art_fix_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+if(MINGW)
+    target_link_options(mvr_pack_art_fix_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Per-style HUD snapshot test (Beta 5): every style's HUD, Per game and Multiverse, + contact sheets.
 add_executable(mvr_hud_style_tests tests/hud_style_test.cpp)
@@ -406,6 +457,17 @@ add_executable(mvr_open_in_editor_tests tests/open_in_editor_test.cpp)
 target_link_libraries(mvr_open_in_editor_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_open_in_editor_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+add_executable(mvr_loading_tests tests/loading_test.cpp)
+target_link_libraries(mvr_loading_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_loading_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# b55 proof shots (loading spinner panels, platform grow-in strips, talk prompt fade): build/mvr_b55_proof <out> <game data folder>...
+add_executable(mvr_b55_proof tests/b55_proof.cpp)
+target_link_libraries(mvr_b55_proof PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_b55_proof PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 add_executable(mvr_menu_tests tests/menu_test.cpp)
 target_link_libraries(mvr_menu_tests PRIVATE mvr_game)
@@ -578,6 +640,12 @@ target_link_libraries(mvr_pixel_snap_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_pixel_snap_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Pictures over the GPU texture size limit (row 41, Android): shrunk sheets still draw the right rects: build/mvr_texture_limit_tests
+add_executable(mvr_texture_limit_tests tests/texture_limit_test.cpp)
+target_link_libraries(mvr_texture_limit_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_texture_limit_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Mario's hitbox per form, crouch and costume: build/mvr_hitbox_tests
 add_executable(mvr_hitbox_tests tests/hitbox_test.cpp)
 target_link_libraries(mvr_hitbox_tests PRIVATE mvr_game)
@@ -726,6 +794,12 @@ target_link_libraries(mvr_emerge_clip_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_emerge_clip_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Enemies inside blocks (add-on MVREnemyBlock): save round trip + hit from below: build/mvr_enemy_block_tests <game data folder>
+add_executable(mvr_enemy_block_tests tests/enemy_block_test.cpp)
+target_link_libraries(mvr_enemy_block_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_enemy_block_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Release gate: every palette object x style x theme, lists placeholder boxes / missing art / our stand-ins:
 # build/mvr_placeholder_scan <out folder> <game data folder> [more folders] [--only <style>]
 add_executable(mvr_placeholder_scan tests/placeholder_scan.cpp)
@@ -860,6 +934,25 @@ target_link_libraries(mvr_batch3_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_batch3_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Yoshi in the play loop (pits, Piranha Plants, shells, run animation): build/mvr_batch3_yoshi_tests [game data folder ...] [--shots dir]
+add_executable(mvr_batch3_yoshi_tests tests/yoshi_play_test.cpp)
+target_link_libraries(mvr_batch3_yoshi_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_batch3_yoshi_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Beta 6 bugs: default ability flags / Bubble Flower jump, Bubble Flower bubbles, Yoshi shells (hold, spit, red fire, blue,
+# yellow): build/mvr_b6_yoshi_dj_tests [game data folder ...] [--shots dir]
+add_executable(mvr_b6_yoshi_dj_tests tests/b6_yoshi_dj_test.cpp)
+target_link_libraries(mvr_b6_yoshi_dj_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_b6_yoshi_dj_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Yoshi in an SMB1 stage, one PNG: build/mvr_yoshi_smb1_snapshot <out png> <game data folder>...
+add_executable(mvr_yoshi_smb1_snapshot tests/yoshi_smb1_snapshot.cpp)
+target_link_libraries(mvr_yoshi_smb1_snapshot PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_yoshi_smb1_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Note Block, Music Block, Marimba Block, Music Block Tuner: build/mvr_noteblock_tests [game data folder ...]
 add_executable(mvr_noteblock_tests tests/noteblock_test.cpp)
 target_link_libraries(mvr_noteblock_tests PRIVATE mvr_game SDL2::SDL2main)
@@ -902,6 +995,13 @@ add_executable(mvr_levels_tests tests/levels_test.cpp)
 target_link_libraries(mvr_levels_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_levels_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Verified levels list (game/levels/VerifiedLevels.h): badges, order, Show unverified, broken question, own levels:
+# build/mvr_verified_levels_tests
+add_executable(mvr_verified_levels_tests tests/verified_levels_test.cpp)
+target_link_libraries(mvr_verified_levels_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_verified_levels_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 # neoarc's server (docs/neoarc_server.md): list parser, session cache, expired links, credits, "These are mine", hub switch:
@@ -977,6 +1077,13 @@ target_link_libraries(mvr_release_check PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_release_check PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# build/mvr_camera_proof <out folder> <data folder>...: frames of Mario running right / left with the look-ahead camera (local only)
+add_executable(mvr_camera_proof tests/camera_proof.cpp)
+target_link_libraries(mvr_camera_proof PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_camera_proof PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # build/mvr_door_snapshot <out folder> <data folder>...: door / P-switch pictures from real levels (local only)
 add_executable(mvr_door_snapshot tests/door_snapshot.cpp)
 target_link_libraries(mvr_door_snapshot PRIVATE mvr_game SDL2::SDL2main)
@@ -1006,6 +1113,12 @@ add_executable(mvr_style_fallback_audit tests/style_fallback_audit.cpp)
 target_link_libraries(mvr_style_fallback_audit PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_style_fallback_audit PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Style / theme picker list: no duplicate entries. build/mvr_style_picker_tests <data folders> [--list]
+add_executable(mvr_style_picker_tests tests/style_picker_test.cpp)
+target_link_libraries(mvr_style_picker_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_style_picker_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Theme fallbacks + the no-art hide rule: build/mvr_theme_fallback_tests <data folders> (from the repo root)
 add_executable(mvr_theme_fallback_tests tests/theme_fallback_test.cpp)
@@ -1079,6 +1192,20 @@ if(MINGW)
     target_link_options(mvr_sml2dx_alias_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# One picker entry per real style, best copy wins (b6-styledupe): build/mvr_style_dupe_tests (no game data needed)
+add_executable(mvr_style_dupe_tests tests/style_dupe_test.cpp)
+target_link_libraries(mvr_style_dupe_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_style_dupe_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Theme picker picture scheduling + prefetch warm-up (b6-pickerperf): build/mvr_preview_schedule_tests (no game data needed)
+add_executable(mvr_preview_schedule_tests tests/preview_schedule_test.cpp)
+target_link_libraries(mvr_preview_schedule_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_preview_schedule_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # Door key flight: build/mvr_door_key_tests
 add_executable(mvr_door_key_tests tests/door_key_test.cpp)
 target_link_libraries(mvr_door_key_tests PRIVATE mvr_game)
@@ -1086,9 +1213,47 @@ if(MINGW)
     target_link_options(mvr_door_key_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Theme speed per step (picker open, style switch, level of another style, second time): build/mvr_theme_speed <game data folder> [more]
+add_executable(mvr_theme_speed tests/theme_speed_test.cpp)
+target_link_libraries(mvr_theme_speed PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_theme_speed PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # Style / theme switch timings on real data: MVR_TIMING=1 build/mvr_theme_apply_perf <game data folder> [more]
 add_executable(mvr_theme_apply_perf tests/theme_apply_perf_test.cpp)
 target_link_libraries(mvr_theme_apply_perf PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_theme_apply_perf PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# Two-way compatibility with the original game (levels): build/mvr_original_compat_tests [game data folder ...]
+add_executable(mvr_original_compat_tests tests/original_compat_test.cpp)
+target_link_libraries(mvr_original_compat_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_original_compat_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Tool: build/mvr_level_compat <level> [--export out.sfmb_map] [--original-copy out.sfmb_map]
+add_executable(mvr_level_compat tools/level_compat_main.cpp)
+target_link_libraries(mvr_level_compat PRIVATE mvr_engine)
+if(MINGW)
+    target_link_options(mvr_level_compat PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# The editor's level bot on one level, headless and fast, with a trace (tuning): build/mvr_levelbot_probe <level> <data folders> [--tries N] [--map out.txt]
+add_executable(mvr_levelbot_probe tests/levelbot_probe.cpp)
+target_link_libraries(mvr_levelbot_probe PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_levelbot_probe PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Release gate phase 3 (draw check): build/mvr_draw_dump --out <dir> --list <maps.txt> <data folder>...
+# Every picture of the first play frame as JSON for tools/accuracy/parity/draw_compare.py (vs orig_draw.py on Demo 2.1).
+# The SDL draw / texture calls are intercepted with --wrap (no engine changes): GNU ld / lld only, so not on Apple or MSVC,
+# and only built when asked for (cmake --build build --target mvr_draw_dump).
+if(NOT APPLE AND NOT MSVC)
+    add_executable(mvr_draw_dump EXCLUDE_FROM_ALL tests/draw_dump.cpp)
+    target_link_libraries(mvr_draw_dump PRIVATE mvr_game SDL2::SDL2main)
+    target_link_options(mvr_draw_dump PRIVATE "LINKER:--wrap=SDL_CreateTextureFromSurface,--wrap=SDL_DestroyTexture,--wrap=SDL_RWFromFile,--wrap=SDL_RenderCopy,--wrap=SDL_RenderCopyF,--wrap=SDL_RenderCopyEx,--wrap=SDL_RenderCopyExF")
+    if(MINGW)
+        target_link_options(mvr_draw_dump PRIVATE -static -static-libgcc -static-libstdc++)
+    endif()
 endif()

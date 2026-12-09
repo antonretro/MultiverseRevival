@@ -42,6 +42,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { cx_ += x - x_; cy_ += y - y_; x_ = x; y_ = y; }  // a crate lets it out
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     bool isHiding() const { return hiding_; }
@@ -129,6 +130,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { baseY_ += y - y_; x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
 
     // Touch hurts, no stomp [guess].
     bool checkMario(float mx, float my, float mw, float mh) const {
@@ -217,87 +219,136 @@ struct EnemyShot {
     }
 };
 
-// 3035 Monty Mole: walks along the ground and hops. Stomp squashes it, then it is gone.
-// Original: MontyMole (v7.8 class name; Enemy case 3035 / 0xbdb, ctor 0x00586ce0, vftable 0x007cd86c). E2 pass (Haiku), 2019 decomp.
-//   stomp points 100 [confirmed] (vf45 0x38 @ 0x00586da0, vfunction248(this, pts, 100, 1)); kick flag 3: vy -3.0 [confirmed] "Kicked";
-//     YoshiStomp (flag 4) kills outright [confirmed]; a plain stomp "Pressed" and the squash state 0x3a [confirmed].
-//   walk vx +-0.1 by facing (DAT_0078f89c 0.1, DAT_00790ea0 -0.1) in state 4 [confirmed] (vfunction46 @ 0x005870d0).
-//   hop counter: hops vy -1.0 (DAT_00790eb0) twice, the third hop vy -3.0 (DAT_007917dc) and turns toward Mario [confirmed] (state 7).
-//   hop interval 48 ticks [guess]: the timer that calls state 7 is not recovered.
-//   gravity 0.15 (DAT_007c39c0) capped at 4.0 (DAT_00790e90) [confirmed] (vfunction57 @ 0x00587200).
-//   vx accel 0.02 (DAT_007cd2f8) and the +-2.0 / -2.0 thresholds (DAT_007899f8, DAT_00790eb4) [C values, role inferred].
-//   frames: squashed 128 [confirmed]; walk 129 + ((timer % 16) >= 8) [confirmed] (vfunction223 default branch; walking at 0.1 gives period 16).
-//   burrow: NOT built. vfunction52 (@ 0x00587530) calls FUN_005876a0 (@ 0x005876a0, vy steps 0.02 between +-2.0 [confirmed]), but the
-//     trigger that starts a burrow and its pop-up timing are not recovered [guess]: the mole walks from the start.
+// 3035 Monty Mole: runs after Mario along the ground. A winged one hops (-1, -1, then a big -3 toward Mario). Stomp squashes
+// it (a winged one loses its wings first), then it is gone.
+// Original: MontyMole (Enemy case 3035 / 0xbdb). B6 pass against Demo 2.1 (_global.c: factory case 0xbdb, FUN_0048e2a0 vf45,
+// FUN_0048e530 state enter, FUN_0048e660 walk state 4, FUN_0048e8c0 air state 7, FUN_0048ea80 frames); names from the 2019
+// MontyMole.c (vfunction45/46/52/57/223). All numbers read from the Demo 2.1 exe (read_consts.py demo).
+//   start state 0 -> state 4 (walk) as soon as it is active [C] (EnemyObjectBase::vfunction49). No burrow / pop-out-of-the-ground
+//     state exists in this class: the old "burrow NOT built" note was a misreading of the walk acceleration [C].
+//   walk (state 4) [C]: every 8 ticks of the state timer it turns toward Mario (facing left when Mario.x < its x); vx then
+//     changes by 0.02 (DAT_00c32554) a tick toward the facing side until it reaches +-2.0 (DAT_00c326e0 / DAT_00c329f8).
+//     Entering the walk sets vx +-0.1 when it is not already moving the facing way (FUN_0048e530 case 4).
+//   Winged (2019 offset_0x61, Demo 2.1 +0x7d, the "Winged" key) [C]: the walk state goes straight to state 7. Entering state 7 is
+//     the hop: vy -1.0 (twice), then vy -3.0 (DAT_00c32b00) and it turns toward Mario. Before, every mole hopped every 48 ticks
+//     [guess]: that hop belongs to the winged one only.
+//   air (state 7) [C]: gravity 0.15 (_DAT_00c325a8) capped at 4.0 (DAT_00c327b8), same Mario chase; landing returns to the walk.
+//   wall: vx *= -1 and the facing flips (EnemyObjectBase::vfunction55, 2019 [C]; Demo 2.1 FUN_0048e660 calls the same slot).
+//   ledges: a plain mole falls off with the same gravity [I] (the base move code that starts the fall is not traced).
+//   stomp [C] (vf45 0x38): 100 points; winged -> wings off, vy 0, back to the walk; else "Pressed", squash state 0x3a.
+//   frames [C] (FUN_0048ea80): squashed 0x80 = 128; walk 0x81 + (t % ((8 - s) * 2)) / (8 - s), s = (int)|vx| capped at 3, so it
+//     paddles faster as it speeds up; any other state 129 + (t % 16) / 8.
+//   layering: the class has no draw-priority override (no vfunction224 in 2019 MontyMole.c, none among the Demo 2.1 functions
+//     next to it) [C], so it draws with the other enemies in front of the ground. Unlike the Rocky Wrench it never hides in it.
 //   squash time 30 ticks [guess].
 class MontyMole {
 public:
-    static constexpr float kWalkSpeed = 0.1f;          // [confirmed] DAT_0078f89c
-    static constexpr float kHopUp = -1.0f;             // [confirmed] DAT_00790eb0
-    static constexpr float kHopBig = -3.0f;            // [confirmed] DAT_007917dc
-    static constexpr float kKickVy = -3.0f;            // [confirmed] DAT_007917dc (Kicked)
-    static constexpr int kStompPoints = 100;           // [confirmed] vfunction248 argument
-    static constexpr int kHopInterval = 48;            // [guess]
+    static constexpr float kWalkSpeed = 0.1f;          // [C] 0x3dcccccd in FUN_0048e530 case 4
+    static constexpr float kAccel = 0.02f;             // [C] DAT_00c32554
+    static constexpr float kMaxSpeed = 2.0f;           // [C] DAT_00c326e0 / DAT_00c329f8
+    static constexpr int kTurnEvery = 8;               // [C] timer % 8 in FUN_0048e660 / FUN_0048e8c0
+    static constexpr float kHopUp = -1.0f;             // [C] 0xbf800000
+    static constexpr float kHopBig = -3.0f;            // [C] 0xc0400000
+    static constexpr float kKickVy = -3.0f;            // [C] 2019 DAT_007917dc (Kicked)
+    static constexpr float kGravity = 0.15f;           // [C] _DAT_00c325a8
+    static constexpr float kFallCap = 4.0f;            // [C] DAT_00c327b8
+    static constexpr int kStompPoints = 100;           // [C] 2019 vfunction248 argument
 
-    MontyMole(float x, float y) : x_(x), y_(y) {}
+    MontyMole(float x, float y, bool winged = false) : x_(x), y_(y), winged_(winged) {}
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
+    float vx() const { return vx_; }
+    float vy() const { return vy_; }
+    bool winged() const { return winged_; }
+    bool airborne() const { return air_; }
     bool facingRight() const { return dir_ > 0; }
     bool squashed() const { return squashTimer_ > 0; }
     bool gone() const { return gone_; }
-    // 128 squashed [confirmed]; walk 129 / 130 alternate every 8 ticks of a 16-tick cycle [confirmed].
-    int frame() const { return squashed() ? 128 : 129 + ((tick_ % 16) >= 8 ? 1 : 0); }
+    // A block bump from below defeats it like a stomp does (squashed, then gone) [I].
+    void bumpDefeat() { if (!gone_ && squashTimer_ <= 0) squashTimer_ = 30; }
+    int frame() const {
+        if (squashed()) return 128;
+        const int t = static_cast<int>(stateTick_);
+        if (air_) return 129 + (t % 16) / 8;
+        const int s = std::min(static_cast<int>(std::fabs(vx_)), 3), half = 8 - s;
+        return 129 + (t % (half * 2)) / half;
+    }
 
-    // solid(tx, ty): collision test. marioX: the third hop turns the mole toward Mario.
+    // solid(tx, ty): collision test. marioX: it runs after Mario.
     template <typename SolidFn>
     void tick(const SolidFn& solid, float floorY, float marioX) {
         if (gone_) return;
-        ++tick_;
         if (squashTimer_ > 0) {
             if (--squashTimer_ == 0) gone_ = true;
             return;
         }
-        vx_ = std::clamp(vx_ + dir_ * 0.02f, -3.0f, 3.0f);
+        if (!air_ && winged_ && grounded_) enterAir(marioX);  // a winged mole's walk is a hop at once [C]
+        ++stateTick_;
+        if (stateTick_ % kTurnEvery == 0) dir_ = (marioX < x_) ? -1 : 1;
+        if (dir_ > 0) { if (vx_ < kMaxSpeed) vx_ += kAccel; }
+        else if (vx_ > -kMaxSpeed) vx_ -= kAccel;
         x_ += vx_;
-        // Wall turn at body height [guess].
-        if (solid(static_cast<int>(std::floor((x_ + dir_ * 8.0f) / 16.0f)), static_cast<int>(std::floor((y_ - 8.0f) / 16.0f)))) {
-            x_ -= vx_;
-            dir_ = -dir_;
-            vx_ = dir_ * 0.1f;
-        }
-        if (grounded_ && ++hopTimer_ >= kHopInterval) {
-            hopTimer_ = 0;
-            if (++hops_ >= 3) {
-                hops_ = 0;
-                dir_ = (marioX < x_) ? -1 : 1;
-                vy_ = kHopBig;
-            } else {
-                vy_ = kHopUp;
-            }
-            grounded_ = false;
+        const int side = vx_ < 0.0f ? -1 : 1;
+        if (vx_ != 0.0f && solid(static_cast<int>(std::floor((x_ + side * 8.0f) / 16.0f)), static_cast<int>(std::floor((y_ - 8.0f) / 16.0f)))) {
+            x_ -= vx_;  // wall: bounce back and face the other way [C]
+            vx_ = -vx_;
+            dir_ = -side;
         }
         grounded_ = walkerFall(x_, y_, vy_, solid, floorY);
+        if (!grounded_ && !air_ && vy_ > kGravity) { air_ = true; stateTick_ = 0; }  // walked off a ledge [I]
+        if (air_ && grounded_) enterWalk();
     }
 
-    // Stomp squashes it. Side touch hurts. A squashed mole is no longer a threat.
+    // Stomp squashes it (a winged one loses its wings instead). Side touch hurts. A squashed mole is no longer a threat.
     bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
         if (gone_ || squashed()) {
             stompBounce = hurtMario = false;
             return false;
         }
         if (!walkerTouch(x_, y_, 8.0f, 16.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
-        if (stompBounce) squashTimer_ = 30;  // [guess]
+        if (stompBounce) {
+            if (winged_) {  // [C] 2019 vf45: Winged off, vy 0, state 4
+                winged_ = false;
+                vy_ = 0.0f;
+                enterWalk();
+            } else {
+                squashTimer_ = 30;  // [guess]
+            }
+        }
         return true;
     }
 
 private:
+    // State 7 enter (FUN_0048e530 case 7) [C]: hops 2 small, the third big and toward Mario.
+    void enterAir(float marioX) {
+        air_ = true;
+        stateTick_ = 0;
+        grounded_ = false;
+        if (hops_ > 1) {
+            vy_ = kHopBig;
+            hops_ = 0;
+            dir_ = (marioX <= x_) ? -1 : 1;
+        } else {
+            vy_ = kHopUp;
+            ++hops_;
+        }
+    }
+    // State 4 enter (FUN_0048e530 case 4) [C].
+    void enterWalk() {
+        air_ = false;
+        stateTick_ = 0;
+        if (dir_ > 0) { if (vx_ <= 0.0f) vx_ = kWalkSpeed; }
+        else if (vx_ >= 0.0f) vx_ = -kWalkSpeed;
+    }
+
     float x_ = 0, y_ = 0;
     float vx_ = -0.1f, vy_ = 0;
     int dir_ = -1;
-    int hopTimer_ = 0, hops_ = 0, squashTimer_ = 0;
-    uint64_t tick_ = 0;
-    bool grounded_ = false, gone_ = false;
+    int hops_ = 0, squashTimer_ = 0;
+    uint64_t stateTick_ = 0;
+    bool winged_ = false, air_ = false, grounded_ = false, gone_ = false;
 };
 
 // 3036 Rocky Wrench: a mole in a manhole. Original: RockyWrench (v7.8 class name; Enemy case 3036 / 0xbdc, ctor 0x0057f3e0,
@@ -315,31 +366,40 @@ private:
 //   Wrench frames [confirmed] (Wrench::vfunction223 @ 0x005bbee0): 17 while it moves; when vx and vy are both 0 it spins 17 + ((age % 12) / 3).
 //   stomp: releases the held Wrench (message 0x76) then the base stomp [confirmed]. A side touch hurts [guess].
 //   frames [confirmed]: hidden 131 (vy <= 0) or 132 (falling); popped with the throw timer >= 21 is 133, else 131 (vfunction223).
-//     134 / 135 are the throw frames for states 0x2e / 0x3a; the build shows them 40..59 of the cycle [guess].
+//     134 / 135 (0x86 / 0x87) are the DIE frames for states 0x2e / 0x3a, not throw frames [C, 2019 vfunction223 @ 0x0057fae0].
+//   B6 fix: the placed Y is the HIDDEN spot (one tile row inside the ground); it rises 10 px [C, 2019 vfunction111] and is drawn at
+//     priority 14, behind the tile layer 15 [C, 2019 vfunction224]. The thrown Wrench is Enemy frame 17, not a second mole.
 // A Wrench touch hurts [guess].
 class RockyWrench {
 public:
-    static constexpr int kThrowInterval = 200;  // [confirmed] object timer % 200
-    static constexpr int kThrowRelease = 40;    // [confirmed] 60 -> 20 on the throw timer
+    static constexpr int kThrowInterval = 200;  // [confirmed] object timer % 200; here: sunk 80 + rise 20 + up 80 + sink 20 [I]
+    static constexpr int kThrowRelease = 40;    // [confirmed] 60 -> 20 on the throw timer, counted from the start of the up phase
     static constexpr float kWrenchSpeedX = 1.0f;  // [confirmed] DAT_00785d2c
     static constexpr float kWrenchSpeedUp = -2.0f;  // [confirmed] DAT_00790eb4
+    // The hole (2019 states 0x44 / 0x45 / 0x5e / 2; 2019 vfunction111 @ 0x00580200 / vfunction112 @ 0x00580130):
+    // it rises 10 px (DAT_00793ad0 = 10.0) out of the tile row it is placed in, waits 0x4f+1 = 80 ticks per state, sinks back. [C]
+    // The speed (0.5 a tick, DAT_00790eac) and the 80-tick waits are read from the same code; their exact order is [I].
+    static constexpr float kRiseDistance = 10.0f;
+    static constexpr float kRiseSpeed = 0.5f;
+    static constexpr int kSunkTicks = 80, kFirstSunkTicks = 20, kRiseTicks = 20, kUpTicks = 80, kSinkTicks = 20;
+    // Draw priority: 14 (behind the main tile layer 15) in states 2 / 0x29-0x2c / 0x44 / 0x45 / 0x5e, 17 otherwise [C]
+    // (2019 vfunction224 @ 0x0057fc90). Every hole state sits in the first group, so the mole is always drawn behind the ground.
+    static constexpr int kPriorityBehindTiles = 14;
 
     RockyWrench(float x, float y) : x_(x), y_(y) {}
 
     float x() const { return x_; }
-    float y() const { return y_; }
-    bool popped() const { return timer_ >= 20; }
+    float y() const { return y_ + offset_; }       // where it is now (the placed Y is the hidden spot)
+    float homeY() const { return y_; }
+    bool popped() const { return offset_ <= -2.0f; }  // head out of the ground: can be touched / stomped
     bool gone() const { return gone_; }
+    void bumpDefeat() { gone_ = true; }  // like its stomp [I]
     const std::vector<EnemyShot>& wrenches() const { return wrenches_; }
-    // Frames per the decomp (vfunction223 state 9 / states 2 / 0x58): 133 while the throw timer is 21..60 of a cycle [confirmed];
-    // 134 / 135 for the throw window [guess]; 131 otherwise.
-    int frame() const {
-        const int phase = timer_ % kThrowInterval;
-        if (!popped()) return 131;
-        if (phase <= 39) return 133;
-        if (phase < 60) return 134 + static_cast<int>((timer_ / 4) & 1);
-        return 131;
-    }
+    // The Wrench in its hand while the throw timer is 21..60 [C] (frame 133 shows the raised arm).
+    bool holdingWrench() const { return !gone_ && throwTimer_ >= 21; }
+    // Frames [C] (2019 vfunction223 @ 0x0057fae0): up state with the throw timer >= 21 is 0x85 (133); everything else in the hole
+    // is 0x83 (131). 134 / 135 (0x86 / 0x87) are the DIE frames, not throw frames.
+    int frame() const { return (phase_ == Phase::Up && throwTimer_ >= 21) ? 133 : 131; }
 
     // Returns true on the tick a Wrench is thrown.
     bool tick(float marioX) {
@@ -348,24 +408,50 @@ public:
         for (EnemyShot& w : wrenches_) w.tick();
         wrenches_.erase(std::remove_if(wrenches_.begin(), wrenches_.end(), [](const EnemyShot& w) { return !w.alive; }),
                         wrenches_.end());
-        if (!popped() || timer_ % kThrowInterval != kThrowRelease) return false;
-        EnemyShot w;
-        w.x = x_;
-        w.y = y_ - 20.0f;  // spawn y 20 * dir (DAT_007a5cdc) with dir -1 while it is up [inferred sign]
-        w.vx = (marioX < x_) ? -kWrenchSpeedX : kWrenchSpeedX;  // [confirmed] toward Mario (sign by the release side [inferred])
-        w.vy = kWrenchSpeedUp;
-        w.gravity = true;
-        wrenches_.push_back(w);
-        return true;
+        ++phaseAge_;
+        bool thrown = false;
+        switch (phase_) {
+            case Phase::Sunk:
+                if (phaseAge_ >= (first_ ? kFirstSunkTicks : kSunkTicks)) enter(Phase::Rise);
+                break;
+            case Phase::Rise:
+                offset_ = std::max(offset_ - kRiseSpeed, -kRiseDistance);
+                if (phaseAge_ >= kRiseTicks) enter(Phase::Up);
+                break;
+            case Phase::Up:
+                if (phaseAge_ == 1) throwTimer_ = 60;  // FUN_0057f8f0: the held Wrench, throw timer 60 [C]
+                if (throwTimer_ > 0 && --throwTimer_ == 20) {  // released at 20 [C]
+                    EnemyShot w;
+                    const bool left = marioX < x_;
+                    w.x = x_ + (left ? -16.0f : 16.0f);  // spawn x 16 * facing [C]
+                    w.y = y() - 20.0f;                    // spawn y 20 * dir (DAT_007a5cdc), dir -1 while it is up [C, sign I]
+                    w.vx = left ? -kWrenchSpeedX : kWrenchSpeedX;
+                    w.vy = kWrenchSpeedUp;
+                    w.gravity = true;
+                    wrenches_.push_back(w);
+                    thrown = true;
+                }
+                if (phaseAge_ >= kUpTicks && throwTimer_ == 0) enter(Phase::Sink);
+                break;
+            case Phase::Sink:
+                offset_ = std::min(offset_ + kRiseSpeed, 0.0f);
+                if (phaseAge_ >= kSinkTicks) enter(Phase::Sunk);
+                break;
+        }
+        if (throwTimer_ > 0 && phase_ != Phase::Up) --throwTimer_;
+        return thrown;
     }
 
-    // Stomp kills it once it is up. Side touch hurts [guess]. Hidden: no contact.
+    // Stomp kills it once its head is out. A side touch hurts [guess]. Sunk: no contact.
     bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
         if (gone_ || !popped()) {
             stompBounce = hurtMario = false;
             return false;
         }
-        if (!walkerTouch(x_, y_, 8.0f, 16.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+        if (!walkerTouch(x_, y(), 8.0f, 16.0f, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+        // It only shows 10 px over the ground, so a falling Mario lands (feet on the ground) before the usual 6 px stomp band:
+        // a fall onto its upper half is a stomp [I].
+        if (hurtMario && isFalling && my <= y() - 4.0f) { stompBounce = true; hurtMario = false; }
         if (stompBounce) gone_ = true;
         return true;
     }
@@ -378,8 +464,16 @@ public:
     }
 
 private:
-    float x_ = 0, y_ = 0;
-    int timer_ = 0;
+    enum class Phase { Sunk, Rise, Up, Sink };
+    void enter(Phase p) {
+        phase_ = p;
+        phaseAge_ = 0;
+        first_ = false;
+    }
+    float x_ = 0, y_ = 0, offset_ = 0;
+    int timer_ = 0, phaseAge_ = 0, throwTimer_ = 0;
+    Phase phase_ = Phase::Sunk;
+    bool first_ = true;
     bool gone_ = false;
     std::vector<EnemyShot> wrenches_;
 };
@@ -417,8 +511,10 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     bool visible() const { return !vanished_; }
     bool gone() const { return gone_; }
+    void bumpDefeat() { gone_ = true; }  // like its stomp [I]
     bool teleporting() const { return teleporting_; }
     int castCounter() const { return counter_; }
     const std::vector<EnemyShot>& blasts() const { return blasts_; }
@@ -538,6 +634,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     bool charging() const { return charging_; }
     bool aimed() const { return charging_ && windup_ >= kWindupTicks; }
     bool gone() const { return gone_; }
@@ -627,6 +724,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     Phase phase() const { return phase_; }
     bool emerged() const { return phase_ == Phase::PopUp || phase_ == Phase::Walk || phase_ == Phase::Sink; }
     bool gone() const { return phase_ == Phase::Gone; }
@@ -740,18 +838,35 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     int hp() const { return hp_; }
     bool squashedOnce() const { return hp_ == 1; }
     bool defeated() const { return hp_ <= 0; }
     float speed() const { return hp_ == 2 ? 0.5f : 1.2f; }
 
+    bool faceLeft() const { return faceLeft_; }
+    // Walks into another enemy ahead: turns (Demo 2.1 Rex walk state FUN_004ac240 calls slot 0x498 -> 0x11c; Enemy.h
+    // decideWalkerTurns) [C]. Its body for that rule: the box Mario touches.
+    void turnFromEnemy() { faceLeft_ = !faceLeft_; }
+    float vx() const { return defeated() ? 0.0f : (faceLeft_ ? -speed() : speed()); }
+    float bodyHalfWidth() const { return squashedOnce() ? 6.0f : 8.0f; }
+    float bodyHeight() const { return squashedOnce() ? 8.0f : 16.0f; }
+    // The squashed Rex stomped again lies flat for a moment before it goes: Demo 2.1 Rex frame function FUN_004ac4e0
+    // (Rex::vftable 0xbceaec slot 319) draws "Stomped" / Enemy.sprite 237 in state 0x48 when squished [C]; 30 ticks like the
+    // flat Goomba [I]. Before, it vanished on the spot.
+    static constexpr int kStompedTicks = 30;
+    bool showingStomp() const { return stompPose_ > 0; }
+
     void stomp() {
         if (hp_ > 0) --hp_;
+        if (hp_ == 0) stompPose_ = kStompedTicks;
     }
+    void bumpDefeat() { hp_ = 0; }  // a bump knocks it out whole [I]
 
     // solid(tx, ty): collision test.
     template <typename SolidFn>
     void tick(const SolidFn& solid, float floorY) {
+        if (stompPose_ > 0) --stompPose_;
         if (defeated()) return;
         const float dir = faceLeft_ ? -1.0f : 1.0f;
         const int frontX = static_cast<int>(std::floor((x_ + dir * 8.0f) / 16.0f));
@@ -781,6 +896,7 @@ private:
     bool faceLeft_ = true;
     bool grounded_ = false;
     int hp_ = 2;
+    int stompPose_ = 0;
 };
 
 // 3031 Chargin' Chuck & 3076 RugbyBall: armored football linebacker taking 3 stomps.
@@ -808,6 +924,7 @@ public:
     void stomp() {
         if (hp_ > 0) --hp_;
     }
+    void bumpDefeat() { hp_ = 0; }  // [I]
 
     // Each stomp takes one hit (bounce + Kicked); the third kills him [I, factory field 0x57 = 3]. A side touch hurts.
     // Box 24 x 26 px [guess].
@@ -912,6 +1029,7 @@ public:
     bool defeated() const { return segments_ <= 0; }
 
     void hitSegment() { if (segments_ > 0) --segments_; }
+    void bumpDefeat() { segments_ = 0; }  // [I]
     void tick() { x_ += std::sin(++tick_ * 0.05f) * 0.3f; }
 
     // The column is 16 px a segment, its feet at (x, y). A side touch hurts. A falling stomp on the top segment bounces Mario
@@ -968,7 +1086,7 @@ struct VariantEnemy {
     static constexpr float kLeapLaunchDecomp = -7.0f;
 
     int type = 3060;
-    float x = 0, y = 0;  // walkers: feet; piranhas: the pipe mouth
+    float x = 0, y = 0;  // walkers: feet; piranhas: the pipe mouth (the feet when fully out; drawY() is the drawn feet)
     bool turnAtLedge = true;
 
     VariantEnemy(int t, float px, float py)
@@ -978,17 +1096,42 @@ struct VariantEnemy {
     float walkSpeed() const { return kWalkSpeed; }
     float halfWidth() const { return 8.0f; }
     float boxHeight() const { return 16.0f; }
+    void remove() { gone_ = true; }  // eaten (Yoshi's tongue)
     bool isPiranha() const { return type == 3051 || type == 3084; }
     bool gone() const { return gone_; }
+    bool faceLeft() const { return faceLeft_; }
+    // Goombrat / Goombud walk into another enemy ahead: turn (Demo 2.1 shared walk state FUN_00465290 calls slot 0x498 ->
+    // 0x11c; Enemy.h decideWalkerTurns) [C]. The piranhas are not bodies: their slot 0x454 is no (FUN_0046cde0, Muncher only).
+    void turnFromEnemy() { if (walks()) faceLeft_ = !faceLeft_; }
+    bool walking() const { return walks() && !gone_ && stomped_ == 0; }
+    // A stomped walker stays on the spot in its stomped pose for kStompedTicks, then goes (b6-smb1fix: it used to vanish on
+    // the stomp). Goombrat: Demo 2.1 frame function FUN_00465660 (Goombrat::vftable 0xbb7208 slot 319) shows "Stomped" /
+    // Enemy.sprite 205 in state 0x48 [C]; how long it stays: the flat Goomba's 30 ticks [I]. Goombud (Galoomba base,
+    // FUN_004949d0) has no flat frame: drawn upside down, the stunned Galoomba's look [guess].
+    static constexpr int kStompedTicks = 30;
+    bool stomped() const { return stomped_ > 0; }
+    // A bump defeats a walker (Goombrat, Goombud; they die to a plain stomp). Piranhas sit in pipes: not touched [I].
+    void bumpDefeat() { if (walks()) gone_ = true; }
     float rise() const { return rise_; }
-    // Where the sprite is drawn: a piranha is drawn rise_ above its pipe mouth.
-    float drawY() const { return isPiranha() ? y - rise_ : y; }
+    // Where the sprite's feet are drawn. A piranha's y is the pipe mouth = its feet when fully out (the placed spot, like the
+    // plain Piranha's out position, Enemy.h sink_); rise_ is how much of its 24 px is out of the pipe, so the feet are
+    // (24 - rise_) below the mouth: hidden in the pipe at 0, standing on the mouth at 24. (It used to be drawn rise_ ABOVE the
+    // mouth: whole on the pipe while hidden, floating 24 px over it when out, and Yoshi's tongue aimed at that floating box.)
+    float drawY() const { return isPiranha() ? y + kPipeHeight - rise_ : y; }
+    // Put the drawn feet at feetY (a catch riding Yoshi's tongue).
+    void setFeet(float feetY) { y = isPiranha() ? feetY - kPipeHeight + rise_ : feetY; }
+    // The whole body, in or out of the pipe: x +-halfWidth, bodyTop()..drawY() (the box the tongue tests, like the plain plant's).
+    float bodyTop() const { return drawY() - (isPiranha() ? kPipeHeight : boxHeight()); }
 
     // solid(tx, ty): collision test. floorY: the lowest the walkers may fall.
     // marioX: Mario's x, used by the Aggressive Piranha's range check (default: far away, so it comes out after its wait).
     template <typename SolidFn>
     void tick(const SolidFn& solid, float floorY, float marioX = 1.0e9f) {
         if (gone_) return;
+        if (stomped_ > 0) {
+            if (--stomped_ == 0) gone_ = true;
+            return;
+        }
         if (walks()) {
             const float dir = faceLeft_ ? -1.0f : 1.0f;
             const int frontX = static_cast<int>(std::floor((x + dir * 8.0f) / 16.0f));
@@ -1036,10 +1179,10 @@ struct VariantEnemy {
     // Walkers: a stomp kills them, a side touch hurts. Piranhas: never stomped, any touch while out hurts. Other types: no contact.
     bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
         stompBounce = hurtMario = false;
-        if (gone_) return false;
+        if (gone_ || stomped_ > 0) return false;
         if (walks()) {
             if (!walkerTouch(x, y, halfWidth(), boxHeight(), mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
-            if (stompBounce) gone_ = true;
+            if (stompBounce) stomped_ = kStompedTicks;
             return true;
         }
         if (isPiranha()) {
@@ -1057,6 +1200,7 @@ private:
     bool faceLeft_ = true;
     bool grounded_ = false;
     bool gone_ = false;
+    int stomped_ = 0;       // walkers: ticks left in the stomped pose
     float rise_ = 0;        // piranhas: how far out of the pipe
     bool out_ = false;      // Aggressive Piranha: out of the pipe (or on its way)
     int phaseTimer_ = 0;    // Aggressive Piranha: ticks in the current phase (in pipe / out)

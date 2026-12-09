@@ -16,7 +16,7 @@ namespace mvr {
 struct GameConfig {
     // kItem (1.0): the Item Box's stored item (stage card ItemBox, 0x20); LevelViewer's own key is A. Last, so a saved
     // config.json from before it keeps every other action as it was.
-    enum Action { kLeft, kRight, kUp, kDown, kJump, kRun, kPause, kItem, kActionCount };
+    enum Action { kLeft, kRight, kUp, kDown, kJump, kRun, kPause, kItem, kSpin, kActionCount };
 
     int volumeBGM = 100;   // 0..100
     int volumeSE = 100;    // 0..100
@@ -35,10 +35,14 @@ struct GameConfig {
     // Key "AspectRatio" is v7.8's option name (confirmed as a string); its value format is not traced, these are ours.
     // Default Fill (ours, 1.0 Beta 3): Original leaves black bars at the sides on 16:9 screens.
     int viewMode = 1;
+    // "ZoomPercent" (ours; Options > Display > Zoom): the in-level zoom, 50..200, 100 = "Original" (the original's 416x240
+    // view height, Screen.h). A plain number, saved and read back as is, never remapped.
+    int zoomPercent = 100;
     // "ConfigVersion" (ours): the settings format. Files without it (1.0 Beta 1 / 2) saved Original as the default
     // view; fromJson moves those to Fill once, and the next save writes the version so the choice sticks.
-    static constexpr int kConfigVersion = 2;
+    static constexpr int kConfigVersion = 3;
     bool skipStageIntro = false;
+    std::string titleMusic;  // empty = original, "shuffle" = random, otherwise a jukebox track path
     // HD textures: load "<name>@2x.png" next to a picture and draw it at half size (Demo path "%s\%s@2x.png" and
     // config key "loadHDTexture", both confirmed as strings; default on is ours).
     bool hdTextures = true;
@@ -49,6 +53,21 @@ struct GameConfig {
     bool wallJump = true;  // "WallJump" (ours: a player option): allows the wall slide + wall jump that a stage turns on with AbilityFlag bit 0x40 (original, v7.8 FUN_0068e9e0); off = never
     bool spentBlocksVanish = true;  // "SpentBlocksVanish" (ours): SM64 style - a hit ! box / brick breaks away (true) or leaves a grey used block (false)
     bool showHitboxes = false;  // "ShowHitboxes" (ours): draw collision boxes (Options > Show hitboxes, F3, MVR_SHOW_HITBOX)
+    // "PerformanceMode" (ours, Beta 5.5; Options > Performance mode): sharper @2x pictures and the theme's ground decorations are
+    // skipped so weak machines keep 60 fps. On by default on the 3DS and Wii builds, off on PC.
+#if defined(__3DS__) || defined(__WII__)
+    bool performanceMode = true;
+#else
+    bool performanceMode = false;
+#endif
+    // "Wonder3DGL" (ours, Beta 6; Options > Wonder 3D backgrounds, PC only): draw Wonder's live 3D backgrounds with the OpenGL renderer
+    // when a Backdrop3D pack is installed. Off by default until the 3D view matches the real game by the numbers (Anthony
+    // 2026-12-08: it looked "really messed up", "I wanted exactly the same"); then it goes on by default. Saved as "Wonder3DGL";
+    // the older keys are ignored: "Wonder3D" (opt-in, written false for everyone) and "Wonder3DOn" (batch 10 shipped it On by
+    // default and wrote true into every config, so Off would never reach those players). Without a pack, or when OpenGL does
+    // not come up, Direct3D 11 and the 2D layers stay. Read before the window opens (restart to apply).
+    bool wonder3d = false;
+    bool showFps = false;       // "ShowFps" (ours, Beta 5.5; Options > FPS overlay): frames a second and frame time, top-left
     bool reduceMotion = false;  // "ReduceMotion" (ours): no editor style-switch sweep
     bool helperTips = false;  // "HelperTips" (ours, design pass): Bloq, the ?-block helper, tips in Options; off by default
     bool stereo3d = true;   // "Stereo3D" (ours): the 3DS 3D slider effect (Options > 3D effect, 3DS only)
@@ -77,6 +96,7 @@ struct GameConfig {
     // real game; "Multiverse" = the original Multiverse arrangement. Both draw the style's own Hud art (game/ui/StyleHud).
     bool perGameHud = true;
     // "CameraMode" (ours): 0 Original (Demo 2.1's follow, confirmed), 1 Revival (look-ahead, calm vertical; ours).
+    // Always 1 since Beta 6 #24b (Anthony: no Camera option, always Revival); load() ignores a saved value.
     int cameraMode = 1;
     // "OnlineServer" (ours): the level server's base URL (docs/server_api.md). "DeviceKey" (ours): a random id for this
     // install, made on first run; the server uses it to count one like or report per install. Not a secret, not personal.
@@ -104,6 +124,9 @@ struct GameConfig {
     // (the kit, default); true = Classic, the Beta 4 orange-box pixel menus where a screen still has them (Adventure save
     // files, Select World). Saved as "Modern" / "Classic".
     bool classicMenus = false;
+    // "Logo" (ours, Anthony 2026-12-08): Options > Video > Logo, the title / boot / credits logo. A plain string: "Auto"
+    // (default, seasonal), "Revival", "Classic", "Christmas", "Halloween", "New Year", "Easter" (game/ui/TitleLogos.h).
+    std::string logo = "Auto";
     // "HeaderFont" (ours, Beta 5.1 row 46): Options > Video > Font. 0 = Default, 1 = Mario (MARIO_Font_v3_Solid.otf),
     // 2 = Mario Maker (MARIOMAKER.otf), 3 = Pixel.
     // Anthony 2026-12-04: the Mario font is the default on HD systems (PC, Android, macOS, Linux, Wii U); the
@@ -113,10 +136,28 @@ struct GameConfig {
 #else
     int headerFont = 1;
 #endif
+    // "MenuFont" (ours, b55): Options > Video > Menu text. 0 = Auto (HD on big screens / Android, Pixel on the small
+    // 3DS / Wii screens), 1 = HD (smooth font at any size), 2 = Pixel (the game's bitmap font). Headers keep "HeaderFont".
+    int menuFont = 0;
+    // "MenuAnimations" (ours, b55): Options > Comfort > Menu animations. The ~0.15 s open of menus; off = they just appear.
+    bool menuAnimations = true;
+    // "DustEffects" (ours, Beta 6): Options > Comfort > Dust effects. On (default, and for configs saved before it existed) =
+    // the Dust puffs (skids, landings, power-downs ...); Off = none are made.
+    bool dustEffects = true;
+    // "OnlyReadyLevels" (ours, Beta 6): the LEVELS hub's "Only show ready levels" switch (game/levels/VerifiedLevels.h). On
+    // (default) = only the Approved levels (parity/approved_levels.json) show in the GAME / ONLINE lists; Off = every level but
+    // the broken ones, each marked Looks right / Differs from 2.1 / Not checked yet. Old: only the levels that look right next to Demo 2.1 (load + draw checks pass).
+    bool onlyReadyLevels = true;
     // "Dialogue" (ours, Anthony: "a button to press for dialogue ... or a setting"): Options > Game > Dialogue. true = Press
     // to talk (default): NPCs set to talk on touch and Speech Points wait for Up / a tap; false = Automatic (original).
     // Saved as "PressToTalk" / "Automatic".
     bool pressToTalk = true;
+    // "PauseMusic" (ours, Beta 6; Options > Sound > Music when paused): what the stage music does while the pause menu is up.
+    // Lower (default): fades to ~30% and back on Continue; Off: held silent, resumes where it was (Demo 2.1's own pause:
+    // FMOD Channel::setPaused on the music channels, GameStatePause enter @00622940 [C]); Keep playing: unchanged.
+    // Saved as "Lower" / "Off" / "Keep"; a config without the key (older builds) reads Lower.
+    enum PauseMusicMode { PauseMusicLower, PauseMusicOff, PauseMusicKeep };
+    int pauseMusic = PauseMusicLower;
     std::array<int, kActionCount> keys = defaultKeys();  // SDL_Keycode per action
     // Pad buttons per action (engine/platform/GamePad.h PadButton ids, -1 = none). Slot 0 is the one rebinding sets.
     static constexpr int kPadSlots = 2;

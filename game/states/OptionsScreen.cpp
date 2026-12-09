@@ -13,6 +13,7 @@
 #include "engine/ui/Lang.h"
 #include "game/player/Character.h"
 #include "game/states/MenuScreens.h"
+#include "game/ui/TitleLogos.h"
 
 namespace mvr {
 
@@ -37,7 +38,6 @@ const std::vector<RowDef>& rowDefs() {
     static const std::vector<RowDef> rows = {
         {O::kLanguage, O::kTabGame, "GENERAL"},  // the very first row (Anthony: wherever the language is changed, it is in Options, easy to find)
         {O::kSkipIntro, O::kTabGame, "GENERAL"},
-        {O::kCamera, O::kTabGame, "PLAY"},
         {O::kCharacter, O::kTabGame, "PLAY"},
         {O::kShowHitboxes, O::kTabGame, "PLAY"},
         {O::kRealtimeTimer, O::kTabGame, "PLAY"},
@@ -52,27 +52,38 @@ const std::vector<RowDef>& rowDefs() {
         {O::kFullscreen, O::kTabVideo, "WINDOW"},
         {O::kUiSize, O::kTabVideo, "WINDOW"},
         {O::kView, O::kTabVideo, "WINDOW"},
+        {O::kViewZoom, O::kTabVideo, "WINDOW"},
 #endif
         {O::kPixelPerfect, O::kTabVideo, "PICTURE"},
         {O::kHdTextures, O::kTabVideo, "PICTURE"},
         {O::kFrameRate, O::kTabVideo, "PERFORMANCE"},
         {O::kVSync, O::kTabVideo, "PERFORMANCE"},
+        {O::kPerformance, O::kTabVideo, "PERFORMANCE"},
+        {O::kShowFps, O::kTabVideo, "PERFORMANCE"},
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+        {O::kWonder3D, O::kTabVideo, "PERFORMANCE"},  // desktop only: picks the OpenGL renderer at start (app/main.cpp)
+#endif
         {O::kHudStyle, O::kTabVideo, "LOOK"},
         {O::kAccent, O::kTabVideo, "LOOK"},
         {O::kMenuLook, O::kTabVideo, "LOOK"},
-    {O::kHeaderFont, O::kTabVideo, "LOOK"},
+        {O::kLogo, O::kTabVideo, "LOOK"},
+        {O::kHeaderFont, O::kTabVideo, "LOOK"},
+        {O::kMenuFont, O::kTabVideo, "LOOK"},
         {O::kUiTheme, O::kTabVideo, "LOOK"},
         {O::kBGM, O::kTabAudio, "VOLUME"},
         {O::kSE, O::kTabAudio, "VOLUME"},
+        {O::kPauseMusic, O::kTabAudio, "PAUSE"},
         {O::kControls, O::kTabControls, "INPUT"},
         {O::kProfile, O::kTabOnline, "ACCOUNT"},
         {O::kOnline, O::kTabOnline, "ACCOUNT"},
         {O::kUpdates, O::kTabOnline, "ACCOUNT"},
         {O::kNeoarcPictures, O::kTabOnline, "LEVELS"},
         {O::kReduceMotion, O::kTabAccess, "COMFORT"},
+        {O::kMenuAnim, O::kTabAccess, "COMFORT"},
         {O::kHelper, O::kTabAccess, "COMFORT"},
         {O::kTextOutline, O::kTabAccess, "COMFORT"},
         {O::kShake, O::kTabAccess, "COMFORT"},
+        {O::kDustFx, O::kTabAccess, "COMFORT"},
     };
     return rows;
 }
@@ -129,6 +140,7 @@ OptionsScreen::OptionsScreen() {
 #endif
     labels_[kUiSize] = "UI size";
     labels_[kView] = "View";
+    labels_[kViewZoom] = "Zoom";
     labels_[kSkipIntro] = "Skip stage intro";
     labels_[kHdTextures] = "HD textures";
     labels_[kReduceMotion] = "Reduce motion";
@@ -136,12 +148,15 @@ OptionsScreen::OptionsScreen() {
     labels_[kShowHitboxes] = "Show hitboxes";
     labels_[kRealtimeTimer] = "Show realtime timer";
     labels_[kDialogue] = "Dialogue";
+    labels_[kPauseMusic] = "Music when paused";
     labels_[kShake] = "Screen shake";
     labels_[kPixelPerfect] = "Pixel grid";
     labels_[kFrameRate] = "Frame rate";
     labels_[kVSync] = "VSync";
+    labels_[kPerformance] = "Performance mode";
+    labels_[kShowFps] = "FPS overlay";
+    labels_[kWonder3D] = "Wonder 3D backgrounds";
     labels_[kHudStyle] = "HUD style";
-    labels_[kCamera] = "Camera";
     labels_[kCharacter] = "Character";
     labels_[kUpdates] = "Check for updates";
     labels_[kNeoarcPictures] = "Discord server pictures";
@@ -149,7 +164,11 @@ OptionsScreen::OptionsScreen() {
     labels_[kLanguage] = "Language";
     labels_[kAccent] = "Accent colour";
     labels_[kMenuLook] = "Menu look";
+    labels_[kLogo] = "Logo";
     labels_[kHeaderFont] = "Header font";
+    labels_[kMenuFont] = "Menu text";
+    labels_[kMenuAnim] = "Menu animations";
+    labels_[kDustFx] = "Dust effects";
     labels_[kUiTheme] = "UI theme";
     labels_[kProfile] = "Profile";
     labels_[kOnline] = "Server";
@@ -160,8 +179,8 @@ OptionsScreen::OptionsScreen() {
 
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
-    case kBGM: case kSE: case kUiSize: return Kind::Slider;
-    case kZoom: case kView: case kFrameRate: case kCamera: case kCharacter: case kTextOutline: case kMenuLook: case kHeaderFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: return Kind::Choice;
+    case kBGM: case kSE: case kUiSize: case kViewZoom: return Kind::Slider;
+    case kZoom: case kView: case kFrameRate: case kCharacter: case kTextOutline: case kMenuLook: case kLogo: case kHeaderFont: case kMenuFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: case kPauseMusic: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
     default: return Kind::Switch;
@@ -185,14 +204,21 @@ const char* OptionsScreen::tabName(int tab) {
 
 std::string OptionsScreen::valueText(int item) const {
     if (item == kOnline) return onlineStatus_;
+    if (item == kWonder3D && config.wonder3d != wonder3dAtLaunch) return valueTextOf(config, item) + " - Restart to apply";
+    if (item == kCharacter) {  // a saved hero the row does not offer here (Peach without real art): show who plays, keep the save
+        const std::vector<int> list = characterChoices();
+        const int at = character::index(config.character);
+        if (!character::isName(config.character) || std::find(list.begin(), list.end(), at) == list.end()) return "Mario";
+    }
     return valueTextOf(config, item);
 }
 
 int& OptionsScreen::sliderValue(int item) {
-    return item == kUiSize ? config.uiScalePercent : item == kBGM ? config.volumeBGM : config.volumeSE;
+    return item == kViewZoom ? config.zoomPercent : item == kUiSize ? config.uiScalePercent : item == kBGM ? config.volumeBGM : config.volumeSE;
 }
 void OptionsScreen::sliderRange(int item, int& lo, int& hi, int& step) {
     if (item == kUiSize) { lo = ScreenLayout::kUiPercentMin; hi = ScreenLayout::kUiPercentMax; step = ScreenLayout::kUiPercentStep; }
+    else if (item == kViewZoom) { lo = ScreenLayout::kPlayZoomMin; hi = ScreenLayout::kPlayZoomMax; step = 5; }
     else { lo = 0; hi = 100; step = kStep; }
 }
 
@@ -206,6 +232,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
 #else
     case kZoom: return std::to_string(c.zoom) + "x";
     case kUiSize: return std::to_string(c.uiScalePercent) + "%";
+    case kViewZoom: return c.zoomPercent == 100 ? "Original" : std::to_string(c.zoomPercent) + "%";
     case kView: return c.viewMode == 1 ? "Fill window" : c.viewMode == 2 ? "Large" : "Original";
     case kFullscreen: return c.fullscreen ? "On" : "Off";
 #endif
@@ -219,29 +246,45 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
                         : c.screenShakeStrength <= 75 ? "Strong" : "Double";
     case kPixelPerfect: return c.pixelPerfect ? "Retro" : "Smooth";
     case kFrameRate: return c.frameRate == GameConfig::Fps60 ? "60" : c.frameRate == GameConfig::FpsUnlimited ? "Unlimited" : "Monitor";
-    case kCamera: return c.cameraMode == 0 ? "Original" : "Revival";
     case kCharacter: return c.character;
     case kUpdates: return c.checkUpdates ? "On" : "Off";
     case kNeoarcPictures: return c.neoarcPictures ? "On" : "Off";
     case kTextOutline: return c.textOutline == 1 ? "On" : c.textOutline == 2 ? "Off" : "Auto";
     case kMenuLook: return c.classicMenus ? "Classic" : "Modern";
+    case kLogo: return titlelogo::normalise(c.logo);
     case kHeaderFont: {
         static constexpr const char* kNames[] = {"Default", "Mario", "Mario Maker", "Pixel"};
         return kNames[std::clamp(c.headerFont, 0, 3)];
     }
+    case kMenuFont: return c.menuFont == 1 ? "HD" : c.menuFont == 2 ? "Pixel" : "Auto";
+    case kMenuAnim: return c.menuAnimations ? "On" : "Off";
+    case kDustFx: return c.dustEffects ? "On" : "Off";
     case kDialogue: return c.pressToTalk ? "Press to talk" : "Automatic (original)";
+    case kPauseMusic: return c.pauseMusic == GameConfig::PauseMusicOff ? "Off" : c.pauseMusic == GameConfig::PauseMusicKeep ? "Keep playing" : "Lower";
     case kUiTheme: return edlook::at(c.uiTheme).name;
     case kLanguage:
         for (const lang::Language& l : lang::available())
             if (l.code == c.language) return l.name;  // UTF-8: the kit draws it (folded in pixel mode)
         return "English";
     case kVSync: return c.vsync ? "On" : "Off";
+    case kPerformance: return c.performanceMode ? "On" : "Off";
+    case kShowFps: return c.showFps ? "On" : "Off";
+    case kWonder3D: return c.wonder3d ? "On" : "Off";
     case kHudStyle: return c.perGameHud ? "Per game" : "Multiverse";
     case kAccent: return kit::accentName(c.uiAccent);
     case kControls: return "Keyboard and pads";
     case kProfile: return "Name, flag, avatar";
     default: return {};
     }
+}
+
+// The Character row's heroes, as indices into character::kNames: Mario, Luigi, Blue Toad, Yellow Toad, and Peach only when
+// the playing style has a real Peach sheet (Beta 6 #24a, roster rule: never a Peach made from Mario).
+std::vector<int> OptionsScreen::characterChoices() const {
+    std::vector<int> v;
+    for (int i = 0; i < character::kCount; ++i)
+        if (i != character::kPeach || peachAvailable) v.push_back(i);
+    return v;
 }
 
 std::vector<std::string> OptionsScreen::choices(int item) const {
@@ -260,17 +303,19 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kTextOutline: return {"Auto", "On", "Off"};
     case kShake: return {"Off", "Weak", "Normal", "Strong", "Double"};  // ScreenShakeStrength 0, 25, 50, 75, 100
     case kMenuLook: return {"Modern", "Classic"};
+    case kLogo: return titlelogo::choices();
     case kHeaderFont: return {"Default", "Mario", "Mario Maker", "Pixel"};
+    case kMenuFont: return {"Auto", "HD", "Pixel"};
     case kDialogue: return {"Press to talk", "Automatic (original)"};
+    case kPauseMusic: return {"Lower", "Off", "Keep playing"};  // GameConfig::PauseMusicMode order
     case kUiTheme: {
         std::vector<std::string> v;
         for (int i = 0; i < edlook::Count; ++i) v.push_back(edlook::at(i).name);
         return v;
     }
-    case kCamera: return {"Original", "Revival"};
     case kCharacter: {
         std::vector<std::string> v;
-        for (const char* n : character::kNames) v.push_back(character::displayName(n));  // Peach plays only in styles that have her
+        for (int i : characterChoices()) v.push_back(character::displayName(character::kNames[static_cast<size_t>(i)]));
         return v;
     }
     case kLanguage: {
@@ -291,17 +336,24 @@ int OptionsScreen::choiceIndex(int item) const {
     case kView: return config.viewMode;
 #endif
     case kFrameRate: return config.frameRate;
-    case kCamera: return config.cameraMode;
     case kTextOutline: return config.textOutline;
     case kShake: return std::clamp((config.screenShakeStrength + 12) / 25, 0, 4);
     case kMenuLook: return config.classicMenus ? 1 : 0;
+    case kLogo: {
+        const std::vector<std::string>& v = titlelogo::choices();
+        return static_cast<int>(std::find(v.begin(), v.end(), titlelogo::normalise(config.logo)) - v.begin());
+    }
     case kHeaderFont: return std::clamp(config.headerFont, 0, 3);
+    case kMenuFont: return std::clamp(config.menuFont, 0, 2);
     case kDialogue: return config.pressToTalk ? 0 : 1;
+    case kPauseMusic: return std::clamp(config.pauseMusic, 0, 2);
     case kUiTheme: return config.uiTheme;
-    case kCharacter:
-        for (int i = 0; i < character::kCount; ++i)
-            if (config.character == character::kNames[static_cast<size_t>(i)]) return i;
-        return 0;
+    case kCharacter: {
+        const std::vector<int> list = characterChoices();
+        for (size_t i = 0; i < list.size(); ++i)
+            if (config.character == character::kNames[static_cast<size_t>(list[i])]) return static_cast<int>(i);
+        return 0;  // Peach chosen where she is hidden: the style plays Mario (LevelViewer::stageCharacter), so Mario shows
+    }
     case kLanguage: {
         const auto langs = lang::available();
         for (size_t i = 0; i < langs.size(); ++i)
@@ -329,6 +381,7 @@ void OptionsScreen::resetItem(int item) {
     case kZoom: config.zoom = d.zoom; break;
     case kUiSize: config.uiScalePercent = d.uiScalePercent; break;  // the row's reset: 100%
     case kView: config.viewMode = d.viewMode; break;
+    case kViewZoom: config.zoomPercent = d.zoomPercent; break;  // the row's reset: Original
     case kFullscreen: config.fullscreen = d.fullscreen; break;
 #endif
     case kSkipIntro: config.skipStageIntro = d.skipStageIntro; break;
@@ -341,16 +394,23 @@ void OptionsScreen::resetItem(int item) {
     case kPixelPerfect: config.pixelPerfect = d.pixelPerfect; break;
     case kFrameRate: config.frameRate = d.frameRate; break;
     case kVSync: config.vsync = d.vsync; break;
+    case kPerformance: config.performanceMode = d.performanceMode; break;
+    case kShowFps: config.showFps = d.showFps; break;
+    case kWonder3D: config.wonder3d = d.wonder3d; break;
     case kHudStyle: config.perGameHud = d.perGameHud; break;
-    case kCamera: config.cameraMode = d.cameraMode; break;
     case kCharacter: config.character = d.character; break;
     case kUpdates: config.checkUpdates = d.checkUpdates; break;
     case kNeoarcPictures: config.neoarcPictures = d.neoarcPictures; break;
     case kTextOutline: config.textOutline = d.textOutline; break;
     case kAccent: config.uiAccent = d.uiAccent; break;
     case kMenuLook: config.classicMenus = d.classicMenus; break;
+    case kLogo: config.logo = d.logo; break;
     case kHeaderFont: config.headerFont = d.headerFont; break;
+    case kMenuFont: config.menuFont = d.menuFont; break;
+    case kMenuAnim: config.menuAnimations = d.menuAnimations; break;
+    case kDustFx: config.dustEffects = d.dustEffects; break;
     case kDialogue: config.pressToTalk = d.pressToTalk; break;
+    case kPauseMusic: config.pauseMusic = d.pauseMusic; break;
     case kUiTheme: config.uiTheme = d.uiTheme; break;
     case kLanguage: config.language = d.language; lang::set(config.language); break;
     default: break;
@@ -361,6 +421,8 @@ std::string OptionsScreen::description(int item) const {
     switch (item) {
     case kBGM: return "How loud the stage music is (Demo 2.1: \"Change volume of BGM\"). The music playing now follows it.";
     case kSE: return "How loud jumps, coins and menu sounds are (Demo 2.1: \"Change volume of Sound-effect\").";
+    case kPauseMusic: return "What the stage music does in the pause menu. Lower: it goes quiet and comes back on Continue. Off: it stops "
+                             "and carries on where it was (as in the original). Keep playing: no change.";
 #ifdef __3DS__
     case kZoom: return "How deep the 3D slider goes.";
     case kFullscreen: return "Use the 3D slider. Off keeps the picture 2D whatever the slider says.";
@@ -369,8 +431,9 @@ std::string OptionsScreen::description(int item) const {
                                           : "The window is the game's 416x240 screen times this. Press F11 for full screen any time.";
     case kFullscreen: return "Fills the whole monitor. The game keeps its shape, with bars if the shapes differ.";
     case kUiSize: return "How big menus and the HUD are, 50% to 125%. 100% is a normal PC game's size; the reset arrow goes back to it.";
+    case kViewZoom: return "How close the camera is while you play, 50% to 200%. Original is the original game's view; the reset arrow goes back to it.";
     case kView:
-        return config.viewMode == 1   ? "Fill: 240 tall and as wide as the window, so there are no side bars."
+        return config.viewMode == 1   ? "Fill: the original's 240-pixel height, scaled to fill the window; wider windows show more width."
                : config.viewMode == 2 ? "Large: see more of the level at once."
                                       : "Original: exactly 416x240, like the original game.";
 #endif
@@ -388,9 +451,13 @@ std::string OptionsScreen::description(int item) const {
         return config.frameRate == GameConfig::Fps60          ? "60 frames a second, like the original."
                : config.frameRate == GameConfig::FpsUnlimited ? "As fast as your PC can draw. The game itself still runs at 60."
                                                                : "Your monitor's rate (144 Hz...). The game itself still runs at 60.";
+    case kPerformance: return "For slow machines (on by default on 3DS and Wii): no sharper @2x pictures and no ground decorations, so the game keeps its 60 frames a second.";
+    case kShowFps: return "Shows the frames a second and the time one frame takes, top-left, in every screen.";
+    case kWonder3D:
+        return std::string(config.wonder3d != wonder3dAtLaunch ? "Restart the game to apply. " : "") +
+               "On: Wonder levels draw their real 3D backgrounds (needs the Wonder 3D pack and OpenGL). Off: the 2D background layers. Performance mode always uses the 2D layers.";
     case kVSync: return config.vsync ? "On: no tearing; frames wait for the screen." : "Off: Frame rate is the limit; the picture may tear.";
     case kHudStyle: return config.perGameHud ? "Per game: each style's HUD is laid out like its real game, in its own art." : "Multiverse: the original Multiverse layout, in the style's own art.";
-    case kCamera: return config.cameraMode == 0 ? "Original: Demo 2.1's camera." : "Revival: looks ahead and stays calm when you jump.";
     case kCharacter: return "Who you play as: sprites and the HUD head. A style can limit who plays.";
     case kUpdates: return "Looks for a new version when the game starts (needs the online server).";
     case kNeoarcPictures: return "LEVELS > ONLINE > Discord server: show each level's picture from neoarc's level-sharing forum.";
@@ -399,6 +466,11 @@ std::string OptionsScreen::description(int item) const {
     case kAccent: return "The colour of everything selected. \"Follow style\" uses each game style's own colour.";
     case kUiTheme: return "The colours of every menu and the editor. Each part of the game keeps its own accent on top.";
     case kMenuLook: return "Modern: the new menus. Classic: the original orange pixel boxes and font where a menu has them.";
+    case kLogo: return "The logo on the title, loading and credits screens. Auto: a holiday logo at Halloween, Christmas, New Year and Easter, "
+                       "the Revival logo the rest of the year. Classic: the original Super Fanmade Mario Bros. logo.";
+    case kMenuFont: return "Menu text: Auto (smooth on big screens and phones, pixel on small ones), HD (smooth), or Pixel (the game's bitmap font). Levels keep each style's pixel font.";
+    case kMenuAnim: return "The short (0.15 s) open and close of menus. Off: they just appear. Never blocks a button.";
+    case kDustFx: return "The little dust puffs when Mario skids, lands hard or shrinks. Off: no dust at all.";
     case kHeaderFont: return "Menu header font: Default, Super Mario (v3 Solid), Super Mario Maker 2, or classic Pixel.";
     case kDialogue: return "Press to talk: walk up to someone and press Up (or tap) to talk. Automatic: they talk as soon as you touch them, as in the original.";
     case kProfile: return "Your name, country flag and avatar, kept on this PC.";
@@ -495,11 +567,16 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kSkipIntro: config.skipStageIntro = !config.skipStageIntro; break;
         case kHdTextures: config.hdTextures = !config.hdTextures; break;
         case kReduceMotion: config.reduceMotion = !config.reduceMotion; break;
+        case kMenuAnim: config.menuAnimations = !config.menuAnimations; break;
+        case kDustFx: config.dustEffects = !config.dustEffects; break;
         case kHelper: config.helperTips = !config.helperTips; break;
         case kShowHitboxes: config.showHitboxes = !config.showHitboxes; break;
         case kRealtimeTimer: config.showRealtimeTimer = !config.showRealtimeTimer; break;
         case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
         case kVSync: config.vsync = !config.vsync; break;
+        case kPerformance: config.performanceMode = !config.performanceMode; break;
+        case kShowFps: config.showFps = !config.showFps; break;
+        case kWonder3D: config.wonder3d = !config.wonder3d; break;
         case kHudStyle: config.perGameHud = !config.perGameHud; break;
         case kUpdates: config.checkUpdates = !config.checkUpdates; break;
         case kNeoarcPictures: config.neoarcPictures = !config.neoarcPictures; break;
@@ -525,14 +602,20 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kView: config.viewMode = next; break;
 #endif
         case kFrameRate: config.frameRate = next; break;
-        case kCamera: config.cameraMode = next; break;
         case kTextOutline: config.textOutline = next; break;
         case kShake: config.screenShakeStrength = next * 25; break;
         case kMenuLook: config.classicMenus = next == 1; break;
+        case kLogo: config.logo = titlelogo::choices()[static_cast<size_t>(std::clamp(next, 0, static_cast<int>(titlelogo::choices().size()) - 1))]; break;
         case kHeaderFont: config.headerFont = std::clamp(next, 0, 3); break;
+        case kMenuFont: config.menuFont = std::clamp(next, 0, 2); break;
         case kDialogue: config.pressToTalk = next == 0; break;
+        case kPauseMusic: config.pauseMusic = std::clamp(next, 0, 2); break;
         case kUiTheme: config.uiTheme = next; break;
-        case kCharacter: config.character = character::kNames[static_cast<size_t>(next)]; break;
+        case kCharacter: {
+            const std::vector<int> list = characterChoices();
+            config.character = character::kNames[static_cast<size_t>(list[static_cast<size_t>(std::clamp(next, 0, static_cast<int>(list.size()) - 1))])];
+            break;
+        }
         case kLanguage: {
             const auto langs = lang::available();
             if (next >= 0 && next < static_cast<int>(langs.size())) {
@@ -573,7 +656,7 @@ void OptionsScreen::pointer(int x, int y, bool click) {
         const float p = std::clamp((px - tr.x) / std::max(1.0f, tr.w), 0.0f, 1.0f);
         int lo = 0, hi = 100, step = 1;
         sliderRange(item, lo, hi, step);
-        if (item != kUiSize) step = 1;  // the volumes drag by 1 (as before); UI size snaps to its 5 % steps
+        if (item != kUiSize && item != kViewZoom) step = 1;  // the volumes drag by 1 (as before); UI size and Zoom snap to 5 % steps
         int& v = sliderValue(item);
         const int nv = lo + static_cast<int>(std::lround(p * (hi - lo) / step)) * step;
         if (nv != v) { v = nv; pendingChanged_ = true; pendingSfx_ = UiSfx::Move; }
@@ -836,10 +919,10 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Canvas cv = kit::begin(r, canvasW_, canvasH_);
     const kit::Look& L = kit::look();
     const bool touch = bottomScreen();  // 3DS bottom screen: full-screen panel, big touch rows
-    const float rowH = touch ? 24.0f : kRowH, topH = touch ? 30.0f : kTopH, footH = touch ? 28.0f : kFootH;
+    const float rowH = touch ? 24.0f : kRowH, topH = touch ? 30.0f : kTopH, footH = touch ? 28.0f : cv.pixel ? kFootH + 8.0f : kFootH;  // the pixel font (400x240) needs room for a title and two description lines
     const float now = anim::now();
     const bool rm = anim::reduceMotion();
-    const float pOpen = rm ? 1.0f : std::clamp((now - openAt_) / 0.26f, 0.0f, 1.0f);
+    const float pOpen = anim::openProgress(now - openAt_);
     const float px1 = 1.0f / cv.scale;
     Hits hits;
 
@@ -855,8 +938,10 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
     // --- window shell: body, header strip, footer strip (rounded outer corners), rim on top at the end.
     kit::window(r, win);
-    kit::roundFill(r, {win.x, win.b() - footH - kit::rWindow, W, footH + kit::rWindow}, kit::rWindow, L.panelAlt);
-    kit::roundFill(r, {win.x, win.y, W, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
+    kit::roundFill(r, {win.x, win.b() - footH - kit::windowR(), W, footH + kit::windowR()}, kit::windowR(), L.panelAlt);
+    kit::roundFill(r, {win.x, win.y, W, topH + kit::windowR()}, kit::windowR(), L.panelAlt);
+    kit::stripedHeader(r, {win.x, win.y, W, topH}, L.accent, kit::windowR());  // solid accent + slow darker diagonal stripes (b55), like every menu
+    kit::fill(r, {win.x, win.y + topH - 2.0f, W, 2.0f}, kit::mix(L.accent, kit::argb(0x000000), 0.55f));
     const bool showPreview = !cv.pixel && W >= 300;
     const FRect mid{win.x, win.y + topH, W, H - topH - footH};
     const FRect rowsArea{mid.x, mid.y, mid.w - (showPreview ? kPrevW : 0), mid.h};
@@ -871,19 +956,18 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const float cy = win.y + topH / 2;
     float x = win.x + (touch ? 4 : kEdge);
     if (touch) x = std::max(x, kit::backRect(true).r() + 4);  // right of the compact shared Back
-    const float titleSize = 20.0f / 3;
     if (!touch) {
     {   // The header icon sits on a little metal block (design pass, sheet b): grey face, dark rim, shaded corner.
-        const float bs = 26.0f / 3;
+        const float bs = 13.0f;  // block scaled with the title (was 26/3)
         const FRect blk{x, cy - bs / 2, bs, bs};
         kit::roundFill(r, blk, 1.2f, kit::argb(0x3B4650));
         kit::roundFill(r, blk.inset(0.8f), 0.8f, kit::argb(0x5E6B76));
         kit::roundFill(r, {blk.x + 0.8f, blk.y + 0.8f, blk.w - 2.4f, blk.h - 2.4f}, 0.8f, kit::argb(0x8C9BA8));
-        kit::icon(r, Icon::Gear, blk.cx() - 0.4f, blk.cy() - 0.4f, 18.0f / 3, kit::argb(0xFFFFFF), true);
+        kit::icon(r, Icon::Gear, blk.cx() - 0.4f, blk.cy() - 0.4f, 9.0f, kit::argb(0xFFFFFF), true);
         x += bs + 10.0f / 3;
     }
-    kit::displayText(r, "Options", x, win.y, topH, titleSize * 1.08f, kit::Align::Left, L.textBright);  // the menu header look
-    x += kit::textW("Options", titleSize * 1.08f, kit::Weight::Display) + 16.0f / 3;
+    kit::displayText(r, "Options", x, win.y, topH, kit::kHeaderTitle, kit::Align::Left, L.textBright);  // the menu header look
+    x += kit::textW("Options", kit::kHeaderTitle, kit::Weight::Display) + 16.0f / 3;
     }
     std::vector<kit::TabItem> tabItems;
     for (int t = 0; t < kTabCount; ++t) tabItems.push_back({tabName(t), kTabIcons[t]});
@@ -1026,22 +1110,23 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const uint32_t cid = anim::id("opt.ctl", static_cast<uint32_t>(item) + 1);
         switch (kind(item)) {
         case Kind::Switch: {
-            const bool on = valueText(item) == "On" || valueText(item) == "Retro";
+            const bool on = valueTextOf(config, item) == "On" || valueTextOf(config, item) == "Retro";  // not valueText: "On - Restart to apply"
             hit.control = {right - kit::kSwitchW, rc.cy() - kit::kSwitchH / 2, kit::kSwitchW, kit::kSwitchH};
             kit::toggle(r, cid, hit.control.x, hit.control.y, on);
             break;
         }
         case Kind::Slider: {
-            const int v = item == kUiSize ? config.uiScalePercent : item == kBGM ? config.volumeBGM : config.volumeSE;
+            const int v = item == kViewZoom ? config.zoomPercent : item == kUiSize ? config.uiScalePercent : item == kBGM ? config.volumeBGM : config.volumeSE;
+            const std::string vt = item == kViewZoom ? valueTextOf(config, item) : std::to_string(v) + "%";
             int lo = 0, hi = 100, step = kStep;
             sliderRange(item, lo, hi, step);
             const float frac = hi > lo ? static_cast<float>(v - lo) / static_cast<float>(hi - lo) : 0.0f;
-            const float valW = 46.0f / 3;
-            kit::textMid(r, std::to_string(v) + "%", right, rc.y, rc.h, kBody, L.text, kit::Align::Right, kit::Weight::Bold);
+            const float valW = std::max(46.0f / 3, kit::textW(vt, kBody, kit::Weight::Bold) + 2);  // the pixel font (400x240) is wider than 46/3 u
+            kit::textMid(r, vt, right, rc.y, rc.h, kBody, L.text, kit::Align::Right, kit::Weight::Bold);
             const float tw = std::min(210.0f / 3, rowW * 0.32f);
             hit.control = {right - valW - 10.0f / 3 - tw, rc.cy() - 1, tw, 2};
             // the value bubble floats ~11 u above the knob: only where it isn't cut by the top of the list
-            kit::slider(r, cid, hit.control, frac, focused && rc.y - 12 >= rowsArea.y, std::to_string(v) + "%");
+            kit::slider(r, cid, hit.control, frac, focused && rc.y - 12 >= rowsArea.y, vt);
             break;
         }
         case Kind::Choice: {
@@ -1219,7 +1304,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                                                     : "Back closes Options. Everything is already saved.";
             const float dx = ft.x + kEdge, dw = descR - dx;
             const std::vector<std::string> lines = wrap(body, kBody, dw, 2);
-            const float lh = kBody * 1.4f, hh = kit::lineH(kSmall);
+            const float lh = std::max(kBody * 1.4f, kit::lineH(kBody) + 1), hh = kit::lineH(kSmall);  // the pixel font lines are taller than 1.4 x the size
             float dy = ft.cy() - (hh + lh * lines.size()) / 2;
             kit::text(r, head, dx, dy, kSmall, L.accent, kit::Align::Left, kit::Weight::Bold);
             dy += hh;
@@ -1250,7 +1335,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         }
     }
 
-    kit::roundFrame(r, win, kit::rWindow, px1, L.rim);  // the glass rim over the strips
+    kit::roundFrame(r, win, kit::windowR(), px1, L.rim);  // the glass rim over the strips
     if (layered) layer_.end(r, anim::kOut.at(pOpen), 0.94f + 0.06f * anim::kSnap.at(pOpen), 0);
     kit::backButton(r, {hoverFooter_ == 1, false, false, false}, touch);
     // Bloq (design pass, Options > Helper tips; off by default): our own ?-block helper hops in at the window's lower

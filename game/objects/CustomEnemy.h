@@ -16,7 +16,7 @@ namespace mvr {
 //
 // What is confirmed [C]: the key list and the option strings (docs/object_index.md, "C1 custom enemy template and custom theme
 // formats"; property table _global.c l.110270-110440). What is inferred [I]: the option INDEX order (pointer order of the string
-// tables, fits the values seen in the 5 shipped levels), PixelArtDelay 8 (the shipped value, 16 of 16 objects), JumpSpeed 3.0
+// tables, fits the values seen in the 5 shipped levels), JumpSpeed 3.0
 // (a literal at _global.c l.6063). Every runtime number below (speeds, distances, timers, damage per hit) is [guess] unless a
 // comment says otherwise: the decomp does not expose them.
 //
@@ -69,7 +69,9 @@ struct CustomEnemySpec {
     static constexpr float kDefaultGravity = 0.15f;   // = walkerFall (ExtendedEnemies.h, the Monty Mole number) [I]; MVR_Gravity overrides (ours)
     static constexpr float kDefaultJumpSpeed = 3.0f;  // [C literal] _global.c l.6063, [I] as the default
     static constexpr int kDefaultHP = 100;            // [C] the one shipped HP is 100; as the default [guess]
-    static constexpr int kDefaultPixelArtDelay = 8;   // [I] every shipped PixelArtDelay is 8
+    // [C] 16: Demo 2.1's 3068 property list (_global.c l.6454, default 0x10) and the PixelArtAttachable ctor FUN_005af700 ([2] =
+    // 0x10). The 8 every shipped level stores is a saved value, not the default: online levels that save none animate at 16.
+    static constexpr int kDefaultPixelArtDelay = 16;
     static constexpr int kDefaultAIUpdate = 5;        // [guess] ticks between chase decisions (shipped values are 2..8)
 
     bool found = false;               // true when the object or its template gave any picture or data; false = placeholder walker
@@ -84,7 +86,10 @@ struct CustomEnemySpec {
     bool canPlayerStandOn = false;    // a solid top Mario can ride
     bool canHurtPlayer = true;        // [guess] default
     bool showHPBar = false;
-    bool ableToFlip = false;          // the picture mirrors with the facing [guess default]
+    // The picture mirrors with the facing. Absent = true [C]: CustomEnemy +0x179, read at CustomEnemy.c:631; Demo 2.1's memory
+    // dump holds true for all 5489 Discord-level Custom Enemies without the key (no template carries it); the 4044 that set
+    // it are kept. Rolla Koopa Lane's Rolla Koopas faced the other way without this.
+    bool ableToFlip = true;
     bool winged = false;
     int wingPosition = 0;             // 0 None, 1 Single, 2 Double
     // Picture lists (comma lists in the data). PixelArtID is the standing / default list.
@@ -190,6 +195,11 @@ public:
 
     CustomEnemy(float x, float y, CustomEnemySpec spec, std::shared_ptr<const nlohmann::json> templates = {});
 
+    // One-way tops (semi-solid tiles and platforms): landed on from above and walked on, like the other walkers (Enemy.cpp
+    // fall: Solid or SemiSolid) [I]. Without it a custom enemy on a cloud / semi-solid row fell through and its picture sank
+    // into the ground (MINECRAFT's creepers). Empty = none.
+    void setPlatformTest(SolidFn platform) { platform_ = std::move(platform); }
+
     // One tick. solid(tx, ty): tile test. floorY: the lowest it may fall (stage bottom). marioFacing: -1 / 1 / 0 (unknown).
     template <typename SolidT>
     void tick(const SolidT& solid, float floorY, float marioX = 1.0e9f, float marioY = 1.0e9f, int marioFacing = 0) {
@@ -210,6 +220,12 @@ public:
     // --- state for drawing / the level ---
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) {  // a crate lets it out (LevelViewer::releaseCrate)
+        originX_ += x - x_;
+        originY_ += y - y_;
+        x_ = prevX_ = x;
+        y_ = prevY_ = y;
+    }
     float halfWidth() const { return spec_.halfWidth; }
     float height() const { return spec_.height; }
     Mode mode() const { return mode_; }
@@ -219,6 +235,7 @@ public:
     int maxHp() const { return maxHp_; }
     float hpRatio() const { return maxHp_ > 0 ? static_cast<float>(hp_ < 0 ? 0 : hp_) / static_cast<float>(maxHp_) : 0.0f; }
     bool faceLeft() const { return faceLeft_; }
+    int weaponTimer() const { return weaponTimer_; }  // ticks since the last shot (read-only, for the level bot)
     void setFaceLeft(bool left) { faceLeft_ = left; heading_ = left ? 180.0f : 0.0f; }  // start facing (the level may set it)
     bool grounded() const { return grounded_; }
     bool frozen() const { return frozen_ > 0; }
@@ -227,7 +244,14 @@ public:
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     const CustomEnemySpec& spec() const { return spec_; }
-    bool flipX() const { return spec_.ableToFlip && !faceLeft_; }  // the art faces left [guess]
+    // In play at all? Not when neither the object nor a template gave a picture or data (found == false): Demo 2.1's
+    // CustomEnemy is a PixelArtMetaEnemy (FUN_00461130 case 0xbfc [C]) made only of its pixel-art lists, so with none
+    // there is nothing to see or touch [I]. Play skips it (no draw, no move, no contact, no hits); the editor still shows
+    // the placeholder so it can be selected (Beta 6, "Bowser's Snow Base").
+    bool inPlay() const { return spec_.found; }
+    // The art faces right and is mirrored while heading left [C]: with AbleToFlip the move sets the flip flag +0xf0 = (vx < 0)
+    // (CustomEnemy.c:3161-3162); Rolla Koopa Lane's 2.1 capture shows its right-facing Rolla Koopas mirrored as they set off left.
+    bool flipX() const { return spec_.ableToFlip && faceLeft_; }
     bool flipY() const { return mode_ == Mode::Knocked; }
     // Placed flip (the level's "FlipH" / "FlipV", the keys the original gives Pixel Art; ours on enemies, Anthony: "a
     // setting to flip enemies upside down"): only the drawing is mirrored, around the enemy's box; the box never changes.
@@ -281,6 +305,7 @@ private:
     float flyDir_ = 1.0f, flyTravel_ = 0, waveT_ = 0, heading_ = 180.0f, rotation_ = 0, svx_ = 0, svy_ = 0;
     float lastMarioY_ = 0;
     bool transformedThisTick_ = false;
+    SolidFn platform_;
     uint32_t rng_;
     CustomEnemyEvents events_;
 };

@@ -37,14 +37,26 @@ struct LevelFilter {
     std::string creator;  // case-insensitive part of the creator
     std::string style;    // exact game style ("SMB3"), "" = all
     std::string group;    // exact pack label, "" = all
-    bool empty() const { return title.empty() && creator.empty() && style.empty() && group.empty(); }
+    std::string theme;    // exact level theme ("Underground", "SnowNight"), "" = all (Beta 6 #28)
+    std::string themeType;  // a themeTypeOf() bucket ("Castle"), "" = all (Beta 6 #28)
+    bool empty() const { return title.empty() && creator.empty() && style.empty() && group.empty() && theme.empty() && themeType.empty(); }
 };
+
+// The kind of place a theme is (Beta 6 #28, ours: Anthony's "filter by theme type"). Theme names are free text per style
+// ("UndergroundDesert", "SnowNightNSMBU", "CastleUnderwater"), so they are sorted into the original's built-in theme
+// kinds (Demo 2.1 FUN_005bd550: Overworld, Underground, Castle, Underwater, Ghosthouse, AirShip, Snow, Athletic [C])
+// plus Desert / Forest / Volcano, by words in the name, first match wins in kThemeTypes order [I]. "" for an empty name.
+inline constexpr const char* kThemeTypes[] = {"Underground", "Underwater", "Castle", "Ghost house", "Airship", "Snow",
+                                              "Volcano", "Desert", "Forest", "Sky", "Overworld"};
+std::string themeTypeOf(const std::string& theme);
 
 // Local sort for MY LEVELS / GAME LEVELS, in the original's "+" / "-" form (ours: the original sorts only online
 // stages). "Name+" A..Z, "Name-" Z..A, "Saved time-" newest first, "Saved time+" oldest first.
 struct LevelSort {
     bool byTime = false;
     bool descending = false;
+    // Beta 6 #28: 1 = by game style, 2 = by theme (then name); 0 = byTime / name as above. "Game style+", "Theme-".
+    int by = 0;
 };
 std::string levelSortLabel(LevelSort s);
 LevelSort stepLevelSort(LevelSort s, int dir);
@@ -57,6 +69,8 @@ std::vector<size_t> filterLevels(const std::vector<LevelInfo>& levels, const Lev
 // Sorted distinct non-empty styles / groups (for the filter chips).
 std::vector<std::string> distinctStyles(const std::vector<LevelInfo>& levels);
 std::vector<std::string> distinctGroups(const std::vector<LevelInfo>& levels);
+// Sorted distinct non-empty themes of the levels whose style is `style` ("" = every style), for the Theme filter row.
+std::vector<std::string> distinctThemes(const std::vector<LevelInfo>& levels, const std::string& style = {});
 // Case-insensitive "needle in haystack" (ASCII folding).
 bool containsNoCase(const std::string& haystack, const std::string& needle);
 
@@ -77,6 +91,9 @@ bool looksNumeric(const std::string& s);
 // dashes their ASCII form, tabs / line breaks a space; control codes, escape sequences and characters the font has no glyph for
 // (Korean, emoji, ...) are dropped, spaces collapse. Empty when nothing drawable is left. displayNameFor applies it.
 std::string cleanForFont(std::string_view text);
+// A downloaded level's file name is "<Title> [<online id>]": the name without a trailing " [digits]" (trimmed). Anything else
+// is returned trimmed and unchanged ("World [1-1]", "Mario [beta]"). displayNameFor applies it to the title and the file name.
+std::string stripOnlineId(const std::string& name);
 std::string displayNameFor(const std::string& fileStem, const std::string& title);
 inline std::string displayName(const LevelInfo& lv) { return displayNameFor(lv.name, lv.title); }
 // A LevelInfo for one file (name, size, time; no metadata yet).

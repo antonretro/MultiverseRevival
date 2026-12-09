@@ -1,8 +1,10 @@
 #include <cstdlib>
 #include "engine/render/TextureCache.h"
 #include "engine/assets/SlopeArt.h"
+#include "engine/render/PipeGen.h"
 #include "engine/platform/Vfs.h"
 #include "engine/render/TexturePrefetch.h"
+#include "engine/ui/Loading.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
@@ -39,22 +41,117 @@ std::string textureSource(SDL_Texture* tex) {
 }
 void setDrawLog(std::set<SDL_Texture*>* log) { gDrawLog = log; }
 
+// Pictures bigger than the GPU allows (row 41: Android GLES boxes stop at 4096 or 2048 px; the NSMBWii / NSMBU layer
+// pictures are up to 12238 px wide) are stored smaller. Such a texture keeps its file's size as its "logical" size: every
+// caller's rects stay in file pixels and are scaled to the stored picture here (pick, drawUiPicture, textureSize).
+namespace {
+std::unordered_map<SDL_Texture*, std::pair<int, int>>& logicalSizes() {
+    static std::unordered_map<SDL_Texture*, std::pair<int, int>> m;
+    return m;
+}
+int gMaxTextureOverride = 0;
+}  // namespace
+
+void setMaxTextureSizeOverride(int px) { gMaxTextureOverride = std::max(0, px); }
+
+int maxTextureSize(SDL_Renderer* r) {
+    if (gMaxTextureOverride > 0) return gMaxTextureOverride;
+    SDL_RendererInfo ri;
+    if (!r || SDL_GetRendererInfo(r, &ri) != 0) return 0;
+    const int w = ri.max_texture_width, h = ri.max_texture_height;  // 0 = no limit (software)
+    return w > 0 && h > 0 ? std::min(w, h) : std::max(w, h);
+}
+
+void textureSize(SDL_Texture* tex, int* w, int* h) {
+    int tw = 0, th = 0;
+    if (tex) {
+        if (auto it = logicalSizes().find(tex); it != logicalSizes().end()) {
+            tw = it->second.first;
+            th = it->second.second;
+        } else {
+            SDL_QueryTexture(tex, nullptr, nullptr, &tw, &th);
+        }
+    }
+    if (w) *w = tw;
+    if (h) *h = th;
+}
+
+bool textureShrunk(SDL_Texture* tex) { return tex && logicalSizes().count(tex) != 0; }
+
+SDL_Texture* textureFromSurfaceFitted(SDL_Renderer* r, SDL_Surface* s, bool keepLogicalSize) {
+    if (!r || !s) return nullptr;
+    const int limit = maxTextureSize(r);
+    if (limit <= 0 || (s->w <= limit && s->h <= limit)) return SDL_CreateTextureFromSurface(r, s);
+    // The largest size that fits, same shape; smoothed (a straight pixel drop would lose thin lines).
+    const double k = std::min(static_cast<double>(limit) / s->w, static_cast<double>(limit) / s->h);
+    const int nw = std::clamp(static_cast<int>(s->w * k), 1, limit), nh = std::clamp(static_cast<int>(s->h * k), 1, limit);
+    SDL_Texture* tex = nullptr;
+    if (SDL_Surface* full = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_ARGB8888, 0)) {
+        if (SDL_Surface* small = SDL_CreateRGBSurfaceWithFormat(0, nw, nh, 32, SDL_PIXELFORMAT_ARGB8888)) {
+            if (SDL_SoftStretchLinear(full, nullptr, small, nullptr) != 0) SDL_SoftStretch(full, nullptr, small, nullptr);
+            tex = SDL_CreateTextureFromSurface(r, small);
+            SDL_FreeSurface(small);
+        }
+        SDL_FreeSurface(full);
+    }
+    if (!tex) return nullptr;
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    SDL_Log("picture %dx%d over the GPU limit %d: stored at %dx%d", s->w, s->h, limit, nw, nh);
+    if (keepLogicalSize) logicalSizes()[tex] = {s->w, s->h};
+    return tex;
+}
+
+void scaleRectEdges(int x, int y, int w, int h, double sx, double sy, int& ox, int& oy, int& ow, int& oh) {
+    // Both edges through the same rounding (review): neighbouring cells share their edge pixel exactly, so a cell never
+    // starts 1 px into its neighbour (seam / bleed) when x and w would round different ways.
+    const long x0 = std::lround(x * sx), x1 = std::lround((static_cast<double>(x) + w) * sx);
+    const long y0 = std::lround(y * sy), y1 = std::lround((static_cast<double>(y) + h) * sy);
+    ox = static_cast<int>(x0);
+    oy = static_cast<int>(y0);
+    ow = static_cast<int>(std::max(1L, x1 - x0));
+    oh = static_cast<int>(std::max(1L, y1 - y0));
+}
+
+namespace {
+// src (in `from`'s logical units) in the pixels of `to` as it is stored.
+const SDL_Rect* rectFor(SDL_Texture* from, SDL_Texture* to, const SDL_Rect* src, SDL_Rect& scaled) {
+    if (!src) return nullptr;
+    int w = 0, h = 0, tw = 0, th = 0;
+    textureSize(from, &w, &h);
+    SDL_QueryTexture(to, nullptr, nullptr, &tw, &th);
+    if (w <= 0 || h <= 0 || (tw == w && th == h)) return src;
+    scaleRectEdges(src->x, src->y, src->w, src->h, static_cast<double>(tw) / w, static_cast<double>(th) / h,
+                   scaled.x, scaled.y, scaled.w, scaled.h);
+    return &scaled;
+}
+}  // namespace
+
 static SDL_Texture* pick(SDL_Texture* tex, const SDL_Rect* src, SDL_Rect& scaled, const SDL_Rect*& useSrc) {
     if (gDrawLog && tex) gDrawLog->insert(tex);
     useSrc = src;
-    if (gWorldScale < 2 || !tex) return tex;
-    auto it = hdPartners().find(tex);
-    if (it == hdPartners().end() || !it->second) return tex;
-    int w = 0, h = 0, hw = 0, hh = 0;
-    SDL_QueryTexture(tex, nullptr, nullptr, &w, &h);
-    SDL_QueryTexture(it->second, nullptr, nullptr, &hw, &hh);
-    if (w <= 0 || h <= 0) return tex;
-    if (src) {
-        const double sx = static_cast<double>(hw) / w, sy = static_cast<double>(hh) / h;
-        scaled = {static_cast<int>(std::lround(src->x * sx)), static_cast<int>(std::lround(src->y * sy)),
-                  static_cast<int>(std::lround(src->w * sx)), static_cast<int>(std::lround(src->h * sy))};
-        useSrc = &scaled;
+    if (!tex) return tex;
+    auto it = gWorldScale < 2 ? hdPartners().end() : hdPartners().find(tex);
+    if (it == hdPartners().end() || !it->second) {
+        // No partner: the picture itself, its rect scaled only when it is stored smaller than its file (row 41).
+        if (!logicalSizes().empty() && textureShrunk(tex)) useSrc = rectFor(tex, tex, src, scaled);
+        return tex;
     }
+    int w = 0, h = 0;
+    textureSize(tex, &w, &h);
+    if (w <= 0 || h <= 0) return tex;
+    useSrc = rectFor(tex, it->second, src, scaled);  // by the partner's real size (not always exactly 2x)
+    // The partner is drawn in the picture's place: it takes the colour / alpha mod and blend mode callers set on the 1x
+    // texture (tints, fades, the derived Marimba Block). Before, an HD style dropped them (row 3: the NSMBU Marimba
+    // Block drew as a plain Music Block). The blend mode only when it is a real choice: an RGB-only 1x PNG loads as NONE,
+    // and an @2x partner with alpha must keep its own (BLEND) transparency (review).
+    Uint8 cr = 255, cg = 255, cb = 255, ca = 255;
+    SDL_BlendMode bm = SDL_BLENDMODE_BLEND;
+    SDL_GetTextureColorMod(tex, &cr, &cg, &cb);
+    SDL_GetTextureAlphaMod(tex, &ca);
+    SDL_GetTextureBlendMode(tex, &bm);
+    SDL_SetTextureColorMod(it->second, cr, cg, cb);
+    SDL_SetTextureAlphaMod(it->second, ca);
+    if (bm != SDL_BLENDMODE_NONE) SDL_SetTextureBlendMode(it->second, bm);
     return it->second;
 }
 
@@ -161,7 +258,7 @@ int drawUiPicture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
         if (it != hdPartners().end() && it->second) {
             SDL_Texture* p = it->second;
             int w = 0, h = 0, hw = 0, hh = 0;
-            SDL_QueryTexture(tex, nullptr, nullptr, &w, &h);
+            textureSize(tex, &w, &h);  // the file's size (a picture over the GPU limit is stored smaller)
             SDL_QueryTexture(p, nullptr, nullptr, &hw, &hh);
             if (w > 0 && h > 0 && hw > 0 && hh > 0) {
                 Uint8 cr = 255, cg = 255, cb = 255, ca = 255;
@@ -171,18 +268,12 @@ int drawUiPicture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
                 SDL_SetTextureAlphaMod(p, ca);
                 SDL_SetTextureScaleMode(p, SDL_ScaleModeLinear);  // native-resolution art, drawn smoothly
                 SDL_Rect scaled;
-                const SDL_Rect* s = nullptr;
-                if (src) {
-                    const double sx = static_cast<double>(hw) / w, sy = static_cast<double>(hh) / h;
-                    scaled = {static_cast<int>(std::lround(src->x * sx)), static_cast<int>(std::lround(src->y * sy)),
-                              static_cast<int>(std::lround(src->w * sx)), static_cast<int>(std::lround(src->h * sy))};
-                    s = &scaled;
-                }
-                return SDL_RenderCopy(r, p, s, dst);
+                return SDL_RenderCopy(r, p, rectFor(tex, p, src, scaled), dst);  // both edges rounded (rectFor)
             }
         }
     }
-    return SDL_RenderCopy(r, tex, src, dst);
+    SDL_Rect scaled;
+    return SDL_RenderCopy(r, tex, textureShrunk(tex) ? rectFor(tex, tex, src, scaled) : src, dst);
 }
 
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, double angle, int flip) {
@@ -244,7 +335,9 @@ int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
     return SDL_RenderCopyExF(r, t, s, &f, angle, nullptr, static_cast<SDL_RendererFlip>(flip));
 }
 
-TextureCache::~TextureCache() {
+TextureCache::~TextureCache() { forgetTextures(); }
+
+void TextureCache::forgetTextures() {
     for (auto& [name, tex] : cache_) {
         if (!tex) continue;
         if (auto it = hdPartners().find(tex); it != hdPartners().end()) {
@@ -252,8 +345,11 @@ TextureCache::~TextureCache() {
             hdPartners().erase(it);
         }
         sources().erase(tex);
+        logicalSizes().erase(tex);
         SDL_DestroyTexture(tex);
     }
+    cache_.clear();
+    hdCount_ = 0;  // (counts the @2x partners loaded; they went with their pictures)
 }
 
 void TextureCache::setSearchTiers(std::vector<std::vector<std::string>> tiers) {
@@ -319,7 +415,8 @@ SDL_Texture* TextureCache::pipeTint(const std::string& name, int color) {
     if (color < 1 || color > 3) return get(name);
     const std::string key = "#pipe:" + std::to_string(color) + ":" + name;
     if (auto it = cache_.find(key); it != cache_.end()) return it->second;
-    constexpr int swatches[][3] = {{33, 173, 16}, {250, 1, 1}, {24, 0, 255}};
+    // Colour 1 / 2 / 3 = orange / blue / red, the order of Demo 2.1's Pipe.png [C] (the first version had green / red / blue: a guess).
+    constexpr int swatches[][3] = {{255, 160, 48}, {40, 56, 255}, {240, 48, 24}};
     const auto& swatch = swatches[color - 1];
     const int swatchMin = std::min({swatch[0], swatch[1], swatch[2]});
     const int swatchRange = std::max({swatch[0], swatch[1], swatch[2]}) - swatchMin;
@@ -410,6 +507,84 @@ SDL_Texture* TextureCache::slopeSheet(const std::string& key, const std::string&
     return result;
 }
 
+static bool loadPipeImage(const std::string& path, pipegen::Image& out) {
+    SDL_Surface* raw = vfs::loadSurface(path);
+    if (!raw) return false;
+    SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(raw);
+    if (!s) return false;
+    out.w = s->w;
+    out.h = s->h;
+    out.px.resize(static_cast<size_t>(s->w) * s->h * 4);
+    for (int y = 0; y < s->h; ++y)
+        std::copy_n(static_cast<const Uint8*>(s->pixels) + static_cast<size_t>(y) * s->pitch, static_cast<size_t>(s->w) * 4,
+                    out.px.begin() + static_cast<size_t>(y) * s->w * 4);
+    SDL_FreeSurface(s);
+    return true;
+}
+
+bool TextureCache::pipeFileFollowsOrder(const std::string& file) {
+    const std::string key = "#pipeorder:" + file;
+    if (auto it = exists_.find(key); it != exists_.end()) return it->second;
+    pipegen::Image im;
+    const bool ok = !file.empty() && loadPipeImage(file, im) && pipegen::followsColourOrder(im);
+    exists_[key] = ok;
+    return ok;
+}
+
+bool TextureCache::hasHdPartner(SDL_Texture* tex) {
+    const auto it = hdPartners().find(tex);
+    return it != hdPartners().end() && it->second;
+}
+
+SDL_Texture* TextureCache::pipeGenerated(const std::string& sheet, const std::string& refFile, int color, bool* hasCrossing) {
+    const std::string& refSheet = refFile;
+    const std::string key = "#pipegen:" + std::to_string(color) + ":" + refSheet + ":" + sheet;
+    const std::string crossKey = "#pipegen-cross:" + key;
+    if (auto it = cache_.find(key); it != cache_.end()) {
+        if (hasCrossing) { const auto c = exists_.find(crossKey); *hasCrossing = c != exists_.end() && c->second; }
+        return it->second;
+    }
+    // One image (the 1x sheet or its @2x partner): crossing built when missing, recoloured when asked, as a texture.
+    pipegen::Image ref;
+    bool refLoaded = false;
+    auto build = [&](const std::string& path, bool& crossing) -> SDL_Texture* {
+        pipegen::Image im;
+        if (path.empty() || !loadPipeImage(path, im)) return nullptr;
+        pipegen::addCrossing(im);
+        crossing = true;
+        for (int t : pipegen::kCrossTiles) crossing = crossing && !pipegen::tileEmpty(im, t);
+        bool ok = color == 0;
+        if (color >= 1 && color <= 3 && !refSheet.empty()) {
+            if (!refLoaded) refLoaded = loadPipeImage(refSheet, ref);
+            ok = refLoaded && pipegen::recolour(im, ref, color);
+        }
+        if (!ok) return nullptr;
+        SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, im.w, im.h, 32, SDL_PIXELFORMAT_RGBA32);
+        if (!s) return nullptr;
+        for (int y = 0; y < im.h; ++y)
+            std::copy_n(im.px.begin() + static_cast<size_t>(y) * im.w * 4, static_cast<size_t>(im.w) * 4,
+                        static_cast<Uint8*>(s->pixels) + static_cast<size_t>(y) * s->pitch);
+        SDL_Texture* t = SDL_CreateTextureFromSurface(renderer_, s);
+        SDL_FreeSurface(s);
+        return t;
+    };
+    bool crossing = false;
+    const std::string path = pathOf(sheet);
+    SDL_Texture* result = build(path, crossing);
+    if (result && hd_ && path.size() > 4) {  // the @2x partner, like pipeTint: recoloured / crossing-built the same way, registered
+        const std::string hdPath = path.substr(0, path.size() - 4) + "@2x.png";
+        if (vfs::exists(hdPath)) {
+            bool hdCrossing = false;
+            if (SDL_Texture* partner = build(hdPath, hdCrossing)) hdPartners()[result] = partner;
+        }
+    }
+    cache_[key] = result;  // (a failed one is remembered too: the caller falls back)
+    exists_[crossKey] = result && crossing;
+    if (hasCrossing) *hasCrossing = result && crossing;
+    return result;
+}
+
 bool TextureCache::tileHasArt(const std::string& name, int tileId) {
     const std::string prefix = "#tile:" + name + ":";
     const std::string key = prefix + std::to_string(tileId);
@@ -424,12 +599,13 @@ bool TextureCache::tileHasArt(const std::string& name, int tileId) {
         SDL_Surface* pixels = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
         SDL_FreeSurface(raw);
         if (!pixels) break;
-        for (int row = 0; row < pixels->h / 16; ++row) {
-            for (int col = 0; col < std::min(16, pixels->w / 16); ++col) {
+        const int ts = std::max(1, pixels->w / 16);  // the real tile size: 16 columns per sheet (an HD sheet has bigger tiles)
+        for (int row = 0; row < pixels->h / ts; ++row) {
+            for (int col = 0; col < std::min(16, pixels->w / ts); ++col) {
                 bool visible = false;
-                for (int y = 0; y < 16 && !visible; ++y) {
-                    const auto* p = static_cast<const Uint8*>(pixels->pixels) + (row * 16 + y) * pixels->pitch + col * 64;
-                    for (int x = 0; x < 16; ++x) if (p[x * 4 + 3] > 8) { visible = true; break; }
+                for (int y = 0; y < ts && !visible; ++y) {
+                    const auto* p = static_cast<const Uint8*>(pixels->pixels) + (row * ts + y) * pixels->pitch + col * ts * 4;
+                    for (int x = 0; x < ts; ++x) if (p[x * 4 + 3] > 8) { visible = true; break; }
                 }
                 exists_[prefix + std::to_string(row * 16 + col)] = visible;
             }
@@ -453,19 +629,35 @@ SDL_Texture* TextureCache::get(const std::string& name) {
     for (const auto& dir : dirs_) {
         auto p = std::filesystem::path(dir) / (name + ".png");
         if (!vfs::exists(p)) continue;
+        // Row 41: a picture over the GPU's size limit is stored smaller (textureFromSurfaceFitted) instead of failing; the
+        // 3DS keeps its own path (vfs::loadTexture: make_3ds_data.py pre-shrunk files at their original size).
+#ifdef __3DS__
+        auto load = [&](const std::filesystem::path& f, bool) { return vfs::loadTexture(renderer_, f); };
+        auto upload = [&](SDL_Surface* s) { return SDL_CreateTextureFromSurface(renderer_, s); };
+#else
+        auto load = [&](const std::filesystem::path& f, bool keepLogical) -> SDL_Texture* {
+            SDL_Surface* s = vfs::loadSurface(f);
+            if (!s) return nullptr;
+            SDL_Texture* t = textureFromSurfaceFitted(renderer_, s, keepLogical);
+            SDL_FreeSurface(s);
+            return t;
+        };
+        auto upload = [&](SDL_Surface* s) { return textureFromSurfaceFitted(renderer_, s, true); };
+#endif
         if (!hd_)  // decoded in the background by the theme picker (TexturePrefetch): only the upload is left
             if (SDL_Surface* pre = prefetch::take(p)) {
-                tex = SDL_CreateTextureFromSurface(renderer_, pre);
+                tex = upload(pre);
                 SDL_FreeSurface(pre);
             }
-        if (!tex) tex = vfs::loadTexture(renderer_, p);
+        if (!tex) tex = load(p, true);
         if (tex) sources()[tex] = p.string();
         if (!tex) SDL_Log("IMG_LoadTexture failed for %s: %s", p.string().c_str(), IMG_GetError());
         else if (hd_) {
-            // Same folder only: an @2x file belongs to the image next to it.
+            // Same folder only: an @2x file belongs to the image next to it. A partner over the GPU limit is stored
+            // smaller with no logical size: pick scales rects by the partner's real size, so it still lines up.
             const auto hdPath = std::filesystem::path(dir) / (name + "@2x.png");
             if (vfs::exists(hdPath))
-                if (SDL_Texture* hd = vfs::loadTexture(renderer_, hdPath)) {
+                if (SDL_Texture* hd = load(hdPath, false)) {
                     hdPartners()[tex] = hd;
                     ++hdCount_;
                 }
@@ -474,6 +666,7 @@ SDL_Texture* TextureCache::get(const std::string& name) {
     }
     if (!tex) SDL_Log("Texture not found: %s", name.c_str());
     cache_[name] = tex;
+    if (tex) loading::pump();  // b6-loadfix: a level load reads dozens of pictures; the loading card keeps moving between them
     return tex;
 }
 

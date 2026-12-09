@@ -1,9 +1,12 @@
 #include "engine/ui/Kit.h"
 #include <SDL.h>
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <unordered_map>
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Vfs.h"
 #include "engine/ui/ButtonGlyph.h"
@@ -47,6 +50,8 @@ struct State {
     const UiSkin* skin = nullptr;
     std::vector<HeadlineFont> headFonts;  // setHeadlineFonts: the theme's own letters first
     bool forcePixel = false;
+    bool forceSmooth = false;  // SmoothText scope: the smooth font even on a pixel canvas (the in-level dialogue box)
+    int menuFont = 0;  // b55: 0 Auto (smooth when the canvas is big), 1 HD, 2 Pixel
     bool geomOk = true;
     float alpha = 1;
     std::vector<SDL_Vertex> v;
@@ -55,6 +60,12 @@ struct State {
 State& st() {
     static State s;
     return s;
+}
+// The tooltip's fade layer. Was a function-local static: its ~Layer ran SDL_DestroyTexture during static destruction, after
+// SDL_DestroyRenderer / SDL_Quit (a 0xC0000005 in SDL_render.c on quit). kit::shutdown releases it in time.
+Layer& tooltipLayer() {
+    static Layer l;
+    return l;
 }
 
 uint8_t ch(Argb c, int shift) { return static_cast<uint8_t>((c >> shift) & 0xFF); }
@@ -244,8 +255,7 @@ void fallbackRect(SDL_Renderer* r, FRect rc, Argb c) {
     c = withAlpha(c, st().alpha);
     if (ch(c, 24) == 0) return;
     SDL_SetRenderDrawColor(r, ch(c, 16), ch(c, 8), ch(c, 0), ch(c, 24));
-    const SDL_FRect f{rc.x, rc.y, rc.w, rc.h};
-    SDL_RenderFillRectF(r, &f);
+    fillRectPx(r, rc);
 }
 
 // ---------------------------------------------------------------- text helpers
@@ -258,6 +268,7 @@ const TrueTypeFont* face(Weight w) {
 }
 bool pixelText() {
     State& g = st();
+    if (g.forceSmooth && !g.forcePixel && face(Weight::Regular)) return false;
     return g.forcePixel || g.canvas.pixel || !face(Weight::Regular);
 }
 bool pixelText(Weight w) {
@@ -297,7 +308,7 @@ Look baseLook() {
     l.hover = argb(0x35353C);
     l.press = argb(0x404048);
     l.text = argb(0xE4E4E9);
-    l.textDim = argb(0x8A8A94);
+    l.textDim = argb(0xBFBFC8);  // ~75% white: secondary text (b55: was 0x8A8A94, too dim)
     l.textBright = argb(0xFFFFFF);
     l.icon = argb(0xC4C4CC);
     l.iconOff = argb(0x505058);
@@ -391,8 +402,23 @@ const char* accentName(int choice) {
     return n[std::clamp(choice, 0, kAccentCount - 1)];
 }
 
-void setTheme(const Look& base) {
+// Secondary text must reach WCAG AA (4.5:1) on every surface it sits on: nudge it toward the primary text colour.
+static Argb legibleOn(Argb fg, Argb toward, const Argb* bgs, int n) {
+    auto ok = [&](Argb c) {
+        for (int i = 0; i < n; ++i)
+            if (contrast(c & 0xFFFFFF, bgs[i] & 0xFFFFFF) < 4.5) return false;
+        return true;
+    };
+    for (int i = 0; i <= 20 && !ok(fg); ++i) fg = mix(fg, toward, 0.1f * (i < 10 ? 1 : 0.5f)) | 0xFF000000;
+    return fg;
+}
+
+void setTheme(const Look& baseIn) {
     State& g = st();
+    Look base = baseIn;
+    const Argb surfaces[] = {base.bg, base.panel, base.panelAlt, base.window, base.button};
+    base.textDim = legibleOn(base.textDim, base.text, surfaces, 5);
+    base.textSoft = legibleOn(base.textSoft, base.text, surfaces, 5);
     g.base = base;
     const std::string style = g.style;
     g.style = std::string(1, '');  // forces setStyle to derive again with the new base
@@ -442,9 +468,11 @@ void setStyle(std::string_view style, uint32_t tintRgb, int accentChoice) {
     if (!seed) seed = styleSeed(style);
     if (!seed) seed = tintRgb ? seedFromSky(tintRgb) : 0xE60012;
     const Look next = derive(seed, tintRgb);
-    g.from = g.started ? look() : next;
+    // Snap immediately (no red->blue morph when opening Pause or switching menus, Anthony).
+    g.from = next;
     g.to = next;
-    g.fadeStart = g.started && !anim::reduceMotion() ? anim::now() : -10;
+    g.cur = next;
+    g.fadeStart = -10;
     g.started = true;
 }
 
@@ -490,7 +518,7 @@ Canvas begin(SDL_Renderer* r, int outW, int outH) {
     g.canvas.scale = s;
     g.canvas.w = ow / s;
     g.canvas.h = oh / s;
-    g.canvas.pixel = s < 2 || g.forcePixel;
+    g.canvas.pixel = g.forcePixel || g.menuFont == 2 || (g.menuFont == 0 && s < 2);
     look();
     return g.canvas;
 }
@@ -509,7 +537,7 @@ Canvas beginScaled(SDL_Renderer* r, float scale) {
     g.canvas.scale = s;
     g.canvas.w = ow / s;
     g.canvas.h = oh / s;
-    g.canvas.pixel = s < 1.5f || g.forcePixel;  // the editor's 720p Medium (1.5) keeps the smooth font
+    g.canvas.pixel = g.forcePixel || g.menuFont == 2 || (g.menuFont == 0 && s < 1.5f);  // the editor's 720p Medium (1.5) keeps the smooth font
     look();
     return g.canvas;
 }
@@ -555,6 +583,7 @@ static void loadDisplayFace(SDL_Renderer* r) {
 
 void setFontSearchDirs(std::vector<std::string> dirs) {
     st().fonts.fontSearchDirs = std::move(dirs);
+    if (!st().fonts.iconOutline) st().fonts.iconsTried = false;  // the Phosphor icons look in these too (fontDirs)
     if (st().fontsTried && st().fonts.renderer) loadDisplayFace(st().fonts.renderer);
 }
 
@@ -601,10 +630,17 @@ void shutdown() {
     st().fontsTried = false;
     f.iconsTried = false;
     st().skin = nullptr;
+    tooltipLayer().release();  // its texture goes before the renderer too
 }
 
 void setPixelFont(const UiSkin* skin) { st().skin = skin; }
+const UiSkin* pixelFont() { return st().skin; }
 void forcePixelText(bool on) { st().forcePixel = on; }
+bool smoothTextAvailable() { return face(Weight::Regular) != nullptr && !st().forcePixel; }
+SmoothText::SmoothText(bool on) : prev_(st().forceSmooth) { st().forceSmooth = on && smoothTextAvailable(); }
+SmoothText::~SmoothText() { st().forceSmooth = prev_; }
+void setMenuFont(int mode) { st().menuFont = std::clamp(mode, 0, 2); }
+int menuFont() { return st().menuFont; }
 
 void setMinTextScale(float pxPerUnit) { st().minTextScale = pxPerUnit; }
 
@@ -717,19 +753,61 @@ HeadlineColours headlineColoursFor(std::string_view style) {
     return HeadlineColours::Classic;    // SMB, SMB3, Land, arcade ...: white
 }
 
+HeadlineColours headlineColoursOnPage(Argb page) {
+    const float lum = (0.2126f * ((page >> 16) & 0xFF) + 0.7152f * ((page >> 8) & 0xFF) + 0.0722f * (page & 0xFF)) / 255.0f;
+    return lum > 0.5f ? HeadlineColours::Ink : HeadlineColours::Classic;  // displayText's light / dark split
+}
+
 float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float height, float maxW) {
     return headline(r, s, cx, cy, height, maxW, headlineColoursFor(st().style));
 }
 
 void setHeadlineFonts(std::vector<HeadlineFont> chain) { st().headFonts = std::move(chain); }
 
+namespace {
+// displayText with the INK of the letters (their drawn pixels, from the font's own glyph boxes) centred on cy, at any size.
+// The Display face's line box is taller than its capitals and they sit high in it, so centring the box (or a fixed nudge,
+// the old `height * 0.14`) left headers low in their stripes at some sizes (Anthony's PAUSE shot, Beta 6).
+void displayInkCentred(SDL_Renderer* r, std::string_view s, float cx, float cy, float size, Argb c) {
+    const float h = lineH(size);
+    if (pixelText(Weight::Display)) {
+        displayText(r, s, cx, cy - h / 2, h, size, Align::Center, c);
+        return;
+    }
+    const TrueTypeFont* f = face(Weight::Display);
+    const float g = glyphSize(size), px = ttfSize(f, g);
+    float top = -0.7f * px, bottom = 0;  // no ink (all spaces): a capital's height on the baseline
+    if (!f->inkF(lang::trv(s), px, top, bottom)) { top = -0.7f * px; bottom = 0; }
+    const float baseline = cy - (top + bottom) / 2;
+    // displayText -> textMid -> text(): baseline = y + (h - 1.35 size) / 2 + lineH(size) / 2 + 0.35 g, solved for y.
+    const float y = baseline - (h - size * 1.35f) / 2 - lineH(size) / 2 - 0.35f * g;
+    displayText(r, s, cx, y, h, size, Align::Center, c);
+}
+}  // namespace
+
 float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float height, float maxW, HeadlineColours colours) {
     State& g = st();
     if (g.alpha < 0.01f || s.empty()) return 0;
     if (!g.skin || !g.skin->font().loaded()) {  // no pixel font: the menu header look
         const float size = height * 0.9f;
-        displayText(r, s, cx, cy - lineH(size) / 2, lineH(size), size, Align::Center);
+        displayInkCentred(r, s, cx, cy, size, colours == HeadlineColours::Ink ? (look().text | 0xFF000000u) : 0xFFFFFFFFu);
         return textW(s, size, Weight::Display);
+    }
+    // The header font (Options > Video > Header font; the default on PC is Mario: MARIO_Font_v3_Solid.otf, the one the LEVELS
+    // title uses): every headline / card title draws with it through displayText (thin outline, soft shadow), smooth at any scale.
+    // The pixel font below is only for the "Pixel" choice or when the font file is not installed.
+    if (g.fonts.customDisplay && g.fonts.display && g.fonts.headerFontStyle != 3) {  // also at 400x240: headers are big enough for the Mario font
+        std::string up(s);
+        for (char& ch : up) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        // 0.82 of the height keeps letters and outline inside the stripe; the letters' ink is centred on cy (displayInkCentred).
+        float size = height * 0.82f;
+        if (maxW > 0) {
+            const float w = textW(up, size, Weight::Display);
+            if (w > maxW && w > 0) size *= maxW / w;
+        }
+        const Argb c = colours == HeadlineColours::Gold ? argb(0xF8D838) : colours == HeadlineColours::Ink ? (look().text | 0xFF000000u) : argb(0xFFFFFF);
+        displayInkCentred(r, up, cx, cy, size, c);  // displayText outlines dark letters in white
+        return textW(up, size, Weight::Display);
     }
     std::string up(s);
     for (char& ch : up) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
@@ -741,18 +819,35 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
         TextureCache* tex;
     };
     std::vector<Pick> picks;
-    int textPx = 2;  // font pixels, the outline included
+    int textPx = 0;  // font pixels (the outline is a separate 1 device pixel pass, not part of the width)
+    // The line's ink rows in the 8-pixel cell (first inked row, one past the last), so the LETTERS centre on cy, not the cell:
+    // the Demo 2.1 Font.png capitals fill rows 0-6 [C, measured from the file], SML1's 1-6, a few styles' 0-7.
+    int inkTop = BitmapFont::kCell, inkBottom = 0;
     for (size_t i = 0; i < up.size();) {
         size_t j = i;
         const unsigned code = BitmapFont::nextCode(up, j);
         Pick p{i, j - i, code, &g.skin->font(), &g.skin->textures()};
+        int top = 0, bottom = BitmapFont::kCell - 1;  // the skin's font (Demo 2.1 Font / FontPP): rows 0-6
         if (code < 256)
             for (const HeadlineFont& hf : g.headFonts)
-                if (hf.font && hf.tex && hf.has[code]) { p.font = hf.font; p.tex = hf.tex; break; }
+                if (hf.font && hf.tex && hf.has[code]) {
+                    p.font = hf.font;
+                    p.tex = hf.tex;
+                    if (hf.inkBottom[code] > hf.inkTop[code]) top = hf.inkTop[code], bottom = hf.inkBottom[code];
+                    else top = 0, bottom = BitmapFont::kCell;
+                    break;
+                }
+        if (code != ' ') {
+            const SpriteFrame* fr = p.font->glyph(code);
+            const int oy = fr ? static_cast<int>(fr->oy) : 0;  // drawn at y - oy (BitmapFont::drawRun)
+            inkTop = std::min(inkTop, top - oy);
+            inkBottom = std::max(inkBottom, bottom - oy);
+        }
         textPx += p.font->advance(code);
         picks.push_back(p);
         i = j;
     }
+    if (inkBottom <= inkTop) inkTop = 0, inkBottom = BitmapFont::kCell;
     const float scale = g.canvas.scale;  // device pixels per u
     // Whole device pixels per font pixel, so the letters stay crisp; one step smaller until the line fits.
     int n = std::max(1, static_cast<int>(std::lround(height * scale / BitmapFont::kCell)));
@@ -761,33 +856,57 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
     float sx = 1, sy = 1;
     SDL_RenderGetScale(r, &sx, &sy);
     SDL_RenderSetScale(r, static_cast<float>(n), static_cast<float>(n));
-    const int x0 = static_cast<int>(std::lround(cx * scale / n - (textPx - 2) / 2.0f));
-    const int y0 = static_cast<int>(std::lround(cy * scale / n - BitmapFont::kCell / 2.0f));
-    auto faded = [&](unsigned c) {
-        const unsigned a = static_cast<unsigned>(std::lround(((c >> 24) & 0xFF) * g.alpha));
-        return (std::max(1u, a) << 24) | (c & 0xFFFFFF);
+    const int x0 = static_cast<int>(std::lround(cx * scale / n - textPx / 2.0f));
+    // The cell top in device pixels with the ink's middle on cy; whole font pixels for the draw, the rest (0..n-1 device
+    // pixels) as a viewport shift in every pass, so the letters sit exactly centred at any scale.
+    const float topDev = cy * scale - (inkTop + inkBottom) * n / 2.0f;
+    const int y0 = static_cast<int>(std::floor(topDev / n));
+    const int yFix = static_cast<int>(std::lround(topDev - static_cast<float>(y0 * n)));
+    auto withA = [&](unsigned rgb, float a) {
+        const unsigned al = static_cast<unsigned>(std::lround(255.0f * std::clamp(a * g.alpha, 0.0f, 1.0f)));
+        return (std::max(1u, al) << 24) | (rgb & 0xFFFFFF);
     };
     static constexpr unsigned kRainbow[4] = {0xFFE62828, 0xFFF8C818, 0xFF3CB446, 0xFF288CE6};
-    // The drop shadow (outlined, one font pixel down-right), then each letter in its colour, each from its own font.
-    for (int pass = 0; pass < 2; ++pass) {
+    // One pass: the whole line, flat-coloured or in its letter colours, shifted by (dx, dy) DEVICE pixels (a viewport shift).
+    auto pass = [&](int dx, int dy, bool letters, unsigned flat, float flatAlpha) {
+        int ow = 0, oh = 0;
+        if (SDL_Texture* t = SDL_GetRenderTarget(r)) SDL_QueryTexture(t, nullptr, nullptr, &ow, &oh);
+        else SDL_GetRendererOutputSize(r, &ow, &oh);
+        // The viewport is stored in device pixels when the scale is 1, so shift it there, then go back to n.
+        SDL_RenderSetScale(r, 1.0f, 1.0f);
+        const SDL_Rect dev{dx, dy + yFix, ow, oh};
+        SDL_RenderSetViewport(r, &dev);
+        SDL_RenderSetScale(r, static_cast<float>(n), static_cast<float>(n));
         int x = x0, k = 0;
         for (const Pick& p : picks) {
             const std::string_view ch = std::string_view(up).substr(p.at, p.len);
-            unsigned col = 0xC0000000u;
-            if (pass == 1)
-                col = colours == HeadlineColours::Gold ? 0xFFF8D838u : colours == HeadlineColours::Rainbow ? kRainbow[k % 4] : 0xFFFFFFFFu;
+            unsigned col = flat ? withA(flat, flatAlpha) : 0;
+            if (letters) {
+                const unsigned rgb = colours == HeadlineColours::Gold ? 0xF8D838u : colours == HeadlineColours::Rainbow ? (kRainbow[k % 4] & 0xFFFFFF)
+                                   : colours == HeadlineColours::Ink ? (look().text & 0xFFFFFFu) : 0xFFFFFFu;
+                col = withA(rgb, 1.0f);
+            }
             if (p.code != ' ') ++k;
-            p.font->draw(r, *p.tex, ch, x + (pass == 0 ? 1 : 0), y0 + (pass == 0 ? 1 : 0), faded(col), Align::Left,
-                         BitmapFont::Style::Outline);
+            p.font->draw(r, *p.tex, ch, x, y0, col, Align::Left, false);
             x += p.font->advance(p.code);
         }
-    }
+    };
+    // 1) a soft shadow (displayText's: a little down, faint), 2) a thin dark outline, 8 neighbours at 1 device pixel (skipped when
+    // Options > Text outline is off), 3) the plain letters in their colour. No 1-font-pixel black block.
+    for (int sdx : {0, 1, 2}) pass(sdx, 2, false, 0x000000, 0.16f);
+    if (BitmapFont::outlineEnabled())
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx)
+                if (dx || dy) pass(dx, dy, false, colours == HeadlineColours::Ink ? 0xFFFFFF : 0x10121E, colours == HeadlineColours::Ink ? 0.85f : 0.92f);
+    pass(0, 0, true, 0, 1.0f);
+    SDL_RenderSetScale(r, 1.0f, 1.0f);
+    SDL_RenderSetViewport(r, nullptr);
     SDL_RenderSetScale(r, sx, sy);
     return static_cast<float>(textPx * n) / scale;
 }
 
 void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Align a, Argb c) {
-    if (pixelText()) {  // the pixel screens: the pixel font already reads as a header
+    if (pixelText(Weight::Display)) {  // the Mario / Mario Maker header font is drawn smooth on the small canvas too  // the pixel screens: the pixel font already reads as a header
         textMid(r, s, x, y, h, size, c, a, Weight::Bold);
         return;
     }
@@ -800,6 +919,77 @@ void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h,
         for (int dy = -1; dy <= 1; ++dy)
             if (dx || dy) textMid(r, s, x + dx * o, y + dy * o, h, size, ink, a, Weight::Display);
     textMid(r, s, x, y, h, size, c, a, Weight::Display);
+}
+
+void card(SDL_Renderer* r, FRect rc, float lit, Argb area) {
+    const Look& l = look();
+    shadow(r, rc, rCard, lit > 0.5f ? 3 : 2);
+    if (lit > 0.01f) soft(r, rc.inset(-1), rCard + 1, 5, withAlpha(area, 0.45f * lit));  // the focus glow, in the area colour
+    roundGradient(r, rc, rCard, l.buttonTop, l.button);
+    roundFrame(r, rc, rCard, 0.5f + 0.4f * lit, mix(withAlpha(l.rim, 0.9f), area, lit));
+}
+
+void cardNameStrip(SDL_Renderer* r, FRect card, FRect strip, float lit, Argb area, uint32_t id,
+                   const std::function<void(float dy, float alpha)>& label, int holdTicks) {
+    const bool still = anim::reduceMotion();
+    // Anthony: the name strip "stays a moment first" on the focused card: it is held in place for `holdTicks` (the title row
+    // passes 25 = 25 / 60 s; every other caller keeps 0, no hold) of focus, then slides down with the ease-out. Focus leaving before that clears the timer, so the strip never moves (no pop);
+    // after it has started sliding, it eases back up from wherever it is. Reduce Motion has no hold (as before).
+    static std::unordered_map<uint32_t, std::pair<double, double>> litSince;  // id -> {focus start, last drawn}
+    const double nowS = anim::now();
+    float target = 0.0f;
+    if (lit > 0.9f) {
+        auto it = litSince.find(id);
+        if (it == litSince.end() || nowS - it->second.second > 0.25) it = litSince.insert_or_assign(id, std::make_pair(nowS, nowS)).first;
+        it->second.second = nowS;
+        target = still || nowS - it->second.first >= holdTicks / 60.0 ? 1.0f : 0.0f;
+    } else {
+        litSince.erase(id);
+    }
+    const float gone = anim::fade(id, target, 0.15f);  // 0 = in place, 1 = slid out
+    const float e = anim::kDecel.at(gone);
+    const float dy = still ? 0.0f : strip.h * 1.1f * e;
+    const float alpha = still ? 1.0f - gone : 1.0f;
+    if (alpha < 0.01f || (!still && e > 0.999f)) return;
+    SDL_Rect old{};
+    const bool had = SDL_RenderIsClipEnabled(r) == SDL_TRUE;
+    if (had) SDL_RenderGetClipRect(r, &old);
+    const SDL_Rect clip{static_cast<int>(std::floor(card.x)), static_cast<int>(std::floor(card.y)), static_cast<int>(std::ceil(card.w)),
+                        static_cast<int>(std::ceil(card.h))};  // SDL scales the clip by the render scale
+    SDL_RenderSetClipRect(r, &clip);
+    {
+        Opacity op(alpha * opacity());
+        const FRect m = strip.moved(0, dy);
+        fill(r, m, mix(area, argb(0x000000), 0.10f * (1 - lit)));
+        fill(r, {m.x, m.b() - 1, m.w, 1}, mix(area, argb(0x000000), 0.35f));
+        if (label) label(dy, alpha);
+    }
+    if (had) SDL_RenderSetClipRect(r, &old);
+    else SDL_RenderSetClipRect(r, nullptr);
+}
+
+void captionBand(SDL_Renderer* r, FRect rc, float opacity) {
+    const Look& l = look();
+    const float rad = std::min(rc.h / 2, 6.0f);  // a tall (multi-line) pill keeps a sane corner
+    roundFill(r, rc.moved(0, 0.6f), rad, withAlpha(l.shadow, 0.28f * opacity / 0.74f));
+    roundFill(r, rc, rad, withAlpha(l.window, opacity));
+    roundFrame(r, rc, rad, 0.4f, withAlpha(l.rim, opacity >= 0.9f ? 1.0f : 0.7f));
+}
+
+void pageDots(SDL_Renderer* r, float cx, float y, int count, int active, Argb area, const float* widths) {
+    if (count <= 0) return;
+    const float small = 3.0f, wide = 9.0f, gap = 2.6f, h = 3.0f;
+    auto wOf = [&](int i) { return widths ? widths[i] : (i == active ? wide : small); };
+    float total = (count - 1) * gap;
+    for (int i = 0; i < count; ++i) total += wOf(i);
+    float x = cx - total / 2;
+    for (int i = 0; i < count; ++i) {
+        const float w = wOf(i);
+        const FRect d{x, y, w, h};
+        roundFill(r, d.moved(0, 0.5f), h / 2, withAlpha(argb(0x000000), 0.35f));
+        roundFill(r, d, h / 2, i == active ? area : withAlpha(look().textBright, 0.5f));
+        x += w + gap;
+    }
 }
 
 float textSpacedW(std::string_view s, float size, float trackingEm, Weight w) {
@@ -916,6 +1106,34 @@ void textLines(SDL_Renderer* r, const TitleFit& tf, float cx, float y, float h, 
 
 void fill(SDL_Renderer* r, FRect rc, Argb c) { fallbackRect(r, rc, c); }
 
+void fillRectPx(SDL_Renderer* r, FRect rc) {
+    if (rc.w <= 0 || rc.h <= 0) return;
+    float sx = 1, sy = 1;
+    SDL_RenderGetScale(r, &sx, &sy);
+    // Whole-number scales (the game's menus, the 3DS) keep SDL's own path: half-unit borders there already land on pixels.
+    if (sx <= 0 || sy <= 0 || (sx == std::floor(sx) && sy == std::floor(sy))) {
+        const SDL_FRect f{rc.x, rc.y, rc.w, rc.h};
+        SDL_RenderFillRectF(r, &f);
+        return;
+    }
+    // Pixel span [p0, p1) of one axis: both edges rounded on their own; under a pixel: the pixel under its centre.
+    auto span = [](float pos, float len, float s, float& p0, float& p1) {
+        p0 = std::floor(pos * s + 0.5f);
+        p1 = std::floor((pos + len) * s + 0.5f);
+        if (p1 <= p0) {
+            p0 = std::floor((pos + len * 0.5f) * s);
+            p1 = p0 + 1;
+        }
+    };
+    float x0, x1, y0, y1;
+    span(rc.x, rc.w, sx, x0, x1);
+    span(rc.y, rc.h, sy, y0, y1);
+    // Back in units for SDL (which scales again), nudged 1/8 px in: the software renderer truncates x and w to exactly
+    // p0 and p1 - p0, and the GPU renderers' pixel-centre rule covers the same pixels.
+    const SDL_FRect f{(x0 + 0.125f) / sx, (y0 + 0.125f) / sy, (x1 - x0) / sx + 0.125f / sx, (y1 - y0) / sy + 0.125f / sy};
+    SDL_RenderFillRectF(r, &f);
+}
+
 void roundFill(SDL_Renderer* r, FRect rc, float radius, Argb c) {
     if (ch(c, 24) == 0) return;
     if (!st().geomOk) { fallbackRect(r, rc, c); return; }
@@ -946,6 +1164,87 @@ void circle(SDL_Renderer* r, float cx, float cy, float rad, Argb c) { roundFill(
 
 void ring(SDL_Renderer* r, float cx, float cy, float rad, float thick, Argb c) {
     roundFrame(r, {cx - rad, cy - rad, 2 * rad, 2 * rad}, rad, thick, c);
+}
+
+float spinner(SDL_Renderer* r, float cx, float cy, float size, Argb c, std::string_view label, bool pixel) {
+    if (st().geomOk) {
+        // Modern spinner (Anthony: "like the YouTube one", round, not square dots): a faint track and a smooth arc that spins
+        // while it grows and shrinks, in the ink `c` (callers pass the theme's text colour: dark on a light page, light on a
+        // dark one; it was always white and vanished in light mode). Wall clock, so it keeps turning while another thread works.
+        const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        constexpr double kPi = 3.14159265358979;
+        const Argb white = c;  // the ink (named for the old look)
+        const float thick = std::max(2.0f, size / 9.0f);
+        const float R = size * 0.5f - thick * 0.5f - 0.5f;
+        arc(r, cx, cy, R, 0.0f, 6.2831853f, thick, withAlpha(white, 0.16f));  // the track (one smooth mesh, no seams)
+        double a0, a1;
+        if (anim::reduceMotion()) {  // no spin: a steady three-quarter arc that breathes
+            a0 = -kPi / 2;
+            a1 = a0 + kPi * 1.5;
+        } else {
+            constexpr double kCycle = 1.33, kMin = 0.12 * kPi, kMax = 1.45 * kPi;
+            const double cyc = t / kCycle, p = cyc - std::floor(cyc);
+            auto ease = [](double x) { return x * x * (3.0 - 2.0 * x); };
+            const double grow = kMax - kMin, carry = std::floor(cyc) * grow;  // each cycle leaves the arc further round
+            const double base = t * 2.0 * kPi / 1.6 - kPi / 2 + carry;
+            const double tail = p < 0.5 ? 0.0 : grow * ease((p - 0.5) * 2.0);
+            const double head = p < 0.5 ? kMin + grow * ease(p * 2.0) : kMax;
+            const double b = std::fmod(base, 2.0 * kPi);  // keep the angles small before they become floats (t is large)
+            a0 = b + tail;
+            a1 = b + head;
+        }
+        const float breathe = anim::reduceMotion() ? 0.7f + 0.3f * static_cast<float>(0.5 + 0.5 * std::sin(t * 2.0 * kPi / 1.4)) : 1.0f;
+        arc(r, cx, cy, R, static_cast<float>(a0), static_cast<float>(a1), thick, withAlpha(white, breathe));
+        // Round caps on both ends.
+        circle(r, cx + std::cos(static_cast<float>(a0)) * R, cy + std::sin(static_cast<float>(a0)) * R, thick * 0.5f, withAlpha(white, breathe));
+        circle(r, cx + std::cos(static_cast<float>(a1)) * R, cy + std::sin(static_cast<float>(a1)) * R, thick * 0.5f, withAlpha(white, breathe));
+        float used = size;
+        if (!label.empty()) {
+            const float ts = std::clamp(size * 0.55f, 7.0f, 14.0f);
+            const float lx = cx + size * 0.5f + std::max(3.0f, size * 0.3f);
+            textMid(r, label, lx, cy - size * 0.5f, size, ts, white, Align::Left, Weight::Bold);
+            used = (lx - (cx - size * 0.5f)) + textW(label, ts, Weight::Bold);
+        }
+        (void)pixel;
+        return used;
+    }
+    // No geometry support (old 3DS / software path): the dot ring below.
+    constexpr int kDots = 12;
+    constexpr double kTurnSec = 0.9;
+    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const bool calm = anim::reduceMotion();
+    const float R = size * 0.5f - std::max(1.0f, size / 12.0f);
+    const float dot = std::max(1.0f, std::round(size / 8.0f));
+    // The head: stepped (pixel) or smooth. Dots behind it fade out over most of a turn.
+    const double phase = std::fmod(t / kTurnSec, 1.0);
+    const double head = pixel ? std::floor(phase * kDots) : phase * kDots;
+    const float pulse = 0.55f + 0.45f * static_cast<float>(0.5 + 0.5 * std::sin(t * 2.0 * 3.14159265358979 / 1.4));
+    for (int i = 0; i < kDots; ++i) {
+        const float ang = static_cast<float>(i) * 6.2831853f / kDots - 1.5707963f;  // 12 o'clock first, clockwise
+        float a;
+        if (calm) {
+            a = pulse;
+        } else {
+            double behind = head - i;  // 0 at the head
+            behind -= std::floor(behind / kDots) * kDots;
+            a = std::clamp(1.0f - static_cast<float>(behind) / (kDots * 0.9f), 0.12f, 1.0f);
+        }
+        const float x = cx + std::cos(ang) * R, y = cy + std::sin(ang) * R;
+        const Argb col = withAlpha(c, a);
+        if (pixel) {
+            fill(r, {std::round(x - dot / 2), std::round(y - dot / 2), dot, dot}, col);
+        } else {
+            circle(r, x, y, dot * 0.6f, col);
+        }
+    }
+    float used = size;
+    if (!label.empty()) {
+        const float ts = std::clamp(size * 0.55f, 7.0f, 14.0f);
+        const float lx = cx + size * 0.5f + std::max(3.0f, size * 0.3f);
+        textMid(r, label, lx, cy - size * 0.5f, size, ts, c, Align::Left, Weight::Bold);
+        used = (lx - (cx - size * 0.5f)) + textW(label, ts, Weight::Bold);
+    }
+    return used;
 }
 
 void arc(SDL_Renderer* r, float cx, float cy, float rad, float a0, float a1, float thick, Argb c) {
@@ -1000,6 +1299,8 @@ void triangle(SDL_Renderer* r, float x0, float y0, float x1, float y1, float x2,
     tri(vert(x0, y0, c), vert(x1, y1, c), vert(x2, y2, c));
     flush(r);
 }
+
+bool softShapes() { return st().geomOk; }
 
 void soft(SDL_Renderer* r, FRect rc, float radius, float blur, Argb c) {
     if (ch(c, 24) == 0) return;
@@ -1062,15 +1363,89 @@ void panel(SDL_Renderer* r, FRect rc) {
 
 void window(SDL_Renderer* r, FRect rc, float open) {
     const Look& l = look();
-    shadow(r, rc, rWindow, 3, open);
-    roundFill(r, rc, rWindow, l.window);
-    roundFrame(r, rc, rWindow, 1.0f / st().canvas.scale, l.rim);  // the 1 px glass rim (inset 0 0 0 1px)
+    const float R = windowR();
+    shadow(r, rc, R, 3, open);
+    roundFill(r, rc, R, l.window);
+    roundFrame(r, rc, R, 1.0f / st().canvas.scale, l.rim);  // the 1 px glass rim (inset 0 0 0 1px)
 }
 
 void headerStrip(SDL_Renderer* r, FRect rc) {
     const Look& l = look();
     fill(r, rc, l.panelAlt);
     fill(r, {rc.x, rc.b() - 1.0f / st().canvas.scale, rc.w, 1.0f / st().canvas.scale}, l.border);
+}
+
+// A menu header (b55): the area colour, solid, with slow diagonal stripes one shade darker drifting across it (still under
+// Reduce motion or with Menu animations off). No gradient, no light middle.
+// Clips a convex polygon to the half-plane  sign * (x - y) >= edge  (the stripes' diagonal edges).
+static void clipDiag(std::vector<SDL_FPoint>& poly, float edge, float sign) {
+    std::vector<SDL_FPoint> out;
+    const size_t n = poly.size();
+    for (size_t i = 0; i < n; ++i) {
+        const SDL_FPoint a = poly[i], b = poly[(i + 1) % n];
+        const float da = sign * (a.x - a.y) - edge, db = sign * (b.x - b.y) - edge;
+        if (da >= 0) out.push_back(a);
+        if ((da >= 0) != (db >= 0)) {
+            const float t = da / (da - db);
+            out.push_back({a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t});
+        }
+    }
+    poly.swap(out);
+}
+
+static void fanPoly(SDL_Renderer* r, const std::vector<SDL_FPoint>& poly, Argb c) {
+    if (poly.size() < 3) return;
+    const int first = vert(poly[0].x, poly[0].y, c);
+    for (size_t i = 1; i < poly.size(); ++i) vert(poly[i].x, poly[i].y, c);
+    for (size_t i = 1; i + 1 < poly.size(); ++i) tri(first, first + static_cast<int>(i), first + static_cast<int>(i) + 1);
+    flush(r);
+}
+
+// Everything is exact geometry inside the header shape (top corners rounded by topRadius, bottom square): the base and
+// every stripe are clipped polygons, so nothing is drawn outside it (no pixel-snapped fill, nothing below its bottom edge).
+void stripedHeader(SDL_Renderer* r, FRect rc, Argb base, float topRadius, float bottomRadius) {
+    if (rc.w <= 0 || rc.h <= 0) return;
+    const float R = std::clamp(topRadius, 0.0f, std::min(rc.w, rc.h) / 2);
+    std::vector<SDL_FPoint> shape;
+    const int segs = R > 0 ? cornerSegs(R) : 0;
+    for (int i = 0; i <= segs && R > 0; ++i) {  // top-left arc: 180 -> 270 degrees
+        const float a = kPi + (kPi / 2) * static_cast<float>(i) / segs;
+        shape.push_back({rc.x + R + R * std::cos(a), rc.y + R + R * std::sin(a)});
+    }
+    for (int i = 0; i <= segs && R > 0; ++i) {  // top-right arc: 270 -> 360
+        const float a = 1.5f * kPi + (kPi / 2) * static_cast<float>(i) / segs;
+        shape.push_back({rc.r() - R + R * std::cos(a), rc.y + R + R * std::sin(a)});
+    }
+    if (R <= 0) { shape.push_back({rc.x, rc.y}); shape.push_back({rc.r(), rc.y}); }
+    // One device pixel short of the bottom edge: the pixel-snapped lip / body fills beside it end on a whole pixel, and
+    // exact geometry could spill a row past it (the dashes under the Welcome header); callers draw a lip over the edge.
+    const float RB = std::clamp(bottomRadius, 0.0f, std::min(rc.w, rc.h) / 2);
+    if (RB > 0) {  // a free-standing pill / card: all four corners rounded, the bottom edge is the real edge
+        const int bsegs = cornerSegs(RB);
+        for (int i = 0; i <= bsegs; ++i) {  // bottom-right arc: 0 -> 90 degrees
+            const float a = (kPi / 2) * static_cast<float>(i) / bsegs;
+            shape.push_back({rc.r() - RB + RB * std::cos(a), rc.b() - RB + RB * std::sin(a)});
+        }
+        for (int i = 0; i <= bsegs; ++i) {  // bottom-left arc: 90 -> 180 degrees
+            const float a = kPi / 2 + (kPi / 2) * static_cast<float>(i) / bsegs;
+            shape.push_back({rc.x + RB + RB * std::cos(a), rc.b() - RB + RB * std::sin(a)});
+        }
+    } else {
+        const float bottom = rc.b() - 1.0f / std::max(0.01f, st().canvas.scale);
+        shape.push_back({rc.r(), bottom});
+        shape.push_back({rc.x, bottom});
+    }
+    fanPoly(r, shape, base);
+    const Argb dark = mix(base, argb(0x000000), 0.16f);
+    const float period = 16.0f, band = 7.0f;
+    const float drift = anim::reduceMotion() || !anim::menuAnimations() ? 0.0f : std::fmod(anim::now() * 3.5f, period);
+    const float c0 = rc.x - rc.b() - period, c1 = rc.r() - rc.y + period;  // stripes lie along x - y = c
+    for (float c = c0 + drift; c < c1; c += period) {
+        std::vector<SDL_FPoint> poly = shape;
+        clipDiag(poly, c, 1.0f);          // x - y >= c
+        clipDiag(poly, -(c + band), -1.0f);  // x - y <= c + band
+        fanPoly(r, poly, dark);
+    }
 }
 
 void divider(SDL_Renderer* r, float x, float y, float w, bool vertical, float len) {
@@ -1177,6 +1552,46 @@ void vectorIcon(SDL_Renderer* r, Icon g, float cx, float cy, float s, Argb c) {
         for (int i = 0; i < 10; ++i) triangle(r, cx, cy, p[i].x, p[i].y, p[(i + 1) % 10].x, p[(i + 1) % 10].y, c);
         break;
     }
+    case Icon::Gallery:
+        roundFrame(r, {cx - s * 0.40f, cy - s * 0.32f, s * 0.80f, s * 0.64f}, s * 0.08f, t, c);
+        circle(r, cx - s * 0.16f, cy - s * 0.10f, s * 0.08f, c);
+        triangle(r, cx - s * 0.30f, cy + s * 0.24f, cx + s * 0.04f, cy - s * 0.06f, cx + s * 0.32f, cy + s * 0.24f, c);
+        break;
+    case Icon::Music:
+        circle(r, cx - s * 0.16f, cy + s * 0.22f, s * 0.13f, c);
+        circle(r, cx + s * 0.20f, cy + s * 0.16f, s * 0.13f, c);
+        line(r, cx - s * 0.05f, cy + s * 0.20f, cx - s * 0.05f, cy - s * 0.28f, t, c);
+        line(r, cx + s * 0.31f, cy + s * 0.14f, cx + s * 0.31f, cy - s * 0.34f, t, c);
+        line(r, cx - s * 0.05f, cy - s * 0.28f, cx + s * 0.31f, cy - s * 0.34f, t * 1.3f, c);
+        break;
+    case Icon::Mail:
+        roundFrame(r, {cx - s * 0.40f, cy - s * 0.28f, s * 0.80f, s * 0.56f}, s * 0.08f, t, c);
+        line(r, cx - s * 0.36f, cy - s * 0.22f, cx, cy + s * 0.06f, t, c);
+        line(r, cx + s * 0.36f, cy - s * 0.22f, cx, cy + s * 0.06f, t, c);
+        break;
+    case Icon::Messages:
+        roundFrame(r, {cx - s * 0.38f, cy - s * 0.30f, s * 0.76f, s * 0.50f}, s * 0.12f, t, c);
+        triangle(r, cx - s * 0.16f, cy + s * 0.18f, cx - s * 0.26f, cy + s * 0.36f, cx + s * 0.02f, cy + s * 0.18f, c);
+        break;
+    case Icon::Shop:
+        roundFrame(r, {cx - s * 0.34f, cy - s * 0.12f, s * 0.68f, s * 0.48f}, s * 0.08f, t, c);
+        arc(r, cx, cy - s * 0.12f, s * 0.18f, kPi, 2 * kPi, t, c);
+        break;
+    case Icon::Help:
+        ring(r, cx, cy, s * 0.38f, t, c);
+        arc(r, cx, cy - s * 0.08f, s * 0.12f, kPi * 1.1f, kPi * 2.25f, t, c);
+        circle(r, cx, cy + s * 0.18f, s * 0.05f, c);
+        break;
+    case Icon::Friends:
+        ring(r, cx - s * 0.14f, cy - s * 0.16f, s * 0.14f, t, c);
+        arc(r, cx - s * 0.14f, cy + s * 0.34f, s * 0.24f, kPi, 2 * kPi, t, c);
+        ring(r, cx + s * 0.20f, cy - s * 0.12f, s * 0.11f, t, c);
+        arc(r, cx + s * 0.20f, cy + s * 0.34f, s * 0.18f, kPi, 2 * kPi, t, c);
+        break;
+    case Icon::Exit:
+        arc(r, cx, cy + s * 0.04f, s * 0.32f, -kPi * 0.28f, kPi * 1.28f, t * 1.1f, c);
+        line(r, cx, cy - s * 0.38f, cx, cy, t * 1.2f, c);
+        break;
     }
 }
 
@@ -1279,6 +1694,10 @@ std::vector<std::string> fontDirs() {
     const std::string base = vfs::baseDir();
     for (const char* d : {"Ours/", "../data/ours/", "data/ours/", ""}) dirs.push_back(base + d);
     dirs.push_back("data/ours/");
+    // Then the game's data folders (setFontSearchDirs: the command line's, Ours included). Without them an exe run outside
+    // its install folder (proof shots, tools) found no Phosphor font: every icon with no vector stand-in drew nothing
+    // (the editor ribbon's New / Open / Save..., the Ask badge, the shared Back).
+    dirs.insert(dirs.end(), st().fonts.fontSearchDirs.begin(), st().fonts.fontSearchDirs.end());
     return dirs;
 }
 }  // namespace
@@ -1383,18 +1802,18 @@ Shapes& shapesRef() {
 const Shapes& shapes() { return shapesRef(); }
 void setShapes(const Shapes& s) { shapesRef() = s; }
 float pressR(const FRect& rc) { return shapes().pills ? std::min(rc.w, rc.h) / 2 : rSmall; }
+float windowR() { return shapes().squareWindows ? 0.0f : rWindow; }
 
 // ================================================================ components
 
 void focusRing(SDL_Renderer* r, FRect rc, float radius, float alpha) {
     if (alpha <= 0) return;
     const Look& l = look();
-    // Focus / hover (Anthony, 2026-12-01: "just highlighting grey, like the Stats page"): a soft wash in the control's
-    // own shape, 1 u past its edge, no ring and no corner brackets. The theme's text colour at low alpha reads as light
-    // grey on dark themes and grey on light ones; a little stronger on the 3DS's pixel screens. Callers lift buttons
-    // (kit::Shapes::focusLift); spacing between controls keeps the wash off its neighbours.
-    const float pad = 1.0f;
-    roundFill(r, rc.inset(-pad), radius + pad, withAlpha(l.text, (st().canvas.pixel ? 0.20f : 0.13f) * alpha));
+    // ONE highlight (Anthony, 2026-12-09: "3 means of highlighting ... we don't need that black outline ... or make the blue thing
+    // do that instead"): no dark / white outline any more. The focus marker is the accent (area / blue) colour itself, a light
+    // tint over the focused item, and the gliding FocusRim moves that tint to the new item. Buttons, icon buttons, Back and tabs
+    // show focus with their own hover look and do not call this.
+    roundFill(r, rc, radius, withAlpha(l.accent, 0.30f * alpha));
 }
 
 void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath) {
@@ -1429,7 +1848,7 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
     const float alpha = s.disabled ? 0.4f : 1.0f;
     const float hair = 1.0f / st().canvas.scale;
     if (primary) {
-        const Argb fillC = mix(l.accent, mix(l.accent, l.inkLight, 0.15f), hov);
+        const Argb fillC = mix(l.accent, mix(l.accent, l.inkLight, 0.34f), hov);  // hover / focus: a clearly lighter accent
         if (lip > 0) roundFill(r, b.moved(0, lip), rad, withAlpha(mix(l.accent, 0xFF000000u, 0.35f), alpha));
         roundFill(r, b, rad, withAlpha(fillC, alpha));
     } else {
@@ -1446,12 +1865,12 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
         x += gw;
     }
     textMid(r, label, x, b.y, b.h, size, tc, Align::Left, Weight::Bold);
-    if (s.focused) focusRing(r, b, rad, anim::fade(anim::id(id, 3), 1, anim::tHover));
+    // Focus / hover is the button's own look above (hov: lighter fill + brighter rim, and the focus lift), never a wash over it.
 }
 
 void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact s, bool accentFill) {
     const Look& l = look();
-    const float hov = anim::fade(anim::id(id, 1), s.hover ? 1.0f : 0.0f, anim::tHover);
+    const float hov = anim::fade(anim::id(id, 1), s.hover || s.focused ? 1.0f : 0.0f, anim::tHover);
     const float lift = anim::reduceMotion() ? 0 : -2 * hov;  // hover lift 2 u, shadow e1 -> e2
     const float sx = anim::ease(anim::id(id, 2), s.pressed ? 1.06f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
     const float sy = anim::ease(anim::id(id, 3), s.pressed ? 0.92f : 1.0f, s.pressed ? anim::Spring{900, 60} : anim::kBouncy);
@@ -1464,7 +1883,6 @@ void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact s, bool
     roundGradient(r, b, rad, top, bot);
     roundFrame(r, b, rad, 1.0f / st().canvas.scale, l.rim);
     icon(r, g, b.cx(), b.cy(), b.w * 0.66f, accentFill ? l.accentText : mix(l.icon, l.textBright, hov), accentFill);
-    if (s.focused) focusRing(r, b, rad);
 }
 
 // ---------------------------------------------------------------- the shared Back (sheet c)
@@ -1517,7 +1935,6 @@ void backButton(SDL_Renderer* r, Interact s, bool compact) {
         roundFill(r, chipR, kh / 2, withAlpha(0xFFFFFFFFu, 0.18f * a));
         textMid(r, key, chipR.cx(), chipR.y, chipR.h, kBackKeyText, withAlpha(0xFFDDDDDDu, a), Align::Center, Weight::Bold);
     }
-    if (s.focused) focusRing(r, b, rad);
     (void)l;
     BackState& g = back();
     g.rc = rc;
@@ -1576,8 +1993,8 @@ float tabs(SDL_Renderer* r, uint32_t id, FRect track, const std::vector<TabItem>
         const float pillX = anim::ease(anim::id(id, 1), s.x), pw = anim::ease(anim::id(id, 2), s.w);
         const FRect pill{pillX, s.y, pw, s.h};
         shadow(r, pill, pressR(pill), 1);
-        roundFill(r, pill, pressR(pill), l.accent);
-        if (focused) focusRing(r, pill, pressR(pill));
+        // pad / key focus on the strip: the selected pill takes the hover look (lighter), no ring
+        roundFill(r, pill, pressR(pill), focused ? mix(l.accent, l.inkLight, 0.38f) : l.accent);
     }
     for (size_t i = 0; i < items.size(); ++i) {
         const TabItem& it = items[i];
@@ -1709,7 +2126,7 @@ void tooltip(SDL_Renderer* r, uint32_t id, FRect target, std::string_view s, boo
     // The box and its tail are ONE element (Anthony: the arrow faded out of sync): while fading, the whole bubble is
     // drawn opaque into one layer and that layer fades, so the overlapping outline / body / tail never show through
     // each other and the tail can never lag or linger. Fully shown (or no render targets): drawn directly.
-    static Layer layer;
+    Layer& layer = tooltipLayer();  // freed by kit::shutdown, not by static destruction after the renderer (B6 quit crash)
     const bool layered = a < 0.995f && layer.begin(r);
     const float da = layered ? 1.0f : a;  // alpha used while drawing
     const Argb ink = withAlpha(l.bubbleInk, da);
@@ -1753,6 +2170,13 @@ void searchField(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view txt, s
 
 Layer::~Layer() {
     if (tex_) SDL_DestroyTexture(tex_);
+}
+
+void Layer::release() {
+    if (tex_) SDL_DestroyTexture(tex_);
+    tex_ = nullptr;
+    prev_ = nullptr;
+    w_ = h_ = 0;
 }
 
 bool Layer::begin(SDL_Renderer* r) {
@@ -1809,6 +2233,29 @@ void FocusRim::draw(SDL_Renderer* r, float radius, bool asBrackets) {
     const float dt = anim::lastDt();
     for (anim::SpringValue* s : {&x_, &y_, &w_, &h_}) s->step(dt);
     const FRect rc = rect();
+    // ONE marker: while the mouse is the input device (it moved a moment ago, or it rests on the focused item) the item's own
+    // hover look IS the highlight and the rim stays out of the way; with keys / a pad the rim (the accent tint) is the highlight.
+#if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)  // consoles are pad-only (a touch-emulated mouse point sticks): always the rim
+    {
+        // The input device is whichever sent the last REAL event: a mouse motion / click (not a touch-emulated one) or a key / pad
+        // press. Only genuine events count, so a screen change never hides the rim.
+        static std::atomic<int> lastDevice{0};  // 0 = keys / pad, 1 = mouse
+        static bool watching = false;
+        if (!watching) {
+            watching = true;
+            SDL_AddEventWatch([](void*, SDL_Event* e) -> int {
+                switch (e->type) {
+                    case SDL_MOUSEMOTION: if (e->motion.which != SDL_TOUCH_MOUSEID) lastDevice = 1; break;
+                    case SDL_MOUSEBUTTONDOWN: if (e->button.which != SDL_TOUCH_MOUSEID) lastDevice = 1; break;
+                    case SDL_KEYDOWN: case SDL_CONTROLLERBUTTONDOWN: case SDL_JOYBUTTONDOWN: case SDL_JOYHATMOTION: lastDevice = 0; break;
+                    default: break;
+                }
+                return 0;
+            }, nullptr);
+        }
+        if (lastDevice == 1) return;  // mouse: the item's own hover look is the one highlight
+    }
+#endif
     (void)asBrackets;  // the corner brackets are gone everywhere (Anthony): the same grey wash as focusRing()
     // A button-sized radius (rSmall or less) means a pressable control: it follows the skin's shape (pill / circle).
     focusRing(r, rc, radius <= rSmall + 0.01f ? pressR(rc) : radius);

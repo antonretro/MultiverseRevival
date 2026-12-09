@@ -6,18 +6,21 @@
 #include <SDL.h>
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 #include "engine/audio/Audio.h"
+#include "engine/audio/PauseMusic.h"
 #include "engine/core/GameLoop.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/TouchControls.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
+#include "game/ui/RunBar.h"
 #include "game/editor/Editor.h"
 #include "game/editor/PixelArtEditor.h"
 #include "game/levels/Adventure.h"
@@ -99,14 +102,19 @@ struct AppContext {
     void openStats();                // Profile on the Stats tab (F8 / pad X on the title: hidden shortcuts)
     void openProfile(int tab = 0);   // the title's player card: the Profile screen, Back returns to the title
     void applyWindow();
+    void applyLogo();  // Options > Logo: picks the title / credits logo picture (game/ui/TitleLogos.h)
     void openUpdate();
     using Fx = SceneTransition::Kind;
     void transition(Fx kind, int frames, std::function<void()> then);
     void fadeThrough(std::function<void()> then);
     void irisThrough(std::function<void()> then);
     void openAttract();
+    const std::string& titleBgm();
+    void playTitleBgm();
+    void setTitleBgm(std::string choice);
     void tickAttract();
-    void showIntro();
+    // afterDeath: the intro after a death / time-up (2.1 keeps the hero then: no character select).
+    void showIntro(bool afterDeath = false);
     void startLevel(size_t index);
     void startFromTitle(size_t index);
     LevelViewer::Event clearCheckEvent(LevelViewer::Event ev);
@@ -129,7 +137,12 @@ struct AppContext {
     void saveAdventure(bool takeStats);
     void playCourse(int course);
     void openMap();
-    void askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then);
+    // viewer.openLevel(index), and on a missing / unreadable file an error toast (b6-polish3: was a hard crash). False then:
+    // the caller stays where it is (never plays or edits the empty stage).
+    bool openLevelOrToast(size_t index);
+    void backFromFailedLoad();  // after a failed play load: no run, back to the hub / My Levels / title
+    void askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then,
+                  mvr::kit::Icon icon = mvr::kit::Icon::Warning);  // the badge picture (Restart now: Reset)
     // Import from an older version (B3d): pick the old game's Mario.exe, copy its levels into MyLevels, say what happened.
     void importOldLevels();
     bool tutorialReady();
@@ -142,6 +155,7 @@ struct AppContext {
     void openOptions(ScreenId from);
     void syncCreator();
     void saveConfig();
+    bool restartGame();  // saves the config, starts a new copy, quits; false (a toast, keeps running) when it could not
     void useServer(const std::string& url);
     void openServerScreen();
     void handleAvatar(const SDL_Event& e);
@@ -185,7 +199,13 @@ struct AppContext {
     BootScreen& boot;
     // Menus use the primary folder's shared sprites.
     std::string spriteDir;
+    std::vector<std::filesystem::path> logoDirs;  // where our own pictures (logos, Editor card, stat art) are looked for
+    std::string appliedLogo;                      // the logo applyLogo() last showed ("Revival", "Christmas" ...)
     std::unique_ptr<TextureCache> menuTex;
+    // b6-loadfix: Mario's run frames for the level-load screen's running-Mario bar (game/ui/RunBar.h, the boot screen's);
+    // loaded on the first level load through menuTex.
+    runbar::Runner loadRunner;
+    bool loadRunnerTried = false;
     UiSkin skin;
     HeadlineFonts headlineFonts;  // each theme's own letters for kit::headline (AppFrame picks them per style)
     // B9 (ours): the pause menu, confirm box and stage-clear screen use the played style's own UIElement.sprite / FontPP.sprite
@@ -217,6 +237,7 @@ struct AppContext {
     std::unique_ptr<OnlineUploader> uploader;
     OnlineProbe onlineProbe;  // Options > Server
     std::unique_ptr<LevelThumbnails> thumbs;
+    std::unique_ptr<LevelThumbnails> neoThumbs;  // previews of Discord-list levels that have no picture (MyLevels/.neoarc/generated)
     std::unique_ptr<LevelViewer> thumbViewer;
     bool fromHub = false;  // the level being played / edited was started from LEVELS (going back returns there)
     // Where a free-play stage was started from (Anthony: "Back to ..." must follow where you came from; "to title" only
@@ -304,6 +325,9 @@ struct AppContext {
     // The world map (SMW rules, SMB Deluxe look): game/levels/WorldMap.h, Ours/WorldMap/classic.json.
     worldmap::Map worldMap;
     bool worldMapTried = false, askOverMap = false, castlePrompt = false;
+    // The question is over a paused stage (Pause > Options > Restart now): ScreenFlags keeps the stage still (no title demo)
+    // and its music held, and the Ask screen leaves the music alone.
+    bool askOverPause = false;
     WorldMapScreen mapScreen;
     // What's new / welcome (game/ui/Changelog.h) and a yes / no question with a follow-up (delete a save, the tutorial offer).
     std::vector<changelog::Entry> changes;
@@ -327,11 +351,13 @@ struct AppContext {
     wii::WiiInput wiiInput;  // Wii Remote / Nunchuk / Classic / GameCube pads and the IR pointer (platform/wii/WiiInput.h)
 #endif
     Audio& audio = Audio::get();
+    PauseMusic pauseMusic;  // Options > Sound > Music when paused: the fade / hold, ticked in tick()
     GameLoop loop;  // fixed 60 Hz logic; Options > Frame rate sets how often it draws (applyWindow)
     std::array<int, GameConfig::kActionCount> defaultKeys = GameConfig::viewerKeys();  // the level code's own keys; the player's bindings are config.keys
 
     ScreenId screen = ScreenId::Title;
     ScreenId optionsReturn = ScreenId::Title;  // Options opens from the title or from the pause menu
+    int peachInAnyStyle = -1;  // Beta 6 #24a: does any installed style ship a real PeachSmall sheet (-1 = not looked yet)
     NavReturn<ScreenId> profileNav{ScreenId::Options};  // where the profile screen was opened from: Back returns there
     ScreenId changelogReturn = ScreenId::Title;  // What's new opens at start (title) or from Options
     UiInput ui;           // menu presses this frame (key-down edges)
@@ -350,7 +376,14 @@ struct AppContext {
     // fading to black and back to the start at the end (ours: speed, loop, fade). The fade covers only the world.
     static constexpr double kAttractSpeed = 0.5;  // px per frame; ours
     size_t kAttractLevel = 0;
-    size_t attractIdx = 0;  // D2: the title cycles through the first stages: each scrolls past, fades out, the next fades in
+    std::string activeTitleMusic;
+    std::vector<size_t> attractPool;
+    size_t lastAttractLevel = static_cast<size_t>(-1);
+    // b6-exithang: leaving a stage for the LEVELS hub keeps the stage in the viewer (the hub covers the whole screen) instead
+    // of loading a random title stage on the spot (a full blocking level load: "not responding", then "another level"). The
+    // title stage is loaded when a screen that shows it comes up (AppContext::tick).
+    bool attractStale = false;
+    size_t attractIdx = 0;  // D2: the title cycles through shuffled stages: each scrolls past, fades out, the next fades in
     SceneTransition attractFx;
     double attractX = 0;
     size_t lastPlayed = 0;  // stage select opens on the last stage played

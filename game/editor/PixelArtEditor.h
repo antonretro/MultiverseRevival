@@ -1,7 +1,8 @@
 #pragma once
 // Pixel art editor for the Manage dialog (ours). It draws the level's "Texture" pictures: {ID, Width, Height, DataType,
-// Data} with DataType "ZippedBase64" and Data = base64(zlib(RGBA rows, top to bottom, 4 bytes a pixel)). That is the
-// format game/objects/PixelArt.cpp reads and all 400 pictures in the shipped levels use.
+// Data} with DataType "ZippedBase64" and Data = base64(zlib(RGBA rows, BOTTOM to top in the file, 4 bytes a pixel)). That is the
+// format game/objects/PixelArt.cpp reads and all 400 pictures in the shipped levels use. The editor's Bitmap is top-down;
+// encode / decode swap the rows.
 //
 // Status of the numbers: the encoding and the RGBA order are confirmed from the files; the 64 px side limit is the
 // largest picture in the shipped levels (not a limit found in the original editor, which the decomp does not show).

@@ -49,7 +49,21 @@ void Bitmap::set(int x, int y, Colour c) {
     px[i + 3] = static_cast<uint8_t>(c);
 }
 
-std::string encode(const Bitmap& b) { return codec::base64Encode(codec::zlibDeflate(b.px)); }
+// The file stores rows bottom-up (OpenGL / DIB order, as every shipped level and game/objects/PixelArt.cpp read it);
+// the editor's Bitmap is top-down. Swapping the rows is its own inverse, so encode and decode share it.
+static void swapRows(std::vector<uint8_t>& px, int w, int h) {
+    const size_t rowBytes = static_cast<size_t>(w) * 4;
+    for (int y = 0; y < h / 2; ++y)
+        std::swap_ranges(px.begin() + static_cast<std::ptrdiff_t>(y * rowBytes),
+                         px.begin() + static_cast<std::ptrdiff_t>((y + 1) * rowBytes),
+                         px.begin() + static_cast<std::ptrdiff_t>((h - 1 - y) * rowBytes));
+}
+
+std::string encode(const Bitmap& b) {
+    std::vector<uint8_t> rows = b.px;
+    swapRows(rows, b.w, b.h);
+    return codec::base64Encode(codec::zlibDeflate(rows));
+}
 
 std::optional<Bitmap> decode(int width, int height, const std::string& data) {
     if (width <= 0 || height <= 0) return std::nullopt;
@@ -65,6 +79,7 @@ std::optional<Bitmap> decode(int width, int height, const std::string& data) {
     b.w = width;
     b.h = height;
     b.px.assign(raw.begin(), raw.begin() + static_cast<std::ptrdiff_t>(need));
+    swapRows(b.px, width, height);
     return b;
 }
 

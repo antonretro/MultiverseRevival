@@ -23,7 +23,7 @@ bool initOnce() {
     if (!gInit) {
         gInit = true;
         acInit();
-        gUp = R_SUCCEEDED(httpcInit(0));
+        gUp = R_SUCCEEDED(httpcInit(0x1000));
     }
     return gUp;
 }
@@ -89,25 +89,26 @@ HttpResponse httpRequest(const std::string& method, const std::string& url, cons
             return res;
         }
         if (status >= 300 && status < 400) {
-            char loc[1024] = {};
-            if (R_SUCCEEDED(httpcGetResponseHeader(&ctx, "Location", loc, sizeof loc - 1)) && loc[0]) {
+            std::string loc(1024, '\0');
+            if (R_SUCCEEDED(httpcGetResponseHeader(&ctx, "Location", loc.data(), static_cast<u32>(loc.size() - 1))) && loc[0]) {
                 httpcCloseContext(&ctx);
-                where = loc;
+                where = loc.c_str();
                 continue;
             }
         }
         res.status = static_cast<int>(status);
-        u8 buf[16384];
+        // Heap buffer: 3DS std::thread stacks are small, so a 16 KB stack array overflows and crashes on hardware.
+        std::vector<u8> buf(4096);
         for (;;) {
             u32 got = 0;
-            rc = httpcDownloadData(&ctx, buf, sizeof buf, &got);
+            rc = httpcDownloadData(&ctx, buf.data(), static_cast<u32>(buf.size()), &got);
             if (res.body.size() + got > kMaxBody) {
                 res.status = 0;
                 res.error = "reply too big";
                 res.body.clear();
                 break;
             }
-            res.body.append(reinterpret_cast<const char*>(buf), got);
+            res.body.append(reinterpret_cast<const char*>(buf.data()), got);
             if (rc != static_cast<Result>(HTTPC_RESULTCODE_DOWNLOADPENDING)) {
                 if (R_FAILED(rc)) {
                     res.status = 0;

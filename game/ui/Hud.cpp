@@ -164,23 +164,43 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
         }
         top = v.hpSectionHeight + 20;
     }
-    const int dy = top - 14;
+    int dy = top - 14;
 
-    // Lives — FUN_00481010(16, 14): text at (x+4, y), head at (x+4, y+8).
-    text(r, tex, " *" + digits(v.lives, 3), 20, 14 + dy, tick);
+    // A tall head (SMEW's is 28 px, anchored 26 px above its foot) started above the screen and was cut off (Anthony,
+    // SMEW "1-3 Skyland"): move the whole left column (lives, coins, P-meter) down until the head's top is inside the HUD
+    // margin, so nothing overlaps. Ours; heads anchored 18 px or less above their foot (every other style) stay exactly
+    // where the original puts them.
+    {
+        const Hud* h = this;
+        const int hf = kHeadFrame[c];
+        if (hf >= static_cast<int>(sheet_.frames.size()) && fallback_) h = fallback_;
+        if (hf < static_cast<int>(h->sheet_.frames.size())) {
+            constexpr int kMinTop = 4;
+            const int headTop = 22 + dy - static_cast<int>(h->sheet_.frames[static_cast<size_t>(hf)].oy);
+            if (headTop < kMinTop) dy += kMinTop - headTop;
+        }
+    }
+
+    // Lives — FUN_00481010(16, 14): text at (x+4, y), head at (x+4, y+8). The head goes UNDER the text: the original
+    // queues the head at depth 0x50 and the " *%03d" text at 0x51 (confirmed; Demo 2.1's lives row at 0x005b26ee: 0x6d / 0x6e),
+    // the higher one in front (inferred: NSMB's head frame 25 carries a teal brush stroke made to run under the digits).
+    // Drawn last, that stroke covered the top half of "x 003" (Anthony, NSMB BlueBeach, Multiverse HUD).
     frame(r, tex, kHeadFrame[c], 20, 22 + dy);
+    text(r, tex, " *" + digits(v.lives, 3), 20, 14 + dy, tick);
 
     // Coins — FUN_00480600(16, 28).
     text(r, tex, "$*" + digits(v.coins, 2), 16, 28 + dy, tick);
 
-    // P-meter — FUN_004817F0(16, 42), pitch fixed at 8: speed/10 lit arrows, the rest at half
-    // alpha; at speed >= 70 all six flash white/red every 12 frames.
+    // P-meter — FUN_004817F0(16, 42), pitch fixed at 8 on classic HUD; on taller HD HUDs (NSMBWii/NSMBU, P > 8)
+    // drop below the coin row and space by P + 2 so the chevrons never overlap the coins or each other (Anthony).
     if (v.pMeter >= 0) {
         const int lit = std::min(6, v.pMeter / 10);
         const bool full = v.pMeter >= 70;
+        const int pStep = P > 8 ? P + 2 : 8;
+        const int pY = (P > 8 ? 52 : 42) + dy;
         for (int i = 0; i < 6; ++i) {
             const char arrow = full && (tick / 12) % 2 ? '\x02' : '\x01';
-            text(r, tex, std::string(1, arrow), 16 + i * 8, 42 + dy, tick, full || i < lit ? 0xFFFFFFFF : 0x80FFFFFF, 8);
+            text(r, tex, std::string(1, arrow), 16 + i * pStep, pY, tick, full || i < lit ? 0xFFFFFFFF : 0x80FFFFFF, pStep);
         }
     }
 

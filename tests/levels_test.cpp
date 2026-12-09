@@ -4,8 +4,11 @@
 // With real data folders it also times the scan + metadata of every level (the 600+ level case).
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <memory>
 #include <filesystem>
 #include "engine/assets/Level.h"
 #include "engine/assets/StyleCatalog.h"
@@ -116,6 +119,47 @@ int main(int argc, char** argv) {
         std::vector<size_t> idx = filterLevels(game, {});
         sortLevels(game, idx, {false, true});
         CHECK(game[idx[0]].name == "Lonely", "Name- sorts Z..A");
+        // Beta 6 #28: theme and theme type filters, sort by game style / theme.
+        CHECK(themeTypeOf("UndergroundDesert") == "Underground" && themeTypeOf("SunkenShip") == "Underwater" &&
+                  themeTypeOf("CastleNight") == "Castle" && themeTypeOf("GhostHouseNight") == "Ghost house" &&
+                  themeTypeOf("AirShip") == "Airship" && themeTypeOf("SnowNightNSMBU") == "Snow" && themeTypeOf("Overworld2") == "Overworld" &&
+                  themeTypeOf("").empty(),
+              "Theme types: words in the theme name, first match wins");
+        CHECK(themeTypeOf("Waterfall") == "Overworld" && themeTypeOf("StartWorld") == "Overworld" && themeTypeOf("Thousand") == "Overworld" &&
+                  themeTypeOf("Palace") == "Castle" && themeTypeOf("OutSideGhostHouse") == "Ghost house" && themeTypeOf("GhoseHouse") == "Ghost house" &&
+                  themeTypeOf("IceCave") == "Underground" && themeTypeOf("Star World") == "Sky" && themeTypeOf("BlueBeach") == "Underwater",
+              "Theme types match whole words only (Waterfall / Start / Thousand are not water / star / sand)");
+        std::vector<LevelInfo> t(3);
+        t[0].name = "a"; t[0].style = "SMW"; t[0].theme = "Castle";
+        t[1].name = "b"; t[1].style = "SMB3"; t[1].theme = "Underground";
+        t[2].name = "c"; t[2].style = "SMB3"; t[2].theme = "CastleNight";
+        f = {};
+        f.theme = "Castle";
+        CHECK(filterLevels(t, f).size() == 1, "Filter by theme (exact)");
+        f = {};
+        f.themeType = "Castle";
+        CHECK(filterLevels(t, f).size() == 2, "Filter by theme type (Castle + CastleNight)");
+        f.style = "SMB3";
+        CHECK(filterLevels(t, f).size() == 1, "Game style and theme type together");
+        {
+            std::vector<LevelInfo> u = t;
+            u.emplace_back();
+            u.back().name = "d";  // theme not read yet
+            LevelFilter g;
+            g.themeType = "Underground";
+            CHECK(filterLevels(u, g).size() == 2, "Theme type keeps a level whose theme is not known yet");
+        }
+        CHECK((distinctThemes(t, "SMB3") == std::vector<std::string>{"CastleNight", "Underground"}), "Theme row lists the chosen style's themes");
+        std::vector<size_t> ti = filterLevels(t, {});
+        LevelSort byStyle;
+        byStyle.by = 1;
+        sortLevels(t, ti, byStyle);
+        CHECK(t[ti[0]].style == "SMB3" && t[ti[2]].style == "SMW", "Game style+ groups by style");
+        LevelSort s{};
+        for (int i = 0; i < 4; ++i) s = stepLevelSort(s, 1);
+        CHECK(levelSortLabel(s) == "Game style+" && levelSortLabel(stepLevelSort(stepLevelSort(s, 1), 1)) == "Theme+" &&
+                  levelSortLabel(stepLevelSort(s, -4)) == "Name+",
+              "Sort steps Name, Saved time, Game style, Theme (each + / -)");
     }
 
     // --- my levels: edit a copy, rename, duplicate, delete ---
@@ -181,6 +225,7 @@ int main(int argc, char** argv) {
     // --- the hub ---
     {
         LevelsHub hub(my.string(), {data.string()}, std::make_unique<MockStageService>(mock.string()));
+        hub.setVerifiedTable({});  // no verdict file: nothing filtered (verified lists: mvr_verified_levels_tests)
         hub.open();
         CHECK(hub.tab() == LevelsHub::Tab::Mine && hub.shownCount() == 3, "Hub opens on MY LEVELS with the files");
         CHECK(hub.focusRow() == 0 && hub.update(press(&UiInput::confirm)) == LevelsHub::Action::NewLevel, "Row 0 is New level");
@@ -293,6 +338,66 @@ int main(int argc, char** argv) {
         CHECK(hub.update(press(&UiInput::cancel)) == LevelsHub::Action::Back, "Back leaves the hub");
     }
 
+    // --- b6-exithang: a download that finishes after the player left the hub does not start that stage on the way back ---
+    // (Anthony: "I died and tried exiting a level ... it went to another level".) A network service: the download runs on
+    // the hub's worker thread and is held until the test lets it go.
+    {
+        struct SlowRemote : MockStageService {
+            using MockStageService::MockStageService;
+            std::shared_ptr<std::atomic<bool>> go = std::make_shared<std::atomic<bool>>(false);
+            bool isRemote() const override { return true; }
+            bool download(const StageMeta& stage, const std::string& destDir, std::string& outPath, std::string& error) override {
+                for (int i = 0; i < 1000 && !go->load(); ++i) SDL_Delay(5);
+                return MockStageService::download(stage, destDir, outPath, error);
+            }
+        };
+        const fs::path my2 = root / "MyLevelsRemote";
+        fs::create_directories(my2);
+        auto svc2 = std::make_shared<SlowRemote>(mock.string());
+        const auto go = svc2->go;
+        LevelsHub hub(my2.string(), {data.string()}, svc2);
+        hub.setVerifiedTable({});
+        hub.open();
+        hub.setTab(LevelsHub::Tab::Online);
+        for (int i = 0; i < 400 && hub.totalCount() == 0; ++i) { hub.update({}); SDL_Delay(5); }
+        CHECK(hub.totalCount() == 8, "Remote mock: ONLINE lists the stages (fetched on the worker thread)");
+        std::vector<int> rows;  // stages whose style is installed in the test data (SMB)
+        for (int row = 0; row < static_cast<int>(hub.shownCount()); ++row) {
+            hub.setFocusRow(row);
+            const std::string style = hub.focusedStage() ? hub.focusedStage()->style : std::string();
+            if (style.empty() || !StyleCatalog::styleFolders({data.string()}, style).empty()) rows.push_back(row);
+        }
+        CHECK(rows.size() >= 2, "Two playable stages for the download checks");
+        if (rows.size() >= 2) {
+            // 1) Download & Play, then the player plays something else and comes back: saved, not started.
+            hub.setFocusRow(rows[0]);
+            hub.update(press(&UiInput::confirm));
+            CHECK(hub.runAction("Download & Play stage") == LevelsHub::Action::None && hub.onlineBusy(),
+                  "Download & Play on a network service starts a download (no stage yet)");
+            hub.resume();  // the player left for another stage and came back (AppContext::leavePlay)
+            go->store(true);
+            bool started = false;
+            for (int i = 0; i < 400 && hub.onlineBusy(); ++i) {
+                started = started || hub.update({}) == LevelsHub::Action::Play;
+                SDL_Delay(5);
+            }
+            started = started || hub.update({}) == LevelsHub::Action::Play;
+            CHECK(!hub.onlineBusy() && !started, "A download done after leaving the hub does not start that stage by itself");
+            CHECK(std::any_of(hub.myLevels().begin(), hub.myLevels().end(),
+                              [](const LevelInfo& l) { return l.source == LevelSource::Downloaded; }),
+                  "... it is saved in MY LEVELS (Downloaded)");
+            // 2) Download & Play while the player waits in the hub: plays when done (unchanged).
+            go->store(false);
+            hub.setFocusRow(rows[1]);
+            hub.update(press(&UiInput::confirm));
+            CHECK(hub.runAction("Download & Play stage") == LevelsHub::Action::None, "Second Download & Play starts");
+            go->store(true);
+            LevelsHub::Action got = LevelsHub::Action::None;
+            for (int i = 0; i < 400 && got != LevelsHub::Action::Play; ++i) { got = hub.update({}); SDL_Delay(5); }
+            CHECK(got == LevelsHub::Action::Play && fs::exists(hub.chosenPath()), "Waiting in the hub: the download plays when done");
+        }
+    }
+
     // --- Locked stage (F22): a stage whose style is not installed shows the original's lock text instead of playing ---
     {
         const fs::path lockData = root / "Lock Data";
@@ -327,6 +432,7 @@ int main(int argc, char** argv) {
     // --- ONLINE with a server that never answers (Beta 5: the hub froze): every request runs off the UI thread ---
     {
         LevelsHub hub(my.string(), {data.string()}, std::make_shared<OnlineStageService>("http://10.255.255.1:9", ""));
+        hub.setVerifiedTable({});
         hub.open();
         for (int round = 0; round < 3; ++round)  // MY -> GAME -> ONLINE: the old tab's rows once indexed the empty online list
             for (LevelsHub::Tab t : {LevelsHub::Tab::Mine, LevelsHub::Tab::Game, LevelsHub::Tab::Online}) hub.setTab(t);

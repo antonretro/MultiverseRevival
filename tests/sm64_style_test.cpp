@@ -34,7 +34,8 @@ int main(int argc, char** argv) {
         else dirs.push_back(a);
     }
     const bool have = std::any_of(dirs.begin(), dirs.end(), [](const std::string& d) {
-        return fs::exists(fs::path(d) / "Resources" / "GameThemes" / "SM64" / "ThemeSettings.json");
+        const fs::path style = fs::path(d) / "Resources" / "GameThemes" / "SM64";
+        return fs::exists(style / "ThemeSettings.sfmb_theme") || fs::exists(style / "ThemeSettings.json");
     });
     if (!have) { std::printf("skipped: no SM64 data folder given (python -I tools/build_sm64_style.py)\n"); return 0; }
 

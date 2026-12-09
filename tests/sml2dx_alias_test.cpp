@@ -4,10 +4,14 @@
 //  - where SML2Color IS installed it stays itself (no surprise redirect).
 // Uses small fake folders in the temp directory; no game data needed. Exit code 0 = all passed.
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 #include "engine/assets/StyleCatalog.h"
+#include "game/editor/PreviewHashes.h"
+#include "game/states/LevelViewer.h"
 #include "game/ui/StyleHud.h"
 
 using namespace mvr;
@@ -48,6 +52,34 @@ int main() {
     StyleCatalog withOld;
     withOld.setDataDirs({(root / "Data").string()});
     check(withOld.canonical("SML2Color", "Overworld").style == "SML2Color", "an installed SML2Color is left alone");
+
+    // b6-themespeed review: a new catalog (every LevelViewer makes one) with the same folders does not rebuild the pack
+    // list, so a PackInfo pointer taken before stays valid.
+    const StyleCatalog::PackInfo* pack = StyleCatalog::packFor("SML2DX");
+    check(pack != nullptr, "the SML2DX pack is found");
+    StyleCatalog again;
+    again.setDataDirs({(root / "Data").string()});
+    again.setDataDirs({(root / "Data").string()});
+    check(StyleCatalog::packFor("SML2DX") == pack, "setDataDirs with the same folders keeps the pack list (same PackInfo)");
+    check(again.dataDirs() == cat.dataDirs(), "...and the new catalog still gets the game folders");
+
+    // The theme picker's fingerprint worker gets plain copies of each style's folders, worked out on this thread.
+    {
+        const std::vector<std::string> roots{(root / "Data").string()};
+        PreviewHashes ph;
+        ph.start(roots, {"SML2DX", "SMB"});
+        const std::vector<std::string> packDirs = ph.queuedFolders("SML2DX");
+        check(packDirs.size() == 1 && pack && packDirs[0] == pack->folder, "the worker gets the pack's folder as a string");
+        check(ph.queuedFolders("SMB") == PreviewHashes::folders(roots, "SMB"), "...and the official style's folders");
+        ph.want("SML2DX");
+        std::string h;
+        for (int i = 0; i < 500 && !ph.ready("SML2DX", h); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        check(!h.empty() && h == PreviewHashes::compute(roots, "SML2DX"), "the worker's fingerprint matches the main-thread one");
+    }
+    check(LevelViewer::parkedTextureLimit(true) == 0, "a preview-only viewer keeps no other style's textures");
+#if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__) && !defined(__ANDROID__)
+    check(LevelViewer::parkedTextureLimit(false) == 2, "desktop keeps two");
+#endif
     fs::remove_all(root);
     std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails ? 1 : 0;

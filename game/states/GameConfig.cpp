@@ -11,19 +11,20 @@
 #include "game/profile/Mailbox.h"
 #include "game/profile/Shop.h"
 #include "game/profile/Stats.h"
+#include "game/ui/TitleLogos.h"
 
 namespace mvr {
 
 std::array<int, GameConfig::kActionCount> GameConfig::defaultKeys() {
     // neoarc's original readme (Anthony, 2026-12-01): arrows move, X jumps, Z runs / attacks, Esc pauses. Later: A releases the held item
     // and S spins (they come with the item stack / spin jump). Only NEW configs get these: a saved config.json keeps its keys.
-    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_x, SDLK_z, SDLK_ESCAPE, SDLK_a};
+    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_x, SDLK_z, SDLK_ESCAPE, SDLK_a, SDLK_s};
 }
 
 std::array<int, GameConfig::kActionCount> GameConfig::viewerKeys() {
     // The level code's own keys (LevelViewer::handleEvent): arrows, Z jump, X run; Enter pauses. Play passes a bound key on as the viewer
     // key of its action, so these stay as they are whatever the defaults above are.
-    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_z, SDLK_x, SDLK_RETURN, SDLK_a};  // A: the Item Box (LevelViewer)
+    return {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_z, SDLK_x, SDLK_RETURN, SDLK_a, SDLK_s};  // A: Item Box, S: Spin
 }
 
 int GameConfig::levelKey(int keycode) const {
@@ -41,7 +42,7 @@ std::array<GameConfig::PadBinding, GameConfig::kActionCount> GameConfig::default
     // Select / Back, like SMW's reserve item, or Y. (Back paused too before the Item Box; a saved config that still has
     // Back on Pause keeps it, and Item then has Y: the loader never lets one button drive two actions.)
     using namespace PadButton;
-    return {{{DpadLeft, -1}, {DpadRight, -1}, {DpadUp, -1}, {DpadDown, -1}, {A, -1}, {X, B}, {Start, -1}, {Back, Y}}};
+    return {{{DpadLeft, -1}, {DpadRight, -1}, {DpadUp, -1}, {DpadDown, -1}, {A, -1}, {X, B}, {Start, -1}, {Back, Y}, {RightShoulder, LeftShoulder}}};
 }
 
 int GameConfig::actionForPad(int button) const {
@@ -75,7 +76,7 @@ void GameConfig::bindPad(int action, int button) {
 }
 
 const char* GameConfig::actionName(int action) {
-    static const char* names[kActionCount] = {"Left", "Right", "Up", "Down", "Jump", "Run", "Pause", "Item"};
+    static const char* names[kActionCount] = {"Left", "Right", "Up", "Down", "Jump", "Run", "Pause", "Item", "Spin"};
     return action >= 0 && action < kActionCount ? names[action] : "?";
 }
 
@@ -103,9 +104,14 @@ std::string GameConfig::toJson() const {
     j["SpentBlocksVanish"] = spentBlocksVanish;
     j["UiScalePercent"] = uiScalePercent;  // a plain number, read back as is (the old "UiScale" is no longer written)
     j["AspectRatio"] = viewMode;
+    j["ZoomPercent"] = zoomPercent;
     j["SkipStageIntro"] = skipStageIntro;
+    j["TitleMusic"] = titleMusic;
     j["loadHDTexture"] = hdTextures;
     j["ShowHitboxes"] = showHitboxes;
+    j["PerformanceMode"] = performanceMode;
+    j["Wonder3DGL"] = wonder3d;
+    j["ShowFps"] = showFps;
     j["ShowRealtimeTimer"] = showRealtimeTimer;
     j["ScreenShakeStrength"] = screenShakeStrength;
     j["ReduceMotion"] = reduceMotion;
@@ -131,9 +137,15 @@ std::string GameConfig::toJson() const {
     j["UiAccent"] = uiAccent;
     j["UiTheme"] = uiTheme;
     j["MenuLook"] = classicMenus ? "Classic" : "Modern";
+    j["Logo"] = logo;
+    j["MenuFont"] = menuFont == 1 ? "HD" : menuFont == 2 ? "Pixel" : "Auto";
+    j["MenuAnimations"] = menuAnimations;
+    j["DustEffects"] = dustEffects;
+    j["OnlyReadyLevels"] = onlyReadyLevels;
     static constexpr const char* kFontNames[] = {"Default", "Mario", "MarioMaker", "Pixel"};
     j["HeaderFont"] = kFontNames[std::clamp(headerFont, 0, 3)];
     j["Dialogue"] = pressToTalk ? "PressToTalk" : "Automatic";
+    j["PauseMusic"] = pauseMusic == PauseMusicOff ? "Off" : pauseMusic == PauseMusicKeep ? "Keep" : "Lower";
     j["Profile"] = profile::toJson(profile::current());  // R6 (ours): name, flag, avatar
     j["Stats"] = stats::toJson(stats::current());  // D3 (ours): the profile screen's counters
     j["Shop"] = shop::toJson(shop::state());  // coins spent, coupons, bought costumes (the title Shop icon)
@@ -179,9 +191,14 @@ bool GameConfig::fromJson(std::string_view text) {
     int version = 1;
     num("ConfigVersion", version, 1, 1000);
     if (version < 2 && viewMode == 0) viewMode = 1;  // Beta 1 / 2 default Original -> Fill, once
+    num("ZoomPercent", zoomPercent, 50, 200);
     flag("SkipStageIntro", skipStageIntro);
+    if (auto it = j.find("TitleMusic"); it != j.end() && it->is_string()) titleMusic = it->get<std::string>();
     flag("loadHDTexture", hdTextures);
     flag("ShowHitboxes", showHitboxes);
+    flag("PerformanceMode", performanceMode);
+    flag("Wonder3DGL", wonder3d);  // "Wonder3D" (written false for everyone) and "Wonder3DOn" (batch 10 wrote true for everyone) are ignored
+    flag("ShowFps", showFps);
     flag("ShowRealtimeTimer", showRealtimeTimer);
     num("ScreenShakeStrength", screenShakeStrength, 0, 100);
     flag("ReduceMotion", reduceMotion);
@@ -195,7 +212,9 @@ bool GameConfig::fromJson(std::string_view text) {
     num("FrameRate", frameRate, 0, 2);
     flag("VSync", vsync);
     if (auto it = j.find("HudStyle"); it != j.end() && it->is_string()) perGameHud = it->get<std::string>() != "Multiverse";
-    num("CameraMode", cameraMode, 0, 1);
+    // Beta 6 #24b (Anthony): the Camera option is gone, always the Revival camera. A saved "CameraMode" (0 Original from
+    // the old row or the version-3 move) is ignored and silently becomes Revival; save() writes 1 back.
+    cameraMode = 1;
     if (auto it = j.find("OnlineServer"); it != j.end() && it->is_string() && it->get<std::string>().rfind("http", 0) == 0)
         onlineServer = it->get<std::string>();
     if (auto it = j.find("DeviceKey"); it != j.end() && it->is_string() && it->get<std::string>().size() <= 64)
@@ -211,11 +230,23 @@ bool GameConfig::fromJson(std::string_view text) {
     num("UiAccent", uiAccent, 0, 5);
     num("UiTheme", uiTheme, 0, 9);
     if (auto it = j.find("MenuLook"); it != j.end() && it->is_string()) classicMenus = it->get<std::string>() == "Classic";
+    if (auto it = j.find("Logo"); it != j.end() && it->is_string()) logo = titlelogo::normalise(it->get<std::string>());
+    if (auto it = j.find("MenuFont"); it != j.end() && it->is_string()) {
+        const std::string s = it->get<std::string>();
+        menuFont = s == "HD" ? 1 : s == "Pixel" ? 2 : 0;
+    }
+    flag("MenuAnimations", menuAnimations);
+    flag("DustEffects", dustEffects);  // missing in an old config: stays true (On)
+    flag("OnlyReadyLevels", onlyReadyLevels);  // missing: stays true (On)
     if (auto it = j.find("HeaderFont"); it != j.end() && it->is_string()) {
         const std::string s = it->get<std::string>();
         headerFont = s == "Mario" ? 1 : s == "MarioMaker" ? 2 : s == "Pixel" ? 3 : 0;
     }
     if (auto it = j.find("Dialogue"); it != j.end() && it->is_string()) pressToTalk = it->get<std::string>() != "Automatic";
+    if (auto it = j.find("PauseMusic"); it != j.end() && it->is_string()) {
+        const std::string s = it->get<std::string>();
+        pauseMusic = s == "Off" ? PauseMusicOff : s == "Keep" ? PauseMusicKeep : PauseMusicLower;
+    }
     if (auto it = j.find("Character"); it != j.end() && it->is_string() && character::isName(it->get<std::string>()))
         character = it->get<std::string>();
     if (auto it = j.find("Language"); it != j.end() && it->is_string() && !it->get<std::string>().empty())

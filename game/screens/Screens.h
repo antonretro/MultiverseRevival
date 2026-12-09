@@ -367,7 +367,7 @@ public:
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
 };
 
-// The pause menu (Continue, Restart Stage, Give up 1 life, Sound settings, Go to Title); the stage music is held.
+// The pause menu (Continue, Restart Stage, Give up 1 life, Options, Go to Title); the stage music is held.
 class Pause : public AppScreen {
 public:
     using AppScreen::AppScreen;

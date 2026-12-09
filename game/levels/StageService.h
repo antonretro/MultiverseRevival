@@ -103,6 +103,9 @@ public:
     virtual void prefetch(const StageMeta& /*stage*/) {}
     // A copy of the stage's level file the service already keeps on this PC (neoarc: the level cache), "" when none.
     virtual std::string localLevelFile(const StageMeta& /*stage*/) const { return {}; }
+    // For a stage with no picture (none posted, or its download failed): the level file to render a preview from, "" until
+    // it is on this PC. `request` = the stage is visible or selected: queue its download (one at a time, never in bulk).
+    virtual std::string previewLevelFile(const StageMeta& /*stage*/, bool /*request*/) { return {}; }
 };
 
 // Sorting for the ONLINE tab: the original's ten sort options, five keys each ascending ("+") or descending ("-").

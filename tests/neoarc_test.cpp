@@ -3,6 +3,7 @@
 // build/mvr_neoarc_tests
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
+#include <SDL_image.h>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -12,6 +13,8 @@
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
 #include "game/levels/LevelLibrary.h"
+#include "game/levels/LevelThumbnails.h"
+#include "game/levels/LevelThumbnails.h"
 #include "game/levels/NeoarcImport.h"
 #include "game/levels/NeoarcStageService.h"
 #include "game/levels/ServerList.h"
@@ -33,6 +36,15 @@ static int failures = 0;
 static std::string readAll(const fs::path& p) {
     std::ifstream f(p, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(f), {});
+}
+
+// A real 8x8 PNG (a picture the service can decode and shrink).
+static std::string tinyPng(const fs::path& tmp) {
+    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 8, 8, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_FillRect(s, nullptr, 0xFF3070C0);
+    IMG_SavePNG(s, tmp.string().c_str());
+    SDL_FreeSurface(s);
+    return readAll(tmp);
 }
 
 // A tiny list like the live one (made-up values; ids are Discord snowflakes).
@@ -90,6 +102,7 @@ int main(int argc, char** argv) {
     const fs::path root = fs::temp_directory_path() / "mvr_neoarc_test";
     fs::remove_all(root);
     fs::create_directories(root);
+    const std::string pngBody = tinyPng(root / "tiny.png");
 
     // A real level file to serve: one of the offline sample stages.
     const fs::path seedDir = root / "seed";
@@ -150,7 +163,7 @@ int main(int argc, char** argv) {
         } else if (url.find("pic.png") != std::string::npos) {
             ++picCalls;
             r.status = 200;
-            r.body = "\x89PNG fake";
+            r.body = pngBody;
         } else {
             r.status = 404;
         }
@@ -232,6 +245,77 @@ int main(int argc, char** argv) {
         CHECK(lv.raw.value("MvrImportedFrom", "") == "neoarc:1500000000000000001" && lv.creator == "Tester", "Marked as the player's own");
         const json lib = json::parse(readAll(my / "Library" / "custom_enemies.json"), nullptr, false);
         CHECK(lib.is_object() && lib["Items"].size() == 1 && lib["Items"][0].value("Source", "") == "neoarc:1500000000000000001", "Library entry keeps its source");
+    }
+
+    {  // Levels with no picture get a preview: their level file is fetched (one at a time, visible cards only) and kept
+        std::atomic<int> maps{0}, pics{0};
+        std::atomic<int> inFlight{0}, maxInFlight{0};
+        json a = json::array();
+        auto post = [&](const char* id, const char* img, const char* map) {
+            a.push_back({{"thread_id", id}, {"title", std::string("L") + id}, {"author_id", "1"}, {"author_name", "T"},
+                         {"main_image_url", img}, {"main_map_file_url", map}, {"reactions", "{}"}});
+        };
+        post("1500000000000000011", "", "https://cdn.example/n/nopic.sfmb_map");             // no picture posted
+        post("1500000000000000012", "https://cdn.example/n/ok.png", "https://cdn.example/n/haspic.sfmb_map");  // picture works
+        post("1500000000000000013", "https://cdn.example/n/gone.png", "https://cdn.example/n/lostpic.sfmb_map");  // picture 404
+        post("1500000000000000014", "", "https://cdn.example/n/dead.sfmb_map");              // level file 404 too
+        post("1500000000000000015", "", "https://cdn.example/n/unseen.sfmb_map");           // never visible: never fetched
+        post("1500000000000000016", "https://cdn.example/n/garbage.png", "https://cdn.example/n/garbagepic.sfmb_map");  // an error page sent as the picture
+        const std::string listText = a.dump();
+        auto fake2 = [&](const std::string& url, int) {
+            net::HttpResponse r;
+            const int now = ++inFlight;
+            maxInFlight = std::max<int>(maxInFlight, now);
+            SDL_Delay(2);
+            if (url == "http://srv/stages.json") { r.status = 200; r.body = listText; }
+            else if (url.find("ok.png") != std::string::npos) { ++pics; r.status = 200; r.body = pngBody; }
+            else if (url.find("garbage.png") != std::string::npos) { ++pics; r.status = 200; r.body = "<html>Not a picture</html>"; }
+            else if (url.find("gone.png") != std::string::npos) { ++pics; r.status = 404; }
+            else if (url.find("dead.sfmb_map") != std::string::npos) { ++maps; r.status = 404; }
+            else if (url.find(".sfmb_map") != std::string::npos) { ++maps; r.status = 200; r.body = levelBytes; }
+            else r.status = 404;
+            --inFlight;
+            return r;
+        };
+        const fs::path c2 = root / "previewcache";
+        NeoarcStageService svc("http://srv", c2.string(), fake2, 1000);
+        std::vector<StageMeta> out;
+        std::string err;
+        CHECK(svc.fetchList(out, err) && out.size() == 6, "Preview: the list loads");
+        auto wait = [&](const StageMeta& s) {
+            std::string f;
+            for (int i = 0; i < 100 && f.empty(); ++i) { f = svc.previewLevelFile(s, true); if (f.empty()) SDL_Delay(10); }
+            return f;
+        };
+        CHECK(svc.previewLevelFile(out[0], false).empty() && maps == 0, "Preview: not visible (no request): nothing is downloaded");
+        const std::string f0 = wait(out[0]);
+        CHECK(!f0.empty() && fs::exists(f0) && readAll(f0) == levelBytes, "Preview: a level with no picture gets its level file");
+        CHECK(svc.previewLevelFile(out[1], true).empty(), "Preview: a picture is still expected: the real one wins, no preview asked");
+        for (int i = 0; i < 300 && pics < 2; ++i) { svc.picturePath(out[1]); svc.picturePath(out[2]); SDL_Delay(10); }
+        const std::string f2 = wait(out[2]);
+        CHECK(!f2.empty() && fs::exists(f2), "Preview: the picture download failed: a preview is made instead");
+        std::string f1;
+        for (int i = 0; i < 20; ++i) { f1 = svc.previewLevelFile(out[1], true); SDL_Delay(5); }
+        CHECK(f1.empty(), "Preview: the level whose picture arrived never gets a preview");
+        CHECK(wait(out[3]).empty(), "Preview: a dead level link gives no preview");
+        const int deadTries = maps;
+        for (int i = 0; i < 5; ++i) { svc.previewLevelFile(out[3], true); SDL_Delay(20); }
+        CHECK(maps == deadTries, "Preview: the failure is remembered (negative cache), not asked again");
+        CHECK(maxInFlight == 1, "Preview: one request at a time");
+        // A picture that is not a picture (an error page sent with 200) does not count as one: the preview takes over.
+        for (int i = 0; i < 300 && pics < 3; ++i) { svc.picturePath(out[5]); SDL_Delay(10); }
+        const std::string f5 = wait(out[5]);
+        CHECK(!f5.empty() && fs::exists(f5), "Preview: an undecodable picture (error page) gives a preview, not a blank card");
+        CHECK(maps == 4 && !fs::exists(c2 / "levels" / (out[4].id + ".level")), "Preview: the level that was never visible was never downloaded");
+        const int mapsNow = maps;
+        CHECK(!svc.previewLevelFile(out[0], true).empty() && maps == mapsNow, "Preview: a ready level file is not fetched again");
+        svc.setPicturesEnabled(false);
+        CHECK(svc.previewLevelFile(out[2], true).empty(), "Preview: pictures off: none");
+        // The generated picture is cached next to the server pictures, keyed by the cached level file.
+        LevelInfo li = levelInfoFor(f0, LevelSource::Game, "");
+        LevelThumbnails thumbs(nullptr, (c2 / "generated").string());
+        CHECK(thumbs.cachePath(li).find("generated") != std::string::npos && LevelThumbnails::key(li).size() == 16,
+              "Preview: the generated picture is cached under .neoarc/generated");
     }
 
     // --- the hub's server switch ---

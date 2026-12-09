@@ -112,7 +112,7 @@ struct Clip {
     ~Clip() { SDL_RenderSetClipRect(r, had ? &old : nullptr); }
 };
 
-float openP(float openAt) { return anim::reduceMotion() ? 1.0f : std::clamp((anim::now() - openAt) / 0.26f, 0.0f, 1.0f); }
+float openP(float openAt) { return anim::openProgress(anim::now() - openAt); }
 
 // The glass window: scrim, shell, header strip with the icon and title (a tag chip on the right), optional footer strip.
 // Returns true when the open animation put the window on a layer (the caller ends it with paneEnd).
@@ -122,25 +122,25 @@ bool paneBegin(SDL_Renderer* r, kit::Layer& layer, float openAt, const Frame& f,
     kit::scrim(r, 0.4f * anim::kOut.at(anim::reduceMotion() ? 1.0f : std::clamp((anim::now() - openAt) / anim::tMove, 0.0f, 1.0f)));
     const bool layered = openP(openAt) < 1 && layer.begin(r);
     kit::window(r, f.win);
-    kit::roundFill(r, {f.win.x, f.win.y, f.win.w, f.head.h + kit::rWindow}, kit::rWindow, lk.panelAlt);
-    if (footH > 0) kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::rWindow, f.win.w, footH + kit::rWindow}, kit::rWindow, lk.panelAlt);
+    kit::roundFill(r, {f.win.x, f.win.y, f.win.w, f.head.h + kit::windowR()}, kit::windowR(), lk.panelAlt);
+    if (footH > 0) kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::windowR(), f.win.w, footH + kit::windowR()}, kit::windowR(), lk.panelAlt);
     kit::fill(r, f.body, lk.window);
     const float px1 = 1.0f / kit::canvas().scale;
     kit::fill(r, {f.win.x, f.body.y - px1, f.win.w, px1}, lk.border);
     if (footH > 0) kit::fill(r, {f.win.x, f.body.b(), f.win.w, px1}, lk.border);
     float x = f.win.x + kEdge;
     if (f.back && f.compact) x = std::max(x, kit::backRect(true).r() + 4);  // right of the compact Back
-    kit::icon(r, icon, x + 11.0f / 3, f.head.cy(), 22.0f / 3, lk.accent, true);
-    x += 22.0f / 3 + 10.0f / 3;
+    kit::icon(r, icon, x + kit::kHeaderTitleIcon / 2, f.head.cy(), kit::kHeaderTitleIcon, lk.accent, true);
+    x += kit::kHeaderTitleIcon + 10.0f / 3;
     const float tagW = tag.empty() || f.compact ? 0.0f : chipW(tag, false);
-    kit::textMid(r, kit::fit(title, kTitle, f.win.r() - kEdge - tagW - 8 - x, kit::Weight::Heavy), x, f.head.y, f.head.h, kTitle,
+    kit::textMid(r, kit::fit(title, kit::kHeaderTitle, f.win.r() - kEdge - tagW - 8 - x, kit::Weight::Heavy), x, f.head.y, f.head.h, kit::kHeaderTitle,
                  lk.text, kit::Align::Left, kit::Weight::Heavy);
     if (tagW > 0) kit::chip(r, f.win.r() - kEdge - tagW, f.head.cy() - 5, tag);
     return layered;
 }
 
 void paneEnd(SDL_Renderer* r, kit::Layer& layer, bool layered, float openAt, const Frame& f) {
-    kit::roundFrame(r, f.win, kit::rWindow, 1.0f / kit::canvas().scale, kit::look().rim);  // the glass rim over the strips
+    kit::roundFrame(r, f.win, kit::windowR(), 1.0f / kit::canvas().scale, kit::look().rim);  // the glass rim over the strips
     if (layered) layer.end(r, anim::kOut.at(openP(openAt)), 0.94f + 0.06f * anim::kSnap.at(openP(openAt)), 0);
 }
 

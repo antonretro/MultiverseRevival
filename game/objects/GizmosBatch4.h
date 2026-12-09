@@ -5,6 +5,7 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include "game/physics/TileCollision.h"
 
 namespace mvr {
 
@@ -19,6 +20,8 @@ public:
     int tileX() const { return tx_; }
     int tileY() const { return ty_; }
     const std::string& message() const { return message_; }
+    int effect() const { return effect_; }  // TextEffect ("MVRTextEffect", ours)
+    void setEffect(int e) { effect_ = e; }
     bool activePopup() const { return popup_; }
 
     // The block hops first (8 ticks, the generic block bump) and the message opens when the hop is over, so the bounce is
@@ -40,6 +43,7 @@ private:
     int tx_ = 0;
     int ty_ = 0;
     std::string message_;
+    int effect_ = 0;
     bool popup_ = false;
     int delay_ = 0;
 };
@@ -51,7 +55,37 @@ public:
     // `action` is the Action key: 0 starts in the flame state (state 0x47), anything else in the idle state (0x28) and
     // lights up when the age reaches 180 (Burner::vf57 / vf124 / vf122, Mario78) [C for the two states; reading the
     // idle start as "first 180 ticks without flame" is [I]]. `bullet` is the Bullet key (a picture key, [C] a draw lookup).
-    BurnerHazard(float x, float y, int direction = 0, int period = 180, int action = 0, int bullet = 0)
+    //
+    // Direction [C] (2019 Burner ctor @ 0x005a56e0: Direction defaults to 1; FUN_005a5920 places the flame by it): 0 = left, 1 = UP
+    // (the default), 2 = right, 3 = down. The 16x16 burner sprite (MapObject frame 0x71) points up and is drawn rotated
+    // (Direction - 1) * 90 degrees (DAT_007a54fc = 90.0, Burner::vfunction40 @ 0x005a5d10). Ours had 0 = right, 1 = down, 2 = left,
+    // 3 = up with a rotation of Direction * 90 and a default of 0, so every burner pointed 90 degrees off its flame.
+    // The burner stands on its feet (x centre, y bottom), 16x16 [I: the 0x10 size at ctor +0x40].
+    static constexpr int kDefaultDirection = 1;
+    // Flame box [C] (BurnerFlame::vfunction230 @ 0x005bebf0 with the 48x16 / 16x48 flame size of FUN_005a5aa0): 8 px shorter at the
+    // tip, 2 px thinner on each side. Written as the box left / top / right / bottom relative to the burner's (x, y).
+    struct FlameBox { float l, t, r, b; };
+    static FlameBox flameBox(float x, float y, int dir) {
+        switch (dir) {
+            case 0: return {x - 49.0f, y - 13.0f, x - 10.0f, y - 2.0f};   // left: flame centre x - 33, feet y
+            case 2: return {x + 9.0f, y - 13.0f, x + 48.0f, y - 2.0f};    // right: flame centre x + 33
+            case 3: return {x - 6.0f, y + 1.0f, x + 5.0f, y + 40.0f};     // down: feet y + 48
+            default: return {x - 6.0f, y - 56.0f, x + 5.0f, y - 17.0f};   // up: feet y - 17
+        }
+    }
+    // Where the flame sprite (Bullet frame 0x23, origin 8,49, drawn rotated about its centre) is placed [C, FUN_005a5920 and the
+    // y + 16 shift for the horizontal flames in Burner::vfunction40].
+    static void flameSpot(float x, float y, int dir, float& fx, float& fy) {
+        switch (dir) {
+            case 0: fx = x - 33.0f; fy = y + 16.0f; break;
+            case 2: fx = x + 33.0f; fy = y + 16.0f; break;
+            case 3: fx = x; fy = y + 48.0f; break;
+            default: fx = x; fy = y - 17.0f; break;
+        }
+    }
+    static double spriteAngle(int dir) { return (dir - 1) * 90.0; }
+
+    BurnerHazard(float x, float y, int direction = kDefaultDirection, int period = 180, int action = 0, int bullet = 0)
         : x_(x), y_(y), dir_(std::clamp(direction, 0, 3)), period_(std::max(60, period)), action_(action), bullet_(bullet) {}
     int action() const { return action_; }
     int bullet() const { return bullet_; }
@@ -60,18 +94,29 @@ public:
     float y() const { return y_; }
     int direction() const { return dir_; }
     bool flaming() const { return (action_ == 0 || tick_ >= 180) && (tick_ % period_) >= (period_ / 2); }
+    // Ticks since the flame came on (valid while flaming()).
+    int flameAge() const { return (tick_ % period_) - period_ / 2; }
+    int flameLength() const { return period_ - period_ / 2; }
+    // The flame's Bullet frame [C] (2019 BurnerFlame::vfunction223 @ 0x005bee80, step 2 from its ctor): 0x1d/0x1e for 4 ticks,
+    // 0x1f/0x20 for 4, then 0x21/0x22 every 4 ticks at full size, 0x1f/0x20 then 0x1d/0x1e as it dies down. Frame 0x23 is not
+    // the flame: Burner draws it only as a see-through preview.
+    static int flameFrame(int age, int length) {
+        constexpr int s = 2;
+        if (age < s * 2) return 0x1d + (age % (s * 2)) / s;
+        if (age < s * 4) return 0x1f + (age % (s * 2)) / s;
+        if (age < length - s) {
+            if (age < length - s * 2) return 0x21 + (age % (s * 4)) / (s * 2);
+            return 0x1f + (age % (s * 2)) / s;
+        }
+        return 0x1d + (age % (s * 2)) / s;
+    }
 
     void tick() { ++tick_; }
 
     bool hurtsMario(float mx, float my, float mw, float mh) const {
         if (!flaming()) return false;
-        float fl = x_ - 8, ft = y_ - 8, fr = x_ + 8, fb = y_ + 8;
-        switch (dir_) {
-            case 0: fr += 32.0f; break; // Right
-            case 1: fb += 32.0f; break; // Down
-            case 2: fl -= 32.0f; break; // Left
-            case 3: ft -= 32.0f; break; // Up
-        }
+        const FlameBox box = flameBox(x_, y_, dir_);
+        const float fl = box.l, ft = box.t, fr = box.r, fb = box.b;
         const float mx1 = mx - mw * 0.5f, mx2 = mx + mw * 0.5f;
         const float my1 = my - mh, my2 = my;
         return (mx2 > fl && mx1 < fr && my2 > ft && my1 < fb);
@@ -105,6 +150,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     bool stomped() const { return stomped_; }
 
     // Mario's box (mx centre, my feet, mw wide, mh tall). Returns true on contact. stompOut: a falling touch from above
@@ -160,6 +206,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     int period() const { return period_; }
 
     // onScreen: the blaster is in the camera range. Returns true on the tick a bill should be fired.
@@ -218,11 +265,30 @@ struct RainArea {
     bool darkSky = true, soft = false;
     int level = 0;  // 0..10
 };
+// The falling drops and ground splashes (v7.8 Rain spawner @0045db80, EffectRainDrop.c @00443460.. [C]):
+//   each tick, while the fullest area's counter is above 0, `counter` drops are made (half that with IsSoftRain);
+//   x random in camera left .. right + width, y random in camera top - 0x30 .. top - 0x10 [C: the ranges; which rect
+//   field is which is I]; velocity vx random in [-3, -2], vy in [6, 8] (soft: vx [-2, -1], vy [4, 6]) [C], constant.
+//   So the rain falls DOWN-LEFT, the way its Effect.sprite frames lean (0x7a small drop 4 x 8, 0x7b long drop 8 x 16,
+//   both drawn top-right to bottom-left [C]). Soft rain is always the small drop (effect 0x13b8); normal rain is a
+//   coin flip between the small and the long one (0x13b9) [C]. A drop is removed once it leaves the camera rect grown
+//   by 0x80 on every side [C].
+//   Every (11 - counter) ticks, up to 49 random camera tiles are tried; the first solid tile whose tile above is open
+//   gets one splash (effect 0x13ba) on its top: frame 0x7c for ages 0..3, 0x7d after, removed at age 9 [C]. The
+//   spot inside the tile is [I].
+struct RainDrop {
+    float x = 0, y = 0, vx = 0, vy = 0;
+    int age = 0;
+    bool splash = false, longDrop = false;
+    int frame() const { return splash ? (age > 3 ? 0x7d : 0x7c) : (longDrop ? 0x7b : 0x7a); }
+};
 struct WeatherEffect {
     bool windActive = false;
     float windVx = 0.6f;
     bool rainActive = false;
     std::vector<RainArea> rains;
+    std::vector<RainDrop> drops;
+    uint32_t rng = 20261207u;  // the original calls rand(); ours is seeded, deterministic
 };
 
 // 6044 Animated Pixel Art, 6063 Pixel Art Wall, 6059 Magnet, 6065 Crate, 6053 Camera Boundary,
@@ -230,17 +296,23 @@ struct WeatherEffect {
 //
 // 6044 Animated Pixel Art: REAL. Original class PixelArtAnimation (Mario78 decomp, loader @00462c10). Property names
 //   PixelArtID / IsFront / Opacity / Scale / FlipH / FlipV / Behavior / Delay / AnimationBase are [C]; PixelArtID is a comma
-//   list of the level's pixel-art pictures = the frames [C]. The frame loop (one frame every Delay ticks, Delay default 8)
-//   is [guess]; Behavior (2 or 4 in levels) has no known meaning [unknown] -> always loops; AnimationBase is used as a
-//   frame offset [guess]; Scale is used as stored, minimum 1 [guess] (6040 clamps 2..16, 6044 levels store 1 or 4).
+//   list of the level's pixel-art pictures = the frames [C]. One frame every Delay ticks (v7.8 PixelArtAttachable vf8 @
+//   0x006e0c60: (tick % (n * delay)) / delay [C]); Delay default 16 (Demo 2.1 property lists of 6044 and 6063, _global.c
+//   l.14636 / l.16911, 0x10 [C]); Behavior (2 or 4 in levels) has no known meaning [unknown] -> always loops; AnimationBase is
+//   used as a frame offset [guess]; Scale is used as stored, minimum 1 (the attachable clamps 1..16 [C]).
+//   6063 animates through its whole list too: 2.1 PixelArtWall sets the attachable's list mode [0xf] = 1 (every ID), where
+//   6040 has 0 (first ID only) [C, factory case 0x17af].
 // 6063 Pixel Art Wall: a real Demo 2.1 class, PixelArtWall (EventObjectBase; factory FUN_004cdfc0 case 0x17af, 0x18c bytes;
-//   destructor @00500cc0) [C]. Its methods are not in the export, so its keys and collision are still [guess]; it tiles
-//   Width x Height (LevelViewerBatch2.cpp) and is solid over that area (test: batch3_objects_test "3 x 2").
+//   destructor @00500cc0) [C]. It tiles Width x Height (LevelViewerBatch2.cpp), anchored bottom-centre (left() / top()).
+//   It is NOT solid: its property list (@0041b2f0) has only PixelArt / Visual / Behavior / PixelArt Wall / Animation keys and
+//   no collision key, and its Behavior options are all visibility rules (0 Fade if near, 1 Fade if near & able to troll,
+//   2 Disappear with smoke if near, 3 Blinking forever, 4 Do nothing, 5 Appear if near, 7 Forever On, table 00c9cfcc) [C]:
+//   a picture layer the player walks through (Splunkin Groveyard's trees, clouds and ground strips) [I].
 // 6059 Magnet, 6065 Crate, 6053 Camera Boundary: in no level file and with no decomp class, so everything about them is
 //   [guess] (see each function). They are kept small and safe on purpose.
 struct StageGizmo {
     int type = 0;
-    float x = 0, y = 0;  // top-left corner in pixels [inferred like 6040]
+    float x = 0, y = 0;  // in pixels: top-left corner, except 6063 (bottom-centre of its block, see left() / top())
     bool active = true;
 
     // 6044 / 6063 picture
@@ -251,7 +323,7 @@ struct StageGizmo {
     int scale = 1;
     bool flipH = false, flipV = false;
     int behavior = 0;
-    int delay = 8;
+    int delay = 16;
     int animBase = 0;
     // size in tiles (6053 area, 6063 when no picture is found, [guess]) and in pixels (6063: filled in from the picture)
     int wTiles = 1, hTiles = 1;
@@ -259,6 +331,80 @@ struct StageGizmo {
     // 6065 Crate: SubType 0 Wooden, 1 Pumpkin, 2 Metal, 3 Ice, 4 Crystal; DamageState 0 none, 1 less, 2 more (Demo 2.1 Mario.exe option
     // tables [C]; only Ice and Crystal have damaged pictures)
     int crateKind = 0, crateDamage = 0;
+    // 6065 Crate HP: +0x12c, 6 from the factory (case 0x17b1 [C]); DamageState None / Less / More starts it at 6 / 4 / 2. At HP < 1
+    // the crate breaks (state 0x97, vf189 @005021f0) and lets its contents out (FUN_005037c0) [C].
+    int crateHp = 6;
+    int crateHitAge = -1;  // age of the last damage: one hit a tick (FUN_00502d60 checks and sets byte +0x15c) [C; cleared each tick: I]
+    // A hit on the crate: damage FUN_00502b60(c) for the crate's SubType (+0x168) [C, the switch's fall-throughs traced by hand].
+    // c is the crate's own hit class (vf61 @005019e0 maps the attack kind to it). 0 = no damage.
+    static int crateHitDamage(int c, int subType) {
+        const int s = subType < 0 ? 0 : subType > 4 ? 4 : subType;
+        const bool metal = s == 2, hard = s >= 3;  // 3 Ice, 4 Crystal
+        switch (c) {
+            case 1: return s == 3 ? 2 : 0;
+            case 2: case 3: case 0xb: case 0xf: return metal ? 0 : (c == 2 ? 2 : 3);
+            case 4: return hard ? 2 : 1;
+            case 5: return hard ? 3 : 1;
+            case 6: return hard ? 6 : 1;
+            case 7: case 8: return metal ? 0 : hard ? 2 : 1;
+            case 9: return metal ? 0 : hard ? 3 : 1;
+            case 10: return metal ? 0 : hard ? 6 : 1;
+            case 0xc: case 0x10: return metal ? 0 : 6;
+            case 0x11: return 6;
+            case 0xd: case 0xe: return metal ? 0 : s == 3 ? 6 : 3;
+            default: return 0;
+        }
+    }
+    // Message 0x33: the block under the crate was hit (sent by the stage's block hit FUN_0058a210 to the objects on that block).
+    // The damage skips FUN_00502b60: Wooden / Pumpkin 1, Metal 0, Ice / Crystal 3 (vf61 @005019e0 case 0x33) [C].
+    static int crateBumpDamage(int subType) {
+        const int s = subType < 0 ? 0 : subType > 4 ? 4 : subType;
+        return s <= 1 ? 1 : s == 2 ? 0 : 3;
+    }
+    // Hit cooldowns, both counted down once a tick [C values; the count-down point is I]:
+    //   crateAttackWait  +0x148: after an attack (message 0x4a) that did not break it, 0x4a is ignored for 2 ticks;
+    //   crateLandWait    +0x138: after a landing hit (0x48, FUN_00502e00) 4 ticks with no landing hit and no block bump (0x33).
+    int crateAttackWait = 0, crateLandWait = 0;
+    // Can attack kind k hurt it (vf254 @00503ce0) [C]: not while breaking; kinds 1, 5, 6, 7, 0xc, 0xd, 0xf, 0x10, 0x11, 0x12;
+    // kind 2 (fireball) only for SubType 3 (Ice; the 5 and 6 it also lets through are no crate kinds).
+    static bool crateCanBeHit(int kind, int subType) {
+        switch (kind) {
+            case 1: case 5: case 6: case 7: case 0xc: case 0xd: case 0xf: case 0x10: case 0x11: case 0x12: return true;
+            case 2: return subType == 3;
+            default: return false;
+        }
+    }
+    // Attack kind -> the crate's hit class (vf61 @005019e0 case 0x4a) [C]. big = the attacker's byte +0x7c (a giant enemy /
+    // shell), form = Mario's form +0xb0 (0xe = Giant), shoe = the attacker is a Goomba's Shoe (type 0x1f44). -1 = no damage.
+    // Kind 0xf, and 0x10 from Giant Mario, use class 0x11 straight away (the same damage, 6).
+    static int crateAttackClass(int kind, bool big, int form, bool shoe) {
+        switch (kind) {
+            case 1: return 3;                       // Raccoon tail
+            case 2: return 1;                       // fireball
+            case 5: return big ? 0xc : 0xb;         // kicked shell, Blue Shell slide
+            case 7: return 2;                       // hammer
+            case 0xc: return 0xd;                   // Bob-omb explosion
+            case 0xd: return big ? 0x10 : 0xf;      // Skewer
+            case 0xf: return 0x11;                  // Banzai Bill
+            case 0x10: return form == 0xe ? 0x11 : -1;  // Giant Mario's touch
+            case 0x11: return 0xe;
+            case 0x12: return shoe && big ? 6 : -1; // the Goomba's Shoe ground pound
+            default: return -1;                     // kinds 6 and others: no damage
+        }
+    }
+    // Landing hit (message 0x48 from a ground pound, FUN_00502e00) [C]: class 6 when the attacker is in state 0x23 or is a
+    // Goomba's Shoe, 4 for small Mario (+0xb0 == 1), else 5.
+    static int crateLandClass(bool small, bool shoe) { return shoe ? 6 : small ? 4 : 5; }
+    // Ice / Crystal pictures follow the HP (FUN_00503e80: + 4 at HP 3-4, + 8 at HP <= 2) [C].
+    void crateTakeDamage(int dmg) {
+        if (dmg <= 0 || crateHp < 1 || crateHitAge == age) return;
+        crateHitAge = age;
+        crateHp -= dmg;
+        crateDamage = crateHp >= 5 ? 0 : crateHp >= 3 ? 1 : 2;
+    }
+    // The point a crate's contents are kept relative to: X centre, Y bottom (the Crate's position +0x80 / +0x84) [C].
+    float originX() const { return x + wTiles * 8.0f; }
+    float originY() const { return y + hTiles * 16.0f; }
     // 6065 Crate state
     float vx = 0, vy = 0;
     bool onGround = false;
@@ -268,12 +414,49 @@ struct StageGizmo {
 
     void tick() { ++age; }
 
-    // 6044: which frame is shown. One frame every Delay ticks (Delay < 1 counts as 8), then AnimationBase added. [guess]
+    // 6063 Pixel Art Wall Behavior, Demo 2.1 tick vf40 @004f6720 (shared with PixelArt) [C]. d = Mario's distance (@00569cc0:
+    // 0 when the boxes overlap, else centre distance - (wallW + wallH) / 4 - (marioW + marioH) / 4). Returns the share of Opacity
+    // to draw (0..1). Sets `vanish` for 2 (the caller puffs smoke and removes the wall). trollable: Behavior 1 fades only when
+    // some tile under the wall is empty (@004f6bd0) [C; the tile kinds 0x42 / 0xb0.. it also accepts are not mapped, [I]].
+    float wallAlpha = 1.0f;
+    bool vanish = false;
+    bool trollChecked = false, trollable = false;
+    void tickWallBehavior(float d, bool canTroll) {
+        auto clamp01 = [](float v) { return v < 0 ? 0.0f : v > 1 ? 1.0f : v; };
+        auto fade = [&] { wallAlpha = d >= 150.0f ? 1.0f : clamp01(((d - 50.0f) * 0.5f + 50.0f) / 100.0f); };
+        switch (behavior) {
+            case 1:  // Fade if near & able to troll
+                if (!canTroll) { wallAlpha = 1.0f; break; }
+                fade();
+                break;
+            case 2:  // Disappear with smoke if near
+                if (d < 32.0f) vanish = true;
+                wallAlpha = 1.0f;
+                break;
+            case 3:  // Blinking forever: 16 ticks hidden, 16 shown, hidden first
+                wallAlpha = age % 32 < 16 ? 0.0f : 1.0f;
+                break;
+            case 5:  // Appear if near: full under 20, fading out to nothing at 70
+                wallAlpha = d < 20.0f ? 1.0f : d >= 70.0f ? 0.0f : 1.0f - clamp01(2.0f * (d - 20.0f) / 100.0f);
+                break;
+            case 4:  // Do nothing
+                wallAlpha = 1.0f;
+                break;
+            default:  // 0 Fade if near (FUN_004f6da0): 25% at d 0, full from 150. Unknown values land here too, as in 2.1's switch [C]
+                fade();
+                break;
+        }
+    }
+
+    // 6044 / 6063: which frame is shown. One frame every Delay ticks (Delay < 1 counts as 1, attachable vf8 [C]), then
+    // AnimationBase added [guess].
+    // 64-bit with Delay clamped to 1..0x7fff: level numbers can be anything (an internet level must not crash or overflow).
     int animFrame() const {
-        const int n = static_cast<int>(ids.size());
+        const std::int64_t n = static_cast<std::int64_t>(ids.size());
         if (n <= 0) return -1;
-        const int d = delay < 1 ? 8 : delay;
-        return ((age / d + animBase) % n + n) % n;
+        const std::int64_t d = delay < 1 ? 1 : delay > 0x7fff ? 0x7fff : delay;
+        const std::int64_t a = age < 0 ? 0 : age;
+        return static_cast<int>(((a / d + animBase) % n + n) % n);
     }
     const std::string& currentId() const {
         static const std::string none;
@@ -282,18 +465,23 @@ struct StageGizmo {
     }
 
     // Rectangle in pixels: Wall / Crate / Camera Boundary.
-    float left() const { return x; }
-    float top() const { return y; }
+    // 6063 Pixel Art Wall: X is the centre of the whole Width x Height block and Y its bottom, like the Crate (measured in Demo
+    // 2.1 captures, "Splunkin Groveyard": a 64x64 tree at (320,176) draws x 289-351 bottom 175; a 29-wide ground strip at
+    // X 232 draws 0..464) [C, measured]. The block is Width x Height copies of the picture (largest frame) times Scale.
+    float left() const { return type == 6063 ? x - width() * 0.5f : x; }
+    float top() const { return type == 6063 ? y - height() : y; }
     float width() const {
         if (type == 6065) return wTiles * 16.0f;  // Crate: Width x Height tiles (Demo 2.1 box FUN_00503f80 [C], default 3 x 3)
+        if (type == 6063) return (wPx > 0 ? wPx : 16.0f) * wTiles;
         return wPx > 0 ? wPx : wTiles * 16.0f;
     }
     float height() const {
         if (type == 6065) return hTiles * 16.0f;
+        if (type == 6063) return (hPx > 0 ? hPx : 16.0f) * hTiles;
         return hPx > 0 ? hPx : hTiles * 16.0f;
     }
-    float right() const { return x + width(); }
-    float bottom() const { return y + height(); }
+    float right() const { return left() + width(); }
+    float bottom() const { return top() + height(); }
 
     // 6053 Camera Boundary: Demo 2.1 class CameraBoundary [C] (factory case 0x17a5; keys Width / Height / Direction /
     // UnlockCondition, Width and Height default 1). Direction options "Right ->", "Left <-", "Bottom", UnlockCondition options
@@ -423,6 +611,40 @@ struct StageGizmo {
         if (!onGround) y += vy;
         if (y > stageH + 64.0f) { active = false; }  // fell out of the stage
     }
+
+    // Crates are solid to each other: Demo 2.1 moves a crate through the same object sweep as everything else (slot 0x60,
+    // FUN_00561b80) and the Crate's "solid on this side" answer (FUN_00503db0) is yes for any mover [C]. So a pushed (or
+    // magnet-pulled) crate stops against the next crate, and a crate never sinks into, or floats up into, another one.
+    // Before, only a crate falling from above onto another's top was stopped: a crate floating up in water rose into the one
+    // stacked on it, and a pushed crate slid into its neighbour (Beta 6, crates overlapping in water levels).
+    static bool isCrate(const StageGizmo& g) { return g.active && g.type == 6065; }
+    // How much of a sideways move dx is free before this crate's side meets another crate it is level with.
+    float crateRoomX(float dx, const std::vector<StageGizmo>& all) const {
+        for (const StageGizmo& d : all) {
+            if (&d == this || !isCrate(d) || !(top() < d.bottom() - 0.01f && bottom() > d.top() + 0.01f)) continue;
+            if (dx > 0 && d.left() >= right() - 0.01f) dx = std::min(dx, std::max(0.0f, d.left() - right()));
+            if (dx < 0 && d.right() <= left() + 0.01f) dx = std::max(dx, std::min(0.0f, d.right() - left()));
+        }
+        return dx;
+    }
+    // After this crate moved: out of any crate it now overlaps. Its middle above the other's: it sits on that crate's top
+    // (stops falling). Below it while rising (floating): its top stops at that crate's bottom.
+    void settleOnCrates(const std::vector<StageGizmo>& all) {
+        for (const StageGizmo& d : all) {
+            if (&d == this || !isCrate(d)) continue;
+            if (!(left() < d.right() - 0.01f && right() > d.left() + 0.01f && top() < d.bottom() && bottom() > d.top())) continue;
+            if (top() + bottom() < d.top() + d.bottom()) {
+                y = d.top() - height();
+                if (vy > 0) vy = 0;
+                onGround = true;
+            } else if (vy < 0) {
+                y = d.bottom();
+                vy = 0;
+            }
+        }
+    }
+    // The box enemies and items collide with (TileCollision.h SolidBox).
+    SolidBox solidBox() const { return {left(), top(), right(), bottom()}; }
 };
 
 // Mario against a solid rectangle (Pixel Art Wall, Crate). dx = how far Mario must move horizontally to leave it (0 if

@@ -164,6 +164,7 @@ void MailScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
         const SDL_Rect clip{static_cast<int>(std::floor(left.x)), static_cast<int>(std::floor(left.y + 3)), static_cast<int>(std::ceil(left.w)),
                             static_cast<int>(viewH)};
         SDL_RenderSetClipRect(r, &clip);
+        bool rimTarget = false;  // the focused row is on screen this frame
         for (int i = 0; i < count(); ++i) {
             const FRect row{left.x + 3, left.y + 3 + i * kRowH - eased, left.w - 6, kRowH - 1};
             if (row.b() < left.y || row.y > left.b()) continue;
@@ -171,7 +172,10 @@ void MailScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
             const bool on = i == sel_, unreadMail = !mail::isRead(m.id), focused = column_ == kList;
             if (on) {
                 kit::roundFill(r, row, kit::rSmall, focused ? kit::withAlpha(L.accent, 0.9f) : kit::withAlpha(L.accent, 0.28f));
-                if (focused) rim_.to(row);
+                if (focused) {
+                    rim_.to(row);
+                    rimTarget = true;
+                }
             } else if (row.contains(px_, py_)) {
                 kit::roundFill(r, row, kit::rSmall, L.hover);
             }
@@ -188,7 +192,14 @@ void MailScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
             const float th = std::max(10.0f, viewH * viewH / (viewH + maxScroll));
             kit::roundFill(r, {left.r() - 3, left.y + 3 + (viewH - th) * (eased / maxScroll), 1.5f, th}, 0.75f, kit::withAlpha(L.textDim, 0.6f));
         }
-        rim_.draw(r, kit::rSmall + 1, false);
+        // The gliding rim only exists while its row is on screen, and is clipped to the list (same fix as the Music screen).
+        if (!rimTarget) rim_.hide();
+        if (rim_.shown()) {
+            SDL_RenderSetClipRect(r, &clip);
+            rim_.draw(r, kit::rSmall + 1, false);
+            if (had) SDL_RenderSetClipRect(r, &old);
+            else SDL_RenderSetClipRect(r, nullptr);
+        }
     }
 
     // reader
@@ -230,14 +241,17 @@ void MailScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     hit_.back = kit::backRect();  // the shared Back, top-left (design pass)
     kit::backButton(r, {hit_.back.contains(px_, py_), false, false, false});
     float x = kM + 52;
-    hit_.markAll = {x, foot.y + 4, 66, footH - 8};
+    // button widths follow the label (the pixel font at 400x240 is wider than the old fixed 66 / 44 / 58 u)
+    auto widthOf = [](const char* label) { return kit::textW(label, 14.0f / 3, kit::Weight::Bold) + 14.0f / 3 * 1.15f + 2.67f + 12.0f; };
+    const float wAll = std::max(66.0f, widthOf("Mark all read")), wDel = std::max(44.0f, widthOf("Delete")), wRes = std::max(58.0f, widthOf("Restore all"));
+    hit_.markAll = {x, foot.y + 4, wAll, footH - 8};
     kit::button(r, anim::id("mail.all"), hit_.markAll, "Mark all read", false, {hit_.markAll.contains(px_, py_), false, false, un == 0}, Icon::Check);
-    x += 70;
-    hit_.del = {x, foot.y + 4, 44, footH - 8};
+    x += wAll + 4;
+    hit_.del = {x, foot.y + 4, wDel, footH - 8};
     kit::button(r, anim::id("mail.del"), hit_.del, "Delete", false, {hit_.del.contains(px_, py_), false, false, count() == 0}, Icon::Trash);
-    x += 48;
+    x += wDel + 4;
     if (!mail::state().deleted.empty()) {
-        hit_.restore = {x, foot.y + 4, 58, footH - 8};
+        hit_.restore = {x, foot.y + 4, wRes, footH - 8};
         kit::button(r, anim::id("mail.restore"), hit_.restore, "Restore all", false, {hit_.restore.contains(px_, py_), false, false, false}, Icon::Undo);
     }
     kit::end(r);

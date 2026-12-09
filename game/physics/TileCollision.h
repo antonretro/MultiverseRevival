@@ -31,6 +31,14 @@ inline void slopeHeights(TileCollision c, int& left, int& right) {
     left = kH[i][0];
     right = kH[i][1];
 }
+// World Y of a slope tile's surface at world x (tile ty, 16 px tiles); x is clamped into the tile.
+inline float slopeSurfaceY(TileCollision c, int tx, int ty, float x) {
+    int l = 0, r = 0;
+    slopeHeights(c, l, r);
+    float f = (x - static_cast<float>(tx * 16)) / 16.0f;
+    f = f < 0.0f ? 0.0f : (f > 1.0f ? 1.0f : f);
+    return static_cast<float>(ty * 16) + static_cast<float>(l) + static_cast<float>(r - l) * f;
+}
 
 // Collision class of a tile id.
 // Original (v8.3): FUN_00599850 @ 0x00599850 — returns 1 (blocks) for the listed ids; ids 0x3A–0x41 only block when
@@ -38,5 +46,17 @@ inline void slopeHeights(TileCollision c, int& left, int& right) {
 // when two theme flags are set (+0x30 == 1 and +0x48 == 1 of the theme object), otherwise they act like 0x3A–0x41.
 // Status: confirmed (id lists copied from the switch); the two theme flags are not modelled yet (treated as off).
 TileCollision tileCollision(uint16_t id, bool themeMakesPlatformsSolid = false);
+
+// A solid box that is not on the tile grid: a Crate (6065). Demo 2.1 moves every object through one sweep, GameObjectBase
+// vtable slot 0x60 = FUN_00561b80, which stops a mover at any other object whose "solid on this side" query (slot 0x3dc)
+// says yes [C]; the Crate's (FUN_00503db0) says yes on every side while it is whole (+0x12c > 0), except while it is
+// carried / thrown (states 0x47 / 0x93 / 0x94: only from above and below) [C]. So enemies and items stand on crates and
+// bounce off their sides like a wall. World pixels, l < r, t < b.
+struct SolidBox {
+    float l = 0, t = 0, r = 0, b = 0;
+};
+// A walker / item whose feet are no more than this above a box's top this tick stands on it (moveY) instead of hitting its
+// side (moveX): a crate falls at most 4 px a tick (GizmosBatch4.h kCrateMaxFall) [ours].
+inline constexpr float kSolidBoxStep = 4.0f;
 
 }  // namespace mvr

@@ -2,7 +2,7 @@
 // Plain JS (not JSON) so the site works when opened straight from disk (file://).
 // Status values: "done" | "partial" | "todo".
 window.MVR = {
-  updated: "2026-11-30",
+  updated: "2026-12-07",
 
   builds: [
     { version: "1.0.0", date: "2026-11-06", label: "Revival 1.0", compiler: "GCC 15.2 (MinGW-w64)", project: "MultiverseRevival",
@@ -24,8 +24,8 @@ window.MVR = {
 
   // Road to 1.0: the whole job, phase by phase. size = rough effort (1 small .. 5 very large).
   // Overall % = done items count fully, in-progress items half, weighted by size.
-  now: "1.0 play bugs: hitbox + crouch, platforms drawn like their editor icons, per-style HUD fixes, castle soft-lock, note blocks, Star / stomps / music, effects, compact message box. Title, profile, the new editor and the main.cpp split have landed.",
-  next: ["Editor: Phosphor icons everywhere, bigger UI sizes, block contents, slopes", "Changelog features (3UP Moon, Angry Sun, locked stages, crates) and custom blocks 900-907", "D4-D6 intro / pause / clear (game flow)", "Menus B / D (Levels hub, Adventures)", "Experimental styles (SM64, SML1, SML2)"],
+  now: "Beta 6 is in the play copy: enemy and Yoshi parity with Demo 2.1, menu look, original camera. Comparing the remaining enemies (shells, Piranha, Buzzy, Spiny, Hammer Bro, Boo, Dry Bones, Thwomp, Bullet Bill) next.",
+  next: ["Compare the remaining enemies with Demo 2.1", "D4-D6 intro / pause / clear (game flow)", "Menus B / D (Levels hub, Adventures)", "Experimental styles (SM64, SML1, SML2)"],
   roadmap: [
     { phase: "1. Recovery", blurb: "Taking the original games apart and documenting how they work.", items: [
       { name: "Decompile the 2019 build (v5.22)", status: "done", size: 3 },
@@ -178,6 +178,8 @@ window.MVR = {
 
   // Milestones, newest first. Shown as a timeline.
   milestones: [
+    { date: "2026-12-07", title: "Beta 6",
+      text: "Enemy parity with Demo 2.1 (Galoomba stomp, red Koopa ledge turn, Goomba and Koopa speeds), Yoshi rules (pits, Piranha, ridden stomps), a set of bug fixes, the Mario V3 menu font and shared card look, and the original 240-row camera with an Options > Video Zoom slider. Confirmed by the full test run (75/75); shells, Piranha, Buzzy, Spiny, Hammer Bro, Boo, Dry Bones, Thwomp and Bullet Bill are not compared yet." },
     { date: "2026-11-30", title: "UI kit + restyled Options",
       text: "A new UI kit with rounded panels, switches, sliders, tabs, toasts and spring animation (with Reduce motion). Options is now 6 tabs with search, and its live preview shows the real game in your style; on 3DS the preview fills the top screen and Options the bottom touch screen." },
     { date: "2026-11-29", title: "Smoother, faster, prettier",

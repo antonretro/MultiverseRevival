@@ -7,6 +7,7 @@ namespace mvr {
 
 struct LaunchArgs {
     std::vector<std::string> dataDirs;
+    bool oursOnly = false;       // the only data folder is our own (Ours): no Nintendo graphics, the built-in Stickman style plays
     std::string snapshotDir;
     bool startInEditor = false;  // --editor: skip the title (testing)
     std::string editorStyle;     // --editor-style <SMW>: the opened level in that style (screenshot checks)
@@ -20,11 +21,16 @@ struct LaunchArgs {
     std::string startDialogueShot;  // --dialogue-shot <level file>: play beside its first text and open it (screenshots)
     std::string startGameOver;      // --game-over <level file>: its free-play GAME OVER choice (screenshots)
     bool classicMenus = false;      // --classic-menus: Menu look Classic for this run (before / after shots)
+    std::string editorLevel;       // --editor-level <level file>: that level open in the editor (testing / screenshots)
+    std::string playLevel;         // --play-level <level file>: that level, playing at once (testing / screenshots)
     std::string startIntro;        // --intro <level file>: that level's stage intro card (screenshots; with --pad-script "wait N / shot")
     bool hidden = false;           // --hidden: the window is hidden (a screenshot run that must not pop up on the desktop)
     bool startInOptions = false, startInKitDemo = false;  // --options / --kit-demo (testing / screenshots, D1)
     std::string startPlayStyle, forceHudStyle;  // --play <style>: start the first level of that style; --hud-style pergame|multiverse (screenshots)
     std::string padScript;     // --pad-script <file>: a pad-only walk on a virtual controller (game/screens/PadScript.h)
+    std::string recordFile;    // --record <file.mp4>: every frame, one per game tick, into a video through ffmpeg (AppFrame.cpp recordFrame)
+    bool botWatch = false;     // --bot-watch: with --editor-level, start "Watch bot play" at once and quit when the bot is done
+    std::string botResultFile; // --bot-result <file>: with --bot-watch, the bot's verdict written there at the end (tools/levelbot_video.py)
     std::string attractStyle;  // --attract-style SMW: the title's attract stage is the first level of that style (screenshots)
     int forceW = 0, forceH = 0;  // --size WxH: window size (screenshots at 720p / 1080p / 400x240)
     double snapshotPan = 0;  // --pan: where the second snapshot view is (pixels right of the start)

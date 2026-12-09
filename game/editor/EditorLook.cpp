@@ -54,8 +54,8 @@ void set(int id) { g_index = std::clamp(id, 0, Count - 1); }
 
 void fill(SDL_Renderer* r, UiRect rc, uint32_t rgb, uint8_t a) {
     SDL_SetRenderDrawColor(r, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, a);
-    const SDL_Rect s{rc.x, rc.y, rc.w, rc.h};
-    SDL_RenderFillRect(r, &s);
+    // Edges on whole pixels at the editor's 3.25 / 3.5 px per unit, so neighbouring bars and panels meet with no gap.
+    kit::fillRectPx(r, {static_cast<float>(rc.x), static_cast<float>(rc.y), static_cast<float>(rc.w), static_cast<float>(rc.h)});
 }
 
 void frame(SDL_Renderer* r, UiRect rc, uint32_t rgb, uint8_t a) {
@@ -99,6 +99,7 @@ void applyToKit(int id) {
     const EditorLook& t = at(id);
     kit::Shapes sh;
     sh.pills = sh.roundIcons = !(id == Classic || id == RetroOrange);
+    sh.squareWindows = !sh.pills;  // Classic box style: square windows too, no rounded corners anywhere (Anthony)
     kit::setShapes(sh);
     if (id == Dark) { kit::setTheme(kit::baseLook()); return; }
     using kit::argb;

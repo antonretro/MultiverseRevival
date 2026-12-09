@@ -20,6 +20,7 @@
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Anim.h"
+#include "game/abilities/AbilityCards.h"
 #include "game/states/KitDemo.h"
 #include "game/ui/OptionsPreview.h"
 #include "game/states/StatsScreen.h"
@@ -134,8 +135,9 @@ void AppContext::onEditorPad(const mvr::PadEvent& p) {
         padScrollDir[0] = padScrollDir[1] = 0;
         editor->padScroll(0, 0);
     };
-    if (!editor->editing() || editor->inventoryOpen() || editor->popoverOpen()) stopScroll();
-    if (!editor->editing()) {  // pop-ups: their own pad mapping (pixel art, enemy template, music), else menu keys
+    const bool botPanel = editor->botSettingsOpen();  // Play > Bot settings takes the d-pad like a pop-up (arrows move, A presses)
+    if (!editor->editing() || botPanel || editor->inventoryOpen() || editor->popoverOpen()) stopScroll();
+    if (!editor->editing() || botPanel) {  // pop-ups: their own pad mapping (pixel art, enemy template, music), else menu keys
         if (editor->padPopup(p.button, p.down)) return;
         SDL_Keycode k = padDirKey(p.button);
         if (p.button == A) k = SDLK_RETURN;
@@ -401,6 +403,13 @@ bool AppContext::pollEvents() {
         }
         if (e.type == SDL_APP_WILLENTERBACKGROUND) {  // Android: SDL keeps pumping until this has been read, then blocks
             enterBackground();
+            continue;
+        }
+        if (e.type == SDL_RENDER_TARGETS_RESET || e.type == SDL_RENDER_DEVICE_RESET) {  // Direct3D: cached card pictures rebuilt
+            mvr::abilities::forgetCardTextures();
+            // Device lost (every texture gone): the viewers and the editor make theirs again. A targets reset (D3D9
+            // resize / alt-tab) keeps ordinary textures, so the style caches stay.
+            if (e.type == SDL_RENDER_DEVICE_RESET) LevelViewer::renderReset();
             continue;
         }
         // A pad (or, on Android, a TV remote / handheld key) hides the touch overlay until the next touch. Not the phone's own

@@ -8,8 +8,25 @@ struct SDL_Renderer;
 struct SDL_Texture;
 struct SDL_Rect;
 struct SDL_FRect;
+struct SDL_Surface;
 
 namespace mvr {
+
+// GPU size limit (row 41, ours): Android GLES boxes stop at 4096 or 2048 px, and the NSMBWii / NSMBU layer pictures
+// are up to 12238 px wide. A picture over the limit is stored smaller but keeps its file's size as its logical size:
+// rects stay in file pixels everywhere and drawTexture / drawTextureEx / drawUiPicture scale them to the stored picture.
+// maxTextureSize: the renderer's limit (smaller of width / height; 0 = none), or the test override when one is set.
+void setMaxTextureSizeOverride(int px);  // tests: pretend the GPU stops at px (0 = the renderer's own limit)
+int maxTextureSize(SDL_Renderer* r);
+// A texture for the surface, shrunk to fit the limit when needed (smooth). keepLogicalSize: callers keep using the
+// surface's size (textureSize); off for @2x partners, whose rects are scaled by their real size anyway.
+SDL_Texture* textureFromSurfaceFitted(SDL_Renderer* r, SDL_Surface* s, bool keepLogicalSize);
+// SDL_QueryTexture's width / height, but the file's size for a picture stored smaller.
+void textureSize(SDL_Texture* tex, int* w, int* h);
+bool textureShrunk(SDL_Texture* tex);
+// A rect in file pixels to stored pixels (scale sx, sy): both edges rounded the same way, so neighbouring cells tile
+// with no seam or overlap (exposed for tests).
+void scaleRectEdges(int x, int y, int w, int h, double sx, double sy, int& ox, int& oy, int& ow, int& oh);
 
 // Loads PNGs once and keeps them. Looks through a list of folders in order, so a theme
 // folder can override the shared Resources/Sprite folder.
@@ -17,6 +34,9 @@ class TextureCache {
 public:
     explicit TextureCache(SDL_Renderer* r) : renderer_(r) {}
     ~TextureCache();
+    // Frees every picture it made (SDL_RENDER_DEVICE_RESET: they are dead). The cache object and its search folders
+    // stay, so pointers to it stay valid; get() loads the pictures again.
+    void forgetTextures();
 
     void setSearchPaths(std::vector<std::string> dirs) { dirs_ = std::move(dirs); tiers_ = {dirs_}; themed_.clear(); }
     // Folder groups in the original's order (style, BaseTheme, shared; FUN_00613950 slots 1, 5, 9). get() still
@@ -26,10 +46,20 @@ public:
     SDL_Texture* get(const std::string& name);
     SDL_Texture* pipeTint(const std::string& name, int color);
     bool tileHasArt(const std::string& name, int tileId);
+    // Pipes made from a tile sheet's own pipe tiles (engine/render/PipeGen.h): the sheet with its crossing tiles built when it
+    // has none, recoloured to colour 1-3 (orange / blue / red) by the brightness ramps of the Pipe.png FILE `refFile` (a full path;
+    // the shared Demo 2.1 one) when color > 0 and refFile is not empty. Cached per sheet + colour; nothing is written to disk.
+    // nullptr when the sheet is missing.
+    // With HD on and a "<sheet>@2x.png" next to it, the @2x partner is built the same way and registered. `hasCrossing` (optional)
+    // gets whether the returned texture really holds all four crossing tiles (false: the caller draws the plain body instead).
+    SDL_Texture* pipeGenerated(const std::string& sheet, const std::string& refFile, int color, bool* hasCrossing = nullptr);
+    // Whether the Pipe.png file follows Demo 2.1's orange / blue / red order (pipegen::followsColourOrder), cached per file.
+    bool pipeFileFollowsOrder(const std::string& file);
     // The slope sheet of a tile image (ours; engine/assets/SlopeArt): six slope tiles + a row of spill tiles, built from the
     // image's own ground tiles the first time (plus its @2x partner when HD is on). `key` = "<Style>__<tile image>": a
     // hand-made <key>.png in a search folder wins over the generated one. nullptr when the tile image is missing.
     SDL_Texture* slopeSheet(const std::string& key, const std::string& tileImage);
+    static bool hasHdPartner(SDL_Texture* tex);  // an @2x partner is registered for this picture (audits / proof logs)
     bool exists(const std::string& name) const;  // a <name>.png in any search folder (no loading)
     std::string pathOf(const std::string& name) const;  // the <name>.png get() would load ("" if none)
 

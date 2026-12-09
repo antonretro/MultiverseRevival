@@ -1,0 +1,475 @@
+{
+ "version": 1,
+ "generated": "2026-12-09",
+ "note": "Stage chart status Approved (draw PASS vs Demo 2.1 = Close = finish line)",
+ "levels": {
+  "bc0379d4562f0e006e22c4a6f5672f38faf98f9c": {
+   "id": "discord__1400596349061173360__1-1",
+   "name": "1-1"
+  },
+  "87548b0e1ee7cc1ec966e1327ca8159a1ab934dc": {
+   "id": "discord__1401626087678677032__1-1",
+   "name": "1-1"
+  },
+  "f75d2da40f7cfc9cee9f02ea4bfc99f35198c211": {
+   "id": "discord__1413006897472077865__1-1",
+   "name": "1-1"
+  },
+  "cd43f59bf2f12fcd3706213e3e787286eed86090": {
+   "id": "discord__1360374981887787179__1-1_but_you_are_actually_a_turtle",
+   "name": "1-1 but you are actually a turtle"
+  },
+  "fb6dc499ab07f9a880179cdf9f49dd2a98697f3c": {
+   "id": "downloaded__1-1 BUT... WITH ''SQUEWERS'' [1523509941489500411]",
+   "name": "1-1 BUT... WITH ''SQUEWERS''"
+  },
+  "a394e18014b8221928c7b0e5d4f0f7e3d42ebcc9": {
+   "id": "discord__1362879826645483560__1-1_looks_weird",
+   "name": "1-1 looks weird"
+  },
+  "927cea6a0d24cf2b6f55f00ee7ef6e150f6e5b6a": {
+   "id": "discord__1360717079816437850__1-1_Remix",
+   "name": "1-1 Remix"
+  },
+  "c9dc928288c8c9ad34386517d7ddd3934b52dc9a": {
+   "id": "discord__1421096689191620628__2-1",
+   "name": "2-1"
+  },
+  "0a6e54598524e30123036676b751fa526bfb03d9": {
+   "id": "discord__1365768423837012019__20250426_1308_My_Stage1",
+   "name": "20250426 1308 My Stage1"
+  },
+  "f36c506b5f98ce83e62d26f80bbda2780e68b73e": {
+   "id": "discord__1393230394261901512__20250711_0956_20250710_2000_My_Stage2",
+   "name": "20250711 0956 20250710 2000 My Stage2"
+  },
+  "b49f0ba7168fcc771280548e53a80279fb3dc846": {
+   "id": "builtin__[DEMO] Desert Temples",
+   "name": "[DEMO] Desert Temples"
+  },
+  "b13ce2d63aa03395a1b8d009080690dee2cfe08a": {
+   "id": "builtin__[DEMO] JDFRG - Just a normal Airship Level",
+   "name": "[DEMO] JDFRG - Just a normal Airship Level"
+  },
+  "2422f4da5c54d24b5114fcd319504b026fba421a": {
+   "id": "builtin__[DEMO] JDFRG - Thwomp Caves",
+   "name": "[DEMO] JDFRG - Thwomp Caves"
+  },
+  "9172db40d2b52d8684101b8e2d6e8b35a57fb62f": {
+   "id": "builtin__[DEMO] Toad Wants to Jump Higher",
+   "name": "[DEMO] Toad Wants to Jump Higher"
+  },
+  "2f92ba8bbcfb1aee5ba55d27e46f56d5632621e7": {
+   "id": "builtin__[DEMO] Welcome to SFMB",
+   "name": "[DEMO] Welcome to SFMB"
+  },
+  "ae9bee38cb33c8bb4ed4f52114fdb43ff08931e5": {
+   "id": "discord__1403267237858644080__A_Blast_to_the_Past",
+   "name": "A Blast to the Past"
+  },
+  "7dda6da37936db0830c4b5eba953b0530b72ddc5": {
+   "id": "discord__1397629056740102325__A_DARK_ZONE",
+   "name": "A DARK ZONE"
+  },
+  "ffeff9ad17f05b377660e2904c9db3716e777162": {
+   "id": "discord__1365809131541233695__A_Simple_Stage",
+   "name": "A Simple Stage"
+  },
+  "6d932e73ba5d05789f8241689afe160715bb566a": {
+   "id": "discord__1379118922665824277__Ao_Oni_mansion",
+   "name": "Ao Oni mansion"
+  },
+  "57f524c9249c884cc4f1713541dbe664f52e877a": {
+   "id": "discord__1403604547250688171__asasdsadasfjhasdwdas",
+   "name": "asasdsadasfjhasdwdas"
+  },
+  "d605d5f8ef785efa85d79fffc18aa1df44839282": {
+   "id": "discord__1366066287821848657__Atumn_walk",
+   "name": "Atumn walk"
+  },
+  "71670da8b550245ea3406171bc732b9265b10b4a": {
+   "id": "discord__1402406659984457808__Autumn_Woods",
+   "name": "Autumn Woods"
+  },
+  "67ec1c0b8795c49f35048d047334ea29b15de2d3": {
+   "id": "discord__1403438077287993575__Battle_of_the_Pirate",
+   "name": "Battle of the Pirate"
+  },
+  "b370cf64ea189a3998cb8bc39d80f7463a727310": {
+   "id": "discord__1375100467318620170__boss_battle",
+   "name": "boss battle"
+  },
+  "4f50b350a158e0fcf68af4b160d9f94b390dd4f4": {
+   "id": "discord__1363452021864403076__Bowser_Jr.s_SeaShip",
+   "name": "Bowser Jr.s SeaShip"
+  },
+  "44fa330bd188c86eee266b27a89a9b25ecbc3496": {
+   "id": "discord__1373929155837558876__Bowsers_castle_prison",
+   "name": "Bowsers castle prison"
+  },
+  "6e1cccf3e858a527e2247395206c769e4de4173a": {
+   "id": "discord__1378211046233342002__chargin_into_bullies",
+   "name": "chargin into bullies"
+  },
+  "501b35f6f391e89c39caaef38d27309b517f031c": {
+   "id": "discord__1538279361621270558__Chase",
+   "name": "Chase"
+  },
+  "4c530b9d5133db8996aa5333b1942a5624d12c10": {
+   "id": "discord__1420399624736215140__chompfall1",
+   "name": "chompfall1"
+  },
+  "c567e44a24a51aed8a4f0aac633737fcecef6a21": {
+   "id": "builtin__Classic__1-1",
+   "name": "Classic / 1-1"
+  },
+  "9d7e9ba3e72a0d9794cabc471dc7c6ca67dae1a0": {
+   "id": "builtin__Classic__1-2",
+   "name": "Classic / 1-2"
+  },
+  "abde6c9024855934a16a2e824f511be9b7442974": {
+   "id": "builtin__Classic__4-2",
+   "name": "Classic / 4-2"
+  },
+  "018760c29ed1035f09a0cf3891da4b58e2d867f1": {
+   "id": "discord__1426472468419182725__Climb_5000_Stairs_for_Free_Admin",
+   "name": "Climb 5000 Stairs for Free Admin"
+  },
+  "87cb3ceb38ccb1727ebe20de5aea150a2580a549": {
+   "id": "discord__1362255756879200336__Coffee_Castle",
+   "name": "Coffee Castle"
+  },
+  "4751be7ccf00749df565a9f79cface13375b1814": {
+   "id": "discord__1371910463566254212__Dangerous_Doors_DEMO",
+   "name": "Dangerous Doors DEMO"
+  },
+  "1bef1d378edd0649f38e08ac451d137ac2657f83": {
+   "id": "discord__1501397800196505660__Dash_n_Crash",
+   "name": "Dash n Crash"
+  },
+  "bfc566935bf1e6b114a90b4d2436b222550e82cc": {
+   "id": "discord__1360365325694275776__deep-deep-depths",
+   "name": "deep-deep-depths"
+  },
+  "f3a09369e3af3d0d8c535ee7288e30ce3bb200c5": {
+   "id": "downloaded__Desert Expedition [1478135075643199611]",
+   "name": "Desert Expedition"
+  },
+  "56364a70c272648617e4676f05cd3f20b867ce54": {
+   "id": "discord__1373811126596407358__desertice",
+   "name": "desertice"
+  },
+  "8169902f431dec18d7732ee5c321ea1c682ed654": {
+   "id": "discord__1365529111056875600__DK_vs_the_Machines",
+   "name": "DK vs the Machines"
+  },
+  "ff6c1a8b205bb5d28158559e9aa0bde50845966d": {
+   "id": "discord__1402080567696298014__easy_tower_i_made",
+   "name": "easy tower i made"
+  },
+  "dfedbbc20cfd108e0a60e9a01f6a8adcacb13bd0": {
+   "id": "discord__1414390681849434272__EGY.FN.0101",
+   "name": "EGY.FN.0101"
+  },
+  "a22d163b3cd48c1d32b416ecbce4a1bed369c5d2": {
+   "id": "discord__1371485553912057926__Eyerok_boss_fight",
+   "name": "Eyerok boss fight"
+  },
+  "59f163cefd46d24a4bf8300a358b2a0cf5372f2e": {
+   "id": "discord__1425199479661002803__Fire_Goomba_Volcano",
+   "name": "Fire Goomba Volcano"
+  },
+  "fbc5ed55ceaaf5a8c098b1c10895a6d69e6dc469": {
+   "id": "downloaded__Forest of the Wild [1546354749249429604]",
+   "name": "Forest of the Wild"
+  },
+  "983f0d236c5793855f26d8a10f5d53c9e5f84c9a": {
+   "id": "discord__1362429334891004104__Frogger_Escape",
+   "name": "Frogger Escape"
+  },
+  "37fb72ae3dc5f3eeb583e4513d168390dfc25c1e": {
+   "id": "discord__1400272409935876146__frost_problems",
+   "name": "frost problems"
+  },
+  "29bb072c3057270e28678316d1cf43e684625c30": {
+   "id": "discord__1406023877011968112__Frosty_Caves",
+   "name": "Frosty Caves"
+  },
+  "a8aa2f06fa1d4114eeb7c9783041998453e0b3e5": {
+   "id": "discord__1360375125891088384__Good_Stage",
+   "name": "Good Stage"
+  },
+  "8c0cb25913cd9c94b39a44323559e883efcf2a1f": {
+   "id": "discord__1379970051716808764__goomba_ship",
+   "name": "goomba ship"
+  },
+  "502b1b2e7be985ddcd42ab8b6ff31a00d0aeefb9": {
+   "id": "discord__1495094745926467725__grocky_groul_mountain",
+   "name": "grocky groul mountain"
+  },
+  "a59994deb59651ea53b8f320244f9b2ea070361f": {
+   "id": "discord__1374693054253891721__Hurry_Hurry",
+   "name": "Hurry Hurry"
+  },
+  "40c779e92e22303762e64ea41f38d93ff2fc1688": {
+   "id": "discord__1379072178716147853__Invertios_Domain_V3",
+   "name": "Invertios Domain V3"
+  },
+  "e3f2da96479d088de3f2dfab0dde5b2c0bc9c466": {
+   "id": "discord__1533742059821863102__jevil_boss_fight",
+   "name": "jevil boss fight"
+  },
+  "ed68eceaecc8d76147e057b04961d4924b39fe7d": {
+   "id": "discord__1360152675995615270__Just_a_Regular_1-1_Remake",
+   "name": "Just a Regular 1-1 Remake"
+  },
+  "268b56e5fde0517c77206a3898e7d650a6a684bb": {
+   "id": "discord__1360787035220082818__Lemmys_Castle",
+   "name": "Lemmys Castle"
+  },
+  "9bff838ebf453f775bad1cc35148c5f6b7589354": {
+   "id": "discord__1538229417548193896__Mario_85",
+   "name": "Mario 85"
+  },
+  "baa217c7de49c176ac5d84463b308f26357608e0": {
+   "id": "discord__1400882888798507008__Mario_finds_Luigi",
+   "name": "Mario finds Luigi"
+  },
+  "ef432077cc72bc11544d4f033775d1c8533b8fcf": {
+   "id": "discord__1406331706633359451__mario_goes_for_a_walk_to_enjoy_the_autumn_breeze",
+   "name": "mario goes for a walk to enjoy the autumn breeze"
+  },
+  "298d75a56b7a88fda15ebca6e7ccdd546bfded30": {
+   "id": "discord__1360913592194695269__Mario_Vs._Ice_Man",
+   "name": "Mario Vs. Ice Man"
+  },
+  "e63a422d3c19e4ccc746f737b615aaae71251b9c": {
+   "id": "downloaded__Mario wanders into the unknown [1481489134903099553]",
+   "name": "Mario wanders into the unknown"
+  },
+  "5ec2d43a1a0760c8c2d0e88cff6330e047dcee2b": {
+   "id": "discord__1502130488079421481__Mario3_1-1",
+   "name": "Mario3 1-1"
+  },
+  "6c1379b8e9fd325a24313e21042e61cf9291bced": {
+   "id": "discord__1502368847636988024__Mario3_1-2",
+   "name": "Mario3 1-2"
+  },
+  "fb9859faa22d5ffbb7326c2f7750cdd8e912be87": {
+   "id": "discord__1502386429970354319__Mario3_1-3",
+   "name": "Mario3 1-3"
+  },
+  "acc139b25c96f4d358a7ae82af691a440d5daa11": {
+   "id": "discord__1502465306231308470__Mario3_1-5",
+   "name": "Mario3 1-5"
+  },
+  "2b69f831ef026aaa3475cf4c5b6e192f31ace8e2": {
+   "id": "discord__1420806123824611359__MarioRun",
+   "name": "MarioRun"
+  },
+  "4f7d2176c0998cc05fc181b1c659106b637b0a2a": {
+   "id": "discord__1398714908303954052__marios_volcaneo_world_ps_take_the_dore_for_luck",
+   "name": "marios volcaneo world ps take the dore for luck"
+  },
+  "e07936e118b2dfdd06a5d87d59e440dcd56508be": {
+   "id": "discord__1407211655909216316__MMM_GreenGrassEatMyA",
+   "name": "MMM GreenGrassEatMyA"
+  },
+  "36befd92734a89116f737111b790787b849d4f56": {
+   "id": "discord__1504202085258887329__Morning_Mountain_Trip",
+   "name": "Morning Mountain Trip"
+  },
+  "2ebe70cc5a34099ad7ea4c061c238e4e97ff6d01": {
+   "id": "discord__1382057137630478467__Mountain_Dew",
+   "name": "Mountain Dew"
+  },
+  "945b4eeb2ec5d3d2b95b132925b24b2e756ce367": {
+   "id": "discord__1360688091442184456__Mushroom_Way",
+   "name": "Mushroom Way"
+  },
+  "225f199166787221c7e500eb4c2cf9733407ed32": {
+   "id": "downloaded__My (First)Level [1573494145367019640]",
+   "name": "My (First)Level"
+  },
+  "18d66759bfda8351ff9724d3b0a37f3e70cda257": {
+   "id": "discord__1395116038550720663__My_First_level_Shortfish",
+   "name": "My First level Shortfish"
+  },
+  "d5c219fc7e16bbffa7b34f246d1b692b172c951a": {
+   "id": "discord__1360035262607921294__My_Stage1",
+   "name": "My Stage1"
+  },
+  "5640e449386939ba4577754241b7c885d9af631d": {
+   "id": "discord__1403091040939806840__My_Stage1",
+   "name": "My Stage1"
+  },
+  "60495710bd7554ec53a7ae7c8320b369d0208063": {
+   "id": "discord__1525723389900230818__My_Stage1",
+   "name": "My Stage1"
+  },
+  "8f7564c5c4c2076ab83dcb0bacbc6b0d47cc86dc": {
+   "id": "discord__1416877459000787024__My_Stage2",
+   "name": "My Stage2"
+  },
+  "94f66249d9e1df3e59aa47e588184761a20cf8d2": {
+   "id": "discord__1360214024381268027__New_Super_Mario_bros_U_but_is_SMB",
+   "name": "New Super Mario bros U but is SMB"
+  },
+  "30a37af5c9012141f2cd70e7f6579cc5621b7669": {
+   "id": "discord__1403178557374595093__New_Super_mario_bros_wii_1-1_recreated",
+   "name": "New Super mario bros wii 1-1 recreated"
+  },
+  "facf302c0e3a3083c76b424f9b2bbcab827740bc": {
+   "id": "discord__1425974125482213448__NSMB_1-1_REMAKE_NES",
+   "name": "NSMB 1-1 REMAKE NES"
+  },
+  "72698626fd621daea0c4325aa8f4c2dffc10e464": {
+   "id": "discord__1384942675786207373__NSMBDS_1-1",
+   "name": "NSMBDS 1-1"
+  },
+  "974eb0f2314d9f04f2933e540a212776a3acf1dc": {
+   "id": "discord__1360403123746766920__Obstacl_cours",
+   "name": "Obstacl cours"
+  },
+  "f54bcc35f1a3416891fd516dc2ca279f75d0dac7": {
+   "id": "discord__1550854242447786024__ONOFF_Switch_Research_Expedition",
+   "name": "ONOFF Switch Research Expedition"
+  },
+  "a6cca63c33163bb9cf4f15d308e67e49d67031b3": {
+   "id": "discord__1373835197467856947__oohspookylava",
+   "name": "oohspookylava"
+  },
+  "6d23ba51244ef9b3860ca441830b1f7f5b6d6b9e": {
+   "id": "discord__1411467158193442959__Overworld_Oddities",
+   "name": "Overworld Oddities"
+  },
+  "705f1e8713757c66665b610680a50d8693e31272": {
+   "id": "discord__1360711886701854942__Pebble_Path",
+   "name": "Pebble Path"
+  },
+  "a036e637c782502d898caece537f6e46468a2d9e": {
+   "id": "discord__1481166474931474473__Pipes_and_Castles",
+   "name": "Pipes and Castles"
+  },
+  "7c8fa80a8c181e0b7e14aa4f2af21bde75126b04": {
+   "id": "discord__1369851800278007968__Pizza_tower_NES_EDITION",
+   "name": "Pizza tower NES EDITION"
+  },
+  "5d1fc1f3758a272b35bcab0ab742aa20bab982f8": {
+   "id": "discord__1375899393114374278__retro_land_-_copia",
+   "name": "retro land - copia"
+  },
+  "98d09cb23761ba07e06780f5fbfa1ba1ea11fb5c": {
+   "id": "discord__1403896079430455366__sadasdaseqweq",
+   "name": "sadasdaseqweq"
+  },
+  "56de46a310468dacbe7f4d7e5f3cf323fced5adb": {
+   "id": "discord__1360678045362426008__Scapolite_Summit",
+   "name": "Scapolite Summit"
+  },
+  "6f38a1e107a8219aa4f32dbd4eaa155159f3c0eb": {
+   "id": "discord__1365491742475817050__ShyGuy_Mines",
+   "name": "ShyGuy Mines"
+  },
+  "5c4b2b144cbb5cfb1d4c5e4a9c78b0179e1a02e6": {
+   "id": "discord__1537641783926726696__Sky_palace",
+   "name": "Sky palace"
+  },
+  "d73d41ded89032f7259ca9ff65bf036afa8bd0b2": {
+   "id": "discord__1496950583037399130__smb1_1-1_but_smths_wrong",
+   "name": "smb1 1-1 but smths wrong"
+  },
+  "5ec8d543202ad7e0e57b7bc10a008175d3f7f6a6": {
+   "id": "discord__1495237897069264959__SMB2SD_1-1",
+   "name": "SMB2SD 1-1"
+  },
+  "8c0b359354255b88600f06dfd0cc3697fd910b98": {
+   "id": "discord__1510278953397649659__Sonic_challenge",
+   "name": "Sonic challenge"
+  },
+  "0c0991be004b136bc4b2494a2e80f506e9e5915e": {
+   "id": "discord__1377060864279969793__Spores_through_the_darkness",
+   "name": "Spores through the darkness"
+  },
+  "dab79475674e6488f86e8ab2bccdacca07ec16dd": {
+   "id": "discord__1540911881357758557__Stardust_fields",
+   "name": "Stardust fields"
+  },
+  "8309ac5b70e9f93f05400220a2f962be17d0f92c": {
+   "id": "discord__1360040201640083670__Stylized_1-1",
+   "name": "Stylized 1-1"
+  },
+  "ef9f627061c77dec80c1c9e68246351476a46c10": {
+   "id": "discord__1415440533819756564__Super_Mario_Bros.",
+   "name": "Super Mario Bros."
+  },
+  "9a5e3cf41bca8c17e741d2e81b04bcec5e63c06d": {
+   "id": "downloaded__Super Toadio Bros. Sample [3]",
+   "name": "Super Toadio Bros. Sample"
+  },
+  "308cdafb704fc7ba57f29f6713a26d39936f9f98": {
+   "id": "builtin__SuperMarioBros.Yonder__3-1",
+   "name": "SuperMarioBros.Yonder / 3-1"
+  },
+  "f60a8e200fc9b50aa19a08f098332046ca272c6c": {
+   "id": "downloaded__The Entire Super Mario Bros. In One Level [1574864235673161728]",
+   "name": "The Entire Super Mario Bros. In One Level"
+  },
+  "cd7f9bd67db6e62b6f5c7cb1a6c9a9c9bf7eabf5": {
+   "id": "discord__1379437071151792178__The_Heart_of_Emptiness",
+   "name": "The Heart of Emptiness"
+  },
+  "2b57e4cc87cef62863c30b1fc932fe928d54fc73": {
+   "id": "discord__1544835416514101258__The_Lost_Coins",
+   "name": "The Lost Coins"
+  },
+  "3473b08ceed06e9fdc974714196fad09bd00b1ba": {
+   "id": "discord__1524591160838983851__Toad_Goes_to_Hell",
+   "name": "Toad Goes to Hell"
+  },
+  "759fbdb65c12879b3345faa632ef98492df5ff55": {
+   "id": "discord__1406476295138705542__Tower_of_Doom",
+   "name": "Tower of Doom"
+  },
+  "097750647bc04aa35a712f26eb236232132c85ca": {
+   "id": "discord__1363885356612849895__Tuyaux_oublier",
+   "name": "Tuyaux oublier"
+  },
+  "e436a335604f3cfbb92198b00535ab286f68d509": {
+   "id": "discord__1362756717175246878__Twisted_Weather",
+   "name": "Twisted Weather"
+  },
+  "271d78bc75b0ca71c01d061a7a3a244b4233f8df": {
+   "id": "discord__1546671928075616448__Volcanic_Panic",
+   "name": "Volcanic Panic"
+  },
+  "5c61993b13cea9394cfa0bbd961e6ed611fa8aa1": {
+   "id": "discord__1384911724133482507__vs_waluigi",
+   "name": "vs waluigi"
+  },
+  "a953f069b8732aff23388186a606481e1add182e": {
+   "id": "discord__1393240939568300212__W1-1_Multiverse_Style",
+   "name": "W1-1 Multiverse Style"
+  },
+  "dfde39a9898b829bd68f69baa876e4b3ad68ef4a": {
+   "id": "discord__1410652372241223861__Walking_Shroom_Marshes",
+   "name": "Walking Shroom Marshes"
+  },
+  "c235bfbb6d153199f3f4af170bbc7bfd36a39ca3": {
+   "id": "discord__1386432324559966338__Waterfall_Wakes",
+   "name": "Waterfall Wakes"
+  },
+  "e27a60837d9dad0e7cd6a37eca041420f976b604": {
+   "id": "discord__1471193038658207764__what_a_world_we_live...._1-1",
+   "name": "what a world we live.... 1-1"
+  },
+  "5bf7fac23f8b70b9822eff814a47542d146f1b29": {
+   "id": "discord__1420109272548769882__World_1-1_Remake",
+   "name": "World 1-1 Remake"
+  },
+  "e6513d675c4fcc63300a64ac38d1cb1fea230e7f": {
+   "id": "discord__1454863586198425632__World_1-1_Remix",
+   "name": "World 1-1 Remix"
+  }
+ }
+}

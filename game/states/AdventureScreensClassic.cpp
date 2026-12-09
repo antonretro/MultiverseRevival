@@ -17,9 +17,10 @@ namespace mvr {
 
 namespace {
 constexpr int kW = Hud::kScreenW;
-constexpr unsigned kHint = 0xFFB0B0B0;  // as MenuScreens.cpp
+constexpr unsigned kHint = UiColor::TextSecondary;  // as MenuScreens.cpp
 constexpr unsigned kGold = 0xFFFFD800;
 constexpr unsigned kDim = 0xFF707070;
+constexpr unsigned kDate = 0xFFA8A8A8;  // last played: a little dimmer than the play time (kHint), still AA on the dark panel
 constexpr int kPitch = 11;  // ListView row pitch
 // Clips drawing to a box for as long as it lives (text never runs out of its box), then puts the old clip back.
 struct ClipUi {
@@ -136,7 +137,7 @@ void AdventureSlotScreen::drawClassic(SDL_Renderer* r, const UiSkin& skin) const
             }
             // Top right: time played and last played.
             skin.text(r, adventure::formatPlayTime(sl.playSeconds), c.x + c.w - 8, c.y + 6, kHint, BitmapFont::Align::Right);
-            if (sl.lastPlayed > 0) skin.text(r, formatDate(sl.lastPlayed), c.x + c.w - 8, c.y + 17, kDim, BitmapFont::Align::Right);
+            if (sl.lastPlayed > 0) skin.text(r, formatDate(sl.lastPlayed), c.x + c.w - 8, c.y + 17, kDate, BitmapFont::Align::Right);
         }
         if (!focused) continue;
         // The selected file's actions.

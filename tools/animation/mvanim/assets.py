@@ -163,11 +163,11 @@ def tile(theme, tid):
 
 @lru_cache(maxsize=None)
 def settings(theme):
-    p = os.path.join(THEMES, theme or 'SMB', 'ThemeSettings.json')
-    try:
-        return load_json(p)
-    except (OSError, ValueError):
-        return {}
+    # ThemeSettings.sfmb_theme first, then .json, like engine/assets/Theme.cpp (tools/orig_theme_io.py)
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+    import orig_theme_io
+    return orig_theme_io.read_theme_settings(os.path.join(THEMES, theme or 'SMB')) or {}
 
 
 def sky(theme):

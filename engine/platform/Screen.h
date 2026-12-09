@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 
 namespace mvr {
 
@@ -11,7 +12,17 @@ namespace mvr {
 // World view size ("View" in Options, saved as "AspectRatio"; v7.8 has an AspectRatio option, its values are not
 // traced, these are ours):
 //   Original  416x240, the original's screen (faithful default); letterboxed to keep a whole-number scale.
-//   Fill      fills the window at the Original scale: wider and a few rows taller (240..360), no bars.
+//   Fill      (the default) the original's WORLD HEIGHT, 240 pixels, scaled to fill the window at any size or fullscreen
+//             (a fractional scale, e.g. 4.5x at 1080p); only the width follows the window's aspect ratio (416 at 1.73:1 and
+//             narrower, 426 at 16:9, up to kMaxViewW). No extra rows: the old Fill added rows to reach a whole-number scale,
+//             which showed more of the level than the original ("the original is more zoomed in", Anthony). Not on the
+//             3DS (400x240 top screen: 1:1, 416 wide cropped 8 px a side) and not in the editor's edit view.
+//             Evidence [C], Demo 2.1: the logical screen is 0x1a0 x 0xf0 = 416 x 240 (window init FUN_00543790 and the
+//             Shift-resize handler in FUN_00698630 store them at scene+0x1c4 / +0x1c8); the camera's view rectangle is
+//             that size over the stage's zoom (FUN_0059f5c0: x1 = x0 + w / zoom, zoom = stage+0x424 or 1.0 =
+//             DAT_00c32638; mode flag +0x50 == 1 uses the constants 416.0 / 240.0 = DAT_00c32968 / DAT_00c32948); the
+//             window is 416 x 240 times ZoomFactor (default 3, FUN_00543790: AdjustWindowRect(w * zoom, h * zoom)).
+//             docs/CAMERA_VIEW.md has the table.
 //   Large     more of the level: 270..360 tall at a whole-number scale (e.g. 624x360 in a 1248x720 window).
 // Editor zoom (zoomPct 100/75/50/25) draws a bigger world target (view / zoom) down into the same screen rectangle.
 //
@@ -34,11 +45,29 @@ struct ScreenLayout {
     int uiPercent = 125;  // the struct default keeps the identity layouts tests rely on (UI scale = world scale)
     int viewMode = ViewFill;  // the game sets it from Options (default Fill, GameConfig.h); at 416x240 it is the identity
     int zoomPct = 100;  // editor zoom (100, 75, 50, 25); play and menus always use 100
+    // Options > Display > Zoom (ours, "ZoomPercent" 50..200, 100 = "Original"): the in-level view as a percentage of the
+    // original's. 200 shows half the world (closer), 50 twice as much. Applies to the game and the editor's play-test,
+    // never to the editor's own view (zoomPct above is that).
+    static constexpr int kPlayZoomMin = 50, kPlayZoomMax = 200;
+    int playZoomPct = 100;
+    bool playView = false;  // the editor sets it while it is play-testing (editorUi > 0 but the world is the game's)
     bool pixelPerfect = true;  // the struct default keeps the integer layout; the game sets it from Options
     // Editor UI scale (ours: the modern editor layout, game/editor/Editor.h): 0 = off (the UI size above), 1 / 2 / 3 =
     // Small / Medium / Large. Medium follows the window height: about one UI unit per 360th of it, whole pixels so the
     // font stays sharp (720 lines: 2, 1080: 3, 1440: 4); Small is one less (at least 1), Large one more.
     int editorUi = 0;
+    // The editor's fixed 416x240 pop-up screens (Esc menu, Manage, Open, Music, Custom blocks...): the editor size, made
+    // only as small as lets the 416x240 menu area fit (quarter steps), so a narrow canvas never clips them (1024x768 at
+    // Large is 3 px per unit = 341 units wide: 2.25 there). When it fits, the editor size is used unchanged.
+    bool editorFitMenu = false;
+
+    // The game's own view (not the editor's edit view): play, menus, title, the editor's play-test.
+    bool gameView() const { return editorUi == 0 || playView; }
+    // View size over this: editor zoom in the editor, the Zoom option in the game.
+    int zoomEff() const {
+        const int z = editorUi == 0 || playView ? zoomPct * std::clamp(playZoomPct, kPlayZoomMin, kPlayZoomMax) / 100 : zoomPct;
+        return z < 10 ? 10 : z;
+    }
 
     int worldScale = 1;
     float uiScale = 1;  // real pixels per UI unit: whole numbers for the game's menus, steps of 1/4 for the editor
@@ -107,10 +136,19 @@ struct ScreenLayout {
             updateFree();
             return;
         }
-        if (viewMode == ViewFill) {
+        bool exactFill = false;
+#ifndef __3DS__
+        exactFill = viewMode == ViewFill && gameView();
+#endif
+        if (exactFill) {
+            // The original's height at a fractional scale; the world target is still drawn at a whole number of real pixels
+            // per game pixel and only the last step to the window is linear (Window::beginWorld, sharp-bilinear).
+            const double sc = fillOriginalHeight();
+            worldScale = std::max(1, static_cast<int>(sc + 1e-9));
+        } else if (viewMode == ViewFill) {
             worldScale = fitOriginal();
             if (worldScale < 1) worldScale = 1;
-            // Fill both ways: a few extra rows instead of bars above and below (ours).
+            // Fill both ways: a few extra rows instead of bars above and below (the editor's view; ours).
             viewH = outH / worldScale;
             if (viewH < kWorldH) viewH = kWorldH;
             if (viewH > kLargeMaxH) viewH = kLargeMaxH;
@@ -130,19 +168,47 @@ struct ScreenLayout {
             viewW = kWorldW;
             viewH = kWorldH;
         }
-        worldW = viewW * 100 / zoomPct;
-        worldH = viewH * 100 / zoomPct;
-        worldPx = static_cast<double>(viewW * worldScale) / worldW;
+        worldW = viewW * 100 / zoomEff();
+        worldH = viewH * 100 / zoomEff();
+        if (exactFill) {
+            worldPx = static_cast<double>(fillScreenW) / worldW;
+            viewScale = fillScale;
+            screenW = fillScreenW;
+            screenH = fillScreenH;
+        } else {
+            worldPx = static_cast<double>(viewW * worldScale) / worldW;
+            viewScale = worldScale;
+            screenW = viewW * worldScale;
+            screenH = viewH * worldScale;
+        }
         uiScale = pickUiScale();
-        viewScale = worldScale;
-        screenW = viewW * worldScale;
-        screenH = viewH * worldScale;
-        worldX = (outW - viewW * worldScale) / 2;
-        worldY = (outH - viewH * worldScale) / 2;
+        worldX = (outW - screenW) / 2;
+        worldY = (outH - screenH) / 2;
         finishUi();
     }
 
 private:
+    // The exact-height Fill view (see the top): sets viewW / viewH and the on-screen size, returns real pixels per game pixel.
+    int fillScreenW = kWorldW, fillScreenH = kWorldH;
+    double fillScale = 1;
+    double fillOriginalHeight() {
+        viewH = kWorldH;
+        double sc;
+        if (outW * kWorldH >= outH * kWorldW) {
+            sc = outH / static_cast<double>(kWorldH);  // as wide as 416:240 or wider: the height fills the window
+            viewW = clampW(static_cast<int>(std::ceil(outW / sc - 1e-6)));
+            // The view is a whole (even) number of game pixels, a hair wider than the window: stretched into it (under 0.5%).
+            fillScreenW = viewW < kMaxViewW ? outW : std::max(1, static_cast<int>(viewW * sc + 0.5));
+            fillScreenH = outH;
+        } else {
+            sc = outW / static_cast<double>(kWorldW);  // narrower: 416 wide fills it, bars above and below
+            viewW = kWorldW;
+            fillScreenW = outW;
+            fillScreenH = std::max(1, static_cast<int>(kWorldH * sc + 0.5));
+        }
+        fillScale = sc;
+        return sc;
+    }
     // UI scale from the world scale and the UI size percent: 125% = the world's own scale (HUD, message boxes and menus as
     // big as the game view), less below it, in whole pixels; at least 1, and only as big as lets the 416x240 menus fit.
     int pickUiScale() const {
@@ -158,12 +224,21 @@ private:
             // really big"; then of Small: "you can barely read text on it"): Large = the old Medium (about 270 lines),
             // Medium half a step smaller, Small a quarter step under that, and Small's text stays at Medium's size.
             // 1080p: 3.25 / 3.5 / 4 px per unit; 1440p: 4.25 / 4.5 / 5; 720p: 1.25 / 1.5 / 2.
+            // Keep these: his direct answer was "Keep 3.25 / 3.5 / 4". A fixed-pixel version (F11 = more canvas) was tried
+            // twice (row 33b, then Beta 5.2) and taken back both times; change it only when he asks in his own words.
             const int large = std::max(1, (outH + 60) / 270);
             const float medium = std::max(1.0f, large - 0.5f);
             uiScale = editorUi == 1 ? std::max(1.0f, large - 0.75f) : editorUi == 2 ? medium : static_cast<float>(large);
             // Text never under Medium's size in Small, and never under 2 px per unit (12 px text: smaller, thin
             // letters drop out, e.g. 720p's 1.5).
             editorTextScale = std::max(editorUi == 1 ? medium : 0.0f, uiScale < 2 ? 2.0f : 0.0f);
+            if (editorFitMenu) {
+                const float fit = std::floor(std::min(outW / static_cast<float>(kWorldW), outH / static_cast<float>(kWorldH)) * 4.0f) / 4.0f;
+                if (fit >= 1.0f && uiScale > fit) {
+                    uiScale = fit;
+                    editorTextScale = std::min(editorTextScale, fit);  // text that still fits the 416-unit rows
+                }
+            }
         } else {
             editorTextScale = 0;
         }
@@ -171,11 +246,12 @@ private:
         uiH = static_cast<int>(outH / uiScale);
         // The game's UI canvas rounds up, so a fill over the whole canvas reaches the window's last pixel column and row
         // (Anthony: "I can see slivers of behind it at the bottom and the right side": 1366x768 at 3x is 455.3 units, and
-        // floored it stopped 1 px short; 1777x999, 2 px). The editor keeps its exact units (its docked panels).
-        if (editorUi == 0) {
-            if (uiW * uiScale < outW) ++uiW;
-            if (uiH * uiScale < outH) ++uiH;
-        }
+        // floored it stopped 1 px short; 1777x999, 2 px). The editor too (Beta 6, Anthony: stray pixels down the right
+        // edge by the sub-area tabs and along the bottom): 1920x1080 at 3.25 is 590.8 x 332.3 units, and floored its bars
+        // and panels stopped 2.5 px / 1 px short, so the level showed through. Rounded up, the last part-unit hangs off the
+        // edge (under 1 unit; the right-hand buttons keep at least 4 units of margin).
+        if (uiW * uiScale < outW) ++uiW;
+        if (uiH * uiScale < outH) ++uiH;
         menuX = uiW > kWorldW ? (uiW - kWorldW) / 2 : 0;
 #ifdef __3DS__
         menuX = (uiW - kWorldW) / 2;  // 3DS top screen (400 wide): the 416-wide menus lose 8 px each side, like the world
@@ -186,7 +262,10 @@ private:
     void updateFree() {
         const double fit = std::min(outW / static_cast<double>(kWorldW), outH / static_cast<double>(kWorldH));
         double sc = fit;
-        if (viewMode == ViewFill) {
+        const bool exactFill = viewMode == ViewFill && gameView();
+        if (exactFill) {
+            sc = fillOriginalHeight();
+        } else if (viewMode == ViewFill) {
             viewH = std::clamp(static_cast<int>(outH / sc + 1e-6), kWorldH, kLargeMaxH);
             viewW = clampW(static_cast<int>(outW / sc + 1e-6));
             // The view is a whole (even) number of pixels, so at `fit` it can fall short of the window: scale up to cover
@@ -207,10 +286,14 @@ private:
         viewScale = sc;
         screenW = std::max(1, static_cast<int>(viewW * sc + 0.5));
         screenH = std::max(1, static_cast<int>(viewH * sc + 0.5));
+        if (exactFill) {
+            screenW = fillScreenW;
+            screenH = fillScreenH;
+        }
         if (screenW > outW) screenW = outW;
         if (screenH > outH) screenH = outH;
-        worldW = viewW * 100 / zoomPct;
-        worldH = viewH * 100 / zoomPct;
+        worldW = viewW * 100 / zoomEff();
+        worldH = viewH * 100 / zoomEff();
         worldPx = static_cast<double>(screenW) / worldW;
         // UI and the old integer scale follow the whole part (the UI stays sharp at whole UI pixels).
         worldScale = std::max(1, static_cast<int>(viewMode == ViewLarge ? sc : fit));

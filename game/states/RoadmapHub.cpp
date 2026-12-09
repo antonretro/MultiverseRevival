@@ -187,7 +187,7 @@ void RoadmapHub::draw(SDL_Renderer* r, const UiSkin& skin) {
     trackMap_ = {};
     auto add = [&](FRect rc, int id) { hits_.push_back({rc, id}); };
     const float now = anim::now();
-    const float pOpen = anim::reduceMotion() ? 1.0f : std::clamp((now - openAt_) / 0.26f, 0.0f, 1.0f);
+    const float pOpen = anim::openProgress(now - openAt_);
     kit::scrim(r, 0.5f * anim::kOut.at(std::clamp((now - openAt_) / anim::tMove, 0.0f, 1.0f)));
 
     // ---- the window
@@ -198,8 +198,8 @@ void RoadmapHub::draw(SDL_Renderer* r, const UiSkin& skin) {
     const FRect head{win.x, win.y, W, headH}, foot{win.x, win.b() - footH, W, footH}, body{win.x, win.y + headH, W, H - headH - footH};
     const bool layered = pOpen < 1 && layer_.begin(r);
     kit::window(r, win);
-    kit::roundFill(r, {win.x, win.y, W, headH + kit::rWindow}, kit::rWindow, lk.panelAlt);
-    kit::roundFill(r, {win.x, win.b() - footH - kit::rWindow, W, footH + kit::rWindow}, kit::rWindow, lk.panelAlt);
+    kit::roundFill(r, {win.x, win.y, W, headH + kit::windowR()}, kit::windowR(), lk.panelAlt);
+    kit::roundFill(r, {win.x, win.b() - footH - kit::windowR(), W, footH + kit::windowR()}, kit::windowR(), lk.panelAlt);
     kit::fill(r, body, lk.window);
     const float px1 = 1.0f / cv.scale;
     kit::fill(r, {win.x, body.y - px1, W, px1}, lk.border);
@@ -207,11 +207,11 @@ void RoadmapHub::draw(SDL_Renderer* r, const UiSkin& skin) {
 
     // ---- header: title, tabs, ghost switch
     float x = win.x + kEdge;
-    kit::icon(r, Icon::Build, x + 11.0f / 3, head.cy(), 22.0f / 3, lk.accent, true);
-    x += 22.0f / 3 + 10.0f / 3;
+    kit::icon(r, Icon::Build, x + kit::kHeaderTitleIcon / 2, head.cy(), kit::kHeaderTitleIcon, lk.accent, true);
+    x += kit::kHeaderTitleIcon + 10.0f / 3;
     const char* title = compact || cv.pixel ? "Workshop" : "Revival Workshop";
-    kit::textMid(r, title, x, head.y, head.h, kTitle, lk.text, kit::Align::Left, kit::Weight::Heavy);
-    x += kit::textW(title, kTitle, kit::Weight::Heavy) + 8;
+    kit::textMid(r, title, x, head.y, head.h, kit::kHeaderTitle, lk.text, kit::Align::Left, kit::Weight::Heavy);
+    x += kit::textW(title, kit::kHeaderTitle, kit::Weight::Heavy) + 8;
     const float ghostW = compact || cv.pixel ? 18.0f : kit::textW("Ghost race", kSmall, kit::Weight::Bold) + kit::kSwitchW + 10;
     const std::vector<kit::TabItem> tabItems{{"Worlds", Icon::Flag}, {"Tracks", Icon::Goal}, {"Gallery", Icon::Gallery}, {"Characters", Icon::Char}};
     const float avail = win.r() - kEdge - ghostW - 6 - x;
@@ -582,7 +582,7 @@ void RoadmapHub::draw(SDL_Renderer* r, const UiSkin& skin) {
         if (!cv.pixel) kit::textMid(r, kit::fit("Wario and Yoshi use the costume art supplied with your game data.", kSmall, in.w), in.x, in.b() - 12, 12, kSmall, lk.textDim);
     }
 
-    kit::roundFrame(r, win, kit::rWindow, px1, lk.rim);  // the glass rim over the strips
+    kit::roundFrame(r, win, kit::windowR(), px1, lk.rim);  // the glass rim over the strips
     if (layered) layer_.end(r, anim::kOut.at(pOpen), 0.94f + 0.06f * anim::kSnap.at(pOpen), 0);
     kit::end(r);
 }

@@ -22,7 +22,7 @@ Frame Chrome::shell(SDL_Renderer* r, float w, float h, float headH, float footH,
     f.px = 1.0f / cv.scale;
     f.compact = cv.pixel;
     const float now = anim::now();
-    f.pOpen = anim::reduceMotion() ? 1.0f : std::clamp((now - openAt_) / 0.26f, 0.0f, 1.0f);
+    f.pOpen = anim::openProgress(now - openAt_);
     kit::scrim(r, scrimAlpha * anim::kOut.at(std::clamp((now - openAt_) / anim::tMove, 0.0f, 1.0f)));
     const float margin = cv.pixel ? 8.0f : 24.0f;
     f.back = back_;
@@ -31,14 +31,24 @@ Frame Chrome::shell(SDL_Renderer* r, float w, float h, float headH, float footH,
     const float W = std::min(w, cv.w - margin), H = std::min(h, cv.h - topMin - margin / 2);
     f.win = {std::round((cv.w - W) / 2), std::max(topMin, std::round((cv.h - H) / 2)), W, H};
     f.layered = f.pOpen < 1 && layer_.begin(r);
+    f.head = {f.win.x, f.win.y, W, headH};
+    f.foot = {f.win.x, f.win.b() - footH, W, footH};
+    f.body = {f.win.x, f.win.y + headH, W, H - headH - footH};
+    if (frameless_) return f;  // the caller's pixel-art window is the box (setFrameless)
     kit::window(r, f.win);
-    if (footH > 0) kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::rWindow, W, footH + kit::rWindow}, kit::rWindow, L.panelAlt);
-    if (headH > 0) kit::roundFill(r, {f.win.x, f.win.y, W, headH + kit::rWindow}, kit::rWindow, L.panelAlt);
+    if (footH > 0) kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::windowR(), W, footH + kit::windowR()}, kit::windowR(), L.panelAlt);
+    if (headH > 0) kit::roundFill(r, {f.win.x, f.win.y, W, headH + kit::windowR()}, kit::windowR(), L.panelAlt);
     f.head = {f.win.x, f.win.y, W, headH};
     f.foot = {f.win.x, f.win.b() - footH, W, footH};
     f.body = {f.win.x, f.win.y + headH, W, H - headH - footH};
     kit::fill(r, f.body, L.window);
-    if (headH > 0) kit::fill(r, {f.win.x, f.body.y - f.px, W, f.px}, L.border);
+    if (headH > 0) {
+        // Colored top strip matching LevelsHub's header (Anthony: give every menu the colored top strip).
+        const kit::Argb acc = L.accent;
+        const FRect hr = f.head;
+        kit::stripedHeader(r, hr, acc, kit::windowR());  // solid area colour + slow darker diagonal stripes (b55)
+        kit::fill(r, {hr.x, hr.b() - 2.0f, hr.w, 2.0f}, kit::mix(acc, kit::argb(0x000000), 0.55f));
+    }
     if (footH > 0) kit::fill(r, {f.win.x, f.body.b(), W, f.px}, L.border);
     return f;
 }
@@ -49,19 +59,35 @@ void Chrome::title(SDL_Renderer* r, const Frame& f, Icon icon, std::string_view 
     float x = f.head.x + 6.0f;
     if (f.back && f.compact) x = std::max(x, kit::backRect(true).r() + 4);  // right of the compact shared Back
     if (icon != Icon::None) {
-        kit::icon(r, icon, x + 11.0f / 3, cy, 22.0f / 3, L.accent, true);
-        x += 22.0f / 3 + 10.0f / 3;
+        kit::icon(r, icon, x + kit::kHeaderTitleIcon / 2, cy, kit::kHeaderTitleIcon, kit::argb(0xFFFFFF), true);
+        x += kit::kHeaderTitleIcon + 10.0f / 3;
     }
-    // Menu headers: the Display weight (Segoe UI Black), outlined (Anthony: "find a better font for headers, or make it bold").
-    kit::displayText(r, text, x, f.head.y, f.head.h, kTitle * 1.08f, kit::Align::Left, L.textBright);
+    // Menu headers: the Display weight (Segoe UI Black / Mario / Mario Maker), outlined on the colored top strip.
+    kit::displayText(r, text, x, f.head.y, f.head.h, kit::kHeaderTitle, kit::Align::Left, kit::argb(0xFFFFFF));
     if (!note.empty()) {
         const std::string n = kit::fit(note, kSmall, f.head.w * 0.5f, kit::Weight::Bold);
-        kit::textMid(r, n, f.head.r() - 8, f.head.y, f.head.h, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
+        kit::textMid(r, n, f.head.r() - 8, f.head.y, f.head.h, kSmall, kit::argb(0xFFFFFF, 0xD8), kit::Align::Right, kit::Weight::Bold);
     }
 }
 
+void pixelPanel(SDL_Renderer* r, const UiSkin& skin, FRect rc, int style, std::string_view plateText) {
+    const float s = std::max(0.01f, kit::canvas().scale);
+    const int k = std::max(1, static_cast<int>(std::floor(s + 0.01f)));
+    // The rect's device pixels, then whole art pixels (k device pixels each) inside it.
+    const int x0 = static_cast<int>(std::lround(rc.x * s)), y0 = static_cast<int>(std::lround(rc.y * s));
+    const int x1 = static_cast<int>(std::lround(rc.r() * s)), y1 = static_cast<int>(std::lround(rc.b() * s));
+    const UiRect u{(x0 + k - 1) / k, (y0 + k - 1) / k, std::max(1, x1 / k - (x0 + k - 1) / k), std::max(1, y1 / k - (y0 + k - 1) / k)};
+    float sx = 1, sy = 1;
+    SDL_RenderGetScale(r, &sx, &sy);
+    SDL_RenderSetScale(r, static_cast<float>(k), static_cast<float>(k));
+    skin.panel(r, u, static_cast<PanelStyle>(style));
+    if (!plateText.empty())
+        skin.text(r, std::string(plateText), u.x + u.w / 2, u.y + (u.h - skin.font().lineHeight()) / 2, UiColor::Text, BitmapFont::Align::Center);
+    SDL_RenderSetScale(r, sx, sy);
+}
+
 void Chrome::finish(SDL_Renderer* r, const Frame& f) {
-    kit::roundFrame(r, f.win, kit::rWindow, f.px, kit::look().rim);
+    if (!frameless_) kit::roundFrame(r, f.win, kit::windowR(), f.px, kit::look().rim);
     if (f.layered) layer_.end(r, anim::kOut.at(f.pOpen), 0.94f + 0.06f * anim::kSnap.at(f.pOpen), 0);
     if (f.back) kit::backButton(r, backSt_, f.compact);
     kit::end(r);

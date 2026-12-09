@@ -18,7 +18,10 @@
 #include "game/editor/Palette.h"
 #include "game/editor/EnemyTemplateEditor.h"
 #include "game/editor/MusicPicker.h"
+#include "game/editor/LevelBot.h"
 #include "game/editor/PixelArtEditor.h"
+#include "game/editor/PreviewHashes.h"
+#include "game/editor/PreviewSchedule.h"
 #include "game/editor/shell/DockLayout.h"
 #include "game/editor/shell/Hotbar.h"
 #include "game/states/LevelViewer.h"
@@ -107,6 +110,12 @@ public:
     std::string promptLabel() const { return mode_ == Mode::EnemyTemplate ? tplEd_.editLabel() : promptLabel_; }
     std::string promptValue() const { return mode_ == Mode::EnemyTemplate ? tplEd_.editBuffer() : promptText_; }
     void answerPrompt(const std::string& text, bool ok);  // ends the prompt like Enter (ok) or Esc
+    // The style / theme as the picker lists them (ours, b6-kitdlg): a level naming a "<Style> DEMO2" pack or SML1GB keeps that
+    // name in its file, the picker shows the official style's entry (StyleCatalog::twinOf) and the matching theme in it.
+    std::pair<std::string, std::string> pickerPair(const std::string& style, const std::string& theme) const;
+    // Picker state, for tests: the highlighted style, and the highlighted theme card's name ("" when the picker is closed).
+    std::string pickerStyleSelected() const { return mode_ == Mode::Theme && themeStyle_ >= 0 && themeStyle_ < static_cast<int>(themeStyles_.size()) ? themeStyles_[static_cast<size_t>(themeStyle_)] : std::string(); }
+    std::string pickerThemeSelected() const;
     // Pad in the pixel art editor, the enemy template editor and the music picker (their own mappings). False: the app's
     // default pop-up keys apply (d-pad arrows, A Enter, B / Back / Start Esc).
     bool padPopup(int button, bool down);
@@ -135,6 +144,22 @@ public:
     int shellPreset() const { return shellPreset_; }
     bool inventoryOpen() const { return invOpen_; }
     void toggleInventory();
+    // The level bot (EditorBot.cpp, Beta 5.5): Play > Can this be beaten? / Watch bot play / Bot settings.
+    struct BotResult {
+        int verdict = 0;  // 0 nothing yet, 1 beaten, 2 stuck
+        int tries = 0, ticks = 0;
+        std::string text;                          // "The bot beat it in 1500 ticks" / "The bot got stuck: a wall 3 tiles high"
+        float stuckX = 0, stuckY = 0;              // where it ended (feet, world px) on stage 0
+        std::vector<std::array<float, 2>> path;    // the best try's path (feet) on stage 0
+    };
+    bool botBusy() const { return botRun_.kind != BotRun::Kind::None; }
+    void watchBot() { botStart(true); }  // "Watch bot play" (the --bot-watch launch flag)
+    bool botSettingsOpen() const { return botOpen_; }
+    BotSettings& botSettings() { return botSet_; }
+    int botTicksRun() const { return botRun_.tick; }   // the running try's tick count (tests: watch speed)
+    int botTriesRun() const { return botRun_.attempt; }
+    std::string uiPrefsPathForTests() const { return (std::filesystem::path(saveDir_) / "editor_ui.json").string(); }
+    const BotResult& botResult() const { return botRes_; }
     bool popoverOpen() const { return pop_.open; }
     // Pad (game/screens/AppInput.cpp onEditorPad): LB / RB cycle the hotbar (ribbon tabs in the classic layout), X opens
     // the popover under the cursor, Back toggles box select, Start opens the menu, Y plays.
@@ -151,9 +176,17 @@ public:
     }
     int placeSounds() const { return placeSoundCount_; }
     bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
+    bool stageSettingsOpen() const { return mode_ == Mode::Settings; }  // tests: the Stage settings window (Stage properties)
     bool themeListView() const { return themeList_; }
     bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
     void selectItemCellForTests(int cell) { selItemCell_ = cell; selected_ = {}; }
+    void selectObjectForTests(const char* group, int index) { selItemCell_ = -1; selected_ = {group, index}; extraSel_.clear(); }
+    // Tests: the Color row of a pipe object: true when it is a value list (names + stored ints), filled in.
+    bool pipeColourRowForTests(const nlohmann::json& pipe, std::vector<std::string>& names, std::vector<int>& values) const {
+        for (const Field& f : objectFields(pipe))
+            if (f.key == "Color") { names = f.options; values = f.values; return f.kind == Field::Enum; }
+        return false;
+    }
     // The title bar's Home button (ours, replaces the red "M"): back to the title screen, after Save / Don't save /
     // Cancel when there are unsaved changes. The app reads takeGoHome() with Action::Exit.
     bool takeGoHome() { const bool h = goHome_; goHome_ = false; return h; }
@@ -164,7 +197,9 @@ public:
     void askLeave(std::function<void()> then);
     bool hasUnsaved() const { return dirty_; }
     bool askOpen() const { return ask_.open; }
-    void markDirtyForTests() { dirty_ = true; }
+    void markDirtyForTests() { markDirty(); }
+    bool showTrail() const { return showTrail_; }
+    void commandForTests(const std::string& id) { command(id); }
     bool saveAsForTests(const std::string& name) { return saveTo(name); }  // tests: Save as, no prompt
     void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
     // The START marker's Character row (ours): the player's choice (GameConfig "Character", the same setting as Options >
@@ -174,6 +209,8 @@ public:
         setCharacter_ = std::move(set);
     }
     bool backgroundPreviewsDone() const { return bgDone_; }
+    bool backgroundPreviewsOn() const { return bgPreviews_; }       // tests: off by default (b6-pickerperf)
+    void waitPreviewSaves() { pollPreviewSaves(true); }             // tests: new theme PNGs are written on a worker thread
     const char* backgroundStep() const { return bgStep_; }  // tests: what the last idle step did  // placement notes played so far (tests: one per stroke)
     void selectNone() { clearSelection(); region_ = {}; pop_.open = false; selItemCell_ = -1; }  // Esc without opening the menu
     void padSelectToggle();
@@ -187,8 +224,14 @@ public:
     // Modern layout (View > Classic layout off).
     void setClassicLayout(bool on);
     bool classicLayout() const { return classic_; }
+    // The Home / General / View ribbon buttons whose Phosphor icon is missing (no kit::Icon or no codepoint); empty = every
+    // button has one (tests/editor_test.cpp). Their pictures do not depend on the UI size.
+    std::vector<std::string> ribbonButtonsWithoutIcon() const;
     void setUiScale(int s);  // 1 Small (default), 2 Medium, 3 Large
     int uiScale() const { return uiScale_; }
+    // Title-bar menus (File .. Window), then the two lists with no title: File > Preferences and its Colour theme list.
+    static constexpr int kTitleMenus = 6, kPrefsMenu = 6, kLookMenu = 7;
+    int openMenu() const { return menuOpen_; }  // the open drop-down (-1 none), for tests
     // Centre (UI units) of a modern-layout button, for tests and pad hints: "menu:N" (title), "item:<id>" (open drop-down),
     // "tool:<id>", a dock command ("dock:1", "search", "cat:3", "stage1", ...), "ctx:<id>" (an open right-click menu's
     // action: delete, copy, select, pick, fill, clear, costume), "pal:<type>" (Recent / Favourites /
@@ -197,8 +240,20 @@ public:
     // Where a palette type's icon comes from now: "tiles:<style>/<theme>" (tiles are drawn with the level's own tile
     // sheet) or the DesignPalette file of the open style / theme. Follows style and theme switches.
     std::string iconSource(int type) const;
-    // The screen-layout editor scale for this frame: the modern layout while editing, else 0 (game/menu UI size).
-    int layoutScale() const { return !classic_ && mode_ == Mode::Edit ? uiScale_ : 0; }
+    // The screen-layout editor scale for this frame: the modern layout's own size (Small / Medium / Large) on every editor
+    // screen - editing, the Esc menu, the theme / music / costume pickers, Manage, prompts - else 0 (the game's UI size).
+    // Only the play-test (the game's own view and HUD) and the Classic layout use the game's size. Beta 6 (Anthony: "when
+    // you press escape, it changes the UI scale"): it was 0 outside Mode::Edit, so the Esc menu and every picker re-laid
+    // the whole window out at the game's UI size slider and view (1080p: 3 px per unit and the game's Fill view instead
+    // of Small's 3.25), and the editor behind them jumped.
+    int layoutScale() const { return !classic_ && mode_ != Mode::Playtest ? uiScale_ : 0; }
+    // The fixed 416x240 pop-up screens: the editor size is capped so their menu area fits (ScreenLayout::editorFitMenu).
+    bool fitMenuMode() const {
+        return mode_ == Mode::Menu || mode_ == Mode::Settings || mode_ == Mode::Open || mode_ == Mode::Prompt ||
+               mode_ == Mode::ObjectList || mode_ == Mode::Manage || mode_ == Mode::CustomBlocks || mode_ == Mode::PixelArt ||
+               mode_ == Mode::EnemyTemplate || mode_ == Mode::Music;
+    }
+    void syncLayout();  // screenLayout() editorUi / editorFitMenu for this mode, re-laid out when they change
 
     static constexpr int kMenuH = 12, kToolbarH = 18, kToolW = 18, kTabBarH = 12, kPanelTabH = 12, kShutW = 12;
     static constexpr int kTabH = 11, kStripH = 20, kStatusH = 10, kThemeBtnW = 32;
@@ -239,7 +294,7 @@ private:
     void pushUndo();
     void undo();
     void redo();
-    void markDirty() { dirty_ = true; }
+    void markDirty() { dirty_ = true; botRes_ = BotResult{}; }
     void save(bool askName, std::function<void()> then = nullptr);
     bool saveTo(const std::string& name);
     void newLevel();
@@ -369,6 +424,8 @@ private:
     std::vector<ManageRow> manageRows() const;
     void handleManageEvent(const SDL_Event& e);
     void drawManage();
+    void layoutEscMenu();   // the Esc menu's rows: kit list (modern) or the original's pixel buttons (Classic)
+    void drawEscMenuKit();  // the Esc menu in the kit, at the editor's size
     // Pixel art editor (game/editor/PixelArtEditor.cpp): index -1 = a new picture. Save writes the Texture entry back.
     void openPixelArt(int index);
     void handlePixelArtEvent(const SDL_Event& e);
@@ -394,18 +451,46 @@ private:
     void drawThemeMenu();
     void applyTheme(const std::string& style, const std::string& theme);
     SDL_Texture* previewFor(const std::string& style, const std::string& theme);  // nullptr while it is being made
+    // via: the viewer that draws it (default: previewViewer(), never the open stage's viewer).
     bool makePreview(const std::string& style, const std::string& theme, bool keep, LevelViewer* via = nullptr);
     // Background theme pictures (ours, Anthony 2026-11-30: "takes such a long time to load"): while the editor sits idle
-    // (1.5 s without input, Edit mode), one missing picture per frame for every style, drawn by a hidden preview-only
-    // viewer (the open level is never touched; it is freed after each style). Saved PNGs are then ready when the picker
-    // opens; a style whose files change (new / imported) gets new ones (styleHash).
+    // (1.5 s without input, Edit mode), one missing picture per frame for every style, drawn by the hidden preview-only
+    // viewer (the open level is never touched). Off by default since b6-pickerperf (previewsched::kBackgroundPassDefault):
+    // each picture held the UI thread 100-3000 ms, so the idle editor stuttered for half a minute and wrote ~900 PNGs.
+    // The picker makes only what it shows; tests turn the pass on.
     void tickBackgroundPreviews();
-    std::unique_ptr<LevelViewer> bgViewer_;
     std::vector<std::string> bgStyles_;
     size_t bgNext_ = 0;
     int bgIdle_ = 0;
     bool bgDone_ = false;
-    bool bgPreviews_ = true;
+    bool bgPreviews_ = previewsched::kBackgroundPassDefault;
+    // b6-pickerperf: the picker's pictures are drawn by their own preview-only viewer, kept for the run (its catalog has the
+    // styles' settings parsed; the open stage's viewer is never switched to a sample stage, so closing the picker and
+    // applying a theme no longer set the stage up twice, and its parked style textures survive the picker).
+    // 3DS (review of 200bb342): previewViewer() is the stage's viewer as before, so only one sheet set lives in memory.
+    std::unique_ptr<LevelViewer> previewViewer_;
+    LevelViewer& previewViewer();                   // what the picker / Themes strip draws with
+    LevelViewer& ownPreviewViewer();                // the separate one (the background pass always uses it)
+    void releasePreviewViewer();                    // small-memory platforms: frees the separate one (no-op on desktop)
+    void syncPreviewViewer(LevelViewer& pv);        // the player's character and the HD option, as the stage's viewer has them
+    std::string previewHeldStyle_;                 // the style previewViewer_ last drew (its sheets are loaded)
+    struct WarmUp {                                 // the next picture to draw: its sheets decoding on the prefetch workers
+        std::string key;
+        std::vector<std::filesystem::path> files;
+        int ticks = 0;
+    } warm_;
+    void endWarmUp();                               // forgets the decoded sheets nobody took
+    int ticksSinceDraw_ = 1000;
+    bool drawnSinceRender_ = false;                 // one drawing per rendered frame, however many ticks it holds
+    previewsched::Budget previewBudget_;
+    struct PendingSave {                            // a new picture being encoded and written on a worker thread
+        std::string style, theme, png;
+        std::future<int> done;                      // 1 written, 2 written as .tmp but the rename failed (a reader had the file), 0 failed
+        bool renameLeft = false;                    // 2 came back: the rename is tried again on later polls
+        int tries = 0;
+    };
+    std::vector<PendingSave> previewSaves_;
+    void pollPreviewSaves(bool wait = false);       // finished saves count as on disk; wait: all of them (tests, exit)
     std::function<std::string()> getCharacter_;
     std::function<void(const std::string&)> setCharacter_;
     std::string currentCharacter() const;
@@ -554,7 +639,8 @@ private:
     // Returns true when the event was used by the panel.
     static int panelFirstRow(int count, int focus, UiRect rc);  // scrolled panels: first row shown
     bool handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fields, nlohmann::json& data, int& focus,
-                          UiRect rc, const std::function<void(const std::string&)>& changed);
+                          UiRect rc, const std::function<void(const std::string&)>& changed,
+                          bool kitRows = false);  // kitRows: drawPanel's modern rows (Stage settings / Custom blocks)
     void settingsChanged(const std::string& key);
     struct HitButton { UiRect rc; int tab = -1, panel = -1, button = -1; std::string command; };
     std::vector<HitButton> layoutStrip() const;
@@ -598,7 +684,8 @@ private:
     // modern layout
     bool classic_ = false;
     int uiScale_ = 1;  // Small (Anthony 2026-12-02: "I want the default to be way smaller")
-    int menuOpen_ = -1;                // open drop-down (0 File .. 4 Play), -1 none
+    int menuOpen_ = -1;                // open drop-down (0 File .. 5 Window, 6 Preferences, 7 Colour theme), -1 none
+    int menuFrom_ = 0;                 // the title menu Preferences was opened from (it drops down there, the title lit)
     int dockTab_ = 0;                  // 0 / 1 Props, 2 Layers (Objects is always the left palette)
     bool dockShut_ = false;            // collapsed to a thin strip
     bool bottomShut_ = false;          // Themes / assets strip collapsed
@@ -638,6 +725,60 @@ private:
     int slotDrag_ = -1;                        // a hotbar slot being dragged (reorder / off the bar)
     int dragType_ = 0;                         // an inventory item being dragged toward the hotbar
     int dragX0_ = 0, dragY0_ = 0;
+    // --- the level bot (EditorBot.cpp) ---
+    struct BotRun {
+        enum class Kind { None, Check, Watch } kind = Kind::None;
+        LevelBot bot;
+        int attempt = 0, tick = 0, idle = 0;
+        float bestX = -1e9f;                       // this try: furthest x on stage 0 (the idle counter's reference)
+        float prog = 0;                            // this try: furthest progress (sub-stages count as further)
+        float bestProg = -1;                       // over all tries
+        std::vector<std::array<float, 2>> path, bestPath;
+        float curPX = 0, curPY = 0, bestPX = 0, bestPY = 0;  // where the furthest point of this / the best try was
+        std::string cause, bestCause;
+        bool goalBlocked = false;                  // this try: the goal said "clear condition not met"
+        std::string blockText;
+        float accum = 0;                           // Watch: fractions of a tick left over (0.5x)
+        float lastX = 0, lastY = 0;
+        int lives0 = 0;
+        int endDelay = 0;                          // Watch: frames left to watch the end before going back
+        std::string character;                     // the character to give back
+        int editStage = 0;                         // the sub-stage the user was editing
+    };
+    BotRun botRun_;
+    BotResult botRes_;
+    BotSettings botSet_;
+    bool botOpen_ = false;
+    // The settings window: a scrolling body (header, body, footer with the two run buttons), the shared Back top-left.
+    mutable int botScroll_ = 0;                    // body scroll, UI units
+    int botFocus_ = -1;                            // keyboard / pad focus: index into botHits() (-1 = none yet)
+    bool botDragging_ = false, botDragMoved_ = false;
+    int botDragY0_ = 0, botScroll0_ = 0;
+    UiRect botBody() const;
+    UiRect botFoot() const;
+    UiRect botBackRect() const;
+    int botContentH() const;
+    void botReveal(int hit) const;                 // scroll so that hit is inside the body
+    void botLoadFromLevel();                       // Design.Bot -> botSet_ (level fields; absent = defaults)
+    void botSaveToLevel();                         // botSet_ -> Design.Bot (nothing stored while all are defaults)
+    void botStart(bool watch);
+    void botBeginAttempt();
+    void botTick();
+    void botEndAttempt(bool cleared, bool dead);
+    void botFinish(bool cleared);
+    void botShowResult();
+    void botRestore();                             // hand the character back, sound on, bot off
+    UiRect botStopRect() const;
+    void botStop();                                // Stop button / Esc: back to the editor, no verdict
+    void openBotSettings();
+    std::vector<DockHit> botHits() const;
+    UiRect botRect() const;
+    void drawBotSettings();
+    bool handleBotEvent(const SDL_Event& e);
+    void botPress(const std::string& id);
+    void drawBotHud();
+    void drawBotOverlay(int cx, int cy);           // world pass: stuck marker + ghost
+    std::string botStatusLine() const;
     bool invOpen_ = false;
     int invCat_ = 2, invScroll_ = 0, invFocus_ = 0;
     std::string invQuery_;
@@ -665,6 +806,8 @@ private:
     int selItemCell_ = -1;                     // an item clicked (cell index): Properties shows it (costume...)
     int resizeEdge_ = 0;                       // the handle being dragged (kL / kR / kT / kB bits)
     int levelDrag_ = 0, levelDragPages_ = 0;   // 1 the level's right edge, 2 its top edge (drag to resize the stage)
+    int levelEdgeAt(int x, int y) const;       // the stage size handle under a UI point: 1 right edge, 2 top, 0 none
+    void updateResizeCursor(bool active);      // <-> / up-down over splitters, stage edges and resize handles; !active: arrow
     bool showUnavailable_ = false;             // View > Show objects with no art in this style
     mutable std::vector<uint8_t> paletteSlotEmpty_;  // per DesignPalette slot: nothing drawn there (Mario Maker rule)
     std::string undoWhat_;                     // what the next pushUndo() is for (History panel)
@@ -727,6 +870,9 @@ private:
     std::string promptLabel_, promptText_;
     std::function<void(const std::string&)> promptDone_;
     Mode promptReturn_ = Mode::Edit;
+    int promptMouseX_ = -1, promptMouseY_ = -1;  // the kit prompt's pointer (UI units; game/ui/TextPromptDialog)
+    int promptDown_ = 0;  // textprompt::Hit under the pointer at mouse-down (0 = none): a button acts only if released on the same one
+    void drawPrompt();
 
     // object list / manage
     std::string listFilter_;
@@ -763,12 +909,25 @@ private:
     UiRect themeTabHits_[2]{};                           // the two tabs as last drawn (clicks)
     std::map<std::string, std::vector<std::string>> styleThemes_;
     std::map<std::string, SDL_Texture*> previews_;  // "style|theme" -> card picture
+    // SDL_RENDER_DEVICE_RESET (LevelViewer::renderResets): the card pictures, palette sheets, heads, costume thumbnails and
+    // toolbar art are dead textures; they are dropped and made again when next drawn.
+    unsigned renderResets_ = LevelViewer::renderResets();
+    void dropTexturesAfterReset();
     std::set<std::string> previewFailed_, previewQueued_, previewSeen_;
     mutable std::map<std::string, std::string> styleHashes_;  // styleHash memo
     std::vector<std::pair<std::string, std::string>> previewQueue_;
     std::map<std::string, bool> cacheValid_;        // style -> its ThemePreviews/<Style> PNGs match the data (per run)
     std::map<std::string, uint64_t> previewUsed_;   // "style|theme" -> tick last drawn (LRU for the textures)
     std::map<std::string, std::set<std::string>> previewOnDisk_;  // style -> theme names with a valid PNG (one dir listing)
+    // b6-themespeed: fingerprints on a worker thread; until a style's is ready its saved pictures show anyway ("unchecked"), and
+    // the ones that turn out stale are drawn again (kept on screen meanwhile).
+    mutable PreviewHashes previewHashes_;
+    std::map<std::string, std::set<std::string>> pngNames_;      // style -> theme names with a PNG file (any, checked or not)
+    std::map<std::string, std::set<std::string>> stalePngs_;     // style -> PNGs older than the style's files (never loaded again)
+    std::set<std::string> previewUnchecked_, previewRedraw_;     // "style|theme": shown before the check / to draw again
+    bool hashKnown(const std::string& style);                    // the fingerprint is ready (never waits; starts the worker)
+    bool pngExists(const std::string& style, const std::string& theme);
+    void checkPreviews();                                        // unchecked pictures whose fingerprint came in
     int themeIdle_ = 0;                             // ticks since the last input in the theme menu
     int themeStyle_ = 0, themeCard_ = 0, themeScroll_ = 0, styleScroll_ = 0;
     bool themeGrid_ = false;
@@ -779,6 +938,8 @@ private:
     bool themeSearch_ = false;                      // typing into the search field
     bool themeList_ = false;                        // compact list instead of cards (editor_ui.json "ThemeList")
     std::map<std::string, std::future<SDL_Surface*>> previewLoads_;  // "style|theme" -> its PNG, decoded off the UI thread
+    int previewWaitId_ = 0;                         // the "Loading previews" wait (engine/ui/Loading.h) while pictures are queued / decoding
+    void syncPreviewWait(bool open);
     std::vector<std::string> themeCards() const;    // the focused style's themes, filtered by the search
     void setThemeSearch(bool on);
     void drainPreviewLoads();

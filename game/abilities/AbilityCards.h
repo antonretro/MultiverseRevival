@@ -49,6 +49,14 @@ void setArtDrawer(ArtDrawer fn);
 bool drawImprovedCard(SDL_Renderer* r, SDL_Texture* tex, const SpriteSheet& sheet, const Card& c, int x, int y, float uiScale,
                       float scale, float turn = 0.0f);
 
+// One frame of the improved sheet in a texture of its own (no neighbour frame bleeding in when scaled). Cut from the sheet's PNG
+// and uploaded as a STATIC texture (never a render target: Direct3D wipes those on a resize / device reset), cached per
+// (renderer, PNG, rect). Null when the PNG can't be read or does not match `sheetTex`'s size; then draw from the sheet.
+SDL_Texture* cardFrameTexture(SDL_Renderer* r, SDL_Texture* sheetTex, const SpriteSheet& sheet, const SDL_Rect& src);
+// Drops every cached card picture (frames + Revival cards); they are rebuilt on the next draw. Call on SDL_RENDER_TARGETS_RESET
+// and SDL_RENDER_DEVICE_RESET (Direct3D), where the driver may have lost the cached textures' pixels.
+void forgetCardTextures();
+
 // x, y = top-left of the 40 x 52 u card, in pixels.
 void drawCartridge(SDL_Renderer* r, const Card& c, int x, int y, float scale);
 void drawEmptySlot(SDL_Renderer* r, int x, int y, float scale);  // the holder's empty slot (dark inset with a dashed edge)

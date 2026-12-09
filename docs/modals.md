@@ -51,7 +51,7 @@ Status words: **kit** = already the new look, **old** = UiSkin / UiMenu bitmap l
 
 | Modal | Code | Look | Input |
 |---|---|---|---|
-| Text prompt (Save as, rename, F2 text) | Editor.cpp `Mode::Prompt` draw ~3303, input ~1996 | old (`edlook::window`) | keyboard only |
+| Text prompt (every `Editor::prompt` caller: Save as, level code, property / stage-setting fields incl. Title, F2 text, BGM name, song import path, clear-condition numbers, ribbon number fields) | `game/ui/TextPromptDialog` drawn by `Editor::drawPrompt`, input in `Mode::Prompt` | **done** (b6-kitdlg): kit window + header, text field with caret, Cancel / OK pills (OK = area-coloured primary) with Esc / Enter (or pad B / A) badges, the shared Back. Was: `edlook::window` + "Enter = OK  Esc = cancel" text | keys, **click / tap OK / Cancel** (on release), pad via the on-screen keyboard |
 | Editor menu | Editor.cpp `Mode::Menu` ~3278 | old | mouse, keys; no pad |
 | Stage settings | Editor.cpp ~3290 | old `drawPanel` | mouse, keys |
 | Open list | Editor.cpp ~3294 (StageSelect inside the old dim) | kit list | keys only |

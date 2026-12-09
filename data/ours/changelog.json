@@ -2,6 +2,57 @@
 	"Comment": "The game's own changelog. Newest first, one sentence per change (the game and the README wrap them). The game shows it in Options > What's new and once after an update; tools/make_readme.py (called by tools/make_release.ps1) writes the release README's What's new and Changelog from it.",
 	"Versions": [
 		{
+			"Version": "1.0 Beta 6",
+			"Date": "2026-12-07",
+			"Title": "Stickman style, camera zoom and new enemies",
+			"Changes": [
+				"New style: Stickman, a pen-and-paper look with its own enemies, an apple power-up and a level to play.",
+				"Camera zoom: the play view keeps the original's height at any window size, with a Zoom slider and the Original camera by default.",
+				"The Mario font is used for menus, headers and Options.",
+				"Menu page titles are bigger and the same size on every screen.",
+				"The Discord levels list now makes a preview for levels that have no picture.",
+				"New smooth loading spinner when music, themes, levels or previews take a moment.",
+				"Level bot in the editor: ask if a level can be beaten, watch it play, and set what it can do.",
+				"New Galoomba: stomp it and it is stunned upside down instead of squashed.",
+				"Yoshi: ridden stomps, pits and animation now match Demo 2.1.",
+				"Red Koopas turn at ledges like the original, and Bob-ombs bounce off walls.",
+				"Bowser is drawn from the style's own Bowser sheet, not a jumble of pieces.",
+				"Double, long and triple jump cards, a Slope Slide card and a Spin button.",
+				"Dialogue boxes redone, with text effects (typewriter, wave, shake, rainbow and more).",
+				"Striped headers, pill buttons and a Menu text (Pixel / HD) setting across the menus.",
+				"Performance mode and an FPS overlay in Options.",
+				"Pipes that lead back return you to the right stage; crates stay under Mario as they move.",
+				"Fixes: Options and editor text at 400x240, the Music screen grey box, a rare crash on exit and the Bot panel layout."
+			]
+		},
+		{
+			"Version": "1.0 Beta 5",
+			"Date": "2026-12-03",
+			"Title": "Ability cards, the world map shop and a lot of polish",
+			"Changes": [
+				"Ability cards: carry shells, ground pound, spin jump, air spin, super jump and an item box; levels can allow them and the editor has a card grid.",
+				"Real run meter and Raccoon / Tanooki flight, as in Demo 2.1.",
+				"Carry a POW block or a lit Bob-omb with Run, then kick, throw or put it down.",
+				"The Adventure world map is now the Super Mario Bros. Deluxe map, with a Shop where coins buy extra lives and ability cards.",
+				"The title screen icons work: Mail, Messages, Friends, Shop, Gallery and Help.",
+				"MY LEVELS shows your own levels as cards; Open in Editor from the pause menu and level lists.",
+				"Levels Online: version and works-in-Revival filters, grid or list view, and faster scrolling.",
+				"New stage intro card with the hero, lives, level name and creator.",
+				"Press to talk is the new default for dialogue (Automatic is still there).",
+				"Report a bug from the pause menu (or Shift+F12) saves a zip with a screenshot and your level.",
+				"Menus and Options in 11 languages, including Japanese, Chinese, Korean and Arabic.",
+				"Options > UI size is a percentage slider; the editor starts smaller; the picture is sharper.",
+				"Full gamepad support in menus and the editor, with an on-screen keyboard and the right button hints for each console.",
+				"Wii support, and Wii U and 3DS fixes.",
+				"Custom blocks, Pixel Art Wall, 3UP Moon, Angry Sun and a full set of generators.",
+				"New costumes (including the Noob and Yumetaro), each with a short description.",
+				"Real Yoshi art in every style (never a cloud), and Baby Yoshi from the level.",
+				"Enemies walk up slopes and turn at walls, shells hit blocks, and Bowser Jr., Boom Boom and Goombrat act like the original.",
+				"Saves keep a backup copy of the last good file.",
+				"Fixes: pipes into other stages, black skies, water themes, camera boundaries, crates and the SMB Deluxe HUD hearts."
+			]
+		},
+		{
 			"Version": "1.0 Beta 4",
 			"Date": "2026-11-25",
 			"Title": "Classic Adventure, Super Mario 64 style and much more",

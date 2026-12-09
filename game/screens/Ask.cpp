@@ -24,7 +24,9 @@ void Ask::update(const UiInput& in) {
 }
 
 void Ask::music() {
-    a.audio.playBGM(a.askOverMap ? mvr::LevelsHub::kBgm : mvr::TitleScreen::kBgm);  // over the world map: its music
+    if (a.askOverPause) return;  // over a paused stage (Pause > Options): its music stays as the pause left it
+    if (a.askOverMap) a.audio.playBGM(mvr::LevelsHub::kBgm);
+    else a.playTitleBgm();  // over the world map: its music
 }
 
 const MenuScreenBase* Ask::menu() {

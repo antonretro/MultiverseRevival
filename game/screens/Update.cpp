@@ -38,7 +38,7 @@ void Update::update(const UiInput& in) {
 }
 
 void Update::music() {
-    a.audio.playBGM(mvr::TitleScreen::kBgm);
+    a.playTitleBgm();
 }
 
 const MenuScreenBase* Update::menu() {

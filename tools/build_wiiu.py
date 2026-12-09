@@ -5,6 +5,7 @@ then links and packages an Aroma .wuhb.
 import concurrent.futures
 import glob
 import os
+import re
 import subprocess
 import sys
 
@@ -49,17 +50,30 @@ DEFINES = [
 COMMON_FLAGS = ARCH + ["-O2", "-w", "-ffunction-sections", "-fdata-sections"] + DEFINES + INCLUDES
 
 
+def up_to_date(obj, dep_file):
+    """True when no file listed in the gcc -MMD file is newer than the object (headers too)."""
+    t = os.path.getmtime(obj)
+    text = open(dep_file, encoding="utf-8", errors="replace").read().replace("\\\n", " ")
+    rest = text.split(": ", 1)[1] if ": " in text else ""
+    for f in re.split(r"(?<!\\)\s+", rest):
+        f = f.replace("\\ ", " ").strip()
+        if f and os.path.exists(f) and os.path.getmtime(f) > t:
+            return False
+    return True
+
+
 def compile_one(src):
     is_cpp = src.endswith(".cpp")
     ext = ".cpp" if is_cpp else ".c"
     # Use relative path for unique obj name
     rel = os.path.relpath(src, ROOT).replace("\\", "_").replace("/", "_")
     obj = os.path.join(OUT, "obj", os.path.splitext(rel)[0] + ".o")
-    if os.path.exists(obj) and os.path.getmtime(obj) >= os.path.getmtime(src):
+    dep_file = obj[:-2] + ".d"
+    if os.path.exists(obj) and os.path.exists(dep_file) and up_to_date(obj, dep_file):
         return obj, None
 
     compiler = GXX if is_cpp else GCC
-    cmd = [compiler, "-c"]
+    cmd = [compiler, "-c", "-MMD", "-MF", dep_file]
     if is_cpp:
         cmd.append("-std=gnu++20")
     cmd += COMMON_FLAGS + [src, "-o", obj]

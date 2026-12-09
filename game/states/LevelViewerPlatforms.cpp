@@ -20,8 +20,8 @@ bool LevelViewer::isPlatformObject(const std::string& group, int type) {
     return group == "EventObject" && (type == 6003 || type == 6010 || type == 6025);
 }
 
-// Writes the tiles of one 1021 / 1016 / 1027 / 1019 / 1013 object: drawn like the pipes; Solid cells block, Semi cells are one-way floors.
-void LevelViewer::addPlatformCells(const nlohmann::json& o) {
+// The cells of one 1021 / 1016 / 1027 / 1019 / 1013 object (no side effects; buildStructures' pipe pre-pass reads them too).
+std::vector<PlatformCell> LevelViewer::platformCellsOf(const nlohmann::json& o) const {
     const int type = o.value("Type", 0), x = o.value("X", 0), y = o.value("Y", 0);
     auto tileAt = [this](int tx, int ty) { return tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles ? 0 : static_cast<int>(level_.tileAt(tx, ty)); };
     auto num = [&o](const char* key, int def) {
@@ -29,20 +29,31 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
         return f != o.end() && f->is_number() ? static_cast<int>(f->get<double>()) : def;
     };
     std::vector<PlatformCell> cells;
-    if (type == 1021) cells = semiSolidCells(x, y, num("Width", 3), num("Height", 0), num("SubType", 0), o.value("IsBodyPartOnly", false), level_.heightTiles, tileAt);
+    if (type == 1021) cells = semiSolidCells(x, y, num("Width", 3), num("Height", 0), num("SubType", kSemiDefaultSubType), o.value("IsBodyPartOnly", false), level_.heightTiles, tileAt);
     else if (type == 1016) cells = riverBridgeCells(x, y, num("Width", -1), tileAt);
     else if (type == 1027) cells = solidCells(x, y, num("Width", 3), num("Height", 3), num("SubType", 0), tileAt);
-    else if (type == 1019) cells = mushroomIslandCells(x, y, num("Width", 3), num("SubType", 0), level_.heightTiles, tileAt);
-    else if (type == 1013) cells = islandCells(x, y, num("Width", 3), level_.heightTiles, tileAt);
+    else if (type == 1019) cells = mushroomIslandCells(x, y, num("Width", 3), num("SubType", 0), level_.heightTiles, tileAt, num("Height", 0));
+    else if (type == 1013) cells = islandCells(x, y, num("Width", 3), level_.heightTiles, tileAt, num("Height", 0));
+    return cells;
+}
+
+// Writes the tiles of one 1021 / 1016 / 1027 / 1019 / 1013 object: drawn like the pipes; Solid cells block, Semi cells are one-way floors.
+void LevelViewer::addPlatformCells(const nlohmann::json& o) {
+    const int type = o.value("Type", 0), y = o.value("Y", 0);
+    auto num = [&o](const char* key, int def) {
+        auto f = o.find(key);
+        return f != o.end() && f->is_number() ? static_cast<int>(f->get<double>()) : def;
+    };
+    const std::vector<PlatformCell> cells = platformCellsOf(o);
     for (const PlatformCell& c : cells) {
         if (c.tx < 0 || c.ty < 0 || c.tx >= level_.widthTiles || c.ty >= level_.heightTiles) continue;
-        // Original SemiSolid::draw @005f6b50: body priority 14, top priority 15.
+        // Original SemiSolid::draw @005f6b50: body priority 14, top priority 15; Solid 1027 = main tiles, 15 (platformCellPriority).
         int tile = c.tile;
         bool darker = false;
         // Solid 1027 in a style whose tile sheet has no art at its cells (desert sheets: Anthony's invisible 8x8 block; the palette
         // icon, cell 195, is blank too): the chain in solidArtTile, so an already placed Solid is never invisible.
         if (type == 1027) tile = solidArtTile(c.tile, c.ty == y, darker);
-        backTiles_.push_back({c.tx, c.ty, tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14, false, darker, y, false, -1, num("Layer", 0)});
+        backTiles_.push_back({c.tx, c.ty, tile, 0, platformCellPriority(c), false, darker, y, false, -1, num("Layer", 0)});
         uint8_t& s = structureSolid_[static_cast<size_t>(c.ty) * level_.widthTiles + c.tx];
         if (c.coll == PlatformCell::Coll::Solid) s = 1;
         else if (c.coll == PlatformCell::Coll::Semi && s == 0) s = 2;
@@ -86,6 +97,8 @@ inline const uint8_t* px(const SDL_Surface* s, int x, int y) { return static_cas
 }  // namespace
 
 int LevelViewer::semiSolidIconSubType() {
+    // Sheets that cannot be compared: set 0, as before. The editor always writes the result, because an absent SubType
+    // reads as 2.1's default 1 (Platforms.h).
     if (!textures_ || theme_.tileImage.empty()) return 0;
     const std::string key = level_.gameTheme + "|" + level_.theme + "|" + theme_.tileImage;
     if (key == semiIconKey_) return semiIconSubType_;
@@ -162,6 +175,7 @@ void LevelViewer::spawnPlatforms() {
             p.moveDistance = static_cast<float>(num(o, "MoveDistance", 104));
             p.moveDuration = static_cast<float>(num(o, "MoveDuration", 6.0));
             p.anchor = static_cast<float>(num(o, "AnchorHeight", 80));
+            p.respawnMode = static_cast<int>(num(o, "RespawnMode", 0));
         }
         Lift l(type == 6003 ? Lift::Kind::Lift : Lift::Kind::SkyLift, static_cast<float>(num(o, "X", 0)), static_cast<float>(num(o, "Y", 0)), p, stageH);
         if (l.exists()) plat_.lifts.push_back(l);
@@ -174,15 +188,19 @@ void LevelViewer::updatePlatforms() {
     std::vector<Lift>& v = plat_.lifts;
     if (!v.empty()) {
         for (size_t i = 0; i < v.size(); ++i) v[i].riders = plat_.standing == static_cast<int>(i) ? 1 : 0;
-        // Enemies and items standing on a deck (before the deck moves; Lift.h claimRiders)
+        // Enemies, items, and Bill Blasters standing on a deck (before the deck moves; Lift.h claimRiders)
         claimRiders(v, enemies_, plat_.enemyOwner);
         claimRiders(v, items_, plat_.itemOwner);
+        claimRiders(v, b2_.blasters, plat_.blasterOwner);
+        claimRiders(v, b3_.bowserJrs, plat_.bossOwner);  // Bowser Jr. rides lifts like the other enemies (b6-smb1fix review)
         for (Lift& l : v) l.step(v);
+        const float camL = static_cast<float>(camX_), camR = camL + screenLayout().worldW;
+        for (Lift& l : v) l.tryRespawn(camL, camR);
         const float hw = player_.halfWidth(), px = player_.x(), feet = player_.y();
         if (plat_.standing >= 0) {
             const Lift& l = v[static_cast<size_t>(plat_.standing)];
             const bool over = px + hw > l.left() && px - hw < l.right();
-            if (l.fallen() || player_.vy() < 0 || !over || player_.swimming()) {
+            if (l.fallen() || !l.solid() || player_.vy() < 0 || !over || player_.swimming()) {
                 plat_.standing = -1;
             } else {
                 player_.shift(l.dx(), 0);
@@ -192,7 +210,7 @@ void LevelViewer::updatePlatforms() {
         if (plat_.standing < 0 && player_.vy() >= 0 && !player_.onGround() && !player_.swimming()) {
             for (size_t i = 0; i < v.size(); ++i) {
                 const Lift& l = v[i];
-                if (l.fallen() || !(px + hw > l.left() && px - hw < l.right())) continue;
+                if (l.fallen() || !l.solid() || !(px + hw > l.left() && px - hw < l.right())) continue;
                 if (plat_.prevFeet <= l.prevTop() + 1.0f && feet >= l.top()) {
                     plat_.standing = static_cast<int>(i);
                     player_.standOn(l.top());
@@ -202,6 +220,8 @@ void LevelViewer::updatePlatforms() {
         }
         carryRiders(v, enemies_, plat_.enemyOwner);
         carryRiders(v, items_, plat_.itemOwner);
+        carryRiders(v, b2_.blasters, plat_.blasterOwner);
+        carryRiders(v, b3_.bowserJrs, plat_.bossOwner);
         plat_.prevFeet = player_.y();
     }
 
@@ -273,8 +293,15 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
                 const int n = std::max(1, static_cast<int>(l.width()) / step);
                 // Types 10-14: deck frames 0x86-0x88 (Demo FUN_004d73a0 [C]), when this style's sheet has them.
                 const int base = l.onceDeck() && haveArt && mo->frames.size() > 0x88 ? 0x86 - 8 : 0;
+                const float gs = l.growScale();  // a respawned blue platform grows in from small (Lift.h growScale), about its centre
                 for (int i = 0; i < n; ++i) {
                     const int frame = base + (l.params().length == 1 || (i > 0 && i < n - 1) ? 9 : i == 0 ? 8 : 10);  // FUN_00593330: Length 1 = all frame 9
+                    if (gs < 1.0f && haveArt) {
+                        const float mx = l.x(), my = l.top() + h * 0.5f;
+                        const float ax = left + step / 2 + i * step, ay = top + 8;
+                        drawFrame(mo, moTex, frame, mx + (ax - mx) * gs, my + (ay - my) * gs, cx, cy, false, 0.0, gs);
+                        continue;
+                    }
                     piece(frame, left + step / 2 + i * step, top + 8, left + i * step, top, step, h);
                 }
             }

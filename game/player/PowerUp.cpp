@@ -21,7 +21,7 @@ constexpr Info kInfo[] = {
     {"Cloud", "MarioCloud", "Cloud", 0x31, true},             // 49
     {"Weird", "MarioWeird", "Weird", 0x1e, false},            // 30
     {"Mega", "MarioBig", "Mega", 0x36, false},                // 54; drawn 2x (the MarioGiant sheet is 4x, ours scales)
-    {"Bubble", "MarioBubble", "Bubble", 0x2e, true},          // 46 placed by eye (Demo-only sheet)
+    {"Bubble", "MarioBubble", "Bubble", 0x51, true},          // Demo 2.1 item-frame lookup (2052 and 2112)
 };
 static_assert(sizeof(kInfo) / sizeof(kInfo[0]) == static_cast<size_t>(Form::Count), "Info table out of step with Form");
 

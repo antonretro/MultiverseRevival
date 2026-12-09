@@ -55,6 +55,12 @@ if (Test-Path $FontDir) {
 } else {
     Write-Warning "No ${FontDir}: Japanese / Chinese / Korean / Arabic text will show only where Unifont or the system font has it"
 }
+# The Revival ability cards AbilityCard{Double,Long,Triple}Jump.png (Demo 2.1 art, Nintendo-derived, never in git): made into
+# data\ours from the play folder's Demo 2.1 data before any pak takes data\ours, so no package ships without them.
+$cardSrc = "$PlayFolder\Data\Demo 2.1"
+if (-not (Test-Path "$cardSrc\Resources\Sprite\AbilityFlag.sprite")) { throw "No $cardSrc\Resources\Sprite\AbilityFlag.sprite for the ability cards" }
+python -I "$repo\tools\make_ability_cards.py" $cardSrc - "$repo\data\ours\Resources\Sprite" | Out-Host
+if ($LASTEXITCODE) { throw 'make_ability_cards failed' }
 if (-not ($Windows -or $Android -or $WiiU -or $N3DS -or $Wii)) {
     $Windows = $Android = $WiiU = $true
     $N3DS = Test-Path "$N3dsBuild\MultiverseRevival.cia"  # only when a 3DS build is there

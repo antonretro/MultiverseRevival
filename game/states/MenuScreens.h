@@ -1,5 +1,6 @@
 #pragma once
 #include <functional>
+#include <memory>
 #include <string>
 #include <SDL_keycode.h>
 #include <array>
@@ -118,6 +119,9 @@ public:
     void setUpdateNotice(std::string text) { notice_ = std::move(text); }
     bool hasUpdateNotice() const { return !notice_.empty(); }
     bool hitNotice(int x, int y) const;
+    // Ours-only mode (no graphics pack): a small pill "Graphics pack not installed ..." with a real "How to add the graphics" button.
+    void setGraphicsNotice(bool on) { graphicsNotice_ = on; }
+    bool hitGraphicsButton(int x, int y) const;
     // The local profile's name, flag (WorldFlag frame, -1 = none) and avatar, shown in the chip. Call when it changes.
     void setUnreadMail(int n) { unreadMail_ = n; }  // the dot on the Mail icon
     void setProfile(std::string name, pixelart::Bitmap avatar, int flag = -1, int avatarBg = 0) {
@@ -181,10 +185,13 @@ private:
     std::string logoPng_, version_;
     std::string notice_;  // the update notice (setUpdateNotice)
     mutable kit::FRect noticeRect_{};   // in kit units
+    bool graphicsNotice_ = false;       // setGraphicsNotice
+    mutable kit::FRect graphicsBtn_{};  // its button, in kit units
     std::string profileName_;
     pixelart::Bitmap profileAvatar_;
     int profileFlag_ = -1, profileBg_ = 0;
     bool imageLogo_ = false;  // logoPng_ is a whole picture, not an Etc sheet
+    int logoScale_ = 1;       // its picture pixels per design unit (titlelogo::pictureScale: 4 for ours on PC)
     mutable SDL_Texture* logoTex_ = nullptr;  // created on first draw (needs the renderer)
     // Hit rects measured by layout() / draw() (kit units).
     mutable kit::FRect rects_[kItemCount]{};
@@ -285,13 +292,17 @@ class ConfirmDialog : public MenuScreenBase {
 public:
     enum class Action { None, Yes, No };
 
-    void open(std::string question, std::string no = "No, It's mistake!", std::string yes = "Yes, Please!");
+    // `icon`: the badge's picture (Warning by default; Reset for "Restart now").
+    void open(std::string question, std::string no = "No, It's mistake!", std::string yes = "Yes, Please!",
+              kit::Icon icon = kit::Icon::Warning);
     void pointer(int x, int y, bool click);  // window-UI coordinates
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    kit::Icon icon() const { return icon_; }
 
 private:
     std::string question_, no_, yes_;
+    kit::Icon icon_ = kit::Icon::Warning;
     int ptrX_ = -1, ptrY_ = -1;
     bool pendingMove_ = false, pendingClick_ = false;
     UiMenu menu_;
@@ -319,8 +330,9 @@ private:
 // own); dimmed and skipped where it cannot apply (a Challenge run, a stage with no file).
 class PauseMenu : public MenuScreenBase {
 public:
-    enum class Action { None, Continue, Restart, GiveUp, SoundSettings, EditLevel, Screenshot, BugReport, GoToTitle };
-    enum Item { kContinue, kRestart, kGiveUp, kSoundSettings, kEditLevel, kScreenshot, kBugReport, kGoToTitle, kItemCount };
+    // kOptions (Beta 6 #23): Demo 2.1's "Sound settings" slot opens the full Options screen (the title's), labelled "Options".
+    enum class Action { None, Continue, Restart, GiveUp, Options, EditLevel, Screenshot, BugReport, GoToTitle };
+    enum Item { kContinue, kRestart, kGiveUp, kOptions, kEditLevel, kScreenshot, kBugReport, kGoToTitle, kItemCount };
     // Before open(): can the stage be edited, and would that make a copy (changes the hint).
     void setEditable(bool canEdit, bool makesCopy);
     // The last item's text: "Go to Title" (Demo 2.1) only from the title; else where the stage came from ("Back to Levels" ...).
@@ -379,13 +391,15 @@ private:
 class OptionsScreen : public MenuScreenBase {
 public:
     enum class Action { None, Changed, Controls, Profile, TestOnline, WhatsNew, Tutorial, Back };
+    // kViewZoom: in-level Zoom slider, GameConfig "ZoomPercent" 50..200 (100 reads "Original"; Screen.h playZoomPct, ours).
     // kView: world view size (Original 416x240 / Fill window / Large; v7.8's "AspectRatio" option, labels ours).
-    // kPixelPerfect ("Pixel grid") / kFrameRate / kCamera: GameConfig pixelPerfect / frameRate / cameraMode (ours).
+    // kPixelPerfect ("Pixel grid") / kFrameRate: GameConfig pixelPerfect / frameRate (ours). No Camera row (Beta 6 #24b:
+    // always the Revival camera, GameConfig::cameraMode).
     // kCharacter: GameConfig "Character" (ours). kAccent: GameConfig "UiAccent" (ours, D1). kProfile / kOnline /
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
-                kFrameRate, kVSync, kHudStyle, kCamera, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
-                kTutorial, kControls, kUiTheme, kHeaderFont, kNeoarcPictures, kHelper, kLanguage, kRealtimeTimer, kShake, kDialogue, kItemCount };  // kUiTheme: GameConfig "UiTheme" (edlook list); kLanguage: GameConfig "Language" (engine/ui/Lang.h); kRealtimeTimer / kShake: Demo 2.1 config
+                kFrameRate, kVSync, kHudStyle, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
+                kTutorial, kControls, kUiTheme, kHeaderFont, kNeoarcPictures, kHelper, kLanguage, kRealtimeTimer, kShake, kDialogue, kMenuFont, kMenuAnim, kPerformance, kShowFps, kViewZoom, kWonder3D, kPauseMusic, kDustFx, kLogo, kItemCount };  // kLogo: GameConfig "Logo" (game/ui/TitleLogos.h); kDustFx: GameConfig "DustEffects" (ours); kPauseMusic: GameConfig "PauseMusic" (engine/audio/PauseMusic.h); kUiTheme: GameConfig "UiTheme" (edlook list); kLanguage: GameConfig "Language" (engine/ui/Lang.h); kRealtimeTimer / kShake: Demo 2.1 config
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };
     enum class Zone { Tabs, Rows, Footer, Search };
@@ -408,6 +422,19 @@ public:
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
 
     GameConfig config;
+    // kWonder3D picks the renderer before the window opens (app/main.cpp): the value the game started with. A different
+    // value shows "Restart to apply" (a renderer cannot change mid-run).
+    bool wonder3dAtLaunch = false;  // the default (off)
+    // Wonder 3D backgrounds differs from the launch value: the caller offers "Restart now" (game/screens/Options.cpp).
+    bool restartNeeded() const { return config.wonder3d != wonder3dAtLaunch; }
+    // Its question. From the pause menu it also says the stage's progress is lost (the new copy starts at the title).
+    static std::string restartQuestion(bool on, bool fromPause) {
+        return std::string(on ? "Restart now to turn on Wonder 3D backgrounds?" : "Restart now to turn off Wonder 3D backgrounds?") +
+               (fromPause ? " Your progress in this stage will be lost." : "");
+    }
+    // Peach on the Character row (Beta 6 #24a): only when the playing style has a real Peach sheet (the caller sets it on open).
+    bool peachAvailable = true;
+    std::vector<int> characterChoices() const;  // the row's heroes as indices into character::kNames
     int tab() const { return tab_; }
     void setTab(int t);
     Zone zone() const { return zone_; }
@@ -547,6 +574,9 @@ public:
     void pointer(int x, int y, bool click);  // window-UI coordinates
     void wheel(int dy);
     float scrollTarget() const { return target_; }  // where the roll is heading (u from the top)
+    // Options > Logo: the logo picture the hero shows instead of the "MULTIVERSE REVIVAL" text ("" = the text).
+    void setLogo(const std::string& png);
+    const std::string& logo() const { return logoPng_; }
 
     enum class Kind { Heading, Label, Name, Note, Gap };
     struct Line {
@@ -557,6 +587,9 @@ public:
 
 private:
     std::vector<Line> lines_;
+    std::string logoPng_;
+    mutable std::shared_ptr<SDL_Texture> logoTex_;  // loaded on first draw (needs the renderer)
+    mutable bool logoTried_ = false;
     mutable float target_ = 0;
     int idle_ = 0, pendingWheel_ = 0;
     bool pendingBack_ = false, dragBar_ = false;
@@ -578,7 +611,7 @@ private:
 //   font, white; then the HUD. The card holds 150 frames (FUN_004EC550: timer == 0x96) and then
 //   starts a 30-frame transition. Confirmed. Not traced: the y of the WORLD line (80 here,
 //   placed by eye) and where the character is drawn (left of "*", placed by eye).
-//   The modern branch (character select, blinking lives) is not reproduced.
+//   The modern branch's character select (Demo 2.1 StageIntroVisualizerV4) is: setSelecting / character::introRoster.
 class StageIntroCard : public MenuScreenBase {
 public:
     enum class Action { None, Done };
@@ -593,13 +626,31 @@ public:
     // creator: the level's author, drawn under the title. infiniteLives: draw an infinity mark instead of the number.
     void open(std::string worldName, int lives, bool infiniteLives = false, std::string creator = {}, std::string character = "Mario");
     // 1.0 (ours, D4 stage intro): only the hero being played is shown, a bit bigger, above the lives (Anthony: "since I'm just playing as
-    // one character, why do a bunch of characters show up?"). When the level allows more than one, small arrows beside him (with the
-    // key / pad words) switch with Left / Right or a click / tap on an arrow, the new hero sliding in. Confirm does NOT skip: the
-    // original card cannot be skipped [C], it always holds 150 frames.
+    // one character, why do a bunch of characters show up?"). While selecting (setSelecting), small arrows beside him (with the
+    // key / pad words) switch with Left / Right or a click / tap on an arrow, the new hero sliding in, and a Start pill under him
+    // (or confirm) picks. Confirm does not skip the card: it holds at least 150 frames [C].
     Action update(const UiInput& in);
-    // A click / tap in window-UI coordinates (the Intro screen's mouse events): on an arrow it switches the hero.
+    // A click / tap in window-UI coordinates (the Intro screen's mouse events): on an arrow it switches the hero, on Start it picks.
+    // Without a click it only moves the hover.
     void pointer(int uiX, int uiY, bool click);
     static constexpr int kSlideFrames = 8;  // the quick slide when the hero changes
+    // The one whole-number scale every hero on the row is drawn at (Beta 6 item 21: same form, same scale): x2 while the
+    // tallest small-sheet frame on the row fits 20 px, else x1 (big / HD sheets). Empty: x2.
+    static int heroScaleFor(const std::vector<int>& frameHeights) {
+        int tallest = 0;
+        for (int h : frameHeights) tallest = std::max(tallest, h);
+        return tallest <= 20 ? 2 : 1;
+    }
+    // Demo 2.1's character select (character::introRoster [C]): call after open() with true on the first entry of a stage whose
+    // roster has 2+ heroes. The card then waits for the pick: Left / Right (or the arrows) move around the row and wrap, the
+    // "Start" pill or confirm picks; it ends kAfterPickFrames after the pick (V4 state 4 lasts 0x3c frames [C]) and never
+    // before the usual 150. Without it the card closes on time: with 2+ heroes (a stage listing nobody) Left / Right still
+    // switch while it shows (browsing, as before the select); after a death or with one hero nothing can be switched.
+    void setSelecting(bool on) { selecting_ = on && roster_.size() > 1; }
+    bool selecting() const { return selecting_; }
+    // The non-blocking card (no select): more than one hero, Left / Right switch while it shows, it closes on time.
+    bool browsing() const { return !selecting_ && sincePick_ < 0 && roster_.size() > 1; }
+    static constexpr int kAfterPickFrames = 60;
     // The character picked since the last call ("" when none): the caller sets the player's character to it.
     std::string takeCharacterChange() { std::string c = std::move(chosen_); chosen_.clear(); return c; }
     int selectedCharacter() const { return selected_; }  // position in the roster
@@ -675,8 +726,12 @@ private:
     int selected_ = 0;
     int slidePrev_ = -1, slideDir_ = 0, slideT_ = 0;  // the hero sliding out (roster position) / +1 right / -1 left / frames left
     int pendingStep_ = 0;  // from pointer(): -1 / +1
+    bool selecting_ = false;     // setSelecting: waiting for the pick
+    bool pendingPick_ = false;   // from pointer(): the Start pill was clicked
+    int sincePick_ = -1;         // frames since the pick (-1: no pick made on this card)
+    mutable float ptrX_ = -1, ptrY_ = -1;  // the pointer in kit units (hover on the Start pill)
     struct HitBox { float x = 0, y = 0, w = 0, h = 0; bool contains(float px, float py) const { return w > 0 && px >= x && py >= y && px < x + w && py < y + h; } };
-    mutable HitBox arrowL_, arrowR_;  // kit units, set by draw()
+    mutable HitBox arrowL_, arrowR_, startBtn_;  // kit units, set by draw()
     void step(int dir);
     bool hd_ = false;
     std::string chosen_;

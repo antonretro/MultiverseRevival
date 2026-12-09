@@ -68,6 +68,9 @@ public:
     void draw(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y, unsigned argb, Align align,
               Style style) const;
     static constexpr unsigned kOutlineArgb = 0xFF000000;
+    // A fractional offset (drawing units) for the glyphs of the following draws, so world text moves at sub-pixel positions
+    // like sprites (free world pass only; 0, 0 = whole pixels). Set before a world text draw and put back to 0, 0 after.
+    static void setSubpixel(double x, double y);
 
     // Text is UTF-8; code points up to U+00FF map straight to frames (Latin-1), anything
     // else becomes '?'. Plain ASCII passes through unchanged.

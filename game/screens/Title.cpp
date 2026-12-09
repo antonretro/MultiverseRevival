@@ -12,6 +12,12 @@ bool Title::event(SDL_Event& e) {
         SDL_Event h = e;  // title picture menu: hover focuses, left click activates
         a.window.toUi(h);
         const bool motion = e.type == SDL_MOUSEMOTION;
+        if (!motion && h.button.button == SDL_BUTTON_LEFT && a.args.oursOnly && a.title->hitGraphicsButton(h.button.x, h.button.y)) {
+            a.askYesNo("The graphics pack is not installed, so the built-in Stickman style is playing. To get the Mario styles, "
+                       "download the Graphics Pack from the project page and put its folder next to the game (or list it in data_folders.txt).",
+                       "Close", "OK", [&](bool) { a.title->showMenu(); a.screen = ScreenId::Title; });
+            return true;
+        }
         if (!motion && a.updateAvailable && h.button.button == SDL_BUTTON_LEFT && a.title->hitNotice(h.button.x, h.button.y)) { a.openUpdate(); return true; }
         a.title->pointer(motion ? h.motion.x : h.button.x, motion ? h.motion.y : h.button.y, !motion && h.button.button == SDL_BUTTON_LEFT);
         return true;
@@ -93,7 +99,7 @@ void Title::update(const UiInput& in) {
 }
 
 void Title::music() {
-    a.audio.playBGM(mvr::TitleScreen::kBgm);
+    a.playTitleBgm();
 }
 
 const MenuScreenBase* Title::menu() {
@@ -101,6 +107,7 @@ const MenuScreenBase* Title::menu() {
 }
 
 void Title::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
+    a.musicScreen.prewarm(a.args.dataDirs);  // list the jukebox tracks in the background while the title is up
     if (a.avatarFaceOf != a.config.character) {  // the default face follows Options > Character
         a.avatarFaceOf = a.config.character;
         a.avatarFace = mvr::profile::characterFace(a.avatarDirs, a.config.character);
@@ -111,6 +118,7 @@ void Title::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] in
         a.mailAll = mvr::mail::build(a.changes, mvr::profile::current().name);
         a.mailBuilt = true;
     }
+    a.title->setGraphicsNotice(a.args.oursOnly);
     a.title->setUnreadMail(mvr::mail::unread(a.mailAll));
     a.title->setProfile(mvr::profile::current().name, mvr::profile::shownAvatar(mvr::profile::current().avatar, a.avatarFace),
                       mvr::profile::current().flag, mvr::profile::current().avatarBg);

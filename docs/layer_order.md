@@ -96,3 +96,49 @@ priority 49 here: he draws at 28 like normal Mario, under items and enemies. Cha
 
 Still approximations (not 1:1): objects at 17-23 and 43-44 (FireBar, NPC, Yoshi, helmets, projectiles) are drawn in one block before Mario;
 the semisolid-top vs main-tile tie uses our own order; Demo 2.1 numbers are unconfirmed.
+
+## Revival vs 2.1 vs 7.8 (Beta 6 #16, 2026-12-08)
+Both numbers read per class: Demo 2.1 = the priority virtual at vftable +0x500 of `bin/demo2.1/Mario.exe` (RTTI vftables), 7.8 =
+vftable +0x3b8 (Ghidra's vfunction239) of `bin/v7.8-2023/Mario.exe` (the build `export/Mario78` was made from), plus the explicit
+numbers in the draw functions. Low = back. "Before" is Revival before this change. [C] for every 2.1 / 7.8 number below.
+
+| Object | Revival before | Demo 2.1 | 7.8 | Revival now |
+|---|---|---|---|---|
+| main tile layer | 33 | 33 | 28 (body pieces 27) | 33 |
+| Piranha Plant moving in / out | 32 | 32 (FUN_0046d530) | 27 (00468bf0) | 32 |
+| Piranha Plant out (3003 / 3026 / jumping) | 59 (enemies pass) | 46 | 40 (= Mario) | 59 (unchanged, see below) |
+| Thwomp, Podoboo, FireBar body, RotoDisc, Ball'n'Chain, Skewer, Magnet | 36 | 36 (0045e060) | 30 (0046f1b0) | 36 (band Low) |
+| NPC | 36 | 39 (004ef250) | 33 (00449e80) | 36 (band Low) |
+| gizmos / events (Bill Blaster, Burner, Cannon, Bridge, P-Switch, Princess, Spring, doors, signs) | 36 | 46 (004f62d0) | 40 default | 36 (band Low) |
+| Goal Post left post / bar / right post | all 36 | 32 / 47 / 71 (FUN_004ea2f0) | 27 / 41 / 58 (GoalPost::vfunction48) | 32 / 47 / 71; bar hidden once hit (2.1 and 7.8 draw it only in state 0) |
+| items, coins | 47 | 47 (005b8410) | 41 (0066ff10) | 47 |
+| Wiggler | 36 | 58 (0048c2c0) | 52 (00488870) | 59 (band Enemy) |
+| enemies in enemies_ (Goomba, Koopa, Buzzy, Spiny, Bullet Bill...) | 59 | 59 (005ade80) | 53 (006e2b20) | 59 |
+| every other enemy class (Bros, Chomp, Bowser, Bob-omb, Rex, Chuck, Pokey, Lakitu, Blooper, Cheep, Dry Bones, Monty, Magikoopa, Ice Bros, bosses, Custom Enemy...) | 36 | 59 | 53 | 59 (band Enemy) |
+| what Yoshi's tongue holds | (removed at once) | its own (enemy 59) | its own (53) | 59, riding the tip |
+| Yoshi | 36 | 61 (0050b9c0) | 35 (005a8860) | 61 (band Yoshi) |
+| Mario | 67 | 67 (005e8bd0) | 40 (00674c30) | 67 |
+| Shoe, Clown Car, helmets on the ground | 36 | 69 (0059e880) | 56 (0068d480) | 69 (band High) |
+| projectiles: hammers, Bros' fireballs, boomerangs, Ice Balls, Bowser fire, Dry Bowser fire | 36 | 70 (explicit 0x46) | 57 | 70 (band High) |
+| Banzai Bill | 36 | 70 (0049ce10) | - | 70 (band High) |
+| Bullet Bill | 59 | 70 (00479e70) | 57 (00478f90) | 59 (not moved: it lives in enemies_) |
+| Yoshi's tongue | 36, a pink box drawn by us | 70 (FUN_00453eb0, Bullet frames 10 / 11) | 57 (YoshiTongue::vfunction48, frames 10 / 11) | 70, Bullet frames 10 / 11 |
+| Mario's fireballs / form projectiles | 47 (with items) | 70 | 57 | 47 (not moved yet) |
+| MapObjectPipe | 71 | 71 | 58 | 71 |
+| main-layer / stage liquid | 32 | 73 / 74 | 61 | 32 (held back, see the liquid note above) |
+| Boo, Eerie, Bumper, Grinder | 36 | 75 (00487f10, 00499520) | 62 (004852b0, 0045d2c0) | 75 (band Top) |
+| Fire Bar balls | 36 | 75 | 41 (2019) | 75 (band Top) |
+| effects | 81 | 81 | 65 | 81 |
+
+How: `LevelViewer::render` calls `drawV78Objects` (and with it drawBatch1 / 2 / 3 / drawFinal) once per band (`ObjBand` Low 36-46,
+Enemy 58-59, Yoshi 61, High 69-70, Top 75); each object list draws only in its band (`band(list, ObjBand::X)`). The Goal Post
+has its own three calls (`drawGoalPosts`), Yoshi's tongue its own (`drawYoshiTongues`).
+
+### Where 2.1 and 7.8 disagree (kept at 2.1; Anthony decides)
+- **Mario vs items and enemies**: 2.1 Mario 67 over items 47 and enemies 59; 7.8 Mario 40 under items 41 and enemies 53. In
+  2.1 Mario covers a Goomba / coin he overlaps; in 7.8 the Goomba / coin covers Mario.
+- **Yoshi vs items and enemies**: 2.1 Yoshi 61 over both; 7.8 Yoshi 35 under items, enemies (and NPC-level gizmos 40). Both put
+  Yoshi under Mario.
+- **Piranha Plant (out) vs Mario**: 2.1 46, under Mario 67 and under items 47; 7.8 40, the same number as Mario (call order
+  decides). Revival keeps it with the enemies (59): under Mario either way.
+- **Gizmos / NPC vs items**: 2.1 gizmos 46 / NPC 39 under items 47; 7.8 default 40 / NPC 33 under items 41. Same order, no decision.

@@ -10,6 +10,7 @@ namespace mvr {
 struct PlayerInput {
     bool left = false, right = false, up = false, run = false, jump = false, down = false;
     bool item = false;  // button 6: release the item box's item (card ItemBox 0x20); the physics never reads it
+    bool spin = false;  // dedicated Spin button (S / R1 / L1): Spin Jump on ground, Air Spin in mid-air
 };
 
 // Small Mario: walking, running, skidding, jumping and swimming with the Demo 2.1 rules and constants, and
@@ -32,6 +33,11 @@ public:
     bool highWaterJump() const { return highWaterJump_; }
     void setWallJump(bool on) { wallJump_ = on; }
     bool wallSliding() const { return wallSliding_; }
+    bool wallKicked() const { return wallKicked_; }  // a wall kick started this tick (the viewer plays its jump sound)
+    // One-shot read for the sound: the viewer skips tick() on vine / Sky ticks, so a plain read would replay it each tick.
+    bool takeWallKick() { const bool k = wallKicked_; wallKicked_ = false; return k; }
+    void setSlopeSlide(bool on) { slopeSlide_ = on; if (!on) slopeSliding_ = false; }
+    bool slopeSliding() const { return slopeSliding_; }
     static constexpr float kWallSlideSpeed = 1.25f, kWallKickSpeed = 2.0f;
     static constexpr int kWallLockTicks = 8;
 
@@ -53,7 +59,8 @@ public:
     static constexpr float kFloatFallSpeed = 1.0f;
     //   Cloud / Bubble: one extra jump in the air (jumpPressed, then airTicks reset). Ours (NSMB rule) -> inferred.
     void setExtraJumps(int n) { extraJumps_ = extraJumpsMax_ = n; }
-    //   Propeller: a normal jump starts a spin that carries Mario up for kSpinTicks ticks. Ours -> inferred.
+    //   Propeller: Up + Jump starts a spin that carries Mario up for kSpinTicks ticks (trigger [C] Demo 2.1 state 0x1f;
+    //   rise numbers ours [I]). A plain jump is the normal jump.
     void setPropeller(bool on) { propeller_ = on; }
     static constexpr int kSpinTicks = 45;
     static constexpr float kSpinRiseSpeed = -1.5f;
@@ -62,6 +69,12 @@ public:
     // MaxSpeedOnAirSpinJump instead of MaxSpeedOnAirNormalJump (FUN_005fe470 reads another field in 0x1b [C]; which one [I]).
     void setSpinJump(bool on) { spinJump_ = on; }
     bool spinJump() const { return spinJump_; }
+    // Air spin (card AirSpin 0x400, state 0x11): entry vy -0.5 (FUN_005d2b50 case 0x11 [C]); then 13 ticks with no gravity,
+    // gravity x0.25 up to tick 18, then the normal fall (FUN_005dc9b0 [C]). Air control stays as in the fall [I].
+    static constexpr int kAirSpinTicks = 18, kAirSpinFloatTicks = 12;
+    static constexpr float kAirSpinGravity = 0.25f, kAirSpinVy = -0.5f;
+    void startAirSpin() { airSpinT_ = 0; vy_ = kAirSpinVy; jumpState_ = false; holdTicks_ = -1; }
+    bool airSpinning() const { return airSpinT_ >= 0; }
     //   Weird (2026 / 2103): lanky high-jump form. Ground and cloud jumps start at jumpSpeed x 1.25 and airborne
     //         gravity is x 0.78 ("floaty"). Both numbers are [guess]: the original's Weird jump was not decoded (the
     //         WeirdMushroom class only holds the item's frame and sound; ControllableObject's jump table is unread).
@@ -90,6 +103,9 @@ public:
     // Pushed by an object (6045 Bumper, ControllableObject::vf168): new speed, airborne. Status: confirmed speeds come
     // from the caller; leaving the ground and the fall state while rising are inferred.
     void push(float vx, float vy);
+    // A stronger jump (double / triple / long / super jump cards): sets the speeds of a jump that has just started and keeps the
+    // jump state, so letting go of the button still cuts it short.
+    void boostJump(float vx, float vy) { vx_ = vx; vy_ = vy; }
     // Moving platforms (game/objects/Lift.h): carried by it / standing on a deck whose top is feetY. Status: inferred.
     void shift(float dx, float dy) { x_ += dx; y_ += dy; }
     void standOn(float feetY) { y_ = feetY; vy_ = 0; onGround_ = true; }
@@ -186,7 +202,7 @@ public:
     // PlayableCharacterDefine defaults, FUN_005b8470 [C]).
     static constexpr float kHalfWidth = 6.0f;
     static constexpr float kSmallHeight = 16.0f;  // confirmed: ControllableObjectSmallHeight
-    static constexpr float kBigHeight = 32.0f;
+    static constexpr float kBigHeight = 30.0f;  // never 32 px: 30 px fits 2-tile gaps cleanly (Anthony)
 
 private:
     void walk(const PlayerInput& in, bool water);
@@ -200,7 +216,7 @@ private:
     void moveX(const SolidFn& isSolid);
     void moveY(const SolidFn& isSolid);
     bool stepOntoFlat(const SolidFn& collisionAt, int tx, int ty, int top);
-    bool slopeFloor(const SolidFn& collisionAt, float lo, float hi, float& surface, float minY, float maxY) const;
+    bool slopeFloor(const SolidFn& collisionAt, float lo, float hi, float& surface, float minY, float maxY, int* dirOut = nullptr) const;
 
     PhysicalProperties props_;
     GroundRules ground_;
@@ -213,6 +229,9 @@ private:
     bool slippery_ = false;
     bool headHit_ = false;
     bool slopeContact_ = false;  // stood on a slope surface last tick (lets moveX step onto the flat end of a slope)
+    bool slopeSlide_ = false;    // ability card SlopeSlide (0x4000): off unless the stage ticks it (original levels unchanged)
+    bool slopeSliding_ = false;  // actively sliding down a slope (bowls through enemies)
+    int slopeDir_ = 0;           // +1 downhill right, -1 downhill left, 0 flat
     bool skidState_ = false;  // the skid state (005dbb70): runs until vx passes zero towards the facing side
     bool jumpState_ = false;  // the jump state (light gravity while rising); false in the air = fall state
     bool swimming_ = false;   // the swim state (005de020)
@@ -220,6 +239,7 @@ private:
     bool classicPack_ = false, invincible_ = false;
     bool frog_ = false, float_ = false, propeller_ = false, giant_ = false, extraJumped_ = false, weird_ = false;
     int extraJumps_ = 0, extraJumpsMax_ = 0, spinTicks_ = 0;
+    int airSpinT_ = -1;  // air spin state timer (-1 = not spinning)
     float bigHeight_ = kBigHeight, smallHeight_ = kSmallHeight, curH_ = kSmallHeight;
     float costumeStand_ = 0, costumeCrouch_ = 0, halfW_ = kHalfWidth, widenedBy_ = 0;
     float rideStand_ = 0, rideCrouch_ = 0;  // Yoshi rider body (setRide)
@@ -244,7 +264,7 @@ private:
     int facing_ = 1;
     int pMeter_ = 0;
     bool spinJump_ = false;
-    bool wallJump_ = false, wallSliding_ = false;
+    bool wallJump_ = false, wallSliding_ = false, wallKicked_ = false;
     bool highWaterJump_ = true;  // ability card HighJumpOutOfWater
     int wallLock_ = 0, wallLockDir_ = 0;  // ticks left / direction (-1 left, 1 right) steering is blocked after a kick
     int wallSide(const SolidFn& isSolid, const PlayerInput& in) const;

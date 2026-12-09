@@ -41,7 +41,7 @@ std::vector<MapCell> LevelViewer::batch2Cells(const nlohmann::json& o) const {
     else if (type == 1024) liquidCells(x, y, tileAt, cells, kPoisonTop, kPoisonBody);
     else if (type == 1025) liquidCells(x, y, tileAt, cells, kLavaTop, kLavaBody);
     else if (type == 1014) riverCells(x, y, tileAt, cells);
-    else if (type == 1018) cells = blasterCells(x, y, blasterLength(x, y, o.value("Height", 2), tileAt));
+    // 1018 Bill Blaster is now dynamic (gravity + moving platforms, #54); drawn & collided via b2_.blasters.
     return cells;
 }
 
@@ -69,9 +69,12 @@ void LevelViewer::spawnBatch2() {
         if (t) SDL_DestroyTexture(t);
     b2_.reset();
     Batch2State& b = b2_;
+    // Clamped to +-1e9 (NaN = the default): the int casts of these numbers stay defined for anything an internet level holds.
     auto num = [](const nlohmann::json& o, const char* key, double def) {
         auto it = o.find(key);
-        return it != o.end() && it->is_number() ? it->get<double>() : def;
+        if (it == o.end() || !it->is_number()) return def;
+        const double d = it->get<double>();
+        return d != d ? def : std::clamp(d, -1.0e9, 1.0e9);
     };
     auto flag = [](const nlohmann::json& o, const char* key, bool def) {
         auto it = o.find(key);
@@ -96,7 +99,8 @@ void LevelViewer::spawnBatch2() {
                                        static_cast<int>(num(o, "RealType", 8)), classic, seed++);
                 b.bowsers.back().setLevelBottom(bottom);
             } else if (type == 3021) {
-                b.chomps.emplace_back(x, y, flag(o, "ChainedToStake", true), flag(o, "PowerUp", false), 3021 + seed++);
+                b.chomps.emplace_back(x, y, flag(o, "ChainedToStake", true), flag(o, "PowerUp", false), 3021 + seed++,
+                                      flag(o, "Winged", false) || num(o, "Winged", 0) != 0);  // Winged: the sine flutter (vf115)
                 b.chomps.back().setLevelBottom(bottom);
             }
         }
@@ -134,7 +138,8 @@ void LevelViewer::spawnBatch2() {
                 case 6029: b.goalPosts.emplace_back(x, y); break;
                 case 6040:
                     // IsFront defaults to off: the PixelArt ctor (Mario78 PixelArt.c, 0x1798) sets it to 0 [C]; we had it on.
-                    b.arts.emplace_back(x, y, str(o, "PixelArtID"), flag(o, "IsFront", false), static_cast<int>(num(o, "Opacity", 100)),
+                    // A comma list shows its first picture (PixelArt.h): the whole text matched no picture and drew nothing.
+                    b.arts.emplace_back(x, y, PixelArt::firstId(str(o, "PixelArtID")), flag(o, "IsFront", false), static_cast<int>(num(o, "Opacity", 100)),
                                         static_cast<int>(num(o, "Scale", 2)), flag(o, "FlipH", false), flag(o, "FlipV", false),
                                         static_cast<float>(num(o, "Angle", 0)), static_cast<int>(num(o, "Behavior", 0)),
                                         static_cast<int>(num(o, "Brightness", 0)));
@@ -268,7 +273,13 @@ void LevelViewer::updateBatch2() {
         b.seq = Batch2State::Seq::PostHit;
         b.seqTicks = 0;
         b.keepJingle = true;
-        if (!demo_) Audio::get().playBGM("HitGoalPost", false);  // not under the title (its demo)  // GameStateHitGoalPost::vf3 (confirmed name)
+        // GameStateHitGoalPost entry (Demo 2.1 @00639f10 [C]): the enemies still in play pop away for points (FUN_005ca270),
+        // and Mario is set walking right (player vf 0x48(1); 7.8 vf 0x30(1), the same call GameStateCutBridge makes when
+        // Mario walks on after the castle jingle) until the 450-tick tally. Before this he stood frozen at the bar while the
+        // enemies froze in place (Beta 6 #15).
+        b.walk = true;
+        goalClearEnemies();
+        if (!demo_ && !scenery_) Audio::get().playBGM("HitGoalPost", false);  // not under the title (its demo)  // GameStateHitGoalPost::vf3 (confirmed name)
         return;
     }
     // Princess -> rescue.
@@ -281,9 +292,40 @@ void LevelViewer::updateBatch2() {
         return;
     }
 
-    // Bill Blasters.
+    // Bill Blasters: gravity, stacking, solid collision for Mario, and firing (#54).
     const float camL = static_cast<float>(camX_), camR = camL + screenLayout().worldW;
+    auto blasterSolid = [this](int tx, int ty) {
+        const TileCollision tc = collisionAt(tx, ty);
+        return tc == TileCollision::Solid || tc == TileCollision::SemiSolid;
+    };
     for (BillBlaster& bb : b.blasters) {
+        const float before = bb.bottom();
+        bb.tickGravity(blasterSolid, stageGravity_, stageH);
+        for (const BillBlaster& other : b.blasters) {
+            if (&other == &bb || other.fallen()) continue;
+            if (bb.left() < other.right() && bb.right() > other.left() && before <= other.top() + 0.5f && bb.bottom() > other.top())
+                bb.landOn(other.top());
+        }
+    }
+    if (alive) {
+        for (const BillBlaster& bb : b.blasters) {
+            if (bb.fallen()) continue;
+            const float cx0 = player_.x(), cy0 = player_.y();
+            const SolidHit h = resolveAgainstRect(cx0 - player_.halfWidth(), cy0 - ph, cx0 + player_.halfWidth(), cy0, player_.vy(),
+                                                  bb.left(), bb.top(), bb.right(), bb.bottom());
+            if (!h.hit) continue;
+            if (h.landOn) {
+                if (bb.carriedDx() != 0.0f) player_.shift(bb.carriedDx(), 0.0f);
+                player_.standOn(h.landY);
+            } else if (h.headHit) {
+                player_.bumpHead(h.headY);
+            } else {
+                player_.shift(h.dx, 0.0f);
+            }
+        }
+    }
+    for (BillBlaster& bb : b.blasters) {
+        if (bb.fallen()) continue;
         const bool inRange = bb.x() >= camL - 128 && bb.x() <= camR + 128;
         const int dir = px < bb.x() ? -1 : 1;
         const int aheadTx = static_cast<int>(std::floor((bb.x() + dir * T) / T)), muzzleTy = static_cast<int>(std::floor(bb.muzzleY() / T));
@@ -352,6 +394,21 @@ void LevelViewer::updateBatch2() {
         c.tick(collide, stageGravity_, px, py - ph * 0.5f);
         if (c.dying() || !alive) continue;
         fireballHit(c.x(), c.y(), c.halfWidth(), c.height());  // fireballs just burst on it (vf181 lists no fire source)
+        // A kicked shell: Demo 2.1 hurt table FUN_0047c570 (ChainChomp vtable 0xbbee04 slot 254) [C] takes source 0xd only
+        // while the chomp has no stake (+0x150 null, or the stake's +4 clear); 2019 vf181 has the same rule for its source 9.
+        // That 0xd / 9 is the kicked shell is [I]: it is the one source BuzzyBeetle and FrozenIce take and Boo does not. So a
+        // shell passes a chomp still on its chain (as before) and knocks out a free one (chain snapped, or ChainedToStake off).
+        if (!c.chained()) {
+            bool shelled = false;
+            for (const Enemy& e : enemies_)
+                if (e.state() == Enemy::State::ShellSliding &&
+                    boxesOverlap(c.x() - c.halfWidth(), c.y() - c.height(), c.x() + c.halfWidth(), c.y(), e.x() - e.halfWidth(), e.y() - e.height(), e.x() + e.halfWidth(), e.y())) {
+                    c.knockAway(e.x());
+                    shelled = true;
+                    break;
+                }
+            if (shelled) { awardKill(200); playSE("Kicked"); continue; }
+        }
         if (!boxesOverlap(ml, mt, mr, mb, c.x() - c.halfWidth(), c.y() - c.height(), c.x() + c.halfWidth(), c.y())) continue;
         if (starTicks_ > 0) { c.knockAway(px); awardKill(200); playSE("Kicked"); }
         else if (hazard()) return;
@@ -402,6 +459,7 @@ bool LevelViewer::runBatch2Sequence() {
     PlayerInput in;
     in.right = b.walk;
     player_.tick(in, collide, stageGravity_);
+    updateEffects();  // the goal's pops and score signs (goalClearEnemies) move on; play's own tick does not run here
     // `tally`: the remaining time turns into points one unit a tick before the stage clear, like at the flagpole. [C] The goal
     // post (GameStateHitGoalPost::vfunction4 @005095e0), the goal box and the princess rescue (GameStateRescuePrincess) all call
     // the same per-tick time countdown and wait until the game's Time field is below 1; the bridge cut (GameStateCutBridge) has
@@ -433,7 +491,7 @@ bool LevelViewer::runBatch2Sequence() {
             if (b.emptyAnnounced) {
                 const int dt = b.seqTicks - b.emptyAt;
                 if (dt == BossBridge::kJingleDelay) {
-                    if (!demo_) Audio::get().playBGM("CastleComplete", false);  // not under the title (its demo)  // GameStateCutBridge::vf4 (confirmed name)
+                    if (!demo_ && !scenery_) Audio::get().playBGM("CastleComplete", false);  // not under the title (its demo)  // GameStateCutBridge::vf4 (confirmed name)
                     b.keepJingle = true;
                     b.walk = true;
                 }
@@ -451,6 +509,31 @@ bool LevelViewer::runBatch2Sequence() {
     }
     followCamera();
     return true;
+}
+
+// FUN_005ca270 (Demo 2.1), called by every goal state's entry [C]: each enemy still in play (the enemy list, type 3050 aside;
+// ours: spawned, not already squashed / knocked away / gone) scores by the goal combo (goalseq::clearScore, the count starts
+// at 0) and is taken away in an EffectPop at the middle of its box. A held shell goes too (it is in the same list [I]).
+void LevelViewer::goalClearEnemies() {
+    int nth = 0;
+    for (size_t i = 0; i < enemies_.size(); ++i) {
+        Enemy& e = enemies_[i];
+        const Enemy::State st = e.state();
+        if (!e.active() || st == Enemy::State::Gone || st == Enemy::State::KnockedAway || st == Enemy::State::Squashed) continue;
+        const int pts = goalseq::clearScore(nth++);
+        score_ += pts;
+        const float cy = e.y() - e.height() * 0.5f;
+        spawnEffect(FxKind::Pop, e.x(), cy);
+        ScoreFx s;
+        s.x = e.x();
+        s.y = cy;
+        s.points = pts;
+        scoreFx_.push_back(s);
+        if (heldEnemy_ == static_cast<int>(i)) heldEnemy_ = -1;
+        e.remove();
+    }
+    tongueEnemies_.clear();  // a catch riding Yoshi's tongue is already eaten (scored): it just goes
+    tongueVariants_.clear();
 }
 
 // --- drawing ---
@@ -561,13 +644,13 @@ void LevelViewer::drawPixelArt(int cx, int cy, DrawPass pass) {
     }
 }
 
-// 6044 shows frame animFrame() of its PixelArtID list; 6063 shows the first picture. Same drawing as 6040 (scaled picture,
-// top-left at X/Y, alpha = Opacity). Returns nothing if the picture does not exist (the placeholder is drawn instead).
+// 6044 shows frame animFrame() of its PixelArtID list; 6063 steps through its list the same way (2.1 PixelArtWall list mode 1). Same drawing as 6040 (scaled picture,
+// alpha = Opacity), anchored bottom-centre (6044 at its picture, 6063 at its whole Width x Height block). Returns nothing if the picture does not exist (the placeholder is drawn instead).
 void LevelViewer::drawGizmoArt(int cx, int cy, DrawPass pass) {
     Batch2State& b = b2_;
     for (const StageGizmo& g : b3_.gizmos) {
         if (!g.active || (g.type != 6044 && g.type != 6063) || passFor(g.layer, g.front ? DrawPass::Front : DrawPass::Back) != pass) continue;
-        const std::string& id = g.type == 6044 ? g.currentId() : (g.ids.empty() ? std::string() : g.ids[0]);
+        const std::string& id = g.currentId();  // 6044 and 6063 both step through their list (GizmosBatch4.h)
         size_t idx = b.images.size();
         for (size_t i = 0; i < b.images.size(); ++i)
             if (b.images[i].id == id) { idx = i; break; }
@@ -579,11 +662,15 @@ void LevelViewer::drawGizmoArt(int cx, int cy, DrawPass pass) {
         const int rows = g.type == 6063 ? std::max(1, g.hTiles) : 1;
         const float tileW = static_cast<float>(im.width * g.scale);
         const float tileH = static_cast<float>(im.height * g.scale);
-        SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(std::clamp(g.opacity, 0, 100) * 255 / 100));
+        const float share = g.type == 6063 && playing_ ? g.wallAlpha : 1.0f;  // Behavior fade (StageGizmo::tickWallBehavior)
+        if (share <= 0.0f) continue;
+        SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(std::clamp(g.opacity, 0, 100) * 255 / 100 * share));
         SDL_Rect src{0, 0, im.width, im.height};
         const int flip = (g.flipH ? SDL_FLIP_HORIZONTAL : 0) | (g.flipV ? SDL_FLIP_VERTICAL : 0);
-        const float ox = g.type == 6044 ? g.x - tileW * 0.5f : g.x;  // 6044 Animated Pixel Art: bottom-center origin (Beta 5.1 row 48)
-        const float oy = g.type == 6044 ? g.y - tileH : g.y;
+        // 6044 Animated Pixel Art: bottom-center origin (Beta 5.1 row 48). 6063 Pixel Art Wall: bottom-centre of the whole
+        // cols x rows block (Demo 2.1, measured; GizmosBatch4.h left() / top()).
+        const float ox = g.type == 6044 ? g.x - tileW * 0.5f : g.x - cols * tileW * 0.5f;
+        const float oy = g.type == 6044 ? g.y - tileH : g.y - rows * tileH;
         for (int ry = 0; ry < rows; ++ry) {
             for (int rx = 0; rx < cols; ++rx) {
                 const WorldDst dst = worldDst(ox + rx * tileW, oy + ry * tileH, tileW, tileH, cx, cy);
@@ -680,25 +767,31 @@ void LevelViewer::drawBatch2(int cx, int cy) {
 
     // Background pictures (not IsFront) are drawn with the backdrop, before the tiles: LevelViewer::render.
 
+    // Bill Blasters (1018): dynamic tile stacks (#54).
+    if (SDL_Texture* tiles = tileLookup_.image.empty() ? nullptr : textures_->get(tileLookup_.image)) {
+        for (const BillBlaster& bb : band(b.blasters, ObjBand::Low)) {
+            if (bb.fallen()) continue;
+            for (int i = 0; i < bb.length(); ++i) {
+                const int tid = BillBlaster::tileId(i);
+                SDL_Rect src{(tid % 16) * T, (tid / 16) * T, T, T};
+                const WorldDst dst = worldDst(bb.left(), bb.top() + i * T, static_cast<float>(T), static_cast<float>(T), cx, cy);
+                if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
+                drawTexture(renderer_, tiles, &src, dst);
+            }
+        }
+    }
+
     // MapObject.sprite things.
-    for (const BossBridge& br : b.bridges) {
+    for (const BossBridge& br : band(b.bridges, ObjBand::Low)) {
         for (int i = 0; i < br.length(); ++i) sprite("MapObject", BossBridge::kTileFrame, br.x() + i * 16.0f, br.y());
         if (br.chain()) sprite("MapObject", BossBridge::kChainFrame, br.chainX(), br.chainY());
         for (const BossBridge::Piece& p : br.pieces()) sprite("MapObject", p.frame, p.x, p.y);
     }
-    for (const BossBridgeAxe& a : b.axes)
+    for (const BossBridgeAxe& a : band(b.axes, ObjBand::Low))
         if (!a.used) sprite("MapObject", a.frame(tick_), a.x, a.y);
-    for (const Princess& p : b.princesses) { const auto lerpHere = lerpScope(b.princesses, p); sprite("MapObject", p.frame(), p.x, p.y, p.facesLeft(player_.x())); }
-    for (const Spring& s : b.springs) { const auto lerpHere = lerpScope(b.springs, s); sprite("MapObject", s.frame(), s.x(), s.y()); }
-    for (const GoalPost& g : b.goalPosts) {
-        for (int i = 0; i < 9; ++i) {
-            sprite("MapObject", 77, g.x() - 16, g.y() - 16.0f * i);
-            sprite("MapObject", 79, g.x() + 16, g.y() - 16.0f * i);
-        }
-        sprite("MapObject", 76, g.x() - 16, g.y() - GoalPost::kHeight);
-        sprite("MapObject", 78, g.x() + 16, g.y() - GoalPost::kHeight);
-        sprite("MapObject", 80, g.x(), g.barY());
-    }
+    for (const Princess& p : band(b.princesses, ObjBand::Low)) { const auto lerpHere = lerpScope(b.princesses, p); sprite("MapObject", p.frame(), p.x, p.y, p.facesLeft(player_.x())); }
+    for (const Spring& s : band(b.springs, ObjBand::Low)) { const auto lerpHere = lerpScope(b.springs, s); sprite("MapObject", s.frame(), s.x(), s.y()); }
+    // Goal Posts: three priorities, drawn by render through drawGoalPosts.
 
     // A style's own E_<Name> sheet animation first (EnemySpriteVersion 2; the SM64 style's 64 models), else the
     // Enemy.sprite frame below (ours: these classes drew only Enemy.sprite frames before).
@@ -712,7 +805,7 @@ void LevelViewer::drawBatch2(int cx, int cy) {
     };
 
     // Enemy.sprite things.
-    for (const ChainChomp& c : b.chomps) { const auto lerpHere = lerpScope(b.chomps, c);
+    for (const ChainChomp& c : band(b.chomps, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.chomps, c);
         if (c.gone()) continue;
         if (c.chained()) {
             if (!enemyAnim(3021, "Stake", c.stakeX(), c.stakeY())) sprite("Enemy", 0x44, c.stakeX(), c.stakeY());  // the stake
@@ -721,18 +814,64 @@ void LevelViewer::drawBatch2(int cx, int cy) {
         }
         if (!enemyAnim(3021, c.dying() ? "Die" : "Idle", c.x(), c.y(), c.flipX())) sprite("Enemy", c.frame(), c.x(), c.y(), c.flipX(), c.dying());
     }
-    for (const Bowser& w : b.bowsers) { const auto lerpHere = lerpScope(b.bowsers, w);
+    for (const Bowser& w : band(b.bowsers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b.bowsers, w);
         if (w.gone()) continue;
         if (w.flash() > 0 && (w.flash() & 2)) continue;  // blinks while hurt (placed by eye)
+        // The style's own E_Bowser sheet first (EnemySpriteVersion 2, like every other E_<Name> enemy): Idle / AimFire while alive,
+        // Die or the DieXxx of the enemy he was dressed as once, after the last hit. Its picture is the HD one, which the shared
+        // Enemy.sprite frame numbers do not fit (NSMBU / NSMBWii: Enemy.sprite is the 1x 8-bit sheet, so Bowser drew as a jumble
+        // of pieces and loose shells). Ours; the Enemy.sprite frame stays for styles without an E_Bowser.
+        if (const ESheet* es = enemySheet(3008)) {
+            const bool dying = w.state() == Bowser::State::Dying;
+            const char* anim = "Idle";
+            if (dying) {
+                switch (w.realType()) {
+                    case 1: anim = "DieGoomba"; break;
+                    case 2: anim = "DieKoopa"; break;
+                    default: anim = "Die"; break;
+                }
+            } else if (w.breathing()) anim = "AimFire";
+            const SpriteAnimation* a = es->sheet.animation(anim);
+            if (dying && (!a || a->frames.empty())) a = es->sheet.animation("Die");
+            if (!a || a->frames.empty()) a = es->sheet.animation("Idle");
+            if (a && !a->frames.empty()) {
+                const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
+                const uint64_t at = dying ? static_cast<uint64_t>(w.deadAge()) / delay : (static_cast<uint64_t>(w.age()) % (n * delay)) / delay;
+                blit(&es->sheet, es->tex, a->frames[static_cast<size_t>(std::min<uint64_t>(at, n - 1))], w.x(), w.y(), w.facing() < 0, w.flipY());
+                continue;
+            }
+        }
         sprite("Enemy", w.frame(), w.x(), w.y(), w.facing() < 0, w.flipY());  // art faces right (see Enemy::flipX)
     }
 
-    // Bullet.sprite things: flames, the hammer in Bowser's hand.
-    if (const SpriteSheet* bullets = objectSheet("Bullet")) {
+    // Bullet.sprite things: flames, the hammer in Bowser's hand (projectiles, 70).
+    if (const SpriteSheet* bullets = inBand(ObjBand::High) ? objectSheet("Bullet") : nullptr) {
         SDL_Texture* btex = textures_->get(bullets->image);
         for (const BowserFire& f : b.flames) { const auto lerpHere = lerpScope(b.flames, f); blit(bullets, btex, f.frame(), f.x(), f.y(), f.dir() > 0, false); }
         for (const Bowser& w : b.bowsers)
             if (const auto lerpHere = lerpScope(b.bowsers, w); !w.gone() && w.holdingHammer()) blit(bullets, btex, 6, w.handX(), w.handY(), false, false);
+    }
+}
+
+// Goal Post 6029, Demo 2.1 draw FUN_004ea2f0 [C]: left post (MapObject 77 x 9 + cap 76, x - 16) at 0x20 = 32 (behind the main tiles,
+// 33, so behind Mario), right post (79 x 9 + cap 78, x + 16) at 0x47 = 71 (the pipes' priority: over Mario 67), the bar (80) at
+// 0x2f = 47 (the items') and only while the post is not hit (state 0). 7.8 GoalPost::vfunction48 has the same split (0x1b / 0x3a /
+// 0x29 against Mario 0x28). Mario runs between the posts: behind the right one, in front of the left one.
+void LevelViewer::drawGoalPosts(int cx, int cy, int part) {
+    for (const GoalPost& g : b2_.goalPosts) {
+        auto sprite = [&](int fi, float x, float y) {
+            const SpriteSheet* sh = nullptr;
+            SDL_Texture* tex = nullptr;
+            if (sheetWithFrame("MapObject", fi, sh, tex)) drawFrame(sh, tex, fi, x, y, cx, cy);
+        };
+        if (part == 1) {
+            // Between its last two ticks at this frame's alpha (smooth at any frame rate, with the interpolated camera).
+            if (!g.hit()) sprite(80, g.x(), g.y() + (playing_ ? g.drawOffset(alpha_) : g.offset()));
+            continue;
+        }
+        const float px = part == 0 ? g.x() - 16 : g.x() + 16;
+        for (int i = 0; i < 9; ++i) sprite(part == 0 ? 77 : 79, px, g.y() - 16.0f * i);
+        sprite(part == 0 ? 76 : 78, px, g.y() - GoalPost::kHeight);
     }
 }
 

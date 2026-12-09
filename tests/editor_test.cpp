@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
 #include "engine/platform/GamePad.h"
@@ -18,11 +19,15 @@
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
+#include "game/editor/LevelBot.h"
+#include "game/ui/TextPromptDialog.h"
 #include "game/player/Costume.h"
 #include "game/profile/Profile.h"
 #include "game/levels/DesignFingerprint.h"
 #include "engine/audio/Audio.h"
 #include "game/states/LevelViewer.h"
+#include "game/render/PipeArt.h"
+#include "engine/render/PipeGen.h"
 
 namespace fs = std::filesystem;
 using namespace mvr;
@@ -97,6 +102,8 @@ static int homeButtonX(const UiSkin& skin, const char* label) {
     }
     return -1;
 }
+static SDL_Renderer* gDragShotR = nullptr;  // set (with the folder) when MVR_EDITOR_SHOTS is: the drag-painted coin row is saved as a picture
+static std::string gDragShotDir;
 // The D7 layout (Demo 2.1's MapEditor modernized): title bar menus, the ribbon (Home, General, palette tabs with
 // search), the Properties grid and the dock (Palette, Layers, Objects... panels), UI scale, the classic switch.
 static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir) {
@@ -112,6 +119,21 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         const bool found = ed.findButton(id, x, y);
         if (found) click(ed, x, y);
         return found;
+    };
+    // The 416x240 test window gives the Properties panel room for only a few rows (an ability card tile is taller than the
+    // free space under the preset row): wheel the panel as a player would until the row is wholly shown.
+    auto reveal = [&](const std::string& id) {
+        int px = 0, py = 0;
+        if (!ed.findButton("psearch", px, py)) return false;
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, px, py + 30));
+        for (int i = 0; i < 60 && !ed.findButton(id, x, y); ++i) {
+            SDL_Event w{};
+            w.type = SDL_MOUSEWHEEL;
+            w.wheel.y = i == 0 ? 100 : -1;  // all the way up first, then one notch down at a time
+            ed.handleEvent(w);
+            ed.renderUi();
+        }
+        return ed.findButton(id, x, y);
     };
     // Menu bar: Stage > Sub-stage 1, then back to Main.
     CHECK(press("menu:3") && press("item:stage1") && viewer.stage() == 1, "Stage menu: Sub-stage 1");
@@ -132,7 +154,8 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     CHECK(press("menu:5") && press("item:win:Palette") && ed.dockLayout().shown(dock::Panel::Palette), "Window > Palette docks the palette panel");
     ed.renderUi();
     CHECK(!ed.findButton("pal:1", x, y), "Recent is off by default (nothing in the dock moves)");
-    CHECK(press("menu:2") && press("item:recent") && ed.findButton("pal:1", x, y), "View > Recent row shows Brick");
+    CHECK(press("menu:0") && press("item:prefs") && ed.openMenu() == Editor::kPrefsMenu, "File > Preferences opens the editor's settings");
+    CHECK(press("item:recent") && ed.findButton("pal:1", x, y), "Preferences > Recent row shows Brick");
     {  // fixed slots: arming more types never moves Brick
         const int bx = x, by = y;
         for (int c : {1, 2, 3}) press("cell:" + std::to_string(c));  // arm three more from the category grid
@@ -157,6 +180,59 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         viewer.levelData()["GameTheme"] = oldStyle;
         viewer.applySettings();
         CHECK(ed.iconSource(3001) == goomba0, "Switching back restores the icons");
+    }
+    // Twin styles (b6-kitdlg): a level naming a "<Style> DEMO2" pack or SML1GB keeps that name (look and file text), while
+    // the picker highlights the official style's entry and the matching theme.
+    {
+        const StyleCatalog& cat = viewer.catalog();
+        const std::string oldStyle = viewer.levelData().value("GameTheme", std::string("SMB"));
+        const std::string oldTheme = viewer.levelData().value("Theme", std::string());
+        auto lowerS = [](std::string s) { for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
+        auto openOn = [&](const std::string& style, const std::string& theme) {
+            viewer.levelData()["GameTheme"] = style;
+            viewer.levelData()["Theme"] = theme;
+            viewer.applySettings();
+            key(ed, SDLK_t, KMOD_LCTRL);
+            for (int i = 0; i < 4; ++i) { ed.renderUi(); ed.tick(); }
+        };
+        auto closePicker = [&]() { key(ed, SDLK_ESCAPE); if (ed.themeMenuOpen()) key(ed, SDLK_ESCAPE); };
+        bool ranPack = false;
+        for (const StyleCatalog::PackInfo& p : StyleCatalog::packs()) {
+            const std::string base = cat.twinOf(p.style);
+            if (base.empty()) continue;
+            std::string theme;
+            for (const std::string& t : cat.themes(p.style))
+                if (cat.hasArt(p.style, t)) { theme = t; break; }
+            if (theme.empty()) continue;
+            const auto want = ed.pickerPair(p.style, theme);
+            openOn(p.style, theme);
+            CHECK(ed.themeMenuOpen() && lowerS(ed.pickerStyleSelected()) == lowerS(base) && want.first == base,
+                  ("Picker on a DEMO2-pack level (" + p.style + ") highlights the official style " + base).c_str());
+            CHECK(!want.second.empty() && lowerS(ed.pickerThemeSelected()) == lowerS(want.second),
+                  "...and the theme the level has, in that style's list");
+            closePicker();
+            CHECK(viewer.levelData().value("GameTheme", std::string()) == p.style, "...and the level file keeps the pack's name");
+            {  // b6-styledupe: it draws with the entry's winning copy; only a theme just the pack has stays the pack's
+                const std::string drawn = lowerS(cat.real(p.style, theme).style);
+                CHECK(drawn == lowerS(cat.winnerOf(base)) || drawn == lowerS(p.style),
+                      "A DEMO2-pack level draws with its entry's winning copy (the pack only for a theme just it has)");
+            }
+            ranPack = true;
+            break;
+        }
+        if (!ranPack) std::printf("(no DEMO2 pack with art installed: twin picker check skipped)\n");
+        if (!cat.twinOf("SML1GB").empty()) {
+            const auto want = ed.pickerPair("SML1GB", "Overworld");
+            openOn("SML1GB", "Overworld");
+            CHECK(ed.themeMenuOpen() && lowerS(ed.pickerStyleSelected()) == lowerS(want.first) && ed.pickerThemeSelected() == "Overworld (Game Boy)",
+                  "Picker on an SML1GB level highlights SML1's \"Overworld (Game Boy)\"");
+            closePicker();
+            CHECK(viewer.documentForSave().value("GameTheme", std::string()) == "SML1GB", "An unchanged SML1GB level saves back as SML1GB");
+            CHECK(lowerS(cat.real("SML1", "Overworld (Game Boy)").style) == "sml1gb", "SML1's \"Overworld (Game Boy)\" still draws from SML1GB");
+        }
+        viewer.levelData()["GameTheme"] = oldStyle;
+        viewer.levelData()["Theme"] = oldTheme;
+        viewer.applySettings();
     }
     // Palette icons from the style's sprites (NSMBU, 2019 data): the variant's own frame; showing a cell stays on the
     // style's DesignPalette art (a generic sprite never brings a hidden cell back).
@@ -203,12 +279,13 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             CHECK(press("pal:" + std::to_string(todo)), "Search lists the unfinished object (greyed)");
             click(ed, 160, 150);
             CHECK(count(viewer.levelData(), group, todo) == before, "An unfinished object can't be armed or placed");
-            CHECK(press("menu:2") && press("item:unfinished"), "View > Show unfinished objects");
+            CHECK(press("menu:0") && press("item:prefs") && press("item:unfinished"), "Preferences > Show unfinished objects");
             press("pal:" + std::to_string(todo));
             click(ed, 160, 150);
             CHECK(count(viewer.levelData(), group, todo) == before + 1, "With Show unfinished on it can be placed (testing)");
             key(ed, SDLK_z, KMOD_LCTRL);
-            press("menu:2");
+            press("menu:0");
+            press("item:prefs");
             press("item:unfinished");
             press("search");
             ed.handleEvent(keyDown(SDLK_ESCAPE));
@@ -294,12 +371,32 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             const int stored = viewer.levelData().value("AbilityFlag", -1);
             const int before = stored < 0 ? viewer.abilityFlags() : stored;
             int cx = 0, cy = 0;
-            const bool tile = ed.findButton("card:2", cx, cy);  // Spin jump
+            const bool tile = reveal("card:2");  // Spin jump
             press("card:2");
             const int after = viewer.levelData().value("AbilityFlag", -1);
             CHECK(tile && after >= 0 && (before ^ after) == 2,
                   "Ability cards: clicking the Spin jump card toggles just its bit");
             key(ed, SDLK_z, KMOD_LCTRL);
+            {  // b6 #25: Double and Triple jump are one at a time (ability::toggleCard); No jump takes the jump cards off.
+                const std::string dj = "card:" + std::to_string(ability::DoubleJump), tj = "card:" + std::to_string(ability::TripleJump),
+                                  nj = "card:" + std::to_string(ability::NoJump);
+                auto flags = [&] { const int s = viewer.levelData().value("AbilityFlag", -1); return s < 0 ? viewer.abilityFlags() : s; };
+                int steps = 0;
+                auto tap = [&](const std::string& id) { if (reveal(id) && press(id)) ++steps; };
+                if (!ability::has(flags(), ability::DoubleJump)) tap(dj);
+                const bool hadDouble = ability::has(flags(), ability::DoubleJump);
+                if (ability::has(flags(), ability::TripleJump)) tap(tj);  // off first, so the next tap turns it on
+                tap(tj);
+                const int afterTriple = flags();
+                if (ability::has(afterTriple, ability::NoJump)) tap(nj);
+                tap(nj);
+                const int afterNoJump = flags();
+                CHECK(hadDouble && ability::has(afterTriple, ability::TripleJump) && !ability::has(afterTriple, ability::DoubleJump),
+                      "Ability cards: ticking Triple jump takes Double jump off (one at a time)");
+                CHECK(ability::has(afterNoJump, ability::NoJump) && !ability::has(afterNoJump, ability::TripleJump),
+                      "Ability cards: No jump takes the jump cards off");
+                for (int i = 0; i < steps; ++i) key(ed, SDLK_z, KMOD_LCTRL);
+            }
             press("psearch");
             ed.handleEvent(keyDown(SDLK_ESCAPE));
         }
@@ -309,16 +406,17 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             typeText(ed, "condition");
             ed.handleEvent(keyDown(SDLK_RETURN));
             ed.renderUi();
-            const bool addRow = press("prop:MVRCCAdd");
+            const bool addRow = reveal("prop:MVRCCAdd") && press("prop:MVRCCAdd");
             ed.renderUi();
             const auto list = mvr::clearcond::parse(viewer.levelData());
             CHECK(addRow && list.size() == 1 && list[0].type == mvr::clearcond::Type::Coins && list[0].target == 10 &&
-                      ed.findButton("prop:MVRCC0Type", x, y),
+                      reveal("prop:MVRCC0Type"),
                   "+ Add condition: Collect 10 coins, with its Condition 1 row");
-            press("prop:MVRCCAdd");
-            press("prop:MVRCCAdd");
+            if (reveal("prop:MVRCCAdd")) press("prop:MVRCCAdd");
             ed.renderUi();
-            CHECK(mvr::clearcond::parse(viewer.levelData()).size() == 3 && !ed.findButton("prop:MVRCCAdd", x, y),
+            if (reveal("prop:MVRCCAdd")) press("prop:MVRCCAdd");
+            ed.renderUi();
+            CHECK(mvr::clearcond::parse(viewer.levelData()).size() == 3 && !reveal("prop:MVRCCAdd"),
                   "At most 3 conditions: the Add row goes away");
             key(ed, SDLK_z, KMOD_LCTRL);
             CHECK(mvr::clearcond::parse(viewer.levelData()).size() == 2, "...one undo takes the last one back");
@@ -400,14 +498,27 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         std::printf("  theme %-13s lowest contrast %.2f (%s)\n", t.name, low, worst.c_str());
         CHECK(ok, (std::string("Editor theme readable: ") + t.name).c_str());
     }
-    CHECK(press("menu:2") && press("item:look1") && edlook::index() == edlook::Light, "View > Theme: Light applies at once");
+    {  // Classic box style (Anthony: no rounded corners): the Classic / Retro Orange themes square every kit window.
+        const kit::Shapes keep = kit::shapes();
+        edlook::applyToKit(edlook::Classic);
+        const bool classicSq = kit::shapes().squareWindows && kit::windowR() == 0.0f;
+        edlook::applyToKit(edlook::RetroOrange);
+        const bool orangeSq = kit::shapes().squareWindows && kit::windowR() == 0.0f;
+        edlook::applyToKit(edlook::Dark);
+        const bool darkRound = !kit::shapes().squareWindows && kit::windowR() == kit::rWindow;
+        CHECK(classicSq && orangeSq && darkRound, "Classic box style: Classic / Retro Orange windows have square corners, Dark stays rounded");
+        kit::setShapes(keep);
+    }
+    CHECK(press("menu:0") && press("item:prefs") && press("item:lookmenu") && ed.openMenu() == Editor::kLookMenu &&
+          press("item:look1") && edlook::index() == edlook::Light, "Preferences > Colour theme: Light applies at once");
     {
         std::ifstream in(saveDir / "editor_ui.json");
         const auto j = nlohmann::json::parse(in, nullptr, false);
         CHECK(j.is_object() && j.value("Theme", -1) == edlook::Light, "The editor theme is saved");
     }
     ed.renderUi();
-    CHECK(press("menu:2") && press("item:look0") && edlook::index() == edlook::Dark, "View > Theme: back to Dark");
+    CHECK(press("menu:0") && press("item:prefs") && press("item:lookmenu") && press("item:look0") && edlook::index() == edlook::Dark,
+          "Preferences > Colour theme: back to Dark");
     // Keyboard: Ctrl+A / Del / Ctrl+Z / Ctrl+Shift+Z, zoom toward the mouse, F1 sheet, Space plays, Space+drag pans.
     {
         auto keyUp = [&](SDL_Keycode k) {
@@ -599,6 +710,45 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(bx * 16 + 8), sy(by * 16 + 8)));
         ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(bx * 16 + 8), sy(by * 16 + 8)));
         CHECK(viewer.itemAt(bx, by) == 2002, "Dropping a Mushroom on a ? block makes it the block's contents");
+        // --- enemies inside blocks (add-on "MVREnemyBlock"): drag a Goomba onto a brick; badge, replace, clear ---
+        press("search");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        press("search");
+        typeText(ed, "goomba");
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        if (ed.findButton("pal:3001", x, y)) {
+            const int gx = bx + 2;
+            viewer.editTile(gx, by, 1);  // a brick
+            const size_t enemiesBefore = viewer.levelData()["Enemy"].size();
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(gx * 16 + 8), sy(by * 16 + 8)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(gx * 16 + 8), sy(by * 16 + 8)));
+            CHECK(viewer.enemyContentAt(gx, by) == 3001, "Dropping a Goomba on a brick puts it inside the block (MVREnemyBlock)");
+            CHECK(viewer.levelData()["Enemy"].size() == enemiesBefore, "...no loose Goomba is placed");
+            CHECK(viewer.itemAt(gx, by) == 3001, "...it counts as the block's contents (badge, clear and replace use itemAt)");
+            bool inItems = false;
+            for (const auto& o : viewer.levelData()["Item"])
+                if (o.value("Index", -1) == by * viewer.level().widthTiles + gx) inItems = true;
+            CHECK(!inItems, "...the original's own Item list is untouched");
+            viewer.setItemAt(gx, by, 2002);  // replace with an item
+            CHECK(viewer.enemyContentAt(gx, by) == 0 && viewer.itemAt(gx, by) == 2002, "Replacing the contents with an item removes the enemy");
+            viewer.setItemAt(gx, by, 3001);
+            viewer.setItemAt(gx, by, 0);  // clear
+            CHECK(viewer.itemAt(gx, by) == 0 && !viewer.levelData().contains("MVREnemyBlock"), "Clearing the contents removes the enemy (and the empty add-on list)");
+            // a Goomba dropped on empty air is still a placed enemy
+            ed.findButton("pal:3001", x, y);
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, x, y));
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(gx * 16 + 8), sy((by - 3) * 16 + 8)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx(gx * 16 + 8), sy((by - 3) * 16 + 8)));
+            CHECK(viewer.levelData()["Enemy"].size() == enemiesBefore + 1, "A Goomba dropped on empty air is placed as before");
+            viewer.levelData()["Enemy"].erase(viewer.levelData()["Enemy"].size() - 1);
+            viewer.objectsChanged();
+            viewer.editTile(gx, by, 0);
+        } else {
+            CHECK(false, "the palette has the Goomba (pal:3001)");
+        }
         press("search");
         ed.handleEvent(keyDown(SDLK_ESCAPE));
 
@@ -646,6 +796,82 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx((lx + 5) * 16 + 8), sy(row * 16 + 8)));
             CHECK(bricks(lx, row, lx + 5, row) == 6 && ed.placeSounds() - sounds0 == 1, "A paint stroke over 6 tiles plays one note");
             key(ed, SDLK_z, KMOD_LCTRL);
+        }
+        {  // items paint on a drag too, one per tile (Anthony, Beta 6: blocks did, coins didn't), and holding still adds none
+            press("search");
+            typeText(ed, "coin");
+            ed.handleEvent(keyDown(SDLK_RETURN));
+            const bool armed = press("pal:2001");
+            press("search");
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+            const int row = (camT + 120) / 16;
+            for (int k = 0; k <= 7; ++k) { viewer.editTile(lx + k, row, 0); viewer.setItemAt(lx + k, row, 0); }
+            auto coins = [&]() {
+                int n = 0;
+                for (const auto& o : viewer.levelData()["Item"]) n += o.value("Type", 0) == 2001;
+                return n;
+            };
+            auto coinAt = [&](int tx) { return viewer.itemAt(tx, row) == 2001; };
+            viewer.setItemAt(lx + 6, row, 2002);  // a Mushroom already there: the drag must leave it (review)
+            const int coins0 = coins(), sounds0 = ed.placeSounds();
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(lx * 16 + 8), sy(row * 16 + 8)));
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONDOWN, sx(lx * 16 + 8), sy(row * 16 + 8)));
+            for (int i = 0; i < 30; ++i) {  // held still (the hand jitters inside the tile) for half a second
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, sx(lx * 16 + 6 + i % 5), sy(row * 16 + 7 + i % 3)));
+                ed.tick();
+            }
+            std::printf("info: coin hold: coins %d -> %d, item at start %d, sounds %d\n", coins0, coins(), viewer.itemAt(lx, row),
+                        ed.placeSounds() - sounds0);
+            CHECK(armed && coins() == coins0 + 1 && coinAt(lx), "Holding the mouse with a coin places exactly one coin");
+            for (int k = 1; k <= 6; ++k) {
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, sx((lx + k) * 16 + 3), sy(row * 16 + 8)));
+                ed.handleEvent(mouse(SDL_MOUSEMOTION, sx((lx + k) * 16 + 12), sy(row * 16 + 9)));  // twice in each tile
+                ed.tick();
+            }
+            ed.handleEvent(mouse(SDL_MOUSEMOTION, sx((lx + 3) * 16 + 8), sy(row * 16 + 8)));  // back over a painted tile
+            ed.handleEvent(mouse(SDL_MOUSEBUTTONUP, sx((lx + 3) * 16 + 8), sy(row * 16 + 8)));
+            ed.tick();
+            int painted = 0;
+            for (int k = 0; k <= 5; ++k) painted += coinAt(lx + k);
+            std::printf("info: coin drag: coins %d -> %d, sounds %d\n", coins0, coins(), ed.placeSounds() - sounds0);
+            CHECK(painted == 6 && coins() == coins0 + 6 && !coinAt(lx + 6), "Dragging with a coin paints a row of 6 coins, one per tile");
+            CHECK(ed.placeSounds() - sounds0 == 1, "...one note for the whole stroke");
+            CHECK(viewer.itemAt(lx + 6, row) == 2002, "...and a drag over a tile holding another item leaves that item alone");
+            if (gDragShotR) {
+                constexpr int W = 1280, H = 720;
+                SDL_Renderer* r = gDragShotR;
+                SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+                if (target) {
+                    const ScreenLayout saved = screenLayout();
+                    SDL_SetRenderTarget(r, target);
+                    screenLayout().update(W, H);
+                    for (int i = 0; i < 3; ++i) ed.tick();
+                    const ScreenLayout& l = screenLayout();
+                    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+                    SDL_RenderClear(r);
+                    SDL_RenderSetScale(r, static_cast<float>(l.worldPx), static_cast<float>(l.worldPx));
+                    ed.renderWorld(1.0);
+                    SDL_RenderSetScale(r, l.uiScale, l.uiScale);
+                    ed.renderUi();
+                    SDL_RenderSetScale(r, 1, 1);
+                    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+                    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+                    IMG_SavePNG(shot, (gDragShotDir + "/drag_items.png").c_str());
+                    SDL_FreeSurface(shot);
+                    SDL_SetRenderTarget(r, nullptr);
+                    SDL_DestroyTexture(target);
+                    screenLayout() = saved;
+                    std::printf("  shot %s/drag_items.png\n", gDragShotDir.c_str());
+                }
+            }
+            key(ed, SDLK_z, KMOD_LCTRL);
+            CHECK(coins() == coins0, "...one undo takes the whole row away");
+            press("search");  // the Brick is the brush again for the rectangle checks below
+            typeText(ed, "brick");
+            ed.handleEvent(keyDown(SDLK_RETURN));
+            press("pal:1");
+            press("search");
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
         }
         dragWith(KMOD_LCTRL, lx * 16 + 8, 10 * 16 + 8, (lx + 2) * 16 + 8, 11 * 16 + 8);
         CHECK(bricks(lx, 10, lx + 2, 11) == 6, "Ctrl+drag fills a 3x2 rectangle");
@@ -973,7 +1199,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(big.editorTextScale == 3.5f, "Small keeps Medium's text size (3.5 px per unit)");
         big.editorUi = 2;
         big.update(1920, 1080);
-        CHECK(big.uiW == 548 && big.uiH == 308, "Medium at 1080p: 548 x 308 units (half-step scale)");
+        CHECK(big.uiW == 549 && big.uiH == 309, "Medium at 1080p: 549 x 309 units (half-step scale, rounded up to the edge)");
     }
     {  // (C4b) the theme picker in the kit look: search filters the cards, Esc clears / stops / closes, Grid / List
         const auto themes = viewer.themeNames();
@@ -1033,6 +1259,15 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         const fs::path previews = saveDir.parent_path() / "ThemePreviews";
         std::error_code ec;
         fs::remove_all(previews, ec);
+        {  // b6-pickerperf: off by default (it held the UI thread 100-3000 ms a picture: the idle editor stuttered)
+            CHECK(!ed.backgroundPreviewsOn(), "The idle editor makes no theme pictures by default");
+            for (int i = 0; i < 300; ++i) ed.tick();
+            ed.waitPreviewSaves();
+            int made = 0;
+            if (fs::exists(previews))
+                for (const auto& f : fs::recursive_directory_iterator(previews)) made += f.path().extension() == ".png";
+            CHECK(made == 0, "...not one PNG after 5 s idle outside the picker");
+        }
         ed.setBackgroundPreviews(true);
         int pngs = 0;
         std::map<std::string, std::pair<double, int>> steps;  // kind -> slowest ms, count
@@ -1046,6 +1281,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         }
         for (const auto& [kind, v] : steps)
             if (*kind.c_str()) std::printf("  background step %-8s slowest %.1f ms (%d)\n", kind.c_str(), v.first, v.second);
+        ed.waitPreviewSaves();  // (PNGs are written on a worker thread)
         if (fs::exists(previews))
             for (const auto& f : fs::recursive_directory_iterator(previews)) pngs += f.path().extension() == ".png";
         CHECK(ed.backgroundPreviewsDone() && pngs > 0, "Idle editor makes the theme pictures in the background (saved as PNG)");
@@ -1321,6 +1557,35 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         }
         for (const auto& [x, t] : was) viewer.editTile(x, row, t);
     }
+    {  // The kit text prompt (every editor prompt: Save as, level code, fields ...): real Cancel / OK buttons, keys only as
+       // badges on them (Anthony: no key-only features). Clicks act on release over the button.
+        const textprompt::Layout l = textprompt::layout(static_cast<float>(screenLayout().uiW), static_cast<float>(screenLayout().uiH));
+        auto tap = [&](const kit::FRect& b) { click(ed, static_cast<int>(b.cx()), static_cast<int>(b.cy())); };
+        const fs::path cancelled = saveDir / "Prompt Cancel Check.sfmb_map";
+        bool asked = press("menu:0") && press("item:saveas");
+        CHECK(asked && ed.prompting() && ed.promptLabel() == "Save as (name)", "Save as opens the kit text prompt");
+        CHECK(l.ok.w > 0 && l.cancel.w > 0 && l.cancel.r() <= l.ok.x && l.win.contains(l.ok.cx(), l.ok.cy()) &&
+                  l.win.contains(l.cancel.cx(), l.cancel.cy()) && l.win.contains(l.field.cx(), l.field.cy()),
+              "The prompt has a field and Cancel / OK buttons inside its window");
+        CHECK(!textprompt::okBadge().empty() && !textprompt::cancelBadge().empty(), "OK and Cancel carry their key badges (Enter / Esc)");
+        tap(l.field);
+        CHECK(ed.prompting(), "A click on the field keeps the prompt open");
+        tap(l.cancel);
+        CHECK(!ed.prompting() && !fs::exists(cancelled), "Cancel (a click) closes the prompt and saves nothing");
+        asked = press("menu:0") && press("item:saveas");
+        const SDL_Event bs = keyDown(SDLK_BACKSPACE);
+        for (int i = 0; i < 64; ++i) ed.handleEvent(bs);
+        SDL_Event t{};
+        t.type = SDL_TEXTINPUT;
+        std::snprintf(t.text.text, sizeof t.text.text, "%s", "Prompt OK Check");
+        ed.handleEvent(t);
+        CHECK(ed.promptValue() == "Prompt OK Check", "Typing goes into the prompt's field");
+        tap(l.ok);
+        CHECK(asked && !ed.prompting() && fs::exists(saveDir / "Prompt OK Check.sfmb_map"), "OK (a click) answers the prompt: Save as writes the file");
+        asked = press("menu:0") && press("item:saveas");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        CHECK(asked && !ed.prompting(), "Esc still cancels (the Cancel button's badge)");
+    }
     {  // File > Save as: the typed name is the file AND the level's name, so MY LEVELS shows it under that name (Anthony, ship
        // 62: a Save As kept the old title and the new level looked missing)
         const bool asked = press("menu:0") && press("item:saveas");
@@ -1425,9 +1690,121 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(orange && kit::theme().panel == kit::baseLook().panel, "View > Theme recolours the editor (Retro Orange, then back to Dark)");
         edlook::set(was);
     }
+    {  // Beta 6 (Anthony: "when you press escape, it changes the UI scale"; "the editor needs to be different from the UI
+       // of the game"): at 1920x1080 every editor screen keeps the editor's own size, whatever the game's UI size slider says.
+        const ScreenLayout saved = screenLayout();
+        ed.selectNone();
+        const float want[] = {3.25f, 3.5f, 4.0f};  // Small / Medium / Large at 1080p (Screen.h finishUi: never change)
+        for (int pct : {100, 50, 125}) {  // the game's UI size slider (Options) must not reach the editor
+            screenLayout().uiPercent = pct;
+            kit::setUiPercent(pct);
+            screenLayout().update(1920, 1080);
+            for (int sz = 1; sz <= 3; ++sz) {
+                const std::string tag = " (size " + std::to_string(sz) + ", game UI " + std::to_string(pct) + "%)";
+                ed.setUiScale(sz);
+                ed.tick();
+                CHECK(screenLayout().editorUi == sz && screenLayout().uiScale == want[sz - 1], ("1080p editor size: 3.25 / 3.5 / 4 px per unit" + tag).c_str());
+                ed.handleEvent(keyDown(SDLK_ESCAPE));  // the Esc menu
+                ed.tick();
+                CHECK(!ed.editing() && screenLayout().editorUi == sz && screenLayout().uiScale == want[sz - 1],
+                      ("The Esc menu keeps the editor's size" + tag).c_str());
+                ed.renderUi();  // the kit Esc menu draws at that size
+                ed.handleEvent(keyDown(SDLK_ESCAPE));  // Resume
+                ed.tick();
+                CHECK(ed.editing() && screenLayout().uiScale == want[sz - 1], ("Resume: the editor at the same size" + tag).c_str());
+                key(ed, SDLK_t, KMOD_LCTRL);  // the style and theme picker
+                ed.tick();
+                CHECK(!ed.editing() && screenLayout().uiScale == want[sz - 1], ("The style and theme picker keeps the editor's size" + tag).c_str());
+                ed.handleEvent(keyDown(SDLK_ESCAPE));
+                for (int i = 0; i < 3; ++i) ed.tick();
+                CHECK(screenLayout().uiScale == want[sz - 1], ("After the theme picker: the same size" + tag).c_str());
+            }
+        }
+        kit::setUiPercent(100);
+        ed.setUiScale(1);  // his size, at 1080p: the Home ribbon shows Level bot under Stage properties
+        ed.tick();
+        int bx = 0, by = 0;
+        CHECK(ed.findButton("rtab:0", bx, by) && (click(ed, bx, by), ed.findButton("cmd:botsettings", bx, by)),
+              "Home > Options: Level bot under Stage properties (1080p, Small)");
+        // Beta 6 (Anthony: "I press Stage properties. That button doesn't work anymore."): it only focused the Properties
+        // panel, already open on the stage, so nothing changed. Every entry point opens the Stage settings window now.
+        for (int sz = 1; sz <= 3; ++sz) {
+            const std::string tag = sz == 1 ? " (1080p, Small)" : sz == 2 ? " (1080p, Medium)" : " (1080p, Large)";
+            ed.setUiScale(sz);
+            ed.tick();
+            ed.selectNone();
+            CHECK(ed.findButton("rtab:0", bx, by) && (click(ed, bx, by), ed.findButton("cmd:settings", bx, by)),
+                  ("Home > Options: Stage properties has a button" + tag).c_str());
+            click(ed, bx, by);
+            ed.tick();
+            CHECK(ed.stageSettingsOpen(), ("Home > Stage properties opens the Stage settings window" + tag).c_str());
+            ed.renderUi();
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+            ed.tick();
+            CHECK(ed.editing(), ("Esc closes the Stage settings window" + tag).c_str());
+        }
+        ed.setUiScale(1);
+        ed.tick();
+        CHECK(ed.findButton("menu:3", bx, by) && (click(ed, bx, by), ed.findButton("item:settings", bx, by)) &&
+                  (click(ed, bx, by), ed.tick(), ed.stageSettingsOpen()),
+              "Stage > Stage settings... opens the Stage settings window");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        ed.handleEvent(keyDown(SDLK_ESCAPE));  // the Esc menu: Resume, Play-test, Stage properties
+        ed.tick();
+        for (int i = 0; i < 2; ++i) ed.handleEvent(keyDown(SDLK_DOWN));
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        ed.tick();
+        CHECK(ed.stageSettingsOpen(), "Esc menu > Stage properties opens the Stage settings window");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        CHECK(ed.editing(), "...and Esc closes it");
+        ed.setUiScale(2);
+        screenLayout() = saved;
+        ed.tick();
+    }
+    {  // the Esc menu: Level bot and Preferences (File > Preferences) are rows of it; the bot is under Stage properties too
+        ed.selectNone();
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        for (int i = 0; i < 4; ++i) ed.handleEvent(keyDown(SDLK_DOWN));  // Resume, Play-test, Stage properties, Level bot, Preferences
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        ed.tick();
+        CHECK(ed.editing() && ed.openMenu() == Editor::kPrefsMenu, "Esc menu > Preferences opens File > Preferences");
+        CHECK(press("item:uismall") && ed.uiScale() == 1, "Preferences > Editor size: Small");
+        ed.setUiScale(2);
+        ed.tick();
+        CHECK(press("menu:2") && press("item:prefs") && ed.openMenu() == Editor::kPrefsMenu, "View > Editor size and preferences opens Preferences");
+        CHECK(press("item:uimed") && ed.uiScale() == 2, "Preferences (from View) > Editor size: Medium");
+    }
+    {  // the fixed 416x240 pop-ups never clip (review): 1024x768 at Large is 3 px per unit = 341 units wide, so the Esc menu
+       // and Manage cap the size to 2.25 (416 units fit); the editor itself keeps Large's 3
+        const ScreenLayout saved = screenLayout();
+        screenLayout().update(1024, 768);
+        ed.setUiScale(3);
+        ed.tick();
+        CHECK(ed.editing() && screenLayout().uiScale == 3.0f, "1024x768 Large: the editor at 3 px per unit");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        CHECK(screenLayout().uiW >= 416 && screenLayout().uiH >= 240 && screenLayout().uiScale == 2.25f,
+              "1024x768 Large: the Esc menu's 416x240 area fits (2.25 px per unit)");
+        ed.renderUi();
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        CHECK(ed.editing() && screenLayout().uiScale == 3.0f, "1024x768 Large: back to 3 after the Esc menu");
+        CHECK(press("menu:0") && press("item:manage") && !ed.editing(), "File > Manage opens");
+        ed.tick();
+        CHECK(screenLayout().uiW >= 416 && screenLayout().uiH >= 240, "1024x768 Large: Manage's 416x240 area fits");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        CHECK(ed.editing() && screenLayout().uiScale == 3.0f, "1024x768 Large: back to 3 after Manage");
+        ed.setUiScale(2);
+        screenLayout() = saved;
+        ed.tick();
+    }
     ed.setUiScale(2);
     ed.tick();
-    CHECK(press("menu:2") && press("item:classic") && ed.classicLayout(), "View > Classic layout");
+    CHECK(press("menu:0") && press("item:prefs") && press("item:classic") && ed.classicLayout(), "Preferences > Classic layout");
     ed.tick();
     CHECK(screenLayout().editorUi == 0, "Classic layout uses the game's UI size");
 }
@@ -2043,6 +2420,8 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
         key(ed, SDLK_t, KMOD_LCTRL);
         ed.renderUi();             // queues the visible cards
         for (int i = 0; i < 6; ++i) ed.tick();
+        // b6-pickerperf: a missing picture is drawn after a short pause, once its sheets are decoded (warm-up, at most 60 ticks)
+        for (int i = 0; i < 90; ++i) { ed.renderUi(); ed.tick(); }
         key(ed, SDLK_TAB);         // to the style list
         key(ed, target > cur ? SDLK_DOWN : SDLK_UP);
         for (int i = 0; i < 4; ++i) { ed.renderUi(); ed.tick(); }  // its theme list and first pictures
@@ -2054,6 +2433,7 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
         CHECK(!viewer.levelData().value("Theme", std::string()).empty() &&
                   viewer.levelData().value("Theme", std::string()) == viewer.themeName(), "...and to that style's first theme");
         const fs::path previews = saveDir.parent_path() / "ThemePreviews";
+        ed.waitPreviewSaves();  // (PNGs are written on a worker thread)
         bool png = false;
         if (fs::exists(previews))
             for (const auto& f : fs::recursive_directory_iterator(previews)) png = png || f.path().extension() == ".png";
@@ -2070,6 +2450,631 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
     key(ed, SDLK_ESCAPE);
 }
 
+// ---- The level bot (Beta 5.5): Can this be beaten?, Watch bot play, Bot settings. Every one is a real button.
+static void botFlat(LevelViewer& viewer, Editor& ed) {  // a fresh 16-page level (Ctrl+N), ground only
+    SDL_SetModState(KMOD_LCTRL);
+    ed.handleEvent(keyDown(SDLK_n));
+    SDL_SetModState(KMOD_NONE);
+    ed.handleEvent(keyDown(SDLK_n));  // "Don't save" when the Save changes? box asked (plain N does nothing otherwise)
+    ed.tick();
+    (void)viewer;
+}
+
+static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
+    int x = 0, y = 0;
+    auto press = [&](const std::string& id) {
+        const bool found = ed.findButton(id, x, y);
+        if (found) click(ed, x, y);
+        return found;
+    };
+    auto playItem = [&](const std::string& id) { return press("menu:4") && press("item:" + id); };
+    auto runToEnd = [&](int maxFrames) {
+        for (int i = 0; i < maxFrames && ed.botBusy(); ++i) ed.tick();
+        return !ed.botBusy();
+    };
+    const ScreenLayout savedLayout = screenLayout();
+    screenLayout().update(1920, 1080);  // a wide window: the View tab shows every group (at 416 wide the ribbon scrolls)
+    SDL_Texture* botTarget = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 1920, 1080);
+    SDL_SetRenderTarget(r, botTarget);  // like botShots: the ribbon measures against the real output size
+    ed.setClassicLayout(false);
+    ed.tick();
+    botFlat(viewer, ed);
+    CHECK(viewer.level().widthTiles == 256, "Bot: a fresh level to test on");
+    // Settings: a real button opens the window, every row is a button.
+    auto viewTab = [&] {  // the View ribbon tab, drawn once (the ribbon measures its text with the last frame's font scale)
+        const bool ok = press("rtab:2");
+        ed.handleEvent(mouse(SDL_MOUSEMOTION, 480, 540));
+        for (int i = 0; i < 3; ++i) ed.tick();
+        SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+        ed.renderWorld(1.0);
+        SDL_RenderSetScale(r, static_cast<float>(screenLayout().uiScale), static_cast<float>(screenLayout().uiScale));
+        ed.renderUi();
+        SDL_RenderSetScale(r, 1, 1);
+        return ok;
+    };
+    CHECK(playItem("botsettings") && ed.botSettingsOpen(), "Bot: Play > Bot settings opens the settings window");
+    CHECK(!ed.hasUnsaved(), "Bot settings: just opening the window does not change the level");
+    CHECK(ed.botSettings().effort == 1 && ed.botSettings().tries == 3 && ed.botSettings().timeLimit == 1 && ed.botSettings().speed == 1.0f &&
+          !ed.botSettings().spin && !ed.botSettings().pound && !ed.botSettings().wall && ed.botSettings().goals && ed.botSettings().cardsOnly,
+          "Bot settings: the defaults are what the bot always did (3 tries, 2 min, 1x, no extra moves, goals must be met)");
+    CHECK(press("bot:effort:2") && ed.botSettings().effort == 2 && ed.botSettings().tries == 8, "Bot settings: effort Thorough = 8 tries");
+    CHECK(press("bot:effort:0") && ed.botSettings().effort == 0 && ed.botSettings().tries == 1, "Bot settings: effort Fast = 1 try");
+    CHECK(press("bot:time:0") && ed.botSettings().timeLimit == 0, "Bot settings: time limit 1 min");
+    CHECK(press("bot:skill:2") && ed.botSettings().skill == 2, "Bot settings: skill Expert");
+    CHECK(press("bot:speed:0.5") && ed.botSettings().speed == 0.5f, "Bot settings: watch speed 0.5x");
+    CHECK(press("bot:speed:4") && ed.botSettings().speed == 4.0f, "Bot settings: watch speed 4x");
+    CHECK(press("bot:char:Luigi") && ed.botSettings().character == "Luigi", "Bot settings: character Luigi");
+    CHECK(press("bot:power:2") && ed.botSettings().power == 2, "Bot settings: power-up Fire");
+    const bool swim0 = ed.botSettings().swim;
+    CHECK(press("bot:mv:swim") && ed.botSettings().swim == !swim0, "Bot settings: allowed move toggles (Swim)");
+    CHECK(press("bot:mv:swim") && ed.botSettings().swim == swim0, "Bot settings: ...and back");
+    CHECK(press("bot:mv:spin") && press("bot:mv:pound") && press("bot:mv:wall") && ed.botSettings().spin && ed.botSettings().pound && ed.botSettings().wall,
+          "Bot settings: spin jump, ground pound and wall jump switch on");
+    CHECK(press("bot:mv:cards") && !ed.botSettings().cardsOnly, "Bot settings: 'only the level's ability cards' switches off");
+    CHECK(press("bot:goals") && !ed.botSettings().goals, "Bot settings: goals need not be met");
+    const bool ghost0 = ed.botSettings().ghost;
+    CHECK(press("bot:show:ghost") && ed.botSettings().ghost == !ghost0, "Bot settings: Ghost toggles");
+    CHECK(press("bot:show:ghost") && press("bot:show:path"), "Bot settings: Show path toggles");
+    CHECK(press("bot:show:path") && ed.botSettings().showPath, "Bot settings: Show path back on");
+    // Saved with the level (what decides the verdict) vs. the player's own prefs (how it is shown).
+    {
+        const nlohmann::json& d = viewer.levelData()["Design"];
+        CHECK(ed.hasUnsaved() && d.contains("Bot"), "Bot settings: a level setting marks the level changed and is stored in Design.Bot");
+        const nlohmann::json b = d.value("Bot", nlohmann::json::object());
+        CHECK(b.value("Character", "") == "Luigi" && b.value("Power", -1) == 2 && b.value("Skill", -1) == 2 && b.value("Effort", -1) == 0 && b.value("Time", -1) == 0 &&
+              b.value("Spin", false) && b.value("Pound", false) && b.value("Wall", false) && !b.value("CardsOnly", true) && !b.value("Goals", true) && !b.contains("Speed"),
+              "Bot settings: character, power-up, skill, effort, time, moves and goals are in the level file; watch speed is not");
+    }
+    ed.renderWorld(1.0);
+    ed.renderUi();  // the window draws
+    // Pad / keys: Down moves the focus, A (Return) presses it; the pad's B (Esc) closes.
+    press("bot:char:Luigi");  // the focus starts on the chip last used
+    for (int i = 0; i < 3; ++i) ed.handleEvent(keyDown(SDLK_DOWN));  // Luigi -> the Toads row -> the power-up row of 3 -> the power-up row of 2
+    ed.handleEvent(keyDown(SDLK_RETURN));
+    CHECK(ed.botSettings().power != 2 && !ed.botBusy() && ed.botSettingsOpen(), "Bot settings: Down, A with the pad picks a power-up chip");
+    CHECK(press("bot:close") && !ed.botSettingsOpen(), "Bot settings: the shared Back closes it");
+    // Read back: the settings window shows what the level holds, wiped state or not.
+    ed.botSettings() = BotSettings{};
+    CHECK(playItem("botsettings") && ed.botSettings().character == "Luigi" && ed.botSettings().skill == 2 && ed.botSettings().effort == 0 && ed.botSettings().tries == 1 &&
+          ed.botSettings().timeLimit == 0 && ed.botSettings().spin && !ed.botSettings().goals && !ed.botSettings().cardsOnly,
+          "Bot settings: reopened, the level's saved settings are read back");
+    ed.handleEvent(keyDown(SDLK_ESCAPE));
+    CHECK(!ed.botSettingsOpen(), "Bot settings: Esc (pad B) closes it");
+    // The pad has no ribbon: Start (the editor menu) lists "Level bot", third row after Resume / Start test / Stage settings.
+    ed.handleEvent(keyDown(SDLK_ESCAPE));  // the editor menu (what the pad's Start opens)
+    for (int i = 0; i < 3; ++i) ed.handleEvent(keyDown(SDLK_DOWN));
+    ed.handleEvent(keyDown(SDLK_RETURN));
+    CHECK(ed.botSettingsOpen(), "Bot settings: the editor menu's Level bot row opens the panel (the pad's way in)");
+    ed.handleEvent(keyDown(SDLK_ESCAPE));
+    // The player's own prefs live in editor_ui.json, not in the level.
+    {
+        const std::string prefs = ed.uiPrefsPathForTests();
+        std::ifstream in(prefs);
+        const nlohmann::json j = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
+        CHECK(j.is_object() && j.contains("Bot") && j["Bot"].value("Speed", 0.0f) == 4.0f, "Bot settings: watch speed is saved in the player's editor prefs");
+    }
+    // Every row is reachable at the smallest screen (400x240): scrolling brings it into view, and the point is on screen.
+    {
+        const ScreenLayout big = screenLayout();
+        screenLayout().update(400, 240);
+        ed.tick();
+        ed.commandForTests("botsettings");
+        CHECK(ed.botSettingsOpen(), "Bot settings: opens at 400x240");
+        const char* ids[] = {"bot:char:Mario", "bot:power:4", "bot:skill:0", "bot:effort:1", "bot:time:2", "bot:mv:run", "bot:mv:wall", "bot:mv:doors",
+                             "bot:mv:cards", "bot:goals", "bot:speed:2", "bot:show:ghost", "bot:check", "bot:watch", "bot:close"};
+        bool all = true;
+        for (const char* id : ids) {
+            int px = -1, py = -1;
+            const bool found = ed.findButton(id, px, py);
+            all = all && found && px >= 0 && py >= 0 && px < screenLayout().uiW && py < screenLayout().uiH;
+        }
+        CHECK(all, "Bot settings: at 400x240 every button is on screen once scrolled to");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        screenLayout() = big;
+        ed.tick();
+    }
+    // The bot plays as the level says: a fresh level, one try, everything else plain.
+    botFlat(viewer, ed);
+    viewer.levelData()["Design"]["Bot"] = {{"Effort", 0}};
+    const std::string chosen = viewer.chosenCharacter();
+    const size_t tilesBefore = viewer.level().tiles.size();
+
+    // 1. A level with no goal: the bot runs to the end of the ground and is stuck there.
+    CHECK(playItem("botcheck"), "Bot: Play > Can this be beaten? starts the bot");
+    CHECK(runToEnd(4000), "Bot: the check finishes by itself");
+    CHECK(!ed.playtesting() && ed.botResult().verdict == 2, "Bot: no goal -> it says it got stuck, and the editor is back");
+    CHECK(ed.botResult().path.size() > 20 && ed.botResult().stuckX > 200, "Bot: the path it took runs along the level");
+    CHECK(viewer.chosenCharacter() == chosen && viewer.level().tiles.size() == tilesBefore, "Bot: the player's character and the level are left alone");
+    CHECK(!ed.hasUnsaved(), "Bot: a check run leaves the level without unsaved changes");
+    {
+        const bool trail0 = ed.showTrail();
+        CHECK(playItem("botcheck") && runToEnd(4000) && ed.showTrail() == trail0, "Bot: a check does not flip the player's Show-trail setting");
+    }
+    CHECK(ed.botResult().verdict != 0, "Bot: the verdict survives until an edit");
+    ed.markDirtyForTests();
+    CHECK(ed.botResult().verdict == 0, "Bot: any edit clears the old verdict (marker + ghost)");
+    CHECK(playItem("botcheck") && runToEnd(4000) && ed.botResult().verdict == 2, "Bot: re-check after the edit");
+    ed.renderWorld(1.0);
+    ed.renderUi();
+
+    // 2. A flagpole 20 tiles in: the bot beats it.
+    viewer.addObject("EventObject", 6001, 20 * 16, 13 * 16);
+    viewer.objectsChanged();  // the viewer reads the flagpole when the objects are (re)built
+    CHECK(playItem("botcheck") && runToEnd(4000), "Bot: second check finishes");
+    std::printf("  bot answer 2: %s (ticks %d, stuck %.0f,%.0f)\n", ed.botResult().text.c_str(), ed.botResult().ticks, ed.botResult().stuckX, ed.botResult().stuckY);
+    CHECK(ed.botResult().verdict == 1 && ed.botResult().ticks > 60, "Bot: a level with a flagpole -> the bot beats it");
+    CHECK(!ed.botResult().path.empty() && ed.botResult().stuckX > 200, "Bot: the winning path ends at the flag");
+
+    // 2b. Goals: a clear condition (5 coins) blocks the flag; "goals must be met" off lets the flag through.
+    viewer.levelData()["MVRClearCondition"] = nlohmann::json::array({{{"Type", "Coins"}, {"Target", 5}, {"Object", 0}}});
+    CHECK(playItem("botcheck") && runToEnd(4000) && ed.botResult().verdict == 2 && ed.botResult().text.find("blocked") != std::string::npos,
+          "Bot: with a clear condition unmet and goals required, it reaches the flag and says the goal is blocked");
+    std::printf("  bot answer 2b: %s\n", ed.botResult().text.c_str());
+    CHECK(playItem("botsettings") && press("bot:goals") && !ed.botSettings().goals && press("bot:close"), "Bot: the panel switches 'goals must be met' off");
+    CHECK(playItem("botcheck") && runToEnd(4000) && ed.botResult().verdict == 1, "Bot: with goals off the same level is beaten");
+    CHECK(!viewer.ignoringClearConditions(), "Bot: the clear conditions are back to normal after the run");
+    CHECK(playItem("botsettings") && press("bot:goals") && ed.botSettings().goals && press("bot:close"), "Bot: goals back on");
+    viewer.levelData().erase("MVRClearCondition");
+    // 2b2. A Custom Enemy (inline keys, no template) walking at the bot on the way to the flag: it still gets there.
+    {
+        viewer.addObject("Enemy", 3068, 13 * 16 + 8, 12 * 16);
+        nlohmann::json& ce = viewer.levelData()["Enemy"].back();
+        ce["PixelArtID"] = "Imported,Imported_1";
+        ce["WalkSpeed"] = 0.5;
+        ce["HitBoxWidth"] = 16;
+        ce["HitBoxHeight"] = 16;
+        viewer.objectsChanged();
+        CHECK(playItem("botcheck") && runToEnd(4000), "Bot: the Custom Enemy check finishes");
+        std::printf("  bot answer custom enemy: %s\n", ed.botResult().text.c_str());
+        CHECK(ed.botResult().verdict == 1, "Bot: a small level with a Custom Enemy in the way -> the bot beats it");
+        viewer.levelData()["Enemy"].erase(viewer.levelData()["Enemy"].size() - 1);
+        viewer.objectsChanged();
+    }
+    // 2b3. Collect: a ? block over its path. With Collect on, the bot jumps up and hits it on the way.
+    {
+        auto setQ = [&](int id) { viewer.editTiles(std::vector<std::array<int, 3>>{{12, 9, id}}); };
+        setQ(2);
+        auto hits = [&](bool collect) {
+            BotSettings s;
+            s.collect = collect;
+            viewer.setStopAtGoal(true);
+            viewer.startPlaytest();
+            viewer.setPowerState(false, 0);
+            LevelBot bot;
+            bot.begin(s, 0);
+            bool hit = false;
+            for (int t = 0; t < 900 && !hit; ++t) {
+                viewer.setTestInput(bot.think(viewer, t));
+                viewer.tick();
+                hit = viewer.level().tileAt(12, 9) != 2;
+            }
+            viewer.stopPlaytest();
+            setQ(2);
+            return hit;
+        };
+        CHECK(!hits(false), "Bot: with Collect off, the bot leaves a ? block over its path alone");
+        CHECK(hits(true), "Bot: with Collect on, the bot hits a ? block placed over its path");
+        setQ(0);
+    }
+    // 2b4. The Collect switches are level settings: saved in Design.Bot and read back (Watch on / Check off by default).
+    {
+        CHECK(ed.botSettings().collectWatch && !ed.botSettings().collectCheck, "Bot settings: Collect defaults on for Watch, off for the check");
+        CHECK(playItem("botsettings") && press("bot:collect:watch") && press("bot:collect:check") && press("bot:close"), "Bot settings: both Collect switches flip");
+        const nlohmann::json bot = viewer.levelData().value("Design", nlohmann::json::object()).value("Bot", nlohmann::json::object());
+        CHECK(bot.value("CollectWatch", true) == false && bot.value("CollectCheck", false) == true, "Bot settings: Collect is stored in Design.Bot");
+        ed.botSettings() = BotSettings{};  // forget the in-memory copy: reopening the panel reads the level again
+        CHECK(playItem("botsettings") && !ed.botSettings().collectWatch && ed.botSettings().collectCheck && press("bot:close"),
+              "Bot settings: Collect is read back from Design.Bot");
+        CHECK(playItem("botsettings") && press("bot:collect:watch") && press("bot:collect:check") && press("bot:close") &&
+                  ed.botSettings().collectWatch && !ed.botSettings().collectCheck,
+              "Bot settings: Collect back to the defaults");
+    }
+    // 2c. Effort: Fast tries once, Normal three times (the wall below gives it something it cannot pass).
+    // 3. A wall too high for it: stuck right at the wall, with the reason.
+    {
+        std::vector<std::array<int, 3>> wall;
+        for (int ty = 3; ty <= 12; ++ty) wall.push_back({12, ty, 121});
+        viewer.editTiles(wall);
+    }
+    CHECK(playItem("botcheck") && runToEnd(4000), "Bot: third check finishes");
+    std::printf("  bot answer 3: %s (stuck %.0f,%.0f)\n", ed.botResult().text.c_str(), ed.botResult().stuckX, ed.botResult().stuckY);
+    CHECK(ed.botResult().verdict == 2 && ed.botResult().stuckX < 12 * 16 + 4 && ed.botResult().text.find("wall") != std::string::npos,
+          "Bot: a 10-tile wall -> stuck at the wall, and it says why");
+    CHECK(ed.botResult().tries == 1, "Bot: effort Fast (the level's setting) = one try");
+    CHECK(playItem("botsettings") && press("bot:effort:1") && press("bot:close") && playItem("botcheck") && runToEnd(8000) && ed.botResult().tries == 3,
+          "Bot: effort Normal from the panel = three tries");
+    CHECK(playItem("botsettings") && press("bot:effort:0") && press("bot:close"), "Bot: effort back to Fast");
+
+    // 4. Watch bot play: live, with a Stop button.
+    CHECK(playItem("botwatch") && ed.botBusy() && ed.playtesting(), "Bot: Watch bot play starts a live play-test");
+    for (int i = 0; i < 90; ++i) ed.tick();
+    ed.renderWorld(1.0);
+    ed.renderUi();
+    CHECK(ed.botBusy() && press("botstop"), "Bot: the Stop button is on screen");
+    for (int i = 0; i < 60 && ed.playtesting(); ++i) ed.tick();
+    CHECK(!ed.playtesting() && !ed.botBusy(), "Bot: Stop ends the watch and the editor is back");
+    CHECK(viewer.chosenCharacter() == chosen, "Bot: the character is handed back after watching");
+    // 4b. Watch speed 0.5x / 1x / 2x / 4x: the same 120 frames play more or fewer ticks (wipe the wall first so nothing ends the run).
+    {
+        viewer.levelData()["Design"]["Bot"]["Effort"] = 2;  // Thorough: it waits 15 s before giving up, so a 4x watch is still running at the end
+        auto ticksAt = [&](const char* speedId) {
+            if (ed.botBusy()) ed.handleEvent(keyDown(SDLK_ESCAPE));  // (Esc in the plain editor would ask about leaving)
+            for (int i = 0; i < 90 && (ed.playtesting() || ed.botBusy()); ++i) ed.tick();
+            int sx = 0, sy = 0;
+            for (int i = 0; i < 30; ++i) ed.tick();  // let any fade finish
+            ed.commandForTests("botsettings");
+            if (!ed.botSettingsOpen()) return -4;
+            if (!ed.findButton(std::string("bot:speed:") + speedId, sx, sy)) return -1;
+            click(ed, sx, sy);
+            ed.handleEvent(keyDown(SDLK_ESCAPE));
+            ed.commandForTests("botwatch");
+            if (!ed.botBusy()) return -2;
+            for (int i = 0; i < 120 && ed.botBusy(); ++i) ed.tick();
+            return ed.botBusy() ? ed.botTicksRun() : -3;
+        };
+        const int t05 = ticksAt("0.5"), t1 = ticksAt("1"), t2 = ticksAt("2"), t4 = ticksAt("4");
+        std::printf("  watch ticks in 120 frames: 0.5x %d, 1x %d, 2x %d, 4x %d\n", t05, t1, t2, t4);
+        CHECK(t05 > 0 && t05 < t1 && t1 < t2 && t2 < t4, "Bot: watch speed 0.5x < 1x < 2x < 4x plays more simulation ticks in the same time");
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        for (int i = 0; i < 90 && (ed.playtesting() || ed.botBusy()); ++i) ed.tick();
+        ed.commandForTests("botsettings");
+        int sx = 0, sy = 0;
+        if (ed.findButton("bot:speed:1", sx, sy)) click(ed, sx, sy);
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+    }
+    // 5. Esc stops a watch, too (and a stop leaves nothing unsaved).
+    CHECK(playItem("botwatch") && ed.botBusy() && ed.playtesting(), "Bot: Watch starts again for the Esc case");
+    for (int i = 0; i < 30; ++i) ed.tick();
+    ed.handleEvent(keyDown(SDLK_ESCAPE));
+    for (int i = 0; i < 90 && (ed.playtesting() || ed.botBusy()); ++i) ed.tick();
+    CHECK(!ed.playtesting() && !ed.botBusy(), "Bot: Esc stops the watch and the editor is back");
+    CHECK(viewer.chosenCharacter() == chosen, "Bot: Esc hands the character back");
+    // 5b. Design.Bot: a level with no Design gets the writer's block (Camera + PlayBot) before Bot; back to defaults leaves none behind;
+    // undo / redo clear a verdict so it never describes undone settings.
+    botFlat(viewer, ed);
+    {
+        CHECK(!viewer.levelData().contains("Design"), "Bot: a fresh level has no Design block");
+        CHECK(playItem("botsettings") && press("bot:effort:2") && press("bot:close"), "Bot: effort Thorough from the panel");
+        const nlohmann::json& d = viewer.levelData()["Design"];
+        CHECK(d.contains("Bot") && d.contains("Camera") && d.contains("PlayBot") && d["PlayBot"].value("X", 0.0) == 40.0, "Bot: Design is seeded like LevelWriter (Camera + PlayBot) before Bot is added");
+        CHECK(playItem("botcheck") && runToEnd(8000) && ed.botResult().verdict != 0, "Bot: a check gives a verdict");
+        key(ed, SDLK_z, KMOD_LCTRL);
+        CHECK(ed.botResult().verdict == 0 && !viewer.levelData().contains("Design"), "Bot: undo clears the verdict and the settings are gone again");
+        key(ed, SDLK_y, KMOD_LCTRL);
+        CHECK(viewer.levelData().contains("Design") && viewer.levelData()["Design"].contains("Bot"), "Bot: redo brings the settings back");
+        CHECK(playItem("botsettings") && press("bot:effort:1") && press("bot:close"), "Bot: effort back to Normal");
+        CHECK(!viewer.levelData().contains("Design"), "Bot: back to defaults leaves no empty Design behind");
+    }
+    // 6. Classic layout refuses the run.
+    ed.setClassicLayout(true);
+    ed.tick();
+    ed.commandForTests("botcheck");
+    CHECK(!ed.botBusy() && !ed.playtesting(), "Bot: the classic layout refuses the run (with a toast)");
+    ed.setClassicLayout(false);
+    ed.tick();
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(botTarget);
+    screenLayout() = savedLayout;
+}
+
+// Shots of the bot features at 1920x1080 (MVR_EDITOR_SHOTS=<dir>): the settings window, a check's answer, and watching the bot.
+static void botShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std::string& dir) {
+    constexpr int W = 1920, H = 1080;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) { std::printf("  bot shots: no render target (%s)\n", SDL_GetError()); return; }
+    ScreenLayout saved = screenLayout();
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(W, H);
+    ed.setClassicLayout(false);
+    auto snap = [&](const char* name) {
+        for (int pass = 0; pass < 8; ++pass) {  // the world's background layers build up over a few frames after the camera jumps
+            ed.tick();
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            SDL_RenderClear(r);
+            SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+            ed.renderWorld(1.0);
+            SDL_RenderSetScale(r, 1, 1);
+        }
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+        SDL_RenderClear(r);
+        SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+        ed.renderWorld(1.0);
+        SDL_RenderSetScale(r, static_cast<float>(screenLayout().uiScale), static_cast<float>(screenLayout().uiScale));
+        ed.renderUi();
+        SDL_RenderSetScale(r, 1, 1);
+        SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+        const std::string file = dir + "/" + name + ".png";
+        IMG_SavePNG(shot, file.c_str());
+        SDL_FreeSurface(shot);
+        std::printf("  shot %s\n", file.c_str());
+    };
+    int x = 0, y = 0;
+    auto press = [&](const std::string& id) {
+        const bool found = ed.findButton(id, x, y);
+        if (found) click(ed, x, y);
+        return found;
+    };
+    // A level with a pit, a goomba, some blocks and a flagpole (so the path has jumps), and one with a wall it can't pass.
+    botFlat(viewer, ed);
+    {
+        std::vector<std::array<int, 3>> e;
+        for (int tx = 30; tx <= 33; ++tx) for (int ty = 13; ty <= 15; ++ty) e.push_back({tx, ty, 0});  // a pit
+        for (int tx = 14; tx <= 18; ++tx) e.push_back({tx, 9, 1});                                      // bricks
+        viewer.editTiles(e);
+    }
+    viewer.addObject("Enemy", 3001, 24 * 16 + 8, 13 * 16);
+    viewer.addObject("EventObject", 6001, 46 * 16, 13 * 16);
+    viewer.objectsChanged();
+    ed.botSettings() = BotSettings{};
+    ed.botSettings().tries = 4;
+    ed.tick();
+    press("rtab:2");
+    ed.tick();
+    ed.renderUi();
+    press("cmd:botsettings");
+    ed.handleEvent(mouse(SDL_MOUSEMOTION, W / 2, H / 2));
+    ed.tick();
+    snap("bot_1_settings");
+    press("bot:close");
+    press("cmd:botcheck");
+    for (int i = 0; i < 6000 && ed.botBusy(); ++i) ed.tick();
+    ed.setZoom(150);
+    for (int i = 0; i < 20; ++i) ed.tick();
+    snap("bot_2_beaten");
+    {
+        std::vector<std::array<int, 3>> wall;
+        for (int ty = 3; ty <= 12; ++ty) wall.push_back({38, ty, 121});
+        viewer.editTiles(wall);
+    }
+    press("cmd:botcheck");
+    for (int i = 0; i < 6000 && ed.botBusy(); ++i) ed.tick();
+    for (int i = 0; i < 20; ++i) ed.tick();
+    snap("bot_3_stuck");
+    press("cmd:botwatch");
+    for (int i = 0; i < 150; ++i) ed.tick();
+    snap("bot_4_watch");
+    press("botstop");
+    for (int i = 0; i < 60; ++i) ed.tick();
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
+}
+
+// MVR_EDITOR_SHOTS: the bot settings window at 1280x720 and at 400x240 (the smallest screen), with a few settings changed.
+static void botPanelShot(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std::string& dir, int W, int H, bool scrolled) {
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) { std::printf("  bot panel shot: no render target (%s)\n", SDL_GetError()); return; }
+    ScreenLayout saved = screenLayout();
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(W, H);
+    ed.setClassicLayout(false);
+    botFlat(viewer, ed);
+    int x = 0, y = 0;
+    auto press = [&](const std::string& id) {
+        const bool found = ed.findButton(id, x, y);
+        if (found) click(ed, x, y);
+        return found;
+    };
+    ed.tick();
+    ed.commandForTests("botsettings");
+    press("bot:effort:2");
+    press("bot:mv:spin");
+    press("bot:mv:wall");
+    press("bot:speed:2");
+    if (scrolled) press("bot:show:ghost");  // findButton scrolls the body down to the Path row
+    else press("bot:char:Mario");
+    ed.handleEvent(mouse(SDL_MOUSEMOTION, W / 2, H / 2));
+    for (int pass = 0; pass < 6; ++pass) {
+        ed.tick();
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+        SDL_RenderClear(r);
+        SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+        ed.renderWorld(1.0);
+        SDL_RenderSetScale(r, static_cast<float>(screenLayout().uiScale), static_cast<float>(screenLayout().uiScale));
+        ed.renderUi();
+        SDL_RenderSetScale(r, 1, 1);
+    }
+    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+    const std::string file = dir + "/bot_panel_" + std::to_string(W) + "x" + std::to_string(H) + (scrolled ? "_scrolled" : "") + ".png";
+    IMG_SavePNG(shot, file.c_str());
+    SDL_FreeSurface(shot);
+    std::printf("  shot %s\n", file.c_str());
+    ed.handleEvent(keyDown(SDLK_ESCAPE));
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
+}
+
+// Pipes (Beta 6): crossings where a horizontal pipe's run ends on a vertical pipe (Demo 2.1 FUN_00512c10 / FUN_005134c0 [C]),
+// the Color names and ints, and that saving keeps the int.
+static void pipeChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir) {
+    // The pure rules.
+    int top = 0, bottom = 0;
+    CHECK(pipeart::crossingFor(true, 30, 30, top, bottom) && top == 0x8f && bottom == 0x9f, "Pipe: a rightward run on body-left cells -> 0x8f / 0x9f");
+    CHECK(pipeart::crossingFor(false, 31, 31, top, bottom) && top == 0x8e && bottom == 0x9e, "Pipe: a leftward run on body-right cells -> 0x8e / 0x9e");
+    CHECK(!pipeart::crossingFor(true, 31, 31, top, bottom) && !pipeart::crossingFor(true, 30, 0, top, bottom) && !pipeart::crossingFor(false, 30, 30, top, bottom),
+          "Pipe: no crossing on the wrong column or a half-empty one");
+    CHECK(pipeart::plainBodyFor(0x8f) == 30 && pipeart::plainBodyFor(0x9e) == 31, "Pipe: a crossing half falls back to its plain body piece");
+    int pc = 0, pr = 0;
+    CHECK(pipeart::atlasPiece(0x8e, pc, pr) && pc == 0 && pr == 2 && pipeart::atlasPiece(0x9f, pc, pr) && pc == 1 && pr == 3, "Pipe: crossing halves are Pipe.png rows 2-3, columns 0-1");
+    CHECK(std::string(pipeart::colourName(0)) == "Green" && std::string(pipeart::colourName(1)) == "Orange" &&
+              std::string(pipeart::colourName(2)) == "Blue" && std::string(pipeart::colourName(3)) == "Red",
+          "Pipe: Color 0-3 are Green / Orange / Blue / Red");
+    CHECK(pipeart::colourFromName("blue") == 2 && pipeart::colourFromName("Red") == 3 && pipeart::colourFromName("Purple") == -1, "Pipe: a colour name gives its int back");
+
+    {   // Generated art (engine/render/PipeGen.h): a sheet with only plain pipe tiles gets a crossing and a recolour.
+        pipegen::Image sheet;
+        sheet.w = 256; sheet.h = 512;
+        sheet.px.assign(static_cast<size_t>(256) * 512 * 4, 0);
+        auto fill = [&](pipegen::Image& im, int tile, uint8_t r, uint8_t g, uint8_t b) {
+            for (int y = 0; y < 16; ++y)
+                for (int x = 0; x < 16; ++x) {
+                    uint8_t* p = &im.px[(static_cast<size_t>((tile / 16) * 16 + y) * im.w + (tile % 16) * 16 + x) * 4];
+                    const int shade = (x + y) % 3 * 20;  // three tones per tile
+                    p[0] = static_cast<uint8_t>(r + shade); p[1] = static_cast<uint8_t>(g + shade); p[2] = static_cast<uint8_t>(b + shade); p[3] = 255;
+                }
+        };
+        for (int t : {11, 12, 13, 27, 28, 29, 30, 31, 14, 15}) fill(sheet, t, 20, 140, 20);
+        CHECK(pipegen::tileEmpty(sheet, 142) && !pipegen::tileEmpty(sheet, 30), "PipeGen: tileEmpty sees blank and drawn tiles");
+        CHECK(pipegen::addCrossing(sheet) && !pipegen::tileEmpty(sheet, 142) && !pipegen::tileEmpty(sheet, 143) && !pipegen::tileEmpty(sheet, 158) && !pipegen::tileEmpty(sheet, 159),
+              "PipeGen: a sheet without crossing art gets all four crossing tiles built from its own body pieces");
+        CHECK(!pipegen::addCrossing(sheet), "PipeGen: a sheet that has crossing art is left alone");
+        pipegen::Image ref;
+        ref.w = 256; ref.h = 512;
+        ref.px.assign(static_cast<size_t>(256) * 512 * 4, 0);
+        for (int t : {5, 6, 7, 8, 9, 21, 22, 23, 24, 25, 37, 38}) fill(ref, t, 30, 40, 200);  // a blue block (columns 5-9)
+        const size_t probe = (static_cast<size_t>(1 * 16) * 256 + 12 * 16 + 3) * 4 + 2;  // a blue byte of tile 12's pixel (3, 0)... row 1
+        const uint8_t before0 = sheet.px[probe];
+        CHECK(pipegen::recolour(sheet, ref, 2) && sheet.px[probe] > before0, "PipeGen: Color 2 recolours the pipe pieces onto the reference block's ramp");
+        CHECK(!pipegen::recolour(sheet, ref, 0) && !pipegen::recolour(sheet, ref, 4), "PipeGen: only colours 1-3 are recoloured");
+        // A sheet that cannot get a crossing (no horizontal body art, or too short) stays without crossing tiles: the renderer
+        // then draws the plain body (TextureCache::pipeGenerated reports hasCrossing = false), never a blank 2x2.
+        pipegen::Image bare;
+        bare.w = 256; bare.h = 512;
+        bare.px.assign(static_cast<size_t>(256) * 512 * 4, 0);
+        for (int t : {30, 31, 14, 15}) fill(bare, t, 20, 140, 20);  // vertical pieces only: no tiles 12 / 28
+        CHECK(!pipegen::addCrossing(bare) && pipegen::tileEmpty(bare, 142) && pipegen::tileEmpty(bare, 159),
+              "PipeGen: a sheet without horizontal body art gets no crossing (the plain body is drawn instead)");
+        for (int t : {12, 28}) fill(bare, t, 20, 140, 20);
+        pipegen::Image shortSheet = bare;
+        shortSheet.h = 128;  // 8 tile rows: the crossing tiles (rows 8-9) are not on it
+        shortSheet.px.resize(static_cast<size_t>(256) * 128 * 4);
+        CHECK(!pipegen::addCrossing(shortSheet) && pipegen::tileEmpty(shortSheet, 142), "PipeGen: a sheet under 10 rows gets no crossing");
+        pipegen::Image empty;
+        CHECK(!pipegen::addCrossing(empty) && pipegen::tileEmpty(empty, 142), "PipeGen: an empty image gets no crossing");
+    }
+
+    // In a level.
+    auto pipe =[](int type, int x, int y, int len, int dir, int color) {
+        return nlohmann::json{{"Type", type}, {"X", x}, {"Y", y}, {"Length", len}, {"Direction", dir}, {"Color", color}, {"PipeType", 0}};
+    };
+    viewer.levelData()["MapObject"] = nlohmann::json::array();
+    auto& mo = viewer.levelData()["MapObject"];
+    mo.push_back(pipe(1001, 20, 2, 8, 1, 0));    // vertical, cols 20-21, rows 2-9
+    mo.push_back(pipe(1001, 16, 5, 4, 2, 0));    // horizontal, mouth left, body cols 17-19: ends on col 20
+    mo.push_back(pipe(1001, 22, 2, 8, 1, 0));    // vertical, cols 22-23
+    mo.push_back(pipe(1001, 27, 5, 4, 5, 0));    // horizontal, mouth right, body goes left (cols 26..24): ends on col 23
+    mo.push_back(pipe(1001, 16, 8, 4, 2, 2));    // blue run against the green vertical: no crossing
+    mo.push_back(pipe(1001, 40, 2, 8, 1, 2));    // blue vertical, cols 40-41
+    mo.push_back(pipe(1001, 36, 5, 4, 2, 2));    // blue horizontal ends on col 40
+    mo.push_back(pipe(1009, 50, 5, 4, 0, 0));    // a PipeHorz (mouth left), cols 50-53: ends on col 54
+    mo.push_back(pipe(1010, 54, 5, 0, 0, 0));    // a PipeBody (vertical body), cols 54-55
+    viewer.objectsChanged();
+    int col = -1;
+    CHECK(viewer.pipePieceAt(20, 5, &col) == 0x8f && viewer.pipePieceAt(20, 6) == 0x9f && col == 0, "Pipe: a green run from the left turns the vertical's left cells into 0x8f / 0x9f");
+    CHECK(viewer.pipePieceAt(21, 5) == 31 && viewer.pipePieceAt(20, 4) == 30, "Pipe: the other column and the rows around it stay plain body");
+    CHECK(viewer.pipePieceAt(23, 5) == 0x8e && viewer.pipePieceAt(23, 6) == 0x9e, "Pipe: a green run from the right gives 0x8e / 0x9e");
+    CHECK(viewer.pipePieceAt(20, 8) == 30 && viewer.pipePieceAt(20, 9) == 30, "Pipe: a blue run does not cross a green pipe");
+    CHECK(viewer.pipePieceAt(40, 5, &col) == 0x8f && col == 2 && viewer.pipePieceAt(40, 6) == 0x9f, "Pipe: a blue run crosses a blue pipe (Color kept)");
+    CHECK(viewer.pipePieceAt(54, 5) == 0x8f && viewer.pipePieceAt(54, 6) == 0x9f, "Pipe: PipeHorz crosses a PipeBody");
+    CHECK(viewer.pipePieceAt(19, 5) == 12 && viewer.pipePieceAt(19, 6) == 28, "Pipe: the run's own pieces are unchanged");
+
+    // b6-smb1fix (Forest of the Wild (81,11), "what if mario peach married bowser" (12,11)): a set Length is only a cap; the
+    // run still stops at the first vertical pipe cell (Demo 2.1 FUN_00512c10 / FUN_005134c0 [C]), whatever the file order.
+    // Appended after the pipes above (pipeShots and the save check below still use those, indices 0..8).
+    mo.push_back(pipe(1001, 61, 5, 9, 2, 0));   // horizontal, Length 9 (cols 62..69), listed BEFORE the vertical it reaches
+    mo.push_back(pipe(1001, 64, 2, 8, 1, 0));    // vertical, cols 64-65
+    mo.push_back(pipe(1001, 78, 5, 9, 5, 0));    // horizontal, mouth right, Length 9 going left, reaches the PipeBody below
+    nlohmann::json body = pipe(1010, 72, 0, 14, 0, 0);
+    mo.push_back(body);                          // vertical PipeBody, cols 72-73
+    // Pipe Body with IsVertical false (Demo 2.1 FUN_00518430 pass 3 [C]; Sunny Waterfalls, shot 28): a horizontal body; both
+    // ends cross vertical pipes.
+    mo.push_back(pipe(1001, 84, 2, 8, 1, 0));    // vertical, cols 84-85
+    mo.push_back(pipe(1001, 90, 2, 8, 1, 0));    // vertical, cols 90-91
+    body = pipe(1010, 84, 5, 9, 0, 0);
+    body["IsVertical"] = false;
+    mo.push_back(body);                          // cols 84..92: 84-85 taken (skipped), 86-89 body, stops at 90
+    viewer.objectsChanged();
+    CHECK(viewer.pipePieceAt(63, 5) == 12 && viewer.pipePieceAt(64, 5) == 0x8f && viewer.pipePieceAt(64, 6) == 0x9f && viewer.pipePieceAt(65, 5) == 31,
+          "Pipe: a Length-9 run stops at the vertical pipe and forms the crossing (file order: run first)");
+    CHECK(viewer.pipePieceAt(66, 5) == -1, "Pipe: no body piece past the vertical pipe");
+    CHECK(viewer.pipePieceAt(74, 5) == 12 && viewer.pipePieceAt(73, 5) == 0x8e && viewer.pipePieceAt(73, 6) == 0x9e,
+          "Pipe: a Length-9 leftward run stops at the PipeBody's right column (0x8e / 0x9e)");
+    CHECK(viewer.pipePieceAt(86, 5) == 12 && viewer.pipePieceAt(89, 6) == 28 && viewer.pipePieceAt(84, 3) == 30 && viewer.pipePieceAt(86, 7) == -1,
+          "Pipe: PipeBody IsVertical false lays a horizontal body (not a flat-topped vertical one)");
+    CHECK(viewer.pipePieceAt(90, 5) == 0x8f && viewer.pipePieceAt(90, 6) == 0x9f && viewer.pipePieceAt(85, 5) == 0x8e && viewer.pipePieceAt(85, 6) == 0x9e,
+          "Pipe: a horizontal PipeBody crosses the vertical pipes at both ends");
+
+    // Review of the pipe fixes: (a) a vertical pipe with no Length ends with the horizontal pipe it runs down onto (an L joint
+    // with the crossing, nothing below), in either file order; (b) an upside-down pipe with no Length stops a horizontal run;
+    // (c) a horizontal pipe on the stage's last row keeps its body (the row below the stage is free, not solid).
+    mo.push_back(pipe(1001, 100, 6, 6, 2, 0));   // horizontal (row 6-7), cols 101..105, listed first
+    mo.push_back(pipe(1001, 104, 1, 0, 1, 0));   // vertical, no Length, cols 104-105, runs down onto it
+    mo.push_back(pipe(1001, 114, 1, 0, 1, 0));   // the same, vertical listed first
+    mo.push_back(pipe(1001, 110, 6, 6, 2, 0));   // horizontal, cols 111..115
+    mo.push_back(pipe(1001, 124, 6, 0, 4, 0));   // upside-down, no Length: head row 6, body up
+    mo.push_back(pipe(1001, 120, 5, 9, 2, 0));   // horizontal at rows 5-6 toward it
+    const int lastRow = viewer.level().heightTiles - 1;
+    mo.push_back(pipe(1001, 130, lastRow, 4, 2, 0));  // horizontal on the last row (its lower row is past the stage)
+    viewer.objectsChanged();
+    CHECK(viewer.pipePieceAt(104, 6) == 0x8f && viewer.pipePieceAt(104, 7) == 0x9f && viewer.pipePieceAt(104, 8) == -1,
+          "Pipe: a no-Length vertical listed after the horizontal ends at the joint, with the crossing");
+    CHECK(viewer.pipePieceAt(114, 6) == 0x8f && viewer.pipePieceAt(114, 7) == 0x9f && viewer.pipePieceAt(114, 8) == -1,
+          "Pipe: the same joint when the vertical is listed first (file order does not matter)");
+    CHECK(viewer.pipePieceAt(123, 5) == 12 && viewer.pipePieceAt(124, 5) != 12 && viewer.pipePieceAt(125, 5) != 12,
+          "Pipe: a run stops at an upside-down pipe with no Length (it is in the vertical cells now)");
+    if (viewer.pipePieceAt(131, lastRow) != 12)
+        CHECK(viewer.level().tileAt(131, lastRow) != 0, "Pipe: a last-row horizontal pipe keeps its body unless terrain is there");
+    else
+        CHECK(true, "Pipe: a last-row horizontal pipe keeps its body");
+
+    // The editor's Color row: a value list, the ints 0-3.
+    std::vector<std::string> names;
+    std::vector<int> values;
+    CHECK(ed.pipeColourRowForTests(pipe(1001, 1, 1, 2, 1, 0), names, values), "Pipe: the Color row is a value list, not a number box");
+    CHECK(names == std::vector<std::string>({"Green", "Orange", "Blue", "Red"}) && values == std::vector<int>({0, 1, 2, 3}), "Pipe: the list is Green / Orange / Blue / Red = 0 1 2 3");
+
+    // Saving keeps the int.
+    const fs::path out = saveDir / "pipes_colour.sfmb_map";
+    fs::create_directories(saveDir);
+    saveLevel(viewer.level(), out.string());
+    const Level back = loadLevel(out.string());
+    bool blue = false, green = false;
+    for (const auto& o : back.raw["MapObject"])
+        if (o.value("Type", 0) == 1001 && o.value("X", 0) == 40 && o.value("Y", 0) == 2) blue = o["Color"].is_number_integer() && o["Color"].get<int>() == 2;
+        else if (o.value("Type", 0) == 1001 && o.value("X", 0) == 20 && o.value("Y", 0) == 2) green = o["Color"].is_number_integer() && o["Color"].get<int>() == 0;
+    CHECK(blue && green, "Pipe: a saved level keeps Color as the same integer");
+}
+
+// Shot for the Beta 6 pipe report: a blue-on-blue crossing in the world and the Color value list open with its swatches.
+static void pipeShots(Editor& ed, LevelViewer& viewer, SDL_Renderer* r, const std::string& dir) {
+    constexpr int W = 1280, H = 720;
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+    if (!target) return;
+    ScreenLayout saved = screenLayout();
+    SDL_SetRenderTarget(r, target);
+    screenLayout().update(W, H);
+    ed.setClassicLayout(false);
+    ed.switchStyle("SMB");
+    // pipeChecks left the test pipes in the level (indices 0..8); pick the blue vertical (index 5), then open its Color list.
+    ed.selectObjectForTests("MapObject", 5);
+    ed.tick();
+    int x = 0, y = 0;
+    ed.renderUi();
+    if (ed.findButton("prop:Color", x, y)) click(ed, x, y);
+    ed.handleEvent(mouse(SDL_MOUSEMOTION, x, y + 20));
+    for (int i = 0; i < 3; ++i) ed.tick();
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+    SDL_RenderClear(r);
+    SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+    ed.renderWorld(1.0);
+    SDL_RenderSetScale(r, static_cast<float>(screenLayout().uiScale), static_cast<float>(screenLayout().uiScale));
+    ed.renderUi();
+    SDL_RenderSetScale(r, 1, 1);
+    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+    const std::string file = dir + "/pipe_color_dropdown.png";
+    IMG_SavePNG(shot, file.c_str());
+    SDL_FreeSurface(shot);
+    std::printf("  shot %s\n", file.c_str());
+    ed.handleEvent(keyDown(SDLK_ESCAPE));
+    SDL_SetRenderTarget(r, nullptr);
+    SDL_DestroyTexture(target);
+    screenLayout() = saved;
+}
+
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash still shows the last check
     if (argc < 2) { std::printf("usage: mvr_editor_tests <game data folder> [more]\n"); return 2; }
@@ -2081,6 +3086,39 @@ int main(int argc, char** argv) {
     std::vector<std::string> dirs(argv + 1, argv + argc);
     const fs::path saveDir = fs::temp_directory_path() / "mvr_editor_test";
     fs::remove_all(saveDir);
+    // b6-styledupe: a level saved with a merged pack's name ("SMB3 DEMO2") plays with the name it will be saved with. Unchanged:
+    // the pack's; after a theme change (documentForSave then writes the entry's name): the entry's. Never one without the other.
+    {
+        LevelViewer tv(r, dirs, true);  // preview-only: no level list, no music; the check writes and opens its own file
+        const StyleCatalog& cat = tv.catalog();
+        std::string pack, theme, other;
+        for (const StyleCatalog::PackInfo& p : StyleCatalog::packs()) {
+            const std::string base = cat.twinOf(p.style);
+            if (base.empty() || !cat.settings(p.style).raw().is_object()) continue;
+            for (const std::string& t : cat.settings(p.style).themeNames(cat.spriteDirs(p.style)))
+                if (cat.canonical(p.style, t).style == base) { theme = t; break; }
+            for (const std::string& t : cat.themes(base))
+                if (!theme.empty() && t != cat.canonical(p.style, theme).theme) { other = t; break; }
+            if (!other.empty()) { pack = p.style; break; }
+            theme.clear();
+        }
+        if (!pack.empty()) {
+            fs::create_directories(saveDir);
+            const std::string file = (saveDir / "Twin Style Check.sfmb_map").string();
+            tv.openStyleSample("SMB");  // any stage; it is saved under the pack's name below
+            tv.levelData()["GameTheme"] = pack;
+            tv.levelData()["Theme"] = theme;
+            tv.saveLevelAs(file, false);
+            tv.openLevel(tv.addLevelFile(file));
+            CHECK(tv.savedStyleName() == pack && tv.documentForSave().value("GameTheme", std::string()) == pack,
+                  "An unchanged pack-named level plays and saves as the pack");
+            tv.levelData()["Theme"] = other;
+            tv.applySettings();
+            const std::string saved = tv.documentForSave().value("GameTheme", std::string());
+            CHECK(saved != pack && tv.savedStyleName() == saved,
+                  "...after a theme change it saves as the entry's style and plays as that too (playtest = saved file)");
+        } else std::printf("(no merged pack installed: saved-name playtest check skipped)\n");
+    }
     {
         const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
         TextureCache tex(r);
@@ -2090,6 +3128,33 @@ int main(int argc, char** argv) {
         Editor ed(r, viewer, skin, saveDir.string());
         ed.setBackgroundPreviews(false);  // only the check below makes them (they take a while for every style)
         CHECK(!ed.classicLayout(), "The new layout (menu bar, tools, dock) is the default");
+        {   // b6-polish3: Home / General / View buttons all name a Phosphor icon (New, Open, Save, Redo, Pixel art... drew none)
+            const std::vector<std::string> bare = ed.ribbonButtonsWithoutIcon();
+            for (const std::string& id : bare) std::printf("  ribbon button without an icon: %s\n", id.c_str());
+            CHECK(bare.empty(), "Every Home / General / View ribbon button has an icon");
+        }
+        {   // b6-polish3: a missing / damaged level file is a failed open (a toast in the game), never json type_error.306
+            fs::create_directories(saveDir);
+            const std::string missing = (saveDir / "No Such Level.sfmb_map").string();
+            CHECK(!LevelViewer::canOpen(missing), "A missing level file cannot be opened");
+            CHECK(!viewer.openLevel(viewer.addLevelFile(missing)) && viewer.loadFailed(), "openLevel says false for a missing file");
+            bool threw = false;
+            try {
+                (void)viewer.levelData().value("Title", std::string());
+                (void)viewer.status();
+                viewer.tick();
+            } catch (const std::exception&) {
+                threw = true;
+            }
+            CHECK(!threw && viewer.levelData().is_object(), "...and the empty stage left behind reads safely (no null level data)");
+            CHECK(LevelViewer::openErrorText(missing) == "Level not found: No Such Level", "The toast names the missing level");
+            const std::string damaged = (saveDir / "Damaged.sfmb_map").string();
+            { std::ofstream(damaged, std::ios::binary) << "not a level"; }
+            CHECK(!LevelViewer::canOpen(damaged) && !viewer.openLevel(viewer.addLevelFile(damaged)), "A damaged level file cannot be opened");
+            CHECK(LevelViewer::openErrorText(damaged).rfind("Could not open Damaged", 0) == 0, "The toast says a damaged file is damaged");
+            fs::remove(damaged);
+            CHECK(viewer.openLevel(0) && !viewer.loadFailed(), "A good level opens again after a failed one");
+        }
         ed.setClassicLayout(true);  // the ribbon checks below click the classic layout; modernChecks() the new one
 
         // New level: 16 pages of ground and a start point.
@@ -2240,9 +3305,23 @@ int main(int argc, char** argv) {
             for (const auto& o : back.objects) enemiesBack += o.group == "Enemy" && o.type == 3001;
             CHECK(enemiesBack == 1, "Saved level keeps the Goomba");
         }
-        newFeatureChecks(ed, viewer, skin, saveDir);
+        if (!std::getenv("MVR_SKIP_NEWFEATURE")) newFeatureChecks(ed, viewer, skin, saveDir);  // (low-RAM machines: the theme-menu previews run out of memory)
+        if (const char* sd = std::getenv("MVR_EDITOR_SHOTS")) { gDragShotR = r; gDragShotDir = sd; }
         modernChecks(ed, viewer, saveDir);
+        gDragShotR = nullptr;
+        {  // a fresh editor: the checks above leave panels hidden and the ribbon in odd states
+            Editor botEd(r, viewer, skin, saveDir.string());
+            botEd.setBackgroundPreviews(false);
+            botEd.open();
+            botChecks(botEd, viewer, r);
+        }
+        pipeChecks(ed, viewer, saveDir);
         if (const char* dir = std::getenv("MVR_EDITOR_SHOTS")) {
+            pipeShots(ed, viewer, r, dir);
+            botShots(ed, viewer, r, dir);
+            botPanelShot(ed, viewer, r, dir, 1280, 720, false);
+            botPanelShot(ed, viewer, r, dir, 400, 240, false);
+            botPanelShot(ed, viewer, r, dir, 400, 240, true);
             editorShots(ed, viewer, r, dir);
             menuIconSheet(skin, r, dir);
             characterListShot(ed, viewer, r, dir);

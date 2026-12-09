@@ -3,12 +3,17 @@
 (function () {
   "use strict";
   var PAGE = 24;
-  var sort = "new", offset = 0, loading = false;
+  var sort = "new", offset = 0, loading = false, source = "ours";
   var grid = document.getElementById("grid");
   var statusEl = document.getElementById("status");
   var moreBtn = document.getElementById("more");
   var qEl = document.getElementById("q");
   var styleEl = document.getElementById("style");
+  var countEl = document.getElementById("count");
+  var srcNote = document.getElementById("srcnote");
+  var STYLE_COLORS = { SMB: "#e4472c", SMBLL: "#e4472c", SMAS: "#e4472c", SMB2: "#3e7be8", SMBS: "#3e7be8", SMB3: "#f2a81d", SMW: "#e8b020",
+    YOSHIISLAND: "#58b848", SML1: "#8bac0f", SML2: "#8bac0f", SML2COLOR: "#8bac0f", NSMB: "#e25a1c", NSMBWII: "#2d9cdb", NSMBW: "#2d9cdb",
+    NSMBU: "#2d9cdb", SM64: "#f0c419", WARIOLAND: "#c88a1a", MARIOARCADE: "#d23ca8" };
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -62,19 +67,25 @@
 
   function card(l) {
     var c = el("article", "card");
+    var disc = source === "discord";
+    c.style.setProperty("--card-accent", disc ? "#5865c8" : (STYLE_COLORS[String(l.game_theme || "").toUpperCase()] || "#e60012"));
+    var wrap = el("div", "pic-wrap");
     var img = el("img", "pic");
     img.alt = "Preview of " + l.title;
     img.loading = "lazy";
     img.width = 416;
     img.height = 240;
-    img.src = l.has_thumb ? "/api/levels/" + l.id + "/thumb.png" : "/static/placeholder.svg";
+    img.src = l.has_thumb ? (disc ? "/api/discord/stages/" + l.id + "/thumb" : "/api/levels/" + l.id + "/thumb.png") : "/static/placeholder.svg";
     img.addEventListener("error", function () { img.src = "/static/placeholder.svg"; }, { once: true });
-    c.appendChild(img);
+    wrap.appendChild(img);
+    var badgeText = disc ? "Discord" : (l.game_theme || "");
+    if (badgeText) wrap.appendChild(el("span", "badge", badgeText));
+    c.appendChild(wrap);
 
-    var b = el("div", "body");
+    var b = el("div", "body-c");
     b.appendChild(el("h3", "", l.title));
     var by = el("div", "by");
-    if (l.has_creator_icon) {  // the uploader's 16x16 profile icon, drawn big and crisp
+    if (!disc && l.has_creator_icon) {  // the uploader's 16x16 profile icon, drawn big and crisp
       var face = el("img", "face");
       face.alt = "";
       face.width = 32;
@@ -85,12 +96,13 @@
     }
     by.appendChild(el("span", "", "by " + (l.creator || "unknown")));
     b.appendChild(by);
+    if (disc) return discordCard(c, b, l);
     var tags = [l.game_theme, l.theme].filter(Boolean).join(" / ");
     if (tags) b.appendChild(el("div", "tags", tags));
     if (l.description) b.appendChild(el("div", "desc", l.description));
     var stats = el("div", "stats");
-    stats.appendChild(el("span", "", "♥ " + l.likes + " likes"));
-    stats.appendChild(el("span", "", "▶ " + l.downloads + " plays"));
+    stats.appendChild(el("span", "stat-heart", "♥ " + l.likes));
+    stats.appendChild(el("span", "stat-coin", l.downloads + " plays"));
     stats.appendChild(el("span", "", dateText(l.created)));
     if (l.version > 1) stats.appendChild(el("span", "", "v" + l.version));
     b.appendChild(stats);
@@ -105,7 +117,7 @@
     b.appendChild(code);
 
     var actions = el("div", "actions");
-    var full = el("button", "btn small orange", "Copy full level code");
+    var full = el("button", "btn small accent", "Copy full level code");
     full.type = "button";
     full.addEventListener("click", function () {
       full.disabled = true;
@@ -137,13 +149,36 @@
     return c;
   }
 
+  // A level from neoarc's Discord list: credit, jumps, and a file download (the game opens it from LEVELS > ONLINE > Level codes and files).
+  function discordCard(c, b, l) {
+    var stats = el("div", "stats");
+    stats.appendChild(el("span", "stat-heart", "♥ " + l.likes));
+    stats.appendChild(el("span", "", dateText(l.created)));
+    b.appendChild(stats);
+    b.appendChild(el("div", "tags", "Shared on the Multiverse Discord"));
+    var actions = el("div", "actions");
+    var a = el("a", "btn small accent", "Download level file");
+    a.href = "/api/discord/stages/" + l.id + "/level";
+    a.setAttribute("download", "");
+    actions.appendChild(a);
+    b.appendChild(actions);
+    c.appendChild(b);
+    return c;
+  }
+
   function load(reset) {
     if (loading) return;
     loading = true;
     if (reset) { offset = 0; grid.textContent = ""; moreBtn.hidden = true; say("Loading levels..."); }
-    var url = "/api/levels?sort=" + sort + "&limit=" + PAGE + "&offset=" + offset +
-      "&q=" + encodeURIComponent(qEl.value.trim()) + "&style=" + encodeURIComponent(styleEl.value);
+    var url = source === "discord"
+      ? "/api/discord/stages?sort=" + sort + "&limit=" + PAGE + "&offset=" + offset + "&q=" + encodeURIComponent(qEl.value.trim())
+      : "/api/levels?sort=" + sort + "&limit=" + PAGE + "&offset=" + offset +
+        "&q=" + encodeURIComponent(qEl.value.trim()) + "&style=" + encodeURIComponent(styleEl.value);
+    var asked = source;
     api(url).then(function (j) {
+      if (asked !== source) return;
+      if (j.total !== undefined) countEl.textContent = j.total + " levels";
+      if (source === "discord" && j.available === false) { say("The Discord level list is not reachable right now. Try again in a few minutes.", true); return; }
       var list = j.levels || [];
       list.forEach(function (l) { grid.appendChild(card(l)); });
       offset += list.length;
@@ -176,6 +211,20 @@
   styleEl.addEventListener("change", function () { load(true); });
   moreBtn.addEventListener("click", function () { load(false); });
 
+  function pickSource(t) {
+      source = t.getAttribute("data-src");
+      Array.prototype.forEach.call(document.querySelectorAll(".src"), function (x) { x.classList.toggle("on", x === t); });
+      document.body.className = "s-" + source;
+      srcNote.hidden = source !== "discord";
+      styleEl.hidden = source === "discord";
+      countEl.textContent = "";
+      loading = false;
+      load(true);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".src"), function (t) {
+    t.addEventListener("click", function () { pickSource(t); });
+  });
+
   loadStyles();
-  load(true);
+  if (location.hash === "#discord") pickSource(document.getElementById("src-discord")); else load(true);
 })();

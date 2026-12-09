@@ -5,6 +5,7 @@
 #include <array>
 #include <set>
 #include <cmath>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -28,6 +29,7 @@
 #include "game/objects/BallNChain.h"
 #include "game/objects/BgmArea.h"
 #include "game/objects/Boomerang.h"
+#include "game/objects/Bubble.h"
 #include "game/objects/Bumper.h"
 #include "game/objects/Door.h"
 #include "game/objects/Grinder.h"
@@ -47,6 +49,7 @@
 #include "game/player/Player.h"
 #include "game/player/PowerUp.h"
 #include "game/render/Backdrop.h"
+#include "game/render/Backdrop3D.h"
 #include "game/objects/GoalSequence.h"
 #include "game/player/Contact.h"
 #include "game/states/BgmChoice.h"
@@ -55,6 +58,7 @@
 #include "game/ui/Hud.h"
 #include "game/ui/StyleHud.h"
 #include "game/ui/DialogueBox.h"
+#include "game/ui/DialoguePacing.h"
 
 struct SDL_Renderer;
 struct SDL_Texture;
@@ -74,6 +78,16 @@ public:
     // pictures use one so the open level is never touched).
     LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, bool previewOnly = false);
     ~LevelViewer();
+
+    // SDL_RENDER_DEVICE_RESET (Direct3D device lost: every texture is gone): before it draws next (render) or at its next
+    // set-up, each viewer frees its pictures (its own cache, HUD, wide sheets, tile fallbacks, the 3D backdrop, ...; the
+    // parked caches go) and they load again when drawn. The stage and the run are never touched.
+    // (TARGETS_RESET keeps ordinary textures: not called there.)
+    static void renderReset();
+    static unsigned renderResets();  // how many so far (the editor drops its own pictures when this changes)
+    // How many texture caches of recently used styles a viewer keeps besides its own (b6-themespeed).
+    static size_t parkedTextureLimit(bool previewOnly);
+    size_t parkedTextureCount() const { return parkedTextures_.size(); }  // tests
 
     void handleEvent(const SDL_Event& e);
     void tick();
@@ -107,6 +121,9 @@ public:
     clearcond::Live clearLive() const;
     const clearcond::Live& clearGoalLive() const { return ccGoalLive_; }  // Mario when the goal let him clear
     bool clearConditionsMet() const { return clearcond::allMet(clearConditions(), cc_, clearLive()); }
+    // The editor's level bot (Can this be beaten? > "Goals must be met" off): the goal ignores the clear conditions while set.
+    void setIgnoreClearConditions(bool on) { ignoreClearConditions_ = on; }
+    bool ignoringClearConditions() const { return ignoreClearConditions_; }
     // The last "not met" at a goal: its message and the ticks it still shows (0 = none).
     const std::string& clearNotMetText() const { return ccNotMetText_; }
     int clearNotMetTicks() const { return ccNotMetTicks_; }
@@ -119,6 +136,11 @@ public:
     // number such as "1-1" in the file name; never an internal file name like "CommonExit".
     std::string hudWorldName() const;
     std::string levelLabel(size_t index) const;  // "<folder>/<file>" for the stage select list
+    // The GameTheme the level file is saved with (documentForSave: the original name while it is shown merged and neither
+    // style nor theme changed), and the style whose no-art rule it plays with: a pack-named level keeps its pack's, as
+    // before the style merge (b6-styledupe). A playtest plays exactly like the saved file.
+    std::string savedStyleName() const;
+    std::string noArtStyleName() const;
     const std::string& levelPath(size_t index) const { return levelFiles_[index]; }  // full file path
     size_t levelRoot(size_t index) const { return levelRoots_[index]; }  // which data folder it came from
 
@@ -158,8 +180,16 @@ public:
     // Pause menu "Give up 1 life": the player dies on the spot.
     void giveUpLife();
     // Play (Mario, HUD) or idle view (no player, camera still) — the title screen shows a level behind the menu.
-    void setPlaying(bool on) { playing_ = on; }
-    bool playing() const { return playing_; }
+    void setPlaying(bool on) { playing_ = on; scenery_ = false; }
+    bool playing() const { return playing_ && !scenery_; }  // the title's living scenery is not play (setScenery)
+    // The title's living background (ours, CLAUDE.md rule 2): the world runs and draws exactly as in play (enemies walk,
+    // platforms move, items, coins and ? blocks animate) but there is no player: Mario is parked off the level, never drawn,
+    // never hit, never dies; no input, timer, goal, camera follow, HUD or music. playing() stays false; the caller moves the
+    // camera (panCamera). Any setPlaying / openLevel / newLevel / playtest ends it.
+    void setScenery(bool on);
+    bool scenery() const { return scenery_; }
+    // Moves the camera keeping the previous tick's position, so frames between two ticks are interpolated (a smooth pan).
+    void panCamera(double x, double y);
     // Tests (tests/sm64_style_test.cpp): HP / power meter state, Mario's size, and one ordinary hit.
     const HealthPoint& health() const { return hp_; }
     const std::vector<WarpZoneText>& warpTexts() const { return warpTexts_; }  // Text objects (6009), escapes decoded (tests)
@@ -175,15 +205,29 @@ public:
     // Title / Theme / GameTheme / BackgroundColor call applySettings().
     nlohmann::json& levelData() { return level_.raw; }
     void objectsChanged();  // re-derive pipes, enemies, block contents, start point
+    // The pipe piece (tile sheet id; 0x8e..0x9f = a crossing half) on a cell and its Color, -1 when no pipe piece is there (tests).
+    int pipePieceAt(int tx, int ty, int* color = nullptr) const {
+        for (size_t i = pipeTiles_.size(); i-- > 0;)
+            if (pipeTiles_[i].tx == tx && pipeTiles_[i].ty == ty) { if (color) *color = pipeTiles_[i].color; return pipeTiles_[i].tileId; }
+        return -1;
+    }
     void applySettings();   // re-read settings from levelData() and set the level up again (style, theme, sprites)
     void resizeLevel(int pagesX, int pagesY);
-    void newLevel(const std::string& name);  // blank 16-page level with ground and a start point
+    // Blank 16-page level with ground and a start point. ourLevel: a level made here, so no AbilityFlag key means the
+    // pre-Beta 6 default (ability::legacyDefaultFlags) and the first save writes it; false plays like a key-less original.
+    void newLevel(const std::string& name, bool ourLevel = true);
     // Undo/redo snapshots (the original editor also keeps whole-level snapshots).
     struct Snapshot { std::vector<uint16_t> tiles; nlohmann::json raw; int widthTiles = 0, heightTiles = 0; };
     Snapshot snapshot() const;
     void restore(const Snapshot& s);
-    // Items by tile cell (Index). type 0 removes.
+    // Items by tile cell (Index). type 0 removes. An enemy (Goomba, Koopa ...) inside a ? / Brick / Hidden block is stored apart,
+    // in the add-on list "MVREnemyBlock" ([{"Index", "Type"}], ours: the original ignores it, and its own "Item" list is
+    // untouched); itemAt / setItemAt treat it as that cell's contents, so the editor's badge, clear and replace work as for items.
+    static constexpr const char* kEnemyBlockKey = "MVREnemyBlock";
     int itemAt(int tx, int ty) const;
+    int enemyContentAt(int tx, int ty) const;  // the enemy type inside that block (0 = none)
+    static bool enemyCanHide(int type);        // a type an enemy block can hold (the Enemy class' walkers, not plants)
+    static bool containerTile(uint16_t id) { return id == 1 || id == 2 || id == 3; }
     // oursCostume: one of our costumes (1000+) for a Mystery shroom item, stored as "MVRCostume" on the entry (costume::itemTypeFor
     // gives 2800 for ours); -1 = none.
     void setItemAt(int tx, int ty, int type, int oursCostume = -1);
@@ -236,6 +280,7 @@ public:
     bool legacyStyle() const { return themeSettings_.legacy(); }
     // HD textures (<name>@2x.png partners). Takes effect on the next level set-up.
     void setHdTextures(bool on) { hdTextures_ = on; }
+    bool hdTextures() const { return hdTextures_; }
     // Options > Camera: StageCamera::Original (Demo 2.1) or StageCamera::Revival (ours, the default).
     void setCameraMode(int mode) { cameraMode_ = mode; }
     // Options > Character (GameConfig "Character", ours): Mario, Luigi, Toad or Peach. The level plays as the chosen one
@@ -243,19 +288,32 @@ public:
     void setCharacter(const std::string& name);
     // The character in play (after the style's limit) and its small sheet (tests: the image name shows the sheet).
     const std::string& character() const { return character_; }
+    bool goalSequenceRunning() const { return goal_ != Goal::None; }  // the flagpole slide / walk / tally (the editor's bot does not call that "stuck")
+    const std::string& chosenCharacter() const { return chosenCharacter_; }  // the choice before the style's limit (the editor's bot gives it back)
     bool characterAvailable(const std::string& name) const;  // Peach only where the style has a real Peach sheet
     // Who this stage plays as: the choice, limited by the stage's "PlayableCharacters" and the style (F37).
     std::string stageCharacter() const;
     std::vector<std::string> stageListedCharacters() const;  // the stage's "PlayableCharacters" names (empty = anyone)
+    // Would this stage play as `who` (its character list, the style's rule, a real sheet)? The editor's bot panel greys out the others.
+    bool characterAllowedHere(const std::string& who) const {
+        const std::vector<std::string> listed = stageListedCharacters();
+        const std::string as = who == "YellowToad" ? std::string("Toad") : who;
+        return (listed.empty() || std::find(listed.begin(), listed.end(), as) != listed.end()) && styleRules_.characterAllowed(who) && characterAvailable(who);
+    }
     bool stageAllowsCharacter(const std::string& who) const;
     const SpriteSheet& smallPlayerSheet() const { return mario_; }
     const SpriteSheet& bigPlayerSheet() const { return marioBig_; }  // tests: the big form's sheet (ToadBig, or the style's own ToadSmall)
     void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
     void setShowRealtimeTimer(bool on) { showRealtimeTimer_ = on; }  // GameConfig "ShowRealtimeTimer" (Demo 2.1 config)
     void setShakeStrength(int s) { shakeStrength_ = s < 0 ? 0 : s > 100 ? 100 : s; }  // GameConfig "ScreenShakeStrength" (Demo 2.1)
+    void setDustEffects(bool on) { dustEffects_ = on; }  // GameConfig "DustEffects" (ours): off = spawnEffect makes no Dust
+    bool dustEffects() const { return dustEffects_; }
+    size_t effectCount() const { return fx_.size(); }    // live short effects (tests)
     // Show hitboxes (ours; Options, F3, MVR_SHOW_HITBOX): collision boxes of Mario, enemies and items, the tile columns a head
     // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
     void setShowHitboxes(bool on) { showHitboxes_ = on; }
+    // Options > Performance mode (Beta 5.5): the theme's ground decorations are not drawn (a lot of small draws on a 3DS / Wii).
+    void setPerformanceMode(bool on) { performance_ = on; Backdrop3D::setEnabled(!on); }  // Performance mode keeps the 2D far layers
     bool showHitboxes() const;
     // Mario's enemy / hurt box (game/player/HurtBox.h, per style family from the real games): left, top, right; the bottom is
     // his feet. The terrain box is unchanged. Giant Mario keeps the terrain box. (LevelViewerHitboxes.cpp)
@@ -264,14 +322,16 @@ public:
     // Multiverse one. Both use the style's own HUD art.
     void setPerGameHud(bool on) { perGameHud_ = on; }
     // The small sample stage in a style / theme (for the --play screenshot arg of styles that have no level of their own).
-    void openStyleSample(const std::string& style) { loadPreviewStage(style, previewThemes(style).front()); }
+    void openStyleSample(const std::string& style, const std::string& theme = "") { loadPreviewStage(style, theme.empty() ? previewThemes(style).front() : theme); }  // theme: dev shots (MVR_SHOT_THEME)
     void setTextOutlineMode(int mode) { styleHud_.setOutlineMode(mode); }  // GameConfig "TextOutline": 0 Auto, 1 On, 2 Off
     bool styleHasBanner(Hud::Banner b) const { return styleHud_.hasOwnBanner(b); }  // else ResultBanner draws letters
     void setWallJumpOption(bool on) { wallJumpOption_ = on; applyAbilities(); }  // GameConfig "WallJump" (ours)
     // Ability cards (engine/assets/AbilityFlag.h): the stage's "AbilityFlag" bits in play (a sub-stage without the key
-    // uses the main stage's; a stage without it gets ability::defaultFlags). applyAbilities re-reads the key (the
+    // uses the main stage's; a stage without it gets stageDefaultFlags()). applyAbilities re-reads the key (the
     // editor calls it after a checkbox change) and sets Mario's wall jump and water jump from it.
     int abilityFlags() const { return abilityFlags_; }
+    // A key-less stage's flags: ability::defaultFlags (0) for an original level, ability::legacyDefaultFlags for ours.
+    int stageDefaultFlags() const;
     bool hasAbility(int bit) const { return (abilityFlags_ & bit) == bit; }
     void applyAbilities();
     // The Shop card (ours, game/levels/MapShop.h): one extra ability for this play, kept through sub-stages; newGame clears it.
@@ -301,12 +361,29 @@ public:
     const StyleRules& styleRules() const { return styleRules_; }  // the open style's power-ups / unsupported types
     // Editor: draws objects the game has no picture for yet (return true when drawn). Screen position = tile/feet box.
     void setPlaceholderDrawer(std::function<bool(const PlacedObject&, int sx, int sy)> fn) { placeholder_ = std::move(fn); }
+    // The "Loading level" frame of openLevel: true (default) = the card on plain black, so the title's attract stage / the previous
+    // level never flashes before the chosen level. The title's own attract rotation turns it off (its backdrop IS the last picture).
+    void setCleanLoadBackdrop(bool on) { cleanLoadBackdrop_ = on; }
+    // A menu's theme / stage backdrop (the title's attract stage): no "Loading level" card at all; the caller fades to blank
+    // around the load and back in on the new one (Anthony: "just fade it, don't even show the loading thing").
+    void setQuietLoad(bool on) { quietLoad_ = on; }
     // Release gate (tests/placeholder_scan.cpp, tests/release_check.cpp): every fallback drawn in play is noted once per
     // level and logged as "<KIND>: <what> (<style>/<theme>)". Kinds: PLACEHOLDER (a coloured box / outline instead of
     // art), MISSING_ART (nothing drawn: the style has no frame), STANDIN (art we drew or borrowed, by design).
     struct Fallback { std::string kind, what; };
     const std::vector<Fallback>& fallbacks() const { return fallbacks_; }
     void noteFallback(const char* kind, const std::string& what);
+    // The open level names a style pack that is not installed: its name ("" = none); missingStandIn() is the built-in style
+    // its main stage draws with instead.
+    const std::string& missingStylePack() const { return missingPack_; }
+    const std::string& missingStandIn() const { return missingStandIn_; }
+    // "Style pack <name> missing, using <style>" the first time after the level was opened (openLevel / newLevel), then "":
+    // the stage intro runs again after each death and time-up, the note does not.
+    std::string takeMissingPackNote() {
+        if (missingPack_.empty() || missingNoted_ || missingStandIn_ == missingPack_) return {};
+        missingNoted_ = true;
+        return "Style pack " + missingPack_ + " missing, using " + missingStandIn_;
+    }
     const std::vector<std::string>& spriteDirs() const { return spriteDirs_; }
     // The open style's and its BaseTheme's own Sprite folders (level's data folder first), e.g. for the editor palette.
     const std::vector<std::string>& styleSpriteDirs() const { return styleSpriteDirs_; }
@@ -327,7 +404,8 @@ public:
     void addObject(const std::string& group, int type, double wx, double wy);
     bool removeObjectAt(double wx, double wy);  // topmost object at that point (last placed first)
     // Free camera at (x, y), clamped to the level, no smoothing.
-    void setCamera(double x, double y);
+    // pad = false: clamp strictly to the level (the editor's zoom re-centering); true: the editor may rest up to 45% of the view past an edge.
+    void setCamera(double x, double y, bool pad = true);
     double cameraX() const { return camX_; }
     double cameraY() const { return camY_; }
     float playerVy() const { return player_.vy(); }  // probes
@@ -343,7 +421,14 @@ public:
     // The in-level dialogue box (game/ui/DialogueBox.h): what shows this frame; the UI pass draws it and reports back how many
     // pages it needs and how long the shown page is. advanceDialogue(): a click / tap (Jump / A press the same).
     const DialogueView& dialogue() const { return dlg_; }
-    void setDialogueLayout(const DialogueLayout& l) { dlgPages_ = std::max(1, l.pages); dlgPageChars_ = l.pageChars; dlgPageText_ = l.pageText; }
+    // The Classic box's text for the UI pass (drawn smooth, Beta 6 #29); empty when the pixel font drew it (1:1 screens).
+    const ClassicDialogueText& classicDialogueText() const { return classicText_; }
+    void setDialogueLayout(const DialogueLayout& l) {
+        dlgPages_ = std::max(1, l.pages);
+        dlgPageChars_ = l.pageChars;
+        dlgPageText_ = l.pageText;
+        dlgPageFlags_ = l.pageFlags;
+    }
     void advanceDialogue() { dlgClick_ = true; }
     bool dialogueBlocking() const;  // play waits for a press (a Message Block's or an NPC's text)
     // Screenshots (--dialogue-shot): play from beside the first NPC / sign / Message Block that has text, and open it.
@@ -358,10 +443,14 @@ public:
     void setPressToTalk(bool on) { pressToTalk_ = on; }
     bool pressToTalk() const { return pressToTalk_; }
     // A talk prompt over the speaker Mario can talk to now (screen = world view pixels, the speaker's top centre).
-    struct TalkPrompt { bool on = false; int screenX = 0, screenY = 0; };
+    // b55 smoothing: locked to the speaker's world position and relative to this frame's smoothed camera (screenX / screenY are
+    // fractional world pixels from the camera's top-left), so it never steps with Mario. alpha eases 0..1 over 0.15 s both ways;
+    // it also stays 0.12 s after the speaker leaves range (hysteresis: no flicker at the edge of the range).
+    struct TalkPrompt { bool on = false; float screenX = 0, screenY = 0, alpha = 1; };
     TalkPrompt talkPrompt() const;
     void requestTalk() { talkTap_ = true; }  // a click / tap while a prompt shows: talks on the next tick
     void killForTests() { hurtPlayer(true); }
+    const std::vector<IceBrothers>& iceBrosForTests() const { return iceBros_; }
     Player& playerForTests() { return player_; }
     void setTileForTests(int tx, int ty, uint16_t id) { setTile(tx, ty, id); }
     // The drawn tile at (tx, ty): the ground's picked piece (184..254) for ground cells.
@@ -411,16 +500,22 @@ public:
             {"main-layer and stage liquid (Demo 2.1: 73; held at 32 for now)", 32},
             {"items coming out of blocks", 32},
             {"Piranha Plants moving in / out of a pipe", 32},
+            {"Goal Post left post", 32},
             {"main tile layer, platform tops", 33},
             {"objects set to Layer 'In front of the ground' (ours)", 33},
             {"PipeBody / PipeHorz, Bill Blaster tops", 33},
-            {"hazards (Thwomp, FireBar, Podoboo...), then NPCs, gizmos, Yoshi, helmets", 36},
+            {"band Low: hazards (Thwomp, Podoboo, RotoDisc...) 36, NPCs 39, gizmos / events 46", 36},
             {"lifts and platforms", 46},
-            {"items, coins", 47},
-            {"enemies", 59},
+            {"items, coins, Goal Post bar", 47},
+            {"band Enemy: enemy classes outside enemies_ (Wiggler 58)", 58},
+            {"enemies, the enemy on Yoshi's tongue", 59},
+            {"band Yoshi", 61},
             {"Mario (worn helmet 69 with him)", 67},
             {"objects set to Layer 'Over Mario' (ours)", 68},
-            {"MapObjectPipe 1001", 71},
+            {"band High: Shoe / Clown Car / helmets 69, projectiles 70", 69},
+            {"Yoshi's tongue", 70},
+            {"MapObjectPipe 1001, Goal Post right post", 71},
+            {"band Top: Boo, Bumper, Grinder, Fire Bar balls", 75},
             {"pixel art IsFront", 76},
             {"effects", 81},
         };
@@ -444,7 +539,22 @@ public:
     void setTestInput(const PlayerInput& in) { input_ = in; }
     // Clear check (game/levels/ClearReplay.h): every tick() first appends the held input as one byte to *rec. nullptr = off.
     void setInputRecorder(std::vector<uint8_t>* rec) { recorder_ = rec; }
-    void openLevel(size_t index);
+    // False when the file is missing or unreadable (b6-polish3: was a hard crash further on, json type_error.306): the viewer
+    // then holds an empty stage (levelData() an empty object, ticks and drawing skipped) and loadError() says why. Callers
+    // that show the stage (play, editor) check it and put up openErrorText() as a toast instead.
+    bool openLevel(size_t index);
+    bool loadFailed() const { return !error_.empty(); }
+    const std::string& loadError() const { return error_; }
+    // The toast for a level that could not be opened: "Level not found: X" (no file) or "Could not open X: ..." (damaged).
+    static std::string openErrorText(const std::string& path);
+    // b6-loadfix: loadError() after a set-up that ran out of memory (std::bad_alloc): the toast says so instead of "damaged".
+    static constexpr const char* kOutOfMemoryError = "Not enough memory to open this level: close other programs and try again";
+    // The file loads as a level (a dry run of openLevel's read): the editor checks before it replaces the open level.
+    static bool canOpen(const std::string& path);
+    // A stage hop (pipe to another file, CommonEntrance, sky stage) whose file would not open was skipped, Mario stays in
+    // the stage he is in; the game shows this once as a toast (AppFrame). Empty = nothing new.
+    std::string takeHopNotice() { std::string n; n.swap(hopNotice_); return n; }
+    bool hopTargetOk(const std::string& path);  // canOpen, else notes the hop notice and logs; false = skip the hop
     // Testing: move the camera right by dx pixels from where it is (clamped), no interpolation.
     void panCamera(double dx);
 
@@ -459,8 +569,15 @@ public:
     // levels and ours "Main"; also "Main Stage", "Mainstage", "Main_Stage" and stray spaces.
     static bool isMainStageName(const std::string& name);
     int rainNow() const { return rainIntensity(); }  // tests: the Rain areas' counter, 0..10
+    const std::vector<RainDrop>& rainDrops() const { return b3_.weather.drops; }  // tests: the falling drops / splashes
+    size_t bigCoinFxCount() const { return bigCoinFx_.size(); }                   // tests: 10 / 30 / 50 Coin effects alive
+    size_t scoreFxCount() const { return scoreFx_.size(); }                       // tests: score signs alive
     static int darknessAlpha(int env, size_t lights, uint64_t tick);  // the black layer's alpha of Environment 1 / 2 / 6 (tests/spawn_test.cpp)
     bool stageExists(int stage) const;  // Main always; a sub-stage when the level has one by that name
+    // Read-only, for the level bot's route between stages (game/editor/LevelBot.cpp): the stored sub-stages and the main stage
+    // (the open one when stage() == 0, else the copy kept while a sub-stage is open).
+    const nlohmann::json& subStagesView() const { return subStages_; }
+    const Level& mainStageView() const { return stage_ == 0 ? level_ : mainStage_; }
     // Opens a stage for editing (a missing sub-stage is created blank). The open stage's edits are kept.
     void switchStage(int stage);
     // The whole level as saved: main stage + "SubStage" list with the open stage's edits.
@@ -516,6 +633,10 @@ public:
     // Starts decoding the big pictures a switch to style / theme will load (layers, backgrounds, tiles, Mario) on worker
     // threads (engine/render/TexturePrefetch), so applying it finds them decoded. A newer call replaces the older.
     void prefetchStyle(const std::string& style, const std::string& theme);
+    // The picture files a sample stage of style / theme will most likely load (b6-pickerperf): the style's (and its
+    // BaseTheme's) sheets named after the theme or its Overworld fallback, plus the shared ones (Background, MapObject,
+    // Pipe, Mario...). A best guess (a file it misses loads on the main thread as before); biggest first, capped.
+    std::vector<std::filesystem::path> previewSpriteFiles(const std::string& style, const std::string& theme);
     // Draws the sample stage in style/theme into `target` (a 416x240 render target). False on failure.
     bool renderPreview(const std::string& style, const std::string& theme, SDL_Texture* target);
     // The camera's whole-pixel position for a frame: interpolated once, then rounded (sprites use lround too).
@@ -550,6 +671,9 @@ private:
     std::shared_ptr<PreviewSave> preview_;
     std::string previewStyleKey_;  // style+base of the last preview stage: same key = keep the style assets
     void loadPreviewStage(const std::string& style, const std::string& theme);
+    // b6-loadfix: openLevel draws the start view once into a scratch picture, inside its loading card, so the pictures the
+    // first frame needs are read there (the card keeps moving) and not on the stage intro's first frame (a frozen card).
+    void warmFirstFrame();
     int stage_ = 0;
     nlohmann::json subStages_ = nlohmann::json::array();  // the level's SubStage list (the open sub-stage's edits are in level_)
     Level mainStage_;                                       // the main stage while a sub-stage is open
@@ -585,6 +709,19 @@ private:
     void warmFormSheet();
     SpriteSheet loadCharacterSheet(const char* marioSheet, const std::string& who = std::string());  // the character's sheet of that Mario sheet name (who: default the current character)
     std::unique_ptr<TextureCache> textures_;
+    // Texture caches of recently used styles (b6-themespeed): switching back to a style, closing the theme picker (the stage's
+    // own style again) or applying the style just previewed takes its pictures from memory instead of decoding them again.
+    // Keyed by the exact search folders + HD, so a lookup answers what a fresh cache would. The stage's own cache is never the
+    // one dropped while the picker draws previews of other styles.
+    struct ParkedTextures { std::string key; std::unique_ptr<TextureCache> cache; };
+    std::vector<ParkedTextures> parkedTextures_;  // oldest first
+    std::string texturesKey_;                     // key of textures_
+    std::string stageTexturesKey_;                // key of the open stage's own cache (not a preview's)
+    unsigned texturesResets_ = 0;                 // renderReset() count the caches were made after (set in the constructor)
+    uint64_t texturesGen_ = 0;                    // bumps whenever textures_ is replaced or emptied: caches of its textures key on it
+    std::string backdrop3dStyle_;                 // the style backdrop3d_ was loaded for (reloaded after a device reset)
+    void reloadStyleTextures(bool reload3d = true);  // device reset: free and reload every picture, the stage untouched
+    void useTextures(const std::string& key, std::vector<std::vector<std::string>> tiers);
     std::function<SDL_Texture*()> paletteSheetSource_;
     std::unique_ptr<TextureCache> paletteTex_;  // fallback palette sheet (no editor)
     std::string paletteTexKey_;
@@ -593,6 +730,7 @@ private:
     Level level_;
     std::string slopeSheetStyle_, slopeSheetImage_;  // the slope sheet cache key (SlopeArt)
     SDL_Texture* slopeSheetTex_ = nullptr;
+    uint64_t slopeSheetGen_ = ~0ull;   // texturesGen_ the slope sheet came from
     uint64_t slopeShapeTick_ = ~0ull;  // cached ground-top picture the slopes are sheared from
     const void* slopeShapeLevel_ = nullptr;
     uint16_t slopeShape_ = 184;
@@ -604,16 +742,23 @@ private:
     bool hideTiles_ = false, hideObjects_ = false;
     bool styleBlocksVanish_ = false, vanishOption_ = true;  // ours: style flag "MvrBlocksVanish" (SM64: a hit ! box breaks away, no used block) and GameConfig "SpentBlocksVanish" (off: a grey used block)
     std::array<bool, 9> sceneLayers_ = {true,true,true,true,true,true,true,true,true};
-    bool drawLiquidTile(int id, int x, int y, int worldTileX);
+    // stageLayer: the stage-wide liquid (BgLiquidBase) draws its body animated; a body tile of the tile layers does not.
+    bool drawLiquidTile(int id, int x, int y, int worldTileX, bool stageLayer = false);
     void drawLiquids(int cx, int cy, bool front);
+    // Looked up once per drawLiquids call: the themed Liquid sheet and the style's ClassicWaterAnimationStyle.
+    SDL_Texture* liquidImage_ = nullptr;
+    bool liquidClassic_ = false;
 
     std::function<bool(const PlacedObject&, int, int)> placeholder_;
     std::vector<Fallback> fallbacks_;  // this level's fallbacks (noteFallback), cleared by setupLevel
     Backdrop backdrop_;  // parallax layers + ground decorations
+    Backdrop3D backdrop3d_;  // Wonder: the live 3D far background (extra Backdrop3D/<Theme>.mvb3 file; the 2D layers stay as the fallback)
     std::string error_;
+    std::string hopNotice_;  // takeHopNotice
 
     // camera
     double camX_ = 0, camY_ = 0, prevCamX_ = 0, prevCamY_ = 0;
+    double camStepX_ = 0;  // followCamera: the view's horizontal move last tick (the wall stop brakes from it; 0 after a snap)
     bool autoScrollRight_ = false;  // this stage's camera moves right by itself (set by followCamera)
     bool wallJumpOption_ = true, styleWallJump_ = false;
     int abilityFlags_ = 0;          // the stage's AbilityFlag in play (applyAbilities)
@@ -629,25 +774,40 @@ private:
     bool pounding_ = false, poundDownHeld_ = false;  // card GroundPound 0x200 (LevelViewerAbilities.cpp)
     int poundTicks_ = 0, poundCooldown_ = 0;
     float poundVy_ = 0;
+    // Landing stall (Demo 2.1 state 0xf "GroundPoundDelay", FUN_005dc4a0 [C]): its age, -1 = not in it. Mario stays in the last
+    // pound frame, reads no buttons and does not move until the age passes 12; Down held past age 3 presses again (state 0x10).
+    int poundLandAge_ = -1;
+    bool poundPressTick_ = false;  // the tick after a press (0x10 -> 0xf entry, age stays 0): traced 0x10 every 6 ticks
+    void poundLand(float landVy);  // the landing of state 0xe / 0x10 (FUN_005dbfa0 / FUN_005dc560): blocks, Cannon, dust
+    int poundBlockHits_ = 0, poundEnemyHits_ = 0, poundCannons_ = 0;  // blocks / enemies hit, "Cannon" landings (tests)
     void updateGroundPound(bool wasOnGround);
     // Item box (card ItemBox 0x20, LevelViewerAbilities.cpp): the stored item type, -1 = empty (Player +0x154 [C]).
     int reserveItem_ = -1;
     bool itemHeld_ = false;
     int superCrouchTicks_ = 0;  // card SuperJump 0x2000: ticks crouched (a jump after 60+ is 1.0 stronger)
+    int jumpChain_ = 0;         // cards DoubleJump / TripleJump: ground jumps in a row (1, 2, 3), landed within kChainWindow ticks
+    int landedTick_ = -1000;    // the tick Mario last touched the ground (jump chain window)
+    bool superCharged() const { return superCrouchTicks_ > 60 && hasAbility(0x2000); }  // 0x2000 = ability::SuperJump  // Mario flashes (SMB2)
     void stashForItemBox(int newType);
     void updateItemBox();
 public:
     bool pounding() const { return pounding_; }
+    bool poundStalled() const { return poundLandAge_ >= 0; }  // the landing stall (state 0xf / 0x10)
+    int poundBlockHits() const { return poundBlockHits_; }
+    int poundEnemyHits() const { return poundEnemyHits_; }
+    int poundCannons() const { return poundCannons_; }
     int reserveItem() const { return reserveItem_; }
     void useItemBox();  // releases the stored item (button 6, or a tap on the HUD box)
 private:
     int airSpinTicks_ = 0;          // AirSpin frames showing
     void pickUp(int index);
+    void carryAnchor(float& x, float& y) const;  // where a held shell sits (Demo 2.1 FUN_005e9390, LevelViewerAbilities.cpp)
     void updateCarry();             // each play tick before updateEnemies: hold, release, held-shell hits
     void releaseCarry();
     void dropCarry();               // lost without a throw (death, respawn, stage change)
     int marioSpriteVersion_ = 3;    // ThemeSettings "MarioSpriteVersion": wall jump needs >= 2 (FUN_0068e9e0) [C]
     bool showHitboxes_ = false;
+    bool performance_ = false;  // Options > Performance mode
     float costumeStand_ = 0, costumeCrouch_ = 0, costumeWidth_ = 0;  // the worn costume's measured hitbox (costume::boxFor), 0 = none
     bool legacyFallCamera_ = false;
     int hitFlashTx_ = 0, hitFlashTy_ = 0, hitFlashTicks_ = 0;  // the block a head bump just hit (hitbox overlay)
@@ -667,6 +827,25 @@ private:
     struct PipeTile { int tx, ty, tileId, color; int priority = 14; bool front = false; bool darker = false; int order = 0;
                       bool overGround = false; int obj = -1; int layer = 0; };  // front: MapObjectPipe piece, priority 45 (docs/layer_order.md)
     std::vector<PipeTile> pipeTiles_;
+    std::vector<PipeTile> pipeRoots_;  // vertical pipe bodies one cell into the ground (drawPipeRoots), made in buildStructures
+    std::string sharedPipeFile_;     // the first Demo 2.1-order Pipe.png in the data folders (the ramps for generated colours); only
+    bool sharedPipeTried_ = false;   // this folder search is sticky, the per-style fallback is decided in pipeArt_
+    // What drawStructures needs per style / theme, worked out once (not per pipe tile per frame): the style's own Pipe.png, the
+    // crossing art flags of the tile sheet, the generated sheets per colour (0 = crossing only, 1-3 = recoloured) and tints.
+    struct PipeArtCache {
+        const void* owner = nullptr;      // the TextureCache it was made for
+        std::string tileImage, pipeImage; // ... and for which sheets
+        bool valid = false;
+        std::string pipeFile, ramp;       // the style's own Pipe.png path; the ramp file generated colours use ("" = none)
+        SDL_Texture* tiles = nullptr;
+        SDL_Texture* atlas = nullptr;     // the style's own Pipe.png (nullptr when it is not drawn from)
+        bool atlasArt[3][4][5] = {};      // own Pipe.png: piece (colour 1-3, row, column) has art
+        bool realArt = false;             // the tile sheet has all four crossing tiles
+        bool genTried[4] = {}, genCross[4] = {}, tintTried[4] = {};
+        SDL_Texture* gen[4] = {};
+        SDL_Texture* tint[4] = {};
+    } pipeArt_;
+    void ensurePipeArt();
     // Water (1023) and the tile-placing platforms (1021 / 1016 / 1027): background structure, drawn before the tile
     // layer so ground tiles always cover them (they used to draw after the tiles and sat on top of the level).
     std::vector<PipeTile> backTiles_;
@@ -680,7 +859,13 @@ private:
     std::unordered_map<int, std::pair<int, std::string>> tileFallbackHit_;  // id -> (source index or -1, sheet name)
     // Enterable pipes. Down: stand on the head and press Down. Right: walk into a sideways mouth.
     // StageName set -> go there (spawn at its PipeExit with ExitIndex); empty + PipeType 1 -> back to where you came from.
-    struct Warp { enum Dir { Down, Right, Up, Left } dir = Down; int x = 0, y = 0; std::string stage; int exitIndex = 0, pipeType = 0; };
+    struct Warp { enum Dir { Down, Right, Up, Left } dir = Down; int x = 0, y = 0; std::string stage; int exitIndex = 0, pipeType = 0; bool arrival = false; };
+    // arrival: the pipe is a stage's way in (UseAsExitIndex). With no StageName of its own it is the way back (two-way pipe, ours:
+    // the shipped levels' Sub2 pipes have only UseAsExitIndex, so the player was stuck there).
+    static bool isReturnPipe(const Warp& w) { return w.stage.empty() && (w.pipeType == 1 || w.pipeType == 4 || w.arrival); }
+    // Synthetic exit index of "the pipe at (x, y)": the way back from a sub-stage spawns at the pipe that was entered.
+    static int pipeAtKey(int x, int y) { return (1 << 20) + y * 8192 + x; }
+    std::vector<std::pair<std::string, int>> returnStack_;    // deeper stages to go back through (Main -> Sub2 -> Sub3: Sub3 returns to Sub2, then Main)
     std::vector<Warp> warps_;
     struct PipeExit { int x = 0, y = 0, dir = 1; };
     std::unordered_map<int, PipeExit> pipeExits_;             // ExitIndex -> pipe mouth position (tiles) + direction
@@ -741,6 +926,7 @@ private:
     std::vector<KeyFlight> keyFlights_;  // keys on their way to a locked door (DoorKey.h)
     void updateKeyFlights();
     void drawKeyFlights(int cx, int cy);
+    void unlockDoorWithKey(int pair, int farStage);  // a used key opens the pair here and its far end (LevelViewerDoors.cpp)
     bool pSwitchArmed_ = true, prevUp_ = false;
     PBlockSystem pBlocks_;  // P Block 81 -> 80 while the P timer runs (B14, StageTiles.h)
     // Block tiles (B15 / B16, LevelViewerBlockTiles.cpp): Donut 64 timers and falls, Flip 152 spins.
@@ -750,6 +936,8 @@ private:
     std::vector<FlyingCostume> flyingCostumes_;  // costume fly-off on a hit (Effects.h, ours)
     void flingCostume();
     std::vector<Effect> fx_;  // Dust / Twinkle / Hit / FireBoom / Moon3Up (game/objects/Effects.h)
+    std::vector<BigCoinFx> bigCoinFx_;  // the 10 / 30 / 50 Coin's spin-and-hop after pick-up (Effects.h)
+    std::vector<ScoreFx> scoreFx_;      // its rising 1000 / 2000 / 5000 (Effects.h)
     std::vector<std::pair<int, std::string>> seQueue_;  // {ticks to wait, sound name}: played by updateEffects
     void spawnEffect(FxKind kind, float x, float y, int delay = 0);  // LevelViewerEffects.cpp
     void dustPuff(float x, float y, int n);
@@ -783,9 +971,12 @@ private:
     float flagX_ = -1, flagBaseY_ = 0, goalX_ = -1, goalY_ = 0;
     bool flagCanJumpOver_ = true;  // 6001 FlagPole "PlayerCanJumpOver" (default true; false blocks jumping over the top)
     bool goalBigCastle_ = false;
+    struct GoalDecor { float x, y; bool big; };
+    std::vector<GoalDecor> goalDecor_;  // every GoalPoint is drawn (castle + flag), only the last one ends the stage
     bool hideHud_ = false;         // stage "HideHUD"
     bool showRealtimeTimer_ = false;  // Options > Show realtime timer (GameConfig "ShowRealtimeTimer")
     int shakeStrength_ = 50;          // Options > Screen shake (GameConfig "ScreenShakeStrength", 0..100)
+    bool dustEffects_ = true;         // Options > Dust effects (GameConfig "DustEffects")
     uint64_t playClock_ = 0;          // ticks played in this stage run (the realtime timer)
     bool infiniteLives_ = false;   // stage "InitialLifeCount" == -1
     int restartBgmMethod_ = 0;     // stage "RestartBGMMethod": 0 Default, 1 Force restart, 2 Force continue
@@ -818,8 +1009,30 @@ private:
     static DrawPass passFor(int layer, DrawPass byDefault) {
         return layer == 1 ? DrawPass::Back : layer == 2 ? DrawPass::Mid : layer == 3 ? DrawPass::Front : byDefault;
     }
+    // The Demo 2.1 priority band the object lists draw in now (docs/layer_order.md "Revival vs 2.1 vs 7.8"): render() calls
+    // drawV78Objects (and with it drawBatch1 / 2 / 3 / drawFinal) once per band, and each list draws only in its own band.
+    //   Low    36-46  hazards (Thwomp, Podoboo, FireBar body, RotoDisc, Skewer), NPC 39, gizmos / events 46, doors, signs
+    //   Enemy  58-59  every enemy class outside enemies_ (Bros, Wiggler, Chomp, Bowser, Rex, ...)
+    //   Yoshi  61     Yoshi (8001 / 8005-8007)
+    //   High   69-70  Shoe / Clown Car / helmets 69, projectiles 70 (hammers, fireballs, boomerangs, Banzai Bill, Yoshi's tongue)
+    //   Top    75     Boo, Bumper, Grinder, Fire Bar balls (over the pipes, 71)
+    enum class ObjBand { Low, Enemy, Yoshi, High, Top };
+    ObjBand objBand_ = ObjBand::Low;
+    bool inBand(ObjBand b) const { return objBand_ == b; }
+    // `for (const X& x : band(list, ObjBand::Enemy))`: the list in its own band, an empty one in every other band.
+    template <class V>
+    const V& band(const V& list, ObjBand b) const {
+        static const V none;
+        return objBand_ == b ? list : none;
+    }
+    // Goal Post 6029 (Demo 2.1 FUN_004ea2f0 [C]): left post + cap 0x20 (32, behind the tiles), bar 0x2f (47, with the items, only
+    // while not hit), right post + cap 0x47 (71, with the pipes, over Mario). part: 0 left post, 1 bar, 2 right post.
+    void drawGoalPosts(int cx, int cy, int part);
+    void drawYoshiTongues(int cx, int cy);  // 70: after Mario (Demo 2.1 FUN_00453eb0 [C])
     void drawBackStructures(int cx, int cy, DrawPass pass);
     void drawStructures(int cx, int cy, bool front = false);  // front: pipe pieces (priority 45), drawn above Mario / enemies / items
+    void drawPipePiece(const PipeTile& pt, int cx, int cy);
+    void drawPipeRoots(int cx, int cy);  // vertical pipe bodies one cell into the ground, behind the tiles (Demo 2.1 layer 2)
     void drawObjects(int cx, int cy);
     const SpriteSheet* objectSheet(const std::string& name);  // cached Resources/Sprite/<name>.sprite
     std::unordered_map<std::string, SpriteSheet> objectSheets_;
@@ -828,7 +1041,7 @@ private:
     struct IconFrame { SDL_Texture* tex = nullptr; SDL_Rect src{}; bool ok = false; };
     std::unordered_map<int, IconFrame> iconCache_;
     std::string iconStyle_, iconTheme_;   // what iconCache_ was made for (compared, never rebuilt per call)
-    const void* iconTextures_ = nullptr;
+    uint64_t iconTexturesGen_ = ~0ull;    // texturesGen_ iconCache_ was made from (a new cache may get the old one's address)
     bool computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src);
     SDL_Texture* themedTexture(const std::string& prefix, const SpriteSheet* sheet);
     std::unordered_map<std::string, TextureCache::Found> themedImages_;  // per sheet prefix, for the open theme
@@ -843,6 +1056,9 @@ private:
     void showMergedStyle();
     nlohmann::json origStyle_, origTheme_;  // the level's own GameTheme / Theme when shown merged (null: unchanged)
     std::string shownStyle_, shownTheme_;
+    std::string missingPack_;  // the level's GameTheme when that style pack is not installed (drawn as shownStyle_), else ""
+    std::string missingStandIn_;  // the main stage's stand-in style for missingPack_
+    bool missingNoted_ = false;   // takeMissingPackNote gave its note since the level was opened
     std::unordered_map<std::string, SpriteSheet> layerSheets_;  // Layer<Name>.sprite by "<folder>|<name>
     TextureCache::Found tileLookup_;     // how the tile sheet was found
     bool hdTextures_ = false;
@@ -864,11 +1080,19 @@ private:
     void spawnEnemies();
     void spawnAllObjects();  // spawnEnemies minus the style's hidden types (ours)
     void updateEnemies();
+    // Walkers turn on an enemy ahead across every enemy list (Enemy, Goombrat / Goombud, Rex, Chuck, Pokey; Enemy.h
+    // decideWalkerTurns) [C 2.1]. walkerBodies_ is kept between ticks so the pass allocates nothing.
+    void turnWalkersAcrossKinds();
+    std::vector<WalkerBody> walkerBodies_;
+    // The crates as solid boxes for enemies and items this tick (TileCollision.h SolidBox); nullptr when there are none.
+    const std::vector<SolidBox>* crateBoxes();
+    std::vector<SolidBox> crateBoxes_;
     void drawEnemies(int cx, int cy, DrawPass pass);  // Back: Piranha Plants moving + Layer 1; Mid: the rest; Front: Layer 3
     int dyingTicks_ = 0;  // > 0 while Mario's death animation plays
     Event event_ = Event::None;
     bool deathReported_ = false;  // death reported; frozen until continueAfterDeath()
     bool stopAtGoal_ = false, clearedReported_ = false;
+    bool ignoreClearConditions_ = false;  // the bot's "goals need not be met" run
     std::vector<uint8_t>* recorder_ = nullptr;  // clear check: the input of every tick
     int timePercent_ = 100;
     std::string clearedNext_;
@@ -880,14 +1104,17 @@ private:
         bool on = false; const void* owner = nullptr; std::string text; int sx = -1, sy = -1; bool prompt = false;
         DialogueView::Kind kind = DialogueView::Kind::Message; std::string speaker; bool blocking = true;
         float textScale = 1.0f; bool wordWrap = true, proportional = true;  // an NPC's TextRendering options
+        int effect = 0;  // TextEffect (the message's own "MVRTextEffect")
+        SDL_Texture* portrait = nullptr; SDL_Rect portraitSrc{0, 0, 0, 0}; bool portraitFlip = false;  // the speaker's own sprite frame
     };
     DialogueView dlg_;                 // the box this frame (dialogue())
-    int dlgPage_ = 0;                  // the page shown
-    float dlgReveal_ = 0;              // characters typed on that page
+    ClassicDialogueText classicText_;  // the Classic box's text this frame (classicDialogueText())
+    dlgpace::Typewriter dlgTw_;        // page, typed bytes, wait, blip gap, bounce / idle ticks (game/ui/DialoguePacing.h)
     int dlgPages_ = 1, dlgPageChars_ = 1 << 20;  // from the UI's layout (setDialogueLayout); until then nothing is fully typed
     bool dlgClick_ = false;            // a click / tap since the last tick
     std::string dlgPageText_;          // the shown page's characters (punctuation pauses)
-    int dlgWait_ = 0;                  // ticks until the next character
+    std::vector<unsigned char> dlgPageFlags_;  // per byte of it: emphasis / line end (dlgpace flags)
+    int dlgShake_ = 0;                 // ticks of box shake left (an emphasised word started)
     bool dlgReleased_ = false;         // Jump let go since the box opened (holding then types fast)
     bool classicDialogue_ = false;
     std::string playerName_;           // the profile name ({UserName})
@@ -913,7 +1140,34 @@ private:
     void loseLife();
 
     // Blocks and items. Level "Item" entries sit inside blocks: Index = ty * width + tx.
-    std::unordered_map<int, int> blockContents_;  // tile index -> item type (2001 coin, 2002 mushroom, …)
+    // Beta 5.2 (#53): Enemies (3000s), Vehicles (8001-8007 incl. Kuribo's Shoe 8004), and Helmets (9001+) placed inside
+    // container blocks (? / Brick / Hidden) are also stored in blockContents_ and spawned when bumped.
+    std::unordered_map<int, int> blockContents_;  // tile index -> item/enemy/vehicle/helmet type
+    // An enemy that came out of a block (hit from below or broken): it rises out of the block's top for kEnemyEmergeTicks, with no
+    // contact and no AI (like an item emerging; no enemy reaches Mario or the world yet), then joins enemies_ and walks on its own.
+    // Timing: 18 ticks for the tile (an item takes 32 at 0.5 px/tick; the task asked ~16-20) [guess; not traced in the original].
+    static constexpr int kEnemyEmergeTicks = 18;
+    struct EmergingEnemy { Enemy enemy; int t = 0; float topY = 0; };
+    std::vector<EmergingEnemy> emergingEnemies_;
+    void updateEmergingEnemies();
+    // What Yoshi's tongue caught, riding the tip back into his mouth (Demo 2.1 FUN_004532f0 [C]: the caught object is put at the
+    // tongue's x +-(length + 4), y + 4 every tick and destroyed at tick 0x15, when Yoshi takes it). A copy taken out of enemies_ /
+    // b3_.variants: no AI, no contact; drawn in the enemies band (59, under Yoshi 61), so it goes in behind his head.
+    std::vector<Enemy> tongueEnemies_;
+    std::vector<VariantEnemy> tongueVariants_;
+    void placeTongueCatch();
+    struct BlockShoeExtra { bool stiletto = false, winged = false, powerUp = false; };
+    std::unordered_map<int, BlockShoeExtra> blockShoeExtra_;
+    static bool isContainerBlockTile(uint16_t id) { return id == 1 || id == 2 || id == 3; }
+    bool isHiddenInContainerBlock(float x, float y, int type) const {
+        const int w = std::max(1, level_.widthTiles);
+        const int tx = static_cast<int>(std::floor(x / Level::kTileSize));
+        const int ty = static_cast<int>(std::floor((y - Level::kTileSize * 0.5f) / Level::kTileSize));
+        if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return false;
+        if (!isContainerBlockTile(level_.tileAt(tx, ty))) return false;
+        auto it = blockContents_.find(ty * w + tx);
+        return it != blockContents_.end() && it->second == type;
+    }
     struct LooseItem { int index = 0, type = 0; bool still = false; };
     std::vector<LooseItem> looseItems_;  // Item-list entries in cells with no block ("MVRStill": stays still, ours)
     void spawnLooseItems();                         // they stand in the level as free items (respawn / edits)
@@ -939,6 +1193,20 @@ private:
     // is saved with the new numbers next time. Returns how many entries changed.
     int migrateOurCostumes();
     void setTile(int tx, int ty, uint16_t id);
+    // A block at (tx, ty) was hit (bumped or broken): every enemy standing on it is knocked away, whichever list it lives in
+    // (Goomba, Koopa, Dry Bones, the Bros, Blooper, Cheep Cheep, Lakitu, Angry Sun, Chain Chomp ...). Hazards with no
+    // knock-away (Thwomp, Grinder, fire bars, Podoboo, bosses, cannons) are not touched. Returns how many were knocked.
+    int knockEnemiesOnBlock(int tx, int ty);
+    // Crate (6065) contents, Demo 2.1 (LevelViewerBatch3.cpp, docs/accuracy/work/crate_contents_21.md): taken in at play start,
+    // moved with the crate, let out when it breaks.
+    void captureCrateContents();
+    void moveCrateContents();
+    void releaseCrate(size_t index);
+    void bumpCratesOnBlock(int tx, int ty);  // message 0x33 to the crates standing on a hit block
+    void tickCrateWaits();                   // the crates' hit cooldowns, once a tick
+    void tickCratePieces();                  // a broken crate's flying pieces (EffectCrateDebris)
+    void drawCratePieces(int cx, int cy);
+    void poundCrates(float l, float t, float r, float b);  // message 0x48 (ground pound) to the crates in this box
     void hitBlock(int tx, int ty, bool byShell = false);  // byShell: a sliding shell's side hit (breaks bricks at any Mario size)
     // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
     bool pressOnOff();  // swaps every 178/179 and 182/183 tile when the switch is idle; false if busy
@@ -949,6 +1217,7 @@ private:
 
     // play mode
     bool playing_ = true;
+    bool scenery_ = false;  // setScenery: the world ticks with no player (title background)
     Player player_;
     PlayerInput input_;
     SpriteSheet mario_, marioBig_;
@@ -972,9 +1241,12 @@ private:
     void updateFireballs(bool runPressed);
     bool prevRun_ = false;
     bool prevJumpHeld_ = false;
+    bool prevSpinHeld_ = false;
     bool msgJumpHeld_ = true;    // Message Block popup: jump must be let go, then pressed, to close it
     bool swallowJump_ = false;   // the press that closed a popup does not also jump: Mario sees no jump until it is let go
     bool previewOnly_ = false;   // a hidden viewer for theme pictures: never touches the game's audio
+    bool quietLoad_ = false;  // openLevel shows no loading card (a menu backdrop; see setQuietLoad)
+    bool cleanLoadBackdrop_ = true; // openLevel's "Loading level" frame is the card on black (never the last world picture)
     float spawnX_ = 24, spawnY_ = 208;
     float prevPX_ = 0, prevPY_ = 0;
     // Draw interpolation of every moving object between its last two ticks (engine/core/Interp.h; ours). Saved at the
@@ -982,6 +1254,9 @@ private:
     Interpolator interp_;
     PlayerDraw playerDraw_;
     double camDrawX_ = 0;         // this frame's exact (interpolated) camera X, for Mario's pixel-mode rounding
+    double camDrawY_ = 0;         // and Y (the talk prompt follows the smoothed camera)
+    struct TalkSmooth { int id = -1; float wx = 0, wy = 0, a = 0, lostFor = 0; bool want = false; double last = 0; };
+    mutable TalkSmooth talkSmooth_;  // talkPrompt(): which speaker, where, how faded in
     double alpha_ = 1.0;          // this frame's alpha (render), 1 when the game is not ticking (pause, menus)
     uint64_t lastTickMs_ = 0;     // SDL_GetTicks64 at the last tick
     void saveInterp();
@@ -1035,7 +1310,22 @@ private:
     float flyVy_ = 0;  // flight state 0x58: its own vertical speed (its own gravity, see updateFlight)
 public:
     bool flying() const { return flying_; }
+    // Bubble Flower bubbles (game/objects/Bubble.h, LevelViewerBubbles.cpp). enemy: the enemies_ index inside, or -1.
+    struct BubbleShot { Bubble b; int enemy = -1; };
+    const std::vector<BubbleShot>& bubbles() const { return bubbles_; }
+    // Yoshi's spat fire, YoshiFire 0xfa5 (Demo 2.1; LevelViewerBubbles.cpp): straight flight, Bullet.sprite frames 12 / 13.
+    struct YoshiFireShot { float x, y, vx, vy; int t = 0; bool alive = true; };
+    const std::vector<YoshiFireShot>& yoshiFires() const { return yoshiFires_; }
 private:
+    std::vector<YoshiFireShot> yoshiFires_;
+    void spitYoshiFire(float x, float y, int dir, bool riderFire);
+    void updateYoshiFires();
+    std::vector<BubbleShot> bubbles_;
+    int bubbleHeat_ = 0;              // Mario +0x150: shots refused over 20, +30 a shot, -1 a tick (Bubble.h)
+    uint32_t bubbleRng_ = 0x2f6b1u;   // the wobble's rand() (MSVC rand formula, ours seed)
+    uint32_t bubbleRand() { bubbleRng_ = bubbleRng_ * 214013u + 2531011u; return (bubbleRng_ >> 16) & 0x7fffu; }
+    void updateBubbles(bool runPressed);
+    void drawBubbles(int cx, int cy);
     void updateFormProjectiles();
     void drawFormProjectiles(int cx, int cy);
     void freezeEnemies(int ticks);  // Clock item
@@ -1066,6 +1356,8 @@ private:
     SDL_Texture* flakeTex_ = nullptr;
     BitmapFont speechFont_;   // world font for Speech Point bubbles (FontPP)
     bool speechFontTried_ = false;
+    BitmapFont warpTextFont_;  // Text objects (6009): the fixed 8 px grid, as Demo 2.1 draws them
+    bool warpTextFontTried_ = false;
     BitmapFont speechFontMono_;  // the same font, fixed width (an NPC with ProportionalPitch off)
     bool speechFontMonoTried_ = false;
     unsigned objRand_ = 12345;
@@ -1090,15 +1382,24 @@ private:
     SDL_Texture* sheetTexture(const std::string& prefix, const SpriteSheet* sheet);
     // The level's own <name>.sprite when it has frame fi, else the first data folder whose sheet does, with that
     // folder's picture (2019-package levels load the 2019 sheets, which end before the v7.x frames).
-    bool sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex);
+    // hdOnly: in an HD style (NSMBU / NSMBWii / NSMBR / NSMB, Wonder) whose own folders lack <name>.sprite, a sibling HD
+    // style's sheet with the frame comes before the shared 8-bit Resources/Sprite one (the NPC sheet: the modern Toad in
+    // NSMBU / Wonder); the shared sheet is still the last resort.
+    bool sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex, bool hdOnly = false);
+    // engine/assets/PackArtFixes.h: should frame fi of this sheet (as last drawn through themedTexture) be drawn mirrored
+    // top-to-bottom, because the open style's pack ships it upside down? Only when the pack's own PNG is the one in use.
+    bool packArtFlipV(const std::string& sheet, int fi) const;
     struct WideSheet { SpriteSheet sheet; std::unique_ptr<TextureCache> tex; };
     std::unordered_map<std::string, WideSheet> wideSheets_;
+    // hdOnly look-up, once per "style|name": the style has its own sheet, else the sibling HD folders that have one.
+    struct HdSheetPick { bool own = false; std::vector<std::string> dirs; };
+    std::unordered_map<std::string, HdSheetPick> hdSheetPicks_;
     // Yoshi's art (LevelViewerBatch3.cpp yoshiVehicleArt): the first Vehicle sheet that really holds Yoshi frames, from
     // the style, its family, then the shared folders. Never the cloud / egg frames. Cached per style + theme.
     bool yoshiVehicleArt(const SpriteSheet*& sheet, SDL_Texture*& tex);
     std::string yoshiArtKey_, yoshiArtDir_;
     void drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, float x, float y, int cx, int cy,
-                   bool flipX = false, double angle = 0, float scale = 1.0f);
+                   bool flipX = false, double angle = 0, float scale = 1.0f, float scaleY = -1.0f);  // scaleY < 0: = scale
     // Power level for the HP rules: 0 small, 1 big, 2 flower form.
     int powerLevel() const { return hasForm() ? 2 : player_.big() ? 1 : 0; }
     void collectV78Item(const Item& it);
@@ -1130,6 +1431,7 @@ private:
     void spawnBatch2();
     void updateBatch2();          // after updateBatch1; may hurt / kill Mario or start an ending sequence
     bool runBatch2Sequence();     // the castle / goal post / princess endings; true while one runs
+    void goalClearEnemies();      // a goal's entry: enemies still in play pop away for combo points (FUN_005ca270, GoalSequence.h)
     void drawBatch2(int cx, int cy);
     void drawBatch2Front(int cx, int cy);  // front-layer Pixel Art and the princess's thanks, above Mario
     void drawPixelArt(int cx, int cy, DrawPass pass);
@@ -1151,6 +1453,11 @@ private:
     bool wearableAbsorbHit();  // hurtPlayer hook after yoshiAbsorbHit: a ridden car / shoe or a worn helmet takes one hit
     bool wearingSpinyHelmet() const;  // a worn Spiny helmet lets Mario stomp Spiny enemies
     void drawBatch3(int cx, int cy);
+    void drawBatch3Back(int cx, int cy);  // Rocky Wrench in play: priority 14, behind the tile layer
+    void drawVariantPiranhas(int cx, int cy);  // Aggressive / Jumping Piranha in play: 32, with drawEnemies(Back)
+    // An enemy type's named animation from its own sheet, else Enemy.sprite frame `legacy` (drawBatch3's enemyFrame).
+    void drawEnemyTypeFrame(int type, const char* anim, int legacy, float x, float y, bool flip, int cx, int cy,
+                            double angle = 0.0, float scale = 1.0f);
     void drawPlayerSprite(int cx, int cy, double alpha);
     void drawWornHelmet(int cx, int cy);  // after the player sprite, only when it was drawn (not while blinking / hidden)
     bool playerSpriteDrawn_ = false;
@@ -1161,11 +1468,16 @@ private:
     struct EnvLook { uint32_t sky = 0; uint32_t layers = 0xFFFFFF, objects = 0xFFFFFF, tiles = 0xFFFFFF; };
     EnvLook environmentLook(uint32_t sky) const;
     void tickEnvironment();            // the lightning of 3 / 5 (render-only state: nothing in the simulation reads it)
+    void tickScenery();                // setScenery: one world tick with no player
+    void parkPlayer();                 // setScenery: Mario off the level, out of every object's reach
     void addRainArea(const nlohmann::json& o);  // Rain 6039 (area)
     void tickRain();
-    int rainIntensity() const;                  // 0..10: the fullest area's counter (the editor shows them at full)
+    void stepRainDrops();                       // the drops / splashes (GizmosBatch4.h RainDrop), once a tick
+    int rainIntensity() const;                 // 0..10: the fullest area's counter (the editor shows them at full)
     int stormFlash_ = 0, stormSince_ = 31;
     uint32_t stormRng_ = 20241201u;
+    const void* crateRide_ = nullptr;     // the crate / wall Mario stood on last tick (compared only, never dereferenced)
+    const void* crateRideNow_ = nullptr;  // ... and this tick
     uint32_t floatRng_ = 20261203u;  // crate / ice block buoyancy jitter (the original calls rand(); ours is seeded, deterministic)
     uint32_t floatRand() { floatRng_ = floatRng_ * 1103515245u + 12345u; return (floatRng_ >> 16) & 0x7fffu; }
     bool objectInWater(float x, float y) const { return y >= waterSurfaceY_ || inBatch2Water(x, y) || waterTileAt(x, y); }
@@ -1182,6 +1494,7 @@ private:
     PlatformState plat_;
     static bool isPlatformObject(const std::string& group, int type);
     void addPlatformCells(const nlohmann::json& o);
+    std::vector<struct PlatformCell> platformCellsOf(const nlohmann::json& o) const;  // game/objects/Platforms.h, no side effects
     void spawnPlatforms();
     void updatePlatforms();  // after Mario's tick: lifts move, carry him and catch him from above
     void drawPlatforms(int cx, int cy);
@@ -1201,8 +1514,21 @@ public:
     const Batch3State& batch3() const { return b3_; }
     const FinalObjectsState& finalObjects() const { return fin_; }
     const PlatformState& platforms() const { return plat_; }
+    PlatformState& platformsForTest() { return plat_; }  // proof tools only (tests/b55_proof.cpp drops a lift to watch it respawn)
+    Batch3State& batch3ForTest() { return b3_; }        // tests only (crate breaks inside list loops)
+    std::vector<Enemy>& enemiesForTest() { return enemies_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
+    int emergingEnemyCount() const { return static_cast<int>(emergingEnemies_.size()); }  // read-only, for tests (enemy blocks)
     const std::vector<Item>& items() const { return items_; }  // read-only, for tests
+    // Crate (6065) number `index` in batch3().gizmos takes `damage` HP; at HP < 1 it breaks and lets its contents out. Hits from
+    // the game go through here too (bumpCratesOnBlock).
+    void damageCrate(size_t index, int damage);
+    // Message 0x4a (attack kind `kind`, Crate vf254 / vf61 @005019e0) to every crate whose box touches [l, r] x [t, b]. big = the
+    // attacker's +0x7c flag, shoe = a Goomba's Shoe attacker. True when a crate took the attack (vf254 said yes).
+    bool attackCrates(float l, float t, float r, float b, int kind, bool big = false, bool shoe = false);
+    size_t crateOtherCount() const { return b3_.crateOthers.size(); }  // tests: held objects of the other lists
+    // Adds what broken crates gave back to the stage lists (run once at the end of every tick; tests call it after damageCrate).
+    void flushCrateReleases();
     int flyingCostumeCount() const { return static_cast<int>(flyingCostumes_.size()); }  // costume fly-off pieces alive (tests)
     int blockBump(int tx, int ty) const { return bumpOffset(tx, ty); }  // px the block is drawn above its place (tests)
     TileCollision beatCollision(int tx, int ty) const { return collisionAt(tx, ty); }  // read-only, for tests/beat_check.cpp

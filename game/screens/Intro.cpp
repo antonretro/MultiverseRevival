@@ -9,10 +9,10 @@ namespace mvr::screens {
 using Fx = AppContext::Fx;
 
 bool Intro::event(SDL_Event& e) {
-    if (e.type != SDL_MOUSEBUTTONDOWN) return false;
+    if (e.type != SDL_MOUSEBUTTONDOWN && e.type != SDL_MOUSEMOTION) return false;  // motion: the Start pill's hover
     const MenuPointer p = menuPointer(e);  // menu-area units; + the menu offset = window-UI units (like the Shop)
     a.intro.pointer(p.mx + mvr::screenLayout().menuX, p.my + mvr::screenLayout().menuY, p.click);
-    return true;
+    return !p.motion;  // a motion stays visible to the rest of the app (cursor)
 }
 
 void Intro::update(const UiInput& in) {

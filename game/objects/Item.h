@@ -1,5 +1,7 @@
 #pragma once
+#include <cmath>
 #include <functional>
+#include <vector>
 #include "game/physics/TileCollision.h"
 
 namespace mvr {
@@ -50,7 +52,9 @@ public:
     static Item placed(Kind kind, int tx, int ty, int type, bool still = false);
     bool isPlaced() const { return placed_; }
 
-    void tick(const CollisionFn& collisionAt, float stageGravity);
+    // boxes: solid boxes off the tile grid (crates, TileCollision.h SolidBox): a moving item lands on them and bounces off
+    // their sides like a wall (Demo 2.1: every object moves through the same sweep, which the Crate blocks) [C].
+    void tick(const CollisionFn& collisionAt, float stageGravity, const std::vector<SolidBox>* boxes = nullptr);
     // Rotten Mushroom: where Mario is, and whether it should run away (star).
     void setTarget(float marioX, bool flee) { targetX_ = marioX; flee_ = flee; }
     void setWinged(bool w) { winged_ = w; }
@@ -59,6 +63,21 @@ public:
     bool harmful() const { return kind_ == Kind::PoisonMushroom || kind_ == Kind::RottenMushroom; }
     int wingFrame(uint64_t tick) const;  // Rotten (winged) wing frame, or -1
     void collect() { state_ = State::Gone; }
+    // Classic Mario block bump: an active item on top of a hit brick/? block hops up and reverses away from the hit.
+    void bumpFromBelow(float blockCenterX) {
+        if (state_ != State::Active || kind_ == Kind::Coin || kind_ == Kind::BigCoin) return;
+        vy_ = -3.0f;
+        onGround_ = false;
+        if (vx_ != 0.0f) vx_ = (x_ < blockCenterX) ? -std::fabs(vx_) : std::fabs(vx_);
+    }
+
+    // Let out of a broken crate: item state 0x29, whose enter (@005b6f20) sets vx 0 and vy -4.0 [C]: it jumps straight up.
+    // Ours: the walk speed it had is kept for when it lands (the 0x29 tick that hands it back to walking is not read).
+    void popFromCrate() {
+        if (state_ != State::Active) return;
+        vy_ = -4.0f;
+        onGround_ = false;
+    }
 
     Kind kind() const { return kind_; }
     State state() const { return state_; }
@@ -94,6 +113,7 @@ public:
 private:
     void moveX(const CollisionFn& c);
     void moveY(const CollisionFn& c);
+    const std::vector<SolidBox>* boxes_ = nullptr;  // this tick's solid boxes (only read inside tick)
 
     Kind kind_;
     int type_ = 0;

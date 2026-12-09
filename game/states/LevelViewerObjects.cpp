@@ -14,6 +14,7 @@
 #include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
+#include "engine/assets/PackArtFixes.h"
 
 namespace mvr {
 
@@ -222,15 +223,47 @@ bool LevelViewer::updateSpeech() {
 }
 
 LevelViewer::TalkPrompt LevelViewer::talkPrompt() const {
-    TalkPrompt p;
-    if (!playing_ || dyingTicks_ > 0 || dlg_.on) return p;
-    for (const NonPlayerCharacter& npc : b3_.npcs) {
-        if (npc.isTalking() || !npc.inRange() || !npc.waitsForPress(pressToTalk_)) continue;
-        return {true, static_cast<int>(npc.x() - camX_), static_cast<int>(npc.y() - 32.0f - camY_)};  // over a 2-tile speaker
+    // Which speaker (if any) wants the prompt right now, and where it stands in the world.
+    int id = -1;
+    float wx = 0, wy = 0;
+    if (playing_ && dyingTicks_ == 0 && !dlg_.on) {
+        int i = 0;
+        for (const NonPlayerCharacter& npc : b3_.npcs) {
+            if (!npc.isTalking() && npc.inRange() && npc.waitsForPress(pressToTalk_)) {
+                id = i; wx = npc.x(); wy = npc.y() - 32.0f;  // over a 2-tile speaker
+                break;
+            }
+            ++i;
+        }
+        if (id < 0 && pressToTalk_) {
+            int j = 0;
+            for (const SpeechPoint& s : speechPoints_) {
+                if (s.waitingForPress()) { id = 100000 + j; wx = s.x(); wy = s.top(); break; }
+                ++j;
+            }
+        }
     }
-    if (!pressToTalk_) return p;
-    for (const SpeechPoint& s : speechPoints_)
-        if (s.waitingForPress()) return {true, static_cast<int>(s.x() - camX_), static_cast<int>(s.top() - camY_)};
+    // Smoothing (wall clock, so it is the same at any frame rate): fade in / out over 0.15 s; after the speaker is gone it is
+    // held 0.12 s before fading, so stepping on and off the edge of the range does not flicker.
+    constexpr float kFade = 0.15f, kHold = 0.12f;
+    TalkSmooth& t = talkSmooth_;
+    const double now = static_cast<double>(SDL_GetTicks64()) / 1000.0;
+    const float dt = t.last > 0 ? std::clamp(static_cast<float>(now - t.last), 0.0f, 0.1f) : 0.0f;
+    t.last = now;
+    if (id >= 0) {
+        if (t.id != id && t.a <= 0) t.a = 0;  // a new speaker after it had gone: fade in fresh
+        t.id = id; t.wx = wx; t.wy = wy; t.lostFor = 0; t.want = true;
+    } else {
+        t.lostFor += dt;
+        if (t.lostFor > kHold) t.want = false;
+    }
+    t.a = t.want ? std::min(1.0f, t.a + dt / kFade) : std::max(0.0f, t.a - dt / kFade);
+    TalkPrompt p;
+    if (t.id < 0 || (!t.want && t.a <= 0.0f)) { t.id = -1; return p; }
+    p.on = true;
+    p.alpha = t.a;
+    p.screenX = static_cast<float>(t.wx - camDrawX_);
+    p.screenY = static_cast<float>(t.wy - camDrawY_);
     return p;
 }
 
@@ -448,34 +481,56 @@ void LevelViewer::updateWarpZones() {
     }
 }
 
-// The world font is shared with the Speech Point bubbles; it is loaded on first use.
+// Text objects use the fixed-pitch Font grid (8 px a character, spaces included), not the proportional FontPP of the
+// Speech Point bubbles: Demo 2.1's draw queue for "+Let's Go!+" puts "Collect The Red Coins!" at x0 + 8 * i, frame =
+// character code, shadow at (+1, +1) [C, measured 2026-12-09]. Loaded on first use.
 void LevelViewer::drawWarpZoneText(int cx, int cy, bool front) {
     if (warpTexts_.empty()) return;
-    if (!speechFontTried_) {
-        speechFontTried_ = true;
-        try { speechFont_ = BitmapFont::load((fs::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
+    if (!warpTextFontTried_) {
+        warpTextFontTried_ = true;
+        // The shared Resources/Sprite/Font.png, never a style's own Font.png (SMB's has other lowercase letters): all 3,462
+        // level-text glyphs in Demo 2.1's first frames come from the shared sheet [I: draw check, E:/mvr_tmp/parity/draw2/orig].
+        // TextureCache::get takes the full path as the name; without that file, the style-searched "Font" is used.
+        const fs::path shared = fs::path(dataDir_) / "Resources" / "Sprite" / "Font";
+        warpTextFont_ = BitmapFont::fixedGrid(vfs::exists(fs::path(shared).concat(".png")) ? shared.string() : std::string("Font"));
     }
-    if (!speechFont_.loaded()) return;
+    if (!warpTextFont_.loaded()) return;
     const int worldW = screenLayout().worldW, worldH = screenLayout().worldH;
     for (const WarpZoneText& t : warpTexts_) {
         if (t.front != front || !t.visible() || t.text.empty()) continue;
         const float sxf = t.x - 8.0f - static_cast<float>(cx);
         const float syf = t.y - 16.0f - static_cast<float>(cy);
-        const int tw = speechFont_.textWidth(t.text), th = speechFont_.textHeight(t.text);
+        const int tw = warpTextFont_.textWidth(t.text), th = warpTextFont_.textHeight(t.text);
         if (sxf + tw * t.scale < -16 || syf + th * t.scale < -16 || sxf > worldW + 16 || syf > worldH + 16) continue;
         const unsigned argb = t.color | 0xFF000000u;
         if (t.scale <= 0.0f) continue;
+        // Beta 6: text moves at sub-pixel positions like sprites (free world pass): the camera's fraction (worldSubpixel), the
+        // between-ticks position of a rising text (Action 2), and the exact x / y go into the glyphs as a float offset.
+        const bool smooth = worldFree();
+        double subX = 0.0, subY = 0.0;
+        if (smooth) {
+            worldSubpixel(subX, subY);
+            double lx = 0.0, ly = 0.0;
+            worldLerp(lx, ly);  // the same per-object shift sprites and bubbles carry (snapped() adds it too)
+            subX += lx;
+            subY += ly;
+            if (playing_ && t.action == 2) subY += 0.5 * (1.0 - alpha_);  // it rose 0.5 px last tick: draw between the two
+        }
+        const double sc = t.scale;
+        const double ex = sxf / sc, ey = syf / sc;
+        const int ix = smooth ? static_cast<int>(std::floor(ex)) : static_cast<int>(std::lround(ex));
+        const int iy = smooth ? static_cast<int>(std::floor(ey)) : static_cast<int>(std::lround(ey));
+        if (smooth) BitmapFont::setSubpixel((ex - ix) + subX / sc, (ey - iy) + subY / sc);
         if (std::fabs(t.scale - 1.0f) < 0.001f) {
-            speechFont_.draw(renderer_, *textures_, t.text, static_cast<int>(std::lround(sxf)),
-                             static_cast<int>(std::lround(syf)), argb, BitmapFont::Align::Left, t.shadow);
+            warpTextFont_.draw(renderer_, *textures_, t.text, ix, iy, argb, BitmapFont::Align::Left, t.shadow);
         } else {
             float sx = 1, sy = 1;
             SDL_RenderGetScale(renderer_, &sx, &sy);
             SDL_RenderSetScale(renderer_, sx * t.scale, sy * t.scale);
-            speechFont_.draw(renderer_, *textures_, t.text, static_cast<int>(std::lround(sxf / t.scale)),
-                             static_cast<int>(std::lround(syf / t.scale)), argb, BitmapFont::Align::Left, t.shadow);
+            warpTextFont_.draw(renderer_, *textures_, t.text, ix, iy, argb, BitmapFont::Align::Left, t.shadow);
             SDL_RenderSetScale(renderer_, sx, sy);
         }
+        if (smooth) BitmapFont::setSubpixel(0.0, 0.0);
     }
 }
 
@@ -527,13 +582,22 @@ void LevelViewer::collectV78Item(const Item& it) {
             setForm(powerup::Form::Boomerang);
             break;
         case Item::Kind::BigCoin:  // 10 / 30 / 50 Coin: BigCoin::vf87 @ 0x0055cbb0 hands its value (0xa / 0x1e / 0x32) to the coin counter
-            playSE("Coin");        // sound inferred (no sound call is visible in vf87)
+            // v7.8 pick-up FUN_005a4710 spawns EffectCoin 0x13c4/5/6 at the coin: it plays "BigCoin" at age 0, spins and hops for 30
+            // ticks, then its score sign adds 1000 / 2000 / 5000 (game/objects/Effects.h BigCoinFx / ScoreFx) [C]. It used to
+            // just vanish with the small "Coin" sound and 200 points a coin (Anthony: "right now it's weird").
+            playSE("BigCoin");
             cc_.coins += it.coinValue();  // clear conditions: a 10 / 30 / 50 coin counts its value
             for (int i = 0; i < it.coinValue(); ++i) {
                 stats::bump(stats::Coins);
                 if (++coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }
             }
-            score_ += 200 * it.coinValue();  // 200 per coin, like the block coin (inferred)
+            {
+                BigCoinFx fx;
+                fx.x = it.x();
+                fx.y = it.y();
+                fx.value = it.coinValue();
+                bigCoinFx_.push_back(fx);
+            }
             break;
         default: break;
     }
@@ -545,10 +609,71 @@ SDL_Texture* LevelViewer::sheetTexture(const std::string& prefix, const SpriteSh
     return sheet ? themedTexture(prefix, sheet) : nullptr;
 }
 
+// Known pack-art fixes (engine/assets/PackArtFixes.h, ours): the open style is a pack, the picture themedTexture picked
+// for this sheet is listed for that pack and frame, and that picture really is the pack's own (its Sprite folder is
+// searched first, so a file there is the one drawn). The table lookup comes first: only listed frames touch the disk.
+bool LevelViewer::packArtFlipV(const std::string& sheet, int fi) const {
+    const StyleCatalog::PackInfo* pack = StyleCatalog::packFor(catalog_.real(level_.gameTheme, level_.theme).style);
+    if (!pack) return false;
+    auto it = themedImages_.find(sheet);
+    if (it == themedImages_.end() || it->second.image.empty()) return false;
+    const PackArtFix* fix = findPackArtFix(pack->id, it->second.image, fi);
+    return fix && fix->flipV && vfs::exists(fs::path(pack->folder) / "Sprite" / (it->second.image + ".png"));
+}
+
 // The 2019 package's shared sheets stop before the frames added in v7.x (Enemy 179, Item 67, Effect 136 frames, against
 // 198 / 76 / 137 in v7.8 and 244 / 85 / 162 in Demo 2.1, with the same rects for the frames used here). Those levels
 // were made with a 7.x editor, so the newer sheet (and its own folder's picture) stands in. Status: inferred.
-bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex) {
+bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex, bool hdOnly) {
+    static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
+    const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
+    const bool hdFamily = std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) != std::end(kHd);
+    // One data folder's <name>.sprite with frame fi, and its picture (the sheets are kept in wideSheets_).
+    auto wideFrame = [&](const fs::path& dir) -> bool {
+        const std::string key = dir.string() + "|" + name;
+        auto it = wideSheets_.find(key);
+        if (it == wideSheets_.end()) {
+            WideSheet w;
+            if (vfs::exists(dir / (name + ".sprite"))) try { w.sheet = loadSprite(dir.string(), name); } catch (...) {}
+            w.tex = std::make_unique<TextureCache>(renderer_);
+            w.tex->setHd(hdTextures_);
+            w.tex->setSearchPaths({dir.string()});
+            it = wideSheets_.emplace(key, std::move(w)).first;
+        }
+        WideSheet& w = it->second;
+        if (fi < 0 || fi >= static_cast<int>(w.sheet.frames.size())) return false;
+        sheet = &w.sheet;
+        // The theme's picture, then Overworld's, then the plain one (the original's order); looked up quietly so a
+        // missing theme copy is not logged as a missing picture.
+        for (const std::string& pic : {name + theme_.name, name + "Overworld", w.sheet.image})
+            if (w.tex->exists(pic) && (tex = w.tex->get(pic))) return true;
+        return false;
+    };
+    // hdOnly in an HD style (the NSMB family, Wonder whose BaseTheme is NSMBU) without its own <name>.sprite: objectSheet
+    // would find the shared 8-bit one (Demo 2.1 Resources/Sprite/NPC: the 8-bit red Toad in NSMBU / Wonder), so a
+    // sibling HD style's sheet (NSMBWii first for NSMBU) comes first. Only when no sibling has the frame does the old way
+    // below run (the shared sheet). Which folders hold the sheet is worked out once per style + name (hdSheetPicks_,
+    // cleared with the style's sheets), not per NPC per frame. Ours, Beta 6.
+    if (hdOnly && (hdFamily || style == "Wonder")) {
+        const std::string pk = style + "|" + name;
+        auto pit = hdSheetPicks_.find(pk);
+        if (pit == hdSheetPicks_.end()) {
+            HdSheetPick p;
+            for (const std::string& d : styleSpriteDirs_)
+                if (vfs::exists(fs::path(d) / (name + ".sprite"))) p.own = true;
+            if (!p.own)
+                for (const char* sibling : kHd)
+                    if (style != sibling)
+                        for (const std::string& root : dataDirs_) {
+                            const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / sibling / "Sprite";
+                            if (vfs::exists(dir / (name + ".sprite"))) p.dirs.push_back(dir.string());
+                        }
+            pit = hdSheetPicks_.emplace(pk, std::move(p)).first;
+        }
+        if (!pit->second.own)
+            for (const std::string& d : pit->second.dirs)
+                if (wideFrame(fs::path(d))) return true;
+    }
     sheet = objectSheet(name);
     if (sheet && fi >= 0 && fi < static_cast<int>(sheet->frames.size())) {
         tex = themedTexture(name, sheet);
@@ -559,9 +684,7 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
     // shared Resources/Sprite of each data folder (the original's order for the rest). Ours for the siblings.
     std::vector<fs::path> dirs;
     {
-        static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
-        const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
-        if (std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) != std::end(kHd))
+        if (hdFamily)
             for (const char* sibling : kHd)
                 if (style != sibling)
                     for (const std::string& root : dataDirs_) dirs.push_back(fs::path(root) / "Resources" / "GameThemes" / sibling / "Sprite");
@@ -569,33 +692,19 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
     }
     for (const fs::path& dir : dirs) {
         if (!vfs::exists(dir)) continue;
-        const std::string key = dir.string() + "|" + name;
-        auto it = wideSheets_.find(key);
-        if (it == wideSheets_.end()) {
-            WideSheet w;
-            if (vfs::exists(dir / (name + ".sprite"))) try { w.sheet = loadSprite(dir.string(), name); } catch (...) {}
-            w.tex = std::make_unique<TextureCache>(renderer_);
-            w.tex->setSearchPaths({dir.string()});
-            it = wideSheets_.emplace(key, std::move(w)).first;
-        }
-        WideSheet& w = it->second;
-        if (fi < 0 || fi >= static_cast<int>(w.sheet.frames.size())) continue;
-        sheet = &w.sheet;
-        // The theme's picture, then Overworld's, then the plain one (the original's order); looked up quietly so a
-        // missing theme copy is not logged as a missing picture.
-        for (const std::string& pic : {name + theme_.name, name + "Overworld", w.sheet.image})
-            if (w.tex->exists(pic) && (tex = w.tex->get(pic))) return true;
+        if (wideFrame(dir)) return true;
     }
     return false;
 }
 
 void LevelViewer::drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, float x, float y, int cx, int cy,
-                            bool flipX, double angle, float scale) {
+                            bool flipX, double angle, float scale, float scaleY) {
     if (!sheet || !tex || fi < 0 || fi >= static_cast<int>(sheet->frames.size())) return;
     const SpriteFrame& f = sheet->frames[fi];
-    const float ox = (flipX ? f.w - f.ox : f.ox) * scale, oy = f.oy * scale;
+    const float sy = scaleY > 0 ? scaleY : scale;
+    const float ox = (flipX ? f.w - f.ox : f.ox) * scale, oy = f.oy * sy;
     SDL_Rect src{f.x, f.y, f.w, f.h};
-    const WorldDst w = worldDst(x - ox, y - oy, f.w * scale, f.h * scale, cx, cy);
+    const WorldDst w = worldDst(x - ox, y - oy, f.w * scale, f.h * sy, cx, cy);
     SDL_Rect dst{w.ix, w.iy, w.iw, w.ih};
     if (dst.x + dst.w < -32 || dst.x > screenLayout().worldW + 32 || dst.y + dst.h < -32 || dst.y > screenLayout().worldH + 32) return;
     if (worldFree()) drawTextureEx(renderer_, tex, &src, w, angle, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
@@ -606,7 +715,10 @@ void LevelViewer::drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, 
             dst.x = static_cast<int>(std::lround(w.fx + lx));
             dst.y = static_cast<int>(std::lround(w.fy + ly));
         }
-        SDL_RenderCopyEx(renderer_, tex, &src, &dst, angle, nullptr, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+        // Through drawTextureEx so HD styles get the @2x partner (row 5: on the pixel grid every drawFrame picture was the 1x
+        // one, e.g. NSMBWii's Poison Mushroom from NSMBU's sheet). dst already holds the offset: drawTextureEx must not add it.
+        const WorldLerpScope placed(-lx, -ly);
+        drawTextureEx(renderer_, tex, &src, &dst, angle, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
     }
 }
 
@@ -624,20 +736,23 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
         if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, x, y, cx, cy, flip, angle);
     };
 
-    for (const IceBrothers& b : iceBros_) { const auto lerpHere = lerpScope(iceBros_, b);
+    // render() calls this once per Demo 2.1 band (objBand_, LevelViewer.h); every list draws in its own band only.
+    for (const IceBrothers& b : band(iceBros_, ObjBand::Enemy)) { const auto lerpHere = lerpScope(iceBros_, b);
         if (b.gone()) continue;
         enemyFrame(3054, b.knockedAway() ? "Die" : b.holding() ? "AimWeapon" : "Idle", b.frame(tick_), b.x(), b.y(), b.facing() < 0);  // art faces right (see Enemy::flipX)
     }
-    for (const BallNChain& b : ballNChains_) {
+    for (const BallNChain& b : band(ballNChains_, ObjBand::Low)) {  // BallNChain / RotoDisc 36 [C]
         const auto& pts = b.points();
         // Chain links (points 1 .. Length-2), then the ball at (p0.x, p0.y + 8). The pivot itself is not drawn.
         for (size_t i = pts.size() - 1; i-- > 1;) enemyFrame(3056, "Chain", 0xb6, pts[i].x, pts[i].y, false);
         enemyFrame(3056, "Ball", 0xb5, pts[0].x, pts[0].y + 8, false);
     }
-    for (const RotoDisc& d : rotoDiscs_) enemyFrame(3064, "Idle", d.frame(tick_), d.x(), d.y(), false);
-    for (const Grinder& g : grinders_) { const auto lerpHere = lerpScope(grinders_, g); enemyFrame(3048, "Idle", Grinder::kFrame, g.x(), g.y(), false, std::fmod(g.angle(), 360.0f)); }
+    for (const RotoDisc& d : band(rotoDiscs_, ObjBand::Low)) enemyFrame(3064, "Idle", d.frame(tick_), d.x(), d.y(), false);
+    // Grinder / Bumper: 0x4b = 75, over the pipes (FUN_00499520 [C]). The saw is mirrored across x, then turned (draw check:
+    // all 52 Grinder frames in 2.1's first frames have flip x [I]).
+    for (const Grinder& g : band(grinders_, ObjBand::Top)) { const auto lerpHere = lerpScope(grinders_, g); enemyFrame(3048, "Idle", Grinder::kFrame, g.x(), g.y(), true, std::fmod(g.angle(), 360.0f)); }
 
-    if (const SpriteSheet* bullets = objectSheet("Bullet")) {
+    if (const SpriteSheet* bullets = inBand(ObjBand::High) ? objectSheet("Bullet") : nullptr) {  // projectiles, 70
         SDL_Texture* btex = textures_->get(bullets->image);
         for (const IceBall& b : iceBalls_) { const auto lerpHere = lerpScope(iceBalls_, b); drawFrame(bullets, btex, IceBall::kFrame, b.x(), b.y(), cx, cy); }
         for (const Boomerang& b : boomerangs_) { const auto lerpHere = lerpScope(boomerangs_, b);
@@ -647,14 +762,14 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
             drawFrame(bullets, btex, fi, b.x() - f.w / 2.0f + f.ox, b.y() - f.h / 2.0f + f.oy, cx, cy);
         }
     }
-    if (const SpriteSheet* mo = objectSheet("MapObject")) {
+    if (const SpriteSheet* mo = inBand(ObjBand::Top) ? objectSheet("MapObject") : nullptr) {
         SDL_Texture* tex = sheetTexture("MapObject", mo);
         for (const Bumper& b : bumpers_) { const auto lerpHere = lerpScope(bumpers_, b);
             const float s = b.scale() * b.size() / 48.0f;  // V1 is drawn smaller (40 px box; scale inferred)
             drawFrame(mo, tex, b.frame(), b.x(), b.y(), cx, cy, false, 0, s);
         }
     }
-    for (const PoisonSkull& s : skulls_) { const auto lerpHere = lerpScope(skulls_, s);
+    for (const PoisonSkull& s : band(skulls_, ObjBand::Low)) { const auto lerpHere = lerpScope(skulls_, s);
         const SpriteSheet* fx = nullptr;
         SDL_Texture* tex = nullptr;
         if (sheetWithFrame("Effect", 0x88, fx, tex)) drawFrame(fx, tex, 0x88, s.x, s.y, cx, cy);
@@ -662,6 +777,7 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
     { MVR_PROF(16, "b1"); drawBatch1(cx, cy); }
     { MVR_PROF(17, "b2"); drawBatch2(cx, cy); }
     { MVR_PROF(18, "b3"); drawBatch3(cx, cy); }
+    if (!inBand(ObjBand::Low)) return;  // the rest are gizmos / events (33-46)
     { MVR_PROF(19, "final"); drawFinal(cx, cy); }  // (effects: drawn last, at 81, by render)
     drawBlockTiles(cx, cy);  // falling Donut blocks, spinning Flip blocks (LevelViewerBlockTiles.cpp)
     drawKeyFlights(cx, cy);
@@ -772,6 +888,17 @@ void LevelViewer::drawSpeech(int cx, int cy) {
             if (worldFree()) drawTexture(renderer_, tex, &src, &dst);
             else SDL_RenderCopy(renderer_, tex, &src, &dst);
         }
+        // The bubble's pictures move with the camera's sub-pixel part; the text rides the same shift (Beta 6: smooth text).
+        double bubSubX = 0.0, bubSubY = 0.0;
+        if (worldFree()) {
+            double lx = 0.0, ly = 0.0;
+            worldSubpixel(bubSubX, bubSubY);
+            worldLerp(lx, ly);
+            bubSubX += lx;
+            bubSubY += ly;
+        }
+        BitmapFont::setSubpixel(scale == 1.0f ? bubSubX : bubSubX / 2.0, scale == 1.0f ? bubSubY : bubSubY / 2.0);
+        struct SubReset { ~SubReset() { BitmapFont::setSubpixel(0.0, 0.0); } } subReset;
         if (scale == 1.0f) speechFont_.draw(renderer_, *textures_, wrapped, left + 5, top + 5, 0xFF2E2E4B);
         else {
             // Type 2 is drawn at scale 2 (text too): render through the renderer scale.

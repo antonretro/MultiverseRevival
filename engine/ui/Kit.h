@@ -73,11 +73,14 @@ struct Shapes {
     bool pills = true;         // buttons, tabs, choices, the Back: round ends (false: rSmall corners)
     bool roundIcons = true;    // icon buttons are circles (false: rCard squares)
     float focusLift = 1.03f;   // the focused button's scale
+    bool squareWindows = false;  // Classic box style: windows, header strips and rims have square corners (Anthony)
 };
 const Shapes& shapes();
 void setShapes(const Shapes& s);
 // The corner radius of a pressable rect under the current shapes.
 float pressR(const FRect& rc);
+// The corner radius of a window / modal card under the current shapes: rWindow, or 0 with squareWindows.
+float windowR();
 
 // The current look (cross-fades over 240 ms after setStyle / setTheme; instant under Reduce motion).
 const Look& look();
@@ -144,7 +147,24 @@ int headerFont();
 // Frees the fonts' textures (UI text and icons). Call before the renderer is destroyed; loadFonts may run again after.
 void shutdown();
 void setPixelFont(const UiSkin* skin);
+const UiSkin* pixelFont();  // the skin given to setPixelFont (nullptr = none): to restore it after borrowing the slot
 void forcePixelText(bool on);  // tests / previews
+// The smooth font is loaded (and not forced off): SmoothText can take effect.
+bool smoothTextAvailable();
+// While alive: text draws in the smooth font even on a pixel canvas (Beta 6 #29, Anthony: the dialogue text was "stuck in the
+// grid mode" while its box drew smooth). Callers pick it only where a unit is 1.5+ device pixels (not the 3DS's 1:1 screen).
+class SmoothText {
+public:
+    explicit SmoothText(bool on);
+    ~SmoothText();
+    SmoothText(const SmoothText&) = delete;
+    SmoothText& operator=(const SmoothText&) = delete;
+private:
+    bool prev_;
+};
+// Options > Menu text (b55): 0 Auto, 1 HD (smooth font at any size), 2 Pixel (the game's bitmap font). Headers keep Header font.
+void setMenuFont(int mode);
+int menuFont();
 enum class Weight { Regular, Bold, Heavy, Display };  // Segoe UI, Semibold, Bold, Black (menu headers)
 using Align = BitmapFont::Align;
 // The smallest text: glyphs are never drawn under `pxPerUnit` real pixels per unit of size (0 = off). The editor's
@@ -188,7 +208,11 @@ void textLines(SDL_Renderer* r, const TitleFit& tf, float cx, float y, float h, 
 //    at a whole number of device pixels per font pixel (always crisp), with a dark 1-pixel outline and a drop shadow,
 //    coloured per style: classic white (SMB ...), gold (SMW, Yoshi), one colour per letter (NSMB, Mario Maker-like).
 //  - Menu headers (window titles, hub headers): displayText, the Display weight with a dark outline and a soft shadow.
-enum class HeadlineColours { Classic, Gold, Rainbow };
+// Ink: for a headline straight on a LIGHT page (no art or stripe behind it, e.g. the boot screen in a light UI theme):
+// the theme's text colour with a light outline, as displayText draws dark text on light themes.
+enum class HeadlineColours { Classic, Gold, Rainbow, Ink };
+// Classic on a dark page, Ink on a light one (the page colour's luminance; the boot screen picks with it).
+HeadlineColours headlineColoursOnPage(Argb page);
 HeadlineColours headlineColoursFor(std::string_view style);  // from the style the kit follows (setStyle)
 // Each theme's own letters (Anthony: headers "in each theme's own font"): the game hands the kit the fonts to try first,
 // in order (the style's Sprite/Font.png, then its BaseTheme's; game/ui/HeadlineFonts). A character whose cell is empty
@@ -197,6 +221,9 @@ struct HeadlineFont {
     const BitmapFont* font = nullptr;
     TextureCache* tex = nullptr;  // finds that font's image ("Font") in its own folder
     std::array<bool, 256> has{};  // the cell has pixels
+    // Per cell: the first row with pixels and one past the last (0..8), so headline() centres the letters' ink, not the
+    // 8-pixel cell (most fonts leave the bottom row empty, SML1's the top one too). Both 0 = unknown (rows 0..7 used).
+    std::array<uint8_t, 256> inkTop{}, inkBottom{};
 };
 void setHeadlineFonts(std::vector<HeadlineFont> chain);
 // `height` is the wanted letter height in u (8 font pixels); it shrinks to whole steps until the line fits `maxW` u
@@ -206,6 +233,24 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
 // Menu header text: the Display weight, white (or `c`), a dark outline and a soft drop shadow. Same box rules as textMid.
 void displayText(SDL_Renderer* r, std::string_view s, float x, float y, float h, float size, Align a = Align::Left,
                  Argb c = 0xFFFFFFFF);
+// The ONE size of a menu page title in its header bar (Levels, Options, Controls ...): ~1.5x the old 7.2 so it reads as a title.
+constexpr float kHeaderTitle = 10.8f;
+constexpr float kHeaderTitleIcon = 11.0f;  // the icon beside it, scaled to match
+
+// ---------------------------------------------------------------- cards (menu design pass: ONE card look for every tile)
+// A card tile's body: soft shadow, a light gradient face, a hairline rim; `lit` (0..1, how selected it is) lifts the shadow
+// and draws a soft glow plus a rim in `area` (the mode's area colour). The picture / name strip go on top of rc.inset(2).
+void card(SDL_Renderer* r, FRect rc, float lit, Argb area);
+// The strip along a card's bottom edge for its name: solid in `area`, a darker lip under it.
+// On the highlighted card (lit near 1) the strip slides down out of the card in 0.15 s (ease-out) and back when it loses focus, so
+// the whole picture shows (the caption under the row already names it); Reduce Motion fades instead. It is clipped to `card`
+// (the card's art rect). `label(dy, alpha)` draws the name text with the same offset / alpha; `id` keys the animation.
+void cardNameStrip(SDL_Renderer* r, FRect card, FRect strip, float lit, Argb area, uint32_t id,
+                   const std::function<void(float dy, float alpha)>& label, int holdTicks = 0);  // holdTicks: stay in place first (title row: 25)
+// A soft dark pill/band behind a caption so it reads over a busy picture. Drawn under the text.
+void captionBand(SDL_Renderer* r, FRect rc, float opacity = 0.74f);  // opacity 0.97 = solid (labels that must read over any picture)
+// Pill page dots centred on cx: `count` dots, `active` wider and in `area`; `widths` (optional, count floats) are the eased widths.
+void pageDots(SDL_Renderer* r, float cx, float y, int count, int active, Argb area, const float* widths = nullptr);
 
 // Group opacity: every kit draw (shapes and text) is multiplied by it, for fading whole rows / panels in and out.
 float opacity();
@@ -219,6 +264,10 @@ struct Opacity {  // scoped: multiplies the current opacity, restores it on exit
 // ---------------------------------------------------------------- shapes
 
 void fill(SDL_Renderer* r, FRect rc, Argb c);
+// Fills rc (units) in the current draw colour with its edges on whole pixels, each edge rounded from its own unit
+// position, so two rects that share an edge in units share it in pixels at any scale (3.25 px per unit too). Plain
+// SDL_RenderFillRect scales x and w separately and the software renderer truncates each: 1 px gaps (Beta 6 dock seam).
+void fillRectPx(SDL_Renderer* r, FRect rc);
 void roundFill(SDL_Renderer* r, FRect rc, float radius, Argb c);
 void roundGradient(SDL_Renderer* r, FRect rc, float radius, Argb top, Argb bottom);
 // A stroke `thick` u wide, inside the rect's edge (offset > 0 moves it outward).
@@ -226,6 +275,11 @@ void roundFrame(SDL_Renderer* r, FRect rc, float radius, float thick, Argb c, fl
 void circle(SDL_Renderer* r, float cx, float cy, float rad, Argb c);
 void ring(SDL_Renderer* r, float cx, float cy, float rad, float thick, Argb c);
 void arc(SDL_Renderer* r, float cx, float cy, float rad, float a0, float a1, float thick, Argb c);  // radians
+// The loading spinner (b55): a ring of 12 dots with a fading trail, centred on (cx, cy), `size` u across, in colour `c`. Time-based
+// (wall clock, so it keeps turning while another thread works). `pixel`: square dots on whole pixels and a stepped turn, readable at
+// 400x240; otherwise round dots and a smooth turn. Reduce motion: no turning, the ring breathes instead. `label` (optional) is drawn
+// to the right, vertically centred. Returns the width used (ring + label), for placing it in a corner.
+float spinner(SDL_Renderer* r, float cx, float cy, float size, Argb c, std::string_view label = {}, bool pixel = true);
 void line(SDL_Renderer* r, float x0, float y0, float x1, float y1, float thick, Argb c);
 void triangle(SDL_Renderer* r, float x0, float y0, float x1, float y1, float x2, float y2, Argb c);
 // Soft shadow under a rounded rect: elevation 1..3 (section 4). Pixel / light mode: one hard rect.
@@ -234,6 +288,7 @@ void shadow(SDL_Renderer* r, FRect rc, float radius, int level, float strength =
 void glow(SDL_Renderer* r, FRect rc, float radius, Argb c, float strength = 1);
 // A soft blurred rounded rect: alpha `c` inside, fading to 0 over `blur` u.
 void soft(SDL_Renderer* r, FRect rc, float radius, float blur, Argb c);
+bool softShapes();  // false where the renderer has no geometry (soft() then fills a hard box: 3DS / Wii)
 // Section 7 / 17.3 cue names -> the game's sound files (MenuTok, MenuTak, ...); "" = none.
 const char* soundName(UiSfx sfx);
 
@@ -243,6 +298,7 @@ void scrim(SDL_Renderer* r, float alpha);       // full canvas, black
 void panel(SDL_Renderer* r, FRect rc);           // panel fill, rim, e1
 void window(SDL_Renderer* r, FRect rc, float open = 1);  // window fill, rim, e3; open 0..1 scales 0.94 -> 1 + fades
 void headerStrip(SDL_Renderer* r, FRect rc);     // panelAlt with a border line under it
+void stripedHeader(SDL_Renderer* r, FRect rc, Argb base, float topRadius = 0, float bottomRadius = 0);  // area colour + slow darker diagonal stripes (Reduce motion: still); bottomRadius > 0 rounds the bottom corners too (a free-standing pill)
 void divider(SDL_Renderer* r, float x, float y, float w, bool vertical = false, float len = 0);
 
 // ---------------------------------------------------------------- glyphs (section 8.1, our own drawings)
@@ -345,6 +401,9 @@ void searchField(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view text, 
 class Layer {
 public:
     ~Layer();
+    // Frees the texture now (before the renderer goes); the next begin() makes a new one.
+    void release();
+    bool holdsTexture() const { return tex_ != nullptr; }
     bool begin(SDL_Renderer* r);
     void end(SDL_Renderer* r, float alpha, float scale, float dyU);
 

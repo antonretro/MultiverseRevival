@@ -6,14 +6,22 @@
 #include <cmath>
 #include <SDL.h>
 #include <cstdio>
+#include "engine/audio/PauseMusic.h"
 #include "game/states/GameConfig.h"
 #include "game/states/MenuScreens.h"
+#include "game/player/Character.h"
 #include "game/states/StageClearScreen.h"
 #include "game/levels/StageRecords.h"
 #include "game/ui/SceneTransition.h"
 #include "game/ui/DialogueBox.h"
+#include "game/ui/DialoguePacing.h"
+#include "game/ui/TitleLogos.h"
 #include "engine/platform/Screen.h"
+#include "engine/platform/Relaunch.h"
 #include "engine/ui/ButtonGlyph.h"
+#include <filesystem>
+#include <string>
+#include <vector>
 
 using namespace mvr;
 
@@ -32,6 +40,25 @@ static UiInput press(bool UiInput::*key) {
 static const UiInput kIdle{};
 
 int main(int, char**) {
+    {
+        // The dialogue box's Next / Close idle hop (Beta 6, "make its bobbing smooth"): sine-eased, never rounded, small steps
+        // every 60 fps frame, resting softly at the bottom (no bounce).
+        float lo = 0, hi = -9, worst = 0;
+        int distinct = 0;
+        float last = mvr::idleHop(0.0f);
+        for (int f = 1; f <= 120; ++f) {
+            const float y = mvr::idleHop(f / 60.0f);
+            lo = std::min(lo, y);
+            hi = std::max(hi, y);
+            worst = std::max(worst, std::fabs(y - last));
+            if (std::fabs(y - last) > 1e-4f && std::fabs(y * 2 - std::round(y * 2)) > 1e-3f) ++distinct;  // off the old half-unit grid
+            last = y;
+        }
+        CHECK(lo > -1.5f - 1e-4f && lo < -1.45f && hi <= 1e-6f, "Close hop: 0 (rest) to -1.5 u");
+        CHECK(worst < 0.25f, "Close hop: no frame moves more than a quarter unit (no visible steps)");
+        CHECK(distinct > 60, "Close hop: sub-unit positions, not snapped to half units");
+        CHECK(std::fabs(mvr::idleHop(1.0f / 60) - mvr::idleHop(0.0f)) < 0.05f, "Close hop: eases off the rest position (no hard bounce)");
+    }
     {
         TitleScreen t;
         CHECK(t.pressStart(), "Title opens on PRESS ANY KEY TO START");
@@ -187,9 +214,9 @@ int main(int, char**) {
         p.update(press(&UiInput::down));
         CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GiveUp, "Third item is Give up 1 life");
         p.update(press(&UiInput::down));
-        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::SoundSettings, "Fourth item is Sound settings");
+        CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::Options, "Fourth item is Options (the full settings, Beta 6 #23)");
         p.resume();
-        CHECK(p.menu().focus() == PauseMenu::kSoundSettings, "resume() keeps the focus");
+        CHECK(p.menu().focus() == PauseMenu::kOptions, "resume() keeps the focus");
         p.open();
         p.update(press(&UiInput::up));
         CHECK(p.update(press(&UiInput::confirm)) == PauseMenu::Action::GoToTitle, "Up from Continue wraps to Go to Title");
@@ -225,6 +252,11 @@ int main(int, char**) {
         CHECK(c.update(press(&UiInput::confirm)) == ConfirmDialog::Action::Yes, "Right then confirm answers Yes");
         c.open("?");
         CHECK(c.update(press(&UiInput::cancel)) == ConfirmDialog::Action::No, "Back answers No");
+        CHECK(c.icon() == kit::Icon::Warning, "A question's badge is the warning sign by default");
+        c.open(OptionsScreen::restartQuestion(true, false), "Later", "Restart now", kit::Icon::Reset);
+        CHECK(c.icon() == kit::Icon::Reset && kit::iconCodepoint(c.icon()) != 0, "Restart now's badge is the restart arrow (b6-polish3)");
+        c.open("?", "No", "Yes", kit::Icon::None);
+        CHECK(c.icon() == kit::Icon::Warning, "No picture given: the warning sign, never an empty circle");
     }
     {
         // Options (D1 restyle): six tabs, rows per tab, search, footer. Character (R3, ours): Mario < Luigi < Toad < Peach.
@@ -235,9 +267,8 @@ int main(int, char**) {
               "Options open on the Game tab, first row: Language");
         o.update(press(&UiInput::down));
         CHECK(o.focusItem() == OptionsScreen::kSkipIntro, "Skip stage intro follows Language");
-        o.update(press(&UiInput::down));
-        o.update(press(&UiInput::down));
-        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is the fourth Game row");
+        o.update(press(&UiInput::down));  // no Camera row since Beta 6 #24b
+        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character is the third Game row");
         CHECK(o.valueText(OptionsScreen::kCharacter) == "Mario", "Character starts at Mario");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.character == "Luigi",
               "Right: Character = Luigi");
@@ -297,6 +328,62 @@ int main(int, char**) {
         o.update(press(&UiInput::down));
         o.update(press(&UiInput::left));
         CHECK(o.config.volumeSE == 90 && o.config.volumeBGM == 90, "Left on Sound effects changes only S.E");
+        // Music when paused (Beta 6): Lower (default) / Off / Keep playing, a choice row under the volumes.
+        o.update(press(&UiInput::down));
+        CHECK(o.focusItem() == OptionsScreen::kPauseMusic && OptionsScreen::kind(OptionsScreen::kPauseMusic) == OptionsScreen::Kind::Choice,
+              "Sound: Music when paused follows the volumes, a choice row");
+        CHECK(o.config.pauseMusic == GameConfig::PauseMusicLower && o.valueText(OptionsScreen::kPauseMusic) == "Lower",
+              "Music when paused defaults to Lower");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.pauseMusic == GameConfig::PauseMusicOff,
+              "Right: Off");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.pauseMusic == GameConfig::PauseMusicKeep &&
+                  o.valueText(OptionsScreen::kPauseMusic) == "Keep playing",
+              "Right again: Keep playing");
+        {
+            GameConfig saved;
+            CHECK(saved.fromJson(o.config.toJson()) && saved.pauseMusic == GameConfig::PauseMusicKeep, "Music when paused is saved and loaded");
+            GameConfig old;
+            CHECK(old.fromJson(R"({"VolumeBGM": 80})") && old.pauseMusic == GameConfig::PauseMusicLower, "an old config without the key reads Lower");
+            GameConfig odd;
+            CHECK(odd.fromJson(R"({"PauseMusic": "Loud"})") && odd.pauseMusic == GameConfig::PauseMusicLower, "an unknown value reads Lower");
+        }
+        o.resetItem(OptionsScreen::kPauseMusic);
+        CHECK(o.config.pauseMusic == GameConfig::PauseMusicLower && !o.changed(OptionsScreen::kPauseMusic), "the row reset restores Lower");
+        {  // Dust effects (Beta 6, ours): Comfort tab, an On / Off switch, default On; saved as "DustEffects"; old configs read On.
+            CHECK(OptionsScreen::kind(OptionsScreen::kDustFx) == OptionsScreen::Kind::Switch &&
+                      OptionsScreen::tabOf(OptionsScreen::kDustFx) == OptionsScreen::kTabAccess && o.label(OptionsScreen::kDustFx) == "Dust effects",
+                  "Dust effects: a switch row on the Comfort tab");
+            CHECK(GameConfig{}.dustEffects && o.valueText(OptionsScreen::kDustFx) == "On" && !o.changed(OptionsScreen::kDustFx),
+                  "Dust effects: On by default");
+            o.config.dustEffects = false;
+            CHECK(o.valueText(OptionsScreen::kDustFx) == "Off" && o.changed(OptionsScreen::kDustFx), "Dust effects: Off shows Off");
+            GameConfig saved;
+            CHECK(saved.fromJson(o.config.toJson()) && !saved.dustEffects, "Dust effects: Off is saved and loaded");
+            GameConfig old;
+            CHECK(old.fromJson(R"({"VolumeBGM": 80})") && old.dustEffects, "Dust effects: an old config without the key reads On");
+            o.resetItem(OptionsScreen::kDustFx);
+            CHECK(o.config.dustEffects, "Dust effects: the row reset restores On");
+        }
+        {
+            // The fade: Lower eases the music to 30% in ~0.25 s and back after Continue; Off holds it; Keep leaves it.
+            PauseMusic pm;
+            pm.tick(PauseMusic::Lower, true, 1.0f / 60);
+            CHECK(pm.gain < 1.0f && pm.gain > 0.9f && !pm.held, "Lower: the first paused frame starts a fade, not a jump");
+            float last = pm.gain;
+            bool down = true;
+            for (int i = 0; i < 30; ++i) { pm.tick(PauseMusic::Lower, true, 1.0f / 60); down = down && pm.gain <= last; last = pm.gain; }
+            CHECK(down && std::fabs(pm.gain - PauseMusic::kLowGain) < 1e-4f, "Lower: down to 30% within half a second, never back up");
+            for (int i = 0; i < 30; ++i) pm.tick(PauseMusic::Lower, false, 1.0f / 60);
+            CHECK(std::fabs(pm.gain - 1.0f) < 1e-4f && !pm.held, "Lower: Continue brings the music back to full");
+            PauseMusic off;
+            off.tick(PauseMusic::Off, true, 1.0f / 60);
+            CHECK(off.held && off.gain == 1.0f, "Off: the music is held at once (the original's pause)");
+            off.tick(PauseMusic::Off, false, 1.0f / 60);
+            CHECK(!off.held, "Off: Continue resumes it");
+            PauseMusic keep;
+            for (int i = 0; i < 30; ++i) keep.tick(PauseMusic::Keep, true, 1.0f / 60);
+            CHECK(!keep.held && keep.gain == 1.0f, "Keep playing: no change");
+        }
         // Video tab: window size, UI size, view, full screen, pixel grid, HD, frame rate, VSync, accent.
         o.setTab(OptionsScreen::kTabVideo);
         CHECK(o.focusItem() == OptionsScreen::kZoom, "Video opens on Window size");
@@ -353,6 +440,41 @@ int main(int, char**) {
             CHECK(back.viewMode == 0 && chosen.toJson().find("\"ConfigVersion\"") != std::string::npos,
                   "Original chosen after the move is kept (ConfigVersion saved)");
         }
+        o.update(press(&UiInput::down));  // Zoom (in-level view, "ZoomPercent")
+        CHECK(o.kind(OptionsScreen::kViewZoom) == OptionsScreen::Kind::Slider && o.config.zoomPercent == 100 &&
+                  o.valueText(OptionsScreen::kViewZoom) == "Original" && !o.changed(OptionsScreen::kViewZoom),
+              "Zoom: a slider, 100 reads Original and is the default");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.zoomPercent == 105 &&
+                  o.valueText(OptionsScreen::kViewZoom) == "105%" && o.changed(OptionsScreen::kViewZoom),
+              "Zoom: Right adds 5%, shows a percentage, and the reset arrow lights");
+        for (int i = 0; i < 40; ++i) o.update(press(&UiInput::right));
+        CHECK(o.config.zoomPercent == 200, "Zoom: stops at 200%");
+        for (int i = 0; i < 40; ++i) o.update(press(&UiInput::left));
+        CHECK(o.config.zoomPercent == 50, "Zoom: stops at 50%");
+        o.config.zoomPercent = 130;
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.zoomPercent == 130, "Zoom: saved as a plain ZoomPercent and read back unchanged");
+            GameConfig bad;
+            bad.fromJson(R"({"ZoomPercent": 9999})");
+            CHECK(bad.zoomPercent == 200, "Zoom: an out-of-range value is clamped to the range");
+        }
+        o.resetItem(OptionsScreen::kViewZoom);
+        CHECK(o.config.zoomPercent == 100 && o.valueText(OptionsScreen::kViewZoom) == "Original", "Zoom: the reset goes back to Original");
+        {
+            // Beta 6 #24b: no Camera option, always Revival; any saved value migrates silently.
+            GameConfig fresh;
+            CHECK(fresh.cameraMode == 1, "Camera is always Revival");
+            GameConfig old;
+            old.fromJson(R"({"ConfigVersion": 2, "CameraMode": 1})");
+            CHECK(old.cameraMode == 1, "An old config loads with the Revival camera");
+            GameConfig orig;
+            orig.fromJson(R"({"ConfigVersion": 3, "CameraMode": 0})");
+            CHECK(orig.cameraMode == 1, "A saved Original camera migrates to Revival");
+            CHECK(GameConfig().toJson().find("\"CameraMode\": 1") != std::string::npos || GameConfig().toJson().find("\"CameraMode\":1") != std::string::npos,
+                  "Revival is what gets saved");
+        }
         o.update(press(&UiInput::down));  // Pixel grid
         CHECK(o.config.pixelPerfect && o.valueText(OptionsScreen::kPixelPerfect) == "Retro", "Pixel grid is on (Retro) by default");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.pixelPerfect &&
@@ -387,6 +509,95 @@ int main(int, char**) {
         o.update(press(&UiInput::down));  // VSync
         CHECK(o.config.vsync && o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.vsync,
               "VSync is on by default and Confirm turns it off");
+        o.update(press(&UiInput::down));  // Performance mode (Beta 5.5): off on PC, a real button
+        CHECK(o.focusItem() == OptionsScreen::kPerformance && !o.config.performanceMode &&
+                  o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.performanceMode,
+              "Performance mode is off on PC and Confirm turns it on");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.performanceMode, "PerformanceMode is saved and loaded");
+        }
+        o.update(press(&UiInput::down));  // FPS overlay
+        CHECK(o.focusItem() == OptionsScreen::kShowFps && !o.config.showFps &&
+                  o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.showFps,
+              "FPS overlay is off by default and Confirm turns it on");
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+        o.update(press(&UiInput::down));  // Wonder 3D backgrounds: off by default until it matches the real game, restart to apply
+        o.wonder3dAtLaunch = o.config.wonder3d;  // as AppContext sets it
+        {
+            GameConfig fresh;
+            CHECK(!fresh.wonder3d && !OptionsScreen().config.wonder3d, "Wonder 3D backgrounds is off by default");
+            GameConfig old;
+            old.fromJson("{\"PerformanceMode\": false, \"Wonder3D\": true}");
+            CHECK(!old.wonder3d, "The old opt-in Wonder3D key is ignored (Wonder3DGL is the setting)");
+            GameConfig batch10;  // batch 10 wrote "Wonder3DOn": true into every config (it shipped On by default)
+            batch10.fromJson("{\"PerformanceMode\": false, \"Wonder3D\": true, \"Wonder3DOn\": true}");
+            CHECK(!batch10.wonder3d && batch10.toJson().find("\"Wonder3DGL\": false") != std::string::npos,
+                  "Batch 10's Wonder3DOn is ignored too: those configs get the new default (Off), saved as Wonder3DGL");
+        }
+        CHECK(o.focusItem() == OptionsScreen::kWonder3D && !o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "Off" &&
+                  o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.wonder3d,
+              "Wonder 3D backgrounds: Confirm turns it on");
+        CHECK(o.valueText(OptionsScreen::kWonder3D) == "On - Restart to apply" &&
+                  o.description(OptionsScreen::kWonder3D).rfind("Restart the game to apply.", 0) == 0,
+              "Changing Wonder 3D backgrounds says Restart to apply");
+        {
+            GameConfig on;
+            on.fromJson(o.config.toJson());
+            CHECK(on.wonder3d && o.config.toJson().find("\"Wonder3DGL\": true") != std::string::npos &&
+                      o.config.toJson().find("\"Wonder3DOn\"") == std::string::npos,
+                  "A player's On is saved (as Wonder3DGL) and loaded");
+            on.wonder3d = false;
+            GameConfig off;
+            off.fromJson(on.toJson());
+            CHECK(!off.wonder3d, "Wonder3DGL off is saved and loaded");
+        }
+        CHECK(o.restartNeeded(), "A changed Wonder 3D backgrounds asks for a restart (the caller offers Restart now)");
+        CHECK(OptionsScreen::restartQuestion(true, false) == "Restart now to turn on Wonder 3D backgrounds?" &&
+                  OptionsScreen::restartQuestion(false, true).find("Your progress in this stage will be lost.") != std::string::npos &&
+                  OptionsScreen::restartQuestion(true, false).find("progress") == std::string::npos,
+              "Restart now: from the pause menu the question says the stage's progress is lost; from the title it does not");
+        {   // "Restart now" (Anthony: "Shouldn't it restart it for me?"): the config is saved first, then the same exe, arguments
+            // and working folder start (the spawn is mocked here); a failed save or spawn starts nothing and the game keeps running.
+            namespace rl = mvr::relaunch;
+            namespace fs = std::filesystem;
+            const rl::Plan p{"C:\\Games\\Multiverse Revival\\MultiverseRevival.exe",
+                             {"Data\\Demo 2.1", "--editor", "say \"hi\"", "C:\\a b\\", ""},
+                             "C:\\Games\\Multiverse Revival"};
+            CHECK(rl::commandLine(p) == "\"C:\\Games\\Multiverse Revival\\MultiverseRevival.exe\" \"Data\\Demo 2.1\" --editor "
+                                        "\"say \\\"hi\\\"\" \"C:\\a b\\\\\" \"\"",
+                  "Restart now: the command line quotes every argument the way Windows splits it back");
+            const fs::path cfgPath = fs::temp_directory_path() / "mvr_menu_test_relaunch_config.json";
+            std::error_code ec;
+            fs::remove(cfgPath, ec);
+            GameConfig cfg;
+            cfg.wonder3d = !GameConfig().wonder3d;
+            std::vector<std::string> order;
+            rl::Plan got;
+            const bool ok = rl::restart([&] { order.push_back("save"); return cfg.save(cfgPath.string()); }, p,
+                                        [&](const rl::Plan& q) { order.push_back("spawn"); got = q; return true; });
+            GameConfig back;
+            back.load(cfgPath.string());
+            CHECK(ok && order == std::vector<std::string>({"save", "spawn"}) && back.wonder3d == cfg.wonder3d,
+                  "Restart now: the config is saved (with the new Wonder 3D value) before the new copy starts");
+            CHECK(got.exe == p.exe && got.args == p.args && got.workDir == p.workDir,
+                  "Restart now: the same exe, the same arguments, the same working folder");
+            bool spawned = false;
+            CHECK(!rl::restart([] { return false; }, p, [&](const rl::Plan&) { spawned = true; return true; }) && !spawned,
+                  "Restart now: a failed save starts nothing (the game keeps running)");
+            CHECK(!rl::restart([] { return true; }, p, [](const rl::Plan&) { return false; }),
+                  "Restart now: a failed start reports false (the caller shows a toast and keeps running)");
+            const rl::Plan& me = rl::launchPlan();
+            auto u8 = [](const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); };
+            CHECK(!me.exe.empty() && fs::exists(u8(me.exe)) && fs::equivalent(u8(me.workDir), fs::current_path(), ec),
+                  "Restart now: the running exe and the working folder are found");
+            fs::remove(cfgPath, ec);
+            fs::remove(cfgPath.string() + ".bak", ec);
+        }
+        o.update(press(&UiInput::confirm));  // back off: the same as at launch, no restart note
+        CHECK(!o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "Off", "Back to the launch value: no restart note");
+#endif
         o.update(press(&UiInput::down));  // HUD style
         CHECK(o.config.perGameHud && o.valueText(OptionsScreen::kHudStyle) == "Per game", "HUD style is Per game by default");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.perGameHud &&
@@ -414,6 +625,34 @@ int main(int, char**) {
             back.fromJson(o.config.toJson());
             CHECK(back.classicMenus && o.config.toJson().find("\"MenuLook\": \"Classic\"") != std::string::npos, "MenuLook is saved and loaded");
         }
+        o.update(press(&UiInput::down));  // Logo (Auto / Revival / Classic / Christmas / Halloween / New Year / Easter)
+        CHECK(o.focusItem() == OptionsScreen::kLogo && OptionsScreen::kind(OptionsScreen::kLogo) == OptionsScreen::Kind::Choice &&
+                  o.label(OptionsScreen::kLogo) == "Logo" && o.config.logo == "Auto" && o.valueText(OptionsScreen::kLogo) == "Auto" &&
+                  !o.changed(OptionsScreen::kLogo),
+              "Logo: a Video row, Auto by default");
+        {
+            const std::vector<std::string> want = {"Auto", "Revival", "Classic", "Christmas", "Halloween", "New Year", "Easter"};
+            CHECK(o.choices(OptionsScreen::kLogo) == want, "Logo: the seven choices in order");
+        }
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.logo == "Revival", "Logo: Right picks Revival");
+        CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.logo == "Classic" &&
+                  o.changed(OptionsScreen::kLogo),
+              "Logo: Right again picks Classic");
+        {
+            GameConfig back;
+            back.fromJson(o.config.toJson());
+            CHECK(back.logo == "Classic" && o.config.toJson().find("\"Logo\": \"Classic\"") != std::string::npos,
+                  "Logo is saved and loaded as a plain string");
+            GameConfig odd;
+            odd.fromJson("{\"Logo\": \"Sparkly\"}");
+            GameConfig none;
+            none.fromJson("{}");
+            GameConfig ny;
+            ny.fromJson("{\"Logo\": \"New Year\"}");
+            CHECK(odd.logo == "Auto" && none.logo == "Auto" && ny.logo == "New Year", "Logo: unknown / missing reads Auto");
+        }
+        o.update(press(&UiInput::down));  // Header font (Beta 5.1 row 46)
+        o.update(press(&UiInput::down));  // Menu text (b55)
         o.update(press(&UiInput::down));  // UI theme (design pass): one list for the menus and the editor
         CHECK(o.focusItem() == OptionsScreen::kUiTheme && o.config.uiTheme == 0, "UI theme is Dark by default");
         // Down from the last row reaches the footer (its second stop is the shared Back); Reset tab restores every Video row.
@@ -422,7 +661,7 @@ int main(int, char**) {
         o.update(press(&UiInput::left));
         CHECK(o.footerFocus() == 0, "Left: Reset tab");
         CHECK(o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.zoom == GameConfig().zoom &&
-                  o.config.uiAccent == 0 && !o.config.classicMenus && !o.config.fullscreen && o.config.pixelPerfect && o.config.vsync &&
+                  o.config.uiAccent == 0 && !o.config.classicMenus && o.config.logo == "Auto" && !o.config.fullscreen && o.config.pixelPerfect && o.config.vsync &&
                   o.config.volumeBGM == 90,
               "Reset tab restores the Video rows only (Music keeps 90)");
         o.update(press(&UiInput::right));
@@ -434,17 +673,30 @@ int main(int, char**) {
         o.update(press(&UiInput::down));   // past Language (the first Game row)
         o.update(press(&UiInput::right));  // Skip stage intro
         CHECK(o.config.skipStageIntro, "Right toggles Skip stage intro");
-        o.update(press(&UiInput::down));  // Camera
-        CHECK(o.config.cameraMode == 1 && o.valueText(OptionsScreen::kCamera) == "Revival", "Camera starts at Revival");
-        CHECK(o.update(press(&UiInput::left)) == OptionsScreen::Action::Changed && o.config.cameraMode == 0 &&
-                  o.valueText(OptionsScreen::kCamera) == "Original",
-              "Left switches the camera to Original");
         {
             GameConfig bad;
-            bad.fromJson("{\"CameraMode\": 7, \"PixelGrid\": 3}");
+            bad.fromJson("{\"ConfigVersion\": 3, \"CameraMode\": 7, \"PixelGrid\": 3}");
             CHECK(bad.cameraMode == 1 && bad.pixelPerfect, "Bad camera / pixel grid values clamp or keep defaults");
         }
-        o.update(press(&UiInput::down));  // Character
+        o.update(press(&UiInput::down));  // Character (no Camera row since Beta 6 #24b)
+        CHECK(o.focusItem() == OptionsScreen::kCharacter, "Character follows Skip stage intro (the Camera row is gone)");
+        {
+            const std::vector<int> rows = o.visibleItems();
+            bool camera = false;
+            for (int it : rows) camera = camera || o.label(it) == "Camera";
+            CHECK(!camera, "No Camera row in Options");
+            OptionsScreen p;
+            p.peachAvailable = false;
+            p.config.character = "Mario";
+            CHECK(p.choices(OptionsScreen::kCharacter).size() == 4, "No real Peach in the style: four heroes, no Peach");
+            p.config.character = "Peach";
+            CHECK(p.choiceIndex(OptionsScreen::kCharacter) == 0, "Peach chosen where she is hidden shows Mario");
+            CHECK(p.valueText(OptionsScreen::kCharacter) == "Mario" && p.config.character == "Peach",
+                  "Hidden Peach: the value reads Mario (who plays), the save keeps Peach");
+            p.peachAvailable = true;
+            CHECK(p.choices(OptionsScreen::kCharacter).size() == 5 && p.choices(OptionsScreen::kCharacter)[4] == "Peach",
+                  "A style with a real Peach offers her as the fifth");
+        }
         o.update(press(&UiInput::down));  // Show hitboxes
         CHECK(!o.config.showHitboxes && o.valueText(OptionsScreen::kShowHitboxes) == "Off", "Show hitboxes starts off");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.showHitboxes && o.valueText(OptionsScreen::kShowHitboxes) == "On",
@@ -580,13 +832,73 @@ int main(int, char**) {
             StageIntroCard four;
             four.setRoster({0, 1, 2, 3});
             four.open("Test", 3, false, {}, "Luigi");
-            CHECK(four.selectedCharacter() == 1, "intro: opens on the hero being played");
+            four.setSelecting(true);
+            CHECK(four.selectedCharacter() == 1 && four.selecting(), "intro: opens on the hero being played, selecting");
             four.update(right);
             CHECK(four.selectedCharacter() == 2 && four.takeCharacterChange() == "Toad", "intro: Right switches to the next hero");
             UiInput left;
             left.left = true;
-            for (int i = 0; i < 5; ++i) four.update(left);
-            CHECK(four.selectedCharacter() == 0 && four.takeCharacterChange() == "Mario", "intro: Left stops at the first hero");
+            for (int i = 0; i < 3; ++i) four.update(left);
+            CHECK(four.selectedCharacter() == 3 && four.takeCharacterChange() == "YellowToad", "intro: Left wraps past the first hero (2.1 FUN_0065f6c0)");
+            // 2.1 waits for the pick: no Done while selecting, however long; confirm picks, then 60 more frames.
+            int waited = 0;
+            while (four.update(UiInput{}) == StageIntroCard::Action::None && waited < 400) ++waited;
+            CHECK(waited == 400 && four.selecting(), "intro: the select waits for the pick");
+            int after = 0;
+            CHECK(four.update(press(&UiInput::confirm)) == StageIntroCard::Action::None && !four.selecting() &&
+                      four.takeCharacterChange() == "YellowToad", "intro: confirm picks the highlighted hero");
+            while (four.update(UiInput{}) == StageIntroCard::Action::None && after < 400) ++after;
+            CHECK(after + 1 == StageIntroCard::kAfterPickFrames, "intro: ends 60 frames after the pick (V4 state 4)");
+            // The non-blocking card (a stage listing nobody): Left / Right still switch, it stops at the ends and closes on time.
+            StageIntroCard browse;
+            browse.setRoster({0, 1, 2, 3});
+            browse.open("Test", 3, false, {}, "Luigi");
+            CHECK(!browse.selecting() && browse.browsing(), "intro: no select: the non-blocking card");
+            int frames = 1;
+            browse.update(right);
+            CHECK(browse.selectedCharacter() == 2 && browse.takeCharacterChange() == "Toad", "intro: non-blocking card: Right switches");
+            for (int i = 0; i < 4; ++i, ++frames) browse.update(right);
+            CHECK(browse.selectedCharacter() == 3, "intro: non-blocking card stops at the last hero (no wrap)");
+            while (browse.update(UiInput{}) == StageIntroCard::Action::None && frames < 400) ++frames;
+            CHECK(frames + 1 == StageIntroCard::kHoldFrames, "intro: non-blocking card closes on time (150 frames), no pick needed");
+            StageIntroCard keep;  // after a death: the hero in play only, nothing to switch
+            keep.setRoster({1});
+            keep.open("Test", 3, false, {}, "Luigi");
+            keep.setSelecting(true);
+            keep.update(right);
+            CHECK(!keep.selecting() && keep.selectedCharacter() == 0 && keep.takeCharacterChange().empty(), "intro: one hero: Right changes nothing");
+            // The roster from the stage list (character::introRoster): 2.1's order, first 5, Toad brings Yellow Toad, Peach only with art.
+            auto all = [](const std::string&) { return true; };
+            auto noPeach = [](const std::string& w) { return w != "Peach"; };
+            using V = std::vector<int>;
+            CHECK(character::introRoster({"Luigi", "Mario"}, all) == V({1, 0}), "intro roster: the stage's own order");
+            CHECK(character::introRoster({"Mario", "Luigi", "Toad", "Peach"}, noPeach) == V({0, 1, 2, 3}), "intro roster: Toad -> Blue + Yellow Toad, no Peach art");
+            CHECK(character::introRoster({"Toad"}, all) == V({2, 3}), "intro roster: a Toad-only stage offers both Toads");
+            CHECK(character::introRoster({}, noPeach) == V({0, 1, 2, 3}), "intro roster: no list = every playable hero");
+            CHECK(character::introRoster({"Peach"}, noPeach) == V({0}), "intro roster: nothing playable = Mario (2.1 7001)");
+            CHECK(character::introRoster({"Mario", "Mario", "Luigi", "Luigi", "Peach", "Toad"}, all) == V({0, 1, 4}), "intro roster: only the first 5 names count");
+            CHECK(character::introRoster({"YellowToad"}, all) == V({3}), "intro roster: a Yellow-Toad-only stage shows Yellow Toad");
+            // What showIntro does (character::introPlan): the blocking select only when the stage lists 2+ playable heroes.
+            using character::introPlan;
+            const auto unlisted = introPlan({}, noPeach, "Luigi", false, false);
+            CHECK(!unlisted.selecting && unlisted.startAs.empty() && unlisted.roster == V({0, 1, 2, 3}),
+                  "intro plan: a stage listing nobody: no blocking select, the Options hero, every hero to browse");
+            const auto two = introPlan({"Luigi", "Mario"}, all, "Mario", false, false);
+            CHECK(two.selecting && two.startAs == "Luigi", "intro plan: 2 listed: the select, starting on the first listed hero");
+            const auto onFirst = introPlan({"Luigi", "Mario"}, all, "Luigi", false, false);
+            CHECK(onFirst.selecting && onFirst.startAs.empty(), "intro plan: already the first listed hero: no switch");
+            const auto toad = introPlan({"Toad"}, all, "Toad", false, false);
+            CHECK(!toad.selecting && toad.roster == V({2, 3}), "intro plan: one listed name (Toad -> 2 Toads) is not a select");
+            const auto dead = introPlan({"Luigi", "Mario"}, all, "Mario", true, false);
+            CHECK(!dead.selecting && dead.startAs.empty() && dead.roster == V({0}), "intro plan: after a death the hero is kept");
+            const auto skip = introPlan({"Luigi", "Mario"}, all, "Mario", false, true);
+            CHECK(!skip.selecting && skip.startAs.empty(), "intro plan: Skip Stage Intro: no select, the Options hero is not replaced");
+            const auto dup = introPlan({"Mario", "Mario"}, all, "Mario", false, false);
+            CHECK(!dup.selecting && dup.roster == V({0}), "intro plan: one hero listed twice: no select");
+            // Beta 6 item 21: one scale for the whole row (NSMB: Mario 21, Luigi 20, Toad 23 px all draw x1, never Luigi x2 / Toad x1).
+            CHECK(StageIntroCard::heroScaleFor({21, 20, 23, 23}) == 1, "intro: a row with one tall hero draws everyone x1");
+            CHECK(StageIntroCard::heroScaleFor({16, 16, 16, 16}) == 2, "intro: SMB1-sized heroes all draw x2");
+            CHECK(StageIntroCard::heroScaleFor({20, 22, 20, 20}) == StageIntroCard::heroScaleFor({22, 20, 20, 20}), "intro: the scale does not depend on who is picked");
         }
         {  // the name block: drawable text, wrapped, never numeric-only junk
             using L = std::vector<std::string>;
@@ -667,6 +979,14 @@ int main(int, char**) {
                       "dialogue: WordWrap off breaks only at the text's own new lines");
                 CHECK(layoutDialogue(longText, 120, 2, 0, 6 * 0.75f).pages <= layoutDialogue(longText, 120, 2, 0, 6 * 1.25f).pages,
                       "dialogue: Tiny text needs no more pages than ThemeFont text");
+                {  // Beta 6 #29: each page reports per-byte flags for the typewriter: a line end on each line's last byte, emphasis words
+                    const DialogueLayout f = layoutDialogue("Hi there\nWatch the GOOMBAS", 400, 4, 0, 6);
+                    const size_t g = f.pageText.find("GOOMBAS");
+                    CHECK(f.pageFlags.size() == f.pageText.size() && f.pageText == "Hi thereWatch the GOOMBAS" &&
+                              (f.pageFlags[7] & dlgpace::kLineEnd) && !(f.pageFlags[6] & dlgpace::kLineEnd) &&
+                              g != std::string::npos && (f.pageFlags[g] & dlgpace::kEmphasis) && !(f.pageFlags[0] & dlgpace::kEmphasis),
+                          "dialogue: page flags mark line ends and the ALL-CAPS word");
+                }
                 {  // Options > UI size (%) reaches the kit menus and the HUD: a bigger percent is bigger, up to 125%
                     const int before = kit::uiPercent();
                     const int pcts[4] = {50, 75, 100, 125};
@@ -845,6 +1165,55 @@ int main(int, char**) {
         fx.start(SceneTransition::Kind::FadeOut, 30);
         for (int i = 0; i < 30; ++i) fx.tick();
         CHECK(fx.fadeAlpha() == 255 && fx.active(), "Fade out ends black and holds");
+    }
+    {   // Options > Logo: Auto's calendar (game/ui/TitleLogos.h)
+        using namespace mvr::titlelogo;
+        auto on = [](int y, int m, int d) { return seasonal(Date{y, m, d}); };
+        CHECK(on(2026, 9, 30) == "Revival" && on(2026, 10, 1) == "Halloween" && on(2026, 11, 1) == "Halloween" && on(2026, 11, 2) == "Revival",
+              "Auto: Halloween Oct 1 - Nov 1");
+        CHECK(on(2026, 10, 19) == "Halloween" && on(2026, 10, 20) == "New Year" && on(2026, 10, 21) == "Halloween",
+              "Auto: Oct 20 shows the party logo");
+        CHECK(on(2026, 11, 30) == "Revival" && on(2026, 12, 1) == "Christmas" && on(2026, 12, 30) == "Christmas",
+              "Auto: Christmas Dec 1 - Dec 30");
+        CHECK(on(2026, 12, 31) == "New Year" && on(2027, 1, 1) == "New Year" && on(2027, 1, 2) == "New Year", "Auto: New Year Dec 31 - Jan 2");
+        CHECK(on(2027, 1, 3) == "Christmas" && on(2027, 1, 6) == "Christmas" && on(2027, 1, 7) == "Revival", "Auto: Christmas again Jan 3 - Jan 6");
+        const Date e27 = easterSunday(2027), e28 = easterSunday(2028), e29 = easterSunday(2029);
+        CHECK(e27.month == 3 && e27.day == 28 && e28.month == 4 && e28.day == 16 && e29.month == 4 && e29.day == 1,
+              "Easter Sunday: 2027 Mar 28, 2028 Apr 16, 2029 Apr 1");
+        CHECK(easterSunday(2024).month == 3 && easterSunday(2024).day == 31 && easterSunday(2025).month == 4 && easterSunday(2025).day == 20,
+              "Easter Sunday: 2024 Mar 31, 2025 Apr 20");
+        // 2027: Palm Sunday Mar 21 .. Easter Monday Mar 29; 2028: Apr 9 .. Apr 17; 2029 (crosses the month): Mar 25 .. Apr 2.
+        CHECK(on(2027, 3, 20) == "Revival" && on(2027, 3, 21) == "Easter" && on(2027, 3, 29) == "Easter" && on(2027, 3, 30) == "Revival",
+              "Auto: Easter 2027 window edges");
+        CHECK(on(2028, 4, 8) == "Revival" && on(2028, 4, 9) == "Easter" && on(2028, 4, 17) == "Easter" && on(2028, 4, 18) == "Revival",
+              "Auto: Easter 2028 window edges");
+        CHECK(on(2029, 3, 24) == "Revival" && on(2029, 3, 25) == "Easter" && on(2029, 4, 2) == "Easter" && on(2029, 4, 3) == "Revival",
+              "Auto: Easter 2029 window edges (across March / April)");
+        CHECK(resolve("Auto", Date{2026, 12, 25}) == "Christmas" && resolve("Classic", Date{2026, 12, 25}) == "Classic" &&
+                  resolve("bogus", Date{2026, 7, 1}) == "Revival" && resolve("Halloween", Date{2026, 7, 1}) == "Halloween",
+              "resolve: a fixed choice ignores the date; unknown = Auto");
+        CHECK(fileName("Revival") == "TitleLogoRevival.png" && fileName("Classic") == "TitleLogoClassic.png" &&
+                  fileName("New Year") == "TitleLogoNewYear.png" && fileName("Easter") == "TitleLogoEaster.png",
+              "Logo picture names");
+        // A PNG's chunks: signature, then [length][type][data][crc] (the scale reader ignores the CRC).
+        auto png = [](const std::string& text) {
+            std::vector<unsigned char> b = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+            auto chunk = [&](const char* type, const std::string& data) {
+                const size_t n = data.size();
+                for (int s : {24, 16, 8, 0}) b.push_back(static_cast<unsigned char>((n >> s) & 0xFF));
+                b.insert(b.end(), type, type + 4);
+                b.insert(b.end(), data.begin(), data.end());
+                for (int i = 0; i < 4; ++i) b.push_back(0);
+            };
+            chunk("IHDR", std::string(13, '\0'));
+            if (!text.empty()) chunk("tEXt", text);
+            chunk("IDAT", "x");
+            return b;
+        };
+        CHECK(pngLogoScale(png(std::string("MVRLogoScale\0" "4", 14))) == 4 && pngLogoScale(png(std::string("MVRLogoScale\0" "1", 14))) == 1,
+              "Logo scale: our pictures say 4 (PC) or 1 (3DS / Wii)");
+        CHECK(pngLogoScale(png("")) == 1 && pngLogoScale(png(std::string("Comment\0" "4", 9))) == 1 && pngLogoScale({}) == 1,
+              "Logo scale: a player's own picture (no MVRLogoScale) draws 1:1");
     }
     std::printf(failures ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;

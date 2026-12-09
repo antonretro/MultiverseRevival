@@ -1,5 +1,6 @@
 #include "engine/platform/Vfs.h"
 #include "engine/platform/LittleEndian.h"
+#include "engine/ui/Loading.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <miniz.h>
@@ -486,6 +487,7 @@ static int sdKind(const fs::path& p) {
 #endif
 
 bool exists(const fs::path& p) {
+    loading::pump();  // b6-loadfix: a new style's first level checks thousands of paths (StyleCatalog): the card keeps moving
     if (packFile(p) || packDir(p)) return true;
 #ifdef __3DS__
     return sdKind(p) != 0;
@@ -513,6 +515,7 @@ bool isFile(const fs::path& p) {
 }
 
 int64_t fileSize(const fs::path& p) {
+    loading::pump();  // b6-loadfix (see exists)
     if (const File* f = packFile(p)) return static_cast<int64_t>(f->raw);
     std::error_code ec;
     const auto n = fs::file_size(p, ec);
@@ -520,6 +523,7 @@ int64_t fileSize(const fs::path& p) {
 }
 
 bool read(const fs::path& p, std::vector<uint8_t>& out) {
+    loading::pump();  // b6-loadfix: a level load reads many files on the main thread; its loading card keeps moving (no-op otherwise)
     if (const File* f = packFile(p)) return readPack(*f, out);
     std::ifstream f(p, std::ios::binary);
     if (!f) return false;
@@ -608,6 +612,7 @@ SDL_Texture* loadTexture(SDL_Renderer* r, const fs::path& p) {
 static std::vector<Entry> listUncached(const fs::path& dir);
 
 std::vector<Entry> list(const fs::path& dir) {
+    loading::pump();  // b6-loadfix (see read)
 #ifdef __3DS__
     // 3DS: listing a folder on the SD card takes many milliseconds and some screens ask every frame (the editor's style
     // list): listings of the read-only game data (Data/ and Ours/) are kept, like sdKind above.

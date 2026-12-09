@@ -28,7 +28,7 @@ namespace {
 constexpr int kW = Hud::kScreenW, kH = Hud::kScreenH;
 constexpr int kMenuW = 136;   // button width on the pause menu; placed by eye
 constexpr unsigned kHeading = UiColor::TextFocus;  // section headings in lists; placed by eye
-constexpr unsigned kHint = 0xFFB0B0B0;             // hint lines under menus; placed by eye
+constexpr unsigned kHint = UiColor::TextSecondary;             // hint lines under menus; placed by eye
 
 // Draws one frame of any sheet at its anchor, like UiSkin::frame does for UIElement.
 void drawSprite(SDL_Renderer* r, TextureCache& tex, const SpriteSheet& sheet, int index, int x, int y, bool hd = false, int scale = 1) {
@@ -520,8 +520,9 @@ void StageSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 }
 // --- ConfirmDialog ---
 
-void ConfirmDialog::open(std::string question, std::string no, std::string yes) {
+void ConfirmDialog::open(std::string question, std::string no, std::string yes, kit::Icon icon) {
     question_ = std::move(question);
+    icon_ = icon == kit::Icon::None ? kit::Icon::Warning : icon;
     no_ = no;
     yes_ = yes;
     menu_ = UiMenu{};
@@ -590,9 +591,16 @@ void ConfirmDialog::draw(SDL_Renderer* r, const UiSkin& skin) const {
     float tx = x0;
     if (badge) {
         const float cx = x0 + badgeD / 2, cy = y0 + topH / 2;
-        kit::circle(r, cx, cy, badgeD / 2, kit::withAlpha(L.warn, 0.16f));
-        kit::ring(r, cx, cy, badgeD / 2 - 0.5f, 1.0f, kit::withAlpha(L.warn, 0.7f));
-        kit::icon(r, kit::Icon::Warning, cx, cy, badgeD * 0.55f, L.warn, true);
+        // Warning in the warn colour; any other picture (Restart now: Reset) in the area accent.
+        const kit::Argb tone = icon_ == kit::Icon::Warning ? L.warn : L.accent;
+        kit::circle(r, cx, cy, badgeD / 2, kit::withAlpha(tone, 0.16f));
+        kit::ring(r, cx, cy, badgeD / 2 - 0.5f, 1.0f, kit::withAlpha(tone, 0.7f));
+        if (icon_ == kit::Icon::Warning && !kit::iconFontLoaded()) {  // no Phosphor font: our own "!" (Warning has no vector stand-in)
+            kit::fill(r, {cx - 1.0f, cy - badgeD * 0.26f, 2.0f, badgeD * 0.32f}, tone);
+            kit::circle(r, cx, cy + badgeD * 0.2f, 1.2f, tone);
+        } else {
+            kit::icon(r, icon_, cx, cy, badgeD * 0.55f, tone, icon_ == kit::Icon::Warning);  // Reset: the outline arrow reads better
+        }
         tx += badgeD + 8;
     }
     float ty = y0 + (topH - textH) / 2;
@@ -618,7 +626,7 @@ PauseMenu::PauseMenu() {
     menu_.add("Continue");
     menu_.add("Restart Stage");
     menu_.add("Give up 1 life");
-    menu_.add("Sound settings");
+    menu_.add("Options");  // Demo 2.1: "Sound settings" (BGM / S.E only); Beta 6 #23: the full Options, named as on the title
     menu_.add("Edit level");  // ours (Open in Editor)
     menu_.add("Screenshot");  // ours: F12 for pad / touch players (the Gallery lists them)
     menu_.add("Report a bug");  // ours (Shift+F12): a BugReport zip to send to AntonRetro (game/screens/BugReport.h)
@@ -672,7 +680,7 @@ PauseMenu::Action PauseMenu::update(const UiInput& input) {
     case kContinue: return Action::Continue;
     case kRestart: return Action::Restart;
     case kGiveUp: return Action::GiveUp;
-    case kSoundSettings: return Action::SoundSettings;
+    case kOptions: return Action::Options;
     case kEditLevel: return Action::EditLevel;
     case kScreenshot: return Action::Screenshot;
     case kBugReport: return Action::BugReport;
@@ -685,7 +693,7 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
     const kit::Canvas cv = chrome_.start(r, skin);
     const kit::Look& L = kit::look();
     const bool pixel = cv.pixel;
-    static const kit::Icon kIcons[kItemCount] = {kit::Icon::Play, kit::Icon::Reset, kit::Icon::Skull, kit::Icon::Sound, kit::Icon::Pencil, kit::Icon::Picture, kit::Icon::Warning, kit::Icon::Home};
+    static const kit::Icon kIcons[kItemCount] = {kit::Icon::Play, kit::Icon::Reset, kit::Icon::Skull, kit::Icon::Gear, kit::Icon::Pencil, kit::Icon::Picture, kit::Icon::Warning, kit::Icon::Home};
     pane::Btn kBtns[kItemCount];  // labels from the menu (the last one follows where the stage came from: setBackLabel)
     for (int i = 0; i < kItemCount; ++i) kBtns[i] = {menu_.items[static_cast<size_t>(i)].label, kIcons[i], false};
     if (kBtns[kGoToTitle].label != "Go to Title") kBtns[kGoToTitle].icon = kit::Icon::Back;
@@ -693,6 +701,7 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
     // Demo 2.1 hint strings under two of the items (the leading "- " dropped: the kit line has its own icon); Edit's is ours.
     const char* hint = menu_.focus() == kRestart ? "You'll lose all progress"
                        : menu_.focus() == kGiveUp ? "Continue from CheckPoint"
+                       : menu_.focus() == kOptions ? "All settings: sound, video, controls..."
                        : menu_.focus() == kEditLevel ? (editCopy_ ? "Opens a copy in My Levels" : "Opens this level in the editor")
                        : menu_.focus() == kScreenshot ? "Saves the game picture to the Gallery"
                        : menu_.focus() == kBugReport ? "Saves a report file to send to AntonRetro (Shift+F12)"
@@ -721,18 +730,20 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
     if (infoH > 0) infoH += pixel ? 4.0f : 6.0f;
     const float H = headH + pad + infoH + n * bh + (n - 1) * gap + hintH + pad;
     // The original's dim (alpha 3 * v, v easing to kDimTarget) is the scrim; the kit fades the window in over it.
+    // The style's own panel art is the whole box (Classic box style, Anthony: no rounded corners, nothing poking out): no kit
+    // window, striped header or rim round it, and the art at a whole number of device pixels per art pixel (pane::pixelPanel).
+    chrome_.setFrameless(styleSkin);
     const pane::Frame f = chrome_.shell(r, W, H, headH, 0, std::min(255, dim_ * 3) / 255.0f);
     if (styleSkin) {  // the style's own panel art behind the kit layout (B9, docs/style_packs.md)
-        const UiRect rc{static_cast<int>(std::lround(f.win.x)), static_cast<int>(std::lround(f.win.y)),
-                        static_cast<int>(std::lround(f.win.w)), static_cast<int>(std::lround(f.win.h))};
-        skin.panel(r, rc, PanelStyle::Brown);
-        const int pw = skin.font().textWidth("PAUSE") + 16;
-        const UiRect plate{rc.x + (rc.w - pw) / 2, rc.y + static_cast<int>(headH / 2) - 8, pw, 16};
-        skin.panel(r, plate, PanelStyle::Block);
-        skin.text(r, "PAUSE", plate.x + plate.w / 2, plate.y + 4, UiColor::Text, BitmapFont::Align::Center);
+        pane::pixelPanel(r, skin, f.win, static_cast<int>(PanelStyle::Brown));
+        const float art = std::max(1.0f, std::floor(cv.scale + 0.01f)) / cv.scale;  // one art pixel in u
+        const float pw = static_cast<float>(skin.font().textWidth("PAUSE") + 16) * art, ph = 16.0f * art;
+        pane::pixelPanel(r, skin, {std::round(f.win.cx() - pw / 2), f.win.y + headH / 2 - ph / 2, pw, ph},
+                         static_cast<int>(PanelStyle::Block), "PAUSE");
     } else {
         // An in-game headline: the game's own Mario letters (kit::headline; Anthony: "a Mario looking font").
-        kit::headline(r, "PAUSE", f.head.cx(), f.head.cy(), f.head.h * 0.72f, f.head.w - 12);
+        // Centred in the striped band, above the 2 u dark rule that closes the header (pane::Chrome::shell).
+        kit::headline(r, "PAUSE", f.head.cx(), f.head.y + (f.head.h - 2.0f) / 2, f.head.h * 0.72f, f.head.w - 12);
     }
     const float x0 = f.win.x + pad, w0 = W - 2 * pad;
     if (infoH > 0) {
@@ -907,7 +918,7 @@ void ControlsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // header tabs: Keyboard | Gamepad
     {
         const std::vector<kit::TabItem> items{{"Keyboard", kit::Icon::None}, {"Gamepad", kit::Icon::Pad}};
-        const float titleEnd = f.head.x + 6 + 22.0f / 3 + 10.0f / 3 + kit::textW("Controls", pane::kTitle, kit::Weight::Heavy) + 8;
+        const float titleEnd = f.head.x + 6 + kit::kHeaderTitleIcon + 10.0f / 3 + kit::textW("Controls", kit::kHeaderTitle, kit::Weight::Display) + 8;
         const bool iconsOnly = kit::tabsWidth(items, pane::kBody, false) > f.head.r() - 6 - titleEnd;
         const float tw = kit::tabsWidth(items, pane::kBody, iconsOnly), th = pixel ? 16.0f : 44.0f / 3;
         const kit::FRect track{f.head.r() - 6 - tw, f.head.cy() - th / 2, tw, th};
@@ -1083,6 +1094,13 @@ void CreditsScreen::open() {
     sound_.clear();
 }
 
+void CreditsScreen::setLogo(const std::string& png) {
+    if (png == logoPng_) return;
+    logoPng_ = png;
+    logoTex_.reset();
+    logoTried_ = false;
+}
+
 void CreditsScreen::pointer(int x, int y, bool click) {
     ptrX_ = x;
     ptrY_ = y;
@@ -1152,7 +1170,19 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     std::vector<Placed> placed;
     const float nameSz = 5.2f, labelSz = 3.9f, noteSz = 4.4f, headSz = 4.4f;
     float y = 10;
-    const float heroH = 46;
+    // Options > Logo: the hero's title is the logo picture when there is one (game/ui/TitleLogos.h), else the text.
+    if (!logoTried_ && !logoPng_.empty()) {
+        logoTried_ = true;
+        if (SDL_Texture* t = vfs::loadTexture(r, logoPng_)) {
+            SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);  // stored at 4x: smooth and sharp when drawn smaller
+            logoTex_.reset(t, SDL_DestroyTexture);
+        }
+    }
+    int logoW = 0, logoH = 0;
+    if (logoTex_) SDL_QueryTexture(logoTex_.get(), nullptr, nullptr, &logoW, &logoH);
+    constexpr float kHeroLogoH = 40;
+    const float titleH = logoTex_ && logoH > 0 ? kHeroLogoH : kit::lineH(12.0f);
+    const float heroH = 46 - kit::lineH(12.0f) + titleH;
     y += heroH;
     for (const Line& l : lines_) {
         Placed p{&l, {}, y, 0};
@@ -1189,9 +1219,18 @@ void CreditsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const float oy = view.y - scroll;
     {  // the hero
         const float hy = oy + 10;
-        kit::text(r, "MULTIVERSE REVIVAL", cx, hy, pixel ? 8.0f : 12.0f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
-        kit::text(r, "A fan-made rebuild of Mario Multiverse", cx, hy + kit::lineH(12.0f) + 3, 4.6f, L.textDim, kit::Align::Center);
-        kit::roundFill(r, {cx - 14, hy + kit::lineH(12.0f) + kit::lineH(4.6f) + 9, 28, 1.6f}, 0.8f, L.accent);
+        if (logoTex_ && logoH > 0) {
+            const float lw = std::min(cw, titleH * static_cast<float>(logoW) / static_cast<float>(logoH));
+            const float lh = lw * static_cast<float>(logoH) / static_cast<float>(logoW);
+            SDL_SetTextureAlphaMod(logoTex_.get(), static_cast<Uint8>(255.0f * kit::opacity()));
+            const SDL_FRect dst{cx - lw / 2, hy + (titleH - lh) / 2, lw, lh};
+            SDL_RenderCopyF(r, logoTex_.get(), nullptr, &dst);
+            SDL_SetTextureAlphaMod(logoTex_.get(), 0xFF);
+        } else {
+            kit::text(r, "MULTIVERSE REVIVAL", cx, hy, pixel ? 8.0f : 12.0f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
+        }
+        kit::text(r, "A fan-made rebuild of Mario Multiverse", cx, hy + titleH + 3, 4.6f, L.textDim, kit::Align::Center);
+        kit::roundFill(r, {cx - 14, hy + titleH + kit::lineH(4.6f) + 9, 28, 1.6f}, 0.8f, L.accent);
     }
     for (const Placed& p : placed) {
         const float py = oy + p.y;
@@ -1328,7 +1367,9 @@ void StageIntroCard::open(std::string worldName, int lives, bool infiniteLives, 
     sound_.clear();
     slidePrev_ = -1;
     slideDir_ = slideT_ = pendingStep_ = 0;
-    arrowL_ = arrowR_ = HitBox{};
+    arrowL_ = arrowR_ = startBtn_ = HitBox{};
+    selecting_ = pendingPick_ = false;  // setSelecting turns the select on
+    sincePick_ = -1;
 }
 
 std::string StageIntroCard::worldLabelFor(const std::string& levelName, const std::string& title) {
@@ -1338,7 +1379,10 @@ std::string StageIntroCard::worldLabelFor(const std::string& levelName, const st
 }
 
 void StageIntroCard::step(int dir) {
-    const int to = std::clamp(selected_ + dir, 0, static_cast<int>(roster_.size()) - 1);
+    // The select wraps around both ends, as 2.1's does (FUN_0065f6c0 [C]); the non-blocking card stops at the ends (ours, as before).
+    const int n = static_cast<int>(roster_.size());
+    if (n < 2) return;
+    const int to = selecting_ ? ((selected_ + dir) % n + n) % n : std::clamp(selected_ + dir, 0, n - 1);
     if (to == selected_) return;
     slidePrev_ = selected_;
     slideDir_ = dir;
@@ -1349,26 +1393,42 @@ void StageIntroCard::step(int dir) {
 }
 
 void StageIntroCard::pointer(int uiX, int uiY, bool click) {
-    if (!click || roster_.size() < 2) return;
     const float k = static_cast<float>(screenLayout().uiScale) / kit::scaleFor(screenLayout().outH);  // window-UI -> kit units
     const float px = uiX * k, py = uiY * k;
+    ptrX_ = px;
+    ptrY_ = py;
+    if (!click || !(selecting_ || browsing())) return;
     if (arrowL_.contains(px, py)) pendingStep_ = -1;
     else if (arrowR_.contains(px, py)) pendingStep_ = 1;
+    else if (startBtn_.contains(px, py)) pendingPick_ = true;
 }
 
 StageIntroCard::Action StageIntroCard::update(const UiInput& in) {
     sound_.clear();
     if (slideT_ > 0) --slideT_;
-    if (roster_.size() > 1) {  // more than one hero allowed: Left / Right (or a click / tap on an arrow) switch
+    if (selecting_) {  // 2.1's select: Left / Right (or a click / tap on an arrow) switch, confirm / Start picks
         if (in.left || in.right) step(in.right ? 1 : -1);
         else if (pendingStep_) step(pendingStep_);
+        if (in.confirm || pendingPick_) {
+            selecting_ = false;
+            sincePick_ = 0;
+            chosen_ = character::kNames[static_cast<size_t>(roster_[static_cast<size_t>(selected_)])];
+            sound_ = "MenuTak";  // the confirm click [guess]
+        }
+    } else if (browsing()) {  // the non-blocking card (stage lists nobody): Left / Right switch until the card closes
+        if (in.left || in.right) step(in.right ? 1 : -1);
+        else if (pendingStep_) step(pendingStep_);
+    } else if (sincePick_ >= 0 && sincePick_ < kAfterPickFrames) {
+        ++sincePick_;
     }
     pendingStep_ = 0;
+    pendingPick_ = false;
     if (frame_ < kHoldFrames) ++frame_;
     // A card clicking into place makes a small click (ours; the motion is abilities::cardInsertAnim).
     for (const CardPos& c : cardLayout(abilities_, kW, kH))
         if (frame_ - kCardStart - c.wait == abilities::kSnapTick) sound_ = "MenuTak";  // the confirm click [guess]
-    return frame_ >= kHoldFrames ? Action::Done : Action::None;
+    const bool picked = !selecting_ && (sincePick_ < 0 || sincePick_ >= kAfterPickFrames);
+    return frame_ >= kHoldFrames && picked ? Action::Done : Action::None;
 }
 
 // An infinity mark (two touching rings, 11 x 5 px, white, with the HUD text's soft shadow): "lives: infinite" (ours; the 8 px font
@@ -1500,7 +1560,17 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const SpriteSheet& sh = heroSheet(selected_, cache);
         if (!sh.frames.empty()) { heroH = sh.frames[0].h; heroW = sh.frames[0].w; }
     }
-    const int heroScale = heroH <= 20 ? 2 : 1;
+    // Beta 6 item 21 (Anthony: "Mario/Luigi drawn large, Toads small"): every hero on the row is drawn in the same form (the
+    // small sheet's frame 0) at ONE scale, picked from the tallest hero on the row, so switching never jumps between x2 and x1
+    // (NSMB: Mario 21 px, Luigi 20, Toad 23 used to be x1 / x2 / x1). The original draws every hero as an in-game sprite at the
+    // same 1:1 scale [I]; the x2 for small sheets is ours.
+    std::vector<int> rosterHeights{heroH};
+    for (int pos = 0; pos < static_cast<int>(roster_.size()); ++pos) {
+        TextureCache* cache = nullptr;
+        const SpriteSheet& sh = heroSheet(pos, cache);
+        if (!sh.frames.empty()) rosterHeights.push_back(sh.frames[0].h);
+    }
+    const int heroScale = heroScaleFor(rosterHeights);
     const int heroPxW = heroW * heroScale, heroPxH = heroH * heroScale;
     // The row: hero, then "x 5" (or "x" and an infinity mark), centred as one group; its middle halfway down the free space.
     constexpr float kLivesSize = 12;
@@ -1521,10 +1591,19 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         drawSprite(r, *cache, sh, 0, heroX + dx, rowY + heroLift, hd_, heroScale);
         if (t) SDL_SetTextureAlphaMod(t, 255);
     };
-    // A soft dark pad under the row so it reads on any level.
+    // A soft dark pad under the row so it reads on any level (wide enough for Left / Right prompts inside the pill).
+    const bool padPrompt = PadPrompts::active;
+    const std::string lkPrompt = padPrompt ? padButtonLabel(PadButton::DpadLeft, PadPrompts::style) : std::string("Left");
+    const std::string rkPrompt = padPrompt ? padButtonLabel(PadButton::DpadRight, PadPrompts::style) : std::string("Right");
+    const float promptSize = 5.5f;
+    const bool arrows = selecting_ || browsing();  // the select (wraps) or the non-blocking card (stops at the ends)
+    const float sidePromptW = arrows
+        ? std::max(18.0f, std::max(kit::textW(lkPrompt, promptSize, kit::Weight::Bold), kit::textW(rkPrompt, promptSize, kit::Weight::Bold)))
+        : 0.0f;
     {
         const kit::Opacity op(inHero * 0.55f);
-        const float padW = static_cast<float>(groupW + (roster_.size() > 1 ? 56 : 24)), padH = static_cast<float>(heroPxH + 10);
+        const float padW = static_cast<float>(groupW) + (arrows ? 2.0f * (sidePromptW + 24.0f) : 24.0f);
+        const float padH = static_cast<float>(heroPxH + 14);
         kit::roundFill(r, {std::round(cw / 2 - padW / 2), std::round(midY - padH / 2.0f), padW, padH}, padH / 2, 0xA0000000);
     }
     if (slideT_ > 0 && slidePrev_ >= 0)
@@ -1541,31 +1620,43 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::displayText(r, "x" + std::to_string(lives_), lx, lcy - kLivesSize, 2 * kLivesSize, kLivesSize);
         }
     }
-    arrowL_ = arrowR_ = HitBox{};
+    arrowL_ = arrowR_ = startBtn_ = HitBox{};
     if (roster_.size() == 1 && !forcedNote_.empty()) {  // the level forces this hero (Beta 5.1): say so under the row
         const kit::Opacity op(inHero);
         kit::text(r, forcedNote_, static_cast<float>(W / 2), static_cast<float>(midY + heroPxH / 2 + 8), 8.0f, 0xFFFFE070,
                   kit::Align::Center, kit::Weight::Regular);
     }
-    if (roster_.size() > 1) {  // more than one hero allowed in this level: arrows at the ends of the row, the key / pad words under them
+    if (arrows) {  // arrows at the ends of the row, key / pad words centred cleanly under them
         const kit::Opacity op(inHero);
-        const bool pad = PadPrompts::active;
-        const std::string lk = pad ? padButtonLabel(PadButton::DpadLeft, PadPrompts::style) : std::string("Left");
-        const std::string rk = pad ? padButtonLabel(PadButton::DpadRight, PadPrompts::style) : std::string("Right");
         for (int side = -1; side <= 1; side += 2) {
-            const bool can = side < 0 ? selected_ > 0 : selected_ + 1 < static_cast<int>(roster_.size());
-            const int ax = W / 2 + side * (groupW / 2 + 12);  // the triangle's flat side; it points outwards
+            // 2.1's select wraps around (FUN_0065f6c0 [C]); the non-blocking card greys the arrow at an end.
+            const bool can = selecting_ || (side < 0 ? selected_ > 0 : selected_ + 1 < static_cast<int>(roster_.size()));
+            const int ax = W / 2 + side * (groupW / 2 + 12 + static_cast<int>(std::ceil(sidePromptW * 0.5f)));  // centre of the arrow + label
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(r, 0xFF, 0xFF, 0xFF, static_cast<Uint8>((can ? 255 : 80) * inHero));
-            for (int c = 0; c < 5; ++c) {  // a 5 x 9 triangle
-                const SDL_Rect rc{side < 0 ? ax - c : ax + c, midY - 4 + c, 1, 9 - 2 * c};
+            for (int c = 0; c < 5; ++c) {  // a 5 x 9 triangle, raised slightly so arrow + label centre vertically in the pill
+                const SDL_Rect rc{side < 0 ? ax + 2 - c : ax - 2 + c, midY - 7 + c, 1, 9 - 2 * c};
                 SDL_RenderFillRect(r, &rc);
             }
-            kit::text(r, side < 0 ? lk : rk, static_cast<float>(side < 0 ? ax - 2 : ax + 2), static_cast<float>(midY + 8), 7.0f,
-                      can ? 0xFFDDDDDD : 0x80DDDDDD, side < 0 ? kit::Align::Right : kit::Align::Left, kit::Weight::Regular);
+            kit::text(r, side < 0 ? lkPrompt : rkPrompt, static_cast<float>(ax), static_cast<float>(midY + 4.5f), promptSize,
+                      can ? 0xFFEEEEEE : 0x80DDDDDD, kit::Align::Center, kit::Weight::Bold);
             HitBox& hb = side < 0 ? arrowL_ : arrowR_;  // generous: the arrow and its word (a finger on a phone / 3DS stylus)
-            hb = HitBox{static_cast<float>(side < 0 ? ax - 28 : ax - 2), static_cast<float>(midY - 12), 30.0f, 28.0f};
+            hb = HitBox{static_cast<float>(ax) - sidePromptW * 0.5f - 8.0f, static_cast<float>(midY - 12), sidePromptW + 16.0f, 28.0f};
         }
+    }
+    if (selecting_) {  // the pick: a primary kit pill "Play as <hero>" under the row (click / tap), its confirm key as a chip beside it
+        const kit::Opacity op(inHero);
+        const std::string who = character::displayName(character::kNames[static_cast<size_t>(roster_[static_cast<size_t>(selected_)])]);
+        const std::string label = "Play as " + who;
+        constexpr float kBtnH = 14.0f, kBtnText = 14.0f / 3;
+        const float bw = std::ceil(kit::textW(label, kBtnText, kit::Weight::Bold)) + 26.0f;
+        const float by = std::round(midY + (heroPxH + 14) / 2.0f + 5.0f);
+        const kit::FRect br{std::round(cw / 2 - bw / 2), by, bw, kBtnH};
+        const bool hov = br.contains(ptrX_, ptrY_);
+        kit::button(r, anim::id("intro.pick"), br, label, true, {hov, false, true, false}, kit::Icon::Play, kBtnText);
+        const std::string key = padPrompt ? padButtonLabel(PadButton::A, PadPrompts::style) : std::string("Enter");
+        kit::chip(r, br.x + br.w + 4.0f, br.y + (kBtnH - 10.0f) / 2.0f, key);
+        startBtn_ = HitBox{br.x, br.y, br.w, br.h};
     }
     // Ability cartridges: spin in, stand face-on, slide and click into place (abilities::cardInsertAnim), one after another from the middle.
     if (!cards_.frames.empty()) {
@@ -1597,9 +1688,15 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
                     // The full name (Anthony row 39: never "..."): two lines, smaller only when a word still does not fit.
                     const kit::TitleFit nm = kit::fitLabel(cards[static_cast<size_t>(i)].name, static_cast<float>(step - 2), 5.5f, kit::Weight::Bold, 2, 0.7f);
                     float ly = static_cast<float>(cardTop + cardH + 2);
+                    // ONE solid kit pill per label holding all its lines (light and dark: the kit's own text colour on the kit's
+                    // window colour, so it reads over any background; Anthony: pale pills, white text, two stacked pills).
+                    float tw = 0.0f;
+                    for (const std::string& l : nm.lines) tw = std::max(tw, kit::textW(l, nm.size, kit::Weight::Bold));
+                    const float lh = kit::lineH(nm.size), ph = lh * static_cast<float>(nm.lines.size()) + 1.0f;
+                    kit::captionBand(r, {static_cast<float>(cx + cardW / 2) - tw / 2 - 4.0f, ly - 0.5f, tw + 8.0f, ph}, 0.97f);
                     for (const std::string& l : nm.lines) {
-                        kit::text(r, l, static_cast<float>(cx + cardW / 2), ly, nm.size, 0xFFE8E8F0, kit::Align::Center, kit::Weight::Bold);
-                        ly += kit::lineH(nm.size);
+                        kit::text(r, l, static_cast<float>(cx + cardW / 2), ly, nm.size, kit::look().text, kit::Align::Center, kit::Weight::Bold);
+                        ly += lh;
                     }
                 }
             }

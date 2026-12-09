@@ -36,7 +36,7 @@ void Help::update(const UiInput& in) {
 }
 
 // The title music keeps playing under it.
-void Help::music() { a.audio.playBGM(mvr::TitleScreen::kBgm); }
+void Help::music() { a.playTitleBgm(); }
 
 void Help::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
     a.helpScreen.draw(r, a.skin);

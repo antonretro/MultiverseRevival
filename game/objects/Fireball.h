@@ -19,6 +19,7 @@ public:
     bool alive() const { return alive_; }
     float x() const { return x_; }
     float y() const { return y_; }  // centre
+    float vx() const { return vx_; }
     int frame(uint64_t tick) const { return static_cast<int>(tick / 3) % 4; }  // Bullet.sprite 0–3 (placed by eye)
 
 private:

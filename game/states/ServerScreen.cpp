@@ -150,7 +150,7 @@ void ServerScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const float W = pixel ? cv.w - 16 : 320;
     const float footInner = pane::buttonsHeight(btns, W - 16, bh, gap);
     const float cardH = pixel ? 44.0f : 50.0f;
-    const float descH = 12;
+    const float descH = pixel ? 15.0f : 12;  // the pixel font is taller: the description no longer touches the first row
     const float H = std::min(cv.h - (pixel ? 8.0f : 24.0f), headH + 6 + descH + shownRows * rowH + 6 + cardH + 8 + footInner + 12);
     chrome_.setBack(true);  // the shared Back, top-left (design pass)
     const pane::Frame f = chrome_.shell(r, W, H, headH, footInner + 12);

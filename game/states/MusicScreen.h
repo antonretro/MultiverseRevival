@@ -1,5 +1,7 @@
 #pragma once
 #include <SDL_keycode.h>
+#include <future>
+#include <memory>
 #include <string>
 #include <vector>
 #include "engine/ui/Anim.h"
@@ -36,17 +38,22 @@ public:
         std::string title;
         std::vector<Track> tracks;
     };
-    enum class Action { None, Back };
+    enum class Action { None, Back, TitleOriginal, TitleShuffle, TitleTrack };
     enum Column { kGroups, kTracks };
     static constexpr float kRowH = 14;  // one list row, in u
 
     // Lists the BGM of every data folder (pack and disk through the Vfs). Same-named tracks keep the first folder's file.
-    void scan(const std::vector<std::string>& dataDirs);
+    // Lists every BGM track by name only (no file is opened or decoded). The list is cached between visits: the same data folders
+    // and style packs reuse it, so reopening the jukebox is instant. `force` rescans.
+    void scan(const std::vector<std::string>& dataDirs, bool force = false);
+    // Starts listing the tracks on a worker thread (the title calls it once it is up), so opening the jukebox finds the list ready.
+    // scan() picks the finished list up (or waits for the rest of it). Harmless to call again.
+    void prewarm(const std::vector<std::string>& dataDirs);
     const std::vector<Group>& groups() const { return groups_; }
     int trackCount() const;
 
-    void open();   // focus on the first group
-    void close();  // stops the jukebox (the title picks its own music up again)
+    void open();                       // focus on the first group
+    void close(bool keepPlaying = false);  // keepPlaying: Odyssey-style menu jukebox keeps the track going
     bool active() const { return active_; }
 
     Action update(const UiInput& in);
@@ -62,6 +69,7 @@ public:
     bool playing() const { return playG_ >= 0 && !paused_; }
     bool hasNowPlaying() const { return playG_ >= 0; }
     const Track* nowPlaying() const;
+    std::string titleTrackPath() const;
     void play(int g, int t);  // starts a track (restarts it when it is the one playing)
     void togglePause();       // play <-> pause the current track; nothing playing: plays the focused track
     void step(int dir);       // the next / previous track in the playing group (wraps)
@@ -82,10 +90,13 @@ private:
     void activateRow(int col, int index);
     std::string timeText(int ms) const;
     std::vector<Group> groups_;
+    std::future<std::unique_ptr<MusicScreen>> job_;  // the prewarm
+    std::string scanKey_;  // the data folders + style packs the cached list was made for
     bool active_ = false, paused_ = false;
     int group_ = 0, track_ = 0, column_ = kGroups;
     int playG_ = -1, playT_ = -1;
     bool pendingBack_ = false;
+    Action pendingTitle_ = Action::None;
     float px_ = -1, py_ = -1;
     float scroll_[2] = {0, 0}, view_[2] = {120, 120};
     // pointer state: a press on a row, a drag of the list, a drag of a scrollbar thumb
@@ -96,7 +107,7 @@ private:
     struct Hit {
         std::vector<kit::FRect> groupRows, trackRows;
         std::vector<int> groupIdx, trackIdx;
-        kit::FRect prev, play, next, back, bar;
+        kit::FRect prev, play, next, back, bar, titleOriginal, titleShuffle, titleTrack;
         kit::FRect panel[2], thumb[2], track[2];  // list panels, scrollbar thumbs and their tracks
     } hit_;
 };

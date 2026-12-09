@@ -76,6 +76,15 @@ SDL_Rect drawMessageBox(SDL_Renderer* r, TextureCache& tex, const BitmapFont& fo
         }
     }
     if (t < 1.0) return box;  // text once the box is up
+    if (p.textOut) {  // the UI pass draws the text smooth (Beta 6 #29)
+        for (int i = 0; i < shown; ++i) {
+            const std::string& l = lines[static_cast<size_t>(i)];
+            p.textOut->push_back({l, box.x + kPad, box.y + kPad + i * lineH, font.textWidth(l)});
+        }
+        if (p.prompt && (p.tick / 20) % 2 == 0)
+            p.textOut->push_back({">", box.x + box.w - kPad - 4, box.y + box.h - kPad - font.lineHeight() + 1, font.textWidth(">")});
+        return box;
+    }
 
     SDL_Rect oldClip;
     SDL_RenderGetClipRect(r, &oldClip);

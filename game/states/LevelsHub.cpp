@@ -1,8 +1,10 @@
+#include <unordered_set>
 #include <thread>
 #include "game/states/LevelsHub.h"
 #include "game/profile/Profile.h"
 #include "game/profile/Stats.h"
 #include "engine/platform/Vfs.h"
+#include "engine/ui/Loading.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include <ctime>
@@ -21,6 +23,8 @@
 #include "engine/render/TextureCache.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/NeoarcImport.h"
+#include "game/levels/VerifiedLevels.h"
+#include "game/ui/TitleLogos.h"
 #include "engine/assets/Level.h"
 #include "game/profile/Profile.h"
 
@@ -74,6 +78,31 @@ kit::Argb styleDot(const std::string& style) {
 
 float chipW(std::string_view label, bool dot, float size = kSmall) {
     return (dot ? 8.0f / 3 : 4.0f) + (dot ? 8.0f : 0.0f) + kit::textW(label, size, kit::Weight::Bold) + 4;
+}
+
+// The verified-levels badge (game/levels/VerifiedLevels.h): "Looks right" + check (green), "Revival" + check (blue),
+// "Differs from 2.1" + info (amber), "Not checked yet" + eye-off (grey), "Broken" + warning (red). markChipW is 0 for a
+// mark with no badge.
+float markChipW(VerifyMark m) {
+    const char* t = verified::badgeText(m);
+    return *t ? chipW(t, true, kSmall - 0.3f) + 6.0f : 0.0f;
+}
+
+void markChip(SDL_Renderer* r, float x, float y, VerifyMark m) {
+    const char* t = verified::badgeText(m);
+    if (!*t) return;
+    const kit::Look& L = kit::look();
+    kit::Argb c = kit::argb(0x2F7FE0);
+    Icon ic = Icon::Check;
+    switch (m) {
+        case VerifyMark::Verified: c = L.ok; break;
+        case VerifyMark::Differs: c = L.warn; ic = Icon::Info; break;
+        case VerifyMark::Unchecked: c = L.textDim; ic = Icon::EyeOff; break;
+        case VerifyMark::Broken: c = L.danger; ic = Icon::Warning; break;
+        default: break;
+    }
+    const float w = kit::chip(r, x, y, t, c, kSmall - 0.3f);
+    kit::icon(r, ic, x + w + 3.0f, y + 5.0f, 5.0f, c, true);
 }
 
 // Word wrap into at most `maxLines` lines (the last one is cut with "...").
@@ -172,6 +201,7 @@ void LevelsHub::ensureOnline(bool force) {
     if (onlineFetched_ && !force) return;
     onlineFetched_ = true;
     online_.clear();
+    onlineMark_.clear();
     onlinePreview_.clear();
     onlineError_.clear();
     const std::shared_ptr<IStageService> svc = listService();
@@ -236,6 +266,7 @@ void LevelsHub::tickOnlineSpeed() {
         std::string err;
         if (svc->fetchList(list, err)) {  // memory: no network on this thread
             online_ = std::move(list);
+            onlineMark_.clear();
             onlinePreview_.assign(online_.size(), LevelInfo{});
             applyFilter();
             for (size_t i = 0; i < shown_.size() && !keep.empty(); ++i)
@@ -270,6 +301,7 @@ void LevelsHub::setOnlineSource(bool neoarc) {
     neoarc = neoarc && neoarc_;
     if (neoarc == onNeoarc_ || job_) return;  // a running request finishes on its own server first
     onNeoarc_ = neoarc;
+    fallbackWhy_.clear();  // the player picked a source: the "fell back" note no longer applies
     filter_[static_cast<int>(Tab::Online)] = {};
     onlineSort_ = {};
     focusOf_[static_cast<int>(Tab::Online)] = firstOf_[static_cast<int>(Tab::Online)] = 0;
@@ -321,13 +353,19 @@ void LevelsHub::startJob(JobKind kind, std::function<void(Job&, IStageService&)>
     auto job = std::make_shared<Job>();
     job_ = job;
     jobKind_ = kind;
-    std::thread([job, svc, work = std::move(work)] {
+    // b55: the corner spinner for as long as the server work runs (engine/ui/Loading.h; it only shows after 150 ms)
+    const char* what = kind == JobKind::List ? "Loading stage list" : kind == JobKind::Download ? "Downloading level"
+                       : kind == JobKind::Import ? "Importing level" : kind == JobKind::Upload ? "Sending level"
+                       : kind == JobKind::Lookup ? "Finding level" : "Contacting server";
+    const int waitId = LoadingIndicator::get().begin(what);
+    std::thread([job, svc, waitId, work = std::move(work)] {
         try {
             work(*job, *svc);
         } catch (...) {
             job->ok = false;
             job->error = "Something went wrong talking to the server.";
         }
+        LoadingIndicator::get().end(waitId);
         job->done = true;
     }).detach();
 }
@@ -338,6 +376,7 @@ LevelsHub::Action LevelsHub::finishJob() {
     job_.reset();
     jobKind_ = JobKind::None;
     savedCache_.clear();  // a download (or delete) may have changed what is saved
+    onlineMark_.clear();  // ... and which stages have a file to hash (applyFilter works the marks out again)
     switch (kind) {
         case JobKind::List:
             onlineFetched_ = true;
@@ -353,6 +392,21 @@ LevelsHub::Action LevelsHub::finishJob() {
                 if (const auto svc = listService()) {
                     if (std::string n = svc->takeListNotice(); !n.empty()) showToast(n);
                 }
+            } else if (!onNeoarc() && neoarc_) {
+                // The Revival server failed or timed out: show neoarc's Discord list instead, with a note saying so.
+                const std::string& e = job->error;
+                const bool timedOut = e.find("timed out") != std::string::npos || e.find("timeout") != std::string::npos;
+                const bool problem = e.find("had a problem") != std::string::npos || e.find("unexpected") != std::string::npos;
+                fallbackWhy_ = timedOut ? "Revival server timed out" : problem ? "Revival server had a problem" : "Revival server is not reachable";
+                onNeoarc_ = true;
+                filter_[static_cast<int>(Tab::Online)] = {};
+                onlineSort_ = {};
+                focusOf_[static_cast<int>(Tab::Online)] = firstOf_[static_cast<int>(Tab::Online)] = 0;
+                if (tab_ == Tab::Online) { focus_ = 0; first_ = 0; scroll_ = 0; }
+                shown_.clear();
+                onlineFetched_ = false;
+                if (tab_ == Tab::Online) onlineWait_ = 2;
+                return Action::None;
             } else {
                 onlineError_ = job->error.empty() ? "Could not load the stage list" : job->error;
             }
@@ -361,6 +415,12 @@ LevelsHub::Action LevelsHub::finishJob() {
         case JobKind::Download:
             if (!job->ok) { showToast(job->error.empty() ? "Download failed" : job->error); return Action::None; }
             rescanMine();
+            if (!playWhenDownloaded_) {  // the player left the hub meanwhile: saved, not started (b6-exithang)
+                showToast("Downloaded: " + displayNameFor(fs::path(job->playPath).stem().string(), std::string()));  // no "[<id>]"
+                applyFilter();
+                return Action::None;
+            }
+            playWhenDownloaded_ = false;
             closePopup();
             chosen_ = job->playPath;
             return Action::Play;
@@ -423,6 +483,7 @@ LevelsHub::Action LevelsHub::finishJob() {
 void LevelsHub::open() {
     if (!stateLoaded_) loadState();
     if (!checkLoaded_) loadLevelCheck();
+    if (!verifiedLoaded_) loadVerified();
     if (const std::string& n = profile::current().name; n != profile::kDefaultName) playerName_ = n;  // "My levels" on neoarc's server
     rescanMine();
     if (tab_ == Tab::Game) ensureGame();
@@ -430,6 +491,7 @@ void LevelsHub::open() {
     popup_ = Popup::None;
     zone_ = Zone::List;
     pending_ = Action::None;
+    playWhenDownloaded_ = false;  // b6-exithang (see resume)
     chosen_.clear();
     applyFilter();
     sound_.clear();
@@ -444,6 +506,7 @@ void LevelsHub::resume() {
     rescanMine();
     popup_ = Popup::None;
     pending_ = Action::None;
+    playWhenDownloaded_ = false;  // b6-exithang: a download still running (or done meanwhile) does not start a stage now
     applyFilter();
     if (!keep.empty()) reselect(keep);
     sound_.clear();
@@ -487,6 +550,8 @@ std::vector<std::string> LevelsHub::onlineSortNames() const {
     std::vector<std::string> v = {"Newest", "Oldest", "A-Z", "Creator", "Most liked"};
     if (!onNeoarc()) v.push_back("Most played");  // neoarc's list has no play counts
     v.push_back("Random");
+    v.push_back("Game style");  // Beta 6 #28: grouped by game style, then title
+    v.push_back("Theme");       // Beta 6 #28: grouped by theme, then title
     return v;
 }
 
@@ -646,6 +711,90 @@ int LevelsHub::checkOf(const StageMeta& s) const {
     return 0;
 }
 
+// --- verified levels (game/levels/VerifiedLevels.h) ---
+
+// The verdict file ships in the ours folder (data/ours/parity/verified_levels.json; Ours/parity/... in packed releases).
+// Dev: MVR_VERIFIED=<file> reads another one.
+void LevelsHub::loadVerified() {
+    verifiedLoaded_ = true;
+    if (const char* dev = std::getenv("MVR_VERIFIED"); dev && *dev) {
+        std::string text;
+        if (vfs::readText(dev, text) && verified_.loadText(text)) return;
+    }
+    if (!verified_.loadFirst(titlelogo::pictureDirs(dataDirs_))) SDL_Log("Levels: no parity/verified_levels.json, lists are not filtered");
+}
+
+void LevelsHub::setOnlyReady(bool on) {
+    if (onlyReady_ == on) return;
+    onlyReady_ = on;
+    if (filtersVerified()) applyFilter();
+}
+
+void LevelsHub::toggleOnlyReady() {
+    onlyReady_ = !onlyReady_;
+    applyFilter();
+    showToast(onlyReady_ ? "Only Approved levels are listed (online lists)"
+                         : "All levels: each one marked (broken ones stay hidden)");
+    if (onOnlyReady_) onOnlyReady_(onlyReady_);
+}
+
+// ONLINE lists only (the GAME and MY LEVELS tabs are never filtered or badged). Worked out again only when the list or the
+// downloads changed (onlineMark_ cleared). The Downloaded folder is listed once (no stat per stage); a stage with a
+// downloaded copy is judged by that file's hash, any other by its Discord id in the verdict / approved file (no file I/O).
+void LevelsHub::markLists() {
+    if (verified_.empty() || tab_ != Tab::Online) return;
+    if (onlineMark_.size() == online_.size()) return;
+    onlineMark_.assign(online_.size(), VerifyMark::Unchecked);
+    const fs::path dlDir = fs::path(myDir_) / "Downloaded";
+    std::unordered_set<std::string> have;
+    std::error_code ec;
+    for (fs::directory_iterator it(dlDir, ec), end; !ec && it != end; it.increment(ec)) have.insert(it->path().filename().string());
+    for (size_t i = 0; i < online_.size(); ++i) {
+        const StageMeta& s = online_[i];
+        if (s.mine) { onlineMark_[i] = VerifyMark::Listed; continue; }  // the player's own upload: never filtered
+        const std::string dl = downloadedPath(dlDir.string(), s);
+        const verified::Entry* e = nullptr;
+        bool readable = true;
+        if (have.count(fs::path(dl).filename().string())) {
+            const std::string& sha = hashes_.hashOfFile(dl);
+            readable = !sha.empty();
+            e = verified_.find(sha);
+        } else {
+            e = verified_.findByOnlineId(s.id);
+        }
+        onlineMark_[i] = verified::classify(e, readable);  // a copy that cannot be read is broken
+    }
+}
+
+VerifyMark LevelsHub::focusedMark() const {
+    if (!filtersVerified()) return VerifyMark::Listed;
+    if (tab_ == Tab::Online) {
+        const int i = indexOfRow(focus_);
+        if (i < 0) return VerifyMark::Listed;
+        const size_t si = shown_[static_cast<size_t>(i)];
+        return online_[si].mine ? VerifyMark::Listed : onlineMark(si);
+    }
+    if (tab_ != Tab::Game) return VerifyMark::Listed;
+    for (size_t i = 0; i < game_.size(); ++i)  // the row the actions act on
+        if (game_[i].path == actionPath_) return gameMark(i);
+    return VerifyMark::Listed;
+}
+
+bool LevelsHub::askIfBroken(const std::string& playLabel) {
+    if (brokenOk_ || focusedMark() != VerifyMark::Broken) return false;
+    brokenPlay_ = playLabel;
+    popTitle_ = kBrokenTitle;
+    uploadMsg_ = kBrokenAsk;
+    popMenu_ = UiMenu{};
+    popMenu_.columns = 2;
+    popMenu_.add("Back");
+    popMenu_.add("Play anyway");
+    popMenu_.setFocus(0);  // the safe answer
+    popup_ = Popup::Confirm;
+    sound_ = MenuSound::Confirm;
+    return true;
+}
+
 void LevelsHub::liveSearch() {
     if (popup_ != Popup::Text || textPurpose_ != TextPurpose::Search) return;
     LevelFilter& f = filter_[static_cast<int>(tab_)];
@@ -699,9 +848,31 @@ void LevelsHub::applyFilter() {
                 return x != y ? x < y : lower(online_[a].title) < lower(online_[b].title);
             });
         if (pick == "Random") std::shuffle(shown_.begin(), shown_.end(), std::mt19937(shuffleSeed_));
+        // Beta 6 #28: the Theme / Theme type rows, and the two grouped sorts (an unknown style / theme goes last).
+        if (!f.theme.empty()) std::erase_if(shown_, [&](size_t i) { return online_[i].theme != f.theme; });
+        if (!f.themeType.empty())  // a stage with no theme in the list stays (as on the local tabs)
+            std::erase_if(shown_, [&](size_t i) { return !online_[i].theme.empty() && themeTypeOf(online_[i].theme) != f.themeType; });
+        if (pick == "Game style" || pick == "Theme") {
+            const bool byStyle = pick == "Game style";
+            std::stable_sort(shown_.begin(), shown_.end(), [&](size_t a, size_t b) {
+                const std::string x = lower(byStyle ? online_[a].style : online_[a].theme), y = lower(byStyle ? online_[b].style : online_[b].theme);
+                if (x.empty() != y.empty()) return y.empty();
+                return x != y ? x < y : lower(online_[a].title) < lower(online_[b].title);
+            });
+        }
     } else {
         shown_ = filterLevels(list(), f);
         sortLevels(list(), shown_, localSort_[tab_ == Tab::Game ? 1 : 0]);
+    }
+    if (filtersVerified()) {  // verified levels: Looks right first; Broken hidden (a search still finds it); ready-only toggle
+        markLists();
+        auto markAt = [&](size_t i) { return tab_ == Tab::Online ? (online_[i].mine ? VerifyMark::Listed : onlineMark(i)) : gameMark(i); };
+        const bool searching = !f.title.empty();
+        if (onlyReady_) std::erase_if(shown_, [&](size_t i) { return !verified::shownWhenReadyOnly(markAt(i)); });
+        else if (!searching) std::erase_if(shown_, [&](size_t i) { return !verified::shownByDefault(markAt(i)); });
+        std::stable_sort(shown_.begin(), shown_.end(), [&](size_t a, size_t b) {
+            return verified::sortRank(markAt(a)) < verified::sortRank(markAt(b));
+        });
     }
     const int extra = tab_ == Tab::Mine ? 1 : 0;
     for (size_t i = 0; i < shown_.size(); ++i) {
@@ -796,7 +967,9 @@ void LevelsHub::tickMeta() {
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
     if (metaDirty_ && (++metaFrames_ % 20 == 0 || std::all_of(l.begin(), l.end(), [](const LevelInfo& x) { return x.metaLoaded; }))) {
         metaDirty_ = false;
-        if (!f.style.empty() || !f.creator.empty() || !f.title.empty()) applyFilter();
+        if (!f.style.empty() || !f.creator.empty() || !f.title.empty() || !f.theme.empty() || !f.themeType.empty() ||
+            localSort_[tab_ == Tab::Game ? 1 : 0].by != 0)
+            applyFilter();
         meta_.save();
     }
 }
@@ -917,6 +1090,9 @@ LevelsHub::Action LevelsHub::activateBar(int item) {
             return Action::None;
         case kBarFilter: openFilter(); return Action::None;
         case kBarSearch: openSearch(); return Action::None;
+        case kBarReady:
+            if (filtersVerified()) toggleOnlyReady();
+            return Action::None;
         case kBarShare:
             if (tab_ == Tab::Online && onNeoarc()) showMyNeoarcLevels();  // neoarc's server has no codes: "My levels" instead
             else openShare();
@@ -961,8 +1137,10 @@ LevelsHub::Action LevelsHub::pickRandom() {
     const int i = std::rand() % static_cast<int>(shown_.size());
     focus_ = i + (tab_ == Tab::Mine ? 1 : 0);
     clampView();
-    if (tab_ == Tab::Online) return playStage(online_[shown_[i]]);
-    chosen_ = list()[shown_[i]].path;
+    if (tab_ == Tab::Online) return askIfBroken("Play stage") ? Action::None : playStage(online_[shown_[i]]);
+    actionPath_ = list()[shown_[i]].path;
+    if (askIfBroken("Play")) return Action::None;  // a broken level (listed by a search) asks first
+    chosen_ = actionPath_;
     return Action::Play;
 }
 
@@ -984,6 +1162,7 @@ LevelsHub::Action LevelsHub::playStage(const StageMeta& s) {
     if (!fs::exists(path) && listRemote()) {
         if (job_) { showToast("Please wait, still working..."); return Action::None; }
         showToast("Downloading...");
+        playWhenDownloaded_ = true;
         const StageMeta stage = s;
         startJob(JobKind::Download, [stage, dlDir](Job& j, IStageService& svc) { j.ok = svc.download(stage, dlDir, j.playPath, j.error); }, listService());
         return Action::None;
@@ -996,6 +1175,7 @@ LevelsHub::Action LevelsHub::playStage(const StageMeta& s) {
             return Action::None;
         }
         rescanMine();
+        onlineMark_.clear();  // the new copy is hashed for its verdict on the next filter
     }
     closePopup();
     chosen_ = path;
@@ -1123,7 +1303,10 @@ std::vector<std::string> LevelsHub::filterRows() const {
     std::vector<std::string> rows;
     if (tab_ != Tab::Online) rows.push_back("Pack: " + (f.group.empty() ? std::string("All") : f.group));
     else rows.push_back(std::string("Show: ") + showName(onlineShow_));
-    rows.push_back("Theme: " + (f.style.empty() ? std::string("All") : f.style));
+    // Beta 6 #28: game style, theme and theme type each have a row (the old "Theme" row was the game style).
+    rows.push_back("Game style: " + (f.style.empty() ? std::string("All") : f.style));
+    rows.push_back("Theme: " + (f.theme.empty() ? std::string("All") : f.theme));
+    rows.push_back("Theme type: " + (f.themeType.empty() ? std::string("All") : f.themeType));
     if (tab_ == Tab::Online) {
         const std::vector<std::string> sorts = onlineSortNames();
         rows.push_back("Sort by " + sorts[static_cast<size_t>(std::clamp(onlineSortPick_, 0, static_cast<int>(sorts.size()) - 1))]);
@@ -1218,8 +1401,8 @@ LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
         showToast(std::string("Letter ") + first(at));
         return Action::None;
     }
-    const int r = lab.rfind("Pack: ", 0) == 0 ? 0 : lab.rfind("Theme: ", 0) == 0 ? 1 : lab.rfind("Sort by ", 0) == 0 ? 2
-                : lab == "Reset search options" ? 3 : 4;
+    const int r = lab.rfind("Pack: ", 0) == 0 ? 0 : lab.rfind("Game style: ", 0) == 0 ? 1 : lab.rfind("Sort by ", 0) == 0 ? 2
+                : lab == "Reset search options" ? 3 : lab.rfind("Theme: ", 0) == 0 ? 5 : lab.rfind("Theme type: ", 0) == 0 ? 6 : 4;
     auto cycle = [&](std::string& value, const std::vector<std::string>& options) {
         // "" (All) then each option.
         int i = 0;
@@ -1229,8 +1412,30 @@ LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
         i = ((i + dir) % n + n) % n;
         value = i == 0 ? std::string() : options[i - 1];
     };
+    // The themes the Theme row offers: those of the levels in the chosen pack (local tabs) and game style ("" = all).
+    auto themesHere = [&] {
+        std::vector<std::string> themes;
+        if (tab_ == Tab::Online) {
+            for (const StageMeta& s : online_)
+                if (!s.theme.empty() && (f.style.empty() || s.style == f.style) && std::find(themes.begin(), themes.end(), s.theme) == themes.end())
+                    themes.push_back(s.theme);
+            std::sort(themes.begin(), themes.end());
+        } else {
+            std::vector<LevelInfo> inPack;
+            for (const LevelInfo& lv : list())
+                if (f.group.empty() || lv.group == f.group) inPack.push_back(lv);
+            themes = distinctThemes(inPack, f.style);
+        }
+        return themes;
+    };
+    // A theme no level of the chosen pack / style has would hide everything: a Pack or Game style change drops it.
+    auto dropStaleTheme = [&] {
+        if (f.theme.empty()) return;
+        const std::vector<std::string> themes = themesHere();
+        if (std::find(themes.begin(), themes.end(), f.theme) == themes.end()) f.theme.clear();
+    };
     switch (r) {
-        case 0: cycle(f.group, distinctGroups(list())); break;
+        case 0: cycle(f.group, distinctGroups(list())); dropStaleTheme(); break;
         case 1: {
             std::vector<std::string> styles;
             if (tab_ == Tab::Online) {
@@ -1241,6 +1446,16 @@ LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
                 styles = distinctStyles(list());
             }
             cycle(f.style, styles);
+            dropStaleTheme();
+            break;
+        }
+        case 5:  // Theme: the themes of the chosen pack's / game style's levels (all of them when both are All)
+            cycle(f.theme, themesHere());
+            break;
+        case 6: {  // Theme type: the kinds of place (themeTypeOf) in kThemeTypes order
+            std::vector<std::string> types;
+            for (const char* t : kThemeTypes) types.emplace_back(t);
+            cycle(f.themeType, types);
             break;
         }
         case 2:
@@ -1256,10 +1471,18 @@ LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
 
 LevelsHub::Action LevelsHub::runAction(const std::string& label) {
     sound_ = MenuSound::Confirm;
-    const std::string name = fs::path(actionPath_).stem().string();
+    const std::string name = stripOnlineId(fs::path(actionPath_).stem().string());  // for "Delete <name>?": never the "[online id]"
     Action shareResult = Action::None;
     if (runShareAction(label, shareResult)) return shareResult;
     if (label == "Back" || label == "Back to stage list" || label == "No, keep it") { closePopup(); return Action::None; }
+    if (label == "Play anyway") {  // the broken-level question: run the play action it held
+        closePopup();
+        brokenOk_ = true;
+        const Action a = runAction(brokenPlay_);
+        brokenOk_ = false;
+        return a;
+    }
+    if (label == "Play" && askIfBroken(label)) return Action::None;
     if (label == "Play" || label == "Edit") {
         closePopup();
         chosen_ = actionPath_;
@@ -1304,7 +1527,7 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
     // Online detail
     const StageMeta* s = focusedStage();
     if (!s) { closePopup(); return Action::None; }
-    if (label == "Play stage" || label == "Download & Play stage") return playStage(*s);
+    if (label == "Play stage" || label == "Download & Play stage") return askIfBroken(label) ? Action::None : playStage(*s);
     if (label.rfind("You need '", 0) == 0) { showToast(label); return Action::None; }  // the lock: says why, plays nothing
     if (label == "Report this stage...") { openReport(); return Action::None; }
     if (label == "These are mine: import") { importMine(*s); return Action::None; }
@@ -1730,6 +1953,11 @@ bool LevelsHub::padButton(int button) {
         case PadButton::RightShoulder: setTab(static_cast<Tab>((static_cast<int>(tab_) + 1) % kTabCount)); sound_ = MenuSound::Move; return true;
         case PadButton::X: openSearch(); return true;
         case PadButton::Y: openFilter(); return true;
+        case PadButton::RightStick:  // "Only show ready levels" (its badge shows this button)
+            if (!filtersVerified()) return false;
+            toggleOnlyReady();
+            sound_ = MenuSound::Confirm;
+            return true;
         case PadButton::LeftTrigger: zone_ = Zone::List; moveFocus(-std::max(1, visRows_) * cols_); return true;   // a page up
         case PadButton::RightTrigger: zone_ = Zone::List; moveFocus(std::max(1, visRows_) * cols_); return true;   // a page down
         case PadButton::Back:  // reload the Online list (F5)
@@ -1965,6 +2193,7 @@ bool LevelsHub::handleEvent(const SDL_Event& e) {
         return true;
     }
     if (k == SDLK_F3) { openFilter(); return true; }
+    if (k == SDLK_v && !ctrl && filtersVerified()) { toggleOnlyReady(); sound_ = MenuSound::Confirm; return true; }  // the button's badge key
     if (k == SDLK_PAGEUP) { moveFocus(-visRows_ * cols_); return true; }
     if (k == SDLK_PAGEDOWN) { moveFocus(visRows_ * cols_); return true; }
     if (k == SDLK_HOME) { moveFocus(-rowCount()); return true; }
@@ -2006,6 +2235,8 @@ std::string LevelsHub::summary() const {
     if (!f.title.empty()) s += "  Title '" + f.title + "'";
     if (!f.creator.empty()) s += "  By '" + f.creator + "'";
     if (!f.style.empty()) s += "  " + f.style;
+    if (!f.theme.empty()) s += "  " + f.theme;
+    if (!f.themeType.empty()) s += "  " + f.themeType + " themes";
     if (!f.group.empty()) s += "  " + f.group;
     return s;
 }
@@ -2078,6 +2309,14 @@ void LevelsHub::layout(float W, float H, bool pixel) {
         x -= w;
         barRects_[order[i]] = compact_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
         x -= 4;
+    }
+    // "Only show ready levels" (verified levels): left of the others, GAME / ONLINE only, when a verdict file loaded. A kit
+    // button with the label and an on/off switch; its key (V / R3) is a small badge on its corner, never the only way in.
+    barRects_[kBarReady] = {};
+    if (filtersVerified()) {
+        const float w = compact_ ? ib : kit::textW(kReadyLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12;
+        x -= w;
+        barRects_[kBarReady] = compact_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
     }
 }
 
@@ -2183,6 +2422,37 @@ bool LevelsHub::drawPicture(SDL_Renderer* r, const StageMeta& s, FRect rc, float
     return true;
 }
 
+// A level with no server picture: the level file is fetched by the service (one at a time, only for cards drawn here, never
+// while the list flies past) and rendered by LevelThumbnails like a local level's picture, cached in MyLevels/.neoarc/generated.
+// False while it is not ready (the caller draws its placeholder); a real picture always wins (drawPicture comes first).
+bool LevelsHub::drawGenerated(SDL_Renderer* r, const StageMeta& s, FRect rc, float round) {
+    const std::shared_ptr<IStageService> svc = listService();
+    if (!svc || !neoThumbs_) return false;
+    const std::string file = svc->previewLevelFile(s, !scrollingFast());
+    if (file.empty()) return false;
+    auto it = neoPreview_.find(s.id);
+    if (it == neoPreview_.end()) it = neoPreview_.emplace(s.id, levelInfoFor(file, LevelSource::Game, "")).first;
+    if (pictureLoadFrame_ != frame_) { pictureLoadFrame_ = frame_; pictureLoads_ = 0; }
+    const int before = neoThumbs_->loadsThisFrame();
+    SDL_Texture* t = neoThumbs_->get(it->second, std::max(0, before + pictureBudget() - pictureLoads_));
+    pictureLoads_ += neoThumbs_->loadsThisFrame() - before;  // a PNG read counts in the same per-frame budget as pictures
+    if (!t) return false;
+    int tw = 0, th = 0;
+    SDL_QueryTexture(t, nullptr, nullptr, &tw, &th);
+    if (tw <= 0 || th <= 0) return false;
+    const FRect in = rc.inset(0.5f);
+    const float want = in.w / in.h, have = static_cast<float>(tw) / static_cast<float>(th);
+    SDL_Rect src{0, 0, tw, th};
+    if (have > want) { src.w = static_cast<int>(static_cast<float>(th) * want); src.x = (tw - src.w) / 2; }
+    else { src.h = static_cast<int>(static_cast<float>(tw) / want); src.y = (th - src.h) / 2; }
+    kit::roundFill(r, rc, round, kit::argb(0x05060A));
+    SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+    const SDL_FRect dst{in.x, in.y, in.w, in.h};
+    SDL_RenderCopyF(r, t, &src, &dst);
+    kit::roundFrame(r, rc, round, 0.5f, kit::argb(0x000000, 160));
+    return true;
+}
+
 namespace {
 // "2026-11-30" for a unix time (the post date of a level on neoarc's server), "-" when unknown.
 std::string dateText(int64_t t) {
@@ -2212,13 +2482,11 @@ void LevelsHub::drawTile(SDL_Renderer* r, int row, FRect base, bool focused, boo
     const float sc = anim::ease(anim::id("lv.row.sc", static_cast<uint32_t>(row & 63)), press > 0 ? 0.985f : 1.0f, anim::kBouncy);
     const FRect rc = base.scaled(sc);
     const float hv = anim::fade(anim::id("lv.row.hv", static_cast<uint32_t>(row & 63)), focused || hover ? 1.0f : 0.0f, anim::tHover);
-    if (hv > 0.4f && !pixel_) kit::shadow(r, rc, kit::rCard, 2, hv);
-    kit::roundFill(r, rc, kit::rCard, kit::withAlpha(kit::mix(L.panel, L.hover, hv), 0.94f));
-    kit::roundFrame(r, rc, kit::rCard, 0.4f, L.rim);
+    kit::card(r, rc, hv, L.accent);  // the shared card look (engine/ui/Kit.h)
     const float textH = pixel_ ? 18.0f : 20.0f;
     const FRect pic{rc.x + 2.5f, rc.y + 2.5f, rc.w - 5, rc.h - textH - 2.5f};
     const bool neo = onNeoarc();
-    if (!(neo && drawPicture(r, s, pic, 2.0f))) {
+    if (!(neo && (drawPicture(r, s, pic, 2.0f) || drawGenerated(r, s, pic, 2.0f)))) {
         if (neo) {
             kit::roundFill(r, pic, 2.0f, kit::withAlpha(L.panelAlt, 0.7f));
             kit::icon(r, Icon::Picture, pic.cx(), pic.cy(), pic.h * 0.4f, L.textDim);
@@ -2237,6 +2505,11 @@ void LevelsHub::drawTile(SDL_Renderer* r, int row, FRect base, bool focused, boo
     if (isSaved(s)) corner("Saved", L.ok);
     if (s.mine) corner(s.pending ? "Waiting" : "Yours", kit::argb(0x2F7FE0));
     if (isFavourite(s)) corner("Favourite", kit::argb(0xF2B705));
+    if (!s.mine && filtersVerified())
+        if (const float w = markChipW(onlineMark(si)); w > 0 && cx - w >= pic.x + 2) {
+            markChip(r, cx - w, pic.y + 2, onlineMark(si));
+            cx -= w + 3;
+        }
     const float sT = pixel_ ? 5.0f : 5.6f, bh = textH / 2;
     const float tx = rc.x + 4, right = rc.r() - 4, ty = pic.b() + 1;
     kit::textMid(r, kit::fit(s.title, sT, right - tx, kit::Weight::Bold), tx, ty, bh, sT, L.text, kit::Align::Left, kit::Weight::Bold);
@@ -2248,9 +2521,7 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
     const float sc = anim::ease(anim::id("lv.row.sc", static_cast<uint32_t>(row & 63)), press > 0 ? 0.985f : 1.0f, anim::kBouncy);
     const FRect rc = base.scaled(sc);
     const float hv = anim::fade(anim::id("lv.row.hv", static_cast<uint32_t>(row & 63)), focused || hover ? 1.0f : 0.0f, anim::tHover);
-    if (hv > 0.4f && !pixel_) kit::shadow(r, rc, kit::rCard, 2, hv);
-    kit::roundFill(r, rc, kit::rCard, kit::withAlpha(kit::mix(L.panel, L.hover, hv), 0.94f));
-    kit::roundFrame(r, rc, kit::rCard, 0.4f, L.rim);
+    kit::card(r, rc, hv, L.accent);  // the shared card look (engine/ui/Kit.h)
     const float th = rc.h - 5, tw = th * kThumbAspect;
     const FRect thumb{rc.x + 2.5f, rc.y + 2.5f, tw, th};
     const float tx = thumb.r() + 6, right = rc.r() - 6;
@@ -2271,7 +2542,7 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
         const size_t si = shown_[static_cast<size_t>(i)];
         const StageMeta& s = online_[si];
         const bool neo = onNeoarc();
-        if (!(neo && drawPicture(r, s, thumb, 2.0f))) {
+        if (!(neo && (drawPicture(r, s, thumb, 2.0f) || drawGenerated(r, s, thumb, 2.0f)))) {
             if (neo) {  // no picture (yet, or pictures off): a calm placeholder, not the loading shimmer
                 kit::roundFill(r, thumb, 2.0f, kit::withAlpha(L.panelAlt, 0.7f));
                 kit::icon(r, Icon::Picture, thumb.cx(), thumb.cy(), thumb.h * 0.45f, L.textDim);
@@ -2292,6 +2563,11 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
             kit::chip(r, tr - w, band(0) + (bh - 10) / 2, tag, kit::argb(0x2F7FE0), kSmall - 0.3f);
             tr -= w + 4;
         }
+        if (!s.mine && filtersVerified())  // Looks right / Revival / Differs / Not checked yet / Broken (never on the player's own upload)
+            if (const float w = markChipW(onlineMark(si)); w > 0) {
+                markChip(r, tr - w, band(0) + (bh - 10) / 2, onlineMark(si));
+                tr -= w + 4;
+            }
         kit::textMid(r, kit::fit(s.title, sT, tr - tx, kit::Weight::Bold), tx, band(0), bh, sT, L.text, kit::Align::Left, kit::Weight::Bold);
         float cx = tx;
         if (!s.creatorIcon.empty()) {
@@ -2327,6 +2603,12 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
     if (lv.source == LevelSource::Downloaded) { tag = "Downloaded"; dot = L.ok; }
     else if (tab_ == Tab::Game) tag = kit::fit(lv.group, kSmall - 0.3f, 96, kit::Weight::Bold);
     float tr = right;
+    if (tab_ == Tab::Game && filtersVerified())  // Looks right / Revival / Differs / Not checked yet / Broken (never on MY LEVELS)
+        if (const VerifyMark m = gameMark(shown_[static_cast<size_t>(i)]); markChipW(m) > 0) {
+            const float w = markChipW(m);
+            markChip(r, tr - w, band(0) + (bh - 10) / 2, m);
+            tr -= w + 4;
+        }
     if (!tag.empty()) {
         const float w = chipW(tag, dot != 0, kSmall - 0.3f);
         kit::chip(r, tr - w, band(0) + (bh - 10) / 2, tag, dot, kSmall - 0.3f);
@@ -2339,7 +2621,8 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
         return;
     }
     if (!lv.creator.empty()) kit::textMid(r, kit::fit("by " + lv.creator, kSmall, right - tx), tx, band(1), bh, kSmall, L.textSoft);
-    else if (displayName(lv) != lv.name) kit::textMid(r, kit::fit(lv.name, kSmall, right - tx), tx, band(1), bh, kSmall, L.textSoft);
+    else if (const std::string file = stripOnlineId(lv.name); displayName(lv) != file)  // the file name, never its "[online id]"
+        kit::textMid(r, kit::fit(file, kSmall, right - tx), tx, band(1), bh, kSmall, L.textSoft);
     float x = tx;
     if (lv.metaLoaded && !lv.style.empty()) {
         if (const kit::Argb d = styleDot(lv.style)) { kit::circle(r, x + 2.0f, band(2) + bh / 2, 2.0f, d); x += 6; }
@@ -2417,6 +2700,17 @@ void LevelsHub::drawList(SDL_Renderer* r) {
         kit::roundFill(r, {track.x, ty, track.w, th}, 1, kit::withAlpha(L.textDim, 0.8f));
     }
     SDL_RenderSetClipRect(r, nullptr);
+    // The Revival server failed: this is the Discord list. Two short lines in a pill over the bottom of the list.
+    if (tab_ == Tab::Online && onNeoarc() && !fallbackWhy_.empty() && onlineError_.empty()) {
+        const std::string l1 = "Showing Discord levels", l2 = fallbackWhy_ + ", switched to Discord";
+        const float w = std::min(listR_.w - 8, std::max(kit::textW(l1, kBody, kit::Weight::Bold), kit::textW(l2, kSmall)) + 20);
+        const FRect pill{listR_.cx() - w / 2, listR_.b() - 26, w, 22};
+        kit::shadow(r, pill, 8, 2);
+        kit::roundFill(r, pill, 8, L.window);
+        kit::roundFrame(r, pill, 8, 0.4f, L.rim);
+        kit::textMid(r, kit::fit(l1, kBody, w - 12, kit::Weight::Bold), pill.cx(), pill.y + 1, 10, kBody, L.text, kit::Align::Center, kit::Weight::Bold);
+        kit::textMid(r, kit::fit(l2, kSmall, w - 12), pill.cx(), pill.y + 11, 9, kSmall, L.textDim, kit::Align::Center);
+    }
     // States that replace the list.
     retryR_ = {};
     if (tab_ == Tab::Online && !onlineError_.empty()) {
@@ -2430,7 +2724,8 @@ void LevelsHub::drawList(SDL_Renderer* r) {
     } else if (shown_.empty() && tab_ != Tab::Mine) {
         kit::icon(r, Icon::Search, listR_.cx(), listR_.cy() - 18, 20, L.textDim);
         kit::textMid(r, "No results", listR_.cx(), listR_.cy() - 4, 12, 7.0f, L.text, kit::Align::Center, kit::Weight::Heavy);
-        kit::textMid(r, "Sadly!", listR_.cx(), listR_.cy() + 8, 9, kBody, L.textDim, kit::Align::Center);
+        kit::textMid(r, onlyReady_ && filtersVerified() ? kit::fit("To see all levels, turn off \"Only show ready levels\" below", kBody, listR_.w - 12) : std::string("Sadly!"),
+                     listR_.cx(), listR_.cy() + 8, 9, kBody, L.textDim, kit::Align::Center);
     }
 }
 
@@ -2522,7 +2817,7 @@ void LevelsHub::drawDetailPanel(SDL_Renderer* r) {
         drawThumb(r, lv, pic, 3.0f);
     } else {
         const size_t si = shown_[static_cast<size_t>(indexOfRow(focus_))];
-        if (!(onNeoarc() && drawPicture(r, *st, pic, 3.0f))) {
+        if (!(onNeoarc() && (drawPicture(r, *st, pic, 3.0f) || drawGenerated(r, *st, pic, 3.0f)))) {
             if (onNeoarc()) {
                 kit::roundFill(r, pic, 3, kit::withAlpha(L.panelAlt, 0.6f));
                 kit::icon(r, Icon::Picture, pic.cx(), pic.cy(), pic.h * 0.4f, L.textDim);
@@ -2622,9 +2917,7 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
         // the top, a darker band and rim at the bottom edge. The tabs and search sit on it.
         const kit::Argb pipe = kit::look().accent;  // the Levels area colour
         const FRect hr = headerR_;
-        const float mid = hr.y + hr.h * 0.38f;
-        kit::roundGradient(r, {hr.x, hr.y, hr.w, mid - hr.y}, 0, kit::mix(pipe, kit::argb(0x000000), 0.35f), kit::mix(pipe, kit::argb(0xFFFFFF), 0.30f));
-        kit::roundGradient(r, {hr.x, mid, hr.w, hr.b() - mid}, 0, kit::mix(pipe, kit::argb(0xFFFFFF), 0.30f), kit::mix(pipe, kit::argb(0x000000), 0.30f));
+        kit::stripedHeader(r, hr, pipe);  // solid + slow darker diagonal stripes (b55)
         kit::fill(r, {hr.x, hr.b() - 2.2f, hr.w, 2.2f}, kit::mix(pipe, kit::argb(0x000000), 0.55f));  // the pipe's lip
         kit::fill(r, {hr.x, hr.b() - 0.6f, hr.w, 0.6f}, kit::argb(0x0D3D14, 0xE0));
     }
@@ -2635,18 +2928,17 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
         kit::backButton(r, {h, pressDown_ && pressBar_ == kBarBack && h, false, false}, compact_);  // focus: the hub's rim
     }
     float x = barRects_[kBarBack].r() + (pixel_ ? 5.0f : 7.0f);
-    const float titleSize = pixel_ ? 7.0f : 20.0f / 3;
     if (!compact_) {
-        kit::icon(r, Icon::Gallery, x + 4, cy, 8, kit::argb(0xFFFFFF), true);
-        x += 12;
-        kit::displayText(r, "Levels", x, safe_.t, headerR_.h - safe_.t, titleSize * 1.12f);  // the menu header look
-        x += kit::textW("Levels", titleSize * 1.12f, kit::Weight::Display) + (pixel_ ? 6.0f : 9.0f);
+        kit::icon(r, Icon::Gallery, x + kit::kHeaderTitleIcon / 2, cy, kit::kHeaderTitleIcon, kit::argb(0xFFFFFF), true);
+        x += kit::kHeaderTitleIcon + 4;
+        kit::displayText(r, "Levels", x, safe_.t, headerR_.h - safe_.t, kit::kHeaderTitle);  // the menu header look
+        x += kit::textW("Levels", kit::kHeaderTitle, kit::Weight::Display) + (pixel_ ? 6.0f : 9.0f);
     }
     static const char* const kTabNames[kTabCount] = {"My levels", "Game levels", "Online"};
     static const Icon kTabIcons[kTabCount] = {Icon::Build, Icon::Gallery, Icon::Cloud};
     std::vector<kit::TabItem> items;
     for (int t = 0; t < kTabCount; ++t) items.push_back({kTabNames[t], kTabIcons[t]});
-    const float avail = barRects_[kBarSearch].x - 5 - x;
+    const float avail = std::max(0.0f, barRects_[kBarSearch].x - 5 - x);  // narrow HD canvases: the bigger title can eat it all
     const bool iconsOnly = kit::tabsWidth(items, kBody, false) > avail;
     const float tw = std::min(avail, kit::tabsWidth(items, kBody, iconsOnly));
     const float tabsH = pixel_ ? 14.0f : 15.0f;
@@ -2666,13 +2958,14 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
     }
     {
         const FRect b = barRects_[kBarFilter];
-        const bool active = !f.style.empty() || !f.group.empty();
+        const bool active = !f.style.empty() || !f.group.empty() || !f.theme.empty() || !f.themeType.empty();
         const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
         kit::iconButton(r, anim::id("lv.filter"), b, Icon::Gear, {h, pressDown_ && pressBar_ == kBarFilter && h, false, false}, active);
         if (active) kit::dot(r, b.r() - 1, b.y + 1, 2);
     }
     static const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
-                                                     "Configure stage filters", "Search stage", "Level codes and files", "Server"};
+                                                     "Configure stage filters", "Search stage", "Level codes and files", "Server",
+                                                     kReadyLabel};
     const int tipItems[2] = {kBarFilter, kBarSearch};  // the shared Back says what it is
     for (int it : tipItems) {
         if (it == kBarSearch && !compact_) continue;
@@ -2692,7 +2985,8 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
     const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
                                               "Configure stage filters", "Search stage",
                                               neo ? "Find my levels (by your profile name)" : "Level codes and files",
-                                              "Server: Revival levels.  Discord server: neoarc's Mario Multiverse community levels"};
+                                              "Server: Revival levels.  Discord server: neoarc's Mario Multiverse community levels",
+                                              kReadyLabel};
     for (int k = 0; k < 4; ++k) {
         const FRect b = barRects_[kItems[k]];
         if (b.w <= 0) continue;
@@ -2719,7 +3013,30 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
         kit::tooltip(r, anim::id("lv.tipf", static_cast<uint32_t>(k) + 1), b, kBarNames[kItems[k]], true, show);
     }
     const float left = safe_.l + (pixel_ ? 6.0f : 10.0f);
-    const float leftBtn = barRects_[kBarSource].w > 0 ? std::min(barRects_[kBarSource].x, barRects_[kBarRandom].x) : barRects_[kBarRandom].x;
+    float leftBtn = barRects_[kBarSource].w > 0 ? std::min(barRects_[kBarSource].x, barRects_[kBarRandom].x) : barRects_[kBarRandom].x;
+    if (const FRect b = barRects_[kBarReady]; b.w > 0) {  // "Only show ready levels": label + on/off switch
+        leftBtn = std::min(leftBtn, b.x);
+        const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
+        const bool pr = pressDown_ && pressBar_ == kBarReady && h;
+        const uint32_t id = anim::id("lv.foot", 9);
+        if (compact_) kit::iconButton(r, id, b, onlyReady_ ? Icon::Check : Icon::List, {h, pr, false, false}, onlyReady_);
+        else {
+            kit::button(r, id, b, "", false, {h, pr, false, false}, Icon::None, kBody);  // the pill (hover / press look)
+            kit::textMid(r, kReadyLabel, b.x + 6, b.y, b.h, kBody, L.text, kit::Align::Left, kit::Weight::Bold);
+            kit::toggle(r, anim::id("lv.foot", 10), b.r() - 6 - kit::kSwitchW, b.cy() - kit::kSwitchH / 2, onlyReady_);
+        }
+        {  // the shortcut (V on a keyboard, R3 / the right stick click on a pad), as a badge only
+            const std::string key = PadPrompts::active ? std::string(padButtonLabel(PadButton::RightStick, PadPrompts::style)) : std::string("V");
+            const float kw = std::max(6.0f, kit::textW(key, 11.0f / 3, kit::Weight::Heavy) + 3.0f);
+            const FRect kb{b.r() - kw + 1.5f, b.y - 2.5f, kw, 5.5f};
+            kit::badge(r, kb, key, kit::withAlpha(L.panelAlt, 0.95f), L.textSoft);
+        }
+        const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kBarReady) || h);
+        kit::tooltip(r, anim::id("lv.tipf", 9), b,
+                     onlyReady_ ? "On: only Approved levels in the online lists"
+                                : "Off: every level, each marked (Looks right / Differs from 2.1 / Not checked yet)",
+                     true, show);
+    }
     const float maxW = leftBtn - 6 - left;
     const int shown = static_cast<int>(shown_.size()), at = indexOfRow(focus_);
     // "12 / 384" only on a stage row (not on "New level" or an empty list: was "- / 0"; pad-parity-2).
@@ -2747,6 +3064,7 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
 
 void LevelsHub::draw(SDL_Renderer* r, const UiSkin& skin) {
     if (thumbs_) thumbs_->beginFrame();
+    if (neoThumbs_) neoThumbs_->beginFrame();
     kit::loadFonts(r);
     kit::setPixelFont(&skin);
     const kit::Canvas cv = kit::begin(r);
@@ -2889,14 +3207,14 @@ void LevelsHub::drawPopup(SDL_Renderer* r) {
         popWin_ = win;
         kit::window(r, win, open);
         kit::Opacity op(open);
-        kit::roundFill(r, {win.x, win.y, win.w, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
-        kit::fill(r, {win.x, win.y + topH, win.w, win.h - topH - kit::rWindow}, L.window);
-        kit::roundFill(r, {win.x, win.b() - kit::rWindow * 2, win.w, kit::rWindow * 2}, kit::rWindow, L.window);
+        kit::roundFill(r, {win.x, win.y, win.w, topH + kit::windowR()}, kit::windowR(), L.panelAlt);
+        kit::fill(r, {win.x, win.y + topH, win.w, win.h - topH - kit::windowR()}, L.window);
+        kit::roundFill(r, {win.x, win.b() - kit::windowR() * 2, win.w, kit::windowR() * 2}, kit::windowR(), L.window);
         kit::fill(r, {win.x, win.y + topH - 0.4f, win.w, 0.4f}, L.border);
         float x = win.x + 8;
         if (ic != Icon::None) { kit::icon(r, ic, x + 3.5f, win.y + topH / 2, 7.5f, L.accent, true); x += 11; }
         kit::textMid(r, kit::fit(title, 6.2f, win.r() - x - 8, kit::Weight::Heavy), x, win.y, topH, 6.2f, L.text, kit::Align::Left, kit::Weight::Heavy);
-        kit::roundFrame(r, win, kit::rWindow, 0.4f, L.rim);
+        kit::roundFrame(r, win, kit::windowR(), 0.4f, L.rim);
     };
     auto center = [&](float w, float h) {
         h = std::min(h, H - 2 * margin);
@@ -2913,7 +3231,7 @@ void LevelsHub::drawPopup(SDL_Renderer* r) {
             const float bodyH = static_cast<float>(rows) * (bh + 3) - 3;
             const FRect win = center(w, topH + pad * 2 + bodyH + msgH);
             frame(win, popTitle_, popup_ != Popup::Confirm ? Icon::Gallery
-                                  : popTitle_ == "Upload failed"   ? Icon::Warning
+                                  : popTitle_ == "Upload failed" || popTitle_ == kBrokenTitle ? Icon::Warning
                                   : uploadMsg_.empty()             ? Icon::Trash
                                                                    : Icon::Cloud);
             kit::Opacity op(open);
@@ -2934,16 +3252,25 @@ void LevelsHub::drawPopup(SDL_Renderer* r) {
         case Popup::Filter: {
             const int n = static_cast<int>(popMenu_.items.size());
             const int values = n - 2;
-            const float w = std::min(W - 2 * margin, 230.0f);
-            const float rowH = pixel_ ? 15.0f : 17.0f;
-            const float bodyH = static_cast<float>(values) * (rowH + 2) + 2 + 2 * (btnH + 3) - 3;
+            // Rows shrink to fit a short screen (Beta 6 #28 added Theme / Theme type: ONLINE has up to 10 value rows). When even
+            // 11 u rows do not fit (a big UI size on a 240-line screen), the value rows go into two columns in a wider window.
+            const float fixedH = topH + 2 * pad + 2 + 2 * (btnH + 3) - 3;
+            const float room = H - 2 * margin - fixedH;
+            const int cols = static_cast<float>(values) * (11.0f + 2) <= room || W - 2 * margin < 300.0f ? 1 : 2;
+            const int perCol = (values + cols - 1) / cols;
+            const float rowH = std::clamp(room / static_cast<float>(std::max(1, perCol)) - 2, 11.0f, pixel_ ? 15.0f : 17.0f);
+            const float w = std::min(W - 2 * margin, cols == 2 ? 2 * 230.0f : 230.0f);
+            const float bodyH = static_cast<float>(perCol) * (rowH + 2) + 2 + 2 * (btnH + 3) - 3;
             const FRect win = center(w, topH + 2 * pad + bodyH);
             frame(win, popTitle_, Icon::Gear);
             kit::Opacity op(open);
             popRects_.assign(static_cast<size_t>(n), FRect{});
-            float y = win.y + topH + pad;
+            const float colW = (win.w - 2 * pad - (cols - 1) * 4.0f) / static_cast<float>(cols);
+            const float top = win.y + topH + pad;
+            float y = top;
             for (int i = 0; i < values; ++i) {
-                const FRect rc{win.x + pad, y, win.w - 2 * pad, rowH};
+                const int col = i / perCol;
+                const FRect rc{win.x + pad + static_cast<float>(col) * (colW + 4.0f), top + static_cast<float>(i % perCol) * (rowH + 2), colW, rowH};
                 popRects_[static_cast<size_t>(i)] = rc;
                 const std::string& lab = popMenu_.items[static_cast<size_t>(i)].label;
                 std::string name = lab, val;
@@ -2954,9 +3281,8 @@ void LevelsHub::drawPopup(SDL_Renderer* r) {
                 kit::textMid(r, name, rc.x + 6, rc.y, rc.h, kBody, L.textSoft);
                 const FRect st{rc.r() - rc.w * 0.5f - 2, rc.y + 1.5f, rc.w * 0.5f, rc.h - 3};
                 kit::stepper(r, anim::id("lv.fs", static_cast<uint32_t>(i) + 1), st, kit::fit(val, kSmall, st.w - 18, kit::Weight::Bold), i == popMenu_.focus());
-                y += rowH + 2;
             }
-            y += 2;
+            y = top + static_cast<float>(perCol) * (rowH + 2) + 2;
             for (int k = 0; k < 2; ++k) {
                 const int i = values + k;
                 const FRect rc{win.x + pad, y, win.w - 2 * pad, btnH};

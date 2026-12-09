@@ -43,9 +43,11 @@ bool toNumber(const json* v, double& out) {
     return false;
 }
 
+// Clamped to +-1e9 (NaN = the default) so the int casts below stay defined for any number an internet level holds.
 double num(const json* v, double def) {
     double d = def;
-    return toNumber(v, d) ? d : def;
+    if (!toNumber(v, d) || d != d) return def;
+    return std::clamp(d, -1.0e9, 1.0e9);
 }
 
 bool flag(const json* v, bool def) {
@@ -127,10 +129,10 @@ CustomEnemySpec resolveFrom(const json* obj, const json* tpl) {
     s.canPlayerStandOn = flag(get("CanPlayerStandOn"), false);
     s.canHurtPlayer = flag(get("CanHurtPlayer"), true);
     s.showHPBar = flag(get("ShowHPBar"), false);
-    s.ableToFlip = flag(get("AbleToFlip"), false);
+    s.ableToFlip = flag(get("AbleToFlip"), true);  // absent = true in Demo 2.1 [C] (CustomEnemy.h)
     s.winged = flag(get("Winged"), false);
     s.wingPosition = option(get("WingPosition"), kWingPositionNames, 0);
-    s.pixelArtDelay = std::max(1, static_cast<int>(num(get("PixelArtDelay"), CustomEnemySpec::kDefaultPixelArtDelay)));
+    s.pixelArtDelay = std::clamp(static_cast<int>(num(get("PixelArtDelay"), CustomEnemySpec::kDefaultPixelArtDelay)), 1, 0x7fff);
 
     s.rollingStyle = static_cast<RollingStyle>(option(get("RollingStyle"), kRollingStyleNames, 0));
     s.rollingSpeed = clampf(num(get("RollingSpeed"), 0.0), 0.0, 16.0);
@@ -266,13 +268,16 @@ std::string CustomEnemy::currentPictureId() const {
 // --- movement --------------------------------------------------------------------------------------------------------------
 bool CustomEnemy::fall(const SolidFn& solid, float floorY) {
     vy_ = std::min(vy_ + spec_.gravity, 4.0f);
+    const float prevFeet = y_;
     y_ += vy_;
     bool landed = false;
     if (vy_ >= 0.0f) {
         const int row = static_cast<int>(std::floor(y_ / 16.0f));
         const float hw = std::max(spec_.halfWidth - 1.0f, 0.0f);
+        const bool fromAbove = prevFeet <= row * 16.0f + 0.01f;  // a one-way top only stops it coming down onto it
         for (float sx : {x_ - hw, x_, x_ + hw}) {
-            if (solid(static_cast<int>(std::floor(sx / 16.0f)), row)) {
+            const int tx = static_cast<int>(std::floor(sx / 16.0f));
+            if (solid(tx, row) || (fromAbove && platform_ && platform_(tx, row))) {
                 y_ = row * 16.0f;
                 vy_ = 0.0f;
                 landed = true;
@@ -296,7 +301,8 @@ bool CustomEnemy::wallAhead(const SolidFn& solid, int dir) const {
 
 bool CustomEnemy::groundAhead(const SolidFn& solid, int dir) const {
     const int frontX = static_cast<int>(std::floor((x_ + dir * spec_.halfWidth) / 16.0f));
-    return solid(frontX, static_cast<int>(std::floor((y_ + 1.0f) / 16.0f)));
+    const int row = static_cast<int>(std::floor((y_ + 1.0f) / 16.0f));
+    return solid(frontX, row) || (platform_ && platform_(frontX, row));
 }
 
 void CustomEnemy::walkX(const SolidFn& solid, float mx) {

@@ -24,10 +24,13 @@ void LevelViewer::updateCustomEnemies() {
             if (es.contains(tx, ty)) return true;
         return collisionAt(tx, ty) == TileCollision::Solid;
     };
+    auto oneWayTop = [this](int tx, int ty) { return collisionAt(tx, ty) == TileCollision::SemiSolid; };
 
     for (CustomEnemy& ce : list) {
         if (ce.gone()) continue;
+        if (!ce.inPlay()) continue;  // no template, no picture: nothing to touch either (CustomEnemy.h inPlay)
         if (ce.x() < nearL || ce.x() > nearR) continue;  // asleep far from the screen (the other batch-3 enemies do the same) [guess range]
+        ce.setPlatformTest(oneWayTop);
         ce.tick(solid, stageH, px, py, player_.facing());
         if (!ce.alive()) {
             // dying: events below
@@ -133,7 +136,7 @@ void LevelViewer::updateCustomEnemies() {
     list.erase(std::remove_if(list.begin(), list.end(), [](const CustomEnemy& e) { return e.gone(); }), list.end());
 }
 
-// The extras around the picture: wings (a stand-in, there is no wing frame in the data), the HP bar.
+// The extras around the picture: wings (a stand-in, off: Demo 2.1 draws none), the HP bar.
 void LevelViewer::drawCustomEnemyExtras(const CustomEnemy& ce, int cx, int cy) {
     auto rect = [&](float x, float y, float w, float h, Uint8 r, Uint8 g, Uint8 b) {
         const WorldDst d = worldDst(x, y, w, h, cx, cy);
@@ -142,7 +145,11 @@ void LevelViewer::drawCustomEnemyExtras(const CustomEnemy& ce, int cx, int cy) {
         SDL_RenderFillRect(renderer_, &rc);
     };
     const float hw = ce.halfWidth(), h = ce.height();
-    if (ce.winged() && ce.alive()) {
+    // Demo 2.1 draws NO wings on a Custom Enemy: "Splunkin Groveyard" has 3068s with Winged true and WingPosition 2 (Double), and
+    // the original's frame shows the plain picture (side-by-side capture, 2026-12-08) [C, measured]. Our stand-in wings drew big
+    // white feathers around them (Anthony). Off by default; kDrawCustomEnemyWings keeps the old drawing for later versions.
+    constexpr bool kDrawCustomEnemyWings = false;
+    if (kDrawCustomEnemyWings && ce.winged() && ce.alive()) {
         // E_Wing.sprite of the style (NSMB, NSMB Wii: v7.8 / Classic 2019 GameThemes), else our own data/ours E_Wing (same layout, drawn
         // in the same pale-feather style). Frames flap in order; the picture faces right, the left wing is its mirror.
         const ESheet* ws = sharedSheet("E_Wing");

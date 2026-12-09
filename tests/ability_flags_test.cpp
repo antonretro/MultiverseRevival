@@ -14,6 +14,7 @@
 #include "game/abilities/AbilityCards.h"
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
+#include "engine/platform/Teardown.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
@@ -32,18 +33,18 @@ static int failures = 0;
     } while (0)
 
 static void table() {
-    CHECK(ability::kCount == 14, "14 ability bits (13 in v7.8 + SuperJump in Demo 2.1)");
+    CHECK(ability::kCount == 18, "18 ability bits (13 in v7.8 + SuperJump in Demo 2.1 + our SlopeSlide 0x4000, DoubleJump 0x8000, LongJump 0x10000, TripleJump 0x20000)");
     std::set<int> bits;
     for (int i = 0; i < ability::kCount; ++i) {
         bits.insert(ability::kAll[i].bit);
         if (ability::kAll[i].bit != 1 << i) { CHECK(false, "table is in bit order (bit i -> card i)"); return; }
     }
-    CHECK(bits.size() == 14, "every bit once, in bit order");
+    CHECK(bits.size() == 18, "every bit once, in bit order");
     CHECK(ability::kAll[6].bit == 0x40 && std::string(ability::kAll[6].anim) == "WallJump", "0x40 = WallJump card");
     CHECK(ability::kAll[12].bit == 0x1000 && std::string(ability::kAll[12].anim) == "HealthPoint", "0x1000 = HealthPoint (HP mode)");
     CHECK(ability::has(0x6d3, ability::WallJump) && !ability::has(0x6d3 & ~0x40, ability::WallJump), "has(): (f & bit) == bit");
-    CHECK(ability::defaultFlags(true) == 1747 && ability::defaultFlags(false) == 1747 - 0x40,
-          "default: the editor's example 1747, wall jump only in wall-jump styles");
+    CHECK(ability::defaultFlags(true) == 0x40 && ability::defaultFlags(false) == 0,
+          "default: no card (Demo 2.1 / v7.8 Stage reset = 0), wall jump only in wall-jump styles (ours)");
     CHECK(ability::kPresetNSMB == 0x6f1 && ability::kPresetMarioRun == 0x4e8, "editor presets (NSMB 0x6f1, Mario Run 0x4e8)");
     CHECK(ability::has(ability::kPresetMarioRun, ability::AutoWalk), "Mario Run preset has Auto Run (0x8)");
     nlohmann::json j = {{"AbilityFlag", "0x40"}};
@@ -52,6 +53,14 @@ static void table() {
     CHECK(ability::read(j).value_or(-1) == 211, "read: a float");
     CHECK(!ability::read(nlohmann::json::object()).has_value(), "read: missing key -> none");
     CHECK(ability::effective(nlohmann::json::object(), false) == ability::defaultFlags(false), "effective: missing -> default");
+    // Editor toggles (ours, b6 #25): Double / Triple one at a time; No jump clears the jump cards and they clear No jump.
+    using namespace ability;
+    CHECK(toggleCard(DoubleJump, TripleJump) == TripleJump && toggleCard(TripleJump, DoubleJump) == DoubleJump, "Double and Triple jump are exclusive");
+    CHECK(toggleCard(DoubleJump | LongJump | TripleJump | SpinJump, NoJump) == (NoJump | SpinJump), "No jump clears Double / Long / Triple only");
+    CHECK(toggleCard(NoJump | CarryObject, LongJump) == (LongJump | CarryObject), "a jump card clears No jump");
+    CHECK(toggleCard(LongJump | DoubleJump, DoubleJump) == LongJump && toggleCard(DoubleJump, LongJump) == (DoubleJump | LongJump),
+          "turning off never touches others; Long jump goes with Double");
+    CHECK(toggleCard(SpinJump, CarryObject) == (SpinJump | CarryObject), "other cards: a plain toggle");
 }
 
 static void loaderWriter() {
@@ -127,6 +136,52 @@ static void inGame(const std::vector<std::string>& dirs) {
     IMG_Init(IMG_INIT_PNG);
     SDL_Window* win = SDL_CreateWindow("ability test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
+    {   // Beta 6 (Anthony): card pictures went blank after a while. Every card picture is a STATIC texture (a render target
+        // loses its pixels on a Direct3D reset) with real pixels, and still draws after the sheet texture is freed and reloaded.
+        SpriteSheet cards;
+        if (mvr::abilities::loadImprovedSheet(dirs, cards)) {
+            const std::string png = fs::path(cards.image).extension() == ".png" ? cards.image : cards.image + ".png";
+            SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 80, 80);
+            auto pictured = [&](SDL_Texture* sheetTex, const mvr::abilities::Card& c, bool& isStatic) {
+                SDL_SetRenderTarget(r, target);
+                SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
+                SDL_RenderClear(r);
+                const bool drawn = mvr::abilities::drawImprovedCard(r, sheetTex, cards, c, 0, 0, 1.0f, 1.0f);
+                std::vector<Uint32> px(80 * 80);
+                SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, px.data(), 80 * 4);
+                SDL_SetRenderTarget(r, nullptr);
+                isStatic = true;
+                for (const ability::Info& a : ability::kAll)
+                    if (a.bit == c.id)
+                        if (const SpriteAnimation* an = cards.animation(a.anim); an && !an->frames.empty()) {
+                            const SpriteFrame& f = cards.frames[static_cast<size_t>(an->frames[0])];
+                            SDL_Texture* own = mvr::abilities::cardFrameTexture(r, sheetTex, cards, SDL_Rect{f.x, f.y, f.w, f.h});
+                            int access = -1;
+                            if (own) SDL_QueryTexture(own, nullptr, &access, nullptr, nullptr);
+                            isStatic = own && access == SDL_TEXTUREACCESS_STATIC;
+                        }
+                int opaque = 0;
+                for (Uint32 p : px) opaque += (p >> 24) > 0;
+                return drawn && opaque > 100;
+            };
+            int bad = 0, notStatic = 0, n = 0;
+            for (int pass = 0; pass < 3; ++pass) {  // pass 1: the sheet texture freed and loaded again (respawn), new address
+                if (pass == 2) mvr::abilities::forgetCardTextures();  // pass 2: after a render reset (what the event loop does)
+                SDL_Texture* sheetTex = IMG_LoadTexture(r, png.c_str());
+                for (const mvr::abilities::Card& c : mvr::abilities::cardsForFlags(0x7FFFFFFF)) {
+                    if (c.id > ability::SuperJump) continue;  // the Revival cards' art (Ours/AbilityCard*.png) is made by a tool, not in git
+                    bool st = false;
+                    ++n;
+                    if (!pictured(sheetTex, c, st)) { ++bad; std::printf("      no picture: %s (pass %d)\n", c.name.c_str(), pass); }
+                    if (!st) ++notStatic;
+                }
+                SDL_DestroyTexture(sheetTex);
+            }
+            CHECK(n == 3 * 14 && bad == 0, "every ability card draws its picture, also after the sheet texture is reloaded");
+            CHECK(notStatic == 0, "card pictures are static textures, never render targets (Direct3D wipes those on reset)");
+            SDL_DestroyTexture(target);
+        }
+    }
     SDL_RenderSetLogicalSize(r, 416, 240);
     {
         LevelViewer v(r, dirs);
@@ -138,7 +193,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         };
         auto ticks = [&](int n) { for (int i = 0; i < n; ++i) v.tick(); };
         auto stage = [&](const char* name, int flags) {
-            v.newLevel(name);
+            v.newLevel(name, false);  // plays like a key-less original
             if (flags >= 0) v.levelData()["AbilityFlag"] = flags;
             v.applyAbilities();
         };
@@ -259,13 +314,13 @@ static void inGame(const std::vector<std::string>& dirs) {
             press(SDLK_ESCAPE);                              // editor menu
             for (int i = 0; i < 2; ++i) press(SDLK_DOWN);
             press(SDLK_RETURN);                              // Stage settings
-            for (int i = 0; i < 8; ++i) press(SDLK_UP);      // wraps to the last row, then up to "Card: Wall jump & slide"
+            for (int i = 0; i < 13; ++i) press(SDLK_UP);     // wraps to the last row (a clear-condition row), then up past 11 cards to "Card: Wall jump & slide"
             press(SDLK_RIGHT);
-            CHECK(v.levelData().value("AbilityFlag", -1) == (ability::defaultFlags(false) | ability::WallJump),
+            CHECK(v.levelData().value("AbilityFlag", -1) == (ability::legacyDefaultFlags(false) | ability::WallJump),
                   "editor: the wall jump checkbox sets bit 0x40 on top of the shown default");
             CHECK(v.hasAbility(ability::WallJump), "editor: the change reaches play at once (applyAbilities)");
             press(SDLK_RIGHT);
-            CHECK(v.levelData().value("AbilityFlag", -1) == ability::defaultFlags(false), "editor: toggling again clears it");
+            CHECK(v.levelData().value("AbilityFlag", -1) == ability::legacyDefaultFlags(false), "editor: toggling again clears it (a new editor level shows the pre-Beta 6 default)");
             // Screenshot of the scrolled panel for the report.
             SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
             SDL_SetRenderTarget(r, target);
@@ -314,6 +369,8 @@ static void inGame(const std::vector<std::string>& dirs) {
             SDL_DestroyTexture(target);
         }
     }
+    mvr::abilities::forgetCardTextures();
+    shutdownBeforeRenderer();  // the kit's font textures go before the renderer (else: a flaky access violation at exit)
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
 }

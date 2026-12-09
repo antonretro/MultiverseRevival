@@ -5,7 +5,10 @@
 #include <algorithm>
 #include <cstdio>
 #include <utility>
+#include <vector>
 #include "game/player/Player.h"
+#include "game/player/PlayerAnim.h"
+#include "game/states/StageCamera.h"
 
 using namespace mvr;
 
@@ -65,7 +68,200 @@ static float rampLine(bool steep, int n, float x) {
     return std::max(top, std::min(320.0f, 320.0f - (x - 160.0f) * (steep ? 1.0f : 0.5f)));
 }
 
+// Horizontal camera look-ahead (ours; a deliberate exception to 1:1 parity approved by Anthony on 2026-12-07,
+// game/states/StageCamera.h). Real Mario physics on a flat floor feed the camera the game uses by default
+// (followLookAhead = the original's vertical + our horizontal lead). Running right puts Mario LEFT of the middle with
+// kLead of the width ahead of him; running left mirrors it. The vertical follow must stay the original's, tick for tick.
+// If a parity pass puts the original's trailing dead zone back (Beta 6, 03a53366), these fail.
+static void cameraLookAhead() {
+    for (const int viewW : {416, 426, 832, 208}) {  // Original / Fill 16:9 / Zoom 50 % / Zoom 200 %
+        const int viewH = viewW == 832 ? 480 : viewW == 208 ? 120 : 240;
+        auto make = [&] {
+            StageCamera c;
+            c.viewW = viewW;
+            c.viewH = viewH;
+            c.levelW = 400 * 16;
+            c.levelH = 40 * 16;
+            return c;
+        };
+        Player p;
+        p.spawn(3000, 320);
+        PlayerInput idle;
+        for (int i = 0; i < 2; ++i) p.tick(idle, floorAt, 0.33f);
+        StageCamera c = make(), orig = make();
+        c.startLookAhead(p.x(), p.y(), 1);
+        orig.start(p.x(), p.y());
+        const double ahead = viewW * StageCamera::kLead;  // our old offset: 12 % of the width (~50 px at 416)
+        char what[200];
+        std::snprintf(what, sizeof what, "Camera %dx%d: starts with Mario %.0f px left of the middle (room ahead)", viewW, viewH, ahead);
+        CHECK(std::fabs((p.x() - c.x) - (viewW / 2.0 - ahead)) < 0.01, what);
+        bool sameY = true;
+        auto run = [&](bool right, int ticks) {
+            PlayerInput in;
+            in.right = right;
+            in.left = !right;
+            in.run = true;
+            for (int t = 0; t < ticks; ++t) {
+                in.jump = t % 90 >= 30 && t % 90 < 50;  // a few jumps, so the vertical follow has work to do
+                p.tick(in, floorAt, 0.33f);
+                c.followLookAhead(p.x(), p.y(), p.vx());
+                orig.follow(p.x(), p.y());
+                sameY = sameY && c.y == orig.y;
+            }
+        };
+        run(true, 240);
+        double screenX = p.x() - c.x;
+        std::snprintf(what, sizeof what, "Camera %dx%d: running right, Mario is LEFT of the middle by the full lead (%.1f, want %.1f)",
+                      viewW, viewH, viewW / 2.0 - screenX, ahead);
+        // Steady run: the view eases kFollowX a tick toward the lead point, so it trails that point by vx * (1 - k) / k.
+        double lag = std::fabs(p.vx()) * (1 - StageCamera::kFollowX) / StageCamera::kFollowX;
+        CHECK(std::fabs(c.lead - ahead) < 0.01 && std::fabs(screenX - (viewW / 2.0 - ahead + lag)) < 1.5 && screenX < viewW / 2.0 - 4, what);
+        std::snprintf(what, sizeof what, "Camera %dx%d: (the original's dead zone alone would trail: Mario right of the middle)", viewW, viewH);
+        CHECK(p.x() - orig.x > viewW / 2.0, what);
+        run(false, 240);
+        screenX = p.x() - c.x;
+        std::snprintf(what, sizeof what, "Camera %dx%d: running left, Mario is RIGHT of the middle by the full lead (%.1f, want %.1f)",
+                      viewW, viewH, screenX - viewW / 2.0, ahead);
+        lag = std::fabs(p.vx()) * (1 - StageCamera::kFollowX) / StageCamera::kFollowX;
+        CHECK(std::fabs(c.lead + ahead) < 0.01 && std::fabs(screenX - (viewW / 2.0 + ahead - lag)) < 1.5 && screenX > viewW / 2.0 + 4, what);
+        std::snprintf(what, sizeof what, "Camera %dx%d: vertical follow unchanged (the original's, same Y every tick through runs and jumps)", viewW, viewH);
+        CHECK(sameY, what);
+        // Stopping holds the lead (no swing back to the middle on a mere stop).
+        for (int t = 0; t < 120; ++t) { p.tick(idle, floorAt, 0.33f); c.followLookAhead(p.x(), p.y(), p.vx()); }
+        std::snprintf(what, sizeof what, "Camera %dx%d: stopping keeps the room ahead (lead holds)", viewW, viewH);
+        CHECK(std::fabs((p.x() - c.x) - (viewW / 2.0 + ahead)) < 1.0, what);
+    }
+    {  // The Revival mode keeps the same horizontal look-ahead.
+        StageCamera r;
+        r.levelW = 400 * 16;
+        r.levelH = 40 * 16;
+        r.startRevival(3000, 320, 1);
+        double px = 3000;
+        for (int t = 0; t < 240; ++t) { px += 2.5; r.followRevival(px, 320, 2.5, true); }
+        const double lag = 2.5 * (1 - StageCamera::kFollowX) / StageCamera::kFollowX;
+        CHECK(std::fabs((px - r.x) - (208 - 416 * StageCamera::kLead + lag)) < 1.0, "Camera Revival: running right, Mario the same lead left of the middle");
+    }
+    {  // Wall stop (ours, b6 #30): a column solid in every shown row (0..14) is a camera boundary, Mario Maker style.
+        int wallCol = 50, gapRow = -1;
+        auto solid = [&](int tx, int ty) { return tx == wallCol && ty != gapRow; };
+        // Mario at x 640 (column 40), view 416 wide: the wall at 50 bounds the view at 816 - 416 = 400 (its column the last one).
+        const double bound = 816 - 416;
+        CHECK(StageCamera::wallStopX(0, 500, 416, 640, 0, 14, 400, 16, solid, true) == bound, "Wall stop: snapped (stage start / pipe exit) at the wall");
+        CHECK(StageCamera::wallStopX(300, 300, 416, 640, 0, 14, 400, 16, solid) == 300, "Wall stop: a view short of the wall is untouched");
+        {  // Eased: the follow wants 4 px a tick past the wall; the view eases in, never jumps, never backs up, ends at the wall.
+            double x = 340, worst = 0;
+            bool forward = true;
+            for (int t = 0; t < 240; ++t) {
+                const double nx = StageCamera::wallStopX(x, x + 4, 416, 640, 0, 14, 400, 16, solid);
+                worst = std::max(worst, nx - x);
+                forward = forward && nx >= x && nx <= bound + 1e-9;
+                x = nx;
+            }
+            CHECK(forward && worst <= 4 + 1e-9, "Wall stop: eased, never past the follow's step, never backwards");
+            CHECK(std::fabs(x - bound) < 0.01, "Wall stop: the eased stop ends at the wall");
+        }
+        {  // Braking (Beta 6): the installed build went 9, 9, 9, 12 px a tick, then 0. Now, with the follow wanting 9 px a tick
+           // and the last step fed back (LevelViewer::camStepX_): every step <= the one before, <= the follow's 9, never
+           // backwards, the slowdown spread over the last tile (several shrinking steps, not one), landing on the wall.
+            double x = 300, last = 0;
+            bool shrink = true, forward = true;
+            int braking = 0;
+            std::vector<double> steps;
+            for (int t = 0; t < 240; ++t) {
+                const double nx = StageCamera::wallStopX(x, x + 9, 416, 640, 0, 14, 400, 16, solid, false, last);
+                const double step = nx - x;
+                if (!steps.empty() && step > steps.back() + 1e-9) shrink = false;
+                forward = forward && step >= 0 && step <= 9 + 1e-9 && nx <= bound + 1e-9;
+                if (step > 0 && step < 9 - 1e-9) ++braking;
+                steps.push_back(step);
+                last = step;
+                x = nx;
+            }
+            CHECK(shrink, "Wall stop: each step is no longer than the one before (monotonic slowdown, no big last step)");
+            CHECK(forward, "Wall stop: no step longer than the follow's own, never backwards, never past the wall");
+            CHECK(braking >= 4, "Wall stop: the slowdown takes several ticks over the last tile, not a hard stop");
+            CHECK(std::fabs(x - bound) < 1e-6, "Wall stop: it lands exactly on the wall");
+            double before = 0;  // the follow's own 9 px steps come first: the braking starts inside about the last two tiles
+            for (double s : steps) { if (s < 9 - 1e-9) break; before += s; }
+            CHECK(bound - (300 + before) <= 32 + 9 + 1e-9, "Wall stop: braking starts within about two tiles of the wall (b8: two-tile zone)");
+            CHECK(bound - (300 + before) > 16, "Wall stop: ...and earlier than the old one-tile zone");
+            // Stopped in the last tile, then running on: it moves again (never stuck short of the wall), no faster than the follow.
+            const double y = bound - 10;
+            const double first = StageCamera::wallStopX(y, y + 3, 416, 640, 0, 14, 400, 16, solid, false, 0) - y;
+            CHECK(first > 0 && first <= 3, "Wall stop: from still inside the last tile it moves on, no faster than the follow");
+            {  // Near still (the follow's ease left a tiny last step), then pushing on: it rejoins the curve and lands in a few ticks.
+                double z = bound - 10, zl = 0.01;
+                int ticks = 0;
+                while (ticks < 12 && std::fabs(z - bound) >= 1e-6) {
+                    const double nz = StageCamera::wallStopX(z, z + 3, 416, 640, 0, 14, 400, 16, solid, false, zl);
+                    zl = nz - z;
+                    z = nz;
+                    ++ticks;
+                }
+                CHECK(std::fabs(z - bound) < 1e-6, "Wall stop: from a near-still view (last step 0.01) it still lands on the wall within a few ticks");
+            }
+            // The same toward a wall on the left (Mario past it, column 60).
+            double lx = 900, ll = 0, prevStep = 1e9;
+            bool lshrink = true;
+            for (int t = 0; t < 240; ++t) {
+                const double nx = StageCamera::wallStopX(lx, lx - 9, 416, 960, 0, 14, 400, 16, solid, false, ll);
+                const double step = lx - nx;
+                lshrink = lshrink && step <= prevStep + 1e-9 && step >= 0 && nx >= 800 - 1e-9;
+                prevStep = step;
+                ll = nx - lx;
+                lx = nx;
+            }
+            CHECK(lshrink && std::fabs(lx - 800) < 1e-6, "Wall stop (left): the same smooth slowdown onto the wall");
+        }
+        {  // The installed-build case (E:/mvr_tmp/b8proof/wall_steps.txt, smw_wall.sfmb_map): Mario running, the view following at
+           // 3 3 3 3 3 3 4 px a tick (22 px per 7 ticks), ended "... 3 3 4 1 1 1 0" at the wall. Replayed from several sub-pixel
+           // starts, the drawn steps (lround of the view, as LevelViewer::cameraPixel draws it) inside the two-tile zone: never
+           // larger than the one before, never dropping more than 1 px a tick, some 2s between the 3s and the 1s (an ease, not
+           // 3 -> 1), and the view lands exactly on the wall.
+            for (double x0 : {150.0, 150.37, 150.5, 150.86}) {
+                double x = x0, last = 0;
+                std::vector<long> zoneSteps;
+                for (int t = 0; t < 200; ++t) {
+                    const double want = x + 22.0 / 7.0;
+                    const double nx = StageCamera::wallStopX(x, want, 416, 640, 0, 14, 400, 16, solid, false, last);
+                    if (want > bound - 32) zoneSteps.push_back(std::lround(nx) - std::lround(x));
+                    last = nx - x;
+                    x = nx;
+                }
+                bool monotone = true, gentle = true;
+                int twos = 0;
+                for (size_t i = 1; i < zoneSteps.size(); ++i) {
+                    monotone = monotone && zoneSteps[i] <= zoneSteps[i - 1];
+                    gentle = gentle && zoneSteps[i - 1] - zoneSteps[i] <= 1;
+                }
+                for (long s : zoneSteps) twos += s == 2 ? 1 : 0;
+                CHECK(monotone && gentle && twos >= 2 && !zoneSteps.empty() && zoneSteps.front() <= 3,
+                      "Wall stop (installed case): 3 3 ... 2 2 ... 1 1 0 inside the zone, never a 4 or a 3 -> 1 drop");
+                CHECK(x == bound, "Wall stop (installed case): lands exactly on the wall");
+            }
+        }
+        gapRow = 7;
+        CHECK(StageCamera::wallStopX(500, 500, 416, 640, 0, 14, 400, 16, solid) == 500, "Wall stop: a gap anywhere in the column releases it");
+        gapRow = -1;
+        // A column that turns solid where the view already shows past it (on/off, P-switch, frozen): no snap back, nothing moves.
+        CHECK(StageCamera::wallStopX(500, 503, 416, 640, 0, 14, 400, 16, solid) == 503, "Wall stop: a column that turns solid behind the view's edge does not pull it back");
+        CHECK(StageCamera::wallStopX(700, 696, 416, 960, 0, 14, 400, 16, solid) == 696, "...nor on the left side (no push forward either)");
+        // Mario past the wall (a pipe took him to column 60): the wall now bounds the left side, its column the first one shown.
+        CHECK(StageCamera::wallStopX(0, 700, 416, 960, 0, 14, 400, 16, solid, true) == 800, "Wall stop: from the other side it bounds the left edge");
+        {  // Running back left toward it: eased, only ever leftwards, ends at the wall's column.
+            double x = 860;
+            bool back = true;
+            for (int t = 0; t < 240; ++t) { const double nx = StageCamera::wallStopX(x, x - 4, 416, 960, 0, 14, 400, 16, solid); back = back && nx <= x && nx >= 800; x = nx; }
+            CHECK(back && std::fabs(x - 800) < 0.01, "Wall stop: from the other side it eases to the left edge, never moving right");
+        }
+        // A wall that only spans part of a taller view (rows 0..14 of 0..29 shown) is not a wall.
+        auto lowWall = [&](int tx, int ty) { return tx == wallCol && ty >= 15; };
+        CHECK(StageCamera::wallStopX(500, 500, 416, 640, 0, 29, 400, 16, lowWall) == 500, "Wall stop: needs the whole shown height, ground to ceiling");
+    }
+}
+
 int main() {
+    cameraLookAhead();
     const Result tap = jump(false, false, 0, 3);
     const Result stand = jump(false, false, 0, 60);
     const Result walk = jump(true, false, 60, 60);
@@ -714,19 +910,63 @@ int main() {
         CHECK(!p.onGround(), "The extra jump does not put Mario back on the floor");
     }
     {
-        Player p;
-        p.spawn(100, 320);
-        p.setPropeller(true);
-        PlayerInput in;
-        for (int i = 0; i < 2; ++i) p.tick(in, floorAt, 0.33f);
-        in.jump = true;
-        int rising = 0;
-        for (int i = 0; i < 120 && !(i > 4 && p.onGround()); ++i) {
-            p.tick(in, floorAt, 0.33f);
-            if (p.vy() < 0) ++rising;
-        }
-        std::printf("propeller: %d rising ticks\n", rising);
-        CHECK(rising >= 25, "Propeller: the jump spins upward for a while");
+        // Propeller (Demo 2.1 state 0x1f needs Up held + Jump pressed [C]): Up + Jump spins upward; a plain jump is the
+        // normal jump, same rise and apex as without the suit.
+        auto jumpWith = [&](bool propeller, bool up, int& rising, float& apex) {
+            Player p;
+            p.spawn(100, 320);
+            p.setPropeller(propeller);
+            PlayerInput in;
+            for (int i = 0; i < 2; ++i) p.tick(in, floorAt, 0.33f);
+            in.jump = true;
+            in.up = up;
+            rising = 0;
+            apex = p.y();
+            for (int i = 0; i < 120 && !(i > 4 && p.onGround()); ++i) {
+                p.tick(in, floorAt, 0.33f);
+                if (p.vy() < 0) ++rising;
+                apex = std::min(apex, p.y());
+            }
+        };
+        int rPlain = 0, rProp = 0, rSpin = 0;
+        float aPlain = 0, aProp = 0, aSpin = 0;
+        jumpWith(false, false, rPlain, aPlain);
+        jumpWith(true, false, rProp, aProp);
+        jumpWith(true, true, rSpin, aSpin);
+        std::printf("propeller: plain %d ticks apex %.1f, propeller jump %d apex %.1f, up+jump %d apex %.1f\n", rPlain, aPlain,
+                    rProp, aProp, rSpin, aSpin);
+        CHECK(rProp == rPlain && std::fabs(aProp - aPlain) < 0.001f, "Propeller: a plain jump is the normal jump");
+        CHECK(rSpin >= 25 && aSpin < aPlain, "Propeller: Up + Jump spins upward for a while");
+    }
+    {
+        // Air spin (Demo 2.1 state 0x11): vy -0.5, no gravity for 13 ticks, gravity x0.25 to tick 18, then the fall.
+        // Holding a button changes nothing (FUN_005dc9b0 reads none).
+        auto spinRun = [&](bool hold, float& vyAt12, int& spinTicks) {
+            Player p;
+            p.spawn(100, 320);
+            PlayerInput in;
+            for (int i = 0; i < 2; ++i) p.tick(in, floorAt, 0.33f);
+            in.jump = true;
+            for (int i = 0; i < 20; ++i) p.tick(in, floorAt, 0.33f);  // up in the air
+            in.jump = hold;
+            in.spin = hold;
+            p.startAirSpin();
+            spinTicks = 0;
+            vyAt12 = 0;
+            for (int i = 0; i < 40 && p.airSpinning(); ++i) {
+                p.tick(in, floorAt, 0.33f);
+                ++spinTicks;
+                if (spinTicks == 12) vyAt12 = p.vy();
+            }
+        };
+        float vHold = 0, vFree = 0;
+        int tHold = 0, tFree = 0;
+        spinRun(true, vHold, tHold);
+        spinRun(false, vFree, tFree);
+        std::printf("air spin: vy at tick 12 %.2f, %d ticks\n", vFree, tFree);
+        CHECK(std::fabs(vFree - Player::kAirSpinVy) < 0.001f && tFree == Player::kAirSpinTicks,
+              "Air spin: vy -0.5 held for 13 ticks, state lasts 18");
+        CHECK(vHold == vFree && tHold == tFree, "Air spin: holding the button gives no extra height");
     }
     // Crouch state (Demo 2.1 FUN_005d7be0 [C]): Down + Left / Right does not move him; a crouch from a run slides to a stop.
     {
@@ -770,6 +1010,29 @@ int main() {
         CHECK(!p.crouching(), "Crouch: letting go of Down stands him up");
         for (int i = 0; i < 30; ++i) p.tick(runR, floorAt, 0.33f);
         CHECK(p.vx() > 1.0f, "Crouch: after standing up he walks / runs again");
+    }
+    // Carrying (int51 playtest: "holding something and running ... really, really fast"). The original never slows or speeds
+    // a carrier: Demo 2.1 walk state 005d80a0 / 7.8 ControllableObject::vfunction60 multiply the max by 0.33 only when the held
+    // object's "heavy" query (Demo slot 0x3bc, 7.8 slot 0x2e0) says yes, and every game object answers no (all vtables point at
+    // a "return 0" stub: Demo 0044e200, 7.8 00432950) [C]. So the run max while carrying is the plain run max. The Player has no
+    // carry input at all, so a carrier runs exactly like a runner; what looked fast was the CarryRun legs, which turned one frame
+    // a tick. The picker gives CarryRun the walk animations' counter and delay [C]: same timing as Run.
+    {
+        for (const bool same : {false, true}) {
+            const playeranim::Timing run = playeranim::timing("Run", -1, same), carry = playeranim::timing("CarryRun", -1, same);
+            CHECK(carry.delay == run.delay && carry.stepCounter == run.stepCounter && !carry.once,
+                  same ? "Carry run: CarryRun is timed like Run (same-speed styles: delay 2, tick counter)"
+                       : "Carry run: CarryRun is timed like Run (delay 1, walk step counter, not one frame a tick)");
+        }
+        CHECK(playeranim::framesPerSecond(playeranim::timing("CarryRun", -1, false), playeranim::walkPeriod(3.0f)) <= 30.0,
+              "Carry run: at full run speed the CarryRun legs turn at most 30 frames a second (was 60)");
+        Player a;
+        a.spawn(100, 320);
+        PlayerInput runR;
+        runR.right = runR.run = true;
+        float maxV = 0;
+        for (int i = 0; i < 240; ++i) { a.tick(runR, floorAt, 0.33f); maxV = std::max(maxV, a.vx()); }
+        CHECK(maxV <= a.properties().maxRunSpeedNonClassic + 0.25f, "Carry run: the run never passes the run max (+ the walk state's ease band)");
     }
     std::printf(failures ? "%d check(s) FAILED\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;

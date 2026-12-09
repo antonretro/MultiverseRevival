@@ -174,9 +174,12 @@ std::vector<Editor::DockHit> Editor::statusHits() const {
     std::vector<DockHit> out;
     const UiRect s = statusRect();
     int x = s.x + 4;
+    // The stage tabs stop before the style chip (a narrow window, the 400x240 3DS size, ran them under it).
+    const int zw0 = 44, styleLeft = s.x + s.w - 4 - 11 - zw0 - 11 - 3 - (tw(styleThemeText()) + 12) - 4;
     for (int i = 0; i < LevelViewer::kStageCount && i < 5; ++i) {
         const std::string label = i == 0 ? "Main" : "Sub " + std::to_string(i);
         const int w = tw(label) + 10;
+        if (i > 0 && x + w > styleLeft) break;
         DockHit h;
         h.rc = {x, s.y + 1, w, s.h - 2};
         h.cmd = "stage" + std::to_string(i);
@@ -208,8 +211,8 @@ std::vector<Editor::DockHit> Editor::headerHits() const {
     std::vector<DockHit> out;
     for (const dock::Node* g : dock_->groups()) {
         const UiRect rc = U(g->rc);
-        const bool strip = g->collapsed && !dock_->isFloating(g) && g->rc.w <= dock::Layout::kStrip + 1 && g->rc.h > dock::Layout::kHeader;
-        if (strip) {  // a folded side strip: one button per panel, top to bottom
+        const bool strip = g->collapsed && !dock_->isFloating(g) && g->rc.h > dock::Layout::kHeader;
+        if (strip) {  // a folded side strip: vertical icon rail, one icon button per panel top to bottom (Anthony)
             for (size_t i = 0; i < g->tabs.size(); ++i) {
                 DockHit h;
                 h.rc = {rc.x + 1, rc.y + 2 + static_cast<int>(i) * 16, rc.w - 2, 15};
@@ -222,12 +225,21 @@ std::vector<Editor::DockHit> Editor::headerHits() const {
         int x = rc.x + 8;  // after the grip
         int natural = 0;
         for (dock::Panel p : g->tabs) natural += tw(dock::panelName(p), kSmall) + 8;
-        const int room = rc.w - 8 - 22;
+        const int room = rc.w - 8 - 34;  // room for collapse + float + close buttons
         const bool squeeze = natural > room;
+        // Squeezed: icon tabs, the active one named. In a very narrow panel the icons shrink too, so the tabs never run under
+        // the collapse / float / close buttons (a tab click used to land on "float" and tear the panel off: B5.5).
+        int iconW = 13;
+        if (squeeze && g->tabs.size() > 1) {
+            const int active = g->active >= 0 && g->active < static_cast<int>(g->tabs.size())
+                                   ? tw(dock::panelName(g->tabs[static_cast<size_t>(g->active)]), kSmall) + 8 : 0;
+            const int others = static_cast<int>(g->tabs.size()) - 1;
+            iconW = std::clamp((room - active - static_cast<int>(g->tabs.size())) / others, 5, 13);
+        }
         for (size_t i = 0; i < g->tabs.size(); ++i) {
             const std::string name = dock::panelName(g->tabs[i]);
             const bool active = static_cast<int>(i) == g->active;
-            int w = squeeze && !active ? 13 : tw(name, kSmall) + 8;  // squeezed: icon tabs, the active one named
+            int w = squeeze && !active ? iconW : tw(name, kSmall) + 8;
             DockHit h;
             h.rc = {x, rc.y + 1, w, dock::Layout::kHeader - 2};
             h.cmd = "ptab:" + name;
@@ -236,15 +248,20 @@ std::vector<Editor::DockHit> Editor::headerHits() const {
             x += w + 1;
         }
         DockHit c;
-        c.rc = {rc.x + rc.w - 22, rc.y + 1, 10, dock::Layout::kHeader - 2};
+        c.rc = {rc.x + rc.w - 33, rc.y + 1, 10, dock::Layout::kHeader - 2};
         c.cmd = "pcol:" + std::to_string(g->id);
         c.panel = static_cast<int>(g->id);
         out.push_back(c);
         DockHit m;
-        m.rc = {rc.x + rc.w - 11, rc.y + 1, 10, dock::Layout::kHeader - 2};
+        m.rc = {rc.x + rc.w - 22, rc.y + 1, 10, dock::Layout::kHeader - 2};
         m.cmd = "pmenu:" + std::to_string(g->id);
         m.panel = static_cast<int>(g->id);
         out.push_back(m);
+        DockHit cl;
+        cl.rc = {rc.x + rc.w - 11, rc.y + 1, 10, dock::Layout::kHeader - 2};
+        cl.cmd = "pclose:" + std::to_string(g->id);
+        cl.panel = static_cast<int>(g->id);
+        out.push_back(cl);
     }
     return out;
 }
@@ -433,6 +450,15 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
             if (id == "ctx:" + acts[i].first)
                 return at({rc.x, rc.y + 16 + nf * kRow + (nf ? 3 : 0) + static_cast<int>(i) * kRow, rc.w, kRow - 2});
     }
+    if (botOpen_) {  // the body scrolls: bring the row into view first, so the point is one a click can reach
+        const std::vector<DockHit> hs = botHits();
+        for (size_t i = 0; i < hs.size(); ++i)
+            if (hs[i].cmd == id) {
+                botReveal(static_cast<int>(i));
+                return at(botHits()[i].rc);
+            }
+    }
+    if (botBusy() && id == "botstop") return at(botStopRect());
     if (!modern()) return false;
     if (menuOpen_ >= 0) {
         const UiRect drop = menuDropRect(menuOpen_);
@@ -471,7 +497,7 @@ bool Editor::findButton(const std::string& id, int& x, int& y) const {
         if (k < 0 || 2 + (k + 1) * kRow > propDrop_.rc.h) return false;  // scrolled out
         return at({propDrop_.rc.x + 2, propDrop_.rc.y + 2 + k * kRow, propDrop_.rc.w - 4, kRow});
     }
-    if (id.rfind("prop:", 0) == 0 && dock_->visible(dock::Panel::Properties)) {  // a property row's value: "prop:<key>"
+    if ((id.rfind("prop:", 0) == 0 || id.rfind("card:", 0) == 0) && dock_->visible(dock::Panel::Properties)) {  // a property row's value: "prop:<key>"; an ability card tile: "card:<bit>"
         const UiRect pr = panelContent(dock_->groupOf(dock::Panel::Properties));
         json* o = const_cast<Editor*>(this)->objectJson(selected_);
         const auto fields = o ? objectFields(*o) : settingsFields();
@@ -992,18 +1018,67 @@ void Editor::offerRestore() {
             }};
 }
 
+int Editor::levelEdgeAt(int x, int y) const {
+    if (!canvasRect().contains(x, y) || pop_.open || menuOpen_ >= 0) return 0;
+    const ScreenLayout& sl = screenLayout();
+    const Level& lv = viewer_.level();
+    auto ui = [&](double wxp, double wyp, float& ux, float& uy) {
+        ux = static_cast<float>((sl.worldX + (wxp - std::floor(camX_)) * sl.worldPx) / sl.uiScale);
+        uy = static_cast<float>((sl.worldY + (wyp - std::floor(camY_)) * sl.worldPx) / sl.uiScale);
+    };
+    float rx, ry, tx, ty;
+    ui(lv.widthTiles * T, lv.heightTiles * T / 2.0, rx, ry);
+    ui(std::min(lv.widthTiles * T / 2.0, camX_ + sl.worldW / 2.0), 0, tx, ty);
+    return (x >= rx - 2 && x <= rx + 10 && std::abs(y - ry) <= 12) ? 1
+         : (std::abs(x - tx) <= 12 && y <= ty + 2 && y >= ty - 10) ? 2 : 0;
+}
+
+void Editor::updateResizeCursor(bool active) {
+    // The system cursor that says what a drag here does: the hand to pan (Space / Pan tool), <-> over a left/right
+    // divider or edge, up-down over a top/bottom one, diagonal over an object's corner handle (Anthony: "why doesnt the
+    // mouse do the like <-> when hovering over a thing").
+    enum C { Arrow, Hand, WE, NS, NWSE, NESW, All, kCount };
+    static SDL_Cursor* cur[kCount] = {};
+    static const SDL_SystemCursor ids[kCount] = {SDL_SYSTEM_CURSOR_ARROW,    SDL_SYSTEM_CURSOR_HAND,     SDL_SYSTEM_CURSOR_SIZEWE,
+                                                 SDL_SYSTEM_CURSOR_SIZENS,   SDL_SYSTEM_CURSOR_SIZENWSE, SDL_SYSTEM_CURSOR_SIZENESW,
+                                                 SDL_SYSTEM_CURSOR_SIZEALL};
+    static int was = Arrow;
+    auto edgesCursor = [](int e) {  // kL 1, kR 2, kT 4, kB 8, kPath 16 (Editor.cpp)
+        if (e & 16) return All;
+        const bool h = e & 3, v = e & 12;
+        if (h && v) return ((e & 1) != 0) == ((e & 4) != 0) ? NWSE : NESW;
+        return h ? WE : v ? NS : Arrow;
+    };
+    auto splitCursor = [](const dock::Splitter& s) { return s.split && s.split->column ? NS : WE; };  // column: a bar across
+    int want = Arrow;  // !active (play-test, Theme, classic, leaving): back to the arrow
+    if (!active) {
+    } else if (spaceHeld_ || panning_ || tool_ == Tool::Pan) want = Hand;
+    else if (splitDragId_) {
+        for (const dock::Splitter& s : dock_->splitters())
+            if (s.split && s.split->id == splitDragId_) want = splitCursor(s);
+    } else if (levelDrag_) want = levelDrag_ == 1 ? WE : NS;
+    else if (drag_ == Drag::Resize) want = edgesCursor(resizeEdge_);
+    else if (mouseX_ >= 0) {
+        for (const dock::Splitter& s : dock_->splitters())
+            if (U(s.rc).contains(mouseX_, mouseY_)) want = splitCursor(s);
+        if (want == Arrow && !shellCovers(mouseX_, mouseY_)) {  // not through a floating panel / the hotbar
+            if (const int le = levelEdgeAt(mouseX_, mouseY_)) want = le == 1 ? WE : NS;
+        }
+        int wx, wy;  // every tool grabs a selected object's handles (Select included: Editor.cpp onMouseDown)
+        if (want == Arrow && modern() && selected_.valid() && worldAt(mouseX_, mouseY_, wx, wy))
+            want = edgesCursor(handleEdges(selected_, wx, wy));
+    }
+    if (want == was) return;
+    if (!cur[want]) cur[want] = SDL_CreateSystemCursor(ids[want]);
+    if (cur[want]) { SDL_SetCursor(cur[want]); was = want; }
+}
+
 void Editor::drawShell() {
     if (!dock_) dock_ = std::make_unique<dock::Layout>();
     syncKitLook();  // View > Theme and the level's style (the accent follows it, section 1.3)
     shellRelayout();
     hoverName_.clear();
-    {  // the hand while Space is held or the view is being dragged (pan)
-        static SDL_Cursor* hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND);
-        static SDL_Cursor* arrow = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
-        const bool panHint = spaceHeld_ || panning_ || tool_ == Tool::Pan;
-        static bool was = false;
-        if (panHint != was && hand && arrow) { SDL_SetCursor(panHint ? hand : arrow); was = panHint; }
-    }
+    updateResizeCursor(mode_ == Mode::Edit);  // a menu / popup on top: mouseX_ may be in menu-area units, keep the arrow
     kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
     {
         const int fit = (canvasRect().w - 6 - 6 - kSlot - 4 - 6 - 12) / (kSlot + kSlotGap);
@@ -1039,6 +1114,7 @@ void Editor::drawShell() {
         }
     }
     if (invOpen_) drawInventory();
+    if (botOpen_ && mode_ == Mode::Edit) drawBotSettings();  // Play > Bot settings
     toasts_.update(anim::lastDt());
     {
         const UiRect c = canvasRect();
@@ -1079,9 +1155,10 @@ void Editor::drawTitleBar() {
             if (hover) hoverName_ = "Home (title screen)";
         } else if (c.rfind("menu:", 0) == 0) {
             const int m = c[5] - '0';
-            if (m == menuOpen_) kit::roundFill(r_, F(h.rc), kit::rSmall, K().accent);
+            const bool lit = m == menuOpen_ || (menuOpen_ >= kTitleMenus && m == menuFrom_);  // Preferences: its title stays lit
+            if (lit) kit::roundFill(r_, F(h.rc), kit::rSmall, K().accent);
             else if (hover) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
-            kit::textMid(r_, kMenus[m], h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h, kTxt, m == menuOpen_ ? K().accentText : K().text, kit::Align::Center);
+            kit::textMid(r_, kMenus[m], h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h, kTxt, lit ? K().accentText : K().text, kit::Align::Center);
         } else if (c == "doc") {
             const kit::FRect r = F(h.rc);
             kit::roundFill(r_, {r.x, r.y, r.w, r.h + 3}, 3, K().bg);
@@ -1185,7 +1262,11 @@ void Editor::drawStatusBar() {
     info += "    Camera " + std::to_string(static_cast<int>(camX_)) + ", " + std::to_string(static_cast<int>(camY_));
     if (region_.valid()) info += "    Selection " + std::to_string(region_.x1 - region_.x0 + 1) + " x " + std::to_string(region_.y1 - region_.y0 + 1);
     else if (selected_.valid()) info += "    " + std::to_string(extraSel_.size() + 1) + " selected";
-    kit::textMid(r_, kit::fit(info, kSmall, std::max(10.0f, uiW() * 0.45f)), static_cast<float>(x), s.y, s.h, kSmall, K().textDim);
+    // The info line ends where the right-hand chips (style, zoom) begin: at 400x240 it ran under them.
+    float rightEdge = static_cast<float>(s.w) - 2;
+    for (const DockHit& h : statusHits())
+        if (!(h.cmd.rfind("stage", 0) == 0 && h.cmd.size() == 6) && h.rc.x > x) rightEdge = std::min(rightEdge, static_cast<float>(h.rc.x));
+    kit::textMid(r_, kit::fit(info, kSmall, std::max(10.0f, std::min(uiW() * 0.45f, rightEdge - static_cast<float>(x) - 6))), static_cast<float>(x), s.y, s.h, kSmall, K().textDim);
 }
 
 void Editor::drawHotbar() {
@@ -1259,14 +1340,16 @@ void Editor::drawGroups() {
         } else {
             kit::fill(r_, F(rc), K().panel);
         }
-        const bool strip = g->collapsed && !floating && rc.w <= dock::Layout::kStrip + 1 && rc.h > dock::Layout::kHeader;
-        if (strip) {  // a folded side strip: one button per panel (hover / click opens it)
+        const bool strip = g->collapsed && !floating && rc.h > dock::Layout::kHeader;
+        if (strip) {  // a folded side strip: vertical icon rail (replaces truncated "Ob Mi La" text, Anthony)
             for (const DockHit& h : headerHits())
                 if (h.panel == static_cast<int>(g->id)) {
                     const bool hover = h.rc.contains(mouseX_, mouseY_);
                     if (hover) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
                     const std::string name = h.cmd.substr(5);
-                    kit::textMid(r_, name.substr(0, 2), h.rc.x + h.rc.w / 2.0f, h.rc.y, h.rc.h, kSmall, K().text, kit::Align::Center, kit::Weight::Bold);
+                    dock::Panel tp{};
+                    dock::panelFromName(name, tp);
+                    kit::icon(r_, panelIcon(tp), h.rc.x + h.rc.w / 2.0f, h.rc.y + h.rc.h / 2.0f, 8.0f, hover ? K().accent : K().icon);
                     if (hover) hoverName_ = name + " (click to open)";
                 }
             continue;
@@ -1298,6 +1381,10 @@ void Editor::drawGroups() {
                 if (hover) kit::roundFill(r_, F(h.rc), kit::rSmall, K().hover);
                 for (int k = -1; k <= 1; ++k) kit::circle(r_, h.rc.x + h.rc.w / 2.0f + k * 2.4f, h.rc.y + h.rc.h / 2.0f, 0.7f, K().icon);
                 if (hover) hoverName_ = floating ? "Dock it (right)" : "Float it";
+            } else if (h.cmd.rfind("pclose:", 0) == 0) {
+                if (hover) kit::roundFill(r_, F(h.rc), kit::rSmall, kit::argb(0xCC3333, 0xCC));
+                kit::icon(r_, kit::Icon::Close, h.rc.x + h.rc.w / 2.0f, h.rc.y + h.rc.h / 2.0f, 6.0f, hover ? kit::argb(0xFFFFFF) : K().icon);
+                if (hover) hoverName_ = "Close tab";
             }
         }
         if (g->collapsed || g->tabs.empty()) continue;
@@ -1794,6 +1881,7 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
     if (!dock_) dock_ = std::make_unique<dock::Layout>();
     shellRelayout();
     if (ask_.open) return handleHomeAsk(e);
+    if (botOpen_) return handleBotEvent(e);
     if (invOpen_) return handleInventoryEvent(e);
     if (searching_) {  // the palette panel's search box
         if (e.type == SDL_TEXTINPUT) {
@@ -1848,16 +1936,24 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         if (menuOpen_ >= 0 && mouseY_ < kTitleH)
             for (int m = 0; m < 6; ++m)
                 if (menuTitleRect(m).contains(mouseX_, mouseY_)) menuOpen_ = m;
-        if (levelDrag_) {  // the stage size from the pointer (pages of 16 tiles; the bottom-left corner stays)
-            int wx = 0, wy = 0;
+        if (levelDrag_) {  // the stage size from the pointer (4 tiles per page step so dragging works even near the viewport edge)
             const ScreenLayout& sl = screenLayout();
             int px = 0, py = 0;
             sl.uiToWorld(mouseX_, mouseY_, px, py);
-            wx = px + static_cast<int>(std::floor(camX_));
-            wy = py + static_cast<int>(std::floor(camY_));
-            const int page = T * Level::kPageTiles;
-            if (levelDrag_ == 1) levelDragPages_ = std::clamp((wx + page / 2) / page, 1, 200);
-            else levelDragPages_ = std::clamp((viewer_.level().heightTiles * T - wy + page / 2) / page, 1, 50);
+            const int wx = px + static_cast<int>(std::floor(camX_));
+            const int wy = py + static_cast<int>(std::floor(camY_));
+            const int step = T * 4;
+            if (levelDrag_ == 1) {
+                const int base = viewer_.levelData().value("MaxPage", 16);
+                const int dx = wx - viewer_.level().widthTiles * T;
+                const int delta = dx >= 0 ? (dx + step / 2) / step : -((-dx + step / 2) / step);
+                levelDragPages_ = std::clamp(base + delta, 1, 200);
+            } else {
+                const int base = viewer_.levelData().value("MaxVerticalPage", 1);
+                const int dy = -wy;  // dragging up (wy < 0) adds pages; dragging down (wy > 0) removes pages
+                const int delta = dy >= 0 ? (dy + step / 2) / step : -((-dy + step / 2) / step);
+                levelDragPages_ = std::clamp(base + delta, 1, 50);
+            }
             return true;
         }
         if (minimapDrag_ && dock_->visible(dock::Panel::Minimap)) {  // dragging on the minimap moves the view
@@ -1907,6 +2003,7 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
                 pushUndo();
                 raw[key] = levelDragPages_;
                 settingsChanged(key);
+                if (!w) camY_ += (levelDragPages_ - cur) * Level::kPageTiles * T;
                 if (lost > 0) toast("Deleted pages with " + std::to_string(lost) + " things on them");
             }
             return true;
@@ -2021,17 +2118,8 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
         return true;
     }
     if (menuOpen_ < 0 && (ribbonDrop_ >= 0 || (y >= kTitleH && y < kTop)) && handleRibbonClick(x, y, button)) return true;
-    if (button == SDL_BUTTON_LEFT && canvasRect().contains(x, y) && !pop_.open && menuOpen_ < 0) {  // stage size handles
-        const ScreenLayout& sl = screenLayout();
-        const Level& lv = viewer_.level();
-        auto ui = [&](double wxp, double wyp, float& ux, float& uy) {
-            ux = static_cast<float>((sl.worldX + (wxp - std::floor(camX_)) * sl.worldPx) / sl.uiScale);
-            uy = static_cast<float>((sl.worldY + (wyp - std::floor(camY_)) * sl.worldPx) / sl.uiScale);
-        };
-        float rx, ry, tx, ty;
-        ui(lv.widthTiles * T, lv.heightTiles * T / 2.0, rx, ry);
-        ui(std::min(lv.widthTiles * T / 2.0, camX_ + sl.worldW / 2.0), 0, tx, ty);
-        const int hit = (x > rx && x <= rx + 7 && std::abs(y - ry) <= 10) ? 1 : (std::abs(x - tx) <= 10 && y < ty && y >= ty - 7) ? 2 : 0;
+    if (button == SDL_BUTTON_LEFT) {  // stage size handles
+        const int hit = levelEdgeAt(x, y);
         if (hit) {
             levelDrag_ = hit;
             levelDragPages_ = hit == 1 ? viewer_.levelData().value("MaxPage", 16) : viewer_.levelData().value("MaxVerticalPage", 1);
@@ -2045,6 +2133,7 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
             const int row = (y - drop.y - 2) / kRow;
             if (row >= 0 && row < static_cast<int>(items.size())) {
                 const std::string id = items[static_cast<size_t>(row)].id;
+                if (menuOpen_ < kTitleMenus) menuFrom_ = menuOpen_;  // Preferences drops down under this title
                 menuOpen_ = -1;
                 shellCommand(id);
             }
@@ -2140,6 +2229,15 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
             dock::Node* g = dock_->groupById(gid);
             if (!g) return true;
             if (h.cmd.rfind("pcol:", 0) == 0) { dock_->setCollapsed(gid, !g->collapsed); dockDirty_ = true; saveUiPrefs(); return true; }
+            if (h.cmd.rfind("pclose:", 0) == 0) {
+                if (!g->tabs.empty()) {
+                    dock_->remove(g->tabs[static_cast<size_t>(g->active)]);
+                    dockDirty_ = true;
+                    sfx(UiSfx::Dock);
+                    saveUiPrefs();
+                }
+                return true;
+            }
             if (h.cmd.rfind("pmenu:", 0) == 0) {
                 dock_->toggleFloat(g->tabs[static_cast<size_t>(g->active)]);
                 dockDirty_ = true;

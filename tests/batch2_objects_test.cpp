@@ -2,19 +2,28 @@
 // Trampoline, Wall, Water, Pixel Art) against the decomp numbers quoted in each class header.
 // Run: build/mvr_batch2_tests [game data folder ...]   (exit code 0 = all passed; the folders add the checks that play the
 // objects inside the game: the castle ending, goal post, princess, trampoline / spring, blaster, wall, water, chomp, pixel art)
+// MVR_TEST_LEVELS=<folder of .sfmb_map files> adds the embedded-picture checks on real level bytes (online levels carry their
+// pixel art in "Texture"; not in git: they are other people's levels).
 #include <SDL.h>
 #include <SDL_image.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <set>
 #include <string>
 #include <vector>
 #include "engine/assets/Codec.h"
+#include "engine/assets/Level.h"
+#include "engine/audio/Audio.h"
 #include "game/objects/BillBlaster.h"
 #include "game/objects/BossBridge.h"
 #include "game/objects/Bowser.h"
 #include "game/objects/ChainChomp.h"
 #include "game/objects/GoalPost.h"
 #include "game/objects/MapObjectTiles.h"
+#include "game/objects/NonPlayerCharacter.h"
 #include "game/objects/PixelArt.h"
 #include "game/objects/Princess.h"
 #include "game/objects/Spring.h"
@@ -175,13 +184,30 @@ static void blaster() {
 static void chomp() {
     ChainChomp c(200, 208, true, false, 3);
     CHECK(nearf(c.anchorX(), 200) && nearf(c.anchorY(), 206), "The chain anchors 2 px above the stake");
-    // The first hop follows -sin(2 deg * age) * 0.5 per tick.
-    float expect = 208;
-    for (int k = 1; k <= 40; ++k) {
-        c.tick(ground, 0.33f, 60, 200);
-        expect += -std::sin(2.0f * k * 3.14159265f / 180.0f) * 0.5f;
+    // B6: the plain chomp hops with gravity (vf52: -2.0 on the ground, then 1.0 x stage gravity); the sine bob is the Winged one.
+    {
+        float top = 208;
+        int landings = 0;
+        bool wasUp = false;
+        for (int k = 1; k <= 60; ++k) {
+            c.tick(ground, 0.33f, 60, 200);
+            top = std::fmin(top, c.y());
+            if (wasUp && c.onGround()) ++landings;
+            wasUp = !c.onGround();
+        }
+        CHECK(top < 204.0f && top > 199.0f && landings >= 3, "B6 Chain Chomp: small -2.0 hops that come back to the ground (vf52)");
+        ChainChomp air(200, 120, true, false, 3);  // placed several tiles above the ground
+        for (int k = 0; k < 120; ++k) air.tick(ground, 0.33f, 60, 200);
+        CHECK(nearf(air.stakeY(), 208) && air.chained() && air.y() > 196.0f && air.y() <= 208.0f,
+              "B6 Chain Chomp: a chomp placed in the air drops to the ground with its stake");
+        ChainChomp wing(200, 208, true, false, 3, true);
+        float expect = 208;
+        for (int k = 1; k <= 40; ++k) {
+            wing.tick(ground, 0.33f, 60, 200);
+            expect += -std::sin(2.0f * k * 3.14159265f / 180.0f) * 0.5f;
+        }
+        CHECK(nearf(wing.y(), expect, 0.02f), "Winged chomp: vy = -sin(2 deg * age) * 0.5 (vf115)");
     }
-    CHECK(nearf(c.y(), expect, 0.02f), "Hop: vy = -sin(2 deg * age) * 0.5");
     int standTicks = 0, lungeTicks = 0, lunges = 0;
     float maxDist = 0, maxStep = 0, px = c.x(), py = c.y();
     ChainChomp::State prev = c.state();
@@ -219,7 +245,26 @@ static void goalPrincess() {
         lo = std::fmin(lo, g.offset());
         hi = std::fmax(hi, g.offset());
     }
-    CHECK(nearf(lo, -128) && hi <= 2.01f && hi >= 0, "...between -128 and the bottom");
+    CHECK(nearf(lo, -130) && hi <= 2.01f && hi >= 0, "...between -130 (Demo 2.1 turns once past -128) and the bottom");
+    {
+        // Every tick the same 2 px step (no stall at either end), and the drawn bar glides between ticks (ours).
+        GoalPost m(100, 208);
+        bool even = true;
+        for (int i = 0; i < 300; ++i) {
+            m.savePrev();
+            const float before = m.offset();
+            m.tick();
+            even = even && nearf(std::fabs(m.offset() - before), 2);
+            if (i == 10) {
+                CHECK(nearf(m.drawOffset(0.0), before) && nearf(m.drawOffset(1.0), m.offset()) &&
+                          nearf(m.drawOffset(0.5), (before + m.offset()) / 2),
+                      "Goal Post: the drawn bar is between its last two ticks at the frame's alpha");
+            }
+        }
+        CHECK(even, "Goal Post: the bar moves exactly 2 px every tick, turning without a held frame");
+        m.savePrev();
+        CHECK(nearf(m.drawOffset(0.3), m.offset()), "Goal Post: a tick it did not move draws still (no jitter)");
+    }
     GoalPost s(100, 208);
     GoalPost s2(100, 208);
     for (int i = 0; i < 32; ++i) s.tick();
@@ -270,7 +315,11 @@ static void pixelArt() {
     const auto imgs = loadPixelArtImages(tex);
     CHECK(imgs.size() == 1 && imgs[0].id == "Dot" && imgs[0].rgba.size() == 16 && imgs[0].rgba[0] == 4 && imgs[0].rgba[8] == 255 && imgs[0].rgba[13] == 2, "RGBA rows decoded bottom-up -> top-down; broken and short pictures skipped");
     PixelArt a(0, 0, "Dot", true, 50, 1, false, false, 0, 4);
-    CHECK(a.drawScale() == 2, "A stored Scale of 1 draws at 2");
+    CHECK(a.drawScale() == 1, "A stored Scale of 1 draws at 1 (v7.8 attachable clamp 1..16; Grassy Green Plains trunks are 16 px)");
+    CHECK(PixelArt(0, 0, "x", true, 100, 0, false, false, 0, 4).drawScale() == 1 &&
+          PixelArt(0, 0, "x", true, 100, -3, false, false, 0, 4).drawScale() == 1, "Scale 0 / negative draws at 1");
+    CHECK(PixelArt::firstId("treebush1") == "treebush1" && PixelArt::firstId(" a , b,c") == "a" && PixelArt::firstId(",x").empty(),
+          "6040 PixelArtID: the first ID of a comma list (2.1 list mode 0)");
     CHECK(PixelArt(0, 0, "x", true, 100, 40, false, false, 0, 4).drawScale() == 16, "Scale is clamped to 16");
     CHECK(a.alpha() == 127, "Opacity 50 -> alpha 127");
     CHECK(PixelArt(0, 0, "x", true, 100, 3, false, false, 0, 4).alpha() == 255, "Opacity 100 -> opaque");
@@ -399,9 +448,20 @@ static void inGame(const std::vector<std::string>& dirs) {
         // GameStateHitGoalPost::vfunction4), then the stage ends.
         v.newLevel("b2post");
         put(v, "EventObject", {{"Type", 6029}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
         v.startPlaytest(200, 208);
         play(v, 3);
         CHECK(v.batch2().seq == Batch2State::Seq::PostHit && v.score() >= 100, "Goal Post: the bar scores on contact");
+        CHECK(!v.enemies().empty() && v.enemies()[0].state() == Enemy::State::Gone && v.scoreFxCount() >= 1,
+              "Goal Post: the Goomba in play pops away with its points (FUN_005ca270 [C]) instead of freezing in place (Beta 6 #15)");
+        CHECK(v.batch2().goalPosts[0].hit() && v.batch2().walk, "Goal Post: the tape is taken (no longer drawn) and Mario walks on (2.1 @00639f10 [C])");
+        CHECK(Audio::get().bgm() == "HitGoalPost", "Goal Post: the HitGoalPost jingle plays");
+        {
+            const float hitX = v.playerX();
+            play(v, 60);
+            CHECK(v.playerX() > hitX + 30, "Goal Post: Mario walks right after the tape instead of standing frozen (Beta 6 #15)");
+            CHECK(Audio::get().bgm() == "HitGoalPost", "Goal Post: the stage music does not come back while the jingle runs (Beta 6 #15)");
+        }
         ev = LevelViewer::Event::None;
         for (int i = 0; i < 1400 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
         CHECK(ev == LevelViewer::Event::Cleared, "...and the stage clears");
@@ -449,7 +509,8 @@ static void inGame(const std::vector<std::string>& dirs) {
         }
         CHECK(minY < 192 - 60, "Spring: throws Mario up");
 
-        // Bill Blaster: a stack of cannon tiles that fires a Bullet Bill toward Mario and is solid.
+        // Bill Blaster: a stack of cannon tiles that fires a Bullet Bill toward Mario and is solid. Since Beta 5.2 (#54) it has
+        // gravity: placed 2 tiles over the floor (floor top y 176) it falls and rests with its top at 160.
         v.newLevel("b2blaster");
         put(v, "MapObject", {{"Type", 1018}, {"X", 20}, {"Y", 8}});
         v.startPlaytest(100, 208);
@@ -458,10 +519,10 @@ static void inGame(const std::vector<std::string>& dirs) {
         float vx = 0, by = 0;
         for (const Enemy& e : v.enemies())
             if (e.kind() == Enemy::Kind::BulletBill) { ++bills; vx = e.vx(); by = e.y(); }
-        CHECK(bills == 1 && std::fabs(vx + 2.0f) < 0.001f && std::fabs(by - 142) < 0.5f, "Blaster: a Bullet Bill flies left at 2.0 from 14 px under the top");
+        CHECK(bills == 1 && std::fabs(vx + 2.0f) < 0.001f && std::fabs(by - 174) < 0.5f, "Blaster: it falls onto the floor; a Bullet Bill flies left at 2.0 from 14 px under its top");
         v.startPlaytest(328, 100);
         play(v, 60);
-        CHECK(std::fabs(v.playerY() - 128) < 0.5f, "Blaster: its top is solid");
+        CHECK(std::fabs(v.playerY() - 160) < 0.5f, "Blaster: its top is solid (Mario stands on it at 160)");
 
         // Wall: 13 rows of castle brick, PASSABLE scenery (decomp: tiles 0x71 / 0x72 are not solid). Mario falls through it.
         v.newLevel("b2wall");
@@ -534,6 +595,64 @@ static void inGame(const std::vector<std::string>& dirs) {
     SDL_DestroyWindow(win);
 }
 
+// Every embedded picture of real online levels: decodes to Width x Height RGBA, is flipped to top-down rows, and survives a
+// re-encode (zlib + base64) unchanged; and every picture ID the objects name is found or counted as missing.
+static void realLevelPictures() {
+    const char* dir = std::getenv("MVR_TEST_LEVELS");
+    if (!dir || !*dir) { std::printf("skip: MVR_TEST_LEVELS not set (real level picture checks)\n"); return; }
+    int files = 0, pictures = 0, bad = 0, roundTrips = 0, flipped = 0, refs = 0, found = 0;
+    bool creeper = false;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
+        if (e.path().extension() != ".sfmb_map") continue;
+        Level lv;
+        try { lv = loadLevel(e.path().string()); } catch (...) { ++bad; continue; }
+        ++files;
+        const nlohmann::json& tex = lv.raw.contains("Texture") ? lv.raw["Texture"] : nlohmann::json::array();
+        const auto images = loadPixelArtImages(tex);
+        std::set<std::string> ids;
+        for (const auto& im : images) ids.insert(im.id);
+        for (const auto& t : tex) {
+            if (!t.is_object() || !t.contains("Data")) continue;
+            ++pictures;
+            const int w = t.value("Width", 0), h = t.value("Height", 0);
+            std::vector<uint8_t> raw;
+            try { raw = codec::zlibInflate(codec::base64Decode(t["Data"].get<std::string>())); } catch (...) { ++bad; continue; }
+            if (w <= 0 || h <= 0 || raw.size() != static_cast<size_t>(w) * h * 4) { ++bad; continue; }
+            const std::vector<uint8_t> again = codec::zlibInflate(codec::base64Decode(codec::base64Encode(codec::zlibDeflate(raw))));
+            roundTrips += again == raw;
+            for (const auto& im : images)
+                if (im.id == t.value("ID", std::string())) {
+                    // the file's first row (bottom of the picture) is our last row
+                    flipped += std::equal(raw.begin(), raw.begin() + w * 4, im.rgba.begin() + static_cast<size_t>(h - 1) * w * 4);
+                    if (im.id == "Creeper1" && im.width == 24 && im.height == 32) creeper = true;
+                    break;
+                }
+        }
+        auto scan = [&](const nlohmann::json& stage) {
+            for (const char* group : {"EventObject", "Enemy"}) {
+                if (!stage.contains(group) || !stage[group].is_array()) continue;
+                for (const auto& o : stage[group]) {
+                    if (!o.is_object()) continue;
+                    for (const char* key : {"PixelArtID", "PixelArtID-Talk", "PixelArtID-Walk", "PixelArtID-Jump", "PixelArtID-Throw"}) {
+                        if (!o.contains(key) || !o[key].is_string()) continue;
+                        for (const std::string& id : NonPlayerCharacter::splitIds(o[key].get<std::string>())) { ++refs; found += ids.count(id) > 0; }
+                    }
+                }
+            }
+        };
+        scan(lv.raw);
+        if (lv.raw.contains("SubStage") && lv.raw["SubStage"].is_array())
+            for (const auto& s : lv.raw["SubStage"]) if (s.is_object()) scan(s);
+    }
+    std::printf("      %d levels, %d pictures, %d picture references (%d found)\n", files, pictures, refs, found);
+    CHECK(files > 0 && bad == 0, "Real levels: every level loads and every embedded picture decodes to Width x Height RGBA");
+    CHECK(roundTrips == pictures && flipped == pictures, "Real levels: every picture re-encodes unchanged and is flipped to top-down rows");
+    CHECK(found * 10 >= refs * 9, "Real levels: at least 90% of the picture IDs objects name exist in the level");
+    if (std::filesystem::exists(std::filesystem::path(dir) / "MINECRAFT [1519521522035851394].sfmb_map"))
+        CHECK(creeper, "MINECRAFT: the Creeper1 picture is 24 x 32");
+}
+
 int main(int argc, char** argv) {
     bridgeAxe();
     bowser();
@@ -542,6 +661,7 @@ int main(int argc, char** argv) {
     goalPrincess();
     springs();
     pixelArt();
+    realLevelPictures();
     mapTiles();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);

@@ -14,6 +14,7 @@
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/OnlineLevelStore.h"
 #include "game/levels/StageService.h"
+#include "game/levels/VerifiedLevels.h"
 #include "game/states/MenuScreens.h"
 
 union SDL_Event;
@@ -72,6 +73,8 @@ public:
     // it. Without it the hub draws on a plain dim.
     void loadArt(SDL_Renderer* r, const std::vector<std::string>& spriteDirs);
     void setThumbnails(LevelThumbnails* t) { thumbs_ = t; }
+    // The Discord list's own preview renders (MyLevels/.neoarc/generated): for levels with no picture.
+    void setNeoarcThumbnails(LevelThumbnails* t) { neoThumbs_ = t; }
 
     // Opens on the last tab; rescans MyLevels. Game levels are scanned once (first open).
     void open();
@@ -128,6 +131,8 @@ public:
     // footer's "Server" button. Uploads, codes and the clear check always use the Revival service given to the constructor.
     void setNeoarcService(std::shared_ptr<IStageService> s) { neoarc_ = std::move(s); }
     bool onNeoarc() const { return onNeoarc_ && neoarc_; }
+    // "Revival server timed out" while the Discord list is shown because of it ("" = the player chose this source).
+    const std::string& fallbackReason() const { return fallbackWhy_; }
     void setOnlineSource(bool neoarc);  // switches the ONLINE list (keeps each server's list in its service)
     // The profile name, for "My levels" (neoarc's server: the levels by this creator) and "These are mine".
     void setPlayerName(std::string n) { playerName_ = std::move(n); }
@@ -137,11 +142,34 @@ public:
     void typeText(const std::string& text);
     Action submitText();
 
+    // Verified levels (game/levels/VerifiedLevels.h, Anthony's design, Beta 6). GAME and ONLINE only: every row carries its
+    // mark ("Looks right" sorted first, "Revival", "Differs from 2.1", "Not checked yet"); Broken levels are left out unless a
+    // search names them, and playing one asks first (kBrokenAsk). The footer's "Only show ready levels" toggle (one kit
+    // button; V / R3 shown as a badge) lists only the "Looks right" ones. MY LEVELS and the player's own uploads are never
+    // filtered or badged. Without a verdict file nothing is filtered or badged.
+    static constexpr const char* kBrokenTitle = "Broken level";
+    static constexpr const char* kBrokenAsk = "This level may crash or can't be finished. Play anyway?";
+    static constexpr const char* kReadyLabel = "Only show ready levels";
+    void setOnlyReady(bool on);  // the saved setting (config "OnlyReadyLevels"); does not call the hook
+    bool onlyReady() const { return onlyReady_; }
+    void setOnlyReadyHook(std::function<void(bool)> f) { onOnlyReady_ = std::move(f); }  // the button: saves config
+    void toggleOnlyReady();      // what the button does
+    // The verdict table: read from <ours>/parity/verified_levels.json on the first open(); tests hand one in instead.
+    void setVerifiedTable(verified::Table t) { verified_ = std::move(t); verifiedLoaded_ = true; onlineMark_.clear(); }
+    const verified::Table& verifiedTable() const { return verified_; }
+    VerifyMark onlineMark(size_t onlineIndex) const { return onlineIndex < onlineMark_.size() ? onlineMark_[onlineIndex] : VerifyMark::Unchecked; }
+    VerifyMark gameMark(size_t gameIndex) const { return gameIndex < gameMark_.size() ? gameMark_[gameIndex] : VerifyMark::Unchecked; }
+    size_t hashReads() const { return hashes_.reads(); }  // level files read for hashing (tests: once per list load)
+    bool readyButtonShown() const { return barRects_[kBarReady].w > 0; }  // after a draw()
+    // Activates the footer's "Only show ready levels" button as a click / pad press on it would (tests).
+    Action pressReadyButton() { return activateBar(kBarReady); }
+
 private:
     enum class Popup { None, Actions, Confirm, Text, Filter, Detail, Rate, Code };
     enum class Zone { List, Bar };
     enum class TextPurpose { Search, Rename, OnlineCode };
-    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarSource, kBarCount };  // kBarSource: ONLINE's server switch
+    // kBarSource: ONLINE's server switch; kBarReady: "Only show ready levels" (GAME / ONLINE, when a verdict file loaded)
+    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarSource, kBarReady, kBarCount };
 
     std::vector<LevelInfo>& list();
     const std::vector<LevelInfo>& list() const;
@@ -252,6 +280,10 @@ private:
     };
     std::shared_ptr<Job> job_;
     JobKind jobKind_ = JobKind::None;
+    // b6-exithang: "Download & Play" plays the level when the download is done only while the player is still waiting for
+    // it in the hub. Leaving the hub (another level played, the title) and coming back clears it (resume / open), so a late
+    // download no longer starts a stage by itself the moment the list comes back ("it went to another level").
+    bool playWhenDownloaded_ = false;
     void startJob(JobKind kind, std::function<void(Job&, IStageService&)> work, std::shared_ptr<IStageService> svc = nullptr);
     Action finishJob();  // a finished job's effect; Action::Play when a download is ready
     bool remote() const;            // the Revival service is a network one (uploads, codes)
@@ -261,7 +293,11 @@ private:
     void showMyNeoarcLevels();      // neoarc's server: search for levels by the profile name
     void importMine(const StageMeta& s);  // "These are mine" (NeoarcImport.h), downloading first when needed
     bool drawPicture(SDL_Renderer* r, const StageMeta& s, kit::FRect rc, float round);  // a server picture; false = none yet
+    // A rendered preview of the level itself (service->previewLevelFile + neoThumbs_) when the server has no picture.
+    bool drawGenerated(SDL_Renderer* r, const StageMeta& s, kit::FRect rc, float round);
     LevelThumbnails* thumbs_ = nullptr;
+    LevelThumbnails* neoThumbs_ = nullptr;
+    std::unordered_map<std::string, LevelInfo> neoPreview_;  // stage id -> its cached level file as a LevelInfo
     LevelMetaCache meta_;
 
     std::vector<LevelInfo> mine_, game_;
@@ -301,6 +337,23 @@ private:
     int checkPick_ = 0;
     void loadLevelCheck();
     int checkOf(const StageMeta& s) const;             // 0 not checked
+    // Verified levels (see setOnlyReady). Marks are worked out in applyFilter(): the GAME tab's in gameMark_ (by game_
+    // index), the ONLINE tab's in onlineMark_ (by online_ index). Hashes come from hashes_ (each file read once per path +
+    // time + size).
+    std::vector<VerifyMark> gameMark_;
+    verified::Table verified_;
+    bool verifiedLoaded_ = false;
+    verified::HashCache hashes_;
+    bool onlyReady_ = true;
+    std::function<void(bool)> onOnlyReady_;
+    std::vector<VerifyMark> onlineMark_;
+    bool brokenOk_ = false;       // "Play anyway" picked: the play action runs without asking again
+    std::string brokenPlay_;      // the play action the broken-level question holds ("Play", "Play stage", ...)
+    void loadVerified();
+    bool filtersVerified() const { return tab_ == Tab::Online && !verified_.empty(); }  // never the GAME or MY LEVELS tab
+    void markLists();             // the current tab's marks (cache hits after the first list load)
+    VerifyMark focusedMark() const;   // the focused GAME / ONLINE row's mark (Listed for the player's own uploads)
+    bool askIfBroken(const std::string& playLabel);  // a Broken row: opens the question and returns true
     // Grid / List view (ONLINE): the grid shows big pictures, cols_ cards a line. first_ / scroll_ / visRows_ count lines.
     bool gridView_ = false;
     int cols_ = 1;
@@ -313,6 +366,7 @@ private:
     bool gameScanned_ = false, onlineFetched_ = false;
     int onlineWait_ = 0;  // frames until the ONLINE list is fetched (one "Loading stage list" frame first)
     std::string onlineError_;
+    std::string fallbackWhy_;  // ONLINE: the Revival server failed and the Discord list is shown instead: why, one short line ("" = no fallback)
 
     Tab tab_ = Tab::Mine;
     LevelFilter filter_[kTabCount];

@@ -6,7 +6,7 @@ namespace mvr {
 
 ObjectStatus objectStatus(int type) {
     switch (type) {
-        case 5:
+        case 5: case 120: case 900: case 901: case 902: case 903: case 904: case 905: case 906: case 907:
             return ObjectStatus::Todo;
         default: return ObjectStatus::Done;
     }

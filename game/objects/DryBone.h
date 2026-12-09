@@ -34,8 +34,10 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     float vx() const { return vx_; }
     State state() const { return state_; }
+    int timer() const { return timer_; }  // ticks in the current state
     bool harmful() const { return state_ == State::Walk; }
     bool stompable() const { return state_ == State::Walk; }
     float halfWidth() const { return 7.0f; }

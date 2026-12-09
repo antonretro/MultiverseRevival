@@ -1,8 +1,10 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <nlohmann/json.hpp>
 
 namespace mvr {
 
@@ -30,18 +32,50 @@ public:
     const std::string& message() const { return message_; }
     int itemAfterEvent() const { return itemAfter_; }
     bool isPixelArt() const { return pixelArt_; }
+    // 6052 pictures (Demo 2.1 PixelArtNPC, factory case 0x17a4 [C]): its PixelArtAttachable is in list mode 2 ([0xf] = 2: a
+    // list per state; the ctor names "PixelArtID-Talk" and "PixelArtID-ThrowItem") at Scale 1 ([9] = 1), so the picture is
+    // drawn at its own size. PixelArtID is the idle list, PixelArtID-Talk the list while talking. One picture every
+    // PixelArtDelay ticks (property default 0x10, _global.c l.15643; attachable vf8 (t % (n * d)) / d) [C].
+    // A talk list whose pictures are missing falls back to the idle list (ours: the original shows nothing; TV Land's
+    // "Flower 3,Flower 5" names pictures the file does not have). PixelArtID-ThrowItem is not used: ItemAfterEvent is not built.
+    static constexpr int kDefaultPixelArtDelay = 16;
     void setPixelArtIds(std::vector<std::string> ids) { pixelArtIds_ = std::move(ids); }
-    const std::string& pixelArtId(int tick) const {
+    void setTalkPixelArtIds(std::vector<std::string> ids) { talkIds_ = std::move(ids); }
+    // Clamped to 1..0x7fff: a level from the internet can hold any number (a huge delay made n * delay overflow to 0).
+    static constexpr int kMaxPixelArtDelay = 0x7fff;
+    void setPixelArtDelay(int d) { pixelArtDelay_ = std::clamp(d, 1, kMaxPixelArtDelay); }
+    int pixelArtDelay() const { return pixelArtDelay_; }
+    // The picture now: the talk list while talking (when it has one), else the idle list. idleOnly: the idle list always.
+    // (t / delay) % n is the same frame as the attachable's (t % (n * delay)) / delay, without the product.
+    const std::string& pixelArtId(int tick, bool idleOnly = false) const {
         static const std::string kEmpty;
-        if (pixelArtIds_.empty()) return kEmpty;
-        return pixelArtIds_[static_cast<size_t>((tick / 12) % static_cast<int>(pixelArtIds_.size()))];
+        const std::vector<std::string>& list = (!idleOnly && talking_ && !talkIds_.empty()) ? talkIds_ : pixelArtIds_;
+        if (list.empty()) return kEmpty;
+        const std::int64_t n = static_cast<std::int64_t>(list.size());
+        const std::int64_t t = tick < 0 ? 0 : tick;
+        const std::int64_t d = std::clamp(pixelArtDelay_, 1, kMaxPixelArtDelay);
+        return list[static_cast<size_t>((t / d) % n)];
+    }
+    // A comma list ("a, b") as IDs, spaces trimmed, empty parts dropped.
+    static std::vector<std::string> splitIds(const std::string& list) {
+        std::vector<std::string> ids;
+        size_t pos = 0;
+        while (pos <= list.size()) {
+            const size_t c = list.find(',', pos);
+            std::string part = list.substr(pos, c == std::string::npos ? std::string::npos : c - pos);
+            const size_t a = part.find_first_not_of(" \t"), b = part.find_last_not_of(" \t");
+            if (a != std::string::npos) ids.push_back(part.substr(a, b - a + 1));
+            if (c == std::string::npos) break;
+            pos = c + 1;
+        }
+        return ids;
     }
 
     // TextRendering (the editor's property group, devlog screenshot npc_textfont-*.png [doc]): TextFont 1 Small / 2 Tiny /
     // 3 ThemeFont, ProportionalPitch, WordWrap. Key names and values from the devlog [doc]; how each draws is ours [I]:
     // Tiny = 0.75x the text, ThemeFont = 1.25x; ProportionalPitch off = the fixed-width font (Classic box); WordWrap off =
     // lines break only at the message's own new lines.
-    struct TextOptions { int font = 1; bool proportional = true, wordWrap = true; };
+    struct TextOptions { int font = 1; bool proportional = true, wordWrap = true; int effect = 0; /* TextEffect, ours */ };
     const TextOptions& textOptions() const { return text_; }
     void setTextOptions(const TextOptions& t) { text_ = t; text_.font = std::clamp(t.font, 1, 3); }
     float textScale() const { return text_.font == 2 ? 0.75f : text_.font == 3 ? 1.25f : 1.0f; }
@@ -49,9 +83,57 @@ public:
     // NpcType values, the editor's list in Demo 2.1 (Mario.exe, the option array after the ActionAfterEvent one) [C]:
     // 0 neoarc, 1 Toad, 2 Sign Board. Only the Sign Board is not a character.
     static constexpr int kNpcSignBoard = 2;
-    // Characters turn to face Mario; a Sign Board and the picture NPC (6052) keep their drawn facing (Anthony: "NPCs
-    // face you, but signs shouldn't") [I]. Split out of the 1.1 LookAt work (changelog-features b84e04e).
-    bool facesPlayer() const { return npcType_ != kNpcSignBoard && !pixelArt_; }
+    // Facing (Beta 6, per NPC; the editor's "Facing" row, key "MVRFacing" = 0 / 1 / 2):
+    //   Auto          always turns to face Mario
+    //   When talking  faces Mario only while talking, otherwise its own facing
+    //   Off           never turns (its own facing)
+    // A Sign Board never turns, whatever is set (v7.8 draw vf48 / vf50 pass the flip only when NpcType != 2 [C]; Anthony:
+    // "NPCs face you, but signs shouldn't"). The picture NPC (6052) is Off unless MVRFacing / MVRFacePlayer says otherwise:
+    // 2.1 PixelArtNPC is built on the NPC (factory case 0x17a4 calls the NPC ctor FUN_004ebc80 [C]), but nothing found
+    // shows its attachable picture taking the NPC's flip, and mirroring would mirror text drawn in the pictures [unknown].
+    // Sprites face right; turned to the left = mirrored (v7.8 vf58 sets the flip when Mario.x < NPC.x [C]).
+    enum class Facing { Auto = 0, WhenTalking = 1, Off = 2 };
+    // Where an NPC's facing comes from, in this order (facingFrom):
+    //   1. "MVRFacing" (ours, Beta 6).
+    //   2. the old "MVRFacePlayer" (ours, b6 #31; true = Auto, false = Off) - migrated to MVRFacing (migrateFacingKey).
+    //   3. the original's "LookAt" (Demo 2.1 property, 4 options at Mario.exe 0x00c9cf00, default 0 [C]; v7.8 vf58 @
+    //      0x00448f80 [C]): 0 "Player, if have message" = Auto when it has a message, else Off; 1 "Player, everytime" =
+    //      Auto; 2 "Left" = Off facing left; 3 "Right" = Off facing right; 4..6 (v7.8 random looks) = Off, a random side
+    //      once [simplified: 5 / 6 also turn at random in v7.8].
+    // Off and When talking keep LookAt's side (2 = left), else right.
+    // A picture NPC (6052) with neither of our keys: Off, facing right (its pictures as drawn; see above).
+    struct FacingSetup { Facing mode = Facing::Auto; bool left = false; };
+    // mvrFacing / facePlayer / lookAt: -1 when the key is missing (facePlayer 0 / 1). seed: any number for LookAt 4..6.
+    static FacingSetup facingFrom(int mvrFacing, int facePlayer, int lookAt, bool hasMessage, unsigned seed = 0,
+                                  bool picture = false) {
+        FacingSetup f;
+        f.left = lookAt == 2 || (lookAt >= 4 && lookAt <= 6 && (seed & 1u));
+        if (mvrFacing >= 0 && mvrFacing <= 2) { f.mode = static_cast<Facing>(mvrFacing); return f; }
+        if (facePlayer >= 0) { f.mode = facePlayer ? Facing::Auto : Facing::Off; return f; }
+        if (picture) return {Facing::Off, false};
+        switch (lookAt < 0 ? 0 : lookAt) {
+            case 0: f.mode = hasMessage ? Facing::Auto : Facing::Off; break;
+            case 1: f.mode = Facing::Auto; break;
+            case 2: case 3: case 4: case 5: case 6: f.mode = Facing::Off; break;
+            default: f.mode = Facing::Auto; break;
+        }
+        return f;
+    }
+    void setFacing(FacingSetup f) { facing_ = f; }
+    Facing facing() const { return facing_.mode; }
+    // Drawn mirrored (facing left) with Mario at playerX.
+    bool flipped(float playerX) const {
+        if (npcType_ == kNpcSignBoard) return false;
+        const bool towardMario = playerX < x_;
+        switch (facing_.mode) {
+            case Facing::Auto: return towardMario;
+            case Facing::WhenTalking: return talking_ ? towardMario : facing_.left;
+            default: return facing_.left;
+        }
+    }
+    // Old name kept for callers: turns toward Mario at all (Auto / When talking, never a sign).
+    bool facesPlayer() const { return npcType_ != kNpcSignBoard && facing_.mode != Facing::Off; }
+    void setFacePlayer(bool on) { facing_.mode = on ? Facing::Auto : Facing::Off; }
 
     bool isTalking() const { return talking_; }
     int revealedChars() const { return revealedChars_; }
@@ -83,29 +165,40 @@ public:
         talkedOnce_ = true;
     }
 
-    // Checks proximity and trigger condition against Mario
+    // Talk range (v7.8 NonPlayerCharacter vf38 @ 0x00448310 [C]; Demo 2.1's NPC range function is not located): Mario's feet
+    // point (centre x, bottom y) less than 24 px above / below the NPC's (DAT_008ca554 = 24.0) and less than 32 px to the
+    // side for a Touch NPC (Trigger 0), 24 px for an Up NPC (Trigger 1). So Mario talks from the tile beside the NPC (his
+    // centre 16 px away), not only when the boxes overlap. By the author's Trigger, also with press-to-talk on.
+    static constexpr float kTalkRangeY = 24.0f, kTalkRangeTouch = 32.0f, kTalkRangeUp = 24.0f;
+    bool inTalkRange(float mx, float my) const {
+        const float side = trigger_ == Trigger::Touch ? kTalkRangeTouch : kTalkRangeUp;
+        return std::fabs(y_ - my) < kTalkRangeY && std::fabs(x_ - mx) < side;
+    }
+
+    // Checks proximity and trigger condition against Mario (mx, my: his feet point; mw, mh unused, kept for callers).
     // pressToTalk (Options > Game > Dialogue, ours): a Touch NPC waits for a press like an Up NPC; the author's Up stays Up.
-    bool checkTrigger(float mx, float my, float mw, float mh, bool pressUp, bool pressToTalk = false) {
+    // start false: only says whether it would talk (startNearestTalk picks one of several and starts it).
+    bool checkTrigger(float mx, float my, float mw, float mh, bool pressUp, bool pressToTalk = false, bool start = true) {
+        (void)mw;
+        (void)mh;
         if (talking_) return false;
         const Trigger trigger = pressToTalk ? Trigger::UpButton : trigger_;
-        const float nx1 = x_ - 12.0f, nx2 = x_ + 12.0f;
-        const float ny1 = y_ - 24.0f, ny2 = y_;
-        const float mx1 = mx - mw * 0.5f, mx2 = mx + mw * 0.5f;
-        const float my1 = my - mh, my2 = my;
-
-        const bool isNear = mx2 > nx1 && mx1 < nx2 && my2 > ny1 && my1 < ny2;
+        const bool isNear = inTalkRange(mx, my);
         // Touch talks when Mario walks up (not again and again while he still stands there after closing it) [ours: the
         // box used to reopen at once, Anthony: "it never wants to leave"]; Up talks on each press.
         const bool enter = isNear && !wasNear_;
         wasNear_ = isNear;
         if (isNear && ((trigger == Trigger::Touch && enter) || (trigger == Trigger::UpButton && pressUp && !upHeld_))) {
             upHeld_ = pressUp;
-            startTalk();
+            if (start) startTalk();
             return true;
         }
         upHeld_ = pressUp;
         return false;
     }
+    // A Touch NPC that wanted to talk in the same tick as a nearer one: it tries again once that talk is over (its walk-up
+    // is not used up). An Up NPC's press is used up.
+    void deferTalk() { wasNear_ = false; }
     // Mario stands in the talk area (as of the last checkTrigger): the press-to-talk prompt shows over this NPC.
     bool inRange() const { return wasNear_; }
     bool waitsForPress(bool pressToTalk) const { return pressToTalk || trigger_ == Trigger::UpButton; }
@@ -118,7 +211,9 @@ private:
     std::string message_;
     int itemAfter_ = 0;
     bool pixelArt_ = false;
-    std::vector<std::string> pixelArtIds_;
+    FacingSetup facing_;
+    std::vector<std::string> pixelArtIds_, talkIds_;
+    int pixelArtDelay_ = kDefaultPixelArtDelay;
     TextOptions text_;
 
     bool talking_ = false;
@@ -128,5 +223,106 @@ private:
     int revealedChars_ = 0;
     int charTimer_ = 0;
 };
+
+// One talk at a time (ours: with the v7.8 range two NPCs side by side could both start in one tick and one message was
+// lost). Every NPC checks its range (the prompt follows inRange); of those that would talk, only the nearest to Mario's
+// feet starts, the others wait (deferTalk). Nothing starts while one is already talking. Returns the index started, or -1.
+// An NPC with an empty Message never talks (no box opens for it: LevelViewer::dialogueBlocking needs a message, so nothing
+// would ever close the talk); it does not block the others, and an old stuck talk of one is ended here.
+inline int startNearestTalk(std::vector<NonPlayerCharacter>& npcs, float mx, float my, bool pressUp, bool pressToTalk) {
+    for (NonPlayerCharacter& n : npcs) {
+        if (!n.isTalking()) continue;
+        if (n.message().empty()) n.finishTalk();  // never left talking without a box
+        else return -1;
+    }
+    int best = -1;
+    float bestD = 0.0f;
+    for (size_t i = 0; i < npcs.size(); ++i) {
+        NonPlayerCharacter& n = npcs[i];
+        // Every NPC keeps its range state up to date; an empty one is never a candidate.
+        if (!n.checkTrigger(mx, my, 0.0f, 0.0f, pressUp, pressToTalk, false) || n.message().empty()) continue;
+        const float d = std::fabs(n.x() - mx) + std::fabs(n.y() - my);
+        if (best < 0 || d < bestD) {
+            if (best >= 0) npcs[static_cast<size_t>(best)].deferTalk();
+            best = static_cast<int>(i);
+            bestD = d;
+        } else {
+            n.deferTalk();
+        }
+    }
+    if (best >= 0) npcs[static_cast<size_t>(best)].startTalk();
+    return best;
+}
+
+// An NPC object's facing from its level keys (NonPlayerCharacter::facingFrom). Numbers or booleans are read; anything else
+// counts as missing.
+inline NonPlayerCharacter::FacingSetup npcFacingOf(const nlohmann::json& o) {
+    auto intKey = [&](const char* key) -> int {
+        const auto it = o.find(key);
+        if (it == o.end()) return -1;
+        if (it->is_boolean()) return it->get<bool>() ? 1 : 0;
+        if (!it->is_number()) return -1;
+        const double d = it->get<double>();  // range-checked before the cast (any number can be in a level)
+        return d >= 0.0 && d <= 1.0e6 ? static_cast<int>(d) : -1;
+    };
+    // MVRFacePlayer: on when non-zero (like migrateFacingKey), so 0.5 is on.
+    int facePlayer = intKey("MVRFacePlayer");
+    if (const auto it = o.find("MVRFacePlayer"); it != o.end() && it->is_number()) facePlayer = it->get<double>() != 0.0 ? 1 : 0;
+    const auto msg = o.find("Message");
+    const bool hasMessage = msg != o.end() && msg->is_string() && !msg->get_ref<const std::string&>().empty();
+    // The seed for LookAt 4..6: the tile column, through a signed 64-bit integer (a negative or huge float cast straight
+    // to unsigned is undefined).
+    double x = o.contains("X") && o["X"].is_number() ? o["X"].get<double>() : 0.0;
+    if (!(x >= -1.0e9 && x <= 1.0e9)) x = 0.0;  // also NaN
+    const unsigned seed = static_cast<unsigned>(static_cast<std::int64_t>(std::floor(x / 16.0)) & 0xffffffffLL);
+    return NonPlayerCharacter::facingFrom(intKey("MVRFacing"), facePlayer, intKey("LookAt"), hasMessage, seed,
+                                          intKey("Type") == 6052);
+}
+
+// The editor's Facing row: stores MVRFacing (0 Auto, 1 When talking, 2 Off) and drops the old MVRFacePlayer. The original's
+// LookAt is changed only when the original would show something else, so its side (2 left / 3 right) and the random looks
+// (4..6) stay:
+//   Auto          LookAt 1, unless it is already 1, or 0 / missing with a message (the original turns then too)
+//   When talking  a stored 2..6 stays (its side); a 1 becomes 0; 0 / missing stays
+//   Off           a stored 2..6 stays (its side, random looks); else 3 (faces right, the way it is drawn)
+inline void setNpcFacingKeys(nlohmann::json& o, int mode) {
+    using F = NonPlayerCharacter::Facing;
+    const int m = ((mode % 3) + 3) % 3;
+    o["MVRFacing"] = m;
+    o.erase("MVRFacePlayer");
+    int look = -1;  // missing / not a number
+    if (const auto it = o.find("LookAt"); it != o.end() && it->is_number()) {
+        const double d = it->get<double>();
+        look = d >= 0.0 && d <= 6.0 ? static_cast<int>(d) : -1;
+    }
+    const auto msg = o.find("Message");
+    const bool hasMessage = msg != o.end() && msg->is_string() && !msg->get_ref<const std::string&>().empty();
+    const bool sided = look >= 2 && look <= 6;
+    switch (static_cast<F>(m)) {
+        case F::Auto:
+            if (!(look == 1 || (look <= 0 && hasMessage))) o["LookAt"] = 1;
+            break;
+        case F::WhenTalking:
+            if (look == 1) o["LookAt"] = 0;
+            break;
+        case F::Off:
+            if (!sided) o["LookAt"] = 3;
+            break;
+    }
+}
+
+// The old b6 #31 key "MVRFacePlayer" (true / false, or a number: non-zero = on, as npcFacingOf reads it) becomes "MVRFacing"
+// (0 Auto / 2 Off); returns 1 when the object changed.
+inline int migrateFacingKey(nlohmann::json& o) {
+    if (!o.is_object()) return 0;
+    const auto it = o.find("MVRFacePlayer");
+    if (it == o.end()) return 0;
+    if (!o.contains("MVRFacing")) {
+        if (it->is_boolean()) o["MVRFacing"] = it->get<bool>() ? 0 : 2;
+        else if (it->is_number()) o["MVRFacing"] = it->get<double>() != 0.0 ? 0 : 2;
+    }
+    o.erase("MVRFacePlayer");
+    return 1;
+}
 
 }  // namespace mvr

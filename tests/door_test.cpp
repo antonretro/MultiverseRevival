@@ -126,16 +126,15 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (int i = 0; i < 22; ++i) v.tick();  // the locked-door attempt added a 20-tick door cooldown
         v.setTestInput(up);
         v.tick();
-        CHECK(nearf(v.playerX(), 100) && v.keyCount() == 0 && v.keysFlying() == 1, "Door: Up with a key sends the key flying; Mario waits");
-        CHECK(v.doorLocked(0), "Door: still locked while the key is in the air");
+        // B6, Demo 2.1 FUN_005e8980: the key is used at once, the pair opens and the same press takes Mario through.
+        CHECK(v.keyCount() == 0 && v.keysFlying() == 0, "B6 Door: Up with a key uses the key up (no v7.8 flight)");
+        CHECK(!v.doorLocked(0) && !v.doorLocked(1), "B6 Door: the key opens both ends at once (Door state 0x70)");
+        CHECK(nearf(v.playerX(), 300), "B6 Door: and Mario goes through in the same press");
         v.setTestInput({});
-        for (int i = 0; i < 75; ++i) v.tick();
-        CHECK(v.doorLocked(0) && v.keysFlying() == 1, "Door: the key needs 76 ticks (16 hop + 60 travel)");
-        v.tick();
-        CHECK(!v.doorLocked(0) && !v.doorLocked(1) && v.keysFlying() == 0, "Door: the key arrives and opens both ends");
+        for (int i = 0; i < 22; ++i) v.tick();
         v.setTestInput(up);
         v.tick();
-        CHECK(nearf(v.playerX(), 300), "Door: with the pair open Mario travels");
+        CHECK(nearf(v.playerX(), 100) && v.keyCount() == 0, "B6 Door: the opened pair stays open, no second key needed");
 
         // Two keys, two pairs: each key opens only the pair of the door it flew to.
         v.newLevel("doortwo");

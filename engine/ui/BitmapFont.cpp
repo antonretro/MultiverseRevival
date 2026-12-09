@@ -269,6 +269,27 @@ int BitmapFont::textHeight(std::string_view text) const {
     return (static_cast<int>(std::count(text.begin(), text.end(), '\n')) + 1) * lineHeight();
 }
 
+namespace {
+// Beta 6 (Anthony: moving text snaps to whole pixels, "text in general"): a fractional offset, in drawing units, added to every
+// glyph of the next draws. In the free (non-pixel-perfect) world pass the glyphs go through the same one-rounding-per-edge
+// transform as the sprites (snapWorldRect, to whole TARGET pixels), so text scrolls and moves like any other picture.
+double gSubX = 0.0, gSubY = 0.0;
+int copyGlyph(SDL_Renderer* r, SDL_Texture* t, const SDL_Rect* src, const SDL_Rect& dst) {
+    if ((gSubX != 0.0 || gSubY != 0.0) && worldFree()) {
+        float sx = 1, sy = 1;
+        SDL_RenderGetScale(r, &sx, &sy);
+        if (sx > 0 && sy > 0) {
+            SDL_FRect f;
+            snapWorldRect(static_cast<float>(dst.x), static_cast<float>(dst.y), static_cast<float>(dst.w), static_cast<float>(dst.h),
+                          sx, sy, gSubX, gSubY, f.x, f.y, f.w, f.h);
+            return SDL_RenderCopyF(r, t, src, &f);
+        }
+    }
+    return SDL_RenderCopy(r, t, src, &dst);
+}
+}  // namespace
+void BitmapFont::setSubpixel(double x, double y) { gSubX = x; gSubY = y; }
+
 void BitmapFont::drawRun(SDL_Renderer* r, TextureCache& tex, std::string_view text, int x, int y,
                          unsigned argb, Align align) const {
     SDL_Texture* t = tex.get(sheet_.image);
@@ -293,7 +314,7 @@ void BitmapFont::drawRun(SDL_Renderer* r, TextureCache& tex, std::string_view te
             if (g && code != ' ' && g->w > 0) {
                 SDL_Rect src{g->x, g->y, g->w, g->h};
                 SDL_Rect dst{pen - static_cast<int>(g->ox), y - static_cast<int>(g->oy), g->w, g->h};
-                SDL_RenderCopy(r, t, &src, &dst);
+                copyGlyph(r, t, &src, dst);
             }
             pen += advance(code);
         }
@@ -425,7 +446,7 @@ bool drawFrameOutline(SDL_Renderer* r, SDL_Texture* sheet, const std::vector<Spr
     if (slot.w <= 0) return true;
     setTextureTint(a->tex, argb);
     const SDL_Rect dst{x - 1, y - 1, slot.w, slot.h};
-    SDL_RenderCopy(r, a->tex, &slot, &dst);
+    copyGlyph(r, a->tex, &slot, dst);
     return true;
 }
 
@@ -460,7 +481,7 @@ bool BitmapFont::drawOutlineRun(SDL_Renderer* r, TextureCache& tex, std::string_
                 if (slot.w > 0) {
                     const SDL_Rect dst{pen - static_cast<int>(g->ox) - 1, y - static_cast<int>(g->oy) - 1, slot.w,
                                        slot.h};
-                    SDL_RenderCopy(r, a->tex, &slot, &dst);
+                    copyGlyph(r, a->tex, &slot, dst);
                 }
             }
             pen += advance(code);

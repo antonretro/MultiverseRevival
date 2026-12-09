@@ -36,6 +36,8 @@ public:
 
     // The shared HUD (Resources/Sprite/Hud.sprite) and the texture cache that finds its Hud.png and Font.png.
     void setShared(const Hud* shared, TextureCache* sharedTex) { shared_ = shared; sharedTex_ = sharedTex; }
+    // SDL_RENDER_DEVICE_RESET: the style's own HUD pictures are freed and load again when drawn.
+    void forgetTextures();
     // Picks the art for a style. `roots` are the game data folders (newest first); `hudSuffixes` is the theme's "Hud"
     // inheritance list (ResolvedTheme::suffixes("Hud")): Hud<suffix>.png is used when the style has it.
     void configure(SDL_Renderer* r, const std::vector<std::string>& roots, const std::string& style,
@@ -51,6 +53,16 @@ public:
 
     void draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, int screenW = Hud::kScreenW) const;
     void drawBanner(SDL_Renderer* r, Hud::Banner b, int cx, int cy) const;
+    // Where the reserve box's middle is on the HUD canvas (safe-area inset included) as draw() places it for this mode, so
+    // the stored item is drawn centred in it. False when the look shows no reserve box. Before this the item was drawn at
+    // a fixed (W/2, 26) with no inset and no regard for the box picture's own size / anchor: 4 px high at 2 % inset
+    // (touching the box's top, Beta 6 "Construct SMW-NSMBWII 1-1"), off in the SMW look (box at y 36).
+    bool reserveBoxCenter(Mode mode, int screenW, int& cx, int& cy) const;
+    // The middle of a frame drawn with its anchor at (x, y) (Hud::frame: top-left = anchor - Offset). Public for the test.
+    static void frameCenter(const SpriteFrame& f, int x, int y, int& cx, int& cy) {
+        cx = x - static_cast<int>(f.ox) + f.w / 2;
+        cy = y - static_cast<int>(f.oy) + f.h / 2;
+    }
 
     static HudLook lookFor(std::string_view style);
     static const char* lookName(HudLook look);

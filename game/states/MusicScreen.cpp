@@ -9,6 +9,7 @@
 #include <map>
 #include <set>
 #include "engine/audio/Audio.h"
+#include "engine/assets/StyleCatalog.h"
 #include "engine/platform/Screen.h"
 #include "engine/platform/Vfs.h"
 
@@ -29,11 +30,34 @@ std::string lower(std::string s) {
 }
 bool isMusicFile(const fs::path& p) {
     const std::string e = lower(p.extension().string());
-    return e == ".ogg" || e == ".mp3" || e == ".wav";
+    return e == ".ogg" || e == ".mp3" || e == ".wav" || e == ".mid" || e == ".midi";
 }
 }  // namespace
 
-void MusicScreen::scan(const std::vector<std::string>& dataDirs) {
+void MusicScreen::scan(const std::vector<std::string>& dataDirs, bool force) {
+    const Uint64 t0 = SDL_GetPerformanceCounter();
+    std::string key;
+    for (const std::string& d : dataDirs) key += d + "|";
+    for (const auto& pack : StyleCatalog::packs()) key += pack.folder + "|";
+    if (!force && !groups_.empty() && key == scanKey_) {  // the cached list: nothing to read
+        SDL_Log("music: list cached (%d groups)", static_cast<int>(groups_.size()));
+        return;
+    }
+    if (job_.valid()) {  // the title already started listing on a worker: take its list
+        std::unique_ptr<MusicScreen> done = job_.get();
+        if (!force && done && done->scanKey_ == key && !done->groups_.empty()) {
+            groups_ = std::move(done->groups_);
+            scanKey_ = key;
+            group_ = track_ = 0;
+            column_ = kGroups;
+            playG_ = playT_ = -1;
+            scroll_[0] = scroll_[1] = 0;
+            SDL_Log("music: list from the background scan (%d tracks), waited %.1f ms", trackCount(),
+                    1000.0 * static_cast<double>(SDL_GetPerformanceCounter() - t0) / static_cast<double>(SDL_GetPerformanceFrequency()));
+            return;
+        }
+    }
+    scanKey_ = key;
     groups_.clear();
     std::map<std::string, Group> styles;  // sorted by style name
     Group general;
@@ -60,6 +84,11 @@ void MusicScreen::scan(const std::vector<std::string>& dataDirs) {
             addTracks(g, seenStyle[style], e.path() / "BGM");
         }
     }
+    for (const auto& pack : StyleCatalog::packs()) {
+        Group& group = styles[pack.style];
+        group.title = pack.style;
+        addTracks(group, seenStyle[pack.style], fs::path(pack.folder) / "BGM");
+    }
     auto byTitle = [](const Track& a, const Track& b) { return lower(a.title) < lower(b.title); };
     std::sort(general.tracks.begin(), general.tracks.end(), byTitle);  // sorted across the data folders, not per folder
     for (auto& [name, g] : styles) std::sort(g.tracks.begin(), g.tracks.end(), byTitle);
@@ -70,6 +99,27 @@ void MusicScreen::scan(const std::vector<std::string>& dataDirs) {
     column_ = kGroups;
     playG_ = playT_ = -1;
     scroll_[0] = scroll_[1] = 0;
+    SDL_Log("music: list scanned, %d tracks in %.1f ms", trackCount(),
+            1000.0 * static_cast<double>(SDL_GetPerformanceCounter() - t0) / static_cast<double>(SDL_GetPerformanceFrequency()));
+}
+
+void MusicScreen::prewarm(const std::vector<std::string>& dataDirs) {
+#if defined(__3DS__) || defined(__WII__) || defined(__WIIU__)
+    (void)dataDirs;  // the consoles list on demand (no worker threads here)
+#else
+    if (job_.valid() || !groups_.empty()) return;
+    job_ = std::async(std::launch::async, [dataDirs] {
+        auto m = std::make_unique<MusicScreen>();
+        m->scan(dataDirs);
+        return m;
+    });
+#endif
+}
+
+std::string MusicScreen::titleTrackPath() const {
+    if (track_ < 0 || track_ >= rowCount(kTracks)) return {};
+    const Track& track = groups_[static_cast<size_t>(group_)].tracks[static_cast<size_t>(track_)];
+    return track.dir + "/" + track.file;
 }
 
 int MusicScreen::trackCount() const {
@@ -129,9 +179,9 @@ void MusicScreen::open() {
     anim::cue(UiSfx::Pop);
 }
 
-void MusicScreen::close() {
+void MusicScreen::close(bool keepPlaying) {
     if (!active_) return;
-    Audio::get().stopBGM();  // the audio folders were never touched, so whatever the stage behind loaded is still right
+    if (!keepPlaying) Audio::get().stopBGM();
     active_ = false;
     playG_ = playT_ = -1;
 }
@@ -143,7 +193,9 @@ void MusicScreen::play(int g, int t) {
     const Track& tr = grp.tracks[static_cast<size_t>(t)];
     Audio& au = Audio::get();
     // By full path: a name with a folder in it is a file for Audio, cached under that path, so SMB's "Overworld" and SMW's never mix.
-    au.restartBGM((fs::path(tr.dir) / tr.file).generic_string(), true);
+    const std::string full = (fs::path(tr.dir) / tr.file).generic_string();
+    if (au.bgm() == full) au.restartBGM(full, true);  // the same song again: cached, instant
+    else au.playBGMAsync(full, true);                 // decoded on a worker: "Loading music" spinner, the list stays alive (b55)
     au.pauseBGM(false);
     playG_ = g;
     playT_ = t;
@@ -203,6 +255,11 @@ void MusicScreen::move(int dy) {
 }
 
 MusicScreen::Action MusicScreen::update(const UiInput& in) {
+    if (pendingTitle_ != Action::None) {
+        const Action action = pendingTitle_;
+        pendingTitle_ = Action::None;
+        return action;
+    }
     if (!active_) return Action::None;
     if (pendingBack_) {
         pendingBack_ = false;
@@ -278,6 +335,9 @@ void MusicScreen::pointer(int uiX, int uiY, bool click, bool held) {
         down_ = true;
         dragging_ = false;
         pressCol_ = pressRow_ = thumbCol_ = -1;
+        if (hit_.titleOriginal.contains(px_, py_)) { pendingTitle_ = Action::TitleOriginal; anim::cue(UiSfx::Ok); down_ = false; return; }
+        if (hit_.titleShuffle.contains(px_, py_)) { pendingTitle_ = Action::TitleShuffle; anim::cue(UiSfx::Ok); down_ = false; return; }
+        if (hit_.titleTrack.contains(px_, py_) && !titleTrackPath().empty()) { pendingTitle_ = Action::TitleTrack; anim::cue(UiSfx::Ok); down_ = false; return; }
         if (hit_.back.contains(px_, py_)) { pendingBack_ = true; down_ = false; return; }
         if (hit_.prev.contains(px_, py_)) { step(-1); anim::cue(UiSfx::Tick); down_ = false; return; }
         if (hit_.next.contains(px_, py_)) { step(1); anim::cue(UiSfx::Tick); down_ = false; return; }
@@ -354,9 +414,19 @@ void MusicScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     kit::panel(r, head);
     kit::icon(r, Icon::Music, head.x + 14, head.cy(), 14, L.accent, true);
     kit::textMid(r, "Music", head.x + 28, head.y, head.h, 9.0f, L.text, kit::Align::Left, kit::Weight::Heavy);
-    const std::string sub = std::to_string(trackCount()) + (trackCount() == 1 ? " track" : " tracks") + " in " + std::to_string(groups_.size()) +
-                            (groups_.size() == 1 ? " group" : " groups");
-    kit::textMid(r, sub, head.r() - 8, head.y, head.h, kSmall, L.textDim, kit::Align::Right);
+    // right-aligned pills sized by their labels (the pixel font at 400x240 is wider than a fixed 30-55 u pill)
+    float titleX = head.r() - 5;
+    auto titleButton = [&](kit::FRect& rc, int slot, const char* label) {
+        const float w = std::max(30.0f, kit::textW(label, kSmall, kit::Weight::Bold) + 12.0f);
+        titleX -= w;
+        rc = {titleX, head.cy() - 8, w, 16};
+        titleX -= 3;
+        kit::button(r, anim::id("music.title", slot), rc, label, false,
+                    {rc.contains(px_, py_), false, false, false}, Icon::None, kSmall);
+    };
+    titleButton(hit_.titleTrack, 1, "Use track");
+    titleButton(hit_.titleShuffle, 2, "Shuffle");
+    titleButton(hit_.titleOriginal, 3, "Original");
 
     // ---- columns
     const float top = head.b() + kGap, barH = 40, footH = 24;
@@ -371,6 +441,7 @@ void MusicScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     if (groups_.empty()) {
         kit::textMid(r, "No music found in the game data.", right.x + 8, right.y, 20, 5.0f, L.textDim);
     }
+    bool rimTarget = false;  // the focused row is on screen this frame (else the gliding rim has nothing to sit on)
     auto column = [&](const FRect& area, int col) {
         const bool focused = column_ == col;
         const bool isGroups = col == kGroups;
@@ -393,7 +464,10 @@ void MusicScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
             const bool playingRow = isGroups ? playG_ == i : (playG_ == group_ && playT_ == i);
             if (on) {
                 kit::roundFill(r, row, kit::rSmall, focused ? kit::withAlpha(L.accent, 0.9f) : kit::withAlpha(L.accent, 0.28f));
-                if (focused) rim_.to(row);
+                if (focused) {
+                    rim_.to(row);
+                    rimTarget = true;
+                }
             } else if (row.contains(px_, py_) && !dragging_) {
                 kit::roundFill(r, row, kit::rSmall, L.hover);
             }
@@ -435,7 +509,21 @@ void MusicScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     };
     column(left, kGroups);
     column(right, kTracks);
-    rim_.draw(r, kit::rSmall + 1, false);
+    // The focus rim glides (spring) toward the focused row. Drawn unclipped it floated over the header gap and the top of the
+    // list (the "grey box" under Back) whenever its row was scrolled out or the focus had just jumped. It now only exists while
+    // a focused row is on screen, and is clipped to the lists' rows.
+    if (!rimTarget) rim_.hide();
+    if (rim_.shown()) {
+        SDL_Rect oldRim{};
+        const bool hadRim = SDL_RenderIsClipEnabled(r) == SDL_TRUE;
+        if (hadRim) SDL_RenderGetClipRect(r, &oldRim);
+        const SDL_Rect rc{static_cast<int>(std::floor(left.x)), static_cast<int>(std::floor(top + kPad)), static_cast<int>(std::ceil(right.r() - left.x)),
+                          static_cast<int>(std::ceil(view_[kGroups]))};
+        SDL_RenderSetClipRect(r, &rc);
+        rim_.draw(r, kit::rSmall + 1, false);
+        if (hadRim) SDL_RenderSetClipRect(r, &oldRim);
+        else SDL_RenderSetClipRect(r, nullptr);
+    }
 
     // ---- transport bar
     const FRect bar{kM, bottom + kGap, cv.w - 2 * kM, barH};

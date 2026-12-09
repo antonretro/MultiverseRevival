@@ -35,6 +35,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }  // feet
+    void setPosition(float x, float y) { homeX_ += x - x_; homeY_ += y - y_; x_ = x; y_ = y; }  // a crate lets it out
     State state() const { return state_; }
     int direction() const { return dir_; }
     bool angry() const { return state_ == State::Warn || state_ == State::Slam || state_ == State::Landed; }

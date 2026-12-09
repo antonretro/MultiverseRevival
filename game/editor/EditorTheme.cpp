@@ -10,6 +10,8 @@
 // Modern layout (D7 C4b): the same picker drawn with the kit (rounded cards, Current badge, focus ring), a search field
 // (Ctrl+F) that filters the cards, a Grid / List switch (kept in editor_ui.json), and saved pictures decoded on worker
 // threads (only the texture upload stays on the UI thread).
+#include <cstdarg>
+#include <cstdio>
 #include <SDL.h>
 #include "engine/platform/Vfs.h"
 #include "engine/platform/GamePad.h"
@@ -21,8 +23,15 @@
 #include <cctype>
 #include "engine/audio/Audio.h"
 #include "engine/ui/Anim.h"
+#include "engine/ui/Loading.h"
 #include "engine/platform/Screen.h"
+#include "engine/assets/Codec.h"
 #include "engine/render/RenderTarget.h"
+#include "engine/render/TexturePrefetch.h"
+#include <chrono>
+#include <future>
+#include <optional>
+#include <thread>
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
 #include "engine/assets/StyleCatalog.h"
@@ -154,11 +163,31 @@ const char* styleFullName(const std::string& code) {
 // A style marked experimental (ThemeSettings "MvrExperimental": true, ours; Anthony 2026-12-01: Wonder and SM64 are
 // experimental, worked on after 1.0): the picker lists it in its own Experimental tab, never the main list. SM64 counts
 // even where its data has no key yet (older play copies). Read once per style.
+// b6-pickerperf: the first picker open parsed every style's ThemeSettings in every data folder here (25-50 ms a file, the
+// 0.8-2 s "open call" of the installed Beta 6). The file's bytes are searched for the key first (the same first file
+// ThemeSettings::load reads; bJson keeps key names as plain bytes, the encrypted kind is a cheap XOR); only a file that
+// mentions it is parsed.
+int settingsMention(const fs::path& dir, const char* name) {  // -1 no ThemeSettings, 0 it never mentions `name`, 1 it does
+    for (const char* file : {"ThemeSettings.sfmb_theme", "ThemeSettings.json"}) {
+        const fs::path p = dir / file;
+        if (!vfs::exists(p)) continue;
+        try {
+            const std::vector<uint8_t> bytes = codec::readFile(p.string());
+            const std::string text = codec::isNeoarcEncrypted(bytes) && !codec::isNeoarcBJson(bytes)
+                                         ? codec::decryptNeoarcJson(bytes) : std::string(bytes.begin(), bytes.end());
+            return text.find(name) != std::string::npos ? 1 : 0;
+        } catch (const std::exception&) {
+            return 1;  // let the real load decide (as before)
+        }
+    }
+    return -1;
+}
 bool styleExperimental(const StyleCatalog& catalog, const std::string& style) {
     static std::map<std::string, bool> cache;
     if (auto it = cache.find(style); it != cache.end()) return it->second;
     bool on = style == "SM64";
     for (const std::filesystem::path& dir : StyleCatalog::styleFolders(catalog.dataDirs(), style)) {
+        if (settingsMention(dir, "MvrExperimental") != 1) continue;  // no file, or no such key: nothing to parse
         ThemeSettings settings;
         settings.load(dir.string());
         const nlohmann::json& j = settings.raw();
@@ -237,13 +266,69 @@ std::string Editor::commandText(const std::string& id) const {
 
 // ---------------------------------------------------------------- menu
 
+// Simple timer log (b55): "theme menu: open call N ms", "first picture N ms after opening", "M pictures ready N ms after opening
+// (closed)". Number of opens in this run tells first open (cold) from a reopen (warm).
+namespace {
+uint32_t gThemeOpenT0 = 0, gThemeOpens = 0;
+bool gThemeFirstLogged = false;
+void themeLog(const char* fmt, ...) {  // SDL_Log and theme_timing.log next to the exe (the user dir)
+    char buf[256];
+    va_list ap;
+    va_start(ap, fmt);
+    SDL_vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    SDL_Log("%s", buf);
+    // The file only when asked for (MVR_THEME_TIMING=1), so players' folders don't collect an ever-growing log.
+    static const bool toFile = SDL_getenv("MVR_THEME_TIMING") != nullptr;
+    if (!toFile) return;
+    if (std::FILE* f = std::fopen((vfs::userDir() + "theme_timing.log").c_str(), "a")) { std::fprintf(f, "%s\n", buf); std::fclose(f); }
+}
+// The finer lines (each picture, each slow frame; b6-pickerperf) only when timing is asked for (MVR_THEME_TIMING=1).
+bool themeTiming() {
+    static const bool on = SDL_getenv("MVR_THEME_TIMING") != nullptr;
+    return on;
+}
+}  // namespace
+
+std::pair<std::string, std::string> Editor::pickerPair(const std::string& style, const std::string& theme) const {
+    const StyleCatalog& cat = viewer_.catalog();
+    const std::string base = cat.twinOf(style);
+    if (base.empty()) return {style, theme};
+    auto lowered = [](std::string s) { for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
+    if (lowered(style) == "sml1gb") {
+        const StyleCatalog::Pair p = cat.canonical(style, theme);
+        return {p.style.empty() ? base : p.style, p.theme};
+    }
+    const std::vector<std::string> th = cat.themes(base);  // a DEMO2 pack's theme: the same name, or its renamed one, in the base
+    for (const std::string& t : {theme, StyleCatalog::rename(base, theme)})
+        for (const std::string& x : th)
+            if (!t.empty() && lowered(x) == lowered(t)) return {base, x};
+    return {base, theme};
+}
+
+std::string Editor::pickerThemeSelected() const {
+    if (mode_ != Mode::Theme || themeStyle_ < 0 || themeStyle_ >= static_cast<int>(themeStyles_.size())) return {};
+    auto it = styleThemes_.find(themeStyles_[static_cast<size_t>(themeStyle_)]);
+    if (it == styleThemes_.end() || themeCard_ < 0 || themeCard_ >= static_cast<int>(it->second.size())) return {};
+    return it->second[static_cast<size_t>(themeCard_)];
+}
+
 void Editor::openThemeMenu() {
     if (mode_ == Mode::Playtest) return;
+    gThemeOpenT0 = SDL_GetTicks();
+    gThemeFirstLogged = false;
+    ++gThemeOpens;
+    struct OpenLog {
+        ~OpenLog() { themeLog("theme menu: open #%u call took %u ms", gThemeOpens, SDL_GetTicks() - gThemeOpenT0); }
+    } openLog;
     // Experimental styles (Wonder, SM64 ...) have their own tab, never the main list (Anthony, 2026-12-01).
     themeMain_.clear();
     themeExpList_.clear();
     for (const std::string& st : viewer_.styleNames()) (styleExperimental(viewer_.catalog(), st) ? themeExpList_ : themeMain_).push_back(st);
-    const std::string cur = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
+    const uint32_t tLists = SDL_GetTicks() - gThemeOpenT0;  // (b6-pickerperf: the open call's steps in theme_timing.log)
+    const std::string levelStyle = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
+    const auto shown = pickerPair(levelStyle, viewer_.themeName());  // the entry the picker lists (the file keeps its own name)
+    const std::string cur = shown.first;
     themeExp_ = !themeExpList_.empty() && std::find(themeExpList_.begin(), themeExpList_.end(), cur) != themeExpList_.end();
     themeStyles_ = themeExp_ ? themeExpList_ : themeMain_;
     if (themeStyles_.empty()) { toast("No game styles found"); return; }
@@ -256,12 +341,17 @@ void Editor::openThemeMenu() {
     // a second open is instant.
     previewQueue_.clear();
     previewQueued_.clear();
+    previewSeen_.clear();  // (the classic Themes strip fills it too)
     themeIdle_ = 0;
     // The open stage's own style: its themes are known without a preview stage.
-    styleThemes_[cur] = viewer_.themeNames();
+    styleThemes_[cur] = cur == levelStyle ? viewer_.themeNames() : viewer_.previewThemes(cur);  // a twin: the official entry's list
     const auto& themes = styleThemes_[cur];
-    auto t = std::find(themes.begin(), themes.end(), viewer_.themeName());
+    auto t = std::find(themes.begin(), themes.end(), shown.second);
     themeCard_ = t == themes.end() ? 0 : static_cast<int>(t - themes.begin());
+    themeLog("theme menu: open #%u steps: style lists %u ms, focused style's themes %u ms", gThemeOpens, tLists,
+             SDL_GetTicks() - gThemeOpenT0 - tLists);
+    ticksSinceDraw_ = 1000;
+    drawnSinceRender_ = false;
     mode_ = Mode::Theme;
     playSE(MenuSound::Confirm);
 }
@@ -270,7 +360,7 @@ void Editor::setThemeTab(bool experimental) {
     if (experimental == themeExp_ || (experimental && themeExpList_.empty()) || (!experimental && themeMain_.empty())) return;
     themeExp_ = experimental;
     themeStyles_ = experimental ? themeExpList_ : themeMain_;
-    const std::string cur = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
+    const std::string cur = pickerPair(viewer_.styleName().empty() ? "SMB" : viewer_.styleName(), viewer_.themeName()).first;
     auto it = std::find(themeStyles_.begin(), themeStyles_.end(), cur);
     themeStyle_ = it == themeStyles_.end() ? 0 : static_cast<int>(it - themeStyles_.begin());
     themeCard_ = themeScroll_ = 0;
@@ -280,12 +370,19 @@ void Editor::setThemeTab(bool experimental) {
 }
 
 void Editor::closeThemeMenu() {
+    themeLog("theme menu: open #%u closed after %u ms, %zu pictures held", gThemeOpens, SDL_GetTicks() - gThemeOpenT0, previews_.size());
     setThemeSearch(false);
     themeQuery_.clear();
     drainPreviewLoads();
-    if (viewer_.previewing()) viewer_.endPreview();
+    endWarmUp();
+    if (viewer_.previewing()) viewer_.endPreview();  // (3DS: previewViewer() is the stage's viewer; elsewhere normally never)
+#ifdef __3DS__
+    previewHeldStyle_.clear();
+#endif
     previewQueue_.clear();
     previewQueued_.clear();
+    syncPreviewWait(false);
+    if (!bgPreviews_) releasePreviewViewer();  // small memory: the sample stage's style sheets go with the picker
     mode_ = Mode::Edit;
     viewer_.setCamera(camX_, camY_);
 }
@@ -299,37 +396,75 @@ void Editor::applyTheme(const std::string& style, const std::string& theme) {
     raw["GameTheme"] = style;
     raw["Theme"] = theme;
     startSwitchFx();
-    settingsChanged("GameTheme");  // applySettings: style, theme, sprites (and the palette icons, paletteSheet)
+    settingsChanged("GameTheme");  // applySettings: style, theme, sprites (and the palette icons, paletteSheet); shows "Loading theme"
     toast("Theme: " + style + " / " + theme);
 }
 
 // A cheap fingerprint of a style's files: names, sizes and dates of its ThemeSettings and Sprite folder, per data folder.
+// (PreviewHashes::compute. The picker gets it from the worker thread, hashKnown; this walks here only as a fallback.)
 std::string Editor::styleHash(const std::string& style) const {
     if (auto it = styleHashes_.find(style); it != styleHashes_.end()) return it->second;  // the folder walk is slow
-    std::ostringstream h;
-    std::error_code ec;
-    std::vector<fs::path> dirs;
-    for (const std::string& root : viewer_.dataDirs())
-        dirs.push_back(style == "SMB" && !vfs::exists(fs::path(root) / "Resources" / "GameThemes" / style)
-                           ? fs::path(root) / "Resources" / "Sprite"
-                           : fs::path(root) / "Resources" / "GameThemes" / style);
-    if (StyleCatalog::packFor(style)) dirs = StyleCatalog::styleFolders(viewer_.dataDirs(), style);
-    for (const fs::path& dir : dirs) {
-        if (!vfs::exists(dir)) continue;
-        uint64_t sum = 0, count = 0;
-        for (const auto& e : vfs::listRecursive(dir)) {  // names and sizes (packed files have no dates)
-            sum = sum * 31 + std::hash<std::string>{}(e.path().filename().string()) + static_cast<uint64_t>(e.file_size());
-            ++count;
-        }
-        h << dir.string() << ':' << count << ':' << sum << '\n';
+    std::string h;
+    if (previewHashes_.ready(style, h)) return styleHashes_[style] = h;
+    return styleHashes_[style] = PreviewHashes::compute(viewer_.dataDirs(), style);
+}
+
+bool Editor::hashKnown(const std::string& style) {
+    if (styleHashes_.count(style)) return true;
+    std::string h;
+    if (previewHashes_.ready(style, h)) {
+        styleHashes_[style] = std::move(h);
+        return true;
     }
-    h << "sample v1\n";  // bump when the sample stage changes
-    return styleHashes_[style] = h.str();
+    if (!previewHashes_.started()) previewHashes_.start(viewer_.dataDirs(), viewer_.styleNames());
+    previewHashes_.want(style);
+    return false;
+}
+
+// Is there a PNG for this theme at all (checked against the style's files or not)? One directory listing per style.
+bool Editor::pngExists(const std::string& style, const std::string& theme) {
+    auto it = pngNames_.find(style);
+    if (it == pngNames_.end()) {
+        std::set<std::string>& names = pngNames_[style];
+        std::error_code ec;
+        const fs::path dir = fs::path(saveDir_).parent_path() / "ThemePreviews" / style;
+        for (fs::directory_iterator d(dir, ec), end; !ec && d != end; d.increment(ec))
+            if (d->path().extension() == ".png") names.insert(d->path().stem().string());
+        it = pngNames_.find(style);
+    }
+    return it->second.count(theme) > 0;
+}
+
+// Pictures shown before their style's fingerprint was ready: once it is, a stale one is drawn again (it stays on screen until
+// the new one replaces it), a current one is simply kept.
+void Editor::checkPreviews() {
+    for (auto it = previewUnchecked_.begin(); it != previewUnchecked_.end();) {
+        const size_t bar = it->find('|');
+        const std::string style = it->substr(0, bar), theme = it->substr(bar + 1);
+        if (previewLoads_.count(*it) || !hashKnown(style)) { ++it; continue; }  // (its decode lands first)
+        if (!previewOnDisk(style, theme) && !previewRedraw_.count(*it)) {
+            previewRedraw_.insert(*it);
+            previewQueued_.insert(*it);
+            previewQueue_.push_back({style, theme});
+        }
+        it = previewUnchecked_.erase(it);
+    }
 }
 
 SDL_Texture* Editor::previewFor(const std::string& style, const std::string& theme) {
     const std::string k = key(style, theme);
-    if (auto it = previews_.find(k); it != previews_.end()) { previewUsed_[k] = ticks_; return it->second; }
+    if (auto it = previews_.find(k); it != previews_.end()) {
+        previewUsed_[k] = ticks_;
+        if (previewRedraw_.count(k) && !previewQueued_.count(k)) {  // a stale picture whose redraw was dropped when the menu closed
+            previewQueued_.insert(k);
+            previewQueue_.push_back({style, theme});
+        }
+        if (!gThemeFirstLogged && it->second) {
+            gThemeFirstLogged = true;
+            themeLog("theme menu: open #%u first picture drawn %u ms after opening", gThemeOpens, SDL_GetTicks() - gThemeOpenT0);
+        }
+        return it->second;
+    }
     if (previewFailed_.count(k)) return nullptr;
     if (!previewQueued_.count(k)) {
         previewQueued_.insert(k);
@@ -350,10 +485,9 @@ bool Editor::previewOnDisk(const std::string& style, const std::string& theme) {
             std::string stored((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
             cacheValid_[style] = !stored.empty() && stored == styleHash(style);
         }
-        std::error_code ec;
-        if (cacheValid_[style])
-            for (fs::directory_iterator d(dir, ec), end; !ec && d != end; d.increment(ec))
-                if (d->path().extension() == ".png") names.insert(d->path().stem().string());
+        pngExists(style, theme);  // the listing
+        if (cacheValid_[style]) names = pngNames_[style];
+        else stalePngs_[style] = pngNames_[style];  // made before the style's files changed: drawn again, never loaded
         it = previewOnDisk_.find(style);
     }
     return it->second.count(theme) > 0;
@@ -378,32 +512,74 @@ void Editor::trimPreviews() {
     }
 }
 
+// SDL_RENDER_DEVICE_RESET: every texture made before it is dead. Each is freed and made again when next drawn (card
+// pictures from their PNGs, the palette sheet from its folder). The viewer does its own (LevelViewer::render).
+void Editor::dropTexturesAfterReset() {
+    renderResets_ = LevelViewer::renderResets();
+    for (auto& [k, t] : previews_) if (t) SDL_DestroyTexture(t);
+    previews_.clear();
+    previewUsed_.clear();
+    previewQueue_.clear();
+    previewQueued_.clear();
+    paletteTex_.reset();
+    paletteKey_.clear();
+    paletteCleanKey_.clear();
+    if (paletteClean_) SDL_DestroyTexture(paletteClean_);
+    paletteClean_ = nullptr;
+    for (auto& [n, t] : charHeads_) if (t) SDL_DestroyTexture(t);
+    charHeads_.clear();
+    freeCostumeThumbs();
+    for (SDL_Texture*& icon : toolIcons_) {
+        if (icon) SDL_DestroyTexture(icon);
+        icon = nullptr;
+    }
+    for (SDL_Texture** t : {&previewTarget_, &lastFrame_, &fxFrame_}) {  // render targets (made again when needed)
+        if (*t) SDL_DestroyTexture(*t);
+        *t = nullptr;
+    }
+    tplEd_.forgetTextures();  // the enemy template editor's pictures, if it is open
+}
+
 // Makes one picture: from its PNG when the cache is valid, else by drawing the sample stage (and saving the PNG).
 // keep = false (background fill): no texture is kept. Returns true when it drew the sample stage.
 bool Editor::makePreview(const std::string& style, const std::string& theme, bool keep, LevelViewer* via) {
     const std::string k = key(style, theme);
-    if (previews_.count(k)) return false;
+    const bool redraw = previewRedraw_.erase(k) > 0;  // a stale picture on screen: drawn again, replaced below
+    if (previews_.count(k) && !redraw) return false;
     bool drew = false;
     const fs::path dir = fs::path(saveDir_).parent_path() / "ThemePreviews" / style;
     const fs::path png = dir / (theme + ".png");
     std::error_code ec;
-    if (!cacheValid_.count(style)) {
-        std::ifstream f(dir / "hash.txt", std::ios::binary);
-        std::string stored((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-        cacheValid_[style] = !stored.empty() && stored == styleHash(style);
-    }
+    previewOnDisk(style, theme);  // the hash check (cacheValid_) and the listing, before a new hash.txt can be written below
     SDL_Surface* small = nullptr;
-    if (cacheValid_[style] && vfs::exists(png)) small = vfs::loadSurface(png);
+    if (cacheValid_[style] && !stalePngs_[style].count(theme) && vfs::exists(png)) small = vfs::loadSurface(png);
     if (!small) {
+        const Uint64 t0 = SDL_GetPerformanceCounter();
+        auto msSince = [](Uint64 t) { return (SDL_GetPerformanceCounter() - t) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency()); };
         if (!previewTarget_) previewTarget_ = SDL_CreateTexture(r_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET,
                                                                 ScreenLayout::kWorldW, ScreenLayout::kWorldH);
-        if (!(via ? *via : viewer_).renderPreview(style, theme, previewTarget_)) { previewFailed_.insert(k); return false; }
+        LevelViewer& pv = via ? *via : previewViewer();
+        // setupLevel names the window after the stage it sets up: the sample stage must not leave its name there.
+        SDL_Window* win = SDL_RenderGetWindow(r_);
+        const std::string title = win ? SDL_GetWindowTitle(win) : "";
+        bool rendered = false;
+        {
+            std::optional<prefetch::ShareScope> share;  // the focused card's Apply prefetch is copied, never used up
+            if (&pv != &viewer_) share.emplace();
+            syncPreviewViewer(pv);  // (inside the scope: setCharacter loads MarioSmall / MarioBig, which Apply may have asked for)
+            rendered = pv.renderPreview(style, theme, previewTarget_);
+        }
+        if (win) SDL_SetWindowTitle(win, title.c_str());
+        if (!rendered) { previewFailed_.insert(k); return false; }
         drew = true;
+        const double drawMs = msSince(t0);
+        const Uint64 t1 = SDL_GetPerformanceCounter();
         SDL_Surface* full = SDL_CreateRGBSurfaceWithFormat(0, ScreenLayout::kWorldW, ScreenLayout::kWorldH, 32, SDL_PIXELFORMAT_ARGB8888);
         SDL_Texture* old = SDL_GetRenderTarget(r_);
         SDL_SetRenderTarget(r_, previewTarget_);
         SDL_RenderReadPixels(r_, nullptr, SDL_PIXELFORMAT_ARGB8888, full->pixels, full->pitch);
         SDL_SetRenderTarget(r_, old);
+        const double readMs = msSince(t1);
         small = SDL_CreateRGBSurfaceWithFormat(0, kPrevW, kPrevH, 32, SDL_PIXELFORMAT_ARGB8888);
         SDL_BlitScaled(full, nullptr, small, nullptr);
         SDL_FreeSurface(full);
@@ -412,10 +588,36 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
             std::ofstream(dir / "hash.txt", std::ios::binary) << styleHash(style);
             cacheValid_[style] = true;
         }
-        if (IMG_SavePNG(small, png.string().c_str()) == 0) previewOnDisk_[style].insert(theme);
-        else if (!keep) previewFailed_.insert(k);  // could not write it: the background pass does not try it again every frame
+        // The PNG is encoded and written on a worker thread (b6-pickerperf), into <theme>.png.tmp and then renamed, so a
+        // decode never reads half a file. pollPreviewSaves counts it as on disk when it is done.
+        const std::string pngName = png.string();
+#ifdef __3DS__
+        const bool saved = IMG_SavePNG(small, pngName.c_str()) == 0;  // (no worker threads for this on the 3DS)
+        std::promise<int> p;
+        p.set_value(saved ? 1 : 0);
+        previewSaves_.push_back({style, theme, pngName, p.get_future()});
+#else
+        if (SDL_Surface* copy = SDL_DuplicateSurface(small)) {
+            previewSaves_.push_back({style, theme, pngName, std::async(std::launch::async, [copy, pngName] {
+                const std::string tmp = pngName + ".tmp";
+                const bool ok = IMG_SavePNG(copy, tmp.c_str()) == 0;
+                SDL_FreeSurface(copy);
+                std::error_code e;
+                if (!ok) { fs::remove(tmp, e); return 0; }
+                fs::remove(pngName, e);  // (MinGW's rename does not replace an existing file)
+                e.clear();
+                fs::rename(tmp, pngName, e);
+                return e ? 2 : 1;  // 2: the old file is held open (a decode); pollPreviewSaves renames it later
+            })});
+        } else if (!keep) {
+            previewFailed_.insert(k);  // out of memory: the background pass does not try it again every frame
+        }
+#endif
+        if (themeTiming()) themeLog("theme picture %s / %s: drawn %.1f ms, read back %.1f ms, total %.1f ms (PNG saved on a worker)", style.c_str(),
+                 theme.c_str(), drawMs, readMs, msSince(t0));
     }
-    if (keep) {
+    if (keep || previews_.count(k)) {  // (a redraw replaces the stale texture even from the background pass)
+        if (auto old = previews_.find(k); old != previews_.end() && old->second) SDL_DestroyTexture(old->second);
         previews_[k] = SDL_CreateTextureFromSurface(r_, small);
         previewUsed_[k] = ticks_;
     }
@@ -455,6 +657,12 @@ void Editor::tickThemeMenu() {
     // never more than one per frame.
     ++themeIdle_;
     trimPreviews();
+    {  // b55: the spinner while theme pictures are made (b6-pickerperf: only ones on screen; not the idle fill's off-screen ones)
+        bool waiting = !previewLoads_.empty();
+        for (size_t i = 0; i < previewQueue_.size() && !waiting; ++i)
+            waiting = previewSeen_.count(key(previewQueue_[i].first, previewQueue_[i].second)) > 0;
+        syncPreviewWait(waiting);
+    }
     for (auto it = previewLoads_.begin(); it != previewLoads_.end();) {  // decoded pictures: only the upload is here
         if (it->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) { ++it; continue; }
         const std::string k = it->first;
@@ -470,52 +678,183 @@ void Editor::tickThemeMenu() {
             if (const auto st = k.substr(0, bar); previewOnDisk_.count(st)) previewOnDisk_[st].erase(k.substr(bar + 1));
         }
     }
+    checkPreviews();
     const Uint64 start = SDL_GetPerformanceCounter();
     const double freq = static_cast<double>(SDL_GetPerformanceFrequency());
+    auto spentMs = [&] { return (SDL_GetPerformanceCounter() - start) / freq * 1000.0; };
+    // b6-pickerperf (previewsched, game/editor/PreviewSchedule.h): saved pictures decode on worker threads and never wait
+    // behind one that must be drawn; a drawing first has its style's sheets decoded on the prefetch workers ("warm-up"),
+    // then draws when they are ready, at most one per few frames and only with budget left in this frame.
     bool made = false;
-    while (!previewQueue_.empty()) {
-        size_t pick = previewQueue_.size();
-        for (int pass = 0; pass < 3 && pick == previewQueue_.size(); ++pass)
-            for (size_t i = 0; i < previewQueue_.size(); ++i) {
-                const auto& q = previewQueue_[i];
-                const bool seen = previewSeen_.count(key(q.first, q.second)) > 0;
-                if (pass == 0 ? (seen && q.first == cur) : pass == 1 ? seen : true) { pick = i; break; }
-            }
-        const auto [style, theme] = previewQueue_[pick];
-        const bool cached = previewOnDisk(style, theme);
-        if (!cached && themeIdle_ < 20) break;  // wait for a quiet moment for the expensive kind
-        if (cached && previewLoads_.size() >= 4) break;  // enough decodes in flight
-        previewQueue_.erase(previewQueue_.begin() + static_cast<std::ptrdiff_t>(pick));
-        made = true;
-        if (cached) {  // a saved picture: decoded on a worker thread (vfs is thread-safe), uploaded in a later tick
+    ++ticksSinceDraw_;
+    if (!warm_.key.empty()) ++warm_.ticks;
+    const char* did = "";
+    bool drawCandidate = false;  // only the first picture to draw in the order is warmed / drawn
+    std::vector<size_t> doneIdx;
+    for (const size_t i : previewsched::order(previewQueue_, previewSeen_, cur, previewHeldStyle_, warm_.key)) {
+        const auto [style, theme] = previewQueue_[i];
+        // b6-themespeed: a saved picture shows at once, even while its style's fingerprint is still being made on the worker
+        // thread (checkPreviews draws it again if it turns out stale). Drawings wait for the fingerprint (never a walk here).
+        const std::string k = key(style, theme);
+        const bool known = hashKnown(style), redraw = previewRedraw_.count(k) > 0;
+        const bool cached = !redraw && (known ? previewOnDisk(style, theme) : pngExists(style, theme));
+        if (!cached && drawCandidate) continue;
+        previewsched::State st;
+        st.idleTicks = themeIdle_;
+        st.ticksSinceDraw = ticksSinceDraw_;
+        st.spentMs = spentMs();
+        st.loadsInFlight = static_cast<int>(previewLoads_.size());
+        st.savesInFlight = static_cast<int>(previewSaves_.size());
+        st.warming = !cached && warm_.key == k;
+        st.warmTicks = warm_.ticks;
+        st.warmPending = st.warming ? prefetch::pending(warm_.files) : 0;
+        st.drawnSinceRender = drawnSinceRender_;
+        const previewsched::Step step = previewsched::decide(previewBudget_, st, {cached, known});
+        if (!cached && known) drawCandidate = true;
+        if (step == previewsched::Step::Stop) break;
+        if (step == previewsched::Step::Skip) continue;
+        if (step == previewsched::Step::Load) {  // a saved picture: decoded on a worker thread (vfs is thread-safe), uploaded in a later tick
+            if (!known) previewUnchecked_.insert(k);
             const fs::path png = fs::path(saveDir_).parent_path() / "ThemePreviews" / style / (theme + ".png");
-            previewLoads_[key(style, theme)] = std::async(std::launch::async, [png] { return vfs::loadSurface(png); });
+            previewLoads_[k] = std::async(std::launch::async, [png] { return vfs::loadSurface(png); });
+            doneIdx.push_back(i);
+            made = true;
+            did = "load";
             continue;
         }
-        const bool drew = makePreview(style, theme, true);
-        if (drew || (SDL_GetPerformanceCounter() - start) / freq * 1000.0 >= 3.0) break;
+        if (step == previewsched::Step::Warm) {  // its sheets decode on the prefetch workers; drawn in a later tick
+            endWarmUp();
+            warm_.key = k;
+            warm_.files = previewViewer().previewSpriteFiles(style, theme);
+            warm_.ticks = 0;
+            prefetch::add(warm_.files);
+            made = true;
+            did = "warm";
+            continue;
+        }
+        // Draw: the sheets are decoded (or the wait timed out); the UI thread sets the sample stage up and uploads them.
+        if (themeTiming()) themeLog("theme picture %s / %s: %zu sheets warmed in %d ticks (%d still decoding)", style.c_str(), theme.c_str(),
+                 warm_.files.size(), warm_.ticks, st.warmPending);
+        doneIdx.push_back(i);
+        makePreview(style, theme, true);
+        previewHeldStyle_ = style;
+        ticksSinceDraw_ = 0;
+        drawnSinceRender_ = true;
+        endWarmUp();
+        made = true;
+        did = "draw";
+        break;  // (a drawing is the frame's one big piece of work)
     }
-    previewSeen_.clear();
+    std::sort(doneIdx.rbegin(), doneIdx.rend());
+    for (const size_t i : doneIdx) previewQueue_.erase(previewQueue_.begin() + static_cast<std::ptrdiff_t>(i));
+    // (previewSeen_ is cleared when the picker renders, Editor::renderUi, not here: with several ticks per frame the order
+    // would flip between ticks)
+    if (const double ms = spentMs(); ms >= 8.0 && themeTiming()) themeLog("theme menu: picture work took %.1f ms in one frame (%s)", ms, did);
     if (made) return;
-    for (const std::string& s : themeStyles_)
-        if (!styleThemes_.count(s)) {
-            styleThemes_[s] = viewer_.previewThemes(s);
-            return;
-        }
-    // Idle for 1.5 s and nothing waiting: make the focused style's other pictures (the player is likely to scroll to them),
-    // one drawing per quiet frame, so scrolling and later opens find them on disk. A drawing cannot be split across
-    // frames (it needs the sample stage on the main thread), which is why this waits for a real pause.
-    if (themeIdle_ < 90 || !previewQueue_.empty()) return;
-    for (const std::string& s : {cur}) {
-        const auto t = styleThemes_.find(s);
-        if (t == styleThemes_.end()) continue;
-        for (const std::string& th : t->second) {
-            const std::string k = key(s, th);
-            if (previews_.count(k) || previewFailed_.count(k) || previewOnDisk(s, th)) continue;
-            makePreview(s, th, false);
-            return;
-        }
+    {  // other styles' theme lists (their icons need the first theme): as many as fit in ~2 ms, not one per frame (b6-themespeed)
+        // b6-pickerperf: only the styles the list shows (a list can cost a ThemeSettings parse, 25-50 ms; all 36 of them
+        // were the stutter of the first second after opening). Scrolling the list brings the next ones.
+        bool listed = false;
+        const ThemeLayout tl = themeLayout(modern(), modern() && themeList_);
+        const size_t first = static_cast<size_t>(std::max(0, styleScroll_));
+        const size_t last = std::min(themeStyles_.size(), first + static_cast<size_t>(std::max(1, tl.styles.h / kStyleRow)) + 1);
+        for (size_t si = first; si < last; ++si)
+            if (const std::string& s = themeStyles_[si]; !styleThemes_.count(s)) {
+                const double before = spentMs();
+                styleThemes_[s] = viewer_.previewThemes(s);
+                listed = true;
+                if (const double ms = spentMs() - before; ms >= 8.0 && themeTiming())
+                    themeLog("theme menu: %s's theme list took %.1f ms", s.c_str(), ms);
+                if (spentMs() >= 2.0) return;
+            }
+        if (listed) return;
     }
+    // Idle for 1.5 s and nothing waiting: the focused style's other pictures join the line (the player is likely to scroll to
+    // them), so scrolling and later opens find them on disk. They go through the same warm-up and budget as the cards.
+    if (themeIdle_ < 90 || !previewQueue_.empty()) return;
+    const auto t = styleThemes_.find(cur);
+    if (t == styleThemes_.end() || !hashKnown(cur)) return;
+    for (const std::string& th : t->second) {
+        const std::string k = key(cur, th);
+        if (previews_.count(k) || previewFailed_.count(k) || previewQueued_.count(k) || previewOnDisk(cur, th)) continue;
+        previewQueued_.insert(k);
+        previewQueue_.push_back({cur, th});
+    }
+}
+
+LevelViewer& Editor::previewViewer() {
+#ifdef __3DS__
+    return viewer_;  // one sheet set in memory: the stage's viewer draws the sample stage (closeThemeMenu / the strip end it)
+#else
+    return ownPreviewViewer();
+#endif
+}
+
+LevelViewer& Editor::ownPreviewViewer() {
+    if (!previewViewer_) previewViewer_ = std::make_unique<LevelViewer>(r_, viewer_.dataDirs(), true);
+    return *previewViewer_;
+}
+
+void Editor::releasePreviewViewer() {
+#if defined(__3DS__) || defined(__WII__) || defined(__WIIU__) || defined(__ANDROID__)
+    if (previewViewer_) {  // small memory: the sample stage's style sheets go when nothing draws pictures
+        previewViewer_.reset();
+        previewHeldStyle_.clear();
+    }
+#endif
+}
+
+void Editor::syncPreviewViewer(LevelViewer& pv) {
+    if (&pv == &viewer_) return;
+    pv.setHdTextures(viewer_.hdTextures());  // (takes effect at the sample stage's set-up)
+    const std::string who = viewer_.chosenCharacter();
+    if (pv.chosenCharacter() != who) pv.setCharacter(who);
+}
+
+void Editor::endWarmUp() {
+    if (!warm_.files.empty()) prefetch::forget(warm_.files);  // sheets the drawing did not take (a guess that missed)
+    warm_ = WarmUp{};
+}
+
+void Editor::pollPreviewSaves(bool wait) {
+    for (auto it = previewSaves_.begin(); it != previewSaves_.end();) {
+        bool ok = false;
+        if (!it->renameLeft) {
+            if (!wait && it->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) { ++it; continue; }
+            const int r = it->done.get();
+            ok = r == 1;
+            it->renameLeft = r == 2;
+        }
+        if (it->renameLeft) {  // Windows: a reader (a decode of the old picture) had the file open; try again (5 s at most)
+            std::error_code e;
+            fs::remove(it->png, e);
+            fs::rename(it->png + ".tmp", it->png, e);
+            if (e && ++it->tries < 300 && !wait) { ++it; continue; }
+            if (e && wait)
+                for (int n = 0; n < 50 && e; ++n) {  // (exit / tests: a few short tries)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    e.clear();
+                    fs::remove(it->png, e);
+                    fs::rename(it->png + ".tmp", it->png, e);
+                }
+            ok = !e;
+            if (!ok) fs::remove(it->png + ".tmp", e);
+        }
+        const std::string k = key(it->style, it->theme);
+        if (ok) {
+            previewOnDisk_[it->style].insert(it->theme);
+            pngNames_[it->style].insert(it->theme);
+            stalePngs_[it->style].erase(it->theme);
+        } else if (!previews_.count(k)) {
+            previewFailed_.insert(k);  // could not write it: the background pass does not try it again every frame
+        }
+        it = previewSaves_.erase(it);
+    }
+}
+
+void Editor::syncPreviewWait(bool open) {
+    if (open && !previewWaitId_) previewWaitId_ = LoadingIndicator::get().begin("Loading previews");
+    else if (!open && previewWaitId_) { LoadingIndicator::get().end(previewWaitId_); previewWaitId_ = 0; }
 }
 
 void Editor::tickBackgroundPreviews() {
@@ -532,20 +871,30 @@ void Editor::tickBackgroundPreviews() {
     while (bgNext_ < bgStyles_.size()) {
         const std::string& st = bgStyles_[bgNext_];
         if (!styleThemes_.count(st)) { bgStep_ = "themes"; styleThemes_[st] = viewer_.previewThemes(st); return; }
-        if (!previewOnDisk_.count(st)) { bgStep_ = "hash"; previewOnDisk(st, ""); return; }  // hash + directory listing (a folder walk)
-        for (const std::string& th : styleThemes_[st]) {
-            // done already: failed, saved, or made by the picker this run (makePreview returns at once for those, so
-            // they must not be picked again every frame)
-            if (previewFailed_.count(key(st, th)) || previews_.count(key(st, th)) || previewOnDisk(st, th)) continue;
-            if (!bgViewer_) { bgStep_ = "viewer"; bgViewer_ = std::make_unique<LevelViewer>(r_, viewer_.dataDirs(), true); return; }
-            bgStep_ = "picture";
-            makePreview(st, th, false, bgViewer_.get());  // saved as PNG, no texture kept
+        if (!previewOnDisk_.count(st)) {  // hash (a folder walk, on the worker thread) + directory listing
+            bgStep_ = "hash";
+            if (hashKnown(st)) previewOnDisk(st, "");
             return;
         }
-        bgViewer_.reset();  // the style is done: free its pictures
+        auto saving = [&](const std::string& th) {  // its PNG is being written on a worker thread (pollPreviewSaves)
+            for (const PendingSave& s : previewSaves_) if (s.style == st && s.theme == th) return true;
+            return false;
+        };
+        for (const std::string& th : styleThemes_[st]) {
+            // done already: failed, saved (or being saved), or made by the picker this run (makePreview returns at once for
+            // those, so they must not be picked again every frame)
+            if (previewFailed_.count(key(st, th)) || previews_.count(key(st, th)) || previewOnDisk(st, th) || saving(th)) continue;
+            if (!previewViewer_) { bgStep_ = "viewer"; ownPreviewViewer(); return; }
+            bgStep_ = "picture";
+            makePreview(st, th, false, &ownPreviewViewer());  // saved as PNG, no texture kept (never the stage's viewer)
+#ifndef __3DS__
+            previewHeldStyle_ = st;
+#endif
+            return;
+        }
+        if (mode_ == Mode::Edit) releasePreviewViewer();  // small memory: the style is done, its sheets go
         ++bgNext_;
     }
-    bgViewer_.reset();
     bgDone_ = true;
 }
 

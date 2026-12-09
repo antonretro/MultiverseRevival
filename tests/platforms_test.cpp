@@ -76,6 +76,10 @@ static void solid() {
     CHECK(cellAt(solidCells(0, 0, 3, 3, 1, none), 1, 1)->tile == 25, "Solid: SubType 1 centre is tile 25");
     CHECK(solidCells(0, 0, 0, 0, 0, none).size() == 4, "Solid: size is at least 2 x 2");
     CHECK(cellAt(v, 2, 0)->coll == PlatformCell::Coll::Solid && tileCollision(242) == TileCollision::Solid && tileCollision(8) == TileCollision::Solid, "Solid: all cells block");
+    // Draw order: Solid cells are main tiles (15), over Semi Solid bodies (14) whatever the placement order.
+    auto body = semiSolidCells(0, 0, 4, 3, 0, true, 16, none);
+    CHECK(platformCellPriority(*cellAt(v, 2, 0)) == 15 && platformCellPriority(*cellAt(body, 0, 0)) == 14,
+          "Solid cells draw at 15, over a body-only Semi Solid (14)");
 }
 
 static void mushroomIsland() {
@@ -98,6 +102,19 @@ static void mushroomIsland() {
           "Mushroom Island: even width has 2-col stalk top (0x16, 0x17)");
     CHECK(cellAt(v4, 3, 6)->tile == 0x26 && cellAt(v4, 4, 6)->tile == 0x27,
           "Mushroom Island: even width has 2-col stalk body (0x26, 0x27)");
+
+    // Height (Demo 2.1 keeps it): rows including the cap, the stem stops there (Rolla Koopa Lane: Height 5 over the bridge)
+    auto h3 = mushroomIslandCells(2, 4, 3, 0, 20, tileAt, 3);
+    CHECK(cellAt(h3, 3, 6) != nullptr && cellAt(h3, 3, 7) == nullptr, "Mushroom Island: Height 3 = cap + 2 stem rows only");
+    auto h0 = mushroomIslandCells(2, 4, 3, 0, 20, tileAt, 0);
+    CHECK(cellAt(h0, 3, 9) != nullptr, "Mushroom Island: Height 0 / absent = down to the ground");
+    // Levels saved by the old editor carry Height 1 on new islands: 2.1 draws those as the cap only (no migration, pinned here).
+    auto h1 = mushroomIslandCells(2, 4, 3, 0, 20, tileAt, 1);
+    CHECK(h1.size() == 3 && cellAt(h1, 3, 5) == nullptr, "Mushroom Island: Height 1 (old editor default) = the cap only");
+    // A set Height is not scanned (2.1 returns it before the ground scan): the stem runs into solid tiles.
+    auto h8 = mushroomIslandCells(2, 4, 3, 0, 20, tileAt, 8);
+    CHECK(cellAt(h8, 3, 10) != nullptr && cellAt(h8, 3, 11) != nullptr && cellAt(h8, 3, 12) == nullptr,
+          "Mushroom Island: Height 8 runs through the ground to row Y+7");
 }
 
 static void island() {
@@ -110,6 +127,13 @@ static void island() {
           "Island: body row 0x47 0x48 0x49 (decoration)");
     CHECK(cellAt(v, 2, 5)->coll == PlatformCell::Coll::None, "Island: body is decoration");
     CHECK(cellAt(v, 2, 10) == nullptr, "Island: stops above ground");
+    auto h = islandCells(2, 4, 3, 20, tileAt, 2);
+    CHECK(cellAt(h, 2, 5) != nullptr && cellAt(h, 2, 6) == nullptr, "Island: Height 2 = cap + 1 body row only");
+    auto h1 = islandCells(2, 4, 3, 20, tileAt, 1);
+    CHECK(h1.size() == 3 && cellAt(h1, 2, 5) == nullptr, "Island: Height 1 (old editor default) = the cap only");
+    auto h8 = islandCells(2, 4, 3, 20, tileAt, 8);
+    CHECK(cellAt(h8, 2, 10) != nullptr && cellAt(h8, 2, 11) != nullptr && cellAt(h8, 2, 12) == nullptr,
+          "Island: a set Height is not stopped by the ground (2.1 skips the scan)");
 }
 
 static void wall() {

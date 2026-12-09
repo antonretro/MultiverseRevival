@@ -1,5 +1,8 @@
 #include "engine/platform/Window.h"
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include "engine/render/RenderTarget.h"
 #include "engine/render/TextureCache.h"
 #include <SDL.h>
@@ -8,6 +11,33 @@
 #endif
 
 namespace mvr {
+
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+namespace {
+#ifdef _WIN32
+#define MVR_GLAPI __stdcall
+#else
+#define MVR_GLAPI
+#endif
+// SDL's OpenGL renderer has just made its context current: the Wonder 3D path needs GL 3.3 and a real driver. Windows' generic
+// GDI OpenGL 1.1 (remote desktop, no GPU driver) or Mesa's llvmpipe / softpipe would draw the whole game slowly in software.
+bool glUsable() {
+    using GetStringFn = const unsigned char*(MVR_GLAPI*)(unsigned int);
+    auto getString = reinterpret_cast<GetStringFn>(SDL_GL_GetProcAddress("glGetString"));
+    if (!getString) return false;
+    const char* ver = reinterpret_cast<const char*>(getString(0x1F02));       // GL_VERSION
+    const char* renderer = reinterpret_cast<const char*>(getString(0x1F01));  // GL_RENDERER
+    SDL_Log("OpenGL: %s / %s", ver ? ver : "?", renderer ? renderer : "?");
+    int major = 0, minor = 0;
+    if (!ver || std::sscanf(ver, "%d.%d", &major, &minor) != 2 || major < 3 || (major == 3 && minor < 3)) return false;
+    if (renderer && (std::strstr(renderer, "GDI Generic") || std::strstr(renderer, "llvmpipe") || std::strstr(renderer, "softpipe") ||
+                     std::strstr(renderer, "Software Rasterizer")))
+        return false;
+    return true;
+}
+#undef MVR_GLAPI
+}  // namespace
+#endif
 
 bool Window::open(const std::string& title, int scale, bool vsync) {
 #ifdef __WII__
@@ -20,6 +50,21 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
         return false;
     }
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");  // sharp pixels
+#if defined(_WIN32) || defined(__linux__) || defined(__ANDROID__)
+    // Render backend (Beta 5.5): OpenGL on desktop and OpenGL ES on Android, so the Wonder 3D background (game/render/Backdrop3D) can draw
+    // with its own GL shaders into a texture the 2D renderer then copies. Anything already chosen (the test modes' "software", or the
+    // SDL_RENDER_DRIVER env var) wins; MVR_RENDER_DRIVER=<name> (direct3d11, opengl, ...) switches it without a rebuild.
+    // On desktop OpenGL is only picked when preferOpenGl is set (main.cpp: a Wonder Backdrop3D pack is installed); everyone else keeps
+    // SDL's own default (Direct3D 11 on Windows).
+    if (const char* want = std::getenv("MVR_RENDER_DRIVER")) SDL_SetHint(SDL_HINT_RENDER_DRIVER, want);
+    else if (!SDL_GetHint(SDL_HINT_RENDER_DRIVER)) {
+#ifdef __ANDROID__
+        SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengles2");
+#else
+        if (preferOpenGl) SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengl");
+#endif
+    }
+#endif
 #if defined(__WIIU__) || defined(__ANDROID__) || defined(__3DS__) || defined(__WII__)
     SDL_DisplayMode dm;  // Wii: the TV mode libogc picked (640x480 NTSC / 480p, 640x528 PAL)
     int ww = 1280, wh = 720;
@@ -50,19 +95,59 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
 #elif defined(__ANDROID__)
     mvr::screenLayout().tvSafe = SDL_IsAndroidTV() == SDL_TRUE;  // TV boxes (leanback); phones and handhelds keep 2%
 #endif
-    renderer_ = SDL_CreateRenderer(window_, -1, flags);
     vsync_ = vsync;
+    worldW_ = kVirtualWidth;
+    worldH_ = kVirtualHeight;
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+    // Desktop only. The forced backend (OpenGL above) may not exist or be useless (remote desktop, no driver: Windows' generic GDI
+    // OpenGL 1.1): when the renderer, its GL version or the world target fails, destroy it, clear the hint so SDL picks its own
+    // (Direct3D 11 on Windows) and retry once. Consoles and Android create the renderer and world target once, as before.
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        renderer_ = SDL_CreateRenderer(window_, -1, flags);
+        bool good = false;
+        if (renderer_) {
+            SDL_RendererInfo ri;
+            const bool info = SDL_GetRendererInfo(renderer_, &ri) == 0;
+            if (info) SDL_Log("render backend: %s", ri.name);
+            if (info && std::strcmp(ri.name, "opengl") == 0 && !glUsable()) {
+                SDL_Log("OpenGL context is below 3.3 or a software one");
+            } else if (info && (ri.flags & SDL_RENDERER_TARGETTEXTURE)) {
+                world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, kVirtualWidth, kVirtualHeight);
+                good = world_ != nullptr;
+                if (!good) SDL_Log("SDL_CreateTexture (world) failed: %s", SDL_GetError());
+            } else {
+                SDL_Log("render backend has no target textures");
+            }
+        } else {
+            SDL_Log("SDL_CreateRenderer failed: %s", SDL_GetError());
+        }
+        if (good) break;
+        if (renderer_) { SDL_DestroyRenderer(renderer_); renderer_ = nullptr; }
+        const char* hint = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
+        if (attempt == 0 && hint && *hint && std::strcmp(hint, "software") != 0) {
+            SDL_Log("render driver '%s' did not work, letting SDL choose", hint);
+            SDL_SetHint(SDL_HINT_RENDER_DRIVER, "");
+            // a window that already has a GL context cannot get a Direct3D renderer: make a fresh one
+            SDL_DestroyWindow(window_);
+            window_ = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, kVirtualWidth * scale, kVirtualHeight * scale,
+                                       (startHidden ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN) | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+            if (!window_) return false;
+            continue;
+        }
+        return false;
+    }
+#else
+    renderer_ = SDL_CreateRenderer(window_, -1, flags);
     if (!renderer_) {
         SDL_Log("SDL_CreateRenderer failed: %s", SDL_GetError());
         return false;
     }
     world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, kVirtualWidth, kVirtualHeight);
-    worldW_ = kVirtualWidth;
-    worldH_ = kVirtualHeight;
     if (!world_) {
         SDL_Log("SDL_CreateTexture (world) failed: %s", SDL_GetError());
         return false;
     }
+#endif
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
     return true;
 }
@@ -88,17 +173,25 @@ void Window::beginWorld() {
         // Free rendering: the target is the view's real on-screen size; the world is drawn into it at a float scale
         // with nearest-neighbour pictures (TextureCache.h free transform). @2x partners once a world pixel is at
         // least 1.5 real pixels (drawn at half size by the same rects).
-        if (s.screenW != worldW_ || s.screenH != worldH_) {
-            if (world_) SDL_DestroyTexture(world_);
-            world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, s.screenW, s.screenH);
-            worldW_ = s.screenW;
-            worldH_ = s.screenH;
+        // Never a target the GPU cannot make (row 41, ours): over the limit, the same shape at the largest size that fits,
+        // stretched (smoothly) to the screen by endWorld.
+        int tw = s.screenW, th = s.screenH;
+        if (const int limit = maxTextureSize(renderer_); limit > 0 && (tw > limit || th > limit)) {
+            const double k = std::min(static_cast<double>(limit) / tw, static_cast<double>(limit) / th);
+            tw = std::clamp(static_cast<int>(tw * k), 1, limit);
+            th = std::clamp(static_cast<int>(th * k), 1, limit);
         }
-        if (world_) SDL_SetTextureScaleMode(world_, SDL_ScaleModeNearest);
+        if (tw != worldW_ || th != worldH_) {
+            if (world_) SDL_DestroyTexture(world_);
+            world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, tw, th);
+            worldW_ = tw;
+            worldH_ = th;
+        }
+        if (world_) SDL_SetTextureScaleMode(world_, tw == s.screenW && th == s.screenH ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
         SDL_SetRenderTarget(renderer_, world_);
         SDL_RenderSetViewport(renderer_, nullptr);
-        SDL_RenderSetScale(renderer_, static_cast<float>(static_cast<double>(s.screenW) / s.worldW),
-                           static_cast<float>(static_cast<double>(s.screenH) / s.worldH));
+        SDL_RenderSetScale(renderer_, static_cast<float>(static_cast<double>(tw) / s.worldW),
+                           static_cast<float>(static_cast<double>(th) / s.worldH));
         setWorldHdScale(hdWorld_ && s.worldPx >= 1.5 ? 2 : 1);
         setWorldFree(true, world_);
         setWorldTarget(world_);
@@ -118,7 +211,11 @@ void Window::beginWorld() {
     // target at 1x (or hd) and stretch it linearly by the whole worldPx (4.5 at 1080p): the whole game smeared.
     // Zoomed out (worldPx < 1, the editor) k is 1 and the linear stretch shrinks it smoothly, as before.
     // hd still picks the @2x partners (setWorldHdScale below); k only sets the target's resolution.
-    const int k = std::max(hd, std::max(1, static_cast<int>(s.worldPx + 1e-9)));
+    int k = std::max(hd, std::max(1, static_cast<int>(s.worldPx + 1e-9)));
+    // Never a target the GPU cannot make (row 41, ours: GLES boxes stop at 4096 / 2048 px). A failed target left the world
+    // drawn straight onto the screen at k times its size. A smaller k keeps the same view, only the final stretch grows.
+    if (const int limit = maxTextureSize(renderer_); limit > 0)
+        while (k > 1 && (s.worldW * k > limit || s.worldH * k > limit)) --k;
     if (s.worldW * k != worldW_ || s.worldH * k != worldH_) {
         if (world_) SDL_DestroyTexture(world_);
         world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, s.worldW * k, s.worldH * k);
@@ -151,6 +248,18 @@ void Window::endWorld() {
     SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
     SDL_RenderClear(renderer_);
     SDL_Rect dst{s.worldX, s.worldY, s.screenW, s.screenH};  // 1:1 when free, view * scale when pixel-perfect
+    SDL_RenderCopy(renderer_, world_, nullptr, &dst);
+}
+
+void Window::repeatWorld() {
+    SDL_SetRenderTarget(renderer_, nullptr);
+    SDL_RenderSetScale(renderer_, 1, 1);
+    SDL_RenderSetViewport(renderer_, nullptr);
+    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+    SDL_RenderClear(renderer_);
+    if (!world_) return;
+    const ScreenLayout& s = screenLayout();
+    SDL_Rect dst{s.worldX, s.worldY, s.screenW, s.screenH};
     SDL_RenderCopy(renderer_, world_, nullptr, &dst);
 }
 

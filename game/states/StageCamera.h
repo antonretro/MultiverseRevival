@@ -27,7 +27,17 @@ namespace mvr {
 //   target     the player's feet (+0x80 / +0x84) [I: feet, like our Player]; no look-ahead [C].
 //
 // Options > Camera (ours, saved as "CameraMode"): Original = everything above (the default of Demo 2.1, kept as is);
-// Revival = our own follow, used by default. Ours, after Super Mario Maker (described from play, not traced from
+// Revival = our own follow, used by default.
+//
+// DELIBERATE EXCEPTION TO 1:1 PARITY (approved by Anthony, 2026-12-07): HORIZONTALLY, both camera modes use OUR
+// look-ahead (followLeadX), not the original's dead zone; the vertical follow of each mode is unchanged (the default
+// "Original" mode keeps the original's followY). The original's view trails Mario, so he runs close to the edge he is
+// running at with almost no view ahead; ours leads him (he sits behind the middle, kLead of the width ahead). Beta 6
+// (03a53366, merged 455ede78) made Original the default for parity, which brought the trailing X back. Anthony: "that
+// was something that we did better. The old horizontal camera system was better because it worked better." Do not
+// put the dead-zone X back in a parity pass; tests/physics_test.cpp (cameraLookAhead) pins it.
+//
+// Revival details: Ours, after Super Mario Maker (described from play, not traced from
 // any build): the view leads Mario's walk direction by 12% of its width, so he sits behind the middle with room
 // ahead; the lead builds as he runs (not on a mere turn), holds when he stops. Each tick the camera moves 15% of the way there. Every
 // style can scroll back (only CanGoBack off stops it, as in the original)
@@ -90,6 +100,81 @@ struct StageCamera {
         return std::max(0.0, right - viewW);
     }
     double bottomY() const { return levelH - 16.0 - viewH; }  // lowest camera Y
+    // Wall stop (ours, Anthony b6 #30, after Super Mario Maker; not in any original build): a tile column that is solid in
+    // every row the view shows (rowTop..rowBottom, ground to ceiling, no gap) is a camera boundary. The view stops with that
+    // column as its last (or first) one, so nothing past it shows; the nearest such column on each side of Mario counts.
+    // As soon as a row of it opens (a broken brick, a gap) it is no wall; a pipe or door that takes Mario past it puts him on
+    // its other side, where it bounds the view the other way. Mario's own side wins when two walls are closer than a screen.
+    // `solid(tx, ty)`: the tile blocks from every side. Horizontal only; the vertical follow is untouched.
+    // A wall only STOPS the view, it never pushes it: `prevX` is the view before this tick's follow, `camX` where the follow
+    // wants it, `lastStep` the view's own move on the tick before (signed; 0 = unknown / still). Within two tiles of a wall's
+    // bound (kWallZoneTiles), moving toward it, the view eases in (wallStep), so while it brakes each step is no longer than
+    // the one before; it lands exactly on the bound and never moves the other way (CanGoBack off stays true). History:
+    // installed Beta 6 build 9, 9, 9, 12 px a tick, then 0 (a hard stop); b8 (one-tile zone) "... 3 3 4 1 1 1 0" (late,
+    // still a jolt). A column whose bound the view had already passed (it turned solid behind the edge: on/off, P-switch,
+    // frozen blocks; or it became a full column as the view moved up or down) is not a wall until the view is back on its
+    // side. `snap` (stage start, respawn, pipe / door exit): no easing, the bound is applied at once.
+    // One tick of the braking, in "toward the wall" coordinates (the left side passes negated values): `p` the view now,
+    // `t` where the follow wants it (> p), `v` the last step (>= 0), `b` the bound (> p), `zone` the braking distance.
+    // On whole pixels (the view is drawn at lround(x)): from the pixel it is shown at, it moves k whole pixels, where k
+    // follows a constant-deceleration curve onto the bound, sqrt(2 a d) with a = s^2 / (2 zone) (s = the follow's step: at
+    // the zone's edge the curve is the follow's own speed), rounded; k is at least 1 and never more than the last step
+    // (rounded; 1 when the view was still) or the distance. Whole steps from a whole pixel stay whole, and the bound is a
+    // whole pixel, so it lands exactly. The view never leads the follow by half a pixel or more; when the follow itself
+    // moves less than a pixel the view takes the follow's own step. The last pixel lands.
+    // Example (Mario running ~3.14 px a tick into the zone): 3 3 3 3 2 2 2 2 2 2 2 1 1 1 1 1 0; follow 9 px a tick:
+    // 9 8 7 6 4 3 0; from still 10 px short: 1 a tick.
+    static constexpr double kWallZoneTiles = 2.0;
+    static double wallStep(double p, double t, double v, double b, double zone) {
+        const double s = t - p, d = b - p;
+        if (s <= 0 || d <= 0) return p;
+        if (d <= 1.0 + 1e-9) return s >= d ? b : p + s;  // the last pixel lands (exactly on the bound)
+        const double shown = std::round(p);
+        const double ds = b - shown;  // whole pixels left from where it is drawn (the bound is whole)
+        const double cap = std::max(1.0, std::round(v));
+        const double a = std::max(1.0, s) * std::max(1.0, s) / (2 * std::max(1.0, zone));
+        const double k = std::clamp(std::round(std::sqrt(2 * a * std::max(0.0, ds))), 1.0, std::max(1.0, std::min(cap, ds)));
+        double n = shown + k;
+        if (n >= t + 0.5) n = std::floor(t + 0.5 - 1e-9);  // never half a pixel past the follow
+        if (n <= p) return s >= d ? b : p + s;              // the follow moves under a pixel: its own step
+        return std::min(n, b);
+    }
+    template <class Solid>
+    static double wallStopX(double prevX, double camX, int viewW, double playerX, int rowTop, int rowBottom, int levelWTiles, int tile,
+                            Solid solid, bool snap = false, double lastStep = 0) {
+        if (rowTop > rowBottom || levelWTiles <= 0 || tile <= 0) return camX;
+        auto wall = [&](int tx) {
+            for (int ty = rowTop; ty <= rowBottom; ++ty)
+                if (!solid(tx, ty)) return false;
+            return true;
+        };
+        constexpr double kSlack = 0.5;  // px: a view eased up to a bound counts as on its side
+        const int pt = static_cast<int>(std::floor(playerX / tile));
+        const double zone = kWallZoneTiles * tile;  // the braking distance: the last two tiles before the bound
+        const int rightEnd = std::min(levelWTiles - 1, static_cast<int>(std::floor((camX + viewW + zone) / tile)));
+        for (int tx = std::max(0, pt + 1); tx <= rightEnd; ++tx) {
+            if (!wall(tx)) continue;
+            const double bound = (tx + 1) * tile - viewW;
+            if (snap) {
+                if (camX > bound) camX = bound;
+            } else if (camX > prevX && camX > bound - zone && prevX <= bound + kSlack) {
+                camX = bound <= prevX ? prevX : wallStep(prevX, camX, std::max(0.0, lastStep), bound, zone);
+            }
+            break;
+        }
+        const int leftEnd = std::max(0, static_cast<int>(std::floor((camX - zone) / tile)));
+        for (int tx = std::min(levelWTiles - 1, pt - 1); tx >= leftEnd; --tx) {
+            if (!wall(tx)) continue;
+            const double bound = static_cast<double>(tx * tile);
+            if (snap) {
+                if (camX < bound) camX = bound;
+            } else if (camX < prevX && camX < bound + zone && prevX >= bound - kSlack) {
+                camX = bound >= prevX ? prevX : -wallStep(-prevX, -camX, std::max(0.0, -lastStep), -bound, zone);
+            }
+            break;
+        }
+        return camX;
+    }
     void clamp() {
         x = std::clamp(x, 0.0, maxX());
         const double b = bottomY();
@@ -114,32 +199,33 @@ struct StageCamera {
     void followRevival(double px, double py, double vx, bool onGround, double vy = 0) {
         double sx, sy;
         autoSpeed(sx, sy);
-        if (sx != 0) {
-            x += sx;
-        } else {
-            if (vx > 0.3) lookDir = 1;
-            else if (vx < -0.3) lookDir = -1;
-            // Look-ahead (ours, Anthony's call): the view leads Mario's walk direction, so he sits behind the middle
-            // with more room ahead; the lead slides over on a turn instead of snapping.
-            // The lead builds only as he runs (half of each pixel moved), holds when he stops, unwinds as he runs back.
-            lead = std::clamp(lead + vx * kLeadGain, -viewW * kLead, viewW * kLead);
-            double dx = (px + lead - viewW / 2.0 - x) * kFollowX;  // eases to the lead point (smooth input -> smooth view)
-            if (!canGoBack && dx < 0) dx = 0;
-            x += dx;
-        }
+        if (sx != 0) x += sx;
+        else followLeadX(px, vx);
         if (sy != 0) {
             y += sy;
         } else {
+            const double minAnchor = viewH * kFeetAt;
+            const double maxAnchor = std::max(minAnchor, bottomY() + viewH * kFeetAt);
+            anchorY = std::clamp(anchorY, minAnchor, maxAnchor);
             const double top = y + viewH * kBandTop, bottom = y + viewH * kBandBottom;
-            const bool outside = py < top || py > bottom;
             // A real drop, not a jump's descent: deeper than kDiveDepth below the height the view follows; once started (catchV > 0)
             // it carries on until he lands or stops falling.
             const bool diving = !onGround && vy > kDiveVy && (catchV > 0 || py > anchorY + kDiveDepth);
-            // SMB3 family (Anthony: "like how Mario 3 does it, if you get above a certain amount then the camera will shift"):
-            // landing HIGHER inside the band keeps the view where it is; only leaving the band (above its top / below its bottom),
-            // a real drop, or landing LOWER moves it. Other styles: the view follows every landing height.
-            const bool land = onGround && (!smb3Vertical || py > anchorY);
-            if (land || outside || diving) anchorY = py;
+            // Smooth verticality (Anthony):
+            // 1. Landing within a 24 px deadzone of anchorY doesn't bob the camera on tiny hills/steps.
+            // 2. Jumping above the top band only nudges the camera enough to keep Mario in view (never yanks him down to 62%).
+            // 3. Falling below the bottom band or diving tracks Mario smoothly down.
+            const bool landMoved = onGround && (py < top || (std::fabs(py - anchorY) > 24.0 && (!smb3Vertical || py > anchorY)));
+            if (landMoved || diving) {
+                anchorY = py;
+            } else if (py < top) {
+                const double edgeAnchor = py + viewH * (kFeetAt - kBandTop);
+                if (edgeAnchor < anchorY) anchorY = edgeAnchor;
+            } else if (py > bottom) {
+                const double edgeAnchor = py - viewH * (kBandBottom - kFeetAt);
+                if (edgeAnchor > anchorY) anchorY = edgeAnchor;
+            }
+            anchorY = std::clamp(anchorY, minAnchor, maxAnchor);
             double dy = (anchorY - viewH * kFeetAt) - y;
             if (!canGoDown && dy > 0) dy = 0;
             const bool falling = (py > bottom || diving) && dy > 0;
@@ -155,6 +241,37 @@ struct StageCamera {
         }
         clamp();
     }
+    // Horizontal look-ahead (ours; the parity exception above), one tick, no auto-scroll. Shared by the Revival camera and
+    // the default (Original-vertical) camera, so both keep the same room ahead.
+    void followLeadX(double px, double vx) {
+        if (vx > 0.3) lookDir = 1;
+        else if (vx < -0.3) lookDir = -1;
+        // Look-ahead (ours, Anthony's call): the view leads Mario's walk direction, so he sits behind the middle
+        // with more room ahead; the lead slides over on a turn instead of snapping.
+        // The lead builds only as he runs (half of each pixel moved), holds when he stops, unwinds as he runs back.
+        lead = std::clamp(lead + vx * kLeadGain, -viewW * kLead, viewW * kLead);
+        double dx = (px + lead - viewW / 2.0 - x) * kFollowX;  // eases to the lead point (smooth input -> smooth view)
+        if (!canGoBack && dx < 0) dx = 0;
+        x += dx;
+    }
+    // The default camera (Options > Camera "Original"): the original's vertical follow (followY, [C]) with our horizontal
+    // look-ahead instead of the original's trailing dead zone (parity exception, Anthony 2026-12-07).
+    void startLookAhead(double px, double py, int facing) {
+        start(px, py);  // the original's Y
+        lookDir = facing < 0 ? -1 : 1;
+        lead = lookDir * viewW * kLead;
+        x = px + lead - viewW / 2.0;
+        clamp();
+    }
+    void followLookAhead(double px, double py, double vx) {
+        double sx, sy;
+        autoSpeed(sx, sy);
+        if (sx != 0) x += sx;
+        else followLeadX(px, vx);
+        followY(py, sy);
+        clamp();
+    }
+    // The original's follow in both axes (FUN_0059eaa0) - kept for reference / tests; the game uses followLookAhead.
     void follow(double px, double py) {
         double sx, sy;
         autoSpeed(sx, sy);
@@ -168,6 +285,11 @@ struct StageCamera {
         } else {
             x += sx;
         }
+        followY(py, sy);
+        clamp();
+    }
+    // The original's vertical follow (FUN_0059eaa0, [C]); sy = auto-scroll Y speed.
+    void followY(double py, double sy) {
         if (sy == 0) {
             const double c = y + viewH * 0.5, lo = c - viewH * kDeadZone, hi = c + viewH * kDeadZone;
             const bool upOk = py < static_cast<int>(levelH - 16 - viewH) + 48;
@@ -181,7 +303,6 @@ struct StageCamera {
         } else {
             y += sy;
         }
-        clamp();
     }
 };
 

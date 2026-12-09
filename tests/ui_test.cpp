@@ -3,11 +3,19 @@
 // Without a path it uses a synthetic font; with one it also checks the original FontPP.sprite.
 #include <cmath>
 #include <cstdio>
+#define SDL_MAIN_HANDLED  // this test keeps its own main (mvr_ui_tests does not link SDL2main)
+#include <SDL.h>
 #include <algorithm>
 #include <vector>
 #include "engine/platform/Screen.h"
 #include "engine/ui/BitmapFont.h"
 #include "engine/ui/UiKit.h"
+#include "engine/ui/Kit.h"
+#include "engine/ui/IconFont.h"
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include "game/ui/Hud.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/StageCamera.h"
@@ -112,9 +120,45 @@ int main(int argc, char** argv) {
         CHECK(s.worldW == 416 && s.worldH == 240 && s.worldScale == 4, "Original view: 416x240 at 4x in 1080p");
         s.viewMode = ScreenLayout::ViewFill;
         s.update(1920, 1080);
-        CHECK(s.worldW == 480 && s.worldH == 270 && s.worldX == 0 && s.worldY == 0, "Fill view: 480x270 at 4x, no bars at all in 1080p");
+        CHECK(s.worldW == 426 && s.worldH == 240 && s.worldX == 0 && s.worldY == 0 && s.screenW == 1920 && s.screenH == 1080,
+              "Fill view: the original's 240 rows (426 wide) scaled 4.5x to fill 1080p, no bars");
         s.update(1248, 720);
         CHECK(s.worldW == 416 && s.worldH == 240 && s.worldScale == 3, "Fill in a 16:10-ish 3x window keeps 416 wide");
+        {
+            // The original's world height at every size (Demo 2.1: 240 rows, camera view = 416x240 / zoom), both layouts.
+            bool h240 = true, wideOk = true, noBars = true;
+            for (int pp = 0; pp < 2; ++pp)
+                for (const auto& [w, h] : {std::pair{1920, 1080}, std::pair{1280, 720}, std::pair{2560, 1440}, std::pair{1600, 900},
+                                           std::pair{1366, 768}, std::pair{3440, 1440}, std::pair{400, 240}, std::pair{1024, 768}}) {
+                    ScreenLayout f;
+                    f.pixelPerfect = pp == 1;
+                    f.viewMode = ScreenLayout::ViewFill;
+                    f.update(w, h);
+                    if (f.worldH != 240 || f.viewH != 240) h240 = false;
+                    if (f.worldW < 416 || f.worldW > ScreenLayout::kMaxViewW) wideOk = false;
+                    if (w * 240 >= h * 416 && (f.screenW < w - 1 || f.screenH != h || f.worldX != 0 || f.worldY != 0)) noBars = false;
+                }
+            CHECK(h240, "Fill: the world is exactly 240 rows tall at every window size (no extra zoom-out)");
+            CHECK(wideOk, "Fill: only the width varies (416 up to the cap)");
+            CHECK(noBars, "Fill: the window is filled when it is as wide as 416:240 or wider");
+            // Options > Zoom: 100 = Original; 200 = half the world, 50 = twice; the editor's own view ignores it.
+            ScreenLayout z;
+            z.viewMode = ScreenLayout::ViewFill;
+            z.update(1920, 1080);
+            const int w100 = z.worldW;
+            z.playZoomPct = 200;
+            z.update(1920, 1080);
+            CHECK(z.worldH == 120 && z.worldW == w100 / 2 && z.screenW == 1920 && z.screenH == 1080, "Zoom 200%: half the original's view, same screen");
+            z.playZoomPct = 50;
+            z.update(1920, 1080);
+            CHECK(z.worldH == 480 && z.worldW == w100 * 2, "Zoom 50%: twice the original's view");
+            z.editorUi = 2;
+            z.update(1920, 1080);
+            CHECK(z.worldH != 480 && z.worldH != 120, "The editor's edit view ignores the play Zoom");
+            z.playView = true;
+            z.update(1920, 1080);
+            CHECK(z.worldH == 480, "The editor's play-test uses the play Zoom");
+        }
         s.viewMode = ScreenLayout::ViewLarge;
         s.update(1920, 1080);
         CHECK(s.worldW == 640 && s.worldH == 360 && s.worldScale == 3, "Large view: 640x360 at 3x in 1080p");
@@ -155,8 +199,8 @@ int main(int argc, char** argv) {
         CHECK(s.worldScale == 2 && s.uiScale == 2, "Free: the UI keeps a whole-number scale (the world's)");
         s.viewMode = ScreenLayout::ViewFill;
         s.update(1000, 613);
-        CHECK(s.worldW == 416 && s.worldH == 255 && s.screenW == 1000 && std::abs(s.screenH - 613) <= 2,
-              "Free, Fill: a few more rows, fills the window");
+        CHECK(s.worldW == 416 && s.worldH == 240 && s.screenW == 1000 && s.screenH == 577,
+              "Free, Fill: the original's 240 rows, bars only for the aspect");
         s.viewMode = ScreenLayout::ViewLarge;
         s.update(1920, 1080);
         CHECK(s.worldW == 640 && s.worldH == 360 && s.screenW == 1920 && s.screenH == 1080 && s.worldPx == 3.0,
@@ -466,6 +510,64 @@ int main(int argc, char** argv) {
         CHECK(fits, "World view never exceeds the window (1920x1080, 1280x720, 1000x613, 2560x1080, 4:3, 4K; both render modes)");
         CHECK(aspect, "World view keeps its aspect ratio (no stretch) at every size (free Fill covers the window on purpose)");
         CHECK(hudIn, "HUD (coins / lives top left, score / time top right) stays inside the safe area at every size");
+    }
+    // B6 quit crash: a kit::Layer's texture can be freed before the renderer goes (kit::shutdown does this for the tooltip
+    // layer), so its destructor never calls SDL_DestroyTexture on a dead renderer.
+    SDL_SetMainReady();
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO) == 0) {
+        SDL_Window* win = SDL_CreateWindow("ui test", 0, 0, 64, 64, SDL_WINDOW_HIDDEN);
+        SDL_Renderer* r = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE) : nullptr;
+        if (r) {
+            kit::Layer layer;
+            const bool began = layer.begin(r);
+            if (began) layer.end(r, 1.0f, 1.0f, 0.0f);
+            CHECK(!began || layer.holdsTexture(), "B6 kit::Layer: begin() makes its texture");
+            layer.release();
+            CHECK(!layer.holdsTexture(), "B6 kit::Layer: release() frees it before the renderer goes (no SDL_DestroyTexture after SDL_Quit)");
+            kit::shutdown();
+            SDL_DestroyRenderer(r);
+        }
+        if (win) SDL_DestroyWindow(win);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+    CHECK(kit::headlineColoursOnPage(kit::argb(0xD9DEE8)) == kit::HeadlineColours::Ink &&
+              kit::headlineColoursOnPage(kit::argb(0x14161E)) == kit::HeadlineColours::Classic,
+          "Boot LOADING: dark letters on a light page, white on a dark one (b6-polish3)");
+    {   // b6-polish3: every kit::Icon has a codepoint in all three shipped Phosphor fonts (the editor ribbon's New / Open /
+        // Save... drew nothing when an icon had no glyph and no vector stand-in), and the fonts are found through the data
+        // folders too (setFontSearchDirs), not only next to the exe.
+        kit::setFontSearchDirs({"data/ours", "../data/ours"});
+        const std::string dir = kit::fontFile("Phosphor.ttf");
+        CHECK(!dir.empty(), "Phosphor.ttf is found");
+        {   // the data-folder path itself: a font only a search folder holds (as Ours passed on the command line, the exe elsewhere)
+            namespace fs = std::filesystem;
+            std::error_code ec;
+            const fs::path probe = fs::temp_directory_path(ec) / "mvr_font_search_probe";
+            fs::create_directories(probe / "Resources" / "Font", ec);
+            fs::copy_file(dir, probe / "Resources" / "Font" / "MvrSearchProbe.ttf", fs::copy_options::overwrite_existing, ec);
+            CHECK(kit::fontFile("MvrSearchProbe.ttf").empty(), "The probe font is not next to the exe");
+            kit::setFontSearchDirs({probe.string()});
+            const std::string found = kit::fontFile("MvrSearchProbe.ttf");
+            CHECK(!found.empty() && found.find("mvr_font_search_probe") != std::string::npos,
+                  "A font in a data folder is found through setFontSearchDirs (b6-polish3: icons were blank outside the install)");
+            kit::setFontSearchDirs({"data/ours", "../data/ours"});
+            fs::remove_all(probe, ec);
+        }
+        for (const char* file : {"Phosphor.ttf", "Phosphor-Bold.ttf", "Phosphor-Fill.ttf"}) {
+            const std::string path = kit::fontFile(file);
+            std::ifstream in(path, std::ios::binary);
+            std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            auto font = IconFont::load(std::move(bytes));
+            CHECK(font != nullptr, (std::string(file) + " loads").c_str());
+            if (!font) continue;
+            std::string missing;
+            for (int i = 1; i < static_cast<int>(kit::Icon::kCount); ++i) {
+                const uint32_t cp = kit::iconCodepoint(static_cast<kit::Icon>(i));
+                if (!cp || !font->has(cp)) missing += " #" + std::to_string(i);
+            }
+            if (!missing.empty()) std::printf("  %s lacks icons:%s\n", file, missing.c_str());
+            CHECK(missing.empty(), (std::string("Every kit::Icon has a glyph in ") + file).c_str());
+        }
     }
     std::printf(failures ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;

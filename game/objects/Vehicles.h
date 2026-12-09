@@ -62,7 +62,9 @@ inline YoshiParts yoshiParts(YoshiPose pose, bool ridden, int tick, int walkStep
 //               crouched) (FUN_0050bbd0; v7.8 Yoshi.c:303-331 agrees). Here Mario stays the moving body and takes that box.
 //   Tongue      Run pressed (button 5), empty mouth, no tongue out: object 0xfa4 at x +-19, y - 10; +4 px a tick for 8
 //               ticks (max 32), holds to tick 12, -4 a tick from 13, gone at tick 21 (FUN_004532f0). Attack pose 22 ticks.
-//               Catches the first catchable thing (vtable +0x418: every enemy kind here except Piranha 0xbcc, all items).
+//               Catches the first catchable thing (vtable +0x418: every enemy kind here; PiranhaPlant / JumpingPiranhaPlant
+//               FUN_0046cd50 says yes for every plant but 0xbcc = 3020 Muncher; all items). The caught thing rides the tip
+//               back (x +-(length + 4), y + 4) and is destroyed at tick 0x15 (FUN_004532f0).
 //               At tick 21: Koopa / Red Koopa / Spiny / Buzzy (and Podoboo, Dry Bones, hostile fireballs) stay in the
 //               mouth for 0x16a = 362 ticks, then are swallowed; anything else is swallowed at once ("YoshiSwallow",
 //               20-tick cooldown) (FUN_005087a0, FUN_00508980, FUN_00506110). Tongue hit box: not found ([I] 4 px).
@@ -100,6 +102,7 @@ public:
     static constexpr float kFlutterAccel1 = 0.1f, kFlutterMax1 = 4.0f, kFlutterAccel2 = 0.25f, kFlutterMax2 = 2.0f;  // [C]
     static constexpr float kShockSpeed = 2.0f;                                       // shock waves 0x178b [C]
     static constexpr int kShockShake = 24;                                           // camera shake ticks [C]
+    static constexpr float kOutMargin = 64.0f;                                       // below the stage this far: gone [I]
 
     // Solid ground test in tile coordinates (null: only floorY stops the fall).
     using SolidFn = std::function<bool(int tx, int ty)>;
@@ -109,6 +112,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }  // feet
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     int facing() const { return facing_; }
@@ -126,6 +130,21 @@ public:
     int mouthKind() const { return mouthKind_; }
     int mouthTimer() const { return mouthTimer_; }
     bool attackPose() const { return attackPose_ > 0; }
+    int attackPoseTicks() const { return attackPose_; }  // ticks left (22 tongue / 12 spit); the rider's RideCommand runs on 0x16 - this
+    bool tongueHolding() const { return tongueTick_ >= 0 && caught_ != 0; }  // something rides the tip back
+    // The tongue object's own point (spawned at x +-19, y - 10 and kept there, v7.8 YoshiTongue::vfunction44 [C]); the drawn
+    // pieces and the caught thing hang off it.
+    float tongueBaseX() const { return x_ + facing_ * kTongueX; }
+    float tongueBaseY() const { return y_ - kTongueY; }
+    // Animation-name suffix while something is in the mouth or was just swallowed (Demo FUN_0050aa70, D:192100-192345 [C]):
+    // mouth timer > 0 -> "Swallow1" (flickering 1 / 3 with 72 ticks or fewer left); swallow cooldown (20 ticks) -> Swallow2..6;
+    // the cooldown wins. "" = none ("Walk" + this = "WalkSwallow3" in V_Yoshi.sprite).
+    const char* swallowSuffix() const {
+        const char* s = "";
+        if (mouthItem_ != 0 && mouthTimer_ > 0) s = mouthTimer_ < 0x48 ? ((mouthTimer_ & 15) > 7 ? "Swallow1" : "Swallow3") : "Swallow1";
+        if (cooldown_ > 0) s = cooldown_ >= 13 ? "Swallow2" : cooldown_ >= 10 ? "Swallow3" : cooldown_ >= 7 ? "Swallow4" : cooldown_ >= 4 ? "Swallow5" : "Swallow6";
+        return s;
+    }
     bool fluttering() const { return flutterTick_ >= 0; }
     // Rider y = Yoshi y - this (FUN_00506a40): 8 while crouching or with the tongue out, else 13.
     float riderLift(bool crouching) const { return crouching || tongueOut() ? kRiderLiftLow : kRiderLift; }
@@ -268,7 +287,10 @@ public:
             const int tx = static_cast<int>(std::floor(x_ / 16.0f)), ty = static_cast<int>(std::floor(y_ / 16.0f));
             if (solid(tx, ty) && prev <= ty * 16.0f + 1.0f) { y_ = ty * 16.0f; vy_ = 0.0f; }
         }
-        if (y_ >= floorY) { y_ = floorY; vy_ = 0.0f; }
+        // No floor at the stage's bottom edge (an invisible floor there made Yoshi walk on air over a pit): a riderless Yoshi
+        // that falls out of the stage is gone, as an enemy is (Enemy::tick levelBottom + 64) [I: the original destroys objects
+        // that leave the stage; the exact margin is not decoded].
+        if (y_ > floorY + kOutMargin) gone_ = true;
     }
 
     // Ridden: Mario (feet rx, ry) is the moving body; Yoshi is 1 px ahead of him (rider x = Yoshi x -1 facing right,
@@ -333,6 +355,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     Type type() const { return type_; }
     bool winged() const { return winged_; }
     bool powerUp() const { return powerUp_; }
@@ -396,6 +419,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     bool mounted() const { return mounted_; }

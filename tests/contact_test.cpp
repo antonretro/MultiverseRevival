@@ -18,6 +18,8 @@
 #include "game/states/LevelViewer.h"
 #include "game/editor/CustomBlocksEdit.h"
 #include "engine/audio/Audio.h"
+#include "engine/platform/Screen.h"
+#include "game/profile/Stats.h"
 
 using namespace mvr;
 using namespace mvr::contact;
@@ -152,8 +154,11 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         // 3. Stomp chain: falling onto two overlapping Goombas: both stomped, 100 then 200, Mario not hurt.
         v.newLevel("stomp chain");
         // Both walk left 0.5 px/tick and Mario lands ~17 ticks later: they start 8.5 px right so both are under him then.
-        put(v, "Enemy", {{"Type", 3001}, {"X", 108.5}, {"Y", 208.0}});
-        put(v, "Enemy", {{"Type", 3001}, {"X", 116.5}, {"Y", 208.0}});
+        // Stacked on the same X: since walkers turn on an enemy ahead of them (Enemy::enemyAhead, 7.8 vfunction224 [C 7.8]), a pair
+        // 8 px apart split at once (the rear one turned and walked away, so only one was under Mario); at the same X neither is
+        // "ahead" of the other and they walk together, as two overlapping Goombas do.
+        put(v, "Enemy", {{"Type", 3001}, {"X", 112.5}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 112.5}, {"Y", 208.0}});
         v.startPlaytest(104, 150);
         const int scoreC = v.score();
         dead = false;
@@ -269,8 +274,9 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         {
             v.newLevel("frozen block");
             put(v, "Enemy", {{"Type", 3001}, {"X", 150.0}, {"Y", 208.0}, {"MVRFrozen", true}, {"MVRFreezeTicks", 100000}});
-            const float top = v.enemies().empty() ? 194.0f : v.enemies()[0].y() - v.enemies()[0].height();
             v.startPlaytest(150, 150);
+            // the ice block's top (the block is taller than the enemy: Enemy::iceHeight)
+            const float top = v.enemies().empty() ? 194.0f : v.enemies()[0].y() - v.enemies()[0].solidHeight();
             for (int i = 0; i < 40; ++i) v.tick();
             float lo = 1e9f, hi = -1e9f;
             for (int i = 0; i < 30; ++i) { v.tick(); lo = std::min(lo, v.playerY()); hi = std::max(hi, v.playerY()); }
@@ -556,14 +562,16 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         // card off gives a plain jump.
         {
             v.newLevel("spin");
+            v.levelData()["AbilityFlag"] = 0x2;  // the card (a stage without the key has none since Beta 6, as the originals)
             v.startPlaytest(60, 208);
+            v.applyAbilities();
             v.setTestInput({}); v.tick();
-            PlayerInput upJump;
-            upJump.up = upJump.jump = true;
-            v.setTestInput(upJump);
+            PlayerInput spinBtn;
+            spinBtn.spin = true;
+            v.setTestInput(spinBtn);
             v.tick();
             v.tick();
-            CHECK(v.playerForTests().spinJump(), "spin jump: Up + Jump starts a spin jump (state 0x1b [C])");
+            CHECK(v.playerForTests().spinJump(), "spin jump: Spin button starts a spin jump (state 0x1b)");
             v.setTestInput({});
             for (int i = 0; i < 120; ++i) v.tick();
             CHECK(!v.playerForTests().spinJump() && v.playerForTests().onGround(), "spin jump: it ends when he lands");
@@ -572,21 +580,23 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.startPlaytest(60, 208);
             v.setTestInput({}); v.tick();
             v.applyAbilities();
-            v.setTestInput(upJump);
+            v.setTestInput(spinBtn);
             v.tick();
             v.tick();
             v.setTestInput({});
-            CHECK(!v.playerForTests().spinJump(), "spin jump: with the card off Up + Jump is a plain jump");
+            CHECK(!v.playerForTests().spinJump(), "spin jump: with the card off Spin does not spin jump");
             // Spin stomp = the Yoshi stomp (attack kind 4): a Goomba is finished outright (gone, not squashed); a Spiny is
             // bounced off unhurt.
             for (const int type : {3001, 3018}) {  // Goomba, Spiny
                 v.newLevel(type == 3001 ? "spin goomba" : "spin spiny");
                 put(v, "Enemy", {{"Type", type}, {"X", 100.0}, {"Y", 208.0}});
+                v.levelData()["AbilityFlag"] = 0x2;  // card SpinJump (a stage without the key has none)
                 v.startPlaytest(60, 208);
+                v.applyAbilities();
                 v.setTestInput({}); v.tick();
-                PlayerInput upJumpR = upJump;
-                upJumpR.right = true;
-                v.setTestInput(upJumpR);
+                PlayerInput spinR = spinBtn;
+                spinR.right = true;
+                v.setTestInput(spinR);
                 bool dead = false;
                 for (int i = 0; i < 90; ++i) { v.tick(); dead |= v.dyingTicksForTests() > 0; }
                 v.setTestInput({});
@@ -611,17 +621,21 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             for (int i = 0; i < 20; ++i) v.tick();  // up, then on the way down
             v.setTestInput({});
             for (int i = 0; i < 6 && v.playerForTests().vy() < 0.5f; ++i) v.tick();  // falling
-            v.setTestInput(jump);
+            PlayerInput spinBtn;
+            spinBtn.spin = true;
+            v.setTestInput(spinBtn);
             v.tick();
             const float vyAfter = v.playerForTests().vy();
+            // the float holds vy -0.5 for 13 ticks (Player::kAirSpinFloatTicks): press again once it has ended
             v.setTestInput({});
-            v.tick();
-            v.setTestInput(jump);
+            for (int i = 0; i < Player::kAirSpinTicks + 2; ++i) v.tick();
+            const float vyBefore2 = v.playerForTests().vy();
+            v.setTestInput(spinBtn);
             v.tick();
             const float vySecond = v.playerForTests().vy();
             v.setTestInput({});
-            CHECK(vyAfter < 0.0f && vyAfter > -1.0f, "air spin: a mid-air Jump gives a small hop (vy -0.5, state 0x11 [C])");
-            CHECK(vySecond > -0.4f, "air spin: only once per air time");
+            CHECK(vyAfter < 0.0f && vyAfter > -1.0f, "air spin: a mid-air Spin gives a small hop (vy -0.5, state 0x11)");
+            CHECK(vyBefore2 > 0.0f && vySecond >= vyBefore2, "air spin: only once per air time");
         }
 
         // 18. Ground pound (card GroundPound 0x200): Down in the air stops him (vx 0) and drops him fast (up to 5.0); he lands.
@@ -634,17 +648,41 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             PlayerInput jr;
             jr.jump = jr.right = true;
             v.setTestInput(jr);
-            for (int i = 0; i < 12; ++i) v.tick();
+            for (int i = 0; i < 20; ++i) v.tick();
             PlayerInput down;
             down.down = true;
             v.setTestInput(down);
             v.tick();
-            CHECK(v.pounding() && v.playerForTests().vx() == 0.0f, "ground pound: Down in the air starts it, sideways speed 0 (state 0xe [C])");
-            float maxVy = 0;
-            for (int i = 0; i < 60 && v.pounding(); ++i) { v.tick(); maxVy = std::max(maxVy, v.playerForTests().vy()); }
+            CHECK(v.pounding() && v.playerForTests().vx() == 0.0f && std::fabs(v.playerForTests().vy() + 0.5f) < 1e-4f,
+                  "ground pound: Down in the air starts it, vx 0, vy -0.5 (state 0xe, FUN_005d2b50 [C])");
+            // Demo 2.1 traced with the default gravity 0.33 (E:/mvr_tmp/gameplay/orig_pound_*.csv): +0.165 a tick for 8 ticks (the
+            // flip, almost in place), then +0.825 a tick up to 5.0; Right held does nothing.
+            PlayerInput dr;
+            dr.right = true;
+            v.setTestInput(dr);
+            const float x0 = v.playerForTests().x();
+            std::vector<float> vys;
+            for (int i = 0; i < 60 && v.pounding(); ++i) {
+                v.tick();
+                if (v.pounding()) vys.push_back(v.playerForTests().vy());
+                if (i == 3 || i == 7 || i == 10) shot(r, target, v, shots, "b6_pound_air_t" + std::to_string(i + 1));  // the flip, then the drop
+            }
+            shot(r, target, v, shots, "b6_pound_landed");
+            bool slow = vys.size() > 10, fast = true;
+            for (size_t i = 0; slow && i < 8; ++i) slow = std::fabs(vys[i] - (-0.5f + 0.165f * static_cast<float>(i + 1))) < 1e-3f;
+            for (size_t i = 8; i < vys.size(); ++i) fast = fast && std::fabs(vys[i] - std::min(vys[i - 1] + 0.825f, 5.0f)) < 1e-3f;
+            const float maxVy = vys.empty() ? 0.0f : *std::max_element(vys.begin(), vys.end());
+            CHECK(slow && fast && maxVy == 5.0f, "ground pound: vy +0.165 a tick for 8 ticks, then +0.825, at most 5.0 (FUN_005dbfa0 x g 0.33 [C, T])");
+            CHECK(!v.pounding() && v.playerForTests().onGround() && v.poundStalled() && v.playerForTests().x() == x0,
+                  "ground pound: lands straight down (Right ignored) into the landing stall (state 0xf)");
+            // Landing stall GroundPoundDelay: 13 ticks with no movement, Right still held; then he walks.
+            int stall = 0;
+            while (v.poundStalled() && stall < 40) { v.tick(); ++stall; if (stall == 8) shot(r, target, v, shots, "b6_pound_stall_t8"); }
+            const float xStall = v.playerForTests().x();
+            for (int i = 0; i < 10; ++i) v.tick();
             v.setTestInput({});
-            CHECK(!v.pounding() && v.playerForTests().onGround() && maxVy > 4.0f && maxVy <= 5.0f,
-                  "ground pound: a fast drop (up to 5.0) that ends on the ground");
+            CHECK(stall == 14 && xStall == x0 && v.playerForTests().x() > x0 + 2.0f,
+                  "ground pound: 13-tick landing stall (FUN_005dc4a0 age > 12), no movement, then he walks again");
         }
 
         // 19. Item box (card ItemBox 0x20): a Fire Flower taken by big Mario stores a Mushroom; a second Mushroom does not replace
@@ -698,6 +736,58 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             };
             const float shortCrouch = jumpVy(10), longCrouch = jumpVy(80);
             CHECK(longCrouch < shortCrouch - 0.9f, "super jump: a jump after 60+ ticks crouched starts 1.0 faster");
+        }
+
+        // 20b. Double / Triple / Long jump cards (Revival, SM64-style; 0x8000 / 0x20000 / 0x10000, off = plain jumps).
+        {
+            auto chain = [&](int flags, float out[3]) {
+                v.newLevel("jump chain");
+                v.levelData()["AbilityFlag"] = flags;
+                v.startPlaytest(60, 208);
+                v.applyAbilities();
+                v.setTestInput({}); v.tick();
+                PlayerInput run;
+                run.right = run.run = true;
+                v.setTestInput(run);
+                for (int i = 0; i < 40; ++i) v.tick();  // up to speed
+                for (int k = 0; k < 3; ++k) {
+                    PlayerInput j = run;
+                    j.jump = true;
+                    v.setTestInput(j);
+                    float vy = 0;
+                    for (int i = 0; i < 4 && vy >= 0; ++i) { v.tick(); vy = v.playerForTests().vy(); }
+                    out[k] = vy;
+                    v.setTestInput(run);  // let go, keep running, land
+                    for (int i = 0; i < 90 && !(v.playerForTests().onGround() && i > 3); ++i) v.tick();
+                }
+                v.setTestInput({});
+            };
+            float plain[3], full[3];
+            chain(0, plain);
+            chain(0x8000 | 0x20000, full);
+            CHECK(std::fabs(plain[0] - plain[1]) < 0.3f && std::fabs(plain[1] - plain[2]) < 0.3f, "jump chain: cards off = three equal jumps");
+            CHECK(full[1] < full[0] - 0.5f, "double jump: the 2nd jump in a row starts higher");
+            CHECK(full[2] < full[1] - 0.5f, "triple jump: the 3rd jump in a row is the highest");
+            auto longJ = [&](int flags) {
+                v.newLevel("long jump");
+                v.levelData()["AbilityFlag"] = flags;
+                v.startPlaytest(60, 208);
+                v.applyAbilities();
+                v.setTestInput({}); v.tick();
+                PlayerInput run;
+                run.right = run.run = true;
+                v.setTestInput(run);
+                for (int i = 0; i < 40; ++i) v.tick();
+                PlayerInput lj = run;
+                lj.down = lj.jump = true;
+                v.setTestInput(lj);
+                float vy = 0;
+                for (int i = 0; i < 4 && vy >= 0; ++i) { v.tick(); vy = v.playerForTests().vy(); }
+                v.setTestInput({});
+                return std::make_pair(v.playerForTests().vx(), vy);
+            };
+            const auto lon = longJ(0x10000), loff = longJ(0);
+            CHECK(lon.first > loff.first + 0.3f && lon.second > loff.second + 0.5f, "long jump: crouch + jump while running = faster and lower");
         }
 
         // 21. Items from shells (card GetItemByShell 0x80): a kicked shell sliding through a coin gives Mario the coin.
@@ -806,7 +896,7 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
                 v.newLevel(name);
                 put(v, "Enemy", {{"Type", 3002}, {"X", 120.0}, {"Y", 208.0}});
                 if (goomba) put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
-                if (cardOff) v.levelData()["AbilityFlag"] = 0;
+                v.levelData()["AbilityFlag"] = cardOff ? 0 : 0x1;  // card CarryObject (a stage without the key has none)
                 v.startPlaytest(60, 208);
                 v.applyAbilities();
                 v.testMakeShell(0);
@@ -856,13 +946,242 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(!setup("carry off", false, true) && v.enemies()[0].state() == Enemy::State::ShellSliding,
                   "carry: with the card off the touch kicks the shell, no pickup");
             v.setTestInput({});
+
+            // 13c. Running while carrying (int51 playtest: "holding something and running ... really, really fast"). The original's
+            // run max with a held object is the plain run max (the 0.33 "heavy" factor is never on: every object's query returns 0,
+            // Demo 0044e200 / 7.8 00432950 [C]), so per style: the carrier's top speed equals the runner's, never above it, and the
+            // CarryRun legs turn no faster than the Run legs at the same speed (walk step counter, not one frame a tick [C]).
+            for (const char* style : {"SMB", "SMB3", "SMW", "NSMBU"}) {
+                auto runFor = [&](bool carry, int& legChanges, std::string& anim) {
+                    v.newLevel(carry ? "carry run" : "plain run");
+                    v.levelData()["GameTheme"] = style;
+                    v.applySettings();
+                    if (carry) put(v, "Enemy", {{"Type", 3002}, {"X", 90.0}, {"Y", 208.0}});
+                    v.startPlaytest(60, 208);
+                    v.applyAbilities();
+                    if (carry) v.testMakeShell(0);
+                    v.setTestInput(runRight);
+                    float maxV = 0;
+                    int lastSlot = -1;
+                    legChanges = 0;
+                    for (int i = 0; i < 240; ++i) {
+                        v.tick();
+                        maxV = std::max(maxV, v.playerVx());
+                        if (i >= 180) {  // flat out
+                            const LevelViewer::MarioPose p = v.marioPose();
+                            anim = p.anim;
+                            if (lastSlot >= 0 && p.slot != lastSlot) ++legChanges;
+                            lastSlot = p.slot;
+                        }
+                    }
+                    if (carry && v.heldEnemy() < 0) maxV = -1.0f;  // never picked it up
+                    return maxV;
+                };
+                int legsRun = 0, legsCarry = 0;
+                std::string animRun, animCarry;
+                const float vRun = runFor(false, legsRun, animRun);
+                if (std::string(style) == "SMW") shot(r, target, v, shots, "b6_carry_run_plain");
+                const float vCarry = runFor(true, legsCarry, animCarry);
+                if (std::string(style) == "SMW") shot(r, target, v, shots, "b6_carry_run_shell");
+                std::printf("      carry run %-6s: run max %.3f, carry max %.3f; legs %s %d / %s %d frame changes in 60 ticks\n", style, vRun, vCarry,
+                            animRun.c_str(), legsRun, animCarry.c_str(), legsCarry);
+                CHECK(vCarry > 0 && std::fabs(vCarry - vRun) < 0.001f,
+                      (std::string("carry run: ") + style + " - carrying a shell runs exactly as fast as a plain run (no speed-up, no slow-down) [C]").c_str());
+                CHECK(legsCarry <= legsRun + 1 && legsCarry <= 30,
+                      (std::string("carry run: ") + style + " - the CarryRun legs turn no faster than the Run legs (was one frame every tick)").c_str());
+            }
+            v.setTestInput({});
+
+            // 13c2. Where the held shell sits (Beta 6 #18): Demo 2.1 FUN_005e9390 [C], the same anchor for every character -
+            // 12 px in front of his centre (either way), 2 px above his feet when small, a quarter of his box when big
+            // (int(height x 1/32 x -8)). Before, big Mario held it 6 px up and 11 px out whatever his size.
+            const std::string charBefore = v.character();
+            for (const char* who : {"Mario", "Luigi", "Toad"})
+                for (int big = 0; big < 2; ++big)
+                    for (int left = 0; left < 2; ++left) {
+                        v.newLevel("carry anchor");
+                        v.levelData()["GameTheme"] = "SMW";
+                        v.applySettings();
+                        v.setCharacter(who);
+                        put(v, "Enemy", {{"Type", 3002}, {"X", left ? 60.0 : 180.0}, {"Y", 208.0}});
+                        v.levelData()["AbilityFlag"] = 0x1;
+                        v.startPlaytest(120, 208);
+                        v.applyAbilities();
+                        if (big) v.giveBig();
+                        v.testMakeShell(0);
+                        PlayerInput in;
+                        in.run = true;
+                        (left ? in.left : in.right) = true;
+                        v.setTestInput(in);
+                        for (int i = 0; i < 90 && v.heldEnemy() < 0; ++i) v.tick();
+                        for (int i = 0; i < 4; ++i) v.tick();
+                        const Enemy& s = v.enemies()[0];
+                        const float dx = s.x() - v.playerX(), dy = s.y() - v.playerY();
+                        const float wantX = left ? -12.0f : 12.0f;
+                        const float wantY = big ? static_cast<float>(static_cast<int>(v.playerHeight() * 0.03125f * -8.0f)) : -2.0f;
+                        std::printf("      carry anchor %-5s %s %s: shell at (%+.1f, %+.1f) from his feet, box %.0f\n", who, big ? "big  " : "small",
+                                    left ? "left " : "right", dx, dy, v.playerHeight());
+                        CHECK(v.heldEnemy() == 0 && std::fabs(dx - wantX) < 0.01f && std::fabs(dy - wantY) < 0.01f &&
+                                  (!big || dy <= -6.0f),
+                              (std::string("carry anchor: ") + who + (big ? " big" : " small") + (left ? " facing left" : " facing right") +
+                               " holds the shell 12 px in front, " + (big ? "a quarter of his box" : "2 px") + " above his feet (2.1 FUN_005e9390 [C])").c_str());
+                        if (!left && std::string(who) == "Mario") shot(r, target, v, shots, big ? "b6_carry_anchor_big" : "b6_carry_anchor_small");
+                    }
+            v.setTestInput({});
+            if (!charBefore.empty()) v.setCharacter(charBefore);  // the sections below keep the character they ran with before
+
+            // 13d. SMW Galoomba (3043): stomped, it lies stunned and can be picked up with Run at once (7.8 Galoomba::vfunction201
+            // says yes while stunned [C]), carried, and thrown: the 0x37 kick flies at 3.5 with vy -2.0 and it stays stunned [C].
+            {
+                v.newLevel("galoomba carry");
+                v.levelData()["GameTheme"] = "SMW";
+                v.applySettings();
+                put(v, "Enemy", {{"Type", 3043}, {"X", 120.0}, {"Y", 208.0}});
+                v.startPlaytest(120, 150);  // falls onto it
+                v.applyAbilities();
+                bool stunned = false;
+                for (int i = 0; i < 60 && !stunned; ++i) { v.tick(); stunned = v.enemies()[0].state() == Enemy::State::Shell; }
+                CHECK(stunned && v.enemies()[0].flipY(), "galoomba carry: a stomp leaves it stunned upside down");
+                shot(r, target, v, shots, "b6_galoomba_1_stomped");
+                PlayerInput left;
+                left.left = true;
+                v.setTestInput(left);  // walk off it to the left (no Run), then stop
+                for (int i = 0; i < 40; ++i) v.tick();
+                v.setTestInput({});
+                for (int i = 0; i < 30; ++i) v.tick();
+                PlayerInput toward;
+                toward.run = toward.right = true;
+                v.setTestInput(toward);
+                for (int i = 0; i < 90 && v.heldEnemy() < 0; ++i) v.tick();
+                CHECK(v.heldEnemy() == 0 && v.enemies()[0].held(), "galoomba carry: Run + walking into the stunned Galoomba picks it up");
+                shot(r, target, v, shots, "b6_galoomba_2_picked_up");
+                PlayerInput runR;
+                runR.run = runR.right = true;
+                v.setTestInput(runR);
+                for (int i = 0; i < 45; ++i) v.tick();
+                CHECK(v.heldEnemy() == 0 && std::fabs(v.enemies()[0].x() - v.playerX()) < 24, "galoomba carry: it stays in his hands while he runs");
+                shot(r, target, v, shots, "b6_galoomba_3_carried");
+                PlayerInput rightOnly;
+                rightOnly.right = true;
+                v.setTestInput(rightOnly);  // let go of Run: the 0x37 kick
+                v.tick();
+                const Enemy& g = v.enemies()[0];
+                CHECK(v.heldEnemy() < 0 && !g.held() && g.state() == Enemy::State::Shell && std::fabs(g.vx() - Enemy::kGaloombaKickSpeed) < 0.01f,
+                      "galoomba carry: letting go of Run throws it forward at 3.5, still stunned (7.8 Galoomba vfunction54 0x37 [C])");
+                const float x0 = g.x();
+                for (int i = 0; i < 6; ++i) v.tick();
+                shot(r, target, v, shots, "b6_galoomba_4_thrown");
+                for (int i = 0; i < 60; ++i) v.tick();
+                CHECK(v.enemies()[0].x() > x0 + 10 && v.enemies()[0].state() != Enemy::State::Gone, "galoomba carry: the thrown Galoomba flies on and lands, not removed");
+                v.setTestInput({});
+            }
+
+            // 13d2. A thrown Galoomba is a projectile (Beta 6, Anthony: thrown at another Galoomba it "went layered in front of it.
+            // Didn't even interact"). Demo 2.1 traced (E:/mvr_tmp/gameplay/orig_throw_galoomba_*.csv): state 0x47 knocks out the
+            // Goomba / Galoomba it touches and turns back; it bounces (vx x0.75 a landing: 3.5 -> 2.62 -> 1.97) before it rests.
+            for (const int victim : {3001, 3043}) {
+                v.newLevel("galoomba throw hit");
+                v.levelData()["GameTheme"] = "SMW";
+                v.applySettings();
+                put(v, "Enemy", {{"Type", 3043}, {"X", 120.0}, {"Y", 208.0}});
+                put(v, "Enemy", {{"Type", victim}, {"X", 300.0}, {"Y", 208.0}});
+                v.startPlaytest(120, 150);  // falls onto the first one
+                v.applyAbilities();
+                for (int i = 0; i < 60 && v.enemies()[0].state() != Enemy::State::Shell; ++i) v.tick();
+                PlayerInput left;
+                left.left = true;
+                v.setTestInput(left);
+                for (int i = 0; i < 40; ++i) v.tick();
+                v.setTestInput({});
+                for (int i = 0; i < 10; ++i) v.tick();
+                PlayerInput toward;
+                toward.run = toward.right = true;
+                v.setTestInput(toward);
+                for (int i = 0; i < 90 && v.heldEnemy() < 0; ++i) v.tick();
+                v.setTestInput({});
+                v.tick();  // let go of Run, no direction: the 0x37 kick forward
+                const bool thrown = v.heldEnemy() < 0 && v.enemies()[0].thrown() && v.enemies()[0].vx() > 3.0f;
+                bool hit = false, turned = false;
+                std::vector<float> landVx;
+                float lastVy = 0;
+                const std::string tag = victim == 3001 ? "b6_galthrow_goomba_" : "b6_galthrow_galoomba_";
+                shot(r, target, v, shots, tag + "1_thrown");
+                for (int i = 0; i < 120 && !hit; ++i) {
+                    v.tick();
+                    if (std::fabs(v.enemies()[0].x() - v.enemies()[1].x()) < 30.0f && v.enemies()[1].state() != Enemy::State::KnockedAway)
+                        shot(r, target, v, shots, tag + "2_about_to_hit");
+                    const Enemy& g = v.enemies()[0];
+                    if (lastVy > 0.0f && g.vy() < 0.0f) landVx.push_back(std::fabs(g.vx()));  // a bounce off the ground
+                    lastVy = g.vy();
+                    hit = v.enemies()[1].state() == Enemy::State::KnockedAway;
+                    turned = hit && g.vx() < 0.0f;
+                }
+                for (int i = 0; i < 6; ++i) v.tick();
+                shot(r, target, v, shots, tag + "3_knocked_out");
+                CHECK(thrown && hit && turned, victim == 3001 ? "galoomba throw: the thrown Galoomba knocks out a Goomba and turns back (state 0x47 [T])"
+                                                              : "galoomba throw: the thrown Galoomba knocks out another Galoomba and turns back (state 0x47 [T])");
+                if (victim == 3001)
+                    CHECK(!landVx.empty() && std::fabs(landVx[0] - 3.5f * 0.75f) < 0.05f,
+                          "galoomba throw: each landing bounces it, vx x0.75 (FUN_004938d0 [C], traced 3.5 -> 2.62)");
+                for (int i = 0; i < 400; ++i) v.tick();
+                CHECK(!v.enemies()[0].thrown() && v.enemies()[0].state() != Enemy::State::Gone, "galoomba throw: the bounces die out and it rests");
+            }
+
+            // 13e. A stomped shell is never removed (int51 playtest: "I jumped on a Koopa, and I jumped on it again and it disappeared").
+            // 7.8 Turtle::vfunction53 message 0x38 (stomp) [C]: a walker goes into its shell ("Pressed"), a resting shell (state 0x33 /
+            // 0x35) is kicked ("Kicked"), a sliding one (0x34) stops; only the spin-jump / Yoshi kind 4 ("YoshiStomp") removes it.
+            // Same in every style (no style test in the handler). Small Mario, green and red Koopa, SMB / SMB3 / SMW.
+            for (const char* style : {"SMB", "SMB3", "SMW"}) {
+                for (const int type : {3002, 3004}) {
+                    v.newLevel("restomp");
+                    v.levelData()["GameTheme"] = style;
+                    v.applySettings();
+                    put(v, "Enemy", {{"Type", type}, {"X", 160.0}, {"Y", 208.0}});
+                    v.startPlaytest(160, 120);
+                    v.setTestInput({});
+                    bool everGone = false, shell = false, kicked = false;
+                    int stompsSeen = 0;
+                    Enemy::State last = Enemy::State::Walk;
+                    const bool proof = type == 3002 && (std::string(style) == "SMW" || std::string(style) == "SMB");
+                    int shotN = 0;
+                    for (int i = 0; i < 200; ++i) {
+                        // Hold Mario over the Koopa so he lands on it twice (it walks; he follows its x).
+                        const Enemy& k = v.enemies()[0];
+                        PlayerInput in;
+                        if (stompsSeen < 2 && k.state() != Enemy::State::ShellSliding) {
+                            if (v.playerX() < k.x() - 2) in.right = true;
+                            else if (v.playerX() > k.x() + 2) in.left = true;
+                        }
+                        v.setTestInput(in);
+                        v.tick();
+                        const Enemy& e = v.enemies()[0];
+                        if (e.state() != last) {
+                            if (e.state() == Enemy::State::Shell) { shell = true; ++stompsSeen; }
+                            if (e.state() == Enemy::State::ShellSliding && shell) { kicked = true; ++stompsSeen; }
+                            last = e.state();
+                        }
+                        if (proof && i % 6 == 0 && shotN < 16) {  // frame strip: every 6 ticks
+                            char nm[64];
+                            std::snprintf(nm, sizeof nm, "b6_restomp_%s_%02d", style, shotN++);
+                            shot(r, target, v, shots, nm);
+                        }
+                        everGone |= e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway;
+                    }
+                    v.setTestInput({});
+                    std::printf("      restomp %-4s %d: shell %d kicked %d gone %d\n", style, type, shell, kicked, everGone);
+                    CHECK(shell && kicked && !everGone,
+                          (std::string("restomp: ") + style + " " + std::to_string(type) + " - stomp makes a shell, stomping it again kicks it; it never vanishes").c_str());
+                }
+            }
         }
 
         // 13b. Carrying a lit Bob-omb: Run + touch picks it up; letting go of Run throws it forward.
         {
             v.newLevel("carry bobomb");
             put(v, "Enemy", {{"Type", 3022}, {"X", 120.0}, {"Y", 208.0}, {"Ignited", true}});
+            v.levelData()["AbilityFlag"] = 0x1;  // card CarryObject (a stage without the key has none)
             v.startPlaytest(60, 208);
+            v.applyAbilities();
             PlayerInput runRight;
             runRight.run = runRight.right = true;
             v.setTestInput(runRight);
@@ -871,6 +1190,107 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.setTestInput({});
             v.tick();
             CHECK(v.heldBobomb() < 0 && !v.batch3().bobombs[0].isCarried(), "carry: letting go of Run throws the Bob-omb");
+        }
+
+        // 13c. Fireballs and block bumps on Bob-ombs (Demo 2.1 [C]: FireBall contact FUN_0044f2a0 -> hurt gate FUN_0047ee10 ->
+        // handler FUN_0047cc70; the bump is the same message 0x4a, type 2).
+        for (const bool lit : {false, true}) {
+            v.newLevel(lit ? "fire lit bobomb" : "fire bobomb");
+            put(v, "Enemy", {{"Type", 3022}, {"X", 130.0}, {"Y", 208.0}, {"Ignited", lit}});
+            v.startPlaytest(60, 208);
+            v.giveForm(powerup::Form::Fire);
+            bool knocked = false, explodedEarly = false;
+            for (int i = 0; i < 40; ++i) {
+                PlayerInput in;
+                in.run = (i % 8) < 2;  // a fresh Run press every 8 ticks throws
+                v.setTestInput(in);
+                v.tick();
+                if (v.batch3().bobombs.empty()) break;
+                const Bobomb& b = v.batch3().bobombs[0];
+                knocked = knocked || b.isKnockedAway() || (b.isDead() && !b.isExploding() && !lit);
+                explodedEarly = explodedEarly || b.isExploding();
+            }
+            v.setTestInput({});
+            if (!lit) {
+                CHECK(knocked && !explodedEarly, "fireball: a walking Bob-omb is knocked away (state 9), no fuse, no explosion [C]");
+                bool fell = false;
+                for (int i = 0; i < 200 && !fell; ++i) { v.tick(); fell = v.batch3().bobombs.empty() || v.batch3().bobombs[0].isDead(); }
+                CHECK(fell && !v.batch3().bobombs.empty() && !v.batch3().bobombs[0].isExploding(), "fireball: ...it falls off the stage, never exploding");
+            } else {
+                CHECK(!knocked && !v.batch3().bobombs.empty() && v.batch3().bobombs[0].isIgnited(),
+                      "fireball: a lit Bob-omb ignores fireballs (FUN_0047ee10 takes only type 6 in state 0x97) [C]");
+            }
+        }
+        {  // A block bumped from below under a walking Bob-omb knocks it away (type 2), it does not light it.
+            // The brick goes in after the play starts (play reloads the level, as in "bump kills" below); a tile edited before
+            // startPlaytest was dropped, so the Bob-omb fell to the floor and there was nothing to bump (the first FAIL).
+            v.newLevel("bump bobomb");
+            put(v, "Enemy", {{"Type", 3022}, {"X", 168.0}, {"Y", 160.0}});
+            v.startPlaytest(60, 208);
+            v.setTileForTests(10, 10, 1);
+            const float vx0 = v.batch3().bobombs[0].vx(), vy0 = v.batch3().bobombs[0].vy();
+            v.hitBlockForTests(10, 10);
+            const Bobomb& b = v.batch3().bobombs[0];
+            const bool knocked = b.isKnockedAway() && std::fabs(b.vx() - vx0) < 1e-4f && std::fabs(b.vy() - vy0) < 1e-4f;
+            const bool ignited = b.isIgnited();
+            CHECK(knocked && !ignited, "bump: a Bob-omb on a bumped block is knocked away (state 9, vx / vy unchanged: the handler sets them only for 0xfa1 / 0xbcc / 0xfa7), not lit [C]");
+        }
+
+        // 13d. Title living background (LevelViewer::setScenery, ours; CLAUDE.md rule 2): enemies walk as in play, Mario is
+        // parked off the level, never hit, no death / game over, playing() stays false; panCamera pans in sub-pixel steps.
+        {
+            v.newLevel("scenery");
+            put(v, "Enemy", {{"Type", 3001}, {"X", 120.0}, {"Y", 208.0}});
+            put(v, "Enemy", {{"Type", 3001}, {"X", 40.0}, {"Y", 208.0}});
+            v.newGame();
+            v.setPlaying(false);
+            v.setDemo(false);
+            v.setCamera(0, v.cameraY());
+            v.setScenery(true);
+            v.setRunStats(4, 17, 1230);
+            const int livesBefore = v.lives(), coinsBefore = v.coins(), scoreBefore = v.score();
+            const stats::Stats statsBefore = stats::current();
+            std::vector<float> x0;
+            for (const Enemy& e : v.enemies()) x0.push_back(e.x());
+            double cam = 0;
+            bool frac = false, event = false, moved = false;
+            std::string camList;
+            for (int i = 0; i < 600; ++i) {
+                v.setTestInput({});
+                v.tick();
+                event = event || v.takeEvent() != LevelViewer::Event::None;
+                cam += 0.5;
+                v.panCamera(cam, v.cameraY());
+                if (std::fabs(v.cameraX() - std::round(v.cameraX())) > 0.1) frac = true;
+                if (i < 12) camList += std::to_string(v.cameraX()).substr(0, 4) + " ";
+            }
+            for (size_t i = 0; i < v.enemies().size() && i < x0.size(); ++i) moved = moved || std::fabs(v.enemies()[i].x() - x0[i]) > 8.0f;
+            std::printf("      attract camera x per tick: %s...\n", camList.c_str());
+            CHECK(moved, "scenery: enemies walk on the title background as in play");
+            CHECK(!event && v.lives() == livesBefore && v.player().y() < -1000.0f, "scenery: Mario stays parked above the level; no death, time-up or game over");
+            CHECK(std::fabs(v.playerX() - static_cast<float>(v.cameraX() + screenLayout().worldW * 0.5)) < 1.0f,
+                  "scenery: the neutral target is the middle of the view across (chasers do not all drift one way)");
+            CHECK(v.coins() == coinsBefore && v.score() == scoreBefore && stats::current().n == statsBefore.n && !stats::frozen(),
+                  "scenery: coins, score, lives and the profile stats stay unchanged");
+            {  // anything the world tick counts is dropped while frozen (a shell hitting a coin block bumps Coins: LevelViewer ~1006)
+                const uint64_t c0 = stats::get(stats::Coins);
+                stats::setFrozen(true);
+                stats::bump(stats::Coins, 5);
+                stats::setFrozen(false);
+                CHECK(stats::get(stats::Coins) == c0, "scenery: a frozen stats::bump counts nothing");
+            }
+            CHECK(!v.playing() && !v.demo() && v.scenery(), "scenery: not play and not the demo (nobody walks Mario)");
+            CHECK(frac, "scenery: the attract pan moves in sub-pixel (0.5 px) steps");
+            v.setPlaying(false);
+            CHECK(!v.scenery(), "scenery: setPlaying ends it");
+            v.setScenery(true);
+            v.startPlaytest(60, 208);
+            CHECK(!v.scenery() && v.playing(), "scenery: startPlaytest ends it (real play)");
+            v.setScenery(true);
+            v.stopPlaytest();
+            CHECK(!v.scenery(), "scenery: stopPlaytest ends it");
+            v.newLevel("after scenery");
+            CHECK(!v.scenery(), "scenery: opening a level ends it");
         }
 
         // 12. Goomba Shoe level keys (GoombaShoe::vfunction2 [C]): ShoeType / Winged / PowerUp reach the shoe; the PowerUp shoe leaps on Run.
@@ -1070,6 +1490,100 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         v.tick();
         const std::string msg = "in game (music): after the star the level's track (" + levelTrack + ") plays, not the style default (" + defaultTrack + ")";
         CHECK(Audio::get().bgm() == levelTrack && levelTrack != defaultTrack && levelTrack != "Starman", msg.c_str());
+    }
+    if (const char* out = std::getenv("MVR_WRITE_BUMP_LEVEL")) {  // proof helper: writes the level the installed-exe bump proof plays
+        LevelViewer b(r, dirs);
+        b.newLevel("bump proof");
+        put(b, "MapObject", {{"Type", 1003}, {"X", 10}, {"Y", 12}});  // Mario starts under the first brick
+        put(b, "Enemy", {{"Type", 3015}, {"X", 10 * 16.0 + 8.0}, {"Y", 160.0}});  // Hammer Bro
+        put(b, "Enemy", {{"Type", 3029}, {"X", 14 * 16.0 + 8.0}, {"Y", 160.0}});  // Boomerang Bro
+        put(b, "Enemy", {{"Type", 3023}, {"X", 18 * 16.0 + 8.0}, {"Y", 160.0}});  // Sledge Bro
+        for (int tx : {10, 14, 18}) b.setTileForTests(tx, 10, 1);  // after the puts: objectsChanged() reloads the tiles
+        b.saveLevelAs(out);
+    }
+    {   // 5. Bumping a block from below defeats whatever stands on it, for every enemy type that can be knocked away (Beta 6: the Hammer
+        //    and Boomerang Bros survived). 7.8: the same knocked-away state for the whole EnemyObjectBase family [I per class].
+        //    Hazards that have no knocked-away state (Thwomp, Podoboo, fire bars) are immune: they are still there afterwards.
+        LevelViewer v(r, dirs);
+        v.newLevel("bump kills");
+        struct Spot { int type; int tx; };
+        const Spot spots[] = {
+            {3001, 3}, {3002, 6}, {3015, 9}, {3029, 12}, {3030, 15}, {3054, 18}, {3023, 21}, {3077, 24}, {3078, 27}, {3079, 30}, {3025, 33}, {3021, 36},
+            {3039, 45}, {3022, 48}, {3035, 51}, {3036, 54}, {3041, 57}, {3034, 60}, {3083, 63}, {3031, 66}, {3080, 69}, {3060, 72}, {3074, 75},
+            {3033, 81}, {3085, 84},  // Boo, Eerie: immune
+        };
+        constexpr int ty = 10;  // brick row: its top is y = 160
+        for (const Spot& s : spots) {
+            v.setTileForTests(s.tx, ty, 1);
+            put(v, "Enemy", {{"Type", s.type}, {"X", s.tx * 16.0 + 8.0}, {"Y", ty * 16.0}});
+        }
+        for (int tx : {39, 42}) v.setTileForTests(tx, ty, 1);
+        put(v, "Enemy", {{"Type", 3024}, {"X", 39 * 16.0 + 8.0}, {"Y", ty * 16.0}});   // Thwomp: immune
+        put(v, "Enemy", {{"Type", 3007}, {"X", 42 * 16.0 + 8.0}, {"Y", ty * 16.0}});   // Podoboo: immune
+        v.startPlaytest(20, 208);
+        for (const Spot& s : spots) v.setTileForTests(s.tx, ty, 1);  // (play reloads the level: the bricks go in after it starts)
+        for (int tx : {39, 42}) v.setTileForTests(tx, ty, 1);
+        const auto& b1 = v.batch1();
+        const auto& b2 = v.batch2();
+        const auto nearX = [](float x, int tx) { return std::fabs(x - (tx * 16.0f + 8.0f)) < 12.0f; };
+        int before = 0;
+        for (const Enemy& e : v.enemies()) before += nearX(e.x(), 3) || nearX(e.x(), 6);
+        CHECK(before == 2, "bump: the Goomba and the Koopa stand on their bricks");
+        CHECK(b1.hammerBros.size() == 1 && b1.boomerangBros.size() == 1 && b1.fireBros.size() == 1 && b1.sledgeBros.size() == 1 &&
+                  b1.heavyBros.size() == 3 && b1.dryBones.size() == 1 && b2.chomps.size() == 1 && b1.thwomps.size() == 1 &&
+                  b1.podoboos.size() == 1 && v.iceBrosForTests().size() == 1,
+              "bump: every enemy type spawned from the level");
+        for (const Spot& s : spots) v.hitBlockForTests(s.tx, ty);
+        v.hitBlockForTests(39, ty);
+        v.hitBlockForTests(42, ty);
+        const auto knockedAt = [&](int tx) {
+            for (const Enemy& e : v.enemies())
+                if (nearX(e.x(), tx)) return e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone;
+            return false;
+        };
+        CHECK(knockedAt(3), "bump: Goomba defeated");
+        CHECK(knockedAt(6), "bump: Koopa defeated");
+        CHECK(!b1.hammerBros.empty() && b1.hammerBros[0].knockedAway(), "bump: Hammer Bro defeated (survived before Beta 6)");
+        CHECK(!b1.boomerangBros.empty() && b1.boomerangBros[0].knockedAway(), "bump: Boomerang Bro defeated (survived before Beta 6)");
+        CHECK(!b1.fireBros.empty() && b1.fireBros[0].knockedAway(), "bump: Fire Bro defeated");
+        CHECK(!v.iceBrosForTests().empty() && v.iceBrosForTests()[0].knockedAway(), "bump: Ice Bro defeated");
+        CHECK(!b1.sledgeBros.empty() && b1.sledgeBros[0].knockedAway(), "bump: Sledge Bro defeated");
+        for (size_t i = 0; i < b1.heavyBros.size(); ++i)
+            CHECK(b1.heavyBros[i].body.knockedAway(), (std::string("bump: Heavy Bro #") + std::to_string(i + 1) + " defeated").c_str());
+        // Demo 2.1 canBeHit(2) (virtual +0x3f8) refuses the bump for Dry Bones (0x00483850), Chain Chomp (0x0047c570), Wiggler
+        // (0x0048c000), Fish Bone (0x0048fff0), Boo (0x00487da0) and Thwomp (0x00482380): they stay untouched.
+        CHECK(!b1.dryBones.empty() && b1.dryBones[0].state() != DryBone::State::KnockedAway && b1.dryBones[0].state() != DryBone::State::Gone,
+              "bump: Dry Bones is immune (Demo 2.1 0x00483850)");
+        CHECK(!b2.chomps.empty() && !b2.chomps[0].dying() && !b2.chomps[0].gone(), "bump: Chain Chomp is immune (Demo 2.1 0x0047c570)");
+        // The rest take the base 0x4a reaction (vy -3.0, dies); Batch3 classes have no flipped sprite and go the way their stomp does [I].
+        const auto& b3 = v.batch3();
+        CHECK(b3.wigglers.size() == 1 && !b3.wigglers[0].isAngry(), "bump: Wiggler is immune (Demo 2.1 0x0048c000)");
+        // Was "lit like a stomp [I]" (a guess); the handler FUN_0047cc70 knocks it away (state 9, no fuse) [C], see 13c.
+        CHECK(b3.bobombs.size() == 1 && b3.bobombs[0].isKnockedAway() && !b3.bobombs[0].isIgnited(),
+              "bump: Bob-omb takes type 2 (Demo 2.1 0x0047ee10) and is knocked away, not lit (FUN_0047cc70) [C]");
+        CHECK(b3.montyMoles.size() == 1 && b3.montyMoles[0].squashed(), "bump: Monty Mole defeated");
+        CHECK(b3.rockyWrenches.size() == 1 && b3.rockyWrenches[0].gone(), "bump: Rocky Wrench defeated");
+        CHECK(b3.magikoopas.size() == 1 && b3.magikoopas[0].gone(), "bump: Magikoopa defeated");
+        CHECK(b3.fishBones.size() == 1 && !b3.fishBones[0].gone(), "bump: Fish Bone is immune (Demo 2.1 0x0048fff0)");
+        CHECK(b3.rexes.size() == 1 && b3.rexes[0].defeated(), "bump: Rex defeated");
+        CHECK(b3.chucks.size() == 1 && b3.chucks[0].defeated(), "bump: Charging Chuck defeated");
+        CHECK(b3.pokeys.size() == 1 && b3.pokeys[0].defeated(), "bump: Pokey defeated");
+        int variantsGone = 0;
+        for (const VariantEnemy& ve : b3.variants) variantsGone += ve.gone();
+        CHECK(b3.variants.size() == 2 && variantsGone == 2, "bump: Goombrat and Goombud defeated");
+        CHECK(b3.boos.size() == 1 && b3.eeries.size() == 1, "bump: Boo and Eerie are immune (still there)");
+        CHECK(b1.thwomps.size() == 1 && b1.podoboos.size() == 1, "bump: Thwomp and Podoboo have no knocked-away state, so the bump leaves them alone");
+        LevelViewer w(r, dirs);  // a bump on another block leaves a Bro alone
+        w.newLevel("bump elsewhere");
+        w.setTileForTests(3, ty, 1);
+        w.setTileForTests(9, ty, 1);
+        put(w, "Enemy", {{"Type", 3015}, {"X", 9 * 16.0 + 8.0}, {"Y", ty * 16.0}});
+        w.startPlaytest(20, 208);
+        w.setTileForTests(3, ty, 1);
+        w.setTileForTests(9, ty, 1);
+        w.hitBlockForTests(3, ty);
+        CHECK(!w.batch1().hammerBros.empty() && !w.batch1().hammerBros[0].knockedAway(), "bump: a Hammer Bro on another block is not hit");
+        shot(r, target, v, shots, "bump_kills");
     }
     SDL_DestroyTexture(target);
     SDL_DestroyRenderer(r);

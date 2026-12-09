@@ -15,7 +15,7 @@ namespace mvr {
 namespace {
 using kit::FRect;
 using kit::Icon;
-constexpr float kSmall = 13.0f / 3, kBody = 16.0f / 3, kName = 7.5f;  // body 16 px at 720p (design pass: readable)
+constexpr float kSmall = 14.0f / 3, kBody = 17.0f / 3, kName = 7.5f;  // body ~17 px at 720p, small ~14 (b55: secondary text a little bigger)
 
 // Clips drawing to a box (kit units: SDL scales the clip by the render scale) for as long as it lives.
 struct ClipTo {
@@ -146,7 +146,7 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
     const kit::Look& L = kit::look();
     const float px1 = 1.0f / cv.scale;
     const float now = anim::now();
-    d_->pOpen = anim::reduceMotion() ? 1.0f : std::clamp((now - d_->openAt) / 0.26f, 0.0f, 1.0f);
+    d_->pOpen = anim::openProgress(now - d_->openAt);
     kit::scrim(r, 0.45f * anim::kOut.at(std::clamp((now - d_->openAt) / anim::tMove, 0.0f, 1.0f)));
     // The shared Back (kit::backButton, design pass sheet c) sits top-left; the window stays below it.
     const FRect backR = kit::backRect(cv.pixel);  // compact (the circle) on the 3DS canvas, as pane::Chrome
@@ -164,9 +164,11 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
     d_->layered = d_->pOpen < 1 && !anim::reduceMotion() && d_->layer.begin(r);
 #endif
     kit::window(r, f.win);
-    kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::rWindow, W, footH + kit::rWindow}, kit::rWindow, L.panelAlt);
-    kit::roundFill(r, {f.win.x, f.win.y, W, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
+    kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::windowR(), W, footH + kit::windowR()}, kit::windowR(), L.panelAlt);
+    kit::roundFill(r, {f.win.x, f.win.y, W, topH + kit::windowR()}, kit::windowR(), L.panelAlt);
     f.head = {f.win.x, f.win.y, W, topH};
+    kit::stripedHeader(r, f.head, L.accent, kit::windowR());  // solid accent + slow darker diagonal stripes (b55), like every menu
+    kit::fill(r, {f.head.x, f.head.b() - 2.0f, W, 2.0f}, kit::mix(L.accent, kit::argb(0x000000), 0.55f));
     f.foot = {f.win.x, f.win.b() - footH, W, footH};
     f.body = {f.win.x, f.win.y + topH, W, H - topH - footH};
     kit::fill(r, {f.win.x, f.body.y - px1, W, px1}, L.border);
@@ -178,20 +180,20 @@ Frame Shell::begin(SDL_Renderer* r, const kit::Canvas& cv, std::string_view titl
     d_->backHover = backHover;
     d_->compact = cv.pixel;
     float x = f.win.x + 9;
-    kit::icon(r, icon, x + 4.5f, cy, 9, L.accent, true);
-    x += 9 + 4;
-    kit::textMid(r, title, x, f.head.y, topH, 20.0f / 3, L.text, kit::Align::Left, kit::Weight::Heavy);
+    kit::icon(r, icon, x + kit::kHeaderTitleIcon / 2, cy, kit::kHeaderTitleIcon, kit::argb(0xFFFFFF), true);
+    x += kit::kHeaderTitleIcon + 4;
+    kit::displayText(r, title, x, f.head.y, topH, kit::kHeaderTitle, kit::Align::Left, kit::argb(0xFFFFFF));
     if (!chip.empty()) {
         const float cw = kit::textW(chip, kSmall, kit::Weight::Bold) + 8;
         const float cx = f.win.r() - 8 - cw;
-        const float titleEnd = x + kit::textW(title, 20.0f / 3, kit::Weight::Heavy) + 8;
+        const float titleEnd = x + kit::textW(title, kit::kHeaderTitle, kit::Weight::Display) + 8;
         if (cx > titleEnd) kit::chip(r, cx, cy - 5, chip, 0, kSmall);
     }
     return f;
 }
 
 void Shell::end(SDL_Renderer* r) {
-    kit::roundFrame(r, d_->win, kit::rWindow, 1.0f / kit::canvas().scale, kit::look().rim);  // the glass rim over the strips
+    kit::roundFrame(r, d_->win, kit::windowR(), 1.0f / kit::canvas().scale, kit::look().rim);  // the glass rim over the strips
     if (d_->layered) d_->layer.end(r, anim::kOut.at(d_->pOpen), 0.94f + 0.06f * anim::kSnap.at(d_->pOpen), 0);
     kit::backButton(r, {d_->backHover, d_->backHover && (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0, false, false}, d_->compact);  // outside the open motion: Back never moves
 }
@@ -406,10 +408,7 @@ void AdventureSlotScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             kit::Opacity op(pop.alpha);
             const FRect cr = c.moved(0, pop.dy);
             const bool focused = sel == s, hov = c.contains(ptrX_, ptrY_);
-            kit::shadow(r, cr, kit::rCard, focused ? 2 : 1);
-            kit::roundFill(r, cr, kit::rCard, focused ? kit::mix(L.panel, L.accent, 0.13f) : L.panel);
-            if (hov && !focused) kit::roundFill(r, cr, kit::rCard, kit::withAlpha(L.hover, 0.5f));
-            kit::roundFrame(r, cr, kit::rCard, px1, focused ? kit::withAlpha(L.accent, 0.6f) : L.rim);
+            kit::card(r, cr, focused ? 1.0f : hov ? 0.35f : 0.0f, L.accent);  // the shared card look (engine/ui/Kit.h)
             if (focused) kit::roundFill(r, {cr.x, cr.y + 4, 2.5f, cr.h - 8}, 1.2f, L.accent);
             // File picture: the painted icon (or the character's face) in a circle, the file number on its corner.
             const float rad = std::min(17.0f, cr.h / 2 - 5), avx = cr.x + 11 + rad, avy = cr.cy();
@@ -433,7 +432,7 @@ void AdventureSlotScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             }
 
             const float actW = 58;
-            const float tx = avx + rad + 10, textR = cr.r() - 8 - (focused ? actW + 8 : 0);
+            const float tx = avx + rad + 10, textR = cr.r() - 8 - (focused ? actW + 14 : 0);  // 14: the New game button is 4 wider and needs a gap
             // The actions of the selected file.
             const float aX = cr.r() - 8 - actW;
             if (focused) {
@@ -462,7 +461,11 @@ void AdventureSlotScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             float ty = cr.cy() - contentH / 2;
             if (!sl.used) {
                 kit::text(r, "Empty file", tx, ty, kName, focused ? L.text : L.textSoft, kit::Align::Left, kit::Weight::Heavy);
-                kit::text(r, kit::fit("Start a new adventure at World 1-1", kBody, textR - tx), tx, ty + kit::lineH(kName) + 2, kBody, L.textDim);
+                // The whole sentence when it fits, else a shorter one (never cut off mid-word at 400x240).
+                std::string hint = "Start a new adventure at World 1-1";
+                for (const char* alt : {"New adventure: World 1-1", "Start at World 1-1", "World 1-1"})
+                    if (kit::textW(hint, kBody) > textR - tx) hint = alt;
+                kit::text(r, kit::fit(hint, kBody, textR - tx), tx, ty + kit::lineH(kName) + 2, kBody, L.textDim);
                 continue;
             }
             // Name (+ All clear badge), where the file stands, lives / coins / score, the world bar with time and date.
@@ -680,9 +683,7 @@ void WorldSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 for (int c : wd.courses) done += slot_->hasCleared(path_->courses[static_cast<size_t>(c)].stem) ? 1 : 0;
                 const int total = static_cast<int>(wd.courses.size());
                 const bool complete = total > 0 && done == total;
-                kit::roundFill(r, cr, kit::rCard, foc ? kit::mix(L.panel, L.accent, 0.13f) : L.panel);
-                if (hov && !foc) kit::roundFill(r, cr, kit::rCard, kit::withAlpha(L.hover, 0.5f));
-                kit::roundFrame(r, cr, kit::rCard, px1, foc ? kit::withAlpha(L.accent, 0.6f) : L.rim);
+                kit::card(r, cr, foc ? 1.0f : hov ? 0.35f : 0.0f, L.accent);  // the shared card look
                 if (foc) kit::roundFill(r, {cr.x, cr.y + 3, 2.5f, cr.h - 6}, 1.2f, L.accent);
                 // number disc / tick / lock
                 const float dr = std::min(7.5f, cr.h / 2 - 3), dx = cr.x + 6 + dr;

@@ -30,7 +30,7 @@ void Gallery::update(const UiInput& in) {
 }
 
 // The title music keeps playing under it.
-void Gallery::music() { a.audio.playBGM(mvr::TitleScreen::kBgm); }
+void Gallery::music() { a.playTitleBgm(); }
 
 void Gallery::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
     a.galleryScreen.draw(r, a.skin);
