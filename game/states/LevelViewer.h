@@ -740,6 +740,9 @@ private:
     // stageLayer: the stage-wide liquid (BgLiquidBase) draws its body animated; a body tile of the tile layers does not.
     bool drawLiquidTile(int id, int x, int y, int worldTileX, bool stageLayer = false);
     void drawLiquids(int cx, int cy, bool front);
+    // Looked up once per drawLiquids call: the themed Liquid sheet and the style's ClassicWaterAnimationStyle.
+    SDL_Texture* liquidImage_ = nullptr;
+    bool liquidClassic_ = false;
 
     std::function<bool(const PlacedObject&, int, int)> placeholder_;
     std::vector<Fallback> fallbacks_;  // this level's fallbacks (noteFallback), cleared by setupLevel
