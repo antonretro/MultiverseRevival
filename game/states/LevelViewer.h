@@ -572,6 +572,10 @@ public:
     size_t scoreFxCount() const { return scoreFx_.size(); }                       // tests: score signs alive
     static int darknessAlpha(int env, size_t lights, uint64_t tick);  // the black layer's alpha of Environment 1 / 2 / 6 (tests/spawn_test.cpp)
     bool stageExists(int stage) const;  // Main always; a sub-stage when the level has one by that name
+    // Read-only, for the level bot's route between stages (game/editor/LevelBot.cpp): the stored sub-stages and the main stage
+    // (the open one when stage() == 0, else the copy kept while a sub-stage is open).
+    const nlohmann::json& subStagesView() const { return subStages_; }
+    const Level& mainStageView() const { return stage_ == 0 ? level_ : mainStage_; }
     // Opens a stage for editing (a missing sub-stage is created blank). The open stage's edits are kept.
     void switchStage(int stage);
     // The whole level as saved: main stage + "SubStage" list with the open stage's edits.
