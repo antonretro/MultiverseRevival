@@ -540,6 +540,7 @@ void Editor::importLevel() {
                                            "Multiverse levels (*.map;*.sfmb_map)\0*.map;*.sfmb_map\0All files (*.*)\0*.*\0",
                                            fs::path(saveDir_).string());
     if (src.empty()) return;
+    if (!LevelViewer::canOpen(src)) { toast(LevelViewer::openErrorText(src)); return; }  // the open level stays (b6-polish3)
     try {
         fs::create_directories(saveDir_);
         if (dirty_ && !viewer_.previewing()) {
@@ -643,6 +644,7 @@ void Editor::useLevelCode(const std::string& text) {
     }
     const FileResult r = saveDecodedLevel(d, saveDir_);
     if (!r.ok) { toast(r.error); return; }
+    if (!LevelViewer::canOpen(r.path)) { toast(LevelViewer::openErrorText(r.path)); return; }  // the open level stays
     try {
         viewer_.addLevelFile(r.path);
         viewer_.openLevel(viewer_.levelCount() - 1);
@@ -2688,6 +2690,10 @@ void Editor::handleEvent(const SDL_Event& event) {
                 case StageSelectScreen::Action::Play: {
                     const size_t pickIndex = static_cast<size_t>(openList_.selected());
                     mode_ = Mode::Edit;
+                    if (pickIndex >= viewer_.levelCount() || !LevelViewer::canOpen(viewer_.levelPath(pickIndex))) {  // b6-polish3
+                        toast(LevelViewer::openErrorText(pickIndex < viewer_.levelCount() ? viewer_.levelPath(pickIndex) : std::string()));
+                        break;
+                    }
                     askLeave([this, pickIndex] {
                         viewer_.openLevel(pickIndex);
                         open();
@@ -3869,6 +3875,65 @@ void Editor::drawInputs() {
 }
 
 void Editor::drawPanel(const char* title, const std::vector<Field>& fields, const json& data, int focus, UiRect rc) {
+    if (modern()) {
+        // The editor kit look at the editor's size (b6-polish3: Stage settings / Custom blocks drew the old 8 px pixel font,
+        // huge next to the Small editor): window + header strip, kit rows like the Properties panel. Same geometry as the
+        // classic window (16 u title, kRow rows, the value's right 30 u steps up), so handlePanelEvent is unchanged.
+        if (!abilitySheetTried_) { abilitySheetTried_ = true; abilities::loadImprovedSheet(viewer_.dataDirs(), abilitySheet_); }
+        SDL_Texture* cardTex = paletteTex_ && !abilitySheet_.frames.empty() ? paletteTex_->get(abilitySheet_.image) : nullptr;
+        struct CardIcon { int value; std::string label; int x, y; };
+        std::vector<CardIcon> cards;
+        kit::loadFonts(r_);
+        kit::setPixelFont(&skin_);
+        kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
+        const kit::Look& K = kit::look();
+        constexpr float kPTxt = 6.0f, kPHead = 16.0f;
+        const kit::FRect win{static_cast<float>(rc.x), static_cast<float>(rc.y), static_cast<float>(rc.w), static_cast<float>(rc.h)};
+        kit::window(r_, win);
+        kit::headerStrip(r_, {win.x, win.y, win.w, kPHead});
+        kit::icon(r_, kit::Icon::Gear, win.x + 10, win.y + kPHead / 2, 8, K.accent, true);
+        kit::textMid(r_, kit::fit(title, 7, win.w - 30, kit::Weight::Bold), win.x + 19, win.y, kPHead, 7, K.text, kit::Align::Left, kit::Weight::Bold);
+        const int top = rc.y + 16;
+        const int first = panelFirstRow(static_cast<int>(fields.size()), focus, rc);
+        int shown = 0;
+        for (size_t i = static_cast<size_t>(first); i < fields.size(); ++i) {
+            const int y = top + static_cast<int>(i - static_cast<size_t>(first)) * kRow;
+            if (y + kRow > rc.y + rc.h) break;
+            ++shown;
+            const Field& fd = fields[i];
+            const bool f = static_cast<int>(i) == focus;
+            const kit::FRect row{win.x + 3, static_cast<float>(y), win.w - 9, static_cast<float>(kRow - 1)};
+            const bool hov = row.contains(static_cast<float>(mouseX_), static_cast<float>(mouseY_));
+            kit::propRow(r_, anim::id("edpanel.row", static_cast<uint32_t>(i - static_cast<size_t>(first)) + 1), row, {hov, false, f, false});
+            float labelX = row.x + 4;
+            if (fd.kind == Field::Bit && !fd.values.empty() && cardTex) {  // ability row: its improved card, drawn after the kit pass
+                const int ih = kRow - 1, iw = std::max(1, ih * 34 / 42);
+                cards.push_back({fd.values[0], fd.label, static_cast<int>(row.x) + 1, y});
+                labelX += iw + 3;
+            }
+            const bool steps = (fd.kind != Field::Text && fd.kind != Field::Music) || !fd.options.empty();
+            const std::string v = fieldValue(fd, data);
+            const float valR = row.r() - (steps ? 9.0f : 4.0f);
+            const float valW = std::min(row.w * 0.5f, kit::textW(v, kPTxt) + 1);
+            kit::textMid(r_, kit::fit(fd.label, kPTxt, valR - valW - labelX - (steps ? 10 : 4), kit::Weight::Bold), labelX, row.y, row.h, kPTxt,
+                         f ? K.textBright : K.text, kit::Align::Left, kit::Weight::Bold);
+            kit::textMid(r_, kit::fit(v, kPTxt, row.w * 0.5f), valR, row.y, row.h, kPTxt, f ? K.textBright : K.textDim, kit::Align::Right);
+            if (steps) {  // the < > the clicks and Left / Right step
+                kit::icon(r_, kit::Icon::Left, valR - valW - 5, row.cy(), 6, f ? K.accent : K.iconOff);
+                kit::icon(r_, kit::Icon::Right, row.r() - 4.5f, row.cy(), 6, f ? K.accent : K.iconOff);
+            }
+        }
+        if (static_cast<int>(fields.size()) > shown && shown > 0)
+            pane::scrollbar(r_, {win.r() - 3.5f, static_cast<float>(top), 2, static_cast<float>(rc.y + rc.h - top - 2)}, static_cast<float>(first),
+                            static_cast<float>(shown), static_cast<float>(fields.size()), false);
+        kit::end(r_);
+        for (const CardIcon& c : cards) {  // the cards in UI units (the renderer's own scale, outside the kit canvas)
+            const int ih = kRow - 1, iw = std::max(1, ih * 34 / 42);
+            abilities::Card card{c.value, abilities::kindOf(c.value), c.label};
+            abilities::drawImprovedCard(r_, cardTex, abilitySheet_, card, c.x, c.y, static_cast<float>(iw) / 40.0f, static_cast<float>(ih) / 42.0f);
+        }
+        return;
+    }
     edlook::window(r_, skin_, rc, title);
     const int top = rc.y + 16;
     const size_t first = static_cast<size_t>(panelFirstRow(static_cast<int>(fields.size()), focus, rc));

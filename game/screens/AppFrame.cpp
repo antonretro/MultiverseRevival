@@ -108,7 +108,7 @@ void AppContext::tick() {
                         viewer.hasAbility(mvr::ability::ItemBox));
     mvr::Audio::get().pump();  // a song waiting for its background decode starts here, on any screen
     if(int launch=workshop.takeLaunch();launch>=0){
-        endRun();run=Run::None;fromHub=false;viewer.newGame();viewer.openLevel((size_t)launch);workshop.started();viewer.setStopAtGoal(true);viewer.setPlaying(true);viewer.releaseInput();screen=ScreenId::Play;ui={};return;
+        endRun();run=Run::None;fromHub=false;viewer.newGame();if(!openLevelOrToast((size_t)launch)){ui={};return;}workshop.started();viewer.setStopAtGoal(true);viewer.setPlaying(true);viewer.releaseInput();screen=ScreenId::Play;ui={};return;
     }
     if(workshop.active()){ui={};return;}
     if (osk.active()) { ui = {}; return; }  // the on-screen keyboard is up: the screen behind waits
@@ -258,10 +258,16 @@ void AppContext::render(double alpha) {
     const int uw = mvr::screenLayout().uiW, uh = mvr::screenLayout().uiH;
     if (flags().kitAccent)
         mvr::kit::setStyle(viewer.styleName(), 0, config.uiAccent);  // D13 kit screens: the accent follows the stage behind
+    // A yes / no question (ScreenFlags::modal: Ask, Confirm) is the top layer: the closing menu's fade below goes under it
+    // (b6-polish3: Options > Wonder 3D > "Restart now" had the fading Options drawn over the question).
+    const bool modalTop = flags().modal;
+    auto drawCurrent = [&] {
 #ifdef __3DS__
-    if (!display.menuOnBottom())  // 3DS (Beta 5): most menus are on the touch screen, the game stays up here
+        if (!display.menuOnBottom())  // 3DS (Beta 5): most menus are on the touch screen, the game stays up here
 #endif
-    current().drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
+        current().drawUi(r, uw, uh);  // the screen's own drawing (game/screens/<Name>.cpp)
+    };
+    if (!modalTop) drawCurrent();
     {   // Close animation (b55, ours): the menu that was just left fades out over 0.15 s on top of what comes next. Visual only: it
         // is the old screen's own drawing at a falling opacity, never ticked, so input goes to the new screen at once.
         static ScreenId lastShown = screen, ghost = screen;
@@ -288,6 +294,7 @@ void AppContext::render(double alpha) {
             }
         }
     }
+    if (modalTop) drawCurrent();  // over the fading menu (see above)
     fx.draw(r, uw, uh);  // transitions cover the whole canvas, menus included
     if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen
     if (kitDemo.active()) kitDemo.draw(r, skin);

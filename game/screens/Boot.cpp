@@ -108,7 +108,8 @@ void BootScreen::drawCard(SDL_Renderer* r, int pct, float runSec) {
         }
     }
     // The in-game headline treatment (the game's pixel font, outline + shadow), like PAUSE / STAGE CLEAR.
-    if (bootSkin) kit::headline(r, "LOADING", cx, cy - 30, 16, cv.w - 32, kit::HeadlineColours::Classic);
+    // A light UI theme: the kit's light-page colours (dark letters, light outline); white on pale grey hardly showed.
+    if (bootSkin) kit::headline(r, "LOADING", cx, cy - 30, 16, cv.w - 32, kit::headlineColoursOnPage(L.bg));
     // The bar: a pill track, its fill the striped header look (area colour + slow darker diagonal stripes) in Mario red.
     const float barW = std::min(240.0f, cv.w - 48), barH = 10, pad = 2;
     const kit::FRect track{std::round(cx - barW / 2), std::round(cy + 2), barW, barH};
@@ -278,9 +279,15 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
     if (std::getenv("MVR_SHOT_LEVEL") || std::getenv("MVR_SHOT_SAMPLE") || std::getenv("MVR_SHOT_INDEX")) {
         if (std::getenv("MVR_SHOT_HD")) { window.setHdWorld(true); viewer.setHdTextures(true); }  // dev: Options > HD textures on (2x world + @2x pictures)
         if (const char* ch = std::getenv("MVR_SHOT_CHAR")) viewer.setCharacter(ch);
-        if (const char* lv = std::getenv("MVR_SHOT_LEVEL")) viewer.openLevel(viewer.addLevelFile(lv));
-        else if (const char* ix = std::getenv("MVR_SHOT_INDEX")) viewer.openLevel(static_cast<size_t>(std::atoi(ix)));
+        bool opened = true;
+        if (const char* lv = std::getenv("MVR_SHOT_LEVEL")) opened = viewer.openLevel(viewer.addLevelFile(lv));
+        else if (const char* ix = std::getenv("MVR_SHOT_INDEX")) opened = viewer.openLevel(static_cast<size_t>(std::atoi(ix)));
         else viewer.openStyleSample(std::getenv("MVR_SHOT_SAMPLE"), std::getenv("MVR_SHOT_THEME") ? std::getenv("MVR_SHOT_THEME") : "");
+        if (!opened) {  // b6-polish3: a missing / unreadable level was a hard crash (json type_error.306) further on
+            const char* lv = std::getenv("MVR_SHOT_LEVEL");
+            SDL_Log("Proof shot: %s (%s)", LevelViewer::openErrorText(lv ? lv : "").c_str(), viewer.loadError().c_str());
+            return 2;
+        }
         if (std::getenv("MVR_SHOT_BIG")) viewer.setPowerState(true, 0);
         if (std::getenv("MVR_SHOT_PERGAME_HUD")) viewer.setPerGameHud(true);
         viewer.startPlaytest();

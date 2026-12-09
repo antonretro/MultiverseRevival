@@ -40,6 +40,7 @@ ScreenFlags flagsFor(ScreenId s, const NavState& nav) {
     f.makesThumbs = s == S::Levels || s == S::MyLevels || (s == S::Editor && nav.editorPicking);
     f.startCancels = s == S::Pause;
     f.playBottom = any(s, {S::Play, S::Pause, S::Confirm});
+    f.modal = any(s, {S::Ask, S::Confirm});  // yes / no questions sit above everything (b6-polish3: Options > Restart now)
     return f;
 }
 

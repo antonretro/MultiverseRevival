@@ -29,6 +29,7 @@ struct ScreenFlags {
     bool makesThumbs = false;        // level pictures are made before the world pass
     bool startCancels = false;       // pad / touch Start acts as Back
     bool playBottom = false;         // 3DS: the HUD on the bottom screen
+    bool modal = false;              // a pop-up question: the top layer (a closing menu's fade is drawn under it, AppFrame.cpp)
 };
 
 ScreenFlags flagsFor(ScreenId s, const NavState& nav);

@@ -293,35 +293,30 @@ void AppContext::start() {
     });
     if (args.classicMenus) config.classicMenus = true;  // --classic-menus (screenshots)
     if (!args.startDialogueShot.empty()) {  // --dialogue-shot <level>: beside its first NPC / sign / Message Block, the box open
-        viewer.openLevel(viewer.addLevelFile(args.startDialogueShot));
-        if (viewer.showFirstDialogueForShots()) screen = ScreenId::Play;
+        if (openLevelOrToast(viewer.addLevelFile(args.startDialogueShot)) && viewer.showFirstDialogueForShots()) screen = ScreenId::Play;
     }
-    if (!args.startIntro.empty()) {  // --intro <level>: its stage intro card (screenshots)
-        viewer.openLevel(viewer.addLevelFile(args.startIntro));
+    // A missing / unreadable level file below: an error toast over the title, never a crash (b6-polish3).
+    if (!args.startIntro.empty() && openLevelOrToast(viewer.addLevelFile(args.startIntro))) {  // --intro <level>: its stage intro card (screenshots)
         viewer.setPlaying(true);
         viewer.releaseInput();
         showIntro();
     }
-    if (!args.editorLevel.empty()) {  // --editor-level <level>: that level open in the editor (screenshots)
-        viewer.openLevel(viewer.addLevelFile(args.editorLevel));
+    if (!args.editorLevel.empty() && openLevelOrToast(viewer.addLevelFile(args.editorLevel))) {  // --editor-level <level>: that level open in the editor (screenshots)
         editor->open();
         editor->setZoom(editor->comfortZoom(), false);
         screen = ScreenId::Editor;
     }
-    if (!args.playLevel.empty()) {  // --play-level <level>: that level playing at once (screenshots)
-        viewer.openLevel(viewer.addLevelFile(args.playLevel));
+    if (!args.playLevel.empty() && openLevelOrToast(viewer.addLevelFile(args.playLevel))) {  // --play-level <level>: that level playing at once (screenshots)
         viewer.startPlaytest();
         screen = ScreenId::Play;
     }
-    if (!args.startStageClear.empty()) {  // --stage-clear <level>: its STAGE CLEAR card, 6:24.98 played (screenshots)
-        viewer.openLevel(viewer.addLevelFile(args.startStageClear));
+    if (!args.startStageClear.empty() && openLevelOrToast(viewer.addLevelFile(args.startStageClear))) {  // --stage-clear <level>: its STAGE CLEAR card, 6:24.98 played (screenshots)
         viewer.setPlaying(false);
         stageFrames = 23099;
         viewer.setRunStats(viewer.lives(), viewer.coins(), 57970);
         openStageClear();
     }
-    if (!args.startGameOver.empty()) {  // --game-over <level>: its free-play GAME OVER (Continue / Back to My Levels; screenshots)
-        viewer.openLevel(viewer.addLevelFile(args.startGameOver));
+    if (!args.startGameOver.empty() && openLevelOrToast(viewer.addLevelFile(args.startGameOver))) {  // --game-over <level>: its free-play GAME OVER (Continue / Back to My Levels; screenshots)
         viewer.setPlaying(false);
         playFrom = PlayFrom::MyLevels;
         result.open(mvr::ResultBanner::Kind::GameOver, gameOverExit());
@@ -593,7 +588,11 @@ void AppContext::openAttract() {
         }
     }
     viewer.setCleanLoadBackdrop(false);  // the title's attract rotation keeps its own look (its backdrop is the last picture)
-    viewer.openLevel(pick);
+    // A damaged / vanished level in the pool: the next few picks instead, then the first level (never an empty title stage).
+    for (int tries = 0; !viewer.openLevel(pick) && tries < 4; ++tries) {
+        if (!attractPool.empty()) { pick = attractPool.back(); attractPool.pop_back(); }
+        else pick = kAttractLevel;
+    }
     viewer.setCleanLoadBackdrop(true);
     viewer.newGame();
     viewer.setPlaying(false);  // peaceful camera pan on the title screen (Mario does not auto-walk or die)
@@ -698,11 +697,29 @@ void AppContext::startLevel(size_t index) {
     else viewer.setInputRecorder(nullptr);
     if (!clearCheck && run == Run::None) viewer.setStopAtGoal(false);  // a stop-at-goal left by the editor playtest must not leak into free play
     viewer.setPlaceholderDrawer(nullptr);
-    viewer.openLevel(index);
+    if (!openLevelOrToast(index)) { backFromFailedLoad(); return; }  // missing / damaged file: a toast, back to the list
     viewer.setPlaying(true);
     viewer.releaseInput();
     attractFx.clear();
     showIntro();
+}
+
+// A stage that could not be opened (openLevelOrToast already put up the toast): no run, nothing playing, back to where
+// play was started from (the LEVELS hub tab, MY LEVELS) or the title.
+void AppContext::backFromFailedLoad() {
+    endRun();
+    clearCheck = false;
+    viewer.setInputRecorder(nullptr);
+    viewer.setPlaying(false);
+    viewer.setDemo(false);
+    viewer.releaseInput();
+    attractStale = true;
+    const PlayFrom from = playFrom;
+    playFrom = PlayFrom::Title;
+    if (levelsHub && from == PlayFrom::Levels) { levelsHub->resume(); screen = ScreenId::Levels; }
+    else if (levelsHub && from == PlayFrom::MyLevels) openMyLevels();
+    else { title->showMenu(); screen = ScreenId::Title; }
+    fx.start(Fx::FadeIn, 20);
 }
 // Title -> StageIntro: circle closing on the screen centre, 30 frames (FUN_004E46F0, confirmed).
 void AppContext::startFromTitle(size_t index) {
@@ -895,7 +912,11 @@ bool AppContext::openInEditor(const std::string& path, bool backToHub) {
         clearCheck = false;
         fromHub = backToHub;
         viewer.setPlaying(false);
-        viewer.openLevel(viewer.addLevelFile(target));
+        if (!openLevelOrToast(viewer.addLevelFile(target))) {  // missing / damaged: a toast, the editor never opens on nothing
+            if (backToHub && levelsHub) { levelsHub->resume(); screen = ScreenId::Levels; }
+            else { title->showMenu(); screen = ScreenId::Title; }
+            return;
+        }
         editor->open();
         if (copied) editor->notice("Editing a copy: " + fs::path(target).stem().string());
         screen = ScreenId::Editor;
@@ -912,6 +933,11 @@ void AppContext::openRunStage(const std::string& path, bool keepPower) {
     viewer.setPlaceholderDrawer(nullptr);
     if (keepPower) viewer.openNextStage(idx);
     else viewer.openLevel(idx);
+    if (viewer.loadFailed()) {  // a pack / adventure / tutorial stage file missing or damaged: a toast, never a crash
+        gameToasts.push(mvr::LevelViewer::openErrorText(path), true);
+        backFromFailedLoad();
+        return;
+    }
     viewer.setPlaying(true);
     viewer.releaseInput();
     attractFx.clear();
@@ -1047,10 +1073,19 @@ void AppContext::importOldLevels() {
     levelsHub->notify(res.summary());
 }
 
-void AppContext::askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then) {
-    ask.open(q, no, yes);
+void AppContext::askYesNo(const std::string& q, const std::string& no, const std::string& yes, std::function<void(bool)> then,
+                          mvr::kit::Icon icon) {
+    ask.open(q, no, yes, icon);
     askThen = std::move(then);
     screen = ScreenId::Ask;
+}
+
+bool AppContext::openLevelOrToast(size_t index) {
+    if (viewer.openLevel(index)) return true;
+    const std::string path = index < viewer.levelCount() ? viewer.levelPath(index) : std::string();
+    gameToasts.push(mvr::LevelViewer::openErrorText(path), true);
+    attractStale = true;  // the viewer holds an empty stage now: the title stage loads again where a screen shows it
+    return false;
 }
 
 bool AppContext::tutorialReady() {

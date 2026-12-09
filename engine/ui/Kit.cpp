@@ -581,6 +581,7 @@ static void loadDisplayFace(SDL_Renderer* r) {
 
 void setFontSearchDirs(std::vector<std::string> dirs) {
     st().fonts.fontSearchDirs = std::move(dirs);
+    if (!st().fonts.iconOutline) st().fonts.iconsTried = false;  // the Phosphor icons look in these too (fontDirs)
     if (st().fontsTried && st().fonts.renderer) loadDisplayFace(st().fonts.renderer);
 }
 
@@ -750,6 +751,11 @@ HeadlineColours headlineColoursFor(std::string_view style) {
     return HeadlineColours::Classic;    // SMB, SMB3, Land, arcade ...: white
 }
 
+HeadlineColours headlineColoursOnPage(Argb page) {
+    const float lum = (0.2126f * ((page >> 16) & 0xFF) + 0.7152f * ((page >> 8) & 0xFF) + 0.0722f * (page & 0xFF)) / 255.0f;
+    return lum > 0.5f ? HeadlineColours::Ink : HeadlineColours::Classic;  // displayText's light / dark split
+}
+
 float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float height, float maxW) {
     return headline(r, s, cx, cy, height, maxW, headlineColoursFor(st().style));
 }
@@ -782,7 +788,7 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
     if (g.alpha < 0.01f || s.empty()) return 0;
     if (!g.skin || !g.skin->font().loaded()) {  // no pixel font: the menu header look
         const float size = height * 0.9f;
-        displayInkCentred(r, s, cx, cy, size, 0xFFFFFFFF);
+        displayInkCentred(r, s, cx, cy, size, colours == HeadlineColours::Ink ? (look().text | 0xFF000000u) : 0xFFFFFFFFu);
         return textW(s, size, Weight::Display);
     }
     // The header font (Options > Video > Header font; the default on PC is Mario: MARIO_Font_v3_Solid.otf, the one the LEVELS
@@ -797,8 +803,8 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
             const float w = textW(up, size, Weight::Display);
             if (w > maxW && w > 0) size *= maxW / w;
         }
-        const Argb c = colours == HeadlineColours::Gold ? argb(0xF8D838) : argb(0xFFFFFF);
-        displayInkCentred(r, up, cx, cy, size, c);
+        const Argb c = colours == HeadlineColours::Gold ? argb(0xF8D838) : colours == HeadlineColours::Ink ? (look().text | 0xFF000000u) : argb(0xFFFFFF);
+        displayInkCentred(r, up, cx, cy, size, c);  // displayText outlines dark letters in white
         return textW(up, size, Weight::Display);
     }
     std::string up(s);
@@ -874,7 +880,8 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
             const std::string_view ch = std::string_view(up).substr(p.at, p.len);
             unsigned col = flat ? withA(flat, flatAlpha) : 0;
             if (letters) {
-                const unsigned rgb = colours == HeadlineColours::Gold ? 0xF8D838u : colours == HeadlineColours::Rainbow ? (kRainbow[k % 4] & 0xFFFFFF) : 0xFFFFFFu;
+                const unsigned rgb = colours == HeadlineColours::Gold ? 0xF8D838u : colours == HeadlineColours::Rainbow ? (kRainbow[k % 4] & 0xFFFFFF)
+                                   : colours == HeadlineColours::Ink ? (look().text & 0xFFFFFFu) : 0xFFFFFFu;
                 col = withA(rgb, 1.0f);
             }
             if (p.code != ' ') ++k;
@@ -888,7 +895,7 @@ float headline(SDL_Renderer* r, std::string_view s, float cx, float cy, float he
     if (BitmapFont::outlineEnabled())
         for (int dy = -1; dy <= 1; ++dy)
             for (int dx = -1; dx <= 1; ++dx)
-                if (dx || dy) pass(dx, dy, false, 0x10121E, 0.92f);
+                if (dx || dy) pass(dx, dy, false, colours == HeadlineColours::Ink ? 0xFFFFFF : 0x10121E, colours == HeadlineColours::Ink ? 0.85f : 0.92f);
     pass(0, 0, true, 0, 1.0f);
     SDL_RenderSetScale(r, 1.0f, 1.0f);
     SDL_RenderSetViewport(r, nullptr);
@@ -1655,6 +1662,10 @@ std::vector<std::string> fontDirs() {
     const std::string base = vfs::baseDir();
     for (const char* d : {"Ours/", "../data/ours/", "data/ours/", ""}) dirs.push_back(base + d);
     dirs.push_back("data/ours/");
+    // Then the game's data folders (setFontSearchDirs: the command line's, Ours included). Without them an exe run outside
+    // its install folder (proof shots, tools) found no Phosphor font: every icon with no vector stand-in drew nothing
+    // (the editor ribbon's New / Open / Save..., the Ask badge, the shared Back).
+    dirs.insert(dirs.end(), st().fonts.fontSearchDirs.begin(), st().fonts.fontSearchDirs.end());
     return dirs;
 }
 }  // namespace

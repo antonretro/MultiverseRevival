@@ -292,13 +292,17 @@ class ConfirmDialog : public MenuScreenBase {
 public:
     enum class Action { None, Yes, No };
 
-    void open(std::string question, std::string no = "No, It's mistake!", std::string yes = "Yes, Please!");
+    // `icon`: the badge's picture (Warning by default; Reset for "Restart now").
+    void open(std::string question, std::string no = "No, It's mistake!", std::string yes = "Yes, Please!",
+              kit::Icon icon = kit::Icon::Warning);
     void pointer(int x, int y, bool click);  // window-UI coordinates
     Action update(const UiInput& in);
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
+    kit::Icon icon() const { return icon_; }
 
 private:
     std::string question_, no_, yes_;
+    kit::Icon icon_ = kit::Icon::Warning;
     int ptrX_ = -1, ptrY_ = -1;
     bool pendingMove_ = false, pendingClick_ = false;
     UiMenu menu_;

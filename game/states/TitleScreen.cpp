@@ -657,6 +657,10 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
     }
     const float ox = cw / 2 - (bx0 + bx1) / 2 * s, oy = top + std::max(0.0f, (availH - (by1 - by0) * s) / 2) - by0 * s + dy;
     auto place = [&](float x, float y, float w, float h) { return FRect{ox + x * s, oy + y * s, w * s, h * s}; };
+    // A wide, very soft shade behind the logo (b6-polish3): the attract stage's blocks and bricks behind the letters were busy
+    // (a ? block over MARIO, bricks behind REVIVAL). Its edges fade over ~40 u, so it reads as depth, not as a box; the stage
+    // keeps panning and stays visible around and through it.
+    kit::soft(r, place(bx0 - 12, by0 - 8, bx1 - bx0 + 24, by1 - by0 + 16), 34, 40, kit::withAlpha(L.shadow, 0.36f * kit::opacity()));
     // A soft shadow under the whole logo so it reads over any stage.
     kit::soft(r, place(bx0 + 6, by0 + 10, bx1 - bx0 - 12, by1 - by0 - 6), 14, 10, kit::argb(0, 0x2A));
     const Uint8 a = static_cast<Uint8>(255.0f * kit::opacity());

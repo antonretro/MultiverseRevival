@@ -223,6 +223,9 @@ public:
     // Modern layout (View > Classic layout off).
     void setClassicLayout(bool on);
     bool classicLayout() const { return classic_; }
+    // The Home / General / View ribbon buttons whose Phosphor icon is missing (no kit::Icon or no codepoint); empty = every
+    // button has one (tests/editor_test.cpp). Their pictures do not depend on the UI size.
+    std::vector<std::string> ribbonButtonsWithoutIcon() const;
     void setUiScale(int s);  // 1 Small (default), 2 Medium, 3 Large
     int uiScale() const { return uiScale_; }
     // Title-bar menus (File .. Window), then the two lists with no title: File > Preferences and its Colour theme list.
