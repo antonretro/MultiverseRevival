@@ -33,6 +33,8 @@ def main():
     ap.add_argument("--levels", default=r"E:\mvr_tmp\parity\levels")
     ap.add_argument("--work", default=r"E:\mvr_tmp\parity")
     ap.add_argument("--out", default=os.path.join(repo, "data", "ours", "parity", "verified_levels.json"))
+    ap.add_argument("--draw", default=os.path.join(repo, "docs", "accuracy", "work", "parity", "draw_results.csv"),
+                    help="draw_compare.py results (level,result,categories); made on claude/b6-tiles")
     a = ap.parse_args()
 
     old = {}
@@ -43,7 +45,7 @@ def main():
     with open(os.path.join(a.work, "load_results.csv"), encoding="utf-8") as f:
         rows = {r["level"]: r for r in csv.DictReader(f)}
     draw = {}  # phase 3: docs/accuracy/work/parity/draw_results.csv (draw_compare.py), ids without ".sfmb_map"
-    dpath = os.path.join(repo, "docs", "accuracy", "work", "parity", "draw_results.csv")
+    dpath = a.draw
     if os.path.exists(dpath):
         with open(dpath, encoding="utf-8") as f:
             draw = {r["level"] + ".sfmb_map": r["result"] for r in csv.DictReader(f)}

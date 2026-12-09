@@ -6,8 +6,11 @@
 #include "game/abilities/AbilityCards.h"
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <exception>
+#include <new>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -93,6 +96,66 @@ std::unique_ptr<TextureCache> makeMenuTextures(SDL_Renderer* r, const std::strin
     tex->setSearchPaths({spriteDir});
     tex->setHd(true);  // load @2x partners where a menu sheet has one: only drawUiPicture(hd = true) uses them (an HD style's intro art), the rest stays 1x
     return tex;
+}
+
+// b6-loadfix (Anthony: "the game just crashed", no Windows error report): an uncaught C++ exception (std::bad_alloc when the
+// PC runs out of memory) ends a MinGW program through std::terminate -> abort, which Windows does not report. Now it leaves a
+// line in crash_log.txt next to config.json and, on a desktop, a message box saying what happened, before it ends.
+#ifndef __WII__
+// Everything the handler needs is set up front in fixed buffers: it may run after std::bad_alloc, so it allocates nothing
+// (no std::string, no concatenation); the log line is written first, the message box (which may allocate inside SDL) last.
+char g_crashLog[1024] = "";
+bool g_crashBox = false;
+[[noreturn]] void crashNote() {
+    const char* what = "unknown error";
+    bool oom = false;
+    if (std::exception_ptr e = std::current_exception()) {
+        try {
+            std::rethrow_exception(e);
+        } catch (const std::bad_alloc&) {
+            what = "out of memory (std::bad_alloc)";
+            oom = true;
+        } catch (const std::exception& ex) {
+            what = ex.what();
+        } catch (...) {
+        }
+    }
+    const std::time_t now = std::time(nullptr);
+    std::tm tmv{};
+    char when[32] = "?";
+#ifdef _WIN32
+    if (localtime_s(&tmv, &now) == 0) std::strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tmv);
+#else
+    if (localtime_r(&now, &tmv)) std::strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tmv);
+#endif
+    if (g_crashLog[0])
+        if (FILE* f = std::fopen(g_crashLog, "a")) {
+            std::fprintf(f, "%s build %s: the game stopped: %s\n", when, MVR_VERSION, what);
+            std::fclose(f);
+        }
+    std::fprintf(stderr, "Fatal: %s\n", what);
+#if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__) && !defined(__ANDROID__)
+    if (g_crashBox) {
+        static char msg[768];
+        if (oom)
+            std::snprintf(msg, sizeof msg, "Multiverse Revival ran out of memory and has to close.\n\nClose other programs and start it again.");
+        else
+            std::snprintf(msg, sizeof msg, "Multiverse Revival hit an error and has to close:\n\n%s", what);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Multiverse Revival", msg, nullptr);
+    }
+#endif
+    std::abort();
+}
+#endif
+
+void installCrashNote(const std::string& logPath, bool messageBox) {
+#ifndef __WII__  // the Wii has its own terminate hook (platform/wii/WiiDebug.h)
+    std::snprintf(g_crashLog, sizeof g_crashLog, "%s", logPath.size() < sizeof g_crashLog ? logPath.c_str() : "crash_log.txt");
+    g_crashBox = messageBox;
+    std::set_terminate(crashNote);
+#else
+    (void)logPath; (void)messageBox;
+#endif
 }
 }  // namespace
 
@@ -207,8 +270,15 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     changes = mvr::changelog::load(mvr::changelog::searchDirs());
     // Settings: config.json next to the exe (Demo 2.1 field names, see game/states/GameConfig.h).
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
+    installCrashNote((fs::path(configPath).parent_path() / "crash_log.txt").string(), args.padScript.empty());
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
+    // LEVELS: "Only show ready levels" (verified levels list) is remembered in config.json ("OnlyReadyLevels").
+    levelsHub->setOnlyReady(config.onlyReadyLevels);
+    levelsHub->setOnlyReadyHook([this](bool on) {
+        config.onlyReadyLevels = on;
+        if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+    });
     applyLogo();  // Options > Logo: title + credits
     options.wonder3dAtLaunch = config.wonder3d;  // app/main.cpp read the same file before the window opened
     mvr::relaunch::captureLaunch();  // Options > Wonder 3D backgrounds > Restart now: this exe, these arguments, this folder
@@ -966,7 +1036,8 @@ void AppContext::openRunStage(const std::string& path, bool keepPower) {
     if (keepPower) viewer.openNextStage(idx);
     else viewer.openLevel(idx);
     if (viewer.loadFailed()) {  // a pack / adventure / tutorial stage file missing or damaged: a toast, never a crash
-        gameToasts.push(mvr::LevelViewer::openErrorText(path), true);
+        gameToasts.push(viewer.loadError() == mvr::LevelViewer::kOutOfMemoryError ? viewer.loadError()
+                                                                                    : mvr::LevelViewer::openErrorText(path), true);
         backFromFailedLoad();
         return;
     }
@@ -1116,7 +1187,8 @@ void AppContext::askYesNo(const std::string& q, const std::string& no, const std
 bool AppContext::openLevelOrToast(size_t index) {
     if (viewer.openLevel(index)) return true;
     const std::string path = index < viewer.levelCount() ? viewer.levelPath(index) : std::string();
-    gameToasts.push(mvr::LevelViewer::openErrorText(path), true);
+    gameToasts.push(viewer.loadError() == mvr::LevelViewer::kOutOfMemoryError ? viewer.loadError()
+                                                                                : mvr::LevelViewer::openErrorText(path), true);
     attractStale = true;  // the viewer holds an empty stage now: the title stage loads again where a screen shows it
     return false;
 }

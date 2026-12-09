@@ -167,6 +167,7 @@ add_library(mvr_game STATIC
     game/editor/PaletteData.cpp
     game/levels/LevelCode.cpp
     game/levels/LevelLibrary.cpp
+    game/levels/VerifiedLevels.cpp
     game/levels/DesignFingerprint.cpp
     game/levels/StageRecords.cpp
     game/levels/ClearCondition.cpp
@@ -988,6 +989,13 @@ target_link_libraries(mvr_levels_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_levels_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Verified levels list (game/levels/VerifiedLevels.h): badges, order, Show unverified, broken question, own levels:
+# build/mvr_verified_levels_tests
+add_executable(mvr_verified_levels_tests tests/verified_levels_test.cpp)
+target_link_libraries(mvr_verified_levels_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_verified_levels_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 
 # neoarc's server (docs/neoarc_server.md): list parser, session cache, expired links, credits, "These are mine", hub switch:
 # build/mvr_neoarc_tests (no network)
@@ -1232,10 +1240,13 @@ if(MINGW)
 endif()
 # Release gate phase 3 (draw check): build/mvr_draw_dump --out <dir> --list <maps.txt> <data folder>...
 # Every picture of the first play frame as JSON for tools/accuracy/parity/draw_compare.py (vs orig_draw.py on Demo 2.1).
-# The SDL draw / texture calls are intercepted with --wrap (no engine changes).
-add_executable(mvr_draw_dump tests/draw_dump.cpp)
-target_link_libraries(mvr_draw_dump PRIVATE mvr_game SDL2::SDL2main)
-target_link_options(mvr_draw_dump PRIVATE "LINKER:--wrap=SDL_CreateTextureFromSurface,--wrap=SDL_DestroyTexture,--wrap=SDL_RWFromFile,--wrap=SDL_RenderCopy,--wrap=SDL_RenderCopyF,--wrap=SDL_RenderCopyEx,--wrap=SDL_RenderCopyExF")
-if(MINGW)
-    target_link_options(mvr_draw_dump PRIVATE -static -static-libgcc -static-libstdc++)
+# The SDL draw / texture calls are intercepted with --wrap (no engine changes): GNU ld / lld only, so not on Apple or MSVC,
+# and only built when asked for (cmake --build build --target mvr_draw_dump).
+if(NOT APPLE AND NOT MSVC)
+    add_executable(mvr_draw_dump EXCLUDE_FROM_ALL tests/draw_dump.cpp)
+    target_link_libraries(mvr_draw_dump PRIVATE mvr_game SDL2::SDL2main)
+    target_link_options(mvr_draw_dump PRIVATE "LINKER:--wrap=SDL_CreateTextureFromSurface,--wrap=SDL_DestroyTexture,--wrap=SDL_RWFromFile,--wrap=SDL_RenderCopy,--wrap=SDL_RenderCopyF,--wrap=SDL_RenderCopyEx,--wrap=SDL_RenderCopyExF")
+    if(MINGW)
+        target_link_options(mvr_draw_dump PRIVATE -static -static-libgcc -static-libstdc++)
+    endif()
 endif()

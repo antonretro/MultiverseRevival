@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <new>
 #include <unordered_set>
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/assets/AbilityFlag.h"
@@ -84,6 +85,7 @@ bool LevelViewer::openLevel(size_t index) {
     // editor's hidden picture viewer and the thumbnail maker open many levels quietly). Fast loads skip it (LoadingScope).
     std::unique_ptr<LoadingScope> wait;
     if (!previewOnly_ && !quietLoad_ && index < levelFiles_.size()) wait = std::make_unique<LoadingScope>("Loading level", true, cleanLoadBackdrop_);
+    if (wait) SDL_Log("Opening level: %s", fs::path(levelFiles_[index]).filename().string().c_str());  // b6-loadfix: bug reports
     if (index < levelFiles_.size()) current_ = index;  // status() / currentFile() index the list: never past its end
     scenery_ = false;  // a level opened for play or the editor is never the title background (setScenery)
     talkSmooth_ = {};  // no talk bubble carried over from the last level
@@ -102,7 +104,7 @@ bool LevelViewer::openLevel(size_t index) {
         level_ = loadLevel(levelFiles_[index]);
         if (!level_.raw.is_object()) throw std::runtime_error("not a level file");
     } catch (const std::exception& ex) {
-        error_ = ex.what();
+        error_ = dynamic_cast<const std::bad_alloc*>(&ex) ? std::string(kOutOfMemoryError) : std::string(ex.what());
         if (error_.empty()) error_ = "unreadable level";
         level_ = Level{};
         level_.raw = nlohmann::json::object();  // never null: .value() on null was json type_error.306 (a hard crash)
@@ -110,17 +112,59 @@ bool LevelViewer::openLevel(size_t index) {
         SDL_Log("Level not opened: %s (%s)", index < levelFiles_.size() ? levelFiles_[index].c_str() : "?", error_.c_str());
         return false;
     }
+    loading::pump();  // b6-loadfix: the file is read; the card moves on before the set-up
     takeSubStages();  // the main stage opens; sub-stages wait in subStages_ (LevelViewerStages.cpp)
     pristineTiles_.clear();
-    showMergedStyle();
-    setupLevel();
+    try {
+        showMergedStyle();
+        setupLevel();
+    } catch (const std::exception& ex) {
+        // b6-loadfix (Anthony: "the game just crashed", ~1.6 GB free): an exception out of the set-up (std::bad_alloc when the
+        // PC is out of memory, a json type error in an odd level) ended the game with no message and no Windows error report
+        // (an uncaught C++ exception: terminate). Now the stage is left empty like an unreadable file and the caller's toast
+        // says why (openErrorText / loadError).
+        const bool oom = dynamic_cast<const std::bad_alloc*>(&ex) != nullptr;
+        error_ = oom ? std::string(kOutOfMemoryError) : std::string("set-up failed: ") + ex.what();
+        SDL_Log("Level not opened: %s (%s)", levelFiles_[index].c_str(), error_.c_str());
+        level_ = Level{};
+        level_.raw = nlohmann::json::object();
+        takeSubStages();
+        return false;
+    }
     entrancePending_ = true;  // EntranceType runs on the first play tick (startEntrance)
     entranceFrom_ = -1;
     skyEnterTicks_ = 0;  // openSkyStage / skyFallBack set the sky state again after they open a stage
     skyIntroTicks_ = -1;
     skyVine_ = -1;
     skyFrom_ = -1;
+    if (wait) warmFirstFrame();
     return true;
+}
+
+void LevelViewer::warmFirstFrame() {
+#if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)  // consoles: unchanged (small render-target budgets)
+    if (!renderer_ || !error_.empty()) return;
+    const ScreenLayout& sl = screenLayout();  // the world view's size: the same tiles and backdrop pictures as the real frame
+    SDL_Texture* scratch = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, std::max(1, sl.worldW),
+                                             std::max(1, sl.worldH));
+    if (!scratch) return;  // no render targets: the first frame loads them, as before
+    SDL_Texture* target = SDL_GetRenderTarget(renderer_);
+    float sx = 1, sy = 1;
+    SDL_Rect vp{};
+    SDL_RenderGetScale(renderer_, &sx, &sy);
+    SDL_RenderGetViewport(renderer_, &vp);
+    SDL_SetRenderTarget(renderer_, scratch);
+    SDL_RenderSetScale(renderer_, 1, 1);
+    SDL_RenderSetViewport(renderer_, nullptr);
+    render(1.0);
+    dlg_.on = false;  // the scratch frame's queued box / words are not shown (the real first frame queues them again)
+    dlg_.portrait = nullptr;
+    classicText_.lines.clear();
+    SDL_SetRenderTarget(renderer_, target);
+    SDL_RenderSetScale(renderer_, sx, sy);
+    SDL_RenderSetViewport(renderer_, &vp);
+    SDL_DestroyTexture(scratch);
+#endif
 }
 
 std::string LevelViewer::openErrorText(const std::string& path) {
@@ -195,6 +239,7 @@ struct SetupLaps {
     Uint64 t0 = SDL_GetPerformanceCounter(), last = t0;
     std::string text;
     void lap(const char* name) {
+        loading::pump();  // b6-loadfix: the "Loading level" card keeps drawing between the set-up steps (a no-op outside a load)
         if (!on) return;
         const Uint64 now = SDL_GetPerformanceCounter();
         char b[64];
@@ -321,9 +366,11 @@ void LevelViewer::setupLevel() {
     // theme go through the catalog: v3 copies -> base, E add-ons merged into their base (engine/assets/StyleCatalog).
     (void)index;
     const StyleCatalog::Pair real = catalog_.real(level_.gameTheme, level_.theme);
+    laps.lap("real");
     const std::string style = real.style;
     const std::vector<std::string>& roots = dataDirs_;
     ThemeSettings settings = catalog_.settings(style);
+    laps.lap("styleSettings");
     // Gameplay follows the level's SAVED GameTheme (b6-styledupe: a level plays exactly as before the style merge): a level
     // saved as a pack ("SMB3 DEMO2", "SMM") drawn by its official entry keeps the pack's physics, power-ups, unsupported
     // types ...; art keys (sprite formats, colours, theme list) stay the drawing folder's.
@@ -338,8 +385,10 @@ void LevelViewer::setupLevel() {
             settings.inheritDefinitions(catalog_.settings(b));
             if (!settings.needsBaseDefinitions()) break;
         }
+    laps.lap("playStyle+base");
     themeDefs_ = settings.definitions();
     theme_ = settings.resolve(real.theme);
+    laps.lap("resolve");
     // The colour is ARGB in a signed int: opaque colours are NEGATIVE (black 0xFF000000 = -16777216: 40 Discord archive levels with a black sky
     // were drawn with the style's default sky because this tested >= 0). Only the loader's "not in the file" value -1 means unset.
     if (level_.backgroundColor != -1) theme_.bgColor = level_.backgroundColor & 0xFFFFFF;
@@ -361,6 +410,7 @@ void LevelViewer::setupLevel() {
         const std::string shown = noArtStyleName();
         styleRules_.addNoArt(shown, [&](const std::string& picture) { return catalog_.hasPicture(shown, picture); });
     }
+    laps.lap("noArt");
     {
         std::string mode = tj.value("PhysicsMode", std::string());
         std::transform(mode.begin(), mode.end(), mode.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
@@ -2026,17 +2076,13 @@ void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass) {
 bool LevelViewer::drawLiquidTile(int id, int x, int y, int worldTileX, bool stageLayer) {
     int base = id == 82 || id == 98 ? 32 : id == 83 || id == 99 ? 64 : 0;
     const bool body = id == 98 || id == 99 || id == 101;
-    const auto found = textures_->findThemed("Liquid", theme_.suffixes("Liquid"), "Liquid");
-    SDL_Texture* image = found.image.empty() ? nullptr : textures_->get(found.image);
+    SDL_Texture* image = liquidImage_;  // set by drawLiquids, the only caller
     if (image) {
         int width = 0, height = 0; textureSize(image, &width, &height);
         // Phase (tick % 80) / 20; a style with ClassicWaterAnimationStyle (ThemeSetting +0x188, Demo 2.1's SMB: true) moves
         // every column together, else each column is one phase on (BgLiquidBase::draw @0060c820 [C]; the tile layers are
         // assumed to follow the same flag [I]: draw check, every 2.1 surface at tick 1 is phase 0 in SMB levels).
-        const nlohmann::json& ts = themeSettings_.raw();
-        const auto cw = ts.is_object() ? ts.find("ClassicWaterAnimationStyle") : ts.end();
-        const bool classic = cw != ts.end() && (cw->is_boolean() ? cw->get<bool>() : cw->is_number() && cw->get<double>() != 0);
-        const int phase = static_cast<int>((tick_ / 20 + (classic ? 0 : worldTileX)) % 4 + 4) % 4;
+        const int phase = static_cast<int>((tick_ / 20 + (liquidClassic_ ? 0 : worldTileX)) % 4 + 4) % 4;
         // Body: the stage layer animates it (0x11 / 0x31 / 0x51 + phase, @0060c820); a body tile of the tile layers is the
         // still frame 0x10 / 0x30 / 0x50 (FUN_00585fb0 [C]).
         const int frame = base + (body ? (stageLayer ? 17 + phase : 16) : 1 + phase);
@@ -2058,6 +2104,13 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
     // A cell map removes overlapping pool submissions and prevents inner surface seams.
     std::map<std::pair<int,int>, int> cells;
     std::set<std::pair<int,int>> fromTiles;  // cells that come from the main tile layer (front pass)
+    {  // once per call, not per tile (drawLiquidTile reads these)
+        const auto found = textures_->findThemed("Liquid", theme_.suffixes("Liquid"), "Liquid");
+        liquidImage_ = found.image.empty() ? nullptr : textures_->get(found.image);
+        const nlohmann::json& ts = themeSettings_.raw();
+        const auto cw = ts.is_object() ? ts.find("ClassicWaterAnimationStyle") : ts.end();
+        liquidClassic_ = cw != ts.end() && (cw->is_boolean() ? cw->get<bool>() : cw->is_number() && cw->get<double>() != 0);
+    }
     auto liquid = [](int id) { return id == 82 || id == 83 || id == 85 || id == 98 || id == 99 || id == 101; };
     const int vx0 = cx / T - 1, vy0 = cy / T - 1;
     const int vx1 = (cx + screenLayout().worldW) / T + 2, vy1 = (cy + screenLayout().worldH) / T + 2;
@@ -2076,6 +2129,9 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
         const int tile = level_.tileAt(x,y);
         const bool inFront = fromTiles.count(pos) != 0 || tile == 0 || liquid(tile);
         if (inFront != front) continue;
+        // Behind the tiles: a cell under solid ground is not drawn at all (the ground hides it; 2.1's hidden cells there are
+        // not modelled, and drawing ours there only added draws 2.1 does not have).
+        if (!front && tile && !liquid(tile) && tileCollision(static_cast<uint16_t>(tile)) == TileCollision::Solid) continue;
         int drawId = id;
         if (id == 82 || id == 83 || id == 85) {
             auto above = cells.find({x,y-1});
@@ -2086,10 +2142,13 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
     // The stage-wide liquid (74, after the tile-layer liquid). Demo 2.1 stage setup [C]: LiquidLayer 2 / 3 / 4 makes BgWater /
     // BgPoison / BgLava (FUN_00591090 area, _global.c:296155); a theme with Environment 3 (Castle, Volcano, VolcanoCave) makes
     // a BgLava of its own when LiquidLayer is not 1-4 (_global.c:399345, FUN_0058d9b0). Its height is LiquidLayerHeight only
-    // when the stage's LiquidLayer is that liquid (FUN_0060c630), else 0.
+    // when the stage's LiquidLayer is that liquid (FUN_0060c630), else 0. 2.1 takes that Environment branch only when the
+    // stage's theme resolves in the active style's theme map (the map find above _global.c:399345 [C]): a level whose
+    // style pack is not installed (a GameThemeUUID style missing here) gets no Environment lava. The extra stage-option test
+    // there (stage+0x15c: +0x30 == 1 && +0x48 == 1) is not modelled (meaning unknown) [I].
     int layer = level_.raw.value("LiquidLayer",0), depth = 0;
     if (layer >= 2 && layer <= 4) depth = level_.raw.value("LiquidLayerHeight",1);
-    else if (layer != 1 && theme_.environment == 3) layer = 4;
+    else if (layer != 1 && theme_.environment == 3 && missingPack_.empty()) layer = 4;
     else layer = 0;
     if (front && layer != 0) {
         // BgLiquidBase rect @0060ce80: the surface row sits one tile above the top of the swim zone, max(1, height) tiles up

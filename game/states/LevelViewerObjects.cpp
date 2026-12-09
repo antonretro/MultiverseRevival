@@ -481,34 +481,48 @@ void LevelViewer::updateWarpZones() {
     }
 }
 
-// The world font is shared with the Speech Point bubbles; it is loaded on first use.
+// Text objects use the fixed-pitch Font grid (8 px a character, spaces included), not the proportional FontPP of the
+// Speech Point bubbles: Demo 2.1's draw queue for "+Let's Go!+" puts "Collect The Red Coins!" at x0 + 8 * i, frame =
+// character code, shadow at (+1, +1) [C, measured 2026-12-09]. Loaded on first use.
 void LevelViewer::drawWarpZoneText(int cx, int cy, bool front) {
     if (warpTexts_.empty()) return;
-    if (!speechFontTried_) {
-        speechFontTried_ = true;
-        try { speechFont_ = BitmapFont::load((fs::path(dataDir_) / "Resources" / "Sprite").string(), true); } catch (...) {}
+    if (!warpTextFontTried_) {
+        warpTextFontTried_ = true;
+        try { warpTextFont_ = BitmapFont::load((fs::path(dataDir_) / "Resources" / "Sprite").string(), false); } catch (...) {}
     }
-    if (!speechFont_.loaded()) return;
+    if (!warpTextFont_.loaded()) return;
     const int worldW = screenLayout().worldW, worldH = screenLayout().worldH;
     for (const WarpZoneText& t : warpTexts_) {
         if (t.front != front || !t.visible() || t.text.empty()) continue;
         const float sxf = t.x - 8.0f - static_cast<float>(cx);
         const float syf = t.y - 16.0f - static_cast<float>(cy);
-        const int tw = speechFont_.textWidth(t.text), th = speechFont_.textHeight(t.text);
+        const int tw = warpTextFont_.textWidth(t.text), th = warpTextFont_.textHeight(t.text);
         if (sxf + tw * t.scale < -16 || syf + th * t.scale < -16 || sxf > worldW + 16 || syf > worldH + 16) continue;
         const unsigned argb = t.color | 0xFF000000u;
         if (t.scale <= 0.0f) continue;
+        // Beta 6: text moves at sub-pixel positions like sprites (free world pass): the camera's fraction (worldSubpixel), the
+        // between-ticks position of a rising text (Action 2), and the exact x / y go into the glyphs as a float offset.
+        const bool smooth = worldFree();
+        double subX = 0.0, subY = 0.0;
+        if (smooth) {
+            worldSubpixel(subX, subY);
+            if (playing_ && t.action == 2) subY += 0.5 * (1.0 - alpha_);  // it rose 0.5 px last tick: draw between the two
+        }
+        const double sc = t.scale;
+        const double ex = sxf / sc, ey = syf / sc;
+        const int ix = smooth ? static_cast<int>(std::floor(ex)) : static_cast<int>(std::lround(ex));
+        const int iy = smooth ? static_cast<int>(std::floor(ey)) : static_cast<int>(std::lround(ey));
+        if (smooth) BitmapFont::setSubpixel((ex - ix) + subX / sc, (ey - iy) + subY / sc);
         if (std::fabs(t.scale - 1.0f) < 0.001f) {
-            speechFont_.draw(renderer_, *textures_, t.text, static_cast<int>(std::lround(sxf)),
-                             static_cast<int>(std::lround(syf)), argb, BitmapFont::Align::Left, t.shadow);
+            warpTextFont_.draw(renderer_, *textures_, t.text, ix, iy, argb, BitmapFont::Align::Left, t.shadow);
         } else {
             float sx = 1, sy = 1;
             SDL_RenderGetScale(renderer_, &sx, &sy);
             SDL_RenderSetScale(renderer_, sx * t.scale, sy * t.scale);
-            speechFont_.draw(renderer_, *textures_, t.text, static_cast<int>(std::lround(sxf / t.scale)),
-                             static_cast<int>(std::lround(syf / t.scale)), argb, BitmapFont::Align::Left, t.shadow);
+            warpTextFont_.draw(renderer_, *textures_, t.text, ix, iy, argb, BitmapFont::Align::Left, t.shadow);
             SDL_RenderSetScale(renderer_, sx, sy);
         }
+        if (smooth) BitmapFont::setSubpixel(0.0, 0.0);
     }
 }
 
@@ -865,6 +879,17 @@ void LevelViewer::drawSpeech(int cx, int cy) {
             if (worldFree()) drawTexture(renderer_, tex, &src, &dst);
             else SDL_RenderCopy(renderer_, tex, &src, &dst);
         }
+        // The bubble's pictures move with the camera's sub-pixel part; the text rides the same shift (Beta 6: smooth text).
+        double bubSubX = 0.0, bubSubY = 0.0;
+        if (worldFree()) {
+            double lx = 0.0, ly = 0.0;
+            worldSubpixel(bubSubX, bubSubY);
+            worldLerp(lx, ly);
+            bubSubX += lx;
+            bubSubY += ly;
+        }
+        BitmapFont::setSubpixel(scale == 1.0f ? bubSubX : bubSubX / 2.0, scale == 1.0f ? bubSubY : bubSubY / 2.0);
+        struct SubReset { ~SubReset() { BitmapFont::setSubpixel(0.0, 0.0); } } subReset;
         if (scale == 1.0f) speechFont_.draw(renderer_, *textures_, wrapped, left + 5, top + 5, 0xFF2E2E4B);
         else {
             // Type 2 is drawn at scale 2 (text too): render through the renderer scale.
