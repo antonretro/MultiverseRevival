@@ -17,6 +17,7 @@
 #include "engine/render/TextureCache.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/UiKit.h"
+#include "game/editor/BotSwitch.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
 #include "game/editor/LevelBot.h"
@@ -3107,6 +3108,7 @@ int main(int argc, char** argv) {
     if (argc < 2) { std::printf("usage: mvr_editor_tests <game data folder> [more]\n"); return 2; }
     SDL_Init(SDL_INIT_VIDEO);
     IMG_Init(IMG_INIT_PNG);
+    mvr::levelBotUiOn() = true;  // #85: bot buttons are hidden unless Options > Experimental: Level Bot is on; these checks drive them
     SDL_Window* win = SDL_CreateWindow("editor test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     SDL_RenderSetLogicalSize(r, 416, 240);
