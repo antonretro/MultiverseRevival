@@ -227,14 +227,22 @@ inline NonPlayerCharacter::FacingSetup npcFacingOf(const nlohmann::json& o) {
         const auto it = o.find(key);
         if (it == o.end()) return -1;
         if (it->is_boolean()) return it->get<bool>() ? 1 : 0;
-        if (it->is_number()) return static_cast<int>(it->get<double>());
-        return -1;
+        if (!it->is_number()) return -1;
+        const double d = it->get<double>();  // range-checked before the cast (any number can be in a level)
+        return d >= 0.0 && d <= 1.0e6 ? static_cast<int>(d) : -1;
     };
+    // MVRFacePlayer: on when non-zero (like migrateFacingKey), so 0.5 is on.
+    int facePlayer = intKey("MVRFacePlayer");
+    if (const auto it = o.find("MVRFacePlayer"); it != o.end() && it->is_number()) facePlayer = it->get<double>() != 0.0 ? 1 : 0;
     const auto msg = o.find("Message");
     const bool hasMessage = msg != o.end() && msg->is_string() && !msg->get_ref<const std::string&>().empty();
-    const float x = o.contains("X") && o["X"].is_number() ? o["X"].get<float>() : 0.0f;
-    return NonPlayerCharacter::facingFrom(intKey("MVRFacing"), intKey("MVRFacePlayer"), intKey("LookAt"), hasMessage,
-                                          static_cast<unsigned>(x / 16.0f), intKey("Type") == 6052);
+    // The seed for LookAt 4..6: the tile column, through a signed 64-bit integer (a negative or huge float cast straight
+    // to unsigned is undefined).
+    double x = o.contains("X") && o["X"].is_number() ? o["X"].get<double>() : 0.0;
+    if (!(x >= -1.0e9 && x <= 1.0e9)) x = 0.0;  // also NaN
+    const unsigned seed = static_cast<unsigned>(static_cast<std::int64_t>(std::floor(x / 16.0)) & 0xffffffffLL);
+    return NonPlayerCharacter::facingFrom(intKey("MVRFacing"), facePlayer, intKey("LookAt"), hasMessage, seed,
+                                          intKey("Type") == 6052);
 }
 
 // The editor's Facing row: stores MVRFacing (0 Auto, 1 When talking, 2 Off) and drops the old MVRFacePlayer. The original's

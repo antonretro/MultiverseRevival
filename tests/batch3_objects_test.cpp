@@ -359,6 +359,10 @@ static void expandedBatch3() {
         CHECK(migrateFacingKey(num0) == 1 && num0.value("MVRFacing", -1) == 2 && migrateFacingKey(num1) == 1 &&
               num1.value("MVRFacing", -1) == 0 && !num1.contains("MVRFacePlayer"),
               "NPC facing: a numeric MVRFacePlayer migrates too (0 = Off, non-zero = Auto)");
+        CHECK(npcFacingOf({{"LookAt", 4}, {"X", -16.0}}).left && !npcFacingOf({{"LookAt", 4}, {"X", -32.0}}).left &&
+              npcFacingOf({{"LookAt", 4}, {"X", 1.0e300}}).mode == F::Off && npcFacingOf({{"LookAt", 1.0e300}, {"Message", "x"}}).mode == F::Auto &&
+              npcFacingOf({{"MVRFacePlayer", 0.5}}).mode == F::Auto,
+              "NPC facing: negative / huge X and LookAt read safely (random side from the tile column)");
         nlohmann::json ed = {{"Type", 6052}, {"LookAt", 2}, {"MVRFacePlayer", true}};
         setNpcFacingKeys(ed, 2);
         CHECK(ed.value("MVRFacing", -1) == 2 && ed.value("LookAt", -1) == 2 && !ed.contains("MVRFacePlayer"),
