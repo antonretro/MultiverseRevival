@@ -115,6 +115,33 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     ed.setUiScale(2);  // the checks below were laid out at Medium
     CHECK(ed.uiScale() == 2 && screenLayout().editorUi == 2 && screenLayout().uiScale == 1,
           "UI scale Medium: 1 px per unit in a 240-line window");
+    {   // #83 / #46 (Anthony: the editor fell back to Large after leaving a level): every way INTO the editor lays out at the saved
+        // size, whatever the game's own UI percent was. Entry = what the app does: the editor is left (editorUi 0, zoom 100), the game's
+        // percent may change, then open() / setZoom() / the first tick. A second source of the scale makes this fail.
+        const int savedPercent = screenLayout().uiPercent;
+        for (int sz = 1; sz <= 3; ++sz) {
+            ed.setUiScale(sz);
+            const float want = screenLayout().uiScale;
+            const int wantUi = screenLayout().editorUi;
+            for (int path = 0; path < 5; ++path) {
+                screenLayout().editorUi = 0;  // leaving the editor (Editor.cpp tick: Action::Exit / PlayInGame)
+                screenLayout().editorFitMenu = false;
+                screenLayout().setZoom(100);
+                screenLayout().uiPercent = path == 4 ? 200 : 100;  // the % slider moved while in the game
+                screenLayout().update(screenLayout().outW, screenLayout().outH);
+                if (path == 0) ed.open();                                      // title -> editor, pause -> Edit level
+                else if (path == 1) ed.setZoom(150, false);                    // AppContext / MyLevels set the zoom first
+                else if (path == 2) { ed.setZoom(ed.comfortZoom(), false); ed.open(); }  // after test-play / after playing a level
+                else if (path == 3) ed.tick();                                 // the first tick after any entry
+                else ed.open();                                                // after the % slider changed
+                CHECK(screenLayout().editorUi == wantUi && screenLayout().uiScale == want,
+                      ("editor entry path " + std::to_string(path) + " at size " + std::to_string(sz) + " uses the saved editor size").c_str());
+            }
+        }
+        screenLayout().uiPercent = savedPercent;
+        ed.setUiScale(2);  // the checks below were laid out at Medium
+        ed.setZoom(100, false);
+    }
     auto press = [&](const std::string& id) {
         const bool found = ed.findButton(id, x, y);
         if (found) click(ed, x, y);
