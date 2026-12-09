@@ -86,7 +86,7 @@ def main():
 
         for k in range(0, len(todo), 100):
             chunk = todo[k:k + 100]
-            lst = os.path.join(a.work, f"_list_{k}.txt")
+            lst = os.path.join(a.work, f"_list_{a.ours_name}_{k}.txt")
             with open(lst, "w", encoding="utf-8") as f:
                 for i in chunk:
                     f.write(line(i))
