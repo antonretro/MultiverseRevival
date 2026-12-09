@@ -2529,7 +2529,8 @@ std::vector<std::string> LevelViewer::stageListedCharacters() const {
 bool LevelViewer::stageAllowsCharacter(const std::string& who) const {
     const std::vector<std::string> listed = stageListedCharacters();
     const std::string as = who == "YellowToad" ? std::string("Toad") : who;
-    return listed.empty() || std::find(listed.begin(), listed.end(), as) != listed.end();
+    return listed.empty() || std::find(listed.begin(), listed.end(), as) != listed.end() ||
+           std::find(listed.begin(), listed.end(), who) != listed.end();  // a stage that lists "YellowToad" itself
 }
 
 std::string LevelViewer::stageCharacter() const {
@@ -2541,7 +2542,8 @@ std::string LevelViewer::stageCharacter() const {
     };
     // A stage that lists "Toad" lets either Toad play (Yellow Toad is a Toad).
     const std::string chosenAs = chosenCharacter_ == "YellowToad" ? std::string("Toad") : chosenCharacter_;
-    if (listed.empty() || std::find(listed.begin(), listed.end(), chosenAs) != listed.end())
+    if (listed.empty() || std::find(listed.begin(), listed.end(), chosenAs) != listed.end() ||
+        std::find(listed.begin(), listed.end(), chosenCharacter_) != listed.end())
         if (playable(chosenCharacter_)) return chosenCharacter_;
     for (const std::string& n : listed)
         if (playable(n)) return n;
