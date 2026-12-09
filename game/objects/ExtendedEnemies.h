@@ -832,6 +832,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     int hp() const { return hp_; }
     bool squashedOnce() const { return hp_ == 1; }
     bool defeated() const { return hp_ <= 0; }

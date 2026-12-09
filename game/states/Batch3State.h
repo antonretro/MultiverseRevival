@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <memory>
 #include <vector>
 #include "game/objects/Bobomb.h"
@@ -84,6 +85,14 @@ struct Batch3State {
     struct CrateEnemy { size_t crate; Enemy enemy; float rx, ry; };
     std::vector<CrateItem> crateItems;
     std::vector<CrateEnemy> crateEnemies;
+    // Held objects of the other lists (Bros, batch enemies, POW / Spring / Light Block, vehicles): the object is kept inside
+    // `giveBack`, which puts it at the point it is given and back on its own list. type = the object's type id (tests).
+    struct CrateOther { size_t crate; int type; float rx, ry; std::function<void(float x, float y)> giveBack; };
+    std::vector<CrateOther> crateOthers;
+    // A broken crate's pieces, EffectCrateDebris 0x13cf (FUN_00502ee0 spawns them, tick @004ccf40) [C]: Crate.png frame `frame`,
+    // turned by `angle` degrees, a 12 x 12 box. bounce: the 50% roll of the constructor (+0x138 byte), one bounce on landing.
+    struct CratePiece { float x, y, vx, vy, angle, spin; int frame, age; bool bounce, bounced, onGround; };
+    std::vector<CratePiece> cratePieces;
     WeatherEffect weather;
 
     // Interactive Tile States
@@ -157,6 +166,8 @@ struct Batch3State {
         gizmos.clear();
         crateItems.clear();
         crateEnemies.clear();
+        crateOthers.clear();
+        cratePieces.clear();
         weather = WeatherEffect{};
         donutBlocks.clear();
         flipBlocks.clear();

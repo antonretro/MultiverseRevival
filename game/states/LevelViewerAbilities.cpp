@@ -85,6 +85,11 @@ void LevelViewer::updateGroundPound(bool wasOnGround) {
         if (player_.onGround() || player_.swimming() || player_.inWater() || b1_.vine >= 0) {
             if (player_.onGround()) {
                 const float landVy = poundVy_;
+                // Landed on a crate: the pound's message 0x48 (below) reaches it here too. FUN_005d6fb0 runs before the move, so a
+                // fall of up to 5 px a tick lands on a crate top that was more than 2 px under his feet unhit; here it is hit as
+                // he lands [I: the original's order between that call and the landing is not settled].
+                if (landVy > 1.0f) poundCrates(player_.x() - player_.halfWidth(), player_.y() - player_.height() * 0.5f,
+                                               player_.x() + player_.halfWidth(), player_.y() + 2.0f);
                 const int ty = static_cast<int>(std::floor((player_.y() + 1.0f) / T));
                 const int x0 = static_cast<int>(std::floor((player_.x() - player_.halfWidth()) / T));
                 const int x1 = static_cast<int>(std::floor((player_.x() + player_.halfWidth()) / T));
@@ -120,6 +125,7 @@ void LevelViewer::updateGroundPound(bool wasOnGround) {
         if (poundVy_ > 1.0f) {  // FUN_005d6fb0: the enemies under him
             const float l = player_.x() - player_.halfWidth(), r = player_.x() + player_.halfWidth();
             const float top = player_.y() - player_.height() * 0.5f, bottom = player_.y() + 2.0f;
+            poundCrates(l, top, r, bottom);  // crates: message 0x48 too (LevelViewer::poundCrates)
             for (Enemy& e : enemies_) {
                 if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
                 if (e.kind() == Enemy::Kind::Piranha && e.type() == 0xbcc) continue;

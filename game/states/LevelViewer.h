@@ -1162,6 +1162,10 @@ private:
     void moveCrateContents();
     void releaseCrate(size_t index);
     void bumpCratesOnBlock(int tx, int ty);  // message 0x33 to the crates standing on a hit block
+    void tickCrateWaits();                   // the crates' hit cooldowns, once a tick
+    void tickCratePieces();                  // a broken crate's flying pieces (EffectCrateDebris)
+    void drawCratePieces(int cx, int cy);
+    void poundCrates(float l, float t, float r, float b);  // message 0x48 (ground pound) to the crates in this box
     void hitBlock(int tx, int ty, bool byShell = false);  // byShell: a sliding shell's side hit (breaks bricks at any Mario size)
     // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
     bool pressOnOff();  // swaps every 178/179 and 182/183 tile when the switch is idle; false if busy
@@ -1473,6 +1477,10 @@ public:
     // Crate (6065) number `index` in batch3().gizmos takes `damage` HP; at HP < 1 it breaks and lets its contents out. Hits from
     // the game go through here too (bumpCratesOnBlock).
     void damageCrate(size_t index, int damage);
+    // Message 0x4a (attack kind `kind`, Crate vf254 / vf61 @005019e0) to every crate whose box touches [l, r] x [t, b]. big = the
+    // attacker's +0x7c flag, shoe = a Goomba's Shoe attacker. True when a crate took the attack (vf254 said yes).
+    bool attackCrates(float l, float t, float r, float b, int kind, bool big = false, bool shoe = false);
+    size_t crateOtherCount() const { return b3_.crateOthers.size(); }  // tests: held objects of the other lists
     int flyingCostumeCount() const { return static_cast<int>(flyingCostumes_.size()); }  // costume fly-off pieces alive (tests)
     int blockBump(int tx, int ty) const { return bumpOffset(tx, ty); }  // px the block is drawn above its place (tests)
     TileCollision beatCollision(int tx, int ty) const { return collisionAt(tx, ty); }  // read-only, for tests/beat_check.cpp

@@ -359,6 +359,40 @@ struct StageGizmo {
         const int s = subType < 0 ? 0 : subType > 4 ? 4 : subType;
         return s <= 1 ? 1 : s == 2 ? 0 : 3;
     }
+    // Hit cooldowns, both counted down once a tick [C values; the count-down point is I]:
+    //   crateAttackWait  +0x148: after an attack (message 0x4a) that did not break it, 0x4a is ignored for 2 ticks;
+    //   crateLandWait    +0x138: after a landing hit (0x48, FUN_00502e00) 4 ticks with no landing hit and no block bump (0x33).
+    int crateAttackWait = 0, crateLandWait = 0;
+    // Can attack kind k hurt it (vf254 @00503ce0) [C]: not while breaking; kinds 1, 5, 6, 7, 0xc, 0xd, 0xf, 0x10, 0x11, 0x12;
+    // kind 2 (fireball) only for SubType 3 (Ice; the 5 and 6 it also lets through are no crate kinds).
+    static bool crateCanBeHit(int kind, int subType) {
+        switch (kind) {
+            case 1: case 5: case 6: case 7: case 0xc: case 0xd: case 0xf: case 0x10: case 0x11: case 0x12: return true;
+            case 2: return subType == 3;
+            default: return false;
+        }
+    }
+    // Attack kind -> the crate's hit class (vf61 @005019e0 case 0x4a) [C]. big = the attacker's byte +0x7c (a giant enemy /
+    // shell), form = Mario's form +0xb0 (0xe = Giant), shoe = the attacker is a Goomba's Shoe (type 0x1f44). -1 = no damage.
+    // Kind 0xf, and 0x10 from Giant Mario, use class 0x11 straight away (the same damage, 6).
+    static int crateAttackClass(int kind, bool big, int form, bool shoe) {
+        switch (kind) {
+            case 1: return 3;                       // Raccoon tail
+            case 2: return 1;                       // fireball
+            case 5: return big ? 0xc : 0xb;         // kicked shell, Blue Shell slide
+            case 7: return 2;                       // hammer
+            case 0xc: return 0xd;                   // Bob-omb explosion
+            case 0xd: return big ? 0x10 : 0xf;      // Skewer
+            case 0xf: return 0x11;                  // Banzai Bill
+            case 0x10: return form == 0xe ? 0x11 : -1;  // Giant Mario's touch
+            case 0x11: return 0xe;
+            case 0x12: return shoe && big ? 6 : -1; // the Goomba's Shoe ground pound
+            default: return -1;                     // kinds 6 and others: no damage
+        }
+    }
+    // Landing hit (message 0x48 from a ground pound, FUN_00502e00) [C]: class 6 when the attacker is in state 0x23 or is a
+    // Goomba's Shoe, 4 for small Mario (+0xb0 == 1), else 5.
+    static int crateLandClass(bool small, bool shoe) { return shoe ? 6 : small ? 4 : 5; }
     // Ice / Crystal pictures follow the HP (FUN_00503e80: + 4 at HP 3-4, + 8 at HP <= 2) [C].
     void crateTakeDamage(int dmg) {
         if (dmg <= 0 || crateHp < 1 || crateHitAge == age) return;

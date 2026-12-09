@@ -1416,6 +1416,18 @@ void LevelViewer::updateFireballs(bool runPressed) {
                 break;
             }
         }
+        if (!f.alive()) continue;
+        // Crates (Demo 2.1 FireBall vf40 -> FUN_0044ea80) [C]: the object it meets is asked vf254(2); an Ice crate says yes and takes
+        // attack kind 2 (class 1, 2 damage), any other crate says no and "HitBlock" plays. Either way FireBoom (0x138c) at the
+        // fireball (x, y - 4) and the fireball is gone. Its box: 8 x 8 [I].
+        for (const StageGizmo& c : b3_.gizmos) {
+            if (!c.active || c.type != 6065 || c.left() > f.x() + 4.0f || c.right() < f.x() - 4.0f || c.top() > f.y() + 4.0f ||
+                c.bottom() < f.y() - 4.0f) continue;
+            if (!attackCrates(f.x() - 4.0f, f.y() - 4.0f, f.x() + 4.0f, f.y() + 4.0f, 2)) playSE("HitBlock");
+            spawnEffect(FxKind::FireBoom, f.x(), f.y() - 4.0f);
+            f.pop();
+            break;
+        }
     }
     fireballs_.erase(std::remove_if(fireballs_.begin(), fireballs_.end(), [](const Fireball& f) { return !f.alive(); }), fireballs_.end());
 }
@@ -3561,6 +3573,11 @@ void LevelViewer::updateEnemies() {
     // Sliding shells knock out every other enemy they touch (not one frozen mid-slide or in Mario's hands: it is not moving).
     for (Enemy& s : enemies_) {
         if (s.state() != Enemy::State::ShellSliding || s.frozen() || s.held()) continue;
+        // Crates: a kicked Koopa / Red Koopa / Buzzy / Dry Bones shell (vf130 / vf186 -> FUN_004686a0) sends attack kind 5 to the
+        // events list objects whose box meets its own, skipping a POW or crate it rests on (its bottom 0..2 px into the top) [C]:
+        // class 0xb, 3 damage, not Metal (0xc for a giant shell, byte +0x7c: Revival has none).
+        // Its box grown 1 px sideways: the crate is solid to it, so the shell only meets its side (a shared edge counts) [I].
+        attackCrates(s.x() - s.halfWidth() - 1.0f, s.y() - s.height(), s.x() + s.halfWidth() + 1.0f, s.y() - 3.0f, 5);
         for (Enemy& e : enemies_) {
             if (&e == &s || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone || e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.halfWidth() && e.y() > s.y() - s.height() && e.y() - e.height() < s.y()) {
@@ -4903,7 +4920,10 @@ void LevelViewer::render(double alpha) {
         drawFireworks(cx, cy);
         drawSnow(cx, cy);
     }
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawEffects(cx, cy);  // effects: 81, above everything in the level
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) {
+        drawEffects(cx, cy);      // effects: 81, above everything in the level
+        drawCratePieces(cx, cy);  // EffectCrateDebris: 0x51 = 81 too (vf55 @004cd0d0 [C])
+    }
     if (!hideObjects_) drawSpeech(cx, cy);
     { MVR_PROF(10, "darkness"); drawDarkness(cx, cy); }
     if (showHitboxes()) drawHitboxes(cx, cy);
