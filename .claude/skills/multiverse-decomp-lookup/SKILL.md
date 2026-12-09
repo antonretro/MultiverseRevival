@@ -9,6 +9,11 @@ Folders (git-ignored): `recovery/export/MarioDemo21/` (Demo 2.1 v8.3, base engin
 Each: `functions.tsv` (address, name, size, callers, callees), `classes.tsv`, `decomp/<Class>.c` (one per RTTI class;
 `_global.c` = every FUN_ — huge, ~340k lines). Exes: `recovery/bin/demo2.1/Mario.exe`, `recovery/bin/v5.22/Mario.exe`.
 
+**Demo 2.1 game classes** (Goomba, PixelArtWall...) have no namespace file: their methods are FUN_ in `_global.c`.
+Use `decomp/_vtables/<Class>.c` (slot table + own bodies) or `vtable_methods.tsv` (class, vtable, slot, target, sharing).
+`decomp/_missing_vtables.c` = slot functions Ghidra never defined. Rebuild: `recovery/tools/run_missing_vtables.ps1`,
+then `python recovery/tools/vtable_classes.py`.
+
 **Never read a whole .c file.** Grep, then `sed -n A,Bp` a window.
 - Function body: `grep -n "^// @0049fae0" recovery/export/Mario2019/decomp/_global.c` -> start line; read ~150 lines.
 - Which function holds line N: `awk 'NR<N && /^\/\/ @/ {l=$0} NR==N {print l}' _global.c`.
