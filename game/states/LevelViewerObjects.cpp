@@ -70,7 +70,12 @@ void LevelViewer::spawnV78Objects() {
     frozenTicks_ = 0;
     areaBgm_.clear();
     areaBgmFile_.clear();
-    hp_.setup(level_.raw.value("AbilityFlag", 0), level_.raw.value("InitialHP", 3), level_.raw.value("MaxHP", 3));
+    // HP mode (bit 0x1000) is the MAIN stage's bit, also inside a sub-stage: Demo 2.1 tests it only on the root stage
+    // (the +0x480 walk before `test [reg+0x300],0x1000` at 0x5b2cd5, 0x5e30ce, 0x5e311e, 0x5e5fdc, 0x607b3c) [C], and a
+    // DR watch saw no read of a sub-stage's own field (docs/accuracy/work/parity/ability_flag_proof.json). Before, a
+    // key-less sub-stage turned HP mode off on entry.
+    const nlohmann::json& flagSrc = stage_ != 0 && mainStage_.raw.is_object() ? mainStage_.raw : level_.raw;
+    hp_.setup(flagSrc.value("AbilityFlag", 0), level_.raw.value("InitialHP", 3), level_.raw.value("MaxHP", 3));
     if (const int wedges = themeSettings_.raw().value("PowerMeter", 0); wedges > 0) hp_.setupMeter(wedges);  // SM64 style (ours)
 
     auto num = [](const nlohmann::json& o, const char* key, double def) {
