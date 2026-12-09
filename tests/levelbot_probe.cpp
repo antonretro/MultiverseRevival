@@ -23,6 +23,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> dirs;
     int tries = 3, every = 60, maxTicks = 18000, collect = 0, attempt0 = 0;
     std::string mapOut;
+    bool keepGoing = false;
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--tries" && i + 1 < argc) tries = std::atoi(argv[++i]);
@@ -30,6 +31,7 @@ int main(int argc, char** argv) {
         else if (a == "--ticks" && i + 1 < argc) maxTicks = std::atoi(argv[++i]);
         else if (a == "--map" && i + 1 < argc) mapOut = argv[++i];
         else if (a == "--collect" && i + 1 < argc) collect = std::atoi(argv[++i]);
+        else if (a == "--keep-going") keepGoing = true;  // no "stuck" stop: the whole --ticks (timings)
         else if (a == "--first" && i + 1 < argc) attempt0 = std::atoi(argv[++i]);
         else dirs.push_back(a);
     }
@@ -146,7 +148,7 @@ int main(int argc, char** argv) {
             LevelViewer::Event ev = viewer.takeEvent();
             if (ev == LevelViewer::Event::Cleared) { std::printf("  t%-6d CLEARED (s%d x%.0f)\n", t, viewer.stage(), viewer.playerX()); cleared = at; break; }
             if (ev == LevelViewer::Event::Died || ev == LevelViewer::Event::TimeUp || ev == LevelViewer::Event::GameOver) { std::printf("  t%-6d event died\n", t); break; }
-            if (idle > 900) { std::printf("  t%-6d STUCK at %.0f,%.0f s%d: %s | %s\n", t, viewer.playerX(), viewer.playerY(), viewer.stage(),
+            if (idle > 900 && !keepGoing) { std::printf("  t%-6d STUCK at %.0f,%.0f s%d: %s | %s\n", t, viewer.playerX(), viewer.playerY(), viewer.stage(),
                                           LevelBot::stuckCause(viewer, viewer.playerX(), viewer.playerY()).c_str(), bot.debugLine().c_str()); break; }
         }
         std::printf("  coins %d\n", viewer.coins());
