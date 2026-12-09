@@ -571,6 +571,10 @@ void LevelViewer::spawnBatch3() {
                 }
                 case 6038:
                     b3_.weather.windActive = true;
+                    {  // blows only inside its own box: Width tiles centred on X, Height tiles up from Y [C: Mario78 Wind.c vf50 editor box; I: draw check]
+                        const float wx = num(o, "Width", 1) * 8.0f, wh = num(o, "Height", 1) * 16.0f;
+                        b3_.weather.windAreas.push_back({x - wx, y - wh, x + wx, y});
+                    }
                     break;
                 case 6039:
                     b3_.weather.rainActive = true; addRainArea(o);
@@ -1381,7 +1385,12 @@ void LevelViewer::updateBatch3() {
     tickRain();  // Weather Rain (6039) areas: the counters follow Mario in / out of them
     // Weather Wind (6038).
     if (b3_.weather.windActive) {
-        player_.spawn(player_.x() + b3_.weather.windVx, player_.y());
+        const float px = player_.x(), py = player_.y();
+        for (const auto& a : b3_.weather.windAreas)
+            if (px >= a[0] && px <= a[2] && py >= a[1] && py <= a[3]) {  // only inside a Wind's box (stage-wide before: Mario drifted from tick 1 in 30 stages)
+                player_.spawn(px + b3_.weather.windVx, py);
+                break;
+            }
     }
 
     // Enemy & Object Generators (6012, 6035, 6004).
