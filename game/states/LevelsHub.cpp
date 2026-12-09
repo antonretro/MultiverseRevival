@@ -385,9 +385,7 @@ LevelsHub::Action LevelsHub::finishJob() {
             if (!job->ok) { showToast(job->error.empty() ? "Download failed" : job->error); return Action::None; }
             rescanMine();
             if (!playWhenDownloaded_) {  // the player left the hub meanwhile: saved, not started (b6-exithang)
-                std::string name = fs::path(job->playPath).stem().string();
-                if (const size_t at = name.rfind(" ["); at != std::string::npos && at > 0) name.resize(at);  // "<Title> [<id>]"
-                showToast("Downloaded: " + name);
+                showToast("Downloaded: " + displayNameFor(fs::path(job->playPath).stem().string(), std::string()));  // no "[<id>]"
                 applyFilter();
                 return Action::None;
             }
@@ -1341,7 +1339,7 @@ LevelsHub::Action LevelsHub::filterChange(int row, int dir) {
 
 LevelsHub::Action LevelsHub::runAction(const std::string& label) {
     sound_ = MenuSound::Confirm;
-    const std::string name = fs::path(actionPath_).stem().string();
+    const std::string name = stripOnlineId(fs::path(actionPath_).stem().string());  // for "Delete <name>?": never the "[online id]"
     Action shareResult = Action::None;
     if (runShareAction(label, shareResult)) return shareResult;
     if (label == "Back" || label == "Back to stage list" || label == "No, keep it") { closePopup(); return Action::None; }
@@ -2453,7 +2451,8 @@ void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool
         return;
     }
     if (!lv.creator.empty()) kit::textMid(r, kit::fit("by " + lv.creator, kSmall, right - tx), tx, band(1), bh, kSmall, L.textSoft);
-    else if (displayName(lv) != lv.name) kit::textMid(r, kit::fit(lv.name, kSmall, right - tx), tx, band(1), bh, kSmall, L.textSoft);
+    else if (const std::string file = stripOnlineId(lv.name); displayName(lv) != file)  // the file name, never its "[online id]"
+        kit::textMid(r, kit::fit(file, kSmall, right - tx), tx, band(1), bh, kSmall, L.textSoft);
     float x = tx;
     if (lv.metaLoaded && !lv.style.empty()) {
         if (const kit::Argb d = styleDot(lv.style)) { kit::circle(r, x + 2.0f, band(2) + bh / 2, 2.0f, d); x += 6; }

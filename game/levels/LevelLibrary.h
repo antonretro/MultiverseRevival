@@ -91,6 +91,9 @@ bool looksNumeric(const std::string& s);
 // dashes their ASCII form, tabs / line breaks a space; control codes, escape sequences and characters the font has no glyph for
 // (Korean, emoji, ...) are dropped, spaces collapse. Empty when nothing drawable is left. displayNameFor applies it.
 std::string cleanForFont(std::string_view text);
+// A downloaded level's file name is "<Title> [<online id>]": the name without a trailing " [digits]" (trimmed). Anything else
+// is returned trimmed and unchanged ("World [1-1]", "Mario [beta]"). displayNameFor applies it to the title and the file name.
+std::string stripOnlineId(const std::string& name);
 std::string displayNameFor(const std::string& fileStem, const std::string& title);
 inline std::string displayName(const LevelInfo& lv) { return displayNameFor(lv.name, lv.title); }
 // A LevelInfo for one file (name, size, time; no metadata yet).

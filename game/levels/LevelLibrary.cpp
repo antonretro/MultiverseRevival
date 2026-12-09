@@ -173,19 +173,19 @@ bool looksNumeric(const std::string& s) {
     return digit;
 }
 
+std::string stripOnlineId(const std::string& name) {
+    const size_t a = name.find_first_not_of(" \t\r\n");
+    if (a == std::string::npos) return std::string();
+    std::string n = name.substr(a, name.find_last_not_of(" \t\r\n") - a + 1);
+    const size_t at = n.rfind(" [");
+    if (at != std::string::npos && at > 0 && n.size() > at + 3 && n.back() == ']' &&
+        n.find_first_not_of("0123456789", at + 2) == n.size() - 1)
+        n.resize(n.find_last_not_of(' ', at) + 1);
+    return n;
+}
+
 std::string displayNameFor(const std::string& fileStem, const std::string& title) {
-    auto trim = [](std::string t) {
-        const size_t a = t.find_first_not_of(" \t\r\n");
-        if (a == std::string::npos) return std::string();
-        return t.substr(a, t.find_last_not_of(" \t\r\n") - a + 1);
-    };
-    auto noId = [&trim](std::string n) {  // a downloaded level's "<Title> [<thread id>]" file name: never show the id
-        n = trim(n);
-        const size_t at = n.rfind(" [");
-        if (at != std::string::npos && at > 0 && n.back() == ']' && n.find_first_not_of("0123456789", at + 2) == n.size() - 1) n.resize(at);
-        return n;
-    };
-    const std::string t = cleanForFont(noId(title)), stem = cleanForFont(noId(fileStem));
+    const std::string t = cleanForFont(stripOnlineId(title)), stem = cleanForFont(stripOnlineId(fileStem));
     if (!t.empty() && !looksNumeric(t)) return t;
     if (!stem.empty() && !looksNumeric(stem)) return stem;
     const std::string num = !stem.empty() ? stem : t;
