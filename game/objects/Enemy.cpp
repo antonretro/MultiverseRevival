@@ -410,13 +410,14 @@ bool Enemy::enemyAhead(const Enemy& o) const {
 }
 
 void turnWalkersOnEnemies(std::vector<Enemy>& enemies) {
-    std::vector<size_t> turn;
-    for (size_t i = 0; i < enemies.size(); ++i) {
-        if (!enemies[i].turnsOnEnemies()) continue;
+    for (Enemy& e : enemies) {
+        e.bumpTurn_ = false;
+        if (!e.turnsOnEnemies()) continue;
         for (const Enemy& o : enemies)
-            if (enemies[i].enemyAhead(o)) { turn.push_back(i); break; }
+            if (e.enemyAhead(o)) { e.bumpTurn_ = true; break; }
     }
-    for (size_t i : turn) enemies[i].turnFromEnemy();
+    for (Enemy& e : enemies)
+        if (e.bumpTurn_) { e.turnFromEnemy(); e.bumpTurn_ = false; }
 }
 
 void Enemy::moveX(const CollisionFn& c) {

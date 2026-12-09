@@ -257,6 +257,17 @@ int main() {
         Enemy right(Enemy::Kind::Goomba, 106, 160);
         right.activate();
         CHECK(!left.enemyAhead(right) && right.enemyAhead(left), "Only the enemy ahead in the walking direction counts");
+        // A bubbled enemy and a thrown ice block fly through: walkers do not turn on them.
+        Enemy bubbled(Enemy::Kind::Goomba, 96, 160);
+        bubbled.activate();
+        bubbled.setBubbled(true);
+        CHECK(!right.enemyAhead(bubbled), "A walker does not turn on an enemy in a bubble");
+        Enemy ice(Enemy::Kind::Goomba, 96, 160);
+        ice.activate();
+        ice.freeze(600);
+        CHECK(right.enemyAhead(ice), "An enemy frozen where it stands still turns a walker");
+        ice.throwIce(true, false);
+        CHECK(ice.iceThrown() && !right.enemyAhead(ice), "A thrown ice block does not turn a walker");
     }
 
     {

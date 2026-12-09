@@ -269,17 +269,21 @@ public:
                (kind_ == Kind::Goomba || kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa);
     }
     // Another enemy counts as a body to bump into (ours [I]: the category-8 bodies are every live enemy; plants in their
-    // pipe and flying Bullet Bills are left out).
+    // pipe and flying Bullet Bills are left out; so are an enemy in a bubble and a thrown ice block, which fly through).
     bool bumpable() const {
-        return active_ && !held_ && state_ != State::Gone && state_ != State::KnockedAway && state_ != State::Squashed &&
-               kind_ != Kind::Piranha && kind_ != Kind::BulletBill;
+        return active_ && !held_ && !bubbled_ && !iceThrown() && state_ != State::Gone && state_ != State::KnockedAway &&
+               state_ != State::Squashed && kind_ != Kind::Piranha && kind_ != Kind::BulletBill;
     }
     // The 7.8 predicate for one other enemy whose box touches this one's.
     bool enemyAhead(const Enemy& o) const;
     void turnFromEnemy() { vx_ = -vx_; faceLeft_ = vx_ < 0; }
+    friend void turnWalkersOnEnemies(std::vector<Enemy>& enemies);
     static constexpr float kEnemyBumpDepth = 1.1f;  // DAT_008ca430 (v7.8 R6818) [C]
 
 private:
+    // turnWalkersOnEnemies: decided for every walker first, then applied (so two that meet both turn); a flag, not a list,
+    // so the per-tick pass allocates nothing.
+    bool bumpTurn_ = false;
     bool artFlipH_ = false, artFlipV_ = false;
     void moveX(const CollisionFn& c);
     void moveY(const CollisionFn& c);
