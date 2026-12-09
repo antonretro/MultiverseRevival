@@ -34,6 +34,9 @@ public:
         // pack.json "mergedInto": the official style this pack is folded into (ours, row 89). Hidden from the picker like any
         // twin, and the official style always wins (draws, sounds, gameplay); a level saved with the pack's name loads as it.
         std::string mergedInto;
+        // pack.json "preferFiles" ("Sound/Coin.wav", ...): with mergedInto, these pack files win over (or fill in for) the official
+        // style's same-named files, decided per file by tools/merge_style_packs.py (the more complete copy wins). vfs::redirect.
+        std::vector<std::string> preferFiles;
         bool renamed = false;  // `style` differs from the wanted name because of a clash
     };
     // Extra folders to scan for packs (a "Styles" line in data_folders.txt). Call before setDataDirs.

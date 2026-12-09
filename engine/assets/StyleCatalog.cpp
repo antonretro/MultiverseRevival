@@ -275,6 +275,8 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
             p.name = str("name").empty() ? p.id : str("name");
             p.author = str("author"); p.version = str("version"); p.source = str("source");
             p.description = str("description"); p.preview = str("preview"); p.mergedInto = str("mergedInto");
+            if (j.contains("preferFiles") && j["preferFiles"].is_array())
+                for (const auto& f : j["preferFiles"]) if (f.is_string()) p.preferFiles.push_back(f.get<std::string>());
             const std::string wanted = str("style").empty() ? p.id : str("style");
             auto clash = [&](const std::string& n) { return std::find(taken.begin(), taken.end(), lower(n)) != taken.end(); };
             p.style = wanted;
@@ -284,6 +286,16 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
             p.renamed = p.style != wanted;
             taken.push_back(lower(p.style));
             gPacks.push_back(std::move(p));
+        }
+    }
+    // A merged pack's "preferFiles" (its better copies, and files the official style lacks; tools/merge_style_packs.py) stand in
+    // for the official style's files at the same place, in every data folder that has that style: one engine-wide redirect.
+    for (const PackInfo& p : gPacks) {
+        if (p.mergedInto.empty()) continue;
+        for (const std::string& r : dirs_) {
+            const fs::path official = fs::path(r) / "Resources" / "GameThemes" / p.mergedInto;
+            if (!vfs::isDir(official)) continue;
+            for (const std::string& f : p.preferFiles) vfs::redirect(official / fs::path(f), fs::path(p.folder) / fs::path(f));
         }
     }
     gPackScan.roots = dirs_;
