@@ -40,9 +40,9 @@ SKIN_B, PANTS_B = darker(SKIN), darker(PANTS)               # limbs behind the b
 LEG_L, LEG_W = 6.2, 3.4
 TORSO_H, TORSO_W, TORSO_D = 5.6, 6.0, 4.0
 ARM_L, ARM_W = 5.4, 2.6
-HEAD_W, HEAD_H = 6, 5
+HEAD_W, HEAD_H = 6, 6
 HIP_X, SHO_X = 1.8, 4.9
-SIDE = 45.0              # the one gameplay view: 0 = faces the camera, 90 = faces right, 180 = back
+SIDE = 90.0              # the one gameplay view: a true side profile facing right (0 = faces the camera, 180 = back)
 
 
 def rad(a):
@@ -173,11 +173,11 @@ def render(P):
     tx, ty = proj(*up(0, TORSO_H, 0))[:2]
     cx, cy = scr(tx, ty + hipY)
     x0 = int(round(cx - HEAD_W / 2))
-    y0 = int(round(cy - HEAD_H + 1 - P['hy']))
+    y0 = int(round(cy - HEAD_H - P['hy']))
     hm = np.zeros((FH, FW), bool)
     hm[max(y0, 0):max(y0 + HEAD_H, 0), max(x0, 0):max(x0 + HEAD_W, 0)] = True
     hm = shave(hm)
-    parts.append((proj(*up(0, TORSO_H, 0))[2] + 0.05, hm, SKIN))
+    parts.append((99.0, hm, SKIN))     # drawn last: the face is never covered by an arm
 
     parts.sort(key=lambda p: p[0])
     canvas = np.zeros((FH, FW, 4), np.uint8)
@@ -189,31 +189,28 @@ def render(P):
     occ = canvas[..., 3] > 0
     canvas[dilate(occ) & ~occ] = OUT + (255,)
 
-    # face, fixed on the head block: facing right (3/4), front, or hidden when turned away
+    # face, fixed on the head block: side profile (one eye + smile corner), 3/4, front, or hidden when turned away
     face = P['face']
     t360 = th % 360
-    view = 'back' if 112 < t360 < 248 else ('front' if (t360 < 22 or t360 > 338) else 'right')
 
     def dot(px, py):
         if 0 <= px < FW and 0 <= py < FH:
             canvas[py, px] = OUT + (255,)
 
-    if view != 'back':
-        e = (x0 + 2, x0 + 4) if view == 'right' else (x0 + 1, x0 + 4)
-        m3 = (x0 + 2, x0 + 3, x0 + 4) if view == 'right' else (x0 + 1, x0 + 2, x0 + 3, x0 + 4)
-        ey = y0 + 1
-        for x in e:
-            dot(x, ey)
-            if face in ('wow', 'oof'):
-                dot(x, ey + 1)
-        if face in ('wow', 'oof'):
-            for x in m3[1:-1]:
-                dot(x, y0 + 3)
-        else:                                   # smile: corners up, middle down
-            dot(m3[0], y0 + 3)
-            dot(m3[-1], y0 + 3)
-            for x in m3[1:-1]:
-                dot(x, y0 + 4)
+    big = face in ('wow', 'oof')
+    if t360 < 22 or t360 > 338:
+        pts = [(1, 1), (4, 1), (1, 3), (4, 3), (2, 4), (3, 4)] if not big else [(1, 1), (4, 1), (1, 2), (4, 2), (2, 4), (3, 4)]
+        mirror = False
+    elif 22 <= t360 < 70 or 290 < t360 <= 338:
+        pts = [(2, 1), (4, 1), (2, 3), (4, 3), (3, 4)] if not big else [(2, 1), (4, 1), (2, 2), (4, 2), (3, 4)]
+        mirror = t360 > 180
+    elif 70 <= t360 <= 112 or 248 <= t360 <= 290:
+        pts = [(4, 1), (4, 2), (3, 4), (4, 4), (5, 3)] if not big else [(4, 1), (4, 2), (4, 3), (4, 4)]
+        mirror = t360 > 180
+    else:
+        pts = []
+    for px, py in pts:
+        dot(x0 + (HEAD_W - 1 - px if mirror else px), y0 + py)
     return Image.fromarray(canvas, 'RGBA')
 
 
@@ -221,9 +218,17 @@ def render(P):
 # poses. Limb spec = (swing forward, raise sideways) in degrees; near_* is the limb on the camera side.
 
 def walk(i, amp, lean, hop=0.0):
-    s = math.sin(math.radians(i * 60 + 15))               # 6 distinct phases
+    s = max(-1.0, min(1.0, 1.3 * math.sin(math.radians(i * 60 + 22))))   # 6 distinct phases, lingering near full stride
     lift = hop * max(0.0, 1 - abs(s) * 1.3) if hop else None   # run: both feet leave the ground as the legs pass
     return pose(near_leg=(amp * s, 2), far_leg=(-amp * s, 2), near_arm=(-amp * s, 6), far_arm=(amp * s, 6), lean=lean, lift=lift)
+
+
+def lie_down(im):
+    """Classic R6 fall-over: the whole standing noob tips over backwards (head to the left), flat on the ground."""
+    c = im.crop(im.getbbox()).rotate(90, resample=Image.NEAREST, expand=True)
+    out = Image.new('RGBA', (FW, FH), (0, 0, 0, 0))
+    out.alpha_composite(c, ((FW - c.width) // 2, FH - c.height))
+    return out
 
 
 def build():
@@ -238,13 +243,13 @@ def build():
     def same(name, src, first=False):
         names[name] = names[src][:1] if first else list(names[src])
 
-    add('Idle', pose(near_arm=(0, 5), far_arm=(0, 5), near_leg=(0, 2), far_leg=(0, 2)))
-    add('Walk', *[walk(i, 30, 3) for i in range(6)])
+    add('Idle', pose(near_arm=(-8, 5), far_arm=(10, 5), near_leg=(5, 2), far_leg=(-5, 2)))
+    add('Walk', *[walk(i, 38, 3) for i in range(6)])
     same('Run', 'Walk')
-    add('RunMax', *[walk(i, 58, 12, hop=1.2) for i in range(6)])
-    add('Jump', pose(near_arm=(172, 34), far_arm=(172, 34), near_leg=(32, 2), far_leg=(-24, 2), lift=2.0, sy=1.04, sx=0.97))
+    add('RunMax', *[walk(i, 60, 14, hop=1.2) for i in range(6)])
+    add('Jump', pose(near_arm=(168, 6), far_arm=(-30, 6), near_leg=(62, 2), far_leg=(-32, 2), lift=2.0, sy=1.03, sx=0.98))
     add('JumpDown', pose(near_arm=(172, 16), far_arm=(172, 16), near_leg=(2, 2), far_leg=(-2, 2), lift=2.0, sy=1.04, sx=0.97))
-    add('Skid', pose(lean=-12, near_leg=(48, 2), far_leg=(18, 2), near_arm=(-45, 18), far_arm=(-30, 18), face='wow'))
+    add('Skid', pose(lean=-14, near_leg=(60, 2), far_leg=(-14, 2), near_arm=(-50, 8), far_arm=(-38, 8), face='wow'))
     add('Crouch', pose(legscale=0.42, hip=2.6, near_arm=(38, 4), far_arm=(30, 4), near_leg=(70, 2), far_leg=(62, 2), sy=0.97, sx=1.04))
     add('LookUp', pose(near_arm=(0, 5), far_arm=(0, 5), face='wow'))
     add('Kick', pose(lean=-6, near_leg=(2, 2), far_leg=(84, 2), near_arm=(-40, 8), far_arm=(40, 8)))
@@ -256,7 +261,7 @@ def build():
     def swim(k):
         ph = k * math.pi / 2
         sn, cs = math.sin(ph), math.cos(ph)
-        return pose(lean=62, hip=9.5, yaw=SIDE + 5, near_arm=(95 + 80 * sn, 4), far_arm=(95 - 80 * sn, 4),
+        return pose(lean=62, hip=9.5, yaw=SIDE, near_arm=(95 + 80 * sn, 4), far_arm=(95 - 80 * sn, 4),
                     near_leg=(-62 + 22 * cs, 2), far_leg=(-62 - 22 * cs, 2))
     add('Swim', *[swim(k) for k in range(4)])
     same('SwimIdle', 'Swim')
@@ -284,7 +289,9 @@ def build():
         pose(near_arm=(110, 70), far_arm=(30, 60), near_leg=(0, 6), far_leg=(36, 6), lean=-4, dx=0.5),
         pose(yaw=20, near_arm=(172, 24), far_arm=(172, 24), near_leg=(14, 10), far_leg=(-10, 10), lift=1.0),
         pose(yaw=0, near_arm=(0, 80), far_arm=(0, 80), near_leg=(0, 14), far_leg=(0, 14)))
-    add('Oof', pose(face='oof', near_arm=(168, 22), far_arm=(160, 30), near_leg=(-18, 8), far_leg=(30, 12), lean=-10, lift=1.0))
+    oof = render(pose(face='oof', near_arm=(-20, 8), far_arm=(-30, 8), near_leg=(8, 2), far_leg=(-6, 2)))
+    names['Oof'] = [len(F)]
+    F.append(lie_down(oof))
     add('Shock', pose(yaw=20, near_arm=(168, 26), far_arm=(168, 26), near_leg=(0, 6), far_leg=(0, 6), face='wow', sy=1.06, sx=0.96))
     return F, names
 
