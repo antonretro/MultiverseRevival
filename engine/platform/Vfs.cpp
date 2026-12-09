@@ -487,6 +487,7 @@ static int sdKind(const fs::path& p) {
 #endif
 
 bool exists(const fs::path& p) {
+    loading::pump();  // b6-loadfix: a new style's first level checks thousands of paths (StyleCatalog): the card keeps moving
     if (packFile(p) || packDir(p)) return true;
 #ifdef __3DS__
     return sdKind(p) != 0;
@@ -514,6 +515,7 @@ bool isFile(const fs::path& p) {
 }
 
 int64_t fileSize(const fs::path& p) {
+    loading::pump();  // b6-loadfix (see exists)
     if (const File* f = packFile(p)) return static_cast<int64_t>(f->raw);
     std::error_code ec;
     const auto n = fs::file_size(p, ec);
