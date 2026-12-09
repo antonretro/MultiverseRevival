@@ -147,6 +147,16 @@ void LoadingScope::end() {
         if (took >= 0.5 || std::getenv("MVR_TIMING"))
             SDL_Log("%s: %.0f ms, %d loading frames, screen still at most %.0f ms, memory %ld MB", label_.c_str(), took * 1000.0,
                     loading::g_frames, loading::g_maxStill * 1000.0, privateMb());
+#if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)
+        // b6-loadfix review: presses made while a long load kept the card moving (pump() reads the window's messages) must not
+        // fire on the new screen afterwards. Only the "down" events go: releases stay, so nothing is left held; SDL_QUIT stays.
+        if (loading::g_frames > 1) {
+            for (Uint32 t : {static_cast<Uint32>(SDL_KEYDOWN), static_cast<Uint32>(SDL_TEXTINPUT), static_cast<Uint32>(SDL_MOUSEBUTTONDOWN),
+                             static_cast<Uint32>(SDL_MOUSEWHEEL), static_cast<Uint32>(SDL_JOYBUTTONDOWN),
+                             static_cast<Uint32>(SDL_CONTROLLERBUTTONDOWN), static_cast<Uint32>(SDL_FINGERDOWN)})
+                SDL_FlushEvent(t);
+        }
+#endif
     }
     if (blocking_ && loading::hasPresenter()) {  // loads before the first frame (boot, the attract level) do not count
         std::lock_guard<std::mutex> lk(g_histM);
@@ -220,6 +230,9 @@ void pump() {
     // once and then the window neither drew nor read its messages until the load ended (a still card; Windows' "not
     // responding" on a slow PC). Loaders call it between their steps: on the main thread, while a BLOCKING scope is open (a
     // background wait - music, a download - must never present in the middle of a normal frame), at most every ~50 ms.
+#if defined(__3DS__) || defined(__WII__) || defined(__WIIU__)
+    return;  // consoles keep the old one-frame card: a present every 50 ms slows their loads (b6-loadfix review)
+#endif
     // (The thread test first: file reads on worker threads call this too, and must not touch the main thread's state.)
     if (std::this_thread::get_id() != g_mainThread.load() || g_blockingOpen <= 0 || g_presenting || !g_presenter) return;
     const double now = LoadingIndicator::nowSec();

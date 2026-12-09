@@ -78,6 +78,14 @@ bool Play::touch(const TouchEdge& t) {
 
 void Play::update([[maybe_unused]] const UiInput& in) {
     a.viewer.tick();
+    if (a.viewer.loadFailed()) {  // b6-loadfix review: a stage hop (pipe, sky, entrance stage) whose set-up failed (out of memory):
+        // the viewer holds an empty stage, so a toast and back where the run came from, never a blank screen
+        a.gameToasts.push(a.viewer.loadError() == mvr::LevelViewer::kOutOfMemoryError ? a.viewer.loadError()
+                                                                                        : std::string("This stage could not be opened"),
+                          true);
+        a.backFromFailedLoad();
+        return;
+    }
     ++a.stageFrames;  // the STAGE CLEAR card's CLEAR TIME (60 ticks a second)
     if (a.run == Run::Adventure) ++a.advFrames;
     if (a.run == Run::Tutorial)  // tip boxes by Mario's column, main stage only (the pipe room has none)

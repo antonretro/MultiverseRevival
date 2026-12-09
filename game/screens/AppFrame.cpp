@@ -342,6 +342,7 @@ void AppContext::render(double alpha) {
                     SDL_RenderClear(rr);
                 }
                 mvr::loading::drawBlocking(rr);
+#if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)  // consoles: no Mario sheet in memory, the plain card
                 if (mvr::loading::cleanBackdrop()) {
                     // b6-loadfix (Anthony: "a line with Mario running across the screen for when the levels are loading"): the boot
                     // screen's running-Mario pill bar under the card, progress unknown (Mario runs across and loops).
@@ -356,6 +357,7 @@ void AppContext::render(double alpha) {
                     runbar::draw(rr, {std::round((cv.w - barW) * 0.5f), y, barW, barH}, -1.0f, t, loadRunner);
                     kit::end(rr);
                 }
+#endif
                 if (const char* shotBase = std::getenv("MVR_LOADING_SHOT")) {  // testing: each blocking frame to <base>_<n>.bmp (proof shots)
                     static int n = 0;
                     int w = 0, h = 0;

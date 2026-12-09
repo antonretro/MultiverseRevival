@@ -102,35 +102,46 @@ std::unique_ptr<TextureCache> makeMenuTextures(SDL_Renderer* r, const std::strin
 // PC runs out of memory) ends a MinGW program through std::terminate -> abort, which Windows does not report. Now it leaves a
 // line in crash_log.txt next to config.json and, on a desktop, a message box saying what happened, before it ends.
 #ifndef __WII__
-std::string g_crashLog;
+// Everything the handler needs is set up front in fixed buffers: it may run after std::bad_alloc, so it allocates nothing
+// (no std::string, no concatenation); the log line is written first, the message box (which may allocate inside SDL) last.
+char g_crashLog[1024] = "";
 bool g_crashBox = false;
 [[noreturn]] void crashNote() {
-    std::string what = "unknown error";
+    const char* what = "unknown error";
+    bool oom = false;
     if (std::exception_ptr e = std::current_exception()) {
         try {
             std::rethrow_exception(e);
         } catch (const std::bad_alloc&) {
             what = "out of memory (std::bad_alloc)";
+            oom = true;
         } catch (const std::exception& ex) {
             what = ex.what();
         } catch (...) {
         }
     }
     const std::time_t now = std::time(nullptr);
+    std::tm tmv{};
     char when[32] = "?";
-    if (const std::tm* tm = std::localtime(&now)) std::strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", tm);
-    if (!g_crashLog.empty())
-        if (FILE* f = std::fopen(g_crashLog.c_str(), "a")) {
-            std::fprintf(f, "%s build %s: the game stopped: %s\n", when, MVR_VERSION, what.c_str());
+#ifdef _WIN32
+    if (localtime_s(&tmv, &now) == 0) std::strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tmv);
+#else
+    if (localtime_r(&now, &tmv)) std::strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tmv);
+#endif
+    if (g_crashLog[0])
+        if (FILE* f = std::fopen(g_crashLog, "a")) {
+            std::fprintf(f, "%s build %s: the game stopped: %s\n", when, MVR_VERSION, what);
             std::fclose(f);
         }
-    SDL_Log("Fatal: %s", what.c_str());
-#if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)
+    std::fprintf(stderr, "Fatal: %s\n", what);
+#if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__) && !defined(__ANDROID__)
     if (g_crashBox) {
-        const std::string msg = what.rfind("out of memory", 0) == 0
-                                    ? "Multiverse Revival ran out of memory and has to close.\n\nClose other programs and start it again."
-                                    : "Multiverse Revival hit an error and has to close:\n\n" + what;
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Multiverse Revival", msg.c_str(), nullptr);
+        static char msg[768];
+        if (oom)
+            std::snprintf(msg, sizeof msg, "Multiverse Revival ran out of memory and has to close.\n\nClose other programs and start it again.");
+        else
+            std::snprintf(msg, sizeof msg, "Multiverse Revival hit an error and has to close:\n\n%s", what);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Multiverse Revival", msg, nullptr);
     }
 #endif
     std::abort();
@@ -139,7 +150,7 @@ bool g_crashBox = false;
 
 void installCrashNote(const std::string& logPath, bool messageBox) {
 #ifndef __WII__  // the Wii has its own terminate hook (platform/wii/WiiDebug.h)
-    g_crashLog = logPath;
+    std::snprintf(g_crashLog, sizeof g_crashLog, "%s", logPath.size() < sizeof g_crashLog ? logPath.c_str() : "crash_log.txt");
     g_crashBox = messageBox;
     std::set_terminate(crashNote);
 #else
