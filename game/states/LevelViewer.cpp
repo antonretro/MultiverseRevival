@@ -1650,6 +1650,7 @@ void LevelViewer::buildStructures() {
     pipeExits_.clear();
     checkpoints_.clear();
     flagX_ = goalX_ = -1;
+    goalDecor_.clear();
     flagCanJumpOver_ = true;
     structureSolid_.assign(static_cast<size_t>(level_.widthTiles) * level_.heightTiles, 0);
     auto solidify = [&](int tx, int ty) {
@@ -1677,7 +1678,7 @@ void LevelViewer::buildStructures() {
                 flagBaseY_ = o.value("Y", 0.0f);
                 flagCanJumpOver_ = o.value("PlayerCanJumpOver", true);
             }  // FlagPole (pixels, base)
-            if (type == 6002) { goalX_ = o.value("X", 0.0f); goalY_ = o.value("Y", 0.0f); goalBigCastle_ = o.value("IsBigCastle", false); }  // GoalPoint
+            if (type == 6002) { goalX_ = o.value("X", 0.0f); goalY_ = o.value("Y", 0.0f); goalBigCastle_ = o.value("IsBigCastle", false); goalDecor_.push_back({goalX_, goalY_, goalBigCastle_}); }  // GoalPoint
         }
 
     auto it = level_.raw.find("MapObject");
@@ -2327,20 +2328,23 @@ void LevelViewer::drawCastleFront(int cx, int cy) {
 }
 
 void LevelViewer::drawFlagpole(int cx, int cy) {
-    if (goalX_ >= 0) {
-        const SpriteSheet* s = objectSheet("MapObject");
-        SDL_Texture* t = s ? themedTexture("MapObject", s) : nullptr;
-        if (goal_ == Goal::Done) {
-            // Flag starts tucked behind the battlements (goalY - 64) and rises 16 px so its base sits flush on the castle top (goalY - 80), never floating (Anthony).
-            const float flagRaise = std::min(16.0f, static_cast<float>(goalTicks_) * 0.5f);
-            const float starY = goalY_ - 64.0f - (goalBigCastle_ ? 96.0f : 0.0f) - flagRaise;
-            if (sheetWithFrame("MapObject", 5, s, t)) drawFrame(s, t, 5, goalX_, starY, cx, cy);
-        }
-        if (goalBigCastle_) {
-            if (sheetWithFrame("MapObject", 0x51, s, t)) drawFrame(s, t, 0x51, goalX_, goalY_ - 96.0f, cx, cy);
-            if (sheetWithFrame("MapObject", 0x53, s, t)) drawFrame(s, t, 0x53, goalX_, goalY_, cx, cy);
+    // Every GoalPoint draws its castle (frame 81, plus 83 + 84 for the big one) at 38 and the flag (frame 5) at 37 from the first
+    // frame; the flag sits 60 px (156 on the big castle) above the feet [I: Demo 2.1 draw check, 64 stages, E:/mvr_tmp/parity/draw2/orig].
+    const SpriteSheet* s = objectSheet("MapObject");
+    SDL_Texture* t = s ? themedTexture("MapObject", s) : nullptr;
+    for (const GoalDecor& g : goalDecor_) {
+        if (g.x < 0) continue;
+        const bool last = g.x == goalX_ && g.y == goalY_;
+        float flagRaise = 0.0f;
+        if (last && goal_ == Goal::Done) flagRaise = std::min(20.0f, static_cast<float>(goalTicks_) * 0.5f);  // rises until it sits flush on the castle top (goalY - 80)
+        const float starY = g.y - 60.0f - (g.big ? 96.0f : 0.0f) - flagRaise;
+        if (sheetWithFrame("MapObject", 5, s, t)) drawFrame(s, t, 5, g.x, starY, cx, cy);
+        if (g.big) {
+            if (sheetWithFrame("MapObject", 0x51, s, t)) drawFrame(s, t, 0x51, g.x, g.y - 96.0f, cx, cy);
+            if (sheetWithFrame("MapObject", 0x53, s, t)) drawFrame(s, t, 0x53, g.x, g.y, cx, cy);
+            if (sheetWithFrame("MapObject", 0x54, s, t)) drawFrame(s, t, 0x54, g.x, g.y, cx, cy);
         } else {
-            if (sheetWithFrame("MapObject", 0x51, s, t)) drawFrame(s, t, 0x51, goalX_, goalY_, cx, cy);
+            if (sheetWithFrame("MapObject", 0x51, s, t)) drawFrame(s, t, 0x51, g.x, g.y, cx, cy);
         }
     }
     if (flagX_ < 0) return;

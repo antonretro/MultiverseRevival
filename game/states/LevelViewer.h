@@ -971,6 +971,8 @@ private:
     float flagX_ = -1, flagBaseY_ = 0, goalX_ = -1, goalY_ = 0;
     bool flagCanJumpOver_ = true;  // 6001 FlagPole "PlayerCanJumpOver" (default true; false blocks jumping over the top)
     bool goalBigCastle_ = false;
+    struct GoalDecor { float x, y; bool big; };
+    std::vector<GoalDecor> goalDecor_;  // every GoalPoint is drawn (castle + flag), only the last one ends the stage
     bool hideHud_ = false;         // stage "HideHUD"
     bool showRealtimeTimer_ = false;  // Options > Show realtime timer (GameConfig "ShowRealtimeTimer")
     int shakeStrength_ = 50;          // Options > Screen shake (GameConfig "ScreenShakeStrength", 0..100)
