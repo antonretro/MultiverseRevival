@@ -1594,6 +1594,7 @@ std::string LevelViewer::levelLabel(size_t index) const {
 void LevelViewer::buildStructures() {
     pipes_.clear();
     pipeTiles_.clear();
+    pipeRoots_.clear();
     backTiles_.clear();
     warps_.clear();
     pipeExits_.clear();
@@ -1944,6 +1945,22 @@ void LevelViewer::buildStructures() {
             display_ = GroundAutoTile::shape(level_, level_.raw.value("RandomSeed", 0), pipeCoveredGround_.empty() ? nullptr : &pipeCoveredGround_);
         }
     }
+    // Pipe roots (drawPipeRoots): a body piece 30 / 31 over a ground cell that holds no pipe piece, one copy in that cell.
+    // Worked out once here, with the pieces final (crossings applied), not per frame.
+    {
+        std::unordered_set<long long> pipeCells;
+        const auto key = [](int tx, int ty) { return (static_cast<long long>(ty) << 32) ^ static_cast<unsigned>(tx); };
+        for (const PipeTile& pt : pipeTiles_) pipeCells.insert(key(pt.tx, pt.ty));
+        for (const PipeTile& pt : pipeTiles_) {
+            if (pt.tileId != 30 && pt.tileId != 31) continue;
+            const int ty = pt.ty + 1;
+            if (pt.tx < 0 || pt.tx >= level_.widthTiles || ty < 0 || ty >= level_.heightTiles || pipeCells.count(key(pt.tx, ty))) continue;
+            if (!GroundAutoTile::isGround(level_.tileAt(pt.tx, ty))) continue;
+            PipeTile root = pt;
+            root.ty = ty;
+            pipeRoots_.push_back(root);
+        }
+    }
     for (const auto& [exIdx, pos] : rawPipeExits) {
         const int exX = pos.first, exY = pos.second;
         PipeExit resolved{exX, exY + 1, 1};
@@ -2180,19 +2197,12 @@ void LevelViewer::drawPipePiece(const PipeTile& pt, int cx, int cy) {
 // ground cell, behind the main tile layer (tile layer 2, priority 20), so it shows through the open parts of the ground's
 // top edge. Measured on Demo 2.1's first frames [I: draw check, E:/mvr_tmp/parity/draw2/orig]: every 30 / 31 piece over a
 // ground cell gets it (287 of 287), no other piece does (head 14 / 15, horizontal 12 / 28, crossings 0x8e-0x9f: 0 of 193),
-// nor a body over a block or another pipe piece.
+// nor a body over a block or another pipe piece. The list (pipeRoots_) is made in buildStructures.
 void LevelViewer::drawPipeRoots(int cx, int cy) {
-    if (pipeTiles_.empty()) return;
-    std::unordered_set<long long> pipeCells;
-    const auto key = [](int tx, int ty) { return (static_cast<long long>(ty) << 32) ^ static_cast<unsigned>(tx); };
-    for (const PipeTile& pt : pipeTiles_) pipeCells.insert(key(pt.tx, pt.ty));
-    for (const PipeTile& pt : pipeTiles_) {
-        if (pt.tileId != 30 && pt.tileId != 31) continue;
-        const int ty = pt.ty + 1;
-        if (pt.tx < 0 || pt.tx >= level_.widthTiles || ty < 0 || ty >= level_.heightTiles || pipeCells.count(key(pt.tx, ty))) continue;
-        if (!GroundAutoTile::isGround(level_.tileAt(pt.tx, ty))) continue;
-        PipeTile root = pt;
-        root.ty = ty;
+    const int w = screenLayout().worldW, h = screenLayout().worldH;
+    for (const PipeTile& root : pipeRoots_) {
+        const int x = root.tx * T - cx, y = root.ty * T - cy;
+        if (x + T < 0 || x > w || y + T < 0 || y > h) continue;
         drawPipePiece(root, cx, cy);
     }
 }
