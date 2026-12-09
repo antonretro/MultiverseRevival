@@ -505,6 +505,22 @@ static void expandedBatch3() {
         BowserJr runner(50, 200);
         wait(runner, 30);  // +0.1 a tick to 1.8 (18 ticks, 17.1 px), then 12 x 1.8 = 21.6 px: 38.7 px
         CHECK(std::fabs(runner.x() - 50.0f - 38.7f) < 0.5f, "BowserJr: walks toward Mario, +0.1 a tick up to 1.8 (vf107 [C])");
+        {   // b6-smb1fix: he falls and lands (2019 BowserJunior vf62(1.0, 4.0) [C]); a wall stops his walk. He floated before.
+            const auto floor13 = [](int tx, int ty) { return ty >= 13 || tx >= 20; };
+            BowserJr air(100, 80);
+            float maxVy = 0;
+            for (int i = 0; i < 120; ++i) {
+                const float px0 = air.x(), py0 = air.y();
+                air.tick(100.0f, 0.5f, 400.0f);
+                air.collide(floor13, 0.5f, px0);
+                maxVy = std::max(maxVy, air.y() - py0);
+            }
+            CHECK(air.onGround() && nearf(air.y(), 208.0f) && maxVy <= BowserJr::kFallMax + 0.01f,
+                  "BowserJr: placed in the air he falls (at most 4 px a tick) and stands on the ground");
+            BowserJr walker(280, 208);
+            for (int i = 0; i < 120; ++i) { const float px0 = walker.x(); walker.tick(600.0f, 0.5f, 400.0f); walker.collide(floor13, 0.5f, px0); }
+            CHECK(walker.x() <= 20 * 16 - BowserJr::kHalfWidth + 0.01f && nearf(walker.y(), 208.0f), "BowserJr: a wall stops his walk");
+        }
         BowserJr fire(0, 0);
         CHECK(!fire.hurt(BowserJr::kFireDamage) && fire.hp() == 3300, "BowserJr: a fireball takes 1700");
         // Throws (vf57 / vf52 [C]): a fireball every 120 ticks (the first at tick 60), none without CanFire; with

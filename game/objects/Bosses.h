@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 
 namespace mvr {
 
@@ -114,6 +115,37 @@ public:
         }
     }
 
+    // Ground (b6-smb1fix: he floated where he was placed and walked through walls; Anthony's shot 8, "Bowser's Secret Base").
+    // 2019 BowserJunior walk (BowserJunior.c ~l.795 [C]): off the ground vf62(1.0, 4.0) = stage gravity x 1.0, falling at most
+    // 4.0; on the ground he is snapped onto it (vf28 / vf16). Demo 2.1 has the same EnemyObjectBase walk [I]. A solid tile at his
+    // side stops the walk (EnemyObjectBase wall test [I]). solid(tx, ty): solid tiles and semi-solid tops. Call after tick().
+    using SolidFn = std::function<bool(int tx, int ty)>;
+    static constexpr float kFallGravity = 1.0f, kFallMax = 4.0f;
+    void collide(const SolidFn& solid, float stageGravity, float prevX) {
+        if (defeated() || !solid) return;
+        constexpr int T = 16;
+        const auto tileOf = [](float v) { return static_cast<int>(std::floor(v / 16.0f)); };
+        if (x_ != prevX) {  // walls: stop at the tile edge
+            const float edge = x_ > prevX ? x_ + kHalfWidth - 0.01f : x_ - kHalfWidth;
+            const int tx = tileOf(edge);
+            for (int ty = tileOf(y_ - kHeight + 1.0f); ty <= tileOf(y_ - 1.0f); ++ty)
+                if (solid(tx, ty)) {
+                    x_ = x_ > prevX ? tx * T - kHalfWidth : (tx + 1) * T + kHalfWidth;
+                    walkVx_ = 0;
+                    break;
+                }
+        }
+        vy_ = std::min(vy_ + stageGravity * kFallGravity, kFallMax);
+        const float ny = y_ + vy_;
+        const int l = tileOf(x_ - kHalfWidth + 1.0f), r = tileOf(x_ + kHalfWidth - 1.0f);
+        for (int row = tileOf(y_ - 0.001f) + 1; vy_ >= 0 && row * T <= ny + 0.001f; ++row)
+            for (int tx = l; tx <= r; ++tx)
+                if (solid(tx, row)) { y_ = static_cast<float>(row * T); vy_ = 0; onGround_ = true; return; }
+        onGround_ = false;
+        y_ = ny;
+    }
+    bool onGround() const { return onGround_; }
+
     // Level keys (BowserJunior vf2 [C]): CanFire (default on, ctor +0x14 = 1), CanThrowHammer (default off), PowerUp.
     void setAttacks(bool canFire, bool canHammer, bool powerUp) { canFire_ = canFire; canHammer_ = canHammer; powerUp_ = powerUp; }
     // True once on the tick he throws (the viewer spawns the projectile, LevelViewerBatch3.cpp).
@@ -136,6 +168,7 @@ private:
     int cycle_ = 0;
     State state_ = State::Patrol;
     bool gone_ = false;
+    bool onGround_ = false;
 };
 
 // 3042 Boom Boom: flailing fortress boss. Three stomps (six when Winged) finish him; between stomps he hides in a spiked

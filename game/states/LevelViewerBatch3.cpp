@@ -1215,8 +1215,16 @@ void LevelViewer::updateBatch3() {
                 if (f.alive() && std::fabs(ex - f.x()) < halfW + 4 && f.y() > ey - h - 4 && f.y() < ey + 4) { f.pop(); return true; }
             return false;
         };
+        const BowserJr::SolidFn bossGround = [this](int tx, int ty) {
+            for (const auto& es : b3_.enemyStops)
+                if (es.contains(tx, ty)) return true;
+            const TileCollision c = collisionAt(tx, ty);
+            return c == TileCollision::Solid || c == TileCollision::SemiSolid;
+        };
         for (BowserJr& bj : b3_.bowserJrs) {
+            const float prevX = bj.x();
             bj.tick(px, stageGravity_, stageH);
+            bj.collide(bossGround, stageGravity_, prevX);  // falls and lands (2019 BowserJunior [C]); he floated before
             if (bj.defeated()) continue;
             // His throws go in the shared enemy projectile lists (moved, drawn and hurting Mario in LevelViewerBatch1.cpp).
             // 0xfa1 is the FireBall class, the same bouncing fireball a Fire Bro throws [C]; the decomp aims it at Mario's
@@ -1836,7 +1844,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (bj.gone() || (bj.flash() > 0 && (bj.flash() & 2))) continue;
         const bool spin = bj.state() == BowserJr::State::ShellSpin;
         const int fi = spin ? (0x70 + static_cast<int>((tick_ / 4) % 4)) : (0x6c + static_cast<int>((tick_ / 8) & 1));
-        enemyFrame(3032, spin ? "Shell" : "Walk", fi, bj.x(), bj.y(), player_.x() > bj.x(), bj.flipY() ? 180.0 : 0.0);
+        // Faces Mario: his art faces right (Enemy.sprite 0x6c / 0x6d, like every enemy: Enemy::flipX), so it is mirrored when
+        // Mario is on his LEFT. It was mirrored when Mario was on his right: he always looked away (Anthony, "facing opposite ways").
+        enemyFrame(3032, spin ? "Shell" : "Walk", fi, bj.x(), bj.y(), player_.x() < bj.x(), bj.flipY() ? 180.0 : 0.0);
     }
     for (const BoomBoom& bm : band(b3_.boomBooms, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.boomBooms, bm);
         if (bm.gone() || (bm.flash() > 0 && (bm.flash() & 2))) continue;
