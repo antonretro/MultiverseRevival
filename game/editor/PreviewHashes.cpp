@@ -35,6 +35,9 @@ std::vector<std::string> PreviewHashes::folders(const std::vector<std::string>& 
                            ? fs::path(root) / "Resources" / "Sprite"
                            : fs::path(root) / "Resources" / "GameThemes" / style)
                           .string());
+    // Pack folders that join this style's entry (the winning copy's art, or themes only a pack has; b6-styledupe): a change
+    // there changes the entry's pictures too.
+    for (const fs::path& d : StyleCatalog::twinPackFolders(roots, style)) out.push_back(d.string());
     return out;
 }
 

@@ -837,14 +837,23 @@ public:
     bool defeated() const { return hp_ <= 0; }
     float speed() const { return hp_ == 2 ? 0.5f : 1.2f; }
 
+    bool faceLeft() const { return faceLeft_; }
+    // The squashed Rex stomped again lies flat for a moment before it goes: Demo 2.1 Rex frame function FUN_004ac4e0
+    // (Rex::vftable 0xbceaec slot 319) draws "Stomped" / Enemy.sprite 237 in state 0x48 when squished [C]; 30 ticks like the
+    // flat Goomba [I]. Before, it vanished on the spot.
+    static constexpr int kStompedTicks = 30;
+    bool showingStomp() const { return stompPose_ > 0; }
+
     void stomp() {
         if (hp_ > 0) --hp_;
+        if (hp_ == 0) stompPose_ = kStompedTicks;
     }
     void bumpDefeat() { hp_ = 0; }  // a bump knocks it out whole [I]
 
     // solid(tx, ty): collision test.
     template <typename SolidFn>
     void tick(const SolidFn& solid, float floorY) {
+        if (stompPose_ > 0) --stompPose_;
         if (defeated()) return;
         const float dir = faceLeft_ ? -1.0f : 1.0f;
         const int frontX = static_cast<int>(std::floor((x_ + dir * 8.0f) / 16.0f));
@@ -874,6 +883,7 @@ private:
     bool faceLeft_ = true;
     bool grounded_ = false;
     int hp_ = 2;
+    int stompPose_ = 0;
 };
 
 // 3031 Chargin' Chuck & 3076 RugbyBall: armored football linebacker taking 3 stomps.
@@ -1076,6 +1086,13 @@ struct VariantEnemy {
     void remove() { gone_ = true; }  // eaten (Yoshi's tongue)
     bool isPiranha() const { return type == 3051 || type == 3084; }
     bool gone() const { return gone_; }
+    bool faceLeft() const { return faceLeft_; }
+    // A stomped walker stays on the spot in its stomped pose for kStompedTicks, then goes (b6-smb1fix: it used to vanish on
+    // the stomp). Goombrat: Demo 2.1 frame function FUN_00465660 (Goombrat::vftable 0xbb7208 slot 319) shows "Stomped" /
+    // Enemy.sprite 205 in state 0x48 [C]; how long it stays: the flat Goomba's 30 ticks [I]. Goombud (Galoomba base,
+    // FUN_004949d0) has no flat frame: drawn upside down, the stunned Galoomba's look [guess].
+    static constexpr int kStompedTicks = 30;
+    bool stomped() const { return stomped_ > 0; }
     // A bump defeats a walker (Goombrat, Goombud; they die to a plain stomp). Piranhas sit in pipes: not touched [I].
     void bumpDefeat() { if (walks()) gone_ = true; }
     float rise() const { return rise_; }
@@ -1094,6 +1111,10 @@ struct VariantEnemy {
     template <typename SolidFn>
     void tick(const SolidFn& solid, float floorY, float marioX = 1.0e9f) {
         if (gone_) return;
+        if (stomped_ > 0) {
+            if (--stomped_ == 0) gone_ = true;
+            return;
+        }
         if (walks()) {
             const float dir = faceLeft_ ? -1.0f : 1.0f;
             const int frontX = static_cast<int>(std::floor((x + dir * 8.0f) / 16.0f));
@@ -1141,10 +1162,10 @@ struct VariantEnemy {
     // Walkers: a stomp kills them, a side touch hurts. Piranhas: never stomped, any touch while out hurts. Other types: no contact.
     bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
         stompBounce = hurtMario = false;
-        if (gone_) return false;
+        if (gone_ || stomped_ > 0) return false;
         if (walks()) {
             if (!walkerTouch(x, y, halfWidth(), boxHeight(), mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
-            if (stompBounce) gone_ = true;
+            if (stompBounce) stomped_ = kStompedTicks;
             return true;
         }
         if (isPiranha()) {
@@ -1162,6 +1183,7 @@ private:
     bool faceLeft_ = true;
     bool grounded_ = false;
     bool gone_ = false;
+    int stomped_ = 0;       // walkers: ticks left in the stomped pose
     float rise_ = 0;        // piranhas: how far out of the pipe
     bool out_ = false;      // Aggressive Piranha: out of the pipe (or on its way)
     int phaseTimer_ = 0;    // Aggressive Piranha: ticks in the current phase (in pipe / out)

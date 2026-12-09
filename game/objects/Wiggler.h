@@ -82,10 +82,22 @@ public:
             vx_ = faceLeft_ ? (angry_ ? -1.5f : -0.5f) : (angry_ ? 1.5f : 0.5f);
         }
 
-        // Gravity
+        // Gravity, landing on the first solid tile row its feet cross (ours [I]: the original Wiggler is an EnemyObjectBase and
+        // walks on the ground like the other walkers). Before, it only stopped at stageFloor, the stage's bottom edge, so a
+        // placed Wiggler sank through the ground at once and only its flower showed in the dirt (Forest of the Wild, shot 16).
         if (y_ < stageFloor) {
             vy_ += gravity;
-            y_ += vy_;
+            const float ny = y_ + vy_;
+            if (vy_ >= 0.0f) {
+                const int tx = static_cast<int>(std::floor(x_ / 16.0f));
+                for (int row = static_cast<int>(std::ceil(y_ / 16.0f - 0.001f)); row * 16.0f <= ny; ++row)
+                    if (collide(tx, row)) {
+                        y_ = row * 16.0f;
+                        vy_ = 0.0f;
+                        return;
+                    }
+            }
+            y_ = ny;
             if (y_ >= stageFloor) {
                 y_ = stageFloor;
                 vy_ = 0.0f;

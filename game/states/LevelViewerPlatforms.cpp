@@ -20,8 +20,8 @@ bool LevelViewer::isPlatformObject(const std::string& group, int type) {
     return group == "EventObject" && (type == 6003 || type == 6010 || type == 6025);
 }
 
-// Writes the tiles of one 1021 / 1016 / 1027 / 1019 / 1013 object: drawn like the pipes; Solid cells block, Semi cells are one-way floors.
-void LevelViewer::addPlatformCells(const nlohmann::json& o) {
+// The cells of one 1021 / 1016 / 1027 / 1019 / 1013 object (no side effects; buildStructures' pipe pre-pass reads them too).
+std::vector<PlatformCell> LevelViewer::platformCellsOf(const nlohmann::json& o) const {
     const int type = o.value("Type", 0), x = o.value("X", 0), y = o.value("Y", 0);
     auto tileAt = [this](int tx, int ty) { return tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles ? 0 : static_cast<int>(level_.tileAt(tx, ty)); };
     auto num = [&o](const char* key, int def) {
@@ -34,6 +34,17 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
     else if (type == 1027) cells = solidCells(x, y, num("Width", 3), num("Height", 3), num("SubType", 0), tileAt);
     else if (type == 1019) cells = mushroomIslandCells(x, y, num("Width", 3), num("SubType", 0), level_.heightTiles, tileAt);
     else if (type == 1013) cells = islandCells(x, y, num("Width", 3), level_.heightTiles, tileAt);
+    return cells;
+}
+
+// Writes the tiles of one 1021 / 1016 / 1027 / 1019 / 1013 object: drawn like the pipes; Solid cells block, Semi cells are one-way floors.
+void LevelViewer::addPlatformCells(const nlohmann::json& o) {
+    const int type = o.value("Type", 0), y = o.value("Y", 0);
+    auto num = [&o](const char* key, int def) {
+        auto f = o.find(key);
+        return f != o.end() && f->is_number() ? static_cast<int>(f->get<double>()) : def;
+    };
+    const std::vector<PlatformCell> cells = platformCellsOf(o);
     for (const PlatformCell& c : cells) {
         if (c.tx < 0 || c.ty < 0 || c.tx >= level_.widthTiles || c.ty >= level_.heightTiles) continue;
         // Original SemiSolid::draw @005f6b50: body priority 14, top priority 15.
@@ -179,6 +190,7 @@ void LevelViewer::updatePlatforms() {
         claimRiders(v, enemies_, plat_.enemyOwner);
         claimRiders(v, items_, plat_.itemOwner);
         claimRiders(v, b2_.blasters, plat_.blasterOwner);
+        claimRiders(v, b3_.bowserJrs, plat_.bossOwner);  // Bowser Jr. rides lifts like the other enemies (b6-smb1fix review)
         for (Lift& l : v) l.step(v);
         const float camL = static_cast<float>(camX_), camR = camL + screenLayout().worldW;
         for (Lift& l : v) l.tryRespawn(camL, camR);
@@ -207,6 +219,7 @@ void LevelViewer::updatePlatforms() {
         carryRiders(v, enemies_, plat_.enemyOwner);
         carryRiders(v, items_, plat_.itemOwner);
         carryRiders(v, b2_.blasters, plat_.blasterOwner);
+        carryRiders(v, b3_.bowserJrs, plat_.bossOwner);
         plat_.prevFeet = player_.y();
     }
 

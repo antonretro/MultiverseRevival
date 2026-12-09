@@ -136,6 +136,11 @@ public:
     // number such as "1-1" in the file name; never an internal file name like "CommonExit".
     std::string hudWorldName() const;
     std::string levelLabel(size_t index) const;  // "<folder>/<file>" for the stage select list
+    // The GameTheme the level file is saved with (documentForSave: the original name while it is shown merged and neither
+    // style nor theme changed), and the style whose no-art rule it plays with: a pack-named level keeps its pack's, as
+    // before the style merge (b6-styledupe). A playtest plays exactly like the saved file.
+    std::string savedStyleName() const;
+    std::string noArtStyleName() const;
     const std::string& levelPath(size_t index) const { return levelFiles_[index]; }  // full file path
     size_t levelRoot(size_t index) const { return levelRoots_[index]; }  // which data folder it came from
 
@@ -1410,6 +1415,7 @@ private:
     PlatformState plat_;
     static bool isPlatformObject(const std::string& group, int type);
     void addPlatformCells(const nlohmann::json& o);
+    std::vector<struct PlatformCell> platformCellsOf(const nlohmann::json& o) const;  // game/objects/Platforms.h, no side effects
     void spawnPlatforms();
     void updatePlatforms();  // after Mario's tick: lifts move, carry him and catch him from above
     void drawPlatforms(int cx, int cy);
