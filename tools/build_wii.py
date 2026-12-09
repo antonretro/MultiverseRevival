@@ -220,6 +220,10 @@ def make_icon(path, play_folder):
     """The Homebrew Channel icon (128x48), like the 3DS banner in tools/build_3ds.py: sky, brick floor, the play folder's
     TitleLogo.png and the local branding icon (recovery/data/branding, not in git). Made at build time, never committed."""
     from PIL import Image, ImageDraw
+    brand = os.path.join(ROOT, "recovery", "data", "branding", "wii", "icon.png")
+    if os.path.exists(brand):  # Discord-logo icon from tools/make_icons.py (local, git-ignored)
+        Image.open(brand).convert("RGBA").save(path)
+        return
     sky_top, sky_bot = (92, 148, 252), (168, 208, 255)
     im = Image.new("RGBA", (128, 48))
     d = ImageDraw.Draw(im)

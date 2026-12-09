@@ -147,6 +147,11 @@ def main():
         "--short-name", "Multiverse",
         "--author", "neoarc / Revival Project"
     ]
+    # Discord-logo art from tools/make_icons.py (local, git-ignored); skipped when missing.
+    brand = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "recovery", "data", "branding", "wiiu")
+    for flag, name in (("--icon", "icon.png"), ("--tv-image", "tv.png"), ("--drc-image", "drc.png")):
+        if os.path.exists(os.path.join(brand, name)):
+            wuhb_cmd += [flag, os.path.join(brand, name)]
     subprocess.run(wuhb_cmd, check=True)
 
     print(f"\nBuilt successfully: {wuhb} ({os.path.getsize(wuhb) // 1024} KB)")
