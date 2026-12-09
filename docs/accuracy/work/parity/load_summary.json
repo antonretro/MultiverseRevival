@@ -1,0 +1,70 @@
+{
+ "total_levels": 158,
+ "pass": 155,
+ "fail": 0,
+ "not_comparable": 3,
+ "comparable": 155,
+ "not_comparable_reasons": {
+  "stage pack": 3
+ },
+ "categories": {},
+ "top_mismatch_keys": [],
+ "ignored_keys_top": [
+  {
+   "group": "Stage",
+   "type": "",
+   "key": "Name",
+   "objects": 195
+  },
+  {
+   "group": "Stage",
+   "type": "",
+   "key": "InitialShape",
+   "objects": 63
+  },
+  {
+   "group": "Stage",
+   "type": "",
+   "key": "Tags",
+   "objects": 17
+  },
+  {
+   "group": "Stage",
+   "type": "",
+   "key": "UniqueId",
+   "objects": 16
+  },
+  {
+   "group": "Stage",
+   "type": "",
+   "key": "Revision",
+   "objects": 10
+  },
+  {
+   "group": "Stage",
+   "type": "",
+   "key": "BackgroundTheme",
+   "objects": 1
+  },
+  {
+   "group": "Stage",
+   "type": "",
+   "key": "CustomThemeName",
+   "objects": 1
+  },
+  {
+   "group": "Stage",
+   "type": "",
+   "key": "ThemeSet",
+   "objects": 1
+  }
+ ],
+ "defaults_census_distinct": 438,
+ "compared_totals": {
+  "tiles_compared": 4369408,
+  "tiles_nonempty_compared": 465714,
+  "objects_matched": 21320,
+  "object_properties_compared": 43090,
+  "items_compared": 10177
+ }
+}

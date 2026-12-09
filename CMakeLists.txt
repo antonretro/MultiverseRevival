@@ -1215,3 +1215,17 @@ target_link_libraries(mvr_level_compat PRIVATE mvr_engine)
 if(MINGW)
     target_link_options(mvr_level_compat PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+
+# Release gate phase 1 (load check): build/mvr_parity_dump <level> <out.json> | --list <pairs.txt>
+# Writes Revival's parsed level as JSON for tools/accuracy/parity/compare.py (vs orig_dump.py on Demo 2.1).
+add_executable(mvr_parity_dump tests/parity_dump.cpp)
+target_link_libraries(mvr_parity_dump PRIVATE mvr_engine)
+if(MINGW)
+    target_link_options(mvr_parity_dump PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Loader defaults vs Demo 2.1 (stage keys a file does not have): build/mvr_level_defaults_tests
+add_executable(mvr_level_defaults_tests tests/level_defaults_test.cpp)
+target_link_libraries(mvr_level_defaults_tests PRIVATE mvr_engine)
+if(MINGW)
+    target_link_options(mvr_level_defaults_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()

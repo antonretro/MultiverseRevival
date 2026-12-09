@@ -219,7 +219,10 @@ Level levelFromJson(nlohmann::json data, const std::string& path) {
 
     lv.version = str(j, "Version");
     lv.title = str(j, "Title");
-    lv.creator = str(j, "Creator");
+    // No "Creator" key: the original's Stage property default "Unknown" (Demo 2.1 FUN_00427450, _global.c:25226-25232,
+    // default L"Unknown"; read back from Demo 2.1's loaded Stage+0x320 by tools/accuracy/parity/orig_dump.py). Confirmed.
+    // A key that is there (even "") is kept as is.
+    lv.creator = j.is_object() && j.contains("Creator") ? str(j, "Creator") : std::string(Level::kDefaultCreator);
     lv.gameTheme = str(j, "GameTheme");
     resolveLegacyTheme(lv);
     lv.backgroundColor = integer(j, "BackgroundColor", -1);

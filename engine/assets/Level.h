@@ -22,6 +22,7 @@ struct PlacedObject {
 // Grid: pages of 16x16 tiles; width = MaxPage*16 (default 16 pages), height = MaxVerticalPage*16 (default 1), row-major.
 // Status: inferred — sizes match TileData length on every level tested; row order to be confirmed visually.
 struct Level {
+    static constexpr const char* kDefaultCreator = "Unknown";  // a stage without "Creator" (Demo 2.1 Stage default) [C]
     static constexpr int kTileSize = 16;
     static constexpr int kPageTiles = 16;
 
