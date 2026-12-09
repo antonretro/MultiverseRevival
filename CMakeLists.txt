@@ -1230,3 +1230,15 @@ target_link_libraries(mvr_levelbot_probe PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_levelbot_probe PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Release gate phase 3 (draw check): build/mvr_draw_dump --out <dir> --list <maps.txt> <data folder>...
+# Every picture of the first play frame as JSON for tools/accuracy/parity/draw_compare.py (vs orig_draw.py on Demo 2.1).
+# The SDL draw / texture calls are intercepted with --wrap (no engine changes): GNU ld / lld only, so not on Apple or MSVC,
+# and only built when asked for (cmake --build build --target mvr_draw_dump).
+if(NOT APPLE AND NOT MSVC)
+    add_executable(mvr_draw_dump EXCLUDE_FROM_ALL tests/draw_dump.cpp)
+    target_link_libraries(mvr_draw_dump PRIVATE mvr_game SDL2::SDL2main)
+    target_link_options(mvr_draw_dump PRIVATE "LINKER:--wrap=SDL_CreateTextureFromSurface,--wrap=SDL_DestroyTexture,--wrap=SDL_RWFromFile,--wrap=SDL_RenderCopy,--wrap=SDL_RenderCopyF,--wrap=SDL_RenderCopyEx,--wrap=SDL_RenderCopyExF")
+    if(MINGW)
+        target_link_options(mvr_draw_dump PRIVATE -static -static-libgcc -static-libstdc++)
+    endif()
+endif()

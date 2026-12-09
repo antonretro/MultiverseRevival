@@ -1688,13 +1688,15 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
                     // The full name (Anthony row 39: never "..."): two lines, smaller only when a word still does not fit.
                     const kit::TitleFit nm = kit::fitLabel(cards[static_cast<size_t>(i)].name, static_cast<float>(step - 2), 5.5f, kit::Weight::Bold, 2, 0.7f);
                     float ly = static_cast<float>(cardTop + cardH + 2);
+                    // ONE solid kit pill per label holding all its lines (light and dark: the kit's own text colour on the kit's
+                    // window colour, so it reads over any background; Anthony: pale pills, white text, two stacked pills).
+                    float tw = 0.0f;
+                    for (const std::string& l : nm.lines) tw = std::max(tw, kit::textW(l, nm.size, kit::Weight::Bold));
+                    const float lh = kit::lineH(nm.size), ph = lh * static_cast<float>(nm.lines.size()) + 1.0f;
+                    kit::captionBand(r, {static_cast<float>(cx + cardW / 2) - tw / 2 - 4.0f, ly - 0.5f, tw + 8.0f, ph}, 0.97f);
                     for (const std::string& l : nm.lines) {
-                        // Anthony: the card text is "kind of white and annoying to see": each name line sits on a kit pill (the same
-                        // band the menu captions use), so it reads over any background.
-                        const float tw = kit::textW(l, nm.size, kit::Weight::Bold), ph = kit::lineH(nm.size) + 1.0f;
-                        kit::captionBand(r, {static_cast<float>(cx + cardW / 2) - tw / 2 - 4.0f, ly - 0.5f, tw + 8.0f, ph});
-                        kit::text(r, l, static_cast<float>(cx + cardW / 2), ly, nm.size, 0xFFE8E8F0, kit::Align::Center, kit::Weight::Bold);
-                        ly += kit::lineH(nm.size);
+                        kit::text(r, l, static_cast<float>(cx + cardW / 2), ly, nm.size, kit::look().text, kit::Align::Center, kit::Weight::Bold);
+                        ly += lh;
                     }
                 }
             }

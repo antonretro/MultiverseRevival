@@ -1,6 +1,7 @@
 #include "engine/ui/Kit.h"
 #include <SDL.h>
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -967,11 +968,12 @@ void cardNameStrip(SDL_Renderer* r, FRect card, FRect strip, float lit, Argb are
     else SDL_RenderSetClipRect(r, nullptr);
 }
 
-void captionBand(SDL_Renderer* r, FRect rc) {
+void captionBand(SDL_Renderer* r, FRect rc, float opacity) {
     const Look& l = look();
-    roundFill(r, rc.moved(0, 0.6f), rc.h / 2, withAlpha(l.shadow, 0.28f));
-    roundFill(r, rc, rc.h / 2, withAlpha(l.window, 0.74f));
-    roundFrame(r, rc, rc.h / 2, 0.4f, withAlpha(l.rim, 0.7f));
+    const float rad = std::min(rc.h / 2, 6.0f);  // a tall (multi-line) pill keeps a sane corner
+    roundFill(r, rc.moved(0, 0.6f), rad, withAlpha(l.shadow, 0.28f * opacity / 0.74f));
+    roundFill(r, rc, rad, withAlpha(l.window, opacity));
+    roundFrame(r, rc, rad, 0.4f, withAlpha(l.rim, opacity >= 0.9f ? 1.0f : 0.7f));
 }
 
 void pageDots(SDL_Renderer* r, float cx, float y, int count, int active, Argb area, const float* widths) {
@@ -1807,13 +1809,11 @@ float windowR() { return shapes().squareWindows ? 0.0f : rWindow; }
 void focusRing(SDL_Renderer* r, FRect rc, float radius, float alpha) {
     if (alpha <= 0) return;
     const Look& l = look();
-    // Focus / hover (Anthony, 2026-12-09: "I don't like the dark thing that shows what you're hovering over ... it covers
-    // buttons and makes everything darker"): NO fill over the control any more. Buttons, icon buttons, Back and tabs show
-    // focus / hover with their own hover look (kit::button & co. no longer call this). What still calls it (the gliding rim
-    // of cards and rows, a few list chips) gets one thin outline 1 u past the edge, so nothing underneath is darkened.
-    const float pad = 1.0f;
-    const float hair = std::max(1.0f / st().canvas.scale, 0.6f);
-    roundFrame(r, rc.inset(-pad), radius + pad, hair, withAlpha(l.textBright, 0.85f * alpha));
+    // ONE highlight (Anthony, 2026-12-09: "3 means of highlighting ... we don't need that black outline ... or make the blue thing
+    // do that instead"): no dark / white outline any more. The focus marker is the accent (area / blue) colour itself, a light
+    // tint over the focused item, and the gliding FocusRim moves that tint to the new item. Buttons, icon buttons, Back and tabs
+    // show focus with their own hover look and do not call this.
+    roundFill(r, rc, radius, withAlpha(l.accent, 0.30f * alpha));
 }
 
 void brackets(SDL_Renderer* r, FRect rc, Argb c, float breath) {
@@ -1848,7 +1848,7 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
     const float alpha = s.disabled ? 0.4f : 1.0f;
     const float hair = 1.0f / st().canvas.scale;
     if (primary) {
-        const Argb fillC = mix(l.accent, mix(l.accent, l.inkLight, 0.15f), hov);
+        const Argb fillC = mix(l.accent, mix(l.accent, l.inkLight, 0.34f), hov);  // hover / focus: a clearly lighter accent
         if (lip > 0) roundFill(r, b.moved(0, lip), rad, withAlpha(mix(l.accent, 0xFF000000u, 0.35f), alpha));
         roundFill(r, b, rad, withAlpha(fillC, alpha));
     } else {
@@ -1866,9 +1866,6 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
     }
     textMid(r, label, x, b.y, b.h, size, tc, Align::Left, Weight::Bold);
     // Focus / hover is the button's own look above (hov: lighter fill + brighter rim, and the focus lift), never a wash over it.
-    // A primary button's hover change is small (+15 % light), so a FOCUSED one (pad / keys) also gets the thin outline: clear
-    // without darkening anything. (Secondary buttons already light up fully.)
-    if (primary && s.focused) focusRing(r, b, rad, alpha);
 }
 
 void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact s, bool accentFill) {
@@ -1996,8 +1993,8 @@ float tabs(SDL_Renderer* r, uint32_t id, FRect track, const std::vector<TabItem>
         const float pillX = anim::ease(anim::id(id, 1), s.x), pw = anim::ease(anim::id(id, 2), s.w);
         const FRect pill{pillX, s.y, pw, s.h};
         shadow(r, pill, pressR(pill), 1);
-        roundFill(r, pill, pressR(pill), l.accent);
-        if (focused) focusRing(r, pill, pressR(pill));  // pad / key focus on the strip: the thin outline round the selected pill (no fill)
+        // pad / key focus on the strip: the selected pill takes the hover look (lighter), no ring
+        roundFill(r, pill, pressR(pill), focused ? mix(l.accent, l.inkLight, 0.38f) : l.accent);
     }
     for (size_t i = 0; i < items.size(); ++i) {
         const TabItem& it = items[i];
@@ -2236,6 +2233,29 @@ void FocusRim::draw(SDL_Renderer* r, float radius, bool asBrackets) {
     const float dt = anim::lastDt();
     for (anim::SpringValue* s : {&x_, &y_, &w_, &h_}) s->step(dt);
     const FRect rc = rect();
+    // ONE marker: while the mouse is the input device (it moved a moment ago, or it rests on the focused item) the item's own
+    // hover look IS the highlight and the rim stays out of the way; with keys / a pad the rim (the accent tint) is the highlight.
+#if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)  // consoles are pad-only (a touch-emulated mouse point sticks): always the rim
+    {
+        // The input device is whichever sent the last REAL event: a mouse motion / click (not a touch-emulated one) or a key / pad
+        // press. Only genuine events count, so a screen change never hides the rim.
+        static std::atomic<int> lastDevice{0};  // 0 = keys / pad, 1 = mouse
+        static bool watching = false;
+        if (!watching) {
+            watching = true;
+            SDL_AddEventWatch([](void*, SDL_Event* e) -> int {
+                switch (e->type) {
+                    case SDL_MOUSEMOTION: if (e->motion.which != SDL_TOUCH_MOUSEID) lastDevice = 1; break;
+                    case SDL_MOUSEBUTTONDOWN: if (e->button.which != SDL_TOUCH_MOUSEID) lastDevice = 1; break;
+                    case SDL_KEYDOWN: case SDL_CONTROLLERBUTTONDOWN: case SDL_JOYBUTTONDOWN: case SDL_JOYHATMOTION: lastDevice = 0; break;
+                    default: break;
+                }
+                return 0;
+            }, nullptr);
+        }
+        if (lastDevice == 1) return;  // mouse: the item's own hover look is the one highlight
+    }
+#endif
     (void)asBrackets;  // the corner brackets are gone everywhere (Anthony): the same grey wash as focusRing()
     // A button-sized radius (rSmall or less) means a pressable control: it follows the skin's shape (pill / circle).
     focusRing(r, rc, radius <= rSmall + 0.01f ? pressR(rc) : radius);
