@@ -27,7 +27,9 @@ namespace mvr {
 //   Broken    load FAIL, the reason says crash / no goal / unfinishable, or our loader cannot read it: never listed, except
 //             when a search names it (red "Broken" badge); Play asks first.
 //   Listed    no badge, never filtered: the player's own uploads.
-// The footer's "Only show ready levels" toggle (config "OnlyReadyLevels") lists Verified levels only.
+// The footer's "Only show ready levels" toggle (config "OnlyReadyLevels", On by default) lists Verified levels only.
+// data/ours/parity/approved_levels.json (tools/accuracy/parity/make_approved.py, from the stage chart's Approved rows) is
+// the ready list: a level in it is Verified whatever the other file says.
 enum class VerifyMark : uint8_t { Listed, Unchecked, Differs, Verified, Revival, Broken };
 
 namespace verified {
@@ -40,6 +42,7 @@ struct Entry {
     Verdict load = Verdict::Untested, play = Verdict::Untested, draw = Verdict::Untested;
     std::string reason;
     bool revivalOnly = false;  // optional "revival_only": true (a level made with Revival-only features)
+    bool approved = false;     // listed in parity/approved_levels.json (the stage chart's Approved rows): always "Looks right"
     int bot = -1;              // optional "bot": "PASS" / "FAIL" (the Level bot finished it): 1 / 0, -1 = no result
 };
 
@@ -67,6 +70,8 @@ const char* badgeText(VerifyMark m);
 
 class Table {
 public:
+    // data/ours/parity/approved_levels.json {"version":1,"levels":{"<sha1>":{"id","name"}}}: marks those levels approved.
+    bool loadApprovedText(std::string_view json);
     bool loadText(std::string_view json);  // false when it is not a version-1 verdict file
     // The first <ours>/parity/verified_levels.json of `dirs` (vfs: packed releases too). False when none loads.
     bool loadFirst(const std::vector<std::filesystem::path>& dirs);
@@ -74,12 +79,14 @@ public:
     // A Discord level downloaded as "<title> [<id>].sfmb_map": the entry whose name carries that "[<id>]". Only for an
     // online stage with no local file to hash yet.
     const Entry* findByOnlineId(const std::string& id) const;
+    size_t approvedCount() const { return approved_; }
     size_t size() const { return bySha_.size(); }
     bool empty() const { return bySha_.empty(); }
 
 private:
     std::unordered_map<std::string, Entry> bySha_;
     std::unordered_map<std::string, std::string> shaByOnlineId_;
+    size_t approved_ = 0;
 };
 
 // SHA-1 of a byte buffer, 40 lower-case hex digits.

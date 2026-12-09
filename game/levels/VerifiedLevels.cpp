@@ -48,6 +48,7 @@ bool reasonRevival(std::string_view reason) {
 VerifyMark classify(const Entry* e, bool loadsHere) {
     if (!loadsHere) return VerifyMark::Broken;  // our own loader cannot read it
     if (!e) return VerifyMark::Unchecked;
+    if (e->approved) return VerifyMark::Verified;
     if (e->load == Verdict::Fail || reasonBroken(e->reason)) return VerifyMark::Broken;
     // A stage pack is a container the check cannot compare: not a level of its own (the hub lists its stages instead).
     const bool container = hasAny(e->reason, {"container"});
@@ -109,9 +110,29 @@ bool Table::loadText(std::string_view text) {
 bool Table::loadFirst(const std::vector<fs::path>& dirs) {
     for (const fs::path& d : dirs) {
         std::string text;
-        if (vfs::readText(d / "parity" / "verified_levels.json", text) && loadText(text)) return true;
+        if (vfs::readText(d / "parity" / "verified_levels.json", text) && loadText(text)) {
+            std::string ap;
+            if (vfs::readText(d / "parity" / "approved_levels.json", ap)) loadApprovedText(ap);
+            return true;
+        }
     }
     return false;
+}
+
+bool Table::loadApprovedText(std::string_view text) {
+    if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF) text.remove_prefix(3);
+    const nlohmann::json j = nlohmann::json::parse(text.begin(), text.end(), nullptr, false);
+    if (!j.is_object() || !j.contains("levels") || !j["levels"].is_object()) return false;
+    for (const auto& [sha, v] : j["levels"].items()) {
+        if (sha.size() != 40) continue;
+        const std::string key = lower(sha);
+        Entry& e = bySha_[key];  // an approved level the verdict file does not know: made here
+        if (e.name.empty() && v.is_object() && v.contains("name") && v["name"].is_string()) e.name = v["name"].get<std::string>();
+        if (e.load == Verdict::Untested) e.load = Verdict::Pass;
+        if (!e.approved) ++approved_;
+        e.approved = true;
+    }
+    return true;
 }
 
 const Entry* Table::find(const std::string& sha1Hex) const {

@@ -344,7 +344,7 @@ private:
     verified::Table verified_;
     bool verifiedLoaded_ = false;
     verified::HashCache hashes_;
-    bool onlyReady_ = false;
+    bool onlyReady_ = true;
     std::function<void(bool)> onOnlyReady_;
     std::vector<VerifyMark> onlineMark_;
     bool brokenOk_ = false;       // "Play anyway" picked: the play action runs without asking again

@@ -161,6 +161,7 @@ int main() {
     {
         LevelsHub hub(my.string(), {data.string()}, std::make_shared<MockStageService>(mock.string()));
         hub.setVerifiedTable(table());
+        hub.setOnlyReady(false);  // the default is On; these blocks test the full list
         bool saved = false, savedValue = false;
         hub.setOnlyReadyHook([&](bool on) { saved = true; savedValue = on; });
         hub.open();
@@ -193,7 +194,7 @@ int main() {
         CHECK(hub.hashReads() == reads, "Re-filtering and frames read no files (hash cache by path + time + size)");
 
         // The "Only show ready levels" button: Off by default, on lists the Looks right levels only.
-        CHECK(!hub.onlyReady(), "Only show ready levels is Off by default");
+        CHECK(!hub.onlyReady(), "Switched off for this block");
         hub.pressReadyButton();
         CHECK(hub.onlyReady() && saved && savedValue, "The button turns it on and hands the setting to config");
         names = shownNames(hub);
@@ -243,6 +244,7 @@ int main() {
         fs::copy_file(mock / "Koopa Keep.sfmb_map", otherMap / "Unreferenced.sfmb_map");
         LevelsHub hub(my.string(), {data.string(), other.string()}, std::make_shared<MockStageService>(mock.string()));
         hub.setVerifiedTable(table());
+        hub.setOnlyReady(false);  // the default is On; these blocks test the full list
         hub.open();
         hub.setTab(LevelsHub::Tab::Game);
         const std::vector<std::string> names = shownNames(hub);
@@ -258,7 +260,7 @@ int main() {
     // --- the setting is remembered in config.json ---
     {
         GameConfig c;
-        CHECK(!c.onlyReadyLevels, "Config default: Only show ready levels Off");
+        CHECK(c.onlyReadyLevels, "Config default: Only show ready levels On");
         c.onlyReadyLevels = true;
         const std::string cfg = (root / "config.json").string();
         CHECK(c.save(cfg), "Config saves");
@@ -267,16 +269,35 @@ int main() {
         CHECK(readAll(cfg).find("\"OnlyReadyLevels\"") != std::string::npos, "Saved as \"OnlyReadyLevels\"");
         LevelsHub hub(my.string(), {data.string()}, std::make_shared<MockStageService>(mock.string()));
         hub.setVerifiedTable(table());
+        hub.setOnlyReady(false);  // the default is On; these blocks test the full list
         hub.setOnlyReady(back.onlyReadyLevels);
         hub.open();
         hub.setTab(LevelsHub::Tab::Game);
         CHECK(hub.onlyReady() && hub.shownCount() == 1, "A hub given the saved setting lists the ready level only");
     }
 
+    // --- On by default; approved_levels.json makes a level ready whatever the verdict file says ---
+    {
+        LevelsHub hub(my.string(), {data.string()}, std::make_shared<MockStageService>(mock.string()));
+        verified::Table t = table();
+        hub.setVerifiedTable(t);
+        hub.open();
+        hub.setTab(LevelsHub::Tab::Game);
+        CHECK(hub.onlyReady(), "Only show ready levels is On by default");
+        CHECK(shownNames(hub).size() == 1, "and lists just the Looks right level");
+        nlohmann::json ap = nlohmann::json::object();
+        ap[shaOf(map / "Unknown.sfmb_map")] = {{"id", "x"}, {"name", "Unknown"}};
+        verified::Table t2 = table();
+        CHECK(t2.loadApprovedText(nlohmann::json{{"version", 1}, {"levels", ap}}.dump()) && t2.approvedCount() == 1, "approved_levels.json loads");
+        hub.setVerifiedTable(t2);
+        CHECK(has(shownNames(hub), "Unknown.sfmb_map") && shownNames(hub).size() == 2, "An approved level with no verdict entry is ready");
+    }
+
     // --- MY LEVELS: never filtered, never badged ---
     {
         LevelsHub hub(my.string(), {data.string()}, std::make_shared<MockStageService>(mock.string()));
         hub.setVerifiedTable(table());
+        hub.setOnlyReady(false);  // the default is On; these blocks test the full list
         hub.open();
         hub.setTab(LevelsHub::Tab::Mine);
         const std::vector<std::string> names = shownNames(hub);
@@ -296,6 +317,7 @@ int main() {
     {
         LevelsHub hub(my.string(), {data.string()}, std::make_shared<MockStageService>(mock.string()));
         hub.setVerifiedTable(table());
+        hub.setOnlyReady(false);  // the default is On; these blocks test the full list
         hub.open();
         hub.setTab(LevelsHub::Tab::Online);
         hub.update({});

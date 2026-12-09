@@ -237,7 +237,7 @@ bool GameConfig::fromJson(std::string_view text) {
     }
     flag("MenuAnimations", menuAnimations);
     flag("DustEffects", dustEffects);  // missing in an old config: stays true (On)
-    flag("OnlyReadyLevels", onlyReadyLevels);  // missing: stays false (Off)
+    flag("OnlyReadyLevels", onlyReadyLevels);  // missing: stays true (On)
     if (auto it = j.find("HeaderFont"); it != j.end() && it->is_string()) {
         const std::string s = it->get<std::string>();
         headerFont = s == "Mario" ? 1 : s == "MarioMaker" ? 2 : s == "Pixel" ? 3 : 0;

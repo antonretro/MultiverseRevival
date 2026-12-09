@@ -2721,7 +2721,8 @@ void LevelsHub::drawList(SDL_Renderer* r) {
     } else if (shown_.empty() && tab_ != Tab::Mine) {
         kit::icon(r, Icon::Search, listR_.cx(), listR_.cy() - 18, 20, L.textDim);
         kit::textMid(r, "No results", listR_.cx(), listR_.cy() - 4, 12, 7.0f, L.text, kit::Align::Center, kit::Weight::Heavy);
-        kit::textMid(r, "Sadly!", listR_.cx(), listR_.cy() + 8, 9, kBody, L.textDim, kit::Align::Center);
+        kit::textMid(r, onlyReady_ && filtersVerified() ? kit::fit("To see all levels, turn off \"Only show ready levels\" below", kBody, listR_.w - 12) : std::string("Sadly!"),
+                     listR_.cx(), listR_.cy() + 8, 9, kBody, L.textDim, kit::Align::Center);
     }
 }
 
