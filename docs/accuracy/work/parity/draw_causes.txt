@@ -1,0 +1,16 @@
+469 player sprite (character / pose / spawn)
+449 animation phase on frame 1
+441 tile drawn with another tile (art)
+377 NPC speech bubble (Etc 42/43) missing
+250 position off by >1 px
+222 draw order (overlap)
+197 liquid tiles / layer missing or moved
+178 enemies missing/extra
+154 effects (dust/sparkle) missing
+143 map objects missing (start castle, goal...)
+141 start camera
+128 backdrop objects the original does not show
+99 in-level text (Font)
+94 tile from a different sheet (theme/style)
+70 items missing/extra
+66 Revival-only DesignPalette picture drawn

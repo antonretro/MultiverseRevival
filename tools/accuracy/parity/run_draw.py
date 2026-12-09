@@ -37,7 +37,13 @@ def main():
         ids = [r["level"] for r in csv.DictReader(f) if r["status"] == "PASS" and r["level"].endswith(".sfmb_map")]
     if a.limit:
         ids = ids[:a.limit]
-    path_of = {i: os.path.join(a.levels, *i.split("__")) for i in ids}
+    every = {}  # level id (path under --levels, separators -> "__", as run_all.py) -> path; file names may hold "__"
+    for d, _, fs in os.walk(a.levels):
+        for fn in fs:
+            p = os.path.join(d, fn)
+            every[os.path.relpath(p, a.levels).replace("\\", "/").replace("/", "__")] = p
+    ids = [i for i in ids if i in every]
+    path_of = {i: every[i] for i in ids}
     od, rd = os.path.join(a.work, "orig"), os.path.join(a.work, "ours")
     os.makedirs(od, exist_ok=True)
     os.makedirs(rd, exist_ok=True)

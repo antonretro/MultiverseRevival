@@ -4,7 +4,7 @@
 Both sides are reduced to: picture hash (FNV-1a 64 over the source rect, RGBA, transparent or magenta pixels zeroed),
 world dest rect, flip, draw order. The original's dest rect is (x - anchor x, y - anchor y) * scale (anchor mirrored
 when flipped) [I]; Revival's is the screen rect plus the whole-pixel camera. Only what touches the original's camera
-view counts (the original culls tiles to the view, Revival may draw more off screen); backdrop layers (priority <= 2)
+view counts (the original culls tiles to the view, Revival may draw more off screen); backdrop layers and objects (priority <= 14: drawn in a parallax space, [C] docs/layer_order.md)
 and the HUD (priority >= 100, not drawn by mvr_draw_dump) are left out of the position check.
 
 Categories (per draw):
@@ -20,9 +20,12 @@ Usage: python -I draw_compare.py --orig E:\\mvr_tmp\\parity\\draw\\orig --ours E
                                  --out-dir E:\\mvr_c\\b6-parity\\docs\\accuracy\\work\\parity [--details <dir>]
 """
 import argparse
+import base64
 import collections
 import json
 import os
+import re
+import zlib
 
 from PIL import Image
 
@@ -30,12 +33,58 @@ _PNG = {}
 _HASH = {}
 POS_TOL = 1.0
 NEAR = 24.0
+BACKDROP = 14  # priority 2 BgLayer, 14 BgObject / BgUnderWater: compared by picture only (present or not)
 
 
-def fnv_rect(png, rect):
-    key = (png, tuple(rect))
+_LEVEL_TEX = {}
+
+
+def level_textures(level):
+    """The level's own pictures ("Texture": ID, Width, Height, Data = base64(zlib(RGBA))), by ID. The original names
+    them CT_LO_<n>_<ID> in memory (no file) [I: runtime]."""
+    if level in _LEVEL_TEX:
+        return _LEVEL_TEX[level]
+    out = {}
+    try:
+        with open(level, "rb") as f:
+            blob = f.read()
+        magic = b"Neoarc's bJson v0.1|"
+        if blob.startswith(magic):
+            import msgpack
+            doc = msgpack.unpackb(blob[len(magic):], raw=False, strict_map_key=False)
+        else:
+            doc = json.loads(blob[blob.index(b"{"):].decode("utf-8", "replace"))
+        stack = [doc]
+        while stack:
+            x = stack.pop()
+            if isinstance(x, dict):
+                for t in x.get("Texture") or []:
+                    if isinstance(t, dict) and t.get("ID") and t.get("Data"):
+                        try:
+                            raw = zlib.decompress(base64.b64decode(t["Data"]))
+                            w, h = int(t["Width"]), int(t["Height"])
+                            if len(raw) >= w * h * 4:
+                                out.setdefault(t["ID"], ((w, h), raw[:w * h * 4]))
+                        except Exception:  # noqa: BLE001
+                            pass
+                stack.extend(v for v in x.values() if isinstance(v, (dict, list)))
+            elif isinstance(x, list):
+                stack.extend(v for v in x if isinstance(v, (dict, list)))
+    except Exception:  # noqa: BLE001
+        pass
+    _LEVEL_TEX[level] = out
+    return out
+
+
+def fnv_rect(png, rect, level=None):
+    key = (png, tuple(rect), level if png and png.startswith("CT_LO_") else None)
     if key in _HASH:
         return _HASH[key]
+    m = re.match(r"CT_LO_\d+_(.+)$", os.path.basename(png or ""))
+    if m and level:
+        png = f"{level}#{m.group(1)}"
+        if png not in _PNG:
+            _PNG[png] = level_textures(level).get(m.group(1))
     if png not in _PNG:
         try:
             im = Image.open(png).convert("RGBA")
@@ -68,6 +117,7 @@ def fnv_rect(png, rect):
 def orig_items(d):
     out = []
     draws = sorted(enumerate(d.get("draws") or []), key=lambda t: (t[1]["pri"], t[0]))  # the flush's stable sort [C]
+    cx, cy = (d.get("cam") or [0, 0])[:2]
     for order, (_, r) in enumerate(draws):
         if r["pri"] >= 100 or (r["color"] >> 24) == 0 or not r.get("src"):
             continue
@@ -77,10 +127,12 @@ def orig_items(d):
         sx, sy = r["scale"]
         fx = r["flip"] & 1
         fy = (r["flip"] >> 1) & 1
-        x0 = r["x"] - ((w - ax) if fx else ax) * sx
-        y0 = r["y"] - ((h - ay) if fy else ay) * sy
+        # queued positions are screen pixels (world - camera top-left): seen in every stage whose camera starts
+        # below / right of 0, e.g. a camera y of 256 queues Mario at y 208 [I: runtime]. World = screen + camera.
+        x0 = r["x"] - ((w - ax) if fx else ax) * sx + cx
+        y0 = r["y"] - ((h - ay) if fy else ay) * sy + cy
         png = sp.get("png")
-        out.append({"order": order, "pri": r["pri"], "hash": fnv_rect(png, (l, t, w, h)) if png else None,
+        out.append({"order": order, "pri": r["pri"], "hash": fnv_rect(png, (l, t, w, h), d.get("map")) if png else None,
                     "rect": (x0, y0, w * sx, h * sy), "flip": r["flip"], "what": f"{sp.get('name')}#{r['frame']}",
                     "png": os.path.basename(png or ""), "name": sp.get("name") or "",
                     "size": (w, h)})
@@ -117,13 +169,15 @@ def compare(o, r):
     rc = r.get("cam") or [0, 0]
     if abs(cam[0] - rc[0]) > 0.5 or abs(cam[1] - rc[1]) > 0.5:
         diffs.append({"cat": "camera", "what": f"orig {cam[0]:.1f},{cam[1]:.1f} ours {rc[0]:.1f},{rc[1]:.1f}"})
-    O = [x for x in orig_items(o) if x["pri"] > 2 and in_view(x["rect"], cam)]
-    layers_o = collections.Counter(x["hash"] for x in orig_items(o) if x["pri"] <= 2)
+    O = [x for x in orig_items(o) if x["pri"] > BACKDROP and in_view(x["rect"], cam)]
+    layers_o = collections.Counter(x["hash"] for x in orig_items(o) if x["pri"] <= BACKDROP)
     R_all = ours_items(r)
     # Revival's backdrop layers: pictures whose hash is one of the original's layer pictures
     R = [x for x in R_all if x["hash"] not in layers_o and in_view(x["rect"], cam)]
     layers_r = collections.Counter(x["hash"] for x in R_all if x["hash"] in layers_o)
-    for hsh, n in layers_o.items():
+    # presence: the full-width layers (priority 2) only; the original queues every BgObject of the stage, Revival
+    # only the visible ones, so a backdrop object off screen is not "missing"
+    for hsh in {x["hash"] for x in orig_items(o) if x["pri"] <= 2}:
         if layers_r.get(hsh, 0) == 0:
             diffs.append({"cat": "missing", "what": "backdrop layer", "hash": hsh})
     used = [False] * len(R)

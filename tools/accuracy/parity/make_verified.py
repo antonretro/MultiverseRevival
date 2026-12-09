@@ -42,6 +42,11 @@ def main():
 
     with open(os.path.join(a.work, "load_results.csv"), encoding="utf-8") as f:
         rows = {r["level"]: r for r in csv.DictReader(f)}
+    draw = {}  # phase 3: docs/accuracy/work/parity/draw_results.csv (draw_compare.py), ids without ".sfmb_map"
+    dpath = os.path.join(repo, "docs", "accuracy", "work", "parity", "draw_results.csv")
+    if os.path.exists(dpath):
+        with open(dpath, encoding="utf-8") as f:
+            draw = {r["level"] + ".sfmb_map": r["result"] for r in csv.DictReader(f)}
 
     levels = {}
     for d, _, fs in os.walk(a.levels):
@@ -61,7 +66,7 @@ def main():
                 "name": rel.split("/", 1)[1] if "/" in rel else rel,
                 "load": r["status"],
                 "play": prev.get("play", "UNTESTED"),
-                "draw": prev.get("draw", "UNTESTED"),
+                "draw": draw.get(lid, "NOT-COMPARABLE" if r["status"] != "PASS" else prev.get("draw", "UNTESTED")),
                 "reason": r["reason"],
             }
     out = {
@@ -72,7 +77,9 @@ def main():
             "load": "every tile, object (group, type, x, y), item, property and stage field as Demo 2.1 parsed it "
                     "(tools/accuracy/parity/orig_dump.py) equals Revival's loader (mvr_parity_dump)",
             "play": "phase 2 (not run yet)",
-            "draw": "phase 3 (not run yet)",
+            "draw": "first play frame: every queued sprite of Demo 2.1 (orig_draw.py, draw-queue flush) vs every SDL draw "
+                    "of Revival (mvr_draw_dump): same picture pixels (hash), same world rect (1 px), flip and overlap "
+                    "order (draw_compare.py)",
         },
         "levels": dict(sorted(levels.items(), key=lambda kv: kv[1]["name"].lower())),
     }
@@ -81,7 +88,8 @@ def main():
         json.dump(out, f, indent=1, ensure_ascii=False)
         f.write("\n")
     n = sum(1 for v in levels.values() if v["load"] == "PASS")
-    print(f"{a.out}: {len(levels)} levels, load PASS {n}")
+    nd = sum(1 for v in levels.values() if v["draw"] == "PASS")
+    print(f"{a.out}: {len(levels)} levels, load PASS {n}, draw PASS {nd}")
 
 
 if __name__ == "__main__":
