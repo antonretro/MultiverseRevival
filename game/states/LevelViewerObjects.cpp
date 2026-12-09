@@ -488,7 +488,11 @@ void LevelViewer::drawWarpZoneText(int cx, int cy, bool front) {
     if (warpTexts_.empty()) return;
     if (!warpTextFontTried_) {
         warpTextFontTried_ = true;
-        try { warpTextFont_ = BitmapFont::load((fs::path(dataDir_) / "Resources" / "Sprite").string(), false); } catch (...) {}
+        // The shared Resources/Sprite/Font.png, never a style's own Font.png (SMB's has other lowercase letters): all 3,462
+        // level-text glyphs in Demo 2.1's first frames come from the shared sheet [I: draw check, E:/mvr_tmp/parity/draw2/orig].
+        // TextureCache::get takes the full path as the name; without that file, the style-searched "Font" is used.
+        const fs::path shared = fs::path(dataDir_) / "Resources" / "Sprite" / "Font";
+        warpTextFont_ = BitmapFont::fixedGrid(vfs::exists(fs::path(shared).concat(".png")) ? shared.string() : std::string("Font"));
     }
     if (!warpTextFont_.loaded()) return;
     const int worldW = screenLayout().worldW, worldH = screenLayout().worldH;
@@ -744,8 +748,9 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
         enemyFrame(3056, "Ball", 0xb5, pts[0].x, pts[0].y + 8, false);
     }
     for (const RotoDisc& d : band(rotoDiscs_, ObjBand::Low)) enemyFrame(3064, "Idle", d.frame(tick_), d.x(), d.y(), false);
-    // Grinder / Bumper: 0x4b = 75, over the pipes (FUN_00499520 [C]).
-    for (const Grinder& g : band(grinders_, ObjBand::Top)) { const auto lerpHere = lerpScope(grinders_, g); enemyFrame(3048, "Idle", Grinder::kFrame, g.x(), g.y(), false, std::fmod(g.angle(), 360.0f)); }
+    // Grinder / Bumper: 0x4b = 75, over the pipes (FUN_00499520 [C]). The saw is mirrored across x, then turned (draw check:
+    // all 52 Grinder frames in 2.1's first frames have flip x [I]).
+    for (const Grinder& g : band(grinders_, ObjBand::Top)) { const auto lerpHere = lerpScope(grinders_, g); enemyFrame(3048, "Idle", Grinder::kFrame, g.x(), g.y(), true, std::fmod(g.angle(), 360.0f)); }
 
     if (const SpriteSheet* bullets = inBand(ObjBand::High) ? objectSheet("Bullet") : nullptr) {  // projectiles, 70
         SDL_Texture* btex = textures_->get(bullets->image);
