@@ -368,6 +368,17 @@ int main() {
             farMin = std::min(farMin, sideFar.piranhaSink());
         }
         CHECK(sideMin >= 24.0f && farMin == 0.0f, "Sideways plant stays in while Mario is level with its row, not when he is just above in x");
+        // Level with its row but far along the floor (review): not beside the wall, so it still comes out.
+        Enemy sideAway(Enemy::Kind::Piranha, 104, 120);
+        sideAway.setPiranhaDirection(1);
+        sideAway.setType(3003);
+        sideAway.activate();
+        float awayMin = 1e9f;
+        for (int i = 0; i < 180; ++i) {
+            sideAway.tick(room, g, 400.0f, 128.0f);
+            awayMin = std::min(awayMin, sideAway.piranhaSink());
+        }
+        CHECK(awayMin == 0.0f, "Sideways plant still comes out while Mario walks the same floor far from its wall");
 
         // Knocked away, a sideways plant starts falling from where it was drawn.
         Enemy pop(Enemy::Kind::Piranha, 104, 120);

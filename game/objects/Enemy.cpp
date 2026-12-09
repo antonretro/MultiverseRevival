@@ -356,8 +356,11 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
         // the pipe (classic rule; inferred).
         const int t = cycle_++ % kPiranhaCycle;
         // Beside the pipe = across the plant's axis: x for Direction 0 / 2, y for a sideways plant (his middle, feet - 8,
-        // against its row Y; ours [I], the same 24 px).
-        const bool marioNear = sidePiranha() ? std::fabs(marioY - 8.0f - y_) < 24.0f : std::fabs(marioX - x_) < 24.0f;
+        // against its row Y; ours [I], the same 24 px), and only while he is near the wall it comes out of (48 px along it),
+        // else a floor-level side plant would never come out while Mario walks anywhere on that floor (review).
+        const bool marioNear = sidePiranha()
+                                   ? std::fabs(marioY - 8.0f - y_) < 24.0f && std::fabs(marioX - x_) < 48.0f
+                                   : std::fabs(marioX - x_) < 24.0f;
         if (t < kPiranhaTurn) {
             if (!(marioNear && sink_ >= kPiranhaHeight)) sink_ = std::max(0.0f, sink_ - 0.5f);
         } else {
