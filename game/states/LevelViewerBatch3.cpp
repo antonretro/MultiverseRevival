@@ -76,8 +76,11 @@ bool LevelViewer::yoshiVehicleArt(const SpriteSheet*& sheet, SDL_Texture*& tex) 
         yoshiArtKey_ = key;
         yoshiArtDir_.clear();
         std::vector<std::string> dirs = styleSpriteDirs_;
-        for (const std::string& fam : yoshiFamily(level_.gameTheme))
+        // SMB1 / NES (raw or resolved style): 2.1's own folders only, never the SMW family's 16-bit Yoshi (the baby was SMW art).
+        const bool nes = nesYoshiStyle(level_.gameTheme) || nesYoshiStyle(catalog_.real(level_.gameTheme, level_.theme).style);
+        for (const std::string& fam : nes ? std::vector<std::string>{} : yoshiFamily(level_.gameTheme))
             for (const std::string& root : dataDirs_) dirs.push_back((std::filesystem::path(root) / "Resources" / "GameThemes" / fam / "Sprite").string());
+        if (nes) for (const std::string& d : spriteDirs_) if (vfs::exists(std::filesystem::path(d) / "V_Yoshi.sprite")) dirs.push_back(d);  // 2.1's Resources/Sprite first
         for (const std::string& d : spriteDirs_) dirs.push_back(d);
         for (const std::string& d : dirs) {
             if (!vfs::exists(std::filesystem::path(d) / "Vehicle.sprite")) continue;
@@ -2510,7 +2513,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         // a cloud?", ship 62).
         bool styleOwn = false;
         for (const std::string& d : styleSpriteDirs_) styleOwn = styleOwn || vfs::exists(std::filesystem::path(d) / (std::string(sheetName) + ".sprite"));
-        styleOwn = styleOwn || nesYoshiStyle(level_.gameTheme);  // SMB1 / NES: the shared 8-bit V_Yoshi is its own (nesYoshiStyle)
+        styleOwn = styleOwn || nesYoshiStyle(level_.gameTheme) || nesYoshiStyle(catalog_.real(level_.gameTheme, level_.theme).style);  // SMB1 / NES: the shared 8-bit V_Yoshi is its own (nesYoshiStyle)
         const SpriteSheet* vs = nullptr;
         SDL_Texture* vt = nullptr;
         // Baby Yoshi still asks for the Vehicle frames 3 / 5 when the grown one uses the style's V_Yoshi (SMB styles' shared
