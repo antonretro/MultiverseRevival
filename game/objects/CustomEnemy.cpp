@@ -129,7 +129,7 @@ CustomEnemySpec resolveFrom(const json* obj, const json* tpl) {
     s.canPlayerStandOn = flag(get("CanPlayerStandOn"), false);
     s.canHurtPlayer = flag(get("CanHurtPlayer"), true);
     s.showHPBar = flag(get("ShowHPBar"), false);
-    s.ableToFlip = flag(get("AbleToFlip"), false);
+    s.ableToFlip = flag(get("AbleToFlip"), true);  // absent = true in Demo 2.1 [C] (CustomEnemy.h)
     s.winged = flag(get("Winged"), false);
     s.wingPosition = option(get("WingPosition"), kWingPositionNames, 0);
     s.pixelArtDelay = std::clamp(static_cast<int>(num(get("PixelArtDelay"), CustomEnemySpec::kDefaultPixelArtDelay)), 1, 0x7fff);

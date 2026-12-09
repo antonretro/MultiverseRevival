@@ -656,20 +656,28 @@ void AppContext::tickAttract() {
     if ((attractX >= maxX || ++demoTick >= 60 * 20) && !attractFx.active()) attractFx.start(Fx::FadeOut, 40);
 }
 
-void AppContext::showIntro() {
+void AppContext::showIntro(bool afterDeath) {
+    bool selecting = false;
     {  // the row of heroes uses the playing style's own sheets (the ones the level draws them with)
         SpriteSheet heads[5];
-        std::vector<int> roster;  // Mario, Luigi, Blue Toad, Yellow Toad, and Peach only where the style has a real Peach sheet
-        for (size_t i = 0; i < character::kNames.size(); ++i) {
-            heads[i] = viewer.characterHead(character::kNames[i]);
-            if (viewer.characterAvailable(character::kNames[i]) && viewer.styleRules().characterAllowed(character::kNames[i]) &&
-                viewer.stageAllowsCharacter(character::kNames[i]))  // Beta 5.1: a level that forces a hero offers only that one
-                roster.push_back(static_cast<int>(i));
+        for (size_t i = 0; i < character::kNames.size(); ++i) heads[i] = viewer.characterHead(character::kNames[i]);
+        // Demo 2.1's character select (character::introRoster [C]): the stage's PlayableCharacters in their own order (first 5),
+        // the first one highlighted; every playable hero when it lists nobody (the roster rule, ours: then the Options choice
+        // stays highlighted). Peach only where the style has a real Peach sheet, a listed Toad offers Blue and Yellow Toad.
+        const std::vector<std::string> listed = viewer.stageListedCharacters();
+        std::vector<int> roster = character::introRoster(listed, [&](const std::string& who) {
+            return viewer.characterAvailable(who) && viewer.styleRules().characterAllowed(who);
+        });
+        // After a death / time-up 2.1 keeps the hero and shows no select (the intro's flag +0x24 is set on the first entry only).
+        if (afterDeath) roster = {character::index(viewer.character())};
+        selecting = roster.size() > 1;
+        if (selecting && !listed.empty()) {
+            const std::string first = character::kNames[static_cast<size_t>(roster.front())];
+            if (viewer.character() != first) viewer.setCharacter(first);  // 2.1 highlights (and starts as) the first listed hero
         }
-        if (roster.empty()) roster.push_back(0);  // nothing allowed: Mario (stageCharacter's fallback)
         intro.setRoster(roster);
         // Only one hero can play here while another was chosen: say so on the card instead of a silent swap (Beta 5.1).
-        intro.setForcedNote(roster.size() == 1 && character::normalize(config.character) != viewer.character()
+        intro.setForcedNote(!afterDeath && roster.size() == 1 && character::normalize(config.character) != viewer.character()
                                 ? std::string("This level: ") + character::displayName(viewer.character()) + " only"
                                 : std::string());
         intro.setHeads(heads, viewer.textures());
@@ -677,6 +685,7 @@ void AppContext::showIntro() {
     intro.setHd(StyleCatalog::isHdStyle(viewer.dataDirs(), viewer.styleName()));  // HD style: the character art is smooth (hd-ui-art)
     const std::string credited = viewer.currentFile().empty() ? std::string() : creditedCreator(viewer.currentFile());  // a Discord level: its forum author
     intro.open(viewer.worldTitle(), viewer.lives(), viewer.infiniteLives(), credited.empty() ? viewer.level().creator : credited, viewer.character());
+    intro.setSelecting(selecting);  // waits for the pick (StageIntroCard::setSelecting)
     intro.setWorldLabel(mvr::StageIntroCard::worldLabelFor(viewer.hudWorldName(), viewer.worldTitle()));  // "WORLD 1-3" in the top strip
     intro.setAbilities(viewer.abilityFlags());  // ability cards along the bottom (GameStateStageIntro FUN_005e6c30)
     intro.setClearConditions(viewer.clearConditions());  // the clear condition card above them (ours, MM2)

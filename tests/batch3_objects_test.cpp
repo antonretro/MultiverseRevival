@@ -216,6 +216,19 @@ static void expandedBatch3() {
         CHECK(a == 30 && glow.lit() == 51, "LightBlock: lights 30 % of the way per tick (0 -> 30 -> 51, 2.1's half-lit frame)");
         for (int t = 2; t < 60; ++t) glow.tickLight(t);
         CHECK(glow.lit() >= 97, "LightBlock: always-on cycle ends near fully lit");
+        CHECK(glow.lightRadius() == 96, "LightBlock: an on block's light radius eases up to its radius");
+        LightBlock dark(0, 0);
+        dark.setCycle(7);  // never on
+        for (int t = 0; t < 60; ++t) dark.tickLight(t);
+        CHECK(dark.lightRadius() == 0, "LightBlock: an off block lights nothing (radius stays 0, 2.1 vf45)");
+        LightBlock blink(0, 0);
+        blink.setCycle(1);  // on for t % 240 < 120
+        for (int t = 0; t < 120; ++t) blink.tickLight(t);
+        const int up = blink.lightRadius();
+        blink.tickLight(120);
+        CHECK(up == 96 && blink.lightRadius() == 86, "LightBlock: switching off eases the radius down (10 % of a large gap)");
+        for (int t = 121; t < 240; ++t) blink.tickLight(t);
+        CHECK(blink.lightRadius() == 0, "LightBlock: the radius reaches 0 while off");
         LightBlock cyc(0, 0);
         cyc.setCycle(2);  // on in the second half of every 240 ticks
         CHECK(!cyc.on(0) && !cyc.on(119) && cyc.on(120) && !cyc.on(240), "LightBlock: LightingCycle 2 is on for t % 240 >= 120");
@@ -1932,9 +1945,13 @@ static void customEnemy() {
     still2.tick(floorOnly, 208.0f);
     CHECK(still2.currentPictureId() == "S1", "Custom Enemy: a standing one shows the base list");
     CustomEnemy flip(100.0f, 208.0f, resolveCustomEnemy({{"Type", 3068}, {"AbleToFlip", true}}, nullptr));
-    CHECK(!flip.flipX(), "Custom Enemy: facing left, the picture is not mirrored");
+    CHECK(flip.flipX(), "Custom Enemy: AbleToFlip mirrors the right-facing art while it heads left (2.1 +0xf0 = vx < 0)");
     flip.setFaceLeft(false);
-    CHECK(flip.flipX(), "Custom Enemy: AbleToFlip mirrors the picture when it faces right");
+    CHECK(!flip.flipX(), "Custom Enemy: heading right, the picture is drawn as it is");
+    CustomEnemy flipDefault(100.0f, 208.0f, resolveCustomEnemy({{"Type", 3068}}, nullptr));
+    CHECK(flipDefault.spec().ableToFlip && flipDefault.flipX(), "Custom Enemy: AbleToFlip absent = true (2.1 memory dump)");
+    CustomEnemy noFlip(100.0f, 208.0f, resolveCustomEnemy({{"Type", 3068}, {"AbleToFlip", false}}, nullptr));
+    CHECK(!noFlip.flipX(), "Custom Enemy: AbleToFlip false never mirrors");
     CustomEnemy grav(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 1}, {"MVR_Gravity", 0.6}}, nullptr));
     CustomEnemy grav0(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 1}}, nullptr));
     for (int i = 0; i < 10; ++i) {

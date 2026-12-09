@@ -124,7 +124,9 @@ void defaultsFor(int type, json& o) {
     if (type == 1010) o["Length"] = 2;
     if (type == 6003 || type == 6010) { o["Length"] = 3; o["BridgeType"] = 0; }
     if (type == 6065) { o["Width"] = 3; o["Height"] = 3; o["SubType"] = 0; o["DamageState"] = 0; }  // Demo 2.1 Crate ctor [C]
-    if (type == 1027 || type == 1021 || type == 1013 || type == 1019 || type == 1016 || type == 1026) { o["Width"] = 3; o["Height"] = 1; }
+    if (type == 1027 || type == 1021 || type == 1016 || type == 1026) { o["Width"] = 3; o["Height"] = 1; }
+    // Islands: no Height, so the stem / body still runs down to the ground (Height > 0 now limits them, as in 2.1: Platforms.h).
+    if (type == 1013 || type == 1019) o["Width"] = 3;
 }
 
 // Shown for keys a level/object doesn't have yet (MaxPage 16, MaxVerticalPage 1, Time 300, Gravity 0.33).

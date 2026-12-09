@@ -84,7 +84,7 @@ void Play::update([[maybe_unused]] const UiInput& in) {
         a.tutTip = a.viewer.stage() == 0 ? a.tutTracker.update(a.tutScript, static_cast<int>(a.viewer.playerX()) / 16) : -1;
     switch (a.clearCheck ? a.clearCheckEvent(a.viewer.takeEvent()) : a.viewer.takeEvent()) {
         case mvr::LevelViewer::Event::Died:  // GameStateDie: 20-frame fade out (confirmed)
-            a.transition(Fx::FadeOut, 20, [&] { a.viewer.continueAfterDeath(); a.showIntro(); });
+            a.transition(Fx::FadeOut, 20, [&] { a.viewer.continueAfterDeath(); a.showIntro(true); });
             break;
         case mvr::LevelViewer::Event::TimeUp:
             a.result.open(mvr::ResultBanner::Kind::TimeUp);
