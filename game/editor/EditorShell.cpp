@@ -828,6 +828,21 @@ void Editor::nudgeSelection(int dx, int dy) {
 // Palette icons at any size from the style's own art: an enemy / item / object sprite frame when the style has one
 // (Anthony: HD styles' DesignPalette icons looked low-res), tiles from the level's tile sheet, else DesignPalette.
 // HD is on while drawing, so the sheets' @2x pictures are used (NSMBU, NSMBWii...).
+// The Falling Lift's icon: its blue deck as the game draws it (MapObject frames 0x86 left cap, 0x88 right cap), centred in the box.
+bool Editor::drawFallingLiftIcon(float x, float y, float size) {
+    SDL_Texture *t1 = nullptr, *t2 = nullptr;
+    SDL_Rect a{}, b{};
+    if (!viewer_.typeIconFrame(kFallingLiftType, t1, a) || !viewer_.typeIconFrame(kFallingLiftType + 1, t2, b)) return false;
+    const float fit = size / static_cast<float>(std::max(a.w + b.w, std::max(a.h, b.h)));
+    const int wa = std::max(1, static_cast<int>(std::lround(a.w * fit))), wb = std::max(1, static_cast<int>(std::lround(b.w * fit)));
+    const int h = std::max(1, static_cast<int>(std::lround(std::max(a.h, b.h) * fit)));
+    const int x0 = static_cast<int>(std::lround(x + (size - wa - wb) / 2)), y0 = static_cast<int>(std::lround(y + (size - h) / 2));
+    const SDL_Rect da{x0, y0, wa, h}, db{x0 + wa, y0, wb, h};
+    drawTexture(r_, t1, &a, &da);
+    drawTexture(r_, t2, &b, &db);
+    return true;
+}
+
 void Editor::drawEntryIconAt(const PaletteEntry& e, float x, float y, float size) {
     float sx = 1, sy = 1;
     SDL_RenderGetScale(r_, &sx, &sy);
@@ -835,7 +850,9 @@ void Editor::drawEntryIconAt(const PaletteEntry& e, float x, float y, float size
     setWorldHdScale(2);
     SDL_Texture* tex = nullptr;
     SDL_Rect src{};
-    if (groupOfType(e.type) != ObjectGroup::Tile && placeable(e.type) && viewer_.typeIconFrame(e.type, tex, src)) {
+    if (e.type == kFallingLiftType && drawFallingLiftIcon(x, y, size)) {
+        // (the blue deck, two caps: #106)
+    } else if (groupOfType(e.type) != ObjectGroup::Tile && placeable(e.type) && viewer_.typeIconFrame(e.type, tex, src)) {
         // fit the frame in the box (keep its shape), on a 64-step grid so small frames stay crisp
         const float k = size / 64.0f;
         SDL_RenderSetScale(r_, sx * k, sy * k);
@@ -1650,7 +1667,7 @@ void Editor::drawCanvasChrome() {
             toUi(ex.box.x, ex.box.y, ax, ay);
             box = {ax, ay, std::max(1, ex.box.w) * tile / T, std::max(1, ex.box.h) * tile / T};
             if (const json* o = const_cast<Editor*>(this)->objectJson(ref))
-                if (const PaletteEntry* e = editorEntry(o->value("Type", 0))) hoverName_ = std::string(e->name) + "  (click: Properties, right-click: menu)";
+                if (const PaletteEntry* e = editorEntryOf(*o)) hoverName_ = std::string(e->name) + "  (click: Properties, right-click: menu)";
         } else {
             float ax, ay;
             toUi(wx / T * T, wy / T * T, ax, ay);
@@ -1752,7 +1769,7 @@ void Editor::drawPopover() {
     auto fields = objectFields(*o);
     if (fields.size() > 6) fields.resize(6);
     const int type = o->value("Type", 0);
-    const PaletteEntry* e = editorEntry(type);
+    const PaletteEntry* e = editorEntryOf(*o);
     drawPropGrid(e ? e->name : std::to_string(type), fields, *o, pop_.focus, {p.x, p.y, p.w, p.h - 20});
     {  // close X
         const UiRect x{p.x + p.w - 12, p.y + 2, 10, 10};

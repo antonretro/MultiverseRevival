@@ -34,6 +34,7 @@ const std::vector<PaletteTab>& paletteTabs() {
                 {{{1013, "Island", 19}}},
                 {{{1019, "Mushroom Island", 25}}},
                 {{{6003, "Lift", 89}}},
+                {{{6103, "Falling Lift", 89}}},
                 {{{6010, "Sky Lift", 90}}},
                 {{{1016, "River Bridge", 22}}},
                 {{{6005, "Boss Bridge", 92}}},
