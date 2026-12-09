@@ -1346,6 +1346,8 @@ private:
     SDL_Texture* flakeTex_ = nullptr;
     BitmapFont speechFont_;   // world font for Speech Point bubbles (FontPP)
     bool speechFontTried_ = false;
+    BitmapFont warpTextFont_;  // Text objects (6009): the fixed 8 px grid, as Demo 2.1 draws them
+    bool warpTextFontTried_ = false;
     BitmapFont speechFontMono_;  // the same font, fixed width (an NPC with ProportionalPitch off)
     bool speechFontMonoTried_ = false;
     unsigned objRand_ = 12345;
