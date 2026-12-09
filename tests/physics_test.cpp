@@ -181,9 +181,10 @@ static void cameraLookAhead() {
             CHECK(forward, "Wall stop: no step longer than the follow's own, never backwards, never past the wall");
             CHECK(braking >= 4, "Wall stop: the slowdown takes several ticks over the last tile, not a hard stop");
             CHECK(std::fabs(x - bound) < 1e-6, "Wall stop: it lands exactly on the wall");
-            double before = 0;  // the follow's own 9 px steps come first: the braking starts inside about the last tile
+            double before = 0;  // the follow's own 9 px steps come first: the braking starts inside about the last two tiles
             for (double s : steps) { if (s < 9 - 1e-9) break; before += s; }
-            CHECK(bound - (300 + before) <= 16 + 9 + 1e-9, "Wall stop: braking starts within about one tile of the wall");
+            CHECK(bound - (300 + before) <= 32 + 9 + 1e-9, "Wall stop: braking starts within about two tiles of the wall (b8: two-tile zone)");
+            CHECK(bound - (300 + before) > 16, "Wall stop: ...and earlier than the old one-tile zone");
             // Stopped in the last tile, then running on: it moves again (never stuck short of the wall), no faster than the follow.
             const double y = bound - 10;
             const double first = StageCamera::wallStopX(y, y + 3, 416, 640, 0, 14, 400, 16, solid, false, 0) - y;
@@ -211,6 +212,33 @@ static void cameraLookAhead() {
                 lx = nx;
             }
             CHECK(lshrink && std::fabs(lx - 800) < 1e-6, "Wall stop (left): the same smooth slowdown onto the wall");
+        }
+        {  // The installed-build case (E:/mvr_tmp/b8proof/wall_steps.txt, smw_wall.sfmb_map): Mario running, the view following at
+           // 3 3 3 3 3 3 4 px a tick (22 px per 7 ticks), ended "... 3 3 4 1 1 1 0" at the wall. Replayed from several sub-pixel
+           // starts, the drawn steps (lround of the view, as LevelViewer::cameraPixel draws it) inside the two-tile zone: never
+           // larger than the one before, never dropping more than 1 px a tick, some 2s between the 3s and the 1s (an ease, not
+           // 3 -> 1), and the view lands exactly on the wall.
+            for (double x0 : {150.0, 150.37, 150.5, 150.86}) {
+                double x = x0, last = 0;
+                std::vector<long> zoneSteps;
+                for (int t = 0; t < 200; ++t) {
+                    const double want = x + 22.0 / 7.0;
+                    const double nx = StageCamera::wallStopX(x, want, 416, 640, 0, 14, 400, 16, solid, false, last);
+                    if (want > bound - 32) zoneSteps.push_back(std::lround(nx) - std::lround(x));
+                    last = nx - x;
+                    x = nx;
+                }
+                bool monotone = true, gentle = true;
+                int twos = 0;
+                for (size_t i = 1; i < zoneSteps.size(); ++i) {
+                    monotone = monotone && zoneSteps[i] <= zoneSteps[i - 1];
+                    gentle = gentle && zoneSteps[i - 1] - zoneSteps[i] <= 1;
+                }
+                for (long s : zoneSteps) twos += s == 2 ? 1 : 0;
+                CHECK(monotone && gentle && twos >= 2 && !zoneSteps.empty() && zoneSteps.front() <= 3,
+                      "Wall stop (installed case): 3 3 ... 2 2 ... 1 1 0 inside the zone, never a 4 or a 3 -> 1 drop");
+                CHECK(x == bound, "Wall stop (installed case): lands exactly on the wall");
+            }
         }
         gapRow = 7;
         CHECK(StageCamera::wallStopX(500, 500, 416, 640, 0, 14, 400, 16, solid) == 500, "Wall stop: a gap anywhere in the column releases it");

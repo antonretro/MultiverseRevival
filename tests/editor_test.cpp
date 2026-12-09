@@ -497,6 +497,17 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         std::printf("  theme %-13s lowest contrast %.2f (%s)\n", t.name, low, worst.c_str());
         CHECK(ok, (std::string("Editor theme readable: ") + t.name).c_str());
     }
+    {  // Classic box style (Anthony: no rounded corners): the Classic / Retro Orange themes square every kit window.
+        const kit::Shapes keep = kit::shapes();
+        edlook::applyToKit(edlook::Classic);
+        const bool classicSq = kit::shapes().squareWindows && kit::windowR() == 0.0f;
+        edlook::applyToKit(edlook::RetroOrange);
+        const bool orangeSq = kit::shapes().squareWindows && kit::windowR() == 0.0f;
+        edlook::applyToKit(edlook::Dark);
+        const bool darkRound = !kit::shapes().squareWindows && kit::windowR() == kit::rWindow;
+        CHECK(classicSq && orangeSq && darkRound, "Classic box style: Classic / Retro Orange windows have square corners, Dark stays rounded");
+        kit::setShapes(keep);
+    }
     CHECK(press("menu:0") && press("item:prefs") && press("item:lookmenu") && ed.openMenu() == Editor::kLookMenu &&
           press("item:look1") && edlook::index() == edlook::Light, "Preferences > Colour theme: Light applies at once");
     {

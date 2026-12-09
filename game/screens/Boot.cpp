@@ -3,15 +3,20 @@
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <string>
+#include "engine/assets/Sprite.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
+#include "engine/platform/Vfs.h"
+#include "game/editor/EditorLook.h"
+#include "game/states/GameConfig.h"
 #include "game/ui/DialogueBox.h"
 #include "game/screens/LaunchArgs.h"
 #include "game/states/LevelViewer.h"
@@ -19,50 +24,146 @@
 
 namespace mvr {
 
-BootScreen::BootScreen(Window& w, const std::vector<std::string>& dirs) : window(w), dataDirs(dirs) {}
+BootScreen::BootScreen(Window& w, const std::vector<std::string>& dirs) : window(w), dataDirs(dirs) {
+    // The player's UI theme (Options > UI theme) from the very first frame, so a light theme gets a light page with dark ink
+    // (the loop applies it again each frame: AppFrame). One small file; MVR_UI_THEME=<n> overrides it for proof shots.
+    int theme = 0;
+    if (const char* th = std::getenv("MVR_UI_THEME")) {
+        theme = std::atoi(th);
+    } else {
+        GameConfig cfg;
+        const std::string user = vfs::userDir();
+        cfg.load(user.empty() ? std::string("config.json") : user + "config.json");
+        theme = cfg.uiTheme;
+    }
+    edlook::applyToKit(std::clamp(theme, 0, static_cast<int>(edlook::Count) - 1));
+}
 BootScreen::~BootScreen() = default;
 
+void BootScreen::loadAssets() {
+    if (assetsTried || dataDirs.empty()) return;
+    assetsTried = true;
+    const std::string sd = (std::filesystem::path(dataDirs.front()) / "Resources" / "Sprite").string();
+    try {
+        bootTex = std::make_unique<TextureCache>(window.renderer());
+        bootTex->setSearchPaths({sd});
+    } catch (const std::exception&) {
+        bootTex.reset();
+        return;  // nothing to draw with: the bar and the page colour only
+    }
+    try {
+        bootSkin = std::make_unique<UiSkin>(UiSkin::load(*bootTex, sd));
+    } catch (const std::exception&) {
+        bootSkin.reset();  // no font yet: the screen draws without text
+    }
+    try {  // Mario's real run frames (the shared SMB MarioSmall sheet); no sheet = no Mario, never a stand-in
+        auto sheet = std::make_unique<SpriteSheet>(loadSprite(sd, "MarioSmall"));
+        const SpriteAnimation* run = sheet->animation("Run");
+        bool ok = run && !run->frames.empty();
+        if (ok)
+            for (int f : run->frames) ok = ok && f >= 0 && f < static_cast<int>(sheet->frames.size());
+        if (ok) runTex = bootTex->get(sheet->image.empty() ? std::string("MarioSmall") : sheet->image);
+        if (ok && runTex) {
+            SDL_SetTextureScaleMode(runTex, SDL_ScaleModeNearest);  // sharp pixels at any whole scale
+            runSheet = std::move(sheet);
+        } else {
+            runTex = nullptr;
+        }
+    } catch (const std::exception&) {
+        runTex = nullptr;
+    }
+}
+
+void BootScreen::drawCard(SDL_Renderer* r, int pct, float runSec) {
+    const int clamped = std::clamp(pct, 0, 100);
+    const kit::Canvas cv = kit::begin(r);
+    const UiSkin* prevFont = kit::pixelFont();  // borrowed for this frame only (the skin dies in done())
+    kit::setPixelFont(bootSkin.get());
+    const kit::Look& L = kit::look();
+    kit::fill(r, {0, 0, cv.w, cv.h}, L.bg);
+    const float cx = cv.w / 2, cy = cv.h / 2;
+    // The in-game headline treatment (the game's pixel font, outline + shadow), like PAUSE / STAGE CLEAR.
+    if (bootSkin) kit::headline(r, "LOADING", cx, cy - 30, 16, cv.w - 32, kit::HeadlineColours::Classic);
+    // The bar: a pill track, its fill the striped header look (area colour + slow darker diagonal stripes) in Mario red.
+    const float barW = std::min(240.0f, cv.w - 48), barH = 10, pad = 2;
+    const kit::FRect track{std::round(cx - barW / 2), std::round(cy + 2), barW, barH};
+    kit::roundFill(r, track, barH / 2, L.panel);
+    kit::roundFrame(r, track, barH / 2, 1.0f / cv.scale, L.border);
+    const kit::FRect inner{track.x + pad, track.y + pad, track.w - 2 * pad, track.h - 2 * pad};
+    const float fillW = inner.w * static_cast<float>(clamped) / 100.0f;
+    if (fillW > 0) kit::stripedHeader(r, {inner.x, inner.y, fillW, inner.h}, kit::argb(kit::areaRgb(kit::Area::Adventure)), 0);
+    // "Loading... 40%" under the bar (the original's words: "Loading..." then "Loading... %d" [C]).
+    const std::string label = clamped <= 0 ? std::string("Loading...") : "Loading... " + std::to_string(clamped) + "%";
+    if (bootSkin || kit::smoothTextAvailable()) kit::text(r, label, cx, track.b() + 6, 8, L.textDim, kit::Align::Center);
+    // Mario runs on the bar at its fill edge: whole device pixels per sprite pixel (crisp), feet on the track's top.
+    if (runSheet && runTex) {
+        const SpriteAnimation& run = *runSheet->animation("Run");
+        const int delay = run.delay > 0 ? run.delay : 4;  // ticks per frame; the sheet gives none here [I]
+        const int idx = static_cast<int>(runSec * 60.0f / static_cast<float>(delay)) % static_cast<int>(run.frames.size());
+        const SpriteFrame& f = runSheet->frames[static_cast<size_t>(run.frames[static_cast<size_t>(idx)])];
+        const float s = cv.scale;
+        const float k = std::max(1.0f, std::floor(s + 0.01f));
+        const float half = f.w * k / s / 2;
+        const float footX = std::clamp(inner.x + fillW, track.x + half, track.r() - half);
+        const float dx = std::round(footX * s - f.ox * k), dy = std::round(track.y * s - f.oy * k);
+        const SDL_Rect src{f.x, f.y, f.w, f.h};
+        const SDL_FRect dst{dx / s, dy / s, f.w * k / s, f.h * k / s};
+        SDL_RenderCopyF(r, runTex, &src, &dst);
+    }
+    kit::setPixelFont(prevFont);
+    kit::end(r);
+}
+
+void BootScreen::saveProofShots() {
+    const char* dir = std::getenv("MVR_BOOT_SHOT");
+    if (!dir || !*dir) return;
+    int w = 1280, h = 720;
+    if (const char* sz = std::getenv("MVR_BOOT_SIZE")) std::sscanf(sz, "%dx%d", &w, &h);
+    if (w <= 0 || h <= 0) return;
+    SDL_Renderer* r = window.renderer();
+    SDL_Texture* prev = SDL_GetRenderTarget(r);
+    SDL_Texture* t = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h);
+    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (t && s) {
+        for (int i = 0; i <= 10; ++i) {
+            anim::tick(1.0f / 15);  // the stripes drift between shots
+            SDL_SetRenderTarget(r, t);
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+            SDL_RenderClear(r);
+            drawCard(r, i * 10, static_cast<float>(i) / 15.0f);  // one run frame further each shot
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+            const std::string file = std::string(dir) + "/boot_" + std::to_string(w) + "x" + std::to_string(h) + "_" +
+                                     std::to_string(i * 10) + ".bmp";
+            SDL_SaveBMP(s, file.c_str());
+        }
+    }
+    SDL_SetRenderTarget(r, prev);
+    if (s) SDL_FreeSurface(s);
+    if (t) SDL_DestroyTexture(t);
+}
+
 void BootScreen::frame(int pct) {
+    static bool shotsDone = false;  // dev proof shots, once, before the 100 ms gate
+    if (!shotsDone) {
+        shotsDone = true;
+        if (std::getenv("MVR_BOOT_SHOT")) { loadAssets(); saveProofShots(); }
+    }
 #if !defined(__3DS__) && !defined(__WII__)  // consoles: the loading screen at once (CLAUDE.md)
     if (!bootShownAt && SDL_GetTicks() - bootStart < 100) return;
 #endif
     SDL_PumpEvents();  // keeps the window responsive (not "not responding") while loading
-    if (!bootSkin) {
-        try {
-            const std::string sd = (std::filesystem::path(dataDirs.front()) / "Resources" / "Sprite").string();
-            bootTex = std::make_unique<mvr::TextureCache>(window.renderer());
-            bootTex->setSearchPaths({sd});
-            bootSkin = std::make_unique<mvr::UiSkin>(mvr::UiSkin::load(*bootTex, sd));
-        } catch (const std::exception&) {
-            return;  // no font: stay black
-        }
-    }
-    if (!bootShownAt) bootShownAt = SDL_GetTicks();
+    loadAssets();      // once; small (the font sheet + MarioSmall), and a failure only leaves parts out
+    const Uint32 now = SDL_GetTicks();
+    if (!bootShownAt) bootShownAt = now;
+    anim::tick(lastFrameAt ? static_cast<float>(now - lastFrameAt) / 1000.0f : 0.0f);  // the stripes' clock
+    lastFrameAt = now;
     SDL_Renderer* r = window.renderer();
     window.beginWorld();
     SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
     SDL_RenderClear(r);
     window.endWorld();
     window.beginUi();
-    window.beginMenuArea();
-    const int clamped = std::clamp(pct, 0, 100);
-    const std::string text = clamped <= 0 ? std::string("Loading...") : "Loading... " + std::to_string(clamped) + "%";
-    bootSkin->text(r, text, mvr::Hud::kScreenW / 2 - 48, 108);
-    // Progress bar under the loading text (immediate visual feedback on slow SD/boot).
-    const int barW = 160, barH = 8, barX = (mvr::Hud::kScreenW - barW) / 2, barY = 126;
-    SDL_SetRenderDrawColor(r, 70, 80, 105, 255);
-    SDL_Rect frame{barX - 1, barY - 1, barW + 2, barH + 2};
-    SDL_RenderDrawRect(r, &frame);
-    SDL_SetRenderDrawColor(r, 24, 28, 42, 255);
-    SDL_Rect bg{barX, barY, barW, barH};
-    SDL_RenderFillRect(r, &bg);
-    const int fillW = (barW * clamped) / 100;
-    if (fillW > 0) {
-        SDL_SetRenderDrawColor(r, 250, 200, 50, 255);
-        SDL_Rect fill{barX, barY, fillW, barH};
-        SDL_RenderFillRect(r, &fill);
-    }
-    window.endMenuArea();
+    drawCard(r, pct, static_cast<float>(now - bootShownAt) / 1000.0f);
     window.endUi();
     window.present();
 }
@@ -70,6 +171,8 @@ void BootScreen::frame(int pct) {
 void BootScreen::done() {
     if (bootShownAt)
         while (SDL_GetTicks() - bootShownAt < 300) { frame(100); SDL_Delay(16); }  // min 0.3 s once shown (ours)
+    runSheet.reset();
+    runTex = nullptr;
     bootSkin.reset();
     bootTex.reset();
 }
@@ -153,6 +256,14 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
         if (const char* co = std::getenv("MVR_SHOT_COSTUME")) viewer.wearCostume(std::atoi(co));  // costume proof shots (e.g. 1002 Yumetaro)
         if (std::getenv("MVR_SHOT_STAR")) viewer.addPreviewItem(Item::Kind::Star, 5, 11, 0, 2005);
         if (std::getenv("MVR_SHOT_NOPLAY")) viewer.setPlaying(false);
+        // MVR_SHOT_SCENERY=1: the title's living background (openAttract): no player, the world ticks, the camera pans 0.5 px a
+        // tick (AppContext::kAttractSpeed) through panCamera; every tick's camera x goes to the log ("attract cam").
+        const bool scenery = std::getenv("MVR_SHOT_SCENERY") != nullptr;
+        if (scenery) {
+            viewer.setPlaying(false);
+            viewer.setCamera(0, viewer.cameraY());
+            viewer.setScenery(true);
+        }
         // Dialogue proof shots (Beta 6 #29): MVR_SHOT_DIALOGUE=1 opens the level's first NPC / sign / Message Block at once (with
         // MVR_SHOT_HUD the box is in the shot); MVR_SHOT_CLASSIC=1 = Options > Menu look: Classic; MVR_SHOT_MENUFONT=0/1/2 =
         // Options > Menu text Auto / HD / Pixel.
@@ -188,8 +299,13 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
                     if (*p == ';') ++p;
                 }
             }
+            if (scenery) in = {};
             viewer.setTestInput(in);
             viewer.tick();
+            if (scenery) {
+                viewer.panCamera(t * 0.5, viewer.cameraY());
+                SDL_Log("attract cam t=%d x=%.2f", t, viewer.cameraX());
+            }
             if (t == 1 || t % 60 == 0) SDL_Log("shot t=%d playing=%d px=%.1f py=%.1f cam=%.0f,%.0f lvl=%dx%d", t, viewer.playing() ? 1 : 0, viewer.playerX(), viewer.player().y(), viewer.cameraX(), viewer.cameraY(), viewer.level().widthTiles, viewer.level().heightTiles);
             if (at.find("," + std::to_string(t) + ",") != std::string::npos) {
                 if (const char* cx = std::getenv("MVR_SHOT_CAM_X")) viewer.setCamera(std::atof(cx), viewer.cameraY());

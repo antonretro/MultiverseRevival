@@ -631,6 +631,7 @@ void shutdown() {
 }
 
 void setPixelFont(const UiSkin* skin) { st().skin = skin; }
+const UiSkin* pixelFont() { return st().skin; }
 void forcePixelText(bool on) { st().forcePixel = on; }
 bool smoothTextAvailable() { return face(Weight::Regular) != nullptr && !st().forcePixel; }
 SmoothText::SmoothText(bool on) : prev_(st().forceSmooth) { st().forceSmooth = on && smoothTextAvailable(); }
@@ -1143,11 +1144,12 @@ void ring(SDL_Renderer* r, float cx, float cy, float rad, float thick, Argb c) {
 
 float spinner(SDL_Renderer* r, float cx, float cy, float size, Argb c, std::string_view label, bool pixel) {
     if (st().geomOk) {
-        // Modern spinner (Anthony: "like the YouTube one", round, not square dots): a faint white track and a smooth white arc
-        // that spins while it grows and shrinks. Wall clock, so it keeps turning while another thread works.
+        // Modern spinner (Anthony: "like the YouTube one", round, not square dots): a faint track and a smooth arc that spins
+        // while it grows and shrinks, in the ink `c` (callers pass the theme's text colour: dark on a light page, light on a
+        // dark one; it was always white and vanished in light mode). Wall clock, so it keeps turning while another thread works.
         const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
         constexpr double kPi = 3.14159265358979;
-        const Argb white = 0xFFFFFFFFu;
+        const Argb white = c;  // the ink (named for the old look)
         const float thick = std::max(2.0f, size / 9.0f);
         const float R = size * 0.5f - thick * 0.5f - 0.5f;
         arc(r, cx, cy, R, 0.0f, 6.2831853f, thick, withAlpha(white, 0.16f));  // the track (one smooth mesh, no seams)
@@ -1179,7 +1181,6 @@ float spinner(SDL_Renderer* r, float cx, float cy, float size, Argb c, std::stri
             textMid(r, label, lx, cy - size * 0.5f, size, ts, white, Align::Left, Weight::Bold);
             used = (lx - (cx - size * 0.5f)) + textW(label, ts, Weight::Bold);
         }
-        (void)c;
         (void)pixel;
         return used;
     }
@@ -1336,9 +1337,10 @@ void panel(SDL_Renderer* r, FRect rc) {
 
 void window(SDL_Renderer* r, FRect rc, float open) {
     const Look& l = look();
-    shadow(r, rc, rWindow, 3, open);
-    roundFill(r, rc, rWindow, l.window);
-    roundFrame(r, rc, rWindow, 1.0f / st().canvas.scale, l.rim);  // the 1 px glass rim (inset 0 0 0 1px)
+    const float R = windowR();
+    shadow(r, rc, R, 3, open);
+    roundFill(r, rc, R, l.window);
+    roundFrame(r, rc, R, 1.0f / st().canvas.scale, l.rim);  // the 1 px glass rim (inset 0 0 0 1px)
 }
 
 void headerStrip(SDL_Renderer* r, FRect rc) {
@@ -1757,6 +1759,7 @@ Shapes& shapesRef() {
 const Shapes& shapes() { return shapesRef(); }
 void setShapes(const Shapes& s) { shapesRef() = s; }
 float pressR(const FRect& rc) { return shapes().pills ? std::min(rc.w, rc.h) / 2 : rSmall; }
+float windowR() { return shapes().squareWindows ? 0.0f : rWindow; }
 
 // ================================================================ components
 

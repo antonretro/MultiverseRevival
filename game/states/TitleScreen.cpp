@@ -752,12 +752,25 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         } else if ((leave_ / 2) % 2) {
             alpha = 0.0f;
         }
-        if (alpha > 0.01f) {
-            kit::Opacity op(alpha);
-            const float y = std::round(H * 0.62f);
+        // The menu header look (Anthony: "the same look as the stage pack / level / adventure, that kind of font with that
+        // style"): a band like those headers (area colour, slow darker diagonal stripes, the 2 u dark rule under it) with the
+        // header title in it (kit::displayText: the Display font the player picked, white, dark outline + soft shadow). The
+        // band is steady once the logo has dropped, so the prompt reads over the moving stage in light and dark themes; the
+        // words keep the soft pulse, and the whole thing flickers after the press.
+        const float bandIn = pressStart_ ? (frame_ >= kLogoDropFrames ? 1.0f : 0.0f) : (((leave_ / 2) % 2) ? 0.0f : 1.0f);
+        if (bandIn > 0.01f) {
             const char* press = PadPrompts::active ? "PRESS ANY BUTTON TO START" : "PRESS ANY KEY TO START";  // original string; pad wording ours
-            kit::text(r, press, W / 2 + 0.5f, y + 0.9f, pix ? 7.0f : 9.0f, kit::argb(0x000000, 0xB0), kit::Align::Center, kit::Weight::Heavy);
-            kit::text(r, press, W / 2, y, pix ? 7.0f : 9.0f, L.textBright, kit::Align::Center, kit::Weight::Heavy);
+            const float size = pix ? 7.0f : kit::kHeaderTitle * 0.8f;
+            const float bandH = std::round(size * (pix ? 1.9f : 1.75f));
+            const float tw = kit::textW(press, size, pix ? kit::Weight::Bold : kit::Weight::Display);
+            const float bandW = std::min(W - 8.0f, std::round(tw + bandH * 1.6f));
+            const FRect band{std::round((W - bandW) / 2), std::round(H * 0.62f - bandH / 2), bandW, bandH};
+            kit::Opacity op(bandIn);
+            kit::shadow(r, band, kit::windowR(), 2);
+            kit::stripedHeader(r, band, L.accent, kit::windowR());
+            kit::fill(r, {band.x, band.b() - 2.0f, band.w, 2.0f}, kit::mix(L.accent, kit::argb(0x000000), 0.55f));
+            kit::Opacity words(std::max(0.45f, alpha));
+            kit::displayText(r, press, band.cx(), band.y, band.h - 2.0f, size, kit::Align::Center, kit::argb(0xFFFFFF));
         }
     } else {
         // --- the tile row: rises in one after another, the focused one lifts and glows

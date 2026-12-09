@@ -460,6 +460,7 @@ void AppContext::applyWindow() {
     viewer.setShowHitboxes(config.showHitboxes);
     viewer.setShowRealtimeTimer(config.showRealtimeTimer);  // Options > Show realtime timer
     viewer.setShakeStrength(config.screenShakeStrength);     // Options > Screen shake
+    viewer.setDustEffects(config.dustEffects);               // Options > Comfort > Dust effects (ours)
     viewer.setPerGameHud(config.perGameHud);               // Options > Display > HUD style
     mvr::kit::setMenuFont(config.menuFont);                // Options > Video > Menu text (b55)
     mvr::anim::setMenuAnimations(config.menuAnimations);   // Options > Comfort > Menu animations (b55)
@@ -594,6 +595,10 @@ void AppContext::openAttract() {
     viewer.releaseInput();
     attractX = 0;
     viewer.setCamera(0, viewer.cameraY());
+    // A living background (Anthony: "enemies and stuff should move like they do in the game, and things should animate"):
+    // the world ticks exactly as in play with no player at all (LevelViewer::setScenery: Mario parked off the level, never
+    // drawn, never hit, no input, no deaths, no music). Still not the demo: playing() stays false and nobody walks.
+    viewer.setScenery(true);
     // No outline boxes for objects without art behind the title (the editor sets its own drawer on open).
     viewer.setPlaceholderDrawer([](const mvr::PlacedObject&, int, int) { return true; });
 }
@@ -631,10 +636,16 @@ void AppContext::tickAttract() {
         if ((ev != mvr::LevelViewer::Event::None || demoTick > 60 * 90) && !attractFx.active()) attractFx.start(Fx::FadeOut, 40);
         return;
     }
+    mvr::Audio::get().setSeMuted(true);  // the world's sounds stay off behind the title
     viewer.tick();
+    mvr::Audio::get().setSeMuted(false);
+    viewer.takeEvent();  // nothing should come out of the scenery; never let one reach play
     const double maxX = std::max(0, viewer.level().widthTiles * 16 - mvr::screenLayout().worldW);
     attractX = std::min(attractX + kAttractSpeed, maxX);
-    viewer.setCamera(attractX, viewer.cameraY());
+    // panCamera keeps last tick's position, so the frames between ticks are interpolated: a sub-pixel pan in smooth (free)
+    // rendering, whole pixels only in pixel mode (LevelViewer::render). setCamera reset both and stepped 1 px every 2 ticks.
+    if (viewer.scenery()) viewer.panCamera(attractX, viewer.cameraY());
+    else viewer.setCamera(attractX, viewer.cameraY());
     if ((attractX >= maxX || ++demoTick >= 60 * 20) && !attractFx.active()) attractFx.start(Fx::FadeOut, 40);
 }
 

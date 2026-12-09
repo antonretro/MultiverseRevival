@@ -2,12 +2,15 @@
 // the original's call sites are named in Effects.h.
 #include <SDL.h>
 #include <algorithm>
+#include <cmath>
 #include "engine/audio/Audio.h"
+#include "engine/render/TextureCache.h"
 #include "game/states/LevelViewer.h"
 
 namespace mvr {
 
 void LevelViewer::spawnEffect(FxKind kind, float x, float y, int delay) {
+    if (kind == FxKind::Dust && !dustEffects_) return;  // Options > Dust effects: Off (ours)
     Effect e;
     e.kind = kind;
     e.x = x;
@@ -81,7 +84,17 @@ void LevelViewer::drawEffects(int cx, int cy) {
         SDL_Texture* tex = nullptr;
         if (!sheetWithFrame("Effect", fi, fx, tex)) continue;
         SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(e.alpha()));
-        drawFrame(fx, tex, fi, e.x, e.y - e.rise(), cx, cy, e.flipX(), 0, e.scale());
+        const float s = e.scale();
+        if (e.kind == FxKind::Dust && s != 1.0f && !(hdTextures_ && TextureCache::hasHdPartner(tex))) {
+            // Pixel art (no @2x partner drawn): whole source pixels wide and tall, the anchor on a whole pixel too (ours), so a
+            // growing puff steps a pixel at a time and is never drawn at a fractional size.
+            const SpriteFrame& f = fx->frames[static_cast<size_t>(fi)];
+            const float sx = Effect::pixelScale(s, f.w), sy = Effect::pixelScale(s, f.h);
+            const float ax = (e.flipX() ? f.w - f.ox : f.ox) * sx, ay = f.oy * sy;
+            drawFrame(fx, tex, fi, e.x - std::round(ax) + ax, e.y - e.rise() - std::round(ay) + ay, cx, cy, e.flipX(), 0, sx, sy);
+        } else {
+            drawFrame(fx, tex, fi, e.x, e.y - e.rise(), cx, cy, e.flipX(), 0, s);
+        }
         SDL_SetTextureAlphaMod(tex, 255);
     }
     for (const BigCoinFx& b : bigCoinFx_) {

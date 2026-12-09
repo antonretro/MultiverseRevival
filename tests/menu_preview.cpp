@@ -18,6 +18,8 @@
 #include "engine/ui/Kit.h"
 #include "engine/platform/Screen.h"
 #include "game/levels/ClearCondition.h"
+#include "engine/ui/Loading.h"
+#include "game/editor/EditorLook.h"
 
 using namespace mvr;
 
@@ -109,6 +111,27 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 20; ++i) pause.update({});
         pause.update(down);
         shot("pause", [&] { backdrop(); hud.draw(r, tex, hv, 0); pause.draw(r, skin); });
+        // Classic box style: the style's own window art is the whole box (square pixel corners, nothing round round it)...
+        shot("pause_classic", [&] { backdrop(); hud.draw(r, tex, hv, 0); pause.draw(r, skin, true); });
+        {  // ...and the Classic / Retro Orange UI themes: square kit windows (kit::Shapes::squareWindows)
+            const kit::Shapes keep = kit::shapes();
+            kit::Shapes sq = keep;
+            sq.pills = sq.roundIcons = false;
+            sq.squareWindows = true;
+            kit::setShapes(sq);
+            shot("pause_square", [&] { backdrop(); hud.draw(r, tex, hv, 0); pause.draw(r, skin); });
+            kit::setShapes(keep);
+        }
+        {  // Loading screens follow the UI theme: dark ink on the Light theme's panel, light ink on Dark (was white on both)
+            const int id = LoadingIndicator::get().begin("Loading level", true);
+            for (const int th : {static_cast<int>(edlook::Light), static_cast<int>(edlook::Dark)}) {
+                edlook::applyToKit(th);
+                const std::string name = th == edlook::Light ? "loading_light" : "loading_dark";
+                shot(name.c_str(), [&] { backdrop(); loading::drawBlocking(r); loading::drawOverlay(r); });
+            }
+            LoadingIndicator::get().end(id);
+            edlook::applyToKit(edlook::Dark);
+        }
 
         ConfirmDialog confirm;
         confirm.open("ARE YOU SURE TO RESTART ?!?");

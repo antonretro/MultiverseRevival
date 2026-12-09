@@ -29,8 +29,17 @@ const Stats& current() { return storage(); }
 void setCurrent(const Stats& s) { storage() = s; }
 uint64_t get(Counter c) { return storage().n[static_cast<size_t>(c)]; }
 
+namespace {
+bool& frozenRef() {
+    static bool f = false;
+    return f;
+}
+}  // namespace
+void setFrozen(bool on) { frozenRef() = on; }
+bool frozen() { return frozenRef(); }
+
 void bump(Counter c, int by) {
-    if (by <= 0) return;
+    if (by <= 0 || frozenRef()) return;  // the title's scenery counts nothing (setFrozen)
     uint64_t& v = storage().n[static_cast<size_t>(c)];
     v = std::min<uint64_t>(kMax, v + static_cast<uint64_t>(by));
     dirty() = true;

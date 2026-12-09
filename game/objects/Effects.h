@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 
 namespace mvr {
 
@@ -9,6 +10,11 @@ namespace mvr {
 //   Dust      5009 / 0x1391  ctor @0x0054f190, frame vf223 @0x0054f250, draw vf40 @0x0054f620
 //     frame = Effect.sprite 0x20 + {3,3,3,3,3,3,3,3,2,2,1,1,0,0}[age] (DAT_008776c4), 14 ticks; for age < 8 the size is
 //     (age / 16 + 0.5) x its scale; after age 8 the colour alpha falls 0x10 a tick; layer 0x32.
+//     Demo 2.1 is the same [C]: frame FUN_004c7c50 (0x1391 -> base 0x20, + DAT_00be0198 = {3,3,3,3,3,3,3,3,2,2,1,1,0,0}),
+//     draw FUN_004c7af0 (age < 8: size x (age * 0.0625 [DAT_00c32584] + 0.5 [DAT_00c325e4]); age > 8: alpha - (age - 8) * 0x10),
+//     end FUN_004c7a60 (age 14). So the SMB puff (frame 0x23, 13 x 15) is 0.5, 0.5625 ... 0.9375 x for ages 0-7, then 1 x
+//     while it shrinks frame by frame and fades. In pixel styles we round each drawn size to whole source pixels
+//     (pixelScale; ours, Anthony: "never smooth or blurry"), so 13 x 15 at 0.5 is 7 x 8, never 6.5 x 7.5.
 //   Twinkle   5015 / 0x1397  ctor @0x00550230, frame vf223 @0x00550300, draw vf40 @0x00550880
 //     frame = Effect.sprite 0x2e + {0,0,1,1,3,3,2,2,2,2,3,3,3,3,4,4,0,0}[age], 18 ticks, layer 0x32 (default).
 //   Hit       5011 / 0x1393  ctor @0x0054f800, frame vf223 @0x0054f930 (always 0x28), size vf225 @0x0054f8a0, vf32 @0x0054f9f0
@@ -65,6 +71,11 @@ struct Effect {
         if (kind == FxKind::Dust && age >= 0 && age < 8) return static_cast<float>(age) / 16.0f + 0.5f;
         if (kind == FxKind::Hit && age > 7) return std::max(0.0f, 1.0f - static_cast<float>(age - 7) * 0.1f);
         return 1.0f;
+    }
+    // A scale snapped so a srcPx-wide (or tall) frame draws a whole number of source pixels, at least 1 (pixel styles; ours).
+    static float pixelScale(float scale, int srcPx) {
+        if (srcPx <= 0) return scale;
+        return std::max(1.0f, std::round(scale * static_cast<float>(srcPx))) / static_cast<float>(srcPx);
     }
     int alpha() const {  // 0..255
         if (kind == FxKind::Dust && age > 8) return std::max(0, 255 - (age - 8) * 0x10);

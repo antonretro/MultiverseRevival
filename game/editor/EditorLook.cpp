@@ -99,6 +99,7 @@ void applyToKit(int id) {
     const EditorLook& t = at(id);
     kit::Shapes sh;
     sh.pills = sh.roundIcons = !(id == Classic || id == RetroOrange);
+    sh.squareWindows = !sh.pills;  // Classic box style: square windows too, no rounded corners anywhere (Anthony)
     kit::setShapes(sh);
     if (id == Dark) { kit::setTheme(kit::baseLook()); return; }
     using kit::argb;

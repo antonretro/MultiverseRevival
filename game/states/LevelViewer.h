@@ -180,8 +180,16 @@ public:
     // Pause menu "Give up 1 life": the player dies on the spot.
     void giveUpLife();
     // Play (Mario, HUD) or idle view (no player, camera still) — the title screen shows a level behind the menu.
-    void setPlaying(bool on) { playing_ = on; }
-    bool playing() const { return playing_; }
+    void setPlaying(bool on) { playing_ = on; scenery_ = false; }
+    bool playing() const { return playing_ && !scenery_; }  // the title's living scenery is not play (setScenery)
+    // The title's living background (ours, CLAUDE.md rule 2): the world runs and draws exactly as in play (enemies walk,
+    // platforms move, items, coins and ? blocks animate) but there is no player: Mario is parked off the level, never drawn,
+    // never hit, never dies; no input, timer, goal, camera follow, HUD or music. playing() stays false; the caller moves the
+    // camera (panCamera). Any setPlaying / openLevel / newLevel / playtest ends it.
+    void setScenery(bool on);
+    bool scenery() const { return scenery_; }
+    // Moves the camera keeping the previous tick's position, so frames between two ticks are interpolated (a smooth pan).
+    void panCamera(double x, double y);
     // Tests (tests/sm64_style_test.cpp): HP / power meter state, Mario's size, and one ordinary hit.
     const HealthPoint& health() const { return hp_; }
     const std::vector<WarpZoneText>& warpTexts() const { return warpTexts_; }  // Text objects (6009), escapes decoded (tests)
@@ -298,6 +306,9 @@ public:
     void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
     void setShowRealtimeTimer(bool on) { showRealtimeTimer_ = on; }  // GameConfig "ShowRealtimeTimer" (Demo 2.1 config)
     void setShakeStrength(int s) { shakeStrength_ = s < 0 ? 0 : s > 100 ? 100 : s; }  // GameConfig "ScreenShakeStrength" (Demo 2.1)
+    void setDustEffects(bool on) { dustEffects_ = on; }  // GameConfig "DustEffects" (ours): off = spawnEffect makes no Dust
+    bool dustEffects() const { return dustEffects_; }
+    size_t effectCount() const { return fx_.size(); }    // live short effects (tests)
     // Show hitboxes (ours; Options, F3, MVR_SHOW_HITBOX): collision boxes of Mario, enemies and items, the tile columns a head
     // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
     void setShowHitboxes(bool on) { showHitboxes_ = on; }
@@ -926,6 +937,7 @@ private:
     bool hideHud_ = false;         // stage "HideHUD"
     bool showRealtimeTimer_ = false;  // Options > Show realtime timer (GameConfig "ShowRealtimeTimer")
     int shakeStrength_ = 50;          // Options > Screen shake (GameConfig "ScreenShakeStrength", 0..100)
+    bool dustEffects_ = true;         // Options > Dust effects (GameConfig "DustEffects")
     uint64_t playClock_ = 0;          // ticks played in this stage run (the realtime timer)
     bool infiniteLives_ = false;   // stage "InitialLifeCount" == -1
     int restartBgmMethod_ = 0;     // stage "RestartBGMMethod": 0 Default, 1 Force restart, 2 Force continue
@@ -1147,6 +1159,7 @@ private:
 
     // play mode
     bool playing_ = true;
+    bool scenery_ = false;  // setScenery: the world ticks with no player (title background)
     Player player_;
     PlayerInput input_;
     SpriteSheet mario_, marioBig_;
@@ -1322,7 +1335,7 @@ private:
     bool yoshiVehicleArt(const SpriteSheet*& sheet, SDL_Texture*& tex);
     std::string yoshiArtKey_, yoshiArtDir_;
     void drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, float x, float y, int cx, int cy,
-                   bool flipX = false, double angle = 0, float scale = 1.0f);
+                   bool flipX = false, double angle = 0, float scale = 1.0f, float scaleY = -1.0f);  // scaleY < 0: = scale
     // Power level for the HP rules: 0 small, 1 big, 2 flower form.
     int powerLevel() const { return hasForm() ? 2 : player_.big() ? 1 : 0; }
     void collectV78Item(const Item& it);
@@ -1391,6 +1404,8 @@ private:
     struct EnvLook { uint32_t sky = 0; uint32_t layers = 0xFFFFFF, objects = 0xFFFFFF, tiles = 0xFFFFFF; };
     EnvLook environmentLook(uint32_t sky) const;
     void tickEnvironment();            // the lightning of 3 / 5 (render-only state: nothing in the simulation reads it)
+    void tickScenery();                // setScenery: one world tick with no player
+    void parkPlayer();                 // setScenery: Mario off the level, out of every object's reach
     void addRainArea(const nlohmann::json& o);  // Rain 6039 (area)
     void tickRain();
     void stepRainDrops();                       // the drops / splashes (GizmosBatch4.h RainDrop), once a tick

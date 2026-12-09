@@ -122,8 +122,8 @@ bool paneBegin(SDL_Renderer* r, kit::Layer& layer, float openAt, const Frame& f,
     kit::scrim(r, 0.4f * anim::kOut.at(anim::reduceMotion() ? 1.0f : std::clamp((anim::now() - openAt) / anim::tMove, 0.0f, 1.0f)));
     const bool layered = openP(openAt) < 1 && layer.begin(r);
     kit::window(r, f.win);
-    kit::roundFill(r, {f.win.x, f.win.y, f.win.w, f.head.h + kit::rWindow}, kit::rWindow, lk.panelAlt);
-    if (footH > 0) kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::rWindow, f.win.w, footH + kit::rWindow}, kit::rWindow, lk.panelAlt);
+    kit::roundFill(r, {f.win.x, f.win.y, f.win.w, f.head.h + kit::windowR()}, kit::windowR(), lk.panelAlt);
+    if (footH > 0) kit::roundFill(r, {f.win.x, f.win.b() - footH - kit::windowR(), f.win.w, footH + kit::windowR()}, kit::windowR(), lk.panelAlt);
     kit::fill(r, f.body, lk.window);
     const float px1 = 1.0f / kit::canvas().scale;
     kit::fill(r, {f.win.x, f.body.y - px1, f.win.w, px1}, lk.border);
@@ -140,7 +140,7 @@ bool paneBegin(SDL_Renderer* r, kit::Layer& layer, float openAt, const Frame& f,
 }
 
 void paneEnd(SDL_Renderer* r, kit::Layer& layer, bool layered, float openAt, const Frame& f) {
-    kit::roundFrame(r, f.win, kit::rWindow, 1.0f / kit::canvas().scale, kit::look().rim);  // the glass rim over the strips
+    kit::roundFrame(r, f.win, kit::windowR(), 1.0f / kit::canvas().scale, kit::look().rim);  // the glass rim over the strips
     if (layered) layer.end(r, anim::kOut.at(openP(openAt)), 0.94f + 0.06f * anim::kSnap.at(openP(openAt)), 0);
 }
 

@@ -84,6 +84,7 @@ void LevelViewer::openLevel(size_t index) {
     std::unique_ptr<LoadingScope> wait;
     if (!previewOnly_ && index < levelFiles_.size()) wait = std::make_unique<LoadingScope>("Loading level", true, cleanLoadBackdrop_);
     current_ = index;
+    scenery_ = false;  // a level opened for play or the editor is never the title background (setScenery)
     talkSmooth_ = {};  // no talk bubble carried over from the last level
     poolPick_ = -1;  // "Once per play": a new level picks again (deaths and checkpoints keep the pick)
     returnStage_.clear();  // the way back through a sub-stage's pipe belongs to one level
@@ -951,8 +952,11 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
     defeatHp(b3_.rexes);
     defeatHp(b3_.chucks);
     defeatHp(b3_.pokeys);
-    for (Bobomb& b : b3_.bobombs)  // 0x0047ee10: type 2 lands; lit like a stomp [I: the 0x4a reaction of Bobomb is not read]
-        if (b.state() == Bobomb::State::Walk && on(b.x(), b.y())) { b.ignite(); ++n; }
+    // Bob-omb: the bump is message 0x4a with hit type 2 (the comment above) [C]; FUN_0047ee10 takes type 2 unless lit (0x97), and
+    // the handler FUN_0047cc70 knocks it away (state 9: no fuse, no explosion) [C]; it sets vx / vy only for the sources
+    // 0xfa1 / 0xbcc / 0xfa7, so for a block they stay as they were [C]. (It used to light the fuse, a guess.)
+    for (Bobomb& b : b3_.bobombs)
+        if (b.state() == Bobomb::State::Walk && on(b.x(), b.y()) && b.hitType2(0.0f, false)) ++n;
     return n;
 }
 
@@ -1379,6 +1383,21 @@ void LevelViewer::updateFireballs(bool runPressed) {
                 break;
             }
         }
+        if (!f.alive()) continue;
+        // Bob-ombs (Demo 2.1 FireBall 0xfa1, enemy contact FUN_0044f2a0) [C]: canBeHit(2) through the hurt gate FUN_0047ee10;
+        // a walking Bob-omb takes it (message 0x4a, type 2: knocked away, vx = fireball vx x 0.2, vy -1.0, state 9, no fuse,
+        // no explosion), the fireball makes FireBoom (0x138c) and is destroyed (state 0xaa). A lit one (0x97) takes only type 6:
+        // the fireball goes on. Box: the Bob-omb's 16 x 16 [I], the same 4 px margin as the enemies above [I].
+        for (Bobomb& b : b3_.bobombs) {
+            if (b.state() != Bobomb::State::Walk || b.isCarried()) continue;
+            if (std::fabs(b.x() - f.x()) < 8.0f + 4 && f.y() > b.y() - 16.0f - 4 && f.y() < b.y() + 4 && b.hitType2(f.vx())) {
+                score_ += 200;  // as the enemies above [I]
+                playSE("Kicked");
+                spawnEffect(FxKind::FireBoom, f.x(), f.y());
+                f.pop();
+                break;
+            }
+        }
     }
     fireballs_.erase(std::remove_if(fireballs_.begin(), fireballs_.end(), [](const Fireball& f) { return !f.alive(); }), fireballs_.end());
 }
@@ -1390,6 +1409,7 @@ void LevelViewer::awardKill(int base) {
 }
 
 void LevelViewer::hurtPlayer(bool lethal) {
+    if (scenery_) return;  // the title background has no player to hurt (setScenery)
     if (lethal) {  // lava and pits: no power-down step, and a star does not save Mario (inferred)
         starTicks_ = 0;
         dyingTicks_ = 1;
@@ -1445,6 +1465,7 @@ void LevelViewer::hurtPlayer(bool lethal) {
 
 // Lives: start with 3 (or stage InitialLifeCount; -1 = infinite). Below 0 it is GAME OVER (reported by reportDeath).
 void LevelViewer::loseLife() {
+    if (scenery_) return;  // never on the title background
     stats::bump(stats::Deaths);
     // GameStateDie::Enter: stop the BGM, then SE "Die" (the style's own Sound/Die.wav) [C v5.22 @004dd240; v7.8 same]. The old code played
     // BGM "Death", which only the v7.8 shared BGM folder has: any other style or data set died in silence.
@@ -1458,6 +1479,7 @@ void LevelViewer::loseLife() {
 // Order follows the original states: time ran out -> GameStateTimeUp (which then goes to StageIntro
 // or GameOver); no lives left -> GameStateGameOver; otherwise GameStateDie -> StageIntro.
 void LevelViewer::reportDeath() {
+    if (scenery_) return;  // no death, time-up or game over on the title background
     event_ = timeLeft_ <= 0 ? Event::TimeUp : lives_ < 0 ? Event::GameOver : Event::Died;
     deathReported_ = true;
 }
@@ -2929,6 +2951,7 @@ LevelViewer::ThemeReport LevelViewer::themeReport() {
 std::vector<std::string> LevelViewer::styleNames() const { return catalog_.styles(); }
 
 void LevelViewer::newLevel(const std::string& name, bool ourLevel) {
+    scenery_ = false;
     missingPack_.clear();
     missingStandIn_.clear();
     missingNoted_ = false;
@@ -2986,6 +3009,7 @@ void LevelViewer::setCamera(double x, double y, bool pad) {
 
 void LevelViewer::startPlaytest(float feetX, float feetY) {
     playing_ = true;
+    scenery_ = false;
     goal_ = Goal::None;
     goalCd_ = {};
     resetDoors();
@@ -3001,6 +3025,7 @@ void LevelViewer::startPlaytest(float feetX, float feetY) {
 
 void LevelViewer::stopPlaytest() {
     playing_ = false;
+    scenery_ = false;
     input_ = {};
     resetDoors();
     findSpawn();
@@ -4037,6 +4062,57 @@ void LevelViewer::tickEnvironment() {
     if (stormSince_ > 30 && (stormRng_ >> 16) % 100 == 4) { stormFlash_ = 70; stormSince_ = 0; }
 }
 
+void LevelViewer::setScenery(bool on) {
+    scenery_ = on;
+    if (!on) return;
+    playing_ = true;  // the world draws and ticks as in play (playing() still answers false)
+    input_ = {};
+    dyingTicks_ = 0;
+    deathReported_ = false;
+    event_ = Event::None;
+    parkPlayer();
+}
+
+void LevelViewer::parkPlayer() {
+    // A neutral target: the middle of the view across, far above the level. Enemies that face or chase Mario turn toward the
+    // screen's centre (as if he stood there), not all to one side; he is 4096 px above everything, so nothing touches, stomps,
+    // carries, collects or warps him. Never drawn (render) and never hit (hurtPlayer).
+    player_.spawn(static_cast<float>(camX_ + screenLayout().worldW * 0.5), -4096.0f);
+    prevPX_ = player_.x();
+    prevPY_ = player_.y();
+    invincibleTicks_ = 0;
+    starTicks_ = 0;
+}
+
+void LevelViewer::panCamera(double x, double y) {
+    const double maxX = std::max(0.0, static_cast<double>(level_.widthTiles * T - screenLayout().worldW));
+    const double fit = static_cast<double>(level_.heightTiles * T - screenLayout().worldH);
+    camX_ = std::clamp(x, 0.0, maxX);  // prevCamX_ stays last tick's: render interpolates between the two
+    camY_ = std::clamp(y, std::min(-32.0, fit - 16), std::max(0.0, fit) + 16);
+    camStepX_ = 0;
+}
+
+void LevelViewer::tickScenery() {
+    // The world half of the play tick (below), nothing of the player's: no input, physics, timer, goal, pipes, doors, camera
+    // follow or music. Objects wake by the camera (updateEnemies) as in play. Sounds are the caller's to mute (Note blocks'
+    // tunes are skipped here: playNote ignores the SE mute).
+    // Nothing of the run or the profile changes: a shell hitting a coin block, an enemy knocked off... count no stats (frozen),
+    // and coins, score and lives are put back after the tick.
+    const int coins = coins_, lives = lives_, score = score_;
+    const bool wasFrozen = stats::frozen();
+    stats::setFrozen(true);
+    parkPlayer();
+    saveInterp();
+    updateItems();
+    updateEnemies();
+    if (dyingTicks_ == 0) updateV78Objects();
+    parkPlayer();
+    stats::setFrozen(wasFrozen);
+    coins_ = coins;
+    lives_ = lives;
+    score_ = score;
+}
+
 void LevelViewer::tick() {
     restoreEntranceInput();  // the CommonEntrance walk-in hands the player's keys back (LevelViewerStages.cpp)
     if (recorder_) recorder_->push_back(inputMask(input_));
@@ -4051,6 +4127,7 @@ void LevelViewer::tick() {
     prevCamY_ = camY_;
     if (playing_ && error_.empty()) tickEnvironment();
     if (!error_.empty()) return;
+    if (playing_ && scenery_) { tickScenery(); return; }  // the title's living background (setScenery)
 
     if (playing_) {
         prevPX_ = player_.x();
@@ -4181,7 +4258,12 @@ void LevelViewer::tick() {
             // The propeller jump needs empty hands (+0x44 == 0 [C]): carrying, Up + Jump is a normal jump.
             if (form_ == powerup::Form::Propeller && holding() && !player_.swimming()) in.up = false;
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
-            if (player_.skidding() && player_.onGround() && tick_ % 4 == 0)  // RunBreak (FUN_005d2b50) -> Dust [I] cadence
+            // Skid dust: the cadence stays [I]. Demo 2.1 (checked Beta 6): entering the skid state 6 plays "RunBreak" once when
+            // vx > 2.0 (FUN_005d2b50 case 6, DAT_00c326e0) [C] and spawns no Dust there; the only per-tick "RunBreak" + Dust loop
+            // is FUN_005dccf0, every 8 ticks of its state age (age & 7 == 0) [C], Dust variant 0x1392 (frames 0x24+), vy -0.5,
+            // x +-6 plus a -2..2 jitter, y - 4 [C]; that state's jump goes to 0x13 (the wall kick), so it reads as the wall
+            // slide, not this skid [I]. No skid-dust spawn was found in the Demo's Mario states, so ours keeps every 4 ticks.
+            if (player_.skidding() && player_.onGround() && tick_ % 4 == 0)
                 spawnEffect(FxKind::Dust, player_.x() - (player_.facing() > 0 ? 4.0f : -4.0f), player_.y() - 4.0f);
         }
         // Jump sounds (ControllableObject::vfunction54, the jump state: "JumpBig" / "JumpSmall" by size, "SwimJump"
@@ -4707,7 +4789,7 @@ void LevelViewer::render(double alpha) {
         }
     }
     objectBand(ObjBand::Yoshi);
-    if (playing_) {
+    if (playing_ && !scenery_) {  // the title background has no Mario (setScenery)
         // Frozen Mario: tinted ice blue (stand-in for the FrozenIce block, placed by eye).
         if (frozenTicks_ > 0) noteFallback("STANDIN", "frozen Mario: blue tint instead of the FrozenIce block art");
         const Uint8 g = frozenTicks_ > 0 ? 210 : 255, rr = frozenTicks_ > 0 ? 150 : 255;
@@ -4766,7 +4848,7 @@ void LevelViewer::renderHudPreview(int screenW) {
 }
 
 void LevelViewer::renderHud() {
-    if (playing_ && hudLoaded_) {
+    if (playing_ && !scenery_ && hudLoaded_) {
         // The HUD ignores Options > UI size (row 33): drawn on the world-locked HUD layout, the menus' layout restored after.
         struct HudScale {
             SDL_Renderer* r;
@@ -4863,6 +4945,7 @@ void LevelViewer::drawFireworks(int cx, int cy) {
 // Goal Box / Magic Orb: the jingle named after the state (HitGoalBox / HitGoalOrb, confirmed strings) plays once, then
 // the time converts to points like at the flagpole, then the stage clear.
 void LevelViewer::beginGoalEnd(const char* music, bool viaEvent) {
+    if (scenery_) return;  // no goal, jingle or clear on the title background
     goal_ = Goal::Done;
     goalTicks_ = 0;
     goalViaEvent_ = viaEvent;

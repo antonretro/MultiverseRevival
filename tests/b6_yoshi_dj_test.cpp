@@ -625,6 +625,34 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(r.enemyHits == 1 && v.dyingTicksForTests() == 0 && v.lives() == lives0,
               "ground pound: a Spiny under him is knocked out too (Spiny FUN_00477bf0 takes type 3), Mario unhurt");
     }
+    for (const bool withMessage : {true, false}) {  // Message Block (Beta 6, ours: Anthony's choice; Demo 2.1 does not)
+        v.newLevel(withMessage ? "pound message" : "pound message empty", false);
+        v.levelData()["AbilityFlag"] = 0x200;
+        put(v, "MapObject", {{"Type", 1022}, {"X", 10}, {"Y", 9}, {"Message", withMessage ? "Hi" : ""}});
+        v.startPlaytest(168, 90);
+        v.applyAbilities();
+        const int b0 = v.poundBlockHits();
+        v.setTestInput({});
+        v.tick();
+        PlayerInput down;
+        down.down = true;
+        v.setTestInput(down);
+        v.tick();
+        const bool started = v.pounding();
+        bool opened = false;
+        int f = 0;
+        for (int i = 0; i < 70; ++i) {
+            v.tick();
+            opened = opened || v.messagePopupOpen();
+            if (withMessage && i % 3 == 0) shot(v, "b6_groundpound/message", "f" + std::to_string(f++));
+        }
+        v.setTestInput({});
+        if (withMessage)
+            CHECK(started && opened && v.poundBlockHits() - b0 == 1,
+                  "ground pound: landing on a Message Block opens its message, like a bump from below (ours)");
+        else
+            CHECK(started && !opened, "ground pound: an empty Message Block opens nothing (the same rule as the bump)");
+    }
 }
 
 int main(int argc, char** argv) {
