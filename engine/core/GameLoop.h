@@ -28,6 +28,9 @@ public:
     // does not spin. With VSync on the screen paces frames and this is 0.
     void setFrameCap(int fps) { frameCap_ = fps > 0 ? fps : 0; }
     uint64_t tickCount() const { return ticks_; }
+    // --record (ours): one tick, then one frame, no clock: every game tick becomes exactly one video frame however slow the
+    // capture is.
+    void setLockstep(bool on) { lockstep_ = on; }
     // Last frame's time (ms) in poll / ticks / render (render includes the wait for the screen), and its tick count. For the
     // 3DS stats line.
     struct Timing { double pollMs = 0, tickMs = 0, renderMs = 0; int steps = 0; };
@@ -36,6 +39,7 @@ public:
 private:
     uint64_t ticks_ = 0;
     bool oneFramePerTick_ = false;
+    bool lockstep_ = false;
     int frameCap_ = 0;
 };
 

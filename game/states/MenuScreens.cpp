@@ -520,8 +520,9 @@ void StageSelectScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 }
 // --- ConfirmDialog ---
 
-void ConfirmDialog::open(std::string question, std::string no, std::string yes) {
+void ConfirmDialog::open(std::string question, std::string no, std::string yes, kit::Icon icon) {
     question_ = std::move(question);
+    icon_ = icon == kit::Icon::None ? kit::Icon::Warning : icon;
     no_ = no;
     yes_ = yes;
     menu_ = UiMenu{};
@@ -590,9 +591,16 @@ void ConfirmDialog::draw(SDL_Renderer* r, const UiSkin& skin) const {
     float tx = x0;
     if (badge) {
         const float cx = x0 + badgeD / 2, cy = y0 + topH / 2;
-        kit::circle(r, cx, cy, badgeD / 2, kit::withAlpha(L.warn, 0.16f));
-        kit::ring(r, cx, cy, badgeD / 2 - 0.5f, 1.0f, kit::withAlpha(L.warn, 0.7f));
-        kit::icon(r, kit::Icon::Warning, cx, cy, badgeD * 0.55f, L.warn, true);
+        // Warning in the warn colour; any other picture (Restart now: Reset) in the area accent.
+        const kit::Argb tone = icon_ == kit::Icon::Warning ? L.warn : L.accent;
+        kit::circle(r, cx, cy, badgeD / 2, kit::withAlpha(tone, 0.16f));
+        kit::ring(r, cx, cy, badgeD / 2 - 0.5f, 1.0f, kit::withAlpha(tone, 0.7f));
+        if (icon_ == kit::Icon::Warning && !kit::iconFontLoaded()) {  // no Phosphor font: our own "!" (Warning has no vector stand-in)
+            kit::fill(r, {cx - 1.0f, cy - badgeD * 0.26f, 2.0f, badgeD * 0.32f}, tone);
+            kit::circle(r, cx, cy + badgeD * 0.2f, 1.2f, tone);
+        } else {
+            kit::icon(r, icon_, cx, cy, badgeD * 0.55f, tone, icon_ == kit::Icon::Warning);  // Reset: the outline arrow reads better
+        }
         tx += badgeD + 8;
     }
     float ty = y0 + (topH - textH) / 2;

@@ -207,6 +207,21 @@ static void expandedBatch3() {
     CHECK(nearf(lb.radius(), 96.0f), "LightBlock: default illumination radius 96 px");
     lb.tick(0.5f, 150.0f);
     CHECK(lb.y() > 100.0f, "LightBlock: falls under gravity when not carried");
+    {
+        LightBlock glow(0, 0);
+        CHECK(glow.lit() == 0, "LightBlock: starts unlit (dark frame shows)");
+        glow.tickLight(0);
+        const int a = glow.lit();
+        glow.tickLight(1);
+        CHECK(a == 30 && glow.lit() == 51, "LightBlock: lights 30 % of the way per tick (0 -> 30 -> 51, 2.1's half-lit frame)");
+        for (int t = 2; t < 60; ++t) glow.tickLight(t);
+        CHECK(glow.lit() >= 97, "LightBlock: always-on cycle ends near fully lit");
+        LightBlock cyc(0, 0);
+        cyc.setCycle(2);  // on in the second half of every 240 ticks
+        CHECK(!cyc.on(0) && !cyc.on(119) && cyc.on(120) && !cyc.on(240), "LightBlock: LightingCycle 2 is on for t % 240 >= 120");
+        cyc.setCycle(5);
+        CHECK(cyc.on(250) && !cyc.on(100) && !cyc.on(400), "LightBlock: LightingCycle 5 is on for the third 120-tick quarter of 480");
+    }
 
     // 6024 Cannon & 3037 Cannon Ball
     Cannon can(160, 160, 0, 1); // dir 0 = right, Interval 1 = 24 ticks

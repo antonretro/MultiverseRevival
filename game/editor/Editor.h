@@ -153,6 +153,7 @@ public:
         std::vector<std::array<float, 2>> path;    // the best try's path (feet) on stage 0
     };
     bool botBusy() const { return botRun_.kind != BotRun::Kind::None; }
+    void watchBot() { botStart(true); }  // "Watch bot play" (the --bot-watch launch flag)
     bool botSettingsOpen() const { return botOpen_; }
     BotSettings& botSettings() { return botSet_; }
     int botTicksRun() const { return botRun_.tick; }   // the running try's tick count (tests: watch speed)
@@ -223,6 +224,9 @@ public:
     // Modern layout (View > Classic layout off).
     void setClassicLayout(bool on);
     bool classicLayout() const { return classic_; }
+    // The Home / General / View ribbon buttons whose Phosphor icon is missing (no kit::Icon or no codepoint); empty = every
+    // button has one (tests/editor_test.cpp). Their pictures do not depend on the UI size.
+    std::vector<std::string> ribbonButtonsWithoutIcon() const;
     void setUiScale(int s);  // 1 Small (default), 2 Medium, 3 Large
     int uiScale() const { return uiScale_; }
     // Title-bar menus (File .. Window), then the two lists with no title: File > Preferences and its Colour theme list.
@@ -635,7 +639,8 @@ private:
     // Returns true when the event was used by the panel.
     static int panelFirstRow(int count, int focus, UiRect rc);  // scrolled panels: first row shown
     bool handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fields, nlohmann::json& data, int& focus,
-                          UiRect rc, const std::function<void(const std::string&)>& changed);
+                          UiRect rc, const std::function<void(const std::string&)>& changed,
+                          bool kitRows = false);  // kitRows: drawPanel's modern rows (Stage settings / Custom blocks)
     void settingsChanged(const std::string& key);
     struct HitButton { UiRect rc; int tab = -1, panel = -1, button = -1; std::string command; };
     std::vector<HitButton> layoutStrip() const;

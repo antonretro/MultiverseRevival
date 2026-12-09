@@ -29,7 +29,7 @@ std::vector<PlatformCell> LevelViewer::platformCellsOf(const nlohmann::json& o) 
         return f != o.end() && f->is_number() ? static_cast<int>(f->get<double>()) : def;
     };
     std::vector<PlatformCell> cells;
-    if (type == 1021) cells = semiSolidCells(x, y, num("Width", 3), num("Height", 0), num("SubType", 0), o.value("IsBodyPartOnly", false), level_.heightTiles, tileAt);
+    if (type == 1021) cells = semiSolidCells(x, y, num("Width", 3), num("Height", 0), num("SubType", kSemiDefaultSubType), o.value("IsBodyPartOnly", false), level_.heightTiles, tileAt);
     else if (type == 1016) cells = riverBridgeCells(x, y, num("Width", -1), tileAt);
     else if (type == 1027) cells = solidCells(x, y, num("Width", 3), num("Height", 3), num("SubType", 0), tileAt);
     else if (type == 1019) cells = mushroomIslandCells(x, y, num("Width", 3), num("SubType", 0), level_.heightTiles, tileAt);
@@ -97,6 +97,8 @@ inline const uint8_t* px(const SDL_Surface* s, int x, int y) { return static_cas
 }  // namespace
 
 int LevelViewer::semiSolidIconSubType() {
+    // Sheets that cannot be compared: set 0, as before. The editor always writes the result, because an absent SubType
+    // reads as 2.1's default 1 (Platforms.h).
     if (!textures_ || theme_.tileImage.empty()) return 0;
     const std::string key = level_.gameTheme + "|" + level_.theme + "|" + theme_.tileImage;
     if (key == semiIconKey_) return semiIconSubType_;

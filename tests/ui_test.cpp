@@ -11,6 +11,11 @@
 #include "engine/ui/BitmapFont.h"
 #include "engine/ui/UiKit.h"
 #include "engine/ui/Kit.h"
+#include "engine/ui/IconFont.h"
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include "game/ui/Hud.h"
 #include "game/states/LevelViewer.h"
 #include "game/states/StageCamera.h"
@@ -524,6 +529,45 @@ int main(int argc, char** argv) {
         }
         if (win) SDL_DestroyWindow(win);
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+    CHECK(kit::headlineColoursOnPage(kit::argb(0xD9DEE8)) == kit::HeadlineColours::Ink &&
+              kit::headlineColoursOnPage(kit::argb(0x14161E)) == kit::HeadlineColours::Classic,
+          "Boot LOADING: dark letters on a light page, white on a dark one (b6-polish3)");
+    {   // b6-polish3: every kit::Icon has a codepoint in all three shipped Phosphor fonts (the editor ribbon's New / Open /
+        // Save... drew nothing when an icon had no glyph and no vector stand-in), and the fonts are found through the data
+        // folders too (setFontSearchDirs), not only next to the exe.
+        kit::setFontSearchDirs({"data/ours", "../data/ours"});
+        const std::string dir = kit::fontFile("Phosphor.ttf");
+        CHECK(!dir.empty(), "Phosphor.ttf is found");
+        {   // the data-folder path itself: a font only a search folder holds (as Ours passed on the command line, the exe elsewhere)
+            namespace fs = std::filesystem;
+            std::error_code ec;
+            const fs::path probe = fs::temp_directory_path(ec) / "mvr_font_search_probe";
+            fs::create_directories(probe / "Resources" / "Font", ec);
+            fs::copy_file(dir, probe / "Resources" / "Font" / "MvrSearchProbe.ttf", fs::copy_options::overwrite_existing, ec);
+            CHECK(kit::fontFile("MvrSearchProbe.ttf").empty(), "The probe font is not next to the exe");
+            kit::setFontSearchDirs({probe.string()});
+            const std::string found = kit::fontFile("MvrSearchProbe.ttf");
+            CHECK(!found.empty() && found.find("mvr_font_search_probe") != std::string::npos,
+                  "A font in a data folder is found through setFontSearchDirs (b6-polish3: icons were blank outside the install)");
+            kit::setFontSearchDirs({"data/ours", "../data/ours"});
+            fs::remove_all(probe, ec);
+        }
+        for (const char* file : {"Phosphor.ttf", "Phosphor-Bold.ttf", "Phosphor-Fill.ttf"}) {
+            const std::string path = kit::fontFile(file);
+            std::ifstream in(path, std::ios::binary);
+            std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            auto font = IconFont::load(std::move(bytes));
+            CHECK(font != nullptr, (std::string(file) + " loads").c_str());
+            if (!font) continue;
+            std::string missing;
+            for (int i = 1; i < static_cast<int>(kit::Icon::kCount); ++i) {
+                const uint32_t cp = kit::iconCodepoint(static_cast<kit::Icon>(i));
+                if (!cp || !font->has(cp)) missing += " #" + std::to_string(i);
+            }
+            if (!missing.empty()) std::printf("  %s lacks icons:%s\n", file, missing.c_str());
+            CHECK(missing.empty(), (std::string("Every kit::Icon has a glyph in ") + file).c_str());
+        }
     }
     std::printf(failures ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;

@@ -1078,7 +1078,7 @@ void Editor::drawShell() {
     syncKitLook();  // View > Theme and the level's style (the accent follows it, section 1.3)
     shellRelayout();
     hoverName_.clear();
-    updateResizeCursor(true);
+    updateResizeCursor(mode_ == Mode::Edit);  // a menu / popup on top: mouseX_ may be in menu-area units, keep the arrow
     kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
     {
         const int fit = (canvasRect().w - 6 - 6 - kSlot - 4 - 6 - 12) / (kSlot + kSlotGap);

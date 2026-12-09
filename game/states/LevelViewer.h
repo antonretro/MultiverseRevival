@@ -536,7 +536,20 @@ public:
     void setTestInput(const PlayerInput& in) { input_ = in; }
     // Clear check (game/levels/ClearReplay.h): every tick() first appends the held input as one byte to *rec. nullptr = off.
     void setInputRecorder(std::vector<uint8_t>* rec) { recorder_ = rec; }
-    void openLevel(size_t index);
+    // False when the file is missing or unreadable (b6-polish3: was a hard crash further on, json type_error.306): the viewer
+    // then holds an empty stage (levelData() an empty object, ticks and drawing skipped) and loadError() says why. Callers
+    // that show the stage (play, editor) check it and put up openErrorText() as a toast instead.
+    bool openLevel(size_t index);
+    bool loadFailed() const { return !error_.empty(); }
+    const std::string& loadError() const { return error_; }
+    // The toast for a level that could not be opened: "Level not found: X" (no file) or "Could not open X: ..." (damaged).
+    static std::string openErrorText(const std::string& path);
+    // The file loads as a level (a dry run of openLevel's read): the editor checks before it replaces the open level.
+    static bool canOpen(const std::string& path);
+    // A stage hop (pipe to another file, CommonEntrance, sky stage) whose file would not open was skipped, Mario stays in
+    // the stage he is in; the game shows this once as a toast (AppFrame). Empty = nothing new.
+    std::string takeHopNotice() { std::string n; n.swap(hopNotice_); return n; }
+    bool hopTargetOk(const std::string& path);  // canOpen, else notes the hop notice and logs; false = skip the hop
     // Testing: move the camera right by dx pixels from where it is (clamped), no interpolation.
     void panCamera(double dx);
 
@@ -725,6 +738,7 @@ private:
     Backdrop backdrop_;  // parallax layers + ground decorations
     Backdrop3D backdrop3d_;  // Wonder: the live 3D far background (extra Backdrop3D/<Theme>.mvb3 file; the 2D layers stay as the fallback)
     std::string error_;
+    std::string hopNotice_;  // takeHopNotice
 
     // camera
     double camX_ = 0, camY_ = 0, prevCamX_ = 0, prevCamY_ = 0;

@@ -3073,6 +3073,33 @@ int main(int argc, char** argv) {
         Editor ed(r, viewer, skin, saveDir.string());
         ed.setBackgroundPreviews(false);  // only the check below makes them (they take a while for every style)
         CHECK(!ed.classicLayout(), "The new layout (menu bar, tools, dock) is the default");
+        {   // b6-polish3: Home / General / View buttons all name a Phosphor icon (New, Open, Save, Redo, Pixel art... drew none)
+            const std::vector<std::string> bare = ed.ribbonButtonsWithoutIcon();
+            for (const std::string& id : bare) std::printf("  ribbon button without an icon: %s\n", id.c_str());
+            CHECK(bare.empty(), "Every Home / General / View ribbon button has an icon");
+        }
+        {   // b6-polish3: a missing / damaged level file is a failed open (a toast in the game), never json type_error.306
+            fs::create_directories(saveDir);
+            const std::string missing = (saveDir / "No Such Level.sfmb_map").string();
+            CHECK(!LevelViewer::canOpen(missing), "A missing level file cannot be opened");
+            CHECK(!viewer.openLevel(viewer.addLevelFile(missing)) && viewer.loadFailed(), "openLevel says false for a missing file");
+            bool threw = false;
+            try {
+                (void)viewer.levelData().value("Title", std::string());
+                (void)viewer.status();
+                viewer.tick();
+            } catch (const std::exception&) {
+                threw = true;
+            }
+            CHECK(!threw && viewer.levelData().is_object(), "...and the empty stage left behind reads safely (no null level data)");
+            CHECK(LevelViewer::openErrorText(missing) == "Level not found: No Such Level", "The toast names the missing level");
+            const std::string damaged = (saveDir / "Damaged.sfmb_map").string();
+            { std::ofstream(damaged, std::ios::binary) << "not a level"; }
+            CHECK(!LevelViewer::canOpen(damaged) && !viewer.openLevel(viewer.addLevelFile(damaged)), "A damaged level file cannot be opened");
+            CHECK(LevelViewer::openErrorText(damaged).rfind("Could not open Damaged", 0) == 0, "The toast says a damaged file is damaged");
+            fs::remove(damaged);
+            CHECK(viewer.openLevel(0) && !viewer.loadFailed(), "A good level opens again after a failed one");
+        }
         ed.setClassicLayout(true);  // the ribbon checks below click the classic layout; modernChecks() the new one
 
         // New level: 16 pages of ground and a start point.

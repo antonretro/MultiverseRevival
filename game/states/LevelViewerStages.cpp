@@ -208,6 +208,7 @@ void LevelViewer::startEntrance() {
         if (!fs::exists(p, ec)) { SDL_Log("EntranceType 1: no CommonEntrance next to %s, plain start", levelFiles_[current_].c_str()); return; }
         idx = addLevelFile(p.string());
     }
+    if (!hopTargetOk(levelFiles_[idx])) return;  // damaged CommonEntrance: a plain start in this stage (toast)
     const size_t from = current_;
     openNextStage(idx);
     entrancePending_ = false;
@@ -298,6 +299,7 @@ void LevelViewer::openSkyStage() {
             if (fs::exists(dir / (name + ext), ec)) { idx = addLevelFile((dir / (name + ext)).string()); break; }
     }
     if (idx == levelFiles_.size()) { SDL_Log("SkyStageName %s: no such level next to %s", name.c_str(), levelFiles_[current_].c_str()); return; }
+    if (!hopTargetOk(levelFiles_[idx])) return;  // damaged sky stage: Mario stays in this stage (toast)
     const int from = static_cast<int>(current_);
     const bool hasExit = fin_.hasSkyExit;  // the Sky Exit is in this (the sending) stage [C, level data]
     const float exitX = fin_.skyExit.exitX;

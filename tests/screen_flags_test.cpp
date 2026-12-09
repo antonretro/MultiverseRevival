@@ -117,6 +117,21 @@ int main() {
             std::printf("FAIL: Ask over the title: overTitle %d pausesMusic %d (want 1 0)\n", t.overTitle, t.pausesMusic);
         }
     }
+    // b6-polish3: the yes / no questions are the top layer (AppFrame draws a closing menu's fade under them), from the title
+    // and over a paused stage alike; no other screen is.
+    for (int s = 0; s < kScreenCount; ++s)
+        for (int overPause = 0; overPause < 2; ++overPause) {
+            NavState nav;
+            nav.askOverPause = overPause != 0;
+            nav.optionsReturn = overPause ? Screen::Pause : Screen::Title;
+            const Screen sc = static_cast<Screen>(s);
+            const bool want = sc == Screen::Ask || sc == Screen::Confirm;
+            ++checked;
+            if (flagsFor(sc, nav).modal != want) {
+                ++failures;
+                std::printf("FAIL: screen %d modal %d (want %d)\n", s, flagsFor(sc, nav).modal, want);
+            }
+        }
     std::printf("%ld checks, %d failed\n", checked, failures);
     return failures ? 1 : 0;
 }

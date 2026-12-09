@@ -298,15 +298,34 @@ kit::Icon ribbonIcon(const std::string& id) {
         {"draw", kit::Icon::Pencil},        {"erase", kit::Icon::Eraser},      {"fill", kit::Icon::Bucket},
         {"pick", kit::Icon::Eyedropper},    {"pan", kit::Icon::Hand},          {"playbot", kit::Icon::Runner}};
     const auto it = k.find(id);
-    return it == k.end() ? kit::Icon::None : it->second;
+    if (it != k.end()) return it->second;
+    if (id.rfind("lock", 0) == 0) return kit::Icon::Lock;  // drawn by drawRibbonIcon's own branches (lock / hide)
+    if (id.rfind("hide", 0) == 0) return kit::Icon::Eye;
+    return kit::Icon::None;
+}
+
+std::vector<std::string> Editor::ribbonButtonsWithoutIcon() const {
+    std::vector<std::string> out;
+    for (int tab = 0; tab < 3; ++tab)
+        for (const RibbonGroup& g : ribbonGroups(tab))
+            for (const RibbonItem& it : g.items) {
+                if (it.size > 1 || it.id.rfind("label:", 0) == 0) continue;
+                const std::string id = baseId(it.id);
+                if (id.rfind("stage", 0) == 0) continue;  // the sub-stage pages: our page drawing with its letter
+                const kit::Icon ic = ribbonIcon(id);
+                if (ic == kit::Icon::None || kit::iconCodepoint(ic) == 0) out.push_back(it.id);
+            }
+    return out;
 }
 
 void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float s, bool on) {
     const std::string id = baseId(rawId);
     const kit::Argb ink = on ? K().accentText : K().icon, acc = on ? K().accentText : K().accent;
     if (id.rfind("lock", 0) == 0) { kit::icon(r_, kit::Icon::Lock, cx, cy, s * 1.15f, on ? ink : K().iconOff, on); return; }
-    if (id.rfind("hide", 0) == 0) { kit::icon(r_, on ? kit::Icon::EyeOff : kit::Icon::Eye, cx, cy, s * 1.15f, ink); return; }
-    if (const kit::Icon ic = ribbonIcon(id); ic != kit::Icon::None) {
+    // Phosphor when its font is there; without it (a damaged / partial install) our own drawings below, never a blank button.
+    const bool font = kit::iconFontLoaded();
+    if (font && id.rfind("hide", 0) == 0) { kit::icon(r_, on ? kit::Icon::EyeOff : kit::Icon::Eye, cx, cy, s * 1.15f, ink); return; }
+    if (const kit::Icon ic = ribbonIcon(id); font && ic != kit::Icon::None) {
         const float k = id == "uismall" ? 0.85f : id == "uilarge" ? 1.3f : 1.15f;  // the three sizes read at a glance
         kit::icon(r_, ic, cx, cy, s * k, id == "test" ? (on ? ink : 0xFF3DD68Cu) : ink, on);
         if (id == "pagew-" || id == "pageh-") kit::icon(r_, kit::Icon::Minus, cx + s * 0.45f, cy + s * 0.45f, s * 0.6f, acc);
@@ -346,7 +365,9 @@ void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float 
     } else if (id == "inputs") { kit::roundFrame(r_, {cx - h, cy - h * 0.55f, s, h * 1.1f}, h * 0.5f, t, ink); kit::circle(r_, cx + h * 0.45f, cy, h * 0.18f, acc); kit::line(r_, cx - h * 0.65f, cy, cx - h * 0.15f, cy, t, ink); kit::line(r_, cx - h * 0.4f, cy - h * 0.25f, cx - h * 0.4f, cy + h * 0.25f, t, ink); }
     else if (id == "trail") { for (int k = 0; k < 4; ++k) kit::circle(r_, cx - h + k * h * 0.65f, cy + h * 0.5f - std::sin(k * 1.1f) * h * 0.9f, h * 0.16f, k == 3 ? acc : ink); }
     else if (id == "boundary") { for (int k = 0; k < 4; ++k) { kit::line(r_, cx - h + k * h * 0.5f, cy - h * 0.7f, cx - h + k * h * 0.5f + h * 0.3f, cy - h * 0.7f, t, ink); kit::line(r_, cx - h + k * h * 0.5f, cy + h * 0.7f, cx - h + k * h * 0.5f + h * 0.3f, cy + h * 0.7f, t, ink); } kit::line(r_, cx - h, cy - h * 0.7f, cx - h, cy + h * 0.7f, t, acc); kit::line(r_, cx + h, cy - h * 0.7f, cx + h, cy + h * 0.7f, t, acc); }
-    else if (id == "settings") kit::icon(r_, kit::Icon::Gear, cx, cy, s, ink);
+    else if (id == "settings" || id == "botsettings") kit::icon(r_, kit::Icon::Gear, cx, cy, s, ink);
+    else if (id == "botwatch") kit::icon(r_, kit::Icon::Eye, cx, cy, s, ink);
+    else if (id == "botcheck") kit::icon(r_, kit::Icon::Play, cx, cy, s, 0xFF3DD68Cu);
     else if (id == "zoomin" || id == "zoomout" || id == "zoom100") { kit::ring(r_, cx - h * 0.2f, cy - h * 0.2f, h * 0.6f, t, ink); kit::line(r_, cx + h * 0.25f, cy + h * 0.25f, cx + h * 0.85f, cy + h * 0.85f, t * 1.3f, ink); if (id != "zoom100") kit::line(r_, cx - h * 0.5f, cy - h * 0.2f, cx + h * 0.1f, cy - h * 0.2f, t, acc); if (id == "zoomin") kit::line(r_, cx - h * 0.2f, cy - h * 0.5f, cx - h * 0.2f, cy + h * 0.1f, t, acc); }
     else if (id == "uismall" || id == "uimed" || id == "uilarge") {
         const float k = id == "uismall" ? 0.55f : id == "uimed" ? 0.75f : 0.95f;
@@ -361,7 +382,7 @@ void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float 
         else kit::triangle(r_, cx - h * 0.45f, cy - (grow ? h * 0.2f : h * 0.75f), cx + h * 0.45f, cy - (grow ? h * 0.2f : h * 0.75f),
                            cx, cy - (grow ? h * 0.75f : h * 0.2f), acc);
     }
-    else if (id == "grid") { for (int k = 0; k < 3; ++k) { kit::line(r_, cx - h + k * h, cy - h, cx - h + k * h, cy + h, t * 0.8f, ink); kit::line(r_, cx - h, cy - h + k * h, cx + h, cy - h + k * h, t * 0.8f, ink); } }
+    else if (id == "grid" || id == "customblocks") { for (int k = 0; k < 3; ++k) { kit::line(r_, cx - h + k * h, cy - h, cx - h + k * h, cy + h, t * 0.8f, ink); kit::line(r_, cx - h, cy - h + k * h, cx + h, cy - h + k * h, t * 0.8f, ink); } }
     else if (id == "objects") { for (int k = 0; k < 3; ++k) { kit::circle(r_, cx - h * 0.75f, cy - h * 0.6f + k * h * 0.6f, h * 0.15f, acc); kit::line(r_, cx - h * 0.4f, cy - h * 0.6f + k * h * 0.6f, cx + h, cy - h * 0.6f + k * h * 0.6f, t, ink); } }
     else if (id == "keys") { kit::roundFrame(r_, {cx - h, cy - h * 0.6f, s, h * 1.2f}, 1, t, ink); for (int k = 0; k < 3; ++k) kit::fill(r_, {cx - h * 0.7f + k * h * 0.55f, cy - h * 0.25f, h * 0.3f, h * 0.2f}, ink); kit::fill(r_, {cx - h * 0.5f, cy + h * 0.15f, h, h * 0.2f}, acc); }
     else if (id == "about") { kit::ring(r_, cx, cy, h * 0.9f, t, ink); kit::fill(r_, {cx - t / 2, cy - h * 0.1f, t, h * 0.55f}, acc); kit::circle(r_, cx, cy - h * 0.4f, t * 0.7f, acc); }
