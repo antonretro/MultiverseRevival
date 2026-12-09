@@ -2536,8 +2536,8 @@ float panelLeftArrowX(const kit::FRect& row, const std::string& value, bool step
 }  // namespace
 
 bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fields, json& data, int& focus, UiRect rc,
-                              const std::function<void(const std::string&)>& changed) {
-    if (e.type == SDL_MOUSEMOTION) { mouseX_ = e.motion.x; mouseY_ = e.motion.y; }  // the modern rows' hover (menu-area units)
+                              const std::function<void(const std::string&)>& changed, bool kitRows) {
+    if (kitRows && e.type == SDL_MOUSEMOTION) { mouseX_ = e.motion.x; mouseY_ = e.motion.y; }  // the modern rows' hover (menu-area units)
     if (fields.empty()) return false;
     focus = std::clamp(focus, 0, static_cast<int>(fields.size()) - 1);
     const int top = rc.y + 16;
@@ -2558,7 +2558,7 @@ bool Editor::handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fiel
         }
         // Click the left half of the value to go down, the right half (or right-click: down) to go up.
         int dir = e.button.x < rc.x + rc.w - 30 ? -1 : 1;
-        if (modern()) {  // the kit rows: "<" and everything left of it steps down, the value and ">" step up (b6-polish3 review)
+        if (kitRows && modern()) {  // the kit rows (not the object popover / property grid, drawn differently): "<" and everything left of it steps down, the value and ">" step up (b6-polish3 review)
             const kit::FRect r = panelRow(rc, top + (row - shownFirst) * kRow, kRow);
             const bool steps = (f.kind != Field::Text && f.kind != Field::Music) || !f.options.empty();
             dir = static_cast<float>(e.button.x) < panelLeftArrowX(r, fieldValue(f, data), steps) + 4.0f ? -1 : 1;
@@ -2736,7 +2736,7 @@ void Editor::handleEvent(const SDL_Event& event) {
             if (e.type == SDL_KEYDOWN && (key == SDLK_ESCAPE || (key == SDLK_x && !ctrl))) { mode_ = Mode::Edit; return; }
             if (e.type == SDL_MOUSEBUTTONDOWN && !settingsRect().contains(e.button.x, e.button.y)) { mode_ = Mode::Edit; return; }
             handlePanelEvent(e, settingsFields(), viewer_.levelData(), settingsFocus_, settingsRect(),
-                             [this](const std::string& k) { settingsChanged(k); });
+                             [this](const std::string& k) { settingsChanged(k); }, true);
             return;
         }
 
@@ -2745,7 +2745,7 @@ void Editor::handleEvent(const SDL_Event& event) {
             if (customBlocksListEvent(e)) return;
             if (e.type == SDL_MOUSEBUTTONDOWN && !cbPanelRect().contains(e.button.x, e.button.y)) { mode_ = Mode::Edit; return; }
             handlePanelEvent(e, customBlockFields(), cbView_, cbFocus_, cbPanelRect(),
-                             [this](const std::string& k) { customBlockChanged(k); });
+                             [this](const std::string& k) { customBlockChanged(k); }, true);
             return;
         }
 

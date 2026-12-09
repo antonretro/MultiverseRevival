@@ -716,6 +716,14 @@ void AppContext::backFromFailedLoad() {
     viewer.releaseInput();
     attractStale = true;
     const PlayFrom from = playFrom;
+    if (run == Run::Adventure && worldMap.areas.empty()) {  // no world map: openMap would replay this course at once (a loop)
+        playFrom = PlayFrom::Title;
+        endRun();
+        openAttract();
+        fx.start(Fx::FadeIn, 40);
+        openSlots();
+        return;
+    }
     if (run != Run::None) { playFrom = PlayFrom::Title; runToPicker(); return; }  // endRun, then its map / picker
     endRun();
     if (from == PlayFrom::Editor) {

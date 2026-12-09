@@ -663,7 +663,8 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
     if (kit::softShapes())  // never as a hard 36 % box (3DS / Wii have no geometry)
         kit::soft(r, place(bx0 - 12, by0 - 8, bx1 - bx0 + 24, by1 - by0 + 16), 34, 40, kit::withAlpha(L.shadow, 0.36f * kit::opacity()));
     // A soft shadow under the whole logo so it reads over any stage.
-    kit::soft(r, place(bx0 + 6, by0 + 10, bx1 - bx0 - 12, by1 - by0 - 6), 14, 10, kit::argb(0, 0x2A));
+    if (kit::softShapes())
+        kit::soft(r, place(bx0 + 6, by0 + 10, bx1 - bx0 - 12, by1 - by0 - 6), 14, 10, kit::argb(0, 0x2A));
     const Uint8 a = static_cast<Uint8>(255.0f * kit::opacity());
     SDL_SetTextureAlphaMod(logoTex_, a);
     for (const Piece& p : pieces) copyF(r, logoTex_, p.src, place(p.x, p.y, static_cast<float>(p.w), static_cast<float>(p.h)));

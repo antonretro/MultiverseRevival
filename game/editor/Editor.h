@@ -638,7 +638,8 @@ private:
     // Returns true when the event was used by the panel.
     static int panelFirstRow(int count, int focus, UiRect rc);  // scrolled panels: first row shown
     bool handlePanelEvent(const SDL_Event& e, const std::vector<Field>& fields, nlohmann::json& data, int& focus,
-                          UiRect rc, const std::function<void(const std::string&)>& changed);
+                          UiRect rc, const std::function<void(const std::string&)>& changed,
+                          bool kitRows = false);  // kitRows: drawPanel's modern rows (Stage settings / Custom blocks)
     void settingsChanged(const std::string& key);
     struct HitButton { UiRect rc; int tab = -1, panel = -1, button = -1; std::string command; };
     std::vector<HitButton> layoutStrip() const;
