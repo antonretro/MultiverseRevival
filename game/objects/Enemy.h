@@ -165,10 +165,26 @@ public:
     bool isShell() const { return state_ == State::Shell || state_ == State::ShellSliding; }
     bool behindScenery() const { return kind_ == Kind::Piranha; }  // drawn behind pipes
 
-    float x() const { return x_; }
-    float y() const { return ceilingPiranha() ? y_ + height() - sink_ : y_ + sink_; }
-    void setPiranhaDirection(int direction) { piranhaDown_ = kind_ == Kind::Piranha && direction == 2; }
-    bool ceilingPiranha() const { return piranhaDown_ && state_ == State::Walk; }
+    // Piranha "Direction" (Demo 2.1 PiranhaPlant +0x160, editor cycle FUN_0046db30 0..3) [C]: 0 up, 1 right, 2 down (from a
+    // ceiling), 3 left. Out / in speed per direction (event FUN_0046aac0 states 0x56 / 0x57): 0 / 2 move on y, 1 / 3 on x,
+    // and coming out (0x56) 1 moves right, 3 left [C]; drawn turned by FUN_0046da80: 1 -> 90, 2 -> -180, 3 -> -90 degrees
+    // (the sign swaps when mirrored) [C]. A sideways plant was drawn upright before and sank into the open air beside its
+    // wall, so it stayed in sight under / beside the block it should hide in (Beta 6 #45, "Revamped Mario Land 2" Sub1).
+    // Sideways placement (ours [I]): (X, Y) is the middle of the cell in front of the wall, so the mouth is the wall face
+    // X -+ 8 and the plant's middle row is Y; fully out it reaches 24 px (its upright height) from the wall.
+    float x() const {
+        if (!sidePiranha()) return x_;
+        const float out = kSidePiranhaReach * 0.5f - sink_;  // middle of the plant, from the wall face
+        return piranhaDir_ == 1 ? x_ - 8.0f + out : x_ + 8.0f - out;
+    }
+    float y() const { return sidePiranha() ? y_ + 8.0f : ceilingPiranha() ? y_ + height() - sink_ : y_ + sink_; }
+    void setPiranhaDirection(int direction) { piranhaDir_ = kind_ == Kind::Piranha && direction >= 0 && direction <= 3 ? direction : 0; }
+    int piranhaDirection() const { return piranhaDir_; }
+    bool ceilingPiranha() const { return piranhaDir_ == 2 && state_ == State::Walk; }
+    bool sidePiranha() const { return (piranhaDir_ == 1 || piranhaDir_ == 3) && state_ == State::Walk; }
+    // Degrees to turn the upright picture by (FUN_0046da80, unmirrored): 1 -> 90 (head right), 3 -> -90 (head left).
+    double sideAngle() const { return piranhaDir_ == 1 ? 90.0 : piranhaDir_ == 3 ? -90.0 : 0.0; }
+    static constexpr float kSidePiranhaReach = 24.0f;  // = kPiranhaHeight (Enemy.cpp), the upright plant's length
     float piranhaSink() const { return kind_ == Kind::Piranha ? sink_ : 0.0f; }  // how far a plant is down its pipe (0 = out)
     float vx() const { return vx_; }
     float vy() const { return vy_; }
@@ -273,7 +289,7 @@ private:
     bool bubbled_ = false;
     int shellAge_ = 0;  // ticks resting as a shell (carriable() gate)
     bool spikeDiagonal_ = false;
-    bool piranhaDown_ = false;
+    int piranhaDir_ = 0;  // 0 up, 1 right, 2 down, 3 left (setPiranhaDirection)
     int type_ = 0;
     float walkH_ = 0;
     bool faceLeft_ = true;  // the original's facing flag (GameObjectBase +0xc0; enemies start facing left)

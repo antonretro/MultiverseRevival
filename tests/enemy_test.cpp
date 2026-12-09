@@ -259,6 +259,23 @@ int main() {
         CHECK(!left.enemyAhead(right) && right.enemyAhead(left), "Only the enemy ahead in the walking direction counts");
     }
 
+    {
+        // Sideways Piranha Plants (Direction 1 right / 3 left, Demo 2.1 +0x160): they come out of the wall beside them and go
+        // back into it, so hidden they sit wholly behind the wall face (X -+ 8), never in the open air under a block.
+        Enemy right(Enemy::Kind::Piranha, 104, 120), left(Enemy::Kind::Piranha, 104, 120), up(Enemy::Kind::Piranha, 104, 120);
+        right.setPiranhaDirection(1);
+        left.setPiranhaDirection(3);
+        for (Enemy* p : {&right, &left, &up}) { p->setType(3003); p->activate(); }
+        CHECK(right.sidePiranha() && left.sidePiranha() && !up.sidePiranha(), "Direction 1 / 3 are sideways plants, 0 is upright");
+        CHECK(right.sideAngle() == 90.0 && left.sideAngle() == -90.0, "Turned 90 (head right) / -90 (head left) as FUN_0046da80");
+        // Starts hidden (sink 26): the plant's right edge (middle + 12) is behind the wall face at 96.
+        CHECK(right.x() + 12.0f <= 96.0f + 0.01f && left.x() - 12.0f >= 112.0f - 0.01f, "Hidden sideways plants are inside their wall");
+        CHECK(right.y() == 128.0f && right.height() == 16.0f, "A sideways plant is one row tall, centred on Y");
+        float maxRight = -1e9f;
+        for (int i = 0; i < 180; ++i) { right.tick(room, g, 1000.0f); maxRight = std::max(maxRight, right.x() + 12.0f); }
+        CHECK(std::fabs(maxRight - 120.0f) < 0.6f, "Fully out it reaches 24 px from the wall face (96 -> 120)");
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

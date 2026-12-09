@@ -3677,6 +3677,12 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         if (useSheet == sheet) fi = e.frame(e.animTick(tick_));
         if (fi < 0 || fi >= static_cast<int>(useSheet->frames.size())) continue;
         const SpriteFrame& f = useSheet->frames[fi];
+        if (e.sidePiranha()) {  // Direction 1 / 3: the upright picture turned +-90 around the plant's middle (Enemy.h x())
+            const SDL_Rect src{f.x, f.y, f.w, f.h};
+            const float mx = e.x(), my = e.y() - e.height() * 0.5f;
+            drawTextureEx(renderer_, useTex, &src, worldDst(mx - f.w * 0.5f, my - f.h * 0.5f, f.w, f.h, cx, cy), e.sideAngle(), SDL_FLIP_NONE);
+            continue;
+        }
         // The placed flip mirrors the picture: left/right around X, upside down around the box's middle (the box stays).
         const bool mirrorV = e.artFlipV() != e.ceilingPiranha();
         const bool fx = e.flipX() != e.artFlipH(), fy = e.flipY() != mirrorV;

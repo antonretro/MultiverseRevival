@@ -61,7 +61,7 @@ void Enemy::floatFrozen(bool inWater, float gravity, const CollisionFn& c, uint3
 }
 
 float Enemy::height() const {
-    if (kind_ == Kind::Piranha) return kPiranhaHeight;
+    if (kind_ == Kind::Piranha) return sidePiranha() ? 16.0f : kPiranhaHeight;  // sideways: one row tall (Enemy.h x())
     if (kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa)
         return (state_ == State::Walk) ? std::max(24.0f, walkH_) : 14.0f;  // walking Koopa is tall (16x27 frame; inferred)
     if (state_ == State::Walk && walkH_ > 14.0f) return walkH_;
