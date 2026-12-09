@@ -2617,8 +2617,10 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         // Talk hint (Demo 2.1): a dark bubble over an NPC that has something to say, shown while it is not talking, Mario near
         // or not. Etc.sprite frame 0x2b ("!!") for a press-Up NPC (Trigger 1), 0x2a ("....") for a walk-up one (Trigger 0)
         // [C art: Demo 2.1 Etc.png; which bubble per Trigger is measured: Beginner Brothers 1 / Mushroomlion (Trigger 1) show
-        // "!!", Rolla Koopa Lane (Trigger 0) shows "...."]. Drawn at 160/255 alpha, centred on X, its bottom (offset 8,13) 4 px
-        // over a picture NPC's top and 6 px over a sheet NPC's frame top [measured from 2.1 captures, E:/mvr_tmp/parity].
+        // "!!", Rolla Koopa Lane (Trigger 0) shows "...."]. Drawn at 160/255 alpha, centred on X, its bottom (offset 8,13) 3 px
+        // over a picture NPC's top and 4 px over a sheet NPC's frame top, bobbing up by 2 * sin(0.2 * tick) [I: fitted to 466
+        // first-frame Demo 2.1 draws at ticks 1-35 (E:/mvr_tmp/parity/draw2/orig): 0.397 / 0.779 / 1.129 / 1.435 / 1.971 px up
+        // at ticks 1 / 2 / 3 / 4 / 7; the old 4 / 6 were read off captures at the top of the bob].
         // Ours: hidden exactly while our press-to-talk prompt is over this NPC (no two bubbles): when talkPrompt() wants it
         // (same test: not dying, no dialogue open) and while that prompt is still fading out (talkSmooth_, ~0.27 s).
         const int npcIdx = static_cast<int>(&npc - b3_.npcs.data());
@@ -2631,7 +2633,8 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             if (etcTex && hint < static_cast<int>(etc->frames.size()) && etc->frames[static_cast<size_t>(hint)].w == 17 &&
                 etc->frames[static_cast<size_t>(hint)].h == 13) {  // the Demo 2.1 sheet's layout only
                 SDL_SetTextureAlphaMod(etcTex, 160);
-                drawFrame(etc, etcTex, hint, npc.x(), npcTop - (drawnArt ? 4.0f : 6.0f), cx, cy);
+                const float bob = 2.0f * std::sin(0.2f * static_cast<float>(tick_));
+                drawFrame(etc, etcTex, hint, npc.x(), npcTop - (drawnArt ? 3.0f : 4.0f) - bob, cx, cy);
                 SDL_SetTextureAlphaMod(etcTex, 255);
             }
         }
