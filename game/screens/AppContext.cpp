@@ -509,8 +509,8 @@ void AppContext::applyWindow() {
     mvr::anim::setLight(true);  // New 3DS budget: 1-rect shadows, stagger cap 5 (section 17.5)
 #endif
     viewer.setReduceMotion(config.reduceMotion);  // and no pop-in on level message boxes
-    mvr::BitmapFont::setOutlineEnabled(config.textOutline != 2);  // Options > Text outline (Auto: the HUD decides per style)
-    viewer.setTextOutlineMode(config.textOutline);
+    mvr::BitmapFont::setOutlineEnabled(config.textOutline == 1);  // Options > Text outline (Off by default: 2.1 draws none)
+    viewer.setTextOutlineMode(config.textOutline == 1 ? 1 : 2);
     viewer.setHdTextures(config.hdTextures && !config.performanceMode);
     viewer.setPerformanceMode(config.performanceMode);  // Options > Performance mode: no ground decorations
     mvr::screenLayout().pixelPerfect = config.pixelPerfect;  // Options > Pixel grid (off = Smooth: free rendering)

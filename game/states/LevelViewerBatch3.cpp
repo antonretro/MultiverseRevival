@@ -954,6 +954,31 @@ void LevelViewer::tickCratePieces() {
              ps.end());
 }
 
+// The base knocked-away reaction (Demo 2.1 FUN_005ab5e0: vy = -3.0, pushed away from the source) for the Batch 3 enemies, whose own
+// classes just flipped a "gone" flag on a bump: they vanished on the spot (Anthony, rows 56 / 73). One shared path: the body keeps the
+// frame it had, turned upside down, flies up and falls off the screen; the kick sound and 100 points (the stage's combo chain).
+void LevelViewer::spawnDeathGhost(int type, const char* anim, int frame, float x, float feetY, bool faceLeft, float fromX) {
+    b3_.deathGhosts.push_back({type, anim, frame, x, feetY, x >= fromX ? 1.0f : -1.0f, -3.0f, !faceLeft, 0});
+    playSE("Kicked");
+    awardKill(100);
+}
+
+void LevelViewer::tickDeathGhosts() {
+    auto& gs = b3_.deathGhosts;
+    for (auto& g : gs) {
+        ++g.age;
+        g.x += g.vx;
+        g.vy = std::min(g.vy + 0.3f, 4.0f);
+        g.y += g.vy;
+    }
+    const float bottom = camY_ + screenLayout().worldH + 48.0f;
+    gs.erase(std::remove_if(gs.begin(), gs.end(), [&](const auto& g) { return g.y > bottom || g.age > 600; }), gs.end());
+}
+
+void LevelViewer::drawDeathGhosts(int cx, int cy) {
+    for (const auto& g : b3_.deathGhosts) drawEnemyTypeFrame(g.type, g.anim, g.frame, g.x, g.y, g.flip, cx, cy, 180.0);
+}
+
 void LevelViewer::drawCratePieces(int cx, int cy) {
     if (b3_.cratePieces.empty()) return;
     SDL_Texture* ct = textures_ ? textures_->get("Crate") : nullptr;
@@ -1903,6 +1928,8 @@ void LevelViewer::updateBatch3() {
     updateVehicles();
     updateHelmets();
 
+    tickDeathGhosts();
+
     // Wigglers (3039).
     auto solidCheck = [this](int tx, int ty) {
         for (const auto& es : b3_.enemyStops)
@@ -2028,6 +2055,12 @@ void LevelViewer::updateBatch3() {
     // (3068 is CustomEnemy now, updateCustomEnemies below.)
     for (VariantEnemy& v : b3_.variants) {
         v.tick(solidCheck, stageH, px);
+        // A stunned Goombud (Galoomba base) is kicked away by a touch: it flies off upside down with the kick sound and points.
+        if (v.type == 3074 && v.stomped() && !isFalling && std::fabs(px - v.x) < mw * 0.5f + v.halfWidth() && py > v.y - v.boxHeight() && py - ph < v.y) {
+            spawnDeathGhost(3074, "Walk", 210, v.x, v.y, v.faceLeft(), px);
+            v.remove();
+            continue;
+        }
         bool stomp = false, hurt = false;
         if (v.checkMario(px, py, mw, ph, isFalling, stomp, hurt)) {
             if (stomp) {
@@ -2284,7 +2317,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     // Wigglers (3039).
     for (const Wiggler& w : band(b3_.wigglers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.wigglers, w);
         if (!w.active()) continue;
-        const bool flip = !w.isFaceLeft();
+        // Every Wiggler picture (2.1 Enemy sheet frames 0x8c.., NSMB / NSMBU / NSMBWii E_Wiggler) faces RIGHT: mirror it while it
+        // walks left so the head leads (it was mirrored the other way: walked backwards, row 63).
+        const bool flip = w.isFaceLeft();
         const auto& segs = w.segments();
         for (size_t i = segs.size(); i-- > 0;) {
             const int segFi = (w.isAngry() ? 0x92 : 0x8d) + static_cast<int>(((tick_ / 8) + i) & 1);

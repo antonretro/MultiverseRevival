@@ -154,8 +154,8 @@ void Hud::drawModern(SDL_Renderer* r, TextureCache& tex, const HudValues& v, int
     } else if (v.hpSlots > 0) {
         const int hy = v.hpSectionHeight + 6 + 8;
         int hx = 16 + 4;
-        frame(r, tex, 33, hx, hy);
-        if (33 < static_cast<int>(sheet_.frames.size())) hx += (sheet_.frames[33].w + 1) / 2 + 4;
+        // Frame 33 is two overlapping white hearts with a red outline (2.1's Hud.png art). Beside the red hearts it read as
+        // a broken icon (Anthony, build 7, row 60), so no label is drawn: the heart row alone is the HP meter. Ours.
         for (int i = 0; i < v.hpSlots; ++i) {
             const int f = i < v.hp ? 34 : i < v.hpMax ? 35 : 36;
             if (f >= static_cast<int>(sheet_.frames.size())) break;

@@ -1109,6 +1109,9 @@ struct VariantEnemy {
     // Enemy.sprite 205 in state 0x48 [C]; how long it stays: the flat Goomba's 30 ticks [I]. Goombud (Galoomba base,
     // FUN_004949d0) has no flat frame: drawn upside down, the stunned Galoomba's look [guess].
     static constexpr int kStompedTicks = 30;
+    // A stomped Goombud does not die: its Galoomba base lies stunned upside down and gets up again (Enemy::kGaloombaStunTicks, played
+    // side by side in Demo 2.1; 7.8 Galoomba the same), and a touch kicks it away (LevelViewerBatch3). It used to vanish after 30 ticks.
+    static constexpr int kGoombudStunTicks = 320;
     bool stomped() const { return stomped_ > 0; }
     // A bump defeats a walker (Goombrat, Goombud; they die to a plain stomp). Piranhas sit in pipes: not touched [I].
     void bumpDefeat() { if (walks()) gone_ = true; }
@@ -1129,7 +1132,7 @@ struct VariantEnemy {
     void tick(const SolidFn& solid, float floorY, float marioX = 1.0e9f) {
         if (gone_) return;
         if (stomped_ > 0) {
-            if (--stomped_ == 0) gone_ = true;
+            if (--stomped_ == 0 && type != 3074) gone_ = true;  // a Goombud gets up and walks on (Galoomba base, row 56)
             return;
         }
         if (walks()) {
@@ -1182,7 +1185,7 @@ struct VariantEnemy {
         if (gone_ || stomped_ > 0) return false;
         if (walks()) {
             if (!walkerTouch(x, y, halfWidth(), boxHeight(), mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
-            if (stompBounce) stomped_ = kStompedTicks;
+            if (stompBounce) stomped_ = type == 3074 ? kGoombudStunTicks : kStompedTicks;
             return true;
         }
         if (isPiranha()) {

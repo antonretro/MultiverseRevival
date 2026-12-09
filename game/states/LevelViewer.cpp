@@ -1042,13 +1042,29 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
     defeat(b3_.rockyWrenches);
     defeat(b3_.magikoopas);
     for (VariantEnemy& ve : b3_.variants)  // public x / y members
-        if (!ve.gone() && on(ve.x, ve.y)) { ve.bumpDefeat(); ++n; }
+        if (!ve.gone() && on(ve.x, ve.y)) {
+            if (ve.walks()) spawnDeathGhost(ve.type, "Walk", (ve.type == 3060 ? 203 : 208) + static_cast<int>((tick_ / 16) & 1), ve.x, ve.y, ve.faceLeft(), bcx);
+            ve.bumpDefeat();
+            ++n;
+        }
     const auto defeatHp = [&](auto& list) {
         for (auto& e : list)
             if (!e.defeated() && on(e.x(), e.y())) { e.bumpDefeat(); ++n; }
     };
-    defeatHp(b3_.rexes);
-    defeatHp(b3_.chucks);
+    // Rex and the Chargin' Chuck fly off upside down like every knocked-away enemy (they used to just vanish; row 73).
+    for (RexEnemy& rx : b3_.rexes)
+        if (!rx.defeated() && on(rx.x(), rx.y())) {
+            if (rx.squashedOnce()) spawnDeathGhost(3083, "SquishedWalk", 235 + static_cast<int>((tick_ % 8) / 4), rx.x(), rx.y(), rx.faceLeft(), bcx);
+            else spawnDeathGhost(3083, "Walk", 233 + static_cast<int>((tick_ % 16) / 8), rx.x(), rx.y(), rx.faceLeft(), bcx);
+            rx.bumpDefeat();
+            ++n;
+        }
+    for (ChargingChuck& cc : b3_.chucks)
+        if (!cc.defeated() && on(cc.x(), cc.y())) {
+            spawnDeathGhost(3031, "Run", 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), player_.x() > cc.x(), bcx);
+            cc.bumpDefeat();
+            ++n;
+        }
     defeatHp(b3_.pokeys);
     // Bob-omb: the bump is message 0x4a with hit type 2 (the comment above) [C]; FUN_0047ee10 takes type 2 unless lit (0x97), and
     // the handler FUN_0047cc70 knocks it away (state 9: no fuse, no explosion) [C]; it sets vx / vy only for the sources
@@ -5144,6 +5160,7 @@ void LevelViewer::render(double alpha) {
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) {
         drawEffects(cx, cy);      // effects: 81, above everything in the level
         drawCratePieces(cx, cy);  // EffectCrateDebris: 0x51 = 81 too (vf55 @004cd0d0 [C])
+        drawDeathGhosts(cx, cy);  // a defeated enemy falling off the screen
     }
     if (!hideObjects_) drawSpeech(cx, cy);
     { MVR_PROF(10, "darkness"); drawDarkness(cx, cy); }

@@ -249,7 +249,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kCharacter: return c.character;
     case kUpdates: return c.checkUpdates ? "On" : "Off";
     case kNeoarcPictures: return c.neoarcPictures ? "On" : "Off";
-    case kTextOutline: return c.textOutline == 1 ? "On" : c.textOutline == 2 ? "Off" : "Auto";
+    case kTextOutline: return c.textOutline == 1 ? "On" : "Off";
     case kMenuLook: return c.classicMenus ? "Classic" : "Modern";
     case kLogo: return titlelogo::normalise(c.logo);
     case kHeaderFont: {
@@ -300,7 +300,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kView: return {"Original", "Fill", "Large"};
 #endif
     case kFrameRate: return {"60", "Monitor", "Unlimited"};
-    case kTextOutline: return {"Auto", "On", "Off"};
+    case kTextOutline: return {"Off", "On"};
     case kShake: return {"Off", "Weak", "Normal", "Strong", "Double"};  // ScreenShakeStrength 0, 25, 50, 75, 100
     case kMenuLook: return {"Modern", "Classic"};
     case kLogo: return titlelogo::choices();
@@ -336,7 +336,7 @@ int OptionsScreen::choiceIndex(int item) const {
     case kView: return config.viewMode;
 #endif
     case kFrameRate: return config.frameRate;
-    case kTextOutline: return config.textOutline;
+    case kTextOutline: return config.textOutline == 1 ? 1 : 0;
     case kShake: return std::clamp((config.screenShakeStrength + 12) / 25, 0, 4);
     case kMenuLook: return config.classicMenus ? 1 : 0;
     case kLogo: {
@@ -461,7 +461,7 @@ std::string OptionsScreen::description(int item) const {
     case kCharacter: return "Who you play as: sprites and the HUD head. A style can limit who plays.";
     case kUpdates: return "Looks for a new version when the game starts (needs the online server).";
     case kNeoarcPictures: return "LEVELS > ONLINE > Discord server: show each level's picture from neoarc's level-sharing forum.";
-    case kTextOutline: return "A black outline round text over the game. Auto: each game style decides (retro styles have none).";
+    case kTextOutline: return "A black outline round text and icons over the game. Off by default, like the original.";
     case kLanguage: return "The language of the editor and menus. Text not translated yet stays in English.";
     case kAccent: return "The colour of everything selected. \"Follow style\" uses each game style's own colour.";
     case kUiTheme: return "The colours of every menu and the editor. Each part of the game keeps its own accent on top.";
