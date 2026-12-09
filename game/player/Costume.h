@@ -52,6 +52,7 @@ constexpr int kPoints = 1000;
 //   1001 Hotel Mario (Philips CD-i; sheet cut by tools/build_hotelmario_costume.py, ships in data/ours)
 //   1002 Yumetaro (Sunsoft's Gimmick!; built on the player's PC from their own ROM by tools/build_gimmick_costume.py, never in git)
 //   1003 Noob (Anthony's own art)
+//   1004 Smiley (Anthony's character Verity, renamed; tools/animation/art/smiley_pixel.py)
 // They used to be 164-167 (Beta 5); migrateLegacy maps old numbers on load (profile, level pools and items) and the new number is
 // written back on the next save.
 constexpr int kOursFirst = 1000;
@@ -59,6 +60,7 @@ constexpr int kPaintra = 1000;
 constexpr int kHotelMario = 1001;
 constexpr int kYumetaro = 1002;
 constexpr int kNoob = 1003;
+constexpr int kSmiley = 1004;
 constexpr int kOursLast = 1999;
 inline bool isOurs(int costume) { return costume >= kOursFirst && costume <= kOursLast; }
 // The Beta 5 number of one of ours (164 Paintra, 165 Noob, 166 Yumetaro, 167 Hotel Mario) -> its Revival number; else unchanged.
