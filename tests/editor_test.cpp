@@ -210,7 +210,11 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                   "...and the theme the level has, in that style's list");
             closePicker();
             CHECK(viewer.levelData().value("GameTheme", std::string()) == p.style, "...and the level file keeps the pack's name");
-            CHECK(lowerS(cat.real(p.style, theme).style) == lowerS(p.style), "A DEMO2-pack level still resolves to the pack's own art (real)");
+            {  // b6-styledupe: it draws with the entry's winning copy; only a theme just the pack has stays the pack's
+                const std::string drawn = lowerS(cat.real(p.style, theme).style);
+                CHECK(drawn == lowerS(cat.winnerOf(base)) || drawn == lowerS(p.style),
+                      "A DEMO2-pack level draws with its entry's winning copy (the pack only for a theme just it has)");
+            }
             ranPack = true;
             break;
         }

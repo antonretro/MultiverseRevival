@@ -65,7 +65,20 @@ public:
     // Twins (ours, Beta 6): a style shown inside another style's picker entry instead of beside it ("" = listed itself).
     // SML1GB -> SML1 (the same art in Game Boy green; its themes join as "<Theme> (Game Boy)"); a "<Style> DEMO2" community
     // pack (YH2014_FR's Demo 2.1 port of a style a data folder ships) -> that style (only themes the style lacks join it).
+    // Also (b6-styledupe, judged by content: the pack's files are the official style's own art plus SMB's, not a new
+    // look): "SML2 Up-To-Date" -> SML2, "SMM" -> MegaSMM (kPackCopies in the .cpp). A level naming a twin opens as its
+    // entry (canonical), keeping its own GameTheme text.
     std::string twinOf(const std::string& style) const;
+    // Which copy draws a picker entry (ours, b6-styledupe; Anthony: "no duplicates, use the best version of everything"):
+    // the official style, unless one of its twin packs is a full superset of it (every Sprite file and every theme the
+    // official folders have) and the official style has no copy in the main data folder (Demo 2.1 always wins). The
+    // winner's themes come first; a theme only another copy has joins the entry, drawn from that copy.
+    std::string winnerOf(const std::string& entry) const;
+    // Why winnerOf picked what it did, one line (logged once per entry with twins; tests).
+    std::string pickReason(const std::string& entry) const;
+    // A twin pack's tile picture for this theme is its own: it exists and is not a byte copy of SMB's shared
+    // Resources/Sprite picture of that name (most community packs ship SMB's art in every slot they did not redraw).
+    bool hasOwnArt(const std::string& pack, const std::string& theme) const;
     // A style's own picture folders (ours, the Super Mario Maker rule): its GameThemes/<style>/Sprite in every data
     // folder, the E add-ons merged into it, its BaseTheme's, and for SMB and the original releases' SMB-based styles
     // (City, MegaSMM, SMBLL, SMO) the shared Resources/Sprite (SMB's art).
@@ -99,6 +112,8 @@ private:
     mutable std::map<std::string, std::vector<std::string>> own_;
     mutable std::map<std::string, std::map<std::string, Extra>> extras_;
     mutable std::map<std::string, std::vector<std::string>> merged_;
+    mutable std::map<std::string, std::pair<std::string, std::string>> winners_;  // lower-case entry -> (winner, reason)
+    mutable std::map<std::string, std::string> twins_;  // lower-case pack style -> its entry ("" = none), see twinOf
 };
 
 }  // namespace mvr

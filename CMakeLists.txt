@@ -1168,6 +1168,13 @@ if(MINGW)
     target_link_options(mvr_sml2dx_alias_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# One picker entry per real style, best copy wins (b6-styledupe): build/mvr_style_dupe_tests (no game data needed)
+add_executable(mvr_style_dupe_tests tests/style_dupe_test.cpp)
+target_link_libraries(mvr_style_dupe_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_style_dupe_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # Door key flight: build/mvr_door_key_tests
 add_executable(mvr_door_key_tests tests/door_key_test.cpp)
 target_link_libraries(mvr_door_key_tests PRIVATE mvr_game)

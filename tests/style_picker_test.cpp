@@ -109,18 +109,38 @@ int main(int argc, char** argv) {
             return std::any_of(th.begin(), th.end(), [&](const std::string& x) { return lower(x) == lower(n); });
         };
         const StyleCatalog::PackInfo* p = StyleCatalog::packFor(tw);
-        const auto own = p ? cat.themes(tw) : cat.themes(base);  // a pack keeps its own list (levels naming it still load)
+        // The pack's own list (themes(tw) is now its entry's list: a twin opens as its entry, b6-styledupe).
+        const auto own = p ? cat.settings(tw).themeNames(cat.spriteDirs(tw)) : cat.themes(base);
         for (const std::string& t : own) {
             if (!p) break;
-            if (!cat.hasArt(tw, t)) continue;  // a slot with no picture of its own is the no-art hide rule's, not a loss
+            if (!cat.hasOwnArt(tw, t)) continue;  // no picture of its own (or SMB's copied in): the no-art hide rule's, not a loss
             const std::string to = StyleCatalog::rename(base, t);
             if (!in(t) && !(to.size() && in(to))) { lost = true; std::printf("  lost theme: %s / %s\n", tw.c_str(), t.c_str()); }
+            const StyleCatalog::Pair c = cat.canonical(tw, t);
+            if (lower(c.style) != lower(base) || !in(c.theme)) {
+                lost = true;
+                std::printf("  twin level does not open in its entry: %s / %s -> %s / %s\n", tw.c_str(), t.c_str(), c.style.c_str(), c.theme.c_str());
+            }
         }
         if (!p)
             for (const std::string& t : std::vector<std::string>{"Overworld", "Underground", "Castle"})
                 if (!in(t + " (Game Boy)")) { lost = true; std::printf("  lost theme: SML1GB / %s\n", t.c_str()); }
     }
     CHECK(!lost, "Every theme of a style folded into another stays reachable from that style's entry");
+
+    // b6-styledupe: the content-judged copies ("SML2 Up-To-Date" = SML2, "SMM" = MegaSMM) are not listed beside their official
+    // style, levels naming them (by style or by pack folder) open in that entry, and every entry with twins has a logged pick.
+    bool copyListed = false, pickMissing = false;
+    for (const StyleCatalog::PackInfo& p : StyleCatalog::packs()) {
+        const std::string base = cat.twinOf(p.style);
+        if (base.empty()) continue;
+        if (std::find(styles.begin(), styles.end(), p.style) != styles.end()) { copyListed = true; std::printf("  copy listed: %s\n", p.style.c_str()); }
+        if (lower(cat.canonical(p.id, "").style) != lower(base)) { copyListed = true; std::printf("  pack folder name %s does not open as %s\n", p.id.c_str(), base.c_str()); }
+        if (cat.pickReason(base).empty()) pickMissing = true;
+        if (list) std::printf("pick: %s -> %s (%s)\n", base.c_str(), cat.winnerOf(base).c_str(), cat.pickReason(base).c_str());
+    }
+    CHECK(!copyListed, "No pack that is a copy of an official style is listed beside it; its saved names open that style");
+    CHECK(!pickMissing, "Every merged style has a pick reason");
     std::printf("%d styles listed\n", static_cast<int>(styles.size()));
     return failures ? 1 : 0;
 }
