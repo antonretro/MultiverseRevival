@@ -821,6 +821,21 @@ static void inGame(const std::vector<std::string>& dirs) {
         for (int i = 0; i < 600 && ev == LevelViewer::Event::None; ++i) { v.tick(); ev = v.takeEvent(); }
         CHECK(ev == LevelViewer::Event::Died, "Grinder V1: touching the saw kills small Mario");
 
+        // NPC talk in play: from the tile beside (no overlap), Mario turns to face a person; a sign does not turn him.
+        v.newLevel("b3npc");
+        put(v, "EventObject", {{"Type", 6032}, {"X", 200.0}, {"Y", 208.0}, {"NpcType", 1}, {"Message", "Hi Mario"}});
+        v.startPlaytest(220, 208);
+        const bool facedRight = v.player().facing() == 1;
+        v.tick();
+        CHECK(!v.batch3().npcs.empty() && v.batch3().npcs[0].isTalking(), "NPC in play: walking up beside a touch NPC (20 px) talks");
+        CHECK(facedRight && v.player().facing() == -1, "NPC in play: Mario turns to face the NPC he talks to");
+        v.newLevel("b3sign");
+        put(v, "EventObject", {{"Type", 6032}, {"X", 200.0}, {"Y", 208.0}, {"NpcType", 2}, {"Message", "READ"}});
+        v.startPlaytest(180, 208);  // left of the sign, still facing left from the talk above: a sign must not turn him right
+        const int before = v.player().facing();
+        v.tick();
+        CHECK(!v.batch3().npcs.empty() && v.batch3().npcs[0].isTalking() && v.player().facing() == before, "NPC in play: reading a sign does not turn Mario");
+
         auto key = [&](SDL_Keycode k, bool down) {
             SDL_Event e{};
             e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
