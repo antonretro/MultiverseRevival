@@ -418,7 +418,14 @@ public:
     GameConfig config;
     // kWonder3D picks the renderer before the window opens (app/main.cpp): the value the game started with. A different
     // value shows "Restart to apply" (a renderer cannot change mid-run).
-    bool wonder3dAtLaunch = true;  // the default (on)
+    bool wonder3dAtLaunch = false;  // the default (off)
+    // Wonder 3D backgrounds differs from the launch value: the caller offers "Restart now" (game/screens/Options.cpp).
+    bool restartNeeded() const { return config.wonder3d != wonder3dAtLaunch; }
+    // Its question. From the pause menu it also says the stage's progress is lost (the new copy starts at the title).
+    static std::string restartQuestion(bool on, bool fromPause) {
+        return std::string(on ? "Restart now to turn on Wonder 3D backgrounds?" : "Restart now to turn off Wonder 3D backgrounds?") +
+               (fromPause ? " Your progress in this stage will be lost." : "");
+    }
     // Peach on the Character row (Beta 6 #24a): only when the playing style has a real Peach sheet (the caller sets it on open).
     bool peachAvailable = true;
     std::vector<int> characterChoices() const;  // the row's heroes as indices into character::kNames

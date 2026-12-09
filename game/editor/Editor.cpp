@@ -787,8 +787,12 @@ void Editor::command(const std::string& id) {
     else if (id == "botsettings") openBotSettings();
     else if (id == "ingame") playInGame();
     else if (id == "settings") {
-        if (modern()) { clearSelection(); showProperties(); }
-        else { settingsFocus_ = 0; mode_ = Mode::Settings; }
+        // Stage properties (Home ribbon, Stage menu, Esc menu): always the Stage settings window. The modern layout only
+        // focused the Properties panel, so with that panel already open on the stage (Anthony's layout: docked left) the
+        // button did nothing visible (Beta 6: "That button doesn't work anymore"). The panel shows the stage again after.
+        if (modern()) clearSelection();
+        settingsFocus_ = 0;
+        mode_ = Mode::Settings;
     }
     else if (id == "customblocks") openCustomBlocks();
     else if (id == "manage") {

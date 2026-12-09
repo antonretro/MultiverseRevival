@@ -13,6 +13,7 @@ struct NavState {
     bool editorPlaytesting = false;  // the editor is play-testing
     bool editorPicking = false;      // the editor's Open list (level pictures) is up
     bool askOverMap = false;         // the yes / no question is over the world map
+    bool askOverPause = false;       // the yes / no question is over a paused stage (Pause > Options > Restart now)
 };
 
 struct ScreenFlags {

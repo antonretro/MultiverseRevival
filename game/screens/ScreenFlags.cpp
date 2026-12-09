@@ -27,6 +27,11 @@ ScreenFlags flagsFor(ScreenId s, const NavState& nav) {
     f.kitAccent = any(s, {S::StageSelect, S::Credits, S::Controls, S::Pause, S::Confirm, S::Result, S::Ask, S::Server, S::Update,
                           S::Changelog, S::Music, S::Social, S::Mail, S::Help, S::Gallery, S::Shop, S::MyLevels});
     f.pausesMusic = any(s, {S::Pause, S::Confirm}) || (f.inOptions && nav.optionsReturn == S::Pause);
+    if (s == S::Ask && nav.askOverPause) {  // asked over a paused stage: no title demo runs on it, its music stays held
+        f.overTitle = false;
+        f.attractFade = false;
+        f.pausesMusic = true;
+    }
     f.allowsWorkshop = any(s, {S::Title, S::Levels, S::Play, S::Pause}) || (s == S::Editor && !nav.editorPlaytesting);
     f.allowsDevOverlays = s != S::Play && s != S::Editor;
     // Touch overlay only where Mario is played (Beta 5): menus get plain taps, so no d-pad / button zone eats a tap on a row.
