@@ -78,7 +78,11 @@ void LevelViewer::loadPreviewStage(const std::string& style, const std::string& 
 
 std::vector<std::string> LevelViewer::previewThemes(const std::string& style) {
     // The catalog knows a style's themes: no sample stage (setupLevel loads sheets and costs tens of ms) just for a list.
-    std::vector<std::string> names = catalog_.themes(style);
+    std::vector<std::string> names;
+    try {
+        names = catalog_.themes(style);
+    } catch (...) {  // #107: a style whose settings file is bad lists the standard four, never crashes the picker
+    }
     if (names.empty()) names = {"Overworld", "Underground", "Castle", "Underwater"};  // as themeNames()
     return names;
 }

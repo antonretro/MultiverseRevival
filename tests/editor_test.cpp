@@ -1281,6 +1281,48 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         key(ed, SDLK_ESCAPE);
         CHECK(!ed.themeMenuOpen(), "Esc closes the picker (decodes still in flight are dropped)");
     }
+    if (SDL_getenv("MVR_THEME_STRESS")) {  // #107: open the picker on, and apply, EVERY style / theme: nothing may throw or crash
+        const std::string oldStyle = viewer.levelData().value("GameTheme", std::string("SMB"));
+        const std::string oldTheme = viewer.levelData().value("Theme", std::string());
+        int n = 0, bad = 0;
+        Uint32 worstOpen = 0, worstFirst = 0, totalFull = 0;
+        for (const std::string& st : viewer.styleNames()) {
+            std::vector<std::string> ths;
+            try { ths = viewer.previewThemes(st); } catch (...) { ++bad; std::printf("STRESS: theme list of %s threw\n", st.c_str()); }
+            try {
+                viewer.levelData()["GameTheme"] = st;
+                viewer.levelData()["Theme"] = ths.empty() ? std::string() : ths.front();
+                viewer.applySettings();
+                const Uint32 t0 = SDL_GetTicks();
+                key(ed, SDLK_t, KMOD_LCTRL);
+                const Uint32 tOpen = SDL_GetTicks() - t0;
+                ed.renderUi();
+                const Uint32 tFirst = SDL_GetTicks() - t0;
+                for (int i = 0; i < 12; ++i) { ed.tick(); ed.renderUi(); }
+                totalFull += SDL_GetTicks() - t0;
+                worstOpen = std::max(worstOpen, tOpen);
+                worstFirst = std::max(worstFirst, tFirst);
+                std::printf("STRESS: %-28s %3zu themes open %4u ms first frame %4u ms, +12 frames %5u ms\n", st.c_str(), ths.size(), tOpen, tFirst,
+                            SDL_GetTicks() - t0);
+                key(ed, SDLK_ESCAPE);
+                for (const std::string& th : ths) {
+                    viewer.levelData()["Theme"] = th;
+                    viewer.applySettings();
+                    ed.renderUi();
+                    ++n;
+                }
+            } catch (const std::exception& ex) {
+                ++bad;
+                std::printf("STRESS: %s threw: %s\n", st.c_str(), ex.what());
+            }
+        }
+        std::printf("STRESS: %d theme applies, worst open call %u ms, worst first frame %u ms, all styles open+12 frames %u ms\n", n, worstOpen,
+                    worstFirst, totalFull);
+        CHECK(bad == 0, "Theme stress: every style and theme opens and applies without an exception");
+        viewer.levelData()["GameTheme"] = oldStyle;
+        viewer.levelData()["Theme"] = oldTheme;
+        viewer.applySettings();
+    }
     {  // background theme pictures: made while the editor is idle, without touching the open level
         const std::string before = viewer.levelData().dump();
         const std::string musicBefore = Audio::get().musicStyle();
