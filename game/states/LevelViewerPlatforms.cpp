@@ -47,13 +47,13 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
     const std::vector<PlatformCell> cells = platformCellsOf(o);
     for (const PlatformCell& c : cells) {
         if (c.tx < 0 || c.ty < 0 || c.tx >= level_.widthTiles || c.ty >= level_.heightTiles) continue;
-        // Original SemiSolid::draw @005f6b50: body priority 14, top priority 15.
+        // Original SemiSolid::draw @005f6b50: body priority 14, top priority 15; Solid 1027 = main tiles, 15 (platformCellPriority).
         int tile = c.tile;
         bool darker = false;
         // Solid 1027 in a style whose tile sheet has no art at its cells (desert sheets: Anthony's invisible 8x8 block; the palette
         // icon, cell 195, is blank too): the chain in solidArtTile, so an already placed Solid is never invisible.
         if (type == 1027) tile = solidArtTile(c.tile, c.ty == y, darker);
-        backTiles_.push_back({c.tx, c.ty, tile, 0, c.coll == PlatformCell::Coll::Semi ? 15 : 14, false, darker, y, false, -1, num("Layer", 0)});
+        backTiles_.push_back({c.tx, c.ty, tile, 0, platformCellPriority(c), false, darker, y, false, -1, num("Layer", 0)});
         uint8_t& s = structureSolid_[static_cast<size_t>(c.ty) * level_.widthTiles + c.tx];
         if (c.coll == PlatformCell::Coll::Solid) s = 1;
         else if (c.coll == PlatformCell::Coll::Semi && s == 0) s = 2;
