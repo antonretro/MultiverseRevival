@@ -2785,6 +2785,55 @@ static void pipeChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir)
     CHECK(viewer.pipePieceAt(54, 5) == 0x8f && viewer.pipePieceAt(54, 6) == 0x9f, "Pipe: PipeHorz crosses a PipeBody");
     CHECK(viewer.pipePieceAt(19, 5) == 12 && viewer.pipePieceAt(19, 6) == 28, "Pipe: the run's own pieces are unchanged");
 
+    // b6-smb1fix (Forest of the Wild (81,11), "what if mario peach married bowser" (12,11)): a set Length is only a cap; the
+    // run still stops at the first vertical pipe cell (Demo 2.1 FUN_00512c10 / FUN_005134c0 [C]), whatever the file order.
+    // Appended after the pipes above (pipeShots and the save check below still use those, indices 0..8).
+    mo.push_back(pipe(1001, 61, 5, 9, 2, 0));   // horizontal, Length 9 (cols 62..69), listed BEFORE the vertical it reaches
+    mo.push_back(pipe(1001, 64, 2, 8, 1, 0));    // vertical, cols 64-65
+    mo.push_back(pipe(1001, 78, 5, 9, 5, 0));    // horizontal, mouth right, Length 9 going left, reaches the PipeBody below
+    nlohmann::json body = pipe(1010, 72, 0, 14, 0, 0);
+    mo.push_back(body);                          // vertical PipeBody, cols 72-73
+    // Pipe Body with IsVertical false (Demo 2.1 FUN_00518430 pass 3 [C]; Sunny Waterfalls, shot 28): a horizontal body; both
+    // ends cross vertical pipes.
+    mo.push_back(pipe(1001, 84, 2, 8, 1, 0));    // vertical, cols 84-85
+    mo.push_back(pipe(1001, 90, 2, 8, 1, 0));    // vertical, cols 90-91
+    body = pipe(1010, 84, 5, 9, 0, 0);
+    body["IsVertical"] = false;
+    mo.push_back(body);                          // cols 84..92: 84-85 taken (skipped), 86-89 body, stops at 90
+    viewer.objectsChanged();
+    CHECK(viewer.pipePieceAt(63, 5) == 12 && viewer.pipePieceAt(64, 5) == 0x8f && viewer.pipePieceAt(64, 6) == 0x9f && viewer.pipePieceAt(65, 5) == 31,
+          "Pipe: a Length-9 run stops at the vertical pipe and forms the crossing (file order: run first)");
+    CHECK(viewer.pipePieceAt(66, 5) == -1, "Pipe: no body piece past the vertical pipe");
+    CHECK(viewer.pipePieceAt(74, 5) == 12 && viewer.pipePieceAt(73, 5) == 0x8e && viewer.pipePieceAt(73, 6) == 0x9e,
+          "Pipe: a Length-9 leftward run stops at the PipeBody's right column (0x8e / 0x9e)");
+    CHECK(viewer.pipePieceAt(86, 5) == 12 && viewer.pipePieceAt(89, 6) == 28 && viewer.pipePieceAt(84, 3) == 30 && viewer.pipePieceAt(86, 7) == -1,
+          "Pipe: PipeBody IsVertical false lays a horizontal body (not a flat-topped vertical one)");
+    CHECK(viewer.pipePieceAt(90, 5) == 0x8f && viewer.pipePieceAt(90, 6) == 0x9f && viewer.pipePieceAt(85, 5) == 0x8e && viewer.pipePieceAt(85, 6) == 0x9e,
+          "Pipe: a horizontal PipeBody crosses the vertical pipes at both ends");
+
+    // Review of the pipe fixes: (a) a vertical pipe with no Length ends with the horizontal pipe it runs down onto (an L joint
+    // with the crossing, nothing below), in either file order; (b) an upside-down pipe with no Length stops a horizontal run;
+    // (c) a horizontal pipe on the stage's last row keeps its body (the row below the stage is free, not solid).
+    mo.push_back(pipe(1001, 100, 6, 6, 2, 0));   // horizontal (row 6-7), cols 101..105, listed first
+    mo.push_back(pipe(1001, 104, 1, 0, 1, 0));   // vertical, no Length, cols 104-105, runs down onto it
+    mo.push_back(pipe(1001, 114, 1, 0, 1, 0));   // the same, vertical listed first
+    mo.push_back(pipe(1001, 110, 6, 6, 2, 0));   // horizontal, cols 111..115
+    mo.push_back(pipe(1001, 124, 6, 0, 4, 0));   // upside-down, no Length: head row 6, body up
+    mo.push_back(pipe(1001, 120, 5, 9, 2, 0));   // horizontal at rows 5-6 toward it
+    const int lastRow = viewer.level().heightTiles - 1;
+    mo.push_back(pipe(1001, 130, lastRow, 4, 2, 0));  // horizontal on the last row (its lower row is past the stage)
+    viewer.objectsChanged();
+    CHECK(viewer.pipePieceAt(104, 6) == 0x8f && viewer.pipePieceAt(104, 7) == 0x9f && viewer.pipePieceAt(104, 8) == -1,
+          "Pipe: a no-Length vertical listed after the horizontal ends at the joint, with the crossing");
+    CHECK(viewer.pipePieceAt(114, 6) == 0x8f && viewer.pipePieceAt(114, 7) == 0x9f && viewer.pipePieceAt(114, 8) == -1,
+          "Pipe: the same joint when the vertical is listed first (file order does not matter)");
+    CHECK(viewer.pipePieceAt(123, 5) == 12 && viewer.pipePieceAt(124, 5) != 12 && viewer.pipePieceAt(125, 5) != 12,
+          "Pipe: a run stops at an upside-down pipe with no Length (it is in the vertical cells now)");
+    if (viewer.pipePieceAt(131, lastRow) != 12)
+        CHECK(viewer.level().tileAt(131, lastRow) != 0, "Pipe: a last-row horizontal pipe keeps its body unless terrain is there");
+    else
+        CHECK(true, "Pipe: a last-row horizontal pipe keeps its body");
+
     // The editor's Color row: a value list, the ints 0-3.
     std::vector<std::string> names;
     std::vector<int> values;

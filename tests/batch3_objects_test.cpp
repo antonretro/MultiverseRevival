@@ -241,6 +241,12 @@ static void expandedBatch3() {
     bool wStomp = false, wHurt = false;
     CHECK(wig.checkMario(200, 182, 12, 16, true, wStomp, wHurt) && wStomp && !wHurt, "Wiggler: stomp bounces Mario without hurting");
     CHECK(wig.isAngry() && nearf(std::fabs(wig.vx()), 1.5f), "Wiggler: stomp triggers anger and triples speed to 1.5");
+    {   // b6-smb1fix (Forest of the Wild, shot 16): it stands on the ground instead of sinking to the stage's bottom edge.
+        const auto ground = [](int, int ty) { return ty >= 13; };  // ground top y = 208
+        Wiggler standing(400, 208, false, true), falling(500, 150, false, true);
+        for (int i = 0; i < 120; ++i) { standing.tick(ground, 0.3f, 2000.0f); falling.tick(ground, 0.3f, 2000.0f); }
+        CHECK(nearf(standing.y(), 208.0f) && nearf(falling.y(), 208.0f), "Wiggler: walks on the ground and lands on it from the air");
+    }
 
     // 3022 Bob-omb
     Bobomb bob(200, 200, false, true);
@@ -499,6 +505,50 @@ static void expandedBatch3() {
         BowserJr runner(50, 200);
         wait(runner, 30);  // +0.1 a tick to 1.8 (18 ticks, 17.1 px), then 12 x 1.8 = 21.6 px: 38.7 px
         CHECK(std::fabs(runner.x() - 50.0f - 38.7f) < 0.5f, "BowserJr: walks toward Mario, +0.1 a tick up to 1.8 (vf107 [C])");
+        {   // b6-smb1fix: he falls and lands (2019 BowserJunior vf62(1.0, 4.0) [C]); a wall stops his walk. He floated before.
+            const auto floor13 = [](int tx, int ty) { return ty >= 13 || tx >= 20 ? TileCollision::Solid : TileCollision::None; };
+            BowserJr air(100, 80);
+            float maxVy = 0;
+            for (int i = 0; i < 120; ++i) {
+                const float px0 = air.x(), py0 = air.y();
+                air.tick(100.0f, 0.5f, 400.0f);
+                air.collide(floor13, 0.5f, px0);
+                maxVy = std::max(maxVy, air.y() - py0);
+            }
+            CHECK(air.onGround() && nearf(air.y(), 208.0f) && maxVy <= BowserJr::kFallMax + 0.01f,
+                  "BowserJr: placed in the air he falls (at most 4 px a tick) and stands on the ground");
+            BowserJr walker(280, 208);
+            for (int i = 0; i < 120; ++i) { const float px0 = walker.x(); walker.tick(600.0f, 0.5f, 400.0f); walker.collide(floor13, 0.5f, px0); }
+            CHECK(walker.x() <= 20 * 16 - BowserJr::kHalfWidth + 0.01f && nearf(walker.y(), 208.0f), "BowserJr: a wall stops his walk");
+            // Review fixes: a pit removes him; semi-solids are no walls; a one-tile step is climbed; slopes are walked on.
+            const auto pit = [](int, int) { return TileCollision::None; };
+            BowserJr faller(100, 100);
+            for (int i = 0; i < 200 && !faller.gone(); ++i) { const float px0 = faller.x(); faller.tick(100.0f, 0.5f, 256.0f); faller.collide(pit, 0.5f, px0); }
+            CHECK(faller.gone(), "BowserJr: falling into a pit (past the stage bottom + 64) removes him");
+            const auto semiCol = [](int tx, int ty) {
+                return ty >= 13 ? TileCollision::Solid : tx == 20 && ty == 12 ? TileCollision::SemiSolid : TileCollision::None;
+            };
+            BowserJr passer(280, 208);
+            for (int i = 0; i < 60; ++i) { const float px0 = passer.x(); passer.tick(600.0f, 0.5f, 400.0f); passer.collide(semiCol, 0.5f, px0); }
+            CHECK(passer.x() > 20 * 16 + 16, "BowserJr: a semi-solid tile is not a wall");
+            const auto step = [](int tx, int ty) { return ty >= 13 || (tx >= 20 && ty == 12) ? TileCollision::Solid : TileCollision::None; };
+            BowserJr climber(280, 208);
+            for (int i = 0; i < 60; ++i) { const float px0 = climber.x(); climber.tick(600.0f, 0.5f, 400.0f); climber.collide(step, 0.5f, px0); }
+            CHECK(climber.x() > 20 * 16 + 16 && nearf(climber.y(), 192.0f), "BowserJr: climbs a one-tile step instead of being pinned");
+            const auto slope = [](int tx, int ty) {  // a 45-degree "/" at tile 20 row 12, a raised floor after it
+                if (ty >= 13 || (tx >= 21 && ty == 12)) return TileCollision::Solid;
+                return tx == 20 && ty == 12 ? TileCollision::SlopeSteepUp : TileCollision::None;
+            };
+            BowserJr up(300, 208);
+            bool onSurface = false;
+            for (int i = 0; i < 60; ++i) {
+                const float px0 = up.x();
+                up.tick(600.0f, 0.5f, 400.0f);
+                up.collide(slope, 0.5f, px0);
+                onSurface = onSurface || (up.onGround() && up.y() > 193.0f && up.y() < 207.0f);
+            }
+            CHECK(onSurface && up.x() > 21 * 16 + 16 && nearf(up.y(), 192.0f), "BowserJr: walks up a slope on its surface onto the floor above");
+        }
         BowserJr fire(0, 0);
         CHECK(!fire.hurt(BowserJr::kFireDamage) && fire.hp() == 3300, "BowserJr: a fireball takes 1700");
         // Throws (vf57 / vf52 [C]): a fireball every 120 ticks (the first at tick 60), none without CanFire; with
@@ -1030,6 +1080,16 @@ static void walkers() {
     CHECK(rx.checkMario(rx.x(), 196.0f, 12, 16, true, s, h) && s && rx.squashedOnce() && !rx.defeated(),
           "Rex: first stomp squashes it and it is not defeated yet");
     CHECK(rx.checkMario(rx.x(), 204.0f, 12, 16, true, s, h) && s && rx.defeated(), "Rex: second stomp defeats it");
+    CHECK(rx.showingStomp(), "Rex: the second stomp shows the flat Stomped frame (Demo 2.1 FUN_004ac4e0 [C])");
+    for (int i = 0; i < RexEnemy::kStompedTicks; ++i) rx.tick(ground, 400.0f);
+    CHECK(!rx.showingStomp() && !rx.checkMario(rx.x(), 204.0f, 12, 16, true, s, h), "Rex: then it is gone (30 ticks [I])");
+    {   // it faces the way it walks (drawn mirrored while facing left, every enemy)
+        const auto wallAt = [](int tx, int ty) { return ty >= 13 || tx >= 14; };
+        RexEnemy rw(216, 208, false);
+        bool turned = false;
+        for (int i = 0; i < 60 && !turned; ++i) { rw.tick(wallAt, 400.0f); turned = rw.faceLeft(); }
+        CHECK(turned, "Rex: turns at a wall and faces the other way");
+    }
     RexEnemy rs(200, 208, true, true);
     CHECK(rs.squashedOnce(), "Rex: IsSquished starts it squashed (one stomp left)");
 }
@@ -1254,13 +1314,22 @@ static void variants() {
     gb.tick(ground, 208.0f);  // front column 10 has no ground: turns and steps back right
     CHECK(nearf(gb.x, 184.0f), "Goombrat: turns at a ledge and walks back right");
     CHECK(gb.checkMario(gb.x + 10.0f, 208.0f, 12, 16, false, s, h) && h && !s && !gb.gone(), "Goombrat: side touch hurts");
-    CHECK(gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h) && s && !h && gb.gone(), "Goombrat: a stomp kills it (bounce)");
-    CHECK(!gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h) && gb.gone(), "Goombrat: no contact once it is dead");
+    // b6-smb1fix: a stomp leaves it flat on the spot ("Stomped", Demo 2.1 FUN_00465660 [C]) for 30 ticks, then it goes (it used
+    // to vanish at once).
+    const float gbx = gb.x;
+    CHECK(gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h) && s && !h && gb.stomped() && !gb.gone(), "Goombrat: a stomp flattens it (bounce)");
+    CHECK(!gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h), "Goombrat: no contact while it lies flat");
+    for (int i = 0; i < VariantEnemy::kStompedTicks - 1; ++i) gb.tick(ground, 208.0f);
+    CHECK(gb.stomped() && !gb.gone() && nearf(gb.x, gbx), "Goombrat: lies flat and still for 30 ticks");
+    gb.tick(ground, 208.0f);
+    CHECK(gb.gone() && !gb.checkMario(gb.x, 196.0f, 12, 16, true, s, h), "Goombrat: then it goes; no contact once it is dead");
 
     // Goombud: the same walker rule and stomp.
     VariantEnemy gd(3074, 100, 208);
     gd.tick(noFloor, 208.0f);
-    CHECK(gd.checkMario(gd.x, 196.0f, 12, 16, true, s, h) && s && !h && gd.gone(), "Goombud: a stomp kills it");
+    CHECK(gd.checkMario(gd.x, 196.0f, 12, 16, true, s, h) && s && !h && gd.stomped(), "Goombud: a stomp defeats it");
+    for (int i = 0; i < VariantEnemy::kStompedTicks; ++i) gd.tick(noFloor, 208.0f);
+    CHECK(gd.gone(), "Goombud: gone after its stomped pose");
 
     // Aggressive Piranha (3051, E3): in the pipe while its timer is 120 or less; it comes out only when Mario is more than
     // 16 px away [C, demo 0xbeb]; it rises 1.0 a tick [C, DAT_00c32638]; out for 91 ticks [guess].

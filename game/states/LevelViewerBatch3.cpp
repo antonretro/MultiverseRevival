@@ -56,6 +56,16 @@ std::vector<std::string> yoshiFamily(const std::string& style) {
     if (u.find("NSMB") != std::string::npos || u == "SMO" || u == "SMBS") return {"NSMBWii", "NSMBR", "NSMB", "SMW"};
     return {"SMW", "SMWv3", "NSMB"};
 }
+// The 8-bit (NES) styles whose own Yoshi is the shared Demo 2.1 V_Yoshi sheets (Resources/Sprite/V_Yoshi*.png: an NES Yoshi,
+// the art the Demo 2.1 SMB style draws [C sheet names D:28702-28711; that the default style reads them from Resources/Sprite
+// is [I]]). They must not borrow the SMW family's 16-bit two-part Yoshi: Anthony's shot 13 (b6-smb1fix) was that SMW Yoshi
+// under an 8-bit Mario, its body hidden by the rider and the tongue (placed for the V_Yoshi mouth, y - 10) hanging below
+// the raised SMW head.
+bool nesYoshiStyle(const std::string& style) {
+    std::string u;
+    for (const char c : style) u += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return u.empty() || u == "SMB" || u == "SMBLL" || u == "SMB1E";
+}
 }  // namespace
 
 bool LevelViewer::yoshiVehicleArt(const SpriteSheet*& sheet, SDL_Texture*& tex) {
@@ -1242,8 +1252,15 @@ void LevelViewer::updateBatch3() {
                 if (f.alive() && std::fabs(ex - f.x()) < halfW + 4 && f.y() > ey - h - 4 && f.y() < ey + 4) { f.pop(); return true; }
             return false;
         };
+        const BowserJr::CollisionFn bossGround = [this](int tx, int ty) {
+            for (const auto& es : b3_.enemyStops)
+                if (es.contains(tx, ty)) return TileCollision::Solid;
+            return collisionAt(tx, ty);  // solid, semi-solid, slopes; lifts carry him in updatePlatforms
+        };
         for (BowserJr& bj : b3_.bowserJrs) {
+            const float prevX = bj.x();
             bj.tick(px, stageGravity_, stageH);
+            bj.collide(bossGround, stageGravity_, prevX);  // falls and lands (2019 BowserJunior [C]); he floated before
             if (bj.defeated()) continue;
             // His throws go in the shared enemy projectile lists (moved, drawn and hurting Mario in LevelViewerBatch1.cpp).
             // 0xfa1 is the FireBall class, the same bouncing fireball a Fire Bro throws [C]; the decomp aims it at Mario's
@@ -1587,7 +1604,10 @@ void LevelViewer::updateBatch3() {
         if (v.checkMario(px, py, mw, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
-                playSE("Kicked");
+                // Goombrat goes flat like a Goomba ("Stomped" frame [C], "Pressed" + 100 like the Goomba stomp [I]); Goombud keeps
+                // its base class's Kicked [I].
+                if (v.type == 3060) { awardKill(100); playSE("Pressed"); }
+                else playSE("Kicked");
             } else if (hurt) {
                 hurtPlayer();
             }
@@ -1860,7 +1880,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         if (bj.gone() || (bj.flash() > 0 && (bj.flash() & 2))) continue;
         const bool spin = bj.state() == BowserJr::State::ShellSpin;
         const int fi = spin ? (0x70 + static_cast<int>((tick_ / 4) % 4)) : (0x6c + static_cast<int>((tick_ / 8) & 1));
-        enemyFrame(3032, spin ? "Shell" : "Walk", fi, bj.x(), bj.y(), player_.x() > bj.x(), bj.flipY() ? 180.0 : 0.0);
+        // Faces Mario: his art faces right (Enemy.sprite 0x6c / 0x6d, like every enemy: Enemy::flipX), so it is mirrored when
+        // Mario is on his LEFT. It was mirrored when Mario was on his right: he always looked away (Anthony, "facing opposite ways").
+        enemyFrame(3032, spin ? "Shell" : "Walk", fi, bj.x(), bj.y(), player_.x() < bj.x(), bj.flipY() ? 180.0 : 0.0);
     }
     for (const BoomBoom& bm : band(b3_.boomBooms, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.boomBooms, bm);
         if (bm.gone() || (bm.flash() > 0 && (bm.flash() & 2))) continue;
@@ -1941,8 +1963,21 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         enemyFrame(3034, "Swim", 0x7c + static_cast<int>((tick_ / 8) & 1), fb.x(), fb.y(), fb.charging() && player_.x() > fb.x());
     }
     for (const RexEnemy& rx : band(b3_.rexes, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.rexes, rx);
-        if (rx.defeated()) continue;
-        enemyFrame(3083, "Walk", rx.squashedOnce() ? 0x10 : (0x0d + static_cast<int>((tick_ / 8) & 1)), rx.x(), rx.y(), false);
+        // Demo 2.1 Rex frame function FUN_004ac4e0 [C]: Enemy.sprite walk 233 / 234 by timer % 16 / 8, squished walk 235 / 236
+        // by timer % 8 / 4, Stomped 237; named animations Walk / SquishedWalk / Stomped. Mirrored while facing left (every
+        // enemy, Enemy::flipX). Before: the Red Koopa's 13 / 14 and its shell-with-feet 16, never mirrored, so in SMB a squashed
+        // Rex looked like a red shell sliding back and forth "with its legs out" (shot 18, Forest of the Wild's Rex).
+        // Which art (drawEnemyTypeFrame): a style's own E_Rex sheet first, then the style's Enemy.sprite when it has frames
+        // 233-237, else the shared Demo 2.1 sheet (8-bit). Scan of the data (b6-smb1fix review): no style has an E_Rex sheet,
+        // and only SMB (Demo 2.1) and SM64 (the same 244-frame layout) reach frame 233; Rex is a Demo 2.1 enemy (only its
+        // decomp has SquishedWalk), the v7.25 / v7.8 / 2019 Enemy sheets stop at 173-216 frames. So every other style shows
+        // the shared Rex: the only real Rex art there is.
+        if (rx.defeated()) {
+            if (rx.showingStomp()) enemyFrame(3083, "Stomped", 237, rx.x(), rx.y(), rx.faceLeft());
+            continue;
+        }
+        if (rx.squashedOnce()) enemyFrame(3083, "SquishedWalk", 235 + static_cast<int>((tick_ % 8) / 4), rx.x(), rx.y(), rx.faceLeft());
+        else enemyFrame(3083, "Walk", 233 + static_cast<int>((tick_ % 16) / 8), rx.x(), rx.y(), rx.faceLeft());
     }
     for (const ChargingChuck& cc : band(b3_.chucks, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.chucks, cc);
         if (cc.defeated()) continue;
@@ -1969,8 +2004,15 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const std::vector<VariantEnemy>* list : {&b3_.variants, &tongueVariants_})  // the placed ones, then one on Yoshi's tongue
         for (const VariantEnemy& v : band(*list, ObjBand::Enemy)) {
             if (v.gone()) continue;
-            if (v.type == 3060 || v.type == 3074)
-                enemyFrame(v.type, "Walk", 168 + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), false);
+            // Goombrat / Goombud: their own Enemy.sprite frames (Demo 2.1 frame functions [C]: Goombrat FUN_00465660 walk 203 / 204
+            // by timer / 16, Stomped 205; Goombud FUN_004949d0 walk 208 / 209), mirrored while facing left like every enemy
+            // (Enemy::flipX). Before: the Galoomba's 168 / 169, never mirrored, so they slid back and forth facing one way.
+            if (v.type == 3060 && v.stomped())
+                enemyFrame(v.type, "Stomped", 205, v.x, v.drawY(), v.faceLeft());
+            else if (v.type == 3074 && v.stomped())  // the Galoomba base's stunned look: 210 / 211, upside down (FUN_004949d0 [C] frames; pose [I])
+                enemyFrame(v.type, "Walk", 210 + static_cast<int>((tick_ % 60) / 30), v.x, v.drawY(), !v.faceLeft(), 180.0);
+            else if (v.type == 3060 || v.type == 3074)
+                enemyFrame(v.type, "Walk", (v.type == 3060 ? 203 : 208) + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), v.faceLeft());
             else if (v.type == 3051 || v.type == 3084) {
                 // In play a placed plant is drawn behind the tiles (drawBatch3Back); the editor shows it fully out, on the
                 // pipe mouth; one on Yoshi's tongue is drawn here, in front.
@@ -2007,9 +2049,13 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         // a cloud?", ship 62).
         bool styleOwn = false;
         for (const std::string& d : styleSpriteDirs_) styleOwn = styleOwn || vfs::exists(std::filesystem::path(d) / (std::string(sheetName) + ".sprite"));
+        styleOwn = styleOwn || nesYoshiStyle(level_.gameTheme);  // SMB1 / NES: the shared 8-bit V_Yoshi is its own (nesYoshiStyle)
         const SpriteSheet* vs = nullptr;
         SDL_Texture* vt = nullptr;
-        const bool twoPart = !styleOwn && yoshiVehicleArt(vs, vt);
+        // Baby Yoshi still asks for the Vehicle frames 3 / 5 when the grown one uses the style's V_Yoshi (SMB styles' shared
+        // 8-bit one has no baby frames): the review of a2971cdd, the baby lost its art there.
+        const bool vehicleArt = (!styleOwn || yv.baby()) && yoshiVehicleArt(vs, vt);
+        const bool twoPart = !styleOwn && vehicleArt;
         const SpriteSheet* ysh = twoPart ? nullptr : objectSheet(sheetName);
         SDL_Texture* ytex = ysh ? sheetTexture(sheetName, ysh) : nullptr;
         const bool ridden = yv.mounted() && yoshiMounted() && &yv == &b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)];
