@@ -1206,6 +1206,11 @@ private:
     void tickCrateWaits();                   // the crates' hit cooldowns, once a tick
     void tickCratePieces();                  // a broken crate's flying pieces (EffectCrateDebris)
     void drawCratePieces(int cx, int cy);
+    // A defeated enemy (bump from below, stomped Goombud kicked...) is knocked up, flips upside down and falls off the screen
+    // with the kick sound and points, instead of vanishing on the spot (Beta 6 rows 56 / 73).
+    void spawnDeathGhost(int type, const char* anim, int frame, float x, float feetY, bool faceLeft, float fromX);
+    void tickDeathGhosts();
+    void drawDeathGhosts(int cx, int cy);
     void poundCrates(float l, float t, float r, float b);  // message 0x48 (ground pound) to the crates in this box
     void hitBlock(int tx, int ty, bool byShell = false);  // byShell: a sliding shell's side hit (breaks bricks at any Mario size)
     // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
