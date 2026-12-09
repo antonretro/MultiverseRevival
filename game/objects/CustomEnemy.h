@@ -16,7 +16,7 @@ namespace mvr {
 //
 // What is confirmed [C]: the key list and the option strings (docs/object_index.md, "C1 custom enemy template and custom theme
 // formats"; property table _global.c l.110270-110440). What is inferred [I]: the option INDEX order (pointer order of the string
-// tables, fits the values seen in the 5 shipped levels), PixelArtDelay 8 (the shipped value, 16 of 16 objects), JumpSpeed 3.0
+// tables, fits the values seen in the 5 shipped levels), JumpSpeed 3.0
 // (a literal at _global.c l.6063). Every runtime number below (speeds, distances, timers, damage per hit) is [guess] unless a
 // comment says otherwise: the decomp does not expose them.
 //
@@ -69,7 +69,9 @@ struct CustomEnemySpec {
     static constexpr float kDefaultGravity = 0.15f;   // = walkerFall (ExtendedEnemies.h, the Monty Mole number) [I]; MVR_Gravity overrides (ours)
     static constexpr float kDefaultJumpSpeed = 3.0f;  // [C literal] _global.c l.6063, [I] as the default
     static constexpr int kDefaultHP = 100;            // [C] the one shipped HP is 100; as the default [guess]
-    static constexpr int kDefaultPixelArtDelay = 8;   // [I] every shipped PixelArtDelay is 8
+    // [C] 16: Demo 2.1's 3068 property list (_global.c l.6454, default 0x10) and the PixelArtAttachable ctor FUN_005af700 ([2] =
+    // 0x10). The 8 every shipped level stores is a saved value, not the default: online levels that save none animate at 16.
+    static constexpr int kDefaultPixelArtDelay = 16;
     static constexpr int kDefaultAIUpdate = 5;        // [guess] ticks between chase decisions (shipped values are 2..8)
 
     bool found = false;               // true when the object or its template gave any picture or data; false = placeholder walker
@@ -190,6 +192,11 @@ public:
 
     CustomEnemy(float x, float y, CustomEnemySpec spec, std::shared_ptr<const nlohmann::json> templates = {});
 
+    // One-way tops (semi-solid tiles and platforms): landed on from above and walked on, like the other walkers (Enemy.cpp
+    // fall: Solid or SemiSolid) [I]. Without it a custom enemy on a cloud / semi-solid row fell through and its picture sank
+    // into the ground (MINECRAFT's creepers). Empty = none.
+    void setPlatformTest(SolidFn platform) { platform_ = std::move(platform); }
+
     // One tick. solid(tx, ty): tile test. floorY: the lowest it may fall (stage bottom). marioFacing: -1 / 1 / 0 (unknown).
     template <typename SolidT>
     void tick(const SolidT& solid, float floorY, float marioX = 1.0e9f, float marioY = 1.0e9f, int marioFacing = 0) {
@@ -281,6 +288,7 @@ private:
     float flyDir_ = 1.0f, flyTravel_ = 0, waveT_ = 0, heading_ = 180.0f, rotation_ = 0, svx_ = 0, svy_ = 0;
     float lastMarioY_ = 0;
     bool transformedThisTick_ = false;
+    SolidFn platform_;
     uint32_t rng_;
     CustomEnemyEvents events_;
 };

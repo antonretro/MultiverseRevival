@@ -266,13 +266,16 @@ std::string CustomEnemy::currentPictureId() const {
 // --- movement --------------------------------------------------------------------------------------------------------------
 bool CustomEnemy::fall(const SolidFn& solid, float floorY) {
     vy_ = std::min(vy_ + spec_.gravity, 4.0f);
+    const float prevFeet = y_;
     y_ += vy_;
     bool landed = false;
     if (vy_ >= 0.0f) {
         const int row = static_cast<int>(std::floor(y_ / 16.0f));
         const float hw = std::max(spec_.halfWidth - 1.0f, 0.0f);
+        const bool fromAbove = prevFeet <= row * 16.0f + 0.01f;  // a one-way top only stops it coming down onto it
         for (float sx : {x_ - hw, x_, x_ + hw}) {
-            if (solid(static_cast<int>(std::floor(sx / 16.0f)), row)) {
+            const int tx = static_cast<int>(std::floor(sx / 16.0f));
+            if (solid(tx, row) || (fromAbove && platform_ && platform_(tx, row))) {
                 y_ = row * 16.0f;
                 vy_ = 0.0f;
                 landed = true;
@@ -296,7 +299,8 @@ bool CustomEnemy::wallAhead(const SolidFn& solid, int dir) const {
 
 bool CustomEnemy::groundAhead(const SolidFn& solid, int dir) const {
     const int frontX = static_cast<int>(std::floor((x_ + dir * spec_.halfWidth) / 16.0f));
-    return solid(frontX, static_cast<int>(std::floor((y_ + 1.0f) / 16.0f)));
+    const int row = static_cast<int>(std::floor((y_ + 1.0f) / 16.0f));
+    return solid(frontX, row) || (platform_ && platform_(frontX, row));
 }
 
 void CustomEnemy::walkX(const SolidFn& solid, float mx) {

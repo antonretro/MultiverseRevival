@@ -2,13 +2,20 @@
 // Trampoline, Wall, Water, Pixel Art) against the decomp numbers quoted in each class header.
 // Run: build/mvr_batch2_tests [game data folder ...]   (exit code 0 = all passed; the folders add the checks that play the
 // objects inside the game: the castle ending, goal post, princess, trampoline / spring, blaster, wall, water, chomp, pixel art)
+// MVR_TEST_LEVELS=<folder of .sfmb_map files> adds the embedded-picture checks on real level bytes (online levels carry their
+// pixel art in "Texture"; not in git: they are other people's levels).
 #include <SDL.h>
 #include <SDL_image.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <set>
 #include <string>
 #include <vector>
 #include "engine/assets/Codec.h"
+#include "engine/assets/Level.h"
 #include "engine/audio/Audio.h"
 #include "game/objects/BillBlaster.h"
 #include "game/objects/BossBridge.h"
@@ -16,6 +23,7 @@
 #include "game/objects/ChainChomp.h"
 #include "game/objects/GoalPost.h"
 #include "game/objects/MapObjectTiles.h"
+#include "game/objects/NonPlayerCharacter.h"
 #include "game/objects/PixelArt.h"
 #include "game/objects/Princess.h"
 #include "game/objects/Spring.h"
@@ -307,7 +315,11 @@ static void pixelArt() {
     const auto imgs = loadPixelArtImages(tex);
     CHECK(imgs.size() == 1 && imgs[0].id == "Dot" && imgs[0].rgba.size() == 16 && imgs[0].rgba[0] == 4 && imgs[0].rgba[8] == 255 && imgs[0].rgba[13] == 2, "RGBA rows decoded bottom-up -> top-down; broken and short pictures skipped");
     PixelArt a(0, 0, "Dot", true, 50, 1, false, false, 0, 4);
-    CHECK(a.drawScale() == 2, "A stored Scale of 1 draws at 2");
+    CHECK(a.drawScale() == 1, "A stored Scale of 1 draws at 1 (v7.8 attachable clamp 1..16; Grassy Green Plains trunks are 16 px)");
+    CHECK(PixelArt(0, 0, "x", true, 100, 0, false, false, 0, 4).drawScale() == 1 &&
+          PixelArt(0, 0, "x", true, 100, -3, false, false, 0, 4).drawScale() == 1, "Scale 0 / negative draws at 1");
+    CHECK(PixelArt::firstId("treebush1") == "treebush1" && PixelArt::firstId(" a , b,c") == "a" && PixelArt::firstId(",x").empty(),
+          "6040 PixelArtID: the first ID of a comma list (2.1 list mode 0)");
     CHECK(PixelArt(0, 0, "x", true, 100, 40, false, false, 0, 4).drawScale() == 16, "Scale is clamped to 16");
     CHECK(a.alpha() == 127, "Opacity 50 -> alpha 127");
     CHECK(PixelArt(0, 0, "x", true, 100, 3, false, false, 0, 4).alpha() == 255, "Opacity 100 -> opaque");
@@ -583,6 +595,64 @@ static void inGame(const std::vector<std::string>& dirs) {
     SDL_DestroyWindow(win);
 }
 
+// Every embedded picture of real online levels: decodes to Width x Height RGBA, is flipped to top-down rows, and survives a
+// re-encode (zlib + base64) unchanged; and every picture ID the objects name is found or counted as missing.
+static void realLevelPictures() {
+    const char* dir = std::getenv("MVR_TEST_LEVELS");
+    if (!dir || !*dir) { std::printf("skip: MVR_TEST_LEVELS not set (real level picture checks)\n"); return; }
+    int files = 0, pictures = 0, bad = 0, roundTrips = 0, flipped = 0, refs = 0, found = 0;
+    bool creeper = false;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
+        if (e.path().extension() != ".sfmb_map") continue;
+        Level lv;
+        try { lv = loadLevel(e.path().string()); } catch (...) { ++bad; continue; }
+        ++files;
+        const nlohmann::json& tex = lv.raw.contains("Texture") ? lv.raw["Texture"] : nlohmann::json::array();
+        const auto images = loadPixelArtImages(tex);
+        std::set<std::string> ids;
+        for (const auto& im : images) ids.insert(im.id);
+        for (const auto& t : tex) {
+            if (!t.is_object() || !t.contains("Data")) continue;
+            ++pictures;
+            const int w = t.value("Width", 0), h = t.value("Height", 0);
+            std::vector<uint8_t> raw;
+            try { raw = codec::zlibInflate(codec::base64Decode(t["Data"].get<std::string>())); } catch (...) { ++bad; continue; }
+            if (w <= 0 || h <= 0 || raw.size() != static_cast<size_t>(w) * h * 4) { ++bad; continue; }
+            const std::vector<uint8_t> again = codec::zlibInflate(codec::base64Decode(codec::base64Encode(codec::zlibDeflate(raw))));
+            roundTrips += again == raw;
+            for (const auto& im : images)
+                if (im.id == t.value("ID", std::string())) {
+                    // the file's first row (bottom of the picture) is our last row
+                    flipped += std::equal(raw.begin(), raw.begin() + w * 4, im.rgba.begin() + static_cast<size_t>(h - 1) * w * 4);
+                    if (im.id == "Creeper1" && im.width == 24 && im.height == 32) creeper = true;
+                    break;
+                }
+        }
+        auto scan = [&](const nlohmann::json& stage) {
+            for (const char* group : {"EventObject", "Enemy"}) {
+                if (!stage.contains(group) || !stage[group].is_array()) continue;
+                for (const auto& o : stage[group]) {
+                    if (!o.is_object()) continue;
+                    for (const char* key : {"PixelArtID", "PixelArtID-Talk", "PixelArtID-Walk", "PixelArtID-Jump", "PixelArtID-Throw"}) {
+                        if (!o.contains(key) || !o[key].is_string()) continue;
+                        for (const std::string& id : NonPlayerCharacter::splitIds(o[key].get<std::string>())) { ++refs; found += ids.count(id) > 0; }
+                    }
+                }
+            }
+        };
+        scan(lv.raw);
+        if (lv.raw.contains("SubStage") && lv.raw["SubStage"].is_array())
+            for (const auto& s : lv.raw["SubStage"]) if (s.is_object()) scan(s);
+    }
+    std::printf("      %d levels, %d pictures, %d picture references (%d found)\n", files, pictures, refs, found);
+    CHECK(files > 0 && bad == 0, "Real levels: every level loads and every embedded picture decodes to Width x Height RGBA");
+    CHECK(roundTrips == pictures && flipped == pictures, "Real levels: every picture re-encodes unchanged and is flipped to top-down rows");
+    CHECK(found * 10 >= refs * 9, "Real levels: at least 90% of the picture IDs objects name exist in the level");
+    if (std::filesystem::exists(std::filesystem::path(dir) / "MINECRAFT [1519521522035851394].sfmb_map"))
+        CHECK(creeper, "MINECRAFT: the Creeper1 picture is 24 x 32");
+}
+
 int main(int argc, char** argv) {
     bridgeAxe();
     bowser();
@@ -591,6 +661,7 @@ int main(int argc, char** argv) {
     goalPrincess();
     springs();
     pixelArt();
+    realLevelPictures();
     mapTiles();
     if (argc > 1) inGame(std::vector<std::string>(argv + 1, argv + argc));
     std::printf("\n%s (%d failures)\n", failures ? "FAILED" : "all passed", failures);

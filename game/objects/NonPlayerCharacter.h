@@ -30,11 +30,39 @@ public:
     const std::string& message() const { return message_; }
     int itemAfterEvent() const { return itemAfter_; }
     bool isPixelArt() const { return pixelArt_; }
+    // 6052 pictures (Demo 2.1 PixelArtNPC, factory case 0x17a4 [C]): its PixelArtAttachable is in list mode 2 ([0xf] = 2: a
+    // list per state; the ctor names "PixelArtID-Talk" and "PixelArtID-ThrowItem") at Scale 1 ([9] = 1), so the picture is
+    // drawn at its own size. PixelArtID is the idle list, PixelArtID-Talk the list while talking. One picture every
+    // PixelArtDelay ticks (property default 0x10, _global.c l.15643; attachable vf8 (t % (n * d)) / d) [C].
+    // A talk list whose pictures are missing falls back to the idle list (ours: the original shows nothing; TV Land's
+    // "Flower 3,Flower 5" names pictures the file does not have). PixelArtID-ThrowItem is not used: ItemAfterEvent is not built.
+    static constexpr int kDefaultPixelArtDelay = 16;
     void setPixelArtIds(std::vector<std::string> ids) { pixelArtIds_ = std::move(ids); }
-    const std::string& pixelArtId(int tick) const {
+    void setTalkPixelArtIds(std::vector<std::string> ids) { talkIds_ = std::move(ids); }
+    void setPixelArtDelay(int d) { pixelArtDelay_ = d < 1 ? 1 : d; }
+    int pixelArtDelay() const { return pixelArtDelay_; }
+    // The picture now: the talk list while talking (when it has one), else the idle list. idleOnly: the idle list always.
+    const std::string& pixelArtId(int tick, bool idleOnly = false) const {
         static const std::string kEmpty;
-        if (pixelArtIds_.empty()) return kEmpty;
-        return pixelArtIds_[static_cast<size_t>((tick / 12) % static_cast<int>(pixelArtIds_.size()))];
+        const std::vector<std::string>& list = (!idleOnly && talking_ && !talkIds_.empty()) ? talkIds_ : pixelArtIds_;
+        if (list.empty()) return kEmpty;
+        const int n = static_cast<int>(list.size());
+        const int t = tick < 0 ? 0 : tick;
+        return list[static_cast<size_t>((t % (n * pixelArtDelay_)) / pixelArtDelay_)];
+    }
+    // A comma list ("a, b") as IDs, spaces trimmed, empty parts dropped.
+    static std::vector<std::string> splitIds(const std::string& list) {
+        std::vector<std::string> ids;
+        size_t pos = 0;
+        while (pos <= list.size()) {
+            const size_t c = list.find(',', pos);
+            std::string part = list.substr(pos, c == std::string::npos ? std::string::npos : c - pos);
+            const size_t a = part.find_first_not_of(" \t"), b = part.find_last_not_of(" \t");
+            if (a != std::string::npos) ids.push_back(part.substr(a, b - a + 1));
+            if (c == std::string::npos) break;
+            pos = c + 1;
+        }
+        return ids;
     }
 
     // TextRendering (the editor's property group, devlog screenshot npc_textfont-*.png [doc]): TextFont 1 Small / 2 Tiny /
@@ -121,7 +149,8 @@ private:
     int itemAfter_ = 0;
     bool pixelArt_ = false;
     bool facePlayer_ = true;
-    std::vector<std::string> pixelArtIds_;
+    std::vector<std::string> pixelArtIds_, talkIds_;
+    int pixelArtDelay_ = kDefaultPixelArtDelay;
     TextOptions text_;
 
     bool talking_ = false;

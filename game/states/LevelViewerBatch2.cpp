@@ -135,7 +135,8 @@ void LevelViewer::spawnBatch2() {
                 case 6029: b.goalPosts.emplace_back(x, y); break;
                 case 6040:
                     // IsFront defaults to off: the PixelArt ctor (Mario78 PixelArt.c, 0x1798) sets it to 0 [C]; we had it on.
-                    b.arts.emplace_back(x, y, str(o, "PixelArtID"), flag(o, "IsFront", false), static_cast<int>(num(o, "Opacity", 100)),
+                    // A comma list shows its first picture (PixelArt.h): the whole text matched no picture and drew nothing.
+                    b.arts.emplace_back(x, y, PixelArt::firstId(str(o, "PixelArtID")), flag(o, "IsFront", false), static_cast<int>(num(o, "Opacity", 100)),
                                         static_cast<int>(num(o, "Scale", 2)), flag(o, "FlipH", false), flag(o, "FlipV", false),
                                         static_cast<float>(num(o, "Angle", 0)), static_cast<int>(num(o, "Behavior", 0)),
                                         static_cast<int>(num(o, "Brightness", 0)));
@@ -625,13 +626,13 @@ void LevelViewer::drawPixelArt(int cx, int cy, DrawPass pass) {
     }
 }
 
-// 6044 shows frame animFrame() of its PixelArtID list; 6063 shows the first picture. Same drawing as 6040 (scaled picture,
+// 6044 shows frame animFrame() of its PixelArtID list; 6063 steps through its list the same way (2.1 PixelArtWall list mode 1). Same drawing as 6040 (scaled picture,
 // top-left at X/Y, alpha = Opacity). Returns nothing if the picture does not exist (the placeholder is drawn instead).
 void LevelViewer::drawGizmoArt(int cx, int cy, DrawPass pass) {
     Batch2State& b = b2_;
     for (const StageGizmo& g : b3_.gizmos) {
         if (!g.active || (g.type != 6044 && g.type != 6063) || passFor(g.layer, g.front ? DrawPass::Front : DrawPass::Back) != pass) continue;
-        const std::string& id = g.type == 6044 ? g.currentId() : (g.ids.empty() ? std::string() : g.ids[0]);
+        const std::string& id = g.currentId();  // 6044 and 6063 both step through their list (GizmosBatch4.h)
         size_t idx = b.images.size();
         for (size_t i = 0; i < b.images.size(); ++i)
             if (b.images[i].id == id) { idx = i; break; }

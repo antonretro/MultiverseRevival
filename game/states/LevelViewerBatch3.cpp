@@ -544,20 +544,11 @@ void LevelViewer::spawnBatch3() {
                     if (auto f = o.find("WordWrap"); f != o.end() && f->is_boolean()) to.wordWrap = f->get<bool>();
                     b3_.npcs.back().setTextOptions(to);
                     if (auto f = o.find("MVRFacePlayer"); f != o.end() && f->is_boolean()) b3_.npcs.back().setFacePlayer(f->get<bool>());
-                    if (type == 6052) {
-                        const std::string list = str(o, "PixelArtID", "");
-                        std::vector<std::string> ids;
-                        size_t pos = 0;
-                        while (pos < list.size()) {
-                            const size_t c = list.find(',', pos);
-                            std::string part = list.substr(pos, c == std::string::npos ? std::string::npos : c - pos);
-                            while (!part.empty() && part.front() == ' ') part.erase(part.begin());
-                            while (!part.empty() && part.back() == ' ') part.pop_back();
-                            if (!part.empty()) ids.push_back(std::move(part));
-                            if (c == std::string::npos) break;
-                            pos = c + 1;
-                        }
-                        b3_.npcs.back().setPixelArtIds(std::move(ids));
+                    if (type == 6052) {  // idle and talk picture lists, PixelArtDelay (NonPlayerCharacter.h)
+                        NonPlayerCharacter& n = b3_.npcs.back();
+                        n.setPixelArtIds(NonPlayerCharacter::splitIds(str(o, "PixelArtID", "")));
+                        n.setTalkPixelArtIds(NonPlayerCharacter::splitIds(str(o, "PixelArtID-Talk", "")));
+                        n.setPixelArtDelay(num(o, "PixelArtDelay", NonPlayerCharacter::kDefaultPixelArtDelay));
                     }
                     break;
                 }
@@ -589,7 +580,7 @@ void LevelViewer::spawnBatch3() {
                     g.behavior = num(o, "Behavior", 0);
                     g.crateKind = std::clamp(num(o, "SubType", 0), 0, 4);
                     g.crateDamage = std::clamp(num(o, "DamageState", 0), 0, 2);
-                    g.delay = num(o, "Delay", 8);
+                    g.delay = num(o, "Delay", 16);  // Demo 2.1 default 0x10 (GizmosBatch4.h)
                     g.animBase = num(o, "AnimationBase", 0);
                     g.wTiles = std::max(1, num(o, "Width", 1));
                     g.hTiles = std::max(1, num(o, "Height", 1));
@@ -2084,7 +2075,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const SpriteSheet* s = nullptr;
         SDL_Texture* t = nullptr;
         const int fi = std::clamp(npc.npcType(), 0, 10) * 5 + static_cast<int>((tick_ / 16) & 1);
-        const bool drawnArt = npc.isPixelArt() && drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_)), npc.x(), npc.y(), cx, cy, false);
+        // A 6052 draws its talk / idle picture; a talk list with no such pictures falls back to the idle one (NonPlayerCharacter.h).
+        const bool drawnArt = npc.isPixelArt() && (drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_)), npc.x(), npc.y(), cx, cy, false) ||
+                                                   (npc.isTalking() && drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_), true), npc.x(), npc.y(), cx, cy, false)));
         SDL_Texture* portrait = nullptr;  // the frame drawn, for the dialogue box's portrait (Beta 6 #29)
         SDL_Rect portraitSrc{0, 0, 0, 0};
         const bool flip = npc.facesPlayer() && player_.x() < npc.x();  // signs never flip

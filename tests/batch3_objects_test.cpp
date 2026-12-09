@@ -304,6 +304,22 @@ static void expandedBatch3() {
     CHECK(!NonPlayerCharacter(0, 0, NonPlayerCharacter::kNpcSignBoard).facesPlayer(), "NPC: a Sign Board never flips with Mario");
     CHECK(!NonPlayerCharacter(0, 0, 0, NonPlayerCharacter::Trigger::Touch, "", 0, true).facesPlayer(),
           "NPC: the picture NPC (6052) never flips with Mario");
+    {  // 6052 pictures: idle list every PixelArtDelay ticks (default 16), the talk list while talking
+        NonPlayerCharacter pic(0, 0, 0, NonPlayerCharacter::Trigger::UpButton, "Hi", 0, true);
+        pic.setPixelArtIds(NonPlayerCharacter::splitIds("Imported_6"));
+        pic.setTalkPixelArtIds(NonPlayerCharacter::splitIds("Imported_6, Imported_5"));
+        CHECK(pic.pixelArtDelay() == 16 && pic.pixelArtId(0) == "Imported_6" && pic.pixelArtId(40) == "Imported_6",
+              "NPC (PixelArt): idle picture, PixelArtDelay default 16 (Demo 2.1)");
+        pic.startTalk();
+        CHECK(pic.pixelArtId(0) == "Imported_6" && pic.pixelArtId(16) == "Imported_5" && pic.pixelArtId(32) == "Imported_6",
+              "NPC (PixelArt): PixelArtID-Talk animates while talking, one picture every 16 ticks");
+        CHECK(pic.pixelArtId(16, true) == "Imported_6", "NPC (PixelArt): the idle list is still there (fallback for missing talk pictures)");
+        pic.setPixelArtDelay(10);
+        CHECK(pic.pixelArtId(10) == "Imported_5" && pic.pixelArtId(9) == "Imported_6", "NPC (PixelArt): PixelArtDelay 10 (TV Land) steps every 10 ticks");
+        pic.finishTalk();
+        CHECK(pic.pixelArtId(10) == "Imported_6", "NPC (PixelArt): back to the idle picture after the talk");
+        CHECK(NonPlayerCharacter::splitIds(" a ,, b ").size() == 2, "NPC (PixelArt): comma lists trimmed, empty parts dropped");
+    }
     {
         NonPlayerCharacter still(0, 0, 1);
         still.setFacePlayer(false);
@@ -610,9 +626,10 @@ static void stageGizmos() {
     CHECK(a.animFrame() == 0, "Animated Pixel Art: loops back after the last frame");
     StageGizmo d{6044, 0, 0, true};
     d.ids = {"A", "B"};
+    CHECK(d.delay == 16, "Animated Pixel Art / Pixel Art Wall: Delay default 16 (Demo 2.1 property list)");
     d.delay = 0;
-    for (int i = 0; i < 8; ++i) d.tick();
-    CHECK(d.animFrame() == 1, "Animated Pixel Art: missing Delay counts as 8");
+    d.tick();
+    CHECK(d.animFrame() == 1, "Animated Pixel Art: Delay 0 counts as 1 (attachable vf8 clamp)");
     d.animBase = 1;
     CHECK(d.animFrame() == 0, "Animated Pixel Art: AnimationBase offsets the frame");
     StageGizmo none{6044, 0, 0, true};
@@ -1336,7 +1353,18 @@ static void customEnemy() {
     CHECK(!m.found && nearf(m.walkSpeed, 0.5f) && nearf(m.halfWidth, 8.0f) && nearf(m.height, 16.0f) && m.behavior == Behavior::Walk && m.hp == 100,
           "Custom Enemy: a missing template gives the placeholder walker (Goomba speed and box) [guess]");
     CHECK(!resolveCustomEnemy(json(5), nullptr).found, "Custom Enemy: a non-object entry does not crash and gives the placeholder");
-    CHECK(nearf(m.jumpSpeed, 3.0f) && m.pixelArtDelay == 8 && nearf(m.gravity, 0.15f) && m.canHurtPlayer, "Custom Enemy: defaults JumpSpeed 3.0, PixelArtDelay 8, gravity 0.15, hurts");
+    CHECK(nearf(m.jumpSpeed, 3.0f) && m.pixelArtDelay == 16 && nearf(m.gravity, 0.15f) && m.canHurtPlayer, "Custom Enemy: defaults JumpSpeed 3.0, PixelArtDelay 16 (Demo 2.1), gravity 0.15, hurts");
+    {  // a one-way top (semi-solid row, MINECRAFT's cloud blocks) holds a custom enemy that comes down onto it; a solid floor stays
+        CustomEnemy onCloud(100, 180, b);
+        auto noSolid = [](int, int ty) { return ty >= 20; };
+        onCloud.setPlatformTest([](int, int ty) { return ty == 13; });
+        for (int i = 0; i < 120; ++i) onCloud.tick(noSolid, 1000.0f);
+        CHECK(nearf(onCloud.y(), 208.0f) && onCloud.grounded(), "Custom Enemy: lands on a one-way top (y 208) instead of falling through");
+        CustomEnemy below(100, 230, b);  // starts under the top: passes it (one-way) and lands on the solid floor
+        below.setPlatformTest([](int, int ty) { return ty == 13; });
+        for (int i = 0; i < 200; ++i) below.tick(noSolid, 1000.0f);
+        CHECK(nearf(below.y(), 320.0f), "Custom Enemy: a one-way top does not catch it from below");
+    }
 
     // Every key of the C1 list, from a template alone.
     json full = {{"ID", "Full"}, {"BehaviorPreset", 4}, {"Behavior", 3}, {"HitBoxWidth", 20}, {"HitBoxHeight", 24}, {"AIUpdateFrequency", 7},
