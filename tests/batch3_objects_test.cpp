@@ -897,6 +897,11 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.tick();
         CHECK(v.batch3().npcs.size() == 2 && !v.batch3().npcs[0].isTalking() && v.batch3().npcs[1].isTalking(),
               "NPC in play: two NPCs in range, only the nearest talks");
+        v.newLevel("b3scale");
+        put(v, "EventObject", {{"Type", 6044}, {"X", 100.0}, {"Y", 100.0}, {"Scale", 1000}, {"Delay", 1.0e300}});
+        v.startPlaytest(60, 208);
+        CHECK(v.batch3().gizmos.size() == 1 && v.batch3().gizmos[0].scale == 16 && v.batch3().gizmos[0].delay == 0x7fff,
+              "Animated Pixel Art: Scale 1000 is clamped to 16 and a huge Delay to 0x7fff on load");
 
         auto key = [&](SDL_Keycode k, bool down) {
             SDL_Event e{};
