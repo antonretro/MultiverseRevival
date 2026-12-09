@@ -345,12 +345,13 @@ struct StageGizmo {
     float wallAlpha = 1.0f;
     bool vanish = false;
     bool trollChecked = false, trollable = false;
-    void tickWallBehavior(float d, bool trollable) {
+    void tickWallBehavior(float d, bool canTroll) {
         auto clamp01 = [](float v) { return v < 0 ? 0.0f : v > 1 ? 1.0f : v; };
+        auto fade = [&] { wallAlpha = d >= 150.0f ? 1.0f : clamp01(((d - 50.0f) * 0.5f + 50.0f) / 100.0f); };
         switch (behavior) {
-            case 0:  // Fade if near (FUN_004f6da0): 25% at d 0, full from 150
-            case 1:  // ... & able to troll
-                wallAlpha = (behavior == 1 && !trollable) || d >= 150.0f ? 1.0f : clamp01(((d - 50.0f) * 0.5f + 50.0f) / 100.0f);
+            case 1:  // Fade if near & able to troll
+                if (!canTroll) { wallAlpha = 1.0f; break; }
+                fade();
                 break;
             case 2:  // Disappear with smoke if near
                 if (d < 32.0f) vanish = true;
@@ -362,8 +363,11 @@ struct StageGizmo {
             case 5:  // Appear if near: full under 20, fading out to nothing at 70
                 wallAlpha = d < 20.0f ? 1.0f : d >= 70.0f ? 0.0f : 1.0f - clamp01(2.0f * (d - 20.0f) / 100.0f);
                 break;
-            default:  // 4 Do nothing (and unknown values)
+            case 4:  // Do nothing
                 wallAlpha = 1.0f;
+                break;
+            default:  // 0 Fade if near (FUN_004f6da0): 25% at d 0, full from 150. Unknown values land here too, as in 2.1's switch [C]
+                fade();
                 break;
         }
     }

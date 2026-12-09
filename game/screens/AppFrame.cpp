@@ -100,8 +100,14 @@ static mvr::kit::Area areaFor(mvr::ScreenId id) {
 
 void AppContext::tick() {
     if (args.botWatch && screen == ScreenId::Editor && editor) {  // --bot-watch: "Watch bot play" at once, quit once it is over
-        static int phase = 0, wait = 0;
-        if (phase == 0 && ++wait > 30) { editor->watchBot(); phase = editor->botBusy() ? 1 : 0; wait = phase ? 0 : wait; }
+        static int phase = 0, wait = 0, tries = 0;
+        if (phase == 0 && ++wait > 30) {
+            editor->watchBot();
+            phase = editor->botBusy() ? 1 : 0;
+            if (phase) wait = 0;
+            else if (++tries >= 3) quit = true;  // the bot would not start (classic layout, not in Edit mode): give up
+            else wait = 0;
+        }
         else if (phase == 1 && !editor->botBusy() && ++wait > 90) quit = true;  // 1.5 s on the result, then stop
     }
     if (padScript.active()) {  // --pad-script: one step a tick; the walk over -> quit
