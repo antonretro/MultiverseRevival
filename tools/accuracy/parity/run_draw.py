@@ -30,6 +30,7 @@ def main():
     ap.add_argument("--revival-dump", default=r"E:\mvr_tmp\parity\bin\mvr_draw_dump.exe")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--only", default="")
+    ap.add_argument("--ours-name", default="ours", help="Revival dump folder under --work (to keep a before / after pair)")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--limit", type=int, default=0)
     a = ap.parse_args()
@@ -44,7 +45,7 @@ def main():
             every[os.path.relpath(p, a.levels).replace("\\", "/").replace("/", "__")] = p
     ids = [i for i in ids if i in every]
     path_of = {i: every[i] for i in ids}
-    od, rd = os.path.join(a.work, "orig"), os.path.join(a.work, "ours")
+    od, rd = os.path.join(a.work, "orig"), os.path.join(a.work, a.ours_name)
     os.makedirs(od, exist_ok=True)
     os.makedirs(rd, exist_ok=True)
     stem = {i: i[:-len(".sfmb_map")] for i in ids}
@@ -109,7 +110,8 @@ def main():
         print(f"ours: {len(todo)} levels in {time.time() - t0:.0f}s", flush=True)
 
     if a.only in ("", "compare"):
-        subprocess.run([sys.executable, "-I", os.path.join(HERE, "draw_compare.py"), "--orig", od, "--ours", rd])
+        subprocess.run([sys.executable, "-I", os.path.join(HERE, "draw_compare.py"), "--orig", od, "--ours", rd,
+                        "--details", os.path.join(a.work, "diff_" + a.ours_name)])
 
 
 if __name__ == "__main__":

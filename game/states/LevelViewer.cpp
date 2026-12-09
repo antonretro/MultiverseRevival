@@ -2005,15 +2005,23 @@ void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass) {
 // Demo BgLiquidBase::draw @0060c820: water top frames 1..4 / body 17..20,
 // poison 33..36 / 49..52, lava 65..68 / 81..84, advancing every 20 ticks.
 // MapObjectWaterBase::draw @00638090 submits one top row and body below it.
-bool LevelViewer::drawLiquidTile(int id, int x, int y, int worldTileX) {
+bool LevelViewer::drawLiquidTile(int id, int x, int y, int worldTileX, bool stageLayer) {
     int base = id == 82 || id == 98 ? 32 : id == 83 || id == 99 ? 64 : 0;
     const bool body = id == 98 || id == 99 || id == 101;
     const auto found = textures_->findThemed("Liquid", theme_.suffixes("Liquid"), "Liquid");
     SDL_Texture* image = found.image.empty() ? nullptr : textures_->get(found.image);
     if (image) {
         int width = 0, height = 0; textureSize(image, &width, &height);
-        const int phase = static_cast<int>((tick_ / 20 + worldTileX) % 4 + 4) % 4;
-        const int frame = base + (body ? 17 : 1) + phase;
+        // Phase (tick % 80) / 20; a style with ClassicWaterAnimationStyle (ThemeSetting +0x188, Demo 2.1's SMB: true) moves
+        // every column together, else each column is one phase on (BgLiquidBase::draw @0060c820 [C]; the tile layers are
+        // assumed to follow the same flag [I]: draw check, every 2.1 surface at tick 1 is phase 0 in SMB levels).
+        const nlohmann::json& ts = themeSettings_.raw();
+        const auto cw = ts.is_object() ? ts.find("ClassicWaterAnimationStyle") : ts.end();
+        const bool classic = cw != ts.end() && (cw->is_boolean() ? cw->get<bool>() : cw->is_number() && cw->get<double>() != 0);
+        const int phase = static_cast<int>((tick_ / 20 + (classic ? 0 : worldTileX)) % 4 + 4) % 4;
+        // Body: the stage layer animates it (0x11 / 0x31 / 0x51 + phase, @0060c820); a body tile of the tile layers is the
+        // still frame 0x10 / 0x30 / 0x50 (FUN_00585fb0 [C]).
+        const int frame = base + (body ? (stageLayer ? 17 + phase : 16) : 1 + phase);
         const int cols = std::max(1, width / T);
         if (frame >= cols * (height / T)) return false;
         SDL_Rect src{frame % cols * T, frame / cols * T, T, T}, dst{x,y,T,T};
@@ -2024,8 +2032,8 @@ bool LevelViewer::drawLiquidTile(int id, int x, int y, int worldTileX) {
     return drawTile(static_cast<uint16_t>(id), x, y);
 }
 
-// Two passes (Demo 2.1 [C], docs/layer_order.md): Water / Poison / Lava map objects (1023-1025) draw at 32 with the Semi
-// Solid bodies, behind the tiles (front = false). Liquid tiles in the main tile layer (0x52, 0x53, 0x55, 0x62, 0x63, 0x65:
+// Two passes (Demo 2.1 [C], docs/layer_order.md): the cells of Water / Poison / Lava map objects (1023-1025) under a main
+// tile draw behind the tiles (front = false); their cells on empty ground go with the main-layer liquid (front = true). Liquid tiles in the main tile layer (0x52, 0x53, 0x55, 0x62, 0x63, 0x65:
 // Stage tile draw FUN_00585fb0, 73) and the stage-wide liquid layer (BgLiquidBase @0060c820, 74) draw in front of Mario
 // (67), the enemies and the pipes (71) (front = true); their body art is see-through (alpha 64), a tint over what swims in it.
 void LevelViewer::drawLiquids(int cx, int cy, bool front) {
@@ -2041,28 +2049,41 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
         for (int x = std::max(0,cx / T - 1); x < std::min(level_.widthTiles,(cx + screenLayout().worldW) / T + 2); ++x) {
             const int id = level_.tileAt(x,y); if (liquid(id)) { cells[{x,y}] = id; fromTiles.insert({x,y}); }
         }
-    const int layer = level_.raw.value("LiquidLayer",0);
-    if (front && layer >= 2 && layer <= 4) {
-        // BgLiquidBase rect @0060ce80; the surface art starts eight pixels above the swim zone.
-        const int top = layer == 2 ? 85 : layer == 3 ? 82 : 83;
-        const int surfaceY = (level_.heightTiles - std::max(1,level_.raw.value("LiquidLayerHeight",1))) * T - T;
-        for (int y = std::max(surfaceY, cy / T * T - T); y <= cy + screenLayout().worldH; y += T)
-            for (int x = cx / T - 1; x <= (cx + screenLayout().worldW) / T + 1; ++x)
-                drawLiquidTile(y == surfaceY ? top : top + 16, x*T-cx,y-cy,x);
-    }
     for (const auto& [pos, id] : cells) {
         const auto [x,y] = pos;
         if (x*T+T < cx || x*T > cx+screenLayout().worldW || y*T+T < cy || y*T > cy+screenLayout().worldH) continue;
-        if ((fromTiles.count(pos) != 0) != front) continue;
+        // Front (73): main-layer liquid tiles, and a Water / Poison / Lava object's cells where the main layer is empty;
+        // its cells under a main tile stay in the decoration pass (20), behind the tiles that cover them (Demo 2.1 tile draw
+        // FUN_00585fb0 [C]; which cells, from the draw check on Classic 1-4 [I]).
+        const int tile = level_.tileAt(x,y);
+        const bool inFront = fromTiles.count(pos) != 0 || tile == 0 || liquid(tile);
+        if (inFront != front) continue;
         int drawId = id;
         if (id == 82 || id == 83 || id == 85) {
             auto above = cells.find({x,y-1});
             if (above != cells.end() && (above->second == id || above->second == id+16)) drawId += 16;
         }
-        // Solid terrain covers embedded pools, just as the original stage tile writes do.
-        const int tile = level_.tileAt(x,y);
-        if (tile && !liquid(tile) && tileCollision(static_cast<uint16_t>(tile)) == TileCollision::Solid) continue;
         drawLiquidTile(drawId,x*T-cx,y*T-cy,x);
+    }
+    // The stage-wide liquid (74, after the tile-layer liquid). Demo 2.1 stage setup [C]: LiquidLayer 2 / 3 / 4 makes BgWater /
+    // BgPoison / BgLava (FUN_00591090 area, _global.c:296155); a theme with Environment 3 (Castle, Volcano, VolcanoCave) makes
+    // a BgLava of its own when LiquidLayer is not 1-4 (_global.c:399345, FUN_0058d9b0). Its height is LiquidLayerHeight only
+    // when the stage's LiquidLayer is that liquid (FUN_0060c630), else 0.
+    int layer = level_.raw.value("LiquidLayer",0), depth = 0;
+    if (layer >= 2 && layer <= 4) depth = level_.raw.value("LiquidLayerHeight",1);
+    else if (layer != 1 && theme_.environment == 3) layer = 4;
+    else layer = 0;
+    if (front && layer != 0) {
+        // BgLiquidBase rect @0060ce80: the surface row sits one tile above the top of the swim zone, max(1, height) tiles up
+        // from the bottom. BgLiquidBase::draw @0060c820: one surface row, then the body (height rows) only when height > 1.
+        const int top = layer == 2 ? 85 : layer == 3 ? 82 : 83;
+        const int surfaceY = (level_.heightTiles - std::max(1, depth)) * T - T;
+        const int lastY = depth > 1 ? surfaceY + depth * T : surfaceY;
+        // Its columns are submitted at x = 16 n with the Liquid frames' anchor (8, 16): half a tile left of the tile grid
+        // (draw check, Classic 1-4: world x 16 n - 8 [I]).
+        for (int y = std::max(surfaceY, cy / T * T - T); y <= std::min(lastY, cy + screenLayout().worldH); y += T)
+            for (int x = cx / T - 1; x <= (cx + screenLayout().worldW) / T + 2; ++x)
+                drawLiquidTile(y == surfaceY ? top : top + 16, x*T-T/2-cx,y-cy,x, true);
     }
 }
 
@@ -4881,10 +4902,9 @@ void LevelViewer::render(double alpha) {
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawBatch3Back(cx, cy);  // Rocky Wrench in its hole: priority 14
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) { MVR_PROF(2, "backstruct"); drawBackStructures(cx, cy, DrawPass::Back); }  // water / one-way platforms sit behind the tile layer
 
-    // Liquids: map-object water (32), then the main-layer / stage liquid. Demo 2.1 draws the latter at 73-74, over Mario and
-    // the pipes [C]; held back here (both passes behind the tiles, as before) until checked against real levels: on the
-    // Discord archive levels it put lava rows over grass and tint over ground rows (layer audit 2026-12-01).
-    if (showSceneLayer(SceneLayer::Liquids)) { MVR_PROF(3, "liquids"); drawLiquids(cx, cy, false); drawLiquids(cx, cy, true); }
+    // Liquids behind the tiles: the cells of Water / Poison / Lava objects under a main tile (decoration layer, 20). The
+    // main-layer liquid (73) and the stage-wide liquid (74) come after the pipes, see below.
+    if (showSceneLayer(SceneLayer::Liquids)) { MVR_PROF(3, "liquids"); drawLiquids(cx, cy, false); }
     if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
     if (!emergingEnemies_.empty() && !hideObjects_ && showSceneLayer(SceneLayer::Enemies)) {  // so do enemies popping out of a block
         std::vector<Enemy> rising;
@@ -4925,8 +4945,8 @@ void LevelViewer::render(double alpha) {
         drawRoadmap(cx, cy);
     }
     // Demo 2.1 order [C] (docs/layer_order.md): items 47, enemies 59, Yoshi 61, Mario 67 (his worn helmet 69 with him), vehicles /
-    // helmets 69, projectiles and Yoshi's tongue 70, MapObjectPipe and the Goal Post's right post 71, (main-layer / stage liquid
-    // 73-74: held back, see the liquid pass), Boo / Bumper / Grinder 75, front pixel art 76, effects 81. (7.8 has Mario under
+    // helmets 69, projectiles and Yoshi's tongue 70, MapObjectPipe and the Goal Post's right post 71, main-layer / stage liquid
+    // 73-74, Boo / Bumper / Grinder 75, front pixel art 76, effects 81. (7.8 has Mario under
     // items and enemies: docs/layer_order.md "Anthony decides".)
     if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 1);  // the bar: 47
@@ -4969,6 +4989,11 @@ void LevelViewer::render(double alpha) {
         drawStructures(cx, cy, true);  // pipes: 71, above Mario (67) and enemies (59)
         drawGoalPosts(cx, cy, 2);      // Goal Post right post: 71, over Mario
     }
+    // Main-layer liquid 73 and the stage-wide liquid 74 (BgLiquidBase): over Mario, the enemies and the pipes, under Boo /
+    // Bumper / Grinder (75) [C]. Checked against 2.1 with the draw check (tools/accuracy/parity, phase 3). They had been held
+    // behind the tiles since the 2026-12-01 layer audit (lava rows over grass on Discord levels): those rows were the stage
+    // liquid drawn without 2.1's rules (no Environment 3 lava, a body down to the screen bottom).
+    if (showSceneLayer(SceneLayer::Liquids)) drawLiquids(cx, cy, true);
     objectBand(ObjBand::Top);  // Boo, Bumper, Grinder, Fire Bar balls 75
     if (showSceneLayer(SceneLayer::Foreground)) {
         MVR_PROF(14, "front");
