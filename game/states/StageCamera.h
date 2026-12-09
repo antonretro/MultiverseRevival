@@ -107,28 +107,37 @@ struct StageCamera {
     // its other side, where it bounds the view the other way. Mario's own side wins when two walls are closer than a screen.
     // `solid(tx, ty)`: the tile blocks from every side. Horizontal only; the vertical follow is untouched.
     // A wall only STOPS the view, it never pushes it: `prevX` is the view before this tick's follow, `camX` where the follow
-    // wants it, `lastStep` the view's own move on the tick before (signed; 0 = unknown / still). Within one tile of a wall's
-    // bound, moving toward it, the view slows down smoothly (wallStep: braking recomputed each tick from the distance left),
-    // so while it brakes each step is no longer than the one before and none is longer than the follow's own;
-    // it lands on the bound, always between prevX and camX, so it never moves the other way (CanGoBack off stays true) and
-    // never jumps (installed Beta 6 build: 9, 9, 9, 12 px a tick, then 0 - a hard stop). A column whose bound the view had
-    // already passed (it turned solid behind the edge: on/off, P-switch, frozen blocks; or it became a full column as the view
-    // moved up or down) is not a wall until the view is back on its side. `snap` (stage start, respawn, pipe / door exit): no
-    // easing, the bound is applied at once.
-    // One tick of the braking: `s` the follow's step toward the wall (> 0), `v` the last step (>= 0), `d` the distance left.
-    // The speed braked from is never below sqrt(2 * kWallBrake * d), the speed of a fixed braking curve (9 px a tick stops in
-    // one tile) at that distance, so a view that is near still (Mario stopped inside the last tile) rejoins the curve and
-    // still lands, instead of creeping by its own tiny last step. Constant deceleration a = v^2 / 2d (stops exactly at d):
-    // next v - a; a view moving faster than d takes half of d. The last quarter pixel lands. Never more than s or d.
-    // Example (follow 9 px a tick into the last tile): 7.3, 5.2, 3.2, 1.7, 0.8, 0.4, 0.2, 0.2 onto the bound; from a
-    // near-still view 10 px short with the follow at 3: 3, 3, 2, 1, 0.5, 0.25, 0.25.
-    static constexpr double kWallBrake = 9.0 * 9.0 / (2 * 16);
-    static double wallStep(double s, double v, double d) {
-        if (s <= 0 || d <= 0) return 0;
-        if (d <= 0.25) return std::min(s, d);  // the last quarter pixel: lands
-        v = std::max(v, std::sqrt(2 * kWallBrake * d));
-        const double n = v <= d ? v - v * v / (2 * d) : d / 2;
-        return std::clamp(n, 0.0, std::min(s, d));
+    // wants it, `lastStep` the view's own move on the tick before (signed; 0 = unknown / still). Within two tiles of a wall's
+    // bound (kWallZoneTiles), moving toward it, the view eases in (wallStep), so while it brakes each step is no longer than
+    // the one before; it lands exactly on the bound and never moves the other way (CanGoBack off stays true). History:
+    // installed Beta 6 build 9, 9, 9, 12 px a tick, then 0 (a hard stop); b8 (one-tile zone) "... 3 3 4 1 1 1 0" (late,
+    // still a jolt). A column whose bound the view had already passed (it turned solid behind the edge: on/off, P-switch,
+    // frozen blocks; or it became a full column as the view moved up or down) is not a wall until the view is back on its
+    // side. `snap` (stage start, respawn, pipe / door exit): no easing, the bound is applied at once.
+    // One tick of the braking, in "toward the wall" coordinates (the left side passes negated values): `p` the view now,
+    // `t` where the follow wants it (> p), `v` the last step (>= 0), `b` the bound (> p), `zone` the braking distance.
+    // On whole pixels (the view is drawn at lround(x)): from the pixel it is shown at, it moves k whole pixels, where k
+    // follows a constant-deceleration curve onto the bound, sqrt(2 a d) with a = s^2 / (2 zone) (s = the follow's step: at
+    // the zone's edge the curve is the follow's own speed), rounded; k is at least 1 and never more than the last step
+    // (rounded; 1 when the view was still) or the distance. Whole steps from a whole pixel stay whole, and the bound is a
+    // whole pixel, so it lands exactly. The view never leads the follow by half a pixel or more; when the follow itself
+    // moves less than a pixel the view takes the follow's own step. The last pixel lands.
+    // Example (Mario running ~3.14 px a tick into the zone): 3 3 3 3 2 2 2 2 2 2 2 1 1 1 1 1 0; follow 9 px a tick:
+    // 9 8 7 6 4 3 0; from still 10 px short: 1 a tick.
+    static constexpr double kWallZoneTiles = 2.0;
+    static double wallStep(double p, double t, double v, double b, double zone) {
+        const double s = t - p, d = b - p;
+        if (s <= 0 || d <= 0) return p;
+        if (d <= 1.0 + 1e-9) return s >= d ? b : p + s;  // the last pixel lands (exactly on the bound)
+        const double shown = std::round(p);
+        const double ds = b - shown;  // whole pixels left from where it is drawn (the bound is whole)
+        const double cap = std::max(1.0, std::round(v));
+        const double a = std::max(1.0, s) * std::max(1.0, s) / (2 * std::max(1.0, zone));
+        const double k = std::clamp(std::round(std::sqrt(2 * a * std::max(0.0, ds))), 1.0, std::max(1.0, std::min(cap, ds)));
+        double n = shown + k;
+        if (n >= t + 0.5) n = std::floor(t + 0.5 - 1e-9);  // never half a pixel past the follow
+        if (n <= p) return s >= d ? b : p + s;              // the follow moves under a pixel: its own step
+        return std::min(n, b);
     }
     template <class Solid>
     static double wallStopX(double prevX, double camX, int viewW, double playerX, int rowTop, int rowBottom, int levelWTiles, int tile,
@@ -141,7 +150,7 @@ struct StageCamera {
         };
         constexpr double kSlack = 0.5;  // px: a view eased up to a bound counts as on its side
         const int pt = static_cast<int>(std::floor(playerX / tile));
-        const double zone = tile;  // the braking distance: the last tile before the bound
+        const double zone = kWallZoneTiles * tile;  // the braking distance: the last two tiles before the bound
         const int rightEnd = std::min(levelWTiles - 1, static_cast<int>(std::floor((camX + viewW + zone) / tile)));
         for (int tx = std::max(0, pt + 1); tx <= rightEnd; ++tx) {
             if (!wall(tx)) continue;
@@ -149,7 +158,7 @@ struct StageCamera {
             if (snap) {
                 if (camX > bound) camX = bound;
             } else if (camX > prevX && camX > bound - zone && prevX <= bound + kSlack) {
-                camX = prevX + wallStep(camX - prevX, std::max(0.0, lastStep), std::max(0.0, bound - prevX));
+                camX = bound <= prevX ? prevX : wallStep(prevX, camX, std::max(0.0, lastStep), bound, zone);
             }
             break;
         }
@@ -160,7 +169,7 @@ struct StageCamera {
             if (snap) {
                 if (camX < bound) camX = bound;
             } else if (camX < prevX && camX < bound + zone && prevX >= bound - kSlack) {
-                camX = prevX - wallStep(prevX - camX, std::max(0.0, -lastStep), std::max(0.0, prevX - bound));
+                camX = bound >= prevX ? prevX : -wallStep(-prevX, -camX, std::max(0.0, -lastStep), -bound, zone);
             }
             break;
         }
