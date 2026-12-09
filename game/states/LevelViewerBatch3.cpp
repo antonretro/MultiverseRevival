@@ -1930,6 +1930,11 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         // by timer % 8 / 4, Stomped 237; named animations Walk / SquishedWalk / Stomped. Mirrored while facing left (every
         // enemy, Enemy::flipX). Before: the Red Koopa's 13 / 14 and its shell-with-feet 16, never mirrored, so in SMB a squashed
         // Rex looked like a red shell sliding back and forth "with its legs out" (shot 18, Forest of the Wild's Rex).
+        // Which art (drawEnemyTypeFrame): a style's own E_Rex sheet first, then the style's Enemy.sprite when it has frames
+        // 233-237, else the shared Demo 2.1 sheet (8-bit). Scan of the data (b6-smb1fix review): no style has an E_Rex sheet,
+        // and only SMB (Demo 2.1) and SM64 (the same 244-frame layout) reach frame 233; Rex is a Demo 2.1 enemy (only its
+        // decomp has SquishedWalk), the v7.25 / v7.8 / 2019 Enemy sheets stop at 173-216 frames. So every other style shows
+        // the shared Rex: the only real Rex art there is.
         if (rx.defeated()) {
             if (rx.showingStomp()) enemyFrame(3083, "Stomped", 237, rx.x(), rx.y(), rx.faceLeft());
             continue;
