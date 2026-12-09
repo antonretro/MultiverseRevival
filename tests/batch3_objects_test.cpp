@@ -952,6 +952,14 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.startPlaytest(60, 208);
         CHECK(v.batch3().gizmos.size() == 1 && v.batch3().gizmos[0].scale == 16 && v.batch3().gizmos[0].delay == 0x7fff,
               "Animated Pixel Art: Scale 1000 is clamped to 16 and a huge Delay to 0x7fff on load");
+        v.newLevel("b3huge");
+        put(v, "EventObject", {{"Type", 6063}, {"X", 100.0}, {"Y", 100.0}, {"Width", 1.0e9}, {"Height", 5000000}});
+        put(v, "EventObject", {{"Type", 6065}, {"X", 300.0}, {"Y", 208.0}, {"Width", 2147483647}, {"Height", -5}});
+        v.startPlaytest(60, 208);
+        v.tick();
+        CHECK(v.batch3().gizmos.size() == 2 && v.batch3().gizmos[0].wTiles == 256 && v.batch3().gizmos[0].hTiles == 256 &&
+                  v.batch3().gizmos[1].wTiles == 256 && v.batch3().gizmos[1].hTiles == 1,
+              "Pixel Art Wall / Crate: Width / Height from the level capped to 1..256 tiles (no stalled draw loop)");
 
         auto key = [&](SDL_Keycode k, bool down) {
             SDL_Event e{};
