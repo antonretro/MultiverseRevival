@@ -196,6 +196,7 @@ layout(std140) uniform Draw {             // per mesh instance
     vec4 uT;                              // translation xyz
     vec4 uScroll;                         // uv scroll xy, emission intensity z
     ivec4 uFlags;                         // x has normal map, y has emission map, z cloud, w cut-out
+    vec4 uClip;                           // xy: a repeat copy shows only world x in [x, y] (Backdrop3D::layoutCopies)
 };
 )";
 
@@ -231,6 +232,7 @@ uniform sampler2D uAlb; uniform sampler2D uNrm; uniform sampler2D uEmi;
 layout(location=0) out vec4 oCol;
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 void main() {
+    if (vW.x < uClip.x || vW.x > uClip.y) discard;
     vec4 tex = texture(uAlb, vUv);
     float a = tex.a;
     if (uFlags.w == 1 && a < 0.02) discard;
@@ -956,7 +958,8 @@ SDL_Texture* b3glDraw(B3Gl* g, SDL_Renderer* r, const Scene3D& scene, const std:
                           a[1] * a[5] - a[2] * a[4], a[2] * a[3] - a[0] * a[5], a[0] * a[4] - a[1] * a[3]};
             const float det = a[0] * C[0] + a[1] * C[1] + a[2] * C[2];
             if (det < 0) for (float& c : C) c = -c;
-            struct DrawUbo { float m[16], nm[16], t[4], scroll[4]; int flags[4]; } du{};
+            struct DrawUbo { float m[16], nm[16], t[4], scroll[4]; int flags[4]; float clip[4]; } du{};
+            du.clip[0] = inst.clip0; du.clip[1] = inst.clip1;
             for (int c = 0; c < 3; ++c)
                 for (int rr = 0; rr < 3; ++rr) { du.m[c * 4 + rr] = M[rr * 3 + c]; du.nm[c * 4 + rr] = C[rr * 3 + c]; }
             du.m[15] = du.nm[15] = 1.f;

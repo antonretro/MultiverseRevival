@@ -101,7 +101,16 @@ void Backdrop3D::buildClusters() {
             }
     }
     std::vector<size_t> order;
-    for (size_t i = 0; i < n; ++i) if (box[i].x0 <= box[i].x1) order.push_back(i);
+    double spanA = 1e30, spanB = -1e30;
+    for (size_t i = 0; i < n; ++i) {
+        if (box[i].x0 > box[i].x1) continue;
+        order.push_back(i);
+        B3Instance& in = scene_.instances[i];
+        in.x0 = static_cast<float>(box[i].x0); in.x1 = static_cast<float>(box[i].x1); in.z0 = static_cast<float>(box[i].z0);
+        spanA = std::min(spanA, box[i].x0); spanB = std::max(spanB, box[i].x1);
+    }
+    scene_.spanA = order.empty() ? 0.f : static_cast<float>(spanA);
+    scene_.spanB = order.empty() ? 0.f : static_cast<float>(spanB);
     std::stable_sort(order.begin(), order.end(), [&](size_t p, size_t q) { return box[p].z0 + box[p].z1 < box[q].z0 + box[q].z1; });
     double lastZ = -1e30;
     std::vector<std::vector<size_t>> groups;
@@ -160,41 +169,114 @@ void Backdrop3D::buildClusters() {
             for (int gx = 0; gx < cw; ++gx) on += grid[static_cast<size_t>(gy) * cw + gx];
             if (on >= kTopCover * cw) { c.top = static_cast<float>(y0 + (gy + 1) * cell); break; }
         }
+        // Repeat edges (the mirror planes): the outermost raster columns that are at least half as solid (covered cells) as the
+        // group's median column. A thin post, a low step or a slanted tail at an end (Castle's notch, Autumn's post) then lies past
+        // the plane and is cut off in the copies, which mirror about the scenery's real end, not the bounding box.
+        c.ea = c.a; c.eb = c.b;
+        {
+            std::vector<int> h(static_cast<size_t>(cw), 0);  // covered cells per column
+            for (int gy = 0; gy < ch; ++gy)
+                for (int gx = 0; gx < cw; ++gx) h[static_cast<size_t>(gx)] += grid[static_cast<size_t>(gy) * cw + gx];
+            std::vector<int> sorted;
+            for (int v : h) if (v > 0) sorted.push_back(v);
+            int first = -1, last = -1;
+            if (!sorted.empty()) {
+                std::nth_element(sorted.begin(), sorted.begin() + static_cast<long>(sorted.size() / 2), sorted.end());
+                const int med = sorted[sorted.size() / 2];
+                for (int gx = 0; gx < cw; ++gx)
+                    if (2 * h[static_cast<size_t>(gx)] >= med) { if (first < 0) first = gx; last = gx; }
+            }
+            // one more cell inward on each side: the plane then cuts through solid scenery, never through a piece's soft (alpha /
+            // anti-aliased) end, which mirrored against itself showed as a light line
+            if (first >= 0 && (last - 1 - first) * cell >= 4.0) {
+                c.ea = static_cast<float>(x0 + (first + 1) * cell);
+                c.eb = static_cast<float>(x0 + last * cell);
+            }
+        }
         for (size_t i : g) scene_.instances[i].cluster = static_cast<int>(scene_.clusters.size());
         scene_.clusters.push_back(c);
     }
 }
 
-// Sideways repeat, step 2 (per frame): every instance, plus its copies k * width along x where its group is in view. Odd copies
-// of a group without drift are mirrored about the group's middle (x -> a + b - x + k * width): copy 1 starts with copy 0's last
-// column, so no seam. A drifting group (clouds) repeats plainly, its drift wrapped by the width so the copies flow on.
+// Sideways repeat, step 2 (per frame). Every instance is drawn exactly as before (copy 0, unclipped, its own drift). Copies k != 0
+// only fill what lies outside the whole world's span [spanA, spanB], so the original scenery never changes:
+// - a group without drift: period P = eb - ea (its repeat edges); even copies x + k P, odd copies mirrored, x -> ea + eb - x + k P,
+//   so copy 1 starts with copy 0's own edge column and copy -1 ends with it. Each copy is clipped to its own slot
+//   [ea + k P, eb + k P] (anything past the mirror plane would double up) and to outside the span (clip0 / clip1, world x).
+//   A group that stops short of the span's end has its copies on that side moved out to start right at the span's end.
+// - a drifting group (clouds): plain copies x + k (span width - 1), unclipped, drifting along with the original (as they always
+//   did), so they never start inside the span; the 1 unit overlap keeps a hairline out of the seam.
+// Only copies whose own x extent (this instance, at its farthest depth) reaches the screen are made, at most kMaxCopies each.
 void Backdrop3D::layoutCopies(const B3Camera& cam, double seconds) {
+    constexpr int kMaxCopies = 64;
+    constexpr double kOverlap = 1.0;
     drawn_.clear();
     const double D = cam.dist;
+    const double spanA = scene_.spanA, spanB = scene_.spanB;
     for (const B3Instance& inst : scene_.instances) {
+        drawn_.push_back(inst);
         const B3Cluster* c = inst.cluster >= 0 && inst.cluster < static_cast<int>(scene_.clusters.size()) ? &scene_.clusters[static_cast<size_t>(inst.cluster)] : nullptr;
-        const double P = c ? static_cast<double>(c->b) - c->a : 0.0;
-        if (!c || P < 4.0) { drawn_.push_back(inst); continue; }
-        const double dzFar = std::max(2.0, D - c->zFar);
-        const double halfW = cam.screenW / 32.0 * dzFar / D + 1.0;  // the widest view of the group (its farthest piece), units
-        // Copies step a little less than the width (kOverlap units), so the soft / alpha-cut edge of a piece never leaves a
-        // hairline at the seam: the next copy's front covers this one's end face (Beach's wave wall showed a light line).
-        constexpr double kOverlap = 1.0;
-        const double S = P - kOverlap;
-        const double off = c->mirror ? 0.0 : std::fmod(static_cast<double>(inst.drift) * seconds, S);
-        const int k0 = static_cast<int>(std::floor((cam.x - halfW - c->b - std::fabs(off)) / S));
-        const int k1 = std::min(k0 + 64, static_cast<int>(std::ceil((cam.x + halfW - c->a + std::fabs(off)) / S)));
-        for (int k = k0; k <= k1; ++k) {
+        if (!c) continue;
+        const double halfW = cam.screenW / 32.0 * std::max(2.0, D - inst.z0) / D + 1.0;  // the view's half width at its farthest piece
+        const double L = cam.x - halfW, R = cam.x + halfW;
+        if (!c->mirror) {
+            const double S = spanB - spanA - kOverlap;  // the whole world's width: at the start no copy reaches into the span
+            if (S < 4.0) continue;
+            const double off = static_cast<double>(inst.drift) * seconds;
+            const double lo = inst.x0 + off, hi = inst.x1 + off;  // the original's extent now
+            const int k0 = static_cast<int>(std::floor((L - hi) / S)), k1 = std::min(k0 + kMaxCopies, static_cast<int>(std::ceil((R - lo) / S)));
+            for (int k = k0; k <= k1; ++k) {
+                if (k == 0 || lo + k * S > R || hi + k * S < L) continue;
+                B3Instance cp = inst;
+                cp.t[0] = static_cast<float>(inst.t[0] + k * S);
+                drawn_.push_back(cp);
+            }
+            continue;
+        }
+        const double ea = c->ea, eb = c->eb, P = eb - ea;
+        if (P < 4.0) continue;
+        // A group that ends short of the span (Autumn's floor ends 5 units before the world does) has its copies moved out by the
+        // difference (shR / shL), so copy 1 starts with its own edge right at the span's end instead of being cut off there.
+        const bool reachR = c->b >= spanB - 0.01, reachL = c->a <= spanA + 0.01;
+        const double shR = reachR ? 0.0 : spanB - eb, shL = reachL ? 0.0 : spanA - ea;
+        const double m0 = ea + eb - inst.x1, m1 = ea + eb - inst.x0;  // the mirrored extent (before + k P)
+        const int k0 = static_cast<int>(std::floor(std::min(L - shR - inst.x1, L - shR - m1) / P));
+        const int k1 = std::min(k0 + 2 * kMaxCopies, static_cast<int>(std::ceil(std::max(R - shL - inst.x0, R - shL - m0) / P)));
+        int made = 0;
+        for (int k = k0; k <= k1 && made < kMaxCopies; ++k) {
+            if (k == 0) continue;
+            const bool odd = (k & 1) != 0;
+            const double sh = k > 0 ? shR : shL;
+            const double lo = (odd ? m0 : inst.x0) + k * P + sh, hi = (odd ? m1 : inst.x1) + k * P + sh;
+            double c0 = ea + k * P + sh, c1 = eb + k * P + sh;  // its slot
+            if (k > 0) c0 = std::max(c0, spanB); else c1 = std::min(c1, spanA);
+            const double v0 = std::max({c0, lo, L}), v1 = std::min({c1, hi, R});
+            if (v0 >= v1) continue;  // nothing of it inside its slot, outside the span and on screen
             B3Instance cp = inst;
-            cp.drift = 0;
-            if (c->mirror && (k & 1)) {
+            if (odd) {
                 for (int j = 0; j < 3; ++j) cp.m[j] = -inst.m[j];
-                cp.t[0] = static_cast<float>(static_cast<double>(c->a) + c->b - inst.t[0] + k * S);
+                cp.t[0] = static_cast<float>(ea + eb - inst.t[0] + k * P + sh);
                 cp.mirrored = true;
             } else {
-                cp.t[0] = static_cast<float>(inst.t[0] + off + k * S);
+                cp.t[0] = static_cast<float>(inst.t[0] + k * P + sh);
             }
+            cp.clip0 = static_cast<float>(c0);
+            cp.clip1 = static_cast<float>(c1);
+            // Where this group itself reaches the span's edge, the copy reaches kSkirt units in, a hair behind (kBehind): the
+            // original still covers it wherever it is drawn, and its soft end shows the copy through instead of sky (Beach's wave
+            // wall showed a light line otherwise).
+            constexpr double kSkirt = 1.0, kBehind = 0.05;
+            if (k > 0 && reachR && ea + k * P < spanB) {
+                const double s0 = std::max(ea + k * P, spanB - kSkirt);
+                cp.clip0 = static_cast<float>(s0); cp.skirt0 = static_cast<float>(spanB - s0);
+            }
+            if (k < 0 && reachL && eb + k * P > spanA) {
+                const double s1 = std::min(eb + k * P, spanA + kSkirt);
+                cp.clip1 = static_cast<float>(s1); cp.skirt1 = static_cast<float>(s1 - spanA);
+            }
+            if (cp.skirt0 > 0 || cp.skirt1 > 0) cp.t[2] = static_cast<float>(inst.t[2] - kBehind);
             drawn_.push_back(cp);
+            ++made;
         }
     }
 }
@@ -424,7 +506,8 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
         bottom.y = (levelHeightPx - (camMax + screenH / 2.0)) / 16.0 + P[5] + groundShift(screenH, cam.dist);
         const double riseMax = camMax / 16.0, cap = riseCap(bottom);
         if (riseMax > cap) {
-            const double rise = std::clamp((camMax - camY) / 16.0, 0.0, riseMax);
+            // only the top end is clamped: below camMax (the level's last 32 px of camera travel) the camera keeps moving
+            const double rise = std::min((camMax - camY) / 16.0, riseMax);
             camYUse = camMax - rise * (cap / riseMax) * 16.0;
         }
     }
@@ -486,7 +569,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
         if (!fib.empty()) SDL_RenderGeometry(r, curFog, fb.data(), static_cast<int>(fb.size()), fib.data(), static_cast<int>(fib.size()));
         vb.clear(); ib.clear(); fb.clear(); fib.clear();
     };
-    std::vector<float> sx, sy, sf;
+    std::vector<float> sx, sy, sf, swx;
     std::vector<char> okv;
 
     for (const B3Instance& inst : drawn_) {
@@ -516,7 +599,8 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
             }
             const size_t nv = m.verts.size();
             if (nv == 0 || m.tris.empty()) continue;  // a piece with triangles but no vertices would index okv[0] out of bounds
-            sx.assign(nv, 0); sy.assign(nv, 0); sf.assign(nv, 0); okv.assign(nv, 0);
+            sx.assign(nv, 0); sy.assign(nv, 0); sf.assign(nv, 0); swx.assign(nv, 0); okv.assign(nv, 0);
+            const bool clipped = inst.clip0 > -1e29f || inst.clip1 < 1e29f;  // a repeat copy: only its slot (layoutCopies)
             float fogHi = 0.f;
             for (size_t i = 0; i < nv; ++i) {
                 const B3Vertex& v = m.verts[i];
@@ -528,6 +612,7 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
                 const double k = ppu * D / dz;
                 sx[i] = static_cast<float>(screenW / 2.0 + (wx - cam.x) * k);
                 sy[i] = static_cast<float>(screenH / 2.0 - (wy - cam.y) * k);
+                swx[i] = static_cast<float>(wx);
                 const double f = std::pow(std::clamp((dz - fogStart) / fogSpan, 0.0, 1.0), fogDamp) * fogMax;
                 sf[i] = static_cast<float>(f);
                 fogHi = std::max(fogHi, sf[i]);
@@ -544,6 +629,10 @@ void Backdrop3D::draw(SDL_Renderer* r, double camX, double camY, int screenW, in
             for (size_t t = 0; t + 2 < m.tris.size(); t += 3) {
                 const uint32_t a = m.tris[t], b = m.tris[t + 1], c = m.tris[t + 2];
                 if (!okv[a] || !okv[b] || !okv[c]) continue;
+                if (clipped) {  // no per-pixel clip here: a triangle belongs to the slot its centroid is in
+                    const float wc = (swx[a] + swx[b] + swx[c]) / 3.f;
+                    if (wc < inst.clip0 + inst.skirt0 || wc > inst.clip1 - inst.skirt1) continue;  // painted in order: no skirt
+                }
                 const float minx = std::min(sx[a], std::min(sx[b], sx[c])), maxx = std::max(sx[a], std::max(sx[b], sx[c]));
                 const float miny = std::min(sy[a], std::min(sy[b], sy[c])), maxy = std::max(sy[a], std::max(sy[b], sy[c]));
                 if (maxx < 0 || minx > screenW || maxy < 0 || miny > screenH) continue;

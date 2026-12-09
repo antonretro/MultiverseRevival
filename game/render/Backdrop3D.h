@@ -51,6 +51,10 @@ struct B3Instance {
     float drift = 0;  // world units per second along x (cloud drift, DVBasePosLocator TimeScrollRateX)
     int cluster = -1;       // its depth group (Scene3D::clusters), for the sideways repeat
     bool mirrored = false;  // a drawn copy mirrored in x (the repeat's odd copies): the winding flips
+    float clip0 = -1e30f, clip1 = 1e30f;  // a drawn copy shows only world x in [clip0, clip1] (the original: everything)
+    float skirt0 = 0, skirt1 = 0;         // how far [clip0, clip1] reaches into the world's span, behind it (GL depth only; the CPU
+                                          // path, painting in order, clips to clip0 + skirt0 .. clip1 - skirt1)
+    float x0 = 0, x1 = 0, z0 = 0;         // world x extent and farthest z at load (no drift): how many copies reach the screen
 };
 
 // Ours (Anthony's rule: no gaps, backgrounds reach every edge). The exported worlds are only as long as the course piece they
@@ -59,9 +63,10 @@ struct B3Instance {
 // no hard seam). top: the highest world y the group covers across most of its width (the tall-level camera cap, Backdrop3D::draw).
 struct B3Cluster {
     float a = 0, b = 0;      // world x extent
+    float ea = 0, eb = 0;    // repeat edges (mirror planes): outermost columns at least half as solid as the median column
     float zNear = 0, zFar = 0;
     float top = -1e30f;      // highest row covered over >= 60 % of [a, b]; -1e30 none
-    bool mirror = true;      // false when a member drifts (clouds): plain repeat, the drift wrapped by the width
+    bool mirror = true;      // false when a member drifts (clouds): plain repeat, 1 unit overlap, copies drift with the original
 };
 
 // Camera: the level camera's centre in Wonder world units (1 unit = one 16 px tile) and the lens.
@@ -87,6 +92,7 @@ struct Scene3D {
     std::vector<std::vector<uint32_t>> models;   // mesh indices per model
     std::vector<B3Instance> instances;           // sorted back to front
     std::vector<B3Cluster> clusters;             // depth groups (B3Cluster)
+    float spanA = 0, spanB = 0;                  // the whole world's x extent: mirrored copies never draw inside it
 };
 
 class Backdrop3D {
