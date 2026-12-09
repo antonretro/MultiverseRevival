@@ -144,6 +144,7 @@ int headerFont();
 // Frees the fonts' textures (UI text and icons). Call before the renderer is destroyed; loadFonts may run again after.
 void shutdown();
 void setPixelFont(const UiSkin* skin);
+const UiSkin* pixelFont();  // the skin given to setPixelFont (nullptr = none): to restore it after borrowing the slot
 void forcePixelText(bool on);  // tests / previews
 // The smooth font is loaded (and not forced off): SmoothText can take effect.
 bool smoothTextAvailable();

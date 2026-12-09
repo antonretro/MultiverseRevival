@@ -631,6 +631,7 @@ void shutdown() {
 }
 
 void setPixelFont(const UiSkin* skin) { st().skin = skin; }
+const UiSkin* pixelFont() { return st().skin; }
 void forcePixelText(bool on) { st().forcePixel = on; }
 bool smoothTextAvailable() { return face(Weight::Regular) != nullptr && !st().forcePixel; }
 SmoothText::SmoothText(bool on) : prev_(st().forceSmooth) { st().forceSmooth = on && smoothTextAvailable(); }
