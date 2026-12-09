@@ -4974,8 +4974,9 @@ void LevelViewer::render(double alpha) {
         const ScreenLayout& sl = screenLayout();
         backdrop3d_.draw(renderer_, freeCam ? camFX : cx, freeCam ? camFY : cy, sl.worldW, sl.worldH, level_.heightTiles * 16, static_cast<double>(tick_) / 60.0);
     } else
-    if (showSceneLayer(SceneLayer::Background)) { MVR_PROF(0, "layers"); backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_, envLook.layers); }
-    if (showSceneLayer(SceneLayer::Decorations)) { MVR_PROF(1, "decor"); backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_, envLook.objects); }
+    // A GameTheme whose pack is not installed gets no fallback backdrop, only the stage's background colour, like 2.1 [I: draw check, 47 stages].
+    if (missingPack_.empty() && showSceneLayer(SceneLayer::Background)) { MVR_PROF(0, "layers"); backdrop_.drawLayers(renderer_, *textures_, freeCam ? camFX : cx, freeCam ? camFY : cy, tick_, envLook.layers); }
+    if (missingPack_.empty() && showSceneLayer(SceneLayer::Decorations)) { MVR_PROF(1, "decor"); backdrop_.drawDecorations(renderer_, *textures_, cx, cy, tick_, envLook.objects); }
     // The main tile layer in two passes. Stage::vfunction14 @0049add0 [C] draws a main-layer tile whose id is in the
     // decoration set (FUN_004930d0 @004930d0 [C]: 0x20-0x22, 0x36, 0x46-0x4f, 0x52, 0x53, 0x55, 0x57-0x5f, 0x62, 0x63, 0x65,
     // 0x67-0x6f) at priority 7 instead of 15: behind back pixel art, vines, Semi Solid bodies and water (14), so those cover
