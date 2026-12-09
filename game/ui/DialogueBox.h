@@ -14,6 +14,7 @@
 #include <vector>
 
 struct SDL_Renderer;
+struct SDL_Texture;
 
 namespace mvr {
 
@@ -33,6 +34,14 @@ struct DialogueView {
     float textScale = 1.0f;  // an NPC's TextFont: 1 Small, 0.75 Tiny, 1.25 ThemeFont (NonPlayerCharacter.h)
     bool wordWrap = true;    // false: lines break only at the text's own "\n"
     int effect = 0;          // TextEffect: how the text shows (below); a message's own setting, "MVRTextEffect" in the level
+    // Beta 6 #29 (ours, the look; Classic has none of it):
+    int pageTicks = 1 << 20; // ticks since the page started: the name pill and the portrait hop once
+    int idleTicks = 1 << 20; // ticks since the last letter was typed (a letter's pop finishes even when it is the page's last)
+    float shake = 0;         // 0..1: the box's small shake when an emphasised word starts
+    bool emphasis = false;   // ALL-CAPS / "!" words pop in as they type (only with the plain Typewriter effect)
+    SDL_Texture* portrait = nullptr;  // the speaker's own sprite frame in the portrait disc (else the kind's icon)
+    int portraitX = 0, portraitY = 0, portraitW = 0, portraitH = 0;  // its rectangle on the sheet
+    bool portraitFlip = false;
 };
 
 // Text effects (b55, ours). 0 Typewriter is the default: steady letter by letter with the soft "Text" tick. Inline tags give one
@@ -48,12 +57,23 @@ struct DialogueLayout {
     int pages = 1;      // pages the text needs at this window size
     int pageChars = 0;  // characters on the shown page (the typewriter's end)
     std::string pageText;  // that page's characters in order (the typewriter's pauses look at them)
+    std::vector<unsigned char> pageFlags;  // per byte of pageText: dlgpace::kEmphasis / kLineEnd (DialoguePacing.h)
 };
 
 // Draws the box; returns the layout so the level knows when a page is fully typed and how many pages there are.
 DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueView& d, bool reduceMotion);
 // The same wrap / pagination without drawing (tests; a fixed size in kit units).
 DialogueLayout layoutDialogue(const std::string& text, float maxTextW, int linesPerPage, int page, float textSize, bool wordWrap = true);
+
+// The Classic box's text (Options > Menu look: Classic, Beta 6 #29): the box stays the Beta 4 pixel box in the world pass, its
+// text is drawn here in the UI pass, smooth at the output's resolution, on the same lines / places the pixel font laid out.
+struct ClassicDialogueText {
+    struct Line { std::string text; int x = 0, y = 0, w = 0; };  // world pixels (MessageBoxParams::Line)
+    std::vector<Line> lines;
+    unsigned argb = 0xFFFFFFFF;  // the style's text colour
+    bool outline = false;        // dark boxes: outlined white text
+};
+void drawClassicDialogueText(SDL_Renderer* r, const UiSkin& skin, const ClassicDialogueText& t);
 
 // Press to talk (Options > Game > Dialogue, ours): a small "Talk" bubble over the speaker (worldX / worldY: its top centre
 // on the world view, world pixels) with the button to press: `key` drawn as a badge ("Up", the bound key, "Tap").

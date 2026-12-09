@@ -145,6 +145,19 @@ int headerFont();
 void shutdown();
 void setPixelFont(const UiSkin* skin);
 void forcePixelText(bool on);  // tests / previews
+// The smooth font is loaded (and not forced off): SmoothText can take effect.
+bool smoothTextAvailable();
+// While alive: text draws in the smooth font even on a pixel canvas (Beta 6 #29, Anthony: the dialogue text was "stuck in the
+// grid mode" while its box drew smooth). Callers pick it only where a unit is 1.5+ device pixels (not the 3DS's 1:1 screen).
+class SmoothText {
+public:
+    explicit SmoothText(bool on);
+    ~SmoothText();
+    SmoothText(const SmoothText&) = delete;
+    SmoothText& operator=(const SmoothText&) = delete;
+private:
+    bool prev_;
+};
 // Options > Menu text (b55): 0 Auto, 1 HD (smooth font at any size), 2 Pixel (the game's bitmap font). Headers keep Header font.
 void setMenuFont(int mode);
 int menuFont();
