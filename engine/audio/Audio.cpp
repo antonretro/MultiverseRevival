@@ -167,6 +167,56 @@ void Audio::playSE(const std::string& name) {
     if (ch >= 0) lastChannel_[name] = ch;
 }
 
+void Audio::playSEPitched(const std::string& name, int pitchPct) {
+    pitchPct = std::clamp(pitchPct, 50, 200);
+    if (pitchPct == 100) return playSE(name);
+    if (!open_ || name.empty() || volumeSE_ == 0 || seMuted_) return;
+    // Cached beside the plain effect (chunks_ is cleared when the style's sound folders change); the key can't be a file name.
+    const std::string key = name + "\x01" + std::to_string(pitchPct);
+    Mix_Chunk* c = nullptr;
+    if (auto it = chunks_.find(key); it != chunks_.end()) {
+        c = it->second;
+    } else {
+        Mix_Chunk* src = chunk(name);
+        const size_t chans = static_cast<size_t>(std::max(1, channels_));
+        const size_t frames = src ? src->alen / (sizeof(int16_t) * chans) : 0;
+        if (frames > 1) {
+            // Linear resampling of the device-format (16-bit) PCM: pitch up = fewer frames.
+            const size_t out = std::max<size_t>(1, frames * 100 / static_cast<size_t>(pitchPct));
+            c = static_cast<Mix_Chunk*>(SDL_calloc(1, sizeof(Mix_Chunk)));
+            if (c) {
+                c->alen = static_cast<Uint32>(out * chans * sizeof(int16_t));
+                c->abuf = static_cast<Uint8*>(SDL_malloc(c->alen));
+                c->allocated = 1;
+                c->volume = src->volume;
+                if (!c->abuf) { SDL_free(c); c = nullptr; }
+            }
+            if (c) {
+                const auto* in = reinterpret_cast<const int16_t*>(src->abuf);
+                auto* dst = reinterpret_cast<int16_t*>(c->abuf);
+                for (size_t j = 0; j < out; ++j) {
+                    const double pos = static_cast<double>(j) * pitchPct / 100.0;
+                    const size_t i0 = std::min(static_cast<size_t>(pos), frames - 1), i1 = std::min(i0 + 1, frames - 1);
+                    const double f = pos - static_cast<double>(i0);
+                    for (size_t k = 0; k < chans; ++k) {
+                        const double a = in[i0 * chans + k], b = in[i1 * chans + k];
+                        dst[j * chans + k] = static_cast<int16_t>(a + (b - a) * f);
+                    }
+                }
+            }
+        }
+        chunks_[key] = c;
+    }
+    if (!c) return playSE(name);  // nothing to resample: the plain effect (or silence when it is missing)
+    // A blip cuts the last one off (as playSE does for the same effect), only if that channel still plays this effect.
+    if (auto it = lastChannel_.find(name); it != lastChannel_.end() && Mix_Playing(it->second)) {
+        const Mix_Chunk* playing = Mix_GetChunk(it->second);
+        if (playing == c || playing == chunks_[name]) Mix_HaltChannel(it->second);
+    }
+    const int ch = Mix_PlayChannel(-1, c, 0);
+    if (ch >= 0) lastChannel_[name] = ch;
+}
+
 // Music-block notes: rendered once (mono), then expanded to the device format. Not cut off by the same note again.
 // A one-note Standard MIDI File: program change, note on, note off after lengthMs (120 bpm, 480 ticks per quarter).
 static std::vector<uint8_t> oneNoteMidi(int program, int note, int lengthMs, int velocity) {
