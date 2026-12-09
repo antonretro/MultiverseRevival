@@ -2121,6 +2121,21 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
         for (int x = std::max(0,cx / T - 1); x < std::min(level_.widthTiles,(cx + screenLayout().worldW) / T + 2); ++x) {
             const int id = level_.tileAt(x,y); if (liquid(id)) { cells[{x,y}] = id; fromTiles.insert({x,y}); }
         }
+    // 2.1 draws each liquid run one column wider on both sides, under a wall tile that stands right next to it (decoration layer 20,
+    // hidden by the wall) [I: Demo 2.1 draw check, BeginnerBrothers 3, Classic 1-4 and 11 more stages, same row, same top / body frame].
+    std::set<std::pair<int,int>> sideCells;
+    {
+        std::map<std::pair<int,int>, int> side;
+        for (const auto& [pos, id] : cells)
+            for (const int dx : {-1, 1}) {
+                const std::pair<int,int> n{pos.first + dx, pos.second};
+                if (n.first < 0 || n.first >= level_.widthTiles || cells.count(n)) continue;
+                const int t = level_.tileAt(n.first, n.second);
+                if (t == 121) side.emplace(n, id);  // only tile 121: 531 of the 543 missing cells sit under it; 2.1 skips other walls
+            }
+        for (const auto& s : side) sideCells.insert(s.first);
+        cells.insert(side.begin(), side.end());
+    }
     for (const auto& [pos, id] : cells) {
         const auto [x,y] = pos;
         if (x*T+T < cx || x*T > cx+screenLayout().worldW || y*T+T < cy || y*T > cy+screenLayout().worldH) continue;
@@ -2132,7 +2147,7 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
         if (inFront != front) continue;
         // Behind the tiles: a cell under solid ground is not drawn at all (the ground hides it; 2.1's hidden cells there are
         // not modelled, and drawing ours there only added draws 2.1 does not have).
-        if (!front && tile && !liquid(tile) && tileCollision(static_cast<uint16_t>(tile)) == TileCollision::Solid) continue;
+        if (!front && tile && !liquid(tile) && tileCollision(static_cast<uint16_t>(tile)) == TileCollision::Solid && !sideCells.count(pos)) continue;
         int drawId = id;
         if (id == 82 || id == 83 || id == 85) {
             auto above = cells.find({x,y-1});
