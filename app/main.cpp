@@ -94,7 +94,7 @@ int main(int argc, char** argv) {
     }
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     // Wonder's live 3D backgrounds draw with their own OpenGL shaders. Opt-in (review, Beta 6): only when Options > Wonder 3D
-    // backgrounds is on (config.json "Wonder3D", read here because the renderer is picked before the window opens) AND a Backdrop3D
+    // backgrounds is on (config.json "Wonder3DOn", on by default, read here because the renderer is picked before the window opens) AND a Backdrop3D
     // pack is installed (an Overworld or Mushroom .mvb3 for the Wonder style in a data folder) does the desktop use the OpenGL
     // renderer; everyone else keeps SDL's default (Direct3D 11). If OpenGL does not come up (or is GL 1.1 / software), Window::open()
     // falls back to SDL's pick and the 2D layers draw.
