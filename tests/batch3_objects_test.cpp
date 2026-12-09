@@ -336,6 +336,19 @@ static void expandedBatch3() {
         std::vector<NonPlayerCharacter> ups{NonPlayerCharacter(200, 208, 1, NonPlayerCharacter::Trigger::UpButton, "a"),
                                             NonPlayerCharacter(214, 208, 1, NonPlayerCharacter::Trigger::UpButton, "b")};
         CHECK(startNearestTalk(ups, 210, 208, true, false) == 1 && !ups[0].isTalking(), "Talk: one Up press talks to the nearest Up NPC only");
+        // A message-less decoration NPC (nearer) beside a real one: it never talks, never blocks, later talks still work.
+        std::vector<NonPlayerCharacter> deco{NonPlayerCharacter(214, 208, 1, NonPlayerCharacter::Trigger::Touch, ""),
+                                             NonPlayerCharacter(232, 208, 1, NonPlayerCharacter::Trigger::Touch, "real")};
+        CHECK(startNearestTalk(deco, 220, 208, false, false) == 1 && deco[1].isTalking() && !deco[0].isTalking(),
+              "Talk: an empty-message NPC is never picked; the real one beside it talks");
+        deco[1].finishTalk();
+        startNearestTalk(deco, 500, 208, false, false);  // Mario walks away...
+        CHECK(startNearestTalk(deco, 220, 208, false, false) == 1 && deco[1].isTalking(), "Talk: ...and back: the real NPC talks again");
+        deco[1].finishTalk();
+        deco[0].startTalk();  // an empty NPC left talking (old state) must not block the others
+        startNearestTalk(deco, 500, 208, false, false);
+        CHECK(!deco[0].isTalking() && startNearestTalk(deco, 220, 208, false, false) == 1,
+              "Talk: a stuck empty-message talk is ended and does not block later talks");
     }
     {  // Facing modes (Beta 6): Auto / When talking / Off; LookAt and the old MVRFacePlayer mapped
         using F = NonPlayerCharacter::Facing;

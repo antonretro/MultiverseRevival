@@ -227,14 +227,20 @@ private:
 // One talk at a time (ours: with the v7.8 range two NPCs side by side could both start in one tick and one message was
 // lost). Every NPC checks its range (the prompt follows inRange); of those that would talk, only the nearest to Mario's
 // feet starts, the others wait (deferTalk). Nothing starts while one is already talking. Returns the index started, or -1.
+// An NPC with an empty Message never talks (no box opens for it: LevelViewer::dialogueBlocking needs a message, so nothing
+// would ever close the talk); it does not block the others, and an old stuck talk of one is ended here.
 inline int startNearestTalk(std::vector<NonPlayerCharacter>& npcs, float mx, float my, bool pressUp, bool pressToTalk) {
-    for (const NonPlayerCharacter& n : npcs)
-        if (n.isTalking()) return -1;
+    for (NonPlayerCharacter& n : npcs) {
+        if (!n.isTalking()) continue;
+        if (n.message().empty()) n.finishTalk();  // never left talking without a box
+        else return -1;
+    }
     int best = -1;
     float bestD = 0.0f;
     for (size_t i = 0; i < npcs.size(); ++i) {
         NonPlayerCharacter& n = npcs[i];
-        if (!n.checkTrigger(mx, my, 0.0f, 0.0f, pressUp, pressToTalk, false)) continue;
+        // Every NPC keeps its range state up to date; an empty one is never a candidate.
+        if (!n.checkTrigger(mx, my, 0.0f, 0.0f, pressUp, pressToTalk, false) || n.message().empty()) continue;
         const float d = std::fabs(n.x() - mx) + std::fabs(n.y() - my);
         if (best < 0 || d < bestD) {
             if (best >= 0) npcs[static_cast<size_t>(best)].deferTalk();
