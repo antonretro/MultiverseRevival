@@ -8,6 +8,24 @@ build contains, and assemble an "ultimate" version with improvements, custom cha
 
 Original game © neoarc; Mario and related characters © Nintendo. This project is not affiliated with either.
 
+## What's new in Beta 6
+
+- **No more frozen loading screen.** The level-load freeze is fixed: the loading card keeps moving while a level loads, set-up errors show as a message, and a crash leaves a log file.
+- **Water, lava and backgrounds** now draw like Demo 2.1, and a background that stopped short of the screen bottom now reaches it.
+- **One highlight** on the hovered menu item instead of several.
+- **"Let's Go" text** on the stage intro and **smooth text** so menu words stay sharp at any UI size.
+- **"Only show ready levels" switch** in the level list.
+- **Stages matching Demo 2.1 went from 114 to 263 Approved** in our numeric draw check, with no regressions.
+- **Ground pound fixes:** gravity, no sideways drift and the landing pause now follow Demo 2.1, and it opens Message Blocks.
+- **Thrown Galoombas** bounce and knock out enemies they touch.
+- **Crate contents** work like Demo 2.1 (taken in, drawn behind, released when broken).
+- **Koopas turn at walls, kicked shells break bricks,** and solid tile 1027 draws in the NSMBU airship theme.
+- **Title screen** moves smoothly with enemies animating; new loading screen with Mario running on the bar.
+- **Editor:** the Escape menu matches the rest of the game, the size no longer changes on Escape, and the View menu is shorter.
+- **Piranha Plants** hide fully inside their pipe or block in all four directions.
+
+Thanks to neoarc for the original game and for letting us share this project.
+
 ## Ground rules
 
 - **Never commit original or copyrighted files.** That covers exes, DLLs, Nintendo-based sprites/music/sounds, neoarc's levels and themes,
