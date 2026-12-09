@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <map>
 #include <thread>
 #include "engine/ui/Kit.h"
@@ -76,11 +77,32 @@ std::mutex g_histM;
 std::map<std::string, double> g_lastSec;
 }  // namespace
 
-namespace loading { namespace { int g_cleanOpen = 0; } bool cleanBackdrop() { return g_cleanOpen > 0; } }
+namespace loading {
+namespace {
+int g_cleanOpen = 0;
+int g_blockingOpen = 0;  // b6-loadfix: open blocking scopes (main-thread work); only while one is open may pump() present
+// b6-loadfix: frames painted during the outermost blocking scope and the longest time the screen stood still (the log line
+// at its end: proof the card kept moving, and a slow step to find when it did not).
+int g_frames = 0;
+double g_lastFrame = 0, g_maxStill = 0;
+}  // namespace
+static void noteFrame(double now) {
+    if (g_blockingOpen <= 0) return;
+    if (g_lastFrame > 0) g_maxStill = std::max(g_maxStill, now - g_lastFrame);
+    g_lastFrame = now;
+    ++g_frames;
+}
+bool cleanBackdrop() { return g_cleanOpen > 0; }
+}  // namespace loading
 
 LoadingScope::LoadingScope(const std::string& label, bool blocking, bool cleanBackdrop)
     : label_(label), blocking_(blocking), clean_(blocking && cleanBackdrop) {
     if (clean_) ++loading::g_cleanOpen;
+    if (blocking_ && loading::g_blockingOpen++ == 0) {
+        loading::g_frames = 0;
+        loading::g_lastFrame = LoadingIndicator::nowSec();
+        loading::g_maxStill = 0;
+    }
     bool show = blocking;
     if (blocking) {
         std::lock_guard<std::mutex> lk(g_histM);
@@ -99,6 +121,13 @@ void LoadingScope::end() {
     LoadingIndicator::get().end(id_);
     id_ = 0;
     if (clean_) { --loading::g_cleanOpen; clean_ = false; }
+    if (blocking_ && --loading::g_blockingOpen == 0) {
+        const double now = LoadingIndicator::nowSec(), took = now - t0_;
+        loading::g_maxStill = std::max(loading::g_maxStill, now - loading::g_lastFrame);
+        if (took >= 0.5 || std::getenv("MVR_TIMING"))
+            SDL_Log("%s: %.0f ms, %d loading frames, screen still at most %.0f ms", label_.c_str(), took * 1000.0, loading::g_frames,
+                    loading::g_maxStill * 1000.0);
+    }
     if (blocking_ && loading::hasPresenter()) {  // loads before the first frame (boot, the attract level) do not count
         std::lock_guard<std::mutex> lk(g_histM);
         double& h = g_lastSec[label_];
@@ -114,7 +143,7 @@ bool g_presenting = false;
 double g_lastPresent = -1;
 }  // namespace
 
-std::thread::id g_mainThread;
+std::atomic<std::thread::id> g_mainThread{};  // b6-loadfix: atomic, worker threads read it (pump from vfs::read)
 
 bool hasPresenter() { return static_cast<bool>(g_presenter); }
 
@@ -158,16 +187,25 @@ void drawBlocking(SDL_Renderer* r) {
 }
 
 void presentBlocking() {
-    if (!g_presenter || g_presenting || std::this_thread::get_id() != g_mainThread) return;
+    if (std::this_thread::get_id() != g_mainThread.load() || !g_presenter || g_presenting) return;
     g_presenting = true;
-    g_presenter();
+    g_presenter();  // (AppContext's presenter puts the renderer's target / scale / viewport back: pump() runs mid-load)
     g_lastPresent = LoadingIndicator::nowSec();
+    noteFrame(g_lastPresent);
     g_presenting = false;
 }
 
 void pump() {
-    if (!g_presenter || g_presenting || LoadingIndicator::get().active() == 0) return;
-    if (LoadingIndicator::nowSec() - g_lastPresent < 0.06) return;
+    // b6-loadfix (Anthony: "the loading level screen always is frozen"): nothing called this, so a level load painted its card
+    // once and then the window neither drew nor read its messages until the load ended (a still card; Windows' "not
+    // responding" on a slow PC). Loaders call it between their steps: on the main thread, while a BLOCKING scope is open (a
+    // background wait - music, a download - must never present in the middle of a normal frame), at most every ~50 ms.
+    // (The thread test first: file reads on worker threads call this too, and must not touch the main thread's state.)
+    if (std::this_thread::get_id() != g_mainThread.load() || g_blockingOpen <= 0 || g_presenting || !g_presenter) return;
+    const double now = LoadingIndicator::nowSec();
+    if (now - g_lastPresent < 0.05) return;
+    SDL_PumpEvents();  // the window keeps answering Windows (moving, focus) while the load runs; the events wait in SDL's queue
+    if (!LoadingIndicator::get().visible(now)) return;  // a load announced as fast: the card only once it has lasted 0.15 s
     presentBlocking();
 }
 

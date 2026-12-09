@@ -53,6 +53,7 @@ B6C = E:/mvr_tmp/proof_b6c/shots (installed 80c25d6a)
 | 45 | REPEAT (12.png, then 39.png "I TOLD YOU ABOUT THIS BEFORE"): piranha/snapper that hides in a block or the ground still shows below it while inside; must be clipped/hidden like the original | b6-sml2level | batch 10, in progress |  |
 | 46 | Editor: Small looks huge on 1920x1080, Esc menu changes UI scale, no editor Settings entry, long View menu, old Esc menu, Level bot only in Esc | b6-editorsize | batch 10, in progress |  |
 | 47 | Title background moves in 1 px steps (should be smooth in smooth mode); enemies/animations frozen | b6-polish2 | batch 10, in progress |  |
+| 48 | "The loading level screen always is frozen, and the game just crashed" (build 2043) | b6-loadfix | coded (claude/b6-loadfix): the card kept one painted frame for the whole main-thread load (loading::pump() was never called; up to 7 s on a new style) and the stage intro then froze again on the first-frame pictures. Now the load presents frames between steps / files / pictures, pumps Windows messages, draws the start view inside the card; an exception in the set-up (bad_alloc) is a toast, an uncaught one writes crash_log.txt + a message box (was a silent exit). No leak over 20 loads (~170-200 MB). Needs installed proof | E:/mvr_tmp/loadfix/ (frames/, fix20.log, mem csv) |
 
 ## Beta 6 queue (not done, in order)
 

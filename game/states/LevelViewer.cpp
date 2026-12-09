@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <new>
 #include "engine/assets/GroundAutoTile.h"
 #include "engine/assets/AbilityFlag.h"
 #include "engine/audio/Audio.h"
@@ -101,7 +102,7 @@ bool LevelViewer::openLevel(size_t index) {
         level_ = loadLevel(levelFiles_[index]);
         if (!level_.raw.is_object()) throw std::runtime_error("not a level file");
     } catch (const std::exception& ex) {
-        error_ = ex.what();
+        error_ = dynamic_cast<const std::bad_alloc*>(&ex) ? std::string(kOutOfMemoryError) : std::string(ex.what());
         if (error_.empty()) error_ = "unreadable level";
         level_ = Level{};
         level_.raw = nlohmann::json::object();  // never null: .value() on null was json type_error.306 (a hard crash)
@@ -109,17 +110,59 @@ bool LevelViewer::openLevel(size_t index) {
         SDL_Log("Level not opened: %s (%s)", index < levelFiles_.size() ? levelFiles_[index].c_str() : "?", error_.c_str());
         return false;
     }
+    loading::pump();  // b6-loadfix: the file is read; the card moves on before the set-up
     takeSubStages();  // the main stage opens; sub-stages wait in subStages_ (LevelViewerStages.cpp)
     pristineTiles_.clear();
-    showMergedStyle();
-    setupLevel();
+    try {
+        showMergedStyle();
+        setupLevel();
+    } catch (const std::exception& ex) {
+        // b6-loadfix (Anthony: "the game just crashed", ~1.6 GB free): an exception out of the set-up (std::bad_alloc when the
+        // PC is out of memory, a json type error in an odd level) ended the game with no message and no Windows error report
+        // (an uncaught C++ exception: terminate). Now the stage is left empty like an unreadable file and the caller's toast
+        // says why (openErrorText / loadError).
+        const bool oom = dynamic_cast<const std::bad_alloc*>(&ex) != nullptr;
+        error_ = oom ? std::string(kOutOfMemoryError) : std::string("set-up failed: ") + ex.what();
+        SDL_Log("Level not opened: %s (%s)", levelFiles_[index].c_str(), error_.c_str());
+        level_ = Level{};
+        level_.raw = nlohmann::json::object();
+        takeSubStages();
+        return false;
+    }
     entrancePending_ = true;  // EntranceType runs on the first play tick (startEntrance)
     entranceFrom_ = -1;
     skyEnterTicks_ = 0;  // openSkyStage / skyFallBack set the sky state again after they open a stage
     skyIntroTicks_ = -1;
     skyVine_ = -1;
     skyFrom_ = -1;
+    if (wait) warmFirstFrame();
     return true;
+}
+
+void LevelViewer::warmFirstFrame() {
+#if !defined(__3DS__) && !defined(__WII__) && !defined(__WIIU__)  // consoles: unchanged (small render-target budgets)
+    if (!renderer_ || !error_.empty()) return;
+    const ScreenLayout& sl = screenLayout();  // the world view's size: the same tiles and backdrop pictures as the real frame
+    SDL_Texture* scratch = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, std::max(1, sl.worldW),
+                                             std::max(1, sl.worldH));
+    if (!scratch) return;  // no render targets: the first frame loads them, as before
+    SDL_Texture* target = SDL_GetRenderTarget(renderer_);
+    float sx = 1, sy = 1;
+    SDL_Rect vp{};
+    SDL_RenderGetScale(renderer_, &sx, &sy);
+    SDL_RenderGetViewport(renderer_, &vp);
+    SDL_SetRenderTarget(renderer_, scratch);
+    SDL_RenderSetScale(renderer_, 1, 1);
+    SDL_RenderSetViewport(renderer_, nullptr);
+    render(1.0);
+    dlg_.on = false;  // the scratch frame's queued box / words are not shown (the real first frame queues them again)
+    dlg_.portrait = nullptr;
+    classicText_.lines.clear();
+    SDL_SetRenderTarget(renderer_, target);
+    SDL_RenderSetScale(renderer_, sx, sy);
+    SDL_RenderSetViewport(renderer_, &vp);
+    SDL_DestroyTexture(scratch);
+#endif
 }
 
 std::string LevelViewer::openErrorText(const std::string& path) {
@@ -194,6 +237,7 @@ struct SetupLaps {
     Uint64 t0 = SDL_GetPerformanceCounter(), last = t0;
     std::string text;
     void lap(const char* name) {
+        loading::pump();  // b6-loadfix: the "Loading level" card keeps drawing between the set-up steps (a no-op outside a load)
         if (!on) return;
         const Uint64 now = SDL_GetPerformanceCounter();
         char b[64];
@@ -320,9 +364,11 @@ void LevelViewer::setupLevel() {
     // theme go through the catalog: v3 copies -> base, E add-ons merged into their base (engine/assets/StyleCatalog).
     (void)index;
     const StyleCatalog::Pair real = catalog_.real(level_.gameTheme, level_.theme);
+    laps.lap("real");
     const std::string style = real.style;
     const std::vector<std::string>& roots = dataDirs_;
     ThemeSettings settings = catalog_.settings(style);
+    laps.lap("styleSettings");
     // Gameplay follows the level's SAVED GameTheme (b6-styledupe: a level plays exactly as before the style merge): a level
     // saved as a pack ("SMB3 DEMO2", "SMM") drawn by its official entry keeps the pack's physics, power-ups, unsupported
     // types ...; art keys (sprite formats, colours, theme list) stay the drawing folder's.
@@ -337,8 +383,10 @@ void LevelViewer::setupLevel() {
             settings.inheritDefinitions(catalog_.settings(b));
             if (!settings.needsBaseDefinitions()) break;
         }
+    laps.lap("playStyle+base");
     themeDefs_ = settings.definitions();
     theme_ = settings.resolve(real.theme);
+    laps.lap("resolve");
     // The colour is ARGB in a signed int: opaque colours are NEGATIVE (black 0xFF000000 = -16777216: 40 Discord archive levels with a black sky
     // were drawn with the style's default sky because this tested >= 0). Only the loader's "not in the file" value -1 means unset.
     if (level_.backgroundColor != -1) theme_.bgColor = level_.backgroundColor & 0xFFFFFF;
@@ -360,6 +408,7 @@ void LevelViewer::setupLevel() {
         const std::string shown = noArtStyleName();
         styleRules_.addNoArt(shown, [&](const std::string& picture) { return catalog_.hasPicture(shown, picture); });
     }
+    laps.lap("noArt");
     {
         std::string mode = tj.value("PhysicsMode", std::string());
         std::transform(mode.begin(), mode.end(), mode.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });

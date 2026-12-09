@@ -1,5 +1,6 @@
 #include "engine/assets/StyleCatalog.h"
 #include "engine/platform/Vfs.h"
+#include "engine/ui/Loading.h"
 #include <SDL_log.h>
 #include <algorithm>
 #include <cctype>
@@ -140,6 +141,7 @@ bool smbCopy(const std::vector<std::string>& roots, const fs::path& file) {
     static std::map<std::string, bool> cache;
     const std::string key = file.string();
     if (auto it = cache.find(key); it != cache.end()) return it->second;
+    loading::pump();  // b6-loadfix: the first level of a style checks hundreds of pictures here (seconds): the card keeps moving
     bool copy = false;
     std::vector<uint8_t> a;
     for (const auto& root : roots) {
@@ -154,6 +156,7 @@ bool smbCopy(const std::vector<std::string>& roots, const fs::path& file) {
 
 bool sameBytes(const fs::path& x, const fs::path& y) {
     if (vfs::fileSize(x) != vfs::fileSize(y)) return false;
+    loading::pump();  // b6-loadfix (see smbCopy)
     std::vector<uint8_t> a, b;
     return vfs::read(x, a) && vfs::read(y, b) && a == b;
 }

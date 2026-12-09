@@ -222,6 +222,33 @@ void AppContext::render(double alpha) {
             presenterSet = true;
             mvr::loading::setPresenter([this] {
                 SDL_Renderer* rr = window.renderer();
+                // b6-loadfix: loading::pump() presents between the steps of a level load, so this frame puts the renderer's
+                // state back as it found it (a loader may be part-way through its own drawing set-up).
+                struct Keep {
+                    SDL_Renderer* r;
+                    SDL_Texture* target = SDL_GetRenderTarget(r);
+                    float sx = 1, sy = 1;
+                    SDL_Rect vp{}, clip{};
+                    bool clipOn = false;
+                    Uint8 c[4] = {0, 0, 0, 255};
+                    SDL_BlendMode bm = SDL_BLENDMODE_NONE;
+                    explicit Keep(SDL_Renderer* rr) : r(rr) {
+                        SDL_RenderGetScale(r, &sx, &sy);
+                        SDL_RenderGetViewport(r, &vp);
+                        clipOn = SDL_RenderIsClipEnabled(r) == SDL_TRUE;
+                        SDL_RenderGetClipRect(r, &clip);
+                        SDL_GetRenderDrawColor(r, &c[0], &c[1], &c[2], &c[3]);
+                        SDL_GetRenderDrawBlendMode(r, &bm);
+                    }
+                    ~Keep() {
+                        SDL_SetRenderTarget(r, target);
+                        SDL_RenderSetScale(r, sx, sy);
+                        SDL_RenderSetViewport(r, &vp);
+                        SDL_RenderSetClipRect(r, clipOn ? &clip : nullptr);
+                        SDL_SetRenderDrawColor(r, c[0], c[1], c[2], c[3]);
+                        SDL_SetRenderDrawBlendMode(r, bm);
+                    }
+                } keep(rr);
                 window.repeatWorld();  // the last world picture (no menus), dimmed, with the panel on it
                 if (mvr::loading::cleanBackdrop()) {  // a level load: plain black, never the attract stage / previous level
                     SDL_SetRenderDrawColor(rr, 0, 0, 0, 255);
