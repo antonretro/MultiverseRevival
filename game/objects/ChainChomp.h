@@ -43,6 +43,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { stakeX_ += x - x_; stakeY_ += y - y_; x_ = x; y_ = y; }  // a crate lets it out
     float halfWidth() const { return 7.0f; }
     float height() const { return 16.0f; }
     State state() const { return state_; }

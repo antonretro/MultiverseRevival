@@ -59,6 +59,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     int hp() const { return hp_; }
     int flash() const { return flash_; }
     State state() const { return state_; }
@@ -249,6 +250,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { baseY_ += y - y_; x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     int counter() const { return counter_; }
     int limit() const { return winged_ ? 18 : 9; }
     int flash() const { return flash_; }

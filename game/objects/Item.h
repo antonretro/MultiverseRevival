@@ -71,6 +71,14 @@ public:
         if (vx_ != 0.0f) vx_ = (x_ < blockCenterX) ? -std::fabs(vx_) : std::fabs(vx_);
     }
 
+    // Let out of a broken crate: item state 0x29, whose enter (@005b6f20) sets vx 0 and vy -4.0 [C]: it jumps straight up.
+    // Ours: the walk speed it had is kept for when it lands (the 0x29 tick that hands it back to walking is not read).
+    void popFromCrate() {
+        if (state_ != State::Active) return;
+        vy_ = -4.0f;
+        onGround_ = false;
+    }
+
     Kind kind() const { return kind_; }
     State state() const { return state_; }
     float x() const { return x_; }

@@ -262,6 +262,8 @@ public:
     }
     // Lift carry: moved by the deck's dx, feet put on the deck's top (Lift.h carryRiders).
     void carry(float dx, float feetY) { x_ += dx; y_ = feetY - sink_; }
+    // Moved as a whole, so x() / y() keep their offsets to this point (a crate's contents ride with it at the placed y).
+    void shiftBy(float dx, float dy) { x_ += dx; y_ += dy; }
     // Walking height from the drawn sprite (ours, inferred): never below the default, so a taller enemy sheet (NSMB
     // Goomba 18 px) is hit where it is drawn. 0 = default.
     void setWalkHeight(float h) { walkH_ = h; }

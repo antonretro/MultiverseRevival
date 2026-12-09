@@ -42,6 +42,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { cx_ += x - x_; cy_ += y - y_; x_ = x; y_ = y; }  // a crate lets it out
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     bool isHiding() const { return hiding_; }
@@ -129,6 +130,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { baseY_ += y - y_; x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
 
     // Touch hurts, no stomp [guess].
     bool checkMario(float mx, float my, float mw, float mh) const {
@@ -256,6 +258,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     bool winged() const { return winged_; }
@@ -508,6 +511,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     bool visible() const { return !vanished_; }
     bool gone() const { return gone_; }
     void bumpDefeat() { gone_ = true; }  // like its stomp [I]
@@ -630,6 +634,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     bool charging() const { return charging_; }
     bool aimed() const { return charging_ && windup_ >= kWindupTicks; }
     bool gone() const { return gone_; }
@@ -719,6 +724,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     Phase phase() const { return phase_; }
     bool emerged() const { return phase_ == Phase::PopUp || phase_ == Phase::Walk || phase_ == Phase::Sink; }
     bool gone() const { return phase_ == Phase::Gone; }
@@ -832,6 +838,7 @@ public:
 
     float x() const { return x_; }
     float y() const { return y_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     int hp() const { return hp_; }
     bool squashedOnce() const { return hp_ == 1; }
     bool defeated() const { return hp_ <= 0; }
