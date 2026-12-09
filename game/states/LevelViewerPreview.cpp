@@ -149,7 +149,7 @@ std::vector<fs::path> LevelViewer::previewSpriteFiles(const std::string& style, 
 void LevelViewer::prefetchStyle(const std::string& style, const std::string& theme) {
     const StyleCatalog::Pair real = catalog_.real(style, theme);
     const std::string base = catalog_.settings(real.style).raw().is_object()
-                                 ? catalog_.settings(real.style).raw().value("BaseTheme", std::string()) : std::string();
+                                 ? catalog_.settings(real.style).rawValue("BaseTheme", std::string()) : std::string();
     // (HD textures load through their own path: an empty request, which still cancels an older one's queued files)
     prefetch::request(hdTextures_ ? std::vector<fs::path>{} : pickSprites(dataDirs_, {real.style, base}, lowerName(real.theme), true, 24, 24u << 20));
 
