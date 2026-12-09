@@ -488,7 +488,11 @@ void LevelViewer::drawWarpZoneText(int cx, int cy, bool front) {
     if (warpTexts_.empty()) return;
     if (!warpTextFontTried_) {
         warpTextFontTried_ = true;
-        try { warpTextFont_ = BitmapFont::load((fs::path(dataDir_) / "Resources" / "Sprite").string(), false); } catch (...) {}
+        // The shared Resources/Sprite/Font.png, never a style's own Font.png (SMB's has other lowercase letters): all 3,462
+        // level-text glyphs in Demo 2.1's first frames come from the shared sheet [I: draw check, E:/mvr_tmp/parity/draw2/orig].
+        // TextureCache::get takes the full path as the name; without that file, the style-searched "Font" is used.
+        const fs::path shared = fs::path(dataDir_) / "Resources" / "Sprite" / "Font";
+        warpTextFont_ = BitmapFont::fixedGrid(vfs::exists(fs::path(shared).concat(".png")) ? shared.string() : std::string("Font"));
     }
     if (!warpTextFont_.loaded()) return;
     const int worldW = screenLayout().worldW, worldH = screenLayout().worldH;
