@@ -109,6 +109,17 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 20; ++i) pause.update({});
         pause.update(down);
         shot("pause", [&] { backdrop(); hud.draw(r, tex, hv, 0); pause.draw(r, skin); });
+        // Classic box style: the style's own window art is the whole box (square pixel corners, nothing round round it)...
+        shot("pause_classic", [&] { backdrop(); hud.draw(r, tex, hv, 0); pause.draw(r, skin, true); });
+        {  // ...and the Classic / Retro Orange UI themes: square kit windows (kit::Shapes::squareWindows)
+            const kit::Shapes keep = kit::shapes();
+            kit::Shapes sq = keep;
+            sq.pills = sq.roundIcons = false;
+            sq.squareWindows = true;
+            kit::setShapes(sq);
+            shot("pause_square", [&] { backdrop(); hud.draw(r, tex, hv, 0); pause.draw(r, skin); });
+            kit::setShapes(keep);
+        }
 
         ConfirmDialog confirm;
         confirm.open("ARE YOU SURE TO RESTART ?!?");

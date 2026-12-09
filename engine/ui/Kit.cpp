@@ -1337,9 +1337,10 @@ void panel(SDL_Renderer* r, FRect rc) {
 
 void window(SDL_Renderer* r, FRect rc, float open) {
     const Look& l = look();
-    shadow(r, rc, rWindow, 3, open);
-    roundFill(r, rc, rWindow, l.window);
-    roundFrame(r, rc, rWindow, 1.0f / st().canvas.scale, l.rim);  // the 1 px glass rim (inset 0 0 0 1px)
+    const float R = windowR();
+    shadow(r, rc, R, 3, open);
+    roundFill(r, rc, R, l.window);
+    roundFrame(r, rc, R, 1.0f / st().canvas.scale, l.rim);  // the 1 px glass rim (inset 0 0 0 1px)
 }
 
 void headerStrip(SDL_Renderer* r, FRect rc) {
@@ -1758,6 +1759,7 @@ Shapes& shapesRef() {
 const Shapes& shapes() { return shapesRef(); }
 void setShapes(const Shapes& s) { shapesRef() = s; }
 float pressR(const FRect& rc) { return shapes().pills ? std::min(rc.w, rc.h) / 2 : rSmall; }
+float windowR() { return shapes().squareWindows ? 0.0f : rWindow; }
 
 // ================================================================ components
 

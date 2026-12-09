@@ -722,15 +722,16 @@ void PauseMenu::draw(SDL_Renderer* r, const UiSkin& skin, bool styleSkin) const 
     if (infoH > 0) infoH += pixel ? 4.0f : 6.0f;
     const float H = headH + pad + infoH + n * bh + (n - 1) * gap + hintH + pad;
     // The original's dim (alpha 3 * v, v easing to kDimTarget) is the scrim; the kit fades the window in over it.
+    // The style's own panel art is the whole box (Classic box style, Anthony: no rounded corners, nothing poking out): no kit
+    // window, striped header or rim round it, and the art at a whole number of device pixels per art pixel (pane::pixelPanel).
+    chrome_.setFrameless(styleSkin);
     const pane::Frame f = chrome_.shell(r, W, H, headH, 0, std::min(255, dim_ * 3) / 255.0f);
     if (styleSkin) {  // the style's own panel art behind the kit layout (B9, docs/style_packs.md)
-        const UiRect rc{static_cast<int>(std::lround(f.win.x)), static_cast<int>(std::lround(f.win.y)),
-                        static_cast<int>(std::lround(f.win.w)), static_cast<int>(std::lround(f.win.h))};
-        skin.panel(r, rc, PanelStyle::Brown);
-        const int pw = skin.font().textWidth("PAUSE") + 16;
-        const UiRect plate{rc.x + (rc.w - pw) / 2, rc.y + static_cast<int>(headH / 2) - 8, pw, 16};
-        skin.panel(r, plate, PanelStyle::Block);
-        skin.text(r, "PAUSE", plate.x + plate.w / 2, plate.y + 4, UiColor::Text, BitmapFont::Align::Center);
+        pane::pixelPanel(r, skin, f.win, static_cast<int>(PanelStyle::Brown));
+        const float art = std::max(1.0f, std::floor(cv.scale + 0.01f)) / cv.scale;  // one art pixel in u
+        const float pw = static_cast<float>(skin.font().textWidth("PAUSE") + 16) * art, ph = 16.0f * art;
+        pane::pixelPanel(r, skin, {std::round(f.win.cx() - pw / 2), f.win.y + headH / 2 - ph / 2, pw, ph},
+                         static_cast<int>(PanelStyle::Block), "PAUSE");
     } else {
         // An in-game headline: the game's own Mario letters (kit::headline; Anthony: "a Mario looking font").
         // Centred in the striped band, above the 2 u dark rule that closes the header (pane::Chrome::shell).

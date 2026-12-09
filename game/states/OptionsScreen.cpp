@@ -925,9 +925,9 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
 
     // --- window shell: body, header strip, footer strip (rounded outer corners), rim on top at the end.
     kit::window(r, win);
-    kit::roundFill(r, {win.x, win.b() - footH - kit::rWindow, W, footH + kit::rWindow}, kit::rWindow, L.panelAlt);
-    kit::roundFill(r, {win.x, win.y, W, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
-    kit::stripedHeader(r, {win.x, win.y, W, topH}, L.accent, kit::rWindow);  // solid accent + slow darker diagonal stripes (b55), like every menu
+    kit::roundFill(r, {win.x, win.b() - footH - kit::windowR(), W, footH + kit::windowR()}, kit::windowR(), L.panelAlt);
+    kit::roundFill(r, {win.x, win.y, W, topH + kit::windowR()}, kit::windowR(), L.panelAlt);
+    kit::stripedHeader(r, {win.x, win.y, W, topH}, L.accent, kit::windowR());  // solid accent + slow darker diagonal stripes (b55), like every menu
     kit::fill(r, {win.x, win.y + topH - 2.0f, W, 2.0f}, kit::mix(L.accent, kit::argb(0x000000), 0.55f));
     const bool showPreview = !cv.pixel && W >= 300;
     const FRect mid{win.x, win.y + topH, W, H - topH - footH};
@@ -1322,7 +1322,7 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         }
     }
 
-    kit::roundFrame(r, win, kit::rWindow, px1, L.rim);  // the glass rim over the strips
+    kit::roundFrame(r, win, kit::windowR(), px1, L.rim);  // the glass rim over the strips
     if (layered) layer_.end(r, anim::kOut.at(pOpen), 0.94f + 0.06f * anim::kSnap.at(pOpen), 0);
     kit::backButton(r, {hoverFooter_ == 1, false, false, false}, touch);
     // Bloq (design pass, Options > Helper tips; off by default): our own ?-block helper hops in at the window's lower

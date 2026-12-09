@@ -900,8 +900,8 @@ void WorldMapScreen::drawOverlay(SDL_Renderer* r, const UiSkin& skin, int mx, in
         const float H = topH + 8 + kMenuItems * btnH + (kMenuItems - 1) * gap + 6 + footH;
         const FRect win{std::round(map.cx() - W / 2), std::round(cv.h / 2 - H / 2 + (1 - oc) * 4), W, H};
         kit::window(r, win, oc);
-        kit::roundFill(r, {win.x, win.y, W, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
-        kit::fill(r, {win.x, win.y + topH, W, win.h - topH - kit::rWindow}, L.window);
+        kit::roundFill(r, {win.x, win.y, W, topH + kit::windowR()}, kit::windowR(), L.panelAlt);
+        kit::fill(r, {win.x, win.y + topH, W, win.h - topH - kit::windowR()}, L.window);
         kit::fill(r, {win.x, win.y + topH - px1, W, px1}, L.border);
         kit::icon(r, Icon::Flag, win.x + 14, win.y + topH / 2, 9, L.accent, true);
         kit::textMid(r, "Map", win.x + 24, win.y, topH, 20.0f / 3, L.text, kit::Align::Left, kit::Weight::Heavy);
@@ -948,8 +948,8 @@ void WorldMapScreen::drawShop(SDL_Renderer* r, const kit::FRect& map) const {
     const float H = topH + 4 + rows * rowH + 4 + footH;
     const FRect win{std::round(map.cx() - W / 2), std::round(std::max(4.0f, cv.h / 2 - H / 2)), W, H};
     kit::window(r, win, 1);
-    kit::roundFill(r, {win.x, win.y, W, topH + kit::rWindow}, kit::rWindow, L.panelAlt);
-    kit::fill(r, {win.x, win.y + topH, W, win.h - topH - kit::rWindow}, L.window);
+    kit::roundFill(r, {win.x, win.y, W, topH + kit::windowR()}, kit::windowR(), L.panelAlt);
+    kit::fill(r, {win.x, win.y + topH, W, win.h - topH - kit::windowR()}, L.window);
     kit::icon(r, Icon::Shop, win.x + 13, win.y + topH / 2, 9, L.accent, true);
     kit::textMid(r, "Shop", win.x + 23, win.y, topH, 20.0f / 3, L.text, kit::Align::Left, kit::Weight::Heavy);
     kit::textMid(r, "World " + std::to_string(world()) + " prices", win.x + 23 + kit::textW("Shop", 20.0f / 3, kit::Weight::Heavy) + 8, win.y, topH,
