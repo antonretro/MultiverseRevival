@@ -1923,7 +1923,8 @@ std::string Editor::fieldValue(const Field& f, const json& data) const {
 void Editor::stepField(const Field& f, json& data, int dir, bool big) {
     if (clearCondStep(f, data, dir, big)) return;  // the clear condition rows (virtual keys)
     if (f.key == "MVRFacing") {
-        // NPC facing: step from what the game shows now (setNpcFacingKeys also writes the original's LookAt).
+        // NPC facing: step from what the game shows now (setNpcFacingKeys changes the original's LookAt only when needed,
+        // keeping its side and random looks).
         setNpcFacingKeys(data, static_cast<int>(npcFacingOf(data).mode) + dir);
         return;
     }

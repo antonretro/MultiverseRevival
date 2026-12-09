@@ -360,9 +360,22 @@ static void expandedBatch3() {
         CHECK(ed.value("MVRFacing", -1) == 2 && ed.value("LookAt", -1) == 2 && !ed.contains("MVRFacePlayer"),
               "NPC facing (editor): Off keeps the side in the original's LookAt, the old key goes");
         setNpcFacingKeys(ed, 1);
-        CHECK(ed.value("MVRFacing", -1) == 1 && ed.value("LookAt", -1) == 0, "NPC facing (editor): When talking writes LookAt 0 for the original");
+        CHECK(ed.value("MVRFacing", -1) == 1 && ed.value("LookAt", -1) == 2, "NPC facing (editor): When talking keeps the stored side (LookAt 2)");
         setNpcFacingKeys(ed, 3);
-        CHECK(ed.value("MVRFacing", -1) == 0 && ed.value("LookAt", -1) == 1, "NPC facing (editor): Auto (wraps around) writes LookAt 1");
+        CHECK(ed.value("MVRFacing", -1) == 0 && ed.value("LookAt", -1) == 1, "NPC facing (editor): Auto (wraps around) writes LookAt 1 when needed");
+        setNpcFacingKeys(ed, 1);
+        CHECK(ed.value("LookAt", -1) == 0, "NPC facing (editor): When talking after Auto writes LookAt 0 (no side stored)");
+        nlohmann::json rnd = {{"Type", 6032}, {"LookAt", 5}, {"Message", "x"}};
+        setNpcFacingKeys(rnd, 2);
+        CHECK(rnd.value("LookAt", -1) == 5, "NPC facing (editor): Off keeps the original's random look (LookAt 5)");
+        setNpcFacingKeys(rnd, 1);
+        CHECK(rnd.value("LookAt", -1) == 5, "NPC facing (editor): When talking keeps the random look too");
+        nlohmann::json plain = {{"Type", 6032}, {"Message", "x"}};
+        setNpcFacingKeys(plain, 0);
+        CHECK(!plain.contains("LookAt") && plain.value("MVRFacing", -1) == 0,
+              "NPC facing (editor): Auto with a message does not write LookAt (the original's default 0 turns already)");
+        setNpcFacingKeys(plain, 2);
+        CHECK(plain.value("LookAt", -1) == 3, "NPC facing (editor): Off with no side stored writes LookAt 3 (faces right)");
     }
     {  // 6052 pictures: idle list every PixelArtDelay ticks (default 16), the talk list while talking
         NonPlayerCharacter pic(0, 0, 0, NonPlayerCharacter::Trigger::UpButton, "Hi", 0, true);

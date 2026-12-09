@@ -119,10 +119,6 @@ public:
         }
         return f;
     }
-    // LookAt written next to MVRFacing so the original shows the nearest thing: Auto 1, When talking 0, Off 2 / 3 (its side).
-    static int lookAtFor(Facing mode, bool left) {
-        return mode == Facing::Auto ? 1 : mode == Facing::WhenTalking ? 0 : (left ? 2 : 3);
-    }
     void setFacing(FacingSetup f) { facing_ = f; }
     Facing facing() const { return facing_.mode; }
     // Drawn mirrored (facing left) with Mario at playerX.
@@ -241,14 +237,36 @@ inline NonPlayerCharacter::FacingSetup npcFacingOf(const nlohmann::json& o) {
                                           static_cast<unsigned>(x / 16.0f), intKey("Type") == 6052);
 }
 
-// The editor's Facing row: stores MVRFacing (0 Auto, 1 When talking, 2 Off), drops the old MVRFacePlayer, and writes the
-// original's LookAt next to it (lookAtFor; Off keeps the side it had) so the original shows the nearest thing.
+// The editor's Facing row: stores MVRFacing (0 Auto, 1 When talking, 2 Off) and drops the old MVRFacePlayer. The original's
+// LookAt is changed only when the original would show something else, so its side (2 left / 3 right) and the random looks
+// (4..6) stay:
+//   Auto          LookAt 1, unless it is already 1, or 0 / missing with a message (the original turns then too)
+//   When talking  a stored 2..6 stays (its side); a 1 becomes 0; 0 / missing stays
+//   Off           a stored 2..6 stays (its side, random looks); else 3 (faces right, the way it is drawn)
 inline void setNpcFacingKeys(nlohmann::json& o, int mode) {
-    const NonPlayerCharacter::FacingSetup now = npcFacingOf(o);
+    using F = NonPlayerCharacter::Facing;
     const int m = ((mode % 3) + 3) % 3;
     o["MVRFacing"] = m;
     o.erase("MVRFacePlayer");
-    o["LookAt"] = NonPlayerCharacter::lookAtFor(static_cast<NonPlayerCharacter::Facing>(m), now.left);
+    int look = -1;  // missing / not a number
+    if (const auto it = o.find("LookAt"); it != o.end() && it->is_number()) {
+        const double d = it->get<double>();
+        look = d >= 0.0 && d <= 6.0 ? static_cast<int>(d) : -1;
+    }
+    const auto msg = o.find("Message");
+    const bool hasMessage = msg != o.end() && msg->is_string() && !msg->get_ref<const std::string&>().empty();
+    const bool sided = look >= 2 && look <= 6;
+    switch (static_cast<F>(m)) {
+        case F::Auto:
+            if (!(look == 1 || (look <= 0 && hasMessage))) o["LookAt"] = 1;
+            break;
+        case F::WhenTalking:
+            if (look == 1) o["LookAt"] = 0;
+            break;
+        case F::Off:
+            if (!sided) o["LookAt"] = 3;
+            break;
+    }
 }
 
 // The old b6 #31 key "MVRFacePlayer" (true / false) becomes "MVRFacing" (0 Auto / 2 Off); returns 1 when the object changed.
