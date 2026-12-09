@@ -302,6 +302,21 @@ static void expandedBatch3() {
     }
     CHECK(npc.facesPlayer() && NonPlayerCharacter(0, 0, 1).facesPlayer(), "NPC: characters (neoarc, Toad) turn to face Mario");
     CHECK(!NonPlayerCharacter(0, 0, NonPlayerCharacter::kNpcSignBoard).facesPlayer(), "NPC: a Sign Board never flips with Mario");
+    {  // Talk range (v7.8 vf38): |dy| < 24, |dx| < 32 (Touch) / 24 (Up); Mario on the tile beside the NPC can talk
+        NonPlayerCharacter up(160, 208, 1, NonPlayerCharacter::Trigger::UpButton, "Hi");
+        CHECK(!up.checkTrigger(160 - 16, 208, 12, 16, false) && up.inRange(), "Talk range: one tile beside an Up NPC is in range (prompt shows at once)");
+        CHECK(up.checkTrigger(160 - 16, 208, 12, 16, true) && up.isTalking(), "Talk range: Up from one tile beside talks (no overlap needed)");
+        up.finishTalk();
+        CHECK(up.checkTrigger(160 + 23, 208, 12, 16, false) == false && up.inRange() && !up.inTalkRange(160 + 24, 208),
+              "Talk range: an Up NPC reaches 23 px to the side, not 24");
+        CHECK(up.inTalkRange(160, 208 - 23) && !up.inTalkRange(160, 208 - 24) && !up.inTalkRange(160, 208 + 24),
+              "Talk range: less than 24 px above / below");
+        NonPlayerCharacter touch(160, 208, 1, NonPlayerCharacter::Trigger::Touch, "Hi");
+        CHECK(touch.inTalkRange(160 - 31, 208) && !touch.inTalkRange(160 - 32, 208), "Talk range: a Touch NPC reaches 31 px to the side");
+        CHECK(touch.checkTrigger(160 + 20, 208, 12, 16, false) && touch.isTalking(), "Talk range: walking up beside a Touch NPC talks");
+        NonPlayerCharacter pic(160, 208, 0, NonPlayerCharacter::Trigger::UpButton, "Hi", 0, true);
+        CHECK(pic.inTalkRange(160 - 16, 208), "Talk range: picture NPCs (6052) use the same range");
+    }
     {  // Facing modes (Beta 6): Auto / When talking / Off; LookAt and the old MVRFacePlayer mapped
         using F = NonPlayerCharacter::Facing;
         NonPlayerCharacter toad(100, 200, 1, NonPlayerCharacter::Trigger::UpButton, "Hi");

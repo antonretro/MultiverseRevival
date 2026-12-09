@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -160,17 +161,24 @@ public:
         talkedOnce_ = true;
     }
 
-    // Checks proximity and trigger condition against Mario
+    // Talk range (v7.8 NonPlayerCharacter vf38 @ 0x00448310 [C]; Demo 2.1's NPC range function is not located): Mario's feet
+    // point (centre x, bottom y) less than 24 px above / below the NPC's (DAT_008ca554 = 24.0) and less than 32 px to the
+    // side for a Touch NPC (Trigger 0), 24 px for an Up NPC (Trigger 1). So Mario talks from the tile beside the NPC (his
+    // centre 16 px away), not only when the boxes overlap. By the author's Trigger, also with press-to-talk on.
+    static constexpr float kTalkRangeY = 24.0f, kTalkRangeTouch = 32.0f, kTalkRangeUp = 24.0f;
+    bool inTalkRange(float mx, float my) const {
+        const float side = trigger_ == Trigger::Touch ? kTalkRangeTouch : kTalkRangeUp;
+        return std::fabs(y_ - my) < kTalkRangeY && std::fabs(x_ - mx) < side;
+    }
+
+    // Checks proximity and trigger condition against Mario (mx, my: his feet point; mw, mh unused, kept for callers).
     // pressToTalk (Options > Game > Dialogue, ours): a Touch NPC waits for a press like an Up NPC; the author's Up stays Up.
     bool checkTrigger(float mx, float my, float mw, float mh, bool pressUp, bool pressToTalk = false) {
+        (void)mw;
+        (void)mh;
         if (talking_) return false;
         const Trigger trigger = pressToTalk ? Trigger::UpButton : trigger_;
-        const float nx1 = x_ - 12.0f, nx2 = x_ + 12.0f;
-        const float ny1 = y_ - 24.0f, ny2 = y_;
-        const float mx1 = mx - mw * 0.5f, mx2 = mx + mw * 0.5f;
-        const float my1 = my - mh, my2 = my;
-
-        const bool isNear = mx2 > nx1 && mx1 < nx2 && my2 > ny1 && my1 < ny2;
+        const bool isNear = inTalkRange(mx, my);
         // Touch talks when Mario walks up (not again and again while he still stands there after closing it) [ours: the
         // box used to reopen at once, Anthony: "it never wants to leave"]; Up talks on each press.
         const bool enter = isNear && !wasNear_;
