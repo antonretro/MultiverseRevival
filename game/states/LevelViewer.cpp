@@ -1516,6 +1516,25 @@ void LevelViewer::buildStructures() {
     std::vector<RunEnd> runEnds;
     for (const auto& o : *it)
         if (o.is_object() && o.value("Type", 0) == 1010) bodyColumns.push_back(o.value("X", 0));
+    // The cells every vertical pipe body covers (1001 upright / upside-down with its Length or run, 1010 vertical). Demo 2.1 [C]
+    // writes every pipe object's first pass (vertical pieces) into the stage before any horizontal body run (pass 3 of
+    // FUN_00512c10 / FUN_005134c0 / FUN_00518430), so a horizontal run stops at a vertical pipe whatever the file order.
+    std::set<std::pair<int, int>> vertPipeCells;
+    for (const auto& o : *it) {
+        if (!o.is_object()) continue;
+        const int type = o.value("Type", 0), x = o.value("X", 0), y = o.value("Y", 0), len = o.value("Length", 0);
+        int top = 0, rows = 0;
+        if (type == 1001) {
+            int dir = o.value("Direction", 0);
+            if (dir == 0) dir = o.value("UpToDown", true) ? 1 : 4;
+            if (dir == 1) { top = y; rows = len > 0 ? len : runDown(x, y); }
+            else if (dir == 4 && len > 0) { top = y - len + 1; rows = len; }
+        } else if (type == 1010) {
+            top = y; rows = runDown(x, y - 1);  // same run as the 1010 branch below
+        }
+        for (int dy = 0; dy < rows; ++dy) { vertPipeCells.insert({x, top + dy}); vertPipeCells.insert({x + 1, top + dy}); }
+    }
+    const auto vertPipeAt = [&](int tx, int ty) { return vertPipeCells.count({tx, ty}) != 0; };
 
     int objIndex = -1;
     for (const auto& o : *it) {
@@ -1572,9 +1591,12 @@ void LevelViewer::buildStructures() {
                 add(x, y, 11); add(x, y + 1, 27);
                 const int maxLen = p.length > 0 ? p.length : 16;
                 int dx = 1;
+                // Demo 2.1 FUN_00512c10 [C]: the run goes from x+1 to x+Length and breaks at the first cell where either row is
+                // taken (a vertical pipe's body, solid ground); Length is only the cap. Before (ours) a set Length skipped the stop
+                // test, so a run overran a vertical pipe and the crossing never formed (Forest of the Wild (81,11)).
                 for (; dx < maxLen && x + dx < level_.widthTiles; ++dx) {
-                    if (p.length <= 0 && (std::find(bodyColumns.begin(), bodyColumns.end(), x + dx) != bodyColumns.end() ||
-                                          !notSolid(x + dx, y) || !notSolid(x + dx, y + 1))) break;
+                    if ((p.length <= 0 && std::find(bodyColumns.begin(), bodyColumns.end(), x + dx) != bodyColumns.end()) ||
+                        vertPipeAt(x + dx, y) || vertPipeAt(x + dx, y + 1) || !notSolid(x + dx, y) || !notSolid(x + dx, y + 1)) break;
                     add(x + dx, y, 12); add(x + dx, y + 1, 28);
                 }
                 runEnds.push_back({x + dx, y, color, true, objIndex});  // body ends on a vertical pipe: crossing (pipeart::crossingFor)
@@ -1587,7 +1609,8 @@ void LevelViewer::buildStructures() {
                 const int maxLen = p.length > 0 ? p.length : 16;
                 int dx = 1;
                 for (; dx < maxLen && x - dx >= 0; ++dx) {
-                    if (p.length <= 0 && (!notSolid(x - dx, y) || !notSolid(x - dx, y + 1))) break;
+                    // FUN_005134c0 [C]: same stop test as the rightward run, Length only caps it.
+                    if (vertPipeAt(x - dx, y) || vertPipeAt(x - dx, y + 1) || !notSolid(x - dx, y) || !notSolid(x - dx, y + 1)) break;
                     add(x - dx, y, 12); add(x - dx, y + 1, 28);
                 }
                 runEnds.push_back({x - dx, y, color, false, objIndex});  // FUN_005134c0: body runs left, ends on the vertical body's right column
@@ -1607,6 +1630,8 @@ void LevelViewer::buildStructures() {
             if (o.contains("StageName") || o.contains("PipeType") || o.contains("UseAsExitIndex"))
                 warps_.push_back({Warp::Down, x, y, o.value("StageName", std::string()), o.value("ExitIndex", 0), o.value("PipeType", 0), o.contains("UseAsExitIndex")});
         } else if (type == 1010) {  // MapObjectPipeBody: vertical body, no head
+            // Demo 2.1 FUN_00518430 pass 2 [C] stops after Length rows; ours still runs down to the ground (levels made in our
+            // editor store Length 2 and show a full body), so the pre-pass above uses the same run.
             const int len = runDown(x, y - 1);
             for (int dy = 0; dy < len; ++dy) { add(x, y + dy, 30); add(x + 1, y + dy, 31); }
         } else if (type == 1009) {  // MapObjectPipeHorz: mouth facing left at (x, y..y+1), runs right

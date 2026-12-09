@@ -2772,6 +2772,21 @@ static void pipeChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDir)
     CHECK(viewer.pipePieceAt(54, 5) == 0x8f && viewer.pipePieceAt(54, 6) == 0x9f, "Pipe: PipeHorz crosses a PipeBody");
     CHECK(viewer.pipePieceAt(19, 5) == 12 && viewer.pipePieceAt(19, 6) == 28, "Pipe: the run's own pieces are unchanged");
 
+    // b6-smb1fix (Forest of the Wild (81,11), "what if mario peach married bowser" (12,11)): a set Length is only a cap; the
+    // run still stops at the first vertical pipe cell (Demo 2.1 FUN_00512c10 / FUN_005134c0 [C]), whatever the file order.
+    // Appended after the pipes above (pipeShots and the save check below still use those, indices 0..8).
+    mo.push_back(pipe(1001, 61, 5, 9, 2, 0));   // horizontal, Length 9 (cols 62..69), listed BEFORE the vertical it reaches
+    mo.push_back(pipe(1001, 64, 2, 8, 1, 0));    // vertical, cols 64-65
+    mo.push_back(pipe(1001, 78, 5, 9, 5, 0));    // horizontal, mouth right, Length 9 going left, reaches the PipeBody below
+    nlohmann::json body = pipe(1010, 72, 0, 14, 0, 0);
+    mo.push_back(body);                          // vertical PipeBody, cols 72-73
+    viewer.objectsChanged();
+    CHECK(viewer.pipePieceAt(63, 5) == 12 && viewer.pipePieceAt(64, 5) == 0x8f && viewer.pipePieceAt(64, 6) == 0x9f && viewer.pipePieceAt(65, 5) == 31,
+          "Pipe: a Length-9 run stops at the vertical pipe and forms the crossing (file order: run first)");
+    CHECK(viewer.pipePieceAt(66, 5) == -1, "Pipe: no body piece past the vertical pipe");
+    CHECK(viewer.pipePieceAt(74, 5) == 12 && viewer.pipePieceAt(73, 5) == 0x8e && viewer.pipePieceAt(73, 6) == 0x9e,
+          "Pipe: a Length-9 leftward run stops at the PipeBody's right column (0x8e / 0x9e)");
+
     // The editor's Color row: a value list, the ints 0-3.
     std::vector<std::string> names;
     std::vector<int> values;
