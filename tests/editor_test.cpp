@@ -19,6 +19,7 @@
 #include "engine/ui/UiKit.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
+#include "game/editor/LevelBot.h"
 #include "game/ui/TextPromptDialog.h"
 #include "game/player/Costume.h"
 #include "game/profile/Profile.h"
@@ -2614,6 +2615,48 @@ static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
     CHECK(!viewer.ignoringClearConditions(), "Bot: the clear conditions are back to normal after the run");
     CHECK(playItem("botsettings") && press("bot:goals") && ed.botSettings().goals && press("bot:close"), "Bot: goals back on");
     viewer.levelData().erase("MVRClearCondition");
+    // 2b2. A Custom Enemy (inline keys, no template) walking at the bot on the way to the flag: it still gets there.
+    {
+        viewer.addObject("Enemy", 3068, 13 * 16 + 8, 12 * 16);
+        nlohmann::json& ce = viewer.levelData()["Enemy"].back();
+        ce["PixelArtID"] = "Imported,Imported_1";
+        ce["WalkSpeed"] = 0.5;
+        ce["HitBoxWidth"] = 16;
+        ce["HitBoxHeight"] = 16;
+        viewer.objectsChanged();
+        CHECK(playItem("botcheck") && runToEnd(4000), "Bot: the Custom Enemy check finishes");
+        std::printf("  bot answer custom enemy: %s\n", ed.botResult().text.c_str());
+        CHECK(ed.botResult().verdict == 1, "Bot: a small level with a Custom Enemy in the way -> the bot beats it");
+        viewer.levelData()["Enemy"].erase(viewer.levelData()["Enemy"].size() - 1);
+        viewer.objectsChanged();
+    }
+    // 2b3. Collect: a ? block over its path. With Collect on, the bot jumps up and hits it on the way.
+    {
+        auto setQ = [&](int id) { viewer.editTiles(std::vector<std::array<int, 3>>{{12, 9, id}}); };
+        setQ(2);
+        auto hits = [&](bool collect) {
+            BotSettings s;
+            s.collect = collect;
+            viewer.setStopAtGoal(true);
+            viewer.startPlaytest();
+            viewer.setPowerState(false, 0);
+            LevelBot bot;
+            bot.begin(s, 0);
+            bool hit = false;
+            for (int t = 0; t < 900 && !hit; ++t) {
+                viewer.setTestInput(bot.think(viewer, t));
+                viewer.tick();
+                hit = viewer.level().tileAt(12, 9) != 2;
+            }
+            viewer.stopPlaytest();
+            setQ(2);
+            return hit;
+        };
+        const bool off = hits(false);
+        CHECK(hits(true), "Bot: with Collect on, the bot hits a ? block placed over its path");
+        std::printf("  bot ? block with Collect off: %s\n", off ? "hit" : "left alone");
+        setQ(0);
+    }
     // 2c. Effort: Fast tries once, Normal three times (the wall below gives it something it cannot pass).
     // 3. A wall too high for it: stuck right at the wall, with the reason.
     {
