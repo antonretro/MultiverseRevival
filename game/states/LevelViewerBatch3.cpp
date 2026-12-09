@@ -543,6 +543,7 @@ void LevelViewer::spawnBatch3() {
                     break;
                 case 6041:
                     b3_.lightBlocks.emplace_back(x, y);
+                    b3_.lightBlocks.back().setCycle(num(o, "LightingCycle", 0));
                     break;
                 case 6032:
                 case 6052: {
@@ -1185,6 +1186,7 @@ void LevelViewer::updateBatch3() {
     // Light Blocks (6041).
     for (LightBlock& lb : b3_.lightBlocks) {
         lb.tick(stageGravity_, stageH);
+        lb.tickLight(static_cast<int64_t>(tick_));
     }
 
     // Cannons (6024) and Cannon Balls (3037).
@@ -1794,9 +1796,18 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const LightBlock& lb : band(b3_.lightBlocks, ObjBand::Low)) {
         const SpriteSheet* s = mo;
         SDL_Texture* t = moTex;
-        const int fi = 0x82 + static_cast<int>((tick_ / 16) & 1);
-        if (sheetWithFrame("MapObject", fi, s, t)) drawFrame(s, t, fi, lb.x(), lb.y(), cx, cy);
-        else if (sheetWithFrame("MapObject", 0x4a, s, t)) drawFrame(s, t, 0x4a, lb.x(), lb.y(), cx, cy);
+        // The glow (LightBlock.h): dark 0x83 under the lit 0x82 at alpha lit * 255 / 100 until fully lit [C].
+        if (sheetWithFrame("MapObject", 0x82, s, t)) {
+            const int lit = std::clamp(lb.lit(), 0, 100);
+            if (lit < 100) {
+                const SpriteSheet* ds = mo;
+                SDL_Texture* dt = moTex;
+                if (sheetWithFrame("MapObject", 0x83, ds, dt)) drawFrame(ds, dt, 0x83, lb.x(), lb.y(), cx, cy);
+                SDL_SetTextureAlphaMod(t, static_cast<Uint8>(std::min(255, lit * 255 / 100)));
+            }
+            drawFrame(s, t, 0x82, lb.x(), lb.y(), cx, cy);
+            SDL_SetTextureAlphaMod(t, 255);
+        } else if (sheetWithFrame("MapObject", 0x4a, s, t)) drawFrame(s, t, 0x4a, lb.x(), lb.y(), cx, cy);
     }
 
     // Cannons (6024) & Cannon Balls (3037).
@@ -2152,6 +2163,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                                                    (npc.isTalking() && drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_), true), npc.x(), npc.y(), cx, cy, flip)));
         SDL_Texture* portrait = nullptr;  // the frame drawn, for the dialogue box's portrait (Beta 6 #29)
         SDL_Rect portraitSrc{0, 0, 0, 0};
+        float npcTop = npc.y() - 32.0f;  // top of the drawn picture (the talk hint sits over it)
         if (!drawnArt) {
             int drawn = -1;
             // hdOnly: NSMBU / Wonder have no NPC sheet: the sibling NSMBWii one before the shared 8-bit Toad (Beta 6).
@@ -2161,6 +2173,28 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                 const SpriteFrame& f = s->frames[static_cast<size_t>(drawn)];
                 portrait = t;
                 portraitSrc = {f.x, f.y, f.w, f.h};
+                npcTop = npc.y() - static_cast<float>(f.oy);
+            }
+        } else {
+            const std::string& id = npc.pixelArtId(static_cast<int>(tick_));
+            for (const PixelArtImage& im : b2_.images)
+                if (im.id == id) { npcTop = npc.y() - static_cast<float>(im.height); break; }
+        }
+        // Talk hint (Demo 2.1): a dark bubble over an NPC that has something to say, shown while it is not talking, Mario near
+        // or not. Etc.sprite frame 0x2b ("!!") for a press-Up NPC (Trigger 1), 0x2a ("....") for a walk-up one (Trigger 0)
+        // [C art: Demo 2.1 Etc.png; which bubble per Trigger is measured: Beginner Brothers 1 / Mushroomlion (Trigger 1) show
+        // "!!", Rolla Koopa Lane (Trigger 0) shows "...."]. Drawn at 160/255 alpha, centred on X, its bottom (offset 8,13) 4 px
+        // over a picture NPC's top and 6 px over a sheet NPC's frame top [measured from 2.1 captures, E:/mvr_tmp/parity].
+        // Ours: hidden while our press-to-talk prompt shows over the NPC (no two bubbles).
+        if (playing_ && !npc.isTalking() && !npc.message().empty() && !(npc.inRange() && npc.waitsForPress(pressToTalk_))) {
+            const int hint = npc.trigger() == NonPlayerCharacter::Trigger::UpButton ? 0x2b : 0x2a;
+            const SpriteSheet* etc = objectSheet("Etc");
+            SDL_Texture* etcTex = etc ? textures_->get(etc->image) : nullptr;
+            if (etcTex && hint < static_cast<int>(etc->frames.size()) && etc->frames[static_cast<size_t>(hint)].w == 17 &&
+                etc->frames[static_cast<size_t>(hint)].h == 13) {  // the Demo 2.1 sheet's layout only
+                SDL_SetTextureAlphaMod(etcTex, 160);
+                drawFrame(etc, etcTex, hint, npc.x(), npcTop - (drawnArt ? 4.0f : 6.0f), cx, cy);
+                SDL_SetTextureAlphaMod(etcTex, 255);
             }
         }
         if (npc.isTalking() && !npc.message().empty()) {

@@ -27,7 +27,10 @@ inline int platformCellPriority(const PlatformCell& c) { return c.coll == Platfo
 // 1021 MapObjectSemiSolid (v5.22 ctor @ 0x005f6450, size vf6 @ 0x005f6670, place vf4 @ 0x005f69c0, draw vf9 @ 0x005f6b50,
 // piece picker FUN_005f6760, tile table FUN_005f6920).
 //   Width    tiles, default 3, at least 2                                                   (confirmed)
-//   SubType  0..2 picks the art column set (tiles 0x37-0x39 / 0x3A-0x3C / 0x3D-0x3F); clamped (confirmed)
+//   SubType  0..2 picks the art column set (tiles 0x37-0x39 / 0x3A-0x3C / 0x3D-0x3F); clamped (confirmed).
+//            Absent from the level = 1 in Demo 2.1 (confirmed: all 38 built-in Semi Solids without the key load as
+//            SubType 1 in 2.1's own memory dump, E:/mvr_tmp/parity/orig; 0 and 2 are always written). Beginner Brothers 1's
+//            tower is SubType 1 (dark teal bricks in Athletic); reading it as 0 drew the tree set.
 //   height   1 + the rows below (up to 256) until a whole row of the width is blocked, or the stage ends: the stem
 //            runs down to the ground; "blocked" = the tile class is not None, or it is a River Bridge deck 0x31
 //            (vf6 + MapObjectBase::vf10; confirmed). A level's own "Height" (newer builds) wins (inferred).
@@ -37,6 +40,7 @@ inline int platformCellPriority(const PlatformCell& c) { return c.coll == Platfo
 //            decoration layer (FUN_0049b830): the top row stands on from above, the stem is only drawn (confirmed).
 //   IsBodyPartOnly   in the levels of newer builds; read as "no top cap": the first row is a body row and nothing
 //                    collides (guess).
+constexpr int kSemiDefaultSubType = 1;
 constexpr int kSemiTop = 0x37, kSemiRow1 = 0x47, kSemiRow2 = 0x57, kSemiBottom = 0x67;
 
 inline int semiSolidTile(int piece, int subType) {
