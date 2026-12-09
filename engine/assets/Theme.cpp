@@ -66,6 +66,33 @@ void ThemeSettings::load(const std::string& gameDir) {
         // FUN_005bb920: ThemeVersion below 2 goes to the legacy builder even if definitions are present. Confirmed.
         auto td = defs_.find("ThemeDefinition");
         hasOwnDefinitions_ = json_.value("ThemeVersion", 0) >= 2 && td != defs_.end() && td->is_array() && !td->empty();
+        // Ours: theme add-ons. Each <style>/ThemeAddOns/*.json holds {"GameThemeDefinitions": {...}} whose entries join the
+        // style's own lists (ThemeDefinition, BgLayerDefinition, ...) when no entry of that Name exists yet, so a new theme
+        // (Anthony's "Flower Fields" Wonder tiles) installs as new files without editing ThemeSettings.
+        if (hasOwnDefinitions_) {
+            std::vector<vfs::Entry> addOns = vfs::list(fs::path(gameDir) / "ThemeAddOns");
+            std::sort(addOns.begin(), addOns.end(), [](const vfs::Entry& a, const vfs::Entry& b) { return a.path().filename() < b.path().filename(); });
+            for (const vfs::Entry& e : addOns) {
+                if (e.is_directory() || lower(e.path().extension().string()) != ".json") continue;
+                std::string text;
+                if (!vfs::readText(e.path(), text)) continue;
+                const json add = json::parse(text, nullptr, false);
+                const auto ad = add.is_object() ? add.find("GameThemeDefinitions") : add.end();
+                if (!add.is_object() || ad == add.end() || !ad->is_object()) continue;
+                for (auto it = ad->begin(); it != ad->end(); ++it) {
+                    if (!it->is_array()) continue;
+                    json& mine = defs_[it.key()];
+                    if (!mine.is_array()) mine = json::array();
+                    for (const json& d : *it) {
+                        if (!d.is_object() || str(d, "Name").empty()) continue;
+                        const bool taken = std::any_of(mine.begin(), mine.end(), [&](const json& m) {
+                            return m.is_object() && lower(str(m, "Name")) == lower(str(d, "Name"));
+                        });
+                        if (!taken) mine.push_back(d);
+                    }
+                }
+            }
+        }
         return;
     }
 }
