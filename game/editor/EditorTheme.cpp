@@ -30,6 +30,8 @@
 #include "engine/render/TexturePrefetch.h"
 #include <chrono>
 #include <future>
+#include <optional>
+#include <thread>
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
 #include "engine/assets/StyleCatalog.h"
@@ -339,6 +341,7 @@ void Editor::openThemeMenu() {
     // a second open is instant.
     previewQueue_.clear();
     previewQueued_.clear();
+    previewSeen_.clear();  // (the classic Themes strip fills it too)
     themeIdle_ = 0;
     // The open stage's own style: its themes are known without a preview stage.
     styleThemes_[cur] = cur == levelStyle ? viewer_.themeNames() : viewer_.previewThemes(cur);  // a twin: the official entry's list
@@ -348,6 +351,7 @@ void Editor::openThemeMenu() {
     themeLog("theme menu: open #%u steps: style lists %u ms, focused style's themes %u ms", gThemeOpens, tLists,
              SDL_GetTicks() - gThemeOpenT0 - tLists);
     ticksSinceDraw_ = 1000;
+    drawnSinceRender_ = false;
     mode_ = Mode::Theme;
     playSE(MenuSound::Confirm);
 }
@@ -371,14 +375,14 @@ void Editor::closeThemeMenu() {
     themeQuery_.clear();
     drainPreviewLoads();
     endWarmUp();
-    if (viewer_.previewing()) viewer_.endPreview();  // (pictures are drawn by previewViewer() now: normally never)
+    if (viewer_.previewing()) viewer_.endPreview();  // (3DS: previewViewer() is the stage's viewer; elsewhere normally never)
+#ifdef __3DS__
+    previewHeldStyle_.clear();
+#endif
     previewQueue_.clear();
     previewQueued_.clear();
     syncPreviewWait(false);
-#if defined(__3DS__) || defined(__WII__) || defined(__WIIU__) || defined(__ANDROID__)
-    previewViewer_.reset();  // small memory: the sample stage's style sheets go with the picker
-    previewHeldStyle_.clear();
-#endif
+    if (!bgPreviews_) releasePreviewViewer();  // small memory: the sample stage's style sheets go with the picker
     mode_ = Mode::Edit;
     viewer_.setCamera(camX_, camY_);
 }
@@ -554,7 +558,19 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
         auto msSince = [](Uint64 t) { return (SDL_GetPerformanceCounter() - t) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency()); };
         if (!previewTarget_) previewTarget_ = SDL_CreateTexture(r_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET,
                                                                 ScreenLayout::kWorldW, ScreenLayout::kWorldH);
-        if (!(via ? *via : previewViewer()).renderPreview(style, theme, previewTarget_)) { previewFailed_.insert(k); return false; }
+        LevelViewer& pv = via ? *via : previewViewer();
+        syncPreviewViewer(pv);
+        // setupLevel names the window after the stage it sets up: the sample stage must not leave its name there.
+        SDL_Window* win = SDL_RenderGetWindow(r_);
+        const std::string title = win ? SDL_GetWindowTitle(win) : "";
+        bool rendered = false;
+        {
+            std::optional<prefetch::ShareScope> share;  // the focused card's Apply prefetch is copied, never used up
+            if (&pv != &viewer_) share.emplace();
+            rendered = pv.renderPreview(style, theme, previewTarget_);
+        }
+        if (win) SDL_SetWindowTitle(win, title.c_str());
+        if (!rendered) { previewFailed_.insert(k); return false; }
         drew = true;
         const double drawMs = msSince(t0);
         const Uint64 t1 = SDL_GetPerformanceCounter();
@@ -577,23 +593,21 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
         const std::string pngName = png.string();
 #ifdef __3DS__
         const bool saved = IMG_SavePNG(small, pngName.c_str()) == 0;  // (no worker threads for this on the 3DS)
-        std::promise<bool> p;
-        p.set_value(saved);
-        previewSaves_.push_back({style, theme, p.get_future()});
+        std::promise<int> p;
+        p.set_value(saved ? 1 : 0);
+        previewSaves_.push_back({style, theme, pngName, p.get_future()});
 #else
         if (SDL_Surface* copy = SDL_DuplicateSurface(small)) {
-            previewSaves_.push_back({style, theme, std::async(std::launch::async, [copy, pngName] {
+            previewSaves_.push_back({style, theme, pngName, std::async(std::launch::async, [copy, pngName] {
                 const std::string tmp = pngName + ".tmp";
-                bool ok = IMG_SavePNG(copy, tmp.c_str()) == 0;
+                const bool ok = IMG_SavePNG(copy, tmp.c_str()) == 0;
                 SDL_FreeSurface(copy);
                 std::error_code e;
-                if (ok) {
-                    fs::remove(pngName, e);  // (MinGW's rename does not replace an existing file)
-                    fs::rename(tmp, pngName, e);
-                    ok = !e;
-                }
-                if (!ok) fs::remove(tmp, e);
-                return ok;
+                if (!ok) { fs::remove(tmp, e); return 0; }
+                fs::remove(pngName, e);  // (MinGW's rename does not replace an existing file)
+                e.clear();
+                fs::rename(tmp, pngName, e);
+                return e ? 2 : 1;  // 2: the old file is held open (a decode); pollPreviewSaves renames it later
             })});
         } else if (!keep) {
             previewFailed_.insert(k);  // out of memory: the background pass does not try it again every frame
@@ -677,7 +691,7 @@ void Editor::tickThemeMenu() {
     const char* did = "";
     bool drawCandidate = false;  // only the first picture to draw in the order is warmed / drawn
     std::vector<size_t> doneIdx;
-    for (const size_t i : previewsched::order(previewQueue_, previewSeen_, cur, previewHeldStyle_)) {
+    for (const size_t i : previewsched::order(previewQueue_, previewSeen_, cur, previewHeldStyle_, warm_.key)) {
         const auto [style, theme] = previewQueue_[i];
         // b6-themespeed: a saved picture shows at once, even while its style's fingerprint is still being made on the worker
         // thread (checkPreviews draws it again if it turns out stale). Drawings wait for the fingerprint (never a walk here).
@@ -694,6 +708,7 @@ void Editor::tickThemeMenu() {
         st.warming = !cached && warm_.key == k;
         st.warmTicks = warm_.ticks;
         st.warmPending = st.warming ? prefetch::pending(warm_.files) : 0;
+        st.drawnSinceRender = drawnSinceRender_;
         const previewsched::Step step = previewsched::decide(previewBudget_, st, {cached, known});
         if (!cached && known) drawCandidate = true;
         if (step == previewsched::Step::Stop) break;
@@ -724,6 +739,7 @@ void Editor::tickThemeMenu() {
         makePreview(style, theme, true);
         previewHeldStyle_ = style;
         ticksSinceDraw_ = 0;
+        drawnSinceRender_ = true;
         endWarmUp();
         made = true;
         did = "draw";
@@ -731,7 +747,8 @@ void Editor::tickThemeMenu() {
     }
     std::sort(doneIdx.rbegin(), doneIdx.rend());
     for (const size_t i : doneIdx) previewQueue_.erase(previewQueue_.begin() + static_cast<std::ptrdiff_t>(i));
-    previewSeen_.clear();
+    // (previewSeen_ is cleared when the picker renders, Editor::renderUi, not here: with several ticks per frame the order
+    // would flip between ticks)
     if (const double ms = spentMs(); ms >= 8.0 && themeTiming()) themeLog("theme menu: picture work took %.1f ms in one frame (%s)", ms, did);
     if (made) return;
     {  // other styles' theme lists (their icons need the first theme): as many as fit in ~2 ms, not one per frame (b6-themespeed)
@@ -766,8 +783,32 @@ void Editor::tickThemeMenu() {
 }
 
 LevelViewer& Editor::previewViewer() {
+#ifdef __3DS__
+    return viewer_;  // one sheet set in memory: the stage's viewer draws the sample stage (closeThemeMenu / the strip end it)
+#else
+    return ownPreviewViewer();
+#endif
+}
+
+LevelViewer& Editor::ownPreviewViewer() {
     if (!previewViewer_) previewViewer_ = std::make_unique<LevelViewer>(r_, viewer_.dataDirs(), true);
     return *previewViewer_;
+}
+
+void Editor::releasePreviewViewer() {
+#if defined(__3DS__) || defined(__WII__) || defined(__WIIU__) || defined(__ANDROID__)
+    if (previewViewer_) {  // small memory: the sample stage's style sheets go when nothing draws pictures
+        previewViewer_.reset();
+        previewHeldStyle_.clear();
+    }
+#endif
+}
+
+void Editor::syncPreviewViewer(LevelViewer& pv) {
+    if (&pv == &viewer_) return;
+    pv.setHdTextures(viewer_.hdTextures());  // (takes effect at the sample stage's set-up)
+    const std::string who = viewer_.chosenCharacter();
+    if (pv.chosenCharacter() != who) pv.setCharacter(who);
 }
 
 void Editor::endWarmUp() {
@@ -777,8 +818,28 @@ void Editor::endWarmUp() {
 
 void Editor::pollPreviewSaves(bool wait) {
     for (auto it = previewSaves_.begin(); it != previewSaves_.end();) {
-        if (!wait && it->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) { ++it; continue; }
-        const bool ok = it->done.get();
+        bool ok = false;
+        if (!it->renameLeft) {
+            if (!wait && it->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) { ++it; continue; }
+            const int r = it->done.get();
+            ok = r == 1;
+            it->renameLeft = r == 2;
+        }
+        if (it->renameLeft) {  // Windows: a reader (a decode of the old picture) had the file open; try again (5 s at most)
+            std::error_code e;
+            fs::remove(it->png, e);
+            fs::rename(it->png + ".tmp", it->png, e);
+            if (e && ++it->tries < 300 && !wait) { ++it; continue; }
+            if (e && wait)
+                for (int n = 0; n < 50 && e; ++n) {  // (exit / tests: a few short tries)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    e.clear();
+                    fs::remove(it->png, e);
+                    fs::rename(it->png + ".tmp", it->png, e);
+                }
+            ok = !e;
+            if (!ok) fs::remove(it->png + ".tmp", e);
+        }
         const std::string k = key(it->style, it->theme);
         if (ok) {
             previewOnDisk_[it->style].insert(it->theme);
@@ -823,12 +884,15 @@ void Editor::tickBackgroundPreviews() {
             // done already: failed, saved (or being saved), or made by the picker this run (makePreview returns at once for
             // those, so they must not be picked again every frame)
             if (previewFailed_.count(key(st, th)) || previews_.count(key(st, th)) || previewOnDisk(st, th) || saving(th)) continue;
-            if (!previewViewer_) { bgStep_ = "viewer"; previewViewer(); return; }
+            if (!previewViewer_) { bgStep_ = "viewer"; ownPreviewViewer(); return; }
             bgStep_ = "picture";
-            makePreview(st, th, false);  // drawn by previewViewer(), saved as PNG, no texture kept
+            makePreview(st, th, false, &ownPreviewViewer());  // saved as PNG, no texture kept (never the stage's viewer)
+#ifndef __3DS__
             previewHeldStyle_ = st;
+#endif
             return;
         }
+        if (mode_ == Mode::Edit) releasePreviewViewer();  // small memory: the style is done, its sheets go
         ++bgNext_;
     }
     bgDone_ = true;

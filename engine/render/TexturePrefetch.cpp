@@ -130,12 +130,15 @@ public:
         }
     }
 
-    SDL_Surface* take(const std::filesystem::path& file) {
+    // share: a picker picture is being drawn (ShareScope). A file a switch request() asked for is copied, not taken, so
+    // Apply still finds it decoded (review of 200bb342); add()ed files are taken as usual.
+    SDL_Surface* take(const std::filesystem::path& file, bool share = false) {
         const std::string k = keyOf(file);
         std::unique_lock<std::mutex> lock(m_);
         auto it = map_.find(k);
         if (it == map_.end()) return nullptr;
         if (it->second.state == Entry::Queued) {  // not started: the caller is faster loading it itself
+            if (share && !it->second.added) return nullptr;  // (the switch still wants it decoded)
             for (auto q = queue_.begin(); q != queue_.end(); ++q)
                 if (*q == k) { queue_.erase(q); break; }
             map_.erase(it);
@@ -145,6 +148,11 @@ public:
         done_.wait(lock, [&] { auto f = map_.find(k); return f == map_.end() || f->second.state == Entry::Done; });
         it = map_.find(k);
         if (it == map_.end()) return nullptr;
+        if (share && !it->second.added) {
+            SDL_Surface* copy = it->second.surface ? SDL_DuplicateSurface(it->second.surface) : nullptr;
+            if (copy) ++stats_.hits;
+            return copy;
+        }
         SDL_Surface* s = it->second.surface;
         bytes_ -= it->second.bytes;
         map_.erase(it);
@@ -194,9 +202,12 @@ private:
     // Over the cap: the oldest decoded pictures nobody took go.
     void trim() {
         while (bytes_ > kMaxBytes) {
+            // Picker warm-ups (add()) go before a switch's files, so they never push out what Apply is about to use.
             auto oldest = map_.end();
-            for (auto it = map_.begin(); it != map_.end(); ++it)
-                if (it->second.state == Entry::Done && it->second.surface && (oldest == map_.end() || it->second.order < oldest->second.order)) oldest = it;
+            for (int pass = 0; pass < 2 && oldest == map_.end(); ++pass)
+                for (auto it = map_.begin(); it != map_.end(); ++it)
+                    if (it->second.state == Entry::Done && it->second.surface && (pass == 1 || it->second.added) &&
+                        (oldest == map_.end() || it->second.order < oldest->second.order)) oldest = it;
             if (oldest == map_.end()) return;
             SDL_FreeSurface(oldest->second.surface);
             bytes_ -= oldest->second.bytes;
@@ -214,6 +225,8 @@ private:
     bool quit_ = false;
     Stats stats_;
 };
+
+int gShareDepth = 0;  // ShareScope (UI thread only)
 
 std::unique_ptr<Pool>& poolRef() {
     static std::unique_ptr<Pool> p;
@@ -240,12 +253,14 @@ SDL_Surface* take(const std::filesystem::path& file) {
     // and leave them running into exit, where they were joined during static destruction after SDL_Quit. That is the
     // intermittent access violation after "ALL PASSED" in mvr_costume_tests / mvr_hud_style_tests (about 1 run in 25).
     auto& p = poolRef();
-    return p ? p->take(file) : nullptr;
+    return p ? p->take(file, gShareDepth > 0) : nullptr;
 #else
     (void)file;
     return nullptr;
 #endif
 }
+ShareScope::ShareScope() { ++gShareDepth; }
+ShareScope::~ShareScope() { --gShareDepth; }
 void add(const std::vector<std::filesystem::path>& files) {
 #ifndef __3DS__
     if (!files.empty()) pool().add(files);

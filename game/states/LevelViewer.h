@@ -267,6 +267,7 @@ public:
     bool legacyStyle() const { return themeSettings_.legacy(); }
     // HD textures (<name>@2x.png partners). Takes effect on the next level set-up.
     void setHdTextures(bool on) { hdTextures_ = on; }
+    bool hdTextures() const { return hdTextures_; }
     // Options > Camera: StageCamera::Original (Demo 2.1) or StageCamera::Revival (ours, the default).
     void setCameraMode(int mode) { cameraMode_ = mode; }
     // Options > Character (GameConfig "Character", ours): Mario, Luigi, Toad or Peach. The level plays as the chosen one

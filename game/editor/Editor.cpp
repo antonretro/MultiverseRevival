@@ -3362,12 +3362,15 @@ Editor::Action Editor::tick() {
         }
         return Action::None;
     }
-    if (mode_ == Mode::Edit && tab_ == 2 && !modern() && ribbon_ && !previewQueue_.empty()) {  // Themes strip: one picture per frame
+    const bool themeStrip = mode_ == Mode::Edit && tab_ == 2 && !modern() && ribbon_;
+    if (themeStrip && !previewQueue_.empty()) {  // Themes strip: one picture per frame
         auto [style, theme] = previewQueue_.front();
         previewQueue_.erase(previewQueue_.begin());
         makePreview(style, theme, true);
-        if (viewer_.previewing()) viewer_.endPreview();
+        if (viewer_.previewing()) viewer_.endPreview();  // (3DS: drawn by the stage's viewer)
     }
+    // Small-memory platforms: the separate preview viewer goes once the strip is closed (the picker frees it on close too).
+    if (mode_ == Mode::Edit && !themeStrip && !bgPreviews_ && previewViewer_) releasePreviewViewer();
     if (mode_ == Mode::Edit) {
         camX_ += scrollX_ * kScrollSpeed * 100.0 / zoom_;
         camY_ += scrollY_ * kScrollSpeed * 100.0 / zoom_;
@@ -3880,6 +3883,10 @@ void Editor::drawUi() {
         return;
     }
     if (mode_ == Mode::Theme) {
+        // The pictures this frame shows (previewFor fills it): kept until the next render, so every tick between two
+        // renders (GameLoop runs up to 5) works in the same order (b6-pickerperf review: it was cleared each tick).
+        previewSeen_.clear();
+        drawnSinceRender_ = false;
         if (modern()) { drawThemeKit(); return; }
         edlook::fill(r_, {0, 0, uiW(), uiH()}, L().bg);
         drawThemeMenu();

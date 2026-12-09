@@ -49,6 +49,9 @@ static void rules() {
     s.ticksSinceDraw = b.drawGapTicks - 1;
     check(decide(b, s, {false, true}) == Step::Skip, "two drawings are a few frames apart");
     s.ticksSinceDraw = 1000;
+    s.drawnSinceRender = true;
+    check(decide(b, s, {false, true}) == Step::Skip, "one drawing per rendered frame (several ticks per frame on a slow machine)");
+    s.drawnSinceRender = false;
     s.savesInFlight = b.maxSaves;
     check(decide(b, s, {false, true}) == Step::Skip, "drawings wait when the PNG writer falls behind");
     s.savesInFlight = 0;
@@ -72,25 +75,46 @@ static void ordering() {
     check(o.size() == 5 && q[o[2]].first == "SMB3", "...then other pictures on screen (style icons)");
     check(o.size() == 5 && q[o[3]].first == "SMW", "...then the style the preview viewer holds (no reload)");
     check(o.size() == 5 && q[o[4]].first == "NSMBU", "...then the rest");
+    const auto w = order(q, seen, "SMB", "SMW", "NSMBU|Overworld");
+    check(w.size() == 5 && q[w[0]].first == "NSMBU", "a running warm-up keeps first place while it is queued");
+    const auto w2 = order(q, {}, "SMB", "", "NSMBU|Overworld");
+    check(w2.size() == 5 && q[w2[0]].first == "NSMBU", "...even on a tick with no screen list");
 }
 
-// A cold picker: 8 cards of the focused style (no PNGs) and 6 style icons with PNGs. Drawings cost 40 ms of UI time, warm-ups
-// take 10 ticks, PNG decodes 2 ticks. The loop mirrors Editor::tickThemeMenu.
-static void simulation() {
+// A cold picker: 8 cards of the focused style (no PNGs), 6 style icons with PNGs, and one off-screen leftover (no PNG) at the
+// front of the line. Drawings cost 40 ms of UI time, warm-ups take 10 ticks, PNG decodes 2 ticks. The loop mirrors
+// Editor::tickThemeMenu; the screen (the seen set) is drawn every `ticksPerRender` ticks (GameLoop runs up to 5 ticks per
+// frame on a slow machine). clearSeenEachTick: the seen set is empty on the ticks between renders (the bug of 200bb342: the
+// first candidate flipped and every flip restarted the warm-up, so nothing was drawn below 60 fps).
+static void simulation(int ticksPerRender, bool clearSeenEachTick) {
     const Budget b;
     std::vector<std::pair<std::string, std::string>> queue;
     std::set<std::string> cached, seen;
+    queue.push_back({"S9", "Leftover"});
     for (int i = 0; i < 8; ++i) queue.push_back({"SMB", "T" + std::to_string(i)});
     for (int i = 0; i < 6; ++i) {
         queue.push_back({"S" + std::to_string(i), "Overworld"});
         cached.insert("S" + std::to_string(i) + "|Overworld");
     }
-    for (const auto& q : queue) seen.insert(q.first + "|" + q.second);
+    auto render = [&] {  // what the picker shows: the focused style's cards and the style icons still missing
+        seen.clear();
+        for (const auto& q : queue)
+            if (q.first != "S9") seen.insert(q.first + "|" + q.second);
+    };
+    render();
     std::map<std::string, int> loading;  // key -> ticks left
     std::string warmKey, held;
     int warmTicks = 0, sinceDraw = 1000, idle = 0, drawn = 0, loaded = 0, firstPicture = -1, maxDrawsInFrame = 0, minGap = 1000;
-    int lastDraw = -1000, drawsWhileScrolling = 0;
-    for (int tick = 0; tick < 600 && (drawn < 8 || loaded < 6); ++tick) {
+    int lastDraw = -1000, drawsWhileScrolling = 0, warmStarts = 0, drawsThisFrame = 0;
+    bool drawnSinceRender = false;
+    int tick = 0;
+    for (; tick < 1200 && (drawn < 9 || loaded < 6); ++tick) {
+        if (tick > 0 && tick % ticksPerRender == 0) {  // a frame is drawn between these ticks
+            render();
+            maxDrawsInFrame = std::max(maxDrawsInFrame, drawsThisFrame);
+            drawsThisFrame = 0;
+            drawnSinceRender = false;
+        }
         const bool scrolling = tick >= 100 && tick < 130;  // the player scrolls for half a second
         idle = scrolling ? 0 : idle + 1;
         for (auto it = loading.begin(); it != loading.end();)
@@ -104,10 +128,9 @@ static void simulation() {
         ++sinceDraw;
         if (!warmKey.empty()) ++warmTicks;
         double spent = 0;
-        int drawsThisFrame = 0;
         bool candidate = false;
         std::vector<size_t> done;
-        for (const size_t i : order(queue, seen, "SMB", held)) {
+        for (const size_t i : order(queue, seen, "SMB", held, warmKey)) {
             const std::string k = queue[i].first + "|" + queue[i].second;
             const bool isCached = cached.count(k) > 0;
             if (!isCached && candidate) continue;
@@ -119,12 +142,13 @@ static void simulation() {
             s.warming = !isCached && warmKey == k;
             s.warmTicks = warmTicks;
             s.warmPending = s.warming && warmTicks < 10 ? 1 : 0;
+            s.drawnSinceRender = drawnSinceRender;
             const Step step = decide(b, s, {isCached, true});
             if (!isCached) candidate = true;
             if (step == Step::Stop) break;
             if (step == Step::Skip) continue;
             if (step == Step::Load) { loading[k] = 2; done.push_back(i); spent += 0.2; continue; }
-            if (step == Step::Warm) { warmKey = k; warmTicks = 0; spent += 1.0; continue; }
+            if (step == Step::Warm) { warmKey = k; warmTicks = 0; ++warmStarts; spent += 1.0; continue; }
             done.push_back(i);  // Draw
             if (scrolling) ++drawsWhileScrolling;
             ++drawn;
@@ -134,21 +158,27 @@ static void simulation() {
             lastDraw = tick;
             held = queue[i].first;
             sinceDraw = 0;
+            drawnSinceRender = true;
             warmKey.clear();
             spent += 40;
             break;
         }
         std::sort(done.rbegin(), done.rend());
         for (const size_t i : done) queue.erase(queue.begin() + static_cast<std::ptrdiff_t>(i));
-        maxDrawsInFrame = std::max(maxDrawsInFrame, drawsThisFrame);
+        if (clearSeenEachTick) seen.clear();
     }
-    std::printf("     simulation: %d drawn, %d loaded, first picture at tick %d, closest drawings %d ticks apart\n", drawn, loaded,
-                firstPicture, minGap);
-    check(drawn == 8 && loaded == 6, "every card and icon gets its picture");
-    check(firstPicture >= 0 && firstPicture <= 4, "saved pictures show within a few frames of opening (not behind a drawing)");
-    check(maxDrawsInFrame <= 1, "never more than one drawing in a frame");
-    check(minGap >= b.drawGapTicks, "drawings are spaced out");
-    check(drawsWhileScrolling == 0, "nothing is drawn while the player scrolls");
+    maxDrawsInFrame = std::max(maxDrawsInFrame, drawsThisFrame);
+    char tag[96];
+    std::snprintf(tag, sizeof tag, "[%d ticks per frame%s]", ticksPerRender, clearSeenEachTick ? ", screen list empty between frames" : "");
+    std::printf("     simulation %s: %d drawn, %d loaded in %d ticks, first picture at tick %d, closest drawings %d ticks apart, %d warm-ups\n",
+                tag, drawn, loaded, tick, firstPicture, minGap, warmStarts);
+    auto say = [&](const char* what) { static std::string s; s = std::string(what) + " " + tag; return s.c_str(); };
+    check(drawn == 9 && loaded == 6, say("every card and icon gets its picture"));
+    check(warmStarts == drawn, say("no warm-up is ever restarted (each runs to its drawing)"));
+    check(firstPicture >= 0 && firstPicture <= 4, say("saved pictures show within a few ticks of opening (not behind a drawing)"));
+    check(maxDrawsInFrame <= 1, say("never more than one drawing in a rendered frame"));
+    check(minGap >= b.drawGapTicks, say("drawings are spaced out"));
+    check(drawsWhileScrolling == 0, say("nothing is drawn while the player scrolls"));
 }
 
 static void prefetchPool() {
@@ -182,6 +212,19 @@ static void prefetchPool() {
     SDL_Surface* kept = prefetch::take(files[1]);
     check(kept != nullptr, "a style switch's prefetch request never cancels a picker warm-up");
     if (kept) SDL_FreeSurface(kept);
+    // A switch's prefetch (the focused card's Apply) is copied, not used up, while a picker picture is drawn.
+    prefetch::request({files[2]});
+    for (int i = 0; i < 400 && prefetch::pending({files[2]}) > 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    {
+        prefetch::ShareScope share;
+        SDL_Surface* copy = prefetch::take(files[2]);
+        check(copy && copy->w == 256, "while a picture is drawn: the switch's decoded sheet is copied");
+        if (copy) SDL_FreeSurface(copy);
+        prefetch::forget({files[2]});  // (only add()ed files are dropped)
+    }
+    SDL_Surface* apply = prefetch::take(files[2]);
+    check(apply != nullptr, "...and Apply still finds it decoded");
+    if (apply) SDL_FreeSurface(apply);
     prefetch::shutdown();
     fs::remove_all(dir, ec);
 }
@@ -189,7 +232,8 @@ static void prefetchPool() {
 int main() {
     rules();
     ordering();
-    simulation();
+    for (const int tpr : {1, 2, 3, 5})
+        for (const bool flicker : {false, true}) simulation(tpr, flicker);
     prefetchPool();
     std::printf(fails ? "%d FAILED\n" : "ALL PASSED\n", fails);
     return fails ? 1 : 0;

@@ -50,6 +50,7 @@ struct State {
     bool warming = false;       // this job's sheets were asked for
     int warmTicks = 0;          // ...that many ticks ago
     int warmPending = 0;        // ...and that many are still decoding
+    bool drawnSinceRender = false;  // a drawing already ran since the last rendered frame (several ticks per frame on a slow machine)
 };
 
 inline bool overBudget(const Budget& b, const State& s) { return s.spentMs >= b.frameMs; }
@@ -63,25 +64,29 @@ inline Step decide(const Budget& b, const State& s, const Job& j) {
     if (s.idleTicks < b.drawIdleTicks) return Step::Skip;   // the player is scrolling or typing
     if (!s.warming) return Step::Warm;                      // (cheap: a directory listing per folder, decodes go to the workers)
     if (!warmDone(b, s)) return Step::Skip;
-    if (s.ticksSinceDraw < b.drawGapTicks || s.savesInFlight >= b.maxSaves) return Step::Skip;
+    if (s.ticksSinceDraw < b.drawGapTicks || s.savesInFlight >= b.maxSaves || s.drawnSinceRender) return Step::Skip;
     return Step::Draw;
 }
 
-// The order the line is worked in: the focused style's cards on screen, then other pictures on screen (style icons), then
-// pictures of the style the preview viewer holds (no reload), then the rest. Returns indexes into `queue`.
+// The order the line is worked in: the picture whose warm-up is running (it keeps its place while it is queued, so a
+// changing screen never restarts it: review of 200bb342), the focused style's cards on screen, then other pictures on
+// screen (style icons), then pictures of the style the preview viewer holds (no reload), then the rest. Returns indexes
+// into `queue`.
 inline std::vector<size_t> order(const std::vector<std::pair<std::string, std::string>>& queue, const std::set<std::string>& seen,
-                                 const std::string& focusedStyle, const std::string& heldStyle) {
+                                 const std::string& focusedStyle, const std::string& heldStyle, const std::string& warmKey = "") {
     std::vector<size_t> out;
     out.reserve(queue.size());
     auto rank = [&](size_t i) {
         const auto& q = queue[i];
-        const bool shown = seen.count(q.first + "|" + q.second) > 0;
+        const std::string k = q.first + "|" + q.second;
+        if (!warmKey.empty() && k == warmKey) return -1;
+        const bool shown = seen.count(k) > 0;
         if (shown && q.first == focusedStyle) return 0;
         if (shown) return 1;
         if (!heldStyle.empty() && q.first == heldStyle) return 2;
         return 3;
     };
-    for (int r = 0; r <= 3; ++r)
+    for (int r = -1; r <= 3; ++r)
         for (size_t i = 0; i < queue.size(); ++i)
             if (rank(i) == r) out.push_back(i);
     return out;

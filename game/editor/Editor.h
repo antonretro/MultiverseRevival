@@ -445,9 +445,13 @@ private:
     // b6-pickerperf: the picker's pictures are drawn by their own preview-only viewer, kept for the run (its catalog has the
     // styles' settings parsed; the open stage's viewer is never switched to a sample stage, so closing the picker and
     // applying a theme no longer set the stage up twice, and its parked style textures survive the picker).
+    // 3DS (review of 200bb342): previewViewer() is the stage's viewer as before, so only one sheet set lives in memory.
     std::unique_ptr<LevelViewer> previewViewer_;
-    LevelViewer& previewViewer();
-    std::string previewHeldStyle_;                  // the style previewViewer_ last drew (its sheets are loaded)
+    LevelViewer& previewViewer();                   // what the picker / Themes strip draws with
+    LevelViewer& ownPreviewViewer();                // the separate one (the background pass always uses it)
+    void releasePreviewViewer();                    // small-memory platforms: frees the separate one (no-op on desktop)
+    void syncPreviewViewer(LevelViewer& pv);        // the player's character and the HD option, as the stage's viewer has them
+    std::string previewHeldStyle_;                 // the style previewViewer_ last drew (its sheets are loaded)
     struct WarmUp {                                 // the next picture to draw: its sheets decoding on the prefetch workers
         std::string key;
         std::vector<std::filesystem::path> files;
@@ -455,10 +459,13 @@ private:
     } warm_;
     void endWarmUp();                               // forgets the decoded sheets nobody took
     int ticksSinceDraw_ = 1000;
+    bool drawnSinceRender_ = false;                 // one drawing per rendered frame, however many ticks it holds
     previewsched::Budget previewBudget_;
     struct PendingSave {                            // a new picture being encoded and written on a worker thread
-        std::string style, theme;
-        std::future<bool> done;
+        std::string style, theme, png;
+        std::future<int> done;                      // 1 written, 2 written as .tmp but the rename failed (a reader had the file), 0 failed
+        bool renameLeft = false;                    // 2 came back: the rename is tried again on later polls
+        int tries = 0;
     };
     std::vector<PendingSave> previewSaves_;
     void pollPreviewSaves(bool wait = false);       // finished saves count as on disk; wait: all of them (tests, exit)
