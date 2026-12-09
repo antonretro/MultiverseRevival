@@ -58,6 +58,48 @@ def rounded(im, frac=0.20, circle=False):
     return out
 
 
+def mac_master(src, tight_img):
+    """Apple macOS template: 1024 canvas, 824 squircle body (continuous corners, superellipse n=5, ~185 px corner feel),
+    ~100 px transparent margin, soft shadow (10 px blur, 12 px down, black 30%)."""
+    from PIL import ImageDraw, ImageFilter
+    C, B, k = 1024, 824, 2
+    # superellipse mask at 2x supersampling
+    m = Image.new("L", (B * k, B * k), 0)
+    px = m.load()
+    h = B * k / 2.0
+    for y in range(B * k):
+        ny = abs((y + 0.5 - h) / h) ** 5
+        for x in range(B * k):
+            if abs((x + 0.5 - h) / h) ** 5 + ny <= 1.0:
+                px[x, y] = 255
+    m = m.resize((B, B), Image.LANCZOS)
+    body = tight_img.resize((B, B), Image.LANCZOS).convert("RGBA")
+    body.putalpha(m)
+    canvas = Image.new("RGBA", (C, C), (0, 0, 0, 0))
+    off = (C - B) // 2
+    sh = Image.new("RGBA", (C, C), (0, 0, 0, 0))
+    black = Image.new("RGBA", (B, B), (0, 0, 0, 255))
+    black.putalpha(m.point(lambda v: int(v * 0.30)))
+    sh.alpha_composite(black, (off, off + 12))
+    canvas.alpha_composite(sh.filter(ImageFilter.GaussianBlur(5)))  # sigma 5 ~ 10 px blur
+    canvas.alpha_composite(body, (off, off))
+    return canvas
+
+
+def pack_icns(path, master, small=None):
+    import io
+    import struct
+    types = [(b"icp4", 16), (b"icp5", 32), (b"icp6", 64), (b"ic07", 128), (b"ic08", 256), (b"ic09", 512), (b"ic10", 1024),
+             (b"ic11", 32), (b"ic12", 64), (b"ic13", 256), (b"ic14", 512)]
+    body = b""
+    for t, n in types:
+        buf = io.BytesIO()
+        (small if small is not None and n <= 64 else master).resize((n, n), Image.LANCZOS).save(buf, "PNG")
+        d = buf.getvalue()
+        body += t + struct.pack(">I", len(d) + 8) + d
+    open(path, "wb").write(b"icns" + struct.pack(">I", len(body) + 8) + body)
+
+
 def wide(src, tight_logo, w, h, bg, fill=0.94):
     """Logo (cropped to its lettering) centred on flat navy, not stretched."""
     lg = tight_logo
@@ -95,9 +137,14 @@ def main():
     save("square/window_icon.png", sq[256])
     for n, im in sq.items():
         save("square/ico_%d.png" % n, im)
-    big = rounded(src.resize((1024, 1024), Image.LANCZOS))
-    big.save(os.path.join(OUT, "multiverse-revival.icns"), format="ICNS")  # macOS bundle icon (rounded)
-    out["multiverse-revival.icns"] = "16..1024"
+    master = mac_master(src, src)
+    master_small = mac_master(src, tight)  # tighter crop for the tiny sizes
+    master.save(os.path.join(OUT, "macos_master_1024.png"))
+    for n in (16, 32, 128, 256, 512):
+        save("macos/iconset/icon_%dx%d.png" % (n, n), (master_small if n <= 64 else master).resize((n, n), Image.LANCZOS))
+        save("macos/iconset/icon_%dx%d@2x.png" % (n, n), (master_small if n * 2 <= 64 else master).resize((n * 2, n * 2), Image.LANCZOS))
+    pack_icns(os.path.join(OUT, "multiverse-revival.icns"), master, master_small)
+    out["multiverse-revival.icns"] = "16..1024 (+@2x)"
     # Android
     for name, n in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
         save("android/mipmap-%s/ic_launcher.png" % name, rounded(size_img(src, tight, n)))
