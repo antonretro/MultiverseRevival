@@ -4,6 +4,7 @@
 // goal off, like a level opened from Levels / Stage Select). The old code restarted the level at the end of the sequence or, with a
 // goal box, reported a Cleared nobody handled. Now the sequence must end within N seconds with Event::Cleared, or by loading the
 // level's next stage, and it must never end by restarting the same level.
+#include <memory>
 #include <SDL.h>
 #include <SDL_image.h>
 #include <algorithm>
@@ -154,7 +155,9 @@ int main(int argc, char** argv) {
     IMG_Init(IMG_INIT_PNG);
     SDL_Window* win = SDL_CreateWindow("goal flow test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
-    LevelViewer v(r, dirs);
+    // The viewer owns textures made on this renderer: destroy it BEFORE the renderer (the other order freed them twice and crashed at exit).
+    auto viewer = std::make_unique<LevelViewer>(r, dirs);
+    LevelViewer& v = *viewer;
 
     syntheticGoalTests(v);
     deathTest(v);
@@ -176,6 +179,7 @@ int main(int argc, char** argv) {
     std::printf("%d cleared levels tried, %d moved on in free play\n", tried, passed);
     check(tried > 0, "at least one shipped level is cleared by the scripted autoplay");
 
+    viewer.reset();
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
     std::printf(failures ? "goal flow tests: %d FAILED\n" : "goal flow tests passed\n", failures);

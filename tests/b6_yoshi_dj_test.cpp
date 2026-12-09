@@ -545,7 +545,7 @@ static void inGame(const std::vector<std::string>& dirs) {
 
     // ---- D. Ground pound (card 0x200): Demo 2.1 FUN_005dbfa0 (fall), FUN_005d73c0 (landing on blocks), FUN_005d6fb0 (enemies) ----
     // Mario starts in the air over column 10 (x 168); a block at (10, 9) has its top at y 144; the ground top is y 208.
-    struct PoundRun { bool started = false; bool landed = false; int blockHits = 0, enemyHits = 0, cannons = 0; float minVyAfterHit = 0; };
+    struct PoundRun { bool started = false; bool landed = false; bool itemSeen = false; int blockHits = 0, enemyHits = 0, cannons = 0; float minVyAfterHit = 0; };
     auto pound = [&](const char* name, int flags, bool big, uint16_t tile, int content, int enemyType, const std::string& sub) {
         v.newLevel(name, false);
         v.levelData()["AbilityFlag"] = flags;
@@ -557,6 +557,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.applyAbilities();
         if (big) v.giveBig();
         const int b0 = v.poundBlockHits(), e0 = v.poundEnemyHits(), c0 = v.poundCannons();
+        const size_t items0 = v.items().size();  // (after the new level: none)
         PoundRun r;
         int f = 0;
         v.setTestInput({});
@@ -570,6 +571,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         shot(v, sub, "f" + std::to_string(f++));
         for (int i = 0; i < 70; ++i) {
             v.tick();
+            r.itemSeen = r.itemSeen || v.items().size() > items0 || v.playerBig();
             if (v.poundEnemyHits() > e0) r.minVyAfterHit = std::min(r.minVyAfterHit, v.playerVy());
             if (i % 2 == 0) shot(v, sub, "f" + std::to_string(f++));
         }
@@ -588,7 +590,9 @@ static void inGame(const std::vector<std::string>& dirs) {
     {
         const PoundRun r = pound("pound small brick", 0x200, false, 1, 0, 0, "b6_groundpound/small_brick");
         CHECK(r.started, "ground pound: small Mario, Down in the air starts it (gate FUN_005e7c20 has no size rule)");
-        CHECK(r.landed && r.blockHits == 1 && v.level().tileAt(10, 9) == 1,
+        // Down is held the whole run: Demo 2.1's state 0x10 (FUN_005dc560) presses again every 6 ticks and hits the blocks under him
+        // again, so a brick that stays is bumped several times; 1 was the count before the 2.1 ground-pound rewrite.
+        CHECK(r.landed && r.blockHits >= 1 && v.level().tileAt(10, 9) == 1,
               "ground pound: small Mario on an empty brick bumps it, the brick does NOT break (FUN_005d73c0 form 1 -> FUN_0058b7e0)");
         CHECK(r.cannons == 1, "ground pound: a landing faster than 1.5 plays \"Cannon\" (FUN_005d73c0)");
     }
@@ -599,9 +603,8 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(r.landed && v.playerForTests().y() > 200.0f, "ground pound: after breaking it he falls on to the ground below");
     }
     {
-        const size_t items0 = v.items().size();
         const PoundRun r = pound("pound small q", 0x200, false, 2, 2002, 0, "b6_groundpound/small_qblock");
-        CHECK(r.blockHits == 1 && v.level().tileAt(10, 9) == 5 && (v.items().size() > items0 || v.playerBig()),
+        CHECK(r.blockHits == 1 && v.level().tileAt(10, 9) == 5 && r.itemSeen,
               "ground pound: small Mario on a ? block: it gives its item (the Mushroom) and turns used");
     }
     {
@@ -648,7 +651,7 @@ static void inGame(const std::vector<std::string>& dirs) {
         }
         v.setTestInput({});
         if (withMessage)
-            CHECK(started && opened && v.poundBlockHits() - b0 == 1,
+            CHECK(started && opened && v.poundBlockHits() - b0 >= 1,
                   "ground pound: landing on a Message Block opens its message, like a bump from below (ours)");
         else
             CHECK(started && !opened, "ground pound: an empty Message Block opens nothing (the same rule as the bump)");
