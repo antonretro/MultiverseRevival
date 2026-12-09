@@ -48,7 +48,8 @@ def listing(root):
         d = root / sub
         if d.is_dir():
             for p in d.rglob("*"):
-                if p.is_file() and p.suffix.lower() not in SKIP_EXT and not p.name.lower().startswith("themesettings"):
+                # (O_* pictures are Revival's own generated object art, placed in every style by their own generator: not pack art)
+                if p.is_file() and p.suffix.lower() not in SKIP_EXT and not p.name.lower().startswith(("themesettings", "o_")):
                     out[(sub + "/" + str(p.relative_to(d)).replace("\\", "/")).lower()] = p
     return out
 
@@ -111,19 +112,31 @@ def audio_score(p):
     ext = p.suffix.lower()
     try:
         if ext == ".wav":
+            try:
+                wave.open(str(p)).close()
+            except Exception:  # a WAV the wave module cannot read (ADPCM, float ...): soundfile below
+                ext = ".sf"
+        if ext == ".wav":
             with wave.open(str(p)) as w:
                 ch, sw, sr, n = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
                 raw = w.readframes(n)
             dur = n / sr if sr else 0
             rate = sr * sw * 8 * ch
             clipped = 0
+            vals = []
             if sw == 2 and raw:
                 vals = struct.unpack("<%dh" % (len(raw) // 2), raw[: len(raw) // 2 * 2])
                 clipped = sum(1 for v in vals if v >= 32766 or v <= -32767) / max(1, len(vals))
+                loud = 328  # 1% of full scale
             elif sw == 1 and raw:
                 clipped = sum(1 for v in raw if v >= 254 or v <= 1) / len(raw)
+                vals, loud = [v - 128 for v in raw], 2
+            if vals:  # the audible span: padding silence at either end is not "longer"
+                hit = [i for i, v in enumerate(vals) if abs(v) > loud]
+                dur = (hit[-1] - hit[0] + 1) / ch / sr if hit else 0
             clip = clipped > 0.001
-            return (0 if clip else 1, rate, round(dur, 2)), f"{'CLIPPED ' if clip else ''}{rate // 1000} kbps, {dur:.2f} s"
+            # (lengths count in 0.05 s steps: a few samples more is not a better sound)
+            return (0 if clip else 1, rate, round(dur * 20) / 20), f"{'CLIPPED ' if clip else ''}{rate // 1000} kbps, {dur:.2f} s audible"
         import soundfile
         info = soundfile.info(str(p))
         dur = info.duration
@@ -185,6 +198,10 @@ def decide(style, sheets_dir):
         elif aud and aud in P and aud in O:
             ps, pw = audio_score(P[aud])
             os_, ow = audio_score(O[aud])
+            if ps[0] < 0 or os_[0] < 0:  # one side cannot be measured here: no claim that the pack is better
+                ps, os_ = (0, 0, 0), (0, 0, 0)
+            if max(ps[2], os_[2]) and abs(ps[2] - os_[2]) < 0.1 * max(ps[2], os_[2]):  # within 10%: the same length
+                ps, os_ = ps[:2] + (0,), os_[:2] + (0,)
             # A copy under 60% of the other's length is cut short: the longer one wins before bitrate counts.
             if ps[0] == os_[0] and min(ps[2], os_[2]) < 0.6 * max(ps[2], os_[2]):
                 ps, os_ = (ps[0], 1 if ps[2] > os_[2] else 0) + ps[1:], (os_[0], 1 if os_[2] > ps[2] else 0) + os_[1:]
