@@ -88,6 +88,7 @@ void LevelViewer::openLevel(size_t index) {
     returnStack_.clear();
     newName_.clear();
     error_.clear();
+    missingPack_.clear();
     resetDoors();
     try {
         level_ = loadLevel(levelFiles_[index]);
@@ -116,6 +117,7 @@ void LevelViewer::showMergedStyle() {
     origTheme_ = nullptr;
     const std::string gs = level_.raw.value("GameTheme", std::string());
     const StyleCatalog::Pair c = catalog_.canonical(gs, level_.theme);
+    missingPack_ = catalog_.missing(gs) ? gs : std::string();
     if (c.style == (gs.empty() ? "SMB" : gs) && c.theme == level_.theme) return;
     origStyle_ = gs;
     origTheme_ = level_.raw.contains("Theme") ? level_.raw["Theme"] : nlohmann::json();
@@ -2448,24 +2450,35 @@ void LevelViewer::setCharacter(const std::string& name) {
 }
 
 void LevelViewer::findSpawn() {
-    // Start point: MapObject 1003 (present exactly once in 91 of 94 demo levels; tile coordinates),
-    // else the editor's "Design.PlayBot" position (pixels, feet), else the left edge.
-    spawnX_ = 24;
-    spawnY_ = static_cast<float>(level_.heightTiles * T - 3 * T);
-    bool found = false;
+    // Start point: MapObject 1003 (present exactly once in 91 of 94 demo levels; tile coordinates).
     for (const PlacedObject& o : level_.objects)
         if (o.group == "MapObject" && o.type == 1003) {
             spawnX_ = static_cast<float>(o.x * T + T / 2);
             spawnY_ = static_cast<float>((o.y + 1) * T);
-            found = true;
-            break;
+            return;
         }
-    if (!found)
-        if (auto d = level_.raw.find("Design"); d != level_.raw.end() && d->is_object())
-            if (auto p = d->find("PlayBot"); p != d->end() && p->is_object()) {
-                spawnX_ = p->value("X", spawnX_);
-                spawnY_ = p->value("Y", spawnY_) + 1.0f;
-            }
+    // No start point: the original's default (2019 Stage OnLoad @ _global.c:100563, [C]): x = 40 px; y starts at the bottom
+    // (level height * 16 - 49) and climbs one pixel at a time while the tile there is solid (FUN_0048ed90: empty, hidden,
+    // one-way and liquid tiles are not); above the top (-16) it moves one tile right and starts at the bottom again.
+    // Design.PlayBot is the editor's test-bot spot and is never the play start (Beta 6: "why did this stage begin at the end":
+    // SML 1-1 has no start point and its PlayBot sat by the goal). The editor's "Start test" reads PlayBot itself.
+    int x = 40;
+    const int bottom = level_.heightTiles * T - 49;
+    int y = bottom;
+    auto blocked = [&](int px, int py) {
+        const int tx = px >> 4, ty = py >> 4;  // floor division (py can be negative)
+        if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) return false;
+        const TileCollision c = collisionAt(tx, ty);
+        return c != TileCollision::None && c != TileCollision::Hidden && c != TileCollision::SemiSolid;
+    };
+    while (blocked(x, y) && x < level_.widthTiles * T) {
+        if (--y < -16) {
+            x += 16;
+            y = bottom;
+        }
+    }
+    spawnX_ = static_cast<float>(x);
+    spawnY_ = static_cast<float>(y + 1);  // the first free pixel row: feet on the ground's top
 }
 
 static const char* const kObjectGroups[] = {"MapObject", "Enemy", "EventObject", "Vehicle", "Helmet"};
@@ -2764,6 +2777,7 @@ LevelViewer::ThemeReport LevelViewer::themeReport() {
 std::vector<std::string> LevelViewer::styleNames() const { return catalog_.styles(); }
 
 void LevelViewer::newLevel(const std::string& name, bool ourLevel) {
+    missingPack_.clear();
     Level lv;
     lv.widthTiles = 16 * Level::kPageTiles;
     lv.heightTiles = Level::kPageTiles;

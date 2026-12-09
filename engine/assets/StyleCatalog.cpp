@@ -465,6 +465,13 @@ std::vector<std::string> StyleCatalog::themes(const std::string& style) const {
     return merged_[s];
 }
 
+bool StyleCatalog::missing(const std::string& style) const {
+    std::string s = style.empty() ? "SMB" : style;
+    if (std::string b = v3Base(s); !b.empty()) s = b;
+    if (lower(s) == "sml2color" && !settings(s).raw().is_object() && settings("SML2DX").raw().is_object()) return false;
+    return lower(s) != "smb" && baseOf(s).empty() && !settings(s).raw().is_object();
+}
+
 StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::string& theme) const {
     std::string s = style.empty() ? "SMB" : style;
     if (std::string b = v3Base(s); !b.empty()) s = b;
@@ -475,7 +482,7 @@ StyleCatalog::Pair StyleCatalog::canonical(const std::string& style, const std::
     // SMW", "Construct SMB1", "NSMBDS", "Super Mario Land 2", "SMB2 (GG's Take)"): drawn as the nearest installed built-in
     // style its name points to, else SMB (ours, Beta 6: Anthony "why are all levels just smb1"; the level keeps its own
     // GameTheme). The first keyword found in the lower-case name wins, so the more specific keys come first.
-    if (lower(s) != "smb" && baseOf(s).empty() && !settings(s).raw().is_object()) {
+    if (missing(s)) {
         const std::string n = lower(s);
         static const std::pair<const char*, const char*> kNearest[] = {
             {"nsmbu", "NSMBU"}, {"nsmbwii", "NSMBWii"}, {"nsmbw", "NSMBWii"}, {"nsmbr", "NSMBR"}, {"nsmb", "NSMB"},
