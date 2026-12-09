@@ -214,7 +214,7 @@ int main(int argc, char** argv) {
                 spot.setClearConditions({clearcond::Condition{clearcond::Type::Coins, 30, 0}});
                 spot.open("Mushroom Gorge", 5, false, "Speedy", "Mario");
                 spot.setWorldLabel("WORLD 1-3");
-                for (int i = 0; i < 60; ++i) spot.update(UiInput{});
+                for (int i = 0; i < 200; ++i) spot.update(UiInput{});
                 SDL_RenderCopy(r, bg, nullptr, nullptr);
                 spot.draw(r, skin);
                 SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, sw, sh, 32, SDL_PIXELFORMAT_ARGB8888);

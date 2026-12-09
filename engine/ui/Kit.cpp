@@ -2232,6 +2232,23 @@ void FocusRim::draw(SDL_Renderer* r, float radius, bool asBrackets) {
     const float dt = anim::lastDt();
     for (anim::SpringValue* s : {&x_, &y_, &w_, &h_}) s->step(dt);
     const FRect rc = rect();
+    // ONE marker: while the mouse is the input device (it moved a moment ago, or it rests on the focused item) the item's own
+    // hover look IS the highlight and the rim stays out of the way; with keys / a pad the rim (the accent tint) is the highlight.
+    {
+        static int lastMx = -1, lastMy = -1;
+        static double lastMove = -100.0;
+        int mx = 0, my = 0;
+        SDL_GetMouseState(&mx, &my);
+        const double now = anim::now();
+        if (mx != lastMx || my != lastMy) {
+            if (lastMx >= 0) lastMove = now;
+            lastMx = mx;
+            lastMy = my;
+        }
+        const float sc = std::max(0.01f, st().canvas.scale);
+        const bool over = rc.contains(static_cast<float>(mx) / sc, static_cast<float>(my) / sc);
+        if (now - lastMove < 0.6 || over) return;
+    }
     (void)asBrackets;  // the corner brackets are gone everywhere (Anthony): the same grey wash as focusRing()
     // A button-sized radius (rSmall or less) means a pressable control: it follows the skin's shape (pill / circle).
     focusRing(r, rc, radius <= rSmall + 0.01f ? pressR(rc) : radius);
