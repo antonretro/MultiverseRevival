@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 #include "engine/platform/GamePad.h"
@@ -18,6 +19,13 @@
 namespace mvr {
 
 namespace {
+
+// Beta 6 #62b: look variants for Anthony to pick from (0 = today's box, the default; 1 = clean modern panel; 2 = game-style box for retro
+// styles). Chosen only by the MVR_DIALOGUE_VARIANT environment variable for now, so the shots can be rendered by the real kit.
+int dlgVariant() {
+    static const int v = [] { const char* e = std::getenv("MVR_DIALOGUE_VARIANT"); return e ? std::clamp(std::atoi(e), 0, 2) : 0; }();
+    return v;
+}
 
 // Lines of the whole text: each "\n" paragraph word-wrapped to maxW at `size` (kit text); wrap false: one line each.
 std::vector<std::string> wrapAll(const std::string& text, float maxW, float size, bool wrap = true) {
@@ -265,9 +273,11 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     // b55 redo: a portrait / icon area on the left, bigger text, a thick name pill over the top-left edge, a bouncing "next" button.
     const float size = (pixel ? pane::kBody + 0.8f : 6.6f) * std::clamp(d.textScale, 0.5f, 2.0f);  // an NPC's TextFont
     const float lineH = kit::lineH(size) + (pixel ? 1.0f : 1.5f);
-    const float pad = pixel ? 7.0f : 10.0f, nameH = d.speaker.empty() ? 0.0f : (pixel ? 15.0f : 15.0f);
+    const int var = dlgVariant();
+    const float pad = var == 1 ? 12.0f : var == 2 ? 8.0f : (pixel ? 7.0f : 10.0f), nameH = d.speaker.empty() ? 0.0f : (pixel ? 15.0f : 15.0f);
     const float hintH = d.blocking ? (pixel ? 13.0f : 12.0f) : 0.0f;
-    const float iconW = pixel ? 20.0f : 26.0f, iconGap = pixel ? 6.0f : 8.0f;  // the portrait disc and its gap
+    const float iconW = var == 1 ? 18.0f : var == 2 ? 0.0f : (pixel ? 20.0f : 26.0f), iconGap = var == 2 ? 0.0f : var == 1 ? 8.0f : (pixel ? 6.0f : 8.0f);  // the portrait disc and its gap
+    const float lineGap = var > 0 ? 0.4f : 1.0f;  // an empty line (a paragraph break) is this fraction of a line: the title sits close to its body
     const float inset = static_cast<float>(sl.hudInsetX()) * k;  // TV-safe margins follow the HUD's
     const float W = std::min(cv.w - 2 * std::max(pixel ? 6.0f : 20.0f, inset), pixel ? cv.w - 12 : 320.0f);
     const float textX0 = pad + iconW + iconGap;  // the text's left edge inside the box
@@ -284,8 +294,12 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     float longest = 0;
     for (const std::string& l : pg.lines) longest = std::max(longest, kit::textW(l, size));
     const float boxW = std::clamp(longest + textX0 + pad, std::min(W, cv.w / 3), W);
-    const float textH = static_cast<float>(nLines) * lineH;
-    const float boxH = std::max(nameH * 0.6f + pad + textH + hintH + pad * 0.5f, nameH * 0.6f + pad * 2 + iconW);
+    auto lineAdv = [&](size_t li) { return pg.lines[li].empty() ? lineH * lineGap : lineH; };  // a paragraph break is a short step in variants 1 / 2
+    float textH = 0;
+    for (size_t li = 0; li < pg.lines.size(); ++li) textH += lineAdv(li);
+    const float btnGap = var == 1 ? 8.0f : 0.0f;  // variant 1: the button row sits under the text, aligned with the text column
+    const float boxH = var == 0 ? std::max(nameH * 0.6f + pad + textH + hintH + pad * 0.5f, nameH * 0.6f + pad * 2 + iconW)
+                                : nameH * 0.6f + pad + std::max(textH + (var == 1 ? btnGap + hintH : hintH), iconW) + pad * (var == 1 ? 1.0f : 0.7f);
     // Always at the top, under the HUD (Anthony: "never below Mario"); never moves.
     const float hudBottom = std::max(static_cast<float>(sl.worldToUiY(36)) * k, cv.h * 0.15f);
     const float y = std::round(std::max(pixel ? 4.0f : 8.0f, std::min(hudBottom, cv.h * 0.2f)) + nameH * 0.6f);
@@ -307,7 +321,7 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     const kit::Argb fill = cream ? kit::argb(0xFCF4DA) : kit::argb(0x14182C);
     const kit::Argb ink = cream ? kit::argb(0x2E2E4B) : kit::argb(0xFFFFFF);
     const kit::Argb rim = cream ? kit::argb(0x2E2E4B) : kit::withAlpha(kit::argb(0xF0F0FF), 0.55f);
-    const float rad = pixel ? 3.0f : 4.0f, px1 = 1.0f / cv.scale;
+    const float rad = var == 1 ? (pixel ? 5.0f : 8.0f) : var == 2 ? 1.0f : (pixel ? 3.0f : 4.0f), px1 = 1.0f / cv.scale;
 
     kit::shadow(r, b, rad, 2);
     // The tail to the speaker, when it is below the box on screen.
@@ -320,14 +334,15 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
         }
     }
     kit::roundFill(r, b, rad, fill);
-    kit::roundFrame(r, b, rad, pixel ? 1.0f : std::max(px1, 2.0f / 3), rim);
+    kit::roundFrame(r, b, rad, var == 2 ? 2.0f : pixel ? 1.0f : std::max(px1, 2.0f / 3), rim);
 
     // The speaker's colour: the portrait disc and the name pill (Message Blocks and the like: the style's accent, no pill).
     const kit::Argb pc = speakerColour(d.speaker, d.kind, L.accent);
     const kit::Argb pink = kit::argb(kit::textOn(pc & 0xFFFFFF));
-    {   // The portrait / icon area, left: a disc in the speaker's colour with its icon.
+    if (iconW > 0) {   // The portrait / icon area, left: a disc in the speaker's colour with its icon.
         const float hopPx = pixel ? std::round(hop) : hop;
-        const kit::FRect disc{b.x + pad, b.y + nameH * 0.6f + (boxH - nameH * 0.6f - iconW) / 2 - (hintH > 0 ? hintH * 0.15f : 0.0f) - hopPx, iconW, iconW};
+        const kit::FRect disc{b.x + pad, var == 1 ? b.y + nameH * 0.6f + pad - hopPx
+                                                  : b.y + nameH * 0.6f + (boxH - nameH * 0.6f - iconW) / 2 - (hintH > 0 ? hintH * 0.15f : 0.0f) - hopPx, iconW, iconW};
         kit::circle(r, disc.cx(), disc.cy(), iconW / 2 + px1, kit::withAlpha(kit::argb(0x000000), 0.25f));
         kit::circle(r, disc.cx(), disc.cy(), iconW / 2 - px1, pc);
         if (d.portrait && d.portraitW > 0 && d.portraitH > 0) {
@@ -358,7 +373,7 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     }
 
     // The text, typed out: `reveal` characters of this page.
-    float ty = b.y + nameH * 0.6f + pad * 0.8f;
+    float ty = b.y + nameH * 0.6f + (var > 0 ? pad : pad * 0.8f);
     const int revealAll = baseEffect == static_cast<int>(TextEffect::Instant) ? (1 << 20) : d.reveal;  // Instant: the whole page at once
     int left = revealAll;
     for (size_t li = 0; li < pg.lines.size(); ++li) {
@@ -421,7 +436,7 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
                 bi += len;
             }
         }
-        ty += lineH;
+        ty += lineAdv(li);
         if (left <= 0) break;
     }
 
@@ -436,14 +451,16 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
         const float bob = reduceMotion ? 0.0f : idleHop(anim::now());
         const float keyW = std::max(hintH - 3, kit::textW(key, hs, kit::Weight::Bold) + 5);
         const float bw = 4 + keyW + 4 + kit::textW(word, hs, kit::Weight::Bold) + (more ? 12.0f : 6.0f);
-        const kit::FRect btn{b.r() - pad - bw, b.b() - hintH - pad * 0.45f + bob, bw, hintH};
-        kit::roundFill(r, btn, hintH / 2, L.accent);
-        kit::badge(r, {btn.x + 3, btn.y + 1.5f, keyW, hintH - 3}, key, kit::argb(0x000000, 70), L.accentText);
-        kit::textMid(r, word, btn.x + 4 + keyW + 4, btn.y, btn.h, hs, L.accentText, kit::Align::Left, kit::Weight::Bold);
-        if (more) kit::icon(r, kit::Icon::Right, btn.r() - 7, btn.cy(), 6, L.accentText, true);
+        const kit::FRect btn = var == 1 ? kit::FRect{b.x + textX0, b.b() - pad - hintH + bob, bw, hintH}
+                                        : kit::FRect{b.r() - pad - bw, b.b() - hintH - pad * (var == 2 ? 0.5f : 0.45f) + bob, bw, hintH};
+        kit::roundFill(r, btn, var == 2 ? 2.0f : hintH / 2, var == 2 ? ink : L.accent);
+        const kit::Argb btnText = var == 2 ? fill : L.accentText;
+        kit::badge(r, {btn.x + 3, btn.y + 1.5f, keyW, hintH - 3}, key, kit::argb(0x000000, 70), btnText);
+        kit::textMid(r, word, btn.x + 4 + keyW + 4, btn.y, btn.h, hs, btnText, kit::Align::Left, kit::Weight::Bold);
+        if (more) kit::icon(r, kit::Icon::Right, btn.r() - 7, btn.cy(), 6, btnText, true);
         if (pg.layout.pages > 1)
-            kit::textMid(r, std::to_string(d.page + 1) + " / " + std::to_string(pg.layout.pages), btn.x - 6, btn.y, btn.h, hs, soft, kit::Align::Right,
-                         kit::Weight::Bold);
+            kit::textMid(r, std::to_string(d.page + 1) + " / " + std::to_string(pg.layout.pages), var == 1 ? b.r() - pad : btn.x - 6, btn.y, btn.h, hs, soft,
+                         kit::Align::Right, kit::Weight::Bold);
     }
     kit::end(r);
     return pg.layout;
