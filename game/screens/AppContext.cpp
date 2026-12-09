@@ -209,6 +209,12 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) configPath = user + "config.json";
     if (const std::string base = mvr::vfs::baseDir(); !base.empty()) padMappings = base + "gamecontrollerdb.txt";
     config.load(configPath);
+    // LEVELS: "Show unverified" (verified levels list) is remembered in config.json ("ShowUnverified").
+    levelsHub->setShowUnverified(config.showUnverified);
+    levelsHub->setShowUnverifiedHook([this](bool on) {
+        config.showUnverified = on;
+        if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+    });
     applyLogo();  // Options > Logo: title + credits
     options.wonder3dAtLaunch = config.wonder3d;  // app/main.cpp read the same file before the window opened
     mvr::relaunch::captureLaunch();  // Options > Wonder 3D backgrounds > Restart now: this exe, these arguments, this folder

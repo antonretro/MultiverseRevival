@@ -144,6 +144,10 @@ struct GameConfig {
     // "DustEffects" (ours, Beta 6): Options > Comfort > Dust effects. On (default, and for configs saved before it existed) =
     // the Dust puffs (skids, landings, power-downs ...); Off = none are made.
     bool dustEffects = true;
+    // "ShowUnverified" (ours, Beta 6): the LEVELS hub's "Show unverified" button (game/levels/VerifiedLevels.h). Off (default) =
+    // the GAME / ONLINE lists show only levels the parity check passed (plus "Revival ✓" ones); On = every level, broken ones
+    // under a red "Broken" label.
+    bool showUnverified = false;
     // "Dialogue" (ours, Anthony: "a button to press for dialogue ... or a setting"): Options > Game > Dialogue. true = Press
     // to talk (default): NPCs set to talk on touch and Speech Points wait for Up / a tap; false = Automatic (original).
     // Saved as "PressToTalk" / "Automatic".

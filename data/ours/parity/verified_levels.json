@@ -1,0 +1,1118 @@
+{
+ "version": 1,
+ "generated": "2026-12-08",
+ "reference": "Mario Multiverse Demo 2.1 (SFMB DEMO2 r101)",
+ "checks": {
+  "load": "every tile, object (group, type, x, y), item, property and stage field as Demo 2.1 parsed it (tools/accuracy/parity/orig_dump.py) equals Revival's loader (mvr_parity_dump)",
+  "play": "phase 2 (not run yet)",
+  "draw": "phase 3 (not run yet)"
+ },
+ "levels": {
+  "d35d4e5805cc278a8e3b05a4fd75a7056c730c83": {
+   "name": "+Let's Go!+ [1534160356270936115].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "6c5d1e75979fc5c9c19591fa26e2bfd5bb2772f3": {
+   "name": "1 - 3 Mushroom Gorge [1541114584625061918].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "fb6dc499ab07f9a880179cdf9f49dd2a98697f3c": {
+   "name": "1-1 BUT... WITH ''SQUEWERS'' [1523509941489500411].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "c5c8a53ce3ef10c43ff791b70fa764f9f50eaafd": {
+   "name": "1-1 Grassy Green Plains (NSMBDS Recreation) [1524888876571693137].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "a2c5aa3d1e57af52f555a5951617b8bce7402fd5": {
+   "name": "1-2 SMW But Its Also 1-1 [1473395219004391434].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "f0bd9f1147d6c193958b8b36f76fb143441504f3": {
+   "name": "4-3 M.N.A [1519996756828618772].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "74158c2886f712137d9bbe2838f87bafd025729c": {
+   "name": "40 Coins on the fields [1515073517664862368].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "501ea63b294b1d53c4862308691127a7116b4f57": {
+   "name": "[DEMO] 1-1, but you are turtle(auto don't move).sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "198d3b0e33bdc74a9ea059f4beeb5d250c92940b": {
+   "name": "[DEMO] 1-4 Skewer Sanctum.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "0513e6fe6a959850704713516acb5b96260c710a": {
+   "name": "[DEMO] Autumn Mario Bro.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "a7405085e2c56ff44438118cd0bba642fa0c9ed8": {
+   "name": "[DEMO] come on, it's practice time demo ver..sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "51f0e8193e8b4f6519d52dc4b992b2cdfe3507b2": {
+   "name": "[DEMO] CrumblingTowerOfPeril.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "b49f0ba7168fcc771280548e53a80279fb3dc846": {
+   "name": "[DEMO] Desert Temples.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "30b7eb62ac8cc9933cbd64dad644fa0570d35896": {
+   "name": "[DEMO] IceBrosCave.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "b13ce2d63aa03395a1b8d009080690dee2cfe08a": {
+   "name": "[DEMO] JDFRG - Just a normal Airship Level.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "92603e199724f0b2e5b158d42cea723d08885abb": {
+   "name": "[DEMO] JDFRG - Peach Lava Cave Stuff.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "1fb222ec18b0a2db587c2956d8ee92b1a800c406": {
+   "name": "[DEMO] JDFRG - Spooky Large Mansion.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "2422f4da5c54d24b5114fcd319504b026fba421a": {
+   "name": "[DEMO] JDFRG - Thwomp Caves.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "c16ba2f7c74c2b633fd8aced8bed54809879430c": {
+   "name": "[DEMO] JDFRG - Toad escapes to prision.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "edca36997b2072eed8005563bab929f7976d75b4": {
+   "name": "[DEMO] JDFRG - Toad's Underground Speedrun.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "7a03189e6b2faa8e95e76c93440037096eb6599e": {
+   "name": "[DEMO] JDFRG - Welcome to snow Luigi.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "5369cb639b5efb94e1c5d022e4064fc372c14c20": {
+   "name": "[DEMO] Liftyard Grotto_DEMO_Edition.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "fc45f696726e8ebb5cf331ff642e7e75e8b0f799": {
+   "name": "[DEMO] neoarc_Invinsible!.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "7f7db756b226ca1885c2f836e2ade39a7d552bbe": {
+   "name": "[DEMO] neoarc_Kill'emAll.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "94ed557ce30f5586af9b6ff19aceb5845dd59258": {
+   "name": "[DEMO] Sewernamic.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "6c0d3ba6cdb3b82c917867f9b1b1ee504636c71b": {
+   "name": "[DEMO] Shell Whacker Demo.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "2854d420cd58ff940c04c401fbcc24763e032ec4": {
+   "name": "[DEMO] Somewhat Ruins.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "108bf03b4204fa5ec3e4755e3fbddb11bbe7ed0c": {
+   "name": "[DEMO] Sunrise Skies DEMO.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "9172db40d2b52d8684101b8e2d6e8b35a57fb62f": {
+   "name": "[DEMO] Toad Wants to Jump Higher.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "b4ee91cc3239d501e629d691b4e4bc7271fd9d5f": {
+   "name": "[DEMO] Tower and Fall.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "8492eb78f453b7457e078e0b6c8f678f92adc2d5": {
+   "name": "[DEMO] Toxic Cave Exploration.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "f06a45c7593e5fb9036d950f0c590d6f07a70e2a": {
+   "name": "[DEMO] Underground Cave.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "2f92ba8bbcfb1aee5ba55d27e46f56d5632621e7": {
+   "name": "[DEMO] Welcome to SFMB.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "ac6a3d11fdacc6bdba8590c04eb6ef0edbf752e6": {
+   "name": "Action Pack TV [1481669800903184464].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "19828baafc7e4e71f214f31bad3a693a1570841f": {
+   "name": "Ashfield Adventure [1470877716596129792].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "afef58762a7982e6a95b4761752738e57afafaa3": {
+   "name": "Autum adventure [1467661018292424928].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "93c75684df8e8c9ddc580c5306bbd5a574e14a30": {
+   "name": "BeginnerBrothers/1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "75cbabeb91bc1638cf54d7bf67410b5ea53bf401": {
+   "name": "BeginnerBrothers/2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "24dde295891d83c9c3aa6ffe761ac5c5d04e275d": {
+   "name": "BeginnerBrothers/3.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "e0052cdb9150385392f01284a5e2f304d52122cb": {
+   "name": "BeginnerBrothers/4.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "088bea3541d5cd34eb6f6c186bc49206ab04e831": {
+   "name": "BeginnerBrothers/BONUS.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "622368d6acac6b1fc12b288c9bd0d9f926e50b92": {
+   "name": "BeginnerBrothers/END.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "19a47e482ea0880721bf0ae4cba509adfd8a4d15": {
+   "name": "BeginnerBrothers/StagePack.sfmb_stagepack",
+   "load": "NOT-COMPARABLE",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": "stage pack (container, not a stage)"
+  },
+  "b714b65825bc24745772ac20f254a27eac697191": {
+   "name": "Bowser's Secret Base [1482863886150537288].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "1fe71943206695181aca2b00a0370a2dc0340e66": {
+   "name": "Bowser's Snow Base [1526312773276139561].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "c567e44a24a51aed8a4f0aac633737fcecef6a21": {
+   "name": "Classic/1-1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "9d7e9ba3e72a0d9794cabc471dc7c6ca67dae1a0": {
+   "name": "Classic/1-2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "0c53cb72bc2a84b2e5846d3058130d7ccd34c304": {
+   "name": "Classic/1-3.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "62ef594d2f2924fdeb9459a910a32f8028fd5f72": {
+   "name": "Classic/1-4.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "b2916a19f0fc34a78a0ed8a0249d6677deab8d57": {
+   "name": "Classic/2-1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "999a12127c84e2cea6620ad0364fbf01a8f5ae97": {
+   "name": "Classic/2-2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "0007d90f0349bc4bdf5a539480fb71d902a25696": {
+   "name": "Classic/2-3.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "8ef24184f2bc35f63c838d7af528986d723225ce": {
+   "name": "Classic/2-4.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "a1f6779b786f8f5fed480874f28e41998acd7343": {
+   "name": "Classic/3-1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "ed2fc93a2eb62cf5a56b6bf887d47e26c420f119": {
+   "name": "Classic/3-2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "6ba2d7772232554acbb14f8ad9f163efc2eef66c": {
+   "name": "Classic/3-3.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "2a89e2d254628225102a33e1c9393f97455cbad8": {
+   "name": "Classic/3-4.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "2599c90602450fb4717886d4072d534b00ae8df1": {
+   "name": "Classic/4-1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "abde6c9024855934a16a2e824f511be9b7442974": {
+   "name": "Classic/4-2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "2372be644422f67976d3d9258d3a401b05a3444f": {
+   "name": "Classic/4-2Sky.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "1ac2ce2ae50634caefdc5c5e131780e50a0e3b28": {
+   "name": "Classic/4-3.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "070288e19c6e637ae118acdd95e27a4071b501bf": {
+   "name": "Classic/4-4.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "ca972379a5f2f96b0ea13f4649a64ae51234575c": {
+   "name": "Classic/5-1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "20bfbd2ce012505eaf80e3711dd4a27046e6e9a3": {
+   "name": "Classic/5-2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "ed2d79587ca4ca71df9ca2ca034524b9aae709fd": {
+   "name": "Classic/5-3.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "4042d7411d481f20712578bb9cadefe59a1b6081": {
+   "name": "Classic/5-4.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "dd5522fe0af8232c8c39ed3fe0b518836a31f2e7": {
+   "name": "Classic/6-1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "d014e7ec76ccfb2c1a84bb85a29bbceb45eca2d4": {
+   "name": "Classic/6-2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "e432a0b0d7b8ec0d20d0bd06a7591ff225a6a8ea": {
+   "name": "Classic/6-3.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "852fac353c143a599eaeeb8a96e7a74189dc9370": {
+   "name": "Classic/6-4.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "47e0e25efe1fa24ea025db581e670815ef50b816": {
+   "name": "Classic/7-1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "491d85e9010a51524006ff92c005035dc770fa71": {
+   "name": "Classic/7-2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "3ef733e8bda74825e2e8f9369fe7328588b4646c": {
+   "name": "Classic/7-3.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "e04274b005f5cfdbb8e4a3d8bdfbda634aa7641d": {
+   "name": "Classic/7-4.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "2b7401f8bb9fc1d90fc92d9afe465176e06a7e38": {
+   "name": "Classic/8-1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "de21393ae4397599d039abc91789bbd8bde08d36": {
+   "name": "Classic/8-2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "b4f9c59320cf9a946ec52dbd49edee7da816a7eb": {
+   "name": "Classic/8-3.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "0cabc1fd193536f4e53b6373c3bcf173e59f04f8": {
+   "name": "Classic/8-4.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "f5d0a0925553ee8773ab20ffd54a7a1695f87d97": {
+   "name": "Classic/8-4Underwater.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "70a3841c8a0010ba8bfbc69797d5684d2217eafc": {
+   "name": "Classic/Bonus1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "99a060fc6cd4005b6ec8c05f5a978698ce95a466": {
+   "name": "Classic/Bonus2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "8a3de675893e9e696e124adbfbb2d0a10cd40800": {
+   "name": "Classic/Bonus3.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "ef179b8c32ad320119d7a641e1bbcf99f12f147a": {
+   "name": "Classic/Bonus4.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "6efbf1b5eb44b180b0c9d62e431fe59b56159ed9": {
+   "name": "Classic/Bonus5.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "4c5fdce456b1a1f12dbb37d7b160be7464bf0248": {
+   "name": "Classic/BonusSky1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "7740df2e430ee0c747551bd2185202b5d00919fb": {
+   "name": "Classic/BonusSky2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "a2e96f8a22450658ea7e87d2bf94e898427f61a3": {
+   "name": "Classic/BonusUnderwater1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "bfa9d777a1a54d68b5011a42a8e1104cc2d62c67": {
+   "name": "Classic/BonusUnderwater2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "19e91b6269363c5b1014567e0d1ccf91f7ba6836": {
+   "name": "Classic/CommonEntrance.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "68e17471c5ba1362bab8fca3caac8fa5a49106f4": {
+   "name": "Classic/CommonExit.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "89666d382dc50d2d21c43609bd1953f9e077f3b8": {
+   "name": "Classic/StagePack.sfmb_stagepack",
+   "load": "NOT-COMPARABLE",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": "stage pack (container, not a stage)"
+  },
+  "8e6d29d2e4ecffe24a83fbf50ab3d49ddc7daae0": {
+   "name": "Construct SMW-NSMBWII 1-1 [1532715336485310464].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "73d5d85bb5f884cf17e8a42cbf35a4fde04993ff": {
+   "name": "Crab Island [1505260410360561777].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "f3a09369e3af3d0d8c535ee7288e30ce3bb200c5": {
+   "name": "Desert Expedition [1478135075643199611].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "c8e80d55e14c22affce95d21051d9ea6b3052b70": {
+   "name": "Dino Plains! [1506367772970455183].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "af0600280b192873f2e026d47ca68823df47bca2": {
+   "name": "Enemy Mario Showcase #2 [1499946320725807215].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "fbc5ed55ceaaf5a8c098b1c10895a6d69e6dc469": {
+   "name": "Forest of the Wild [1546354749249429604].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "7779a40d607db04e7f8a1ef04a35c7341a36e09e": {
+   "name": "Gloomy Pipeworks [1523117409920356372].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "92de7b12a4a4347a1e65b6548d9133fec4b440db": {
+   "name": "Into the Nether [1519874717211689201].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "242433c2be2b31065485a2b70e007bc3adc15249": {
+   "name": "Jenn's 3rd Attempt [1563988029058715658].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "a5fced5c9e4f3f21cf003d06cbd916cc10c29c1d": {
+   "name": "Jenn's First Level [1562926981451092068].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "1f34bde7d685c0fe6a01354bb24a68485330d251": {
+   "name": "Mario in the Michael Jackson Game of Sega Genesis v2 [1564788085705936916].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "a1fe9a7a127d951a036ac9bd3a27a1150e01a57b": {
+   "name": "Mario the time traveller l0-0 [1497955205981933598].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "e63a422d3c19e4ccc746f737b615aaae71251b9c": {
+   "name": "Mario wanders into the unknown [1481489134903099553].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "df71acd5e7c4a75cc194098a864927a8a5bd63f9": {
+   "name": "Mario's New Adventure! 2-3 [1501950614740013166].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "c7d47e775dbe8d82be9d394cd3ddc89254066759": {
+   "name": "Mario's New Adventure! 4-1 [1505535540609683497].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "78a3cd3cc6169f0d3a78be0cce821600f319ba2d": {
+   "name": "MINECRAFT [1519521522035851394].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "62dca3be70131a859e9b301546cccbb9767ea7ee": {
+   "name": "Minecraft in Mario [1507797627440337037].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "46120526f37adaa380dfddb8338cdd8e6d8bb977": {
+   "name": "mini recreacion de mario time attack do or die [1529894808737550406].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "225f199166787221c7e500eb4c2cf9733407ed32": {
+   "name": "My (First)Level [1573494145367019640].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "a2dacbfbc978668d510ee748dbc40070560da181": {
+   "name": "Normal SMW Level v0.1 [1508603546801668136].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "dc1c665117e1d629b13ab693deb8cbfa7d476712": {
+   "name": "NSMB 1-1 [1493015639470768259].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "4b36f1bd379263faaae22c4f70563dd40e0b441a": {
+   "name": "NSMB DS 1-1 [1532124580297052402].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "f2b81d6c25a135b6b2fdafd5215b00917c1dcfcb": {
+   "name": "Poisoning Swamps [1459576205484363816].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "b94805798953f713f12d05046f9a8637f6b4b8f9": {
+   "name": "Rainy Day [1529615044353200268].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "3c8536e9306e7fae5c836d1a5b0b52d04510ece8": {
+   "name": "Revamped Mario Land 2 [1476451026138824744].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "f484c8dd9c3f1514f9189dcbc83d0e4d6611043b": {
+   "name": "Scorch Valley [1550827374923485206].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "1768fbe32a6b922bdd0c6d85fd5c6105290df89b": {
+   "name": "SMB2 1-1 [1515089039626207273].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "079af6364ca33271c3021d3671dac0730d360c64": {
+   "name": "SMB2 Themed Level! [1515116317592518706].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "5952266f059ebd7e8ad5bac1da2b26b62053866c": {
+   "name": "SMBSA 1-3 [1479651055431057509].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "dc97e9ef5938b37aa24fad06afb9c54f10f0b831": {
+   "name": "SMBXA 5-2 Raft Ride [1492282101800636416].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "5bc6c5a69d02cf07cf18633baad1415c00e6b208": {
+   "name": "SML 1-1 (Super Mario Land 1-1) [1481826650520948888].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "6563c9bccb579f52e3751434b7ddaebb5f81cace": {
+   "name": "Strollin' Mountain [1516531544653566003].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "93f89ce2a4f47f62a16fec03de56eeae55f1004c": {
+   "name": "Sunny Waterfalls [1507692317228929176].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "363bbcb029693d003747c4053cd3454ca99e318e": {
+   "name": "Sunset Duty [1566285987120812193].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "b081b21ba562d486dbda3a996f9a405fb9308521": {
+   "name": "Super  Mario World - World 1 Overworld [1456411980775686276].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "bd365b2a077a72af059af9d3956645cfc5d91cc2": {
+   "name": "Super Mario Bros. Special Redux 1-1 [1512538140525461574].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "9a5e3cf41bca8c17e741d2e81b04bcec5e63c06d": {
+   "name": "Super Toadio Bros. Sample [3].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "316dc9a848420472cf86857b0e1bfeb93578d86a": {
+   "name": "SuperMarioBros.Yonder/1-1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "2a1518a36f2b39d27217c9c3c08f99987652dc2e": {
+   "name": "SuperMarioBros.Yonder/1-2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "cbccddb469d414ed4e1b06ee15e32768b1853e5e": {
+   "name": "SuperMarioBros.Yonder/1-3.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "8ab47613085608999360dd34c2b26b889b4d3639": {
+   "name": "SuperMarioBros.Yonder/1-4.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "3f2c5a0ffb03f8e15591b7f6f3825d69f501d56f": {
+   "name": "SuperMarioBros.Yonder/2-1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "893d88a1a2a4991ba32af45cd2905eccb9a8347c": {
+   "name": "SuperMarioBros.Yonder/2-2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "84cb114958f0ef3a09beadbc71eb701eae19ead3": {
+   "name": "SuperMarioBros.Yonder/2-3.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "47e76b5e1ee9fa6a63d5cc693320ab1e685d1e97": {
+   "name": "SuperMarioBros.Yonder/2-4.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "308cdafb704fc7ba57f29f6713a26d39936f9f98": {
+   "name": "SuperMarioBros.Yonder/3-1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "4b7d8973d1b9a83243b6cca462b1b98454b5cd8b": {
+   "name": "SuperMarioBros.Yonder/3-2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "73dead20705a9164494414ffe0729657d040ae33": {
+   "name": "SuperMarioBros.Yonder/3-3.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "082d9155f0eb03aaef2117d72c78019de3a6e6c9": {
+   "name": "SuperMarioBros.Yonder/3-4.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "0d7e5f41cdea77ae1ec4aac07feac818ef770bd6": {
+   "name": "SuperMarioBros.Yonder/4-1.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "ce3ae93231e2c8713ea619bbcccfa7aebd8af87a": {
+   "name": "SuperMarioBros.Yonder/4-2.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "b9e699f05cd9da091a2055e7f9ee3b747906e2d1": {
+   "name": "SuperMarioBros.Yonder/4-3.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "4680d74444f35af86072a241043e52f73e5878c0": {
+   "name": "SuperMarioBros.Yonder/4-4.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "337795ee5a4a0ed78078294a6ec128425f1ae030": {
+   "name": "SuperMarioBros.Yonder/StagePack.sfmb_stagepack",
+   "load": "NOT-COMPARABLE",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": "stage pack (container, not a stage)"
+  },
+  "89befb68830a95724c6677638fbed37c97e0ba13": {
+   "name": "SuperMarioBros.Yonder/The End.sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "72e059e7e29edff40f6bf3a59902837454b5e191": {
+   "name": "The Blue Pipe Maze [1482406110479650948].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "f60a8e200fc9b50aa19a08f098332046ca272c6c": {
+   "name": "The Entire Super Mario Bros. In One Level [1574864235673161728].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "0c14db9eefc0b2093217d44f9c762abdce2d18d9": {
+   "name": "The Glow Mountain Mines [1492561551218049285].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "cf22dfb916b51809c99e4f5fe08e2cba562caeed": {
+   "name": "The Overworld Blunt [1542617631679324160].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "a1e08b6902f627d6db3dc94c5d3236b1daea3858": {
+   "name": "Thomas the Tank Engine [1564795613206421735].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "54b53599569e2bc1ca5a320aca8d39da944df714": {
+   "name": "Tree Valley [1522077746883330100].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "a5fcda061f3054cfb82e2dafb53248f844bd68d6": {
+   "name": "Turtle Tides [1475681036838109234].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "24170fbc394e3f0d90750be502d583323340ca49": {
+   "name": "Weird Mushroom [1579296057425268767].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "7167596da89faf8d916312a61ddeeb975151936c": {
+   "name": "Welcome to Forestia! (Forestia 1-1) [1499779006353117265].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "a7296fb02b79ee11e8a774dc58bde06b969c7671": {
+   "name": "what if mario peach married bowser [1532847859433472284].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "20aab43ebc9d399a697b1be6cdb08c163756ed45": {
+   "name": "Wiggler Woods [1565761981414248539].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  },
+  "53b124fb379ef0f751ec1d462085d711944a0783": {
+   "name": "Yet Another Sonic Boss fight [1520601150980620329].sfmb_map",
+   "load": "PASS",
+   "play": "UNTESTED",
+   "draw": "UNTESTED",
+   "reason": ""
+  }
+ }
+}
