@@ -5,8 +5,10 @@
 #include <cctype>
 #include <cmath>
 #include <sstream>
+#include <unordered_map>
 #include "engine/assets/Sprite.h"
 #include "engine/assets/Theme.h"
+#include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
 
@@ -21,6 +23,30 @@ constexpr int kGroundTile = 0x79;  // logical ground (121)
 std::string lower(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
+}
+// Whether one pixel row of a layer picture (file pixels) is fully opaque. Read from the file once per picture and rect,
+// then cached (the stretch below a layer asks every frame). A picture that cannot be read counts as not opaque.
+bool bottomRowOpaque(const TextureCache& tex, const std::string& image, int x, int y, int w) {
+    static std::unordered_map<std::string, bool> cache;
+    const std::string path = tex.pathOf(image);
+    if (path.empty() || w <= 0) return false;
+    const std::string key = path + "|" + std::to_string(x) + "|" + std::to_string(y) + "|" + std::to_string(w);
+    if (const auto it = cache.find(key); it != cache.end()) return it->second;
+    bool opaque = false;
+    if (SDL_Surface* raw = vfs::loadSurface(path)) {
+        if (SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0)) {
+            if (y >= 0 && y < s->h && x >= 0 && x + w <= s->w && SDL_LockSurface(s) == 0) {
+                const auto* row = static_cast<const Uint8*>(s->pixels) + static_cast<size_t>(y) * s->pitch;
+                opaque = true;
+                for (int i = x; i < x + w && opaque; ++i) opaque = row[i * 4 + 3] == 255;
+                SDL_UnlockSurface(s);
+            }
+            SDL_FreeSurface(s);
+        }
+        SDL_FreeSurface(raw);
+    }
+    cache.emplace(key, opaque);
+    return opaque;
 }
 std::string trim(const std::string& s) {
     const auto a = s.find_first_not_of(" \t\r\n");
@@ -273,8 +299,10 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
             // camera at the level bottom (FUN_006102d0 [C]: the -16 is skipped only in stage mode 1), so the lowest 16 px of
             // the view showed the sky colour in every pit; a view taller than the picture showed more. Its bottom pixel row
             // is stretched down to the screen bottom, starting exactly where the picture ends (no double-drawn seam).
+            // Only a fully opaque bottom row is stretched: a floating layer (trees, a skyline) with see-through gaps
+            // there would streak down the screen. Checked once per picture and rect (bottomRowOpaque).
             const double drawnBottom = y - offY + h;
-            if (drawnBottom < H) {
+            if (drawnBottom < H && bottomRowOpaque(tex, l.imageName, src.x, src.y + h - 1, w)) {
                 const SDL_Rect bottom{src.x, src.y + h - 1, w, 1};
                 for (double xx0 = x; xx0 < W; xx0 += w) {
                     const double xx = xx0 - offX;
