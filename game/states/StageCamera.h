@@ -108,21 +108,25 @@ struct StageCamera {
     // `solid(tx, ty)`: the tile blocks from every side. Horizontal only; the vertical follow is untouched.
     // A wall only STOPS the view, it never pushes it: `prevX` is the view before this tick's follow, `camX` where the follow
     // wants it, `lastStep` the view's own move on the tick before (signed; 0 = unknown / still). Within one tile of a wall's
-    // bound, moving toward it, the view slows down smoothly (wallStep: constant braking from its last step, recomputed each
-    // tick from the distance left), so each step is no longer than the one before and none is longer than the follow's own;
+    // bound, moving toward it, the view slows down smoothly (wallStep: braking recomputed each tick from the distance left),
+    // so while it brakes each step is no longer than the one before and none is longer than the follow's own;
     // it lands on the bound, always between prevX and camX, so it never moves the other way (CanGoBack off stays true) and
     // never jumps (installed Beta 6 build: 9, 9, 9, 12 px a tick, then 0 - a hard stop). A column whose bound the view had
     // already passed (it turned solid behind the edge: on/off, P-switch, frozen blocks; or it became a full column as the view
     // moved up or down) is not a wall until the view is back on its side. `snap` (stage start, respawn, pipe / door exit): no
     // easing, the bound is applied at once.
     // One tick of the braking: `s` the follow's step toward the wall (> 0), `v` the last step (>= 0), `d` the distance left.
-    // Constant deceleration a = v^2 / 2d (stops exactly at d): next v - a; a view moving faster than d takes half of d. The
-    // last quarter pixel lands. Never more than s, v (once moving) or d.
-    // Example (follow 9 px a tick, wall 19 px ahead): 6.9, 4.9, 3.2, 1.9, 1.0, 0.5, ... onto the bound.
+    // The speed braked from is never below sqrt(2 * kWallBrake * d), the speed of a fixed braking curve (9 px a tick stops in
+    // one tile) at that distance, so a view that is near still (Mario stopped inside the last tile) rejoins the curve and
+    // still lands, instead of creeping by its own tiny last step. Constant deceleration a = v^2 / 2d (stops exactly at d):
+    // next v - a; a view moving faster than d takes half of d. The last quarter pixel lands. Never more than s or d.
+    // Example (follow 9 px a tick into the last tile): 7.3, 5.2, 3.2, 1.7, 0.8, 0.4, 0.2, 0.2 onto the bound; from a
+    // near-still view 10 px short with the follow at 3: 3, 3, 2, 1, 0.5, 0.25, 0.25.
+    static constexpr double kWallBrake = 9.0 * 9.0 / (2 * 16);
     static double wallStep(double s, double v, double d) {
         if (s <= 0 || d <= 0) return 0;
-        if (v <= 1e-6) v = s;  // from still (Mario stopped and ran on): brake from the follow's own step
-        if (d <= 0.25) return std::min({s, d, v});  // the last quarter pixel: lands (in steps no longer than the last)
+        if (d <= 0.25) return std::min(s, d);  // the last quarter pixel: lands
+        v = std::max(v, std::sqrt(2 * kWallBrake * d));
         const double n = v <= d ? v - v * v / (2 * d) : d / 2;
         return std::clamp(n, 0.0, std::min(s, d));
     }

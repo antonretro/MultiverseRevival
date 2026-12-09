@@ -188,6 +188,17 @@ static void cameraLookAhead() {
             const double y = bound - 10;
             const double first = StageCamera::wallStopX(y, y + 3, 416, 640, 0, 14, 400, 16, solid, false, 0) - y;
             CHECK(first > 0 && first <= 3, "Wall stop: from still inside the last tile it moves on, no faster than the follow");
+            {  // Near still (the follow's ease left a tiny last step), then pushing on: it rejoins the curve and lands in a few ticks.
+                double z = bound - 10, zl = 0.01;
+                int ticks = 0;
+                while (ticks < 12 && std::fabs(z - bound) >= 1e-6) {
+                    const double nz = StageCamera::wallStopX(z, z + 3, 416, 640, 0, 14, 400, 16, solid, false, zl);
+                    zl = nz - z;
+                    z = nz;
+                    ++ticks;
+                }
+                CHECK(std::fabs(z - bound) < 1e-6, "Wall stop: from a near-still view (last step 0.01) it still lands on the wall within a few ticks");
+            }
             // The same toward a wall on the left (Mario past it, column 60).
             double lx = 900, ll = 0, prevStep = 1e9;
             bool lshrink = true;

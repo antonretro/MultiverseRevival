@@ -1089,6 +1089,7 @@ void LevelViewer::updateBatch3() {
         const float dx = h.shift();
         player_.spawn(px + dx, py);
         camX_ = prevCamX_ = std::clamp(camX_ + dx, 0.0, std::max(0.0, static_cast<double>(stageW - screenLayout().worldW)));
+        camStepX_ = 0;
         break;
     }
 

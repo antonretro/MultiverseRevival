@@ -2806,11 +2806,13 @@ void LevelViewer::setCamera(double x, double y, bool pad) {
         // Editor (#51): allow scrolling past all 4 level edges so docked side/bottom UI panels never hide the level.
         const double padX = vw * 0.45, padY = vh * 0.45;
         camX_ = prevCamX_ = std::clamp(x, -padX, maxX + padX);
+        camStepX_ = 0;
         // y >= 1e8 means "the bottom" (new level / sub-stage, where stages are built from): the real bottom, not the padding.
         camY_ = prevCamY_ = y >= 1e8 ? maxY : std::clamp(y, std::min(-32.0, fit - 16) - padY, maxY + padY);
         return;
     }
     camX_ = prevCamX_ = std::clamp(x, 0.0, maxX);
+    camStepX_ = 0;
     camY_ = prevCamY_ = std::clamp(y, std::min(-32.0, fit - 16), maxY);
 }
 
@@ -3648,6 +3650,7 @@ const LevelViewer::ESheet* LevelViewer::enemySheet(int type) {
 void LevelViewer::panCamera(double dx) {
     const double maxX = std::max(0, level_.widthTiles * T - screenLayout().worldW);
     camX_ = prevCamX_ = std::clamp(camX_ + dx, 0.0, maxX);
+    camStepX_ = 0;
 }
 
 // Where every moving object list stands before this tick moves it (draw interpolation only; Interp.h).

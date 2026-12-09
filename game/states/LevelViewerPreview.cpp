@@ -72,6 +72,7 @@ void LevelViewer::loadPreviewStage(const std::string& style, const std::string& 
     setupLevel();
     playing_ = false;
     camX_ = prevCamX_ = 0;
+    camStepX_ = 0;
     camY_ = prevCamY_ = 0;
 }
 
