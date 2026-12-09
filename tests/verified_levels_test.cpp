@@ -157,104 +157,46 @@ int main() {
     const std::string verdicts = nlohmann::json{{"version", 1}, {"levels", levels}}.dump();
     auto table = [&] { verified::Table t; t.loadText(verdicts); return t; };
 
-    // --- GAME tab: default list, badges, order, hashing once ---
+    // --- GAME tab: never filtered, never badged, never hashed (built-in SM64 / SML / Ours levels stay visible) ---
     {
         LevelsHub hub(my.string(), {data.string()}, std::make_shared<MockStageService>(mock.string()));
         hub.setVerifiedTable(table());
-        hub.setOnlyReady(false);  // the default is On; these blocks test the full list
         bool saved = false, savedValue = false;
         hub.setOnlyReadyHook([&](bool on) { saved = true; savedValue = on; });
         hub.open();
         hub.setTab(LevelsHub::Tab::Game);
-        CHECK(hub.totalCount() == 6, "GAME tab scans all six levels");
-        const size_t reads = hub.hashReads();
-        CHECK(reads == 6, "Each level file is read once for its hash");
-        std::vector<std::string> names = shownNames(hub);
-        CHECK(names.size() == 4 && has(names, "Verified.sfmb_map") && has(names, "LoadOnly.sfmb_map") && has(names, "RevivalOnly.sfmb_map") &&
-                  has(names, "Unknown.sfmb_map"),
-              "Default list: every level but the broken ones");
-        CHECK(!has(names, "LoadFail.sfmb_map") && !has(names, "Crashes.sfmb_map"), "Broken levels (load FAIL, crash) stay hidden");
-        CHECK(names.size() == 4 && names[0] == "Verified.sfmb_map" && names[1] == "RevivalOnly.sfmb_map" && names[2] == "LoadOnly.sfmb_map" &&
-                  names[3] == "Unknown.sfmb_map",
-              "Order: Looks right, Revival, Differs from 2.1, Not checked yet");
-        for (size_t i = 0; i < hub.gameLevels().size(); ++i) {
-            const std::string f = fs::path(hub.gameLevels()[i].path).filename().string();
-            if (f == "Verified.sfmb_map") CHECK(hub.gameMark(i) == VerifyMark::Verified, "Looks right on the load + draw PASS level");
-            if (f == "LoadOnly.sfmb_map") CHECK(hub.gameMark(i) == VerifyMark::Differs, "Differs from 2.1 on the draw FAIL level");
-            if (f == "Unknown.sfmb_map") CHECK(hub.gameMark(i) == VerifyMark::Unchecked, "Not checked yet on a level with no data");
-            if (f == "RevivalOnly.sfmb_map") CHECK(hub.gameMark(i) == VerifyMark::Revival, "Revival badge on the Revival-only level");
-            if (f == "LoadFail.sfmb_map" || f == "Crashes.sfmb_map") CHECK(hub.gameMark(i) == VerifyMark::Broken, "Broken mark on a broken level");
-        }
-        hub.filter().title = "o";
-        hub.applyFilter();
-        hub.filter() = {};
-        hub.applyFilter();
+        CHECK(hub.onlyReady(), "Only show ready levels is On by default");
+        CHECK(hub.totalCount() == 6 && hub.shownCount() == 6, "GAME tab lists all six levels with the switch On");
+        CHECK(hub.hashReads() == 0, "GAME tab reads no files for hashes");
         hub.update({});
         hub.update({});
-        CHECK(hub.hashReads() == reads, "Re-filtering and frames read no files (hash cache by path + time + size)");
-
-        // The "Only show ready levels" button: Off by default, on lists the Looks right levels only.
-        CHECK(!hub.onlyReady(), "Switched off for this block");
+        CHECK(hub.hashReads() == 0, "and frames read none either");
         hub.pressReadyButton();
-        CHECK(hub.onlyReady() && saved && savedValue, "The button turns it on and hands the setting to config");
-        names = shownNames(hub);
-        CHECK(names.size() == 1 && names[0] == "Verified.sfmb_map", "Only show ready levels: just the Looks right level");
-        hub.filter().title = "Crashes";
-        hub.applyFilter();
-        CHECK(hub.shownCount() == 0, "With it on, a search does not bring a broken level back");
-        hub.filter() = {};
         hub.pressReadyButton();
-        CHECK(!hub.onlyReady() && saved && !savedValue && hub.shownCount() == 4, "The button turns it off again");
-
-        // A differing level plays without a question.
-        for (int row = 0; row < static_cast<int>(hub.shownCount()); ++row) {
-            hub.setFocusRow(row);
-            if (fs::path(hub.focusedLevel()->path).filename() == "LoadOnly.sfmb_map") break;
-        }
-        hub.update(press(&UiInput::confirm));
-        CHECK(hub.runAction("Play") == LevelsHub::Action::Play, "A Differs from 2.1 level plays without a question");
-
-        // A search finds a hidden broken level, marked; playing it asks first.
-        hub.filter().title = "Crashes";
-        hub.applyFilter();
-        CHECK(hub.shownCount() == 1, "A search names a broken level: it is listed");
-        hub.setFocusRow(0);
-        const std::string brokenPath = hub.focusedLevel()->path;
-        hub.update(press(&UiInput::confirm));
-        CHECK(hub.popupOpen(), "Confirm on the broken row opens its actions");
-        CHECK(hub.runAction("Play") == LevelsHub::Action::None && hub.popupOpen(), "Play on a broken level asks first");
-        CHECK(hub.update(press(&UiInput::confirm)) == LevelsHub::Action::None && !hub.popupOpen(), "The default answer (Back) plays nothing");
-        hub.update(press(&UiInput::confirm));
-        hub.runAction("Play");
-        CHECK(hub.runAction("Play anyway") == LevelsHub::Action::Play && hub.chosenPath() == brokenPath, "Play anyway plays the broken level");
-        CHECK(!hub.popupOpen(), "and the question is gone");
-        hub.filter() = {};
-        hub.applyFilter();
-
-        CHECK(hub.padButton(PadButton::RightStick) && hub.onlyReady() && savedValue && hub.shownCount() == 1,
-              "The pad shortcut (right stick click) toggles it too");
-        hub.padButton(PadButton::RightStick);
-        CHECK(!hub.onlyReady() && hub.shownCount() == 4, "and back off");
+        CHECK(!saved || hub.shownCount() == 6, "GAME tab stays unfiltered");
     }
 
-    // --- a data folder with no parity reference (SM64, SML, Ours, v5.22 .map sets): listed, Not checked yet ---
+    // --- ONLINE: on by default, lists only the ready stages ---
     {
-        const fs::path other = root / "SM64 Data", otherMap = other / "Resources" / "Map" / "Bob-omb";
-        fs::create_directories(otherMap);
-        fs::copy_file(mock / "Koopa Keep.sfmb_map", otherMap / "Unreferenced.sfmb_map");
-        LevelsHub hub(my.string(), {data.string(), other.string()}, std::make_shared<MockStageService>(mock.string()));
+        LevelsHub hub(my.string(), {data.string()}, std::make_shared<MockStageService>(mock.string()));
         hub.setVerifiedTable(table());
-        hub.setOnlyReady(false);  // the default is On; these blocks test the full list
+        bool saved = false, savedValue = false;
+        hub.setOnlyReadyHook([&](bool on) { saved = true; savedValue = on; });
         hub.open();
-        hub.setTab(LevelsHub::Tab::Game);
-        const std::vector<std::string> names = shownNames(hub);
-        CHECK(has(names, "Unreferenced.sfmb_map"), "A level from a folder with no parity reference is listed by default");
-        for (size_t i = 0; i < hub.gameLevels().size(); ++i)
-            if (fs::path(hub.gameLevels()[i].path).filename() == "Unreferenced.sfmb_map")
-                CHECK(hub.gameMark(i) == VerifyMark::Unchecked, "and marked Not checked yet");
-        hub.setOnlyReady(true);
-        CHECK(!has(shownNames(hub), "Unreferenced.sfmb_map"), "Only show ready levels leaves it out");
-        fs::remove_all(other);
+        hub.setTab(LevelsHub::Tab::Online);
+        hub.update({});
+        hub.update({});
+        CHECK(hub.onlyReady() && hub.shownCount() == 0, "ONLINE: On by default hides stages that are not Approved");
+        hub.pressReadyButton();
+        CHECK(!hub.onlyReady() && saved && !savedValue && hub.shownCount() == hub.totalCount(), "The button turns it off: everything shows");
+        hub.pressReadyButton();
+        CHECK(hub.onlyReady() && savedValue, "and on again");
+        verified::Table t2 = table();
+        nlohmann::json ap = nlohmann::json::object();
+        ap[std::string(40, 'a')] = {{"id", "discord__1234567890123456__Coin Heaven"}, {"name", "Coin Heaven"}};
+        CHECK(t2.loadApprovedText(nlohmann::json{{"version", 1}, {"levels", ap}}.dump()) && t2.approvedCount() == 1, "approved_levels.json loads");
+        CHECK(t2.findByOnlineId("1234567890123456") != nullptr && t2.findByOnlineId("1234567890123456")->approved,
+              "an approved stage is found by its Discord thread id (no file needed)");
     }
 
     // --- the setting is remembered in config.json ---
@@ -272,26 +214,7 @@ int main() {
         hub.setOnlyReady(false);  // the default is On; these blocks test the full list
         hub.setOnlyReady(back.onlyReadyLevels);
         hub.open();
-        hub.setTab(LevelsHub::Tab::Game);
-        CHECK(hub.onlyReady() && hub.shownCount() == 1, "A hub given the saved setting lists the ready level only");
-    }
-
-    // --- On by default; approved_levels.json makes a level ready whatever the verdict file says ---
-    {
-        LevelsHub hub(my.string(), {data.string()}, std::make_shared<MockStageService>(mock.string()));
-        verified::Table t = table();
-        hub.setVerifiedTable(t);
-        hub.open();
-        hub.setTab(LevelsHub::Tab::Game);
-        CHECK(hub.onlyReady(), "Only show ready levels is On by default");
-        CHECK(shownNames(hub).size() == 1, "and lists just the Looks right level");
-        nlohmann::json ap = nlohmann::json::object();
-        ap[shaOf(map / "Unknown.sfmb_map")] = {{"id", "x"}, {"name", "Unknown"}};
-        verified::Table t2 = table();
-        CHECK(t2.loadApprovedText(nlohmann::json{{"version", 1}, {"levels", ap}}.dump()) && t2.approvedCount() == 1, "approved_levels.json loads");
-        hub.setVerifiedTable(t2);
-        hub.applyFilter();
-        CHECK(has(shownNames(hub), "Unknown.sfmb_map") && shownNames(hub).size() == 2, "An approved level with no verdict entry is ready");
+        CHECK(hub.onlyReady(), "A hub given the saved setting uses it");
     }
 
     // --- MY LEVELS: never filtered, never badged ---

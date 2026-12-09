@@ -350,7 +350,7 @@ private:
     bool brokenOk_ = false;       // "Play anyway" picked: the play action runs without asking again
     std::string brokenPlay_;      // the play action the broken-level question holds ("Play", "Play stage", ...)
     void loadVerified();
-    bool filtersVerified() const { return tab_ != Tab::Mine && !verified_.empty(); }
+    bool filtersVerified() const { return tab_ == Tab::Online && !verified_.empty(); }  // never the GAME or MY LEVELS tab
     void markLists();             // the current tab's marks (cache hits after the first list load)
     VerifyMark focusedMark() const;   // the focused GAME / ONLINE row's mark (Listed for the player's own uploads)
     bool askIfBroken(const std::string& playLabel);  // a Broken row: opens the question and returns true

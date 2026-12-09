@@ -1,3 +1,4 @@
+#include <unordered_set>
 #include <thread>
 #include "game/states/LevelsHub.h"
 #include "game/profile/Profile.h"
@@ -732,34 +733,36 @@ void LevelsHub::setOnlyReady(bool on) {
 void LevelsHub::toggleOnlyReady() {
     onlyReady_ = !onlyReady_;
     applyFilter();
-    showToast(onlyReady_ ? "Only ready levels: the ones that look right next to Demo 2.1"
+    showToast(onlyReady_ ? "Only Approved levels are listed (online lists)"
                          : "All levels: each one marked (broken ones stay hidden)");
     if (onOnlyReady_) onOnlyReady_(onlyReady_);
 }
 
-// GAME: each file's hash is read on the first list load and kept (path + time + size), so this costs no file reads after
-// that. ONLINE: worked out again only when the list or the downloads changed (onlineMark_ cleared): a stage's downloaded
-// or cached copy is hashed; one with no file yet is matched by its Discord id ("<title> [<id>]" in the verdict file).
+// ONLINE lists only (the GAME and MY LEVELS tabs are never filtered or badged). Worked out again only when the list or the
+// downloads changed (onlineMark_ cleared). The Downloaded folder is listed once (no stat per stage); a stage with a
+// downloaded copy is judged by that file's hash, any other by its Discord id in the verdict / approved file (no file I/O).
 void LevelsHub::markLists() {
-    if (verified_.empty()) return;
-    if (tab_ == Tab::Game) {
-        // A level not in the verdict file (SM64, SML, Ours, v5.22 .map sets have no 2.1 reference; edited copies) is
-        // "Not checked yet": listed, but not with "Only show ready levels" on.
-        gameMark_.resize(game_.size());
-        for (size_t i = 0; i < game_.size(); ++i) {
-            const LevelInfo& lv = game_[i];
-            gameMark_[i] = verified::classify(verified_.find(hashes_.hashOf(lv.path, lv.mtime, lv.bytes)), !(lv.metaLoaded && lv.broken));
+    if (verified_.empty() || tab_ != Tab::Online) return;
+    if (onlineMark_.size() == online_.size()) return;
+    onlineMark_.assign(online_.size(), VerifyMark::Unchecked);
+    const fs::path dlDir = fs::path(myDir_) / "Downloaded";
+    std::unordered_set<std::string> have;
+    std::error_code ec;
+    for (fs::directory_iterator it(dlDir, ec), end; !ec && it != end; it.increment(ec)) have.insert(it->path().filename().string());
+    for (size_t i = 0; i < online_.size(); ++i) {
+        const StageMeta& s = online_[i];
+        if (s.mine) { onlineMark_[i] = VerifyMark::Listed; continue; }  // the player's own upload: never filtered
+        const std::string dl = downloadedPath(dlDir.string(), s);
+        const verified::Entry* e = nullptr;
+        bool readable = true;
+        if (have.count(fs::path(dl).filename().string())) {
+            const std::string& sha = hashes_.hashOfFile(dl);
+            readable = !sha.empty();
+            e = verified_.find(sha);
+        } else {
+            e = verified_.findByOnlineId(s.id);
         }
-    } else if (tab_ == Tab::Online && onlineMark_.size() != online_.size()) {
-        onlineMark_.assign(online_.size(), VerifyMark::Unchecked);
-        for (size_t i = 0; i < online_.size(); ++i) {
-            const StageMeta& s = online_[i];
-            if (s.mine) { onlineMark_[i] = VerifyMark::Listed; continue; }  // the player's own upload: never filtered
-            const std::string file = stageFile(s);
-            const std::string sha = file.empty() ? std::string() : hashes_.hashOfFile(file);
-            const verified::Entry* e = file.empty() ? verified_.findByOnlineId(s.id) : verified_.find(sha);
-            onlineMark_[i] = verified::classify(e, file.empty() || !sha.empty());  // a copy that cannot be read is broken
-        }
+        onlineMark_[i] = verified::classify(e, readable);  // a copy that cannot be read is broken
     }
 }
 
@@ -3030,7 +3033,7 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
         }
         const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kBarReady) || h);
         kit::tooltip(r, anim::id("lv.tipf", 9), b,
-                     onlyReady_ ? "On: only levels that look right next to Demo 2.1"
+                     onlyReady_ ? "On: only Approved levels in the online lists"
                                 : "Off: every level, each marked (Looks right / Differs from 2.1 / Not checked yet)",
                      true, show);
     }
