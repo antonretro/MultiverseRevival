@@ -2284,7 +2284,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     // Wigglers (3039).
     for (const Wiggler& w : band(b3_.wigglers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.wigglers, w);
         if (!w.active()) continue;
-        const bool flip = !w.isFaceLeft();
+        // Every Wiggler picture (2.1 Enemy sheet frames 0x8c.., NSMB / NSMBU / NSMBWii E_Wiggler) faces RIGHT: mirror it while it
+        // walks left so the head leads (it was mirrored the other way: walked backwards, row 63).
+        const bool flip = w.isFaceLeft();
         const auto& segs = w.segments();
         for (size_t i = segs.size(); i-- > 0;) {
             const int segFi = (w.isAngry() ? 0x92 : 0x8d) + static_cast<int>(((tick_ / 8) + i) & 1);
