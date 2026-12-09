@@ -14,6 +14,7 @@
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/OnlineLevelStore.h"
 #include "game/levels/StageService.h"
+#include "game/levels/VerifiedLevels.h"
 #include "game/states/MenuScreens.h"
 
 union SDL_Event;
@@ -141,11 +142,33 @@ public:
     void typeText(const std::string& text);
     Action submitText();
 
+    // Verified levels (game/levels/VerifiedLevels.h, Anthony's design, Beta 6). GAME and ONLINE only: by default a list shows
+    // the levels the parity check passed ("Verified" badge, sorted first) and Revival-only levels our checks pass ("Revival"
+    // badge); the footer's "Show unverified" button (V) shows the rest too, broken ones under a red "Broken" label, and
+    // playing one of those asks first (kBrokenAsk). MY LEVELS and the player's own uploads are never filtered or badged.
+    // Without a verdict file nothing is filtered or badged.
+    static constexpr const char* kBrokenTitle = "Broken level";
+    static constexpr const char* kBrokenAsk = "This level may crash or can't be finished. Play anyway?";
+    void setShowUnverified(bool on);  // the saved setting (config "ShowUnverified"); does not call the hook
+    bool showUnverified() const { return showUnverified_; }
+    void setShowUnverifiedHook(std::function<void(bool)> f) { onShowUnverified_ = std::move(f); }  // the button: saves config
+    void toggleShowUnverified();      // what the button does
+    // The verdict table: read from <ours>/parity/verified_levels.json on the first open(); tests hand one in instead.
+    void setVerifiedTable(verified::Table t) { verified_ = std::move(t); verifiedLoaded_ = true; onlineMark_.clear(); }
+    const verified::Table& verifiedTable() const { return verified_; }
+    VerifyMark onlineMark(size_t onlineIndex) const { return onlineIndex < onlineMark_.size() ? onlineMark_[onlineIndex] : VerifyMark::Hidden; }
+    VerifyMark gameMark(size_t gameIndex) const { return gameIndex < gameMark_.size() ? gameMark_[gameIndex] : VerifyMark::Hidden; }
+    size_t hashReads() const { return hashes_.reads(); }  // level files read for hashing (tests: once per list load)
+    bool unverifiedButtonShown() const { return barRects_[kBarUnverified].w > 0; }  // after a draw()
+    // Activates the footer's "Show unverified" button as a click / pad press on it would (tests).
+    Action pressUnverifiedButton() { return activateBar(kBarUnverified); }
+
 private:
     enum class Popup { None, Actions, Confirm, Text, Filter, Detail, Rate, Code };
     enum class Zone { List, Bar };
     enum class TextPurpose { Search, Rename, OnlineCode };
-    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarSource, kBarCount };  // kBarSource: ONLINE's server switch
+    // kBarSource: ONLINE's server switch; kBarUnverified: "Show unverified" (GAME / ONLINE, when a verdict file loaded)
+    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarSource, kBarUnverified, kBarCount };
 
     std::vector<LevelInfo>& list();
     const std::vector<LevelInfo>& list() const;
@@ -313,6 +336,23 @@ private:
     int checkPick_ = 0;
     void loadLevelCheck();
     int checkOf(const StageMeta& s) const;             // 0 not checked
+    // Verified levels (see setShowUnverified). Marks are worked out in applyFilter(): the GAME tab's in gameMark_ (by game_
+    // index), the ONLINE tab's in onlineMark_ (by online_ index). Hashes come from hashes_ (each file read once per path +
+    // time + size).
+    std::vector<VerifyMark> gameMark_;
+    verified::Table verified_;
+    bool verifiedLoaded_ = false;
+    verified::HashCache hashes_;
+    bool showUnverified_ = false;
+    std::function<void(bool)> onShowUnverified_;
+    std::vector<VerifyMark> onlineMark_;
+    bool brokenOk_ = false;       // "Play anyway" picked: the play action runs without asking again
+    std::string brokenPlay_;      // the play action the broken-level question holds ("Play", "Play stage", ...)
+    void loadVerified();
+    bool filtersVerified() const { return tab_ != Tab::Mine && !verified_.empty(); }
+    void markLists();             // the current tab's marks (cache hits after the first list load)
+    VerifyMark focusedMark() const;   // the focused GAME / ONLINE row's mark (Listed for the player's own uploads)
+    bool askIfBroken(const std::string& playLabel);  // a Broken row: opens the question and returns true
     // Grid / List view (ONLINE): the grid shows big pictures, cols_ cards a line. first_ / scroll_ / visRows_ count lines.
     bool gridView_ = false;
     int cols_ = 1;
