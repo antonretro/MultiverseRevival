@@ -130,7 +130,8 @@ void LevelViewer::showMergedStyle() {
 }
 
 std::string LevelViewer::savedStyleName() const {
-    if (origStyle_.is_string() && level_.gameTheme == shownStyle_) return origStyle_.get<std::string>();
+    // The same test as documentForSave: the original name only while both style and theme are the shown ones.
+    if (origStyle_.is_string() && level_.gameTheme == shownStyle_ && level_.theme == shownTheme_) return origStyle_.get<std::string>();
     return level_.gameTheme;
 }
 

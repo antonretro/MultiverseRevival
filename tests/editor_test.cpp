@@ -2842,6 +2842,39 @@ int main(int argc, char** argv) {
     std::vector<std::string> dirs(argv + 1, argv + argc);
     const fs::path saveDir = fs::temp_directory_path() / "mvr_editor_test";
     fs::remove_all(saveDir);
+    // b6-styledupe: a level saved with a merged pack's name ("SMB3 DEMO2") plays with the name it will be saved with. Unchanged:
+    // the pack's; after a theme change (documentForSave then writes the entry's name): the entry's. Never one without the other.
+    {
+        LevelViewer tv(r, dirs, true);  // preview-only: no level list, no music; the check writes and opens its own file
+        const StyleCatalog& cat = tv.catalog();
+        std::string pack, theme, other;
+        for (const StyleCatalog::PackInfo& p : StyleCatalog::packs()) {
+            const std::string base = cat.twinOf(p.style);
+            if (base.empty() || !cat.settings(p.style).raw().is_object()) continue;
+            for (const std::string& t : cat.settings(p.style).themeNames(cat.spriteDirs(p.style)))
+                if (cat.canonical(p.style, t).style == base) { theme = t; break; }
+            for (const std::string& t : cat.themes(base))
+                if (!theme.empty() && t != cat.canonical(p.style, theme).theme) { other = t; break; }
+            if (!other.empty()) { pack = p.style; break; }
+            theme.clear();
+        }
+        if (!pack.empty()) {
+            fs::create_directories(saveDir);
+            const std::string file = (saveDir / "Twin Style Check.sfmb_map").string();
+            tv.openStyleSample("SMB");  // any stage; it is saved under the pack's name below
+            tv.levelData()["GameTheme"] = pack;
+            tv.levelData()["Theme"] = theme;
+            tv.saveLevelAs(file, false);
+            tv.openLevel(tv.addLevelFile(file));
+            CHECK(tv.savedStyleName() == pack && tv.documentForSave().value("GameTheme", std::string()) == pack,
+                  "An unchanged pack-named level plays and saves as the pack");
+            tv.levelData()["Theme"] = other;
+            tv.applySettings();
+            const std::string saved = tv.documentForSave().value("GameTheme", std::string());
+            CHECK(saved != pack && tv.savedStyleName() == saved,
+                  "...after a theme change it saves as the entry's style and plays as that too (playtest = saved file)");
+        } else std::printf("(no merged pack installed: saved-name playtest check skipped)\n");
+    }
     {
         const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
         TextureCache tex(r);
