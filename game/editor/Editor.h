@@ -224,6 +224,9 @@ public:
     bool classicLayout() const { return classic_; }
     void setUiScale(int s);  // 1 Small (default), 2 Medium, 3 Large
     int uiScale() const { return uiScale_; }
+    // Title-bar menus (File .. Window), then the two lists with no title: File > Preferences and its Colour theme list.
+    static constexpr int kTitleMenus = 6, kPrefsMenu = 6, kLookMenu = 7;
+    int openMenu() const { return menuOpen_; }  // the open drop-down (-1 none), for tests
     // Centre (UI units) of a modern-layout button, for tests and pad hints: "menu:N" (title), "item:<id>" (open drop-down),
     // "tool:<id>", a dock command ("dock:1", "search", "cat:3", "stage1", ...), "ctx:<id>" (an open right-click menu's
     // action: delete, copy, select, pick, fill, clear, costume), "pal:<type>" (Recent / Favourites /
@@ -232,8 +235,13 @@ public:
     // Where a palette type's icon comes from now: "tiles:<style>/<theme>" (tiles are drawn with the level's own tile
     // sheet) or the DesignPalette file of the open style / theme. Follows style and theme switches.
     std::string iconSource(int type) const;
-    // The screen-layout editor scale for this frame: the modern layout while editing, else 0 (game/menu UI size).
-    int layoutScale() const { return !classic_ && mode_ == Mode::Edit ? uiScale_ : 0; }
+    // The screen-layout editor scale for this frame: the modern layout's own size (Small / Medium / Large) on every editor
+    // screen - editing, the Esc menu, the theme / music / costume pickers, Manage, prompts - else 0 (the game's UI size).
+    // Only the play-test (the game's own view and HUD) and the Classic layout use the game's size. Beta 6 (Anthony: "when
+    // you press escape, it changes the UI scale"): it was 0 outside Mode::Edit, so the Esc menu and every picker re-laid
+    // the whole window out at the game's UI size slider and view (1080p: 3 px per unit and the game's Fill view instead
+    // of Small's 3.25), and the editor behind them jumped.
+    int layoutScale() const { return !classic_ && mode_ != Mode::Playtest ? uiScale_ : 0; }
 
     static constexpr int kMenuH = 12, kToolbarH = 18, kToolW = 18, kTabBarH = 12, kPanelTabH = 12, kShutW = 12;
     static constexpr int kTabH = 11, kStripH = 20, kStatusH = 10, kThemeBtnW = 32;
@@ -404,6 +412,8 @@ private:
     std::vector<ManageRow> manageRows() const;
     void handleManageEvent(const SDL_Event& e);
     void drawManage();
+    void layoutEscMenu();   // the Esc menu's rows: kit list (modern) or the original's pixel buttons (Classic)
+    void drawEscMenuKit();  // the Esc menu in the kit, at the editor's size
     // Pixel art editor (game/editor/PixelArtEditor.cpp): index -1 = a new picture. Save writes the Texture entry back.
     void openPixelArt(int index);
     void handlePixelArtEvent(const SDL_Event& e);
