@@ -512,33 +512,33 @@ int main(int, char**) {
                   o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.showFps,
               "FPS overlay is off by default and Confirm turns it on");
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
-        o.update(press(&UiInput::down));  // Wonder 3D backgrounds: on by default (Anthony 2026-12-08), a real button, restart to apply
+        o.update(press(&UiInput::down));  // Wonder 3D backgrounds: off by default until it matches the real game, restart to apply
         o.wonder3dAtLaunch = o.config.wonder3d;  // as AppContext sets it
         {
             GameConfig fresh;
-            CHECK(fresh.wonder3d && OptionsScreen().config.wonder3d, "Wonder 3D backgrounds is on by default");
+            CHECK(!fresh.wonder3d && !OptionsScreen().config.wonder3d, "Wonder 3D backgrounds is off by default");
             GameConfig old;
-            old.fromJson("{\"PerformanceMode\": false, \"Wonder3D\": false}");
-            CHECK(old.wonder3d, "A config.json from the opt-in days (Wonder3D false written for everyone) gets Wonder 3D on");
+            old.fromJson("{\"PerformanceMode\": false, \"Wonder3D\": true}");
+            CHECK(!old.wonder3d, "The old opt-in Wonder3D key is ignored (Wonder3DOn is the setting)");
         }
-        CHECK(o.focusItem() == OptionsScreen::kWonder3D && o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "On" &&
-                  o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && !o.config.wonder3d,
-              "Wonder 3D backgrounds: Confirm turns it off");
-        CHECK(o.valueText(OptionsScreen::kWonder3D) == "Off - Restart to apply" &&
+        CHECK(o.focusItem() == OptionsScreen::kWonder3D && !o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "Off" &&
+                  o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.wonder3d,
+              "Wonder 3D backgrounds: Confirm turns it on");
+        CHECK(o.valueText(OptionsScreen::kWonder3D) == "On - Restart to apply" &&
                   o.description(OptionsScreen::kWonder3D).rfind("Restart the game to apply.", 0) == 0,
               "Changing Wonder 3D backgrounds says Restart to apply");
         {
-            GameConfig off;
-            off.fromJson(o.config.toJson());
-            CHECK(!off.wonder3d && o.config.toJson().find("\"Wonder3DOn\": false") != std::string::npos,
-                  "A player's Off is saved and loaded");
-            off.wonder3d = true;
             GameConfig on;
-            on.fromJson(off.toJson());
-            CHECK(on.wonder3d, "Wonder3DOn on is saved and loaded");
+            on.fromJson(o.config.toJson());
+            CHECK(on.wonder3d && o.config.toJson().find("\"Wonder3DOn\": true") != std::string::npos,
+                  "A player's On is saved and loaded");
+            on.wonder3d = false;
+            GameConfig off;
+            off.fromJson(on.toJson());
+            CHECK(!off.wonder3d, "Wonder3DOn off is saved and loaded");
         }
-        o.update(press(&UiInput::confirm));  // back on: the same as at launch, no restart note
-        CHECK(o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "On", "Back to the launch value: no restart note");
+        o.update(press(&UiInput::confirm));  // back off: the same as at launch, no restart note
+        CHECK(!o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "Off", "Back to the launch value: no restart note");
 #endif
         o.update(press(&UiInput::down));  // HUD style
         CHECK(o.config.perGameHud && o.valueText(OptionsScreen::kHudStyle) == "Per game", "HUD style is Per game by default");

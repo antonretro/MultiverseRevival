@@ -61,10 +61,11 @@ struct GameConfig {
     bool performanceMode = false;
 #endif
     // "Wonder3DOn" (ours, Beta 6; Options > Wonder 3D backgrounds, PC only): draw Wonder's live 3D backgrounds with the OpenGL renderer
-    // when a Backdrop3D pack is installed. On by default (Anthony 2026-12-08: "3d backgrounds should be enabled by default"); saved as
-    // "Wonder3DOn" so the old "Wonder3D": false that every config wrote while it was opt-in does not keep it off. Without a pack, or
-    // when OpenGL does not come up, Direct3D 11 and the 2D layers stay. Read before the window opens (restart to apply).
-    bool wonder3d = true;
+    // when a Backdrop3D pack is installed. Off by default until the 3D view matches the real game by the numbers (Anthony
+    // 2026-12-08: it looked "really messed up", "I wanted exactly the same"); then it goes on by default. Saved as "Wonder3DOn"
+    // (the old opt-in "Wonder3D" key is ignored). Without a pack, or when OpenGL does not come up, Direct3D 11 and the 2D layers
+    // stay. Read before the window opens (restart to apply).
+    bool wonder3d = false;
     bool showFps = false;       // "ShowFps" (ours, Beta 5.5; Options > FPS overlay): frames a second and frame time, top-left
     bool reduceMotion = false;  // "ReduceMotion" (ours): no editor style-switch sweep
     bool helperTips = false;  // "HelperTips" (ours, design pass): Bloq, the ?-block helper, tips in Options; off by default
