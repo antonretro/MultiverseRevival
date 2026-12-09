@@ -14,6 +14,7 @@
 #include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
+#include "engine/assets/PackArtFixes.h"
 
 namespace mvr {
 
@@ -584,6 +585,18 @@ void LevelViewer::collectV78Item(const Item& it) {
 // picture never comes from a data folder whose sheet layout differs).
 SDL_Texture* LevelViewer::sheetTexture(const std::string& prefix, const SpriteSheet* sheet) {
     return sheet ? themedTexture(prefix, sheet) : nullptr;
+}
+
+// Known pack-art fixes (engine/assets/PackArtFixes.h, ours): the open style is a pack, the picture themedTexture picked
+// for this sheet is listed for that pack and frame, and that picture really is the pack's own (its Sprite folder is
+// searched first, so a file there is the one drawn). The table lookup comes first: only listed frames touch the disk.
+bool LevelViewer::packArtFlipV(const std::string& sheet, int fi) const {
+    const StyleCatalog::PackInfo* pack = StyleCatalog::packFor(catalog_.real(level_.gameTheme, level_.theme).style);
+    if (!pack) return false;
+    auto it = themedImages_.find(sheet);
+    if (it == themedImages_.end() || it->second.image.empty()) return false;
+    const PackArtFix* fix = findPackArtFix(pack->id, it->second.image, fi);
+    return fix && fix->flipV && vfs::exists(fs::path(pack->folder) / "Sprite" / (it->second.image + ".png"));
 }
 
 // The 2019 package's shared sheets stop before the frames added in v7.x (Enemy 179, Item 67, Effect 136 frames, against

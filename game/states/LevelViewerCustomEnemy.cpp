@@ -28,6 +28,7 @@ void LevelViewer::updateCustomEnemies() {
 
     for (CustomEnemy& ce : list) {
         if (ce.gone()) continue;
+        if (!ce.inPlay()) continue;  // no template, no picture: nothing to touch either (CustomEnemy.h inPlay)
         if (ce.x() < nearL || ce.x() > nearR) continue;  // asleep far from the screen (the other batch-3 enemies do the same) [guess range]
         ce.setPlatformTest(oneWayTop);
         ce.tick(solid, stageH, px, py, player_.facing());

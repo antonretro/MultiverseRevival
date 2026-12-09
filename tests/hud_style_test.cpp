@@ -74,6 +74,16 @@ int main(int argc, char** argv) {
         s.frames.assign(44, SpriteFrame{0, 0, 7, 7, 0, 0});
         s.frames[27] = SpriteFrame{0, 0, 28, 28, 14, 28};
         CHECK(StyleHud::standardLayout(s), std::string("a 44-frame sheet with 7x7 digits and a 28x28 box is standard"));
+        {  // reserve item centre = box centre: the 28x28 box anchored (14, 28) at (208, 40) spans y 12..40, middle (208, 26)
+            int cx = 0, cy = 0;
+            StyleHud::frameCenter(s.frames[27], 208, 40, cx, cy);
+            CHECK(cx == 208 && cy == 26, std::string("the standard reserve box's middle is (W/2, 26)"));
+            const SDL_Rect item{cx - 8, cy - 8, 16, 16};  // a 16x16 mushroom drawn centred there
+            CHECK(item.x - 194 == 222 - (item.x + item.w) && item.y - 12 == 40 - (item.y + item.h),
+                  std::string("a 16x16 item centred on it has equal margins on all four sides"));
+            StyleHud::frameCenter(SpriteFrame{0, 0, 32, 30, 16, 30}, 208, 40, cx, cy);  // a pack's bigger box keeps its own middle
+            CHECK(cx == 208 && cy == 25, std::string("a 32x30 pack box anchored at its bottom middle has its middle at y 25"));
+        }
         SpriteSheet big = s;
         for (int k = 0; k < 10; ++k) big.frames[static_cast<size_t>(k)] = SpriteFrame{0, 0, 16, 15, 0, 7};
         CHECK(StyleHud::standardLayout(big), std::string("16x15 digits (NSMBU-sized) are still standard"));
@@ -173,6 +183,13 @@ int main(int argc, char** argv) {
                 for (int x = 0; x < frame->w; ++x) edge += (reinterpret_cast<const Uint32*>(static_cast<const Uint8*>(frame->pixels))[x] | 0xFF000000u) != (static_cast<Uint32>(bg) | 0xFF000000u);
                 SDL_UnlockSurface(frame);
                 CHECK(edge == 0, tag + "HUD does not touch the top edge (" + std::to_string(edge) + " px)");
+            }
+            {  // the reserve item is centred on the box picture this mode draws (Multiverse always has the box)
+                int bx = -1, by = -1;
+                const bool box = hud.reserveBoxCenter(mode, kW, bx, by);
+                if (mode == StyleHud::Mode::Multiverse || hud.look() == HudLook::SMW)
+                    CHECK(box && bx > kW / 2 - 4 && bx < kW / 2 + 4 && by > 8 && by < 60,
+                          tag + (m == 0 ? "Per game" : "Multiverse") + " reserve box centre at the top middle (" + std::to_string(bx) + ", " + std::to_string(by) + ")");
             }
             const int changed = changedPixels(frame, static_cast<Uint32>(bg));
             CHECK(changed > 150, tag + (m == 0 ? "Per game" : "Multiverse") + " HUD draws (" + std::to_string(changed) + " px)");

@@ -17,6 +17,13 @@ struct PlatformCell {
     Coll coll;  // how the cell blocks (None = drawn only: the decoration layer)
 };
 
+// Draw priority of a platform cell (docs/layer_order.md). Semi Solid / island bodies (the decoration layer) 14, their tops
+// 15 (SemiSolid::draw @005f6b50 [C 2019]). Solid 1027 cells are main-layer tiles: Demo 2.1 FUN_0051f430 writes each piece
+// straight into the stage's main tile array (stage + 0x174, the array FUN_00595a60 reads for ground) [C], so they draw
+// at the main tile priority 15, over any body. They were 14 (tied with bodies, placement order decided): a Semi Solid
+// body placed after the Solid steps covered them (Beta 6, "Construct SMW-NSMBWII 1-1").
+inline int platformCellPriority(const PlatformCell& c) { return c.coll == PlatformCell::Coll::None ? 14 : 15; }
+
 // 1021 MapObjectSemiSolid (v5.22 ctor @ 0x005f6450, size vf6 @ 0x005f6670, place vf4 @ 0x005f69c0, draw vf9 @ 0x005f6b50,
 // piece picker FUN_005f6760, tile table FUN_005f6920).
 //   Width    tiles, default 3, at least 2                                                   (confirmed)

@@ -3470,7 +3470,7 @@ void LevelViewer::updateEnemies() {
                 e.activate(player_.x());
     }
     for (Enemy& e : enemies_) {
-        e.tick(collide, stageGravity_, player_.x());
+        e.tick(collide, stageGravity_, player_.x(), player_.y());
         // Ice-frozen enemy (Ice Ball) floats in water like the Demo 2.1 FrozenIce block (Enemy::floatFrozen). Water is
         // tested at the block's middle [I]. Only the ice freeze: the Stopwatch freeze never calls Enemy::freeze.
         if (e.frozen()) e.floatFrozen(objectInWater(e.x(), e.y() - e.height() * 0.5f), stageGravity_, collide, floatRand());
@@ -3493,6 +3493,8 @@ void LevelViewer::updateEnemies() {
             playSE("FrozenBlockBreak");
         }
     }
+    // Walkers that meet another enemy turn around (Enemy.h turnsOnEnemies; 7.8 GameObjectBase::vfunction224 [C 7.8]).
+    turnWalkersOnEnemies(enemies_);
 
     // A thrown ice block breaks on the first enemy it hits and knocks it out (7.8 FrozenIce::vfunction153 / 155 [C 7.8]).
     for (Enemy& s : enemies_) {
@@ -3731,18 +3733,35 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         if (fi < 0 || fi >= static_cast<int>(useSheet->frames.size())) continue;
         const SpriteFrame& f = useSheet->frames[fi];
         // The placed flip mirrors the picture: left/right around X, upside down around the box's middle (the box stays).
-        const bool mirrorV = e.artFlipV() != e.ceilingPiranha();
-        const bool fx = e.flipX() != e.artFlipH(), fy = e.flipY() != mirrorV;
+        const bool fx = e.flipX() != e.artFlipH(), fy = e.flipY() != e.artFlipV();
         const float ox = fx ? f.w - f.ox : f.ox;
         SDL_Rect src{f.x, f.y, f.w, f.h};
-        float top = e.y() - f.oy;
-        if (mirrorV) top = 2.0f * (e.y() - e.height() * 0.5f) - (top + f.h);
+        float left = e.x() - ox, top = e.y() - f.oy;
+        if (e.artFlipV()) top = 2.0f * (e.y() - e.height() * 0.5f) - (top + f.h);
+        // Piranha Direction 1 / 2 / 3 (FUN_0046da80 [C]): the upright picture, laid out on its upright box (frame ox / oy and
+        // the placed flips as above), turned 90 / 180 / -90 around the box's middle, which is the turned box's middle (Enemy.h
+        // box()). A real turn, so the ceiling plant is not a mirror image.
+        const double angle = e.piranhaAngle();
+        if (angle != 0.0) {
+            const float half = Enemy::kSidePiranhaReach * 0.5f;  // the upright box's middle, above its feet
+            const float mx = e.x(), my = e.y() - e.height() * 0.5f;
+            float t0 = half - f.oy;  // upright top, from the box's middle
+            if (e.artFlipV()) t0 = -(t0 + f.h);
+            const float dx = -ox + f.w * 0.5f, dy = t0 + f.h * 0.5f;  // picture middle from the box's middle, upright
+            const double rad = angle * 3.14159265358979 / 180.0;
+            const float c = static_cast<float>(std::cos(rad)), s = static_cast<float>(std::sin(rad));
+            left = mx + dx * c - dy * s - f.w * 0.5f;
+            top = my + dx * s + dy * c - f.h * 0.5f;
+        }
         // Melting ice (last 60 ticks): the block and the enemy shake by rand%200/100 - 1 px (FUN_004f3fc0 [C]; a hash of the
         // tick instead of rand() so a redraw does not change it [I]).
         const size_t idx = static_cast<size_t>(&e - enemies_.data());
         const float shake = e.iceMelting() ? static_cast<float>((tick_ * 31u + idx * 17u) % 200u) / 100.0f - 1.0f : 0.0f;
-        const WorldDst dst = worldDst(e.x() - ox + shake, top, f.w, f.h, cx, cy);
-        if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) continue;
+        const WorldDst dst = worldDst(left + shake, top, f.w, f.h, cx, cy);
+        const int cull = angle != 0.0 ? std::max(dst.iw, dst.ih) : 0;  // a turned picture reaches past its unturned rect
+        if (dst.ix + dst.iw + cull < 0 || dst.ix - cull > screenLayout().worldW || dst.iy - cull > screenLayout().worldH ||
+            dst.iy + dst.ih + cull < 0)
+            continue;
         const int flip = (fx ? SDL_FLIP_HORIZONTAL : 0) | (fy ? SDL_FLIP_VERTICAL : 0);
         // Frozen: the FrozenIce block art over the enemy (Effect.sprite frame 0x81, sparkle 0x82..0x84 while the block's
         // timer % 120 > 101, 6 ticks each: FUN_004f5b50 [C]), scaled from 32 x 32 to the enemy's size + 16 (FUN_004f3c50 /
@@ -3752,7 +3771,7 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         SDL_Texture* iceTex = nullptr;
         const bool iceArt = e.frozen() && sheetWithFrame("Effect", 0x81, ice, iceTex);
         if (e.frozen() && !iceArt) SDL_SetTextureColorMod(useTex, 150, 205, 255);
-        drawTextureEx(renderer_, useTex, &src, dst, 0, flip);
+        drawTextureEx(renderer_, useTex, &src, dst, angle, flip);
         if (e.frozen() && !iceArt) SDL_SetTextureColorMod(useTex, 255, 255, 255);
         if (iceArt && e.iceVisible()) {
             const int t = (Enemy::kIceLife - e.frozenTicks()) % 120;
@@ -4890,11 +4909,15 @@ void LevelViewer::renderHud() {
         }
         hv.showReserve = hasAbility(ability::ItemBox);  // the item box (card 0x20)
         if (!hideHud_) styleHud_.draw(renderer_, hv, static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, s.uiW);
-        if (!hideHud_ && hv.showReserve && reserveItem_ >= 0) {  // the stored item, centred in the box (box 28x28 at W/2, bottom 40; ours)
+        if (!hideHud_ && hv.showReserve && reserveItem_ >= 0) {  // the stored item, centred both ways in the box the HUD drew (ours)
             SDL_Texture* itex = nullptr;
             SDL_Rect isrc{};
             if (computeIconFrame(reserveItem_, itex, isrc) && itex) {
-                const SDL_Rect idst{s.uiW / 2 - isrc.w / 2, 26 - isrc.h / 2, isrc.w, isrc.h};
+                // StyleHud::reserveBoxCenter: the box picture's own middle, safe-area inset included. A look with no box keeps
+                // the old spot (W/2, 26: the middle of the shared 28x28 box at bottom 40), moved by the inset.
+                int bx = s.uiW / 2, by = 26 + (screenLayout().uiW == s.uiW ? screenLayout().hudInsetY() : 0);
+                styleHud_.reserveBoxCenter(perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, s.uiW, bx, by);
+                const SDL_Rect idst{bx - isrc.w / 2, by - isrc.h / 2, isrc.w, isrc.h};
                 drawUiPicture(renderer_, itex, &isrc, &idst, false);  // rect scaled if the sheet is stored smaller (row 41)
             }
         }

@@ -1325,6 +1325,9 @@ private:
     // style's sheet with the frame comes before the shared 8-bit Resources/Sprite one (the NPC sheet: the modern Toad in
     // NSMBU / Wonder); the shared sheet is still the last resort.
     bool sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex, bool hdOnly = false);
+    // engine/assets/PackArtFixes.h: should frame fi of this sheet (as last drawn through themedTexture) be drawn mirrored
+    // top-to-bottom, because the open style's pack ships it upside down? Only when the pack's own PNG is the one in use.
+    bool packArtFlipV(const std::string& sheet, int fi) const;
     struct WideSheet { SpriteSheet sheet; std::unique_ptr<TextureCache> tex; };
     std::unordered_map<std::string, WideSheet> wideSheets_;
     // hdOnly look-up, once per "style|name": the style has its own sheet, else the sibling HD folders that have one.

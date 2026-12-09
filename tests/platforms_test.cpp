@@ -76,6 +76,10 @@ static void solid() {
     CHECK(cellAt(solidCells(0, 0, 3, 3, 1, none), 1, 1)->tile == 25, "Solid: SubType 1 centre is tile 25");
     CHECK(solidCells(0, 0, 0, 0, 0, none).size() == 4, "Solid: size is at least 2 x 2");
     CHECK(cellAt(v, 2, 0)->coll == PlatformCell::Coll::Solid && tileCollision(242) == TileCollision::Solid && tileCollision(8) == TileCollision::Solid, "Solid: all cells block");
+    // Draw order: Solid cells are main tiles (15), over Semi Solid bodies (14) whatever the placement order.
+    auto body = semiSolidCells(0, 0, 4, 3, 0, true, 16, none);
+    CHECK(platformCellPriority(*cellAt(v, 2, 0)) == 15 && platformCellPriority(*cellAt(body, 0, 0)) == 14,
+          "Solid cells draw at 15, over a body-only Semi Solid (14)");
 }
 
 static void mushroomIsland() {
