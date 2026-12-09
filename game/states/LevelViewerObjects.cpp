@@ -592,36 +592,9 @@ SDL_Texture* LevelViewer::sheetTexture(const std::string& prefix, const SpriteSh
 bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex, bool hdOnly) {
     static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
     const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
-    const bool hdStyle = style == "Wonder" ||  // Wonder's BaseTheme is NSMBU
-                         std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) != std::end(kHd);
-    // hdOnly in an HD style without its own <name>.sprite: objectSheet would find the shared 8-bit one (Demo 2.1
-    // Resources/Sprite/NPC: the 8-bit red Toad in NSMBU / Wonder), so only the siblings below count (ours, Beta 6).
-    bool ownSheet = true;
-    if (hdOnly && hdStyle) {
-        ownSheet = false;
-        for (const std::string& d : styleSpriteDirs_)
-            if (vfs::exists(fs::path(d) / (name + ".sprite"))) ownSheet = true;
-    }
-    sheet = ownSheet ? objectSheet(name) : nullptr;
-    if (sheet && fi >= 0 && fi < static_cast<int>(sheet->frames.size())) {
-        tex = themedTexture(name, sheet);
-        return tex != nullptr;
-    }
-    // Where the style's own sheet has no such frame: the sibling HD styles first (NSMBU, NSMBWii, NSMBR, NSMB, in that
-    // order, Anthony: the NSMBWii Poison Mushroom was the 8-bit one; "do they have Wii? then just use them"), then the
-    // shared Resources/Sprite of each data folder (the original's order for the rest; not with hdOnly in an HD style).
-    // Ours for the siblings.
-    std::vector<fs::path> dirs;
-    {
-        if (hdStyle && (style != "Wonder" || hdOnly))  // Wonder: as before, unless hdOnly
-            for (const char* sibling : kHd)
-                if (style != sibling)
-                    for (const std::string& root : dataDirs_) dirs.push_back(fs::path(root) / "Resources" / "GameThemes" / sibling / "Sprite");
-        if (!(hdOnly && hdStyle))
-            for (const std::string& root : dataDirs_) dirs.push_back(fs::path(root) / "Resources" / "Sprite");
-    }
-    for (const fs::path& dir : dirs) {
-        if (!vfs::exists(dir)) continue;
+    const bool hdFamily = std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) != std::end(kHd);
+    // One data folder's <name>.sprite with frame fi, and its picture (the sheets are kept in wideSheets_).
+    auto wideFrame = [&](const fs::path& dir) -> bool {
         const std::string key = dir.string() + "|" + name;
         auto it = wideSheets_.find(key);
         if (it == wideSheets_.end()) {
@@ -633,12 +606,58 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
             it = wideSheets_.emplace(key, std::move(w)).first;
         }
         WideSheet& w = it->second;
-        if (fi < 0 || fi >= static_cast<int>(w.sheet.frames.size())) continue;
+        if (fi < 0 || fi >= static_cast<int>(w.sheet.frames.size())) return false;
         sheet = &w.sheet;
         // The theme's picture, then Overworld's, then the plain one (the original's order); looked up quietly so a
         // missing theme copy is not logged as a missing picture.
         for (const std::string& pic : {name + theme_.name, name + "Overworld", w.sheet.image})
             if (w.tex->exists(pic) && (tex = w.tex->get(pic))) return true;
+        return false;
+    };
+    // hdOnly in an HD style (the NSMB family, Wonder whose BaseTheme is NSMBU) without its own <name>.sprite: objectSheet
+    // would find the shared 8-bit one (Demo 2.1 Resources/Sprite/NPC: the 8-bit red Toad in NSMBU / Wonder), so a
+    // sibling HD style's sheet (NSMBWii first for NSMBU) comes first. Only when no sibling has the frame does the old way
+    // below run (the shared sheet). Which folders hold the sheet is worked out once per style + name (hdSheetPicks_,
+    // cleared with the style's sheets), not per NPC per frame. Ours, Beta 6.
+    if (hdOnly && (hdFamily || style == "Wonder")) {
+        const std::string pk = style + "|" + name;
+        auto pit = hdSheetPicks_.find(pk);
+        if (pit == hdSheetPicks_.end()) {
+            HdSheetPick p;
+            for (const std::string& d : styleSpriteDirs_)
+                if (vfs::exists(fs::path(d) / (name + ".sprite"))) p.own = true;
+            if (!p.own)
+                for (const char* sibling : kHd)
+                    if (style != sibling)
+                        for (const std::string& root : dataDirs_) {
+                            const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / sibling / "Sprite";
+                            if (vfs::exists(dir / (name + ".sprite"))) p.dirs.push_back(dir.string());
+                        }
+            pit = hdSheetPicks_.emplace(pk, std::move(p)).first;
+        }
+        if (!pit->second.own)
+            for (const std::string& d : pit->second.dirs)
+                if (wideFrame(fs::path(d))) return true;
+    }
+    sheet = objectSheet(name);
+    if (sheet && fi >= 0 && fi < static_cast<int>(sheet->frames.size())) {
+        tex = themedTexture(name, sheet);
+        return tex != nullptr;
+    }
+    // Where the style's own sheet has no such frame: the sibling HD styles first (NSMBU, NSMBWii, NSMBR, NSMB, in that
+    // order, Anthony: the NSMBWii Poison Mushroom was the 8-bit one; "do they have Wii? then just use them"), then the
+    // shared Resources/Sprite of each data folder (the original's order for the rest). Ours for the siblings.
+    std::vector<fs::path> dirs;
+    {
+        if (hdFamily)
+            for (const char* sibling : kHd)
+                if (style != sibling)
+                    for (const std::string& root : dataDirs_) dirs.push_back(fs::path(root) / "Resources" / "GameThemes" / sibling / "Sprite");
+        for (const std::string& root : dataDirs_) dirs.push_back(fs::path(root) / "Resources" / "Sprite");
+    }
+    for (const fs::path& dir : dirs) {
+        if (!vfs::exists(dir)) continue;
+        if (wideFrame(dir)) return true;
     }
     return false;
 }

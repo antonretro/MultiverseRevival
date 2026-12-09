@@ -2089,7 +2089,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         SDL_Rect portraitSrc{0, 0, 0, 0};
         if (!drawnArt) {
             int drawn = -1;
-            // hdOnly: NSMBU / Wonder have no NPC sheet: the sibling NSMBWii one, never the shared 8-bit Toad (Beta 6).
+            // hdOnly: NSMBU / Wonder have no NPC sheet: the sibling NSMBWii one before the shared 8-bit Toad (Beta 6).
             if (sheetWithFrame("NPC", fi, s, t, true)) { drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, flip); drawn = fi; }
             else if (sheetWithFrame("MapObject", 3, s, t)) { drawFrame(s, t, 3, npc.x(), npc.y(), cx, cy); drawn = 3; }
             if (drawn >= 0 && s && t && drawn < static_cast<int>(s->frames.size())) {

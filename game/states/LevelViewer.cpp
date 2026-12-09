@@ -185,6 +185,7 @@ void LevelViewer::reloadStyleTextures(bool reload3d) {
     slopeSheetTex_ = nullptr;
     iconCache_.clear();
     wideSheets_.clear();
+    hdSheetPicks_.clear();
     tileFallbacks_.clear();
     tileFallbackHit_.clear();
     tileFallbackKey_.clear();
@@ -415,6 +416,7 @@ void LevelViewer::setupLevel() {
     if (!previewOnly_) Audio::get().setSearchDirs(SoundLibrary::styleDirs(roots, style, base, "Sound"),
                                SoundLibrary::styleDirs(roots, style, base, "BGM"));
     objectSheets_.clear();
+    hdSheetPicks_.clear();  // the style's own sheets / sibling folders, looked up again (sheetWithFrame hdOnly)
     themedImages_.clear();
     layerSheets_.clear();
     loadPlayerSprites();

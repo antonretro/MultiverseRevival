@@ -1303,11 +1303,15 @@ private:
     SDL_Texture* sheetTexture(const std::string& prefix, const SpriteSheet* sheet);
     // The level's own <name>.sprite when it has frame fi, else the first data folder whose sheet does, with that
     // folder's picture (2019-package levels load the 2019 sheets, which end before the v7.x frames).
-    // hdOnly: in an HD style (NSMBU / NSMBWii / NSMBR / NSMB, Wonder) whose own folders lack <name>.sprite, only the sibling
-    // HD styles' sheets count, never the shared 8-bit Resources/Sprite one (the NPC sheet: no 8-bit Toad in HD styles).
+    // hdOnly: in an HD style (NSMBU / NSMBWii / NSMBR / NSMB, Wonder) whose own folders lack <name>.sprite, a sibling HD
+    // style's sheet with the frame comes before the shared 8-bit Resources/Sprite one (the NPC sheet: the modern Toad in
+    // NSMBU / Wonder); the shared sheet is still the last resort.
     bool sheetWithFrame(const std::string& name, int fi, const SpriteSheet*& sheet, SDL_Texture*& tex, bool hdOnly = false);
     struct WideSheet { SpriteSheet sheet; std::unique_ptr<TextureCache> tex; };
     std::unordered_map<std::string, WideSheet> wideSheets_;
+    // hdOnly look-up, once per "style|name": the style has its own sheet, else the sibling HD folders that have one.
+    struct HdSheetPick { bool own = false; std::vector<std::string> dirs; };
+    std::unordered_map<std::string, HdSheetPick> hdSheetPicks_;
     // Yoshi's art (LevelViewerBatch3.cpp yoshiVehicleArt): the first Vehicle sheet that really holds Yoshi frames, from
     // the style, its family, then the shared folders. Never the cloud / egg frames. Cached per style + theme.
     bool yoshiVehicleArt(const SpriteSheet*& sheet, SDL_Texture*& tex);
