@@ -1552,11 +1552,16 @@ void LevelViewer::updateBatch3() {
     }
 
     // Conveyor Belts (6030).
+    // Solid top (ConveyorBelt.h "Collision", confirmed): Mario lands on it when his feet cross its top, then it carries him. It used
+    // to carry only a Mario already on the ground (the belt was no floor), and moved him with player_.spawn, which reset his state
+    // every tick (#99).
     for (const ConveyorBelt& cb : b3_.conveyors) {
+        const float py = player_.y(), px = player_.x(), hw = player_.halfWidth();
+        if (player_.vy() >= 0.0f && px + hw > cb.left() && px - hw < cb.right() && py >= cb.top() - 0.01f &&
+            py - player_.vy() <= cb.top() + 4.0f && py <= cb.top() + 8.0f)
+            player_.standOn(cb.top());
         float nx = player_.x();
-        if (player_.onGround() && cb.applyMotion(nx, player_.y())) {
-            player_.spawn(nx, player_.y());
-        }
+        if (player_.onGround() && cb.applyMotion(nx, player_.y())) player_.shift(nx - player_.x(), 0.0f);
     }
 
     // POW Blocks (6026, 6047, 6048). Carried like a shell (card CarryObject 0x1): PowBlock answers the "can be carried" query
