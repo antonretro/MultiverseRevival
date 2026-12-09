@@ -98,7 +98,12 @@ void LevelViewer::updateGroundPound(bool wasOnGround) {
                     }
                     // hitBlock is the head-bump code with the same split as FUN_005d73c0: small Mario only bumps a brick, big
                     // Mario breaks an empty one, a Flip block spins, a "?" block gives its item, On/Off flips.
-                    if (id == 1 || id == 2 || id == 152 || id == 0xB0) {
+                    // A Message Block opens its message, the same as a bump from below: ours (Anthony's choice). Demo 2.1 does not:
+                    // its MapObjectMessageBlock only places tile 0x14, which FUN_00599e90 calls kind 3, and FUN_005d73c0 hits
+                    // only kinds 1 / 4 / 6 and 0xb0 [C]; it is no live object either, so FUN_005d6fb0 cannot reach it [C].
+                    const bool message = std::any_of(b3_.messageBlocks.begin(), b3_.messageBlocks.end(),
+                                                     [&](const MessageBlock& mb) { return mb.tileX() == tx && mb.tileY() == ty; });
+                    if (id == 1 || id == 2 || id == 152 || id == 0xB0 || message) {
                         hitBlock(tx, ty, false);
                         ++poundBlockHits_;
                     }
