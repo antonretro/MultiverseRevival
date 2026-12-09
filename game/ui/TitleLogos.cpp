@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <ctime>
 
 #include "engine/platform/Vfs.h"
@@ -104,8 +107,28 @@ std::string findPicture(const std::vector<fs::path>& dirs, const std::string& se
     return {};
 }
 
-int logoArtScale(int pictureHeight) {
-    return std::max(1, static_cast<int>(std::lround(pictureHeight / 90.0)));
+int pngLogoScale(const std::vector<unsigned char>& b) {
+    static constexpr char kKey[] = "MVRLogoScale";  // tEXt: key, NUL, value
+    constexpr size_t kKeyLen = sizeof(kKey);  // with the NUL
+    size_t at = 8;  // after the PNG signature
+    while (at + 12 <= b.size()) {
+        const size_t len = (size_t(b[at]) << 24) | (size_t(b[at + 1]) << 16) | (size_t(b[at + 2]) << 8) | b[at + 3];
+        const char* type = reinterpret_cast<const char*>(&b[at + 4]);
+        if (std::memcmp(type, "IDAT", 4) == 0 || at + 12 + len > b.size()) break;
+        if (std::memcmp(type, "tEXt", 4) == 0 && len > kKeyLen && std::memcmp(&b[at + 8], kKey, kKeyLen) == 0) {
+            const std::string v(reinterpret_cast<const char*>(&b[at + 8 + kKeyLen]), len - kKeyLen);
+            const int k = std::atoi(v.c_str());
+            return k >= 1 && k <= 16 ? k : 1;
+        }
+        at += 12 + len;
+    }
+    return 1;
+}
+
+int pictureScale(const std::string& pngPath) {
+    std::vector<uint8_t> b;
+    if (pngPath.empty() || !vfs::read(pngPath, b)) return 1;
+    return pngLogoScale(b);
 }
 
 }  // namespace mvr::titlelogo

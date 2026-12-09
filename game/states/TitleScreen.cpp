@@ -179,6 +179,7 @@ bool TitleScreen::loadImageLogo(const std::string& pngPath) {
     if (!vfs::exists(pngPath)) return false;
     if (imageLogo_ && logoPng_ == pngPath) return true;  // already showing it (Options > Logo re-applies on every change)
     logoPng_ = pngPath;
+    logoScale_ = titlelogo::pictureScale(pngPath);
     imageLogo_ = true;
     if (logoTex_) SDL_DestroyTexture(logoTex_);
     logoTex_ = nullptr;
@@ -617,7 +618,7 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
     if (logoTex_ && imageLogo_) {
         int w = 0, h = 0;
         SDL_QueryTexture(logoTex_, nullptr, nullptr, &w, &h);
-        const int k = titlelogo::logoArtScale(h);
+        const int k = std::max(1, logoScale_);
         const int dw = w / k, dh = h / k;
         pieces.push_back({{0, 0, dw * k, dh * k}, kDesignW / 2 - dw / 2.0f, static_cast<float>(kLogoBottom - dh), dw, dh, k});
     } else if (logoTex_) {

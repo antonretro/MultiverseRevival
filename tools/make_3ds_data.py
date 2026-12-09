@@ -66,6 +66,42 @@ def shrunk_png(path, cache):
     return buf.getvalue()
 
 
+def png_text(path, key):
+    """A PNG tEXt chunk's value (before the picture data), or None."""
+    with open(path, "rb") as f:
+        b = f.read(65536)
+    at = 8
+    while at + 12 <= len(b):
+        n = struct.unpack(">I", b[at:at + 4])[0]
+        t = b[at + 4:at + 8]
+        if t == b"IDAT":
+            return None
+        if t == b"tEXt":
+            k, _, v = b[at + 8:at + 8 + n].partition(b"\0")
+            if k == key.encode():
+                return v.decode("latin-1")
+        at += 12 + n
+    return None
+
+
+def logo_1x(path):
+    """Our title logos (tools/clean_logo.py) are stored at 4x with tEXt MVRLogoScale = 4; the 3DS / Wii get the 1x
+    picture (nearest, exact) marked MVRLogoScale = 1 under the same name: a 4x one is a 2 MB 1024x512 texture there and
+    speckles when drawn 4:1. Bytes, or None for any other picture."""
+    scale = png_text(path, "MVRLogoScale")
+    if not scale or not scale.isdigit() or int(scale) <= 1:
+        return None
+    from PIL import Image, PngImagePlugin
+    k = int(scale)
+    im = Image.open(path).convert("RGBA")
+    small = im.resize((im.width // k, im.height // k), Image.NEAREST)
+    info = PngImagePlugin.PngInfo()
+    info.add_text("MVRLogoScale", "1")
+    buf = io.BytesIO()
+    small.save(buf, "PNG", pnginfo=info, optimize=True)
+    return buf.getvalue()
+
+
 def entries(play, ours, only=None):
     """(source path or bytes-maker, name in the layout) for every data file."""
     lines = open(os.path.join(play, "data_folders.txt"), encoding="utf-8").read().splitlines()
@@ -142,6 +178,13 @@ def main():
             put(src[1].encode(), name)
             continue
         if src.lower().endswith(".png"):
+            small_logo = logo_1x(src)
+            if small_logo is not None:  # our 4x title logos ship at 1x (game/ui/TitleLogos.h)
+                if not a.report:
+                    put(small_logo, name)
+                else:
+                    total += len(small_logo)
+                continue
             w, h = png_size(src)
             if shrink_factor(w, h) > 1:
                 shrunk += 1

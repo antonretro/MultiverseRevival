@@ -192,6 +192,7 @@ struct AppContext {
     // Menus use the primary folder's shared sprites.
     std::string spriteDir;
     std::vector<std::filesystem::path> logoDirs;  // where our own pictures (logos, Editor card, stat art) are looked for
+    std::string appliedLogo;                      // the logo applyLogo() last showed ("Revival", "Christmas" ...)
     std::unique_ptr<TextureCache> menuTex;
     UiSkin skin;
     HeadlineFonts headlineFonts;  // each theme's own letters for kit::headline (AppFrame picks them per style)

@@ -191,6 +191,7 @@ private:
     pixelart::Bitmap profileAvatar_;
     int profileFlag_ = -1, profileBg_ = 0;
     bool imageLogo_ = false;  // logoPng_ is a whole picture, not an Etc sheet
+    int logoScale_ = 1;       // its picture pixels per design unit (titlelogo::pictureScale: 4 for ours on PC)
     mutable SDL_Texture* logoTex_ = nullptr;  // created on first draw (needs the renderer)
     // Hit rects measured by layout() / draw() (kit units).
     mutable kit::FRect rects_[kItemCount]{};

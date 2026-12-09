@@ -9,7 +9,7 @@
 //   Revival    the rest of the year
 // The pictures are our own pixel art (tools/clean_logo.py) in data/ours: TitleLogoRevival.png, TitleLogoClassic.png
 // (the old "Super Fanmade Mario Bros." logo), TitleLogoChristmas.png, TitleLogoHalloween.png, TitleLogoNewYear.png,
-// TitleLogoEaster.png; stored at 4x (nearest), drawn at about 90 design units tall (see logoArtScale). TitleLogo.png is
+// TitleLogoEaster.png; stored at 4x (nearest), drawn at 1/4 (see pictureScale). TitleLogo.png is
 // the Revival logo too (older builds and the build tools read that name) and the fallback when a file is missing.
 #include <filesystem>
 #include <string>
@@ -40,9 +40,10 @@ std::vector<std::filesystem::path> pictureDirs(const std::vector<std::string>& d
 // The picture for a setting today: the chosen logo's file in the first dir that has it, else TitleLogo.png, else "".
 std::string findPicture(const std::vector<std::filesystem::path>& dirs, const std::string& setting, const Date& d);
 
-// How many picture pixels make one design unit for a whole-picture logo: ours are stored at 4x so they stay sharp under
-// linear filtering at every UI scale; the logo is about 90 units tall, so a picture h pixels tall is drawn at
-// h / round(h / 90) units (1 for an old 1x picture such as the 87 px classic one).
-int logoArtScale(int pictureHeight);
+// How many picture pixels make one design unit for a whole-picture logo. Our logos carry a PNG text chunk
+// "MVRLogoScale" (tools/clean_logo.py): "4" on PC (sharp under the linear filter at every UI scale), "1" in the 3DS / Wii
+// data (tools/make_3ds_data.py ships those at 1x). A picture without it, e.g. a player's own TitleLogo.png, is 1:1.
+int pictureScale(const std::string& pngPath);
+int pngLogoScale(const std::vector<unsigned char>& png);  // the same from the file's bytes (1 when absent / invalid)
 
 }  // namespace mvr::titlelogo

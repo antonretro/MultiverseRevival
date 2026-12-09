@@ -49,7 +49,8 @@ void BootScreen::loadLogo() {
     const std::string png = titlelogo::findPicture(titlelogo::pictureDirs(dataDirs), logoSetting, titlelogo::today());
     if (png.empty()) return;
     logoTex = vfs::loadTexture(window.renderer(), png);
-    if (logoTex) SDL_SetTextureScaleMode(logoTex, SDL_ScaleModeLinear);  // stored at 4x: smooth and sharp at any size
+    logoScale = titlelogo::pictureScale(png);
+    if (logoTex) SDL_SetTextureScaleMode(logoTex, SDL_ScaleModeLinear);  // smooth at any size (4x on PC, 1x on consoles)
 }
 
 void BootScreen::loadAssets() {
@@ -98,7 +99,7 @@ void BootScreen::drawCard(SDL_Renderer* r, int pct, float runSec) {
     if (logoTex) {
         int w = 0, h = 0;
         SDL_QueryTexture(logoTex, nullptr, nullptr, &w, &h);
-        const float k = static_cast<float>(titlelogo::logoArtScale(h));
+        const float k = static_cast<float>(std::max(1, logoScale));
         const float dw = w / k, dh = h / k, top = 8, bottom = cy - 36;
         const float s = std::min({1.0f, (bottom - top) / std::max(1.0f, dh), (cv.w - 24) / std::max(1.0f, dw)});
         if (s > 0) {

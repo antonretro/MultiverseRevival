@@ -53,6 +53,7 @@ private:
     std::string logoSetting = "Auto";
     bool logoTried = false;
     SDL_Texture* logoTex = nullptr;  // owned here (done() / the destructor free it)
+    int logoScale = 1;               // picture pixels per design unit (titlelogo::pictureScale)
     void loadLogo();
 };
 

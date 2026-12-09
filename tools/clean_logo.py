@@ -174,11 +174,17 @@ def trim_centred(rgba):
     return rgba[ys.min():ys.max() + 1, x0:x1]
 
 
-def save(rgba, path, scale=1):
+def save(rgba, path, scale=1, mark=False):
+    """mark: write tEXt MVRLogoScale = <scale>; the game draws such a picture at 1/scale (game/ui/TitleLogos.h), and
+    tools/make_3ds_data.py ships it at 1x on the 3DS / Wii. Pictures without it (a player's own TitleLogo.png) draw 1:1."""
+    from PIL import PngImagePlugin
     im = Image.fromarray(rgba.astype(np.uint8), "RGBA")
     if scale != 1:
         im = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
-    im.save(path, optimize=True)
+    info = PngImagePlugin.PngInfo()
+    if mark:
+        info.add_text("MVRLogoScale", str(scale))
+    im.save(path, optimize=True, pnginfo=info)
 
 
 def main():
@@ -206,12 +212,12 @@ def main():
         save(t, os.path.join(a.out, name + "_4x.png"), ART_SCALE)
         print(name, t.shape[1], "x", t.shape[0])
         if a.install:
-            save(t, os.path.join(ROOT, "data", "ours", "TitleLogo%s.png" % name), ART_SCALE)
-            if name == "Revival":
-                save(t, os.path.join(ROOT, "data", "ours", "TitleLogo.png"), ART_SCALE)  # the old name (older builds, tools)
+            save(t, os.path.join(ROOT, "data", "ours", "TitleLogo%s.png" % name), ART_SCALE, mark=True)
+            if name == "Revival":  # the old name (older builds, tools)
+                save(t, os.path.join(ROOT, "data", "ours", "TitleLogo.png"), ART_SCALE, mark=True)
                 save(t, os.path.join(ROOT, "docs", "logo.png"), 3)
     if a.install:
-        save(classic, os.path.join(ROOT, "data", "ours", "TitleLogoClassic.png"), ART_SCALE)
+        save(classic, os.path.join(ROOT, "data", "ours", "TitleLogoClassic.png"), ART_SCALE, mark=True)
 
 
 if __name__ == "__main__":

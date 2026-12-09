@@ -417,7 +417,13 @@ void AppContext::openStats() { openProfile(ProfileHub::kStats); }
 // No picture found keeps the Etc sheet logo on the title and the text hero on the credits.
 void AppContext::applyLogo() {
     const char* shot = std::getenv("MVR_LOGO");  // proof shots: MVR_LOGO=Christmas ... (not saved)
-    const std::string png = mvr::titlelogo::findPicture(logoDirs, shot ? std::string(shot) : config.logo, mvr::titlelogo::today());
+    const mvr::titlelogo::Date today = mvr::titlelogo::today();
+    const std::string setting = shot ? std::string(shot) : config.logo;
+    // Every Options change calls this: the folders are searched only when the logo to show is a different one.
+    const std::string want = mvr::titlelogo::resolve(setting, today);
+    if (want == appliedLogo) return;
+    appliedLogo = want;
+    const std::string png = mvr::titlelogo::findPicture(logoDirs, setting, today);
     if (!png.empty()) title->loadImageLogo(png);
     credits.setLogo(png);
 }

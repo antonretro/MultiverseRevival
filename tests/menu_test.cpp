@@ -1082,8 +1082,25 @@ int main(int, char**) {
         CHECK(fileName("Revival") == "TitleLogoRevival.png" && fileName("Classic") == "TitleLogoClassic.png" &&
                   fileName("New Year") == "TitleLogoNewYear.png" && fileName("Easter") == "TitleLogoEaster.png",
               "Logo picture names");
-        CHECK(logoArtScale(87) == 1 && logoArtScale(352) == 4 && logoArtScale(396) == 4 && logoArtScale(261) == 3,
-              "Logo art scale: 1x pictures stay 1, our 4x pictures draw at about 90 units");
+        // A PNG's chunks: signature, then [length][type][data][crc] (the scale reader ignores the CRC).
+        auto png = [](const std::string& text) {
+            std::vector<unsigned char> b = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+            auto chunk = [&](const char* type, const std::string& data) {
+                const size_t n = data.size();
+                for (int s : {24, 16, 8, 0}) b.push_back(static_cast<unsigned char>((n >> s) & 0xFF));
+                b.insert(b.end(), type, type + 4);
+                b.insert(b.end(), data.begin(), data.end());
+                for (int i = 0; i < 4; ++i) b.push_back(0);
+            };
+            chunk("IHDR", std::string(13, '\0'));
+            if (!text.empty()) chunk("tEXt", text);
+            chunk("IDAT", "x");
+            return b;
+        };
+        CHECK(pngLogoScale(png(std::string("MVRLogoScale\0" "4", 14))) == 4 && pngLogoScale(png(std::string("MVRLogoScale\0" "1", 14))) == 1,
+              "Logo scale: our pictures say 4 (PC) or 1 (3DS / Wii)");
+        CHECK(pngLogoScale(png("")) == 1 && pngLogoScale(png(std::string("Comment\0" "4", 9))) == 1 && pngLogoScale({}) == 1,
+              "Logo scale: a player's own picture (no MVRLogoScale) draws 1:1");
     }
     std::printf(failures ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;
