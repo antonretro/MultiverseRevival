@@ -135,18 +135,24 @@ bool spawnProcess([[maybe_unused]] const Plan& p) {
     SDL_Log("Restart: started %s (pid %lu)", p.exe.c_str(), static_cast<unsigned long>(pi.dwProcessId));
     return true;
 #elif defined(__linux__) && !defined(__ANDROID__)
+    // Everything the child needs is made BEFORE fork(): the game has other threads (audio, loaders), so the child may only
+    // make async-signal-safe calls (close, chdir, execv, write, _exit), never malloc.
+    std::vector<char*> argv;
+    argv.push_back(const_cast<char*>(p.exe.c_str()));
+    for (const std::string& a : p.args) argv.push_back(const_cast<char*>(a.c_str()));
+    argv.push_back(nullptr);
+    const char* exe = p.exe.c_str();
+    const char* dir = p.workDir.empty() ? nullptr : p.workDir.c_str();
+    // Inherited descriptors: SDL / the game open some without O_CLOEXEC, so the new copy may inherit a few (harmless: files
+    // and sockets it never uses, released when it exits). Closing every one is not cheap or portable; this pipe is marked.
     int ready[2];  // closed on exec (O_CLOEXEC): a byte arrives only when exec failed
     if (pipe2(ready, O_CLOEXEC) != 0) return false;
     const pid_t pid = fork();
     if (pid < 0) { close(ready[0]); close(ready[1]); return false; }
     if (pid == 0) {
         close(ready[0]);
-        if (!p.workDir.empty() && chdir(p.workDir.c_str()) != 0) {}
-        std::vector<char*> argv;
-        argv.push_back(const_cast<char*>(p.exe.c_str()));
-        for (const std::string& a : p.args) argv.push_back(const_cast<char*>(a.c_str()));
-        argv.push_back(nullptr);
-        execv(p.exe.c_str(), argv.data());
+        if (dir && chdir(dir) != 0) {}
+        execv(exe, argv.data());
         const char fail = 1;
         if (write(ready[1], &fail, 1) < 0) {}
         _exit(127);

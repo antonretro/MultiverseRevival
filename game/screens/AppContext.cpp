@@ -268,6 +268,7 @@ ScreenFlags AppContext::flags() const {
     nav.editorPlaytesting = editor && editor->playtesting();
     nav.editorPicking = editor && editor->picking();
     nav.askOverMap = askOverMap;
+    nav.askOverPause = askOverPause;
     return flagsFor(screen, nav);
 }
 

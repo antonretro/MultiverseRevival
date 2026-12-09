@@ -310,7 +310,9 @@ struct AppContext {
     // The world map (SMW rules, SMB Deluxe look): game/levels/WorldMap.h, Ours/WorldMap/classic.json.
     worldmap::Map worldMap;
     bool worldMapTried = false, askOverMap = false, castlePrompt = false;
-    bool askKeepMusic = false;  // the Ask screen leaves the music alone (Options > Restart now, also from the pause menu)
+    // The question is over a paused stage (Pause > Options > Restart now): ScreenFlags keeps the stage still (no title demo)
+    // and its music held, and the Ask screen leaves the music alone.
+    bool askOverPause = false;
     WorldMapScreen mapScreen;
     // What's new / welcome (game/ui/Changelog.h) and a yes / no question with a follow-up (delete a save, the tutorial offer).
     std::vector<changelog::Entry> changes;

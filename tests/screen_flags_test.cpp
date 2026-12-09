@@ -94,6 +94,29 @@ int main() {
                                         o, c, bits, pairs[k][0], pairs[k][1]);
                     }
                 }
+    // Pause > Options > "Restart now" (review, Beta 6): the question over a paused stage must not run the title demo on it.
+    // overTitle is what makes AppContext::tick call openAttract (which replaces a stale stage) and tickAttract (demo input
+    // on the viewer), so false here = the paused stage is neither ticked nor changed; its music stays held.
+    for (int o = 0; o < kScreenCount; ++o) {
+        NavState nav;
+        nav.optionsReturn = static_cast<Screen>(o);
+        nav.viewerPlaying = true;
+        nav.askOverPause = true;
+        const ScreenFlags f = flagsFor(Screen::Ask, nav);
+        ++checked;
+        if (f.overTitle || f.attractFade || !f.pausesMusic) {
+            ++failures;
+            std::printf("FAIL: Ask over a paused stage: overTitle %d attractFade %d pausesMusic %d (want 0 0 1)\n", f.overTitle,
+                        f.attractFade, f.pausesMusic);
+        }
+        nav.askOverPause = false;  // over the title it is as before: the demo plays on behind
+        const ScreenFlags t = flagsFor(Screen::Ask, nav);
+        ++checked;
+        if (!t.overTitle || t.pausesMusic) {
+            ++failures;
+            std::printf("FAIL: Ask over the title: overTitle %d pausesMusic %d (want 1 0)\n", t.overTitle, t.pausesMusic);
+        }
+    }
     std::printf("%ld checks, %d failed\n", checked, failures);
     return failures ? 1 : 0;
 }

@@ -523,7 +523,11 @@ int main(int, char**) {
             CHECK(!fresh.wonder3d && !OptionsScreen().config.wonder3d, "Wonder 3D backgrounds is off by default");
             GameConfig old;
             old.fromJson("{\"PerformanceMode\": false, \"Wonder3D\": true}");
-            CHECK(!old.wonder3d, "The old opt-in Wonder3D key is ignored (Wonder3DOn is the setting)");
+            CHECK(!old.wonder3d, "The old opt-in Wonder3D key is ignored (Wonder3DGL is the setting)");
+            GameConfig batch10;  // batch 10 wrote "Wonder3DOn": true into every config (it shipped On by default)
+            batch10.fromJson("{\"PerformanceMode\": false, \"Wonder3D\": true, \"Wonder3DOn\": true}");
+            CHECK(!batch10.wonder3d && batch10.toJson().find("\"Wonder3DGL\": false") != std::string::npos,
+                  "Batch 10's Wonder3DOn is ignored too: those configs get the new default (Off), saved as Wonder3DGL");
         }
         CHECK(o.focusItem() == OptionsScreen::kWonder3D && !o.config.wonder3d && o.valueText(OptionsScreen::kWonder3D) == "Off" &&
                   o.update(press(&UiInput::confirm)) == OptionsScreen::Action::Changed && o.config.wonder3d,
@@ -534,14 +538,19 @@ int main(int, char**) {
         {
             GameConfig on;
             on.fromJson(o.config.toJson());
-            CHECK(on.wonder3d && o.config.toJson().find("\"Wonder3DOn\": true") != std::string::npos,
-                  "A player's On is saved and loaded");
+            CHECK(on.wonder3d && o.config.toJson().find("\"Wonder3DGL\": true") != std::string::npos &&
+                      o.config.toJson().find("\"Wonder3DOn\"") == std::string::npos,
+                  "A player's On is saved (as Wonder3DGL) and loaded");
             on.wonder3d = false;
             GameConfig off;
             off.fromJson(on.toJson());
-            CHECK(!off.wonder3d, "Wonder3DOn off is saved and loaded");
+            CHECK(!off.wonder3d, "Wonder3DGL off is saved and loaded");
         }
         CHECK(o.restartNeeded(), "A changed Wonder 3D backgrounds asks for a restart (the caller offers Restart now)");
+        CHECK(OptionsScreen::restartQuestion(true, false) == "Restart now to turn on Wonder 3D backgrounds?" &&
+                  OptionsScreen::restartQuestion(false, true).find("Your progress in this stage will be lost.") != std::string::npos &&
+                  OptionsScreen::restartQuestion(true, false).find("progress") == std::string::npos,
+              "Restart now: from the pause menu the question says the stage's progress is lost; from the title it does not");
         {   // "Restart now" (Anthony: "Shouldn't it restart it for me?"): the config is saved first, then the same exe, arguments
             // and working folder start (the spawn is mocked here); a failed save or spawn starts nothing and the game keeps running.
             namespace rl = mvr::relaunch;
