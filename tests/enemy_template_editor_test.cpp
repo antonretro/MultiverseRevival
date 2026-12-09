@@ -125,7 +125,8 @@ int main(int argc, char** argv) {
                   a.gravity == b.gravity && a.soundStomp == b.soundStomp && a.soundShoot == b.soundShoot && a.transformId == "Enemy2" &&
                   a.transformConditionValue == b.transformConditionValue && a.walkIds == b.walkIds && a.halfWidth == 64.0f,
               "resolveCustomTemplate reads the same values before and after the save");
-        CHECK(b.winged && b.ableToFlip && b.showHPBar && b.canPlayerStandOn && b.weapon == a.weapon && b.flyStyle == a.flyStyle, "flags and options read back");
+        // AbleToFlip defaults to true (2.1), so the step above turned it off
+        CHECK(b.winged && !b.ableToFlip && a.ableToFlip == b.ableToFlip && b.showHPBar && b.canPlayerStandOn && b.weapon == a.weapon && b.flyStyle == a.flyStyle, "flags and options read back");
     }
     std::error_code ec;
     fs::remove(tmp, ec);

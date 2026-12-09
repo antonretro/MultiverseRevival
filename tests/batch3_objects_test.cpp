@@ -216,6 +216,19 @@ static void expandedBatch3() {
         CHECK(a == 30 && glow.lit() == 51, "LightBlock: lights 30 % of the way per tick (0 -> 30 -> 51, 2.1's half-lit frame)");
         for (int t = 2; t < 60; ++t) glow.tickLight(t);
         CHECK(glow.lit() >= 97, "LightBlock: always-on cycle ends near fully lit");
+        CHECK(glow.lightRadius() == 96, "LightBlock: an on block's light radius eases up to its radius");
+        LightBlock dark(0, 0);
+        dark.setCycle(7);  // never on
+        for (int t = 0; t < 60; ++t) dark.tickLight(t);
+        CHECK(dark.lightRadius() == 0, "LightBlock: an off block lights nothing (radius stays 0, 2.1 vf45)");
+        LightBlock blink(0, 0);
+        blink.setCycle(1);  // on for t % 240 < 120
+        for (int t = 0; t < 120; ++t) blink.tickLight(t);
+        const int up = blink.lightRadius();
+        blink.tickLight(120);
+        CHECK(up == 96 && blink.lightRadius() == 86, "LightBlock: switching off eases the radius down (10 % of a large gap)");
+        for (int t = 121; t < 240; ++t) blink.tickLight(t);
+        CHECK(blink.lightRadius() == 0, "LightBlock: the radius reaches 0 while off");
         LightBlock cyc(0, 0);
         cyc.setCycle(2);  // on in the second half of every 240 ticks
         CHECK(!cyc.on(0) && !cyc.on(119) && cyc.on(120) && !cyc.on(240), "LightBlock: LightingCycle 2 is on for t % 240 >= 120");
@@ -893,18 +906,65 @@ static void stageGizmos() {
     bottom.lockCamera(cx, cy, 416, 240, 300, 250);
     CHECK(nearf(static_cast<float>(cy), 316.0f - 240.0f), "Camera Boundary (Bottom): the view's bottom edge stays at it");
 
-    // Pixel Art Wall is solid.
-    StageGizmo wall{6063, 100, 100, true};
-    wall.wPx = 32;
-    wall.hPx = 32;
+    // Pixel Art Wall 6063: X is the centre of the whole Width x Height block and Y its bottom (Demo 2.1, measured on "Splunkin
+    // Groveyard": a 64x64 tree at (320,176) covers x 288..352, y 112..176; a 29 x 1 strip of 16 px art at X 232 covers 0..464).
+    {
+        StageGizmo tree{6063, 320, 176, true};
+        tree.wPx = 64;
+        tree.hPx = 64;
+        CHECK(nearf(tree.left(), 288.0f) && nearf(tree.right(), 352.0f) && nearf(tree.top(), 112.0f) && nearf(tree.bottom(), 176.0f),
+              "Pixel Art Wall: anchored at the bottom-centre of its picture (Demo 2.1)");
+        StageGizmo strip{6063, 232, 224, true};
+        strip.wPx = 16;
+        strip.hPx = 16;
+        strip.wTiles = 29;
+        CHECK(nearf(strip.left(), 0.0f) && nearf(strip.right(), 464.0f) && nearf(strip.top(), 208.0f),
+              "Pixel Art Wall: a 29-wide strip is centred on X across the whole block (Demo 2.1)");
+        // Behavior, Demo 2.1 @004f6720: 0 Fade if near (25% at 0, full from 150), 3 blink 16/16 hidden first, 5 appear if near,
+        // 2 vanish under 32, 1 fades only when trollable.
+        StageGizmo w{6063, 0, 0, true};
+        w.behavior = 0;
+        w.tickWallBehavior(0.0f, false);
+        CHECK(nearf(w.wallAlpha, 0.25f), "Pixel Art Wall Fade if near: 25% when touching");
+        w.tickWallBehavior(100.0f, false);
+        CHECK(nearf(w.wallAlpha, 0.75f), "Pixel Art Wall Fade if near: 75% at 100 px");
+        w.tickWallBehavior(200.0f, false);
+        CHECK(nearf(w.wallAlpha, 1.0f), "Pixel Art Wall Fade if near: full from 150 px");
+        w.behavior = 1;
+        w.tickWallBehavior(0.0f, false);
+        CHECK(nearf(w.wallAlpha, 1.0f), "Pixel Art Wall troll fade: no fade over solid ground");
+        w.tickWallBehavior(0.0f, true);
+        CHECK(nearf(w.wallAlpha, 0.25f), "Pixel Art Wall troll fade: fades over an empty tile");
+        w.behavior = 3;
+        w.age = 5;
+        w.tickWallBehavior(500.0f, false);
+        CHECK(w.wallAlpha == 0.0f, "Pixel Art Wall Blinking: hidden for the first 16 ticks");
+        w.age = 20;
+        w.tickWallBehavior(500.0f, false);
+        CHECK(w.wallAlpha == 1.0f, "Pixel Art Wall Blinking: shown for the next 16");
+        w.behavior = 5;
+        w.tickWallBehavior(10.0f, false);
+        CHECK(w.wallAlpha == 1.0f, "Pixel Art Wall Appear if near: full under 20 px");
+        w.tickWallBehavior(80.0f, false);
+        CHECK(w.wallAlpha == 0.0f, "Pixel Art Wall Appear if near: invisible from 70 px");
+        w.behavior = 2;
+        w.tickWallBehavior(40.0f, false);
+        CHECK(!w.vanish, "Pixel Art Wall Disappear: stays at 40 px");
+        w.tickWallBehavior(10.0f, false);
+        CHECK(w.vanish, "Pixel Art Wall Disappear: goes under 32 px");
+    }
+    // A 32 x 32 solid box (a 2 x 2 Crate) for the shared push-out rules.
+    StageGizmo wall{6065, 100, 100, true};
+    wall.wTiles = 2;
+    wall.hTiles = 2;
     SolidHit h = resolveAgainstRect(90, 110, 102, 126, 0, wall.left(), wall.top(), wall.right(), wall.bottom());
-    CHECK(h.hit && !h.landOn && nearf(h.dx, -2.0f), "Pixel Art Wall: Mario overlapping from the left is pushed out left");
+    CHECK(h.hit && !h.landOn && nearf(h.dx, -2.0f), "Solid box: Mario overlapping from the left is pushed out left");
     h = resolveAgainstRect(125, 110, 137, 126, 0, wall.left(), wall.top(), wall.right(), wall.bottom());
-    CHECK(h.hit && nearf(h.dx, 7.0f), "Pixel Art Wall: from the right pushed out right");
+    CHECK(h.hit && nearf(h.dx, 7.0f), "Solid box: from the right pushed out right");
     h = resolveAgainstRect(110, 85, 122, 102, 1, wall.left(), wall.top(), wall.right(), wall.bottom());
-    CHECK(h.hit && h.landOn && nearf(h.landY, 100.0f), "Pixel Art Wall: landing on top");
+    CHECK(h.hit && h.landOn && nearf(h.landY, 100.0f), "Solid box: landing on top");
     h = resolveAgainstRect(10, 10, 22, 26, 0, wall.left(), wall.top(), wall.right(), wall.bottom());
-    CHECK(!h.hit, "Pixel Art Wall: no overlap, no hit");
+    CHECK(!h.hit, "Solid box: no overlap, no hit");
     // Beta 5.1 crate jitter: top / bottom contact before the sideways push.
     h = resolveAgainstRect(110, 92, 122, 108, 9, wall.left(), wall.top(), wall.right(), wall.bottom());  // fast fall, 8 px in
     CHECK(h.hit && h.landOn && nearf(h.landY, 100.0f) && nearf(h.dx, 0.0f), "Solid rect: a fast fall lands on top (no sideways shove)");
@@ -1065,21 +1125,20 @@ static void inGame(const std::vector<std::string>& dirs) {
         };
         auto ticks = [&](int n) { for (int i = 0; i < n; ++i) v.tick(); };
 
-        // Pixel Art Wall (6063, guess): solid, Mario cannot walk into it.
+        // Pixel Art Wall (6063) is a picture layer, not a solid (Demo 2.1: no collision key, visibility-only Behaviors): Mario walks
+        // through it, and dropped over one he falls to the floor (Splunkin Groveyard's trees stand in his path).
         v.newLevel("b3wall");
-        put(v, "EventObject", {{"Type", 6063}, {"X", 200.0}, {"Y", 176.0}, {"Width", 2}, {"Height", 2}});
+        put(v, "EventObject", {{"Type", 6063}, {"X", 220.0}, {"Y", 208.0}, {"Width", 2}, {"Height", 2}});
         v.startPlaytest(150, 208);
         key(SDLK_RIGHT, true);
         ticks(150);
         key(SDLK_RIGHT, false);
-        CHECK(v.playerX() < 200.0f && v.playerX() > 150.0f, "Pixel Art Wall in play: Mario stops at the wall");
-
-        // Pixel Art Wall tiled 3 x 2 (F28): the whole Width x Height area is the wall; Mario dropped over the third column stands on its top.
+        CHECK(v.playerX() > 260.0f, "Pixel Art Wall in play: Mario walks through it");
         v.newLevel("b3wall3");
-        put(v, "EventObject", {{"Type", 6063}, {"X", 200.0}, {"Y", 144.0}, {"Width", 3}, {"Height", 2}});
+        put(v, "EventObject", {{"Type", 6063}, {"X", 240.0}, {"Y", 144.0}, {"Width", 3}, {"Height", 2}});
         v.startPlaytest(240, 100);
         ticks(60);
-        CHECK(std::fabs(v.playerY() - 144.0f) < 0.5f, "Pixel Art Wall 3 x 2: Mario stands on top of its third column (y 144)");
+        CHECK(v.playerY() > 200.0f, "Pixel Art Wall 3 x 2: Mario dropped over it falls through to the floor");
 
         // Crate (6065, guess): Mario pushes it along the floor.
         v.newLevel("b3crate");
@@ -1949,9 +2008,13 @@ static void customEnemy() {
     still2.tick(floorOnly, 208.0f);
     CHECK(still2.currentPictureId() == "S1", "Custom Enemy: a standing one shows the base list");
     CustomEnemy flip(100.0f, 208.0f, resolveCustomEnemy({{"Type", 3068}, {"AbleToFlip", true}}, nullptr));
-    CHECK(!flip.flipX(), "Custom Enemy: facing left, the picture is not mirrored");
+    CHECK(flip.flipX(), "Custom Enemy: AbleToFlip mirrors the right-facing art while it heads left (2.1 +0xf0 = vx < 0)");
     flip.setFaceLeft(false);
-    CHECK(flip.flipX(), "Custom Enemy: AbleToFlip mirrors the picture when it faces right");
+    CHECK(!flip.flipX(), "Custom Enemy: heading right, the picture is drawn as it is");
+    CustomEnemy flipDefault(100.0f, 208.0f, resolveCustomEnemy({{"Type", 3068}}, nullptr));
+    CHECK(flipDefault.spec().ableToFlip && flipDefault.flipX(), "Custom Enemy: AbleToFlip absent = true (2.1 memory dump)");
+    CustomEnemy noFlip(100.0f, 208.0f, resolveCustomEnemy({{"Type", 3068}, {"AbleToFlip", false}}, nullptr));
+    CHECK(!noFlip.flipX(), "Custom Enemy: AbleToFlip false never mirrors");
     CustomEnemy grav(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 1}, {"MVR_Gravity", 0.6}}, nullptr));
     CustomEnemy grav0(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 1}}, nullptr));
     for (int i = 0; i < 10; ++i) {

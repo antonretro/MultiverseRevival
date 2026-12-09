@@ -449,6 +449,7 @@ void AppContext::applyWindow() {
     // Options > Display > VSync: on = the screen paces frames; off = a frame limiter at the Frame rate (applied live,
     // SDL_RenderSetVSync). 3DS / Wii U keep their VSync.
     loop.setOneFramePerTick(config.frameRate == mvr::GameConfig::Fps60);
+    loop.setLockstep(!args.recordFile.empty());  // --record: one tick per video frame
 #if !defined(__3DS__) && !defined(__WIIU__) && !defined(__WII__)
     const bool vsyncOn = config.vsync && window.setVSync(true);
     if (!config.vsync) window.setVSync(false);
@@ -658,20 +659,25 @@ void AppContext::tickAttract() {
     if ((attractX >= maxX || ++demoTick >= 60 * 20) && !attractFx.active()) attractFx.start(Fx::FadeOut, 40);
 }
 
-void AppContext::showIntro() {
+void AppContext::showIntro(bool afterDeath) {
+    bool selecting = false;
     {  // the row of heroes uses the playing style's own sheets (the ones the level draws them with)
         SpriteSheet heads[5];
-        std::vector<int> roster;  // Mario, Luigi, Blue Toad, Yellow Toad, and Peach only where the style has a real Peach sheet
-        for (size_t i = 0; i < character::kNames.size(); ++i) {
-            heads[i] = viewer.characterHead(character::kNames[i]);
-            if (viewer.characterAvailable(character::kNames[i]) && viewer.styleRules().characterAllowed(character::kNames[i]) &&
-                viewer.stageAllowsCharacter(character::kNames[i]))  // Beta 5.1: a level that forces a hero offers only that one
-                roster.push_back(static_cast<int>(i));
-        }
-        if (roster.empty()) roster.push_back(0);  // nothing allowed: Mario (stageCharacter's fallback)
+        for (size_t i = 0; i < character::kNames.size(); ++i) heads[i] = viewer.characterHead(character::kNames[i]);
+        // Demo 2.1's character select (character::introPlan / introRoster [C]): a stage listing 2+ playable heroes gets the
+        // blocking select, the first listed one highlighted; a stage listing nobody keeps the non-blocking card with every
+        // playable hero and the Options choice (the roster rule, ours). After a death / time-up the hero is kept (flag +0x24).
+        // Skip Stage Intro: no select and no forced first hero (the Options hero plays when the stage lists it).
+        const character::IntroPlan plan = character::introPlan(
+            viewer.stageListedCharacters(),
+            [&](const std::string& who) { return viewer.characterAvailable(who) && viewer.styleRules().characterAllowed(who); },
+            viewer.character(), afterDeath, config.skipStageIntro);
+        const std::vector<int>& roster = plan.roster;
+        selecting = plan.selecting;
+        if (!plan.startAs.empty()) viewer.setCharacter(plan.startAs);  // 2.1 highlights (and starts as) the first listed hero
         intro.setRoster(roster);
         // Only one hero can play here while another was chosen: say so on the card instead of a silent swap (Beta 5.1).
-        intro.setForcedNote(roster.size() == 1 && character::normalize(config.character) != viewer.character()
+        intro.setForcedNote(!afterDeath && roster.size() == 1 && character::normalize(config.character) != viewer.character()
                                 ? std::string("This level: ") + character::displayName(viewer.character()) + " only"
                                 : std::string());
         intro.setHeads(heads, viewer.textures());
@@ -679,6 +685,7 @@ void AppContext::showIntro() {
     intro.setHd(StyleCatalog::isHdStyle(viewer.dataDirs(), viewer.styleName()));  // HD style: the character art is smooth (hd-ui-art)
     const std::string credited = viewer.currentFile().empty() ? std::string() : creditedCreator(viewer.currentFile());  // a Discord level: its forum author
     intro.open(viewer.worldTitle(), viewer.lives(), viewer.infiniteLives(), credited.empty() ? viewer.level().creator : credited, viewer.character());
+    intro.setSelecting(selecting);  // waits for the pick (StageIntroCard::setSelecting)
     intro.setWorldLabel(mvr::StageIntroCard::worldLabelFor(viewer.hudWorldName(), viewer.worldTitle()));  // "WORLD 1-3" in the top strip
     intro.setAbilities(viewer.abilityFlags());  // ability cards along the bottom (GameStateStageIntro FUN_005e6c30)
     intro.setClearConditions(viewer.clearConditions());  // the clear condition card above them (ours, MM2)

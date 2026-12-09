@@ -645,7 +645,7 @@ void LevelViewer::drawPixelArt(int cx, int cy, DrawPass pass) {
 }
 
 // 6044 shows frame animFrame() of its PixelArtID list; 6063 steps through its list the same way (2.1 PixelArtWall list mode 1). Same drawing as 6040 (scaled picture,
-// top-left at X/Y, alpha = Opacity). Returns nothing if the picture does not exist (the placeholder is drawn instead).
+// alpha = Opacity), anchored bottom-centre (6044 at its picture, 6063 at its whole Width x Height block). Returns nothing if the picture does not exist (the placeholder is drawn instead).
 void LevelViewer::drawGizmoArt(int cx, int cy, DrawPass pass) {
     Batch2State& b = b2_;
     for (const StageGizmo& g : b3_.gizmos) {
@@ -662,11 +662,15 @@ void LevelViewer::drawGizmoArt(int cx, int cy, DrawPass pass) {
         const int rows = g.type == 6063 ? std::max(1, g.hTiles) : 1;
         const float tileW = static_cast<float>(im.width * g.scale);
         const float tileH = static_cast<float>(im.height * g.scale);
-        SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(std::clamp(g.opacity, 0, 100) * 255 / 100));
+        const float share = g.type == 6063 && playing_ ? g.wallAlpha : 1.0f;  // Behavior fade (StageGizmo::tickWallBehavior)
+        if (share <= 0.0f) continue;
+        SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(std::clamp(g.opacity, 0, 100) * 255 / 100 * share));
         SDL_Rect src{0, 0, im.width, im.height};
         const int flip = (g.flipH ? SDL_FLIP_HORIZONTAL : 0) | (g.flipV ? SDL_FLIP_VERTICAL : 0);
-        const float ox = g.type == 6044 ? g.x - tileW * 0.5f : g.x;  // 6044 Animated Pixel Art: bottom-center origin (Beta 5.1 row 48)
-        const float oy = g.type == 6044 ? g.y - tileH : g.y;
+        // 6044 Animated Pixel Art: bottom-center origin (Beta 5.1 row 48). 6063 Pixel Art Wall: bottom-centre of the whole
+        // cols x rows block (Demo 2.1, measured; GizmosBatch4.h left() / top()).
+        const float ox = g.type == 6044 ? g.x - tileW * 0.5f : g.x - cols * tileW * 0.5f;
+        const float oy = g.type == 6044 ? g.y - tileH : g.y - rows * tileH;
         for (int ry = 0; ry < rows; ++ry) {
             for (int rx = 0; rx < cols; ++rx) {
                 const WorldDst dst = worldDst(ox + rx * tileW, oy + ry * tileH, tileW, tileH, cx, cy);

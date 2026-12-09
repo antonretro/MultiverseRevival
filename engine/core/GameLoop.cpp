@@ -51,6 +51,14 @@ void GameLoop::run(const Callbacks& cb) {
         last = now;
 
         int steps = 0;
+        if (lockstep_) {  // recording: exactly one tick per frame, as fast as the machine goes (the video is 60 fps of ticks)
+            cb.tick();
+            ++ticks_;
+            accumulator = 0.0;
+            cb.render(1.0);
+            countFrame();
+            continue;
+        }
         while (accumulator >= kTickSeconds && steps < kMaxTicksPerFrame) {
             cb.tick();
             ++ticks_;

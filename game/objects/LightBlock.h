@@ -5,10 +5,11 @@
 namespace mvr {
 
 // 6041 Light Block: portable glowing block that illuminates dark levels.
-// Original: LightBlock (v7.8 class name; EventObjectFactory case 0x1799).
-// ctor @ 0x006a77d0, vf43 (lighting) @ 0x006a7980, vf2 (properties) @ 0x006a7820.
+// Original: Demo 2.1 LightBlock [C] (recovery/export/MarioDemo21/decomp/_vtables/LightBlock.c: light tick vf45 @004f7430,
+// draw vf55 @004f72a0, light radius getter vf334 @004bb2e0 read by the stage light pass FUN_005840b0).
+// v7.8: ctor @ 0x006a77d0, vf43 (lighting) @ 0x006a7980, vf2 (properties) @ 0x006a7820.
 // Status: confirmed unless marked.
-//   Radius     circular light radius (default 96 px)                                 (confirmed)
+//   Radius     light radius while on (96 px in our darkness pass; 2.1's own scale is 40 + a small wobble [I])
 //   Carry      Pick up and throw mechanics matching POW blocks                       (confirmed)
 class LightBlock {
 public:
@@ -23,11 +24,13 @@ public:
     void setCarried(bool c) { carried_ = c; }
     void setPosition(float x, float y) { x_ = x; y_ = y; }
 
-    // Glow (v7.8-2023 LightBlock vf43 @ 0x00460790 / draw vf48 @ 0x004605d0, Mario78 decomp [C]; Demo 2.1 draws the same:
-    // its Rolla Koopa Lane capture shows the 50 / 50 mix below). `lit` 0..100 starts at 0 and each tick moves 30 % of the way
-    // (DAT_008ca3d8 = 0.3 [C]) to 100 while the block is on, to 0 while off, truncated to a whole number. LightingCycle
-    // (level key, default 0 [I]) picks when it is on from the stage tick t: 0 always; 1 t % 240 < 120; 2 t % 240 >= 120;
-    // 3..6 the quarter (t % 480) / 120 == cycle - 3; anything else never [C].
+    // Glow (Demo 2.1 LightBlock vf45 @004f7430 / draw vf55 @004f72a0 [C]; v7.8 vf43 @ 0x00460790 / vf48 @ 0x004605d0 is the
+    // same). `lit` 0..100 starts at 0 and each tick moves 30 % of the way (DAT_00c325bc = 0.3 [C]) to 100 while the block is
+    // on, to 0 while off, truncated to a whole number. LightingCycle (the object's own field +0x144, default 0 [C]) picks
+    // when it is on from the stage frame counter t (+0x36c, from 0 each stage run): 0 always; 1 t % 240 < 120;
+    // 2 t % 240 >= 120; 3..6 the quarter (t % 480) / 120 == cycle - 3; anything else never [C].
+    // Light radius (+0x13c, starts at 0): eases each tick toward the on radius while on and toward 0 while off; a gap
+    // under 22 moves 1 px, a larger one 10 % of the gap (DAT_00c32590 = 0.1) [C]. So an off block lights nothing.
     // Drawn: below 100 the dark frame 0x83 and over it the lit frame 0x82 at alpha lit * 255 / 100; at 100 only 0x82 [C].
     void setCycle(int c) { cycle_ = c; }
     int lit() const { return lit_; }
@@ -41,11 +44,19 @@ public:
         default: return false;
         }
     }
+    int lightRadius() const { return lightRadius_; }
     void tickLight(int64_t t) {
-        if (on(t)) {
+        const bool isOn = on(t);
+        if (isOn) {
             if (lit_ <= 99) lit_ = static_cast<int>(static_cast<float>(100 - lit_) * 0.3f + static_cast<float>(lit_));
         } else if (lit_ >= 1) {
             lit_ = static_cast<int>(static_cast<float>(lit_) - static_cast<float>(lit_) * 0.3f);
+        }
+        const int target = isOn ? static_cast<int>(radius_) : 0;
+        const int gap = target - lightRadius_;
+        if (gap != 0) {
+            if ((gap < 0 ? -gap : gap) < 22) lightRadius_ += gap > 0 ? 1 : -1;
+            else lightRadius_ = static_cast<int>(static_cast<float>(gap) * 0.1f + static_cast<float>(lightRadius_));
         }
     }
 
@@ -69,6 +80,7 @@ private:
     bool carried_ = false;
     int cycle_ = 0;
     int lit_ = 0;
+    int lightRadius_ = 0;
 };
 
 }  // namespace mvr

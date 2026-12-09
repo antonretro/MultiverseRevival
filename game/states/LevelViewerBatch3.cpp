@@ -582,8 +582,10 @@ void LevelViewer::spawnBatch3() {
                     StageGizmo g{type, x, y, true};
                     // Animated Pixel Art 6044 reads IsFront into the same PixelArt field as Pixel Art 6040 (PixelArtAnimation /
                     // PixelArt loaders, Mario78 decomp [C]): without it, behind the tiles like 6040 (Anthony: waterfalls drew
-                    // over the cliffs). The others keep their old default.
-                    g.front = type != 6044;
+                    // over the cliffs). Pixel Art Wall 6063 too: across every level the original game reports IsFront false for
+                    // every wall whose file has no IsFront key (3,686 of 3,686; files only store true) [C, parity dumps
+                    // 2026-12-08]. A front default drew Splunkin Groveyard's bushes over Mario. The others keep their old default.
+                    g.front = type != 6044 && type != 6063;
                     if (auto f = o.find("IsFront"); f != o.end() && f->is_boolean()) g.front = f->get<bool>();
                     g.layer = num(o, "Layer", 0);
                     g.opacity = num(o, "Opacity", 100);
@@ -1186,7 +1188,7 @@ void LevelViewer::updateBatch3() {
     // Light Blocks (6041).
     for (LightBlock& lb : b3_.lightBlocks) {
         lb.tick(stageGravity_, stageH);
-        lb.tickLight(static_cast<int64_t>(tick_));
+        lb.tickLight(static_cast<int64_t>(playClock_));  // 2.1's stage frame counter (+0x36c), from 0 each run
     }
 
     // Cannons (6024) and Cannon Balls (3037).
@@ -1405,26 +1407,45 @@ void LevelViewer::updateBatch3() {
         const float pcx = px, pcy = py - ph * 0.5f;
         for (StageGizmo& g : gz) {
             g.tick();
-            // Wall size = the largest of its frames' pictures times Scale (6063 steps through its whole list, so the box must
-            // not depend on the frame shown nor on the first picture alone), else Width / Height tiles.
+            // Wall piece size = its FIRST picture times Scale, 16 x 16 without one (Demo 2.1 vf332 @00500f70 [C]); the block is
+            // Width x Height pieces (StageGizmo::width / height).
             if (g.type == 6063 && g.wPx <= 0) {
-                for (const std::string& id : g.ids)
+                g.wPx = g.hPx = 16.0f;
+                if (!g.ids.empty())
                     for (const PixelArtImage& im : b2_.images)
-                        if (im.id == id) {
-                            g.wPx = std::max(g.wPx, static_cast<float>(im.width * g.scale));
-                            g.hPx = std::max(g.hPx, static_cast<float>(im.height * g.scale));
+                        if (im.id == g.ids.front()) {
+                            g.wPx = static_cast<float>(im.width * g.scale);
+                            g.hPx = static_cast<float>(im.height * g.scale);
                             break;
                         }
             }
+            if (g.type == 6063 && g.active && playing_) {
+                // Behavior (fade / smoke / blink / appear), Demo 2.1 @004f6720 [C]: Mario's distance to the wall's box.
+                const float pw = player_.halfWidth() * 2.0f;
+                const float l = g.left(), t = g.top(), r = g.right(), b = g.bottom();
+                const bool overlap = px + pw * 0.5f > l && px - pw * 0.5f < r && py > t && py - ph < b;
+                float d = 0.0f;
+                if (!overlap) {
+                    const float dx = (l + r) * 0.5f - pcx, dy = (t + b) * 0.5f - pcy;
+                    d = std::max(0.0f, std::sqrt(dx * dx + dy * dy) - (g.width() + g.height()) * 0.25f - (pw + ph) * 0.25f);
+                }
+                if (g.behavior == 1 && !g.trollChecked) {  // once: is some tile under the wall empty? (@004f6bd0)
+                    g.trollChecked = true;
+                    for (int ty = static_cast<int>(std::floor(t / T)); ty * T < b && !g.trollable; ++ty)
+                        for (int tx = static_cast<int>(std::floor(l / T)); tx * T < r && !g.trollable; ++tx)
+                            if (collisionAt(tx, ty) == TileCollision::None) g.trollable = true;
+                }
+                g.tickWallBehavior(d, g.trollable);
+                if (g.vanish) {
+                    g.active = false;
+                    dustPuff((l + r) * 0.5f, (t + b) * 0.5f, 4);  // smoke stand-in for effect 0x13bf / 0x1391 [I for the art]
+                }
+            }
         }
-        auto wallAt = [&](int tx, int ty) {
-            for (const StageGizmo& g : gz)
-                if (g.active && g.type == 6063 && tx * 16.0f < g.right() && tx * 16.0f + 16 > g.left() && ty * 16.0f < g.bottom() && ty * 16.0f + 16 > g.top()) return true;
-            return false;
-        };
+        // Pixel Art Walls (6063) are pictures, not solids (Demo 2.1: no collision key, visibility-only Behaviors; GizmosBatch4.h).
         const StageGizmo::SolidFn crateSolid = [&](int tx, int ty) {
             const TileCollision c = collisionAt(tx, ty);
-            return c == TileCollision::Solid || c == TileCollision::SemiSolid || wallAt(tx, ty);
+            return c == TileCollision::Solid || c == TileCollision::SemiSolid;
         };
         // Magnets pull Mario and crates sideways (weak, constant).
         for (const StageGizmo& m : gz) {
@@ -1444,7 +1465,7 @@ void LevelViewer::updateBatch3() {
         }
         crateRideNow_ = nullptr;
         for (StageGizmo& g : gz) {
-            if (!g.active || (g.type != 6063 && g.type != 6065)) continue;
+            if (!g.active || g.type != 6065) continue;  // only Crates are solid for Mario (6063 is a picture layer)
             const float cx0 = player_.x(), cy0 = player_.y();
             const SolidHit h = resolveAgainstRect(cx0 - player_.halfWidth(), cy0 - ph, cx0 + player_.halfWidth(), cy0, player_.vy(), g.left(), g.top(), g.right(), g.bottom());
             // Riding a crate that moves (sinks, bobs in water, gets pushed): while Mario stood on it last tick and his feet are still
@@ -1790,7 +1811,8 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         SDL_Texture* t = moTex;
         // The glow (LightBlock.h): dark 0x83 under the lit 0x82 at alpha lit * 255 / 100 until fully lit [C].
         if (sheetWithFrame("MapObject", 0x82, s, t)) {
-            const int lit = std::clamp(lb.lit(), 0, 100);
+            // In the editor the block is not ticked, so it is drawn lit, matching its palette icon (0x82).
+            const int lit = playing_ ? std::clamp(lb.lit(), 0, 100) : 100;
             if (lit < 100) {
                 const SpriteSheet* ds = mo;
                 SDL_Texture* dt = moTex;
@@ -2186,8 +2208,12 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         // [C art: Demo 2.1 Etc.png; which bubble per Trigger is measured: Beginner Brothers 1 / Mushroomlion (Trigger 1) show
         // "!!", Rolla Koopa Lane (Trigger 0) shows "...."]. Drawn at 160/255 alpha, centred on X, its bottom (offset 8,13) 4 px
         // over a picture NPC's top and 6 px over a sheet NPC's frame top [measured from 2.1 captures, E:/mvr_tmp/parity].
-        // Ours: hidden while our press-to-talk prompt shows over the NPC (no two bubbles).
-        if (playing_ && !npc.isTalking() && !npc.message().empty() && !(npc.inRange() && npc.waitsForPress(pressToTalk_))) {
+        // Ours: hidden exactly while our press-to-talk prompt is over this NPC (no two bubbles): when talkPrompt() wants it
+        // (same test: not dying, no dialogue open) and while that prompt is still fading out (talkSmooth_, ~0.27 s).
+        const int npcIdx = static_cast<int>(&npc - b3_.npcs.data());
+        const bool promptWanted = dyingTicks_ == 0 && !dlg_.on && npc.inRange() && npc.waitsForPress(pressToTalk_);
+        const bool promptShown = talkSmooth_.id == npcIdx && (talkSmooth_.want || talkSmooth_.a > 0.0f);
+        if (playing_ && !npc.isTalking() && !npc.message().empty() && !promptWanted && !promptShown) {
             const int hint = npc.trigger() == NonPlayerCharacter::Trigger::UpButton ? 0x2b : 0x2a;
             const SpriteSheet* etc = objectSheet("Etc");
             SDL_Texture* etcTex = etc ? textures_->get(etc->image) : nullptr;
@@ -2356,7 +2382,9 @@ void LevelViewer::drawDarkness(int cx, int cy) {
     constexpr float kMarioRadius = 80.0f;  // [guess]
     std::vector<LightSource> lights;
     lights.push_back({static_cast<float>(player_.x() - cx), static_cast<float>(player_.y() - player_.height() * 0.5f - cy), kMarioRadius});
-    for (const LightBlock& lb : b3_.lightBlocks) lights.push_back({lb.x() - cx, lb.y() - cy, lb.radius()});
+    // The eased light radius (LightBlock.h); 2.1's light pass skips a block whose radius is 0 (FUN_005840b0 [C]).
+    for (const LightBlock& lb : b3_.lightBlocks)
+        if (lb.lightRadius() > 0) lights.push_back({lb.x() - cx, lb.y() - cy, static_cast<float>(lb.lightRadius())});
     // 6040 Pixel Art with Brightness > 0 glows in dark environments (radius in pixels, confirmed from devlog).
     for (const PixelArt& pa : b2_.arts) {
         if (!pa.visible() || pa.brightness() <= 0) continue;
