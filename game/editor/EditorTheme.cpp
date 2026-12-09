@@ -559,7 +559,6 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
         if (!previewTarget_) previewTarget_ = SDL_CreateTexture(r_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET,
                                                                 ScreenLayout::kWorldW, ScreenLayout::kWorldH);
         LevelViewer& pv = via ? *via : previewViewer();
-        syncPreviewViewer(pv);
         // setupLevel names the window after the stage it sets up: the sample stage must not leave its name there.
         SDL_Window* win = SDL_RenderGetWindow(r_);
         const std::string title = win ? SDL_GetWindowTitle(win) : "";
@@ -567,6 +566,7 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
         {
             std::optional<prefetch::ShareScope> share;  // the focused card's Apply prefetch is copied, never used up
             if (&pv != &viewer_) share.emplace();
+            syncPreviewViewer(pv);  // (inside the scope: setCharacter loads MarioSmall / MarioBig, which Apply may have asked for)
             rendered = pv.renderPreview(style, theme, previewTarget_);
         }
         if (win) SDL_SetWindowTitle(win, title.c_str());
