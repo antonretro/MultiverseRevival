@@ -34,6 +34,11 @@ BootScreen::BootScreen(Window& w, const std::vector<std::string>& dirs) : window
     int theme = cfg.uiTheme;
     if (const char* th = std::getenv("MVR_UI_THEME")) theme = std::atoi(th);
     edlook::applyToKit(std::clamp(theme, 0, static_cast<int>(edlook::Count) - 1));
+    // Options > UI size (%) from the first frame too, so the boot card is laid out at the player's size and does not jump
+    // when AppContext applies it at 50-100 % (MVR_UI_PERCENT=<n> overrides it for proof shots).
+    int uiPct = cfg.uiScalePercent;
+    if (const char* up = std::getenv("MVR_UI_PERCENT")) uiPct = std::atoi(up);
+    kit::setUiPercent(uiPct);
     logoSetting = cfg.logo;
     if (const char* lg = std::getenv("MVR_LOGO")) logoSetting = lg;  // proof shots: MVR_LOGO=Christmas ...
 }
@@ -161,7 +166,9 @@ void BootScreen::drawCard(SDL_Renderer* r, int pct, float runSec) {
         const float fit = std::min({1.0f, maxH / std::max(1.0f, dh), (cv.w - 24) / std::max(1.0f, dw)});
         const bool crisp = cs >= 1.5f;
         SDL_SetTextureScaleMode(logoTex, crisp ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
-        logoS = crisp ? std::max(1.0f, std::floor(fit * cs)) / cs : fit;
+        // Crisp: the largest whole number of screen pixels per logo pixel, up to 12 % over the space rather than a big shrink
+        // (the title's rule; plain floor() halved the logo at UI 50 %, where a unit is 1.8 px).
+        logoS = crisp ? std::max(1.0f, std::floor(fit * cs * 1.12f)) / cs : fit;
         logoW = dw * logoS;
         logoH = dh * logoS;
     }
