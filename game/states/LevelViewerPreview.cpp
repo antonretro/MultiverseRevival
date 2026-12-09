@@ -83,28 +83,46 @@ std::vector<std::string> LevelViewer::previewThemes(const std::string& style) {
     return names;
 }
 
-void LevelViewer::prefetchStyle(const std::string& style, const std::string& theme) {
-    const StyleCatalog::Pair real = catalog_.real(style, theme);
-    const std::string base = catalog_.settings(real.style).raw().is_object()
-                                 ? catalog_.settings(real.style).raw().value("BaseTheme", std::string()) : std::string();
-    auto lower = [](std::string s) { for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
-    const std::string th = lower(real.theme);
-    struct Pick { uintmax_t size; std::filesystem::path path; };
+namespace {
+std::string lowerName(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+// The sprite sheets of styles (the style, its BaseTheme) a switch / a sample stage of theme `th` (lower case) will load.
+// switchSet: the big ones a style switch waits for (layers, backgrounds, tiles, Mario). Otherwise the sample stage's set
+// (b6-pickerperf): also its item, enemy and object sheets, and the Overworld sheets findThemed falls back to.
+std::vector<fs::path> pickSprites(const std::vector<std::string>& dataDirs, const std::vector<std::string>& styles,
+                                  const std::string& th, bool switchSet, size_t maxFiles, uintmax_t maxBytes) {
+    struct Pick { uintmax_t size; fs::path path; };
     std::vector<Pick> picks;
-    for (const std::string& st : {real.style, base}) {
-        if (st.empty() || hdTextures_) continue;  // HD textures load through their own path (TextureCache::get never takes these)
-        for (const fs::path& f : StyleCatalog::styleFolders(dataDirs_, st)) {
+    auto starts = [](const std::string& s, const char* p) { return s.rfind(p, 0) == 0; };
+    for (const std::string& st : styles) {
+        if (st.empty()) continue;
+        for (const fs::path& f : StyleCatalog::styleFolders(dataDirs, st)) {
             const std::string dir = (f / "Sprite").string();  // spelled as setupLevel's spriteDirs_, so the keys match
             if (!vfs::exists(dir)) continue;
             for (const auto& e : vfs::list(dir)) {
                 const fs::path ep = e.path();
                 if (ep.extension() != ".png") continue;
-                const std::string stem = lower(ep.stem().string());
+                const std::string stem = lowerName(ep.stem().string());
                 if (stem.find('@') != std::string::npos) continue;
-                const bool always = stem.rfind("background", 0) == 0 || stem == "mariosmall" || stem == "mariobig";
-                const bool themed = (stem.rfind("layer", 0) == 0 || stem.rfind("farbackground", 0) == 0 || stem.rfind("tile", 0) == 0) &&
-                                    !th.empty() && stem.find(th) != std::string::npos;
-                if (always || themed) picks.push_back({static_cast<uintmax_t>(e.file_size()), fs::path(dir) / ep.filename()});
+                bool want = false;
+                if (switchSet) {
+                    const bool always = starts(stem, "background") || stem == "mariosmall" || stem == "mariobig";
+                    const bool themed = (starts(stem, "layer") || starts(stem, "farbackground") || starts(stem, "tile")) &&
+                                        !th.empty() && stem.find(th) != std::string::npos;
+                    want = always || themed;
+                } else {
+                    const bool always = starts(stem, "background") || stem == "mariosmall" || stem == "mariobig" ||
+                                        stem == "mapobject" || stem == "vehicle" || stem == "bullet" || stem == "helmet" ||
+                                        stem == "pipe" || stem == "e_goomba";
+                    const bool sheet = starts(stem, "layer") || starts(stem, "farbackground") || starts(stem, "tile") ||
+                                       starts(stem, "item") || starts(stem, "enemy");
+                    const bool named = (!th.empty() && stem.find(th) != std::string::npos) ||
+                                       (!starts(stem, "layer") && !starts(stem, "farbackground") && stem.find("overworld") != std::string::npos);
+                    want = always || (sheet && named);
+                }
+                if (want) picks.push_back({static_cast<uintmax_t>(e.file_size()), fs::path(dir) / ep.filename()});
             }
         }
     }
@@ -112,11 +130,28 @@ void LevelViewer::prefetchStyle(const std::string& style, const std::string& the
     std::vector<fs::path> files;
     uintmax_t total = 0;
     for (const Pick& p : picks) {
-        if (files.size() >= 24 || total + p.size > (24u << 20)) break;
+        if (files.size() >= maxFiles || total + p.size > maxBytes) break;
         files.push_back(p.path);
         total += p.size;
     }
-    prefetch::request(files);
+    return files;
+}
+}  // namespace
+
+std::vector<fs::path> LevelViewer::previewSpriteFiles(const std::string& style, const std::string& theme) {
+    if (hdTextures_) return {};  // HD textures load through their own path (TextureCache::get never takes these)
+    const StyleCatalog::Pair real = catalog_.real(style, theme);
+    const nlohmann::json& raw = catalog_.settings(real.style).raw();
+    const std::string base = raw.is_object() ? raw.value("BaseTheme", std::string()) : std::string();
+    return pickSprites(dataDirs_, {real.style, base}, lowerName(real.theme), false, 40, 64u << 20);
+}
+
+void LevelViewer::prefetchStyle(const std::string& style, const std::string& theme) {
+    const StyleCatalog::Pair real = catalog_.real(style, theme);
+    const std::string base = catalog_.settings(real.style).raw().is_object()
+                                 ? catalog_.settings(real.style).raw().value("BaseTheme", std::string()) : std::string();
+    // (HD textures load through their own path: an empty request, which still cancels an older one's queued files)
+    prefetch::request(hdTextures_ ? std::vector<fs::path>{} : pickSprites(dataDirs_, {real.style, base}, lowerName(real.theme), true, 24, 24u << 20));
 
     // The theme's song decodes in the background too (setupLevel's own steps: the theme's BGM, else the closest track).
     ThemeSettings settings = catalog_.settings(real.style);

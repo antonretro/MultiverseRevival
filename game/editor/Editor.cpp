@@ -190,7 +190,9 @@ Editor::~Editor() {
     drainPreviewLoads();  // theme pictures still being decoded (their surfaces)
     syncPreviewWait(false);  // never leave the "Loading previews" spinner open after the editor goes
     for (auto& [n, t] : charHeads_) if (t) SDL_DestroyTexture(t);
-    bgViewer_.reset();
+    pollPreviewSaves(true);  // theme PNGs still being written (their surfaces)
+    endWarmUp();
+    previewViewer_.reset();
     for (SDL_Texture* icon : toolIcons_) if (icon) SDL_DestroyTexture(icon);
     for (auto& [k, t] : previews_) if (t) SDL_DestroyTexture(t);
     freeCostumeThumbs();
@@ -3310,6 +3312,7 @@ Editor::Action Editor::tick() {
     if (renderResets_ != LevelViewer::renderResets()) dropTexturesAfterReset();
     ++ticks_;
     screenLayout().playView = mode_ == Mode::Playtest;  // the play-test shows the game's own view (Options > View / Zoom)
+    if (!previewSaves_.empty()) pollPreviewSaves();  // new theme PNGs written on a worker thread (any mode)
     if (mode_ == Mode::Edit && bgPreviews_) tickBackgroundPreviews();
     if (ticks_ >= 20 && ticks_ % 30 == 20 && mode_ == Mode::Edit && modern())  // screenshot checks (dev): MVR_EDITOR_DEMO
         if (const char* demo = std::getenv("MVR_EDITOR_DEMO"))
@@ -3359,12 +3362,15 @@ Editor::Action Editor::tick() {
         }
         return Action::None;
     }
-    if (mode_ == Mode::Edit && tab_ == 2 && !modern() && ribbon_ && !previewQueue_.empty()) {  // Themes strip: one picture per frame
+    const bool themeStrip = mode_ == Mode::Edit && tab_ == 2 && !modern() && ribbon_;
+    if (themeStrip && !previewQueue_.empty()) {  // Themes strip: one picture per frame
         auto [style, theme] = previewQueue_.front();
         previewQueue_.erase(previewQueue_.begin());
         makePreview(style, theme, true);
-        if (viewer_.previewing()) viewer_.endPreview();
+        if (viewer_.previewing()) viewer_.endPreview();  // (3DS: drawn by the stage's viewer)
     }
+    // Small-memory platforms: the separate preview viewer goes once the strip is closed (the picker frees it on close too).
+    if (mode_ == Mode::Edit && !themeStrip && !bgPreviews_ && previewViewer_) releasePreviewViewer();
     if (mode_ == Mode::Edit) {
         camX_ += scrollX_ * kScrollSpeed * 100.0 / zoom_;
         camY_ += scrollY_ * kScrollSpeed * 100.0 / zoom_;
@@ -3877,6 +3883,10 @@ void Editor::drawUi() {
         return;
     }
     if (mode_ == Mode::Theme) {
+        // The pictures this frame shows (previewFor fills it): kept until the next render, so every tick between two
+        // renders (GameLoop runs up to 5) works in the same order (b6-pickerperf review: it was cleared each tick).
+        previewSeen_.clear();
+        drawnSinceRender_ = false;
         if (modern()) { drawThemeKit(); return; }
         edlook::fill(r_, {0, 0, uiW(), uiH()}, L().bg);
         drawThemeMenu();

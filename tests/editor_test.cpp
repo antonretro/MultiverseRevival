@@ -1239,6 +1239,15 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         const fs::path previews = saveDir.parent_path() / "ThemePreviews";
         std::error_code ec;
         fs::remove_all(previews, ec);
+        {  // b6-pickerperf: off by default (it held the UI thread 100-3000 ms a picture: the idle editor stuttered)
+            CHECK(!ed.backgroundPreviewsOn(), "The idle editor makes no theme pictures by default");
+            for (int i = 0; i < 300; ++i) ed.tick();
+            ed.waitPreviewSaves();
+            int made = 0;
+            if (fs::exists(previews))
+                for (const auto& f : fs::recursive_directory_iterator(previews)) made += f.path().extension() == ".png";
+            CHECK(made == 0, "...not one PNG after 5 s idle outside the picker");
+        }
         ed.setBackgroundPreviews(true);
         int pngs = 0;
         std::map<std::string, std::pair<double, int>> steps;  // kind -> slowest ms, count
@@ -1252,6 +1261,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         }
         for (const auto& [kind, v] : steps)
             if (*kind.c_str()) std::printf("  background step %-8s slowest %.1f ms (%d)\n", kind.c_str(), v.first, v.second);
+        ed.waitPreviewSaves();  // (PNGs are written on a worker thread)
         if (fs::exists(previews))
             for (const auto& f : fs::recursive_directory_iterator(previews)) pngs += f.path().extension() == ".png";
         CHECK(ed.backgroundPreviewsDone() && pngs > 0, "Idle editor makes the theme pictures in the background (saved as PNG)");
@@ -2278,6 +2288,8 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
         key(ed, SDLK_t, KMOD_LCTRL);
         ed.renderUi();             // queues the visible cards
         for (int i = 0; i < 6; ++i) ed.tick();
+        // b6-pickerperf: a missing picture is drawn after a short pause, once its sheets are decoded (warm-up, at most 60 ticks)
+        for (int i = 0; i < 90; ++i) { ed.renderUi(); ed.tick(); }
         key(ed, SDLK_TAB);         // to the style list
         key(ed, target > cur ? SDLK_DOWN : SDLK_UP);
         for (int i = 0; i < 4; ++i) { ed.renderUi(); ed.tick(); }  // its theme list and first pictures
@@ -2289,6 +2301,7 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
         CHECK(!viewer.levelData().value("Theme", std::string()).empty() &&
                   viewer.levelData().value("Theme", std::string()) == viewer.themeName(), "...and to that style's first theme");
         const fs::path previews = saveDir.parent_path() / "ThemePreviews";
+        ed.waitPreviewSaves();  // (PNGs are written on a worker thread)
         bool png = false;
         if (fs::exists(previews))
             for (const auto& f : fs::recursive_directory_iterator(previews)) png = png || f.path().extension() == ".png";

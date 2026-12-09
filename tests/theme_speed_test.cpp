@@ -66,15 +66,21 @@ static void openPicker(LevelViewer& v, Editor& ed, const char* tag) {
     const double t0 = nowMs();
     key(ed, SDLK_t, KMOD_LCTRL);
     const double call = nowMs() - t0;
-    double first = -1, ready = -1;
+    double first = -1, ready = -1, worst = 0;
+    int slow = 0;  // b6-pickerperf: frames over 33 ms (a visible stutter) while the pictures come in
     for (int i = 0; i < 2400; ++i) {
         char name[64];
         std::snprintf(name, sizeof name, "%s_open_f%02d", tag, i);
+        const double f0 = nowMs();
         frame(v, ed, false, (i == 0 || i == 3 || i == 10 || i == 30) ? name : nullptr);
+        const double fm = nowMs() - f0;
+        worst = std::max(worst, fm);
+        slow += fm > 33.0;
         if (first < 0 && gFirstPicture) first = nowMs() - t0;
         if (i > 2 && LoadingIndicator::get().active() == 0) { ready = nowMs() - t0; break; }
     }
-    std::printf("(a) open picker %-22s call %8.1f  first picture %8.1f  all on screen %8.1f ms\n", tag, call, first, ready);
+    std::printf("(a) open picker %-22s call %8.1f  first picture %8.1f  all on screen %8.1f ms  worst frame %6.1f ms, %d over 33 ms\n",
+                tag, call, first, ready, worst, slow);
 }
 
 // (a2): in the open picker, step down the style list one style at a time; per style the ms until its cards' pictures are all
@@ -85,16 +91,22 @@ static void browseStyles(LevelViewer& v, Editor& ed, int steps, const char* tag)
     for (int s = 0; s < steps; ++s) {
         const double t0 = nowMs();
         key(ed, SDLK_DOWN);
-        double ready = -1;
+        double ready = -1, worstFrame = 0;
+        int slow = 0;
         for (int i = 0; i < 2400; ++i) {
             char name[64];
             std::snprintf(name, sizeof name, "%s_style%d_f%02d", tag, s, i);
+            const double f0 = nowMs();
             frame(v, ed, false, (s == 0 && (i == 0 || i == 5 || i == 15 || i == 40)) ? name : nullptr);
+            const double fm = nowMs() - f0;
+            worstFrame = std::max(worstFrame, fm);
+            slow += fm > 33.0;
             if (i > 2 && LoadingIndicator::get().active() == 0) { ready = nowMs() - t0; break; }
         }
         sum += ready;
         worst = std::max(worst, ready);
-        std::printf("(a) browse %-26s style %2d: cards ready %8.1f ms\n", tag, s + 1, ready);
+        std::printf("(a) browse %-26s style %2d: cards ready %8.1f ms  worst frame %6.1f ms, %d over 33 ms\n", tag, s + 1, ready,
+                    worstFrame, slow);
     }
     std::printf("(a) browse %-26s avg %8.1f  worst %8.1f ms per style\n", tag, sum / std::max(1, steps), worst);
     key(ed, SDLK_ESCAPE);
