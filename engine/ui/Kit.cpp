@@ -48,6 +48,7 @@ struct State {
     const UiSkin* skin = nullptr;
     std::vector<HeadlineFont> headFonts;  // setHeadlineFonts: the theme's own letters first
     bool forcePixel = false;
+    bool forceSmooth = false;  // SmoothText scope: the smooth font even on a pixel canvas (the in-level dialogue box)
     int menuFont = 0;  // b55: 0 Auto (smooth when the canvas is big), 1 HD, 2 Pixel
     bool geomOk = true;
     float alpha = 1;
@@ -265,6 +266,7 @@ const TrueTypeFont* face(Weight w) {
 }
 bool pixelText() {
     State& g = st();
+    if (g.forceSmooth && !g.forcePixel && face(Weight::Regular)) return false;
     return g.forcePixel || g.canvas.pixel || !face(Weight::Regular);
 }
 bool pixelText(Weight w) {
@@ -630,6 +632,9 @@ void shutdown() {
 
 void setPixelFont(const UiSkin* skin) { st().skin = skin; }
 void forcePixelText(bool on) { st().forcePixel = on; }
+bool smoothTextAvailable() { return face(Weight::Regular) != nullptr && !st().forcePixel; }
+SmoothText::SmoothText(bool on) : prev_(st().forceSmooth) { st().forceSmooth = on && smoothTextAvailable(); }
+SmoothText::~SmoothText() { st().forceSmooth = prev_; }
 void setMenuFont(int mode) { st().menuFont = std::clamp(mode, 0, 2); }
 int menuFont() { return st().menuFont; }
 

@@ -4357,6 +4357,11 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
 }
 
 void LevelViewer::render(double alpha) {
+    // No box until this frame's flushLevelMessage() queues one: an early return below never leaves last frame's box (and its
+    // portrait texture pointer) for the UI pass.
+    dlg_.on = false;
+    dlg_.portrait = nullptr;
+    classicText_.lines.clear();
     // The device was reset: the pictures load again before anything is drawn (the stage and the run are left alone).
     if (texturesResets_ != gRenderResets) reloadStyleTextures();
     warmFormSheet();

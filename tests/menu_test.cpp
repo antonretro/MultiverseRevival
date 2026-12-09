@@ -13,6 +13,7 @@
 #include "game/levels/StageRecords.h"
 #include "game/ui/SceneTransition.h"
 #include "game/ui/DialogueBox.h"
+#include "game/ui/DialoguePacing.h"
 #include "engine/platform/Screen.h"
 #include "engine/ui/ButtonGlyph.h"
 
@@ -802,6 +803,14 @@ int main(int, char**) {
                       "dialogue: WordWrap off breaks only at the text's own new lines");
                 CHECK(layoutDialogue(longText, 120, 2, 0, 6 * 0.75f).pages <= layoutDialogue(longText, 120, 2, 0, 6 * 1.25f).pages,
                       "dialogue: Tiny text needs no more pages than ThemeFont text");
+                {  // Beta 6 #29: each page reports per-byte flags for the typewriter: a line end on each line's last byte, emphasis words
+                    const DialogueLayout f = layoutDialogue("Hi there\nWatch the GOOMBAS", 400, 4, 0, 6);
+                    const size_t g = f.pageText.find("GOOMBAS");
+                    CHECK(f.pageFlags.size() == f.pageText.size() && f.pageText == "Hi thereWatch the GOOMBAS" &&
+                              (f.pageFlags[7] & dlgpace::kLineEnd) && !(f.pageFlags[6] & dlgpace::kLineEnd) &&
+                              g != std::string::npos && (f.pageFlags[g] & dlgpace::kEmphasis) && !(f.pageFlags[0] & dlgpace::kEmphasis),
+                          "dialogue: page flags mark line ends and the ALL-CAPS word");
+                }
                 {  // Options > UI size (%) reaches the kit menus and the HUD: a bigger percent is bigger, up to 125%
                     const int before = kit::uiPercent();
                     const int pcts[4] = {50, 75, 100, 125};

@@ -22,7 +22,9 @@
 #include "engine/platform/Vfs.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
+#include "engine/ui/Kit.h"
 #include "game/render/LightMask.h"
+#include "game/ui/DialoguePacing.h"
 
 namespace mvr {
 
@@ -111,6 +113,7 @@ std::string LevelViewer::fillTextTokens(const std::string& text) const {
 }
 
 void LevelViewer::flushLevelMessage() {
+    classicText_.lines.clear();
     if (!pendingMsg_.on) {
         dlg_.on = false;
         return;
@@ -120,19 +123,26 @@ void LevelViewer::flushLevelMessage() {
     if (m.owner != msgOwner_ || tick_ > msgSeenTick_ + 2) {  // a new box, or the same one shown again: from its first page
         msgOwner_ = m.owner;
         msgOpenTick_ = tick_;
-        dlgPage_ = 0;
-        dlgReveal_ = 0;
+        dlgTw_.reset();
         dlgPages_ = 1;
         dlgPageChars_ = 1 << 20;  // until the UI has laid it out, nothing counts as fully typed
-        dlgWait_ = 0;
+        dlgPageText_.clear();
+        dlgPageFlags_.clear();
+        dlgShake_ = 0;
         dlgReleased_ = false;
     }
     msgSeenTick_ = tick_;
+    const size_t revealed = static_cast<size_t>(std::max(0, dlgTw_.reveal));
     if (classicDialogue_) {  // Options > Menu look: Classic: the Beta 4 pixel box in the world pass, typed out, one page
         dlg_.on = false;
+        dlg_.kind = m.kind;  // not drawn, but the typewriter's pace follows the speaker
+        dlg_.speaker = m.speaker;
+        dlg_.effect = m.effect;
         dlgPages_ = 1;
         const std::string text = stripDialogueTags(m.text);  // the pixel box has no effects: {shake}..{/} tags never show as text
         dlgPageChars_ = static_cast<int>(text.size());
+        dlgPageText_ = text;  // the original's stops look at it (Classic has no emphasis / line-end flags)
+        dlgPageFlags_.clear();
         MessageBoxParams p;
         p.screenW = screenLayout().worldW;
         p.screenH = screenLayout().worldH;
@@ -141,14 +151,23 @@ void LevelViewer::flushLevelMessage() {
         p.sourceY = m.sy;
         p.openFrames = static_cast<int>(tick_ - msgOpenTick_);
         p.reduceMotion = reduceMotion_;
-        size_t cut = std::min(text.size(), static_cast<size_t>(dlgReveal_));
+        size_t cut = std::min(text.size(), revealed);
         while (cut > 0 && cut < text.size() && (static_cast<unsigned char>(text[cut]) & 0xC0) == 0x80) --cut;  // whole characters (the coin)
         const std::string shown = m.blocking ? text.substr(0, cut) : text;
-        p.prompt = m.prompt && (!m.blocking || static_cast<size_t>(dlgReveal_) >= text.size());
+        p.prompt = m.prompt && (!m.blocking || revealed >= text.size());
         p.tick = static_cast<int>(tick_);
         if (!m.wordWrap) p.maxTextWidth = 1 << 16;  // WordWrap off: only the text's own new lines break it
         const BitmapFont& font = !m.proportional && speechFontMono_.loaded() ? speechFontMono_ : speechFont_;
-        if (font.loaded()) drawMessageBox(renderer_, *textures_, font, shown, messageBoxStyle(level_.gameTheme), p);
+        // Beta 6 #29 (Anthony: "make sure the text is smooth as well"): where a world pixel is 2+ screen pixels the text leaves
+        // the world's pixel grid and the UI pass draws it smooth on the same lines (the 3DS's 1:1 screen keeps the pixel font).
+        std::vector<MessageBoxParams::Line> lines;
+        const bool smoothText = screenLayout().worldPx >= 2.0 && kit::smoothTextAvailable();
+        if (smoothText) p.textOut = &lines;
+        const MessageBoxStyle st = messageBoxStyle(level_.gameTheme);
+        if (font.loaded()) drawMessageBox(renderer_, *textures_, font, shown, st, p);
+        classicText_.argb = st.text;
+        classicText_.outline = st.outline;
+        for (const MessageBoxParams::Line& l : lines) classicText_.lines.push_back({l.text, l.x, l.y, l.w});
         return;
     }
     dlg_.on = true;
@@ -158,13 +177,29 @@ void LevelViewer::flushLevelMessage() {
     dlg_.srcX = m.sx;
     dlg_.srcY = m.sy;
     dlg_.blocking = m.blocking;
-    dlg_.page = dlgPage_;
-    dlg_.reveal = m.blocking ? static_cast<int>(dlgReveal_) : 1 << 20;
+    dlg_.page = dlgTw_.page;
+    dlg_.reveal = m.blocking ? dlgTw_.reveal : 1 << 20;
     dlg_.openTicks = static_cast<int>(tick_ - msgOpenTick_);
     dlg_.style = level_.gameTheme;
     dlg_.textScale = m.textScale;
     dlg_.wordWrap = m.wordWrap;
     dlg_.effect = m.effect;  // TextEffect (DialogueBox.h)
+    // Beta 6 #29: the name / portrait hop as a page starts, the pop of the last letters, the shake, emphasis words, the portrait.
+    dlg_.pageTicks = m.blocking ? dlgTw_.pageTicks : static_cast<int>(tick_ - msgOpenTick_);
+    dlg_.idleTicks = m.blocking ? dlgTw_.idle : 1 << 20;
+    dlg_.shake = static_cast<float>(dlgShake_) / 8.0f;
+    dlg_.charTicks = dlgpace::voiceFor(static_cast<int>(m.kind), m.speaker, false).charTicks;
+#ifdef __WII__
+    dlg_.emphasis = false;  // the Wii keeps the smooth text but skips the per-letter pop and the box shake (speed)
+#else
+    dlg_.emphasis = m.effect == static_cast<int>(TextEffect::Typewriter);
+#endif
+    dlg_.portrait = m.portrait;
+    dlg_.portraitX = m.portraitSrc.x;
+    dlg_.portraitY = m.portraitSrc.y;
+    dlg_.portraitW = m.portraitSrc.w;
+    dlg_.portraitH = m.portraitSrc.h;
+    dlg_.portraitFlip = m.portraitFlip;
 }
 
 bool LevelViewer::dialogueBlocking() const {
@@ -173,36 +208,36 @@ bool LevelViewer::dialogueBlocking() const {
 }
 
 // While a box waits for you (a Message Block's popup, GameStateMessageBlock; an NPC's talk, GameStateNpcTalk [C]) play
-// waits. The text types out with the "Text" tick at the original's pace (v7.8 [C]): a Message Block 1 character every 5
-// frames, 25 after "."; an NPC / sign every 2 frames, 10 after "." "," "!"; holding the button types one per frame.
-// A press (a fresh Jump / A, Enter, a click or a tap) shows the whole page, then the next page; the last one closes it
-// (Anthony, docs/QUEUE.md item 51; the original waits for the end of the text, then closes on the press).
+// waits. The text types out with the style's "Text" sound (game/ui/DialoguePacing.h): Classic at the original's pace (v7.8
+// [C]: a Message Block 1 character every 5 frames, 25 after "."; an NPC / sign every 2 frames, 10 after "." "," "!"), Modern
+// with each speaker's own voice (pace, stops after . ! ? , and line ends, a pitched blip at most every few ticks, a shake on
+// ALL-CAPS / "!" words). Holding the button types one per frame. A press (a fresh Jump / A, Enter, a click or a tap) shows the
+// whole page, then the next page; the last one closes it (Anthony, docs/QUEUE.md item 51; the original waits for the end of
+// the text, then closes on the press).
 void LevelViewer::tickDialogue() {
     const bool press = (input_.jump && !msgJumpHeld_) || dlgClick_;
     if (!input_.jump) dlgReleased_ = true;  // the jump that hit the block does not count as holding
     const bool held = input_.jump && msgJumpHeld_ && dlgReleased_;
     dlgClick_ = false;
     msgJumpHeld_ = input_.jump;
-    const int pageChars = dlgPageChars_;
-    const bool npc = dlg_.kind != DialogueView::Kind::Message;
-    if (dlg_.effect == static_cast<int>(TextEffect::Instant) && pageChars < (1 << 19)) dlgReveal_ = static_cast<float>(pageChars);  // Instant: no typing
-    if (dlgReveal_ < static_cast<float>(pageChars) && (held || --dlgWait_ <= 0)) {
-        const int at = static_cast<int>(dlgReveal_);
-        dlgReveal_ = static_cast<float>(at + 1);
-        const char c = at < static_cast<int>(dlgPageText_.size()) ? dlgPageText_[static_cast<size_t>(at)] : ' ';
-        const bool pause = npc ? (c == '.' || c == ',' || c == '!') : c == '.';
-        dlgWait_ = npc ? (pause ? 10 : 2) : (pause ? 25 : 5);
-        if (at + 1 <= pageChars) playSE("Text");
+    if (dlgShake_ > 0) --dlgShake_;
+    const int kind = static_cast<int>(dlg_.kind);
+    const dlgpace::Voice voice = dlgpace::voiceFor(kind, dlg_.speaker, classicDialogue_);
+    const dlgpace::Page page{&dlgPageText_, &dlgPageFlags_, dlgPageChars_, dlgPages_};
+    const bool instant = dlg_.effect == static_cast<int>(TextEffect::Instant);
+    const dlgpace::Step s = dlgTw_.tick(voice, kind, page, press, held, instant, classicDialogue_);
+    if (s.blip) {
+        if (classicDialogue_) playSE("Text");
+        else playSEPitched("Text", voice.pitchPct);
     }
-    if (!press) return;
-    if (dlgReveal_ < static_cast<float>(pageChars)) {
-        dlgReveal_ = static_cast<float>(pageChars);  // the whole page at once
-    } else if (dlgPage_ + 1 < dlgPages_) {
-        ++dlgPage_;  // the next page, typed out again
-        dlgReveal_ = 0;
-        dlgWait_ = 0;
-        dlgPageChars_ = 1 << 20;
-    } else {
+#ifndef __WII__  // the Wii: no box shake (speed)
+    if (s.emphasis && !reduceMotion_) dlgShake_ = 8;
+#endif
+    if (s.action == dlgpace::Action::NextPage) {
+        dlgPageChars_ = 1 << 20;  // until the UI lays the new page out
+        dlgPageText_.clear();
+        dlgPageFlags_.clear();
+    } else if (s.action == dlgpace::Action::Close) {
         closeDialogue();
     }
 }
@@ -229,11 +264,12 @@ void LevelViewer::closeDialogue() {
     for (MessageBlock& mb : b3_.messageBlocks) mb.closePopup();
     for (NonPlayerCharacter& n : b3_.npcs)
         if (n.isTalking()) n.finishTalk();
-    dlgPage_ = 0;
-    dlgReveal_ = 0;
+    dlgTw_.reset();
     dlgPages_ = 1;
     dlgPageChars_ = 1 << 20;  // the next box starts untyped even before the UI lays it out (tests, a box with no frame drawn)
-    dlgWait_ = 0;
+    dlgPageText_.clear();
+    dlgPageFlags_.clear();
+    dlgShake_ = 0;
     dlgReleased_ = false;
     swallowJump_ = true;  // the closing press does not make Mario jump
 }
@@ -2048,9 +2084,18 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         SDL_Texture* t = nullptr;
         const int fi = std::clamp(npc.npcType(), 0, 10) * 5 + static_cast<int>((tick_ / 16) & 1);
         const bool drawnArt = npc.isPixelArt() && drawPixelArtById(npc.pixelArtId(static_cast<int>(tick_)), npc.x(), npc.y(), cx, cy, false);
+        SDL_Texture* portrait = nullptr;  // the frame drawn, for the dialogue box's portrait (Beta 6 #29)
+        SDL_Rect portraitSrc{0, 0, 0, 0};
+        const bool flip = npc.facesPlayer() && player_.x() < npc.x();  // signs never flip
         if (!drawnArt) {
-            if (sheetWithFrame("NPC", fi, s, t)) drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, npc.facesPlayer() && player_.x() < npc.x());  // signs never flip
-            else if (sheetWithFrame("MapObject", 3, s, t)) drawFrame(s, t, 3, npc.x(), npc.y(), cx, cy);
+            int drawn = -1;
+            if (sheetWithFrame("NPC", fi, s, t)) { drawFrame(s, t, fi, npc.x(), npc.y(), cx, cy, flip); drawn = fi; }
+            else if (sheetWithFrame("MapObject", 3, s, t)) { drawFrame(s, t, 3, npc.x(), npc.y(), cx, cy); drawn = 3; }
+            if (drawn >= 0 && s && t && drawn < static_cast<int>(s->frames.size())) {
+                const SpriteFrame& f = s->frames[static_cast<size_t>(drawn)];
+                portrait = t;
+                portraitSrc = {f.x, f.y, f.w, f.h};
+            }
         }
         if (npc.isTalking() && !npc.message().empty()) {
             if (!speechFontTried_) {
@@ -2071,6 +2116,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             pendingMsg_.wordWrap = npc.textOptions().wordWrap;
             pendingMsg_.effect = npc.textOptions().effect;
             pendingMsg_.proportional = npc.textOptions().proportional;
+            pendingMsg_.portrait = portrait;
+            pendingMsg_.portraitSrc = portraitSrc;
+            pendingMsg_.portraitFlip = flip;
         }
     }
     for (const MessageBlock& mb : band(b3_.messageBlocks, ObjBand::Low)) {

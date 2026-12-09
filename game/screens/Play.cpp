@@ -200,6 +200,7 @@ void Play::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int
     }
     if (a.viewer.dialogue().on)  // the dialogue box (D14, kit), above the HUD; it reports its pages back to the level
         a.viewer.setDialogueLayout(mvr::drawDialogue(r, a.skin, a.viewer.dialogue(), a.config.reduceMotion));
+    mvr::drawClassicDialogueText(r, a.skin, a.viewer.classicDialogueText());  // the Classic box's text, smooth (Beta 6 #29)
     if (a.run == Run::Tutorial && a.tutTip >= 0 && a.tutTip < static_cast<int>(a.tutScript.tips.size())) {
         const mvr::tutorial::Tip& tip = a.tutScript.tips[static_cast<size_t>(a.tutTip)];
         const std::string text = mvr::tutorial::fillKeys(tip.text, [&](const std::string& act) {

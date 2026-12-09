@@ -33,6 +33,9 @@ public:
     void setSearchDirs(std::vector<std::string> soundDirs, std::vector<std::string> bgmDirs);
 
     void playSE(const std::string& name);
+    // The same effect at another pitch (100 = as recorded; 125 = higher and shorter): the dialogue's talk blips give each speaker
+    // a voice from the style's own "Text" sound (ours). The pitched copy is made once (resampled) and cached with the effect.
+    void playSEPitched(const std::string& name, int pitchPct);
     // Sound effects muted (the title's demo play behind the menu, ours); the music is not affected.
     void setSeMuted(bool on) { seMuted_ = on; }
     // A synthesized General MIDI note (music blocks; engine/audio/NoteSynth.h). Cached per program / note / length / velocity.
@@ -125,5 +128,6 @@ private:
 };
 
 inline void playSE(const std::string& name) { Audio::get().playSE(name); }
+inline void playSEPitched(const std::string& name, int pitchPct) { Audio::get().playSEPitched(name, pitchPct); }
 
 }  // namespace mvr

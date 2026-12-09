@@ -10,7 +10,9 @@
 #include <string>
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
+#include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
+#include "game/ui/DialogueBox.h"
 #include "game/screens/LaunchArgs.h"
 #include "game/states/LevelViewer.h"
 #include "game/ui/Hud.h"
@@ -79,6 +81,8 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
     const char* snap = snapshotDir.c_str();
     SDL_Renderer* r = window.renderer();
     std::string index;
+    std::unique_ptr<TextureCache> shotTex;  // the dialogue box's skin in proof shots (loaded on first use)
+    std::unique_ptr<UiSkin> shotSkin;
     // The world is drawn into the world target and the top-left 416x240 is read back (one pixel per game pixel). Only
     // that rectangle: the target can be bigger than the surface now (HD / taller views), and reading all of it
     // (nullptr) wrote past the surface - heap corruption 0xC0000374 / access violation in --snapshot (ship 67).
@@ -102,6 +106,21 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
         window.endWorld();
         window.beginUi();
         viewer.renderHud();
+        // The dialogue box too (Beta 6 #29 proof shots: the typing across ticks; Classic's smooth text), as the play screen draws it.
+        if (viewer.dialogue().on || !viewer.classicDialogueText().lines.empty()) {
+            if (!shotSkin && !args.dataDirs.empty()) {
+                try {
+                    const std::string sd = (std::filesystem::path(args.dataDirs.front()) / "Resources" / "Sprite").string();
+                    shotTex = std::make_unique<TextureCache>(r);
+                    shotTex->setSearchPaths({sd});
+                    shotSkin = std::make_unique<UiSkin>(UiSkin::load(*shotTex, sd));
+                } catch (const std::exception&) {}
+            }
+            if (shotSkin) {
+                if (viewer.dialogue().on) viewer.setDialogueLayout(drawDialogue(r, *shotSkin, viewer.dialogue(), false));
+                drawClassicDialogueText(r, *shotSkin, viewer.classicDialogueText());
+            }
+        }
         window.endUi();
         int ow = 0, oh = 0;
         SDL_GetRendererOutputSize(r, &ow, &oh);
@@ -134,6 +153,12 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
         if (const char* co = std::getenv("MVR_SHOT_COSTUME")) viewer.wearCostume(std::atoi(co));  // costume proof shots (e.g. 1002 Yumetaro)
         if (std::getenv("MVR_SHOT_STAR")) viewer.addPreviewItem(Item::Kind::Star, 5, 11, 0, 2005);
         if (std::getenv("MVR_SHOT_NOPLAY")) viewer.setPlaying(false);
+        // Dialogue proof shots (Beta 6 #29): MVR_SHOT_DIALOGUE=1 opens the level's first NPC / sign / Message Block at once (with
+        // MVR_SHOT_HUD the box is in the shot); MVR_SHOT_CLASSIC=1 = Options > Menu look: Classic; MVR_SHOT_MENUFONT=0/1/2 =
+        // Options > Menu text Auto / HD / Pixel.
+        if (std::getenv("MVR_SHOT_CLASSIC")) viewer.setClassicDialogue(true);
+        if (const char* mf = std::getenv("MVR_SHOT_MENUFONT")) kit::setMenuFont(std::atoi(mf));
+        if (std::getenv("MVR_SHOT_DIALOGUE")) viewer.showFirstDialogueForShots();
         const int ticks = std::getenv("MVR_SHOT_TICKS") ? std::atoi(std::getenv("MVR_SHOT_TICKS")) : 60;
         const int right = std::getenv("MVR_SHOT_RIGHT") ? std::atoi(std::getenv("MVR_SHOT_RIGHT")) : 0;
         std::string at = std::getenv("MVR_SHOT_AT") ? std::getenv("MVR_SHOT_AT") : std::to_string(ticks);
