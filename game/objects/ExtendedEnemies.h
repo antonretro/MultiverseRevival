@@ -1063,7 +1063,7 @@ struct VariantEnemy {
     static constexpr float kLeapLaunchDecomp = -7.0f;
 
     int type = 3060;
-    float x = 0, y = 0;  // walkers: feet; piranhas: the pipe mouth
+    float x = 0, y = 0;  // walkers: feet; piranhas: the pipe mouth (the feet when fully out; drawY() is the drawn feet)
     bool turnAtLedge = true;
 
     VariantEnemy(int t, float px, float py)
@@ -1079,8 +1079,15 @@ struct VariantEnemy {
     // A bump defeats a walker (Goombrat, Goombud; they die to a plain stomp). Piranhas sit in pipes: not touched [I].
     void bumpDefeat() { if (walks()) gone_ = true; }
     float rise() const { return rise_; }
-    // Where the sprite is drawn: a piranha is drawn rise_ above its pipe mouth.
-    float drawY() const { return isPiranha() ? y - rise_ : y; }
+    // Where the sprite's feet are drawn. A piranha's y is the pipe mouth = its feet when fully out (the placed spot, like the
+    // plain Piranha's out position, Enemy.h sink_); rise_ is how much of its 24 px is out of the pipe, so the feet are
+    // (24 - rise_) below the mouth: hidden in the pipe at 0, standing on the mouth at 24. (It used to be drawn rise_ ABOVE the
+    // mouth: whole on the pipe while hidden, floating 24 px over it when out, and Yoshi's tongue aimed at that floating box.)
+    float drawY() const { return isPiranha() ? y + kPipeHeight - rise_ : y; }
+    // Put the drawn feet at feetY (a catch riding Yoshi's tongue).
+    void setFeet(float feetY) { y = isPiranha() ? feetY - kPipeHeight + rise_ : feetY; }
+    // The whole body, in or out of the pipe: x +-halfWidth, bodyTop()..drawY() (the box the tongue tests, like the plain plant's).
+    float bodyTop() const { return drawY() - (isPiranha() ? kPipeHeight : boxHeight()); }
 
     // solid(tx, ty): collision test. floorY: the lowest the walkers may fall.
     // marioX: Mario's x, used by the Aggressive Piranha's range check (default: far away, so it comes out after its wait).

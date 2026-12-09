@@ -700,7 +700,14 @@ void LevelViewer::updateYoshi() {
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway) continue;
             if (e.kind() == Enemy::Kind::Piranha && e.type() == 0xbcc) continue;
-            if (std::fabs(e.x() - tx) < e.halfWidth() + YoshiVehicle::kTongueReach && ty > e.y() - e.height() - 2.0f && ty < e.y() + 2.0f) {
+            // A plant: only the part out of its pipe (above the mouth) can be reached; one fully inside is not touched, so the
+            // tongue never takes it through the pipe wall (ours [I]: the pipe tiles are in the way).
+            float bodyBottom = e.y();
+            if (e.kind() == Enemy::Kind::Piranha && !e.ceilingPiranha()) {
+                if (e.piranhaSink() >= e.height()) continue;
+                bodyBottom = e.y() - e.piranhaSink();  // the pipe mouth
+            }
+            if (std::fabs(e.x() - tx) < e.halfWidth() + YoshiVehicle::kTongueReach && ty > e.y() - e.height() - 2.0f && ty < bodyBottom + 2.0f) {
                 const bool hold = e.kind() == Enemy::Kind::GreenKoopa || e.kind() == Enemy::Kind::RedKoopa ||
                                   e.kind() == Enemy::Kind::Buzzy || e.kind() == Enemy::Kind::Spiny;
                 // RedKoopa 0xbc1 is held as 0xbba (FUN_005087a0) [C]; it comes back out as a red shell here [I].
@@ -712,11 +719,14 @@ void LevelViewer::updateYoshi() {
                 break;
             }
         }
-        for (VariantEnemy& v : b3_.variants) {  // Aggressive / Jumping Piranha Plants (a plant only while it is out of its pipe)
+        // Aggressive / Jumping Piranha Plants: the same rule as the plain plant above, on the part of the 16 x 24 body that is
+        // out of the pipe (bodyTop() down to the mouth y, or to the feet drawY() while a Jumping one is above the mouth). This box
+        // used to sit 24 px above the drawn plant and skipped a plant with rise <= 4, so the tongue went through it on screen.
+        for (VariantEnemy& v : b3_.variants) {
             if (caught) break;
-            if (v.gone() || !v.isPiranha() || v.rise() <= 4.0f) continue;
-            const float top = v.drawY() - VariantEnemy::kPipeHeight;
-            if (std::fabs(v.x - tx) < v.halfWidth() + YoshiVehicle::kTongueReach && ty > top - 2.0f && ty < v.drawY() + 2.0f) {
+            if (v.gone() || !v.isPiranha() || v.rise() <= 0.0f) continue;
+            if (std::fabs(v.x - tx) < v.halfWidth() + YoshiVehicle::kTongueReach && ty > v.bodyTop() - 2.0f &&
+                ty < std::min(v.drawY(), v.y) + 2.0f) {
                 yv.catchWithTongue(v.type, 0, false);
                 tongueVariants_.push_back(v);
                 v.remove();
@@ -743,7 +753,7 @@ void LevelViewer::placeTongueCatch() {
         e.bubbleAt(x, feet);
         e.bubbleAt(x, feet - (e.y() - feet));  // y() adds a plant's sink: keep the drawn feet on the point
     }
-    for (VariantEnemy& v : tongueVariants_) { v.x = x; v.y = feet + v.rise(); }
+    for (VariantEnemy& v : tongueVariants_) { v.x = x; v.setFeet(feet); }
 }
 
 // Yoshi's tongue (Demo 2.1 YoshiTongue draw FUN_00453eb0 [C]): Bullet.sprite frame 10 (a 4 x 2 strip) every 4 px from the
@@ -1630,18 +1640,35 @@ void LevelViewer::drawBatch3Back(int cx, int cy) {
     }
 }
 
+// Aggressive (3051) / Jumping (3084) Piranha Plants come up out of their pipe like the plain plant: Demo 2.1 draws the plants at
+// 32, behind the tile layer 33 (FUN_0046d530 [C]); render calls this right after drawEnemies(Back), so liquids, back structures
+// and the rest under 32 stay behind them and the part still in the pipe is hidden. In play only (the editor shows them in
+// drawBatch3); one riding Yoshi's tongue is drawn by drawBatch3 too (in front: it is out of the pipe).
+void LevelViewer::drawVariantPiranhas(int cx, int cy) {
+    if (!playing_) return;
+    for (const VariantEnemy& v : b3_.variants) {
+        if (v.gone() || !v.isPiranha()) continue;
+        drawEnemyTypeFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, v.drawY(), false, cx, cy);
+    }
+}
+
+void LevelViewer::drawEnemyTypeFrame(int type, const char* anim, int legacy, float x, float y, bool flip, int cx, int cy,
+                                     double angle, float scale) {
+    if (const ESheet* es = enemySheet(type))
+        if (const SpriteAnimation* a = es->sheet.animation(anim); a && !a->frames.empty()) {
+            const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
+            drawFrame(&es->sheet, es->tex, a->frames[static_cast<size_t>((tick_ % (n * delay)) / delay)], x, y, cx, cy, flip, angle, scale);
+            return;
+        }
+    const SpriteSheet* sheet = nullptr;
+    SDL_Texture* tex = nullptr;
+    if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, x, y, cx, cy, flip, angle, scale);
+    else if (playing_) noteFallback("MISSING_ART", "Enemy " + std::to_string(type) + " (no '" + anim + "' animation, no Enemy frame " + std::to_string(legacy) + ")");
+}
+
 void LevelViewer::drawBatch3(int cx, int cy) {
     auto enemyFrame = [&](int type, const char* anim, int legacy, float x, float y, bool flip, double angle = 0.0, float scale = 1.0f) {
-        if (const ESheet* es = enemySheet(type))
-            if (const SpriteAnimation* a = es->sheet.animation(anim); a && !a->frames.empty()) {
-                const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
-                drawFrame(&es->sheet, es->tex, a->frames[static_cast<size_t>((tick_ % (n * delay)) / delay)], x, y, cx, cy, flip, angle, scale);
-                return;
-            }
-        const SpriteSheet* sheet = nullptr;
-        SDL_Texture* tex = nullptr;
-        if (sheetWithFrame("Enemy", legacy, sheet, tex)) drawFrame(sheet, tex, legacy, x, y, cx, cy, flip, angle, scale);
-        else if (playing_) noteFallback("MISSING_ART", "Enemy " + std::to_string(type) + " (no '" + anim + "' animation, no Enemy frame " + std::to_string(legacy) + ")");
+        drawEnemyTypeFrame(type, anim, legacy, x, y, flip, cx, cy, angle, scale);
     };
 
     const SpriteSheet* mo = objectSheet("MapObject");
@@ -1907,8 +1934,12 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             if (v.gone()) continue;
             if (v.type == 3060 || v.type == 3074)
                 enemyFrame(v.type, "Walk", 168 + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), false);
-            else if (v.type == 3051 || v.type == 3084)
-                enemyFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, v.drawY(), false);
+            else if (v.type == 3051 || v.type == 3084) {
+                // In play a placed plant is drawn behind the tiles (drawBatch3Back); the editor shows it fully out, on the
+                // pipe mouth; one on Yoshi's tongue is drawn here, in front.
+                if (playing_ && list == &b3_.variants) continue;
+                enemyFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, playing_ ? v.drawY() : v.y, false);
+            }
             else
                 enemyFrame(3001, "Walk", static_cast<int>((tick_ / 16) & 1), v.x, v.y, false);
         }

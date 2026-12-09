@@ -169,6 +169,7 @@ public:
     float y() const { return ceilingPiranha() ? y_ + height() - sink_ : y_ + sink_; }
     void setPiranhaDirection(int direction) { piranhaDown_ = kind_ == Kind::Piranha && direction == 2; }
     bool ceilingPiranha() const { return piranhaDown_ && state_ == State::Walk; }
+    float piranhaSink() const { return kind_ == Kind::Piranha ? sink_ : 0.0f; }  // how far a plant is down its pipe (0 = out)
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     float halfWidth() const { return 7.0f; }
