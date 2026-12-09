@@ -24,6 +24,7 @@ struct SDL_Texture;
 namespace mvr {
 
 class LevelThumbnails;
+class StyleCatalog;
 class TextureCache;
 
 // LEVELS: the place for the player's own levels, the game's levels and online levels (title menu "LEVELS").
@@ -163,13 +164,25 @@ public:
     bool readyButtonShown() const { return barRects_[kBarReady].w > 0; }  // after a draw()
     // Activates the footer's "Only show ready levels" button as a click / pad press on it would (tests).
     Action pressReadyButton() { return activateBar(kBarReady); }
+    // #110 (Anthony): stages whose game theme (style) is not installed are HIDDEN by default; "Show stages with missing themes"
+    // (config "ShowMissingThemes", off) lists them greyed with a "Needs theme: <name>" chip. Opening one asks first (kit modal with
+    // the pack's Discord thread, Play anyway, Back). Missing = StyleCatalog::missing (aliases / twins / bases are installed).
+    static constexpr const char* kShowMissingLabel = "Show stages with missing themes";
+    void setShowMissingThemes(bool on);  // the saved setting; does not call the hook
+    bool showMissingThemes() const { return showMissing_; }
+    void setShowMissingHook(std::function<void(bool)> f) { onShowMissing_ = std::move(f); }
+    void toggleShowMissing();
+    bool styleMissing(const std::string& style) const;  // the style needs a theme pack that is not installed
+    bool themesButtonShown() const { return barRects_[kBarThemes].w > 0; }
+    Action pressThemesButton() { return activateBar(kBarThemes); }
+    size_t hiddenByTheme() const { return hiddenByTheme_; }  // stages the last filter left out for a missing theme
 
 private:
     enum class Popup { None, Actions, Confirm, Text, Filter, Detail, Rate, Code };
     enum class Zone { List, Bar };
     enum class TextPurpose { Search, Rename, OnlineCode };
     // kBarSource: ONLINE's server switch; kBarReady: "Only show ready levels" (GAME / ONLINE, when a verdict file loaded)
-    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarSource, kBarReady, kBarCount };
+    enum BarItem { kBarBack, kBarRandom, kBarReset, kBarFilter, kBarSearch, kBarShare, kBarSource, kBarReady, kBarThemes, kBarCount };
 
     std::vector<LevelInfo>& list();
     const std::vector<LevelInfo>& list() const;
@@ -354,6 +367,15 @@ private:
     void markLists();             // the current tab's marks (cache hits after the first list load)
     VerifyMark focusedMark() const;   // the focused GAME / ONLINE row's mark (Listed for the player's own uploads)
     bool askIfBroken(const std::string& playLabel);  // a Broken row: opens the question and returns true
+    bool showMissing_ = false;
+    std::function<void(bool)> onShowMissing_;
+    mutable std::shared_ptr<StyleCatalog> themeCat_;
+    size_t hiddenByTheme_ = 0;
+    std::string missingName_;  // the style the missing-theme modal is about
+    std::string missingThemeOfRow(size_t listIndex) const;  // the focused tab's entry: its missing style's name, or ""
+    std::string focusedMissingTheme() const;
+    bool askIfMissingTheme(const std::string& playLabel);  // a stage with a missing theme: the kit modal; true when it opened
+    void drawMissingBadge(SDL_Renderer* r, kit::FRect rc, int row);
     // Grid / List view (ONLINE): the grid shows big pictures, cols_ cards a line. first_ / scroll_ / visRows_ count lines.
     bool gridView_ = false;
     int cols_ = 1;

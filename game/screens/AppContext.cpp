@@ -280,6 +280,11 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
         config.onlyReadyLevels = on;
         if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
     });
+    levelsHub->setShowMissingThemes(config.showMissingThemes);  // #110
+    levelsHub->setShowMissingHook([this](bool on) {
+        config.showMissingThemes = on;
+        if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+    });
     applyLogo();  // Options > Logo: title + credits
     options.wonder3dAtLaunch = config.wonder3d;  // app/main.cpp read the same file before the window opened
     mvr::relaunch::captureLaunch();  // Options > Wonder 3D backgrounds > Restart now: this exe, these arguments, this folder
