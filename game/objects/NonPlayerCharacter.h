@@ -269,12 +269,16 @@ inline void setNpcFacingKeys(nlohmann::json& o, int mode) {
     }
 }
 
-// The old b6 #31 key "MVRFacePlayer" (true / false) becomes "MVRFacing" (0 Auto / 2 Off); returns 1 when the object changed.
+// The old b6 #31 key "MVRFacePlayer" (true / false, or a number: non-zero = on, as npcFacingOf reads it) becomes "MVRFacing"
+// (0 Auto / 2 Off); returns 1 when the object changed.
 inline int migrateFacingKey(nlohmann::json& o) {
     if (!o.is_object()) return 0;
     const auto it = o.find("MVRFacePlayer");
     if (it == o.end()) return 0;
-    if (!o.contains("MVRFacing") && it->is_boolean()) o["MVRFacing"] = it->get<bool>() ? 0 : 2;
+    if (!o.contains("MVRFacing")) {
+        if (it->is_boolean()) o["MVRFacing"] = it->get<bool>() ? 0 : 2;
+        else if (it->is_number()) o["MVRFacing"] = it->get<double>() != 0.0 ? 0 : 2;
+    }
     o.erase("MVRFacePlayer");
     return 1;
 }

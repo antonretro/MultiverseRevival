@@ -355,6 +355,10 @@ static void expandedBatch3() {
               "NPC facing: MVRFacePlayer false migrates to MVRFacing 2 (Off)");
         nlohmann::json on = {{"Type", 6032}, {"MVRFacePlayer", true}};
         CHECK(migrateFacingKey(on) == 1 && on.value("MVRFacing", -1) == 0 && migrateFacingKey(on) == 0, "NPC facing: MVRFacePlayer true migrates to Auto, once");
+        nlohmann::json num0 = {{"Type", 6032}, {"MVRFacePlayer", 0}}, num1 = {{"Type", 6032}, {"MVRFacePlayer", 1.0}};
+        CHECK(migrateFacingKey(num0) == 1 && num0.value("MVRFacing", -1) == 2 && migrateFacingKey(num1) == 1 &&
+              num1.value("MVRFacing", -1) == 0 && !num1.contains("MVRFacePlayer"),
+              "NPC facing: a numeric MVRFacePlayer migrates too (0 = Off, non-zero = Auto)");
         nlohmann::json ed = {{"Type", 6052}, {"LookAt", 2}, {"MVRFacePlayer", true}};
         setNpcFacingKeys(ed, 2);
         CHECK(ed.value("MVRFacing", -1) == 2 && ed.value("LookAt", -1) == 2 && !ed.contains("MVRFacePlayer"),
