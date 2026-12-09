@@ -248,7 +248,7 @@ void card(SDL_Renderer* r, FRect rc, float lit, Argb area);
 void cardNameStrip(SDL_Renderer* r, FRect card, FRect strip, float lit, Argb area, uint32_t id,
                    const std::function<void(float dy, float alpha)>& label, int holdTicks = 0);  // holdTicks: stay in place first (title row: 25)
 // A soft dark pill/band behind a caption so it reads over a busy picture. Drawn under the text.
-void captionBand(SDL_Renderer* r, FRect rc);
+void captionBand(SDL_Renderer* r, FRect rc, float opacity = 0.74f);  // opacity 0.97 = solid (labels that must read over any picture)
 // Pill page dots centred on cx: `count` dots, `active` wider and in `area`; `widths` (optional, count floats) are the eased widths.
 void pageDots(SDL_Renderer* r, float cx, float y, int count, int active, Argb area, const float* widths = nullptr);
 

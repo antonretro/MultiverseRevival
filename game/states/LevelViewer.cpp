@@ -568,8 +568,10 @@ void LevelViewer::setupLevel() {
     respawn();
     laps.lap("spawn");
 
-    std::string title = "Multiverse Revival — " + status();
-    SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), title.c_str());
+    // The window keeps the plain game name. It used to add status() ("[1/400] <level> (SMB/Athletic, 400x16 tiles)"), a debug
+    // line Anthony saw at the top-left edge over the boot loading screen (the viewer opens its first level at boot 40 %);
+    // status() still goes to the log (app/main.cpp) and to --snapshot's index.txt.
+    SDL_SetWindowTitle(SDL_RenderGetWindow(renderer_), "Multiverse Revival");
 }
 
 bool enemyKind(int type, Enemy::Kind& kind) {
@@ -827,6 +829,8 @@ void LevelViewer::respawn() {
     jumpChain_ = 0;
     landedTick_ = -1000;
     pounding_ = false;
+    poundLandAge_ = -1;
+    poundPressTick_ = false;
     poundCooldown_ = 0;
     resetRoadmap();
     // Restore the level as loaded: used blocks, broken bricks and collected items come back.
@@ -2262,7 +2266,8 @@ bool LevelViewer::enterPipe() {
     for (const Warp& w : warps_) {
         bool inside = false;
         if (w.dir == Warp::Down)
-            inside = input_.down && player_.onGround() && std::fabs(player_.y() - w.y * T) < 0.5f &&
+            inside = input_.down && player_.onGround() && (poundLandAge_ < 0 || poundLandAge_ > 3) &&  // pound: press state 0x10 [C]
+                     std::fabs(player_.y() - w.y * T) < 0.5f &&
                      player_.x() > w.x * T + 4 && player_.x() < (w.x + 2) * T - 4;
         else if (w.dir == Warp::Up)
             inside = input_.up && player_.vy() <= 0.5f && std::fabs((player_.y() - player_.height()) - (w.y + 1) * T) < 4.0f &&
@@ -2365,7 +2370,8 @@ void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form) {
     for (const Warp& w : warps_) {
         bool inside = false;
         if (w.dir == Warp::Down)
-            inside = input_.down && player_.onGround() && std::fabs(player_.y() - w.y * T) < 0.5f &&
+            inside = input_.down && player_.onGround() && (poundLandAge_ < 0 || poundLandAge_ > 3) &&  // pound: press state 0x10 [C]
+                     std::fabs(player_.y() - w.y * T) < 0.5f &&
                      player_.x() > w.x * T + 4 && player_.x() < (w.x + 2) * T - 4;
         else
             inside = input_.right && player_.onGround() && std::fabs(player_.y() - (w.y + 2) * T) < 0.5f &&
@@ -3604,7 +3610,13 @@ void LevelViewer::updateEnemies() {
 
     // Sliding shells knock out every other enemy they touch (not one frozen mid-slide or in Mario's hands: it is not moving).
     for (Enemy& s : enemies_) {
-        if (s.state() != Enemy::State::ShellSliding || s.frozen() || s.held()) continue;
+        // A thrown Galoomba is one too (Beta 6, Anthony: thrown at another Galoomba it "went layered in front of it"). Demo 2.1,
+        // traced (E:/mvr_tmp/gameplay/orig_throw_galoomba_*.csv): state 0x47 knocks out the Goomba / Galoomba it touches (state
+        // 0x4a, vx 1.0 away), even late in its bounces, and its own vx turns back (1.97 -> -1.97).
+        const bool galoombaShot = s.thrown() && s.state() == Enemy::State::Shell;
+        if ((s.state() != Enemy::State::ShellSliding && !galoombaShot) || s.frozen() || s.held()) continue;
+        bool hitAny = false;
+        if (!galoombaShot)  // crates: the kicked shell's attack only (a Galoomba's on crates is not read)
         // Crates: a kicked Koopa / Red Koopa / Buzzy / Dry Bones shell (vf130 / vf186 -> FUN_004686a0) sends attack kind 5 to the
         // events list objects whose box meets its own, skipping a POW or crate it rests on (its bottom 0..2 px into the top) [C]:
         // class 0xb, 3 damage, not Metal (0xc for a giant shell, byte +0x7c: Revival has none).
@@ -3616,8 +3628,10 @@ void LevelViewer::updateEnemies() {
                 e.knockAway(s.x());
                 score_ += 200;
                 playSE("Kicked");
+                hitAny = true;
             }
         }
+        if (galoombaShot && hitAny) s.turnBack();
     }
 
     // A frozen enemy is a block Mario stands on (Ice Flower / ice ball; NSMB rule, inferred). Held like a lift deck: while he stays
@@ -3776,8 +3790,13 @@ void LevelViewer::updateEnemies() {
             }
             else if (e.harmful()) { hurtPlayer(); if (dyingTicks_ > 0) return; }  // Spiny, Piranha: can't be stomped
         } else if (e.galoomba() && e.state() == Enemy::State::Shell) {
-            // A stunned Galoomba just lies there when Mario walks into it without Run (with Run the carry branch above takes it,
-            // 7.8 Galoomba::vfunction201 [C]); a side-touch kick is not decoded, so not guessed
+            // A stunned Galoomba still moving (thrown, bouncing) is kicked when Mario walks into it without Run: Demo 2.1 traced it
+            // going to state 0x47 at vx 3.5 away from him [T]. One lying still just lies there (with Run the carry branch above
+            // takes it, 7.8 Galoomba::vfunction201 [C]); that touch was not traced, so not guessed.
+            if (e.thrown() && e.vx() != 0.0f && !e.kickGraceActive()) {
+                e.galoombaKick(e.x() >= px);
+                playSE("Kicked");
+            }
         } else if (e.state() == Enemy::State::Shell) {
             e.kick(px);
             playSE("Kicked");  // shell kick (EnemyObjectBase::vfunction54, confirmed name; inferred split from stomp)
@@ -4383,6 +4402,8 @@ void LevelViewer::tick() {
             player_.setSlippery(onIce() || onSlipperyCustomBlock());  // Ice 120 / a Custom Block with Friction < 1 under the feet
             PlayerInput in = abilityInput(frozenTicks_ > 0 ? PlayerInput{} : input_);
             if (swallowJump_) in.jump = false;  // the press that closed a message box
+            // Ground pound states 0xe / 0xf / 0x10 read no direction, jump or run (FUN_005dbfa0 / 005dc4a0 / 005dc560 [C]): vx stays 0.
+            if (pounding_ || poundLandAge_ >= 0) in = PlayerInput{};
             // The propeller jump needs empty hands (+0x44 == 0 [C]): carrying, Up + Jump is a normal jump.
             if (form_ == powerup::Form::Propeller && holding() && !player_.swimming()) in.up = false;
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
@@ -4605,7 +4626,7 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     // Spin jump (state 0x1b): the style's "SpinJump" (anim picker _global.c:252923 [C]); a sheet without it keeps the jump frames.
     if (player_.spinJump() && !player_.onGround() && look.animation("SpinJump")) return "SpinJump";
     if (airSpinTicks_ > 0 && !player_.onGround() && look.animation("AirSpin")) return "AirSpin";  // state 0x11 frames [C name]
-    if (pounding_ && look.animation("GroundPound")) return "GroundPound";  // state 0xe frames [C name]; else the fall frames
+    if ((pounding_ || poundLandAge_ >= 0) && look.animation("GroundPound")) return "GroundPound";  // states 0xe / 0xf / 0x10 [C name]
     // Swimming (Demo Mario frame function, states 0x15 / 0x16): sinking (vy > 0) "SwimIdle", rising / stroking "Swim" [C]. Before,
     // Mario showed his jump / fall frames under water.
     if (player_.swimming() && !player_.onGround() && look.animation("Swim"))
@@ -4642,6 +4663,9 @@ LevelViewer::MarioPose LevelViewer::poseFor(const SpriteSheet& look, const std::
     if (marioAnim == "ThrowFire" || marioAnim == "ThrowBoomerang") counter = std::max(0, 8 - throwTicks_);  // elapsed since the throw (ours)
     if (marioAnim == "RideCommand" && yoshiMounted())  // 0x16 - Yoshi's pose timer (Demo 2.1 [C]): a spit (12) starts on the last frame
         counter = std::max(0, YoshiVehicle::kTonguePose - b3_.yoshis[static_cast<size_t>(b3_.yoshiRider)].attackPoseTicks());
+    // Landing stall 0xf / press 0x10: the picker passes "GroundPound" through FUN_005a5f70, the animation's last frame (traced: sprite
+    // 47 of 42..47 the whole stall) [C], whatever the flip reached before landing.
+    if (marioAnim == "GroundPound" && poundLandAge_ >= 0) counter = 1 << 20;
     pose.frames = static_cast<int>(anim->frames.size());
     if (t.stepCounter && styleWalkStride_ > 0.0f) counter = static_cast<int>(walkCycles_ * pose.frames);  // by distance (ours)
     pose.delay = t.delay;

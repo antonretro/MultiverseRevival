@@ -277,6 +277,7 @@ add_library(mvr_game STATIC
     game/states/StyleRules.cpp
     game/states/StyleUnsupported.cpp
     game/ui/Hud.cpp
+    game/ui/RunBar.cpp
     game/ui/ClearConditionUi.cpp
     game/ui/OptionsPreview.cpp
     game/ui/StyleHud.cpp
@@ -1230,4 +1231,10 @@ add_executable(mvr_level_compat tools/level_compat_main.cpp)
 target_link_libraries(mvr_level_compat PRIVATE mvr_engine)
 if(MINGW)
     target_link_options(mvr_level_compat PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# The editor's level bot on one level, headless and fast, with a trace (tuning): build/mvr_levelbot_probe <level> <data folders> [--tries N] [--map out.txt]
+add_executable(mvr_levelbot_probe tests/levelbot_probe.cpp)
+target_link_libraries(mvr_levelbot_probe PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_levelbot_probe PRIVATE -static -static-libgcc -static-libstdc++)
 endif()

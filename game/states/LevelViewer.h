@@ -572,6 +572,10 @@ public:
     size_t scoreFxCount() const { return scoreFx_.size(); }                       // tests: score signs alive
     static int darknessAlpha(int env, size_t lights, uint64_t tick);  // the black layer's alpha of Environment 1 / 2 / 6 (tests/spawn_test.cpp)
     bool stageExists(int stage) const;  // Main always; a sub-stage when the level has one by that name
+    // Read-only, for the level bot's route between stages (game/editor/LevelBot.cpp): the stored sub-stages and the main stage
+    // (the open one when stage() == 0, else the copy kept while a sub-stage is open).
+    const nlohmann::json& subStagesView() const { return subStages_; }
+    const Level& mainStageView() const { return stage_ == 0 ? level_ : mainStage_; }
     // Opens a stage for editing (a missing sub-stage is created blank). The open stage's edits are kept.
     void switchStage(int stage);
     // The whole level as saved: main stage + "SubStage" list with the open stage's edits.
@@ -761,6 +765,11 @@ private:
     bool pounding_ = false, poundDownHeld_ = false;  // card GroundPound 0x200 (LevelViewerAbilities.cpp)
     int poundTicks_ = 0, poundCooldown_ = 0;
     float poundVy_ = 0;
+    // Landing stall (Demo 2.1 state 0xf "GroundPoundDelay", FUN_005dc4a0 [C]): its age, -1 = not in it. Mario stays in the last
+    // pound frame, reads no buttons and does not move until the age passes 12; Down held past age 3 presses again (state 0x10).
+    int poundLandAge_ = -1;
+    bool poundPressTick_ = false;  // the tick after a press (0x10 -> 0xf entry, age stays 0): traced 0x10 every 6 ticks
+    void poundLand(float landVy);  // the landing of state 0xe / 0x10 (FUN_005dbfa0 / FUN_005dc560): blocks, Cannon, dust
     int poundBlockHits_ = 0, poundEnemyHits_ = 0, poundCannons_ = 0;  // blocks / enemies hit, "Cannon" landings (tests)
     void updateGroundPound(bool wasOnGround);
     // Item box (card ItemBox 0x20, LevelViewerAbilities.cpp): the stored item type, -1 = empty (Player +0x154 [C]).
@@ -774,6 +783,7 @@ private:
     void updateItemBox();
 public:
     bool pounding() const { return pounding_; }
+    bool poundStalled() const { return poundLandAge_ >= 0; }  // the landing stall (state 0xf / 0x10)
     int poundBlockHits() const { return poundBlockHits_; }
     int poundEnemyHits() const { return poundEnemyHits_; }
     int poundCannons() const { return poundCannons_; }

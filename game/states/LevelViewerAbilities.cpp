@@ -77,47 +77,75 @@ void LevelViewer::updateItemBox() {
 //   Note / Music -> FUN_0058cc60 (the note block's own reaction: our landing on a note block already does it).
 // Then "Cannon" when landing faster than 1.5, and the dust only when faster than 1.0 [C]. No bounce on landing: state 2
 // (0x6d on some ground) and vy 0 [C].
+// Beta 6 (Anthony: "constant somersaulting, too floaty"). Traced in Demo 2.1 (tools/accuracy/harness/orig_tracer.py, Mario's
+// state / sprite / y / vy every tick, E:/mvr_tmp/gameplay/orig_pound_*.csv) and read in the decomp [C]:
+//   entry (FUN_005d2b50 case 0xe): vx 0; vy -0.5, or -(g / 0.3) * 0.5 when the stage gravity factor g is under 0.3;
+//   fall (FUN_005dbfa0 -> vfunc +0x138 = FUN_005663a0): vy += g * 0.5 for the state's first 8 ticks, then g * 2.5, at most 5.0
+//     (accel x0.25 / max x0.5 in water). With the default g 0.33 that is +0.165 a tick: the 6-frame flip (delay 2, played once,
+//     then the last frame held) happens almost in place, about 2 px of drop in 8 ticks, then he drops at 5 px a tick.
+//     Before, ours added 0.5 / 2.5 without g (3x the hang-time fall), and the player tick still read Left / Right (drift).
+//   landing: state 0xf "GroundPoundDelay" (FUN_005dc4a0) for 13 ticks: last pound frame, no buttons, no movement; then stand.
+//     Down held after its 4th tick -> state 0x10 "GroundPoundPress" (FUN_005dc560), which lands again at once (blocks under
+//     him hit again) and goes back to 0xf: holding Down keeps him pressed down [C; traced: 0xf / 0x10 every 6 ticks].
+void LevelViewer::poundLand(float landVy) {
+    // Landed on a crate: the pound's message 0x48 (below) reaches it here too. FUN_005d6fb0 runs before the move, so a
+    // fall of up to 5 px a tick lands on a crate top that was more than 2 px under his feet unhit; here it is hit as
+    // he lands [I: the original's order between that call and the landing is not settled].
+    if (landVy > 1.0f) poundCrates(player_.x() - player_.halfWidth(), player_.y() - player_.height() * 0.5f,
+                                   player_.x() + player_.halfWidth(), player_.y() + 2.0f);
+    const int ty = static_cast<int>(std::floor((player_.y() + 1.0f) / T));
+    const int x0 = static_cast<int>(std::floor((player_.x() - player_.halfWidth()) / T));
+    const int x1 = static_cast<int>(std::floor((player_.x() + player_.halfWidth()) / T));
+    bool onOffHit = false;  // two On/Off blocks under one landing would flip twice and cancel out: flip once
+    for (int tx = x0; tx <= x1; ++tx) {
+        if (collisionAt(tx, ty - 1) == TileCollision::Solid) continue;
+        const uint16_t id = level_.tileAt(tx, ty);
+        if (id == 0xB0) {
+            if (onOffHit) continue;
+            onOffHit = true;
+        }
+        // hitBlock is the head-bump code with the same split as FUN_005d73c0: small Mario only bumps a brick, big
+        // Mario breaks an empty one, a Flip block spins, a "?" block gives its item, On/Off flips.
+        // A Message Block opens its message, the same as a bump from below: ours (Anthony's choice). Demo 2.1 does not:
+        // its MapObjectMessageBlock only places tile 0x14, which FUN_00599e90 calls kind 3, and FUN_005d73c0 hits
+        // only kinds 1 / 4 / 6 and 0xb0 [C]; it is no live object either, so FUN_005d6fb0 cannot reach it [C].
+        const bool message = std::any_of(b3_.messageBlocks.begin(), b3_.messageBlocks.end(),
+                                         [&](const MessageBlock& mb) { return mb.tileX() == tx && mb.tileY() == ty; });
+        if (id == 1 || id == 2 || id == 152 || id == 0xB0 || message) {
+            hitBlock(tx, ty, false);
+            ++poundBlockHits_;
+        }
+    }
+    if (landVy > 1.5f) { playSE("Cannon"); ++poundCannons_; }
+    if (landVy > 1.0f) {
+        spawnEffect(FxKind::Dust, player_.x() - 8.0f, player_.y() - 4.0f);
+        spawnEffect(FxKind::Dust, player_.x() + 8.0f, player_.y() - 4.0f);
+    }
+}
+
 void LevelViewer::updateGroundPound(bool wasOnGround) {
     const bool downEdge = input_.down && !poundDownHeld_;
     poundDownHeld_ = input_.down;
     if (poundCooldown_ > 0) --poundCooldown_;
+    if (poundLandAge_ >= 0) {  // state 0xf (FUN_005dc4a0)
+        if (!player_.onGround() || player_.swimming() || dyingTicks_ > 0) { poundLandAge_ = -1; poundPressTick_ = false; return; }  // fell off
+        player_.slide(0.0f);
+        if (poundPressTick_) { poundPressTick_ = false; return; }  // 0xf entered again, age 0
+        if (poundLandAge_ > 3 && input_.down) {  // state 0x10: presses again, lands this tick, back to 0xf next tick
+            poundLand(0.0f);
+            poundLandAge_ = 0;
+            poundPressTick_ = true;
+            return;
+        }
+        if (poundLandAge_ > 12) { poundLandAge_ = -1; return; }  // state 2
+        ++poundLandAge_;
+        return;
+    }
     if (pounding_) {
         if (player_.onGround() || player_.swimming() || player_.inWater() || b1_.vine >= 0) {
             if (player_.onGround()) {
-                const float landVy = poundVy_;
-                // Landed on a crate: the pound's message 0x48 (below) reaches it here too. FUN_005d6fb0 runs before the move, so a
-                // fall of up to 5 px a tick lands on a crate top that was more than 2 px under his feet unhit; here it is hit as
-                // he lands [I: the original's order between that call and the landing is not settled].
-                if (landVy > 1.0f) poundCrates(player_.x() - player_.halfWidth(), player_.y() - player_.height() * 0.5f,
-                                               player_.x() + player_.halfWidth(), player_.y() + 2.0f);
-                const int ty = static_cast<int>(std::floor((player_.y() + 1.0f) / T));
-                const int x0 = static_cast<int>(std::floor((player_.x() - player_.halfWidth()) / T));
-                const int x1 = static_cast<int>(std::floor((player_.x() + player_.halfWidth()) / T));
-                bool onOffHit = false;  // two On/Off blocks under one landing would flip twice and cancel out: flip once
-                for (int tx = x0; tx <= x1; ++tx) {
-                    if (collisionAt(tx, ty - 1) == TileCollision::Solid) continue;
-                    const uint16_t id = level_.tileAt(tx, ty);
-                    if (id == 0xB0) {
-                        if (onOffHit) continue;
-                        onOffHit = true;
-                    }
-                    // hitBlock is the head-bump code with the same split as FUN_005d73c0: small Mario only bumps a brick, big
-                    // Mario breaks an empty one, a Flip block spins, a "?" block gives its item, On/Off flips.
-                    // A Message Block opens its message, the same as a bump from below: ours (Anthony's choice). Demo 2.1 does not:
-                    // its MapObjectMessageBlock only places tile 0x14, which FUN_00599e90 calls kind 3, and FUN_005d73c0 hits
-                    // only kinds 1 / 4 / 6 and 0xb0 [C]; it is no live object either, so FUN_005d6fb0 cannot reach it [C].
-                    const bool message = std::any_of(b3_.messageBlocks.begin(), b3_.messageBlocks.end(),
-                                                     [&](const MessageBlock& mb) { return mb.tileX() == tx && mb.tileY() == ty; });
-                    if (id == 1 || id == 2 || id == 152 || id == 0xB0 || message) {
-                        hitBlock(tx, ty, false);
-                        ++poundBlockHits_;
-                    }
-                }
-                if (landVy > 1.5f) { playSE("Cannon"); ++poundCannons_; }
-                if (landVy > 1.0f) {
-                    spawnEffect(FxKind::Dust, player_.x() - 8.0f, player_.y() - 4.0f);
-                    spawnEffect(FxKind::Dust, player_.x() + 8.0f, player_.y() - 4.0f);
-                }
+                poundLand(poundVy_);
+                poundLandAge_ = 0;
             }
             pounding_ = false;
             return;
@@ -136,14 +164,16 @@ void LevelViewer::updateGroundPound(bool wasOnGround) {
                 ++poundEnemyHits_;
             }
         }
-        ++poundTicks_;
-        if (poundTicks_ > 12 && input_.up) {  // cancel
+        // FUN_005dbfa0: gravity by the state's age (0 on the first tick after the entry; traced: 8 ticks of +0.165), then the Up cancel.
+        const int age = poundTicks_++;
+        poundVy_ += stageGravity_ * (age < 8 ? 0.5f : 2.5f);
+        if (poundVy_ > 5.0f) poundVy_ = 5.0f;
+        if (age > 12 && input_.up) {  // cancel: vy -1.0, no re-pound for 16 ticks, the fall state [C]
             pounding_ = false;
             poundCooldown_ = 16;
-            player_.push(player_.vx(), -1.0f);
+            player_.push(0.0f, -1.0f);
             return;
         }
-        poundVy_ = std::min(poundVy_ + (poundTicks_ < 8 ? 0.5f : 2.5f), 5.0f);
         player_.push(0.0f, poundVy_);
         return;
     }
@@ -151,7 +181,7 @@ void LevelViewer::updateGroundPound(bool wasOnGround) {
     if (player_.swimming() || player_.inWater() || b1_.vine >= 0 || flying_ || form_ == powerup::Form::Propeller) return;
     pounding_ = true;
     poundTicks_ = 0;
-    poundVy_ = -0.5f;
+    poundVy_ = stageGravity_ < 0.3f ? -(stageGravity_ / 0.3f) * 0.5f : -0.5f;  // FUN_005d2b50 case 0xe (DAT_00c329bc -0.5) [C]
     player_.setSpinJump(false);
     player_.push(0.0f, poundVy_);
 }

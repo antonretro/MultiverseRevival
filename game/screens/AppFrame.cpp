@@ -1,6 +1,7 @@
 // The tick and the frame (D1b: were main()'s loop.run tick / render).
 #include <SDL.h>
 #include <SDL_image.h>
+#include <SDL_mixer.h>
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -108,7 +109,16 @@ void AppContext::tick() {
             else if (++tries >= 3) quit = true;  // the bot would not start (classic layout, not in Edit mode): give up
             else wait = 0;
         }
-        else if (phase == 1 && !editor->botBusy() && ++wait > 90) quit = true;  // 1.5 s on the result, then stop
+        else if (phase == 1 && !editor->botBusy() && ++wait > 90) {  // 1.5 s on the result, then stop
+            quit = true;
+            if (!args.botResultFile.empty())  // --bot-result <file>: the verdict for tools/levelbot_video.py
+                if (FILE* f = std::fopen(args.botResultFile.c_str(), "w")) {
+                    const auto& res = editor->botResult();
+                    std::fprintf(f, "verdict=%s\ntries=%d\nticks=%d\ntext=%s\n", res.verdict == 1 ? "cleared" : res.verdict == 2 ? "not cleared" : "none",
+                                 res.tries, res.ticks, res.text.c_str());
+                    std::fclose(f);
+                }
+        }
     }
     if (padScript.active()) {  // --pad-script: one step a tick; the walk over -> quit
         const char* over = osk.active() ? "Keyboard" : workshop.active() ? "Workshop" : kitDemo.active() ? "KitDemo" : "";
@@ -187,27 +197,103 @@ void dumpFrame(SDL_Renderer* r) {
 }
 // --record <file.mp4> (ours, b6): every presented frame piped to ffmpeg as raw BGRA, 60 fps; the game loop runs in lockstep
 // (one tick per frame) while recording, so the video plays at true game speed however slow the capture is. PC only.
+// Sound (b6 level bot videos): SDL_mixer's final mix (Mix_SetPostMix: music + sound effects, whatever device or the dummy
+// driver plays) is kept from the first frame on. The mixer runs in real time, so the frames are held to 60 a second while
+// recording; at exit the video and a WAV of the mix are put together (the sound stretched by the tiny drift, if any).
+#if defined(_WIN32) && !defined(__3DS__)
+namespace rec {
+struct Sound {
+    SDL_mutex* lock = nullptr;
+    std::vector<int16_t> pcm;
+    int freq = 44100, channels = 2;
+    bool on = false;
+};
+Sound* sound() { static Sound* s = new Sound; return s; }  // never freed: the audio thread may still call in at exit
+void SDLCALL postMix(void*, Uint8* stream, int len) {
+    Sound* s = sound();
+    if (!s->on || !s->lock) return;
+    SDL_LockMutex(s->lock);
+    const int16_t* p = reinterpret_cast<const int16_t*>(stream);
+    s->pcm.insert(s->pcm.end(), p, p + len / 2);
+    SDL_UnlockMutex(s->lock);
+}
+std::string target, videoTmp;
+long frames = 0;
+void writeWav(const std::string& path, const std::vector<int16_t>& pcm, int freq, int ch) {
+    FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) return;
+    const uint32_t data = static_cast<uint32_t>(pcm.size() * 2), riff = 36 + data, rate = static_cast<uint32_t>(freq * ch * 2), fmtLen = 16;
+    const uint16_t pcmFmt = 1, chans = static_cast<uint16_t>(ch), align = static_cast<uint16_t>(ch * 2), bits = 16;
+    const uint32_t sr = static_cast<uint32_t>(freq);
+    std::fwrite("RIFF", 1, 4, f); std::fwrite(&riff, 4, 1, f); std::fwrite("WAVEfmt ", 1, 8, f);
+    std::fwrite(&fmtLen, 4, 1, f); std::fwrite(&pcmFmt, 2, 1, f); std::fwrite(&chans, 2, 1, f); std::fwrite(&sr, 4, 1, f);
+    std::fwrite(&rate, 4, 1, f); std::fwrite(&align, 2, 1, f); std::fwrite(&bits, 2, 1, f);
+    std::fwrite("data", 1, 4, f); std::fwrite(&data, 4, 1, f);
+    if (!pcm.empty()) std::fwrite(pcm.data(), 2, pcm.size(), f);
+    std::fclose(f);
+}
+// After the video pipe is closed: join the sound to it into the asked-for file (no sound = the video as it is).
+void finish() {
+    Sound* s = sound();
+    std::vector<int16_t> pcm;
+    if (s->lock) { SDL_LockMutex(s->lock); s->on = false; pcm.swap(s->pcm); SDL_UnlockMutex(s->lock); }
+    std::error_code ec;
+    const double videoSec = frames / 60.0, audioSec = s->channels > 0 ? pcm.size() / static_cast<double>(s->freq * s->channels) : 0.0;
+    if (pcm.empty() || videoSec <= 0.0) {
+        std::filesystem::rename(videoTmp, target, ec);
+        if (ec) { std::filesystem::copy_file(videoTmp, target, std::filesystem::copy_options::overwrite_existing, ec); std::filesystem::remove(videoTmp, ec); }
+        return;
+    }
+    const std::string wav = target + ".wav";
+    writeWav(wav, pcm, s->freq, s->channels);
+    const double tempo = std::clamp(audioSec / videoSec, 0.5, 2.0);  // the sound's length made the video's
+    char filter[64];
+    std::snprintf(filter, sizeof filter, "atempo=%.6f", tempo);
+    const std::string cmd = "ffmpeg -loglevel error -y -i \"" + videoTmp + "\" -i \"" + wav + "\" -filter:a " + filter +
+                            " -c:v copy -c:a aac -b:a 192k -shortest \"" + target + "\"";
+    if (std::system(cmd.c_str()) != 0) std::filesystem::copy_file(videoTmp, target, std::filesystem::copy_options::overwrite_existing, ec);
+    std::filesystem::remove(videoTmp, ec);
+    std::filesystem::remove(wav, ec);
+}
+}  // namespace rec
+#endif
 void recordFrame(SDL_Renderer* r, const std::string& file) {
 #if defined(_WIN32) && !defined(__3DS__)
     static FILE* pipe = nullptr;
     static int pw = 0, ph = 0;
     static bool failed = false;
+    static Uint64 t0 = 0;
     if (file.empty() || failed) return;
     int w = 0, h = 0;
     SDL_GetRendererOutputSize(r, &w, &h);
     w &= ~1; h &= ~1;  // yuv420p needs even sizes
     if (!pipe) {
         pw = w; ph = h;
+        rec::target = file;
+        rec::videoTmp = file + ".video.mp4";
         const std::string cmd = "ffmpeg -loglevel error -y -f rawvideo -pix_fmt bgra -s " + std::to_string(w) + "x" + std::to_string(h) +
-                                " -r 60 -i - -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p \"" + file + "\"";
+                                " -r 60 -i - -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p -f mp4 \"" + rec::videoTmp + "\"";
         pipe = _popen(cmd.c_str(), "wb");
         if (!pipe) { failed = true; SDL_Log("record: cannot start ffmpeg (is it on PATH?)"); return; }
-        std::atexit([] { if (pipe) { _pclose(pipe); pipe = nullptr; } });
+        std::atexit([] { if (pipe) { _pclose(pipe); pipe = nullptr; rec::finish(); } });
+        rec::Sound* s = rec::sound();
+        Uint16 fmt = 0;
+        if (Mix_QuerySpec(&s->freq, &fmt, &s->channels) != 0 && fmt == AUDIO_S16SYS) {  // the mixer is open: keep its output
+            s->lock = SDL_CreateMutex();
+            s->on = true;
+            Mix_SetPostMix(&rec::postMix, nullptr);
+        }
+        t0 = SDL_GetPerformanceCounter();
     }
     std::vector<Uint8> px(static_cast<size_t>(pw) * ph * 4);
     const SDL_Rect area{0, 0, pw, ph};
-    if (SDL_RenderReadPixels(r, &area, SDL_PIXELFORMAT_ARGB8888, px.data(), pw * 4) == 0)
+    if (SDL_RenderReadPixels(r, &area, SDL_PIXELFORMAT_ARGB8888, px.data(), pw * 4) == 0) {
         std::fwrite(px.data(), 1, px.size(), pipe);
+        ++rec::frames;
+    }
+    // held to 60 frames a second (the mixer plays in real time): never ahead of the clock
+    const double due = rec::frames / 60.0, now = static_cast<double>(SDL_GetPerformanceCounter() - t0) / static_cast<double>(SDL_GetPerformanceFrequency());
+    if (due > now + 0.001) SDL_Delay(static_cast<Uint32>((due - now) * 1000.0));
 #else
     (void)r; (void)file;
 #endif

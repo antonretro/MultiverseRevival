@@ -35,8 +35,8 @@ constexpr CharChoice kChars[] = {{"Mario", "Mario"}, {"Luigi", "Luigi"}, {"Toad"
 // The settings window follows the kit's dialog look: a striped header, pill buttons, the one shared Back (top-left), a body that
 // scrolls (wheel, finger drag, pad / arrow keys) so every row stays a real button at 400x240, and the two run buttons pinned below.
 namespace {
-constexpr int kHead = 20, kFootH = 34, kBotRow = 15, kBotRows = 16, kFootRow = 99;
-const char* const kBotLabels[kBotRows] = {"Character", "", "Power-up", "", "Skill", "Effort", "Time limit", "Moves", "", "", "", "", "", "Goals", "Speed", "Path"};
+constexpr int kHead = 20, kFootH = 34, kBotRow = 15, kBotRows = 17, kFootRow = 99;
+const char* const kBotLabels[kBotRows] = {"Character", "", "Power-up", "", "Skill", "Effort", "Time limit", "Moves", "", "", "", "", "", "Goals", "Collect", "Speed", "Path"};
 std::string speedId(float s) { return s == 0.5f ? "0.5" : std::to_string(static_cast<int>(s)); }
 std::string speedLabel(float s) { return speedId(s) + "x"; }
 }  // namespace
@@ -115,6 +115,8 @@ void Editor::botLoadFromLevel() {
             s.spin = getb("Spin", s.spin); s.pound = getb("Pound", s.pound); s.wall = getb("Wall", s.wall);
             s.cardsOnly = getb("CardsOnly", s.cardsOnly);
             s.goals = getb("Goals", s.goals);
+            s.collectWatch = getb("CollectWatch", s.collectWatch);
+            s.collectCheck = getb("CollectCheck", s.collectCheck);
         }
     s.tries = kBotEfforts[static_cast<size_t>(s.effort)].tries;
     botSet_ = s;
@@ -125,7 +127,8 @@ void Editor::botSaveToLevel() {
     const BotSettings& s = botSet_;
     const bool same = s.character == d.character && s.power == d.power && s.skill == d.skill && s.effort == d.effort && s.timeLimit == d.timeLimit &&
                       s.run == d.run && s.stomp == d.stomp && s.swim == d.swim && s.vines == d.vines && s.pipes == d.pipes && s.doors == d.doors &&
-                      s.spin == d.spin && s.pound == d.pound && s.wall == d.wall && s.cardsOnly == d.cardsOnly && s.goals == d.goals;
+                      s.spin == d.spin && s.pound == d.pound && s.wall == d.wall && s.cardsOnly == d.cardsOnly && s.goals == d.goals &&
+                      s.collectWatch == d.collectWatch && s.collectCheck == d.collectCheck;
     nlohmann::json& raw = viewer_.levelData();
     // The block LevelWriter seeds into a level that has none (Camera + PlayBot defaults).
     const nlohmann::json seed = {{"Camera", {{"X", 0.0}, {"Y", 0.0}}},
@@ -140,7 +143,8 @@ void Editor::botSaveToLevel() {
     if (!raw.contains("Design") || !raw["Design"].is_object()) raw["Design"] = seed;
     raw["Design"]["Bot"] = {{"Character", s.character}, {"Power", s.power}, {"Skill", s.skill}, {"Effort", s.effort}, {"Time", s.timeLimit},
                             {"Run", s.run}, {"Stomp", s.stomp}, {"Swim", s.swim}, {"Vines", s.vines}, {"Pipes", s.pipes}, {"Doors", s.doors},
-                            {"Spin", s.spin}, {"Pound", s.pound}, {"Wall", s.wall}, {"CardsOnly", s.cardsOnly}, {"Goals", s.goals}};
+                            {"Spin", s.spin}, {"Pound", s.pound}, {"Wall", s.wall}, {"CardsOnly", s.cardsOnly}, {"Goals", s.goals},
+                            {"CollectWatch", s.collectWatch}, {"CollectCheck", s.collectCheck}};
 }
 
 std::vector<Editor::DockHit> Editor::botHits() const {
@@ -175,6 +179,7 @@ std::vector<Editor::DockHit> Editor::botHits() const {
     chips({"bot:mv:doors"});
     chips({"bot:mv:cards"});
     chips({"bot:goals"});
+    chips({"bot:collect:watch", "bot:collect:check"});
     {
         std::vector<std::string> ids;
         for (float s : kBotSpeeds) ids.push_back("bot:speed:" + speedId(s));
@@ -229,6 +234,8 @@ void Editor::drawBotSettings() {
                   : m == "doors" ? "Use doors" : m == "spin" ? "Spin jump" : m == "pound" ? "Ground pound" : m == "wall" ? "Wall jump" : "Only use ability cards";
         }
         else if (c == "bot:goals") { on = botSet_.goals; label = "Must meet clear conditions"; }
+        else if (c == "bot:collect:watch") { on = botSet_.collectWatch; label = "When watching"; }
+        else if (c == "bot:collect:check") { on = botSet_.collectCheck; label = "When checking"; }
         else if (c == "bot:show:path") { on = botSet_.showPath; label = "Show path trail"; }
         else if (c == "bot:show:ghost") { on = botSet_.ghost; label = "Ghost"; }
         else if (c == "bot:check") { label = "Can this be beaten?"; on = true; }
@@ -292,6 +299,8 @@ void Editor::botPress(const std::string& id) {
     else if (id == "bot:mv:wall") botSet_.wall = !botSet_.wall;
     else if (id == "bot:mv:cards") botSet_.cardsOnly = !botSet_.cardsOnly;
     else if (id == "bot:goals") botSet_.goals = !botSet_.goals;
+    else if (id == "bot:collect:watch") botSet_.collectWatch = !botSet_.collectWatch;
+    else if (id == "bot:collect:check") botSet_.collectCheck = !botSet_.collectCheck;
     else if (id == "bot:show:path") botSet_.showPath = !botSet_.showPath;
     else if (id == "bot:show:ghost") botSet_.ghost = !botSet_.ghost;
     else if (id == "bot:check") botStart(false);
@@ -301,7 +310,8 @@ void Editor::botPress(const std::string& id) {
     const bool levelChanged = a.character != before.character || a.power != before.power || a.skill != before.skill || a.effort != before.effort ||
                               a.timeLimit != before.timeLimit || a.run != before.run || a.stomp != before.stomp || a.swim != before.swim ||
                               a.vines != before.vines || a.pipes != before.pipes || a.doors != before.doors || a.spin != before.spin ||
-                              a.pound != before.pound || a.wall != before.wall || a.cardsOnly != before.cardsOnly || a.goals != before.goals;
+                              a.pound != before.pound || a.wall != before.wall || a.cardsOnly != before.cardsOnly || a.goals != before.goals ||
+                              a.collectWatch != before.collectWatch || a.collectCheck != before.collectCheck;
     if (levelChanged) {  // saved with the level: one undo step, the level counts as changed, any old verdict is stale
         undoWhat_ = "Bot settings";
         pushUndo();
@@ -404,6 +414,7 @@ void Editor::botStart(bool watch) {
     botRun_.editStage = editStage;
     botRun_.character = viewer_.chosenCharacter();
     botSet_.tries = std::clamp(botSet_.tries, 1, 8);
+    botSet_.collect = watch ? botSet_.collectWatch : botSet_.collectCheck;  // Collect: on for watching, off for the fast verdict (defaults)
     viewer_.setCharacter(botSet_.character);
     viewer_.setIgnoreClearConditions(!botSet_.goals);
     togglePlaytest(false);  // the normal play-test entry: from the TEST flag, else the START point
@@ -466,7 +477,8 @@ void Editor::botTick() {
     const int idleTicks = kBotEfforts[static_cast<size_t>(std::clamp(botSet_.effort, 0, 2))].idleTicks;
     const float levelW = static_cast<float>(viewer_.level().widthTiles * Level::kTileSize);
     for (int i = 0; i < steps; ++i) {
-        if (check && (i & 63) == 63 && std::chrono::duration<double, std::milli>(Clock::now() - t0).count() > 12.0) break;
+        // (checked every 4 ticks: a map rebuild slice costs a few ms, so 64 ticks between looks could run far past the 12 ms)
+        if (check && (i & 3) == 3 && std::chrono::duration<double, std::milli>(Clock::now() - t0).count() > 12.0) break;
         viewer_.setTestInput(r.bot.think(viewer_, r.tick));
         const float x0 = viewer_.playerX(), y0 = viewer_.playerY();
         const bool main = viewer_.stage() == 0;
