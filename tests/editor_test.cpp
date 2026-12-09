@@ -153,7 +153,8 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     CHECK(press("menu:5") && press("item:win:Palette") && ed.dockLayout().shown(dock::Panel::Palette), "Window > Palette docks the palette panel");
     ed.renderUi();
     CHECK(!ed.findButton("pal:1", x, y), "Recent is off by default (nothing in the dock moves)");
-    CHECK(press("menu:2") && press("item:recent") && ed.findButton("pal:1", x, y), "View > Recent row shows Brick");
+    CHECK(press("menu:0") && press("item:prefs") && ed.openMenu() == Editor::kPrefsMenu, "File > Preferences opens the editor's settings");
+    CHECK(press("item:recent") && ed.findButton("pal:1", x, y), "Preferences > Recent row shows Brick");
     {  // fixed slots: arming more types never moves Brick
         const int bx = x, by = y;
         for (int c : {1, 2, 3}) press("cell:" + std::to_string(c));  // arm three more from the category grid
@@ -273,12 +274,13 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             CHECK(press("pal:" + std::to_string(todo)), "Search lists the unfinished object (greyed)");
             click(ed, 160, 150);
             CHECK(count(viewer.levelData(), group, todo) == before, "An unfinished object can't be armed or placed");
-            CHECK(press("menu:2") && press("item:unfinished"), "View > Show unfinished objects");
+            CHECK(press("menu:0") && press("item:prefs") && press("item:unfinished"), "Preferences > Show unfinished objects");
             press("pal:" + std::to_string(todo));
             click(ed, 160, 150);
             CHECK(count(viewer.levelData(), group, todo) == before + 1, "With Show unfinished on it can be placed (testing)");
             key(ed, SDLK_z, KMOD_LCTRL);
-            press("menu:2");
+            press("menu:0");
+            press("item:prefs");
             press("item:unfinished");
             press("search");
             ed.handleEvent(keyDown(SDLK_ESCAPE));
@@ -491,14 +493,16 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         std::printf("  theme %-13s lowest contrast %.2f (%s)\n", t.name, low, worst.c_str());
         CHECK(ok, (std::string("Editor theme readable: ") + t.name).c_str());
     }
-    CHECK(press("menu:2") && press("item:look1") && edlook::index() == edlook::Light, "View > Theme: Light applies at once");
+    CHECK(press("menu:0") && press("item:prefs") && press("item:lookmenu") && ed.openMenu() == Editor::kLookMenu &&
+          press("item:look1") && edlook::index() == edlook::Light, "Preferences > Colour theme: Light applies at once");
     {
         std::ifstream in(saveDir / "editor_ui.json");
         const auto j = nlohmann::json::parse(in, nullptr, false);
         CHECK(j.is_object() && j.value("Theme", -1) == edlook::Light, "The editor theme is saved");
     }
     ed.renderUi();
-    CHECK(press("menu:2") && press("item:look0") && edlook::index() == edlook::Dark, "View > Theme: back to Dark");
+    CHECK(press("menu:0") && press("item:prefs") && press("item:lookmenu") && press("item:look0") && edlook::index() == edlook::Dark,
+          "Preferences > Colour theme: back to Dark");
     // Keyboard: Ctrl+A / Del / Ctrl+Z / Ctrl+Shift+Z, zoom toward the mouse, F1 sheet, Space plays, Space+drag pans.
     {
         auto keyUp = [&](SDL_Keycode k) {
@@ -1670,9 +1674,61 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(orange && kit::theme().panel == kit::baseLook().panel, "View > Theme recolours the editor (Retro Orange, then back to Dark)");
         edlook::set(was);
     }
+    {  // Beta 6 (Anthony: "when you press escape, it changes the UI scale"; "the editor needs to be different from the UI
+       // of the game"): at 1920x1080 every editor screen keeps the editor's own size, whatever the game's UI size slider says.
+        const ScreenLayout saved = screenLayout();
+        ed.selectNone();
+        const float want[] = {3.25f, 3.5f, 4.0f};  // Small / Medium / Large at 1080p (Screen.h finishUi: never change)
+        for (int pct : {100, 50, 125}) {  // the game's UI size slider (Options) must not reach the editor
+            screenLayout().uiPercent = pct;
+            kit::setUiPercent(pct);
+            screenLayout().update(1920, 1080);
+            for (int sz = 1; sz <= 3; ++sz) {
+                const std::string tag = " (size " + std::to_string(sz) + ", game UI " + std::to_string(pct) + "%)";
+                ed.setUiScale(sz);
+                ed.tick();
+                CHECK(screenLayout().editorUi == sz && screenLayout().uiScale == want[sz - 1], ("1080p editor size: 3.25 / 3.5 / 4 px per unit" + tag).c_str());
+                ed.handleEvent(keyDown(SDLK_ESCAPE));  // the Esc menu
+                ed.tick();
+                CHECK(!ed.editing() && screenLayout().editorUi == sz && screenLayout().uiScale == want[sz - 1],
+                      ("The Esc menu keeps the editor's size" + tag).c_str());
+                ed.renderUi();  // the kit Esc menu draws at that size
+                ed.handleEvent(keyDown(SDLK_ESCAPE));  // Resume
+                ed.tick();
+                CHECK(ed.editing() && screenLayout().uiScale == want[sz - 1], ("Resume: the editor at the same size" + tag).c_str());
+                key(ed, SDLK_t, KMOD_LCTRL);  // the style and theme picker
+                ed.tick();
+                CHECK(!ed.editing() && screenLayout().uiScale == want[sz - 1], ("The style and theme picker keeps the editor's size" + tag).c_str());
+                ed.handleEvent(keyDown(SDLK_ESCAPE));
+                for (int i = 0; i < 3; ++i) ed.tick();
+                CHECK(screenLayout().uiScale == want[sz - 1], ("After the theme picker: the same size" + tag).c_str());
+            }
+        }
+        kit::setUiPercent(100);
+        ed.setUiScale(1);  // his size, at 1080p: the Home ribbon shows Level bot under Stage properties
+        ed.tick();
+        int bx = 0, by = 0;
+        CHECK(ed.findButton("rtab:0", bx, by) && (click(ed, bx, by), ed.findButton("cmd:botsettings", bx, by)),
+              "Home > Options: Level bot under Stage properties (1080p, Small)");
+        ed.setUiScale(2);
+        screenLayout() = saved;
+        ed.tick();
+    }
+    {  // the Esc menu: Level bot and Preferences (File > Preferences) are rows of it; the bot is under Stage properties too
+        ed.selectNone();
+        ed.handleEvent(keyDown(SDLK_ESCAPE));
+        ed.tick();
+        for (int i = 0; i < 4; ++i) ed.handleEvent(keyDown(SDLK_DOWN));  // Resume, Play-test, Stage properties, Level bot, Preferences
+        ed.handleEvent(keyDown(SDLK_RETURN));
+        ed.tick();
+        CHECK(ed.editing() && ed.openMenu() == Editor::kPrefsMenu, "Esc menu > Preferences opens File > Preferences");
+        CHECK(press("item:uismall") && ed.uiScale() == 1, "Preferences > Editor size: Small");
+        ed.setUiScale(2);
+        ed.tick();
+    }
     ed.setUiScale(2);
     ed.tick();
-    CHECK(press("menu:2") && press("item:classic") && ed.classicLayout(), "View > Classic layout");
+    CHECK(press("menu:0") && press("item:prefs") && press("item:classic") && ed.classicLayout(), "Preferences > Classic layout");
     ed.tick();
     CHECK(screenLayout().editorUi == 0, "Classic layout uses the game's UI size");
 }

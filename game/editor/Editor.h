@@ -224,6 +224,9 @@ public:
     bool classicLayout() const { return classic_; }
     void setUiScale(int s);  // 1 Small (default), 2 Medium, 3 Large
     int uiScale() const { return uiScale_; }
+    // Title-bar menus (File .. Window), then the two lists with no title: File > Preferences and its Colour theme list.
+    static constexpr int kTitleMenus = 6, kPrefsMenu = 6, kLookMenu = 7;
+    int openMenu() const { return menuOpen_; }  // the open drop-down (-1 none), for tests
     // Centre (UI units) of a modern-layout button, for tests and pad hints: "menu:N" (title), "item:<id>" (open drop-down),
     // "tool:<id>", a dock command ("dock:1", "search", "cat:3", "stage1", ...), "ctx:<id>" (an open right-click menu's
     // action: delete, copy, select, pick, fill, clear, costume), "pal:<type>" (Recent / Favourites /

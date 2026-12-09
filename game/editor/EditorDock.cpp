@@ -44,26 +44,23 @@ std::string lower(std::string s) {
 }
 
 const char* const kMenus[] = {"File", "Edit", "View", "Stage", "Play", "Window"};
+static_assert(sizeof(kMenus) / sizeof(kMenus[0]) == Editor::kTitleMenus);
 struct DockItem { const char* id; const char* label; const char* key; };
 const std::vector<DockItem> kMenuItems[] = {
     {{"new", "New", "Ctrl+N"}, {"open", "Open...", "Ctrl+O"}, {"save", "Save", "Ctrl+S"},
      {"saveas", "Save as...", "Ctrl+Shift+S"}, {"import", "Import level...", ""}, {"export", "Export level...", ""},
      {"copycode", "Copy level code", ""}, {"uploadcode", "Upload level online", ""}, {"entercode", "Enter level code (clipboard)", ""},
-     {"manage", "Manage...", ""}, {"exit", "Exit editor", "Esc"}},
+     {"manage", "Manage...", ""}, {"prefs", "Preferences...", ""}, {"exit", "Exit editor", "Esc"}},
     {{"undo", "Undo", "Ctrl+Z"}, {"redo", "Redo", "Ctrl+Y"}, {"cut", "Cut", "Ctrl+X"}, {"copy", "Copy", "Ctrl+C"},
      {"paste", "Paste", "Ctrl+V"}, {"duplicate", "Duplicate", "Ctrl+D"}, {"delete", "Delete", "Del"}, {"objects", "Find object...", "Ctrl+F"},
      {"textedit", "Edit text", "F2"}},
     {{"grid", "Grid", "G"}, {"zoomin", "Zoom in", "="}, {"zoomout", "Zoom out", "-"}, {"zoom100", "Zoom 100%", "Ctrl+0"},
      {"boundary", "Boundary", ""}, {"trail", "Test trail", ""}, {"inputs", "Test inputs", ""},
      {"hidetiles", "Hide tiles", ""}, {"hideitems", "Hide items", ""}, {"hideobj", "Hide objects", ""},
-     {"uismall", "UI scale: Small", ""}, {"uimed", "UI scale: Medium", ""}, {"uilarge", "UI scale: Large", ""},
-     {"recent", "Recent row", ""}, {"unfinished", "Show unfinished objects", ""}, {"unavailable", "Show objects with no art in this style", ""}, {"smoothfont", "Smooth UI font", ""}, {"classic", "Classic layout", ""},
-     {"look0", "Theme: Dark", ""}, {"look1", "Theme: Light", ""}, {"look2", "Theme: Classic", ""},
-     {"look3", "Theme: High Contrast", ""}, {"look4", "Theme: Retro Orange", ""}, {"look5", "Theme: Midnight Blue", ""},
-     {"look6", "Theme: Navy", ""}, {"look7", "Theme: Red", ""}, {"look8", "Theme: Green", ""}, {"look9", "Theme: Purple", ""}, {"keys", "Keyboard shortcuts", "F1"}},
+     {"prefs", "Editor size and preferences...", ""}, {"keys", "Keyboard shortcuts", "F1"}},
     {{"stage0", "Main stage", "`"}, {"stage1", "Sub-stage 1", "1"}, {"stage2", "Sub-stage 2", "2"},
      {"stage3", "Sub-stage 3", "3"}, {"stage4", "Sub-stage 4", "4"}, {"pagew+", "Wider (+1 page)", ""}, {"pagew-", "Narrower", ""},
-     {"pageh+", "Taller (+1 page)", ""}, {"pageh-", "Shorter", ""}, {"settings", "Stage settings...", ""},
+     {"pageh+", "Taller (+1 page)", ""}, {"pageh-", "Shorter", ""}, {"settings", "Stage settings...", ""}, {"botsettings", "Level bot...", ""},
      {"theme", "Style and theme...", "Ctrl+T"}, {"locktiles", "Lock tiles", ""}, {"lockitems", "Lock items", ""},
      {"lockobj", "Lock objects", ""}},
     {{"test", "Play-test", "F5"}, {"fromcursor", "Play from the cursor", "Ctrl+Enter"}, {"teststart", "Test from start", "F6"}, {"ingame", "Play in game", ""},
@@ -73,6 +70,17 @@ const std::vector<DockItem> kMenuItems[] = {
      {"inventory", "Inventory", "Ctrl+K"},
      {"win:Palette", "Palette", ""}, {"win:Properties", "Properties", ""}, {"win:Layers", "Layers", ""},
      {"win:Objects", "Objects list", ""}, {"win:Minimap", "Minimap", ""}, {"win:History", "History", ""}},
+    // kPrefsMenu: File > Preferences (Beta 6, Anthony: "where is settings of the editor? Why isn't it in File >
+    // Preferences?"). The editor's own settings in one short list, the size first; it drops down under File. The View
+    // menu kept only what changes the view (it was 29 rows: "the view thing is horrible, it's this massive long thing").
+    {{"uismall", "Editor size: Small", ""}, {"uimed", "Editor size: Medium", ""}, {"uilarge", "Editor size: Large", ""},
+     {"smoothfont", "Smooth UI font", ""}, {"recent", "Recent row", ""}, {"unfinished", "Show unfinished objects", ""},
+     {"unavailable", "Show objects with no art in this style", ""}, {"classic", "Classic layout", ""},
+     {"lookmenu", "Colour theme...", ""}},
+    // kLookMenu: Preferences > Colour theme (app-wide, Options > UI theme too).
+    {{"look0", "Dark", ""}, {"look1", "Light", ""}, {"look2", "Classic", ""}, {"look3", "High Contrast", ""},
+     {"look4", "Retro Orange", ""}, {"look5", "Midnight Blue", ""}, {"look6", "Navy", ""}, {"look7", "Red", ""},
+     {"look8", "Green", ""}, {"look9", "Purple", ""}},
 };
 }  // namespace
 
@@ -212,6 +220,8 @@ void Editor::modernCommand(const std::string& id) {
     else if (id == "uismall") setUiScale(1);
     else if (id == "uimed") setUiScale(2);
     else if (id == "uilarge") setUiScale(3);
+    else if (id == "prefs" && !classic_) menuOpen_ = kPrefsMenu;  // File > Preferences: drops down under File
+    else if (id == "lookmenu" && !classic_) menuOpen_ = kLookMenu;
     else if (id == "duplicate") duplicateSelection();
     else if (id == "fromcursor") playFromCursor();
     else if (id == "teststart") togglePlaytest(true);
@@ -290,6 +300,7 @@ void Editor::toggleFavourite(int type) {
 // ---------------------------------------------------------------- layout
 
 UiRect Editor::menuTitleRect(int menu) const {
+    if (menu >= kTitleMenus) menu = 0;  // Preferences and its Colour theme list have no title: they drop down under File
     int x = 22;  // after the brand
     for (int m = 0; m < menu; ++m) x += static_cast<int>(std::ceil(kit::textW(kMenus[m], 6.0f))) + 10;
     return {x, 2, static_cast<int>(std::ceil(kit::textW(kMenus[menu], 6.0f))) + 10, 16};
