@@ -276,6 +276,59 @@ int main() {
         CHECK(std::fabs(maxRight - 120.0f) < 0.6f, "Fully out it reaches 24 px from the wall face (96 -> 120)");
     }
 
+    {
+        // Hidden plants sit wholly inside the solid they come out of, every Direction (Beta 6 #45, "Revamped Mario Land 2"
+        // Sub1 Enemy[1]: a Direction 2 plant at Y 96 under a ceiling ending at y 80 hung into the open air while hidden).
+        // Placed at (104, 120): 0 on a pipe top at y 120, 1 beside a wall ending at x 96, 2 under a ceiling ending at y 104,
+        // 3 beside a wall starting at x 112.
+        auto solidFor = [](int dir) {
+            return [dir](float px, float py) {
+                switch (dir) {
+                    case 1: return px <= 96.0f;
+                    case 2: return py <= 104.0f;
+                    case 3: return px >= 112.0f;
+                    default: return py >= 120.0f;
+                }
+            };
+        };
+        for (int dir = 0; dir < 4; ++dir) {
+            Enemy p(Enemy::Kind::Piranha, 104, 120);
+            p.setPiranhaDirection(dir);
+            p.setType(3003);
+            p.activate();
+            const auto solid = solidFor(dir);
+            auto inside = [&](const Enemy::Box& b) { return solid(b.l, b.t) && solid(b.r, b.t) && solid(b.l, b.b) && solid(b.r, b.b); };
+            char what[96];
+            std::snprintf(what, sizeof what, "Direction %d: hidden, its box is wholly inside the solid and nothing is out", dir);
+            CHECK(inside(p.box()) && p.piranhaOutBox().empty() && p.behindScenery(), what);
+            bool everInsideWhenHidden = true, cameOut = false;
+            for (int i = 0; i < 360; ++i) {
+                p.tick(room, g, 1000.0f);
+                if (p.piranhaSink() >= 24.0f && !inside(p.box())) everInsideWhenHidden = false;
+                if (p.piranhaSink() <= 0.0f) cameOut = true;
+            }
+            std::snprintf(what, sizeof what, "Direction %d: every hidden moment of two cycles stays inside the solid", dir);
+            CHECK(everInsideWhenHidden && cameOut, what);
+        }
+        Enemy ceil(Enemy::Kind::Piranha, 104, 96);
+        ceil.setPiranhaDirection(2);
+        ceil.setType(3003);
+        ceil.activate();
+        for (int i = 0; i < 80; ++i) ceil.tick(room, g, 1000.0f);
+        const Enemy::Box b = ceil.box();
+        CHECK(ceil.piranhaSink() == 0.0f && b.t == 72.0f && b.b == 96.0f, "Direction 2 fully out: the upright box Y-24..Y (FUN_0046da80 turns the picture inside it)");
+        CHECK(ceil.piranhaAngle() == 180.0, "Direction 2 is a real 180 turn, not a mirror");
+        CHECK(!ceil.behindScenery(), "Fully out: drawn in front of the tiles (46, FUN_0046d530)");
+        ceil.tick(room, g, 1000.0f);
+        for (int i = 0; i < 20; ++i) ceil.tick(room, g, 1000.0f);
+        bool behindWhileMoving = true;
+        for (int i = 0; i < 100; ++i) {
+            ceil.tick(room, g, 1000.0f);
+            if (ceil.piranhaSink() > 0.0f && !ceil.behindScenery()) behindWhileMoving = false;
+        }
+        CHECK(behindWhileMoving, "Moving in / out: drawn behind the tiles (32)");
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

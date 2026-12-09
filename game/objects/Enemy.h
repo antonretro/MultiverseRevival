@@ -163,7 +163,9 @@ public:
     bool stompable() const { return kind_ != Kind::SpikeTop && kind_ != Kind::Spiny && kind_ != Kind::Piranha; }
     bool fireproof() const { return kind_ == Kind::SpikeTop || kind_ == Kind::BulletBill || (kind_ == Kind::Buzzy && isShell()); }
     bool isShell() const { return state_ == State::Shell || state_ == State::ShellSliding; }
-    bool behindScenery() const { return kind_ == Kind::Piranha; }  // drawn behind pipes
+    // Piranha Plants (FUN_0046d530 [C]): 32, behind the tiles and pipes, while moving in or out (or hidden); 46, in front of the
+    // tiles, once fully out (sink 0). Every direction.
+    bool behindScenery() const { return kind_ == Kind::Piranha && !(state_ == State::Walk && sink_ <= 0.0f); }
 
     // Piranha "Direction" (Demo 2.1 PiranhaPlant +0x160, editor cycle FUN_0046db30 0..3) [C]: 0 up, 1 right, 2 down (from a
     // ceiling), 3 left. Out / in speed per direction (event FUN_0046aac0 states 0x56 / 0x57): 0 / 2 move on y, 1 / 3 on x,
@@ -177,7 +179,31 @@ public:
         const float out = kSidePiranhaReach * 0.5f - sink_;  // middle of the plant, from the wall face
         return piranhaDir_ == 1 ? x_ - 8.0f + out : x_ + 8.0f - out;
     }
-    float y() const { return sidePiranha() ? y_ + 8.0f : ceilingPiranha() ? y_ + height() - sink_ : y_ + sink_; }
+    // Direction 2 (ceiling): FUN_0046da80 turns the picture -180 inside the plant's own box, so the box is the upright one,
+    // Y-24..Y fully out, and it goes in upwards (state 0x57 moves 2 on -y [C]): hidden it is Y-50..Y-26, wholly inside the
+    // ceiling above (Beta 6 #45: it was 24 px too low and hung into the open air while "hidden").
+    float y() const { return sidePiranha() ? y_ + 8.0f : ceilingPiranha() ? y_ - sink_ : y_ + sink_; }
+    // The plant's box as drawn (sideways: 24 wide, one row tall).
+    struct Box { float l, t, r, b; bool empty() const { return r <= l || b <= t; } };
+    Box box() const { return {x() - halfWidth(), y() - height(), x() + halfWidth(), y()}; }
+    // A plant's mouth: the pipe top (0), the wall face (1 / 3) or the ceiling face (2) it comes out of. Only the part of
+    // box() on the open side of it is out (piranhaOutBox, empty when hidden). Other enemies: the whole box.
+    Box piranhaOutBox() const {
+        Box b = box();
+        if (kind_ != Kind::Piranha || state_ != State::Walk) return b;
+        switch (piranhaDir_) {
+            case 1: b.l = std::max(b.l, x_ - 8.0f); break;
+            case 2: b.t = std::max(b.t, y_ - kSidePiranhaReach); break;
+            case 3: b.r = std::min(b.r, x_ + 8.0f); break;
+            default: b.b = std::min(b.b, y_); break;
+        }
+        return b;
+    }
+    // Degrees to turn the upright picture by (FUN_0046da80, unmirrored): 1 -> 90, 2 -> 180, 3 -> -90; 0 upright.
+    double piranhaAngle() const {
+        if (kind_ != Kind::Piranha || state_ != State::Walk) return 0.0;
+        return piranhaDir_ == 1 ? 90.0 : piranhaDir_ == 2 ? 180.0 : piranhaDir_ == 3 ? -90.0 : 0.0;
+    }
     void setPiranhaDirection(int direction) { piranhaDir_ = kind_ == Kind::Piranha && direction >= 0 && direction <= 3 ? direction : 0; }
     int piranhaDirection() const { return piranhaDir_; }
     bool ceilingPiranha() const { return piranhaDir_ == 2 && state_ == State::Walk; }
