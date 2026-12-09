@@ -316,6 +316,20 @@ static void expandedBatch3() {
         CHECK(touch.checkTrigger(160 + 20, 208, 12, 16, false) && touch.isTalking(), "Talk range: walking up beside a Touch NPC talks");
         NonPlayerCharacter pic(160, 208, 0, NonPlayerCharacter::Trigger::UpButton, "Hi", 0, true);
         CHECK(pic.inTalkRange(160 - 16, 208), "Talk range: picture NPCs (6052) use the same range");
+        // Two touch NPCs in range in the same tick: only the nearest talks; the other waits its turn (no message lost).
+        std::vector<NonPlayerCharacter> two{NonPlayerCharacter(200, 208, 1, NonPlayerCharacter::Trigger::Touch, "far"),
+                                            NonPlayerCharacter(236, 208, 1, NonPlayerCharacter::Trigger::Touch, "near")};
+        CHECK(startNearestTalk(two, 220, 208, false, false) == 1 && two[1].isTalking() && !two[0].isTalking(),
+              "Talk: two NPCs in range at once, only the nearest (16 px against 20 px) talks");
+        CHECK(startNearestTalk(two, 220, 208, false, false) == -1 && !two[0].isTalking(), "Talk: nothing else starts while one talks");
+        two[1].finishTalk();
+        CHECK(startNearestTalk(two, 220, 208, false, false) == 0 && two[0].isTalking() && !two[1].isTalking(),
+              "Talk: after that talk the other touch NPC has its turn");
+        two[0].finishTalk();
+        CHECK(startNearestTalk(two, 220, 208, false, false) == -1, "Talk: then neither reopens while Mario stands there");
+        std::vector<NonPlayerCharacter> ups{NonPlayerCharacter(200, 208, 1, NonPlayerCharacter::Trigger::UpButton, "a"),
+                                            NonPlayerCharacter(214, 208, 1, NonPlayerCharacter::Trigger::UpButton, "b")};
+        CHECK(startNearestTalk(ups, 210, 208, true, false) == 1 && !ups[0].isTalking(), "Talk: one Up press talks to the nearest Up NPC only");
     }
     {  // Facing modes (Beta 6): Auto / When talking / Off; LookAt and the old MVRFacePlayer mapped
         using F = NonPlayerCharacter::Facing;
@@ -876,6 +890,13 @@ static void inGame(const std::vector<std::string>& dirs) {
         const int before = v.player().facing();
         v.tick();
         CHECK(!v.batch3().npcs.empty() && v.batch3().npcs[0].isTalking() && v.player().facing() == before, "NPC in play: reading a sign does not turn Mario");
+        v.newLevel("b3npc2");
+        put(v, "EventObject", {{"Type", 6032}, {"X", 200.0}, {"Y", 208.0}, {"NpcType", 1}, {"Message", "far"}});
+        put(v, "EventObject", {{"Type", 6032}, {"X", 236.0}, {"Y", 208.0}, {"NpcType", 1}, {"Message", "near"}});
+        v.startPlaytest(220, 208);
+        v.tick();
+        CHECK(v.batch3().npcs.size() == 2 && !v.batch3().npcs[0].isTalking() && v.batch3().npcs[1].isTalking(),
+              "NPC in play: two NPCs in range, only the nearest talks");
 
         auto key = [&](SDL_Keycode k, bool down) {
             SDL_Event e{};

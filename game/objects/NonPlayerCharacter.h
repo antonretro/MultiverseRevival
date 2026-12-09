@@ -177,7 +177,8 @@ public:
 
     // Checks proximity and trigger condition against Mario (mx, my: his feet point; mw, mh unused, kept for callers).
     // pressToTalk (Options > Game > Dialogue, ours): a Touch NPC waits for a press like an Up NPC; the author's Up stays Up.
-    bool checkTrigger(float mx, float my, float mw, float mh, bool pressUp, bool pressToTalk = false) {
+    // start false: only says whether it would talk (startNearestTalk picks one of several and starts it).
+    bool checkTrigger(float mx, float my, float mw, float mh, bool pressUp, bool pressToTalk = false, bool start = true) {
         (void)mw;
         (void)mh;
         if (talking_) return false;
@@ -189,12 +190,15 @@ public:
         wasNear_ = isNear;
         if (isNear && ((trigger == Trigger::Touch && enter) || (trigger == Trigger::UpButton && pressUp && !upHeld_))) {
             upHeld_ = pressUp;
-            startTalk();
+            if (start) startTalk();
             return true;
         }
         upHeld_ = pressUp;
         return false;
     }
+    // A Touch NPC that wanted to talk in the same tick as a nearer one: it tries again once that talk is over (its walk-up
+    // is not used up). An Up NPC's press is used up.
+    void deferTalk() { wasNear_ = false; }
     // Mario stands in the talk area (as of the last checkTrigger): the press-to-talk prompt shows over this NPC.
     bool inRange() const { return wasNear_; }
     bool waitsForPress(bool pressToTalk) const { return pressToTalk || trigger_ == Trigger::UpButton; }
@@ -219,6 +223,30 @@ private:
     int revealedChars_ = 0;
     int charTimer_ = 0;
 };
+
+// One talk at a time (ours: with the v7.8 range two NPCs side by side could both start in one tick and one message was
+// lost). Every NPC checks its range (the prompt follows inRange); of those that would talk, only the nearest to Mario's
+// feet starts, the others wait (deferTalk). Nothing starts while one is already talking. Returns the index started, or -1.
+inline int startNearestTalk(std::vector<NonPlayerCharacter>& npcs, float mx, float my, bool pressUp, bool pressToTalk) {
+    for (const NonPlayerCharacter& n : npcs)
+        if (n.isTalking()) return -1;
+    int best = -1;
+    float bestD = 0.0f;
+    for (size_t i = 0; i < npcs.size(); ++i) {
+        NonPlayerCharacter& n = npcs[i];
+        if (!n.checkTrigger(mx, my, 0.0f, 0.0f, pressUp, pressToTalk, false)) continue;
+        const float d = std::fabs(n.x() - mx) + std::fabs(n.y() - my);
+        if (best < 0 || d < bestD) {
+            if (best >= 0) npcs[static_cast<size_t>(best)].deferTalk();
+            best = static_cast<int>(i);
+            bestD = d;
+        } else {
+            n.deferTalk();
+        }
+    }
+    if (best >= 0) npcs[static_cast<size_t>(best)].startTalk();
+    return best;
+}
 
 // An NPC object's facing from its level keys (NonPlayerCharacter::facingFrom). Numbers or booleans are read; anything else
 // counts as missing.

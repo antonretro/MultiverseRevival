@@ -1641,12 +1641,12 @@ void LevelViewer::updateBatch3() {
     }
 
     // NPCs (6032, 6052).
-    for (NonPlayerCharacter& npc : b3_.npcs) {
-        // Talking: the box, its typewriter, pages and closing are the shared dialogue (tickDialogue); play waits meanwhile.
-        // A talk with a person (not a Sign Board; Message Blocks are not NPCs) turns Mario to face them (Beta 6, ours).
-        if (!npc.isTalking() && npc.checkTrigger(px, py, player_.halfWidth() * 2.0f, ph, talkHeld_, pressToTalk_) &&
-            npc.npcType() != NonPlayerCharacter::kNpcSignBoard && npc.x() != px)
-            player_.setFacing(npc.x() > px ? 1 : -1);
+    // Talking: the box, its typewriter, pages and closing are the shared dialogue (tickDialogue); play waits meanwhile.
+    // Only the nearest NPC that would talk starts (startNearestTalk). A talk with a person (not a Sign Board; Message Blocks
+    // are not NPCs) turns Mario to face them (Beta 6, ours).
+    if (const int who = startNearestTalk(b3_.npcs, px, py, talkHeld_, pressToTalk_); who >= 0) {
+        const NonPlayerCharacter& npc = b3_.npcs[static_cast<size_t>(who)];
+        if (npc.npcType() != NonPlayerCharacter::kNpcSignBoard && npc.x() != px) player_.setFacing(npc.x() > px ? 1 : -1);
     }
     for (MessageBlock& mb : b3_.messageBlocks) {  // the popup opens after the block's hop, with the "MessageBlock" sound [C]
         const bool was = mb.activePopup();
