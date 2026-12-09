@@ -581,8 +581,10 @@ void LevelViewer::spawnBatch3() {
                     StageGizmo g{type, x, y, true};
                     // Animated Pixel Art 6044 reads IsFront into the same PixelArt field as Pixel Art 6040 (PixelArtAnimation /
                     // PixelArt loaders, Mario78 decomp [C]): without it, behind the tiles like 6040 (Anthony: waterfalls drew
-                    // over the cliffs). The others keep their old default.
-                    g.front = type != 6044;
+                    // over the cliffs). Pixel Art Wall 6063 too: across every level the original game reports IsFront false for
+                    // every wall whose file has no IsFront key (3,686 of 3,686; files only store true) [C, parity dumps
+                    // 2026-12-08]. A front default drew Splunkin Groveyard's bushes over Mario. The others keep their old default.
+                    g.front = type != 6044 && type != 6063;
                     if (auto f = o.find("IsFront"); f != o.end() && f->is_boolean()) g.front = f->get<bool>();
                     g.layer = num(o, "Layer", 0);
                     g.opacity = num(o, "Opacity", 100);
