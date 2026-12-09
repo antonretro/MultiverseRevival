@@ -3809,7 +3809,12 @@ void LevelViewer::updateEnemies() {
         for (Enemy& e : enemies_) {
             if (&e == &s || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone || e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.halfWidth() && e.y() > s.y() - s.height() && e.y() - e.height() < s.y()) {
+                // #59b: two sliding shells that meet knock each other out (SMB rule; before, only the later one in the list died and
+                // the first sailed on through the wreck) [guess, verify vs 2.1]
+                const bool otherSliding = e.state() == Enemy::State::ShellSliding && !e.frozen() && !e.held() && !galoombaShot;
+                const float ex = e.x();
                 e.knockAway(s.x());
+                if (otherSliding) { s.knockAway(ex); score_ += 200; playSE("Kicked"); break; }
                 score_ += 200;
                 playSE("Kicked");
                 hitAny = true;
@@ -4828,6 +4833,10 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
 // Once per tick: the animation age (ticks since the animation group began, the original's state age) and the walk step
 // counter (ControllableObject::vfunction52: +1 on the ticks where age % period == 0, period by speed; see PlayerAnim.h).
 void LevelViewer::stepPlayerAnim() {
+    // #79: during GameStateShapeChange only Mario's shape tick runs (the player's walk / state counters stand still) [C, see
+    // beginShapeChange]; ours kept stepping the walk counter with the speed he was hit at, so a runner showed the Run legs spinning
+    // in place for the 60 ticks of the shrink and carried a sped-up cycle out of it (Anthony #79, "plays a sped-up animation").
+    if (shapeActive_) return;
     const std::string name = playerAnimName(mario_);
     const std::string group = playeranim::isWalkAnim(name) ? std::string("Walk") : name;
     if (group != animGroup_) { animGroup_ = group; animAge_ = 0; }
