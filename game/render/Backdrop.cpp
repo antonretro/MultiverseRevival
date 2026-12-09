@@ -268,6 +268,25 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
                     drawTexture(r, img, &top, &dst);
                 }
             }
+            // Ours (Anthony, 2026-12-09, "blue line" in NSMB Autumn): a picture whose bottom ends above the screen bottom
+            // left a band of the clear colour under it. FixedTo 0 (top and bottom) puts the bottom at screen H - 16 with the
+            // camera at the level bottom (FUN_006102d0 [C]: the -16 is skipped only in stage mode 1), so the lowest 16 px of
+            // the view showed the sky colour in every pit; a view taller than the picture showed more. Its bottom pixel row
+            // is stretched down to the screen bottom, starting exactly where the picture ends (no double-drawn seam).
+            const double drawnBottom = y - offY + h;
+            if (drawnBottom < H) {
+                const SDL_Rect bottom{src.x, src.y + h - 1, w, 1};
+                for (double xx0 = x; xx0 < W; xx0 += w) {
+                    const double xx = xx0 - offX;
+                    if (free) {
+                        drawTexture(r, img, &bottom, worldDst(xx, drawnBottom, w, H - drawnBottom, 0, 0));
+                        continue;
+                    }
+                    const int top = static_cast<int>(std::floor(y - offY)) + h;
+                    SDL_Rect dst{static_cast<int>(std::floor(xx)), top, w, H - top};
+                    if (dst.h > 0) drawTexture(r, img, &bottom, &dst);
+                }
+            }
         }
         sky = false;
     }
