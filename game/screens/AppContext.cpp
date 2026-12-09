@@ -1,4 +1,5 @@
 // AppContext: what main() used to own, and the shared helpers that were its lambdas (D1b, docs/screens_refactor.md).
+#include "game/editor/BotSwitch.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include "engine/ui/Loading.h"
@@ -314,6 +315,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     boot.frame(95);
     title->preload(window.renderer());  // the mode tiles' pictures, behind the boot bar (not on the first menu frame)
     audio.setVolumes(config.volumeBGM, config.volumeSE);
+    mvr::levelBotUiOn() = config.experimentalLevelBot;  // Options > Experimental: Level Bot (#85)
     applyWindow();
     boot.frame(100);
     boot.done();

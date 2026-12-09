@@ -6,6 +6,7 @@
 // buttons are the style's own sprites with the original's drop-downs for buttons that hold several types. The
 // Properties grid has the original's Property | Value columns, collapsible categories and a description footer.
 #include <SDL.h>
+#include "game/editor/BotSwitch.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -192,6 +193,11 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
             }
             if (!g.items.empty()) out.push_back(std::move(g));
         }
+    }
+    if (!levelBotUiOn()) {  // the Level Bot is hidden unless Settings > Experimental: Level Bot (#85)
+        for (RibbonGroup& g : out)
+            g.items.erase(std::remove_if(g.items.begin(), g.items.end(), [](const RibbonItem& it) { return isLevelBotCommand(it.id); }), g.items.end());
+        out.erase(std::remove_if(out.begin(), out.end(), [](const RibbonGroup& g) { return g.items.empty(); }), out.end());
     }
     return out;
 }

@@ -141,6 +141,7 @@ std::string GameConfig::toJson() const {
     j["MenuFont"] = menuFont == 1 ? "HD" : menuFont == 2 ? "Pixel" : "Auto";
     j["MenuAnimations"] = menuAnimations;
     j["DustEffects"] = dustEffects;
+    j["ExperimentalLevelBot"] = experimentalLevelBot;
     j["OnlyReadyLevels"] = onlyReadyLevels;
     static constexpr const char* kFontNames[] = {"Default", "Mario", "MarioMaker", "Pixel"};
     j["HeaderFont"] = kFontNames[std::clamp(headerFont, 0, 3)];
@@ -237,6 +238,7 @@ bool GameConfig::fromJson(std::string_view text) {
     }
     flag("MenuAnimations", menuAnimations);
     flag("DustEffects", dustEffects);  // missing in an old config: stays true (On)
+    flag("ExperimentalLevelBot", experimentalLevelBot);
     flag("OnlyReadyLevels", onlyReadyLevels);  // missing: stays true (On)
     if (auto it = j.find("HeaderFont"); it != j.end() && it->is_string()) {
         const std::string s = it->get<std::string>();

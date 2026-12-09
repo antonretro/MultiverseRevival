@@ -3,6 +3,7 @@
 // modernCommand(), armEntry(), favourites, palette icons, the F1 key sheet and editor_ui.json.
 #include "engine/core/Prof.h"
 #include "engine/platform/GamePad.h"
+#include "game/editor/BotSwitch.h"
 #include <SDL.h>
 #include "engine/platform/Vfs.h"
 #include "engine/ui/TrueTypeFont.h"
@@ -321,16 +322,23 @@ UiRect Editor::menuTitleRect(int menu) const {
 
 std::vector<Editor::MenuItem> Editor::menuItems(int menu) const {
     std::vector<MenuItem> out;
-    for (const DockItem& i : kMenuItems[menu]) out.push_back({i.id, lang::tr(i.label), i.key});  // UI language (Lang.h)
+    for (const DockItem& i : kMenuItems[menu]) {
+        if (!levelBotUiOn() && isLevelBotCommand(i.id)) continue;  // hidden unless Settings > Experimental: Level Bot (#85)
+        out.push_back({i.id, lang::tr(i.label), i.key});  // UI language (Lang.h)
+    }
     return out;
 }
 
 UiRect Editor::menuDropRect(int menu) const {
     int w = 70;
-    for (const DockItem& i : kMenuItems[menu])
+    int rows = 0;
+    for (const DockItem& i : kMenuItems[menu]) {
+        if (!levelBotUiOn() && isLevelBotCommand(i.id)) continue;
+        ++rows;
         w = std::max(w, static_cast<int>(kit::textW(i.label, 6.0f) + kit::textW(i.key, 5.0f)) + 30);
+    }
     const UiRect t = menuTitleRect(menu);
-    return {std::min(t.x, std::max(0, screenLayout().uiW - w - 2)), 20, w, static_cast<int>(kMenuItems[menu].size()) * kRow + 4};
+    return {std::min(t.x, std::max(0, screenLayout().uiW - w - 2)), 20, w, rows * kRow + 4};
 }
 
 // Mario Maker's group names for the palette tabs (ours); the rest keep the original's names.
