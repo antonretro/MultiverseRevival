@@ -160,10 +160,17 @@ def draw(big, name, band=BAND):
             if a_ < 120: px[x, y] = (0, 0, 0, 0); continue
             # snap to the three drawing colours so the skin / headband / ink never blend into each other
             px[x, y] = min((INK, SKIN, band), key=lambda c: (c[0] - r_) ** 2 + (c[1] - g_) ** 2 + (c[2] - b_) ** 2)
+    if name in GROUNDED:                                  # feet on the cell's last row: no gap under a standing Big Stickman (row 105)
+        bb = small.getbbox()
+        if bb and bb[3] < H:
+            moved = Image.new("RGBA", small.size, (0, 0, 0, 0))
+            moved.paste(small, (0, H - bb[3]))
+            small = moved
     return small
 
 
-NAMES = ["stand", "walk1", "walk2", "walk3", "jump", "crouch", "die", "skid", "climb1", "climb2"]
+GROUNDED = {"stand", "walk1", "walk2", "walk3", "crouch", "skid"}   # drawn standing on the ground (jump / die / climb hang in the air)
+NAMES =["stand", "walk1", "walk2", "walk3", "jump", "crouch", "die", "skid", "climb1", "climb2"]
 
 def sheet(scale=1):
     out = Image.new("RGBA", (16 * len(NAMES), 48), (0, 0, 0, 0))

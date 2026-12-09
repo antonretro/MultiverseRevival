@@ -31,6 +31,9 @@ public:
         std::string style;   // the style id the game shows and levels store
         std::string name, author, version, source, description, preview;
         std::string folder;  // full path of the pack folder
+        // pack.json "mergedInto": the official style this pack is folded into (ours, row 89). Hidden from the picker like any
+        // twin, and the official style always wins (draws, sounds, gameplay); a level saved with the pack's name loads as it.
+        std::string mergedInto;
         bool renamed = false;  // `style` differs from the wanted name because of a clash
     };
     // Extra folders to scan for packs (a "Styles" line in data_folders.txt). Call before setDataDirs.

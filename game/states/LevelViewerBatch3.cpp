@@ -2066,6 +2066,22 @@ void LevelViewer::updateBatch3() {
     // (3068 is CustomEnemy now, updateCustomEnemies below.)
     for (VariantEnemy& v : b3_.variants) {
         v.tick(solidCheck, stageH, px);
+        // Fireballs (row 78): the Goombud is built on the Galoomba base (ctor FUN_00491d70), so fire knocks it away like a Galoomba
+        // (200 points, "Kicked", FireBoom at the fireball); the Goombrat takes it the same way [guess, verify vs 2.1].
+        if (v.walks() && !v.gone()) {
+            bool burnt = false;
+            for (Fireball& f : fireballs_) {
+                if (!f.alive() || std::fabs(v.x - f.x()) >= v.halfWidth() + 4 || f.y() <= v.y - v.boxHeight() - 4 || f.y() >= v.y + 4) continue;
+                spawnEffect(FxKind::FireBoom, f.x(), f.y());
+                spawnDeathGhost(v.type, "Walk", v.type == 3074 ? 208 : 203, v.x, v.y, v.faceLeft(), f.x());
+                score_ += 100;  // spawnDeathGhost awards 100; fire gives the Galoomba's 200
+                f.pop();
+                v.remove();
+                burnt = true;
+                break;
+            }
+            if (burnt) continue;
+        }
         // A stunned Goombud (Galoomba base) is kicked away by a touch: it flies off upside down with the kick sound and points.
         if (v.type == 3074 && v.stomped() && !isFalling && std::fabs(px - v.x) < mw * 0.5f + v.halfWidth() && py > v.y - v.boxHeight() && py - ph < v.y) {
             spawnDeathGhost(3074, "Walk", 210, v.x, v.y, v.faceLeft(), px);
@@ -2196,6 +2212,19 @@ void LevelViewer::drawVariantPiranhas(int cx, int cy) {
 
 void LevelViewer::drawEnemyTypeFrame(int type, const char* anim, int legacy, float x, float y, bool flip, int cx, int cy,
                                      double angle, float scale) {
+    // Chargin' Chuck (row 57): its sheet (E_CharginChuck) has no "Run" animation, and legacy Enemy.sprite frame 0x5c is the Thwomp's.
+    // Always the Chuck's own "LookoutRun" (frames 1, 2): the style's sheet, else the shared one (Demo 2.1), never another enemy's
+    // frames. [guess, verify vs 2.1: the run animation name]
+    if (type == 3031) {
+        const ESheet* cs = enemySheet(type);
+        const SpriteAnimation* ca = cs ? cs->sheet.animation("LookoutRun") : nullptr;
+        if (!ca || ca->frames.empty()) { cs = sharedSheet("E_CharginChuck"); ca = cs ? cs->sheet.animation("LookoutRun") : nullptr; }
+        if (ca && !ca->frames.empty()) {
+            const uint64_t delay = ca->delay > 0 ? static_cast<uint64_t>(ca->delay) : 6, n = ca->frames.size();
+            drawFrame(&cs->sheet, cs->tex, ca->frames[static_cast<size_t>((tick_ % (n * delay)) / delay)], x, y, cx, cy, flip, angle, scale);
+        } else if (playing_) noteFallback("MISSING_ART", "Enemy 3031 Chargin' Chuck: no E_CharginChuck 'LookoutRun' animation in the style or the data");
+        return;
+    }
     if (const ESheet* es = enemySheet(type))
         if (const SpriteAnimation* a = es->sheet.animation(anim); a && !a->frames.empty()) {
             const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
@@ -2243,15 +2272,20 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     // Conveyor Belts (6030).
     for (const ConveyorBelt& cb : band(b3_.conveyors, ObjBand::Low)) {
         const int len = cb.length();
-        const int phase = static_cast<int>((tick_ / 4) % 4);
+        // MapObject.sprite belt art (every style, 2.1 and the 2019 / 7.x sheets alike: 16x16 at these slots): three rows of 8 turning
+        // frames, left cap 0x59-0x60, middle 0x61-0x68, right cap 0x69-0x70. (Before: 0x56 + 4 phases, which are the checkpoint
+        // flag frames, so a belt drew an "M" flag at its left end.) One frame per 16/8 px of belt travel; the turning direction
+        // follows the carry direction [guess, verify vs 2.1: frame order = right-moving; caps are not mirrored].
+        const int steps = static_cast<int>(std::fabs(cb.velocityX()) * static_cast<float>(tick_) / 2.0f);
+        const int phase = cb.direction() == 1 ? steps % 8 : (8 - steps % 8) % 8;
         for (int i = 0; i < len; ++i) {
             const float tx = cb.left() + i * T + T / 2.0f;
             const float ty = cb.bottom();
-            const int baseFi = (i == 0) ? 0x56 : (i == len - 1) ? 0x5e : 0x5a;
+            const int baseFi = (i == 0) ? 0x59 : (i == len - 1) ? 0x69 : 0x61;
             const SpriteSheet* s = mo;
             SDL_Texture* t = moTex;
             if (sheetWithFrame("MapObject", baseFi + phase, s, t)) {
-                drawFrame(s, t, baseFi + phase, tx, ty, cx, cy, cb.direction() == 1);
+                drawFrame(s, t, baseFi + phase, tx, ty, cx, cy, false);
             } else {
                 drawTile(5, static_cast<int>(cb.left()) + i * T - cx, static_cast<int>(cb.top()) - cy);
             }

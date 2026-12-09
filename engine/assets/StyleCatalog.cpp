@@ -114,9 +114,9 @@ bool hasThemeSettings(const fs::path& d) {
 // DEMO2 ("SMWE DEMO2") joins the add-on's base (SMW), where the add-on's themes are.
 std::string packBase(const StyleCatalog::PackInfo& p) {
     const std::string id = lower(p.id), tag = kDemoTwin;
-    std::string base;
+    std::string base = p.mergedInto;  // pack.json "mergedInto" (row 89), else the built-in lists
     for (const auto& [pack, official] : kPackCopies)
-        if (id == lower(pack)) base = official;
+        if (base.empty() && id == lower(pack)) base = official;
     if (base.empty()) {
         if (id.size() <= tag.size() || id.compare(id.size() - tag.size(), tag.size(), tag) != 0) return {};
         base = p.id.substr(0, p.id.size() - tag.size());
@@ -274,7 +274,7 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
             auto str = [&](const char* k) { return j.contains(k) && j[k].is_string() ? j[k].get<std::string>() : std::string(); };
             p.name = str("name").empty() ? p.id : str("name");
             p.author = str("author"); p.version = str("version"); p.source = str("source");
-            p.description = str("description"); p.preview = str("preview");
+            p.description = str("description"); p.preview = str("preview"); p.mergedInto = str("mergedInto");
             const std::string wanted = str("style").empty() ? p.id : str("style");
             auto clash = [&](const std::string& n) { return std::find(taken.begin(), taken.end(), lower(n)) != taken.end(); };
             p.style = wanted;
@@ -425,7 +425,11 @@ const ThemeSettings& StyleCatalog::settings(const std::string& style) const { re
 // pack's own keys, whatever copy now draws it; any other level plays with what drew it before (real()), except that a pack
 // which won an official entry only lends its art: the official style's keys stay.
 std::string StyleCatalog::playStyle(const std::string& saved, const std::string& style, const std::string& theme) const {
-    if (const PackInfo* p = packFor(saved.empty() ? "SMB" : saved)) return p->style;
+    if (const PackInfo* p = packFor(saved.empty() ? "SMB" : saved)) {
+        if (!p->mergedInto.empty())  // folded into an official style (pack.json mergedInto): it plays as that style
+            if (const std::string e = twinOf(p->style); !e.empty()) return e;
+        return p->style;
+    }
     const Pair r = real(style, theme);
     if (lower(r.style) != "sml1gb")
         if (const std::string e = twinOf(r.style); !e.empty() && lower(winnerOf(e)) == lower(r.style)) return e;
@@ -554,6 +558,10 @@ std::string StyleCatalog::winnerOf(const std::string& entry) const {
         for (const fs::path& f : official) officialSprites.push_back(f / "Sprite");
         const std::map<std::string, fs::path> files = ownFiles(officialSprites);  // the official style's own pictures
         for (const std::string& tw : twins) {
+            if (const PackInfo* pk = packFor(tw); pk && !pk->mergedInto.empty()) {  // folded in by its pack.json: the official copy wins
+                why = tw + " is merged into " + entry + " (pack.json mergedInto)";
+                continue;
+            }
             std::vector<fs::path> packSprites;
             for (const auto& d : spriteDirs(tw)) packSprites.push_back(fs::path(d));
             const std::map<std::string, fs::path> have = ownFiles(packSprites);
