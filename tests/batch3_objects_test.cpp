@@ -325,6 +325,22 @@ static void expandedBatch3() {
         float l, t, r, b;
         up.getBounds(l, t, r, b);
         CHECK(b == 100.0f && t < 100.0f, "Skewer: Direction 2 pillar rises from its base");
+        // [C] FUN_00498500 / vf328 / vf332: the tip of Direction 0 rests 16 px below the placed y, the others rest on it; the box is
+        // 48 across and (travel + 16) long; Left / Right are the default box moved up 8.
+        float tx = 0, ty = 0;
+        Skewer::tipAt(0, 100, 100, 0.0f, tx, ty);
+        CHECK(tx == 100.0f && ty == 116.0f, "Skewer: Direction 0 rests 16 px below its y");
+        Skewer::tipAt(2, 100, 100, 64.0f, tx, ty);
+        CHECK(tx == 100.0f && ty == 36.0f, "Skewer: Direction 2 tip = base - travel");
+        Skewer::tipAt(1, 100, 100, 64.0f, tx, ty);
+        CHECK(tx == 36.0f && ty == 100.0f, "Skewer: Direction 1 tip = base x - travel");
+        Skewer::tipAt(3, 100, 100, 64.0f, tx, ty);
+        CHECK(tx == 164.0f && ty == 100.0f, "Skewer: Direction 3 tip = base x + travel");
+        CHECK(r - l == 47.0f && t == 100.0f - (up.extension() + 16.0f), "Skewer: Up box is 48 wide and travel + 16 long");
+        Skewer right(100, 100, 3, 4);
+        for (int i = 0; i < 200; ++i) right.tick();
+        right.getBounds(l, t, r, b);
+        CHECK(t == 100.0f - 48.0f + 1.0f - 8.0f && b == 92.0f && l == 92.0f, "Skewer: Right box = the default box moved up 8");
     }
 
     // 6032 NPC
@@ -1073,6 +1089,17 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.startPlaytest(800, 208);
         v.tick();
         CHECK(v.batch3().loops == 0 && v.playerX() > 700, "Loop: the flag was touched first, Mario passes");
+
+        // A level that LOADS Skewers: each is one Skewer (no Bowser Jr. beside it: the 3045 case once fell through into 3032), and
+        // Direction 0 is the default (Down).
+        v.newLevel("b3skewer");
+        put(v, "Enemy", {{"Type", 3045}, {"X", 200.0}, {"Y", 80.0}});
+        put(v, "Enemy", {{"Type", 3045}, {"X", 300.0}, {"Y", 208.0}, {"Direction", 2}});
+        v.startPlaytest(60, 208);
+        v.tick();
+        CHECK(v.batch3().skewers.size() == 2 && v.batch3().bowserJrs.empty(), "Skewer: loads as Skewers only, no Bowser Jr. spawned");
+        CHECK(v.batch3().skewers.size() == 2 && v.batch3().skewers[0].direction() == 0 && v.batch3().skewers[1].direction() == 2,
+              "Skewer: no Direction key = 0 (Down), Direction 2 = Up");
 
         // Grinder V1 hurts.
         v.newLevel("b3grind");

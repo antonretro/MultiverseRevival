@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <unordered_map>
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Vfs.h"
 #include "engine/ui/ButtonGlyph.h"
@@ -929,9 +930,23 @@ void card(SDL_Renderer* r, FRect rc, float lit, Argb area) {
 
 void cardNameStrip(SDL_Renderer* r, FRect card, FRect strip, float lit, Argb area, uint32_t id,
                    const std::function<void(float dy, float alpha)>& label) {
-    const float gone = anim::fade(id, lit > 0.9f ? 1.0f : 0.0f, 0.15f);  // 0 = in place, 1 = slid out
-    const float e = anim::kDecel.at(gone);
     const bool still = anim::reduceMotion();
+    // Anthony: the name strip "stays a moment first" on the focused card: it is held in place for 25 ticks (25 / 60 s) of
+    // focus, then slides down with the ease-out. Focus leaving before that clears the timer, so the strip never moves (no pop);
+    // after it has started sliding, it eases back up from wherever it is. Reduce Motion has no hold (as before).
+    static std::unordered_map<uint32_t, std::pair<double, double>> litSince;  // id -> {focus start, last drawn}
+    const double nowS = anim::now();
+    float target = 0.0f;
+    if (lit > 0.9f) {
+        auto it = litSince.find(id);
+        if (it == litSince.end() || nowS - it->second.second > 0.25) it = litSince.insert_or_assign(id, std::make_pair(nowS, nowS)).first;
+        it->second.second = nowS;
+        target = still || nowS - it->second.first >= 25.0 / 60.0 ? 1.0f : 0.0f;
+    } else {
+        litSince.erase(id);
+    }
+    const float gone = anim::fade(id, target, 0.15f);  // 0 = in place, 1 = slid out
+    const float e = anim::kDecel.at(gone);
     const float dy = still ? 0.0f : strip.h * 1.1f * e;
     const float alpha = still ? 1.0f - gone : 1.0f;
     if (alpha < 0.01f || (!still && e > 0.999f)) return;
@@ -1850,7 +1865,10 @@ void button(SDL_Renderer* r, uint32_t id, FRect rc, std::string_view label, bool
         x += gw;
     }
     textMid(r, label, x, b.y, b.h, size, tc, Align::Left, Weight::Bold);
-    // Focus / hover is the button's own look above (hov: lighter fill + brighter rim, and the focus lift); no wash on top.
+    // Focus / hover is the button's own look above (hov: lighter fill + brighter rim, and the focus lift), never a wash over it.
+    // A primary button's hover change is small (+15 % light), so a FOCUSED one (pad / keys) also gets the thin outline: clear
+    // without darkening anything. (Secondary buttons already light up fully.)
+    if (primary && s.focused) focusRing(r, b, rad, alpha);
 }
 
 void iconButton(SDL_Renderer* r, uint32_t id, FRect rc, Icon g, Interact s, bool accentFill) {
@@ -1979,6 +1997,7 @@ float tabs(SDL_Renderer* r, uint32_t id, FRect track, const std::vector<TabItem>
         const FRect pill{pillX, s.y, pw, s.h};
         shadow(r, pill, pressR(pill), 1);
         roundFill(r, pill, pressR(pill), l.accent);
+        if (focused) focusRing(r, pill, pressR(pill));  // pad / key focus on the strip: the thin outline round the selected pill (no fill)
     }
     for (size_t i = 0; i < items.size(); ++i) {
         const TabItem& it = items[i];

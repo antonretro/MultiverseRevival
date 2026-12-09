@@ -95,7 +95,7 @@ int main(int argc, char** argv) {
                     // next card; one frame per listed tick after the move (proof shots: title-hover-<tick>-...).
                     frame(right, 1);
                     int t = 1;
-                    for (int T : {1, 3, 5, 8, 12, 16, 22, 30, 45}) {
+                    for (int T : {1, 6, 12, 20, 24, 28, 34, 45, 70}) {
                         if (T > t) frame({}, T - t);
                         t = T;
                         save("hover-" + std::to_string(T));

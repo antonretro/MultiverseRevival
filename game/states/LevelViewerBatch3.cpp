@@ -372,7 +372,7 @@ void LevelViewer::spawnBatch3() {
             switch (type) {
                 case 3039: b3_.wigglers.emplace_back(x, y, num(o, "IsAnger", 0) != 0); break;
                 case 3022: b3_.bobombs.emplace_back(x, y, num(o, "Ignited", 0) != 0); break;
-                case 3045: b3_.skewers.emplace_back(x, y, num(o, "Direction", 0), num(o, "Length", 6));  // no key = Direction 0 (Down), [C] Demo 2.1 data break;
+                case 3045: b3_.skewers.emplace_back(x, y, num(o, "Direction", 0), num(o, "Length", 6)); break;  // no key = Direction 0 (Down), [C] Demo 2.1 data
                 case 3032:
                     b3_.bowserJrs.emplace_back(x, y);
                     b3_.bowserJrs.back().setAttacks(num(o, "CanFire", 1) != 0, num(o, "CanThrowHammer", 0) != 0, num(o, "PowerUp", 0) != 0);
@@ -1910,8 +1910,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             if (sheetWithFrame("MapObject", fi, s, t)) drawFrame(s, t, fi, px, py + shiftY, cx, cy, flip, ang);
             else noteFallback("MISSING_ART", "MapObject 3045 Skewer (no MapObject frame " + std::to_string(fi) + ")");
         };
-        const float tipX = sk.x() + dx * ext, tipY = sk.y() + dy * ext;
-        const int pieces = Skewer::bodyPieces(ext);
+        float tipX = 0.0f, tipY = 0.0f;
+        Skewer::tipAt(dir, sk.x(), sk.y(), ext, tipX, tipY);  // [C] FUN_00498500: Direction 0 rests 16 px below the placed y
+        const int pieces = Skewer::bodyPieces(sk.baseCoordinate());  // [C] counted from the base coordinate (field +0x154), see Skewer.h
         for (int i = 0; i < pieces; ++i) {  // 0x76 first, then 0x75 (local_11 starts at 1, ^= 1)
             const float back = Skewer::kSegmentStep * static_cast<float>(i + 1);
             piece((i & 1) ? Skewer::kBodyFrameA : Skewer::kBodyFrameB, tipX - dx * back, tipY - dy * back, false);

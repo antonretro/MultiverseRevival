@@ -274,7 +274,8 @@ void TitleScreen::layout(float w, float h) const {
             // would no longer fit between the margins.
             float mm = std::max(1.0f, std::round((tw - 4) * cs / kCardW));
             while (mm > 1.0f && n * (kCardW * mm / cs + 4) + (n - 1) * rowGap > w - 2 * m) mm -= 1.0f;
-            tw = kCardW * mm / cs + 4;
+            // Even 1x too wide for this canvas (a 4:3 / narrow window): keep the old fitted width instead.
+            if (n * (kCardW * mm / cs + 4) + (n - 1) * rowGap <= w - 2 * m) tw = kCardW * mm / cs + 4;
         }
     }
     const float th = std::round((tw - 4) * kCardH / kCardW) + 4;
@@ -504,13 +505,16 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
     if (item == kEditor && !editorPng_.empty() && !editorTex_) editorTex_ = vfs::loadTexture(r, editorPng_);
     // The card pictures are pixel art: nearest-neighbour, drawn at a whole number of screen pixels per picture pixel and on a
     // whole screen pixel (Anthony: "why are they blurry? make them like pixel nice"). The tile row is laid out for it (layout()).
-    smoothArt(editorTex_, false);
-    smoothArt(cardsTex_, false);
+    // Only at whole-pixel magnification: on the small canvases (under 1.5 px per unit, the 3DS) or when the picture is drawn
+    // smaller than 1:1 (UI 50 %), nearest would drop pixels, so those stay smooth (linear), as before.
     const float cs = std::max(0.01f, kit::canvas().scale);
-    auto pixelFit = [&](int sw, int sh) {
-        if (sw <= 0 || sh <= 0 || sw > art.w * cs) return snapRect(art, cs);  // a bigger picture: just a snapped, filled area
+    auto pixelFit = [&](SDL_Texture* tex, int sw, int sh) {
+        const bool pixelOk = cs >= 1.5f && sw > 0 && sh > 0 && sw <= art.w * cs;
+        smoothArt(tex, !pixelOk);
+        if (!pixelOk) return snapRect(art, cs);  // filled area, on whole screen pixels, smooth
         const float m = std::max(1.0f, std::floor(art.w * cs / sw + 0.15f));  // 0.15: the lift / bounce wobble of the tile must not flip m
         const float dw = sw * m / cs, dh = sh * m / cs;
+        if (dw > art.w * 1.04f) { smoothArt(tex, true); return snapRect(art, cs); }  // the tile was not laid out for a whole m: fill, smooth
         return snapRect(FRect{art.cx() - dw / 2, art.cy() - dh / 2, dw, dh}, cs);
     };
     if (item == kEditor && editorTex_) {  // EditorCard.png (ours), dimmed like the sheet pictures
@@ -518,15 +522,14 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
         SDL_SetTextureAlphaMod(editorTex_, alpha);
         int tw = 0, th = 0;
         SDL_QueryTexture(editorTex_, nullptr, nullptr, &tw, &th);
-        copyF(r, editorTex_, SDL_Rect{0, 0, tw, th}, pixelFit(tw, th));
+        copyF(r, editorTex_, SDL_Rect{0, 0, tw, th}, pixelFit(editorTex_, tw, th));
     } else if (fi >= 0) {
         if (!cardsTex_) cardsTex_ = vfs::loadTexture(r, cardsPng_);
         if (cardsTex_) {
-            smoothArt(cardsTex_, false);
             const SpriteFrame& f = cards_.frames[static_cast<size_t>(fi)];
             SDL_SetTextureColorMod(cardsTex_, mod, mod, mod);
             SDL_SetTextureAlphaMod(cardsTex_, alpha);
-            copyF(r, cardsTex_, SDL_Rect{f.x, f.y, f.w, f.h}, pixelFit(f.w, f.h));
+            copyF(r, cardsTex_, SDL_Rect{f.x, f.y, f.w, f.h}, pixelFit(cardsTex_, f.w, f.h));
             SDL_SetTextureColorMod(cardsTex_, 0xFF, 0xFF, 0xFF);
             SDL_SetTextureAlphaMod(cardsTex_, 0xFF);
         }
@@ -638,9 +641,10 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
     // size. Options > Pixel grid is a world / in-level setting and does not touch the title's UI art.
     // Anthony (2026-12-09): "the logo ... why are they blurry? make them like pixel nice": the logo is pixel art too, so it is
     // drawn nearest-neighbour at a whole number of screen pixels per logo pixel, on whole screen pixels (see s below).
-    const bool smoothLogo = false;
-    smoothArt(logoTex_, smoothLogo);
+    // On the small canvases (under 1.5 px per unit: the 3DS, UI 50 %) the logo is drawn smaller than 1:1 and stays smooth.
     const float cs = std::max(0.01f, kit::canvas().scale);
+    const bool smoothLogo = cs < 1.5f;
+    smoothArt(logoTex_, smoothLogo);
     // x, y: design anchors (top-left); w, h: design size; k: picture pixels per design unit (our logos are stored at 4x so
     // they stay sharp under the linear filter at every UI scale, game/ui/TitleLogos.h).
     struct Piece { SDL_Rect src; float x, y; int w, h; int k = 1; };
@@ -691,11 +695,8 @@ void TitleScreen::drawLogo(SDL_Renderer* r, float cw, float top, float bottom, f
     }
     const float ox = cw / 2 - (bx0 + bx1) / 2 * s, oy = top + std::max(0.0f, (availH - (by1 - by0) * s) / 2) - by0 * s + dy;
     auto place = [&](float x, float y, float w, float h) { return snapRect(FRect{ox + x * s, oy + y * s, w * s, h * s}, cs); };
-    // A wide, very soft shade behind the logo (b6-polish3): the attract stage's blocks and bricks behind the letters were busy
-    // (a ? block over MARIO, bricks behind REVIVAL). Its edges fade over ~40 u, so it reads as depth, not as a box; the stage
-    // keeps panning and stays visible around and through it.
-    if (kit::softShapes())  // never as a hard 36 % box (3DS / Wii have no geometry)
-        kit::soft(r, place(bx0 - 12, by0 - 8, bx1 - bx0 + 24, by1 - by0 + 16), 34, 40, kit::withAlpha(L.shadow, 0.36f * kit::opacity()));
+    // (The wide dark shade behind the logo is gone: Anthony does not want anything darkening the stage behind it. Only the small
+    // contact shadow below stays.)
     // A soft shadow under the whole logo so it reads over any stage.
     if (kit::softShapes())
         kit::soft(r, place(bx0 + 6, by0 + 10, bx1 - bx0 - 12, by1 - by0 - 6), 14, 10, kit::argb(0, 0x2A));

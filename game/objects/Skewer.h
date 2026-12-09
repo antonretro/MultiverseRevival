@@ -45,11 +45,25 @@ public:
         vy = dir == 0 ? 1.0f : dir == 2 ? -1.0f : 0.0f;
     }
     static float pictureShiftY(int dir) { return dir == 1 || dir == 3 ? -24.0f : 0.0f; }
-    static int bodyPieces(float extension) {  // [C] 0 up to 16 px, then ((ext - 16) - 1) / 16 + 1
-        const int past = static_cast<int>(extension - 16.0f);
+    // [C] The count is made from the object's field +0x154 (the BASE coordinate: y for Direction 0 / 2, x for 1 / 3; the same
+    // field FUN_00498500 and vf328 / vf332 use as the rest position): 0 up to 16, then ((base - 16) - 1) >> 4) + 1 pieces behind
+    // the tip, enough to reach back into the wall (which hides them: the shaft is drawn behind the tiles).
+    static int bodyPieces(float baseCoordinate) {
+        const int past = static_cast<int>(baseCoordinate - 16.0f);
         return past > 0 ? (past - 1) / 16 + 1 : 0;
     }
-    int bodyPieces() const { return bodyPieces(extension_); }
+    float baseCoordinate() const { return dir_ == 0 || dir_ == 2 ? y_ : x_; }
+    int bodyPieces() const { return bodyPieces(baseCoordinate()); }
+    // [C] FUN_00498500: the tip (the object's own x / y) at rest and when thrust by `travel` px (0 .. max). Direction 0 rests
+    // 16 px below the placed y; 1, 2, 3 rest on it; the thrust adds to Down / Right and subtracts for Left / Up.
+    void tip(float& tx, float& ty) const { tipAt(dir_, x_, y_, extension_, tx, ty); }
+    static void tipAt(int dir, float x, float y, float travel, float& tx, float& ty) {
+        tx = dir == 1 ? x - travel : dir == 3 ? x + travel : x;
+        ty = dir == 0 ? y + 16.0f + travel : dir == 2 ? y - travel : y;
+    }
+    // The pillar's length ("ext" of vf332 FUN_00498940) and its thickness (48 = DAT_00c328a8, scale 1).
+    float length() const { return extension_ + 16.0f; }
+    static constexpr float kThickness = 48.0f;
 
     // Ticks skewer state machine. Returns true when slamming at peak extension (triggers "Thwomp" sound & shake).
     bool tick() {
@@ -97,24 +111,30 @@ public:
     }
 
     // Computes bounding box of the active skewer pillar in world coordinates
+    // [C] Demo 2.1 vf328 FUN_004987b0 (rect) with vf332 FUN_00498940 (size: 48 across, length = travel + 16) and FUN_00483ed0 (the
+    // default rect: x - w/2 .. x + w/2 - 1, y - h + 1 .. y): Down / Up are 48 wide (x - 24 .. x + 23) and run from the base to the
+    // tip; Left / Right are the default rect moved UP 8 (y - 55 .. y - 8) and run from the base (+7 / -8) to the tip (-8 / +8).
     void getBounds(float& l, float& t, float& r, float& b) const {
+        float tx = 0.0f, ty = 0.0f;
+        tip(tx, ty);
+        const float half = kThickness / 2.0f;
         switch (dir_) {
             case 3: // Right
-                l = x_; r = x_ + extension_;
-                t = y_ - 16.0f; b = y_ + 16.0f;
+                l = x_ - 8.0f; r = tx + 8.0f;
+                t = y_ - kThickness + 1.0f - 8.0f; b = y_ - 8.0f;
                 break;
             case 0: // Down
             default:
-                l = x_ - 16.0f; r = x_ + 16.0f;
-                t = y_; b = y_ + extension_;
+                l = x_ - half; r = x_ + half - 1.0f;
+                t = y_ + 1.0f; b = ty;
                 break;
             case 1: // Left
-                l = x_ - extension_; r = x_;
-                t = y_ - 16.0f; b = y_ + 16.0f;
+                l = tx - 8.0f; r = x_ + 7.0f;
+                t = y_ - kThickness + 1.0f - 8.0f; b = y_ - 8.0f;
                 break;
             case 2: // Up
-                l = x_ - 16.0f; r = x_ + 16.0f;
-                t = y_ - extension_; b = y_;
+                l = x_ - half; r = x_ + half - 1.0f;
+                t = y_ - length(); b = y_;
                 break;
         }
     }
