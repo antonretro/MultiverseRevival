@@ -523,7 +523,8 @@ void LevelViewer::spawnBatch3() {
                     b3_.magicOrbs.emplace_back(x, y);
                     break;
                 case 6030:
-                    b3_.conveyors.emplace_back(x, y, num(o, "Length", 2), num(o, "Direction", 0), num(o, "Speed", 1), num(o, "Design", 0));
+                    // an absent Length is 3: such belts sit with X on a tile centre, like every odd length [measured on 504 shipped belts]
+                    b3_.conveyors.emplace_back(x, y, num(o, "Length", 3),num(o, "Direction", 0), num(o, "Speed", 1), num(o, "Design", 0));
                     break;
                 case 6024:  // an absent Chance is 30 (v5.22 Cannon ctor: offset 0x18 = 0x1e [C]; 109 shipped cannons leave it out)
                     b3_.cannons.emplace_back(x, y, num(o, "Direction", 4), num(o, "Interval", 3), num(o, "Chance", 30), num(o, "FireType", 1),
@@ -2274,10 +2275,11 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const int len = cb.length();
         // MapObject.sprite belt art (every style, 2.1 and the 2019 / 7.x sheets alike: 16x16 at these slots): three rows of 8 turning
         // frames, left cap 0x59-0x60, middle 0x61-0x68, right cap 0x69-0x70. (Before: 0x56 + 4 phases, which are the checkpoint
-        // flag frames, so a belt drew an "M" flag at its left end.) One frame per 16/8 px of belt travel; the turning direction
-        // follows the carry direction [guess, verify vs 2.1: frame order = right-moving; caps are not mirrored].
-        const int steps = static_cast<int>(std::fabs(cb.velocityX()) * static_cast<float>(tick_) / 2.0f);
-        const int phase = cb.direction() == 1 ? steps % 8 : (8 - steps % 8) % 8;
+        // flag frames, so a belt drew an "M" flag at its left end.) Measured on 2.1's MapObject.png: each next frame moves the top
+        // tread 1 px LEFT (bottom tread 1 px right), so frames in order = a left-carrying belt; a right belt plays them backwards.
+        // One frame per px of carry, so the treads move exactly as fast as what rides on them. Caps are not mirrored.
+        const int steps = static_cast<int>(std::fabs(cb.velocityX()) * static_cast<float>(tick_));
+        const int phase = cb.direction() == 1 ? (8 - steps % 8) % 8 : steps % 8;
         for (int i = 0; i < len; ++i) {
             const float tx = cb.left() + i * T + T / 2.0f;
             const float ty = cb.bottom();

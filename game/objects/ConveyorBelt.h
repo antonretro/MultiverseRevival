@@ -30,8 +30,10 @@ public:
     float width() const { return length_ * 16.0f; }
     float height() const { return 16.0f; }
 
-    float left() const { return x_; }
-    float right() const { return x_ + width(); }
+    // X is the belt's CENTRE (504 shipped belts: X mod 16 always matches Length * 8 mod 16, and an absent Length sits like 3).
+    // Before, X was taken as the left edge, so every belt drew and collided half its length too far right (#99).
+    float left() const { return x_ - width() / 2.0f; }
+    float right() const { return x_ + width() / 2.0f; }
     float top() const { return y_ - 16.0f; }
     float bottom() const { return y_; }
 
