@@ -50,6 +50,9 @@ B6C = E:/mvr_tmp/proof_b6c/shots (installed 80c25d6a)
 | 42 | (AccAppsBlued 11) Cheep Cheeps AND Chain Chomps float in mid-air, all styles | queue | DONE + proof (ffaf8185 + c0e84e20, installed 622e54c5) | NOTES/b6_batch2_shots/5a_cheep_cheep.png + 5b_chain_chomp.png |
 | 43 | (AccAppsBlued 12) Big Mario held shell wrong position | b6-items15 | IN PROGRESS: only 'before' shots (E:/mvr_tmp/items15/carry_before); fix not committed |  |
 | 44 | (AccAppsBlued 13) Yoshi tongue wrong position | b6-layers16 | code on branch claude/b6-layers16 (867751ed tongue from Bullet frames, steady rider); not merged, not built |  |
+| 45 | REPEAT (12.png, then 39.png "I TOLD YOU ABOUT THIS BEFORE"): piranha/snapper that hides in a block or the ground still shows below it while inside; must be clipped/hidden like the original | b6-sml2level | batch 10, in progress |  |
+| 46 | Editor: Small looks huge on 1920x1080, Esc menu changes UI scale, no editor Settings entry, long View menu, old Esc menu, Level bot only in Esc | b6-editorsize | batch 10, in progress |  |
+| 47 | Title background moves in 1 px steps (should be smooth in smooth mode); enemies/animations frozen | b6-polish2 | batch 10, in progress |  |
 
 ## Beta 6 queue (not done, in order)
 
