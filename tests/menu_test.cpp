@@ -338,6 +338,21 @@ int main(int, char**) {
         }
         o.resetItem(OptionsScreen::kPauseMusic);
         CHECK(o.config.pauseMusic == GameConfig::PauseMusicLower && !o.changed(OptionsScreen::kPauseMusic), "the row reset restores Lower");
+        {  // Dust effects (Beta 6, ours): Comfort tab, an On / Off switch, default On; saved as "DustEffects"; old configs read On.
+            CHECK(OptionsScreen::kind(OptionsScreen::kDustFx) == OptionsScreen::Kind::Switch &&
+                      OptionsScreen::tabOf(OptionsScreen::kDustFx) == OptionsScreen::kTabAccess && o.label(OptionsScreen::kDustFx) == "Dust effects",
+                  "Dust effects: a switch row on the Comfort tab");
+            CHECK(GameConfig{}.dustEffects && o.valueText(OptionsScreen::kDustFx) == "On" && !o.changed(OptionsScreen::kDustFx),
+                  "Dust effects: On by default");
+            o.config.dustEffects = false;
+            CHECK(o.valueText(OptionsScreen::kDustFx) == "Off" && o.changed(OptionsScreen::kDustFx), "Dust effects: Off shows Off");
+            GameConfig saved;
+            CHECK(saved.fromJson(o.config.toJson()) && !saved.dustEffects, "Dust effects: Off is saved and loaded");
+            GameConfig old;
+            CHECK(old.fromJson(R"({"VolumeBGM": 80})") && old.dustEffects, "Dust effects: an old config without the key reads On");
+            o.resetItem(OptionsScreen::kDustFx);
+            CHECK(o.config.dustEffects, "Dust effects: the row reset restores On");
+        }
         {
             // The fade: Lower eases the music to 30% in ~0.25 s and back after Continue; Off holds it; Keep leaves it.
             PauseMusic pm;

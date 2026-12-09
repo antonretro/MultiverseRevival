@@ -460,6 +460,7 @@ void AppContext::applyWindow() {
     viewer.setShowHitboxes(config.showHitboxes);
     viewer.setShowRealtimeTimer(config.showRealtimeTimer);  // Options > Show realtime timer
     viewer.setShakeStrength(config.screenShakeStrength);     // Options > Screen shake
+    viewer.setDustEffects(config.dustEffects);               // Options > Comfort > Dust effects (ours)
     viewer.setPerGameHud(config.perGameHud);               // Options > Display > HUD style
     mvr::kit::setMenuFont(config.menuFont);                // Options > Video > Menu text (b55)
     mvr::anim::setMenuAnimations(config.menuAnimations);   // Options > Comfort > Menu animations (b55)

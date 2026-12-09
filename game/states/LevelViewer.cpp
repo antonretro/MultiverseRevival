@@ -4035,7 +4035,12 @@ void LevelViewer::tick() {
             // The propeller jump needs empty hands (+0x44 == 0 [C]): carrying, Up + Jump is a normal jump.
             if (form_ == powerup::Form::Propeller && holding() && !player_.swimming()) in.up = false;
             player_.tick(in, [this](int tx, int ty) { return collisionFor(tx, ty, kMoverPlayer); }, stageGravity_);
-            if (player_.skidding() && player_.onGround() && tick_ % 4 == 0)  // RunBreak (FUN_005d2b50) -> Dust [I] cadence
+            // Skid dust: the cadence stays [I]. Demo 2.1 (checked Beta 6): entering the skid state 6 plays "RunBreak" once when
+            // vx > 2.0 (FUN_005d2b50 case 6, DAT_00c326e0) [C] and spawns no Dust there; the only per-tick "RunBreak" + Dust loop
+            // is FUN_005dccf0, every 8 ticks of its state age (age & 7 == 0) [C], Dust variant 0x1392 (frames 0x24+), vy -0.5,
+            // x +-6 plus a -2..2 jitter, y - 4 [C]; that state's jump goes to 0x13 (the wall kick), so it reads as the wall
+            // slide, not this skid [I]. No skid-dust spawn was found in the Demo's Mario states, so ours keeps every 4 ticks.
+            if (player_.skidding() && player_.onGround() && tick_ % 4 == 0)
                 spawnEffect(FxKind::Dust, player_.x() - (player_.facing() > 0 ? 4.0f : -4.0f), player_.y() - 4.0f);
         }
         // Jump sounds (ControllableObject::vfunction54, the jump state: "JumpBig" / "JumpSmall" by size, "SwimJump"

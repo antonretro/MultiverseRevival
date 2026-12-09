@@ -632,12 +632,13 @@ bool LevelViewer::sheetWithFrame(const std::string& name, int fi, const SpriteSh
 }
 
 void LevelViewer::drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, float x, float y, int cx, int cy,
-                            bool flipX, double angle, float scale) {
+                            bool flipX, double angle, float scale, float scaleY) {
     if (!sheet || !tex || fi < 0 || fi >= static_cast<int>(sheet->frames.size())) return;
     const SpriteFrame& f = sheet->frames[fi];
-    const float ox = (flipX ? f.w - f.ox : f.ox) * scale, oy = f.oy * scale;
+    const float sy = scaleY > 0 ? scaleY : scale;
+    const float ox = (flipX ? f.w - f.ox : f.ox) * scale, oy = f.oy * sy;
     SDL_Rect src{f.x, f.y, f.w, f.h};
-    const WorldDst w = worldDst(x - ox, y - oy, f.w * scale, f.h * scale, cx, cy);
+    const WorldDst w = worldDst(x - ox, y - oy, f.w * scale, f.h * sy, cx, cy);
     SDL_Rect dst{w.ix, w.iy, w.iw, w.ih};
     if (dst.x + dst.w < -32 || dst.x > screenLayout().worldW + 32 || dst.y + dst.h < -32 || dst.y > screenLayout().worldH + 32) return;
     if (worldFree()) drawTextureEx(renderer_, tex, &src, w, angle, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);

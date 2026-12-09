@@ -134,6 +134,9 @@ struct GameConfig {
     int menuFont = 0;
     // "MenuAnimations" (ours, b55): Options > Comfort > Menu animations. The ~0.15 s open of menus; off = they just appear.
     bool menuAnimations = true;
+    // "DustEffects" (ours, Beta 6): Options > Comfort > Dust effects. On (default, and for configs saved before it existed) =
+    // the Dust puffs (skids, landings, power-downs ...); Off = none are made.
+    bool dustEffects = true;
     // "Dialogue" (ours, Anthony: "a button to press for dialogue ... or a setting"): Options > Game > Dialogue. true = Press
     // to talk (default): NPCs set to talk on touch and Speech Points wait for Up / a tap; false = Automatic (original).
     // Saved as "PressToTalk" / "Automatic".

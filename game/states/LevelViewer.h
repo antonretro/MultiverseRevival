@@ -293,6 +293,9 @@ public:
     void setSpentBlocksVanish(bool on) { vanishOption_ = on; }  // GameConfig "SpentBlocksVanish" (ours)
     void setShowRealtimeTimer(bool on) { showRealtimeTimer_ = on; }  // GameConfig "ShowRealtimeTimer" (Demo 2.1 config)
     void setShakeStrength(int s) { shakeStrength_ = s < 0 ? 0 : s > 100 ? 100 : s; }  // GameConfig "ScreenShakeStrength" (Demo 2.1)
+    void setDustEffects(bool on) { dustEffects_ = on; }  // GameConfig "DustEffects" (ours): off = spawnEffect makes no Dust
+    bool dustEffects() const { return dustEffects_; }
+    size_t effectCount() const { return fx_.size(); }    // live short effects (tests)
     // Show hitboxes (ours; Options, F3, MVR_SHOW_HITBOX): collision boxes of Mario, enemies and items, the tile columns a head
     // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
     void setShowHitboxes(bool on) { showHitboxes_ = on; }
@@ -921,6 +924,7 @@ private:
     bool hideHud_ = false;         // stage "HideHUD"
     bool showRealtimeTimer_ = false;  // Options > Show realtime timer (GameConfig "ShowRealtimeTimer")
     int shakeStrength_ = 50;          // Options > Screen shake (GameConfig "ScreenShakeStrength", 0..100)
+    bool dustEffects_ = true;         // Options > Dust effects (GameConfig "DustEffects")
     uint64_t playClock_ = 0;          // ticks played in this stage run (the realtime timer)
     bool infiniteLives_ = false;   // stage "InitialLifeCount" == -1
     int restartBgmMethod_ = 0;     // stage "RestartBGMMethod": 0 Default, 1 Force restart, 2 Force continue
@@ -1311,7 +1315,7 @@ private:
     bool yoshiVehicleArt(const SpriteSheet*& sheet, SDL_Texture*& tex);
     std::string yoshiArtKey_, yoshiArtDir_;
     void drawFrame(const SpriteSheet* sheet, SDL_Texture* tex, int fi, float x, float y, int cx, int cy,
-                   bool flipX = false, double angle = 0, float scale = 1.0f);
+                   bool flipX = false, double angle = 0, float scale = 1.0f, float scaleY = -1.0f);  // scaleY < 0: = scale
     // Power level for the HP rules: 0 small, 1 big, 2 flower form.
     int powerLevel() const { return hasForm() ? 2 : player_.big() ? 1 : 0; }
     void collectV78Item(const Item& it);
