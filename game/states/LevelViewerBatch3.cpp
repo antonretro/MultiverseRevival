@@ -1415,14 +1415,10 @@ void LevelViewer::updateBatch3() {
                         }
             }
         }
-        auto wallAt = [&](int tx, int ty) {
-            for (const StageGizmo& g : gz)
-                if (g.active && g.type == 6063 && tx * 16.0f < g.right() && tx * 16.0f + 16 > g.left() && ty * 16.0f < g.bottom() && ty * 16.0f + 16 > g.top()) return true;
-            return false;
-        };
+        // Pixel Art Walls (6063) are pictures, not solids (Demo 2.1: no collision key, visibility-only Behaviors; GizmosBatch4.h).
         const StageGizmo::SolidFn crateSolid = [&](int tx, int ty) {
             const TileCollision c = collisionAt(tx, ty);
-            return c == TileCollision::Solid || c == TileCollision::SemiSolid || wallAt(tx, ty);
+            return c == TileCollision::Solid || c == TileCollision::SemiSolid;
         };
         // Magnets pull Mario and crates sideways (weak, constant).
         for (const StageGizmo& m : gz) {
@@ -1442,7 +1438,7 @@ void LevelViewer::updateBatch3() {
         }
         crateRideNow_ = nullptr;
         for (StageGizmo& g : gz) {
-            if (!g.active || (g.type != 6063 && g.type != 6065)) continue;
+            if (!g.active || g.type != 6065) continue;  // only Crates are solid for Mario (6063 is a picture layer)
             const float cx0 = player_.x(), cy0 = player_.y();
             const SolidHit h = resolveAgainstRect(cx0 - player_.halfWidth(), cy0 - ph, cx0 + player_.halfWidth(), cy0, player_.vy(), g.left(), g.top(), g.right(), g.bottom());
             // Riding a crate that moves (sinks, bobs in water, gets pushed): while Mario stood on it last tick and his feet are still

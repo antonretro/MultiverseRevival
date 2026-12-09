@@ -665,8 +665,10 @@ void LevelViewer::drawGizmoArt(int cx, int cy, DrawPass pass) {
         SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(std::clamp(g.opacity, 0, 100) * 255 / 100));
         SDL_Rect src{0, 0, im.width, im.height};
         const int flip = (g.flipH ? SDL_FLIP_HORIZONTAL : 0) | (g.flipV ? SDL_FLIP_VERTICAL : 0);
-        const float ox = g.type == 6044 ? g.x - tileW * 0.5f : g.x;  // 6044 Animated Pixel Art: bottom-center origin (Beta 5.1 row 48)
-        const float oy = g.type == 6044 ? g.y - tileH : g.y;
+        // 6044 Animated Pixel Art: bottom-center origin (Beta 5.1 row 48). 6063 Pixel Art Wall: bottom-centre of the whole
+        // cols x rows block (Demo 2.1, measured; GizmosBatch4.h left() / top()).
+        const float ox = g.type == 6044 ? g.x - tileW * 0.5f : g.x - cols * tileW * 0.5f;
+        const float oy = g.type == 6044 ? g.y - tileH : g.y - rows * tileH;
         for (int ry = 0; ry < rows; ++ry) {
             for (int rx = 0; rx < cols; ++rx) {
                 const WorldDst dst = worldDst(ox + rx * tileW, oy + ry * tileH, tileW, tileH, cx, cy);
