@@ -672,20 +672,8 @@ void WorldMapScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     else SDL_GetRendererOutputSize(r, &ow, &oh);
     const int k = std::max(1, std::min(ow / kW, oh / 240));
     const int mx = (ow - kW * k) / 2, my = (oh - 240 * k) / 2;
-    if (!seaTex_) {
-        std::vector<uint32_t> tile(64);
-        for (int y = 0; y < 8; ++y)
-            for (int x = 0; x < 8; ++x) tile[static_cast<size_t>(y * 8 + x)] = seaPixel(x, y);
-        seaTex_ = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 8, 8);
-        if (seaTex_) SDL_UpdateTexture(seaTex_, nullptr, tile.data(), 32);
-    }
-    const int t = 8 * 2 * k;  // the sea tile at the map's own scale (cells are 16 px = 8 GBC px at 2x)
-    if (seaTex_)
-        for (int y = ((my % t) + t) % t - t; y < oh; y += t)
-            for (int x = ((mx % t) + t) % t - t; x < ow; x += t) {
-                const SDL_Rect d{x, y, t, t};
-                SDL_RenderCopy(r, seaTex_, nullptr, &d);
-            }
+    // Beta 6 (Anthony): no water around the map; outside it is the plain dark menu backdrop (the picture maps' colour).
+    fill(r, SDL_Color{0x10, 0x10, 0x18, 255}, 0, 0, ow, oh);
     const SDL_Rect dst{mx, my, kW * k, 240 * k};
     SDL_RenderCopy(r, canvas_, nullptr, &dst);
     SDL_RenderSetScale(r, sx, sy);
