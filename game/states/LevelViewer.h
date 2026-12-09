@@ -730,7 +730,8 @@ private:
     bool hideTiles_ = false, hideObjects_ = false;
     bool styleBlocksVanish_ = false, vanishOption_ = true;  // ours: style flag "MvrBlocksVanish" (SM64: a hit ! box breaks away, no used block) and GameConfig "SpentBlocksVanish" (off: a grey used block)
     std::array<bool, 9> sceneLayers_ = {true,true,true,true,true,true,true,true,true};
-    bool drawLiquidTile(int id, int x, int y, int worldTileX);
+    // stageLayer: the stage-wide liquid (BgLiquidBase) draws its body animated; a body tile of the tile layers does not.
+    bool drawLiquidTile(int id, int x, int y, int worldTileX, bool stageLayer = false);
     void drawLiquids(int cx, int cy, bool front);
 
     std::function<bool(const PlacedObject&, int, int)> placeholder_;
