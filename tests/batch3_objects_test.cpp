@@ -875,6 +875,38 @@ static void stageGizmos() {
         strip.wTiles = 29;
         CHECK(nearf(strip.left(), 0.0f) && nearf(strip.right(), 464.0f) && nearf(strip.top(), 208.0f),
               "Pixel Art Wall: a 29-wide strip is centred on X across the whole block (Demo 2.1)");
+        // Behavior, Demo 2.1 @004f6720: 0 Fade if near (25% at 0, full from 150), 3 blink 16/16 hidden first, 5 appear if near,
+        // 2 vanish under 32, 1 fades only when trollable.
+        StageGizmo w{6063, 0, 0, true};
+        w.behavior = 0;
+        w.tickWallBehavior(0.0f, false);
+        CHECK(nearf(w.wallAlpha, 0.25f), "Pixel Art Wall Fade if near: 25% when touching");
+        w.tickWallBehavior(100.0f, false);
+        CHECK(nearf(w.wallAlpha, 0.75f), "Pixel Art Wall Fade if near: 75% at 100 px");
+        w.tickWallBehavior(200.0f, false);
+        CHECK(nearf(w.wallAlpha, 1.0f), "Pixel Art Wall Fade if near: full from 150 px");
+        w.behavior = 1;
+        w.tickWallBehavior(0.0f, false);
+        CHECK(nearf(w.wallAlpha, 1.0f), "Pixel Art Wall troll fade: no fade over solid ground");
+        w.tickWallBehavior(0.0f, true);
+        CHECK(nearf(w.wallAlpha, 0.25f), "Pixel Art Wall troll fade: fades over an empty tile");
+        w.behavior = 3;
+        w.age = 5;
+        w.tickWallBehavior(500.0f, false);
+        CHECK(w.wallAlpha == 0.0f, "Pixel Art Wall Blinking: hidden for the first 16 ticks");
+        w.age = 20;
+        w.tickWallBehavior(500.0f, false);
+        CHECK(w.wallAlpha == 1.0f, "Pixel Art Wall Blinking: shown for the next 16");
+        w.behavior = 5;
+        w.tickWallBehavior(10.0f, false);
+        CHECK(w.wallAlpha == 1.0f, "Pixel Art Wall Appear if near: full under 20 px");
+        w.tickWallBehavior(80.0f, false);
+        CHECK(w.wallAlpha == 0.0f, "Pixel Art Wall Appear if near: invisible from 70 px");
+        w.behavior = 2;
+        w.tickWallBehavior(40.0f, false);
+        CHECK(!w.vanish, "Pixel Art Wall Disappear: stays at 40 px");
+        w.tickWallBehavior(10.0f, false);
+        CHECK(w.vanish, "Pixel Art Wall Disappear: goes under 32 px");
     }
     // A 32 x 32 solid box (a 2 x 2 Crate) for the shared push-out rules.
     StageGizmo wall{6065, 100, 100, true};

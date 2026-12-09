@@ -662,7 +662,9 @@ void LevelViewer::drawGizmoArt(int cx, int cy, DrawPass pass) {
         const int rows = g.type == 6063 ? std::max(1, g.hTiles) : 1;
         const float tileW = static_cast<float>(im.width * g.scale);
         const float tileH = static_cast<float>(im.height * g.scale);
-        SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(std::clamp(g.opacity, 0, 100) * 255 / 100));
+        const float share = g.type == 6063 && playing_ ? g.wallAlpha : 1.0f;  // Behavior fade (StageGizmo::tickWallBehavior)
+        if (share <= 0.0f) continue;
+        SDL_SetTextureAlphaMod(tex, static_cast<Uint8>(std::clamp(g.opacity, 0, 100) * 255 / 100 * share));
         SDL_Rect src{0, 0, im.width, im.height};
         const int flip = (g.flipH ? SDL_FLIP_HORIZONTAL : 0) | (g.flipV ? SDL_FLIP_VERTICAL : 0);
         // 6044 Animated Pixel Art: bottom-center origin (Beta 5.1 row 48). 6063 Pixel Art Wall: bottom-centre of the whole

@@ -338,6 +338,36 @@ struct StageGizmo {
 
     void tick() { ++age; }
 
+    // 6063 Pixel Art Wall Behavior, Demo 2.1 tick vf40 @004f6720 (shared with PixelArt) [C]. d = Mario's distance (@00569cc0:
+    // 0 when the boxes overlap, else centre distance - (wallW + wallH) / 4 - (marioW + marioH) / 4). Returns the share of Opacity
+    // to draw (0..1). Sets `vanish` for 2 (the caller puffs smoke and removes the wall). trollable: Behavior 1 fades only when
+    // some tile under the wall is empty (@004f6bd0) [C; the tile kinds 0x42 / 0xb0.. it also accepts are not mapped, [I]].
+    float wallAlpha = 1.0f;
+    bool vanish = false;
+    bool trollChecked = false, trollable = false;
+    void tickWallBehavior(float d, bool trollable) {
+        auto clamp01 = [](float v) { return v < 0 ? 0.0f : v > 1 ? 1.0f : v; };
+        switch (behavior) {
+            case 0:  // Fade if near (FUN_004f6da0): 25% at d 0, full from 150
+            case 1:  // ... & able to troll
+                wallAlpha = (behavior == 1 && !trollable) || d >= 150.0f ? 1.0f : clamp01(((d - 50.0f) * 0.5f + 50.0f) / 100.0f);
+                break;
+            case 2:  // Disappear with smoke if near
+                if (d < 32.0f) vanish = true;
+                wallAlpha = 1.0f;
+                break;
+            case 3:  // Blinking forever: 16 ticks hidden, 16 shown, hidden first
+                wallAlpha = age % 32 < 16 ? 0.0f : 1.0f;
+                break;
+            case 5:  // Appear if near: full under 20, fading out to nothing at 70
+                wallAlpha = d < 20.0f ? 1.0f : d >= 70.0f ? 0.0f : 1.0f - clamp01(2.0f * (d - 20.0f) / 100.0f);
+                break;
+            default:  // 4 Do nothing (and unknown values)
+                wallAlpha = 1.0f;
+                break;
+        }
+    }
+
     // 6044 / 6063: which frame is shown. One frame every Delay ticks (Delay < 1 counts as 1, attachable vf8 [C]), then
     // AnimationBase added [guess].
     // 64-bit with Delay clamped to 1..0x7fff: level numbers can be anything (an internet level must not crash or overflow).

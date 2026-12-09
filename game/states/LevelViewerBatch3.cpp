@@ -1405,16 +1405,39 @@ void LevelViewer::updateBatch3() {
         const float pcx = px, pcy = py - ph * 0.5f;
         for (StageGizmo& g : gz) {
             g.tick();
-            // Wall size = the largest of its frames' pictures times Scale (6063 steps through its whole list, so the box must
-            // not depend on the frame shown nor on the first picture alone), else Width / Height tiles.
+            // Wall piece size = its FIRST picture times Scale, 16 x 16 without one (Demo 2.1 vf332 @00500f70 [C]); the block is
+            // Width x Height pieces (StageGizmo::width / height).
             if (g.type == 6063 && g.wPx <= 0) {
-                for (const std::string& id : g.ids)
+                g.wPx = g.hPx = 16.0f;
+                if (!g.ids.empty())
                     for (const PixelArtImage& im : b2_.images)
-                        if (im.id == id) {
-                            g.wPx = std::max(g.wPx, static_cast<float>(im.width * g.scale));
-                            g.hPx = std::max(g.hPx, static_cast<float>(im.height * g.scale));
+                        if (im.id == g.ids.front()) {
+                            g.wPx = static_cast<float>(im.width * g.scale);
+                            g.hPx = static_cast<float>(im.height * g.scale);
                             break;
                         }
+            }
+            if (g.type == 6063 && g.active && playing_) {
+                // Behavior (fade / smoke / blink / appear), Demo 2.1 @004f6720 [C]: Mario's distance to the wall's box.
+                const float pw = player_.halfWidth() * 2.0f;
+                const float l = g.left(), t = g.top(), r = g.right(), b = g.bottom();
+                const bool overlap = px + pw * 0.5f > l && px - pw * 0.5f < r && py > t && py - ph < b;
+                float d = 0.0f;
+                if (!overlap) {
+                    const float dx = (l + r) * 0.5f - pcx, dy = (t + b) * 0.5f - pcy;
+                    d = std::max(0.0f, std::sqrt(dx * dx + dy * dy) - (g.width() + g.height()) * 0.25f - (pw + ph) * 0.25f);
+                }
+                if (g.behavior == 1 && !g.trollChecked) {  // once: is some tile under the wall empty? (@004f6bd0)
+                    g.trollChecked = true;
+                    for (int ty = static_cast<int>(std::floor(t / T)); ty * T < b && !g.trollable; ++ty)
+                        for (int tx = static_cast<int>(std::floor(l / T)); tx * T < r && !g.trollable; ++tx)
+                            if (collisionAt(tx, ty) == TileCollision::None) g.trollable = true;
+                }
+                g.tickWallBehavior(d, g.trollable);
+                if (g.vanish) {
+                    g.active = false;
+                    dustPuff((l + r) * 0.5f, (t + b) * 0.5f, 4);  // smoke stand-in for effect 0x13bf / 0x1391 [I for the art]
+                }
             }
         }
         // Pixel Art Walls (6063) are pictures, not solids (Demo 2.1: no collision key, visibility-only Behaviors; GizmosBatch4.h).
