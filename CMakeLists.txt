@@ -285,6 +285,7 @@ add_library(mvr_game STATIC
     game/ui/LevelText.cpp
     game/ui/MessageBox.cpp
     game/ui/DialogueBox.cpp
+    game/ui/DialoguePacing.cpp
     game/ui/OnScreenKeyboard.cpp
     game/ui/SceneTransition.cpp
 )
@@ -416,6 +417,12 @@ add_executable(mvr_anim_tests tests/anim_test.cpp)
 target_link_libraries(mvr_anim_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_anim_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Dialogue typewriter logic (pace, stops, hold / press, blips, emphasis): build/mvr_dialogue_tests
+add_executable(mvr_dialogue_tests tests/dialogue_pacing_test.cpp)
+target_link_libraries(mvr_dialogue_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_dialogue_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 add_executable(mvr_ui_tests tests/ui_test.cpp)
 target_link_libraries(mvr_ui_tests PRIVATE mvr_game)
