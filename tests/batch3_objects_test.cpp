@@ -291,11 +291,28 @@ static void expandedBatch3() {
     }
 
     // 3045 Skewer
-    Skewer sk(100, 100, 1, 4); // Down, 4 tiles = 64 px
+    Skewer sk(100, 100, 0, 4); // Direction 0 = Down [C] Demo 2.1 FUN_004983f0, 4 tiles = 64 px
     bool slammedSkewer = false;
     for (int i = 0; i < 200 && !slammedSkewer; ++i) slammedSkewer = sk.tick();
     CHECK(slammedSkewer && nearf(sk.extension(), 64.0f), "Skewer: thrusts to full 64 px extension and slams");
     CHECK(sk.checkMario(100, 140, 12, 16), "Skewer: extended pillar hits Mario");
+    // The Skewer's picture is the Demo 2.1 one (vf55 FUN_00495bc0 @0x00495bc0 [C]): MapObject frames 0x75 / 0x76 body, 0x77 tip
+    // (they were Enemy-sheet frames: Bowser Jr.), turned -90 / 180 / 90 for Direction 1 / 2 / 3, mirrored for 1 and 3.
+    CHECK(Skewer::kBodyFrameA == 0x75 && Skewer::kBodyFrameB == 0x76 && Skewer::kTipFrame == 0x77, "Skewer: 2.1 frames 0x75 / 0x76 body, 0x77 tip");
+    CHECK(Skewer::angleDeg(0) == 0.0 && Skewer::angleDeg(1) == -90.0 && Skewer::angleDeg(2) == 180.0 && Skewer::angleDeg(3) == 90.0, "Skewer: 2.1 turn per Direction");
+    CHECK(!Skewer::flipX(0) && Skewer::flipX(1) && !Skewer::flipX(2) && Skewer::flipX(3), "Skewer: tip mirrored for Direction 1 and 3");
+    CHECK(Skewer::bodyPieces(16.0f) == 0 && Skewer::bodyPieces(17.0f) == 1 && Skewer::bodyPieces(32.0f) == 1 && Skewer::bodyPieces(33.0f) == 2 && Skewer::bodyPieces(96.0f) == 5,
+          "Skewer: body pieces every 16 px past the first 16 (2.1 count)");
+    {
+        float vx = 9, vy = 9;
+        Skewer::thrustVector(2, vx, vy);
+        CHECK(vx == 0.0f && vy == -1.0f, "Skewer: Direction 2 thrusts up (floor pillars of Skewer Sanctum)");
+        Skewer up(100, 100, 2, 4);
+        for (int i = 0; i < 200; ++i) up.tick();
+        float l, t, r, b;
+        up.getBounds(l, t, r, b);
+        CHECK(b == 100.0f && t < 100.0f, "Skewer: Direction 2 pillar rises from its base");
+    }
 
     // 6032 NPC
     NonPlayerCharacter npc(150, 200, 0, NonPlayerCharacter::Trigger::Touch, "HELLO MARIO!");
