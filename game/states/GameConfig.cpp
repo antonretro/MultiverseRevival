@@ -128,6 +128,8 @@ std::string GameConfig::toJson() const {
     j["Language"] = language;
     j["OnlineServer"] = onlineServer;
     j["DeviceKey"] = deviceKey;
+    j["BugReportDiscordUrl"] = bugReportDiscordUrl;
+    j["CommunityDiscordUrl"] = communityDiscordUrl;
     j["CheckForUpdates"] = checkUpdates;
     j["NeoarcPictures"] = neoarcPictures;
     j["LastVersionSeen"] = lastVersionSeen;
@@ -142,7 +144,9 @@ std::string GameConfig::toJson() const {
     j["MenuAnimations"] = menuAnimations;
     j["DustEffects"] = dustEffects;
     j["ShortStyleNames"] = shortStyleNames;
+    j["ExperimentalLevelBot"] = experimentalLevelBot;
     j["OnlyReadyLevels"] = onlyReadyLevels;
+    j["ShowMissingThemes"] = showMissingThemes;
     static constexpr const char* kFontNames[] = {"Default", "Mario", "MarioMaker", "Pixel"};
     j["HeaderFont"] = kFontNames[std::clamp(headerFont, 0, 3)];
     j["Dialogue"] = pressToTalk ? "PressToTalk" : "Automatic";
@@ -220,6 +224,12 @@ bool GameConfig::fromJson(std::string_view text) {
         onlineServer = it->get<std::string>();
     if (auto it = j.find("DeviceKey"); it != j.end() && it->is_string() && it->get<std::string>().size() <= 64)
         deviceKey = it->get<std::string>();
+    for (auto [key, out] : {std::pair<const char*, std::string*>{"BugReportDiscordUrl", &bugReportDiscordUrl},
+                            std::pair<const char*, std::string*>{"CommunityDiscordUrl", &communityDiscordUrl}})
+        if (auto it = j.find(key); it != j.end() && it->is_string()) {
+            const std::string s = it->get<std::string>();
+            if (s.empty() || (s.rfind("https://", 0) == 0 && s.size() <= 300)) *out = s;  // "" = no link (hides the button)
+        }
     if (auto it = j.find("LastVersionSeen"); it != j.end() && it->is_string() && it->get<std::string>().size() <= 32)
         lastVersionSeen = it->get<std::string>();
     flag("TutorialOffered", tutorialOffered);
@@ -239,7 +249,9 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("MenuAnimations", menuAnimations);
     flag("ShortStyleNames", shortStyleNames);  // missing: Off (full names)
     flag("DustEffects", dustEffects);  // missing in an old config: stays true (On)
+    flag("ExperimentalLevelBot", experimentalLevelBot);
     flag("OnlyReadyLevels", onlyReadyLevels);  // missing: stays true (On)
+    flag("ShowMissingThemes", showMissingThemes);  // missing: stays false (hidden)
     if (auto it = j.find("HeaderFont"); it != j.end() && it->is_string()) {
         const std::string s = it->get<std::string>();
         headerFont = s == "Mario" ? 1 : s == "MarioMaker" ? 2 : s == "Pixel" ? 3 : 0;

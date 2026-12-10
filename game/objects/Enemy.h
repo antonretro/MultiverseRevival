@@ -263,7 +263,13 @@ public:
     float vx() const { return vx_; }
     float vy() const { return vy_; }
     // Sideways plants lie along x: the drawn 24 x 16 (kSidePiranhaReach wide, height() one row), so the contact box matches.
-    float halfWidth() const { return sidePiranha() ? kSidePiranhaReach * 0.5f : 7.0f; }
+    float halfWidth() const { return sidePiranha() ? kSidePiranhaReach * 0.5f : 7.0f * sizeScale(); }
+    // Big (the level's "PowerUp" key, the enemy base's common property beside Winged; bug #75): Demo 2.1 draws a PowerUp
+    // Galoomba twice as big, bottom on its feet (Pebble Path x 7984, run side by side 2026-12-09 [T]). The box grows with the
+    // picture [I]. Walkers only; plants and Bullet Bills keep their size [I].
+    void setBig(bool b) { big_ = b && kind_ != Kind::Piranha && kind_ != Kind::BulletBill; }
+    bool big() const { return big_; }
+    float sizeScale() const { return big_ ? 2.0f : 1.0f; }
     float height() const;
     // Can stand on a lift and be carried (Lift.h claimRiders): walking or a shell, not a plant / flying Bill / falling.
     bool carriable() const {
@@ -345,7 +351,8 @@ private:
     const std::vector<SolidBox>* boxes_ = nullptr;  // this tick's solid boxes (tick's argument; only read inside tick)
     void wallTurn(int tx, int ty);                  // hit a wall (tile or box) this tick: turn / stand boxed in / bump sound
     bool winged_ = false;
-    int hopCount_ = 0;         // Paragoomba hops since the last big one (+0x14c)
+    bool big_ = false;         // "PowerUp": drawn and boxed at 2x (setBig)
+    int hopCount_ = 0;        // Paragoomba hops since the last big one (+0x14c)
     int hopFace_ = 0;          // Paragoomba: -1 / +1 = the facing its big hop picked, applied at the next landing; 0 none
     int flightTicks_ = 0;      // flying Red Koopa: ticks in the flight (+0xe8)
     int moveDistance_ = kDefaultMoveDistance, flyMode_ = 0;

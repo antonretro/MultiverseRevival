@@ -71,7 +71,7 @@ struct StageCamera {
     bool smb3Vertical = false;  // SMB3-style vertical scroll (ours, SMB3 family): landing higher inside the band does not move the view
     static constexpr double kLead = 0.12, kLeadGain = 0.5;  // up to ~50 px ahead in a 416 view, built over ~100 px of running (ours)
     static constexpr double kMiddleZone = 0.04, kFollowX = 0.15;  // Revival: he stays within 4% of the middle at full run
-    static constexpr double kFeetAt = 0.62, kBandTop = 0.20, kBandBottom = 0.80, kEaseY = 1.0 / 12, kUpMax = 6, kDownMax = 8;
+    static constexpr double kFeetAt = 0.62, kBandTop = 0.25, kBandBottom = 0.80, kEaseY = 1.0 / 12, kUpMax = 6, kDownMax = 8;
     // Falling (ours): the view used to wait until Mario left the 20..80 % band, chase him at a quarter of the gap (up to 16 px a
     // tick), then fall back to the slow ease once he was inside the band again: a long fall scrolled in lumps ("step, step,
     // step", Anthony). Once he has dropped kDiveDepth below the height the view follows and is still falling, the view

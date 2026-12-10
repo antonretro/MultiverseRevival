@@ -23,6 +23,7 @@
 #include "engine/render/TextureCache.h"
 #include "game/levels/LevelThumbnails.h"
 #include "game/levels/NeoarcImport.h"
+#include "game/levels/ThemeThreads.h"
 #include "game/levels/VerifiedLevels.h"
 #include "game/ui/TitleLogos.h"
 #include "engine/assets/Level.h"
@@ -381,6 +382,8 @@ LevelsHub::Action LevelsHub::finishJob() {
         case JobKind::List:
             onlineFetched_ = true;
             online_.clear();
+            onlineStyle_.clear();
+            onlineStyleAt_ = 0;  // the styles are read once for the new list
             onlinePreview_.clear();
             onlineError_.clear();
             if (job->ok) {
@@ -780,7 +783,111 @@ VerifyMark LevelsHub::focusedMark() const {
     return VerifyMark::Listed;
 }
 
+// ---- #110: stages whose game theme is not installed ----
+
+bool LevelsHub::styleMissing(const std::string& style) const {
+    if (style.empty()) return false;
+    if (!themeCat_) {
+        themeCat_ = std::make_shared<StyleCatalog>();
+        themeCat_->setDataDirs(dataDirs_);
+    }
+    try {
+        return themeCat_->missing(style);
+    } catch (...) {
+        return false;
+    }
+}
+
+// The missing style of the current tab's entry `i` (an index into online_ / list()): its name, "" when it can be drawn. The
+// player's own levels (MY LEVELS, not downloaded) and entries whose file is not read yet are never "missing".
+std::string LevelsHub::missingThemeOfRow(size_t i) const {
+    if (tab_ == Tab::Online) {
+        if (i >= online_.size() || online_[i].mine) return {};
+        const std::string st = onlineStyleOf(online_[i]);
+        return styleMissing(st) ? st : std::string();
+    }
+    const auto& l = list();
+    if (i >= l.size() || l[i].source == LevelSource::Mine || !l[i].metaLoaded) return {};
+    return styleMissing(l[i].style) ? l[i].style : std::string();
+}
+
+std::string LevelsHub::onlineStyleOf(const StageMeta& s) const {
+    if (!s.style.empty()) return s.style;
+    const auto it = onlineStyle_.find(s.id);
+    return it == onlineStyle_.end() ? std::string() : it->second;
+}
+
+// Reads the style of the cached level files of the ONLINE list ONCE per list load (onlineStyleAt_ != 0 = done; the list load resets
+// it), through the meta cache so a repeat is cheap. The missing/installed check itself is live (styleMissing), so the toggle and
+// newly installed styles need no re-read. Never per frame.
+void LevelsHub::tickOnlineStyles() {
+    const auto svc = listService();
+    if (!svc || online_.empty() || onlineStyleAt_ != 0) return;
+    onlineStyleAt_ = 1;
+    const size_t n = online_.size();
+    for (size_t i = 0; i < n; ++i) {
+        const StageMeta& s = online_[i];
+        if (!s.style.empty() || onlineStyle_.count(s.id)) continue;
+        const std::string p = svc->localLevelFile(s);
+        if (p.empty()) continue;
+        LevelInfo li = levelInfoFor(p, LevelSource::Downloaded, "");
+        if (!meta_.fill(li)) {
+            loadMeta(li);
+            meta_.store(li);
+            metaDirty_ = true;
+        }
+        onlineStyle_[s.id] = li.broken ? std::string() : li.style;
+        onlineStyleDirty_ = true;
+    }
+    if (onlineStyleDirty_) {
+        onlineStyleDirty_ = false;
+        applyFilter();  // the list drops the stages whose theme turned out to be missing
+        meta_.save();
+    }
+}
+
+std::string LevelsHub::focusedMissingTheme() const {
+    const int at = indexOfRow(focus_);
+    if (at < 0 || static_cast<size_t>(at) >= shown_.size()) return {};
+    return missingThemeOfRow(shown_[static_cast<size_t>(at)]);
+}
+
+void LevelsHub::setShowMissingThemes(bool on) {
+    if (showMissing_ == on) return;
+    showMissing_ = on;
+    applyFilter();
+}
+
+void LevelsHub::toggleShowMissing() {
+    showMissing_ = !showMissing_;
+    applyFilter();
+    showToast(showMissing_ ? "Stages with missing themes are listed (greyed out)" : "Stages with missing themes are hidden");
+    if (onShowMissing_) onShowMissing_(showMissing_);
+}
+
+bool LevelsHub::askIfMissingTheme(const std::string& playLabel) {
+    if (brokenOk_) return false;
+    const std::string name = focusedMissingTheme();
+    if (name.empty()) return false;
+    brokenPlay_ = playLabel;
+    popTitle_ = "This stage needs the " + name + " theme";
+    const std::string link = themeThreadLink(name);
+    uploadMsg_ = link.empty() ? "That theme pack is not installed, so it would be drawn with the nearest style."
+                              : "Get the pack from its Discord thread, or play with the nearest style.";
+    popMenu_ = UiMenu{};
+    popMenu_.columns = 2;
+    popMenu_.add("Back");
+    if (!link.empty()) popMenu_.add("Open Discord thread");
+    popMenu_.add("Play anyway");
+    popMenu_.setFocus(0);  // the safe answer
+    missingName_ = name;
+    popup_ = Popup::Confirm;
+    sound_ = MenuSound::Confirm;
+    return true;
+}
+
 bool LevelsHub::askIfBroken(const std::string& playLabel) {
+    if (askIfMissingTheme(playLabel)) return true;
     if (brokenOk_ || focusedMark() != VerifyMark::Broken) return false;
     brokenPlay_ = playLabel;
     popTitle_ = kBrokenTitle;
@@ -874,6 +981,13 @@ void LevelsHub::applyFilter() {
             return verified::sortRank(markAt(a)) < verified::sortRank(markAt(b));
         });
     }
+    // #110: stages that need a theme pack that is not installed are left out unless "Show stages with missing themes" is on.
+    hiddenByTheme_ = 0;
+    if (!showMissing_) {
+        const size_t before = shown_.size();
+        std::erase_if(shown_, [&](size_t i) { return !missingThemeOfRow(i).empty(); });
+        hiddenByTheme_ = before - shown_.size();
+    }
     const int extra = tab_ == Tab::Mine ? 1 : 0;
     for (size_t i = 0; i < shown_.size(); ++i) {
         const bool hit = tab_ == Tab::Online ? (!keepId.empty() && online_[shown_[i]].id == keepId)
@@ -945,7 +1059,7 @@ std::string LevelsHub::newLevelName() const {
 // Metadata (style, creator, size) is read a little each frame: the rows on screen first, then the rest, so search and
 // the style filter work on all 600+ levels without a pause. Results go to the cache file.
 void LevelsHub::tickMeta() {
-    if (tab_ == Tab::Online) return;
+    if (tab_ == Tab::Online) { tickOnlineStyles(); return; }
     std::vector<LevelInfo>& l = list();
     auto loadOne = [&](LevelInfo& lv) {
         if (lv.metaLoaded) return false;
@@ -967,7 +1081,7 @@ void LevelsHub::tickMeta() {
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
     if (metaDirty_ && (++metaFrames_ % 20 == 0 || std::all_of(l.begin(), l.end(), [](const LevelInfo& x) { return x.metaLoaded; }))) {
         metaDirty_ = false;
-        if (!f.style.empty() || !f.creator.empty() || !f.title.empty() || !f.theme.empty() || !f.themeType.empty() ||
+        if (!showMissing_ || !f.style.empty() || !f.creator.empty() || !f.title.empty() || !f.theme.empty() || !f.themeType.empty() ||
             localSort_[tab_ == Tab::Game ? 1 : 0].by != 0)
             applyFilter();
         meta_.save();
@@ -1093,6 +1207,7 @@ LevelsHub::Action LevelsHub::activateBar(int item) {
         case kBarReady:
             if (filtersVerified()) toggleOnlyReady();
             return Action::None;
+        case kBarThemes: toggleShowMissing(); return Action::None;
         case kBarShare:
             if (tab_ == Tab::Online && onNeoarc()) showMyNeoarcLevels();  // neoarc's server has no codes: "My levels" instead
             else openShare();
@@ -1153,8 +1268,9 @@ std::string LevelsHub::stageLockReason(const std::vector<std::string>& dataDirs,
 }
 
 LevelsHub::Action LevelsHub::playStage(const StageMeta& s) {
-    if (const std::string lock = stageLockReason(dataDirs_, s.style); !lock.empty()) {  // never fall back to another style's art
-        showToast(lock);
+    if (!brokenOk_ && styleMissing(s.style)) {  // asked first (askIfMissingTheme); "Play anyway" sets brokenOk_
+        showToast(stageLockReason(dataDirs_, s.style).empty() ? "You need the '" + s.style + "' game theme to play this stage"
+                                                                : stageLockReason(dataDirs_, s.style));
         return Action::None;
     }
     const std::string dlDir = (fs::path(myDir_) / "Downloaded").string();
@@ -1254,8 +1370,7 @@ void LevelsHub::openDetail() {
     popTitle_ = s->title;
     const bool have = fs::exists(downloadedPath((fs::path(myDir_) / "Downloaded").string(), *s));
     popMenu_ = UiMenu{};
-    const std::string lock = stageLockReason(dataDirs_, s->style);
-    popMenu_.add(!lock.empty() ? lock : have ? "Play stage" : "Download & Play stage");  // a locked stage shows the lock instead of Play
+    popMenu_.add(have ? "Play stage" : "Download & Play stage");  // a stage with a missing theme asks first (askIfMissingTheme)
     if (listReadOnly()) {  // neoarc's server: browse and download only (likes are its forum reactions)
         if (!s->creator.empty()) popMenu_.add("Search stages made by '" + s->creator + "'");
         popMenu_.add(isFavourite(*s) ? "Remove from favourites" : "Add to favourites");
@@ -1474,6 +1589,13 @@ LevelsHub::Action LevelsHub::runAction(const std::string& label) {
     const std::string name = stripOnlineId(fs::path(actionPath_).stem().string());  // for "Delete <name>?": never the "[online id]"
     Action shareResult = Action::None;
     if (runShareAction(label, shareResult)) return shareResult;
+    if (label == "Open Discord thread") {  // the missing-theme modal stays open
+        if (const std::string link = themeThreadLink(missingName_); !link.empty()) {
+            SDL_OpenURL(link.c_str());
+            showToast("Opened the " + missingName_ + " thread in your browser");
+        }
+        return Action::None;
+    }
     if (label == "Back" || label == "Back to stage list" || label == "No, keep it") { closePopup(); return Action::None; }
     if (label == "Play anyway") {  // the broken-level question: run the play action it held
         closePopup();
@@ -2317,6 +2439,14 @@ void LevelsHub::layout(float W, float H, bool pixel) {
         const float w = compact_ ? ib : kit::textW(kReadyLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12;
         x -= w;
         barRects_[kBarReady] = compact_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
+        x -= 4;
+    }
+    // #110 "Show stages with missing themes": the same kind of switch button, left of the others, on every tab.
+    barRects_[kBarThemes] = {};
+    {
+        const float w = compact_ ? ib : kit::textW(kShowMissingLabel, kBody, kit::Weight::Bold) + 6 + kit::kSwitchW + 12;
+        x -= w;
+        barRects_[kBarThemes] = compact_ ? FRect{x, fcy - ib / 2, ib, ib} : FRect{x, fcy - bh / 2, w, bh};
     }
 }
 
@@ -2516,6 +2646,20 @@ void LevelsHub::drawTile(SDL_Renderer* r, int row, FRect base, bool focused, boo
     kit::textMid(r, kit::fit("by " + s.creator, kSmall, right - tx), tx, ty + bh, bh, kSmall, L.textSoft);
 }
 
+// #110: a listed stage whose theme is missing: dimmed, with a "Needs theme: <name>" chip along the card's lower edge.
+void LevelsHub::drawMissingBadge(SDL_Renderer* r, FRect rc, int row) {
+    const int i = indexOfRow(row);
+    if (i < 0 || static_cast<size_t>(i) >= shown_.size()) return;
+    const std::string name = missingThemeOfRow(shown_[static_cast<size_t>(i)]);
+    if (name.empty()) return;
+    const kit::Look& L = kit::look();
+    kit::roundFill(r, rc, 3.0f, kit::withAlpha(L.bg, 0.62f));
+    const float ts = kSmall - 0.3f;
+    const std::string tag = kit::fit("Needs theme: " + name, ts, rc.w - 12, kit::Weight::Bold);
+    const float w = chipW(tag, true, ts);
+    kit::chip(r, rc.x + (rc.w - w) / 2, rc.b() - 14.0f, tag, kit::argb(0xE0A020), ts);
+}
+
 void LevelsHub::drawRow(SDL_Renderer* r, int row, FRect base, bool focused, bool hover, float press) {
     const kit::Look& L = kit::look();
     const float sc = anim::ease(anim::id("lv.row.sc", static_cast<uint32_t>(row & 63)), press > 0 ? 0.985f : 1.0f, anim::kBouncy);
@@ -2680,6 +2824,7 @@ void LevelsHub::drawList(SDL_Renderer* r) {
         const bool hov = popup_ == Popup::None && hoverRow_ == v;
         if (cols_ > 1) drawTile(r, v, rc, foc, hov, pressDown_ && !dragging_ && pressRow_ == v ? 1.0f : 0.0f);
         else drawRow(r, v, rc, foc, hov, pressDown_ && !dragging_ && pressRow_ == v ? 1.0f : 0.0f);
+        if (showMissing_) drawMissingBadge(r, rc, v);  // #110: greyed, with "Needs theme: <name>"
         if (v == focus_) rimTarget_ = rc;
     }
     // One page ahead: the service starts fetching those pictures now, so they are there when the player scrolls on.
@@ -2965,7 +3110,7 @@ void LevelsHub::drawHeader(SDL_Renderer* r) {
     }
     static const char* const kBarNames[kBarCount] = {"Back to Title", "Pick random stage", "Reset search options",
                                                      "Configure stage filters", "Search stage", "Level codes and files", "Server",
-                                                     kReadyLabel};
+                                                     kReadyLabel, kShowMissingLabel};
     const int tipItems[2] = {kBarFilter, kBarSearch};  // the shared Back says what it is
     for (int it : tipItems) {
         if (it == kBarSearch && !compact_) continue;
@@ -2986,7 +3131,7 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
                                               "Configure stage filters", "Search stage",
                                               neo ? "Find my levels (by your profile name)" : "Level codes and files",
                                               "Server: Revival levels.  Discord server: neoarc's Mario Multiverse community levels",
-                                              kReadyLabel};
+                                              kReadyLabel, kShowMissingLabel};
     for (int k = 0; k < 4; ++k) {
         const FRect b = barRects_[kItems[k]];
         if (b.w <= 0) continue;
@@ -3035,6 +3180,24 @@ void LevelsHub::drawFooter(SDL_Renderer* r) {
         kit::tooltip(r, anim::id("lv.tipf", 9), b,
                      onlyReady_ ? "On: only Approved levels in the online lists"
                                 : "Off: every level, each marked (Looks right / Differs from 2.1 / Not checked yet)",
+                     true, show);
+    }
+    if (const FRect b = barRects_[kBarThemes]; b.w > 0) {  // #110: label + on/off switch, like the ready button
+        leftBtn = std::min(leftBtn, b.x);
+        const bool h = popup_ == Popup::None && b.contains(hoverX_, hoverY_);
+        const bool pr = pressDown_ && pressBar_ == kBarThemes && h;
+        const uint32_t id = anim::id("lv.foot", 11);
+        if (compact_) kit::iconButton(r, id, b, showMissing_ ? Icon::Check : Icon::List, {h, pr, false, false}, showMissing_);
+        else {
+            kit::button(r, id, b, "", false, {h, pr, false, false}, Icon::None, kBody);
+            kit::textMid(r, kShowMissingLabel, b.x + 6, b.y, b.h, kBody, L.text, kit::Align::Left, kit::Weight::Bold);
+            kit::toggle(r, anim::id("lv.foot", 12), b.r() - 6 - kit::kSwitchW, b.cy() - kit::kSwitchH / 2, showMissing_);
+        }
+        const bool show = popup_ == Popup::None && ((zone_ == Zone::Bar && barFocus_ == kBarThemes) || h);
+        kit::tooltip(r, anim::id("lv.tipf", 11), b,
+                     showMissing_ ? "On: stages that need a theme you do not have are listed greyed out"
+                                  : hiddenByTheme_ ? ("Off: " + std::to_string(hiddenByTheme_) + " stages that need a missing theme are hidden").c_str()
+                                                   : "Off: stages that need a missing theme are hidden",
                      true, show);
     }
     const float maxW = leftBtn - 6 - left;
@@ -3231,7 +3394,7 @@ void LevelsHub::drawPopup(SDL_Renderer* r) {
             const float bodyH = static_cast<float>(rows) * (bh + 3) - 3;
             const FRect win = center(w, topH + pad * 2 + bodyH + msgH);
             frame(win, popTitle_, popup_ != Popup::Confirm ? Icon::Gallery
-                                  : popTitle_ == "Upload failed" || popTitle_ == kBrokenTitle ? Icon::Warning
+                                  : popTitle_ == "Upload failed" || popTitle_ == kBrokenTitle || popTitle_.rfind("This stage needs", 0) == 0 ? Icon::Warning
                                   : uploadMsg_.empty()             ? Icon::Trash
                                                                    : Icon::Cloud);
             kit::Opacity op(open);

@@ -83,7 +83,7 @@ Voice voiceFor(int kind, const std::string& speaker, bool classic) {
             else if (nameHas(speaker, "peach") || nameHas(speaker, "princess")) v.pitchPct = 130;
             else if (nameHas(speaker, "luigi")) v.pitchPct = 112;
             else if (nameHas(speaker, "mario")) v.pitchPct = 104;
-            else if (nameHas(speaker, "neoarc")) v.pitchPct = 95;
+            else if (nameHas(speaker, "neoarc") || nameHas(speaker, "flower")) v.pitchPct = 95;  // the Talking Flower keeps the voice it had under its old plate
             break;
         }
     }

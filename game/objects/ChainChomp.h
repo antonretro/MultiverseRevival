@@ -48,6 +48,8 @@ public:
     float height() const { return 16.0f; }
     State state() const { return state_; }
     bool chained() const { return chained_; }
+    // #70 (Anthony): a ground pound on the stake frees the chomp (Mario Maker way; Demo 2.1 has no such message): the chain is gone, it hops free.
+    bool freeFromStake() { if (!chained_ || state_ == State::Dying || state_ == State::Gone) return false; chained_ = false; state_ = State::Hop; age_ = 0; return true; }
     bool dying() const { return state_ == State::Dying; }
     bool gone() const { return state_ == State::Gone; }
     bool harmful() const { return state_ != State::Dying && state_ != State::Gone; }

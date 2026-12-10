@@ -645,7 +645,7 @@ void LevelViewer::spawnEnemies() {
     // the spawners run and is put back after, so the editor and saved levels keep every object.
     std::vector<PlacedObject> keptObjects;
     nlohmann::json keptRaw;
-    const bool skipHidden = playing_ && themeSettings_.raw().value("MvrSkipHidden", false);
+    const bool skipHidden = playing_ && themeSettings_.rawValue("MvrSkipHidden", false);
     if (skipHidden) {
         keptObjects = level_.objects;
         keptRaw = nlohmann::json::object();
@@ -703,6 +703,7 @@ void LevelViewer::spawnAllObjects() {
                         return it->is_number() ? it->get<double>() : dflt;
                     };
                     enemies_.back().setWinged(key("Winged", 0) != 0);
+                    enemies_.back().setBig(key("PowerUp", 0) != 0);  // bug #75: the big (2x) enemy (Enemy.h setBig)
                     enemies_.back().setFlight(static_cast<int>(key("MoveDistance", Enemy::kDefaultMoveDistance)),
                                               static_cast<int>(key("FlyMode", 0)));
                     break;
@@ -1000,6 +1001,25 @@ void LevelViewer::setTile(int tx, int ty, uint16_t id) {
     slopeShapeTick_ = ~0ull;
 }
 
+// #72: a placed coin resting on top of a bumped / broken block is collected for Mario (SMB1+ rule; ours, Anthony's call, 2.1 has none
+// to match). Same count / score / sound as touching it.
+int LevelViewer::collectCoinsOnBlock(int tx, int ty) {
+    const float bcx = tx * T + T / 2.0f, top = static_cast<float>(ty * T);
+    int n = 0;
+    for (Item& it : items_) {
+        if (it.state() != Item::State::Active || it.kind() != Item::Kind::Coin || !it.isPlaced()) continue;
+        if (std::fabs(it.x() - bcx) >= T * 0.75f || it.y() > top + 1.0f || it.y() < top - T - 2.0f) continue;
+        it.collect();
+        ++coins_;
+        ++cc_.coins;
+        score_ += 200;
+        playSE("Coin");
+        if (coins_ >= 100) { coins_ -= 100; ++lives_; playSE("1UP"); }
+        ++n;
+    }
+    return n;
+}
+
 // Block hit from below. Status: inferred — tile ids (1 brick, 2 "?", 3 hidden, 5 used) from the tile sheet and the
 // level data; contents from the level's Item list (Index = ty * width + tx); multi-coin bricks give up to 10 coins.
 int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
@@ -1093,6 +1113,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
         for (Item& it : items_)
             if (it.state() == Item::State::Active && std::fabs(it.x() - bcx) < T && std::fabs(it.y() - ty * T) < 3.0f)
                 it.bumpFromBelow(bcx);
+        collectCoinsOnBlock(tx, ty);
     };
     auto spawnItem = [&](int itemType) {
         if (itemType == 2019) { spawnYoshiEgg(tx, ty); return; }  // Yoshi Egg (YoshiEgg.h)
@@ -1185,6 +1206,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
             for (Item& it : items_)
                 if (it.state() == Item::State::Active && std::fabs(it.x() - (tx * T + T / 2.0f)) < T && std::fabs(it.y() - ty * T) < 3.0f)
                     it.bumpFromBelow(tx * T + T / 2.0f);
+            collectCoinsOnBlock(tx, ty);
         } else if (cb->bounceOnHit) {
             bump();
         }
@@ -1230,6 +1252,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
             for (Item& it : items_)
                 if (it.state() == Item::State::Active && std::fabs(it.x() - (tx * T + T / 2.0f)) < T && std::fabs(it.y() - ty * T) < 3.0f)
                     it.bumpFromBelow(tx * T + T / 2.0f);
+            collectCoinsOnBlock(tx, ty);
         } else {
             bump();
         }
@@ -1678,7 +1701,7 @@ void LevelViewer::buildStructures() {
     checkpoints_.clear();
     flagX_ = goalX_ = -1;
     goalDecor_.clear();
-    flagCanJumpOver_ = true;
+    flagCanJumpOver_ = false;
     structureSolid_.assign(static_cast<size_t>(level_.widthTiles) * level_.heightTiles, 0);
     auto solidify = [&](int tx, int ty) {
         if (tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles) structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx] = 1;
@@ -1703,7 +1726,7 @@ void LevelViewer::buildStructures() {
             if (type == 6001) {
                 flagX_ = o.value("X", 0.0f);
                 flagBaseY_ = o.value("Y", 0.0f);
-                flagCanJumpOver_ = o.value("PlayerCanJumpOver", true);
+                flagCanJumpOver_ = o.value("PlayerCanJumpOver", false);  // default false: invisible wall above the pole top, touching it clears [guess, verify vs 2.1]
             }  // FlagPole (pixels, base)
             if (type == 6002) { goalX_ = o.value("X", 0.0f); goalY_ = o.value("Y", 0.0f); goalBigCastle_ = o.value("IsBigCastle", false); goalDecor_.push_back({goalX_, goalY_, goalBigCastle_}); }  // GoalPoint
         }
@@ -2444,7 +2467,7 @@ bool LevelViewer::enterPipe() {
             inside = input_.left && player_.onGround() && std::fabs(player_.y() - (w.y + 2) * T) < 0.5f &&
                      player_.x() - player_.halfWidth() <= (w.x + 1) * T + 0.5f && player_.x() > (w.x + 1) * T;
         if (!inside) continue;
-        if (w.stage.empty() && !(isReturnPipe(w) && !returnStage_.empty()) && entranceFrom_ < 0) continue;
+        if (w.stage.empty() && !(isReturnPipe(w) && !returnStage_.empty()) && entranceFrom_ < 0 && !(w.pipeType == 2 && pipeExits_.count(w.exitIndex))) continue;
         pipeWarp_ = w;
         pipeEnterTicks_ = kPipeAnimTicks;
         pipeAnimHorz_ = (w.dir == Warp::Right || w.dir == Warp::Left);
@@ -2475,7 +2498,7 @@ bool LevelViewer::enterPipe() {
     return false;
 }
 
-void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form) {
+void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form, bool inPlace) {
     keepPower_ = true;
     player_.setBig(big);
     setForm(form);
@@ -2514,7 +2537,7 @@ void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form) {
     keepPower_ = true;
     player_.setBig(big);
     setForm(form);
-    respawn();
+    if (!inPlace) respawn();  // a same-stage pipe (PipeType 2) keeps the stage as it is: blocks, enemies and items stay (#68)
     player_.setBig(big);
     setForm(form);
     if (hasExit && playing_) {
@@ -2524,6 +2547,12 @@ void LevelViewer::spawnAtPipeExit(int exitIndex, bool big, powerup::Form form) {
         pipeStartY_ = startY;
         pipeEndX_ = endX;
         pipeEndY_ = endY;
+        // #77: the view is framed on the spot Mario comes out at, now, behind the fade: no pan from the old area, no jump while he
+        // climbs out (the exit animation holds it), bounds and the dead zone as the normal follow has them.
+        player_.spawn(endX, endY);
+        prevPX_ = endX;
+        prevPY_ = endY;
+        followCamera(true);
         player_.spawn(startX, startY);
         prevPX_ = startX;
         prevPY_ = startY;
@@ -3802,7 +3831,12 @@ void LevelViewer::updateEnemies() {
         for (Enemy& e : enemies_) {
             if (&e == &s || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Gone || e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - s.x()) < e.halfWidth() + s.halfWidth() && e.y() > s.y() - s.height() && e.y() - e.height() < s.y()) {
+                // #59b: two sliding shells that meet knock each other out (SMB rule; before, only the later one in the list died and
+                // the first sailed on through the wreck) [guess, verify vs 2.1]
+                const bool otherSliding = e.state() == Enemy::State::ShellSliding && !e.frozen() && !e.held() && !galoombaShot;
+                const float ex = e.x();
                 e.knockAway(s.x());
+                if (otherSliding) { s.knockAway(ex); score_ += 200; playSE("Kicked"); break; }
                 score_ += 200;
                 playSE("Kicked");
                 hitAny = true;
@@ -4026,10 +4060,11 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         const SpriteFrame& f = useSheet->frames[fi];
         // The placed flip mirrors the picture: left/right around X, upside down around the box's middle (the box stays).
         const bool fx = e.flipX() != e.artFlipH(), fy = e.flipY() != e.artFlipV();
-        const float ox = fx ? f.w - f.ox : f.ox;
+        const float sc = e.sizeScale();  // 2 for a big ("PowerUp") enemy, scaled about its feet (Enemy.h setBig)
+        const float ox = (fx ? f.w - f.ox : f.ox) * sc;
         SDL_Rect src{f.x, f.y, f.w, f.h};
-        float left = e.x() - ox, top = e.y() - f.oy;
-        if (e.artFlipV()) top = 2.0f * (e.y() - e.height() * 0.5f) - (top + f.h);
+        float left = e.x() - ox, top = e.y() - f.oy * sc;
+        if (e.artFlipV()) top = 2.0f * (e.y() - e.height() * 0.5f) - (top + f.h * sc);
         // Piranha Direction 1 / 2 / 3 (FUN_0046da80 [C]): the upright picture, laid out on its upright box (frame ox / oy and
         // the placed flips as above), turned 90 / 180 / -90 around the box's middle, which is the turned box's middle (Enemy.h
         // box()). A real turn, so the ceiling plant is not a mirror image.
@@ -4049,7 +4084,7 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         // tick instead of rand() so a redraw does not change it [I]).
         const size_t idx = static_cast<size_t>(&e - enemies_.data());
         const float shake = e.iceMelting() ? static_cast<float>((tick_ * 31u + idx * 17u) % 200u) / 100.0f - 1.0f : 0.0f;
-        const WorldDst dst = worldDst(left + shake, top, f.w, f.h, cx, cy);
+        const WorldDst dst = worldDst(left + shake, top, f.w * sc, f.h * sc, cx, cy);
         const int cull = angle != 0.0 ? std::max(dst.iw, dst.ih) : 0;  // a turned picture reaches past its unturned rect
         if (dst.ix + dst.iw + cull < 0 || dst.ix - cull > screenLayout().worldW || dst.iy - cull > screenLayout().worldH ||
             dst.iy + dst.ih + cull < 0)
@@ -4520,6 +4555,8 @@ void LevelViewer::tick() {
                         returnExit_ = pipeAtKey(w.x, w.y);
                     }
                     goToStage(w.stage, w.exitIndex);
+                } else if (w.pipeType == 2 && pipeExits_.count(w.exitIndex)) {
+                    spawnAtPipeExit(w.exitIndex, player_.big(), form_, true);  // same-stage pipe (gameflow EnterPipe kind 2) [C]
                 } else if (isReturnPipe(w) && !returnStage_.empty()) {
                     const std::string ret = returnStage_;
                     const int retExit = returnExit_;
@@ -4535,7 +4572,7 @@ void LevelViewer::tick() {
             --pipeExitTicks_;
             const float t = 1.0f - static_cast<float>(pipeExitTicks_) / static_cast<float>(kPipeAnimTicks);
             player_.spawn(pipeStartX_ + (pipeEndX_ - pipeStartX_) * t, pipeStartY_ + (pipeEndY_ - pipeStartY_) * t);
-            followCamera();
+            if (pipeExitTicks_ == 0) followCamera();  // held on the final frame while he climbs out (#77); follows again from the last tick
             return;
         }
         if (goal_ != Goal::None || b2_.seq != Batch2State::Seq::None) {
@@ -4840,6 +4877,10 @@ std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
 // Once per tick: the animation age (ticks since the animation group began, the original's state age) and the walk step
 // counter (ControllableObject::vfunction52: +1 on the ticks where age % period == 0, period by speed; see PlayerAnim.h).
 void LevelViewer::stepPlayerAnim() {
+    // #79: during GameStateShapeChange only Mario's shape tick runs (the player's walk / state counters stand still) [C, see
+    // beginShapeChange]; ours kept stepping the walk counter with the speed he was hit at, so a runner showed the Run legs spinning
+    // in place for the 60 ticks of the shrink and carried a sped-up cycle out of it (Anthony #79, "plays a sped-up animation").
+    if (shapeActive_) return;
     const std::string name = playerAnimName(mario_);
     const std::string group = playeranim::isWalkAnim(name) ? std::string("Walk") : name;
     if (group != animGroup_) { animGroup_ = group; animAge_ = 0; }
@@ -4867,6 +4908,7 @@ LevelViewer::MarioPose LevelViewer::poseFor(const SpriteSheet& look, const std::
     pose.frames = static_cast<int>(anim->frames.size());
     if (t.stepCounter && styleWalkStride_ > 0.0f) counter = static_cast<int>(walkCycles_ * pose.frames);  // by distance (ours)
     pose.delay = t.delay;
+    if (marioAnim == "ClimbIdle" || marioAnim == "ClimbBackIdle") counter = 0;  // #66: holding still on a vine / ladder / fence = no animation, only moving animates [guess, verify vs 2.1]
     pose.slot = playeranim::frameSlot(counter, pose.frames, t.delay, t.once);
     pose.frame = anim->frames[static_cast<size_t>(pose.slot)];
     return pose;

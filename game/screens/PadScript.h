@@ -24,7 +24,7 @@ namespace mvr {
 //   log <text>
 //   tap <x> <y>               a stylus tap at that pixel of a 320x240 touch screen (3DS bottom screen)
 //   shot <name>               saves the screen to <file>.<name>.bmp (3DS: both screens, 400x480)
-//   key [ctrl+][shift+]<k>    a keyboard press: a letter, Escape or Return, with modifiers held for it (editor shortcuts)
+//   key [ctrl+][shift+]<k>    a keyboard press: a letter, Escape, Return or F12, with modifiers held for it (editor shortcuts)
 //   click <x> <y> / hover <x> <y>   the mouse at that point in UI units (a left click, or only a move)
 //   mousedown <x> <y> / mouseup <x> <y>   press / release the left button there; hovers in between make a drag
 //   remember <what>           keeps the app's answer for <what> (setProbe: "level" = the viewer's file, "hubfocus" = the

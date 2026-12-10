@@ -72,6 +72,12 @@ bool LevelViewer::computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
         src = {f.x, f.y, f.w, f.h};
         return true;
     };
+    if (type == 6103 || type == 6104) {  // Falling Lift tile (ours, #106): the blue deck, MapObject frames 0x86 (left cap) / 0x88 (right cap)
+        const int fi = type == 6103 ? 0x86 : 0x88;  // Demo FUN_004d73a0, Lift.h onceDeck()
+        const SpriteSheet* sheet = nullptr;
+        SDL_Texture* t = nullptr;
+        return sheetWithFrame("MapObject", fi, sheet, t) && frameOf(sheet, t, fi);
+    }
     if (type == 3061) {  // Angry Sun (AngrySun.h): Enemy.sprite frame 196 of the 2019 / v7.8 sheets [doc]
         const SpriteSheet* sheet = nullptr;
         SDL_Texture* t = nullptr;

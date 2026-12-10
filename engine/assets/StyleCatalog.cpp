@@ -357,7 +357,7 @@ std::vector<std::string> StyleCatalog::familyDirs(const std::string& style) cons
     for (const auto& d : spriteDirs(style)) out.push_back(d);
     for (const auto& [addOn, b] : kAddOns)
         if (lower(b) == lower(style)) for (const auto& d : spriteDirs(addOn)) out.push_back(d);
-    const std::string base = rawSettings(style).raw().is_object() ? rawSettings(style).raw().value("BaseTheme", std::string()) : std::string();
+    const std::string base = rawSettings(style).raw().is_object() ? rawSettings(style).rawValue("BaseTheme", std::string()) : std::string();
     if (!base.empty() && lower(base) != lower(style)) for (const auto& d : spriteDirs(base)) out.push_back(d);
     // SMB's art (the shared folder) is its own, and the original releases' styles built on it (BaseTheme SMB, made to
     // use its enemies and items), and ASMB (the real 25th Anniversary SMB keeps SMB1's enemy and item sprites, only the

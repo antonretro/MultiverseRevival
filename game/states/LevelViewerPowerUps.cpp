@@ -190,7 +190,12 @@ void LevelViewer::updateFormAbilities(bool runPressed) {
     if (tailTicks_ > 0) --tailTicks_;
     if (dashTicks_ > 0) --dashTicks_;
     if (clockTicks_ > 0) --clockTicks_;
-    if (giantTicks_ > 0 && --giantTicks_ == 0 && form_ == powerup::Form::Giant) clearForm();  // Mega wears off (ours)
+    if (giantTicks_ > 0 && --giantTicks_ == 0 && form_ == powerup::Form::Giant) {  // Mega wears off (ours)
+        // #65b: shrink back with the NSMB flash between the giant and the big body + the power-down sound (the world holds
+        // for the shape change, like any size change) [guess, verify vs 2.1]
+        beginShapeChange(true, powerup::Form::None);
+        playSE("PowerDown");
+    }
 
     const int dir = player_.facing();
     const float front = player_.x() + dir * 8.0f;

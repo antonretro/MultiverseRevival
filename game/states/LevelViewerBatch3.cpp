@@ -16,6 +16,7 @@
 #include "game/ui/MessageBox.h"
 #include <SDL.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include "engine/audio/Audio.h"
@@ -2780,9 +2781,20 @@ void LevelViewer::drawBatch3(int cx, int cy) {
                 try { speechFontMono_ = BitmapFont::load((std::filesystem::path(dataDir_) / "Resources" / "Sprite").string(), false); } catch (...) {}
             }
             // The dialogue box (kit, UI pass; Classic: the pixel box): typed out, paged, a tail to the NPC, its name plate.
+            // The plate names the sprite that talks (#96, Anthony): NPC sheet type 0 is neoarc's own character (frames 0-4 of NPC.png),
+            // 1 Toad, 2 Sign; a picture NPC (6052) is named by its picture: a "Flower" picture is the Talking Flower, a neoarc picture
+            // "neoarc", any other its own id without the frame number. No blanket fallback name; "neoarc" is always lower case.
             static const char* const kNpcNames[] = {"neoarc", "Toad", "Sign"};  // NpcType 0 / 1 / 2 (Demo 2.1's list [C])
             const bool sign = npc.npcType() == NonPlayerCharacter::kNpcSignBoard;
-            const std::string name = npc.isPixelArt() ? std::string() : npc.npcType() >= 0 && npc.npcType() <= 2 ? kNpcNames[npc.npcType()] : std::string();
+            std::string name;
+            if (npc.isPixelArt()) {
+                name = npc.pixelArtId(static_cast<int>(tick_), true);
+                std::string low = name;
+                for (char& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                if (low.find("flower") != std::string::npos) name = "Talking Flower";
+                else if (low.find("neoarc") != std::string::npos) name = "neoarc";
+                else while (!name.empty() && (std::isdigit(static_cast<unsigned char>(name.back())) || name.back() == ' ' || name.back() == '_' || name.back() == '-')) name.pop_back();
+            } else if (npc.npcType() >= 0 && npc.npcType() <= 2) name = kNpcNames[npc.npcType()];
             drawLevelMessage(&npc, unescapeLevelText(npc.message()), static_cast<int>(npc.x()) - cx, static_cast<int>(npc.y()) - cy - 24, true,
                              sign ? DialogueView::Kind::Sign : DialogueView::Kind::Npc, name, true);
             pendingMsg_.textScale = npc.textScale();  // TextRendering (NonPlayerCharacter.h)

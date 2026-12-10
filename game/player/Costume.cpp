@@ -246,6 +246,7 @@ const char* name(int costume) {
         case kHotelMario: return "Hotel Mario";  // ours: Mario of the CD-i Hotel Mario (sheet ships in data/ours)
         case kYumetaro: return "Yumetaro";       // ours: Yumetaro, from Gimmick! (sheet made from the player's ROM)
         case kNoob: return "Noob";               // ours: Anthony's own art
+        case kSmiley: return "Smiley";           // ours: Anthony's character (Verity), own art
         default: break;
     }
     const auto& t = table();
@@ -387,7 +388,7 @@ std::vector<int> oursAvailable() {
     const std::string d = oursDir();
     if (d.empty()) return {};
     std::vector<int> ids;  // Tomataro, Hotel Mario and Noob ship in data/ours; Yumetaro only when the player has built its sheet
-    for (int id : {kPaintra, kHotelMario, kYumetaro, kNoob}) {  // from their own ROM (tools/build_gimmick_costume.py)
+    for (int id : {kPaintra, kHotelMario, kYumetaro, kNoob, kSmiley}) {  // from their own ROM (tools/build_gimmick_costume.py)
         const std::string st = oursStem(costumeDir(d), id);
         if (vfs::exists(costumeDir(d) / (st + ".png")) && vfs::exists(costumeDir(d) / (st + ".sprite"))) ids.push_back(id);
     }

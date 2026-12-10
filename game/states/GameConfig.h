@@ -102,6 +102,12 @@ struct GameConfig {
     // install, made on first run; the server uses it to count one like or report per install. Not a secret, not personal.
     std::string onlineServer = "https://levels.antonretro.com";
     std::string deviceKey;
+    // "BugReportDiscordUrl" (ours): the "Open Anthony's Discord" button of the "Bug report saved" window (the AntonRetro
+    // Discord invite from antonretro.com); "" hides the button and says the link is coming soon. "CommunityDiscordUrl"
+    // (ours): its "Open neoarc's Discord" button (the public Mario Multiverse server invite).
+    // Only https:// links are kept (game/screens/BugReportDialog.h).
+    std::string bugReportDiscordUrl = "https://discord.gg/APt8GzusZj";
+    std::string communityDiscordUrl = "https://discord.com/invite/mario-multiverse-public-927874561171677194";
     // "CheckForUpdates" (ours): ask <OnlineServer>/version.json once at startup (game/update/UpdateCheck.h). Options > Update check.
     bool checkUpdates = true;
     // "NeoarcPictures" (ours): LEVELS > ONLINE > neoarc's server shows each level's forum picture (from Discord's CDN). Options.
@@ -114,7 +120,7 @@ struct GameConfig {
     bool editorTipsShown = false;
     // "TextOutline" (ours): the 1 px black outline round text and HUD pictures over the game world (Options > Text outline).
     // 0 Off (default, like 2.1), 1 On (outline). Saved as "On" / "Off"; the old "Auto" loads as Off.
-    // an old true / false setting loads as Auto / Off.
+    // an old true / false setting loads as Off.
     int textOutline = 0;
     // "UiAccent" (ours, D1): Options > Accent colour. 0 = follow the game style (docs/ui_design_system.md 1.3), 1..5 the fixed
     // colours of kit::Accent (AntonCut Red, Anton Blue, SMW Gold, Arcade Orange, Studio Purple).
@@ -146,10 +152,12 @@ struct GameConfig {
     bool dustEffects = true;
     // "ShortStyleNames" (ours, row 109): style names as codes (SMB3, NSMBU ...) instead of the full names. Off by default.
     bool shortStyleNames = false;
+    bool experimentalLevelBot = false;  // "ExperimentalLevelBot" (ours, #85): shows the Level Bot buttons in the editor; off by default
     // "OnlyReadyLevels" (ours, Beta 6): the LEVELS hub's "Only show ready levels" switch (game/levels/VerifiedLevels.h). On
     // (default) = only the Approved levels (parity/approved_levels.json) show in the GAME / ONLINE lists; Off = every level but
     // the broken ones, each marked Looks right / Differs from 2.1 / Not checked yet. Old: only the levels that look right next to Demo 2.1 (load + draw checks pass).
     bool onlyReadyLevels = true;
+    bool showMissingThemes = false;  // "ShowMissingThemes" (ours, #110): list stages whose theme is not installed (greyed) instead of hiding them
     // "Dialogue" (ours, Anthony: "a button to press for dialogue ... or a setting"): Options > Game > Dialogue. true = Press
     // to talk (default): NPCs set to talk on touch and Speech Points wait for Up / a tap; false = Automatic (original).
     // Saved as "PressToTalk" / "Automatic".

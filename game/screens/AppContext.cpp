@@ -1,4 +1,5 @@
 // AppContext: what main() used to own, and the shared helpers that were its lambdas (D1b, docs/screens_refactor.md).
+#include "game/editor/BotSwitch.h"
 #include <SDL.h>
 #include <SDL_image.h>
 #include "engine/ui/Loading.h"
@@ -280,6 +281,11 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
         config.onlyReadyLevels = on;
         if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
     });
+    levelsHub->setShowMissingThemes(config.showMissingThemes);  // #110
+    levelsHub->setShowMissingHook([this](bool on) {
+        config.showMissingThemes = on;
+        if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+    });
     applyLogo();  // Options > Logo: title + credits
     options.wonder3dAtLaunch = config.wonder3d;  // app/main.cpp read the same file before the window opened
     mvr::relaunch::captureLaunch();  // Options > Wonder 3D backgrounds > Restart now: this exe, these arguments, this folder
@@ -315,6 +321,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     boot.frame(95);
     title->preload(window.renderer());  // the mode tiles' pictures, behind the boot bar (not on the first menu frame)
     audio.setVolumes(config.volumeBGM, config.volumeSE);
+    mvr::levelBotUiOn() = config.experimentalLevelBot;  // Options > Experimental: Level Bot (#85)
     applyWindow();
     boot.frame(100);
     boot.done();
@@ -682,6 +689,10 @@ void AppContext::openAttract() {
     viewer.newGame();
     viewer.setPlaying(false);  // peaceful camera pan on the title screen (Mario does not auto-walk or die)
     viewer.setDemo(false);
+    if (title) {  // #90: "<name> by <author>" in the title's footer (the title ellipsises it)
+        const std::string who = viewer.level().creator;
+        title->setStageName(viewer.worldTitle() + (who.empty() ? std::string() : " by " + who));
+    }
     demoTick = demoStuck = demoJump = 0;
     demoLastX = viewer.playerX();
     viewer.releaseInput();

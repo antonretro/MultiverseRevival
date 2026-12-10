@@ -3,6 +3,7 @@
 // modernCommand(), armEntry(), favourites, palette icons, the F1 key sheet and editor_ui.json.
 #include "engine/core/Prof.h"
 #include "engine/platform/GamePad.h"
+#include "game/editor/BotSwitch.h"
 #include <SDL.h>
 #include "engine/platform/Vfs.h"
 #include "engine/ui/TrueTypeFont.h"
@@ -171,29 +172,29 @@ void Editor::setClassicLayout(bool on) {
     if (searching_) SDL_StopTextInput();
     searching_ = false;
     saveUiPrefs();
-    ScreenLayout& s = screenLayout();
-    s.editorUi = layoutScale();
-    s.editorFitMenu = s.editorUi > 0 && fitMenuMode();
-    s.update(s.outW, s.outH);
+    applySavedUiSize();
     toast(on ? "Classic layout (Home > New UI goes back)" : "New layout (File > Preferences > Classic layout goes back)");
 }
 
 void Editor::setUiScale(int sc) {
     uiScale_ = std::clamp(sc, 1, 3);
     saveUiPrefs();
-    ScreenLayout& s = screenLayout();
-    s.editorUi = layoutScale();
-    s.editorFitMenu = s.editorUi > 0 && fitMenuMode();
-    s.update(s.outW, s.outH);
+    applySavedUiSize();
 }
 
 void Editor::syncLayout() {
     ScreenLayout& s = screenLayout();
-    const int ui = layoutScale();
-    const bool fit = ui > 0 && fitMenuMode();
-    if (s.editorUi == ui && s.editorFitMenu == fit) return;
-    s.editorUi = ui;
-    s.editorFitMenu = fit;
+    if (s.editorUi == layoutScale() && s.editorFitMenu == (layoutScale() > 0 && fitMenuMode())) return;  // already laid out at the saved size
+    applySavedUiSize();
+}
+
+// THE one place the editor's size is written (#83 / #46, Anthony: it kept falling back to Large). The size is the saved Small / Medium /
+// Large (uiScale_ -> ScreenLayout::finishUi: 3.25 / 3.5 / 4 at 1080p); every entry path (open, setZoom, the classic toggle, the size
+// buttons, each tick) comes through here, so the game's own UI percent can never be what the editor lays out with.
+void Editor::applySavedUiSize() {
+    ScreenLayout& s = screenLayout();
+    s.editorUi = layoutScale();
+    s.editorFitMenu = s.editorUi > 0 && fitMenuMode();
     s.update(s.outW, s.outH);
 }
 
@@ -321,16 +322,23 @@ UiRect Editor::menuTitleRect(int menu) const {
 
 std::vector<Editor::MenuItem> Editor::menuItems(int menu) const {
     std::vector<MenuItem> out;
-    for (const DockItem& i : kMenuItems[menu]) out.push_back({i.id, lang::tr(i.label), i.key});  // UI language (Lang.h)
+    for (const DockItem& i : kMenuItems[menu]) {
+        if (!levelBotUiOn() && isLevelBotCommand(i.id)) continue;  // hidden unless Settings > Experimental: Level Bot (#85)
+        out.push_back({i.id, lang::tr(i.label), i.key});  // UI language (Lang.h)
+    }
     return out;
 }
 
 UiRect Editor::menuDropRect(int menu) const {
     int w = 70;
-    for (const DockItem& i : kMenuItems[menu])
+    int rows = 0;
+    for (const DockItem& i : kMenuItems[menu]) {
+        if (!levelBotUiOn() && isLevelBotCommand(i.id)) continue;
+        ++rows;
         w = std::max(w, static_cast<int>(kit::textW(i.label, 6.0f) + kit::textW(i.key, 5.0f)) + 30);
+    }
     const UiRect t = menuTitleRect(menu);
-    return {std::min(t.x, std::max(0, screenLayout().uiW - w - 2)), 20, w, static_cast<int>(kMenuItems[menu].size()) * kRow + 4};
+    return {std::min(t.x, std::max(0, screenLayout().uiW - w - 2)), 20, w, rows * kRow + 4};
 }
 
 // Mario Maker's group names for the palette tabs (ours); the rest keep the original's names.
@@ -362,7 +370,9 @@ bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
     SDL_Texture* frameTex = nullptr;
     SDL_Rect frameSrc{};
     bool drawn = false;
-    if (e.type == 9500 && !off && viewer_.typeIconFrame(e.type, frameTex, frameSrc)) {  // Pumpkin Head: its own sprite (cell 173 is the Buzzy shell)
+    if (e.type == kFallingLiftType && !off && drawFallingLiftIcon(static_cast<float>(x), static_cast<float>(y), 16.0f)) {
+        drawn = true;  // the blue deck (#106)
+    } else if (e.type == 9500 && !off && viewer_.typeIconFrame(e.type, frameTex, frameSrc)) {  // Pumpkin Head: its own sprite (cell 173 is the Buzzy shell)
         const SDL_Rect dst{x + (16 - frameSrc.w) / 2, y + (16 - frameSrc.h) / 2, frameSrc.w, frameSrc.h};
         drawTexture(r_, frameTex, &frameSrc, &dst);
         drawn = true;
