@@ -1608,8 +1608,8 @@ public:
     }
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
     void testMakeShell(size_t i) { if (i < enemies_.size()) enemies_[i].testMakeShell(); }
-    // A thrown POW that lands where it is (tests).
-    void testPowSlam(size_t i) { if (i < b3_.powBlocks.size()) b3_.powBlocks[i].throwBlock(0.0f, 0.0f, true); }
+    // A thrown POW dropped from half a tile up (tests).
+    void testPowSlam(size_t i) { if (i < b3_.powBlocks.size()) { PowBlock& p = b3_.powBlocks[i]; p.setPosition(p.x(), p.y() - 8.0f); p.throwBlock(0.0f, 1.0f, true); } }
     void testPlaceItem(Item::Kind kind, int tx, int ty, int type) { items_.push_back(Item::placed(kind, tx, ty, type, true)); }
     int testMigrateOurCostumes() { return migrateOurCostumes(); }  // tests: the Beta 5 -> 1000+ costume renumbering of the open level
 };

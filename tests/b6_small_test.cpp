@@ -48,7 +48,7 @@ static void powTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
     const int score = v.score();
     CHECK(v.enemies().size() == 2 && v.batch3().powBlocks.size() == 1, "POW stage set up");
     v.testPowSlam(0);
-    for (int i = 0; i < 2; ++i) v.tick();
+    for (int i = 0; i < 8; ++i) v.tick();
     CHECK(v.enemies()[0].state() != Enemy::State::Walk, "POW knocks out an enemy standing on screen");
     CHECK(v.enemies()[1].state() == Enemy::State::Walk, "POW leaves an airborne enemy alone");
     CHECK(v.score() == score + 100, "the quake's first kill scores 100");
@@ -133,6 +133,7 @@ int main(int argc, char** argv) {
     SDL_Window* win = SDL_CreateWindow("b6 small test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
     powTest(r, dirs);
+    customTileTest(r, dirs);
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
     SDL_Quit();
