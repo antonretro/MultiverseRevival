@@ -49,6 +49,7 @@ std::string userDir();
 // Read `to` whenever `from` is asked for (exists / isFile / fileSize / read / openRW, and listed in from's folder): a merged fan
 // pack's preferred file stands in for the official style's (StyleCatalog, pack.json "preferFiles").
 void redirect(const std::filesystem::path& from, const std::filesystem::path& to);
+void unredirect(const std::filesystem::path& from);  // drop one (StyleCatalog fill styles, before a rescan)
 bool exists(const std::filesystem::path& p);  // file or folder, pack or disk
 bool isDir(const std::filesystem::path& p);
 bool isFile(const std::filesystem::path& p);

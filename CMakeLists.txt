@@ -1199,6 +1199,13 @@ if(MINGW)
     target_link_options(mvr_style_dupe_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
+# Fill styles (#147, SMW -> Construct SMW): build/mvr_style_fill_tests (no game data needed)
+add_executable(mvr_style_fill_tests tests/style_fill_test.cpp)
+target_link_libraries(mvr_style_fill_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_style_fill_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
 # Theme picker picture scheduling + prefetch warm-up (b6-pickerperf): build/mvr_preview_schedule_tests (no game data needed)
 add_executable(mvr_preview_schedule_tests tests/preview_schedule_test.cpp)
 target_link_libraries(mvr_preview_schedule_tests PRIVATE mvr_game)

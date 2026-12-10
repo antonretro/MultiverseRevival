@@ -37,8 +37,23 @@ public:
         // pack.json "preferFiles" ("Sound/Coin.wav", ...): with mergedInto, these pack files win over (or fill in for) the official
         // style's same-named files, decided per file by tools/merge_style_packs.py (the more complete copy wins). vfs::redirect.
         std::vector<std::string> preferFiles;
+        // pack.json "fillsFor" (["SMW"]): the styles this pack fills in for (see fillChain). Ours, ANTHONY_BUGS #147.
+        std::vector<std::string> fillsFor;
         bool renamed = false;  // `style` differs from the wanted name because of a clash
     };
+    // Fill styles (ours, ANTHONY_BUGS #147, Anthony: "Construct SMW should basically fill in for anything that Super Mario
+    // World doesn't have"). A style's sprite lookup is: its own folders -> its fill styles, in this order -> its BaseTheme,
+    // SMB and the shared Resources/Sprite (the Demo 2.1 default). A fill file only stands in for a Sprite file the style has
+    // in none of its folders; never for one it has. Data-driven: the built-in table (kFillStyles in the .cpp: SMW ->
+    // Construct SMW) plus every pack whose pack.json "fillsFor" names the style. The chain follows a fill style's own fills
+    // (cycle-safe) and skips fill styles that are not installed.
+    static std::vector<std::string> fillChain(const std::string& style);
+    // What setDataDirs borrowed for this style: "Sprite/<file>" names, each from the first fill style that has it. Whole
+    // sheets only: a .sprite is not borrowed when the style has its .png (and the reverse, unless both .sprite files are the
+    // same bytes); a themed picture (MapObjectCastle.png) of a sheet the style owns only when the fill's sheet layout
+    // (.sprite) is byte-identical; a byte copy of SMB's shared picture is left to the default.
+    struct Borrowed { std::string file, from; };
+    static const std::vector<Borrowed>& borrowedFiles(const std::string& style);
     // Extra folders to scan for packs (a "Styles" line in data_folders.txt). Call before setDataDirs.
     static void addPackDir(const std::string& dir);
     // True when `dir` holds packs (no Resources folder, sub-folders with a ThemeSettings file).

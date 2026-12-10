@@ -95,8 +95,13 @@ constexpr const char* kDemoTwin = " demo2";
 //  - "SMM": 186 of 198 pictures are SMB's shared art, the other 12 are MegaSMM's own files (Effect*, Bullet, Vehicle,
 //    ThemeIcon, ...): the v7.25 / v7.8 MegaSMM with SMB's art copied in.
 const std::pair<const char*, const char*> kPackCopies[] = {{"SML2 Up-To-Date", "SML2"}, {"SMM", "MegaSMM"}};
+// Fill styles (ours, ANTHONY_BUGS #147): style -> the style that fills in for the Sprite files it lacks (StyleCatalog::fillChain).
+// The SMW family (SMW DEMO2, SMWE, SMWE DEMO2, SMWv3) all draw as SMW, so this one row covers them.
+const std::pair<const char*, const char*> kFillStyles[] = {{"SMW", "Construct SMW"}};
 std::vector<StyleCatalog::PackInfo> gPacks;
 std::vector<std::string> gExtraPackDirs;
+std::map<std::string, std::vector<StyleCatalog::Borrowed>> gBorrowed;  // lower-case style -> files borrowed by the last scan
+std::vector<fs::path> gFillRedirects;  // the vfs redirects the last scan made for them (dropped before the next scan)
 // What the last pack scan was made from (b6-themespeed review): every LevelViewer calls setDataDirs, nearly always with the
 // same folders; then gPacks is left as it is (same PackInfo addresses, no folder listing on each new viewer).
 struct PackScan {
@@ -175,6 +180,88 @@ bool sameBytes(const fs::path& x, const fs::path& y) {
     std::vector<uint8_t> a, b;
     return vfs::read(x, a) && vfs::read(y, b) && a == b;
 }
+
+// The fill styles named directly for this style (kFillStyles first, then pack.json "fillsFor" in pack order).
+std::vector<std::string> directFills(const std::string& style) {
+    std::vector<std::string> out;
+    for (const auto& [from, fill] : kFillStyles)
+        if (lower(from) == lower(style)) out.push_back(fill);
+    for (const StyleCatalog::PackInfo& p : gPacks)
+        for (const std::string& f : p.fillsFor)
+            if (lower(f) == lower(style)) out.push_back(p.style);
+    return out;
+}
+
+void fillChainInto(const std::vector<std::string>& roots, const std::string& style, std::vector<std::string>& out,
+                   std::set<std::string>& seen) {
+    for (const std::string& fill : directFills(style)) {
+        if (!seen.insert(lower(fill)).second) continue;
+        if (StyleCatalog::styleFolders(roots, fill).empty()) continue;  // not installed
+        out.push_back(fill);
+        fillChainInto(roots, fill, out, seen);
+    }
+}
+
+std::vector<std::string> fillChainFor(const std::vector<std::string>& roots, const std::string& style) {
+    std::vector<std::string> out;
+    std::set<std::string> seen{lower(style)};
+    fillChainInto(roots, style, out, seen);
+    return out;
+}
+
+// Borrow the Sprite files `style` lacks from its fill chain: each one is redirected (vfs::redirect) into the style's newest
+// Sprite folder, so every lookup (texture tiers, E_ sheets, hasPicture) finds it as the style's own, after the style's
+// real files and before its BaseTheme / SMB / shared default. Whole sheets only (see StyleCatalog::borrowedFiles).
+void applyFills(const std::vector<std::string>& roots, const std::string& style) {
+    const std::vector<std::string> chain = fillChainFor(roots, style);
+    const std::vector<fs::path> folders = StyleCatalog::styleFolders(roots, style);
+    if (chain.empty() || folders.empty()) return;
+    const fs::path target = folders.front() / "Sprite";
+    std::map<std::string, fs::path> own;  // lower-case file name -> the file the style draws (its newest copy)
+    for (const fs::path& f : folders)
+        for (const vfs::Entry& e : vfs::list(f / "Sprite"))
+            if (!e.is_directory()) own.emplace(lower(e.path().filename().string()), e.path());
+    std::vector<std::string> sheets;  // lower-case stems of the style's .sprite files, longest first
+    for (const auto& [name, path] : own)
+        if (name.size() > 7 && name.compare(name.size() - 7, 7, ".sprite") == 0) sheets.push_back(name.substr(0, name.size() - 7));
+    std::sort(sheets.begin(), sheets.end(), [](const std::string& a, const std::string& b) { return a.size() > b.size(); });
+    std::vector<StyleCatalog::Borrowed>& log = gBorrowed[lower(style)];
+    for (const std::string& fill : chain)
+        for (const fs::path& folder : StyleCatalog::styleFolders(roots, fill)) {
+            const fs::path dir = folder / "Sprite";
+            std::vector<vfs::Entry> entries = vfs::list(dir);
+            std::sort(entries.begin(), entries.end(), [](const vfs::Entry& a, const vfs::Entry& b) { return a.path().filename() < b.path().filename(); });
+            for (const vfs::Entry& e : entries) {
+                if (e.is_directory()) continue;
+                const std::string name = e.path().filename().string(), l = lower(name);
+                if (own.count(l)) continue;  // the style has it: never replaced
+                const std::string origStem = e.path().stem().string(), stem = lower(origStem), ext = lower(e.path().extension().string());
+                auto sameSheet = [&](const std::string& sheet) {  // the fill's layout for this sheet is the style's own
+                    const auto it = own.find(sheet + ".sprite");
+                    return it != own.end() && vfs::exists(dir / (sheet + ".sprite")) && sameBytes(it->second, dir / (sheet + ".sprite"));
+                };
+                bool ok = true;
+                if (ext == ".sprite") {
+                    ok = !own.count(stem + ".png");  // the style's picture with another layout: no
+                } else if (ext == ".png") {
+                    if (own.count(stem + ".sprite")) ok = sameSheet(stem);
+                    else if (!vfs::exists(dir / (origStem + ".sprite")))  // a themed picture of a sheet the style owns
+                        for (const std::string& s : sheets)
+                            if (stem.size() > s.size() && stem.compare(0, s.size(), s) == 0) { ok = sameSheet(s); break; }
+                }
+                // A byte copy of SMB's shared file is left to the default (packs ship SMB's art in slots they did not redraw); a
+                // .sprite goes with its picture.
+                if (ok) ok = !smbCopy(roots, e.path(), static_cast<int64_t>(e.file_size()));
+                if (ok && ext == ".sprite" && vfs::exists(dir / (origStem + ".png"))) ok = !smbCopy(roots, dir / (origStem + ".png"));
+                if (!ok) continue;
+                vfs::redirect(target / name, e.path());
+                gFillRedirects.push_back(target / name);
+                own.emplace(l, e.path());
+                log.push_back({"Sprite/" + name, fill});
+            }
+        }
+    if (!log.empty()) SDL_Log("Fill styles: %s borrows %zu Sprite files from %s", style.c_str(), log.size(), chain.front().c_str());
+}
 }  // namespace
 
 void StyleCatalog::addPackDir(const std::string& dir) {
@@ -195,6 +282,14 @@ const std::vector<StyleCatalog::PackInfo>& StyleCatalog::packs() { return gPacks
 const StyleCatalog::PackInfo* StyleCatalog::packFor(const std::string& style) {
     for (const PackInfo& p : gPacks) if (lower(p.style) == lower(style)) return &p;
     return nullptr;
+}
+
+std::vector<std::string> StyleCatalog::fillChain(const std::string& style) { return fillChainFor(gPackScan.roots, style); }
+
+const std::vector<StyleCatalog::Borrowed>& StyleCatalog::borrowedFiles(const std::string& style) {
+    static const std::vector<Borrowed> kNone;
+    const auto it = gBorrowed.find(lower(style));
+    return it == gBorrowed.end() ? kNone : it->second;
 }
 
 namespace {
@@ -329,6 +424,8 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
             p.description = str("description"); p.preview = str("preview"); p.mergedInto = str("mergedInto");
             if (j.contains("preferFiles") && j["preferFiles"].is_array())
                 for (const auto& f : j["preferFiles"]) if (f.is_string()) p.preferFiles.push_back(f.get<std::string>());
+            if (j.contains("fillsFor") && j["fillsFor"].is_array())
+                for (const auto& f : j["fillsFor"]) if (f.is_string()) p.fillsFor.push_back(f.get<std::string>());
             const std::string wanted = str("style").empty() ? p.id : str("style");
             auto clash = [&](const std::string& n) { return std::find(taken.begin(), taken.end(), lower(n)) != taken.end(); };
             p.style = wanted;
@@ -340,6 +437,8 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
             gPacks.push_back(std::move(p));
         }
     }
+    for (const fs::path& f : gFillRedirects) vfs::unredirect(f);  // the last scan's fill files (below): decided again
+    gFillRedirects.clear();
     // A merged pack's "preferFiles" (its better copies, and files the official style lacks; tools/merge_style_packs.py) stand in
     // for the official style's files at the same place, in every data folder that has that style: one engine-wide redirect.
     for (const PackInfo& p : gPacks) {
@@ -349,6 +448,17 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
             if (!vfs::isDir(official)) continue;
             for (const std::string& f : p.preferFiles) vfs::redirect(official / fs::path(f), fs::path(p.folder) / fs::path(f));
         }
+    }
+    // Fill styles (#147): every style named by kFillStyles or a pack's "fillsFor" borrows the Sprite files it lacks.
+    gBorrowed.clear();
+    {
+        std::vector<std::string> targets;
+        auto add = [&](const std::string& s) {
+            if (std::none_of(targets.begin(), targets.end(), [&](const std::string& t) { return lower(t) == lower(s); })) targets.push_back(s);
+        };
+        for (const auto& [from, fill] : kFillStyles) add(from);
+        for (const PackInfo& p : gPacks) for (const std::string& f : p.fillsFor) add(f);
+        for (const std::string& t : targets) applyFills(dirs_, t);
     }
     gPackScan.roots = dirs_;
     gPackScan.done = true;

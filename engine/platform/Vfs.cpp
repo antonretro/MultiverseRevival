@@ -498,6 +498,7 @@ static std::string redirectKey(const fs::path& p) {
     return k;
 }
 void redirect(const fs::path& from, const fs::path& to) { redirects()[redirectKey(from)] = to; }
+void unredirect(const fs::path& from) { redirects().erase(redirectKey(from)); }
 static const fs::path& redirected(const fs::path& p) {
     if (redirects().empty()) return p;
     auto it = redirects().find(redirectKey(p));
