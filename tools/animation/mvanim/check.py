@@ -31,7 +31,7 @@ import math, os
 from . import text as X
 
 BODIES = ('char', 'enemy')
-MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0, 'scenery': 0, 'pose': 0.3, 'floating': 0.4, 'style_sprite': 0, 'slow_walk': 0, 'offscreen_event': 0, 'bump_contact': 0, 'speaker_offscreen': 0.2, 'looks_away': 0, 'stomp_contact': 0, 'talks_away': 0, 'camera_jump': 0, 'voice_too_long': 0, 'throw_facing': 0, 'ride_contact': 0, 'edge_lurk': 0, 'flicker': 0, 'bubble_overlap': 0, 'lying_turn': 0}      # how long a problem must last to count (default 0.6 s)
+MIN_DUR = {'rotated': 1.2, 'wrong_way': 0.4, 'unreachable_pickup': 0, 'scenery': 0, 'pose': 0.3, 'floating': 0.4, 'style_sprite': 0, 'slow_walk': 0, 'offscreen_event': 0, 'bump_contact': 0, 'speaker_offscreen': 0.2, 'looks_away': 0, 'stomp_contact': 0, 'talks_away': 0, 'camera_jump': 0, 'voice_too_long': 0, 'throw_facing': 0, 'ride_contact': 0, 'edge_lurk': 0, 'flicker': 0, 'bubble_overlap': 0, 'bubble_shake': 0, 'speaks_away': 0, 'lying_turn': 0}      # how long a problem must last to count (default 0.6 s)
 
 
 def _area(r):
@@ -231,6 +231,8 @@ def scan(ep, step=0.2, body_overlap=0.35, cover=0.25):
     out += _sound_contacts(ep)
     out += _looks_away(ep)
     out += _talks_away(ep)
+    out += _bubble_shake(ep)
+    out += _speaks_away(ep)
     out += _camera_jumps(ep)
     out += _voice_lengths(ep)
     out += _throw_facing(ep)
@@ -735,6 +737,71 @@ def _talks_away(ep):
     from .core import _step
     return [(t, 'talks_away', f'{sp.name} talks to {to.name} facing away') for t, sp, to, want in _talks(ep)
             if _step(sp.faces, t + 0.05) != want]
+
+
+def _bubble_shake(ep, fps=60):
+    """bubble_shake: a speech box that jitters on screen (moves one way and straight back). Anthony: the box never shakes.
+    Measured on the final screen position, frame by frame, after the 0.2 s pop-in."""
+    out = []
+    for b in ep.actors:
+        if getattr(b, 'above', None) is None or not b.vis:
+            continue
+        on = min((t for t, v in b.vis if v), default=None)
+        if on is None:
+            continue
+        last, turns, prev = None, [], [0, 0]
+        t = on + 0.2
+        while t < ep.length and b.visible(t) and not _allowed(ep, t, 'bubble_shake'):
+            img, ox, oy = b.sprite(t)
+            px, py, _, vw = ep.bubble_place(b, t, ox, oy, img.size)
+            k = ep.out[0] / vw
+            now = (px * k, py * k)
+            if last:
+                for i in (0, 1):
+                    d = now[i] - last[i]
+                    if abs(d) >= 1.5:
+                        if prev[i] * d < 0:
+                            turns.append(t)
+                        prev[i] = d
+            turns = [u for u in turns if t - u <= 0.35]
+            if len(turns) >= 3:
+                out.append((on, 'bubble_shake', f'"{b.name[7:]}" shakes on screen'))
+                break
+            last = now
+            t += 1 / fps
+    return out
+
+
+def _speaks_away(ep):
+    """speaks_away: a still character has a bubble up while turned away from who it's for - the other side of a declared
+    ep.conversation, or else everyone on screen. Checked over the whole line, script-chosen facings included."""
+    from .core import _step
+    out = []
+    cast = [a for a in ep.actors if a.kind in ('char', 'enemy') and getattr(a, 'above', None) is None]
+    for b in ep.actors:
+        sp = getattr(b, 'above', None)
+        if sp is None or sp not in cast or not b.vis:
+            continue
+        on = min((t for t, v in b.vis if v), default=None)
+        if on is None:
+            continue
+        t = on + 0.05
+        while t < ep.length and b.visible(t):
+            still = abs(sp.xy(t + 0.1)[0] - sp.xy(t - 0.1)[0]) <= 0.5
+            if still and str(_step(sp.anims, t)) not in ('Front', 'Back', 'TPose', 'Wave', 'Dance') and not _allowed(ep, t, 'speaks_away'):
+                sx = sp.xy(t)[0]
+                others = None
+                for t0, t1, sa, sb in getattr(ep, 'conversations', []):
+                    if t0 <= t < t1 and (sp in sa or sp in sb):
+                        others = sb if sp in sa else sa
+                if others is None:
+                    others = [o for o in cast if o is not sp]
+                sides = {1 if o.xy(t)[0] > sx else -1 for o in others if o.visible(t) and ep.on_camera(o, t)}
+                if len(sides) == 1 and sp.facing(t) not in sides:
+                    out.append((t, 'speaks_away', f'{sp.name} says "{b.name[7:]}" with their back to the listeners'))
+                    break
+            t += 0.1
+    return out
 
 
 def _throw_facing(ep):

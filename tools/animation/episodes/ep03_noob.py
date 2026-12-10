@@ -210,6 +210,7 @@ def build(portrait=False):
     ep.cam_set(t, 178 if portrait else 190, None, Z)
 
     # ================= SCENE 1: meet the noob =================
+    crew = [mario, luigi, toad]
     ep.music(t, 'Overworld', theme=BASE, vol=0.5)
     t += 0.6
     t = luigi.walk(t, 196, speed=50)                 # (room between him and the noob)
@@ -217,6 +218,8 @@ def build(portrait=False):
     ep.emote(luigi, t, t + 1.0, 'HELLO??')
     t += 1.1
     noob.set_anim(t, 'Idle'); ep.sfx(t, 'ItemPop', vol=0.5)
+    noob.face(t, -1)                                 # he's talking with the crew: he looks at them (they're left)
+    meet_start = t
     luigi.hop(t, h=10); ep.emote(luigi, t, t + 0.8, '!')
     t += 0.8
     noob.set_anim(t, 'Front')
@@ -245,6 +248,7 @@ def build(portrait=False):
     ep.emote(mario, t + 0.4, t + 1.4, '!!')
     t += 1.8                                         # the reaction finishes before the camera turns to the Goomba
     M['meet_end'] = t
+    ep.conversation(meet_start, t, crew, [noob])
 
     # ================= SCENE 2: the Goomba, the health bar, OOF =================
     M['oof'] = t
@@ -271,11 +275,13 @@ def build(portrait=False):
             gary.walk(th + 0.1, nx + 46, speed=70, face=-1)                     # backs up for another go
             t = th + 1.0
         else:
-            gary.walk(th + 0.2, nx + 60, speed=70, face=-1)      # backs off, job done
+            gary.walk(th + 0.2, nx + 86, speed=80, face=-1)      # backs right off, job done (never half in shot)
             t = oof(th)
     ep.focus(t - 0.9, [mario, luigi, toad, noob], dur=0.5)   # back to the group for their reactions
     ep.emote(luigi, t - 0.3, t + 1.2, 'HE RESPAWNS?!')
     ep.emote(mario, t + 1.3, t + 2.7, 'I ONLY HAVE 3 LIVES')   # after Luigi's line (bubbles never overlap)
+    noob.face(t - 2.4, -1)                           # respawned: looks at them while they talk about him
+    ep.conversation(t - 2.4, t + 2.9, crew, [noob])
     t += 2.9
     gary.set_anim(t, 'goomba')
     gary.walk(t + 0.6, 640, speed=100)             # sulks off quickly (the others run past here next)
@@ -290,10 +296,12 @@ def build(portrait=False):
     mario.walk(t + 0.2, ledge_x - 120, speed=100)
     luigi.walk(t + 0.3, ledge_x - 145, speed=100); toad.walk(t + 0.4, ledge_x - 170, speed=100)
     t += 2.6
+    noob.face(t - 0.1, -1)                           # :) at the crew
     ep.emote(noob, t, t + 0.9, ':)')
     t += 0.9
     noob.jump(t, x=ledge_x, y=5 * 16, h=70, dur=1.5, sfx='JumpBig')   # floaty
     t += 1.6
+    noob.face(t - 0.05, -1)                          # showing off to them
     ep.emote(noob, t, t + 1.0, 'ez')
     ep.emote(mario, t + 0.3, t + 1.1, '!')
     t += 1.2
@@ -306,12 +314,13 @@ def build(portrait=False):
     t = noob.walk(t, 30 * 16 - 1, speed=50)                         # to the ledge's left edge
     noob.jump(t, x=30 * 16 - 25, y=G, h=50, dur=0.9, sfx='JumpSmall')   # lands clear of the ledge and the others
     t += 1.1
-    noob.face(t, 1)
+    noob.face(t, -1)
     ep.cam_move(t - 0.6 if portrait else t, 0.5, z=Z, cx=(30 * 16 - 25 - 65) if portrait else None)
     M['physics_end'] = t
 
     # ================= SCENE 4: power-ups (they work on him... his way) =================
     M['items'] = t
+    ep.conversation(t, t + 60, crew, [noob])
     nx, _ = noob.xy(t)
     toad.face(t, 1)
 
@@ -329,6 +338,7 @@ def build(portrait=False):
     ep.sfx(tt, 'PowerUpMega'); ep.shake(tt, 0.4, 4)
     noob.grow(tt, 0.5, 1.0, 1.8, 'back')
     noob.set_anim(tt + 0.5, 'Shock')
+    mario.face(tt + 0.4, 1)                          # gawping at Mega Noob
     ep.emote(mario, tt + 0.5, tt + 1.5, '!!')
     noob.set_anim(tt + 1.6, 'Idle')
     noob.grow(tt + 1.8, 0.3, 1.8, 1.0, 'inout'); ep.sfx(tt + 1.8, 'PowerDown', vol=0.6)
@@ -339,6 +349,7 @@ def build(portrait=False):
     for k in range(6):
         noob.set_form(tt + k * 0.07, 'Fire' if k % 2 == 0 else 'Big')
     noob.set_form(tt + 0.42, 'Fire')
+    noob.face(tt + 0.6, 1); noob.face(tt + 1.0, -1)    # turns to throw, then back to the crew
     noob.set_anim(tt + 0.7, 'Kick')
     fb = ep.enemy('fireball', 'piranha', nx + 12, y=G - 18, visible=False, z=12)
     fb.set_anim(tt + 0.7, ([77, 78], 4))
@@ -368,7 +379,7 @@ def build(portrait=False):
     ep.effect(tr, 'star_hit', nx + 114, G - 10, dur=0.15)
     tb = noob.walk(tr + 1.6, nx, speed=120, anim='RunMax', end_anim='Idle')
     ep.cam_move(tr + 1.6, tb - tr - 1.6, cx=cx0)
-    noob.face(tr + 2.4, 1)
+    noob.face(tr + 2.4, -1)
     ep.music(star_end, 'Overworld', theme=BASE, vol=0.5)
     t = star_end + 0.4
     M['items_end'] = t
@@ -382,6 +393,7 @@ def build(portrait=False):
         mario.set_anim(t + k * 0.35, 'Crouch' if k % 2 else 'LookUp')
     luigi.hop(t + 0.8, 8); luigi.hop(t + 1.4, 8); luigi.hop(t + 2.0, 8)
     t += 2.4
+    mario.face(t, 1)                                 # beaten: stares at the dancing noob
     ep.emote(mario, t, t + 1.0, '...')
     mario.set_anim(t, 'Idle')
     ep.sfx(t + 0.3, 'ClapLong', vol=0.6)
@@ -402,24 +414,30 @@ def build(portrait=False):
     bowser.set_anim(t, 'bowser_fire'); ep.sfx(t, 'BowserFire')
     ep.cam_move(t, 0.3, cx=bx0 - 40, z=1.0)        # pull back: everyone who reacts is on screen
     ep.allow(t, t + 3.5, 'speaker_offscreen')       # they scream as they run off
+    mario.face(t + 0.2, 1)                           # sees Bowser before he runs
     ep.emote(mario, t + 0.3, t + 1.0, '!!!')        # one reaction for the group (one bubble at a time)
     for a, d in ((mario, -1), (luigi, -1), (toad, -1)):
         ax, _ = a.xy(t)
-        a.walk(t + 0.6, ax - 140, speed=150)
+        ran = a.walk(t + 0.6, ax - 140, speed=150)
+        a.face(ran + 0.02, 1)                         # stop and look back at him
     t += 2.0
     ep.music_stop(t)
     noob.set_anim(t, 'Front')
     t += 0.5
     noob.set_anim(t, 'TPose'); ep.sfx(t, 'Freeze')
     if portrait:
-        ep.focus(t, [noob, bowser], dur=0.3)
+        ep.focus(t, [noob, bowser], dur=0.5)
     else:
         ep.zoom_on(t, 0, noob, z=2.4, hold=1.6, dy=-8)
     t += 1.9
     bowser.set_anim(t, 'bowser')
     ep.emote(bowser, t, t + 1.0, '?')
     t += 1.1
-    bowser.walk(t, bx0 + 400, speed=60)
+    if portrait:                                     # 9:16 is narrow: stay in shot for the '...', then get right out
+        tb = bowser.walk(t, bx0 + 105, speed=28)
+        bowser.walk(tb + 0.05, bx0 + 400, speed=170)
+    else:
+        bowser.walk(t, bx0 + 400, speed=60)
     ep.emote(bowser, t + 0.2, t + 1.2, '...')
     ep.music(t + 0.3, 'Overworld', theme=BASE, vol=0.5)
     for a, dx in ((mario, -30), (luigi, -55), (toad, -80)):
@@ -436,6 +454,8 @@ def build(portrait=False):
     portal.grow(t, 0.5, 0.1, 1.0, 'back')
     ep.glitch(t, 0.4); ep.sfx(t, 'CircleOut'); ep.shake(t, 0.5, 3)
     ep.cam_move(t, 0.4, cx=px - 50, z=Z)
+    noob.face(t + 0.5, 1)
+    ep.allow(t, t + 12, 'speaks_away')               # '!! home' / 'uh oh' are to the portal, on purpose
     ep.emote(noob, t + 0.6, t + 1.6, '!! home')
     ep.emote(mario, t + 1.7, t + 2.6, '?')                # after the noob's line
     t += 1.9

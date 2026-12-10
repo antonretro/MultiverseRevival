@@ -236,8 +236,9 @@ class Actor:
     # ---- state at time t -------------------------------------------------------------------------------
     def xy(self, t):
         if self.above is not None:      # sit on top of another actor's head, whatever its size/pose
-            x0, y0, x1, y1 = self.above.bounds(t, tight=True)
-            return (x0 + x1) / 2, y0 - 1
+            dx, h = self._anchor()
+            sx, sy = self.above.xy(t)
+            return sx + dx, sy - h - 1
         for t0, t1, other, dx, dy in self.attached:
             if t0 <= t < t1:
                 ox, oy = other.xy(t)
@@ -251,6 +252,26 @@ class Actor:
         t0, t1, f = seg
         u = 1.0 if t1 <= t0 else (t - t0) / (t1 - t0)
         return f(min(1.0, max(0.0, u)))
+
+    def _anchor(self):
+        """A bubble's fixed offset from its speaker for its whole life, so walk frames / head bobs never shake the box
+        (Anthony: "the box should never shake"). Height = the tallest the speaker gets while the line is up."""
+        key = (len(self.above.pos), len(self.vis), len(self.above.scales))
+        got = getattr(self, '_anchor_cache', None)
+        if got and got[0] == key:
+            return got[1]
+        on = min((t for t, v in self.vis if v), default=0.0)
+        off = max((t for t, v in self.vis if not v), default=on + 2.0)
+        hs, dxs = [], []
+        for i in range(max(1, int((off - on) * 30))):
+            t = on + i / 30
+            x0, y0, x1, y1 = self.above.bounds(t, tight=True)
+            sx, sy = self.above.xy(t)
+            hs.append(sy - y0); dxs.append((x0 + x1) / 2 - sx)
+        dxs.sort()
+        got = (dxs[len(dxs) // 2], max(hs))
+        self._anchor_cache = (key, got)
+        return got
 
     def _ranged(self, keys, t, default):
         v = default
@@ -775,7 +796,7 @@ class Episode:
         u = 1.0 if t1 <= t0 else ease((t - t0) / (t1 - t0), k)
         return tuple(a + (b - a) * u for a, b in zip(c0, c1))
 
-    def camera(self, t):
+    def camera(self, t, shake=True):
         cx, cy, z = self.camera_raw(t)
         for t0, t1, actor, dx in self.cam_follow:
             if t0 <= t < t1:
@@ -790,12 +811,25 @@ class Episode:
         vh = self.view[1] / z
         low = 0.80 if self.view[1] > self.view[0] else 0.82
         cy = min(cy, self.gy + vh / 2 - low * vh)
-        for t0, t1, amp in self.shakes:
+        for t0, t1, amp in (self.shakes if shake else ()):
             if t0 <= t < t1:
                 k = (t1 - t) / (t1 - t0)
                 cx += amp * k * math.sin(t * 91.0)
                 cy += amp * k * math.cos(t * 77.0)
         return cx, cy, z
+
+    def bubble_place(self, a, t, ox, oy, size):
+        """Where a speech bubble goes in the picture: (px, py) in view pixels from the top left of the STEADY camera
+        (no screen shake), kept on screen; plus how far it was pushed sideways. The renderer and the checker share this."""
+        cx, cy, z = self.camera(t, shake=False)
+        vw, vh = self.view[0] / z, self.view[1] / z
+        x, y = a.xy(t)
+        s = a.scale(t)
+        px, py = x - ox * s - (cx - vw / 2), y - oy * s - (cy - vh / 2)
+        px0 = px
+        px = min(max(px, 1), vw - 1 - size[0] * s)
+        py = max(py, 1)
+        return px, py, px0 - px, vw
 
     def shake(self, t, dur=0.3, amp=4):
         self.shakes.append((t, t + dur, amp)); return t
@@ -1139,7 +1173,13 @@ class Episode:
             px, py = x - ox * (s if hi else 1) - ix0, y - oy * (s if hi else 1) - iy0
             if not hi:
                 px, py = round(px), round(py)
-            if a.clamp:                 # stay inside the visible view
+            if a.above is not None and a.clamp:     # speech bubbles are steady on screen: camera shake never moves them
+                bpx, bpy, pushed, _ = self.bubble_place(a, t, ox, oy, img.size)
+                args = getattr(a, 'bubble_args', None)
+                if args and abs(pushed) >= 0.5:     # pushed sideways: the tail still points down at the speaker
+                    img = X.pixel_bubble(*args, tail_dx=round(pushed / s))
+                px, py = bpx + x0 - ix0, bpy + y0 - iy0     # view pixels -> canvas pixels (shaken origin cancels)
+            elif a.clamp:               # stay inside the visible view
                 vl, vt = math.ceil(x0 - ix0) + 1, math.ceil(y0 - iy0) + 1
                 vr = math.floor(x0 - ix0 + vw) - 1
                 px0 = px

@@ -40,6 +40,16 @@ class Health:
         sx0, sy0 = ep.to_screen(t, x0, y0)
         sx1, _ = ep.to_screen(t, x1, y0)
         W, H = img.size
+        def under_bubble(l, t_, r, b):                     # never draw the bar over someone's speech box
+            for bub in ep.actors:
+                if getattr(bub, 'above', None) is None or not bub.visible(t):
+                    continue
+                bi, ox, oy = bub.sprite(t)
+                px, py, _, vw = ep.bubble_place(bub, t, ox, oy, bi.size)
+                k = W / vw
+                if px * k < r and (px + bi.size[0] * bub.scale(t)) * k > l and py * k < b and (py + bi.size[1] * bub.scale(t)) * k > t_:
+                    return True
+            return False
         w = max(int(W * 0.03), int((sx1 - sx0) * 1.15))
         h = max(6, int(w * 0.16))
         cx, top = (sx0 + sx1) / 2, sy0 - h - int(w * 0.18)
@@ -51,7 +61,10 @@ class Health:
         if f > 0:
             d.rectangle((2, 2, 1 + f, h + 1), fill=col + (255,))
             d.rectangle((2, 2, 1 + f, 2 + h // 3), fill=tuple(min(255, c + 60) for c in col) + (255,))
-        img.alpha_composite(bar, (int(cx - w / 2 - 2), int(top)))
+        left = int(cx - w / 2 - 2)
+        if under_bubble(left, int(top), left + w + 4, int(top) + h + 4):
+            return
+        img.alpha_composite(bar, (left, int(top)))
 
 
 def fall_apart(ep, actor, t, ground=None, seed=5):

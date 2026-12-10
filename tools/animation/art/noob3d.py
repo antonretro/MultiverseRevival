@@ -22,7 +22,8 @@ PALETTE = {
     'badge': (222, 40, 40), 'badge2': (255, 255, 255), 'face': (24, 22, 30),
 }
 
-U = 7                       # 1 Roblox stud = 7 px
+BIG_U = 5.5                 # 1 Roblox stud in px: 33 px tall, a little taller than Big Luigi's 30 (Anthony: "a little big")
+U = BIG_U
 FW, FH = 54, 46             # frame cell (T-pose arms fit)
 OX, OY = 27, 44             # feet anchor (bottom centre)
 LEG = 2 * U                 # legs 1x2x1 studs, torso 2x2x1, arms 1x2x1, head = cylinder
@@ -156,6 +157,7 @@ def render(yaw=0.0, arm_l=0.0, arm_r=0.0, leg_l=0.0, leg_r=0.0, out_l=0.0, out_r
     """yaw: 0 = facing the camera, -90 = facing right, 180 = back. Limb angles: + = swing forward; out_* = raise sideways."""
     P = PALETTE
     cam = Cam(yaw)
+    crouch = crouch * U / 7                  # poses were written for a 7 px stud
     hip = LEG - crouch + bob
     parts = []  # (depth, polys) - drawn far to near
 
@@ -231,9 +233,9 @@ def render(yaw=0.0, arm_l=0.0, arm_r=0.0, leg_l=0.0, leg_r=0.0, out_l=0.0, out_r
     # face on the cylinder: features as points on its surface, drawn when they face us
     def curve(fn, n=24):
         return [fn(i / (n - 1)) for i in range(n)]
-    eyes = curve(lambda u: (-0.42, 0.52 + 0.22 * u), 6) + curve(lambda u: (0.42, 0.52 + 0.22 * u), 6)
+    eyes = curve(lambda u: (-0.42, 0.60 + 0.22 * u), 6) + curve(lambda u: (0.42, 0.60 + 0.22 * u), 6)
     feats = {
-        'smile': eyes + curve(lambda u: (-0.58 + 1.16 * u, 0.30 - 0.16 * math.sin(math.pi * u))),
+        'smile': eyes + curve(lambda u: (-0.58 + 1.16 * u, 0.26 - 0.13 * math.sin(math.pi * u))),
         'wow': eyes + curve(lambda u: (0.14 * math.cos(2 * math.pi * u), 0.22 + 0.1 * math.sin(2 * math.pi * u))),
         'oof': curve(lambda u: (-0.55 + 0.25 * u, 0.62), 6) + curve(lambda u: (0.3 + 0.25 * u, 0.62), 6)
                + curve(lambda u: (0.12 * math.cos(2 * math.pi * u), 0.24 + 0.1 * math.sin(2 * math.pi * u))),
@@ -345,16 +347,16 @@ def save(frames, names, form='Big', extras=True):
 # Power-up forms: same model, other colours / size (like Mario's forms). Used as ep.char(..., 'Noob', form=...).
 BASE_PALETTE = dict(PALETTE)
 FORMS = {
-    'Big': ({}, 7),
-    'Small': ({}, 5),                                                        # after taking a hit
+    'Big': ({}, BIG_U),
+    'Small': ({}, BIG_U * 5 / 7),                                                        # after taking a hit
     'Fire': ({'shirt': ((236, 236, 240), (186, 186, 200), (255, 255, 255)),
-              'pants': ((222, 44, 40), (160, 24, 22), (252, 96, 90))}, 7),   # Fire Mario colours
+              'pants': ((222, 44, 40), (160, 24, 22), (252, 96, 90))}, BIG_U),   # Fire Mario colours
     'Star1': ({'shirt': ((226, 40, 40), (160, 24, 22), (252, 96, 90)),
-               'pants': ((250, 210, 50), (214, 160, 24), (250, 226, 120))}, 7),
+               'pants': ((250, 210, 50), (214, 160, 24), (250, 226, 120))}, BIG_U),
     'Star2': ({'skin': ((255, 255, 255), (200, 200, 210), (255, 255, 255)),
-               'shirt': ((40, 170, 60), (24, 120, 40), (90, 210, 110))}, 7),
+               'shirt': ((40, 170, 60), (24, 120, 40), (90, 210, 110))}, BIG_U),
     'Star3': ({'shirt': ((40, 40, 50), (20, 20, 30), (80, 80, 90)),
-               'pants': ((250, 140, 30), (200, 100, 20), (255, 180, 80))}, 7),
+               'pants': ((250, 140, 30), (200, 100, 20), (255, 180, 80))}, BIG_U),
 }
 
 
@@ -366,7 +368,7 @@ def build_form(form):
     try:
         return build()
     finally:
-        PALETTE, U, LEG = dict(BASE_PALETTE), 7, 14
+        PALETTE, U, LEG = dict(BASE_PALETTE), BIG_U, 2 * BIG_U
 
 
 if __name__ == '__main__':

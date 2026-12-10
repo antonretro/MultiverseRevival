@@ -61,6 +61,7 @@ CandyArcade, MarioArcade, SMA4, SMAS, SMBS, SMEW, SMO. See `.claude/skills/multi
 ## Production rules (checklist for every video)
 - **Continuity:** read `SERIES.md` -> *Canon* before writing; append new facts after and check nothing contradicts an existing one.
 Anthony's rules, collected from his feedback. Follow all of them; the glitch checker enforces the visual ones.
+- **Speech boxes never shake**, and **whoever talks faces who they talk to** (unless the joke needs otherwise).
 
 **Story and writing**
 - [ ] **Frame one is the most surprising image** (Short 1's data: viewers decide in the first 1-2 s): e.g. Ep 2 opens
@@ -381,3 +382,6 @@ Add a row whenever something new goes wrong. "Guard" = what stops it coming back
 | 92 | Loop seam would jump (Short 2): counter + game-name pill popped in at frame 0, song restarted | HUD keys at t=0 animate a pop; music began at offset 0 | Set the start keys before t=0; opening music starts at the offset the closing music reaches; compare `ep.frame(0)` with the last frame (must be identical) |
 | 93 | Bubble pointer in the middle of the bubble, not over the speaker, near the screen edge | Clamping slid the bubble on screen; the tail was always drawn centred | Framework: a clamped bubble is redrawn with its tail over the speaker (`pixel_bubble(tail_dx=)`) |
 | 94 | Kirby sucked in / spat the Goomba without facing it (Ep 2) | No facing set for the swallow | Face the target before the swallow and the spit, then turn to the others |
+| 95 | Speech box and its text shook (Ep 3) | The bubble followed the camera shake and the speaker's walk frames / head bob | Framework: one fixed offset per line (`Actor._anchor`) on a camera without shake (`Episode.bubble_place`). Check `bubble_shake`: a box may never move one way and straight back |
+| 96 | Noob said "I'M FROM ROBLOX" / "ez", Mario reacted to Mega Noob, the dance and Bowser with their backs turned | The script set the facing (or a walk left it), which the auto-facing and `talks_away` skip | Check `speaks_away`: over the whole line the speaker faces the other side of its `ep.conversation` (or the one side everyone is on); declare conversations in each scene |
+| 97 | Noob's health bar drawn over "HE RESPAWNS?!" | Overlays draw after the speech boxes | Framework: `roblox.Health` hides the bar while a speech box is on that spot |
