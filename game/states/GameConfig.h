@@ -149,6 +149,9 @@ struct GameConfig {
     // "DustEffects" (ours, Beta 6): Options > Comfort > Dust effects. On (default, and for configs saved before it existed) =
     // the Dust puffs (skids, landings, power-downs ...); Off = none are made.
     bool dustEffects = true;
+    // "RunSpeedMeter" (ours, Beta 6 #118): Options > Video > Run speed meter. On (default, like SMB3) = the HUD's P-meter
+    // arrows; Off = hidden, and the SMB3 bar's WORLD text gets their room.
+    bool runSpeedMeter = true;
     bool experimentalLevelBot = false;  // "ExperimentalLevelBot" (ours, #85): shows the Level Bot buttons in the editor; off by default
     // "OnlyReadyLevels" (ours, Beta 6): the LEVELS hub's "Only show ready levels" switch (game/levels/VerifiedLevels.h). On
     // (default) = only the Approved levels (parity/approved_levels.json) show in the GAME / ONLINE lists; Off = every level but

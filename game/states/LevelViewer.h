@@ -308,6 +308,7 @@ public:
     void setShakeStrength(int s) { shakeStrength_ = s < 0 ? 0 : s > 100 ? 100 : s; }  // GameConfig "ScreenShakeStrength" (Demo 2.1)
     void setDustEffects(bool on) { dustEffects_ = on; }  // GameConfig "DustEffects" (ours): off = spawnEffect makes no Dust
     bool dustEffects() const { return dustEffects_; }
+    void setRunSpeedMeter(bool on) { runSpeedMeter_ = on; }  // GameConfig "RunSpeedMeter" (ours, #118): off = no P-meter in the HUD
     size_t effectCount() const { return fx_.size(); }    // live short effects (tests)
     // Show hitboxes (ours; Options, F3, MVR_SHOW_HITBOX): collision boxes of Mario, enemies and items, the tile columns a head
     // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
@@ -984,6 +985,7 @@ private:
     bool showRealtimeTimer_ = false;  // Options > Show realtime timer (GameConfig "ShowRealtimeTimer")
     int shakeStrength_ = 50;          // Options > Screen shake (GameConfig "ScreenShakeStrength", 0..100)
     bool dustEffects_ = true;         // Options > Dust effects (GameConfig "DustEffects")
+    bool runSpeedMeter_ = true;       // Options > Run speed meter (GameConfig "RunSpeedMeter")
     uint64_t playClock_ = 0;          // ticks played in this stage run (the realtime timer)
     bool infiniteLives_ = false;   // stage "InitialLifeCount" == -1
     int restartBgmMethod_ = 0;     // stage "RestartBGMMethod": 0 Default, 1 Force restart, 2 Force continue

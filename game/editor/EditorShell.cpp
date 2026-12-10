@@ -1201,7 +1201,7 @@ void Editor::drawTitleBar() {
                 kit::textMid(r_, "Play test", r.x + 14, r.y + press, r.h, kTxt, K().accentText, kit::Align::Left, kit::Weight::Bold);
                 kit::textMid(r_, Prompt::pick("F5", "{Y}"), r.x + r.w - 4, r.y + press, r.h, kTiny, kit::withAlpha(K().accentText, 0.75f), kit::Align::Right);
             }
-            if (hover) hoverName_ = Prompt::pick("Play-test from the START  [F5]   from the cursor: Ctrl+Enter", "Play-test from the START ({Y})");
+            if (hover) hoverName_ = Prompt::pick("Play-test  [F5]   from the START: F6   from the cursor: Ctrl+Enter", "Play-test from the START ({Y})");
         } else if (c.rfind("lay:", 0) == 0) {
             const int i = c[4] - '0';
             const int sel = classic_ ? 2 : shellPreset_;
@@ -1334,7 +1334,7 @@ void Editor::drawHotbar() {
         kit::fill(r_, {cx - 1, cy - 1, 2, 3}, K().accentText);
     }
     kit::text(r_, "Inventory", iv.x + iv.w / 2.0f, iv.y + iv.h - 7.5f, kTiny, K().accentText, kit::Align::Center, kit::Weight::Bold);
-    if (ih) hoverName_ = "Inventory: every object  [E]";
+    if (ih) hoverName_ = "Inventory: every object  [Ctrl+K]";  // #84: E is the Eraser
     // saved bars: four dots
     for (int i = 0; i < Hotbar::kBars; ++i) {
         const float x = static_cast<float>(iv.x + iv.w + 5), y = iv.y + 4 + i * 6.0f;

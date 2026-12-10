@@ -5232,7 +5232,7 @@ void LevelViewer::renderHud() {
         hv.coins = coins_;
         hv.score = score_;
         hv.time = timeLeft_;
-        hv.pMeter = player_.pMeter();  // the real run meter, Demo +0x13c (Player.h) [C]; the HUD lights one arrow per 10, all at 70
+        hv.pMeter = runSpeedMeter_ ? player_.pMeter() : -1;  // Options > Run speed meter Off: hidden (#118). The real run meter, Demo +0x13c (Player.h) [C]; the HUD lights one arrow per 10, all at 70
         hv.worldName = hudWorldName();
         if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
         if (hp_.meter && textures_) hv.powerMeter = textures_->get("PowerMeter" + std::to_string(std::clamp(hp_.hp, 0, 8)));

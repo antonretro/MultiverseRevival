@@ -301,6 +301,7 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (!args.padScript.empty() && !padScript.load(args.padScript)) SDL_Log("pad script: cannot read %s", args.padScript.c_str());
     padScript.setProbe([this](const std::string& what) -> std::string {  // "remember" / "same" (b6-exithang)
         if (what == "level") return viewer.currentFile();
+        if (what == "bgm") return audio.bgm().empty() ? std::string("(silence)") : audio.bgm();  // the music asked for (#119)
         if (what == "hubfocus" && levelsHub) {
             if (const mvr::LevelInfo* lv = levelsHub->focusedLevel()) return lv->path;
             if (const mvr::StageMeta* s = levelsHub->focusedStage()) return "online:" + s->id;
@@ -542,6 +543,7 @@ void AppContext::applyWindow() {
     viewer.setShowRealtimeTimer(config.showRealtimeTimer);  // Options > Show realtime timer
     viewer.setShakeStrength(config.screenShakeStrength);     // Options > Screen shake
     viewer.setDustEffects(config.dustEffects);               // Options > Comfort > Dust effects (ours)
+    viewer.setRunSpeedMeter(config.runSpeedMeter);           // Options > Video > Run speed meter (ours, #118)
     viewer.setPerGameHud(config.perGameHud);               // Options > Display > HUD style
     mvr::kit::setMenuFont(config.menuFont);                // Options > Video > Menu text (b55)
     mvr::anim::setMenuAnimations(config.menuAnimations);   // Options > Comfort > Menu animations (b55)
