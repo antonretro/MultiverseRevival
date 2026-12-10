@@ -134,7 +134,11 @@ public:
     std::string worldName() const;  // shown on the stage intro card
     // The HUD's WORLD text (ours [guess], pending the decomp trace of the original HUD member at +0x54): only a real world-level
     // number such as "1-1" in the file name; never an internal file name like "CommonExit".
+    // #118 (Anthony's rule): the HUD never shows the stage's name (that stays on the level-start card). A single stage (LEVELS,
+    // online, My levels, the editor's play-test) shows "1-1"; a stage pack / adventure stage shows its place in the run, set by
+    // AppContext::openRunStage for that file ("1-3", the adventure's world-course). One rule for every style's HUD.
     std::string hudWorldName() const;
+    void setHudWorldLabel(const std::string& file, const std::string& label) { hudLabelFile_ = file; hudLabel_ = label; }
     std::string levelLabel(size_t index) const;  // "<folder>/<file>" for the stage select list
     // The GameTheme the level file is saved with (documentForSave: the original name while it is shown merged and neither
     // style nor theme changed), and the style whose no-art rule it plays with: a pack-named level keeps its pack's, as
@@ -988,7 +992,8 @@ private:
     bool showRealtimeTimer_ = false;  // Options > Show realtime timer (GameConfig "ShowRealtimeTimer")
     int shakeStrength_ = 50;          // Options > Screen shake (GameConfig "ScreenShakeStrength", 0..100)
     bool dustEffects_ = true;         // Options > Dust effects (GameConfig "DustEffects")
-    bool runSpeedMeter_ = true;       // Options > Run speed meter (GameConfig "RunSpeedMeter")
+    bool runSpeedMeter_ = true;
+    std::string hudLabelFile_, hudLabel_;  // setHudWorldLabel: a run stage's "1-3" (only while that file is open)       // Options > Run speed meter (GameConfig "RunSpeedMeter")
     uint64_t playClock_ = 0;          // ticks played in this stage run (the realtime timer)
     bool infiniteLives_ = false;   // stage "InitialLifeCount" == -1
     int restartBgmMethod_ = 0;     // stage "RestartBGMMethod": 0 Default, 1 Force restart, 2 Force continue

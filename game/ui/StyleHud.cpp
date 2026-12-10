@@ -528,7 +528,7 @@ void StyleHud::drawSMB3(SDL_Renderer* r, const HudValues& v, int tick, int w, in
         x += worldW + gap;
     }
     if (!v.worldName.empty() && wordFits) {
-        const std::string name = v.worldName.substr(0, v.worldName.find('-'));
+        const std::string& name = v.worldName;  // "1-1" / a run's "1-3" (LevelViewer::hudWorldName, #118)
         const int room = limit - x - (meter && meterFits ? meterW + gap : 0);
         std::string shown;
         for (int n = static_cast<int>(name.size()); n > 0; --n) {

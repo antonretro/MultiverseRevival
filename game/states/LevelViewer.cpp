@@ -3553,16 +3553,10 @@ std::string LevelViewer::hudWorldName() const {
     // `local_44 + 0x34c` of the root stage; Stage + 0x34c is the "Name = %s" of Stage::EnsureReadyToPlay's log lines, and NextStageName
     // refers to these names (file names without the extension); the Title is a separate field (+0x360). Demo 2.1 prints " %s" of the same
     // kind of name string [I for Demo]. So: the level's file name without the extension, cut to its slot by Hud::fit.
-    // Ours: the " [thread id]" our Discord download adds to the file name is not part of the name.
-    std::string n = worldName();
-    if (n.size() > 3 && n.back() == ']') {
-        const size_t b = n.rfind(" [");
-        bool digits = b != std::string::npos && b + 2 < n.size() - 1;
-        for (size_t i = b + 2; digits && i + 1 < n.size(); ++i) digits = std::isdigit(static_cast<unsigned char>(n[i])) != 0;
-        if (digits) n.erase(b);
-    }
-    while (!n.empty() && n.back() == ' ') n.pop_back();
-    return n;
+    // #118 (Anthony, Beta 6): no stage names in the HUD ("WORLD Leve.." / "Pebb.." in every style). A run's stage shows its
+    // place in the run (setHudWorldLabel), every other stage "1-1"; the name stays on the level-start card.
+    if (!hudLabel_.empty() && !hudLabelFile_.empty() && currentFile() == hudLabelFile_) return hudLabel_;
+    return "1-1";
 }
 
 void LevelViewer::handleEvent(const SDL_Event& e) {

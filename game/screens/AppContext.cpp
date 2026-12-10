@@ -777,7 +777,8 @@ void AppContext::showIntro(bool afterDeath) {
     const std::string credited = viewer.currentFile().empty() ? std::string() : creditedCreator(viewer.currentFile());  // a Discord level: its forum author
     intro.open(viewer.worldTitle(), viewer.lives(), viewer.infiniteLives(), credited.empty() ? viewer.level().creator : credited, viewer.character());
     intro.setSelecting(selecting);  // waits for the pick (StageIntroCard::setSelecting)
-    intro.setWorldLabel(mvr::StageIntroCard::worldLabelFor(viewer.hudWorldName(), viewer.worldTitle()));  // "WORLD 1-3" in the top strip
+    // "WORLD 1-3" in the top strip: a run's place in it; a single stage only when its own file is numbered (as before #118)
+    intro.setWorldLabel(mvr::StageIntroCard::worldLabelFor(run == Run::None ? viewer.worldName() : viewer.hudWorldName(), viewer.worldTitle()));
     intro.setAbilities(viewer.abilityFlags());  // ability cards along the bottom (GameStateStageIntro FUN_005e6c30)
     intro.setClearConditions(viewer.clearConditions());  // the clear condition card above them (ours, MM2)
     // A level made with a style pack this game does not have (Beta 6, "why are all levels just smb1"): say which built-in
@@ -1041,7 +1042,22 @@ bool AppContext::openInEditor(const std::string& path, bool backToHub) {
 }
 
 // Opens a run's stage (stage intro next). keepPower: Mario's power-up carries over (lives / score always do).
+// The HUD's world label of a run's stage (#118): the pack's own numbering when the file is named like "1-3", else its place
+// in the run ("1-<n>": a pack is one world); an adventure course its world-course; challenge / tutorial stages "1-1".
+std::string AppContext::runStageLabel(const std::string& path) const {
+    if (run == Run::Adventure && advCourse >= 0 && advCourse < static_cast<int>(advPath.courses.size())) {
+        const auto& c = advPath.courses[static_cast<size_t>(advCourse)];
+        return std::to_string(c.world) + "-" + std::to_string(c.level);
+    }
+    if (run != Run::Pack) return {};
+    const std::string stem = fs::path(path).stem().string();
+    const bool numbered = !stem.empty() && stem.size() <= 5 && std::isdigit(static_cast<unsigned char>(stem.front())) &&
+                          std::all_of(stem.begin(), stem.end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)) || ch == '-'; });
+    return numbered ? stem : "1-" + std::to_string(std::max(1, packStageNo));
+}
+
 void AppContext::openRunStage(const std::string& path, bool keepPower) {
+    if (run == Run::Pack && path != runStage) ++packStageNo;  // a retry after a death keeps the number
     runStage = path;
     viewer.setStopAtGoal(true);
     const size_t idx = viewer.addLevelFile(path);
@@ -1049,6 +1065,7 @@ void AppContext::openRunStage(const std::string& path, bool keepPower) {
     viewer.setPlaceholderDrawer(nullptr);
     if (keepPower) viewer.openNextStage(idx);
     else viewer.openLevel(idx);
+    viewer.setHudWorldLabel(viewer.currentFile(), runStageLabel(path));  // the HUD's "1-3" (#118)
     if (viewer.loadFailed()) {  // a pack / adventure / tutorial stage file missing or damaged: a toast, never a crash
         gameToasts.push(viewer.loadError() == mvr::LevelViewer::kOutOfMemoryError ? viewer.loadError()
                                                                                     : mvr::LevelViewer::openErrorText(path), true);
@@ -1067,6 +1084,8 @@ bool AppContext::startPack(size_t i) {
     if (first.empty()) return false;
     packIndex = i;
     run = Run::Pack;
+    runStage.clear();
+    packStageNo = 0;  // openRunStage counts the stages of this run (the HUD's "1-<n>", #118)
     fromHub = false;
     viewer.setTimePercent(100);
     transition(Fx::CircleClose, 30, [&, first] { viewer.newGame(); openRunStage(first, false); });
