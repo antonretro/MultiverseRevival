@@ -209,6 +209,8 @@ public:
     // "Export for classic (2.1)" without the file dialog (#122): the open level, Revival-only data stripped, as the
     // original's .sfmb_map at `path`. The note ("Removed for 2.1: ...") is also a toast. False + toast on failure.
     bool exportClassicTo(const std::string& path, std::string* note = nullptr);
+    // Save as: the name a typed name is saved under. A name taken in MyLevels by another level (any kind) becomes "<name> (2)".
+    std::string saveAsName(const std::string& name) const;
     const std::string& lastSaveNote() const { return lastSaveNote_; }  // tests: the save note's feature line ("" = none)
     void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
     // The START marker's Character row (ours): the player's choice (GameConfig "Character", the same setting as Options >

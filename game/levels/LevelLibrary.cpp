@@ -490,6 +490,23 @@ std::string uniqueLevelPath(const std::string& dir, const std::string& stem, con
     return (fs::path(dir) / (s + ext)).string();
 }
 
+// An .mmr hides its legacy twin "<stem>.sfmb_map" / ".map" in the same folder (levelfile::dropLegacyTwins). When the .mmr
+// moves (rename, delete to the trash), the twin moves with it to "<new stem><its ext>", with its backup, so it never pops
+// back up in the lists under the old name. Nothing happens for a legacy file or a level without a twin.
+static void moveLegacyTwins(const fs::path& from, const fs::path& to) {
+    if (!levelfile::isMmrPath(from)) return;
+    std::error_code ec;
+    for (const char* ext : {levelfile::kClassicExt, levelfile::kOldMapExt}) {
+        const fs::path twin = from.parent_path() / (from.stem().string() + ext);
+        if (!fs::exists(twin, ec)) continue;
+        const fs::path dst = to.parent_path() / (fs::path(to).stem().string() + ext);
+        if (fs::exists(dst, ec) && !fs::equivalent(twin, dst, ec)) continue;  // never over another file
+        fs::rename(twin, dst, ec);
+        if (ec) continue;
+        if (fs::exists(vfs::backupPathOf(twin), ec)) fs::rename(vfs::backupPathOf(twin), vfs::backupPathOf(dst), ec);
+    }
+}
+
 FileResult renameLevel(const std::string& path, const std::string& newName) {
     FileResult r;
     const std::string name = sanitizeLevelName(newName);
@@ -514,6 +531,7 @@ FileResult renameLevel(const std::string& path, const std::string& newName) {
     std::error_code ec2;
     if (!fs::equivalent(src, dst, ec2)) fs::remove(vfs::backupPathOf(dst), ec2);
     if (fs::exists(vfs::backupPathOf(src), ec2)) fs::rename(vfs::backupPathOf(src), vfs::backupPathOf(dst), ec2);
+    moveLegacyTwins(src, dst);  // a hidden "<old>.sfmb_map" goes with it, or it would reappear under the old name (#122)
     r.ok = true;
     r.path = dst.string();
     return r;
@@ -556,6 +574,7 @@ FileResult deleteLevel(const std::string& path, const std::string& trashDir) {
     if (fs::exists(path + ".credit.json", ec2)) fs::rename(path + ".credit.json", dst + ".credit.json", ec2);
     // ... and its backup (vfs::writeFileSafe): a deleted level never comes back through loadLevel's .bak fallback.
     if (fs::exists(vfs::backupPathOf(src), ec2)) fs::rename(vfs::backupPathOf(src), vfs::backupPathOf(dst), ec2);
+    moveLegacyTwins(src, dst);  // ... and a hidden legacy twin: it is the same level, so it goes to the same trash (#122)
     r.ok = true;
     r.path = dst;
     return r;

@@ -277,9 +277,15 @@ void stripStage(Level& lv, bool sub, Tally& removed) {
     for (auto f = raw.begin(); f != raw.end(); ++f) {
         const std::string& k = f.key();
         if (startsWithMvr(k) || k == "CostumePool" || k == "CostumePoolOnce") { drop.push_back(k); removed.bump("Revival data"); }
-        else if (!sub && !originalLevelKeys().count(k)) { drop.push_back(k); removed.bump("level field " + k); }
+        // A SubStage entry also has its "Name" (the only extra key in the 90 sub-stages of the 2.1 / 2019 / 7.8 data). [C]
+        else if (!originalLevelKeys().count(k) && !(sub && k == "Name")) { drop.push_back(k); removed.bump("level field " + k); }
     }
     for (const auto& k : drop) raw.erase(k);
+    // The level bot settings (Design.Bot): makeOriginalCopy drops the main stage's; a sub-stage's go here (#122 review).
+    if (sub && hasBotSettings(lv)) {
+        stripBotSettings(lv);
+        removed.bump("level bot settings");
+    }
 
     // Style: a Revival-made one has no art in 2.1; SMB is the style every original install has. [ours]
     const std::string style = raw.value("GameTheme", std::string());

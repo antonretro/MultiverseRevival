@@ -149,6 +149,17 @@ static void classicChecks(const fs::path& tmp) {
     for (uint16_t t : subLv.tiles) noSlope = noSlope && !(t >= 0x300 && t <= 0x305);
     CHECK(noSlope, "no slope tile left in the sub-stage");
     CHECK(lv.raw.value("GameTheme", std::string()) == "SM64" && lv.raw["Item"][0].contains("Winged"), "the source level is untouched");
+    // Sub-stages get the same level-field strip as the main stage (#122 review): Design.Bot and unknown keys go, Name stays.
+    {
+        json j = revivalJson();
+        j["SubStage"][0]["Design"] = json{{"Bot", json{{"Runs", 3}}}};
+        j["SubStage"][0]["SomeFutureKey"] = 7;
+        const compat::ClassicExport se = compat::makeClassicExport(levelFromJson(j, "memory"));
+        const json& s0 = se.level.raw["SubStage"][0];
+        CHECK(!s0.contains("Design") && !s0.contains("SomeFutureKey") && s0.value("Name", std::string()) == "SubStage1",
+              "classic sub-stage: Design.Bot and unknown keys dropped, Name kept");
+        CHECK(has(se.removed, "level bot settings") && has(se.removed, "level field SomeFutureKey"), "...and the note names them");
+    }
     // A level that already works in the original exports with nothing removed.
     json plain = revivalJson();
     plain["GameTheme"] = "SMB";
@@ -310,10 +321,20 @@ static void fileChecks(const fs::path& tmp) {
     saveLevel(lv, (pack / "1-2.sfmb_map").string());
     const StagePackInfo sp = loadStagePack(pack.string(), "test", LevelSource::Mine);
     CHECK(sp.stages.size() == 2 && levelfile::isMmrPath(sp.stages[0]), "stage pack: 1-1.mmr replaces 1-1.sfmb_map, 1-2 stays");
-    // dropLegacyTwins is case-insensitive and keeps order.
+    // dropLegacyTwins keeps order; case is ignored only where the file system ignores it (#122 review).
     std::vector<std::string> v = {"x/A.SFMB_MAP", "x/b.map", "x/a.mmr", "y/a.sfmb_map"};
-    levelfile::dropLegacyTwins(v, [](const std::string& s) { return fs::path(s); });
-    CHECK(v.size() == 3 && v[0] == "x/b.map" && v[1] == "x/a.mmr" && v[2] == "y/a.sfmb_map", "dropLegacyTwins: same folder only, any case");
+    levelfile::dropLegacyTwins(v, [](const std::string& s) { return fs::path(s); }, true);
+    CHECK(v.size() == 3 && v[0] == "x/b.map" && v[1] == "x/a.mmr" && v[2] == "y/a.sfmb_map", "dropLegacyTwins (case-blind FS): same folder only, any case");
+    std::vector<std::string> v2 = {"x/A.sfmb_map", "x/a.SFMB_MAP", "x/a.mmr"};
+    levelfile::dropLegacyTwins(v2, [](const std::string& s) { return fs::path(s); }, false);
+    CHECK(v2.size() == 2 && v2[0] == "x/A.sfmb_map" && v2[1] == "x/a.mmr",
+          "dropLegacyTwins (case-sensitive FS): 'A' is another level, the extension's case still does not matter");
+#if defined(_WIN32)
+    CHECK(levelfile::kNamesIgnoreCase, "Windows: names ignore case");
+#endif
+    CHECK(levelfile::legacyKeyOf("X.MMR") == "X.sfmb_map" && levelfile::legacyKeyOf("X.mmr") == "X.sfmb_map" &&
+              levelfile::legacyKeyOf("X.sfmb_map").empty() && levelfile::legacyKeyOf(".mmr").empty(),
+          "legacyKeyOf: any case of .mmr, nothing for other names");
     // Best times: "x.mmr" keeps the records of "x.sfmb_map".
     {
         StageRecords rs;
@@ -321,6 +342,35 @@ static void fileChecks(const fs::path& tmp) {
         CHECK(rs.get("x.mmr").timeMs == 30000, "stage records: the .mmr shows the legacy file's best time");
         const auto r = rs.add("x.mmr", 40000, 50);
         CHECK(!r.newTime && r.best.timeMs == 30000 && r.best.score == 100, "...and a slower clear is not a new record");
+        rs.add("y.sfmb_map", 20000, 10);
+        CHECK(rs.get("y.MMR").timeMs == 20000, "stage records: an upper-case Y.MMR finds them too");
+    }
+    // Rename / delete of an .mmr carry its hidden legacy twin along, so the old file never reappears (#122 review).
+    {
+        const fs::path d = tmp / "Twins";
+        fs::remove_all(d);
+        fs::create_directories(d);
+        saveLevel(lv, (d / "T.sfmb_map").string());
+        saveLevel(lv, (d / "T.mmr").string());
+        const FileResult rn = renameLevel((d / "T.mmr").string(), "U");
+        CHECK(rn.ok && fs::exists(d / "U.mmr") && fs::exists(d / "U.sfmb_map") && !fs::exists(d / "T.sfmb_map"),
+              "rename of X.mmr renames its legacy twin too");
+        std::vector<std::string> left;
+        for (const auto& l : scanMyLevels(d.string())) left.push_back(fs::path(l.path).filename().string());
+        CHECK(left.size() == 1 && left[0] == "U.mmr", "...so the list still shows one level, under the new name");
+        const fs::path trash = tmp / "Trash";
+        fs::remove_all(trash);
+        const FileResult del = deleteLevel((d / "U.mmr").string(), trash.string());
+        CHECK(del.ok && !fs::exists(d / "U.mmr") && !fs::exists(d / "U.sfmb_map") && scanMyLevels(d.string()).empty(),
+              "delete of X.mmr takes its legacy twin too (nothing reappears)");
+        CHECK(fs::exists(fs::path(del.path)) &&
+                  fs::exists(fs::path(del.path).parent_path() / (fs::path(del.path).stem().string() + ".sfmb_map")),
+              "...both are in the trash under the same name");
+        // A legacy file alone is renamed / deleted as before, nothing else moves.
+        saveLevel(lv, (d / "L.sfmb_map").string());
+        saveLevel(lv, (d / "M.mmr").string());
+        CHECK(renameLevel((d / "L.sfmb_map").string(), "L2").ok && fs::exists(d / "L2.sfmb_map") && fs::exists(d / "M.mmr"),
+              "rename of a legacy level moves only that file");
     }
     // Online store: an upload made as "X.sfmb_map" is found (and moved) as "X.mmr".
     const fs::path store = tmp / "online.json";

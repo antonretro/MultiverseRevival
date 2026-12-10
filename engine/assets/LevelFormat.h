@@ -53,13 +53,33 @@ inline bool hasMmrTwin(const std::filesystem::path& p) {
     return std::filesystem::exists(twin, ec);
 }
 
+// Whether "x.mmr" and "X.sfmb_map" name the same level: the file system's own rule. Windows (NTFS), the 3DS SD card
+// (FAT32) and macOS (APFS default) ignore case; Linux / Android do not, where they are two different levels.
+#if defined(_WIN32) || defined(__3DS__) || defined(__APPLE__)
+inline constexpr bool kNamesIgnoreCase = true;
+#else
+inline constexpr bool kNamesIgnoreCase = false;
+#endif
+
+// A records key (a level file NAME such as "X.mmr", any case of the extension) -> the key its legacy file had
+// ("X.sfmb_map"): best times and upload records of a level saved once in Revival carry over. "" for a non-.mmr key.
+inline std::string legacyKeyOf(const std::string& key) {
+    const size_t n = sizeof kMmrExt - 1;
+    if (key.size() <= n) return std::string();
+    std::string ext = key.substr(key.size() - n);
+    for (char& c : ext) c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    return ext == kMmrExt ? key.substr(0, key.size() - n) + kClassicExt : std::string();
+}
+
 // The same rule for a listing, without touching the disk (3DS: one stat per file is slow, CLAUDE.md): drops every
-// legacy entry whose folder also lists "<stem>.mmr". pathOf(item) -> std::filesystem::path. Order is kept.
+// legacy entry whose folder also lists "<stem>.mmr" (case ignored only where the file system ignores it, kNamesIgnoreCase).
+// pathOf(item) -> std::filesystem::path. Order is kept.
 template <class T, class PathOf>
-void dropLegacyTwins(std::vector<T>& items, PathOf pathOf) {
-    auto key = [](const std::filesystem::path& p) {
+void dropLegacyTwins(std::vector<T>& items, PathOf pathOf, bool ignoreCase = kNamesIgnoreCase) {
+    auto key = [ignoreCase](const std::filesystem::path& p) {
         std::string k = (p.parent_path() / p.stem()).generic_string();
-        for (char& c : k) c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+        if (ignoreCase)
+            for (char& c : k) c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
         return k;
     };
     std::vector<std::string> mmr;

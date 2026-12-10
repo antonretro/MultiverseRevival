@@ -1887,9 +1887,9 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
         closePopup();
         // Revival's own format, everything kept (#122). The original's format: Export for classic (2.1) below.
         std::string dst = saveFileDialog("Export level", "Multiverse Revival level (*.mmr)\0*.mmr\0",
-                                         fs::path(actionPath_).stem().string() + levelfile::kMmrExt, myDir_);
+                                         fs::path(actionPath_).stem().string() + levelfile::kMmrExt, myDir_, levelfile::kMmrExt);
         if (dst.empty()) return true;
-        if (!levelfile::isMmrPath(dst)) dst = fs::path(dst).replace_extension(levelfile::kMmrExt).string();
+        dst = withFileExt(dst, levelfile::kMmrExt);  // appended by the dialog, which asked before replacing it
         std::string error;
         if (!exportLevelFile(actionPath_, dst, error)) showToast("Export failed: " + error);
         else showToast("Exported " + fs::path(dst).filename().string());
@@ -1897,17 +1897,19 @@ bool LevelsHub::runShareAction(const std::string& label, Action& result) {
     }
     if (label == "Export for classic (2.1)") {
         closePopup();
+        // Default folder "<MyLevels>/.classic/": next to the player's levels "<name>.sfmb_map" may be their own 2.1 original.
         std::string dst;
+        const fs::path dir = fs::path(myDir_) / ".classic";
+        std::error_code ec;
+        fs::create_directories(dir, ec);
 #ifdef _WIN32
         dst = saveFileDialog("Export for classic (2.1)", "Mario Multiverse 2.1 level (*.sfmb_map)\0*.sfmb_map\0",
-                             fs::path(actionPath_).stem().string() + levelfile::kClassicExt, myDir_);
+                             fs::path(actionPath_).stem().string() + levelfile::kClassicExt, dir.string(), levelfile::kClassicExt);
         if (dst.empty()) return true;
 #else
-        std::error_code ec;
-        fs::create_directories(fs::path(myDir_) / ".classic", ec);
-        dst = (fs::path(myDir_) / ".classic" / (fs::path(actionPath_).stem().string() + levelfile::kClassicExt)).string();
+        dst = (dir / (fs::path(actionPath_).stem().string() + levelfile::kClassicExt)).string();
 #endif
-        if (!levelfile::isClassicPath(dst)) dst = fs::path(dst).replace_extension(levelfile::kClassicExt).string();
+        dst = withFileExt(dst, levelfile::kClassicExt);
         std::string note, error;
         if (!exportClassicFile(actionPath_, dst, note, error)) showToast("Export failed: " + error);
         else showToast("Exported " + fs::path(dst).filename().string() + ". " + note);

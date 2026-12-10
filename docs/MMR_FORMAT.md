@@ -50,8 +50,17 @@ Why not just rename `.sfmb_map`? The own header keeps the original from ever mis
 | Online / Discord downloads (`MyLevels/Downloaded/<Title> [<id>].sfmb_map`) | the server's bytes, as before |
 | `mvr_level_compat --export` (tool) | `.sfmb_map`, only when it already works in the original |
 
-Editor Import copies the picked file as it is (a legacy file stays legacy until it is saved). Without a file dialog
-(3DS, Wii U, Android) the classic export goes to `MyLevels/.classic/<name>.sfmb_map`.
+Editor Import copies the picked file as it is (a legacy file stays legacy until it is saved). The classic export goes to
+`MyLevels/.classic/` by default (the Windows picker opens there; without a dialog, on 3DS / Wii U / Android, it is
+`MyLevels/.classic/<name>.sfmb_map`): never next to the player's levels, where `<name>.sfmb_map` may be their own 2.1
+original. Dot folders are never listed as levels or packs.
+
+Save pickers (`saveFileDialog(..., ext)`) **append** the extension: `World 1.5` -> `World 1.5.mmr`, `X.map` ->
+`X.map.sfmb_map`, never a cut name. When the appended name already exists the game asks before replacing it (the
+dialog's own overwrite prompt only saw the name as typed).
+
+Save as onto a name another level already has (any kind, e.g. an unrelated `Foo.sfmb_map`) saves as `Foo (2).mmr` with a
+toast saying so (`Editor::saveAsName`); the open level's own name is a plain save.
 
 ## Lists and names
 
@@ -63,9 +72,12 @@ as the classic copy (`levelfile::dropLegacyTwins`, done on the listing in memory
 3DS). Because of that rule, a level name counts as taken by a level of any kind: new names, copies, imports and renames
 skip a stem that exists as `.mmr`, `.sfmb_map` or `.map` (`levelfile::stemTaken`).
 
-Known edges (by design, not bugs):
-- Deleting or renaming `X.mmr` makes the untouched `X.sfmb_map` show again (it is the older version of that level).
-- An auto-save made before `.mmr` (`.AutoSave/<name>.sfmb_map`) is still offered for restore.
+Renaming or deleting `X.mmr` takes its hidden twin along (`Y.sfmb_map` beside `Y.mmr`, or both into the trash), so
+the old file never reappears. Name matching follows the file system: case is ignored on Windows, 3DS (FAT32) and
+macOS, not on Linux / Android (`levelfile::kNamesIgnoreCase`); the extension's case never matters (`X.MMR` is an .mmr,
+and best times / upload records carry over for it too, `levelfile::legacyKeyOf`).
+
+Known edge (by design): an auto-save made before `.mmr` (`.AutoSave/<name>.sfmb_map`) is still offered for restore.
 
 ## Save note
 

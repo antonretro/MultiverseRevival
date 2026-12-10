@@ -12,6 +12,7 @@
 #include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
+#include "engine/platform/FileDialog.h"
 #include "engine/platform/GamePad.h"
 #include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
@@ -1666,6 +1667,32 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         CHECK(asked && fs::exists(out) && savedTitle == "Save As Check",
               "Save as writes MyLevels/<name>.sfmb_map with that name as its title (MY LEVELS shows it by that name)");
         CHECK(viewer.worldTitle() == "Save As Check", "...and the editor's tab shows the new name");
+    }
+    {  // #122 review: Save as onto a name another level already has (here a legacy "Taken Name.sfmb_map" with no .mmr) never
+       // hides or replaces it: the save goes to "Taken Name (2).mmr". The open level's own name is a plain save.
+        CHECK(ed.saveAsName("Save As Check") == "Save As Check", "Save as: the open level's own name is kept");
+        std::error_code ec;
+        fs::copy_file(saveDir / "Save As Check.mmr", saveDir / "Taken Name.sfmb_map", fs::copy_options::overwrite_existing, ec);
+        fs::remove(saveDir / "Taken Name.mmr", ec);
+        fs::remove(saveDir / "Taken Name (2).mmr", ec);
+        const auto before = fs::file_size(saveDir / "Taken Name.sfmb_map", ec);
+        CHECK(ed.saveAsName("Taken Name") == "Taken Name (2)", "Save as: a name taken by an unrelated legacy level becomes '<name> (2)'");
+        const bool asked = press("menu:0") && press("item:saveas");
+        ed.answerPrompt("Taken Name", true);
+        CHECK(asked && fs::exists(saveDir / "Taken Name (2).mmr") && !fs::exists(saveDir / "Taken Name.mmr") &&
+                  fs::file_size(saveDir / "Taken Name.sfmb_map", ec) == before,
+              "...the save writes 'Taken Name (2).mmr' and leaves the legacy level listed and untouched");
+        // Export for classic appends the extension: "World 1.5" is never cut to "World 1.sfmb_map" (#122 review).
+        const fs::path cdir = saveDir / ".classic";
+        fs::create_directories(cdir, ec);
+        fs::remove(cdir / "World 1.5.sfmb_map", ec);
+        fs::remove(cdir / "World 1.sfmb_map", ec);
+        CHECK(ed.exportClassicTo((cdir / "World 1.5").string()) && fs::exists(cdir / "World 1.5.sfmb_map") &&
+                  !fs::exists(cdir / "World 1.sfmb_map"),
+              "Export for classic: 'World 1.5' becomes 'World 1.5.sfmb_map' (appended, not cut)");
+        CHECK(withFileExt("X.map", ".sfmb_map") == "X.map.sfmb_map" && withFileExt("A.MMR", ".mmr") == "A.MMR" &&
+                  withFileExt("World 1.5", ".mmr") == "World 1.5.mmr",
+              "withFileExt appends unless the name already ends with it (any case)");
     }
     {  // Creator: saving someone else's level into MyLevels makes it the player's copy (credit kept in MvrCopiedFrom)
         nlohmann::json& d = viewer.levelData();

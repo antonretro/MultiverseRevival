@@ -10,6 +10,7 @@
 #include "engine/assets/LevelWriter.h"
 #include "engine/assets/LevelFormat.h"
 #include "engine/assets/OriginalCompat.h"
+#include "engine/platform/Vfs.h"
 
 namespace mvr {
 namespace fs = std::filesystem;
@@ -275,10 +276,8 @@ FileResult saveDecodedLevel(const DecodedLevelCode& d, const std::string& myDir)
         const std::string path = uniqueLevelPath(myDir, stem, levelfile::kMmrExt);
         if (!codec::isNeoarcBJson(d.file)) { r.error = "The code does not hold a level."; return r; }
         const std::vector<uint8_t> bytes = encodeMmr(json::from_msgpack(codec::bJsonPayload(d.file)));
-        std::ofstream f(path, std::ios::binary | std::ios::trunc);
-        if (!f) { r.error = "Could not write " + path; return r; }
-        f.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-        if (!f) { r.error = "Could not write " + path; return r; }
+        // The same safe write as every level save (atomic, backup kept): a crash mid-write never leaves half a file.
+        if (!vfs::writeFileSafe(path, bytes.data(), bytes.size())) { r.error = "Could not write " + path; return r; }
         r.ok = true;
         r.path = path;
     } catch (const std::exception& ex) {

@@ -492,8 +492,10 @@ void Editor::save(bool askName, std::function<void()> then) {
         if (saveTo(fs::path(file).stem().string()) && then) then();
         return;
     }
-    prompt("Save as (name)", viewer_.worldTitle(), [this, then](const std::string& name) {
-        if (name.empty()) return;
+    prompt("Save as (name)", viewer_.worldTitle(), [this, then](const std::string& typed) {
+        if (typed.empty()) return;
+        const std::string name = saveAsName(typed);
+        if (name != typed) toast("A level called " + typed + " already exists: saving as " + name);
         // The name typed here is the level's name too (Anthony, ship 62: a Save As "Mario Adventure!" of NSMBUWorld kept
         // the title "NSMBUWorld", so MY LEVELS showed two NSMBUWorld cards and the new one looked missing).
         if (viewer_.levelData().value("Title", std::string()) != name) {
@@ -502,6 +504,23 @@ void Editor::save(bool askName, std::function<void()> then) {
         }
         if (saveTo(name) && then) then();
     });
+}
+
+// Save as: a name taken by a level of any kind in MyLevels (an .mmr, or a legacy .sfmb_map / .map that the new .mmr would
+// hide) that is NOT the open level gets a free "<name> (2)" instead (#122 review: an unrelated Foo.sfmb_map vanished behind
+// a new Foo.mmr). The open level's own name (its .mmr, or the legacy file it was opened from) is kept: that is a save.
+std::string Editor::saveAsName(const std::string& name) const {
+    const std::string file = viewer_.currentFile();
+    const bool ours = !file.empty() && fs::path(file).parent_path() == fs::path(saveDir_);
+    auto same = [](const std::string& a, const std::string& b) {
+        return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
+                   return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+               });
+    };
+    if (!levelfile::stemTaken(saveDir_, name) || (ours && same(fs::path(file).stem().string(), name))) return name;
+    std::string s;
+    for (int n = 2; levelfile::stemTaken(saveDir_, s = name + " (" + std::to_string(n) + ")"); ++n) {}
+    return s;
 }
 
 bool Editor::saveTo(const std::string& name) {
@@ -610,12 +629,13 @@ void Editor::importLevel() {
 // Export: a copy of the open level as an .mmr (#122: Revival's format, everything kept) anywhere the player picks. The
 // original's format is written only by Export for classic (2.1) below, which says what it had to strip.
 void Editor::exportLevel() {
+    // The dialog appends ".mmr" (never cuts a name like "World 1.5") and asks before replacing the final file.
     const std::string path = saveFileDialog("Export level", "Multiverse Revival level (*.mmr)\0*.mmr\0",
-                                            viewer_.worldName() + levelfile::kMmrExt, fs::path(saveDir_).string());
+                                            viewer_.worldName() + levelfile::kMmrExt, fs::path(saveDir_).string(),
+                                            levelfile::kMmrExt);
     if (path.empty()) return;
     try {
-        fs::path p(path);
-        if (!levelfile::isMmrPath(p)) p.replace_extension(levelfile::kMmrExt);
+        const fs::path p(withFileExt(path, levelfile::kMmrExt));
         viewer_.saveLevelAs(p.string());
         toast("Exported " + p.filename().string());
     } catch (const std::exception& ex) {
@@ -624,24 +644,25 @@ void Editor::exportLevel() {
 }
 
 // Export for classic (2.1) (#122): the original's .sfmb_map, Revival-only data stripped (compat::exportClassic); the toast
-// says what was removed. A file picker on Windows; elsewhere (no dialog) "<MyLevels>/.classic/<name>.sfmb_map".
+// says what was removed. It goes to "<MyLevels>/.classic/" by default (a file picker opening there on Windows): never next to
+// the player's own levels, where "<name>.sfmb_map" may be their original 2.1 file (#122 review).
 void Editor::exportClassic() {
     std::string path;
+    const fs::path dir = fs::path(saveDir_) / ".classic";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
 #ifdef _WIN32
     path = saveFileDialog("Export for classic (2.1)", "Mario Multiverse 2.1 level (*.sfmb_map)\0*.sfmb_map\0",
-                          viewer_.worldName() + levelfile::kClassicExt, fs::path(saveDir_).string());
+                          viewer_.worldName() + levelfile::kClassicExt, dir.string(), levelfile::kClassicExt);
     if (path.empty()) return;
 #else
-    std::error_code ec;
-    fs::create_directories(fs::path(saveDir_) / ".classic", ec);
-    path = (fs::path(saveDir_) / ".classic" / (viewer_.worldName() + levelfile::kClassicExt)).string();
+    path = (dir / (viewer_.worldName() + levelfile::kClassicExt)).string();
 #endif
     exportClassicTo(path);
 }
 
 bool Editor::exportClassicTo(const std::string& path, std::string* noteOut) {
-    fs::path p(path);
-    if (!levelfile::isClassicPath(p)) p.replace_extension(levelfile::kClassicExt);
+    const fs::path p(withFileExt(path, levelfile::kClassicExt));  // appended, never a cut name
     try {
         const Level lv = levelFromJson(viewer_.documentForSave(), viewer_.currentFile());
         const compat::ClassicExport e = compat::exportClassic(lv, p.string());
