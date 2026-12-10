@@ -196,6 +196,81 @@ int main(int argc, char** argv) {
         CHECK(samePixels(ed.bitmap(), beforeClear), "clear is undoable");
     }
 
+    // --- Demo 2.1 PixelArt tokens: (W / 8) * (H / 8) a picture, 0x101 a stage, a new picture must fit ---
+    {
+        CHECK(pa::kTokenLimit == 257, "the stage budget is 0x101 = 257 tokens (editor @004b4440, game l.301155)");
+        CHECK(pa::tokenCost(16, 16) == 4 && pa::tokenCost(64, 64) == 64 && pa::tokenCost(8, 64) == 8 && pa::tokenCost(48, 32) == 24,
+              "a picture costs (W / 8) * (H / 8) tokens");
+        CHECK(pa::tokenCost(7, 64) == 0 && pa::tokenCost(15, 15) == 1, "the cost uses C integer division, like the original");
+        nlohmann::json none;
+        CHECK(pa::tokensUsed(none) == 0 && pa::tokensAvailable(none) == 257, "an empty stage has all 257 tokens");
+        nlohmann::json list = nlohmann::json::array({pa::makeEntry("a", pa::Bitmap(16, 16)), pa::makeEntry("b", pa::Bitmap(64, 32)),
+                                                     nlohmann::json("not a picture")});
+        CHECK(pa::tokensUsed(list) == 4 + 32 && pa::tokensAvailable(list) == 257 - 36, "used = the sum over the Texture list");
+        CHECK(pa::tokenTitle(list) == "Token used 36/257 (221 available)", "the manager title: Token used %d/%d (%d available)");
+
+        PixelArtEditor ed;
+        ed.open(list, -1);
+        ed.setTokensAvailable(pa::tokensAvailable(list));
+        CHECK(ed.sizeW() == 16 && ed.sizeH() == 16 && ed.tokensRequired() == 4, "a new picture starts at 16 x 16 (4 tokens)");
+        ed.handleEvent(key(SDLK_RIGHT));
+        CHECK(ed.sizeW() == 24, "the size chooser steps 8 px a side");
+        for (int i = 0; i < 10; ++i) ed.handleEvent(key(SDLK_RIGHT));
+        CHECK(ed.sizeW() == 64, "the width stops at 64");
+        for (int i = 0; i < 10; ++i) ed.handleEvent(key(SDLK_LEFT));
+        CHECK(ed.sizeW() == 8, "the width stops at 8");
+
+        // A full stage: 4 pictures of 64 x 64 = 256 tokens, 1 left. 8 x 8 (1 token) fits exactly, 16 x 8 does not.
+        nlohmann::json full = nlohmann::json::array();
+        for (int i = 0; i < 4; ++i) full.push_back(pa::makeEntry("big" + std::to_string(i), pa::Bitmap(64, 64)));
+        CHECK(pa::tokensAvailable(full) == 1, "four 64 x 64 pictures leave 1 token");
+        PixelArtEditor fe;
+        fe.open(full, -1);
+        fe.setTokensAvailable(pa::tokensAvailable(full));
+        fe.handleEvent(key(SDLK_RETURN));
+        CHECK(fe.sizing() && fe.refused() == std::string(pa::kNoTokensToCreate),
+              "16 x 16 over the budget is refused with the original's message");
+        fe.handleEvent(key(SDLK_LEFT));
+        fe.handleEvent(key(SDLK_DOWN));
+        fe.handleEvent(key(SDLK_LEFT));
+        CHECK(fe.sizeW() == 8 && fe.sizeH() == 8 && fe.refused().empty(), "changing the size clears the message");
+        fe.handleEvent(key(SDLK_RETURN));
+        CHECK(!fe.sizing() && fe.bitmap().w == 8 && fe.bitmap().h == 8, "a picture that uses the last token exactly is created");
+        using namespace PadButton;
+        PixelArtEditor pe;
+        pe.open(full, -1);
+        pe.setTokensAvailable(0);
+        pe.pad(A, true);
+        CHECK(pe.sizing() && !pe.refused().empty(), "pad A is refused the same way");
+
+        // Loading never changes: a stage over the budget still gives every picture to the game.
+        nlohmann::json over = full;
+        over.push_back(pa::makeEntry("extra", pa::Bitmap(64, 64)));
+        CHECK(pa::tokensAvailable(over) < 0 && loadPixelArtImages(over).size() == over.size(),
+              "a stage over the budget still loads all its pictures");
+
+        // Every shipped level fits the budget (the original refuses a stage over it at load).
+        int levels = 0, most = 0;
+        std::string mostName;
+        for (int a = 1; a < argc; ++a) {
+            const fs::path maps = fs::path(argv[a]) / "Resources" / "Map";
+            if (!fs::exists(maps)) continue;
+            for (const auto& e : fs::recursive_directory_iterator(maps)) {
+                if (!e.is_regular_file() || e.path().extension() != ".sfmb_map") continue;
+                try {
+                    const Level lv = loadLevel(e.path().string());
+                    if (!lv.raw.contains("Texture")) continue;
+                    ++levels;
+                    const int used = pa::tokensUsed(lv.raw["Texture"]);
+                    if (used > most) { most = used; mostName = e.path().filename().string(); }
+                } catch (const std::exception&) {
+                }
+            }
+        }
+        std::printf("      %d levels with pixel art; most tokens: %d (%s)\n", levels, most, mostName.c_str());
+        CHECK(levels == 0 || most <= pa::kTokenLimit, "every shipped level fits in 257 tokens");
+    }
+
     // --- real pictures from the shipped levels, and a level save round trip ---
     fs::path withTexture;
     nlohmann::json sample;

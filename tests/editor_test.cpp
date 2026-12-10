@@ -2483,6 +2483,30 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
         key(ed, SDLK_ESCAPE);
         key(ed, SDLK_z, KMOD_LCTRL);
         CHECK(viewer.levelData()["CustomEnemyTemplate"].size() == n, "Undo brings the template back");
+
+        // Demo 2.1 PixelArt tokens: Manage > N with the stage's tokens; a picture over the budget is refused.
+        nlohmann::json& tex = viewer.levelData()["Texture"];
+        const nlohmann::json texBefore = tex;
+        const int avail = pixelart::tokensAvailable(tex);
+        CHECK(avail == 257 - 81, "Liftyard Grotto uses 81 of 257 PixelArt tokens");
+        click(ed, x, homeY);
+        key(ed, SDLK_n);
+        CHECK(ed.pixelArtOpen() && ed.pixelArtEditor().sizing() && ed.pixelArtEditor().tokensAvailable() == avail,
+              "Manage > N: the size chooser gets the stage's free tokens");
+        key(ed, SDLK_ESCAPE);
+        while (pixelart::tokensAvailable(tex) >= 4) tex.push_back(pixelart::makeEntry("Fill" + std::to_string(tex.size()), pixelart::Bitmap(8, 8)));
+        const size_t full = tex.size();
+        key(ed, SDLK_n);
+        key(ed, SDLK_RETURN);  // 16 x 16 = 4 tokens, at most 3 left
+        CHECK(ed.pixelArtOpen() && ed.pixelArtEditor().sizing() &&
+                  ed.pixelArtEditor().refused() == "There are not enough available token so you can't create this.",
+              "a new 16 x 16 picture over the budget is refused with the original's message");
+        key(ed, SDLK_LEFT);
+        key(ed, SDLK_RETURN);  // 8 x 16 = 2 tokens fits
+        key(ed, SDLK_RETURN);  // save
+        CHECK(viewer.levelData()["Texture"].size() == full + 1 && pixelart::tokensAvailable(viewer.levelData()["Texture"]) >= 0,
+              "a picture that fits is created and saved");
+        viewer.levelData()["Texture"] = texBefore;
     } else {
         CHECK(false, "Liftyard Grotto (Demo 2.1) not found");
     }

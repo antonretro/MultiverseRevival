@@ -103,6 +103,26 @@ std::string nextId(const nlohmann::json& textures) {
     }
 }
 
+int tokensUsed(const nlohmann::json& textures) {
+    // FUN_00597fc0 (Demo 2.1): the sum of (Height / 8) * (Width / 8) over every picture the stage holds, decodable or not.
+    auto side = [](const nlohmann::json& t, const char* k) {
+        auto it = t.find(k);
+        return it != t.end() && it->is_number() ? it->get<int>() : 0;
+    };
+    int used = 0;
+    if (textures.is_array())
+        for (const nlohmann::json& t : textures)
+            if (t.is_object()) used += tokenCost(side(t, "Width"), side(t, "Height"));
+    return used;
+}
+
+std::string tokenTitle(const nlohmann::json& textures) {
+    const int used = tokensUsed(textures);
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "Token used %d/%d (%d available)", used, kTokenLimit, kTokenLimit - used);
+    return buf;
+}
+
 void stroke(Bitmap& b, int x0, int y0, int x1, int y1, Colour c) {
     // Bresenham's line.
     const int dx = std::abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
@@ -262,8 +282,9 @@ bool PixelArtEditor::open(const nlohmann::json& textures, int index) {
     if (index < 0) {
         id_ = pixelart::nextId(textures);
         sizing_ = true;
-        sizeW_ = sizeH_ = 16;
+        sizeW_ = sizeH_ = 16;  // the original's "16x16" first
         sizeFocus_ = 0;
+        refused_.clear();
         bmp_ = pixelart::Bitmap();
         return true;
     }
@@ -364,9 +385,22 @@ void PixelArtEditor::setSize(int w, int h) {
     redo_.clear();
 }
 
+bool PixelArtEditor::tryCreate() {
+    if (tokensRequired() > tokensAvail_) {  // editor @004a99ac: required > available is refused, equal fits
+        refused_ = pixelart::kNoTokensToCreate;
+        return false;
+    }
+    refused_.clear();
+    setSize(sizeW_, sizeH_);
+    return true;
+}
+
 void PixelArtEditor::sizeStep(int which, int delta) {
+    // The original's size grid: 8 .. 64 in steps of 8 a side (editor @004a9b79). Each step is one cell.
     int& v = which == 0 ? sizeW_ : sizeH_;
-    v = std::clamp(v + delta, pixelart::kMinSide, pixelart::kMaxSide);
+    const int cell = std::clamp(v / pixelart::kSizeStep - 1 + (delta > 0 ? 1 : delta < 0 ? -1 : 0), 0, pixelart::kMaxSide / pixelart::kSizeStep - 1);
+    v = (cell + 1) * pixelart::kSizeStep;
+    refused_.clear();
 }
 
 void PixelArtEditor::setBar(int ch, int mx) {
@@ -393,7 +427,7 @@ PixelArtEditor::Result PixelArtEditor::doButton(Btn b) {
 PixelArtEditor::SizingLayout PixelArtEditor::sizingLayout() {
     SizingLayout l;
     constexpr int uw = 416, uh = 240;  // the painter's area (events come in these units)
-    const int w = 180, h = 104;
+    const int w = 232, h = 124;
     l.headH = 18;
     l.win = {(uw - w) / 2, (uh - h) / 2, w, h};
     for (int row = 0; row < 2; ++row) {
@@ -401,6 +435,8 @@ PixelArtEditor::SizingLayout PixelArtEditor::sizingLayout() {
         l.plus[row] = {l.row[row].x + l.row[row].w - 17, l.row[row].y + 2, 14, 14};
         l.minus[row] = {l.plus[row].x - 46, l.row[row].y + 2, 14, 14};
     }
+    l.tokens = {l.win.x + 8, l.row[1].y + l.row[1].h + 3, w - 16, 12};
+    l.message = {l.win.x + 8, l.tokens.y + l.tokens.h, w - 16, 12};
     l.create = {l.win.x + w - 8 - 54, l.win.y + h - 8 - 16, 54, 16};
     l.cancel = {l.create.x - 4 - 54, l.create.y, 54, 16};
     return l;
@@ -427,20 +463,19 @@ PixelArtEditor::Result PixelArtEditor::handleSizingEvent(const SDL_Event& e) {
                 return Result::None;
             }
         }
-        if (l.create.contains(mx, my)) setSize(sizeW_, sizeH_);
+        if (l.create.contains(mx, my)) tryCreate();
         else if (l.cancel.contains(mx, my)) return Result::Cancel;
         return Result::None;
     }
     if (e.type != SDL_KEYDOWN) return Result::None;
     const SDL_Keycode key = e.key.keysym.sym;
-    const bool shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
     switch (key) {
         case SDLK_ESCAPE: return Result::Cancel;
-        case SDLK_RETURN: case SDLK_KP_ENTER: setSize(sizeW_, sizeH_); return Result::None;
+        case SDLK_RETURN: case SDLK_KP_ENTER: tryCreate(); return Result::None;
         case SDLK_UP: sizeFocus_ = 0; return Result::None;
         case SDLK_DOWN: sizeFocus_ = 1; return Result::None;
-        case SDLK_LEFT: sizeStep(sizeFocus_, shift ? -8 : -1); return Result::None;
-        case SDLK_RIGHT: sizeStep(sizeFocus_, shift ? 8 : 1); return Result::None;
+        case SDLK_LEFT: sizeStep(sizeFocus_, -1); return Result::None;  // one 8 px cell a press
+        case SDLK_RIGHT: sizeStep(sizeFocus_, 1); return Result::None;
         default: return Result::None;
     }
 }
@@ -615,7 +650,7 @@ void PixelArtEditor::drawSizing(SDL_Renderer* r, const UiSkin& skin) const {
     (void)skin;  // draw() started the kit canvas
     const kit::Look& K = kit::look();
     SizingLayout l = sizingLayout();
-    for (UiRect* u : {&l.win, &l.row[0], &l.row[1], &l.minus[0], &l.minus[1], &l.plus[0], &l.plus[1], &l.cancel, &l.create}) {
+    for (UiRect* u : {&l.win, &l.row[0], &l.row[1], &l.minus[0], &l.minus[1], &l.plus[0], &l.plus[1], &l.cancel, &l.create, &l.tokens, &l.message}) {
         u->x += originX_;
         u->y += originY_;
     }
@@ -639,6 +674,15 @@ void PixelArtEditor::drawSizing(SDL_Renderer* r, const UiSkin& skin) const {
         kit::iconButton(r, anim::id("pxsize.minus", static_cast<uint32_t>(row) + 1), mi, kit::Icon::Minus, {hot(l.minus[row]), hot(l.minus[row]) && held, false, false});
         kit::textMid(r, std::to_string(values[row]) + " px", (mi.r() + pl.x) / 2, rc.y, rc.h, kTxt, K.text, kit::Align::Center, kit::Weight::Bold);
         kit::iconButton(r, anim::id("pxsize.plus", static_cast<uint32_t>(row) + 1), pl, kit::Icon::Plus, {hot(l.plus[row]), hot(l.plus[row]) && held, false, false});
+    }
+    // Tokens (Demo 2.1's create dialog: "Token required" / "Token available"); red when the picture does not fit.
+    const bool fits = tokensRequired() <= tokensAvail_;
+    const kit::FRect tk = F(l.tokens);
+    kit::textMid(r, "Token required " + std::to_string(tokensRequired()), tk.x + 6, tk.y, tk.h, kTxt, fits ? K.text : K.danger, kit::Align::Left, kit::Weight::Bold);
+    kit::textMid(r, "Token available " + std::to_string(tokensAvail_), tk.r() - 4, tk.y, tk.h, kTxt, K.textDim, kit::Align::Right);
+    if (!refused_.empty()) {
+        const kit::FRect ms = F(l.message);
+        kit::textMid(r, kit::fit(refused_, kTiny, ms.w - 8), ms.x + 6, ms.y, ms.h, kTiny, K.danger, kit::Align::Left);
     }
     kit::button(r, anim::id("pxsize.cancel"), F(l.cancel), "Cancel", false, {hot(l.cancel), hot(l.cancel) && held, false, false}, kit::Icon::Close, kTxt);
     kit::button(r, anim::id("pxsize.create"), F(l.create), "Create", true, {hot(l.create), hot(l.create) && held, false, false}, kit::Icon::Check, kTxt);

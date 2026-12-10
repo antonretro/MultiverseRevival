@@ -109,6 +109,9 @@ public:
     // Game pad (app/main.cpp drives it with synthetic keys and mouse events): true on the canvas with no pop-up,
     // and next / previous ribbon tab for the shoulder buttons.
     bool editing() const { return mode_ == Mode::Edit; }
+    // The pixel art editor is open (tests: its size chooser, tokens and refusal message).
+    bool pixelArtOpen() const { return mode_ == Mode::PixelArt; }
+    const PixelArtEditor& pixelArtEditor() const { return pixelArt_; }
     // A text prompt is open (save name, a value, a search): the app types it on its on-screen keyboard with a pad.
     bool prompting() const { return mode_ == Mode::Prompt || (mode_ == Mode::EnemyTemplate && tplEd_.editingText()); }
     std::string promptLabel() const { return mode_ == Mode::EnemyTemplate ? tplEd_.editLabel() : promptLabel_; }

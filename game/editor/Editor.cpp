@@ -2363,7 +2363,11 @@ std::vector<Editor::ManageRow> Editor::manageRows() const {
         for (int i = 0; i < static_cast<int>(it->size()); ++i) {
             const json& t = (*it)[i];
             const std::string id = t.is_object() && t.contains("ID") ? t["ID"].dump() : std::to_string(i);
-            const std::string size = t.is_object() ? std::to_string(t.value("Width", 0)) + "x" + std::to_string(t.value("Height", 0)) : "";
+            // The original's token column, "%d (%dx%d)": the picture's tokens and its size (Demo 2.1 editor @004df39e).
+            const json one = json::array({t});
+            const std::string size = t.is_object() ? std::to_string(pixelart::tokensUsed(one)) + " (" + std::to_string(t.value("Width", 0)) + "x" +
+                                                         std::to_string(t.value("Height", 0)) + ")"
+                                                   : "";
             rows.push_back({"Pixel art " + id, size, 1, i});
         }
     rows.push_back({"New pixel art...", "", 3, -1});
@@ -2505,7 +2509,14 @@ void Editor::drawManage() {
     kit::headerStrip(r_, {win.x, win.y, win.w, static_cast<float>(kManageHead)});
     kit::icon(r_, kit::Icon::Squares, win.x + 10, win.y + kManageHead / 2.0f, 8, K.accent, true);
     kit::textMid(r_, "Manage", win.x + 18, win.y, static_cast<float>(kManageHead), 7, K.text, kit::Align::Left, kit::Weight::Bold);
-    kit::textMid(r_, "templates, pixel art, style", win.r() - 6, win.y, static_cast<float>(kManageHead), kTiny, K.textDim, kit::Align::Right);
+    // Demo 2.1's PixelArt manager title: "... | Token used %d/%d (%d available)" (editor @004b4450).
+    {
+        const json& raw = const_cast<LevelViewer&>(viewer_).levelData();
+        static const json none;
+        const std::string tokens = pixelart::tokenTitle(raw.contains("Texture") ? raw["Texture"] : none);
+        const bool full = pixelart::tokensAvailable(raw.contains("Texture") ? raw["Texture"] : none) <= 0;
+        kit::textMid(r_, tokens, win.r() - 6, win.y, static_cast<float>(kManageHead), kTiny, full ? K.danger : K.textDim, kit::Align::Right);
+    }
     for (int i = 0; i < g.visible && g.first + i < n; ++i) {
         const int idx = g.first + i;
         const ManageRow& row = rows[static_cast<size_t>(idx)];
@@ -2536,6 +2547,7 @@ void Editor::openPixelArt(int index) {
     static const json none;
     const json& textures = raw.contains("Texture") ? raw["Texture"] : none;
     if (!pixelArt_.open(textures, index)) { toast("That picture cannot be read"); return; }
+    pixelArt_.setTokensAvailable(pixelart::tokensAvailable(textures));  // Demo 2.1's token budget (a new picture must fit)
     mode_ = Mode::PixelArt;
 }
 

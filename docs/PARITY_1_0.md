@@ -174,7 +174,7 @@ Dialogs and ribbon: full row list in `docs/demo21_parity.md` sections I and J (3
 | Objects - double click to jump (402) | Missing | [I] | — |
 | Cloning GameTheme (415) | Missing | [C] F41 "Clone selected theme" | — |
 | Theme Definition Editor (388), Manage ThemeSettings (350), Select theme (363, 386) | Partial | [I] property grid not complete (F41) | `game/editor/EditorTheme.cpp` |
-| Manage PixelArt v0.8 (367), Create new PixelArt (369) | Partial | [C] F30 upgrades missing | `game/editor/PixelArtEditor.cpp` |
+| Manage PixelArt v0.8 (367), Create new PixelArt (369) | Partial | [C] token budget DONE (claude/pixelart-tokens): Manage title "Token used n/257 (m available)", rows "tokens (WxH)", create dialog Token required / available, 8 px size steps, refusal message; favorites / import still F30. Demo 2.1 MarioMapEditor.exe (recovery/bin/demo2.1; not in the Ghidra export, read with capstone): cost (W/8)*(H/8) @0061f120, budget 0x101 = 257 @004b4440 / @00660170, create refused when required > available @004a99ac "There are not enough available token so you can't create this.", title " | Token used %d/%d (%d available)" @004b4450, sizes 8..64 step 8 @004a9b79; game Mario.exe Stage::AddCustomTexture _global.c l.301151-301157 (same cost and 0x101; over budget or side not a multiple of 8 throws "Invalid PixelArt", ours keeps loading). Stage text "128 tokens" (BeginnerBrothers 3) predates 2.1's 257. | `game/editor/PixelArtEditor.cpp` |
 | PixelArt Favorites (373), Import PixelArt from file (375) | Missing | [C] F30 | — |
 | Choose Frames for PixelArt Animation (398) | Partial | [I] | `game/editor/PixelArtEditor.cpp` |
 | Manage CustomEnemy Template (417), Custom Enemy Favorites (428), Gallery (432) | Partial / Missing | [C] template manager exists; favourites and gallery missing | `game/editor/EnemyTemplateEditor.h` |
@@ -270,7 +270,7 @@ Anthony ruled (QUEUE.md 2d): **all 43 open changelog items are 1.0; none is Afte
 | F27 Music Block Tuner dialog (per-instrument octave) | Partial | [C] one Instrument property | `game/objects/NoteBlock.h:23-69` |
 | F28 Pixel Art Wall tiles Width x Height; Animated Pixel Art | Partial | [C] 6063 draws one image | `game/objects/GizmosBatch4.h:202-280` |
 | F29 AutoScroll Custom X/Y speed; mode 14 Dynamic | Partial | [C] mode 13 runs; 14 unimplemented; editor fields missing | `game/states/StageCamera.h:51-73` |
-| F30 PixelArt manager, favorites, file import, 32-colour quantiser | Partial | [C] basic 16-colour editor | `game/editor/PixelArtEditor.h` |
+| F30 PixelArt manager, favorites, file import, 32-colour quantiser | Partial | [C] basic 16-colour editor; token budget done (257, (W/8)*(H/8), see row 177); favorites, import, quantiser missing | `game/editor/PixelArtEditor.h` |
 | F31 Custom Enemy patrol (FlyStyle 7) | Done | [C] | `game/objects/CustomEnemy.h:41,100-103` |
 | F32 Config v2 retro display (Lower FrameRate, Rough movement, Limit Sprite count, LightEngine quality) | Partial | [C] four options missing | `game/states/GameConfig.h:36,51-55` |
 | F33 Localised tile names 272-277 | Partial | [C] 138/168/256 exist; 272-277 absent | `docs/data/tile_names.txt` |
@@ -507,7 +507,7 @@ Source: one read-only fetch of the page; it runs through 9.7 and reads complete.
 | 7.31 NPC voice | Missing | [C] F7 | — |
 | 7.32 Magnet | Done | [C] Revival object (no original class) | `game/objects/GizmosBatch4.h:281` |
 | 8.0 CustomEnemy | Partial | [C] walker only | `game/objects/CustomEnemy.h` |
-| 8.0 PixelArt token system | Partial | [C] 256-token budget missing (F30) | `game/editor/PixelArtEditor.h` |
+| 8.0 PixelArt token system | Done (claude/pixelart-tokens) | [C] 257 tokens a stage, (W/8)*(H/8) a picture; editor @0061f120, @004b4440, @004a99ac; game _global.c l.301151-301157 (row 177) | `game/editor/PixelArtEditor.h` |
 | 8.0 Custom scroll | Done | [C] AutoScroll 13 | `game/states/StageCamera.h:51-73` |
 | 8.0 GOOBERTOWN theme | Missing | [C] 0 hits | — |
 | 8.1 Physics improvements | Partial [U] | [I] | `game/objects/Physics.h` |

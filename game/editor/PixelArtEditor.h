@@ -4,9 +4,9 @@
 // format game/objects/PixelArt.cpp reads and all 400 pictures in the shipped levels use. The editor's Bitmap is top-down;
 // encode / decode swap the rows.
 //
-// Status of the numbers: the encoding and the RGBA order are confirmed from the files; the 64 px side limit is the
-// largest picture in the shipped levels (not a limit found in the original editor, which the decomp does not show).
-// The 16-colour palette is ours. Keys: see draw() and handleEvent(). Mouse works everywhere the keys do.
+// Status of the numbers: the encoding and the RGBA order are confirmed from the files; the 64 px side limit and the
+// 8 px size steps of a new picture are confirmed (Demo 2.1 MarioMapEditor.exe and Stage::AddCustomTexture, see the
+// token notes below). The 16-colour palette is ours. Keys: see draw() and handleEvent(). Mouse works everywhere the keys do.
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -49,6 +49,29 @@ std::optional<Bitmap> decodeEntry(const nlohmann::json& entry);
 nlohmann::json makeEntry(const std::string& id, const Bitmap& b);
 // "Art1", "Art2", ... the first ID no entry of `textures` uses.
 std::string nextId(const nlohmann::json& textures);
+
+// Demo 2.1's PixelArt tokens (8.0 "PixelArt tokens"). Status: confirmed from the 2.1 decomp unless marked.
+//   cost     a picture costs (Width / 8) * (Height / 8) tokens, C integer division. Editor MarioMapEditor.exe @0061f120
+//            (fastcall: (ecx / 8) * (edx / 8)); game Mario.exe Stage::AddCustomTexture, _global.c l.301156
+//            "iVar5 = (iVar5 / 8) * (int)local_18;".
+//   limit    0x101 = 257 tokens a stage, the sum over the main stage's "Texture" list (_global.c FUN_00597fc0, l.301403:
+//            walks the 0x480 parent chain to the main stage, then sums its list at +0xe4). Editor @004b4440 returns 0x101,
+//            @00660170 = 0x101 - used. (A 2.1 stage's message still says "128 tokens": text written for 8.0.)
+//   check    a new picture is refused when cost > available, with "There are not enough available token so you can't
+//            create this." (editor @004a99ac: cmp required, [this+0x174] available; jle = allowed, so equal fits).
+//   title    the PixelArt manager's title ends in " | Token used %d/%d (%d available)" (editor @004b4450).
+//   sizes    the create dialog's size grid gives 8 .. 64 in steps of 8 a side, 16 x 16 first (editor @004a9b79 clamps the
+//            cell to 7 and stores cell * 8 + 8; "16x16" default). The game's AddCustomTexture throws "Invalid PixelArt"
+//            for a side that is not a multiple of 8 in 0 .. 64 and for a picture over the budget (l.301151 - 301181);
+//            we keep loading every level as before (ours: no level is refused).
+constexpr int kTokenLimit = 0x101;
+constexpr int kSizeStep = 8;
+constexpr int tokenCost(int w, int h) { return (w / 8) * (h / 8); }
+int tokensUsed(const nlohmann::json& textures);  // the sum of tokenCost over the list (entries that are not objects: 0)
+inline int tokensAvailable(const nlohmann::json& textures) { return kTokenLimit - tokensUsed(textures); }
+// "Token used 12/257 (245 available)": the manager title's text (the original's format without the " | " in front).
+std::string tokenTitle(const nlohmann::json& textures);
+inline constexpr const char* kNoTokensToCreate = "There are not enough available token so you can't create this.";
 
 // Editing operations (pure; the class below wraps them with undo and the mouse / keys).
 void stroke(Bitmap& b, int x0, int y0, int x1, int y1, Colour c);  // straight line of pixels (pencil or eraser)
@@ -103,6 +126,13 @@ public:
     bool padPainting() const { return padPaint_; }
     // Size chooser (sizing() only): sets the new picture's size and leaves the chooser.
     void setSize(int w, int h);
+    // Tokens (Demo 2.1): the stage's free tokens, set by the screen that opens a new picture (default: the whole budget).
+    // Create in the size chooser is refused while tokensRequired() > tokensAvailable(); refused() then holds the message.
+    void setTokensAvailable(int n) { tokensAvail_ = n; }
+    int tokensAvailable() const { return tokensAvail_; }
+    int tokensRequired() const { return pixelart::tokenCost(sizeW_, sizeH_); }
+    bool tryCreate();  // Create / Enter / pad A: setSize when the tokens allow, else the refusal message
+    const std::string& refused() const { return refused_; }
 
 private:
     bool padPaint_ = false;  // pad A held: the d-pad paints as it moves
@@ -136,7 +166,7 @@ private:
     void drawSizing(SDL_Renderer* r, const UiSkin& skin) const;
     // The "New pixel art" dialog (kit look, docs/modals.md): one layout for drawing and clicks, in editor UI units.
     struct SizingLayout {
-        UiRect win, row[2], minus[2], plus[2], cancel, create;
+        UiRect win, row[2], minus[2], plus[2], cancel, create, tokens, message;  // tokens: required / available; message: a refusal
         int headH = 0;
     };
     static SizingLayout sizingLayout();  // in the painter's 416 x 240 area (the same units as the events)
@@ -148,6 +178,8 @@ private:
     int index_ = -1;
     bool sizing_ = false;
     int sizeW_ = 16, sizeH_ = 16, sizeFocus_ = 0;
+    int tokensAvail_ = pixelart::kTokenLimit;
+    std::string refused_;
     int sizeHoverX_ = -1, sizeHoverY_ = -1;  // the pointer, in event units (hover looks)
 
     Tool tool_ = Tool::Pencil;
