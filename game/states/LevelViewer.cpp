@@ -682,8 +682,18 @@ void LevelViewer::spawnEnemies() {
         for (auto it = keptRaw.begin(); it != keptRaw.end(); ++it) level_.raw[it.key()] = it.value();
     }
     // Crates take in what lies inside them: once at play start, after every list is filled (Demo 2.1 Stage::OnLoadAfterSelectCharacter
-    // FUN_0057ec40 -> FUN_0058ff30 [C]). Not in the editor view: the editor shows every object where it was placed.
+    // FUN_0057ec40 -> FUN_0058ff30 [C]). Not in the editor view: the editor shows every object where it was placed. Lists
+    // filled while not playing are taken in when play starts (setPlaying).
+    cratesCaptured_ = false;
     if (playing_) captureCrateContents();
+}
+
+void LevelViewer::setPlaying(bool on) {
+    playing_ = on;
+    scenery_ = false;
+    // The level list, packs and adventures open the level (lists filled, not playing: no capture) and then play it. The coins
+    // inside Mario's New Adventure! 2-3's crate stayed loose and drew over it (items 47 over the crate's 46; Anthony).
+    if (on && !cratesCaptured_) captureCrateContents();
 }
 
 void LevelViewer::spawnAllObjects() {
@@ -5326,9 +5336,26 @@ void LevelViewer::render(double alpha) {
                 }
             }
     };
+    // Environment 3 / 4 object tint (Demo 2.1 FUN_005881f0 [C], the colour envLook.tiles already holds: 0x0f0f0f in a storm,
+    // toward white while a flash lasts; black in Silhouette; white otherwise, Environment 5 included). 2.1 multiplies by it
+    // every cell of its tile draw (main layer, tile layer 2, both decoration bytes: _global.c:288028-288072) and the events,
+    // items, enemies, vehicles and the list +0xa8 (Stage draw FUN_00583ba0, :286438-286471), and the player with what he
+    // holds / wears (FUN_005b1910 [I: the class is not named]). The far layers and backdrop objects keep their own tints
+    // (above); the pipe bodies (MapObject list: not in that loop), liquids, effects and the HUD are not tinted. It used to
+    // darken only the main tile layer: in Mario's New Adventure! 2-3 the ? blocks went black while the castle, crate,
+    // coins, enemies and Mario stayed bright (Anthony).
+    const uint32_t objTint = envLook.tiles & 0xFFFFFF;
+    struct WorldTintReset {
+        ~WorldTintReset() { setWorldTint(0xFFFFFF); }
+    } worldTintReset;
+    auto tintOn = [&] { setWorldTint(objTint); };
+    auto tintOff = [] { setWorldTint(0xFFFFFF); };
     // Pipe roots in the ground (tile layer 2, priority 20): before the decoration tiles (22) and the main layer (33).
+    tintOn();
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawPipeRoots(cx, cy);
+    tintOff();  // the tile passes put the same tint on their sheet themselves
     { MVR_PROF(11, "tiles7"); tilePass(true); }
+    tintOn();
     // Background pixel art (6040 / 6044 / 6063 without IsFront): layer 0xE, the Semi Solid body's layer, behind the tiles
     // (PixelArt.h; confirmed layer numbers, relative order inferred). It used to be drawn after the tiles and could
     // cover the ground (tests/layer_order_audit.cpp).
@@ -5341,7 +5368,9 @@ void LevelViewer::render(double alpha) {
 
     // Liquids behind the tiles: the cells of Water / Poison / Lava objects under a main tile (decoration layer, 20). The
     // main-layer liquid (73) and the stage-wide liquid (74) come after the pipes, see below.
+    tintOff();
     if (showSceneLayer(SceneLayer::Liquids)) { MVR_PROF(3, "liquids"); drawLiquids(cx, cy, false); }
+    tintOn();
     if (showSceneLayer(SceneLayer::Items)) drawItems(cx, cy, true);  // items rising out of blocks sit behind the tiles
     if (!emergingEnemies_.empty() && !hideObjects_ && showSceneLayer(SceneLayer::Enemies)) {  // so do enemies popping out of a block
         std::vector<Enemy> rising;
@@ -5355,8 +5384,10 @@ void LevelViewer::render(double alpha) {
     MVR_PROF(4, "tiles+rest");
     // Piranha Plants moving in / out of a pipe: 32 in Demo 2.1 (FUN_0046d530 [C]), behind the tile layer (33) and every pipe.
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); drawEnemies(cx, cy, DrawPass::Back); drawVariantPiranhas(cx, cy); }
+    tintOff();
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 0);  // Goal Post left post: 32 (FUN_004ea2f0 [C])
     { MVR_PROF(11, "tiles"); tilePass(false); }
+    tintOn();
     // Solid 1027 (2.1 FUN_0051f5b0: every piece at depth 0x22, just over the tile layer at 33): a ground tile under the
     // block is covered, as in 2.1 (BeginnerBrothers 2 Sub1 corner, Platforms.h).
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Back, true);
@@ -5366,7 +5397,9 @@ void LevelViewer::render(double alpha) {
 
     if (!hideObjects_) {
         if (showSceneLayer(SceneLayer::Objects)) {
+            tintOff();  // pipes: the MapObject list is not in 2.1's tint loop
             { MVR_PROF(6, "structures"); drawStructures(cx, cy); }
+            tintOn();
             { MVR_PROF(7, "objects"); drawObjects(cx, cy); }
             objBand_ = ObjBand::Low;  // hazards 36, NPC 39, gizmos / events 46
             { MVR_PROF(8, "v78"); drawV78Objects(cx, cy); }
@@ -5382,14 +5415,18 @@ void LevelViewer::render(double alpha) {
     if (showSceneLayer(SceneLayer::Platforms)) {
         MVR_PROF(9, "platforms");
         drawPlatforms(cx, cy);
+        tintOff();
         drawRoadmap(cx, cy);
+        tintOn();
     }
     // Demo 2.1 order [C] (docs/layer_order.md): items 47, enemies 59, Yoshi 61, Mario 67 (his worn helmet 69 with him), vehicles /
     // helmets 69, projectiles and Yoshi's tongue 70, MapObjectPipe and the Goal Post's right post 71, main-layer / stage liquid
     // 73-74, Boo / Bumper / Grinder 75, front pixel art 76, effects 81. (7.8 has Mario under
     // items and enemies: docs/layer_order.md "Anthony decides".)
     if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
+    tintOff();
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 1);  // the bar: 47
+    tintOn();
     objectBand(ObjBand::Enemy);
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) {
         MVR_PROF(15, "enemiesF");
@@ -5425,6 +5462,7 @@ void LevelViewer::render(double alpha) {
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) drawEnemies(cx, cy, DrawPass::Front);
     objectBand(ObjBand::High);  // Shoe / Clown Car / helmets 69, projectiles 70
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawYoshiTongues(cx, cy);  // 70: over Yoshi and his rider
+    tintOff();
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) {
         drawStructures(cx, cy, true);  // pipes: 71, above Mario (67) and enemies (59)
         drawGoalPosts(cx, cy, 2);      // Goal Post right post: 71, over Mario
@@ -5434,11 +5472,15 @@ void LevelViewer::render(double alpha) {
     // behind the tiles since the 2026-12-01 layer audit (lava rows over grass on Discord levels): those rows were the stage
     // liquid drawn without 2.1's rules (no Environment 3 lava, a body down to the screen bottom).
     if (showSceneLayer(SceneLayer::Liquids)) drawLiquids(cx, cy, true);
+    tintOn();
     objectBand(ObjBand::Top);  // Boo, Bumper, Grinder, Fire Bar balls 75
+    tintOff();
     if (showSceneLayer(SceneLayer::Foreground)) {
         MVR_PROF(14, "front");
         drawWarpZoneText(cx, cy, true);  // IsFront text and art stay above actors
-        drawBatch2Front(cx, cy);
+        tintOn();
+        drawBatch2Front(cx, cy);  // front pixel art: an event, tinted
+        tintOff();
         drawCastleFront(cx, cy);
         drawFireworks(cx, cy);
         drawSnow(cx, cy);
