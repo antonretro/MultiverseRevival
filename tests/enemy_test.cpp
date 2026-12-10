@@ -555,6 +555,28 @@ int main() {
         for (int i = 0; i < 30; ++i) noBox.tick(room, g);
         CHECK(noBox.y() == 160.0f, "(control) without the crate box it drops to the floor");
     }
+    {  // Clock stop: only living enemies stand still; a killed one plays its death (Anthony's bug: it hung in place)
+        Enemy live(Enemy::Kind::Goomba, 160, 160);
+        live.activate();
+        live.stopForClock(600);
+        const float x0 = live.x();
+        for (int i = 0; i < 40; ++i) live.tick(room, g);
+        CHECK(live.x() == x0 && live.clockStopped(), "(control) a Clock-stopped Goomba stands still");
+        CHECK(live.stomp(150) && live.state() == Enemy::State::Squashed && !live.clockStopped(),
+              "Stomping a Clock-stopped Goomba squashes it and ends its stop");
+        for (int i = 0; i < 40; ++i) live.tick(room, g);
+        CHECK(live.state() == Enemy::State::Gone, "A squashed Goomba vanishes during the Clock stop");
+        Enemy hit(Enemy::Kind::GreenKoopa, 160, 160);
+        hit.activate();
+        hit.stopForClock(600);
+        hit.knockAway(100);
+        const float y0 = hit.y();
+        for (int i = 0; i < 10; ++i) hit.tick(room, g);
+        CHECK(hit.state() == Enemy::State::KnockedAway && hit.y() != y0, "A knocked-away enemy flies during the Clock stop");
+        hit.setLevelBottom(300);
+        for (int i = 0; i < 200; ++i) hit.tick(room, g);
+        CHECK(hit.state() == Enemy::State::Gone, "...and falls off the stage (Gone)");
+    }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
