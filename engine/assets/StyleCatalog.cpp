@@ -182,6 +182,43 @@ const StyleCatalog::PackInfo* StyleCatalog::packFor(const std::string& style) {
     return nullptr;
 }
 
+namespace {
+bool gShortNames = false;  // Options > Short style names (GameConfig "ShortStyleNames")
+}
+void StyleCatalog::setShortNames(bool on) { gShortNames = on; }
+bool StyleCatalog::shortNames() { return gShortNames; }
+
+std::string StyleCatalog::fullName(const std::string& id) {
+    static const std::pair<const char*, const char*> kNames[] = {
+        {"SMB", "Super Mario Bros."},          {"SMB2", "Super Mario Bros. 2"},        {"SMB3", "Super Mario Bros. 3"},
+        {"SMBLL", "Super Mario Bros.: The Lost Levels"}, {"SMBS", "Super Mario Bros. Special"}, {"SMAS", "Super Mario All-Stars"},
+        {"SMA4", "Super Mario Advance 4"},     {"SMW", "Super Mario World"},           {"SMW2", "Yoshi's Island"},
+        {"YoshiIsland", "Yoshi's Island"},     {"NSMB", "New Super Mario Bros."},      {"NSMBWii", "New Super Mario Bros. Wii"},
+        {"NSMBU", "New Super Mario Bros. U"},  {"SM64", "Super Mario 64"},             {"SMO", "Super Mario Odyssey"},
+        {"SML1", "Super Mario Land"},          {"SML1GB", "Super Mario Land (Game Boy)"}, {"SML2", "Super Mario Land 2"},
+        {"SML2DX", "Super Mario Land 2 DX"},   {"SMEW", "Super Mario Eternal World"},  {"SMWE", "Super Mario World Extended"},
+        {"WL2", "Wario Land 2"},               {"WarioLand", "Wario Land"},            {"MegaSMM", "Mega Super Mario Maker"},
+        {"MarioArcade", "Mario Bros. Arcade"}, {"MarioInKA", "Mario in Kaizo Land"},   {"CandyArcade", "Candy Arcade"},
+        {"City", "City"},                      {"ASMB", "All-Stars SMB"},              {"Wonder", "Super Mario Bros. Wonder"},
+        {"SML2Color", "Super Mario Land 2 Color"}, {"Stickman", "Stickman"}};
+    for (const auto& [c, n] : kNames)
+        if (lower(id) == lower(c)) return n;
+    if (const PackInfo* p = packFor(id); p && !p->name.empty() && p->name != id) return p->name;
+    return {};
+}
+
+std::string StyleCatalog::displayName(const std::string& id) {
+    if (gShortNames) return id;
+    const std::string f = fullName(id);
+    return f.empty() ? id : f;
+}
+
+std::string StyleCatalog::secondaryName(const std::string& id) {
+    const std::string f = fullName(id);
+    if (f.empty() || f == id) return {};
+    return gShortNames ? f : id;
+}
+
 std::vector<fs::path> StyleCatalog::styleFolders(const std::vector<std::string>& roots, const std::string& style) {
     std::vector<fs::path> out;
     if (const PackInfo* p = packFor(style)) {

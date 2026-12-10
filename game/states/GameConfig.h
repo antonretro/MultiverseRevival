@@ -144,6 +144,8 @@ struct GameConfig {
     // "DustEffects" (ours, Beta 6): Options > Comfort > Dust effects. On (default, and for configs saved before it existed) =
     // the Dust puffs (skids, landings, power-downs ...); Off = none are made.
     bool dustEffects = true;
+    // "ShortStyleNames" (ours, row 109): style names as codes (SMB3, NSMBU ...) instead of the full names. Off by default.
+    bool shortStyleNames = false;
     // "OnlyReadyLevels" (ours, Beta 6): the LEVELS hub's "Only show ready levels" switch (game/levels/VerifiedLevels.h). On
     // (default) = only the Approved levels (parity/approved_levels.json) show in the GAME / ONLINE lists; Off = every level but
     // the broken ones, each marked Looks right / Differs from 2.1 / Not checked yet. Old: only the levels that look right next to Demo 2.1 (load + draw checks pass).

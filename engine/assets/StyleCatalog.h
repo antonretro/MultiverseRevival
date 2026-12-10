@@ -55,6 +55,16 @@ public:
     // Is this path inside a style's folder (GameThemes/<style> or a pack folder)?
     static bool insideStyleFolder(const std::string& path);
 
+    // Style names people read (ours, row 109). The id ("SMB3", "NSMBU", a pack's style) never changes; what is shown is the
+    // full name ("Super Mario Bros. 3") unless Options > Short style names is on, then the short code. A fan pack shows its
+    // pack.json name. fullName: "" when there is no full name. Every screen that names a style goes through displayName.
+    static void setShortNames(bool on);
+    static bool shortNames();
+    static std::string fullName(const std::string& id);
+    static std::string displayName(const std::string& id);   // what to show as the style's name
+    static std::string secondaryName(const std::string& id);  // the other one (a picker row's second line), "" when the same
+    static bool fanMade(const std::string& id) { return packFor(id) != nullptr; }  // picker groups: Official / Fan made
+
     void setDataDirs(std::vector<std::string> dirs);  // newest first
     const std::vector<std::string>& dataDirs() const { return dirs_; }
 
