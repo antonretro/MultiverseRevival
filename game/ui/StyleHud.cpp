@@ -177,6 +177,7 @@ HudTreatment StyleHud::treatmentFor(bool multiverseMode) const {
     if (outlineMode_ == 1) return HudTreatment::Outline;   // Options > Text outline: On
     if (needsOutline()) return HudTreatment::Outline;      // white art on a light sky (also with Text outline Off, the default)
     if (outlineMode_ == 2) return HudTreatment::None;      // Off
+    if (gameBoy_ && styleOutline_ < 0) return HudTreatment::None;  // Game Boy ink: no outline, no shadow
     if (styleOutline_ >= 0) return static_cast<HudTreatment>(styleOutline_);  // the style's own setting (MvrHudText)
     if (baked_) return HudTreatment::None;                 // its art already has an outline: not a second one
     return multiverseMode ? HudTreatment::Outline : treatmentFor(look_);
@@ -233,6 +234,7 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
     look_ = lookFor(style);
     pitch_ = Hud::kPitch;
     tint_ = 0xFFFFFFFF;
+    gameBoy_ = false;
 
     // BaseTheme from the newest folder that has the style; HUDTextWidth from the newest one that sets it (the v7.25
     // packs leave it out).
@@ -308,8 +310,11 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
         }
         if (!own_) sheetDir_.clear();
     }
-    if (!own_ && !firstStyleDir.empty())
-        if (const unsigned ink = gameBoyInk(firstStyleDir)) tint_ = ink;
+    if (!firstStyleDir.empty())
+        if (const unsigned ink = gameBoyInk(firstStyleDir)) {
+            gameBoy_ = true;
+            if (!own_) tint_ = ink;  // the shared white HUD in the style's ink; a pack's own sheet keeps its colours
+        }
 }
 
 void StyleHud::piece(SDL_Renderer* r, int frame, int x, int y, unsigned argb) const {

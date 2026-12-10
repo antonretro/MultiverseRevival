@@ -136,7 +136,8 @@ private:
     unsigned tint_ = 0xFFFFFFFF;
     int outlineMode_ = 0;
     bool lightSky_ = false;    // see setSky()
-    bool needsOutline() const { return lightSky_ && tint_ == 0xFFFFFFFF && styleOutline_ < 0; }  // not for Game Boy ink
+    bool needsOutline() const { return lightSky_ && !gameBoy_ && tint_ == 0xFFFFFFFF && styleOutline_ < 0; }  // not for Game Boy ink
+    bool gameBoy_ = false;     // a four-colour style: its HUD is dark ink already, an outline makes blobs of it
     bool hd_ = false;          // see hd()
     int hdSetting_ = -1;       // ThemeSettings "MvrHdUi" (ours): -1 not set, 0 pixel art, 1 HD
     bool baked_ = false;       // the style's own HUD art already has a dark outline (detected in configure)
