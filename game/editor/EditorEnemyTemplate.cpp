@@ -17,6 +17,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include "engine/audio/Audio.h"
+#include "engine/platform/Screen.h"
+#include "engine/ui/Kit.h"
 #include "game/editor/Editor.h"
 
 namespace mvr {
@@ -120,7 +122,7 @@ std::vector<FieldDef> buildDefs() {
     const char* O = "Sounds (ours)";
     std::vector<FieldDef> f;
     f.push_back(mk(B, "ID", "ID", Kind::Text));
-    f.push_back(en(B, "BehaviorPreset", "Behavior preset", labels(kBehaviorPresetNames), 0));
+    f.push_back(en(B, "BehaviorPreset", "Preset", labels(kBehaviorPresetNames), 0));
     f.push_back(en(B, "Behavior", "Behavior", labels(kBehaviorNames), 2));
     f.push_back(en(B, "WalkStyle", "Walk style", labels(kWalkStyleNames)));
     f.push_back(mk(B, "WalkSpeed", "Walk speed", Kind::Float, 0.1, 0, S::kMaxWalkSpeed, S::kDefaultWalkSpeed));
@@ -130,16 +132,16 @@ std::vector<FieldDef> buildDefs() {
     f.push_back(mk(B, "FlyAngle", "Fly angle", Kind::Float, 5, -360, 360, 0.0));
     f.push_back(mk(B, "FlySpeed", "Fly speed", Kind::Float, 0.1, 0, 16, 1.0));
     f.push_back(mk(B, "FlyDistance", "Fly distance", Kind::Float, 8, 0, 4096, 0.0));
-    f.push_back(mk(B, "FlyWaveAmount", "Fly wave amount", Kind::Float, 1, 0, 256, 16.0));
-    f.push_back(mk(B, "FlyWaveFrequency", "Fly wave frequency", Kind::Float, 0.05, 0, 20, 0.75));
+    f.push_back(mk(B, "FlyWaveAmount", "Wave size", Kind::Float, 1, 0, 256, 16.0));
+    f.push_back(mk(B, "FlyWaveFrequency", "Wave speed", Kind::Float, 0.05, 0, 20, 0.75));
     f.push_back(en(B, "RollingStyle", "Rolling style", labels(kRollingStyleNames)));
     f.push_back(mk(B, "RollingSpeed", "Rolling speed", Kind::Float, 0.1, 0, 16, 0.0));
     f.push_back(en(B, "SwimStyle", "Swim style", labels(kSwimStyleNames)));
-    f.push_back(mk(B, "AIUpdateFrequency", "AI update frequency", Kind::Int, 1, 1, 60, S::kDefaultAIUpdate));  // range [guess]
+    f.push_back(mk(B, "AIUpdateFrequency", "AI update", Kind::Int, 1, 1, 60, S::kDefaultAIUpdate));  // range [guess]
     f.push_back(mk(B, "MVR_Gravity", "Gravity (ours)", Kind::Float, 0.01, 0, 2, S::kDefaultGravity));
     f.push_back(mk(B, "HP", "HP", Kind::Int, 10, 1, 99999, S::kDefaultHP));                                    // range [guess]
-    f.push_back(mk(B, "HitBoxWidth", "Hit box width", Kind::Int, 1, 1, 128, 16));                               // range [guess]
-    f.push_back(mk(B, "HitBoxHeight", "Hit box height", Kind::Int, 1, 1, 128, 16));
+    f.push_back(mk(B, "HitBoxWidth", "Box width", Kind::Int, 1, 1, 128, 16));                               // range [guess]
+    f.push_back(mk(B, "HitBoxHeight", "Box height", Kind::Int, 1, 1, 128, 16));
 
     f.push_back(mk(A, "PixelArtID", "Picture", Kind::Pictures));
     f.push_back(mk(A, "PixelArtID-Walk", "Picture: walk", Kind::Pictures));
@@ -152,25 +154,25 @@ std::vector<FieldDef> buildDefs() {
     f.push_back(mk(A, "ShowHPBar", "Show HP bar", Kind::Bool, 1, 0, 1, false));
 
     f.push_back(en(T, "Weapon", "Weapon", labels(kWeaponNames)));
-    f.push_back(mk(T, "WeaponInterval", "Weapon interval (s)", Kind::Int, 1, 0, 60, 0));
-    f.push_back(mk(T, "WeaponChance", "Weapon chance (%)", Kind::Int, 5, 0, 100, 100));
+    f.push_back(mk(T, "WeaponInterval", "Every (s)", Kind::Int, 1, 0, 60, 0));
+    f.push_back(mk(T, "WeaponChance", "Chance (%)", Kind::Int, 5, 0, 100, 100));
     f.push_back(mk(T, "CanHurtPlayer", "Can hurt player", Kind::Bool, 1, 0, 1, true));
 
     f.push_back(en(I, "OnStomp", "On stomp", labels(kOnStompNames)));
-    f.push_back(en(I, "OnHitSpinJump", "On hit spin jump", labels(kOnStompNames)));
-    f.push_back(en(I, "OnHitFireBall", "On hit fireball", labels(kOnHitNames)));
-    f.push_back(en(I, "OnHitIceBall", "On hit iceball", labels(kOnHitIceNames)));
-    f.push_back(en(I, "OnHitBoomerang", "On hit boomerang", labels(kOnHitNames)));
-    f.push_back(en(I, "OnHitShell", "On hit shell", labels(kOnHitNames)));
-    f.push_back(en(I, "OnHitObject", "On hit object", labels(kOnHitNames)));
+    f.push_back(en(I, "OnHitSpinJump", "On spin jump", labels(kOnStompNames)));
+    f.push_back(en(I, "OnHitFireBall", "On fireball", labels(kOnHitNames)));
+    f.push_back(en(I, "OnHitIceBall", "On ice ball", labels(kOnHitIceNames)));
+    f.push_back(en(I, "OnHitBoomerang", "On boomerang", labels(kOnHitNames)));
+    f.push_back(en(I, "OnHitShell", "On shell", labels(kOnHitNames)));
+    f.push_back(en(I, "OnHitObject", "On object", labels(kOnHitNames)));
     f.push_back(en(I, "OnDie", "On die", labels(kOnDieNames)));
-    f.push_back(mk(I, "CanPlayerStandOn", "Player can stand on", Kind::Bool, 1, 0, 1, false));
+    f.push_back(mk(I, "CanPlayerStandOn", "Solid top", Kind::Bool, 1, 0, 1, false));
     f.push_back(mk(I, "CanBeEaten", "Can be eaten", Kind::Bool, 1, 0, 1, true));
-    f.push_back(mk(I, "CanInteractWithEnemies", "Interacts with enemies", Kind::Bool, 1, 0, 1, false));
+    f.push_back(mk(I, "CanInteractWithEnemies", "Hits enemies", Kind::Bool, 1, 0, 1, false));
     f.push_back(mk(I, "PowerUp", "Power-up", Kind::Int, 1, 0, 99, 0));  // range [guess]
 
     f.push_back(en(X, "TransformCondition", "Condition", labels(kTransformConditionNames)));
-    f.push_back(mk(X, "TransformConditionValue", "Condition value", Kind::Float, 1, -9999, 9999, 0.0));
+    f.push_back(mk(X, "TransformConditionValue", "Value", Kind::Float, 1, -9999, 9999, 0.0));
     f.push_back(mk(X, "TransformDelay", "Delay (ticks)", Kind::Int, 10, 0, 3600, 0));
     f.push_back(mk(X, "TransformID", "Turns into", Kind::TemplateRef));
     f.push_back(mk(X, "TransformKeepPowerUp", "Keep power-up", Kind::Bool, 1, 0, 1, false));
@@ -462,6 +464,64 @@ int saveObjectAsTemplate(json& level, json& obj) {
     return static_cast<int>(list.size()) - 1;
 }
 
+json fieldsOf(const json& obj) {
+    json out = json::object();
+    if (obj.is_object())
+        for (const FieldDef& f : fieldDefs()) {
+            if (f.key == "ID") continue;
+            if (auto it = obj.find(f.key); it != obj.end() && !it->is_null()) out[f.key] = *it;
+        }
+    return out;
+}
+
+int templateFor(const json& level, const json& obj) {
+    const auto list = level.find("CustomEnemyTemplate");
+    if (list == level.end() || !list->is_array()) return -1;
+    const std::string id = obj.value("TemplateID", std::string());
+    const json own = fieldsOf(obj);
+    for (size_t i = 0; i < list->size(); ++i) {
+        const json& t = (*list)[i];
+        if (!t.is_object()) continue;
+        if (!id.empty()) {
+            if (idOf(t) == id) return static_cast<int>(i);
+            continue;
+        }
+        bool same = !own.empty();
+        for (const auto& [k, v] : own.items())
+            if (!t.contains(k) || t[k] != v) same = false;
+        if (same) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+int updatePlacedCopies(json& level, const std::string& templateId, const json& objFields, const json& before, const json& after,
+                       const std::string& assignId) {
+    std::vector<std::string> changed;
+    for (const FieldDef& f : fieldDefs())
+        if (f.key != "ID" && before.value(f.key, json()) != after.value(f.key, json())) changed.push_back(f.key);
+    int copies = 0;
+    std::function<void(json&)> walk = [&](json& j) {
+        if (j.is_object() && j.value("Type", json()) == 3068) {
+            const std::string named = j.value("TemplateID", std::string());
+            const bool inline_ = named.empty() && !objFields.empty() && fieldsOf(j) == objFields;
+            if (!inline_ && (named.empty() || named != templateId)) return;
+            ++copies;
+            for (const std::string& k : changed) {
+                if (!inline_ && !j.contains(k)) continue;  // it takes this one from the template already
+                if (after.contains(k)) j[k] = after[k];
+                else j.erase(k);
+            }
+            if (inline_ && !assignId.empty()) j["TemplateID"] = assignId;
+            return;
+        }
+        if (j.is_object() || j.is_array())
+            for (json& child : j) walk(child);
+    };
+    for (auto it = level.begin(); it != level.end(); ++it)
+        if (it.key() != "CustomEnemyTemplate") walk(it.value());
+    return copies;
+}
+
 namespace {
 
 // Every string under TemplateID / TransformID (`refs`), or every string at all (!`keyed`: how pictures are named).
@@ -580,8 +640,8 @@ namespace {
 using enemytpl::FieldDef;
 using enemytpl::Kind;
 
-constexpr int kListX = 6, kListY = 18, kListW = 240, kRowH = 11, kVisible = 17;
-constexpr int kLabelX = 14, kValueX = 140;  // a click left of kValueX on a typed row starts typing
+constexpr int kListX = 6, kListY = 29, kListW = 240, kRowH = 11, kVisible = 16;
+constexpr int kLabelX = 12, kValueX = 108;  // a click left of kValueX on a typed row starts typing
 
 void fillBox(SDL_Renderer* r, UiRect rc, uint8_t cr, uint8_t cg, uint8_t cb, uint8_t a = 255) {
     SDL_SetRenderDrawColor(r, cr, cg, cb, a);
@@ -676,6 +736,11 @@ void EnemyTemplateEditor::open(SDL_Renderer* r, const json& level, int index) {
     pictureKey_.clear();
     loadPictures(level.contains("Texture") ? level["Texture"] : json::array());
     restart();
+}
+
+void EnemyTemplateEditor::load(const json& tpl) {
+    tpl_ = tpl;
+    changed();
 }
 
 void EnemyTemplateEditor::addDonors(const std::vector<std::pair<std::string, json>>& more) {
@@ -777,21 +842,22 @@ void EnemyTemplateEditor::press(int b) {
     }
 }
 
-UiRect EnemyTemplateEditor::roomRect() const { return {252, 20, kRoomW, kRoomH}; }
+UiRect EnemyTemplateEditor::roomRect() const { return {252, 39, kRoomW, kRoomH}; }
 
 std::vector<EnemyTemplateEditor::Btn> EnemyTemplateEditor::buttons() const {
     std::vector<Btn> b;
-    b.push_back({{252, 120, 38, 14}, "Stomp", 0});
-    b.push_back({{292, 120, 38, 14}, "Fire", 1});
-    b.push_back({{332, 120, 38, 14}, "Ice", 2});
-    b.push_back({{372, 120, 38, 14}, "Shell", 3});
-    b.push_back({{252, 137, 50, 14}, "Reset", 4});
-    b.push_back({{305, 137, 52, 14}, soundOn_ ? "Sound on" : "Muted", 5});
-    b.push_back({{360, 137, 50, 14}, "Play", 6});
-    b.push_back({{252, 154, 78, 14}, "Draw picture", 7});
-    b.push_back({{332, 154, 78, 14}, "Next pic +", 8});
-    b.push_back({{252, 196, 76, 16}, "Save", 9});
-    b.push_back({{334, 196, 76, 16}, "Cancel", 10});
+    b.push_back({{10, 9, 48, 15}, "", 10});  // Back = Cancel
+    b.push_back({{252, 139, 38, 14}, "Stomp", 0});
+    b.push_back({{292, 139, 38, 14}, "Fire", 1});
+    b.push_back({{332, 139, 38, 14}, "Ice", 2});
+    b.push_back({{372, 139, 38, 14}, "Shell", 3});
+    b.push_back({{252, 155, 46, 14}, "Reset", 4});
+    b.push_back({{300, 155, 64, 14}, soundOn_ ? "Sound" : "Muted", 5});
+    b.push_back({{366, 155, 44, 14}, "Play", 6});
+    b.push_back({{252, 171, 98, 14}, "Draw picture", 7});
+    b.push_back({{352, 171, 58, 14}, "Add +", 8});
+    b.push_back({{252, 200, 76, 15}, "Save", 9});
+    b.push_back({{334, 200, 76, 15}, "Cancel", 10});
     return b;
 }
 
@@ -943,7 +1009,10 @@ EnemyTemplateEditor::Result EnemyTemplateEditor::handleEvent(const SDL_Event& e,
             const int x = e.button.x, y = e.button.y;
             if (editing_) { finishEdit(true, level); return Result::None; }
             for (const Btn& b : buttons())
-                if (b.rc.contains(x, y)) return doButton(b.id);
+                if (b.rc.contains(x, y)) {
+                    if ((b.id == 7 || b.id == 8) && !fieldIsPicture()) focusKey("PixelArtID");  // the picture buttons work from any row
+                    return doButton(b.id);
+                }
             if (roomRect().contains(x, y)) {
                 draggingMario_ = true;
                 moveMario(x, y);
@@ -1042,44 +1111,84 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     const auto& defs = enemytpl::fieldDefs();
     const std::string id = tpl_.contains("ID") && tpl_["ID"].is_string() ? tpl_["ID"].get<std::string>() : std::string();
-    edlook::window(r, skin, {2, 2, 412, 236}, "Enemy template: " + id);
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    SDL_Rect area;  // the menu area: kit::beginScaled drops the viewport, this screen is laid out inside it
+    SDL_RenderGetViewport(r, &area);
+    kit::beginScaled(r, static_cast<float>(screenLayout().uiScale));
+    SDL_RenderSetViewport(r, &area);
+    const kit::Look& K = kit::look();
+    auto F = [](const UiRect& u) { return kit::FRect{static_cast<float>(u.x), static_cast<float>(u.y), static_cast<float>(u.w), static_cast<float>(u.h)}; };
+    // Text cut with "..." to `maxW`, centred on the row (y, h).
+    auto label = [&](std::string s, float x, float y, float h, float size, kit::Argb c, kit::Align al, float maxW,
+                     kit::Weight w = kit::Weight::Regular) {
+        if (kit::textW(s, size, w) > maxW) {
+            while (!s.empty() && kit::textW(s + "...", size, w) > maxW) s.pop_back();
+            s += "...";
+        }
+        kit::textMid(r, s, x, y, h, size, c, al, w);
+    };
+    constexpr float kTxt = 6.0f, kTiny = 5.0f;
+    const kit::FRect win{2, 2, 412, 236};
+    kit::window(r, win);
+    kit::headerStrip(r, {win.x, win.y, win.w, 24});
+    kit::backButton(r, {});
+    label(id, 104, win.y, 24, 7, K.text, kit::Align::Left, 200, kit::Weight::Bold);
+    label("Custom enemy", win.r() - 8, win.y, 24, kTiny, K.textDim, kit::Align::Right, 90);
 
     // ---- field list
     for (int i = 0; i < kVisible; ++i) {
         const int ri = scroll_ + i;
         if (ri >= static_cast<int>(rows_.size())) break;
         const Row& row = rows_[static_cast<size_t>(ri)];
-        const int y = kListY + i * kRowH;
+        const float y = static_cast<float>(kListY + i * kRowH);
         if (row.header) {
-            skin.text(r, row.text, kListX + 2, y, edlook::focus(), BitmapFont::Align::Left, false);
-            fillBox(r, {kListX + 2 + skin.font().textWidth(row.text) + 4, y + 4, kListW - skin.font().textWidth(row.text) - 12, 1}, edlook::cur().border);
+            label(row.text, kListX + 4.0f, y, kRowH, kTxt, K.accent, kit::Align::Left, kListW - 12.0f, kit::Weight::Bold);
             continue;
         }
         const FieldDef& f = defs[static_cast<size_t>(row.field)];
         const bool foc = row.field == focus_;
         const bool isSet = tpl_.contains(f.key) && !tpl_[f.key].is_null();
-        if (foc) fillBox(r, {kListX, y - 1, kListW, kRowH}, edlook::cur().hover);
-        skin.text(r, f.label, kLabelX, y, foc ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
+        const kit::FRect rowRc{kListX + 0.0f, y, kListW - 8.0f, kRowH - 1.0f};
+        if (foc) {
+            kit::roundFill(r, rowRc, rowRc.h / 2.0f, K.hover);
+            kit::roundFrame(r, rowRc, rowRc.h / 2.0f, 0.75f, K.focus);
+        }
+        label(f.label, kLabelX + 0.0f, y, rowRc.h, kTxt, K.text, kit::Align::Left, kValueX - kLabelX - 4.0f);
         std::string v;
         if (foc && editing_) v = editBuf_ + ((ticks_ / 20) % 2 ? "_" : " ");
         else {
             v = enemytpl::valueText(f, tpl_);
-            if (f.kind != Kind::Text) v = "< " + v + " >";
+            if (const size_t p = v.find(" player"); p != std::string::npos) v.erase(p, 7);  // "Chase (Smooth)": it fits
+            if (foc && f.kind != Kind::Text) v = "< " + v + " >";  // arrows on the row in use
         }
-        const int room = kListX + kListW - 4 - kValueX;
-        if (foc && editing_ && skin.font().textWidth(v) > room) {  // typing: show the end
-            while (v.size() > 1 && skin.font().textWidth("~" + v) > room) v.erase(v.begin());
-            v = "~" + v;
-        } else {
-            v = fit(skin, v, room);
-        }
-        skin.text(r, v, kListX + kListW - 4, y, foc && editing_ ? edlook::focus() : (isSet || f.kind == Kind::Text ? edlook::text() : edlook::textDim()),
-                  BitmapFont::Align::Right, false);
+        const float room = rowRc.r() - 6 - kValueX;
+        while (foc && editing_ && v.size() > 1 && kit::textW(v, kTxt) > room) v.erase(v.begin());  // typing: show the end
+        label(v, rowRc.r() - 6, y, rowRc.h, kTxt, isSet || f.kind == Kind::Text ? K.text : K.textDim, kit::Align::Right, room);
     }
-    skin.scrollbar(r, {kListX + kListW - 6, kListY, 8, kVisible * kRowH}, scroll_, kVisible, static_cast<int>(rows_.size()));
+    if (const int n = static_cast<int>(rows_.size()); n > kVisible) {
+        const kit::FRect track{kListX + kListW - 5.0f, kListY + 0.0f, 3, kVisible * kRowH - 1.0f};
+        kit::roundFill(r, track, 1.5f, K.border);
+        const float h = track.h * kVisible / n;
+        kit::roundFill(r, {track.x, track.y + (track.h - h) * scroll_ / std::max(1, n - kVisible), track.w, h}, 1.5f, K.accent);
+    }
+
+    const UiRect room = roomRect();
+    label("Preview (drag Mario)", room.x + room.w / 2.0f, room.y - 11.0f, 10, kTiny, K.textDim, kit::Align::Center, 160);
+    for (const Btn& b : buttons())
+        if (!b.label.empty())  // the Back pill is drawn above; its entry is only for clicks
+        kit::button(r, 0xE7000u + static_cast<uint32_t>(b.id), F(b.rc), b.label, b.id == 9, {}, kit::Icon::None, kTiny);
+    const std::string note = !status_.empty() ? status_ : enemy_ && !enemy_->spec().found ? "No picture: a block is shown" : "";
+    label(note, 252, 188, 9, kTiny, K.accent, kit::Align::Left, 158);
+    std::string keys = editing_ ? "Type the value   Enter OK   Esc cancel"
+                                : "Left/Right change  Enter type  Del default";
+    if (PadPrompts::active)  // the pad mapping (Editor::padPopup)
+        keys = "D-Pad change   " + Prompt::label(Prompt::Confirm) + " type   " + Prompt::label(Prompt::Menu) + " save   " +
+               Prompt::label(Prompt::Back) + " cancel";
+    label(keys, 208, 221, 12, kTiny, K.textDim, kit::Align::Center, 396);
+    kit::end(r);
 
     // ---- preview room
-    const UiRect room = roomRect();
     fillBox(r, room, 0x20, 0x30, 0x58);
     const SDL_Rect clip{room.x, room.y, room.w, room.h};
     SDL_RenderSetClipRect(r, &clip);
@@ -1119,27 +1228,6 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
     for (const Shot& s : shots_) fillBox(r, {room.x + static_cast<int>(s.x) - 1, room.y + static_cast<int>(s.y) - 1, 3, 3}, 0xFF, 0x80, 0x20);
     SDL_RenderSetClipRect(r, nullptr);
     frameBox(r, room, 0xA0, 0xA0, 0xB8);
-    skin.text(r, "Preview (drag Mario)", room.x + room.w / 2, room.y - 10, edlook::textDim(), BitmapFont::Align::Center, false);
-
-    for (const Btn& b : buttons()) button(r, skin, b.rc, b.label, b.id == 9);
-    if (enemy_ && !enemy_->spec().found) skin.text(r, "No picture: block shown", 252, 172, edlook::textDim(), BitmapFont::Align::Left, false);
-    skin.text(r, fit(skin, status_, 160), 252, 183, edlook::focus(), BitmapFont::Align::Left, false);
-
-    if (PadPrompts::active) {  // the pad mapping (Editor::padPopup)
-        skin.text(r, "D-Pad row / change   " + Prompt::label(Prompt::Confirm) + " type   " + Prompt::label(Prompt::Alt) + " stomp   " +
-                         Prompt::label(Prompt::Alt2) + " play   " + Prompt::tabs() + " Mario",
-                  208, 215, edlook::textDim(), BitmapFont::Align::Center, false);
-        skin.text(r, std::string(padButtonLabel(PadButton::LeftTrigger, PadPrompts::style)) + " reset   " +
-                         padButtonLabel(PadButton::RightTrigger, PadPrompts::style) + " draw picture   " + Prompt::label(Prompt::Menu) +
-                         " save   " + Prompt::label(Prompt::Back) + " cancel",
-                  208, 226, edlook::textDim(), BitmapFont::Align::Center, false);
-        return;
-    }
-    skin.text(r, editing_ ? "Type the value   Enter OK   Esc cancel"
-                          : "Up/Down row  Left/Right change (Shift x10)  Enter type  Del unset  A/D picture  P play",
-              208, 215, edlook::textDim(), BitmapFont::Align::Center, false);
-    skin.text(r, "1 stomp 2 fire 3 ice 4 shell  R reset  M sound  [ ] Mario   Ctrl+S save  Esc cancel", 208, 226, edlook::textDim(),
-              BitmapFont::Align::Center, false);
 }
 
 // ================================================================= Editor glue =================================================================
@@ -1280,7 +1368,38 @@ void Editor::openEnemyTemplate(int index) {
     }
     tplEd_.open(r_, level, index);
     tplEd_.addDonors(donors);
+    tplReturn_ = Mode::Manage;
+    tplPlaced_ = false;
     mode_ = Mode::EnemyTemplate;
+}
+
+void Editor::editPlacedEnemy(const json& obj) {
+    const json copy = obj;  // openEnemyTemplate must not outlive a reference into the level
+    const int index = enemytpl::templateFor(viewer_.levelData(), copy);
+    openEnemyTemplate(index);
+    tplObjFields_ = enemytpl::fieldsOf(copy);
+    json working = tplEd_.working();
+    if (index < 0) working = json{{"ID", working.value("ID", std::string("Enemy1"))}};  // not the new-enemy starter
+    for (const auto& [k, v] : tplObjFields_.items()) working[k] = v;
+    tplEd_.load(working);
+    tplOpened_ = tplEd_.working();
+    tplPlaced_ = true;
+    tplReturn_ = Mode::Edit;
+}
+
+bool Editor::editCustomTile(const PaletteEntry& entry) {
+    if (entry.type != 3068 || !*entry.tpl) return false;
+    const std::vector<std::string> ids = enemytpl::templateIds(viewer_.levelData());
+    const auto it = std::find(ids.begin(), ids.end(), std::string(entry.tpl));
+    if (it == ids.end()) return false;  // a "My library" tile
+    const json& list = viewer_.levelData()["CustomEnemyTemplate"];
+    for (size_t i = 0; i < list.size(); ++i)
+        if (list[i].is_object() && list[i].value("ID", std::string()) == *it) {
+            openEnemyTemplate(static_cast<int>(i));
+            tplReturn_ = Mode::Edit;
+            return true;
+        }
+    return false;
 }
 
 void Editor::handleEnemyTemplateEvent(const SDL_Event& e) {
@@ -1288,8 +1407,8 @@ void Editor::handleEnemyTemplateEvent(const SDL_Event& e) {
         case EnemyTemplateEditor::Result::Save: commitEnemyTemplate(); break;
         case EnemyTemplateEditor::Result::Cancel:
             tplEd_.close();
-            mode_ = Mode::Manage;
-            toast("Template not saved");
+            mode_ = tplReturn_;
+            toast(tplPlaced_ ? "Enemy not changed" : "Template not saved");
             break;
         case EnemyTemplateEditor::Result::DrawPicture: {
             const int index = tplEd_.pictureIndexToEdit(viewer_.levelData());
@@ -1307,6 +1426,11 @@ void Editor::handleEnemyTemplateEvent(const SDL_Event& e) {
 // one undo step; a changed ID renames every TemplateID / TransformID that named it.
 void Editor::commitEnemyTemplate() {
     json& level = viewer_.levelData();
+    if (tplPlaced_ && tplEd_.working() == tplOpened_) {  // looked, changed nothing: the level stays as it was
+        tplEd_.close();
+        mode_ = tplReturn_;
+        return;
+    }
     pushUndo();
     json tpl = tplEd_.working();
     const std::string oldId = tplEd_.originalId();
@@ -1332,11 +1456,15 @@ void Editor::commitEnemyTemplate() {
             if (std::none_of(art.begin(), art.end(), [&](const json& a) { return a.value("ID", std::string()) == id; })) art.push_back(t);
         }
     }
+    int copies = 0;
+    if (tplPlaced_)
+        copies = enemytpl::updatePlacedCopies(level, newId, tplObjFields_, tplOpened_, tplEd_.working(), index < 0 ? newId : std::string());
     viewer_.objectsChanged();
     markDirty();
     tplEd_.close();
-    mode_ = Mode::Manage;
-    toast("Saved template " + newId);
+    mode_ = tplReturn_;
+    toast(tplPlaced_ ? "Saved " + newId + ": " + std::to_string(copies) + (copies == 1 ? " enemy updated" : " enemies updated")
+                     : "Saved template " + newId);
 }
 
 void Editor::drawEnemyTemplate() { tplEd_.draw(r_, skin_); }

@@ -1484,7 +1484,7 @@ void Editor::drawPanelBody(dock::Panel p, UiRect rc) {
                 const int vi = it == variant_.end() ? 0 : std::clamp(it->second, 0, static_cast<int>(vs.size()) - 1);
                 e = vs[static_cast<size_t>(vi)];
                 if (vs.size() > 1) kit::triangle(r_, h.rc.x + h.rc.w - 1.0f, h.rc.y + h.rc.h - 4.0f, h.rc.x + h.rc.w - 1.0f, h.rc.y + h.rc.h - 1.0f, h.rc.x + h.rc.w - 4.0f, h.rc.y + h.rc.h - 1.0f, K().textDim);
-                if (hover) hoverName_ = std::string(e.name) + statusNote(e.type) + (vs.size() > 1 ? "  (right-click: next)" : "");
+                if (hover) hoverName_ = std::string(e.name) + statusNote(e.type) + (vs.size() > 1 ? "  (right-click: next)" : e.type == 3068 && *e.tpl ? "  (right-click: edit)" : "");
             } else if (hover) {
                 hoverName_ = std::string(e.name) + statusNote(e.type) + "  (middle-click: pin)";
             }

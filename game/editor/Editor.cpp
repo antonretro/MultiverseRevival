@@ -2515,7 +2515,10 @@ void Editor::drawManage() {
     const ManageGeo g = manageGeo(settingsRect(), manageFocus_, n);
     kit::loadFonts(r_);
     kit::setPixelFont(&skin_);
+    SDL_Rect area;  // the menu area, as the clicks are: kit::beginScaled drops that viewport
+    SDL_RenderGetViewport(r_, &area);
     kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
+    SDL_RenderSetViewport(r_, &area);
     const kit::Look& K = kit::look();
     auto F = [](const UiRect& u) { return kit::FRect{static_cast<float>(u.x), static_cast<float>(u.y), static_cast<float>(u.w), static_cast<float>(u.h)}; };
     constexpr float kTxt = 6.0f, kTiny = 5.0f;
@@ -2544,8 +2547,14 @@ void Editor::drawManage() {
                     static_cast<float>(g.visible), static_cast<float>(n), false);
     const kit::FRect foot{win.x, win.b() - kManageFoot, win.w, static_cast<float>(kManageFoot)};
     kit::divider(r_, foot.x, foot.y, foot.w);
-    kit::textMid(r_, kit::fit(Prompt::pick("Enter / click: edit    N: new art    T: new template    Del: remove", "{OK} edit    {BACK} close"), kTiny, foot.w - 12), foot.cx(), foot.y, foot.h,
+    kit::textMid(r_, kit::fit(Prompt::pick("Click: edit  N: art  T: enemy", "{OK} edit    {BACK} close"), kTiny, foot.w - 12), foot.cx(), foot.y, foot.h,
                  kTiny, K.textDim, kit::Align::Center);
+    kit::end(r_);
+    // The shared Back on the whole canvas (the app turns a click on it into Esc = close).
+    SDL_RenderGetViewport(r_, &area);
+    const kit::Canvas cv = kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
+    const kit::FRect back = kit::backRect(cv.w < 340);
+    kit::backButton(r_, {back.contains(static_cast<float>(mouseX_), static_cast<float>(mouseY_)), false, false, false}, cv.w < 340);
     kit::end(r_);
 }
 
@@ -3285,6 +3294,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
             const auto variants = shownVariants(b.tab, b.panel, b.button);
             int& v = variant_[b.tab * 10000 + b.panel * 100 + b.button];
             if (button == SDL_BUTTON_RIGHT && variants.size() > 1) v = (v + 1) % static_cast<int>(variants.size());
+            else if (button == SDL_BUTTON_RIGHT && !variants.empty() && editCustomTile(variants[0])) return;
             const PaletteEntry before = current_;
             current_ = variants[static_cast<size_t>(std::clamp(v, 0, static_cast<int>(variants.size()) - 1))];
             tool_ = Tool::Draw;

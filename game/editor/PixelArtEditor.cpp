@@ -654,7 +654,10 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     kit::loadFonts(r);
     kit::setPixelFont(&skin);
+    SDL_Rect area;  // laid out in the menu area (clicks are too): kit::beginScaled drops that viewport
+    SDL_RenderGetViewport(r, &area);
     kit::beginScaled(r, static_cast<float>(screenLayout().uiScale));
+    SDL_RenderSetViewport(r, &area);
     if (sizing_) {
         drawSizing(r, skin);
         kit::end(r);
@@ -756,7 +759,7 @@ void PixelArtEditor::draw(SDL_Renderer* r, const UiSkin& skin) const {
                                         : PadPrompts::active ? Prompt::move() + " + " + Prompt::label(Prompt::Confirm) + " paint   " + Prompt::label(Prompt::Alt) + " tool   " +
                                               Prompt::label(Prompt::Alt2) + " colour   " + Prompt::tabs() + " palette   " + Prompt::label(Prompt::Back) +
                                               " undo   " + Prompt::label(Prompt::Menu) + " save"
-                                        : std::string("Arrows + Space paint    Tab colour    Enter save    Esc cancel"), kTiny, win.w - 16),
+                                        : std::string("Arrows + Space paint   Tab colour   Enter save"), kTiny, win.w - 16),
                  win.cx(), win.b() - 14, 12, kTiny, K.textDim, kit::Align::Center);
     kit::end(r);
 }

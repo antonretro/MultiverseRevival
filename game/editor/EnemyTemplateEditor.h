@@ -79,6 +79,17 @@ int renameTemplate(nlohmann::json& level, const std::string& from, const std::st
 // object's TemplateID to it. Returns the template's index.
 int saveObjectAsTemplate(nlohmann::json& level, nlohmann::json& obj);
 
+// "Edit custom enemy" on a placed one. Many levels write the settings on each object and give no TemplateID.
+// The enemy keys the object carries itself (they win over its template's, as in play).
+nlohmann::json fieldsOf(const nlohmann::json& obj);
+// Its template: the one its TemplateID names, else one holding exactly these keys' values. -1 when there is none.
+int templateFor(const nlohmann::json& level, const nlohmann::json& obj);
+// After an edit, writes the changed keys to every placed copy of that enemy: the objects naming `templateId` (their own
+// keys only), and the ones without a TemplateID whose keys equal `objFields`. `assignId` names a template to give those.
+// Returns how many placed objects are copies of it.
+int updatePlacedCopies(nlohmann::json& level, const std::string& templateId, const nlohmann::json& objFields,
+                       const nlohmann::json& before, const nlohmann::json& after, const std::string& assignId);
+
 }  // namespace enemytpl
 
 class EnemyTemplateEditor {
@@ -92,6 +103,8 @@ public:
 
     // index: the template's place in level["CustomEnemyTemplate"], or -1 for a new one (made, but only added on Save).
     void open(SDL_Renderer* r, const nlohmann::json& level, int index);
+    // Replaces the working copy (a placed enemy's own settings over its template's); call after open.
+    void load(const nlohmann::json& tpl);
     // Enemies from "My library" join the level's own as donors (call after open).
     void addDonors(const std::vector<std::pair<std::string, nlohmann::json>>& more);
     void close();

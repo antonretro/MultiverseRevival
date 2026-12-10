@@ -195,6 +195,8 @@ public:
         panelScroll_[static_cast<int>(dock::Panel::Palette)] = scroll;
     }
     bool enemyTemplateOpenForTests() const { return mode_ == Mode::EnemyTemplate; }
+    void openContextForTests(const char* group, int index) { ctx_ = {}; ctx_.open = true; ctx_.kind = 0; ctx_.ref = {group, index}; ctx_.x = 40; ctx_.y = 30; }
+    const nlohmann::json& enemyTemplateWorkingForTests() const { return tplEd_.working(); }
     int placeSounds() const { return placeSoundCount_; }
     bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
     bool stageSettingsOpen() const { return mode_ == Mode::Settings; }  // tests: the Stage settings window (Stage properties)
@@ -466,6 +468,13 @@ private:
     // Custom Enemy template editor (game/editor/EditorEnemyTemplate.cpp): index -1 = a new template. Save writes the template
     // (one undo step); Esc leaves without saving. "Draw picture" borrows the pixel art editor and comes back (pixelReturn_).
     void openEnemyTemplate(int index);
+    // "Edit custom enemy": a placed one's settings and picture, or a Custom palette tile's template. Save updates the
+    // placed copies; both come back to the stage (tplReturn_).
+    void editPlacedEnemy(const nlohmann::json& obj);
+    bool editCustomTile(const PaletteEntry& entry);  // false when the tile is not one of the level's templates
+    Mode tplReturn_ = Mode::Manage;
+    bool tplPlaced_ = false;                          // opened from a placed enemy
+    nlohmann::json tplObjFields_, tplOpened_;         // its own keys, and the working copy as opened
     void handleEnemyTemplateEvent(const SDL_Event& e);
     void commitEnemyTemplate();
     void drawEnemyTemplate();
