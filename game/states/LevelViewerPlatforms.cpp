@@ -254,33 +254,36 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
             const SpriteSheet* mo = objectSheet("MapObject");
             SDL_Texture* moTex = mo ? sheetTexture("MapObject", mo) : nullptr;
             const bool haveArt = mo && moTex && mo->frames.size() > 11;
-            auto piece = [&](int frame, int ax, int ay, int dx, int dy, int w, int h) {
+            auto piece = [&](int frame, float ax, float ay, float dx, float dy, int w, int h) {
                 if (haveArt) {
-                    drawFrame(mo, moTex, frame, static_cast<float>(ax), static_cast<float>(ay), cx, cy);
+                    drawFrame(mo, moTex, frame, ax, ay, cx, cy);
                     return;
                 }
                 // A visible deck still marks the real collision surface when the style has no lift frames.
                 if (playing_) noteFallback("PLACEHOLDER", "Lift deck: brown bar (style MapObject sheet has no lift frames)");
-                SDL_Rect dst{dx - cx, dy - cy, w, h};
                 SDL_SetRenderDrawColor(renderer_, 110, 78, 46, 255);
-                SDL_RenderFillRect(renderer_, &dst);
+                drawWorldRect(renderer_, dx, dy, w, h, cx, cy, true);
                 SDL_SetRenderDrawColor(renderer_, 229, 187, 113, 255);
-                SDL_RenderDrawLine(renderer_, dst.x, dst.y, dst.x + dst.w - 1, dst.y);
+                drawWorldLine(renderer_, dx, dy, dx + w - 1, dy, cx, cy);
             };
+            // Smooth (Options > Pixel grid off): the deck at its exact sub-pixel position, like the camera and Mario riding
+            // it (a whole-pixel deck stepped against both: Anthony, "lifts ... are still like pixelated"). Retro: whole game
+            // pixels, unchanged.
+            const bool exact = worldFree();
+            auto at = [exact](float v) { return exact ? v : static_cast<float>(std::lround(v)); };
             for (const Lift& l : plat_.lifts) { const auto lerpHere = lerpScope(plat_.lifts, l);
                 if (l.type() == 7 || l.type() == 8) {  // rope over the pulley
                     SDL_SetRenderDrawColor(renderer_, 224, 224, 224, 255);
-                    const int mx = static_cast<int>(std::lround(l.x())), py = static_cast<int>(std::lround(l.pulleyY()));
-                    SDL_RenderDrawLine(renderer_, mx - cx, py - cy, mx - cx, static_cast<int>(std::lround(l.top())) - cy);
+                    const float mx = at(l.x()), py = at(l.pulleyY());
+                    drawWorldLine(renderer_, mx, py, mx, at(l.top()), cx, cy);
                     if (l.partner() >= 0 && l.type() == 7) {
                         const Lift& o = plat_.lifts[static_cast<size_t>(l.partner())];
-                        SDL_RenderDrawLine(renderer_, mx - cx, py - cy, static_cast<int>(std::lround(o.x())) - cx, py - cy);
+                        drawWorldLine(renderer_, mx, py, at(o.x()), py, cx, cy);
                     }
-                    SDL_Rect wheel{mx - 2 - cx, py - 2 - cy, 5, 5};
                     SDL_SetRenderDrawColor(renderer_, 120, 120, 130, 255);
-                    SDL_RenderFillRect(renderer_, &wheel);
+                    drawWorldRect(renderer_, mx - 2, py - 2, 5, 5, cx, cy, true);
                 }
-                const int left = static_cast<int>(std::lround(l.left())), top = static_cast<int>(std::lround(l.top()));
+                const float left = at(l.left()), top = at(l.top());
                 const int h = static_cast<int>(l.height());
                 if (l.kind() == Lift::Kind::SkyLift) {
                     const int n = static_cast<int>(l.width() / 16);

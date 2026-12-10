@@ -131,6 +131,13 @@ int snapScreen(double screenExact);  // the pixel a screen-relative position lan
 // same per-object interpolation offset as the pictures (worldDst + drawTexture), so a stand-in box never shimmers or lags.
 int worldScreenX(double x, int cx);
 int worldScreenY(double y, int cy);
+// A world-space box (debug hitboxes, stand-in decks): outlined, or filled when `fill`. Placed exactly like a picture at
+// (x, y): Smooth (free) = the camera's sub-pixel part and the per-object interpolation offset, at sub-pixel positions;
+// Retro (pixel grid) = worldScreenX / Y (whole game pixels, the sprites' rounding). So a box never lags or steps
+// against the sprite it belongs to at 120 / 144 Hz.
+int drawWorldRect(SDL_Renderer* r, double x, double y, double w, double h, int cx, int cy, bool fill = false);
+// A world-space line (lift ropes), the same placement as drawWorldRect.
+int drawWorldLine(SDL_Renderer* r, double x0, double y0, double x1, double y1, int cx, int cy);
 WorldDst worldDst(double x, double y, double w, double h, int cx, int cy);
 int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& dst);
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& dst, double angle, int flip);
