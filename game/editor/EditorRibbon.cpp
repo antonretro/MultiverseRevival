@@ -127,8 +127,9 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
     auto small = [](std::string id, const std::string& label) { return RibbonItem{std::move(id), lang::tr(label), 1}; };
     if (tab == 0) {  // Home (original groups and buttons; View is ours)
         out.push_back({"File", {big("new", "New"), big("open", "Open"), big("save", "Save"), small("saveas", "Save as..."),
-                                small("import", "Import..."), small("export", "Export..."),
-                                small("exportclassic", "Export for classic (2.1)")}});  // #122
+                                // #122: Home is exactly full at 1280x720, so the third small button is the classic export
+                                // (File > Export level... still writes an .mmr copy; File > Export for classic (2.1)... too)
+                                small("import", "Import..."), small("exportclassic", "Export 2.1")}});
         out.push_back({"Edit", {big("undo", "Undo"), big("redo", "Redo"), small("manage", "Pixel art"),
                                 small("manage#2", "Enemy templates"), small("customblocks", "Custom blocks")}});
         out.push_back({"Play test", {big("test", "Start test"), small("fromcursor", "From cursor"),

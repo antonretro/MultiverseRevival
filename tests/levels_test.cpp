@@ -251,20 +251,21 @@ int main(int argc, char** argv) {
         }
         hub.typeText("Renamed One");
         hub.submitText();
-        CHECK(!hub.popupOpen() && fs::exists(my / "Renamed One.sfmb_map"), "Rename via the hub");
+        // The newest card is the .mmr copy made above (#122): rename / duplicate / delete keep its .mmr.
+        CHECK(!hub.popupOpen() && fs::exists(my / "Renamed One.mmr"), "Rename via the hub");
         CHECK(hub.focusedLevel() && hub.focusedLevel()->name == "Renamed One", "Focus follows the renamed level");
         hub.update(press(&UiInput::confirm));
         hub.runAction("Duplicate");
-        CHECK(fs::exists(my / "Renamed One (copy).sfmb_map") && hub.shownCount() == 4, "Duplicate via the hub");
+        CHECK(fs::exists(my / "Renamed One (copy).mmr") && hub.shownCount() == 4, "Duplicate via the hub");
         hub.update(press(&UiInput::confirm));
         hub.runAction("Delete");
         CHECK(hub.popupOpen(), "Delete asks first");
         hub.update(press(&UiInput::confirm));  // default answer: No
-        CHECK(fs::exists(my / "Renamed One (copy).sfmb_map"), "The default answer keeps the file");
+        CHECK(fs::exists(my / "Renamed One (copy).mmr"), "The default answer keeps the file");
         hub.update(press(&UiInput::confirm));
         hub.runAction("Delete");
         hub.runAction("Yes, delete it");
-        CHECK(!fs::exists(my / "Renamed One (copy).sfmb_map") && hub.shownCount() == 3, "Delete via the hub");
+        CHECK(!fs::exists(my / "Renamed One (copy).mmr") && hub.shownCount() == 3, "Delete via the hub");
         // Search
         hub.filter().title = "renamed";
         hub.applyFilter();

@@ -313,7 +313,14 @@ ClassicExport makeClassicExport(const Level& lv) {
                 if (tilesMatchGrid(before))
                     for (uint16_t t : before.tiles) subSlopes += (t >= kSlopeFirst && t <= kSlopeLast) ? 1 : 0;
                 Level& sl = c.level;
-                stripStage(sl, true, removed);
+                // Strip the entry's own JSON, not levelFromJson's normalised copy (a 2019 sub-stage's item Index values
+                // are renumbered there): only fields and objects are dropped, TileData is re-encoded only when tiles change.
+                sl.raw = s;
+                Tally mine;
+                stripStage(sl, true, mine);
+                // A sub-stage with nothing to strip stays exactly as it was (levelFromJson normalises a few keys).
+                if (mine.rows.empty() && sl.tiles == before.tiles) continue;
+                for (const auto& [what, n] : mine.rows) removed.bump(what, n);
                 json out = sl.raw;
                 if (sl.tiles != before.tiles) out["TileData"] = encodeTileData16(sl.tiles);
                 s = std::move(out);

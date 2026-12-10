@@ -194,7 +194,15 @@ static void dataChecks(const std::vector<std::string>& dirs, const fs::path& tmp
                 bad.push_back("round trip threw: " + e.path().string() + ": " + ex.what());
             }
             try {
-                const bool works = compat::revivalOnlyFeatures(lv).empty();
+                // "Works in the original", sub-stages included (revivalOnlyFeatures reads the main stage only; a sub-stage's
+                // own keys such as Name are not level fields).
+                bool works = compat::revivalOnlyFeatures(lv).empty();
+                if (auto subs = lv.raw.find("SubStage"); works && subs != lv.raw.end() && subs->is_array())
+                    for (const json& s : *subs) {
+                        if (!s.is_object()) continue;
+                        for (const auto& f : compat::revivalOnlyFeatures(levelFromJson(s, "sub")))
+                            if (f.rfind("unknown level fields", 0) != 0) works = false;
+                    }
                 const compat::ClassicExport c = compat::exportClassic(lv, (tmp / "cl.sfmb_map").string());
                 const Level reread = loadLevel((tmp / "cl.sfmb_map").string());
                 const auto left = compat::revivalOnlyFeatures(reread);
@@ -210,8 +218,22 @@ static void dataChecks(const std::vector<std::string>& dirs, const fs::path& tmp
                         std::string keys;
                         const json a = levelToJson(reread), b = levelToJson(lv);
                         for (auto it = b.begin(); it != b.end(); ++it)
-                            if (!a.contains(it.key()) || a[it.key()] != it.value()) keys += " " + it.key();
-                        bad.push_back("classic changed an original level: " + e.path().string() + ":" + keys);
+                            if (!a.contains(it.key()) || a[it.key()] != it.value()) {
+                                keys += " " + it.key();
+                                // Sub-stage lists: which entry and key differ.
+                                if (it.value().is_array() && a.contains(it.key()) && a[it.key()].is_array())
+                                    for (size_t i = 0; i < it.value().size() && i < a[it.key()].size(); ++i)
+                                        if (a[it.key()][i].is_object() && it.value()[i].is_object())
+                                            for (auto k = it.value()[i].begin(); k != it.value()[i].end(); ++k)
+                                                if (!a[it.key()][i].contains(k.key()) || a[it.key()][i][k.key()] != k.value())
+                                                    keys += " [" + std::to_string(i) + "]." + k.key() + "=" +
+                                                            k.value().dump().substr(0, 40) + " vs " +
+                                                            a[it.key()][i].value(k.key(), json()).dump().substr(0, 40);
+                            }
+                        std::string why;
+                        for (const auto& r : c.removed) why += " -" + r;
+                        for (const auto& r : c.converted) why += " ~" + r;
+                        bad.push_back("classic changed an original level: " + e.path().string() + ":" + keys + why);
                     }
                 }
             } catch (const std::exception& ex) {
