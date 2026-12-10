@@ -441,6 +441,24 @@ uint32_t areaRgb(Area a) {
 
 Area area() { return st().area; }
 
+AreaScope::AreaScope(Area a) {
+    const State& g = st();
+    area_ = g.area;
+    style_ = g.style;
+    tint_ = g.tint;
+    accentChoice_ = g.accentChoice;
+    started_ = g.started;
+    setArea(a);
+}
+
+AreaScope::~AreaScope() {
+    State& g = st();
+    g.area = area_;
+    if (!started_) return;
+    g.style += '\x01';  // whatever was drawn inside (its own setStyle too): derive the saved colours again
+    setStyle(style_, tint_, accentChoice_);
+}
+
 void setArea(Area a) {
     State& g = st();
     if (g.started && g.area == a) return;

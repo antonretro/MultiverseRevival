@@ -325,6 +325,14 @@ int main() {
         kit::setArea(kit::Area::Adventure);
         CHECK(kit::look().accent == adventure, "Two area changes in one frame still land on the last area's accent at once");
         kit::setArea(kit::Area::None);
+        // #151: the closing menu's fade draws in the OLD screen's colour and leaves the new screen's look as it was.
+        const kit::Argb here = kit::look().accent;
+        {
+            const kit::AreaScope own(kit::Area::Levels);
+            CHECK(kit::look().accent == levels, "AreaScope: the old screen is drawn in its own area colour");
+            kit::setStyle("SMB", 0, kit::AntonCutRed);  // what a screen's own drawUi may do
+        }
+        CHECK(kit::area() == kit::Area::None && kit::look().accent == here, "AreaScope: the current look comes back after it");
         anim::setReduceMotion(false);
     }
 
