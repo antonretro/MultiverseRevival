@@ -205,7 +205,18 @@ int main(int argc, char** argv) {
         std::printf("             text treatment: %s (letters: %s)\n", StyleHud::treatmentName(hud.treatment()), StyleHud::treatmentName(hud.letters()));
         if (hud.bakedOutline())  // the pictures carry their own outline; the shared-font letters must still get a treatment
             CHECK(hud.letters() != HudTreatment::None, tag + "baked-outline art: the letters still get a treatment"); 
+        if (hud.treatment() == HudTreatment::None && !hud.bakedOutline() && hud.tint() == 0xFFFFFFFF) {  // flat white HUD
+            hud.setSky(0xF6F4EC);
+            CHECK(hud.treatment() == HudTreatment::Outline, tag + "light sky: the flat white HUD gets an outline");
+            hud.setSky(0x5C94FC);
+            CHECK(hud.treatment() == HudTreatment::None, tag + "SMB1's blue sky: unchanged");
+            hud.setOutlineMode(2);  // the game's default (Options > Text outline Off)
+            hud.setSky(0xF6F4EC);
+            CHECK(hud.treatment() == HudTreatment::Outline && hud.letters() == HudTreatment::Outline, tag + "light sky wins over Off");
+            hud.setOutlineMode(0);
+        }
     }
+    CHECK(StyleHud::isLightSky(0xF6F4EC) && !StyleHud::isLightSky(0x5C94FC) && !StyleHud::isLightSky(0x000000), std::string("light sky rule"));
     CHECK(ownSheets > 0, std::string("at least one style ships its own Hud.sprite"));
 
     // Labels: drawn with the software renderer onto each sheet.
