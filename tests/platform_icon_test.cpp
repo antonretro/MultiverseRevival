@@ -319,6 +319,47 @@ int behindGroundCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, cons
     return failed;
 }
 
+// A pipe starting inside a platform's body, under its top row (a mushroom stem), stays in front of it (2.1: pipe 45 over
+// body 14); one coming from above the top row sinks into the platform. Returns failures.
+int pipeStemCheck(SDL_Renderer* r, SDL_Texture* target, LevelViewer& v, const std::string& style, const std::string& theme,
+                  const std::string& outDir) {
+    auto stage = [&](int pipeDy) {  // pipeDy: the pipe's top row from the platform's top row; -100 = no pipe
+        v.newLevel("Pipe stem test");
+        v.levelData()["GameTheme"] = style;
+        v.levelData()["Theme"] = theme;
+        v.applySettings();
+        const int top = v.level().heightTiles - 9;
+        v.levelData()["MapObject"].push_back({{"Type", 1021}, {"X", 9}, {"Y", top}, {"Width", 4}, {"Height", 4}});
+        if (pipeDy != -100) v.levelData()["MapObject"].push_back({{"Type", 1001}, {"X", 10}, {"Y", top + pipeDy}, {"Length", 5}});
+        v.objectsChanged();
+        v.setCamera(0, 1e9);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, false);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, false);
+        Img img = grab(r, target, v);
+        gEditCamX = static_cast<int>(std::lround(v.cameraX()));
+        gEditCamY = static_cast<int>(std::lround(v.cameraY()));
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Background, true);
+        v.setSceneLayerVisible(LevelViewer::SceneLayer::Decorations, true);
+        return img;
+    };
+    stage(-100);  // warm-up
+    const Img alone = stage(-100), hang = stage(1), sunk = stage(-2);
+    const int top = v.level().heightTiles - 9;
+    auto changed = [&](const Img& img) {  // the pipe columns, platform rows below the top one
+        int n = 0;
+        for (int y = std::max(0, (top + 1) * 16 - gEditCamY); y < std::min(kH, (top + 4) * 16 - gEditCamY); ++y)
+            for (int x = std::max(0, 10 * 16 - gEditCamX); x < std::min(kW, 12 * 16 - gEditCamX); ++x)
+                if (dist(alone.at(x, y), img.at(x, y)) > 6) ++n;
+        return n;
+    };
+    const int shown = changed(hang), covered = changed(sunk);
+    const bool ok = shown > 400 && covered < shown / 2;
+    if (!outDir.empty()) savePng(hang, fs::path(outDir) / ("stem_" + style + ".png"));
+    std::printf("%-10s %-18s %s  %d px of the hanging pipe shown, %d px of the sunk one\n", style.c_str(), "pipe under cap",
+                ok ? "ok  " : "FAIL", shown, covered);
+    return ok ? 0 : 1;
+}
+
 // A sideways pipe in front of the ground on a wall's edge column (Anthony, NSMBWii 1-1 Goomba Plains): the wall column
 // right of the pipe must get an edge piece, not the interior it gets when the hidden column still counts as ground.
 // Saves pipewall_<style>.png with --out. Returns failures.
@@ -503,6 +544,7 @@ int main(int argc, char** argv) {
         failed += pipeWallEdgeCheck(r, target, v, style, theme, outDir);
         ++checked;
         failed += behindGroundCheck(r, target, v, style, theme, outDir);
+        failed += pipeStemCheck(r, target, v, style, theme, outDir);
         checked += 6;
         const std::set<int> hidden = v.noArtTypes();
         for (const Kind& k : kKinds) {
