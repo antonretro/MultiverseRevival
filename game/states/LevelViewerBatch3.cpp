@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include "engine/audio/Audio.h"
 #include "engine/platform/Vfs.h"
@@ -214,6 +215,8 @@ void LevelViewer::flushLevelMessage() {
     dlg_.portraitW = m.portraitSrc.w;
     dlg_.portraitH = m.portraitSrc.h;
     dlg_.portraitFlip = m.portraitFlip;
+    dlg_.playerX = playing_ ? static_cast<int>(player_.x() - camX_) : -1;  // the bubble keeps off Mario (variant 3)
+    dlg_.playerY = playing_ ? static_cast<int>(player_.y() - camY_) : -1;
 }
 
 bool LevelViewer::dialogueBlocking() const {
@@ -260,7 +263,11 @@ bool LevelViewer::showFirstDialogueForShots() {
     for (size_t i = 0; i < b3_.npcs.size(); ++i) {
         if (b3_.npcs[i].message().empty()) continue;
         const float x = b3_.npcs[i].x(), y = b3_.npcs[i].y();
-        startPlaytest(std::max(8.0f, x - 40), y);
+        // MVR_SHOT_DLG_SIDE=left / right (dialogue proof shots): Mario starts 120 px right / left of the speaker, so the
+        // camera puts the speaker on the left / right of the screen.
+        const char* side = std::getenv("MVR_SHOT_DLG_SIDE");
+        const float off = !side ? -40.0f : (side[0] == 'l' || side[0] == 'L') ? 120.0f : -120.0f;
+        startPlaytest(std::max(8.0f, x + off), y);
         if (i < b3_.npcs.size()) b3_.npcs[i].startTalk();
         return true;
     }

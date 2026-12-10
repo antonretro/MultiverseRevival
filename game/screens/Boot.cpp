@@ -332,7 +332,13 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
                 } catch (const std::exception&) {}
             }
             if (shotSkin) {
-                if (viewer.dialogue().on) viewer.setDialogueLayout(drawDialogue(r, *shotSkin, viewer.dialogue(), false));
+                // MVR_SHOT_STILL=1: drawn as with Reduce motion (no pop-in fade): a still of the open box at any tick.
+                if (viewer.dialogue().on) {
+                    DialogueView dv = viewer.dialogue();
+                    const bool still = std::getenv("MVR_SHOT_STILL") != nullptr;
+                    if (still) { dv.reveal = 1 << 20; dv.openTicks = 1 << 10; dv.pageTicks = dv.idleTicks = 1 << 20; }  // the page fully typed
+                    viewer.setDialogueLayout(drawDialogue(r, *shotSkin, dv, still));
+                }
                 drawClassicDialogueText(r, *shotSkin, viewer.classicDialogueText());
             }
         }

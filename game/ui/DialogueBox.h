@@ -10,6 +10,8 @@
 // close hint. Look: a style-aware card (cream with dark ink for the SMB-era styles, dark with white text for the rest),
 // the speaker's name plate with an icon, a tail to the speaker when it is on screen, a short pop-in (none with Reduce
 // motion). Options > Menu look: Classic keeps the Beta 4 pixel box (game/ui/MessageBox.h), drawn in the world pass.
+// Beta 6 #62c (the default look, variant 3): a speech bubble instead: one shape with its tail, placed just above (or below) the
+// speaker so the tail points at them, never over Mario; signs / Message Blocks get no tail; a plain name tab; no portrait.
 #include <cmath>
 #include <string>
 #include <vector>
@@ -44,6 +46,7 @@ struct DialogueView {
     SDL_Texture* portrait = nullptr;  // the speaker's own sprite frame in the portrait disc (else the kind's icon)
     int portraitX = 0, portraitY = 0, portraitW = 0, portraitH = 0;  // its rectangle on the sheet
     bool portraitFlip = false;
+    int playerX = -1, playerY = -1;  // Mario on the world view (world pixels: centre x, feet y), -1 = none: the bubble keeps off him
 };
 
 // Text effects (b55, ours). 0 Typewriter is the default: steady letter by letter with the soft "Text" tick. Inline tags give one

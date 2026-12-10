@@ -22,8 +22,17 @@ namespace {
 
 // Beta 6 #62b: look variants for Anthony to pick from (0 = today's box, the default; 1 = clean modern panel; 2 = game-style box for retro
 // styles). Chosen only by the MVR_DIALOGUE_VARIANT environment variable for now, so the shots can be rendered by the real kit.
+// 3 = the speech bubble (Beta 6 #62c, Anthony: "why does the dialogue box have to be so garbage?"): one shape with its tail (same
+// fill, one border all the way round, no seam), the tail at the speaker's x and the bubble above or below them so it points at who
+// talks; no tail for a sign or a Message Block; the name in a plain tab (no icon); no portrait ("the arrow is pointing to that
+// person anyways"), so the text has the full width; never over Mario. Variant 3 is the default from Beta 6 (Anthony's pick); the
+// portrait panel of variant 1 is no longer selectable (1 shows 2, its no-portrait sibling); 0 / 2 stay for comparison shots.
 int dlgVariant() {
-    static const int v = [] { const char* e = std::getenv("MVR_DIALOGUE_VARIANT"); return e ? std::clamp(std::atoi(e), 0, 2) : 0; }();
+    static const int v = [] {
+        const char* e = std::getenv("MVR_DIALOGUE_VARIANT");
+        const int n = e ? std::clamp(std::atoi(e), 0, 3) : 3;
+        return n == 1 ? 2 : n;
+    }();
     return v;
 }
 
@@ -278,9 +287,11 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     const int var = dlgVariant();
     // #62b (Anthony: "the text goes way too close to the edge"): ONE inner padding on all four sides, about a text line (at least 16
     // units, 10 on the 1:1 pixel screens); the wrap width is the box minus 2 pads, the portrait-to-text gap is the same pad.
-    const float pad = std::max(pixel ? 10.0f : 16.0f, lineH), nameH = d.speaker.empty() ? 0.0f : (pixel ? 15.0f : 15.0f);
+    const float pad = var == 3 ? (pixel ? 8.0f : 12.0f) : std::max(pixel ? 10.0f : 16.0f, lineH);
+    const float nameH = d.speaker.empty() ? 0.0f : var == 3 ? (pixel ? 13.0f : 14.0f) : 15.0f;
     const float hintH = d.blocking ? (pixel ? 13.0f : 12.0f) : 0.0f;
-    const float iconW = var == 1 ? 18.0f : var == 2 ? 0.0f : (pixel ? 20.0f : 26.0f), iconGap = var == 2 ? 0.0f : pad;  // the portrait disc and its gap
+    // The portrait disc and its gap (variants 2 and 3 have none: the text takes the full width).
+    const float iconW = var == 1 ? 18.0f : var >= 2 ? 0.0f : (pixel ? 20.0f : 26.0f), iconGap = var >= 2 ? 0.0f : pad;
     const float lineGap = var > 0 ? 0.4f : 1.0f;  // an empty line (a paragraph break) is this fraction of a line: the title sits close to its body
     const float inset = static_cast<float>(sl.hudInsetX()) * k;  // TV-safe margins follow the HUD's
     const float W = std::min(cv.w - 2 * std::max(pixel ? 6.0f : 20.0f, inset), pixel ? cv.w - 12 : 320.0f);
@@ -299,7 +310,9 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     // measured in Regular, so the drawn line ran past the box edge), so a short line never makes a tight box.
     float longest = 0;
     for (const std::string& l : pg.lines) longest = std::max(longest, kit::textW(l, size, kit::Weight::Bold));
-    const float boxW = std::clamp(longest + textX0 + pad, W * 0.8f, W);
+    // Variant 3: a bubble as wide as its text (at least room for the button and the name), not a full-width card.
+    const float minW3 = std::min(W, std::max(pixel ? 96.0f : 120.0f, (d.speaker.empty() ? 0.0f : kit::textW(d.speaker, pixel ? pane::kBody : 6.0f, kit::Weight::Heavy) + 4 * pad)));
+    const float boxW = var == 3 ? std::round(std::clamp(longest + textX0 + pad + 1, minW3, W)) : std::clamp(longest + textX0 + pad, W * 0.8f, W);
     auto lineAdv = [&](size_t li) { return pg.lines[li].empty() ? lineH * lineGap : lineH; };  // a paragraph break is a short step in variants 1 / 2
     float textH = 0;
     for (size_t li = 0; li < pg.lines.size(); ++li) textH += lineAdv(li);
@@ -308,7 +321,56 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
     // Always at the top, under the HUD (Anthony: "never below Mario"); never moves.
     const float hudBottom = std::max(static_cast<float>(sl.worldToUiY(36)) * k, cv.h * 0.15f);
     const float y = std::round(std::max(pixel ? 4.0f : 8.0f, std::min(hudBottom, cv.h * 0.2f)) + nameH * 0.6f);
-    const kit::FRect box{std::round((cv.w - boxW) / 2), y, boxW, boxH};
+    kit::FRect box{std::round((cv.w - boxW) / 2), y, boxW, boxH};
+
+    // Variant 3: where the bubble goes and where its tail points (kit units). A speaker (an NPC, the princess) gets the bubble just
+    // above their head, the tail pointing down at them; if that does not fit under the HUD or would cover Mario, just below their
+    // feet with the tail pointing up. A sign / Message Block: no tail, at the top (at the bottom when Mario is up there).
+    const float bw3 = pixel ? 1.0f : 1.5f;      // the border, all the way round bubble + tail
+    const float rad3 = pixel ? 4.0f : 6.0f;     // corner radius (a rectangle holds things: small, not a pill)
+    const float tw3 = pixel ? 5.0f : 7.0f;      // the tail's half width where it meets the bubble
+    bool tail3 = false, tailUp3 = false;
+    float tailOffX3 = 0, tailLen3 = 0;           // tail x from the bubble's left; length from the bubble's edge to the tip
+    if (var == 3) {
+        const float margin = std::max(pixel ? 4.0f : 8.0f, inset);
+        // Clear of every style's HUD rows (NSMB's coin row ends near world y 44) with the name tab over the top edge.
+        const float topMin = std::max(y, std::round(static_cast<float>(sl.worldToUiY(46)) * k + nameH * 0.6f + bw3)), botMax = cv.h - margin;
+        kit::FRect me{-1e4f, -1e4f, 0, 0};       // Mario (about 16 x 30 world pixels over his feet)
+        if (d.playerX >= 0 && d.playerY >= 0) {
+            const float x0 = static_cast<float>(sl.worldToUiX(d.playerX - 9)) * k, x1 = static_cast<float>(sl.worldToUiX(d.playerX + 9)) * k;
+            const float y0 = static_cast<float>(sl.worldToUiY(d.playerY - 30)) * k, y1 = static_cast<float>(sl.worldToUiY(d.playerY)) * k;
+            me = {x0, y0, x1 - x0, y1 - y0};
+        }
+        auto hitsMe = [&](const kit::FRect& a) { return a.x < me.r() && me.x < a.r() && a.y - nameH < me.b() && me.y < a.b(); };
+        const bool speaks = (d.kind == DialogueView::Kind::Npc || d.kind == DialogueView::Kind::Princess) && d.srcX >= 0 && d.srcY >= 0;
+        bool placed = false;
+        if (speaks) {
+            const float sx = static_cast<float>(sl.worldToUiX(d.srcX)) * k;
+            const float head = static_cast<float>(sl.worldToUiY(d.srcY - 2)) * k, feet = static_cast<float>(sl.worldToUiY(d.srcY + 26)) * k;
+            const float tailMin = pixel ? 7.0f : 10.0f;
+            box.x = std::round(std::clamp(sx - boxW / 2, margin, std::max(margin, cv.w - margin - boxW)));
+            const float edge = rad3 + tw3 + bw3 + 1;  // the tail stays clear of the rounded corners
+            tailOffX3 = std::clamp(sx - box.x, edge, boxW - edge);
+            // Above the speaker: the bubble's bottom border tailMin over the head; up to the HUD line if needed (a longer tail).
+            const float above = std::round(head - tailMin - bw3 - boxH);
+            const kit::FRect aboveBox{box.x, std::max(topMin, above), boxW, boxH};
+            const float aboveLen = head - (aboveBox.b() + bw3);
+            const float below = std::round(feet + tailMin + bw3 + nameH * 0.6f);
+            const kit::FRect belowBox{box.x, below, boxW, boxH};
+            if (aboveLen >= tailMin * 0.6f && !hitsMe(aboveBox)) {
+                box.y = aboveBox.y; tail3 = true; tailUp3 = false; tailLen3 = aboveLen; placed = true;
+            } else if (belowBox.b() + bw3 <= botMax && !hitsMe(belowBox)) {
+                box.y = belowBox.y; tail3 = true; tailUp3 = true; tailLen3 = belowBox.y - bw3 - feet; placed = true;
+            } else if (aboveLen >= tailMin * 0.6f) {  // both cover Mario: above the speaker anyway (the speaker is the point)
+                box.y = aboveBox.y; tail3 = true; tailUp3 = false; tailLen3 = aboveLen; placed = true;
+            }
+        }
+        if (!placed) {
+            box.x = std::round((cv.w - boxW) / 2);
+            box.y = topMin;
+            if (hitsMe(box)) box.y = std::round(botMax - bw3 - boxH);
+        }
+    }
 
     // Pop-in: 8 ticks of fade + a small drop (none with Reduce motion).
     const float t = reduceMotion ? 1.0f : std::clamp(static_cast<float>(d.openTicks) / 8.0f, 0.0f, 1.0f);
@@ -323,14 +385,32 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
 
     const bool cream = smbEraStyle(d.style);
     // Solid: a see-through box let bright blocks behind it read as drawn over the box (Anthony's NSMBU shot).
-    const kit::Argb fill = cream ? kit::argb(0xFCF4DA) : kit::argb(0x14182C);
-    const kit::Argb ink = cream ? kit::argb(0x2E2E4B) : kit::argb(0xFFFFFF);
-    const kit::Argb rim = cream ? kit::argb(0x2E2E4B) : kit::withAlpha(kit::argb(0xF0F0FF), 0.55f);
-    const float rad = var == 1 ? (pixel ? 5.0f : 8.0f) : var == 2 ? 1.0f : (pixel ? 3.0f : 4.0f), px1 = 1.0f / cv.scale;
+    // Variant 3: a speech bubble as in the Mario games: cream paper with navy ink for the SMB-era styles (their message box's
+    // colours), a white bubble with dark ink for the rest (NSMB / Wonder speech bubbles); one dark border round bubble and tail.
+    const kit::Argb fill = var == 3 ? (cream ? kit::argb(0xFCF4DA) : kit::argb(0xFFFFFF)) : cream ? kit::argb(0xFCF4DA) : kit::argb(0x14182C);
+    const kit::Argb ink = var == 3 ? (cream ? kit::argb(0x2E2E4B) : kit::argb(0x1F2238)) : cream ? kit::argb(0x2E2E4B) : kit::argb(0xFFFFFF);
+    const kit::Argb rim = var == 3 ? ink : cream ? kit::argb(0x2E2E4B) : kit::withAlpha(kit::argb(0xF0F0FF), 0.55f);
+    const float rad = var == 1 ? (pixel ? 5.0f : 8.0f) : var == 2 ? 1.0f : var == 3 ? rad3 : (pixel ? 3.0f : 4.0f), px1 = 1.0f / cv.scale;
 
-    kit::shadow(r, b, rad, 2);
+    if (var == 3) {
+        // ONE shape: the border colour first (bubble grown by the border + the tail grown by the border, its tip pushed out so the
+        // sides stay as thick as the rest), then the fill (bubble + tail, the tail's base reaching inside the bubble so it covers
+        // the border line where they join): no seam, no gap, the border runs on round the tail.
+        kit::shadow(r, b.inset(-bw3), rad + bw3, 1);
+        const float dir = tailUp3 ? -1.0f : 1.0f;
+        const float e = tailUp3 ? b.y : b.b();  // the fill's edge the tail grows from
+        const float tx = b.x + tailOffX3, L = std::max(4.0f, tailLen3 - bw3 * 0.5f);
+        const float a = bw3 * std::sqrt(tw3 * tw3 + L * L) / tw3;  // the outer tip's extra length for an even border
+        const float in = bw3 + 1.0f;                                // how far the tail's base reaches into the bubble
+        const float hwIn = tw3 * (L + in) / L, hwOut = tw3 * (L + in + a) / L;
+        kit::roundFill(r, b.inset(-bw3), rad + bw3, rim);
+        if (tail3) kit::triangle(r, tx - hwOut, e - dir * in, tx + hwOut, e - dir * in, tx, e + dir * (L + a), rim);
+        kit::roundFill(r, b, rad, fill);
+        if (tail3) kit::triangle(r, tx - hwIn, e - dir * in, tx + hwIn, e - dir * in, tx, e + dir * L, fill);
+    }
+    if (var != 3) kit::shadow(r, b, rad, 2);
     // The tail to the speaker, when it is below the box on screen.
-    if (d.srcX >= 0 && d.srcY >= 0) {
+    if (var != 3 && d.srcX >= 0 && d.srcY >= 0) {
         const float sx = static_cast<float>(sl.worldToUiX(d.srcX)) * k, sy = static_cast<float>(sl.worldToUiY(d.srcY)) * k;
         if (sy > b.b() + 4 && sx > b.x + 8 && sx < b.r() - 8 && ease >= 1) {
             const float tw = pixel ? 5.0f : 6.0f, th = pixel ? 5.0f : 6.0f;
@@ -338,8 +418,10 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
             kit::triangle(r, sx - tw + 1.5f, b.b() - 1.5f, sx + tw - 1.5f, b.b() - 1.5f, sx, b.b() + th - 1.6f, fill);
         }
     }
-    kit::roundFill(r, b, rad, fill);
-    kit::roundFrame(r, b, rad, var == 2 ? 2.0f : pixel ? 1.0f : std::max(px1, 2.0f / 3), rim);
+    if (var != 3) {
+        kit::roundFill(r, b, rad, fill);
+        kit::roundFrame(r, b, rad, var == 2 ? 2.0f : pixel ? 1.0f : std::max(px1, 2.0f / 3), rim);
+    }
 
     // The speaker's colour: the portrait disc and the name pill (Message Blocks and the like: the style's accent, no pill).
     const kit::Argb pc = speakerColour(d.speaker, d.kind, L.accent);
@@ -364,8 +446,21 @@ DialogueLayout drawDialogue(SDL_Renderer* r, const UiSkin& skin, const DialogueV
             kit::icon(r, speakerIcon(d.kind), disc.cx(), disc.cy(), iconW * 0.55f, pink, true);
         }
     }
+    // Variant 3: the name in a plain tab on the bubble's top edge (no icon; a rectangle with the bubble's border, in the speaker's
+    // colour). It moves to the right end when the tail comes out of the top-left.
+    if (var == 3 && !d.speaker.empty()) {
+        const float ns = pixel ? pane::kBody : 6.0f;
+        const float pw = std::round(kit::textW(d.speaker, ns, kit::Weight::Heavy) + (pixel ? 10.0f : 14.0f));
+        const float hopPx = pixel ? std::round(hop) : hop;
+        float px = b.x + pad - 2;
+        if (tail3 && tailUp3 && b.x + tailOffX3 - tw3 - 3 < px + pw + bw3) px = b.r() - pad + 2 - pw;
+        const kit::FRect tab{px, b.y - nameH * 0.6f - hopPx, pw, nameH};
+        kit::roundFill(r, tab.inset(-bw3), 3.0f + bw3, rim);
+        kit::roundFill(r, tab, 3.0f, pc);
+        kit::textMid(r, d.speaker, tab.cx(), tab.y, tab.h, ns, pink, kit::Align::Center, kit::Weight::Heavy);
+    }
     // The name pill: BOLD, thick, overlapping the top-left edge of the box.
-    if (!d.speaker.empty()) {
+    if (var != 3 && !d.speaker.empty()) {
         const float ns = pixel ? pane::kBody : 5.6f, iw = pixel ? 8.0f : 7.0f;
         const float pw = 8 + iw + 4 + kit::textW(d.speaker, ns, kit::Weight::Heavy) + 10;
         const kit::FRect plate{b.x + pad - 2, b.y - nameH * 0.6f - (pixel ? std::round(hop) : hop), pw, nameH};
