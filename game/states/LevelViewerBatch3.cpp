@@ -2322,12 +2322,28 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Cannons (6024) & Cannon Balls (3037).
-    for (const Cannon& c : band(b3_.cannons, ObjBand::Low)) {
-        enemyFrame(6024, "Cannon", 0x89, c.x(), c.y() - 8.0f, false, c.direction() * 45.0);
-        enemyFrame(6024, "Idle", 0x88, c.x(), c.y(), false, 0.0);
-        for (const CannonBall& ball : c.balls()) {
-            if (!ball.active()) continue;
-            enemyFrame(3037, "Idle", 0x99, ball.x(), ball.y(), ball.vx() > 0);
+    // Every E_Cannon sheet in the data (NSMB, NSMBU, NSMBWii, MarioInKA, CandyArcade, the packs) names its parts "Head",
+    // "Body" and "CannonBall"; the old names "Cannon" / "Idle" matched none, so every style drew the shared Enemy frames
+    // 0x89 / 0x88 / 0x99 (SMW-looking art in NSMBU, #117). The sheet's names first, the old names and frames as the fallback.
+    // The head keeps the 8 px lift: the sheets' Head / Body offsets are bottom anchored like the shared frames.
+    // Head angle: every head picture (E_Cannon Head, shared 0x89) points UP, and Direction is 0 right, 1 down-right, 2 down,
+    // ... 6 up, 7 up-right (Cannon.h, the same table the ball flies by). So the head turns direction * 45 + 90 degrees
+    // (SDL turns clockwise). It turned direction * 45 from up: Direction 5 (up-left, Auto Ship) pointed down-left at the
+    // ground while its balls flew up-left, and Direction 0 pointed up while firing right (#117).
+    {
+        const ESheet* ces = enemySheet(6024);
+        auto has = [&](const char* n) { const SpriteAnimation* a = ces ? ces->sheet.animation(n) : nullptr; return a && !a->frames.empty(); };
+        const char* headAnim = has("Head") ? "Head" : "Cannon";
+        const char* bodyAnim = has("Body") ? "Body" : "Idle";
+        const bool sheetBall = has("CannonBall");
+        for (const Cannon& c : band(b3_.cannons, ObjBand::Low)) {
+            enemyFrame(6024, headAnim, 0x89, c.x(), c.y() - 8.0f, false, c.direction() * 45.0 + 90.0);
+            enemyFrame(6024, bodyAnim, 0x88, c.x(), c.y(), false, 0.0);
+            for (const CannonBall& ball : c.balls()) {
+                if (!ball.active()) continue;
+                if (sheetBall) enemyFrame(6024, "CannonBall", 0x99, ball.x(), ball.y(), ball.vx() > 0);
+                else enemyFrame(3037, "Idle", 0x99, ball.x(), ball.y(), ball.vx() > 0);
+            }
         }
     }
 
