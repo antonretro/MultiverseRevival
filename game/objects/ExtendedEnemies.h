@@ -47,13 +47,18 @@ public:
     float vy() const { return vy_; }
     bool isHiding() const { return hiding_; }
 
+    // A kicked shell kills it (2.1 canBeHit(5) FUN_00487da0, message 0x4a in FUN_00487ff0 [C]).
+    bool defeated() const { return defeated_; }
+    void knockOut() { defeated_ = true; }
+
     // Boo is invulnerable to stomps [C]: its stomp handler only plays "Pressed". Touch hurts, except while it hides [guess].
     bool checkMario(float mx, float my, float mw, float mh) const {
-        return !hiding_ && ghostTouch(x_, y_, 8.0f, mx, my, mw, mh);
+        return !defeated_ && !hiding_ && ghostTouch(x_, y_, 8.0f, mx, my, mw, mh);
     }
 
     // marioFacingRight: true if Mario faces +X, false if Mario faces -X
     void tick(float marioX, float marioY, bool marioFacingRight) {
+        if (defeated_) return;
         if (circling_) {
             const float a = angle_ * 0.017453292f;
             const float cap = kRingRadius * (winged_ ? 2.0f : 1.0f);
@@ -97,7 +102,7 @@ private:
     float y_ = 0;
     float vx_ = 0;
     float vy_ = 0;
-    bool hiding_ = false;
+    bool hiding_ = false, defeated_ = false;
     float cx_ = 0, cy_ = 0, radius_ = 0, angle_ = 0;
     int age_ = 0;
     bool circling_ = false, winged_ = false;
@@ -638,6 +643,7 @@ public:
     bool charging() const { return charging_; }
     bool aimed() const { return charging_ && windup_ >= kWindupTicks; }
     bool gone() const { return gone_; }
+    void knockOut() { gone_ = true; }  // a kicked shell (2.1 canBeHit(5) FUN_0048fff0 refuses only kind 2 [C])
     int frame() const {
         if (charging_) return 126 + ((timer_ % 8) >= 4 ? 1 : 0);
         return 124 + ((timer_ % 16) >= 8 ? 1 : 0);

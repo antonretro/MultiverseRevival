@@ -62,6 +62,16 @@ public:
         return true;
     }
 
+    // A kicked shell (kind 5): the hurt gate FUN_0047ee10 takes it unless lit (0x97), and FUN_0047cc70 case 0x4a hands kind 5
+    // to the base reaction FUN_005aabf0: flipped off the stage, vy = -3, pushed away from the source [C].
+    bool knockAway(float fromX) {
+        if (state_ != State::Walk || carried_) return false;
+        state_ = State::KnockedAway;
+        vx_ = x_ >= fromX ? 1.0f : -1.0f;
+        vy_ = -3.0f;
+        return true;
+    }
+
     void throwBomb(float vx, float vy) {
         carried_ = false;
         vx_ = vx;
