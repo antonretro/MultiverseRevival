@@ -312,7 +312,7 @@ void StyleHud::configure(SDL_Renderer* r, const std::vector<std::string>& roots,
     }
     if (!firstStyleDir.empty())
         if (const unsigned ink = gameBoyInk(firstStyleDir)) {
-            gameBoy_ = true;
+            gameBoy_ = own_ && style.rfind("Gameboy", 0) == 0;  // a Game Boy pack's own dark sheet
             if (!own_) tint_ = ink;  // the shared white HUD in the style's ink; a pack's own sheet keeps its colours
         }
 }

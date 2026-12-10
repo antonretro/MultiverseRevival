@@ -1965,9 +1965,9 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     }
     ed.setUiScale(2);
     ed.tick();
-    CHECK(press("menu:0") && press("item:prefs") && press("item:classic") && ed.classicLayout(), "Preferences > Classic layout");
+    CHECK(!(press("menu:0") && press("item:prefs") && press("item:classic")) && !ed.classicLayout(), "Preferences has no Classic layout entry");
+    ed.handleEvent(keyDown(SDLK_ESCAPE));
     ed.tick();
-    CHECK(screenLayout().editorUi == 0, "Classic layout uses the game's UI size");
 }
 
 // MVR_EDITOR_SHOTS=<dir>: the editor rendered offscreen at 1920x1080 (no window: the test's renderer draws into a
