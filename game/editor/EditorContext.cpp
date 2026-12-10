@@ -64,6 +64,8 @@ std::vector<std::pair<std::string, std::string>> Editor::contextActions() const 
     std::vector<std::pair<std::string, std::string>> a;
     if (modern()) {  // the D7 menu (Anthony: right-click must reach an object's settings)
         if (ctx_.kind == 0) {
+            if (const json* o = const_cast<Editor*>(this)->objectJson(ctx_.ref); o && o->value("Type", 0) == 3068)
+                a.push_back({"edittpl", "Edit custom enemy"});
             a.push_back({"props", "Properties"});
             a.push_back({"delete", "Delete  [Del]"});
             a.push_back({"duplicate", "Duplicate  [Ctrl+D]"});
@@ -91,6 +93,10 @@ std::vector<std::pair<std::string, std::string>> Editor::contextActions() const 
     if (ctx_.kind == 1) {
         if (costume::isCostumeItem(viewer_.itemAt(ctx_.tx, ctx_.ty))) a.push_back({"costume", "Costume...  [C]"});
         a.push_back({"clear", "Clear contents"});
+    }
+    if (ctx_.kind == 0) {
+        const json* o = const_cast<Editor*>(this)->objectJson(ctx_.ref);
+        if (o && o->value("Type", 0) == 3068) a.push_back({"edittpl", "Edit custom enemy"});
     }
     a.push_back({"delete", ctx_.kind == 1 ? "Delete block" : "Delete  [Del]"});
     a.push_back({"copy", "Copy  [Ctrl+C]"});
@@ -144,6 +150,8 @@ void Editor::contextAction(const std::string& id) {
         pick(c.wx, c.wy);
     } else if (id == "fill") {
         fillAt(c.tx, c.ty);
+    } else if (id == "edittpl") {
+        if (const json* o = objectJson(c.ref)) editPlacedEnemy(*o);
     } else if (id == "savetpl") {
         if (json* o = objectJson(c.ref)) {
             pushUndo();

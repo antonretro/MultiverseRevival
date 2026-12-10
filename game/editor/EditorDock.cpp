@@ -298,6 +298,7 @@ void Editor::pickVariant(const DockHit& b, int mouseButton) {
     if (variants.empty()) return;
     int& v = variant_[b.tab * 10000 + b.panel * 100 + b.button];
     if (mouseButton == SDL_BUTTON_RIGHT && variants.size() > 1) v = (v + 1) % static_cast<int>(variants.size());
+    else if (mouseButton == SDL_BUTTON_RIGHT && editCustomTile(variants[0])) return;  // right-click: Edit custom enemy
     armEntry(variants[static_cast<size_t>(std::clamp(v, 0, static_cast<int>(variants.size()) - 1))], true);
 }
 

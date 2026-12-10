@@ -462,6 +462,64 @@ int saveObjectAsTemplate(json& level, json& obj) {
     return static_cast<int>(list.size()) - 1;
 }
 
+json fieldsOf(const json& obj) {
+    json out = json::object();
+    if (obj.is_object())
+        for (const FieldDef& f : fieldDefs()) {
+            if (f.key == "ID") continue;
+            if (auto it = obj.find(f.key); it != obj.end() && !it->is_null()) out[f.key] = *it;
+        }
+    return out;
+}
+
+int templateFor(const json& level, const json& obj) {
+    const auto list = level.find("CustomEnemyTemplate");
+    if (list == level.end() || !list->is_array()) return -1;
+    const std::string id = obj.value("TemplateID", std::string());
+    const json own = fieldsOf(obj);
+    for (size_t i = 0; i < list->size(); ++i) {
+        const json& t = (*list)[i];
+        if (!t.is_object()) continue;
+        if (!id.empty()) {
+            if (idOf(t) == id) return static_cast<int>(i);
+            continue;
+        }
+        bool same = !own.empty();
+        for (const auto& [k, v] : own.items())
+            if (!t.contains(k) || t[k] != v) same = false;
+        if (same) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+int updatePlacedCopies(json& level, const std::string& templateId, const json& objFields, const json& before, const json& after,
+                       const std::string& assignId) {
+    std::vector<std::string> changed;
+    for (const FieldDef& f : fieldDefs())
+        if (f.key != "ID" && before.value(f.key, json()) != after.value(f.key, json())) changed.push_back(f.key);
+    int copies = 0;
+    std::function<void(json&)> walk = [&](json& j) {
+        if (j.is_object() && j.value("Type", json()) == 3068) {
+            const std::string named = j.value("TemplateID", std::string());
+            const bool inline_ = named.empty() && !objFields.empty() && fieldsOf(j) == objFields;
+            if (!inline_ && (named.empty() || named != templateId)) return;
+            ++copies;
+            for (const std::string& k : changed) {
+                if (!inline_ && !j.contains(k)) continue;  // it takes this one from the template already
+                if (after.contains(k)) j[k] = after[k];
+                else j.erase(k);
+            }
+            if (inline_ && !assignId.empty()) j["TemplateID"] = assignId;
+            return;
+        }
+        if (j.is_object() || j.is_array())
+            for (json& child : j) walk(child);
+    };
+    for (auto it = level.begin(); it != level.end(); ++it)
+        if (it.key() != "CustomEnemyTemplate") walk(it.value());
+    return copies;
+}
+
 namespace {
 
 // Every string under TemplateID / TransformID (`refs`), or every string at all (!`keyed`: how pictures are named).
@@ -676,6 +734,11 @@ void EnemyTemplateEditor::open(SDL_Renderer* r, const json& level, int index) {
     pictureKey_.clear();
     loadPictures(level.contains("Texture") ? level["Texture"] : json::array());
     restart();
+}
+
+void EnemyTemplateEditor::load(const json& tpl) {
+    tpl_ = tpl;
+    changed();
 }
 
 void EnemyTemplateEditor::addDonors(const std::vector<std::pair<std::string, json>>& more) {
@@ -1280,7 +1343,38 @@ void Editor::openEnemyTemplate(int index) {
     }
     tplEd_.open(r_, level, index);
     tplEd_.addDonors(donors);
+    tplReturn_ = Mode::Manage;
+    tplPlaced_ = false;
     mode_ = Mode::EnemyTemplate;
+}
+
+void Editor::editPlacedEnemy(const json& obj) {
+    const json copy = obj;  // openEnemyTemplate must not outlive a reference into the level
+    const int index = enemytpl::templateFor(viewer_.levelData(), copy);
+    openEnemyTemplate(index);
+    tplObjFields_ = enemytpl::fieldsOf(copy);
+    json working = tplEd_.working();
+    if (index < 0) working = json{{"ID", working.value("ID", std::string("Enemy1"))}};  // not the new-enemy starter
+    for (const auto& [k, v] : tplObjFields_.items()) working[k] = v;
+    tplEd_.load(working);
+    tplOpened_ = tplEd_.working();
+    tplPlaced_ = true;
+    tplReturn_ = Mode::Edit;
+}
+
+bool Editor::editCustomTile(const PaletteEntry& entry) {
+    if (entry.type != 3068 || !*entry.tpl) return false;
+    const std::vector<std::string> ids = enemytpl::templateIds(viewer_.levelData());
+    const auto it = std::find(ids.begin(), ids.end(), std::string(entry.tpl));
+    if (it == ids.end()) return false;  // a "My library" tile
+    const json& list = viewer_.levelData()["CustomEnemyTemplate"];
+    for (size_t i = 0; i < list.size(); ++i)
+        if (list[i].is_object() && list[i].value("ID", std::string()) == *it) {
+            openEnemyTemplate(static_cast<int>(i));
+            tplReturn_ = Mode::Edit;
+            return true;
+        }
+    return false;
 }
 
 void Editor::handleEnemyTemplateEvent(const SDL_Event& e) {
@@ -1288,8 +1382,8 @@ void Editor::handleEnemyTemplateEvent(const SDL_Event& e) {
         case EnemyTemplateEditor::Result::Save: commitEnemyTemplate(); break;
         case EnemyTemplateEditor::Result::Cancel:
             tplEd_.close();
-            mode_ = Mode::Manage;
-            toast("Template not saved");
+            mode_ = tplReturn_;
+            toast(tplPlaced_ ? "Enemy not changed" : "Template not saved");
             break;
         case EnemyTemplateEditor::Result::DrawPicture: {
             const int index = tplEd_.pictureIndexToEdit(viewer_.levelData());
@@ -1307,6 +1401,11 @@ void Editor::handleEnemyTemplateEvent(const SDL_Event& e) {
 // one undo step; a changed ID renames every TemplateID / TransformID that named it.
 void Editor::commitEnemyTemplate() {
     json& level = viewer_.levelData();
+    if (tplPlaced_ && tplEd_.working() == tplOpened_) {  // looked, changed nothing: the level stays as it was
+        tplEd_.close();
+        mode_ = tplReturn_;
+        return;
+    }
     pushUndo();
     json tpl = tplEd_.working();
     const std::string oldId = tplEd_.originalId();
@@ -1332,11 +1431,15 @@ void Editor::commitEnemyTemplate() {
             if (std::none_of(art.begin(), art.end(), [&](const json& a) { return a.value("ID", std::string()) == id; })) art.push_back(t);
         }
     }
+    int copies = 0;
+    if (tplPlaced_)
+        copies = enemytpl::updatePlacedCopies(level, newId, tplObjFields_, tplOpened_, tplEd_.working(), index < 0 ? newId : std::string());
     viewer_.objectsChanged();
     markDirty();
     tplEd_.close();
-    mode_ = Mode::Manage;
-    toast("Saved template " + newId);
+    mode_ = tplReturn_;
+    toast(tplPlaced_ ? "Saved " + newId + ": " + std::to_string(copies) + (copies == 1 ? " enemy updated" : " enemies updated")
+                     : "Saved template " + newId);
 }
 
 void Editor::drawEnemyTemplate() { tplEd_.draw(r_, skin_); }

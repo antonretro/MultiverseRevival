@@ -3285,6 +3285,7 @@ void Editor::handleEditEvent(const SDL_Event& e) {
             const auto variants = shownVariants(b.tab, b.panel, b.button);
             int& v = variant_[b.tab * 10000 + b.panel * 100 + b.button];
             if (button == SDL_BUTTON_RIGHT && variants.size() > 1) v = (v + 1) % static_cast<int>(variants.size());
+            else if (button == SDL_BUTTON_RIGHT && !variants.empty() && editCustomTile(variants[0])) return;
             const PaletteEntry before = current_;
             current_ = variants[static_cast<size_t>(std::clamp(v, 0, static_cast<int>(variants.size()) - 1))];
             tool_ = Tool::Draw;

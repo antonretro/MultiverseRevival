@@ -144,6 +144,80 @@ static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs
     fs::remove_all(dir, ec);
 }
 
+// "Edit custom enemy" on a placed one (levels often write the settings on each object, with no TemplateID). MVR_STARDUST =
+// a level file to open instead of the built-in stage; with MVR_B6_SHOT also writes the editor opened on its first one.
+static void editPlacedTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
+    TextureCache tex(r);
+    tex.setSearchPaths({spriteDir});
+    UiSkin skin = UiSkin::load(tex, spriteDir);
+    const fs::path dir = fs::temp_directory_path() / "mvr_b6_edit";
+    fs::create_directories(dir);
+    LevelViewer v(r, dirs);
+    Editor ed(r, v, skin, dir.string());
+    ed.setBackgroundPreviews(false);
+    const char* file = std::getenv("MVR_STARDUST");
+    if (file) {
+        CHECK(v.openLevel(v.addLevelFile(file)), "the level opens");
+    } else {
+        v.newLevel("edit", false);
+        const nlohmann::json fly = {{"Type", 3068}, {"JumpStyle", 7}, {"JumpSpeed", 5.0}, {"WalkSpeed", 1.0}, {"Y", 208.0}};
+        for (const double x : {160.0, 260.0}) {
+            nlohmann::json o = fly;
+            o["X"] = x;
+            put(v, "Enemy", o);
+        }
+        v.levelData()["CustomEnemyTemplate"] = {{{"ID", "Fighter fly"}, {"JumpStyle", 7}, {"JumpSpeed", 5.0}, {"WalkSpeed", 1.0}}};
+    }
+    nlohmann::json& list = v.levelData()["Enemy"];
+    std::vector<int> custom;
+    for (size_t i = 0; i < list.size(); ++i)
+        if (list[i].value("Type", 0) == 3068) custom.push_back(static_cast<int>(i));
+    CHECK(!custom.empty(), "the stage has custom enemies");
+    if (custom.empty()) return;
+    const nlohmann::json first = list[static_cast<size_t>(custom[0])];
+    ed.openContextForTests("Enemy", custom[0]);
+    int x = 0, y = 0;
+    CHECK(ed.findButton("ctx:edittpl", x, y), "the right-click menu has Edit custom enemy");
+    SDL_Event click{};
+    click.type = SDL_MOUSEBUTTONDOWN;
+    click.button.button = SDL_BUTTON_LEFT;
+    click.button.x = x;
+    click.button.y = y;
+    ed.handleEvent(click);
+    CHECK(ed.enemyTemplateOpenForTests(), "...which opens the template editor");
+    const nlohmann::json& open = ed.enemyTemplateWorkingForTests();
+    bool all = true;
+    const nlohmann::json own = enemytpl::fieldsOf(first);
+    for (const auto& [k, val] : own.items()) all = all && open.value(k, nlohmann::json()) == val;
+    CHECK(all, "with that enemy's settings and picture");
+    std::printf("opened: %s\n", open.dump().substr(0, 300).c_str());
+    if (const char* out = std::getenv("MVR_B6_SHOT")) {
+        SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 1280, 720);
+        SDL_SetRenderTarget(r, target);
+        screenLayout().update(1280, 720);
+        for (int i = 0; i < 30; ++i) ed.tick();
+        SDL_RenderClear(r);
+        SDL_RenderSetScale(r, screenLayout().uiScale, screenLayout().uiScale);
+        ed.renderUi();
+        SDL_RenderSetScale(r, 1, 1);
+        SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, 1280, 720, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+        IMG_SavePNG(shot, (std::string(out) + "_edit.png").c_str());
+        SDL_FreeSurface(shot);
+        SDL_SetRenderTarget(r, nullptr);
+        SDL_DestroyTexture(target);
+    }
+    // Saving a change reaches every placed copy and keeps the stage's own way of writing it.
+    nlohmann::json before = enemytpl::fieldsOf(first), after = before;
+    after["WalkSpeed"] = 2.5;
+    nlohmann::json level = v.levelData();
+    const int n = enemytpl::updatePlacedCopies(level, "Fighter fly", before, before, after, std::string());
+    CHECK(n >= 1 && level["Enemy"][static_cast<size_t>(custom[0])]["WalkSpeed"] == 2.5, "a change reaches the placed copies");
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> dirs(argv + 1, argv + argc);
     if (dirs.empty())
@@ -153,6 +227,7 @@ int main(int argc, char** argv) {
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
     powTest(r, dirs);
     customTileTest(r, dirs);
+    editPlacedTest(r, dirs);
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
     SDL_Quit();
