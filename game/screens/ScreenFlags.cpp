@@ -44,4 +44,9 @@ ScreenFlags flagsFor(ScreenId s, const NavState& nav) {
     return f;
 }
 
+bool stageInputGated(ScreenId s, bool transitionActive, bool attractDemo) {
+    if (s == ScreenId::Intro) return true;  // the stage intro card: its own select reads the menu input, never the stage
+    return transitionActive && !attractDemo;
+}
+
 }  // namespace mvr

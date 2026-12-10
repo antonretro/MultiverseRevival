@@ -53,6 +53,9 @@ struct GameConfig {
     bool wallJump = true;  // "WallJump" (ours: a player option): allows the wall slide + wall jump that a stage turns on with AbilityFlag bit 0x40 (original, v7.8 FUN_0068e9e0); off = never
     bool spentBlocksVanish = true;  // "SpentBlocksVanish" (ours): SM64 style - a hit ! box / brick breaks away (true) or leaves a grey used block (false)
     bool showHitboxes = false;  // "ShowHitboxes" (ours): draw collision boxes (Options > Show hitboxes, F3, MVR_SHOW_HITBOX)
+    // "PanAfterWarps" (ours, Anthony b6): off (default) = after a door / pipe / warp the view is at the destination on the first
+    // frame; on = the old one-tick slide of the view from the old spot (LevelViewer::setPanAfterWarps).
+    bool panAfterWarps = false;
     // "PerformanceMode" (ours, Beta 5.5; Options > Performance mode): sharper @2x pictures and the theme's ground decorations are
     // skipped so weak machines keep 60 fps. On by default on the 3DS and Wii builds, off on PC.
 #if defined(__3DS__) || defined(__WII__)

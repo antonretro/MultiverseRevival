@@ -11,13 +11,16 @@ using Fx = AppContext::Fx;
 bool Intro::event(SDL_Event& e) {
     if (e.type != SDL_MOUSEBUTTONDOWN && e.type != SDL_MOUSEMOTION) return false;  // motion: the Start pill's hover
     const MenuPointer p = menuPointer(e);  // menu-area units; + the menu offset = window-UI units (like the Shop)
-    a.intro.pointer(p.mx + mvr::screenLayout().menuX, p.my + mvr::screenLayout().menuY, p.click);
+    // A click during the fade in / out is no pick (b6-inputlock): only the settled card takes the select's clicks.
+    a.intro.pointer(p.mx + mvr::screenLayout().menuX, p.my + mvr::screenLayout().menuY, p.click && !a.fx.active());
     return !p.motion;  // a motion stays visible to the rest of the app (cursor)
 }
 
 void Intro::update(const UiInput& in) {
     // StageIntro -> Play: 30-frame fade out, then a cut (FUN_004EDBE0, confirmed).
-    const mvr::StageIntroCard::Action act = a.intro.update(in);
+    // b6-inputlock: while the card fades in nothing switches the hero; the 2.1 select takes Left / Right / confirm once the card
+    // is the settled screen (the fade out to play skips this update altogether).
+    const mvr::StageIntroCard::Action act = a.intro.update(a.fx.active() ? mvr::UiInput{} : in);
     if (const std::string pick = a.intro.takeCharacterChange(); !pick.empty()) {  // the character row (D4): the stage is played as that hero
         a.config.character = pick;
         a.viewer.setCharacter(pick);

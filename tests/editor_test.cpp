@@ -695,6 +695,65 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             key(ed, SDLK_F5);
             for (int i = 0; i < 90 && (ed.playtesting() || ed.transitioning()); ++i) ed.tick();
         }
+        {  // b6-inputlock (Anthony, asked many times): nothing the player presses has any effect while the level-start transition runs
+            auto mash = [&] {  // every play key down, every frame (walk, run, jump, spin, item, look up / down)
+                for (SDL_Keycode k : {SDLK_RIGHT, SDLK_LEFT, SDLK_UP, SDLK_DOWN, SDLK_z, SDLK_SPACE, SDLK_x, SDLK_s, SDLK_a})
+                    ed.handleEvent(keyDown(k));
+            };
+            auto releaseAll = [&] {
+                for (SDL_Keycode k : {SDLK_RIGHT, SDLK_LEFT, SDLK_UP, SDLK_DOWN, SDLK_z, SDLK_SPACE, SDLK_x, SDLK_s, SDLK_a}) {
+                    SDL_Event up{};
+                    up.type = SDL_KEYUP;
+                    up.key.keysym.sym = k;
+                    ed.handleEvent(up);
+                }
+            };
+            // 1) The editor play-test (F5): the circle opens for 30 frames; Mario must stand still under it.
+            key(ed, SDLK_F5);
+            const float gx = viewer.playerX(), gy = viewer.playerY();
+            const std::string who = viewer.character();
+            const std::string file = viewer.currentFile();
+            int gatedTicks = 0;
+            float minY = gy;
+            for (int i = 0; i < 200 && ed.transitioning(); ++i) {
+                mash();
+                ed.tick();
+                ++gatedTicks;
+                minY = std::min(minY, viewer.playerY());
+            }
+            CHECK(ed.playtesting() && gatedTicks >= 20, "inputlock: F5 opens the play-test with the circle");
+            CHECK(viewer.playerX() == gx && minY >= gy && viewer.character() == who && viewer.currentFile() == file,
+                  "inputlock: editor play-test: mashing walk / jump / run during the circle moves nothing (no walk, no jump, same hero)");
+            releaseAll();
+            ed.handleEvent(keyDown(SDLK_RIGHT));
+            for (int i = 0; i < 40; ++i) ed.tick();
+            CHECK(viewer.inputAllowed() && viewer.playerX() > gx + 8, "inputlock: editor play-test: once the circle is open, Right walks");
+            releaseAll();
+            // 2) The app's gate (AppContext::tick: any fade / circle, the stage intro card): same viewer, same rule.
+            viewer.setInputLock(LevelViewer::kLockApp, true);
+            const float ax = viewer.playerX();
+            float aMinY = viewer.playerY();
+            const float ay = aMinY;
+            for (int i = 0; i < 90; ++i) {
+                mash();
+                PlayerInput all;
+                all.right = all.jump = all.run = all.up = all.spin = true;
+                viewer.setTestInput(all);  // a direct input (bot / harness) is gated too
+                ed.tick();
+                aMinY = std::min(aMinY, viewer.playerY());
+            }
+            CHECK(!viewer.inputAllowed() && std::fabs(viewer.playerX() - ax) < 0.01f && aMinY >= ay - 0.01f && viewer.character() == who,
+                  "inputlock: app gate on (transition / intro card): 90 frames of mashing move nothing");
+            viewer.setInputLock(LevelViewer::kLockApp, false);
+            CHECK(!viewer.heldInput().right && !viewer.heldInput().jump, "inputlock: nothing pressed during the gate is still held after it");
+            releaseAll();
+            ed.handleEvent(keyDown(SDLK_RIGHT));
+            for (int i = 0; i < 30; ++i) ed.tick();
+            CHECK(viewer.playerX() > ax + 4, "inputlock: app gate off (play started): Right walks");
+            releaseAll();
+            key(ed, SDLK_F5);
+            for (int i = 0; i < 90 && (ed.playtesting() || ed.transitioning()); ++i) ed.tick();
+        }
 
         // --- palette search: aliases, "/" opens it ---
         const int camL = static_cast<int>(std::floor(viewer.cameraX())), camT = static_cast<int>(std::floor(viewer.cameraY()));

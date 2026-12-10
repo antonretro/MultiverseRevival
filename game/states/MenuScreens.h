@@ -400,7 +400,7 @@ public:
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
                 kFrameRate, kVSync, kHudStyle, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
-                kTutorial, kControls, kUiTheme, kHeaderFont, kNeoarcPictures, kHelper, kLanguage, kRealtimeTimer, kShake, kDialogue, kMenuFont, kMenuAnim, kPerformance, kShowFps, kViewZoom, kWonder3D, kPauseMusic, kDustFx, kLogo, kLevelBot, kRunMeter, kShortStyleNames, kClassicPause, kItemCount };  // kClassicPause: GameConfig "ClassicPauseMenus" (ours, Beta 6); kRunMeter: GameConfig "RunSpeedMeter" (ours, #118); kShortStyleNames: GameConfig "ShortStyleNames" (ours); kLogo: GameConfig "Logo" (game/ui/TitleLogos.h); kDustFx: GameConfig "DustEffects" (ours); kPauseMusic: GameConfig "PauseMusic" (engine/audio/PauseMusic.h); kUiTheme: GameConfig "UiTheme" (edlook list); kLanguage: GameConfig "Language" (engine/ui/Lang.h); kRealtimeTimer / kShake: Demo 2.1 config
+                kTutorial, kControls, kUiTheme, kHeaderFont, kNeoarcPictures, kHelper, kLanguage, kRealtimeTimer, kShake, kDialogue, kMenuFont, kMenuAnim, kPerformance, kShowFps, kViewZoom, kWonder3D, kPauseMusic, kDustFx, kLogo, kLevelBot, kRunMeter, kShortStyleNames, kClassicPause, kPanWarps, kItemCount };  // kClassicPause: GameConfig "ClassicPauseMenus" (ours, Beta 6); kRunMeter: GameConfig "RunSpeedMeter" (ours, #118); kShortStyleNames: GameConfig "ShortStyleNames" (ours); kLogo: GameConfig "Logo" (game/ui/TitleLogos.h); kDustFx: GameConfig "DustEffects" (ours); kPauseMusic: GameConfig "PauseMusic" (engine/audio/PauseMusic.h); kUiTheme: GameConfig "UiTheme" (edlook list); kLanguage: GameConfig "Language" (engine/ui/Lang.h); kRealtimeTimer / kShake: Demo 2.1 config
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };
     enum class Zone { Tabs, Rows, Footer, Search };
@@ -645,12 +645,10 @@ public:
     // Demo 2.1's character select (character::introRoster [C]): call after open() with true on the first entry of a stage whose
     // roster has 2+ heroes. The card then waits for the pick: Left / Right (or the arrows) move around the row and wrap, the
     // "Start" pill or confirm picks; it ends kAfterPickFrames after the pick (V4 state 4 lasts 0x3c frames [C]) and never
-    // before the usual 150. Without it the card closes on time: with 2+ heroes (a stage listing nobody) Left / Right still
-    // switch while it shows (browsing, as before the select); after a death or with one hero nothing can be switched.
+    // before the usual 150. Without it the card closes on time and takes no input at all (b6-inputlock, Anthony asked many
+    // times: nothing switches the hero during the level start; the non-blocking card's Left / Right switch from ecd10e8c is gone).
     void setSelecting(bool on) { selecting_ = on && roster_.size() > 1; }
     bool selecting() const { return selecting_; }
-    // The non-blocking card (no select): more than one hero, Left / Right switch while it shows, it closes on time.
-    bool browsing() const { return !selecting_ && sincePick_ < 0 && roster_.size() > 1; }
     static constexpr int kAfterPickFrames = 60;
     // The character picked since the last call ("" when none): the caller sets the player's character to it.
     std::string takeCharacterChange() { std::string c = std::move(chosen_); chosen_.clear(); return c; }

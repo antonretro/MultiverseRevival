@@ -40,6 +40,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kSkipIntro, O::kTabGame, "GENERAL"},
         {O::kCharacter, O::kTabGame, "PLAY"},
         {O::kShowHitboxes, O::kTabGame, "PLAY"},
+        {O::kPanWarps, O::kTabGame, "PLAY"},
         {O::kRealtimeTimer, O::kTabGame, "PLAY"},
         {O::kDialogue, O::kTabGame, "PLAY"},
         {O::kWhatsNew, O::kTabGame, "HELP"},
@@ -150,6 +151,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kReduceMotion] = "Reduce motion";
     labels_[kHelper] = "Helper tips (Bloq)";
     labels_[kShowHitboxes] = "Show hitboxes";
+    labels_[kPanWarps] = "Pan camera after warps";
     labels_[kRealtimeTimer] = "Show realtime timer";
     labels_[kDialogue] = "Dialogue";
     labels_[kPauseMusic] = "Music when paused";
@@ -249,6 +251,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kReduceMotion: return c.reduceMotion ? "On" : "Off";
     case kHelper: return c.helperTips ? "On" : "Off";
     case kShowHitboxes: return c.showHitboxes ? "On" : "Off";
+    case kPanWarps: return c.panAfterWarps ? "On" : "Off";
     case kRealtimeTimer: return c.showRealtimeTimer ? "On" : "Off";
     case kShake: return c.screenShakeStrength <= 0 ? "Off" : c.screenShakeStrength <= 25 ? "Weak" : c.screenShakeStrength <= 50 ? "Normal"
                         : c.screenShakeStrength <= 75 ? "Strong" : "Double";
@@ -401,6 +404,7 @@ void OptionsScreen::resetItem(int item) {
     case kReduceMotion: config.reduceMotion = d.reduceMotion; break;
     case kHelper: config.helperTips = d.helperTips; break;
     case kShowHitboxes: config.showHitboxes = d.showHitboxes; break;
+    case kPanWarps: config.panAfterWarps = d.panAfterWarps; break;
     case kRealtimeTimer: config.showRealtimeTimer = d.showRealtimeTimer; break;
     case kShake: config.screenShakeStrength = d.screenShakeStrength; break;
     case kPixelPerfect: config.pixelPerfect = d.pixelPerfect; break;
@@ -455,6 +459,7 @@ std::string OptionsScreen::description(int item) const {
 #endif
     case kSkipIntro: return "Starts stages straight away, without the title card (Demo 2.1 \"SkipStageIntro\").";
     case kHdTextures: return "Uses sharper @2x pictures where a style has them.";
+    case kPanWarps: return "Off: after a door, pipe or warp the view is at the new spot at once. On: the view slides over from where you were.";
     case kShowHitboxes: return "Draws the collision boxes of Mario, enemies, items and objects, the blocks a head bump would hit and a flash on the block that was hit." + std::string(PadPrompts::active ? "" : " F3 toggles it in a stage.");
     case kReduceMotion: return "No sliding, bouncing or sweeps: changes fade instead. Sounds stay.";
     case kRealtimeTimer: return "Shows how long you have been playing the stage, in the bottom-left corner (Demo 2.1 \"Show realtime timer\").";
@@ -595,6 +600,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kLevelBot: config.experimentalLevelBot = !config.experimentalLevelBot; break;
         case kHelper: config.helperTips = !config.helperTips; break;
         case kShowHitboxes: config.showHitboxes = !config.showHitboxes; break;
+        case kPanWarps: config.panAfterWarps = !config.panAfterWarps; break;
         case kRealtimeTimer: config.showRealtimeTimer = !config.showRealtimeTimer; break;
         case kPixelPerfect: config.pixelPerfect = !config.pixelPerfect; break;
         case kVSync: config.vsync = !config.vsync; break;

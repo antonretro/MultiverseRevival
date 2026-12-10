@@ -132,6 +132,37 @@ int main() {
                 std::printf("FAIL: screen %d modal %d (want %d)\n", s, flagsFor(sc, nav).modal, want);
             }
         }
+    // b6-inputlock: THE level-start input gate (stageInputGated -> LevelViewer::setInputLock). Every way into a stage ends in one
+    // of these steps, so each must be gated: the stage intro card (all menu / pack / challenge / adventure / online / editor
+    // "In game" starts and every retry after a death or restart), a fade / circle over the stage (closing before, opening after:
+    // Skip Stage Intro's fade in, the Intro -> Play fade out, the death fade), and nothing gated once play has settled.
+    {
+        struct Step { const char* path; Screen screen; bool fx; bool want; };
+        const Step steps[] = {
+            {"intro card (Levels / pack / challenge / adventure / online / editor In game / retry)", Screen::Intro, false, true},
+            {"intro card fading in", Screen::Intro, true, true},
+            {"intro -> play fade out", Screen::Intro, true, true},
+            {"Skip Stage Intro: fade in over the stage", Screen::Play, true, true},
+            {"death / restart fade out", Screen::Play, true, true},
+            {"play, settled", Screen::Play, false, false},
+            {"pause menu, settled", Screen::Pause, false, false},
+        };
+        for (const Step& st : steps) {
+            ++checked;
+            if (stageInputGated(st.screen, st.fx, false) != st.want) {
+                ++failures;
+                std::printf("FAIL: input gate: %s: gated %d (want %d)\n", st.path, !st.want, st.want);
+            }
+        }
+        for (int s = 0; s < kScreenCount; ++s) {  // any screen under a running transition: gated; the title demo: never
+            ++checked;
+            if (!stageInputGated(static_cast<Screen>(s), true, false) ||
+                (static_cast<Screen>(s) != Screen::Intro && stageInputGated(static_cast<Screen>(s), true, true))) {
+                ++failures;
+                std::printf("FAIL: input gate: screen %d under a transition\n", s);
+            }
+        }
+    }
     std::printf("%ld checks, %d failed\n", checked, failures);
     return failures ? 1 : 0;
 }

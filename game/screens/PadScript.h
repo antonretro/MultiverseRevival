@@ -28,9 +28,10 @@ namespace mvr {
 //   click <x> <y> / hover <x> <y>   the mouse at that point in UI units (a left click, or only a move)
 //   mousedown <x> <y> / mouseup <x> <y>   press / release the left button there; hovers in between make a drag
 //   remember <what>           keeps the app's answer for <what> (setProbe: "level" = the viewer's file, "hubfocus" = the
-//                             LEVELS hub's focused row)
+//                             LEVELS hub's focused row, "mario" = the player's x,y, "character" = the hero in play)
 //   same <what>               FAIL unless <what> still gives the remembered answer (b6-exithang: Back to Levels after a
 //                             death must not load another level, and the hub keeps the row it was on)
+//   differs <what>            FAIL if <what> still gives the remembered answer (b6-inputlock: after the gate, input acts)
 //   maxgap <ms>               FAIL if any tick since the last maxgap (or the start) took longer than <ms> of wall time
 //                             (a main-thread stall: "not responding"); every gap over 500 ms is logged as it happens.
 //                             "maxgap -1" only starts a new measurement

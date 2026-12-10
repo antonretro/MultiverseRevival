@@ -217,6 +217,38 @@ static void inGame(const std::vector<std::string>& dirs) {
         CHECK(!v.doorLocked(0), "Door: opened by the key in play");
         v.continueAfterDeath();
         CHECK(v.keyCount() == 0 && v.doorLocked(0), "Door: a new life closes the doors and drops the keys");
+
+        // Warp camera (Anthony b6: "it panned to me instead of just going to that room. Make it go instant"): after a door / pipe
+        // warp the view drawn on the very first frame (alpha 0, the tick's start) is already the destination; Options > Pan camera
+        // after warps (on) keeps the old slide from the old spot.
+        for (const bool pan : {false, true}) {
+            v.setPanAfterWarps(pan);
+            v.newLevel(pan ? "warpcam_pan" : "warpcam");
+            put(v, "EventObject", {{"Type", 6023}, {"X", 100.0}, {"Y", 208.0}, {"PairIndex", 4}});
+            put(v, "EventObject", {{"Type", 6023}, {"X", 2400.0}, {"Y", 208.0}, {"PairIndex", 4}});
+            put(v, "MapObject", {{"Type", 1001}, {"X", 20}, {"Y", 11}, {"UseAsExitIndex", 6}});
+            v.startPlaytest(100, 208);
+            v.setTestInput({});
+            for (int i = 0; i < 30; ++i) v.tick();
+            const double before = v.cameraX();
+            v.setTestInput(up);
+            v.tick();
+            v.setTestInput({});
+            const bool moved = nearf(v.playerX(), 2400) && v.cameraX() > before + 1000;
+            const bool cut = std::fabs(v.drawnCameraX(0.0) - v.cameraX()) < 0.5 && std::fabs(v.drawnCameraY(0.0) - v.cameraY()) < 0.5;
+            CHECK(moved, pan ? "Warp camera (pan on): the door takes Mario and the view far right" : "Warp camera: the door takes Mario and the view far right");
+            CHECK(pan ? !cut : cut, pan ? "Warp camera (pan on): the first frame still slides from the old spot (old look kept)"
+                                        : "Warp camera: door: the first drawn frame is already on Mario (no pan from the old spot)");
+            for (int i = 0; i < 30; ++i) v.tick();
+            const double atDoor = v.cameraX();
+            v.testExitPipe(6, true);  // a same-stage pipe: out at tile 20, far back left
+            const bool pipeMoved = v.cameraX() < atDoor - 1000;
+            const bool pipeCut = std::fabs(v.drawnCameraX(0.0) - v.cameraX()) < 0.5;
+            CHECK(pipeMoved, pan ? "Warp camera (pan on): the pipe exit frames the pipe far left" : "Warp camera: the pipe exit frames the pipe far left");
+            CHECK(pan ? !pipeCut : pipeCut, pan ? "Warp camera (pan on): pipe: the first frame slides (old look kept)"
+                                                : "Warp camera: pipe: the first drawn frame is already at the pipe (no pan)");
+        }
+        v.setPanAfterWarps(false);
     }
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
