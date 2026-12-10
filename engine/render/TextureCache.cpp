@@ -625,6 +625,36 @@ SDL_Texture* TextureCache::pipeGenerated(const std::string& sheet, const std::st
     return result;
 }
 
+bool TextureCache::tilesAreGrey(const std::string& name, std::initializer_list<int> tileIds) {
+    for (const auto& dir : dirs_) {
+        const auto path = std::filesystem::path(dir) / (name + ".png");
+        if (!vfs::exists(path)) continue;
+        SDL_Surface* raw = vfs::loadSurface(path);
+        if (!raw) return false;
+        SDL_Surface* pixels = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+        SDL_FreeSurface(raw);
+        if (!pixels) return false;
+        const int ts = std::max(1, pixels->w / 16);
+        bool seen = false, hued = false;
+        for (int id : tileIds) {
+            const int x0 = (id % 16) * ts, y0 = (id / 16) * ts;
+            if (x0 + ts > pixels->w || y0 + ts > pixels->h) continue;
+            for (int y = y0; y < y0 + ts && !hued; ++y) {
+                const auto* row = static_cast<const Uint8*>(pixels->pixels) + y * pixels->pitch;
+                for (int x = x0; x < x0 + ts; ++x) {
+                    const Uint8* p = row + x * 4;
+                    if (p[3] <= 8) continue;
+                    seen = true;
+                    if (std::max({p[0], p[1], p[2]}) - std::min({p[0], p[1], p[2]}) > 24) { hued = true; break; }
+                }
+            }
+        }
+        SDL_FreeSurface(pixels);
+        return seen && !hued;
+    }
+    return false;
+}
+
 bool TextureCache::tileHasArt(const std::string& name, int tileId) {
     const std::string prefix = "#tile:" + name + ":";
     const std::string key = prefix + std::to_string(tileId);

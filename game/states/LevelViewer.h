@@ -877,6 +877,7 @@ private:
         SDL_Texture* tiles = nullptr;
         SDL_Texture* atlas = nullptr;     // the style's own Pipe.png (nullptr when it is not drawn from)
         bool atlasArt[3][4][5] = {};      // own Pipe.png: piece (colour 1-3, row, column) has art
+        bool greyPipes = false;           // the tile sheet's pipes hold no colour: never recoloured
         bool realArt = false;             // the tile sheet has all four crossing tiles
         bool genTried[4] = {}, genCross[4] = {}, tintTried[4] = {};
         SDL_Texture* gen[4] = {};
@@ -1250,6 +1251,8 @@ private:
     // (Goomba, Koopa, Dry Bones, the Bros, Blooper, Cheep Cheep, Lakitu, Angry Sun, Chain Chomp ...). Hazards with no
     // knock-away (Thwomp, Grinder, fire bars, Podoboo, bosses, cannons) are not touched. Returns how many were knocked.
     int knockEnemiesOnBlock(int tx, int ty);
+    // Demo 2.1's POW slam at (x, feetY).
+    void powQuake(float x, float feetY);
     int collectCoinsOnBlock(int tx, int ty);  // a placed coin resting on a bumped block is Mario's (#72)
     // Crate (6065) contents, Demo 2.1 (LevelViewerBatch3.cpp, docs/accuracy/work/crate_contents_21.md): taken in at play start,
     // moved with the crate, let out when it breaks.
@@ -1603,6 +1606,8 @@ public:
     }
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
     void testMakeShell(size_t i) { if (i < enemies_.size()) enemies_[i].testMakeShell(); }
+    // A thrown POW that lands where it is (tests).
+    void testPowSlam(size_t i) { if (i < b3_.powBlocks.size()) b3_.powBlocks[i].throwBlock(0.0f, 0.0f, true); }
     void testPlaceItem(Item::Kind kind, int tx, int ty, int type) { items_.push_back(Item::placed(kind, tx, ty, type, true)); }
     int testMigrateOurCostumes() { return migrateOurCostumes(); }  // tests: the Beta 5 -> 1000+ costume renumbering of the open level
 };
