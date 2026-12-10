@@ -1115,6 +1115,15 @@ private:
     // A sheet by file name (E_Wing, E_CharginChuck...): the style's folders, then every shared folder, then ours (data/ours).
     const ESheet* sharedSheet(const std::string& key);
     std::unordered_map<std::string, ESheet> sharedSheets_;
+    // One animation, per animation: the type's style sheet, else the shared sheet `sharedKey` (a style sheet that lacks just that
+    // animation falls through instead of drawing nothing). Null when neither has it with frames.
+    const SpriteAnimation* sheetAnim(int type, const char* sharedKey, const char* anim, const ESheet** sheetOut);
+
+public:
+    // Tests: the animation resolves to a frame with a non-zero size on its sheet (the projectile / Chuck art sweep).
+    bool sheetAnimResolvesForTests(int type, const char* sharedKey, const char* anim);
+
+private:
     // The style's own HD wings (E_Wing, @2x through the texture cache like the E_ bodies): the style's folders (merged packs'
     // redirects included), then a sibling HD style's (NSMBU > NSMBWii > NSMBR > NSMB, as enemySheet), else null. Beta 6 #121.
     const ESheet* styleWingSheet();
@@ -1250,6 +1259,9 @@ private:
     // (Goomba, Koopa, Dry Bones, the Bros, Blooper, Cheep Cheep, Lakitu, Angry Sun, Chain Chomp ...). Hazards with no
     // knock-away (Thwomp, Grinder, fire bars, Podoboo, bosses, cannons) are not touched. Returns how many were knocked.
     int knockEnemiesOnBlock(int tx, int ty);
+    // A sliding shell (or a thrown Galoomba) meets the enemies outside enemies_ (the Batch 1 Bros / Dry Bones / Lakitu ..., the
+    // Batch 3 Goombrat / Goombud / Rex / Chuck / Monty Mole ...). Box: the shell's, l..r x, top..bottom y. Returns how many it hit.
+    int shellHitOtherEnemies(float l, float top, float r, float bottom, float fromX);
     int collectCoinsOnBlock(int tx, int ty);  // a placed coin resting on a bumped block is Mario's (#72)
     // Crate (6065) contents, Demo 2.1 (LevelViewerBatch3.cpp, docs/accuracy/work/crate_contents_21.md): taken in at play start,
     // moved with the crate, let out when it breaks.

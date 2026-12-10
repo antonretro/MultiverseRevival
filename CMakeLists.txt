@@ -1251,6 +1251,13 @@ target_link_libraries(mvr_levelbot_probe PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_levelbot_probe PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Beta 6 sweep: Chuck / projectile art in every style + kicked shell vs every enemy type (2.1 canBeHit(5)):
+# build/mvr_chuck_sweep <data folder>...
+add_executable(mvr_chuck_sweep tests/chuck_sweep_test.cpp)
+target_link_libraries(mvr_chuck_sweep PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_chuck_sweep PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Release gate phase 3 (draw check): build/mvr_draw_dump --out <dir> --list <maps.txt> <data folder>...
 # Every picture of the first play frame as JSON for tools/accuracy/parity/draw_compare.py (vs orig_draw.py on Demo 2.1).
 # The SDL draw / texture calls are intercepted with --wrap (no engine changes): GNU ld / lld only, so not on Apple or MSVC,

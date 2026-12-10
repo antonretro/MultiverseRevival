@@ -2355,27 +2355,95 @@ static void customEnemy() {
 static void chuckGroup() {
     bool s = false, h = false;
 
-    // Chargin' Chuck: 3 stomps [I, factory field 0x57]; a side touch hurts; he throws a Rugby Ball every 90 ticks [guess].
+    // Chargin' Chuck, Demo 2.1 state machine (ExtendedEnemies.h, parity pass 2026-12-10). Floor: rows 13+ solid (feet at 208).
+    using CS = ChargingChuck::State;
+    const auto floorSolid = [](int, int ty) { return ty >= 13; };
+    const float floorY = 1000.0f;
+
+    // Stomp count: 75 HP, 25 a hit = 3 stomps [C]; no damage during the hit stun (state 0x48) [C].
     ChargingChuck cc(100, 208);
     CHECK(cc.checkMario(100.0f, 208.0f, 12, 16, false, s, h) && h && !s && !cc.defeated(), "Chuck: side touch hurts");
-    CHECK(cc.checkMario(100.0f, 186.0f, 12, 16, true, s, h) && s && !h && cc.hp() == 2, "Chuck: falling stomp bounces, hp 3 -> 2");
-    CHECK(cc.checkMario(100.0f, 186.0f, 12, 16, true, s, h) && s && cc.hp() == 1, "Chuck: second stomp, hp 1");
-    CHECK(cc.checkMario(100.0f, 186.0f, 12, 16, true, s, h) && s && cc.defeated(), "Chuck: third stomp defeats him");
+    CHECK(cc.checkMario(100.0f, 186.0f, 12, 16, true, s, h) && s && !h && cc.hp() == 50 && cc.state() == CS::Hit,
+          "Chuck: falling stomp bounces, 75 -> 50, hit state");
+    CHECK(cc.checkMario(100.0f, 186.0f, 12, 16, true, s, h) && s && cc.hp() == 50, "Chuck: a stomp during the hit stun takes nothing [C]");
+    for (int i = 0; i < ChargingChuck::kHitStunTicks; ++i) cc.tick(floorSolid, floorY, 100.0f, 208.0f);
+    CHECK(cc.checkMario(100.0f, 186.0f, 12, 16, true, s, h) && s && cc.hp() == 25, "Chuck: second stomp after the stun, 25");
+    for (int i = 0; i < ChargingChuck::kHitStunTicks; ++i) cc.tick(floorSolid, floorY, 100.0f, 208.0f);
+    CHECK(cc.checkMario(100.0f, 186.0f, 12, 16, true, s, h) && s && cc.defeated() && cc.hits() == 3, "Chuck: third stomp defeats him");
     CHECK(!cc.checkMario(100.0f, 186.0f, 12, 16, true, s, h) && !s && !h, "Chuck: no contact once defeated");
-
-    ChargingChuck walker(100, 208);
-    bool threw = false;
-    int throwTick = -1;
-    for (int i = 1; i <= 90; ++i) {
-        if (walker.tick(300.0f)) { threw = true; throwTick = i; }
+    ChargingChuck strong(100, 208, 0, false, true);
+    int strongHits = 0;
+    while (!strong.defeated() && strongHits < 20) {
+        strong.stomp();
+        ++strongHits;
+        for (int i = 0; i < ChargingChuck::kHitStunTicks; ++i) strong.tick(floorSolid, floorY, 100.0f, 208.0f);
     }
-    CHECK(threw && throwTick == 90 && walker.x() > 100.0f, "Chuck: charges right toward Mario and throws on tick 90");
+    CHECK(strongHits == 7, "Chuck: PowerUp takes 12 a hit: 7 stomps [C]");
 
-    // E4 recovered numbers (demo 2.1): run 1.75 px a tick (DAT_00c32674); HP counter 75 with 25 a hit = 3 hits.
-    ChargingChuck runner(100, 208);
-    runner.tick(300.0f);
-    CHECK(nearf(runner.x(), 101.75f) && nearf(ChargingChuck::kChargeSpeed, 1.75f), "Chuck E4: runs 1.75 px a tick [C]");
-    CHECK(ChargingChuck::kHitPoints / ChargingChuck::kHitDamage == 3, "Chuck E4: 75 HP, 25 a hit = 3 hits [C + I]");
+    // Look -> charge: Mario in front (left, he faces left), 61 ticks of look, then the run at 1.75 (2.0 Winged) [C].
+    ChargingChuck runner(200, 208);
+    for (int i = 0; i < 60; ++i) runner.tick(floorSolid, floorY, 100.0f, 208.0f);
+    CHECK(runner.state() == CS::Look && nearf(runner.x(), 200.0f), "Chuck: looks for 60 ticks first");
+    runner.tick(floorSolid, floorY, 100.0f, 208.0f);
+    CHECK(runner.state() == CS::Run && nearf(runner.vx(), -1.75f), "Chuck: tick 61 charges at -1.75 [C]");
+    ChargingChuck wingedRunner(200, 208, 0, true);
+    for (int i = 0; i < 61; ++i) wingedRunner.tick(floorSolid, floorY, 100.0f, 208.0f);
+    CHECK(nearf(wingedRunner.vx(), -2.0f), "Chuck: Winged runs at 2.0 [C]");
+    CHECK(nearf(runner.y(), 208.0f), "Chuck: stands on the floor");
+    ChargingChuck faller(200, 150);
+    for (int i = 0; i < 120; ++i) faller.tick(floorSolid, floorY, 1000.0f, 208.0f);
+    CHECK(nearf(faller.y(), 208.0f), "Chuck: falls to the floor (gravity; he used to float at the placed height)");
+
+    // Turn cooldown (the shake): Mario walking back and forth over him, one px either side each tick. 2.1 re-faces at most once a
+    // 30-tick turn; before, his direction flipped every tick.
+    ChargingChuck shaker(300, 208);
+    for (int i = 0; i < 61; ++i) shaker.tick(floorSolid, floorY, 200.0f, 208.0f);  // charging left now
+    int flips = 0, moveReversals = 0, maxRunTurnGap = 1000;
+    bool lastLeft = shaker.faceLeft();
+    float lastVx = shaker.vx();
+    int lastFlip = 0;
+    for (int t = 1; t <= 900; ++t) {
+        const float mx = shaker.x() + ((t / 20) % 2 == 0 ? -1.0f : 1.0f) * 6.0f;  // Mario 6 px either side, switching every 20 ticks
+        shaker.tick(floorSolid, floorY, mx, 208.0f);
+        if (shaker.faceLeft() != lastLeft) { ++flips; maxRunTurnGap = std::min(maxRunTurnGap, t - lastFlip); lastFlip = t; lastLeft = shaker.faceLeft(); }
+        if (shaker.vx() * lastVx < 0.0f) ++moveReversals;  // straight from -v to +v in one tick: the old jitter
+        lastVx = shaker.vx();
+    }
+    CHECK(moveReversals == 0, "Chuck: never reverses straight from one tick to the next (turns stop first) [C]");
+    CHECK(flips <= 900 / ChargingChuck::kTurnTicks && maxRunTurnGap >= ChargingChuck::kTurnTicks,
+          "Chuck: at most one turn per 30 ticks with Mario walking back and forth over him [C]");
+    // Mario behind while running: the turn waits for timer % 30 == 0, then 30 ticks of turning (vx 0), then charges back.
+    ChargingChuck turner(300, 208);
+    for (int i = 0; i < 61; ++i) turner.tick(floorSolid, floorY, 200.0f, 208.0f);
+    for (int i = 0; i < 5; ++i) turner.tick(floorSolid, floorY, 200.0f, 208.0f);
+    turner.tick(floorSolid, floorY, 400.0f, 208.0f);  // Mario jumps over: behind now, run timer 6
+    CHECK(turner.state() == CS::Run, "Chuck: no turn before the run timer reaches a multiple of 30 [C]");
+    int toTurn = 0;
+    while (turner.state() == CS::Run && toTurn < 40) { turner.tick(floorSolid, floorY, 400.0f, 208.0f); ++toTurn; }
+    CHECK(turner.state() == CS::Turn && toTurn == 24 && nearf(turner.vx(), 0.0f), "Chuck: turns on run tick 30, stopping [C]");
+    for (int i = 0; i < ChargingChuck::kTurnTicks; ++i) turner.tick(floorSolid, floorY, 400.0f, 208.0f);
+    CHECK(turner.state() == CS::Run && !turner.faceLeft() && nearf(turner.vx(), 1.75f), "Chuck: after 30 turn ticks charges at Mario [C]");
+
+    // Throwers: only SubType 2 (footballs) and 1 (rocks); a Clappin' Chuck (5) never throws, it hops and claps [C].
+    ChargingChuck clapper(200, 208, 5);
+    int clapThrows = 0, clapHops = 0;
+    bool wasUp = false;
+    for (int i = 0; i < 2000; ++i) {
+        if (clapper.tick(floorSolid, floorY, 150.0f, 208.0f) != ChargingChuck::Throw::None) ++clapThrows;
+        const bool up = clapper.vy() < 0.0f;
+        if (up && !wasUp) ++clapHops;
+        wasUp = up;
+        clapper.takeClapSound();
+    }
+    CHECK(clapThrows == 0 && clapHops > 10 && nearf(clapper.x(), 200.0f), "Chuck SubType 5: hops and claps in place, never throws [C]");
+    ChargingChuck passer(200, 208, 2, false, false, 3, 2);
+    int firstThrow = -1, passThrows = 0;
+    for (int i = 1; i <= 600; ++i)
+        if (passer.tick(floorSolid, floorY, 150.0f, 208.0f, passThrows) == ChargingChuck::Throw::Football) {
+            if (firstThrow < 0) firstThrow = i;
+            ++passThrows;
+        }
+    CHECK(firstThrow == 61 + 20 && passThrows == 3, "Chuck SubType 2: first football 20 ticks into the pass, capped at BallMaxCount 3 [C]");
 
     // Rugby Ball: rolls on its own, hurts on any touch, never stomped; gone after its lifetime.
     RugbyBallEnemy rb(100, 208, -2.0f);
