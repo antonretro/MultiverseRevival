@@ -683,11 +683,12 @@ void Editor::drawPropertyGrid(UiRect rc) {
                 }
                 kit::text(r_, still ? "Sits where it is until collected." : "Walks and falls, like the original.", rc.x + 6.0f, rc.y + 46.0f,
                           kTiny, K().textDim);
-            } else if (!itemEntry(selItemCell_) || enemyInside) {
+            } else if (!wingsEntry(selItemCell_)) {
                 kit::text(r_, "Items have no settings. Right-click for more.", rc.x + 6.0f, rc.y + 20.0f, kTiny, K().textDim);
             }
-            // Wings (Beta 6 #121): every item in the Item list, free or in a block. "Winged" on the entry; the original skips it.
-            if (const json* entry = itemEntry(selItemCell_); entry && !enemyInside && !costume::isCostumeItem(type)) {
+            // Wings (Beta 6 #121): every item in the Item list, free or in a block, and an enemy inside a block (wingsEntry).
+            // "Winged" on the entry; the original skips it on items, and the add-on list is ours.
+            if (const json* entry = wingsEntry(selItemCell_)) {
                 const UiRect b = itemWingsRect(rc, freeItemCell(selItemCell_));
                 const bool on = itemWinged(*entry), h = b.contains(mouseX_, mouseY_);
                 kit::roundFill(r_, F(b), kit::rSmall, on ? K().accent : h ? K().hover : K().button);
@@ -935,6 +936,21 @@ json* Editor::itemEntry(int cell) {
         if (o.is_object() && o.value("Index", -1) == cell) return &o;
     return nullptr;
 }
+// The entry the Wings button writes "Winged" on (Beta 6 #121): the Item-list entry, or for an enemy inside a block (the
+// add-on list LevelViewer::kEnemyBlockKey) that entry. Null: no Wings button.
+json* Editor::wingsEntry(int cell) {
+    const int w = std::max(1, viewer_.level().widthTiles);
+    const int type = viewer_.itemAt(cell % w, cell / w);
+    if (viewer_.enemyContentAt(cell % w, cell / w) == type && type != 0) {
+        auto it = viewer_.levelData().find(LevelViewer::kEnemyBlockKey);
+        if (it == viewer_.levelData().end() || !it->is_array()) return nullptr;
+        for (json& o : *it)
+            if (o.is_object() && o.value("Index", -1) == cell) return &o;
+        return nullptr;
+    }
+    if (costume::isCostumeItem(type)) return nullptr;
+    return itemEntry(cell);
+}
 bool Editor::freeItemCell(int cell) const {
     const int w = std::max(1, viewer_.level().widthTiles);
     return viewer_.level().tileAt(cell % w, cell / w) == 0;
@@ -950,12 +966,12 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
         if (e.type == SDL_MOUSEBUTTONDOWN && rc.contains(e.button.x, e.button.y)) {
             const int w = std::max(1, viewer_.level().widthTiles);
             const int cellType = viewer_.itemAt(selItemCell_ % w, selItemCell_ / w);
-            if (json* entry = itemEntry(selItemCell_); entry && viewer_.enemyContentAt(selItemCell_ % w, selItemCell_ / w) != cellType &&
-                !costume::isCostumeItem(cellType) && itemWingsRect(rc, freeItemCell(selItemCell_)).contains(e.button.x, e.button.y)) {
+            if (json* entry = wingsEntry(selItemCell_); entry && itemWingsRect(rc, freeItemCell(selItemCell_)).contains(e.button.x, e.button.y)) {
+                (void)cellType;
                 const bool on = !itemWinged(*entry);
-                undoWhat_ = "Item wings";
+                undoWhat_ = "Wings";
                 pushUndo();
-                if (json* again = itemEntry(selItemCell_)) {  // (pushUndo may copy the level: look it up again)
+                if (json* again = wingsEntry(selItemCell_)) {  // (pushUndo may copy the level: look it up again)
                     if (on) (*again)["Winged"] = true;
                     else again->erase("Winged");  // off writes nothing (the original's file stays as it was)
                 }
