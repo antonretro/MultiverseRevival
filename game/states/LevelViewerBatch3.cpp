@@ -456,7 +456,10 @@ void LevelViewer::spawnBatch3() {
                 case 3041: b3_.magikoopas.emplace_back(x, y); break;
                 case 3034: b3_.fishBones.emplace_back(x, y); break;
                 case 3083: b3_.rexes.emplace_back(x, y, true, num(o, "IsSquished", 0) != 0); break;
-                case 3031: b3_.chucks.emplace_back(x, y); break;
+                case 3031:  // properties: Demo 2.1 FUN_0049e7a0 (PowerUp, Winged, SubType, BallMaxCount, BallFrequency) [C]
+                    b3_.chucks.emplace_back(x, y, num(o, "SubType", 0), num(o, "Winged", 0) != 0, num(o, "PowerUp", 0) != 0,
+                                            num(o, "BallMaxCount", 3), num(o, "BallFrequency", 2));
+                    break;
                 case 3076: b3_.rugbyBalls.emplace_back(x, y); break;
                 case 3075: b3_.boulders.emplace_back(x, y); break;
                 case 3080: b3_.pokeys.emplace_back(x, y, num(o, "Length", PokeyEnemy::kDefaultSegments)); break;
@@ -1853,9 +1856,7 @@ void LevelViewer::updateBatch3() {
     for (BooEnemy& boo : b3_.boos) boo.tick(px, py, player_.facing() >= 0);
     for (EerieEnemy& ee : b3_.eeries) ee.tick();
     for (FishBone& fb : b3_.fishBones) fb.tick(px, py);
-    for (ChargingChuck& cc : b3_.chucks) {
-        if (cc.tick(px)) b3_.rugbyBalls.emplace_back(cc.x(), cc.y() - 12.0f, px < cc.x() ? -2.5f : 2.5f);  // thrown [guess]
-    }
+    // Chargin' Chuck: ticked with the walkers below (it needs solidCheck: gravity and walls).
     for (RugbyBallEnemy& rb : b3_.rugbyBalls) rb.tick();
     for (BoulderEnemy& bl : b3_.boulders) bl.tick();
     for (PokeyEnemy& pk : b3_.pokeys) pk.tick();
@@ -1868,10 +1869,12 @@ void LevelViewer::updateBatch3() {
     // and Boulders (3075) hurt on any touch and are never stomped. Pokey (3080) hurts on a side touch; a stomp removes its top segment.
     for (ChargingChuck& cc : b3_.chucks) {
         bool stomp = false, hurt = false;
+        const int hpBefore = cc.hp();
         if (cc.checkMario(px, py, player_.halfWidth() * 2.0f, ph, isFalling, stomp, hurt)) {
             if (stomp) {
                 player_.bounce(input_.jump);
-                playSE("Kicked");
+                if (cc.hp() < hpBefore && !cc.defeated()) playSE("ChargingChuckHit");  // [C] FUN_0049ec10 case 0x48
+                else if (cc.hp() < hpBefore) playSE("Kicked");
             } else if (hurt) {
                 hurtPlayer();
             }
@@ -2119,6 +2122,18 @@ void LevelViewer::updateBatch3() {
         }
         if (mk.hurtsMario(px, py, mw, ph)) hurtPlayer();
     }
+    // Chargin' Chuck (3031): the Demo 2.1 state machine (ExtendedEnemies.h). Only a Passin' Chuck (SubType 2) kicks footballs
+    // (Rugby Ball 0xc04) and only a Diggin' Chuck (SubType 1) throws rocks (Boulder 0xc03), each capped by BallMaxCount over
+    // every ball of that type out in the stage (FUN_0058e290 counts by type) [C]. Ball speed and start point [guess].
+    for (ChargingChuck& cc : b3_.chucks) {
+        const ChargingChuck::Throw th =
+            cc.tick(solidCheck, stageH, px, py, static_cast<int>(b3_.rugbyBalls.size()), static_cast<int>(b3_.boulders.size()));
+        const float dir = cc.faceLeft() ? -1.0f : 1.0f;
+        if (th == ChargingChuck::Throw::Football) b3_.rugbyBalls.emplace_back(cc.x() + dir * 14.0f, cc.y() - 12.0f, dir * 2.5f);
+        else if (th == ChargingChuck::Throw::Rock) b3_.boulders.emplace_back(cc.x() + dir * 14.0f, cc.y() - 2.0f, dir * 1.5f);
+        if (cc.takeRunSound()) playSE("ChargingChuckRun");
+        if (cc.takeClapSound()) playSE("ChargingChuckClap");
+    }
     for (RexEnemy& rx : b3_.rexes) {
         rx.tick(solidCheck, stageH);
         bool stomp = false, hurt = false;
@@ -2291,16 +2306,42 @@ void LevelViewer::drawVariantPiranhas(int cx, int cy) {
     }
 }
 
+const SpriteAnimation* LevelViewer::sheetAnim(int type, const char* sharedKey, const char* anim, const ESheet** sheetOut) {
+    for (const ESheet* s : {enemySheet(type), sharedSheet(sharedKey)}) {
+        const SpriteAnimation* a = s ? s->sheet.animation(anim) : nullptr;
+        if (a && !a->frames.empty()) {
+            if (sheetOut) *sheetOut = s;
+            return a;
+        }
+    }
+    return nullptr;
+}
+
+bool LevelViewer::sheetAnimResolvesForTests(int type, const char* sharedKey, const char* anim) {
+    const ESheet* s = nullptr;
+    const SpriteAnimation* a = sheetAnim(type, sharedKey, anim, &s);
+    if (!a || !s || !s->tex) return false;
+    for (int f : a->frames) {
+        if (f < 0 || f >= static_cast<int>(s->sheet.frames.size())) return false;
+        const SpriteFrame& fr = s->sheet.frames[static_cast<size_t>(f)];
+        if (fr.w <= 0 || fr.h <= 0) return false;
+    }
+    return true;
+}
+
 void LevelViewer::drawEnemyTypeFrame(int type, const char* anim, int legacy, float x, float y, bool flip, int cx, int cy,
                                      double angle, float scale) {
     // Chargin' Chuck (row 57): its sheet (E_CharginChuck) has no "Run" animation, and legacy Enemy.sprite frame 0x5c is the Thwomp's.
     // Always the Chuck's own "LookoutRun" (frames 1, 2): the style's sheet, else the shared one (Demo 2.1), never another enemy's
     // frames. [guess, verify vs 2.1: the run animation name]
+    // The state's own animation first (ChargingChuck::anim: Idle, LookoutTurn, Stomped, ClappinJump...), per animation: the
+    // style's sheet, else the shared one; then "LookoutRun" the same way. A style sheet without that animation (NSMB DS has 12
+    // frames and no Clappin / Passin set) no longer hides him.
     if (type == 3031) {
-        const ESheet* cs = enemySheet(type);
-        const SpriteAnimation* ca = cs ? cs->sheet.animation("LookoutRun") : nullptr;
-        if (!ca || ca->frames.empty()) { cs = sharedSheet("E_CharginChuck"); ca = cs ? cs->sheet.animation("LookoutRun") : nullptr; }
-        if (ca && !ca->frames.empty()) {
+        const ESheet* cs = nullptr;
+        const SpriteAnimation* ca = anim ? sheetAnim(type, "E_CharginChuck", anim, &cs) : nullptr;
+        if (!ca) ca = sheetAnim(type, "E_CharginChuck", "LookoutRun", &cs);
+        if (ca && cs) {
             const uint64_t delay = ca->delay > 0 ? static_cast<uint64_t>(ca->delay) : 6, n = ca->frames.size();
             drawFrame(&cs->sheet, cs->tex, ca->frames[static_cast<size_t>((tick_ % (n * delay)) / delay)], x, y, cx, cy, flip, angle, scale);
         } else if (playing_) noteFallback("MISSING_ART", "Enemy 3031 Chargin' Chuck: no E_CharginChuck 'LookoutRun' animation in the style or the data");
@@ -2649,15 +2690,16 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
     for (const ChargingChuck& cc : band(b3_.chucks, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.chucks, cc);
         if (cc.defeated()) continue;
-        enemyFrame(3031, "Run", 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), player_.x() > cc.x());
+        // His own facing (set by the turn state), not Mario's side: re-aiming the picture every frame was half of the shake.
+        enemyFrame(3031, cc.anim(), 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), !cc.faceLeft());
     }
     for (const RugbyBallEnemy& rb : band(b3_.rugbyBalls, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.rugbyBalls, rb);
         // The football is on the Chargin' Chuck sheet (E_CharginChuck frames 20, 21: animation "PassinBall"), the one the engine already maps
-        // 3076 to (Enemy::sheetKey) [I]: the style's own sheet, else any shared one (Demo 2.1).
-        const ESheet* es = enemySheet(3076);
-        if (!es) es = sharedSheet("E_CharginChuck");
-        const SpriteAnimation* a = es ? es->sheet.animation("PassinBall") : nullptr;
-        if (a && !a->frames.empty()) drawFrame(&es->sheet, es->tex, a->frames[static_cast<size_t>((tick_ / 4) % a->frames.size())], rb.x(), rb.y(), cx, cy, false);
+        // 3076 to (Enemy::sheetKey) [I]: the style's own sheet, else the shared one (Demo 2.1), per animation: a style sheet without
+        // "PassinBall" (NSMB DS) used to leave the ball invisible while it still hurt.
+        const ESheet* es = nullptr;
+        const SpriteAnimation* a = sheetAnim(3076, "E_CharginChuck", "PassinBall", &es);
+        if (a && es) drawFrame(&es->sheet, es->tex, a->frames[static_cast<size_t>((tick_ / 4) % a->frames.size())], rb.x(), rb.y(), cx, cy, false);
         else if (playing_) noteFallback("MISSING_ART", "Enemy 3076 Rugby Ball: no E_CharginChuck 'PassinBall' animation in the style or the data");
     }
     for (const BoulderEnemy& bl : band(b3_.boulders, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.boulders, bl);

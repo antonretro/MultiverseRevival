@@ -907,27 +907,95 @@ private:
 // 25 off the counter, or 12 when the flag at +0x7c is set [C]; 75 / 25 = 3 hits, so 3 stomps match [I]. Event 0x4b zeroes it.
 // Run (FUN_0049f1c0 case 4): horizontal speed 1.75 px a tick [C, DAT_00c32674]; 2.0 when the flag at +0x7d is set [C, DAT_00c326e0].
 // Jump (case 7): vy -4.0 [C, DAT_00c32b1c] (not used by the Revival). Charge check every 30 ticks (FUN_0049f800, `% 0x1e`) [C].
-// Throw interval 90 and the 24 x 26 box are not in the decomp read so far [guess].
+// Chuck parity pass (2026-12-10, Anthony: "they try to follow you, shake like crazy and glitch out"). Before, tick() re-aimed at
+// Mario every tick (dir = sign(marioX - x)), with no gravity and no states, and every Chuck threw a Rugby Ball every 90 ticks:
+// with Mario over him the direction flipped every tick (the shake), and he and his balls flew at the placed height through the
+// ground. Now the Demo 2.1 state machine (`_global.c`; numbers read from the Demo 2.1 exe):
+//   factory l.66811: state 0 -> default state 2, HP 75, facing left, SubType 0, BallMaxCount 3, BallFrequency 2 [C].
+//   properties FUN_0049e7a0 l.111289: PowerUp +0x7c, Winged +0x7d, SubType +0x158, BallMaxCount, BallFrequency [C].
+//   look (state 2, FUN_0049f4d0 l.111891): Mario behind (strictly, vs the facing) -> turn only when the state timer % 60 == 0;
+//     Mario in front -> after 61 ticks the SubType's action: 0 charge, 1 dig rocks, 2 pass footballs, 3 jump, 5 clap; 1 / 2 / 5
+//     charge once they have been hit [C]. SubTypes 4 and 6 (their own states 0x7f / 0x86) are not built: they charge [I].
+//   turn (0x77, FUN_0049fa30 l.112212): vx 0 on entry (FUN_0049ec10 case 0x77); on tick 30 face Mario, then the action [C].
+//   run (4, FUN_0049f1c0 l.111760 / FUN_0049f800 l.112082): vx 1.75 (2.0 Winged) set once from the facing; turns only when Mario
+//     is strictly behind AND the timer % 30 == 0; a wall turns him (slot 0x11c [I: turn]); "ChargingChuckRun" every 10 ticks [C].
+//   jump (7): vy -4.0, -2.0 for SubType 3 standing; faces Mario [C]. Gravity: the shared walkerFall (0.15, cap 4.0) [I].
+//   hit (0x48, FUN_0049ec10 l.111458): 25 off the 75 (12 with PowerUp), none while already in 0x48; vx = vy = 0; hit count +1;
+//     "ChargingChuckHit" [C]. Stun length 30 ticks [guess: the base class state is not read].
+//   clap (SubType 5, 0x82-0x85, l.113386-113490): 30 ticks, then a hop vy -2.5 (0x83), or vy -6.0 (-7.0 Winged) when Mario's
+//     middle is more than 16 px above his (0x84); "ChargingChuckClap" once vy passes -2.0 on the way up (0x85) [C].
+//   pass (SubType 2, 0x7b / FUN_004a0020 l.112593): first football after 20 ticks, then every BallFrequency * 60, only while fewer
+//     than BallMaxCount (1..10) Rugby Balls are out [C]. dig (SubType 1, FUN_0049fbe0 l.112332): a rock (Boulder 0xc03) after
+//     BallFrequency * 30 ticks, then every 40, same cap [C]. SubType 0 / 3 / 5 never throw [C].
+// Activation: he starts when Mario is within 320 px (about a screen) [I: the base-class activity check is not read].
 class ChargingChuck {
 public:
-    static constexpr float kChargeSpeed = 1.75f;  // [C] demo FUN_0049f1c0 case 4, DAT_00c32674 = 1.75
-    static constexpr int kHitPoints = 75;         // [C] demo factory HP counter +0x4a
-    static constexpr int kHitDamage = 25;         // [C] FUN_0049ec10 event 0x48, 12 with the +0x7c flag
+    enum class State { Idle, Look, Turn, Run, Jump, Hit, Clap, Pass, Dig };
+    enum class Throw { None, Football, Rock };
+    static constexpr float kChargeSpeed = 1.75f;       // [C] DAT_00c32674
+    static constexpr float kWingedSpeed = 2.0f;        // [C] DAT_00c326e0
+    static constexpr int kHitPoints = 75;              // [C] factory +0x128
+    static constexpr int kHitDamage = 25;              // [C] FUN_0049ec10 case 0x48
+    static constexpr int kHitDamagePowerUp = 12;       // [C] same, PowerUp flag +0x7c
+    static constexpr int kLookWait = 61;               // [C] timer >= 0x3d
+    static constexpr int kLookTurnEvery = 60;          // [C] timer % 0x3c
+    static constexpr int kRunTurnEvery = 30;           // [C] timer % 0x1e
+    static constexpr int kTurnTicks = 30;              // [C] FUN_0049fa30 timer == 0x1e
+    static constexpr int kHitStunTicks = 30;           // [guess]
+    static constexpr float kJumpVy = -4.0f;            // [C] DAT_00c32b1c
+    static constexpr float kStandJumpVy = -2.0f;       // [C] DAT_00c329f8, SubType 3 at vx 0
+    static constexpr int kClapWait = 30;               // [C] FUN_004a0e60 timer > 0x1e
+    static constexpr float kClapHopVy = -2.5f;         // [C] 0xc0200000
+    static constexpr float kClapJumpVy = -6.0f;        // [C] DAT_00c32b30
+    static constexpr float kClapJumpVyWinged = -7.0f;  // [C] DAT_00c32b38
+    static constexpr float kActivateRange = 320.0f;    // [I]
 
-    ChargingChuck(float x, float y) : x_(x), y_(y) {}
+    ChargingChuck(float x, float y, int subType = 0, bool winged = false, bool powerUp = false, int ballMax = 3, int ballFreq = 2)
+        : x_(x), y_(y), subType_(subType), winged_(winged), powerUp_(powerUp),
+          ballMax_(std::clamp(ballMax, 1, 10)), ballFreq_(std::clamp(ballFreq, 1, 10)) {}
 
     float x() const { return x_; }
     float y() const { return y_; }
-    int hp() const { return hp_; }
+    float vx() const { return vx_; }
+    float vy() const { return vy_; }
+    int hp() const { return hp_; }  // the 75 counter
+    int hits() const { return hits_; }
+    int subType() const { return subType_; }
     bool defeated() const { return hp_ <= 0; }
+    bool faceLeft() const { return faceLeft_; }
+    State state() const { return state_; }
+    int stateTicks() const { return timer_; }
+    // One-shot sound cues for the viewer (2.1 names): read and cleared each tick.
+    bool takeRunSound() { const bool b = runSE_; runSE_ = false; return b; }
+    bool takeClapSound() { const bool b = clapSE_; clapSE_ = false; return b; }
 
-    void stomp() {
-        if (hp_ > 0) --hp_;
+    // The animation of the E_CharginChuck sheet for the state (names from the Demo 2.1 sheet) [I: the frame function is not read].
+    const char* anim() const {
+        switch (state_) {
+            case State::Turn: return "LookoutTurn";
+            case State::Run: return "LookoutRun";
+            case State::Jump: return "LookoutJump";
+            case State::Hit: return "Stomped";
+            case State::Clap: return vy_ < 0.0f || !grounded_ ? (clapped_ ? "ClappinJumpClap" : "ClappinJump") : "ClappinIdle";
+            case State::Pass: return "PassinIdle";
+            case State::Dig: return "DigginIdle";
+            default: return "Idle";
+        }
     }
+
     void bumpDefeat() { hp_ = 0; }  // [I]
 
-    // Each stomp takes one hit (bounce + Kicked); the third kills him [I, factory field 0x57 = 3]. A side touch hurts.
-    // Box 24 x 26 px [guess].
+    // A stomp: one hit (25 of 75, 12 with PowerUp) unless he is still in the hit stun [C]. Returns true when it took HP.
+    bool stomp() {
+        if (defeated() || state_ == State::Hit) return false;
+        hp_ -= powerUp_ ? kHitDamagePowerUp : kHitDamage;
+        ++hits_;
+        vx_ = vy_ = 0.0f;
+        enter(State::Hit);
+        return true;
+    }
+
+    // Side touch hurts; a falling stomp bounces Mario and hits him. Box 24 x 26 px (Demo 2.1 frame 0 is 24 x 23..27) [I].
     bool checkMario(float mx, float my, float mw, float mh, bool isFalling, bool& stompBounce, bool& hurtMario) {
         stompBounce = hurtMario = false;
         if (defeated()) return false;
@@ -936,19 +1004,107 @@ public:
         return true;
     }
 
-    // Charges toward Mario at kChargeSpeed [C]. Returns true on the tick he throws a Rugby Ball (every 90 ticks [guess]).
-    bool tick(float marioX) {
-        if (defeated()) return false;
-        const float dir = (marioX < x_) ? -1.0f : 1.0f;
-        x_ += dir * kChargeSpeed;
-        return (++throwTimer_ % 90 == 0);
+    // solid(tx, ty): collision test. marioX / marioY: Mario's feet. ballsOut: Rugby Balls (Football) or rocks (Rock) alive now.
+    // Returns what he throws this tick.
+    template <typename SolidFn>
+    Throw tick(const SolidFn& solid, float floorY, float marioX, float marioY, int footballsOut = 0, int rocksOut = 0) {
+        if (defeated()) return Throw::None;
+        if (state_ == State::Idle) {
+            if (std::fabs(marioX - x_) > kActivateRange) return Throw::None;
+            enter(State::Look);
+        }
+        ++timer_;
+        Throw out = Throw::None;
+        const bool behind = faceLeft_ ? marioX > x_ : marioX < x_;
+        switch (state_) {
+            case State::Look:
+                if (behind) { if (timer_ % kLookTurnEvery == 0) enter(State::Turn); }
+                else if (timer_ >= kLookWait) startAction(marioX, marioY);
+                break;
+            case State::Turn:
+                if (timer_ == kTurnTicks) {
+                    if (marioX < x_) faceLeft_ = true;
+                    else if (marioX > x_) faceLeft_ = false;
+                    startAction(marioX, marioY);
+                }
+                break;
+            case State::Run:
+                if (behind && timer_ % kRunTurnEvery == 0) { enter(State::Turn); vx_ = 0.0f; break; }
+                if (timer_ % 10 == 0) runSE_ = true;
+                break;
+            case State::Hit:
+                if (timer_ >= kHitStunTicks) enter(State::Look);
+                break;
+            case State::Clap:
+                if (grounded_ && vy_ >= 0.0f && timer_ > kClapWait) {
+                    // 0x84 when Mario's middle is more than 16 px over his (both ~16 / 26 tall) [C box compare, I heights].
+                    const float big = winged_ ? kClapJumpVyWinged : kClapJumpVy;
+                    vy_ = ((y_ - 13.0f) - (marioY - 8.0f) > 16.0f) ? big : kClapHopVy;
+                    grounded_ = false;
+                    clapped_ = false;
+                    timer_ = 0;
+                } else if (!grounded_ && !clapped_ && vy_ > kStandJumpVy && vy_ < 0.0f) {
+                    clapped_ = true;
+                    clapSE_ = true;
+                }
+                break;
+            case State::Pass:
+                if (footballsOut < ballMax_ && timer_ >= (thrown_ == 0 ? 20 : ballFreq_ * 60)) { out = Throw::Football; ++thrown_; timer_ = 0; }
+                break;
+            case State::Dig:
+                if (rocksOut < ballMax_ && timer_ >= (thrown_ == 0 ? ballFreq_ * 30 : 40)) { out = Throw::Rock; ++thrown_; timer_ = 0; }
+                break;
+            default: break;
+        }
+        // Move: walls turn a runner (slot 0x11c) [I]; everything falls with the walkers' gravity.
+        if (vx_ != 0.0f) {
+            const float side = vx_ < 0.0f ? -1.0f : 1.0f;
+            if (solid(static_cast<int>(std::floor((x_ + vx_ + side * 12.0f) / 16.0f)), static_cast<int>(std::floor((y_ - 8.0f) / 16.0f)))) {
+                vx_ = -vx_;
+                faceLeft_ = vx_ < 0.0f;
+            } else {
+                x_ += vx_;
+            }
+        }
+        const bool wasAir = !grounded_;
+        grounded_ = walkerFall(x_, y_, vy_, solid, floorY);
+        if (state_ == State::Jump && wasAir && grounded_) { vx_ = 0.0f; enter(State::Look); }
+        if (state_ == State::Clap && wasAir && grounded_) timer_ = 0;  // landed: back to 0x82, its 30 ticks again [C]
+        return out;
     }
 
 private:
-    float x_ = 0;
-    float y_ = 0;
-    int hp_ = 3;
-    int throwTimer_ = 0;
+    void enter(State s) { state_ = s; timer_ = 0; }
+    void startAction(float marioX, float marioY) {
+        const bool fresh = hits_ == 0;
+        if (subType_ == 1 && fresh) { vx_ = 0.0f; enter(State::Dig); return; }
+        if (subType_ == 2 && fresh) { vx_ = 0.0f; enter(State::Pass); return; }
+        if (subType_ == 5 && fresh) { vx_ = 0.0f; enter(State::Clap); return; }
+        if (subType_ == 3) {  // jump straight up and face Mario (state 7) [C]
+            vy_ = vx_ == 0.0f ? kStandJumpVy : kJumpVy;
+            grounded_ = false;
+            faceLeft_ = marioX <= x_;
+            enter(State::Jump);
+            return;
+        }
+        (void)marioY;
+        vx_ = (winged_ ? kWingedSpeed : kChargeSpeed) * (faceLeft_ ? -1.0f : 1.0f);
+        enter(State::Run);
+    }
+
+    float x_ = 0, y_ = 0, vx_ = 0, vy_ = 0;
+    int subType_ = 0;
+    bool winged_ = false, powerUp_ = false;
+    int ballMax_ = 3, ballFreq_ = 2;
+    State state_ = State::Idle;
+    int timer_ = 0;
+    bool faceLeft_ = true;  // [C] factory byte +0xf0 = 1
+    bool grounded_ = false;
+    bool clapped_ = false;
+    bool runSE_ = false, clapSE_ = false;
+    int hp_ = kHitPoints;
+    int hits_ = 0;
+    int thrown_ = 0;
 };
 
 // 3076 Rugby Ball: a placed ball or one Chargin' Chuck throws. It rolls on its own and hurts on any touch; never stomped [guess].

@@ -1129,7 +1129,7 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
         }
     for (ChargingChuck& cc : b3_.chucks)
         if (!cc.defeated() && on(cc.x(), cc.y())) {
-            spawnDeathGhost(3031, "Run", 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), player_.x() > cc.x(), bcx);
+            spawnDeathGhost(3031, "Run", 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), !cc.faceLeft(), bcx);
             cc.bumpDefeat();
             ++n;
         }
@@ -1139,6 +1139,64 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
     // 0xfa1 / 0xbcc / 0xfa7, so for a block they stay as they were [C]. (It used to light the fuse, a guess.)
     for (Bobomb& b : b3_.bobombs)
         if (b.state() == Bobomb::State::Walk && on(b.x(), b.y()) && b.hitType2(0.0f, false)) ++n;
+    return n;
+}
+
+// Beta 6 (Anthony, Bro Trains: a kicked shell went straight through the Galoomba-looking Goombrats): the shell loop only read
+// enemies_, so every enemy class kept in another list was immune to shells. Demo 2.1: a kicked shell asks each object it meets
+// canBeHit(5) (vtable +0x3f8, FUN_004686a0 l.71476) and sends 0x4a [C]. Kind 5 is taken by the base class FUN_00568be0 (Bros,
+// Lakitu, Monty Mole, Rex, Chuck, Pokey, Goombrat ...), Dry Bones 0x00483850 and Chain Chomp 0x0047c570 (handled with the
+// chomps) [C]; Thwomp 0x00482380 refuses it [C]. Wiggler / Boo / Fish Bone / Bob-omb take kind 5 in 2.1 too [C] but have no
+// knock-out here yet (tests/batch3_objects_test.cpp lists them). Feet-y objects: touching = x within the shell's half width
+// + 8, feet inside the shell box's height + 16 [I].
+int LevelViewer::shellHitOtherEnemies(float l, float top, float r, float bottom, float fromX) {
+    int n = 0;
+    const auto on = [&](float x, float feet) { return x + 8.0f > l && x - 8.0f < r && feet > top && feet - 16.0f < bottom; };
+    const auto hit = [&] { ++n; playSE("Kicked"); awardKill(200); };
+    const auto each = [&](auto& list) {
+        for (auto& e : list)
+            if (!e.gone() && !e.knockedAway() && on(e.x(), e.y())) { e.knockAway(fromX); hit(); }
+    };
+    each(b1_.hammerBros);
+    each(b1_.fireBros);
+    each(b1_.boomerangBros);
+    each(b1_.sledgeBros);
+    each(iceBros_);
+    each(b1_.bloopers);
+    each(b1_.cheepCheeps);
+    each(b1_.lakitus);
+    for (HeavyBrothers& h : b1_.heavyBros)
+        if (!h.body.gone() && !h.body.knockedAway() && on(h.body.x(), h.body.y())) { h.body.knockAway(fromX); hit(); }
+    for (DryBone& d : b1_.dryBones)
+        if (d.state() != DryBone::State::KnockedAway && d.state() != DryBone::State::Gone && on(d.x(), d.y())) { d.knockAway(fromX); hit(); }
+    const auto defeat = [&](auto& list) {
+        for (auto& e : list)
+            if (!e.gone() && on(e.x(), e.y())) { e.bumpDefeat(); hit(); }
+    };
+    defeat(b3_.montyMoles);
+    defeat(b3_.rockyWrenches);
+    defeat(b3_.magikoopas);
+    for (VariantEnemy& ve : b3_.variants)
+        if (!ve.gone() && on(ve.x, ve.y)) {
+            if (ve.walks()) spawnDeathGhost(ve.type, "Walk", (ve.type == 3060 ? 203 : 208) + static_cast<int>((tick_ / 16) & 1), ve.x, ve.y, ve.faceLeft(), fromX);
+            const bool walker = ve.walks();
+            ve.bumpDefeat();  // a plant in its pipe: the bump's rule (bumpDefeat takes walkers only) [I]
+            if (walker) hit();
+        }
+    for (RexEnemy& rx : b3_.rexes)
+        if (!rx.defeated() && on(rx.x(), rx.y())) {
+            spawnDeathGhost(3083, "Walk", 233 + static_cast<int>((tick_ % 16) / 8), rx.x(), rx.y(), rx.faceLeft(), fromX);
+            rx.bumpDefeat();
+            hit();
+        }
+    for (ChargingChuck& cc : b3_.chucks)
+        if (!cc.defeated() && on(cc.x(), cc.y())) {
+            spawnDeathGhost(3031, "Run", 0x5c, cc.x(), cc.y(), !cc.faceLeft(), fromX);
+            cc.bumpDefeat();
+            hit();
+        }
+    for (PokeyEnemy& pk : b3_.pokeys)
+        if (!pk.defeated() && on(pk.x(), pk.y())) { pk.bumpDefeat(); hit(); }
     return n;
 }
 
@@ -1691,6 +1749,24 @@ void LevelViewer::hurtPlayer(bool lethal) {
         return;
     }
     if (invincibleTicks_ > 0) return;
+    // Debug kill log (MVR_KILL_LOG=1, ours): what was near Mario when he took the hit, the Batch 3 thrower family included (an
+    // "invisible" hit in Bro Trains, Beta 6). One line per object within 40 px: class, type, position, state.
+    if (static const bool killLog = std::getenv("MVR_KILL_LOG") != nullptr; killLog) {
+        const float kx = player_.x(), ky = player_.y();
+        std::fprintf(stderr, "KILL t%llu mario %.1f %.1f\n", static_cast<unsigned long long>(tick_), kx, ky);
+        const auto nearMario = [&](float ox, float oy) { return std::fabs(ox - kx) < 40.0f && std::fabs(oy - ky) < 40.0f; };
+        for (const Enemy& e : enemies_)
+            if (nearMario(e.x(), e.y())) std::fprintf(stderr, "  Enemy type %d at %.1f %.1f state %d\n", e.type(), e.x(), e.y(), static_cast<int>(e.state()));
+        for (const ChargingChuck& c : b3_.chucks)
+            if (!c.defeated() && nearMario(c.x(), c.y()))
+                std::fprintf(stderr, "  ChargingChuck 3031 sub %d at %.1f %.1f state %d\n", c.subType(), c.x(), c.y(), static_cast<int>(c.state()));
+        for (const RugbyBallEnemy& r : b3_.rugbyBalls)
+            if (nearMario(r.x(), r.y())) std::fprintf(stderr, "  RugbyBall 3076 at %.1f %.1f\n", r.x(), r.y());
+        for (const BoulderEnemy& b : b3_.boulders)
+            if (nearMario(b.x(), b.y())) std::fprintf(stderr, "  Boulder 3075 at %.1f %.1f\n", b.x(), b.y());
+        for (const VariantEnemy& v : b3_.variants)
+            if (!v.gone() && nearMario(v.x, v.y)) std::fprintf(stderr, "  Variant %d at %.1f %.1f\n", v.type, v.x, v.y);
+    }
     cc_.damaged = true;  // clear conditions: "without taking damage" (a hit Yoshi / shoe / helmet takes counts too)
     if (yoshiAbsorbHit()) return;  // a mounted Yoshi takes the hit (LevelViewerBatch3.cpp)
     if (wearableAbsorbHit()) return;  // a ridden car / shoe or a worn helmet takes the hit (LevelViewerBatch3.cpp)
@@ -3986,6 +4062,10 @@ void LevelViewer::updateEnemies() {
                 hitAny = true;
             }
         }
+        // Every other enemy list (Goombrat / Goombud, Rex, Chuck, the Bros ...): they used to be immune to shells.
+        if (s.state() != Enemy::State::KnockedAway &&
+            shellHitOtherEnemies(s.x() - s.halfWidth(), s.y() - s.height(), s.x() + s.halfWidth(), s.y(), s.x()) > 0)
+            hitAny = true;
         if (galoombaShot && hitAny) s.turnBack();
     }
 
