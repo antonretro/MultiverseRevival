@@ -1621,7 +1621,34 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         }
     }
     arrowL_ = arrowR_ = startBtn_ = HitBox{};
-    if (roster_.size() == 1 && !forcedNote_.empty()) {  // the level forces this hero (Beta 5.1): say so under the row
+    if (!styleLocked_.empty() && !styleLockedNote_.empty()) {
+        // The style leaves these heroes out (SMB1 Reimagined: Mario only): a small greyed row of them under the hero, then the note.
+        // It replaces the forced-hero note (same place; the style is the reason).
+        const kit::Opacity op(inHero);
+        int rowH = 0;
+        std::vector<std::pair<const SpriteSheet*, TextureCache*>> sheets;
+        for (const int ci : styleLocked_) {
+            if (ci < 0 || ci >= 5) continue;
+            const bool own = headTex_ && !styleHeads_[ci].frames.empty();
+            const SpriteSheet& sh = own ? styleHeads_[ci] : heads_[ci];
+            if (sh.frames.empty()) continue;
+            sheets.push_back({&sh, own ? headTex_ : &tex});
+            rowH = std::max(rowH, sh.frames[0].h);
+        }
+        constexpr int kGap = 22;
+        const int top = midY + heroPxH / 2 + 9;
+        const int feet = top + rowH;
+        int hx = W / 2 - (static_cast<int>(sheets.size()) - 1) * kGap / 2;
+        for (const auto& [sh, cache] : sheets) {
+            SDL_Texture* t = cache->get(sh->image);
+            if (t) { SDL_SetTextureColorMod(t, 70, 70, 70); SDL_SetTextureAlphaMod(t, static_cast<Uint8>(200 * std::clamp(inHero, 0.0f, 1.0f))); }
+            drawSprite(r, *cache, *sh, 0, hx, feet, hd_, 1);
+            if (t) { SDL_SetTextureColorMod(t, 255, 255, 255); SDL_SetTextureAlphaMod(t, 255); }
+            hx += kGap;
+        }
+        kit::text(r, styleLockedNote_, static_cast<float>(W / 2), static_cast<float>(feet + 4), 8.0f, 0xFFFFE070, kit::Align::Center,
+                  kit::Weight::Regular);
+    } else if (roster_.size() == 1 && !forcedNote_.empty()) {  // the level forces this hero (Beta 5.1): say so under the row
         const kit::Opacity op(inHero);
         kit::text(r, forcedNote_, static_cast<float>(W / 2), static_cast<float>(midY + heroPxH / 2 + 8), 8.0f, 0xFFFFE070,
                   kit::Align::Center, kit::Weight::Regular);

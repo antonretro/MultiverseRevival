@@ -407,6 +407,19 @@ void LevelViewer::setupLevel() {
     marioSameSpeedAnim_ = tj.value("MarioUsesSameSpeedForRunAnimation", false);  // FUN_0063b240 reads it (confirmed)
     marioMinRun_ = tj.value("MarioMinimumSpeedForRun", 3.11f);  // default inferred (the value 3.11 / 3.5 in every style)
     styleRules_ = StyleRules::from(tj);
+    // A pack's own hero list (pack.json "Characters", StyleCatalog::PackInfo::characters; SMB1 Reimagined = Mario only) narrows the
+    // roster of the style that draws the level. Every roster check goes through characterAllowed, so the intro card, the editor's
+    // character list and stageCharacter (a stage or save asking for Luigi plays as Mario) all follow it. Ours.
+    styleCharacterNote_.clear();
+    for (const std::string& who : {style, playStyle})
+        if (const StyleCatalog::PackInfo* pk = StyleCatalog::packFor(who); pk && !pk->characters.empty()) {
+            styleRules_.allCharacters = false;
+            styleRules_.characters.clear();
+            for (const std::string& c : pk->characters) styleRules_.characters.insert(c);
+            styleCharacterNote_ = pk->characters.size() == 1 ? std::string(character::displayName(pk->characters.front())) + " only in this style"
+                                                             : std::string("Not in this style");
+            break;
+        }
     {
         const std::string shown = noArtStyleName();
         styleRules_.addNoArt(shown, [&](const std::string& picture) { return catalog_.hasPicture(shown, picture); });

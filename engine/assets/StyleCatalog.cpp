@@ -329,6 +329,16 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
             p.description = str("description"); p.preview = str("preview"); p.mergedInto = str("mergedInto");
             if (j.contains("preferFiles") && j["preferFiles"].is_array())
                 for (const auto& f : j["preferFiles"]) if (f.is_string()) p.preferFiles.push_back(f.get<std::string>());
+            // "Characters": a Mario-only pack and the like (PackInfo::characters). Default when the key is absent: kPackCharacters.
+            if (j.contains("Characters") && j["Characters"].is_array()) {
+                for (const auto& c : j["Characters"]) if (c.is_string()) p.characters.push_back(c.get<std::string>());
+            } else {
+                // Packs kept on Anthony's PC only (Data/Styles, not in git), so their key lives here. SMB1 Reimagined redraws only
+                // Mario; Luigi and the Toads would play in the old SMB1 art (Anthony, Beta 6: "only Mario is playable in that style").
+                static const std::pair<const char*, std::vector<std::string>> kPackCharacters[] = {{"SMB1 Reimagined", {"Mario"}}};
+                for (const auto& [packId, list] : kPackCharacters)
+                    if (lower(p.id) == lower(packId)) p.characters = list;
+            }
             const std::string wanted = str("style").empty() ? p.id : str("style");
             auto clash = [&](const std::string& n) { return std::find(taken.begin(), taken.end(), lower(n)) != taken.end(); };
             p.style = wanted;

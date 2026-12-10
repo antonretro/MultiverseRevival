@@ -37,6 +37,10 @@ public:
         // pack.json "preferFiles" ("Sound/Coin.wav", ...): with mergedInto, these pack files win over (or fill in for) the official
         // style's same-named files, decided per file by tools/merge_style_packs.py (the more complete copy wins). vfs::redirect.
         std::vector<std::string> preferFiles;
+        // pack.json "Characters" (["Mario"], ...): the only heroes that can play this pack's style (ours, Anthony: a pack whose
+        // art only redraws Mario is Mario-only). Empty = the usual roster. Packs whose pack.json is not in git get theirs from
+        // kPackCharacters in the .cpp (SMB1 Reimagined).
+        std::vector<std::string> characters;
         bool renamed = false;  // `style` differs from the wanted name because of a clash
     };
     // Extra folders to scan for packs (a "Styles" line in data_folders.txt). Call before setDataDirs.

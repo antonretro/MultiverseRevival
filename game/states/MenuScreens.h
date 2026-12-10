@@ -400,7 +400,7 @@ public:
     // kWhatsNew / kTutorial / kControls open other screens.
     enum Item { kBGM, kSE, kZoom, kUiSize, kView, kFullscreen, kSkipIntro, kHdTextures, kReduceMotion, kPixelPerfect,
                 kFrameRate, kVSync, kHudStyle, kCharacter, kUpdates, kTextOutline, kShowHitboxes, kAccent, kMenuLook, kProfile, kOnline, kWhatsNew,
-                kTutorial, kControls, kUiTheme, kHeaderFont, kNeoarcPictures, kHelper, kLanguage, kRealtimeTimer, kShake, kDialogue, kMenuFont, kMenuAnim, kPerformance, kShowFps, kViewZoom, kWonder3D, kPauseMusic, kDustFx, kLogo, kLevelBot, kRunMeter, kShortStyleNames, kItemCount };  // kRunMeter: GameConfig "RunSpeedMeter" (ours, #118); kShortStyleNames: GameConfig "ShortStyleNames" (ours); kLogo: GameConfig "Logo" (game/ui/TitleLogos.h); kDustFx: GameConfig "DustEffects" (ours); kPauseMusic: GameConfig "PauseMusic" (engine/audio/PauseMusic.h); kUiTheme: GameConfig "UiTheme" (edlook list); kLanguage: GameConfig "Language" (engine/ui/Lang.h); kRealtimeTimer / kShake: Demo 2.1 config
+                kTutorial, kControls, kUiTheme, kHeaderFont, kNeoarcPictures, kHelper, kLanguage, kRealtimeTimer, kShake, kDialogue, kMenuFont, kMenuAnim, kPerformance, kShowFps, kViewZoom, kWonder3D, kPauseMusic, kDustFx, kLogo, kLevelBot, kRunMeter, kShortStyleNames, kClassicPause, kItemCount };  // kClassicPause: GameConfig "ClassicPauseMenus" (ours, Beta 6); kRunMeter: GameConfig "RunSpeedMeter" (ours, #118); kShortStyleNames: GameConfig "ShortStyleNames" (ours); kLogo: GameConfig "Logo" (game/ui/TitleLogos.h); kDustFx: GameConfig "DustEffects" (ours); kPauseMusic: GameConfig "PauseMusic" (engine/audio/PauseMusic.h); kUiTheme: GameConfig "UiTheme" (edlook list); kLanguage: GameConfig "Language" (engine/ui/Lang.h); kRealtimeTimer / kShake: Demo 2.1 config
     enum Tab { kTabGame, kTabVideo, kTabAudio, kTabControls, kTabOnline, kTabAccess, kTabCount };
     enum class Kind { Switch, Slider, Choice, Go, Accent };
     enum class Zone { Tabs, Rows, Footer, Search };
@@ -661,6 +661,11 @@ public:
     const std::vector<int>& roster() const { return roster_; }
     // "This level: Luigi only" under the hero when the level forces a hero other than the chosen one ("" = none). Beta 5.1.
     void setForcedNote(std::string note) { forcedNote_ = std::move(note); }
+    // Heroes this STYLE leaves out (a pack's own hero list, e.g. SMB1 Reimagined = Mario only): drawn greyed under the hero with
+    // the note ("Mario only in this style"). Empty = none. Ours (Anthony, Beta 6).
+    void setStyleLocked(std::vector<int> heroes, std::string note) { styleLocked_ = std::move(heroes); styleLockedNote_ = std::move(note); }
+    const std::vector<int>& styleLocked() const { return styleLocked_; }
+    const std::string& styleLockedNote() const { return styleLockedNote_; }
     const std::string& forcedNote() const { return forcedNote_; }
     // Draws the card. The caller draws the HUD on top if wanted (the original does).
     void draw(SDL_Renderer* r, const UiSkin& skin) const;
@@ -725,6 +730,8 @@ private:
     TextureCache* headTex_ = nullptr;
     std::string creator_;
     int selected_ = 0;
+    std::vector<int> styleLocked_;  // setStyleLocked
+    std::string styleLockedNote_;
     int slidePrev_ = -1, slideDir_ = 0, slideT_ = 0;  // the hero sliding out (roster position) / +1 right / -1 left / frames left
     int pendingStep_ = 0;  // from pointer(): -1 / +1
     bool selecting_ = false;     // setSelecting: waiting for the pick

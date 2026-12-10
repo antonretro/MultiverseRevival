@@ -373,6 +373,8 @@ public:
     std::vector<std::string> styleNames() const;  // shown styles (StyleCatalog: no v3 copies, E add-ons merged)
     const StyleCatalog& catalog() const { return catalog_; }
     const StyleRules& styleRules() const { return styleRules_; }  // the open style's power-ups / unsupported types
+    // "Mario only in this style" when the style's pack lists its own heroes (pack.json "Characters"), else "".
+    const std::string& styleCharacterNote() const { return styleCharacterNote_; }
     // Editor: draws objects the game has no picture for yet (return true when drawn). Screen position = tile/feet box.
     void setPlaceholderDrawer(std::function<bool(const PlacedObject&, int sx, int sy)> fn) { placeholder_ = std::move(fn); }
     // The "Loading level" frame of openLevel: true (default) = the card on plain black, so the title's attract stage / the previous
@@ -739,6 +741,7 @@ private:
     std::vector<size_t> levelRoots_;        // per level: index into dataDirs_
     std::vector<std::string> spriteDirs_;   // sprite search order for the open level (style first)
     StyleRules styleRules_;
+    std::string styleCharacterNote_;  // styleCharacterNote()
     std::string chosenCharacter_ = "Mario";  // GameConfig choice
     std::string character_ = "Mario";        // in play: the choice, or Mario when the style does not allow it
     int enemySpriteVersion_ = 2;            // ThemeSettings "EnemySpriteVersion" (frame layout of Enemy.sprite)
