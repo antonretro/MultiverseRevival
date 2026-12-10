@@ -3571,6 +3571,17 @@ int LevelViewer::tileSheetCount() {
 size_t LevelViewer::addLevelFile(const std::string& path) {
     for (size_t i = 0; i < levelFiles_.size(); ++i)
         if (levelFiles_[i] == path) return i;
+    // "X.mmr" saved from "X.sfmb_map" (#122): it takes the legacy entry's place (same index), as the lists show it.
+    if (levelfile::isMmrPath(path)) {
+        const fs::path p(path);
+        for (size_t i = 0; i < levelFiles_.size(); ++i) {
+            const fs::path q(levelFiles_[i]);
+            if (!levelfile::isMmrPath(q) && q.parent_path() == p.parent_path() && q.stem() == p.stem()) {
+                levelFiles_[i] = path;
+                return i;
+            }
+        }
+    }
     levelFiles_.push_back(path);
     levelRoots_.push_back(0);
     return levelFiles_.size() - 1;

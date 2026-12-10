@@ -167,10 +167,10 @@ int main(int argc, char** argv) {
     const std::string srcBytes = readAll(src);
     const auto srcTime = fs::last_write_time(src);
     FileResult c1 = copyToMyLevels(src, my.string());
-    CHECK(c1.ok && fs::path(c1.path).parent_path() == my && fs::path(c1.path).extension() == ".sfmb_map", "Edit a copy writes into MyLevels");
+    CHECK(c1.ok && fs::path(c1.path).parent_path() == my && fs::path(c1.path).extension() == ".mmr", "Edit a copy writes into MyLevels (an .mmr, #122)");
     CHECK(readAll(src) == srcBytes && fs::last_write_time(src) == srcTime, "Edit a copy never touches the original");
     FileResult c2 = copyToMyLevels(src, my.string());
-    CHECK(c2.ok && fs::path(c2.path).filename() == "1-1 Gardens (2).sfmb_map", "A second copy gets a free name");
+    CHECK(c2.ok && fs::path(c2.path).filename() == "1-1 Gardens (2).mmr", "A second copy gets a free name");
     {
         LevelInfo a = levelInfoFor(c1.path, LevelSource::Mine, "");
         LevelInfo b = levelInfoFor(src, LevelSource::Game, "");
@@ -184,11 +184,11 @@ int main(int argc, char** argv) {
     CHECK(std::none_of(mine.begin(), mine.end(), [](const LevelInfo& l) { return l.name == "index"; }), "Dot folders are skipped");
 
     FileResult rn = renameLevel(c1.path, "My: Best*Level?");
-    CHECK(rn.ok && fs::path(rn.path).filename() == "My BestLevel.sfmb_map" && !fs::exists(c1.path), "Rename drops forbidden characters");
+    CHECK(rn.ok && fs::path(rn.path).filename() == "My BestLevel.mmr" && !fs::exists(c1.path), "Rename drops forbidden characters");
     CHECK(!renameLevel(rn.path, "1-1 Gardens (2)").ok, "Rename onto an existing level is refused");
     CHECK(!renameLevel(rn.path, "  ").ok, "Empty name is refused");
     FileResult dup = duplicateLevel(rn.path);
-    CHECK(dup.ok && fs::path(dup.path).filename() == "My BestLevel (copy).sfmb_map", "Duplicate makes '<name> (copy)'");
+    CHECK(dup.ok && fs::path(dup.path).filename() == "My BestLevel (copy).mmr", "Duplicate makes '<name> (copy)'");
     CHECK(readAll(dup.path) == readAll(rn.path), "Duplicate is byte-identical");
     FileResult del = deleteLevel(dup.path, (my / ".trash").string());
     CHECK(del.ok && !fs::exists(dup.path) && fs::exists(del.path), "Delete moves the file to MyLevels/.trash");

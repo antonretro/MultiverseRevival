@@ -1631,7 +1631,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
        // badges on them (Anthony: no key-only features). Clicks act on release over the button.
         const textprompt::Layout l = textprompt::layout(static_cast<float>(screenLayout().uiW), static_cast<float>(screenLayout().uiH));
         auto tap = [&](const kit::FRect& b) { click(ed, static_cast<int>(b.cx()), static_cast<int>(b.cy())); };
-        const fs::path cancelled = saveDir / "Prompt Cancel Check.sfmb_map";
+        const fs::path cancelled = saveDir / "Prompt Cancel Check.mmr";  // every save is .mmr (#122)
         bool asked = press("menu:0") && press("item:saveas");
         CHECK(asked && ed.prompting() && ed.promptLabel() == "Save as (name)", "Save as opens the kit text prompt");
         CHECK(l.ok.w > 0 && l.cancel.w > 0 && l.cancel.r() <= l.ok.x && l.win.contains(l.ok.cx(), l.ok.cy()) &&
@@ -1651,7 +1651,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         ed.handleEvent(t);
         CHECK(ed.promptValue() == "Prompt OK Check", "Typing goes into the prompt's field");
         tap(l.ok);
-        CHECK(asked && !ed.prompting() && fs::exists(saveDir / "Prompt OK Check.sfmb_map"), "OK (a click) answers the prompt: Save as writes the file");
+        CHECK(asked && !ed.prompting() && fs::exists(saveDir / "Prompt OK Check.mmr"), "OK (a click) answers the prompt: Save as writes the file");
         asked = press("menu:0") && press("item:saveas");
         ed.handleEvent(keyDown(SDLK_ESCAPE));
         CHECK(asked && !ed.prompting(), "Esc still cancels (the Cancel button's badge)");
@@ -1660,7 +1660,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
        // 62: a Save As kept the old title and the new level looked missing)
         const bool asked = press("menu:0") && press("item:saveas");
         ed.answerPrompt("Save As Check", true);
-        const fs::path out = saveDir / "Save As Check.sfmb_map";
+        const fs::path out = saveDir / "Save As Check.mmr";
         std::string savedTitle;  // MY LEVELS names a card by the title saved in the file (displayName)
         try { savedTitle = loadLevel(out.string()).title; } catch (...) {}
         CHECK(asked && fs::exists(out) && savedTitle == "Save As Check",
@@ -1707,7 +1707,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         key(ed, SDLK_d);  // Don't save
         CHECK(!ed.hasUnsaved() && ed.tick() == Editor::Action::Exit, "Don't save leaves the editor");
         ed.tick();
-        const fs::path autosave = saveDir / ".AutoSave" / (viewer.worldName() + ".sfmb_map");
+        const fs::path autosave = saveDir / ".AutoSave" / (viewer.worldName() + ".mmr");
         CHECK(!fs::exists(autosave), "Don't save sets the auto-save aside (no restore offer next time)");
         // Closing the window mid-test: the test ends, then the question (never a silent quit).
         ed.markDirtyForTests();
@@ -2387,7 +2387,7 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
     CHECK(viewer.stage() == 0 && viewer.level().tileAt(3, 5) != 6, "`: back on the main stage, its tiles untouched");
     key(ed, SDLK_s, KMOD_LCTRL);  // saved before: no name prompt
     {
-        const Level back = loadLevel((saveDir / "Test Level.sfmb_map").string());
+        const Level back = loadLevel((saveDir / "Test Level.mmr").string());
         const auto& subs = back.raw["SubStage"];
         bool ok = subs.is_array() && subs.size() == 1 && subs[0].value("Name", std::string()) == "Sub1";
         if (ok) ok = levelFromJson(subs[0]).tileAt(3, 5) == 6;
@@ -2419,7 +2419,7 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
         for (int k = 0; k < 64; ++k) key(ed, SDLK_BACKSPACE);
         typeText(ed, "Skewer copy");
         key(ed, SDLK_RETURN);
-        const fs::path out = saveDir / "Skewer copy.sfmb_map";
+        const fs::path out = saveDir / "Skewer copy.mmr";
         CHECK(fs::exists(out), "Saved a copy of Skewer Sanctum");
         if (fs::exists(out)) {
             const Level back = loadLevel(out.string());
@@ -2444,7 +2444,7 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
         for (int k = 0; k < 64; ++k) key(ed, SDLK_BACKSPACE);
         typeText(ed, "Liftyard copy");
         key(ed, SDLK_RETURN);
-        const Level back = loadLevel((saveDir / "Liftyard copy.sfmb_map").string());
+        const Level back = loadLevel((saveDir / "Liftyard copy.mmr").string());
         CHECK(back.raw["CustomEnemyTemplate"] == source.raw["CustomEnemyTemplate"] && back.raw["Texture"] == source.raw["Texture"],
               "Custom enemy templates and pixel art are kept on save");
         const size_t n = viewer.levelData()["CustomEnemyTemplate"].size();
@@ -3375,8 +3375,8 @@ int main(int argc, char** argv) {
         SDL_strlcpy(text.text.text, "Test Level", sizeof text.text.text);
         ed.handleEvent(text);
         ed.handleEvent(keyDown(SDLK_RETURN));
-        const fs::path saved = saveDir / "Test Level.sfmb_map";
-        CHECK(fs::exists(saved), "Save as writes MyLevels/<name>.sfmb_map");
+        const fs::path saved = saveDir / "Test Level.mmr";
+        CHECK(fs::exists(saved), "Save as writes MyLevels/<name>.mmr (#122)");
         if (fs::exists(saved)) {
             const Level back = loadLevel(saved.string());
             CHECK(back.widthTiles == 17 * 16 && back.version == "Neoarc's Mario Map v2.4", "Saved level loads back (size, version)");

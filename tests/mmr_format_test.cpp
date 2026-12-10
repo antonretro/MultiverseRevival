@@ -25,6 +25,7 @@
 #include "game/levels/LevelLibrary.h"
 #include "game/levels/OnlineLevelStore.h"
 #include "game/levels/PlayModes.h"
+#include "game/levels/StageRecords.h"
 
 using namespace mvr;
 using nlohmann::json;
@@ -291,6 +292,14 @@ static void fileChecks(const fs::path& tmp) {
     std::vector<std::string> v = {"x/A.SFMB_MAP", "x/b.map", "x/a.mmr", "y/a.sfmb_map"};
     levelfile::dropLegacyTwins(v, [](const std::string& s) { return fs::path(s); });
     CHECK(v.size() == 3 && v[0] == "x/b.map" && v[1] == "x/a.mmr" && v[2] == "y/a.sfmb_map", "dropLegacyTwins: same folder only, any case");
+    // Best times: "x.mmr" keeps the records of "x.sfmb_map".
+    {
+        StageRecords rs;
+        rs.add("x.sfmb_map", 30000, 100);
+        CHECK(rs.get("x.mmr").timeMs == 30000, "stage records: the .mmr shows the legacy file's best time");
+        const auto r = rs.add("x.mmr", 40000, 50);
+        CHECK(!r.newTime && r.best.timeMs == 30000 && r.best.score == 100, "...and a slower clear is not a new record");
+    }
     // Online store: an upload made as "X.sfmb_map" is found (and moved) as "X.mmr".
     const fs::path store = tmp / "online.json";
     fs::remove(store);
