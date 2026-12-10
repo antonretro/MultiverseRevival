@@ -238,6 +238,7 @@ void Editor::open() {
     viewer_.setCamera(camX_, camY_);
     mode_ = Mode::Edit;
     applySavedUiSize();  // #83: the saved Small / Medium / Large is applied and laid out BEFORE the first draw, on every entry path
+    setZoom(comfortZoom(), false);  // the zoom he last chose, on every way in (Edit level from pause, the hub, a new level)
     undo_.clear();
     redo_.clear();
     for (auto& s : stageUndo_) s.clear();
