@@ -4063,18 +4063,39 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         SDL_Texture* iceTex = nullptr;
         const bool iceArt = e.frozen() && sheetWithFrame("Effect", 0x81, ice, iceTex);
         if (e.frozen() && !iceArt) SDL_SetTextureColorMod(useTex, 150, 205, 255);
-        // Winged: a wing behind the body (Demo 2.1 Goomba / RedKoopa draw FUN_00463690 / FUN_004699c0 call the wing draw, slot
-        // 0xe0, after the body when +0x7d is set [C]). E_Wing, the sheet the Monty Mole and Custom Enemy wings use; placed on
-        // its back, about 60% up the box [I].
-        if (e.winged() && e.state() == Enemy::State::Walk && !e.frozen()) {
-            if (const ESheet* ws = sharedSheet("E_Wing"); ws && !ws->sheet.frames.empty()) {
-                const int n = static_cast<int>(ws->sheet.frames.size());
-                const int wf = static_cast<int>(e.animTick(tick_) / (n > 4 ? 3 : 6)) % n;
-                const bool right = !e.facingLeft();
-                drawFrame(&ws->sheet, ws->tex, wf, e.x() + (right ? -5.0f : 5.0f), e.y() - e.height() * 0.6f, cx, cy, !right);
-            } else if (playing_) noteFallback("MISSING_ART", "Winged enemy: no E_Wing sheet in the style, the data or data/ours");
-        }
+        // Winged (#76): the wings are drawn after the body (Demo 2.1 Goomba / RedKoopa draw FUN_00463690 / FUN_004699c0 call the
+        // wing draw, slot 0xe0, after the body when +0x7d is set [C]). Enemy.sprite frames 0x53 (up) / 0x54 (down), the same
+        // two frames the winged Rotten Mushroom flaps with in Item.sprite. Placement measured on running Demo 2.1 (SMB, pixel-
+        // exact template match, E:/mvr_tmp/playtest_a4) [T]: a Goomba gets two, the plain frame at (x - 8, feet - 5) and the
+        // mirrored one at (x + 8, feet - 5); a Koopa gets one on its back, at (x + 1, feet - 10) mirrored when it faces left,
+        // (x - 1, feet - 10) plain when it faces right. Flap: the Rotten Mushroom's timing (0x54 when t % 12 > 5 in the air,
+        // t % 32 > 15 on the ground) [I]. A style whose enemy uses an E_<Name> sheet and has no wing frames: E_Wing (the
+        // Monty Mole / Custom Enemy wing sheet) at the same places.
+        const bool wingsOn = e.winged() && e.state() == Enemy::State::Walk && !e.frozen();
         drawTextureEx(renderer_, useTex, &src, dst, angle, flip);
+        if (wingsOn) {
+            const uint64_t at = e.animTick(tick_);
+            const bool down = e.onGround() ? at % 32 > 15 : at % 12 > 5;
+            const SpriteSheet* wsh = nullptr;
+            SDL_Texture* wtex = nullptr;
+            int wf = down ? 0x54 : 0x53;
+            if (useSheet == sheet && static_cast<int>(sheet->frames.size()) > 0x54) {
+                wsh = sheet; wtex = tex;
+            } else if (const ESheet* ws = sharedSheet("E_Wing"); ws && !ws->sheet.frames.empty()) {
+                wsh = &ws->sheet; wtex = ws->tex;
+                const int n = static_cast<int>(ws->sheet.frames.size());
+                wf = static_cast<int>(at / (n > 4 ? 3 : 6)) % n;
+            } else if (playing_) noteFallback("MISSING_ART", "Winged enemy: no wing frames (Enemy 0x53 / 0x54 or E_Wing)");
+            if (wsh) {
+                if (e.kind() == Enemy::Kind::Goomba) {
+                    drawFrame(wsh, wtex, wf, e.x() - 8.0f, e.y() - 5.0f, cx, cy, false);
+                    drawFrame(wsh, wtex, wf, e.x() + 8.0f, e.y() - 5.0f, cx, cy, true);
+                } else {
+                    const bool left = e.facingLeft();
+                    drawFrame(wsh, wtex, wf, e.x() + (left ? 1.0f : -1.0f), e.y() - 10.0f, cx, cy, left);
+                }
+            }
+        }
         if (e.frozen() && !iceArt) SDL_SetTextureColorMod(useTex, 255, 255, 255);
         if (iceArt && e.iceVisible()) {
             const int t = (Enemy::kIceLife - e.frozenTicks()) % 120;
