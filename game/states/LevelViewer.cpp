@@ -1498,9 +1498,11 @@ void LevelViewer::updateItems() {
             powerup::Form f = powerup::formForItem(it.type());
             if (f == powerup::Form::None) f = powerup::progressiveFormForItem(it.type(), true);
             if (f != powerup::Form::None) {
+                // The suit he already wears: points and sound only, play carries on (2.1 OnApplyItem: same shape, no change) [C]
+                const bool worn = f == form_ && f != powerup::Form::Giant;
                 if (f == powerup::Form::Giant) setForm(f);  // Mega Mushroom: its own grow (ours), no shape-change freeze
-                else beginShapeChange(true, f);             // GameStateShapeChange (vfunction38 6..0x11 + state 0x17) [C]
-                dustPuff(player_.x(), player_.y() - player_.height() * 0.5f, 2);  // PowerUpSmoke (FUN_005d2330 etc.) [I] placement
+                else if (!worn) beginShapeChange(true, f);  // GameStateShapeChange (vfunction38 6..0x11 + state 0x17) [C]
+                if (!worn) dustPuff(player_.x(), player_.y() - player_.height() * 0.5f, 2);  // PowerUpSmoke (FUN_005d2330 etc.) [I] placement
                 score_ += 1000;
                 // The original's own pick-up sounds (Resources/Sound): Mega and Weird have their own, the rest PowerUp.
                 playSE(f == powerup::Form::Giant ? "PowerUpMega" : f == powerup::Form::Weird ? "PowerUpWeird" : "PowerUp");

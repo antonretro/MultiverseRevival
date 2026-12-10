@@ -270,6 +270,43 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(!v.enemies().empty() && v.enemies()[0].x() != gx, "grow: then the world moves again");
         }
 
+        // 5b. Every pickup still changes him; the suit he already wears (Hammer + Hammer) does not freeze.
+        {
+            v.newLevel("same suit");
+            put(v, "Enemy", {{"Type", 3001}, {"X", 300.0}, {"Y", 208.0}});
+            v.startPlaytest(60, 208);
+            auto take = [&](Item::Kind kind, int type) {
+                const int before = v.score();
+                v.addPreviewItem(kind, 3, 13, type);
+                for (int i = 0; i < 100 && v.score() == before; ++i) v.tick();
+                return v.score() > before;
+            };
+            auto settle = [&] { for (int i = 0; i < 200 && v.shapeChanging(); ++i) v.tick(); };
+            const int plain = v.playerForm();
+            CHECK(!v.playerBig(), "pickups: starts small");
+            CHECK(take(Item::Kind::Mushroom, 0), "pickups: the Mushroom is taken");
+            settle();
+            CHECK(v.playerBig() && v.playerForm() == plain, "pickups: Mushroom makes him big");
+            CHECK(take(Item::Kind::FireFlower, 0) && v.shapeChanging(), "pickups: Fire Flower starts a shape change");
+            settle();
+            const int fire = v.playerForm();
+            CHECK(v.playerBig() && fire != plain, "pickups: he is Fire");
+            CHECK(take(Item::Kind::Suit, 2030) && v.shapeChanging(), "pickups: Hammer starts a shape change");
+            settle();
+            const int hammer = v.playerForm();
+            CHECK(v.playerBig() && hammer != fire && hammer != plain, "pickups: he wears the Hammer suit");
+            const bool again = take(Item::Kind::Suit, 2030);
+            const float gx = v.enemies().empty() ? 0.0f : v.enemies()[0].x();
+            const bool froze = v.shapeChanging();
+            v.tick();
+            CHECK(again && !froze && !v.enemies().empty() && v.enemies()[0].x() != gx,
+                  "pickups: a second Hammer gives points, no freeze, the world moves on");
+            CHECK(v.playerBig() && v.playerForm() == hammer, "pickups: still the Hammer suit");
+            CHECK(take(Item::Kind::Suit, 2031) && v.shapeChanging(), "pickups: Tanooki starts a shape change");
+            settle();
+            CHECK(v.playerBig() && v.playerForm() != hammer && v.playerForm() != plain, "pickups: he wears the Tanooki suit");
+        }
+
         // 6. A frozen enemy is a solid block: Mario lands and stands still on it (no jitter), walks off it, jumps off it, and bumps
         // his head on it from below.
         {
