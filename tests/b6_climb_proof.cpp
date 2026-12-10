@@ -26,18 +26,20 @@ int main(int argc, char** argv) {
     for (const auto& e : fs::directory_iterator(argv[2]))
         if (e.path().filename().string().rfind("vine_", 0) == 0) files.push_back(e.path().string());
     constexpr int kCell = 80;
-    SDL_Surface* strip = SDL_CreateRGBSurfaceWithFormat(0, 2 * kCell, kCell * static_cast<int>(files.size()), 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Surface* strip = SDL_CreateRGBSurfaceWithFormat(0, 4 * kCell, kCell * static_cast<int>(files.size()), 32, SDL_PIXELFORMAT_ARGB8888);
     int failed = 0;
-    for (size_t i = 0; i < files.size(); ++i) {
+    for (size_t i = 0; i < files.size(); ++i) for (int big = 0; big < 2; ++big) {
         if (!v.openLevel(v.addLevelFile(files[i]))) { std::printf("FAIL open %s\n", files[i].c_str()); ++failed; continue; }
         v.setPlaying(true);
         PlayerInput in;
         for (int t = 0; t < 400; ++t) { v.setTestInput(in); v.tick(); }  // the level start
+        v.setPowerState(big != 0, 0);
         const float startY = v.playerY();
         in.up = true;
         for (int t = 0; t < 40; ++t) { v.setTestInput(in); v.tick(); }
         const bool climbed = v.batch1().vine >= 0 && v.playerY() < startY - 16.0f;
         if (!climbed) { std::printf("FAIL climb %s (vine %d, y %.0f -> %.0f)\n", files[i].c_str(), v.batch1().vine, startY, v.playerY()); ++failed; }
+        const auto& pic = v.lastPlayerPicture();
         for (int shot = 0; shot < 2; ++shot) {  // 0 climbing, 1 holding still
             in.up = shot == 0;
             for (int t = 0; t < 7; ++t) { v.setTestInput(in); v.tick(); }
@@ -48,7 +50,9 @@ int main(int argc, char** argv) {
             SDL_SetRenderTarget(r, nullptr);
             // The vine stands at x 40, so the camera is at its left edge: crop around Mario.
             SDL_Rect src{0, static_cast<int>(v.playerY()) - 48 - 0, kCell, kCell};
-            SDL_Rect dst{shot * kCell, static_cast<int>(i) * kCell, kCell, kCell};
+            if (shot == 1) std::printf("DRAW big %d: picture centre %+.1f px from the vine, flip %d\n", big,
+                                       pic.x + pic.w / 2 - v.playerX(), pic.flip ? 1 : 0);
+            SDL_Rect dst{(big * 2 + shot) * kCell, static_cast<int>(i) * kCell, kCell, kCell};
             SDL_BlitSurface(s, &src, strip, &dst);
             SDL_FreeSurface(s);
         }
