@@ -34,8 +34,10 @@ std::vector<std::string> wrapAll(const std::string& text, float maxW, float size
     while (start <= text.size()) {
         const size_t nl = text.find('\n', start);
         const std::string para = text.substr(start, nl == std::string::npos ? std::string::npos : nl - start);
-        if (para.empty() || !wrap) out.push_back(para);
-        else for (std::string& l : pane::wrap(para, size, maxW)) out.push_back(std::move(l));
+        // #62b: wrapped in the weight the text is drawn in (Bold; wrapping in Regular let words run past the edge). WordWrap off
+        // keeps the author's own breaks, but a line wider than the box still wraps (it ran out of the box).
+        if (para.empty() || (!wrap && kit::textW(para, size, kit::Weight::Bold) <= maxW)) out.push_back(para);
+        else for (std::string& l : pane::wrap(para, size, maxW, 0, kit::Weight::Bold)) out.push_back(std::move(l));
         if (nl == std::string::npos) break;
         start = nl + 1;
     }

@@ -372,6 +372,14 @@ private:
     mutable std::shared_ptr<StyleCatalog> themeCat_;
     size_t hiddenByTheme_ = 0;
     std::string missingName_;  // the style the missing-theme modal is about
+    // ONLINE: a Discord post carries no style, only its level file does. The styles of the files already in the local cache are read
+    // a little each frame (tickOnlineStyles, through the same meta cache as the local tabs) and kept here by stage id.
+    std::unordered_map<std::string, std::string> onlineStyle_;
+    size_t onlineStyleAt_ = 0;
+    bool onlineStyleDirty_ = false;
+    int onlineStyleFrames_ = 0;
+    void tickOnlineStyles();
+    std::string onlineStyleOf(const StageMeta& s) const;
     std::string missingThemeOfRow(size_t listIndex) const;  // the focused tab's entry: its missing style's name, or ""
     std::string focusedMissingTheme() const;
     bool askIfMissingTheme(const std::string& playLabel);  // a stage with a missing theme: the kit modal; true when it opened

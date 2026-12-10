@@ -801,11 +801,48 @@ bool LevelsHub::styleMissing(const std::string& style) const {
 std::string LevelsHub::missingThemeOfRow(size_t i) const {
     if (tab_ == Tab::Online) {
         if (i >= online_.size() || online_[i].mine) return {};
-        return styleMissing(online_[i].style) ? online_[i].style : std::string();
+        const std::string st = onlineStyleOf(online_[i]);
+        return styleMissing(st) ? st : std::string();
     }
     const auto& l = list();
     if (i >= l.size() || l[i].source == LevelSource::Mine || !l[i].metaLoaded) return {};
     return styleMissing(l[i].style) ? l[i].style : std::string();
+}
+
+std::string LevelsHub::onlineStyleOf(const StageMeta& s) const {
+    if (!s.style.empty()) return s.style;
+    const auto it = onlineStyle_.find(s.id);
+    return it == onlineStyle_.end() ? std::string() : it->second;
+}
+
+// Reads the style of the cached level files of the ONLINE list, ~3 ms a frame (the meta cache makes a repeat free).
+void LevelsHub::tickOnlineStyles() {
+    const auto svc = listService();
+    if (!svc || online_.empty()) return;
+    const auto start = std::chrono::steady_clock::now();
+    const size_t n = online_.size();
+    for (size_t k = 0; k < n; ++k) {
+        if (std::chrono::steady_clock::now() - start > std::chrono::milliseconds(3)) break;
+        const size_t i = onlineStyleAt_ % n;
+        ++onlineStyleAt_;
+        const StageMeta& s = online_[i];
+        if (!s.style.empty() || onlineStyle_.count(s.id)) continue;
+        const std::string p = svc->localLevelFile(s);
+        if (p.empty()) continue;
+        LevelInfo li = levelInfoFor(p, LevelSource::Downloaded, "");
+        if (!meta_.fill(li)) {
+            loadMeta(li);
+            meta_.store(li);
+            metaDirty_ = true;
+        }
+        onlineStyle_[s.id] = li.broken ? std::string() : li.style;
+        onlineStyleDirty_ = true;
+    }
+    if (onlineStyleDirty_ && ++onlineStyleFrames_ % 20 == 0) {
+        onlineStyleDirty_ = false;
+        if (!showMissing_) applyFilter();  // the list drops the stages whose theme turned out to be missing
+        meta_.save();
+    }
 }
 
 std::string LevelsHub::focusedMissingTheme() const {
@@ -1021,7 +1058,7 @@ std::string LevelsHub::newLevelName() const {
 // Metadata (style, creator, size) is read a little each frame: the rows on screen first, then the rest, so search and
 // the style filter work on all 600+ levels without a pause. Results go to the cache file.
 void LevelsHub::tickMeta() {
-    if (tab_ == Tab::Online) return;
+    if (tab_ == Tab::Online) { tickOnlineStyles(); return; }
     std::vector<LevelInfo>& l = list();
     auto loadOne = [&](LevelInfo& lv) {
         if (lv.metaLoaded) return false;
@@ -1043,7 +1080,7 @@ void LevelsHub::tickMeta() {
     const LevelFilter& f = filter_[static_cast<int>(tab_)];
     if (metaDirty_ && (++metaFrames_ % 20 == 0 || std::all_of(l.begin(), l.end(), [](const LevelInfo& x) { return x.metaLoaded; }))) {
         metaDirty_ = false;
-        if (!f.style.empty() || !f.creator.empty() || !f.title.empty() || !f.theme.empty() || !f.themeType.empty() ||
+        if (!showMissing_ || !f.style.empty() || !f.creator.empty() || !f.title.empty() || !f.theme.empty() || !f.themeType.empty() ||
             localSort_[tab_ == Tab::Game ? 1 : 0].by != 0)
             applyFilter();
         meta_.save();
