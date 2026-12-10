@@ -12,6 +12,10 @@ namespace {
 // Whether one enemy is down (defeated, knocked away, squashed, dying ...), whatever its class calls it.
 bool downNow(const Enemy& e) { return e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed; }
 bool downNow(const CustomEnemy& e) { return !e.alive(); }
+// A shell or a block bump takes a Goombrat / Goombud without a stomp, and a Dry Bones has none of the usual names: both
+// used to go uncounted.
+bool downNow(const VariantEnemy& e) { return e.stomped() || e.gone(); }
+bool downNow(const DryBone& e) { return e.state() == DryBone::State::KnockedAway || e.state() == DryBone::State::Gone; }
 template <class T>
 bool downNow(const T& e) {
     if constexpr (requires { e.defeated(); }) return e.defeated();
