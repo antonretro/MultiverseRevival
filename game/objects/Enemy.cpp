@@ -332,6 +332,10 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
         return;
     }
     if (stoppedTicks_ > 0) { --stoppedTicks_; return; }  // Clock item: stands still (not an ice block)
+    if (magnetHeld_) {  // Magnet 6059 (Enemy.h holdByMagnet): hangs in place until its state changes
+        if (state_ == magnetState_ && !held_) return;
+        magnetHeld_ = false;
+    }
     if (held_ || bubbled_) return;  // carried / in a bubble: the viewer places it every tick
     shellAge_ = state_ == State::Shell ? shellAge_ + 1 : 0;
     if (vx_ != 0) faceLeft_ = vx_ < 0;

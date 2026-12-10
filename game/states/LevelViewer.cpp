@@ -712,6 +712,7 @@ void LevelViewer::spawnAllObjects() {
         }
     }
     spawnV78Objects();
+    holdByMagnets();  // after every list exists, like 2.1's stage setup (FUN_00591a00 after the object lists)
 }
 
 int LevelViewer::migrateOurCostumes() {

@@ -1055,11 +1055,14 @@ static void stageGizmos() {
         CHECK(nearf(sb.l, 64.0f) && nearf(sb.t, 192.0f) && nearf(sb.r, 80.0f) && nearf(sb.b, 208.0f), "Crate: its solid box for enemies and items");
     }
 
-    // Magnet: weak constant pull toward it, only in range.
-    StageGizmo mg{6059, 100, 100, true};  // centre (108, 108)
-    CHECK(nearf(mg.magnetPull(150, 110), -0.4f) && nearf(mg.magnetPull(60, 100), 0.4f), "Magnet: pulls toward its centre from either side");
-    CHECK(nearf(mg.magnetPull(300, 108), 0.0f) && nearf(mg.magnetPull(150, 300), 0.0f), "Magnet: no pull out of range");
-    CHECK(nearf(mg.magnetPull(108.5f, 108), 0.0f), "Magnet: no jitter on top of it");
+    // Magnet (Demo 2.1 FUN_00591a00): holds what touches its box grown 16 px up / 4 px short at the bottom. Magnet at (744, 176)
+    // = BeginnerBrothers 3's first one, a Goomba (14 x 16 box) standing on its top at y 160 is held.
+    CHECK(StageGizmo::magnetHolds(744, 176, 737, 145, 750, 160), "Magnet: the Goomba a tile above it is held");
+    CHECK(StageGizmo::magnetHolds(744, 176, 737, 129, 750, 144) == false, "Magnet: two tiles above: not held (box top y - 31)");
+    CHECK(StageGizmo::magnetHolds(744, 176, 737, 157, 750, 172), "Magnet: overlapping its upper part: held");
+    CHECK(StageGizmo::magnetHolds(744, 176, 737, 173, 750, 188) == false, "Magnet: below its y - 4 line: not held");
+    CHECK(StageGizmo::magnetHolds(744, 176, 752, 145, 765, 160) == false && StageGizmo::magnetHolds(744, 176, 751, 145, 765, 160),
+          "Magnet: x - 8 .. x + 7 wide");
 }
 
 // --- Inside the game: a blank level (ground top at y = 208) ---
@@ -1078,6 +1081,23 @@ static void inGame(const std::vector<std::string>& dirs) {
     {
         LevelViewer v(r, dirs);
         v.setStopAtGoal(true);
+
+        // Magnet 6059 (Demo 2.1 FUN_00591a00): a Goomba a tile above a magnet hangs in the air; one without a magnet falls; a
+        // stomp ends the hold. Mario is not pulled.
+        v.newLevel("b3magnet");
+        put(v, "Enemy", {{"Type", 3001}, {"X", 200.0}, {"Y", 112.0}});
+        put(v, "EventObject", {{"Type", 6059}, {"X", 200.0}, {"Y", 128.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 340.0}, {"Y", 112.0}});
+        v.startPlaytest(60, 208);
+        for (int i = 0; i < 90; ++i) v.tick();
+        {
+            const Enemy* heldG = nullptr; const Enemy* freeG = nullptr;
+            for (const Enemy& e : v.enemies()) (e.x() < 240 ? heldG : freeG) = &e;
+            CHECK(heldG && heldG->magnetHeld() && std::fabs(heldG->y() - 112.0f) < 0.01f && std::fabs(heldG->x() - 200.0f) < 0.01f,
+                  "Magnet: the Goomba on it hangs where it was placed (no walking, no gravity)");
+            CHECK(freeG && !freeG->magnetHeld() && freeG->y() > 150.0f, "Magnet: the Goomba with no magnet under it falls to the ground");
+            CHECK(std::fabs(v.playerX() - 60.0f) < 0.01f, "Magnet: Mario is not pulled");
+        }
 
         // Enemy Generator: Bullet Bills from the right edge, at most MaxCount alive.
         v.newLevel("b3gen");

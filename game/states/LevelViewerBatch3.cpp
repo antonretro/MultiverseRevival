@@ -328,6 +328,30 @@ bool LevelViewer::isBatch3Object(const std::string& group, int type) {
                                       type == 6039 || type == 2050);
 }
 
+// 6059 Magnet, Demo 2.1 FUN_00591a00 (stage setup) [C]: every enemy and crate whose box touches a magnet's hold box gets
+// "HeldByMagnet" (state 0x8a), then the magnets are gone (not drawn in play). Mario is never held. Items would be held too
+// in 2.1 (their vf 0x468 says yes); no level puts one on a magnet, so ours does not hold items [I].
+void LevelViewer::holdByMagnets() {
+    std::vector<std::pair<float, float>> magnets;
+    for (const StageGizmo& g : b3_.gizmos)
+        if (g.type == 6059) magnets.emplace_back(g.x, g.y);
+    if (magnets.empty()) return;
+    auto held = [&](float l, float t, float r, float b) {
+        for (const auto& [mx, my] : magnets)
+            if (StageGizmo::magnetHolds(mx, my, l, t, r, b)) return true;
+        return false;
+    };
+    for (Enemy& e : enemies_) {
+        const float hw = e.halfWidth();
+        if (held(e.x() - hw, e.y() - e.height() + 1.0f, e.x() + hw - 1.0f, e.y())) e.holdByMagnet();
+    }
+    for (StageGizmo& c : b3_.gizmos)
+        if (c.type == 6065 && held(c.x, c.y, c.x + c.width() - 1.0f, c.y + c.height() - 1.0f)) {
+            c.magnetHeld = true;
+            c.magnetHp = c.crateHp;
+        }
+}
+
 void LevelViewer::spawnBatch3() {
     b3_.reset();
     // Level keys are numbers or booleans (the shipped maps store Ignited / Winged / IsAnger / CanFire / CanThrowHammer / PowerUp
@@ -1882,19 +1906,17 @@ void LevelViewer::updateBatch3() {
             const TileCollision c = collisionAt(tx, ty);
             return c == TileCollision::Solid || c == TileCollision::SemiSolid;
         };
-        // Magnets pull Mario and crates sideways (weak, constant).
-        for (const StageGizmo& m : gz) {
-            if (!m.active || m.type != 6059) continue;
-            const float pull = m.magnetPull(pcx, pcy);
-            if (pull != 0 && !(collisionAt(static_cast<int>(std::floor((pcx + (pull > 0 ? 1 : -1) * player_.halfWidth()) / T)), static_cast<int>(std::floor(pcy / T))) == TileCollision::Solid))
-                player_.shift(pull, 0);
-            for (StageGizmo& c : gz)
-                if (c.active && c.type == 6065) c.pushX(c.crateRoomX(m.magnetPull(c.x + c.width() * 0.5f, c.y + c.height() * 0.5f), gz), crateSolid);
-        }
+        // Magnets (6059) do nothing while playing: they held their objects at stage start and left (holdByMagnets).
         // Crates fall and get pushed; walls and crates are solid for Mario. Crates are solid to each other too, every side
         // (StageGizmo::settleOnCrates / crateRoomX) [C: Demo 2.1 Crate FUN_00503db0].
         for (StageGizmo& c : gz) {
             if (!c.active || c.type != 6065) continue;
+            // Held by a Magnet (state 0x8a): the Crate's slot for it is empty (0044d450), so it hangs where it is until a hit
+            // moves it (FUN_00568440: moved while held -> state 9, falling) [C; the hit as the mover: I].
+            if (c.magnetHeld) {
+                if (c.crateHp >= c.magnetHp) continue;
+                c.magnetHeld = false;
+            }
             c.tickCrate(stageGravity_, stageH, crateSolid, objectInWater(c.x + c.width() * 0.5f, c.y + c.height() * 0.5f), floatRand());
             c.settleOnCrates(gz);
         }
@@ -2827,7 +2849,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     // Stage Gizmos (6044, 6063, 6059, 6065, 6062).
     for (const StageGizmo& gz : band(b3_.gizmos, ObjBand::Low)) {
         if (!gz.active) continue;
-        if (playing_ && (gz.type == 6053 || gz.type == 6061)) continue;  // invisible camera/tuner markers in play
+        // Invisible in play: camera / tuner markers, and Magnets (2.1 takes every Magnet out of the stage at its start,
+        // FUN_00591a00 [C]; authors mark them with pixel art).
+        if (playing_ && (gz.type == 6053 || gz.type == 6061 || gz.type == 6059)) continue;
         if (gz.type == 6044 || gz.type == 6063) {  // the picture itself is drawn by drawGizmoArt; placeholder only if it is missing
             bool found = false;
             const std::string& id = gz.currentId();  // the frame shown now, for both (a missing frame gets the placeholder)
@@ -2887,8 +2911,8 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             SDL_SetRenderDrawColor(renderer_, 255, 255, 0, 200);
             SDL_RenderDrawRect(renderer_, &box);
         }
-        // Magnet 6059, Music Block Tuner 6061, On/Off Button 6062: no original art is known (Revival-only / no decomp
-        // class), so they look like their palette icon, on their own cell (X - 8 .. X + 8, Y - 16 .. Y, like every
+        // Magnet 6059 (editor only), Music Block Tuner 6061, On/Off Button 6062: no original art is known, so they look like
+        // their palette icon, on their own cell (X - 8 .. X + 8, Y - 16 .. Y, like every
         // event object placed by the editor). They used to draw MapObject frame 0x4B (a 28 px white outline square) or
         // 0x4A (the POW block) at an offset: Anthony's stray white squares.
         // The rest (editor only: Camera Boundary 6053, a pixel-art gizmo whose picture is missing) also show their palette
