@@ -125,6 +125,41 @@ static void syntheticGoalTests(LevelViewer& v) {
     }
 }
 
+// SMB3 Goal Box ending (Mario 7.8): the card flies, Mario runs off, the time counts down from tick 220, no "COURSE CLEAR" text.
+// MVR_SHOT_DIR=<dir> saves frames of it for a visual check.
+static void goalBoxEndingTest(SDL_Renderer* r, LevelViewer& v) {
+    Level lv = makeGoalLevel("card ending", nlohmann::json::array({ev(6028, 12, (Level::kPageTiles - 3) * 16)}));
+    lv.gameTheme = "SMB3";
+    lv.raw["GameTheme"] = "SMB3";
+    std::filesystem::create_directories("temp");
+    saveLevel(lv, "temp/goal_flow_card.sfmb_map");
+    start(v, v.addLevelFile("temp/goal_flow_card.sfmb_map"), false);
+    const char* dir = SDL_getenv("MVR_SHOT_DIR");
+    SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+    int hit = -1, cleared = -1;
+    for (int t = 0; t < 60 * 30 && cleared < 0; ++t) {
+        PlayerInput in;
+        in.right = true;
+        v.setTestInput(in);
+        v.tick();
+        if (v.takeEvent() == LevelViewer::Event::Cleared) cleared = t;
+        if (hit < 0 && v.score() > 0) hit = t;
+        const int age = hit < 0 ? -1 : t - hit;
+        if (dir && (age == 4 || age == 30 || age == 100 || age == 170 || age == 250)) {
+            SDL_SetRenderTarget(r, target);
+            v.render(1.0);
+            SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 416, 240, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+            IMG_SavePNG(s, (std::filesystem::path(dir) / ("card_" + std::to_string(age) + ".png")).string().c_str());
+            SDL_FreeSurface(s);
+            SDL_SetRenderTarget(r, nullptr);
+        }
+    }
+    SDL_DestroyTexture(target);
+    check(hit >= 0 && cleared - hit >= 220, "goal box: the clear waits for the card and the jingle (tick 220), then ends (hit " +
+                                                std::to_string(hit) + ", cleared " + std::to_string(cleared) + ")");
+}
+
 // Death: the original plays SE "Die" (the style's Sound/Die.wav) and no BGM; the old code started BGM "Death", which most data sets
 // do not have. A hit on small Mario must end in Event::Died and must not start the "Death" track (editor test play uses the same viewer).
 static void deathTest(LevelViewer& v) {
@@ -160,6 +195,7 @@ int main(int argc, char** argv) {
     LevelViewer& v = *viewer;
 
     syntheticGoalTests(v);
+    goalBoxEndingTest(r, v);
     deathTest(v);
 
     constexpr int kSequenceTicks = 60 * 50;  // N: the whole sequence (watchdog 45 s) plus slack
