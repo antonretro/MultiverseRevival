@@ -4886,7 +4886,6 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
 
 void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     playerSpriteDrawn_ = false;
-    playerPic_.valid = false;  // set again below when he is drawn (editor Replay records it)
     // [I] Mario walks into the castle door and is hidden behind it (the decomp has no explicit hide; the door picture is drawn
     // over him, GoalPoint.c vf40). Hidden once he reaches the door during the walk / tally of a flag-pole clear.
     if (goalX_ >= 0 && !goalViaEvent_ && (goal_ == Goal::Walk || goal_ == Goal::Done) && player_.x() >= goalX_ - 2.0f) return;
@@ -4935,11 +4934,6 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     WorldDst dst = player_.giant() ? worldDst(dxDraw, py - f.oy * 2.0f + fix.dy * gs, f.w * 2, f.h * 2, cx, cy)
                                    : worldDst(dxDraw, py - f.oy + fix.dy, f.w, f.h, cx, cy);
     playerDraw_ = {dst.ix, cx, dx, camDrawX_, true};
-    {  // the editor's Replay (bug #85b): this exact picture, in world units
-        const float k = player_.giant() ? 2.0f : 1.0f;
-        playerPic_ = {look.image, src, static_cast<float>(dx), static_cast<float>(py - f.oy * k + fix.dy * gs),
-                      f.w * k, f.h * k, flip, true};
-    }
     {  // a worn helmet goes on this frame's "Helmet" point (drawWornHelmet), mirrored when facing left
         const float k = player_.giant() ? 2.0f : 1.0f;
         float hx = f.hx, hy = f.hy;

@@ -693,8 +693,6 @@ void Editor::playFromCursor() {
                 editStage_ = viewer_.stage();
                 trail_.clear();
                 trailStage_ = editStage_;
-                replay_.clear();  // Replay (#85b): this run
-                replayPos_ = -1;
                 ctx_.open = false;
                 pop_.open = false;
                 viewer_.setStopAtGoal(true);
