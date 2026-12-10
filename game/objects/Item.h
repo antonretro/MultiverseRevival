@@ -67,6 +67,9 @@ public:
     bool harmful() const { return kind_ == Kind::PoisonMushroom || kind_ == Kind::RottenMushroom; }
     int wingFrame(uint64_t tick) const;  // Rotten (winged) wing frame, or -1
     void collect() { state_ = State::Gone; }
+    // A POW quake knocks a coin that hangs in its place loose: it falls and stays collectable (Demo 2.1 FUN_005836d0
+    // case 5 [C]: coins on screen become falling coins).
+    void shakeLoose() { if (placed_ && (kind_ == Kind::Coin || kind_ == Kind::BigCoin)) falling_ = true; }
     // Classic Mario block bump: an active item on top of a hit brick/? block hops up and reverses away from the hit.
     void bumpFromBelow(float blockCenterX) {
         if (state_ != State::Active || kind_ == Kind::Coin || kind_ == Kind::BigCoin) return;
@@ -122,6 +125,7 @@ private:
     Kind kind_;
     int type_ = 0;
     State state_ = State::Emerging;
+    bool falling_ = false;  // shakeLoose()
     float x_, y_, vx_ = 1.0f, vy_ = 0, startY_, startX_;
     float levelBottom_ = 4096.0f - 64.0f;  // setLevelBottom; the default keeps the old 4096 cut-off
     int timer_ = 0;

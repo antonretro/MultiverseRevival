@@ -1488,7 +1488,7 @@ void Editor::drawPanelBody(dock::Panel p, UiRect rc) {
             } else if (hover) {
                 hoverName_ = std::string(e.name) + statusNote(e.type) + "  (middle-click: pin)";
             }
-            const bool on = e.type == current_.type && tool_ == Tool::Draw;
+            const bool on = e.type == current_.type && std::string(e.tpl) == current_.tpl && tool_ == Tool::Draw;
             kit::roundFill(r_, F(h.rc), kit::rCard, on ? kit::mix(K().bg, K().accent, 0.15f) : hover ? K().hover : K().bg);
             kit::roundFrame(r_, F(h.rc), kit::rCard, on ? 1.0f : 0.5f, on ? K().accent : K().border);
             drawEntryIconAt(e, h.rc.x + 3.0f, h.rc.y + 3.0f, 16);
@@ -1863,11 +1863,11 @@ bool Editor::handlePanelClick(const DockHit& h, int button, int x, int y) {
             toggleFavourite(vs[static_cast<size_t>(vi)].type);
         } else {
             pickVariant(h, button);
-            hotbar_.use(current_.type);
+            if (!*current_.tpl) hotbar_.use(current_.type);  // a custom tile lives in its "Custom" group (the hotbar keeps types only)
             paletteDrag_ = button == SDL_BUTTON_LEFT;
             dragFromX_ = x;
             dragFromY_ = y;
-            dragType_ = hotbarOn_ && button == SDL_BUTTON_LEFT ? current_.type : 0;
+            dragType_ = hotbarOn_ && button == SDL_BUTTON_LEFT && !*current_.tpl ? current_.type : 0;
             dragX0_ = x;
             dragY0_ = y;
         }

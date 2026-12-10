@@ -543,6 +543,8 @@ public:
     }
     // The sprite frame a palette type shows in the open style (LevelViewerIcons.cpp): enemies, items, object looks.
     // False when it has none here (the editor keeps the DesignPalette icon).
+    // A custom enemy template's own picture fitted into `box`; false when it has none.
+    bool drawCustomIcon(const std::string& templateId, SDL_Rect box);
     bool typeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src);
     SDL_Texture* slopeTexture();                    // slope sheet of the open theme (generated, SlopeArt)
     void drawSlopeSpill(int slopeIdx, int x, int y);  // the top layer running on into the cell under a slope
@@ -877,6 +879,7 @@ private:
         SDL_Texture* tiles = nullptr;
         SDL_Texture* atlas = nullptr;     // the style's own Pipe.png (nullptr when it is not drawn from)
         bool atlasArt[3][4][5] = {};      // own Pipe.png: piece (colour 1-3, row, column) has art
+        bool greyPipes = false;           // the tile sheet's pipes hold no colour: never recoloured
         bool realArt = false;             // the tile sheet has all four crossing tiles
         bool genTried[4] = {}, genCross[4] = {}, tintTried[4] = {};
         SDL_Texture* gen[4] = {};
@@ -1250,6 +1253,8 @@ private:
     // (Goomba, Koopa, Dry Bones, the Bros, Blooper, Cheep Cheep, Lakitu, Angry Sun, Chain Chomp ...). Hazards with no
     // knock-away (Thwomp, Grinder, fire bars, Podoboo, bosses, cannons) are not touched. Returns how many were knocked.
     int knockEnemiesOnBlock(int tx, int ty);
+    // Demo 2.1's POW slam at (x, feetY).
+    void powQuake(float x, float feetY);
     int collectCoinsOnBlock(int tx, int ty);  // a placed coin resting on a bumped block is Mario's (#72)
     // Crate (6065) contents, Demo 2.1 (LevelViewerBatch3.cpp, docs/accuracy/work/crate_contents_21.md): taken in at play start,
     // moved with the crate, let out when it breaks.
@@ -1603,6 +1608,8 @@ public:
     }
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
     void testMakeShell(size_t i) { if (i < enemies_.size()) enemies_[i].testMakeShell(); }
+    // A thrown POW dropped from half a tile up (tests).
+    void testPowSlam(size_t i) { if (i < b3_.powBlocks.size()) { PowBlock& p = b3_.powBlocks[i]; p.setPosition(p.x(), p.y() - 8.0f); p.throwBlock(0.0f, 1.0f, true); } }
     void testPlaceItem(Item::Kind kind, int tx, int ty, int type) { items_.push_back(Item::placed(kind, tx, ty, type, true)); }
     int testMigrateOurCostumes() { return migrateOurCostumes(); }  // tests: the Beta 5 -> 1000+ costume renumbering of the open level
 };

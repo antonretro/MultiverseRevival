@@ -67,8 +67,10 @@ out = [
     "",
     "namespace mvr {",
     "",
-    "const std::vector<PaletteTab>& paletteTabs() {",
-    "    static const std::vector<PaletteTab> tabs = {",
+    "const std::vector<PaletteTab>& paletteTabs() { return paletteTabsMutable(); }",
+    "",
+    "std::vector<PaletteTab>& paletteTabsMutable() {",
+    "    static std::vector<PaletteTab> tabs = {",
 ]
 for cat in src["categories"]:
     out.append(f"        {{{cstr(short.get(cat['category'], cat['category']))}, {cstr(cat['category'])}, {{")

@@ -178,6 +178,23 @@ public:
         const PaletteEntry* e = editorEntry(type);
         return e && !iconMissing(*e);
     }
+    // The palette's "Custom" tiles follow the open level's templates; the generic "Custom Enemy" tile opens the template
+    // editor instead of arming a brush.
+    void syncCustomPalette();
+    bool armCustom(const std::string& id);  // arms that template's tile; false when the level has none
+    // "My library": saved enemies in <saveDir>/EnemyLibrary, usable in any level.
+    bool saveToLibrary(const std::string& templateId);
+    // Tests: arm a palette pick, place at a world point, is the template editor open.
+    void armTypeForTests(int type) { armType(type); syncCustomPalette(); }
+    bool placeForTests(int wx, int wy) { return applyDraw(wx, wy, true); }
+    // Shots: the palette tab that holds a "Custom" panel, scrolled by `scroll` UI pixels.
+    void showCustomPaletteForTests(int scroll) {
+        for (size_t t = 0; t < paletteTabs().size(); ++t)
+            for (const PalettePanel& p : paletteTabs()[t].panels)
+                if (std::string(p.name) == "Custom") tab_ = static_cast<int>(t) + 3;
+        panelScroll_[static_cast<int>(dock::Panel::Palette)] = scroll;
+    }
+    bool enemyTemplateOpenForTests() const { return mode_ == Mode::EnemyTemplate; }
     int placeSounds() const { return placeSoundCount_; }
     bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
     bool stageSettingsOpen() const { return mode_ == Mode::Settings; }  // tests: the Stage settings window (Stage properties)
@@ -697,6 +714,11 @@ private:
     LevelViewer& viewer_;
     const UiSkin& skin_;
     std::string saveDir_;
+    std::filesystem::path libraryDir() const;
+    void loadLibrary();
+    bool drawLibraryIcon(const std::string& stem, SDL_Rect box);
+    std::map<std::string, nlohmann::json> library_;  // by file name (the tile "lib:<name>")
+    bool libraryDirty_ = true;
     std::unique_ptr<TrueTypeFont> uiFont_;
     Mode mode_ = Mode::Edit;
     Tool tool_ = Tool::Draw;
@@ -841,6 +863,7 @@ private:
     int tab_ = 2;  // starts on the Blocks palette, like an armed Draw tool
     int stripScroll_ = 0;
     PaletteEntry current_{121, "Ground", 3};
+    PaletteEntry prevBrush_{121, "Ground", 3};  // what was armed before the generic Custom Enemy tile
     std::map<int, int> variant_;  // chosen variant per palette button (key tab*10000 + panel*100 + button)
     // DesignPalette.png of the open style (style folder, BaseTheme, then Resources/Sprite; docs/editor.md)
     std::unique_ptr<TextureCache> paletteTex_;

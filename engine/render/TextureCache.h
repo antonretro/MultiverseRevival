@@ -46,6 +46,8 @@ public:
     SDL_Texture* get(const std::string& name);
     SDL_Texture* pipeTint(const std::string& name, int color);
     bool tileHasArt(const std::string& name, int tileId);
+    // True when these tiles of the sheet hold no colour at all (a Game Boy style's pipe: it is never recoloured).
+    bool tilesAreGrey(const std::string& name, std::initializer_list<int> tileIds);
     // Pipes made from a tile sheet's own pipe tiles (engine/render/PipeGen.h): the sheet with its crossing tiles built when it
     // has none, recoloured to colour 1-3 (orange / blue / red) by the brightness ramps of the Pipe.png FILE `refFile` (a full path;
     // the shared Demo 2.1 one) when color > 0 and refFile is not empty. Cached per sheet + colour; nothing is written to disk.

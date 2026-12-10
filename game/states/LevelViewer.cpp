@@ -2356,6 +2356,7 @@ void LevelViewer::ensurePipeArt() {
             for (int r = 0; r < 4; ++r)
                 for (int k = 0; k < 5; ++k) pa.atlasArt[c][r][k] = textures_->tileHasArt(pipeLookup.image, r * 16 + c * 5 + k);
     }
+    pa.greyPipes = textures_->tilesAreGrey(theme_.tileImage, {14, 15, 30, 31});
     pa.realArt = true;
     for (int t : {142, 143, 158, 159}) pa.realArt = pa.realArt && textures_->tileHasArt(theme_.tileImage, t);  // all four, else it is built whole
     if (!sharedPipeTried_) {  // the data-folder ramp file: the first Demo 2.1-order Pipe.png (searched once)
@@ -2391,7 +2392,8 @@ void LevelViewer::drawPipePiece(const PipeTile& pt, int cx, int cy) {
         // it holds no art for is drawn as the plain body (never a blank 2x2 hole in the pipe).
         const bool crossing = pipeart::isCrossing(tileId);
         const bool realArt = !crossing || pa.realArt;
-        const bool recolour = pt.color >= 1 && pt.color <= 3 && pipePiece;
+        // A style whose pipes are grey (Super Mario Land 1 / 2) has no colours: a coloured pipe keeps the grey art.
+        const bool recolour = pt.color >= 1 && pt.color <= 3 && pipePiece && !pa.greyPipes;
         bool sheetCross = realArt;  // does the chosen sheet hold the crossing tiles
         if (!own && (recolour || !realArt)) {
             const int idx = recolour ? pt.color : 0;

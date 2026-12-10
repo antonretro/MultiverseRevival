@@ -3230,6 +3230,21 @@ int main(int argc, char** argv) {
         TextureCache tex(r);
         tex.setSearchPaths({spriteDir});
         UiSkin skin = UiSkin::load(tex, spriteDir);
+        {   // b6-small: grey (Game Boy) pipe art is never recoloured; coloured art is
+            const fs::path d = fs::temp_directory_path() / "mvr_grey_pipes";
+            fs::create_directories(d);
+            SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 256, 64, 32, SDL_PIXELFORMAT_RGBA32);
+            SDL_FillRect(s, nullptr, SDL_MapRGBA(s->format, 100, 100, 100, 255));
+            IMG_SavePNG(s, (d / "Grey.png").string().c_str());
+            SDL_FillRect(s, nullptr, SDL_MapRGBA(s->format, 20, 140, 20, 255));
+            IMG_SavePNG(s, (d / "Green.png").string().c_str());
+            SDL_FreeSurface(s);
+            TextureCache t(r);
+            t.setSearchPaths({d.string()});
+            CHECK(t.tilesAreGrey("Grey", {14, 15, 30, 31}) && !t.tilesAreGrey("Green", {14, 15, 30, 31}),
+                  "A grey tile sheet's pipes count as grey (no recolour), a green sheet's do not");
+            fs::remove_all(d);
+        }
         LevelViewer viewer(r, dirs);
         Editor ed(r, viewer, skin, saveDir.string());
         ed.setBackgroundPreviews(false);  // only the check below makes them (they take a while for every style)

@@ -5,6 +5,12 @@
 #include "game/editor/EnemyTemplateEditor.h"
 #include "engine/platform/GamePad.h"
 #include "game/editor/EditorLook.h"
+#include <set>
+#include <filesystem>
+#include <map>
+#include <sstream>
+#include <fstream>
+#include <functional>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -456,6 +462,115 @@ int saveObjectAsTemplate(json& level, json& obj) {
     return static_cast<int>(list.size()) - 1;
 }
 
+namespace {
+
+// Every string under TemplateID / TransformID (`refs`), or every string at all (!`keyed`: how pictures are named).
+void forStrings(json& j, bool keyed, const std::function<void(std::string&)>& f, const std::string& key = {}) {
+    if (j.is_string()) {
+        if (!keyed || key == "TemplateID" || key == "TransformID") f(j.get_ref<std::string&>());
+    } else if (j.is_object()) {
+        for (auto it = j.begin(); it != j.end(); ++it)
+            if (it.key() != "ID" && it.key() != "Maker") forStrings(it.value(), keyed, f, it.key());
+    } else if (j.is_array()) {
+        for (json& e : j) forStrings(e, keyed, f, key);
+    }
+}
+
+const json* byId(const json& list, const std::string& id) {
+    if (list.is_array())
+        for (const json& e : list)
+            if (e.is_object() && idOf(e) == id) return &e;
+    return nullptr;
+}
+
+}  // namespace
+
+void copySection(json& to, const json& from, const std::string& section) {
+    for (const FieldDef& f : fieldDefs()) {
+        if (f.section != section || f.key == "ID") continue;
+        if (auto it = from.find(f.key); it != from.end()) to[f.key] = *it;
+        else to.erase(f.key);
+    }
+}
+
+json libraryEntry(const json& level, const std::string& id, const std::string& maker) {
+    const json all = level.value("CustomEnemyTemplate", json::array());
+    const json art = level.value("Texture", json::array());
+    std::vector<std::string> ids{id};
+    json templates = json::array(), textures = json::array();
+    std::set<std::string> pics;
+    for (size_t i = 0; i < ids.size(); ++i) {
+        const json* t = byId(all, ids[i]);
+        if (!t) continue;
+        json copy = *t;
+        if (templates.empty() && copy.value("Maker", std::string()).empty()) copy["Maker"] = maker;
+        forStrings(copy, true, [&](std::string& v) {
+            if (std::find(ids.begin(), ids.end(), v) == ids.end()) ids.push_back(v);
+        });
+        forStrings(copy, false, [&](std::string& v) {
+            std::stringstream list(v);  // picture lists: "Art1,Art2"
+            for (std::string one; std::getline(list, one, ',');)
+                if (const json* p = byId(art, one); p && pics.insert(one).second) textures.push_back(*p);
+        });
+        templates.push_back(std::move(copy));
+    }
+    if (!byId(templates, id)) return nullptr;
+    return {{"Maker", templates[0].value("Maker", maker)}, {"Templates", templates}, {"Texture", textures}};
+}
+
+std::string importLibraryEntry(json& level, const json& entry) {
+    if (!entry.is_object() || !entry.contains("Templates") || !entry["Templates"].is_array() || entry["Templates"].empty()) return {};
+    json templates = entry["Templates"];
+    const json textures = entry.value("Texture", json::array());
+    // Puts each item under its own ID, or the next free one; `renamed` gets old -> new.
+    const auto place = [&](const char* key, const json& item, std::map<std::string, std::string>& renamed) {
+        json& list = level[key];
+        if (!list.is_array()) list = json::array();
+        const std::string base = idOf(item);
+        std::string name = base;
+        for (int n = 2;; ++n) {
+            const json* there = byId(list, name);
+            if (!there) break;
+            json same = item, other = *there;
+            same["ID"] = name;
+            same.erase("Maker");  // the level it was saved from does not name itself on the template
+            other.erase("Maker");
+            if (other == same) return;  // already in the level
+            name = base + " " + std::to_string(n);
+        }
+        if (name != base) renamed[base] = name;
+        if (const json* there = byId(list, name); !there) {
+            json copy = item;
+            copy["ID"] = name;
+            list.push_back(std::move(copy));
+        }
+    };
+    std::map<std::string, std::string> pics, names;
+    for (const json& t : textures) place("Texture", t, pics);
+    if (!pics.empty())
+        for (json& t : templates)
+            forStrings(t, false, [&](std::string& v) {
+                std::stringstream list(v);
+                std::string out, one;
+                bool changed = false;
+                while (std::getline(list, one, ',')) {
+                    if (auto it = pics.find(one); it != pics.end()) one = it->second, changed = true;
+                    out += (out.empty() ? "" : ",") + one;
+                }
+                if (changed) v = out;
+            });
+    // The ones it names first, so their new IDs are known when the main one goes in.
+    for (size_t i = templates.size(); i-- > 0;) {
+        forStrings(templates[i], true, [&](std::string& v) {
+            if (auto it = names.find(v); it != names.end()) v = it->second;
+        });
+        place("CustomEnemyTemplate", templates[i], names);
+    }
+    const std::string main = idOf(templates[0]);
+    const auto it = names.find(main);
+    return it == names.end() ? main : it->second;
+}
+
 }  // namespace enemytpl
 
 // ================================================================= the screen =================================================================
@@ -520,6 +635,8 @@ void EnemyTemplateEditor::buildRows() {
             Row h;
             h.header = true;
             h.text = section;
+            if (!donors_.empty() && (section == "Base" || section == "Appearance" || section == "Attack" || section == "Interaction"))
+                h.text += "   [click: copy from another]";
             rows_.push_back(h);
         }
         Row r;
@@ -543,6 +660,10 @@ void EnemyTemplateEditor::open(SDL_Renderer* r, const json& level, int index) {
         tpl_ = enemytpl::makeNewTemplate(level);
         originalId_.clear();
     }
+    donors_.clear();
+    donor_ = 0;
+    for (size_t i = 0; i < others_.size(); ++i)
+        if (static_cast<int>(i) != index_ && others_[i].is_object()) donors_.push_back({others_[i].value("ID", std::string()), others_[i]});
     buildRows();
     focus_ = 0;
     scroll_ = 0;
@@ -555,6 +676,11 @@ void EnemyTemplateEditor::open(SDL_Renderer* r, const json& level, int index) {
     pictureKey_.clear();
     loadPictures(level.contains("Texture") ? level["Texture"] : json::array());
     restart();
+}
+
+void EnemyTemplateEditor::addDonors(const std::vector<std::pair<std::string, json>>& more) {
+    donors_.insert(donors_.end(), more.begin(), more.end());
+    buildRows();
 }
 
 void EnemyTemplateEditor::close() {
@@ -825,7 +951,16 @@ EnemyTemplateEditor::Result EnemyTemplateEditor::handleEvent(const SDL_Event& e,
             }
             if (x >= kListX && x < kListX + kListW && y >= kListY && y < kListY + kVisible * kRowH) {
                 const int ri = scroll_ + (y - kListY) / kRowH;
-                if (ri < 0 || ri >= static_cast<int>(rows_.size()) || rows_[static_cast<size_t>(ri)].header) return Result::None;
+                if (ri < 0 || ri >= static_cast<int>(rows_.size())) return Result::None;
+                if (const Row& row = rows_[static_cast<size_t>(ri)]; row.header) {  // a section title: take the next donor's
+                    const size_t cut = row.text.find("   [");
+                    if (cut == std::string::npos || donors_.empty()) return Result::None;
+                    const auto& [name, from] = donors_[donor_++ % donors_.size()];
+                    enemytpl::copySection(tpl_, from, row.text.substr(0, cut));
+                    changed();
+                    status_ = row.text.substr(0, cut) + " copied from " + name;
+                    return Result::None;
+                }
                 focus_ = rows_[static_cast<size_t>(ri)].field;
                 const FieldDef& f = defs[static_cast<size_t>(focus_)];
                 const bool typed = f.kind == Kind::Text || f.kind == Kind::Pictures || f.kind == Kind::Int || f.kind == Kind::Float;
@@ -1010,8 +1145,141 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
 // ================================================================= Editor glue =================================================================
 
 // Manage > Enter on a template row (index) or "New enemy template..." (-1). Nothing in the level changes until Save.
+// One "Custom" tile per template of the open level and a "My library" tile per saved enemy, at the end of the tab that has
+// the "Custom Enemy" tile.
+void Editor::syncCustomPalette() {
+    const std::vector<std::string> ids = enemytpl::templateIds(viewer_.levelData());
+    if (libraryDirty_) loadLibrary();
+    static std::set<std::string> names;  // the entries' name / tpl pointers (never freed: palette copies hold them)
+    const auto intern = [&](const std::string& n) { return names.insert(n).first->c_str(); };
+    std::vector<std::string> want = ids;
+    for (const auto& [stem, entry] : library_) want.push_back("lib:" + stem);
+    for (PaletteTab& tab : paletteTabsMutable()) {
+        bool home = false;
+        for (const PalettePanel& p : tab.panels)
+            for (const PaletteButton& b : p.buttons) home = home || (!b.variants.empty() && b.variants[0].type == 3068 && !*b.variants[0].tpl);
+        if (!home) continue;
+        const auto ours = [](const PalettePanel& p) { return std::string(p.name) == "Custom" || std::string(p.name) == "My library"; };
+        std::vector<std::string> shown;
+        for (const PalettePanel& p : tab.panels)
+            if (ours(p))
+                for (const PaletteButton& b : p.buttons) shown.push_back(b.variants[0].tpl);
+        if (shown == want) break;
+        while (!tab.panels.empty() && ours(tab.panels.back())) tab.panels.pop_back();
+        if (!ids.empty()) {
+            PalettePanel panel{"Custom", {}};
+            for (const std::string& id : ids) panel.buttons.push_back({{{3068, intern(id), 161, intern(id)}}});
+            tab.panels.push_back(std::move(panel));
+        }
+        if (!library_.empty()) {
+            PalettePanel panel{"My library", {}};
+            for (const auto& [stem, entry] : library_)
+                panel.buttons.push_back({{{3068, intern(stem), 161, intern("lib:" + stem)}}});
+            tab.panels.push_back(std::move(panel));
+        }
+        break;
+    }
+    if (*current_.tpl && std::find(want.begin(), want.end(), current_.tpl) == want.end()) current_ = {121, "Ground", 3};  // gone
+    if (mode_ == Mode::Edit && tool_ == Tool::Draw && current_.type == 3068 && !*current_.tpl) {
+        current_ = prevBrush_;
+        openEnemyTemplate(-1);
+    } else if (current_.type != 3068 || *current_.tpl) {
+        prevBrush_ = current_;
+    }
+}
+
+std::filesystem::path Editor::libraryDir() const { return std::filesystem::u8path(saveDir_) / "EnemyLibrary"; }
+
+void Editor::loadLibrary() {
+    libraryDirty_ = false;
+    library_.clear();
+    std::error_code ec;
+    for (const auto& f : std::filesystem::directory_iterator(libraryDir(), ec)) {
+        if (f.path().extension() != ".json") continue;
+        std::ifstream in(f.path(), std::ios::binary);
+        json e = json::parse(in, nullptr, false);
+        if (e.is_object() && e.contains("Templates")) {
+            const auto stem = f.path().stem().u8string();
+            library_[std::string(stem.begin(), stem.end())] = std::move(e);
+        }
+    }
+}
+
+bool Editor::saveToLibrary(const std::string& templateId) {
+    const json& level = viewer_.levelData();
+    const std::string maker = level.value("Creator", std::string());
+    const json entry = enemytpl::libraryEntry(level, templateId, maker);
+    if (entry.is_null()) return false;
+    std::string stem = templateId;
+    for (char& c : stem)
+        if (std::string("<>:\"/\\|?*.").find(c) != std::string::npos || static_cast<unsigned char>(c) < 32) c = '_';
+    if (stem.empty()) stem = "Enemy";
+    if (libraryDirty_) loadLibrary();
+    std::string name = stem;
+    for (int n = 2; library_.count(name) && library_[name] != entry; ++n) name = stem + " " + std::to_string(n);
+    std::error_code ec;
+    std::filesystem::create_directories(libraryDir(), ec);
+    std::ofstream out(libraryDir() / std::filesystem::u8path(name + ".json"), std::ios::binary | std::ios::trunc);
+    out << entry.dump(1);
+    out.close();
+    libraryDirty_ = true;
+    return static_cast<bool>(out);
+}
+
+// A library tile's picture: the saved enemy's own art; false when it has none (the palette icon is drawn).
+bool Editor::drawLibraryIcon(const std::string& stem, SDL_Rect box) {
+    const auto it = library_.find(stem);
+    if (it == library_.end()) return false;
+    const json& templates = it->second["Templates"];
+    if (!templates.is_array() || templates.empty()) return false;
+    const CustomEnemy ce(0.0f, 0.0f, resolveCustomTemplate(templates[0]), std::make_shared<const json>(templates));
+    const std::string id = ce.currentPictureId();
+    if (id.empty()) return false;
+    for (PixelArtImage& im : loadPixelArtImages(it->second.value("Texture", json::array()))) {
+        if (im.id != id) continue;
+        SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormatFrom(im.rgba.data(), im.width, im.height, 32, im.width * 4, SDL_PIXELFORMAT_RGBA32);
+        if (!surf) return false;
+        SDL_Texture* tex = SDL_CreateTextureFromSurface(r_, surf);
+        SDL_FreeSurface(surf);
+        if (!tex) return false;
+        const float scale = std::min(1.0f, std::min(box.w / static_cast<float>(im.width), box.h / static_cast<float>(im.height)));
+        const int w = std::max(1, static_cast<int>(im.width * scale)), h = std::max(1, static_cast<int>(im.height * scale));
+        const SDL_Rect dst{box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h};
+        drawTexture(r_, tex, nullptr, &dst);
+        SDL_DestroyTexture(tex);
+        return true;
+    }
+    return false;
+}
+
+bool Editor::armCustom(const std::string& id) {
+    syncCustomPalette();
+    for (const PaletteTab& tab : paletteTabs())
+        for (const PalettePanel& p : tab.panels)
+            for (const PaletteButton& b : p.buttons)
+                for (const PaletteEntry& e : b.variants)
+                    if (!id.empty() && id == e.tpl) {
+                        current_ = e;
+                        tool_ = Tool::Draw;
+                        return true;
+                    }
+    return false;
+}
+
 void Editor::openEnemyTemplate(int index) {
-    tplEd_.open(r_, viewer_.levelData(), index);
+    if (libraryDirty_) loadLibrary();
+    json level = viewer_.levelData();  // plus the library's pictures, so a copied Appearance previews
+    json& art = level["Texture"];
+    if (!art.is_array()) art = json::array();
+    std::vector<std::pair<std::string, json>> donors;
+    for (const auto& [stem, entry] : library_) {
+        if (!entry["Templates"].is_array() || entry["Templates"].empty()) continue;
+        donors.push_back({stem + " (My library)", entry["Templates"][0]});
+        for (const json& t : entry.value("Texture", json::array()))
+            if (std::none_of(art.begin(), art.end(), [&](const json& a) { return a.value("ID", std::string()) == t.value("ID", std::string()); })) art.push_back(t);
+    }
+    tplEd_.open(r_, level, index);
+    tplEd_.addDonors(donors);
     mode_ = Mode::EnemyTemplate;
 }
 
@@ -1052,6 +1320,17 @@ void Editor::commitEnemyTemplate() {
         if (!oldId.empty() && oldId != newId) enemytpl::renameTemplate(level, oldId, newId);
     } else {
         list.push_back(tpl);
+    }
+    // A section copied from a library enemy may name pictures the level does not have yet.
+    for (const auto& [stem, entry] : library_) {
+        const json pics = entry.value("Texture", json::array());
+        for (const json& t : pics) {
+            const std::string id = t.value("ID", std::string());
+            if (id.empty() || tpl.dump().find(id) == std::string::npos) continue;
+            json& art = level["Texture"];
+            if (!art.is_array()) art = json::array();
+            if (std::none_of(art.begin(), art.end(), [&](const json& a) { return a.value("ID", std::string()) == id; })) art.push_back(t);
+        }
     }
     viewer_.objectsChanged();
     markDirty();

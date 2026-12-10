@@ -96,6 +96,12 @@ void Item::tick(const CollisionFn& c, float stageGravity, const std::vector<Soli
         if (y_ > levelBottom_ + 64.0f) state_ = State::Gone;  // fell out of the stage (Item.h setLevelBottom, bug #71)
         return;
     }
+    if (falling_) {
+        vy_ = std::min(vy_ + stageGravity, 4.0f);
+        moveY(c);
+        if (y_ > levelBottom_ + 64.0f) state_ = State::Gone;
+        return;
+    }
     if ((kind_ == Kind::Coin && placed_) || still_) return;  // a placed coin / a "stays still" item: stays until touched
     if (kind_ == Kind::Coin) {  // pop up and vanish: a counted coin, not a pickup
         vy_ += stageGravity;

@@ -6,8 +6,10 @@
 
 namespace mvr {
 
-const std::vector<PaletteTab>& paletteTabs() {
-    static const std::vector<PaletteTab> tabs = {
+const std::vector<PaletteTab>& paletteTabs() { return paletteTabsMutable(); }
+
+std::vector<PaletteTab>& paletteTabsMutable() {
+    static std::vector<PaletteTab> tabs = {
         {"Blocks", "Blocks, Platforms", {
             {"Blocks", {
                 {{{1, "Brick", 0}}},
