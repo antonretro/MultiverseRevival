@@ -698,33 +698,11 @@ def castle_front(back, cx):
     return f
 
 
-def m_vine(part):
-    # Frames 46 / 47 (top, 10x13), 48 / 49 (middle, 14x16, repeated) and 50 (bottom, 10x16), sizes and anchors as 2.1's: a
-    # pencil stem with a green core, one leaf each side so the repeated middle reads as a climbable vine.
-    w, h, cx = {"top": (10, 13, 6), "mid": (14, 16, 6), "foot": (10, 16, 2)}[part]
-    edge = (96, 140, 100, 255)                           # a softer line than the hero's ink, so he reads in front
-    im = new(w, h)
-    y0 = 3 if part == "top" else 0
-    for x, c in ((cx, edge), (cx + 1, GREEN), (cx + 2, edge)):
-        line(im, (x, y0), (x, h - 1), c)
-    if part == "top":                                     # the curled tip
-        ellipse(im, cx - 2, 0, cx + 3, 5, edge, GREEN)
-    elif part == "mid":
-        ellipse(im, 0, 2, cx, 7, edge, GREEN)
-        ellipse(im, cx + 2, 9, w - 1, 14, edge, GREEN)
-    else:
-        ellipse(im, cx + 1, 6, w - 1, 11, edge, GREEN)
-    return im
-
-
 def mapobjects():
     small, big = m_castle(), m_castle(big=True)
     fr = {0: (m_pole(), (1, 16)), 1: (m_ball(), (4, 8)), 2: (m_flag(), (16, 16)), 5: (m_goal_flag(), (6, 14)),
           81: (small, (40, 80)), 82: (castle_front(small, 40), (0, 40)),
           83: (big.crop((0, 0, 80, 96)), (72, 96)), 84: (castle_front(big, 72), (0, 96))}
-    for i, part, off in ((46, "top", (7, 13)), (48, "mid", (7, 16)), (50, "foot", (3, 16))):
-        fr[i] = (m_vine(part), off)
-    fr[47], fr[49] = fr[46], fr[48]
     for k in range(10):
         fr[36 + k] = (m_checkpoint(k), (9, 32))
     return pack(fr, 132)
