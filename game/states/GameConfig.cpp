@@ -128,14 +128,15 @@ std::string GameConfig::toJson() const {
     j["Language"] = language;
     j["OnlineServer"] = onlineServer;
     j["DeviceKey"] = deviceKey;
-    j["BugReportDiscordUrl"] = bugReportDiscordUrl;
-    j["CommunityDiscordUrl"] = communityDiscordUrl;
+    // The Discord links are saved only when changed from the built-in default, so an update can still change the default.
+    if (bugReportDiscordUrl != kDefaultBugReportDiscordUrl) j["BugReportDiscordUrl"] = bugReportDiscordUrl;
+    if (communityDiscordUrl != kDefaultCommunityDiscordUrl) j["CommunityDiscordUrl"] = communityDiscordUrl;
     j["CheckForUpdates"] = checkUpdates;
     j["NeoarcPictures"] = neoarcPictures;
     j["LastVersionSeen"] = lastVersionSeen;
     j["TutorialOffered"] = tutorialOffered;
     j["EditorTipsShown"] = editorTipsShown;
-    j["TextOutline"] = textOutline == 1 ? "On" : textOutline == 2 ? "Off" : "Auto";
+    j["TextOutline"] = textOutline == 1 ? "On" : "Off";
     j["UiAccent"] = uiAccent;
     j["UiTheme"] = uiTheme;
     j["MenuLook"] = classicMenus ? "Classic" : "Modern";
@@ -144,6 +145,7 @@ std::string GameConfig::toJson() const {
     j["MenuAnimations"] = menuAnimations;
     j["DustEffects"] = dustEffects;
     j["RunSpeedMeter"] = runSpeedMeter;
+    j["ShortStyleNames"] = shortStyleNames;
     j["ExperimentalLevelBot"] = experimentalLevelBot;
     j["OnlyReadyLevels"] = onlyReadyLevels;
     j["ShowMissingThemes"] = showMissingThemes;
@@ -235,8 +237,8 @@ bool GameConfig::fromJson(std::string_view text) {
     flag("TutorialOffered", tutorialOffered);
     flag("EditorTipsShown", editorTipsShown);
     if (auto it = j.find("TextOutline"); it != j.end()) {
-        if (it->is_boolean()) textOutline = it->get<bool>() ? 0 : 2;  // Beta 4 saved a bool: on = Auto
-        else if (it->is_string()) textOutline = it->get<std::string>() == "On" ? 1 : it->get<std::string>() == "Off" ? 2 : 0;
+        if (it->is_boolean()) textOutline = 0;  // Beta 4 saved a bool (on = Auto): outlines are off by default now
+        else if (it->is_string()) textOutline = it->get<std::string>() == "On" ? 1 : 0;  // "Auto" (old default) and "Off" both mean off
     }
     num("UiAccent", uiAccent, 0, 5);
     num("UiTheme", uiTheme, 0, 9);
@@ -247,6 +249,7 @@ bool GameConfig::fromJson(std::string_view text) {
         menuFont = s == "HD" ? 1 : s == "Pixel" ? 2 : 0;
     }
     flag("MenuAnimations", menuAnimations);
+    flag("ShortStyleNames", shortStyleNames);  // missing: Off (full names)
     flag("DustEffects", dustEffects);  // missing in an old config: stays true (On)
     flag("RunSpeedMeter", runSpeedMeter);  // missing: stays true (On, like SMB3)
     flag("ExperimentalLevelBot", experimentalLevelBot);

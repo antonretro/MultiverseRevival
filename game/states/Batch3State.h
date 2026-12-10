@@ -95,6 +95,9 @@ struct Batch3State {
     // turned by `angle` degrees, a 12 x 12 box. bounce: the 50% roll of the constructor (+0x138 byte), one bounce on landing.
     struct CratePiece { float x, y, vx, vy, angle, spin; int frame, age; bool bounce, bounced, onGround; };
     std::vector<CratePiece> cratePieces;
+    // A defeated Batch 3 enemy flying off (LevelViewer::spawnDeathGhost): knocked up (vy -3), upside down, falling off the screen.
+    struct DeathGhost { int type; const char* anim; int frame; float x, y, vx, vy; bool flip; int age; };
+    std::vector<DeathGhost> deathGhosts;
     WeatherEffect weather;
 
     // Interactive Tile States
@@ -171,6 +174,7 @@ struct Batch3State {
         crateOthers.clear();
         crateOut.clear();
         cratePieces.clear();
+        deathGhosts.clear();
         weather = WeatherEffect{};
         donutBlocks.clear();
         flipBlocks.clear();

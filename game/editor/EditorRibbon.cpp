@@ -134,9 +134,9 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
                                      small("teststart", "From StartPoint"), small("ingame", "In game")}});
         out.push_back({"Options", {small("inputs", "Show inputs"), small("trail", "Show trail"), small("boundary", "Show boundary"),
                                    small("theme", "Themes"), small("settings", "Stage properties"),
-                                   // under Stage properties (Anthony, Beta 6: "why can't I access the level bot underneath
-                                   // stage properties or playtest?"); the column is no wider ("Stage properties" sets it)
-                                   small("botsettings", "Level bot")}});
+                                   // Where the Level bot button was (#85 / #85b, Anthony: "replace it with that feature for
+                                   // now"): Replay plays the last test run; the bot stays on the View tab and in the menus
+                                   small("replay", replayPos_ >= 0 ? "Stop replay" : "Replay")}});
     } else if (tab == 1) {  // General (Stage size moved here and View / UI size / About to the View tab so Home fits:
                             // Anthony, "I can't see past stage size")
         out.push_back({"Tools", {big("select", "Select"), big("erase", "Eraser"), small("draw", "Draw"),
@@ -291,7 +291,7 @@ kit::Icon ribbonIcon(const std::string& id) {
         {"new", kit::Icon::FileNew},        {"open", kit::Icon::Folder},       {"import", kit::Icon::Import},
         {"save", kit::Icon::Save},          {"saveas", kit::Icon::SaveAs},     {"export", kit::Icon::Export},
         {"undo", kit::Icon::Undo},          {"redo", kit::Icon::Redo},         {"manage", kit::Icon::Squares},
-        {"customblocks", kit::Icon::Grid},
+        {"customblocks", kit::Icon::Grid},  {"replay", kit::Icon::Reset},
         {"theme", kit::Icon::Palette},      {"test", kit::Icon::Play},         {"fromcursor", kit::Icon::Crosshair},
         {"teststart", kit::Icon::Flag},     {"ingame", kit::Icon::Pad},        {"inputs", kit::Icon::Keyboard},
         {"botcheck", kit::Icon::Runner},    {"botwatch", kit::Icon::Eye},      {"botsettings", kit::Icon::Gear},

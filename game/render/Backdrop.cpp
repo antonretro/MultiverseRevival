@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <sstream>
 #include <unordered_map>
 #include "engine/assets/Sprite.h"
@@ -47,6 +48,32 @@ bool bottomRowOpaque(const TextureCache& tex, const std::string& image, int x, i
     }
     cache.emplace(key, opaque);
     return opaque;
+}
+// Whether one pixel row of a layer picture is a single opaque colour (a sky). Only such a row may be stretched upward: the top
+// row of a picture of hills is not one colour, and stretching it smeared vertical lines up from the hilltops (#91).
+bool rowUniform(const TextureCache& tex, const std::string& image, int x, int y, int w) {
+    static std::unordered_map<std::string, bool> cache;
+    const std::string path = tex.pathOf(image);
+    if (path.empty() || w <= 0) return false;
+    const std::string key = path + "|" + std::to_string(x) + "|" + std::to_string(y) + "|" + std::to_string(w);
+    if (const auto it = cache.find(key); it != cache.end()) return it->second;
+    bool uniform = false;
+    if (SDL_Surface* raw = vfs::loadSurface(path)) {
+        if (SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0)) {
+            if (y >= 0 && y < s->h && x >= 0 && x + w <= s->w && SDL_LockSurface(s) == 0) {
+                const auto* row = static_cast<const Uint8*>(s->pixels) + static_cast<size_t>(y) * s->pitch;
+                uniform = true;
+                // A sky gradient across a row does not exist (gradients run down), so any difference means scenery.
+                for (int i = x + 1; i < x + w && uniform; ++i)
+                    uniform = std::memcmp(row + i * 4, row + x * 4, 4) == 0;
+                SDL_UnlockSurface(s);
+            }
+            SDL_FreeSurface(s);
+        }
+        SDL_FreeSurface(raw);
+    }
+    cache.emplace(key, uniform);
+    return uniform;
 }
 std::string trim(const std::string& s) {
     const auto a = s.find_first_not_of(" \t\r\n");
@@ -282,7 +309,7 @@ void Backdrop::drawLayers(SDL_Renderer* r, TextureCache& tex, double camX, doubl
             // the clear colour above it. Its top pixel row is stretched up to the screen top, so the sky continues.
             // It ends exactly where the picture starts: an overlap draws a half-transparent sky twice (a dark seam).
             const double drawnY = y - offY;
-            if (sky && drawnY > 0) {
+            if (sky && drawnY > 0 && rowUniform(tex, l.imageName, src.x, src.y, w)) {
                 const SDL_Rect top{src.x, src.y, w, 1};
                 for (double xx0 = x; xx0 < W; xx0 += w) {
                     const double xx = xx0 - offX;

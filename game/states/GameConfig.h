@@ -102,11 +102,16 @@ struct GameConfig {
     // install, made on first run; the server uses it to count one like or report per install. Not a secret, not personal.
     std::string onlineServer = "https://levels.antonretro.com";
     std::string deviceKey;
-    // "BugReportDiscordUrl" (ours): the "Open Anthony's Discord" button of the "Bug report saved" window; "" (the default)
-    // hides the button and says the link is coming soon. "CommunityDiscordUrl" (ours): its "Open neoarc's Discord" button.
+    // "BugReportDiscordUrl" (ours): the "Open Anthony's Discord" button of the "Bug report saved" window (the AntonRetro
+    // Discord invite from antonretro.com); "" hides the button and says the link is coming soon. "CommunityDiscordUrl"
+    // (ours): its "Open neoarc's Discord" button (the public Mario Multiverse server invite).
     // Only https:// links are kept (game/screens/BugReportDialog.h).
-    std::string bugReportDiscordUrl;
-    std::string communityDiscordUrl = "https://discord.com/channels/927874561171677194";
+    // A link equal to its built-in default is not saved, so a later update can change the default.
+    static constexpr const char* kDefaultBugReportDiscordUrl = "https://discord.gg/APt8GzusZj";
+    static constexpr const char* kDefaultCommunityDiscordUrl =
+        "https://discord.com/invite/mario-multiverse-public-927874561171677194";
+    std::string bugReportDiscordUrl = kDefaultBugReportDiscordUrl;
+    std::string communityDiscordUrl = kDefaultCommunityDiscordUrl;
     // "CheckForUpdates" (ours): ask <OnlineServer>/version.json once at startup (game/update/UpdateCheck.h). Options > Update check.
     bool checkUpdates = true;
     // "NeoarcPictures" (ours): LEVELS > ONLINE > neoarc's server shows each level's forum picture (from Discord's CDN). Options.
@@ -118,8 +123,8 @@ struct GameConfig {
     bool tutorialOffered = false;
     bool editorTipsShown = false;
     // "TextOutline" (ours): the 1 px black outline round text and HUD pictures over the game world (Options > Text outline).
-    // 0 Auto (default: each style's HUD decides, see StyleHud::treatmentFor), 1 On (outline), 2 Off. Saved as "Auto" / "On" / "Off";
-    // an old true / false setting loads as Auto / Off.
+    // 0 Off (default, like 2.1), 1 On (outline). Saved as "On" / "Off"; the old "Auto" loads as Off.
+    // an old true / false setting loads as Off.
     int textOutline = 0;
     // "UiAccent" (ours, D1): Options > Accent colour. 0 = follow the game style (docs/ui_design_system.md 1.3), 1..5 the fixed
     // colours of kit::Accent (AntonCut Red, Anton Blue, SMW Gold, Arcade Orange, Studio Purple).
@@ -152,6 +157,8 @@ struct GameConfig {
     // "RunSpeedMeter" (ours, Beta 6 #118): Options > Video > Run speed meter. On (default, like SMB3) = the HUD's P-meter
     // arrows; Off = hidden, and the SMB3 bar's WORLD text gets their room.
     bool runSpeedMeter = true;
+    // "ShortStyleNames" (ours, row 109): style names as codes (SMB3, NSMBU ...) instead of the full names. Off by default.
+    bool shortStyleNames = false;
     bool experimentalLevelBot = false;  // "ExperimentalLevelBot" (ours, #85): shows the Level Bot buttons in the editor; off by default
     // "OnlyReadyLevels" (ours, Beta 6): the LEVELS hub's "Only show ready levels" switch (game/levels/VerifiedLevels.h). On
     // (default) = only the Approved levels (parity/approved_levels.json) show in the GAME / ONLINE lists; Off = every level but

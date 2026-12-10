@@ -276,6 +276,28 @@ int drawUiPicture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
     return SDL_RenderCopy(r, tex, textureShrunk(tex) ? rectFor(tex, tex, src, scaled) : src, dst);
 }
 
+// A rotated / flipped copy at the renderer's real resolution (#98, ours). SDL2's software renderer does RenderCopyEx in
+// logical units: it scales the source down to the logical rect, rotates / flips that, and only then blows it up by the
+// renderer scale (SDL_render_sw.c SW_RenderCopyEx + Blit_to_Screen). An @2x partner drawn that way lost all its detail:
+// the right-facing One-Way Wall was sharp and the three rotated ones were 1x pixel blocks, and a flipped HD sprite too.
+// Drawing with the scale at 1 and the rect in real pixels gives the same place and size on every renderer and keeps
+// the partner's pixels. An unrotated, unflipped copy is a plain copy (the same path as drawTexture).
+static int copyExReal(SDL_Renderer* r, SDL_Texture* t, const SDL_Rect* s, const SDL_FRect* f, double angle, int flip) {
+    const auto fl = static_cast<SDL_RendererFlip>(flip);
+    float sx = 1, sy = 1;
+    SDL_RenderGetScale(r, &sx, &sy);
+    if (!f || (angle == 0.0 && fl == SDL_FLIP_NONE) || (sx == 1.0f && sy == 1.0f) || sx <= 0 || sy <= 0)
+        return SDL_RenderCopyExF(r, t, s, f, angle, nullptr, fl);
+    const SDL_FRect real{f->x * sx, f->y * sy, f->w * sx, f->h * sy};
+    SDL_RenderSetScale(r, 1.0f, 1.0f);
+    const int rc = SDL_RenderCopyExF(r, t, s, &real, angle, nullptr, fl);
+    SDL_RenderSetScale(r, sx, sy);
+    return rc;
+}
+static SDL_FRect toF(const SDL_Rect& d) {
+    return {static_cast<float>(d.x), static_cast<float>(d.y), static_cast<float>(d.w), static_cast<float>(d.h)};
+}
+
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, double angle, int flip) {
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
@@ -283,12 +305,14 @@ int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
     SDL_FRect f;
     if (dst && snapped(r, static_cast<float>(dst->x), static_cast<float>(dst->y), static_cast<float>(dst->w),
                        static_cast<float>(dst->h), f))
-        return SDL_RenderCopyExF(r, t, s, &f, angle, nullptr, static_cast<SDL_RendererFlip>(flip));
+        return copyExReal(r, t, s, &f, angle, flip);
     if (dst && lerpNow(r)) {
-        const SDL_Rect l = lerped(*dst);
-        return SDL_RenderCopyEx(r, t, s, &l, angle, nullptr, static_cast<SDL_RendererFlip>(flip));
+        const SDL_FRect l = toF(lerped(*dst));
+        return copyExReal(r, t, s, &l, angle, flip);
     }
-    return SDL_RenderCopyEx(r, t, s, dst, angle, nullptr, static_cast<SDL_RendererFlip>(flip));
+    if (!dst) return SDL_RenderCopyEx(r, t, s, nullptr, angle, nullptr, static_cast<SDL_RendererFlip>(flip));
+    const SDL_FRect d = toF(*dst);
+    return copyExReal(r, t, s, &d, angle, flip);
 }
 
 int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const WorldDst& d) {
@@ -332,7 +356,7 @@ int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
     SDL_Texture* t = pick(tex, src, scaled, s);
     SDL_FRect f;
     snapped(r, d.fx, d.fy, d.fw, d.fh, f);
-    return SDL_RenderCopyExF(r, t, s, &f, angle, nullptr, static_cast<SDL_RendererFlip>(flip));
+    return copyExReal(r, t, s, &f, angle, flip);
 }
 
 TextureCache::~TextureCache() { forgetTextures(); }

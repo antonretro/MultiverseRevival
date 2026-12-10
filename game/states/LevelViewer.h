@@ -667,6 +667,10 @@ public:
     // camera, and the exact world x of its left edge / exact camera behind them.
     struct PlayerDraw { int dstX = 0, camPx = 0; double worldX = 0, camExact = 0; bool valid = false; };
     const PlayerDraw& lastPlayerDraw() const { return playerDraw_; }
+    // The picture Mario was last drawn with (editor Replay, bug #85b): the sheet image, its frame rect, the world rect (left,
+    // top, size; Mega 2x included) and the mirror. valid = false when he was not drawn that frame (blink, hidden, door).
+    struct PlayerPicture { std::string image; SDL_Rect src{}; float x = 0, y = 0, w = 0, h = 0; bool flip = false, valid = false; };
+    const PlayerPicture& lastPlayerPicture() const { return playerPic_; }
     void enableGhost(bool on);
     bool ghostEnabled() const { return ghost_.enabled; }
     bool setRoadmapCharacter(int character); // 0 Mario, 1 Wario, 2 Yoshi (Revival rules).
@@ -984,7 +988,7 @@ private:
     // Flagpole (EventObject 6001) and GoalPoint (6002), in pixels. Status: inferred sequence (slide 2 px/tick,
     // walk to the goal, next stage = "NextStageName").
     float flagX_ = -1, flagBaseY_ = 0, goalX_ = -1, goalY_ = 0;
-    bool flagCanJumpOver_ = false;  // 6001 FlagPole "PlayerCanJumpOver" (default true; false blocks jumping over the top)
+    bool flagCanJumpOver_ = true;  // 6001 FlagPole "PlayerCanJumpOver" (default true; false blocks jumping over the top)
     bool goalBigCastle_ = false;
     struct GoalDecor { float x, y; bool big; };
     std::vector<GoalDecor> goalDecor_;  // every GoalPoint is drawn (castle + flag), only the last one ends the stage
@@ -1224,6 +1228,11 @@ private:
     void tickCrateWaits();                   // the crates' hit cooldowns, once a tick
     void tickCratePieces();                  // a broken crate's flying pieces (EffectCrateDebris)
     void drawCratePieces(int cx, int cy);
+    // A defeated enemy (bump from below, stomped Goombud kicked...) is knocked up, flips upside down and falls off the screen
+    // with the kick sound and points, instead of vanishing on the spot (Beta 6 rows 56 / 73).
+    void spawnDeathGhost(int type, const char* anim, int frame, float x, float feetY, bool faceLeft, float fromX);
+    void tickDeathGhosts();
+    void drawDeathGhosts(int cx, int cy);
     void poundCrates(float l, float t, float r, float b);  // message 0x48 (ground pound) to the crates in this box
     void hitBlock(int tx, int ty, bool byShell = false);  // byShell: a sliding shell's side hit (breaks bricks at any Mario size)
     // On/Off switch (LevelViewerOnOff.cpp): tile 176 hit from below and 6062 On/Off Button stepped on press it.
@@ -1271,6 +1280,7 @@ private:
     // start of each play tick (saveInterp), read only by the draw code: the logic is the same with it or without.
     Interpolator interp_;
     PlayerDraw playerDraw_;
+    PlayerPicture playerPic_;  // lastPlayerPicture (editor Replay)
     double camDrawX_ = 0;         // this frame's exact (interpolated) camera X, for Mario's pixel-mode rounding
     double camDrawY_ = 0;         // and Y (the talk prompt follows the smoothed camera)
     struct TalkSmooth { int id = -1; float wx = 0, wy = 0, a = 0, lostFor = 0; bool want = false; double last = 0; };

@@ -68,6 +68,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kAccent, O::kTabVideo, "LOOK"},
         {O::kMenuLook, O::kTabVideo, "LOOK"},
         {O::kLogo, O::kTabVideo, "LOOK"},
+        {O::kShortStyleNames, O::kTabVideo, "LOOK"},
         {O::kHeaderFont, O::kTabVideo, "LOOK"},
         {O::kMenuFont, O::kTabVideo, "LOOK"},
         {O::kUiTheme, O::kTabVideo, "LOOK"},
@@ -172,6 +173,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kMenuFont] = "Menu text";
     labels_[kMenuAnim] = "Menu animations";
     labels_[kDustFx] = "Dust effects";
+    labels_[kShortStyleNames] = "Short style names";
     labels_[kLevelBot] = "Experimental: Level Bot";
     labels_[kUiTheme] = "UI theme";
     labels_[kProfile] = "Profile";
@@ -253,7 +255,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kCharacter: return c.character;
     case kUpdates: return c.checkUpdates ? "On" : "Off";
     case kNeoarcPictures: return c.neoarcPictures ? "On" : "Off";
-    case kTextOutline: return c.textOutline == 1 ? "On" : c.textOutline == 2 ? "Off" : "Auto";
+    case kTextOutline: return c.textOutline == 1 ? "On" : "Off";
     case kMenuLook: return c.classicMenus ? "Classic" : "Modern";
     case kLogo: return titlelogo::normalise(c.logo);
     case kHeaderFont: {
@@ -264,6 +266,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
     case kMenuAnim: return c.menuAnimations ? "On" : "Off";
     case kDustFx: return c.dustEffects ? "On" : "Off";
     case kRunMeter: return c.runSpeedMeter ? "On" : "Off";
+    case kShortStyleNames: return c.shortStyleNames ? "On" : "Off";
     case kLevelBot: return c.experimentalLevelBot ? "On" : "Off";
     case kDialogue: return c.pressToTalk ? "Press to talk" : "Automatic (original)";
     case kPauseMusic: return c.pauseMusic == GameConfig::PauseMusicOff ? "Off" : c.pauseMusic == GameConfig::PauseMusicKeep ? "Keep playing" : "Lower";
@@ -306,7 +309,7 @@ std::vector<std::string> OptionsScreen::choices(int item) const {
     case kView: return {"Original", "Fill", "Large"};
 #endif
     case kFrameRate: return {"60", "Monitor", "Unlimited"};
-    case kTextOutline: return {"Auto", "On", "Off"};
+    case kTextOutline: return {"Off", "On"};
     case kShake: return {"Off", "Weak", "Normal", "Strong", "Double"};  // ScreenShakeStrength 0, 25, 50, 75, 100
     case kMenuLook: return {"Modern", "Classic"};
     case kLogo: return titlelogo::choices();
@@ -342,7 +345,7 @@ int OptionsScreen::choiceIndex(int item) const {
     case kView: return config.viewMode;
 #endif
     case kFrameRate: return config.frameRate;
-    case kTextOutline: return config.textOutline;
+    case kTextOutline: return config.textOutline == 1 ? 1 : 0;
     case kShake: return std::clamp((config.screenShakeStrength + 12) / 25, 0, 4);
     case kMenuLook: return config.classicMenus ? 1 : 0;
     case kLogo: {
@@ -416,6 +419,7 @@ void OptionsScreen::resetItem(int item) {
     case kMenuAnim: config.menuAnimations = d.menuAnimations; break;
     case kDustFx: config.dustEffects = d.dustEffects; break;
     case kRunMeter: config.runSpeedMeter = d.runSpeedMeter; break;
+    case kShortStyleNames: config.shortStyleNames = d.shortStyleNames; break;
     case kLevelBot: config.experimentalLevelBot = d.experimentalLevelBot; break;
     case kDialogue: config.pressToTalk = d.pressToTalk; break;
     case kPauseMusic: config.pauseMusic = d.pauseMusic; break;
@@ -469,7 +473,7 @@ std::string OptionsScreen::description(int item) const {
     case kCharacter: return "Who you play as: sprites and the HUD head. A style can limit who plays.";
     case kUpdates: return "Looks for a new version when the game starts (needs the online server).";
     case kNeoarcPictures: return "LEVELS > ONLINE > Discord server: show each level's picture from neoarc's level-sharing forum.";
-    case kTextOutline: return "A black outline round text over the game. Auto: each game style decides (retro styles have none).";
+    case kTextOutline: return "A black outline round text and icons over the game. Off by default, like the original.";
     case kLanguage: return "The language of the editor and menus. Text not translated yet stays in English.";
     case kAccent: return "The colour of everything selected. \"Follow style\" uses each game style's own colour.";
     case kUiTheme: return "The colours of every menu and the editor. Each part of the game keeps its own accent on top.";
@@ -479,7 +483,8 @@ std::string OptionsScreen::description(int item) const {
     case kMenuFont: return "Menu text: Auto (smooth on big screens and phones, pixel on small ones), HD (smooth), or Pixel (the game's bitmap font). Levels keep each style's pixel font.";
     case kMenuAnim: return "The short (0.15 s) open and close of menus. Off: they just appear. Never blocks a button.";
     case kDustFx: return "The little dust puffs when Mario skids, lands hard or shrinks. Off: no dust at all.";
-    case kRunMeter: return "The run speed arrows (P-meter) in the HUD, as in Super Mario Bros. 3. Off: hidden; the level name gets the room.";
+    case kRunMeter: return "The run speed arrows (P-meter) in the HUD, as in Super Mario Bros. 3. Off: hidden.";
+    case kShortStyleNames: return "Shows game styles by their short codes (SMB3, NSMBU ...) instead of full names (Super Mario Bros. 3 ...), everywhere a style is named.";
     case kLevelBot: return "Shows the Level Bot (can this be beaten? watch the bot play) in the editor. Off by default: it is unfinished.";
     case kHeaderFont: return "Menu header font: Default, Super Mario (v3 Solid), Super Mario Maker 2, or classic Pixel.";
     case kDialogue: return "Press to talk: walk up to someone and press Up (or tap) to talk. Automatic: they talk as soon as you touch them, as in the original.";
@@ -580,6 +585,7 @@ bool OptionsScreen::adjust(int item, int dir, bool confirm) {
         case kMenuAnim: config.menuAnimations = !config.menuAnimations; break;
         case kDustFx: config.dustEffects = !config.dustEffects; break;
         case kRunMeter: config.runSpeedMeter = !config.runSpeedMeter; break;
+        case kShortStyleNames: config.shortStyleNames = !config.shortStyleNames; break;
         case kLevelBot: config.experimentalLevelBot = !config.experimentalLevelBot; break;
         case kHelper: config.helperTips = !config.helperTips; break;
         case kShowHitboxes: config.showHitboxes = !config.showHitboxes; break;

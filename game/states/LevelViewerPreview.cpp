@@ -177,24 +177,36 @@ bool LevelViewer::renderPreview(const std::string& style, const std::string& the
     loadPreviewStage(style, theme);
     if (!error_.empty()) return false;
     // Draw at the original 416x240 whatever the window's view / zoom is, then put the renderer back.
+    // A scope guard puts it all back on a throw too (the theme picker catches a bad theme's throw, #107).
+    struct Restore {
+        SDL_Renderer* r;
+        ScreenLayout& s;
+        int ww, wh;
+        SDL_Texture* oldTarget;
+        float sx = 1, sy = 1;
+        SDL_Rect vp{};
+        Restore(SDL_Renderer* rr, ScreenLayout& ss)
+            : r(rr), s(ss), ww(ss.worldW), wh(ss.worldH), oldTarget(SDL_GetRenderTarget(rr)) {
+            SDL_RenderGetScale(r, &sx, &sy);
+            SDL_RenderGetViewport(r, &vp);
+        }
+        ~Restore() {
+            SDL_SetRenderTarget(r, oldTarget);
+            SDL_RenderSetScale(r, sx, sy);
+            SDL_RenderSetViewport(r, oldTarget || vp.w > 0 ? &vp : nullptr);
+            s.worldW = ww;
+            s.worldH = wh;
+        }
+        Restore(const Restore&) = delete;
+        Restore& operator=(const Restore&) = delete;
+    } restore(renderer_, screenLayout());
     ScreenLayout& s = screenLayout();
-    const int ww = s.worldW, wh = s.worldH;
     s.worldW = ScreenLayout::kWorldW;
     s.worldH = ScreenLayout::kWorldH;
-    SDL_Texture* oldTarget = SDL_GetRenderTarget(renderer_);
-    float sx = 1, sy = 1;
-    SDL_RenderGetScale(renderer_, &sx, &sy);
-    SDL_Rect vp;
-    SDL_RenderGetViewport(renderer_, &vp);
     SDL_SetRenderTarget(renderer_, target);
     SDL_RenderSetScale(renderer_, 1, 1);
     SDL_RenderSetViewport(renderer_, nullptr);
     render(1.0);
-    SDL_SetRenderTarget(renderer_, oldTarget);
-    SDL_RenderSetScale(renderer_, sx, sy);
-    SDL_RenderSetViewport(renderer_, oldTarget || vp.w > 0 ? &vp : nullptr);
-    s.worldW = ww;
-    s.worldH = wh;
     return true;
 }
 

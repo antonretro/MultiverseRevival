@@ -139,7 +139,7 @@ json fieldDefault(const std::string& key, int type = 0) {
     if (key == "Gravity") return 0.33;
     if (key == "Direction") return type == 3045 ? 0 : 1;  // a Skewer without the key is Direction 0 (Down) [C] Demo 2.1 data
     if (key == "BackgroundTheme") return -1;  // absent: the theme's own background set
-    if (key == "PlayerCanJumpOver") return false;  // invisible wall above the pole top [guess, verify vs 2.1]
+    if (key == "PlayerCanJumpOver") return true;
     if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
     return nullptr;
 }
@@ -166,7 +166,7 @@ std::string lower(std::string s) {
 struct EscRow { const char* id; const char* label; const char* key; kit::Icon icon; const char* classic; };
 constexpr EscRow kEscRows[] = {
     {"", "Resume", "Esc", kit::Icon::Back, "Resume"},           {"test", "Play-test", "F5", kit::Icon::Play, "Start test"},
-    {"settings", "Stage properties", "", kit::Icon::Bounds, "Stage settings"}, {"botsettings", "Level bot", "", kit::Icon::Runner, "Level bot"},
+    {"settings", "Stage properties", "", kit::Icon::Bounds, "Stage settings"}, {"replay", "Replay last test", "", kit::Icon::Reset, "Replay"},  // #85b: in the Level bot's place
     {"prefs", "Preferences", "", kit::Icon::Gear, nullptr},     {"save", "Save", "Ctrl+S", kit::Icon::Save, "Save"},
     {"saveas", "Save as...", "Ctrl+Shift+S", kit::Icon::SaveAs, "Save as"}, {"open", "Open...", "Ctrl+O", kit::Icon::Folder, "Open"},
     {"new", "New", "Ctrl+N", kit::Icon::FileNew, "New"},        {"exit", "Exit editor", "", kit::Icon::Exit, "Exit editor"},
@@ -243,6 +243,8 @@ void Editor::open() {
     clearSelection();
     region_ = {};
     trail_.clear();
+    replay_.clear();  // a new / opened level: no last test to replay
+    replayPos_ = -1;
     dirty_ = false;
     leftDown_ = rightDown_ = false;
     drag_ = Drag::None;
@@ -704,6 +706,8 @@ void Editor::togglePlaytest(bool fromStart) {
     editStage_ = viewer_.stage();
     trail_.clear();
     trailStage_ = editStage_;
+    replay_.clear();  // this test becomes the "last test run" Replay plays (#85b)
+    replayPos_ = -1;
     ctx_.open = false;
     viewer_.setStopAtGoal(true);  // the clear sequence reports Event::Cleared: the test ends there
     viewer_.startPlaytest(x, y);
@@ -798,6 +802,7 @@ void Editor::command(const std::string& id) {
     else if (id == "botcheck") botStart(false);
     else if (id == "botwatch") botStart(true);
     else if (id == "botsettings") openBotSettings();
+    else if (id == "replay") toggleReplay();
     else if (id == "ingame") playInGame();
     else if (id == "settings") {
         // Stage properties (Home ribbon, Stage menu, Esc menu): always the Stage settings window. The modern layout only
@@ -3477,8 +3482,13 @@ Editor::Action Editor::tick() {
             if (trail_.empty() || trail_.back() != p) trail_.push_back(p);
             if (trail_.size() > 20000) trail_.erase(trail_.begin(), trail_.begin() + 1000);
         }
+        if (viewer_.stage() == trailStage_) {  // Replay: Mario's drawn picture every tick (10 minutes at most, the newest kept)
+            replay_.push_back(viewer_.lastPlayerPicture());
+            if (replay_.size() > 36000) replay_.erase(replay_.begin(), replay_.begin() + 600);
+        }
         return Action::None;
     }
+    if (mode_ == Mode::Edit) tickReplay();
     const bool themeStrip = mode_ == Mode::Edit && tab_ == 2 && !modern() && ribbon_;
     if (themeStrip && !previewQueue_.empty()) {  // Themes strip: one picture per frame
         auto [style, theme] = previewQueue_.front();
@@ -3497,6 +3507,53 @@ Editor::Action Editor::tick() {
     camY_ = viewer_.cameraY();
     if (dirty_ && !viewer_.previewing() && ticks_ - lastAutoSave_ > kAutoSaveTicks) autoSaveNow();  // silently, into MyLevels/.AutoSave
     return Action::None;
+}
+
+// ---------------------------------------------------------------- Replay (bug #85b)
+// Anthony: "replace it with that feature for now" (the Level bot's place): the last test run played back over the stage as
+// a moving Mario, his real picture of every tick (frame, facing, power-up form), the camera following him. Replay starts
+// it, the same button (now "Stop replay") stops it; it also stops by itself at the end of the run.
+
+void Editor::toggleReplay() {
+    if (replayPos_ >= 0) { replayPos_ = -1; return; }
+    if (mode_ != Mode::Edit) return;
+    if (std::none_of(replay_.begin(), replay_.end(), [](const LevelViewer::PlayerPicture& p) { return p.valid; })) {
+        toast("Play-test first: Replay shows your last test run");
+        return;
+    }
+    if (viewer_.stage() != trailStage_) {
+        toast("The last test ran in " + LevelViewer::stageName(trailStage_));
+        return;
+    }
+    replayPos_ = 0;
+    char buf[96];
+    std::snprintf(buf, sizeof buf, "Replay: your last test (%.1f s). Stop replay stops it", static_cast<double>(replay_.size()) / 60.0);
+    toast(buf);
+}
+
+void Editor::tickReplay() {
+    if (replayPos_ < 0) return;
+    if (viewer_.stage() != trailStage_ || replayPos_ >= static_cast<int>(replay_.size())) { replayPos_ = -1; return; }
+    const LevelViewer::PlayerPicture& p = replay_[static_cast<size_t>(replayPos_)];
+    if (p.valid) {  // follow him, inside the stage (the editor's own camera may pan past its edges; this one does not)
+        const Level& lv = viewer_.level();
+        const double lw = static_cast<double>(lv.widthTiles) * T, lh = static_cast<double>(lv.heightTiles) * T;
+        if (lw > WW()) camX_ = std::clamp(p.x + p.w * 0.5 - WW() / 2.0, 0.0, lw - WW());
+        if (lh > WH()) camY_ = std::clamp(p.y + p.h * 0.5 - WH() / 2.0, 0.0, lh - WH());
+    }
+    ++replayPos_;
+}
+
+void Editor::drawReplay(int cx, int cy) {
+    if (replayPos_ < 0 || replay_.empty() || viewer_.stage() != trailStage_) return;
+    const size_t i = static_cast<size_t>(std::clamp(replayPos_ - 1, 0, static_cast<int>(replay_.size()) - 1));
+    const LevelViewer::PlayerPicture& p = replay_[i];
+    if (p.valid && viewer_.textures()) {
+        if (SDL_Texture* t = viewer_.textures()->get(p.image)) {
+            const SDL_FRect d{p.x - cx, p.y - cy, p.w, p.h};
+            SDL_RenderCopyExF(r_, t, &p.src, &d, 0.0, nullptr, p.flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+        }
+    }
 }
 
 bool Editor::autoSaveNow() {
@@ -3664,7 +3721,7 @@ void Editor::drawRibbon() {
                 outline(r_, {b.rc.x, b.rc.y, b.rc.w, b.rc.h}, L().focus);
                 hoverName_ = Prompt::tip("Pick a style and theme  [Ctrl+T]");
             }
-            skin_.text(r_, "Style: " + (viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName()),
+            skin_.text(r_, "Style: " + StyleCatalog::displayName(viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName()),
                        b.rc.x + 3, b.rc.y + 5, edlook::text(), BitmapFont::Align::Left, false);
             continue;
         }
@@ -3846,6 +3903,7 @@ void Editor::drawOverlays() {
             SDL_RenderDrawLine(r_, static_cast<int>(trail_[i - 1][0]) - cx, static_cast<int>(trail_[i - 1][1]) - 1 - cy,
                                static_cast<int>(trail_[i][0]) - cx, static_cast<int>(trail_[i][1]) - 1 - cy);
     }
+    drawReplay(cx, cy);  // Replay: the last test's Mario walking it again (#85b)
     if (viewer_.stage() == 0) drawBotOverlay(cx, cy);  // the level bot's last answer: stuck / beaten tag, ghost
     // Selection: box and resize handle of the selected object, boxes of the others.
     const bool blink = (ticks_ / 15) % 2 == 0;

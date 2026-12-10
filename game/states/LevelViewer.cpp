@@ -1028,11 +1028,11 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
     // `feet` = the enemy's feet y (HammerBro and friends report y() as feet too); standing on the block = feet at its top.
     const auto on = [&](float x, float feet) { return std::fabs(x - bcx) < T && std::fabs(feet - top) < 2.0f; };
     for (Enemy& e : enemies_)
-        if (e.state() != Enemy::State::Gone && on(e.x(), e.y())) { e.knockAway(bcx); ++n; }
+        if (e.state() != Enemy::State::Gone && e.state() != Enemy::State::KnockedAway && on(e.x(), e.y())) { e.knockAway(bcx); ++n; playSE("Kicked"); awardKill(100); }  // kick sound + points (rows 56 / 73)
     // The Bros, Dry Bones, Blooper ... : the same message in 7.8 (they all run EnemyObjectBase's knocked-away state); [I] per class.
     const auto each = [&](auto& list) {
         for (auto& e : list)
-            if (!e.gone() && !e.knockedAway() && on(e.x(), e.y())) { e.knockAway(bcx); ++n; }
+            if (!e.gone() && !e.knockedAway() && on(e.x(), e.y())) { e.knockAway(bcx); ++n; playSE("Kicked"); awardKill(100); }
     };
     each(b1_.hammerBros);
     each(b1_.fireBros);
@@ -1062,13 +1062,29 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
     defeat(b3_.rockyWrenches);
     defeat(b3_.magikoopas);
     for (VariantEnemy& ve : b3_.variants)  // public x / y members
-        if (!ve.gone() && on(ve.x, ve.y)) { ve.bumpDefeat(); ++n; }
+        if (!ve.gone() && on(ve.x, ve.y)) {
+            if (ve.walks()) spawnDeathGhost(ve.type, "Walk", (ve.type == 3060 ? 203 : 208) + static_cast<int>((tick_ / 16) & 1), ve.x, ve.y, ve.faceLeft(), bcx);
+            ve.bumpDefeat();
+            ++n;
+        }
     const auto defeatHp = [&](auto& list) {
         for (auto& e : list)
             if (!e.defeated() && on(e.x(), e.y())) { e.bumpDefeat(); ++n; }
     };
-    defeatHp(b3_.rexes);
-    defeatHp(b3_.chucks);
+    // Rex and the Chargin' Chuck fly off upside down like every knocked-away enemy (they used to just vanish; row 73).
+    for (RexEnemy& rx : b3_.rexes)
+        if (!rx.defeated() && on(rx.x(), rx.y())) {
+            if (rx.squashedOnce()) spawnDeathGhost(3083, "SquishedWalk", 235 + static_cast<int>((tick_ % 8) / 4), rx.x(), rx.y(), rx.faceLeft(), bcx);
+            else spawnDeathGhost(3083, "Walk", 233 + static_cast<int>((tick_ % 16) / 8), rx.x(), rx.y(), rx.faceLeft(), bcx);
+            rx.bumpDefeat();
+            ++n;
+        }
+    for (ChargingChuck& cc : b3_.chucks)
+        if (!cc.defeated() && on(cc.x(), cc.y())) {
+            spawnDeathGhost(3031, "Run", 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), player_.x() > cc.x(), bcx);
+            cc.bumpDefeat();
+            ++n;
+        }
     defeatHp(b3_.pokeys);
     // Bob-omb: the bump is message 0x4a with hit type 2 (the comment above) [C]; FUN_0047ee10 takes type 2 unless lit (0x97), and
     // the handler FUN_0047cc70 knocks it away (state 9: no fuse, no explosion) [C]; it sets vx / vy only for the sources
@@ -1276,6 +1292,7 @@ void LevelViewer::updateItems() {
     const std::vector<SolidBox>* crates = crateBoxes();  // crates are solid to items (TileCollision.h SolidBox) [C 2.1]
     for (Item& it : items_) {
         it.setTarget(player_.x(), starTicks_ > 0);
+        it.setLevelBottom(static_cast<float>(level_.heightTiles * T));  // tall stages: not the old fixed y 4096 (bug #71)
         it.tick(collide, stageGravity_, crates);
         if (!it.collectable()) continue;
         const bool touch = std::fabs(it.x() - player_.x()) < 7 + player_.halfWidth() &&
@@ -1685,7 +1702,7 @@ void LevelViewer::buildStructures() {
     checkpoints_.clear();
     flagX_ = goalX_ = -1;
     goalDecor_.clear();
-    flagCanJumpOver_ = false;
+    flagCanJumpOver_ = true;
     structureSolid_.assign(static_cast<size_t>(level_.widthTiles) * level_.heightTiles, 0);
     auto solidify = [&](int tx, int ty) {
         if (tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles) structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx] = 1;
@@ -1710,7 +1727,7 @@ void LevelViewer::buildStructures() {
             if (type == 6001) {
                 flagX_ = o.value("X", 0.0f);
                 flagBaseY_ = o.value("Y", 0.0f);
-                flagCanJumpOver_ = o.value("PlayerCanJumpOver", false);  // default false: invisible wall above the pole top, touching it clears [guess, verify vs 2.1]
+                flagCanJumpOver_ = o.value("PlayerCanJumpOver", true);
             }  // FlagPole (pixels, base)
             if (type == 6002) { goalX_ = o.value("X", 0.0f); goalY_ = o.value("Y", 0.0f); goalBigCastle_ = o.value("IsBigCastle", false); goalDecor_.push_back({goalX_, goalY_, goalBigCastle_}); }  // GoalPoint
         }
@@ -3701,6 +3718,8 @@ const std::vector<SolidBox>* LevelViewer::crateBoxes() {
     crateBoxes_.clear();
     for (const StageGizmo& g : b3_.gizmos)
         if (StageGizmo::isCrate(g)) crateBoxes_.push_back(g.solidBox());
+    // Conveyor belts (6030) are solid ground for enemies and items too (#99).
+    for (const ConveyorBelt& cb : b3_.conveyors) crateBoxes_.push_back({cb.left(), cb.top(), cb.right(), cb.bottom()});
     return crateBoxes_.empty() ? nullptr : &crateBoxes_;
 }
 
@@ -3746,6 +3765,9 @@ void LevelViewer::updateEnemies() {
     for (Enemy& e : enemies_) {
         if (wokeThisTick.count(&e)) continue;
         e.tick(collide, stageGravity_, player_.x(), player_.y(), crates);
+        if (e.standing())  // a conveyor belt carries what stands on it (#99)
+            for (const ConveyorBelt& cb : b3_.conveyors)
+                if (e.x() > cb.left() && e.x() < cb.right() && std::fabs(e.y() - cb.top()) <= 1.0f) { e.shiftBy(cb.velocityX(), 0.0f); break; }
         // Ice-frozen enemy (Ice Ball) floats in water like the Demo 2.1 FrozenIce block (Enemy::floatFrozen). Water is
         // tested at the block's middle [I]. Only the ice freeze: the Stopwatch freeze never calls Enemy::freeze.
         if (e.frozen()) e.floatFrozen(objectInWater(e.x(), e.y() - e.height() * 0.5f), stageGravity_, collide, floatRand());
@@ -4071,18 +4093,39 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         SDL_Texture* iceTex = nullptr;
         const bool iceArt = e.frozen() && sheetWithFrame("Effect", 0x81, ice, iceTex);
         if (e.frozen() && !iceArt) SDL_SetTextureColorMod(useTex, 150, 205, 255);
-        // Winged: a wing behind the body (Demo 2.1 Goomba / RedKoopa draw FUN_00463690 / FUN_004699c0 call the wing draw, slot
-        // 0xe0, after the body when +0x7d is set [C]). E_Wing, the sheet the Monty Mole and Custom Enemy wings use; placed on
-        // its back, about 60% up the box [I].
-        if (e.winged() && e.state() == Enemy::State::Walk && !e.frozen()) {
-            if (const ESheet* ws = sharedSheet("E_Wing"); ws && !ws->sheet.frames.empty()) {
-                const int n = static_cast<int>(ws->sheet.frames.size());
-                const int wf = static_cast<int>(e.animTick(tick_) / (n > 4 ? 3 : 6)) % n;
-                const bool right = !e.facingLeft();
-                drawFrame(&ws->sheet, ws->tex, wf, e.x() + (right ? -5.0f : 5.0f), e.y() - e.height() * 0.6f, cx, cy, !right);
-            } else if (playing_) noteFallback("MISSING_ART", "Winged enemy: no E_Wing sheet in the style, the data or data/ours");
-        }
+        // Winged (#76): the wings are drawn after the body (Demo 2.1 Goomba / RedKoopa draw FUN_00463690 / FUN_004699c0 call the
+        // wing draw, slot 0xe0, after the body when +0x7d is set [C]). Enemy.sprite frames 0x53 (up) / 0x54 (down), the same
+        // two frames the winged Rotten Mushroom flaps with in Item.sprite. Placement measured on running Demo 2.1 (SMB, pixel-
+        // exact template match, E:/mvr_tmp/playtest_a4) [T]: a Goomba gets two, the plain frame at (x - 8, feet - 5) and the
+        // mirrored one at (x + 8, feet - 5); a Koopa gets one on its back, at (x + 1, feet - 10) mirrored when it faces left,
+        // (x - 1, feet - 10) plain when it faces right. Flap: the Rotten Mushroom's timing (0x54 when t % 12 > 5 in the air,
+        // t % 32 > 15 on the ground) [I]. A style whose enemy uses an E_<Name> sheet and has no wing frames: E_Wing (the
+        // Monty Mole / Custom Enemy wing sheet) at the same places.
+        const bool wingsOn = e.winged() && e.state() == Enemy::State::Walk && !e.frozen();
         drawTextureEx(renderer_, useTex, &src, dst, angle, flip);
+        if (wingsOn) {
+            const uint64_t at = e.animTick(tick_);
+            const bool down = e.onGround() ? at % 32 > 15 : at % 12 > 5;
+            const SpriteSheet* wsh = nullptr;
+            SDL_Texture* wtex = nullptr;
+            int wf = down ? 0x54 : 0x53;
+            if (useSheet == sheet && static_cast<int>(sheet->frames.size()) > 0x54) {
+                wsh = sheet; wtex = tex;
+            } else if (const ESheet* ws = sharedSheet("E_Wing"); ws && !ws->sheet.frames.empty()) {
+                wsh = &ws->sheet; wtex = ws->tex;
+                const int n = static_cast<int>(ws->sheet.frames.size());
+                wf = static_cast<int>(at / (n > 4 ? 3 : 6)) % n;
+            } else if (playing_) noteFallback("MISSING_ART", "Winged enemy: no wing frames (Enemy 0x53 / 0x54 or E_Wing)");
+            if (wsh) {
+                if (e.kind() == Enemy::Kind::Goomba) {
+                    drawFrame(wsh, wtex, wf, e.x() - 8.0f, e.y() - 5.0f, cx, cy, false);
+                    drawFrame(wsh, wtex, wf, e.x() + 8.0f, e.y() - 5.0f, cx, cy, true);
+                } else {
+                    const bool left = e.facingLeft();
+                    drawFrame(wsh, wtex, wf, e.x() + (left ? 1.0f : -1.0f), e.y() - 10.0f, cx, cy, left);
+                }
+            }
+        }
         if (e.frozen() && !iceArt) SDL_SetTextureColorMod(useTex, 255, 255, 255);
         if (iceArt && e.iceVisible()) {
             const int t = (Enemy::kIceLife - e.frozenTicks()) % 120;
@@ -4886,6 +4929,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
 
 void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     playerSpriteDrawn_ = false;
+    playerPic_.valid = false;  // set again below when he is drawn (editor Replay records it)
     // [I] Mario walks into the castle door and is hidden behind it (the decomp has no explicit hide; the door picture is drawn
     // over him, GoalPoint.c vf40). Hidden once he reaches the door during the walk / tally of a flag-pole clear.
     if (goalX_ >= 0 && !goalViaEvent_ && (goal_ == Goal::Walk || goal_ == Goal::Done) && player_.x() >= goalX_ - 2.0f) return;
@@ -4934,6 +4978,11 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     WorldDst dst = player_.giant() ? worldDst(dxDraw, py - f.oy * 2.0f + fix.dy * gs, f.w * 2, f.h * 2, cx, cy)
                                    : worldDst(dxDraw, py - f.oy + fix.dy, f.w, f.h, cx, cy);
     playerDraw_ = {dst.ix, cx, dx, camDrawX_, true};
+    {  // the editor's Replay (bug #85b): this exact picture, in world units
+        const float k = player_.giant() ? 2.0f : 1.0f;
+        playerPic_ = {look.image, src, static_cast<float>(dx), static_cast<float>(py - f.oy * k + fix.dy * gs),
+                      f.w * k, f.h * k, flip, true};
+    }
     {  // a worn helmet goes on this frame's "Helmet" point (drawWornHelmet), mirrored when facing left
         const float k = player_.giant() ? 2.0f : 1.0f;
         float hx = f.hx, hy = f.hy;
@@ -5187,6 +5236,7 @@ void LevelViewer::render(double alpha) {
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) {
         drawEffects(cx, cy);      // effects: 81, above everything in the level
         drawCratePieces(cx, cy);  // EffectCrateDebris: 0x51 = 81 too (vf55 @004cd0d0 [C])
+        drawDeathGhosts(cx, cy);  // a defeated enemy falling off the screen
     }
     if (!hideObjects_) drawSpeech(cx, cy);
     { MVR_PROF(10, "darkness"); drawDarkness(cx, cy); }

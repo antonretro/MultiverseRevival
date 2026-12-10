@@ -114,9 +114,9 @@ bool hasThemeSettings(const fs::path& d) {
 // DEMO2 ("SMWE DEMO2") joins the add-on's base (SMW), where the add-on's themes are.
 std::string packBase(const StyleCatalog::PackInfo& p) {
     const std::string id = lower(p.id), tag = kDemoTwin;
-    std::string base;
+    std::string base = p.mergedInto;  // pack.json "mergedInto" (row 89), else the built-in lists
     for (const auto& [pack, official] : kPackCopies)
-        if (id == lower(pack)) base = official;
+        if (base.empty() && id == lower(pack)) base = official;
     if (base.empty()) {
         if (id.size() <= tag.size() || id.compare(id.size() - tag.size(), tag.size(), tag) != 0) return {};
         base = p.id.substr(0, p.id.size() - tag.size());
@@ -137,16 +137,31 @@ std::string officialFolderName(const std::vector<std::string>& roots, const std:
 
 // Is this picture a byte copy of SMB's shared picture of the same name (Resources/Sprite in a game folder)? Most community
 // packs ship SMB's art in every slot they did not redraw. Cached by path (every viewer has its own catalog).
-bool smbCopy(const std::vector<std::string>& roots, const fs::path& file) {
+// #107 (theme picker speed): SMB's shared folder of each root is listed once (name -> size); a picture SMB has no picture of
+// that name and size for is not a copy, without asking the file system about each one (3 stats per root per picture made a
+// style's first theme list 100-700 ms). `size` is the picture's size when the caller's listing has it (-1: look it up).
+bool smbCopy(const std::vector<std::string>& roots, const fs::path& file, int64_t size = -1) {
     static std::map<std::string, bool> cache;
+    static std::map<std::string, std::map<std::string, int64_t>> smbSizes;  // root -> lower-case name -> size
     const std::string key = file.string();
     if (auto it = cache.find(key); it != cache.end()) return it->second;
     loading::pump();  // b6-loadfix: the first level of a style checks hundreds of pictures here (seconds): the card keeps moving
     bool copy = false;
     std::vector<uint8_t> a;
+    const std::string name = lower(file.filename().string());
     for (const auto& root : roots) {
+        auto sizes = smbSizes.find(root);
+        if (sizes == smbSizes.end()) {
+            std::map<std::string, int64_t> m;
+            for (const vfs::Entry& e : vfs::list(fs::path(root) / "Resources" / "Sprite"))
+                if (!e.is_directory()) m.emplace(lower(e.path().filename().string()), e.file_size());
+            sizes = smbSizes.emplace(root, std::move(m)).first;
+        }
+        const auto hit = sizes->second.find(name);
+        if (hit == sizes->second.end()) continue;
+        if (size < 0) size = vfs::fileSize(file);
+        if (hit->second != size) continue;
         const fs::path smb = fs::path(root) / "Resources" / "Sprite" / file.filename();
-        if (vfs::fileSize(smb) < 0 || vfs::fileSize(smb) != vfs::fileSize(file)) continue;
         std::vector<uint8_t> b;
         if (a.empty() && !vfs::read(file, a)) break;
         if (vfs::read(smb, b) && a == b) { copy = true; break; }
@@ -180,6 +195,43 @@ const std::vector<StyleCatalog::PackInfo>& StyleCatalog::packs() { return gPacks
 const StyleCatalog::PackInfo* StyleCatalog::packFor(const std::string& style) {
     for (const PackInfo& p : gPacks) if (lower(p.style) == lower(style)) return &p;
     return nullptr;
+}
+
+namespace {
+bool gShortNames = false;  // Options > Short style names (GameConfig "ShortStyleNames")
+}
+void StyleCatalog::setShortNames(bool on) { gShortNames = on; }
+bool StyleCatalog::shortNames() { return gShortNames; }
+
+std::string StyleCatalog::fullName(const std::string& id) {
+    static const std::pair<const char*, const char*> kNames[] = {
+        {"SMB", "Super Mario Bros."},          {"SMB2", "Super Mario Bros. 2"},        {"SMB3", "Super Mario Bros. 3"},
+        {"SMBLL", "Super Mario Bros.: The Lost Levels"}, {"SMBS", "Super Mario Bros. Special"}, {"SMAS", "Super Mario All-Stars"},
+        {"SMA4", "Super Mario Advance 4"},     {"SMW", "Super Mario World"},           {"SMW2", "Yoshi's Island"},
+        {"YoshiIsland", "Yoshi's Island"},     {"NSMB", "New Super Mario Bros."},      {"NSMBWii", "New Super Mario Bros. Wii"},
+        {"NSMBU", "New Super Mario Bros. U"},  {"SM64", "Super Mario 64"},             {"SMO", "Super Mario Odyssey"},
+        {"SML1", "Super Mario Land"},          {"SML1GB", "Super Mario Land (Game Boy)"}, {"SML2", "Super Mario Land 2"},
+        {"SML2DX", "Super Mario Land 2 DX"},   {"SMEW", "Super Mario Eternal World"},  {"SMWE", "Super Mario World Extended"},
+        {"WL2", "Wario Land 2"},               {"WarioLand", "Wario Land"},            {"MegaSMM", "Mega Super Mario Maker"},
+        {"MarioArcade", "Mario Bros. Arcade"}, {"MarioInKA", "Mario in Kaizo Land"},   {"CandyArcade", "Candy Arcade"},
+        {"City", "City"},                      {"ASMB", "All-Stars SMB"},              {"Wonder", "Super Mario Bros. Wonder"},
+        {"SML2Color", "Super Mario Land 2 Color"}, {"Stickman", "Stickman"}};
+    for (const auto& [c, n] : kNames)
+        if (lower(id) == lower(c)) return n;
+    if (const PackInfo* p = packFor(id); p && !p->name.empty() && p->name != id) return p->name;
+    return {};
+}
+
+std::string StyleCatalog::displayName(const std::string& id) {
+    if (gShortNames) return id;
+    const std::string f = fullName(id);
+    return f.empty() ? id : f;
+}
+
+std::string StyleCatalog::secondaryName(const std::string& id) {
+    const std::string f = fullName(id);
+    if (f.empty() || f == id) return {};
+    return gShortNames ? f : id;
 }
 
 std::vector<fs::path> StyleCatalog::styleFolders(const std::vector<std::string>& roots, const std::string& style) {
@@ -274,7 +326,9 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
             auto str = [&](const char* k) { return j.contains(k) && j[k].is_string() ? j[k].get<std::string>() : std::string(); };
             p.name = str("name").empty() ? p.id : str("name");
             p.author = str("author"); p.version = str("version"); p.source = str("source");
-            p.description = str("description"); p.preview = str("preview");
+            p.description = str("description"); p.preview = str("preview"); p.mergedInto = str("mergedInto");
+            if (j.contains("preferFiles") && j["preferFiles"].is_array())
+                for (const auto& f : j["preferFiles"]) if (f.is_string()) p.preferFiles.push_back(f.get<std::string>());
             const std::string wanted = str("style").empty() ? p.id : str("style");
             auto clash = [&](const std::string& n) { return std::find(taken.begin(), taken.end(), lower(n)) != taken.end(); };
             p.style = wanted;
@@ -284,6 +338,16 @@ void StyleCatalog::setDataDirs(std::vector<std::string> dirs) {
             p.renamed = p.style != wanted;
             taken.push_back(lower(p.style));
             gPacks.push_back(std::move(p));
+        }
+    }
+    // A merged pack's "preferFiles" (its better copies, and files the official style lacks; tools/merge_style_packs.py) stand in
+    // for the official style's files at the same place, in every data folder that has that style: one engine-wide redirect.
+    for (const PackInfo& p : gPacks) {
+        if (p.mergedInto.empty()) continue;
+        for (const std::string& r : dirs_) {
+            const fs::path official = fs::path(r) / "Resources" / "GameThemes" / p.mergedInto;
+            if (!vfs::isDir(official)) continue;
+            for (const std::string& f : p.preferFiles) vfs::redirect(official / fs::path(f), fs::path(p.folder) / fs::path(f));
         }
     }
     gPackScan.roots = dirs_;
@@ -425,7 +489,11 @@ const ThemeSettings& StyleCatalog::settings(const std::string& style) const { re
 // pack's own keys, whatever copy now draws it; any other level plays with what drew it before (real()), except that a pack
 // which won an official entry only lends its art: the official style's keys stay.
 std::string StyleCatalog::playStyle(const std::string& saved, const std::string& style, const std::string& theme) const {
-    if (const PackInfo* p = packFor(saved.empty() ? "SMB" : saved)) return p->style;
+    if (const PackInfo* p = packFor(saved.empty() ? "SMB" : saved)) {
+        if (!p->mergedInto.empty())  // folded into an official style (pack.json mergedInto): it plays as that style
+            if (const std::string e = twinOf(p->style); !e.empty()) return e;
+        return p->style;
+    }
     const Pair r = real(style, theme);
     if (lower(r.style) != "sml1gb")
         if (const std::string e = twinOf(r.style); !e.empty() && lower(winnerOf(e)) == lower(r.style)) return e;
@@ -541,7 +609,7 @@ std::string StyleCatalog::winnerOf(const std::string& entry) const {
             for (const vfs::Entry& e : vfs::list(d)) {
                 if (e.is_directory()) continue;
                 const std::string n = lower(e.path().filename().string());
-                if (!out.count(n) && !smbCopy(dirs_, e.path())) out.emplace(n, e.path());
+                if (!out.count(n) && !smbCopy(dirs_, e.path(), e.file_size())) out.emplace(n, e.path());
             }
         return out;
     };
@@ -554,6 +622,10 @@ std::string StyleCatalog::winnerOf(const std::string& entry) const {
         for (const fs::path& f : official) officialSprites.push_back(f / "Sprite");
         const std::map<std::string, fs::path> files = ownFiles(officialSprites);  // the official style's own pictures
         for (const std::string& tw : twins) {
+            if (const PackInfo* pk = packFor(tw); pk && !pk->mergedInto.empty()) {  // folded in by its pack.json: the official copy wins
+                why = tw + " is merged into " + entry + " (pack.json mergedInto)";
+                continue;
+            }
             std::vector<fs::path> packSprites;
             for (const auto& d : spriteDirs(tw)) packSprites.push_back(fs::path(d));
             const std::map<std::string, fs::path> have = ownFiles(packSprites);

@@ -62,6 +62,7 @@ public:
         hopCount_ = 0;
     }
     bool winged() const { return winged_; }
+    bool onGround() const { return onGround_; }  // wing flap speed (LevelViewer drawEnemies)
     // Red Koopa patrol keys: "MoveDistance" (px, default 104) and "FlyMode" (0 Vertical, 1 Horizontal) [C: RedKoopa key loader FUN_00469470
     // binds them to +0x154 / +0x158].
     static constexpr int kDefaultMoveDistance = 0x68;

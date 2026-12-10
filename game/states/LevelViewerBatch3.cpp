@@ -415,6 +415,7 @@ void LevelViewer::spawnBatch3() {
                 case 3051:
                 case 3084:
                     b3_.variants.emplace_back(type, x, y);
+                    b3_.variants.back().big = num(o, "PowerUp", 0) != 0;  // the big (2x) enemy, as Enemy::setBig (bug #75)
                     break;
                 case 3068: {
                     // The pictures (Texture) are read here when Batch 2 did not read them; drawn by drawCustomEnemyArt.
@@ -531,7 +532,8 @@ void LevelViewer::spawnBatch3() {
                     b3_.magicOrbs.emplace_back(x, y);
                     break;
                 case 6030:
-                    b3_.conveyors.emplace_back(x, y, num(o, "Length", 2), num(o, "Direction", 0), num(o, "Speed", 1), num(o, "Design", 0));
+                    // an absent Length is 3: such belts sit with X on a tile centre, like every odd length [measured on 504 shipped belts]
+                    b3_.conveyors.emplace_back(x, y, num(o, "Length", 3),num(o, "Direction", 0), num(o, "Speed", 1), num(o, "Design", 0));
                     break;
                 case 6024:  // an absent Chance is 30 (v5.22 Cannon ctor: offset 0x18 = 0x1e [C]; 109 shipped cannons leave it out)
                     b3_.cannons.emplace_back(x, y, num(o, "Direction", 4), num(o, "Interval", 3), num(o, "Chance", 30), num(o, "FireType", 1),
@@ -960,6 +962,31 @@ void LevelViewer::tickCratePieces() {
     const float left = camX_ - 32.0f, right = camX_ + screenLayout().worldW + 32.0f;
     ps.erase(std::remove_if(ps.begin(), ps.end(), [&](const auto& p) { return p.y > bottom || p.x < left || p.x > right || p.age > 600; }),
              ps.end());
+}
+
+// The base knocked-away reaction (Demo 2.1 FUN_005ab5e0: vy = -3.0, pushed away from the source) for the Batch 3 enemies, whose own
+// classes just flipped a "gone" flag on a bump: they vanished on the spot (Anthony, rows 56 / 73). One shared path: the body keeps the
+// frame it had, turned upside down, flies up and falls off the screen; the kick sound and 100 points (the stage's combo chain).
+void LevelViewer::spawnDeathGhost(int type, const char* anim, int frame, float x, float feetY, bool faceLeft, float fromX) {
+    b3_.deathGhosts.push_back({type, anim, frame, x, feetY, x >= fromX ? 1.0f : -1.0f, -3.0f, !faceLeft, 0});
+    playSE("Kicked");
+    awardKill(100);
+}
+
+void LevelViewer::tickDeathGhosts() {
+    auto& gs = b3_.deathGhosts;
+    for (auto& g : gs) {
+        ++g.age;
+        g.x += g.vx;
+        g.vy = std::min(g.vy + 0.3f, 4.0f);
+        g.y += g.vy;
+    }
+    const float bottom = camY_ + screenLayout().worldH + 48.0f;
+    gs.erase(std::remove_if(gs.begin(), gs.end(), [&](const auto& g) { return g.y > bottom || g.age > 600; }), gs.end());
+}
+
+void LevelViewer::drawDeathGhosts(int cx, int cy) {
+    for (const auto& g : b3_.deathGhosts) drawEnemyTypeFrame(g.type, g.anim, g.frame, g.x, g.y, g.flip, cx, cy, 180.0);
 }
 
 void LevelViewer::drawCratePieces(int cx, int cy) {
@@ -1535,11 +1562,16 @@ void LevelViewer::updateBatch3() {
     }
 
     // Conveyor Belts (6030).
+    // Solid top (ConveyorBelt.h "Collision", confirmed): Mario lands on it when his feet cross its top, then it carries him. It used
+    // to carry only a Mario already on the ground (the belt was no floor), and moved him with player_.spawn, which reset his state
+    // every tick (#99).
     for (const ConveyorBelt& cb : b3_.conveyors) {
+        const float py = player_.y(), px = player_.x(), hw = player_.halfWidth();
+        if (player_.vy() >= 0.0f && px + hw > cb.left() && px - hw < cb.right() && py >= cb.top() - 0.01f &&
+            py - player_.vy() <= cb.top() + 4.0f && py <= cb.top() + 8.0f)
+            player_.standOn(cb.top());
         float nx = player_.x();
-        if (player_.onGround() && cb.applyMotion(nx, player_.y())) {
-            player_.spawn(nx, player_.y());
-        }
+        if (player_.onGround() && cb.applyMotion(nx, player_.y())) player_.shift(nx - player_.x(), 0.0f);
     }
 
     // POW Blocks (6026, 6047, 6048). Carried like a shell (card CarryObject 0x1): PowBlock answers the "can be carried" query
@@ -1597,7 +1629,7 @@ void LevelViewer::updateBatch3() {
             playSE("Cannon");
             if (const int shot = c.pendingShot()) {  // FireType 2 / 3 / 4: an item or a Bob-omb instead of a ball (Cannon.h)
                 c.clearPending();
-                const float dirX = (c.direction() == 0 || c.direction() == 1 || c.direction() == 7) ? 1.0f : (c.direction() == 2 || c.direction() == 6) ? 0.0f : -1.0f;
+                const float dirX = Cannon::sideOf(c.direction());
                 b3_.bobombs.emplace_back(c.x() + dirX * 12.0f, c.y(), shot == 3047, dirX <= 0);  // 3047 is ignited [C]
             }
         }
@@ -1911,10 +1943,18 @@ void LevelViewer::updateBatch3() {
     updateVehicles();
     updateHelmets();
 
+    tickDeathGhosts();
+
     // Wigglers (3039).
-    auto solidCheck = [this](int tx, int ty) {
+    // Crates are solid to enemies (Demo 2.1 Crate FUN_00503db0; the plain Enemy already takes them as SolidBox): the Batch 3 walkers
+    // (Wiggler, Rex, Goombud...) walked straight through them (row 64). A tile counts as solid while a crate box covers it.
+    const std::vector<SolidBox>* crateBx = crateBoxes();
+    auto solidCheck = [this, crateBx](int tx, int ty) {
         for (const auto& es : b3_.enemyStops)
             if (es.contains(tx, ty)) return true;
+        if (crateBx)
+            for (const SolidBox& sb : *crateBx)
+                if (sb.r > tx * T + 2.0f && sb.l < (tx + 1) * T - 2.0f && sb.b > ty * T + 2.0f && sb.t < (ty + 1) * T - 2.0f) return true;
         return collisionAt(tx, ty) == TileCollision::Solid;
     };
     for (Wiggler& w : b3_.wigglers) {
@@ -2036,6 +2076,28 @@ void LevelViewer::updateBatch3() {
     // (3068 is CustomEnemy now, updateCustomEnemies below.)
     for (VariantEnemy& v : b3_.variants) {
         v.tick(solidCheck, stageH, px);
+        // Fireballs (row 78): the Goombud is built on the Galoomba base (ctor FUN_00491d70), so fire knocks it away like a Galoomba
+        // (200 points, "Kicked", FireBoom at the fireball); the Goombrat takes it the same way [guess, verify vs 2.1].
+        if (v.walks() && !v.gone()) {
+            bool burnt = false;
+            for (Fireball& f : fireballs_) {
+                if (!f.alive() || std::fabs(v.x - f.x()) >= v.halfWidth() + 4 || f.y() <= v.y - v.boxHeight() - 4 || f.y() >= v.y + 4) continue;
+                spawnEffect(FxKind::FireBoom, f.x(), f.y());
+                spawnDeathGhost(v.type, "Walk", v.type == 3074 ? 208 : 203, v.x, v.y, v.faceLeft(), f.x());
+                score_ += 100;  // spawnDeathGhost awards 100; fire gives the Galoomba's 200
+                f.pop();
+                v.remove();
+                burnt = true;
+                break;
+            }
+            if (burnt) continue;
+        }
+        // A stunned Goombud (Galoomba base) is kicked away by a touch: it flies off upside down with the kick sound and points.
+        if (v.type == 3074 && v.stomped() && !isFalling && std::fabs(px - v.x) < mw * 0.5f + v.halfWidth() && py > v.y - v.boxHeight() && py - ph < v.y) {
+            spawnDeathGhost(3074, "Walk", 210, v.x, v.y, v.faceLeft(), px);
+            v.remove();
+            continue;
+        }
         bool stomp = false, hurt = false;
         if (v.checkMario(px, py, mw, ph, isFalling, stomp, hurt)) {
             if (stomp) {
@@ -2154,12 +2216,25 @@ void LevelViewer::drawVariantPiranhas(int cx, int cy) {
     if (!playing_) return;
     for (const VariantEnemy& v : b3_.variants) {
         if (v.gone() || !v.isPiranha()) continue;
-        drawEnemyTypeFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, v.drawY(), false, cx, cy);
+        drawEnemyTypeFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, v.drawY(), false, cx, cy, 0.0, v.scale());
     }
 }
 
 void LevelViewer::drawEnemyTypeFrame(int type, const char* anim, int legacy, float x, float y, bool flip, int cx, int cy,
                                      double angle, float scale) {
+    // Chargin' Chuck (row 57): its sheet (E_CharginChuck) has no "Run" animation, and legacy Enemy.sprite frame 0x5c is the Thwomp's.
+    // Always the Chuck's own "LookoutRun" (frames 1, 2): the style's sheet, else the shared one (Demo 2.1), never another enemy's
+    // frames. [guess, verify vs 2.1: the run animation name]
+    if (type == 3031) {
+        const ESheet* cs = enemySheet(type);
+        const SpriteAnimation* ca = cs ? cs->sheet.animation("LookoutRun") : nullptr;
+        if (!ca || ca->frames.empty()) { cs = sharedSheet("E_CharginChuck"); ca = cs ? cs->sheet.animation("LookoutRun") : nullptr; }
+        if (ca && !ca->frames.empty()) {
+            const uint64_t delay = ca->delay > 0 ? static_cast<uint64_t>(ca->delay) : 6, n = ca->frames.size();
+            drawFrame(&cs->sheet, cs->tex, ca->frames[static_cast<size_t>((tick_ % (n * delay)) / delay)], x, y, cx, cy, flip, angle, scale);
+        } else if (playing_) noteFallback("MISSING_ART", "Enemy 3031 Chargin' Chuck: no E_CharginChuck 'LookoutRun' animation in the style or the data");
+        return;
+    }
     if (const ESheet* es = enemySheet(type))
         if (const SpriteAnimation* a = es->sheet.animation(anim); a && !a->frames.empty()) {
             const uint64_t delay = a->delay > 0 ? static_cast<uint64_t>(a->delay) : 6, n = a->frames.size();
@@ -2207,15 +2282,21 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     // Conveyor Belts (6030).
     for (const ConveyorBelt& cb : band(b3_.conveyors, ObjBand::Low)) {
         const int len = cb.length();
-        const int phase = static_cast<int>((tick_ / 4) % 4);
+        // MapObject.sprite belt art (every style, 2.1 and the 2019 / 7.x sheets alike: 16x16 at these slots): three rows of 8 turning
+        // frames, left cap 0x59-0x60, middle 0x61-0x68, right cap 0x69-0x70. (Before: 0x56 + 4 phases, which are the checkpoint
+        // flag frames, so a belt drew an "M" flag at its left end.) Measured on 2.1's MapObject.png: each next frame moves the top
+        // tread 1 px LEFT (bottom tread 1 px right), so frames in order = a left-carrying belt; a right belt plays them backwards.
+        // One frame per px of carry, so the treads move exactly as fast as what rides on them. Caps are not mirrored.
+        const int steps = static_cast<int>(std::fabs(cb.velocityX()) * static_cast<float>(tick_));
+        const int phase = cb.direction() == 1 ? (8 - steps % 8) % 8 : steps % 8;
         for (int i = 0; i < len; ++i) {
             const float tx = cb.left() + i * T + T / 2.0f;
             const float ty = cb.bottom();
-            const int baseFi = (i == 0) ? 0x56 : (i == len - 1) ? 0x5e : 0x5a;
+            const int baseFi = (i == 0) ? 0x59 : (i == len - 1) ? 0x69 : 0x61;
             const SpriteSheet* s = mo;
             SDL_Texture* t = moTex;
             if (sheetWithFrame("MapObject", baseFi + phase, s, t)) {
-                drawFrame(s, t, baseFi + phase, tx, ty, cx, cy, cb.direction() == 1);
+                drawFrame(s, t, baseFi + phase, tx, ty, cx, cy, false);
             } else {
                 drawTile(5, static_cast<int>(cb.left()) + i * T - cx, static_cast<int>(cb.top()) - cy);
             }
@@ -2250,12 +2331,50 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Cannons (6024) & Cannon Balls (3037).
-    for (const Cannon& c : band(b3_.cannons, ObjBand::Low)) {
-        enemyFrame(6024, "Cannon", 0x89, c.x(), c.y() - 8.0f, false, c.direction() * 45.0);
-        enemyFrame(6024, "Idle", 0x88, c.x(), c.y(), false, 0.0);
-        for (const CannonBall& ball : c.balls()) {
-            if (!ball.active()) continue;
-            enemyFrame(3037, "Idle", 0x99, ball.x(), ball.y(), ball.vx() > 0);
+    // Every E_Cannon sheet in the data (NSMB, NSMBU, NSMBWii, MarioInKA, CandyArcade, the packs) names its parts "Head",
+    // "Body" and "CannonBall"; the old names "Cannon" / "Idle" matched none, so every style drew the shared Enemy frames
+    // 0x89 / 0x88 / 0x99 (SMW-looking art in NSMBU, #117). The sheet's names first, the old names and frames as the fallback.
+    // Placement and angle measured on running Demo 2.1 (SMB, pixel-exact template match of Enemy 0x88 / 0x89, #117) [T]: the
+    // head (a picture pointing UP) turns Direction * 45 - 90 degrees clockwise around its middle (Direction 0 left, 2 up,
+    // 4 right, 6 down: Cannon.h), its middle 9 px above the cannon's Y; the body stands on Y. Aiming down (5, 6, 7) the cannon
+    // hangs: the body is mirrored upside down around Y - 8 and the head's middle is 7 px above Y. The head is drawn first, the
+    // body over it. The old draw put the head's middle 15 px up (its bottom anchor 8 px up) and used the mirrored direction table.
+    {
+        const ESheet* ces = enemySheet(6024);
+        auto has = [&](const char* n) { const SpriteAnimation* a = ces ? ces->sheet.animation(n) : nullptr; return a && !a->frames.empty(); };
+        const char* headAnim = has("Head") ? "Head" : "Cannon";
+        const char* bodyAnim = has("Body") ? "Body" : "Idle";
+        const bool sheetBall = has("CannonBall");
+        // The first picture a part draws with (the sheet's animation, else the shared Enemy frame): its offset and size place it.
+        auto partFrame = [&](const char* anim, int legacy) -> const SpriteFrame* {
+            if (ces)
+                if (const SpriteAnimation* a = ces->sheet.animation(anim); a && !a->frames.empty() && a->frames[0] >= 0 &&
+                                                                           a->frames[0] < static_cast<int>(ces->sheet.frames.size()))
+                    return &ces->sheet.frames[a->frames[0]];
+            const SpriteSheet* s = nullptr;
+            SDL_Texture* t = nullptr;
+            return sheetWithFrame("Enemy", legacy, s, t) ? &s->frames[legacy] : nullptr;
+        };
+        const SpriteFrame* hf = partFrame(headAnim, 0x89);
+        const SpriteFrame* bf = partFrame(bodyAnim, 0x88);
+        // Anchor (the frame's offset point) that puts the picture's middle at `mid`.
+        auto anchorFor = [](const SpriteFrame* f, float mid) { return f ? mid + f->oy - f->h * 0.5f : mid; };
+        for (const Cannon& c : band(b3_.cannons, ObjBand::Low)) {
+            const int d = c.direction();
+            const bool hang = Cannon::hangs(d);
+            enemyFrame(6024, headAnim, 0x89, c.x(), anchorFor(hf, c.y() - (hang ? 7.0f : 9.0f)), false, Cannon::headDegrees(d));
+            if (hang) {
+                // Upside down = turned 180 and mirrored left-right; its middle mirrored around Y - 8.
+                const float standMid = bf ? c.y() - bf->oy + bf->h * 0.5f : c.y() - 6.0f;
+                enemyFrame(6024, bodyAnim, 0x88, c.x(), anchorFor(bf, 2.0f * (c.y() - 8.0f) - standMid), true, 180.0);
+            } else {
+                enemyFrame(6024, bodyAnim, 0x88, c.x(), c.y(), false, 0.0);
+            }
+            for (const CannonBall& ball : c.balls()) {
+                if (!ball.active()) continue;
+                if (sheetBall) enemyFrame(6024, "CannonBall", 0x99, ball.x(), ball.y(), ball.vx() > 0);
+                else enemyFrame(3037, "Idle", 0x99, ball.x(), ball.y(), ball.vx() > 0);
+            }
         }
     }
 
@@ -2292,7 +2411,9 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     // Wigglers (3039).
     for (const Wiggler& w : band(b3_.wigglers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.wigglers, w);
         if (!w.active()) continue;
-        const bool flip = !w.isFaceLeft();
+        // Every Wiggler picture (2.1 Enemy sheet frames 0x8c.., NSMB / NSMBU / NSMBWii E_Wiggler) faces RIGHT: mirror it while it
+        // walks left so the head leads (it was mirrored the other way: walked backwards, row 63).
+        const bool flip = w.isFaceLeft();
         const auto& segs = w.segments();
         for (size_t i = segs.size(); i-- > 0;) {
             const int segFi = (w.isAngry() ? 0x92 : 0x8d) + static_cast<int>(((tick_ / 8) + i) & 1);
@@ -2484,16 +2605,16 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             // by timer / 16, Stomped 205; Goombud FUN_004949d0 walk 208 / 209), mirrored while facing left like every enemy
             // (Enemy::flipX). Before: the Galoomba's 168 / 169, never mirrored, so they slid back and forth facing one way.
             if (v.type == 3060 && v.stomped())
-                enemyFrame(v.type, "Stomped", 205, v.x, v.drawY(), v.faceLeft());
+                enemyFrame(v.type, "Stomped", 205, v.x, v.drawY(), v.faceLeft(), 0.0, v.scale());
             else if (v.type == 3074 && v.stomped())  // the Galoomba base's stunned look: 210 / 211, upside down (FUN_004949d0 [C] frames; pose [I])
-                enemyFrame(v.type, "Walk", 210 + static_cast<int>((tick_ % 60) / 30), v.x, v.drawY(), !v.faceLeft(), 180.0);
+                enemyFrame(v.type, "Walk", 210 + static_cast<int>((tick_ % 60) / 30), v.x, v.drawY(), !v.faceLeft(), 180.0, v.scale());
             else if (v.type == 3060 || v.type == 3074)
-                enemyFrame(v.type, "Walk", (v.type == 3060 ? 203 : 208) + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), v.faceLeft());
+                enemyFrame(v.type, "Walk", (v.type == 3060 ? 203 : 208) + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), v.faceLeft(), 0.0, v.scale());
             else if (v.type == 3051 || v.type == 3084) {
                 // In play a placed plant is drawn behind the tiles (drawBatch3Back); the editor shows it fully out, on the
                 // pipe mouth; one on Yoshi's tongue is drawn here, in front.
                 if (playing_ && list == &b3_.variants) continue;
-                enemyFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, playing_ ? v.drawY() : v.y, false);
+                enemyFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, playing_ ? v.drawY() : v.y, false, 0.0, v.scale());
             }
             else
                 enemyFrame(3001, "Walk", static_cast<int>((tick_ / 16) & 1), v.x, v.y, false);

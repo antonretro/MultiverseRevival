@@ -60,7 +60,7 @@ std::string metaLine(const LevelInfo& lv) {
 }
 
 std::string styleLabel(const std::string& style, const std::string& theme) {
-    std::string s = style.empty() ? "?" : style;
+    std::string s = style.empty() ? "?" : StyleCatalog::displayName(style);  // full name, or the code (Options > Short style names)
     if (!theme.empty()) s += " / " + theme;
     return s;
 }
@@ -267,6 +267,8 @@ void LevelsHub::tickOnlineSpeed() {
         std::string err;
         if (svc->fetchList(list, err)) {  // memory: no network on this thread
             online_ = std::move(list);
+            onlineStyleAt_ = 0;  // re-walk the new rows (the ones already read are skipped by id)
+            onlineStyleDone_ = false;
             onlineMark_.clear();
             onlinePreview_.assign(online_.size(), LevelInfo{});
             applyFilter();
@@ -383,7 +385,8 @@ LevelsHub::Action LevelsHub::finishJob() {
             onlineFetched_ = true;
             online_.clear();
             onlineStyle_.clear();
-            onlineStyleAt_ = 0;  // the styles are read once for the new list
+            onlineStyleAt_ = 0;  // the styles are read once for the new list, a few files a frame
+            onlineStyleDone_ = false;
             onlinePreview_.clear();
             onlineError_.clear();
             if (job->ok) {
@@ -463,6 +466,8 @@ LevelsHub::Action LevelsHub::finishJob() {
             if (at == online_.size()) {
                 online_.insert(online_.begin(), job->found);
                 onlinePreview_.insert(onlinePreview_.begin(), LevelInfo{});
+                onlineStyleAt_ = 0;  // the rows moved down one: re-walk (rows already read are skipped by id)
+                onlineStyleDone_ = false;
             } else {
                 online_[at] = job->found;
             }
@@ -817,16 +822,18 @@ std::string LevelsHub::onlineStyleOf(const StageMeta& s) const {
     return it == onlineStyle_.end() ? std::string() : it->second;
 }
 
-// Reads the style of the cached level files of the ONLINE list ONCE per list load (onlineStyleAt_ != 0 = done; the list load resets
-// it), through the meta cache so a repeat is cheap. The missing/installed check itself is live (styleMissing), so the toggle and
-// newly installed styles need no re-read. Never per frame.
+// Reads the style of the cached level files of the ONLINE list ONCE per list load (onlineStyleAt_ = the next row, onlineStyleDone_
+// = finished; the list load resets both), through the meta cache so a repeat is cheap. At most kParsesPerFrame uncached files are
+// parsed a frame, so a long list never stalls one frame. The missing/installed check itself is live (styleMissing), so the toggle
+// and newly installed styles need no re-read.
 void LevelsHub::tickOnlineStyles() {
+    constexpr int kParsesPerFrame = 8;
     const auto svc = listService();
-    if (!svc || online_.empty() || onlineStyleAt_ != 0) return;
-    onlineStyleAt_ = 1;
+    if (!svc || online_.empty() || onlineStyleDone_) return;
     const size_t n = online_.size();
-    for (size_t i = 0; i < n; ++i) {
-        const StageMeta& s = online_[i];
+    int parsed = 0;
+    for (; onlineStyleAt_ < n && parsed < kParsesPerFrame; ++onlineStyleAt_) {
+        const StageMeta& s = online_[onlineStyleAt_];
         if (!s.style.empty() || onlineStyle_.count(s.id)) continue;
         const std::string p = svc->localLevelFile(s);
         if (p.empty()) continue;
@@ -835,10 +842,13 @@ void LevelsHub::tickOnlineStyles() {
             loadMeta(li);
             meta_.store(li);
             metaDirty_ = true;
+            ++parsed;
         }
         onlineStyle_[s.id] = li.broken ? std::string() : li.style;
         onlineStyleDirty_ = true;
     }
+    if (onlineStyleAt_ < n) return;  // more next frame; the list is filtered once, when every row is read
+    onlineStyleDone_ = true;
     if (onlineStyleDirty_) {
         onlineStyleDirty_ = false;
         applyFilter();  // the list drops the stages whose theme turned out to be missing

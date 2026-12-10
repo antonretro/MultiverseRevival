@@ -667,7 +667,11 @@ inline SolidHit resolveAgainstRect(float ml, float mt, float mr, float mb, float
         h.landY = rt;
         return h;
     }
-    if (vy < 0 && mt - vy >= rb - 0.5f) {  // was below the bottom a tick ago, rising: bump the head
+    // Rising and the head only slightly into the bottom (<= 6 px, and less than the side overlap): a head hit too. Swimming
+    // changes vy after the move (stroke / sink), so "where the head was a tick ago" is off there and the old test sent Mario
+    // sideways (#95). Mirrors the 6 px landing tolerance above. [guess, verify vs 2.1]
+    const float depthUp = rb - mt, sideOverlap = std::min(mr - rl, rr - ml);
+    if (vy < 0 && (mt - vy >= rb - 0.5f || (depthUp <= 6.0f && depthUp <= sideOverlap))) {  // was below the bottom a tick ago, rising: bump the head
         h.headHit = true;
         h.headY = rb;
         return h;

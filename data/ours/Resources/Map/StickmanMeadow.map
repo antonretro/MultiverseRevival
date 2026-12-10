@@ -14,35 +14,70 @@
  "Enemy": [
   {
    "Type": 3001,
-   "X": 384,
+   "X": 352,
    "Y": 208
   },
   {
    "Type": 3001,
-   "X": 544,
+   "X": 448,
    "Y": 208
   },
   {
    "Type": 3002,
-   "X": 672,
+   "X": 592,
    "Y": 208
   },
   {
    "Type": 3001,
-   "X": 800,
+   "X": 752,
+   "Y": 208
+  },
+  {
+   "Type": 3001,
+   "X": 864,
+   "Y": 208
+  },
+  {
+   "Type": 3002,
+   "X": 1104,
+   "Y": 208
+  },
+  {
+   "Type": 3001,
+   "X": 1136,
+   "Y": 208
+  },
+  {
+   "Type": 3001,
+   "X": 1360,
+   "Y": 208
+  },
+  {
+   "Type": 3001,
+   "X": 1408,
+   "Y": 208
+  },
+  {
+   "Type": 3002,
+   "X": 1456,
+   "Y": 208
+  },
+  {
+   "Type": 3018,
+   "X": 1584,
    "Y": 208
   }
  ],
  "EventObject": [
   {
    "Type": 6001,
-   "X": 944,
+   "X": 1792,
    "Y": 192
   },
   {
    "IsBigCastle": false,
    "Type": 6002,
-   "X": 992,
+   "X": 1928,
    "Y": 208
   }
  ],
@@ -50,63 +85,131 @@
  "Helmet": null,
  "Item": [
   {
-   "Index": 588,
+   "Index": 1162,
    "Type": 2002
   },
   {
-   "Index": 591,
+   "Index": 781,
    "Type": 2001
   },
   {
-   "Index": 602,
+   "Index": 782,
    "Type": 2001
   },
   {
-   "Index": 604,
+   "Index": 783,
+   "Type": 2001
+  },
+  {
+   "Index": 784,
+   "Type": 2001
+  },
+  {
+   "Index": 785,
+   "Type": 2001
+  },
+  {
+   "Index": 1063,
+   "Type": 2001
+  },
+  {
+   "Index": 1064,
+   "Type": 2001
+  },
+  {
+   "Index": 1065,
+   "Type": 2001
+  },
+  {
+   "Index": 1066,
+   "Type": 2001
+  },
+  {
+   "Index": 1067,
+   "Type": 2001
+  },
+  {
+   "Index": 1200,
+   "Type": 2001
+  },
+  {
+   "Index": 1202,
    "Type": 2002
   },
   {
-   "Index": 398,
+   "Index": 1204,
    "Type": 2001
   },
   {
-   "Index": 399,
+   "Index": 1086,
    "Type": 2001
   },
   {
-   "Index": 400,
+   "Index": 1087,
    "Type": 2001
   },
   {
-   "Index": 670,
+   "Index": 1088,
    "Type": 2001
   },
   {
-   "Index": 671,
+   "Index": 1089,
    "Type": 2001
   },
   {
-   "Index": 672,
+   "Index": 1239,
+   "Type": 2002
+  },
+  {
+   "Index": 851,
    "Type": 2001
   },
   {
-   "Index": 548,
+   "Index": 852,
    "Type": 2001
   },
   {
-   "Index": 549,
+   "Index": 853,
    "Type": 2001
   },
   {
-   "Index": 550,
+   "Index": 854,
    "Type": 2001
   },
   {
-   "Index": 551,
+   "Index": 855,
    "Type": 2001
   },
   {
-   "Index": 552,
+   "Index": 856,
+   "Type": 2001
+  },
+  {
+   "Index": 857,
+   "Type": 2001
+  },
+  {
+   "Index": 1386,
+   "Type": 2001
+  },
+  {
+   "Index": 1387,
+   "Type": 2001
+  },
+  {
+   "Index": 1388,
+   "Type": 2001
+  },
+  {
+   "Index": 1389,
+   "Type": 2001
+  },
+  {
+   "Index": 1390,
+   "Type": 2001
+  },
+  {
+   "Index": 1391,
    "Type": 2001
   }
  ],
@@ -120,25 +223,32 @@
    "Direction": 0,
    "Length": 0,
    "Type": 1001,
-   "X": 20,
+   "X": 32,
    "Y": 11
   },
   {
    "Direction": 0,
    "Length": 0,
    "Type": 1001,
-   "X": 46,
+   "X": 57,
+   "Y": 10
+  },
+  {
+   "Direction": 0,
+   "Length": 0,
+   "Type": 1001,
+   "X": 97,
    "Y": 10
   }
  ],
- "MaxPage": 4,
+ "MaxPage": 8,
  "MaxVerticalPage": 1,
  "NextStageName": "",
  "SubStage": null,
  "Texture": null,
  "Theme": "Overworld",
- "TileData": "eNpjYBgFo2AUjILBBZiAmBFIMmKVYwTLkw7YBtRPbAPqArYBDQE2HDFQSTVIbfNGhv0A+r1WtQ==",
- "Time": 300,
+ "TileData": "eNrtkUsOwCAIBYEFd+7t7cKlVq2flHTGsPO9MEEEAAAAIDo+mVexe1Zhuc+mmzQ3acPeA92qZvPWwoP5P1n4sdw37UdNyqlWx7X4jbT27FD7sWd7/P/mnwB8e6PO",
+ "Time": 400,
  "Title": "Stickman Meadow",
  "Vehicle": null,
  "Version": "Neoarc's Mario Map v2.4"

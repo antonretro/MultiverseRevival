@@ -310,11 +310,22 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
 
     // 6025 One-Way Wall
     if (!plat_.oneWayWalls.empty()) {
-        const SpriteSheet* mo = objectSheet("Design");
-        SDL_Texture* moTex = mo ? sheetTexture("Design", mo) : nullptr;
+        // The wall's art is the style's O_OneWayWall sheet (only NSMBUNext ships one). Looked up through the style chain (style,
+        // base theme, SMB, Demo 2.1 Resources) and then our own neutral one (data/ours/Resources/Sprite, tools/gen_oneway_wall.py),
+        // with the same 11-frame layout, so the direction frames match. The Design frames 69..73 were red X placeholders in styles
+        // that have no such frames (#98, #92).
+        const SpriteSheet* mo = objectSheet("O_OneWayWall");
+        SDL_Texture* moTex = mo ? sheetTexture("O_OneWayWall", mo) : nullptr;
+        const bool ownSheet = mo && moTex;  // Idle is the O_OneWayWall sheet's animation, never the Design fallback's
+        if (!ownSheet) { mo = objectSheet("Design"); moTex = mo ? sheetTexture("Design", mo) : nullptr; }
+        const SpriteAnimation* idle = ownSheet ? mo->animation("Idle") : nullptr;
         for (const OneWayWall& w : plat_.oneWayWalls) {
             if (!mo || !moTex) continue;
-            const int fi = w.frame(tick_);
+            int fi = w.frame(tick_);
+            if (idle && !idle->frames.empty()) {  // the O_ sheet: its Idle animation
+                const uint64_t delay = idle->delay > 0 ? static_cast<uint64_t>(idle->delay) : 2, n = idle->frames.size();
+                fi = idle->frames[static_cast<size_t>((tick_ % (n * delay)) / delay)];
+            }
             if (fi >= 0 && fi < static_cast<int>(mo->frames.size())) {
                 const SpriteFrame& f = mo->frames[static_cast<size_t>(fi)];
                 SDL_Rect src{f.x, f.y, f.w, f.h};

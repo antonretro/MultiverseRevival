@@ -143,22 +143,23 @@ std::string friendlyTheme(const std::string& id) {
     if (out.size() > 7 && out.compare(out.size() - 6, 6, " Ghost") == 0) out += " House";  // "Outside Ghost" (a house)
     return out;
 }
-// Full names of the game styles under their short codes (ours; unknown codes show only the code).
-const char* styleFullName(const std::string& code) {
-    static const std::pair<const char*, const char*> kNames[] = {
-        {"SMB", "Super Mario Bros."},          {"SMB2", "Super Mario Bros. 2"},        {"SMB3", "Super Mario Bros. 3"},
-        {"SMBLL", "The Lost Levels"},          {"SMBS", "Super Mario Bros. Special"},  {"SMAS", "Super Mario All-Stars"},
-        {"SMA4", "Super Mario Advance 4"},     {"SMW", "Super Mario World"},           {"SMW2", "Yoshi's Island"},
-        {"YoshiIsland", "Yoshi's Island"},     {"NSMB", "New Super Mario Bros."},      {"NSMBWii", "New Super Mario Bros. Wii"},
-        {"NSMBU", "New Super Mario Bros. U"},  {"SM64", "Super Mario 64"},             {"SMO", "Super Mario Odyssey"},
-        {"SML1", "Super Mario Land"},          {"SML1GB", "Super Mario Land (Game Boy)"}, {"SML2", "Super Mario Land 2"},
-        {"SML2DX", "Super Mario Land 2 DX"}, {"SMEW", "Super Mario Eternal World"}, {"WL2", "Wario Land 2"},
-        {"WarioLand", "Wario Land"},            {"MegaSMM", "Mega Super Mario Maker"},  {"MarioArcade", "Mario Bros. Arcade"},
-        {"MarioInKA", "Mario in Kaizo Land"},   {"CandyArcade", "Candy Arcade"},        {"City", "City"},
-        {"ASMB", "All-Stars SMB"},             {"Wonder", "Super Mario Bros. Wonder"}};
-    for (const auto& [c, n] : kNames)
-        if (code == c) return n;
-    return "";
+// A picker row's second line (row 109): a fan pack says so (and who made it); an official style shows its other name (the
+// short code under a full name, or the full name under a code when Options > Short style names is on).
+std::string styleSubLine(const std::string& id) {
+    if (const StyleCatalog::PackInfo* p = StyleCatalog::packFor(id))
+        return p->author.empty() ? std::string("Fan made") : "Fan made - " + p->author;
+    return StyleCatalog::secondaryName(id);
+}
+
+// Where to break a name over two lines: the last space whose first part still fits, else the first space; npos = no space.
+template <typename Fits>
+size_t wrapAt(const std::string& s, Fits fits) {
+    size_t best = std::string::npos;
+    for (size_t sp = s.find(' '); sp != std::string::npos; sp = s.find(' ', sp + 1)) {
+        if (best != std::string::npos && !fits(s.substr(0, sp))) break;
+        best = sp;
+    }
+    return best;
 }
 // A style marked experimental (ThemeSettings "MvrExperimental": true, ours; Anthony 2026-12-01: Wonder and SM64 are
 // experimental, worked on after 1.0): the picker lists it in its own Experimental tab, never the main list. SM64 counts
@@ -325,6 +326,8 @@ void Editor::openThemeMenu() {
     themeMain_.clear();
     themeExpList_.clear();
     for (const std::string& st : viewer_.styleNames()) (styleExperimental(viewer_.catalog(), st) ? themeExpList_ : themeMain_).push_back(st);
+    // Groups (row 109): the official styles first, then the fan-made packs (each row's second line says "Fan made - <author>").
+    std::stable_partition(themeMain_.begin(), themeMain_.end(), [](const std::string& st) { return !StyleCatalog::fanMade(st); });
     const uint32_t tLists = SDL_GetTicks() - gThemeOpenT0;  // (b6-pickerperf: the open call's steps in theme_timing.log)
     const std::string levelStyle = viewer_.styleName().empty() ? "SMB" : viewer_.styleName();
     const auto shown = pickerPair(levelStyle, viewer_.themeName());  // the entry the picker lists (the file keeps its own name)
@@ -1134,9 +1137,27 @@ void Editor::drawThemeMenu() {
         const unsigned on = f && !themeGrid_ ? edlook::accentText() : f ? edlook::focus() : edlook::text();
         const unsigned dim = f && !themeGrid_ ? edlook::accentText() : edlook::textDim();
         const int tx = row.x + 3 + static_cast<int>(iconW) + 6;
-        const char* full = styleFullName(st);
-        uiText(st, tx, y + (full[0] ? 2 : 7), on, BitmapFont::Align::Left, false, 9);
-        if (full[0]) {
+        std::string full = styleSubLine(st);
+        std::string shown = StyleCatalog::displayName(st);
+        const int textW = row.x + row.w - tx - 2;
+        // A full name too long for the row (most "Super Mario ..." names) wraps onto the second line instead of being cut to
+        // "Super Mario..." on every row (row 109); an official style's code line gives way to it.
+        std::string second;
+        if (uiTextW(shown, 9) > textW && !StyleCatalog::fanMade(st))
+            if (const size_t sp = wrapAt(shown, [&](const std::string& s) { return uiTextW(s, 8) <= textW; }); sp != std::string::npos) {
+                second = shown.substr(sp + 1);
+                shown.resize(sp);
+                full.clear();
+            }
+        if (!second.empty()) {
+            while (second.size() > 3 && uiTextW(second, 8) > textW) second.pop_back();
+            uiText(shown, tx, y + 2, on, BitmapFont::Align::Left, false, 8);
+            uiText(second, tx, y + 12, on, BitmapFont::Align::Left, false, 8);
+            continue;
+        }
+        while (shown.size() > 3 && uiTextW(shown, 9) > textW) shown.pop_back();
+        uiText(shown, tx, y + (!full.empty() ? 2 : 7), on, BitmapFont::Align::Left, false, 9);
+        if (!full.empty()) {
             std::string fn = full;
             while (fn.size() > 3 && uiTextW(fn, 7) > row.x + row.w - tx - 2) fn.pop_back();
             uiText(fn, tx, y + 12, dim, BitmapFont::Align::Left, false, 7);
@@ -1205,8 +1226,7 @@ void Editor::drawThemeMenu() {
             int y = l.pane.y + 2 + static_cast<int>(l.paneH) + 8;
             uiText(friendlyTheme(th), l.pane.x + 4, y, edlook::text(), BitmapFont::Align::Left, false, 10);
             y += 14;
-            const char* full = styleFullName(style);
-            uiText(full[0] ? std::string(full) : style, l.pane.x + 4, y, edlook::textDim(), BitmapFont::Align::Left, false, 8);
+            uiText(StyleCatalog::displayName(style), l.pane.x + 4, y, edlook::textDim(), BitmapFont::Align::Left, false, 8);
             y += 12;
             if (style == curStyle && th == viewer_.themeName()) {
                 const int bw = uiTextW("Current theme", 8) + 10;
@@ -1335,12 +1355,23 @@ void Editor::drawThemeKit() {
         const kit::Argb on = f && !themeGrid_ ? K.accentText : K.text;
         const kit::Argb dim = f && !themeGrid_ ? kit::withAlpha(K.accentText, 0.8f) : K.textDim;
         const float tx = pic.x + iconW + 5;
-        const char* full = styleFullName(st);
-        if (full[0]) {
-            kit::text(r_, st, tx, y + 2.5f, kTxt, on, kit::Align::Left, kit::Weight::Bold);
-            kit::text(r_, kit::fit(full, kTiny, row.x + row.w - tx - 3), tx, y + 11.5f, kTiny, dim);
+        const float textW = row.x + row.w - tx - 3;
+        const std::string name = StyleCatalog::displayName(st);
+        // Too long for one line (row 109): the full name wraps over both lines (bold, then regular) instead of "Super Mario...".
+        if (kit::textW(name, kTxt, kit::Weight::Bold) > textW && !StyleCatalog::fanMade(st))
+            if (const size_t sp = wrapAt(name, [&](const std::string& s) { return kit::textW(s, kTxt, kit::Weight::Bold) <= textW; });
+                sp != std::string::npos) {
+                kit::text(r_, kit::fit(name.substr(0, sp), kTxt, textW, kit::Weight::Bold), tx, y + 2.5f, kTxt, on, kit::Align::Left, kit::Weight::Bold);
+                kit::text(r_, kit::fit(name.substr(sp + 1), kTxt, textW), tx, y + 11.5f, kTxt, on, kit::Align::Left);
+                continue;
+            }
+        const std::string shown = kit::fit(name, kTxt, textW, kit::Weight::Bold);
+        const std::string sub = styleSubLine(st);
+        if (!sub.empty()) {
+            kit::text(r_, shown, tx, y + 2.5f, kTxt, on, kit::Align::Left, kit::Weight::Bold);
+            kit::text(r_, kit::fit(sub, kTiny, row.x + row.w - tx - 3), tx, y + 11.5f, kTiny, dim);
         } else {
-            kit::textMid(r_, st, tx, y, row.h, kTxt, on, kit::Align::Left, kit::Weight::Bold);
+            kit::textMid(r_, shown, tx, y, row.h, kTxt, on, kit::Align::Left, kit::Weight::Bold);
         }
     }
     slimBar(l.styles.x + l.styles.w - 5.0f, static_cast<float>(l.styles.y), static_cast<float>(visible * kStyleRow), styleScroll_, visible,
@@ -1430,8 +1461,7 @@ void Editor::drawThemeKit() {
                 kit::text(r_, kit::fit(friendlyTheme(th), 8, l.pane.w - 6.0f, kit::Weight::Bold), l.pane.x + 3.0f, y, 8, K.text, kit::Align::Left,
                           kit::Weight::Bold);
                 y += 12;
-                const char* full = styleFullName(style);
-                kit::text(r_, kit::fit(full[0] ? std::string(full) : style, kSmall, l.pane.w - 6.0f), l.pane.x + 3.0f, y, kSmall, K.textDim);
+                kit::text(r_, kit::fit(StyleCatalog::displayName(style), kSmall, l.pane.w - 6.0f), l.pane.x + 3.0f, y, kSmall, K.textDim);
                 y += 11;
                 if (style == curStyle && th == viewer_.themeName()) {
                     const float bw = kit::textW("Current theme", kSmall, kit::Weight::Bold) + 8;
