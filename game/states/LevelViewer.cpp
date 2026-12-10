@@ -2574,13 +2574,21 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
     // share a cell with a pipe piece are drawn again on top of it. Ours by request; terrain only (ground shapes and
     // slopes), not blocks. Terrain made of platform objects counts too (Semi Solid / Mushroom / Island bodies and tops,
     // Solid 1027: Anthony's NSMB "1-3 Bullet Bill Heights", whose ground is mostly platforms): their cells under a pipe
-    // piece are drawn again as well.
+    // piece are drawn again as well. A platform's cells (not Solid's) only where the pipe sinks into it from above its
+    // top row: a pipe starting in the body under the cap (a mushroom stem) stays in front, as in 2.1.
     if (tiles && !hideTiles_ && showSceneLayer(SceneLayer::Tiles)) {
         std::unordered_map<size_t, std::vector<const PipeTile*>> platformAt;
         for (const PipeTile& bt : backTiles_)
             if ((bt.priority == 14 || bt.priority == 15 || bt.priority == kSolidDrawPriority) && bt.tileId != 82 && bt.tileId != 83 && bt.tileId != 85 &&
                 bt.tileId != 98 && bt.tileId != 99 && bt.tileId != 101 && bt.tx >= 0 && bt.ty >= 0)
                 platformAt[static_cast<size_t>(bt.ty) * level_.widthTiles + bt.tx].push_back(&bt);
+        std::set<std::pair<int, int>> pipeCells;
+        for (const PipeTile& pt : pipeTiles_) pipeCells.insert({pt.tx, pt.ty});
+        const auto sinksInto = [&](const PipeTile& pt, int topRow) {  // unbroken pipe from this cell up past topRow
+            for (int ty = pt.ty - 1; pipeCells.count({pt.tx, ty}); --ty)
+                if (ty < topRow) return true;
+            return false;
+        };
         for (const PipeTile& pt : pipeTiles_) {
             if (pt.front != front || pt.overGround || pt.tx < 0 || pt.ty < 0 || pt.tx >= level_.widthTiles || pt.ty >= level_.heightTiles) continue;
             const size_t cell = static_cast<size_t>(pt.ty) * level_.widthTiles + pt.tx;
@@ -2589,7 +2597,7 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
             if (auto it = platformAt.find(cell); it != platformAt.end())
                 for (int priority : {14, 15, kSolidDrawPriority})
                     for (const PipeTile* bt : it->second) {
-                        if (bt->priority != priority) continue;
+                        if (bt->priority != priority || (priority != kSolidDrawPriority && !sinksInto(pt, bt->order))) continue;
                         int art = priority == kSolidDrawPriority ? platformDrawArt(bt->tileId, bt->tx, bt->ty, bt->order) : bt->tileId;
                         if (art < 0) continue;
                         if (cell < structureSolid_.size() && structureSolid_[cell] == 2 && (art = semiArtTile(bt->tileId)) < 0) continue;
