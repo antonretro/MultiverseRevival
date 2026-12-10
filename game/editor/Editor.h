@@ -855,6 +855,14 @@ private:
     bool showBoundary_ = true, showTrail_ = true, showInputs_ = false;
     std::vector<std::array<float, 2>> trail_;                         // last test's path (feet), on trailStage_
     int trailStage_ = 0;
+    // Replay (bug #85b, where the Level bot button was): the last test run as a moving Mario. One picture per tick while
+    // play-testing on trailStage_ (LevelViewer::lastPlayerPicture: his real frame, facing and power-up form); played back
+    // over the stage in Edit mode, one per tick, the camera following him. replayPos_ < 0: not playing.
+    std::vector<LevelViewer::PlayerPicture> replay_;
+    int replayPos_ = -1;
+    void toggleReplay();
+    void tickReplay();
+    void drawReplay(int cx, int cy);
     int scrollX_ = 0, scrollY_ = 0;
     double camX_ = 0, camY_ = 0;
     int zoom_ = 100;
