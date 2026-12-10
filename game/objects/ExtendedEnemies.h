@@ -1094,8 +1094,13 @@ struct VariantEnemy {
 
     bool walks() const { return type == 3060 || type == 3074; }
     float walkSpeed() const { return kWalkSpeed; }
-    float halfWidth() const { return 8.0f; }
-    float boxHeight() const { return 16.0f; }
+    // The big (2x) enemy: the "PowerUp" key, the same rule as the classic Enemy (Enemy.h setBig, bug #75): box and picture
+    // twice the size about the feet. A piranha's pipe part grows with it (24 -> 48 px out of the pipe).
+    bool big = false;
+    float scale() const { return big ? 2.0f : 1.0f; }
+    float pipeHeight() const { return kPipeHeight * scale(); }
+    float halfWidth() const { return 8.0f * scale(); }
+    float boxHeight() const { return 16.0f * scale(); }
     void remove() { gone_ = true; }  // eaten (Yoshi's tongue)
     bool isPiranha() const { return type == 3051 || type == 3084; }
     bool gone() const { return gone_; }
@@ -1120,11 +1125,11 @@ struct VariantEnemy {
     // plain Piranha's out position, Enemy.h sink_); rise_ is how much of its 24 px is out of the pipe, so the feet are
     // (24 - rise_) below the mouth: hidden in the pipe at 0, standing on the mouth at 24. (It used to be drawn rise_ ABOVE the
     // mouth: whole on the pipe while hidden, floating 24 px over it when out, and Yoshi's tongue aimed at that floating box.)
-    float drawY() const { return isPiranha() ? y + kPipeHeight - rise_ : y; }
+    float drawY() const { return isPiranha() ? y + pipeHeight() - rise_ : y; }
     // Put the drawn feet at feetY (a catch riding Yoshi's tongue).
-    void setFeet(float feetY) { y = isPiranha() ? feetY - kPipeHeight + rise_ : feetY; }
+    void setFeet(float feetY) { y = isPiranha() ? feetY - pipeHeight() + rise_ : feetY; }
     // The whole body, in or out of the pipe: x +-halfWidth, bodyTop()..drawY() (the box the tongue tests, like the plain plant's).
-    float bodyTop() const { return drawY() - (isPiranha() ? kPipeHeight : boxHeight()); }
+    float bodyTop() const { return drawY() - (isPiranha() ? pipeHeight() : boxHeight()); }
 
     // solid(tx, ty): collision test. floorY: the lowest the walkers may fall.
     // marioX: Mario's x, used by the Aggressive Piranha's range check (default: far away, so it comes out after its wait).
@@ -1137,8 +1142,8 @@ struct VariantEnemy {
         }
         if (walks()) {
             const float dir = faceLeft_ ? -1.0f : 1.0f;
-            const int frontX = static_cast<int>(std::floor((x + dir * 8.0f) / 16.0f));
-            if (solid(frontX, static_cast<int>(std::floor((y - 8.0f) / 16.0f))) ||
+            const int frontX = static_cast<int>(std::floor((x + dir * halfWidth()) / 16.0f));
+            if (solid(frontX, static_cast<int>(std::floor((y - boxHeight() * 0.5f) / 16.0f))) ||
                 (turnAtLedge && grounded_ && !solid(frontX, static_cast<int>(std::floor((y + 1.0f) / 16.0f))))) {
                 faceLeft_ = !faceLeft_;
             }
@@ -1152,7 +1157,7 @@ struct VariantEnemy {
                     phaseTimer_ = 0;
                 }
             } else if (phaseTimer_ <= kPiranhaOut) {
-                rise_ = std::min(rise_ + kPiranhaRise, kPipeHeight);
+                rise_ = std::min(rise_ + kPiranhaRise * scale(), pipeHeight());
             } else {
                 rise_ = std::max(rise_ - kPiranhaRise, 0.0f);
                 if (rise_ <= 0.0f) {
@@ -1190,7 +1195,7 @@ struct VariantEnemy {
         }
         if (isPiranha()) {
             if (rise_ <= 4.0f) return false;  // hidden in the pipe [guess]
-            if (!walkerTouch(x, y, 8.0f, rise_, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
+            if (!walkerTouch(x, y, halfWidth(), rise_, mx, my, mw, mh, isFalling, stompBounce, hurtMario)) return false;
             stompBounce = false;
             hurtMario = true;
             return true;
