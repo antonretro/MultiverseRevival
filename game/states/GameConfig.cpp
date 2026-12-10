@@ -128,6 +128,8 @@ std::string GameConfig::toJson() const {
     j["Language"] = language;
     j["OnlineServer"] = onlineServer;
     j["DeviceKey"] = deviceKey;
+    j["BugReportDiscordUrl"] = bugReportDiscordUrl;
+    j["CommunityDiscordUrl"] = communityDiscordUrl;
     j["CheckForUpdates"] = checkUpdates;
     j["NeoarcPictures"] = neoarcPictures;
     j["LastVersionSeen"] = lastVersionSeen;
@@ -219,6 +221,12 @@ bool GameConfig::fromJson(std::string_view text) {
         onlineServer = it->get<std::string>();
     if (auto it = j.find("DeviceKey"); it != j.end() && it->is_string() && it->get<std::string>().size() <= 64)
         deviceKey = it->get<std::string>();
+    for (auto [key, out] : {std::pair<const char*, std::string*>{"BugReportDiscordUrl", &bugReportDiscordUrl},
+                            std::pair<const char*, std::string*>{"CommunityDiscordUrl", &communityDiscordUrl}})
+        if (auto it = j.find(key); it != j.end() && it->is_string()) {
+            const std::string s = it->get<std::string>();
+            if (s.empty() || (s.rfind("https://", 0) == 0 && s.size() <= 300)) *out = s;  // "" = no link (hides the button)
+        }
     if (auto it = j.find("LastVersionSeen"); it != j.end() && it->is_string() && it->get<std::string>().size() <= 32)
         lastVersionSeen = it->get<std::string>();
     flag("TutorialOffered", tutorialOffered);

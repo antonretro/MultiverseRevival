@@ -203,6 +203,19 @@ void AppContext::onPad(const mvr::PadEvent& p) {
         mvr::PadPrompts::active = true;
         mvr::PadPrompts::style = pads.style();
     }
+    if (bugDialog.active()) {  // "Bug report saved": d-pad moves, A presses, B / Back closes
+        if (!p.down) return;
+        switch (p.button) {
+            case DpadUp: ui.up = true; break;
+            case DpadDown: ui.down = true; break;
+            case DpadLeft: ui.left = true; break;
+            case DpadRight: ui.right = true; break;
+            case A: ui.confirm = true; break;
+            case B: case Back: ui.cancel = true; break;
+            default: break;
+        }
+        return;
+    }
     if (osk.active()) {  // the on-screen keyboard takes the pad while it is open
         if (p.down) osk.pad(p.button);
         return;
@@ -451,7 +464,7 @@ bool AppContext::pollEvents() {
             continue;  // the click became Esc on the way down: its release belongs to nobody
         }
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F12 && (e.key.keysym.mod & KMOD_SHIFT)) {  // Shift+F12: a bug report, anywhere
-            bugReportQueued = true;
+            if (!bugDialog.active()) bugReportQueued = true;  // not again over its own "Bug report saved" window
             continue;
         }
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_F12) {  // a screenshot of the next frame, anywhere (the Gallery lists them)
@@ -493,6 +506,30 @@ bool AppContext::pollEvents() {
                 (e.cbutton.button == SDL_CONTROLLER_BUTTON_B || e.cbutton.button == SDL_CONTROLLER_BUTTON_BACK))
                 kitDemo.key(SDLK_ESCAPE);
             continue;
+        }
+        if (bugDialog.active()) {  // "Bug report saved" owns the keys and the mouse while it is open (pads: onPad)
+            if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
+                SDL_Event h = e;
+                window.toUi(h);
+                const bool motion = e.type == SDL_MOUSEMOTION;
+                bugDialog.pointer(motion ? h.motion.x : h.button.x, motion ? h.motion.y : h.button.y,
+                                  !motion && h.button.button == SDL_BUTTON_LEFT);
+                continue;
+            }
+            if (e.type == SDL_KEYDOWN && !e.key.repeat) {
+                const SDL_Keycode sym = e.key.keysym.sym;
+                const int action = config.actionForKey(sym);
+                if (sym == SDLK_UP || action == mvr::GameConfig::kUp) ui.up = true;
+                if (sym == SDLK_DOWN || action == mvr::GameConfig::kDown) ui.down = true;
+                if (sym == SDLK_LEFT || action == mvr::GameConfig::kLeft) ui.left = true;
+                if (sym == SDLK_RIGHT || action == mvr::GameConfig::kRight) ui.right = true;
+                if (sym == SDLK_RETURN || sym == SDLK_z || sym == SDLK_SPACE) ui.confirm = true;
+                if (sym == SDLK_ESCAPE || sym == SDLK_x || sym == SDLK_BACKSPACE) ui.cancel = true;
+                continue;
+            }
+            if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP || e.type == SDL_TEXTINPUT || e.type == SDL_MOUSEBUTTONUP ||
+                e.type == SDL_MOUSEWHEEL)
+                continue;
         }
         if (osk.active()) {  // the on-screen keyboard owns all input while it is open
             oskEvent(e);
