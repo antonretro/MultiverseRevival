@@ -52,6 +52,18 @@ static void powTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
     CHECK(v.enemies()[0].state() != Enemy::State::Walk, "POW knocks out an enemy standing on screen");
     CHECK(v.enemies()[1].state() == Enemy::State::Walk, "POW leaves an airborne enemy alone");
     CHECK(v.score() == score + 100, "the quake's first kill scores 100");
+    if (const char* out = std::getenv("MVR_B6_SHOT")) {  // proof picture: just after the slam
+        SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 416, 240);
+        SDL_SetRenderTarget(r, target);
+        screenLayout().update(416, 240);
+        v.render(1.0);
+        SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, 416, 240, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+        IMG_SavePNG(shot, (std::string(out) + "_pow.png").c_str());
+        SDL_FreeSurface(shot);
+        SDL_SetRenderTarget(r, nullptr);
+        SDL_DestroyTexture(target);
+    }
     const float coinY = v.items()[0].y();
     for (int i = 0; i < 20; ++i) v.tick();
     CHECK(v.items()[0].y() > coinY + 16.0f && v.items()[0].state() == Item::State::Active, "a coin on screen falls and stays");
@@ -87,7 +99,7 @@ static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs
     CHECK(kept, "after save and load it is still type 3068 with its template");
     // My library: saved with its picture and maker, placed in another level, which then carries it itself.
     v.levelData()["Creator"] = "AzureOtter";
-    v.levelData()["Texture"] = nlohmann::json::array({{{"ID", "Art1"}, {"Width", 1}, {"Height", 1}, {"DataType", 0}, {"Data", "x"}}});
+    v.levelData()["Texture"] = nlohmann::json::array({{{"ID", "Art1"}, {"Width", 16}, {"Height", 16}, {"DataType", 0}, {"Data", "eJxjYKAc7LM58Z/afGyYGP249CKbga6fWL3o7iBHLzYz0OVEREQw1GMTo5V+Uv0w1PVTGn/USD/EmoFPLyEzsKkFAKbWvZw="}}});
     v.levelData()["CustomEnemyTemplate"][0]["PixelArtID"] = "Art1";
     CHECK(ed.saveToLibrary("Spiker"), "saved to My library");
     v.newLevel("other", false);
@@ -104,6 +116,13 @@ static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs
         SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 1280, 720);
         SDL_SetRenderTarget(r, target);
         screenLayout().update(1280, 720);
+        SDL_Event esc{};
+        esc.type = SDL_KEYDOWN;
+        esc.key.keysym.sym = SDLK_ESCAPE;
+        ed.handleEvent(esc);  // close the template editor the first check opened
+        ed.handleEvent(esc);
+        v.levelData()["CustomEnemyTemplate"][0]["PixelArtID"] = "Art1";
+        v.objectsChanged();
         for (const int scroll : {0, 100000}) {
             ed.showCustomPaletteForTests(scroll);
             for (int i = 0; i < 3; ++i) ed.tick();
