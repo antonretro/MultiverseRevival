@@ -16,6 +16,7 @@
 #include "game/objects/Enemy.h"
 #include "game/objects/PowBlock.h"
 #include "game/states/LevelViewer.h"
+#include "engine/ui/Kit.h"
 
 using namespace mvr;
 namespace fs = std::filesystem;
@@ -217,8 +218,8 @@ static void editPlacedTest(SDL_Renderer* r, const std::vector<std::string>& dirs
             SDL_FreeSurface(s);
         };
         SDL_Event draw = click;  // the "Draw picture" button (menu-area units)
-        draw.button.x = 300;
-        draw.button.y = 178;
+        draw.button.x = 300 + screenLayout().menuX;
+        draw.button.y = 178 + screenLayout().menuY;
         ed.handleEvent(draw);
         snap("_pixel.png");
         ed.commandForTests("manage");
@@ -246,6 +247,7 @@ int main(int argc, char** argv) {
     powTest(r, dirs);
     customTileTest(r, dirs);
     editPlacedTest(r, dirs);
+    kit::shutdown();  // its textures go before the renderer
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
     SDL_Quit();

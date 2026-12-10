@@ -122,7 +122,7 @@ std::vector<FieldDef> buildDefs() {
     const char* O = "Sounds (ours)";
     std::vector<FieldDef> f;
     f.push_back(mk(B, "ID", "ID", Kind::Text));
-    f.push_back(en(B, "BehaviorPreset", "Behavior preset", labels(kBehaviorPresetNames), 0));
+    f.push_back(en(B, "BehaviorPreset", "Preset", labels(kBehaviorPresetNames), 0));
     f.push_back(en(B, "Behavior", "Behavior", labels(kBehaviorNames), 2));
     f.push_back(en(B, "WalkStyle", "Walk style", labels(kWalkStyleNames)));
     f.push_back(mk(B, "WalkSpeed", "Walk speed", Kind::Float, 0.1, 0, S::kMaxWalkSpeed, S::kDefaultWalkSpeed));
@@ -132,16 +132,16 @@ std::vector<FieldDef> buildDefs() {
     f.push_back(mk(B, "FlyAngle", "Fly angle", Kind::Float, 5, -360, 360, 0.0));
     f.push_back(mk(B, "FlySpeed", "Fly speed", Kind::Float, 0.1, 0, 16, 1.0));
     f.push_back(mk(B, "FlyDistance", "Fly distance", Kind::Float, 8, 0, 4096, 0.0));
-    f.push_back(mk(B, "FlyWaveAmount", "Fly wave amount", Kind::Float, 1, 0, 256, 16.0));
-    f.push_back(mk(B, "FlyWaveFrequency", "Fly wave frequency", Kind::Float, 0.05, 0, 20, 0.75));
+    f.push_back(mk(B, "FlyWaveAmount", "Wave size", Kind::Float, 1, 0, 256, 16.0));
+    f.push_back(mk(B, "FlyWaveFrequency", "Wave speed", Kind::Float, 0.05, 0, 20, 0.75));
     f.push_back(en(B, "RollingStyle", "Rolling style", labels(kRollingStyleNames)));
     f.push_back(mk(B, "RollingSpeed", "Rolling speed", Kind::Float, 0.1, 0, 16, 0.0));
     f.push_back(en(B, "SwimStyle", "Swim style", labels(kSwimStyleNames)));
-    f.push_back(mk(B, "AIUpdateFrequency", "AI update frequency", Kind::Int, 1, 1, 60, S::kDefaultAIUpdate));  // range [guess]
+    f.push_back(mk(B, "AIUpdateFrequency", "AI update", Kind::Int, 1, 1, 60, S::kDefaultAIUpdate));  // range [guess]
     f.push_back(mk(B, "MVR_Gravity", "Gravity (ours)", Kind::Float, 0.01, 0, 2, S::kDefaultGravity));
     f.push_back(mk(B, "HP", "HP", Kind::Int, 10, 1, 99999, S::kDefaultHP));                                    // range [guess]
-    f.push_back(mk(B, "HitBoxWidth", "Hit box width", Kind::Int, 1, 1, 128, 16));                               // range [guess]
-    f.push_back(mk(B, "HitBoxHeight", "Hit box height", Kind::Int, 1, 1, 128, 16));
+    f.push_back(mk(B, "HitBoxWidth", "Box width", Kind::Int, 1, 1, 128, 16));                               // range [guess]
+    f.push_back(mk(B, "HitBoxHeight", "Box height", Kind::Int, 1, 1, 128, 16));
 
     f.push_back(mk(A, "PixelArtID", "Picture", Kind::Pictures));
     f.push_back(mk(A, "PixelArtID-Walk", "Picture: walk", Kind::Pictures));
@@ -154,25 +154,25 @@ std::vector<FieldDef> buildDefs() {
     f.push_back(mk(A, "ShowHPBar", "Show HP bar", Kind::Bool, 1, 0, 1, false));
 
     f.push_back(en(T, "Weapon", "Weapon", labels(kWeaponNames)));
-    f.push_back(mk(T, "WeaponInterval", "Weapon interval (s)", Kind::Int, 1, 0, 60, 0));
-    f.push_back(mk(T, "WeaponChance", "Weapon chance (%)", Kind::Int, 5, 0, 100, 100));
+    f.push_back(mk(T, "WeaponInterval", "Every (s)", Kind::Int, 1, 0, 60, 0));
+    f.push_back(mk(T, "WeaponChance", "Chance (%)", Kind::Int, 5, 0, 100, 100));
     f.push_back(mk(T, "CanHurtPlayer", "Can hurt player", Kind::Bool, 1, 0, 1, true));
 
     f.push_back(en(I, "OnStomp", "On stomp", labels(kOnStompNames)));
-    f.push_back(en(I, "OnHitSpinJump", "On hit spin jump", labels(kOnStompNames)));
-    f.push_back(en(I, "OnHitFireBall", "On hit fireball", labels(kOnHitNames)));
-    f.push_back(en(I, "OnHitIceBall", "On hit iceball", labels(kOnHitIceNames)));
-    f.push_back(en(I, "OnHitBoomerang", "On hit boomerang", labels(kOnHitNames)));
-    f.push_back(en(I, "OnHitShell", "On hit shell", labels(kOnHitNames)));
-    f.push_back(en(I, "OnHitObject", "On hit object", labels(kOnHitNames)));
+    f.push_back(en(I, "OnHitSpinJump", "On spin jump", labels(kOnStompNames)));
+    f.push_back(en(I, "OnHitFireBall", "On fireball", labels(kOnHitNames)));
+    f.push_back(en(I, "OnHitIceBall", "On ice ball", labels(kOnHitIceNames)));
+    f.push_back(en(I, "OnHitBoomerang", "On boomerang", labels(kOnHitNames)));
+    f.push_back(en(I, "OnHitShell", "On shell", labels(kOnHitNames)));
+    f.push_back(en(I, "OnHitObject", "On object", labels(kOnHitNames)));
     f.push_back(en(I, "OnDie", "On die", labels(kOnDieNames)));
-    f.push_back(mk(I, "CanPlayerStandOn", "Player can stand on", Kind::Bool, 1, 0, 1, false));
+    f.push_back(mk(I, "CanPlayerStandOn", "Solid top", Kind::Bool, 1, 0, 1, false));
     f.push_back(mk(I, "CanBeEaten", "Can be eaten", Kind::Bool, 1, 0, 1, true));
-    f.push_back(mk(I, "CanInteractWithEnemies", "Interacts with enemies", Kind::Bool, 1, 0, 1, false));
+    f.push_back(mk(I, "CanInteractWithEnemies", "Hits enemies", Kind::Bool, 1, 0, 1, false));
     f.push_back(mk(I, "PowerUp", "Power-up", Kind::Int, 1, 0, 99, 0));  // range [guess]
 
     f.push_back(en(X, "TransformCondition", "Condition", labels(kTransformConditionNames)));
-    f.push_back(mk(X, "TransformConditionValue", "Condition value", Kind::Float, 1, -9999, 9999, 0.0));
+    f.push_back(mk(X, "TransformConditionValue", "Value", Kind::Float, 1, -9999, 9999, 0.0));
     f.push_back(mk(X, "TransformDelay", "Delay (ticks)", Kind::Int, 10, 0, 3600, 0));
     f.push_back(mk(X, "TransformID", "Turns into", Kind::TemplateRef));
     f.push_back(mk(X, "TransformKeepPowerUp", "Keep power-up", Kind::Bool, 1, 0, 1, false));
@@ -641,7 +641,7 @@ using enemytpl::FieldDef;
 using enemytpl::Kind;
 
 constexpr int kListX = 6, kListY = 29, kListW = 240, kRowH = 11, kVisible = 16;
-constexpr int kLabelX = 12, kValueX = 116;  // a click left of kValueX on a typed row starts typing
+constexpr int kLabelX = 12, kValueX = 108;  // a click left of kValueX on a typed row starts typing
 
 void fillBox(SDL_Renderer* r, UiRect rc, uint8_t cr, uint8_t cg, uint8_t cb, uint8_t a = 255) {
     SDL_SetRenderDrawColor(r, cr, cg, cb, a);
@@ -846,6 +846,7 @@ UiRect EnemyTemplateEditor::roomRect() const { return {252, 39, kRoomW, kRoomH};
 
 std::vector<EnemyTemplateEditor::Btn> EnemyTemplateEditor::buttons() const {
     std::vector<Btn> b;
+    b.push_back({{10, 9, 48, 15}, "", 10});  // Back = Cancel
     b.push_back({{252, 139, 38, 14}, "Stomp", 0});
     b.push_back({{292, 139, 38, 14}, "Fire", 1});
     b.push_back({{332, 139, 38, 14}, "Ice", 2});
@@ -1008,7 +1009,10 @@ EnemyTemplateEditor::Result EnemyTemplateEditor::handleEvent(const SDL_Event& e,
             const int x = e.button.x, y = e.button.y;
             if (editing_) { finishEdit(true, level); return Result::None; }
             for (const Btn& b : buttons())
-                if (b.rc.contains(x, y)) return doButton(b.id);
+                if (b.rc.contains(x, y)) {
+                    if ((b.id == 7 || b.id == 8) && !fieldIsPicture()) focusKey("PixelArtID");  // the picture buttons work from any row
+                    return doButton(b.id);
+                }
             if (roomRect().contains(x, y)) {
                 draggingMario_ = true;
                 moveMario(x, y);
@@ -1109,7 +1113,10 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
     const std::string id = tpl_.contains("ID") && tpl_["ID"].is_string() ? tpl_["ID"].get<std::string>() : std::string();
     kit::loadFonts(r);
     kit::setPixelFont(&skin);
+    SDL_Rect area;  // the menu area: kit::beginScaled drops the viewport, this screen is laid out inside it
+    SDL_RenderGetViewport(r, &area);
     kit::beginScaled(r, static_cast<float>(screenLayout().uiScale));
+    SDL_RenderSetViewport(r, &area);
     const kit::Look& K = kit::look();
     auto F = [](const UiRect& u) { return kit::FRect{static_cast<float>(u.x), static_cast<float>(u.y), static_cast<float>(u.w), static_cast<float>(u.h)}; };
     // Text cut with "..." to `maxW`, centred on the row (y, h).
@@ -1126,7 +1133,7 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
     kit::window(r, win);
     kit::headerStrip(r, {win.x, win.y, win.w, 24});
     kit::backButton(r, {});
-    label(id, 84, win.y, 24, 7, K.text, kit::Align::Left, 220, kit::Weight::Bold);
+    label(id, 104, win.y, 24, 7, K.text, kit::Align::Left, 200, kit::Weight::Bold);
     label("Custom enemy", win.r() - 8, win.y, 24, kTiny, K.textDim, kit::Align::Right, 90);
 
     // ---- field list
@@ -1152,7 +1159,8 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
         if (foc && editing_) v = editBuf_ + ((ticks_ / 20) % 2 ? "_" : " ");
         else {
             v = enemytpl::valueText(f, tpl_);
-            if (f.kind != Kind::Text) v = "< " + v + " >";
+            if (const size_t p = v.find(" player"); p != std::string::npos) v.erase(p, 7);  // "Chase (Smooth)": it fits
+            if (foc && f.kind != Kind::Text) v = "< " + v + " >";  // arrows on the row in use
         }
         const float room = rowRc.r() - 6 - kValueX;
         while (foc && editing_ && v.size() > 1 && kit::textW(v, kTxt) > room) v.erase(v.begin());  // typing: show the end
@@ -1168,11 +1176,12 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
     const UiRect room = roomRect();
     label("Preview (drag Mario)", room.x + room.w / 2.0f, room.y - 11.0f, 10, kTiny, K.textDim, kit::Align::Center, 160);
     for (const Btn& b : buttons())
+        if (!b.label.empty())  // the Back pill is drawn above; its entry is only for clicks
         kit::button(r, 0xE7000u + static_cast<uint32_t>(b.id), F(b.rc), b.label, b.id == 9, {}, kit::Icon::None, kTiny);
     const std::string note = !status_.empty() ? status_ : enemy_ && !enemy_->spec().found ? "No picture: a block is shown" : "";
     label(note, 252, 188, 9, kTiny, K.accent, kit::Align::Left, 158);
     std::string keys = editing_ ? "Type the value   Enter OK   Esc cancel"
-                                : "Left/Right change   Enter type   Del default   R reset   Ctrl+S save";
+                                : "Left/Right change  Enter type  Del default";
     if (PadPrompts::active)  // the pad mapping (Editor::padPopup)
         keys = "D-Pad change   " + Prompt::label(Prompt::Confirm) + " type   " + Prompt::label(Prompt::Menu) + " save   " +
                Prompt::label(Prompt::Back) + " cancel";

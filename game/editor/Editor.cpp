@@ -2515,7 +2515,10 @@ void Editor::drawManage() {
     const ManageGeo g = manageGeo(settingsRect(), manageFocus_, n);
     kit::loadFonts(r_);
     kit::setPixelFont(&skin_);
+    SDL_Rect area;  // the menu area, as the clicks are: kit::beginScaled drops that viewport
+    SDL_RenderGetViewport(r_, &area);
     kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
+    SDL_RenderSetViewport(r_, &area);
     const kit::Look& K = kit::look();
     auto F = [](const UiRect& u) { return kit::FRect{static_cast<float>(u.x), static_cast<float>(u.y), static_cast<float>(u.w), static_cast<float>(u.h)}; };
     constexpr float kTxt = 6.0f, kTiny = 5.0f;
@@ -2544,7 +2547,7 @@ void Editor::drawManage() {
                     static_cast<float>(g.visible), static_cast<float>(n), false);
     const kit::FRect foot{win.x, win.b() - kManageFoot, win.w, static_cast<float>(kManageFoot)};
     kit::divider(r_, foot.x, foot.y, foot.w);
-    kit::textMid(r_, kit::fit(Prompt::pick("Enter / click: edit    N: new art    T: new template    Del: remove", "{OK} edit    {BACK} close"), kTiny, foot.w - 12), foot.cx(), foot.y, foot.h,
+    kit::textMid(r_, kit::fit(Prompt::pick("Click: edit  N: art  T: enemy", "{OK} edit    {BACK} close"), kTiny, foot.w - 12), foot.cx(), foot.y, foot.h,
                  kTiny, K.textDim, kit::Align::Center);
     kit::end(r_);
 }
