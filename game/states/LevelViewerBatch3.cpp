@@ -408,6 +408,7 @@ void LevelViewer::spawnBatch3() {
                 case 3051:
                 case 3084:
                     b3_.variants.emplace_back(type, x, y);
+                    b3_.variants.back().big = num(o, "PowerUp", 0) != 0;  // the big (2x) enemy, as Enemy::setBig (bug #75)
                     break;
                 case 3068: {
                     // The pictures (Texture) are read here when Batch 2 did not read them; drawn by drawCustomEnemyArt.
@@ -2208,7 +2209,7 @@ void LevelViewer::drawVariantPiranhas(int cx, int cy) {
     if (!playing_) return;
     for (const VariantEnemy& v : b3_.variants) {
         if (v.gone() || !v.isPiranha()) continue;
-        drawEnemyTypeFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, v.drawY(), false, cx, cy);
+        drawEnemyTypeFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, v.drawY(), false, cx, cy, 0.0, v.scale());
     }
 }
 
@@ -2597,16 +2598,16 @@ void LevelViewer::drawBatch3(int cx, int cy) {
             // by timer / 16, Stomped 205; Goombud FUN_004949d0 walk 208 / 209), mirrored while facing left like every enemy
             // (Enemy::flipX). Before: the Galoomba's 168 / 169, never mirrored, so they slid back and forth facing one way.
             if (v.type == 3060 && v.stomped())
-                enemyFrame(v.type, "Stomped", 205, v.x, v.drawY(), v.faceLeft());
+                enemyFrame(v.type, "Stomped", 205, v.x, v.drawY(), v.faceLeft(), 0.0, v.scale());
             else if (v.type == 3074 && v.stomped())  // the Galoomba base's stunned look: 210 / 211, upside down (FUN_004949d0 [C] frames; pose [I])
-                enemyFrame(v.type, "Walk", 210 + static_cast<int>((tick_ % 60) / 30), v.x, v.drawY(), !v.faceLeft(), 180.0);
+                enemyFrame(v.type, "Walk", 210 + static_cast<int>((tick_ % 60) / 30), v.x, v.drawY(), !v.faceLeft(), 180.0, v.scale());
             else if (v.type == 3060 || v.type == 3074)
-                enemyFrame(v.type, "Walk", (v.type == 3060 ? 203 : 208) + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), v.faceLeft());
+                enemyFrame(v.type, "Walk", (v.type == 3060 ? 203 : 208) + static_cast<int>((tick_ / 16) & 1), v.x, v.drawY(), v.faceLeft(), 0.0, v.scale());
             else if (v.type == 3051 || v.type == 3084) {
                 // In play a placed plant is drawn behind the tiles (drawBatch3Back); the editor shows it fully out, on the
                 // pipe mouth; one on Yoshi's tongue is drawn here, in front.
                 if (playing_ && list == &b3_.variants) continue;
-                enemyFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, playing_ ? v.drawY() : v.y, false);
+                enemyFrame(v.type, "Idle", 45 + static_cast<int>((tick_ / 8) & 1), v.x, playing_ ? v.drawY() : v.y, false, 0.0, v.scale());
             }
             else
                 enemyFrame(3001, "Walk", static_cast<int>((tick_ / 16) & 1), v.x, v.y, false);
