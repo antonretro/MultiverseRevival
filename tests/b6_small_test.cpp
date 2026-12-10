@@ -1,5 +1,6 @@
 // Beta 6 small fixes: the POW (Demo 2.1) and the Custom Enemy palette tiles. build/mvr_b6_small_tests [game data folder ...]
 #include <SDL.h>
+#include <SDL_image.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -7,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "engine/platform/Screen.h"
 #include "engine/assets/Level.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/UiKit.h"
@@ -98,6 +100,27 @@ static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs
     nlohmann::json mix = {{"ID", "Mine"}, {"PixelArtID", "Mine1"}};
     enemytpl::copySection(mix, {{"ID", "Other"}, {"PixelArtID", "Theirs"}}, "Appearance");
     CHECK(mix.value("ID", std::string()) == "Mine" && mix.value("PixelArtID", std::string()) == "Theirs", "copying a section keeps the ID");
+    if (const char* out = std::getenv("MVR_B6_SHOT")) {  // proof picture: the palette's Custom and My library groups
+        SDL_Texture* target = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, 1280, 720);
+        SDL_SetRenderTarget(r, target);
+        screenLayout().update(1280, 720);
+        for (const int scroll : {0, 100000}) {
+            ed.showCustomPaletteForTests(scroll);
+            for (int i = 0; i < 3; ++i) ed.tick();
+            SDL_RenderClear(r);
+            SDL_RenderSetScale(r, static_cast<float>(screenLayout().worldPx), static_cast<float>(screenLayout().worldPx));
+            ed.renderWorld(1.0);
+            SDL_RenderSetScale(r, screenLayout().uiScale, screenLayout().uiScale);
+            ed.renderUi();
+            SDL_RenderSetScale(r, 1, 1);
+            SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, 1280, 720, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
+            IMG_SavePNG(shot, (std::string(out) + (scroll ? "_end.png" : "_top.png")).c_str());
+            SDL_FreeSurface(shot);
+        }
+        SDL_SetRenderTarget(r, nullptr);
+        SDL_DestroyTexture(target);
+    }
     std::error_code ec;
     fs::remove_all(dir, ec);
 }

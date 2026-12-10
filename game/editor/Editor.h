@@ -187,6 +187,13 @@ public:
     // Tests: arm a palette pick, place at a world point, is the template editor open.
     void armTypeForTests(int type) { armType(type); syncCustomPalette(); }
     bool placeForTests(int wx, int wy) { return applyDraw(wx, wy, true); }
+    // Shots: the palette tab that holds a "Custom" panel, scrolled by `scroll` UI pixels.
+    void showCustomPaletteForTests(int scroll) {
+        for (size_t t = 0; t < paletteTabs().size(); ++t)
+            for (const PalettePanel& p : paletteTabs()[t].panels)
+                if (std::string(p.name) == "Custom") tab_ = static_cast<int>(t) + 3;
+        panelScroll_[static_cast<int>(dock::Panel::Palette)] = scroll;
+    }
     bool enemyTemplateOpenForTests() const { return mode_ == Mode::EnemyTemplate; }
     int placeSounds() const { return placeSoundCount_; }
     bool themeMenuOpen() const { return mode_ == Mode::Theme; }  // tests: the theme picker
