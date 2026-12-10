@@ -277,7 +277,7 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.startPlaytest(60, 208);
             auto take = [&](Item::Kind kind, int type) {
                 const int before = v.score();
-                v.addPreviewItem(kind, 3, 13, type);
+                v.addPreviewItem(kind, 3, 13, 0, type);
                 for (int i = 0; i < 100 && v.score() == before; ++i) v.tick();
                 return v.score() > before;
             };
