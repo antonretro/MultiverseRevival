@@ -150,6 +150,17 @@ std::string styleSubLine(const std::string& id) {
         return p->author.empty() ? std::string("Fan made") : "Fan made - " + p->author;
     return StyleCatalog::secondaryName(id);
 }
+
+// Where to break a name over two lines: the last space whose first part still fits, else the first space; npos = no space.
+template <typename Fits>
+size_t wrapAt(const std::string& s, Fits fits) {
+    size_t best = std::string::npos;
+    for (size_t sp = s.find(' '); sp != std::string::npos; sp = s.find(' ', sp + 1)) {
+        if (best != std::string::npos && !fits(s.substr(0, sp))) break;
+        best = sp;
+    }
+    return best;
+}
 // A style marked experimental (ThemeSettings "MvrExperimental": true, ours; Anthony 2026-12-01: Wonder and SM64 are
 // experimental, worked on after 1.0): the picker lists it in its own Experimental tab, never the main list. SM64 counts
 // even where its data has no key yet (older play copies). Read once per style.
@@ -1119,9 +1130,25 @@ void Editor::drawThemeMenu() {
         const unsigned on = f && !themeGrid_ ? edlook::accentText() : f ? edlook::focus() : edlook::text();
         const unsigned dim = f && !themeGrid_ ? edlook::accentText() : edlook::textDim();
         const int tx = row.x + 3 + static_cast<int>(iconW) + 6;
-        const std::string full = styleSubLine(st);
+        std::string full = styleSubLine(st);
         std::string shown = StyleCatalog::displayName(st);
-        while (shown.size() > 3 && uiTextW(shown, 9) > row.x + row.w - tx - 2) shown.pop_back();
+        const int textW = row.x + row.w - tx - 2;
+        // A full name too long for the row (most "Super Mario ..." names) wraps onto the second line instead of being cut to
+        // "Super Mario..." on every row (row 109); an official style's code line gives way to it.
+        std::string second;
+        if (uiTextW(shown, 9) > textW && !StyleCatalog::fanMade(st))
+            if (const size_t sp = wrapAt(shown, [&](const std::string& s) { return uiTextW(s, 8) <= textW; }); sp != std::string::npos) {
+                second = shown.substr(sp + 1);
+                shown.resize(sp);
+                full.clear();
+            }
+        if (!second.empty()) {
+            while (second.size() > 3 && uiTextW(second, 8) > textW) second.pop_back();
+            uiText(shown, tx, y + 2, on, BitmapFont::Align::Left, false, 8);
+            uiText(second, tx, y + 12, on, BitmapFont::Align::Left, false, 8);
+            continue;
+        }
+        while (shown.size() > 3 && uiTextW(shown, 9) > textW) shown.pop_back();
         uiText(shown, tx, y + (!full.empty() ? 2 : 7), on, BitmapFont::Align::Left, false, 9);
         if (!full.empty()) {
             std::string fn = full;
@@ -1321,7 +1348,17 @@ void Editor::drawThemeKit() {
         const kit::Argb on = f && !themeGrid_ ? K.accentText : K.text;
         const kit::Argb dim = f && !themeGrid_ ? kit::withAlpha(K.accentText, 0.8f) : K.textDim;
         const float tx = pic.x + iconW + 5;
-        const std::string shown = kit::fit(StyleCatalog::displayName(st), kTxt, row.x + row.w - tx - 3, kit::Weight::Bold);
+        const float textW = row.x + row.w - tx - 3;
+        const std::string name = StyleCatalog::displayName(st);
+        // Too long for one line (row 109): the full name wraps over both lines (bold, then regular) instead of "Super Mario...".
+        if (kit::textW(name, kTxt, kit::Weight::Bold) > textW && !StyleCatalog::fanMade(st))
+            if (const size_t sp = wrapAt(name, [&](const std::string& s) { return kit::textW(s, kTxt, kit::Weight::Bold) <= textW; });
+                sp != std::string::npos) {
+                kit::text(r_, kit::fit(name.substr(0, sp), kTxt, textW, kit::Weight::Bold), tx, y + 2.5f, kTxt, on, kit::Align::Left, kit::Weight::Bold);
+                kit::text(r_, kit::fit(name.substr(sp + 1), kTxt, textW), tx, y + 11.5f, kTxt, on, kit::Align::Left);
+                continue;
+            }
+        const std::string shown = kit::fit(name, kTxt, textW, kit::Weight::Bold);
         const std::string sub = styleSubLine(st);
         if (!sub.empty()) {
             kit::text(r_, shown, tx, y + 2.5f, kTxt, on, kit::Align::Left, kit::Weight::Bold);
