@@ -67,7 +67,7 @@ const std::vector<DockItem> kMenuItems[] = {
     {{"test", "Play-test", "F5"}, {"fromcursor", "Play from the cursor", "Ctrl+Enter"}, {"teststart", "Test from start", "F6"}, {"ingame", "Play in game", ""},
      {"replay", "Replay last test", ""}, {"playbot", "Set test start", ""}, {"botcheck", "Can this be beaten? (bot)", ""}, {"botwatch", "Watch bot play", ""},
      {"botsettings", "Bot settings...", ""}},
-    {{"resetlayout", "Reset layout", ""}, {"classic", "Classic (pixel) layout", ""}, {"hotbar", "Mario Maker toolbar", ""},
+    {{"resetlayout", "Reset layout", ""}, {"hotbar", "Mario Maker toolbar", ""},
      {"inventory", "Inventory", "Ctrl+K"},
      {"win:Palette", "Palette", ""}, {"win:Properties", "Properties", ""}, {"win:Layers", "Layers", ""},
      {"win:Objects", "Objects list", ""}, {"win:Minimap", "Minimap", ""}, {"win:History", "History", ""}},
@@ -76,7 +76,7 @@ const std::vector<DockItem> kMenuItems[] = {
     // menu kept only what changes the view (it was 29 rows: "the view thing is horrible, it's this massive long thing").
     {{"uismall", "Editor size: Small", ""}, {"uimed", "Editor size: Medium", ""}, {"uilarge", "Editor size: Large", ""},
      {"smoothfont", "Smooth UI font", ""}, {"recent", "Recent row", ""}, {"unfinished", "Show unfinished objects", ""},
-     {"unavailable", "Show objects with no art in this style", ""}, {"classic", "Classic layout", ""},
+     {"unavailable", "Show objects with no art in this style", ""}, 
      {"lookmenu", "Colour theme...", ""}},
     // kLookMenu: Preferences > Colour theme (app-wide, Options > UI theme too).
     {{"look0", "Dark", ""}, {"look1", "Light", ""}, {"look2", "Classic", ""}, {"look3", "High Contrast", ""},
@@ -104,7 +104,7 @@ void Editor::loadUiPrefs() {
         try { return j.value(key, def); } catch (const std::exception&) { return def; }
     };
     const int version = get("Version", 1);
-    classic_ = get("Classic", false);
+    classic_ = false;  // Anthony: the Classic layout is removed; a saved "Classic": true is ignored
     // v1 saved the old, too small default; v2-v4 could hold a Large set by accident (Ctrl + used to change the UI size):
     // those start at the default, Small, once (Anthony 2026-12-02: "why is everything huge... I want the default to be
     // way smaller"). v5 (ship 70) reset to Medium, so v6 resets once more, to Small. The preset sizes themselves
