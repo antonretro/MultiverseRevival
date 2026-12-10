@@ -59,10 +59,15 @@ def pose(big, name):
         p.update(neck=neck, head=head, hands=[a(neck, 40, arm), a(neck, 80, arm)],
                  feet=[(cx + 1, fy), (cx + 5, fy)], knees=[a(hip, 8, leg / 2), a(hip, 26, leg / 2)])
     elif name in ("climb1", "climb2"):
+        # Seen from behind, hugging the vine: one hand reaching high, the other low, the opposite knee drawn up. The elbows
+        # bend outward so both arms clear the big round head (straight arms were hidden behind it and he seemed to stand).
         f = 1 if name == "climb1" else -1
-        p.update(hands=[(cx - 3.2, neck[1] - 3.0 * f), (cx + 3.2, neck[1] + 3.0 * f)],
-                 feet=[(cx - 2, fy - (2.5 if f > 0 else 0)), (cx + 2, fy - (0 if f > 0 else 2.5))],
-                 knees=[a(hip, -14, leg / 2), a(hip, 14, leg / 2)])
+        up = lambda side: side == -f                       # climb1: left hand high
+        sides = (-1, 1)
+        p.update(elbows=[(cx + k * 5.5, neck[1] + (-1 if up(k) else 3)) for k in sides],
+                 hands=[(cx + k * 6.5, neck[1] + (-7 if up(k) else -1)) for k in sides],
+                 knees=[(cx + k * 5.0, hip[1] + (4 if up(k) else 2)) for k in sides],
+                 feet=[(cx + k * 2.5, fy - (0 if up(k) else 3)) for k in sides])
     elif name == "die":
         hip = (cx, fy - leg - 2)
         neck = (cx, hip[1] - tor); head = (cx, neck[1] - r)
@@ -97,8 +102,8 @@ SMALL = {
     "crouch": dict(h=(8, 7), hip=(8, 12), hands=[(5, 12), (11, 11)], legs=[((11, 13), (11, 15)), ((5, 13), (5, 15))]),
     "die":    dict(h=(7, 3), hip=(7, 10), hands=[(3, 6), (11, 6)], legs=[((5, 12), (4, 14)), ((9, 12), (10, 14))], x=True),
     "skid":   dict(h=(5, 4), hip=(7, 11), hands=[(9, 9), (11, 11)], legs=[((8, 13), (8, 15)), ((11, 13), (12, 15))]),
-    "climb1": dict(h=(7, 4), hip=(7, 11), hands=[(4, 5), (10, 10)], legs=[((5, 13), (5, 14)), ((9, 12), (9, 15))]),
-    "climb2": dict(h=(7, 4), hip=(7, 11), hands=[(4, 10), (10, 5)], legs=[((5, 12), (5, 15)), ((9, 13), (9, 14))]),
+    "climb1": dict(h=(7, 4), hip=(7, 11), elbows=[(3, 8), (11, 10)], hands=[(2, 3), (12, 7)], legs=[((4, 13), (5, 15)), ((10, 12), (9, 13))]),
+    "climb2": dict(h=(7, 4), hip=(7, 11), elbows=[(3, 10), (11, 8)], hands=[(2, 7), (12, 3)], legs=[((4, 12), (5, 13)), ((10, 13), (9, 15))]),
 }
 
 
@@ -115,7 +120,9 @@ def draw_small(name, band=BAND):
     hip = p["hip"]
     _line(px, neck, hip, INK)
     sh = (neck[0] + (hip[0] - neck[0]) // 4, neck[1] + 1)
-    for h in p["hands"]: _line(px, sh, h, INK)
+    for i, h in enumerate(p["hands"]):
+        if "elbows" in p: _line(px, sh, p["elbows"][i], INK); _line(px, p["elbows"][i], h, INK)
+        else: _line(px, sh, h, INK)
     for k, f in p["legs"]: _line(px, hip, k, INK); _line(px, k, f, INK)
     for dx in (-2, -1, 0, 1, 2): px[hx + dx, hy - 1] = band        # headband across the forehead
     px[hx - 3, hy] = band; px[hx - 4, hy + 1] = band                # its tail
@@ -136,7 +143,9 @@ def draw(big, name, band=BAND):
     w = int(SS * (1.1 if big else 0.95))
     def line(a, b): d.line([S(a), S(b)], fill=INK, width=w)
     line(p["neck"], p["hip"])
-    for h in p["hands"]: line(p["neck"], h)
+    for i, h in enumerate(p["hands"]):
+        if "elbows" in p: line(p["neck"], p["elbows"][i]); line(p["elbows"][i], h)
+        else: line(p["neck"], h)
     for k, f in zip(p["knees"], p["feet"]): line(p["hip"], k); line(k, f)
     hx, hy = S(p["head"]); R = p["r"] * SS
     d.ellipse([hx - R, hy - R, hx + R, hy + R], fill=SKIN, outline=INK, width=w)
