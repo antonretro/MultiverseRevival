@@ -125,7 +125,7 @@ static void syntheticGoalTests(LevelViewer& v) {
     }
 }
 
-// SMB3 Goal Box ending (Mario 7.8): the card flies, Mario runs off, the time counts down from tick 220, no "COURSE CLEAR" text.
+// SMB3 Goal Box ending (Mario 7.8): the card flies, Mario runs off, the time counts down from tick 220, with the "COURSE CLEAR!" banner kept.
 // MVR_SHOT_DIR=<dir> saves frames of it for a visual check.
 static void goalBoxEndingTest(SDL_Renderer* r, LevelViewer& v) {
     Level lv = makeGoalLevel("card ending", nlohmann::json::array({ev(6028, 12, (Level::kPageTiles - 3) * 16)}));
