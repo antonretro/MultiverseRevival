@@ -102,11 +102,12 @@ struct GameConfig {
     // install, made on first run; the server uses it to count one like or report per install. Not a secret, not personal.
     std::string onlineServer = "https://levels.antonretro.com";
     std::string deviceKey;
-    // "BugReportDiscordUrl" (ours): the "Open Anthony's Discord" button of the "Bug report saved" window; "" (the default)
-    // hides the button and says the link is coming soon. "CommunityDiscordUrl" (ours): its "Open neoarc's Discord" button.
+    // "BugReportDiscordUrl" (ours): the "Open Anthony's Discord" button of the "Bug report saved" window (the AntonRetro
+    // Discord invite from antonretro.com); "" hides the button and says the link is coming soon. "CommunityDiscordUrl"
+    // (ours): its "Open neoarc's Discord" button (the public Mario Multiverse server invite).
     // Only https:// links are kept (game/screens/BugReportDialog.h).
-    std::string bugReportDiscordUrl;
-    std::string communityDiscordUrl = "https://discord.com/channels/927874561171677194";
+    std::string bugReportDiscordUrl = "https://discord.gg/APt8GzusZj";
+    std::string communityDiscordUrl = "https://discord.com/invite/mario-multiverse-public-927874561171677194";
     // "CheckForUpdates" (ours): ask <OnlineServer>/version.json once at startup (game/update/UpdateCheck.h). Options > Update check.
     bool checkUpdates = true;
     // "NeoarcPictures" (ours): LEVELS > ONLINE > neoarc's server shows each level's forum picture (from Discord's CDN). Options.
