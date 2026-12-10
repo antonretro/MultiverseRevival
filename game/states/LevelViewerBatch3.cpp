@@ -1620,7 +1620,7 @@ void LevelViewer::updateBatch3() {
             playSE("Cannon");
             if (const int shot = c.pendingShot()) {  // FireType 2 / 3 / 4: an item or a Bob-omb instead of a ball (Cannon.h)
                 c.clearPending();
-                const float dirX = (c.direction() == 0 || c.direction() == 1 || c.direction() == 7) ? 1.0f : (c.direction() == 2 || c.direction() == 6) ? 0.0f : -1.0f;
+                const float dirX = Cannon::sideOf(c.direction());
                 b3_.bobombs.emplace_back(c.x() + dirX * 12.0f, c.y(), shot == 3047, dirX <= 0);  // 3047 is ignited [C]
             }
         }
@@ -2325,20 +2325,42 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     // Every E_Cannon sheet in the data (NSMB, NSMBU, NSMBWii, MarioInKA, CandyArcade, the packs) names its parts "Head",
     // "Body" and "CannonBall"; the old names "Cannon" / "Idle" matched none, so every style drew the shared Enemy frames
     // 0x89 / 0x88 / 0x99 (SMW-looking art in NSMBU, #117). The sheet's names first, the old names and frames as the fallback.
-    // The head keeps the 8 px lift: the sheets' Head / Body offsets are bottom anchored like the shared frames.
-    // Head angle: every head picture (E_Cannon Head, shared 0x89) points UP, and Direction is 0 right, 1 down-right, 2 down,
-    // ... 6 up, 7 up-right (Cannon.h, the same table the ball flies by). So the head turns direction * 45 + 90 degrees
-    // (SDL turns clockwise). It turned direction * 45 from up: Direction 5 (up-left, Auto Ship) pointed down-left at the
-    // ground while its balls flew up-left, and Direction 0 pointed up while firing right (#117).
+    // Placement and angle measured on running Demo 2.1 (SMB, pixel-exact template match of Enemy 0x88 / 0x89, #117) [T]: the
+    // head (a picture pointing UP) turns Direction * 45 - 90 degrees clockwise around its middle (Direction 0 left, 2 up,
+    // 4 right, 6 down: Cannon.h), its middle 9 px above the cannon's Y; the body stands on Y. Aiming down (5, 6, 7) the cannon
+    // hangs: the body is mirrored upside down around Y - 8 and the head's middle is 7 px above Y. The head is drawn first, the
+    // body over it. The old draw put the head's middle 15 px up (its bottom anchor 8 px up) and used the mirrored direction table.
     {
         const ESheet* ces = enemySheet(6024);
         auto has = [&](const char* n) { const SpriteAnimation* a = ces ? ces->sheet.animation(n) : nullptr; return a && !a->frames.empty(); };
         const char* headAnim = has("Head") ? "Head" : "Cannon";
         const char* bodyAnim = has("Body") ? "Body" : "Idle";
         const bool sheetBall = has("CannonBall");
+        // The first picture a part draws with (the sheet's animation, else the shared Enemy frame): its offset and size place it.
+        auto partFrame = [&](const char* anim, int legacy) -> const SpriteFrame* {
+            if (ces)
+                if (const SpriteAnimation* a = ces->sheet.animation(anim); a && !a->frames.empty() && a->frames[0] >= 0 &&
+                                                                           a->frames[0] < static_cast<int>(ces->sheet.frames.size()))
+                    return &ces->sheet.frames[a->frames[0]];
+            const SpriteSheet* s = nullptr;
+            SDL_Texture* t = nullptr;
+            return sheetWithFrame("Enemy", legacy, s, t) ? &s->frames[legacy] : nullptr;
+        };
+        const SpriteFrame* hf = partFrame(headAnim, 0x89);
+        const SpriteFrame* bf = partFrame(bodyAnim, 0x88);
+        // Anchor (the frame's offset point) that puts the picture's middle at `mid`.
+        auto anchorFor = [](const SpriteFrame* f, float mid) { return f ? mid + f->oy - f->h * 0.5f : mid; };
         for (const Cannon& c : band(b3_.cannons, ObjBand::Low)) {
-            enemyFrame(6024, headAnim, 0x89, c.x(), c.y() - 8.0f, false, c.direction() * 45.0 + 90.0);
-            enemyFrame(6024, bodyAnim, 0x88, c.x(), c.y(), false, 0.0);
+            const int d = c.direction();
+            const bool hang = Cannon::hangs(d);
+            enemyFrame(6024, headAnim, 0x89, c.x(), anchorFor(hf, c.y() - (hang ? 7.0f : 9.0f)), false, Cannon::headDegrees(d));
+            if (hang) {
+                // Upside down = turned 180 and mirrored left-right; its middle mirrored around Y - 8.
+                const float standMid = bf ? c.y() - bf->oy + bf->h * 0.5f : c.y() - 6.0f;
+                enemyFrame(6024, bodyAnim, 0x88, c.x(), anchorFor(bf, 2.0f * (c.y() - 8.0f) - standMid), true, 180.0);
+            } else {
+                enemyFrame(6024, bodyAnim, 0x88, c.x(), c.y(), false, 0.0);
+            }
             for (const CannonBall& ball : c.balls()) {
                 if (!ball.active()) continue;
                 if (sheetBall) enemyFrame(6024, "CannonBall", 0x99, ball.x(), ball.y(), ball.vx() > 0);

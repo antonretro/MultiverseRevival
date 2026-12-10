@@ -62,8 +62,11 @@ private:
 // Original: Cannon (v7.8 class name; EventObjectFactory case 0x1788).
 // ctor @ 0x006a4b10, vf58 (shoot) @ 0x006a4e20, properties @ 0x006a4b80.
 // Status: confirmed unless marked.
-//   Direction  0: Right, 1: Down-Right, 2: Down, 3: Down-Left,
-//              4: Left, 5: Up-Left, 6: Up, 7: Up-Right                               (confirmed)
+//   Direction  0: Left, 1: Up-Left, 2: Up, 3: Up-Right,
+//              4: Right, 5: Down-Right, 6: Down, 7: Down-Left
+//              (#117: watched on running Demo 2.1, SMB AirShip test stage: Direction 0 balls fly left, 2 straight up, 3 up-right,
+//              4 right [T]. The old table, 0 Right / 2 Down / 6 Up, was the mirror of that: the shipped Airship cannon with
+//              Direction 7 near the map top fired up off the screen instead of down-left.)
 //   Interval   fires when age % (Interval * 24) == 23, Interval at least 1 (Cannon::vf42, Mario78 @0x00458xxx:
 //              `iVar7 % (iVar6 * 0x18) != 0x17` returns)                                (confirmed; the old "ticks" reading was wrong)
 //   Chance     0..100: after the timing test it fires only when rand % 100 <= Chance      (confirmed; Chance < rand%100 returns)
@@ -99,6 +102,16 @@ public:
     float y() const { return y_; }
     void setPosition(float x, float y) { x_ = x; y_ = y; }  // a crate lets it out (LevelViewer::releaseCrate)
     int direction() const { return dir_; }
+    // Flight angle in degrees, 0 = right, clockwise on screen (y down): Direction 0 is left, 2 up, 4 right, 6 down.
+    static float flightDegrees(int dir) { return static_cast<float>((180 + 45 * std::clamp(dir, 0, 7)) % 360); }
+    // -1 left, 0 straight up / down, +1 right (where a fired Bob-omb walks off to).
+    static float sideOf(int dir) { return (dir >= 3 && dir <= 5) ? 1.0f : (dir == 2 || dir == 6) ? 0.0f : -1.0f; }
+    // Drawing (#117, measured on running Demo 2.1, SMB): the head picture points UP and turns Direction * 45 - 90 degrees
+    // clockwise around its middle; the body stands on the cannon's Y. A cannon aiming down (Direction 5, 6, 7) hangs: its body
+    // is mirrored upside down around Y - 8 (the 16 px cell's middle). Head middle: Y - 9 standing, Y - 7 hanging [T]
+    // (Direction 7 hanging is by symmetry with 5 and 6 [I]).
+    static bool hangs(int dir) { return dir >= 5 && dir <= 7; }
+    static double headDegrees(int dir) { return std::clamp(dir, 0, 7) * 45.0 - 90.0; }
     int interval() const { return interval_; }
     const std::vector<CannonBall>& balls() const { return balls_; }
 
@@ -122,14 +135,10 @@ public:
     }
 
     void fire() {
-        // Compute launch velocity from 8-direction cardinal/diagonal angle
-        // 0=R, 1=DR, 2=D, 3=DL, 4=L, 5=UL, 6=U, 7=UR
-        static constexpr float kAngles[8] = {
-            0.0f, 45.0f, 90.0f, 135.0f, 180.0f, 225.0f, 270.0f, 315.0f
-        };
+        // Launch velocity from the 8 directions (screen y down): 0=L, 1=UL, 2=U, 3=UR, 4=R, 5=DR, 6=D, 7=DL (Demo 2.1 [T]).
         constexpr float kSpeed = 1.5f;
         constexpr float kDeg2Rad = 3.14159265f / 180.0f;
-        const float rad = kAngles[dir_] * kDeg2Rad;
+        const float rad = flightDegrees(dir_) * kDeg2Rad;
         const float vx = std::cos(rad) * kSpeed;
         const float vy = std::sin(rad) * kSpeed;
 
