@@ -5286,6 +5286,19 @@ LevelViewer::MarioPose LevelViewer::marioPose() const {
     return poseFor(look, a, a);
 }
 
+// How far the climb picture sits from the vine's centre line, from the sheet's own climb frames: the front hand (the last
+// opaque column ahead of the anchor) goes kGrip px past the centre, so it wraps the stem [I: Demo 2.1 writes no x on the
+// grab, Mario stays where he took hold from the side; ControllableObject.c, 7.8].
+float LevelViewer::climbHang(const SpriteSheet& look) const {
+    constexpr float kGrip = 2.0f;
+    static std::map<std::string, float> cache;
+    const auto found = cache.find(look.image);
+    if (found != cache.end()) return found->second;
+    const char* anim = look.animation("ClimbIdle") ? "ClimbIdle" : "Climb";
+    const costume::OpaqueBox box = costume::opaqueBox(look, anim, {anim}, spriteDirs_);
+    return cache[look.image] = box.ok ? std::max(0.0f, box.right - kGrip) : 0.0f;
+}
+
 void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
     drawPlayerSprite(cx, cy, alpha);
     drawWornHelmet(cx, cy);  // Anthony: the hat in front of Mario (it drew behind him: his cap showed through)
@@ -5338,7 +5351,10 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     // A costume whose art sits off its anchor gets a draw offset (costume::drawOffset; the sweep found them); never the box.
     const costume::DrawOffset fix = (worn && !roadmapCharacter_ && costume_ >= 0) ? costume::drawOffset(costume_) : costume::DrawOffset{};
     const float gs = player_.giant() ? 2.0f : 1.0f;  // giant: the offset scales with the sprite
-    const double dx = (player_.giant() ? px - ox * 2.0f : px - ox) + (flip ? -fix.dx : fix.dx) * gs;
+    // Side-view climb art: he hangs on one side of the stem with his front hand on it (SMB1), not centred over it.
+    // Drawing only (the box stays). The back view stays centred.
+    const double hang = (sheetAnim == "Climb" || sheetAnim == "ClimbIdle") ? climbHang(look) * gs : 0.0;
+    const double dx = (player_.giant() ? px - ox * 2.0f : px - ox) + (flip ? -fix.dx : fix.dx) * gs + (flip ? hang : -hang);
     const double dxDraw = (playing_ && !worldFree()) ? followPixel(dx, camDrawX_, cx) : dx;
     WorldDst dst = player_.giant() ? worldDst(dxDraw, py - f.oy * 2.0f + fix.dy * gs, f.w * 2, f.h * 2, cx, cy)
                                    : worldDst(dxDraw, py - f.oy + fix.dy, f.w, f.h, cx, cy);

@@ -763,6 +763,7 @@ private:
 
     SDL_Renderer* renderer_;
     std::string dataDir_;                   // primary data folder
+    float climbHang(const SpriteSheet& look) const;  // side-view climb picture: px off the vine's centre
     std::vector<std::string> dataDirs_;     // all data folders
     std::vector<size_t> levelRoots_;        // per level: index into dataDirs_
     std::vector<std::string> spriteDirs_;   // sprite search order for the open level (style first)
