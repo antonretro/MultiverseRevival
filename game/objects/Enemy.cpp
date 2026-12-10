@@ -63,9 +63,9 @@ void Enemy::floatFrozen(bool inWater, float gravity, const CollisionFn& c, uint3
 float Enemy::height() const {
     if (kind_ == Kind::Piranha) return sidePiranha() ? 16.0f : kPiranhaHeight;  // sideways: one row tall (Enemy.h x())
     if (kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa)
-        return 16.0f;  // #59c: walking Koopa = body from the feet, head not counted, and the shell, both 16 tall (Anthony; was 24+ walking / 14 shell) [guess, verify vs 2.1]
-    if (state_ == State::Walk && walkH_ > 14.0f) return walkH_;
-    return 14.0f;
+        return 16.0f * sizeScale();  // #59c: walking Koopa = body from the feet, head not counted, and the shell, both 16 tall (Anthony; was 24+ walking / 14 shell) [guess, verify vs 2.1]
+    if (state_ == State::Walk && walkH_ > 14.0f) return walkH_ * sizeScale();
+    return 14.0f * sizeScale();  // "PowerUp" big enemy: 2x (Enemy.h setBig)
 }
 
 bool Enemy::harmful() const {

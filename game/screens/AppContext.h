@@ -35,6 +35,7 @@
 #include "game/levels/Tutorial.h"
 #include "game/levels/WorldMap.h"
 #include "game/screens/AppScreen.h"
+#include "game/screens/BugReportDialog.h"
 #include "game/screens/Display.h"
 #include "game/screens/LaunchArgs.h"
 #include "game/screens/ScreenFlags.h"
@@ -280,6 +281,7 @@ struct AppContext {
     mvr::kit::Toasts gameToasts;  // short notes over any screen ("Saved to Gallery"), bottom right
     bool screenshotQueued = false;  // F12: the next frame is saved to <user dir>/Screenshots (game/screens/Screenshot.h)
     bool bugReportQueued = false;   // Shift+F12 / Pause > Report a bug: a BugReport zip of the next frame (game/screens/BugReport.h)
+    mvr::BugReportDialog bugDialog;  // "Bug report saved" over any screen once the zip is written (game/screens/BugReportDialog.h)
     std::vector<mail::Mail> mailAll;  // the inbox, built from the changelog (and the player's name)
     bool mailBuilt = false;
     MyLevelsScreen myLevels;

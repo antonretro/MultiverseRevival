@@ -129,6 +129,7 @@ void AppContext::tick() {
     touch.setItemButton((screen == ScreenId::Play || (screen == ScreenId::Editor && editor->playtesting())) &&
                         viewer.hasAbility(mvr::ability::ItemBox));
     mvr::Audio::get().pump();  // a song waiting for its background decode starts here, on any screen
+    if (bugDialog.active()) { bugDialog.update(ui); ui = {}; return; }  // "Bug report saved" is up: the screen behind waits
     if(int launch=workshop.takeLaunch();launch>=0){
         endRun();run=Run::None;fromHub=false;viewer.newGame();if(!openLevelOrToast((size_t)launch)){ui={};return;}workshop.started();viewer.setStopAtGoal(true);viewer.setPlaying(true);viewer.releaseInput();screen=ScreenId::Play;ui={};return;
     }
@@ -468,6 +469,7 @@ void AppContext::render(double alpha) {
     if(workshop.active()){mvr::kit::setStyle(viewer.styleName(),0,config.uiAccent);workshop.draw(r,skin);}  // D13: kit screen
     if (kitDemo.active()) kitDemo.draw(r, skin);
     if (osk.active()) osk.draw(r, skin);  // the on-screen keyboard over everything (3DS: also on the touch screen)
+    if (bugDialog.active()) bugDialog.draw(r, skin);  // "Bug report saved" (game/screens/BugReportDialog.h)
     if (flags().savesStats && mvr::stats::takeDirty()) saveConfig();  // the counters are saved between stages (D3)
     if (flags().savesStats && mvr::mail::takeDirty()) saveConfig();   // read / deleted mail
     if (flags().savesStats && mvr::shop::takeDirty()) saveConfig();   // coins spent, bought items
@@ -499,10 +501,7 @@ void AppContext::render(double alpha) {
             gameToasts.push("The bug report could not be saved", true);
         } else {
             mvr::anim::cue(mvr::UiSfx::Pop);
-            const std::filesystem::path p(zip);
-            gameToasts.push("Saved " + p.filename().string() + " in BugReports: send this file to AntonRetro", false);
-            const std::string url = "file:///" + p.parent_path().generic_string();  // opens the folder (the toast's "Open folder")
-            SDL_OpenURL(url.c_str());
+            bugDialog.open(zip, config.bugReportDiscordUrl, config.communityDiscordUrl);  // name, Open folder, the Discords, Close
         }
     }
     if (const std::string hop = viewer.takeHopNotice(); !hop.empty()) gameToasts.push(hop, true);  // a skipped stage hop (b6-polish3)
