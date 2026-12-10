@@ -58,6 +58,13 @@ public:
     }
 
     // Triggered on ground impact or head bonk from below
+    // Demo 2.1's POW quake [C]: its n-th kill in one quake scores this (FUN_005cb060; table at 0xc32f80 / 0xc33070, the
+    // 9th and later are the 10000 entry, which gives a 1UP here [I]).
+    static int comboScore(int n) {
+        constexpr int kScore[] = {100, 200, 400, 500, 1000, 2000, 4000, 8000};
+        return n < 8 ? kScore[n] : 10000;
+    }
+
     bool triggerQuake() {
         if (hitsLeft_ <= 0) return false;
         if (color_ != Color::Yellow) {

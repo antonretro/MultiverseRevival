@@ -331,6 +331,29 @@ bool LevelViewer::isBatch3Object(const std::string& group, int type) {
                                       type == 6039 || type == 2050);
 }
 
+// Demo 2.1's POW (FUN_004d1c30 + the stage quake FUN_005836d0 case 5) [C]: what the POW's box grown by 16 px touches is
+// knocked out; then every enemy on screen that stands on something (vf 0x408) is knocked out for the combo score
+// (FUN_005cb060), airborne ones are not; coins on screen fall.
+void LevelViewer::powQuake(float x, float feetY) {
+    playSE("Cannon");
+    b3_.quakeTimer = 24;  // the POW's state lasts 0x18 ticks [C]
+    const float l = static_cast<float>(camX_), t = static_cast<float>(camY_);
+    const float r = l + screenLayout().worldW, b = t + screenLayout().worldH;
+    const auto onScreen = [&](float ex, float ey) { return ex > l - 8.0f && ex < r + 8.0f && ey > t && ey < b + 16.0f; };
+    int combo = 0;
+    for (Enemy& e : enemies_) {
+        if (!e.active() || e.state() == Enemy::State::Gone) continue;
+        const bool touched = std::fabs(e.x() - x) < 32.0f && e.y() > feetY - 32.0f && e.y() < feetY + 32.0f;
+        if (!touched && !(e.standing() && onScreen(e.x(), e.y()))) continue;
+        e.knockAway(x);
+        const int points = PowBlock::comboScore(combo++);
+        score_ += points;
+        if (points == 10000) { ++lives_; playSE("1UP"); }
+    }
+    for (Item& it : items_)
+        if (it.state() == Item::State::Active && onScreen(it.x(), it.y())) it.shakeLoose();
+}
+
 // 6059 Magnet, Demo 2.1 FUN_00591a00 (stage setup) [C]: every enemy and crate whose box touches a magnet's hold box gets
 // "HeldByMagnet" (state 0x8a), then the magnets are gone (not drawn in play). Mario is never held. Items would be held too
 // in 2.1 (their vf 0x468 says yes); no level puts one on a magnet, so ours does not hold items [I].
@@ -1635,15 +1658,7 @@ void LevelViewer::updateBatch3() {
             heldPow_ = static_cast<int>(&pow - b3_.powBlocks.data());
             continue;
         }
-        if (pow.tick(stageGravity_, stageH, powSolid)) {
-            playSE("Cannon");
-            b3_.quakeTimer = 24;
-            for (Enemy& e : enemies_) {
-                if (e.active() && e.state() != Enemy::State::Gone) {
-                    e.knockAway(true);
-                }
-            }
-        }
+        if (pow.tick(stageGravity_, stageH, powSolid)) powQuake(pow.x(), pow.y());
     }
 
     // Light Blocks (6041).

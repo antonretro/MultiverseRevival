@@ -947,6 +947,12 @@ target_link_libraries(mvr_b6_yoshi_dj_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_b6_yoshi_dj_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Beta 6 small fixes (POW, Custom Enemy palette tiles): build/mvr_b6_small_tests [game data folder ...]
+add_executable(mvr_b6_small_tests tests/b6_small_test.cpp)
+target_link_libraries(mvr_b6_small_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_b6_small_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Yoshi in an SMB1 stage, one PNG: build/mvr_yoshi_smb1_snapshot <out png> <game data folder>...
 add_executable(mvr_yoshi_smb1_snapshot tests/yoshi_smb1_snapshot.cpp)
 target_link_libraries(mvr_yoshi_smb1_snapshot PRIVATE mvr_game SDL2::SDL2main)
