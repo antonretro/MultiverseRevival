@@ -4,7 +4,7 @@
 //      animations a style lacks are listed (they fall back to "LookoutRun", never nothing).
 //   B. Every enemy type: a kicked Koopa shell slides into it; the result (defeated or not, read from the clear-condition
 //      defeat counter, which sees every enemy list) is compared with Demo 2.1's canBeHit(5) answer for the class.
-//   build/mvr_chuck_sweep <data folder>...   (exit 1 on a failure in the set this pass fixed; known gaps are listed, not failed)
+//   build/mvr_chuck_sweep <data folder>...   (exit 1 on any shell result that differs from 2.1)
 #include <SDL.h>
 #include <SDL_image.h>
 #include <cmath>
@@ -60,6 +60,25 @@ static void styleSweep(LevelViewer& v) {
 
 struct Want { int type; const char* name; int expect; bool fixedHere; };  // expect: 1 dies, 0 immune, -1 not read
 
+// Does a kicked Koopa shell (or, `thrown`, a thrown Galoomba) put `type` at x = 12 tiles down within 90 ticks? -1: no shooter.
+static int runShot(LevelViewer& v, int type, bool thrown, bool ignited) {
+    const int shooter = thrown ? 3043 : 3002;
+    v.newLevel("shell sweep");
+    put(v, "Enemy", {{"Type", shooter}, {"X", 6 * 16.0 + 8.0}, {"Y", 208.0}});
+    put(v, "Enemy", {{"Type", type}, {"X", 12 * 16.0 + 8.0}, {"Y", 208.0}, {"Ignited", ignited ? 1 : 0}});
+    v.startPlaytest(20, 208);
+    Enemy* shell = nullptr;
+    for (Enemy& e : v.enemiesForTest())
+        if (e.type() == shooter && std::fabs(e.x() - (6 * 16.0f + 8.0f)) < 4.0f) shell = &e;
+    if (!shell) return -1;
+    if (thrown) shell->galoombaKick(true);
+    else shell->kick(0.0f);  // slides right, toward the target
+    for (int i = 0; i < 90; ++i) v.tick();
+    const auto& of = v.clearProgressForTests().enemiesOfType;
+    const auto it = of.find(type);
+    return it == of.end() ? 0 : it->second;
+}
+
 static void shellSweep(LevelViewer& v) {
     // Demo 2.1 canBeHit(5) (kicked shell, FUN_004686a0): base FUN_00568be0 yes; Wiggler 0x0048c000, Boo 0x00487da0, Dry Bones
     // 0x00483850, Buzzy 0x00478690 list 5: yes; Fish Bone 0x0048fff0 refuses only 2: yes; Thwomp 0x00482380 only 7/0x10/0x11: no.
@@ -71,34 +90,29 @@ static void shellSweep(LevelViewer& v) {
         {3031, "Chargin' Chuck", 1, true}, {3035, "Monty Mole", 1, true},    {3080, "Pokey", 1, true},
         {3015, "Hammer Bro", 1, true},    {3029, "Boomerang Bro", 1, true},  {3030, "Fire Bro", 1, true},
         {3023, "Sledge Bro", 1, true},    {3054, "Ice Bro", 1, true},        {3025, "Dry Bones", 1, true},
-        {3039, "Wiggler", 1, false},      {3033, "Boo", 1, false},           {3034, "Fish Bone", 1, false},
-        {3022, "Bob-omb", 1, false},      {3036, "Rocky Wrench", 1, false},  {3041, "Magikoopa", 1, false},
+        {3039, "Wiggler", 1, true},       {3033, "Boo", 1, true},            {3034, "Fish Bone", 1, true},
+        {3022, "Bob-omb", 1, true},      {3036, "Rocky Wrench", 1, true},   {3041, "Magikoopa", 1, true},
         {3024, "Thwomp", 0, false},       {3021, "Chain Chomp (staked)", 0, false},
     };
     std::printf("-- B. kicked shell vs every enemy type (2.1 canBeHit(5))\n");
     std::vector<std::string> gaps;
     for (const Want& w : wants) {
-        v.newLevel("shell sweep");
-        put(v, "Enemy", {{"Type", 3002}, {"X", 6 * 16.0 + 8.0}, {"Y", 208.0}});
-        put(v, "Enemy", {{"Type", w.type}, {"X", 12 * 16.0 + 8.0}, {"Y", 208.0}});
-        v.startPlaytest(20, 208);
-        Enemy* shell = nullptr;
-        for (Enemy& e : v.enemiesForTest())
-            if (e.type() == 3002 && std::fabs(e.x() - (6 * 16.0f + 8.0f)) < 4.0f) shell = &e;
-        if (!shell) { std::printf("  %-22s no shell\n", w.name); ++failures; continue; }
-        shell->kick(0.0f);  // slides right, toward the target
-        for (int i = 0; i < 90; ++i) v.tick();
-        const auto& of = v.clearProgressForTests().enemiesOfType;
-        const auto it = of.find(w.type);
-        // The shell itself is a 3002: for the Koopa target, two down means the target went too (the shell may be knocked by it).
-        const int down = it == of.end() ? 0 : it->second;
+        const int down = runShot(v, w.type, false, false);
+        if (down < 0) { std::printf("  %-22s no shell\n", w.name); ++failures; continue; }
+        // The shell itself is a 3002: for the Koopa target, a defeat may be the shell knocked by it.
         const bool died = w.type == 3002 ? down >= 1 : down > 0;
         const bool ok = w.expect < 0 || died == (w.expect == 1);
         std::printf("  %-22s 2.1 %-7s ours %-7s %s\n", w.name, w.expect == 1 ? "dies" : w.expect == 0 ? "immune" : "?",
                     died ? "dies" : "immune", ok ? "ok" : (w.fixedHere ? "FAIL" : "KNOWN GAP"));
-        if (!ok) { std::printf("    counts:"); for (const auto& [t, n] : of) std::printf(" %d=%d", t, n); std::puts(""); }
+        if (!ok) { std::printf("    counts:"); for (const auto& [t, n] : v.clearProgressForTests().enemiesOfType) std::printf(" %d=%d", t, n); std::puts(""); }
         if (!ok && w.fixedHere) ++failures;
         if (!ok && !w.fixedHere) gaps.push_back(w.name);
+    }
+    // A lit Bob-omb takes only kind 6 (FUN_0047ee10 [C]): the shell leaves it. A thrown Galoomba is the same projectile.
+    CHECK(runShot(v, 3022, false, true) == 0, "lit Bob-omb: a kicked shell does not knock it away");
+    for (const int t : {3001, 3039, 3033, 3034, 3022}) {
+        const std::string msg = "thrown Galoomba knocks out type " + std::to_string(t);
+        CHECK(runShot(v, t, true, false) > 0, msg.c_str());
     }
     std::printf("  known gaps (not in this pass):");
     for (const std::string& g : gaps) std::printf(" %s;", g.c_str());

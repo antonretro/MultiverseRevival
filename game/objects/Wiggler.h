@@ -46,6 +46,10 @@ public:
     void activate() { active_ = true; }
     void deactivate() { active_ = false; }
 
+    // A kicked shell (2.1 canBeHit(5), FUN_0048c000 [C]): one hit knocks the whole Wiggler away.
+    bool defeated() const { return defeated_; }
+    void knockOut() { defeated_ = true; active_ = false; }
+
     // Stomp reaction: Mario bounces, Wiggler gets angry!
     void triggerAnger() {
         if (!angry_) {
@@ -169,6 +173,7 @@ private:
     bool angry_ = false;
     bool faceLeft_ = true;
     bool active_ = true;
+    bool defeated_ = false;
     uint64_t tickCount_ = 0;
     std::array<Segment, 3> segments_{};
     std::deque<Segment> trail_;

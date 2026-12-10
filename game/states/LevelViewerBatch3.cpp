@@ -2524,7 +2524,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
 
     // Wigglers (3039).
     for (const Wiggler& w : band(b3_.wigglers, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.wigglers, w);
-        if (!w.active()) continue;
+        if (!w.active()) continue;  // (a knocked-out one is inactive too: its death ghost is drawn instead)
         // Every Wiggler picture (2.1 Enemy sheet frames 0x8c.., NSMB / NSMBU / NSMBWii E_Wiggler) faces RIGHT: mirror it while it
         // walks left so the head leads (it was mirrored the other way: walked backwards, row 63).
         const bool flip = w.isFaceLeft();
@@ -2614,6 +2614,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     // Ghost House & Extended Enemies.
     // Boo / Eerie: 0x4b = 75, over the pipes (FUN_00487f10 [C]).
     for (const BooEnemy& boo : band(b3_.boos, ObjBand::Top)) { const auto lerpHere = lerpScope(b3_.boos, boo);
+        if (boo.defeated()) continue;
         // Frames (2019 Boo::vfunction223 @ 0x0057e680 [C]): chasing (state 0x43) = 0x7a, the tongue-out face; stopped and
         // shy (0x46) = 0x7b, hands over the face. They were swapped, so a Boo looked shy while it chased (Anthony, Beta 6).
         // Facing: Boo always turns toward Mario (+0xc0 face-left set while it is right of him, vf110 / vf115 [C]). The

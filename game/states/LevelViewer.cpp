@@ -1146,9 +1146,9 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
 // enemies_, so every enemy class kept in another list was immune to shells. Demo 2.1: a kicked shell asks each object it meets
 // canBeHit(5) (vtable +0x3f8, FUN_004686a0 l.71476) and sends 0x4a [C]. Kind 5 is taken by the base class FUN_00568be0 (Bros,
 // Lakitu, Monty Mole, Rex, Chuck, Pokey, Goombrat ...), Dry Bones 0x00483850 and Chain Chomp 0x0047c570 (handled with the
-// chomps) [C]; Thwomp 0x00482380 refuses it [C]. Wiggler / Boo / Fish Bone / Bob-omb take kind 5 in 2.1 too [C] but have no
-// knock-out here yet (tests/batch3_objects_test.cpp lists them). Feet-y objects: touching = x within the shell's half width
-// + 8, feet inside the shell box's height + 16 [I].
+// chomps) [C]; Thwomp 0x00482380 refuses it [C]. Wiggler 0x0048c000, Boo 0x00487da0, Fish Bone 0x0048fff0 and a Bob-omb that
+// is not lit (0x0047ee10) take it too [C]. Feet-y objects: touching = x within the shell's half width + 8, feet inside the
+// shell box's height + 16 [I].
 int LevelViewer::shellHitOtherEnemies(float l, float top, float r, float bottom, float fromX) {
     int n = 0;
     const auto on = [&](float x, float feet) { return x + 8.0f > l && x - 8.0f < r && feet > top && feet - 16.0f < bottom; };
@@ -1197,6 +1197,29 @@ int LevelViewer::shellHitOtherEnemies(float l, float top, float r, float bottom,
         }
     for (PokeyEnemy& pk : b3_.pokeys)
         if (!pk.defeated() && on(pk.x(), pk.y())) { pk.bumpDefeat(); hit(); }
+    // spawnDeathGhost plays the kick and awards the kill itself.
+    for (Wiggler& w : b3_.wigglers)
+        if (w.active() && on(w.x(), w.y())) {
+            for (const auto& seg : w.segments())  // the body goes with the head: one kill, one sound
+                b3_.deathGhosts.push_back({3039, "Walk", 0x8d, seg.x, seg.y, seg.x >= fromX ? 1.0f : -1.0f, -3.0f, w.isFaceLeft(), 0});
+            spawnDeathGhost(3039, "Walk", 0x8c, w.x(), w.y(), !w.isFaceLeft(), fromX);
+            w.knockOut();
+            ++n;
+        }
+    for (BooEnemy& boo : b3_.boos)
+        if (!boo.defeated() && on(boo.x(), boo.y())) {
+            spawnDeathGhost(3033, "Idle", 0x7a, boo.x(), boo.y(), player_.x() > boo.x(), fromX);
+            boo.knockOut();
+            ++n;
+        }
+    for (FishBone& fb : b3_.fishBones)
+        if (!fb.gone() && on(fb.x(), fb.y())) {
+            spawnDeathGhost(3034, "Swim", 0x7c, fb.x(), fb.y(), !(fb.charging() && player_.x() > fb.x()), fromX);
+            fb.knockOut();
+            ++n;
+        }
+    for (Bobomb& b : b3_.bobombs)
+        if (!b.defeated() && on(b.x(), b.y()) && b.knockAway(fromX)) hit();
     return n;
 }
 
