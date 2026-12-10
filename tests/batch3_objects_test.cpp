@@ -396,6 +396,68 @@ static void expandedBatch3() {
         SpeechPoint orig(100, 160, 1, 1, "Hi", 0, true, false, 2, false);
         CHECK(orig.tick(true), "Automatic: a Speech Point starts on touch, as the original");
     }
+    {  // Beta 6: an NPC falls when the ground under it goes (Toad on a broken crate); one on the ground never moves
+        bool floorGone = false;
+        auto c = [&](int tx, int ty) {
+            (void)tx;
+            if (ty == 20) return TileCollision::Solid;                    // the floor at y 320
+            if (ty == 12 && !floorGone) return TileCollision::Solid;      // a ledge at y 192
+            return TileCollision::None;
+        };
+        NonPlayerCharacter toad(100, 192, 1, NonPlayerCharacter::Trigger::Touch, "HI");
+        for (int i = 0; i < 30; ++i) toad.tickFall(c, 0.33f, nullptr);
+        CHECK(toad.y() == 192.0f && toad.x() == 100.0f && toad.vy() == 0.0f, "NPC fall: standing on ground it never moves");
+        floorGone = true;
+        toad.tickFall(c, 0.33f, nullptr);
+        CHECK(toad.y() > 192.0f, "NPC fall: the ground under it removed -> it falls");
+        float maxStep = 0.0f, prev = toad.y();
+        for (int i = 0; i < 200; ++i) { toad.tickFall(c, 0.33f, nullptr); maxStep = std::max(maxStep, toad.y() - prev); prev = toad.y(); }
+        CHECK(toad.y() == 320.0f && toad.vy() == 0.0f && maxStep <= 4.0f, "NPC fall: items' gravity (max 4 a tick), lands on the floor");
+        // On a crate box: the box goes -> falls to the floor
+        std::vector<SolidBox> boxes{{92.0f, 288.0f, 124.0f, 320.0f}};
+        NonPlayerCharacter onCrate(108, 288, 1, NonPlayerCharacter::Trigger::Touch, "HI");
+        for (int i = 0; i < 10; ++i) onCrate.tickFall(c, 0.33f, &boxes);
+        CHECK(onCrate.y() == 288.0f, "NPC fall: standing on a crate it stays");
+        boxes.clear();
+        for (int i = 0; i < 100; ++i) onCrate.tickFall(c, 0.33f, &boxes);
+        CHECK(onCrate.y() == 320.0f, "NPC fall: crate broken -> lands on the floor under it");
+        // Placed in mid-air by its author: stays (only an NPC that stood on something falls)
+        NonPlayerCharacter floating(100, 100, 2, NonPlayerCharacter::Trigger::Touch, "SIGN");
+        for (int i = 0; i < 30; ++i) floating.tickFall(c, 0.33f, nullptr);
+        CHECK(floating.y() == 100.0f, "NPC fall: one placed in mid-air stays put");
+        // Into a pit: the floor under it goes too -> past the level bottom (512) it is gone, never talks again
+        auto pit = [&](int, int ty) { return ty == 12 && !floorGone ? TileCollision::Solid : TileCollision::None; };
+        floorGone = false;
+        NonPlayerCharacter faller(100, 192, 1, NonPlayerCharacter::Trigger::Touch, "HI");
+        faller.tickFall(pit, 0.33f, nullptr, 512.0f);
+        floorGone = true;
+        for (int i = 0; i < 400; ++i) faller.tickFall(pit, 0.33f, nullptr, 512.0f);
+        CHECK(faller.gone() && faller.y() <= 512.0f + 64.0f + 4.0f, "NPC fall: into a pit it is gone below the level (not falling forever)");
+        CHECK(!faller.checkTrigger(faller.x(), faller.y(), 0, 0, true) && !faller.inRange() && !faller.isTalking(),
+              "NPC fall: a gone NPC never talks");
+    }
+    {  // Beta 6: a box opened during the after-hit blink shows Mario fully; the blink is drawing only
+        bool hiddenSomewhere = false, hiddenWithBox = false;
+        for (int t = 1; t <= 120; ++t) {
+            hiddenSomewhere = hiddenSomewhere || LevelViewer::playerBlinkHidden(t, 0, 0, false, true, t, false);
+            hiddenWithBox = hiddenWithBox || LevelViewer::playerBlinkHidden(t, 0, 0, false, true, t, true) ||
+                            LevelViewer::playerBlinkHidden(0, 0, 40, false, true, t, true);
+        }
+        CHECK(hiddenSomewhere && !hiddenWithBox, "Blink: invincible Mario blinks, but never while a dialogue box is open");
+        CHECK(LevelViewer::playerBlinkHidden(2, 0, 0, false, true, 0, false), "Blink: the off frame without a box is still off");
+    }
+    {  // Beta 6 debris (Demo 2.1 FUN_004c7180 / FUN_004ccf40)
+        float vy = -6.0f;
+        int ticks = 0;
+        while (vy < 4.0f) { vy = LevelViewer::brickDebrisNextVy(vy); ++ticks; }
+        CHECK(ticks == 40, "Brick debris: +0.25 a tick from -6 to 4 (40 ticks)");
+        for (int i = 0; i < 500; ++i) vy = LevelViewer::brickDebrisNextVy(vy);
+        CHECK(vy == 5.0f, "Brick debris: then +0.01, at most 5.0");
+        CHECK(LevelViewer::cratePieceBounces(true, false, 0.0f, 200.0f, 2.0f), "Crate piece: bounce byte, first landing -> bounces");
+        CHECK(!LevelViewer::cratePieceBounces(true, true, 200.0f, 200.0f, 2.0f), "Crate piece: same ground again -> falls through");
+        CHECK(!LevelViewer::cratePieceBounces(false, false, 0.0f, 200.0f, 2.0f), "Crate piece: no bounce byte -> falls through (no resting)");
+        CHECK(LevelViewer::cratePieceBounces(true, true, 200.0f, 150.0f, 2.0f), "Crate piece: higher ground -> bounces again");
+    }
     CHECK(npc.facesPlayer() && NonPlayerCharacter(0, 0, 1).facesPlayer(), "NPC: characters (neoarc, Toad) turn to face Mario");
     CHECK(!NonPlayerCharacter(0, 0, NonPlayerCharacter::kNpcSignBoard).facesPlayer(), "NPC: a Sign Board never flips with Mario");
     {  // Talk range (v7.8 vf38): |dy| < 24, |dx| < 32 (Touch) / 24 (Up); Mario on the tile beside the NPC can talk

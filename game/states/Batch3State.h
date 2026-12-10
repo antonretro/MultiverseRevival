@@ -92,8 +92,9 @@ struct Batch3State {
     // What a broken crate gives back this tick, added to the stage lists at the end of the tick (LevelViewer::flushCrateReleases).
     std::vector<std::function<void()>> crateOut;
     // A broken crate's pieces, EffectCrateDebris 0x13cf (FUN_00502ee0 spawns them, tick @004ccf40) [C]: Crate.png frame `frame`,
-    // turned by `angle` degrees, a 12 x 12 box. bounce: the 50% roll of the constructor (+0x138 byte), one bounce on landing.
-    struct CratePiece { float x, y, vx, vy, angle, spin; int frame, age; bool bounce, bounced, onGround; };
+    // turned by `angle` degrees, a 12 x 12 box. bounce: the 50% roll of the constructor (+0x138 byte); it bounces on landing
+    // (again only on higher ground than lastBounceY), else it falls through the ground and off the screen.
+    struct CratePiece { float x, y, vx, vy, angle, spin; int frame, age; bool bounce, bounced, onGround; float lastBounceY; };
     std::vector<CratePiece> cratePieces;
     // A defeated Batch 3 enemy flying off (LevelViewer::spawnDeathGhost): knocked up (vy -3), upside down, falling off the screen.
     struct DeathGhost { int type; const char* anim; int frame; float x, y, vx, vy; bool flip; int age; };

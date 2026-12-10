@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include <nlohmann/json.hpp>
+#include "game/physics/TileCollision.h"
 
 namespace mvr {
 
@@ -171,6 +172,7 @@ public:
     // centre 16 px away), not only when the boxes overlap. By the author's Trigger, also with press-to-talk on.
     static constexpr float kTalkRangeY = 24.0f, kTalkRangeTouch = 32.0f, kTalkRangeUp = 24.0f;
     bool inTalkRange(float mx, float my) const {
+        if (gone_) return false;  // fell out of the stage (tickFall)
         const float side = trigger_ == Trigger::Touch ? kTalkRangeTouch : kTalkRangeUp;
         return std::fabs(y_ - my) < kTalkRangeY && std::fabs(x_ - mx) < side;
     }
@@ -199,6 +201,75 @@ public:
     // A Touch NPC that wanted to talk in the same tick as a nearer one: it tries again once that talk is over (its walk-up
     // is not used up). An Up NPC's press is used up.
     void deferTalk() { wasNear_ = false; }
+
+    // Falling (Beta 6, Anthony: Toad stayed floating after the crate under him broke). v7.8 NonPlayerCharacter vf146
+    // @00449170 [C] lands the NPC: on ground (vf19 mask 3) with vy >= 0 and the ground above its feet -> y = ground, vy = 0
+    // (NonPlayerCharacter.c:633-640); its gravity comes from the base class [value not located]. Ours: the items' fall
+    // (Item::tick: vy + stage gravity, at most 4 a tick), landing on Solid / SemiSolid tiles and solid boxes (crates).
+    // Only an NPC that stood on something at the start falls once that is gone (ours, so a sign or person an author put
+    // in mid-air stays put); one standing on ground never moves. Feet = (x, y); 7 px either side, as the items.
+    static constexpr float kFallHalfWidth = 7.0f, kMaxFall = 4.0f;
+    template <class Collide>
+    static bool groundAt(const Collide& c, const std::vector<SolidBox>* boxes, float x, float y, float prevY) {
+        const float half = kFallHalfWidth;
+        if (boxes)
+            for (const SolidBox& b : *boxes)
+                if (x + half > b.l && x - half < b.r && prevY <= b.t + kSolidBoxStep && y >= b.t) return true;
+        constexpr float T = 16.0f;
+        const int ty = static_cast<int>(std::floor(y / T));
+        for (int tx = static_cast<int>(std::floor((x - half) / T)); tx <= static_cast<int>(std::floor((x + half - 0.01f) / T)); ++tx) {
+            const TileCollision k = c(tx, ty);
+            if (k == TileCollision::Solid || (k == TileCollision::SemiSolid && prevY <= ty * T + 0.01f)) return true;
+        }
+        return false;
+    }
+    // Supported right now: a tile or box top at its feet (within half a pixel below them).
+    template <class Collide>
+    bool supported(const Collide& c, const std::vector<SolidBox>* boxes) const {
+        return groundAt(c, boxes, x_, y_ + 0.5f, y_);
+    }
+    // Once per tick in play. c(tx, ty) -> TileCollision; boxes: the crates' boxes (may be null). levelBottom: the stage's
+    // bottom edge; one that falls 64 px past it (a pit) is gone, as the items (Item.h setLevelBottom): not moved or talked
+    // to again (LevelViewer removes it).
+    template <class Collide>
+    void tickFall(const Collide& c, float gravity, const std::vector<SolidBox>* boxes, float levelBottom = 1.0e9f) {
+        if (gone_) return;
+        if (y_ > levelBottom + 64.0f) {
+            gone_ = true;
+            vy_ = 0.0f;
+            talking_ = false;
+            wasNear_ = false;  // no press-to-talk prompt over it
+            return;
+        }
+        if (!fallChecked_) {  // the first tick: did it start on something?
+            fallChecked_ = true;
+            canFall_ = supported(c, boxes);
+        }
+        if (!canFall_) return;
+        if (vy_ == 0.0f && supported(c, boxes)) return;  // standing: not moved at all
+        vy_ = std::min(vy_ + gravity, kMaxFall);
+        const float prevY = y_;
+        const float ny = y_ + vy_;
+        // Land on the first ground between the old and new feet (a box top, else the tile row the feet reach).
+        if (boxes)
+            for (const SolidBox& b : *boxes)
+                if (x_ + kFallHalfWidth > b.l && x_ - kFallHalfWidth < b.r && prevY <= b.t + kSolidBoxStep && ny >= b.t) {
+                    y_ = b.t;
+                    vy_ = 0.0f;
+                    return;
+                }
+        constexpr float T = 16.0f;
+        const int ty = static_cast<int>(std::floor(ny / T));
+        if (ty * T > prevY - 0.01f && groundAt(c, nullptr, x_, ny, prevY)) {
+            y_ = static_cast<float>(ty) * T;
+            vy_ = 0.0f;
+            return;
+        }
+        y_ = ny;
+    }
+    float vy() const { return vy_; }
+    bool gone() const { return gone_; }
+    void setPosition(float x, float y) { x_ = x; y_ = y; }
     // Mario stands in the talk area (as of the last checkTrigger): the press-to-talk prompt shows over this NPC.
     bool inRange() const { return wasNear_; }
     bool waitsForPress(bool pressToTalk) const { return pressToTalk || trigger_ == Trigger::UpButton; }
@@ -222,6 +293,10 @@ private:
     bool talkedOnce_ = false;
     int revealedChars_ = 0;
     int charTimer_ = 0;
+    float vy_ = 0.0f;          // falling speed (tickFall)
+    bool fallChecked_ = false; // the start-of-play support check is done
+    bool canFall_ = false;     // it stood on something at the start
+    bool gone_ = false;        // fell out of the stage (tickFall)
 };
 
 // One talk at a time (ours: with the v7.8 range two NPCs side by side could both start in one tick and one message was

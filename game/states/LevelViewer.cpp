@@ -1322,8 +1322,7 @@ void LevelViewer::updateItems() {
     auto collide = [this](int tx, int ty) { return collisionAt(tx, ty); };
     for (Bump& b : bumps_) ++b.t;
     bumps_.erase(std::remove_if(bumps_.begin(), bumps_.end(), [](const Bump& b) { return b.t > 8; }), bumps_.end());
-    for (Debris& d : debris_) { d.vy += stageGravity_ * 2; d.x += d.vx; d.y += d.vy; }
-    debris_.erase(std::remove_if(debris_.begin(), debris_.end(), [this](const Debris& d) { return d.y > level_.heightTiles * T + 32; }), debris_.end());
+    tickBrickDebris();
 
     const std::vector<SolidBox>* crates = crateBoxes();  // crates are solid to items (TileCollision.h SolidBox) [C 2.1]
     for (Item& it : items_) {
@@ -1558,7 +1557,29 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
             }
     drawFormProjectiles(cx, cy);
     drawBubbles(cx, cy);
-    // Brick debris: quarter-brick pieces from the tile sheet's brick (tile 1).
+}
+
+// EffectBrickDebris (0x138b) tick, Demo 2.1 FUN_004c7180 [C] (_global.c:143279): gone once off the screen (vf3a4; no age
+// limit); vy += 0.01 while vy >= 4.0, else 0.25 (DAT_00c3254c / 00c327b8 / 00c325b8), and vy at most 5.0 (00c327cc). The
+// screen margin is the crate pieces' (tickCratePieces) [I]. (Ours before: stage gravity x 2 = 0.66, no cap, removed only below
+// the level, so pieces that left the side lived on.)
+void LevelViewer::tickBrickDebris() {
+    for (Debris& d : debris_) {
+        d.vy = brickDebrisNextVy(d.vy);
+        d.x += d.vx;
+        d.y += d.vy;
+    }
+    const float bottom = camY_ + screenLayout().worldH + 32.0f;
+    const float left = camX_ - 32.0f, right = camX_ + screenLayout().worldW + 32.0f;
+    debris_.erase(std::remove_if(debris_.begin(), debris_.end(),
+                                 [&](const Debris& d) { return d.y > bottom || d.x < left || d.x > right; }),
+                  debris_.end());
+}
+
+// Brick debris: quarter-brick pieces from the tile sheet's brick (tile 1). Drawn at 0x51 = 81 like every effect (Demo 2.1
+// FUN_004c7200 [C]), with the crate pieces, over enemies and Mario (ours drew them at the item layer 47 before).
+void LevelViewer::drawBrickDebris(int cx, int cy) {
+    if (debris_.empty() || !textures_) return;
     if (SDL_Texture* tiles = textures_->get(theme_.tileImage))
         for (const Debris& d : debris_) { const auto lerpHere = lerpScope(debris_, d);
             SDL_Rect src{T, 0, 8, 8};
@@ -5091,8 +5112,9 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     SDL_Texture* sheet = textures_->get(look.image);
     if (!sheet) return;
     if (shapeActive_ && !shapeTo_.big && shapeTick_ % 2) return;  // shrinking: drawn on even ticks only (MarioBase draw, shape 1) [C]
-    if (invincibleTicks_ > 0 && dyingTicks_ == 0 && loseHpTicks_ == 0 && !shapeActive_ && (invincibleTicks_ / 2) % 2) return;  // blink
-    if (loseHpTicks_ > 0 && loseHpBlink_ && tick_ % 4 >= 2) return;  // GameStateLoseHP: drawn when t % 4 < 2 (confirmed)
+    // A dialogue / message box open (play waits): drawn fully, so a box opened on an "off" blink frame does not hide him for
+    // the whole talk (Anthony, Beta 6); the blink goes on when it closes. Drawing only: the timers are not touched.
+    if (playerBlinkHidden(invincibleTicks_, dyingTicks_, loseHpTicks_, shapeActive_, loseHpBlink_, tick_, dialogueBlocking())) return;
 
     const std::string marioAnim = playerAnimName(look);
     const std::string sheetAnim = worn ? costume::animationFor(marioAnim) : marioAnim;
@@ -5378,6 +5400,7 @@ void LevelViewer::render(double alpha) {
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) {
         drawEffects(cx, cy);      // effects: 81, above everything in the level
         drawCratePieces(cx, cy);  // EffectCrateDebris: 0x51 = 81 too (vf55 @004cd0d0 [C])
+        drawBrickDebris(cx, cy);  // EffectBrickDebris: 0x51 = 81 (FUN_004c7200 [C])
         drawDeathGhosts(cx, cy);  // a defeated enemy falling off the screen
     }
     if (!hideObjects_) drawSpeech(cx, cy);
