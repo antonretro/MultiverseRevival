@@ -273,9 +273,17 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
             auto at = [exact](float v) { return exact ? v : static_cast<float>(std::lround(v)); };
             for (const Lift& l : plat_.lifts) { const auto lerpHere = lerpScope(plat_.lifts, l);
                 if (l.type() == 7 || l.type() == 8) {  // rope over the pulley
+                    // The pulley stays put while the rope holds (pulleyY = y - anchor, the anchor pays out with y): the wheel,
+                    // the top rope and the rope's top end get no interpolation offset, only the rope's bottom end follows the
+                    // lift between ticks. A broken rope falls with its lift (whole thing offset, as drawn by the scope).
+                    double lox = 0, loy = 0;
+                    worldLerp(lox, loy);
+                    const bool fixedPulley = !l.fallen();
+                    const WorldLerpScope still(fixedPulley ? -lox : 0.0, fixedPulley ? -loy : 0.0);
+                    const double bx = fixedPulley ? lox : 0.0, by = fixedPulley ? loy : 0.0;  // the bottom end's offset
                     SDL_SetRenderDrawColor(renderer_, 224, 224, 224, 255);
                     const float mx = at(l.x()), py = at(l.pulleyY());
-                    drawWorldLine(renderer_, mx, py, mx, at(l.top()), cx, cy);
+                    drawWorldLine(renderer_, mx, py, mx + bx, at(l.top()) + by, cx, cy);
                     if (l.partner() >= 0 && l.type() == 7) {
                         const Lift& o = plat_.lifts[static_cast<size_t>(l.partner())];
                         drawWorldLine(renderer_, mx, py, at(o.x()), py, cx, cy);
