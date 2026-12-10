@@ -206,6 +206,46 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             drawFrame(r, s, retro, false, 1.0);
             savePng(readPixels(r, retro), retro.w, retro.h, shots + "/retro_cam37.43_416x240.png");
         }
+
+        // A pulley pair (Lift types 7 / 8) moving under Mario: between ticks the lift is drawn interpolated, but the pulley
+        // wheel is fixed (pulleyY = y - anchor, the anchor pays out with y), so frames at different alphas of the same tick
+        // must draw the wheel on the same pixels (review of the smooth-lifts change: it shook at 120 / 144 Hz).
+        bool tested = false;
+        for (size_t li = 0; li < s.levelCount() && !tested; ++li) {
+            s.setStopAtGoal(true);
+            s.openLevel(li);
+            s.startPlaytest();
+            int idx = -1;
+            for (size_t i = 0; i < s.platforms().lifts.size(); ++i)
+                if (s.platforms().lifts[i].type() == 7 && s.platforms().lifts[i].partner() >= 0) { idx = static_cast<int>(i); break; }
+            if (idx < 0) continue;
+            const Lift l0 = s.platforms().lifts[static_cast<size_t>(idx)];
+            s.startPlaytest(l0.x(), l0.top() - 1);
+            bool moving = false;
+            for (int t = 0; t < 30; ++t) {
+                s.tick();
+                const Lift& l = s.platforms().lifts[static_cast<size_t>(idx)];
+                if (t >= 5 && std::fabs(l.dy()) >= 1.0f && !l.fallen()) { moving = true; break; }
+            }
+            if (!moving) continue;
+            const Lift& l = s.platforms().lifts[static_cast<size_t>(idx)];
+            s.setCamera(std::floor(l.x() - 208), std::floor(l.pulleyY() - 60));
+            const int wx = static_cast<int>(std::lround(l.x() - s.cameraX())) - 3, wy = static_cast<int>(std::lround(l.pulleyY() - s.cameraY())) - 3;
+            auto wheel = [&](double alpha) {
+                drawFrame(r, s, retro, false, alpha);
+                const std::vector<uint32_t> px = readPixels(r, retro);
+                std::vector<uint32_t> w;
+                for (int y = wy; y < wy + 7; ++y)
+                    for (int x = wx; x < wx + 7; ++x)
+                        w.push_back(x >= 0 && y >= 0 && x < retro.w && y < retro.h ? px[static_cast<size_t>(y) * retro.w + x] : 0);
+                return w;
+            };
+            const std::vector<uint32_t> w1 = wheel(0.0), w2 = wheel(0.5), w3 = wheel(0.9);
+            std::printf("      level %zu: pulley lift moving %.1f px a tick, wheel at (%d, %d)\n", li, l.dy(), wx + 3, wy + 3);
+            CHECK(w1 == w2 && w1 == w3, "Pulley wheel stays put between ticks while its lift moves (alphas 0 / .5 / .9, Retro)");
+            tested = true;
+        }
+        if (!tested) std::printf("      (no level with a moving pulley lift: pulley check skipped)\n");
     }
     SDL_DestroyTexture(retro.tex);
     SDL_DestroyTexture(smooth.tex);

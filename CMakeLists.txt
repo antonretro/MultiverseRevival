@@ -1262,4 +1262,12 @@ if(NOT APPLE AND NOT MSVC)
     if(MINGW)
         target_link_options(mvr_draw_dump PRIVATE -static -static-libgcc -static-libstdc++)
     endif()
+    # build/mvr_smooth_lift_proof <out folder> <data folder>...: a moving lift's drawn x per frame in Smooth mode + a strip
+    # (Beta 6 smooth lifts; local only, built when asked for).
+    add_executable(mvr_smooth_lift_proof EXCLUDE_FROM_ALL tests/smooth_lift_proof.cpp)
+    target_link_libraries(mvr_smooth_lift_proof PRIVATE mvr_game SDL2::SDL2main)
+    target_link_options(mvr_smooth_lift_proof PRIVATE "LINKER:--wrap=SDL_RenderCopy,--wrap=SDL_RenderCopyF,--wrap=SDL_RenderCopyExF,--wrap=SDL_RenderDrawRect,--wrap=SDL_RenderDrawRectF")
+    if(MINGW)
+        target_link_options(mvr_smooth_lift_proof PRIVATE -static -static-libgcc -static-libstdc++)
+    endif()
 endif()

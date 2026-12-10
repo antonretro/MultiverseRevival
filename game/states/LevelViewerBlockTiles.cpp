@@ -119,8 +119,20 @@ void LevelViewer::drawBlockTiles(int cx, int cy) {
         drawFrame(fx, tex, d.frame(), d.x, d.y, cx, cy, d.dir < 0);
         SDL_SetTextureAlphaMod(tex, 255);
     }
-    for (const DonutLiftState& d : donuts_)
-        if (d.falling) drawTile(kDonut, d.tx * T - cx, d.ty * T - cy + static_cast<int>(d.fallOffset()));
+    for (const DonutLiftState& d : donuts_) {
+        if (!d.falling) continue;
+        const float off = d.fallOffset();
+        const int whole = static_cast<int>(off);
+        // Smooth (Options > Pixel grid off): the drop at its exact sub-pixel depth, between its last two ticks (Interp.h),
+        // through the shared world offset; Retro: whole pixels, as before.
+        double sub = 0;
+        if (worldFree()) {
+            const float prev = d.fallTicks > 0 ? static_cast<float>((d.fallTicks - 1) * (d.fallTicks - 1)) * 0.125f : off;
+            sub = (off - whole) + (prev - off) * (1.0 - std::clamp(alpha_, 0.0, 1.0));
+        }
+        const WorldLerpScope smooth(0, sub);
+        drawTile(kDonut, d.tx * T - cx, d.ty * T - cy + whole);
+    }
     for (const FlipBlockState& f : flipBlocks_)
         drawTile(static_cast<uint16_t>(FlipBlockState::frameFor(f.counter)), f.tx * T - cx,
                  f.ty * T - cy + FlipBlockState::bounceOffset(f.counter));

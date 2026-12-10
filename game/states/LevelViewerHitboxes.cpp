@@ -44,19 +44,27 @@ void LevelViewer::drawHitboxes(int cx, int cy) {
     SDL_BlendMode old = SDL_BLENDMODE_NONE;
     SDL_GetRenderDrawBlendMode(renderer_, &old);
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    // Each box is placed like its sprite (drawWorldRect): the same draw interpolation between the last two ticks
+    // (lerpScope / Mario's prevPX_) and, in Smooth, the same sub-pixel position, so at 120 / 144 Hz a box never steps
+    // or lags behind its sprite. Drawing only: the boxes themselves are the 60 Hz tick's.
     auto box = [&](double l, double t, double w, double h, Uint8 r, Uint8 g, Uint8 b, Uint8 a) {
         SDL_SetRenderDrawColor(renderer_, r, g, b, a);
-        const SDL_Rect rc{static_cast<int>(std::lround(l)) - cx, static_cast<int>(std::lround(t)) - cy,
-                          std::max(1, static_cast<int>(std::lround(w))), std::max(1, static_cast<int>(std::lround(h)))};
-        SDL_RenderDrawRect(renderer_, &rc);
+        drawWorldRect(renderer_, l, t, w, h, cx, cy);
     };
-    for (const Enemy& e : enemies_) box(e.x() - e.halfWidth(), e.y() - e.height(), e.halfWidth() * 2, e.height(), 255, 40, 40, 255);
+    for (const Enemy& e : enemies_) { const auto lerpHere = lerpScope(enemies_, e);
+        box(e.x() - e.halfWidth(), e.y() - e.height(), e.halfWidth() * 2, e.height(), 255, 40, 40, 255);
+    }
     {  // Mario's hurt box (enemy contact), cyan; the magenta terrain box is drawn by drawPlayer
+        double ox = 0, oy = 0;
+        interpOffset(prevPX_, prevPY_, player_.x(), player_.y(), alpha_, ox, oy);  // drawPlayerSprite's rule
+        const WorldLerpScope marioHere(ox, oy);
         float hl, ht, hr;
         hurtBox(hl, ht, hr);
         box(hl, ht, hr - hl, player_.y() - ht, 40, 230, 255, 255);
     }
-    for (const Item& it : items_) box(it.x() - it.halfWidth(), it.y() - T, it.halfWidth() * 2, T, 255, 220, 40, 255);
+    for (const Item& it : items_) { const auto lerpHere = lerpScope(items_, it);
+        box(it.x() - it.halfWidth(), it.y() - T, it.halfWidth() * 2, T, 255, 220, 40, 255);
+    }
     // Head-bump columns: the tile columns under the box width, in the row just above the head, while he rises.
     if (player_.vy() < 0) {
         const int l = static_cast<int>(std::floor((player_.x() - player_.halfWidth()) / T));
@@ -66,8 +74,7 @@ void LevelViewer::drawHitboxes(int cx, int cy) {
     }
     if (hitFlashTicks_ > 0) {
         SDL_SetRenderDrawColor(renderer_, 255, 255, 255, static_cast<Uint8>(std::min(200, hitFlashTicks_ * 18)));
-        const SDL_Rect rc{hitFlashTx_ * T - cx, hitFlashTy_ * T - cy, T, T};
-        SDL_RenderFillRect(renderer_, &rc);
+        drawWorldRect(renderer_, hitFlashTx_ * T, hitFlashTy_ * T, T, T, cx, cy, true);
     }
     SDL_SetRenderDrawBlendMode(renderer_, old);
 }

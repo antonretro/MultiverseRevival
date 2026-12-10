@@ -5166,9 +5166,8 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     if (showHitboxes()) {
         SDL_SetRenderDrawColor(renderer_, 255, 0, 255, 255);
         const float bh = player_.height();
-        SDL_Rect r{static_cast<int>(std::lround(px - player_.halfWidth())) - cx, static_cast<int>(std::lround(py - bh)) - cy,
-                   static_cast<int>(player_.halfWidth() * 2), static_cast<int>(std::lround(bh))};
-        SDL_RenderDrawRect(renderer_, &r);
+        // At the drawn (interpolated) position, placed like the sprite: smooth in Smooth, whole pixels in Retro.
+        drawWorldRect(renderer_, px - player_.halfWidth(), py - bh, player_.halfWidth() * 2, bh, cx, cy);
     }
     playerSpriteDrawn_ = true;
 }

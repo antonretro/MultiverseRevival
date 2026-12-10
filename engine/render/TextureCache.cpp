@@ -237,6 +237,22 @@ static bool snapped(SDL_Renderer* r, float x, float y, float w, float h, SDL_FRe
     return true;
 }
 
+int drawWorldRect(SDL_Renderer* r, double x, double y, double w, double h, int cx, int cy, bool fill) {
+    SDL_FRect f;
+    if (snapped(r, static_cast<float>(x - cx), static_cast<float>(y - cy), static_cast<float>(w), static_cast<float>(h), f))
+        return fill ? SDL_RenderFillRectF(r, &f) : SDL_RenderDrawRectF(r, &f);
+    const SDL_Rect i{worldScreenX(x, cx), worldScreenY(y, cy), std::max(1, static_cast<int>(std::lround(w))),
+                     std::max(1, static_cast<int>(std::lround(h)))};
+    return fill ? SDL_RenderFillRect(r, &i) : SDL_RenderDrawRect(r, &i);
+}
+
+int drawWorldLine(SDL_Renderer* r, double x0, double y0, double x1, double y1, int cx, int cy) {
+    if (freeNow(r))  // exact: the camera's sub-pixel part and the interpolation offset, like the pictures
+        return SDL_RenderDrawLineF(r, static_cast<float>(x0 - cx + gSubX + gLerpX), static_cast<float>(y0 - cy + gSubY + gLerpY),
+                                   static_cast<float>(x1 - cx + gSubX + gLerpX), static_cast<float>(y1 - cy + gSubY + gLerpY));
+    return SDL_RenderDrawLine(r, worldScreenX(x0, cx), worldScreenY(y0, cy), worldScreenX(x1, cx), worldScreenY(y1, cy));
+}
+
 int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst) {
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
