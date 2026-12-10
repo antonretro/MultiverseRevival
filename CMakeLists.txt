@@ -897,6 +897,12 @@ target_link_libraries(mvr_platforms_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_platforms_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Blue falling lift respawn time (default 1 s, Revival-only key RespawnTime, editor field): build/mvr_blue_plat_tests [game data folder ...]
+add_executable(mvr_blue_plat_tests tests/blue_plat_test.cpp)
+target_link_libraries(mvr_blue_plat_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_blue_plat_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Options > Pixel grid / Frame rate: draw interpolation and Smooth never change the logic; no tile seams.
 # build/mvr_smooth_tests [game data folder ...] [--shots <out folder>]
 add_executable(mvr_smooth_tests tests/smooth_render_test.cpp)

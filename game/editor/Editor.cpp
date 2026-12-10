@@ -142,6 +142,7 @@ json fieldDefault(const std::string& key, int type = 0) {
     if (key == "Direction") return type == 3045 ? 0 : 1;  // a Skewer without the key is Direction 0 (Down) [C] Demo 2.1 data
     if (key == "BackgroundTheme") return -1;  // absent: the theme's own background set
     if (key == "PlayerCanJumpOver") return true;
+    if (key == "RespawnTime") return Lift::kDefaultRespawnSeconds;  // falling lifts' on-screen timer (ours, Lift.h)
     if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
     return nullptr;
 }
@@ -1746,7 +1747,12 @@ std::vector<Editor::Field> Editor::objectFields(const json& o) const {
         add({"MoveDistance", "", Field::Int, {}, {}, 1, 0, 999});
         add({"MoveDuration", "", Field::Int, {}, {}, 10, 0, 9999});
         add({"IsShortSize", "", Field::Bool});
-        add({"RespawnMode", "Falling lift respawn", Field::Enum, {"On-Screen (3s)", "Off-Screen", "Never"}});
+        add({"RespawnMode", "Falling lift respawn", Field::Enum, {"On-Screen (timer)", "Off-Screen", "Never"}});
+        // Respawn time (ours, Revival-only key "RespawnTime", seconds): only for the falling lifts (9 / blue 10) on the
+        // on-screen timer. Absent = Lift::kDefaultRespawnSeconds (1 s); a stored value is kept.
+        const int bt = o.value("BridgeType", 0);
+        if (type == 6003 && (bt == 9 || bt == 10) && o.value("RespawnMode", 0) == 0)
+            add({"RespawnTime", "Respawn time (s)", Field::Float, {}, {}, 0.5, Lift::kMinRespawnSeconds, Lift::kMaxRespawnSeconds});
     } else if (type == 6001) {
         add({"PlayerCanJumpOver", "Player can jump over", Field::Bool});
     } else if (type == 6040) {

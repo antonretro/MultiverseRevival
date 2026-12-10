@@ -55,8 +55,17 @@ public:
         float moveDistance = 104.0f;
         float moveDuration = 6.0f;
         float anchor = 80.0f;
-        int respawnMode = 0;  // 0 = on-screen cooldown (3s, default), 1 = off-screen, 2 = never (Anthony)
+        int respawnMode = 0;  // 0 = on-screen timer (default), 1 = off-screen, 2 = never (Anthony)
+        // Seconds the on-screen timer waits (Revival-only key "RespawnTime"; the original ignores it). Demo 2.1 never respawns
+        // a falling lift at all (FUN_004d7b50 case 9 has no reset [C]); our respawn is Anthony's. Default 1 s (was 3 s:
+        // Anthony, "they take a bit too long by default"). Stages that store a value keep it.
+        float respawnSeconds = 1.0f;
     };
+    static constexpr float kDefaultRespawnSeconds = 1.0f, kMinRespawnSeconds = 0.5f, kMaxRespawnSeconds = 10.0f;
+    // The on-screen timer in ticks (60 per second), from a stored value clamped to the editor's range.
+    static int respawnTicksFor(float seconds) {
+        return static_cast<int>(std::lround(std::clamp(seconds, kMinRespawnSeconds, kMaxRespawnSeconds) * 60.0f));
+    }
     static constexpr float kHeight = 9.0f, kSkyHeight = 8.0f, kFall = 3.0f, kPulleySpeed = 2.0f;
     static constexpr float kPairRange = 128.0f;
 
@@ -119,7 +128,7 @@ public:
     // Both ends of a broken rope fall (vf45(9)); riders are released by the viewer.
     void drop() { fallen_ = true; partner_ = -1; }
     // Falling lifts (type 9 / blue type 10) respawn cleanly so backtracking never soft-locks (Anthony):
-    //   respawnMode 0 (default): on-screen cooldown (3 seconds = 180 ticks after falling off the bottom)
+    //   respawnMode 0 (default): on-screen timer (respawnSeconds, default 1 s = 60 ticks, counted once it is below the stage bottom)
     //   respawnMode 1: off-screen respawn (once original spawn spot scrolls offscreen)
     //   respawnMode 2: never respawn
     void tryRespawn(float camL, float camR) {
@@ -127,7 +136,7 @@ public:
         if (y_ <= stageH_ + 32.0f) { respawnTicks_ = 0; return; }
         bool ready = false;
         if (p_.respawnMode == 0) {
-            if (++respawnTicks_ >= 180) ready = true;
+            if (++respawnTicks_ >= respawnTicksFor(p_.respawnSeconds)) ready = true;
         } else if (p_.respawnMode == 1) {
             const float hw = width() * 0.5f;
             if (startX_ + hw < camL - 32.0f || startX_ - hw > camR + 32.0f) ready = true;

@@ -178,6 +178,7 @@ void LevelViewer::spawnPlatforms() {
             p.moveDuration = static_cast<float>(num(o, "MoveDuration", 6.0));
             p.anchor = static_cast<float>(num(o, "AnchorHeight", 80));
             p.respawnMode = static_cast<int>(num(o, "RespawnMode", 0));
+            p.respawnSeconds = static_cast<float>(num(o, "RespawnTime", Lift::kDefaultRespawnSeconds));  // ours (Revival-only key)
         }
         Lift l(type == 6003 ? Lift::Kind::Lift : Lift::Kind::SkyLift, static_cast<float>(num(o, "X", 0)), static_cast<float>(num(o, "Y", 0)), p, stageH);
         if (l.exists()) plat_.lifts.push_back(l);
