@@ -184,7 +184,11 @@ public:
     // Pause menu "Give up 1 life": the player dies on the spot.
     void giveUpLife();
     // Play (Mario, HUD) or idle view (no player, camera still) — the title screen shows a level behind the menu.
-    void setPlaying(bool on) { playing_ = on; scenery_ = false; }
+    // Turning play on also lets the crates take in what lies inside them, once, if the lists were filled while not
+    // playing (the level list / pack / adventure path opens the level first, then plays it: captureCrateContents).
+    void setPlaying(bool on);
+    bool cratesCaptured() const { return cratesCaptured_; }  // tests
+    void setStormFlashForShots(int ticks) { stormFlash_ = ticks; }  // proof shots (tests/mna23_proof.cpp): a lightning flash now
     bool playing() const { return playing_ && !scenery_; }  // the title's living scenery is not play (setScenery)
     // The title's living background (ours, CLAUDE.md rule 2): the world runs and draws exactly as in play (enemies walk,
     // platforms move, items, coins and ? blocks animate) but there is no player: Mario is parked off the level, never drawn,
@@ -1254,6 +1258,7 @@ private:
     // Crate (6065) contents, Demo 2.1 (LevelViewerBatch3.cpp, docs/accuracy/work/crate_contents_21.md): taken in at play start,
     // moved with the crate, let out when it breaks.
     void captureCrateContents();
+    bool cratesCaptured_ = false;  // this filling of the lists went through captureCrateContents (spawnEnemies resets it)
     void moveCrateContents();
     void releaseCrate(size_t index);
     void bumpCratesOnBlock(int tx, int ty);  // message 0x33 to the crates standing on a hit block

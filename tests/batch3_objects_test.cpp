@@ -1364,6 +1364,26 @@ static void inGame(const std::vector<std::string>& dirs) {
             CHECK(v.coins() == coins0 + 2 && v.batch3().crateItems.empty() && !v.batch3().gizmos[crate].active,
                   "Crate contents: breaking the crate collects the coins inside (2001)");
         }
+        // The level list path (AppContext::startLevel): the level is opened while not playing, then setPlaying(true). The
+        // crate must still take its coins in (Mario's New Adventure! 2-3: they stayed loose and drew over the crate), once.
+        {
+            v.setPlaying(false);
+            v.newLevel("b3cratemenu");
+            put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 208.0}});
+            put(v, "Item", {{"Index", 11 * v.level().widthTiles + 12}, {"Type", 2001}});
+            put(v, "Item", {{"Index", 10 * v.level().widthTiles + 11}, {"Type", 2001}});
+            const bool editorKeeps = v.batch3().crateItems.empty() && !v.cratesCaptured();
+            v.setPlaying(true);
+            const size_t held = v.batch3().crateItems.size();
+            int live = 0;
+            for (const Item& it : v.items()) live += it.type() == 2001;
+            v.setPlaying(true);  // already playing: no second capture (it would clear the held list)
+            CHECK(editorKeeps, "Crate contents: not taken in while the level is only open (editor / list)");
+            CHECK(held == 2 && live == 0, "Crate contents: open, then setPlaying(true) -> the coins are taken in");
+            CHECK(v.batch3().crateItems.size() == 2, "Crate contents: setPlaying(true) again keeps them (taken in once)");
+            ticks(10);
+            CHECK(v.batch3().crateItems.size() == 2, "Crate contents: still held after ticks");
+        }
         // An enemy inside does not move (no tick) until the break, then walks again from where it was.
         {
             v.newLevel("b3crateenemy");

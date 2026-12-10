@@ -758,6 +758,7 @@ void takeIntoCrate(std::vector<T>& list, int type, size_t ci, float ox, float oy
 }  // namespace
 
 void LevelViewer::captureCrateContents() {
+    cratesCaptured_ = true;
     auto& gz = b3_.gizmos;
     b3_.crateItems.clear();
     b3_.crateEnemies.clear();

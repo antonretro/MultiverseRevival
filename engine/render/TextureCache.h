@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -147,6 +148,10 @@ int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
 // pictures drawn into the world target move (setWorldTarget, set by Window::beginWorld in both modes).
 void setWorldTarget(SDL_Texture* worldTarget);
 void setWorldLerp(double ox, double oy);
+// A 0xRRGGBB multiply on every picture drawn through drawTexture / drawTextureEx while set (0xFFFFFF = off), on top of the
+// picture's own colour mod: the stage environment's object tint (Demo 2.1 FUN_005881f0, LevelViewer::render).
+void setWorldTint(uint32_t rgb);
+uint32_t worldTint();
 void worldLerp(double& ox, double& oy);
 struct WorldLerpScope {  // sets the offset for one object's draws, puts the old one back after
     WorldLerpScope(double ox, double oy) { worldLerp(oldX, oldY); setWorldLerp(oldX + ox, oldY + oy); }

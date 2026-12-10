@@ -168,7 +168,28 @@ bool lerpNow(SDL_Renderer* r) { return (gLerpX != 0 || gLerpY != 0) && gWorldTar
 SDL_Rect lerped(const SDL_Rect& d) {
     return {d.x + static_cast<int>(std::lround(gLerpX)), d.y + static_cast<int>(std::lround(gLerpY)), d.w, d.h};
 }
+uint32_t gTint = 0xFFFFFF;
+// setWorldTint: the picture's own colour mod times the tint for one copy, put back after (callers' tints keep working).
+struct TintApply {
+    SDL_Texture* t = nullptr;
+    Uint8 r = 255, g = 255, b = 255;
+    explicit TintApply(SDL_Texture* tex) {
+        if (gTint == 0xFFFFFF || !tex) return;
+        t = tex;
+        SDL_GetTextureColorMod(t, &r, &g, &b);
+        SDL_SetTextureColorMod(t, static_cast<Uint8>(r * ((gTint >> 16) & 255) / 255), static_cast<Uint8>(g * ((gTint >> 8) & 255) / 255),
+                               static_cast<Uint8>(b * (gTint & 255) / 255));
+    }
+    ~TintApply() {
+        if (t) SDL_SetTextureColorMod(t, r, g, b);
+    }
+    TintApply(const TintApply&) = delete;
+    TintApply& operator=(const TintApply&) = delete;
+};
 }  // namespace
+
+void setWorldTint(uint32_t rgb) { gTint = rgb & 0xFFFFFF; }
+uint32_t worldTint() { return gTint; }
 
 void setWorldTarget(SDL_Texture* worldTarget) {
     gWorldTarget = worldTarget;
@@ -257,6 +278,7 @@ int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SD
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
     SDL_Texture* t = pick(tex, src, scaled, s);
+    const TintApply tint(t);
     SDL_FRect f;
     if (dst && snapped(r, static_cast<float>(dst->x), static_cast<float>(dst->y), static_cast<float>(dst->w),
                        static_cast<float>(dst->h), f))
@@ -318,6 +340,7 @@ int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
     SDL_Texture* t = pick(tex, src, scaled, s);
+    const TintApply tint(t);
     SDL_FRect f;
     if (dst && snapped(r, static_cast<float>(dst->x), static_cast<float>(dst->y), static_cast<float>(dst->w),
                        static_cast<float>(dst->h), f))
@@ -348,6 +371,7 @@ int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const Wo
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
     SDL_Texture* t = pick(tex, src, scaled, s);
+    const TintApply tint(t);
     SDL_FRect f;
     snapped(r, d.fx, d.fy, d.fw, d.fh, f);
     return SDL_RenderCopyF(r, t, s, &f);
@@ -370,6 +394,7 @@ int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
     SDL_Texture* t = pick(tex, src, scaled, s);
+    const TintApply tint(t);
     SDL_FRect f;
     snapped(r, d.fx, d.fy, d.fw, d.fh, f);
     return copyExReal(r, t, s, &f, angle, flip);
