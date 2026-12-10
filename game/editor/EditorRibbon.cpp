@@ -499,7 +499,7 @@ void Editor::drawRibbonBar() {
                 e = vs[static_cast<size_t>(vi)];
                 ++cellNo;
             }
-            const bool on = e.type == current_.type && tool_ == Tool::Draw;
+            const bool on = e.type == current_.type && std::string(e.tpl) == current_.tpl && tool_ == Tool::Draw;
             const float pop = anim::ease(anim::id("ribcell", static_cast<uint32_t>(key >= 0 ? key : e.type)), hover ? 1.08f : 1.0f, anim::kSnappy);
             const kit::FRect r = F(h.rc).scaled(pop);
             kit::roundFill(r_, r, kit::rSmall, on ? kit::mix(K().bg, K().accent, 0.22f) : hover ? K().hover : kit::withAlpha(K().bg, 0.6f));
@@ -527,7 +527,7 @@ void Editor::drawRibbonBar() {
         for (size_t i = 0; i < dropVariants.size(); ++i) {
             const UiRect row{d.x + 2, d.y + 2 + static_cast<int>(i) * 12, d.w - 4, 12};
             const bool hover = row.contains(mouseX_, mouseY_);
-            const bool cur = dropVariants[i].type == current_.type;
+            const bool cur = dropVariants[i].type == current_.type && std::string(dropVariants[i].tpl) == current_.tpl;
             if (hover) kit::roundFill(r_, F(row), kit::rSmall, K().hover);
             if (cur) kit::fill(r_, {static_cast<float>(row.x), row.y + 2.0f, 1.2f, row.h - 4.0f}, K().accent);
             drawEntryIconAt(dropVariants[i], row.x + 3.0f, row.y + 1.0f, 10);

@@ -357,6 +357,7 @@ std::string Editor::styleThemeText() const {
 // Icons follow the level's style and theme: tiles are drawn from the level's own tile sheet (what gets placed), other
 // types from the open style's DesignPalette (paletteSheet reloads on a style / theme change).
 bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
+    if (*e.tpl && viewer_.drawCustomIcon(e.tpl, {x, y, 16, 16})) return true;  // its own picture
     if (groupOfType(e.type) == ObjectGroup::Tile && e.type > 0 && viewer_.drawTile(static_cast<uint16_t>(e.type), x, y)) return true;
     const bool off = !placeable(e.type);
     if (e.type == 1027 && !off) {  // Solid: where the style's palette cell is blank, the icon is the tile the game draws

@@ -1265,6 +1265,10 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     const int tx = wx / T, ty = wy / T;
     const ObjectGroup g = groupOfType(current_.type);
     if (locked(g)) return false;
+    if (current_.type == 3068 && !*current_.tpl) {  // the generic "Custom Enemy" tile makes one, it never places (a Goomba)
+        syncCustomPalette();
+        return false;
+    }
     if (!placeable(current_.type)) {  // armed by Pick or the classic ribbon: not in the game yet
         if (startOfStroke) toast(std::string(current_.name) + ": not in the game yet (File > Preferences > Show unfinished objects)");
         return false;
@@ -1307,7 +1311,7 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     }
     // An enemy dropped on a ? / Brick / Hidden block goes inside it, the same gesture as an item (stored in the add-on
     // "MVREnemyBlock" list; it pops out of the block's top when the block is hit). Anywhere else it is placed as before.
-    if (g == ObjectGroup::Enemy && !lockItems_ && LevelViewer::enemyCanHide(current_.type) &&
+    if (g == ObjectGroup::Enemy && !lockItems_ && !*current_.tpl && LevelViewer::enemyCanHide(current_.type) &&
         LevelViewer::containerTile(viewer_.level().tileAt(tx, ty))) {
         viewer_.setItemAt(tx, ty, current_.type);
         toast(std::string(current_.name) + " is inside the block (pops out when hit)");
@@ -1318,6 +1322,7 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     viewer_.addObject(group, placeType, wx, wy);
     json& list = viewer_.levelData()[group];
     defaultsFor(placeType, list.back());
+    if (*current_.tpl) list.back()["TemplateID"] = current_.tpl;
     if (current_.type == kFallingLiftType) list.back()["BridgeType"] = 10;  // ...whose BridgeType is Fall (after once: the blue deck)
     // Platform art = palette icon (Anthony's rule): a new Semi Solid uses the tile set its icon shows in this style.
     if (current_.type == 1021)
@@ -1427,10 +1432,12 @@ void Editor::fillAt(int tx, int ty) {
 
 void Editor::pick(int wx, int wy) {
     int type = 0;
-    if (ObjRef ref = objectAt(wx, wy); ref.valid()) type = objectJson(ref)->value("Type", 0);
+    std::string tpl;
+    if (ObjRef ref = objectAt(wx, wy); ref.valid()) type = objectJson(ref)->value("Type", 0), tpl = objectJson(ref)->value("TemplateID", std::string());
     else if (int item = viewer_.itemAt(wx / T, wy / T)) type = item;
     else type = viewer_.level().tileAt(wx / T, wy / T);
     if (type == 0) return;
+    if (type == 3068 && armCustom(tpl)) return;  // picking a custom enemy arms its own tile
     if (const PaletteEntry* e = editorEntry(type)) current_ = *e;
     else current_ = {type, "Tile", -1};
     tool_ = Tool::Draw;
@@ -3839,7 +3846,7 @@ void Editor::drawRibbon() {
         auto vit = variant_.find(b.tab * 10000 + b.panel * 100 + b.button);
         const int vi = vit == variant_.end() ? 0 : std::clamp(vit->second, 0, static_cast<int>(variants.size()) - 1);
         const PaletteEntry& entry = variants[static_cast<size_t>(vi)];
-        const bool chosen = tool_ == Tool::Draw && entry.type == current_.type;
+        const bool chosen = tool_ == Tool::Draw && entry.type == current_.type && std::string(entry.tpl) == current_.tpl;
         if (chosen) fillRect(r_, {b.rc.x - 1, b.rc.y - 1, 18, 18}, L().accent);
         if (!drawEntryIcon(entry, b.rc.x, b.rc.y)) outline(r_, {b.rc.x, b.rc.y, 16, 16}, L().border);  // ours: tiles as the tile itself
         if (variants.size() > 1) fillRect(r_, {b.rc.x + 13, b.rc.y + 13, 3, 3}, L().marker);  // drop-down mark
@@ -4166,6 +4173,7 @@ void Editor::renderWorld(double alpha) {
 }
 
 void Editor::renderUi() {
+    syncCustomPalette();
     if (renderResets_ != LevelViewer::renderResets()) dropTexturesAfterReset();
     drawUi();
     if (ask_.open && !modern()) {  // the classic layout: the question box over the game-style UI

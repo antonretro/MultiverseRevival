@@ -5,6 +5,7 @@
 #include "game/editor/EnemyTemplateEditor.h"
 #include "engine/platform/GamePad.h"
 #include "game/editor/EditorLook.h"
+#include <set>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -1010,6 +1011,54 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
 // ================================================================= Editor glue =================================================================
 
 // Manage > Enter on a template row (index) or "New enemy template..." (-1). Nothing in the level changes until Save.
+// One "Custom" tile per template of the open level, at the end of the tab that has the "Custom Enemy" tile.
+void Editor::syncCustomPalette() {
+    const std::vector<std::string> ids = enemytpl::templateIds(viewer_.levelData());
+    static std::set<std::string> names;  // the entries' name / tpl pointers (never freed: palette copies hold them)
+    for (PaletteTab& tab : paletteTabsMutable()) {
+        bool home = false;
+        for (const PalettePanel& p : tab.panels)
+            for (const PaletteButton& b : p.buttons) home = home || (!b.variants.empty() && b.variants[0].type == 3068 && !*b.variants[0].tpl);
+        if (!home) continue;
+        const bool had = !tab.panels.empty() && std::string(tab.panels.back().name) == "Custom";
+        std::vector<std::string> shown;
+        if (had)
+            for (const PaletteButton& b : tab.panels.back().buttons) shown.push_back(b.variants[0].tpl);
+        if (shown == ids) break;
+        if (had) tab.panels.pop_back();
+        if (!ids.empty()) {
+            PalettePanel panel{"Custom", {}};
+            for (const std::string& id : ids) {
+                const char* n = names.insert(id).first->c_str();
+                panel.buttons.push_back({{{3068, n, 161, n}}});
+            }
+            tab.panels.push_back(std::move(panel));
+        }
+        break;
+    }
+    if (*current_.tpl && std::find(ids.begin(), ids.end(), current_.tpl) == ids.end()) current_ = {121, "Ground", 3};  // its template is gone
+    if (mode_ == Mode::Edit && tool_ == Tool::Draw && current_.type == 3068 && !*current_.tpl) {
+        current_ = prevBrush_;
+        openEnemyTemplate(-1);
+    } else if (current_.type != 3068 || *current_.tpl) {
+        prevBrush_ = current_;
+    }
+}
+
+bool Editor::armCustom(const std::string& id) {
+    syncCustomPalette();
+    for (const PaletteTab& tab : paletteTabs())
+        for (const PalettePanel& p : tab.panels)
+            for (const PaletteButton& b : p.buttons)
+                for (const PaletteEntry& e : b.variants)
+                    if (!id.empty() && id == e.tpl) {
+                        current_ = e;
+                        tool_ = Tool::Draw;
+                        return true;
+                    }
+    return false;
+}
+
 void Editor::openEnemyTemplate(int index) {
     tplEd_.open(r_, viewer_.levelData(), index);
     mode_ = Mode::EnemyTemplate;

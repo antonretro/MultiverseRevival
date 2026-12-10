@@ -543,6 +543,8 @@ public:
     }
     // The sprite frame a palette type shows in the open style (LevelViewerIcons.cpp): enemies, items, object looks.
     // False when it has none here (the editor keeps the DesignPalette icon).
+    // A custom enemy template's own picture fitted into `box`; false when it has none.
+    bool drawCustomIcon(const std::string& templateId, SDL_Rect box);
     bool typeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src);
     SDL_Texture* slopeTexture();                    // slope sheet of the open theme (generated, SlopeArt)
     void drawSlopeSpill(int slopeIdx, int x, int y);  // the top layer running on into the cell under a slope

@@ -710,6 +710,41 @@ bool LevelViewer::drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy) {
     return true;
 }
 
+bool LevelViewer::drawCustomIcon(const std::string& templateId, SDL_Rect box) {
+    const auto it = level_.raw.find("CustomEnemyTemplate");
+    if (it == level_.raw.end()) return false;
+    const nlohmann::json* tpl = findCustomTemplate(&*it, templateId);
+    if (!tpl) return false;
+    const CustomEnemy ce(0.0f, 0.0f, resolveCustomTemplate(*tpl), std::make_shared<const nlohmann::json>(*it));
+    const std::string id = ce.currentPictureId();
+    if (id.empty()) return false;
+    Batch2State& b = b2_;
+    const auto find = [&] {
+        size_t i = 0;
+        while (i < b.images.size() && b.images[i].id != id) ++i;
+        return i;
+    };
+    size_t idx = find();
+    if (idx == b.images.size()) {  // a picture drawn since the stage was set up
+        const auto tx = level_.raw.find("Texture");
+        if (tx == level_.raw.end() || !tx->is_array()) return false;
+        for (SDL_Texture* old : b.artTextures)
+            if (old) SDL_DestroyTexture(old);
+        b.images = loadPixelArtImages(*tx);
+        b.artTextures.assign(b.images.size(), nullptr);
+        idx = find();
+        if (idx == b.images.size()) return false;
+    }
+    SDL_Texture* tex = artTexture(renderer_, b, idx);
+    if (!tex) return false;
+    const PixelArtImage& im = b.images[idx];
+    const float scale = std::min(1.0f, std::min(box.w / static_cast<float>(im.width), box.h / static_cast<float>(im.height)));
+    const int w = std::max(1, static_cast<int>(im.width * scale)), h = std::max(1, static_cast<int>(im.height * scale));
+    const SDL_Rect src{0, 0, im.width, im.height}, dst{box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h};
+    drawTexture(renderer_, tex, &src, &dst);
+    return true;
+}
+
 bool LevelViewer::drawPixelArtById(const std::string& id, float x, float y, int cx, int cy, bool flipH) {
     if (id.empty()) return false;
     Batch2State& b = b2_;

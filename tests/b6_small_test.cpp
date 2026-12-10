@@ -7,6 +7,10 @@
 #include <string>
 #include <vector>
 
+#include "engine/assets/Level.h"
+#include "engine/render/TextureCache.h"
+#include "engine/ui/UiKit.h"
+#include "game/editor/Editor.h"
 #include "game/objects/Enemy.h"
 #include "game/objects/PowBlock.h"
 #include "game/states/LevelViewer.h"
@@ -49,6 +53,38 @@ static void powTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
     const float coinY = v.items()[0].y();
     for (int i = 0; i < 20; ++i) v.tick();
     CHECK(v.items()[0].y() > coinY + 16.0f && v.items()[0].state() == Item::State::Active, "a coin on screen falls and stays");
+}
+
+static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs) {
+    const std::string spriteDir = (fs::path(dirs.front()) / "Resources" / "Sprite").string();
+    TextureCache tex(r);
+    tex.setSearchPaths({spriteDir});
+    UiSkin skin = UiSkin::load(tex, spriteDir);
+    const fs::path dir = fs::temp_directory_path() / "mvr_b6_small";
+    fs::create_directories(dir);
+    LevelViewer v(r, dirs);
+    Editor ed(r, v, skin, dir.string());
+    ed.setBackgroundPreviews(false);
+    v.newLevel("custom", false);
+    ed.armTypeForTests(3068);
+    CHECK(ed.enemyTemplateOpenForTests(), "choosing Custom Enemy opens the template editor");
+    CHECK(!v.levelData().contains("Enemy") || v.levelData()["Enemy"].empty(), "...and places nothing");
+    v.levelData()["CustomEnemyTemplate"] = nlohmann::json::array({{{"ID", "Spiker"}}});
+    CHECK(ed.armCustom("Spiker"), "the level's template has its own palette tile");
+    bool grouped = false;
+    for (const auto& tab : paletteTabs())
+        for (const auto& p : tab.panels)
+            grouped = grouped || (std::string(p.name) == "Custom" && p.buttons.size() == 1 && std::string(p.buttons[0].variants[0].name) == "Spiker");
+    CHECK(grouped, "...named, under a Custom group");
+    CHECK(ed.placeForTests(100, 200), "the custom tile places");
+    const std::string file = (dir / "custom.sfmb_map").string();
+    v.saveLevelAs(file);
+    const Level saved = loadLevel(file);
+    const bool kept = saved.raw.contains("Enemy") && saved.raw["Enemy"].size() == 1 && saved.raw["Enemy"][0].value("Type", 0) == 3068 &&
+                      saved.raw["Enemy"][0].value("TemplateID", std::string()) == "Spiker" && saved.raw["CustomEnemyTemplate"][0].value("ID", std::string()) == "Spiker";
+    CHECK(kept, "after save and load it is still type 3068 with its template");
+    std::error_code ec;
+    fs::remove_all(dir, ec);
 }
 
 int main(int argc, char** argv) {
