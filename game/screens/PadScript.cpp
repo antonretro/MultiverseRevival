@@ -225,13 +225,21 @@ bool PadScript::step(ScreenId current, const char* overlay) {
         }
         say(std::string("[") + here + "] " + line);
         wait_ = 8;
-    } else if (cmd == "remember" || cmd == "same") {
+    } else if (cmd == "remember" || cmd == "same" || cmd == "differs") {
         std::string what;
         in >> what;
         const std::string now = probe_ ? probe_(what) : std::string();
         if (cmd == "remember") {
             remembered_[what] = now;
             say("-- remember " + what + " = " + now);
+        } else if (cmd == "differs") {  // b6-inputlock: once play has started the input must act again
+            if (remembered_.count(what) && remembered_[what] != now) {
+                ++passed_;
+                say("  ok    " + what + " changed: '" + remembered_[what] + "' -> '" + now + "'");
+            } else {
+                ++failed_;
+                say("  FAIL  " + what + " did not change (" + now + ")");
+            }
         } else if (remembered_.count(what) && remembered_[what] == now) {
             ++passed_;
             say("  ok    same " + what + " (" + now + ")");

@@ -22,6 +22,10 @@ bool verifyReplay(LevelViewer& v, size_t levelIndex, const std::vector<uint8_t>&
     if (inputs.empty()) { why = "no inputs"; return false; }
     // Same start as the clear check itself (app/main.cpp startLevel): new game, open the level, play, nothing held.
     v.setInputRecorder(nullptr);
+    // Runs inside the fade-out's switch, where the app's transition gate is still on: the replay is played with the gate off
+    // (the recording already holds no input for the gated ticks; the app sets its gate again on its next tick).
+    v.setInputLock(LevelViewer::kLockApp, false);
+    v.setInputLock(LevelViewer::kLockEditor, false);
     v.newGame();
     v.setStopAtGoal(true);
     v.openLevel(levelIndex);

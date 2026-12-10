@@ -3543,6 +3543,9 @@ Editor::Action Editor::tick() {
         if (then) then();
     }
     fx_.tick();
+    // The play-test's circle open / fades: the viewer's input gate (LevelViewer::setInputLock) holds Mario until it is over.
+    // The level bot drives its own input and is left alone.
+    viewer_.setInputLock(LevelViewer::kLockEditor, fx_.active() && !botBusy());
     syncLayout();  // modern layout: its own UI scale on every editor screen (the 416x240 pop-ups capped to fit)
     if (toastTicks_ > 0) --toastTicks_;
     if (fxTicks_ > 0) --fxTicks_;
@@ -3554,6 +3557,7 @@ Editor::Action Editor::tick() {
         restoreKitLook();  // the game's menus get their own look back
         const Action a = exit_ ? Action::Exit : Action::PlayInGame;
         exit_ = playInGame_ = false;
+        viewer_.setInputLock(LevelViewer::kLockEditor, false);  // the editor stops ticking: its gate must not hold the game
         viewer_.setPlaceholderDrawer(nullptr);
         viewer_.setHidden(false, false);
         screenLayout().editorUi = 0;

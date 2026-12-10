@@ -109,6 +109,7 @@ std::string GameConfig::toJson() const {
     j["TitleMusic"] = titleMusic;
     j["loadHDTexture"] = hdTextures;
     j["ShowHitboxes"] = showHitboxes;
+    j["PanAfterWarps"] = panAfterWarps;
     j["PerformanceMode"] = performanceMode;
     j["Wonder3DGL"] = wonder3d;
     j["ShowFps"] = showFps;
@@ -203,6 +204,7 @@ bool GameConfig::fromJson(std::string_view text) {
     if (auto it = j.find("TitleMusic"); it != j.end() && it->is_string()) titleMusic = it->get<std::string>();
     flag("loadHDTexture", hdTextures);
     flag("ShowHitboxes", showHitboxes);
+    flag("PanAfterWarps", panAfterWarps);
     flag("PerformanceMode", performanceMode);
     flag("Wonder3DGL", wonder3d);  // "Wonder3D" (written false for everyone) and "Wonder3DOn" (batch 10 wrote true for everyone) are ignored
     flag("ShowFps", showFps);

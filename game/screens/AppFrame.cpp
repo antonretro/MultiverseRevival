@@ -146,6 +146,11 @@ void AppContext::tick() {
         if (then) then();
     }
     fx.tick();
+    // The one input gate (LevelViewer::setInputLock): while any transition runs (the closing AND the opening half: fade in /
+    // circle open used to let Play tick with the keys) or the stage intro card is up, nothing the player presses reaches the stage.
+    // The title's attract demo drives its own Mario and is left alone.
+    viewer.setInputLock(mvr::LevelViewer::kLockApp, mvr::stageInputGated(screen, fx.active(), viewer.demo()));
+    if (screen != ScreenId::Editor) viewer.setInputLock(mvr::LevelViewer::kLockEditor, false);  // never a lock left by a closed editor
     if (fx.blocksInput()) return;
     const bool overTitle = flags().overTitle;  // the demo keeps playing behind these screens (ScreenFlags.h)
     if (!overTitle && viewer.demo()) {  // a real stage / the editor took the viewer over: drop the demo's held keys

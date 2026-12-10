@@ -320,6 +320,14 @@ public:
     // Show hitboxes (ours; Options, F3, MVR_SHOW_HITBOX): collision boxes of Mario, enemies and items, the tile columns a head
     // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
     void setShowHitboxes(bool on) { showHitboxes_ = on; }
+    // Options > Pan camera after warps (GameConfig "PanAfterWarps", default off): off = a warp's snap is a cut on the first drawn
+    // frame; on = the view slides from the old spot over that tick (the old look). followCamera(true).
+    void setPanAfterWarps(bool on) { panAfterWarps_ = on; }
+    // The view render() draws at this alpha (prevCam -> cam), for tests: right after a warp it must already be the destination.
+    double drawnCameraX(double alpha) const { return prevCamX_ + (camX_ - prevCamX_) * alpha; }
+    double drawnCameraY(double alpha) const { return prevCamY_ + (camY_ - prevCamY_) * alpha; }
+    // Testing: come out of the pipe with this exit index (what a pipe warp does after its fade), keeping the power-up.
+    void testExitPipe(int exitIndex, bool inPlace = true) { spawnAtPipeExit(exitIndex, player_.big(), form_, inPlace); }
     // Options > Performance mode (Beta 5.5): the theme's ground decorations are not drawn (a lot of small draws on a 3DS / Wii).
     void setPerformanceMode(bool on) { performance_ = on; Backdrop3D::setEnabled(!on); }  // Performance mode keeps the 2D far layers
     bool showHitboxes() const;
@@ -551,6 +559,18 @@ public:
     size_t addLevelFile(const std::string& path);
     // Drop held keys (opening a menu mid-run must not leave Mario walking).
     void releaseInput() { input_ = {}; scrollX_ = scrollY_ = 0; }
+    // THE gate for the player's input (b6-inputlock, Anthony asked many times): while any source holds the lock (a screen
+    // transition / the stage intro card in the app, the editor play-test's circle), key presses are dropped (handleEvent), the held
+    // keys are let go, and every tick() plays with no input (setTestInput too): Mario cannot walk, jump, run, respawn or pause the
+    // stage. Every way into a stage (menus, packs, challenge, adventure, retry, editor test, online) ticks this viewer, so one gate
+    // covers them all. A key held through the lock acts only when pressed again after it (no jump the frame play starts).
+    enum InputLockSource : unsigned { kLockApp = 1u, kLockEditor = 2u };
+    void setInputLock(InputLockSource who, bool on) {
+        const unsigned was = inputLock_;
+        inputLock_ = on ? (inputLock_ | who) : (inputLock_ & ~static_cast<unsigned>(who));
+        if (!was && inputLock_) releaseInput();
+    }
+    bool inputAllowed() const { return inputLock_ == 0; }
     // Testing: the input the play loop reads on the next tick (no window or keyboard needed).
     void setTestInput(const PlayerInput& in) { input_ = in; }
     // Clear check (game/levels/ClearReplay.h): every tick() first appends the held input as one byte to *rec. nullptr = off.
@@ -1279,6 +1299,8 @@ private:
     bool scenery_ = false;  // setScenery: the world ticks with no player (title background)
     Player player_;
     PlayerInput input_;
+    bool panAfterWarps_ = false;  // setPanAfterWarps
+    unsigned inputLock_ = 0;  // setInputLock: InputLockSource bits; 0 = the player's input reaches the stage
     SpriteSheet mario_, marioBig_;
     void fitBoxToSprites();  // hitbox heights from the drawn sprites (LevelViewerPowerUps.cpp)
     // Every power-up form's sheet (MarioIce, MarioTanooki, ...), loaded once at level start (PowerUp.h has the list).

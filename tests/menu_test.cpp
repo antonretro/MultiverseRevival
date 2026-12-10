@@ -853,16 +853,22 @@ int main(int, char**) {
                       four.takeCharacterChange() == "YellowToad", "intro: confirm picks the highlighted hero");
             while (four.update(UiInput{}) == StageIntroCard::Action::None && after < 400) ++after;
             CHECK(after + 1 == StageIntroCard::kAfterPickFrames, "intro: ends 60 frames after the pick (V4 state 4)");
-            // The non-blocking card (a stage listing nobody): Left / Right still switch, it stops at the ends and closes on time.
+            // The non-blocking card (a stage listing nobody, after a death...): it takes NO input (b6-inputlock, Anthony: "you can't
+            // change the character when the transition happens"): Left / Right / clicks never switch the hero; it closes on time.
             StageIntroCard browse;
             browse.setRoster({0, 1, 2, 3});
             browse.open("Test", 3, false, {}, "Luigi");
-            CHECK(!browse.selecting() && browse.browsing(), "intro: no select: the non-blocking card");
+            CHECK(!browse.selecting(), "intro: no select: the non-blocking card");
             int frames = 1;
             browse.update(right);
-            CHECK(browse.selectedCharacter() == 2 && browse.takeCharacterChange() == "Toad", "intro: non-blocking card: Right switches");
-            for (int i = 0; i < 4; ++i, ++frames) browse.update(right);
-            CHECK(browse.selectedCharacter() == 3, "intro: non-blocking card stops at the last hero (no wrap)");
+            CHECK(browse.selectedCharacter() == 1 && browse.takeCharacterChange().empty(), "intro: non-blocking card: Right switches nothing");
+            for (int i = 0; i < 4; ++i, ++frames) {
+                browse.update(left);
+                browse.update(press(&UiInput::confirm));
+                ++frames;
+            }
+            browse.pointer(0, 0, true);
+            CHECK(browse.selectedCharacter() == 1 && browse.takeCharacterChange().empty(), "intro: non-blocking card: mashing Left / confirm / clicks switches nothing");
             while (browse.update(UiInput{}) == StageIntroCard::Action::None && frames < 400) ++frames;
             CHECK(frames + 1 == StageIntroCard::kHoldFrames, "intro: non-blocking card closes on time (150 frames), no pick needed");
             StageIntroCard keep;  // after a death: the hero in play only, nothing to switch

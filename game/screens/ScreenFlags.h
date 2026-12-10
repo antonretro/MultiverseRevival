@@ -34,4 +34,10 @@ struct ScreenFlags {
 
 ScreenFlags flagsFor(ScreenId s, const NavState& nav);
 
+// b6-inputlock: the app's half of THE level-start input gate (LevelViewer::setInputLock, set once a tick in AppContext::tick).
+// True while nothing the player presses may reach the stage: any screen transition is running (fade out / in, circle close /
+// open: every way into a stage, menus, packs, challenge, adventure, retry, editor "In game", online, passes one) or the stage
+// intro card is the screen. The title's attract demo (attractDemo) drives its own Mario and is never gated.
+bool stageInputGated(ScreenId s, bool transitionActive, bool attractDemo);
+
 }  // namespace mvr

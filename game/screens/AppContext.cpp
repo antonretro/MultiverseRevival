@@ -307,6 +307,10 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (!args.padScript.empty() && !padScript.load(args.padScript)) SDL_Log("pad script: cannot read %s", args.padScript.c_str());
     padScript.setProbe([this](const std::string& what) -> std::string {  // "remember" / "same" (b6-exithang)
         if (what == "level") return viewer.currentFile();
+        if (what == "mario")  // b6-inputlock: where the player is (whole pixels)
+            return std::to_string(static_cast<int>(std::lround(viewer.playerX()))) + "," + std::to_string(static_cast<int>(std::lround(viewer.playerY())));
+        if (what == "mariox") return std::to_string(static_cast<int>(std::lround(viewer.playerX())));
+        if (what == "character") return viewer.character();
         // "bgm", "bgm_<anything>": the music asked for (#119; a second name keeps the first remembered one)
         if (what.rfind("bgm", 0) == 0) return audio.bgm().empty() ? std::string("(silence)") : audio.bgm();
         if (what == "hubfocus" && levelsHub) {
@@ -550,6 +554,7 @@ void AppContext::applyWindow() {
     viewer.setWallJumpOption(config.wallJump);
     viewer.setSpentBlocksVanish(config.spentBlocksVanish);
     viewer.setShowHitboxes(config.showHitboxes);
+    viewer.setPanAfterWarps(config.panAfterWarps);         // Options > Pan camera after warps (b6, default off = a cut)
     viewer.setShowRealtimeTimer(config.showRealtimeTimer);  // Options > Show realtime timer
     viewer.setShakeStrength(config.screenShakeStrength);     // Options > Screen shake
     viewer.setDustEffects(config.dustEffects);               // Options > Comfort > Dust effects (ours)

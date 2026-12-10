@@ -3696,6 +3696,7 @@ void LevelViewer::handleEvent(const SDL_Event& e) {
         return;
     }
     if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) return;
+    if (inputLock_ && e.type == SDL_KEYDOWN) return;  // the input gate (setInputLock): no press counts during a transition / the intro card
     const bool down = e.type == SDL_KEYDOWN;
     switch (e.key.keysym.sym) {
         case SDLK_LEFT: input_.left = down; scrollX_ = down ? -1 : (scrollX_ < 0 ? 0 : scrollX_); break;
@@ -3808,6 +3809,14 @@ void LevelViewer::followCamera(bool snap) {
             g.lockCamera(camX_, camY_, c.viewW, c.viewH, player_.x(), player_.y());
         }
     camStepX_ = snap ? 0.0 : camX_ - prevFollowX;  // the wall stop's braking starts from this next tick
+    // Warp camera (Anthony b6: "it panned to me instead of just going to that room"): every warp (door, pipe, boundary warp,
+    // sky vine, respawn, stage start) frames the destination through this snap, but the drawn view is interpolated from the
+    // tick's start (prevCamX_, set before the warp moved Mario), so the first frames slid across from the old spot. A snap is
+    // a cut: the drawn view starts here too. Options > Pan camera after warps (on) keeps the old slide; respawn always cuts.
+    if (snap && !panAfterWarps_) {
+        prevCamX_ = camX_;
+        prevCamY_ = camY_;
+    }
 }
 
 // Auto-scroll push (ours, [guess]): while the view scrolls right, Mario is carried along at its left edge. If a solid
@@ -4676,6 +4685,7 @@ void LevelViewer::tick() {
     // The one flush point for crate contents, at the end of the tick whatever return it takes (LevelViewer::releaseCrate).
     struct CrateFlush { LevelViewer* v; ~CrateFlush() { v->flushCrateReleases(); } } crateFlush{this};
     restoreEntranceInput();  // the CommonEntrance walk-in hands the player's keys back (LevelViewerStages.cpp)
+    if (inputLock_) input_ = {};  // the input gate (setInputLock): a transition / the intro card is up, no input reaches the stage
     if (recorder_) recorder_->push_back(inputMask(input_));
     // Press to talk: a fresh Up this tick, or a click / tap on the play screen while a talk prompt shows (requestTalk).
     talkPress_ = (input_.up && !talkUpPrev_) || talkTap_;

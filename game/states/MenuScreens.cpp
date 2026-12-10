@@ -1397,7 +1397,7 @@ void StageIntroCard::pointer(int uiX, int uiY, bool click) {
     const float px = uiX * k, py = uiY * k;
     ptrX_ = px;
     ptrY_ = py;
-    if (!click || !(selecting_ || browsing())) return;
+    if (!click || !selecting_) return;
     if (arrowL_.contains(px, py)) pendingStep_ = -1;
     else if (arrowR_.contains(px, py)) pendingStep_ = 1;
     else if (startBtn_.contains(px, py)) pendingPick_ = true;
@@ -1415,9 +1415,6 @@ StageIntroCard::Action StageIntroCard::update(const UiInput& in) {
             chosen_ = character::kNames[static_cast<size_t>(roster_[static_cast<size_t>(selected_)])];
             sound_ = "MenuTak";  // the confirm click [guess]
         }
-    } else if (browsing()) {  // the non-blocking card (stage lists nobody): Left / Right switch until the card closes
-        if (in.left || in.right) step(in.right ? 1 : -1);
-        else if (pendingStep_) step(pendingStep_);
     } else if (sincePick_ >= 0 && sincePick_ < kAfterPickFrames) {
         ++sincePick_;
     }
@@ -1596,7 +1593,7 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const std::string lkPrompt = padPrompt ? padButtonLabel(PadButton::DpadLeft, PadPrompts::style) : std::string("Left");
     const std::string rkPrompt = padPrompt ? padButtonLabel(PadButton::DpadRight, PadPrompts::style) : std::string("Right");
     const float promptSize = 5.5f;
-    const bool arrows = selecting_ || browsing();  // the select (wraps) or the non-blocking card (stops at the ends)
+    const bool arrows = selecting_;  // only the 2.1 select switches (b6-inputlock: the timed card takes no input)
     const float sidePromptW = arrows
         ? std::max(18.0f, std::max(kit::textW(lkPrompt, promptSize, kit::Weight::Bold), kit::textW(rkPrompt, promptSize, kit::Weight::Bold)))
         : 0.0f;
