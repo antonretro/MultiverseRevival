@@ -237,7 +237,7 @@ static void expandedBatch3() {
     }
 
     // 6024 Cannon & 3037 Cannon Ball
-    Cannon can(160, 160, 0, 1); // dir 0 = right, Interval 1 = 24 ticks
+    Cannon can(160, 160, 4, 1); // dir 4 = right (#117 cb8f9fa7: 0 left / 2 up / 4 right / 6 down, Demo 2.1), Interval 1 = 24 ticks
     int firedAt = -1;
     for (int i = 0; i < 24; ++i) if (can.tick() && firedAt < 0) firedAt = i;
     CHECK(firedAt == 23 && can.balls().size() == 1, "Cannon: fires on age 23 of each Interval*24 ticks (Cannon decomp)");
@@ -1851,8 +1851,12 @@ static void variants() {
     VariantEnemy gd(3074, 100, 208);
     gd.tick(noFloor, 208.0f);
     CHECK(gd.checkMario(gd.x, 196.0f, 12, 16, true, s, h) && s && !h && gd.stomped(), "Goombud: a stomp defeats it");
+    // 409d8c2e (rows 56, 73; played side by side in Demo 2.1): a stomped Goombud does not die. Its Galoomba base lies stunned
+    // for kGoombudStunTicks, then gets up and walks on (it used to vanish after 30 ticks).
     for (int i = 0; i < VariantEnemy::kStompedTicks; ++i) gd.tick(noFloor, 208.0f);
-    CHECK(gd.gone(), "Goombud: gone after its stomped pose");
+    CHECK(gd.stomped() && !gd.gone(), "Goombud: still lies stunned after the Goombrat's 30 stomped ticks");
+    for (int i = VariantEnemy::kStompedTicks; i < VariantEnemy::kGoombudStunTicks; ++i) gd.tick(noFloor, 208.0f);
+    CHECK(!gd.stomped() && !gd.gone() && gd.walking(), "Goombud: gets up and walks on after its stun");
 
     // Aggressive Piranha (3051, E3): in the pipe while its timer is 120 or less; it comes out only when Mario is more than
     // 16 px away [C, demo 0xbeb]; it rises 1.0 a tick [C, DAT_00c32638]; out for 91 ticks [guess].

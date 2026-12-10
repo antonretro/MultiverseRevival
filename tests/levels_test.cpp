@@ -226,6 +226,10 @@ int main(int argc, char** argv) {
     {
         LevelsHub hub(my.string(), {data.string()}, std::make_unique<MockStageService>(mock.string()));
         hub.setVerifiedTable({});  // no verdict file: nothing filtered (verified lists: mvr_verified_levels_tests)
+        // #110 (c4b43301): stages whose game style is not installed are hidden by default. This fake data folder installs no
+        // styles, so the downloaded and game levels (SMB / SMB3) would drop out once their meta is read: list them all here
+        // (the default hiding is checked below, on GAME LEVELS).
+        hub.setShowMissingThemes(true);
         hub.open();
         CHECK(hub.tab() == LevelsHub::Tab::Mine && hub.shownCount() == 3, "Hub opens on MY LEVELS with the files");
         CHECK(hub.focusRow() == 0 && hub.update(press(&UiInput::confirm)) == LevelsHub::Action::NewLevel, "Row 0 is New level");
@@ -275,6 +279,9 @@ int main(int argc, char** argv) {
         hub.filter().style = "SMB3";
         hub.applyFilter();
         CHECK(hub.shownCount() == 2, "Style filter on GAME LEVELS");
+        hub.setShowMissingThemes(false);  // the default: SMB3 is not installed in the fake data, so its stages are hidden
+        CHECK(hub.shownCount() == 0, "#110: stages with a missing game style are hidden by default");
+        hub.setShowMissingThemes(true);
         hub.filter() = {};
         hub.applyFilter();
         hub.setFocusRow(0);
@@ -284,7 +291,8 @@ int main(int argc, char** argv) {
         CHECK(hub.chosenPath() == orig, "Edit a copy hands the game level to AppContext::openInEditor (it writes the copy; mvr_open_in_editor_tests)");
         CHECK(fs::exists(orig), "The game level stays");
 
-        // ONLINE
+        // ONLINE (with the #110 default: missing-style stages hidden, as before this toggle existed in the test)
+        hub.setShowMissingThemes(false);
         hub.setTab(LevelsHub::Tab::Online);
         CHECK(hub.totalCount() == 0, "ONLINE shows \"Loading stage list\" for a frame before fetching");
         hub.update({});

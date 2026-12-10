@@ -217,14 +217,15 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             CHECK(cornerStomps == cornerTries, "two Goombas: falling onto a Goomba's top corner is a stomp");
         }
 
-        // 3c. Stomp under a low ceiling: big Mario stomps a walking Koopa (24 px) with ? blocks 48 px above the ground. The feet
-        // snap onto the Koopa must not put his head inside the blocks.
+        // 3c. Stomp under a low ceiling: big Mario stomps a tall walking Koopa with ? blocks 48 px above the ground. The feet
+        // snap onto the Koopa must not put his head inside the blocks. A size-1 walking Koopa's box is 16 tall since Playtest B
+        // #59c (e1d84101), too short to make this tight, so the Koopa is the 2x "PowerUp" one (32 tall, bug #75).
         {
             v.newLevel("stomp ceiling");
             for (int tx = 3; tx <= 9; ++tx) v.editTile(tx, 9, 2);  // ceiling: tile row 9, bottom at y 160 (ground top 208)
-            put(v, "Enemy", {{"Type", 3002}, {"X", 100.0}, {"Y", 208.0}});
-            const float koopaTop = v.enemies().empty() ? 184.0f : v.enemies()[0].y() - v.enemies()[0].height();
-            v.startPlaytest(100, koopaTop + 4.0f);  // feet 4 px into the Koopa: the snap lifts him onto its top
+            put(v, "Enemy", {{"Type", 3002}, {"X", 100.0}, {"Y", 208.0}, {"PowerUp", 1}});
+            const float koopaTop = v.enemies().empty() ? 176.0f : v.enemies()[0].y() - v.enemies()[0].height();
+            v.startPlaytest(100, koopaTop + 10.0f);  // feet 10 px into the Koopa (head just under the blocks): the snap lifts him
             v.giveBig();
             const std::string setup = "ceiling: the setup is tight (Koopa top " + std::to_string(koopaTop) + " - big Mario " +
                                       std::to_string(v.playerHeight()) + " reaches above the block bottom 160)";
