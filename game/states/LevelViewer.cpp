@@ -1119,6 +1119,9 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
 
 void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
     hitFlashTx_ = tx; hitFlashTy_ = ty; hitFlashTicks_ = 12;  // hitbox overlay flash (cheap, always recorded)
+    // A Solid 1027 cell: 2.1 wrote the Solid's piece over the tile (FUN_0051f430 pass 0x14), so a ? / brick / note block
+    // under it is gone: hit like plain ground (nothing happens).
+    if (solidCovers(tx, ty)) return;
     const uint16_t id = level_.tileAt(tx, ty);
     if (noteKind(id) != NoteKind::None) { noteHit(tx, ty, -1); return; }  // Note / Music / Marimba block (NoteBlock.h)
     const int index = ty * level_.widthTiles + tx;
@@ -2246,7 +2249,9 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
     // A Solid 1027's cells hold no liquid: 2.1's FUN_0051f430 overwrites them (0x240 marker), so no water or surface is drawn
     // there (BeginnerBrothers 1, water 85 under the Solids at (151,10) / (155,8): 0 surface pixels in 2.1). The liquid row
     // right under the block stays body, as in 2.1 (no surface line along the block's bottom) [C write + 2.1 draw check].
-    for (auto it = cells.begin(); it != cells.end();) it = solidCovers(it->first.first, it->first.second) ? cells.erase(it) : std::next(it);
+    // (Editor with the Platforms layer hidden: no pieces drawn, so the water stays, no hole.)
+    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms))
+        for (auto it = cells.begin(); it != cells.end();) it = solidCovers(it->first.first, it->first.second) ? cells.erase(it) : std::next(it);
     // 2.1 draws each liquid run one column wider on both sides, under a wall tile that stands right next to it (decoration layer 20,
     // hidden by the wall) [I: Demo 2.1 draw check, BeginnerBrothers 3, Classic 1-4 and 11 more stages, same row, same top / body frame].
     std::set<std::pair<int,int>> sideCells;
@@ -3854,7 +3859,8 @@ void LevelViewer::updateEnemies() {
         if (e.takeWallBump()) {
             const int tx = e.wallTx(), ty = e.wallTy();
             const uint16_t id = level_.tileAt(tx, ty);
-            const bool block = id == 1 || id == 2 || id == 0xB0 || id == 152 || noteKind(id) != NoteKind::None || custom_.def(id) != nullptr;
+            const bool block = !solidCovers(tx, ty) &&  // under a Solid 1027: ground (hitBlock)
+                               (id == 1 || id == 2 || id == 0xB0 || id == 152 || noteKind(id) != NoteKind::None || custom_.def(id) != nullptr);
             if (block && tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles) hitBlock(tx, ty, true);
             else playSE("HitBlock");
         }
@@ -5219,6 +5225,7 @@ void LevelViewer::render(double alpha) {
     // decoration set (FUN_004930d0 @004930d0 [C]: 0x20-0x22, 0x36, 0x46-0x4f, 0x52, 0x53, 0x55, 0x57-0x5f, 0x62, 0x63, 0x65,
     // 0x67-0x6f) at priority 7 instead of 15: behind back pixel art, vines, Semi Solid bodies and water (14), so those cover
     // it. The rest of the layer (ground, blocks: 15) comes after them, as before.
+    const bool solidsShown = !hideTiles_ && showSceneLayer(SceneLayer::Platforms);  // the Solid 1027 layer below draws
     auto tilePass = [&](bool decorationSet) {
         SDL_Texture* sheet = (hideTiles_ || !showSceneLayer(SceneLayer::Tiles)) ? nullptr : textures_->get(theme_.tileImage);
         if (!sheet) return;
@@ -5238,8 +5245,9 @@ void LevelViewer::render(double alpha) {
                 if (isDecorationTile(id) != decorationSet) continue;
                 // A Solid 1027's cell holds its piece in 2.1 (FUN_0051f430 overwrites the cell, ground and water included; the
                 // 2.1 draw dump of Fertilzed Fields: piece 248 at a 0x79 ground cell, one tile draw): the tile under it is not
-                // drawn, the piece is (drawBackStructures' Solid layer, right after this pass).
-                if (solidCovers(tx, ty)) continue;
+                // drawn, the piece is (drawBackStructures' Solid layer, right after this pass). Editor with the Platforms layer
+                // hidden: no pieces, so the tile shows (no hole).
+                if (solidsShown && solidCovers(tx, ty)) continue;
                 if (isSlopeTile(static_cast<uint16_t>(id))) { drawTile(static_cast<uint16_t>(id), tx * T - cx, ty * T - cy); continue; }
                 // Custom Blocks 900-907 and tile overrides (Import TileSet): drawn from their level picture (CustomBlock.h).
                 if (id != 0 && (CustomBlocks::isCustom(id) || !custom_.overrides.empty()) &&

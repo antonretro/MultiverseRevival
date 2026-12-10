@@ -397,6 +397,17 @@ static void inGame(const std::vector<std::string>& dirs) {
         key(v, SDLK_RIGHT, false);
         CHECK(v.playerX() < 8 * 16, "In game: a Solid area stops Mario from walking through");
 
+        // Solid over a ? block: 2.1 wrote the Solid's piece over the tile (FUN_0051f430), so a head bump does nothing.
+        v.newLevel("platsolidq");
+        put(v, "MapObject", {{"Type", 1027}, {"X", 4}, {"Y", 10}, {"Width", 2}, {"Height", 2}});
+        v.startPlaytest(5 * 16 + 8, 208);
+        v.setTileForTests(5, 11, 2);
+        key(v, SDLK_z, true);
+        for (int i = 0; i < 30; ++i) v.tick();
+        key(v, SDLK_z, false);
+        for (int i = 0; i < 60; ++i) v.tick();
+        CHECK(v.level().tileAt(5, 11) == 2 && v.items().empty(), "In game: a ? block under a Solid gives nothing when hit (2.1 overwrote it)");
+
         // River Bridge: one-way deck.
         v.newLevel("platbridge");
         put(v, "MapObject", {{"Type", 1016}, {"X", 6}, {"Y", 9}, {"Width", 4}});
