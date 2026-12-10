@@ -385,6 +385,7 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
         if (std::getenv("MVR_SHOT_BIG")) viewer.setPowerState(true, 0);  // again: starting the playtest made him small (proof shots of big Mario)
         if (const char* co = std::getenv("MVR_SHOT_COSTUME")) viewer.wearCostume(std::atoi(co));  // costume proof shots (e.g. 1002 Yumetaro)
         if (std::getenv("MVR_SHOT_STAR")) viewer.addPreviewItem(Item::Kind::Star, 5, 11, 0, 2005);
+        if (std::getenv("MVR_SHOT_CLOCK")) viewer.addPreviewItem(Item::Kind::Clock, 4, 12, 0, 2028);  // dev: a Clock (0x7ec) to walk into
         if (std::getenv("MVR_SHOT_NOPLAY")) viewer.setPlaying(false);
         // MVR_SHOT_SCENERY=1: the title's living background (openAttract): no player, the world ticks, the camera pans 0.5 px a
         // tick (AppContext::kAttractSpeed) through panCamera; every tick's camera x goes to the log ("attract cam").
@@ -432,6 +433,14 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
             if (scenery) in = {};
             viewer.setTestInput(in);
             if (const char* hit = std::getenv("MVR_SHOT_HIT")) { if (t == std::atoi(hit)) viewer.testHit(); }  // dev: hurt Mario at that tick (proof of the shrink path)
+            if (const char* kill = std::getenv("MVR_SHOT_KILL")) {  // dev: kill every walking enemy at that tick (Goombas squashed, the rest knocked away)
+                if (t == std::atoi(kill))
+                    for (Enemy& e : viewer.enemiesForTest()) {
+                        if (!e.active() || e.state() != Enemy::State::Walk) continue;
+                        if (e.kind() == Enemy::Kind::Goomba) e.stomp(e.x());
+                        else e.knockAway(e.x() - 10.0f);
+                    }
+            }
             if (const char* bc = std::getenv("MVR_SHOT_BREAK_CRATES")) {  // dev: break every crate at that tick (NPC fall / debris proof, Beta 6)
                 if (t == std::atoi(bc))
                     for (size_t i = 0; i < viewer.batch3().gizmos.size(); ++i)

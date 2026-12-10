@@ -202,7 +202,7 @@ bool Enemy::stomp(float marioX) {
                 return true;
             }
             if (galoomba()) { state_ = State::Shell; vx_ = 0; shellAge_ = 0; }
-            else if (kind_ == Kind::Goomba) { state_ = State::Squashed; timer_ = kSquashTicks; vx_ = 0; }
+            else if (kind_ == Kind::Goomba) { state_ = State::Squashed; timer_ = kSquashTicks; vx_ = 0; stoppedTicks_ = 0; }
             else if (hasShell()) { state_ = State::Shell; vx_ = 0; }
             else knockAway(marioX);  // Bullet Bill drops away
             return true;
@@ -295,6 +295,7 @@ void Enemy::knockAway(float fromX) {
     vy_ = kKnockUp;
     vx_ = (x_ >= fromX) ? 2.0f : -2.0f;  // kick-away speed 2.0 away from the source (DAT_007899f8 / DAT_00790eb4, confirmed)
     frozenTicks_ = 0;  // a frozen enemy that is kicked breaks free and falls away
+    stoppedTicks_ = 0;  // so does one the Clock stopped (its death is never held)
 }
 
 void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float marioY, const std::vector<SolidBox>* boxes) {
@@ -332,7 +333,10 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
         if (y_ > levelBottom_ + 64) state_ = State::Gone;
         return;
     }
-    if (stoppedTicks_ > 0) { --stoppedTicks_; return; }  // Clock item: stands still (not an ice block)
+    // Clock item: a living enemy stands still (not an ice block). A dying one (squashed / knocked away) is never held:
+    // it plays its death at once (Anthony's bug: killed enemies hung in place for the whole stop). Covers every kill path.
+    if (state_ == State::Squashed || state_ == State::KnockedAway) stoppedTicks_ = 0;
+    if (stoppedTicks_ > 0) { --stoppedTicks_; return; }
     if (magnetHeld_) {  // Magnet 6059 (Enemy.h holdByMagnet): hangs in place until its state changes
         if (state_ == magnetState_ && !held_) return;
         magnetHeld_ = false;
