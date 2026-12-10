@@ -1,5 +1,6 @@
 #include "engine/ui/BitmapFont.h"
 #include <algorithm>
+#include <filesystem>
 #include <map>
 #include <tuple>
 #include <vector>
@@ -169,7 +170,14 @@ BitmapFont BitmapFont::fixedGrid(std::string image) {
 
 BitmapFont BitmapFont::load(const std::string& spriteDir, bool proportional) {
     if (!proportional) return fixedGrid();
-    return BitmapFont(loadSprite(spriteDir, "FontPP"), true, "Font");
+    // FontPP's Rects are trimmed to the ink of the Font.png next to it, so the glyphs come from that very sheet. Bound by
+    // name ("Font"), a level's style found its own Font.png first: Demo 2.1's GameThemes/SMB/Sprite/Font.png has capitals
+    // in the lower-case cells, so 'o' (Rect 6 wide) cut the 7-wide 'O' and 'i' (Rect 4 wide, x 73) showed half an 'I' as a
+    // 'J' in every SMB / SMB3 speech bubble. Demo 2.1 keeps Font / FontPP out of the per-style sprite reload (the list
+    // Etc, Font, FontPP, UIElement, ... in FUN_005ee810 [C]). TextureCache::get takes the full path as the name.
+    const std::filesystem::path png = std::filesystem::path(spriteDir) / "Font.png";
+    return BitmapFont(loadSprite(spriteDir, "FontPP"), true,
+                      vfs::exists(png) ? (std::filesystem::path(spriteDir) / "Font").string() : std::string("Font"));
 }
 
 const SpriteFrame* BitmapFont::glyph(unsigned code) const {
