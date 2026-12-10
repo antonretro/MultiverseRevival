@@ -2703,7 +2703,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     for (const ChargingChuck& cc : band(b3_.chucks, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.chucks, cc);
         if (cc.defeated()) continue;
         // His own facing (set by the turn state), not Mario's side: re-aiming the picture every frame was half of the shake.
-        enemyFrame(3031, cc.anim(), 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), !cc.faceLeft());
+        enemyFrame(3031, cc.anim(), 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), cc.faceLeft());
     }
     for (const RugbyBallEnemy& rb : band(b3_.rugbyBalls, ObjBand::Enemy)) { const auto lerpHere = lerpScope(b3_.rugbyBalls, rb);
         // The football is on the Chargin' Chuck sheet (E_CharginChuck frames 20, 21: animation "PassinBall"), the one the engine already maps

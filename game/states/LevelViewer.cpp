@@ -1129,7 +1129,7 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
         }
     for (ChargingChuck& cc : b3_.chucks)
         if (!cc.defeated() && on(cc.x(), cc.y())) {
-            spawnDeathGhost(3031, "Run", 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), !cc.faceLeft(), bcx);
+            spawnDeathGhost(3031, "Run", 0x5c + static_cast<int>((tick_ / 6) % 3), cc.x(), cc.y(), cc.faceLeft(), bcx);
             cc.bumpDefeat();
             ++n;
         }
@@ -1191,7 +1191,7 @@ int LevelViewer::shellHitOtherEnemies(float l, float top, float r, float bottom,
         }
     for (ChargingChuck& cc : b3_.chucks)
         if (!cc.defeated() && on(cc.x(), cc.y())) {
-            spawnDeathGhost(3031, "Run", 0x5c, cc.x(), cc.y(), !cc.faceLeft(), fromX);
+            spawnDeathGhost(3031, "Run", 0x5c, cc.x(), cc.y(), cc.faceLeft(), fromX);
             cc.bumpDefeat();
             hit();
         }

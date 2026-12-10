@@ -1673,7 +1673,10 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const std::string who = character::displayName(character::kNames[static_cast<size_t>(roster_[static_cast<size_t>(selected_)])]);
         const std::string label = "Play as " + who;
         constexpr float kBtnH = 14.0f, kBtnText = 14.0f / 3;
-        const float bw = std::ceil(kit::textW(label, kBtnText, kit::Weight::Bold)) + 26.0f;
+        float widest = 0;  // one width for every hero (the longest name), so the button never resizes on a swap
+        for (int h : roster_)
+            widest = std::max(widest, kit::textW("Play as " + std::string(character::displayName(character::kNames[static_cast<size_t>(h)])), kBtnText, kit::Weight::Bold));
+        const float bw = std::ceil(widest) + 26.0f;
         const float by = std::round(midY + (heroPxH + 14) / 2.0f + 5.0f);
         const kit::FRect br{std::round(cw / 2 - bw / 2), by, bw, kBtnH};
         const bool hov = br.contains(ptrX_, ptrY_);
