@@ -31,6 +31,12 @@ public:
         std::string style;   // the style id the game shows and levels store
         std::string name, author, version, source, description, preview;
         std::string folder;  // full path of the pack folder
+        // pack.json "mergedInto": the official style this pack is folded into (ours, row 89). Hidden from the picker like any
+        // twin, and the official style always wins (draws, sounds, gameplay); a level saved with the pack's name loads as it.
+        std::string mergedInto;
+        // pack.json "preferFiles" ("Sound/Coin.wav", ...): with mergedInto, these pack files win over (or fill in for) the official
+        // style's same-named files, decided per file by tools/merge_style_packs.py (the more complete copy wins). vfs::redirect.
+        std::vector<std::string> preferFiles;
         bool renamed = false;  // `style` differs from the wanted name because of a clash
     };
     // Extra folders to scan for packs (a "Styles" line in data_folders.txt). Call before setDataDirs.
@@ -48,6 +54,16 @@ public:
     static bool isHdStyle(const std::vector<std::string>& roots, const std::string& style);
     // Is this path inside a style's folder (GameThemes/<style> or a pack folder)?
     static bool insideStyleFolder(const std::string& path);
+
+    // Style names people read (ours, row 109). The id ("SMB3", "NSMBU", a pack's style) never changes; what is shown is the
+    // full name ("Super Mario Bros. 3") unless Options > Short style names is on, then the short code. A fan pack shows its
+    // pack.json name. fullName: "" when there is no full name. Every screen that names a style goes through displayName.
+    static void setShortNames(bool on);
+    static bool shortNames();
+    static std::string fullName(const std::string& id);
+    static std::string displayName(const std::string& id);   // what to show as the style's name
+    static std::string secondaryName(const std::string& id);  // the other one (a picker row's second line), "" when the same
+    static bool fanMade(const std::string& id) { return packFor(id) != nullptr; }  // picker groups: Official / Fan made
 
     void setDataDirs(std::vector<std::string> dirs);  // newest first
     const std::vector<std::string>& dataDirs() const { return dirs_; }

@@ -3664,7 +3664,7 @@ void Editor::drawRibbon() {
                 outline(r_, {b.rc.x, b.rc.y, b.rc.w, b.rc.h}, L().focus);
                 hoverName_ = Prompt::tip("Pick a style and theme  [Ctrl+T]");
             }
-            skin_.text(r_, "Style: " + (viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName()),
+            skin_.text(r_, "Style: " + StyleCatalog::displayName(viewer_.styleName().empty() ? std::string("SMB") : viewer_.styleName()),
                        b.rc.x + 3, b.rc.y + 5, edlook::text(), BitmapFont::Align::Left, false);
             continue;
         }

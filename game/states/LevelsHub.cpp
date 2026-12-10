@@ -60,7 +60,7 @@ std::string metaLine(const LevelInfo& lv) {
 }
 
 std::string styleLabel(const std::string& style, const std::string& theme) {
-    std::string s = style.empty() ? "?" : style;
+    std::string s = style.empty() ? "?" : StyleCatalog::displayName(style);  // full name, or the code (Options > Short style names)
     if (!theme.empty()) s += " / " + theme;
     return s;
 }

@@ -144,6 +144,7 @@ std::string GameConfig::toJson() const {
     j["MenuFont"] = menuFont == 1 ? "HD" : menuFont == 2 ? "Pixel" : "Auto";
     j["MenuAnimations"] = menuAnimations;
     j["DustEffects"] = dustEffects;
+    j["ShortStyleNames"] = shortStyleNames;
     j["ExperimentalLevelBot"] = experimentalLevelBot;
     j["OnlyReadyLevels"] = onlyReadyLevels;
     j["ShowMissingThemes"] = showMissingThemes;
@@ -247,6 +248,7 @@ bool GameConfig::fromJson(std::string_view text) {
         menuFont = s == "HD" ? 1 : s == "Pixel" ? 2 : 0;
     }
     flag("MenuAnimations", menuAnimations);
+    flag("ShortStyleNames", shortStyleNames);  // missing: Off (full names)
     flag("DustEffects", dustEffects);  // missing in an old config: stays true (On)
     flag("ExperimentalLevelBot", experimentalLevelBot);
     flag("OnlyReadyLevels", onlyReadyLevels);  // missing: stays true (On)

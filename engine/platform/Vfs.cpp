@@ -486,8 +486,27 @@ static int sdKind(const fs::path& p) {
 }
 #endif
 
-bool exists(const fs::path& p) {
+// File redirects (pack.json "preferFiles", row 109): a merged fan pack's better copy of one file stands in for the official
+// style's file at the same place (or fills a file the official style lacks). Empty unless a merged pack lists files.
+static std::unordered_map<std::string, fs::path>& redirects() {
+    static std::unordered_map<std::string, fs::path> m;
+    return m;
+}
+static std::string redirectKey(const fs::path& p) {
+    std::string k = lower(p.lexically_normal().generic_string());
+    std::replace(k.begin(), k.end(), '\\', '/');
+    return k;
+}
+void redirect(const fs::path& from, const fs::path& to) { redirects()[redirectKey(from)] = to; }
+static const fs::path& redirected(const fs::path& p) {
+    if (redirects().empty()) return p;
+    auto it = redirects().find(redirectKey(p));
+    return it == redirects().end() ? p : it->second;
+}
+
+bool exists(const fs::path& path) {
     loading::pump();  // b6-loadfix: a new style's first level checks thousands of paths (StyleCatalog): the card keeps moving
+    const fs::path& p = redirected(path);
     if (packFile(p) || packDir(p)) return true;
 #ifdef __3DS__
     return sdKind(p) != 0;
@@ -505,7 +524,8 @@ bool isDir(const fs::path& p) {
     return fs::is_directory(p, ec);
 }
 
-bool isFile(const fs::path& p) {
+bool isFile(const fs::path& path) {
+    const fs::path& p = redirected(path);
     if (packFile(p)) return true;
 #ifdef __3DS__
     return sdKind(p) == 1;
@@ -514,16 +534,18 @@ bool isFile(const fs::path& p) {
     return fs::is_regular_file(p, ec);
 }
 
-int64_t fileSize(const fs::path& p) {
+int64_t fileSize(const fs::path& path) {
     loading::pump();  // b6-loadfix (see exists)
+    const fs::path& p = redirected(path);
     if (const File* f = packFile(p)) return static_cast<int64_t>(f->raw);
     std::error_code ec;
     const auto n = fs::file_size(p, ec);
     return ec ? -1 : static_cast<int64_t>(n);
 }
 
-bool read(const fs::path& p, std::vector<uint8_t>& out) {
+bool read(const fs::path& path, std::vector<uint8_t>& out) {
     loading::pump();  // b6-loadfix: a level load reads many files on the main thread; its loading card keeps moving (no-op otherwise)
+    const fs::path& p = redirected(path);
     if (const File* f = packFile(p)) return readPack(*f, out);
     std::ifstream f(p, std::ios::binary);
     if (!f) return false;
@@ -538,7 +560,8 @@ bool readText(const fs::path& p, std::string& out) {
     return true;
 }
 
-SDL_RWops* openRW(const fs::path& p) {
+SDL_RWops* openRW(const fs::path& path) {
+    const fs::path& p = redirected(path);
     if (!packFile(p)) return SDL_RWFromFile(p.string().c_str(), "rb");
     std::vector<uint8_t> b;
     if (!read(p, b)) return nullptr;
@@ -650,6 +673,20 @@ static std::vector<Entry> listUncached(const fs::path& dir) {
         std::error_code e2;
         const bool isD = d->is_directory(e2);
         out.push_back({d->path(), isD, isD ? 0 : static_cast<int64_t>(d->file_size(e2))});
+        names.insert(lower(n));
+    }
+    if (!redirects().empty()) {  // a redirected file the folder itself lacks (a merged pack fills the gap) is listed there too
+        const std::string here = redirectKey(dir / "x");
+        for (const auto& [from, to] : redirects()) {
+            const std::string name = lower(to.filename().string());
+            if (from.size() == here.size() - 1 + name.size() && from.compare(0, here.size() - 1, here, 0, here.size() - 1) == 0 &&
+                from.compare(here.size() - 1, std::string::npos, name) == 0 && !names.count(name)) {
+                std::error_code e3;
+                const auto sz = fs::file_size(to, e3);
+                out.push_back({dir / to.filename(), false, e3 ? 0 : static_cast<int64_t>(sz)});
+                names.insert(name);
+            }
+        }
     }
     return out;
 }
