@@ -17,6 +17,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include "engine/audio/Audio.h"
+#include "engine/platform/Screen.h"
+#include "engine/ui/Kit.h"
 #include "game/editor/Editor.h"
 
 namespace mvr {
@@ -638,8 +640,8 @@ namespace {
 using enemytpl::FieldDef;
 using enemytpl::Kind;
 
-constexpr int kListX = 6, kListY = 18, kListW = 240, kRowH = 11, kVisible = 17;
-constexpr int kLabelX = 14, kValueX = 140;  // a click left of kValueX on a typed row starts typing
+constexpr int kListX = 6, kListY = 29, kListW = 240, kRowH = 11, kVisible = 16;
+constexpr int kLabelX = 12, kValueX = 116;  // a click left of kValueX on a typed row starts typing
 
 void fillBox(SDL_Renderer* r, UiRect rc, uint8_t cr, uint8_t cg, uint8_t cb, uint8_t a = 255) {
     SDL_SetRenderDrawColor(r, cr, cg, cb, a);
@@ -840,21 +842,21 @@ void EnemyTemplateEditor::press(int b) {
     }
 }
 
-UiRect EnemyTemplateEditor::roomRect() const { return {252, 20, kRoomW, kRoomH}; }
+UiRect EnemyTemplateEditor::roomRect() const { return {252, 39, kRoomW, kRoomH}; }
 
 std::vector<EnemyTemplateEditor::Btn> EnemyTemplateEditor::buttons() const {
     std::vector<Btn> b;
-    b.push_back({{252, 120, 38, 14}, "Stomp", 0});
-    b.push_back({{292, 120, 38, 14}, "Fire", 1});
-    b.push_back({{332, 120, 38, 14}, "Ice", 2});
-    b.push_back({{372, 120, 38, 14}, "Shell", 3});
-    b.push_back({{252, 137, 50, 14}, "Reset", 4});
-    b.push_back({{305, 137, 52, 14}, soundOn_ ? "Sound on" : "Muted", 5});
-    b.push_back({{360, 137, 50, 14}, "Play", 6});
-    b.push_back({{252, 154, 78, 14}, "Draw picture", 7});
-    b.push_back({{332, 154, 78, 14}, "Next pic +", 8});
-    b.push_back({{252, 196, 76, 16}, "Save", 9});
-    b.push_back({{334, 196, 76, 16}, "Cancel", 10});
+    b.push_back({{252, 139, 38, 14}, "Stomp", 0});
+    b.push_back({{292, 139, 38, 14}, "Fire", 1});
+    b.push_back({{332, 139, 38, 14}, "Ice", 2});
+    b.push_back({{372, 139, 38, 14}, "Shell", 3});
+    b.push_back({{252, 155, 46, 14}, "Reset", 4});
+    b.push_back({{300, 155, 64, 14}, soundOn_ ? "Sound" : "Muted", 5});
+    b.push_back({{366, 155, 44, 14}, "Play", 6});
+    b.push_back({{252, 171, 98, 14}, "Draw picture", 7});
+    b.push_back({{352, 171, 58, 14}, "Add +", 8});
+    b.push_back({{252, 200, 76, 15}, "Save", 9});
+    b.push_back({{334, 200, 76, 15}, "Cancel", 10});
     return b;
 }
 
@@ -1105,44 +1107,79 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     const auto& defs = enemytpl::fieldDefs();
     const std::string id = tpl_.contains("ID") && tpl_["ID"].is_string() ? tpl_["ID"].get<std::string>() : std::string();
-    edlook::window(r, skin, {2, 2, 412, 236}, "Enemy template: " + id);
+    kit::loadFonts(r);
+    kit::setPixelFont(&skin);
+    kit::beginScaled(r, static_cast<float>(screenLayout().uiScale));
+    const kit::Look& K = kit::look();
+    auto F = [](const UiRect& u) { return kit::FRect{static_cast<float>(u.x), static_cast<float>(u.y), static_cast<float>(u.w), static_cast<float>(u.h)}; };
+    // Text cut with "..." to `maxW`, centred on the row (y, h).
+    auto label = [&](std::string s, float x, float y, float h, float size, kit::Argb c, kit::Align al, float maxW,
+                     kit::Weight w = kit::Weight::Regular) {
+        if (kit::textW(s, size, w) > maxW) {
+            while (!s.empty() && kit::textW(s + "...", size, w) > maxW) s.pop_back();
+            s += "...";
+        }
+        kit::textMid(r, s, x, y, h, size, c, al, w);
+    };
+    constexpr float kTxt = 6.0f, kTiny = 5.0f;
+    const kit::FRect win{2, 2, 412, 236};
+    kit::window(r, win);
+    kit::headerStrip(r, {win.x, win.y, win.w, 24});
+    kit::backButton(r, {});
+    label(id, 84, win.y, 24, 7, K.text, kit::Align::Left, 220, kit::Weight::Bold);
+    label("Custom enemy", win.r() - 8, win.y, 24, kTiny, K.textDim, kit::Align::Right, 90);
 
     // ---- field list
     for (int i = 0; i < kVisible; ++i) {
         const int ri = scroll_ + i;
         if (ri >= static_cast<int>(rows_.size())) break;
         const Row& row = rows_[static_cast<size_t>(ri)];
-        const int y = kListY + i * kRowH;
+        const float y = static_cast<float>(kListY + i * kRowH);
         if (row.header) {
-            skin.text(r, row.text, kListX + 2, y, edlook::focus(), BitmapFont::Align::Left, false);
-            fillBox(r, {kListX + 2 + skin.font().textWidth(row.text) + 4, y + 4, kListW - skin.font().textWidth(row.text) - 12, 1}, edlook::cur().border);
+            label(row.text, kListX + 4.0f, y, kRowH, kTxt, K.accent, kit::Align::Left, kListW - 12.0f, kit::Weight::Bold);
             continue;
         }
         const FieldDef& f = defs[static_cast<size_t>(row.field)];
         const bool foc = row.field == focus_;
         const bool isSet = tpl_.contains(f.key) && !tpl_[f.key].is_null();
-        if (foc) fillBox(r, {kListX, y - 1, kListW, kRowH}, edlook::cur().hover);
-        skin.text(r, f.label, kLabelX, y, foc ? edlook::focus() : edlook::text(), BitmapFont::Align::Left, false);
+        const kit::FRect rowRc{kListX + 0.0f, y, kListW - 8.0f, kRowH - 1.0f};
+        if (foc) {
+            kit::roundFill(r, rowRc, rowRc.h / 2.0f, K.hover);
+            kit::roundFrame(r, rowRc, rowRc.h / 2.0f, 0.75f, K.focus);
+        }
+        label(f.label, kLabelX + 0.0f, y, rowRc.h, kTxt, K.text, kit::Align::Left, kValueX - kLabelX - 4.0f);
         std::string v;
         if (foc && editing_) v = editBuf_ + ((ticks_ / 20) % 2 ? "_" : " ");
         else {
             v = enemytpl::valueText(f, tpl_);
             if (f.kind != Kind::Text) v = "< " + v + " >";
         }
-        const int room = kListX + kListW - 4 - kValueX;
-        if (foc && editing_ && skin.font().textWidth(v) > room) {  // typing: show the end
-            while (v.size() > 1 && skin.font().textWidth("~" + v) > room) v.erase(v.begin());
-            v = "~" + v;
-        } else {
-            v = fit(skin, v, room);
-        }
-        skin.text(r, v, kListX + kListW - 4, y, foc && editing_ ? edlook::focus() : (isSet || f.kind == Kind::Text ? edlook::text() : edlook::textDim()),
-                  BitmapFont::Align::Right, false);
+        const float room = rowRc.r() - 6 - kValueX;
+        while (foc && editing_ && v.size() > 1 && kit::textW(v, kTxt) > room) v.erase(v.begin());  // typing: show the end
+        label(v, rowRc.r() - 6, y, rowRc.h, kTxt, isSet || f.kind == Kind::Text ? K.text : K.textDim, kit::Align::Right, room);
     }
-    skin.scrollbar(r, {kListX + kListW - 6, kListY, 8, kVisible * kRowH}, scroll_, kVisible, static_cast<int>(rows_.size()));
+    if (const int n = static_cast<int>(rows_.size()); n > kVisible) {
+        const kit::FRect track{kListX + kListW - 5.0f, kListY + 0.0f, 3, kVisible * kRowH - 1.0f};
+        kit::roundFill(r, track, 1.5f, K.border);
+        const float h = track.h * kVisible / n;
+        kit::roundFill(r, {track.x, track.y + (track.h - h) * scroll_ / std::max(1, n - kVisible), track.w, h}, 1.5f, K.accent);
+    }
+
+    const UiRect room = roomRect();
+    label("Preview (drag Mario)", room.x + room.w / 2.0f, room.y - 11.0f, 10, kTiny, K.textDim, kit::Align::Center, 160);
+    for (const Btn& b : buttons())
+        kit::button(r, 0xE7000u + static_cast<uint32_t>(b.id), F(b.rc), b.label, b.id == 9, {}, kit::Icon::None, kTiny);
+    const std::string note = !status_.empty() ? status_ : enemy_ && !enemy_->spec().found ? "No picture: a block is shown" : "";
+    label(note, 252, 188, 9, kTiny, K.accent, kit::Align::Left, 158);
+    std::string keys = editing_ ? "Type the value   Enter OK   Esc cancel"
+                                : "Left/Right change   Enter type   Del default   R reset   Ctrl+S save";
+    if (PadPrompts::active)  // the pad mapping (Editor::padPopup)
+        keys = "D-Pad change   " + Prompt::label(Prompt::Confirm) + " type   " + Prompt::label(Prompt::Menu) + " save   " +
+               Prompt::label(Prompt::Back) + " cancel";
+    label(keys, 208, 221, 12, kTiny, K.textDim, kit::Align::Center, 396);
+    kit::end(r);
 
     // ---- preview room
-    const UiRect room = roomRect();
     fillBox(r, room, 0x20, 0x30, 0x58);
     const SDL_Rect clip{room.x, room.y, room.w, room.h};
     SDL_RenderSetClipRect(r, &clip);
@@ -1182,27 +1219,6 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
     for (const Shot& s : shots_) fillBox(r, {room.x + static_cast<int>(s.x) - 1, room.y + static_cast<int>(s.y) - 1, 3, 3}, 0xFF, 0x80, 0x20);
     SDL_RenderSetClipRect(r, nullptr);
     frameBox(r, room, 0xA0, 0xA0, 0xB8);
-    skin.text(r, "Preview (drag Mario)", room.x + room.w / 2, room.y - 10, edlook::textDim(), BitmapFont::Align::Center, false);
-
-    for (const Btn& b : buttons()) button(r, skin, b.rc, b.label, b.id == 9);
-    if (enemy_ && !enemy_->spec().found) skin.text(r, "No picture: block shown", 252, 172, edlook::textDim(), BitmapFont::Align::Left, false);
-    skin.text(r, fit(skin, status_, 160), 252, 183, edlook::focus(), BitmapFont::Align::Left, false);
-
-    if (PadPrompts::active) {  // the pad mapping (Editor::padPopup)
-        skin.text(r, "D-Pad row / change   " + Prompt::label(Prompt::Confirm) + " type   " + Prompt::label(Prompt::Alt) + " stomp   " +
-                         Prompt::label(Prompt::Alt2) + " play   " + Prompt::tabs() + " Mario",
-                  208, 215, edlook::textDim(), BitmapFont::Align::Center, false);
-        skin.text(r, std::string(padButtonLabel(PadButton::LeftTrigger, PadPrompts::style)) + " reset   " +
-                         padButtonLabel(PadButton::RightTrigger, PadPrompts::style) + " draw picture   " + Prompt::label(Prompt::Menu) +
-                         " save   " + Prompt::label(Prompt::Back) + " cancel",
-                  208, 226, edlook::textDim(), BitmapFont::Align::Center, false);
-        return;
-    }
-    skin.text(r, editing_ ? "Type the value   Enter OK   Esc cancel"
-                          : "Up/Down row  Left/Right change (Shift x10)  Enter type  Del unset  A/D picture  P play",
-              208, 215, edlook::textDim(), BitmapFont::Align::Center, false);
-    skin.text(r, "1 stomp 2 fire 3 ice 4 shell  R reset  M sound  [ ] Mario   Ctrl+S save  Esc cancel", 208, 226, edlook::textDim(),
-              BitmapFont::Align::Center, false);
 }
 
 // ================================================================= Editor glue =================================================================

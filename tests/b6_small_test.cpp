@@ -205,6 +205,24 @@ static void editPlacedTest(SDL_Renderer* r, const std::vector<std::string>& dirs
         SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch);
         IMG_SavePNG(shot, (std::string(out) + "_edit.png").c_str());
         SDL_FreeSurface(shot);
+        auto snap = [&](const char* name) {
+            for (int i = 0; i < 5; ++i) ed.tick();
+            SDL_RenderClear(r);
+            SDL_RenderSetScale(r, screenLayout().uiScale, screenLayout().uiScale);
+            ed.renderUi();
+            SDL_RenderSetScale(r, 1, 1);
+            SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 1280, 720, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_RenderReadPixels(r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+            IMG_SavePNG(s, (std::string(out) + name).c_str());
+            SDL_FreeSurface(s);
+        };
+        SDL_Event draw = click;  // the "Draw picture" button (menu-area units)
+        draw.button.x = 300;
+        draw.button.y = 178;
+        ed.handleEvent(draw);
+        snap("_pixel.png");
+        ed.commandForTests("manage");
+        snap("_manage.png");
         SDL_SetRenderTarget(r, nullptr);
         SDL_DestroyTexture(target);
     }
