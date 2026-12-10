@@ -144,10 +144,12 @@ struct GameConfig {
     // "DustEffects" (ours, Beta 6): Options > Comfort > Dust effects. On (default, and for configs saved before it existed) =
     // the Dust puffs (skids, landings, power-downs ...); Off = none are made.
     bool dustEffects = true;
+    bool experimentalLevelBot = false;  // "ExperimentalLevelBot" (ours, #85): shows the Level Bot buttons in the editor; off by default
     // "OnlyReadyLevels" (ours, Beta 6): the LEVELS hub's "Only show ready levels" switch (game/levels/VerifiedLevels.h). On
     // (default) = only the Approved levels (parity/approved_levels.json) show in the GAME / ONLINE lists; Off = every level but
     // the broken ones, each marked Looks right / Differs from 2.1 / Not checked yet. Old: only the levels that look right next to Demo 2.1 (load + draw checks pass).
     bool onlyReadyLevels = true;
+    bool showMissingThemes = false;  // "ShowMissingThemes" (ours, #110): list stages whose theme is not installed (greyed) instead of hiding them
     // "Dialogue" (ours, Anthony: "a button to press for dialogue ... or a setting"): Options > Game > Dialogue. true = Press
     // to talk (default): NPCs set to talk on touch and Speech Points wait for Up / a tap; false = Automatic (original).
     // Saved as "PressToTalk" / "Automatic".

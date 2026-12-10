@@ -193,6 +193,14 @@
             ],
             [
               {
+                "type": 6103,
+                "name": "Falling Lift",
+                "icon": 89,
+                "cmd": 0
+              }
+            ],
+            [
+              {
                 "type": 6010,
                 "name": "Sky Lift",
                 "icon": 90,

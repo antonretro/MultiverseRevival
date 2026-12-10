@@ -645,7 +645,7 @@ void LevelViewer::spawnEnemies() {
     // the spawners run and is put back after, so the editor and saved levels keep every object.
     std::vector<PlacedObject> keptObjects;
     nlohmann::json keptRaw;
-    const bool skipHidden = playing_ && themeSettings_.raw().value("MvrSkipHidden", false);
+    const bool skipHidden = playing_ && themeSettings_.rawValue("MvrSkipHidden", false);
     if (skipHidden) {
         keptObjects = level_.objects;
         keptRaw = nlohmann::json::object();

@@ -234,6 +234,7 @@ void Editor::open() {
     camY_ = viewer_.cameraY();
     viewer_.setCamera(camX_, camY_);
     mode_ = Mode::Edit;
+    applySavedUiSize();  // #83: the saved Small / Medium / Large is applied and laid out BEFORE the first draw, on every entry path
     undo_.clear();
     redo_.clear();
     for (auto& s : stageUndo_) s.clear();
@@ -269,7 +270,10 @@ void Editor::setZoom(int pct, bool announce) {
     const ScreenLayout& s = screenLayout();
     const double cx = camX_ + s.worldW / 2.0, cy = camY_ + s.worldH / 2.0;
     zoom_ = pct;
-    if (mode_ != Mode::Playtest) screenLayout().setZoom(pct);
+    if (mode_ != Mode::Playtest) {
+        applySavedUiSize();  // the saved editor size is in place BEFORE the zoom relayout (entry paths call setZoom first: #83)
+        screenLayout().setZoom(pct);
+    }
     camX_ = cx - s.worldW / 2.0;
     camY_ = cy - s.worldH / 2.0;
     viewer_.setCamera(camX_, camY_, false);  // re-centering on a zoom stays inside the level (panning may pad past the edges)
@@ -1210,9 +1214,11 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
         return true;
     }
     const std::string group = groupName(g);
-    viewer_.addObject(group, current_.type, wx, wy);
+    const int placeType = current_.type == kFallingLiftType ? 6003 : current_.type;  // #106: the Falling Lift tile is a Lift...
+    viewer_.addObject(group, placeType, wx, wy);
     json& list = viewer_.levelData()[group];
-    defaultsFor(current_.type, list.back());
+    defaultsFor(placeType, list.back());
+    if (current_.type == kFallingLiftType) list.back()["BridgeType"] = 10;  // ...whose BridgeType is Fall (after once: the blue deck)
     // Platform art = palette icon (Anthony's rule): a new Semi Solid uses the tile set its icon shows in this style.
     if (current_.type == 1021)
         list.back()["SubType"] = viewer_.semiSolidIconSubType();  // always written: an absent SubType is 1 in 2.1 (Platforms.h)
@@ -2121,7 +2127,8 @@ std::vector<Editor::ListEntry> Editor::listEntries() const {
             ListEntry e;
             e.ref = {group, i};
             e.type = o.value("Type", 0);
-            const PaletteEntry* p = paletteEntry(e.type);
+            const PaletteEntry* p = editorEntryOf(o);
+            if (p && p->type == kFallingLiftType) e.type = kFallingLiftType;  // #106: listed (and iconed) as the Falling Lift
             e.name = p ? p->name : "Type " + std::to_string(e.type);
             e.tx = usesTiles(group) ? o.value("X", 0) : static_cast<int>(o.value("X", 0.0)) / T;
             e.ty = usesTiles(group) ? o.value("Y", 0) : static_cast<int>(o.value("Y", 0.0) - 1) / T;

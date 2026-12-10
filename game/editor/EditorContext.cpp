@@ -255,7 +255,7 @@ void Editor::drawContext() {
     frame(r_, rc, L().border);
     std::string title;
     if (ctx_.kind == 0) {
-        const PaletteEntry* p = editorEntry(o->value("Type", 0));
+        const PaletteEntry* p = editorEntryOf(*o);
         title = p ? p->name : std::to_string(o->value("Type", 0));
     } else {
         const int type = ctx_.kind == 1 ? viewer_.itemAt(ctx_.tx, ctx_.ty) : viewer_.level().tileAt(ctx_.tx, ctx_.ty);

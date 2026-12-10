@@ -37,6 +37,10 @@ class TrueTypeFont;
 
 // paletteEntry() plus the set-costume items 2801+N (named after the costume; game/editor/EditorCostumes.cpp).
 const PaletteEntry* editorEntry(int type);
+// The palette entry an object IN a level shows as: editorEntry(its Type), except a Lift (6003) whose BridgeType is a Fall value
+// (9 / 10) is the "Falling Lift" tile (kFallingLiftType; #106).
+constexpr int kFallingLiftType = 6103;  // ours: placing it adds a Lift (6003) with BridgeType 10 (Fall, after once: the blue deck)
+const PaletteEntry* editorEntryOf(const nlohmann::json& object);
 
 // The in-app level editor, laid out like the original SFMB MapEditor v8.3 (docs/editor.md) but drawn in the game's own
 // UI style, inside the game: building and play-testing use the same engine.
@@ -254,6 +258,7 @@ public:
                mode_ == Mode::EnemyTemplate || mode_ == Mode::Music;
     }
     void syncLayout();  // screenLayout() editorUi / editorFitMenu for this mode, re-laid out when they change
+    void applySavedUiSize();  // THE one place the editor size (saved Small / Medium / Large) is written into screenLayout() and laid out (#83 / #46)
 
     static constexpr int kMenuH = 12, kToolbarH = 18, kToolW = 18, kTabBarH = 12, kPanelTabH = 12, kShutW = 12;
     static constexpr int kTabH = 11, kStripH = 20, kStatusH = 10, kThemeBtnW = 32;
@@ -596,6 +601,7 @@ private:
     void drawCanvasChrome();                   // hover outline, readout chip, zoom / snap chips, trash, box select
     void drawEdFx();                           // world pass: pops, puffs, flashes
     void drawEntryIconAt(const PaletteEntry& e, float x, float y, float size);
+    bool drawFallingLiftIcon(float x, float y, float size);  // #106: the blue deck (MapObject frames 0x86 + 0x88)
     bool handleShellEvent(const SDL_Event& e); // true when the shell used it
     bool handlePanelClick(const DockHit& h, int button, int x, int y);
     void shellCommand(const std::string& id);

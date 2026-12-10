@@ -67,6 +67,14 @@ public:
     ResolvedTheme resolve(const std::string& themeName) const;
     const std::string& defaultTheme() const { return defaultTheme_; }
     const nlohmann::json& raw() const { return json_; }
+    // value() of a top-level key that is safe on a theme with no ThemeSettings (json_ is then null and value() throws
+    // type_error.306 "cannot use value() with null": Anthony #86 build 7). Never use raw().value(...) directly.
+    template <class T> T rawValue(const char* key, T def) const {
+        if (!json_.is_object()) return def;
+        const auto it = json_.find(key);
+        if (it == json_.end() || it->is_null()) return def;
+        try { return it->get<T>(); } catch (const nlohmann::json::exception&) { return def; }
+    }
     // GameThemeDefinitions (BgLayerDefinition, BgObjectDefinition, ...). Styles without their own (e.g. 2019 SMW)
     // use their BaseTheme's: set with inheritDefinitions(). Status: inferred.
     const nlohmann::json& definitions() const { return defs_; }

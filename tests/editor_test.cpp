@@ -17,6 +17,7 @@
 #include "engine/render/TextureCache.h"
 #include "engine/ui/Anim.h"
 #include "engine/ui/UiKit.h"
+#include "game/editor/BotSwitch.h"
 #include "game/editor/Editor.h"
 #include "game/editor/EditorLook.h"
 #include "game/editor/LevelBot.h"
@@ -115,6 +116,33 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     ed.setUiScale(2);  // the checks below were laid out at Medium
     CHECK(ed.uiScale() == 2 && screenLayout().editorUi == 2 && screenLayout().uiScale == 1,
           "UI scale Medium: 1 px per unit in a 240-line window");
+    {   // #83 / #46 (Anthony: the editor fell back to Large after leaving a level): every way INTO the editor lays out at the saved
+        // size, whatever the game's own UI percent was. Entry = what the app does: the editor is left (editorUi 0, zoom 100), the game's
+        // percent may change, then open() / setZoom() / the first tick. A second source of the scale makes this fail.
+        const int savedPercent = screenLayout().uiPercent;
+        for (int sz = 1; sz <= 3; ++sz) {
+            ed.setUiScale(sz);
+            const float want = screenLayout().uiScale;
+            const int wantUi = screenLayout().editorUi;
+            for (int path = 0; path < 5; ++path) {
+                screenLayout().editorUi = 0;  // leaving the editor (Editor.cpp tick: Action::Exit / PlayInGame)
+                screenLayout().editorFitMenu = false;
+                screenLayout().setZoom(100);
+                screenLayout().uiPercent = path == 4 ? 200 : 100;  // the % slider moved while in the game
+                screenLayout().update(screenLayout().outW, screenLayout().outH);
+                if (path == 0) ed.open();                                      // title -> editor, pause -> Edit level
+                else if (path == 1) ed.setZoom(150, false);                    // AppContext / MyLevels set the zoom first
+                else if (path == 2) { ed.setZoom(ed.comfortZoom(), false); ed.open(); }  // after test-play / after playing a level
+                else if (path == 3) ed.tick();                                 // the first tick after any entry
+                else ed.open();                                                // after the % slider changed
+                CHECK(screenLayout().editorUi == wantUi && screenLayout().uiScale == want,
+                      ("editor entry path " + std::to_string(path) + " at size " + std::to_string(sz) + " uses the saved editor size").c_str());
+            }
+        }
+        screenLayout().uiPercent = savedPercent;
+        ed.setUiScale(2);  // the checks below were laid out at Medium
+        ed.setZoom(100, false);
+    }
     auto press = [&](const std::string& id) {
         const bool found = ed.findButton(id, x, y);
         if (found) click(ed, x, y);
@@ -1252,6 +1280,48 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         for (int i = 0; i < 40; ++i) { ed.renderUi(); ed.tick(); }  // saved pictures decode on worker threads
         key(ed, SDLK_ESCAPE);
         CHECK(!ed.themeMenuOpen(), "Esc closes the picker (decodes still in flight are dropped)");
+    }
+    if (SDL_getenv("MVR_THEME_STRESS")) {  // #107: open the picker on, and apply, EVERY style / theme: nothing may throw or crash
+        const std::string oldStyle = viewer.levelData().value("GameTheme", std::string("SMB"));
+        const std::string oldTheme = viewer.levelData().value("Theme", std::string());
+        int n = 0, bad = 0;
+        Uint32 worstOpen = 0, worstFirst = 0, totalFull = 0;
+        for (const std::string& st : viewer.styleNames()) {
+            std::vector<std::string> ths;
+            try { ths = viewer.previewThemes(st); } catch (...) { ++bad; std::printf("STRESS: theme list of %s threw\n", st.c_str()); }
+            try {
+                viewer.levelData()["GameTheme"] = st;
+                viewer.levelData()["Theme"] = ths.empty() ? std::string() : ths.front();
+                viewer.applySettings();
+                const Uint32 t0 = SDL_GetTicks();
+                key(ed, SDLK_t, KMOD_LCTRL);
+                const Uint32 tOpen = SDL_GetTicks() - t0;
+                ed.renderUi();
+                const Uint32 tFirst = SDL_GetTicks() - t0;
+                for (int i = 0; i < 12; ++i) { ed.tick(); ed.renderUi(); }
+                totalFull += SDL_GetTicks() - t0;
+                worstOpen = std::max(worstOpen, tOpen);
+                worstFirst = std::max(worstFirst, tFirst);
+                std::printf("STRESS: %-28s %3zu themes open %4u ms first frame %4u ms, +12 frames %5u ms\n", st.c_str(), ths.size(), tOpen, tFirst,
+                            SDL_GetTicks() - t0);
+                key(ed, SDLK_ESCAPE);
+                for (const std::string& th : ths) {
+                    viewer.levelData()["Theme"] = th;
+                    viewer.applySettings();
+                    ed.renderUi();
+                    ++n;
+                }
+            } catch (const std::exception& ex) {
+                ++bad;
+                std::printf("STRESS: %s threw: %s\n", st.c_str(), ex.what());
+            }
+        }
+        std::printf("STRESS: %d theme applies, worst open call %u ms, worst first frame %u ms, all styles open+12 frames %u ms\n", n, worstOpen,
+                    worstFirst, totalFull);
+        CHECK(bad == 0, "Theme stress: every style and theme opens and applies without an exception");
+        viewer.levelData()["GameTheme"] = oldStyle;
+        viewer.levelData()["Theme"] = oldTheme;
+        viewer.applySettings();
     }
     {  // background theme pictures: made while the editor is idle, without touching the open level
         const std::string before = viewer.levelData().dump();
@@ -3080,6 +3150,7 @@ int main(int argc, char** argv) {
     if (argc < 2) { std::printf("usage: mvr_editor_tests <game data folder> [more]\n"); return 2; }
     SDL_Init(SDL_INIT_VIDEO);
     IMG_Init(IMG_INIT_PNG);
+    mvr::levelBotUiOn() = true;  // #85: bot buttons are hidden unless Options > Experimental: Level Bot is on; these checks drive them
     SDL_Window* win = SDL_CreateWindow("editor test", 0, 0, 416, 240, SDL_WINDOW_HIDDEN);
     SDL_Renderer* r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     SDL_RenderSetLogicalSize(r, 416, 240);

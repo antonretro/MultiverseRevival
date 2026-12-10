@@ -41,7 +41,9 @@ Frame Chrome::shell(SDL_Renderer* r, float w, float h, float headH, float footH,
     f.head = {f.win.x, f.win.y, W, headH};
     f.foot = {f.win.x, f.win.b() - footH, W, footH};
     f.body = {f.win.x, f.win.y + headH, W, H - headH - footH};
-    kit::fill(r, f.body, L.window);
+    // No foot: stop the body fill one corner radius short of the window's bottom, so the window's own rounded bottom corners
+    // stay (a plain rect over the whole body squared them off; Anthony #82, the Pause panel).
+    kit::fill(r, footH > 0 ? f.body : FRect{f.body.x, f.body.y, f.body.w, std::max(0.0f, f.body.h - kit::windowR())}, L.window);
     if (headH > 0) {
         // Colored top strip matching LevelsHub's header (Anthony: give every menu the colored top strip).
         const kit::Argb acc = L.accent;

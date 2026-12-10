@@ -164,6 +164,7 @@ void Audio::playSE(const std::string& name) {
     if (auto it = lastChannel_.find(name); it != lastChannel_.end() && Mix_Playing(it->second) && Mix_GetChunk(it->second) == c)
         Mix_HaltChannel(it->second);
     const int ch = Mix_PlayChannel(-1, c, 0);
+    if (ch >= 0) Mix_Volume(ch, volumeSE_ * MIX_MAX_VOLUME / 100);  // the channel may have carried a music-block note at the music volume
     if (ch >= 0) lastChannel_[name] = ch;
 }
 
@@ -214,6 +215,7 @@ void Audio::playSEPitched(const std::string& name, int pitchPct) {
         if (playing == c || playing == chunks_[name]) Mix_HaltChannel(it->second);
     }
     const int ch = Mix_PlayChannel(-1, c, 0);
+    if (ch >= 0) Mix_Volume(ch, volumeSE_ * MIX_MAX_VOLUME / 100);  // the channel may have carried a music-block note at the music volume
     if (ch >= 0) lastChannel_[name] = ch;
 }
 
@@ -244,7 +246,7 @@ static std::vector<uint8_t> oneNoteMidi(int program, int note, int lengthMs, int
 std::vector<int16_t> Audio::notePcm(int program, int note, int lengthMs, int velocity, bool* soundFont) const {
     const int rate = freq_ > 0 ? freq_ : 44100;
     if (soundFont) *soundFont = false;
-    if (auto sf = musiclib::loadSoundFont(soundFontFor(""))) {
+    if (auto sf = musiclib::loadSoundFont(soundFontFor("default"))) {  // 2.1 plays the music-block stream through Resources/Soundfont/default.SF2 for EVERY style [C], never the style font (8bitsf for SMB1 sounded wrong, Anthony #61)
         const MidiRender r = renderMidi(oneNoteMidi(program, note, lengthMs, velocity), sf, rate, 5);
         if (r.frames > 0) {
             std::vector<int16_t> mono(static_cast<size_t>(r.frames));
@@ -261,8 +263,8 @@ std::vector<int16_t> Audio::notePcm(int program, int note, int lengthMs, int vel
 }
 
 void Audio::playNote(int program, int note, int lengthMs, int velocity) {
-    if (!open_ || volumeSE_ == 0) return;
-    const std::string key = soundFontFor("") + "|" + std::to_string(program & 127) + "|" + std::to_string(note & 127) + "|" +
+    if (!open_ || volumeBGM_ == 0) return;  // the notes are music (the music-block stream), so the MUSIC volume governs them (Anthony #58)
+    const std::string key = soundFontFor("default") + "|" + std::to_string(program & 127) + "|" + std::to_string(note & 127) + "|" +
                             std::to_string(lengthMs) + "|" + std::to_string(velocity & 127);
     Mix_Chunk*& c = notes_[key];
     if (!c) {
@@ -278,7 +280,8 @@ void Audio::playNote(int program, int note, int lengthMs, int velocity) {
         for (size_t i = 0; i < mono.size(); ++i)
             for (int k = 0; k < ch; ++k) dst[i * ch + k] = mono[i];
     }
-    Mix_PlayChannel(-1, c, 0);
+    const int pch = Mix_PlayChannel(-1, c, 0);
+    if (pch >= 0) Mix_Volume(pch, volumeBGM_ * MIX_MAX_VOLUME / 100);
 }
 
 std::shared_ptr<Audio::Music> Audio::loadMusic(const std::string& name) {

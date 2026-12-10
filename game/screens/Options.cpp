@@ -1,5 +1,6 @@
 // Options (from the title or the pause menu): the kit window over the live game (D1).
 // D1b: was the `Options` code of app/main.cpp (tick, frame, event loop).
+#include "game/editor/BotSwitch.h"
 #include "game/screens/AppContext.h"
 #include "game/screens/Screens.h"
 #include "app/Version.h"
@@ -54,6 +55,7 @@ void Options::update(const UiInput& in) {
             a.applyWindow();
             a.applyLogo();  // Options > Logo
             a.audio.setVolumes(a.config.volumeBGM, a.config.volumeSE);
+            mvr::levelBotUiOn() = a.config.experimentalLevelBot;  // Options > Experimental: Level Bot (#85)
             // Wonder 3D backgrounds picks the renderer at start: offer to restart for the player (Anthony: "Shouldn't it
             // restart it for me?"). Later = back to Options (the row keeps "Restart to apply").
             if (a.options.focusItem() == mvr::OptionsScreen::kWonder3D && a.options.restartNeeded() && mvr::relaunch::supported()) {

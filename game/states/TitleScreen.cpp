@@ -912,6 +912,10 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             line(v, 6, y, kit::Align::Left, ink);
             y -= 6.0f;
         }
+        if (!stageName_.empty()) {  // #90: the title's attract stage, "<name> by <author>", just above the build text, ellipsised
+            line(kit::fit(stageName_, fs, std::min(W * 0.5f, W - 12.0f)), 6, y, kit::Align::Left, ink);
+            y -= 6.0f;
+        }
         if (!notice_.empty()) {
             const std::string shown = notice_ + "  (" + Prompt::label(Prompt::Alt2, "U") + ")";
             line(shown, 6, y, kit::Align::Left, L.warn);

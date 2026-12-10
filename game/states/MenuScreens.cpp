@@ -1683,19 +1683,22 @@ void StageIntroCard::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 const abilities::InsertPose pose = abilities::cardInsertAnim(age);
                 SDL_SetTextureAlphaMod(t, static_cast<Uint8>(pose.alpha * 255.0f));
                 const float turn = pose.done || age >= abilities::kSpin ? 0.0f : pose.turn;
-                abilities::drawImprovedCard(r, t, cards_, cards[static_cast<size_t>(i)], cx, cardTop - static_cast<int>(std::lround(pose.dy)), 1.0f, artScale, turn);
+                SDL_Rect drawn{cx, cardTop, cardW, cardH};
+                abilities::drawImprovedCard(r, t, cards_, cards[static_cast<size_t>(i)], cx, cardTop - static_cast<int>(std::lround(pose.dy)), 1.0f, artScale, turn, &drawn);
                 if (names && pose.done) {
                     // The full name (Anthony row 39: never "..."): two lines, smaller only when a word still does not fit.
-                    const kit::TitleFit nm = kit::fitLabel(cards[static_cast<size_t>(i)].name, static_cast<float>(step - 2), 5.5f, kit::Weight::Bold, 2, 0.7f);
+                    const kit::TitleFit nm = kit::fitLabel(cards[static_cast<size_t>(i)].name, static_cast<float>(std::min(step, drawn.w) - 10), 5.5f, kit::Weight::Bold, 2, 0.7f);
                     float ly = static_cast<float>(cardTop + cardH + 2);
                     // ONE solid kit pill per label holding all its lines (light and dark: the kit's own text colour on the kit's
                     // window colour, so it reads over any background; Anthony: pale pills, white text, two stacked pills).
                     float tw = 0.0f;
                     for (const std::string& l : nm.lines) tw = std::max(tw, kit::textW(l, nm.size, kit::Weight::Bold));
-                    const float lh = kit::lineH(nm.size), ph = lh * static_cast<float>(nm.lines.size()) + 1.0f;
-                    kit::captionBand(r, {static_cast<float>(cx + cardW / 2) - tw / 2 - 4.0f, ly - 0.5f, tw + 8.0f, ph}, 0.97f);
+                    const float lh = kit::lineH(nm.size), ph = lh * 2.0f + 1.0f;  // every pill the same height (two lines), text centred in it
+                    ly += (2.0f - static_cast<float>(nm.lines.size())) * lh * 0.5f;
+                    const float pw = std::min(tw + 8.0f, static_cast<float>(drawn.w)), pcx = static_cast<float>(drawn.x) + static_cast<float>(drawn.w) / 2.0f;  // centre = the drawn card centre
+                    kit::captionBand(r, {pcx - pw / 2, static_cast<float>(cardTop + cardH + 2) - 0.5f, pw, ph}, 0.97f);
                     for (const std::string& l : nm.lines) {
-                        kit::text(r, l, static_cast<float>(cx + cardW / 2), ly, nm.size, kit::look().text, kit::Align::Center, kit::Weight::Bold);
+                        kit::text(r, l, pcx, ly, nm.size, kit::look().text, kit::Align::Center, kit::Weight::Bold);
                         ly += lh;
                     }
                 }

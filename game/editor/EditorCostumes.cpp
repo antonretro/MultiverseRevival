@@ -45,6 +45,16 @@ void outline(SDL_Renderer* r, SDL_Rect rc, uint8_t cr, uint8_t cg, uint8_t cb, u
 }
 }  // namespace
 
+const PaletteEntry* editorEntryOf(const nlohmann::json& o) {
+    if (!o.is_object()) return nullptr;
+    const int type = o.value("Type", 0);
+    if (type == 6003) {
+        const int bt = o.value("BridgeType", 0);
+        if (bt == 9 || bt == 10) return editorEntry(kFallingLiftType);
+    }
+    return editorEntry(type);
+}
+
 const PaletteEntry* editorEntry(int type) {
     if (const PaletteEntry* e = paletteEntry(type)) return e;
     const int n = costume::specificCostume(type);

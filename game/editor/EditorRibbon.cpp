@@ -6,6 +6,7 @@
 // buttons are the style's own sprites with the original's drop-downs for buttons that hold several types. The
 // Properties grid has the original's Property | Value columns, collapsible categories and a description footer.
 #include <SDL.h>
+#include "game/editor/BotSwitch.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -192,6 +193,11 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
             }
             if (!g.items.empty()) out.push_back(std::move(g));
         }
+    }
+    if (!levelBotUiOn()) {  // the Level Bot is hidden unless Settings > Experimental: Level Bot (#85)
+        for (RibbonGroup& g : out)
+            g.items.erase(std::remove_if(g.items.begin(), g.items.end(), [](const RibbonItem& it) { return isLevelBotCommand(it.id); }), g.items.end());
+        out.erase(std::remove_if(out.begin(), out.end(), [](const RibbonGroup& g) { return g.items.empty(); }), out.end());
     }
     return out;
 }
@@ -692,7 +698,7 @@ void Editor::drawPropertyGrid(UiRect rc) {
         std::string title = "Stage settings: " + LevelViewer::stageName(viewer_.stage());
         if (obj) {
             const int type = obj->value("Type", 0);
-            const PaletteEntry* e = editorEntry(type);
+            const PaletteEntry* e = editorEntryOf(*obj);
             title = (e ? std::string(e->name) : std::string("Object")) + "  #" + std::to_string(type);
             if (!extraSel_.empty()) title += "  (+" + std::to_string(extraSel_.size()) + " more selected)";
             if (e) drawEntryIconAt(*e, rc.x + 4.0f, rc.y + 2.0f, 10);
@@ -704,14 +710,26 @@ void Editor::drawPropertyGrid(UiRect rc) {
     kit::roundFill(r_, F(sr), sr.h / 2.0f, K().bg);
     kit::roundFrame(r_, F(sr), sr.h / 2.0f, propSearching_ ? 0.9f : 0.5f, propSearching_ ? K().accent : K().border);
     kit::icon(r_, kit::Icon::Search, sr.x + 6.0f, sr.y + sr.h / 2.0f, 5, K().textDim);
-    kit::textMid(r_, propSearch_.empty() && !propSearching_ ? std::string("Search properties") : propSearch_ + (propSearching_ && (ticks_ / 30) % 2 ? "|" : ""),
-                 sr.x + 11.0f, sr.y, sr.h, kTiny, propSearch_.empty() ? K().textDim : K().text);
+    {  // #83: at the Small panel width the placeholder shortens ("Search properties" > "Search" > "") instead of being clipped
+        const float room = sr.w - 14.0f;
+        std::string hint = "Search properties";
+        if (kit::textW(hint, kTiny) > room) hint = "Search";
+        if (kit::textW(hint, kTiny) > room) hint.clear();
+        kit::textMid(r_, propSearch_.empty() && !propSearching_ ? hint : kit::fit(propSearch_, kTiny, room) + (propSearching_ && (ticks_ / 30) % 2 ? "|" : ""),
+                     sr.x + 11.0f, sr.y, sr.h, kTiny, propSearch_.empty() ? K().textDim : K().text);
+    }
     // header row
     const int split = rc.x + static_cast<int>(rc.w * propSplit_);
     const UiRect hr{rc.x, rc.y + 26, rc.w, 10};
     kit::fill(r_, F(hr), K().bg);
-    kit::textMid(r_, "Property", hr.x + 10.0f, hr.y, hr.h, kTiny, K().textDim, kit::Align::Left, kit::Weight::Bold);
-    kit::textMid(r_, "Value", split + 4.0f, hr.y, hr.h, kTiny, K().textDim, kit::Align::Left, kit::Weight::Bold);
+    {  // #83: each header word only when it fits its column (at Small they overlapped: "Property|Value")
+        auto head = [&](const char* full, const char* shortWord, float x, float room) {
+            const std::string w = kit::textW(full, kTiny, kit::Weight::Bold) <= room ? full : kit::textW(shortWord, kTiny, kit::Weight::Bold) <= room ? shortWord : "";
+            if (!w.empty()) kit::textMid(r_, w, x, hr.y, hr.h, kTiny, K().textDim, kit::Align::Left, kit::Weight::Bold);
+        };
+        head("Property", "Prop", hr.x + 10.0f, static_cast<float>(split) - 2.0f - (hr.x + 10.0f));
+        head("Value", "Val", split + 4.0f, static_cast<float>(hr.x + hr.w) - 2.0f - (split + 4.0f));
+    }
     kit::fill(r_, {static_cast<float>(split), static_cast<float>(hr.y), 0.5f, static_cast<float>(hr.h)}, K().border);
     // rows (clipped between the header and the footer)
     const UiRect body{rc.x, rc.y + kPropTop, rc.w, std::max(0, rc.h - kPropTop - kPropFoot)};

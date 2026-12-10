@@ -567,7 +567,14 @@ bool Editor::makePreview(const std::string& style, const std::string& theme, boo
             std::optional<prefetch::ShareScope> share;  // the focused card's Apply prefetch is copied, never used up
             if (&pv != &viewer_) share.emplace();
             syncPreviewViewer(pv);  // (inside the scope: setCharacter loads MarioSmall / MarioBig, which Apply may have asked for)
-            rendered = pv.renderPreview(style, theme, previewTarget_);
+            try {  // #107: a theme with bad data becomes an "unavailable" card, never a crash
+                rendered = pv.renderPreview(style, theme, previewTarget_);
+            } catch (const std::exception& ex) {
+                SDL_Log("theme picture %s / %s failed: %s", style.c_str(), theme.c_str(), ex.what());
+                rendered = false;
+            } catch (...) {
+                rendered = false;
+            }
         }
         if (win) SDL_SetWindowTitle(win, title.c_str());
         if (!rendered) { previewFailed_.insert(k); return false; }
