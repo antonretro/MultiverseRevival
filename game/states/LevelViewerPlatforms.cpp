@@ -316,8 +316,9 @@ void LevelViewer::drawPlatforms(int cx, int cy) {
         // that have no such frames (#98, #92).
         const SpriteSheet* mo = objectSheet("O_OneWayWall");
         SDL_Texture* moTex = mo ? sheetTexture("O_OneWayWall", mo) : nullptr;
-        if (!mo || !moTex) { mo = objectSheet("Design"); moTex = mo ? sheetTexture("Design", mo) : nullptr; }
-        const SpriteAnimation* idle = mo ? mo->animation("Idle") : nullptr;
+        const bool ownSheet = mo && moTex;  // Idle is the O_OneWayWall sheet's animation, never the Design fallback's
+        if (!ownSheet) { mo = objectSheet("Design"); moTex = mo ? sheetTexture("Design", mo) : nullptr; }
+        const SpriteAnimation* idle = ownSheet ? mo->animation("Idle") : nullptr;
         for (const OneWayWall& w : plat_.oneWayWalls) {
             if (!mo || !moTex) continue;
             int fi = w.frame(tick_);
