@@ -170,7 +170,7 @@ bool PadScript::step(ScreenId current, const char* overlay) {
             mods |= m == "ctrl" ? KMOD_LCTRL : m == "shift" ? KMOD_LSHIFT : m == "alt" ? KMOD_LALT : KMOD_NONE;
         }
         if (mods) { SDL_SetModState(static_cast<SDL_Keymod>(mods)); modsHeld_ = true; }
-        const SDL_Keycode sym = k == "Escape" ? SDLK_ESCAPE : k == "Return" ? SDLK_RETURN : k.empty() ? SDLK_UNKNOWN : static_cast<SDL_Keycode>(std::tolower(static_cast<unsigned char>(k[0])));
+        const SDL_Keycode sym = k == "Escape" ? SDLK_ESCAPE : k == "Return" ? SDLK_RETURN : k == "F12" ? SDLK_F12 : k.empty() ? SDLK_UNKNOWN : static_cast<SDL_Keycode>(std::tolower(static_cast<unsigned char>(k[0])));
         for (const Uint32 type : {static_cast<Uint32>(SDL_KEYDOWN), static_cast<Uint32>(SDL_KEYUP)}) {
             SDL_Event e{};
             e.type = type;

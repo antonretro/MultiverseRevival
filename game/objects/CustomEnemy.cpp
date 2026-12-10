@@ -328,9 +328,13 @@ void CustomEnemy::walkX(const SolidFn& solid, float mx) {
             if (wallAhead(solid, dir) || (grounded_ && !groundAhead(solid, dir))) { faceLeft_ = !faceLeft_; dir = -dir; }
             x_ += dir * spd;
             break;
-        case WalkStyle::Chase:
-            if (!wallAhead(solid, dir)) x_ += dir * spd;
+        case WalkStyle::Chase: {
+            // Never steps past Mario's x: before, a chaser on top of him shuffled back and forth every AIUpdate ticks (#81, where
+            // the Koopa is meant to shadow him) [guess, verify vs 2.1]
+            const float step = marioKnown ? std::min(spd, std::fabs(mx - x_)) : spd;
+            if (!wallAhead(solid, dir)) x_ += dir * step;
             break;
+        }
         case WalkStyle::ChaseSmooth: {
             const float target = dir * spd;
             svx_ += std::clamp(target - svx_, -0.05f, 0.05f);
@@ -428,6 +432,20 @@ void CustomEnemy::fly(const SolidFn& solid, float mx, float my) {
 }
 
 void CustomEnemy::jumpLogic() {
+    if (spec_.jumpStyle == JumpStyle::CopyPlayer) {  // #81: hops the moment Mario hops, then flies his vertical speed until he lands [guess]
+        if (spec_.behavior != Behavior::Walk && spec_.behavior != Behavior::Stand) return;
+        if (grounded_ && marioWasGround_ && !marioOnGround_ && marioVy_ < 0.0f) {
+            copyJump_ = true;
+            sound(spec_.soundJump, "JumpSmall");
+        }
+        if (marioOnGround_ || (grounded_ && marioVy_ >= 0.0f)) copyJump_ = false;  // he landed, or it landed first
+        marioWasGround_ = marioOnGround_;
+        if (copyJump_) {
+            vy_ = marioVy_ - spec_.gravity;  // fall() adds the gravity back: this tick it moves exactly as he did
+            grounded_ = false;
+        }
+        return;
+    }
     if (spec_.jumpStyle == JumpStyle::None || !grounded_) return;
     if (spec_.behavior != Behavior::Walk && spec_.behavior != Behavior::Stand) return;
     if (jumpTimer_ > 0) { --jumpTimer_; return; }
@@ -440,7 +458,8 @@ void CustomEnemy::jumpLogic() {
         case JumpStyle::KoopaWinged: interval = 0; break;  // bounces again the moment it lands
         case JumpStyle::BowserJr: interval = 120; mult = 1.0f; break;
         case JumpStyle::HammerBro: interval = 150; mult = 1.0f; break;
-        case JumpStyle::None: return;
+        case JumpStyle::None:
+        case JumpStyle::CopyPlayer: return;
     }
     vy_ = -spec_.jumpSpeed * mult;
     grounded_ = false;

@@ -425,7 +425,19 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
             }
             if (scenery) in = {};
             viewer.setTestInput(in);
+            if (const char* hit = std::getenv("MVR_SHOT_HIT")) { if (t == std::atoi(hit)) viewer.testHit(); }  // dev: hurt Mario at that tick (proof of the shrink path)
             viewer.tick();
+            if (std::getenv("MVR_TRACE")) {  // dev: per-tick Mario numbers (speed, animation frame) for A/B runs
+                const auto mp = viewer.marioPose();
+                SDL_Log("trace t=%d x=%.2f vx=%.3f big=%d shape=%d anim=%s slot=%d/%d delay=%d", t, viewer.playerX(), viewer.player().vx(),
+                        viewer.player().big() ? 1 : 0, viewer.shapeChanging() ? 1 : 0, mp.anim.c_str(), mp.slot, mp.frames, mp.delay);
+            if (std::getenv("MVR_TRACE_ENEMIES")) {
+                SDL_Log("trace-mario t=%d y=%.2f vy=%.2f", t, viewer.player().y(), viewer.player().vy());
+                int n = 0;
+                for (const Enemy& e : viewer.enemies())
+                    SDL_Log("trace-enemy t=%d #%d type=%d state=%d x=%.2f y=%.2f vx=%.2f", t, n++, e.type(), static_cast<int>(e.state()), e.x(), e.y(), e.vx());
+            }
+            }
             if (scenery) {
                 viewer.panCamera(t * 0.5, viewer.cameraY());
                 SDL_Log("attract cam t=%d x=%.2f", t, viewer.cameraX());

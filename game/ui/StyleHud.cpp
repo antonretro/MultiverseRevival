@@ -408,6 +408,13 @@ void StyleHud::draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, in
     // Same safe area as Hud::draw.
     const ScreenLayout& sl = screenLayout();
     const int ix = sl.uiW == screenW ? sl.hudInsetX() : 0, iy = ix ? sl.hudInsetY() : 0;
+    if (look_ == HudLook::SMB3) {
+        // Bug #114: the black bar runs the full canvas width and down to the window's bottom edge (outside the safe inset),
+        // so no level shows beside or under it at any aspect ratio. The panel and cards stay inside the safe area.
+        const int canvasH = sl.uiW == screenW ? sl.uiH : Hud::kScreenH;
+        const int top = canvasH - iy - kBottomBarH;
+        bar(r, 0, top, screenW, canvasH - top, 0xFF000000);
+    }
     SDL_Rect old{};
     if (ix) {
         SDL_RenderGetViewport(r, &old);
@@ -491,12 +498,16 @@ void StyleHud::drawSMB2(SDL_Renderer* r, const HudValues& v, int tick, int w) co
 }
 
 // SMB3 / SMA4: the black status bar along the bottom: WORLD, P-meter, coins / lives, score, time, and three
-// item-card boxes (the style's reserve box picture).
+// item-card boxes (the style's reserve box picture). The full-width black bar itself is drawn by draw() (bug #114); the
+// panel and the three cards are one group centred on it, like the real game's.
 void StyleHud::drawSMB3(SDL_Renderer* r, const HudValues& v, int tick, int w, int h) const {
-    constexpr int kBarH = 32;
+    constexpr int kBarH = kBottomBarH, kGap = 10, kStep = 30;
     const int top = h - kBarH;
-    bar(r, 0, top, w, kBarH, 0xFF000000);
-    const int px = 24, pw = std::min(196, w - 24 - 3 * 30 - 24);
+    const int cardW = std::max(pieceW(kReserveBox), 1);
+    const int cardsW = 2 * kStep + cardW;
+    const int pw = std::clamp(w - 8 - 4 - kGap - cardsW, 60, 196);
+    const int groupW = pw + 4 + kGap + cardsW;
+    const int px = std::max(2, (w - groupW) / 2) + 2;
     bar(r, px - 2, top + 3, pw + 4, kBarH - 6, 0xFFFFFFFF);  // the panel's white rim
     bar(r, px - 1, top + 4, pw + 2, kBarH - 8, 0xFF000000);
     const int row1 = top + 8, row2 = top + 18;
@@ -510,7 +521,8 @@ void StyleHud::drawSMB3(SDL_Renderer* r, const HudValues& v, int tick, int w, in
     nums(r, "*" + Hud::digits(v.lives, 2), px + 10, row2, tick);
     nums(r, Hud::digits(v.score, 7), px + 40, row2, tick);
     time(r, v, px + pw - 2, row2, tick, true);
-    for (int i = 0; i < 3; ++i) piece(r, kReserveBox, w - 24 - 13 - i * 30, top + kBarH - 3);
+    const int card0 = px + pw + 2 + kGap + cardW / 2;  // card anchors are their centres (bottom-centre, like the shared box)
+    for (int i = 0; i < 3; ++i) piece(r, kReserveBox, card0 + i * kStep, top + kBarH - 3);
     if (v.hpSlots > 0) drawHearts(r, v, 16, 14);
 }
 

@@ -35,7 +35,9 @@ inline constexpr std::array<const char*, 9> kBehaviorPresetNames{"Custom", "Unde
                                                                  "Bullet Bill", "Nipper Plant", "SkipSquek", "Spike SkipSquek"};
 inline constexpr std::array<const char*, 4> kBehaviorNames{"Static", "Stand", "Walk", "Fly"};
 inline constexpr std::array<const char*, 4> kWalkStyleNames{"Stupid", "No fall", "Chase player", "Chase player (Smooth)"};
-inline constexpr std::array<const char*, 7> kJumpStyleNames{"None", "Goomba", "Koopa", "Goomba (Winged)", "Koopa (Winged)", "Bowser Jr.", "HammerBro"};
+// Index 7 "Copy player" is not in Demo 2.1's list: online levels store JumpStyle 7 (#81 "1-1 but you are actually a turtle!", where
+// the Koopa chases Mario's x and must hop when the hidden Mario hops). Read as "jump when the player jumps" [guess, verify vs 2.1].
+inline constexpr std::array<const char*, 8> kJumpStyleNames{"None", "Goomba", "Koopa", "Goomba (Winged)", "Koopa (Winged)", "Bowser Jr.", "HammerBro", "Copy player"};
 inline constexpr std::array<const char*, 5> kSwimStyleNames{"None", "Walk", "CheepCheep", "Red CheepCheep", "Blooper"};
 inline constexpr std::array<const char*, 9> kFlyStyleNames{"None", "Straight", "Wave", "Chase (Smooth)(Horz)", "Chase (Rough)",
                                                            "Chase (Smooth)", "Chase (HomingBill)", "Patrol", "Chase (HomingBill-Rolling)"};
@@ -52,7 +54,7 @@ inline constexpr std::array<const char*, 7> kTransformConditionNames{"None", "Af
 
 enum class Behavior : int { Static, Stand, Walk, Fly };
 enum class WalkStyle : int { Stupid, NoFall, Chase, ChaseSmooth };
-enum class JumpStyle : int { None, Goomba, Koopa, GoombaWinged, KoopaWinged, BowserJr, HammerBro };
+enum class JumpStyle : int { None, Goomba, Koopa, GoombaWinged, KoopaWinged, BowserJr, HammerBro, CopyPlayer };
 enum class FlyStyle : int { None, Straight, Wave, ChaseSmoothHorz, ChaseRough, ChaseSmooth, ChaseHoming, Patrol, ChaseHomingRolling };
 enum class RollingStyle : int { Never, GroundConstant, GroundDynamic, AirOnly, Always };
 enum class Weapon : int { None, Hammer, FireBall, IceBall, Bobomb, Shell, FlyingFireBall };
@@ -217,6 +219,9 @@ public:
 
     CustomEnemyEvents takeEvents();
 
+    // Mario's ground state and vertical speed this tick (JumpStyle 7 "Copy player" hops when he hops); call before tick().
+    void setMarioMotion(bool onGround, float vy) { marioOnGround_ = onGround; marioVy_ = vy; }
+
     // --- state for drawing / the level ---
     float x() const { return x_; }
     float y() const { return y_; }
@@ -304,6 +309,8 @@ private:
     int throwTimer_ = 0, weaponTimer_ = 0, jumpTimer_ = 0, aiTimer_ = 0, patrolPause_ = 0, transformHold_ = 0;
     float flyDir_ = 1.0f, flyTravel_ = 0, waveT_ = 0, heading_ = 180.0f, rotation_ = 0, svx_ = 0, svy_ = 0;
     float lastMarioY_ = 0;
+    bool marioOnGround_ = true, marioWasGround_ = true, copyJump_ = false;
+    float marioVy_ = 0;
     bool transformedThisTick_ = false;
     SolidFn platform_;
     uint32_t rng_;

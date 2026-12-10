@@ -325,6 +325,12 @@ public:
     void openStyleSample(const std::string& style, const std::string& theme = "") { loadPreviewStage(style, theme.empty() ? previewThemes(style).front() : theme); }  // theme: dev shots (MVR_SHOT_THEME)
     void setTextOutlineMode(int mode) { styleHud_.setOutlineMode(mode); }  // GameConfig "TextOutline": 0 Auto, 1 On, 2 Off
     bool styleHasBanner(Hud::Banner b) const { return styleHud_.hasOwnBanner(b); }  // else ResultBanner draws letters
+    // The HUD's bottom status bar height (HUD units) while renderHud draws one (SMB3 / SMA4 per-game look), else 0. The app
+    // puts it in ScreenLayout::bottomBarUnits before each world pass, so the view ends above the bar (bug #114).
+    int hudBottomBarUnits() const {
+        if (!playing_ || scenery_ || !hudLoaded_ || hideHud_) return 0;
+        return styleHud_.bottomBarUnits(perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse);
+    }
     void setWallJumpOption(bool on) { wallJumpOption_ = on; applyAbilities(); }  // GameConfig "WallJump" (ours)
     // Ability cards (engine/assets/AbilityFlag.h): the stage's "AbilityFlag" bits in play (a sub-stage without the key
     // uses the main stage's; a stage without it gets stageDefaultFlags()). applyAbilities re-reads the key (the
@@ -453,6 +459,7 @@ public:
     const std::vector<IceBrothers>& iceBrosForTests() const { return iceBros_; }
     Player& playerForTests() { return player_; }
     void setTileForTests(int tx, int ty, uint16_t id) { setTile(tx, ty, id); }
+    void addPlacedCoinForTests(int tx, int ty) { items_.push_back(Item::placed(Item::Kind::Coin, tx, ty, 2001)); }
     // The drawn tile at (tx, ty): the ground's picked piece (184..254) for ground cells.
     uint16_t displayTileForTests(int tx, int ty) const {
         const size_t cell = static_cast<size_t>(ty) * level_.widthTiles + tx;
@@ -778,7 +785,7 @@ private:
     // pound frame, reads no buttons and does not move until the age passes 12; Down held past age 3 presses again (state 0x10).
     int poundLandAge_ = -1;
     bool poundPressTick_ = false;  // the tick after a press (0x10 -> 0xf entry, age stays 0): traced 0x10 every 6 ticks
-    void poundLand(float landVy);  // the landing of state 0xe / 0x10 (FUN_005dbfa0 / FUN_005dc560): blocks, Cannon, dust
+    bool poundLand(float landVy);  // true = broke what he landed on, the pound goes on (#69); the landing of state 0xe / 0x10 (FUN_005dbfa0 / FUN_005dc560): blocks, Cannon, dust
     int poundBlockHits_ = 0, poundEnemyHits_ = 0, poundCannons_ = 0;  // blocks / enemies hit, "Cannon" landings (tests)
     void updateGroundPound(bool wasOnGround);
     // Item box (card ItemBox 0x20, LevelViewerAbilities.cpp): the stored item type, -1 = empty (Player +0x154 [C]).
@@ -874,7 +881,7 @@ private:
     bool pipeAnimHorz_ = false;
     float pipeStartX_ = 0, pipeStartY_ = 0, pipeEndX_ = 0, pipeEndY_ = 0;
     Warp pipeWarp_;
-    void spawnAtPipeExit(int exitIndex, bool big, powerup::Form form);
+    void spawnAtPipeExit(int exitIndex, bool big, powerup::Form form, bool inPlace = false);
     std::vector<std::pair<int, int>> checkpoints_;            // MapObject 1008 (tiles)
     std::string returnStage_;                                 // stage to go back to through a PipeType-1 pipe
     int returnExit_ = 0;
@@ -969,7 +976,7 @@ private:
     // Flagpole (EventObject 6001) and GoalPoint (6002), in pixels. Status: inferred sequence (slide 2 px/tick,
     // walk to the goal, next stage = "NextStageName").
     float flagX_ = -1, flagBaseY_ = 0, goalX_ = -1, goalY_ = 0;
-    bool flagCanJumpOver_ = true;  // 6001 FlagPole "PlayerCanJumpOver" (default true; false blocks jumping over the top)
+    bool flagCanJumpOver_ = false;  // 6001 FlagPole "PlayerCanJumpOver" (default true; false blocks jumping over the top)
     bool goalBigCastle_ = false;
     struct GoalDecor { float x, y; bool big; };
     std::vector<GoalDecor> goalDecor_;  // every GoalPoint is drawn (castle + flag), only the last one ends the stage
@@ -1197,6 +1204,7 @@ private:
     // (Goomba, Koopa, Dry Bones, the Bros, Blooper, Cheep Cheep, Lakitu, Angry Sun, Chain Chomp ...). Hazards with no
     // knock-away (Thwomp, Grinder, fire bars, Podoboo, bosses, cannons) are not touched. Returns how many were knocked.
     int knockEnemiesOnBlock(int tx, int ty);
+    int collectCoinsOnBlock(int tx, int ty);  // a placed coin resting on a bumped block is Mario's (#72)
     // Crate (6065) contents, Demo 2.1 (LevelViewerBatch3.cpp, docs/accuracy/work/crate_contents_21.md): taken in at play start,
     // moved with the crate, let out when it breaks.
     void captureCrateContents();

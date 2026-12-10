@@ -87,7 +87,16 @@ void LevelViewer::updateItemBox() {
 //   landing: state 0xf "GroundPoundDelay" (FUN_005dc4a0) for 13 ticks: last pound frame, no buttons, no movement; then stand.
 //     Down held after its 4th tick -> state 0x10 "GroundPoundPress" (FUN_005dc560), which lands again at once (blocks under
 //     him hit again) and goes back to 0xf: holding Down keeps him pressed down [C; traced: 0xf / 0x10 every 6 ticks].
-void LevelViewer::poundLand(float landVy) {
+// #69 (Anthony agreed): Demo 2.1 stops on the first block (state 0xf after one landing); ours goes THROUGH a stack: when everything
+// he landed on broke (empty bricks, crates), the pound carries on falling until something solid is under him. Returns that.
+bool LevelViewer::poundLand(float landVy) {
+    const auto liveCrates = [&] {
+        int n = 0;
+        for (const StageGizmo& g : b3_.gizmos) n += (g.active && g.type == 6065 && g.crateHp >= 1) ? 1 : 0;
+        return n;
+    };
+    const int cratesBefore = liveCrates();
+    int bricksBroken = 0, solidKept = 0;
     // Landed on a crate: the pound's message 0x48 (below) reaches it here too. FUN_005d6fb0 runs before the move, so a
     // fall of up to 5 px a tick lands on a crate top that was more than 2 px under his feet unhit; here it is hit as
     // he lands [I: the original's order between that call and the landing is not settled].
@@ -114,13 +123,17 @@ void LevelViewer::poundLand(float landVy) {
         if (id == 1 || id == 2 || id == 152 || id == 0xB0 || message) {
             hitBlock(tx, ty, false);
             ++poundBlockHits_;
+            if (level_.tileAt(tx, ty) == 0 && id == 1) ++bricksBroken;
         }
+        if (collisionAt(tx, ty) == TileCollision::Solid) ++solidKept;
     }
     if (landVy > 1.5f) { playSE("Cannon"); ++poundCannons_; }
     if (landVy > 1.0f) {
         spawnEffect(FxKind::Dust, player_.x() - 8.0f, player_.y() - 4.0f);
         spawnEffect(FxKind::Dust, player_.x() + 8.0f, player_.y() - 4.0f);
     }
+    const bool cratesBroke = liveCrates() < cratesBefore;
+    return landVy > 1.0f && (bricksBroken > 0 || cratesBroke) && solidKept == 0;
 }
 
 void LevelViewer::updateGroundPound(bool wasOnGround) {
@@ -144,7 +157,7 @@ void LevelViewer::updateGroundPound(bool wasOnGround) {
     if (pounding_) {
         if (player_.onGround() || player_.swimming() || player_.inWater() || b1_.vine >= 0) {
             if (player_.onGround()) {
-                poundLand(poundVy_);
+                if (poundLand(poundVy_)) { poundVy_ = std::max(poundVy_, 3.0f); player_.push(0.0f, poundVy_); return; }  // #69: through the stack
                 poundLandAge_ = 0;
             }
             pounding_ = false;
@@ -154,6 +167,11 @@ void LevelViewer::updateGroundPound(bool wasOnGround) {
             const float l = player_.x() - player_.halfWidth(), r = player_.x() + player_.halfWidth();
             const float top = player_.y() - player_.height() * 0.5f, bottom = player_.y() + 2.0f;
             poundCrates(l, top, r, bottom);  // crates: message 0x48 too (LevelViewer::poundCrates)
+            for (ChainChomp& c : b2_.chomps)  // #70: the pound frees a chomp from its stake (box: 16 wide, 14 tall, on the stake's spot)
+                if (c.chained() && c.stakeX() + 8.0f > l && c.stakeX() - 8.0f < r && c.stakeY() > top && c.stakeY() - 14.0f < bottom && c.freeFromStake()) {
+                    playSE("Cannon");
+                    ++poundEnemyHits_;
+                }
             for (Enemy& e : enemies_) {
                 if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
                 if (e.kind() == Enemy::Kind::Piranha && e.type() == 0xbcc) continue;
