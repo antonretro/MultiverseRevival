@@ -8,6 +8,7 @@
 #include "engine/ui/Loading.h"
 #include "engine/platform/Vfs.h"
 #include "engine/assets/LevelWriter.h"
+#include "engine/assets/LevelFormat.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cctype>
@@ -58,9 +59,9 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, boo
         if (!vfs::exists(mapDir)) continue;
         std::vector<std::string> files;
         for (const auto& e : vfs::listRecursive(mapDir)) {
-            auto ext = e.path().extension().string();
-            if (e.is_regular_file() && (ext == ".sfmb_map" || ext == ".map")) files.push_back(e.path().string());
+            if (e.is_regular_file() && levelfile::isLevelPath(e.path())) files.push_back(e.path().string());  // .mmr too (#122)
         }
+        levelfile::dropLegacyTwins(files, [](const std::string& s) { return fs::path(s); });
         std::sort(files.begin(), files.end());
         for (auto& f : files) { levelFiles_.push_back(std::move(f)); levelRoots_.push_back(root); }
     }

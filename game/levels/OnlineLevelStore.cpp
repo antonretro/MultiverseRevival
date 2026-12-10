@@ -101,7 +101,12 @@ std::string OnlineLevelStore::proofJson(const std::string& crc) const {
 
 std::optional<UploadRecord> OnlineLevelStore::upload(const std::string& key) const {
     std::lock_guard<std::mutex> lock(mu_);
-    const auto it = doc_["uploads"].find(key);
+    auto it = doc_["uploads"].find(key);
+    // A level uploaded as "X.sfmb_map" and saved since as "X.mmr" (#122) is the same upload: its edit key still updates it.
+    static constexpr std::string_view kMmr = ".mmr";
+    if ((it == doc_["uploads"].end() || !it->is_object()) && key.size() > kMmr.size() &&
+        key.compare(key.size() - kMmr.size(), kMmr.size(), kMmr) == 0)
+        it = doc_["uploads"].find(key.substr(0, key.size() - kMmr.size()) + ".sfmb_map");
     if (it == doc_["uploads"].end() || !it->is_object()) return std::nullopt;
     UploadRecord r;
     r.id = it->value("id", int64_t{0});
@@ -133,6 +138,12 @@ std::vector<UploadRecord> OnlineLevelStore::uploads() const {
 void OnlineLevelStore::saveUpload(const std::string& key, const UploadRecord& r) {
     std::lock_guard<std::mutex> lock(mu_);
     doc_["uploads"][key] = {{"id", r.id}, {"code", r.shareCode}, {"edit_key", r.editKey}, {"version", r.version}, {"pending", r.pending}};
+    // The record moves to the .mmr name (#122): the old "X.sfmb_map" entry of the same upload goes.
+    if (key.size() > 4 && key.compare(key.size() - 4, 4, ".mmr") == 0) {
+        const std::string old = key.substr(0, key.size() - 4) + ".sfmb_map";
+        const auto o = doc_["uploads"].find(old);
+        if (o != doc_["uploads"].end() && o->is_object() && o->value("id", int64_t{0}) == r.id) doc_["uploads"].erase(old);
+    }
     save();
 }
 

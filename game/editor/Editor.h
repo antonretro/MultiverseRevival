@@ -206,6 +206,10 @@ public:
     bool showTrail() const { return showTrail_; }
     void commandForTests(const std::string& id) { command(id); }
     bool saveAsForTests(const std::string& name) { return saveTo(name); }  // tests: Save as, no prompt
+    // "Export for classic (2.1)" without the file dialog (#122): the open level, Revival-only data stripped, as the
+    // original's .sfmb_map at `path`. The note ("Removed for 2.1: ...") is also a toast. False + toast on failure.
+    bool exportClassicTo(const std::string& path, std::string* note = nullptr);
+    const std::string& lastSaveNote() const { return lastSaveNote_; }  // tests: the save note's feature line ("" = none)
     void setBackgroundPreviews(bool on) { bgPreviews_ = on; }      // tests: off unless a check wants it
     // The START marker's Character row (ours): the player's choice (GameConfig "Character", the same setting as Options >
     // Character), never stored in the level. The app sets these; without them the open viewer's character is used.
@@ -304,8 +308,11 @@ private:
     void save(bool askName, std::function<void()> then = nullptr);
     bool saveTo(const std::string& name);
     void newLevel();
-    void importLevel();  // native file picker: copy a .map / .sfmb_map into MyLevels and open it
-    void exportLevel();  // native save picker: write a shareable .map (plain JSON)
+    void importLevel();  // native file picker: copy a .mmr / .map / .sfmb_map into MyLevels and open it
+    void exportLevel();  // native save picker: a copy of the open level as .mmr (Revival's format, nothing stripped)
+    void exportClassic();  // native save picker: "Export for classic (2.1)", exportClassicTo (#122)
+    void saveNote(const std::string& file, bool keptLegacy);  // the toasts after a save: name + Revival-only features
+    std::string lastSaveNote_;
     void uploadLevelCode();  // level code -> the online server (via the hook set by main)
     void copyLevelCode();   // level code (game/levels/LevelCode.h) of the open level -> clipboard
     void enterLevelCode();  // level code from the clipboard -> MyLevels, opened

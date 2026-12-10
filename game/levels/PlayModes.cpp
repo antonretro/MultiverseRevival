@@ -6,6 +6,7 @@
 #include <random>
 #include <nlohmann/json.hpp>
 #include "engine/assets/Codec.h"
+#include "engine/assets/LevelFormat.h"
 
 namespace fs = std::filesystem;
 
@@ -14,8 +15,7 @@ namespace mvr {
 namespace {
 
 bool isLevel(const fs::path& p) {
-    const std::string ext = p.extension().string();
-    return ext == ".sfmb_map" || ext == ".map";
+    return levelfile::isLevelPath(p);  // .mmr too (#122)
 }
 
 // StagePack.json (plain) or StagePack.sfmb_stagepack (Neoarc-encrypted JSON).
@@ -53,6 +53,8 @@ StagePackInfo loadStagePack(const std::string& dir, const std::string& group, Le
     }
     for (const auto& e : vfs::list(dir))
         if (e.is_regular_file() && isLevel(e.path())) p.stages.push_back(e.path().string());
+    // A stage saved once in Revival ("1-1.mmr" beside the pack's "1-1.sfmb_map") is one stage, the .mmr (#122).
+    levelfile::dropLegacyTwins(p.stages, [](const std::string& s) { return fs::path(s); });
     std::sort(p.stages.begin(), p.stages.end());
     return p;
 }

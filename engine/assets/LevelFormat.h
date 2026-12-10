@@ -53,6 +53,32 @@ inline bool hasMmrTwin(const std::filesystem::path& p) {
     return std::filesystem::exists(twin, ec);
 }
 
+// The same rule for a listing, without touching the disk (3DS: one stat per file is slow, CLAUDE.md): drops every
+// legacy entry whose folder also lists "<stem>.mmr". pathOf(item) -> std::filesystem::path. Order is kept.
+template <class T, class PathOf>
+void dropLegacyTwins(std::vector<T>& items, PathOf pathOf) {
+    auto key = [](const std::filesystem::path& p) {
+        std::string k = (p.parent_path() / p.stem()).generic_string();
+        for (char& c : k) c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+        return k;
+    };
+    std::vector<std::string> mmr;
+    for (const T& it : items)
+        if (isMmrPath(pathOf(it))) mmr.push_back(key(pathOf(it)));
+    if (mmr.empty()) return;
+    std::vector<T> kept;
+    kept.reserve(items.size());
+    for (T& it : items) {
+        const std::filesystem::path p = pathOf(it);
+        bool twin = false;
+        if (!isMmrPath(p))
+            for (const auto& k : mmr)
+                if (k == key(p)) { twin = true; break; }
+        if (!twin) kept.push_back(std::move(it));
+    }
+    items = std::move(kept);
+}
+
 // True when "<dir>/<stem>" is taken by a level of any kind (a new .mmr must not hide a different legacy level).
 inline bool stemTaken(const std::filesystem::path& dir, const std::string& stem) {
     std::error_code ec;

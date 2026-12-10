@@ -49,7 +49,7 @@ static_assert(sizeof(kMenus) / sizeof(kMenus[0]) == Editor::kTitleMenus);
 struct DockItem { const char* id; const char* label; const char* key; };
 const std::vector<DockItem> kMenuItems[] = {
     {{"new", "New", "Ctrl+N"}, {"open", "Open...", "Ctrl+O"}, {"save", "Save", "Ctrl+S"},
-     {"saveas", "Save as...", "Ctrl+Shift+S"}, {"import", "Import level...", ""}, {"export", "Export level...", ""},
+     {"saveas", "Save as...", "Ctrl+Shift+S"}, {"import", "Import level...", ""}, {"export", "Export level...", ""}, {"exportclassic", "Export for classic (2.1)...", ""},
      {"copycode", "Copy level code", ""}, {"uploadcode", "Upload level online", ""}, {"entercode", "Enter level code (clipboard)", ""},
      {"manage", "Manage...", ""}, {"prefs", "Preferences...", ""}, {"exit", "Exit editor", ""}},  // #84: Esc clears the selection / opens the menu, it never exits
     {{"undo", "Undo", "Ctrl+Z"}, {"redo", "Redo", "Ctrl+Y"}, {"cut", "Cut", "Ctrl+X"}, {"copy", "Copy", "Ctrl+C"},

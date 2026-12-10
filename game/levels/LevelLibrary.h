@@ -74,7 +74,7 @@ std::vector<std::string> distinctThemes(const std::vector<LevelInfo>& levels, co
 // Case-insensitive "needle in haystack" (ASCII folding).
 bool containsNoCase(const std::string& haystack, const std::string& needle);
 
-// MyLevels/*.sfmb_map|.map (source Mine, newest first) then MyLevels/Downloaded/* (source Downloaded, newest first).
+// MyLevels/*.mmr|.sfmb_map|.map (source Mine, newest first; a legacy file with an .mmr of the same name is skipped, #122) then MyLevels/Downloaded/* (source Downloaded, newest first).
 // Folders starting with '.' (.thumbs, .trash, .online_mock) are skipped. A missing folder gives an empty list.
 std::vector<LevelInfo> scanMyLevels(const std::string& myDir);
 // Every level under <dataDir>/Resources/Map of each folder, grouped "<data folder name> / <pack>" (files straight in
@@ -139,7 +139,7 @@ FileResult renameLevel(const std::string& path, const std::string& newName);
 FileResult duplicateLevel(const std::string& path);
 // Moves the file to <trashDir> (MyLevels/.trash), so a mistaken delete can still be undone by hand.
 FileResult deleteLevel(const std::string& path, const std::string& trashDir);
-// "Edit a copy": loads any level (.map or .sfmb_map, from any folder) and writes it as a new .sfmb_map into myDir,
+// "Edit a copy": loads any level (.mmr, .map or .sfmb_map, from any folder) and writes it as a new .mmr into myDir,
 // named after the source. The source file is only read.
 FileResult copyToMyLevels(const std::string& src, const std::string& myDir);
 // Open in Editor (1.0, ours): "<dir>/<stem> (copy)<ext>", then "(copy 2)", "(copy 3)"... when taken.

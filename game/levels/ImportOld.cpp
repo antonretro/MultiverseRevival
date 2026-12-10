@@ -20,7 +20,7 @@ std::string lower(std::string s) {
 
 bool isLevel(const fs::path& p) {
     const std::string e = lower(p.extension().string());
-    return e == ".sfmb_map" || e == ".map";
+    return e == ".mmr" || e == ".sfmb_map" || e == ".map";
 }
 
 std::string readAll(const fs::path& p) {

@@ -4,6 +4,7 @@
 #include <SDL_image.h>
 #include "engine/ui/Loading.h"
 #include "engine/assets/StyleCatalog.h"
+#include "engine/assets/LevelFormat.h"
 #include "engine/platform/Relaunch.h"
 #include "game/abilities/AbilityCards.h"
 #include <algorithm>
@@ -206,9 +207,13 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     saveDir = "MyLevels";
     if (const std::string user = mvr::vfs::userDir(); !user.empty()) saveDir = (fs::path(user) / "MyLevels").string();
     { std::error_code ec; fs::create_directories(saveDir, ec); }
-    if (fs::exists(saveDir))
+    if (fs::exists(saveDir)) {
+        std::vector<std::string> mine;  // .mmr too; a legacy file with an .mmr of the same name is its old copy (#122)
         for (const auto& f : fs::directory_iterator(saveDir))
-            if (f.path().extension() == ".sfmb_map" || f.path().extension() == ".map") viewer.addLevelFile(f.path().string());
+            if (mvr::levelfile::isLevelPath(f.path())) mine.push_back(f.path().string());
+        mvr::levelfile::dropLegacyTwins(mine, [](const std::string& s) { return fs::path(s); });
+        for (const std::string& f : mine) viewer.addLevelFile(f);
+    }
     boot.frame(60);
     editor = std::make_unique<mvr::Editor>(window.renderer(), viewer, skin, saveDir);
     editor->setCharacterHooks([this] { return config.character; },
@@ -1200,7 +1205,7 @@ void AppContext::openMap() {
 }
 // A yes / no question over the current screen; `then` gets the answer (the screen it sets is the next one).
 void AppContext::importOldLevels() {
-    static const char kFilter[] = "Mario Multiverse (Mario.exe or a level)\0*.exe;*.sfmb_map;*.map\0All files\0*.*\0";
+    static const char kFilter[] = "Mario Multiverse (Mario.exe or a level)\0*.exe;*.mmr;*.sfmb_map;*.map\0All files\0*.*\0";
     const std::string picked = mvr::openFileDialog("Import from an older version: pick its Mario.exe",
                                                    std::string(kFilter, sizeof kFilter), "");
     if (picked.empty()) {

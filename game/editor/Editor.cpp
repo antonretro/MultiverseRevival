@@ -25,6 +25,8 @@
 #include "engine/platform/Window.h"
 #include "game/levels/DesignFingerprint.h"
 #include "game/levels/LevelCode.h"
+#include "engine/assets/LevelFormat.h"
+#include "engine/assets/OriginalCompat.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/TrueTypeFont.h"
 #include "engine/ui/Kit.h"
@@ -505,8 +507,11 @@ void Editor::save(bool askName, std::function<void()> then) {
 bool Editor::saveTo(const std::string& name) {
     try {
         fs::create_directories(saveDir_);
-        const fs::path out = fs::path(saveDir_) / (name + ".sfmb_map");
-        const bool isNew = !fs::exists(out);  // D3: "Stages made" counts a stage the first time it is saved
+        // Every save is an .mmr (#122). A legacy "<name>.sfmb_map" / ".map" in MyLevels is never written over: the .mmr goes
+        // next to it and the lists show the .mmr from then on (levelfile::dropLegacyTwins).
+        const fs::path out = fs::path(saveDir_) / (name + levelfile::kMmrExt);
+        const bool keptLegacy = !fs::exists(out) && levelfile::stemTaken(saveDir_, name);
+        const bool isNew = !levelfile::stemTaken(saveDir_, name);  // D3: "Stages made" counts a stage the first time it is saved
         // Who made it (Anthony: "Pixelcraftian being the creator [of] every level"): a level without a creator gets the
         // player's profile name; saving someone else's level (an official / downloaded file, not one of MyLevels) into
         // MyLevels makes it the player's copy: the player is its Creator and the original's title / creator / design go in
@@ -526,7 +531,7 @@ bool Editor::saveTo(const std::string& name) {
         if (isNew) stats::bump(stats::StagesMade);
         viewer_.setCurrentFile(viewer_.addLevelFile(out.string()));
         dirty_ = false;
-        toast("Saved " + out.filename().string());
+        saveNote(out.string(), keptLegacy);
         return true;
     } catch (const std::exception& ex) {
         toast(std::string("Save failed: ") + ex.what());
@@ -534,9 +539,37 @@ bool Editor::saveTo(const std::string& name) {
     }
 }
 
+// The save note (#122): "Saved X.mmr", naming the old file when one was left as it was, then, for a level that uses
+// Revival-only features, which ones, with an "Export classic" button on the toast (the File menu has it too).
+void Editor::saveNote(const std::string& file, bool keptLegacy) {
+    const fs::path p(file);
+    std::string first = "Saved " + p.filename().string();
+    if (keptLegacy) {
+        std::error_code ec;
+        for (const char* ext : {levelfile::kClassicExt, levelfile::kOldMapExt})
+            if (fs::exists(p.parent_path() / (p.stem().string() + ext), ec)) {
+                first += " (" + p.stem().string() + ext + " left as it was)";
+                break;
+            }
+    }
+    toast(first);
+    lastSaveNote_.clear();
+    std::vector<std::string> features;
+    try {
+        features = compat::revivalOnlyFeatures(loadLevel(file));
+    } catch (const std::exception&) {}
+    if (features.empty()) return;
+    std::string list;
+    for (size_t i = 0; i < features.size() && i < 3; ++i) list += (i ? ", " : "") + features[i];
+    if (features.size() > 3) list += ", +" + std::to_string(features.size() - 3) + " more";
+    lastSaveNote_ = "Revival only: " + list;
+    if (modern() && mode_ != Mode::Theme) toasts_.push(lastSaveNote_, false, "Export classic");
+    else toast(lastSaveNote_);
+}
+
 void Editor::newLevel() {
     int n = 1;
-    while (fs::exists(fs::path(saveDir_) / ("New level " + std::to_string(n) + ".sfmb_map"))) ++n;
+    while (levelfile::stemTaken(saveDir_, "New level " + std::to_string(n))) ++n;
     viewer_.newLevel("New level " + std::to_string(n));
     open();
 }
@@ -545,7 +578,7 @@ void Editor::newLevel() {
 // resolve) and open it. Unsaved work is silently auto-saved first, like the timed auto-save does.
 void Editor::importLevel() {
     const std::string src = openFileDialog("Import a Multiverse level",
-                                           "Multiverse levels (*.map;*.sfmb_map)\0*.map;*.sfmb_map\0All files (*.*)\0*.*\0",
+                                           "Multiverse levels (*.mmr;*.sfmb_map;*.map)\0*.mmr;*.sfmb_map;*.map\0All files (*.*)\0*.*\0",
                                            fs::path(saveDir_).string());
     if (src.empty()) return;
     if (!LevelViewer::canOpen(src)) { toast(LevelViewer::openErrorText(src)); return; }  // the open level stays (b6-polish3)
@@ -554,11 +587,13 @@ void Editor::importLevel() {
         if (dirty_ && !viewer_.previewing()) {
             const fs::path autoDir = fs::path(saveDir_) / ".AutoSave";
             fs::create_directories(autoDir);
-            viewer_.saveLevelAs((autoDir / (viewer_.worldName() + ".sfmb_map")).string());
+            viewer_.saveLevelAs(autoSavePath().string());
         }
         const fs::path from(src);
+        // The file is copied as it is (a legacy one stays legacy until it is saved, then it becomes an .mmr beside it). Its
+        // name must not be taken by a level of any kind (#122).
         fs::path dst = fs::path(saveDir_) / from.filename();
-        for (int n = 2; fs::exists(dst); ++n)
+        for (int n = 2; levelfile::stemTaken(saveDir_, dst.stem().string()); ++n)
             dst = fs::path(saveDir_) / (from.stem().string() + " (" + std::to_string(n) + ")" + from.extension().string());
         std::error_code ec;
         fs::copy_file(from, dst, fs::copy_options::overwrite_existing, ec);
@@ -572,24 +607,59 @@ void Editor::importLevel() {
     }
 }
 
-// Export: write a plain-JSON .map (what the original editor writes and the original game reads), so the level can be
-// shared or dropped into the original's Map folder. .sfmb_map (bJson) stays available as the second filter type.
+// Export: a copy of the open level as an .mmr (#122: Revival's format, everything kept) anywhere the player picks. The
+// original's format is written only by Export for classic (2.1) below, which says what it had to strip.
 void Editor::exportLevel() {
-    const std::string path = saveFileDialog("Export level",
-                                            "Multiverse level (*.map)\0*.map\0Binary level (*.sfmb_map)\0*.sfmb_map\0",
-                                            viewer_.worldName() + ".map", fs::path(saveDir_).string());
+    const std::string path = saveFileDialog("Export level", "Multiverse Revival level (*.mmr)\0*.mmr\0",
+                                            viewer_.worldName() + levelfile::kMmrExt, fs::path(saveDir_).string());
     if (path.empty()) return;
     try {
-        if (fs::path(path).extension() == ".sfmb_map") viewer_.saveLevelAs(path);
-        else viewer_.saveLevelJson(path);
-        toast("Exported " + fs::path(path).filename().string());
+        fs::path p(path);
+        if (!levelfile::isMmrPath(p)) p.replace_extension(levelfile::kMmrExt);
+        viewer_.saveLevelAs(p.string());
+        toast("Exported " + p.filename().string());
     } catch (const std::exception& ex) {
         toast(std::string("Export failed: ") + ex.what());
     }
 }
 
+// Export for classic (2.1) (#122): the original's .sfmb_map, Revival-only data stripped (compat::exportClassic); the toast
+// says what was removed. A file picker on Windows; elsewhere (no dialog) "<MyLevels>/.classic/<name>.sfmb_map".
+void Editor::exportClassic() {
+    std::string path;
+#ifdef _WIN32
+    path = saveFileDialog("Export for classic (2.1)", "Mario Multiverse 2.1 level (*.sfmb_map)\0*.sfmb_map\0",
+                          viewer_.worldName() + levelfile::kClassicExt, fs::path(saveDir_).string());
+    if (path.empty()) return;
+#else
+    std::error_code ec;
+    fs::create_directories(fs::path(saveDir_) / ".classic", ec);
+    path = (fs::path(saveDir_) / ".classic" / (viewer_.worldName() + levelfile::kClassicExt)).string();
+#endif
+    exportClassicTo(path);
+}
+
+bool Editor::exportClassicTo(const std::string& path, std::string* noteOut) {
+    fs::path p(path);
+    if (!levelfile::isClassicPath(p)) p.replace_extension(levelfile::kClassicExt);
+    try {
+        const Level lv = levelFromJson(viewer_.documentForSave(), viewer_.currentFile());
+        const compat::ClassicExport e = compat::exportClassic(lv, p.string());
+        const std::string note = compat::classicNote(e);
+        if (noteOut) *noteOut = note;
+        toast("Exported " + p.filename().string() + " for 2.1");
+        toast(note);
+        return true;
+    } catch (const std::exception& ex) {
+        toast(std::string("Export failed: ") + ex.what());
+        return false;
+    }
+}
+
 // Level code: the open level as one line of text for chats (MVR2-..., game/levels/LevelCode.h) on the clipboard.
 void Editor::copyLevelCode() {
+    // Codes stay the original's bJson inside (#122): the server's parser and older Revival builds read only that. The
+    // level JSON is the same as in the .mmr, so nothing is stripped.
     const fs::path tmp = fs::temp_directory_path() / "mvr_levelcode_tmp.sfmb_map";
     std::string code, error;
     bool ok = false;
@@ -612,7 +682,7 @@ void Editor::uploadLevelCode() {
     // A level always goes up under the player's profile name (a level online showed "Nintendo" from the file); an
     // unnamed profile ("Player") sends none.
     if (profile::current().name != profile::kDefaultName) viewer_.levelData()["Creator"] = profile::current().name;
-    const fs::path tmp = fs::temp_directory_path() / "mvr_levelcode_up.sfmb_map";
+    const fs::path tmp = fs::temp_directory_path() / "mvr_levelcode_up.sfmb_map";  // the wire format: bJson (#122, see above)
     std::string code, error;
     bool ok = false;
     try {
@@ -625,7 +695,11 @@ void Editor::uploadLevelCode() {
     fs::remove(tmp, ec);
     if (!ok) { toast("Upload failed: " + error); return; }
     toast("Uploading...");
-    uploadHook_(viewer_.worldName() + ".sfmb_map", code);  // the key the LEVELS hub uses for the same file
+    // The key the LEVELS hub uses for the same file: its file name in MyLevels (an .mmr once saved, #122; the store finds a
+    // record made under the old .sfmb_map name too, OnlineLevelStore::upload).
+    const std::string file = viewer_.currentFile();
+    const bool mine = !file.empty() && fs::path(file).parent_path() == fs::path(saveDir_);
+    uploadHook_(mine ? fs::path(file).filename().string() : viewer_.worldName() + levelfile::kMmrExt, code);
 }
 
 // Enter a level code: read the clipboard, check it, save the level into MyLevels and open it. A bad code only toasts.
@@ -645,9 +719,8 @@ void Editor::useLevelCode(const std::string& text) {
     if (!d.ok) { toast(d.error); return; }
     if (dirty_ && !viewer_.previewing()) {
         try {
-            const fs::path autoDir = fs::path(saveDir_) / ".AutoSave";
-            fs::create_directories(autoDir);
-            viewer_.saveLevelAs((autoDir / (viewer_.worldName() + ".sfmb_map")).string());
+            fs::create_directories(fs::path(saveDir_) / ".AutoSave");
+            viewer_.saveLevelAs(autoSavePath().string());
         } catch (const std::exception&) {}
     }
     const FileResult r = saveDecodedLevel(d, saveDir_);
@@ -792,6 +865,7 @@ void Editor::command(const std::string& id) {
     else if (id == "saveas") save(true);
     else if (id == "import") importLevel();
     else if (id == "export") exportLevel();
+    else if (id == "exportclassic") exportClassic();
     else if (id == "copycode") copyLevelCode();
     else if (id == "uploadcode") uploadLevelCode();
     else if (id == "entercode") enterLevelCode();
@@ -3567,7 +3641,7 @@ bool Editor::autoSaveNow() {
         // rewriting the old copy is slow on 3DS SD cards).
         const bool refreshBak = lastAutoBak_ == 0 || ticks_ - lastAutoBak_ >= 30 * 60;
         if (refreshBak) lastAutoBak_ = ticks_ == 0 ? 1 : ticks_;
-        viewer_.saveLevelAs((dir / (viewer_.worldName() + ".sfmb_map")).string(), refreshBak);
+        viewer_.saveLevelAs(autoSavePath().string(), refreshBak);  // .mmr (#122)
         return true;
     } catch (const std::exception&) {
         return false;

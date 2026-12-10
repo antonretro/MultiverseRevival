@@ -1,4 +1,5 @@
 #include "game/states/MyLevelsScreen.h"
+#include "engine/assets/LevelFormat.h"
 #include "engine/platform/GamePad.h"
 #include <SDL.h>
 #include <algorithm>
@@ -49,7 +50,7 @@ void MyLevelsScreen::rescan(const std::string& focusPath) {
 
 std::string MyLevelsScreen::newLevelName() const {
     int n = 1;
-    while (fs::exists(fs::path(myDir_) / ("New level " + std::to_string(n) + ".sfmb_map"))) ++n;
+    while (levelfile::stemTaken(myDir_, "New level " + std::to_string(n))) ++n;  // any kind, .mmr too (#122)
     return "New level " + std::to_string(n);
 }
 
@@ -310,7 +311,7 @@ void MyLevelsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const std::string title = lv.title.empty() ? lv.name : lv.title;
         kit::textMid(r, kit::fit(title, pane::kTitle, p.w - 16, kit::Weight::Heavy), p.x + 8, p.y + 4, 14, pane::kTitle, L.text,
                      kit::Align::Left, kit::Weight::Heavy);
-        kit::textMid(r, kit::fit(lv.name + ".sfmb_map  " + formatDate(lv.mtime), pane::kSmall, p.w - 16), p.x + 8, p.y + 17, 9,
+        kit::textMid(r, kit::fit(fs::path(lv.path).filename().string() + "  " + formatDate(lv.mtime), pane::kSmall, p.w - 16), p.x + 8, p.y + 17, 9,
                      pane::kSmall, L.textDim);
         const float bx = p.x + 8, bw = p.w - 16;
         // Big Edit / Play.

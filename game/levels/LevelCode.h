@@ -45,11 +45,14 @@ bool levelFileToCode(const std::string& path, std::string& code, std::string& er
 
 DecodedLevelCode decodeLevelCode(std::string_view text);
 
-// Writes a decoded code into <myDir> as "<title>.sfmb_map" (numbered when taken). Never overwrites.
+// Writes a decoded code into <myDir> as "<title>.mmr" (numbered when taken; same level JSON, #122). Never overwrites.
 FileResult saveDecodedLevel(const DecodedLevelCode& d, const std::string& myDir);
-// Writes any level (.map / .sfmb_map) to `dst` as a .sfmb_map. "" in error = ok.
+// Writes any level (.mmr / .map / .sfmb_map) to `dst` in the format dst's extension names, nothing stripped. "" = ok.
 bool exportLevelFile(const std::string& src, const std::string& dst, std::string& error);
-// Copies a .map / .sfmb_map into myDir under its own name (numbered when taken), normalised to .sfmb_map.
+// "Export for classic (2.1)" (#122): any level to `dst` as the original's .sfmb_map with Revival-only data stripped
+// (compat::exportClassic); `note` gets the player-facing "Removed for 2.1: ..." line.
+bool exportClassicFile(const std::string& src, const std::string& dst, std::string& note, std::string& error);
+// Copies a .mmr / .map / .sfmb_map into myDir under its own name (numbered when taken), normalised to .mmr.
 FileResult importLevelFile(const std::string& src, const std::string& myDir);
 
 }  // namespace mvr
