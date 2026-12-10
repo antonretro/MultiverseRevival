@@ -47,13 +47,15 @@ void LevelViewer::addPlatformCells(const nlohmann::json& o) {
     const std::vector<PlatformCell> cells = platformCellsOf(o);
     for (const PlatformCell& c : cells) {
         if (c.tx < 0 || c.ty < 0 || c.tx >= level_.widthTiles || c.ty >= level_.heightTiles) continue;
-        // Original SemiSolid::draw @005f6b50: body priority 14, top priority 15; Solid 1027 = main tiles, 15 (platformCellPriority).
-        int tile = c.tile;
-        bool darker = false;
-        // Solid 1027 in a style whose tile sheet has no art at its cells (desert sheets: Anthony's invisible 8x8 block; the palette
-        // icon, cell 195, is blank too): the chain in solidArtTile, so an already placed Solid is never invisible.
-        if (type == 1027) tile = solidArtTile(c.tile, c.ty == y, darker);
-        backTiles_.push_back({c.tx, c.ty, tile, 0, platformCellPriority(c), false, darker, y, false, -1, num("Layer", 0)});
+        // Original SemiSolid::draw @005f6b50: body priority 14, top priority 15. Solid 1027: every piece at 2.1's depth 0x22
+        // (FUN_0051f5b0), drawn right after the tile layer, so ground under the block is covered (Platforms.h).
+        // Its pieces stay the raw 242..250 / 8..42 ids: the style fallback (solidArtTile: desert sheets with no Solid art, the
+        // Wall stand-in) is picked at draw time against the sheet being drawn (platformDrawArt). Picking it here ran before
+        // the level's sheet was known, so the windowed --play-level route drew the Wall stand-in (ice ground art) for a style
+        // that has the lavender Solid art, while the MVR_SHOT_LEVEL shot (sheet already loaded) drew lavender.
+        const bool solid1027 = type == 1027;
+        backTiles_.push_back({c.tx, c.ty, c.tile, 0, solid1027 ? kSolidDrawPriority : platformCellPriority(c), false, false, y, false, -1, num("Layer", 0)});
+        if (solid1027) solidCover_[static_cast<size_t>(c.ty) * level_.widthTiles + c.tx] = 1;
         uint8_t& s = structureSolid_[static_cast<size_t>(c.ty) * level_.widthTiles + c.tx];
         if (c.coll == PlatformCell::Coll::Solid) s = 1;
         else if (c.coll == PlatformCell::Coll::Semi && s == 0) s = 2;

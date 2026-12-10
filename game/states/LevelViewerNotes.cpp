@@ -60,7 +60,7 @@ void LevelViewer::bounceEnemies() {
         const int ty = static_cast<int>(std::lround(e.y() / T));
         if (std::fabs(e.y() - ty * T) >= 1.0f) continue;
         const int tx = static_cast<int>(std::floor(e.x() / T));
-        if (noteKind(level_.tileAt(tx, ty)) == NoteKind::None) continue;
+        if (noteKind(level_.tileAt(tx, ty)) == NoteKind::None || solidCovers(tx, ty)) continue;  // under a Solid 1027: gone (2.1)
         e.bounce(note::kEnemyBounce * (isRedNote(level_.tileAt(tx, ty)) ? note::kMusicBoost : 1.0f));
     }
 }
@@ -80,7 +80,7 @@ void LevelViewer::updateNotes() {
         if (std::fabs(py - ty * T) < 1.0f) {
             int best = -1;
             for (int tx = static_cast<int>(std::floor((px - player_.halfWidth() + 1) / T)); tx <= static_cast<int>(std::floor((px + player_.halfWidth() - 1) / T)); ++tx)
-                if (noteKind(level_.tileAt(tx, ty)) != NoteKind::None &&
+                if (noteKind(level_.tileAt(tx, ty)) != NoteKind::None && !solidCovers(tx, ty) &&
                     (best < 0 || std::fabs(px - (tx * T + T / 2.0f)) < std::fabs(px - (best * T + T / 2.0f))))
                     best = tx;
             if (best >= 0) {
@@ -97,7 +97,7 @@ void LevelViewer::updateNotes() {
         const int tx = static_cast<int>(std::floor((px + dir * (player_.halfWidth() + 1)) / T));
         for (float y : {py - 3.0f, py - player_.height() + 2.0f}) {
             const int ty = static_cast<int>(std::floor(y / T));
-            if (noteKind(level_.tileAt(tx, ty)) == NoteKind::None) continue;
+            if (noteKind(level_.tileAt(tx, ty)) == NoteKind::None || solidCovers(tx, ty)) continue;
             noteHit(tx, ty, 0);
             notes_.sideCooldown = 12;
             if (!player_.onGround()) player_.push(-dir * note::kSideShove, player_.vy());
