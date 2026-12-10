@@ -2121,6 +2121,9 @@ void LevelViewer::updateBatch3() {
             if (burnt) continue;
         }
         // A stunned Goombud (Galoomba base) is kicked away by a touch: it flies off upside down with the kick sound and points.
+        // Once: a kicked (gone) Goombud is skipped. Before, its stun count stayed set after remove(), so every tick Mario stood
+        // on the spot spawned another flying copy and +100 (Pebble Path / New Adventure 2-3: a long green arc, "can't kill it").
+        if (v.gone()) continue;
         if (v.type == 3074 && v.stomped() && !isFalling && std::fabs(px - v.x) < mw * 0.5f + v.halfWidth() && py > v.y - v.boxHeight() && py - ph < v.y) {
             spawnDeathGhost(3074, "Walk", 210, v.x, v.y, v.faceLeft(), px);
             v.remove();

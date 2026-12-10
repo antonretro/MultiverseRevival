@@ -1101,7 +1101,7 @@ struct VariantEnemy {
     float pipeHeight() const { return kPipeHeight * scale(); }
     float halfWidth() const { return 8.0f * scale(); }
     float boxHeight() const { return 16.0f * scale(); }
-    void remove() { gone_ = true; }  // eaten (Yoshi's tongue)
+    void remove() { gone_ = true; stomped_ = 0; }  // eaten (Yoshi's tongue), kicked away: a gone enemy keeps no stun
     bool isPiranha() const { return type == 3051 || type == 3084; }
     bool gone() const { return gone_; }
     bool faceLeft() const { return faceLeft_; }

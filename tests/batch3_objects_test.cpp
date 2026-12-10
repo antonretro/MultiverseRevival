@@ -1269,6 +1269,34 @@ static void inGame(const std::vector<std::string>& dirs) {
         ticks(60);
         CHECK(v.playerY() > 200.0f, "Pixel Art Wall 3 x 2: Mario dropped over it falls through to the floor");
 
+        // Goombud (3074) in play (Pebble Path / New Adventure 2-3): Mario drops on it (stunned, Galoomba base), lands back on
+        // its spot and kicks it away ONCE: one flying copy, +100 once, no Goombud left, and Mario walks on. Before, the kicked
+        // Goombud kept its stun count, so every tick on the spot spawned another copy (a long green arc) and another +100.
+        {
+            v.newLevel("b3goombud");
+            put(v, "Enemy", {{"Type", 3074}, {"X", 200.0}, {"Y", 208.0}});
+            v.startPlaytest(192, 150);
+            const int score0 = v.score();
+            size_t maxGhosts = 0;
+            bool stunned = false;
+            for (int i = 0; i < 240; ++i) {
+                v.tick();
+                if (v.batch3().deathGhosts.size() > maxGhosts) maxGhosts = v.batch3().deathGhosts.size();
+                for (const VariantEnemy& g : v.batch3().variants) stunned = stunned || g.stomped();
+            }
+            bool left = false;
+            for (const VariantEnemy& g : v.batch3().variants) left = left || !g.gone();
+            CHECK(stunned, "Goombud in play: Mario's stomp stuns it (Galoomba base)");
+            CHECK(!left, "Goombud in play: kicked away after the stomp, none left in the level");
+            CHECK(maxGhosts == 1, "Goombud in play: the kick makes exactly ONE flying copy (no green arc of copies)");
+            CHECK(v.score() - score0 == 100, "Goombud in play: the kick scores 100 once (not 100 a tick)");
+            const float x0 = v.playerX();
+            key(SDLK_RIGHT, true);
+            ticks(60);
+            key(SDLK_RIGHT, false);
+            CHECK(v.playerX() > x0 + 30.0f && v.batch3().deathGhosts.size() <= 1, "Goombud in play: Mario walks on, no new copies");
+        }
+
         // Crate (6065, guess): Mario pushes it along the floor.
         v.newLevel("b3crate");
         put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 192.0}});
