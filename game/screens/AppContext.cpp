@@ -378,6 +378,9 @@ void AppContext::start() {
     }
     if (!args.playLevel.empty() && openLevelOrToast(viewer.addLevelFile(args.playLevel))) {  // --play-level <level>: that level playing at once (screenshots)
         viewer.startPlaytest();
+        // Proof shots: MVR_SHOT_FORM=<n> starts in that power-up form (1 = Fire, powerup::Form), MVR_SHOT_BIG=1 just big.
+        if (const char* f = std::getenv("MVR_SHOT_FORM")) viewer.setPowerState(true, std::atoi(f));
+        else if (std::getenv("MVR_SHOT_BIG")) viewer.setPowerState(true, 0);
         screen = ScreenId::Play;
     }
     if (!args.startStageClear.empty() && openLevelOrToast(viewer.addLevelFile(args.startStageClear))) {  // --stage-clear <level>: its STAGE CLEAR card, 6:24.98 played (screenshots)
