@@ -52,6 +52,10 @@ public:
     static const char* treatmentName(HudTreatment t);
 
     void draw(SDL_Renderer* r, const HudValues& v, int tick, Mode mode, int screenW = Hud::kScreenW) const;
+    // The black status bar along the bottom (SMB3 / SMA4 look, bug #114): its height in HUD units above the safe inset, or 0
+    // when this mode draws no bottom bar. The game lifts the level view above it (ScreenLayout::bottomBarUnits).
+    static constexpr int kBottomBarH = 32;
+    int bottomBarUnits(Mode mode) const { return mode == Mode::PerGame && look_ == HudLook::SMB3 ? kBottomBarH : 0; }
     void drawBanner(SDL_Renderer* r, Hud::Banner b, int cx, int cy) const;
     // Where the reserve box's middle is on the HUD canvas (safe-area inset included) as draw() places it for this mode, so
     // the stored item is drawn centred in it. False when the look shows no reserve box. Before this the item was drawn at

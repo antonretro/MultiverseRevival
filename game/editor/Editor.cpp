@@ -139,7 +139,7 @@ json fieldDefault(const std::string& key, int type = 0) {
     if (key == "Gravity") return 0.33;
     if (key == "Direction") return type == 3045 ? 0 : 1;  // a Skewer without the key is Direction 0 (Down) [C] Demo 2.1 data
     if (key == "BackgroundTheme") return -1;  // absent: the theme's own background set
-    if (key == "PlayerCanJumpOver") return true;
+    if (key == "PlayerCanJumpOver") return false;  // invisible wall above the pole top [guess, verify vs 2.1]
     if (key == "CanGoBack" || key == "CanGoDown") return true;  // as the game reads them (LevelViewer::followCamera)
     return nullptr;
 }

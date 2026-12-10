@@ -31,6 +31,7 @@ void LevelViewer::updateCustomEnemies() {
         if (!ce.inPlay()) continue;  // no template, no picture: nothing to touch either (CustomEnemy.h inPlay)
         if (ce.x() < nearL || ce.x() > nearR) continue;  // asleep far from the screen (the other batch-3 enemies do the same) [guess range]
         ce.setPlatformTest(oneWayTop);
+        ce.setMarioMotion(player_.onGround(), player_.vy());
         ce.tick(solid, stageH, px, py, player_.facing());
         if (!ce.alive()) {
             // dying: events below

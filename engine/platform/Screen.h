@@ -118,6 +118,30 @@ struct ScreenLayout {
     int hudInsetX() const { return uiW * (tvSafe ? 5 : 2) / 100; }
     int hudInsetY() const { return uiH * (tvSafe ? 5 : 2) / 100; }
 
+    // Bottom status bar (ours, bug #114: the SMB3 / SMA4 per-game HUD, StyleHud::bottomBarUnits): the HUD's black bar is
+    // this many HUD units tall above the HUD's bottom safe inset and runs to the window's bottom edge. While it is set the
+    // game view is lifted so its bottom row ends at the bar's top: pits and Mario are never behind it. Only the vertical
+    // position moves (the camera and the view size are unchanged; the top rows go off the window instead). 0 = no bar.
+    // Set once a frame before Window::beginWorld (AppFrame); never in the editor's own view.
+    int bottomBarUnits = 0;
+    // Real pixels per UI unit of the gameplay HUD (forHud: the 125% scale; the editor's play-test keeps its own).
+    float hudUiScale() const {
+        if (editorUi > 0) return uiScale;
+        int u = worldScale;  // pickUiScale at 125%
+        const int fit = std::min(outW / kWorldW, outH / kWorldH);
+        if (u > fit) u = fit;
+        return static_cast<float>(u < 1 ? 1 : u);
+    }
+    // The bar's top on the window (real pixels), from the HUD layout's canvas and safe inset (StyleHud::draw).
+    int bottomBarTopPx() const {
+        const float hs = hudUiScale();
+        int hw = static_cast<int>(outW / hs), hh = static_cast<int>(outH / hs);
+        if (hw * hs < outW) ++hw;  // finishUi rounds the canvas up
+        if (hh * hs < outH) ++hh;
+        const int ix = hw * (tvSafe ? 5 : 2) / 100, iy = ix ? hh * (tvSafe ? 5 : 2) / 100 : 0;
+        return static_cast<int>((hh - iy - bottomBarUnits) * hs);
+    }
+
     // Recomputes the layout for a window whose drawable area is ow x oh real pixels.
     void update(int ow, int oh) {
         outW = ow > 0 ? ow : 1;
@@ -185,9 +209,16 @@ struct ScreenLayout {
         worldX = (outW - screenW) / 2;
         worldY = (outH - screenH) / 2;
         finishUi();
+        liftForBottomBar();
     }
 
 private:
+    // bottomBarUnits: the view's bottom row ends at the bar's top (a letterbox already under it needs no lift).
+    void liftForBottomBar() {
+        if (bottomBarUnits <= 0 || !gameView()) return;
+        const int lift = worldY + screenH - bottomBarTopPx();
+        if (lift > 0) worldY -= lift;
+    }
     // The exact-height Fill view (see the top): sets viewW / viewH and the on-screen size, returns real pixels per game pixel.
     int fillScreenW = kWorldW, fillScreenH = kWorldH;
     double fillScale = 1;
@@ -301,6 +332,7 @@ private:
         worldX = (outW - screenW) / 2;
         worldY = (outH - screenH) / 2;
         finishUi();
+        liftForBottomBar();
     }
     static int clampW(int w) {
         if (w > kMaxViewW) w = kMaxViewW;
