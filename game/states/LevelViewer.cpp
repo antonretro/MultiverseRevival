@@ -703,6 +703,7 @@ void LevelViewer::spawnAllObjects() {
                         return it->is_number() ? it->get<double>() : dflt;
                     };
                     enemies_.back().setWinged(key("Winged", 0) != 0);
+                    enemies_.back().setBig(key("PowerUp", 0) != 0);  // bug #75: the big (2x) enemy (Enemy.h setBig)
                     enemies_.back().setFlight(static_cast<int>(key("MoveDistance", Enemy::kDefaultMoveDistance)),
                                               static_cast<int>(key("FlyMode", 0)));
                     break;
@@ -4038,10 +4039,11 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         const SpriteFrame& f = useSheet->frames[fi];
         // The placed flip mirrors the picture: left/right around X, upside down around the box's middle (the box stays).
         const bool fx = e.flipX() != e.artFlipH(), fy = e.flipY() != e.artFlipV();
-        const float ox = fx ? f.w - f.ox : f.ox;
+        const float sc = e.sizeScale();  // 2 for a big ("PowerUp") enemy, scaled about its feet (Enemy.h setBig)
+        const float ox = (fx ? f.w - f.ox : f.ox) * sc;
         SDL_Rect src{f.x, f.y, f.w, f.h};
-        float left = e.x() - ox, top = e.y() - f.oy;
-        if (e.artFlipV()) top = 2.0f * (e.y() - e.height() * 0.5f) - (top + f.h);
+        float left = e.x() - ox, top = e.y() - f.oy * sc;
+        if (e.artFlipV()) top = 2.0f * (e.y() - e.height() * 0.5f) - (top + f.h * sc);
         // Piranha Direction 1 / 2 / 3 (FUN_0046da80 [C]): the upright picture, laid out on its upright box (frame ox / oy and
         // the placed flips as above), turned 90 / 180 / -90 around the box's middle, which is the turned box's middle (Enemy.h
         // box()). A real turn, so the ceiling plant is not a mirror image.
@@ -4061,7 +4063,7 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
         // tick instead of rand() so a redraw does not change it [I]).
         const size_t idx = static_cast<size_t>(&e - enemies_.data());
         const float shake = e.iceMelting() ? static_cast<float>((tick_ * 31u + idx * 17u) % 200u) / 100.0f - 1.0f : 0.0f;
-        const WorldDst dst = worldDst(left + shake, top, f.w, f.h, cx, cy);
+        const WorldDst dst = worldDst(left + shake, top, f.w * sc, f.h * sc, cx, cy);
         const int cull = angle != 0.0 ? std::max(dst.iw, dst.ih) : 0;  // a turned picture reaches past its unturned rect
         if (dst.ix + dst.iw + cull < 0 || dst.ix - cull > screenLayout().worldW || dst.iy - cull > screenLayout().worldH ||
             dst.iy + dst.ih + cull < 0)
