@@ -1480,9 +1480,11 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
             SDL_Texture* etex = es ? themedTexture("Enemy", es) : nullptr;
             int ef = wf;
             bool eWing = false;
-            if (!es || !etex || static_cast<int>(es->frames.size()) <= 0x54) {
+            // A style with E_ enemy sheets (the HD ones): its own E_Wing first, as the enemies (drawEnemies, styleWingSheet).
+            const ESheet* hdWing = enemySpriteVersion_ == 2 ? styleWingSheet() : nullptr;
+            if (hdWing || !es || !etex || static_cast<int>(es->frames.size()) <= 0x54) {
                 es = nullptr;
-                if (const ESheet* ws = sharedSheet("E_Wing"); ws && !ws->sheet.frames.empty()) {
+                if (const ESheet* ws = hdWing ? hdWing : sharedSheet("E_Wing"); ws && !ws->sheet.frames.empty()) {
                     es = &ws->sheet; etex = ws->tex; eWing = true;
                     const int n = static_cast<int>(ws->sheet.frames.size());
                     ef = static_cast<int>(tick_ / (n > 4 ? 3 : 6)) % n;
@@ -4144,27 +4146,36 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
             const SpriteSheet* wsh = nullptr;
             SDL_Texture* wtex = nullptr;
             int wf = down ? 0x54 : 0x53;
-            // The style's own Enemy.sprite wing frames first, also when the body comes from an E_<Name> sheet (Beta 6 #121:
-            // the NSMB styles have them). E_Wing's picture faces right (LevelViewerCustomEnemy.cpp): its flips are the other way.
+            // Which wings (Beta 6 #121): a body from an E_<Name> sheet (the HD styles) gets the style's own E_Wing (HD, @2x;
+            // styleWingSheet), so HD bodies never carry the 16 px pixel wings; else the Enemy.sprite frames 0x53 / 0x54; else any
+            // E_Wing (data/ours). E_Wing's picture faces right (LevelViewerCustomEnemy.cpp): its flips are the other way.
             bool eWing = false;
-            if (sheet && static_cast<int>(sheet->frames.size()) > 0x54) {
-                wsh = sheet; wtex = tex;
-            } else if (const ESheet* ws = sharedSheet("E_Wing"); ws && !ws->sheet.frames.empty()) {
+            const auto useE = [&](const ESheet* ws) {
                 wsh = &ws->sheet; wtex = ws->tex;
                 eWing = true;
                 const int n = static_cast<int>(ws->sheet.frames.size());
                 wf = static_cast<int>(at / (n > 4 ? 3 : 6)) % n;
-            } else if (playing_) noteFallback("MISSING_ART", "Winged enemy: no wing frames (Enemy 0x53 / 0x54 or E_Wing)");
+            };
+            const ESheet* hdWing = useSheet != sheet ? styleWingSheet() : nullptr;
+            if (hdWing) useE(hdWing);
+            else if (sheet && static_cast<int>(sheet->frames.size()) > 0x54) { wsh = sheet; wtex = tex; }
+            else if (const ESheet* ws = sharedSheet("E_Wing")) useE(ws);
+            else if (playing_) noteFallback("MISSING_ART", "Winged enemy: no wing frames (Enemy 0x53 / 0x54 or E_Wing)");
             if (wsh) {
+                // Placed for the body's size: SMB's 16 x 16 Goomba gives the measured 2.1 spots (x +-8, feet - 5); a bigger
+                // HD body (E_Goomba 17 x 19) moves them out and up with it. Koopa feet - 10 on its 24 px body.
+                const float bw = f.w * sc, bh = f.h * sc;
                 if (e.kind() == Enemy::Kind::Goomba) {
-                    drawFrame(wsh, wtex, wf, e.x() - 8.0f, e.y() - 5.0f, cx, cy, eWing);
-                    drawFrame(wsh, wtex, wf, e.x() + 8.0f, e.y() - 5.0f, cx, cy, !eWing);
+                    const float dx = std::round(bw * 0.5f), dy = std::round(bh * 5.0f / 16.0f);  // whole px: no bob between walk frames
+                    drawFrame(wsh, wtex, wf, e.x() - dx, e.y() - dy, cx, cy, eWing);
+                    drawFrame(wsh, wtex, wf, e.x() + dx, e.y() - dy, cx, cy, !eWing);
                 } else {
                     // Buzzy / Spiny: the same back wing at feet - 2, over the side of the low shell (Demo 2.1 run, Beta 6 #121:
                     // wing template e=0 at y 191, body feet 193) [T]; the Spike Top (ours) as the Buzzy. The Koopa's is at feet - 10.
                     const bool left = e.facingLeft();
                     const bool shortBody = e.kind() == Enemy::Kind::Buzzy || e.kind() == Enemy::Kind::Spiny || e.kind() == Enemy::Kind::SpikeTop;
-                    drawFrame(wsh, wtex, wf, e.x() + (left ? 1.0f : -1.0f), e.y() - (shortBody ? 2.0f : 10.0f), cx, cy, left != eWing);
+                    const float dy = std::round(shortBody ? bh * 2.0f / 16.0f : bh * 10.0f / 24.0f);
+                    drawFrame(wsh, wtex, wf, e.x() + (left ? 1.0f : -1.0f), e.y() - dy, cx, cy, left != eWing);
                 }
             }
         }
@@ -4198,6 +4209,49 @@ const LevelViewer::ESheet* LevelViewer::sharedSheet(const std::string& key) {
             break;
         }
         it = sharedSheets_.emplace(key, std::move(es)).first;
+    }
+    return it->second.tex && !it->second.sheet.frames.empty() ? &it->second : nullptr;
+}
+
+const LevelViewer::ESheet* LevelViewer::styleWingSheet() {
+    static const std::string kKey = "#styleWing";  // its own slot in sharedSheets_ (cleared with it on a style change)
+    auto it = sharedSheets_.find(kKey);
+    if (it == sharedSheets_.end()) {
+        ESheet es;
+        for (const std::string& dir : styleSpriteDirs_) {
+            if (!vfs::exists(fs::path(dir) / "E_Wing.sprite")) continue;
+            try {
+                es.sheet = loadSprite(dir, "E_Wing");
+                es.tex = textures_->get(es.sheet.image);
+            } catch (const std::exception& ex) { SDL_Log("E_Wing.sprite: %s", ex.what()); }
+            break;
+        }
+        if (!es.tex || es.sheet.frames.empty()) {
+            es = {};
+            static const char* const kHd[] = {"NSMBU", "NSMBWii", "NSMBR", "NSMB"};
+            const std::string style = catalog_.real(level_.gameTheme, level_.theme).style;
+            const bool hd = std::find_if(std::begin(kHd), std::end(kHd), [&](const char* s) { return style == s; }) != std::end(kHd);
+            for (size_t si = 0; hd && si < std::size(kHd) && es.sheet.frames.empty(); ++si) {
+                if (style == kHd[si]) continue;
+                for (const std::string& root : dataDirs_) {
+                    const fs::path dir = fs::path(root) / "Resources" / "GameThemes" / kHd[si] / "Sprite";
+                    if (!vfs::exists(dir / "E_Wing.sprite")) continue;
+                    try {
+                        SpriteSheet sheet = loadSprite(dir.string(), "E_Wing");
+                        auto cache = std::make_unique<TextureCache>(renderer_);
+                        cache->setHd(hdTextures_);
+                        cache->setSearchPaths({dir.string()});
+                        if (SDL_Texture* tex = cache->get(sheet.image); tex && !sheet.frames.empty()) {
+                            es.sheet = std::move(sheet);
+                            es.tex = tex;
+                            siblingEnemyTex_.push_back(std::move(cache));
+                        }
+                    } catch (const std::exception& ex) { SDL_Log("E_Wing.sprite: %s", ex.what()); }
+                    if (!es.sheet.frames.empty()) break;
+                }
+            }
+        }
+        it = sharedSheets_.emplace(kKey, std::move(es)).first;
     }
     return it->second.tex && !it->second.sheet.frames.empty() ? &it->second : nullptr;
 }
