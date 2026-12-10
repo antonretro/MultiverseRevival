@@ -113,14 +113,14 @@ inline std::vector<PlatformCell> riverBridgeCells(int x, int y, int width, const
 // piece picker FUN_0051f640; v5.22 / v7.8 have no class for it, the levels still carry it).
 //   Width, Height  tiles, default 3 x 3, at least 2 x 2                                     (confirmed)
 //   SubType        0 or 1: the 3x3 art (tiles 242..250 / 8 9 10 24 25 26 40 41 42), clamped (confirmed)
-//   cells          EVERY cell of the rectangle, solid; pieces: corners, edges, middle (confirmed). The draw FUN_0051f5b0
-//                  submits every W x H piece at depth 0x22 (kSolidDrawPriority), over the tile layer, so a ground tile under
-//                  the block (BeginnerBrothers 2 Sub1 (65,11), tile 0x79) is covered, not shown through (confirmed: draw code +
-//                  running 2.1). FUN_0051f430's tile writes: pass 0 / 0x13 put the 0x240 marker in every cell, so water there
-//                  is gone (BeginnerBrothers 1: water 85 under the Solids at (151,10) / (155,8) draws no water and no surface
-//                  in 2.1, and the water row below reads as body); its pass 0x14 piece write with the ground skip (0x79 /
-//                  0xB8..0xFE) left no pieces in the 2.1 play dump at (64..65,11..12), so ours draws the object, not grid
-//                  pieces, and hides liquid in its cells (LevelViewer::drawLiquids) (inferred from dump + draw).
+//   cells          EVERY cell of the rectangle, solid, its piece replacing whatever the stage has there; pieces: corners,
+//                  edges, middle (confirmed). FUN_0051f430 writes the 0x240 marker into every cell first (pass 0 / 0x13), so
+//                  its pass 0x14 ground check (0x79 / 0xB8..0xFE) reads the marker and writes the piece everywhere: the 2.1
+//                  draw dump of Fertilzed Fields has piece 248 as a tile draw (33) on a cell the file holds ground 0x79 in, and
+//                  BeginnerBrothers 2 Sub1 (65,11) / BeginnerBrothers 1 (water 85 under (151,10) / (155,8)) show the block
+//                  with no ground / water / surface in it (running 2.1). [The BB2 load dump without pieces: the main stage,
+//                  not Sub1, I.] Ours: the tile layer skips the cells, the pieces draw right after it (kSolidDrawPriority,
+//                  2.1's 0x22 default of FUN_0051f5b0), liquid skips them, the liquid row under one stays body (drawLiquids).
 //                  tileAt stays for the call sites; the ground skip it served is gone.
 inline constexpr int kSolidDrawPriority = 0x22;
 inline std::vector<PlatformCell> solidCells(int x, int y, int width, int height, int subType, const std::function<int(int, int)>& tileAt) {

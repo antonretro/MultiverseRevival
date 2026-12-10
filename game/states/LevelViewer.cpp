@@ -5236,6 +5236,10 @@ void LevelViewer::render(double alpha) {
                 if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles) continue;
                 const int id = display_[static_cast<size_t>(ty) * level_.widthTiles + tx];
                 if (isDecorationTile(id) != decorationSet) continue;
+                // A Solid 1027's cell holds its piece in 2.1 (FUN_0051f430 overwrites the cell, ground and water included; the
+                // 2.1 draw dump of Fertilzed Fields: piece 248 at a 0x79 ground cell, one tile draw): the tile under it is not
+                // drawn, the piece is (drawBackStructures' Solid layer, right after this pass).
+                if (solidCovers(tx, ty)) continue;
                 if (isSlopeTile(static_cast<uint16_t>(id))) { drawTile(static_cast<uint16_t>(id), tx * T - cx, ty * T - cy); continue; }
                 // Custom Blocks 900-907 and tile overrides (Import TileSet): drawn from their level picture (CustomBlock.h).
                 if (id != 0 && (CustomBlocks::isCustom(id) || !custom_.overrides.empty()) &&
