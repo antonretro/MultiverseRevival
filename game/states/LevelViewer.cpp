@@ -1763,6 +1763,7 @@ void LevelViewer::buildStructures() {
     goalDecor_.clear();
     flagCanJumpOver_ = true;
     structureSolid_.assign(static_cast<size_t>(level_.widthTiles) * level_.heightTiles, 0);
+    solidCover_.assign(structureSolid_.size(), 0);
     auto solidify = [&](int tx, int ty) {
         if (tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles) structureSolid_[static_cast<size_t>(ty) * level_.widthTiles + tx] = 1;
     };
@@ -2072,7 +2073,7 @@ void LevelViewer::buildStructures() {
     {
         std::set<size_t> platformCells;
         for (const PipeTile& bt : backTiles_)
-            if ((bt.priority == 14 || bt.priority == 15) && bt.tx >= 0 && bt.ty >= 0 && bt.tx < level_.widthTiles && bt.ty < level_.heightTiles)
+            if ((bt.priority == 14 || bt.priority == 15 || bt.priority == kSolidDrawPriority) && bt.tx >= 0 && bt.ty >= 0 && bt.tx < level_.widthTiles && bt.ty < level_.heightTiles)
                 platformCells.insert(static_cast<size_t>(bt.ty) * level_.widthTiles + bt.tx);
         std::map<int, bool> buried;  // pipe object -> every piece on terrain so far
         for (const PipeTile& pt : pipeTiles_) {
@@ -2148,22 +2149,33 @@ void LevelViewer::buildStructures() {
 // (rows 2–3). Color 1 / 2 / 3 = orange / blue / red [C] (Demo 2.1's Pipe.png, confirmed).
 // Water, one-way platforms and bridges: drawn after the backdrop and before the tiles, so the level's ground always
 // covers them (Anthony's Athletic tree/platform was sitting in front of the ground when this was in pipeTiles_).
-void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass) {
+// A Solid 1027 piece (raw 242..250 / 8..42 id) as drawn with the sheet this frame uses: its own art, else solidArtTile's
+// chain (the other sub type, the Wall stand-in, the Semi body; -1 = stand-in square). Picked here, never when the
+// structures are built: that runs before the level's tile sheet is known (NSMBU AirShip "Brothers Super": a blank SubType 1;
+// the windowed --play-level route: the Wall stand-in in a style with Solid art). order = the object's top row.
+int LevelViewer::platformDrawArt(int tileId, int tx, int ty, int order) {
+    (void)tx;
+    if (tileId >= 0 && ((tileId >= 242 && tileId <= 250) || tileId == 8 || tileId == 9 || tileId == 10 || tileId == 24 || tileId == 25 ||
+                        tileId == 26 || tileId == 40 || tileId == 41 || tileId == 42) && !textures_->tileHasArt(theme_.tileImage, tileId)) {
+        bool darker = false;
+        return solidArtTile(tileId, ty == order, darker);
+    }
+    return tileId;
+}
+
+// solidLayer: the Solid 1027 pieces (kSolidDrawPriority, 2.1 depth 0x22), drawn by the caller right after the tile layer.
+// The Mid / Front passes (an object's Layer box) draw every priority, Solid last.
+void LevelViewer::drawBackStructures(int cx, int cy, DrawPass pass, bool solidLayer) {
     SDL_Texture* tiles = textures_->get(theme_.tileImage);
     if (!tiles) return;
-    for (int priority : {14, 15}) for (const PipeTile& pt : backTiles_) {
+    std::vector<int> priorities;
+    if (pass != DrawPass::Back) priorities = {14, 15, kSolidDrawPriority};
+    else if (solidLayer) priorities = {kSolidDrawPriority};
+    else priorities = {14, 15};
+    for (int priority : priorities) for (const PipeTile& pt : backTiles_) {
         if (pt.priority != priority || passFor(pt.layer, DrawPass::Back) != pass) continue;
         if (pt.tileId == 82 || pt.tileId == 83 || pt.tileId == 85 || pt.tileId == 98 || pt.tileId == 99 || pt.tileId == 101) continue;
-        int art = pt.tileId;
-        // A Solid 1027 piece is picked by solidArtTile when the structures are built, which happens before the level's tile
-        // sheet is known (buildStructures runs ahead of the style lookup), so a sub type the sheet lacks stayed blank: Anthony,
-        // NSMBU AirShip "Brothers Super", an invisible Solid SubType 1 (NSMBU has only the 242..250 set). Picked again here,
-        // with the sheet this frame draws from; order = the object's top row.
-        if (art >= 0 && ((art >= 242 && art <= 250) || art == 8 || art == 9 || art == 10 || art == 24 || art == 25 || art == 26 ||
-                         art == 40 || art == 41 || art == 42) && !textures_->tileHasArt(theme_.tileImage, art)) {
-            bool darker = false;
-            art = solidArtTile(art, pt.ty == pt.order, darker);
-        }
+        int art = pt.priority == kSolidDrawPriority ? platformDrawArt(pt.tileId, pt.tx, pt.ty, pt.order) : pt.tileId;
         if (art < 0) {  // Solid 1027 with no art at all in the sheet: a stand-in square (never invisible)
             SDL_Rect r{pt.tx * T - cx, pt.ty * T - cy, T, T};
             SDL_SetRenderDrawColor(renderer_, 96, 84, 70, 255);
@@ -2231,6 +2243,10 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
         for (int x = std::max(0,cx / T - 1); x < std::min(level_.widthTiles,(cx + screenLayout().worldW) / T + 2); ++x) {
             const int id = level_.tileAt(x,y); if (liquid(id)) { cells[{x,y}] = id; fromTiles.insert({x,y}); }
         }
+    // A Solid 1027's cells hold no liquid: 2.1's FUN_0051f430 overwrites them (0x240 marker), so no water or surface is drawn
+    // there (BeginnerBrothers 1, water 85 under the Solids at (151,10) / (155,8): 0 surface pixels in 2.1). The liquid row
+    // right under the block stays body, as in 2.1 (no surface line along the block's bottom) [C write + 2.1 draw check].
+    for (auto it = cells.begin(); it != cells.end();) it = solidCovers(it->first.first, it->first.second) ? cells.erase(it) : std::next(it);
     // 2.1 draws each liquid run one column wider on both sides, under a wall tile that stands right next to it (decoration layer 20,
     // hidden by the wall) [I: Demo 2.1 draw check, BeginnerBrothers 3, Classic 1-4 and 11 more stages, same row, same top / body frame].
     std::set<std::pair<int,int>> sideCells;
@@ -2261,7 +2277,7 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
         int drawId = id;
         if (id == 82 || id == 83 || id == 85) {
             auto above = cells.find({x,y-1});
-            if (above != cells.end() && (above->second == id || above->second == id+16)) drawId += 16;
+            if ((above != cells.end() && (above->second == id || above->second == id+16)) || solidCovers(x, y-1)) drawId += 16;
         }
         drawLiquidTile(drawId,x*T-cx,y*T-cy,x);
     }
@@ -2407,7 +2423,7 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
     if (tiles && !hideTiles_ && showSceneLayer(SceneLayer::Tiles)) {
         std::unordered_map<size_t, std::vector<const PipeTile*>> platformAt;
         for (const PipeTile& bt : backTiles_)
-            if ((bt.priority == 14 || bt.priority == 15) && bt.tileId != 82 && bt.tileId != 83 && bt.tileId != 85 &&
+            if ((bt.priority == 14 || bt.priority == 15 || bt.priority == kSolidDrawPriority) && bt.tileId != 82 && bt.tileId != 83 && bt.tileId != 85 &&
                 bt.tileId != 98 && bt.tileId != 99 && bt.tileId != 101 && bt.tx >= 0 && bt.ty >= 0)
                 platformAt[static_cast<size_t>(bt.ty) * level_.widthTiles + bt.tx].push_back(&bt);
         for (const PipeTile& pt : pipeTiles_) {
@@ -2416,10 +2432,10 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
             const int x = pt.tx * T - cx, y = pt.ty * T - cy;
             if (x + T < 0 || x > screenLayout().worldW || y + T < 0 || y > screenLayout().worldH) continue;
             if (auto it = platformAt.find(cell); it != platformAt.end())
-                for (int priority : {14, 15})
+                for (int priority : {14, 15, kSolidDrawPriority})
                     for (const PipeTile* bt : it->second) {
                         if (bt->priority != priority) continue;
-                        int art = bt->tileId;
+                        int art = priority == kSolidDrawPriority ? platformDrawArt(bt->tileId, bt->tx, bt->ty, bt->order) : bt->tileId;
                         if (art < 0) continue;
                         if (cell < structureSolid_.size() && structureSolid_[cell] == 2 && (art = semiArtTile(bt->tileId)) < 0) continue;
                         const SDL_Rect src{(art % 16) * T, (art / 16) * T, T, T};
@@ -5280,6 +5296,9 @@ void LevelViewer::render(double alpha) {
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); drawEnemies(cx, cy, DrawPass::Back); drawVariantPiranhas(cx, cy); }
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 0);  // Goal Post left post: 32 (FUN_004ea2f0 [C])
     { MVR_PROF(11, "tiles"); tilePass(false); }
+    // Solid 1027 (2.1 FUN_0051f5b0: every piece at depth 0x22, just over the tile layer at 33): a ground tile under the
+    // block is covered, as in 2.1 (BeginnerBrothers 2 Sub1 corner, Platforms.h).
+    if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Back, true);
     // Objects whose Layer box says "In front of the ground" (ours).
     if (!hideObjects_ && showSceneLayer(SceneLayer::Decorations)) { drawPixelArt(cx, cy, DrawPass::Mid); drawGizmoArt(cx, cy, DrawPass::Mid); }
     if (!hideTiles_ && showSceneLayer(SceneLayer::Platforms)) drawBackStructures(cx, cy, DrawPass::Mid);

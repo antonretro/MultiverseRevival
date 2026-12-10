@@ -113,10 +113,18 @@ inline std::vector<PlatformCell> riverBridgeCells(int x, int y, int width, const
 // piece picker FUN_0051f640; v5.22 / v7.8 have no class for it, the levels still carry it).
 //   Width, Height  tiles, default 3 x 3, at least 2 x 2                                     (confirmed)
 //   SubType        0 or 1: the 3x3 art (tiles 242..250 / 8 9 10 24 25 26 40 41 42), clamped (confirmed)
-//   cells          every cell of the rectangle, solid, except where the stage already has ground (0x79 or 0xB8..0xFE),
-//                  which stays; pieces: corners, edges, middle (confirmed). The demo first writes a 0x240 marker, which
-//                  has no collision in our table and is dropped (inferred).
+//   cells          EVERY cell of the rectangle, solid; pieces: corners, edges, middle (confirmed). The draw FUN_0051f5b0
+//                  submits every W x H piece at depth 0x22 (kSolidDrawPriority), over the tile layer, so a ground tile under
+//                  the block (BeginnerBrothers 2 Sub1 (65,11), tile 0x79) is covered, not shown through (confirmed: draw code +
+//                  running 2.1). FUN_0051f430's tile writes: pass 0 / 0x13 put the 0x240 marker in every cell, so water there
+//                  is gone (BeginnerBrothers 1: water 85 under the Solids at (151,10) / (155,8) draws no water and no surface
+//                  in 2.1, and the water row below reads as body); its pass 0x14 piece write with the ground skip (0x79 /
+//                  0xB8..0xFE) left no pieces in the 2.1 play dump at (64..65,11..12), so ours draws the object, not grid
+//                  pieces, and hides liquid in its cells (LevelViewer::drawLiquids) (inferred from dump + draw).
+//                  tileAt stays for the call sites; the ground skip it served is gone.
+inline constexpr int kSolidDrawPriority = 0x22;
 inline std::vector<PlatformCell> solidCells(int x, int y, int width, int height, int subType, const std::function<int(int, int)>& tileAt) {
+    (void)tileAt;
     static constexpr int kArt[2][9] = {{242, 243, 244, 245, 246, 247, 248, 249, 250}, {8, 9, 10, 24, 25, 26, 40, 41, 42}};
     if (width < 2) width = 2;
     if (height < 2) height = 2;
@@ -124,8 +132,6 @@ inline std::vector<PlatformCell> solidCells(int x, int y, int width, int height,
     std::vector<PlatformCell> v;
     for (int row = 0; row < height; ++row)
         for (int col = 0; col < width; ++col) {
-            const int e = tileAt(x + col, y + row);
-            if (e == 0x79 || (e >= 0xB8 && e <= 0xFE)) continue;
             const int r = row == 0 ? 0 : row == height - 1 ? 2 : 1;
             const int c = col == 0 ? 0 : col == width - 1 ? 2 : 1;
             v.push_back({x + col, y + row, art[r * 3 + c], PlatformCell::Coll::Solid});

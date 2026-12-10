@@ -69,9 +69,12 @@ static void riverBridge() {
 static void solid() {
     auto tileAt = [](int tx, int ty) { return tx == 3 && ty == 1 ? 0x79 : 0; };
     auto v = solidCells(2, 0, 4, 3, 0, tileAt);
-    CHECK(v.size() == 4 * 3 - 1, "Solid: a 4 x 3 area minus the ground cell");
+    // 2.1 FUN_0051f5b0 draws every W x H piece over the tiles: a ground cell under the block gets its piece too (BeginnerBrothers 2 corner).
+    CHECK(v.size() == 4 * 3, "Solid: every cell of a 4 x 3 area, ground cell included");
     CHECK(cellAt(v, 2, 0)->tile == 242 && cellAt(v, 5, 0)->tile == 244 && cellAt(v, 2, 2)->tile == 248 && cellAt(v, 5, 2)->tile == 250, "Solid: corners of SubType 0 art 242..250");
-    CHECK(cellAt(v, 4, 1)->tile == 246 && cellAt(v, 3, 1) == nullptr, "Solid: middle tile 246, ground kept");
+    CHECK(cellAt(v, 4, 1)->tile == 246 && cellAt(v, 3, 1) && cellAt(v, 3, 1)->tile == 246 && cellAt(v, 3, 1)->coll == PlatformCell::Coll::Solid,
+          "Solid: middle tile 246, also over the ground cell, still solid");
+    CHECK(kSolidDrawPriority == 0x22 && kSolidDrawPriority > 15, "Solid: drawn at 2.1's depth 0x22, after the tile layer");
     auto none = [](int, int) { return 0; };
     CHECK(cellAt(solidCells(0, 0, 3, 3, 1, none), 1, 1)->tile == 25, "Solid: SubType 1 centre is tile 25");
     CHECK(solidCells(0, 0, 0, 0, 0, none).size() == 4, "Solid: size is at least 2 x 2");

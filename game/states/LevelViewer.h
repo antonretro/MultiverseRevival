@@ -517,6 +517,7 @@ public:
             {"Piranha Plants moving in / out of a pipe", 32},
             {"Goal Post left post", 32},
             {"main tile layer, platform tops", 33},
+            {"Solid 1027 pieces (FUN_0051f5b0, depth 0x22: right after the tile layer)", 33},
             {"objects set to Layer 'In front of the ground' (ours)", 33},
             {"PipeBody / PipeHorz, Bill Blaster tops", 33},
             {"band Low: hazards (Thwomp, Podoboo, RotoDisc...) 36, NPCs 39, gizmos / events 46", 36},
@@ -1022,6 +1023,12 @@ private:
     bool goToStage(const std::string& stage, int exitIndex);  // false: no such stage next to this level
     bool keepPower_ = false;  // carry power-up state into the next stage
     std::vector<uint8_t> structureSolid_;  // per tile: 1 = solid because of a map object (pipes), 2 = one-way floor (Semi Solid, River Bridge)
+    std::vector<uint8_t> solidCover_;      // per tile: 1 = inside a Solid 1027 rectangle (no liquid drawn there; Platforms.h)
+    bool solidCovers(int tx, int ty) const {
+        return tx >= 0 && ty >= 0 && tx < level_.widthTiles && ty < level_.heightTiles &&
+               static_cast<size_t>(ty) * level_.widthTiles + tx < solidCover_.size() && solidCover_[static_cast<size_t>(ty) * level_.widthTiles + tx];
+    }
+    int platformDrawArt(int tileId, int tx, int ty, int order);  // Solid 1027 pieces picked against the sheet drawn now
     void buildStructures();
     // The per-object Layer box (ours, Anthony: "each object type goes on a layer"): 0 the type's own layer, 1 behind the
     // ground, 2 in front of the ground, 3 over Mario. Passes: Back (before the main tile layer), Mid (right after it),
@@ -1050,7 +1057,7 @@ private:
     // while not hit), right post + cap 0x47 (71, with the pipes, over Mario). part: 0 left post, 1 bar, 2 right post.
     void drawGoalPosts(int cx, int cy, int part);
     void drawYoshiTongues(int cx, int cy);  // 70: after Mario (Demo 2.1 FUN_00453eb0 [C])
-    void drawBackStructures(int cx, int cy, DrawPass pass);
+    void drawBackStructures(int cx, int cy, DrawPass pass, bool solidLayer = false);
     void drawStructures(int cx, int cy, bool front = false);  // front: pipe pieces (priority 45), drawn above Mario / enemies / items
     void drawPipePiece(const PipeTile& pt, int cx, int cy);
     void drawPipeRoots(int cx, int cy);  // vertical pipe bodies one cell into the ground, behind the tiles (Demo 2.1 layer 2)
