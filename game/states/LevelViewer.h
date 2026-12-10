@@ -588,6 +588,23 @@ public:
     size_t bigCoinFxCount() const { return bigCoinFx_.size(); }                   // tests: 10 / 30 / 50 Coin effects alive
     size_t scoreFxCount() const { return scoreFx_.size(); }                       // tests: score signs alive
     static int darknessAlpha(int env, size_t lights, uint64_t tick);  // the black layer's alpha of Environment 1 / 2 / 6 (tests/spawn_test.cpp)
+    // Mario skipped this frame by a blink: the after-hit blink ((invincible / 2) % 2) or GameStateLoseHP's (drawn when
+    // t % 4 < 2 [C]). Never while a dialogue / message box is open (Beta 6: the talk froze him on an "off" frame).
+    static bool playerBlinkHidden(int invincible, int dying, int loseHp, bool shaping, bool loseHpBlink, uint64_t tick,
+                                  bool dialogueOpen) {
+        if (dialogueOpen) return false;
+        if (invincible > 0 && dying == 0 && loseHp == 0 && !shaping && (invincible / 2) % 2) return true;
+        return loseHp > 0 && loseHpBlink && tick % 4 >= 2;
+    }
+    // EffectBrickDebris vy step (Demo 2.1 FUN_004c7180 [C]): + 0.25 below 4.0, else + 0.01; at most 5.0.
+    static constexpr float kBrickDebrisFastVy = 4.0f, kBrickDebrisMaxVy = 5.0f;
+    static float brickDebrisNextVy(float vy) { return std::min(vy + (vy < kBrickDebrisFastVy ? 0.25f : 0.01f), kBrickDebrisMaxVy); }
+    // EffectCrateDebris landing (Demo 2.1 FUN_004ccf40 [C], _global.c:147340-147355): a piece bounces only with its bounce byte,
+    // while falling, the first time or on ground higher than its last bounce (groundY < lastBounceY); otherwise it is not
+    // stopped: it falls through and leaves the screen (the effect has no age limit: off screen is its only end).
+    static bool cratePieceBounces(bool bounceByte, bool bouncedBefore, float lastBounceY, float groundY, float vy) {
+        return bounceByte && vy > 0.0f && (!bouncedBefore || groundY < lastBounceY);
+    }
     bool stageExists(int stage) const;  // Main always; a sub-stage when the level has one by that name
     // Read-only, for the level bot's route between stages (game/editor/LevelBot.cpp): the stored sub-stages and the main stage
     // (the open one when stage() == 0, else the copy kept while a sub-stage is open).
@@ -1205,6 +1222,8 @@ private:
     std::vector<Bump> bumps_;
     struct Debris { float x, y, vx, vy; };
     std::vector<Debris> debris_;
+    void tickBrickDebris();                  // EffectBrickDebris: fall, gone off screen (FUN_004c7180)
+    void drawBrickDebris(int cx, int cy);    // at 81 with the other effects
     int coins_ = 0, lives_ = 3;
     // HUD (game/ui/Hud, original Hud.sprite). Score values and the timer rate are classic SMB rules (inferred):
     // stomp 100, coin 200, power-up 1000, enemy knocked out 200; time counts down once per second (60 ticks).

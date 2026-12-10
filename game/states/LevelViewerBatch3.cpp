@@ -269,6 +269,9 @@ bool LevelViewer::showFirstDialogueForShots() {
         const float off = !side ? -40.0f : (side[0] == 'l' || side[0] == 'L') ? 120.0f : -120.0f;
         startPlaytest(std::max(8.0f, x + off), y);
         if (i < b3_.npcs.size()) b3_.npcs[i].startTalk();
+        // MVR_SHOT_INVINCIBLE=<ticks> (blink proof shots, Beta 6): the talk opens during the after-hit invincibility (3 = an
+        // "off" blink frame).
+        if (const char* inv = std::getenv("MVR_SHOT_INVINCIBLE")) invincibleTicks_ = std::max(0, std::atoi(inv));
         return true;
     }
     for (size_t i = 0; i < b3_.messageBlocks.size(); ++i) {
@@ -925,7 +928,7 @@ void LevelViewer::damageCrate(size_t index, int damage) {
 }
 
 // EffectCrateDebris tick @004ccf40 [C]: gravity (vf78) 0.75 a tick while rising, 0.5 while falling, falling at most 4.0; while it
-// falls its vx is multiplied by min(age x 0.001 + 0.975, 1.0); landing with the bounce byte set (once): vy x -0.75 and a new spin
+// falls its vx is multiplied by min(age x 0.001 + 0.975, 1.0); landing with the bounce byte set (cratePieceBounces): vy x -0.75 and a new spin
 // rand%4000/100 - 20. A wall turns vx round (vf70 @004cd1e0: vx x -1). Drawn at 0x51 (81) turned by its angle (vf55). It goes when
 // it leaves the screen (vf3a4) [I: the turn rate is the spin added to the angle each tick; the box is 12 x 12 (vf332)].
 void LevelViewer::tickCratePieces() {
@@ -942,22 +945,23 @@ void LevelViewer::tickCratePieces() {
             p.x = nx;
         const float ny = p.y + p.vy;
         const int ty = static_cast<int>(std::floor((ny + 6.0f) / T));
-        if (p.vy > 0.0f && collisionAt(static_cast<int>(std::floor(p.x / T)), ty) == TileCollision::Solid) {
-            p.y = ty * T - 6.0f;
-            if (p.bounce && !p.bounced) {
-                p.bounced = true;
-                p.vy *= -0.75f;
-                p.spin = static_cast<float>((static_cast<long long>(std::rand()) * std::rand()) % 4000) / 100.0f - 20.0f;
-            } else {
-                p.vy = 0.0f;
-                p.vx = 0.0f;
-                p.spin = 0.0f;
-            }
+        // Landing (@004ccf40 l.147340-147355 [C]): only a piece with its bounce byte bounces (the first time, or on ground higher
+        // than its last bounce); every other one is not stopped by the ground: it falls through and off the screen, where it ends
+        // (Anthony, Beta 6: pieces that stopped on the floor lay there for 10 s and covered things; the original has no rest).
+        const float groundY = ty * T - 6.0f;
+        if (p.vy > 0.0f && collisionAt(static_cast<int>(std::floor(p.x / T)), ty) == TileCollision::Solid &&
+            cratePieceBounces(p.bounce, p.bounced, p.lastBounceY, groundY, p.vy)) {
+            p.y = groundY;
+            p.bounced = true;
+            p.lastBounceY = groundY;
+            p.vy *= -0.75f;
+            p.spin = static_cast<float>((static_cast<long long>(std::rand()) * std::rand()) % 4000) / 100.0f - 20.0f;
         } else {
             p.y = ny;
         }
-        p.angle += p.spin;
+        p.angle += p.spin;  // every tick, as the original (param_1[0x28] += param_1[0x4b])
     }
+    // Gone off the screen (vf3a4 [C]); the original has no age limit (ours keeps 600 ticks only as a safety net).
     const float bottom = camY_ + screenLayout().worldH + 32.0f;
     const float left = camX_ - 32.0f, right = camX_ + screenLayout().worldW + 32.0f;
     ps.erase(std::remove_if(ps.begin(), ps.end(), [&](const auto& p) { return p.y > bottom || p.x < left || p.x > right || p.age > 600; }),
@@ -2178,6 +2182,12 @@ void LevelViewer::updateBatch3() {
     // Talking: the box, its typewriter, pages and closing are the shared dialogue (tickDialogue); play waits meanwhile.
     // Only the nearest NPC that would talk starts (startNearestTalk). A talk with a person (not a Sign Board; Message Blocks
     // are not NPCs) turns Mario to face them (Beta 6, ours).
+    // Falling: one that stood on something falls when it is gone, with the items' gravity (NonPlayerCharacter::tickFall).
+    {
+        const std::vector<SolidBox>* npcBoxes = crateBoxes();
+        auto npcCollide = [this](int tx, int ty) { return collisionAt(tx, ty); };
+        for (NonPlayerCharacter& n : b3_.npcs) n.tickFall(npcCollide, stageGravity_, npcBoxes);
+    }
     if (const int who = startNearestTalk(b3_.npcs, px, py, talkHeld_, pressToTalk_); who >= 0) {
         const NonPlayerCharacter& npc = b3_.npcs[static_cast<size_t>(who)];
         if (npc.npcType() != NonPlayerCharacter::kNpcSignBoard && npc.x() != px) player_.setFacing(npc.x() > px ? 1 : -1);
