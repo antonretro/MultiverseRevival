@@ -896,6 +896,7 @@ void AppContext::ensurePacks() {
 }
 
 void AppContext::endRun() {
+    viewer.setHudWorldLabel("", "");  // the pack's "1-3" ends with the run: the same file opened later reads "1-1" (#118)
     if (run == Run::Adventure && advSlot >= 0) {  // leaving an adventure: keep the time played
         mvr::adventure::Slot& s = saves.slot(advSlot);
         s.playSeconds += advFrames / 60;

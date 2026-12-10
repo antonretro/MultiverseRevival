@@ -1159,7 +1159,7 @@ struct VariantEnemy {
             } else if (phaseTimer_ <= kPiranhaOut) {
                 rise_ = std::min(rise_ + kPiranhaRise * scale(), pipeHeight());
             } else {
-                rise_ = std::max(rise_ - kPiranhaRise, 0.0f);
+                rise_ = std::max(rise_ - kPiranhaRise * scale(), 0.0f);  // a 2x piranha sinks as fast as it rose
                 if (rise_ <= 0.0f) {
                     out_ = false;
                     phaseTimer_ = 0;
