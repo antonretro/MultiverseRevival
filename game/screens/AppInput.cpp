@@ -203,8 +203,9 @@ void AppContext::onPad(const mvr::PadEvent& p) {
         mvr::PadPrompts::active = true;
         mvr::PadPrompts::style = pads.style();
     }
-    if (bugDialog.active()) {  // "Bug report saved": d-pad moves, A presses, B / Back closes
-        if (!p.down) return;
+    // "Bug report saved": d-pad moves, A presses, B / Back closes. Releases fall through to the game so a
+    // button held when the dialog opened is let go (no stuck run / drag after Close).
+    if (bugDialog.active() && p.down) {
         switch (p.button) {
             case DpadUp: ui.up = true; break;
             case DpadDown: ui.down = true; break;
@@ -527,8 +528,9 @@ bool AppContext::pollEvents() {
                 if (sym == SDLK_ESCAPE || sym == SDLK_x || sym == SDLK_BACKSPACE) ui.cancel = true;
                 continue;
             }
-            if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP || e.type == SDL_TEXTINPUT || e.type == SDL_MOUSEBUTTONUP ||
-                e.type == SDL_MOUSEWHEEL)
+            // Key / mouse releases fall through to the game: a key or drag held when the dialog opened must
+            // be let go, or Mario keeps running (and an editor drag sticks) after Close.
+            if (e.type == SDL_KEYDOWN || e.type == SDL_TEXTINPUT || e.type == SDL_MOUSEWHEEL)
                 continue;
         }
         if (osk.active()) {  // the on-screen keyboard owns all input while it is open
