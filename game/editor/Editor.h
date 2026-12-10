@@ -184,6 +184,7 @@ public:
     bool themeListView() const { return themeList_; }
     bool costumeMenuOpen() const { return mode_ == Mode::Costume; }  // tests: the costume picker
     void selectItemCellForTests(int cell) { selItemCell_ = cell; selected_ = {}; }
+    const std::vector<std::string>& themeStyleListForTests() const { return themeMain_; }  // the menu's Styles list, in its order
     void selectObjectForTests(const char* group, int index) { selItemCell_ = -1; selected_ = {group, index}; extraSel_.clear(); }
     // Tests: the Color row of a pipe object: true when it is a value list (names + stored ints), filled in.
     bool pipeColourRowForTests(const nlohmann::json& pipe, std::vector<std::string>& names, std::vector<int>& values) const {
@@ -516,6 +517,12 @@ private:
     nlohmann::json* itemEntry(int cell);          // the Item-list entry in a cell (EditorRibbon.cpp)
     bool freeItemCell(int cell) const;  // the cell has no block: its item stands free
     static UiRect itemMoveRect(UiRect rc, int k);  // the Movement row's Moves (0) / Stays still (1) buttons
+    // The item's Wings button (Beta 6 #121, key "Winged"): under the Movement row for a free item, at the top for one in a block.
+    static UiRect itemWingsRect(UiRect rc, bool freeItem) { return {rc.x + 6, rc.y + (freeItem ? 58 : 20), rc.w - 12, 13}; }
+    static bool itemWinged(const nlohmann::json& entry) {
+        const auto it = entry.find("Winged");
+        return it != entry.end() && (it->is_boolean() ? it->get<bool>() : it->is_number() && it->get<double>() != 0);
+    }
     // View > Theme in the kit look (the docked editor draws through kit::look()): the chosen EditorLook becomes the
     // kit's base while the editor draws; the game's own look comes back when the editor closes.
     int kitLook_ = -1;

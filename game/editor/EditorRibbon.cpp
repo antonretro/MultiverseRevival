@@ -683,8 +683,17 @@ void Editor::drawPropertyGrid(UiRect rc) {
                 }
                 kit::text(r_, still ? "Sits where it is until collected." : "Walks and falls, like the original.", rc.x + 6.0f, rc.y + 46.0f,
                           kTiny, K().textDim);
-            } else {
+            } else if (!itemEntry(selItemCell_) || enemyInside) {
                 kit::text(r_, "Items have no settings. Right-click for more.", rc.x + 6.0f, rc.y + 20.0f, kTiny, K().textDim);
+            }
+            // Wings (Beta 6 #121): every item in the Item list, free or in a block. "Winged" on the entry; the original skips it.
+            if (const json* entry = itemEntry(selItemCell_); entry && !enemyInside && !costume::isCostumeItem(type)) {
+                const UiRect b = itemWingsRect(rc, freeItemCell(selItemCell_));
+                const bool on = itemWinged(*entry), h = b.contains(mouseX_, mouseY_);
+                kit::roundFill(r_, F(b), kit::rSmall, on ? K().accent : h ? K().hover : K().button);
+                kit::textMid(r_, on ? "Wings: On" : "Wings: Off", b.x + b.w / 2.0f, static_cast<float>(b.y), static_cast<float>(b.h), kSmall,
+                             on ? K().accentText : K().text, kit::Align::Center, kit::Weight::Bold);
+                kit::text(r_, on ? "Flaps and hops (Revival)." : "Give it wings: it hops.", rc.x + 6.0f, static_cast<float>(b.y + b.h + 3), kTiny, K().textDim);
             }
             return;
         }
@@ -940,6 +949,21 @@ bool Editor::handlePropertyGrid(const SDL_Event& e, UiRect rc) {
     if (!obj && selItemCell_ >= 0) {  // an item: the costume button
         if (e.type == SDL_MOUSEBUTTONDOWN && rc.contains(e.button.x, e.button.y)) {
             const int w = std::max(1, viewer_.level().widthTiles);
+            const int cellType = viewer_.itemAt(selItemCell_ % w, selItemCell_ / w);
+            if (json* entry = itemEntry(selItemCell_); entry && viewer_.enemyContentAt(selItemCell_ % w, selItemCell_ / w) != cellType &&
+                !costume::isCostumeItem(cellType) && itemWingsRect(rc, freeItemCell(selItemCell_)).contains(e.button.x, e.button.y)) {
+                const bool on = !itemWinged(*entry);
+                undoWhat_ = "Item wings";
+                pushUndo();
+                if (json* again = itemEntry(selItemCell_)) {  // (pushUndo may copy the level: look it up again)
+                    if (on) (*again)["Winged"] = true;
+                    else again->erase("Winged");  // off writes nothing (the original's file stays as it was)
+                }
+                markDirty();
+                viewer_.objectsChanged();
+                playSE("DesignToggleProperty");
+                return true;
+            }
             if (UiRect{rc.x + 6, rc.y + 18, rc.w - 12, 14}.contains(e.button.x, e.button.y) &&
                 costume::isCostumeItem(viewer_.itemAt(selItemCell_ % w, selItemCell_ / w)))
                 openCostumePicker(selItemCell_);

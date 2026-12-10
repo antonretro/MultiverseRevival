@@ -125,6 +125,7 @@ private:
     float x_, y_, vx_ = 1.0f, vy_ = 0, startY_, startX_;
     float levelBottom_ = 4096.0f - 64.0f;  // setLevelBottom; the default keeps the old 4096 cut-off
     int timer_ = 0;
+    int hopCount_ = 0;  // winged hop: 0, 1 small, 2 big (tick)
     bool onGround_ = false, blocked_ = false;
     bool winged_ = false, flee_ = false;
     bool placed_ = false;  // placed()

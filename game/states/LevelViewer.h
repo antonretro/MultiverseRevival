@@ -1189,8 +1189,11 @@ private:
         auto it = blockContents_.find(ty * w + tx);
         return it != blockContents_.end() && it->second == type;
     }
-    struct LooseItem { int index = 0, type = 0; bool still = false; };
+    struct LooseItem { int index = 0, type = 0; bool still = false, winged = false; };
     std::vector<LooseItem> looseItems_;  // Item-list entries in cells with no block ("MVRStill": stays still, ours)
+    // Item-list cells in a block whose entry has "Winged" (ours, Beta 6 #121; the original's item loader skips the key: Demo 2.1
+    // run of Classic 1-1 with "Winged" on every item, the mushroom comes out plain). What comes out of that block has wings.
+    std::unordered_map<int, bool> wingedBlockItems_;
     void spawnLooseItems();                         // they stand in the level as free items (respawn / edits)
     Item::Kind itemKindFor(int itemType) const;     // the item a type gives (progressive ones by Mario's size)
     std::unordered_map<int, int> coinBrickHits_;  // multi-coin bricks: coins given so far
