@@ -4073,7 +4073,11 @@ void Editor::drawOverlays() {
         const int x = wx / T * T - cx, y = wy / T * T - cy;
         if (tool_ == Tool::Draw || tool_ == Tool::Fill) {
             if (groupOfType(current_.type) == ObjectGroup::Tile) viewer_.drawTile(static_cast<uint16_t>(current_.type), x, y);
-            else drawIcon(current_.icon, x, y, 16, 180);
+            else {  // a custom enemy shows its own picture under the cursor (as its palette tile does); the icon if it has none
+                const std::string tpl = current_.tpl;
+                if (!(tpl.rfind("lib:", 0) == 0 ? drawLibraryIcon(tpl.substr(4), {x, y, T, T}) : !tpl.empty() && viewer_.drawCustomIcon(tpl, {x, y, T, T})))
+                    drawIcon(current_.icon, x, y, 16, 180);
+            }
             outline(r_, {x, y, T, T}, edlook::kOverlay, 200);
         } else if (tool_ == Tool::Erase) {
             outline(r_, {x, y, T, T}, L().danger);
