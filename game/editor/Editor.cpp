@@ -2550,6 +2550,12 @@ void Editor::drawManage() {
     kit::textMid(r_, kit::fit(Prompt::pick("Click: edit  N: art  T: enemy", "{OK} edit    {BACK} close"), kTiny, foot.w - 12), foot.cx(), foot.y, foot.h,
                  kTiny, K.textDim, kit::Align::Center);
     kit::end(r_);
+    // The shared Back on the whole canvas (the app turns a click on it into Esc = close).
+    SDL_RenderGetViewport(r_, &area);
+    const kit::Canvas cv = kit::beginScaled(r_, static_cast<float>(screenLayout().uiScale));
+    const kit::FRect back = kit::backRect(cv.w < 340);
+    kit::backButton(r_, {back.contains(static_cast<float>(mouseX_), static_cast<float>(mouseY_)), false, false, false}, cv.w < 340);
+    kit::end(r_);
 }
 
 // Pixel art editor (ours, game/editor/PixelArtEditor.cpp). Opening it changes nothing; Save writes the picture into the
