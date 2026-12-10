@@ -179,6 +179,11 @@ public:
     // Clock item (Beta 5.1): stops the enemy without turning it into an ice block (frozen() stays false).
     void stopForClock(int ticks) { stoppedTicks_ = std::max(0, ticks); }
     bool clockStopped() const { return stoppedTicks_ > 0; }
+    // 6059 Magnet (Demo 2.1 FUN_00591a00 at stage start, StageGizmo::magnetHolds): state 0x8a "HeldByMagnet". Its update
+    // (EnemyObjectBase vf 0x28c -> 0x264 -> 0x59c(1) @005ac0c0) only follows a carrier, and a held enemy has none, so it
+    // hangs where it was placed: no walking, no gravity [C]. Any other state (stomped, kicked, knocked, killed) ends it.
+    void holdByMagnet() { magnetHeld_ = true; magnetState_ = state_; }
+    bool magnetHeld() const { return magnetHeld_ && state_ == magnetState_; }
     // Frozen in water: the ice block floats up (Demo 2.1 FrozenIce gravity FUN_004f4800 [C]): in water no gravity; above
     // -0.5 px/tick it gains -0.02 +-0.01 each tick (rand*rand & 0x80000001 / 100 - 0.02); sinking faster than 1 it brakes
     // by rand%50/100 - 0.5. Out of water it falls (gravity, cap 4) -- here only once water has moved it (vy != 0), so an
@@ -386,6 +391,8 @@ private:
     bool floated_ = false;  // floatFrozen: water has moved this ice block since it froze
     mutable uint64_t heldTick_ = 0;
     mutable bool heldTickSet_ = false;
+    bool magnetHeld_ = false;        // holdByMagnet
+    State magnetState_ = State::Walk;
     bool wallBump_ = false;
     int wallTx_ = -1, wallTy_ = -1;
     int bumpQuiet_ = 0;  // ticks left before a wall hit makes the bump sound again (wedged shell)

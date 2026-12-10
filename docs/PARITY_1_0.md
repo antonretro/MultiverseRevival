@@ -505,9 +505,9 @@ Source: one read-only fetch of the page; it runs through 9.7 and reads complete.
 | 7.30 Sonic theme | Missing | [C] see section 10 | — |
 | 7.31 MusicBlock | Done | [C] | `game/states/LevelViewerNotes.cpp:43` |
 | 7.31 NPC voice | Missing | [C] F7 | — |
-| 7.32 Magnet | Done | [C] Revival object (no original class) | `game/objects/GizmosBatch4.h:281` |
+| 7.32 Magnet | Done | [C] original class `Magnet` (Demo 2.1 FUN_00591a00: holds what touches it at stage start, then removed; invisible) | `game/objects/GizmosBatch4.h` magnetHolds, `game/states/LevelViewerBatch3.cpp` holdByMagnets |
 | 8.0 CustomEnemy | Partial | [C] walker only | `game/objects/CustomEnemy.h` |
-| 8.0 PixelArt token system | Partial | [C] 256-token budget missing (F30) | `game/editor/PixelArtEditor.h` |
+| 8.0 PixelArt token system | Partial | [C] 256-token budget missing (F30, 1.x: does not affect loading). Placed pictures render where placed: the BeginnerBrothers 3 magnet markers (6040 "Imported", IsFront false) draw at their X / Y in play (b6-magnet proof, E:\mvr_tmp\b6_magnet) | `game/editor/PixelArtEditor.h` |
 | 8.0 Custom scroll | Done | [C] AutoScroll 13 | `game/states/StageCamera.h:51-73` |
 | 8.0 GOOBERTOWN theme | Missing | [C] 0 hits | — |
 | 8.1 Physics improvements | Partial [U] | [I] | `game/objects/Physics.h` |

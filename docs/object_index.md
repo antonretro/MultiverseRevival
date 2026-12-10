@@ -1479,14 +1479,13 @@ but no class or constant; those are marked as such.
   - vfunction49 @005a5b70 size 75: no literals
 - Sprite / sound literals in bodies (L"..."): none
 
-### 6059 Magnet · levels 3 · todo
-- Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
-- Update / draw / collision: unnamed virtual slots only (see above); match at batch time
-- Constants (speed, gravity, timers, HP, hitbox, spawn offset, score): not extracted; read class .c with read_consts at batch time
-- Sprite sheet, frames, sound effects: not extracted
-- Linked objects: not checked
-- Evidence: not found
-- Fourth pass: Inline handler (no class): demo event factory FUN_004cdfc0 (_global.c l.149470). Magnet holds objects (state L"HeldByMagnet"). [I]
+### 6059 Magnet · levels 7 (Demo 2.1 built-ins: BeginnerBrothers 3, Peach Lava Cave, neoarc_Invinsible!, Tower and Fall, Liftyard Grotto, CrumblingTowerOfPeril) · done (b6-magnet)
+- Class [C]: `Magnet` (Demo 2.1 only; EventObjectBase, event factory FUN_004cdfc0 case 0x17ab, 300 bytes, _global.c l.149470; primary vftable 00c00c70 in bin/demo2.1 Mario.exe, read by RTTI). v5.22 / v7.8 have none.
+- Behaviour [C]: no update of its own. Stage setup FUN_0057ec40 calls FUN_00591a00 (_global.c l.296448) once: every object of the stage lists (+0x84 / +0x90 / +0xb4 / +0xa8 / +0xc0 / +0x11c: enemies, items, events, ...) that is not a Magnet and whose vf 0x468 says yes (0044e220 returns 1: enemies, items, crates, events) and whose box touches the magnet's box grown 16 px up and 4 px short at the bottom gets setState(0x8a) = "HeldByMagnet"; then every Magnet is removed from the event list. So it is invisible in play and Mario is never affected.
+- Boxes [C]: magnet 16 x 16 (vf 0x530 @004df600) at x - 8 .. x + 7, y - 15 .. y (@00483ed0); held if obj.l <= x + 7, x - 8 <= obj.r, obj.t <= y - 4, y - 31 <= obj.b.
+- HeldByMagnet [C]: enemy state dispatch FUN_00563c20 case 0x8a -> vf 0x28c (005abef0) -> vf 0x264 (004975b0) -> vf 0x59c(1) (005ac0c0): only follows a carrier; with none the enemy hangs in place (no walk, no gravity). Moved while held (FUN_00568440) and vf 0x398 true -> state 9 (falls). Crate: slot empty, hangs. Any other state change (stomp, kick, hit) ends it.
+- Ours: GizmosBatch4.h StageGizmo::magnetHolds, LevelViewer::holdByMagnets (enemies and crates; items not, no level has one), Enemy::holdByMagnet; magnets not drawn in play (editor: palette icon). Test: mvr_batch3_tests "Magnet: ...". The old pull guess (0.4 px/tick within 64 px) is gone.
+- Levels: authors put the magnet one tile under an enemy in the air and a 6040 Pixel Art marker on it (BeginnerBrothers 3: 11 Goombas / Koopas held over gaps).
 
 ### 6062 On/Off Button · levels 2 · todo
 - Class: not found. Looked at: Event factory `004a0e30` map (2019), demo factory map, name match in 2019 and 78 classes.tsv
@@ -2112,7 +2111,7 @@ Checked against level data (every .map/.sfmb_map under data/ and recovery/data) 
 |---|---|---|---|
 | 6044 | Animated Pixel Art | [C] class `PixelArtAnimation` (Mario78 decomp); behaviour per frame [unknown] | level data: 948 instances in v5.22 + v7.8 copies |
 | 6063 | Pixel Art Wall | [C] Demo 2.1 class `PixelArtWall` (factory case 0x17af); methods not exported | palette icon 200 (`PaletteData.cpp:147`); tiles Width x Height, solid; 0 instances |
-| 6059 | Magnet | [unknown] no class in 2019 or Mario78; demo only: holds objects, state `HeldByMagnet` [I] | palette icon 194 (`PaletteData.cpp:148`); 0 instances |
+| 6059 | Magnet | [C] Demo 2.1 class `Magnet` (factory case 0x17ab); stage setup FUN_00591a00 holds touching objects (state 0x8a `HeldByMagnet`) and removes the magnets (see "6059 Magnet" above) | palette icon 194 (`PaletteData.cpp:148`); invisible in play |
 | 6065 | Crate | [unknown] no class; demo strings `Crate` / `CrateSprite` in `FUN_0041c180` [I] | palette icon 203 (`PaletteData.cpp:149`); 0 instances |
 | 6053 | Camera Boundary | [unknown] Revival-only; decomp behaviour belongs to 1011 Camera Stop (below) | palette icon 162 (`PaletteData.cpp:175`); 0 instances |
 

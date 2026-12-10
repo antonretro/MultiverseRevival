@@ -1117,11 +1117,14 @@ static void stageGizmos() {
         CHECK(nearf(sb.l, 64.0f) && nearf(sb.t, 192.0f) && nearf(sb.r, 80.0f) && nearf(sb.b, 208.0f), "Crate: its solid box for enemies and items");
     }
 
-    // Magnet: weak constant pull toward it, only in range.
-    StageGizmo mg{6059, 100, 100, true};  // centre (108, 108)
-    CHECK(nearf(mg.magnetPull(150, 110), -0.4f) && nearf(mg.magnetPull(60, 100), 0.4f), "Magnet: pulls toward its centre from either side");
-    CHECK(nearf(mg.magnetPull(300, 108), 0.0f) && nearf(mg.magnetPull(150, 300), 0.0f), "Magnet: no pull out of range");
-    CHECK(nearf(mg.magnetPull(108.5f, 108), 0.0f), "Magnet: no jitter on top of it");
+    // Magnet (Demo 2.1 FUN_00591a00): holds what touches its box grown 16 px up / 4 px short at the bottom. Magnet at (744, 176)
+    // = BeginnerBrothers 3's first one, a Goomba (14 x 16 box) standing on its top at y 160 is held.
+    CHECK(StageGizmo::magnetHolds(744, 176, 737, 145, 750, 160), "Magnet: the Goomba a tile above it is held");
+    CHECK(StageGizmo::magnetHolds(744, 176, 737, 129, 750, 144) == false, "Magnet: two tiles above: not held (box top y - 31)");
+    CHECK(StageGizmo::magnetHolds(744, 176, 737, 157, 750, 172), "Magnet: overlapping its upper part: held");
+    CHECK(StageGizmo::magnetHolds(744, 176, 737, 173, 750, 188) == false, "Magnet: below its y - 4 line: not held");
+    CHECK(StageGizmo::magnetHolds(744, 176, 752, 145, 765, 160) == false && StageGizmo::magnetHolds(744, 176, 751, 145, 765, 160),
+          "Magnet: x - 8 .. x + 7 wide");
 }
 
 // --- Inside the game: a blank level (ground top at y = 208) ---
@@ -1140,6 +1143,30 @@ static void inGame(const std::vector<std::string>& dirs) {
     {
         LevelViewer v(r, dirs);
         v.setStopAtGoal(true);
+
+        // Magnet 6059 (Demo 2.1 FUN_00591a00): a Goomba a tile above a magnet hangs in the air; one without a magnet falls; a
+        // stomp ends the hold. Mario is not pulled.
+        v.newLevel("b3magnet");
+        put(v, "Enemy", {{"Type", 3001}, {"X", 200.0}, {"Y", 112.0}});
+        put(v, "EventObject", {{"Type", 6059}, {"X", 200.0}, {"Y", 128.0}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 340.0}, {"Y", 112.0}});
+        v.startPlaytest(60, 208);
+        for (int i = 0; i < 90; ++i) v.tick();
+        {
+            const Enemy* heldG = nullptr; const Enemy* freeG = nullptr;
+            for (const Enemy& e : v.enemies()) (e.x() < 240 ? heldG : freeG) = &e;
+            CHECK(heldG && heldG->magnetHeld() && std::fabs(heldG->y() - 112.0f) < 0.01f && std::fabs(heldG->x() - 200.0f) < 0.01f,
+                  "Magnet: the Goomba on it hangs where it was placed (no walking, no gravity)");
+            CHECK(freeG && !freeG->magnetHeld() && freeG->y() > 150.0f, "Magnet: the Goomba with no magnet under it falls to the ground");
+            CHECK(std::fabs(v.playerX() - 60.0f) < 0.01f, "Magnet: Mario is not pulled");
+        }
+        {  // A held Paragoomba stomped loses only its wings (state stays Walk): the stomp still ends the hold, so it falls.
+            Enemy pg(Enemy::Kind::Goomba, 100.0f, 100.0f);
+            pg.setWinged(true);
+            pg.holdByMagnet();
+            CHECK(pg.magnetHeld() && pg.stomp(100.0f) && !pg.winged() && !pg.magnetHeld(),
+                  "Magnet: stomping a held winged enemy takes its wings and lets it go");
+        }
 
         // Enemy Generator: Bullet Bills from the right edge, at most MaxCount alive.
         v.newLevel("b3gen");
@@ -1251,6 +1278,32 @@ static void inGame(const std::vector<std::string>& dirs) {
         key(SDLK_RIGHT, false);
         CHECK(!v.batch3().gizmos.empty() && v.batch3().gizmos[0].x > 210.0f && v.playerX() < v.batch3().gizmos[0].x,
               "Crate in play: Mario pushes it and stays behind it");
+
+        // Magnet holding a crate (3 x 3, bottom y 200, 8 px over the floor): it hangs; pushed by Mario it falls to the floor
+        // (2.1 FUN_00568440: moved while HeldByMagnet -> state 9).
+        v.newLevel("b3magcrate");
+        put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 200.0}});
+        put(v, "EventObject", {{"Type", 6059}, {"X", 200.0}, {"Y", 216.0}});
+        put(v, "EventObject", {{"Type", 6065}, {"X", 400.0}, {"Y", 200.0}});
+        put(v, "EventObject", {{"Type", 6059}, {"X", 400.0}, {"Y", 216.0}});
+        v.startPlaytest(150, 208);
+        {
+            auto crateAt = [&](float cx) -> const StageGizmo* {
+                for (const StageGizmo& g : v.batch3().gizmos)
+                    if (g.type == 6065 && std::fabs(g.x + g.width() * 0.5f - cx) < 60.0f) return &g;
+                return nullptr;
+            };
+            ticks(30);
+            const StageGizmo* still = crateAt(400.0f);
+            CHECK(still && still->magnetHeld && std::fabs(still->bottom() - 200.0f) < 0.01f, "Magnet: a crate on it hangs in place");
+            key(SDLK_RIGHT, true);
+            ticks(90);
+            key(SDLK_RIGHT, false);
+            ticks(30);
+            const StageGizmo* pushed = crateAt(260.0f);  // pushed right from centre 200
+            CHECK(pushed && !pushed->magnetHeld && std::fabs(pushed->bottom() - 208.0f) < 0.6f,
+                  "Magnet: a held crate Mario pushes lets go and falls to the floor");
+        }
 
         // Crates on flat ground (Demo 2.1 [C]: 3 x 3 tiles, centred on X, bottom at Y): one, one beside it, one dropped onto
         // the first. Each rests on what is under it (ground top y = 208): Anthony's "half a tile off".

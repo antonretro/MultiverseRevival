@@ -1504,6 +1504,7 @@ private:
     Batch3State b3_;
     static bool isBatch3Object(const std::string& group, int type);
     void spawnBatch3();
+    void holdByMagnets();  // 6059 Magnet at stage start (Demo 2.1 FUN_00591a00; GizmosBatch4.h magnetHolds)
     void updateBatch3();  // after updateBatch2: generators spawn, the castle maze loops
     void updateYoshi();   // mount / ride / dismount / tongue / colour abilities (LevelViewerBatch3.cpp)
     bool yoshiAbsorbHit();  // hurtPlayer hook: a mounted Yoshi takes the hit and runs away

@@ -310,7 +310,8 @@ struct WeatherEffect {
 //   no collision key, and its Behavior options are all visibility rules (0 Fade if near, 1 Fade if near & able to troll,
 //   2 Disappear with smoke if near, 3 Blinking forever, 4 Do nothing, 5 Appear if near, 7 Forever On, table 00c9cfcc) [C]:
 //   a picture layer the player walks through (Splunkin Groveyard's trees, clouds and ground strips) [I].
-// 6059 Magnet, 6065 Crate, 6053 Camera Boundary: in no level file and with no decomp class, so everything about them is
+// 6059 Magnet: a real Demo 2.1 class, see magnetHolds below (it holds objects in place at stage start, then goes away).
+// 6065 Crate, 6053 Camera Boundary: in no level file and with no decomp class, so everything about them is
 //   [guess] (see each function). They are kept small and safe on purpose.
 struct StageGizmo {
     int type = 0;
@@ -336,6 +337,8 @@ struct StageGizmo {
     // 6065 Crate HP: +0x12c, 6 from the factory (case 0x17b1 [C]); DamageState None / Less / More starts it at 6 / 4 / 2. At HP < 1
     // the crate breaks (state 0x97, vf189 @005021f0) and lets its contents out (FUN_005037c0) [C].
     int crateHp = 6;
+    bool magnetHeld = false;  // 6065 held by a 6059 Magnet at stage start (magnetHolds); let go when hit (HP below magnetHp)
+    int magnetHp = 0;
     int crateHitAge = -1;  // age of the last damage: one hit a tick (FUN_00502d60 checks and sets byte +0x15c) [C; cleared each tick: I]
     // A hit on the crate: damage FUN_00502b60(c) for the crate's SubType (+0x168) [C, the switch's fall-throughs traced by hand].
     // c is the crate's own hit class (vf61 @005019e0 maps the attack kind to it). 0 = no damage.
@@ -544,14 +547,20 @@ struct StageGizmo {
         catching = true;
     }
 
-    // 6059 Magnet: horizontal pull in px per tick on something whose centre is (tx, ty); 0 outside the range.
-    // Range 64 px each way, weak constant 0.4 px a tick, no pull inside 2 px of the magnet's centre. [guess]
-    static constexpr float kMagnetRange = 64.0f, kMagnetPull = 0.4f;
-    float magnetPull(float tx, float ty) const {
-        const float mx = x + 8.0f, my = y + 8.0f;
-        const float dx = mx - tx;
-        if (std::fabs(dx) > kMagnetRange || std::fabs(ty - my) > kMagnetRange || std::fabs(dx) < 2.0f) return 0.0f;
-        return dx > 0 ? kMagnetPull : -kMagnetPull;
+    // 6059 Magnet: a real Demo 2.1 class, Magnet (EventObjectBase; event factory FUN_004cdfc0 case 0x17ab, 300 bytes) [C]. It
+    // does nothing while playing: once, at stage start (FUN_00591a00, called from the stage setup FUN_0057ec40 [C]), every
+    // object of the enemy / item / event / ... lists that is not a Magnet and whose vf 0x468 says yes (0044e220 = always yes
+    // for enemies, items, crates, events [C, RTTI vtables of bin/demo2.1 Mario.exe]) and whose box touches the magnet's box
+    // grown 16 px up and shrunk 4 px at the bottom gets state 0x8a "HeldByMagnet"; then every Magnet is taken out of the
+    // stage. So a magnet is INVISIBLE in play and holds what sits on it (authors put it one tile under an enemy in the air
+    // and a pixel-art marker on it "to show you where all magnets are": BeginnerBrothers 3, Peach Lava Cave). Mario is
+    // not in those lists: magnets never pull or hold him.
+    //   Magnet box: 16 x 16 (vf 0x530 @004df600), placed like every event object: x - 8 .. x + 7, y - 15 .. y (@00483ed0).
+    //   Held test: obj.l <= x + 7, x - 8 <= obj.r, obj.t <= y - 4, y - 31 <= obj.b (inclusive, whole pixels) [C].
+    //   (l, t, r, b) is the object's box the same way: l = x - w / 2, r = x + w / 2 - 1, t = y - h + 1, b = y.
+    static bool magnetHolds(float mx, float my, float l, float t, float r, float b) {
+        const float ml = mx - 8.0f, mr = mx + 7.0f, mt = my - 15.0f - 16.0f, mb = my - 4.0f;
+        return l <= mr && ml <= r && t <= mb && mt <= b;
     }
 
     // 6065 Crate: falls with gravity (cap 4 px/tick) against tile collision; solid(tx, ty) says whether a tile blocks. [guess]

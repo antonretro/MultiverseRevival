@@ -563,8 +563,9 @@ int main(int argc, char** argv) {
                 if (!rectOk) ++failed;
             }
             // In play the same pixels as on the editor canvas (one drawing for both), for everything that stands still.
-            // The Music Block Tuner is an editor-only marker (invisible in play).
-            if (k.type != 6010 && k.type != 6061) {
+            // The Music Block Tuner and the Magnet are editor-only markers (invisible in play; the Magnet: Demo 2.1 FUN_00591a00
+            // removes every Magnet at stage start).
+            if (k.type != 6010 && k.type != 6061 && k.type != 6059) {
                 int same = 0, all = 0;
                 for (int y = 0; y < game.h; ++y)
                     for (int x = 0; x < game.w; ++x) {

@@ -191,6 +191,7 @@ const char* Enemy::sheetKey(int type) {
 
 bool Enemy::stomp(float marioX) {
     if (!stompable()) return false;
+    magnetHeld_ = false;  // a stomp ends HeldByMagnet (2.1: the stomp sets a new state), wings-only stomps too
     switch (state_) {
         case State::Walk:
             if (winged_) {  // the wings come off; it walks on at +-0.5 from its facing, vy 0 (Enemy.h setWinged) [C]
@@ -332,6 +333,10 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
         return;
     }
     if (stoppedTicks_ > 0) { --stoppedTicks_; return; }  // Clock item: stands still (not an ice block)
+    if (magnetHeld_) {  // Magnet 6059 (Enemy.h holdByMagnet): hangs in place until its state changes
+        if (state_ == magnetState_ && !held_) return;
+        magnetHeld_ = false;
+    }
     if (held_ || bubbled_) return;  // carried / in a bubble: the viewer places it every tick
     shellAge_ = state_ == State::Shell ? shellAge_ + 1 : 0;
     if (vx_ != 0) faceLeft_ = vx_ < 0;
