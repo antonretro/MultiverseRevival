@@ -382,6 +382,8 @@ LevelsHub::Action LevelsHub::finishJob() {
         case JobKind::List:
             onlineFetched_ = true;
             online_.clear();
+            onlineStyle_.clear();
+            onlineStyleAt_ = 0;  // the styles are read once for the new list
             onlinePreview_.clear();
             onlineError_.clear();
             if (job->ok) {
@@ -815,16 +817,15 @@ std::string LevelsHub::onlineStyleOf(const StageMeta& s) const {
     return it == onlineStyle_.end() ? std::string() : it->second;
 }
 
-// Reads the style of the cached level files of the ONLINE list, ~3 ms a frame (the meta cache makes a repeat free).
+// Reads the style of the cached level files of the ONLINE list ONCE per list load (onlineStyleAt_ != 0 = done; the list load resets
+// it), through the meta cache so a repeat is cheap. The missing/installed check itself is live (styleMissing), so the toggle and
+// newly installed styles need no re-read. Never per frame.
 void LevelsHub::tickOnlineStyles() {
     const auto svc = listService();
-    if (!svc || online_.empty()) return;
-    const auto start = std::chrono::steady_clock::now();
+    if (!svc || online_.empty() || onlineStyleAt_ != 0) return;
+    onlineStyleAt_ = 1;
     const size_t n = online_.size();
-    for (size_t k = 0; k < n; ++k) {
-        if (std::chrono::steady_clock::now() - start > std::chrono::milliseconds(3)) break;
-        const size_t i = onlineStyleAt_ % n;
-        ++onlineStyleAt_;
+    for (size_t i = 0; i < n; ++i) {
         const StageMeta& s = online_[i];
         if (!s.style.empty() || onlineStyle_.count(s.id)) continue;
         const std::string p = svc->localLevelFile(s);
@@ -838,9 +839,9 @@ void LevelsHub::tickOnlineStyles() {
         onlineStyle_[s.id] = li.broken ? std::string() : li.style;
         onlineStyleDirty_ = true;
     }
-    if (onlineStyleDirty_ && ++onlineStyleFrames_ % 20 == 0) {
+    if (onlineStyleDirty_) {
         onlineStyleDirty_ = false;
-        if (!showMissing_) applyFilter();  // the list drops the stages whose theme turned out to be missing
+        applyFilter();  // the list drops the stages whose theme turned out to be missing
         meta_.save();
     }
 }
