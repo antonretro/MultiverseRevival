@@ -2450,9 +2450,12 @@ void LevelViewer::drawLiquids(int cx, int cy, bool front) {
         const int lastY = depth > 1 ? surfaceY + depth * T : surfaceY;
         // Its columns are submitted at x = 16 n with the Liquid frames' anchor (8, 16): half a tile left of the tile grid
         // (draw check, Classic 1-4: world x 16 n - 8 [I]).
+        // It is a BgObject: Environment 3 / 4 tint water and poison (0x323232 / 0x222222), never BgLava (FUN_00583a80 [C]).
+        if (layer != 4) setWorldTint(environmentLook(0).objects);
         for (int y = std::max(surfaceY, cy / T * T - T); y <= std::min(lastY, cy + screenLayout().worldH); y += T)
             for (int x = cx / T - 1; x <= (cx + screenLayout().worldW) / T + 2; ++x)
                 drawLiquidTile(y == surfaceY ? top : top + 16, x*T-T/2-cx,y-cy,x, true);
+        setWorldTint(0xFFFFFF);
     }
 }
 
@@ -2607,7 +2610,12 @@ void LevelViewer::drawStructures(int cx, int cy, bool front) {
         SDL_Rect r{p.x * T - cx, p.y * T - cy, 2 * T, std::max(1, p.length) * T};
         SDL_RenderDrawRect(renderer_, &r);
     }
+    // The goal flag and castle are GoalPoint's own sprites, an event: Environment 3 / 4 tint them (FUN_004d5080 gets the
+    // colour from the Stage draw's event list [C]).
+    const uint32_t before = worldTint();
+    setWorldTint(environmentLook(0).tiles);
     drawFlagpole(cx, cy);
+    setWorldTint(before);
 }
 
 // Pole + ball + flag from MapObject.sprite (frames placed by eye: 0 = pole segment, 1 = ball, 2 = flag).
@@ -5474,7 +5482,7 @@ void LevelViewer::render(double alpha) {
     // every cell of its tile draw (main layer, tile layer 2, both decoration bytes: _global.c:288028-288072) and the events,
     // items, enemies, vehicles and the list +0xa8 (Stage draw FUN_00583ba0, :286438-286471), and the player with what he
     // holds / wears (FUN_005b1910 [I: the class is not named]). The far layers and backdrop objects keep their own tints
-    // (above); the pipe bodies (MapObject list: not in that loop), liquids, effects and the HUD are not tinted. It used to
+    // (above); effects, the HUD and (unproven, its draw colour not traced) the pipe bodies are not tinted. It used to
     // darken only the main tile layer: in Mario's New Adventure! 2-3 the ? blocks went black while the castle, crate,
     // coins, enemies and Mario stayed bright (Anthony).
     const uint32_t objTint = envLook.tiles & 0xFFFFFF;
@@ -5517,8 +5525,8 @@ void LevelViewer::render(double alpha) {
     MVR_PROF(4, "tiles+rest");
     // Piranha Plants moving in / out of a pipe: 32 in Demo 2.1 (FUN_0046d530 [C]), behind the tile layer (33) and every pipe.
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) { MVR_PROF(5, "enemiesB"); drawEnemies(cx, cy, DrawPass::Back); drawVariantPiranhas(cx, cy); }
+    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 0);  // Goal Post left post: 32 (FUN_004ea2f0 [C]), tinted
     tintOff();
-    if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 0);  // Goal Post left post: 32 (FUN_004ea2f0 [C])
     { MVR_PROF(11, "tiles"); tilePass(false); }
     tintOn();
     // Solid 1027 (2.1 FUN_0051f5b0: every piece at depth 0x22, just over the tile layer at 33): a ground tile under the
@@ -5557,9 +5565,7 @@ void LevelViewer::render(double alpha) {
     // 73-74, Boo / Bumper / Grinder 75, front pixel art 76, effects 81. (7.8 has Mario under
     // items and enemies: docs/layer_order.md "Anthony decides".)
     if (showSceneLayer(SceneLayer::Items)) { MVR_PROF(12, "items"); drawItems(cx, cy, false); }
-    tintOff();
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) drawGoalPosts(cx, cy, 1);  // the bar: 47
-    tintOn();
     objectBand(ObjBand::Enemy);
     if (!hideObjects_ && showSceneLayer(SceneLayer::Enemies)) {
         MVR_PROF(15, "enemiesF");
@@ -5598,7 +5604,9 @@ void LevelViewer::render(double alpha) {
     tintOff();
     if (!hideObjects_ && showSceneLayer(SceneLayer::Objects)) {
         drawStructures(cx, cy, true);  // pipes: 71, above Mario (67) and enemies (59)
+        tintOn();
         drawGoalPosts(cx, cy, 2);      // Goal Post right post: 71, over Mario
+        tintOff();
     }
     // Main-layer liquid 73 and the stage-wide liquid 74 (BgLiquidBase): over Mario, the enemies and the pipes, under Boo /
     // Bumper / Grinder (75) [C]. Checked against 2.1 with the draw check (tools/accuracy/parity, phase 3). They had been held
@@ -5614,7 +5622,9 @@ void LevelViewer::render(double alpha) {
         tintOn();
         drawBatch2Front(cx, cy);  // front pixel art: an event, tinted
         tintOff();
+        tintOn();  // GoalPoint's front castle piece: the same event
         drawCastleFront(cx, cy);
+        tintOff();
         drawFireworks(cx, cy);
         drawSnow(cx, cy);
     }
