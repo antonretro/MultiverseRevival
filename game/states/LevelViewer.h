@@ -1091,6 +1091,9 @@ private:
     // A sheet by file name (E_Wing, E_CharginChuck...): the style's folders, then every shared folder, then ours (data/ours).
     const ESheet* sharedSheet(const std::string& key);
     std::unordered_map<std::string, ESheet> sharedSheets_;
+    // The style's own HD wings (E_Wing, @2x through the texture cache like the E_ bodies): the style's folders (merged packs'
+    // redirects included), then a sibling HD style's (NSMBU > NSMBWii > NSMBR > NSMB, as enemySheet), else null. Beta 6 #121.
+    const ESheet* styleWingSheet();
     std::string semiIconKey_;
     int semiIconSubType_ = 0;
     std::vector<std::string> styleSpriteDirs_;       // the style's and its BaseTheme's Sprite folders

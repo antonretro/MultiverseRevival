@@ -516,6 +516,7 @@ private:
     std::filesystem::path autoSavePath() const;  // MyLevels/.AutoSave/<world>.sfmb_map  // Editor::open: an auto-save newer than the level's file -> "Restore unsaved changes?"
     nlohmann::json* itemEntry(int cell);          // the Item-list entry in a cell (EditorRibbon.cpp)
     bool freeItemCell(int cell) const;  // the cell has no block: its item stands free
+    nlohmann::json* wingsEntry(int cell);  // where the Wings button writes "Winged" (EditorRibbon.cpp), null = no button
     static UiRect itemMoveRect(UiRect rc, int k);  // the Movement row's Moves (0) / Stays still (1) buttons
     // The item's Wings button (Beta 6 #121, key "Winged"): under the Movement row for a free item, at the top for one in a block.
     static UiRect itemWingsRect(UiRect rc, bool freeItem) { return {rc.x + 6, rc.y + (freeItem ? 58 : 20), rc.w - 12, 13}; }

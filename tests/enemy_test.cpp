@@ -519,8 +519,15 @@ int main() {
         Enemy galoomba(Enemy::Kind::Goomba, 160, 160);
         galoomba.setType(3043);
         galoomba.setWinged(true);
-        // Beta 6 #121 (3f578a7a): a Demo 2.1 run with "Winged" draws the Galoomba with two side wings and it hops.
-        CHECK(galoomba.winged(), "Galoomba: takes \"Winged\" (Demo 2.1 run: two side wings, hops)");
+        galoomba.activate();
+        bool galoombaHopped = false;
+        for (int i = 0; i < 120; ++i) {
+            const bool was = galoomba.standing();
+            galoomba.tick(room, g, 400.0f);
+            galoombaHopped = galoombaHopped || (was && galoomba.vy() < 0);
+        }
+        // Beta 6 #121: a Demo 2.1 run with "Winged" on a Galoomba shows two side wings and the Paragoomba hops [T].
+        CHECK(galoomba.winged() && galoombaHopped, "Winged Galoomba: keeps its wings and hops like the Paragoomba (2.1 run)");
     }
 
     {
