@@ -392,6 +392,7 @@ void AppContext::render(double alpha) {
     viewer.setClassicDialogue(config.classicMenus);  // Options > Menu look: Classic keeps the Beta 4 pixel message box
     viewer.setPlayerName(mvr::profile::current().name);  // {UserName} in level text
     viewer.setPressToTalk(config.pressToTalk);           // Options > Game > Dialogue
+    mvr::screenLayout().bottomBarUnits = viewer.hudBottomBarUnits();  // SMB3 bottom bar: the view ends above it (bug #114)
     window.beginWorld();
     current().drawWorld(alpha);  // the level (AppScreen default); Intro / Result: black; Editor: its own
     if (flags().attractFade)
