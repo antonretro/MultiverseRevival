@@ -439,6 +439,47 @@ int main(int argc, char** argv) {
         CHECK(font.glyph('i') && font.glyph('i')->w == 4, "Original font: 'i' is 4 px");
         CHECK(font.glyph('M') && font.glyph('M')->w == 7, "Original font: 'M' is 7 px");
         CHECK(font.textWidth("WORLD") == 34 + 5, "Original font: \"WORLD\" measures 39 px (L is 6 wide)");
+        const SpriteFrame* O = font.glyph('O');
+        const SpriteFrame* o = font.glyph('o');
+        const SpriteFrame* i = font.glyph('i');
+        CHECK(O && O->x == 120 && O->y == 32 && O->w == 7 && O->h == 8, "Original font: 'O' is Rect 120 32 127 40 (7 wide)");
+        CHECK(o && o->x == 120 && o->y == 48 && o->w == 6, "Original font: 'o' is Rect 120 48 126 56 (6 wide)");
+        CHECK(i && i->x == 73 && i->y == 48 && i->w == 4, "Original font: 'i' is Rect 73 48 77 56");
+        CHECK(font.image() == (std::filesystem::path(argv[1]) / "Font").string(),
+              "Original font: FontPP's glyphs come from the Font.png in its own folder, not a style's");
+    }
+    {
+        // FontPP's Rects belong to the Font.png next to it: load() names that file, so a style's own Font.png (Demo 2.1
+        // GameThemes/SMB: capitals in the lower-case cells) can never stand in under 2.1's rects ('o' cut the 'O' square,
+        // 'i' at x 73, 4 wide, drew half an 'I' as a 'J'). Without a Font.png there, the searched "Font" is kept.
+        namespace fs = std::filesystem;
+        const fs::path dir = fs::temp_directory_path() / "mvr_ui_test_fontpp";
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+        fs::create_directories(dir, ec);
+        {
+            std::ofstream sp(dir / "FontPP.sprite", std::ios::binary);
+            sp << "{\n\"Frames\" :\n[\n";
+            for (int c = 0; c < 256; ++c) {
+                int x = (c % 16) * 8, y = (c / 16) * 8, w = 8;
+                if (c == 'O') w = 7;
+                if (c == 'o') w = 6;
+                if (c == 'i') { x = 73; w = 4; }
+                sp << "{ \"Offset\" : \"0.0 0.0\", \"Rect\" : \"" << x << ' ' << y << ' ' << x + w << ' ' << y + 8 << "\" }"
+                   << (c < 255 ? ",\n" : "\n");
+            }
+            sp << "],\n\"NamedAnimations\" : null,\n\"SubPositions\" : \"\",\n\"Version\" : \"Neoarc's Sprite v2.0\"\n}\n";
+        }
+        BitmapFont noPng = BitmapFont::load(dir.string());
+        CHECK(noPng.image() == "Font", "FontPP without a Font.png beside it keeps the searched \"Font\"");
+        { std::ofstream png(dir / "Font.png", std::ios::binary); png << "x"; }
+        BitmapFont font = BitmapFont::load(dir.string());
+        CHECK(font.image() == (dir / "Font").string(), "FontPP with a Font.png beside it draws from that file");
+        const SpriteFrame* O = font.glyph('O');
+        const SpriteFrame* i = font.glyph('i');
+        CHECK(O && O->x == 120 && O->y == 32 && O->w == 7 && O->h == 8, "FontPP Rect \"120 32 127 40\" -> 'O' at 120,32, 7x8");
+        CHECK(i && i->x == 73 && i->y == 48 && i->w == 4 && i->h == 8, "FontPP Rect \"73 48 77 56\" -> 'i' at 73,48, 4x8");
+        fs::remove_all(dir, ec);
     }
     {
         UiMenu m;
