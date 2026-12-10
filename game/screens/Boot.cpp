@@ -432,6 +432,11 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
             if (scenery) in = {};
             viewer.setTestInput(in);
             if (const char* hit = std::getenv("MVR_SHOT_HIT")) { if (t == std::atoi(hit)) viewer.testHit(); }  // dev: hurt Mario at that tick (proof of the shrink path)
+            if (const char* bc = std::getenv("MVR_SHOT_BREAK_CRATES")) {  // dev: break every crate at that tick (NPC fall / debris proof, Beta 6)
+                if (t == std::atoi(bc))
+                    for (size_t i = 0; i < viewer.batch3().gizmos.size(); ++i)
+                        if (viewer.batch3().gizmos[i].type == 6065 && viewer.batch3().gizmos[i].active) viewer.damageCrate(i, 99);
+            }
             viewer.tick();
             if (std::getenv("MVR_TRACE")) {  // dev: per-tick Mario numbers (speed, animation frame) for A/B runs
                 const auto mp = viewer.marioPose();
