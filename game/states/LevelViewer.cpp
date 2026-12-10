@@ -1300,6 +1300,7 @@ void LevelViewer::updateItems() {
     const std::vector<SolidBox>* crates = crateBoxes();  // crates are solid to items (TileCollision.h SolidBox) [C 2.1]
     for (Item& it : items_) {
         it.setTarget(player_.x(), starTicks_ > 0);
+        it.setLevelBottom(static_cast<float>(level_.heightTiles * T));  // tall stages: not the old fixed y 4096 (bug #71)
         it.tick(collide, stageGravity_, crates);
         if (!it.collectable()) continue;
         const bool touch = std::fabs(it.x() - player_.x()) < 7 + player_.halfWidth() &&
@@ -3601,16 +3602,10 @@ std::string LevelViewer::hudWorldName() const {
     // `local_44 + 0x34c` of the root stage; Stage + 0x34c is the "Name = %s" of Stage::EnsureReadyToPlay's log lines, and NextStageName
     // refers to these names (file names without the extension); the Title is a separate field (+0x360). Demo 2.1 prints " %s" of the same
     // kind of name string [I for Demo]. So: the level's file name without the extension, cut to its slot by Hud::fit.
-    // Ours: the " [thread id]" our Discord download adds to the file name is not part of the name.
-    std::string n = worldName();
-    if (n.size() > 3 && n.back() == ']') {
-        const size_t b = n.rfind(" [");
-        bool digits = b != std::string::npos && b + 2 < n.size() - 1;
-        for (size_t i = b + 2; digits && i + 1 < n.size(); ++i) digits = std::isdigit(static_cast<unsigned char>(n[i])) != 0;
-        if (digits) n.erase(b);
-    }
-    while (!n.empty() && n.back() == ' ') n.pop_back();
-    return n;
+    // #118 (Anthony, Beta 6): no stage names in the HUD ("WORLD Leve.." / "Pebb.." in every style). A run's stage shows its
+    // place in the run (setHudWorldLabel), every other stage "1-1"; the name stays on the level-start card.
+    if (!hudLabel_.empty() && !hudLabelFile_.empty() && currentFile() == hudLabelFile_) return hudLabel_;
+    return "1-1";
 }
 
 void LevelViewer::handleEvent(const SDL_Event& e) {
@@ -4874,6 +4869,13 @@ void LevelViewer::tick() {
 }
 
 // The one BGM channel, from the play state (status of each track below). Jingles play once.
+bool LevelViewer::stageMusicPlaying() const {
+    const std::string& now = Audio::get().bgm();
+    if (now.empty()) return false;
+    return now == bgm::loopTrack(starTicks_, areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_, stageBgm()) || now == stageBgm() ||
+           now == areaBgm_ || (!areaBgmFile_.empty() && now == areaBgmFile_) || now == "Starman" || now == "HurryUp";
+}
+
 void LevelViewer::updateMusic() {
     Audio& a = Audio::get();
     a.pump();
@@ -5018,6 +5020,7 @@ void LevelViewer::drawPlayer(int cx, int cy, double alpha) {
 
 void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     playerSpriteDrawn_ = false;
+    playerPic_.valid = false;  // set again below when he is drawn (editor Replay records it)
     // [I] Mario walks into the castle door and is hidden behind it (the decomp has no explicit hide; the door picture is drawn
     // over him, GoalPoint.c vf40). Hidden once he reaches the door during the walk / tally of a flag-pole clear.
     if (goalX_ >= 0 && !goalViaEvent_ && (goal_ == Goal::Walk || goal_ == Goal::Done) && player_.x() >= goalX_ - 2.0f) return;
@@ -5066,6 +5069,11 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     WorldDst dst = player_.giant() ? worldDst(dxDraw, py - f.oy * 2.0f + fix.dy * gs, f.w * 2, f.h * 2, cx, cy)
                                    : worldDst(dxDraw, py - f.oy + fix.dy, f.w, f.h, cx, cy);
     playerDraw_ = {dst.ix, cx, dx, camDrawX_, true};
+    {  // the editor's Replay (bug #85b): this exact picture, in world units
+        const float k = player_.giant() ? 2.0f : 1.0f;
+        playerPic_ = {look.image, src, static_cast<float>(dx), static_cast<float>(py - f.oy * k + fix.dy * gs),
+                      f.w * k, f.h * k, flip, true};
+    }
     {  // a worn helmet goes on this frame's "Helmet" point (drawWornHelmet), mirrored when facing left
         const float k = player_.giant() ? 2.0f : 1.0f;
         float hx = f.hx, hy = f.hy;
@@ -5366,7 +5374,7 @@ void LevelViewer::renderHud() {
         hv.coins = coins_;
         hv.score = score_;
         hv.time = timeLeft_;
-        hv.pMeter = player_.pMeter();  // the real run meter, Demo +0x13c (Player.h) [C]; the HUD lights one arrow per 10, all at 70
+        hv.pMeter = runSpeedMeter_ ? player_.pMeter() : -1;  // Options > Run speed meter Off: hidden (#118). The real run meter, Demo +0x13c (Player.h) [C]; the HUD lights one arrow per 10, all at 70
         hv.worldName = hudWorldName();
         if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
         if (hp_.meter && textures_) hv.powerMeter = textures_->get("PowerMeter" + std::to_string(std::clamp(hp_.hp, 0, 8)));

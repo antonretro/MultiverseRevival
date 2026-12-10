@@ -15,6 +15,10 @@ bool Summary::event(SDL_Event& e) {
     return false;
 }
 
+void Summary::music() {
+    if (a.viewer.stageMusicPlaying()) a.audio.stopBGM();  // a run's summary: the last stage's music stops (#119)
+}
+
 void Summary::update(const UiInput& in) {
     if (a.summary.update(in) == mvr::RunSummaryScreen::Action::Done) a.runToPicker();
 }

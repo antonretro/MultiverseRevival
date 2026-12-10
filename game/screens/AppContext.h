@@ -130,6 +130,7 @@ struct AppContext {
     // else "official:<data folder name>/<path inside it>".
     std::string levelSourceId(const std::string& path) const;
     void openRunStage(const std::string& path, bool keepPower);
+    std::string runStageLabel(const std::string& path) const;  // the HUD's "1-3" for a run's stage (#118)
     bool startPack(size_t i);
     void openPackPicker();
     void openChallenge();
@@ -309,6 +310,7 @@ struct AppContext {
     bool packsScanned = false;
     size_t packIndex = 0;
     std::string runStage;  // the run's stage being played
+    int packStageNo = 0;   // a stage pack run: how many stages it has opened (the HUD's "1-<n>", #118)
     StagePackScreen packScreen;
     ChallengeScreen challengeScreen;
     ChallengePlanetScreen planetScreen;

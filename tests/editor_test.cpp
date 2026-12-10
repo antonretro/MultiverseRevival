@@ -1791,11 +1791,15 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             }
         }
         kit::setUiPercent(100);
-        ed.setUiScale(1);  // his size, at 1080p: the Home ribbon shows Level bot under Stage properties
+        ed.setUiScale(1);  // his size, at 1080p: the Home ribbon shows Replay under Stage properties
         ed.tick();
         int bx = 0, by = 0;
-        CHECK(ed.findButton("rtab:0", bx, by) && (click(ed, bx, by), ed.findButton("cmd:botsettings", bx, by)),
-              "Home > Options: Level bot under Stage properties (1080p, Small)");
+        // #85b (668b467e / 5ba9e48f): Replay took the Level bot button's place under Stage properties; the bot's own
+        // buttons stay on the View tab (and in the Play menu)
+        CHECK(ed.findButton("rtab:0", bx, by) && (click(ed, bx, by), ed.findButton("cmd:replay", bx, by)),
+              "Home > Options: Replay under Stage properties, where Level bot was (1080p, Small)");
+        CHECK(ed.findButton("rtab:2", bx, by) && (click(ed, bx, by), ed.tick(), ed.findButton("cmd:botsettings", bx, by)),
+              "View > Level bot: Bot settings is still a button (1080p, Small)");
         // Beta 6 (Anthony: "I press Stage properties. That button doesn't work anymore."): it only focused the Properties
         // panel, already open on the stage, so nothing changed. Every entry point opens the Stage settings window now.
         for (int sz = 1; sz <= 3; ++sz) {
@@ -1837,7 +1841,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         ed.selectNone();
         ed.handleEvent(keyDown(SDLK_ESCAPE));
         ed.tick();
-        for (int i = 0; i < 4; ++i) ed.handleEvent(keyDown(SDLK_DOWN));  // Resume, Play-test, Stage properties, Level bot, Preferences
+        for (int i = 0; i < 4; ++i) ed.handleEvent(keyDown(SDLK_DOWN));  // Resume, Play-test, Stage properties, Replay (#85b), Preferences
         ed.handleEvent(keyDown(SDLK_RETURN));
         ed.tick();
         CHECK(ed.editing() && ed.openMenu() == Editor::kPrefsMenu, "Esc menu > Preferences opens File > Preferences");
@@ -2611,11 +2615,14 @@ static void botChecks(Editor& ed, LevelViewer& viewer, SDL_Renderer* r) {
           "Bot settings: reopened, the level's saved settings are read back");
     ed.handleEvent(keyDown(SDLK_ESCAPE));
     CHECK(!ed.botSettingsOpen(), "Bot settings: Esc (pad B) closes it");
-    // The pad has no ribbon: Start (the editor menu) lists "Level bot", third row after Resume / Start test / Stage settings.
+    // #85b (668b467e / 5ba9e48f): the editor menu's row after Resume / Start test / Stage settings is Replay now, in the
+    // Level bot's place; with no test run yet it only says so (no bot panel, still editing). The bot stays in the Play menu.
     ed.handleEvent(keyDown(SDLK_ESCAPE));  // the editor menu (what the pad's Start opens)
     for (int i = 0; i < 3; ++i) ed.handleEvent(keyDown(SDLK_DOWN));
     ed.handleEvent(keyDown(SDLK_RETURN));
-    CHECK(ed.botSettingsOpen(), "Bot settings: the editor menu's Level bot row opens the panel (the pad's way in)");
+    ed.tick();
+    CHECK(!ed.botSettingsOpen() && ed.editing(), "Editor menu: the row where Level bot was is Replay (no test yet: no bot panel, still editing)");
+    CHECK(playItem("botsettings") && ed.botSettingsOpen(), "Bot settings: the Play menu still opens the panel");
     ed.handleEvent(keyDown(SDLK_ESCAPE));
     // The player's own prefs live in editor_ui.json, not in the level.
     {

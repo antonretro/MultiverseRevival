@@ -17,6 +17,12 @@ bool StageClear::event(SDL_Event& e) {
     return false;
 }
 
+// #119: the clear jingle finishes; the stage's own looping music (a clear with no jingle, e.g. a clear event) never plays on
+// under the card and into the menus after it.
+void StageClear::music() {
+    if (a.viewer.stageMusicPlaying()) a.audio.stopBGM();
+}
+
 void StageClear::update(const UiInput& in) {
     switch (a.stageClear.update(in)) {
         case mvr::StageClearScreen::Action::Back: a.leaveClearedStage(); break;

@@ -332,7 +332,13 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
                 } catch (const std::exception&) {}
             }
             if (shotSkin) {
-                if (viewer.dialogue().on) viewer.setDialogueLayout(drawDialogue(r, *shotSkin, viewer.dialogue(), false));
+                // MVR_SHOT_STILL=1: drawn as with Reduce motion (no pop-in fade): a still of the open box at any tick.
+                if (viewer.dialogue().on) {
+                    DialogueView dv = viewer.dialogue();
+                    const bool still = std::getenv("MVR_SHOT_STILL") != nullptr;
+                    if (still) { dv.reveal = 1 << 20; dv.openTicks = 1 << 10; dv.pageTicks = dv.idleTicks = 1 << 20; }  // the page fully typed
+                    viewer.setDialogueLayout(drawDialogue(r, *shotSkin, dv, still));
+                }
                 drawClassicDialogueText(r, *shotSkin, viewer.classicDialogueText());
             }
         }
@@ -357,6 +363,12 @@ int runSnapshots(Window& window, std::unique_ptr<LevelViewer>& viewerPtr, const 
     // MVR_SHOT_INDEX=<n> plays level number n of the list.
     if (std::getenv("MVR_SHOT_LEVEL") || std::getenv("MVR_SHOT_SAMPLE") || std::getenv("MVR_SHOT_INDEX")) {
         if (std::getenv("MVR_SHOT_HD")) { window.setHdWorld(true); viewer.setHdTextures(true); }  // dev: Options > HD textures on (2x world + @2x pictures)
+        // MVR_SHOT_WINDOW=<w>x<h>: the shot window's size (HUD layout checks at 1280x720, 1024x768, a narrow window...; #118).
+        if (const char* ws = std::getenv("MVR_SHOT_WINDOW")) {
+            int ww = 0, wh = 0;
+            if (std::sscanf(ws, "%dx%d", &ww, &wh) == 2 && ww > 0 && wh > 0) SDL_SetWindowSize(window.sdlWindow(), ww, wh);
+        }
+        if (std::getenv("MVR_SHOT_NO_PMETER")) viewer.setRunSpeedMeter(false);  // Options > Run speed meter Off (#118)
         if (const char* ch = std::getenv("MVR_SHOT_CHAR")) viewer.setCharacter(ch);
         bool opened = true;
         if (const char* lv = std::getenv("MVR_SHOT_LEVEL")) opened = viewer.openLevel(viewer.addLevelFile(lv));

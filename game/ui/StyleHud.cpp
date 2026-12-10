@@ -511,15 +511,49 @@ void StyleHud::drawSMB3(SDL_Renderer* r, const HudValues& v, int tick, int w, in
     bar(r, px - 2, top + 3, pw + 4, kBarH - 6, 0xFFFFFFFF);  // the panel's white rim
     bar(r, px - 1, top + 4, pw + 2, kBarH - 8, 0xFF000000);
     const int row1 = top + 8, row2 = top + 18;
-    label(r, "WORLD", px + 2, row1);
-    if (!v.worldName.empty()) label(r, Hud::fit(v.worldName.substr(0, v.worldName.find('-')), 2), px + 46, row1);
-    const int lit = v.pMeter < 0 ? 0 : std::min(6, v.pMeter / 10);
-    for (int i = 0; i < 6; ++i) piece(r, i < lit ? kArrowLit : kArrow, px + 62 + i * 9, row1, i < lit ? 0xFFFFFFFF : 0x80FFFFFF);
-    label(r, "P", px + 62 + 6 * 9 + 2, row1);
-    nums(r, "$" + Hud::digits(v.coins, 2), px + pw - 3 * pitch_ - 2, row1, tick);
+    // Row 1, left to right like the real bar: WORLD, the world's name, the P-meter; the coins at the right end. #118 (Anthony: the
+    // name ran into the meter, "WORLD Le▷▷▷"): each part gets its measured slot and never overlaps the next at any width. The
+    // name is cut to what fits ("..") between WORLD and the meter (or the coins, with Options > Run speed meter Off: the
+    // meter is hidden, pMeter < 0, and the name gets its room). Too narrow for all: the name goes first, then the WORLD word.
+    const BitmapFont& font = hud().font();
+    const int coinX = px + pw - 3 * pitch_ - 2, limit = coinX - 4;
+    const bool meter = v.pMeter >= 0;
+    const int meterW = 6 * 9 + 2 + std::max(font.textWidth("P"), 6);  // six arrows on a 9 px step, then the "P"
+    const int worldW = font.textWidth("WORLD"), gap = 4;
+    int x = px + 2;
+    const bool meterFits = !meter || limit - x >= meterW;
+    const bool wordFits = limit - x >= worldW + (meter && meterFits ? gap + meterW : 0);
+    if (wordFits) {
+        label(r, "WORLD", x, row1);
+        x += worldW + gap;
+    }
+    if (!v.worldName.empty() && wordFits) {
+        const std::string& name = v.worldName;  // "1-1" / a run's "1-3" (LevelViewer::hudWorldName, #118)
+        const int room = limit - x - (meter && meterFits ? meterW + gap : 0);
+        std::string shown;
+        for (int n = static_cast<int>(name.size()); n > 0; --n) {
+            shown = Hud::fit(name, n);
+            if (shown.size() > 2 && shown.compare(shown.size() - 2, 2, "..") == 0 && n < 4) { shown.clear(); continue; }  // "L.." reads as noise
+            if (font.textWidth(shown) <= room) break;
+            shown.clear();
+        }
+        if (!shown.empty()) {
+            label(r, shown, x, row1);
+            x += font.textWidth(shown) + gap;
+        }
+    }
+    if (meter && meterFits) {
+        // The real bar's place when the name is short, after the name when it is longer; never into the coins.
+        const int mx = std::max(x, std::min(px + 62, limit - meterW));
+        const int lit = std::min(6, v.pMeter / 10);
+        for (int i = 0; i < 6; ++i) piece(r, i < lit ? kArrowLit : kArrow, mx + i * 9, row1, i < lit ? 0xFFFFFFFF : 0x80FFFFFF);
+        label(r, "P", mx + 6 * 9 + 2, row1);
+    }
+    nums(r, "$" + Hud::digits(v.coins, 2), coinX, row1, tick);
     label(r, std::string(1, kName[std::clamp(static_cast<int>(v.character), 0, 4)][0]), px + 2, row2);
     nums(r, "*" + Hud::digits(v.lives, 2), px + 10, row2, tick);
-    nums(r, Hud::digits(v.score, 7), px + 40, row2, tick);
+    // The score only where it clears the clock (#118: a very narrow window).
+    if (px + 40 + 7 * pitch_ + 4 <= px + pw - 2 - 4 * pitch_) nums(r, Hud::digits(v.score, 7), px + 40, row2, tick);
     time(r, v, px + pw - 2, row2, tick, true);
     const int card0 = px + pw + 2 + kGap + cardW / 2;  // card anchors are their centres (bottom-centre, like the shared box)
     for (int i = 0; i < 3; ++i) piece(r, kReserveBox, card0 + i * kStep, top + kBarH - 3);

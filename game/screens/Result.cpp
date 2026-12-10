@@ -94,6 +94,7 @@ void Result::update(const UiInput& in) {
 
 void Result::music() {
     if (a.result.kind() == mvr::ResultBanner::Kind::GameOver) a.audio.playBGM("GameOver", false);
+    else if (a.viewer.stageMusicPlaying()) a.audio.stopBGM();  // TIME UP: the stage's music stops (#119)
 }
 
 const MenuScreenBase* Result::menu() {

@@ -154,6 +154,9 @@ struct GameConfig {
     // "DustEffects" (ours, Beta 6): Options > Comfort > Dust effects. On (default, and for configs saved before it existed) =
     // the Dust puffs (skids, landings, power-downs ...); Off = none are made.
     bool dustEffects = true;
+    // "RunSpeedMeter" (ours, Beta 6 #118): Options > Video > Run speed meter. On (default, like SMB3) = the HUD's P-meter
+    // arrows; Off = hidden, and the SMB3 bar's WORLD text gets their room.
+    bool runSpeedMeter = true;
     // "ShortStyleNames" (ours, row 109): style names as codes (SMB3, NSMBU ...) instead of the full names. Off by default.
     bool shortStyleNames = false;
     bool experimentalLevelBot = false;  // "ExperimentalLevelBot" (ours, #85): shows the Level Bot buttons in the editor; off by default

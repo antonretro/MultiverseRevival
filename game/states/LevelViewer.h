@@ -134,7 +134,11 @@ public:
     std::string worldName() const;  // shown on the stage intro card
     // The HUD's WORLD text (ours [guess], pending the decomp trace of the original HUD member at +0x54): only a real world-level
     // number such as "1-1" in the file name; never an internal file name like "CommonExit".
+    // #118 (Anthony's rule): the HUD never shows the stage's name (that stays on the level-start card). A single stage (LEVELS,
+    // online, My levels, the editor's play-test) shows "1-1"; a stage pack / adventure stage shows its place in the run, set by
+    // AppContext::openRunStage for that file ("1-3", the adventure's world-course). One rule for every style's HUD.
     std::string hudWorldName() const;
+    void setHudWorldLabel(const std::string& file, const std::string& label) { hudLabelFile_ = file; hudLabel_ = label; }
     std::string levelLabel(size_t index) const;  // "<folder>/<file>" for the stage select list
     // The GameTheme the level file is saved with (documentForSave: the original name while it is shown merged and neither
     // style nor theme changed), and the style whose no-art rule it plays with: a pack-named level keeps its pack's, as
@@ -308,6 +312,10 @@ public:
     void setShakeStrength(int s) { shakeStrength_ = s < 0 ? 0 : s > 100 ? 100 : s; }  // GameConfig "ScreenShakeStrength" (Demo 2.1)
     void setDustEffects(bool on) { dustEffects_ = on; }  // GameConfig "DustEffects" (ours): off = spawnEffect makes no Dust
     bool dustEffects() const { return dustEffects_; }
+    void setRunSpeedMeter(bool on) { runSpeedMeter_ = on; }  // GameConfig "RunSpeedMeter" (ours, #118): off = no P-meter in the HUD
+    // #119: the BGM is this stage's own looping music (its track, an area's, Starman or Hurry up), not a goal / clear jingle.
+    // The screens shown after a stage (STAGE CLEAR, TIME UP, a run's summary) stop it, so it never carries into the menus.
+    bool stageMusicPlaying() const;
     size_t effectCount() const { return fx_.size(); }    // live short effects (tests)
     // Show hitboxes (ours; Options, F3, MVR_SHOW_HITBOX): collision boxes of Mario, enemies and items, the tile columns a head
     // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
@@ -659,6 +667,10 @@ public:
     // camera, and the exact world x of its left edge / exact camera behind them.
     struct PlayerDraw { int dstX = 0, camPx = 0; double worldX = 0, camExact = 0; bool valid = false; };
     const PlayerDraw& lastPlayerDraw() const { return playerDraw_; }
+    // The picture Mario was last drawn with (editor Replay, bug #85b): the sheet image, its frame rect, the world rect (left,
+    // top, size; Mega 2x included) and the mirror. valid = false when he was not drawn that frame (blink, hidden, door).
+    struct PlayerPicture { std::string image; SDL_Rect src{}; float x = 0, y = 0, w = 0, h = 0; bool flip = false, valid = false; };
+    const PlayerPicture& lastPlayerPicture() const { return playerPic_; }
     void enableGhost(bool on);
     bool ghostEnabled() const { return ghost_.enabled; }
     bool setRoadmapCharacter(int character); // 0 Mario, 1 Wario, 2 Yoshi (Revival rules).
@@ -984,6 +996,8 @@ private:
     bool showRealtimeTimer_ = false;  // Options > Show realtime timer (GameConfig "ShowRealtimeTimer")
     int shakeStrength_ = 50;          // Options > Screen shake (GameConfig "ScreenShakeStrength", 0..100)
     bool dustEffects_ = true;         // Options > Dust effects (GameConfig "DustEffects")
+    bool runSpeedMeter_ = true;
+    std::string hudLabelFile_, hudLabel_;  // setHudWorldLabel: a run stage's "1-3" (only while that file is open)       // Options > Run speed meter (GameConfig "RunSpeedMeter")
     uint64_t playClock_ = 0;          // ticks played in this stage run (the realtime timer)
     bool infiniteLives_ = false;   // stage "InitialLifeCount" == -1
     int restartBgmMethod_ = 0;     // stage "RestartBGMMethod": 0 Default, 1 Force restart, 2 Force continue
@@ -1272,6 +1286,7 @@ private:
     // start of each play tick (saveInterp), read only by the draw code: the logic is the same with it or without.
     Interpolator interp_;
     PlayerDraw playerDraw_;
+    PlayerPicture playerPic_;  // lastPlayerPicture (editor Replay)
     double camDrawX_ = 0;         // this frame's exact (interpolated) camera X, for Mario's pixel-mode rounding
     double camDrawY_ = 0;         // and Y (the talk prompt follows the smoothed camera)
     struct TalkSmooth { int id = -1; float wx = 0, wy = 0, a = 0, lostFor = 0; bool want = false; double last = 0; };
