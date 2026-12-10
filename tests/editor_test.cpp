@@ -730,6 +730,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
             CHECK(viewer.inputAllowed() && viewer.playerX() > gx + 8, "inputlock: editor play-test: once the circle is open, Right walks");
             releaseAll();
             // 2) The app's gate (AppContext::tick: any fade / circle, the stage intro card): same viewer, same rule.
+            for (int i = 0; i < 60; ++i) ed.tick();  // let the walk above slide to a stop: the gate stops input, not momentum
             viewer.setInputLock(LevelViewer::kLockApp, true);
             const float ax = viewer.playerX();
             float aMinY = viewer.playerY();

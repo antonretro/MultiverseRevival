@@ -655,6 +655,7 @@ int main(int, char**) {
         }
         o.update(press(&UiInput::down));  // Short style names (#109, a14a1549: the LOOK row after Logo, Off by default)
         CHECK(o.focusItem() == OptionsScreen::kShortStyleNames && !o.config.shortStyleNames, "LOOK: Short style names follows Logo, Off by default");
+        o.update(press(&UiInput::down));  // Classic pause menus (Beta 6)
         o.update(press(&UiInput::down));  // Header font (Beta 5.1 row 46)
         o.update(press(&UiInput::down));  // Menu text (b55)
         o.update(press(&UiInput::down));  // UI theme (design pass): one list for the menus and the editor
