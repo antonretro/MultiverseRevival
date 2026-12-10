@@ -4741,6 +4741,13 @@ void LevelViewer::tick() {
 }
 
 // The one BGM channel, from the play state (status of each track below). Jingles play once.
+bool LevelViewer::stageMusicPlaying() const {
+    const std::string& now = Audio::get().bgm();
+    if (now.empty()) return false;
+    return now == bgm::loopTrack(starTicks_, areaBgmFile_.empty() ? areaBgm_ : areaBgmFile_, stageBgm()) || now == stageBgm() ||
+           now == areaBgm_ || (!areaBgmFile_.empty() && now == areaBgmFile_) || now == "Starman" || now == "HurryUp";
+}
+
 void LevelViewer::updateMusic() {
     Audio& a = Audio::get();
     a.pump();

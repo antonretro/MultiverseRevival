@@ -1,0 +1,66 @@
+# Walk 15 (#119, Anthony: the stage music kept playing in the menus after leaving a stage): every way out of a stage puts the
+# menu's own music back, as Demo 2.1 does. "bgm" is the track the game asked for last ("(silence)" = none).
+until Title 600
+wait 90
+remember bgm
+press A
+wait 200
+press Right
+wait 30
+press A
+until Levels 300
+wait 60
+remember bgm
+log --- LEVELS > a stage > pause > Back to Levels
+press RB
+wait 30
+press A
+wait 60
+press A
+until Intro 1800
+wait 60
+press A
+until Play 900
+wait 150
+log stage music while playing:
+remember bgm_stage
+press Start 12
+wait 40
+press Up 12
+wait 10
+press A 12
+until Levels 600
+wait 90
+same bgm
+log --- the same stage > pause > Restart > pause > Back to Levels
+press A
+wait 60
+press A
+until Intro 1800
+wait 60
+press A
+until Play 900
+wait 150
+press Start 12
+wait 40
+press Down 12
+press Down 12
+press A 12
+until Intro 900
+press A
+until Play 900
+wait 60
+press Start 12
+wait 40
+press Up 12
+wait 10
+press A 12
+until Levels 600
+wait 90
+same bgm
+log --- LEVELS > Back to the title
+press B
+until Title 300
+wait 90
+log music on the title:
+remember bgm_title

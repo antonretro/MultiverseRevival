@@ -301,7 +301,8 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     if (!args.padScript.empty() && !padScript.load(args.padScript)) SDL_Log("pad script: cannot read %s", args.padScript.c_str());
     padScript.setProbe([this](const std::string& what) -> std::string {  // "remember" / "same" (b6-exithang)
         if (what == "level") return viewer.currentFile();
-        if (what == "bgm") return audio.bgm().empty() ? std::string("(silence)") : audio.bgm();  // the music asked for (#119)
+        // "bgm", "bgm_<anything>": the music asked for (#119; a second name keeps the first remembered one)
+        if (what.rfind("bgm", 0) == 0) return audio.bgm().empty() ? std::string("(silence)") : audio.bgm();
         if (what == "hubfocus" && levelsHub) {
             if (const mvr::LevelInfo* lv = levelsHub->focusedLevel()) return lv->path;
             if (const mvr::StageMeta* s = levelsHub->focusedStage()) return "online:" + s->id;

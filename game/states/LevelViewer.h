@@ -309,6 +309,9 @@ public:
     void setDustEffects(bool on) { dustEffects_ = on; }  // GameConfig "DustEffects" (ours): off = spawnEffect makes no Dust
     bool dustEffects() const { return dustEffects_; }
     void setRunSpeedMeter(bool on) { runSpeedMeter_ = on; }  // GameConfig "RunSpeedMeter" (ours, #118): off = no P-meter in the HUD
+    // #119: the BGM is this stage's own looping music (its track, an area's, Starman or Hurry up), not a goal / clear jingle.
+    // The screens shown after a stage (STAGE CLEAR, TIME UP, a run's summary) stop it, so it never carries into the menus.
+    bool stageMusicPlaying() const;
     size_t effectCount() const { return fx_.size(); }    // live short effects (tests)
     // Show hitboxes (ours; Options, F3, MVR_SHOW_HITBOX): collision boxes of Mario, enemies and items, the tile columns a head
     // bump would hit and a flash on the block that was hit (LevelViewerHitboxes.cpp).
