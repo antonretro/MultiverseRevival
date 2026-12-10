@@ -17,6 +17,18 @@ Original game © neoarc; Mario and related characters © Nintendo. This project 
 - **Play on any device:** keyboard, game pads and touch screens, on Windows, macOS, Linux, Android, 3DS, Wii U and Wii.
 - **Level editor** with instant test-play, 28 game styles, online levels and the Mario Multiverse Discord levels.
 
+## Two built-in styles with no Mario art
+
+**Stickman** is drawn for this project: original art and music, included in this source code.
+
+<img src="docs/screenshots_stickman/1_meadow.png" alt="Stickman style" width="600">
+
+**Candy Arcade** comes from neoarc's Mario Multiverse, with its own characters and look.
+
+<img src="docs/screenshots_candy/1_candy_arcade.png" alt="Candy Arcade style" width="600">
+
+This repository contains no Nintendo game files.
+
 ## Just want to play?
 
 Download the ready-made game for your system (Windows, macOS, Linux, Android, 3DS, Wii U, Wii) from the project page:
