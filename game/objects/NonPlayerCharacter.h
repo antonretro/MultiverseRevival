@@ -172,6 +172,7 @@ public:
     // centre 16 px away), not only when the boxes overlap. By the author's Trigger, also with press-to-talk on.
     static constexpr float kTalkRangeY = 24.0f, kTalkRangeTouch = 32.0f, kTalkRangeUp = 24.0f;
     bool inTalkRange(float mx, float my) const {
+        if (gone_) return false;  // fell out of the stage (tickFall)
         const float side = trigger_ == Trigger::Touch ? kTalkRangeTouch : kTalkRangeUp;
         return std::fabs(y_ - my) < kTalkRangeY && std::fabs(x_ - mx) < side;
     }
@@ -227,9 +228,19 @@ public:
     bool supported(const Collide& c, const std::vector<SolidBox>* boxes) const {
         return groundAt(c, boxes, x_, y_ + 0.5f, y_);
     }
-    // Once per tick in play. c(tx, ty) -> TileCollision; boxes: the crates' boxes (may be null).
+    // Once per tick in play. c(tx, ty) -> TileCollision; boxes: the crates' boxes (may be null). levelBottom: the stage's
+    // bottom edge; one that falls 64 px past it (a pit) is gone, as the items (Item.h setLevelBottom): not moved or talked
+    // to again (LevelViewer removes it).
     template <class Collide>
-    void tickFall(const Collide& c, float gravity, const std::vector<SolidBox>* boxes) {
+    void tickFall(const Collide& c, float gravity, const std::vector<SolidBox>* boxes, float levelBottom = 1.0e9f) {
+        if (gone_) return;
+        if (y_ > levelBottom + 64.0f) {
+            gone_ = true;
+            vy_ = 0.0f;
+            talking_ = false;
+            wasNear_ = false;  // no press-to-talk prompt over it
+            return;
+        }
         if (!fallChecked_) {  // the first tick: did it start on something?
             fallChecked_ = true;
             canFall_ = supported(c, boxes);
@@ -257,6 +268,7 @@ public:
         y_ = ny;
     }
     float vy() const { return vy_; }
+    bool gone() const { return gone_; }
     void setPosition(float x, float y) { x_ = x; y_ = y; }
     // Mario stands in the talk area (as of the last checkTrigger): the press-to-talk prompt shows over this NPC.
     bool inRange() const { return wasNear_; }
@@ -284,6 +296,7 @@ private:
     float vy_ = 0.0f;          // falling speed (tickFall)
     bool fallChecked_ = false; // the start-of-play support check is done
     bool canFall_ = false;     // it stood on something at the start
+    bool gone_ = false;        // fell out of the stage (tickFall)
 };
 
 // One talk at a time (ours: with the v7.8 range two NPCs side by side could both start in one tick and one message was

@@ -2186,7 +2186,8 @@ void LevelViewer::updateBatch3() {
     {
         const std::vector<SolidBox>* npcBoxes = crateBoxes();
         auto npcCollide = [this](int tx, int ty) { return collisionAt(tx, ty); };
-        for (NonPlayerCharacter& n : b3_.npcs) n.tickFall(npcCollide, stageGravity_, npcBoxes);
+        const float npcBottom = static_cast<float>(level_.heightTiles * T);  // fell into a pit: gone (not drawn / talked to)
+        for (NonPlayerCharacter& n : b3_.npcs) n.tickFall(npcCollide, stageGravity_, npcBoxes, npcBottom);
     }
     if (const int who = startNearestTalk(b3_.npcs, px, py, talkHeld_, pressToTalk_); who >= 0) {
         const NonPlayerCharacter& npc = b3_.npcs[static_cast<size_t>(who)];
@@ -2739,6 +2740,7 @@ void LevelViewer::drawBatch3(int cx, int cy) {
 
     // NPCs (6032, 6052) & Message Blocks (1022).
     for (const NonPlayerCharacter& npc : band(b3_.npcs, ObjBand::Low)) { const auto lerpHere = lerpScope(b3_.npcs, npc);
+        if (npc.gone()) continue;  // fell into a pit (NonPlayerCharacter::tickFall)
         const SpriteSheet* s = nullptr;
         SDL_Texture* t = nullptr;
         const int fi = std::clamp(npc.npcType(), 0, 10) * 5 + static_cast<int>((tick_ / 16) & 1);

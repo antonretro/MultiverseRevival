@@ -425,6 +425,16 @@ static void expandedBatch3() {
         NonPlayerCharacter floating(100, 100, 2, NonPlayerCharacter::Trigger::Touch, "SIGN");
         for (int i = 0; i < 30; ++i) floating.tickFall(c, 0.33f, nullptr);
         CHECK(floating.y() == 100.0f, "NPC fall: one placed in mid-air stays put");
+        // Into a pit: the floor under it goes too -> past the level bottom (512) it is gone, never talks again
+        auto pit = [&](int, int ty) { return ty == 12 && !floorGone ? TileCollision::Solid : TileCollision::None; };
+        floorGone = false;
+        NonPlayerCharacter faller(100, 192, 1, NonPlayerCharacter::Trigger::Touch, "HI");
+        faller.tickFall(pit, 0.33f, nullptr, 512.0f);
+        floorGone = true;
+        for (int i = 0; i < 400; ++i) faller.tickFall(pit, 0.33f, nullptr, 512.0f);
+        CHECK(faller.gone() && faller.y() <= 512.0f + 64.0f + 4.0f, "NPC fall: into a pit it is gone below the level (not falling forever)");
+        CHECK(!faller.checkTrigger(faller.x(), faller.y(), 0, 0, true) && !faller.inRange() && !faller.isTalking(),
+              "NPC fall: a gone NPC never talks");
     }
     {  // Beta 6: a box opened during the after-hit blink shows Mario fully; the blink is drawing only
         bool hiddenSomewhere = false, hiddenWithBox = false;
