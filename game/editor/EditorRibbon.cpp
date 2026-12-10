@@ -441,7 +441,13 @@ void Editor::drawRibbonBar() {
             kit::roundFill(r_, F(h.rc), h.rc.h / 2.0f, K().bg);
             kit::roundFrame(r_, F(h.rc), h.rc.h / 2.0f, searching_ ? 0.9f : 0.5f, searching_ ? K().accent : hover ? K().focus : K().border);
             kit::icon(r_, kit::Icon::Search, h.rc.x + 7.0f, h.rc.y + h.rc.h / 2.0f, 5.5f, K().textDim);
-            const std::string shown = search_.empty() && !searching_ ? std::string("Search objects   /") : search_ + (searching_ && (ticks_ / 30) % 2 ? "|" : "");
+            std::string shown = search_ + (searching_ && (ticks_ / 30) % 2 ? "|" : "");
+            if (search_.empty() && !searching_) {
+                // Longest placeholder that fits whole: never a cut-off "Search o..." (Anthony, Beta 6).
+                shown = "Search";
+                for (const char* p : {"Search objects   /", "Search objects"})
+                    if (kit::textW(p, kSmall) <= h.rc.w - 16.0f) { shown = p; break; }
+            }
             kit::textMid(r_, kit::fit(shown, kSmall, h.rc.w - 16.0f), h.rc.x + 13.0f, h.rc.y, h.rc.h, kSmall, search_.empty() ? K().textDim : K().text);
             if (hover) hoverName_ = "Find any object (type its name)  [/]";
         } else if (c.rfind("cmd:", 0) == 0) {

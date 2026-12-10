@@ -4233,7 +4233,7 @@ void Editor::drawUi() {
                                                     : "F5 / Esc: back to editor";
         if (modern()) {  // a small pill in the corner at the editor's text size (Anthony: the old 4x pixel hint was huge)
             const ScreenLayout& sl = screenLayout();
-            const float scale = std::max(1.0f, std::max(1, (sl.outH + 60) / 270) - 0.5f);  // the editor's Medium
+            const float scale = std::max(1.0f, std::max(1, (sl.outH + 60) / 300) - 0.5f);  // the editor's Medium
             const kit::Canvas cv = kit::beginScaled(r_, scale);
             const kit::Look& K = kit::look();
             const bool pad = PadPrompts::active;

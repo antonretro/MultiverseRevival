@@ -257,7 +257,10 @@ private:
             // 1080p: 3.25 / 3.5 / 4 px per unit; 1440p: 4.25 / 4.5 / 5; 720p: 1.25 / 1.5 / 2.
             // Keep these: his direct answer was "Keep 3.25 / 3.5 / 4". A fixed-pixel version (F11 = more canvas) was tried
             // twice (row 33b, then Beta 5.2) and taken back both times; change it only when he asks in his own words.
-            const int large = std::max(1, (outH + 60) / 270);
+            // Dec 10 (his own words): F11 fullscreen "gets all messed up" (1080 jumped from 3 to 4), while the
+            // windowed size "looks pretty nice". /300 keeps every height up to 1139 at the windowed step, so F11 at
+            // 1080 looks the same as windowed. 720p and 1440p keep their old steps.
+            const int large = std::max(1, (outH + 60) / 300);
             const float medium = std::max(1.0f, large - 0.5f);
             uiScale = editorUi == 1 ? std::max(1.0f, large - 0.75f) : editorUi == 2 ? medium : static_cast<float>(large);
             // Text never under Medium's size in Small, and never under 2 px per unit (12 px text: smaller, thin

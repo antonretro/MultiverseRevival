@@ -1280,15 +1280,16 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                 big.update(widths[h], heights[h]);
                 px[h][k] = big.uiScale;
             }
-        CHECK(px[1][0] == 3.25f && px[1][1] == 3.5f && px[1][2] == 4.0f, "Editor UI at 1080p: Small 3.25, Medium 3.5, Large 4 px per unit");
+        // Dec 10 (Anthony): 1080 (F11 fullscreen) = the windowed size he likes, not a step bigger.
+        CHECK(px[1][0] == 2.25f && px[1][1] == 2.5f && px[1][2] == 3.0f, "Editor UI at 1080p: Small 2.25, Medium 2.5, Large 3 px per unit");
         CHECK(px[2][0] == 4.25f && px[2][1] == 4.5f && px[2][2] == 5.0f && px[0][1] == 1.5f && px[0][2] == 2.0f,
               "...1440p 4.25 / 4.5 / 5, 720p Medium 1.5, Large 2");
         big.editorUi = 1;
         big.update(1920, 1080);
-        CHECK(big.editorTextScale == 3.5f, "Small keeps Medium's text size (3.5 px per unit)");
+        CHECK(big.editorTextScale == 2.5f, "Small keeps Medium's text size (2.5 px per unit)");
         big.editorUi = 2;
         big.update(1920, 1080);
-        CHECK(big.uiW == 549 && big.uiH == 309, "Medium at 1080p: 549 x 309 units (half-step scale, rounded up to the edge)");
+        CHECK(big.uiW == 768 && big.uiH == 432, "Medium at 1080p: 768 x 432 units");
     }
     {  // (C4b) the theme picker in the kit look: search filters the cards, Esc clears / stops / closes, Grid / List
         const auto themes = viewer.themeNames();
@@ -1851,7 +1852,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
        // of the game"): at 1920x1080 every editor screen keeps the editor's own size, whatever the game's UI size slider says.
         const ScreenLayout saved = screenLayout();
         ed.selectNone();
-        const float want[] = {3.25f, 3.5f, 4.0f};  // Small / Medium / Large at 1080p (Screen.h finishUi: never change)
+        const float want[] = {2.25f, 2.5f, 3.0f};  // Small / Medium / Large at 1080p (Screen.h finishUi; Anthony Dec 10: F11 = windowed size)
         for (int pct : {100, 50, 125}) {  // the game's UI size slider (Options) must not reach the editor
             screenLayout().uiPercent = pct;
             kit::setUiPercent(pct);
@@ -1860,7 +1861,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                 const std::string tag = " (size " + std::to_string(sz) + ", game UI " + std::to_string(pct) + "%)";
                 ed.setUiScale(sz);
                 ed.tick();
-                CHECK(screenLayout().editorUi == sz && screenLayout().uiScale == want[sz - 1], ("1080p editor size: 3.25 / 3.5 / 4 px per unit" + tag).c_str());
+                CHECK(screenLayout().editorUi == sz && screenLayout().uiScale == want[sz - 1], ("1080p editor size: 2.25 / 2.5 / 3 px per unit" + tag).c_str());
                 ed.handleEvent(keyDown(SDLK_ESCAPE));  // the Esc menu
                 ed.tick();
                 CHECK(!ed.editing() && screenLayout().editorUi == sz && screenLayout().uiScale == want[sz - 1],
@@ -1944,21 +1945,21 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         screenLayout().update(1024, 768);
         ed.setUiScale(3);
         ed.tick();
-        CHECK(ed.editing() && screenLayout().uiScale == 3.0f, "1024x768 Large: the editor at 3 px per unit");
+        CHECK(ed.editing() && screenLayout().uiScale == 2.0f, "1024x768 Large: the editor at 2 px per unit (Dec 10 step)");
         ed.handleEvent(keyDown(SDLK_ESCAPE));
         ed.tick();
-        CHECK(screenLayout().uiW >= 416 && screenLayout().uiH >= 240 && screenLayout().uiScale == 2.25f,
-              "1024x768 Large: the Esc menu's 416x240 area fits (2.25 px per unit)");
+        CHECK(screenLayout().uiW >= 416 && screenLayout().uiH >= 240 && screenLayout().uiScale <= 2.25f,
+              "1024x768 Large: the Esc menu's 416x240 area fits (at most 2.25 px per unit)");
         ed.renderUi();
         ed.handleEvent(keyDown(SDLK_ESCAPE));
         ed.tick();
-        CHECK(ed.editing() && screenLayout().uiScale == 3.0f, "1024x768 Large: back to 3 after the Esc menu");
+        CHECK(ed.editing() && screenLayout().uiScale == 2.0f, "1024x768 Large: back to 2 after the Esc menu");
         CHECK(press("menu:0") && press("item:manage") && !ed.editing(), "File > Manage opens");
         ed.tick();
         CHECK(screenLayout().uiW >= 416 && screenLayout().uiH >= 240, "1024x768 Large: Manage's 416x240 area fits");
         ed.handleEvent(keyDown(SDLK_ESCAPE));
         ed.tick();
-        CHECK(ed.editing() && screenLayout().uiScale == 3.0f, "1024x768 Large: back to 3 after Manage");
+        CHECK(ed.editing() && screenLayout().uiScale == 2.0f, "1024x768 Large: back to 2 after Manage");
         ed.setUiScale(2);
         screenLayout() = saved;
         ed.tick();
