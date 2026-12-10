@@ -1098,6 +1098,13 @@ static void inGame(const std::vector<std::string>& dirs) {
             CHECK(freeG && !freeG->magnetHeld() && freeG->y() > 150.0f, "Magnet: the Goomba with no magnet under it falls to the ground");
             CHECK(std::fabs(v.playerX() - 60.0f) < 0.01f, "Magnet: Mario is not pulled");
         }
+        {  // A held Paragoomba stomped loses only its wings (state stays Walk): the stomp still ends the hold, so it falls.
+            Enemy pg(Enemy::Kind::Goomba, 100.0f, 100.0f);
+            pg.setWinged(true);
+            pg.holdByMagnet();
+            CHECK(pg.magnetHeld() && pg.stomp(100.0f) && !pg.winged() && !pg.magnetHeld(),
+                  "Magnet: stomping a held winged enemy takes its wings and lets it go");
+        }
 
         // Enemy Generator: Bullet Bills from the right edge, at most MaxCount alive.
         v.newLevel("b3gen");
@@ -1209,6 +1216,32 @@ static void inGame(const std::vector<std::string>& dirs) {
         key(SDLK_RIGHT, false);
         CHECK(!v.batch3().gizmos.empty() && v.batch3().gizmos[0].x > 210.0f && v.playerX() < v.batch3().gizmos[0].x,
               "Crate in play: Mario pushes it and stays behind it");
+
+        // Magnet holding a crate (3 x 3, bottom y 200, 8 px over the floor): it hangs; pushed by Mario it falls to the floor
+        // (2.1 FUN_00568440: moved while HeldByMagnet -> state 9).
+        v.newLevel("b3magcrate");
+        put(v, "EventObject", {{"Type", 6065}, {"X", 200.0}, {"Y", 200.0}});
+        put(v, "EventObject", {{"Type", 6059}, {"X", 200.0}, {"Y", 216.0}});
+        put(v, "EventObject", {{"Type", 6065}, {"X", 400.0}, {"Y", 200.0}});
+        put(v, "EventObject", {{"Type", 6059}, {"X", 400.0}, {"Y", 216.0}});
+        v.startPlaytest(150, 208);
+        {
+            auto crateAt = [&](float cx) -> const StageGizmo* {
+                for (const StageGizmo& g : v.batch3().gizmos)
+                    if (g.type == 6065 && std::fabs(g.x + g.width() * 0.5f - cx) < 60.0f) return &g;
+                return nullptr;
+            };
+            ticks(30);
+            const StageGizmo* still = crateAt(400.0f);
+            CHECK(still && still->magnetHeld && std::fabs(still->bottom() - 200.0f) < 0.01f, "Magnet: a crate on it hangs in place");
+            key(SDLK_RIGHT, true);
+            ticks(90);
+            key(SDLK_RIGHT, false);
+            ticks(30);
+            const StageGizmo* pushed = crateAt(260.0f);  // pushed right from centre 200
+            CHECK(pushed && !pushed->magnetHeld && std::fabs(pushed->bottom() - 208.0f) < 0.6f,
+                  "Magnet: a held crate Mario pushes lets go and falls to the floor");
+        }
 
         // Crates on flat ground (Demo 2.1 [C]: 3 x 3 tiles, centred on X, bottom at Y): one, one beside it, one dropped onto
         // the first. Each rests on what is under it (ground top y = 208): Anthony's "half a tile off".

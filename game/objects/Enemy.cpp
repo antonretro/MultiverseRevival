@@ -191,6 +191,7 @@ const char* Enemy::sheetKey(int type) {
 
 bool Enemy::stomp(float marioX) {
     if (!stompable()) return false;
+    magnetHeld_ = false;  // a stomp ends HeldByMagnet (2.1: the stomp sets a new state), wings-only stomps too
     switch (state_) {
         case State::Walk:
             if (winged_) {  // the wings come off; it walks on at +-0.5 from its facing, vy 0 (Enemy.h setWinged) [C]

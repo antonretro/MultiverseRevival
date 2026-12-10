@@ -346,7 +346,8 @@ void LevelViewer::holdByMagnets() {
         if (held(e.x() - hw, e.y() - e.height() + 1.0f, e.x() + hw - 1.0f, e.y())) e.holdByMagnet();
     }
     for (StageGizmo& c : b3_.gizmos)
-        if (c.type == 6065 && held(c.x, c.y, c.x + c.width() - 1.0f, c.y + c.height() - 1.0f)) {
+        // 2.1 box (FUN_00483ed0): X - w/2 .. X + w/2 - 1, Y - h + 1 .. Y with X the centre, Y the bottom (c.y + h here).
+        if (c.type == 6065 && held(c.x, c.y + 1.0f, c.x + c.width() - 1.0f, c.y + c.height())) {
             c.magnetHeld = true;
             c.magnetHp = c.crateHp;
         }
@@ -1949,6 +1950,7 @@ void LevelViewer::updateBatch3() {
             if (g.type == 6065) {  // pushed at most 1 px a tick [guess]; what it cannot move blocks Mario
                 const float want = g.crateRoomX(std::clamp(-dx, -1.0f, 1.0f), gz);  // never into the next crate
                 moved = g.pushX(want, crateSolid);
+                if (moved != 0.0f) g.magnetHeld = false;  // moved while held: falls (Demo 2.1 FUN_00568440 -> state 9 [C])
                 dx += moved;
             }
             player_.shift(dx, 0);
