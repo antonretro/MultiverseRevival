@@ -659,6 +659,10 @@ public:
     // camera, and the exact world x of its left edge / exact camera behind them.
     struct PlayerDraw { int dstX = 0, camPx = 0; double worldX = 0, camExact = 0; bool valid = false; };
     const PlayerDraw& lastPlayerDraw() const { return playerDraw_; }
+    // The picture Mario was last drawn with (editor Replay, bug #85b): the sheet image, its frame rect, the world rect (left,
+    // top, size; Mega 2x included) and the mirror. valid = false when he was not drawn that frame (blink, hidden, door).
+    struct PlayerPicture { std::string image; SDL_Rect src{}; float x = 0, y = 0, w = 0, h = 0; bool flip = false, valid = false; };
+    const PlayerPicture& lastPlayerPicture() const { return playerPic_; }
     void enableGhost(bool on);
     bool ghostEnabled() const { return ghost_.enabled; }
     bool setRoadmapCharacter(int character); // 0 Mario, 1 Wario, 2 Yoshi (Revival rules).
@@ -1266,6 +1270,7 @@ private:
     // start of each play tick (saveInterp), read only by the draw code: the logic is the same with it or without.
     Interpolator interp_;
     PlayerDraw playerDraw_;
+    PlayerPicture playerPic_;  // lastPlayerPicture (editor Replay)
     double camDrawX_ = 0;         // this frame's exact (interpolated) camera X, for Mario's pixel-mode rounding
     double camDrawY_ = 0;         // and Y (the talk prompt follows the smoothed camera)
     struct TalkSmooth { int id = -1; float wx = 0, wy = 0, a = 0, lostFor = 0; bool want = false; double last = 0; };

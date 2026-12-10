@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include "game/screens/PadScript.h"
 #include <fstream>
 #include <sstream>
@@ -170,7 +171,11 @@ bool PadScript::step(ScreenId current, const char* overlay) {
             mods |= m == "ctrl" ? KMOD_LCTRL : m == "shift" ? KMOD_LSHIFT : m == "alt" ? KMOD_LALT : KMOD_NONE;
         }
         if (mods) { SDL_SetModState(static_cast<SDL_Keymod>(mods)); modsHeld_ = true; }
-        const SDL_Keycode sym = k == "Escape" ? SDLK_ESCAPE : k == "Return" ? SDLK_RETURN : k == "F12" ? SDLK_F12 : k.empty() ? SDLK_UNKNOWN : static_cast<SDL_Keycode>(std::tolower(static_cast<unsigned char>(k[0])));
+        // F1..F12 and the arrows too (b6 #85b: F5 starts / stops a play-test, the arrows move in the editor's menus)
+        const bool fkey = k.size() >= 2 && k.size() <= 3 && k[0] == 'F' && std::isdigit(static_cast<unsigned char>(k[1]));
+        const SDL_Keycode sym = k == "Escape" ? SDLK_ESCAPE : k == "Return" ? SDLK_RETURN : fkey ? SDLK_F1 + std::clamp(std::atoi(k.c_str() + 1), 1, 12) - 1
+                                : k == "Up" ? SDLK_UP : k == "Down" ? SDLK_DOWN : k == "Left" ? SDLK_LEFT : k == "Right" ? SDLK_RIGHT
+                                : k.empty() ? SDLK_UNKNOWN : static_cast<SDL_Keycode>(std::tolower(static_cast<unsigned char>(k[0])));
         for (const Uint32 type : {static_cast<Uint32>(SDL_KEYDOWN), static_cast<Uint32>(SDL_KEYUP)}) {
             SDL_Event e{};
             e.type = type;

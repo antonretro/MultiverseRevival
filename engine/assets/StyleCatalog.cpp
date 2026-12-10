@@ -137,16 +137,31 @@ std::string officialFolderName(const std::vector<std::string>& roots, const std:
 
 // Is this picture a byte copy of SMB's shared picture of the same name (Resources/Sprite in a game folder)? Most community
 // packs ship SMB's art in every slot they did not redraw. Cached by path (every viewer has its own catalog).
-bool smbCopy(const std::vector<std::string>& roots, const fs::path& file) {
+// #107 (theme picker speed): SMB's shared folder of each root is listed once (name -> size); a picture SMB has no picture of
+// that name and size for is not a copy, without asking the file system about each one (3 stats per root per picture made a
+// style's first theme list 100-700 ms). `size` is the picture's size when the caller's listing has it (-1: look it up).
+bool smbCopy(const std::vector<std::string>& roots, const fs::path& file, int64_t size = -1) {
     static std::map<std::string, bool> cache;
+    static std::map<std::string, std::map<std::string, int64_t>> smbSizes;  // root -> lower-case name -> size
     const std::string key = file.string();
     if (auto it = cache.find(key); it != cache.end()) return it->second;
     loading::pump();  // b6-loadfix: the first level of a style checks hundreds of pictures here (seconds): the card keeps moving
     bool copy = false;
     std::vector<uint8_t> a;
+    const std::string name = lower(file.filename().string());
     for (const auto& root : roots) {
+        auto sizes = smbSizes.find(root);
+        if (sizes == smbSizes.end()) {
+            std::map<std::string, int64_t> m;
+            for (const vfs::Entry& e : vfs::list(fs::path(root) / "Resources" / "Sprite"))
+                if (!e.is_directory()) m.emplace(lower(e.path().filename().string()), e.file_size());
+            sizes = smbSizes.emplace(root, std::move(m)).first;
+        }
+        const auto hit = sizes->second.find(name);
+        if (hit == sizes->second.end()) continue;
+        if (size < 0) size = vfs::fileSize(file);
+        if (hit->second != size) continue;
         const fs::path smb = fs::path(root) / "Resources" / "Sprite" / file.filename();
-        if (vfs::fileSize(smb) < 0 || vfs::fileSize(smb) != vfs::fileSize(file)) continue;
         std::vector<uint8_t> b;
         if (a.empty() && !vfs::read(file, a)) break;
         if (vfs::read(smb, b) && a == b) { copy = true; break; }
@@ -594,7 +609,7 @@ std::string StyleCatalog::winnerOf(const std::string& entry) const {
             for (const vfs::Entry& e : vfs::list(d)) {
                 if (e.is_directory()) continue;
                 const std::string n = lower(e.path().filename().string());
-                if (!out.count(n) && !smbCopy(dirs_, e.path())) out.emplace(n, e.path());
+                if (!out.count(n) && !smbCopy(dirs_, e.path(), e.file_size())) out.emplace(n, e.path());
             }
         return out;
     };

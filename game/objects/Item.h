@@ -59,6 +59,10 @@ public:
     void setTarget(float marioX, bool flee) { targetX_ = marioX; flee_ = flee; }
     void setWinged(bool w) { winged_ = w; }
     bool winged() const { return winged_; }
+    // The stage's bottom edge (world y): an item that falls 64 px below it is gone, like Enemy::setLevelBottom. Bug #71: a
+    // fixed y 4096 cut-off removed every item out of a block lower than 256 rows ("Pipes", 272 rows tall: the mushroom from
+    // the ? block at row 263 rose and vanished on its first moving tick).
+    void setLevelBottom(float y) { levelBottom_ = y; }
     // Hurts Mario on touch instead of being a pickup (Poison / Rotten Mushroom).
     bool harmful() const { return kind_ == Kind::PoisonMushroom || kind_ == Kind::RottenMushroom; }
     int wingFrame(uint64_t tick) const;  // Rotten (winged) wing frame, or -1
@@ -119,6 +123,7 @@ private:
     int type_ = 0;
     State state_ = State::Emerging;
     float x_, y_, vx_ = 1.0f, vy_ = 0, startY_, startX_;
+    float levelBottom_ = 4096.0f - 64.0f;  // setLevelBottom; the default keeps the old 4096 cut-off
     int timer_ = 0;
     bool onGround_ = false, blocked_ = false;
     bool winged_ = false, flee_ = false;
