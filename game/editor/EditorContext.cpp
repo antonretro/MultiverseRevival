@@ -71,7 +71,7 @@ std::vector<std::pair<std::string, std::string>> Editor::contextActions() const 
             a.push_back({"back", "Send to back"});
             a.push_back({"copy", "Copy  [Ctrl+C]"});
             const json* o = const_cast<Editor*>(this)->objectJson(ctx_.ref);
-            if (o && o->value("Type", 0) == 3068) a.push_back({"savetpl", "Save as template"});
+            if (o && o->value("Type", 0) == 3068) a.push_back({"savetpl", "Save as template"}), a.push_back({"libsave", "Save to My library"});
             a.push_back({"pick", "Use this one (pick)"});
         } else if (ctx_.kind == 1) {
             if (costume::isCostumeItem(viewer_.itemAt(ctx_.tx, ctx_.ty))) a.push_back({"costume", "Costume...  [C]"});
@@ -97,7 +97,7 @@ std::vector<std::pair<std::string, std::string>> Editor::contextActions() const 
     if (ctx_.kind == 0) a.push_back({"select", "Select (settings in Props)"});
     if (ctx_.kind == 0) {  // the original's "Save this CustomEnemy as template"
         const json* o = const_cast<Editor*>(this)->objectJson(ctx_.ref);
-        if (o && o->value("Type", 0) == 3068) a.push_back({"savetpl", "Save as template"});
+        if (o && o->value("Type", 0) == 3068) a.push_back({"savetpl", "Save as template"}), a.push_back({"libsave", "Save to My library"});
     }
     a.push_back({"pick", "Use this one (pick)"});
     if (ctx_.kind == 2) a.push_back({"fill", "Fill here with selected tile"});  // original command
@@ -151,6 +151,18 @@ void Editor::contextAction(const std::string& id) {
             viewer_.objectsChanged();
             markDirty();
             toast("Saved as template " + viewer_.levelData()["CustomEnemyTemplate"][static_cast<size_t>(i)].value("ID", std::string()));
+        }
+    } else if (id == "libsave") {
+        if (json* o = objectJson(c.ref)) {
+            std::string tpl = o->value("TemplateID", std::string());
+            if (tpl.empty()) {  // one set up on the object itself: it becomes a template first
+                pushUndo();
+                const int i = enemytpl::saveObjectAsTemplate(viewer_.levelData(), *o);
+                tpl = viewer_.levelData()["CustomEnemyTemplate"][static_cast<size_t>(i)].value("ID", std::string());
+                viewer_.objectsChanged();
+                markDirty();
+            }
+            toast(saveToLibrary(tpl) ? "Saved " + tpl + " to My library" : "Could not save to My library");
         }
     } else if (id == "props") {
         clearSelection();

@@ -21,6 +21,16 @@ namespace mvr {
 
 namespace enemytpl {
 
+// Mix and match: `section` (Base / Appearance / Attack / Interaction) of `to` becomes that of `from`. The ID stays.
+void copySection(nlohmann::json& to, const nlohmann::json& from, const std::string& section);
+
+// "My library" (ours): one enemy as a file of its own: {"Maker", "Templates": [it, then the ones it names], "Texture": [its art]}.
+// A null entry when the level has no such template. `maker` is used only when the template does not name its own.
+nlohmann::json libraryEntry(const nlohmann::json& level, const std::string& id, const std::string& maker);
+// Copies an entry into a level (the level stays self-contained) and returns the template's ID there. The same enemy again
+// is not copied twice; another enemy or picture with the same ID gets a new one ("Spiker 2").
+std::string importLibraryEntry(nlohmann::json& level, const nlohmann::json& entry);
+
 enum class Kind { Int, Float, Bool, Enum, Text, Pictures, Sound, TemplateRef };
 
 struct FieldDef {
@@ -82,6 +92,8 @@ public:
 
     // index: the template's place in level["CustomEnemyTemplate"], or -1 for a new one (made, but only added on Save).
     void open(SDL_Renderer* r, const nlohmann::json& level, int index);
+    // Enemies from "My library" join the level's own as donors (call after open).
+    void addDonors(const std::vector<std::pair<std::string, nlohmann::json>>& more);
     void close();
     // SDL_RENDER_DEVICE_RESET: the preview pictures are freed; textureFor makes them again from the images.
     void forgetTextures() {
@@ -126,6 +138,8 @@ private:
     struct Btn { UiRect rc; std::string label; int id; };
 
     void buildRows();
+    std::vector<std::pair<std::string, nlohmann::json>> donors_;  // other enemies a section can be copied from (name, template)
+    size_t donor_ = 0;                                            // the next one a click on a section title takes
     void ensureVisible();
     void restart();
     void changed();  // a field changed: the preview starts again

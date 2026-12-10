@@ -83,6 +83,21 @@ static void customTileTest(SDL_Renderer* r, const std::vector<std::string>& dirs
     const bool kept = saved.raw.contains("Enemy") && saved.raw["Enemy"].size() == 1 && saved.raw["Enemy"][0].value("Type", 0) == 3068 &&
                       saved.raw["Enemy"][0].value("TemplateID", std::string()) == "Spiker" && saved.raw["CustomEnemyTemplate"][0].value("ID", std::string()) == "Spiker";
     CHECK(kept, "after save and load it is still type 3068 with its template");
+    // My library: saved with its picture and maker, placed in another level, which then carries it itself.
+    v.levelData()["Creator"] = "AzureOtter";
+    v.levelData()["Texture"] = nlohmann::json::array({{{"ID", "Art1"}, {"Width", 1}, {"Height", 1}, {"DataType", 0}, {"Data", "x"}}});
+    v.levelData()["CustomEnemyTemplate"][0]["PixelArtID"] = "Art1";
+    CHECK(ed.saveToLibrary("Spiker"), "saved to My library");
+    v.newLevel("other", false);
+    CHECK(ed.armCustom("lib:Spiker"), "it has a My library tile in another level");
+    CHECK(ed.placeForTests(100, 200) && ed.placeForTests(140, 200), "and places");
+    const nlohmann::json& lv = v.levelData();
+    CHECK(lv["CustomEnemyTemplate"].size() == 1 && lv["CustomEnemyTemplate"][0].value("Maker", std::string()) == "AzureOtter" &&
+              lv["Texture"].size() == 1 && lv["Enemy"].size() == 2 && lv["Enemy"][1].value("TemplateID", std::string()) == "Spiker",
+          "the level gets one copy of the template and its art, with the maker's name");
+    nlohmann::json mix = {{"ID", "Mine"}, {"PixelArtID", "Mine1"}};
+    enemytpl::copySection(mix, {{"ID", "Other"}, {"PixelArtID", "Theirs"}}, "Appearance");
+    CHECK(mix.value("ID", std::string()) == "Mine" && mix.value("PixelArtID", std::string()) == "Theirs", "copying a section keeps the ID");
     std::error_code ec;
     fs::remove_all(dir, ec);
 }

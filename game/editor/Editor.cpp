@@ -1269,6 +1269,13 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
         syncCustomPalette();
         return false;
     }
+    std::string tpl = current_.tpl;
+    if (tpl.rfind("lib:", 0) == 0) {  // copy the saved enemy into this level first
+        const auto it = library_.find(tpl.substr(4));
+        if (it == library_.end()) return false;
+        tpl = enemytpl::importLibraryEntry(viewer_.levelData(), it->second);
+        if (tpl.empty()) return false;
+    }
     if (!placeable(current_.type)) {  // armed by Pick or the classic ribbon: not in the game yet
         if (startOfStroke) toast(std::string(current_.name) + ": not in the game yet (File > Preferences > Show unfinished objects)");
         return false;
@@ -1322,7 +1329,7 @@ bool Editor::applyDraw(int wx, int wy, bool startOfStroke) {
     viewer_.addObject(group, placeType, wx, wy);
     json& list = viewer_.levelData()[group];
     defaultsFor(placeType, list.back());
-    if (*current_.tpl) list.back()["TemplateID"] = current_.tpl;
+    if (!tpl.empty()) list.back()["TemplateID"] = tpl;
     if (current_.type == kFallingLiftType) list.back()["BridgeType"] = 10;  // ...whose BridgeType is Fall (after once: the blue deck)
     // Platform art = palette icon (Anthony's rule): a new Semi Solid uses the tile set its icon shows in this style.
     if (current_.type == 1021)

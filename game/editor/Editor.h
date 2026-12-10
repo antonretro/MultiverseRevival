@@ -182,6 +182,8 @@ public:
     // editor instead of arming a brush.
     void syncCustomPalette();
     bool armCustom(const std::string& id);  // arms that template's tile; false when the level has none
+    // "My library": saved enemies in <saveDir>/EnemyLibrary, usable in any level.
+    bool saveToLibrary(const std::string& templateId);
     // Tests: arm a palette pick, place at a world point, is the template editor open.
     void armTypeForTests(int type) { armType(type); syncCustomPalette(); }
     bool placeForTests(int wx, int wy) { return applyDraw(wx, wy, true); }
@@ -705,6 +707,11 @@ private:
     LevelViewer& viewer_;
     const UiSkin& skin_;
     std::string saveDir_;
+    std::filesystem::path libraryDir() const;
+    void loadLibrary();
+    bool drawLibraryIcon(const std::string& stem, SDL_Rect box);
+    std::map<std::string, nlohmann::json> library_;  // by file name (the tile "lib:<name>")
+    bool libraryDirty_ = true;
     std::unique_ptr<TrueTypeFont> uiFont_;
     Mode mode_ = Mode::Edit;
     Tool tool_ = Tool::Draw;
