@@ -127,7 +127,9 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
     auto small = [](std::string id, const std::string& label) { return RibbonItem{std::move(id), lang::tr(label), 1}; };
     if (tab == 0) {  // Home (original groups and buttons; View is ours)
         out.push_back({"File", {big("new", "New"), big("open", "Open"), big("save", "Save"), small("saveas", "Save as..."),
-                                small("import", "Import..."), small("export", "Export...")}});
+                                // #122: Home is exactly full at 1280x720, so the third small button is the classic export
+                                // (File > Export level... still writes an .mmr copy; File > Export for classic (2.1)... too)
+                                small("import", "Import..."), small("exportclassic", "Export 2.1")}});
         out.push_back({"Edit", {big("undo", "Undo"), big("redo", "Redo"), small("manage", "Pixel art"),
                                 small("manage#2", "Enemy templates"), small("customblocks", "Custom blocks")}});
         out.push_back({"Play test", {big("test", "Start test"), small("fromcursor", "From cursor"),
@@ -290,6 +292,7 @@ kit::Icon ribbonIcon(const std::string& id) {
     static const std::map<std::string, kit::Icon> k = {
         {"new", kit::Icon::FileNew},        {"open", kit::Icon::Folder},       {"import", kit::Icon::Import},
         {"save", kit::Icon::Save},          {"saveas", kit::Icon::SaveAs},     {"export", kit::Icon::Export},
+        {"exportclassic", kit::Icon::Export},
         {"undo", kit::Icon::Undo},          {"redo", kit::Icon::Redo},         {"manage", kit::Icon::Squares},
         {"customblocks", kit::Icon::Grid},  {"replay", kit::Icon::Reset},
         {"theme", kit::Icon::Palette},      {"test", kit::Icon::Play},         {"fromcursor", kit::Icon::Crosshair},
@@ -352,7 +355,7 @@ void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float 
         kit::roundFrame(r_, {cx - h, cy - h * 0.55f, s, s * 0.8f}, 1, t, ink);
         kit::fill(r_, {cx - h, cy - h * 0.75f, h * 0.8f, h * 0.3f}, ink);
         if (id == "import") kit::triangle(r_, cx - h * 0.4f, cy, cx + h * 0.4f, cy, cx, cy + h * 0.5f, acc);
-    } else if (id == "save" || id == "saveas" || id == "export") {
+    } else if (id == "save" || id == "saveas" || id == "export" || id == "exportclassic") {
         kit::roundFrame(r_, {cx - h, cy - h, s, s}, 1, t, ink);
         kit::fill(r_, {cx - h * 0.5f, cy - h, h, h * 0.7f}, ink);
         kit::roundFill(r_, {cx - h * 0.55f, cy + h * 0.15f, h * 1.1f, h * 0.7f}, 0.5f, acc);

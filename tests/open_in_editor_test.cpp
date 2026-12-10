@@ -97,11 +97,11 @@ int main(int, char**) {
     CHECK(!isInFolder(src.string(), my.string()), "an official level is not in MyLevels");
 
     const FileResult c1 = copyForEditing(src.string(), my.string(), "official:Demo 2.1/Levels/1-1.sfmb_map");
-    CHECK(c1.ok && fs::path(c1.path).filename() == "1-1 (copy).sfmb_map", "the copy is named \"<name> (copy)\"");
+    CHECK(c1.ok && fs::path(c1.path).filename() == "1-1 (copy).mmr", "the copy is named \"<name> (copy)\" (an .mmr, #122)");
     CHECK(isInFolder(c1.path, my.string()), "the copy is in MyLevels (it opens itself next time)");
     CHECK(bytes(src) == before, "the official file is unchanged");
     const FileResult c2 = copyForEditing(src.string(), my.string(), "official:Demo 2.1/Levels/1-1.sfmb_map");
-    CHECK(c2.ok && fs::path(c2.path).filename() == "1-1 (copy 2).sfmb_map", "a second copy is \"(copy 2)\"");
+    CHECK(c2.ok && fs::path(c2.path).filename() == "1-1 (copy 2).mmr", "a second copy is \"(copy 2)\"");
 
     {
         const Level copy = loadLevel(c1.path);

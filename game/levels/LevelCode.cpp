@@ -8,6 +8,9 @@
 #include "engine/assets/Codec.h"
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
+#include "engine/assets/LevelFormat.h"
+#include "engine/assets/OriginalCompat.h"
+#include "engine/platform/Vfs.h"
 
 namespace mvr {
 namespace fs = std::filesystem;
@@ -268,11 +271,13 @@ FileResult saveDecodedLevel(const DecodedLevelCode& d, const std::string& myDir)
         std::string stem = sanitizeLevelName(d.info.title);
         if (stem.empty()) stem = "Shared level";
         fs::create_directories(myDir);
-        const std::string path = uniqueLevelPath(myDir, stem, ".sfmb_map");
-        std::ofstream f(path, std::ios::binary | std::ios::trunc);
-        if (!f) { r.error = "Could not write " + path; return r; }
-        f.write(reinterpret_cast<const char*>(d.file.data()), static_cast<std::streamsize>(d.file.size()));
-        if (!f) { r.error = "Could not write " + path; return r; }
+        // A code carries the original's bJson (what the server and older Revival builds read); in MyLevels it is a new
+        // save, so it lands as .mmr with the very same level JSON (#122).
+        const std::string path = uniqueLevelPath(myDir, stem, levelfile::kMmrExt);
+        if (!codec::isNeoarcBJson(d.file)) { r.error = "The code does not hold a level."; return r; }
+        const std::vector<uint8_t> bytes = encodeMmr(json::from_msgpack(codec::bJsonPayload(d.file)));
+        // The same safe write as every level save (atomic, backup kept): a crash mid-write never leaves half a file.
+        if (!vfs::writeFileSafe(path, bytes.data(), bytes.size())) { r.error = "Could not write " + path; return r; }
         r.ok = true;
         r.path = path;
     } catch (const std::exception& ex) {
@@ -291,6 +296,16 @@ bool exportLevelFile(const std::string& src, const std::string& dst, std::string
     }
 }
 
+bool exportClassicFile(const std::string& src, const std::string& dst, std::string& note, std::string& error) {
+    try {
+        note = compat::classicNote(compat::exportClassic(loadLevel(src), dst));
+        return true;
+    } catch (const std::exception& ex) {
+        error = ex.what();
+        return false;
+    }
+}
+
 FileResult importLevelFile(const std::string& src, const std::string& myDir) {
     FileResult r;
     try {
@@ -298,7 +313,7 @@ FileResult importLevelFile(const std::string& src, const std::string& myDir) {
         std::string stem = sanitizeLevelName(fs::path(src).stem().string());
         if (stem.empty()) stem = "Imported level";
         fs::create_directories(myDir);
-        const std::string path = uniqueLevelPath(myDir, stem, ".sfmb_map");
+        const std::string path = uniqueLevelPath(myDir, stem, levelfile::kMmrExt);  // a new save: .mmr (#122)
         saveLevel(lv, path);
         r.ok = true;
         r.path = path;

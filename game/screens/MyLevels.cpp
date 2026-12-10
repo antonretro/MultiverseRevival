@@ -36,7 +36,7 @@ bool MyLevels::pad(const PadEvent& p) {
 // Import from an older version (1.0 B3d): pick the old game's Mario.exe (or a level in its Resources\Map); its own levels
 // and downloads are copied into MyLevels (game/levels/ImportOld.h). The old folder is only read.
 void MyLevels::importOld() {
-    static const char kFilter[] = "Mario Multiverse (Mario.exe or a level)\0*.exe;*.sfmb_map;*.map\0All files\0*.*\0";
+    static const char kFilter[] = "Mario Multiverse (Mario.exe or a level)\0*.exe;*.mmr;*.sfmb_map;*.map\0All files\0*.*\0";
     const std::string picked = mvr::openFileDialog("Import from an older version: pick its Mario.exe",
                                                    std::string(kFilter, sizeof kFilter), "");
     if (picked.empty()) {

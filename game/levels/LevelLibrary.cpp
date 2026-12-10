@@ -14,6 +14,7 @@
 #include <nlohmann/json.hpp>
 #include "engine/assets/Level.h"
 #include "engine/assets/LevelWriter.h"
+#include "engine/assets/LevelFormat.h"
 #include "game/levels/DesignFingerprint.h"
 
 namespace mvr {
@@ -25,10 +26,7 @@ namespace {
 
 char lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
 
-bool isLevelFile(const fs::path& p) {
-    const std::string ext = p.extension().string();
-    return ext == ".sfmb_map" || ext == ".map";
-}
+bool isLevelFile(const fs::path& p) { return levelfile::isLevelPath(p); }  // .mmr, .sfmb_map, .map (#122)
 
 int64_t toUnix(fs::file_time_type t) {
 #ifdef _LIBCPP_VERSION  // libc++ (Android NDK) has no clock_cast: shift by the two clocks' "now"
@@ -91,6 +89,8 @@ std::vector<LevelInfo> scanFolder(const fs::path& dir, LevelSource source, const
     if (!fs::is_directory(dir, ec)) return out;
     for (const auto& e : fs::directory_iterator(dir, ec))
         if (e.is_regular_file() && isLevelFile(e.path())) out.push_back(infoFor(e, source, group));
+    // "X.sfmb_map" saved in Revival became "X.mmr" beside it: one card, the .mmr; the old file stays on disk (#122).
+    levelfile::dropLegacyTwins(out, [](const LevelInfo& lv) { return fs::path(lv.path); });
     std::sort(out.begin(), out.end(), [](const LevelInfo& a, const LevelInfo& b) {
         return a.mtime != b.mtime ? a.mtime > b.mtime : a.name < b.name;
     });
@@ -352,6 +352,7 @@ std::vector<LevelInfo> scanGameLevels(const std::vector<std::string>& dataDirs) 
             const std::string pack = rel.has_parent_path() ? rel.begin()->string() : std::string("Single stages");
             here.push_back(infoFor(e, LevelSource::Game, folder + " / " + pack));
         }
+        levelfile::dropLegacyTwins(here, [](const LevelInfo& lv) { return fs::path(lv.path); });  // #122
         std::sort(here.begin(), here.end(), [](const LevelInfo& a, const LevelInfo& b) {
             return a.group != b.group ? a.group < b.group : a.path < b.path;
         });
@@ -481,9 +482,29 @@ std::string sanitizeLevelName(const std::string& name) {
 }
 
 std::string uniqueLevelPath(const std::string& dir, const std::string& stem, const std::string& ext) {
-    fs::path p = fs::path(dir) / (stem + ext);
-    for (int n = 2; fs::exists(p); ++n) p = fs::path(dir) / (stem + " (" + std::to_string(n) + ")" + ext);
-    return p.string();
+    // A level name is taken by a level of ANY kind (#122): a new "X.mmr" beside an unrelated "X.sfmb_map" would hide it.
+    const bool level = levelfile::isLevelExt(ext);
+    auto taken = [&](const std::string& s) { return level ? levelfile::stemTaken(dir, s) : fs::exists(fs::path(dir) / (s + ext)); };
+    std::string s = stem;
+    for (int n = 2; taken(s); ++n) s = stem + " (" + std::to_string(n) + ")";
+    return (fs::path(dir) / (s + ext)).string();
+}
+
+// An .mmr hides its legacy twin "<stem>.sfmb_map" / ".map" in the same folder (levelfile::dropLegacyTwins). When the .mmr
+// moves (rename, delete to the trash), the twin moves with it to "<new stem><its ext>", with its backup, so it never pops
+// back up in the lists under the old name. Nothing happens for a legacy file or a level without a twin.
+static void moveLegacyTwins(const fs::path& from, const fs::path& to) {
+    if (!levelfile::isMmrPath(from)) return;
+    std::error_code ec;
+    for (const char* ext : {levelfile::kClassicExt, levelfile::kOldMapExt}) {
+        const fs::path twin = from.parent_path() / (from.stem().string() + ext);
+        if (!fs::exists(twin, ec)) continue;
+        const fs::path dst = to.parent_path() / (fs::path(to).stem().string() + ext);
+        if (fs::exists(dst, ec) && !fs::equivalent(twin, dst, ec)) continue;  // never over another file
+        fs::rename(twin, dst, ec);
+        if (ec) continue;
+        if (fs::exists(vfs::backupPathOf(twin), ec)) fs::rename(vfs::backupPathOf(twin), vfs::backupPathOf(dst), ec);
+    }
 }
 
 FileResult renameLevel(const std::string& path, const std::string& newName) {
@@ -496,12 +517,21 @@ FileResult renameLevel(const std::string& path, const std::string& newName) {
     std::error_code ec;
     // A case-only rename on Windows sees the file itself as "taken".
     if (fs::exists(dst, ec) && !fs::equivalent(src, dst, ec)) { r.error = "A level called " + name + " already exists"; return r; }
+    // Any kind counts (#122): "Y.mmr" would hide a different "Y.sfmb_map" (a case-only rename is the level itself).
+    const std::string was = src.stem().string();
+    const bool caseOnly = was.size() == name.size() &&
+                          std::equal(was.begin(), was.end(), name.begin(), [](char a, char b) { return lower(a) == lower(b); });
+    if (!caseOnly && levelfile::isLevelPath(src) && levelfile::stemTaken(src.parent_path(), name)) {
+        r.error = "A level called " + name + " already exists";
+        return r;
+    }
     fs::rename(src, dst, ec);
     if (ec) { r.error = "Rename failed: " + ec.message(); return r; }
     // Its backup (vfs::writeFileSafe) goes with it; a leftover backup under the new name is never the level's.
     std::error_code ec2;
     if (!fs::equivalent(src, dst, ec2)) fs::remove(vfs::backupPathOf(dst), ec2);
     if (fs::exists(vfs::backupPathOf(src), ec2)) fs::rename(vfs::backupPathOf(src), vfs::backupPathOf(dst), ec2);
+    moveLegacyTwins(src, dst);  // a hidden "<old>.sfmb_map" goes with it, or it would reappear under the old name (#122)
     r.ok = true;
     r.path = dst.string();
     return r;
@@ -510,10 +540,22 @@ FileResult renameLevel(const std::string& path, const std::string& newName) {
 FileResult duplicateLevel(const std::string& path) {
     FileResult r;
     const fs::path src(path);
-    const std::string dst = uniqueLevelPath(src.parent_path().string(), src.stem().string() + " (copy)", src.extension().string());
+    // A level copy is a new save, so it is an .mmr (#122); a legacy file is converted, an .mmr copied byte for byte.
+    const bool convert = levelfile::isLevelPath(src) && !levelfile::isMmrPath(src);
+    const std::string dst = uniqueLevelPath(src.parent_path().string(), src.stem().string() + " (copy)",
+                                            convert ? std::string(levelfile::kMmrExt) : src.extension().string());
     std::error_code ec;
-    fs::copy_file(src, dst, ec);
-    if (ec) { r.error = "Copy failed: " + ec.message(); return r; }
+    if (convert) {
+        try {
+            saveLevel(loadLevel(src.string()), dst);
+        } catch (const std::exception& ex) {
+            r.error = std::string("Copy failed: ") + ex.what();
+            return r;
+        }
+    } else {
+        fs::copy_file(src, dst, ec);
+        if (ec) { r.error = "Copy failed: " + ec.message(); return r; }
+    }
     fs::remove(vfs::backupPathOf(dst), ec);  // a fresh copy: no backup left from a deleted level of the same name
     r.ok = true;
     r.path = dst;
@@ -532,6 +574,7 @@ FileResult deleteLevel(const std::string& path, const std::string& trashDir) {
     if (fs::exists(path + ".credit.json", ec2)) fs::rename(path + ".credit.json", dst + ".credit.json", ec2);
     // ... and its backup (vfs::writeFileSafe): a deleted level never comes back through loadLevel's .bak fallback.
     if (fs::exists(vfs::backupPathOf(src), ec2)) fs::rename(vfs::backupPathOf(src), vfs::backupPathOf(dst), ec2);
+    moveLegacyTwins(src, dst);  // ... and a hidden legacy twin: it is the same level, so it goes to the same trash (#122)
     r.ok = true;
     r.path = dst;
     return r;
@@ -544,7 +587,7 @@ FileResult copyToMyLevels(const std::string& src, const std::string& myDir) {
         std::error_code ec;
         fs::create_directories(myDir, ec);
         const std::string stem = sanitizeLevelName(fs::path(src).stem().string());
-        r.path = uniqueLevelPath(myDir, stem.empty() ? std::string("Level") : stem, ".sfmb_map");
+        r.path = uniqueLevelPath(myDir, stem.empty() ? std::string("Level") : stem, levelfile::kMmrExt);
         saveLevel(lv, r.path);
         r.ok = true;
     } catch (const std::exception& ex) {
@@ -560,7 +603,7 @@ std::string copyLevelPath(const std::string& dir, const std::string& stem, const
     for (int n = 1;; ++n) {
         const std::string name = base + (n == 1 ? std::string(" (copy)") : " (copy " + std::to_string(n) + ")");
         const fs::path p = fs::path(dir) / (name + ext);
-        if (!fs::exists(p, ec)) return p.string();
+        if (levelfile::isLevelExt(ext) ? !levelfile::stemTaken(dir, name) : !fs::exists(p, ec)) return p.string();
     }
 }
 
@@ -576,7 +619,7 @@ FileResult copyForEditing(const std::string& src, const std::string& myDir, cons
         lv.raw["Creator"] = profile::current().name != profile::kDefaultName ? profile::current().name : std::string();
         std::error_code ec;
         fs::create_directories(myDir, ec);
-        r.path = copyLevelPath(myDir, sanitizeLevelName(fs::path(src).stem().string()), ".sfmb_map");
+        r.path = copyLevelPath(myDir, sanitizeLevelName(fs::path(src).stem().string()), levelfile::kMmrExt);
         saveLevel(lv, r.path);
         r.ok = true;
     } catch (const std::exception& ex) {

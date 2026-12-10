@@ -8,6 +8,7 @@
 #include "engine/ui/Loading.h"
 #include "engine/platform/Vfs.h"
 #include "engine/assets/LevelWriter.h"
+#include "engine/assets/LevelFormat.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cctype>
@@ -58,9 +59,9 @@ LevelViewer::LevelViewer(SDL_Renderer* r, std::vector<std::string> dataDirs, boo
         if (!vfs::exists(mapDir)) continue;
         std::vector<std::string> files;
         for (const auto& e : vfs::listRecursive(mapDir)) {
-            auto ext = e.path().extension().string();
-            if (e.is_regular_file() && (ext == ".sfmb_map" || ext == ".map")) files.push_back(e.path().string());
+            if (e.is_regular_file() && levelfile::isLevelPath(e.path())) files.push_back(e.path().string());  // .mmr too (#122)
         }
+        levelfile::dropLegacyTwins(files, [](const std::string& s) { return fs::path(s); });
         std::sort(files.begin(), files.end());
         for (auto& f : files) { levelFiles_.push_back(std::move(f)); levelRoots_.push_back(root); }
     }
@@ -3373,7 +3374,7 @@ void LevelViewer::editTiles(const std::vector<std::array<int, 3>>& edits) {
 void LevelViewer::saveLevelAs(const std::string& path, bool refreshBackup) {
     // The main stage with every sub-stage (the open one as edited), LevelViewerStages.cpp.
     const nlohmann::json doc = documentForSave();
-    const std::vector<uint8_t> bytes = encodeBJson(doc);
+    const std::vector<uint8_t> bytes = encodeLevelFile(doc, path);  // .mmr or .sfmb_map by extension (#122)
     // tmp + flush + rename (Vfs.h): a kill mid-save never leaves an empty or half-written level; the previous readable
     // copy stays as "<path>.bak" and loadLevel opens it if the file is ever damaged.
     if (!vfs::writeFileSafe(path, bytes.data(), bytes.size(), [](std::string_view s) { return levelBytesReadable(s.data(), s.size()); },
@@ -3599,6 +3600,17 @@ int LevelViewer::tileSheetCount() {
 size_t LevelViewer::addLevelFile(const std::string& path) {
     for (size_t i = 0; i < levelFiles_.size(); ++i)
         if (levelFiles_[i] == path) return i;
+    // "X.mmr" saved from "X.sfmb_map" (#122): it takes the legacy entry's place (same index), as the lists show it.
+    if (levelfile::isMmrPath(path)) {
+        const fs::path p(path);
+        for (size_t i = 0; i < levelFiles_.size(); ++i) {
+            const fs::path q(levelFiles_[i]);
+            if (!levelfile::isMmrPath(q) && q.parent_path() == p.parent_path() && q.stem() == p.stem()) {
+                levelFiles_[i] = path;
+                return i;
+            }
+        }
+    }
     levelFiles_.push_back(path);
     levelRoots_.push_back(0);
     return levelFiles_.size() - 1;

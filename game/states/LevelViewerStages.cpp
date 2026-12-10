@@ -295,7 +295,7 @@ void LevelViewer::openSkyStage() {
         if (fs::path(levelFiles_[i]).parent_path() == dir && fs::path(levelFiles_[i]).stem() == name) { idx = i; break; }
     if (idx == levelFiles_.size()) {
         std::error_code ec;
-        for (const char* ext : {".sfmb_map", ".map"})
+        for (const char* ext : {".mmr", ".sfmb_map", ".map"})  // a stage saved in Revival is the .mmr (#122)
             if (fs::exists(dir / (name + ext), ec)) { idx = addLevelFile((dir / (name + ext)).string()); break; }
     }
     if (idx == levelFiles_.size()) { SDL_Log("SkyStageName %s: no such level next to %s", name.c_str(), levelFiles_[current_].c_str()); return; }

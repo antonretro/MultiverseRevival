@@ -23,7 +23,14 @@ std::string encodeTileData16(const std::vector<uint16_t>& tiles);
 // sfmb_map layout (16-bit TileData, Version "2.4").
 nlohmann::json levelToJson(const Level& lv);
 
-// Writes levelToJson(lv) as a .sfmb_map file. Throws std::runtime_error on failure.
+// .mmr bytes (#122, docs/MMR_FORMAT.md): "Multiverse Revival Map|" + MessagePack of j plus the "MMR" block.
+std::vector<uint8_t> encodeMmr(const nlohmann::json& j);
+
+// The file bytes for `path`: .mmr -> encodeMmr, anything else -> encodeBJson (the original's .sfmb_map).
+std::vector<uint8_t> encodeLevelFile(const nlohmann::json& j, const std::string& path);
+
+// Writes levelToJson(lv) to `path` in the format its extension names (.mmr or .sfmb_map, encodeLevelFile). Throws
+// std::runtime_error on failure. Nothing here strips Revival data: a classic file without it is compat::exportClassic.
 void saveLevel(const Level& lv, const std::string& path);
 
 }  // namespace mvr

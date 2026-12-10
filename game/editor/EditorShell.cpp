@@ -18,6 +18,7 @@
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
+#include "engine/assets/LevelFormat.h"
 #include <filesystem>
 #include <fstream>
 #include "engine/audio/Audio.h"
@@ -949,7 +950,7 @@ void Editor::askLeave(std::function<void()> then) {
                 else if (k == 1) {
                     // Don't save: the auto-save is set aside (never deleted), so opening the level again offers no restore.
                     std::error_code ec;
-                    if (fs::exists(autosave, ec)) fs::rename(autosave, fs::path(autosave).replace_extension(".discarded.sfmb_map"), ec);
+                    if (fs::exists(autosave, ec)) fs::rename(autosave, fs::path(autosave).replace_extension(".discarded.mmr"), ec);
                     dirty_ = false;
                     then();
                 }
@@ -958,7 +959,7 @@ void Editor::askLeave(std::function<void()> then) {
 }
 
 fs::path Editor::autoSavePath() const {
-    return fs::path(saveDir_) / ".AutoSave" / (viewer_.worldName() + ".sfmb_map");
+    return fs::path(saveDir_) / ".AutoSave" / (viewer_.worldName() + levelfile::kMmrExt);  // .mmr (#122)
 }
 
 UiRect Editor::homeAskRect() const {
@@ -1014,7 +1015,8 @@ bool Editor::handleHomeAsk(const SDL_Event& e) {
 // An auto-save of this level newer than its file (a crash, or a "Don't save" by mistake): offer it back.
 void Editor::offerRestore() {
     std::error_code ec;
-    const fs::path autosave = autoSavePath();
+    fs::path autosave = autoSavePath();
+    if (!fs::exists(autosave, ec)) autosave.replace_extension(levelfile::kClassicExt);  // one made before .mmr (#122)
     if (!fs::exists(autosave, ec)) return;
     const std::string file = viewer_.currentFile();
     // A level with no file yet (File > New) has nothing to restore over: its auto-save would always look newer.
@@ -1032,7 +1034,7 @@ void Editor::offerRestore() {
                         toast(std::string("Restore failed: ") + ex.what());
                     }
                 } else {  // kept aside, never deleted
-                    fs::rename(autosave, fs::path(autosave).replace_extension(".discarded.sfmb_map"), e2);
+                    fs::rename(autosave, fs::path(autosave).replace_extension(".discarded" + autosave.extension().string()), e2);
                 }
             }};
 }
@@ -2130,9 +2132,12 @@ bool Editor::handleShellEvent(const SDL_Event& e) {
     mouseX_ = x;
     mouseY_ = y;
     if (const int ti = toasts_.actionAt(static_cast<float>(x), static_cast<float>(y)); ti >= 0) {  // a toast's Undo
-        if (toasts_.takeAction(ti) == "Undo") {
+        const std::string act = toasts_.takeAction(ti);
+        if (act == "Undo") {
             if (deleteUndoSize_ && undo_.size() == deleteUndoSize_) undo();
             else toast("Other changes came after it: Edit > Undo or the History panel");
+        } else if (act == "Export classic") {
+            exportClassic();  // the save note's button (#122)
         }
         return true;
     }

@@ -1,8 +1,10 @@
 #include "engine/assets/OriginalCompat.h"
 #include <algorithm>
 #include <set>
+#include <stdexcept>
 #include "engine/assets/AbilityFlag.h"
 #include "engine/assets/LevelWriter.h"
+#include "engine/platform/Vfs.h"
 
 namespace mvr::compat {
 namespace {
@@ -96,10 +98,11 @@ std::vector<std::string> revivalOnlyFeatures(const Level& lv) {
 
     // Objects, fields.
     std::set<int> badTypes;
-    bool layers = false, mvrObjectData = false;
+    bool layers = false, mvrObjectData = false, itemWings = false;
     for (const char* group : kObjectLists) {
         auto it = raw.find(group);
         if (it == raw.end() || !it->is_array()) continue;
+        const bool items = std::string(group) == "Item";
         for (const json& o : *it) {
             if (!o.is_object()) continue;
             const int type = o.value("Type", 0);
@@ -107,6 +110,7 @@ std::vector<std::string> revivalOnlyFeatures(const Level& lv) {
             for (auto f = o.begin(); f != o.end(); ++f) {
                 if (f.key() == "Layer") layers = true;
                 else if (startsWithMvr(f.key())) mvrObjectData = true;
+                else if (items && f.key() == "Winged") itemWings = true;
             }
         }
     }
@@ -117,6 +121,7 @@ std::vector<std::string> revivalOnlyFeatures(const Level& lv) {
         add(out, s + ")");
     }
     if (layers) add(out, "object layers");
+    if (itemWings) add(out, "wings on items");
 
     // Level-level fields.
     bool mvrData = mvrObjectData;
@@ -198,6 +203,160 @@ OriginalCopy makeOriginalCopy(const Level& lv) {
     if (total) c.converted.push_back("slopes -> stairs (" + std::to_string(total) + " tiles)");
     c.remaining = revivalOnlyFeatures(c.level);
     return c;
+}
+
+// ---------------------------------------------------------------- Export for classic (2.1), #122
+
+namespace {
+
+// Counted removals, merged across the main stage and its sub-stages: "wings on items" -> 3.
+struct Tally {
+    std::vector<std::pair<std::string, int>> rows;
+    void bump(const std::string& what, int n = 1) {
+        if (n <= 0) return;
+        for (auto& [k, v] : rows)
+            if (k == what) { v += n; return; }
+        rows.emplace_back(what, n);
+    }
+};
+
+// Strips one stage in place. `sub`: a SubStage entry (its own keys, "Name"..., are not level keys and stay).
+void stripStage(Level& lv, bool sub, Tally& removed) {
+    json& raw = lv.raw;
+    if (!raw.is_object()) return;
+
+    // Ability cards the original lacks.
+    if (auto f = ability::read(raw)) {
+        int flags = *f;
+        for (int i = 0; i < ability::kCount; ++i) {
+            const int bit = ability::kAll[i].bit;
+            if (bit > ability::SuperJump && (flags & bit)) {
+                removed.bump(std::string(ability::kAll[i].label) + " card");
+                flags &= ~bit;
+            }
+        }
+        raw["AbilityFlag"] = flags;
+        if (lv.abilityFlag >= 0) lv.abilityFlag = flags;
+    }
+
+    // Tiles (slopes were already converted by makeOriginalCopy).
+    if (tilesMatchGrid(lv)) {
+        int custom = 0, other = 0;
+        for (uint16_t& t : lv.tiles) {
+            if (t == 0 || isOriginalTile(t)) continue;
+            (t >= kCustomFirst && t <= kCustomLast ? custom : other)++;
+            t = 0;
+        }
+        removed.bump("custom blocks", custom);
+        removed.bump("new tiles", other);
+    }
+
+    // Objects and their fields.
+    for (const char* group : kObjectLists) {
+        auto it = raw.find(group);
+        if (it == raw.end() || !it->is_array()) continue;
+        const bool items = std::string(group) == "Item";
+        json kept = json::array();
+        for (json& o : *it) {
+            if (!o.is_object()) { kept.push_back(std::move(o)); continue; }
+            if (!isOriginalObjectType(o.value("Type", 0))) { removed.bump("new objects"); continue; }
+            std::vector<std::string> drop;
+            for (auto f = o.begin(); f != o.end(); ++f) {
+                if (f.key() == "Layer") { drop.push_back(f.key()); removed.bump("object layers"); }
+                else if (startsWithMvr(f.key())) { drop.push_back(f.key()); removed.bump("Revival object data"); }
+                else if (items && f.key() == "Winged") { drop.push_back(f.key()); removed.bump("wings on items"); }
+            }
+            for (const auto& k : drop) o.erase(k);
+            kept.push_back(std::move(o));
+        }
+        *it = kept.empty() ? json(nullptr) : std::move(kept);
+    }
+
+    // Level fields.
+    std::vector<std::string> drop;
+    for (auto f = raw.begin(); f != raw.end(); ++f) {
+        const std::string& k = f.key();
+        if (startsWithMvr(k) || k == "CostumePool" || k == "CostumePoolOnce") { drop.push_back(k); removed.bump("Revival data"); }
+        // A SubStage entry also has its "Name" (the only extra key in the 90 sub-stages of the 2.1 / 2019 / 7.8 data). [C]
+        else if (!originalLevelKeys().count(k) && !(sub && k == "Name")) { drop.push_back(k); removed.bump("level field " + k); }
+    }
+    for (const auto& k : drop) raw.erase(k);
+    // The level bot settings (Design.Bot): makeOriginalCopy drops the main stage's; a sub-stage's go here (#122 review).
+    if (sub && hasBotSettings(lv)) {
+        stripBotSettings(lv);
+        removed.bump("level bot settings");
+    }
+
+    // Style: a Revival-made one has no art in 2.1; SMB is the style every original install has. [ours]
+    const std::string style = raw.value("GameTheme", std::string());
+    if (revivalStyles().count(style)) {
+        raw["GameTheme"] = "SMB";
+        lv.gameTheme = "SMB";
+        removed.bump(style + " style (now SMB)");
+    }
+    refreshObjects(lv);
+}
+
+}  // namespace
+
+ClassicExport makeClassicExport(const Level& lv) {
+    ClassicExport e;
+    OriginalCopy main = makeOriginalCopy(lv);
+    e.level = std::move(main.level);
+    e.converted = std::move(main.converted);
+    Tally removed;
+    stripStage(e.level, false, removed);
+
+    // Sub-stages: each entry is level JSON of its own; tiles are re-encoded only when something changed.
+    auto subs = e.level.raw.find("SubStage");
+    if (subs != e.level.raw.end() && subs->is_array()) {
+        int subSlopes = 0;
+        for (json& s : *subs) {
+            if (!s.is_object()) continue;
+            try {
+                const Level before = levelFromJson(s, s.value("Name", std::string()));
+                OriginalCopy c = makeOriginalCopy(before);
+                if (tilesMatchGrid(before))
+                    for (uint16_t t : before.tiles) subSlopes += (t >= kSlopeFirst && t <= kSlopeLast) ? 1 : 0;
+                Level& sl = c.level;
+                // Strip the entry's own JSON, not levelFromJson's normalised copy (a 2019 sub-stage's item Index values
+                // are renumbered there): only fields and objects are dropped, TileData is re-encoded only when tiles change.
+                sl.raw = s;
+                Tally mine;
+                stripStage(sl, true, mine);
+                // A sub-stage with nothing to strip stays exactly as it was (levelFromJson normalises a few keys).
+                if (mine.rows.empty() && sl.tiles == before.tiles) continue;
+                for (const auto& [what, n] : mine.rows) removed.bump(what, n);
+                json out = sl.raw;
+                if (sl.tiles != before.tiles) out["TileData"] = encodeTileData16(sl.tiles);
+                s = std::move(out);
+            } catch (const std::exception&) {
+                // An unreadable sub-stage is left as it was; the original reports it the same way it would before.
+            }
+        }
+        if (subSlopes) e.converted.push_back("slopes -> stairs in sub-stages (" + std::to_string(subSlopes) + " tiles)");
+    }
+
+    for (const auto& [what, n] : removed.rows) e.removed.push_back(n > 1 ? what + " (" + std::to_string(n) + ")" : what);
+    e.remaining = revivalOnlyFeatures(e.level);
+    return e;
+}
+
+ClassicExport exportClassic(const Level& lv, const std::string& path) {
+    ClassicExport e = makeClassicExport(lv);
+    const std::vector<uint8_t> bytes = encodeBJson(levelToJson(e.level));  // always the original's bJson, whatever the name
+    if (!vfs::writeFileSafe(path, bytes.data(), bytes.size(), [](std::string_view s) { return levelBytesReadable(s.data(), s.size()); }))
+        throw std::runtime_error("cannot write " + path);
+    return e;
+}
+
+std::string classicNote(const ClassicExport& e) {
+    std::vector<std::string> all = e.removed;
+    all.insert(all.end(), e.converted.begin(), e.converted.end());
+    if (all.empty()) return "Nothing removed: it plays the same in 2.1";
+    std::string s = "Removed for 2.1: ";
+    for (size_t i = 0; i < all.size(); ++i) s += (i ? ", " : "") + all[i];
+    return s;
 }
 
 bool saveForOriginal(const Level& lv, const std::string& path, std::vector<std::string>* reasons) {

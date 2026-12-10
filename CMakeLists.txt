@@ -1233,6 +1233,12 @@ target_link_libraries(mvr_original_compat_tests PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_original_compat_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# .mmr level format (#122, docs/MMR_FORMAT.md): build/mvr_levels_mmr_tests [game data folder ...]
+add_executable(mvr_levels_mmr_tests tests/mmr_format_test.cpp)
+target_link_libraries(mvr_levels_mmr_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_levels_mmr_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Tool: build/mvr_level_compat <level> [--export out.sfmb_map] [--original-copy out.sfmb_map]
 add_executable(mvr_level_compat tools/level_compat_main.cpp)
 target_link_libraries(mvr_level_compat PRIVATE mvr_engine)

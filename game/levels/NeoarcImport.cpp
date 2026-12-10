@@ -70,7 +70,7 @@ NeoarcImportResult importAsMine(const std::string& downloadedPath, const std::st
         fs::create_directories(myDir, ec);
         std::string stem = sanitizeLevelName(lv.title.empty() ? fs::path(downloadedPath).stem().string() : lv.title);
         if (stem.empty()) stem = "Level";
-        r.levelPath = uniqueLevelPath(myDir, stem, ".sfmb_map");
+        r.levelPath = uniqueLevelPath(myDir, stem, ".mmr");  // the player's copy is a new save: .mmr (#122)
         saveLevel(lv, r.levelPath);
         const fs::path lib = fs::path(myDir) / "Library";
         const std::string source = "neoarc:" + threadId;

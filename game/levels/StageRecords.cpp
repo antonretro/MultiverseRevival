@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iterator>
 #include <nlohmann/json.hpp>
+#include "engine/assets/LevelFormat.h"
 #include "engine/platform/Vfs.h"
 
 namespace mvr {
@@ -48,12 +49,21 @@ bool StageRecords::save() const {
     return vfs::writeFileSafe(path_, j.dump(2), jsonObjectText);  // tmp + flush + rename, the last good copy as .bak
 }
 
+// "x.mmr" saved from "x.sfmb_map" (#122) keeps that level's records: the legacy key is read when the .mmr has none.
+static std::string legacyKey(const std::string& key) { return levelfile::legacyKeyOf(key); }  // "X.MMR" too
+
 StageRecords::Record StageRecords::get(const std::string& key) const {
     auto it = map_.find(key);
+    if (it == map_.end()) {
+        const std::string old = legacyKey(key);
+        if (!old.empty()) it = map_.find(old);
+    }
     return it == map_.end() ? Record{} : it->second;
 }
 
 StageRecords::Result StageRecords::add(const std::string& key, int64_t timeMs, int score) {
+    if (!map_.count(key))
+        if (const std::string old = legacyKey(key); !old.empty() && map_.count(old)) map_[key] = map_[old];
     Record& r = map_[key];
     Result out;
     if (timeMs >= 0 && (r.timeMs < 0 || timeMs < r.timeMs)) { r.timeMs = timeMs; out.newTime = true; }
