@@ -1276,6 +1276,7 @@ void LevelViewer::updateItems() {
     const std::vector<SolidBox>* crates = crateBoxes();  // crates are solid to items (TileCollision.h SolidBox) [C 2.1]
     for (Item& it : items_) {
         it.setTarget(player_.x(), starTicks_ > 0);
+        it.setLevelBottom(static_cast<float>(level_.heightTiles * T));  // tall stages: not the old fixed y 4096 (bug #71)
         it.tick(collide, stageGravity_, crates);
         if (!it.collectable()) continue;
         const bool touch = std::fabs(it.x() - player_.x()) < 7 + player_.halfWidth() &&
