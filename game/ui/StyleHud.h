@@ -69,6 +69,7 @@ public:
     }
 
     static HudLook lookFor(std::string_view style);
+    static bool showsClearBanner(std::string_view style) { return lookFor(style) != HudLook::SMB; }
     static const char* lookName(HudLook look);
 
     // What configure() found (for tests and docs).
