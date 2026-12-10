@@ -458,6 +458,8 @@ const char* StyleHud::bannerText(Hud::Banner b) {
 }
 
 void StyleHud::drawBanner(SDL_Renderer* r, Hud::Banner b, int cx, int cy) const {
+    // SMB1-look games (and SML1) write nothing when a stage is cleared; the others keep the line.
+    if (b == Hud::Banner::StageClear && !showsClearBanner(style_)) return;
     if (!shared_ || !sharedTex_) return;
     if (!hasOwnBanner(b)) {  // no picture of its own: the style's own letters, big (kit::headline)
         // (cx, cy) are UI units under the UI pass's render scale; the kit canvas has its own scale.

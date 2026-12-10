@@ -1619,6 +1619,14 @@ void LevelViewer::updateBatch3() {
             goalAllowed();  // met: keeps Mario's state for the STAGE CLEAR rows
             playSE("Goal");
             beginGoalEnd("HitGoalBox", true);
+            goalBoxEnd_ = true;
+            goalClearEnemies();  // GameStateHitGoalBox entry (7.8)
+            score_ += gb.cardPoints();
+            ScoreFx s;
+            s.x = gb.x() + 12.0f;
+            s.y = gb.y() - 16.0f;
+            s.points = gb.cardPoints();
+            scoreFx_.push_back(s);
         }
     }
     for (MagicOrb& orb : b3_.magicOrbs) {
@@ -2378,9 +2386,10 @@ void LevelViewer::drawBatch3(int cx, int cy) {
         const SpriteSheet* s = mo;
         SDL_Texture* t = moTex;
         if (sheetWithFrame("MapObject", 0x4b, s, t)) drawFrame(s, t, 0x4b, gb.x(), gb.y(), cx, cy);
-        const int cardFi = 2 + gb.cardFrame();  // 2 = Mushroom, 3 = Flower, 4 = Star
-        if (itemSheet && itemTex) {
-            drawFrame(itemSheet, itemTex, cardFi, gb.x(), gb.hit() ? gb.cardY() : (gb.y() - 6.0f), cx, cy);
+        if (itemSheet && itemTex) {  // the card flips see-through while it flies, then stays at twice the size (7.8)
+            SDL_SetTextureAlphaMod(itemTex, gb.cardAlpha());
+            drawFrame(itemSheet, itemTex, gb.cardFrame(), gb.x(), gb.cardY(), cx, cy, false, 0, gb.cardScaleX(), gb.cardScaleY());
+            SDL_SetTextureAlphaMod(itemTex, 255);
         }
     }
     for (const MagicOrb& orb : band(b3_.magicOrbs, ObjBand::Low)) { const auto lerpHere = lerpScope(b3_.magicOrbs, orb);
