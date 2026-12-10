@@ -1552,11 +1552,16 @@ void LevelViewer::updateBatch3() {
     }
 
     // Conveyor Belts (6030).
+    // Solid top (ConveyorBelt.h "Collision", confirmed): Mario lands on it when his feet cross its top, then it carries him. It used
+    // to carry only a Mario already on the ground (the belt was no floor), and moved him with player_.spawn, which reset his state
+    // every tick (#99).
     for (const ConveyorBelt& cb : b3_.conveyors) {
+        const float py = player_.y(), px = player_.x(), hw = player_.halfWidth();
+        if (player_.vy() >= 0.0f && px + hw > cb.left() && px - hw < cb.right() && py >= cb.top() - 0.01f &&
+            py - player_.vy() <= cb.top() + 4.0f && py <= cb.top() + 8.0f)
+            player_.standOn(cb.top());
         float nx = player_.x();
-        if (player_.onGround() && cb.applyMotion(nx, player_.y())) {
-            player_.spawn(nx, player_.y());
-        }
+        if (player_.onGround() && cb.applyMotion(nx, player_.y())) player_.shift(nx - player_.x(), 0.0f);
     }
 
     // POW Blocks (6026, 6047, 6048). Carried like a shell (card CarryObject 0x1): PowBlock answers the "can be carried" query
@@ -1931,9 +1936,15 @@ void LevelViewer::updateBatch3() {
     tickDeathGhosts();
 
     // Wigglers (3039).
-    auto solidCheck = [this](int tx, int ty) {
+    // Crates are solid to enemies (Demo 2.1 Crate FUN_00503db0; the plain Enemy already takes them as SolidBox): the Batch 3 walkers
+    // (Wiggler, Rex, Goombud...) walked straight through them (row 64). A tile counts as solid while a crate box covers it.
+    const std::vector<SolidBox>* crateBx = crateBoxes();
+    auto solidCheck = [this, crateBx](int tx, int ty) {
         for (const auto& es : b3_.enemyStops)
             if (es.contains(tx, ty)) return true;
+        if (crateBx)
+            for (const SolidBox& sb : *crateBx)
+                if (sb.r > tx * T + 2.0f && sb.l < (tx + 1) * T - 2.0f && sb.b > ty * T + 2.0f && sb.t < (ty + 1) * T - 2.0f) return true;
         return collisionAt(tx, ty) == TileCollision::Solid;
     };
     for (Wiggler& w : b3_.wigglers) {
@@ -2275,12 +2286,28 @@ void LevelViewer::drawBatch3(int cx, int cy) {
     }
 
     // Cannons (6024) & Cannon Balls (3037).
-    for (const Cannon& c : band(b3_.cannons, ObjBand::Low)) {
-        enemyFrame(6024, "Cannon", 0x89, c.x(), c.y() - 8.0f, false, c.direction() * 45.0);
-        enemyFrame(6024, "Idle", 0x88, c.x(), c.y(), false, 0.0);
-        for (const CannonBall& ball : c.balls()) {
-            if (!ball.active()) continue;
-            enemyFrame(3037, "Idle", 0x99, ball.x(), ball.y(), ball.vx() > 0);
+    // Every E_Cannon sheet in the data (NSMB, NSMBU, NSMBWii, MarioInKA, CandyArcade, the packs) names its parts "Head",
+    // "Body" and "CannonBall"; the old names "Cannon" / "Idle" matched none, so every style drew the shared Enemy frames
+    // 0x89 / 0x88 / 0x99 (SMW-looking art in NSMBU, #117). The sheet's names first, the old names and frames as the fallback.
+    // The head keeps the 8 px lift: the sheets' Head / Body offsets are bottom anchored like the shared frames.
+    // Head angle: every head picture (E_Cannon Head, shared 0x89) points UP, and Direction is 0 right, 1 down-right, 2 down,
+    // ... 6 up, 7 up-right (Cannon.h, the same table the ball flies by). So the head turns direction * 45 + 90 degrees
+    // (SDL turns clockwise). It turned direction * 45 from up: Direction 5 (up-left, Auto Ship) pointed down-left at the
+    // ground while its balls flew up-left, and Direction 0 pointed up while firing right (#117).
+    {
+        const ESheet* ces = enemySheet(6024);
+        auto has = [&](const char* n) { const SpriteAnimation* a = ces ? ces->sheet.animation(n) : nullptr; return a && !a->frames.empty(); };
+        const char* headAnim = has("Head") ? "Head" : "Cannon";
+        const char* bodyAnim = has("Body") ? "Body" : "Idle";
+        const bool sheetBall = has("CannonBall");
+        for (const Cannon& c : band(b3_.cannons, ObjBand::Low)) {
+            enemyFrame(6024, headAnim, 0x89, c.x(), c.y() - 8.0f, false, c.direction() * 45.0 + 90.0);
+            enemyFrame(6024, bodyAnim, 0x88, c.x(), c.y(), false, 0.0);
+            for (const CannonBall& ball : c.balls()) {
+                if (!ball.active()) continue;
+                if (sheetBall) enemyFrame(6024, "CannonBall", 0x99, ball.x(), ball.y(), ball.vx() > 0);
+                else enemyFrame(3037, "Idle", 0x99, ball.x(), ball.y(), ball.vx() > 0);
+            }
         }
     }
 

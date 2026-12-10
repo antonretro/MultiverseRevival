@@ -1008,11 +1008,11 @@ int LevelViewer::knockEnemiesOnBlock(int tx, int ty) {
     // `feet` = the enemy's feet y (HammerBro and friends report y() as feet too); standing on the block = feet at its top.
     const auto on = [&](float x, float feet) { return std::fabs(x - bcx) < T && std::fabs(feet - top) < 2.0f; };
     for (Enemy& e : enemies_)
-        if (e.state() != Enemy::State::Gone && on(e.x(), e.y())) { e.knockAway(bcx); ++n; }
+        if (e.state() != Enemy::State::Gone && e.state() != Enemy::State::KnockedAway && on(e.x(), e.y())) { e.knockAway(bcx); ++n; playSE("Kicked"); awardKill(100); }  // kick sound + points (rows 56 / 73)
     // The Bros, Dry Bones, Blooper ... : the same message in 7.8 (they all run EnemyObjectBase's knocked-away state); [I] per class.
     const auto each = [&](auto& list) {
         for (auto& e : list)
-            if (!e.gone() && !e.knockedAway() && on(e.x(), e.y())) { e.knockAway(bcx); ++n; }
+            if (!e.gone() && !e.knockedAway() && on(e.x(), e.y())) { e.knockAway(bcx); ++n; playSE("Kicked"); awardKill(100); }
     };
     each(b1_.hammerBros);
     each(b1_.fireBros);
@@ -3694,6 +3694,8 @@ const std::vector<SolidBox>* LevelViewer::crateBoxes() {
     crateBoxes_.clear();
     for (const StageGizmo& g : b3_.gizmos)
         if (StageGizmo::isCrate(g)) crateBoxes_.push_back(g.solidBox());
+    // Conveyor belts (6030) are solid ground for enemies and items too (#99).
+    for (const ConveyorBelt& cb : b3_.conveyors) crateBoxes_.push_back({cb.left(), cb.top(), cb.right(), cb.bottom()});
     return crateBoxes_.empty() ? nullptr : &crateBoxes_;
 }
 
@@ -3739,6 +3741,9 @@ void LevelViewer::updateEnemies() {
     for (Enemy& e : enemies_) {
         if (wokeThisTick.count(&e)) continue;
         e.tick(collide, stageGravity_, player_.x(), player_.y(), crates);
+        if (e.standing())  // a conveyor belt carries what stands on it (#99)
+            for (const ConveyorBelt& cb : b3_.conveyors)
+                if (e.x() > cb.left() && e.x() < cb.right() && std::fabs(e.y() - cb.top()) <= 1.0f) { e.shiftBy(cb.velocityX(), 0.0f); break; }
         // Ice-frozen enemy (Ice Ball) floats in water like the Demo 2.1 FrozenIce block (Enemy::floatFrozen). Water is
         // tested at the block's middle [I]. Only the ice freeze: the Stopwatch freeze never calls Enemy::freeze.
         if (e.frozen()) e.floatFrozen(objectInWater(e.x(), e.y() - e.height() * 0.5f), stageGravity_, collide, floatRand());

@@ -634,8 +634,12 @@ def m_flag(col=GREEN, w=16):
 
 def m_goal_flag():
     im = new(13, 14)
+    # The castle-top flag (2.1 frames 5-7: a white flag with a star on a short pole), so a pencil star, not an X: an X
+    # box reads as a missing-sprite placeholder.
     rect(im, 0, 0, 12, 9, INK, PAPER)
-    line(im, (3, 2), (9, 7)); line(im, (9, 2), (3, 7))
+    pts = [(6, 1), (7, 4), (10, 4), (8, 6), (9, 8), (6, 7), (3, 8), (4, 6), (2, 4), (5, 4), (6, 1)]
+    for a, b in zip(pts, pts[1:]): line(im, a, b, RED)
+    line(im, (6, 10), (6, 13), INK)                       # the pole stub under the flag
     return im
 
 
