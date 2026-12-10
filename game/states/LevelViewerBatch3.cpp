@@ -610,8 +610,15 @@ void LevelViewer::spawnBatch3() {
                 case 6038:
                     b3_.weather.windActive = true;
                     {  // blows only inside its own box: Width tiles centred on X, Height tiles up from Y [C: Mario78 Wind.c vf50 editor box; I: draw check]
-                        const float wx = num(o, "Width", 1) * 8.0f, wh = num(o, "Height", 1) * 16.0f;
-                        b3_.weather.windAreas.push_back({x - wx, y - wh, x + wx, y});
+                        // Defaults Width 10 / Height 16 / Force 0.5 (2.1 ctor [C]; ours had 1 / 1 / 0.6, so Tree Valley's Winds with no
+                        // Height key were a 16 px strip at the stage bottom that froze a falling Mario in the pit).
+                        const float wx = num(o, "Width", 10) * 8.0f, wh = num(o, "Height", 16) * 16.0f;
+                        WeatherEffect::WindArea w;
+                        w.box = {x - wx, y - wh, x + wx, y};
+                        if (auto f = o.find("Force"); f != o.end() && f->is_number()) w.force = f->get<float>();
+                        w.force = std::clamp(w.force, 0.01f, 3.0f);
+                        w.subType = num(o, "SubType", 0);
+                        b3_.weather.windAreas.push_back(w);
                     }
                     break;
                 case 6039:
@@ -1450,11 +1457,21 @@ void LevelViewer::updateBatch3() {
     // Weather Wind (6038).
     if (b3_.weather.windActive) {
         const float px = player_.x(), py = player_.y();
-        for (const auto& a : b3_.weather.windAreas)
-            if (px >= a[0] && px <= a[2] && py >= a[1] && py <= a[3]) {  // only inside a Wind's box (stage-wide before: Mario drifted from tick 1 in 30 stages)
-                player_.spawn(px + b3_.weather.windVx, py);
-                break;
-            }
+        for (const auto& w : b3_.weather.windAreas) {
+            const auto& a = w.box;
+            if (!(px >= a[0] && px <= a[2] && py >= a[1] && py <= a[3])) continue;  // only inside a Wind's box (stage-wide before: Mario drifted from tick 1 in 30 stages)
+            // X only, like the original (7.8 FUN_0044b450 [C]): speed, jump and fall carry on. It called spawn() here, which zeroed
+            // the speeds and the ground flag every tick: a Mario who fell into a Wind hung there, unable to move (Tree Valley, Beta 6).
+            const float dx = WeatherEffect::windStep(w, px);
+            if (dx == 0.0f) break;
+            const float edge = px + (dx > 0 ? player_.halfWidth() : -player_.halfWidth()) + dx;
+            const int tx = static_cast<int>(std::floor(edge / T));
+            bool wall = false;  // the original skips the push when Mario is against a wall on that side (vfunc +0x48)
+            for (const float yy : {py - 1.0f, py - player_.height() * 0.5f, py - player_.height() + 1.0f})
+                if (collisionAt(tx, static_cast<int>(std::floor(yy / T))) == TileCollision::Solid) wall = true;
+            if (!wall) player_.setFeetX(px + dx);
+            break;
+        }
     }
 
     // Enemy & Object Generators (6012, 6035, 6004).

@@ -285,8 +285,27 @@ struct RainDrop {
 };
 struct WeatherEffect {
     bool windActive = false;
-    float windVx = 0.6f;
-    std::vector<std::array<float, 4>> windAreas;  // left, top, right, bottom in px (Wind.c vf50: Width * 16 centred on x, Height * 16 up from y)
+    // One 6038 Wind. Box: left, top, right, bottom in px (Wind.c vf50: Width * 16 centred on x, Height * 16 up from y).
+    // Defaults Width 10, Height 16, Force 0.5, SubType 0 (Demo 2.1 factory FUN_004cdfc0 case 0x1796, fields 0x4c..0x51 [C]).
+    // Force is clamped to 0.01..3 at stage start (7.8 Wind vfunction38 [C]).
+    struct WindArea {
+        std::array<float, 4> box{};
+        float force = 0.5f;
+        int subType = 0;  // 0 blows left, 1 right, 2 toward the box's centre line (7.8 FUN_0044b450 [C])
+    };
+    std::vector<WindArea> windAreas;
+    // The push (7.8 FUN_0044b450, called from ControllableObject::OnApplyEvent case 0x1796 [C]): Mario's X moves by Force
+    // toward the wind's side unless a wall is there; his speed and state are never touched. Returns the X step (0 = none).
+    // Ours keeps SubType 2 simple: Force toward the centre line [I: the original also scales it near the edges].
+    static float windStep(const WindArea& w, float px) {
+        if (w.subType == 0) return -w.force;
+        if (w.subType == 1) return w.force;
+        if (w.subType == 2) {
+            const float mid = (w.box[0] + w.box[2]) * 0.5f;
+            return px < mid ? w.force : px > mid ? -w.force : 0.0f;
+        }
+        return 0.0f;
+    }
     bool rainActive = false;
     std::vector<RainArea> rains;
     std::vector<RainDrop> drops;
