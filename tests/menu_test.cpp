@@ -609,6 +609,8 @@ int main(int, char**) {
             CHECK(!back.perGameHud && o.config.toJson().find("\"HudStyle\": \"Multiverse\"") != std::string::npos, "HudStyle is saved and loaded");
         }
         o.config.perGameHud = true;
+        o.update(press(&UiInput::down));  // Run speed meter (#118, 39e0e1e1: the LOOK row after HUD style)
+        CHECK(o.focusItem() == OptionsScreen::kRunMeter, "LOOK: the run speed meter row follows HUD style");
         o.update(press(&UiInput::down));  // Accent colour
         CHECK(o.focusItem() == OptionsScreen::kAccent && o.config.uiAccent == 0, "Accent colour follows the style by default");
         CHECK(o.update(press(&UiInput::right)) == OptionsScreen::Action::Changed && o.config.uiAccent == 1, "Right picks AntonCut Red");
@@ -651,6 +653,8 @@ int main(int, char**) {
             ny.fromJson("{\"Logo\": \"New Year\"}");
             CHECK(odd.logo == "Auto" && none.logo == "Auto" && ny.logo == "New Year", "Logo: unknown / missing reads Auto");
         }
+        o.update(press(&UiInput::down));  // Short style names (#109, a14a1549: the LOOK row after Logo, Off by default)
+        CHECK(o.focusItem() == OptionsScreen::kShortStyleNames && !o.config.shortStyleNames, "LOOK: Short style names follows Logo, Off by default");
         o.update(press(&UiInput::down));  // Header font (Beta 5.1 row 46)
         o.update(press(&UiInput::down));  // Menu text (b55)
         o.update(press(&UiInput::down));  // UI theme (design pass): one list for the menus and the editor
@@ -975,8 +979,12 @@ int main(int, char**) {
                 }
                 // NPC TextRendering: WordWrap off keeps each "\n" paragraph on one line (2 lines -> 1 page); a smaller TextFont
                 // (Tiny) fits more per line than ThemeFont.
-                CHECK(layoutDialogue(longText, 120, 2, 0, 6, false).pages == 1 && layoutDialogue(longText, 120, 1, 0, 6, true).pages > 2,
+                // #62b (cff651f6): a WordWrap-off line wider than the box still wraps, so the "own new lines only" case uses a box
+                // wide enough for each paragraph.
+                CHECK(layoutDialogue(longText, 2000, 2, 0, 6, false).pages == 1 && layoutDialogue(longText, 120, 1, 0, 6, true).pages > 2,
                       "dialogue: WordWrap off breaks only at the text's own new lines");
+                CHECK(layoutDialogue(longText, 120, 2, 0, 6, false).pages > 1,
+                      "dialogue: WordWrap off still wraps a line wider than the box (#62b)");
                 CHECK(layoutDialogue(longText, 120, 2, 0, 6 * 0.75f).pages <= layoutDialogue(longText, 120, 2, 0, 6 * 1.25f).pages,
                       "dialogue: Tiny text needs no more pages than ThemeFont text");
                 {  // Beta 6 #29: each page reports per-byte flags for the typewriter: a line end on each line's last byte, emphasis words

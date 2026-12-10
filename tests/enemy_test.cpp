@@ -519,7 +519,8 @@ int main() {
         Enemy galoomba(Enemy::Kind::Goomba, 160, 160);
         galoomba.setType(3043);
         galoomba.setWinged(true);
-        CHECK(!galoomba.winged(), "Galoomba: no winged form here (its own walk class, not traced)");
+        // Beta 6 #121 (3f578a7a): a Demo 2.1 run with "Winged" draws the Galoomba with two side wings and it hops.
+        CHECK(galoomba.winged(), "Galoomba: takes \"Winged\" (Demo 2.1 run: two side wings, hops)");
     }
 
     {

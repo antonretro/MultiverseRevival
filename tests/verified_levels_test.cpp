@@ -188,7 +188,9 @@ int main() {
         hub.update({});
         CHECK(hub.onlyReady() && hub.shownCount() == 0, "ONLINE: On by default hides stages that are not Approved");
         hub.pressReadyButton();
-        CHECK(!hub.onlyReady() && saved && !savedValue && hub.shownCount() == hub.totalCount(), "The button turns it off: everything shows");
+        // Everything but the stages #110 (c4b43301) hides for a theme this fake data folder does not install.
+        CHECK(!hub.onlyReady() && saved && !savedValue && hub.shownCount() + hub.hiddenByTheme() == hub.totalCount(),
+              "The button turns it off: everything shows");
         hub.pressReadyButton();
         CHECK(hub.onlyReady() && savedValue, "and on again");
         verified::Table t2 = table();
@@ -242,6 +244,7 @@ int main() {
         LevelsHub hub(my.string(), {data.string()}, std::make_shared<MockStageService>(mock.string()));
         hub.setVerifiedTable(table());
         hub.setOnlyReady(false);  // the default is On; these blocks test the full list
+        hub.setShowMissingThemes(true);  // #110 (c4b43301): the fake style folders have no settings, so list those stages too
         hub.open();
         hub.setTab(LevelsHub::Tab::Online);
         hub.update({});
@@ -258,7 +261,10 @@ int main() {
         }
         hub.setFocusRow(coin);
         hub.update(press(&UiInput::confirm));
-        CHECK(hub.runAction("Download & Play stage") == LevelsHub::Action::Play, "Download & Play a stage");
+        // Coin Heaven is an SMW stage and the fake SMW folder has no settings: #110 (c4b43301) asks first, "Play anyway" plays.
+        LevelsHub::Action got = hub.runAction("Download & Play stage");
+        if (got == LevelsHub::Action::None && hub.popupOpen()) got = hub.runAction("Play anyway");
+        CHECK(got == LevelsHub::Action::Play, "Download & Play a stage");
         hub.setOnlyReady(true);
         const std::vector<std::string> names = shownNames(hub);
         CHECK(names.size() == 1 && names[0] == "Coin Heaven", "Its downloaded copy hashes to a Looks right entry: listed when ready-only");
@@ -272,6 +278,7 @@ int main() {
     {
         LevelsHub hub(my.string(), {data.string()}, std::make_shared<MockStageService>(mock.string()));
         hub.setVerifiedTable({});
+        hub.setShowMissingThemes(true);  // #110 (c4b43301): the fake style folders have no settings, so list those stages too
         hub.open();
         hub.setTab(LevelsHub::Tab::Game);
         CHECK(hub.shownCount() == 6 && hub.hashReads() == 0, "Without a verdict file every level shows and nothing is hashed");
