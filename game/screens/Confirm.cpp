@@ -34,7 +34,7 @@ const MenuScreenBase* Confirm::menu() {
 void Confirm::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
     if (!mvr::Window::hasBottomScreen()) a.viewer.renderHud();
     const UiSkin& s = a.playSkin();
-    a.pause.draw(r, s, &s != &a.skin);
+    a.pause.draw(r, s, a.config.classicPauseMenus && &s != &a.skin);  // Options > Classic pause menus (Pause::drawUi)
     a.confirm.draw(r, s);
 }
 

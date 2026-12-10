@@ -35,9 +35,22 @@ int main() {
     put(root / "Data" / "Resources" / "GameThemes" / "SMB" / "ThemeSettings.json", R"({"DefaultTheme":"Overworld"})");
     put(root / "Packs" / "SML2DX" / "ThemeSettings.json", R"({"DefaultTheme":"Overworld"})");
     put(root / "Packs" / "SML2DX" / "pack.json", R"({"style":"SML2DX","name":"Super Mario Land 2 DX","author":"test"})");
+    // Hero lists (pack.json "Characters"; Anthony: SMB1 Reimagined is Mario only): its pack.json lives off git, so the default is coded.
+    put(root / "Packs" / "SMB1 Reimagined" / "ThemeSettings.json", R"({"DefaultTheme":"Overworld"})");
+    put(root / "Packs" / "SMB1 Reimagined" / "pack.json", R"({"style":"SMB1 Reimagined","name":"Super Mario Bros. 1 Reimagined"})");
+    put(root / "Packs" / "DuoPack" / "ThemeSettings.json", R"({"DefaultTheme":"Overworld"})");
+    put(root / "Packs" / "DuoPack" / "pack.json", R"({"style":"DuoPack","Characters":["Mario","Luigi"]})");
     StyleCatalog::addPackDir((root / "Packs").string());
     StyleCatalog cat;
     cat.setDataDirs({(root / "Data").string()});
+    {
+        const StyleCatalog::PackInfo* r1 = StyleCatalog::packFor("SMB1 Reimagined");
+        check(r1 && r1->characters == std::vector<std::string>{"Mario"}, "SMB1 Reimagined (no Characters key): Mario only");
+        const StyleCatalog::PackInfo* duo = StyleCatalog::packFor("DuoPack");
+        check(duo && duo->characters == std::vector<std::string>{"Mario", "Luigi"}, "a pack.json Characters list is read");
+        const StyleCatalog::PackInfo* dx = StyleCatalog::packFor("SML2DX");
+        check(dx && dx->characters.empty(), "a pack without the key keeps the usual roster");
+    }
 
     check(cat.canonical("SML2Color", "Overworld").style == "SML2DX", "a level saved with SML2Color opens as SML2DX");
     check(cat.canonical("sml2color", "").style == "SML2DX", "...whatever the letter case");

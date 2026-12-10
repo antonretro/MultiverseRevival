@@ -146,6 +146,7 @@ std::string GameConfig::toJson() const {
     j["DustEffects"] = dustEffects;
     j["RunSpeedMeter"] = runSpeedMeter;
     j["ShortStyleNames"] = shortStyleNames;
+    j["ClassicPauseMenus"] = classicPauseMenus;
     j["ExperimentalLevelBot"] = experimentalLevelBot;
     j["OnlyReadyLevels"] = onlyReadyLevels;
     j["ShowMissingThemes"] = showMissingThemes;
@@ -250,6 +251,7 @@ bool GameConfig::fromJson(std::string_view text) {
     }
     flag("MenuAnimations", menuAnimations);
     flag("ShortStyleNames", shortStyleNames);  // missing: Off (full names)
+    flag("ClassicPauseMenus", classicPauseMenus);  // missing: Off (the modern kit pause menu in every style)
     flag("DustEffects", dustEffects);  // missing in an old config: stays true (On)
     flag("RunSpeedMeter", runSpeedMeter);  // missing: stays true (On, like SMB3)
     flag("ExperimentalLevelBot", experimentalLevelBot);

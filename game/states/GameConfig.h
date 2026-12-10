@@ -159,6 +159,9 @@ struct GameConfig {
     bool runSpeedMeter = true;
     // "ShortStyleNames" (ours, row 109): style names as codes (SMB3, NSMBU ...) instead of the full names. Off by default.
     bool shortStyleNames = false;
+    // "ClassicPauseMenus" (ours, Anthony, Beta 6): Off (default) = the modern kit pause menu in every style, even one that ships its
+    // own UIElement art (SMB1 Reimagined, Action Pack TV); On = that style art draws the pause / confirm box (the old path).
+    bool classicPauseMenus = false;
     bool experimentalLevelBot = false;  // "ExperimentalLevelBot" (ours, #85): shows the Level Bot buttons in the editor; off by default
     // "OnlyReadyLevels" (ours, Beta 6): the LEVELS hub's "Only show ready levels" switch (game/levels/VerifiedLevels.h). On
     // (default) = only the Approved levels (parity/approved_levels.json) show in the GAME / ONLINE lists; Off = every level but

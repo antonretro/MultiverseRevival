@@ -176,6 +176,38 @@ int main(int argc, char** argv) {
         }
         v.stopPlaytest();
     }
+    // Wind 6038 (7.8 FUN_0044b450 [C]): it moves Mario's X by Force (SubType 0 left, 1 right) and never touches his speed. Ours
+    // called spawn() every tick, which zeroed the speeds: a Mario who fell into a Wind hung in the air, unable to move (Tree Valley,
+    // Beta 6: Luigi stuck in the pit under a Semi Solid). Both cases fall into a pit: a 1-tile strip at the bottom (the old
+    // default reading), and a Wind with no Height (default 16 tiles) over the whole column.
+    for (const bool strip : {true, false}) {
+        LevelViewer v(r, dirs);
+        v.newLevel("Wind pit");
+        v.applySettings();
+        const int h = v.level().heightTiles;
+        for (int tx = 0; tx < 8; ++tx)
+            for (int ty = 0; ty < h; ++ty) v.editTile(tx, ty, 0);  // a pit under the start
+        nlohmann::json w = {{"Type", 6038}, {"X", 64.0}, {"Y", static_cast<double>(h * 16)}, {"Width", 16}, {"SubType", 1}};
+        if (strip) w["Height"] = 1;
+        v.levelData()["EventObject"].push_back(w);
+        v.objectsChanged();
+        v.startPlaytest();
+        const float x0 = v.playerX();
+        float lastY = v.playerY(), deepest = lastY;
+        int frozen = 0, inBox = 0;
+        for (int i = 0; i < 120 && v.playerY() < h * 16; ++i) {
+            v.tick();
+            const bool inside = v.playerY() >= h * 16 - (strip ? 16 : h * 16);
+            if (inside) { ++inBox; if (std::fabs(v.playerY() - lastY) < 0.01f) ++frozen; }
+            lastY = v.playerY();
+            deepest = std::max(deepest, lastY);
+        }
+        CHECK(inBox > 0, strip ? "Wind strip: Mario reaches the wind at the pit bottom" : "Wind column: Mario falls inside the wind");
+        CHECK(frozen < 3, strip ? "Wind strip: Mario does not hang in the wind (keeps falling)" : "Wind column: Mario keeps falling in the wind");
+        CHECK(deepest >= h * 16 - 1, strip ? "Wind strip: Mario falls to the stage bottom" : "Wind column: Mario falls to the stage bottom");
+        if (!strip) CHECK(v.playerX() > x0 + 5.0f, "Wind column: SubType 1 blows Mario right while he falls");
+        v.stopPlaytest();
+    }
     // (And the environments' dark layer, Demo 2.1 FUN_00583ba0: 1 Dark cave max(65, 95 - n)%, 6 less max(45, 75 - n)%, 2 Lighthouse sine.)
     CHECK(LevelViewer::darknessAlpha(1, 0, 0) == 95 * 255 / 100 && LevelViewer::darknessAlpha(1, 1, 0) == 94 * 255 / 100 && LevelViewer::darknessAlpha(1, 60, 0) == 65 * 255 / 100,
           "Dark cave: 95% black with no light, one point less per light, never under 65%");

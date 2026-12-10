@@ -52,7 +52,9 @@ const MenuScreenBase* Pause::menu() {
 void Pause::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
     if (!mvr::Window::hasBottomScreen()) a.viewer.renderHud();
     const UiSkin& s = a.playSkin();
-    a.pause.draw(r, s, &s != &a.skin);  // a kit window over the whole canvas; the style's own UIElement art when it ships one
+    // A kit window over the whole canvas. The style's own UIElement art only with Options > Classic pause menus (Anthony, Beta 6: the
+    // modern menu is the default in every style); the style skin `s` still gives the area colour either way.
+    a.pause.draw(r, s, a.config.classicPauseMenus && &s != &a.skin);
 }
 
 }  // namespace mvr::screens

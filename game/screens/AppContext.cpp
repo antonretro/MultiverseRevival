@@ -781,6 +781,15 @@ void AppContext::showIntro(bool afterDeath) {
         intro.setForcedNote(!afterDeath && roster.size() == 1 && character::normalize(config.character) != viewer.character()
                                 ? std::string("This level: ") + character::displayName(viewer.character()) + " only"
                                 : std::string());
+        {  // a style with its own hero list (SMB1 Reimagined: Mario only): the others greyed under the hero, with the note
+            std::vector<int> locked;
+            if (!viewer.styleCharacterNote().empty())
+                for (size_t i = 0; i < character::kNames.size(); ++i) {
+                    const std::string who(character::kNames[i]);
+                    if (viewer.characterAvailable(who) && !viewer.styleRules().characterAllowed(who)) locked.push_back(static_cast<int>(i));
+                }
+            intro.setStyleLocked(locked, locked.empty() ? std::string() : viewer.styleCharacterNote());
+        }
         intro.setHeads(heads, viewer.textures());
     }
     intro.setHd(StyleCatalog::isHdStyle(viewer.dataDirs(), viewer.styleName()));  // HD style: the character art is smooth (hd-ui-art)
