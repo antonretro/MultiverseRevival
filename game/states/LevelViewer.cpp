@@ -5177,6 +5177,8 @@ void LevelViewer::updateMusic() {
 // while run is held, "Walk" below speed 2.0, "Run" above (confirmed; the run-held reading of the +0x470 check is ours).
 std::string LevelViewer::playerAnimName(const SpriteSheet& look) const {
     if (dyingTicks_ > 0) return "DieFreeze";
+    // Sliding down the goal pole: "Climb" (Demo 2.1 picker FUN_00659f00, state 0x30); sheets without it keep the air pose.
+    if (goal_ == Goal::Slide && look.animation("Climb")) return "Climb";
     if (pipeEnterTicks_ > 0 || pipeExitTicks_ > 0) {
         if (pipeAnimHorz_) return "Walk";
         // A costume may have its own "PipeIn" / "PipeOut" (Hotel Mario faces the camera in pipes); others keep Crouch / Idle (ours).
@@ -5353,7 +5355,7 @@ void LevelViewer::drawPlayerSprite(int cx, int cy, double alpha) {
     const float gs = player_.giant() ? 2.0f : 1.0f;  // giant: the offset scales with the sprite
     // Side-view climb art: he hangs on one side of the stem with his front hand on it (SMB1), not centred over it.
     // Drawing only (the box stays). The back view stays centred.
-    const double hang = (sheetAnim == "Climb" || sheetAnim == "ClimbIdle") ? climbHang(look) * gs : 0.0;
+    const double hang = (sheetAnim == "Climb" || sheetAnim == "ClimbIdle") && goal_ != Goal::Slide ? climbHang(look) * gs : 0.0;
     const double dx = (player_.giant() ? px - ox * 2.0f : px - ox) + (flip ? -fix.dx : fix.dx) * gs + (flip ? hang : -hang);
     const double dxDraw = (playing_ && !worldFree()) ? followPixel(dx, camDrawX_, cx) : dx;
     WorldDst dst = player_.giant() ? worldDst(dxDraw, py - f.oy * 2.0f + fix.dy * gs, f.w * 2, f.h * 2, cx, cy)
