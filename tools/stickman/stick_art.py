@@ -655,10 +655,11 @@ def m_checkpoint(k):
     return im
 
 
-def m_castle(big=False, front=False):
-    w, h = (80, 96) if big else (80, 80)
-    if front:
-        w = 72 if big else 40
+def m_castle(big=False):
+    # 2.1's own layout (Resources/Sprite/MapObject frames 81-84): the small castle is one 80x80 picture (81) and its front
+    # piece (82) is that picture's 40x40 right of the door centre; the big castle is a 144x96 base cut into a left half (83,
+    # 80 wide) and a right half (84, 72 wide, drawn again in front of the player). The small castle sits on top of it.
+    w, h = (144, 96) if big else (80, 80)
     im = new(w, h)
     brick = (232, 190, 160, 255)
     def tower(x0, y0, x1, y1):
@@ -667,28 +668,41 @@ def m_castle(big=False, front=False):
             rect(im, x, y0 - 4, min(x + 3, x1), y0, INK, brick)
         for y in range(y0 + 8, y1, 8):
             for x in range(x0 + 1, x1): put(im, x, y, (200, 150, 120, 255))
-    if front:
-        tower(0, h - 48, w - 2, h - 1)
-        rect(im, w // 2 - 7, h - 24, w // 2 + 7, h - 1, INK, INK)
-        ellipse(im, w // 2 - 7, h - 31, w // 2 + 7, h - 17, INK, INK)
-        for y in range(h - 24, h): 
-            for x in range(w // 2 - 6, w // 2 + 7): put(im, x, y, INK)
+    def door(cx):
+        ellipse(im, cx - 7, h - 31, cx + 7, h - 17, INK, INK)
+        for y in range(h - 24, h):
+            for x in range(cx - 6, cx + 7): put(im, x, y, INK)
+        rect(im, cx - 7, h - 24, cx - 7, h - 1, INK, INK); rect(im, cx + 7, h - 24, cx + 7, h - 1, INK, INK)
+    if big:
+        tower(0, 4, w - 1, h - 1)
+        for cx in (36, 108):
+            rect(im, cx - 2, 20, cx + 2, 36, INK, INK)
+        door(72)
         return im
     base_top = h - 40
     tower(0, base_top, w - 1, h - 1)
     tower(w // 2 - 16, base_top - 32, w // 2 + 16, base_top)
     for dx in (-8, 8):
         rect(im, w // 2 + dx - 2, base_top - 22, w // 2 + dx + 2, base_top - 12, INK, INK)
-    ellipse(im, w // 2 - 7, h - 31, w // 2 + 7, h - 17, INK, INK)
-    for y in range(h - 24, h):
-        for x in range(w // 2 - 6, w // 2 + 7): put(im, x, y, INK)
+    door(w // 2)
     return im
 
 
+def castle_front(back, cx):
+    # The part of the castle right of the door centre, its doorway cut out so the player shows inside it.
+    f = back.crop((cx, back.height - (40 if back.height == 80 else back.height), back.width, back.height))
+    px = f.load()
+    for y in range(max(0, f.height - 31), f.height):
+        for x in range(0, 7):
+            if px[x, y] == INK: px[x, y] = (0, 0, 0, 0)
+    return f
+
+
 def mapobjects():
+    small, big = m_castle(), m_castle(big=True)
     fr = {0: (m_pole(), (1, 16)), 1: (m_ball(), (4, 8)), 2: (m_flag(), (16, 16)), 5: (m_goal_flag(), (6, 14)),
-          81: (m_castle(), (40, 80)), 82: (m_castle(front=True), (0, 40)),
-          83: (m_castle(big=True), (72, 96)), 84: (m_castle(big=True, front=True), (0, 96))}
+          81: (small, (40, 80)), 82: (castle_front(small, 40), (0, 40)),
+          83: (big.crop((0, 0, 80, 96)), (72, 96)), 84: (castle_front(big, 72), (0, 96))}
     for k in range(10):
         fr[36 + k] = (m_checkpoint(k), (9, 32))
     return pack(fr, 132)

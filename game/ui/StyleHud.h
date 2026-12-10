@@ -45,6 +45,12 @@ public:
 
     // GameConfig "TextOutline": 0 Auto (the style's own treatment), 1 On (outline for every element), 2 Off (none).
     void setOutlineMode(int mode) { outlineMode_ = mode; }
+    // The stage's sky (ThemeSettings ColorSky, 0xRRGGBB), set before drawing. On a light sky a white HUD gets the 1 px dark
+    // outline on letters, pictures without their own and banners, even with Options > Text outline Off (ours; MvrHudText wins).
+    void setSky(unsigned rgb) { lightSky_ = isLightSky(rgb); }
+    static bool isLightSky(unsigned rgb) {
+        return (((rgb >> 16) & 0xFF) * 213 + ((rgb >> 8) & 0xFF) * 715 + (rgb & 0xFF) * 72) / 1000 > 210;
+    }
     // The ONE text treatment a game's HUD uses for every element (letters, numbers, icons, coin, world label, timer, banners):
     // None / Shadow / Outline / OutlineShadow (ours [guess], table in docs/hud_by_style.md). Never added on top of art that has
     // its own outline baked in (sheetHasOutline), and a style's ThemeSettings "MvrHudText" overrides it.
@@ -128,6 +134,8 @@ private:
     int pitch_ = Hud::kPitch;
     unsigned tint_ = 0xFFFFFFFF;
     int outlineMode_ = 0;
+    bool lightSky_ = false;    // see setSky()
+    bool needsOutline() const { return lightSky_ && tint_ == 0xFFFFFFFF && styleOutline_ < 0; }  // not for Game Boy ink
     bool hd_ = false;          // see hd()
     int hdSetting_ = -1;       // ThemeSettings "MvrHdUi" (ours): -1 not set, 0 pixel art, 1 HD
     bool baked_ = false;       // the style's own HUD art already has a dark outline (detected in configure)

@@ -5651,6 +5651,7 @@ void LevelViewer::renderHudPreview(int screenW) {
     hv.worldName = hudWorldName();
     if (hp_.enabled) { hv.hp = hp_.hp; hv.hpMax = hp_.max; hv.hpSlots = hp_.stageMax; }
     if (hp_.meter && textures_) hv.powerMeter = textures_->get("PowerMeter" + std::to_string(std::clamp(hp_.hp, 0, 8)));
+    styleHud_.setSky(static_cast<unsigned>(theme_.bgColor));
     styleHud_.draw(renderer_, hv, static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, screenW);
 }
 
@@ -5696,7 +5697,8 @@ void LevelViewer::renderHud() {
             hv.collectMax = std::max(keyNeeded, keys_);
         }
         hv.showReserve = hasAbility(ability::ItemBox);  // the item box (card 0x20)
-        if (!hideHud_) styleHud_.draw(renderer_, hv, static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, s.uiW);
+        styleHud_.setSky(static_cast<unsigned>(theme_.bgColor));  // also for the banners below
+        if (!hideHud_) styleHud_.draw(renderer_, hv,static_cast<int>(tick_), perGameHud_ ? StyleHud::Mode::PerGame : StyleHud::Mode::Multiverse, s.uiW);
         if (!hideHud_ && hv.showReserve && reserveItem_ >= 0) {  // the stored item, centred both ways in the box the HUD drew (ours)
             SDL_Texture* itex = nullptr;
             SDL_Rect isrc{};
