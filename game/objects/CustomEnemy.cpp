@@ -171,6 +171,13 @@ CustomEnemySpec resolveFrom(const json* obj, const json* tpl) {
         s.hp = hp > 0 ? hp : CustomEnemySpec::kDefaultHP;
     }
     s.powerUp = static_cast<int>(num(get("PowerUp"), 0));
+    // "PowerUp" (the editor writes a bool) is the enemy base's common "big" property, as on a Goomba (Enemy::setBig, bug #75):
+    // twice the box and the picture [I].
+    s.big = flag(get("PowerUp"), false);
+    if (s.big) {
+        s.halfWidth *= 2.0f;
+        s.height *= 2.0f;
+    }
 
     // OURS
     s.gravity = clampf(num(get("MVR_Gravity"), CustomEnemySpec::kDefaultGravity), 0.0, 2.0);

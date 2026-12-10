@@ -2137,7 +2137,9 @@ static void customEnemy() {
                  {"HP", 300}, {"PowerUp", 2}, {"MVR_Gravity", 0.3}, {"MVR_SoundStomp", "A"}, {"MVR_SoundHit", "B"}, {"MVR_SoundDie", "C"},
                  {"MVR_SoundJump", "D"}, {"MVR_SoundShoot", "E"}};
     CustomEnemySpec f = resolveCustomTemplate(full);
-    CHECK(f.found && f.behaviorPreset == 4 && f.behavior == Behavior::Fly && nearf(f.halfWidth, 10.0f) && nearf(f.height, 24.0f) && f.aiUpdateFrequency == 7 &&
+    const CustomEnemySpec pu = resolveCustomTemplate({{"ID", "Pu"}, {"HitBoxWidth", 20}, {"HitBoxHeight", 24}, {"PowerUp", true}});
+    CHECK(pu.big && nearf(pu.halfWidth, 20.0f) && nearf(pu.height, 48.0f), "Custom Enemy: PowerUp true (a bool) = the big enemy, box at 2x");
+    CHECK(f.found && f.behaviorPreset == 4 && f.behavior == Behavior::Fly && nearf(f.halfWidth, 20.0f) && nearf(f.height, 48.0f) && f.aiUpdateFrequency == 7 &&
               f.canPlayerStandOn && !f.canHurtPlayer && f.showHPBar && f.ableToFlip && f.winged && f.wingPosition == 2,
           "Custom Enemy: template keys Base / Appearance (BehaviorPreset .. WingPosition) are all read");
     CHECK(f.pictureIds.size() == 2 && f.walkIds.size() == 3 && f.jumpIds.size() == 1 && f.throwIds.size() == 2 && f.pictureId == "W1" && f.pixelArtDelay == 5,

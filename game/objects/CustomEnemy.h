@@ -132,6 +132,7 @@ struct CustomEnemySpec {
     bool transformKeepPowerUp = false;
     int hp = kDefaultHP;
     int powerUp = 0;                  // the item it carries; read, not dropped yet [guess]
+    bool big = false;                 // "PowerUp" true: box (above) and picture at 2x [I]
 
     // OURS (MVR_ keys, ignored by the original). Empty sound = the default for the event.
     float gravity = kDefaultGravity;  // MVR_Gravity

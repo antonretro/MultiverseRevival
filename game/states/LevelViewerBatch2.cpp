@@ -696,7 +696,8 @@ bool LevelViewer::drawCustomEnemyArt(const CustomEnemy& ce, int cx, int cy) {
     if (!tex) return false;
     const PixelArtImage& im = b.images[idx];
     // Draw at the custom sprite's own pixel size anchored at bottom-center (feet at X/Y), independent of HitBoxWidth/Height (Beta 5.1 row 48).
-    const float w = static_cast<float>(im.width), h = static_cast<float>(im.height) * ce.squashScale();
+    const float big = ce.spec().big ? 2.0f : 1.0f;  // "PowerUp": 2x, feet in place
+    const float w = static_cast<float>(im.width) * big, h = static_cast<float>(im.height) * ce.squashScale() * big;
     const WorldDst dst = worldDst(ce.x() - w * 0.5f, ce.y() - h, w, h, cx, cy);
     if (dst.ix + dst.iw < 0 || dst.ix > screenLayout().worldW || dst.iy > screenLayout().worldH || dst.iy + dst.ih < 0) return true;
     SDL_Rect src{0, 0, im.width, im.height};
