@@ -112,6 +112,22 @@ void setArea(Area a);
 Area area();
 // For a custom theme with no seed: its Color of Sky with chroma raised to 0.12 (step 1).
 uint32_t seedFromSky(uint32_t skyRgb);
+// Draws something of another screen in ITS area's colour, then puts the current look back (the closing menu's fade: it was
+// drawn in the next screen's colour, so a blue menu flashed red as it faded out).
+class AreaScope {
+public:
+    explicit AreaScope(Area a);
+    ~AreaScope();
+    AreaScope(const AreaScope&) = delete;
+    AreaScope& operator=(const AreaScope&) = delete;
+
+private:
+    Area area_ = Area::None;
+    std::string style_;
+    uint32_t tint_ = 0;
+    int accentChoice_ = FollowStyle;
+    bool started_ = false;
+};
 
 // ---------------------------------------------------------------- canvas and text
 

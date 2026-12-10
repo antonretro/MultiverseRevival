@@ -462,6 +462,7 @@ void AppContext::render(double alpha) {
                 ghostT0 = -1;
             } else {
                 mvr::kit::Opacity op(1.0f - mvr::anim::kOut.at(p));
+                const mvr::kit::AreaScope own(areaFor(ghost));  // the old menu keeps its own colour while it fades (#151)
 #ifdef __3DS__
                 if (!display.menuOnBottom())  // as above: a bottom-screen menu never fades over the top screen
 #endif
