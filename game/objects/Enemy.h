@@ -56,8 +56,9 @@ public:
     //   Stomped              the wings come off and it walks: vy 0, state 4, slot 0x390 (FUN_00568880 clears +0x7d)
     //                        (Goomba FUN_00463930 / Koopa FUN_00466660 event 0x48, plain stomp) [C]. A Spiny still hurts.
     void setWinged(bool w) {
+        // Galoomba: Demo 2.1 run with "Winged" (Beta 6 #121): two side wings and it hops. Spike Top (ours): as the Buzzy.
         winged_ = w && (kind_ == Kind::Goomba || kind_ == Kind::GreenKoopa || kind_ == Kind::RedKoopa || kind_ == Kind::Buzzy ||
-                        kind_ == Kind::Spiny) && !galoomba();
+                        kind_ == Kind::Spiny || kind_ == Kind::SpikeTop);
         flightTicks_ = 0;
         hopCount_ = 0;
     }

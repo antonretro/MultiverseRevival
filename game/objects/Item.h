@@ -120,6 +120,7 @@ private:
     State state_ = State::Emerging;
     float x_, y_, vx_ = 1.0f, vy_ = 0, startY_, startX_;
     int timer_ = 0;
+    int hopCount_ = 0;  // winged hop: 0, 1 small, 2 big (tick)
     bool onGround_ = false, blocked_ = false;
     bool winged_ = false, flee_ = false;
     bool placed_ = false;  // placed()

@@ -82,6 +82,20 @@ void Item::tick(const CollisionFn& c, float stageGravity, const std::vector<Soli
     if (state_ == State::Gone) return;
     ++timer_;
 
+    // Winged items (ours, Beta 6 #121; the Rotten Mushroom keeps its own chase): they hop like the Paragoomba of Demo 2.1
+    // (Enemy.h setWinged [C]: vy -1.0 twice, then -3.0, each time on the ground). Walkers keep walking; the rest hop in place.
+    if (winged_ && kind_ != Kind::RottenMushroom && state_ == State::Active && !still_) {
+        if (onGround_) {
+            vy_ = hopCount_ > 1 ? -3.0f : -1.0f;
+            hopCount_ = hopCount_ > 1 ? 0 : hopCount_ + 1;
+            onGround_ = false;
+        }
+        vy_ = std::min(vy_ + stageGravity, 4.0f);
+        moveX(c);
+        moveY(c);
+        if (y_ > 4096) state_ = State::Gone;
+        return;
+    }
     if ((kind_ == Kind::Coin && placed_) || still_) return;  // a placed coin / a "stays still" item: stays until touched
     if (kind_ == Kind::Coin) {  // pop up and vanish: a counted coin, not a pickup
         vy_ += stageGravity;

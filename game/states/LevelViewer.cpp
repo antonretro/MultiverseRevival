@@ -744,6 +744,7 @@ int LevelViewer::migrateOurCostumes() {
 void LevelViewer::loadBlockContents() {
     blockContents_.clear();
     blockShoeExtra_.clear();
+    wingedBlockItems_.clear();
     coinBrickHits_.clear();
     looseItems_.clear();
     migrateOurCostumes();
@@ -768,8 +769,14 @@ void LevelViewer::loadBlockContents() {
             if (index < 0) continue;
             // In a block: its contents (comes out when hit). In an empty cell: a free item standing there (Anthony: "Why
             // can't power-ups just be placed?"; loose coins were not drawn either).
-            if (level_.tileAt(index % w, index / w) != 0) blockContents_[index] = type;
-            else looseItems_.push_back({index, type, o.value("MVRStill", false)});
+            const auto wk = o.find("Winged");  // ours on items (LevelViewer.h wingedBlockItems_); a bool or a number
+            const bool winged = wk != o.end() && (wk->is_boolean() ? wk->get<bool>() : wk->is_number() && wk->get<double>() != 0);
+            if (level_.tileAt(index % w, index / w) != 0) {
+                blockContents_[index] = type;
+                if (winged) wingedBlockItems_[index] = true;
+            } else {
+                looseItems_.push_back({index, type, o.value("MVRStill", false), winged});
+            }
         }
     }
     // Enemy contents (ours, the add-on list "MVREnemyBlock"): an enemy inside a ? / Brick / Hidden block, popped out when it is hit.
@@ -852,10 +859,10 @@ Item::Kind LevelViewer::itemKindFor(int itemType) const {
 void LevelViewer::spawnLooseItems() {
     items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& i) { return i.isPlaced(); }), items_.end());
     const int w = std::max(1, level_.widthTiles);
-    for (const auto& [index, type, still] : looseItems_) {
+    for (const auto& [index, type, still, winged] : looseItems_) {
         if (type == 2019 || type == 2017) continue;  // a Yoshi Egg / Vine needs a block to come out of
         items_.push_back(Item::placed(itemKindFor(type), index % w, index / w, type, still));
-        items_.back().setWinged(type == 2049);
+        items_.back().setWinged(type == 2049 || winged);
     }
 }
 
@@ -1180,7 +1187,8 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
             spawnEffect(FxKind::Twinkle, tx * T + T / 2.0f, ty * T - 4.0f);  // item popping out sparkles (FUN_004be8e0 / 004c06f0 ItemPop sites) [I] placement
         }
         items_.emplace_back(kind, tx, ty);
-        items_.back().setWinged(itemType == 2049);  // 2049 = RottenMushroom with the Winged flag (+0x65; confirmed)
+        // 2049 = RottenMushroom with the Winged flag (+0x65; confirmed). Ours: any item whose entry has "Winged" (wingedBlockItems_).
+        items_.back().setWinged(itemType == 2049 || (kind != Item::Kind::Coin && wingedBlockItems_.count(index) != 0));
         items_.back().setType(itemType);  // 2800 / 2801+N: a Mushroom that gives a costume (MysteryMushroom; confirmed)
     };
     for (MessageBlock& mb : b3_.messageBlocks)
@@ -1449,7 +1457,7 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
         // A Vine item (2017) standing free in an empty cell (sky stages) is drawn as its head (Item frame 11, feet 15 px below the
         // cell's top) over its body (frame 12, 16 px lower) [I: Demo 2.1 draw check, Classic 4-2Sky, BonusSky1, BonusSky2].
         const int w = std::max(1, level_.widthTiles);
-        for (const auto& [index, type, still] : looseItems_) {
+        for (const auto& [index, type, still, winged] : looseItems_) {
             if (type != 2017) continue;
             const float vx = static_cast<float>(index % w * T + T / 2), vy = static_cast<float>(index / w * T);
             drawFrame(sheet, tex, 11, vx, vy + 15.0f, cx, cy);
@@ -1461,8 +1469,30 @@ void LevelViewer::drawItems(int cx, int cy, bool emergingOnly) {
         // v7.8 items (frames 67-84) in levels whose Item.sprite ends sooner: the newer sheet (sheetWithFrame).
         const SpriteSheet* wsh = nullptr;
         SDL_Texture* wtex = nullptr;
-        if (const int wf = it.wingFrame(tick_); wf >= 0 && sheetWithFrame("Item", wf, wsh, wtex))
-            drawFrame(wsh, wtex, wf, it.x(), it.y(), cx, cy);  // winged Rotten Mushroom: wings behind it (ItemObjectBase vf49)
+        if (const int wf = it.wingFrame(tick_); wf >= 0 && it.kind() == Item::Kind::RottenMushroom) {
+            if (sheetWithFrame("Item", wf, wsh, wtex))
+                drawFrame(wsh, wtex, wf, it.x(), it.y(), cx, cy);  // winged Rotten Mushroom: wings behind it (ItemObjectBase vf49)
+        } else if (wf >= 0) {
+            // Any other winged item (ours, Beta 6 #121): the style's enemy wings (Enemy.sprite 0x53 / 0x54; the other styles'
+            // Item.sprite has no wings there), placed as the Paragoomba's (drawEnemies): plain at (x - 8, feet - 5), mirrored at
+            // x + 8. No such frames: E_Wing, whose picture faces right.
+            const SpriteSheet* es = objectSheet("Enemy");
+            SDL_Texture* etex = es ? themedTexture("Enemy", es) : nullptr;
+            int ef = wf;
+            bool eWing = false;
+            if (!es || !etex || static_cast<int>(es->frames.size()) <= 0x54) {
+                es = nullptr;
+                if (const ESheet* ws = sharedSheet("E_Wing"); ws && !ws->sheet.frames.empty()) {
+                    es = &ws->sheet; etex = ws->tex; eWing = true;
+                    const int n = static_cast<int>(ws->sheet.frames.size());
+                    ef = static_cast<int>(tick_ / (n > 4 ? 3 : 6)) % n;
+                }
+            }
+            if (es) {
+                drawFrame(es, etex, ef, it.x() - 8.0f, it.y() - 5.0f, cx, cy, eWing);
+                drawFrame(es, etex, ef, it.x() + 8.0f, it.y() - 5.0f, cx, cy, !eWing);
+            }
+        }
         const int fi0 = costume::isCostumeItem(it.type()) ? costume::kMysteryItemFrame : it.frame(tick_);
         // While the P timer runs, a spinning coin holds frame 1 and a Big Coin holds its first frame
         // (StaticCoin::vfunction223 @00555dc0, BigCoin::vfunction223 @0055c7c0; confirmed).
@@ -4114,20 +4144,27 @@ void LevelViewer::drawEnemies(int cx, int cy, DrawPass pass) {
             const SpriteSheet* wsh = nullptr;
             SDL_Texture* wtex = nullptr;
             int wf = down ? 0x54 : 0x53;
-            if (useSheet == sheet && static_cast<int>(sheet->frames.size()) > 0x54) {
+            // The style's own Enemy.sprite wing frames first, also when the body comes from an E_<Name> sheet (Beta 6 #121:
+            // the NSMB styles have them). E_Wing's picture faces right (LevelViewerCustomEnemy.cpp): its flips are the other way.
+            bool eWing = false;
+            if (sheet && static_cast<int>(sheet->frames.size()) > 0x54) {
                 wsh = sheet; wtex = tex;
             } else if (const ESheet* ws = sharedSheet("E_Wing"); ws && !ws->sheet.frames.empty()) {
                 wsh = &ws->sheet; wtex = ws->tex;
+                eWing = true;
                 const int n = static_cast<int>(ws->sheet.frames.size());
                 wf = static_cast<int>(at / (n > 4 ? 3 : 6)) % n;
             } else if (playing_) noteFallback("MISSING_ART", "Winged enemy: no wing frames (Enemy 0x53 / 0x54 or E_Wing)");
             if (wsh) {
                 if (e.kind() == Enemy::Kind::Goomba) {
-                    drawFrame(wsh, wtex, wf, e.x() - 8.0f, e.y() - 5.0f, cx, cy, false);
-                    drawFrame(wsh, wtex, wf, e.x() + 8.0f, e.y() - 5.0f, cx, cy, true);
+                    drawFrame(wsh, wtex, wf, e.x() - 8.0f, e.y() - 5.0f, cx, cy, eWing);
+                    drawFrame(wsh, wtex, wf, e.x() + 8.0f, e.y() - 5.0f, cx, cy, !eWing);
                 } else {
+                    // Buzzy / Spiny: the same back wing at feet - 2, over the side of the low shell (Demo 2.1 run, Beta 6 #121:
+                    // wing template e=0 at y 191, body feet 193) [T]; the Spike Top (ours) as the Buzzy. The Koopa's is at feet - 10.
                     const bool left = e.facingLeft();
-                    drawFrame(wsh, wtex, wf, e.x() + (left ? 1.0f : -1.0f), e.y() - 10.0f, cx, cy, left);
+                    const bool shortBody = e.kind() == Enemy::Kind::Buzzy || e.kind() == Enemy::Kind::Spiny || e.kind() == Enemy::Kind::SpikeTop;
+                    drawFrame(wsh, wtex, wf, e.x() + (left ? 1.0f : -1.0f), e.y() - (shortBody ? 2.0f : 10.0f), cx, cy, left != eWing);
                 }
             }
         }

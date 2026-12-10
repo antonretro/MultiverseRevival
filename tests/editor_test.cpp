@@ -2482,12 +2482,13 @@ static void newFeatureChecks(Editor& ed, LevelViewer& viewer, const UiSkin& skin
 
     // --- Theme menu (Ctrl+T): pick the next style, its first theme; previews are made and cached as PNG ---
     {
-        const auto names = viewer.styleNames();
+        // The menu's own list order (official styles first, then fan-made packs: EditorTheme.cpp), not styleNames().
+        key(ed, SDLK_t, KMOD_LCTRL);
+        const auto names = ed.themeStyleListForTests();
         const std::string before = viewer.levelData().value("GameTheme", std::string("SMB"));
         const auto at = std::find(names.begin(), names.end(), before);
         const int cur = at == names.end() ? 0 : static_cast<int>(at - names.begin());
         const int target = cur + 1 < static_cast<int>(names.size()) ? cur + 1 : cur - 1;
-        key(ed, SDLK_t, KMOD_LCTRL);
         ed.renderUi();             // queues the visible cards
         for (int i = 0; i < 6; ++i) ed.tick();
         // b6-pickerperf: a missing picture is drawn after a short pause, once its sheets are decoded (warm-up, at most 60 ticks)
