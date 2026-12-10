@@ -35,9 +35,12 @@ inline constexpr std::array<const char*, 9> kBehaviorPresetNames{"Custom", "Unde
                                                                  "Bullet Bill", "Nipper Plant", "SkipSquek", "Spike SkipSquek"};
 inline constexpr std::array<const char*, 4> kBehaviorNames{"Static", "Stand", "Walk", "Fly"};
 inline constexpr std::array<const char*, 4> kWalkStyleNames{"Stupid", "No fall", "Chase player", "Chase player (Smooth)"};
-// Index 7 "Copy player" is not in Demo 2.1's list: online levels store JumpStyle 7 (#81 "1-1 but you are actually a turtle!", where
-// the Koopa chases Mario's x and must hop when the hidden Mario hops). Read as "jump when the player jumps" [guess, verify vs 2.1].
-inline constexpr std::array<const char*, 8> kJumpStyleNames{"None", "Goomba", "Koopa", "Goomba (Winged)", "Koopa (Winged)", "Bowser Jr.", "HammerBro", "Copy player"};
+// JumpStyle [C]: Demo 2.1 Mario.exe pointer table 0xc9c8b4..0xc9c8d8 (the property grid's list, _global.c l.6063 "JumpStyle" row ->
+// PTR_u_None_00c9c8b4), 10 entries in this order. Behaviour of each: CustomEnemy::jumpTrigger / startJump (FUN_004b2180 stand,
+// FUN_004b2370 walk, FUN_004b1790 case 7 jump start, FUN_004b59e0 wall hit, FUN_004b44b0 landing).
+inline constexpr std::array<const char*, 10> kJumpStyleNames{"None", "Goomba", "Koopa", "Goomba (only works with Winged)",
+                                                             "Koopa (only works with Winged)", "Bowser Jr.", "HammerBro",
+                                                             "When player jumps", "When near", "When hit wall"};
 inline constexpr std::array<const char*, 5> kSwimStyleNames{"None", "Walk", "CheepCheep", "Red CheepCheep", "Blooper"};
 inline constexpr std::array<const char*, 9> kFlyStyleNames{"None", "Straight", "Wave", "Chase (Smooth)(Horz)", "Chase (Rough)",
                                                            "Chase (Smooth)", "Chase (HomingBill)", "Patrol", "Chase (HomingBill-Rolling)"};
@@ -54,12 +57,14 @@ inline constexpr std::array<const char*, 7> kTransformConditionNames{"None", "Af
 
 enum class Behavior : int { Static, Stand, Walk, Fly };
 enum class WalkStyle : int { Stupid, NoFall, Chase, ChaseSmooth };
-enum class JumpStyle : int { None, Goomba, Koopa, GoombaWinged, KoopaWinged, BowserJr, HammerBro, CopyPlayer };
+enum class JumpStyle : int { None, Goomba, Koopa, GoombaWinged, KoopaWinged, BowserJr, HammerBro, WhenPlayerJumps, WhenNear, WhenHitWall };
 enum class FlyStyle : int { None, Straight, Wave, ChaseSmoothHorz, ChaseRough, ChaseSmooth, ChaseHoming, Patrol, ChaseHomingRolling };
 enum class RollingStyle : int { Never, GroundConstant, GroundDynamic, AirOnly, Always };
 enum class Weapon : int { None, Hammer, FireBall, IceBall, Bobomb, Shell, FlyingFireBall };
 enum class StompAction : int { None, HurtAttacker, Paralyzed, Squashed, Damaged, DieSmoke, FlipOver };  // OnStomp, OnHitSpinJump
-enum class HitAction : int { Damaged, Pushed, Paralyzed, Immune };                                    // fire, boomerang, shell, object
+// fire, boomerang, shell, object. Kill (4) is past the editor's list: only a BehaviorPreset sets it (OnHitObject = 4, FUN_004b07a0);
+// the hit handler FUN_004b5370 sends any value outside 0..3 to its default branch = killed outright (FUN_00573ae0) [C].
+enum class HitAction : int { Damaged, Pushed, Paralyzed, Immune, Kill };
 enum class IceAction : int { Frozen, Evaporate, Immune };
 enum class DieAction : int { Normal, Smoke, Bobomb };
 enum class TransformCondition : int { None, AfterHP, AfterFrame, Nearer, Farther, FaceEachOther, LookAway };
@@ -80,7 +85,9 @@ struct CustomEnemySpec {
     std::string templateId;           // the TemplateID the object named ("" for none)
     std::string pictureId;            // first ID of PixelArtID-Walk, else PixelArtID ("Imported,Imported_1" -> "Imported")
 
-    int behaviorPreset = 0;           // BehaviorPreset index (kBehaviorPresetNames). Stored only: the presets' contents are not known [guess: no effect]
+    // BehaviorPreset index (kBehaviorPresetNames). The spec keeps the stored keys as saved; the enemy applies the preset when it
+    // spawns (applyBehaviorPreset, Demo 2.1 FUN_004b07a0 called from the spawn init FUN_004ae480 / FUN_004b06e0) [C].
+    int behaviorPreset = 0;
     Behavior behavior = Behavior::Walk;  // missing = Walk [guess] (the old walker)
     float halfWidth = 8.0f;           // HitBoxWidth / 2 (default 8, the walker box [C, walkerTouch callers])
     float height = 16.0f;             // HitBoxHeight (default 16, the walker box [C])
@@ -148,6 +155,26 @@ CustomEnemySpec resolveCustomEnemy(const nlohmann::json& obj, const nlohmann::js
 CustomEnemySpec resolveCustomTemplate(const nlohmann::json& tpl);
 // The template with that ID in a "CustomEnemyTemplate" array, or nullptr.
 const nlohmann::json* findCustomTemplate(const nlohmann::json* templates, const std::string& id);
+
+// BehaviorPreset (Demo 2.1 FUN_004b07a0, _global.c l.126121-126218 [C]): a preset other than Custom (0) / Undefined (1) overwrites
+// the behaviour keys with fixed values when the enemy spawns (and when the editor changes the preset, FUN_0049db30 l.110731).
+// The editor then hides the Walk / Jump / Fly / Interaction / Attack / Behavior rows (FUN_0049e230 l.110988). Fields not named by
+// the preset keep their stored values (JumpSpeed, WalkSpeed, HP, pictures...). The CustomEnemy constructor calls this.
+void applyBehaviorPreset(CustomEnemySpec& s);
+
+// ---- one custom enemy definition as plain JSON (docs/CUSTOM_ENEMY_SCHEMA.md) --------------------------------------------------
+// The definition is exactly the object the editor saves in the level's "CustomEnemyTemplate" list (and on a placed 3068): option
+// keys as indexes, numbers, booleans, picture lists as comma strings. Level loading and saving never go through these (2.1 stages
+// keep every byte); they are for tools, docs and the template editor's import / export.
+// spec -> definition: every 2.1 key, plus the MVR_ keys only when they differ from the defaults (so a 2.1 template stays 2.1).
+nlohmann::json customEnemyDefinitionToJson(const CustomEnemySpec& s);
+// definition -> spec (= resolveCustomTemplate).
+CustomEnemySpec customEnemyDefinitionFromJson(const nlohmann::json& def);
+// Text read: must parse and be a JSON object; every known key must have the schema's type (number / bool / string). Unknown keys
+// are kept. On failure returns false and says why in *error.
+bool readCustomEnemyDefinition(const std::string& text, nlohmann::json& out, std::string* error = nullptr);
+// Text write: 2-space indented JSON, keys in the object's order.
+std::string writeCustomEnemyDefinition(const nlohmann::json& def);
 
 // ---- the enemy -------------------------------------------------------------------------------------------------------------
 enum class HitKind { FireBall, IceBall, Boomerang, Shell, Object, SpinJump };
@@ -219,8 +246,9 @@ public:
 
     CustomEnemyEvents takeEvents();
 
-    // Mario's ground state and vertical speed this tick (JumpStyle 7 "Copy player" hops when he hops); call before tick().
+    // Mario's ground state and vertical speed this tick (JumpStyle 7 "When player jumps"); call before tick().
     void setMarioMotion(bool onGround, float vy) { marioOnGround_ = onGround; marioVy_ = vy; }
+    bool jumping() const { return jumping_; }  // in 2.1's jump state (7): from the take-off until it lands
 
     // --- state for drawing / the level ---
     float x() const { return x_; }
@@ -280,7 +308,12 @@ private:
     void walkX(const SolidFn& solid, float mx);
     void fly(const SolidFn& solid, float mx, float my);
     void moveAlong(bool patrol);
-    void jumpLogic();
+    bool jumpTrigger(const SolidFn& solid, float mx, float my);
+    void startJump(const SolidFn& solid);
+    bool canDropDown(const SolidFn& solid) const;
+    void jumpMove(const SolidFn& solid, float floorY);
+    void land();
+    bool hitWallJump();
     void weaponLogic(float mx, float my);
     void updateRotation(float dx);
     bool conditionMet(float mx, float my, int mFacing) const;
@@ -306,11 +339,22 @@ private:
     float pushVx_ = 0;
     int age_ = 0, animTick_ = 0;
     mutable std::string heldPicture_;  // the picture it froze on (shown until it thaws)
-    int throwTimer_ = 0, weaponTimer_ = 0, jumpTimer_ = 0, aiTimer_ = 0, patrolPause_ = 0, transformHold_ = 0;
+    int throwTimer_ = 0, weaponTimer_ = 0, aiTimer_ = 0, patrolPause_ = 0, transformHold_ = 0;
     float flyDir_ = 1.0f, flyTravel_ = 0, waveT_ = 0, heading_ = 180.0f, rotation_ = 0, svx_ = 0, svy_ = 0;
     float lastMarioY_ = 0;
-    bool marioOnGround_ = true, marioWasGround_ = true, copyJump_ = false;
+    bool marioOnGround_ = true;
     float marioVy_ = 0;
+    // The jump state (Demo 2.1 field offsets in brackets, FUN_004b1790 / FUN_004b2c30 / FUN_004b44b0 / FUN_004b59e0 [C]).
+    bool jumping_ = false;          // in state 7
+    int stateTicks_ = 0;            // [+0xe8] ticks since it entered the stand / walk state (landed or spawned) [I: state timer]
+    int jumpCycle_ = 0;             // [+0x284] Goomba hop count (small, small, big) / Bowser Jr. 4-step pattern
+    int hammerMode_ = 0;            // [+0x294] Hammer Bro: 1 jump up, 2 drop down
+    float jumpStartX_ = 0, jumpStartY_ = 0;  // [+0x288 / +0x28c] where the jump began
+    bool jumpCleared_ = true;       // [+0x290] When hit wall: the last jump landed elsewhere (not the same height within 4 px)
+    bool landedAfterJump_ = false;  // [+0x291] it landed since the last take-off
+    float jumpVx_ = 0;              // [+0x88] horizontal speed kept through the jump
+    float lastWalkDx_ = 0;          // how far the last walk tick moved it (the vx the jump keeps)
+    bool wallJump_ = false;         // When hit wall: the walk met a wall ahead this tick, jump
     bool transformedThisTick_ = false;
     SolidFn platform_;
     uint32_t rng_;

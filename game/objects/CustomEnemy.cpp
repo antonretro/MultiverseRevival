@@ -209,11 +209,205 @@ CustomEnemySpec resolveCustomTemplate(const json& tpl) {
     return s;
 }
 
+// FUN_004b07a0 (_global.c l.126121-126218), field by field. Offsets: Behavior +0x150, WalkStyle +0x1cc, JumpStyle +0x1d0,
+// JumpSpeed +0x1d4, FlyStyle +0x1d8, FlyAngle +0x1dc, FlySpeed +0x1e0, WingPosition +0x17c, Weapon +0x20c, OnStomp +0x21c,
+// OnHitSpinJump +0x220, OnHitFireBall +0x22c, OnHitIceBall +0x230, OnHitBoomerang +0x234, OnHitShell +0x238, OnHitObject +0x23c,
+// OnDie +0x240 (key -> offset: the loader FUN_0049d0f0 l.110194). +0x224 / +0x228 are set too but no key reads them (not kept).
+void applyBehaviorPreset(CustomEnemySpec& s) {
+    const int p = s.behaviorPreset;
+    if (p < 2 || p > 8) return;  // 0 Custom, 1 Undefined: nothing (the switch's default)
+    // The tail every preset shares (labels LAB_004b09b4 / 09c8 / 09f0), then each preset's own values over it.
+    auto tail = [&](bool weaponOff, bool flyAndFire, bool objectShell) {
+        if (weaponOff) s.weapon = Weapon::None;
+        if (flyAndFire) { s.flyStyle = FlyStyle::None; s.onHitFireBall = HitAction::Damaged; }
+        if (objectShell) { s.onHitObject = HitAction::Kill; s.onHitShell = HitAction::Damaged; }
+        s.onHitIceBall = IceAction::Frozen;
+        s.onHitBoomerang = HitAction::Damaged;
+        s.onDie = DieAction::Normal;
+    };
+    switch (p) {
+        case 2:  // Goomba
+        case 3:  // Goombrat
+            s.behavior = Behavior::Walk;
+            s.walkStyle = p == 2 ? WalkStyle::Stupid : WalkStyle::NoFall;
+            s.jumpStyle = p == 2 ? JumpStyle::None : JumpStyle::GoombaWinged;
+            s.wingPosition = 2;
+            s.onStomp = StompAction::Squashed;
+            s.onHitSpinJump = StompAction::DieSmoke;
+            tail(true, true, true);
+            break;
+        case 4:  // Hammer Bro
+            s.behavior = Behavior::Stand;
+            s.jumpStyle = JumpStyle::HammerBro;
+            s.jumpSpeed = 5.0f;  // 0x40a00000
+            s.wingPosition = 1;
+            s.onStomp = StompAction::Squashed;
+            s.onHitSpinJump = StompAction::DieSmoke;
+            s.weapon = Weapon::Hammer;
+            tail(false, true, true);
+            break;
+        case 5:  // Bullet Bill
+            s.behavior = Behavior::Fly;
+            s.flyStyle = FlyStyle::Straight;
+            s.flyAngle = 0.0f;
+            s.flySpeed = 1.5f;  // 0x3fc00000
+            s.wingPosition = 1;
+            s.onStomp = StompAction::Damaged;
+            s.onHitSpinJump = StompAction::Damaged;
+            s.onHitFireBall = HitAction::Immune;
+            s.weapon = Weapon::None;
+            tail(false, false, true);
+            break;
+        case 6:  // Nipper Plant
+            s.behavior = Behavior::Stand;
+            s.jumpStyle = JumpStyle::WhenNear;
+            s.flyStyle = FlyStyle::None;
+            s.wingPosition = 2;
+            s.onStomp = StompAction::HurtAttacker;
+            s.onHitSpinJump = StompAction::None;
+            s.onHitFireBall = HitAction::Immune;
+            s.onHitShell = HitAction::Immune;
+            s.onHitObject = HitAction::Damaged;
+            s.weapon = Weapon::None;
+            tail(false, false, false);
+            break;
+        case 7:  // SkipSquek
+        case 8:  // Spike SkipSquek
+            s.onStomp = p == 7 ? StompAction::Damaged : StompAction::HurtAttacker;
+            s.onHitSpinJump = p == 7 ? StompAction::Damaged : StompAction::None;
+            s.wingPosition = 1;
+            s.jumpStyle = JumpStyle::WhenPlayerJumps;
+            s.behavior = Behavior::Stand;
+            tail(true, true, true);
+            break;
+        default: break;
+    }
+}
+
+// ---- the definition as plain JSON ---------------------------------------------------------------------------------------------
+namespace {
+std::string joinIds(const std::vector<std::string>& ids) {
+    std::string out;
+    for (size_t i = 0; i < ids.size(); ++i) out += (i ? "," : "") + ids[i];
+    return out;
+}
+
+enum class KeyType { Number, Bool, String };
+struct SchemaKey { const char* key; KeyType type; };
+// Every key the 2.1 editor writes for a custom enemy (loader FUN_0049d0f0, l.110194-110450), plus ours (MVR_).
+constexpr SchemaKey kSchemaKeys[] = {
+    {"ID", KeyType::String}, {"TemplateID", KeyType::String}, {"BehaviorPreset", KeyType::Number}, {"Behavior", KeyType::Number},
+    {"HitBoxWidth", KeyType::Number}, {"HitBoxHeight", KeyType::Number}, {"AIUpdateFrequency", KeyType::Number},
+    {"Brightness", KeyType::Number}, {"CanPlayerStandOn", KeyType::Bool}, {"CanHurtPlayer", KeyType::Bool}, {"ShowHPBar", KeyType::Bool},
+    {"AbleToFlip", KeyType::Bool}, {"Winged", KeyType::Bool}, {"WingPosition", KeyType::Number}, {"RollingStyle", KeyType::Number},
+    {"RollingSpeed", KeyType::Number}, {"WalkSpeed", KeyType::Number}, {"WalkStyle", KeyType::Number}, {"FlyStyle", KeyType::Number},
+    {"FlyAngle", KeyType::Number}, {"FlySpeed", KeyType::Number}, {"FlyWaveFrequency", KeyType::Number}, {"FlyWaveAmount", KeyType::Number},
+    {"FlyDistance", KeyType::Number}, {"SwimStyle", KeyType::Number}, {"JumpStyle", KeyType::Number}, {"JumpSpeed", KeyType::Number},
+    {"Weapon", KeyType::Number}, {"WeaponInterval", KeyType::Number}, {"WeaponChance", KeyType::Number}, {"CanBeEaten", KeyType::Bool},
+    {"CanInteractWithEnemies", KeyType::Bool}, {"OnStomp", KeyType::Number}, {"OnHitSpinJump", KeyType::Number},
+    {"OnHitFireBall", KeyType::Number}, {"OnHitIceBall", KeyType::Number}, {"OnHitBoomerang", KeyType::Number},
+    {"OnHitShell", KeyType::Number}, {"OnHitObject", KeyType::Number}, {"OnDie", KeyType::Number}, {"PixelArtID", KeyType::String},
+    {"PixelArtDelay", KeyType::Number}, {"PixelArtID-Walk", KeyType::String}, {"PixelArtID-Jump", KeyType::String},
+    {"PixelArtID-Throw", KeyType::String}, {"TransformCondition", KeyType::Number}, {"TransformConditionValue", KeyType::Number},
+    {"TransformDelay", KeyType::Number}, {"TransformID", KeyType::String}, {"TransformKeepPowerUp", KeyType::Bool},
+    {"HP", KeyType::Number}, {"PowerUp", KeyType::Number}, {"MVR_Gravity", KeyType::Number}, {"MVR_SoundStomp", KeyType::String},
+    {"MVR_SoundHit", KeyType::String}, {"MVR_SoundDie", KeyType::String}, {"MVR_SoundJump", KeyType::String},
+    {"MVR_SoundShoot", KeyType::String}};
+}  // namespace
+
+json customEnemyDefinitionToJson(const CustomEnemySpec& s) {
+    json d = json::object();
+    if (!s.templateId.empty()) d["ID"] = s.templateId;
+    d["BehaviorPreset"] = s.behaviorPreset;
+    d["Behavior"] = static_cast<int>(s.behavior);
+    d["HitBoxWidth"] = s.halfWidth * 2.0f;
+    d["HitBoxHeight"] = s.height;
+    d["AIUpdateFrequency"] = s.aiUpdateFrequency;
+    d["CanPlayerStandOn"] = s.canPlayerStandOn;
+    d["CanHurtPlayer"] = s.canHurtPlayer;
+    d["ShowHPBar"] = s.showHPBar;
+    d["AbleToFlip"] = s.ableToFlip;
+    d["Winged"] = s.winged;
+    d["WingPosition"] = s.wingPosition;
+    d["RollingStyle"] = static_cast<int>(s.rollingStyle);
+    d["RollingSpeed"] = s.rollingSpeed;
+    d["WalkSpeed"] = s.walkSpeed;
+    d["WalkStyle"] = static_cast<int>(s.walkStyle);
+    d["FlyStyle"] = static_cast<int>(s.flyStyle);
+    d["FlyAngle"] = s.flyAngle;
+    d["FlySpeed"] = s.flySpeed;
+    d["FlyWaveFrequency"] = s.flyWaveFrequency;
+    d["FlyWaveAmount"] = s.flyWaveAmount;
+    d["FlyDistance"] = s.flyDistance;
+    d["SwimStyle"] = s.swimStyle;
+    d["JumpStyle"] = static_cast<int>(s.jumpStyle);
+    d["JumpSpeed"] = s.jumpSpeed;
+    d["Weapon"] = static_cast<int>(s.weapon);
+    d["WeaponInterval"] = s.weaponInterval;
+    d["WeaponChance"] = s.weaponChance;
+    d["CanBeEaten"] = s.canBeEaten;
+    d["CanInteractWithEnemies"] = s.canInteractWithEnemies;
+    d["OnStomp"] = static_cast<int>(s.onStomp);
+    d["OnHitSpinJump"] = static_cast<int>(s.onHitSpinJump);
+    d["OnHitFireBall"] = static_cast<int>(s.onHitFireBall);
+    d["OnHitIceBall"] = static_cast<int>(s.onHitIceBall);
+    d["OnHitBoomerang"] = static_cast<int>(s.onHitBoomerang);
+    d["OnHitShell"] = static_cast<int>(s.onHitShell);
+    d["OnHitObject"] = static_cast<int>(s.onHitObject);
+    d["OnDie"] = static_cast<int>(s.onDie);
+    d["PixelArtID"] = joinIds(s.pictureIds);
+    d["PixelArtDelay"] = s.pixelArtDelay;
+    d["PixelArtID-Walk"] = joinIds(s.walkIds);
+    d["PixelArtID-Jump"] = joinIds(s.jumpIds);
+    d["PixelArtID-Throw"] = joinIds(s.throwIds);
+    d["TransformCondition"] = static_cast<int>(s.transformCondition);
+    d["TransformConditionValue"] = s.transformConditionValue;
+    d["TransformDelay"] = s.transformDelay;
+    d["TransformID"] = s.transformId;
+    d["TransformKeepPowerUp"] = s.transformKeepPowerUp;
+    d["HP"] = s.hp;
+    d["PowerUp"] = s.powerUp;
+    if (s.gravity != CustomEnemySpec::kDefaultGravity) d["MVR_Gravity"] = s.gravity;
+    if (!s.soundStomp.empty()) d["MVR_SoundStomp"] = s.soundStomp;
+    if (!s.soundHit.empty()) d["MVR_SoundHit"] = s.soundHit;
+    if (!s.soundDie.empty()) d["MVR_SoundDie"] = s.soundDie;
+    if (!s.soundJump.empty()) d["MVR_SoundJump"] = s.soundJump;
+    if (!s.soundShoot.empty()) d["MVR_SoundShoot"] = s.soundShoot;
+    return d;
+}
+
+CustomEnemySpec customEnemyDefinitionFromJson(const json& def) { return resolveCustomTemplate(def); }
+
+bool readCustomEnemyDefinition(const std::string& text, json& out, std::string* error) {
+    auto fail = [&](const std::string& why) {
+        if (error) *error = why;
+        return false;
+    };
+    json d = json::parse(text, nullptr, false);
+    if (d.is_discarded()) return fail("not JSON");
+    if (!d.is_object()) return fail("not a JSON object");
+    for (const SchemaKey& k : kSchemaKeys) {
+        auto it = d.find(k.key);
+        if (it == d.end() || it->is_null()) continue;
+        // 2.1 also accepts numbers written as text (the editor's grid stores some that way); a bool may be 0 / 1.
+        const bool ok = k.type == KeyType::String   ? it->is_string()
+                        : k.type == KeyType::Bool   ? (it->is_boolean() || it->is_number())
+                                                    : (it->is_number() || it->is_boolean() || it->is_string());
+        if (!ok) return fail(std::string("key ") + k.key + " has the wrong type");
+    }
+    out = std::move(d);
+    return true;
+}
+
+std::string writeCustomEnemyDefinition(const json& def) { return def.dump(2); }
+
 // ---------------------------------------------------------------------------------------------------------------------------
 CustomEnemy::CustomEnemy(float x, float y, CustomEnemySpec spec, std::shared_ptr<const json> templates)
     : spec_(std::move(spec)), templates_(std::move(templates)), x_(x), y_(y), prevX_(x), prevY_(y), originX_(x), originY_(y),
       hp_(spec_.hp), maxHp_(spec_.hp),
-      rng_(0x9E3779B9u ^ (static_cast<uint32_t>(static_cast<int>(x)) * 73856093u) ^ (static_cast<uint32_t>(static_cast<int>(y)) * 19349663u)) {}
+      rng_(0x9E3779B9u ^ (static_cast<uint32_t>(static_cast<int>(x)) * 73856093u) ^ (static_cast<uint32_t>(static_cast<int>(y)) * 19349663u)) {
+    applyBehaviorPreset(spec_);  // at spawn, as 2.1's init FUN_004ae480 (l.124560) does
+}
 
 int CustomEnemy::percent() {
     rng_ = rng_ * 1664525u + 1013904223u;
@@ -231,7 +425,8 @@ CustomEnemyEvents CustomEnemy::takeEvents() {
 }
 
 bool CustomEnemy::winged() const {
-    return spec_.winged || spec_.jumpStyle == JumpStyle::GoombaWinged || spec_.jumpStyle == JumpStyle::KoopaWinged;
+    // Only the Winged key [+0x7d]: "Goomba / Koopa (only works with Winged)" need it set, they do not add wings (2.1 list text).
+    return spec_.winged;
 }
 
 bool CustomEnemy::rolling() const {
@@ -321,11 +516,22 @@ void CustomEnemy::walkX(const SolidFn& solid, float mx) {
     int dir = faceLeft_ ? -1 : 1;
     switch (spec_.walkStyle) {
         case WalkStyle::Stupid:  // turns at walls, walks off ledges
-            if (wallAhead(solid, dir)) { faceLeft_ = !faceLeft_; dir = -dir; }
+            if (wallAhead(solid, dir)) {
+                if (hitWallJump()) break;
+                faceLeft_ = !faceLeft_;
+                dir = -dir;
+            }
             x_ += dir * spd;
             break;
         case WalkStyle::NoFall:  // turns at walls and at ledges
-            if (wallAhead(solid, dir) || (grounded_ && !groundAhead(solid, dir))) { faceLeft_ = !faceLeft_; dir = -dir; }
+            if (wallAhead(solid, dir)) {
+                if (hitWallJump()) break;
+                faceLeft_ = !faceLeft_;
+                dir = -dir;
+            } else if (grounded_ && !groundAhead(solid, dir)) {
+                faceLeft_ = !faceLeft_;
+                dir = -dir;
+            }
             x_ += dir * spd;
             break;
         case WalkStyle::Chase: {
@@ -333,14 +539,19 @@ void CustomEnemy::walkX(const SolidFn& solid, float mx) {
             // the Koopa is meant to shadow him) [guess, verify vs 2.1]
             const float step = marioKnown ? std::min(spd, std::fabs(mx - x_)) : spd;
             if (!wallAhead(solid, dir)) x_ += dir * step;
+            else hitWallJump();
             break;
         }
         case WalkStyle::ChaseSmooth: {
             const float target = dir * spd;
             svx_ += std::clamp(target - svx_, -0.05f, 0.05f);
             const int sd = svx_ < 0 ? -1 : 1;
-            if (wallAhead(solid, sd)) svx_ = 0.0f;
-            else x_ += svx_;
+            if (wallAhead(solid, sd)) {
+                svx_ = 0.0f;
+                hitWallJump();
+            } else {
+                x_ += svx_;
+            }
             break;
         }
     }
@@ -431,40 +642,140 @@ void CustomEnemy::fly(const SolidFn& solid, float mx, float my) {
     }
 }
 
-void CustomEnemy::jumpLogic() {
-    if (spec_.jumpStyle == JumpStyle::CopyPlayer) {  // #81: hops the moment Mario hops, then flies his vertical speed until he lands [guess]
-        if (spec_.behavior != Behavior::Walk && spec_.behavior != Behavior::Stand) return;
-        if (grounded_ && marioWasGround_ && !marioOnGround_ && marioVy_ < 0.0f) {
-            copyJump_ = true;
-            sound(spec_.soundJump, "JumpSmall");
+// --- jumping (Demo 2.1, every number [C] unless marked) -----------------------------------------------------------------------
+// Where a jump may start: only in the stand (2) / walk (4) state, i.e. on the ground. FUN_004b2180 (stand update, l.127084) and
+// FUN_004b2370 (walk update, l.127199) run the same switch on JumpStyle [+0x1d0]; a true case enters the jump state 7. "When hit
+// wall" (9) is not in that switch: the wall-hit handler FUN_004b59e0 (l.129802) starts it (see walkX).
+bool CustomEnemy::jumpTrigger(const SolidFn& solid, float mx, float my) {
+    const bool marioKnown = std::fabs(mx) < 1.0e8f;
+    switch (spec_.jumpStyle) {
+        case JumpStyle::None:
+        case JumpStyle::WhenHitWall: return false;
+        case JumpStyle::Goomba:
+        case JumpStyle::Koopa: return stateTicks_ > 8;  // state timer > 8 and on the ground (l.127144-127149, vcall +0x50(3))
+        case JumpStyle::GoombaWinged:
+        case JumpStyle::KoopaWinged: return spec_.winged;  // only with Winged [+0x7d], again the moment it lands (l.127150-127152)
+        case JumpStyle::BowserJr: return stateTicks_ > 160;  // 0xa0 (l.127153-127156)
+        case JumpStyle::HammerBro:  // > 0x5f ticks: half the time up; else down when there is a floor to drop to (l.127163-127174)
+            if (stateTicks_ <= 95) return false;
+            hammerMode_ = (percent() & 1) == 0 ? 1 : (canDropDown(solid) ? 2 : 1);
+            return true;
+        case JumpStyle::WhenPlayerJumps:  // FUN_004b7c80 (l.131533): the player rises (vy < 0) and is not on the ground
+            return marioKnown && marioVy_ < 0.0f && !marioOnGround_;  // (2.1 also skips two player states 0x24 / 0x25 [I: unknown])
+        case JumpStyle::WhenNear: {  // FUN_004b7de0 (l.131648): distance between the two positions (centre x, feet y) <= 32.0 (DAT_00c32888)
+            if (!marioKnown) return false;
+            const float dx = mx - x_, dy = my - y_;
+            return std::sqrt(dx * dx + dy * dy) <= 32.0f;
         }
-        if (marioOnGround_ || (grounded_ && marioVy_ >= 0.0f)) copyJump_ = false;  // he landed, or it landed first
-        marioWasGround_ = marioOnGround_;
-        if (copyJump_) {
-            vy_ = marioVy_ - spec_.gravity;  // fall() adds the gravity back: this tick it moves exactly as he did
-            grounded_ = false;
-        }
-        return;
     }
-    if (spec_.jumpStyle == JumpStyle::None || !grounded_) return;
-    if (spec_.behavior != Behavior::Walk && spec_.behavior != Behavior::Stand) return;
-    if (jumpTimer_ > 0) { --jumpTimer_; return; }
-    int interval = 90;  // [guess] Goomba hops
-    float mult = 1.0f;
+    return false;
+}
+
+// FUN_004b2a40: the ground under its feet is one tile thick (the tile below it is empty) and a tile 2..6 rows under the ground
+// row exists: the Hammer Bro may drop through to it (l.127531).
+bool CustomEnemy::canDropDown(const SolidFn& solid) const {
+    const int tx = static_cast<int>(std::floor(x_ / 16.0f));
+    const int row = static_cast<int>(std::floor(y_ / 16.0f));  // the ground's row (feet on its top)
+    auto any = [&](int ty) { return solid(tx, ty) || (platform_ && platform_(tx, ty)); };
+    if (any(row + 1)) return false;
+    for (int i = 2; i < 7; ++i)
+        if (any(row + i)) return true;
+    return false;
+}
+
+// Entering state 7 (FUN_004b1790 case 7, l.126716-126770 and the Bowser Jr. block l.126931-126970). vy = -JumpSpeed except:
+// Goomba (1, 3): two small hops (JumpSpeed / 3.0) then one full one; Hammer Bro: up = full, down = JumpSpeed * 0.5;
+// Bowser Jr.: a 4-step cycle: hop backward (vx +-1.0), hop forward, hop a random way, then straight up at JumpSpeed / 3 * 5;
+// winged, a full-speed Bowser Jr. hop is 1.0 lower. Horizontal speed: Bowser Jr. sets it; the rest keep the walk's.
+void CustomEnemy::startJump(const SolidFn& solid) {
+    (void)solid;
+    const float j = spec_.jumpSpeed;
+    jumping_ = true;
+    grounded_ = false;
+    jumpStartX_ = x_;
+    jumpStartY_ = y_;
+    landedAfterJump_ = false;
+    jumpVx_ = spec_.behavior == Behavior::Walk ? lastWalkDx_ : 0.0f;  // the stand state has vx 0 (FUN_004b13c0 / l.126106)
     switch (spec_.jumpStyle) {
         case JumpStyle::Goomba:
-        case JumpStyle::GoombaWinged: interval = 90; break;
-        case JumpStyle::Koopa:
-        case JumpStyle::KoopaWinged: interval = 0; break;  // bounces again the moment it lands
-        case JumpStyle::BowserJr: interval = 120; mult = 1.0f; break;
-        case JumpStyle::HammerBro: interval = 150; mult = 1.0f; break;
-        case JumpStyle::None:
-        case JumpStyle::CopyPlayer: return;
+        case JumpStyle::GoombaWinged:
+            hammerMode_ = 0;
+            if (jumpCycle_ < 2) { vy_ = -j / 3.0f; ++jumpCycle_; }
+            else { vy_ = -j; jumpCycle_ = 0; }
+            break;
+        case JumpStyle::HammerBro:
+            if (hammerMode_ == 2) vy_ = -j * 0.5f;   // DAT_00c325e4
+            else { hammerMode_ = 1; vy_ = -j; }
+            break;
+        case JumpStyle::BowserJr: {
+            hammerMode_ = 0;
+            const float back = faceLeft_ ? 1.0f : -1.0f;  // the flip flag +0xf0 (set while heading left)
+            switch (jumpCycle_) {
+                case 0: jumpVx_ = back; vy_ = -j; break;
+                case 1: jumpVx_ = -back; vy_ = -j; break;
+                case 2: jumpVx_ = (percent() & 1) == 0 ? -1.0f : 1.0f; vy_ = -j; break;
+                default: jumpVx_ = 0.0f; vy_ = -(j / 3.0f * 5.0f); break;
+            }
+            if (vy_ == -j && spec_.winged) vy_ += 1.0f;
+            jumpCycle_ = (jumpCycle_ + 1) % 4;
+            break;
+        }
+        default:  // Koopa (2, 4), When player jumps, When near, When hit wall
+            hammerMode_ = 0;
+            vy_ = -j;
+            break;
     }
-    vy_ = -spec_.jumpSpeed * mult;
-    grounded_ = false;
-    jumpTimer_ = interval;
-    sound(spec_.soundJump, "JumpSmall");
+    if (!spec_.soundJump.empty()) sound(spec_.soundJump, "");  // 2.1 plays no sound on take-off [C: FUN_004b1790 case 7]; ours only
+}
+
+// The jump state's tick (FUN_004b2c30, l.127617): gravity 0.15 a tick (DAT_00c325a8; MVR_Gravity overrides, ours) capped at
+// 4.0, the kept vx; lands through FUN_004b44b0. A Hammer Bro dropping down ignores the ground until it is 32 px (DAT_00c32888)
+// below where it jumped, falling at 0.5 x the stage gravity factor (FUN_005663a0; 0.33 at l.278219 [I: the factor's default]).
+void CustomEnemy::jumpMove(const SolidFn& solid, float floorY) {
+    if (std::fabs(jumpVx_) > 0.0001f) {
+        const int d = jumpVx_ < 0.0f ? -1 : 1;
+        if (wallAhead(solid, d)) {
+            // FUN_004b59e0: When hit wall presses on against it; the rest bounce off (vx * -1, the flip flag toggles).
+            if (spec_.jumpStyle != JumpStyle::WhenHitWall) {
+                jumpVx_ = -jumpVx_;
+                faceLeft_ = !faceLeft_;
+            }
+        } else {
+            x_ += jumpVx_;  // the facing is kept through the jump
+        }
+    }
+    if (hammerMode_ == 2 && y_ <= jumpStartY_ + 32.0f) {
+        vy_ = std::min(vy_ + 0.5f * 0.33f, 4.0f);
+        y_ += vy_;
+        if (y_ >= floorY) { y_ = floorY; vy_ = 0.0f; land(); }
+        return;
+    }
+    if (fall(solid, floorY)) land();
+}
+
+// The walk met a wall ahead (FUN_004b59e0, l.129802). JumpStyle 9 "When hit wall": jump instead of turning, on the ground only
+// (vy == 0; in the air it just presses on). Exception: the last jump landed at the take-off height less than 4 px away (it could
+// not get over): this time it turns like any walker and forgets that jump. True = do not turn.
+bool CustomEnemy::hitWallJump() {
+    if (spec_.jumpStyle != JumpStyle::WhenHitWall) return false;
+    if (landedAfterJump_ && !jumpCleared_) {
+        landedAfterJump_ = false;
+        return false;
+    }
+    if (grounded_ && vy_ == 0.0f) wallJump_ = true;
+    return true;
+}
+
+// Landing (FUN_004b44b0, l.128782): back to stand / walk with a fresh state timer. When hit wall remembers whether the jump got
+// anywhere: same height as the take-off and less than 4.0 px (DAT_00c327b8) sideways = it did not.
+void CustomEnemy::land() {
+    jumping_ = false;
+    grounded_ = true;
+    vy_ = 0.0f;
+    stateTicks_ = 0;
+    hammerMode_ = 0;
+    jumpCleared_ = !(spec_.jumpStyle == JumpStyle::WhenHitWall && y_ == jumpStartY_ && std::fabs(jumpStartX_ - x_) < 4.0f);
+    landedAfterJump_ = true;
 }
 
 void CustomEnemy::weaponLogic(float mx, float my) {
@@ -545,6 +856,7 @@ void CustomEnemy::applyTransform(const CustomEnemySpec& next) {
     const int keepPower = spec_.powerUp;
     const bool keep = spec_.transformKeepPowerUp;
     spec_ = next;
+    applyBehaviorPreset(spec_);
     if (keep) spec_.powerUp = keepPower;
     hp_ = maxHp_ = spec_.hp;
     age_ = 0;
@@ -554,7 +866,9 @@ void CustomEnemy::applyTransform(const CustomEnemySpec& next) {
     flyDir_ = 1.0f;
     flyTravel_ = 0.0f;
     waveT_ = 0.0f;
-    jumpTimer_ = weaponTimer_ = aiTimer_ = patrolPause_ = transformHold_ = 0;
+    weaponTimer_ = aiTimer_ = patrolPause_ = transformHold_ = 0;
+    jumpCycle_ = hammerMode_ = 0;
+    if (jumping_ && spec_.behavior != Behavior::Stand && spec_.behavior != Behavior::Walk) jumping_ = false;
     svx_ = svy_ = 0.0f;
     heading_ = faceLeft_ ? 180.0f : 0.0f;
     events_.transformed = true;
@@ -589,22 +903,42 @@ void CustomEnemy::tickImpl(const SolidFn& solid, float floorY, float mx, float m
 
     if (stunned) {
         if (spec_.behavior != Behavior::Static) grounded_ = fall(solid, floorY);  // a stunned flyer drops
+        if (grounded_ && jumping_) land();
     } else if (pushTimer_ > 0) {
         --pushTimer_;
         const int d = pushVx_ < 0 ? -1 : 1;
         if (!wallAhead(solid, d)) x_ += pushVx_;
         if (spec_.behavior != Behavior::Static) grounded_ = fall(solid, floorY);
+        if (grounded_ && jumping_) land();
     } else {
         switch (spec_.behavior) {
             case Behavior::Static: break;
             case Behavior::Stand:
-                jumpLogic();
-                grounded_ = fall(solid, floorY);
-                break;
             case Behavior::Walk:
-                walkX(solid, mx);
-                jumpLogic();
+                if (jumping_) {
+                    jumpMove(solid, floorY);
+                    break;
+                }
+                // Stand / walk state: the jump check comes first, and a jump replaces this tick's walk (FUN_004b2370 l.127214-127259).
+                if (grounded_) ++stateTicks_;
+                if (grounded_ && jumpTrigger(solid, mx, my)) {
+                    startJump(solid);
+                    break;
+                }
+                if (spec_.behavior == Behavior::Walk) {
+                    const float bx = x_;
+                    walkX(solid, mx);
+                    lastWalkDx_ = x_ - bx;
+                }
+                if (wallJump_) {
+                    // The wall handler keeps the walk's vx (it only snaps x to the wall), so the jump carries on toward it.
+                    wallJump_ = false;
+                    lastWalkDx_ = (faceLeft_ ? -1.0f : 1.0f) * spec_.walkSpeed;
+                    startJump(solid);
+                    break;
+                }
                 grounded_ = fall(solid, floorY);
+                if (!grounded_) stateTicks_ = 0;  // falling is its own state in 2.1 (9); landing starts the timer again
                 break;
             case Behavior::Fly: fly(solid, mx, my); break;
         }
@@ -767,6 +1101,9 @@ HitResult CustomEnemy::hit(HitKind kind, float fromX) {
             if (r == 2) { die(1, fromX); return HitResult::Killed; }
             return HitResult::Damaged;
         }
+        case HitAction::Kill:  // preset-only value 4: killed outright (FUN_004b5370 default branch, l.129630) [C]
+            die(1, fromX);
+            return HitResult::Killed;
     }
     return HitResult::Ignored;
 }

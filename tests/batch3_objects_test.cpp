@@ -2022,6 +2022,231 @@ static void variants() {
     }
 }
 
+// --- 3068 Custom Enemy JumpStyle 0..9, exactly as Demo 2.1 (FUN_004b2180 / 004b2370 / 004b1790 / 004b59e0 / 004b44b0) ---
+static void customEnemyJumpStyles() {
+    using nlohmann::json;
+    auto floorOnly = [](int, int ty) { return ty >= 13; };
+    auto spec = [](json o) {
+        o["Type"] = 3068;
+        return resolveCustomEnemy(o, nullptr);
+    };
+    // Rise of each jump (take-off y - highest y) while it runs for n ticks.
+    auto rises = [&](CustomEnemy& e, int n, auto solid, std::vector<int>* startTicks = nullptr) {
+        std::vector<float> out;
+        bool was = false;
+        float startY = 0, top = 0;
+        for (int i = 1; i <= n; ++i) {
+            const float y0 = e.y();
+            e.tick(solid, 1000.0f);
+            if (e.jumping() && !was) { startY = y0; top = e.y(); if (startTicks) startTicks->push_back(i); }
+            if (e.jumping()) top = std::min(top, e.y());
+            if (!e.jumping() && was) out.push_back(startY - top);
+            was = e.jumping();
+        }
+        return out;
+    };
+    CHECK(kJumpStyleNames.size() == 10 && std::string(kJumpStyleNames[7]) == "When player jumps" &&
+              std::string(kJumpStyleNames[8]) == "When near" && std::string(kJumpStyleNames[9]) == "When hit wall",
+          "Custom Enemy: JumpStyle has 2.1's 10 entries (Mario.exe 0xc9c8b4..0xc9c8d8)");
+    CHECK(spec({{"JumpStyle", 9}}).jumpStyle == JumpStyle::WhenHitWall && spec({{"JumpStyle", "When near"}}).jumpStyle == JumpStyle::WhenNear,
+          "Custom Enemy: JumpStyle 8 / 9 are read (index or text)");
+
+    // 1 Goomba: on the ground more than 8 ticks, then small, small, big (JumpSpeed / 3, / 3, full).
+    {
+        CustomEnemy g(100.0f, 208.0f, spec({{"Behavior", 1}, {"JumpStyle", 1}, {"JumpSpeed", 3.0}}));
+        std::vector<int> starts;
+        const auto r = rises(g, 300, floorOnly, &starts);
+        CHECK(!starts.empty() && starts[0] == 10, "Custom Enemy: JumpStyle 1 Goomba: first hop once more than 8 ticks on the ground (tick 1 lands it, state timer > 8)");
+        CHECK(r.size() >= 4 && r[0] < 5.0f && r[1] < 5.0f && r[2] > 25.0f && r[3] < 5.0f,
+              "Custom Enemy: JumpStyle 1 Goomba: two small hops (JumpSpeed / 3) then a full one, repeating");
+    }
+    // 2 Koopa: every jump full.
+    {
+        CustomEnemy k(100.0f, 208.0f, spec({{"Behavior", 1}, {"JumpStyle", 2}, {"JumpSpeed", 3.0}}));
+        const auto r = rises(k, 300, floorOnly);
+        CHECK(r.size() >= 3 && r[0] > 25.0f && r[1] > 25.0f && r[2] > 25.0f, "Custom Enemy: JumpStyle 2 Koopa: every jump at full JumpSpeed");
+    }
+    // 3 / 4 "(only works with Winged)": nothing without Winged; with it, again the moment it lands.
+    {
+        CustomEnemy nw(100.0f, 208.0f, spec({{"Behavior", 1}, {"JumpStyle", 4}}));
+        CHECK(rises(nw, 200, floorOnly).empty(), "Custom Enemy: JumpStyle 4 without Winged never jumps");
+        CustomEnemy w(100.0f, 208.0f, spec({{"Behavior", 1}, {"JumpStyle", 4}, {"Winged", true}}));
+        std::vector<int> starts;
+        rises(w, 200, floorOnly, &starts);
+        CHECK(starts.size() >= 2 && starts[0] == 2, "Custom Enemy: JumpStyle 4 with Winged jumps the first tick on the ground and again on landing");
+    }
+    // 5 Bowser Jr.: after 160 ticks; hop back, hop forward, random, then straight up at JumpSpeed / 3 * 5.
+    {
+        CustomEnemy b(100.0f, 208.0f, spec({{"Behavior", 1}, {"JumpStyle", 5}, {"JumpSpeed", 3.0}}));
+        std::vector<int> starts;
+        for (int i = 1; i <= 170; ++i) {
+            b.tick(floorOnly, 1000.0f);
+            if (b.jumping()) { starts.push_back(i); break; }
+        }
+        CHECK(starts.size() == 1 && starts[0] == 162, "Custom Enemy: JumpStyle 5 Bowser Jr.: first jump after 160 ticks on the ground");
+        for (int i = 0; i < 60 && b.jumping(); ++i) b.tick(floorOnly, 1000.0f);
+        CHECK(b.x() > 120.0f, "Custom Enemy: Bowser Jr. hop 1 goes backward (vx +1.0 while facing left)");
+        CustomEnemy b2(100.0f, 208.0f, spec({{"Behavior", 1}, {"JumpStyle", 5}, {"JumpSpeed", 3.0}}));
+        const auto r = rises(b2, 1000, floorOnly);
+        CHECK(r.size() >= 4 && r[0] > 25.0f && r[0] < 35.0f && r[3] > 75.0f, "Custom Enemy: Bowser Jr. hop 4 goes straight up at JumpSpeed / 3 * 5");
+    }
+    // 6 Hammer Bro: after 95 ticks; up, or down through a one-tile floor when there is ground 2..6 tiles under it.
+    {
+        auto thin = [](int, int ty) { return ty == 13 || ty == 16; };
+        CustomEnemy h(100.0f, 208.0f, spec({{"Behavior", 1}, {"JumpStyle", 6}, {"JumpSpeed", 5.0}}));
+        std::vector<int> starts;
+        bool dropped = false;
+        for (int i = 1; i <= 2000 && !dropped; ++i) {
+            const bool was = h.jumping();
+            h.tick(thin, 1000.0f);
+            if (h.jumping() && !was) starts.push_back(i);
+            if (!h.jumping() && h.y() > 250.0f) dropped = true;
+        }
+        CHECK(!starts.empty() && starts[0] == 97, "Custom Enemy: JumpStyle 6 Hammer Bro: first jump after 95 ticks on the ground");
+        CHECK(dropped && std::fabs(h.y() - 256.0f) < 0.01f, "Custom Enemy: Hammer Bro drops through a one-tile floor to the ground below");
+        CustomEnemy hf(100.0f, 208.0f, spec({{"Behavior", 1}, {"JumpStyle", 6}, {"JumpSpeed", 5.0}}));
+        bool below = false;
+        for (int i = 0; i < 1500; ++i) {
+            hf.tick(floorOnly, 1000.0f);
+            below = below || hf.y() > 208.5f;
+        }
+        CHECK(!below, "Custom Enemy: Hammer Bro never drops through a thick floor");
+    }
+    // 7 When player jumps: the player rises and is off the ground.
+    {
+        CustomEnemy s(100.0f, 208.0f, spec({{"Behavior", 1}, {"JumpStyle", 7}, {"JumpSpeed", 3.0}}));
+        s.tick(floorOnly, 1000.0f, 300.0f, 208.0f);
+        s.setMarioMotion(true, 0.0f);
+        for (int i = 0; i < 30; ++i) s.tick(floorOnly, 1000.0f, 300.0f, 208.0f);
+        CHECK(!s.jumping(), "Custom Enemy: JumpStyle 7 waits while the player stands");
+        s.setMarioMotion(false, 2.0f);
+        s.tick(floorOnly, 1000.0f, 300.0f, 190.0f);
+        CHECK(!s.jumping(), "Custom Enemy: JumpStyle 7 does not jump while the player falls");
+        s.setMarioMotion(false, -3.0f);
+        s.tick(floorOnly, 1000.0f, 300.0f, 190.0f);
+        CHECK(s.jumping() && s.vy() < 0.0f, "Custom Enemy: JumpStyle 7 jumps the tick the player rises in the air");
+    }
+    // 8 When near: the two positions within 32 px.
+    {
+        CustomEnemy n(100.0f, 208.0f, spec({{"Behavior", 1}, {"JumpStyle", 8}}));
+        for (int i = 0; i < 20; ++i) n.tick(floorOnly, 1000.0f, 133.0f, 208.0f);
+        CHECK(!n.jumping(), "Custom Enemy: JumpStyle 8 stays down with the player 33 px away");
+        n.tick(floorOnly, 1000.0f, 131.0f, 208.0f);
+        CHECK(n.jumping(), "Custom Enemy: JumpStyle 8 jumps once the player is within 32 px (DAT_00c32888)");
+    }
+    // 9 When hit wall: a low wall is jumped onto; a tall one is tried once, then it turns.
+    {
+        auto low = [](int tx, int ty) { return ty >= 13 || (ty == 12 && tx <= 5); };
+        CustomEnemy l(130.0f, 208.0f, spec({{"JumpStyle", 9}, {"WalkSpeed", 1.0}, {"JumpSpeed", 3.0}}));
+        bool jumped = false;
+        for (int i = 0; i < 150; ++i) {
+            l.tick(low, 1000.0f);
+            jumped = jumped || l.jumping();
+        }
+        CHECK(jumped && std::fabs(l.y() - 192.0f) < 0.01f && l.x() < 96.0f && l.faceLeft(),
+              "Custom Enemy: JumpStyle 9 jumps at a wall instead of turning and lands on top of it");
+        auto tall = [](int tx, int ty) { return ty >= 13 || tx <= 5; };
+        CustomEnemy t(130.0f, 208.0f, spec({{"JumpStyle", 9}, {"WalkSpeed", 1.0}, {"JumpSpeed", 3.0}}));
+        int jumps = 0;
+        bool was = false;
+        for (int i = 0; i < 200; ++i) {
+            t.tick(tall, 1000.0f);
+            if (t.jumping() && !was) ++jumps;
+            was = t.jumping();
+        }
+        CHECK(jumps == 1 && t.x() > 130.0f && !t.faceLeft(), "Custom Enemy: JumpStyle 9 turns after a jump that landed back where it began (< 4 px)");
+        CustomEnemy plain(130.0f, 208.0f, spec({{"WalkSpeed", 1.0}}));
+        bool pj = false;
+        for (int i = 0; i < 100; ++i) {
+            plain.tick(low, 1000.0f);
+            pj = pj || plain.jumping();
+        }
+        CHECK(!pj && plain.x() > 100.0f && !plain.faceLeft(), "Custom Enemy: without JumpStyle 9 the walker just turns at the wall");
+    }
+}
+
+// --- BehaviorPreset (Demo 2.1 FUN_004b07a0): applied when the enemy spawns, over the stored keys ---
+static void customEnemyPresets() {
+    using nlohmann::json;
+    auto make = [](json o) {
+        o["Type"] = 3068;
+        o["Behavior"] = 3;
+        o["FlyStyle"] = 2;
+        o["JumpStyle"] = 5;
+        o["Weapon"] = 3;
+        o["OnStomp"] = 6;
+        o["OnHitObject"] = 3;
+        return CustomEnemy(100.0f, 208.0f, resolveCustomEnemy(o, nullptr));
+    };
+    CustomEnemy custom = make({{"BehaviorPreset", 0}});
+    CustomEnemy undef = make({{"BehaviorPreset", 1}});
+    CHECK(custom.spec().behavior == Behavior::Fly && custom.spec().jumpStyle == JumpStyle::BowserJr && undef.spec().weapon == Weapon::IceBall,
+          "Custom Enemy: BehaviorPreset 0 Custom / 1 Undefined keep the stored keys");
+    CustomEnemy goomba = make({{"BehaviorPreset", 2}});
+    const CustomEnemySpec& g = goomba.spec();
+    CHECK(g.behavior == Behavior::Walk && g.walkStyle == WalkStyle::Stupid && g.jumpStyle == JumpStyle::None && g.wingPosition == 2 &&
+              g.onStomp == StompAction::Squashed && g.onHitSpinJump == StompAction::DieSmoke && g.weapon == Weapon::None &&
+              g.flyStyle == FlyStyle::None && g.onHitObject == HitAction::Kill && g.onHitShell == HitAction::Damaged && g.onDie == DieAction::Normal,
+          "Custom Enemy: preset 2 Goomba: walks (Stupid), no jump, squashed by a stomp, smoke on a spin jump");
+    CHECK(goomba.hit(HitKind::Object, 50.0f) == HitResult::Killed, "Custom Enemy: preset OnHitObject 4 = killed outright (FUN_004b5370 default)");
+    CustomEnemy brat = make({{"BehaviorPreset", 3}});
+    CHECK(brat.spec().walkStyle == WalkStyle::NoFall && brat.spec().jumpStyle == JumpStyle::GoombaWinged, "Custom Enemy: preset 3 Goombrat: No fall, Goomba (winged) hops");
+    CustomEnemy hammer = make({{"BehaviorPreset", 4}, {"JumpSpeed", 2.0}});
+    CHECK(hammer.spec().behavior == Behavior::Stand && hammer.spec().jumpStyle == JumpStyle::HammerBro && std::fabs(hammer.spec().jumpSpeed - 5.0f) < 0.001f &&
+              hammer.spec().weapon == Weapon::Hammer && hammer.spec().wingPosition == 1,
+          "Custom Enemy: preset 4 Hammer Bro: stands, Hammer Bro jumps at 5.0, throws hammers");
+    CustomEnemy bill = make({{"BehaviorPreset", 5}});
+    CHECK(bill.spec().behavior == Behavior::Fly && bill.spec().flyStyle == FlyStyle::Straight && std::fabs(bill.spec().flySpeed - 1.5f) < 0.001f &&
+              bill.spec().flyAngle == 0.0f && bill.spec().onHitFireBall == HitAction::Immune && bill.spec().onStomp == StompAction::Damaged,
+          "Custom Enemy: preset 5 Bullet Bill: flies straight at 1.5, fireball-proof");
+    CustomEnemy nipper = make({{"BehaviorPreset", 6}});
+    CHECK(nipper.spec().behavior == Behavior::Stand && nipper.spec().jumpStyle == JumpStyle::WhenNear && nipper.spec().onStomp == StompAction::HurtAttacker &&
+              nipper.spec().onHitShell == HitAction::Immune && nipper.spec().onHitObject == HitAction::Damaged,
+          "Custom Enemy: preset 6 Nipper Plant: stands, jumps when near, hurts a stomper");
+    CustomEnemy skip = make({{"BehaviorPreset", 7}});
+    CustomEnemy spike = make({{"BehaviorPreset", 8}});
+    CHECK(skip.spec().jumpStyle == JumpStyle::WhenPlayerJumps && skip.spec().behavior == Behavior::Stand && skip.spec().onStomp == StompAction::Damaged &&
+              spike.spec().jumpStyle == JumpStyle::WhenPlayerJumps && spike.spec().onStomp == StompAction::HurtAttacker,
+          "Custom Enemy: presets 7 / 8 SkipSquek: stand, jump when the player jumps; the spiky one hurts a stomper");
+    // The stored spec is untouched (the editor and the JSON keep what was saved).
+    CHECK(resolveCustomEnemy({{"Type", 3068}, {"BehaviorPreset", 2}, {"Behavior", 3}}, nullptr).behavior == Behavior::Fly,
+          "Custom Enemy: resolving keeps the saved keys; only the spawned enemy applies the preset");
+}
+
+// --- #146a: one custom enemy definition as plain JSON (docs/CUSTOM_ENEMY_SCHEMA.md) ---
+static void customEnemyDefinitionJson() {
+    using nlohmann::json;
+    json tpl = {{"ID", "Bro"}, {"BehaviorPreset", 0}, {"Behavior", 2}, {"HitBoxWidth", 14}, {"HitBoxHeight", 24}, {"AIUpdateFrequency", 3},
+                {"CanPlayerStandOn", false}, {"CanHurtPlayer", true}, {"ShowHPBar", true}, {"AbleToFlip", true}, {"Winged", false},
+                {"WingPosition", 0}, {"PixelArtID", "S1"}, {"PixelArtID-Walk", "W1,W2"}, {"PixelArtID-Jump", "J1"}, {"PixelArtID-Throw", ""},
+                {"PixelArtDelay", 8}, {"RollingStyle", 0}, {"RollingSpeed", 0.0}, {"WalkSpeed", 1.0}, {"WalkStyle", 1}, {"JumpStyle", 9},
+                {"JumpSpeed", 4.0}, {"FlyStyle", 0}, {"FlyAngle", 0.0}, {"FlySpeed", 1.5}, {"FlyDistance", 0.0}, {"FlyWaveFrequency", 0.75},
+                {"FlyWaveAmount", 16.0}, {"SwimStyle", 0}, {"Weapon", 1}, {"WeaponInterval", 2}, {"WeaponChance", 50}, {"CanBeEaten", true},
+                {"CanInteractWithEnemies", false}, {"OnStomp", 3}, {"OnHitSpinJump", 5}, {"OnHitFireBall", 0}, {"OnHitIceBall", 0},
+                {"OnHitBoomerang", 0}, {"OnHitShell", 0}, {"OnHitObject", 0}, {"OnDie", 0}, {"TransformCondition", 0},
+                {"TransformConditionValue", 0.0}, {"TransformDelay", 0}, {"TransformID", ""}, {"TransformKeepPowerUp", false}, {"HP", 100},
+                {"PowerUp", 0}};
+    const CustomEnemySpec a = customEnemyDefinitionFromJson(tpl);
+    const json out = customEnemyDefinitionToJson(a);
+    const CustomEnemySpec b = customEnemyDefinitionFromJson(out);
+    CHECK(customEnemyDefinitionToJson(b) == out, "Custom Enemy JSON: spec -> JSON -> spec -> JSON is stable");
+    bool sameKeys = true;
+    for (auto it = tpl.begin(); it != tpl.end(); ++it) sameKeys = sameKeys && out.contains(it.key());
+    CHECK(sameKeys && !out.contains("MVR_Gravity") && !out.contains("MVR_SoundJump"),
+          "Custom Enemy JSON: every 2.1 key is written; MVR_ keys only when they differ from the defaults");
+    CHECK(b.jumpStyle == JumpStyle::WhenHitWall && b.walkStyle == WalkStyle::NoFall && b.walkIds.size() == 2 && b.templateId == "Bro" &&
+              std::fabs(b.halfWidth - 7.0f) < 0.001f && b.weapon == Weapon::Hammer && b.weaponChance == 50,
+          "Custom Enemy JSON: the round trip keeps the values");
+    json back;
+    std::string err;
+    CHECK(readCustomEnemyDefinition(writeCustomEnemyDefinition(tpl), back, &err) && back == tpl, "Custom Enemy JSON: text write then read gives the same object");
+    CHECK(!readCustomEnemyDefinition("[1,2]", back, &err) && !readCustomEnemyDefinition("{oops", back, &err) &&
+              !readCustomEnemyDefinition("{\"PixelArtID\": 5}", back, &err) && !readCustomEnemyDefinition("{\"Winged\": \"yes\"}", back, &err),
+          "Custom Enemy JSON: non-objects, broken text and wrong key types are refused");
+    CHECK(readCustomEnemyDefinition("{\"ID\":\"X\",\"Future\":1,\"MVR_Gravity\":0.2}", back, &err) && back.contains("Future"),
+          "Custom Enemy JSON: unknown keys are kept");
+}
+
 // --- 3068 Custom Enemy: every template key runs (rules: game/objects/CustomEnemy.h, docs/object_index.md B12) ---
 // B1 change: OnStomp is an enum (0 None, 1 Hurt attacker, 2 Paralyzed, 3 Squashed, 4 Damaged, 5 Die w/ smoke, 6 Flip over), no longer a
 // 0/1 "stompable" bool. The old expectations changed: OnStomp 0 used to make a stomp hurt; now None = the default squash [guess]
@@ -2065,7 +2290,7 @@ static void customEnemy() {
         CHECK(nearf(below.y(), 320.0f), "Custom Enemy: a one-way top does not catch it from below");
         // Jumping up through it: a hopper on the floor (y 320) under a one-way top (row 18, y 288) rises past the top
         // (peak about 83 px with JumpSpeed 5, gravity 0.15) and lands on it coming down.
-        CustomEnemySpec hop = resolveCustomEnemy({{"Type", 3068}, {"Behavior", 1}, {"JumpStyle", 1}, {"JumpSpeed", 5.0}}, nullptr);
+        CustomEnemySpec hop = resolveCustomEnemy({{"Type", 3068}, {"Behavior", 1}, {"JumpStyle", 2}, {"JumpSpeed", 5.0}}, nullptr);
         CustomEnemy hopper(100, 320, hop);
         hopper.setPlatformTest([](int, int ty) { return ty == 18; });
         float minY = 1.0e9f;
@@ -2157,7 +2382,10 @@ static void customEnemy() {
         jumpSound = jumpSound || !jp.takeEvents().sounds.empty();
     }
     CHECK(peak < 190.0f && peak > 170.0f, "Custom Enemy: a Goomba-style hop rises about 30 px (JumpSpeed 3.0, gravity 0.15)");
-    CHECK(jumpSound, "Custom Enemy: a jump asks for a sound");
+    CHECK(!jumpSound, "Custom Enemy: 2.1 plays no take-off sound (FUN_004b1790 case 7); only MVR_SoundJump (ours) asks for one");
+    customEnemyJumpStyles();
+    customEnemyPresets();
+    customEnemyDefinitionJson();
 
     // Flying: Straight goes out along FlyAngle and returns after FlyDistance.
     CustomEnemy fl(100.0f, 100.0f, resolveCustomEnemy({{"Type", 3068}, {"Behavior", 3}, {"FlyStyle", 1}, {"FlyAngle", 0}, {"FlySpeed", 1.0}, {"FlyDistance", 20}}, nullptr));
