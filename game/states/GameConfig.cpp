@@ -128,8 +128,9 @@ std::string GameConfig::toJson() const {
     j["Language"] = language;
     j["OnlineServer"] = onlineServer;
     j["DeviceKey"] = deviceKey;
-    j["BugReportDiscordUrl"] = bugReportDiscordUrl;
-    j["CommunityDiscordUrl"] = communityDiscordUrl;
+    // The Discord links are saved only when changed from the built-in default, so an update can still change the default.
+    if (bugReportDiscordUrl != kDefaultBugReportDiscordUrl) j["BugReportDiscordUrl"] = bugReportDiscordUrl;
+    if (communityDiscordUrl != kDefaultCommunityDiscordUrl) j["CommunityDiscordUrl"] = communityDiscordUrl;
     j["CheckForUpdates"] = checkUpdates;
     j["NeoarcPictures"] = neoarcPictures;
     j["LastVersionSeen"] = lastVersionSeen;

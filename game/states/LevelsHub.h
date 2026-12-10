@@ -375,9 +375,9 @@ private:
     // ONLINE: a Discord post carries no style, only its level file does. The styles of the files already in the local cache are read
     // a little each frame (tickOnlineStyles, through the same meta cache as the local tabs) and kept here by stage id.
     std::unordered_map<std::string, std::string> onlineStyle_;
-    size_t onlineStyleAt_ = 0;
+    size_t onlineStyleAt_ = 0;      // the next ONLINE row whose style tickOnlineStyles reads
+    bool onlineStyleDone_ = false;  // every row read for this list load
     bool onlineStyleDirty_ = false;
-    int onlineStyleFrames_ = 0;
     void tickOnlineStyles();
     std::string onlineStyleOf(const StageMeta& s) const;
     std::string missingThemeOfRow(size_t listIndex) const;  // the focused tab's entry: its missing style's name, or ""

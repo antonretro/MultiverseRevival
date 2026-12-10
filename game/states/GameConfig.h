@@ -106,8 +106,12 @@ struct GameConfig {
     // Discord invite from antonretro.com); "" hides the button and says the link is coming soon. "CommunityDiscordUrl"
     // (ours): its "Open neoarc's Discord" button (the public Mario Multiverse server invite).
     // Only https:// links are kept (game/screens/BugReportDialog.h).
-    std::string bugReportDiscordUrl = "https://discord.gg/APt8GzusZj";
-    std::string communityDiscordUrl = "https://discord.com/invite/mario-multiverse-public-927874561171677194";
+    // A link equal to its built-in default is not saved, so a later update can change the default.
+    static constexpr const char* kDefaultBugReportDiscordUrl = "https://discord.gg/APt8GzusZj";
+    static constexpr const char* kDefaultCommunityDiscordUrl =
+        "https://discord.com/invite/mario-multiverse-public-927874561171677194";
+    std::string bugReportDiscordUrl = kDefaultBugReportDiscordUrl;
+    std::string communityDiscordUrl = kDefaultCommunityDiscordUrl;
     // "CheckForUpdates" (ours): ask <OnlineServer>/version.json once at startup (game/update/UpdateCheck.h). Options > Update check.
     bool checkUpdates = true;
     // "NeoarcPictures" (ours): LEVELS > ONLINE > neoarc's server shows each level's forum picture (from Discord's CDN). Options.
