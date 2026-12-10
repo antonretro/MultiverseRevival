@@ -1063,6 +1063,8 @@ private:
     std::vector<std::pair<float, int>> bursts_;  // fireworks: x offset from the castle, age in ticks
     void drawFireworks(int cx, int cy);  // bursts_ above the castle
     void beginGoalEnd(const char* music, bool viaEvent);  // goal box / orb / post start the same Done phase
+    bool goalBoxEnd_ = false;           // this clear came from a Goal Box (card ending)
+    void tickGoalBoxEnd();              // card flight, sparkles, popups, Mario running off
     float flagDrop_ = 0;
     void drawFlagpole(int cx, int cy);
     void drawCastleFront(int cx, int cy);

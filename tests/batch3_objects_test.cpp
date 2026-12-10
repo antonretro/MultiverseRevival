@@ -147,16 +147,17 @@ static void expandedBatch3() {
 
     // 6028 Goal Box
     GoalBox gb(200, 160);
-    gb.tick(0);
-    CHECK(gb.card() == GoalBox::Card::Mushroom && gb.cardFrame() == 0, "GoalBox: tick 0 shows Mushroom");
-    gb.tick(8);
-    CHECK(gb.card() == GoalBox::Card::Flower && gb.cardFrame() == 1, "GoalBox: tick 8 flips to Flower");
-    gb.tick(16);
-    CHECK(gb.card() == GoalBox::Card::Star && gb.cardFrame() == 2, "GoalBox: tick 16 flips to Star");
-    CHECK(gb.checkHit(200, 155, 12, 16) && gb.hit(), "GoalBox: Mario touching triggers hit");
-    float cy = gb.cardY();
-    gb.tick(24);
-    CHECK(gb.cardY() < cy && gb.card() == GoalBox::Card::Star, "GoalBox: hit locks card and floats upward at vy = -1");
+    const int frames[4] = {2, 4, 8, 3}, points[4] = {100, 1000, 4000, 10000};  // mushroom, flower, star, 1UP (7.8)
+    for (int i = 0; i < 4; ++i) {
+        gb.tick(static_cast<uint64_t>(i * 6));
+        CHECK(gb.cardFrame() == frames[i] && gb.cardPoints() == points[i], "GoalBox: card cycle, every 6 ticks, 7.8 frames and points");
+    }
+    CHECK(gb.checkHit(200, 155, 12, 16) && gb.hit() && gb.cardAlpha() == 0x70, "GoalBox: Mario touching triggers hit, card see-through");
+    for (int i = 0; i < 100; ++i) gb.tick(24);
+    CHECK(gb.card() == GoalBox::Card::OneUp && nearf(gb.cardY(), 54.0f), "GoalBox: card locked, 100 px up after 100 ticks");
+    for (int i = 0; i < 50; ++i) gb.tick(24);
+    CHECK(!gb.flying() && gb.cardY() > 54.0f && gb.cardScaleX() == 2.0f && gb.cardScaleY() == 2.0f && gb.cardAlpha() == 0xff,
+          "GoalBox: at tick 150 the card has fallen back a little and stays, solid, at twice the size");
 
     // 6030 Conveyor Belt
     ConveyorBelt cbL(100, 200, 4, 0, 1);

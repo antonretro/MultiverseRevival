@@ -4950,15 +4950,19 @@ void LevelViewer::tick() {
                 if (!walk.right || goalTicks_ > 600) { goal_ = Goal::Done; goalTicks_ = 0; }
             } else {
                 if (skipPressed && !clearedReported_) tallyGoalNow();  // skip key: the tally at once (original [C])
+                if (goalBoxEnd_) {  // Goal Box: the card flies and Mario runs off first; the time counts down from tick 220
+                    tickGoalBoxEnd();
+                    if (goalTicks_ < goalseq::kGoalBoxTallyDelay && !skipPressed && !clearedReported_) return;
+                }
                 const int before = goalCd_.score;
                 const bool over = goalCd_.tick();
                 score_ += goalCd_.score - before;
                 timeLeft_ = goalCd_.timeLeft;
                 if (goalCd_.fireworkDue()) { playSE("Coin"); bursts_.emplace_back(static_cast<float>((goalCd_.fired % 3 - 1) * 28), 0); }  // SE name [guess]
                 for (auto& b : bursts_) ++b.second;
-                if (!over) { followCamera(); return; }
+                if (!over) { if (!goalBoxEnd_) followCamera(); return; }  // the card ending holds the camera
                 if (clearedReported_) { followCamera(); return; }
-                if (goalViaEvent_) { reportCleared(std::string()); followCamera(); return; }
+                if (goalViaEvent_) { reportCleared(std::string()); if (!goalBoxEnd_) followCamera(); return; }
                 const std::string next = level_.raw.value("NextStageName", std::string());
                 if (stopAtGoal_ && !isOwnStage(next)) reportCleared(next);  // a run: the caller opens the next stage (Event::Cleared)
                 else if (!next.empty() && goToStage(next, -1)) {}           // the next stage of this level folder
@@ -5753,6 +5757,23 @@ void LevelViewer::drawFireworks(int cx, int cy) {
         }
     }
 }
+// The Goal Box ending's moving parts. Card and sparkles: 7.8 GoalBox.c [C]. Mario running right off the screen is the
+// Super Mario Bros. 3 ending: the 7.8 code has no statement either way [inferred]. The camera holds still.
+void LevelViewer::tickGoalBoxEnd() {
+    PlayerInput walk;
+    walk.right = true;
+    player_.tick(walk, [this](int tx, int ty) { return collisionAt(tx, ty); }, stageGravity_);
+    for (GoalBox& gb : b3_.goalBoxes) {
+        if (!gb.hit()) continue;
+        gb.tick(static_cast<uint64_t>(tick_));
+        if (gb.rising() && gb.flightTicks() % 4 != 3) {  // 7.8: random twinkles round the card while it goes up
+            const int t = gb.flightTicks();
+            spawnEffect(FxKind::Twinkle, gb.x() + static_cast<float>((t * 13) % 32 - 16), gb.cardY() - 8.0f + static_cast<float>((t * 7) % 32 - 16));
+        }
+    }
+    updateEffects();
+}
+
 // Goal Box / Magic Orb: the jingle named after the state (HitGoalBox / HitGoalOrb, confirmed strings) plays once, then
 // the time converts to points like at the flagpole, then the stage clear.
 void LevelViewer::beginGoalEnd(const char* music, bool viaEvent) {
