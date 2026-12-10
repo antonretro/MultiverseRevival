@@ -884,6 +884,12 @@ target_link_libraries(mvr_batch1_snapshot PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_batch1_snapshot PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+# Climbing a vine per style (test + proof strip): build/mvr_b6_climb_proof <out.png> <level folder> <game data folder>...
+add_executable(mvr_b6_climb_proof tests/b6_climb_proof.cpp)
+target_link_libraries(mvr_b6_climb_proof PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_b6_climb_proof PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 # Batch 2 objects (Boss Bridge + Axe, Bowser, Bill Blaster, Chain Chomp, Princess, Goal Post, Spring, Trampoline, Wall,
 # Water, Pixel Art): build/mvr_batch2_tests [game data folder ...] (the folders add the in-game checks)
 add_executable(mvr_batch2_tests tests/batch2_objects_test.cpp)
