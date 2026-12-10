@@ -1,0 +1,69 @@
+#pragma once
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+// Level file kinds (#122, docs/MMR_FORMAT.md).
+//
+//   .mmr       "Multiverse Revival Map": every level Revival saves. "Multiverse Revival Map|" + MessagePack of the same
+//              level JSON the .sfmb_map holds, plus a top-level "MMR" block ({"Format": 1}). Revival-only data (wings on
+//              items, slopes, new objects and styles, MVR fields...) stays where it always was in that JSON.
+//   .sfmb_map  the original's format (Demo 2.1, "Neoarc's bJson v0.1|"). Legacy: still opens (old, Discord and official
+//              levels), written only by an explicit "Export for classic (2.1)", by the level-code / upload wire format,
+//              and by the original-compat tool. Revival never saves over one: Save writes "<name>.mmr" next to it.
+//   .map       older original formats (2019 JSON / encrypted). Opens, never written by a save.
+//
+// A folder holding both "X.mmr" and "X.sfmb_map" (a legacy level saved once in Revival) lists only X.mmr: the old file
+// stays on disk untouched, as the classic copy.
+namespace mvr::levelfile {
+
+inline constexpr char kMmrExt[] = ".mmr";
+inline constexpr char kClassicExt[] = ".sfmb_map";
+inline constexpr char kOldMapExt[] = ".map";
+inline constexpr char kMmrMagic[] = "Multiverse Revival Map|";  // file header, then MessagePack
+inline constexpr char kMmrBlock[] = "MMR";                       // top-level key with the container's own data
+inline constexpr int kMmrFormat = 1;                             // "MMR": {"Format": 1}
+
+inline std::string lowerExt(const std::filesystem::path& p) {
+    std::string e = p.extension().string();
+    for (char& c : e) c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    return e;
+}
+
+inline bool isMmrPath(const std::filesystem::path& p) { return lowerExt(p) == kMmrExt; }
+inline bool isClassicPath(const std::filesystem::path& p) { return lowerExt(p) == kClassicExt; }
+
+// Any extension a level file can have (.mmr, .sfmb_map, .map).
+inline bool isLevelExt(const std::string& ext) {
+    std::string e = ext;
+    for (char& c : e) c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    return e == kMmrExt || e == kClassicExt || e == kOldMapExt;
+}
+inline bool isLevelPath(const std::filesystem::path& p) { return isLevelExt(p.extension().string()); }
+
+// The .mmr that replaced a legacy file in the same folder ("X.sfmb_map" / "X.map" -> "X.mmr"), when there is one.
+// Lists skip a legacy file that has one, so a level saved once in Revival shows once.
+inline bool hasMmrTwin(const std::filesystem::path& p) {
+    if (isMmrPath(p)) return false;
+    std::error_code ec;
+    std::filesystem::path twin = p;
+    twin.replace_extension(kMmrExt);
+    return std::filesystem::exists(twin, ec);
+}
+
+// True when "<dir>/<stem>" is taken by a level of any kind (a new .mmr must not hide a different legacy level).
+inline bool stemTaken(const std::filesystem::path& dir, const std::string& stem) {
+    std::error_code ec;
+    for (const char* e : {kMmrExt, kClassicExt, kOldMapExt})
+        if (std::filesystem::exists(dir / (stem + e), ec)) return true;
+    return false;
+}
+
+inline bool isMmrBytes(const std::vector<uint8_t>& b) {
+    const size_t n = sizeof kMmrMagic - 1;
+    return b.size() >= n && std::memcmp(b.data(), kMmrMagic, n) == 0;
+}
+
+}  // namespace mvr::levelfile

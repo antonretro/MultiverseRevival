@@ -1,6 +1,7 @@
 #include "engine/assets/Level.h"
 #include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Codec.h"
+#include "engine/assets/LevelFormat.h"
 #include "engine/platform/Vfs.h"
 #include <cctype>
 #include <filesystem>
@@ -14,6 +15,15 @@ static bool validUtf8(const std::string& s);
 static std::string latin1ToUtf8(const std::string& s);
 
 static json parseLevelFile(const std::vector<uint8_t>& bytes) {
+    if (levelfile::isMmrBytes(bytes)) {
+        // .mmr (#122, docs/MMR_FORMAT.md): header + MessagePack. The "MMR" block is the container's own; the level never
+        // sees it (so it is not an unknown level field and never reaches a classic export). A newer Format still loads:
+        // everything Revival writes is plain level JSON.
+        const size_t n = sizeof levelfile::kMmrMagic - 1;
+        json j = json::from_msgpack(std::vector<uint8_t>(bytes.begin() + static_cast<std::ptrdiff_t>(n), bytes.end()));
+        if (j.is_object()) j.erase(levelfile::kMmrBlock);
+        return j;
+    }
     if (codec::isNeoarcBJson(bytes)) return json::from_msgpack(codec::bJsonPayload(bytes));
     std::string text = codec::isNeoarcEncrypted(bytes) ? codec::decryptNeoarcJson(bytes)
                                                        : std::string(bytes.begin(), bytes.end());

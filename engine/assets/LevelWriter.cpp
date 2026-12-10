@@ -6,6 +6,7 @@
 #include "engine/assets/AbilityFlag.h"
 #include "engine/assets/Codec.h"
 #include "engine/assets/Level.h"
+#include "engine/assets/LevelFormat.h"
 #include "engine/platform/Vfs.h"
 
 namespace mvr {
@@ -105,6 +106,22 @@ std::vector<uint8_t> encodeBJson(const json& j) {
     return out;
 }
 
+std::vector<uint8_t> encodeMmr(const json& j) {
+    std::vector<uint8_t> out(levelfile::kMmrMagic, levelfile::kMmrMagic + sizeof levelfile::kMmrMagic - 1);
+    if (!j.is_object()) {
+        write(out, j);
+        return out;
+    }
+    json doc = j;
+    doc[levelfile::kMmrBlock] = {{"Format", levelfile::kMmrFormat}};
+    write(out, doc);
+    return out;
+}
+
+std::vector<uint8_t> encodeLevelFile(const json& j, const std::string& path) {
+    return levelfile::isMmrPath(path) ? encodeMmr(j) : encodeBJson(j);
+}
+
 std::string encodeTileData16(const std::vector<uint16_t>& tiles) {
     std::vector<uint8_t> bytes;
     bytes.reserve(tiles.size() * 2);
@@ -150,7 +167,7 @@ json levelToJson(const Level& lv) {
 }
 
 void saveLevel(const Level& lv, const std::string& path) {
-    const std::vector<uint8_t> bytes = encodeBJson(levelToJson(lv));
+    const std::vector<uint8_t> bytes = encodeLevelFile(levelToJson(lv), path);
     // Save safety (Vfs.h): tmp + flush + rename, the previous readable copy kept as "<path>.bak".
     if (!vfs::writeFileSafe(path, bytes.data(), bytes.size(), [](std::string_view s) { return levelBytesReadable(s.data(), s.size()); }))
         throw std::runtime_error("cannot write " + path);
