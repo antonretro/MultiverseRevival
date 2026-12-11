@@ -862,7 +862,7 @@ void LevelViewer::loadBlockContents() {
         for (const auto& o : *it) {
             if (!o.is_object()) continue;
             const int type = o.value("Type", 0);
-            if (type != 9001 && type != 9002 && type != 9500) continue;
+            if (type != 9001 && type != 9002 && type != 9500 && type != 9501) continue;
             tryContain(static_cast<float>(o.value("X", 0.0)), static_cast<float>(o.value("Y", 0.0)), type);
         }
     }
@@ -1290,10 +1290,11 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
             b3_.yoshis.emplace_back(cx, topY, col);
             return;
         }
-        if (itemType == 9001 || itemType == 9002 || itemType == 9500) {
+        if (itemType == 9001 || itemType == 9002 || itemType == 9500 || itemType == 9501) {
             playSE("ItemPop");
             spawnEffect(FxKind::Twinkle, cx, topY - 4.0f);
-            const auto hk = itemType == 9002 ? ShellHelmet::Kind::Spiny : itemType == 9500 ? ShellHelmet::Kind::Pumpkin : ShellHelmet::Kind::Buzzy;
+            const auto hk = itemType == 9002 ? ShellHelmet::Kind::Spiny : itemType == 9500 ? ShellHelmet::Kind::Pumpkin
+                          : itemType == 9501 ? ShellHelmet::Kind::Santa : ShellHelmet::Kind::Buzzy;
             b3_.helmets.emplace_back(cx, topY, hk);
             return;
         }

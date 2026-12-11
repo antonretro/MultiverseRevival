@@ -536,7 +536,8 @@ Canvas begin(SDL_Renderer* r, int outW, int outH) {
     g.canvas.scale = s;
     g.canvas.w = ow / s;
     g.canvas.h = oh / s;
-    g.canvas.pixel = g.forcePixel || g.menuFont == 2 || (g.menuFont == 0 && s < 2);
+    // Auto = the smooth font at every size (Anthony Dec 10: the pixel fallback in small windows was "really ugly"); Pixel stays a choice.
+    g.canvas.pixel = g.forcePixel || g.menuFont == 2;
     look();
     return g.canvas;
 }
@@ -555,7 +556,7 @@ Canvas beginScaled(SDL_Renderer* r, float scale) {
     g.canvas.scale = s;
     g.canvas.w = ow / s;
     g.canvas.h = oh / s;
-    g.canvas.pixel = g.forcePixel || g.menuFont == 2 || (g.menuFont == 0 && s < 1.5f);  // the editor's 720p Medium (1.5) keeps the smooth font
+    g.canvas.pixel = g.forcePixel || g.menuFont == 2;  // Auto = smooth at every editor size too (Anthony Dec 10)
     look();
     return g.canvas;
 }

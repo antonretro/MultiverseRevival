@@ -259,6 +259,7 @@ std::vector<PaletteTab>& paletteTabsMutable() {
                 {{{9001, "BuzzyBeetle Shell", 173}}},
                 {{{9002, "Spiny Shell", 174}}},
                 {{{9500, "Pumpkin Head", 173}}},
+                {{{9501, "Santa Hat", 173}}},
             }},
         }},
     };

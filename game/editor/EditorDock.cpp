@@ -376,7 +376,7 @@ bool Editor::drawEntryIcon(const PaletteEntry& e, int x, int y) {
     bool drawn = false;
     if (e.type == kFallingLiftType && !off && drawFallingLiftIcon(static_cast<float>(x), static_cast<float>(y), 16.0f)) {
         drawn = true;  // the blue deck (#106)
-    } else if (e.type == 9500 && !off && viewer_.typeIconFrame(e.type, frameTex, frameSrc)) {  // Pumpkin Head: its own sprite (cell 173 is the Buzzy shell)
+    } else if ((e.type == 9500 || e.type == 9501) && !off && viewer_.typeIconFrame(e.type, frameTex, frameSrc)) {  // Pumpkin Head: its own sprite (cell 173 is the Buzzy shell)
         const SDL_Rect dst{x + (16 - frameSrc.w) / 2, y + (16 - frameSrc.h) / 2, frameSrc.w, frameSrc.h};
         drawTexture(r_, frameTex, &frameSrc, &dst);
         drawn = true;

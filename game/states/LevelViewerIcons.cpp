@@ -110,11 +110,12 @@ bool LevelViewer::computeIconFrame(int type, SDL_Texture*& tex, SDL_Rect& src) {
         SDL_Texture* wtex = nullptr;
         return sheetWithFrame("Item", fi, wsh, wtex) && frameOf(wsh, wtex, fi);
     }
-    if (type == 9500) {  // Pumpkin Head helmet: Helmet.sprite frame 8 (HelmetPumpkin::vfunction238 @005b2120 [C]); most
+    if (type == 9500 || type == 9501) {  // Pumpkin Head (frame 8) / Santa (frame 12) helmet: Helmet.sprite frame 8 (HelmetPumpkin::vfunction238 @005b2120 [C]); most
         // styles' Helmet sheets stop at frame 7, so the shared sheet's frame is used (sheetWithFrame)
         const SpriteSheet* sheet = nullptr;
         SDL_Texture* t = nullptr;
-        return sheetWithFrame("Helmet", 8, sheet, t) && frameOf(sheet, t, 8);
+        const int hf = type == 9501 ? 12 : 8;
+        return sheetWithFrame("Helmet", hf, sheet, t) && frameOf(sheet, t, hf);
     }
     if (type == 6021 || type == 6022) {  // Start Point Sign / Sign: the MapObject.sprite frame the level draws (SignArrow,
         // CheckPointFlag.h), so HD styles show their @2x art instead of the 16 px DesignPalette cell (row 4)
