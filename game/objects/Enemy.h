@@ -19,7 +19,8 @@ namespace mvr {
 //   Bullet Bill ±1.5           BulletBill @ 0x0056fd10                                                  (confirmed)
 //   Piranha cycle 180 ticks    timer switch points 0x5b (91) and 0xb4 (180) @ 0x004f35d0; moves 0.5     (confirmed)
 //   Spiny/Piranha can't be stomped ("YoshiStompImmune" path; stomping hurts)                          (inferred)
-//   Buzzy Beetles (walking or shell) / Bullet Bills ignore fireballs                                     (inferred, classic rule)
+//   Buzzy Beetles (walking or shell) ignore fireballs: Demo 2.1 can-be-hit FUN_00478690, no kind 2      (confirmed)
+//   Bullet Bills / Spike Tops ignore fireballs                                                           (inferred)
 //   gravity/hitboxes/timers    inferred until the movement base class (GameObjectBase) is rebuilt
 class Enemy {
 public:
@@ -220,6 +221,9 @@ public:
     // FireBall) in Buzzy Beetle's FUN_00478690, in every state, walking too [C]; before, only its shell was safe. Spiny's
     // table takes kind 2, so fire kills it [C]. Dry Bones is its own class (DryBone::fireproof).
     bool fireproof() const { return kind_ == Kind::SpikeTop || kind_ == Kind::BulletBill || kind_ == Kind::Buzzy; }
+    // World-map (roadmap) "tough enemy" filter for Yoshi's tongue and Wario's shoulder slide: the pre-row-172 rule (a walking
+    // Buzzy is still eaten / knocked away there). Separate from fireproof() so the fire change doesn't leak into the map.
+    bool roadmapTough() const { return kind_ == Kind::SpikeTop || kind_ == Kind::BulletBill || (kind_ == Kind::Buzzy && isShell()); }
     bool isShell() const { return state_ == State::Shell || state_ == State::ShellSliding; }
     // Piranha Plants (FUN_0046d530 [C]): 32, behind the tiles and pipes, while moving in or out (or hidden); 46, in front of the
     // tiles, once fully out (sink 0). Every direction.

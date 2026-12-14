@@ -102,11 +102,13 @@ int main() {
     {
         Enemy buzzy(Enemy::Kind::Buzzy, 160, 160);
         buzzy.activate();
-        CHECK(buzzy.fireproof(), "Walking Buzzy Beetle ignores fireballs too (classic rule, Beta 6.5 row 172)");
+        CHECK(buzzy.fireproof(), "Walking Buzzy Beetle ignores fireballs too (2.1 FUN_00478690 has no kind 2, row 172)");
+        CHECK(!buzzy.roadmapTough(), "World map: a walking Buzzy can still be eaten / slid into (old rule kept)");
         Enemy spinyF(Enemy::Kind::Spiny, 200, 160);
-        CHECK(!spinyF.fireproof(), "Spiny burns (classic rule)");
+        CHECK(!spinyF.fireproof(), "Spiny burns (2.1 table takes kind 2)");
         buzzy.stomp(150);
         CHECK(buzzy.state() == Enemy::State::Shell && buzzy.fireproof(), "Buzzy shell ignores fireballs");
+        CHECK(buzzy.roadmapTough(), "World map: a Buzzy shell is tough");
     }
     {
         Enemy bill(Enemy::Kind::BulletBill, 300, 100);
