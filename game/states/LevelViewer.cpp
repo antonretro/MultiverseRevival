@@ -1027,6 +1027,22 @@ void LevelViewer::respawn() {
     spawnLooseItems();
     // Placed KeyCoins count too (Demo 2.1 stage load FUN_0058f120 counts every 0x7e8 into the stage max [C]).
     for (const Item& it : items_) keyCoinMax_ += it.isPlaced() && it.type() == 2024;
+    // KeyCoins already taken this level stay taken [I] (one-shot per level; 2.1's re-entry rule was not found): the count
+    // starts where it was, their coins / block contents are gone (the block is the used block), so no second key.
+    wingedKeyOrigin_.clear();  // a winged one not touched yet comes out of its block again
+    for (const auto& [st, id] : keyCoinsTaken_) {
+        if (st != stage_) continue;
+        ++keyCoinCur_;
+        if (id >= 0) {
+            if (auto bc = blockContents_.find(id); bc != blockContents_.end() && bc->second == 2024) {
+                blockContents_.erase(bc);
+                setTile(id % level_.widthTiles, id / level_.widthTiles, static_cast<uint16_t>(styleBlocksVanish_ && vanishOption_ ? 0 : 5));
+            }
+        }
+    }
+    items_.erase(std::remove_if(items_.begin(), items_.end(), [&](const Item& it) {
+                     return it.isPlaced() && it.type() == 2024 && keyCoinsTaken_.count({stage_, keyIdOf(it)});
+                 }), items_.end());
     bumps_.clear();
     debris_.clear();
     invincibleTicks_ = 0;
@@ -1140,7 +1156,15 @@ int LevelViewer::collectCoinsOnBlock(int tx, int ty) {
     for (Item& it : items_) {
         if (it.state() != Item::State::Active || it.kind() != Item::Kind::Coin || !it.isPlaced()) continue;
         if (std::fabs(it.x() - bcx) >= T * 0.75f || it.y() > top + 1.0f || it.y() < top - T - 2.0f) continue;
-        it.collect();
+        // A KeyCoin (2024) is taken the way a touch takes it: it pops up and counts toward the key (review: it used to vanish
+        // uncounted, so the key never came and the door stayed shut).
+        if (it.type() == 2024) {
+            const int id = keyIdOf(it);
+            it.popUp();
+            countKeyCoin(it.x(), it.y(), id);
+        } else {
+            it.collect();
+        }
         ++coins_;
         ++cc_.coins;
         score_ += 200;
@@ -1317,8 +1341,11 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
         const Item::Kind kind = itemKindFor(itemType);
         // Sounds: "Coin" (EffectCoin::vfunction38, confirmed), "ItemPop" when an item rises out
         // (ItemObjectBase::vfunction38, confirmed), "1UP" at 100 coins (file name; call point inferred).
-        if (itemType == 2024) countKeyCoin(tx * T + T / 2.0f, ty * T);  // a KeyCoin out of a block counts (the key appears on the block)
         const bool wingedItem = wingedBlockItems_.count(index) != 0;  // ours: the entry has "Winged" (wingedBlockItems_)
+        // A KeyCoin out of a block counts (the key appears on the block). A winged one is not counted here: it comes out as a
+        // placed winged coin and counts once, when it is touched (review: it counted twice, the key came one coin early).
+        if (itemType == 2024 && !(kind == Item::Kind::Coin && wingedItem)) countKeyCoin(tx * T + T / 2.0f, ty * T, index);
+        if (itemType == 2024 && kind == Item::Kind::Coin && wingedItem) wingedKeyOrigin_[(ty - 1) * level_.widthTiles + tx] = index;
         if (kind == Item::Kind::Coin && wingedItem) {
             // A winged coin (Beta 6 #121) is not counted at once: it comes out standing on the block, flapping and hopping
             // like a placed winged coin, and is collected by touch.
@@ -1487,8 +1514,9 @@ void LevelViewer::updateItems() {
             // A KeyCoin (2024) pops up instead of vanishing (DoorKeyCoin state 7, vy -4.0 [C]) and counts toward the key.
             const bool keyCoin = it.type() == 2024;
             if (keyCoin) {
+                const int id = keyIdOf(it);
                 it.popUp();
-                countKeyCoin(it.x(), it.y());
+                countKeyCoin(it.x(), it.y(), id);
             } else {
                 it.collect();
             }

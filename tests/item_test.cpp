@@ -268,6 +268,35 @@ int main() {
         // came from the guessed x1.25 / x0.78 numbers).
         std::printf("  Weird apex %.1f px, plain apex %.1f px\n", weird, plain);
         CHECK(weird > plain + 8.0f, "The Weird form (held) jumps higher than a plain jump");
+        // Review B65 #3: a push (the Up + Jump spin jump's vy -4.0, springs, launchers) is its own state, never the Weird
+        // jump, so its height is the same with or without the form (it went ~6 tiles up with no gravity).
+        auto apexAfterPush = [&](bool weird) {
+            Player p;
+            p.setWeird(weird);
+            p.spawn(100, 160);
+            PlayerInput in;
+            for (int i = 0; i < 2; ++i) p.tick(in, room, g);
+            in.jump = true;
+            p.tick(in, room, g);   // a Weird ground jump starts (state 0x1e) ...
+            p.push(p.vx(), -4.0f); // ... and becomes the spin jump the same tick, as LevelViewer does
+            float top = p.y();
+            for (int t = 0; t < 120; ++t) { p.tick(in, room, g); top = std::min(top, p.y()); }
+            return 160.0f - top;
+        };
+        const float spinPlain = apexAfterPush(false), spinWeird = apexAfterPush(true);
+        std::printf("  Up+Jump spin apex: Weird %.1f px, plain %.1f px\n", spinWeird, spinPlain);
+        CHECK(std::fabs(spinWeird - spinPlain) < 0.5f, "Weird + Up+Jump spin = the normal spin height (push ends the Weird jump)");
+        {  // spawn() clears it too (review nit 7)
+            Player p;
+            p.setWeird(true);
+            p.spawn(100, 160);
+            PlayerInput in;
+            for (int i = 0; i < 2; ++i) p.tick(in, room, g);
+            in.jump = true;
+            for (int i = 0; i < 3; ++i) p.tick(in, room, g);
+            p.spawn(100, 160);
+            CHECK(!p.inWeirdJump(), "spawn() ends the Weird jump state");
+        }
         CHECK(std::fabs(apexAfterJump(false) - plain) < 0.01f, "Clearing the Weird form gives the plain jump again");
         Player p;
         p.setWeird(true);

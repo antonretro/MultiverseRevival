@@ -20,6 +20,7 @@ void Player::spawn(float feetX, float feetY) {
     skidState_ = jumpState_ = swimming_ = false;
     holdTicks_ = airTicks_ = swimTicks_ = 0;
     airSpinT_ = -1;
+    weirdJump_ = weirdTop_ = false;  // a new stage / respawn starts out of the Weird jump state
     headHit_ = false;  // a bump from the same tick as a pipe / door / death must not hit blocks of the next stage
     headCount_ = 0;
 }
@@ -29,6 +30,10 @@ void Player::bounce(bool jumpHeld) {
     holdTicks_ = jumpHeld ? props_.jumpHoldTicks : 0;
     airTicks_ = 0;
     jumpState_ = jumpHeld;
+    // Weird: 2.1's state change turns every jump state 7 into 0x1e while the form is Weird (FUN_005d2b50 case 7 [C]). The held
+    // bounce is that jump state here, so it is the Weird jump; the short hop is the fall state and is not. Whether 2.1's stomp
+    // itself enters state 7 is [I] (its caller was not found). Never left over from how he got airborne.
+    weirdJump_ = weird_ && jumpHeld;
     swimming_ = false;
     onGround_ = false;
     airSpinT_ = -1;  // a stomp bounce ends the air spin (another state)
@@ -40,6 +45,7 @@ void Player::push(float vx, float vy) {
     holdTicks_ = 0;
     airTicks_ = 0;
     jumpState_ = false;
+    weirdJump_ = false;  // a spring / launcher / spin-jump push is its own state, never the Weird jump (review)
     onGround_ = false;
     airSpinT_ = -1;  // a spring / launcher push ends the air spin
 }
@@ -173,6 +179,7 @@ void Player::stroke(const PlayerInput& in, bool onBottom) {
     else vy_ -= water_.strokeFastSub;
     swimming_ = true;
     jumpState_ = false;
+    weirdJump_ = false;  // swim state, not the Weird jump
     onGround_ = false;
     swimTicks_ = 0;
 }
@@ -345,6 +352,7 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
         if (!swimming_) swimTicks_ = 0;
         swimming_ = true;
         jumpState_ = false;
+        weirdJump_ = false;  // the swim state ends the Weird jump: leaving the water is a fall, not a float (review)
         swimControl(in);
     } else {
         airControl(in, false);

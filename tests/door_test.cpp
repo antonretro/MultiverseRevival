@@ -172,6 +172,50 @@ static void inGame(const std::vector<std::string>& dirs) {
         float hx = 0, hy = 0;
         CHECK(v.heldKeyAt(0, hx, hy) && std::fabs(hx - v.playerX()) <= 1.0f, "Held key: follows Mario (standing: on his spot)");
 
+        // Review B65 #1: a placed KeyCoin resting on a block that is bumped from below counts (it used to vanish uncounted).
+        {
+            v.newLevel("keyonblock");
+            const int w = v.level().widthTiles;
+            put(v, "Item", {{"Index", 7 * w + 5}, {"Type", 2024}});  // on top of the block at (5, 8)
+            v.startPlaytest(100, 208);
+            CHECK(v.keyCoinMax() == 1 && v.keyCoinCount() == 0, "KeyCoin on a block: 0 / 1 at the start");
+            v.testPlaceBlock(5, 8, 1, 2001);  // a brick with a coin, hit from below
+            v.testHitBlock(5, 8);
+            CHECK(v.keyCoinCount() == 1 && v.keysFlying() == 1, "KeyCoin on a bumped block: counts (1 / 1) and makes the key");
+            for (int i = 0; i < 4; ++i) v.tick();
+            CHECK(v.keyCoinCount() == 1, "KeyCoin on a bumped block: counted once");
+        }
+        // Review B65 #2: a winged KeyCoin in a block counts once, when it is touched, not on the hit as well.
+        {
+            v.newLevel("wingedkey");
+            v.startPlaytest(100, 208);
+            v.testPlaceBlock(5, 8, 2, 2024);
+            v.testPlaceBlock(9, 8, 2, 2024);
+            v.testWingBlockItem(5, 8);
+            v.testHitBlock(5, 8);
+            CHECK(v.keyCoinCount() == 0 && v.keysFlying() == 0, "Winged KeyCoin out of a block: not counted on the hit (0 / 2)");
+            v.testHitBlock(9, 8);
+            CHECK(v.keyCoinCount() == 1 && v.keysFlying() == 0, "Winged KeyCoin: the plain one counts, no key yet (1 / 2)");
+        }
+        // Review B65 #5: KeyCoins are one-shot per level [I]: a trip to a sub-area and back does not bring them (or a 2nd key) back.
+        {
+            v.newLevel("keyfarm");
+            const int w = v.level().widthTiles;
+            put(v, "Item", {{"Index", 7 * w + 5}, {"Type", 2024}});
+            v.startPlaytest(100, 208);
+            v.testPlaceBlock(5, 8, 1, 2001);
+            v.testHitBlock(5, 8);
+            for (int i = 0; i < 2 + 16 + 60 + 4; ++i) v.tick();
+            CHECK(v.keyCount() == 1, "Key farm: the KeyCoin's key is held");
+            v.switchStage(1);
+            v.switchStage(0);
+            CHECK(v.keyCoinCount() == 1 && v.keyCoinMax() == 1, "Key farm: back in the stage the count stays 1 / 1");
+            v.testPlaceBlock(5, 8, 1, 2001);
+            v.testHitBlock(5, 8);
+            for (int i = 0; i < 2 + 16 + 60 + 4; ++i) v.tick();
+            CHECK(v.keyCount() == 1 && v.keysFlying() == 0, "Key farm: no second key");
+        }
+
         // A Main door with no StageName, paired with a locked Sub1 door that names Main: the key opens both ends.
         v.newLevel("doorsub");
         put(v, "EventObject", {{"Type", 6023}, {"X", 100.0}, {"Y", 208.0}, {"PairIndex", 3}, {"Locked", true}});

@@ -83,6 +83,7 @@ public:
     //         0.5 / max fall 4.0 until landing. "JumpWeirdTop" plays the tick vy crosses -1.0 (DAT_00c329d0) upward.
     void setWeird(bool on) { weird_ = on; }
     bool weird() const { return weird_; }
+    bool inWeirdJump() const { return weirdJump_; }  // in the Weird jump state 0x1e (tests)
     bool takeWeirdTop() { const bool t = weirdTop_; weirdTop_ = false; return t; }  // "JumpWeirdTop" this tick
     static constexpr float kWeirdKick = 0.6f, kWeirdCutVy = -1.0f, kWeirdLateGravity = 0.2f, kWeirdLateMax = 3.0f;
     static constexpr float kWeirdFallGravity = 0.5f, kWeirdFallMax = 4.0f;

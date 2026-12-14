@@ -84,6 +84,8 @@ void LevelViewer::resetDoors() {
     ccNotMetTicks_ = ccBuzzCooldown_ = 0;
     ccMetMask_ = 0;
     keys_ = 0;
+    keyCoinsTaken_.clear();  // a lost life / restart brings every KeyCoin back (with keys_ = 0)
+    wingedKeyOrigin_.clear();
     keyFlights_.clear();
     keyTrail_.clear();
     keyTrailStage_ = -1;
@@ -314,7 +316,8 @@ void LevelViewer::unlockDoorWithKey(int pair, int farStage) {
 
 // A KeyCoin was collected at (x, y) (touched, or out of a block). The one that brings the count to the stage max makes the
 // key (Demo 2.1: FUN_005e1e20 flags it, FUN_004be330 spawns item 0x7e9 at the coin with "DoorKeyAppear") [C].
-void LevelViewer::countKeyCoin(float x, float y) {
+void LevelViewer::countKeyCoin(float x, float y, int id) {
+    if (!keyCoinsTaken_.insert({stage_, id}).second) return;  // already counted this level (one-shot [I])
     ++keyCoinCur_;
     ++cc_.keyCoins;  // clear conditions
     if (keyCoinMax_ <= 0 || keyCoinCur_ != keyCoinMax_) return;
@@ -362,10 +365,15 @@ void LevelViewer::drawKeyFlights(int cx, int cy) {
 
 // Held keys follow Mario (KeyTrail, DoorKey.h). A new stage (door, pipe) starts the trail at Mario again.
 void LevelViewer::updateKeyTrail() {
-    if (keyTrailStage_ != stage_) {
+    // Any teleport (review): no walk or fall moves Mario 3 tiles in one tick, so a jump that big is a warp / pipe / door
+    // inside the stage, and the keys start again at him instead of streaking across the screen.
+    const bool warped = std::fabs(player_.x() - keyTrailLastX_) > 3.0f * T || std::fabs(player_.y() - keyTrailLastY_) > 3.0f * T;
+    if (keyTrailStage_ != stage_ || warped) {
         keyTrail_.clear();
         keyTrailStage_ = stage_;
     }
+    keyTrailLastX_ = player_.x();
+    keyTrailLastY_ = player_.y();
     keyTrail_.tick(player_.x(), player_.y(), keys_, player_.onGround());
 }
 
