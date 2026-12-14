@@ -3,6 +3,13 @@
 // Hooks (AppScreen.h): earlyEvent / event / key / pad / touch (input), update / music / menu (tick), drawWorld / drawUi.
 #include "game/screens/AppScreen.h"
 
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "game/levels/OnlineStageService.h"
+
 namespace mvr::screens {
 
 // The jukebox (title > Music icon).
@@ -236,10 +243,27 @@ class StagePack : public AppScreen {
 public:
     using AppScreen::AppScreen;
     bool event(SDL_Event& e) override;
+    bool pad(const PadEvent& p) override;
     void update(const UiInput& in) override;
     void music() override;
     const MenuScreenBase* menu() override;
     void drawUi(SDL_Renderer* r, int uw, int uh) override;
+
+private:
+    // Beta 7: "Find a stage pack". The levels server is asked on a worker thread (never the frame loop); the worker writes
+    // here under the lock and update() picks it up. Shared, so a worker that outlives the screen writes into its own copy.
+    struct Online {
+        std::mutex mu;
+        bool listReady = false, installDone = false, installOk = false;
+        std::vector<OnlineStageService::OnlinePack> list;
+        std::string error, installDir;
+        int done = 0, total = 0;
+        int installing = 0;  // the pack id being installed, 0 = none
+    };
+    std::shared_ptr<Online> online_ = std::make_shared<Online>();
+    void startList();
+    void startInstall(int id);
+    void showList();
 };
 
 // Challenge mode: difficulty and lives, then random planets (title > Challenge).

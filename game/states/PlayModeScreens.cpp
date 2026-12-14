@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cmath>
 #include <filesystem>
+#include "engine/assets/StyleCatalog.h"
 #include "engine/platform/Screen.h"
 #include "engine/ui/Anim.h"
 #include "game/ui/Hud.h"
@@ -167,10 +168,11 @@ float chipFlow(SDL_Renderer* r, const std::vector<std::pair<std::string, kit::Ar
 
 struct SPL {
     Frame f;
-    FRect list, detail, back, play;
+    FRect list, detail, back, play, find;
     bool wide = false;
     float rowH = 20;
 };
+constexpr const char* kFindLabel = "Find a stage pack";
 
 SPL spLayout(const kit::Canvas& cv) {
     SPL s;
@@ -182,9 +184,11 @@ SPL spLayout(const kit::Canvas& cv) {
     if (s.wide) s.detail = {b.x + lw + 6, b.y, b.w - lw - 6, b.h};
     s.rowH = kit::lineH(kBody) + kit::lineH(kSmall) + (cv.pixel ? 11 : 8);
     const float bh = btnH(cv);
-    const float pw = btnW("Play", true);
+    const float pw = btnW("Install", true);  // Play, or Install / Again on the levels server's list (Beta 7): one width
     s.back = kit::backRect(s.f.compact);  // the shared Back (top-left corner)
     s.play = {s.f.foot.r() - kEdge - pw, s.f.foot.cy() - bh / 2, pw, bh};
+    const float fw = btnW(kFindLabel, true);  // Beta 7: the levels server's stage packs (a real button, never key-only)
+    s.find = {s.play.x - 6 - fw, s.play.y, fw, bh};
     return s;
 }
 }  // namespace
@@ -194,6 +198,11 @@ SPL spLayout(const kit::Canvas& cv) {
 void StagePackScreen::open(const std::vector<StagePackInfo>& packs, int focus) {
     packs_.clear();
     for (const StagePackInfo& p : packs) packs_.push_back({p.name, p.group, p.creator, p.stages});
+    online_ = loading_ = false;
+    rows_.clear();
+    onlineError_.clear();
+    busy_.clear();
+    findClicked_ = false;
     focus_ = 0;
     scroll_ = 0;
     hoverRow_ = -1;
@@ -207,9 +216,39 @@ void StagePackScreen::open(const std::vector<StagePackInfo>& packs, int focus) {
     sound_.clear();
 }
 
+void StagePackScreen::openOnline() {
+    localFocus_ = focus_;
+    online_ = loading_ = true;
+    rows_.clear();
+    onlineError_.clear();
+    busy_.clear();
+    focus_ = 0;
+    scroll_ = 0;
+    hoverRow_ = hoverBtn_ = -1;
+    anim::snapId(anim::id("pack.scroll"), scroll_);
+    rim_.hide();
+}
+
+void StagePackScreen::setOnline(const std::vector<OnlinePackRow>& rows, const std::string& error) {
+    const int keep = selectedOnline() ? selectedOnline()->id : 0;  // a refresh after an install keeps the focused pack
+    rows_ = rows;
+    onlineError_ = error;
+    loading_ = false;
+    int f = 0;
+    for (size_t i = 0; i < rows_.size(); ++i)
+        if (rows_[i].id == keep) f = static_cast<int>(i);
+    setFocus(f);
+}
+
+const OnlinePackRow* StagePackScreen::selectedOnline() const {
+    if (!online_ || focus_ < 0 || focus_ >= static_cast<int>(rows_.size())) return nullptr;
+    return &rows_[static_cast<size_t>(focus_)];
+}
+
 StagePackScreen::Hits StagePackScreen::hits() const {
     const SPL s = spLayout(kit::canvas());
-    return {s.list, s.back, s.play, s.rowH};
+    Hits h{s.list, s.back, s.play, online_ ? FRect{} : s.find, s.rowH};
+    return h;
 }
 
 FRect StagePackScreen::rowRect(int i) const {
@@ -218,7 +257,7 @@ FRect StagePackScreen::rowRect(int i) const {
 }
 
 void StagePackScreen::setFocus(int i) {
-    const int n = static_cast<int>(packs_.size());
+    const int n = count();
     if (n == 0) return;
     focus_ = std::clamp(i, 0, n - 1);
     const Hits h = hits();
@@ -235,14 +274,17 @@ void StagePackScreen::pointer(int x, int y, bool click) {
     toKit(x, y, ptrX_, ptrY_);
     const Hits h = hits();
     hoverRow_ = -1;
-    hoverBtn_ = h.back.contains(ptrX_, ptrY_) ? 0 : h.play.contains(ptrX_, ptrY_) && !packs_.empty() ? 1 : -1;
+    hoverBtn_ = h.back.contains(ptrX_, ptrY_)                       ? 0
+                : h.play.contains(ptrX_, ptrY_) && count() > 0      ? 1
+                : h.find.w > 0 && h.find.contains(ptrX_, ptrY_)     ? 2
+                                                                    : -1;
     if (hoverBtn_ >= 0) {
-        if (click) (hoverBtn_ == 0 ? backClicked_ : clicked_) = true;
+        if (click) (hoverBtn_ == 0 ? backClicked_ : hoverBtn_ == 2 ? findClicked_ : clicked_) = true;
         return;
     }
-    if (!h.list.contains(ptrX_, ptrY_) || packs_.empty()) return;
+    if (!h.list.contains(ptrX_, ptrY_) || count() == 0) return;
     const int row = static_cast<int>(std::floor((ptrY_ - h.list.y) / h.rowH + scroll_));
-    if (row < 0 || row >= static_cast<int>(packs_.size())) return;
+    if (row < 0 || row >= count()) return;
     hoverRow_ = row;
     if ((moved || click) && row != focus_) {
         setFocus(row);
@@ -252,27 +294,34 @@ void StagePackScreen::pointer(int x, int y, bool click) {
 }
 
 void StagePackScreen::wheel(int dy) {
-    if (dy == 0 || packs_.empty()) return;
+    if (dy == 0 || count() == 0) return;
     const int before = focus_;
     setFocus(focus_ - dy);
     if (focus_ != before) hoverSound_ = MenuSound::Move;
 }
 
 StagePackScreen::Action StagePackScreen::update(const UiInput& in) {
-    const bool clicked = clicked_, back = backClicked_;
-    clicked_ = backClicked_ = false;
+    const bool clicked = clicked_, back = backClicked_, find = findClicked_;
+    clicked_ = backClicked_ = findClicked_ = false;
     const std::string hover = hoverSound_;  // a hover / wheel cue from this frame's events, played once
     hoverSound_.clear();
     sound_.clear();
     if (in.cancel || back) {
         if (back) sound_ = MenuSound::Confirm;
-        return Action::Back;
+        if (online_ && busy_.empty()) return Action::Reload;  // Back from the online list: the local list again (the caller rescans)
+        return online_ ? Action::None : Action::Back;  // (an install in progress finishes first)
     }
-    if ((in.confirm || clicked) && !packs_.empty()) {
+    // The footer button (or the pad's Y / the F key: pressFind()) opens Find.
+    if (!online_ && find) {
         sound_ = MenuSound::Confirm;
-        return Action::Play;
+        return Action::Find;
     }
-    const int n = static_cast<int>(packs_.size());
+    if ((in.confirm || clicked) && count() > 0) {
+        if (online_ && !busy_.empty()) return Action::None;
+        sound_ = MenuSound::Confirm;
+        return online_ ? Action::Install : Action::Play;
+    }
+    const int n = count();
     int step = in.up ? -1 : in.down ? 1 : in.prevTab ? -5 : in.nextTab ? 5 : 0;
     if (step != 0 && n > 0) {
         const int before = focus_;
@@ -294,15 +343,20 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     const kit::Canvas cv = kit::begin(r);
     const kit::Look& lk = kit::look();
     const SPL s = spLayout(cv);
-    const int n = static_cast<int>(packs_.size());
-    const bool layered = paneBegin(r, layer_, openAt_, s.f, Icon::Flag, "Select Stage Pack",
+    const int n = count();
+    const bool layered = paneBegin(r, layer_, openAt_, s.f, online_ ? Icon::Cloud : Icon::Flag,
+                                   online_ ? "Find a Stage Pack" : "Select Stage Pack",
                                    n > 0 ? std::to_string(n) + (n == 1 ? " pack" : " packs") : std::string(), 28);
 
     if (n == 0) {
         const float cy = s.f.body.cy();
-        kit::icon(r, Icon::Info, s.f.win.cx(), cy - 16, 20, lk.textDim);
-        kit::text(r, "No stage packs found", s.f.win.cx(), cy - 2, kTitle, lk.text, kit::Align::Center, kit::Weight::Heavy);
-        const auto lines = wrapText("Pack folders go in Resources/Map or in your MyLevels folder.", kBody, s.f.body.w - 40, kit::Weight::Regular, 3);
+        // Online: loading, the server's error (offline, ...), or no packs yet. Local: where pack folders go.
+        const char* head = !online_ ? "No stage packs found" : loading_ ? "Loading stage packs..." : !onlineError_.empty() ? "Could not load the stage packs" : "No stage packs on the server yet";
+        const std::string body = !online_ ? "Pack folders go in Resources/Map or in your MyLevels folder, or press Find a stage pack."
+                                 : loading_ ? std::string() : onlineError_;
+        kit::icon(r, online_ ? Icon::Cloud : Icon::Info, s.f.win.cx(), cy - 16, 20, lk.textDim);
+        kit::text(r, head, s.f.win.cx(), cy - 2, kTitle, lk.text, kit::Align::Center, kit::Weight::Heavy);
+        const auto lines = wrapText(body, kBody, s.f.body.w - 40, kit::Weight::Regular, 3);
         float y = cy + 10;
         for (const std::string& l : lines) {
             kit::text(r, l, s.f.win.cx(), y, kBody, lk.textDim, kit::Align::Center);
@@ -320,15 +374,28 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 const FRect rc{s.list.x, s.list.y + (static_cast<float>(i) - sc) * s.rowH, s.list.w - barW, s.rowH - 2};
                 if (rc.b() < s.list.y - 2 || rc.y > s.list.b() + 2) continue;
                 const bool foc = i == focus_, hov = i == hoverRow_;
-                const Pack& p = packs_[static_cast<size_t>(i)];
+                // One row's text: a local pack, or a pack on the levels server (Beta 7).
+                Pack p;
+                size_t stageCount = 0;
+                if (online_) {
+                    const OnlinePackRow& o = rows_[static_cast<size_t>(i)];
+                    p.name = o.name;
+                    p.group = o.installed ? "Installed" : o.official ? "Official" : std::string();
+                    p.creator = o.creator;
+                    stageCount = static_cast<size_t>(std::max(0, o.levels));
+                } else {
+                    p = packs_[static_cast<size_t>(i)];
+                    stageCount = p.stages.size();
+                }
                 kit::roundFill(r, rc, kit::rCard, foc ? lk.hover : hov ? kit::withAlpha(lk.hover, 0.5f) : kit::withAlpha(lk.panel, 0.55f));
                 if (foc) kit::roundFill(r, {rc.x + 1.5f, rc.y + rc.h * 0.2f, 1.5f, rc.h * 0.6f}, 0.75f, lk.accent);
                 const float sz = rc.h - 8;
                 const FRect tile{rc.x + 5, rc.cy() - sz / 2, sz, sz};
                 kit::roundFill(r, tile, kit::rSmall, foc ? kit::withAlpha(lk.accent, 0.22f) : lk.panelAlt);
-                kit::icon(r, Icon::Flag, tile.cx(), tile.cy(), sz * 0.66f, foc ? lk.accent : lk.icon, foc);
+                kit::icon(r, online_ ? (rows_[static_cast<size_t>(i)].installed ? Icon::Check : Icon::Cloud) : Icon::Flag, tile.cx(), tile.cy(),
+                          sz * 0.66f, foc ? lk.accent : lk.icon, foc);
                 const float tx = tile.r() + 5;
-                const std::string cnt = std::to_string(p.stages.size()) + (p.stages.size() == 1 ? " stage" : " stages");
+                const std::string cnt = std::to_string(stageCount) + (stageCount == 1 ? " stage" : " stages");
                 const float cw = kit::textW(cnt, kSmall, kit::Weight::Bold);
                 kit::text(r, cnt, rc.r() - 5, rc.y + 4, kSmall, foc ? lk.accent : lk.textDim, kit::Align::Right, kit::Weight::Bold);
                 kit::text(r, kit::fit(p.name, kBody, rc.r() - tx - cw - 12, kit::Weight::Bold), tx, rc.y + 3, kBody, lk.text, kit::Align::Left,
@@ -350,8 +417,48 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
                 rim_.draw(r, kit::rCard, cv.pixel);
             }
         }
+        // ---- the details of the focused pack on the levels server (Beta 7)
+        if (online_ && s.wide && focus_ >= 0 && focus_ < n) {
+            const OnlinePackRow& o = rows_[static_cast<size_t>(focus_)];
+            kit::panel(r, s.detail);
+            const FRect in = s.detail.inset(8);
+            float y = in.y;
+            kit::icon(r, Icon::Cloud, in.x + 5, y + 5.5f, 11, lk.accent, true);
+            sectionLabel(r, o.official ? "OFFICIAL STAGE PACK" : "STAGE PACK", in.x + 14, y + 2);
+            y += 12;
+            for (const std::string& l : wrapText(o.name, 8.0f, in.w, kit::Weight::Heavy, 2)) {
+                kit::text(r, l, in.x, y, 8.0f, lk.text, kit::Align::Left, kit::Weight::Heavy);
+                y += kit::lineH(8.0f);
+            }
+            y += 3;
+            std::vector<std::pair<std::string, kit::Argb>> chips;
+            chips.push_back({std::to_string(o.levels) + (o.levels == 1 ? " stage" : " stages"), lk.ok});
+            if (o.downloads > 0) chips.push_back({std::to_string(o.downloads) + (o.downloads == 1 ? " download" : " downloads"), 0});
+            if (o.installed) chips.push_back({"Installed", lk.accent});
+            y = chipFlow(r, chips, in.x, y, in.w, true) + 3;
+            if (!o.creator.empty()) {
+                kit::text(r, kit::fit("by " + o.creator, kBody, in.w), in.x, y, kBody, lk.textSoft);
+                y += kit::lineH(kBody) + 2;
+            }
+            if (!o.styles.empty()) {  // the styles it needs; a missing one downloads after the install (missing-pack prompt)
+                y += 2;
+                sectionLabel(r, "STYLES", in.x, y);
+                y += kit::lineH(kSmall) + 1;
+                const float lh = kit::lineH(kSmall) + 0.5f;
+                for (const std::string& st : o.styles) {
+                    if (y + lh > in.b() - kit::lineH(kSmall) - 3) break;
+                    const bool missing = std::find(o.missingStyles.begin(), o.missingStyles.end(), st) != o.missingStyles.end();
+                    kit::circle(r, in.x + 3, y + lh / 2 - 0.3f, 0.9f, missing ? lk.warn : lk.ok);
+                    kit::text(r, kit::fit(StyleCatalog::displayName(st) + (missing ? "  (not installed)" : ""), kSmall, in.w - 8), in.x + 8, y,
+                              kSmall, missing ? lk.warn : lk.textSoft);
+                    y += lh;
+                }
+            }
+            kit::text(r, kit::fit(o.installed ? "Installed: it is in your stage pack list" : "Install puts it in your stage pack list", kSmall, in.w),
+                      in.x, in.b() - kit::lineH(kSmall), kSmall, lk.textDim);
+        }
         // ---- the details of the focused pack
-        if (s.wide && focus_ >= 0 && focus_ < n) {
+        if (!online_ && s.wide && focus_ >= 0 && focus_ < n) {
             const Pack& p = packs_[static_cast<size_t>(focus_)];
             kit::panel(r, s.detail);
             const FRect in = s.detail.inset(8);
@@ -398,14 +505,30 @@ void StagePackScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
     // ---- footer: Back, hint, count, Play
     {
         const bool hasPacks = n > 0;
-        kit::button(r, anim::id("pack.play"), s.play, "Play", true, bi(hoverBtn_ == 1, hasPacks), Icon::Play);
+        const OnlinePackRow* sel = selectedOnline();
+        if (online_)
+            kit::button(r, anim::id("pack.play"), s.play, sel && sel->installed ? "Again" : "Install", true,
+                        bi(hoverBtn_ == 1, hasPacks && busy_.empty()), Icon::Import);
+        else
+            kit::button(r, anim::id("pack.play"), s.play, "Play", true, bi(hoverBtn_ == 1, hasPacks), Icon::Play);
         float right = s.play.x - 8;
+        if (!online_) {  // Beta 7: the levels server's packs
+            kit::button(r, anim::id("pack.find"), s.find, kFindLabel, false, bi(hoverBtn_ == 2, true), Icon::Cloud);
+            right = s.find.x - 8;
+        }
+        if (!busy_.empty()) {  // an install in progress: its line takes the footer's hint place
+            kit::textMid(r, kit::fit(busy_, kSmall, right - s.f.foot.x - kEdge), s.f.foot.x + kEdge, s.f.foot.y, s.f.foot.h, kSmall, lk.accent,
+                         kit::Align::Left, kit::Weight::Bold);
+            right = s.f.foot.x;  // no hint
+        }
         if (hasPacks) {
             const std::string c = std::to_string(focus_ + 1) + " / " + std::to_string(n);
             kit::textMid(r, c, right, s.f.foot.y, s.f.foot.h, kSmall, lk.textDim, kit::Align::Right, kit::Weight::Bold);
             right -= kit::textW(c, kSmall, kit::Weight::Bold) + 10;
         }
-        const std::string hint = cv.pixel ? "Up/Down browse, " + Prompt::label(Prompt::Confirm) + " play" : "Up / Down to browse, " + Prompt::tabs() + " skip 5, " + Prompt::label(Prompt::Confirm) + " to play";
+        const char* verb = online_ ? "install" : "play";
+        const std::string hint = cv.pixel ? "Up/Down browse, " + Prompt::label(Prompt::Confirm) + " " + verb
+                                          : "Up / Down to browse, " + Prompt::tabs() + " skip 5, " + Prompt::label(Prompt::Confirm) + " to " + verb;
         const float hw = kit::textW(hint, kSmall, kit::Weight::Bold);
         const float left = s.f.foot.x + kEdge;
         if (right - left >= hw) kit::textMid(r, hint, left, s.f.foot.y, s.f.foot.h, kSmall, lk.textDim, kit::Align::Left, kit::Weight::Bold);

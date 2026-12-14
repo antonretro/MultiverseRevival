@@ -23,10 +23,27 @@ namespace mvr {
 // The caller draws them over the live stage and calls kit::setStyle first; draw() does not need menuArea().
 
 // "Select Stage Pack": one row per pack, the focused pack's details on the right.
+// Beta 7 (Anthony, Dec 14): a "Find a stage pack" button switches the same screen to the stage packs on the levels server
+// (name, creator, level count, styles needed) with Install; installed ones then show in the normal list.
+struct OnlinePackRow {
+    int id = 0;
+    std::string name, creator;
+    int levels = 0, downloads = 0;
+    std::vector<std::string> styles, missingStyles;  // the styles its levels use / the ones not installed here
+    bool official = false, installed = false;
+};
 class StagePackScreen : public MenuScreenBase {
 public:
-    enum class Action { None, Play, Back };
+    enum class Action { None, Play, Back, Find, Install, Reload };  // Reload: Back from the online list (rescan, reopen)
+    int localFocus() const { return localFocus_; }
     void open(const std::vector<StagePackInfo>& packs, int focus);
+    // The online list: openOnline() shows "Loading...", setOnline() the answer (an error text instead when it failed).
+    void openOnline();
+    void setOnline(const std::vector<OnlinePackRow>& rows, const std::string& error);
+    void setBusy(const std::string& text) { busy_ = text; }  // "Installing 3 / 12" over the footer; "" = idle
+    bool online() const { return online_; }
+    void pressFind() { findClicked_ = true; }  // the pad's Y / the F key: same as the footer's "Find a stage pack" button
+    const OnlinePackRow* selectedOnline() const;
     Action update(const UiInput& in);
     void pointer(int x, int y, bool click);
     void wheel(int dy);
@@ -41,16 +58,22 @@ private:
         std::vector<std::string> stages;
     };
     struct Hits {
-        kit::FRect list, back, play;
+        kit::FRect list, back, play, find;
         float rowH = 20;
     };
     Hits hits() const;
     void setFocus(int i);
+    int count() const { return static_cast<int>(online_ ? rows_.size() : packs_.size()); }  // rows in the list shown
     std::vector<Pack> packs_;
     int focus_ = 0, hoverRow_ = -1;
     float scroll_ = 0;        // list scroll, in rows
     bool clicked_ = false, backClicked_ = false;
-    int hoverBtn_ = -1;       // 0 back, 1 play
+    int hoverBtn_ = -1;       // 0 back, 1 play / install, 2 find
+    bool findClicked_ = false;
+    bool online_ = false, loading_ = false;
+    std::string onlineError_, busy_;
+    std::vector<OnlinePackRow> rows_;
+    int localFocus_ = 0;      // the local list's focus, back from the online list
     float ptrX_ = -1, ptrY_ = -1;
     int lastX_ = -1, lastY_ = -1;
     float openAt_ = 0;

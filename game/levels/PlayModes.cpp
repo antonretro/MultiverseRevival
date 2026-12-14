@@ -53,6 +53,7 @@ StagePackInfo loadStagePack(const std::string& dir, const std::string& group, Le
         if (auto it = j.find("Stages"); it != j.end() && it->is_array())
             for (const auto& s : *it)
                 if (s.is_string() && !s.get<std::string>().empty()) p.order.push_back(s.get<std::string>());
+        if (auto it = j.find("ServerPackId"); it != j.end() && it->is_number_integer()) p.serverId = it->get<int>();
     }
     for (const auto& e : vfs::list(dir))
         if (e.is_regular_file() && isLevel(e.path())) p.stages.push_back(e.path().string());
