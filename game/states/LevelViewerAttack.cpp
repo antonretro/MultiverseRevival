@@ -14,6 +14,41 @@
 
 namespace mvr {
 
+// The Batch 3 walkers with no fire code of their own (Monty Mole, Rocky Wrench, Magikoopa, Rex, Chargin' Chuck, Pokey): their
+// slot-254 rule is the base one (Rocky Wrench: every kind), so a fireball (kind 2) takes them like the tail does [C]. Shared by
+// attackEnemies and the fireball loop (updateFireballs), which handles every other list itself.
+int LevelViewer::attackBatch3Walkers(float l, float t, float r, float b, int kind, float fromX) {
+    int n = 0;
+    const auto feetTouch = [&](float x, float feet) { return x + 8.0f >= l && x - 8.0f <= r && feet >= t && feet - 16.0f <= b; };
+    const auto can = [&](hit::Rule rule) { return hit::canBeHit(rule, kind, {}); };
+    const auto hitOne = [&](int score) { ++n; playSE("Kicked"); awardKill(score); };
+    if (can(hit::Rule::Base))  // a squashed mole stays 30 ticks before it goes: hit it once, not every tick
+        for (MontyMole& m : b3_.montyMoles)
+            if (!m.gone() && !m.squashed() && feetTouch(m.x(), m.y())) { m.bumpDefeat(); hitOne(200); }
+    if (can(hit::Rule::Always))
+        for (RockyWrench& w : b3_.rockyWrenches)
+            if (!w.gone() && feetTouch(w.x(), w.y())) { w.bumpDefeat(); hitOne(200); }
+    if (can(hit::Rule::Base)) {
+        for (Magikoopa& m : b3_.magikoopas)
+            if (!m.gone() && feetTouch(m.x(), m.y())) { m.bumpDefeat(); hitOne(200); }
+        for (RexEnemy& rx : b3_.rexes)
+            if (!rx.defeated() && feetTouch(rx.x(), rx.y())) {
+                spawnDeathGhost(3083, "Walk", 233 + static_cast<int>((tick_ % 16) / 8), rx.x(), rx.y(), rx.faceLeft(), fromX);
+                rx.bumpDefeat();
+                ++n;
+            }
+        for (ChargingChuck& cc : b3_.chucks)
+            if (!cc.defeated() && feetTouch(cc.x(), cc.y())) {
+                spawnDeathGhost(3031, "Run", 0x5c, cc.x(), cc.y(), cc.faceLeft(), fromX);
+                cc.bumpDefeat();
+                ++n;
+            }
+        for (PokeyEnemy& pk : b3_.pokeys)
+            if (!pk.defeated() && feetTouch(pk.x(), pk.y())) { pk.bumpDefeat(); hitOne(200); }
+    }
+    return n;
+}
+
 int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, float fromX, bool withMain) {
     int n = 0;
     const auto touch = [&](float x, float feet, float halfW, float h) { return x + halfW >= l && x - halfW <= r && feet >= t && feet - h <= b; };
@@ -69,38 +104,13 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
         hitOne(200);
     }
 
-    const auto defeat = [&](auto& list, hit::Rule rule) {
-        if (!can(rule)) return;
-        for (auto& e : list)
-            if (!e.gone() && feetTouch(e.x(), e.y())) { e.bumpDefeat(); hitOne(200); }
-    };
-    if (can(hit::Rule::Base))  // a squashed mole stays 30 ticks before it goes: hit it once, not every tick
-        for (MontyMole& m : b3_.montyMoles)
-            if (!m.gone() && !m.squashed() && feetTouch(m.x(), m.y())) { m.bumpDefeat(); hitOne(200); }
-    defeat(b3_.rockyWrenches, hit::Rule::Always);
-    defeat(b3_.magikoopas, hit::Rule::Base);
+    n += attackBatch3Walkers(l, t, r, b, kind, fromX);
     for (VariantEnemy& ve : b3_.variants) {
         if (ve.gone() || !ve.walks() || !feetTouch(ve.x, ve.y)) continue;  // plants in pipes: Piranha rule, left to their own code
         if (!can(hit::ruleForType(ve.type))) continue;
         spawnDeathGhost(ve.type, "Walk", (ve.type == 3060 ? 203 : 208) + static_cast<int>((tick_ / 16) & 1), ve.x, ve.y, ve.faceLeft(), fromX);
         ve.bumpDefeat();
         ++n;
-    }
-    if (can(hit::Rule::Base)) {
-        for (RexEnemy& rx : b3_.rexes)
-            if (!rx.defeated() && feetTouch(rx.x(), rx.y())) {
-                spawnDeathGhost(3083, "Walk", 233 + static_cast<int>((tick_ % 16) / 8), rx.x(), rx.y(), rx.faceLeft(), fromX);
-                rx.bumpDefeat();
-                ++n;
-            }
-        for (ChargingChuck& cc : b3_.chucks)
-            if (!cc.defeated() && feetTouch(cc.x(), cc.y())) {
-                spawnDeathGhost(3031, "Run", 0x5c, cc.x(), cc.y(), cc.faceLeft(), fromX);
-                cc.bumpDefeat();
-                ++n;
-            }
-        for (PokeyEnemy& pk : b3_.pokeys)
-            if (!pk.defeated() && feetTouch(pk.x(), pk.y())) { pk.bumpDefeat(); hitOne(200); }
     }
     if (can(hit::Rule::Wiggler))
         for (Wiggler& w : b3_.wigglers)

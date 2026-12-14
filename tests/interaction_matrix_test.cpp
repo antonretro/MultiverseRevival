@@ -230,6 +230,39 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         CHECK(bossShot >= 0 && v.dyingTicksForTests() == 0,
               "Giant Mario walks into Boom Boom: Boom Boom defeated, Mario unhurt");
 
+        // In play: a Down Skewer comes down on a Goomba walking under it (kind 0xd, FUN_00498050 [C]; it used to pass through).
+        v.newLevel("imskewer");
+        for (int tx = 14; tx <= 22; ++tx) v.editTile(tx, 4, 4);
+        put(v, "Enemy", {{"Type", 3045}, {"X", 16 * 16 + 8}, {"Y", 7 * 16}, {"Direction", 0}, {"Length", 6}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 350.0}, {"Y", 208.0}});
+        v.applySettings();
+        v.startPlaytest(40, 208);
+        int skShot = -1;
+        for (int i = 0; i < 400; ++i) {
+            play(PlayerInput{}, 1);  // no input held over from the test before
+            if (skShot < 0 && liveOf(v, 3001) == 0) skShot = i + 4;
+            if (i == skShot) { shot(r, v, shots, "skewer_goomba"); break; }
+        }
+        CHECK(skShot >= 0, "Skewer: comes down on a Goomba and knocks it away");
+
+        // In play: Fire Mario's fireballs take a Rex (no fire code before) and bounce off a Muncher (its rule refuses kind 2).
+        const auto fireAt = [&](const char* name, int type, const char* shotName) {
+            v.newLevel(name);
+            put(v, "Enemy", {{"Type", type}, {"X", 180.0}, {"Y", 208.0}});
+            v.startPlaytest(120, 208);
+            v.setPowerState(true, static_cast<int>(powerup::Form::Fire));
+            play(PlayerInput{}, 2);
+            bool shotDone = false;
+            for (int i = 0; i < 60; ++i) {
+                play(i % 12 == 0 ? runPress : PlayerInput{}, 1);
+                if (!shotDone && shotName && i == 14) { shot(r, v, shots, shotName); shotDone = true; }
+            }
+        };
+        fireAt("imfirerex", 3083, "fireball_rex");
+        CHECK(v.batch3().rexes.empty() || v.batch3().rexes[0].defeated(), "Fireball: knocks a Rex out");
+        fireAt("imfiremuncher", 3020, nullptr);
+        CHECK(liveOf(v, 3020) == 1, "Fireball: a Muncher refuses it (stays)");
+
         // In play: Mario's hammer hits a Thwomp resting on the ground beside him.
         v.newLevel("imthwomp");
         put(v, "Enemy", {{"Type", 3024}, {"X", 120.0}, {"Y", 208.0}});

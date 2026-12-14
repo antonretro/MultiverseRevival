@@ -25,6 +25,7 @@
 #include "engine/audio/Audio.h"
 #include "engine/platform/Window.h"
 #include "engine/render/TextureCache.h"
+#include "game/objects/HitRules.h"
 #include "game/objects/NonPlayerCharacter.h"
 #include "game/objects/ObjectSprites.h"
 #include "game/objects/Platforms.h"
@@ -1721,7 +1722,12 @@ void LevelViewer::updateFireballs(bool runPressed) {
         for (Enemy& e : enemies_) {
             if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
             if (std::fabs(e.x() - f.x()) < e.halfWidth() + 4 && f.y() > e.y() - e.height() - 4 && f.y() < e.y() + 4) {
-                if (!e.fireproof()) { e.knockAway(f.x()); score_ += 200; playSE("Kicked"); }  // knocked out: Goomba::vfunction54 "Kicked" (confirmed)
+                // Demo 2.1's "can be hit" table for kind 2 (HitRules.h, slot 254) [C]: Buzzy, Spike Top, Bullet Bill and the Muncher
+                // refuse it (the Muncher used to burn).
+                hit::Target tg;
+                tg.winged = e.winged();
+                tg.muncher = e.kind() == Enemy::Kind::Piranha && e.type() == 3020;
+                if (hit::canBeHit(hit::ruleForType(e.type()), hit::Fireball, tg)) { e.knockAway(f.x()); score_ += 200; playSE("Kicked"); }  // Goomba::vfunction54 "Kicked" (confirmed)
                 else playSE("HitBlock");  // FireBall::vfunction62 "HitBlock" (confirmed name; this use inferred)
                 spawnEffect(FxKind::FireBoom, f.x(), f.y());  // [I] spawn point; frames / life [C] (Effects.h)
                 f.pop();
@@ -1729,6 +1735,13 @@ void LevelViewer::updateFireballs(bool runPressed) {
             }
         }
         if (!f.alive()) continue;
+        // Monty Mole, Rocky Wrench, Magikoopa, Rex, Chargin' Chuck, Pokey: their rule takes kind 2 (base class) [C]; they had no
+        // fire code, so fireballs flew through them.
+        if (attackBatch3Walkers(f.x() - 4.0f, f.y() - 4.0f, f.x() + 4.0f, f.y() + 4.0f, hit::Fireball, f.x()) > 0) {
+            spawnEffect(FxKind::FireBoom, f.x(), f.y());
+            f.pop();
+            continue;
+        }
         // Bob-ombs (Demo 2.1 FireBall 0xfa1, enemy contact FUN_0044f2a0) [C]: canBeHit(2) through the hurt gate FUN_0047ee10;
         // a walking Bob-omb takes it (message 0x4a, type 2: knocked away, vx = fireball vx x 0.2, vy -1.0, state 9, no fuse,
         // no explosion), the fireball makes FireBoom (0x138c) and is destroyed (state 0xaa). A lit one (0x97) takes only type 6:
