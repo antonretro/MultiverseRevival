@@ -81,6 +81,21 @@ body {
 .count { flex: none; font-weight: 700; font-size: 13px; padding: 5px 12px; border-radius: 999px; background: rgba(0, 0, 0, .25); }
 .count:empty { display: none; }
 
+/* Levels / Themes switch: same pill look as the sort tabs, sitting on the header stripe */
+.sites { flex: none; display: flex; gap: 4px; padding: 4px; background: rgba(0, 0, 0, .28); border-radius: 999px; }
+.site {
+  padding: 7px 18px;
+  border-radius: 999px;
+  color: var(--white);
+  text-decoration: none;
+  font-weight: 800;
+  font-size: 14px;
+  opacity: .85;
+  transition: background .15s, opacity .15s;
+}
+.site:hover { opacity: 1; background: rgba(255, 255, 255, .14); }
+.site.on { opacity: 1; background: var(--white); color: var(--accent-dark); }
+
 .body { padding: 18px 22px 8px; background: var(--window); }
 
 .sources { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
@@ -210,7 +225,9 @@ body {
 @media (max-width: 560px) {
   .src { flex: 1; padding: 10px 8px; }
   body { padding: 8px 6px 18px; }
-  .head { padding: 12px 14px; gap: 10px; }
+  .head { padding: 12px 14px; gap: 10px; flex-wrap: wrap; }
+  .sites { order: 3; width: 100%; }
+  .site { flex: 1; text-align: center; padding: 9px 8px; }
   .qblock { width: 36px; height: 36px; font-size: 22px; }
   .body { padding: 14px 12px 6px; }
   .grid { grid-template-columns: 1fr; }
