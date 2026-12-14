@@ -177,6 +177,7 @@ add_library(mvr_game STATIC
     game/levels/ClearCondition.cpp
     game/levels/ImportOld.cpp
     game/levels/PlayModes.cpp
+    game/levels/PackMaker.cpp
     game/levels/Adventure.cpp
     game/levels/Tutorial.cpp
     game/levels/WorldMap.cpp
@@ -687,6 +688,12 @@ add_executable(mvr_level_codes tools/cpp/level_codes.cpp)
 target_link_libraries(mvr_level_codes PRIVATE mvr_game)
 if(MINGW)
     target_link_options(mvr_level_codes PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Beta 7: make your own stage pack (game/levels/PackMaker.h) + the pack file's "Stages" play order: build/mvr_pack_maker_tests
+add_executable(mvr_pack_maker_tests tests/pack_maker_test.cpp)
+target_link_libraries(mvr_pack_maker_tests PRIVATE mvr_game)
+if(MINGW)
+    target_link_options(mvr_pack_maker_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Theme packs, Beta 7: SHA-256/512, ed25519 (RFC 8032 + the real key), signed list, packs.json per platform, urls: build/mvr_theme_pack_download_tests
 add_executable(mvr_theme_pack_download_tests tests/theme_pack_download_test.cpp)

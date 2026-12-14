@@ -346,6 +346,7 @@ private:
     void redo();
     void markDirty() { dirty_ = true; botRes_ = BotResult{}; }
     void save(bool askName, std::function<void()> then = nullptr);
+    void saveToStagePack();  // File > Save to stage pack... (Beta 7, game/levels/PackMaker.h)
     bool saveTo(const std::string& name);
     void newLevel();
     void importLevel();  // native file picker: copy a .mmr / .map / .sfmb_map into MyLevels and open it
