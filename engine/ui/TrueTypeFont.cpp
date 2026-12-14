@@ -127,8 +127,9 @@ std::unique_ptr<TrueTypeFont> TrueTypeFont::load(SDL_Renderer* r, const std::vec
             // Linear filtering must blend white coverage with transparent white, not black.
             atlas.assign(static_cast<size_t>(W) * H * 4, 255);
             for (size_t i = 3; i < atlas.size(); i += 4) atlas[i] = 0;
-            // Glyphs start on multiples of 4 with 4+ texels between them, so the 1/4 mip keeps every glyph in its own cells.
-            constexpr int kPad = 4;
+            // Glyphs start on multiples of 4 with 8+ texels between them: at the 1/4 mip every glyph keeps its own cells plus
+            // the transparent border texel drawOnce draws around it.
+            constexpr int kPad = 8;
             auto up4 = [](int v) { return (v + 3) & ~3; };
             int penX = kPad, penY = kPad, rowH = 0;
             failed = false;
@@ -359,14 +360,23 @@ void TrueTypeFont::drawOnce(SDL_Renderer* r, std::string_view text, float x, flo
             const int tw = g.page < 0 ? atlasW_ : page, th = g.page < 0 ? atlasH_ : page;
             // At a mip level the glyph's cells are the baked ones >> level (they start on multiples of 4), rounded out.
             const int sx0 = static_cast<int>(std::lround(g.u0 * tw)), sy0 = static_cast<int>(std::lround(g.v0 * th));
-            const SDL_Rect src{sx0 >> lv, sy0 >> lv, ((sx0 + g.w + (1 << lv) - 1) >> lv) - (sx0 >> lv),
-                               ((sy0 + g.h + (1 << lv) - 1) >> lv) - (sy0 >> lv)};
+            SDL_Rect src{sx0 >> lv, sy0 >> lv, ((sx0 + g.w + (1 << lv) - 1) >> lv) - (sx0 >> lv),
+                         ((sy0 + g.h + (1 << lv) - 1) >> lv) - (sy0 >> lv)};
+            // Main atlas: one transparent texel around the glyph. A thin letter (l, i) drawn small is a quad about one device
+            // pixel wide; one that covers no pixel centre is not drawn at all (GPU fill rule; the software renderer rounds it
+            // to nothing): "The  anguage" at 720p. The border keeps the quad wide enough; the ink stays where it was.
+            const int bd = g.page < 0 ? 1 : 0;
+            src.x -= bd;
+            src.y -= bd;
+            src.w += 2 * bd;
+            src.h += 2 * bd;
             // Keep glyph geometry fractional until SDL applies the physical UI scale.
             // Rounding at UI-unit resolution deforms small letters and their spacing.
             // (a mip cell rounded out covers (src << lv) baked texels: the destination grows by the same part, so ink stays put)
             const float cw = static_cast<float>(src.w << lv), ch = static_cast<float>(src.h << lv);
-            const SDL_FRect dst{pen + g.xoff * s, baseline + g.yoff * s, (lv ? cw : static_cast<float>(g.w)) * s,
-                                (lv ? ch : static_cast<float>(g.h)) * s};
+            const float edge = static_cast<float>(bd << lv);  // the border, in baked texels
+            const SDL_FRect dst{pen + (g.xoff - edge) * s, baseline + (g.yoff - edge) * s,
+                                (lv || bd ? cw : static_cast<float>(g.w)) * s, (lv || bd ? ch : static_cast<float>(g.h)) * s};
             SDL_RenderCopyF(r, tex, &src, &dst);
         }
         pen += g.advance * s;
