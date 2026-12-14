@@ -52,6 +52,7 @@ const std::vector<RowDef>& rowDefs() {
         {O::kZoom, O::kTabVideo, "WINDOW"},
         {O::kFullscreen, O::kTabVideo, "WINDOW"},
         {O::kUiSize, O::kTabVideo, "WINDOW"},
+        {O::kEditorSize, O::kTabVideo, "WINDOW"},
         {O::kView, O::kTabVideo, "WINDOW"},
         {O::kViewZoom, O::kTabVideo, "WINDOW"},
 #endif
@@ -144,6 +145,7 @@ OptionsScreen::OptionsScreen() {
     labels_[kFullscreen] = "Full screen";
 #endif
     labels_[kUiSize] = "UI size";
+    labels_[kEditorSize] = "Editor size";
     labels_[kView] = "View";
     labels_[kViewZoom] = "Zoom";
     labels_[kSkipIntro] = "Skip stage intro";
@@ -189,7 +191,7 @@ OptionsScreen::OptionsScreen() {
 
 OptionsScreen::Kind OptionsScreen::kind(int item) {
     switch (item) {
-    case kBGM: case kSE: case kUiSize: case kViewZoom: return Kind::Slider;
+    case kBGM: case kSE: case kUiSize: case kViewZoom: case kEditorSize: return Kind::Slider;
     case kZoom: case kView: case kFrameRate: case kCharacter: case kTextOutline: case kMenuLook: case kLogo: case kHeaderFont: case kMenuFont: case kUiTheme: case kLanguage: case kShake: case kDialogue: case kPauseMusic: return Kind::Choice;
     case kAccent: return Kind::Accent;
     case kProfile: case kOnline: case kWhatsNew: case kTutorial: case kControls: return Kind::Go;
@@ -224,10 +226,12 @@ std::string OptionsScreen::valueText(int item) const {
 }
 
 int& OptionsScreen::sliderValue(int item) {
-    return item == kViewZoom ? config.zoomPercent : item == kUiSize ? config.uiScalePercent : item == kBGM ? config.volumeBGM : config.volumeSE;
+    return item == kViewZoom ? config.zoomPercent : item == kUiSize ? config.uiScalePercent : item == kEditorSize ? config.editorScalePercent
+         : item == kBGM ? config.volumeBGM : config.volumeSE;
 }
 void OptionsScreen::sliderRange(int item, int& lo, int& hi, int& step) {
     if (item == kUiSize) { lo = ScreenLayout::kUiPercentMin; hi = ScreenLayout::kUiPercentMax; step = ScreenLayout::kUiPercentStep; }
+    else if (item == kEditorSize) { lo = ScreenLayout::kEditorPercentMin; hi = ScreenLayout::kEditorPercentMax; step = ScreenLayout::kEditorPercentStep; }
     else if (item == kViewZoom) { lo = ScreenLayout::kPlayZoomMin; hi = ScreenLayout::kPlayZoomMax; step = 5; }
     else { lo = 0; hi = 100; step = kStep; }
 }
@@ -242,6 +246,7 @@ std::string OptionsScreen::valueTextOf(const GameConfig& c, int item) {
 #else
     case kZoom: return std::to_string(c.zoom) + "x";
     case kUiSize: return std::to_string(c.uiScalePercent) + "%";
+    case kEditorSize: return std::to_string(c.editorScalePercent) + "%";
     case kViewZoom: return c.zoomPercent == 100 ? "Original" : std::to_string(c.zoomPercent) + "%";
     case kView: return c.viewMode == 1 ? "Fill window" : c.viewMode == 2 ? "Large" : "Original";
     case kFullscreen: return c.fullscreen ? "On" : "Off";
@@ -395,6 +400,7 @@ void OptionsScreen::resetItem(int item) {
 #else
     case kZoom: config.zoom = d.zoom; break;
     case kUiSize: config.uiScalePercent = d.uiScalePercent; break;  // the row's reset: 100%
+    case kEditorSize: config.editorScalePercent = d.editorScalePercent; break;  // the row's reset (Default): 100%
     case kView: config.viewMode = d.viewMode; break;
     case kViewZoom: config.zoomPercent = d.zoomPercent; break;  // the row's reset: Original
     case kFullscreen: config.fullscreen = d.fullscreen; break;
@@ -451,6 +457,7 @@ std::string OptionsScreen::description(int item) const {
                                           : "The window is the game's 416x240 screen times this. Press F11 for full screen any time.";
     case kFullscreen: return "Fills the whole monitor. The game keeps its shape, with bars if the shapes differ.";
     case kUiSize: return "How big menus and the HUD are, 50% to 125%. 100% is a normal PC game's size; the reset arrow goes back to it.";
+    case kEditorSize: return "How big the level editor's bars, panels and text are, 50% to 200%. 100% is the default; the reset arrow goes back to it (also View > Editor size in the editor).";
     case kViewZoom: return "How close the camera is while you play, 50% to 200%. Original is the original game's view; the reset arrow goes back to it.";
     case kView:
         return config.viewMode == 1   ? "Fill: the original's 240-pixel height, scaled to fill the window; wider windows show more width."
@@ -686,7 +693,7 @@ void OptionsScreen::pointer(int x, int y, bool click) {
         const float p = std::clamp((px - tr.x) / std::max(1.0f, tr.w), 0.0f, 1.0f);
         int lo = 0, hi = 100, step = 1;
         sliderRange(item, lo, hi, step);
-        if (item != kUiSize && item != kViewZoom) step = 1;  // the volumes drag by 1 (as before); UI size and Zoom snap to 5 % steps
+        if (item != kUiSize && item != kViewZoom && item != kEditorSize) step = 1;  // the volumes drag by 1 (as before); UI size and Zoom snap to 5 % steps
         int& v = sliderValue(item);
         const int nv = lo + static_cast<int>(std::lround(p * (hi - lo) / step)) * step;
         if (nv != v) { v = nv; pendingChanged_ = true; pendingSfx_ = UiSfx::Move; }
@@ -1146,7 +1153,8 @@ void OptionsScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             break;
         }
         case Kind::Slider: {
-            const int v = item == kViewZoom ? config.zoomPercent : item == kUiSize ? config.uiScalePercent : item == kBGM ? config.volumeBGM : config.volumeSE;
+            const int v = item == kViewZoom ? config.zoomPercent : item == kUiSize ? config.uiScalePercent
+                        : item == kEditorSize ? config.editorScalePercent : item == kBGM ? config.volumeBGM : config.volumeSE;
             const std::string vt = item == kViewZoom ? valueTextOf(config, item) : std::to_string(v) + "%";
             int lo = 0, hi = 100, step = kStep;
             sliderRange(item, lo, hi, step);

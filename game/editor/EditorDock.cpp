@@ -74,7 +74,8 @@ const std::vector<DockItem> kMenuItems[] = {
     // kPrefsMenu: File > Preferences (Beta 6, Anthony: "where is settings of the editor? Why isn't it in File >
     // Preferences?"). The editor's own settings in one short list, the size first; it drops down under File. The View
     // menu kept only what changes the view (it was 29 rows: "the view thing is horrible, it's this massive long thing").
-    {{"uismall", "Editor size: Small", ""}, {"uimed", "Editor size: Medium", ""}, {"uilarge", "Editor size: Large", ""},
+    {{"uiminus", "Editor size: smaller (-5%)", ""}, {"uiplus", "Editor size: bigger (+5%)", ""}, {"uidefault", "Editor size: default (100%)", ""},
+     {"uismall", "Editor size: Small (85%)", ""}, {"uimed", "Editor size: Medium (100%)", ""}, {"uilarge", "Editor size: Large (120%)", ""},
      {"smoothfont", "Smooth UI font", ""}, {"recent", "Recent row", ""}, {"unfinished", "Show unfinished objects", ""},
      {"unavailable", "Show objects with no art in this style", ""}, 
      {"lookmenu", "Colour theme...", ""}},
@@ -105,11 +106,11 @@ void Editor::loadUiPrefs() {
     };
     const int version = get("Version", 1);
     classic_ = false;  // Anthony: the Classic layout is removed; a saved "Classic": true is ignored
-    // v1 saved the old, too small default; v2-v4 could hold a Large set by accident (Ctrl + used to change the UI size):
-    // those start at the default, Small, once (Anthony 2026-12-02: "why is everything huge... I want the default to be
-    // way smaller"). v5 (ship 70) reset to Medium, so v6 resets once more, to Small. The preset sizes themselves
-    // (3.25 / 3.5 / 4 at 1080p) are unchanged.
-    if (version >= 6) uiScale_ = std::clamp(get("Scale", 1), 1, 3);
+    // The size is a percentage now (Beta 6.5 #1, GameConfig "EditorScalePercent" in the app; "ScalePercent" here only
+    // without the app's hooks). The old Small / Medium / Large "Scale" (v6 and older) is not carried over: everyone
+    // starts at the new default, 100%, which is smaller than every old size at 1080p.
+    if (version >= 7) editorPct_ = std::clamp(get("ScalePercent", ScreenLayout::kEditorPercentDefault),
+                                              ScreenLayout::kEditorPercentMin, ScreenLayout::kEditorPercentMax);
     try { if (j.contains("Favourites")) favs_ = j["Favourites"].get<std::vector<int>>(); } catch (const std::exception&) {}
     try { if (j.contains("Recent")) recent_ = j["Recent"].get<std::vector<int>>(); } catch (const std::exception&) {}
     showRecent_ = get("ShowRecent", false);
@@ -155,7 +156,7 @@ void Editor::saveUiPrefs() const {
         fs::create_directories(saveDir_);
         json layers=json::array(); for (int i=0;i<9;++i) layers.push_back(viewer_.sceneLayerVisible(static_cast<LevelViewer::SceneLayer>(i)));
         std::ofstream(fs::path(saveDir_) / "editor_ui.json")
-            << json{{"Version", 6}, {"SceneLayers", layers}, {"Classic", classic_}, {"Scale", uiScale_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
+            << json{{"Version", 7}, {"SceneLayers", layers}, {"Classic", classic_}, {"ScalePercent", editorPct_}, {"Collapsed", dockShut_}, {"ThemesCollapsed", bottomShut_}, {"Favourites", favs_}, {"Recent", recent_},
                   {"ShowRecent", showRecent_}, {"ShowUnfinished", showUnfinished_}, {"Theme", edlook::index()}, {"ThemeMoved", true}, {"SmoothFont", smoothFont_}, {"RecentNext", recentNext_}, {"Zoom", savedZoom_},
                   {"ShowUnavailable", showUnavailable_}, {"ShowBoundary", showBoundary_}, {"ShowTrail", showTrail_}, {"ThemeList", themeList_},
                   {"Bot", {{"Speed", botSet_.speed}, {"ShowPath", botSet_.showPath}, {"Ghost", botSet_.ghost}}},
@@ -176,24 +177,30 @@ void Editor::setClassicLayout(bool on) {
     toast(on ? "Classic layout (Home > New UI goes back)" : "New layout (File > Preferences > Classic layout goes back)");
 }
 
-void Editor::setUiScale(int sc) {
-    uiScale_ = std::clamp(sc, 1, 3);
+void Editor::setEditorPercent(int pct) {
+    const int step = ScreenLayout::kEditorPercentStep;
+    pct = std::clamp((pct + step / 2) / step * step, ScreenLayout::kEditorPercentMin, ScreenLayout::kEditorPercentMax);
+    if (setEditorPct_) setEditorPct_(pct);
+    editorPct_ = pct;
     saveUiPrefs();
     applySavedUiSize();
 }
 
 void Editor::syncLayout() {
     ScreenLayout& s = screenLayout();
-    if (s.editorUi == layoutScale() && s.editorFitMenu == (layoutScale() > 0 && fitMenuMode())) return;  // already laid out at the saved size
+    if (s.editorUi == layoutScale() && s.editorPercent == editorPercent() &&
+        s.editorFitMenu == (layoutScale() > 0 && fitMenuMode()))
+        return;  // already laid out at the saved size (Options > Editor size may have changed it while the editor was shut)
     applySavedUiSize();
 }
 
-// THE one place the editor's size is written (#83 / #46, Anthony: it kept falling back to Large). The size is the saved Small / Medium /
-// Large (uiScale_ -> ScreenLayout::finishUi: 3.25 / 3.5 / 4 at 1080p); every entry path (open, setZoom, the classic toggle, the size
+// THE one place the editor's size is written (#83 / #46, Anthony: it kept falling back to Large). The size is the saved percentage
+// (editorPercent() -> ScreenLayout::finishUi: 2.75 px per unit at 1080p and 100%); every entry path (open, setZoom, the classic toggle, the size
 // buttons, each tick) comes through here, so the game's own UI percent can never be what the editor lays out with.
 void Editor::applySavedUiSize() {
     ScreenLayout& s = screenLayout();
     s.editorUi = layoutScale();
+    s.editorPercent = editorPercent();
     s.editorFitMenu = s.editorUi > 0 && fitMenuMode();
     s.update(s.outW, s.outH);
 }
@@ -212,7 +219,8 @@ bool Editor::commandOn(const std::string& id) const {
            (id == "lockobj" && lockObjects_) || (id == "hidetiles" && hideTiles_) || (id == "hideitems" && hideItems_) ||
            (id == "hideobj" && hideObjects_) || (id == "grid" && grid_) || (id == "inputs" && showInputs_) ||
            (id == "trail" && showTrail_) || (id == "boundary" && showBoundary_) ||
-           (id == "uismall" && uiScale_ == 1) || (id == "uimed" && uiScale_ == 2) || (id == "uilarge" && uiScale_ == 3) ||
+           (id == "uismall" && uiScale() == 1) || (id == "uimed" && uiScale() == 2) || (id == "uilarge" && uiScale() == 3) ||
+           (id == "uidefault" && editorPercent() == ScreenLayout::kEditorPercentDefault) ||
            (id == "recent" && showRecent_) || (id == "unavailable" && showUnavailable_) || (id == "unfinished" && showUnfinished_) || (id == "smoothfont" && smoothFont_) || (id == "classic" && classic_) ||
            (id.size() == 5 && id.rfind("look", 0) == 0 && id[4] - '0' == edlook::index()) ||
            (id.rfind("stage", 0) == 0 && id.size() == 6 && id[5] - '0' == viewer_.stage());
@@ -233,6 +241,11 @@ void Editor::modernCommand(const std::string& id) {
     else if (id == "uismall") setUiScale(1);
     else if (id == "uimed") setUiScale(2);
     else if (id == "uilarge") setUiScale(3);
+    else if (id == "uiminus" || id == "uiplus" || id == "uidefault") {  // View > Editor size (Beta 6.5 #1)
+        const int step = ScreenLayout::kEditorPercentStep;
+        setEditorPercent(id == "uidefault" ? ScreenLayout::kEditorPercentDefault : editorPercent() + (id == "uiplus" ? step : -step));
+        toast("Editor size " + std::to_string(editorPercent()) + "%");
+    }
     else if (id == "prefs" && !classic_) menuOpen_ = kPrefsMenu;  // File / View > Preferences: drops down under that title (menuFrom_)
     else if (id == "lookmenu" && !classic_) menuOpen_ = kLookMenu;
     else if (id == "duplicate") duplicateSelection();

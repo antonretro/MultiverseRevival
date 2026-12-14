@@ -112,11 +112,32 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     int x = 0, y = 0;
     ed.setClassicLayout(false);
     ed.tick();
-    CHECK(!ed.classicLayout() && ed.uiScale() == 1 && screenLayout().editorUi == 1,
-          "New layout: UI scale Small by default (Anthony 2026-12-02)");
+    CHECK(!ed.classicLayout() && ed.editorPercent() == 100 && screenLayout().editorUi == 1 && screenLayout().editorPercent == 100,
+          "New layout: editor size 100% by default (Beta 6.5 #1)");
     ed.setUiScale(2);  // the checks below were laid out at Medium
-    CHECK(ed.uiScale() == 2 && screenLayout().editorUi == 2 && screenLayout().uiScale == 1,
-          "UI scale Medium: 1 px per unit in a 240-line window");
+    CHECK(ed.uiScale() == 2 && ed.editorPercent() == 100 && screenLayout().editorUi == 1 && screenLayout().uiScale == 1,
+          "Editor size Medium (100%): 1 px per unit in a 240-line window");
+    {  // Beta 6.5 #1: View > Editor size Smaller / Bigger / Default, 5% a click, 50..200, a plain number
+        ed.shellCommandForTests("uiminus");
+        CHECK(ed.editorPercent() == 95 && screenLayout().editorPercent == 95, "Editor size: Smaller = 95%");
+        ed.shellCommandForTests("uiplus");
+        ed.shellCommandForTests("uiplus");
+        CHECK(ed.editorPercent() == 105, "Editor size: Bigger = +5%");
+        for (int i = 0; i < 40; ++i) ed.shellCommandForTests("uiplus");
+        CHECK(ed.editorPercent() == 200, "Editor size stops at 200%");
+        for (int i = 0; i < 40; ++i) ed.shellCommandForTests("uiminus");
+        CHECK(ed.editorPercent() == 50, "Editor size stops at 50%");
+        ed.shellCommandForTests("uidefault");
+        CHECK(ed.editorPercent() == 100 && ed.uiScale() == 2, "Editor size: Default = 100%");
+        int hookPct = 130, setTo = -1;  // the app's hooks: Options > Editor size and the editor share one config value
+        ed.setEditorSizeHooks([&] { return hookPct; }, [&](int p) { setTo = p; hookPct = p; });
+        ed.tick();
+        CHECK(screenLayout().editorPercent == 130, "Options > Editor size (the config value) reaches an open editor");
+        ed.shellCommandForTests("uiminus");
+        CHECK(setTo == 125 && ed.editorPercent() == 125, "The editor's Smaller writes the config value");
+        ed.setEditorSizeHooks(nullptr, nullptr);
+        ed.setUiScale(2);
+    }
     {   // #83 / #46 (Anthony: the editor fell back to Large after leaving a level): every way INTO the editor lays out at the saved
         // size, whatever the game's own UI percent was. Entry = what the app does: the editor is left (editorUi 0, zoom 100), the game's
         // percent may change, then open() / setZoom() / the first tick. A second source of the scale makes this fail.
@@ -1270,26 +1291,30 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
     // UI scale and the classic layout from the View menu.
     ed.setUiScale(3);
     ed.tick();
-    {  // the sizes (Anthony: Small 3, Medium 3.5, Large 4 at 1080p; Large = the old Medium)
+    {  // the sizes (Beta 6.5 #1: a percentage, outH / 400 px per unit at 100%, quarter steps; presets 85 / 100 / 120)
         ScreenLayout big = screenLayout();
         float px[3][3];
-        const int heights[3] = {720, 1080, 1440}, widths[3] = {1280, 1920, 2560};
+        const int heights[3] = {720, 1080, 1440}, widths[3] = {1280, 1920, 2560}, pcts[3] = {85, 100, 120};
+        big.editorUi = 1;
         for (int h = 0; h < 3; ++h)
             for (int k = 0; k < 3; ++k) {
-                big.editorUi = k + 1;
+                big.editorPercent = pcts[k];
                 big.update(widths[h], heights[h]);
                 px[h][k] = big.uiScale;
             }
-        // Dec 10 (Anthony): 1080 (F11 fullscreen) = the windowed size he likes, not a step bigger.
-        CHECK(px[1][0] == 2.25f && px[1][1] == 2.5f && px[1][2] == 3.0f, "Editor UI at 1080p: Small 2.25, Medium 2.5, Large 3 px per unit");
-        CHECK(px[2][0] == 4.25f && px[2][1] == 4.5f && px[2][2] == 5.0f && px[0][1] == 1.5f && px[0][2] == 2.0f,
-              "...1440p 4.25 / 4.5 / 5, 720p Medium 1.5, Large 2");
-        big.editorUi = 1;
+        CHECK(px[1][0] == 2.25f && px[1][1] == 2.75f && px[1][2] == 3.25f, "Editor UI at 1080p: 85% 2.25, 100% 2.75, 120% 3.25 px per unit");
+        CHECK(px[2][0] == 3.0f && px[2][1] == 3.5f && px[2][2] == 4.25f && px[0][1] == 1.75f && px[0][2] == 2.25f,
+              "...1440p 3 / 3.5 / 4.25, 720p 100% 1.75, 120% 2.25");
+        // Dec 10 (Anthony: F11 "gets all messed up"): no whole-step jump - a 900-line window and 1080 fullscreen show the same layout
+        big.editorPercent = 100;
+        big.update(1600, 900);
+        const int uiH900 = big.uiH;
         big.update(1920, 1080);
-        CHECK(big.editorTextScale == 2.5f, "Small keeps Medium's text size (2.5 px per unit)");
-        big.editorUi = 2;
+        CHECK(std::abs(big.uiH - uiH900) <= 8, "Editor size follows the window smoothly (900 lines vs 1080: about 400 units tall both)");
+        big.update(1280, 720);
+        CHECK(big.editorTextScale == 2.0f, "Text never under 2 px per unit (720p at 100%)");
         big.update(1920, 1080);
-        CHECK(big.uiW == 768 && big.uiH == 432, "Medium at 1080p: 768 x 432 units");
+        CHECK(big.uiW == 699 && big.uiH == 393, "100% at 1080p: 699 x 393 units");
     }
     {  // (C4b) the theme picker in the kit look: search filters the cards, Esc clears / stops / closes, Grid / List
         const auto themes = viewer.themeNames();
@@ -1852,7 +1877,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
        // of the game"): at 1920x1080 every editor screen keeps the editor's own size, whatever the game's UI size slider says.
         const ScreenLayout saved = screenLayout();
         ed.selectNone();
-        const float want[] = {2.25f, 2.5f, 3.0f};  // Small / Medium / Large at 1080p (Screen.h finishUi; Anthony Dec 10: F11 = windowed size)
+        const float want[] = {2.25f, 2.75f, 3.25f};  // Small 85% / Medium 100% / Large 120% at 1080p (Screen.h finishUi, Beta 6.5 #1)
         for (int pct : {100, 50, 125}) {  // the game's UI size slider (Options) must not reach the editor
             screenLayout().uiPercent = pct;
             kit::setUiPercent(pct);
@@ -1861,10 +1886,10 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
                 const std::string tag = " (size " + std::to_string(sz) + ", game UI " + std::to_string(pct) + "%)";
                 ed.setUiScale(sz);
                 ed.tick();
-                CHECK(screenLayout().editorUi == sz && screenLayout().uiScale == want[sz - 1], ("1080p editor size: 2.25 / 2.5 / 3 px per unit" + tag).c_str());
+                CHECK(screenLayout().editorUi == 1 && screenLayout().uiScale == want[sz - 1], ("1080p editor size: 2.25 / 2.75 / 3.25 px per unit" + tag).c_str());
                 ed.handleEvent(keyDown(SDLK_ESCAPE));  // the Esc menu
                 ed.tick();
-                CHECK(!ed.editing() && screenLayout().editorUi == sz && screenLayout().uiScale == want[sz - 1],
+                CHECK(!ed.editing() && screenLayout().editorUi == 1 && screenLayout().uiScale == want[sz - 1],
                       ("The Esc menu keeps the editor's size" + tag).c_str());
                 ed.renderUi();  // the kit Esc menu draws at that size
                 ed.handleEvent(keyDown(SDLK_ESCAPE));  // Resume
@@ -1945,7 +1970,7 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         screenLayout().update(1024, 768);
         ed.setUiScale(3);
         ed.tick();
-        CHECK(ed.editing() && screenLayout().uiScale == 2.0f, "1024x768 Large: the editor at 2 px per unit (Dec 10 step)");
+        CHECK(ed.editing() && screenLayout().uiScale == 2.25f, "1024x768 Large (120%): the editor at 2.25 px per unit");
         ed.handleEvent(keyDown(SDLK_ESCAPE));
         ed.tick();
         CHECK(screenLayout().uiW >= 416 && screenLayout().uiH >= 240 && screenLayout().uiScale <= 2.25f,
@@ -1953,13 +1978,13 @@ static void modernChecks(Editor& ed, LevelViewer& viewer, const fs::path& saveDi
         ed.renderUi();
         ed.handleEvent(keyDown(SDLK_ESCAPE));
         ed.tick();
-        CHECK(ed.editing() && screenLayout().uiScale == 2.0f, "1024x768 Large: back to 2 after the Esc menu");
+        CHECK(ed.editing() && screenLayout().uiScale == 2.25f, "1024x768 Large: back to 2.25 after the Esc menu");
         CHECK(press("menu:0") && press("item:manage") && !ed.editing(), "File > Manage opens");
         ed.tick();
         CHECK(screenLayout().uiW >= 416 && screenLayout().uiH >= 240, "1024x768 Large: Manage's 416x240 area fits");
         ed.handleEvent(keyDown(SDLK_ESCAPE));
         ed.tick();
-        CHECK(ed.editing() && screenLayout().uiScale == 2.0f, "1024x768 Large: back to 2 after Manage");
+        CHECK(ed.editing() && screenLayout().uiScale == 2.25f, "1024x768 Large: back to 2.25 after Manage");
         ed.setUiScale(2);
         screenLayout() = saved;
         ed.tick();

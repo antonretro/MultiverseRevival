@@ -155,7 +155,9 @@ std::vector<Editor::RibbonGroup> Editor::ribbonGroups(int tab) const {
         out.push_back({"View", {small("zoomin", "Zoom in"), small("zoomout", "Zoom out"), small("zoom100", "Zoom 100%"),
                                 small("grid", "Grid"), small("objects", "Object list"), small("keys", "Shortcuts"),
                                 small("theme", "Game themes")}});
-        out.push_back({"UI size", {small("uismall", "Small"), small("uimed", "Medium"), small("uilarge", "Large")}});
+        // Beta 6.5 #1: the editor's size as a percentage (5% a click; Preferences has the Small / Medium / Large presets)
+        out.push_back({"Editor size " + std::to_string(editorPercent()) + "%",
+                       {small("uiminus", "Smaller"), small("uiplus", "Bigger"), small("uidefault", "Default")}});
         // The level bot (Beta 5.5) lives here: Home is exactly full at 1280x720 (see the clipped-ribbon check). Also in the Play menu.
         out.push_back({"Level bot", {big("botcheck", "Can this be beaten?"), small("botwatch", "Watch bot play"),
                                      small("botsettings", "Bot settings")}});
@@ -301,6 +303,7 @@ kit::Icon ribbonIcon(const std::string& id) {
         {"trail", kit::Icon::PathLine},     {"boundary", kit::Icon::Bounds},   {"settings", kit::Icon::Gear},
         {"zoomin", kit::Icon::ZoomIn},      {"zoomout", kit::Icon::ZoomOut},   {"zoom100", kit::Icon::Search},
         {"uismall", kit::Icon::TextSize},   {"uimed", kit::Icon::TextSize},    {"uilarge", kit::Icon::TextSize},
+        {"uiminus", kit::Icon::TextSize},   {"uiplus", kit::Icon::TextSize},   {"uidefault", kit::Icon::Reset},
         {"pagew+", kit::Icon::ArrowsH},     {"pagew-", kit::Icon::ArrowsH},    {"pageh+", kit::Icon::ArrowsV},
         {"pageh-", kit::Icon::ArrowsV},     {"grid", kit::Icon::Grid},         {"objects", kit::Icon::List},
         {"keys", kit::Icon::Keyboard},      {"about", kit::Icon::Info},        {"select", kit::Icon::Cursor},
@@ -335,10 +338,10 @@ void Editor::drawRibbonIcon(const std::string& rawId, float cx, float cy, float 
     const bool font = kit::iconFontLoaded();
     if (font && id.rfind("hide", 0) == 0) { kit::icon(r_, on ? kit::Icon::EyeOff : kit::Icon::Eye, cx, cy, s * 1.15f, ink); return; }
     if (const kit::Icon ic = ribbonIcon(id); font && ic != kit::Icon::None) {
-        const float k = id == "uismall" ? 0.85f : id == "uilarge" ? 1.3f : 1.15f;  // the three sizes read at a glance
+        const float k = id == "uismall" || id == "uiminus" ? 0.85f : id == "uilarge" || id == "uiplus" ? 1.3f : 1.15f;  // sizes read at a glance
         kit::icon(r_, ic, cx, cy, s * k, id == "test" ? (on ? ink : 0xFF3DD68Cu) : ink, on);
-        if (id == "pagew-" || id == "pageh-") kit::icon(r_, kit::Icon::Minus, cx + s * 0.45f, cy + s * 0.45f, s * 0.6f, acc);
-        else if (id == "pagew+" || id == "pageh+") kit::icon(r_, kit::Icon::Plus, cx + s * 0.45f, cy + s * 0.45f, s * 0.6f, acc);
+        if (id == "pagew-" || id == "pageh-" || id == "uiminus") kit::icon(r_, kit::Icon::Minus, cx + s * 0.45f, cy + s * 0.45f, s * 0.6f, acc);
+        else if (id == "pagew+" || id == "pageh+" || id == "uiplus") kit::icon(r_, kit::Icon::Plus, cx + s * 0.45f, cy + s * 0.45f, s * 0.6f, acc);
         return;
     }
     const float t = std::max(0.6f, s / 12);  // stroke
@@ -521,6 +524,7 @@ void Editor::drawRibbonBar() {
                 kit::triangle(r_, r.r() - 4.5f, r.b() - 3.5f, r.r() - 1.0f, r.b() - 3.5f, r.r() - 2.75f, r.b() - 1.2f, dh ? K().accent : K().textBright);
             }
             if (hover) hoverName_ = std::string(e.name) + statusNote(e.type) + (vs.size() > 1 ? "  (" + std::to_string(vs.size()) + " kinds: click the arrow)" : "");
+            if (hover && customBlockEmpty(e.type)) hoverName_ = "Empty: click to make a custom block";  // row 153
             if (key >= 0 && key == ribbonDrop_) { dropVariants = vs; dropFrom = h.rc; }
         }
     }
@@ -607,6 +611,9 @@ bool Editor::handleRibbonClick(int x, int y, int button) {
             } else if (arrow || (button == SDL_BUTTON_RIGHT && vs.size() > 1)) {
                 ribbonDrop_ = key;  // the variant list
                 sfx(UiSfx::Pop);
+            } else if (button == SDL_BUTTON_LEFT && vs.size() == 1 && customBlockEmpty(vs[0].type)) {
+                openCustomBlocks(vs[0].type - CustomBlocks::kFirst);  // row 153: an empty slot opens Custom blocks on it
+                sfx(UiSfx::Ok);
             } else {
                 pickVariant(h, SDL_BUTTON_LEFT);
                 paletteDrag_ = button == SDL_BUTTON_LEFT;  // drag it onto the level, a block or an enemy
