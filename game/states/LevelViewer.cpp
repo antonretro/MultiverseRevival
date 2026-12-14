@@ -945,6 +945,8 @@ void LevelViewer::respawn() {
     keyCoinCur_ = 0;
     items_.clear();
     spawnLooseItems();
+    // Placed KeyCoins count too (Demo 2.1 stage load FUN_0058f120 counts every 0x7e8 into the stage max [C]).
+    for (const Item& it : items_) keyCoinMax_ += it.isPlaced() && it.type() == 2024;
     bumps_.clear();
     debris_.clear();
     invincibleTicks_ = 0;
@@ -1235,7 +1237,7 @@ void LevelViewer::hitBlock(int tx, int ty, bool byShell) {
         const Item::Kind kind = itemKindFor(itemType);
         // Sounds: "Coin" (EffectCoin::vfunction38, confirmed), "ItemPop" when an item rises out
         // (ItemObjectBase::vfunction38, confirmed), "1UP" at 100 coins (file name; call point inferred).
-        if (itemType == 2024) { ++keyCoinCur_; ++cc_.keyCoins; }  // a KeyCoin out of a block counts toward the stage counter
+        if (itemType == 2024) countKeyCoin(tx * T + T / 2.0f, ty * T);  // a KeyCoin out of a block counts (the key appears on the block)
         const bool wingedItem = wingedBlockItems_.count(index) != 0;  // ours: the entry has "Winged" (wingedBlockItems_)
         if (kind == Item::Kind::Coin && wingedItem) {
             // A winged coin (Beta 6 #121) is not counted at once: it comes out standing on the block, flapping and hopping
@@ -1402,7 +1404,14 @@ void LevelViewer::updateItems() {
             continue;
         }
         if (it.kind() == Item::Kind::Coin) {  // a placed coin (Item::placed): counted like a block's coin
-            it.collect();
+            // A KeyCoin (2024) pops up instead of vanishing (DoorKeyCoin state 7, vy -4.0 [C]) and counts toward the key.
+            const bool keyCoin = it.type() == 2024;
+            if (keyCoin) {
+                it.popUp();
+                countKeyCoin(it.x(), it.y());
+            } else {
+                it.collect();
+            }
             ++coins_;
             ++cc_.coins;  // clear conditions
             score_ += 200;
@@ -1418,7 +1427,6 @@ void LevelViewer::updateItems() {
             continue;
         }
         it.collect();
-        if (it.type() == 2024) { ++keyCoinCur_; ++cc_.keyCoins; }
         if (it.kind() == Item::Kind::Suit || it.kind() == Item::Kind::Mushroom || it.kind() == Item::Kind::FireFlower)
             // card ItemBox: what he had goes in the box, before the new item applies. An item made from its kind alone has
             // type 0 (block contents, preview items): its kind's item id stands in (Mushroom 2002, Fire Flower 2004).
@@ -5065,6 +5073,7 @@ void LevelViewer::tick() {
         if (updateCustomBlocks()) return;  // a Custom Block that kills / hurts on touch (LevelViewerBatch2.cpp)
         if (enterPipe()) return;
         updateKeyFlights();
+        updateKeyTrail();
         if (enterDoor()) return;  // Up on a door / P door (LevelViewerDoors.cpp)
         prevUp_ = input_.up;
         // Checkpoints become the respawn point once touched (MapObject 1008, tile coordinates).

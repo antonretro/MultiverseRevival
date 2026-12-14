@@ -162,8 +162,15 @@ static void inGame(const std::vector<std::string>& dirs) {
         v.tick();
         CHECK(v.keyCoinCount() == 1 && v.keyCoinMax() == 2, "KeyCoin: collecting one reads 1 / 2");
         v.testHitBlock(8, 8);
+        CHECK(v.keysFlying() == 1 && v.keyCount() == 0, "KeyCoin: the last one makes a key (Demo 2.1 FUN_004be330)");
+        float kx0 = 0, ky0 = 0;
+        CHECK(v.keyFlightAt(0, kx0, ky0) && std::fabs(kx0 - (8 * 16 + 8)) < 0.01f, "KeyCoin: the key appears on the last coin");
         for (int i = 0; i < 10; ++i) v.tick();
         CHECK(v.keyCoinCount() == 2 && v.keyCoinMax() == 2, "KeyCoin: the max stays 2 after the blocks are emptied (2 / 2)");
+        for (int i = 0; i < 2 + 16 + 60; ++i) v.tick();  // 2 standing + 16 hop + 60 travel (FUN_004bf130 / 004bf2a0)
+        CHECK(v.keysFlying() == 0 && v.keyCount() == 1, "KeyCoin key: flies to Mario and he holds it");
+        float hx = 0, hy = 0;
+        CHECK(v.heldKeyAt(0, hx, hy) && std::fabs(hx - v.playerX()) <= 1.0f, "Held key: follows Mario (standing: on his spot)");
 
         // A Main door with no StageName, paired with a locked Sub1 door that names Main: the key opens both ends.
         v.newLevel("doorsub");

@@ -8,11 +8,15 @@
 //              (Door::vfunction32 @ 0x004fff60); "DoorLocked" / "DoorOpen" are the other two names (Game.c preload).
 //              Door frames: MapObject.sprite 57 (closed), 60 (locked), 61 (opened with a key), 120/124 (P door frame
 //              when its switch is off, locked/open), 121/125/126 (P door, switch on) — Door::vfunction223 @ 0x004ffbd0.
-//   Key        Item 2025 (DoorKey). Item.sprite frames 22-25. Collecting one adds a key to Mario (the original keeps them
-//              on the Player, Player::vf22; the HUD counter is kept). Up at a locked door with a key (Demo 2.1, B6 [C]):
-//              the key is used, "DoorUnlock" plays, the pair opens and Mario goes through in the same press. Without a key:
-//              "DoorLocked". (v7.8's key flight, KeyFlight in game/objects/DoorKey.h, is not used: Demo 2.1 has none.)
-//   KeyCoin    Item 2024 (DoorKeyCoin): a coin (vfunction45 @ 0x00500740 plays "Coin", case 0x24). Mapped to Coin.
+//   Key        Item 2025 (DoorKey). Item.sprite frames 22-25. Collecting one gives Mario a key ("DoorKey"); held keys
+//              follow him in a line (Demo 2.1 DoorKey follow tick FUN_004bf5e0 [C], KeyTrail in game/objects/DoorKey.h; the
+//              HUD counter is kept). Up at a locked door with a key (Demo 2.1, B6 [C]): the key is used, "DoorUnlock" plays,
+//              the pair opens and Mario goes through in the same press. Without a key: "DoorLocked".
+//   KeyCoin    Item 2024 (DoorKeyCoin): touched, it plays "Coin" and pops up (state 7, vy -4.0, FUN_004bd380) [C]. When the
+//              stage's count reaches its max (ControllableObject::OnApplyItem FUN_005e1e20 flags the last coin), that coin
+//              makes a key: "DoorKeyAppear", 2 ticks standing, then it flies to Mario and he holds it (FUN_004be330,
+//              FUN_004bf130, FUN_004bf2a0) [C]. That flight is the KeyFlight in DoorKey.h with Mario as the target. (v7.8
+//              flies the key to the door instead; Demo 2.1 does have a key flight, to the player.)
 //   P-Switch   EventObject 6020. Event 0x38 sets the stage P timer (+0x11c) to 0x2d0 = 720 ticks and plays "Cannon"
 //              (PSwitch::vfunction204 @ 0x0059dd20); the timer counts down once per tick (FUN_0047fd30 @ 0x0047fd30).
 //              MapObject.sprite 54/55 (idle) and 56 (pressed) — PSwitch::vfunction223 @ 0x0059e120.
@@ -81,6 +85,8 @@ void LevelViewer::resetDoors() {
     ccMetMask_ = 0;
     keys_ = 0;
     keyFlights_.clear();
+    keyTrail_.clear();
+    keyTrailStage_ = -1;
     unlockedDoors_.clear();
     resetBlockTiles();  // Donut and Flip timers start over (B15); the tiles themselves come back from pristineTiles_
     releasePBlocks();  // back to inactive before the timer is cleared (the tiles are still this level's)
@@ -201,7 +207,8 @@ bool LevelViewer::enterDoor() {
             // B6, Demo 2.1 (the player's door entry FUN_005e8980, Door FUN_004e5c20 / FUN_004e5bb0) [C]: a held key is used
             // on the spot (holder vf 0x78), the door goes to state 0x70 ("DoorUnlock"; at age 1 the pair loses Locked and both
             // show the opened-with-a-key frame), and the same press sends the enter-door event 0x2c, so Mario goes through.
-            // Before, this was the v7.8 key flight (76 ticks, then a second Up press): Demo 2.1 has no flight.
+            // Before, this was the v7.8 key flight to the door (76 ticks, then a second Up press): Demo 2.1 uses the key at
+            // once. (Its only key flight is the last KeyCoin's key flying to Mario: countKeyCoin below.)
             --keys_;
             unlockDoorWithKey(d.pair, d.stage.empty() ? -1 : findStageIndex(d.stage));
             playSE("DoorUnlock");
@@ -305,9 +312,31 @@ void LevelViewer::unlockDoorWithKey(int pair, int farStage) {
     }
 }
 
-// v7.8 key flights (DoorKey.h). Demo 2.1 has none and enterDoor no longer starts one (B6); kept so a flight still lands.
+// A KeyCoin was collected at (x, y) (touched, or out of a block). The one that brings the count to the stage max makes the
+// key (Demo 2.1: FUN_005e1e20 flags it, FUN_004be330 spawns item 0x7e9 at the coin with "DoorKeyAppear") [C].
+void LevelViewer::countKeyCoin(float x, float y) {
+    ++keyCoinCur_;
+    ++cc_.keyCoins;  // clear conditions
+    if (keyCoinMax_ <= 0 || keyCoinCur_ != keyCoinMax_) return;
+    keyFlights_.push_back(KeyFlight::toPlayer(x, y, player_.x(), player_.y(), stage_));
+    playSE("DoorKeyAppear");
+}
+
+// Key flights (DoorKey.h). Demo 2.1's go to Mario (the last KeyCoin's key) and end with him holding it. enterDoor no longer
+// starts a v7.8 flight to a door (B6); that branch is kept so one still lands.
 void LevelViewer::updateKeyFlights() {
     for (KeyFlight& f : keyFlights_) {
+        if (f.toPlayer()) {
+            // The target is read again every tick (FUN_004bf2a0 [C]). Another stage's flight (Mario went through a door
+            // meanwhile) hands its key over at once [I].
+            if (f.stage() == stage_) f.retarget(player_.x(), player_.y());
+            if (f.stage() == stage_ && !f.tick()) continue;
+            while (!f.arrived()) f.tick();
+            ++keys_;
+            ++cc_.keys;  // clear conditions
+            playSE("DoorKey");  // OnApplyItem case 0x7e9, the same pickup as touching a key (confirmed name)
+            continue;
+        }
         if (!f.tick()) continue;
         if (f.stage() == stage_) {
             unlockDoorWithKey(f.pair(), f.farStage());
@@ -329,6 +358,27 @@ void LevelViewer::drawKeyFlights(int cx, int cy) {
     if (!sheetWithFrame("Item", fi, sheet, tex)) return;
     for (const KeyFlight& f : keyFlights_)
         if (f.stage() == stage_) drawFrame(sheet, tex, fi, f.x(), f.y(), cx, cy);
+}
+
+// Held keys follow Mario (KeyTrail, DoorKey.h). A new stage (door, pipe) starts the trail at Mario again.
+void LevelViewer::updateKeyTrail() {
+    if (keyTrailStage_ != stage_) {
+        keyTrail_.clear();
+        keyTrailStage_ = stage_;
+    }
+    keyTrail_.tick(player_.x(), player_.y(), keys_, player_.onGround());
+}
+
+void LevelViewer::drawKeyTrail(int cx, int cy) {
+    if (keys_ <= 0) return;
+    const SpriteSheet* sheet = nullptr;
+    SDL_Texture* tex = nullptr;
+    const int fi = KeyFlight::spriteFrame(static_cast<int>(tick_));
+    if (!sheetWithFrame("Item", fi, sheet, tex)) return;
+    for (int i = 0; i < keys_; ++i) {
+        float x = 0, y = 0;
+        if (keyTrail_.keyAt(i, x, y)) drawFrame(sheet, tex, fi, x, y, cx, cy);
+    }
 }
 
 void LevelViewer::drawDoors(int cx, int cy) {
