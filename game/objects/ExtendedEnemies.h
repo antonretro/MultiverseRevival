@@ -836,9 +836,12 @@ private:
     unsigned rng_ = 0x2545F491u;
 };
 
-// 3083 Rex (demo 2.1 only; behaviour unknown [unknown]): walks, turns at walls and ledges. The first stomp squashes it
-// (IsSquished: half width 6, height 8 [guess]) and it runs faster; the second stomp defeats it. Side touch hurts [guess].
-// Speeds 0.5 (walking) and 1.2 (squashed) are the earlier placeholder numbers, kept [guess].
+// 3083 Rex (demo 2.1 only): walks and turns at walls, but NOT at ledges: unlike Goombrat its factory (case 0xc0b) never sets
+// the ledge-turn byte +0x138 that the shared walk FUN_005abcc0 checks, so it walks off them [C]. The first stomp squashes it
+// (IsSquished: half width 6, height 8 [guess]); the second defeats it. Side touch hurts [guess].
+// Numbers [C] (B1 pass 2026-12-14): walk enter FUN_004ac0d0 sets vx 0.5 (DAT_00c325e4), 1.0 once squished (DAT_00c32638).
+// Stomp state 0x48 (FUN_004ac3a0) stands still: the first time for 21 ticks (timer > 0x14), then it walks on squished;
+// the second time 41 ticks (timer > 0x28), then it is removed.
 // Original: Rex (v7.8 class name; case 3083 / 0xc0b). Demo factory 00461130; property loader FUN_004abab0 (IsSquished -> +0x150).
 class RexEnemy {
 public:
@@ -851,24 +854,27 @@ public:
     int hp() const { return hp_; }
     bool squashedOnce() const { return hp_ == 1; }
     bool defeated() const { return hp_ <= 0; }
-    float speed() const { return hp_ == 2 ? 0.5f : 1.2f; }
+    float speed() const { return hp_ == 2 ? 0.5f : 1.0f; }
 
     bool faceLeft() const { return faceLeft_; }
     // Walks into another enemy ahead: turns (Demo 2.1 Rex walk state FUN_004ac240 calls slot 0x498 -> 0x11c; Enemy.h
     // decideWalkerTurns) [C]. Its body for that rule: the box Mario touches.
     void turnFromEnemy() { faceLeft_ = !faceLeft_; }
-    float vx() const { return defeated() ? 0.0f : (faceLeft_ ? -speed() : speed()); }
+    float vx() const { return defeated() || squashFreeze_ > 0 ? 0.0f : (faceLeft_ ? -speed() : speed()); }
     float bodyHalfWidth() const { return squashedOnce() ? 6.0f : 8.0f; }
     float bodyHeight() const { return squashedOnce() ? 8.0f : 16.0f; }
     // The squashed Rex stomped again lies flat for a moment before it goes: Demo 2.1 Rex frame function FUN_004ac4e0
-    // (Rex::vftable 0xbceaec slot 319) draws "Stomped" / Enemy.sprite 237 in state 0x48 when squished [C]; 30 ticks like the
-    // flat Goomba [I]. Before, it vanished on the spot.
-    static constexpr int kStompedTicks = 30;
+    // (Rex::vftable 0xbceaec slot 319) draws "Stomped" / Enemy.sprite 237 in state 0x48 when squished [C], for 41 ticks
+    // (FUN_004ac3a0: timer > 0x28) [C]. Before, it vanished on the spot.
+    static constexpr int kStompedTicks = 41;
+    static constexpr int kSquashFreezeTicks = 21;  // [C] first stomp: still until timer > 0x14 (FUN_004ac3a0)
     bool showingStomp() const { return stompPose_ > 0; }
+    bool squashFrozen() const { return squashFreeze_ > 0; }
 
     void stomp() {
         if (hp_ > 0) --hp_;
-        if (hp_ == 0) stompPose_ = kStompedTicks;
+        if (hp_ == 1) squashFreeze_ = kSquashFreezeTicks;
+        if (hp_ == 0) { stompPose_ = kStompedTicks; squashFreeze_ = 0; }
     }
     void bumpDefeat() { hp_ = 0; }  // a bump knocks it out whole [I]
 
@@ -877,13 +883,14 @@ public:
     void tick(const SolidFn& solid, float floorY) {
         if (stompPose_ > 0) --stompPose_;
         if (defeated()) return;
+        if (squashFreeze_ > 0) {  // state 0x48 zeroes vx and vy and applies no gravity [C]
+            --squashFreeze_;
+            return;
+        }
         const float dir = faceLeft_ ? -1.0f : 1.0f;
         const int frontX = static_cast<int>(std::floor((x_ + dir * 8.0f) / 16.0f));
-        // Turn at a wall (body height), or at a ledge while standing (no ground in front of the feet).
-        if (solid(frontX, static_cast<int>(std::floor((y_ - 8.0f) / 16.0f))) ||
-            (grounded_ && !solid(frontX, static_cast<int>(std::floor((y_ + 1.0f) / 16.0f))))) {
-            faceLeft_ = !faceLeft_;
-        }
+        // Turn at a wall (body height). No ledge turn: Rex walks off ledges (see the class comment) [C].
+        if (solid(frontX, static_cast<int>(std::floor((y_ - 8.0f) / 16.0f)))) faceLeft_ = !faceLeft_;
         x_ += (faceLeft_ ? -1.0f : 1.0f) * speed();
         grounded_ = walkerFall(x_, y_, vy_, solid, floorY);
     }
@@ -906,13 +913,15 @@ private:
     bool grounded_ = false;
     int hp_ = 2;
     int stompPose_ = 0;
+    int squashFreeze_ = 0;  // ticks left standing still after the first stomp
 };
 
 // 3031 Chargin' Chuck & 3076 RugbyBall: armored football linebacker taking 3 stomps.
 // Original: ChargingChuck (Enemy case 3031 / 0xbd7), RugbyBall (case 3076 / 0xc04).
 // Demo 2.1 (E4): class CharginChuck, enemy factory FUN_00461130 case 0xbd7 (`_global.c` l.66811): size 0x168, vftable
 // 00bcb774 (slot 0 = FUN_0049e940 ctor, slot 55 = FUN_0049e980 move) [C]. Factory fields: HP counter +0x4a = 75 [C],
-// +0x40 = 2 [C], +0x158 (word 0x57) = 3 [C, read as the stomp count in the Revival]. A hit (event 0x48, FUN_0049ec10) takes
+// +0x40 = 2 [C], words 0x56..0x59 (+0x158..+0x164) = 0, 3, 2, 10 [C] = SubType, BallMaxCount, BallFrequency, BallAliveTime
+// (the key order in the loader and these defaults [I]; corrected 2026-12-14: 3 is BallMaxCount, not a stomp count). A hit (event 0x48, FUN_0049ec10) takes
 // 25 off the counter, or 12 when the flag at +0x7c is set [C]; 75 / 25 = 3 hits, so 3 stomps match [I]. Event 0x4b zeroes it.
 // Run (FUN_0049f1c0 case 4): horizontal speed 1.75 px a tick [C, DAT_00c32674]; 2.0 when the flag at +0x7d is set [C, DAT_00c326e0].
 // Jump (case 7): vy -4.0 [C, DAT_00c32b1c] (not used by the Revival). Charge check every 30 ticks (FUN_0049f800, `% 0x1e`) [C].
@@ -1233,9 +1242,10 @@ private:
 // Goombud (3074, E3 pass): the demo ctor is the Galoomba base FUN_00491d70 (2019 Galoomba.c). Walk: state 4 sets vx 0.5
 // (DAT_00789dcc) facing right, -0.5 (DAT_00790eac) facing left [C, base class]. A plain stomp (no hit flag) plays Kicked and
 // knocks it away = dies [I, base stomp; the Goombud vftable overrides are not named]. Turns at ledges and side touch hurts [guess].
-// Goombrat: the ledge turn is [C] (Demo FUN_00564cb0 below: grounded + the probe at vtable 0x4b0 >= 2.0 -> flip facing (+0x100)
-// and state 0x4a; that the probe is the drop ahead is [I]). Walk speed and stomp are still [guess]: state 0x4a is a shared state
-// number whose Goombrat entry is reached through a jump table Ghidra could not recover (#8 parity check, 2026-12-02).
+// Goombrat (B1 pass 2026-12-14, states resolved through the vtable with tools/accuracy/vstate21.py) [C]: the factory sets the
+// ledge-turn byte +0x138 = 1, which the shared walk FUN_005abcc0 reads (FUN_005ad500: nothing ahead, ground under the feet).
+// Walk = state 4 (FUN_00463de0 -> FUN_005abcc0), vx 0.5. Stomped = state 0x48 (FUN_004645d0), 41 ticks. State 0x4a is the
+// knocked-away tumble (FUN_005abfc0), NOT a ledge turn; FUN_00564cb0 is the hit handler that sends it there (see kTurnProbe).
 // E1 pass (Haiku), demo 2.1 only: Goombrat ctor in the enemy factory case 0xbf4 (FUN_00461130) at 0x00462c2f, vftable
 // 0x00bb7208 [confirmed]. Ghidra names are vtable slot + 1, so the walk/turn body is vfunction47 = slot 46 = FUN_00564cb0
 // [confirmed]: while grounded and the virtual call at vtable offset 0x4b0 (arg 1) returns >= 2.0 (DAT_00c326e0, [confirmed])
@@ -1249,13 +1259,15 @@ private:
 // Jumping Piranha (3084) waits in the pipe, then leaps with gravity [guess]. Both piranhas are never stomped, and any touch
 // while they are out (rise > 4) hurts [I].
 struct VariantEnemy {
-    static constexpr float kWalkSpeed = 0.5f;     // [C] Goombud: Galoomba walk DAT_00789dcc; [guess] for Goombrat
-    static constexpr float kTurnProbe = 2.0f;     // [confirmed] DAT_00c326e0, the Goombrat turn threshold in FUN_00564cb0 (demo)
+    static constexpr float kWalkSpeed = 0.5f;     // [C] state-4 enter FUN_005aad60: vx +-0.5 (DAT_00c325e4 / DAT_00c329bc), both walkers
+    // [C] DAT_00c326e0: FUN_00564cb0 is a HIT handler, not a ledge probe: a hit of strength >= 2.0 (vtable 0x4b0) knocks the
+    // Goombrat away (state 0x4a = FUN_005abfc0, the tumble: ApplyGravity(0.75, 4.25), removed off screen). Kept for the test.
+    static constexpr float kTurnProbe = 2.0f;
     static constexpr float kPipeHeight = 24.0f;   // [I] 16 x 24 piranha frames
     static constexpr int kPiranhaWait = 120;      // [C] Aggressive Piranha: in the pipe while its timer is 0..0x77 (demo 0046aac0)
     static constexpr float kPiranhaRange = 16.0f; // [C] Aggressive Piranha comes out when Mario is more than 16 px away (plain: 25)
     static constexpr float kPiranhaRise = 1.0f;   // [C] DAT_00c32638 rise per tick (plain piranha 0.5, DAT_00c325e4)
-    static constexpr int kPiranhaOut = 91;        // [guess] ticks out before it sinks back (Enemy.cpp plain figure)
+    static constexpr int kPiranhaOut = 120;       // [C] out phase incl. the rise: rise state hands over at timer 0x78 (FUN_0046b5f0)
     static constexpr int kLeapWait = 120;         // [guess] ticks in the pipe before a leap
     static constexpr float kLeapSpeed = 2.7f;     // [guess] up speed; peak ~24 px, the pipe height
     static constexpr float kLeapGravity = 0.15f;  // [guess] same gravity as the walkers [C, walkerFall]
@@ -1290,9 +1302,10 @@ struct VariantEnemy {
     bool walking() const { return walks() && !gone_ && stomped_ == 0; }
     // A stomped walker stays on the spot in its stomped pose for kStompedTicks, then goes (b6-smb1fix: it used to vanish on
     // the stomp). Goombrat: Demo 2.1 frame function FUN_00465660 (Goombrat::vftable 0xbb7208 slot 319) shows "Stomped" /
-    // Enemy.sprite 205 in state 0x48 [C]; how long it stays: the flat Goomba's 30 ticks [I]. Goombud (Galoomba base,
+    // Enemy.sprite 205 in state 0x48 [C]; how long it stays: 41 ticks, state 0x48 = FUN_004645d0 removes it once the state
+    // timer passes 0x28 [C]. Goombud (Galoomba base,
     // FUN_004949d0) has no flat frame: drawn upside down, the stunned Galoomba's look [guess].
-    static constexpr int kStompedTicks = 30;
+    static constexpr int kStompedTicks = 41;
     // A stomped Goombud does not die: its Galoomba base lies stunned upside down and gets up again (Enemy::kGaloombaStunTicks, played
     // side by side in Demo 2.1; 7.8 Galoomba the same), and a touch kicks it away (LevelViewerBatch3). It used to vanish after 30 ticks.
     static constexpr int kGoombudStunTicks = 320;
@@ -1329,8 +1342,12 @@ struct VariantEnemy {
             x += (faceLeft_ ? -1.0f : 1.0f) * walkSpeed();
             grounded_ = walkerFall(x, y, vy_, solid, floorY);
         } else if (type == 3051) {
+            // Demo 2.1 [C]: rise state 0x56 (FUN_0046b5f0) moves up until the mouth and hands over to sink 0x57 when its
+            // timer reaches 0x78, so the whole out phase is 120 ticks with the rise inside it. Sink 0x57 (FUN_0046b6d0) moves
+            // down and may rise again once its timer is past 0x77, counted from the start of the sink (the sink is inside it).
             ++phaseTimer_;
             if (!out_) {
+                rise_ = std::max(rise_ - kPiranhaRise * scale(), 0.0f);  // a 2x piranha sinks as fast as it rose
                 if (phaseTimer_ > kPiranhaWait && std::fabs(x - marioX) > kPiranhaRange) {
                     out_ = true;
                     phaseTimer_ = 0;
@@ -1338,11 +1355,9 @@ struct VariantEnemy {
             } else if (phaseTimer_ <= kPiranhaOut) {
                 rise_ = std::min(rise_ + kPiranhaRise * scale(), pipeHeight());
             } else {
-                rise_ = std::max(rise_ - kPiranhaRise * scale(), 0.0f);  // a 2x piranha sinks as fast as it rose
-                if (rise_ <= 0.0f) {
-                    out_ = false;
-                    phaseTimer_ = 0;
-                }
+                out_ = false;
+                phaseTimer_ = 1;  // this tick is the first of the sink phase
+                rise_ = std::max(rise_ - kPiranhaRise * scale(), 0.0f);
             }
         } else if (type == 3084) {
             if (!leaping_) {

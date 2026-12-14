@@ -916,7 +916,7 @@ static void expandedBatch3() {
     CHECK(fast.isHiding() && nearf(fast.vx(), -0.725f), "Boo: hiding applies friction 0.025 a tick (0.75 -> 0.725)");
     RexEnemy rex(200, 200);
     rex.stomp();
-    CHECK(rex.squashedOnce() && nearf(rex.speed(), 1.2f), "Rex: 1st stomp squashes to half height and speeds up to 1.2");
+    CHECK(rex.squashedOnce() && nearf(rex.speed(), 1.0f), "Rex: 1st stomp squashes to half height and speeds up to 1.0 (FUN_004ac0d0 [C])");
     rex.stomp();
     CHECK(rex.defeated(), "Rex: 2nd stomp defeats Rex");
 
@@ -1777,7 +1777,23 @@ static void walkers() {
     CHECK(rx.checkMario(rx.x(), 204.0f, 12, 16, true, s, h) && s && rx.defeated(), "Rex: second stomp defeats it");
     CHECK(rx.showingStomp(), "Rex: the second stomp shows the flat Stomped frame (Demo 2.1 FUN_004ac4e0 [C])");
     for (int i = 0; i < RexEnemy::kStompedTicks; ++i) rx.tick(ground, 400.0f);
-    CHECK(!rx.showingStomp() && !rx.checkMario(rx.x(), 204.0f, 12, 16, true, s, h), "Rex: then it is gone (30 ticks [I])");
+    CHECK(!rx.showingStomp() && !rx.checkMario(rx.x(), 204.0f, 12, 16, true, s, h), "Rex: then it is gone (41 ticks [C])");
+    {   // Demo 2.1 FUN_004ac3a0 / FUN_004ac0d0 [C]: the first stomp freezes it 21 ticks, then it walks on at 1.0
+        RexEnemy rf(200, 208);
+        rf.tick(ground, 400.0f);
+        rf.stomp();
+        const float x0 = rf.x();
+        for (int i = 0; i < RexEnemy::kSquashFreezeTicks; ++i) rf.tick(ground, 400.0f);
+        CHECK(nearf(rf.x(), x0), "Rex: stands still for 21 ticks after the first stomp");
+        rf.tick(ground, 400.0f);
+        CHECK(nearf(rf.x(), x0 - 1.0f), "Rex: then walks on squashed at 1.0 a tick");
+    }
+    {   // no ledge turn [C]: the factory never sets the ledge byte +0x138, so Rex walks off a ledge
+        const auto ledge = [](int tx, int ty) { return ty >= 13 && tx >= 10; };
+        RexEnemy rl(176, 208);
+        for (int i = 0; i < 40; ++i) rl.tick(ledge, 400.0f);
+        CHECK(rl.faceLeft() && rl.x() < 160.0f, "Rex: walks off a ledge instead of turning");
+    }
     {   // it faces the way it walks (drawn mirrored while facing left, every enemy)
         const auto wallAt = [](int tx, int ty) { return ty >= 13 || tx >= 14; };
         RexEnemy rw(216, 208, false);
@@ -2001,7 +2017,7 @@ static void variants() {
     auto noFloor = [](int, int) { return false; };
 
     // Recovered (demo 2.1 FUN_00564cb0): the Goombrat turn threshold is 2.0 (DAT_00c326e0). The walk speed is still a guess.
-    CHECK(nearf(VariantEnemy::kTurnProbe, 2.0f), "Goombrat: turn threshold 2.0 (confirmed, demo FUN_00564cb0)");
+    CHECK(nearf(VariantEnemy::kTurnProbe, 2.0f), "Goombrat: knock-away hit threshold 2.0 (demo FUN_00564cb0 [C])");
     // Goombrat walks at 0.5 a tick and turns at a ledge (grounded, no ground in front of the feet). 0.5 is a guess for Goombrat.
     VariantEnemy gb(3060, 184, 208);
     gb.tick(ground, 208.0f);  // first tick lands it, no ledge turn yet (not grounded before this tick)
@@ -2031,7 +2047,7 @@ static void variants() {
     CHECK(!gd.stomped() && !gd.gone() && gd.walking(), "Goombud: gets up and walks on after its stun");
 
     // Aggressive Piranha (3051, E3): in the pipe while its timer is 120 or less; it comes out only when Mario is more than
-    // 16 px away [C, demo 0xbeb]; it rises 1.0 a tick [C, DAT_00c32638]; out for 91 ticks [guess].
+    // 16 px away [C, demo 0xbeb]; it rises 1.0 a tick [C, DAT_00c32638]; out 120 ticks incl. the rise [C].
     VariantEnemy ap(3051, 300, 208);
     CHECK(!ap.checkMario(300.0f, 198.0f, 12, 16, false, s, h) && !h, "Aggressive Piranha: hidden in the pipe at the start, no contact");
     CHECK(nearf(ap.drawY(), 232.0f) && nearf(ap.bodyTop(), 208.0f), "Aggressive Piranha: hidden = the whole 24 px body below the pipe mouth");
@@ -2047,8 +2063,14 @@ static void variants() {
     }
     CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, false, s, h) && h && !s, "Aggressive Piranha: touch while out hurts");
     CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, true, s, h) && h && !s && !ap.gone(), "Aggressive Piranha: a falling stomp hurts instead, never stomped");
-    for (int i = 0; i < 95; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // out 91 ticks, then sinks 24 px
-    CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: back in the pipe after its 91 ticks out [guess]");
+    for (int i = 0; i < 96; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // out phase = 120 ticks, the rise inside it
+    CHECK(nearf(ap.rise(), 24.0f), "Aggressive Piranha: still out at tick 120 of its out phase (FUN_0046b5f0, 0x78 [C])");
+    for (int i = 0; i < 24; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // then sinks 24 px at 1.0
+    CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: back in the pipe 24 ticks later");
+    for (int i = 0; i < 96; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // the in-pipe wait counts from the start of the sink
+    CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: waits 120 ticks from the start of its sink (FUN_0046b6d0 [C])");
+    for (int i = 0; i < 2; ++i) ap.tick(noFloor, 400.0f, 260.0f);
+    CHECK(ap.rise() > 0.0f, "Aggressive Piranha: then rises again at once");
     VariantEnemy close(3051, 300, 208);
     for (int i = 0; i < 200; ++i) close.tick(noFloor, 400.0f, 290.0f);  // Mario 10 px away: never comes out [C, 16 px rule]
     CHECK(nearf(close.rise(), 0.0f), "Aggressive Piranha: Mario within 16 px keeps it in the pipe");
