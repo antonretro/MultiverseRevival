@@ -50,6 +50,9 @@ StagePackInfo loadStagePack(const std::string& dir, const std::string& group, Le
         p.name = j.value("Name", p.name);
         p.creator = j.value("Creator", std::string());
         p.initialStage = j.value("InitialStage", std::string());
+        if (auto it = j.find("Stages"); it != j.end() && it->is_array())
+            for (const auto& s : *it)
+                if (s.is_string() && !s.get<std::string>().empty()) p.order.push_back(s.get<std::string>());
     }
     for (const auto& e : vfs::list(dir))
         if (e.is_regular_file() && isLevel(e.path())) p.stages.push_back(e.path().string());
@@ -101,6 +104,13 @@ std::string firstStage(const StagePackInfo& pack) {
 }
 
 std::string nextStage(const StagePackInfo& pack, const std::string& current, const std::string& next) {
+    if (!pack.order.empty()) {  // ours: the pack file's own play order wins (installed from the levels server)
+        const auto at = std::find(pack.order.begin(), pack.order.end(), stemOf(current));
+        for (auto it = at == pack.order.end() ? at : at + 1; it != pack.order.end(); ++it)
+            for (const std::string& s : pack.stages)
+                if (stemOf(s) == *it) return s;
+        return {};
+    }
     if (!next.empty()) {
         for (const std::string& s : pack.stages)
             if (stemOf(s) == next) return s;

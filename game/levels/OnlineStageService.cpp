@@ -1,11 +1,13 @@
 #include "game/levels/OnlineStageService.h"
 #include <cctype>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include "engine/assets/Codec.h"
 #include "engine/net/Http.h"
 #include "game/levels/LevelCode.h"
+#include "game/levels/LevelLibrary.h"
 #include "game/levels/ServerList.h"
 
 namespace mvr {
@@ -127,6 +129,87 @@ bool OnlineStageService::fetchList(std::vector<StageMeta>& out, std::string& err
         if (!parseList(r.text, out)) { error = "The level server sent something unexpected."; out.clear(); return false; }
         if (out.size() - before < static_cast<size_t>(kPage)) break;
     }
+    return true;
+}
+
+bool OnlineStageService::parseStagePacks(const std::string& text, std::vector<OnlinePack>& out) {
+    const json j = json::parse(text, nullptr, false);
+    if (!j.is_object() || !j.contains("stagepacks") || !j["stagepacks"].is_array()) return false;
+    for (const json& p : j["stagepacks"]) {
+        if (!p.is_object() || !p.contains("id") || !p["id"].is_number_integer()) continue;
+        OnlinePack o;
+        o.id = p["id"].get<int>();
+        o.name = p.value("name", std::string());
+        o.creator = p.value("creator", std::string());
+        o.description = p.value("description", std::string());
+        o.levels = p.value("levels", 0);
+        o.downloads = p.value("downloads", 0);
+        o.official = p.value("official", false);
+        if (p.contains("thumb_level") && p["thumb_level"].is_number_integer()) o.thumbLevel = p["thumb_level"].get<int>();
+        if (p.contains("styles") && p["styles"].is_array())
+            for (const json& s : p["styles"])
+                if (s.is_string()) o.styles.push_back(s.get<std::string>());
+        if (o.name.empty() || o.levels <= 0) continue;
+        out.push_back(std::move(o));
+    }
+    return true;
+}
+
+bool OnlineStageService::fetchStagePacks(std::vector<OnlinePack>& out, std::string& error) {
+    out.clear();
+    const Reply r = call("GET", "/api/stagepacks?sort=new&limit=100", "", false);
+    if (!r.ok) { error = r.error; return false; }
+    if (!parseStagePacks(r.text, out)) { error = "The level server sent something unexpected."; return false; }
+    return true;
+}
+
+bool OnlineStageService::installStagePack(int id, const std::string& myDir, const std::function<void(int, int)>& progress,
+                                          std::string& outDir, std::string& error) {
+    const Reply r = call("GET", "/api/stagepacks/" + std::to_string(id) + "?install=1", "", true);
+    if (!r.ok) { error = r.error; return false; }
+    const json& stages = r.body.contains("stages") && r.body["stages"].is_array() ? r.body["stages"] : json::array();
+    if (stages.empty()) { error = "That stage pack has no levels right now."; return false; }
+    std::string name = sanitizeLevelName(r.body.value("name", std::string()));
+    if (name.empty()) name = "Stage Pack " + std::to_string(id);
+    const fs::path dir = fs::path(myDir) / name;
+    const fs::path part = fs::path(myDir) / (".installing " + std::to_string(id));  // nothing half-done shows in the list
+    std::error_code ec;
+    fs::remove_all(part, ec);
+    fs::create_directories(part, ec);
+    if (ec) { error = "Could not make the folder: " + ec.message(); return false; }
+    json order = json::array();
+    const int total = static_cast<int>(stages.size());
+    for (int i = 0; i < total; ++i) {
+        if (progress) progress(i, total);
+        const json& s = stages[static_cast<size_t>(i)];
+        if (!s.is_object() || !s.contains("id") || !s["id"].is_number_integer()) continue;
+        const Reply c = call("GET", "/api/levels/" + std::to_string(s["id"].get<int>()) + "/code", "", false);
+        if (!c.ok) { error = c.error; fs::remove_all(part, ec); return false; }
+        const DecodedLevelCode d = decodeLevelCode(c.text);
+        if (!d.ok) { error = "A level in that pack is damaged: " + d.error; fs::remove_all(part, ec); return false; }
+        char num[8];
+        std::snprintf(num, sizeof num, "%02d ", i + 1);
+        std::string title = sanitizeLevelName(s.value("title", std::string()));
+        const std::string stem = num + (title.empty() ? std::string("Stage") : title);
+        std::ofstream f(part / (stem + ".sfmb_map"), std::ios::binary | std::ios::trunc);
+        f.write(reinterpret_cast<const char*>(d.file.data()), static_cast<std::streamsize>(d.file.size()));
+        if (!f) { error = "Could not save the stage pack (disk full?)."; fs::remove_all(part, ec); return false; }
+        order.push_back(stem);
+    }
+    if (progress) progress(total, total);
+    // The pack file the original reads (plain JSON, as v7.8 / 2019 "StagePack.json") plus our play order.
+    json pj = {{"Name", r.body.value("name", name)}, {"Creator", r.body.value("creator", std::string())},
+               {"InitialStage", order.empty() ? std::string() : order[0].get<std::string>()}, {"Stages", order},
+               {"ServerPackId", id}};
+    {
+        std::ofstream f(part / "StagePack.json", std::ios::binary | std::ios::trunc);
+        f << pj.dump(1, '\t');
+        if (!f) { error = "Could not save the stage pack."; fs::remove_all(part, ec); return false; }
+    }
+    fs::remove_all(dir, ec);  // installing again replaces the old copy
+    fs::rename(part, dir, ec);
+    if (ec) { error = "Could not finish the install: " + ec.message(); fs::remove_all(part, ec); return false; }
+    outDir = dir.string();
     return true;
 }
 
