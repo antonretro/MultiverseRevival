@@ -3,7 +3,7 @@
 This is the master map. It lists every feature, object, state, mode, option and online system found in Demo 2.1, 2019
 (v5.22), 7.8 and the v5.22/7.8/v7.25 data, with its status in each build and in Revival.
 - The counts behind the Demo 2.1 rows come from a script: `tools/coverage_21.py` writes `docs/demo21_coverage.md`
-  (1308 counted rows, 85.2% handled). Rows here are grouped features, so the atlas counts groups, not files.
+  (1307 counted rows, 79.2% handled). Rows here are grouped features, so the atlas counts groups, not files.
 - The sorted list of gaps is in `docs/accuracy/demo21_missing.md`.
 - Merged from these docs, which this file supersedes for status: `docs/hidden_content.md`, `docs/v78_findings.md`,
   `docs/demo21_parity.md` (stale, 11-30), `docs/gameflow_parity.md`, `docs/character_coverage.md`, and the four audit
@@ -19,20 +19,21 @@ Revival: **done** · **partial** · **missing** · **n/a** (dropped on purpose o
 
 | Section | Groups | Revival done | partial | missing / n/a | Revival done % |
 |---|---:|---:|---:|---:|---:|
-| A. Reachable in 2.1 | 40 | 21 | 17 | 2 | 53% (95% done or partial) |
+| A. Reachable in 2.1 | 42 | 21 | 18 | 3 | 50% (93% done or partial) |
 | B. Hidden in 2.1 (coded, unreachable) | 12 | 2 | 4 | 6 | 17% |
 | C. Exclusive to 2019 (v5.22) | 10 | 4 | 3 | 3 | 40% |
 | D. Exclusive to 7.8 | 9 | 1 | 3 | 5 | 11% |
 | E. Art / data with no code | 9 | 2 | 2 | 5 | 22% |
 | F. Names only (no code anywhere) | 7 | 1 | 0 | 6 | 14% (all new work) |
-| **All** | **87** | **31** | **29** | **27** | **36% done, 69% done or partial** |
+| **All** | **89** | **31** | **30** | **28** | **35% done, 69% done or partial** |
 
 Groups are counted by `Revival` column (done / partial / missing or n/a), one row each; a group can hold many objects,
 so read these with the finer script counts below.
 
 Script-counted Demo 2.1 coverage (finer grain, `docs/demo21_coverage.md`): objects 188/196 (95.9%), with 100% of the
-169 the palette offers or the maps use; palette 210/210; sprites 115/123; level keys 184/198; sounds+music 149/180;
-states 35/43; gameplay classes 214/292; config keys 19/66 (game options 17/30). **Total 1114/1308 = 85.2%.**
+169 the palette offers or the maps use; palette 210/210; sprites 115/123; level keys 180/198; sounds+music 114/180;
+states 35/43; gameplay classes 178/292; config keys 15/65 (game options 14/29). **Total 1035/1307 = 79.2%.**
+Physics: 89 player constants found in Mario.exe (68 strong, 21 weak); 68 of the 71 that map to a Revival constant match; per-PhysicsMode (Classic/SMB3/SMW) rules measured and matching (`docs/demo21_physics.md`).
 
 ## A. Reachable in Demo 2.1
 
@@ -48,6 +49,8 @@ states 35/43; gameplay classes 214/292; config keys 19/66 (game options 17/30). 
 | Power-up suits: leaf, tanooki, frog, hammer, penguin, propeller, shell, ice, cloud, giant/mega, boomerang, bubble, weird | C reach | partly | C | done (Weird numbers guessed) | [C] PowerUp.cpp |
 | Ability flags + cards (14 icons + presets) | C reach | - | C | done | [C] AbilityFlag.h, Editor.cpp |
 | Characters Mario, Luigi, Toad, Peach (PlayableCharacters) | C reach | no Peach | C | done (Peach uses Mario physics) | [C] Character.h, Physics.h |
+| Player physics (walk/run/skid, jump, air, water, wall, ice, P-meter, timer, goal timings): 89 constants | C reach | C | C | partial (68/71 mapped constants match; differs: wall slide 0.75 vs 1.25, timer 24 vs 60 frames per unit, firework spacing 30 vs 24; jump takeoff order makes every jump ~4 px higher [I]) | [C] docs/demo21_physics.md, tools/physics_parity_21.py |
+| Camera (dead zone, easing, max delta, no-back start offset) | C reach | C | C | n/a: **excluded, Revival camera kept on purpose** | [C] docs/demo21_physics.md camera rows |
 | Mystery Mushroom costumes (171) | C reach | C | C (165) | done | [C] Costume.cpp |
 | Vehicles: Yoshi x4, Goomba Shoe, Clown Car, Lakitu cloud | C reach | C | C | partial (Yoshi numbers guessed) | [C] Vehicles.h |
 | Helmets Buzzy 9001, Spiny 9002 | C reach | C | C | done | [C] |
@@ -59,14 +62,14 @@ states 35/43; gameplay classes 214/292; config keys 19/66 (game options 17/30). 
 | Custom Enemy 3068 | C reach | - | C | partial (walker only) | [C] CustomEnemy.h |
 | NPC + Speech Point + message block | C reach | partly | C | done | [C] NonPlayerCharacter.h, SpeechPoint.cpp |
 | Goals: flagpole, goal box, goal post, magic orb, axe + boss bridge, princess | C reach | C | C | done | [C] GoalSequence.h |
-| Pipes, doors, warps, sub stages, sky stages | C reach | C | C | done | [C] LevelViewerDoors.cpp, LevelViewerBatch1.cpp:178 |
+| Pipes, doors, warps, sub stages, sky stages | C reach | C | C | done | [C] LevelViewerDoors.cpp, game/states/LevelViewerBatch1.cpp:180 |
 | Liquids: water, lava, poison; environments dark/lighthouse/thunder/silhouette | C reach | C | C | done | [C] |
 | Auto-scroll (1-13 + custom), HP mode, timer, lives, HideHUD, BGM area, RestartBGM | C reach | partly | C | done | [C] |
 | Stage settings EntranceType, SkyStageName, CanGoDown, RandomSeed, InitialHP, Tags, InitialShape: editable | C reach | partly | C | partial (play reads them, editor can't set them) | [C] |
-| Level keys the 94 maps use | C | | | partial (184/198 read) | [C] coverage_21 cat. 7 |
-| Game states: title, pause, die, game over, time up, stage intro, clear, credits, transitions | C reach | C | C | done (35/43; 5 of the 8 missing are dev-only) | [C] coverage_21 cat. 6 |
+| Level keys the 94 maps use | C | | | partial (180/198 read) | [C] coverage_21 cat. 7 |
+| Game states: title, pause, die, game over, time up, stage intro, clear, credits, transitions | C reach | C | C | done (35/43; 4 of the 8 missing are dev-only) | [C] coverage_21 cat. 6 |
 | Stage clear screen: top-3 times, comments, rating | C reach | C | C | partial (local best only) | [C] StageRecords.h |
-| Sound effects | C reach | | | partial (149/180 incl. music; ~31 never played) | [C] coverage_21 cat. 5 |
+| Sound effects | C reach | | | partial (114/180 incl. music; 66 never played or only in an editor picker) | [C] coverage_21 cat. 5 |
 | CharacterSelect music | C reach | C | C | missing | [C] |
 | SMB style + Demo themes, 94 maps, 3 stage packs | D reach | | | done (0 load failures) | [C] level_results.csv |
 | Editor: palette, ribbon, undo, playtest, ability picker, costume, BGM, theme picker | C reach | C | C | done | [C] palette 210/210 |
@@ -89,8 +92,8 @@ states 35/43; gameplay classes 214/292; config keys 19/66 (game options 17/30). 
 | River 1014 | C hidden | C reach (23 maps) | C | partial (no palette tile) | [C] LevelViewerBatch2.cpp:43 |
 | Enemy Generator 6012 (old maps only) | C hidden | C | C | partial (no palette tile) | [C] |
 | Pumpkin 9500 / Santa 9501 helmets | C hidden | 9500 | 9500 | done (both in palette on int51) | [C] commit 4a654592 |
-| NyleLuigi 7006 (Small art only) | C hidden | C | C | partial (not selectable) | [C] Physics.h:38 |
-| Costume #153 Shaun the Sheep (never rolled) | C hidden | - | C | done, same as 2.1 | [C] Costume.cpp:172 |
+| NyleLuigi 7006 (Small art only) | C hidden | C | C | partial (not selectable) | [C] game/physics/Physics.h:38 |
+| Costume #153 Shaun the Sheep (never rolled) | C hidden | - | C | done, same as 2.1 | [C] game/player/Costume.cpp:173 |
 | GameStateMiniGame shell + MiniGame1.png | C hidden (nothing creates it) | - | - | missing (no rules exist) | [C] |
 | GameStateSelfSpeech, GameStateTest, GameStateUIDesign | C hidden | C | C | missing (dev-only) | [C] |
 | Debug command-line bits, Shift+F1 signature, frame step | C | C | C | missing (dev-only) | [C] |
@@ -115,7 +118,7 @@ states 35/43; gameplay classes 214/292; config keys 19/66 (game options 17/30). 
 
 | Feature | 7.8 | 2.1 | 2019 | Revival | Evidence |
 |---|---|---|---|---|---|
-| Challenge mode (Easy/Normal/Hard/Hell, summary, leaderboard) | C excl | title button only | music only | partial (mode built; ChallengeSummary2 music unplayed) | [C] Challenge.cpp, PlayModes.h:45 |
+| Challenge mode (Easy/Normal/Hard/Hell, summary, leaderboard) | C excl | title button only | music only | partial (mode built; ChallengeSummary2 music unplayed) | [C] game/screens/Challenge.cpp, game/levels/PlayModes.h:45 |
 | Shop / Inventory (GetShopItemList, BuyShopItem) | C (server) | - | - | missing (own Shop planned 1.1; world-map shop exists) | [C] |
 | Inbox / messages | C (server) | - | - | partial (Mail screen, own) | [C] MailScreen.cpp |
 | User statistics, comments, country flags | C (server) | - | partly | partial | [C] |

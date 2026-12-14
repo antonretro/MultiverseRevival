@@ -298,7 +298,7 @@ STATE_MAP = {
 }
 
 # Same option under a different Revival key name (checked by hand in game/states/GameConfig.cpp, 2026-12-14).
-CFG_ALIAS = {"LanguageCode": "Language", "LowerFrameRate": "FrameRate", "Joypad.ButtonMap": "InputJoyCode"}
+CFG_ALIAS = {"LanguageCode": "Language", "Joypad.ButtonMap": "InputJoyCode"}
 
 INFRA = re.compile(r"(Factory|FactoryBase|Manager|Config|Base|Define|Definition|Info|Sprite|Controller|Holder|Logger|"
                    r"SharedIF|Collider|Record|^Effect(Scene)|Replay)")
@@ -323,6 +323,13 @@ def main():
     code = load_code(CODE_DIRS)
     play = {k: v for k, v in code.items() if k.startswith(PLAY_DIRS)}
     lits, lits_low = string_index(code)
+    # Play-side literal indexes (review 2026-12-14): editor pickers, palette/theme-name tables and key allow-lists name
+    # things without playing or reading them, so they never count as proof.
+    NOT_PROOF = ("game/editor/", "engine/assets/OriginalCompat.cpp", "engine/assets/StyleCatalog.cpp")
+    play_lits, play_low = string_index({k: v for k, v in code.items() if not k.startswith(NOT_PROOF)})
+    cfg_files = {k: v for k, v in code.items() if k.startswith(("game/states/GameConfig", "game/states/OptionsScreen",
+                                                                "game/editor/EditorConfig", "game/input", "engine/platform/Input"))}
+    cfg_lits, cfg_low = string_index(cfg_files)
     cats = []  # (title, source, total, have_rows, missing_rows, extra_note)
 
     keys, nmaps, bad = map_keys(a.demo)
@@ -337,7 +344,7 @@ def main():
             if not ref and t in OTHER_PATH:
                 tok, why = OTHER_PATH[t]
                 r = find_ref(code, tok)
-                if r: ref = f"{r} ({why})"
+                if r: ref = f"INDIRECT {r} ({why})"
             use = f"{kind}; palette {'yes' if t in pal21 else 'no'}; {MAP_TYPES.get(t, 0)} of {nmaps} maps"
             row = (t, use, cls or pal21.get(t, "?"), f"FUN_{FACTORIES[kind]} case {t}", ref)
             (have if ref else miss).append(row)
@@ -348,7 +355,8 @@ def main():
                  "Class names are read from the vftable each case installs [I where the ctor is not inlined]. Ids with "
                  "`palette no` and 0 maps are sub-objects 2.1 creates at runtime (a Pokey's body, a used donut block, a "
                  "kicked shell variant): Revival may build the same thing without that id, so check behaviour before "
-                 "calling them gaps."))
+                 "calling them gaps. Rows marked INDIRECT are matched through a reviewed table (OTHER_PATH: shell flags, "
+                 "child parts, tile states), not by the id itself [I]."))
     internal = [(t, k, c) for k in ("bullet", "effect", "character") for t, c in sorted(fac[k].items())]
 
     # 2. gameplay classes --------------------------------------------------------------------------------------------
@@ -368,17 +376,21 @@ def main():
         if ts:
             ref = f"type {ts[0]} handled (category 1)"
         if not ref:
-            r = find_ref(code, r"\b%s\b" % re.escape(c))
+            r = find_ref(play, r"\b(class|struct|enum class)\s+%s\b" % re.escape(c)) or \
+                find_ref(play, r"\b%s\b" % re.escape(c))
             if r: ref = r
         if not ref:
             core = re.sub(r"^(MapObject|Effect|Helmet|Bg)", "", re.sub(r"V\d+$", "", c)) or c
             words = re.sub(r"(?<!^)([A-Z])", r"[ _]?\1", core)
-            r = find_ref(code, r"\b" + words + r"\b", re.I) if len(core) > 4 else None
+            multi = len(re.findall(r"[A-Z]", core)) >= 2  # one dictionary word ("Solid", "Water") proves nothing
+            r = find_ref(play, r"\b" + words + r"\b", re.I) if len(core) > 4 and multi else None
             if r: ref = r + f" (name match '{core}')"
         row = (c, ",".join(map(str, by_type.get(c, []))) or "-", "Mario.exe RTTI", ref)
         (have if ref else miss).append(row)
     cats.append(("2. Gameplay classes (RTTI)", "2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and "
-                 "GameState* (category 6) vs a Revival class/identifier of that name (comments ignored) or its handled type id",
+                 "GameState* (category 6) vs its handled type id (category 1), or a class/identifier of that name in play code "
+                 "(game/objects, states, player, physics, levels, render, engine/assets; comments ignored), or a multi-word "
+                 "name match there [I]",
                  len(have) + len(miss), have, miss, None))
 
     # 3. palette -----------------------------------------------------------------------------------------------------
@@ -420,12 +432,14 @@ def main():
     for sub in ("Sound", "BGM"):
         stems = sorted({os.path.splitext(f)[0] for f in os.listdir(os.path.join(a.demo, "Resources", sub))})
         for s in stems:
-            ref = literal_hit(lits_low, s) or built_hit(code, lits, s) or \
-                (re.search(r"\d$", s) and literal_hit(lits_low, s.rstrip("0123456789")))
-            row = (s, sub, f"Resources/{sub}/{s}", ref)
+            pcode = {k: v for k, v in code.items() if not k.startswith(NOT_PROOF)}
+            ref = literal_hit(play_low, s) or built_hit(pcode, play_lits, s) or \
+                (re.search(r"\d$", s) and literal_hit(play_low, s.rstrip("0123456789")))
+            note = "listed only in an editor picker" if not ref and literal_hit(lits_low, s) else ""
+            row = (s, f"{sub} {note}".strip(), f"Resources/{sub}/{s}", ref)
             (have if ref else miss).append(row)
     cats.append(("5. Sounds and music", "files in 2.1 `Resources/Sound` and `Resources/BGM` (by stem) vs a string literal naming "
-                 "them in Revival code", len(have) + len(miss), have, miss,
+                 "them in Revival code outside the editor, the style/theme-name table and key allow-lists", len(have) + len(miss), have, miss,
                  "BGM picked by name from a level/theme setting plays without a literal: those missing BGM rows are [I]."))
 
     # 6. states ------------------------------------------------------------------------------------------------------
@@ -445,12 +459,14 @@ def main():
     have, miss = [], []
     for name in sorted(leaf):
         if name.isdigit(): continue
-        ref = lits.get(name) or lits_low.get(name.lower())
+        ref = play_lits.get(name) or play_low.get(name.lower())
         files = max(keys[k] for k in leaf[name])
         row = (name, f"{files} maps", ", ".join(sorted(leaf[name])[:2]), ref)
         (have if ref else miss).append(row)
     cats.append(("7. Level JSON keys", f"every key name in the {nmaps} 2.1 maps under `Resources/Map` ({bad} unreadable) vs a "
-                 "string literal of that key in Revival code", len(have) + len(miss), have, miss, None))
+                 "string literal of that key in Revival play code (editor files and the OriginalCompat key allow-list excluded)",
+                 len(have) + len(miss), have, miss,
+                 "A literal can also be a write or a table entry; a hit proves the key is handled somewhere in play code [I]."))
 
     # 8. config keys -------------------------------------------------------------------------------------------------
     ws = exe_strings(os.path.join(a.demo, "MarioConfig.exe"), wide=True)
@@ -459,14 +475,15 @@ def main():
     except ValueError:
         i0, i1 = 0, 0
     cfg = sorted({w for w in ws[max(0, i0):i1 + 60] if re.fullmatch(r"[A-Z][A-Za-z]+(\.[A-Z][A-Za-z]+)?", w)
-                  and not w.endswith("Config") and w != "FObjectShadow"
+                  and not w.endswith("Config") and w not in ("FObjectShadow", "Sprite")
                   and w not in ("GameConfig", "Config", "Input", "Joypad", "MainView", "Preview", "SpriteEditor",
                                 "MapEditor", "RenderEngine", "WindowRect", "WindowPlacement", "LastUpdateResult")})
     have, miss = [], []
     for k in cfg:
         alias = CFG_ALIAS.get(k)
-        ref = lits.get(k) or lits_low.get(k.lower()) or lits_low.get(k.split(".")[-1].lower()) or \
-            (alias and lits.get(alias) and f"{lits[alias]} (Revival key \"{alias}\")")
+        ref = cfg_lits.get(k) or cfg_low.get(k.lower()) or \
+            ("." in k and cfg_low.get(k.split(".")[-1].lower())) or \
+            (alias and cfg_lits.get(alias) and f"{cfg_lits[alias]} (Revival key \"{alias}\")")
         grp = ("map editor" if k.startswith("MapEditor.") else "sprite editor" if k.startswith("SpriteEditor.")
                else "online stage browser" if k.startswith(("StageWorld.", "Stage")) else
                "Discord / system" if k.startswith(("Discord", "LastActive", "RenderEngine", "SpriteLoadMode", "MaxFrameSkip",
@@ -474,7 +491,7 @@ def main():
         row = (k, grp, "MarioConfig.exe / Config.sfmb_config", ref)
         (have if ref else miss).append(row)
     cats.append(("8. Options and settings", "config keys next to `GameConfig::Load` / `Config.sfmb_config` in 2.1 "
-                 "`MarioConfig.exe` (wide strings) vs a string literal of that key in Revival code",
+                 "`MarioConfig.exe` (wide strings) vs that exact key in Revival's config/options code (GameConfig, OptionsScreen, input)",
                  len(have) + len(miss), have, miss,
                  "Revival may store an option under its own key name: a missing row means no key of that name, check before building."))
 
@@ -497,6 +514,27 @@ def main():
           f"{sum(1 for r in cats[7][3] if r[1] == 'game option')} of "
           f"{sum(1 for r in cats[7][3] + cats[7][4] if r[1] == 'game option')}.", "",
           "Unweighted: every row counts once, so 30 unused sound files weigh as much as 30 enemies. Read each category's % on its own.", ""]
+    phys = os.path.join(ROOT, "docs", "data", "demo21_physics.json")
+    if os.path.exists(phys):
+        pj = json.load(open(phys, encoding="utf-8"))
+        cs = pj["constants"]
+        cnt = {k: sum(1 for c in cs if c["status"] == k) for k in ("match", "differs", "unmapped", "excluded")}
+        L += ["## Physics parity", "",
+              f"Full table: `docs/demo21_physics.md` (`python -I tools/physics_parity_21.py`). {len(cs)} Demo 2.1 player "
+              f"constants found in Mario.exe bytes ({sum(1 for c in cs if c['exe_how'].startswith('strong'))} strong, the rest weak: see the doc). "
+              "Physics differs per theme PhysicsMode (Classic / SMB3 / SMW): side-by-side table and per-mode trace in the doc; "
+              "Revival matches all three measured modes. "
+              f"Mapped to a Revival constant: {cnt['match']} of {cnt['match'] + cnt['differs']} match; "
+              f"{cnt['unmapped']} have no named Revival constant; camera ({cnt['excluded']}) **excluded: Revival camera "
+              "kept on purpose**.", "", "| Differs | 2.1 | Revival | where |", "|---|---|---|---|"]
+        for c in cs:
+            if c["status"] == "differs":
+                L.append(f"| {c['name']} | {c['value']:g} | {c['revival']:g} | {c['where']} |")
+        for b in pj["behaviour"]:
+            if b["scenario"].endswith("full_hold"):
+                L.append(f"| jump {b['scenario'].replace('_full_hold', '')} apex px | {b['apex'][0]:.2f} | "
+                         f"{b['apex'][1]:.2f} | trace, takeoff order [I] |")
+        L.append("")
     L += ["## Definitely missing (2.1 has code or data, Revival has nothing)", ""]
     for r in cats[0][4]:
         L.append(f"- Object {r[0]} {r[2]} ({r[1]}) - `{r[3]}` [C]")
@@ -510,7 +548,6 @@ def main():
         if m:
             L += ["| Item | Detail | 2.1 evidence | Label |", "|---|---|---|---|"]
             for r in m:
-                detail = r[1] if len(r) < 5 or t.startswith("6") is False else r[1]
                 if t.startswith("1."): L.append(f"| {r[0]} {r[2]} | {r[1]} | `{r[3]}` | [C] in 2.1, [I] absent |")
                 elif t.startswith("6."): L.append(f"| {r[0]} | {r[1]} | {r[2]} | {r[4]} |")
                 else: L.append(f"| {r[0]} | {r[1]} | {r[2]} | [C] in 2.1, [I] absent |")

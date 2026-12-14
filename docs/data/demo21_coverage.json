@@ -1,6 +1,6 @@
 {
- "total": 1308,
- "have": 1114,
+ "total": 1307,
+ "have": 1035,
  "categories": [
   {
    "title": "1. Placeable object type ids (factory switches)",
@@ -60,11 +60,41 @@
   {
    "title": "2. Gameplay classes (RTTI)",
    "total": 292,
-   "have": 214,
+   "have": 178,
    "missing": [
     [
      "BgLava",
      "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "BgPoison",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "BgWater",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "BoomerangBro",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "BumperV1",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "BurnerFlame",
+     "4012",
      "Mario.exe RTTI",
      "None"
     ],
@@ -112,6 +142,12 @@
     ],
     [
      "DryBowserFire",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "Eerie",
      "-",
      "Mario.exe RTTI",
      "None"
@@ -261,6 +297,12 @@
      "None"
     ],
     [
+     "EffectScore",
+     "5001,5042",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
      "EffectSnow",
      "5063",
      "Mario.exe RTTI",
@@ -273,8 +315,26 @@
      "None"
     ],
     [
+     "EffectSplash",
+     "5032",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "EffectTwinkle",
+     "5015",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
      "EffectWingDebris",
      "5027",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "FireBro",
+     "-",
      "Mario.exe RTTI",
      "None"
     ],
@@ -285,7 +345,109 @@
      "None"
     ],
     [
+     "Goombud",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "HeavyBoomerangBro",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "HeavyFireBro",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "HeavyIceBro",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "HelmetBuzzyBeetle",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "HelmetPumpkin",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "HelmetSanta",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "HelmetSpiny",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "JumpingPiranhaPlant",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "MagicBlast",
+     "4010",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "MapObjectCameraStop",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "MapObjectIsland",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
      "MapObjectLava",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "MapObjectMushroomIsland",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "MapObjectPoisonWater",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "MapObjectRiver",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "MapObjectRiverBridge",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "MapObjectSolid",
      "-",
      "Mario.exe RTTI",
      "None"
@@ -303,7 +465,25 @@
      "None"
     ],
     [
+     "MapObjectWater",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
      "MysteryMushroom",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "ObjectGenerator",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "ObjectGeneratorV2",
      "-",
      "Mario.exe RTTI",
      "None"
@@ -322,6 +502,12 @@
     ],
     [
      "PixelArtNPC",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "PixelArtWall",
      "-",
      "Mario.exe RTTI",
      "None"
@@ -351,8 +537,20 @@
      "None"
     ],
     [
+     "RedPowBlock",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
      "ShoeSmoke",
      "6027",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "SledgeBro",
+     "-",
      "Mario.exe RTTI",
      "None"
     ],
@@ -483,6 +681,12 @@
      "None"
     ],
     [
+     "UIText",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
      "UITooltip",
      "-",
      "Mario.exe RTTI",
@@ -508,6 +712,18 @@
     ],
     [
      "WeaponOwner",
+     "-",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "Wrench",
+     "4008",
+     "Mario.exe RTTI",
+     "None"
+    ],
+    [
+     "YellowPowBlock",
      "-",
      "Mario.exe RTTI",
      "None"
@@ -596,12 +812,54 @@
   {
    "title": "5. Sounds and music",
    "total": 180,
-   "have": 149,
+   "have": 114,
    "missing": [
+    [
+     "BurnerFlame",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/BurnerFlame",
+     "None"
+    ],
+    [
+     "CannonBig",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/CannonBig",
+     "None"
+    ],
+    [
+     "CannonFast",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/CannonFast",
+     "None"
+    ],
+    [
+     "CannonHoming",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/CannonHoming",
+     "None"
+    ],
     [
      "CircleOut",
      "Sound",
      "Resources/Sound/CircleOut",
+     "None"
+    ],
+    [
+     "Combo1",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/Combo1",
+     "None"
+    ],
+    [
+     "Combo2",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/Combo2",
+     "None"
+    ],
+    [
+     "Combo3",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/Combo3",
      "None"
     ],
     [
@@ -635,6 +893,18 @@
      "None"
     ],
     [
+     "DieShort",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/DieShort",
+     "None"
+    ],
+    [
+     "DoorClose",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/DoorClose",
+     "None"
+    ],
+    [
      "DoorKeyAppear",
      "Sound",
      "Resources/Sound/DoorKeyAppear",
@@ -650,6 +920,12 @@
      "FadeOut",
      "Sound",
      "Resources/Sound/FadeOut",
+     "None"
+    ],
+    [
+     "HelmetGuard1",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/HelmetGuard1",
      "None"
     ],
     [
@@ -677,9 +953,21 @@
      "None"
     ],
     [
+     "IceBallHittingFire",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/IceBallHittingFire",
+     "None"
+    ],
+    [
      "JumpBumperLong",
      "Sound",
      "Resources/Sound/JumpBumperLong",
+     "None"
+    ],
+    [
+     "JumpWeird",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/JumpWeird",
      "None"
     ],
     [
@@ -692,6 +980,54 @@
      "LineUpStop",
      "Sound",
      "Resources/Sound/LineUpStop",
+     "None"
+    ],
+    [
+     "MagicBlast",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/MagicBlast",
+     "None"
+    ],
+    [
+     "MarimbaA",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/MarimbaA",
+     "None"
+    ],
+    [
+     "MarimbaB",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/MarimbaB",
+     "None"
+    ],
+    [
+     "MarimbaC",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/MarimbaC",
+     "None"
+    ],
+    [
+     "MarimbaD",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/MarimbaD",
+     "None"
+    ],
+    [
+     "MarimbaE",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/MarimbaE",
+     "None"
+    ],
+    [
+     "MarimbaF",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/MarimbaF",
+     "None"
+    ],
+    [
+     "MarimbaG",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/MarimbaG",
      "None"
     ],
     [
@@ -713,6 +1049,12 @@
      "None"
     ],
     [
+     "PowerUpSmoke",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/PowerUpSmoke",
+     "None"
+    ],
+    [
      "PropellerSpin",
      "Sound",
      "Resources/Sound/PropellerSpin",
@@ -725,9 +1067,27 @@
      "None"
     ],
     [
+     "Rocket",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/Rocket",
+     "None"
+    ],
+    [
+     "RunBreak",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/RunBreak",
+     "None"
+    ],
+    [
      "SceneCut",
      "Sound",
      "Resources/Sound/SceneCut",
+     "None"
+    ],
+    [
+     "ShoeDead",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/ShoeDead",
      "None"
     ],
     [
@@ -767,9 +1127,51 @@
      "None"
     ],
     [
+     "ThunderStorm1",
+     "Sound",
+     "Resources/Sound/ThunderStorm1",
+     "None"
+    ],
+    [
+     "ThunderStorm2",
+     "Sound",
+     "Resources/Sound/ThunderStorm2",
+     "None"
+    ],
+    [
+     "ThunderStorm3",
+     "Sound",
+     "Resources/Sound/ThunderStorm3",
+     "None"
+    ],
+    [
+     "Trampolin",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/Trampolin",
+     "None"
+    ],
+    [
+     "Wind",
+     "Sound listed only in an editor picker",
+     "Resources/Sound/Wind",
+     "None"
+    ],
+    [
      "YoshiEggBreak",
      "Sound",
      "Resources/Sound/YoshiEggBreak",
+     "None"
+    ],
+    [
+     "AirshipNight",
+     "BGM listed only in an editor picker",
+     "Resources/BGM/AirshipNight",
+     "None"
+    ],
+    [
+     "Boss",
+     "BGM listed only in an editor picker",
+     "Resources/BGM/Boss",
      "None"
     ],
     [
@@ -779,9 +1181,33 @@
      "None"
     ],
     [
+     "DesertCave",
+     "BGM listed only in an editor picker",
+     "Resources/BGM/DesertCave",
+     "None"
+    ],
+    [
      "FinalBoss",
      "BGM",
      "Resources/BGM/FinalBoss",
+     "None"
+    ],
+    [
+     "SnowNight",
+     "BGM listed only in an editor picker",
+     "Resources/BGM/SnowNight",
+     "None"
+    ],
+    [
+     "SunkenShip",
+     "BGM listed only in an editor picker",
+     "Resources/BGM/SunkenShip",
+     "None"
+    ],
+    [
+     "VolcanoCave",
+     "BGM listed only in an editor picker",
+     "Resources/BGM/VolcanoCave",
      "None"
     ]
    ]
@@ -844,7 +1270,7 @@
   {
    "title": "7. Level JSON keys",
    "total": 198,
-   "have": 184,
+   "have": 180,
    "missing": [
     [
      "ActionAfterEvent",
@@ -877,6 +1303,12 @@
      "None"
     ],
     [
+     "DataType",
+     "38 maps",
+     "Texture[].DataType",
+     "None"
+    ],
+    [
      "FasterProjectile",
      "1 maps",
      "EventObject[].FasterProjectile, SubStage[].EventObject[].FasterProjectile",
@@ -892,6 +1324,18 @@
      "InitialDirection",
      "1 maps",
      "Enemy[].InitialDirection",
+     "None"
+    ],
+    [
+     "InitialShape",
+     "53 maps",
+     "InitialShape, SubStage[].InitialShape",
+     "None"
+    ],
+    [
+     "IsEmptyShell",
+     "7 maps",
+     "Enemy[].IsEmptyShell",
      "None"
     ],
     [
@@ -919,6 +1363,12 @@
      "None"
     ],
     [
+     "UniqueId",
+     "16 maps",
+     "UniqueId",
+     "None"
+    ],
+    [
      "VoiceOctave",
      "2 maps",
      "EventObject[].VoiceOctave, SubStage[].EventObject[].VoiceOctave",
@@ -934,8 +1384,8 @@
   },
   {
    "title": "8. Options and settings",
-   "total": 66,
-   "have": 19,
+   "total": 65,
+   "have": 15,
    "missing": [
     [
      "AirSpinKeyType",
@@ -980,6 +1430,12 @@
      "None"
     ],
     [
+     "Joypad.Type",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
      "Joypad.UsePov",
      "game option",
      "MarioConfig.exe / Config.sfmb_config",
@@ -1004,6 +1460,12 @@
      "None"
     ],
     [
+     "LowerFrameRate",
+     "game option",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
      "MapEditor.DefaultAbilityFlag",
      "map editor",
      "MarioConfig.exe / Config.sfmb_config",
@@ -1011,6 +1473,12 @@
     ],
     [
      "MapEditor.DefaultGameTheme",
+     "map editor",
+     "MarioConfig.exe / Config.sfmb_config",
+     "None"
+    ],
+    [
+     "MapEditor.DefaultTheme",
      "map editor",
      "MarioConfig.exe / Config.sfmb_config",
      "None"

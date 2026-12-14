@@ -22,13 +22,14 @@ It is an audit: no game code was changed. Fixes come later as small separate job
 | All object ids in 2.1's 6 placeable factories | 196 | 188 | 95.9% | coverage_21 cat. 1 |
 | Editor palette entries | 210 | 210 | 100% | coverage_21 cat. 3 |
 | Sprite sheets | 123 | 115 | 93.5% | coverage_21 cat. 4 |
-| Level JSON keys used by the 94 maps | 198 | 184 | 92.9% | coverage_21 cat. 7 |
-| Sounds + music files | 180 | 149 | 82.8% | coverage_21 cat. 5 |
-| Game states / screens | 43 | 35 | 81.4% | coverage_21 cat. 6 (5 of the 8 missing are dev-only in 2.1) |
-| Gameplay classes (RTTI names) | 292 | 214 | 73.3% | coverage_21 cat. 2 (mostly effects named differently) |
-| Game options (MarioConfig, not editor/online/system) | 30 | 17 | 56.7% | coverage_21 cat. 8 |
-| All config keys incl. editor, sprite editor, online browser | 66 | 19 | 28.8% | coverage_21 cat. 8 |
-| **All counted rows** | **1308** | **1114** | **85.2%** | |
+| Level JSON keys used by the 94 maps | 198 | 180 | 90.9% | coverage_21 cat. 7 |
+| Sounds + music files | 180 | 114 | 63.3% | coverage_21 cat. 5 (editor-picker-only names not counted) |
+| Game states / screens | 43 | 35 | 81.4% | coverage_21 cat. 6 (4 of the 8 missing are dev-only in 2.1: SelfSpeech, MiniGame, Test, UIDesign) |
+| Gameplay classes (RTTI names) | 292 | 178 | 61.0% | coverage_21 cat. 2 (mostly effects named differently) |
+| Game options (MarioConfig, not editor/online/system) | 29 | 14 | 48.3% | coverage_21 cat. 8 |
+| All config keys incl. editor, sprite editor, online browser | 65 | 15 | 23.1% | coverage_21 cat. 8 |
+| **All counted rows** | **1307** | **1035** | **79.2%** | |
+| Physics constants (mapped to a Revival constant) | 71 | 68 | 95.8% | docs/demo21_physics.md (camera excluded on purpose) |
 
 Behaviour depth (from the objects worker, reading the code): of 265 ids across every 2.1 factory (incl. bullets and
 effects), 154 are fully built, 77 partial (mostly guessed numbers) and 34 missing (22 of them small effects). [C]/[I]
@@ -52,7 +53,7 @@ Every one of the 97 shipped 2.1 files (94 maps + 3 stage packs) loads and plays 
 | 11 | Yoshi 8001/8005-8007: mount, tongue, eat list, colour powers | vehicle | 2.1 | partial | Vehicles.h (guessed) | no | [C] 1 demo map, 23 Classic 2019 maps | M |
 | 12 | ~31 sound files never played: stage intro curtain + title, scene cut/fade, helmet guard/wear, Goomba shoe steps, propeller, Weird jump, bumper long jump, Combo4-7 chain, ThunderStorm1-3, DoorKeyAppear/Coin, YoshiEggBreak, PassGate, MarioLetsGo | audio | 2.1 | no | coverage_21 cat. 5 list | no (all named in Mario.exe) | [C] | M |
 | 13 | CharacterSelect music at the character select | music | 2.1, 2019 | no | no play site (b65 character select is silent) | no | [C] | M |
-| 14 | Snow weather 6046 | gizmo | 2.1, 7.8 | partial | game/objects/Snow.h, LevelViewerObjects.cpp:124; no palette tile | no (coded, unreachable in 2.1) | [C] | M |
+| 14 | Snow weather 6046 | gizmo | 2.1, 7.8 | partial | game/objects/Snow.h, game/states/LevelViewerObjects.cpp:128; no palette tile | no (coded, unreachable in 2.1) | [C] | M |
 | 15 | River 1014 | map object | 2019, 7.8 | partial | LevelViewerBatch2.cpp:43; no palette tile | no | [C] 23 Classic 2019 maps | M |
 | 16 | Enemy Generator 6012 | gizmo | 2019, 2.1 | partial | EnemyGenerator.h; no palette tile | no | [C] 8 demo + 18 Classic maps | M |
 | 17 | Stage settings not editable: EntranceType, SkyStageName, CanGoDown, RandomSeed, InitialHP, Tags, InitialShape | editor | 2.1 | partial | play reads them; Editor settingsFields has none | no | [C] | M |
@@ -64,9 +65,9 @@ Every one of the 97 shipped 2.1 files (94 maps + 3 stage packs) loads and plays 
 | 23 | Peach's own physics (PeachCharacterDefine) | character | 2.1 | partial | Physics.h has Luigi + Toad only | no | [I] numbers not recovered yet | M |
 | 24 | Demo `Resources/Text`: 7 languages (et, fi, hu, pl, ru, sr, uk) + ~320 tooltip/menu strings | text | 2.1 | partial | engine/ui/Lang.h (own 11 languages) | no | [C] | M |
 | 25 | Level keys never read: ActionAfterEvent, AxeVersion, BallAliveTime, BetterProjectile, BonusType, FasterProjectile, GateIndex, InitialDirection, IsHomingMode, MaxFireCount, ShinyColor, ThrowType, VoiceOctave, VoiceType | level data | 2.1 | no | coverage_21 cat. 7 | no | [C] in demo maps, [I] effect | M |
-| 26 | Game options: ContinueBGMIfDifficultLevel, EnableAltBgms, ShowInputs (+ position, type), SimpleTitleText, LowerFrameRate, RoughMovement, LimitSpriteCount, LightEngineQuality, spin/air-spin key type | config | 2.1 | no | GameConfig.cpp has none of these keys | no | [C] MarioConfig.exe | M |
+| 26 | Game options: ContinueBGMIfDifficultLevel, EnableAltBgms, ShowInputs (+ position, type), SimpleTitleText, LowerFrameRate (no Revival code reads it), RoughMovement, LimitSpriteCount, LightEngineQuality, spin/air-spin key type | config | 2.1 | no | GameConfig.cpp has none of these keys | no | [C] MarioConfig.exe | M |
 | 27 | v7.25 themes (SML2 Casino, GearWorks, ToyLand, Beehive, ...; SMO CityNight; SMB3 Tower) shown in the theme picker | theme | v7.25 | partial | StyleCatalog.cpp:258-300 keeps a theme only with its own Tile picture | no | [C] each not verified | M |
-| 28 | Challenge mode: ChallengeSummary2 music, 7 challenge BGMs played | mode | 7.8 | partial | game/screens/Challenge.cpp, PlayModes.h:45 | no | [C] | M |
+| 28 | Challenge mode: ChallengeSummary2 music, 7 challenge BGMs played | mode | 7.8 | partial | game/screens/Challenge.cpp, game/levels/PlayModes.h:45 | no | [C] | M |
 | 29 | Shop / Inventory / Inbox (7.8 online) | online | 7.8 | no | own coin Shop planned 1.1 | needs neoarc's server | [C] | M |
 | 30 | Stage clear: top-3 times, comments, rating | screen | 2.1 | partial | StageRecords.h (local best only) | needs a rating service | [C] | M |
 | 31 | SMBLL "Dream" and YoshiIsland "Mountain" themes | theme | 2.1 maps | no | falls back to another theme | yes (no files in any package) | [C] | L |
@@ -74,9 +75,9 @@ Every one of the 97 shipped 2.1 files (94 maps + 3 stage packs) loads and plays 
 | 33 | CloudItem 2020, FollowingCloud 2035 (class exists, nothing creates it) | item | 2.1, 7.8, 2019 | no / partial | game/objects/FollowingCloud.h | no | [C] 0 maps | L |
 | 34 | Vortex 6011, CraftedCloud 6037, ShoeSmoke 6027, event 6064 | runtime object | 2.1 | no | - | no | [C]; 6064's class name [I] | L |
 | 35 | Bullets BaseBall 4016, ClawShot 4021; 22 small effects (splashes, debris, leaf, mega ring, curtain wipe...) | bullet/effect | 2.1 | no | Effects.h has its own set | no | [I] | L |
-| 36 | NyleLuigi 7006 | character | 2.1, 2019 | partial | Physics.h:38 (name only), not selectable | partly (Small art only) | [C] | L |
+| 36 | NyleLuigi 7006 | character | 2.1, 2019 | partial | game/physics/Physics.h:38 (name only), not selectable | partly (Small art only) | [C] | L |
 | 37 | Luigi flutter jump, GradationLightInDarkStage, BoomBoomSpriteShouldFlip theme flags | style flag | 2.1 | no | 0 code hits | no | [C] | L |
-| 38 | Costume #153 Shaun the Sheep in the random roll | costume | 2.1 | partial | Costume.cpp:172 (off, like 2.1) | hidden by design | [C] | L |
+| 38 | Costume #153 Shaun the Sheep in the random roll | costume | 2.1 | partial | game/player/Costume.cpp:173 (off, like 2.1) | hidden by design | [C] | L |
 | 39 | Pumpkin helmet 9500 own palette icon | helmet | 2.1 | partial | PaletteData.cpp (reuses Buzzy's) | no | [C] | L |
 | 40 | Avatar painter's 23 named templates + AvatarPaint music; updater AppUpdate music | profile | 2019 | partial | Avatar.cpp:44 plays title music | no | [C] | L |
 | 41 | Showcase mode (free camera from pause) | screen | 2019, 7.8 | no | - | upload part dead | [C] | L |
