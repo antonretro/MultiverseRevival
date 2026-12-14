@@ -280,11 +280,24 @@ int LevelViewer::megaSmash(float aheadX, float aheadY) {
     const float hw = player_.halfWidth(), px = player_.x(), py = player_.y();
     // aheadX / aheadY: this tick's move, so the blocks in his way break before the move (he plows on without stopping at
     // each column); 0 after the move (what he touches now).
-    const int x0 = static_cast<int>(std::floor((px - hw - 1.0f + std::min(aheadX, 0.0f)) / T));
-    const int x1 = static_cast<int>(std::floor((px + hw + 1.0f + std::max(aheadX, 0.0f)) / T));
-    const int y0 = static_cast<int>(std::floor((py - player_.height() - 1.0f + std::min(aheadY, 0.0f)) / T)), y1 = static_cast<int>(std::floor((py - 1.0f) / T));
+    const float top = py - player_.height();
+    // Rows his body overlaps reach 1 px past his sides (+ this tick's move); the row above his head only reaches across his
+    // own width (a block diagonally above him is not touched, review fix).
+    const int bodyY0 = static_cast<int>(std::floor(top / T)), y1 = static_cast<int>(std::floor((py - 1.0f) / T));
+    const int y0 = static_cast<int>(std::floor((top - 1.0f + std::min(aheadY, 0.0f)) / T));
+    // A used block that an item / enemy is still rising out of stays until it is out (else the item rises out of air).
+    const auto emptying = [&](int tx, int ty) {
+        for (const Item& it : items_)
+            if (it.state() == Item::State::Emerging && it.blockTy() == ty && static_cast<int>(std::floor(it.x() / T)) == tx) return true;
+        for (const EmergingEnemy& em : emergingEnemies_)
+            if (static_cast<int>(std::floor(em.enemy.x() / T)) == tx && static_cast<int>(std::floor((em.topY + 1.0f) / T)) == ty) return true;
+        return false;
+    };
     int hit = 0;
-    for (int ty = y0; ty <= y1; ++ty)
+    for (int ty = y0; ty <= y1; ++ty) {
+        const float side = ty >= bodyY0 ? 1.0f : -0.01f;
+        const int x0 = static_cast<int>(std::floor((px - hw - side + std::min(aheadX, 0.0f)) / T));
+        const int x1 = static_cast<int>(std::floor((px + hw + side + std::max(aheadX, 0.0f)) / T));
         for (int tx = x0; tx <= x1; ++tx) {
             if (tx < 0 || ty < 0 || tx >= level_.widthTiles || ty >= level_.heightTiles || solidCovers(tx, ty)) continue;
             const uint16_t id = level_.tileAt(tx, ty);
@@ -294,7 +307,7 @@ int LevelViewer::megaSmash(float aheadX, float aheadY) {
                 ++hit;
             }
             const uint16_t now = level_.tileAt(tx, ty);
-            if (now == 5 || now == 152) {  // used block / Flip block: smashed like a brick
+            if ((now == 5 || now == 152) && !emptying(tx, ty)) {  // used block / Flip block: smashed like a brick
                 setTile(tx, ty, 0);
                 playSE("BreakBlock");
                 for (int k = 0; k < 4; ++k)
@@ -304,6 +317,7 @@ int LevelViewer::megaSmash(float aheadX, float aheadY) {
                 ++hit;
             }
         }
+    }
     return hit;
 }
 
