@@ -782,10 +782,18 @@ void AppContext::showIntro(bool afterDeath) {
         selecting = plan.selecting;
         if (!plan.startAs.empty()) viewer.setCharacter(plan.startAs);  // 2.1 highlights (and starts as) the first listed hero
         intro.setRoster(roster);
-        // Only one hero can play here while another was chosen: say so on the card instead of a silent swap (Beta 5.1).
-        intro.setForcedNote(!afterDeath && roster.size() == 1 && character::normalize(config.character) != viewer.character()
-                                ? std::string("This level: ") + character::displayName(viewer.character()) + " only"
-                                : std::string());
+        // The chosen hero can't play here: say so on the card instead of a silent swap (Beta 5.1), with the real reason (#10:
+        // before, the note only showed when one hero was left and always blamed the level, so a style-locked Toad - NSMBU,
+        // NSMBW, SMBLL... 13 styles - could swap with no word). Not while selecting: there the player picks.
+        {
+            const std::string chosen = character::normalize(config.character);
+            std::string note;
+            if (!afterDeath && !selecting && chosen != viewer.character())
+                note = viewer.stageAllowsCharacter(chosen)
+                           ? std::string(character::displayName(chosen)) + " is not in this style: playing as " + character::displayName(viewer.character())
+                           : std::string("This level: ") + character::displayName(viewer.character()) + " only";
+            intro.setForcedNote(note);
+        }
         {  // a style with its own hero list (SMB1 Reimagined: Mario only): the others greyed under the hero, with the note
             std::vector<int> locked;
             if (!viewer.styleCharacterNote().empty())
