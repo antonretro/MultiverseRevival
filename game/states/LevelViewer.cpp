@@ -5090,7 +5090,7 @@ void LevelViewer::tick() {
         for (int hx, hy; player_.takeHeadHit(hx, hy);) hitBlock(hx, hy);  // every block the head bump hit (Player.cpp)
         megaSmash();  // Mega Mushroom: the blocks he touches break (row 175)
         ++playClock_;  // Options > Show realtime timer: the stage's play time in ticks
-        if (++timeTicks_ >= 60) {  // timer: one unit per second (inferred)
+        if (++timeTicks_ >= 24) {  // timer: one unit every 24 frames (Demo 2.1 `frames % 0x18 == 0 -> time--`, _global.c:322231 [C])
             timeTicks_ = 0;
             if (timeLeft_ > 0 && --timeLeft_ == 0) { invincibleTicks_ = 0; player_.setBig(false); clearForm(); hp_.hp = 1; hurtPlayer(); return; }
             if (timeLeft_ == 100) { hurryUp_ = true; if (!demo_) Audio::get().restartBGM("HurryUp", false); }  // the title demo leaves the music to the menu  // 100 left: inferred

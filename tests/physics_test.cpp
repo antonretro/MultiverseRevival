@@ -271,17 +271,20 @@ int main() {
     std::printf("walking peak %.1f px (%.2f tiles), %d ticks, %.0f px forward\n", walk.peak, walk.peak / 16, walk.airTicks, walk.distance);
     std::printf("running peak %.1f px (%.2f tiles), %d ticks, %.0f px forward\n", runJ.peak, runJ.peak / 16, runJ.airTicks, runJ.distance);
 
-    // Expected from the original's rules, worked by hand: start -4 (-4.25 / -4.5 for |vx| > 1 / > 1.5), move first then
-    // gravity 0.375*0.33 while in the jump state (at most 33 ticks), then 0.33.
+    // Expected from the original's rules, worked by hand: start -4 (-4.25 / -4.5 for |vx| > 1 / > 1.5), gravity
+    // 0.375*0.33 while in the jump state (at most 33 ticks), then 0.33. Demo 2.1 runs gravity BEFORE the move each frame
+    // (state functions in FUN_005b12a0, then pos += vel in FUN_005b14b0) [C], so the first move is v0 + g: the apexes are
+    // 62.66 / 70.87 / 79.54 px (tools/physics_parity_21.py predictions; Batch P1, 2026-12-14). Move-first gave +4 px.
+    // A standing jump therefore no longer clears a 4-block wall (64 px), exactly as in Demo 2.1.
     // Changed from the v5.22-based test ("walking peaks about 4.7 tiles"): in the Demo walk state full walking speed
     // hovers just above MaxWalkSpeed (accel overshoots, then eases down by accel x 0.2), so |vx| > 1.5 and a full-speed
     // walking jump gets the top tier like a running one. A slower walk (1 < |vx| <= 1.5) still peaks about 4.7 tiles.
-    CHECK(stand.peak > 64 && stand.peak < 69, "Standing full jump peaks just over 4 tiles (clears a 4-block wall)");
-    CHECK(walk.peak > 81 && walk.peak < 86, "Full-speed walking jump gets the top tier too (walk speed hovers just over 1.5)");
+    CHECK(stand.peak > 62.5f && stand.peak < 62.8f, "Standing full jump peaks at 62.66 px like Demo 2.1");
+    CHECK(walk.peak > 79.4f && walk.peak < 79.7f, "Full-speed walking jump gets the top tier too (walk speed hovers just over 1.5)");
     const Result slowWalk = jump(true, false, 26, 60);
     std::printf("slow walk peak %.1f px\n", slowWalk.peak);
-    CHECK(slowWalk.peak > 73 && slowWalk.peak < 77, "Walking jump at 1 < |vx| <= 1.5 peaks about 4.7 tiles");
-    CHECK(runJ.peak > 81 && runJ.peak < 86, "Running jump peaks about 5.2 tiles");
+    CHECK(slowWalk.peak > 70.7f && slowWalk.peak < 71.0f, "Walking jump at 1 < |vx| <= 1.5 peaks at 70.87 px like Demo 2.1");
+    CHECK(runJ.peak > 79.4f && runJ.peak < 79.7f, "Running jump peaks at 79.54 px like Demo 2.1");
     CHECK(tap.peak > 14 && tap.peak < 24, "A tap gives a small hop (about 1 tile): release halves the speed and full gravity takes over");
     CHECK(runJ.distance > walk.distance, "Running jumps go further than walking jumps");
 
