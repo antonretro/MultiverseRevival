@@ -201,50 +201,169 @@ def plan_groups(play, base_styles):
     return groups
 
 
-def pak_bytes(entries):
-    """entries: list of (path, method, stored bytes, raw size). Returns the whole .mvrpack."""
-    blobs = bytearray()
-    index = bytearray(struct.pack('<I', len(entries)))
-    offsets = {}
-    for path, method, data, raw in entries:
+
+
+class PakWriter:
+    """Streams an MVRPACK1 file: blobs are written as they come (identical blobs once), the index and footer at close.
+    Nothing big is held in RAM."""
+
+    def __init__(self, path):
+        self.path = path
+        self.f = open(path, 'wb')
+        self.index, self.offsets, self.pos = [], {}, 0
+
+    def add(self, path, method, data, raw):
         key = (method, hashlib.sha1(data).digest())
-        if key not in offsets:
-            offsets[key] = len(blobs)
-            blobs += data
-        p = path.encode('utf-8')
-        index += struct.pack('<H', len(p)) + p + struct.pack('<QQQB', offsets[key], len(data), raw, method)
-    index_off = len(blobs)
-    return bytes(blobs) + bytes(index) + struct.pack('<QQQ', 0, index_off, len(index)) + b'MVRPACK1'
+        off = self.offsets.get(key)
+        if off is None:
+            off = self.offsets[key] = self.pos
+            self.f.write(data)
+            self.pos += len(data)
+        self.index.append((path, off, len(data), raw, method))
+
+    def close(self):
+        idx = bytearray(struct.pack('<I', len(self.index)))
+        for path, off, stored, raw, method in self.index:
+            pb = path.encode('utf-8')
+            idx += struct.pack('<H', len(pb)) + pb + struct.pack('<QQQB', off, stored, raw, method)
+        self.f.write(idx)
+        self.f.write(struct.pack('<QQQ', 0, self.pos, len(idx)) + b'MVRPACK1')
+        self.f.close()
 
 
-def build(play, g, core_links, args, png_cache, report):
-    entries, dropped, links, seen_paths = [], [], 0, set()
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def folder_bytes(play, folders):
+    n = 0
+    for f in folders:
+        for _, absp in walk(os.path.join(play, f), f):
+            n += os.path.getsize(absp)
+    return n
+
+
+# ---- icons (auto-made from the pack's own art) ----
+
+def _sprite_frame0(png, sprite):
+    try:
+        j = json.load(open(sprite, encoding='utf-8-sig'))
+        x1, y1, x2, y2 = (int(v) for v in j['Frames'][0]['Rect'].split())
+        from PIL import Image
+        im = Image.open(png).convert('RGBA')
+        return im.crop((x1, y1, x2, y2)) if x2 > x1 and y2 > y1 else None
+    except Exception:
+        return None
+
+
+def make_icon(play, g, out_path, size=96):
+    """A square icon: the pack's first far background (cover-cropped, pixel-scaled) with its player sprite standing on
+    it; a plain coloured tile with the id's initials when the pack has neither."""
+    from PIL import Image, ImageDraw
+    bg = player = None
+    for rel in g.folders:
+        root = os.path.join(play, rel)
+        for dp, dn, fn in os.walk(root):
+            dn.sort()
+            names = {f.lower(): f for f in fn}
+            if bg is None:
+                for f in sorted(fn):
+                    fl = f.lower()
+                    if fl.endswith('.png') and '@2x' not in fl and (fl.startswith('farbackgroundoverworld') or fl.startswith('farbackground')):
+                        try:
+                            bg = Image.open(os.path.join(dp, f)).convert('RGBA')
+                            if bg.width >= 16 and bg.height >= 16:
+                                break
+                        except Exception:
+                            pass
+                        bg = None
+            if player is None:
+                for base in ('mariobig', 'mario', 'mariosmall', 'player', 'stickman'):
+                    if base + '.png' in names and base + '.sprite' in names:
+                        player = _sprite_frame0(os.path.join(dp, names[base + '.png']), os.path.join(dp, names[base + '.sprite']))
+                        if player:
+                            break
+            if bg is not None and player is not None:
+                break
+        if bg is not None and player is not None:
+            break
+    if bg is None and player is None:
+        h = int(hashlib.sha1(g.id.encode()).hexdigest()[:6], 16)
+        icon = Image.new('RGBA', (size, size), ((h >> 16) & 255 | 64, (h >> 8) & 255 | 64, h & 255 | 64, 255))
+        dr = ImageDraw.Draw(icon)
+        txt = ''.join(w[0] for w in re.split(r'[\s_.-]+', g.id) if w)[:3] or g.id[:3]
+        dr.text((size // 2, size // 2), txt.upper(), fill=(255, 255, 255, 255), anchor='mm')
+        icon = icon.resize((size, size))
+    else:
+        icon = Image.new('RGBA', (size, size), (90, 140, 230, 255))
+        if bg is not None:
+            k = max(1, -(-size // min(bg.width, bg.height)))  # integer scale that covers the square
+            if min(bg.width, bg.height) > size:
+                k = 1
+                s = min(bg.width, bg.height)
+                bg = bg.crop((0, bg.height - s, s, bg.height)).resize((size, size), Image.BOX)
+            else:
+                bg = bg.resize((bg.width * k, bg.height * k), Image.NEAREST)
+                bg = bg.crop((0, bg.height - size, size, bg.height))
+            icon.alpha_composite(bg)
+        if player is not None:
+            k = max(1, min(3, (size * 2 // 3) // max(player.width, player.height)))
+            pl = player.resize((player.width * k, player.height * k), Image.NEAREST)
+            icon.alpha_composite(pl, ((size - pl.width) // 2, size - pl.height - size // 10))
+    icon.save(out_path, 'PNG', optimize=True)
+
+
+# ---- one pack ----
+
+def build(play, g, core_links, args, png_cache, out, console=False, stats=None):
+    """Write one pack to `out`. core_links: sha1 of source bytes -> MarioCore path, for this variant (filled while
+    MarioCore builds). Returns (manifest, info)."""
+    if console:
+        import make_3ds_data as m3
+    from make_pack import optimize_png
+    w = PakWriter(out + '.part')
+    dropped, links, seen = [], 0, set()
     for rel_folder in g.folders:
         for rel, absp in walk(os.path.join(play, rel_folder), rel_folder):
             ext = os.path.splitext(rel)[1].lower()
-            if ext not in KEEP_EXT or os.path.basename(rel).lower() in ('thumbs.db', 'desktop.ini'):
+            base = os.path.basename(rel).lower()
+            if ext not in KEEP_EXT or base in ('thumbs.db', 'desktop.ini'):
                 dropped.append(rel)
                 continue
-            if rel.lower() in seen_paths:
+            if console and '@2x' in base:
                 continue
-            seen_paths.add(rel.lower())
+            if rel.lower() in seen:
+                continue
+            seen.add(rel.lower())
             data = open(absp, 'rb').read()
             h = hashlib.sha1(data).hexdigest()
             if g.id != 'MarioCore' and h in core_links:
-                target = core_links[h].encode('utf-8')
-                entries.append((rel, 2, target, 0))
+                w.add(rel, 2, core_links[h].encode('utf-8'), 0)
                 links += 1
                 continue
             if g.id == 'MarioCore':
                 core_links.setdefault(h, rel)
+            if console and ext == '.png':
+                small = m3.logo_1x(absp)
+                if small is None:
+                    pw, ph = m3.png_size(absp)
+                    if pw and m3.shrink_factor(pw, ph) > 1:
+                        small = m3.shrunk_png(absp, os.path.join(args.cache, 'shrink'))
+                if small is not None:
+                    data = small
             if ext == '.png' and not args.no_png_opt:
-                from make_pack import optimize_png
                 data = optimize_png(data, png_cache)
+            if stats is not None and g.id != 'MarioCore':
+                stats.setdefault(h, []).append((g.id, len(data)))
             if ext in STORE_EXT:
-                entries.append((rel, 0, data, len(data)))
+                w.add(rel, 0, data, len(data))
             else:
                 z = zlib.compress(data, 9)
-                entries.append((rel, 1, z, len(data)) if len(z) < len(data) else (rel, 0, data, len(data)))
+                w.add(rel, 1, z, len(data)) if len(z) < len(data) else w.add(rel, 0, data, len(data))
     manifest = {
         'format': 1, 'id': g.id, 'kind': g.kind, 'name': g.name, 'version': args.version,
         'gameVersion': args.game_version, 'styles': g.styles,
@@ -256,11 +375,31 @@ def build(play, g, core_links, args, png_cache, report):
     icon = os.path.join(args.out, 'icons', g.id + '.png')
     if os.path.isfile(icon):
         manifest['icon'] = 'icon.png'
-        entries.append(('ThemePacks/%s/icon.png' % g.id, 0, open(icon, 'rb').read(), os.path.getsize(icon)))
+        ib = open(icon, 'rb').read()
+        w.add('ThemePacks/%s/icon.png' % g.id, 0, ib, len(ib))
     mj = json.dumps(manifest, indent=1, ensure_ascii=False).encode('utf-8')
-    entries.insert(0, ('ThemePacks/%s/pack.json' % g.id, 0, mj, len(mj)))
-    report.append((g.id, len(entries), links, len(dropped), dropped[:5]))
-    return manifest, pak_bytes(entries)
+    w.add('ThemePacks/%s/pack.json' % g.id, 0, mj, len(mj))
+    w.close()
+    os.replace(out + '.part', out)
+    return manifest, {'entries': len(w.index), 'links': links, 'dropped': dropped}
+
+
+def sign_file(path, key_path):
+    import ed25519_ref
+    seed = bytes.fromhex(open(key_path, encoding='ascii').read().strip())
+    data = open(path, 'rb').read()
+    sig = ed25519_ref.sign(seed, data)
+    pub = ed25519_ref.public_key(seed)
+    assert ed25519_ref.verify(pub, data, sig)
+    with open(path + '.sig', 'wb') as fh:
+        fh.write(sig)
+    return pub
+
+
+def write_json(path, obj):
+    with open(path + '.part', 'w', encoding='utf-8', newline='\n') as fh:
+        json.dump(obj, fh, indent=1, ensure_ascii=False)
+    os.replace(path + '.part', path)
 
 
 def main():
@@ -273,67 +412,95 @@ def main():
     # Link entries (method 2) need a Beta 7 game: an older one would read the link's path as the file. Version.h may
     # still say Beta 6 while Beta 7 is being made.
     ap.add_argument('--game-version', default='1.0 Beta 7')
-    ap.add_argument('--drive-ids', help='json {"<id>": "<Google Drive file id>"}: adds a Drive url after the site url')
-    ap.add_argument('--drive-only-over', type=float, default=200.0, help='MB: bigger packs list only their Drive url')
+    ap.add_argument('--console', action='store_true', help='also build the shrunk 3DS / Wii packs (packs/3ds/)')
+    ap.add_argument('--wii-max-mb', type=float, default=88.0, help='console packs bigger than this are not offered on the Wii')
+    ap.add_argument('--sign', help='ed25519 key file (64 hex chars, the 32-byte seed): writes packs.json.sig and wii/packs.json.sig')
     ap.add_argument('--no-png-opt', action='store_true')
+    ap.add_argument('--cache', help='cache folder (default <out>/.cache); keep it outside the upload folder')
     ap.add_argument('--dry-run', action='store_true', help='list the packs and their folders, write nothing')
     args = ap.parse_args()
-    if not ID_OK.match('MarioCore'):
-        sys.exit('bad id rule')
     groups = plan_groups(args.play, set(args.base))
     if args.dry_run:
         for g in groups:
             print(f'{g.id:24s} {g.kind:6s} {len(g.folders):2d} folder(s)  {", ".join(g.folders)[:150]}')
         return
-    os.makedirs(os.path.join(args.out, 'packs'), exist_ok=True)
-    os.makedirs(os.path.join(args.out, 'icons'), exist_ok=True)
-    png_cache = os.path.join(args.out, '.png_cache')
-    drive = json.load(open(args.drive_ids, encoding='utf-8')) if args.drive_ids else {}
+    for sub in ('packs', 'packs/3ds', 'icons', 'wii'):
+        os.makedirs(os.path.join(args.out, sub), exist_ok=True)
+    args.cache = args.cache or os.path.join(args.out, '.cache')
+    png_cache = os.path.join(args.cache, 'png')
     listing_path = os.path.join(args.out, 'packs.json')
-    listing = {'format': 1, 'packs': []}
+    old = {}
     if os.path.isfile(listing_path):
         try:
-            listing = json.load(open(listing_path, encoding='utf-8'))
+            old = {p['id']: p for p in json.load(open(listing_path, encoding='utf-8')).get('packs', [])}
         except Exception:
             pass
-    old = {p['id']: p for p in listing.get('packs', [])}
-    core_links, report = {}, []
-    # MarioCore always first (its files are what links point at), even when --only skips writing it.
-    ordered = sorted(groups, key=lambda g: g.id != 'MarioCore')
+    ordered = sorted(groups, key=lambda g: g.id != 'MarioCore')  # MarioCore first: links point into it
+    variants = [False, True] if args.console else [False]
+    core_links = {False: {}, True: {}}
+    stats, report = {}, []
     for g in ordered:
         write = not args.only or g.id in args.only
         if g.id != 'MarioCore' and not write:
             continue
-        man, blob = build(args.play, g, core_links, args, png_cache, report)
-        if not write:
-            continue
+        icon = os.path.join(args.out, 'icons', g.id + '.png')
+        if write and not os.path.isfile(icon):
+            try:
+                make_icon(args.play, g, icon)
+            except Exception as ex:
+                print('  icon failed for', g.id, ex)
+        entry = dict(old.get(g.id, {}))
         name = '%s-%s.mvrpack' % (g.id, args.version)
-        out = os.path.join(args.out, 'packs', name)
-        with open(out + '.part', 'wb') as fh:
-            fh.write(blob)
-        os.replace(out + '.part', out)
-        size = len(blob)
-        entry = {k: man[k] for k in ('id', 'kind', 'name', 'version', 'gameVersion', 'requires', 'styles', 'credits', 'description')}
-        entry['size'] = size
-        entry['sha256'] = hashlib.sha256(blob).hexdigest()
-        if os.path.isfile(os.path.join(args.out, 'icons', g.id + '.png')):
-            entry['icon'] = 'icons/%s.png' % g.id
-        urls = [] if size > args.drive_only_over * 1e6 and g.id in drive else ['packs/' + name]
-        if g.id in drive:
-            urls.append('https://drive.usercontent.google.com/download?id=%s&export=download&confirm=t' % drive[g.id])
-        entry['urls'] = urls
-        old[g.id] = entry
-        print(f'{g.id:24s} {size / 1e6:8.1f} MB  {name}', flush=True)
-    for pid, n, links, ndrop, ex in report:
-        if ndrop or links:
-            print(f'  {pid}: {n} entries, {links} linked to MarioCore, {ndrop} non-game files left out {ex}')
+        for console in variants:
+            out = os.path.join(args.out, 'packs', '3ds' if console else '', name)
+            if not write:  # MarioCore only to fill core_links: reuse the built file's index is not enough, so rebuild to a temp
+                out = os.path.join(args.cache, 'tmp_' + ('3ds_' if console else '') + name)
+            man, info = build(args.play, g, core_links[console], args, png_cache, out, console,
+                              stats if not console else None)
+            if not write:
+                os.remove(out)
+                continue
+            size, sha = os.path.getsize(out), sha256_file(out)
+            if not console:
+                before = folder_bytes(args.play, g.folders)
+                entry = {k: man[k] for k in ('id', 'kind', 'name', 'version', 'gameVersion', 'requires', 'styles', 'credits', 'description')}
+                entry.update(size=size, sha256=sha, urls=['packs/' + name], sourceBytes=before)
+                if os.path.isfile(icon):
+                    entry['icon'] = 'icons/%s.png' % g.id
+                report.append((g.id, before, size, info['links'], len(info['dropped'])))
+                print(f'{g.id:24s} {before / 1e6:9.1f} MB -> {size / 1e6:8.1f} MB  ({info["links"]} links, {len(info["dropped"])} non-game files out)', flush=True)
+            else:
+                c = {'size': size, 'sha256': sha, 'urls': ['packs/3ds/' + name]}
+                entry['platforms'] = {'3ds': c, 'wii': c if size <= args.wii_max_mb * 1e6 else None}
+                print(f'{"":24s} 3DS/Wii build {size / 1e6:8.1f} MB', flush=True)
+        if write:
+            old[g.id] = entry
     import datetime
-    listing = {'format': 1, 'updated': datetime.date.today().isoformat(),
-               'packs': sorted(old.values(), key=lambda p: (p['kind'] != 'core', p['id'].lower()))}
-    with open(listing_path + '.part', 'w', encoding='utf-8') as fh:
-        json.dump(listing, fh, indent=1, ensure_ascii=False)
-    os.replace(listing_path + '.part', listing_path)
-    print('packs.json:', len(listing['packs']), 'packs')
+    today = datetime.date.today().isoformat()
+    packs = sorted(old.values(), key=lambda p: (p['kind'] != 'core', p['id'].lower()))
+    write_json(listing_path, {'format': 1, 'updated': today, 'packs': packs})
+    wii = []
+    for p in packs:
+        c = (p.get('platforms') or {}).get('wii')
+        if c:
+            q = {k: v for k, v in p.items() if k not in ('platforms', 'sourceBytes')}
+            q.update(size=c['size'], sha256=c['sha256'], urls=c['urls'])
+            wii.append(q)
+    write_json(os.path.join(args.out, 'wii', 'packs.json'), {'format': 1, 'updated': today, 'platform': 'wii', 'packs': wii})
+    if args.sign:
+        pub = sign_file(listing_path, args.sign)
+        sign_file(os.path.join(args.out, 'wii', 'packs.json'), args.sign)
+        print('signed with public key', pub.hex())
+    # identical files in two or more packs that MarioCore doesn't have (left as they are: a link needs its target pack
+    # installed, so a second shared pack would make every download bigger for the people who want one style)
+    dup = 0
+    for v in stats.values():
+        n = len({pid for pid, _ in v})
+        if n > 1:
+            dup += v[0][1] * (n - 1)
+    tb, ta = sum(r[1] for r in report), sum(r[2] for r in report)
+    print(f'packs.json: {len(packs)} packs, {len(wii)} on the Wii. Built this run: {tb / 1e9:.2f} GB -> {ta / 1e9:.2f} GB; '
+          f'files shared by 2+ packs outside MarioCore: {dup / 1e6:.1f} MB')
 
 
 if __name__ == '__main__':

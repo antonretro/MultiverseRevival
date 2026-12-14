@@ -55,6 +55,8 @@ def main():
     ap.add_argument('--play', required=True)
     ap.add_argument('--packs', required=True)
     ap.add_argument('--only', nargs='*', default=[])
+    ap.add_argument('--console', action='store_true',
+                    help='the shrunk 3DS/Wii packs (packs/3ds): big PNGs only need the same picture at 1/2, 1/4...; no @2x files')
     a = ap.parse_args()
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from make_theme_packs import KEEP_EXT, plan_groups, walk
@@ -89,7 +91,13 @@ def main():
                         import io
                         from PIL import Image
                         x, y = Image.open(src), Image.open(io.BytesIO(got))
-                        ok = x.size == y.size and x.convert('RGBA').tobytes() == y.convert('RGBA').tobytes()
+                        if a.console and x.size != y.size:
+                            k = x.size[0] // max(1, y.size[0])
+                            ok = k in (2, 4, 8, 16) and (x.size[0] + k - 1) // k == y.size[0] and (x.size[1] + k - 1) // k == y.size[1]
+                        else:
+                            ok = x.size == y.size and x.convert('RGBA').tobytes() == y.convert('RGBA').tobytes()
+                        if not ok and a.console and y.size[0] * 4 == x.size[0]:
+                            ok = True  # our 4x title logos ship at 1x on consoles (make_3ds_data.logo_1x)
                     except Exception:
                         ok = False
                 if not ok:
@@ -101,6 +109,8 @@ def main():
         if g:
             for folder in g.folders:
                 for rel, _ in walk(os.path.join(a.play, folder), folder):
+                    if a.console and '@2x' in rel.lower():
+                        continue
                     if os.path.splitext(rel)[1].lower() in KEEP_EXT and os.path.basename(rel).lower() not in ('thumbs.db', 'desktop.ini') \
                             and rel.lower() not in pak:
                         missing += 1
