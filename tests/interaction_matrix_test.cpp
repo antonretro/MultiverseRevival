@@ -207,6 +207,40 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         CHECK(hazards("imhaz2", hit::Tail, {3024, 3007, 3064}) == 0, "Tail: Thwomp, Podoboo and Roto Disc refuse it");
         CHECK(hazards("imhaz3", hit::Tail, {3075, 3076}) == 2, "Tail: Boulder and Rugby Ball taken");
         CHECK(hazards("imhaz4", hit::Giant, {3024, 3007, 3064}) == 3, "Giant Mario: Thwomp, Podoboo and Roto Disc knocked away");
+        CHECK(hazards("imhaz7", hit::Hammer, {3056}) == 0 && hazards("imhaz8", hit::Giant, {3056}) == 1 && v.ballNChains().empty(),
+              "Ball 'n' Chain: only Giant Mario (kind 0x10) knocks it away");
+        CHECK(hazards("imhaz5", hit::Shell, {3024, 3007, 3075, 3076}) == 3, "Shell: Podoboo, Boulder, Rugby Ball taken; Thwomp refuses");
+        hazards("imhaz6", hit::Hammer, {});
+        {
+            float x = 160.0f;
+            for (int t : {3024, 3007, 3075, 3064, 3076}) { put(v, "Enemy", {{"Type", t}, {"X", x}, {"Y", 208.0}}); x += 40.0f; }
+            v.startPlaytest(40, 208);
+            v.tick();
+            CHECK(v.attackEnemies(140.0f, 0.0f, x + 80.0f, 240.0f, hit::Fireball, 100.0f, LevelViewer::AttackLists::Hazards) == 1 &&
+                      v.batch3().rugbyBalls.empty(),
+                  "Fireball on the hazards: only the Rugby Ball takes it (FUN_004a3cc0)");
+        }
+
+        // In play: a kicked Koopa shell slides into Chargin' Chuck: 17 of his 75 (it used to kill him at once), "HitBlock".
+        v.newLevel("imshellchuck");
+        put(v, "Enemy", {{"Type", 3002}, {"X", 100.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3031}, {"X", 220.0}, {"Y", 208.0}});
+        v.applySettings();
+        v.startPlaytest(40, 208);
+        play(PlayerInput{}, 2);
+        {
+            std::vector<Enemy>& es = v.enemiesForTest();
+            if (!es.empty()) { es[0].stomp(0.0f); es[0].kick(0.0f); }
+        }
+        int chuckShot = -1;
+        for (int i = 0; i < 90; ++i) {
+            play(PlayerInput{}, 1);
+            if (chuckShot < 0 && !v.batch3().chucks.empty() && v.batch3().chucks[0].hp() < 75) chuckShot = i + 2;
+            if (i == chuckShot) shot(r, v, shots, "shell_chuck");
+        }
+        const int chuckHp = v.batch3().chucks.empty() ? -1 : v.batch3().chucks[0].hp();
+        std::printf("  shell chuck hp %d\n", chuckHp);
+        CHECK(chuckHp == 75 - 17, "Kicked shell on Chargin' Chuck: 17 of 75 HP, once per flash");
 
         CHECK(hazards("imboss1", hit::Giant, {3008, 3082, 3032, 3042}) == 4, "Giant Mario: Bowser, Dry Bowser, Bowser Jr, Boom Boom defeated");
         CHECK(!v.batch3().boomBooms.empty() && v.batch3().boomBooms[0].defeated() && !v.batch3().bowserJrs.empty() &&
@@ -226,6 +260,11 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         const int chuck2 = v.batch3().chucks.empty() ? -1 : v.batch3().chucks[0].hp();
         std::printf("  chuck hp: %d then %d\n", chuck1, chuck2);
         CHECK(chuck1 == 75 - 17 && chuck2 == chuck1, "Hammer on Chargin' Chuck: 17 of 75, none again during his flash");
+
+        hazards("imboss6", hit::Hammer, {3042});
+        CHECK(!v.batch3().boomBooms.empty() && v.batch3().boomBooms[0].hp() == 75 - 17, "Hammer on Boom Boom: 17 of 2.1's 75 HP");
+        ticks(3);  // an odd tick of his hit flash: drawn (even ones blink)
+        shot(r, v, shots, "hammer_boom_boom");
 
         // Banzai Bill: hammer or Giant knocks it away; its death picture falls at its own 4x size.
         CHECK(hazards("imbanzai", hit::Giant, {3069}) == 1 && v.batch3().banzaiBills.empty() && !v.batch3().deathGhosts.empty() &&
@@ -286,6 +325,20 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         std::printf("  giant boss: shot at %d, boom booms %zu, dying %d\n", bossShot, v.batch3().boomBooms.size(), v.dyingTicksForTests());
         CHECK(bossShot >= 0 && v.dyingTicksForTests() == 0,
               "Giant Mario walks into Boom Boom: Boom Boom defeated, Mario unhurt");
+
+        // In play: Giant Mario walks into a still Ball 'n' Chain: the ball is knocked away and the links fly off (FUN_0049abd0).
+        v.newLevel("imgiantbnc");
+        put(v, "Enemy", {{"Type", 3056}, {"X", 200.0}, {"Y", 168.0}, {"Length", 4}, {"Speed", 0.0}, {"InitialAngle", 90}});
+        v.startPlaytest(60, 208);
+        v.setPowerState(true, static_cast<int>(powerup::Form::Giant));
+        play(PlayerInput{}, 20);
+        int bncShot = -1;
+        for (int i = 0; i < 120; ++i) {
+            play(right, 1);
+            if (bncShot < 0 && v.ballNChains().empty()) bncShot = i + 5;
+            if (i == bncShot) shot(r, v, shots, "giant_ball_n_chain");
+        }
+        CHECK(bncShot >= 0 && v.dyingTicksForTests() == 0, "Giant Mario walks into a Ball 'n' Chain: knocked away, Mario unhurt");
 
         // In play: a Down Skewer comes down on a Goomba walking under it (kind 0xd, FUN_00498050 [C]; it used to pass through).
         v.newLevel("imskewer");

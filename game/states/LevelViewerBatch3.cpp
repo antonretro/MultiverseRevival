@@ -440,7 +440,7 @@ void LevelViewer::spawnBatch3() {
                     b3_.bowserJrs.emplace_back(x, y);
                     b3_.bowserJrs.back().setAttacks(num(o, "CanFire", 1) != 0, num(o, "CanThrowHammer", 0) != 0, num(o, "PowerUp", 0) != 0);
                     break;
-                case 3042: b3_.boomBooms.emplace_back(x, y, num(o, "Winged", 0) != 0); break;
+                case 3042: b3_.boomBooms.emplace_back(x, y, num(o, "Winged", 0) != 0, num(o, "PowerUp", 0) != 0); break;
                 case 3082:  // Dry Bowser: the Bowser class, bones as hammers, fire breath [guess]
                     b3_.dryBowsers.emplace_back(x, y, true, true, false, 8, true, 3082u);
                     b3_.dryBowsers.back().setLevelBottom(static_cast<float>(level_.heightTiles * T));
@@ -1494,7 +1494,7 @@ void LevelViewer::updateBatch3() {
     // [I]: the rule the other lists use (Batch1 / Batch2: knocked away
     // on touch); 2.1's star sender was not found in ProcessOverlappedEnemy (FUN_005cfa00), so the kind is Giant Mario's 0x10,
     // the touch nearly every class takes (HitRules.h). Bosses keep their own rules (not in this call).
-    if (starTicks_ > 0) attackEnemies(ml - 1.0f, mt - 1.0f, mr + 1.0f, mb + 1.0f, hit::Giant, px, false);
+    if (starTicks_ > 0) attackEnemies(ml - 1.0f, mt - 1.0f, mr + 1.0f, mb + 1.0f, hit::Giant, px, AttackLists::Batch3);
     const float camL = static_cast<float>(camX_), camT = static_cast<float>(camY_);
     const float camR = camL + screenLayout().worldW, camB = camT + screenLayout().worldH;
     const float stageW = static_cast<float>(level_.widthTiles * T);
@@ -1824,6 +1824,12 @@ void LevelViewer::updateBatch3() {
         for (BoomBoom& bm : b3_.boomBooms) {
             bm.tick(px, stageGravity_, stageH);
             if (bm.defeated()) continue;
+            // A fireball: his damage call takes 8 of 75 (FUN_00491550 / FUN_005acda0) [C]; "HitBlock" while he lives.
+            if (fireballHit(bm.x(), bm.y(), BoomBoom::kHalfWidth, BoomBoom::kHeight)) {
+                if (bm.hurt(hit::bossDamage(hit::Fireball, false))) { score_ += BoomBoom::kKillPoints; playSE("Kicked"); }
+                else playSE("HitBlock");
+                continue;
+            }
             bool stomp = false;
             if (bossTouch(bm.x(), bm.y(), BoomBoom::kHalfWidth, BoomBoom::kHeight, px, py, bossW, ph, isFalling, stomp)) {
                 if (stomp && !bm.spiked()) {
@@ -1858,7 +1864,7 @@ void LevelViewer::updateBatch3() {
                     player_.bounce(input_.jump);
                     if (db.flash() == 0) {
                         playSE("Stomp");
-                        if (db.hurt(Bowser::kFireballDamage)) score_ += 5000;  // [guess] stomp damage
+                        if (db.hurt(Bowser::kHitDamage)) score_ += 5000;  // [guess] stomp damage: Mario's own hit, 17 of 100 (x100)
                     }
                 } else {
                     hurtPlayer();

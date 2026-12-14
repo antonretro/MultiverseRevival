@@ -1632,6 +1632,7 @@ public:
     Batch3State& batch3ForTest() { return b3_; }        // tests only (crate breaks inside list loops)
     std::vector<Enemy>& enemiesForTest() { return enemies_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
+    const std::vector<BallNChain>& ballNChains() const { return ballNChains_; }
     int emergingEnemyCount() const { return static_cast<int>(emergingEnemies_.size()); }  // read-only, for tests (enemy blocks)
     const std::vector<Item>& items() const { return items_; }  // read-only, for tests
     // Crate (6065) number `index` in batch3().gizmos takes `damage` HP; at HP < 1 it breaks and lets its contents out. Hits from
@@ -1641,9 +1642,10 @@ public:
     // attacker's +0x7c flag, shoe = a Goomba's Shoe attacker. True when a crate took the attack (vf254 said yes).
     bool attackCrates(float l, float t, float r, float b, int kind, bool big = false, bool shoe = false);
     // Message 0x4a with attack kind `kind` (game/objects/HitRules.h) to every enemy whose box touches [l, r] x [t, b], each
-    // list gated by its Demo 2.1 canBeHit rule; the ones that take it are knocked away from fromX. allLists = false hits only
-    // the Batch 3 lists (Star Mario; the other lists have their own star code). Returns how many were hit. (LevelViewerAttack.cpp)
-    int attackEnemies(float l, float t, float r, float b, int kind, float fromX, bool allLists = true);  // false: Batch 3 lists only
+    // list gated by its Demo 2.1 canBeHit rule; the ones that take it are knocked away from fromX. lists: All; Batch3 (Star
+    // Mario; the other lists have their own star code); NoMain, all but enemies_ (a kicked shell). Returns how many were hit. (LevelViewerAttack.cpp)
+    enum class AttackLists { All, Batch3, NoMain, Hazards };  // Hazards: Thwomp, Podoboo, Roto, Boulder, Stretch, Banzai, Rugby
+    int attackEnemies(float l, float t, float r, float b, int kind, float fromX, AttackLists lists = AttackLists::All);
     int attackBatch3Walkers(float l, float t, float r, float b, int kind, float fromX);  // Monty, Rocky, Magikoopa, Rex, Chuck, Pokey
     size_t crateOtherCount() const { return b3_.crateOthers.size(); }  // tests: held objects of the other lists
     // Adds what broken crates gave back to the stage lists (run once at the end of every tick; tests call it after damageCrate).
