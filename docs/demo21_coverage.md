@@ -8,18 +8,20 @@ Every number below is counted from the 2.1 decomp, exe and data files. A "have" 
 | Category | In 2.1 | Revival has | % | Missing |
 |---|---:|---:|---:|---:|
 | 1. Placeable object type ids (factory switches) | 196 | 188 | 95.9% | 8 |
-| 2. Gameplay classes (RTTI) | 292 | 178 | 61.0% | 114 |
+| 2. Gameplay classes (RTTI) | 292 | 244 | 83.6% | 48 |
 | 3. Editor palette entries | 210 | 210 | 100.0% | 0 |
 | 4. Sprite sheets | 123 | 115 | 93.5% | 8 |
 | 5. Sounds and music | 180 | 114 | 63.3% | 66 |
 | 6. Game states and screens | 43 | 35 | 81.4% | 8 |
 | 7. Level JSON keys | 198 | 180 | 90.9% | 18 |
 | 8. Options and settings | 65 | 15 | 23.1% | 50 |
-| **All categories** | **1307** | **1035** | **79.2%** | **272** |
+| **All categories** | **1307** | **1101** | **84.2%** | **206** |
 
 Objects that 2.1 lets a player place or that its maps use: 169 handled of 169.
 
 Game options only (category 8 rows not about the map editor, sprite editor, online browser or Discord/system): 14 of 29.
+
+**Excluded on purpose: the camera only** (Anthony keeps Revival's own camera; physics section below). Rows counted as "replaced by design" (2.1's own building blocks, each with its reason in the category 2 list): 22.
 
 Unweighted: every row counts once, so 30 unused sound files weigh as much as 30 enemies. Read each category's % on its own.
 
@@ -262,44 +264,31 @@ Note: Class names are read from the vftable each case installs [I where the ctor
 
 </details>
 
-## 2. Gameplay classes (RTTI): 178 / 292 (61.0%)
+## 2. Gameplay classes (RTTI): 244 / 292 (83.6%)
 
 Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and GameState* (category 6) vs its handled type id (category 1), or a class/identifier of that name in play code (game/objects, states, player, physics, levels, render, engine/assets; comments ignored), or a multi-word name match there [I].
 
-### Missing (114)
+### Missing (48)
 
 | Item | Detail | 2.1 evidence | Label |
 |---|---|---|---|
-| BgLava | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| BgPoison | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| BgWater | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| BoomerangBro | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| BumperV1 | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| BurnerFlame | 4012 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | CheepCheepFly | 3013 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | ClawShot | 4021 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | CloudItem | 2020 | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| ControllableObject | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| CostumeCharacter | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | CraftedCloud | 6037 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | DryBowserBone | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | DryBowserFire | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| Eerie | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| EffectAbilityFlagCard | 5043 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectAirBubble | 5006 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectAirSpinSplash | 5045 | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| EffectBrickDebris | 5003 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectChainDebris | 5029 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectCoin | 5002 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectCrateDebris | 5071 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectDeathPosition | 5034 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectDryBoneDebris | 5014 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectDryBowserBones | 5070 | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| EffectDust | 5009 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectEggDebris | 5007 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectFireDust | 5040 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectFireSplash | 5041 | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| EffectHit | 5011 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectIceDebris | 5057 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectLeaf | 5046 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectMagicBubble | 5036 | Mario.exe RTTI | [C] in 2.1, [I] absent |
@@ -308,91 +297,41 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 | EffectMegaTransformStar | 5067 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectParalyze | 5028 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectPipeDebris | 5069 | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| EffectPop | 5008,5030 | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| EffectScore | 5001,5042 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectSnow | 5063 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectSpin | 5031 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectSplash | 5032 | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| EffectTwinkle | 5015 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | EffectWingDebris | 5027 | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| FireBro | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | FloatingPowBlock | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| Goombud | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| HeavyBoomerangBro | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| HeavyFireBro | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| HeavyIceBro | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| HelmetBuzzyBeetle | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| HelmetPumpkin | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| HelmetSanta | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| HelmetSpiny | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | JumpingPiranhaPlant | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | MagicBlast | 4010 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | MapObjectCameraStop | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | MapObjectIsland | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| MapObjectLava | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| MapObjectMushroomIsland | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| MapObjectPoisonWater | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| MapObjectRiver | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | MapObjectRiverBridge | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | MapObjectSolid | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | MapObjectWall | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| MapObjectWallV1 | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| MapObjectWater | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| MysteryMushroom | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| ObjectGenerator | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | ObjectGeneratorV2 | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | PixelArtAnimation | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | PixelArtMetaEnemy | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | PixelArtNPC | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | PixelArtWall | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| PlayTime | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| PokeyBody | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | RaccoonTail | 4007 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | RedCheepCheepFly | 3014 | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| RedPowBlock | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | ShoeSmoke | 6027 | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| SledgeBro | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | SoundEffectSpookyBoos | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| StageIntroVisualizerV3 | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| StageIntroVisualizerV4 | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| ThemeSetting | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| ThemeSettingForTestMode | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| ThrowingHammer | 4003,4018 | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UIAbilityFlagImage | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UIAreaText | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UICheckBox | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UIContainer | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UICustomGameButton | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UIDemoWorldStageButton | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UIEdit | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UIImageButton | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UIList | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UIPanel | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UIPopup | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UIRectangle | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UIScrollForm | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UISingleStageButton | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UISpin | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UIText | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UITooltip | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| UIVirtualList | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | UserProfile | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | Vortex | 6011 | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| WeaponOwner | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| Wrench | 4008 | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| YellowPowBlock | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| YoshiBlue | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| YoshiRed | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| YoshiYellow | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 
-<details><summary>Have (178)</summary>
+<details><summary>Have (244)</summary>
 
 - BallNChain  - type 3056 handled (category 1)
 - BanzaiBill  - game/objects/GizmosBatch4.h:142
 - BanzaiBillBlaster  - game/objects/GizmosBatch4.h:200
+- BgLava  - engine/assets/OriginalCompat.cpp:25 (alias, reviewed)
 - BgLayer  - game/states/LevelViewer.h:522
 - BgObject  - game/states/LevelViewer.h:523
+- BgPoison  - engine/assets/OriginalCompat.cpp:25 (alias, reviewed)
 - BgUnderWater  - engine/assets/Level.cpp:133 (name match 'UnderWater')
+- BgWater  - engine/assets/OriginalCompat.cpp:25 (alias, reviewed)
 - BgmArea  - type 6050 handled (category 1)
 - BigCoin  - type 2037 handled (category 1)
 - BillBlaster  - type 6012 handled (category 1)
@@ -401,6 +340,7 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - Boo  - type 3033 handled (category 1)
 - BoomBoom  - type 3042 handled (category 1)
 - Boomerang  - game/objects/Boomerang.h:19
+- BoomerangBro  - game/objects/BoomerangBrothers.h:21 (alias, reviewed)
 - BoomerangFlower  - type 2042 handled (category 1)
 - BossBridge  - type 6005 handled (category 1)
 - BossBridgeAxe  - type 6006 handled (category 1)
@@ -415,7 +355,9 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - BubbleFlower  - type 2052 handled (category 1)
 - BulletBill  - type 3019 handled (category 1)
 - Bumper  - type 6034 handled (category 1)
+- BumperV1  - game/objects/Bumper.h:23 (alias, reviewed)
 - Burner  - type 6033 handled (category 1)
+- BurnerFlame  - game/objects/GizmosBatch4.h:54 (alias, reviewed)
 - BuzzyBeetle  - type 3017 handled (category 1)
 - Camera  - engine/assets/LevelWriter.cpp:161
 - CameraBoundary  - type 6053 handled (category 1)
@@ -430,7 +372,9 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - Cloud  - type 8002 handled (category 1)
 - CloudFlower  - type 2034 handled (category 1)
 - ClownCar  - type 8003 handled (category 1)
+- ControllableObject  - replaced by design: engine base class of every player/enemy body; Revival splits it into Player (game/player) and the object classes
 - ConveyorBelt  - type 6030 handled (category 1)
+- CostumeCharacter  - replaced by design: engine wrapper that draws a costume as a character; Revival's Costume + Character code does it (game/player/Costume.h)
 - Crate  - type 6065 handled (category 1)
 - CustomEnemy  - game/objects/CustomEnemy.h:184
 - DonutBlock  - type 6031 handled (category 1)
@@ -439,14 +383,23 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - DoorKeyCoin  - type 2024 handled (category 1)
 - DryBone  - game/objects/DryBone.h:23
 - DryBowser  - game/player/Contact.h:20
+- Eerie  - game/objects/ExtendedEnemies.h:120 (alias, reviewed)
+- EffectAbilityFlagCard  - game/abilities/CardInsert.h:19 (alias, reviewed)
+- EffectBrickDebris  - game/states/LevelViewer.cpp:1679 (alias, reviewed)
+- EffectDust  - game/objects/Effects.h:36 (alias, reviewed)
 - EffectFireBoom  - game/objects/Effects.h:33 (name match 'FireBoom')
+- EffectHit  - game/objects/Effects.h:44 (alias, reviewed)
 - EffectHurryUp  - game/states/LevelViewer.cpp:5119 (name match 'HurryUp')
 - EffectPoisonSkull  - game/states/LevelViewer.h:1443 (name match 'PoisonSkull')
+- EffectPop  - game/objects/Effects.h:33 (alias, reviewed)
 - EffectRainDrop  - game/objects/GizmosBatch4.h:280 (name match 'RainDrop')
+- EffectScore  - game/objects/Effects.h:136 (alias, reviewed)
 - EffectStarDust  - game/objects/StarDust.h:16 (name match 'StarDust')
+- EffectTwinkle  - game/objects/Effects.h:43 (alias, reviewed)
 - EnemyGenerator  - game/objects/EnemyGenerator.h:28
 - FireBall  - game/objects/CustomEnemy.cpp:489
 - FireBar  - type 3006 handled (category 1)
+- FireBro  - game/objects/FireBrothers.h:20 (alias, reviewed)
 - FireFlower  - type 2004 handled (category 1)
 - FishBone  - game/objects/ExtendedEnemies.h:630
 - FlagPole  - type 6001 handled (category 1)
@@ -463,12 +416,20 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - Goomba  - type 3001 handled (category 1)
 - GoombaShoe  - type 8004 handled (category 1)
 - Goombrat  - type 3060 handled (category 1)
+- Goombud  - game/objects/ExtendedEnemies.h:1257 (alias, reviewed)
 - Grinder  - type 3027 handled (category 1)
 - GrinderV1  - game/objects/GrinderV1.h:13
 - HammerBro  - type 3015 handled (category 1)
 - HammerSuit  - type 2030 handled (category 1)
 - Heart  - type 2040 handled (category 1)
 - HeartContainer  - type 2041 handled (category 1)
+- HeavyBoomerangBro  - game/objects/HeavyBrothers.h:30 (alias, reviewed)
+- HeavyFireBro  - game/objects/HeavyBrothers.h:30 (alias, reviewed)
+- HeavyIceBro  - game/objects/HeavyBrothers.h:30 (alias, reviewed)
+- HelmetBuzzyBeetle  - game/objects/Vehicles.h:470 (alias, reviewed)
+- HelmetPumpkin  - game/objects/Vehicles.h:470 (alias, reviewed)
+- HelmetSanta  - game/objects/Vehicles.h:470 (alias, reviewed)
+- HelmetSpiny  - game/objects/Vehicles.h:470 (alias, reviewed)
 - IceBall  - game/objects/IceBrothers.h:21
 - IceBro  - type 3022 handled (category 1)
 - IceFlower  - type 2033 handled (category 1)
@@ -486,14 +447,20 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - MapObjectBillBlaster  - game/objects/BillBlaster.cpp:1 (name match 'BillBlaster')
 - MapObjectCheckPoint  - game/states/HelpContent.cpp:109 (name match 'CheckPoint')
 - MapObjectEnemyStop  - game/objects/EnemyStop.h:14 (name match 'EnemyStop')
+- MapObjectLava  - game/objects/MapObjectTiles.h:57 (alias, reviewed)
 - MapObjectMessageBlock  - game/objects/GizmosBatch4.h:16 (name match 'MessageBlock')
+- MapObjectMushroomIsland  - game/objects/Platforms.h:154 (alias, reviewed)
 - MapObjectPipe  - type 1001 handled (category 1)
 - MapObjectPipeBody  - game/states/LevelViewer.h:536 (name match 'PipeBody')
 - MapObjectPipeExit  - game/states/LevelViewer.cpp:2279 (name match 'PipeExit')
 - MapObjectPipeHorz  - game/states/LevelViewer.h:536 (name match 'PipeHorz')
+- MapObjectPoisonWater  - game/objects/MapObjectTiles.h:57 (alias, reviewed)
+- MapObjectRiver  - game/objects/MapObjectTiles.h:60 (alias, reviewed)
 - MapObjectSemiSolid  - game/objects/BoomerangBrothers.cpp:34 (name match 'SemiSolid')
 - MapObjectSkyExit  - game/objects/SkyExit.h:14 (name match 'SkyExit')
 - MapObjectStartPoint  - type 1003 handled (category 1)
+- MapObjectWallV1  - game/objects/MapObjectTiles.h:42 (alias, reviewed)
+- MapObjectWater  - game/objects/MapObjectTiles.h:42 (alias, reviewed)
 - Mario  - engine/assets/AbilityFlag.h:54
 - MetaEnemy  - type 3068 handled (category 1)
 - MontyMole  - type 3035 handled (category 1)
@@ -501,8 +468,10 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - Mushroom  - type 2002 handled (category 1)
 - Mushroom1UP  - type 2003 handled (category 1)
 - MusicBlockTuner  - type 6061 handled (category 1)
+- MysteryMushroom  - game/player/Costume.h:42 (alias, reviewed)
 - NonPlayerCharacter  - game/objects/NonPlayerCharacter.h:20
 - NyleLuigi  - game/physics/Physics.h:38
+- ObjectGenerator  - game/objects/EnemyGenerator.h:28 (alias, reviewed)
 - OnOffButton  - type 6062 handled (category 1)
 - OneWayWall  - type 6025 handled (category 1)
 - PSwitch  - type 6020 handled (category 1)
@@ -513,16 +482,19 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - PiranhaPlant  - type 3003 handled (category 1)
 - PixelArt  - type 6040 handled (category 1)
 - PixelArtAttachable  - type 6063 handled (category 1)
+- PlayTime  - game/levels/Adventure.cpp:140 (alias, reviewed)
 - Player  - game/player/Player.h:18
 - Podoboo  - type 3007 handled (category 1)
 - PoisonMushroom  - type 2047 handled (category 1)
 - Pokey  - type 3080 handled (category 1)
+- PokeyBody  - game/objects/ExtendedEnemies.h:1179 (alias, reviewed)
 - PowBlock  - type 6026 handled (category 1)
 - Princess  - type 6007 handled (category 1)
 - PropellerMushroom  - type 2027 handled (category 1)
 - Rain  - type 6039 handled (category 1)
 - RedCheepCheep  - game/objects/CustomEnemy.h:41 (name match 'RedCheepCheep')
 - RedKoopa  - type 3004 handled (category 1)
+- RedPowBlock  - game/objects/PowBlock.h:18 (alias, reviewed)
 - Rex  - type 3083 handled (category 1)
 - RockyWrench  - type 3036 handled (category 1)
 - RotoDisc  - type 3064 handled (category 1)
@@ -532,6 +504,7 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - Skewer  - type 3045 handled (category 1)
 - SkewerBody  - type 3046 handled (category 1)
 - SkyBridge  - type 6010 handled (category 1)
+- SledgeBro  - game/objects/SledgeBrothers.h:23 (alias, reviewed)
 - Snow  - type 6046 handled (category 1)
 - SpeechPoint  - type 6043 handled (category 1)
 - SpikeTop  - game/objects/Enemy.cpp:365
@@ -539,6 +512,8 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - SpinySpike  - game/objects/SpinySpike.h:20
 - Spring  - type 6017 handled (category 1)
 - Stage  - game/levels/StageService.cpp:63
+- StageIntroVisualizerV3  - game/player/Character.h:82 (alias, reviewed)
+- StageIntroVisualizerV4  - game/player/Character.h:82 (alias, reviewed)
 - StagePack  - game/levels/PlayModes.cpp:23
 - StartPointSignArrow  - type 6021 handled (category 1)
 - StaticCoin  - type 2001 handled (category 1)
@@ -547,24 +522,51 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - SuperStar  - type 2005 handled (category 1)
 - TanookiSuit  - type 2031 handled (category 1)
 - Theme  - engine/assets/Level.cpp:138
+- ThemeSetting  - engine/assets/Theme.h:63 (alias, reviewed)
+- ThemeSettingForTestMode  - replaced by design: editor test-play copy of ThemeSetting; Revival's test play uses the same ThemeSettings
+- ThrowingHammer  - game/objects/HammerBro.h:17 (alias, reviewed)
 - ThrownCoin  - type 2023 handled (category 1)
 - Thwomp  - type 3024 handled (category 1)
 - Toad  - game/physics/Physics.h:42
 - Trampolin  - type 6008 handled (category 1)
 - TurtleShell  - type 2021 handled (category 1)
+- UIAbilityFlagImage  - replaced by design: 2.1 widget that shows an ability flag image; Revival shows the ability cards with its own card art (game/abilities/AbilityCards.h)
+- UIAreaText  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
 - UIButton  - game/states/AdventureScreensClassic.cpp:146 (name match 'UIButton')
+- UICheckBox  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
+- UIContainer  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
+- UICustomGameButton  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
+- UIDemoWorldStageButton  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
+- UIEdit  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
+- UIImageButton  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
+- UIList  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
+- UIPanel  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
+- UIPopup  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
+- UIRectangle  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
+- UIScrollForm  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
+- UISingleStageButton  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
+- UISpin  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
 - UIString  - type 6032 handled (category 1)
+- UIText  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
+- UITooltip  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
+- UIVirtualList  - replaced by design: 2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made
 - Vine  - type 2017 handled (category 1)
 - VineLadder  - type 6019 handled (category 1)
 - WarpZoneFlag  - type 6016 handled (category 1)
 - WarpZoneText  - type 6009 handled (category 1)
+- WeaponOwner  - replaced by design: engine mix-in for anything that fires bullets; Revival gives each shooter its own projectile list
 - WeirdMushroom  - type 2026 handled (category 1)
 - Wiggler  - type 3039 handled (category 1)
 - Wind  - type 6038 handled (category 1)
+- Wrench  - game/objects/ExtendedEnemies.h:199 (alias, reviewed)
+- YellowPowBlock  - game/objects/PowBlock.h:18 (alias, reviewed)
 - Yoshi  - type 8001 handled (category 1)
+- YoshiBlue  - game/states/LevelViewer.cpp:1289 (alias, reviewed)
 - YoshiEgg  - type 2019 handled (category 1)
 - YoshiFire  - game/states/LevelViewerBatch3.cpp:1212
+- YoshiRed  - game/states/LevelViewer.cpp:1289 (alias, reviewed)
 - YoshiTongue  - game/states/LevelViewerBatch3.cpp:1225
+- YoshiYellow  - game/states/LevelViewer.cpp:1289 (alias, reviewed)
 
 </details>
 

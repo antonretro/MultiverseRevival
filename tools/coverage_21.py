@@ -38,6 +38,36 @@ def strip_comments(src):
     return re.sub(r"//[^\n]*", "", src)
 
 
+# Category 2: 2.1 classes that Revival has under another name or type id. Each regex is the exact Revival evidence
+# (comments are stripped before matching, so it must be code). Reviewed by hand 2026-12-14.
+CLASS_ALIAS = {
+    "BoomerangBro": r"\bclass BoomerangBrothers\b", "FireBro": r"\bclass FireBrothers\b", "SledgeBro": r"\bclass SledgeBrothers\b",
+    "HeavyBoomerangBro": r"\bclass HeavyBrothers\b", "HeavyFireBro": r"\bclass HeavyBrothers\b", "HeavyIceBro": r"\bclass HeavyBrothers\b",
+    "BumperV1": r"Bumper\(float feetX, float feetY, bool v1", "Eerie": r"\bclass EerieEnemy\b", "Goombud": r"type == 3074",     "PokeyBody": r"\bclass PokeyEnemy\b", "Wrench": r"\bstruct EnemyShot\b",     "HelmetBuzzyBeetle": r"Buzzy = 9001", "HelmetSpiny": r"Spiny = 9002", "HelmetPumpkin": r"Pumpkin = 9500", "HelmetSanta": r"Santa = 9501",
+    "YoshiRed": r"YoshiVehicle::Color::Red", "YoshiYellow": r"YoshiVehicle::Color::Yellow", "YoshiBlue": r"YoshiVehicle::Color::Blue",
+    "MysteryMushroom": r"kMysteryType = 2800", "ObjectGenerator": r"\bclass EnemyGenerator\b",     "BurnerFlame": r"\bclass BurnerHazard\b",
+    "RedPowBlock": r"Red = 6047", "YellowPowBlock": r"Yellow = 6048",
+    "ThemeSetting": r"\bclass ThemeSettings\b",     "PlayTime": r"formatPlayTime", "StageIntroVisualizerV3": r"\bintroRoster\(", "StageIntroVisualizerV4": r"\bintroRoster\(",     "MapObjectWater": r"kWaterTop = 85", "MapObjectLava": r"kLavaTop = 83", "MapObjectPoisonWater": r"kPoisonTop = 82",
+    "MapObjectRiver": r"kRiverTop = 85", "MapObjectWallV1": r"kWallTop = 113",
+    "MapObjectMushroomIsland": r"mushroomIslandCells\(", "BgLava": r"\"LiquidLayerHeight\"",     "EffectBrickDebris": r"brickDebrisNextVy", "EffectScore": r"\bstruct ScoreFx\b",     "EffectPop": r"FxKind::Pop|\bPop \}", "EffectTwinkle": r"FxKind::Twinkle", "EffectDust": r"FxKind::Dust", "EffectHit": r"FxKind::Hit",
+    "EffectAbilityFlagCard": r"\bkInsertTicks\b", "ThrowingHammer": r"\bclass ThrownHammer\b",
+    # BgWater / BgPoison / BgLava: the stage-wide liquid (LiquidLayer + LiquidLayerHeight, LevelViewer.cpp)
+    "BgWater": r"\"LiquidLayerHeight\"", "BgPoison": r"\"LiquidLayerHeight\"", }
+# Not features: 2.1's own building blocks that Revival replaces with its own design. Counted as "replaced by design",
+# each with its reason. (The camera is the only feature excluded on purpose; it is not a class row.)
+CLASS_DESIGN = {
+    **{c: "2.1's own UI widget toolkit; Revival's menus are built with its own kit (engine/ui/Kit.h), every screen re-made" for c in (
+        "UIAreaText", "UICheckBox", "UIContainer", "UICustomGameButton", "UIDemoWorldStageButton", "UIEdit",
+        "UIImageButton", "UIList", "UIPanel", "UIPopup", "UIRectangle", "UIScrollForm", "UISingleStageButton", "UISpin", "UIText",
+        "UITooltip", "UIVirtualList")},
+    "UIAbilityFlagImage": "2.1 widget that shows an ability flag image; Revival shows the ability cards with its own card art (game/abilities/AbilityCards.h)",
+    "ControllableObject": "engine base class of every player/enemy body; Revival splits it into Player (game/player) and the object classes",
+    "WeaponOwner": "engine mix-in for anything that fires bullets; Revival gives each shooter its own projectile list",
+    "CostumeCharacter": "engine wrapper that draws a costume as a character; Revival's Costume + Character code does it (game/player/Costume.h)",
+    "ThemeSettingForTestMode": "editor test-play copy of ThemeSetting; Revival's test play uses the same ThemeSettings",
+}
+
+
 def load_code(dirs):
     files = {}
     for d in dirs:
@@ -322,6 +352,7 @@ def main():
 
     code = load_code(CODE_DIRS)
     play = {k: v for k, v in code.items() if k.startswith(PLAY_DIRS)}
+    nonedit = {k: v for k, v in code.items() if "/editor/" not in k.replace(os.sep, "/")}
     lits, lits_low = string_index(code)
     # Play-side literal indexes (review 2026-12-14): editor pickers, palette/theme-name tables and key allow-lists name
     # things without playing or reading them, so they never count as proof.
@@ -385,6 +416,11 @@ def main():
             multi = len(re.findall(r"[A-Z]", core)) >= 2  # one dictionary word ("Solid", "Water") proves nothing
             r = find_ref(play, r"\b" + words + r"\b", re.I) if len(core) > 4 and multi else None
             if r: ref = r + f" (name match '{core}')"
+        if not ref and c in CLASS_ALIAS:
+            r = find_ref(nonedit, CLASS_ALIAS[c])
+            if r: ref = r + " (alias, reviewed)"
+        if not ref and c in CLASS_DESIGN:
+            ref = "replaced by design: " + CLASS_DESIGN[c]
         row = (c, ",".join(map(str, by_type.get(c, []))) or "-", "Mario.exe RTTI", ref)
         (have if ref else miss).append(row)
     cats.append(("2. Gameplay classes (RTTI)", "2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and "
@@ -513,6 +549,9 @@ def main():
           "Game options only (category 8 rows not about the map editor, sprite editor, online browser or Discord/system): "
           f"{sum(1 for r in cats[7][3] if r[1] == 'game option')} of "
           f"{sum(1 for r in cats[7][3] + cats[7][4] if r[1] == 'game option')}.", "",
+          "**Excluded on purpose: the camera only** (Anthony keeps Revival's own camera; physics section below). "
+          f"Rows counted as \"replaced by design\" (2.1's own building blocks, each with its reason in the category 2 list): "
+          f"{sum(1 for r in cats[1][3] if str(r[-1]).startswith('replaced by design'))}.", "",
           "Unweighted: every row counts once, so 30 unused sound files weigh as much as 30 enemies. Read each category's % on its own.", ""]
     phys = os.path.join(ROOT, "docs", "data", "demo21_physics.json")
     if os.path.exists(phys):

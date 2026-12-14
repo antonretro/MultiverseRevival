@@ -1,6 +1,6 @@
 {
  "total": 1307,
- "have": 1035,
+ "have": 1101,
  "categories": [
   {
    "title": "1. Placeable object type ids (factory switches)",
@@ -60,44 +60,8 @@
   {
    "title": "2. Gameplay classes (RTTI)",
    "total": 292,
-   "have": 178,
+   "have": 244,
    "missing": [
-    [
-     "BgLava",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "BgPoison",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "BgWater",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "BoomerangBro",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "BumperV1",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "BurnerFlame",
-     "4012",
-     "Mario.exe RTTI",
-     "None"
-    ],
     [
      "CheepCheepFly",
      "3013",
@@ -113,18 +77,6 @@
     [
      "CloudItem",
      "2020",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "ControllableObject",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "CostumeCharacter",
-     "-",
      "Mario.exe RTTI",
      "None"
     ],
@@ -147,18 +99,6 @@
      "None"
     ],
     [
-     "Eerie",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "EffectAbilityFlagCard",
-     "5043",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
      "EffectAirBubble",
      "5006",
      "Mario.exe RTTI",
@@ -167,12 +107,6 @@
     [
      "EffectAirSpinSplash",
      "5045",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "EffectBrickDebris",
-     "5003",
      "Mario.exe RTTI",
      "None"
     ],
@@ -213,12 +147,6 @@
      "None"
     ],
     [
-     "EffectDust",
-     "5009",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
      "EffectEggDebris",
      "5007",
      "Mario.exe RTTI",
@@ -233,12 +161,6 @@
     [
      "EffectFireSplash",
      "5041",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "EffectHit",
-     "5011",
      "Mario.exe RTTI",
      "None"
     ],
@@ -291,18 +213,6 @@
      "None"
     ],
     [
-     "EffectPop",
-     "5008,5030",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "EffectScore",
-     "5001,5042",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
      "EffectSnow",
      "5063",
      "Mario.exe RTTI",
@@ -321,73 +231,13 @@
      "None"
     ],
     [
-     "EffectTwinkle",
-     "5015",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
      "EffectWingDebris",
      "5027",
      "Mario.exe RTTI",
      "None"
     ],
     [
-     "FireBro",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
      "FloatingPowBlock",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "Goombud",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "HeavyBoomerangBro",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "HeavyFireBro",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "HeavyIceBro",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "HelmetBuzzyBeetle",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "HelmetPumpkin",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "HelmetSanta",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "HelmetSpiny",
      "-",
      "Mario.exe RTTI",
      "None"
@@ -417,30 +267,6 @@
      "None"
     ],
     [
-     "MapObjectLava",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "MapObjectMushroomIsland",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "MapObjectPoisonWater",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "MapObjectRiver",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
      "MapObjectRiverBridge",
      "-",
      "Mario.exe RTTI",
@@ -454,30 +280,6 @@
     ],
     [
      "MapObjectWall",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "MapObjectWallV1",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "MapObjectWater",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "MysteryMushroom",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "ObjectGenerator",
      "-",
      "Mario.exe RTTI",
      "None"
@@ -513,18 +315,6 @@
      "None"
     ],
     [
-     "PlayTime",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "PokeyBody",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
      "RaccoonTail",
      "4007",
      "Mario.exe RTTI",
@@ -537,163 +327,13 @@
      "None"
     ],
     [
-     "RedPowBlock",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
      "ShoeSmoke",
      "6027",
      "Mario.exe RTTI",
      "None"
     ],
     [
-     "SledgeBro",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
      "SoundEffectSpookyBoos",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "StageIntroVisualizerV3",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "StageIntroVisualizerV4",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "ThemeSetting",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "ThemeSettingForTestMode",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "ThrowingHammer",
-     "4003,4018",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UIAbilityFlagImage",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UIAreaText",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UICheckBox",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UIContainer",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UICustomGameButton",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UIDemoWorldStageButton",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UIEdit",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UIImageButton",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UIList",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UIPanel",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UIPopup",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UIRectangle",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UIScrollForm",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UISingleStageButton",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UISpin",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UIText",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UITooltip",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "UIVirtualList",
      "-",
      "Mario.exe RTTI",
      "None"
@@ -707,42 +347,6 @@
     [
      "Vortex",
      "6011",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "WeaponOwner",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "Wrench",
-     "4008",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "YellowPowBlock",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "YoshiBlue",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "YoshiRed",
-     "-",
-     "Mario.exe RTTI",
-     "None"
-    ],
-    [
-     "YoshiYellow",
-     "-",
      "Mario.exe RTTI",
      "None"
     ]
