@@ -46,6 +46,7 @@ def blue_share(img):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--data', action='append', required=True); ap.add_argument('--packs', help='the Styles folder: each pack Sprite folder too'); ap.add_argument('--log'); ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--out', help='staging root: pack sheets go to <out>/<pack>/Sprite instead of the pack itself; the --data folders are then left alone')
     a = ap.parse_args()
     log = open(a.log, 'a', encoding='utf-8') if a.log and not a.dry_run else None
     n = 0
@@ -53,11 +54,13 @@ def main():
     for d in a.data:
         gt = os.path.join(d, 'Resources', 'GameThemes')
         if os.path.isdir(gt):
-            dirs += [(st, os.path.join(gt, st, 'Sprite')) for st in sorted(os.listdir(gt)) if st not in ('SM64', 'Wonder')]
-        dirs.append(('(shared)', os.path.join(d, 'Resources', 'Sprite')))
+            dirs += [(st, os.path.join(gt, st, 'Sprite'), None) for st in sorted(os.listdir(gt)) if st not in ('SM64', 'Wonder')]
+        dirs.append(('(shared)', os.path.join(d, 'Resources', 'Sprite'), None))
+    if a.out: dirs = []  # staging run: only the packs, written under --out
     if a.packs and os.path.isdir(a.packs):
-        dirs += [(pk + ' (pack)', os.path.join(a.packs, pk, 'Sprite')) for pk in sorted(os.listdir(a.packs))]
-    for st, sd in dirs:
+        dirs += [(pk + ' (pack)', os.path.join(a.packs, pk, 'Sprite'), os.path.join(a.out, pk, 'Sprite') if a.out else None)
+                 for pk in sorted(os.listdir(a.packs))]
+    for st, sd, od in dirs:
         if True:
             if not os.path.isdir(sd): continue
             if any(f.startswith('YellowToad') and f.endswith('.sprite') for f in os.listdir(sd)): continue
@@ -73,10 +76,12 @@ def main():
                     n += 1
                     continue
                 files = []
+                td = od or sd
+                os.makedirs(td, exist_ok=True)
                 for suf, rec in ((('.sprite'), False), ('.png', True), ('@2x.png', True), ('Mask.png', False)):
                     s = os.path.join(sd, 'Toad' + form + suf)
                     if not os.path.exists(s): continue
-                    t = os.path.join(sd, 'YellowToad' + form + suf)
+                    t = os.path.join(td, 'YellowToad' + form + suf)
                     if rec: yellow(Image.open(s)).save(t)
                     else: shutil.copyfile(s, t)
                     files.append(t)
