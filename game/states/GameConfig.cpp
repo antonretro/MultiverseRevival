@@ -105,6 +105,7 @@ std::string GameConfig::toJson() const {
     j["UiScalePercent"] = uiScalePercent;  // a plain number, read back as is (the old "UiScale" is no longer written)
     j["AspectRatio"] = viewMode;
     j["ZoomPercent"] = zoomPercent;
+    j["EditorScalePercent"] = editorScalePercent;  // a plain number, read back as is
     j["SkipStageIntro"] = skipStageIntro;
     j["TitleMusic"] = titleMusic;
     j["loadHDTexture"] = hdTextures;
@@ -207,6 +208,9 @@ bool GameConfig::fromJson(std::string_view text) {
     num("ConfigVersion", version, 1, 1000);
     if (version < 2 && viewMode == 0) viewMode = 1;  // Beta 1 / 2 default Original -> Fill, once
     num("ZoomPercent", zoomPercent, 50, 200);
+    editorScaleSaved = j.contains("EditorScalePercent");
+    num("EditorScalePercent", editorScalePercent, 50, 200);
+    editorScalePercent = std::clamp((editorScalePercent + 2) / 5 * 5, 50, 200);  // the slider's steps
     flag("SkipStageIntro", skipStageIntro);
     if (auto it = j.find("TitleMusic"); it != j.end() && it->is_string()) titleMusic = it->get<std::string>();
     flag("loadHDTexture", hdTextures);

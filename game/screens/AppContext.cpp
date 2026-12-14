@@ -216,6 +216,19 @@ AppContext::AppContext(LaunchArgs launch, Window& w, LevelViewer& v, BootScreen&
     }
     boot.frame(60);
     editor = std::make_unique<mvr::Editor>(window.renderer(), viewer, skin, saveDir);
+    // Editor size (Beta 6.5 #1): one number, GameConfig "EditorScalePercent", shared by Options > Editor size and the editor's buttons.
+    // Once (review of #1): a config from before the percent has no EditorScalePercent: the editor's old Small / Medium /
+    // Large carries over as 85 / 100 / 120% instead of everyone dropping to 100%.
+    if (!config.editorScaleSaved && editor->legacyEditorPercent() > 0) {
+        config.editorScalePercent = editor->legacyEditorPercent();
+        config.editorScaleSaved = true;
+        if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+    }
+    editor->setEditorSizeHooks([this] { return config.editorScalePercent; },
+                               [this](int pct) {
+                                   config.editorScalePercent = pct;
+                                   if (!config.save(configPath)) SDL_Log("Could not save %s", configPath.c_str());
+                               });
     editor->setCharacterHooks([this] { return config.character; },
                               [this](const std::string& name) {  // the START marker's Character row = Options > Character
                                   config.character = name;

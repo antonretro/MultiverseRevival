@@ -179,6 +179,7 @@ private:
     bool editing_ = false;
     std::string editBuf_;
     std::string status_;
+    float px_ = -1, py_ = -1;               // the pointer (UI units), for the rows' hover-lit buttons (#40)
 
     // preview
     std::vector<PixelArtImage> images_;

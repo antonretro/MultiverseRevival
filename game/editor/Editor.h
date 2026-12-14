@@ -12,6 +12,7 @@
 #include <vector>
 #include <nlohmann/json.hpp>
 #include "engine/assets/Sprite.h"
+#include "engine/platform/Screen.h"
 #include "engine/render/TextureCache.h"
 #include "engine/ui/Kit.h"
 #include "engine/ui/UiKit.h"
@@ -224,6 +225,7 @@ public:
     void markDirtyForTests() { markDirty(); }
     bool showTrail() const { return showTrail_; }
     void commandForTests(const std::string& id) { command(id); }
+    void shellCommandForTests(const std::string& id) { shellCommand(id); }  // a ribbon / menu button of the modern layout
     bool saveAsForTests(const std::string& name) { return saveTo(name); }  // tests: Save as, no prompt
     // "Export for classic (2.1)" without the file dialog (#122): the open level, Revival-only data stripped, as the
     // original's .sfmb_map at `path`. The note ("Removed for 2.1: ...") is also a toast. False + toast on failure.
@@ -257,8 +259,25 @@ public:
     // The Home / General / View ribbon buttons whose Phosphor icon is missing (no kit::Icon or no codepoint); empty = every
     // button has one (tests/editor_test.cpp). Their pictures do not depend on the UI size.
     std::vector<std::string> ribbonButtonsWithoutIcon() const;
-    void setUiScale(int s);  // 1 Small (default), 2 Medium, 3 Large
-    int uiScale() const { return uiScale_; }
+    // Editor size (Beta 6.5 #1): a percentage, 50..200 in steps of 5 (ScreenLayout::editorPercent, GameConfig
+    // "EditorScalePercent"). View > Editor size: Smaller / Bigger (5% steps) / Default (100%); Preferences: the old
+    // Small / Medium / Large as presets of it (85 / 100 / 120%).
+    static constexpr int kSizeSmall = 85, kSizeMedium = 100, kSizeLarge = 120;
+    void setEditorPercent(int pct);
+    int editorPercent() const { return getEditorPct_ ? getEditorPct_() : editorPct_; }
+    // The old editor_ui.json "Scale" (v6 and older) as its preset percent, or 0 when the file had none (EditorDock.cpp).
+    int legacyEditorPercent() const { return legacyPct_; }
+    // The app keeps the size in GameConfig (the same setting as Options > Editor size); without hooks (tests) the editor's own.
+    void setEditorSizeHooks(std::function<int()> get, std::function<void(int)> set) {
+        getEditorPct_ = std::move(get);
+        setEditorPct_ = std::move(set);
+    }
+    void setUiScale(int s) { setEditorPercent(s == 1 ? kSizeSmall : s == 3 ? kSizeLarge : kSizeMedium); }  // preset 1 / 2 / 3
+    // The preset the size is on (1 Small, 2 Medium, 3 Large), 0 = another percentage.
+    int uiScale() const {
+        const int p = editorPercent();
+        return p == kSizeSmall ? 1 : p == kSizeMedium ? 2 : p == kSizeLarge ? 3 : 0;
+    }
     // Title-bar menus (File .. Window), then the two lists with no title: File > Preferences and its Colour theme list.
     static constexpr int kTitleMenus = 6, kPrefsMenu = 6, kLookMenu = 7;
     int openMenu() const { return menuOpen_; }  // the open drop-down (-1 none), for tests
@@ -276,7 +295,7 @@ public:
     // you press escape, it changes the UI scale"): it was 0 outside Mode::Edit, so the Esc menu and every picker re-laid
     // the whole window out at the game's UI size slider and view (1080p: 3 px per unit and the game's Fill view instead
     // of Small's 3.25), and the editor behind them jumped.
-    int layoutScale() const { return !classic_ && mode_ != Mode::Playtest ? uiScale_ : 0; }
+    int layoutScale() const { return !classic_ && mode_ != Mode::Playtest ? 1 : 0; }
     // The fixed 416x240 pop-up screens: the editor size is capped so their menu area fits (ScreenLayout::editorFitMenu).
     bool fitMenuMode() const {
         return mode_ == Mode::Menu || mode_ == Mode::Settings || mode_ == Mode::Open || mode_ == Mode::Prompt ||
@@ -707,7 +726,19 @@ private:
     // Custom blocks panel (Mode::CustomBlocks; game/editor/CustomBlocksEdit.h): one block's properties, chosen by "Block", and the
     // Import TileSet / Clear overrides actions. cbView_ is the working copy the field panel edits.
     std::vector<Field> customBlockFields() const;
-    void openCustomBlocks();
+    void openCustomBlocks(int block = 0);  // the Custom blocks panel on block 0..7
+    // Row 153: a Custom Block 900-907 the level has no picture for yet: its palette slot shows "+" and a click makes it.
+    // Row 153: a slot is empty only while it is exactly the default (no picture AND every property untouched, the default
+    // name included); a block with properties but no picture is a real block that can be picked and dragged (review).
+    bool customBlockEmpty(int type) const {
+        const CustomBlockDef* d = viewer_.customBlocks().def(type);
+        if (!d) return false;
+        const CustomBlockDef fresh{};
+        return d->pixelArtId.empty() && d->bounceOnHit == fresh.bounceOnHit && d->canHurtPlayer == fresh.canHurtPlayer &&
+               d->canKillEnemy == fresh.canKillEnemy && d->canKillPlayer == fresh.canKillPlayer &&
+               d->collideWith == fresh.collideWith && d->friction == fresh.friction && d->strength == fresh.strength &&
+               d->name == "Custom Block #" + std::to_string(type - CustomBlocks::kFirst + 1);
+    }
     void customBlockChanged(const std::string& key);
     void importTileSetFromFile();
     nlohmann::json cbView_;
@@ -737,7 +768,10 @@ private:
 
     // modern layout
     bool classic_ = false;
-    int uiScale_ = 1;  // Small (Anthony 2026-12-02: "I want the default to be way smaller")
+    int editorPct_ = ScreenLayout::kEditorPercentDefault;  // the size without the app's hooks (tests)
+    int legacyPct_ = 0;  // editor_ui.json's old "Scale" as a percent (0 = none), for the one-time carry-over
+    std::function<int()> getEditorPct_;
+    std::function<void(int)> setEditorPct_;
     int menuOpen_ = -1;                // open drop-down (0 File .. 5 Window, 6 Preferences, 7 Colour theme), -1 none
     int menuFrom_ = 0;                 // the title menu Preferences was opened from (it drops down there, the title lit)
     int dockTab_ = 0;                  // 0 / 1 Props, 2 Layers (Objects is always the left palette)

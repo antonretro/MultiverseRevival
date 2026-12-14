@@ -642,6 +642,17 @@ using enemytpl::Kind;
 
 constexpr int kListX = 6, kListY = 29, kListW = 240, kRowH = 11, kVisible = 16;
 constexpr int kLabelX = 12, kValueX = 108;  // a click left of kValueX on a typed row starts typing
+// GitHub #40: every setting row has visible buttons at its right end: minus, plus (not on text rows) and back to the default
+// (not on the ID row); Left / Right / Del stay as the keys for them. kRowBtnW wide each, ending at the row's right edge.
+constexpr int kRowBtnW = 9, kRowEnd = kListX + kListW - 8;
+enum RowBtn { kRowNone = -1, kRowMinus, kRowPlus, kRowReset };
+int rowButtonAt(int x, bool steps, bool resets) {
+    const int rx = kRowEnd - kRowBtnW, px = rx - kRowBtnW, mx = px - kRowBtnW;
+    if (resets && x >= rx && x < kRowEnd) return kRowReset;
+    if (steps && x >= px && x < rx) return kRowPlus;
+    if (steps && x >= mx && x < px) return kRowMinus;
+    return kRowNone;
+}
 
 void fillBox(SDL_Renderer* r, UiRect rc, uint8_t cr, uint8_t cg, uint8_t cb, uint8_t a = 255) {
     SDL_SetRenderDrawColor(r, cr, cg, cb, a);
@@ -1000,6 +1011,8 @@ EnemyTemplateEditor::Result EnemyTemplateEditor::handleEvent(const SDL_Event& e,
             scroll_ = std::clamp(scroll_ - e.wheel.y * 3, 0, std::max(0, static_cast<int>(rows_.size()) - kVisible));
             return Result::None;
         case SDL_MOUSEMOTION:
+            px_ = static_cast<float>(e.motion.x);
+            py_ = static_cast<float>(e.motion.y);
             if (draggingMario_) moveMario(e.motion.x, e.motion.y);
             return Result::None;
         case SDL_MOUSEBUTTONUP:
@@ -1032,6 +1045,16 @@ EnemyTemplateEditor::Result EnemyTemplateEditor::handleEvent(const SDL_Event& e,
                 }
                 focus_ = rows_[static_cast<size_t>(ri)].field;
                 const FieldDef& f = defs[static_cast<size_t>(focus_)];
+                switch (rowButtonAt(x, f.kind != Kind::Text, f.key != "ID")) {  // #40: the row's own buttons
+                    case kRowMinus: step(-1, shift); return Result::None;
+                    case kRowPlus: step(1, shift); return Result::None;
+                    case kRowReset:
+                        enemytpl::unsetField(tpl_, f.key);
+                        changed();
+                        status_ = f.label + std::string(": default");
+                        return Result::None;
+                    default: break;
+                }
                 const bool typed = f.kind == Kind::Text || f.kind == Kind::Pictures || f.kind == Kind::Int || f.kind == Kind::Float;
                 if (f.kind == Kind::Text || (typed && x < kValueX && e.button.button == SDL_BUTTON_LEFT)) { startEdit(f); return Result::None; }
                 if (x < kValueX) return Result::None;  // the label: just focus
@@ -1162,9 +1185,24 @@ void EnemyTemplateEditor::draw(SDL_Renderer* r, const UiSkin& skin) {
             if (const size_t p = v.find(" player"); p != std::string::npos) v.erase(p, 7);  // "Chase (Smooth)": it fits
             if (foc && f.kind != Kind::Text) v = "< " + v + " >";  // arrows on the row in use
         }
-        const float room = rowRc.r() - 6 - kValueX;
+        // #40: minus / plus / default buttons at the row's right end (hover lit; the default one dim while the value is the default)
+        const bool steps = f.kind != Kind::Text, resets = f.key != "ID";
+        const int over = rowButtonAt(static_cast<int>(px_), steps, resets);
+        const bool rowHover = py_ >= y && py_ < y + rowRc.h;
+        float valueRight = rowRc.r() - 6;
+        for (int b = kRowMinus; b <= kRowReset; ++b) {
+            if ((b == kRowReset && !resets) || (b != kRowReset && !steps)) continue;
+            const float bx = static_cast<float>(kRowEnd - (3 - b) * kRowBtnW);
+            const kit::FRect brc{bx + 0.5f, y + 1.0f, kRowBtnW - 1.0f, rowRc.h - 2.0f};
+            const bool lit = rowHover && over == b;
+            kit::roundFill(r, brc, 2.0f, lit ? K.accent : K.panelAlt);
+            const kit::Icon ic = b == kRowMinus ? kit::Icon::Minus : b == kRowPlus ? kit::Icon::Plus : kit::Icon::Reset;
+            kit::icon(r, ic, brc.cx(), brc.cy(), 6.0f, lit ? K.accentText : b == kRowReset && !isSet ? K.textDim : K.text);
+            valueRight = std::min(valueRight, bx - 2.0f);
+        }
+        const float room = valueRight - kValueX;
         while (foc && editing_ && v.size() > 1 && kit::textW(v, kTxt) > room) v.erase(v.begin());  // typing: show the end
-        label(v, rowRc.r() - 6, y, rowRc.h, kTxt, isSet || f.kind == Kind::Text ? K.text : K.textDim, kit::Align::Right, room);
+        label(v, valueRight, y, rowRc.h, kTxt, isSet || f.kind == Kind::Text ? K.text : K.textDim, kit::Align::Right, room);
     }
     if (const int n = static_cast<int>(rows_.size()); n > kVisible) {
         const kit::FRect track{kListX + kListW - 5.0f, kListY + 0.0f, 3, kVisible * kRowH - 1.0f};
