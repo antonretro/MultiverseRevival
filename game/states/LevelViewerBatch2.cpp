@@ -233,6 +233,24 @@ void LevelViewer::updateBatch2() {
         for (const WaterRect& h : b.hurt)
             if (h.contains(mx, my)) { hurtPlayer(); return; }
     }
+    // Enemies and items in lava or poison (Demo 2.1 FUN_00564970, GameObjectBase slot 43): an object whose box meets a lava
+    // (stage +0x3d0) or poison (+0x3dc) rect gets 0x4e FallIntoLava and sinks (Enemy / Item sinkInLiquid) [C]. Lava and poison
+    // are not told apart there [C]. The box's bottom row is left out, so one walking on the ground at the liquid's edge stays
+    // dry [I]. The other enemy lists are not done yet (docs/interaction_matrix.md).
+    if (!b.lava.empty() || !b.hurt.empty()) {
+        const auto inLiquid = [&](float l, float t, float r, float bot) {
+            for (const auto* zones : {&b.lava, &b.hurt})
+                for (const WaterRect& z : *zones)
+                    if (l < z.right && r > z.left && t < z.bottom && bot - 1.0f > z.top) return true;
+            return false;
+        };
+        for (Enemy& e : enemies_)
+            if (e.active() && !e.sinkingInLiquid() && inLiquid(e.x() - e.halfWidth(), e.y() - e.height(), e.x() + e.halfWidth(), e.y()))
+                e.sinkInLiquid();
+        for (Item& it : items_)
+            if (it.state() == Item::State::Active && !it.sinkingInLiquid() && inLiquid(it.x() - 8.0f, it.y() - 16.0f, it.x() + 8.0f, it.y()))
+                it.sinkInLiquid();
+    }
 
     // Pixel art: behaviours only.
     for (PixelArt& a : b.arts) {

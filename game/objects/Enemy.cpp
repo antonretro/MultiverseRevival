@@ -69,7 +69,7 @@ float Enemy::height() const {
 }
 
 bool Enemy::harmful() const {
-    if (frozen() || bubbled_) return false;
+    if (frozen() || bubbled_ || liquidSink_) return false;
     switch (state_) {
         case State::Walk: return kind_ != Kind::Piranha || sink_ < kPiranhaHeight - 4;  // hidden piranha is harmless
         case State::ShellSliding: return kickGrace_ == 0;
@@ -352,6 +352,17 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
 
     if (state_ == State::Squashed) {
         if (--timer_ <= 0) state_ = State::Gone;
+        return;
+    }
+    if (liquidSink_ && state_ != State::KnockedAway) {  // sinking in lava / poison (sinkInLiquid)
+        y_ += kLiquidSinkVy;
+        if (c(static_cast<int>(std::floor(x_ / 16.0f)), static_cast<int>(std::floor((y_ - 1.0f) / 16.0f))) == TileCollision::Solid) {
+            liquidSink_ = false;
+            knockAway(x_);  // "Burnt" [C]: flipped, vy -3.0
+            vx_ = 0;        // no attacker: no sideways push [C]
+            return;
+        }
+        if (y_ > levelBottom_ + 64) state_ = State::Gone;
         return;
     }
     if (state_ == State::KnockedAway) {  // falls through everything

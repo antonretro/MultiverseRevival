@@ -133,7 +133,7 @@ landing hit: 4 ticks with no landing hit and no bump.
 | Touch | Demo 2.1 | Revival |
 |---|---|---|
 | Star Mario | needs decomp (the enemy side of Mario's touch was not found) | enemies_, Bros, Dry Bones, Chomps, Lakitu knocked away; Batch 3 lists not |
-| Lava, poison | every object with GameObjectBase slot 43 (FUN_00564970 l.263021: Goomba, Mushroom, FireBall, Podoboo, Spiny ... 241 classes) touching a lava (stage+0x3d0) or poison (+0x3dc) rect gets 0x4e FallIntoLava: vx 0, vy +0.15, sinks (FUN_005aad60); pushed out of a solid -> 0x4b -> Burnt (vy -3.0, "Kicked", no points). Exempt: held / ridden, dead, states 0x28 / 0x4e / 0x92; Banzai Bill (no-op slot 43) [C] | gap: Mario only (next round) |
+| Lava, poison | every object with GameObjectBase slot 43 (FUN_00564970 l.263021: Goomba, Mushroom, FireBall, Podoboo, Spiny ... 241 classes) touching a lava (stage+0x3d0) or poison (+0x3dc) rect gets 0x4e FallIntoLava: vx 0, vy +0.15, sinks (FUN_005aad60); pushed out of a solid -> 0x4b -> Burnt (vy -3.0, "Kicked", no points). Exempt: held / ridden, dead, states 0x28 / 0x4e / 0x92; Banzai Bill (no-op slot 43) [C] | fixed for enemies_ (Goomba, Koopas, Buzzy, Spiny, Piranha, Bullet Bill) and moving items: they sink at +0.15 and burn at the floor (Enemy / Item sinkInLiquid). Gap: the other enemy lists, and the stage-wide LiquidLayer lava / poison (it hurts nobody in Revival, Mario included) |
 | Spikes (tile 66) | enemies and items are not hurt: only Mario and the Bubble read the spike bit (FUN_0056e8e0 l.271045) [C]. Tile 0x8a hurts enemies (ProcessHurtByStarBlock FUN_005aa3a0: state 0xaa Dead) [C] | ok for spikes. Safe Block 138 (= 0x8a): only enemies_ take it; the other enemy lists: gap (next round) |
 | Water | crates float (`FUN_00503a20`) [C] | ok |
 | Objects landing on each other | needs decomp | crates stack (`settleOnCrates`); enemies walk on crates |
@@ -158,4 +158,7 @@ landing hit: 4 ticks with no landing hit and no bump.
 4. Done: the Bob-omb blast (FUN_0047dd70) sends 0x4a kind 0x10 to every enemy 3000-3999 in its box (16 px round it) [C]. The
    canBeHit gate is taken as 0xc [I], since only the bosses and Thwomp refuse 0xc and nothing else sends it.
 5. Done: Star Mario knocks away every Batch 3 enemy he touches (kind 0x10, Batch 3 lists only; the other lists keep their own
-   star code) [I: 2.1's star sender not found]. Still open: lava and spikes for objects. (Items hopping on a bump: fixed.)
+   star code) [I: 2.1's star sender not found]. Lava / poison: main enemies and items sink (see Other touches); spikes do not hurt objects in 2.1 [C]. (Items hopping on a bump: fixed.)
+6. Open: lava / poison sinking for the other enemy lists; the stage-wide LiquidLayer lava / poison zone (BgLava / BgPoison:
+   no zone in Revival at all, so it hurts nobody); the Safe Block (138) for the other enemy lists (2.1: state 0xaa Dead, no
+   points, FUN_005aa3a0; needs a silent no-points kill in each list).
