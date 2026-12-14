@@ -33,6 +33,10 @@ enum Kind : int {
     ObjectHit = 0x11,  // object base slot 258 (FUN_00568c00) [I: what it models]
     ShoePound = 0x12,  // Goomba's Shoe ground pound (FUN_00510170)
     Kind13 = 0x13,     // FUN_004600e0; only Bowser's fire takes it, Yoshi's tongue refuses it [I: Yoshi's tongue]
+    // Revival-only id, not a 2.1 payload: the Safe Block tile 138. 2.1 does not ask slot 254 for it: every enemy class's slot
+    // 357 is ProcessHurtByStarBlock FUN_005aa3a0 (61 classes, bosses included; Pokey has its own) -> star dust, state 0xaa
+    // "Dead", no knock-back, no points [C]. So every rule but Never (items, gizmos) takes it.
+    SafeBlock = 0x100,
 };
 
 // One entry per distinct slot-254 body. The comment names the classes that use it [C].
@@ -100,6 +104,7 @@ constexpr bool in(int k, std::initializer_list<int> ks) {
 
 // Slot 254 [C], simplified only where the state is Revival's own (see Target).
 constexpr bool canBeHit(Rule r, int k, const Target& t = {}) {
+    if (k == SafeBlock) return r != Rule::Never;
     switch (r) {
         case Rule::Never: return false;
         case Rule::Base: return !t.dying;

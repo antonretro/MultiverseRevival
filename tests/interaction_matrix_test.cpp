@@ -369,6 +369,26 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         std::printf("  lava: goomba sank %d (%.2f -> %.2f), mushroom sank %d\n", goombaSank, goombaY0, goombaY1, shroomSank);
         CHECK(goombaSank && goombaY1 > goombaY0 && shroomSank, "Lava: a Goomba and a Mushroom sink in it (0x4e, vy +0.15)");
 
+        // In play: a Rex and Boom Boom standing on Safe Blocks (tile 138) are gone in a puff of star dust, with no points (every
+        // enemy class's slot 357 is FUN_005aa3a0 -> state 0xaa "Dead", bosses included) [C]; only the main list did it before.
+        v.newLevel("imsafe");
+        for (int tx = 11; tx <= 16; ++tx) v.editTile(tx, 13, 138);
+        put(v, "Enemy", {{"Type", 3083}, {"X", 200.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3042}, {"X", 240.0}, {"Y", 208.0}});
+        v.applySettings();
+        v.startPlaytest(40, 208);
+        const int score0 = v.score();
+        int safeShot = -1;
+        for (int i = 0; i < 40; ++i) {
+            play(PlayerInput{}, 1);
+            const bool rexGone = v.batch3().rexes.empty() || v.batch3().rexes[0].defeated();
+            const bool bbGone = v.batch3().boomBooms.empty() || v.batch3().boomBooms[0].defeated();
+            if (safeShot < 0 && rexGone && bbGone) safeShot = i + 2;
+            if (i == safeShot) shot(r, v, shots, "safe_block_rex_boom_boom");
+        }
+        std::printf("  safe block: shot at %d, score %d -> %d\n", safeShot, score0, v.score());
+        CHECK(safeShot >= 0 && v.score() == score0, "Safe Block: Rex and Boom Boom on it are gone, no points (FUN_005aa3a0)");
+
         // In play: a Down Skewer comes down on a Goomba walking under it (kind 0xd, FUN_00498050 [C]; it used to pass through).
         v.newLevel("imskewer");
         for (int tx = 14; tx <= 22; ++tx) v.editTile(tx, 4, 4);

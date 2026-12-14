@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <SDL.h>
+#include "engine/platform/Screen.h"
+#include "game/objects/HitRules.h"
 #include "game/objects/StageTiles.h"
 #include "game/objects/Vehicles.h"
 #include "game/states/LevelViewer.h"
@@ -108,6 +110,30 @@ void LevelViewer::updateBlockTiles() {
             }
         }
     }
+    // Every other enemy list. Demo 2.1 [C]: each enemy class's slot 357 is ProcessHurtByStarBlock FUN_005aa3a0 (61 classes,
+    // bosses included) -> star dust, state 0xaa "Dead": gone, no knock-back, no points. Each Safe Block near the camera hits
+    // what touches it (the same 1 px reach as boxTouchesTile) with the Safe Block kind (HitRules SafeBlock) under safeKill_.
+    // Lists drawn with a death ghost vanish; those with their own knocked-away picture (bumpDefeat, the Batch 3 walkers)
+    // still show it [I]. One puff pair at the block per block that killed [I: 2.1 puffs at each enemy].
+    const ScreenLayout& lay = screenLayout();
+    const int tx0 = static_cast<int>(std::floor(camX_ / T)) - 4, tx1 = static_cast<int>(std::floor((camX_ + lay.worldW) / T)) + 4;
+    const int ty0 = static_cast<int>(std::floor(camY_ / T)) - 4, ty1 = static_cast<int>(std::floor((camY_ + lay.worldH) / T)) + 4;
+    safeKill_ = true;
+    for (int ty = ty0; ty <= ty1; ++ty)
+        for (int tx = tx0; tx <= tx1; ++tx) {
+            if (tileAt(tx, ty) != kSafe) continue;
+            const float l = static_cast<float>(tx * T) - 1.0f, r = static_cast<float>((tx + 1) * T) + 1.0f;
+            const float t = static_cast<float>(ty * T) - 1.0f, b = static_cast<float>((ty + 1) * T);
+            if (attackEnemies(l, t, r, b, hit::SafeBlock, (l + r) * 0.5f, AttackLists::NoMain) == 0) continue;
+            for (const int dir : {1, -1}) {
+                StarDust d;
+                d.x = (l + r) * 0.5f;
+                d.y = t - 8.0f;
+                d.dir = dir;
+                starDusts_.push_back(d);
+            }
+        }
+    safeKill_ = false;
 }
 
 void LevelViewer::drawBlockTiles(int cx, int cy) {

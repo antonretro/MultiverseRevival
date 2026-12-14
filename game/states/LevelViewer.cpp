@@ -1708,6 +1708,7 @@ void LevelViewer::updateFireballs(bool runPressed) {
 }
 
 void LevelViewer::awardKill(int base) {
+    if (safeKill_) return;  // a Safe Block kill gives no points (Demo 2.1 state 0xaa) [C]
     const contact::Award a = combo_.next(base);
     if (a.oneUp) { ++lives_; playSE("1UP"); }
     else score_ += a.score;

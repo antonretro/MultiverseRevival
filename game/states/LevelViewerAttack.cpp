@@ -19,9 +19,12 @@ namespace mvr {
 // attackEnemies and the fireball loop (updateFireballs), which handles every other list itself.
 int LevelViewer::attackBatch3Walkers(float l, float t, float r, float b, int kind, float fromX) {
     int n = 0;
+    // A Safe Block kill (safeBlockKill: Demo 2.1 state 0xaa "Dead") makes no sound and gives no points [C].
+    const auto se = [this](const char* name) { if (!safeKill_) playSE(name); };
+    const auto pts = [this](int p) { if (!safeKill_) score_ += p; };
     const auto feetTouch = [&](float x, float feet) { return x + 8.0f >= l && x - 8.0f <= r && feet >= t && feet - 16.0f <= b; };
     const auto can = [&](hit::Rule rule) { return hit::canBeHit(rule, kind, {}); };
-    const auto hitOne = [&](int score) { ++n; playSE("Kicked"); awardKill(score); };
+    const auto hitOne = [&](int score) { ++n; se("Kicked"); awardKill(score); };
     if (can(hit::Rule::Base))  // a squashed mole stays 30 ticks before it goes: hit it once, not every tick
         for (MontyMole& m : b3_.montyMoles)
             if (!m.gone() && !m.squashed() && feetTouch(m.x(), m.y())) { m.bumpDefeat(); hitOne(200); }
@@ -40,12 +43,12 @@ int LevelViewer::attackBatch3Walkers(float l, float t, float r, float b, int kin
         // Chargin' Chuck has 75 HP in 2.1 (factory case 0xbd7) and takes hit::bossDamage per hit like a boss (FUN_004a1420) [C];
         // kind 0x10 zeroes it [C]. One hit per 60-tick flash (ChargingChuck::canHurt).
         for (ChargingChuck& cc : b3_.chucks)
-            if (!cc.defeated() && (kind == hit::Giant || kind == hit::Explosion || cc.canHurt()) && feetTouch(cc.x(), cc.y())) {
+            if (!cc.defeated() && (kind == hit::Giant || kind == hit::Explosion || kind == hit::SafeBlock || cc.canHurt()) && feetTouch(cc.x(), cc.y())) {
                 ++n;
-                if (kind == hit::Giant || kind == hit::Explosion) cc.bumpDefeat();  // 0x10 sent: HP zeroed
-                else if (!cc.hurt(hit::bossDamage(kind, false))) { playSE("HitBlock"); continue; }  // "HitBlock" while he lives [C]
+                if (kind == hit::Giant || kind == hit::Explosion || kind == hit::SafeBlock) cc.bumpDefeat();  // 0x10 sent: HP zeroed
+                else if (!cc.hurt(hit::bossDamage(kind, false))) { se("HitBlock"); continue; }  // "HitBlock" while he lives [C]
                 spawnDeathGhost(3031, "Run", 0x5c, cc.x(), cc.y(), cc.faceLeft(), fromX);
-                score_ += 1900;  // 2000 in all [C]; the ghost gives 100
+                pts(1900);  // 2000 in all [C]; the ghost gives 100
             }
         for (PokeyEnemy& pk : b3_.pokeys)
             if (!pk.defeated() && feetTouch(pk.x(), pk.y())) { pk.bumpDefeat(); hitOne(200); }
@@ -61,9 +64,12 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     const bool allLists = lists == AttackLists::All || lists == AttackLists::NoMain, mainList = lists == AttackLists::All,
                hazards = allLists || lists == AttackLists::Hazards, batch3 = lists != AttackLists::Hazards;
     int n = 0;
+    // A Safe Block kill (safeBlockKill: Demo 2.1 state 0xaa "Dead") makes no sound and gives no points [C].
+    const auto se = [this](const char* name) { if (!safeKill_) playSE(name); };
+    const auto pts = [this](int p) { if (!safeKill_) score_ += p; };
     const auto touch = [&](float x, float feet, float halfW, float h) { return x + halfW >= l && x - halfW <= r && feet >= t && feet - h <= b; };
     const auto can = [&](hit::Rule rule, const hit::Target& tg = {}) { return hit::canBeHit(rule, kind, tg); };
-    const auto hitOne = [&](int score) { ++n; playSE("Kicked"); awardKill(score); };
+    const auto hitOne = [&](int score) { ++n; se("Kicked"); awardKill(score); };
 
     // The main walkers (Goomba, Koopas, Buzzy, Spiny, Piranha, Bullet Bill, Spike Top). Held enemies are Mario's own; a frozen
     // one is an ice block, and Frozen Ice takes only kinds 5 and 0xd (FUN_004f5a70, HitRules FrozenIce) [C].
@@ -234,7 +240,8 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     // a tail swing or an extended Skewer touches him for many ticks, one hit each flash. Boom Boom has 2.1's own 75 HP (Bosses.h),
     // so he takes hit::bossDamage unscaled.
     if (allLists) {
-        const bool zero = kind == hit::Giant || kind == hit::Explosion;  // the blast sends 0x10 too (bosses refuse its 0xc gate)
+        // The blast sends 0x10 too (bosses refuse its 0xc gate); a Safe Block kills any boss outright (state 0xaa) [C].
+        const bool zero = kind == hit::Giant || kind == hit::Explosion || kind == hit::SafeBlock;
         const int dmg = hit::bossDamage(kind, false) * 100;  // Bowser::hurt halves it himself with PowerUp
         for (std::vector<Bowser>* list : {&b2_.bowsers, &b3_.dryBowsers}) {
             const hit::Rule rule = list == &b3_.dryBowsers ? hit::Rule::DryBowser : hit::Rule::Bowser;
@@ -242,24 +249,24 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
                 if (!bw.harmful() || bw.held() || !can(rule) || (!zero && bw.flash() > 0)) continue;
                 if (!touch(bw.x(), bw.y(), bw.halfWidth(), bw.height())) continue;
                 ++n;
-                if (bw.hurt(zero ? bw.hp() * 2 + 2 : dmg)) { playSE("Kicked"); score_ += 5000; }  // more than his HP, PowerUp halving included
-                else playSE("HitBlock");  // vf161: "HitBlock" while he lives
+                if (bw.hurt(zero ? bw.hp() * 2 + 2 : dmg)) { se("Kicked"); pts(5000); }  // more than his HP, PowerUp halving included
+                else se("HitBlock");  // vf161: "HitBlock" while he lives
             }
         }
         for (BowserJr& bj : b3_.bowserJrs) {
             if (bj.defeated() || !can(hit::Rule::BowserJunior) || (!zero && bj.flash() > 0)) continue;
             if (!touch(bj.x(), bj.y(), BowserJr::kHalfWidth, BowserJr::kHeight)) continue;
             ++n;
-            if (zero ? bj.knockOut() : bj.hurt(dmg)) { playSE("Kicked"); score_ += BowserJr::kDeathPoints; }
-            else playSE("HitBlock");
+            if (zero ? bj.knockOut() : bj.hurt(dmg)) { se("Kicked"); pts(BowserJr::kDeathPoints); }
+            else se("HitBlock");
         }
         if (can(hit::Rule::BoomBoom))  // he refuses the tail and the blast's 0xc gate (HitRules)
             for (BoomBoom& bb : b3_.boomBooms) {
-                if (bb.defeated() || bb.spiked() || (!zero && bb.flash() > 0)) continue;  // state 3 refuses every kind (FUN_00491690)
+                if (bb.defeated() || (bb.spiked() && kind != hit::SafeBlock) || (!zero && bb.flash() > 0)) continue;  // state 3 refuses every kind (FUN_00491690); the Safe Block does not ask
                 if (!touch(bb.x(), bb.y(), BoomBoom::kHalfWidth, BoomBoom::kHeight)) continue;
                 ++n;
-                if (zero ? bb.knockOut() : bb.hurt(hit::bossDamage(kind, false))) { playSE("Kicked"); score_ += BoomBoom::kKillPoints; }
-                else playSE("HitBlock");
+                if (zero ? bb.knockOut() : bb.hurt(hit::bossDamage(kind, false))) { se("Kicked"); pts(BoomBoom::kKillPoints); }
+                else se("HitBlock");
             }
     }
     return n;

@@ -1049,6 +1049,7 @@ void LevelViewer::tickCratePieces() {
 // classes just flipped a "gone" flag on a bump: they vanished on the spot (Anthony, rows 56 / 73). One shared path: the body keeps the
 // frame it had, turned upside down, flies up and falls off the screen; the kick sound and 100 points (the stage's combo chain).
 void LevelViewer::spawnDeathGhost(int type, const char* anim, int frame, float x, float feetY, bool faceLeft, float fromX) {
+    if (safeKill_) return;  // a Safe Block kill: the enemy is just gone, in a puff of star dust (updateBlockTiles) [C]
     b3_.deathGhosts.push_back({type, anim, frame, x, feetY, x >= fromX ? 1.0f : -1.0f, -3.0f, !faceLeft, 0});
     playSE("Kicked");
     awardKill(100);
