@@ -1414,6 +1414,8 @@ private:
     int giantTicks_ = 0;   // Mega Mushroom time left
     int clockTicks_ = 0;   // Clock item: enemies stand still
     void updateFormAbilities(bool runPressed);
+    // Mega Mushroom (Beta 6.5 row 175): the blocks his sides and head touch break (LevelViewerPowerUps.cpp).
+    int megaSmash(float aheadX = 0.0f, float aheadY = 0.0f);
     // Flight on a full run meter (Raccoon / Tanooki; LevelViewerPowerUps.cpp).
     void updateFlight();
     bool flying_ = false, flyJumpHeld_ = false, flyWasGround_ = false;
@@ -1638,6 +1640,10 @@ public:
     // Message 0x4a (attack kind `kind`, Crate vf254 / vf61 @005019e0) to every crate whose box touches [l, r] x [t, b]. big = the
     // attacker's +0x7c flag, shoe = a Goomba's Shoe attacker. True when a crate took the attack (vf254 said yes).
     bool attackCrates(float l, float t, float r, float b, int kind, bool big = false, bool shoe = false);
+    // Message 0x4a with attack kind `kind` (game/objects/HitRules.h) to every enemy whose box touches [l, r] x [t, b], each
+    // list gated by its Demo 2.1 canBeHit rule; the ones that take it are knocked away from fromX. withMain = false skips
+    // enemies_ (for callers that keep their own loop for it). Returns how many were hit. (LevelViewerAttack.cpp)
+    int attackEnemies(float l, float t, float r, float b, int kind, float fromX, bool withMain = true);
     size_t crateOtherCount() const { return b3_.crateOthers.size(); }  // tests: held objects of the other lists
     // Adds what broken crates gave back to the stage lists (run once at the end of every tick; tests call it after damageCrate).
     void flushCrateReleases();
