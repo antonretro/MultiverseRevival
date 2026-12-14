@@ -291,33 +291,37 @@ int main(int argc, char** argv) {
     // ---- Toad chosen plays as Toad (#10) ----
     if (want("toad")) {
         Strip s;
-        for (const char* style : {"SMB", "SMB3", "NSMBU"}) {
-            blank(v, style, "toad");
-            v.setCharacter("Toad");
-            v.startPlaytest(6 * 16, static_cast<float>(groundTop(v) * 16));
-            run(v, PlayerInput{}, 20);
-            s.add(v);
-            std::printf("toad %s: character %s picture %s\n", style, v.character().c_str(), v.lastPlayerPicture().image.c_str());
-            CHECK(v.character() == "Toad" || !v.styleRules().characterAllowed("Toad"), "%s: Toad plays as Toad (or the style only allows others)", style);
-        }
+        for (const char* style : {"SMB", "SMB3", "NSMBU", "NSMBWii"})
+            for (const char* who : {"Toad", "YellowToad"}) {
+                blank(v, style, "toad");
+                v.setCharacter(who);
+                v.startPlaytest(6 * 16, static_cast<float>(groundTop(v) * 16));
+                v.setPowerState(true, 0);  // Super: the big form uses his own sheet too
+                run(v, PlayerInput{}, 20);
+                s.add(v);
+                std::printf("toad %s %s: character %s picture %s\n", style, who, v.character().c_str(), v.lastPlayerPicture().image.c_str());
+                CHECK(v.character() == who && v.lastPlayerPicture().image.find("Mario") == std::string::npos,
+                      "%s: %s plays as %s in his own art (roster rule, #10)", style, who, who);
+            }
         s.save("toad_pick");
         // A plain-JSON NSMBU level for the real exe's intro-card shot (--intro <file> with Toad picked).
         blank(v, "NSMBU", "toadcard");
         v.applySettings();
         try { mvr::saveLevel(v.level(), (fs::path(gOut) / "nsmbu_toadcard.sfmb_map").string()); } catch (const std::exception& e) { std::printf("toadcard save: %s\n", e.what()); }
         // Every style: where does a picked Toad play as someone else, and why (style rule or no Toad sprites)?
-        int allowedNoArt = 0, ruled = 0, ok = 0;
-        for (const std::string& style : v.styleNames()) {
-            blank(v, style.c_str(), "toad");
-            v.setCharacter("Toad");
-            v.startPlaytest(6 * 16, static_cast<float>(groundTop(v) * 16));
-            if (v.character() == "Toad") { ++ok; continue; }
-            const bool allowed = v.styleRules().characterAllowed("Toad");
-            if (allowed) ++allowedNoArt; else ++ruled;
-            std::printf("toad sweep %s: plays %s (%s)\n", style.c_str(), v.character().c_str(),
-                        allowed ? (v.characterAvailable("Toad") ? "?" : "style allows Toad but has no Toad sprites") : "style rule");
+        for (const char* who : {"Toad", "Luigi"}) {
+            int ok = 0, swapped = 0;
+            for (const std::string& style : v.styleNames()) {
+                blank(v, style.c_str(), "toad");
+                v.setCharacter(who);
+                v.startPlaytest(6 * 16, static_cast<float>(groundTop(v) * 16));
+                if (v.character() == who) { ++ok; continue; }
+                ++swapped;
+                std::printf("roster sweep %s %s: plays %s (%s)\n", who, style.c_str(), v.character().c_str(),
+                            v.styleCharacterNote().empty() ? "no real art in the style's own folders" : v.styleCharacterNote().c_str());
+            }
+            std::printf("roster sweep %s: %d styles play him, %d swap\n", who, ok, swapped);
         }
-        std::printf("toad sweep: %d styles Toad, %d by style rule, %d without Toad sprites\n", ok, ruled, allowedNoArt);
         v.setCharacter("Mario");
     }
 
