@@ -225,6 +225,7 @@ add_library(mvr_game STATIC
     game/states/LevelViewerClearCondition.cpp
     game/states/LevelViewerBatch2.cpp
     game/states/LevelViewerBatch3.cpp
+    game/states/LevelViewerAttack.cpp
     game/states/LevelViewerCustomEnemy.cpp
     game/states/LevelViewerRoadmap.cpp
     game/states/RoadmapHub.cpp
@@ -945,6 +946,12 @@ add_executable(mvr_batch3_tests tests/batch3_objects_test.cpp)
 target_link_libraries(mvr_batch3_tests PRIVATE mvr_game SDL2::SDL2main)
 if(MINGW)
     target_link_options(mvr_batch3_tests PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+# Interaction matrix (docs/interaction_matrix.md): build/mvr_interaction_tests [game data folder ...] [--shots dir]
+add_executable(mvr_interaction_tests tests/interaction_matrix_test.cpp)
+target_link_libraries(mvr_interaction_tests PRIVATE mvr_game SDL2::SDL2main)
+if(MINGW)
+    target_link_options(mvr_interaction_tests PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 # Yoshi in the play loop (pits, Piranha Plants, shells, run animation): build/mvr_batch3_yoshi_tests [game data folder ...] [--shots dir]
 add_executable(mvr_batch3_yoshi_tests tests/yoshi_play_test.cpp)
