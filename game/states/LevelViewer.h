@@ -323,23 +323,26 @@ public:
     }
     // GameConfig "RoughMovement" (Demo 2.1 +0xc8, FUN_0058ee50 [C]): 0 off, 1 the style's own, 2 on. On, while playing,
     // every sprite is drawn at a whole game pixel (FUN_0059caf0 cuts x / y to int).
-    // 1 "Style default" reads the style's ThemeSettings key of the same name (2.1's theme byte +0x138; the key name [I]).
+    // 1 "Style default" reads the style's ThemeSettings "ForceRoughMovement" (theme +0x138, reader _global.c:336920 [C];
+    // the 2.1 SMB file says false).
     void setRoughMovement(int mode) { roughMode_ = mode; }
-    bool roughMovement() const { return roughMode_ == 2 || (roughMode_ == 1 && themeSettings_.rawValue("RoughMovement", false)); }
+    bool roughMovement() const { return roughMode_ == 2 || (roughMode_ == 1 && themeSettings_.rawValue("ForceRoughMovement", false)); }
     // GameConfig "LimitSpriteCount" (Demo 2.1 +0xcc): 2 = at most 196 sprites (0xc4), over it hazards / gizmos / items /
     // enemies / projectiles / pipes flicker by chance while playing (engine/render/TextureCache.h beginSpriteFrame).
-    // 1: the style's own count (theme int +0x13c, key [I]); 0 there = no limit.
+    // 1: the style's ThemeSettings "FlickerSafeSpriteCount" (theme int +0x13c, reader _global.c:336923 [C]); 0 = no limit
+    // (the 2.1 SMB file says 0).
     void setLimitSprites(int mode) { limitMode_ = mode; }
     int spriteLimit() const {
-        return limitMode_ == 2 ? 196 : limitMode_ == 1 ? std::max(0, themeSettings_.rawValue("LimitSpriteCount", 0)) : 0;
+        return limitMode_ == 2 ? 196 : limitMode_ == 1 ? std::max(0, themeSettings_.rawValue("FlickerSafeSpriteCount", 0)) : 0;
     }
     // GameConfig "ObjectShadow" (Demo 2.1 +0xc0, FUN_005959f0 [C]): 0 off, 1 the style's ThemeSettings "ObjectShadow" (the
     // only 2.1 style file, SMB, says false), 2 on. Shadows only while playing (2.1's Game +0xf0, "running").
-    // 3DS / Wii: "Style default" is off there (ours [I]: the extra layer target is not worth it on those GPUs).
+    // 3DS / Wii: always off and no Options row (ours [I]: the extra layer target is not worth it on those GPUs; a PC config
+    // copied over with "On" does not turn it on either).
     void setObjectShadow(int mode) { shadowMode_ = mode; }
     bool objectShadow() const {
 #if defined(__3DS__) || defined(__WII__)
-        return shadowMode_ == 2;
+        return false;
 #else
         return shadowMode_ == 2 || (shadowMode_ == 1 && themeSettings_.rawValue("ObjectShadow", false));
 #endif

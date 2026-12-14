@@ -623,6 +623,45 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
             v.tick();
             v.setTestInput({});
             CHECK(!v.playerForTests().spinJump(), "spin jump: with the card off Spin does not spin jump");
+            // Options > Spin-jump key "Up + Jump" (Demo 2.1 SpinJumpKeyType 1): Up held as Jump is pressed spins; a Trampoline
+            // launch with Up held (no new Jump press) stays the full launch, not a -4.0 spin (review of b65-ui-b11).
+            {
+                v.setSpinKeyTypes(1, 0);
+                v.newLevel("spin up+jump");
+                v.levelData()["AbilityFlag"] = 0x2;
+                v.startPlaytest(60, 208);
+                v.applyAbilities();
+                v.setTestInput({}); v.tick();
+                PlayerInput upJump;
+                upJump.up = true;
+                upJump.jump = true;
+                v.setTestInput(upJump);
+                v.tick();
+                v.tick();
+                CHECK(v.playerForTests().spinJump(), "Spin-jump key Up + Jump: Up held as Jump is pressed starts a spin jump");
+                v.setTestInput({});
+                for (int i = 0; i < 120; ++i) v.tick();
+                v.newLevel("spring up held");
+                v.levelData()["AbilityFlag"] = 0x2;
+                v.levelData()["EventObject"] = nlohmann::json::array({{{"Type", 6008}, {"X", 200.0}, {"Y", 208.0}}});
+                v.objectsChanged();
+                v.startPlaytest(200, 100);
+                v.applyAbilities();
+                PlayerInput upOnly;
+                upOnly.up = true;
+                v.setTestInput(upOnly);
+                float minY = 1e9f;
+                bool spun = false;
+                for (int i = 0; i < 200; ++i) {
+                    v.tick();
+                    spun = spun || v.playerForTests().spinJump();
+                    if (i > 40) minY = std::fmin(minY, v.playerY());
+                }
+                v.setTestInput({});
+                CHECK(!spun, "Spin-jump key Up + Jump: a Trampoline launch with Up held is not a spin jump");
+                CHECK(minY < 176 - 60, "...and the launch keeps its full height (about 7.4 high)");
+                v.setSpinKeyTypes(0, 0);
+            }
             // Spin stomp = the Yoshi stomp (attack kind 4): a Goomba is finished outright (gone, not squashed); a Spiny is
             // bounced off unhurt.
             for (const int type : {3001, 3018}) {  // Goomba, Spiny

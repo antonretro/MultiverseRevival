@@ -224,7 +224,11 @@ static bool flickerSkip() {
     ++gSpriteCount;
     if (gFlickerScope != 2 || gSpriteLimit <= 0 || gSpriteLast <= gSpriteLimit) return false;
     const float n = static_cast<float>(gSpriteLast);
-    return static_cast<float>(std::rand() % 100) < (n - static_cast<float>(gSpriteLimit)) / n * 100.0f;
+    // Its own little LCG (review): std::rand() is also the simulation's (Mystery Mushroom costume pick, crate debris), so
+    // drawing must not move it, or a live clear run would depend on how often frames are drawn.
+    static uint32_t seed = 0x2F6E2B1u;
+    seed = seed * 1664525u + 1013904223u;
+    return static_cast<float>((seed >> 16) % 100u) < (n - static_cast<float>(gSpriteLimit)) / n * 100.0f;
 }
 void worldSubpixel(double& ox, double& oy) { ox = gSubX; oy = gSubY; }
 
@@ -310,6 +314,7 @@ struct ShadowCopy {
     SDL_FRect dst;
     double angle;
     int flip;
+    Uint8 alpha;  // the picture's own alpha mod as drawn (a fading object casts a fading shadow)
 };
 std::vector<ShadowCopy> gShadowCopies;
 bool gShadowLayer = false;
@@ -322,7 +327,10 @@ SDL_FRect rectF(const SDL_Rect& d) {
 }
 void shadowCapture(SDL_Renderer* r, SDL_Texture* t, const SDL_Rect* s, const SDL_FRect& d, double angle, int flip) {
     if (!gShadowLayer || gShadowScope == 0 || !t || !r || SDL_GetRenderTarget(r) != gLayer) return;
-    gShadowCopies.push_back({t, s ? *s : SDL_Rect{}, s != nullptr, d, angle, flip});
+    Uint8 a = 255;
+    SDL_GetTextureAlphaMod(t, &a);
+    if (a == 0) return;
+    gShadowCopies.push_back({t, s ? *s : SDL_Rect{}, s != nullptr, d, angle, flip, a});
 }
 }  // namespace
 
@@ -526,7 +534,7 @@ void endShadowLayer(SDL_Renderer* r) {
         SDL_GetTextureAlphaMod(sc.t, &a0);
         SDL_GetTextureBlendMode(sc.t, &bm);
         SDL_SetTextureColorMod(sc.t, c, c, c);
-        SDL_SetTextureAlphaMod(sc.t, a);
+        SDL_SetTextureAlphaMod(sc.t, static_cast<Uint8>(a * sc.alpha / 255));
         SDL_SetTextureBlendMode(sc.t, SDL_BLENDMODE_BLEND);
         SDL_FRect d = sc.dst;
         d.x += 3.0f;

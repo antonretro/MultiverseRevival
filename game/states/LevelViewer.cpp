@@ -5086,7 +5086,8 @@ void LevelViewer::tick() {
         if (player_.swimming() || player_.inWater()) {
             player_.setSpinJump(false);
             if (input_.jump && !prevJumpHeld_ && player_.vy() < prevVy) playSE("SwimJump");
-        } else if (wasOnGround && !player_.onGround() && player_.vy() < 0 && upSpinJump) {
+        } else if (wasOnGround && !player_.onGround() && player_.vy() < 0 && upSpinJump && input_.jump && !prevJumpHeld_) {
+            // (only a jump the player just pressed: a spring / launcher take-off with Up held stays that launch, review)
             player_.setSpinJump(true);  // state 0x1b: vy -4.0 and "JumpSpin", as the Spin button's spin jump below
             player_.push(player_.vx(), -4.0f);
             playSE("JumpSpin");

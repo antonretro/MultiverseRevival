@@ -599,6 +599,8 @@ void AppContext::applyWindow() {
         SDL_SetWindowSize(w, args.forceW, args.forceH);
         SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
         if (args.hidden) SDL_HideWindow(w);  // --hidden: a screenshot run does not show a window on the desktop
+        windowPlaced = true;  // (noteWindowSpot ignores --size runs anyway)
+        windowZoomApplied = config.zoom;
     } else if (!config.fullscreen) {
         // Window memory (Demo 2.1 "WindowRect"): at start the window opens where it was closed, if that spot is still on a
         // screen (its top 40 px at least 100 x 20 px inside a display's usable area; too big = cut to that display).
@@ -626,9 +628,11 @@ void AppContext::applyWindow() {
             SDL_SetWindowSize(w, mvr::Window::kVirtualWidth * config.zoom, mvr::Window::kVirtualHeight * config.zoom);
             SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
         }
+        // Only here (review): a game started borderless has placed nothing yet, so leaving full screen later still opens the
+        // saved spot, and the exit save never writes the unplaced creation spot over it.
+        windowPlaced = true;
+        windowZoomApplied = config.zoom;
     }
-    windowPlaced = true;
-    windowZoomApplied = config.zoom;
 }
 
 void AppContext::noteWindowSpot(unsigned char ev) {

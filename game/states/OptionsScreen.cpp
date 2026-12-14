@@ -62,7 +62,9 @@ const std::vector<RowDef>& rowDefs() {
         {O::kPixelPerfect, O::kTabVideo, "PICTURE"},
         {O::kRoughMovement, O::kTabVideo, "PICTURE"},
         {O::kLimitSprites, O::kTabVideo, "PICTURE"},
-        {O::kObjectShadow, O::kTabVideo, "PICTURE"},
+#if !defined(__3DS__) && !defined(__WII__)
+        {O::kObjectShadow, O::kTabVideo, "PICTURE"},  // 3DS / Wii: no row, shadows stay off there (LevelViewer::objectShadow)
+#endif
         {O::kHdTextures, O::kTabVideo, "PICTURE"},
         {O::kFrameRate, O::kTabVideo, "PERFORMANCE"},
         {O::kVSync, O::kTabVideo, "PERFORMANCE"},

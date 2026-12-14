@@ -87,6 +87,8 @@ constexpr uint32_t kExtraCps[] = {0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D
 
 TrueTypeFont::~TrueTypeFont() {
     if (texture_) SDL_DestroyTexture(texture_);
+    for (SDL_Texture* m : mips_)
+        if (m) SDL_DestroyTexture(m);
     for (SDL_Texture* p : pages_) SDL_DestroyTexture(p);
 }
 
@@ -125,7 +127,11 @@ std::unique_ptr<TrueTypeFont> TrueTypeFont::load(SDL_Renderer* r, const std::vec
             // Linear filtering must blend white coverage with transparent white, not black.
             atlas.assign(static_cast<size_t>(W) * H * 4, 255);
             for (size_t i = 3; i < atlas.size(); i += 4) atlas[i] = 0;
-            int penX = 1, penY = 1, rowH = 0;
+            // Glyphs start on multiples of 4 with 8+ texels between them: at the 1/4 mip every glyph keeps its own cells plus
+            // the transparent border texel drawOnce draws around it.
+            constexpr int kPad = 8;
+            auto up4 = [](int v) { return (v + 3) & ~3; };
+            int penX = kPad, penY = kPad, rowH = 0;
             failed = false;
             for (uint32_t c : cps) {
                 if (failed) break;
@@ -142,12 +148,12 @@ std::unique_ptr<TrueTypeFont> TrueTypeFont::load(SDL_Renderer* r, const std::vec
                 g.w = gw;
                 g.h = gh;
                 if (gw > 0 && gh > 0 && bmp) {
-                    if (penX + gw + 1 > W) {
-                        penX = 1;
-                        penY += rowH + 1;
+                    if (penX + gw + kPad > W) {
+                        penX = kPad;
+                        penY = up4(penY + rowH + kPad);
                         rowH = 0;
                     }
-                    if (penY + gh + 1 > H) {
+                    if (penY + gh + kPad > H) {
                         failed = true;
                     } else {
                         for (int y = 0; y < gh; ++y)
@@ -161,7 +167,7 @@ std::unique_ptr<TrueTypeFont> TrueTypeFont::load(SDL_Renderer* r, const std::vec
                         g.v0 = static_cast<float>(penY) / H;
                         g.u1 = static_cast<float>(penX + gw) / W;
                         g.v1 = static_cast<float>(penY + gh) / H;
-                        penX += gw + 2;
+                        penX = up4(penX + gw + kPad);
                         rowH = std::max(rowH, gh);
                     }
                 }
@@ -177,6 +183,29 @@ std::unique_ptr<TrueTypeFont> TrueTypeFont::load(SDL_Renderer* r, const std::vec
         SDL_UpdateTexture(font->texture_, nullptr, atlas.data(), W * 4);
         SDL_SetTextureBlendMode(font->texture_, SDL_BLENDMODE_BLEND);
         SDL_SetTextureScaleMode(font->texture_, SDL_ScaleModeLinear);
+        // Mips (desktop atlases only; the 3DS / Wii 22 px atlas is never shrunk much and memory is tight there).
+        if (font->atlasPx_ > 32) {
+            std::vector<unsigned char> level = atlas;
+            int lw = W, lh = H;
+            for (SDL_Texture*& mip : font->mips_) {
+                const int nw = lw / 2, nh = lh / 2;
+                std::vector<unsigned char> next(static_cast<size_t>(nw) * nh * 4, 255);
+                for (int y = 0; y < nh; ++y)
+                    for (int x = 0; x < nw; ++x) {
+                        auto al = [&](int px, int py) { return static_cast<int>(level[(static_cast<size_t>(py) * lw + px) * 4 + 3]); };
+                        next[(static_cast<size_t>(y) * nw + x) * 4 + 3] = static_cast<unsigned char>(
+                            (al(2 * x, 2 * y) + al(2 * x + 1, 2 * y) + al(2 * x, 2 * y + 1) + al(2 * x + 1, 2 * y + 1) + 2) / 4);
+                    }
+                mip = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, nw, nh);
+                if (!mip) break;
+                SDL_UpdateTexture(mip, nullptr, next.data(), nw * 4);
+                SDL_SetTextureBlendMode(mip, SDL_BLENDMODE_BLEND);
+                SDL_SetTextureScaleMode(mip, SDL_ScaleModeLinear);
+                level.swap(next);
+                lw = nw;
+                lh = nh;
+            }
+        }
         return font;
     }
     return nullptr;
@@ -310,7 +339,14 @@ void TrueTypeFont::drawOnce(SDL_Renderer* r, std::string_view text, float x, flo
         SDL_SetTextureColorMod(t, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
         SDL_SetTextureAlphaMod(t, (c >> 24) & 0xFF);
     };
-    tint(texture_, argb);
+    // Mip level: atlas texels per drawn device pixel (the kit draws with the renderer scale = the UI scale). 1/2 from 2x
+    // shrink, 1/4 from 4x, so linear filtering never skips more than about one texel (thin stems keep their ink).
+    float rsx = 1, rsy = 1;
+    SDL_RenderGetScale(r, &rsx, &rsy);
+    const float shrink = static_cast<float>(atlasPx_) / std::max(0.01f, size * std::max(rsx, rsy));
+    const int mip = shrink >= 4.0f && mips_[1] ? 2 : shrink >= 2.0f && mips_[0] ? 1 : 0;
+    SDL_Texture* const mainTex = mip == 0 ? texture_ : mips_[mip - 1];
+    tint(mainTex, argb);
     for (SDL_Texture* p : pages_) tint(p, argb);
     float pen = x;
     for (uint32_t cp : cps) {
@@ -318,17 +354,34 @@ void TrueTypeFont::drawOnce(SDL_Renderer* r, std::string_view text, float x, flo
         if (!gp) continue;
         const Glyph& g = *gp;
         if (g.w > 0 && g.h > 0) {
-            SDL_Texture* tex = g.page < 0 ? texture_ : pages_[static_cast<size_t>(g.page)];
-            const int tw = g.page < 0 ? atlasW_ : 1024, th = g.page < 0 ? atlasH_ : 1024;
-            const SDL_Rect src{static_cast<int>(std::lround(g.u0 * tw)), static_cast<int>(std::lround(g.v0 * th)), g.w, g.h};
+            SDL_Texture* tex = g.page < 0 ? mainTex : pages_[static_cast<size_t>(g.page)];
+            const int lv = g.page < 0 ? mip : 0;
+            const int page = atlasPx_ <= 32 ? 512 : 1024;  // fallback pages (rasterise): never mipped
+            const int tw = g.page < 0 ? atlasW_ : page, th = g.page < 0 ? atlasH_ : page;
+            // At a mip level the glyph's cells are the baked ones >> level (they start on multiples of 4), rounded out.
+            const int sx0 = static_cast<int>(std::lround(g.u0 * tw)), sy0 = static_cast<int>(std::lround(g.v0 * th));
+            SDL_Rect src{sx0 >> lv, sy0 >> lv, ((sx0 + g.w + (1 << lv) - 1) >> lv) - (sx0 >> lv),
+                         ((sy0 + g.h + (1 << lv) - 1) >> lv) - (sy0 >> lv)};
+            // Main atlas: one transparent texel around the glyph. A thin letter (l, i) drawn small is a quad about one device
+            // pixel wide; one that covers no pixel centre is not drawn at all (GPU fill rule; the software renderer rounds it
+            // to nothing): "The  anguage" at 720p. The border keeps the quad wide enough; the ink stays where it was.
+            const int bd = g.page < 0 ? 1 : 0;
+            src.x -= bd;
+            src.y -= bd;
+            src.w += 2 * bd;
+            src.h += 2 * bd;
             // Keep glyph geometry fractional until SDL applies the physical UI scale.
             // Rounding at UI-unit resolution deforms small letters and their spacing.
-            const SDL_FRect dst{pen + g.xoff * s, baseline + g.yoff * s, g.w * s, g.h * s};
+            // (a mip cell rounded out covers (src << lv) baked texels: the destination grows by the same part, so ink stays put)
+            const float cw = static_cast<float>(src.w << lv), ch = static_cast<float>(src.h << lv);
+            const float edge = static_cast<float>(bd << lv);  // the border, in baked texels
+            const SDL_FRect dst{pen + (g.xoff - edge) * s, baseline + (g.yoff - edge) * s,
+                                (lv || bd ? cw : static_cast<float>(g.w)) * s, (lv || bd ? ch : static_cast<float>(g.h)) * s};
             SDL_RenderCopyF(r, tex, &src, &dst);
         }
         pen += g.advance * s;
     }
-    tint(texture_, 0xFFFFFFFFu);
+    tint(mainTex, 0xFFFFFFFFu);
     for (SDL_Texture* p : pages_) tint(p, 0xFFFFFFFFu);
 }
 
