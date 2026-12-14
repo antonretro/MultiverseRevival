@@ -428,7 +428,7 @@ void TextureCache::setSearchTiers(std::vector<std::vector<std::string>> tiers) {
 }
 
 std::string TextureCache::pathOf(const std::string& name) const {
-    for (const auto& dir : dirs_) {
+    for (const auto& dir : dirsFor(name)) {
         const auto p = std::filesystem::path(dir) / (name + ".png");
         if (vfs::exists(p)) return p.string();
     }
@@ -439,7 +439,7 @@ bool TextureCache::exists(const std::string& name) const {
     if (auto it = cache_.find(name); it != cache_.end()) return it->second != nullptr;
     if (auto it = exists_.find(name); it != exists_.end()) return it->second;
     bool found = false;
-    for (const auto& dir : dirs_)
+    for (const auto& dir : dirsFor(name))
         if (vfs::exists(std::filesystem::path(dir) / (name + ".png"))) { found = true; break; }
     exists_[name] = found;
     return found;
@@ -721,7 +721,7 @@ SDL_Texture* TextureCache::get(const std::string& name) {
         ~Log() { if (on) SDL_Log("  texture %s: %.1f ms", name.c_str(), (SDL_GetPerformanceCounter() - t0) * 1000.0 / SDL_GetPerformanceFrequency()); }
     } log{timing, t0, name};
     SDL_Texture* tex = nullptr;
-    for (const auto& dir : dirs_) {
+    for (const auto& dir : dirsFor(name)) {
         auto p = std::filesystem::path(dir) / (name + ".png");
         if (!vfs::exists(p)) continue;
         // Row 41: a picture over the GPU's size limit is stored smaller (textureFromSurfaceFitted) instead of failing; the

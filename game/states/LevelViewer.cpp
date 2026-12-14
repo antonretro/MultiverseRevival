@@ -413,12 +413,31 @@ void LevelViewer::setupLevel() {
     // with a real Toad sheet refused him). Never a hero built from Mario: no own sheet, no entry. A lifted hero also gets the
     // style's listed suits he has his own sheet for ("Luigi:Ice" when LuigiIce exists). Yellow Toad follows Toad. A pack's own
     // hero list (SMB1 Reimagined = Mario only) still narrows the roster below.
+    // A style with no hero art of its own borrows a sibling's REAL sheets (release coordinator, Dec 14, under the roster rule):
+    // kHeroBorrow below. Delete a row to put that style back to Mario only.
+    heroDirs_.clear();
+    {
+        static const struct { const char* style; const char* from; } kHeroBorrow[] = {
+            {"SMBLL", ""},         // the SMB1 Luigi / Toad / Yellow Toad (shared Resources/Sprite): same NES art family
+            {"NSMBW", "NSMBWii"},  // MultiverseRestored's NSMBW pack has no Toad: the real NSMBWii Toad, same game
+        };
+        for (const auto& b : kHeroBorrow) {
+            if (style != b.style) continue;
+            if (*b.from == '\0')
+                for (const auto& root : roots) heroDirs_.push_back((fs::path(root) / "Resources" / "Sprite").string());
+            else
+                for (const fs::path& f : StyleCatalog::styleFolders(roots, b.from)) heroDirs_.push_back((f / "Sprite").string());
+        }
+        heroDirs_.erase(std::remove_if(heroDirs_.begin(), heroDirs_.end(), [](const std::string& d) { return !vfs::exists(d); }), heroDirs_.end());
+    }
     if (!styleRules_.allCharacters) {
         const auto ownArt = [&](const std::string& sheet) {
             for (const std::string& st : {style, base})
                 if (!st.empty())
                     for (const fs::path& f : StyleCatalog::styleFolders(roots, st))
                         if (vfs::exists(f / "Sprite" / (sheet + ".sprite"))) return true;
+            for (const std::string& d : heroDirs_)
+                if (vfs::exists(fs::path(d) / (sheet + ".sprite"))) return true;
             return false;
         };
         std::vector<std::string> marioSuits;
@@ -3104,6 +3123,7 @@ SpriteSheet LevelViewer::loadCharacterSheet(const char* marioSheet, const std::s
         return false;
     };
     std::string name = marioSheet;
+    std::string borrowDir;  // the borrowed sheet's folder: its picture is pinned there, over a same-named one in SMB
     if (who != "Mario") {
         std::vector<std::string> tries{character::sheetFor(who, marioSheet), character::sheetFor(who, "MarioSmall")};  // own art first
         if (who == "YellowToad")  // no yellow sheet: the blue one
@@ -3111,13 +3131,19 @@ SpriteSheet LevelViewer::loadCharacterSheet(const char* marioSheet, const std::s
         bool found = false;
         for (const std::string& t : tries)
             if (ownSheet(t)) { name = t; found = true; break; }
+        for (const std::string& t : tries)  // then the sheets this style borrows (heroDirs_: kHeroBorrow in setupLevel)
+            for (const std::string& d : heroDirs_)
+                if (!found && vfs::exists(fs::path(d) / (t + ".sprite"))) { name = t; borrowDir = d; found = true; }
         if (!found) {  // then the shared sheets (the SMB1 heroes)
             if (hasSheet(character::sheetFor(who, marioSheet))) name = character::sheetFor(who, marioSheet);
             else if (who == "YellowToad" && hasSheet(character::sheetFor("Toad", marioSheet))) name = character::sheetFor("Toad", marioSheet);
         }
     }
     SpriteSheet s;
-    if (const SpriteSheet* found = objectSheet(name)) s = *found;
+    if (!borrowDir.empty()) {
+        try { s = loadSprite(borrowDir, name); } catch (const std::exception& ex) { SDL_Log("%s.sprite: %s", name.c_str(), ex.what()); }
+        if (textures_) textures_->pin(s.image.empty() ? name : s.image, borrowDir);
+    } else if (const SpriteSheet* found = objectSheet(name)) s = *found;
     if (s.animations.empty())
         for (const auto& root : dataDirs_) {
             const fs::path dir = fs::path(root) / "Resources" / "Sprite";

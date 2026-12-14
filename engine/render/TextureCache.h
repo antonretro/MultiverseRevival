@@ -65,6 +65,9 @@ public:
     static bool hasHdPartner(SDL_Texture* tex);  // an @2x partner is registered for this picture (audits / proof logs)
     bool exists(const std::string& name) const;  // a <name>.png in any search folder (no loading)
     std::string pathOf(const std::string& name) const;  // the <name>.png get() would load ("" if none)
+    // One picture looked up in `dir` before the search folders (a style borrowing another style's hero sheet: NSMBW wears
+    // NSMBWii's ToadSmall, not the SMB folder's 8-bit one of the same name). Set before the picture is first drawn.
+    void pin(const std::string& name, const std::string& dir) { pinned_[name] = dir; exists_.erase(name); }
 
     // A themed sheet image, the original's way (Demo FUN_00613950 -> FUN_00613c90 / FUN_00613210, confirmed):
     // for each folder group: <base><suffix> for every suffix in order, then <base>Overworld, then <plain> (the sheet's
@@ -86,6 +89,14 @@ private:
     std::vector<std::string> dirs_;
     std::vector<std::vector<std::string>> tiers_;
     std::unordered_map<std::string, SDL_Texture*> cache_;
+    std::unordered_map<std::string, std::string> pinned_;  // pin(): picture name -> the folder it comes from first
+    std::vector<std::string> dirsFor(const std::string& name) const {
+        auto it = pinned_.find(name);
+        if (it == pinned_.end()) return dirs_;
+        std::vector<std::string> d{it->second};
+        d.insert(d.end(), dirs_.begin(), dirs_.end());
+        return d;
+    }
     mutable std::unordered_map<std::string, bool> exists_;
     mutable std::unordered_map<std::string, Found> themed_;  // findThemed answers (it is asked per tile per frame)
     bool hd_ = false;

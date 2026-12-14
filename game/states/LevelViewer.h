@@ -767,6 +767,7 @@ private:
     std::vector<std::string> dataDirs_;     // all data folders
     std::vector<size_t> levelRoots_;        // per level: index into dataDirs_
     std::vector<std::string> spriteDirs_;   // sprite search order for the open level (style first)
+    std::vector<std::string> heroDirs_;     // hero sheets this style borrows from another style (kHeroBorrow, LevelViewer.cpp)
     StyleRules styleRules_;
     std::string styleCharacterNote_;  // styleCharacterNote()
     std::string chosenCharacter_ = "Mario";  // GameConfig choice
