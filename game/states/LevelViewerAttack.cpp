@@ -157,14 +157,20 @@ int LevelViewer::attackEnemies(float l, float t, float r, float b, int kind, flo
     knockOut(b1_.thwomps, hit::Rule::Thwomp, always,
              [](const Thwomp& o, float& bl, float& bt, float& br, float& bb) { o.box(bl, bt, br, bb); },
              [&](const Thwomp& o) { spawnDeathGhost(3024, "Idle", o.frame(), o.x(), o.y(), o.direction() != 3, fromX); });
-    knockOut(b1_.podoboos, hit::Rule::Podoboo, always, feetBox(8.0f, 16.0f),
+    knockOut(b1_.podoboos, hit::Rule::Podoboo, always, feetBox(Podoboo::kHalfWidth, Podoboo::kHeight),
              [&](const Podoboo& o) { spawnDeathGhost(3007, "Idle", o.frame(), o.x(), o.y(), true, fromX); });
     knockOut(b3_.boulders, hit::Rule::Boulder, [](const BoulderEnemy& o) { return !o.gone(); }, feetBox(8.0f, 16.0f),
              [&](const BoulderEnemy& o) { spawnDeathGhost(3075, "Idle", 0xb5, o.x(), o.y(), false, fromX); });
     knockOut(rotoDiscs_, hit::Rule::RotoDisc, always, feetBox(8.0f, 16.0f),
              [&](const RotoDisc& o) { spawnDeathGhost(3064, "Idle", o.frame(tick_), o.x(), o.y(), false, fromX); });
-    knockOut(b3_.stretches, hit::Rule::Stretch, [](const StretchEnemy& o) { return o.emerged(); }, feetBox(8.0f, 16.0f),
-             [&](const StretchEnemy& o) { spawnDeathGhost(3044, "Idle", 172, o.x(), o.y(), player_.x() > o.x(), fromX); });
+    // Stretch: marked Gone, not erased here, so the clear-condition scan sees it go down (scanDown counts list elements).
+    if (can(hit::Rule::Stretch))
+        for (StretchEnemy& o : b3_.stretches)
+            if (o.emerged() && touch(o.x(), o.y(), 8.0f, 16.0f)) {
+                spawnDeathGhost(3044, "Idle", 172, o.x(), o.y(), player_.x() > o.x(), fromX);
+                o.knockOut();
+                ++n;
+            }
     knockOut(b3_.rugbyBalls, hit::Rule::RugbyBall, [](const RugbyBallEnemy& o) { return !o.gone(); }, feetBox(6.0f, 8.0f),
              [&](const RugbyBallEnemy& o) {
                  spawnDeathGhost(3076, "PassinBall", 20, o.x(), o.y(), false, fromX);
