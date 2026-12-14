@@ -362,7 +362,8 @@ void Enemy::tick(const CollisionFn& c, float stageGravity, float marioX, float m
             vx_ = 0;        // no attacker: no sideways push [C]
             return;
         }
-        if (y_ > levelBottom_ + 64) state_ = State::Gone;
+        // Sunk out of the stage: counted as knocked away (a defeat for the clear conditions, as a burnt one is), then Gone.
+        if (y_ > levelBottom_ + 64) { liquidSink_ = false; state_ = State::KnockedAway; vx_ = 0; vy_ = 0; }
         return;
     }
     if (state_ == State::KnockedAway) {  // falls through everything

@@ -4056,7 +4056,7 @@ void LevelViewer::updateEnemies() {
         // traced (E:/mvr_tmp/gameplay/orig_throw_galoomba_*.csv): state 0x47 knocks out the Goomba / Galoomba it touches (state
         // 0x4a, vx 1.0 away), even late in its bounces, and its own vx turns back (1.97 -> -1.97).
         const bool galoombaShot = s.thrown() && s.state() == Enemy::State::Shell;
-        if ((s.state() != Enemy::State::ShellSliding && !galoombaShot) || s.frozen() || s.held()) continue;
+        if ((s.state() != Enemy::State::ShellSliding && !galoombaShot) || s.frozen() || s.held() || s.sinkingInLiquid()) continue;
         bool hitAny = false;
         if (!galoombaShot)  // crates: the kicked shell's attack only (a Galoomba's on crates is not read)
         // Crates: a kicked Koopa / Red Koopa / Buzzy / Dry Bones shell (vf130 / vf186 -> FUN_004686a0) sends attack kind 5 to the
@@ -4118,6 +4118,7 @@ void LevelViewer::updateEnemies() {
         if (e.state() == Enemy::State::Gone || e.state() == Enemy::State::KnockedAway || e.state() == Enemy::State::Squashed) continue;
         if (e.held()) continue;  // the shell in his hands (updateCarry)
         if (e.bubbled()) continue;  // inside a Bubble Flower bubble (LevelViewerBubbles.cpp): the bubble is what Mario touches
+        if (e.sinkingInLiquid() && starTicks_ == 0) continue;  // sinking in lava / poison: no stomp, kick or carry (review) [I]
         if (carryCooldown_ > 0 && releasedEnemy_ == static_cast<int>(&e - enemies_.data())) continue;  // just let go: 16 ticks untouched [C]
         const bool frozenSolid = e.frozen();  // frozen enemies are solid: the terrain box touches them
         const bool overlapX = frozenSolid ? std::fabs(e.x() - px) < e.solidHalfWidth() + player_.halfWidth()

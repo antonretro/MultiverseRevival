@@ -85,7 +85,7 @@ public:
     // Turtle / PowBlock / PSwitch / Bobomb answer too) says yes while it is stunned (+0x88 == 0) or being stomped (state 0x38),
     // with no timer [C, 7.8 R6818 Galoomba.c @0048ee40].
     bool canBePickedUp() const {
-        if (!hasShell() || state_ != State::Shell || held_ || frozen()) return false;
+        if (!hasShell() || state_ != State::Shell || held_ || frozen() || liquidSink_) return false;  // not while sinking (review)
         return galoomba() || shellAge_ >= kCarryAfterStomp;
     }
     bool held() const { return held_; }
@@ -119,6 +119,7 @@ public:
         if (liquidSink_ || held_ || state_ == State::Gone || state_ == State::KnockedAway) return;
         liquidSink_ = true;
         bubbled_ = false;
+        if (state_ == State::ShellSliding) state_ = State::Shell;  // a kicked shell stops there: no longer a projectile
         vx_ = 0;
         vy_ = kLiquidSinkVy;
     }
@@ -155,6 +156,7 @@ public:
     static constexpr int kIceLife = 600, kIceMeltTicks = 60;
     static constexpr float kIceMargin = 16.0f;
     void freeze(int ticks) {
+        if (liquidSink_) return;  // sinking in lava / poison: past freezing (state 0x4e) [I]
         if (!frozen()) { thawVx_ = vx_; iceThrown_ = false; }
         frozenTicks_ = std::max(0, ticks);
     }

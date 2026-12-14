@@ -57,9 +57,13 @@ public:
     void tick(const CollisionFn& collisionAt, float stageGravity, const std::vector<SolidBox>* boxes = nullptr);
     // Lava or poison (Demo 2.1 FUN_00564970: the Mushroom is one of its classes -> 0x4e, vx 0, vy +0.15) [C]: it sinks; at a
     // solid tile under the liquid it is gone (2.1 burns it; the item's own burnt look is not read) [I]. Only an item that moves:
-    // a placed coin or a "stays still" item stays where the stage author put it [I].
+    // a "stays still" item stays where the stage author put it [I].
     void sinkInLiquid() {
-        if (liquidSink_ || state_ != State::Active || still_ || (kind_ == Kind::Coin && placed_)) return;
+        // Only the walkers / bouncers (Mushrooms, 1-Up, Star): an item that stands where it is put (coins, Key, Big Coin,
+        // flowers, suits, Heart Container, Clock) stays, so a Key in a lava room cannot be lost (review) [I].
+        const bool mover = kind_ == Kind::Mushroom || kind_ == Kind::OneUp || kind_ == Kind::PoisonMushroom ||
+                           kind_ == Kind::RottenMushroom || kind_ == Kind::Star;
+        if (liquidSink_ || state_ != State::Active || still_ || !mover) return;
         liquidSink_ = true;
         vx_ = 0;
         vy_ = 0.15f;
