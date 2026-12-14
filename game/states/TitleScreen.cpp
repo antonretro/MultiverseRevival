@@ -242,6 +242,20 @@ int TitleScreen::logoOffsetY() const {
 
 // Hit rects in kit units (u) for a canvas w x h u. Vertical plan on 240 u: top bar 8..26, logo, the tile row at 52 % of the
 // height, name + hint + dots under it, footer lines in the last 24 u. (Ours; the proportions follow site/mockups/title.html.)
+// Do the mode names fit a card this wide? Small screens (the pixel canvas) only show names when the longest one fits at the
+// readable minimum with 5 u to spare (Beta 6.5 row 168); elsewhere a name shrinks to fit. Layout and drawing share this.
+static bool cardNamesFit(float cardW) {
+    if (!kit::canvas().pixel) return true;
+    const float room = cardW - 4.0f - 2.0f;
+    for (const TitleScreen::Item m : kModes)
+        if (kit::textW(modeName(m), 0.1f, kit::Weight::Heavy) > room - 5.0f) return false;
+    return true;
+}
+
+// The name band under a card's picture (Anthony, Beta 6.5: no text on top of the pictures): about a quarter of the picture's
+// height, as the strip over it was.
+static float cardBandH(float picH) { return std::round((picH + 4.0f) * 0.26f); }
+
 void TitleScreen::layout(float w, float h) const {
     const bool pix = kit::canvas().pixel;
     const float m = pix ? 6.0f : 10.0f;                // screen margin
@@ -278,7 +292,8 @@ void TitleScreen::layout(float w, float h) const {
             if (n * (kCardW * mm / cs + 4) + (n - 1) * rowGap <= w - 2 * m) tw = kCardW * mm / cs + 4;
         }
     }
-    const float th = std::round((tw - 4) * kCardH / kCardW) + 4;
+    const float picH = std::round((tw - 4) * kCardH / kCardW);
+    const float th = picH + 4 + (cardNamesFit(tw) ? cardBandH(picH) : 0.0f);  // + the name band under the picture
     const float pitch = tw + rowGap;
     const float rowW = tw + pitch * (n - 1);
     const float y = std::round(h * (pix ? 0.47f : 0.52f));
@@ -498,7 +513,16 @@ static kit::Argb tileColour(int item) {
 void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const {
     const kit::Look& L = kit::look();
     kit::card(r, rc, lit, tileColour(item));  // the shared card look (engine/ui/Kit.h)
-    const FRect art = rc.inset(2);
+    // Anthony (Beta 6.5): "the icons [should] not have the text on top of them anymore": the name strip is its own band at
+    // the bottom of the card, UNDER the picture, not drawn over it. When no name is shown (small screens whose longest name
+    // does not fit, below) the picture keeps the whole card.
+    // layout() made the card that much taller, so the picture keeps its whole-pixel size.
+    const bool pixCanvas = kit::canvas().pixel;
+    const bool namesShown = cardNamesFit(rc.w);
+    const float picH = std::round((rc.w - 4) * kCardH / kCardW);
+    const float stripH = namesShown ? std::max(0.0f, rc.h - 4 - picH) : 0.0f;
+    FRect art = rc.inset(2);
+    art.h -= stripH;
     const Uint8 mod = static_cast<Uint8>(0xA8 + static_cast<int>(0x57 * lit));
     const Uint8 alpha = static_cast<Uint8>(255.0f * kit::opacity());
     const int fi = sheetFrame(item);
@@ -511,10 +535,19 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
     auto pixelFit = [&](SDL_Texture* tex, int sw, int sh) {
         const bool pixelOk = cs >= 1.5f && sw > 0 && sh > 0 && sw <= art.w * cs;
         smoothArt(tex, !pixelOk);
-        if (!pixelOk) return snapRect(art, cs);  // filled area, on whole screen pixels, smooth
-        const float m = std::max(1.0f, std::floor(art.w * cs / sw + 0.15f));  // 0.15: the lift / bounce wobble of the tile must not flip m
+        if (!pixelOk) {  // smooth, scaled to fit the picture area with its aspect kept (it used to fill the whole card)
+            if (sw <= 0 || sh <= 0) return snapRect(art, cs);
+            const float k = std::min(art.w / sw, art.h / sh);
+            return snapRect(FRect{art.cx() - sw * k / 2, art.cy() - sh * k / 2, sw * k, sh * k}, cs);
+        }
+        // Whole m that fits the width AND the height (the picture area is shorter now that the name has its own band).
+        const float m = std::max(1.0f, std::floor(std::min(art.w * cs / sw, art.h * cs / sh) + 0.15f));  // 0.15: the lift / bounce wobble of the tile must not flip m
         const float dw = sw * m / cs, dh = sh * m / cs;
-        if (dw > art.w * 1.04f) { smoothArt(tex, true); return snapRect(art, cs); }  // the tile was not laid out for a whole m: fill, smooth
+        if (dw > art.w * 1.04f || dh > art.h * 1.04f) {  // no whole m fits: the picture scaled to fit, aspect kept, smooth
+            smoothArt(tex, true);
+            const float k = std::min(art.w / sw, art.h / sh);
+            return snapRect(FRect{art.cx() - sw * k / 2, art.cy() - sh * k / 2, sw * k, sh * k}, cs);
+        }
         return snapRect(FRect{art.cx() - dw / 2, art.cy() - dh / 2, dw, dh}, cs);
     };
     if (item == kEditor && editorTex_) {  // EditorCard.png (ours), dimmed like the sheet pictures
@@ -552,11 +585,11 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
         kit::roundFrame(r, blk.inset(-1.6f), 0.8f, 0.8f, kit::argb(0xFFFFFF));
     }
     // The name strip: solid in the mode's area colour, a darker 1 u lip under it, white heavy name (design pass).
-    const float stripH = std::round(rc.h * 0.26f);
     const kit::Argb col = tileColour(item);
-    const FRect strip{art.x, art.b() - stripH, art.w, stripH};
+    const FRect strip{art.x, art.b(), art.w, stripH};  // under the picture, not over it
     // (the strip is drawn last, below, with its label)
-    const bool pix = kit::canvas().pixel;
+    const bool pix = pixCanvas;
+    if (!namesShown) return;
     // The name fits its tile: smaller tiles shrink the text instead of running into the next one. The pixel font (3DS touch
     // screen, 320 px) cannot get smaller, so a name that does not fit is left off: the tile is its picture, and the caption
     // under the row names the focused mode.
@@ -579,8 +612,10 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
             if (kit::textW(modeName(m), 0.1f, kit::Weight::Heavy) > room - kEdge) how = NameFont::None;  // 0.1: the smallest it draws
         if (how == NameFont::None) return;
     }
-    // The card title in the header font (Mario V3), thin outline, soft shadow; the strip + title slide out of the highlighted card.
-    kit::cardNameStrip(r, art, strip, lit, col, anim::id("title.strip", static_cast<uint32_t>(item)), [&](float dy, float alpha) {
+    // The card title in the header font (Mario V3), thin outline, soft shadow, in its own band under the picture. It no longer
+    // slides out of the highlighted card (that was to show the picture under it; nothing is under it now): lit is capped under
+    // cardNameStrip's 0.9 slide threshold, and the clip is the whole card (the band is outside the picture rect).
+    kit::cardNameStrip(r, rc, strip, std::min(lit, 0.89f), col, anim::id("title.strip", static_cast<uint32_t>(item)), [&](float dy, float alpha) {
         kit::Opacity op(alpha);
         if (how == NameFont::Plain) {  // small screens: white heavy letters with a soft shadow, at the readable minimum
             kit::textMid(r, label, rc.cx() + 0.5f, strip.y + dy + 0.5f, stripH, 0.1f, kit::argb(0x000000, 0xA0), kit::Align::Center, kit::Weight::Heavy);

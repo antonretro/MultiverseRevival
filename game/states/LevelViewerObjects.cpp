@@ -789,6 +789,7 @@ void LevelViewer::drawV78Objects(int cx, int cy) {
     drawBlockTiles(cx, cy);  // falling Donut blocks, spinning Flip blocks (LevelViewerBlockTiles.cpp)
     drawKeyFlights(cx, cy);
     drawDoors(cx, cy);  // EventObject 6023 / 6020 (our layer; the original draws them from the event list too)
+    drawKeyTrail(cx, cy);  // held keys following Mario, in front of the doors they open
     drawWarpZoneText(cx, cy, false);
     drawWarpZoneMarkers(cx, cy);
 }

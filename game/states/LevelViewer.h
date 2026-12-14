@@ -704,6 +704,12 @@ public:
     int keyCoinMax() const { return keyCoinMax_; }  // KeyCoins this stage held when it loaded
     bool pairUnlockedForTest(int stage, int pair) const { return doorUnlocked(stage, pair); }
     int keysFlying() const { return static_cast<int>(keyFlights_.size()); }
+    bool keyFlightAt(size_t i, float& x, float& y) const {  // tests: where flying key i is
+        if (i >= keyFlights_.size()) return false;
+        x = keyFlights_[i].x(); y = keyFlights_[i].y();
+        return true;
+    }
+    bool heldKeyAt(int i, float& x, float& y) const { return i < keys_ && keyTrail_.keyAt(i, x, y); }  // tests: trailing key i
 
     // Testing / tools: hand Mario keys (the real pickup is a block item 2025, awkward to stage in a unit test).
     void giveKeys(int n) { keys_ += n; if (keys_ < 0) keys_ = 0; }
@@ -1046,9 +1052,25 @@ private:
     bool goalAllowed();
     void updateClearConditions();  // each play tick: ground contact, Enemy-class defeats, the feedback timers
     int keyCoinCur_ = 0, keyCoinMax_ = 0;  // KeyCoin (2024): "CurKeyCoin: %d / Max: %d" (ControllableObject, 7.8) [C]
-    std::vector<KeyFlight> keyFlights_;  // keys on their way to a locked door (DoorKey.h)
+    std::vector<KeyFlight> keyFlights_;  // keys in flight (DoorKey.h): Demo 2.1's last-KeyCoin key to Mario, or v7.8's to a door
     void updateKeyFlights();
     void drawKeyFlights(int cx, int cy);
+    KeyTrail keyTrail_;       // held keys follow Mario (Demo 2.1 DoorKey follow tick, DoorKey.h)
+    int keyTrailStage_ = -1;  // the trail is in this stage's coordinates; a stage change starts it again
+    float keyTrailLastX_ = 0, keyTrailLastY_ = 0;  // Mario last tick: a jump of 3+ tiles (a teleport, a same-stage pipe) restarts it
+    void updateKeyTrail();
+    void drawKeyTrail(int cx, int cy);
+    void countKeyCoin(float x, float y, int id);  // a KeyCoin was collected at (x, y): count it; the last one makes the key
+    // KeyCoins are one-shot per level [I] (review: a sub-area trip reloaded them and made a 2nd key). id = the block index
+    // (ty * width + tx) for one out of a block, -(1 + its tile index) for a placed one. Kept until resetDoors (death, restart).
+    std::set<std::pair<int, int>> keyCoinsTaken_;  // {stage, id}
+    std::map<int, int> wingedKeyOrigin_;  // a winged KeyCoin out of a block: its placed tile index -> the block index
+    // A placed KeyCoin's id (call before popUp: it moves the coin's start); a winged one out of a block keeps its block's id.
+    int keyIdOf(const Item& it) const {
+        const int tile = it.blockTy() * level_.widthTiles + it.blockTx();
+        if (auto o = wingedKeyOrigin_.find(tile); o != wingedKeyOrigin_.end()) return o->second;
+        return -(1 + tile);
+    }
     void unlockDoorWithKey(int pair, int farStage);  // a used key opens the pair here and its far end (LevelViewerDoors.cpp)
     bool pSwitchArmed_ = true, prevUp_ = false;
     PBlockSystem pBlocks_;  // P Block 81 -> 80 while the P timer runs (B14, StageTiles.h)
@@ -1727,6 +1749,7 @@ public:
         if (content == 2024) ++keyCoinMax_;  // the real count is made when the stage loads
     }
     void testHitBlock(int tx, int ty) { hitBlock(tx, ty); }
+    void testWingBlockItem(int tx, int ty) { wingedBlockItems_[ty * level_.widthTiles + tx] = true; }
     void testMakeShell(size_t i) { if (i < enemies_.size()) enemies_[i].testMakeShell(); }
     // A thrown POW dropped from half a tile up (tests).
     void testPowSlam(size_t i) { if (i < b3_.powBlocks.size()) { PowBlock& p = b3_.powBlocks[i]; p.setPosition(p.x(), p.y() - 8.0f); p.throwBlock(0.0f, 1.0f, true); } }
