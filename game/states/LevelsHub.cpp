@@ -2448,7 +2448,16 @@ void LevelsHub::layout(float W, float H, bool pixel) {
     if (compact_) {
         barRects_[kBarSearch] = {barRects_[kBarFilter].x - 4 - ib, cy - ib / 2, ib, ib};
     } else {
-        const float sw = wide_ ? 112.0f : 90.0f;
+        float sw = wide_ ? 112.0f : 90.0f;
+        // Narrow canvases (3DS 320 px, Beta 6.5 row 176): the search field gives way so the tabs (icons only at worst) never
+        // sit under it. Same widths as the header draw below: Back, the title icon + "Levels", then the tabs.
+        {
+            std::vector<kit::TabItem> items{{"My levels", Icon::Build}, {"Game levels", Icon::Gallery}, {"Online", Icon::Cloud}};
+            const float titleEnd = barRects_[kBarBack].r() + (pixel ? 5.0f : 7.0f) + kit::kHeaderTitleIcon + 4 +
+                                   kit::textW("Levels", kit::kHeaderTitle, kit::Weight::Display) + (pixel ? 6.0f : 9.0f);
+            const float room = barRects_[kBarFilter].x - 4 - 5 - titleEnd - kit::tabsWidth(items, kBody, true);
+            sw = std::clamp(room, 40.0f, sw);
+        }
         barRects_[kBarSearch] = {barRects_[kBarFilter].x - 4 - sw, cy - (pixel ? 7.0f : 8.0f), sw, pixel ? 14.0f : 16.0f};
     }
     searchR_ = barRects_[kBarSearch];

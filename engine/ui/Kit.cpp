@@ -1999,7 +1999,15 @@ float tabsWidth(const std::vector<TabItem>& items, float size, bool iconsOnlyWhe
     const bool px = st().canvas.pixel;  // 3DS: bigger icons, tighter padding
     const float pad = px ? 3.0f : 14.0f / 3, gap = 8.0f / 3, ic = px ? 8.0f : 16.0f / 3, trackPad = 4.0f / 3;
     float w = trackPad * 2;
-    for (const TabItem& it : items) w += pad * 2 + (it.icon != Icon::None ? ic : 0) + (iconsOnlyWhenOff ? 0 : textW(it.label, size, Weight::Bold) + (it.icon != Icon::None ? gap : 0));
+    float widestLabel = 0;
+    for (const TabItem& it : items) {
+        const float label = textW(it.label, size, Weight::Bold) + (it.icon != Icon::None ? gap : 0);
+        widestLabel = std::max(widestLabel, label);
+        w += pad * 2 + (it.icon != Icon::None ? ic : 0) + (iconsOnlyWhenOff ? 0 : label);
+    }
+    // Icons only: tabs() still shows the SELECTED tab's label, so count the widest one (any tab can be the selected one).
+    // Without it the Levels tabs ran under the search field at 320x240 (Beta 6.5 row 176).
+    if (iconsOnlyWhenOff) w += widestLabel;
     return w;
 }
 
