@@ -113,6 +113,10 @@ int main(int, char**) {
         t.update(press(&UiInput::left));
         CHECK(t.topFocus() == TitleScreen::kTopMusic && t.update(press(&UiInput::confirm)) == TitleScreen::Action::Music, "Music opens the jukebox");
         for (int i = 0; i < 2; ++i) t.update(press(&UiInput::left));
+        CHECK(t.topFocus() == TitleScreen::kTopPacks && TitleScreen::topWorks(t.topFocus()) &&
+                  t.update(press(&UiInput::confirm)) == TitleScreen::Action::Packs,
+              "Packs (Beta 7) is the first icon and opens the Theme Packs screen");
+        t.update(press(&UiInput::left));
         CHECK(t.topFocus() == TitleScreen::kTopProfile, "The profile chip is the first stop");
         CHECK(t.update(press(&UiInput::confirm)) == TitleScreen::Action::Profile, "The chip opens the profile");
         t.update(press(&UiInput::down));

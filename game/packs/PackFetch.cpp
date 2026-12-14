@@ -1,5 +1,6 @@
 #include "game/packs/PackFetch.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <thread>
 
@@ -18,6 +19,8 @@ bool PackFetch::start(const std::vector<std::string>& ids) {
         st_->running = true;
         st_->finished = st_->ok = false;
         st_->message.clear();
+        st_->done = st_->total = st_->percent = 0;
+        st_->current.clear();
     }
     const std::vector<fs::path> dirs = themePacksDirs();
     const fs::path dir = dirs.empty() ? fs::path(vfs::userDir()) / "ThemePacks" : dirs.front();
@@ -37,11 +40,24 @@ bool PackFetch::start(const std::vector<std::string>& ids) {
                 ok = false;
                 error = "The pack is not on the server.";
             }
+            {
+                std::lock_guard<std::mutex> lock(st->mu);
+                st->total = static_cast<int>(order.size());
+            }
             for (const std::string& id : order) {
                 const ListEntry* e = list.find(id);
                 if (!e) continue;
+                {
+                    std::lock_guard<std::mutex> lock(st->mu);
+                    st->current = e->name.empty() ? id : e->name;
+                    st->percent = 0;
+                }
                 std::string err;
-                const DownloadResult r = downloadPack(*e, url, dir, [](uint64_t, uint64_t) { return true; }, err);
+                const DownloadResult r = downloadPack(*e, url, dir, [st](uint64_t done, uint64_t total) {
+                    std::lock_guard<std::mutex> lock(st->mu);
+                    st->percent = total ? static_cast<int>(done * 100 / total) : 0;
+                    return true;
+                }, err);
                 if (r != DownloadResult::Ok) {
                     ok = false;
                     error = err.empty() ? downloadResultText(r) : err;
@@ -49,12 +65,13 @@ bool PackFetch::start(const std::vector<std::string>& ids) {
                 }
                 ++got;
                 std::lock_guard<std::mutex> lock(st->mu);
+                ++st->done;
                 st->readyFiles.push_back((dir / (id + ".mvrpack")).string());
             }
         }
         std::lock_guard<std::mutex> lock(st->mu);
         st->ok = ok;
-        st->message = ok ? (got == 1 ? "Downloaded! The costume is ready." : "Downloaded! The costumes are ready.")
+        st->message = ok ? (got == 1 ? "Downloaded! It is ready to use." : "Downloaded " + std::to_string(got) + " packs! They are ready to use.")
                          : "Download failed: " + (error.empty() ? std::string("no connection") : error);
         st->finished = true;
         st->running = false;
@@ -65,6 +82,19 @@ bool PackFetch::start(const std::vector<std::string>& ids) {
 bool PackFetch::busy() const {
     std::lock_guard<std::mutex> lock(st_->mu);
     return st_->running;
+}
+
+std::string PackFetch::progressText() const {
+    std::lock_guard<std::mutex> lock(st_->mu);
+    if (!st_->running) return {};
+    if (st_->total == 0) return "Getting the pack list...";
+    return "Installing " + std::to_string(std::min(st_->done + 1, st_->total)) + " / " + std::to_string(st_->total) + ": " + st_->current +
+           " (" + std::to_string(st_->percent) + "%)";
+}
+
+std::vector<std::string> PackFetch::mountedIds() const {
+    std::lock_guard<std::mutex> lock(st_->mu);
+    return st_->mounted;
 }
 
 PackFetch::Done PackFetch::poll() {
@@ -81,7 +111,11 @@ PackFetch::Done PackFetch::poll() {
         }
     }
     for (const std::string& f : files)
-        if (vfs::mount(f, vfs::baseDir())) ++d.mounted;
+        if (vfs::mount(f, vfs::baseDir())) {
+            ++d.mounted;
+            std::lock_guard<std::mutex> lock(st_->mu);
+            st_->mounted.push_back(fs::path(f).stem().string());
+        }
     return d;
 }
 

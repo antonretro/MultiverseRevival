@@ -62,6 +62,7 @@ HelpScreen::Action HelpScreen::update(const UiInput& in) {
     if (!active_) return Action::None;
     if (pendingBack_) { pendingBack_ = false; anim::cue(UiSfx::Back); return Action::Back; }
     if (pendingOptions_) { pendingOptions_ = false; anim::cue(UiSfx::Ok); return Action::Options; }
+    if (pendingTour_) { pendingTour_ = false; anim::cue(UiSfx::Ok); return Action::Tour; }
     if (in.cancel) { anim::cue(UiSfx::Back); return Action::Back; }
     if (in.prevTab) setPage(page_ - 1);
     if (in.nextTab) setPage(page_ + 1);
@@ -75,11 +76,11 @@ HelpScreen::Action HelpScreen::update(const UiInput& in) {
         }
     } else {
         if (in.up) { focus_ = 0; anim::cue(UiSfx::Move); }
-        if (in.left && focus_ == 2) { focus_ = 1; anim::cue(UiSfx::Move); }
-        if (in.right && focus_ == 1) { focus_ = 2; anim::cue(UiSfx::Move); }
+        if (in.left && focus_ > 1) { --focus_; anim::cue(UiSfx::Move); }
+        if (in.right && focus_ < 3) { ++focus_; anim::cue(UiSfx::Move); }
         if (in.confirm) {
             anim::cue(focus_ == 1 ? UiSfx::Back : UiSfx::Ok);
-            return focus_ == 1 ? Action::Back : Action::Options;
+            return focus_ == 1 ? Action::Back : focus_ == 3 ? Action::Tour : Action::Options;
         }
     }
     return Action::None;
@@ -98,6 +99,7 @@ void HelpScreen::pointer(int uiX, int uiY, bool click, bool held) {
         pressScroll_ = scroll_;
         if (back_.contains(px_, py_)) { pendingBack_ = true; down_ = false; return; }
         if (options_.contains(px_, py_)) { pendingOptions_ = true; down_ = false; return; }
+        if (tour_.contains(px_, py_)) { pendingTour_ = true; down_ = false; return; }
         for (size_t i = 0; i < tabRects_.size(); ++i)
             if (tabRects_[i].contains(px_, py_)) { setPage(static_cast<int>(i)); focus_ = 0; down_ = false; return; }
         return;
@@ -197,8 +199,10 @@ void HelpScreen::draw(SDL_Renderer* r, const UiSkin& skin) {
     back_ = kit::backRect();  // the shared Back, top-left (design pass)
     kit::backButton(r, {back_.contains(px_, py_), false, focus_ == 1, false});
     kit::button(r, anim::id("help.options"), options_, "Options", false, {options_.contains(px_, py_), false, focus_ == 2, false}, Icon::Gear);
+    tour_ = {options_.r() + 4, options_.y, 62, options_.h};  // Beta 7: the title's menu tour again
+    kit::button(r, anim::id("help.tour"), tour_, "Menu tour", false, {tour_.contains(px_, py_), false, focus_ == 3, false}, Icon::Info);
     if (cv.w >= 260)
-        kit::textMid(r, kit::fit(cv.pixel ? "Left / Right page" : "Left / Right: page   Up / Down: scroll   " + Prompt::label(Prompt::Back) + ": back", kSmall, cv.w - 2 * kM - 60, kit::Weight::Bold),
+        kit::textMid(r, kit::fit(cv.pixel ? "Left / Right page" : "Left / Right: page   Up / Down: scroll   " + Prompt::label(Prompt::Back) + ": back", kSmall, cv.w - 2 * kM - 130, kit::Weight::Bold),
                      cv.w - kM, foot.y, footH, kSmall, L.textDim, kit::Align::Right, kit::Weight::Bold);
     kit::end(r);
 }

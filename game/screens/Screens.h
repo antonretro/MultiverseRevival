@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "game/levels/OnlineStageService.h"
+#include "game/states/PlayModeScreens.h"
 
 namespace mvr::screens {
 
@@ -272,6 +273,29 @@ private:
     void openEdit(const std::string& dir, int focus);
     void makerCommand();
     void startUpload();
+};
+
+// Theme Packs (Beta 7): install styles, costumes, music and stages from themes.antonretro.com (title top bar > Packs).
+class ThemePacks : public AppScreen {
+public:
+    using AppScreen::AppScreen;
+    bool event(SDL_Event& e) override;
+    bool pad(const PadEvent& p) override;
+    void update(const UiInput& in) override;
+    void music() override;
+    const MenuScreenBase* menu() override;
+    void drawUi(SDL_Renderer* r, int uw, int uh) override;
+    void startList();  // fetches the signed list on a worker thread (the screen shows "Loading..." meanwhile)
+
+private:
+    struct List {
+        std::mutex mu;
+        bool ready = false;
+        std::vector<ThemePackRow> rows;
+        std::vector<ThemePacksScreen::Tab> tabs;
+        std::string error;
+    };
+    std::shared_ptr<List> list_ = std::make_shared<List>();
 };
 
 // Challenge mode: difficulty and lives, then random planets (title > Challenge).

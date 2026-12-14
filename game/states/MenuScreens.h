@@ -70,11 +70,12 @@ protected:
 // answer with a toast; Help opens Options, Exit closes the game, the chip opens the profile (all ours).
 class TitleScreen : public MenuScreenBase {
 public:
-    enum class Action { None, NewGame, Continue, StageSelect, StagePack, Challenge, Editor, Options, Credits, Quit, Profile, Music, Messages, Friends, Mail, Help, Gallery, Shop };
+    enum class Action { None, NewGame, Continue, StageSelect, StagePack, Challenge, Editor, Options, Credits, Quit, Profile, Music, Messages, Friends, Mail, Help, Gallery, Shop, Packs, TourDone };
     // Mode items (the first six + Options / Credits / Quit keep their numbers for the callers and tests).
     enum Item { kNewGame, kContinue, kStageSelect, kStagePack, kChallenge, kEditor, kOptions, kCredits, kQuit, kItemCount };
     // The top bar: the profile chip then the 8 icons, left to right.
-    enum Top { kTopProfile, kTopGallery, kTopMusic, kTopMail, kTopMessages, kTopShop, kTopHelp, kTopOptions, kTopFriends, kTopExit, kTopCount };
+    // Beta 7: Packs (the Theme Packs screen) is the first icon, so installing styles and costumes is easy to find.
+    enum Top { kTopProfile, kTopPacks, kTopGallery, kTopMusic, kTopMail, kTopMessages, kTopShop, kTopHelp, kTopOptions, kTopFriends, kTopExit, kTopCount };
     enum class Zone { Top, Row, Foot };
 
     static constexpr const char* kBgm = "Title";  // BGM name GameStateTitle plays (inferred)
@@ -157,8 +158,20 @@ public:
     void layout(float w, float h) const;
     kit::FRect modeRect(int item) const { return item >= 0 && item < kItemCount ? rects_[item] : kit::FRect{}; }
     kit::FRect topRect(int top) const { return top >= 0 && top < kTopCount ? topRects_[top] : kit::FRect{}; }
+    // The menu tour (Beta 7, Anthony: "an intro tutorial telling you how everything works on the menu, and that shows you
+    // where you can install everything"): one step per part of the menu, each spotlighting its tile / icon with a caption
+    // card and Skip / Next buttons. Shown on the first start (the caller keeps the flag) and from Help. update() returns
+    // Action::TourDone when it ends (finished or skipped).
+    void startTour();
+    bool touring() const { return tour_ >= 0; }
+    int tourStep() const { return tour_; }
+    static int tourSteps();
 
 private:
+    void drawTour(SDL_Renderer* r) const;
+    int tour_ = -1;  // the step shown, -1 = no tour
+    bool tourNext_ = false, tourSkip_ = false;
+    mutable kit::FRect tourNextRect_{}, tourSkipRect_{};
     bool isMode(int item) const;
     int sheetFrame(int item) const;  // Etc frame holding a mode's picture, or -1
     void step(int dir);              // moves the mode focus by dir over the enabled modes (wraps)

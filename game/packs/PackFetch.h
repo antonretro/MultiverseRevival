@@ -22,13 +22,20 @@ public:
         std::string message;    // what to tell the player when finished
     };
     Done poll();  // main thread, once a frame
+    // "Installing 3 / 20: Costume: Bowser (45%)" while busy, "" otherwise (the Theme Packs screen's footer).
+    std::string progressText() const;
+    // Ids mounted so far by this fetcher (the Theme Packs screen marks them installed).
+    std::vector<std::string> mountedIds() const;
 
 private:
     struct State {
         mutable std::mutex mu;
         bool running = false, finished = false, ok = false;
         std::vector<std::string> readyFiles;  // downloaded, not yet mounted
+        std::vector<std::string> mounted;     // ids, once poll() mounted them
         std::string message;
+        int done = 0, total = 0, percent = 0;
+        std::string current;  // the pack's shown name
     };
     std::shared_ptr<State> st_ = std::make_shared<State>();
 };

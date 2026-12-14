@@ -324,6 +324,7 @@ struct AppContext {
     std::string runStage;  // the run's stage being played
     int packStageNo = 0;   // a stage pack run: how many stages it has opened (the HUD's "1-<n>", #118)
     StagePackScreen packScreen;
+    ThemePacksScreen themePacksScreen;  // Beta 7: title top bar > Packs
     ChallengeScreen challengeScreen;
     ChallengePlanetScreen planetScreen;
     RunSummaryScreen summary;

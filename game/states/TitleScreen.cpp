@@ -52,6 +52,7 @@ const char* modeName(int item) {
 // MusicNote, Envelope, ChatCircle, Storefront, Question, Users and Power.
 kit::Icon topIcon(int top) {
     switch (top) {
+    case TitleScreen::kTopPacks: return kit::Icon::Import;
     case TitleScreen::kTopGallery: return kit::Icon::Gallery;
     case TitleScreen::kTopMusic: return kit::Icon::Music;
     case TitleScreen::kTopMail: return kit::Icon::Mail;
@@ -113,6 +114,7 @@ const char* TitleScreen::hint(int item) {
 const char* TitleScreen::topName(int top) {
     switch (top) {  // ours; the 8 icons are the ones of docs/ui_design_system.md 11.1
     case kTopProfile: return "Profile";
+    case kTopPacks: return "Packs";
     case kTopGallery: return "Screenshots";
     case kTopMusic: return "Music";
     case kTopMail: return "Mail";
@@ -126,7 +128,7 @@ const char* TitleScreen::topName(int top) {
     }
 }
 
-bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopGallery || top == kTopShop || top == kTopMusic || top == kTopMail || top == kTopMessages || top == kTopFriends || top == kTopHelp || top == kTopOptions || top == kTopExit; }
+bool TitleScreen::topWorks(int top) { return top == kTopProfile || top == kTopPacks || top == kTopGallery || top == kTopShop || top == kTopMusic || top == kTopMail || top == kTopMessages || top == kTopFriends || top == kTopHelp || top == kTopOptions || top == kTopExit; }
 
 bool TitleScreen::isMode(int item) const {
     return item == kNewGame || item == kStageSelect || item == kStagePack || item == kChallenge || item == kEditor;
@@ -258,7 +260,7 @@ void TitleScreen::layout(float w, float h) const {
     const float chipH = pix ? 14.0f : 18.0f;
     // top bar
     float x = w - m;
-    for (int t = kTopExit; t >= kTopGallery; --t) {
+    for (int t = kTopExit; t >= kTopPacks; --t) {
         x -= icon;
         topRects_[t] = {x, m + (chipH - icon) / 2, icon, icon};
         x -= gap;
@@ -324,6 +326,10 @@ void TitleScreen::pointer(int x, int y, bool click) {
     }
     hoverX_ = static_cast<float>(x) * kitPerUi_;
     hoverY_ = static_cast<float>(y) * kitPerUi_;
+    if (tour_ >= 0) {  // the menu tour takes the clicks: Next / Skip (a click anywhere else is Next too)
+        if (click) (tourSkipRect_.contains(hoverX_, hoverY_) ? tourSkip_ : tourNext_) = true;
+        return;
+    }
     if (!moved && !click) return;
     Zone z = zone_;
     int mode = -1, tp = -1;
@@ -368,6 +374,7 @@ TitleScreen::Action TitleScreen::activate() {
         switch (top_) {
         case kTopProfile: return Action::Profile;
         case kTopMusic: return Action::Music;
+        case kTopPacks: return Action::Packs;
         case kTopGallery: return Action::Gallery;
         case kTopShop: return Action::Shop;
         case kTopMail: return Action::Mail;
@@ -415,6 +422,18 @@ TitleScreen::Action TitleScreen::update(const UiInput& input) {
             ptrX_ = ptrY_ = -1;
             sound_ = MenuSound::Confirm;
         }
+        return Action::None;
+    }
+    if (tour_ >= 0) {  // the menu tour: confirm / Right / a click = Next, Back / Skip ends it, Left goes back a step
+        const bool next = tourNext_ || in.confirm || in.right, skip = tourSkip_ || in.cancel;
+        tourNext_ = tourSkip_ = false;
+        if (in.left && tour_ > 0) { --tour_; sound_ = MenuSound::Move; return Action::None; }
+        if (skip || (next && tour_ + 1 >= tourSteps())) {
+            tour_ = -1;
+            sound_ = MenuSound::Confirm;
+            return Action::TourDone;
+        }
+        if (next) { ++tour_; sound_ = MenuSound::Move; }
         return Action::None;
     }
     // Navigation (ours; Demo 2.1's UIContainer steps previous / next with MenuTok, confirmed): left / right along the
@@ -804,7 +823,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         const bool chipFocus = zone_ == Zone::Top && top_ == kTopProfile && !pressStart_;
         drawChip(r, topRects_[kTopProfile], anim::fade(anim::id("title.chip"), chipHover || chipFocus ? 1.0f : 0.0f), barFade);
         kit::Opacity op(barFade);
-        for (int t = kTopGallery; t < kTopCount; ++t) {
+        for (int t = kTopPacks; t < kTopCount; ++t) {
             const bool hov = !pressStart_ && hoverX_ >= 0 && topRects_[t].contains(hoverX_, hoverY_);
             // A flat key: soft shadow and a gradient face, no lip or outline under it (Anthony); the glyph dims when the
             // feature is not available. Focus is the brackets + glow below, never a line.
@@ -997,6 +1016,7 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
             if (t == kTopProfile) tip = profileName_.empty() ? "Check your stats" : "Check your stats - " + profileName_;
             else if (t == kTopHelp) tip = "Help: controls, how to play, the editor";
             else if (t == kTopOptions) tip = "Options: window, sound, controls, accessibility";
+            else if (t == kTopPacks) tip = "Packs: install styles, costumes, music and stages";
             else if (t == kTopGallery) tip = PadPrompts::active ? "Screenshots: the pictures you took" : "Screenshots: the pictures F12 took";
             else if (t == kTopShop) tip = "Shop: spend your coins on costumes";
             else if (t == kTopMusic) tip = "Music: listen to every track";
@@ -1025,7 +1045,104 @@ void TitleScreen::draw(SDL_Renderer* r, const UiSkin& skin) const {
         if (a > 0) kit::fill(r, {0, 0, W, H}, kit::argb(0xFFFFFF, static_cast<uint8_t>(a * 255)));
     }
     (void)slideT;
+    if (tour_ >= 0 && !pressStart_) drawTour(r);
     kit::end(r);
+}
+
+// ---------------------------------------------------------------- the menu tour (Beta 7)
+
+namespace {
+struct TourStep {
+    int mode = -1, top = -1;  // what it points at (a mode tile, a top-bar icon), both -1 = nothing (a centred card)
+    const char* title;
+    const char* text;
+};
+constexpr TourStep kTour[] = {
+    {-1, -1, "Welcome to Multiverse Revival!", "A quick tour of the menu. Next to go on, Skip to start playing."},
+    {TitleScreen::kStageSelect, -1, "Levels", "Play your own levels, the game's levels and levels from other players online."},
+    {TitleScreen::kStagePack, -1, "Stage Pack", "Play stages one after another as a pack. Find a stage pack downloads more from the server."},
+    {TitleScreen::kChallenge, -1, "Challenge", "Clear random stages under special rules."},
+    {TitleScreen::kEditor, -1, "Editor", "Build your own levels, play-test them and share them online."},
+    {-1, TitleScreen::kTopPacks, "Packs: install everything here",
+     "Game styles, costumes, music and stages are separate downloads. Tick the ones you want, or Install all."},
+    {-1, TitleScreen::kTopShop, "Shop", "Spend the coins you collect on costumes and more."},
+    {-1, TitleScreen::kTopHelp, "Help", "Controls, how to play and the editor. You can watch this tour again from Help."},
+};
+}  // namespace
+
+int TitleScreen::tourSteps() { return static_cast<int>(std::size(kTour)); }
+
+void TitleScreen::startTour() {
+    pressStart_ = false;
+    leave_ = kLeaveFrames;
+    tour_ = 0;
+    tourNext_ = tourSkip_ = false;
+}
+
+void TitleScreen::drawTour(SDL_Renderer* r) const {
+    const kit::Canvas cv = kit::canvas();
+    const kit::Look& L = kit::look();
+    const float W = cv.w, H = cv.h;
+    const TourStep& st = kTour[std::clamp(tour_, 0, tourSteps() - 1)];
+    FRect target{};
+    if (st.mode >= 0) target = rects_[st.mode];
+    if (st.top >= 0) target = topRects_[st.top];
+    const bool has = target.w > 0;
+    // The spotlight: the screen dims except round the target, which gets an accent ring.
+    const kit::Argb dim = kit::argb(0x000000, 150);
+    if (has) {
+        const FRect t = target.inset(-3);
+        kit::fill(r, {0, 0, W, t.y}, dim);
+        kit::fill(r, {0, t.b(), W, H - t.b()}, dim);
+        kit::fill(r, {0, t.y, t.x, t.h}, dim);
+        kit::fill(r, {t.r(), t.y, W - t.r(), t.h}, dim);
+        kit::roundFrame(r, t, st.top >= 0 ? t.h / 2 : kit::rCard + 2, 1.2f, L.accent);
+    } else {
+        kit::fill(r, {0, 0, W, H}, dim);
+    }
+    // The caption card: under the target (above it when there is no room), else centred.
+    const float cw = std::min(220.0f, W - 16), pad = 8;
+    const float tsz = 7.0f, bsz = 14.0f / 3;
+    std::vector<std::string> lines;
+    {
+        std::string line, word;
+        const std::string s = st.text;
+        for (size_t i = 0; i <= s.size(); ++i) {
+            if (i == s.size() || s[i] == ' ') {
+                const std::string trial = line.empty() ? word : line + " " + word;
+                if (!line.empty() && kit::textW(trial, bsz) > cw - 2 * pad) { lines.push_back(line); line = word; }
+                else line = trial;
+                word.clear();
+            } else {
+                word.push_back(s[i]);
+            }
+        }
+        if (!line.empty()) lines.push_back(line);
+    }
+    const float bh = 15, ch = pad + kit::lineH(tsz) + 3 + kit::lineH(bsz) * static_cast<float>(lines.size()) + 6 + bh + pad;
+    float cx = has ? std::clamp(target.cx() - cw / 2, 8.0f, W - 8 - cw) : (W - cw) / 2;
+    float cy = has ? target.b() + 8 : (H - ch) / 2;
+    if (has && cy + ch > H - 6) cy = target.y - 8 - ch;
+    cy = std::clamp(cy, 6.0f, H - 6 - ch);
+    const FRect card{std::round(cx), std::round(cy), cw, ch};
+    kit::window(r, card);
+    float y = card.y + pad;
+    kit::text(r, st.title, card.x + pad, y, tsz, L.text, kit::Align::Left, kit::Weight::Heavy);
+    const std::string count = std::to_string(tour_ + 1) + " / " + std::to_string(tourSteps());
+    kit::text(r, count, card.r() - pad, y + 1, 13.0f / 3, L.textDim, kit::Align::Right, kit::Weight::Bold);
+    y += kit::lineH(tsz) + 3;
+    for (const std::string& l : lines) {
+        kit::text(r, l, card.x + pad, y, bsz, L.textSoft);
+        y += kit::lineH(bsz);
+    }
+    const bool last = tour_ + 1 >= tourSteps();
+    const char* nextLabel = last ? "Let's play!" : "Next";
+    const float nw = kit::textW(nextLabel, bsz, kit::Weight::Bold) + 24, sw = kit::textW("Skip", bsz, kit::Weight::Bold) + 16;
+    tourNextRect_ = {card.r() - pad - nw, card.b() - pad - bh, nw, bh};
+    tourSkipRect_ = last ? FRect{} : FRect{tourNextRect_.x - 5 - sw, tourNextRect_.y, sw, bh};
+    const bool overNext = tourNextRect_.contains(hoverX_, hoverY_), overSkip = tourSkipRect_.contains(hoverX_, hoverY_);
+    kit::button(r, anim::id("tour.next"), tourNextRect_, nextLabel, true, {overNext, false, true, false}, kit::Icon::Right);
+    if (!last) kit::button(r, anim::id("tour.skip"), tourSkipRect_, "Skip", false, {overSkip, false, false, false});
 }
 
 }  // namespace mvr

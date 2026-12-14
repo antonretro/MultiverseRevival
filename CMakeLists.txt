@@ -333,6 +333,7 @@ set(MVR_APP_SOURCES
     game/screens/Planet.cpp
     game/screens/Challenge.cpp
     game/screens/StagePack.cpp
+    game/screens/ThemePacks.cpp
     game/screens/Ask.cpp
     game/screens/Changelog.cpp
     game/screens/Name.cpp

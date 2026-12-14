@@ -101,6 +101,60 @@ private:
     mutable kit::FocusRim rim_;
 };
 
+// Theme Packs (Beta 7, Anthony Dec 14): every style, costume, music and stages pack on themes.antonretro.com, one row
+// each (the 164 costumes are 164 packs, never bundled). Tabs by kind, a filter (All / Installed / Not installed), a check
+// mark per row, Select all, Install all, Install (N), and "12 / 168 installed" so it is easy to keep track.
+struct ThemePackRow {
+    std::string id, kind, name, description;
+    uint64_t size = 0;
+    bool installed = false;
+};
+class ThemePacksScreen : public MenuScreenBase {
+public:
+    enum class Action { None, Back, Install, Retry };
+    struct Tab { std::string kind, label; };
+    void open();  // "Loading..." until setList
+    void setList(const std::vector<ThemePackRow>& rows, const std::vector<Tab>& tabs, const std::string& error);
+    void markInstalled(const std::vector<std::string>& ids);
+    void setBusy(const std::string& text) { busy_ = text; }
+    bool busy() const { return !busy_.empty(); }
+    std::vector<std::string> toInstall() const { return pending_; }  // after Action::Install: the ids to fetch
+    Action update(const UiInput& in);
+    void pointer(int x, int y, bool click);
+    void wheel(int dy);
+    void pressInstall() { installClicked_ = true; }  // pad Y / the I key: same as the Install button
+    void draw(SDL_Renderer* r, const UiSkin& skin) const;
+
+private:
+    struct Hits {
+        kit::FRect list, back, all, select, install, retry;
+        std::vector<kit::FRect> tabs, filters;
+        float rowH = 20;
+    };
+    Hits hits() const;
+    std::vector<int> shown() const;  // indexes into rows_ for the current tab + filter
+    void setFocus(int i);
+    int installedIn(const std::string& kind, int* total) const;
+    std::vector<ThemePackRow> rows_;
+    std::vector<bool> checked_;
+    std::vector<Tab> tabs_;
+    int tab_ = 0, filter_ = 0;  // filter: 0 all, 1 installed, 2 not installed
+    bool loading_ = true;
+    std::string error_, busy_;
+    std::vector<std::string> pending_;
+    int focus_ = 0, hoverRow_ = -1, hoverBtn_ = -1;  // buttons: 0 back, 1 install all, 2 select all, 3 install, 4 retry
+    float scroll_ = 0;
+    bool backClicked_ = false, installClicked_ = false, allClicked_ = false, selectClicked_ = false, retryClicked_ = false;
+    int toggleRow_ = -1, tabClicked_ = -1, filterClicked_ = -1;
+    float ptrX_ = -1, ptrY_ = -1;
+    int lastX_ = -1, lastY_ = -1;
+    float openAt_ = 0;
+    std::string hoverSound_;
+    mutable kit::Layer layer_;
+    mutable kit::FocusRim rim_;
+    mutable std::vector<kit::FRect> tabRects_;  // the tabs as last drawn (clicks)
+};
+
 // Challenge setup: difficulty, life mode, the local leaderboard, Start.
 class ChallengeScreen : public MenuScreenBase {
 public:

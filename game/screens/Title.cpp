@@ -36,7 +36,15 @@ bool Title::pad(const PadEvent& p) {
 }
 
 void Title::update(const UiInput& in) {
+    // Beta 7 (Anthony): the menu tour, the first time the menu shows (Help > Menu tour plays it again).
+    if (!a.config.menuTourDone && !a.title->pressStart() && !a.title->touring() && a.args.padScript.empty()) a.title->startTour();
     switch (const auto act = a.title->update(in); act) {
+        case mvr::TitleScreen::Action::TourDone:
+            if (!a.config.menuTourDone) {
+                a.config.menuTourDone = true;
+                if (!a.config.save(a.configPath)) SDL_Log("Could not save %s", a.configPath.c_str());
+            }
+            break;
         case mvr::TitleScreen::Action::NewGame:
 #ifdef MVR_ADVENTURE  // Classic Adventure (1.0 Beta 4): save slots over the Classic pack. Hidden in Beta 7 (its levels are a stage pack)
             a.endRun();
@@ -67,6 +75,10 @@ void Title::update(const UiInput& in) {
             a.shopReturn = ScreenId::Title;
             a.shopScreen.open(a.args.dataDirs);
             a.screen = ScreenId::Shop;
+            break;
+        case mvr::TitleScreen::Action::Packs:  // Beta 7: Theme Packs (install styles, costumes, music, stages)
+            static_cast<ThemePacks*>(a.screens.get(ScreenId::ThemePacks))->startList();
+            a.screen = ScreenId::ThemePacks;
             break;
         case mvr::TitleScreen::Action::Gallery:  // Screenshots: the pictures F12 took
             a.galleryScreen.open(mvr::gallery::shotsDir());

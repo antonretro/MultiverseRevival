@@ -27,6 +27,12 @@ void Help::update(const UiInput& in) {
             a.title->showMenu();
             a.screen = ScreenId::Title;
             break;
+        case mvr::HelpScreen::Action::Tour:  // Beta 7: back to the title with the menu tour
+            a.helpScreen.close();
+            a.title->showMenu();
+            a.title->startTour();
+            a.screen = ScreenId::Title;
+            break;
         case mvr::HelpScreen::Action::Options:  // Options, with Back returning to the title
             a.helpScreen.close();
             a.openOptions(ScreenId::Title);

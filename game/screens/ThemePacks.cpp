@@ -1,0 +1,109 @@
+// Theme Packs (Beta 7, Anthony Dec 14): every pack on themes.antonretro.com, one row each (the 164 costumes are 164
+// packs, never bundled), with check marks, Select all, Install all and "12 / 168 installed". The list is fetched on a
+// worker thread; installs go through the app's PackFetch (signed list, sha256, mounted as each arrives).
+#include "game/screens/AppContext.h"
+#include "game/screens/Screens.h"
+
+#include <filesystem>
+#include <thread>
+
+#include "engine/platform/GamePad.h"
+#include "engine/platform/Vfs.h"
+#include "game/packs/PackDownload.h"
+#include "game/packs/PackMount.h"
+
+namespace mvr::screens {
+
+namespace fs = std::filesystem;
+
+void ThemePacks::startList() {
+    a.themePacksScreen.open();
+    auto st = list_;
+    {
+        std::lock_guard<std::mutex> lock(st->mu);
+        st->ready = false;
+    }
+    // Installed now: every pack the start-up scan found, plus what was downloaded since (on disk in a ThemePacks folder).
+    std::vector<std::string> have;
+    for (const packs::Installed& p : packs::lastMount().packs) have.push_back(p.manifest.id);
+    for (const std::string& id : a.packFetch.mountedIds()) have.push_back(id);
+    const std::vector<fs::path> dirs = packs::themePacksDirs();
+    std::thread([st, have, dirs] {
+        packs::PackList list;
+        std::string error;
+        const fs::path cache = (dirs.empty() ? fs::path(vfs::userDir()) / "ThemePacks" : dirs.front()) / ".list";
+        const bool ok = packs::fetchPackList(packs::defaultListUrl(), cache, list, error);
+        std::vector<ThemePackRow> rows;
+        if (ok)
+            for (const packs::ListEntry& e : list.packs) {
+                ThemePackRow r;
+                r.id = e.id;
+                r.kind = e.kind;
+                r.name = e.name.empty() ? e.id : e.name;
+                r.description = e.description;
+                r.size = e.size;
+                r.installed = std::find(have.begin(), have.end(), e.id) != have.end();
+                for (const fs::path& d : dirs)
+                    if (std::error_code ec; fs::exists(d / (e.id + ".mvrpack"), ec)) r.installed = true;
+                rows.push_back(std::move(r));
+            }
+        std::lock_guard<std::mutex> lock(st->mu);
+        st->rows = std::move(rows);
+        st->error = ok ? std::string() : (error.empty() ? std::string("No connection to themes.antonretro.com.") : error);
+        st->ready = true;
+    }).detach();
+}
+
+bool ThemePacks::event(SDL_Event& e) {
+    if (e.type == SDL_MOUSEWHEEL) {
+        a.themePacksScreen.wheel(e.wheel.y);
+        return true;
+    }
+    if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
+        const MenuPointer p = menuPointer(e);
+        a.themePacksScreen.pointer(p.mx, p.my, p.click);
+        return true;
+    }
+    if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_i && !e.key.repeat) {
+        a.themePacksScreen.pressInstall();  // the I key: the Install button (shown as its badge)
+        return true;
+    }
+    return false;
+}
+
+bool ThemePacks::pad(const PadEvent& p) {
+    if (!p.down || p.repeat || p.button != PadButton::Y) return false;
+    a.themePacksScreen.pressInstall();
+    return true;
+}
+
+void ThemePacks::update(const UiInput& in) {
+    {
+        std::lock_guard<std::mutex> lock(list_->mu);
+        if (list_->ready) {
+            list_->ready = false;
+            a.themePacksScreen.setList(list_->rows, list_->tabs, list_->error);
+        }
+    }
+    a.themePacksScreen.markInstalled(a.packFetch.mountedIds());
+    a.themePacksScreen.setBusy(a.packFetch.progressText());
+    switch (a.themePacksScreen.update(in)) {
+        case ThemePacksScreen::Action::Back: a.title->showMenu(); a.screen = ScreenId::Title; break;
+        case ThemePacksScreen::Action::Retry: startList(); break;
+        case ThemePacksScreen::Action::Install:
+            if (!a.packFetch.start(a.themePacksScreen.toInstall())) a.gameToasts.push("A download is already running.", false);
+            break;
+        default: break;
+    }
+}
+
+void ThemePacks::music() { a.audio.playBGM(mvr::TitleScreen::kBgm); }
+
+const MenuScreenBase* ThemePacks::menu() { return &a.themePacksScreen; }
+
+void ThemePacks::drawUi(SDL_Renderer* r, [[maybe_unused]] int uw, [[maybe_unused]] int uh) {
+    mvr::kit::setStyle(a.viewer.styleName(), 0, a.config.uiAccent);
+    a.themePacksScreen.draw(r, a.skin);
+}
+
+}  // namespace mvr::screens
