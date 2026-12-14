@@ -528,7 +528,7 @@
    "exe_how": "weak: imm32 @0x005d23e6 in FUN_005d2330 (0x56 from ref)",
    "exe_va": "0x005d23e6",
    "revival": 80.0,
-   "where": "game/player/Player.h:130",
+   "where": "game/player/Player.h:131",
    "note": "",
    "status": "match"
   },
@@ -542,7 +542,7 @@
    "exe_how": "strong: f32 @0x00c325b0, referenced by FUN",
    "exe_va": "0x00c325b0",
    "revival": 0.2,
-   "where": "game/player/Player.h:125",
+   "where": "game/player/Player.h:126",
    "note": "",
    "status": "match"
   },
@@ -687,10 +687,10 @@
    "exe_ok": true,
    "exe_how": "strong: f32 @0x00c325fc, referenced by FUN",
    "exe_va": "0x00c325fc",
-   "revival": 1.25,
-   "where": "game/player/Player.h:41",
+   "revival": 0.75,
+   "where": "game/player/Player.h:42",
    "note": "Revival's clamp is marked (ours) in Player.cpp: a design choice to confirm with Anthony, not just a bug",
-   "status": "differs"
+   "status": "match"
   },
   {
    "name": "Wall.kickVx",
@@ -702,7 +702,7 @@
    "exe_how": "strong: imm32 @0x005d3915 in FUN_005d2b50 (0x1b from ref)",
    "exe_va": "0x005d3915",
    "revival": 2.0,
-   "where": "game/player/Player.h:41",
+   "where": "game/player/Player.h:42",
    "note": "",
    "status": "match"
   },
@@ -728,7 +728,7 @@
    "exe_how": "weak: imm32 @0x005d337d in FUN_005d2b50 (0x5d8 from ref)",
    "exe_va": "0x005d337d",
    "revival": 8.0,
-   "where": "game/player/Player.h:42",
+   "where": "game/player/Player.h:43",
    "note": "",
    "status": "match"
   },
@@ -812,7 +812,7 @@
    "exe_how": "strong: f32 @0x00c32674, referenced by FUN",
    "exe_va": "0x00c32674",
    "revival": 1.75,
-   "where": "game/player/Player.cpp:153",
+   "where": "game/player/Player.cpp:154",
    "note": "",
    "status": "match"
   },
@@ -950,7 +950,7 @@
    "exe_how": "strong: f32 @0x00c32820, referenced by FUN",
    "exe_va": "0x00c32820",
    "revival": 14.0,
-   "where": "game/player/Player.h:172",
+   "where": "game/player/Player.h:176",
    "note": "",
    "status": "match"
   },
@@ -988,7 +988,7 @@
    "exe_how": "strong: f32 @0x00c32814, referenced by FUN",
    "exe_va": "0x00c32814",
    "revival": 12.0,
-   "where": "game/player/Player.h:188",
+   "where": "game/player/Player.h:192",
    "note": "",
    "status": "match"
   },
@@ -1002,7 +1002,7 @@
    "exe_how": "strong: f32 @0x00c32834, referenced by FUN",
    "exe_va": "0x00c32834",
    "revival": 16.0,
-   "where": "game/player/Player.h:189",
+   "where": "game/player/Player.h:193",
    "note": "",
    "status": "match"
   },
@@ -1099,10 +1099,10 @@
    "exe_ok": true,
    "exe_how": "strong (read by hand): _global.c:322231 `if (frames % 0x18 == 0) time--`; bytes imm32 @0x005b1747 in FUN_005b15d0 (0x57 from ref)",
    "exe_va": "0x005b1747",
-   "revival": 60.0,
-   "where": "game/states/LevelViewer.cpp:5116",
+   "revival": 24.0,
+   "where": "game/states/LevelViewer.cpp:5093",
    "note": "",
-   "status": "differs"
+   "status": "match"
   },
   {
    "name": "Timer.hurryUpThreshold",
@@ -1114,7 +1114,7 @@
    "exe_how": "strong (read by hand): _global.c:322194 `time < 0x65` (exe: cmp 0x64; ja); bytes imm8 100 (cmp/ja = < 101) @0x005b1665 in FUN_005b15d0 (0x25 from ref)",
    "exe_va": "0x005b1665",
    "revival": 100.0,
-   "where": "game/states/LevelViewer.cpp:5119",
+   "where": "game/states/LevelViewer.cpp:5096",
    "note": "Revival fires at ==100 counting down = 2.1's <101",
    "status": "match"
   },
@@ -1205,10 +1205,10 @@
    "exe_ok": true,
    "exe_how": "strong (read by hand): _global.c:429394 `(tick - start) % 0x1e == 0` spawns a firework; bytes imm32 @0x0063ac0a in FUN_0063a8c0 (0x46 from ref)",
    "exe_va": "0x0063ac0a",
-   "revival": 24.0,
+   "revival": 30.0,
    "where": "game/objects/GoalSequence.h:26",
    "note": "Revival value is tagged [I] in the source: inferred vs confirmed",
-   "status": "differs"
+   "status": "match"
   }
  ],
  "behaviour": [
