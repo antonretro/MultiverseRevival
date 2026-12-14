@@ -232,10 +232,16 @@ void LevelViewer::updatePlatforms() {
     if (dyingTicks_ == 0) {
         float px = player_.x(), py = player_.y(), vx = player_.vx(), vy = player_.vy();
         for (const OneWayWall& w : plat_.oneWayWalls) {
+            // Beta 6.5 #33: the wall only moves Mario and stops his speed into it; it never resets his state. It used
+            // to call spawn() + push(), which flag him airborne every tick he leans on a blocked side, so walking into
+            // it showed the jump pose (and cleared his ground / skid / swim state).
             if (w.resolveMario(px, py, vx, vy, player_.halfWidth(), player_.height(), prevPX_, prevPY_)) {
-                player_.spawn(px, py);
-                player_.push(vx, vy);
-                if (vy == 0 && w.direction() == 3) player_.standOn(w.y() - 32.0f);
+                switch (w.direction()) {
+                    case 0:
+                    case 2: player_.setFeetX(px); player_.slide(vx); break;  // sideways: x and vx only, y / ground kept
+                    case 1: player_.bumpHead(py - player_.height()); break;  // the underside: stop rising there
+                    default: if (vy == 0) player_.standOn(w.y() - 32.0f); break;  // the top: stand on it
+                }
             }
         }
     }
