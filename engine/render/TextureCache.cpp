@@ -205,6 +205,31 @@ void setWorldFree(bool on, SDL_Texture* worldTarget) {
 }
 bool worldFree() { return gFree; }
 void setWorldSubpixel(double ox, double oy) { gSubX = ox; gSubY = oy; }
+static bool gRough = false;
+void setWorldRough(bool on) { gRough = on; }
+
+static int gSpriteLimit = 0, gSpriteCount = 0, gSpriteLast = 0;
+static int gFlickerScope = 0;  // 0 none, 1 counted, 2 counted + may flicker
+void beginSpriteFrame(int limit) {
+    gSpriteLimit = limit > 0 ? limit : 0;
+    gSpriteLast = gSpriteCount;
+    gSpriteCount = 0;
+}
+int spriteFrameCount() { return gSpriteLast; }
+SpriteFlicker::SpriteFlicker(bool flicker) : prev(gFlickerScope) { gFlickerScope = flicker ? 2 : 1; }
+SpriteFlicker::~SpriteFlicker() { gFlickerScope = prev; }
+// True: this world picture is skipped this frame (Limit sprite count). Counts it too.
+static bool flickerSkip() {
+    if (gFlickerScope == 0) return false;
+    ++gSpriteCount;
+    if (gFlickerScope != 2 || gSpriteLimit <= 0 || gSpriteLast <= gSpriteLimit) return false;
+    const float n = static_cast<float>(gSpriteLast);
+    // Its own little LCG (review): std::rand() is also the simulation's (Mystery Mushroom costume pick, crate debris), so
+    // drawing must not move it, or a live clear run would depend on how often frames are drawn.
+    static uint32_t seed = 0x2F6E2B1u;
+    seed = seed * 1664525u + 1013904223u;
+    return static_cast<float>((seed >> 16) % 100u) < (n - static_cast<float>(gSpriteLimit)) / n * 100.0f;
+}
 void worldSubpixel(double& ox, double& oy) { ox = gSubX; oy = gSubY; }
 
 static bool gCamOn = false;
@@ -254,6 +279,11 @@ static bool snapped(SDL_Renderer* r, float x, float y, float w, float h, SDL_FRe
     float sx = 1, sy = 1;
     SDL_RenderGetScale(r, &sx, &sy);
     if (sx <= 0 || sy <= 0) return false;
+    if (gRough) {  // x is world - the whole-pixel camera, so flooring it with the offset lands on a whole game pixel
+        snapWorldRect(static_cast<float>(std::floor(x + gLerpX)), static_cast<float>(std::floor(y + gLerpY)), w, h, sx, sy, gSubX, gSubY,
+                      out.x, out.y, out.w, out.h);
+        return true;
+    }
     snapWorldRect(x, y, w, h, sx, sy, gSubX + gLerpX, gSubY + gLerpY, out.x, out.y, out.w, out.h);
     return true;
 }
@@ -274,19 +304,54 @@ int drawWorldLine(SDL_Renderer* r, double x0, double y0, double x1, double y1, i
     return SDL_RenderDrawLine(r, worldScreenX(x0, cx), worldScreenY(y0, cy), worldScreenX(x1, cx), worldScreenY(y1, cy));
 }
 
+// ObjectShadow (beginShadowLayer): the copies drawn inside a ShadowScope while the layer is up, kept to be drawn again as
+// shadows (+3, +3, 2.1's colour) under the layer when it ends.
+namespace {
+struct ShadowCopy {
+    SDL_Texture* t;
+    SDL_Rect src;
+    bool hasSrc;
+    SDL_FRect dst;
+    double angle;
+    int flip;
+    Uint8 alpha;  // the picture's own alpha mod as drawn (a fading object casts a fading shadow)
+};
+std::vector<ShadowCopy> gShadowCopies;
+bool gShadowLayer = false;
+int gShadowScope = 0;
+bool gShadowGrey = false;
+SDL_Texture* gLayer = nullptr;
+SDL_Texture* gLayerPrev = nullptr;
+SDL_FRect rectF(const SDL_Rect& d) {
+    return {static_cast<float>(d.x), static_cast<float>(d.y), static_cast<float>(d.w), static_cast<float>(d.h)};
+}
+void shadowCapture(SDL_Renderer* r, SDL_Texture* t, const SDL_Rect* s, const SDL_FRect& d, double angle, int flip) {
+    if (!gShadowLayer || gShadowScope == 0 || !t || !r || SDL_GetRenderTarget(r) != gLayer) return;
+    Uint8 a = 255;
+    SDL_GetTextureAlphaMod(t, &a);
+    if (a == 0) return;
+    gShadowCopies.push_back({t, s ? *s : SDL_Rect{}, s != nullptr, d, angle, flip, a});
+}
+}  // namespace
+
 int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst) {
+    if (flickerSkip()) return 0;
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
     SDL_Texture* t = pick(tex, src, scaled, s);
     const TintApply tint(t);
     SDL_FRect f;
     if (dst && snapped(r, static_cast<float>(dst->x), static_cast<float>(dst->y), static_cast<float>(dst->w),
-                       static_cast<float>(dst->h), f))
+                       static_cast<float>(dst->h), f)) {
+        shadowCapture(r, t, s, f, 0.0, 0);
         return SDL_RenderCopyF(r, t, s, &f);
+    }
     if (dst && lerpNow(r)) {
         const SDL_Rect l = lerped(*dst);
+        shadowCapture(r, t, s, rectF(l), 0.0, 0);
         return SDL_RenderCopy(r, t, s, &l);
     }
+    if (dst) shadowCapture(r, t, s, rectF(*dst), 0.0, 0);
     return SDL_RenderCopy(r, t, s, dst);
 }
 
@@ -337,20 +402,25 @@ static SDL_FRect toF(const SDL_Rect& d) {
 }
 
 int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, double angle, int flip) {
+    if (flickerSkip()) return 0;
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
     SDL_Texture* t = pick(tex, src, scaled, s);
     const TintApply tint(t);
     SDL_FRect f;
     if (dst && snapped(r, static_cast<float>(dst->x), static_cast<float>(dst->y), static_cast<float>(dst->w),
-                       static_cast<float>(dst->h), f))
+                       static_cast<float>(dst->h), f)) {
+        shadowCapture(r, t, s, f, angle, flip);
         return copyExReal(r, t, s, &f, angle, flip);
+    }
     if (dst && lerpNow(r)) {
         const SDL_FRect l = toF(lerped(*dst));
+        shadowCapture(r, t, s, l, angle, flip);
         return copyExReal(r, t, s, &l, angle, flip);
     }
     if (!dst) return SDL_RenderCopyEx(r, t, s, nullptr, angle, nullptr, static_cast<SDL_RendererFlip>(flip));
     const SDL_FRect d = toF(*dst);
+    shadowCapture(r, t, s, d, angle, flip);
     return copyExReal(r, t, s, &d, angle, flip);
 }
 
@@ -368,12 +438,14 @@ int drawTexture(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const Wo
         const SDL_Rect i{d.ix, d.iy, d.iw, d.ih};
         return drawTexture(r, tex, src, &i);
     }
+    if (flickerSkip()) return 0;  // (the paths above count in the SDL_Rect overload)
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
     SDL_Texture* t = pick(tex, src, scaled, s);
     const TintApply tint(t);
     SDL_FRect f;
     snapped(r, d.fx, d.fy, d.fw, d.fh, f);
+    shadowCapture(r, t, s, f, 0.0, 0);
     return SDL_RenderCopyF(r, t, s, &f);
 }
 
@@ -391,13 +463,108 @@ int drawTextureEx(SDL_Renderer* r, SDL_Texture* tex, const SDL_Rect* src, const 
         const SDL_Rect i{d.ix, d.iy, d.iw, d.ih};
         return drawTextureEx(r, tex, src, &i, angle, flip);
     }
+    if (flickerSkip()) return 0;  // (the paths above count in the SDL_Rect overload)
     SDL_Rect scaled;
     const SDL_Rect* s = nullptr;
     SDL_Texture* t = pick(tex, src, scaled, s);
     const TintApply tint(t);
     SDL_FRect f;
     snapped(r, d.fx, d.fy, d.fw, d.fh, f);
+    shadowCapture(r, t, s, f, angle, flip);
     return copyExReal(r, t, s, &f, angle, flip);
+}
+
+ShadowScope::ShadowScope(bool on) : on_(on) {
+    if (on_) ++gShadowScope;
+}
+ShadowScope::~ShadowScope() {
+    if (on_) --gShadowScope;
+}
+
+bool beginShadowLayer(SDL_Renderer* r, bool greyOnBlack) {
+    if (gShadowLayer || !r || !gWorldTarget || SDL_GetRenderTarget(r) != gWorldTarget) return false;
+    Uint32 fmt = 0;
+    int w = 0, h = 0;
+    if (SDL_QueryTexture(gWorldTarget, &fmt, nullptr, &w, &h) != 0 || w <= 0 || h <= 0) return false;
+    Uint32 lf = 0;
+    int lw = 0, lh = 0;
+    if (gLayer) SDL_QueryTexture(gLayer, &lf, nullptr, &lw, &lh);
+    if (!gLayer || lw != w || lh != h || lf != fmt) {
+        if (gLayer) SDL_DestroyTexture(gLayer);
+        gLayer = SDL_CreateTexture(r, fmt, SDL_TEXTUREACCESS_TARGET, w, h);
+        if (!gLayer) return false;
+        SDL_SetTextureScaleMode(gLayer, SDL_ScaleModeNearest);
+    }
+    float sx = 1, sy = 1;
+    SDL_RenderGetScale(r, &sx, &sy);
+    if (SDL_SetRenderTarget(r, gLayer) != 0) return false;
+    SDL_RenderSetScale(r, sx, sy);  // a new target starts at scale 1 (SDL2)
+    SDL_RenderSetViewport(r, nullptr);
+    Uint8 cr = 0, cg = 0, cb = 0, ca = 255;
+    SDL_GetRenderDrawColor(r, &cr, &cg, &cb, &ca);
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
+    SDL_RenderClear(r);
+    SDL_SetRenderDrawColor(r, cr, cg, cb, ca);
+    gLayerPrev = gWorldTarget;
+    gWorldTarget = gLayer;
+    if (gFree && gFreeTarget == gLayerPrev) gFreeTarget = gLayer;
+    gShadowCopies.clear();
+    gShadowGrey = greyOnBlack;
+    gShadowLayer = true;
+    return true;
+}
+
+void endShadowLayer(SDL_Renderer* r) {
+    if (!gShadowLayer) return;
+    gShadowLayer = false;
+    float sx = 1, sy = 1;
+    SDL_RenderGetScale(r, &sx, &sy);
+    SDL_SetRenderTarget(r, gLayerPrev);
+    SDL_RenderSetScale(r, sx, sy);
+    SDL_RenderSetViewport(r, nullptr);
+    if (gFreeTarget == gLayer) gFreeTarget = gLayerPrev;
+    gWorldTarget = gLayerPrev;
+    // The shadows: each captured copy again, 3 game px right and down, in 2.1's colour (FUN_005a6590 [C]: 0xA0555555 over
+    // a black background, else 0x47000000), on the world target under the layer (priority 16: under the tiles).
+    const Uint8 c = gShadowGrey ? 0x55 : 0x00, a = gShadowGrey ? 0xA0 : 0x47;
+    for (const ShadowCopy& sc : gShadowCopies) {
+        Uint8 r0 = 255, g0 = 255, b0 = 255, a0 = 255;
+        SDL_BlendMode bm = SDL_BLENDMODE_BLEND;
+        SDL_GetTextureColorMod(sc.t, &r0, &g0, &b0);
+        SDL_GetTextureAlphaMod(sc.t, &a0);
+        SDL_GetTextureBlendMode(sc.t, &bm);
+        SDL_SetTextureColorMod(sc.t, c, c, c);
+        SDL_SetTextureAlphaMod(sc.t, static_cast<Uint8>(a * sc.alpha / 255));
+        SDL_SetTextureBlendMode(sc.t, SDL_BLENDMODE_BLEND);
+        SDL_FRect d = sc.dst;
+        d.x += 3.0f;
+        d.y += 3.0f;
+        copyExReal(r, sc.t, sc.hasSrc ? &sc.src : nullptr, &d, sc.angle, sc.flip);
+        SDL_SetTextureColorMod(sc.t, r0, g0, b0);
+        SDL_SetTextureAlphaMod(sc.t, a0);
+        SDL_SetTextureBlendMode(sc.t, bm);
+    }
+    gShadowCopies.clear();
+    // The layer over it, premultiplied (it was drawn onto transparent black, so its colours already carry their alpha):
+    // the same result as drawing straight onto the world target, additive copies included. A renderer without custom
+    // blend modes falls back to plain blending (semi-transparent edges a little darker).
+    static const SDL_BlendMode kPremultiplied =
+        SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD, SDL_BLENDFACTOR_ONE,
+                                   SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD);
+    if (SDL_SetTextureBlendMode(gLayer, kPremultiplied) != 0) SDL_SetTextureBlendMode(gLayer, SDL_BLENDMODE_BLEND);
+    SDL_RenderSetScale(r, 1.0f, 1.0f);
+    SDL_RenderCopy(r, gLayer, nullptr, nullptr);
+    SDL_RenderSetScale(r, sx, sy);
+}
+
+bool shadowLayerActive() { return gShadowLayer; }
+
+void releaseShadowLayer() {
+    if (gShadowLayer || !gLayer) return;  // never mid-frame
+    SDL_DestroyTexture(gLayer);
+    gLayer = nullptr;
+    gShadowCopies.clear();
+    gShadowCopies.shrink_to_fit();
 }
 
 TextureCache::~TextureCache() { forgetTextures(); }

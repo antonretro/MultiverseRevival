@@ -23,7 +23,7 @@ inline int clearScore(int nth) {
     return nth < 0 ? 100 : nth < 8 ? kTable[nth] : 10000;
 }
 constexpr int kGoalBoxTallyDelay = 220;  // GameStateHitGoalBox (7.8): the time counts down from tick 0xdc [C]
-constexpr int kFireworkInterval = 24;   // ticks between fireworks [I]
+constexpr int kFireworkInterval = 30;   // ticks between fireworks: Demo 2.1 `(t - start) % 0x1e == 0` (_global.c:429394) [C]
 constexpr int kFireworkTail = 30;       // ticks after the last firework [I]
 
 // `heightPx` = how far above the pole base he grabbed (pixels).

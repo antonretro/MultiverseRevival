@@ -1898,9 +1898,9 @@ std::vector<Editor::Field> Editor::customBlockFields() const {
     return f;
 }
 
-void Editor::openCustomBlocks() {
+void Editor::openCustomBlocks(int block) {
     if (viewer_.stage() != 0) switchStage(0);  // the blocks and the tile set belong to the main stage, like pixel art
-    cbView_ = customedit::viewOf(viewer_.levelData(), 0);
+    cbView_ = customedit::viewOf(viewer_.levelData(), std::clamp(block, 0, 7));
     cbView_["Tile"] = 1;
     cbView_["TileOverride"] = customedit::overrideOf(viewer_.levelData(), 1);
     cbFocus_ = 0;

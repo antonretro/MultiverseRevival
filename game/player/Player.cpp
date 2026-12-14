@@ -262,6 +262,7 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
     }
     const bool kick = wall && in.jump && !prevJump_;
     wallKicked_ = kick;
+    bool takeoff = kick;  // a jump starts this tick (wall kick, ground jump, extra jump): see the move below
     if (kick) {
         vx_ = -wall * kWallKickSpeed;
         vy_ = props_.jumpSpeed;
@@ -321,6 +322,7 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
                 holdTicks_ = props_.jumpHoldTicks + tier;
                 jumpState_ = true;
                 onGround_ = false;
+                takeoff = true;
                 // Propeller: only Up + Jump starts the propeller jump (Demo 2.1: form 0xf, Up held (vfunc+0x90(2)), Jump
                 // pressed (+0x94(4)), hands empty -> state 0x1f [C]). A plain jump stays the normal jump (state 7 has no
                 // propeller case [C]). The rise itself (kSpinTicks / kSpinRiseSpeed) is still ours [I].
@@ -354,11 +356,32 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
             --extraJumps_;
             extraJumped_ = true;
             airSpinT_ = -1;
+            takeoff = true;
         }
     }
 
-    // Move first, then gravity for the next tick: the original's per-frame update runs the collision move before the
-    // state function that applies gravity. Status: inferred order.
+    // Jump state step (005dbcb0): rising gravity 0.375, then the hold window: letting go halves the upward speed and ends
+    // the jump state (Classic pack: only once the state timer is > 2); the state also ends after 33 ticks.
+    const auto riseStep = [&]() {
+        applyGravity(jump_.riseGravityScale, jump_.maxFallSpeed, stageGravity, water);
+        if (holdTicks_ > 0) {
+            if (!in.jump && (!classicPack_ || airTicks_ >= jump_.minTicksBeforeRelease)) {
+                if (vy_ < 0) vy_ *= jump_.releaseFactor;  // short hop
+                holdTicks_ = -1;
+                jumpState_ = false;
+            } else {
+                --holdTicks_;
+            }
+        }
+        const int stateTicks = holdTicks_ < 0 ? airTicks_ - holdTicks_ : airTicks_;
+        if (stateTicks > jump_.maxJumpStateTicks) jumpState_ = false;
+    };
+    // Order per frame (Demo 2.1 [C]): the stage loop runs every object's state function (gravity) in FUN_005b12a0, THEN
+    // the move (pos += vel, FUN_00564d80) in FUN_005b14b0, and a new state is committed at the end of the frame
+    // (FUN_00564de0). So a jump's first move is already v0 + gravity: on the take-off tick run one jump-state step before
+    // the move, then the usual step after it (every later tick: move, then step = the same sequence v0+g, v0+2g, ...).
+    // 2.1's one-frame input delay (the jump state is entered on the frame after the press) is left out on purpose.
+    if (takeoff && jumpState_ && !swimming_ && vy_ <= 0) riseStep();
     moveX(isSolid);
     moveY(isSolid);
 
@@ -397,25 +420,14 @@ void Player::tick(const PlayerInput& in0, const SolidFn& isSolid, float stageGra
     // Fall state (005ddbc0): gravity 1. Confirmed. (Jump state with 0 < vy <= 1.5 calls vfunc+0x130, not decoded;
     // treated as the fall state — inferred.)
     if (jumpState_ && vy_ <= 0) {
-        applyGravity(jump_.riseGravityScale, jump_.maxFallSpeed, stageGravity, water);
-        if (holdTicks_ > 0) {
-            if (!in.jump && (!classicPack_ || airTicks_ >= jump_.minTicksBeforeRelease)) {
-                if (vy_ < 0) vy_ *= jump_.releaseFactor;  // short hop
-                holdTicks_ = -1;
-                jumpState_ = false;
-            } else {
-                --holdTicks_;
-            }
-        }
-        const int stateTicks = holdTicks_ < 0 ? airTicks_ - holdTicks_ : airTicks_;
-        if (stateTicks > jump_.maxJumpStateTicks) jumpState_ = false;
+        riseStep();
     } else {
         jumpState_ = false;
         applyGravity(jump_.fallGravityScale, jump_.maxFallSpeed, stageGravity, water);
         // Raccoon / Tanooki float (ours): holding jump while falling caps the fall speed.
         if (float_ && in.jump && vy_ > kFloatFallSpeed) vy_ = kFloatFallSpeed;
     }
-    if (wallSliding_ && vy_ > kWallSlideSpeed) vy_ = kWallSlideSpeed;  // slide (ours)
+    if (wallSliding_ && vy_ > kWallSlideSpeed) vy_ = kWallSlideSpeed;  // wall slide cap 0.75 (Demo 2.1)
 }
 
 // Axis-separated collision against the tile grid. Status: inferred (original uses Collider objects).

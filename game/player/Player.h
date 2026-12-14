@@ -38,7 +38,8 @@ public:
     bool takeWallKick() { const bool k = wallKicked_; wallKicked_ = false; return k; }
     void setSlopeSlide(bool on) { slopeSlide_ = on; if (!on) slopeSliding_ = false; }
     bool slopeSliding() const { return slopeSliding_; }
-    static constexpr float kWallSlideSpeed = 1.25f, kWallKickSpeed = 2.0f;
+    // Wall slide fall cap 0.75 = Demo 2.1 (Anthony 2026-12-14: "Match 2.1"; phys_reference Wall.slideVy) [C]
+    static constexpr float kWallSlideSpeed = 0.75f, kWallKickSpeed = 2.0f;
     static constexpr int kWallLockTicks = 8;
 
     // The "Classic pack": the level file sits in Resources/Map/Classic/ (stage+0x15c: +0x30 == 1 && +0x48 == 1, set by

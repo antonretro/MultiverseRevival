@@ -22,6 +22,10 @@ struct GameConfig {
     int volumeSE = 100;    // 0..100
     int zoom = 3;          // window = 416x240 times this (1..kMaxZoom)
     bool fullscreen = false;
+    // "WindowRect" [x, y, w, h] + "WindowMaximized" (Demo 2.1, 2019 and 7.8 save MarioConfig "WindowRect" / "WindowPlacement"):
+    // the windowed game opens where and as big as it was. windowW 0 = none saved (centred at ZoomFactor). Desktop only.
+    int windowX = 0, windowY = 0, windowW = 0, windowH = 0;
+    bool windowMaximized = false;
     // UI size, a plain percentage (Options slider 50..125, steps of 5; Anthony: "why can't we just have a slider for
     // percentages" and "why does it keep changing the values"): saved as "UiScalePercent" and read back as is, never
     // remapped. 100 = the menus at a normal PC game's size (1080p: ~17 px body text), 125 = the largest (the menus' own
@@ -38,6 +42,13 @@ struct GameConfig {
     // "ZoomPercent" (ours; Options > Display > Zoom): the in-level zoom, 50..200, 100 = "Original" (the original's 416x240
     // view height, Screen.h). A plain number, saved and read back as is, never remapped.
     int zoomPercent = 100;
+    // "EditorScalePercent" (ours, Beta 6.5 #1; Anthony Dec 10: "why not just make it percentages for the whole thing?"): the
+    // level editor's size, 50..200 in steps of 5, 100 = the default (Screen.h editorPercent). A plain number, saved and read
+    // back as is, never remapped. Options > Editor size and the editor's View > Editor size buttons both set it.
+    int editorScalePercent = 100;
+    // Not saved: true when the loaded config already had "EditorScalePercent". Without it the app carries the editor's
+    // old Small / Medium / Large (editor_ui.json "Scale" 1 / 2 / 3) over once, as 85 / 100 / 120% (AppContext).
+    bool editorScaleSaved = false;
     // "ConfigVersion" (ours): the settings format. Files without it (1.0 Beta 1 / 2) saved Original as the default
     // view; fromJson moves those to Fill once, and the next save writes the version so the choice sticks.
     static constexpr int kConfigVersion = 3;
@@ -50,6 +61,28 @@ struct GameConfig {
     // "ScreenShakeStrength" (0 no shake, 50 default, 100 twice as strong).
     bool showRealtimeTimer = false;
     int screenShakeStrength = 50;
+    // Demo 2.1 MarioConfig "Controller Helper" options [C help texts, Config.sfmb_config defaults]:
+    // "ShowInputs" (false), "ShowInputsType" 0 NES / 1 SNES / 2 SNES 2x (0), "ShowInputsPosition" 0 below the player /
+    // 1 above / 2 screen bottom-left / 3 bottom-centre / 4 bottom-right (0);
+    // "SpinJumpKeyType" / "AirSpinKeyType" 0 the Spin button / 1 Up + Jump (in the air: Jump) / 2 both (InputConfig
+    // spinJumpType / airSpinType; 0 here, the Revival Spin button as before).
+    bool showInputs = false;
+    int showInputsType = 0;
+    int showInputsPosition = 0;
+    int spinJumpKeyType = 0;
+    int airSpinKeyType = 0;
+    // "SimpleTitleText" (2.1: "SFMB Beta" instead of the full name + " - <stage>"). Ours defaults to the simple title, which
+    // the window has shown since Beta 5; off adds the version and the stage name.
+    bool simpleTitleText = true;
+    // "RoughMovement" (Demo 2.1 config +0xc8, FUN_0058ee50 [C]): 0 off, 1 the style's own setting (default), 2 always. On, the
+    // sprite lambda (FUN_0059caf0) cuts each sprite's draw spot to a whole pixel while playing. No shipped 2.1 style turns it on.
+    int roughMovement = 1;
+    // "LimitSpriteCount" (Demo 2.1 +0xcc, same three values): 2 caps the frame at 196 sprites; over it hazards, gizmos, items,
+    // enemies, projectiles and pipes flicker (FUN_0059caf0 [C]). No shipped 2.1 style asks for it.
+    int limitSpriteCount = 1;
+    // "ObjectShadow" (Demo 2.1 +0xc0, the same three values; FUN_005959f0 [C]): a faint copy of every object 3 px down-right,
+    // under the tiles. 1 = the style's ThemeSettings "ObjectShadow" (the 2.1 SMB file says false).
+    int objectShadow = 1;
     bool wallJump = true;  // "WallJump" (ours: a player option): allows the wall slide + wall jump that a stage turns on with AbilityFlag bit 0x40 (original, v7.8 FUN_0068e9e0); off = never
     bool spentBlocksVanish = true;  // "SpentBlocksVanish" (ours): SM64 style - a hit ! box / brick breaks away (true) or leaves a grey used block (false)
     bool showHitboxes = false;  // "ShowHitboxes" (ours): draw collision boxes (Options > Show hitboxes, F3, MVR_SHOW_HITBOX)

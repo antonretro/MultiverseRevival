@@ -153,6 +153,7 @@ bool Window::open(const std::string& title, int scale, bool vsync) {
 }
 
 void Window::close() {
+    releaseShadowLayer();
     if (world_) SDL_DestroyTexture(world_);
     if (renderer_) SDL_DestroyRenderer(renderer_);
     if (window_) SDL_DestroyWindow(window_);
@@ -182,6 +183,7 @@ void Window::beginWorld() {
             th = std::clamp(static_cast<int>(th * k), 1, limit);
         }
         if (tw != worldW_ || th != worldH_) {
+            releaseShadowLayer();  // Object shadow layer: made again at the new size only if shadows are on
             if (world_) SDL_DestroyTexture(world_);
             world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, tw, th);
             worldW_ = tw;
@@ -217,6 +219,7 @@ void Window::beginWorld() {
     if (const int limit = maxTextureSize(renderer_); limit > 0)
         while (k > 1 && (s.worldW * k > limit || s.worldH * k > limit)) --k;
     if (s.worldW * k != worldW_ || s.worldH * k != worldH_) {
+        releaseShadowLayer();  // Object shadow layer: made again at the new size only if shadows are on
         if (world_) SDL_DestroyTexture(world_);
         world_ = SDL_CreateTexture(renderer_, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET, s.worldW * k, s.worldH * k);
         worldW_ = s.worldW * k;

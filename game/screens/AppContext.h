@@ -90,6 +90,11 @@ struct AppContext {
 
     // --- the loop (AppInput.cpp / AppFrame.cpp) ---
     bool pollEvents();
+    // Window memory (config "WindowRect", Demo 2.1): a window move / resize / maximize is noted in the config, saved at exit.
+    void noteWindowSpot(unsigned char windowEvent);
+    bool windowPlaced = false;     // applyWindow has placed the window once (the saved spot is used only then)
+    int windowZoomApplied = 0;     // the ZoomFactor the window was last sized for (an Options change keeps the player's size)
+    bool windowSpotDirty = false;  // moved / resized since the last save
     bool quitNow = false;  // the editor's "Save changes?" answered on a window close: quit at the next poll
     bool backClicked(const SDL_Event& e) const;  // the shared Back (kit::backButton) under a click
     void backEsc(SDL_Event& e);                   // ... becomes an Esc press

@@ -190,6 +190,232 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         CHECK(row("imgiant", hit::Giant, {3001, 3002, 3025, 3015}, 4), "Giant Mario: Goomba, Koopa, Dry Bones, Hammer Bro knocked away");
         CHECK(row("imskew2", hit::Skewer, {3001, 3017, 3033}, 2), "Skewer kind: Goomba and Buzzy yes, Boo no (wired in after b65-play)");
 
+        // Hazards with no knocked-away state (Thwomp, Podoboo, Boulder, Roto Disc, Rugby Ball): the base 0x4a handler knocks them
+        // away [C]; each leaves its list as a falling death ghost. A tall box, so a Podoboo in mid-jump is inside it.
+        const auto hazards = [&](const char* name, int kind, std::vector<int> types) {
+            v.newLevel(name);
+            float x = 160.0f;
+            for (int t : types) { put(v, "Enemy", {{"Type", t}, {"X", x}, {"Y", 208.0}}); x += 40.0f; }
+            v.startPlaytest(40, 208);
+            v.tick();
+            return v.attackEnemies(140.0f, 0.0f, x + 80.0f, 240.0f, kind, 100.0f);
+        };
+        CHECK(hazards("imhaz1", hit::Hammer, {3024, 3007, 3075, 3064, 3076}) == 5,
+              "Hammer: Thwomp, Podoboo, Boulder, Roto Disc, Rugby Ball all knocked away");
+        CHECK(v.batch1().thwomps.empty() && v.batch1().podoboos.empty() && v.batch3().boulders.empty() && v.batch3().rugbyBalls.empty(),
+              "Hammer: the knocked hazards leave their lists");
+        CHECK(hazards("imhaz2", hit::Tail, {3024, 3007, 3064}) == 0, "Tail: Thwomp, Podoboo and Roto Disc refuse it");
+        CHECK(hazards("imhaz3", hit::Tail, {3075, 3076}) == 2, "Tail: Boulder and Rugby Ball taken");
+        CHECK(hazards("imhaz4", hit::Giant, {3024, 3007, 3064}) == 3, "Giant Mario: Thwomp, Podoboo and Roto Disc knocked away");
+        CHECK(hazards("imhaz7", hit::Hammer, {3056}) == 0 && hazards("imhaz8", hit::Giant, {3056}) == 1 && v.ballNChains().empty(),
+              "Ball 'n' Chain: only Giant Mario (kind 0x10) knocks it away");
+        CHECK(hazards("imhaz5", hit::Shell, {3024, 3007, 3075, 3076}) == 3, "Shell: Podoboo, Boulder, Rugby Ball taken; Thwomp refuses");
+        hazards("imhaz6", hit::Hammer, {});
+        {
+            float x = 160.0f;
+            for (int t : {3024, 3007, 3075, 3064, 3076}) { put(v, "Enemy", {{"Type", t}, {"X", x}, {"Y", 208.0}}); x += 40.0f; }
+            v.startPlaytest(40, 208);
+            v.tick();
+            CHECK(v.attackEnemies(140.0f, 0.0f, x + 80.0f, 240.0f, hit::Fireball, 100.0f, LevelViewer::AttackLists::Hazards) == 1 &&
+                      v.batch3().rugbyBalls.empty(),
+                  "Fireball on the hazards: only the Rugby Ball takes it (FUN_004a3cc0)");
+        }
+
+        // In play: a kicked Koopa shell slides into Chargin' Chuck: 17 of his 75 (it used to kill him at once), "HitBlock".
+        v.newLevel("imshellchuck");
+        put(v, "Enemy", {{"Type", 3002}, {"X", 100.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3031}, {"X", 220.0}, {"Y", 208.0}});
+        v.applySettings();
+        v.startPlaytest(40, 208);
+        play(PlayerInput{}, 2);
+        {
+            std::vector<Enemy>& es = v.enemiesForTest();
+            if (!es.empty()) { es[0].stomp(0.0f); es[0].kick(0.0f); }
+        }
+        int chuckShot = -1;
+        for (int i = 0; i < 90; ++i) {
+            play(PlayerInput{}, 1);
+            if (chuckShot < 0 && !v.batch3().chucks.empty() && v.batch3().chucks[0].hp() < 75) chuckShot = i + 2;
+            if (i == chuckShot) shot(r, v, shots, "shell_chuck");
+        }
+        const int chuckHp = v.batch3().chucks.empty() ? -1 : v.batch3().chucks[0].hp();
+        std::printf("  shell chuck hp %d\n", chuckHp);
+        CHECK(chuckHp == 75 - 17, "Kicked shell on Chargin' Chuck: 17 of 75 HP, once per flash");
+
+        CHECK(hazards("imboss1", hit::Giant, {3008, 3082, 3032, 3042}) == 4, "Giant Mario: Bowser, Dry Bowser, Bowser Jr, Boom Boom defeated");
+        CHECK(!v.batch3().boomBooms.empty() && v.batch3().boomBooms[0].defeated() && !v.batch3().bowserJrs.empty() &&
+                  v.batch3().bowserJrs[0].defeated(),
+              "Giant Mario: the bosses are down (HP zeroed, kind 0x10)");
+        CHECK(hazards("imboss2", hit::Tail, {3008, 3032, 3042}) == 2, "Tail: Bowser and Bowser Jr take it, Boom Boom refuses (FUN_00491690)");
+
+        CHECK(hazards("imboss5", hit::Explosion, {3008, 3032, 3042}) == 0, "Bob-omb blast: every boss refuses kind 0xc");
+
+        // Boss damage on 2.1's scale (hit::bossDamage): a hammer takes 17 of Bowser Jr's 50 (x100: 1700 of 5000) and 17 of Chuck's
+        // 75; a second hit inside Chuck's 60-tick flash takes nothing [C].
+        hazards("imboss3", hit::Hammer, {3032});
+        CHECK(!v.batch3().bowserJrs.empty() && v.batch3().bowserJrs[0].hp() == 5000 - 1700, "Hammer on Bowser Jr: 17 of 2.1's 50 HP");
+        hazards("imboss4", hit::Hammer, {3031});
+        const int chuck1 = v.batch3().chucks.empty() ? -1 : v.batch3().chucks[0].hp();
+        v.attackEnemies(140.0f, 0.0f, 260.0f, 240.0f, hit::Hammer, 100.0f);
+        const int chuck2 = v.batch3().chucks.empty() ? -1 : v.batch3().chucks[0].hp();
+        std::printf("  chuck hp: %d then %d\n", chuck1, chuck2);
+        CHECK(chuck1 == 75 - 17 && chuck2 == chuck1, "Hammer on Chargin' Chuck: 17 of 75, none again during his flash");
+
+        hazards("imboss6", hit::Hammer, {3042});
+        CHECK(!v.batch3().boomBooms.empty() && v.batch3().boomBooms[0].hp() == 75 - 17, "Hammer on Boom Boom: 17 of 2.1's 75 HP");
+        ticks(18);  // after his 16-tick hit flash, so he is drawn every frame
+        std::printf("  boom boom hp after the hammer: %d / %d\n", v.batch3().boomBooms.empty() ? -1 : v.batch3().boomBooms[0].hp(), BoomBoom::kHp);
+        shot(r, v, shots, "hammer_boom_boom");
+
+        // Banzai Bill: hammer or Giant knocks it away; its death picture falls at its own 4x size.
+        CHECK(hazards("imbanzai", hit::Giant, {3069}) == 1 && v.batch3().banzaiBills.empty() && !v.batch3().deathGhosts.empty() &&
+                  v.batch3().deathGhosts.back().scale == 4.0f,
+              "Giant Mario: Banzai Bill knocked away, its ghost drawn 4x");
+        ticks(6);
+        shot(r, v, shots, "banzai_knocked");
+
+        // Star Mario walks into a Rex and a Monty Mole (Batch 3 lists had no star code): both knocked away, Mario unhurt.
+        v.newLevel("imstar");
+        put(v, "Item", {{"Index", 12 * v.level().widthTiles + 3}, {"Type", 2005}});
+        put(v, "Enemy", {{"Type", 3083}, {"X", 150.0}, {"Y", 208.0}});
+        put(v, "Enemy", {{"Type", 3035}, {"X", 200.0}, {"Y", 208.0}});
+        v.applySettings();
+        v.startPlaytest(56, 208);
+        play(PlayerInput{}, 3);
+        const bool starred = v.starTicks() > 0;
+        int starShot = -1;
+        for (int i = 0; i < 120; ++i) {
+            play(right, 1);
+            if (starShot < 0 && !v.batch3().rexes.empty() && v.batch3().rexes[0].defeated()) starShot = i + 4;
+            if (i == starShot) shot(r, v, shots, "star_rex");
+        }
+        const bool rexDown = v.batch3().rexes.empty() || v.batch3().rexes[0].defeated();
+        const bool moleDown = v.batch3().montyMoles.empty() || v.batch3().montyMoles[0].gone() || v.batch3().montyMoles[0].squashed();
+        std::printf("  star: starred %d rex %d mole %d dying %d\n", starred, rexDown, moleDown, v.dyingTicksForTests());
+        CHECK(starred && rexDown && moleDown && v.dyingTicksForTests() == 0, "Star Mario: Rex and Monty Mole knocked away, Mario unhurt");
+
+        // A Bob-omb's blast knocks away a Goomba next to it (kind 0x10 to every enemy in the box, FUN_0047dd70) [C].
+        v.newLevel("imblast");
+        put(v, "Enemy", {{"Type", 3022}, {"X", 200.0}, {"Y", 208.0}, {"Ignited", 1}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 222.0}, {"Y", 208.0}});
+        v.applySettings();
+        v.startPlaytest(40, 208);
+        int blastShot = -1;
+        for (int i = 0; i < 300; ++i) {
+            play(PlayerInput{}, 1);
+            if (i % 30 == 0 && !v.batch3().bobombs.empty() && !v.enemies().empty())
+                std::printf("  blast t%d: bomb state %d x %.0f, goomba x %.0f\n", i, static_cast<int>(v.batch3().bobombs[0].state()),
+                            v.batch3().bobombs[0].x(), v.enemies()[0].x());
+            if (blastShot < 0 && liveOf(v, 3001) == 0) blastShot = i + 3;
+            if (i == blastShot) { shot(r, v, shots, "bobomb_blast_goomba"); break; }
+        }
+        CHECK(blastShot >= 0, "Bob-omb blast: knocks away a Goomba beside it");
+
+        // In play: Giant Mario walks into Boom Boom.
+        v.newLevel("imgiantboss");
+        put(v, "Enemy", {{"Type", 3042}, {"X", 200.0}, {"Y", 208.0}});
+        v.startPlaytest(60, 208);
+        v.setPowerState(true, static_cast<int>(powerup::Form::Giant));
+        play(PlayerInput{}, 20);
+        int bossShot = -1;
+        for (int i = 0; i < 120; ++i) {
+            play(right, 1);
+            if (bossShot < 0 && !v.batch3().boomBooms.empty() && v.batch3().boomBooms[0].defeated()) bossShot = i + 6;
+            if (i == bossShot) shot(r, v, shots, "giant_boom_boom");
+        }
+        std::printf("  giant boss: shot at %d, boom booms %zu, dying %d\n", bossShot, v.batch3().boomBooms.size(), v.dyingTicksForTests());
+        CHECK(bossShot >= 0 && v.dyingTicksForTests() == 0,
+              "Giant Mario walks into Boom Boom: Boom Boom defeated, Mario unhurt");
+
+        // In play: Giant Mario walks into a still Ball 'n' Chain: the ball is knocked away and the links fly off (FUN_0049abd0).
+        v.newLevel("imgiantbnc");
+        put(v, "Enemy", {{"Type", 3056}, {"X", 200.0}, {"Y", 168.0}, {"Length", 4}, {"Speed", 0.0}, {"InitialAngle", 90}});
+        v.startPlaytest(60, 208);
+        v.setPowerState(true, static_cast<int>(powerup::Form::Giant));
+        play(PlayerInput{}, 20);
+        int bncShot = -1;
+        for (int i = 0; i < 120; ++i) {
+            play(right, 1);
+            if (bncShot < 0 && v.ballNChains().empty()) bncShot = i + 5;
+            if (i == bncShot) shot(r, v, shots, "giant_ball_n_chain");
+        }
+        CHECK(bncShot >= 0 && v.dyingTicksForTests() == 0, "Giant Mario walks into a Ball 'n' Chain: knocked away, Mario unhurt");
+
+        // In play: a Goomba and a Mushroom drop into a Lava pool (map object 1025): they sink (0x4e FallIntoLava, vy +0.15,
+        // FUN_00564970 / FUN_005aad60) [C]; they used to walk on through the lava untouched.
+        v.newLevel("imlava");
+        for (int tx = 12; tx <= 19; ++tx)
+            for (int ty = 13; ty < v.level().heightTiles; ++ty) v.editTile(tx, ty, 0);  // a pit
+        const int ground = v.level().tileAt(0, 13);
+        for (int ty = 9; ty < v.level().heightTiles; ++ty) v.editTile(20, ty, ground);  // its right wall
+        put(v, "MapObject", {{"Type", 1025}, {"X", 12}, {"Y", 11}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 230.0}, {"Y", 150.0}});
+        put(v, "Item", {{"Index", 8 * v.level().widthTiles + 17}, {"Type", 2002}});
+        v.applySettings();
+        v.startPlaytest(40, 208);
+        bool goombaSank = false, shroomSank = false;
+        float goombaY0 = 0, goombaY1 = 0;
+        int lavaShot = -1;
+        for (int i = 0; i < 200; ++i) {
+            play(PlayerInput{}, 1);
+            for (const Enemy& e : v.enemies())
+                if (e.type() == 3001 && e.sinkingInLiquid()) {
+                    if (!goombaSank) { goombaSank = true; goombaY0 = e.y(); lavaShot = i + 6; }
+                    goombaY1 = e.y();
+                }
+            for (const Item& it : v.items()) shroomSank = shroomSank || it.sinkingInLiquid();
+            if (i == lavaShot) shot(r, v, shots, "lava_goomba_sinks");
+        }
+        std::printf("  lava: goomba sank %d (%.2f -> %.2f), mushroom sank %d\n", goombaSank, goombaY0, goombaY1, shroomSank);
+        CHECK(goombaSank && goombaY1 > goombaY0 && shroomSank, "Lava: a Goomba and a Mushroom sink in it (0x4e, vy +0.15)");
+
+        // In play: a Down Skewer comes down on a Goomba walking under it (kind 0xd, FUN_00498050 [C]; it used to pass through).
+        v.newLevel("imskewer");
+        for (int tx = 14; tx <= 22; ++tx) v.editTile(tx, 4, 4);
+        put(v, "Enemy", {{"Type", 3045}, {"X", 16 * 16 + 8}, {"Y", 7 * 16}, {"Direction", 0}, {"Length", 6}});
+        put(v, "Enemy", {{"Type", 3001}, {"X", 350.0}, {"Y", 208.0}});
+        v.applySettings();
+        v.startPlaytest(40, 208);
+        int skShot = -1;
+        for (int i = 0; i < 400; ++i) {
+            play(PlayerInput{}, 1);  // no input held over from the test before
+            if (skShot < 0 && liveOf(v, 3001) == 0) skShot = i + 4;
+            if (i == skShot) { shot(r, v, shots, "skewer_goomba"); break; }
+        }
+        CHECK(skShot >= 0, "Skewer: comes down on a Goomba and knocks it away");
+
+        // In play: Fire Mario's fireballs take a Rex (no fire code before) and bounce off a Muncher (its rule refuses kind 2).
+        const auto fireAt = [&](const char* name, int type, const char* shotName) {
+            v.newLevel(name);
+            put(v, "Enemy", {{"Type", type}, {"X", 180.0}, {"Y", 208.0}});
+            v.startPlaytest(120, 208);
+            v.setPowerState(true, static_cast<int>(powerup::Form::Fire));
+            play(PlayerInput{}, 2);
+            bool shotDone = false;
+            for (int i = 0; i < 60; ++i) {
+                play(i % 12 == 0 ? runPress : PlayerInput{}, 1);
+                if (!shotDone && shotName && i == 14) { shot(r, v, shots, shotName); shotDone = true; }
+            }
+        };
+        fireAt("imfirerex", 3083, "fireball_rex");
+        CHECK(v.batch3().rexes.empty() || v.batch3().rexes[0].defeated(), "Fireball: knocks a Rex out");
+        fireAt("imfiremuncher", 3020, nullptr);
+        CHECK(liveOf(v, 3020) == 1, "Fireball: a Muncher refuses it (stays)");
+
+        // In play: Mario's hammer hits a Thwomp resting on the ground beside him.
+        v.newLevel("imthwomp");
+        put(v, "Enemy", {{"Type", 3024}, {"X", 120.0}, {"Y", 208.0}});
+        v.startPlaytest(64, 208);
+        v.setPowerState(true, static_cast<int>(powerup::Form::Hammer));
+        play(PlayerInput{}, 2);
+        int thShot = -1;
+        for (int i = 0; i < 60; ++i) {
+            play(i % 10 == 0 ? runPress : PlayerInput{}, 1);
+            if (thShot < 0 && v.batch1().thwomps.empty()) thShot = i + 8;
+            if (i == thShot) shot(r, v, shots, "hammer_thwomp");
+        }
+        CHECK(v.batch1().thwomps.empty(), "Hammer Suit: Mario's hammer knocks a Thwomp away");
+
         // Fire Mario throws fireballs at Dry Bowser: they bounce off (canBeHit FUN_00473160 refuses kind 2) [C]; his HP stays.
         v.newLevel("imdrybowser");
         put(v, "Enemy", {{"Type", 3082}, {"X", 200.0}, {"Y", 208.0}});
@@ -221,6 +447,29 @@ static void inGame(const std::vector<std::string>& dirs, const std::string& shot
         const int after = crate >= 0 ? v.batch3().gizmos[crate].crateHp : -1;
         CHECK(crate >= 0 && before - after == 1, "? block bump under a Wooden crate: 1 HP (message 0x33)");
         shot(r, v, shots, "bump_crate");
+
+        // A mushroom on a bumped ? block hops: item state 0x33 sets vy -4.0 (FUN_00565770) [C]; with gravity 0.33 that is a rise
+        // of about 24 px (it was -3.0, about 14 px).
+        v.newLevel("imitemhop");
+        for (int tx = 11; tx <= 13; ++tx) v.editTile(tx, 10, 2);
+        put(v, "Item", {{"Index", 9 * v.level().widthTiles + 12}, {"Type", 2002}});
+        v.applySettings();
+        v.startPlaytest(40, 208);
+        ticks(2);
+        int mush = -1;
+        for (size_t i = 0; i < v.items().size(); ++i)
+            if (v.items()[i].kind() == Item::Kind::Mushroom) mush = static_cast<int>(i);
+        const float y0 = mush >= 0 ? v.items()[mush].y() : 0.0f;
+        float top = y0;
+        if (mush >= 0) v.hitBlockForTests(static_cast<int>(v.items()[mush].x() / 16.0f), 10);
+        for (int i = 0; i < 30 && mush >= 0; ++i) {
+            v.tick();
+            if (static_cast<size_t>(mush) >= v.items().size()) break;
+            top = std::min(top, v.items()[mush].y());
+            if (i == 9) shot(r, v, shots, "bump_mushroom_hop");
+        }
+        std::printf("  item hop: from y %.1f up to %.1f (rise %.1f)\n", y0, top, y0 - top);
+        CHECK(mush >= 0 && y0 - top > 19.0f, "? block bump: the mushroom on top hops about 24 px (vy -4.0)");
     }
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);

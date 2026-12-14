@@ -778,8 +778,8 @@ static void expandedBatch3() {
         auto wait = [](auto& b, int n) { for (int i = 0; i < n; ++i) b.tick(100.0f, 0.4f, 240.0f); };
 
         // Recovered (2019 decomp): HP 5000, every hit 1700 (vf247 @ 0x005d6080), flash 16 (vf161 @ 0x0057cba0), death 5000 pts.
-        CHECK(BowserJr::kHp == 5000 && BowserJr::kStompDamage == 1700 && BowserJr::kFireDamage == 1700 && BowserJr::kFlash == 16,
-              "BowserJr: constants HP 5000, hit 1700 (stomp and fire), flash 16");
+        CHECK(BowserJr::kHp == 5000 && BowserJr::kStompDamage == 1700 && BowserJr::kFireDamage == 800 && BowserJr::kFlash == 16,
+              "BowserJr: constants HP 5000, stomp 1700, fire 800 (2.1's 17 / 8 of 50, x100), flash 16");
         CHECK(BowserJr::kDeathVy == -3.0f && BowserJr::kDeathPoints == 5000 && nearf(BowserJr::kDeathVx, 1.0f),
               "BowserJr: death vy -3.0, vx +-1.0, 5000 points");
         BowserJr bj(200, 200);
@@ -840,7 +840,7 @@ static void expandedBatch3() {
             CHECK(onSurface && up.x() > 21 * 16 + 16 && nearf(up.y(), 192.0f), "BowserJr: walks up a slope on its surface onto the floor above");
         }
         BowserJr fire(0, 0);
-        CHECK(!fire.hurt(BowserJr::kFireDamage) && fire.hp() == 3300, "BowserJr: a fireball takes 1700");
+        CHECK(!fire.hurt(BowserJr::kFireDamage) && fire.hp() == 4200, "BowserJr: a fireball takes 800");
         // Throws (vf57 / vf52 [C]): a fireball every 120 ticks (the first at tick 60), none without CanFire; with
         // CanThrowHammer, hammers on ticks 40, 60, 80, 100 of each 160-tick phase.
         BowserJr thrower(100, 200);
@@ -855,20 +855,21 @@ static void expandedBatch3() {
         CHECK(quietFires == 0 && hammers == 4, "BowserJr: CanFire off throws no fireball; CanThrowHammer throws 4 hammers a phase");
 
         // Recovered (2019 decomp vf45 @ 0x00580a70): stomp +3 and 100 points, hit +1, kill 2000 points, death vy -3.0.
-        CHECK(BoomBoom::kStompStep == 3 && BoomBoom::kStompPoints == 100 && BoomBoom::kKillPoints == 2000 && BoomBoom::kFlash == 16,
-              "BoomBoom: stomp counter +3, 100 points; kill 2000 points; flash 16");
+        CHECK(BoomBoom::kHp == 75 && BoomBoom::kStompDamage == 25 && BoomBoom::kStompPoints == 100 && BoomBoom::kKillPoints == 2000 &&
+                  BoomBoom::kFlash == 16,
+              "BoomBoom: Demo 2.1 HP 75, a stomp takes 25; 100 points; kill 2000 points; flash 16");
         CHECK(nearf(BoomBoom::kChargeSpeed, 3.0f) && nearf(BoomBoom::kChargeVy, -6.0f) && nearf(BoomBoom::kGravity, 0.15f),
               "BoomBoom: charge 3.0, jump -6.0, gravity 0.15 (vf57 @ 0x00581490)");
         BoomBoom bm(200, 200);
-        CHECK(bm.stomp() && bm.spiked() && bm.counter() == 3 && !bm.stomp(), "BoomBoom: a stomp hides him in the spiked shell; no stomp there");
+        CHECK(bm.stomp() && bm.spiked() && bm.hp() == 50 && !bm.stomp(), "BoomBoom: a stomp hides him in the spiked shell; no stomp there");
         wait(bm, 60);
         CHECK(bm.state() == BoomBoom::State::Charge && bm.flash() == 16 && bm.phase() == 1 && nearf(bm.walkSpeed(), 2.0f),
               "BoomBoom: comes out of the shell flashing, in phase 1 (walk 2.0, vf52 [C])");
-        CHECK(!bm.stomp() && bm.counter() == 3, "BoomBoom: a stomp during the flash does not count");
+        CHECK(!bm.stomp() && bm.hp() == 50, "BoomBoom: a stomp during the flash does not count");
         wait(bm, 16);
         bm.stomp(); wait(bm, 60); wait(bm, 16);
-        CHECK(bm.counter() == 6 && !bm.defeated() && bm.phase() == 2 && nearf(bm.walkSpeed(), 2.5f),
-              "BoomBoom: second stomp, counter 6, phase 2 (walk 2.5)");
+        CHECK(bm.hp() == 25 && !bm.defeated() && bm.phase() == 2 && nearf(bm.walkSpeed(), 2.5f),
+              "BoomBoom: second stomp, HP 25, phase 2 (walk 2.5)");
         {
             BoomBoom jumper = bm;  // phase 2 jumps after 60+ ticks on the ground (vy -6.0)
             float top = jumper.y();
@@ -876,18 +877,25 @@ static void expandedBatch3() {
             CHECK(top < 200 - 40, "BoomBoom: in phase 2 he jumps (vy -6.0 after 60 ticks on the ground, vf115 [C])");
         }
         bm.stomp();
-        CHECK(bm.defeated() && bm.counter() == 9, "BoomBoom: the 3rd stomp defeats him (counter 9)");
+        CHECK(bm.defeated() && bm.hp() == 0, "BoomBoom: the 3rd stomp defeats him (HP 0)");
         BoomBoom wing(200, 200, true);
-        CHECK(wing.winged() && wing.limit() == 18, "BoomBoom: Winged needs 18 (six stomps)");
-        for (int i = 0; i < 5; ++i) { wing.stomp(); wait(wing, 80); }
-        CHECK(!wing.defeated() && wing.counter() == 15, "BoomBoom: winged takes five stomps and is still up");
+        for (int i = 0; i < 2; ++i) { wing.stomp(); wait(wing, 80); }
         wing.stomp();
-        CHECK(wing.defeated(), "BoomBoom: the sixth stomp defeats the winged one");
+        CHECK(wing.winged() && wing.defeated(), "BoomBoom: Winged adds no HP in 2.1, three stomps");
+        BoomBoom big(200, 200, false, true);  // PowerUp (+0x7c): 12 a stomp, 75 -> 3 after six
+        for (int i = 0; i < 6; ++i) { big.stomp(); wait(big, 80); }
+        CHECK(!big.defeated() && big.hp() == 3, "BoomBoom: PowerUp takes 12 a stomp; six leave 3");
+        big.stomp();
+        CHECK(big.defeated(), "BoomBoom: the seventh stomp defeats the PowerUp one");
+        BoomBoom hit(200, 200);
+        int bbFires = 0;
+        while (!hit.hurt(8)) { ++bbFires; wait(hit, 16); }
+        CHECK(bbFires == 9, "BoomBoom: a fireball takes 8 of 75, the tenth defeats him (FUN_00491550)");
 
         Bowser dry(200, 200, true, true, false, 8, true, 3082u);
-        for (int i = 0; i < 5; ++i) dry.hurt();
-        CHECK(dry.hp() == 1500 && !dry.dying(), "Dry Bowser: 1700 per fireball of 10000 HP; five hits leave 1500");
-        CHECK(dry.hurt() && dry.dying(), "Dry Bowser: the sixth hit collapses him (Bowser's death)");
+        for (int i = 0; i < 5; ++i) dry.hurt(Bowser::kHitDamage);
+        CHECK(dry.hp() == 1500 && !dry.dying(), "Dry Bowser: 1700 per stomp of 10000 HP; five hits leave 1500");
+        CHECK(dry.hurt(Bowser::kHitDamage) && dry.dying(), "Dry Bowser: the sixth hit collapses him (Bowser's death)");
     }
 
     // 3033 Boo, 3035 Monty Mole, 3083 Rex, 3031 Chargin' Chuck
@@ -908,7 +916,7 @@ static void expandedBatch3() {
     CHECK(fast.isHiding() && nearf(fast.vx(), -0.725f), "Boo: hiding applies friction 0.025 a tick (0.75 -> 0.725)");
     RexEnemy rex(200, 200);
     rex.stomp();
-    CHECK(rex.squashedOnce() && nearf(rex.speed(), 1.2f), "Rex: 1st stomp squashes to half height and speeds up to 1.2");
+    CHECK(rex.squashedOnce() && nearf(rex.speed(), 1.0f), "Rex: 1st stomp squashes to half height and speeds up to 1.0 (FUN_004ac0d0 [C])");
     rex.stomp();
     CHECK(rex.defeated(), "Rex: 2nd stomp defeats Rex");
 
@@ -1769,7 +1777,23 @@ static void walkers() {
     CHECK(rx.checkMario(rx.x(), 204.0f, 12, 16, true, s, h) && s && rx.defeated(), "Rex: second stomp defeats it");
     CHECK(rx.showingStomp(), "Rex: the second stomp shows the flat Stomped frame (Demo 2.1 FUN_004ac4e0 [C])");
     for (int i = 0; i < RexEnemy::kStompedTicks; ++i) rx.tick(ground, 400.0f);
-    CHECK(!rx.showingStomp() && !rx.checkMario(rx.x(), 204.0f, 12, 16, true, s, h), "Rex: then it is gone (30 ticks [I])");
+    CHECK(!rx.showingStomp() && !rx.checkMario(rx.x(), 204.0f, 12, 16, true, s, h), "Rex: then it is gone (41 ticks [C])");
+    {   // Demo 2.1 FUN_004ac3a0 / FUN_004ac0d0 [C]: the first stomp freezes it 21 ticks, then it walks on at 1.0
+        RexEnemy rf(200, 208);
+        rf.tick(ground, 400.0f);
+        rf.stomp();
+        const float x0 = rf.x();
+        for (int i = 0; i < RexEnemy::kSquashFreezeTicks; ++i) rf.tick(ground, 400.0f);
+        CHECK(nearf(rf.x(), x0), "Rex: stands still for 21 ticks after the first stomp");
+        rf.tick(ground, 400.0f);
+        CHECK(nearf(rf.x(), x0 - 1.0f), "Rex: then walks on squashed at 1.0 a tick");
+    }
+    {   // no ledge turn [C]: the factory never sets the ledge byte +0x138, so Rex walks off a ledge
+        const auto ledge = [](int tx, int ty) { return ty >= 13 && tx >= 10; };
+        RexEnemy rl(176, 208);
+        for (int i = 0; i < 40; ++i) rl.tick(ledge, 400.0f);
+        CHECK(rl.faceLeft() && rl.x() < 160.0f, "Rex: walks off a ledge instead of turning");
+    }
     {   // it faces the way it walks (drawn mirrored while facing left, every enemy)
         const auto wallAt = [](int tx, int ty) { return ty >= 13 || tx >= 14; };
         RexEnemy rw(216, 208, false);
@@ -1993,7 +2017,7 @@ static void variants() {
     auto noFloor = [](int, int) { return false; };
 
     // Recovered (demo 2.1 FUN_00564cb0): the Goombrat turn threshold is 2.0 (DAT_00c326e0). The walk speed is still a guess.
-    CHECK(nearf(VariantEnemy::kTurnProbe, 2.0f), "Goombrat: turn threshold 2.0 (confirmed, demo FUN_00564cb0)");
+    CHECK(nearf(VariantEnemy::kTurnProbe, 2.0f), "Goombrat: knock-away hit threshold 2.0 (demo FUN_00564cb0 [C])");
     // Goombrat walks at 0.5 a tick and turns at a ledge (grounded, no ground in front of the feet). 0.5 is a guess for Goombrat.
     VariantEnemy gb(3060, 184, 208);
     gb.tick(ground, 208.0f);  // first tick lands it, no ledge turn yet (not grounded before this tick)
@@ -2023,7 +2047,7 @@ static void variants() {
     CHECK(!gd.stomped() && !gd.gone() && gd.walking(), "Goombud: gets up and walks on after its stun");
 
     // Aggressive Piranha (3051, E3): in the pipe while its timer is 120 or less; it comes out only when Mario is more than
-    // 16 px away [C, demo 0xbeb]; it rises 1.0 a tick [C, DAT_00c32638]; out for 91 ticks [guess].
+    // 16 px away [C, demo 0xbeb]; it rises 1.0 a tick [C, DAT_00c32638]; out 120 ticks incl. the rise [C].
     VariantEnemy ap(3051, 300, 208);
     CHECK(!ap.checkMario(300.0f, 198.0f, 12, 16, false, s, h) && !h, "Aggressive Piranha: hidden in the pipe at the start, no contact");
     CHECK(nearf(ap.drawY(), 232.0f) && nearf(ap.bodyTop(), 208.0f), "Aggressive Piranha: hidden = the whole 24 px body below the pipe mouth");
@@ -2039,8 +2063,14 @@ static void variants() {
     }
     CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, false, s, h) && h && !s, "Aggressive Piranha: touch while out hurts");
     CHECK(ap.checkMario(300.0f, 194.0f, 12, 16, true, s, h) && h && !s && !ap.gone(), "Aggressive Piranha: a falling stomp hurts instead, never stomped");
-    for (int i = 0; i < 95; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // out 91 ticks, then sinks 24 px
-    CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: back in the pipe after its 91 ticks out [guess]");
+    for (int i = 0; i < 95; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // out phase = 120 ticks, the rise inside it
+    CHECK(nearf(ap.rise(), 24.0f), "Aggressive Piranha: still out at tick 120 of its out phase (FUN_0046b5f0, 0x78 [C])");
+    for (int i = 0; i < 24; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // then sinks 24 px at 1.0
+    CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: back in the pipe 24 ticks later");
+    for (int i = 0; i < 96; ++i) ap.tick(noFloor, 400.0f, 260.0f);  // the in-pipe wait counts from the start of the sink
+    CHECK(nearf(ap.rise(), 0.0f), "Aggressive Piranha: waits 120 ticks from the start of its sink (FUN_0046b6d0 [C])");
+    ap.tick(noFloor, 400.0f, 260.0f);
+    CHECK(ap.rise() > 0.0f, "Aggressive Piranha: then rises again at once");
     VariantEnemy close(3051, 300, 208);
     for (int i = 0; i < 200; ++i) close.tick(noFloor, 400.0f, 290.0f);  // Mario 10 px away: never comes out [C, 16 px rule]
     CHECK(nearf(close.rise(), 0.0f), "Aggressive Piranha: Mario within 16 px keeps it in the pipe");

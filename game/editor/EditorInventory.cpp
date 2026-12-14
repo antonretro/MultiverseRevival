@@ -205,6 +205,7 @@ void Editor::drawInventory() {
             const bool fav = std::find(favs_.begin(), favs_.end(), type) != favs_.end();
             if (fav || hover) kit::icon(r_, kit::Icon::Star, r.x + r.w - 4, r.y + 4, 5, fav ? K().warn : K().iconOff);
             if (hover) hoverName_ = std::string(h.entry.name) + statusNote(type) + "  -  click: brush, drag: hotbar, F / middle: favourite";
+            if (hover && customBlockEmpty(type)) hoverName_ = "Empty: click to make a custom block";  // row 153
             ++cell;
         } else if (c.rfind("invslot:", 0) == 0) {
             const int i = std::stoi(c.substr(8));
@@ -337,7 +338,10 @@ bool Editor::handleInventoryEvent(const SDL_Event& e) {
             invFocus_ = cell;
             const bool starHit = x >= h.rc.x + h.rc.w - 8 && y < h.rc.y + 8;
             if (e.button.button == SDL_BUTTON_MIDDLE || starHit) toggleFavourite(h.entry.type);
-            else if (e.button.button == SDL_BUTTON_LEFT) { dragType_ = h.entry.type; dragX0_ = x; dragY0_ = y; }
+            else if (e.button.button == SDL_BUTTON_LEFT && customBlockEmpty(h.entry.type)) {
+                invOpen_ = false;
+                openCustomBlocks(h.entry.type - CustomBlocks::kFirst);  // row 153: an empty slot opens Custom blocks on it
+            } else if (e.button.button == SDL_BUTTON_LEFT) { dragType_ = h.entry.type; dragX0_ = x; dragY0_ = y; }
         } else if (h.cmd.rfind("invslot:", 0) == 0) {
             const int i = std::stoi(h.cmd.substr(8));
             if (e.button.button == SDL_BUTTON_RIGHT) hotbar_.clear(i);

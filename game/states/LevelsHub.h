@@ -434,6 +434,7 @@ private:
     struct Safe { float l = 0, t = 0, r = 0, b = 0; } safe_;
     float canvasW_ = 416, canvasH_ = 240;
     bool pixel_ = false, wide_ = true, compact_ = false;
+    bool footIcons_ = false;  // the footer buttons as icons (compact, or their labels do not fit the width: 3DS 320 px)
     kit::FRect headerR_, listR_, detailR_, footerR_, popWin_, searchR_;
     kit::FRect barRects_[kBarCount], tabRects_[kTabCount], detailBtn_[3], retryR_;
     std::vector<kit::FRect> popRects_, keyRects_;  // pop-up buttons, on-screen keys

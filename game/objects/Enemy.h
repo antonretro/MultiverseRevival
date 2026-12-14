@@ -85,7 +85,7 @@ public:
     // Turtle / PowBlock / PSwitch / Bobomb answer too) says yes while it is stunned (+0x88 == 0) or being stomped (state 0x38),
     // with no timer [C, 7.8 R6818 Galoomba.c @0048ee40].
     bool canBePickedUp() const {
-        if (!hasShell() || state_ != State::Shell || held_ || frozen()) return false;
+        if (!hasShell() || state_ != State::Shell || held_ || frozen() || liquidSink_) return false;  // not while sinking (review)
         return galoomba() || shellAge_ >= kCarryAfterStomp;
     }
     bool held() const { return held_; }
@@ -111,6 +111,20 @@ public:
     void releasePlace(float x, float feetY);
     // Hit by a sliding shell, fireball, bumped block … knocks it away (flipped, falls off screen).
     void knockAway(float fromX);
+    // Lava or poison (Demo 2.1 FUN_00564970 -> state 0x4e FallIntoLava, enter FUN_005aad60) [C]: vx 0, it sinks at vy +0.15 and
+    // stops doing anything else; harmless meanwhile [I]. If its feet meet a solid tile under the liquid it is pushed out, which
+    // 2.1 turns into 0x4b -> 0x4a "Burnt": flipped, vy -3.0, no sideways push (FUN_005ab5e0 with no attacker) [C].
+    // A held, Gone, knocked-away or already sinking one is left alone [C: held / dead / state 0x4e skip].
+    void sinkInLiquid() {
+        if (liquidSink_ || held_ || state_ == State::Gone || state_ == State::KnockedAway) return;
+        liquidSink_ = true;
+        bubbled_ = false;
+        if (state_ == State::ShellSliding) state_ = State::Shell;  // a kicked shell stops there: no longer a projectile
+        vx_ = 0;
+        vy_ = kLiquidSinkVy;
+    }
+    bool sinkingInLiquid() const { return liquidSink_; }
+    static constexpr float kLiquidSinkVy = 0.15f;  // 0x3e19999a [C]
     // First activation: Bullet Bills fly toward Mario.
     void activate(float marioX = -1e9f);
     // Fired from a Bill Blaster: awake at once and moving at vx (Bullet Bill 2.0 straight; others walk off at their pace).
@@ -142,6 +156,7 @@ public:
     static constexpr int kIceLife = 600, kIceMeltTicks = 60;
     static constexpr float kIceMargin = 16.0f;
     void freeze(int ticks) {
+        if (liquidSink_) return;  // sinking in lava / poison: past freezing (state 0x4e) [I]
         if (!frozen()) { thawVx_ = vx_; iceThrown_ = false; }
         frozenTicks_ = std::max(0, ticks);
     }
@@ -386,6 +401,7 @@ private:
     State state_ = State::Walk;
     float x_, y_, vx_ = -0.5f, vy_ = 0;
     float sink_ = 0;  // Piranha: how far below its out position (0 = fully out)
+    bool liquidSink_ = false;  // in lava / poison (sinkInLiquid)
     float levelBottom_ = 4096;
     int layer_ = 0;
     bool onGround_ = false, active_ = false;

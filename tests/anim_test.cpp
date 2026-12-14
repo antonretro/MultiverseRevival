@@ -384,7 +384,8 @@ int main() {
             // The editor's own sizes (Small / Medium / Large: 3.25 / 3.5 / 4 at 1080p): its bars reach the last column / row.
             for (int ed = 1; ed <= 3; ++ed) {
                 ScreenLayout sl;
-                sl.editorUi = ed;
+                sl.editorUi = 1;
+                sl.editorPercent = ed == 1 ? 85 : ed == 2 ? 100 : 120;  // the Small / Medium / Large presets (Beta 6.5 #1)
                 sl.update(w, h);
                 SDL_SetRenderDrawColor(r, 255, 0, 0, 255);
                 SDL_RenderClear(r);
