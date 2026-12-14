@@ -7,15 +7,15 @@ Every number below is counted from the 2.1 decomp, exe and data files. A "have" 
 
 | Category | In 2.1 | Revival has | % | Missing |
 |---|---:|---:|---:|---:|
-| 1. Placeable object type ids (factory switches) | 196 | 188 | 95.9% | 8 |
-| 2. Gameplay classes (RTTI) | 292 | 244 | 83.6% | 48 |
+| 1. Placeable object type ids (factory switches) | 196 | 190 | 96.9% | 6 |
+| 2. Gameplay classes (RTTI) | 292 | 246 | 84.2% | 46 |
 | 3. Editor palette entries | 210 | 210 | 100.0% | 0 |
 | 4. Sprite sheets | 123 | 115 | 93.5% | 8 |
 | 5. Sounds and music | 180 | 114 | 63.3% | 66 |
 | 6. Game states and screens | 43 | 35 | 81.4% | 8 |
 | 7. Level JSON keys | 198 | 180 | 90.9% | 18 |
 | 8. Options and settings | 65 | 15 | 23.1% | 50 |
-| **All categories** | **1307** | **1101** | **84.2%** | **206** |
+| **All categories** | **1307** | **1105** | **84.5%** | **202** |
 
 Objects that 2.1 lets a player place or that its maps use: 169 handled of 169.
 
@@ -27,13 +27,10 @@ Unweighted: every row counts once, so 30 unused sound files weigh as much as 30 
 
 ## Physics parity
 
-Full table: `docs/demo21_physics.md` (`python -I tools/physics_parity_21.py`). 89 Demo 2.1 player constants found in Mario.exe bytes (68 strong, the rest weak: see the doc). Physics differs per theme PhysicsMode (Classic / SMB3 / SMW): side-by-side table and per-mode trace in the doc; Revival matches all three measured modes. Mapped to a Revival constant: 68 of 71 match; 13 have no named Revival constant; camera (5) **excluded: Revival camera kept on purpose**.
+Full table: `docs/demo21_physics.md` (`python -I tools/physics_parity_21.py`). 89 Demo 2.1 player constants found in Mario.exe bytes (68 strong, the rest weak: see the doc). Physics differs per theme PhysicsMode (Classic / SMB3 / SMW): side-by-side table and per-mode trace in the doc; Revival matches all three measured modes. Mapped to a Revival constant: 71 of 71 match; 13 have no named Revival constant; camera (5) **excluded: Revival camera kept on purpose**.
 
 | Differs | 2.1 | Revival | where |
 |---|---|---|---|
-| Wall.slideVy | 0.75 | 1.25 | game/player/Player.h:41 |
-| Timer.framesPerUnit | 24 | 60 | game/states/LevelViewer.cpp:5116 |
-| Goal.fireworkIntervalFrames | 30 | 24 | game/objects/GoalSequence.h:26 |
 | jump mario_jump_standing apex px | 62.66 | 66.66 | trace, takeoff order [I] |
 | jump mario_jump_walking apex px | 70.87 | 75.12 | trace, takeoff order [I] |
 | jump mario_jump_running apex px | 79.54 | 83.87 | trace, takeoff order [I] |
@@ -42,8 +39,6 @@ Full table: `docs/demo21_physics.md` (`python -I tools/physics_parity_21.py`). 8
 
 ## Definitely missing (2.1 has code or data, Revival has nothing)
 
-- Object 3013 CheepCheepFly (enemy; palette no; 0 of 94 maps) - `FUN_00461130 case 3013` [C]
-- Object 3014 RedCheepCheepFly (enemy; palette no; 0 of 94 maps) - `FUN_00461130 case 3014` [C]
 - Object 2020 CloudItem (item; palette no; 0 of 94 maps) - `FUN_004b8b60 case 2020` [C]
 - Object 2035 FollowingCloud (item; palette no; 0 of 94 maps) - `FUN_004b8b60 case 2035` [C]
 - Object 6011 Vortex (event; palette no; 0 of 94 maps) - `FUN_004cdfc0 case 6011` [C]
@@ -52,18 +47,16 @@ Full table: `docs/demo21_physics.md` (`python -I tools/physics_parity_21.py`). 8
 - Object 6064 Crate (event; palette no; 0 of 94 maps) - `FUN_004cdfc0 case 6064` [C]
 - State GameStatePageScroll - no code reference [C]
 
-## 1. Placeable object type ids (factory switches): 188 / 196 (95.9%)
+## 1. Placeable object type ids (factory switches): 190 / 196 (96.9%)
 
 Source: 2.1 decomp `_global.c`: enemy/item/mapobject/event/vehicle/helmet factory switches vs Revival play code (`case N:` / `== N` / table row outside comments in game/objects, states, player, physics, levels, render, engine/assets).
 
 Note: Class names are read from the vftable each case installs [I where the ctor is not inlined]. Ids with `palette no` and 0 maps are sub-objects 2.1 creates at runtime (a Pokey's body, a used donut block, a kicked shell variant): Revival may build the same thing without that id, so check behaviour before calling them gaps. Rows marked INDIRECT are matched through a reviewed table (OTHER_PATH: shell flags, child parts, tile states), not by the id itself [I].
 
-### Missing (8)
+### Missing (6)
 
 | Item | Detail | 2.1 evidence | Label |
 |---|---|---|---|
-| 3013 CheepCheepFly | enemy; palette no; 0 of 94 maps | `FUN_00461130 case 3013` | [C] in 2.1, [I] absent |
-| 3014 RedCheepCheepFly | enemy; palette no; 0 of 94 maps | `FUN_00461130 case 3014` | [C] in 2.1, [I] absent |
 | 2020 CloudItem | item; palette no; 0 of 94 maps | `FUN_004b8b60 case 2020` | [C] in 2.1, [I] absent |
 | 2035 FollowingCloud | item; palette no; 0 of 94 maps | `FUN_004b8b60 case 2035` | [C] in 2.1, [I] absent |
 | 6011 Vortex | event; palette no; 0 of 94 maps | `FUN_004cdfc0 case 6011` | [C] in 2.1, [I] absent |
@@ -71,20 +64,22 @@ Note: Class names are read from the vftable each case installs [I where the ctor
 | 6037 CraftedCloud | event; palette no; 0 of 94 maps | `FUN_004cdfc0 case 6037` | [C] in 2.1, [I] absent |
 | 6064 Crate | event; palette no; 0 of 94 maps | `FUN_004cdfc0 case 6064` | [C] in 2.1, [I] absent |
 
-<details><summary>Have (188)</summary>
+<details><summary>Have (190)</summary>
 
 - 3001 Goomba - game/objects/Enemy.cpp:145
 - 3002 Spiny - game/objects/Enemy.cpp:147
 - 3003 PiranhaPlant - game/objects/Enemy.cpp:155
 - 3004 RedKoopa - game/objects/Enemy.cpp:148
-- 3005 RedKoopa - game/states/LevelViewer.cpp:646
+- 3005 RedKoopa - game/objects/HitRules.h:182
 - 3006 FireBar - game/states/LevelViewerBatch1.cpp:23
 - 3007 Podoboo - game/objects/Enemy.cpp:163
 - 3008 Bowser - game/objects/Enemy.cpp:164
-- 3009 Koopa - game/states/LevelViewer.cpp:645
+- 3009 Koopa - game/objects/HitRules.h:182
 - 3010 Blooper - game/objects/Enemy.cpp:166
 - 3011 CheepCheep - game/objects/CheepCheep.h:50
 - 3012 CheepCheep - game/objects/CheepCheep.cpp:11
+- 3013 CheepCheepFly - game/objects/HitRules.h:208
+- 3014 RedCheepCheepFly - game/objects/HitRules.h:208
 - 3015 HammerBro - game/objects/Enemy.cpp:168
 - 3016 Lakitu - game/objects/Enemy.cpp:169
 - 3017 BuzzyBeetle - game/objects/Enemy.cpp:149
@@ -97,8 +92,8 @@ Note: Class names are read from the vftable each case installs [I where the ctor
 - 3024 Thwomp - game/objects/Enemy.cpp:173
 - 3025 RedKoopa - game/objects/Enemy.cpp:174
 - 3026 PiranhaPlant - game/objects/Enemy.cpp:118
-- 3027 Grinder - game/states/LevelViewerObjects.cpp:31
-- 3028 ChainChompStake - INDIRECT game/objects/ChainChomp.h:34 (stake is part of the Chain Chomp object)
+- 3027 Grinder - game/states/LevelViewerObjects.cpp:32
+- 3028 ChainChompStake - game/objects/HitRules.h:192
 - 3029 HammerBro - game/objects/Enemy.cpp:175
 - 3030 HammerBro - game/objects/Enemy.cpp:176
 - 3031 CharginChuck - game/objects/Enemy.cpp:177
@@ -107,111 +102,111 @@ Note: Class names are read from the vftable each case installs [I where the ctor
 - 3034 CheepCheep - game/objects/Enemy.cpp:180
 - 3035 MontyMole - game/objects/Enemy.cpp:181
 - 3036 RockyWrench - game/objects/Enemy.cpp:182
-- 3037 CannonBall - game/states/LevelViewerBatch3.cpp:307
+- 3037 CannonBall - game/objects/HitRules.h:187
 - 3039 Wiggler - game/objects/Enemy.cpp:183
 - 3041 MagiKoopa - game/objects/Enemy.cpp:184
 - 3042 BoomBoom - game/objects/Enemy.cpp:185
 - 3043 Galoomba - game/objects/Enemy.cpp:102
 - 3044 Stretch - game/objects/Enemy.cpp:186
-- 3045 Skewer - game/states/LevelViewerBatch3.cpp:307
+- 3045 Skewer - game/states/LevelViewerBatch3.cpp:308
 - 3046 SkewerBody - INDIRECT game/objects/Skewer.h:18 (body is part of the Skewer object)
 - 3047 Bobomb - game/objects/Cannon.h:133
 - 3048 Grinder - game/objects/Enemy.cpp:162
 - 3051 PiranhaPlant - game/objects/Enemy.cpp:155
 - 3054 HammerBro - game/objects/Enemy.cpp:159
 - 3056 BallNChain - game/objects/Enemy.cpp:160
-- 3060 Goombrat - game/objects/ExtendedEnemies.h:1250
+- 3060 Goombrat - game/objects/ExtendedEnemies.h:1279
 - 3064 RotoDisc - game/objects/Enemy.cpp:161
-- 3068 MetaEnemy - game/states/LevelViewerBatch3.cpp:311
-- 3069 BulletBill - game/states/LevelViewerBatch3.cpp:312
-- 3070 Koopa - INDIRECT game/editor/Editor.cpp:1751 (empty-shell flag on the Koopa family (Editor IsEmptyShell field))
-- 3071 RedKoopa - INDIRECT game/editor/Editor.cpp:1751 (empty-shell flag on the Koopa family)
-- 3072 BuzzyBeetle - INDIRECT game/editor/Editor.cpp:1751 (empty-shell flag on the Koopa family)
-- 3073 Koopa - INDIRECT game/editor/Editor.cpp:1751 (empty-shell flag on the Koopa family)
-- 3074 Galoomba - game/objects/ExtendedEnemies.h:1255
-- 3075 Boulder - game/states/LevelViewerBatch3.cpp:311
+- 3068 MetaEnemy - game/objects/HitRules.h:202
+- 3069 BulletBill - game/objects/HitRules.h:203
+- 3070 Koopa - game/objects/HitRules.h:182
+- 3071 RedKoopa - game/objects/HitRules.h:182
+- 3072 BuzzyBeetle - game/objects/HitRules.h:186
+- 3073 Koopa - game/objects/HitRules.h:182
+- 3074 Galoomba - game/objects/ExtendedEnemies.h:1284
+- 3075 Boulder - game/objects/HitRules.h:204
 - 3076 RugbyBall - game/objects/Enemy.cpp:177
 - 3077 HammerBro - game/objects/Enemy.cpp:172
 - 3078 HammerBro - game/objects/Enemy.cpp:172
 - 3079 HammerBro - game/objects/Enemy.cpp:172
-- 3080 Pokey - game/states/LevelViewerBatch3.cpp:311
-- 3081 Pokey - INDIRECT game/objects/ExtendedEnemies.h:1179 (body segments are part of the Pokey object)
+- 3080 Pokey - game/objects/HitRules.h:210
+- 3081 Pokey - game/objects/HitRules.h:210
 - 3082 Bowser - game/objects/Enemy.cpp:165
-- 3083 Rex - game/states/LevelViewerBatch3.cpp:310
+- 3083 Rex - game/objects/HitRules.h:210
 - 3084 PiranhaPlant - game/objects/Enemy.cpp:155
-- 3085 MetaEnemy - game/states/LevelViewerBatch3.cpp:309
-- 2001 StaticCoin - game/states/LevelViewer.cpp:881
-- 2002 Mushroom - game/states/LevelViewer.cpp:882
-- 2003 Mushroom1UP - game/states/LevelViewer.cpp:883
-- 2004 FireFlower - game/states/LevelViewer.cpp:885
-- 2005 SuperStar - game/states/LevelViewer.cpp:886
+- 3085 MetaEnemy - game/objects/HitRules.h:202
+- 2001 StaticCoin - game/states/LevelViewer.cpp:882
+- 2002 Mushroom - game/states/LevelViewer.cpp:883
+- 2003 Mushroom1UP - game/states/LevelViewer.cpp:884
+- 2004 FireFlower - game/states/LevelViewer.cpp:886
+- 2005 SuperStar - game/states/LevelViewer.cpp:887
 - 2017 Vine - game/objects/SkyExit.h:43
 - 2018 GiantMushroom - game/player/PowerUp.cpp:36
-- 2019 YoshiEgg - game/states/LevelViewer.cpp:904
+- 2019 YoshiEgg - game/states/LevelViewer.cpp:905
 - 2021 TurtleShell - game/player/PowerUp.cpp:34
 - 2022 SuperLeaf - game/player/PowerUp.cpp:34
-- 2023 ThrownCoin - game/states/LevelViewer.cpp:881
-- 2024 DoorKeyCoin - game/states/LevelViewer.cpp:881
-- 2025 DoorKey - game/states/LevelViewer.cpp:887
+- 2023 ThrownCoin - game/states/LevelViewer.cpp:882
+- 2024 DoorKeyCoin - game/states/LevelViewer.cpp:882
+- 2025 DoorKey - game/states/LevelViewer.cpp:888
 - 2026 WeirdMushroom - game/player/PowerUp.cpp:34
 - 2027 PropellerMushroom - game/player/PowerUp.cpp:34
-- 2028 Clock - game/states/LevelViewer.cpp:875
+- 2028 Clock - game/states/LevelViewer.cpp:876
 - 2029 FrogSuit - game/player/PowerUp.cpp:35
 - 2030 HammerSuit - game/player/PowerUp.cpp:35
 - 2031 TanookiSuit - game/player/PowerUp.cpp:35
 - 2032 PenguinSuit - game/player/PowerUp.cpp:35
 - 2033 IceFlower - game/player/PowerUp.cpp:36
 - 2034 CloudFlower - game/player/PowerUp.cpp:36
-- 2036 SuperStar - game/states/LevelViewer.cpp:881
-- 2037 BigCoin - game/states/LevelViewer.cpp:893
+- 2036 SuperStar - game/states/LevelViewer.cpp:882
+- 2037 BigCoin - game/states/LevelViewer.cpp:894
 - 2038 BigCoin - game/objects/Item.cpp:62
 - 2039 BigCoin - game/objects/Item.cpp:62
-- 2040 Heart - game/states/LevelViewer.cpp:890
-- 2041 HeartContainer - game/states/LevelViewer.cpp:891
+- 2040 Heart - game/states/LevelViewer.cpp:891
+- 2041 HeartContainer - game/states/LevelViewer.cpp:892
 - 2042 BoomerangFlower - game/player/PowerUp.cpp:37
-- 2047 PoisonMushroom - game/states/LevelViewer.cpp:894
-- 2048 RottenMushroom - game/states/LevelViewer.cpp:895
-- 2049 RottenMushroom - game/states/LevelViewer.cpp:895
-- 2050 MagicOrb - game/states/LevelViewerBatch3.cpp:316
+- 2047 PoisonMushroom - game/states/LevelViewer.cpp:895
+- 2048 RottenMushroom - game/states/LevelViewer.cpp:896
+- 2049 RottenMushroom - game/states/LevelViewer.cpp:896
+- 2050 MagicOrb - game/states/LevelViewerBatch3.cpp:317
 - 2051 Moon3UP - game/objects/Item.cpp:51
 - 2052 BubbleFlower - game/player/PowerUp.cpp:36
 - 1001 MapObjectPipe - game/player/Costume.h:60
 - 1003 MapObjectStartPoint - game/player/Costume.h:62
-- 1006 MapObjectStartPoint - game/states/LevelViewer.cpp:2063
-- 1008 MapObjectStartPoint - game/states/LevelViewer.cpp:2064
-- 1009 MapObjectStartPoint - game/states/LevelViewer.cpp:1984
-- 1010 MapObjectStartPoint - game/states/LevelViewer.cpp:1955
-- 1011 MapObjectStartPoint - game/states/LevelViewer.cpp:2907
+- 1006 MapObjectStartPoint - game/states/LevelViewer.cpp:2011
+- 1008 MapObjectStartPoint - game/states/LevelViewer.cpp:2012
+- 1009 MapObjectStartPoint - game/states/LevelViewer.cpp:1932
+- 1010 MapObjectStartPoint - game/states/LevelViewer.cpp:1903
+- 1011 MapObjectStartPoint - game/states/LevelViewer.cpp:2855
 - 1013 MapObjectStartPoint - game/states/LevelViewerPlatforms.cpp:19
-- 1014 MapObjectStartPoint - game/states/LevelViewer.cpp:2007
-- 1015 MapObjectStartPoint - game/states/LevelViewer.cpp:2918
+- 1014 MapObjectStartPoint - game/states/LevelViewer.cpp:1955
+- 1015 MapObjectStartPoint - game/states/LevelViewer.cpp:2866
 - 1016 MapObjectStartPoint - game/states/LevelViewerPlatforms.cpp:19
-- 1017 MapObjectStartPoint - game/states/LevelViewer.cpp:2918
-- 1018 MapObjectStartPoint - game/states/LevelViewer.cpp:2007
+- 1017 MapObjectStartPoint - game/states/LevelViewer.cpp:2866
+- 1018 MapObjectStartPoint - game/states/LevelViewer.cpp:1955
 - 1019 MapObjectStartPoint - game/states/LevelViewerPlatforms.cpp:19
-- 1020 MapObjectStartPoint - game/states/LevelViewer.cpp:2007
+- 1020 MapObjectStartPoint - game/states/LevelViewer.cpp:1955
 - 1021 MapObjectStartPoint - game/states/LevelViewerPlatforms.cpp:19
-- 1022 MapObjectStartPoint - game/states/LevelViewer.cpp:2006
-- 1023 MapObjectStartPoint - game/states/LevelViewer.cpp:2007
-- 1024 MapObjectStartPoint - game/states/LevelViewer.cpp:2007
-- 1025 MapObjectStartPoint - game/states/LevelViewer.cpp:2007
-- 1026 MapObjectStartPoint - game/states/LevelViewer.cpp:2007
+- 1022 MapObjectStartPoint - game/states/LevelViewer.cpp:1954
+- 1023 MapObjectStartPoint - game/states/LevelViewer.cpp:1955
+- 1024 MapObjectStartPoint - game/states/LevelViewer.cpp:1955
+- 1025 MapObjectStartPoint - game/states/LevelViewer.cpp:1955
+- 1026 MapObjectStartPoint - game/states/LevelViewer.cpp:1955
 - 1027 MapObjectStartPoint - game/states/LevelViewerPlatforms.cpp:19
-- 6001 FlagPole - game/states/LevelViewer.cpp:1938
-- 6002 GoalPoint - game/states/LevelViewer.cpp:1943
+- 6001 FlagPole - game/states/LevelViewer.cpp:1886
+- 6002 GoalPoint - game/states/LevelViewer.cpp:1891
 - 6003 Bridge - game/states/LevelViewerPlatforms.cpp:20
-- 6004 BowserFireShooter - game/states/LevelViewer.cpp:2916
+- 6004 BowserFireShooter - game/states/LevelViewer.cpp:2864
 - 6005 BossBridge - game/states/LevelViewerBatch2.cpp:29
 - 6006 BossBridgeAxe - game/states/LevelViewerBatch2.cpp:29
 - 6007 Princess - game/states/LevelViewerBatch2.cpp:29
 - 6008 Trampolin - game/states/LevelViewerBatch2.cpp:29
-- 6009 WarpZoneText - game/states/LevelViewer.cpp:2910
+- 6009 WarpZoneText - game/states/LevelViewer.cpp:2858
 - 6010 SkyBridge - game/states/LevelViewerPlatforms.cpp:20
-- 6012 BillBlaster - game/states/LevelViewer.cpp:2916
+- 6012 BillBlaster - game/states/LevelViewer.cpp:2864
 - 6013 BillBlaster - INDIRECT game/objects/BillBlaster.h:24 (game/objects/BillBlaster)
-- 6014 LoopGate - game/states/LevelViewer.cpp:2916
-- 6015 LoopCorrectWay - game/states/LevelViewer.cpp:2916
-- 6016 WarpZoneFlag - game/states/LevelViewer.cpp:2910
+- 6014 LoopGate - game/states/LevelViewer.cpp:2864
+- 6015 LoopCorrectWay - game/states/LevelViewer.cpp:2864
+- 6016 WarpZoneFlag - game/states/LevelViewer.cpp:2858
 - 6017 Spring - game/states/LevelViewerBatch2.cpp:29
 - 6018 CheckPointFlag - game/states/LevelViewerBatch1.cpp:24
 - 6019 VineLadder - game/states/LevelViewerBatch1.cpp:24
@@ -222,35 +217,35 @@ Note: Class names are read from the vftable each case installs [I where the ctor
 - 6024 Cannon - game/objects/Enemy.cpp:187
 - 6025 OneWayWall - game/states/LevelViewerPlatforms.cpp:20
 - 6026 PowBlock - game/objects/PowBlock.h:18
-- 6028 GoalBox - game/states/LevelViewerBatch3.cpp:326
+- 6028 GoalBox - game/states/LevelViewerBatch3.cpp:327
 - 6029 GoalPost - game/states/LevelViewerBatch2.cpp:29
-- 6030 ConveyorBelt - game/states/LevelViewerBatch3.cpp:326
+- 6030 ConveyorBelt - game/states/LevelViewerBatch3.cpp:327
 - 6031 DonutBlock - INDIRECT game/objects/StageTiles.h:26 (donut block tile 64 state (StageTiles))
-- 6032 UIString - game/states/LevelViewerBatch3.cpp:328
-- 6033 Burner - game/states/LevelViewerBatch3.cpp:328
-- 6034 Bumper - game/states/LevelViewer.cpp:2923
-- 6035 FrozenIce - game/states/LevelViewer.cpp:2916
+- 6032 UIString - game/states/LevelViewerBatch3.cpp:329
+- 6033 Burner - game/states/LevelViewerBatch3.cpp:329
+- 6034 Bumper - game/states/LevelViewer.cpp:2871
+- 6035 FrozenIce - game/states/LevelViewer.cpp:2864
 - 6036 FrozenIce - game/states/LevelViewerFinal.cpp:16
-- 6038 Wind - game/states/LevelViewer.cpp:2917
-- 6039 Rain - game/states/LevelViewer.cpp:2917
+- 6038 Wind - game/states/LevelViewer.cpp:2865
+- 6039 Rain - game/states/LevelViewer.cpp:2865
 - 6040 PixelArt - game/states/LevelViewerBatch2.cpp:29
-- 6041 LightBlock - game/states/LevelViewerBatch3.cpp:315
+- 6041 LightBlock - game/states/LevelViewerBatch3.cpp:316
 - 6042 FlipBlock - INDIRECT game/objects/StageTiles.h:53 (flip block tile 152 state (StageTiles))
-- 6043 SpeechPoint - game/states/LevelViewerObjects.cpp:33
+- 6043 SpeechPoint - game/states/LevelViewerObjects.cpp:34
 - 6044 PixelArt - game/states/LevelViewerBatch2.cpp:652
-- 6045 Bumper - game/states/LevelViewer.cpp:2923
-- 6046 Snow - game/states/LevelViewerObjects.cpp:33
+- 6045 Bumper - game/states/LevelViewer.cpp:2871
+- 6046 Snow - game/states/LevelViewerObjects.cpp:34
 - 6047 PowBlock - game/objects/PowBlock.h:18
 - 6048 PowBlock - game/objects/PowBlock.h:18
-- 6050 BgmArea - game/states/LevelViewerObjects.cpp:33
+- 6050 BgmArea - game/states/LevelViewerObjects.cpp:34
 - 6052 UIString - game/objects/NonPlayerCharacter.h:354
-- 6053 CameraBoundary - game/states/LevelViewer.cpp:2917
-- 6054 BillBlaster - game/states/LevelViewerBatch3.cpp:329
-- 6056 BoundaryWarp - game/states/LevelViewer.cpp:2910
-- 6059 Magnet - game/states/LevelViewerBatch3.cpp:329
-- 6060 LoopResetter - game/states/LevelViewer.cpp:2917
-- 6061 MusicBlockTuner - game/states/LevelViewerBatch3.cpp:330
-- 6062 OnOffButton - game/states/LevelViewerBatch3.cpp:330
+- 6053 CameraBoundary - game/states/LevelViewer.cpp:2865
+- 6054 BillBlaster - game/states/LevelViewerBatch3.cpp:330
+- 6056 BoundaryWarp - game/states/LevelViewer.cpp:2858
+- 6059 Magnet - game/states/LevelViewerBatch3.cpp:330
+- 6060 LoopResetter - game/states/LevelViewer.cpp:2865
+- 6061 MusicBlockTuner - game/states/LevelViewerBatch3.cpp:331
+- 6062 OnOffButton - game/states/LevelViewerBatch3.cpp:331
 - 6063 PixelArtAttachable - game/objects/GizmosBatch4.h:495
 - 6065 Crate - game/objects/GizmosBatch4.h:498
 - 6066 InvisibleOneWayWall - INDIRECT game/states/LevelViewer.h:257 (invisible one-way wall cells)
@@ -264,15 +259,14 @@ Note: Class names are read from the vftable each case installs [I where the ctor
 
 </details>
 
-## 2. Gameplay classes (RTTI): 244 / 292 (83.6%)
+## 2. Gameplay classes (RTTI): 246 / 292 (84.2%)
 
 Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and GameState* (category 6) vs its handled type id (category 1), or a class/identifier of that name in play code (game/objects, states, player, physics, levels, render, engine/assets; comments ignored), or a multi-word name match there [I].
 
-### Missing (48)
+### Missing (46)
 
 | Item | Detail | 2.1 evidence | Label |
 |---|---|---|---|
-| CheepCheepFly | 3013 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | ClawShot | 4021 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | CloudItem | 2020 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | CraftedCloud | 6037 | Mario.exe RTTI | [C] in 2.1, [I] absent |
@@ -315,13 +309,12 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 | PixelArtNPC | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | PixelArtWall | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | RaccoonTail | 4007 | Mario.exe RTTI | [C] in 2.1, [I] absent |
-| RedCheepCheepFly | 3014 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | ShoeSmoke | 6027 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | SoundEffectSpookyBoos | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | UserProfile | - | Mario.exe RTTI | [C] in 2.1, [I] absent |
 | Vortex | 6011 | Mario.exe RTTI | [C] in 2.1, [I] absent |
 
-<details><summary>Have (244)</summary>
+<details><summary>Have (246)</summary>
 
 - BallNChain  - type 3056 handled (category 1)
 - BanzaiBill  - game/objects/GizmosBatch4.h:142
@@ -368,6 +361,7 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - CharginChuck  - type 3031 handled (category 1)
 - CheckPointFlag  - type 6018 handled (category 1)
 - CheepCheep  - type 3011 handled (category 1)
+- CheepCheepFly  - type 3013 handled (category 1)
 - Clock  - type 2028 handled (category 1)
 - Cloud  - type 8002 handled (category 1)
 - CloudFlower  - type 2034 handled (category 1)
@@ -382,15 +376,15 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - DoorKey  - type 2025 handled (category 1)
 - DoorKeyCoin  - type 2024 handled (category 1)
 - DryBone  - game/objects/DryBone.h:23
-- DryBowser  - game/player/Contact.h:20
+- DryBowser  - game/objects/HitRules.h:67
 - Eerie  - game/objects/ExtendedEnemies.h:120 (alias, reviewed)
 - EffectAbilityFlagCard  - game/abilities/CardInsert.h:19 (alias, reviewed)
-- EffectBrickDebris  - game/states/LevelViewer.cpp:1679 (alias, reviewed)
+- EffectBrickDebris  - game/states/LevelViewer.cpp:1613 (alias, reviewed)
 - EffectDust  - game/objects/Effects.h:36 (alias, reviewed)
 - EffectFireBoom  - game/objects/Effects.h:33 (name match 'FireBoom')
 - EffectHit  - game/objects/Effects.h:44 (alias, reviewed)
-- EffectHurryUp  - game/states/LevelViewer.cpp:5119 (name match 'HurryUp')
-- EffectPoisonSkull  - game/states/LevelViewer.h:1443 (name match 'PoisonSkull')
+- EffectHurryUp  - game/states/LevelViewer.cpp:5096 (name match 'HurryUp')
+- EffectPoisonSkull  - game/states/LevelViewer.h:1445 (name match 'PoisonSkull')
 - EffectPop  - game/objects/Effects.h:33 (alias, reviewed)
 - EffectRainDrop  - game/objects/GizmosBatch4.h:280 (name match 'RainDrop')
 - EffectScore  - game/objects/Effects.h:136 (alias, reviewed)
@@ -416,7 +410,7 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - Goomba  - type 3001 handled (category 1)
 - GoombaShoe  - type 8004 handled (category 1)
 - Goombrat  - type 3060 handled (category 1)
-- Goombud  - game/objects/ExtendedEnemies.h:1257 (alias, reviewed)
+- Goombud  - game/objects/ExtendedEnemies.h:1286 (alias, reviewed)
 - Grinder  - type 3027 handled (category 1)
 - GrinderV1  - game/objects/GrinderV1.h:13
 - HammerBro  - type 3015 handled (category 1)
@@ -452,7 +446,7 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - MapObjectMushroomIsland  - game/objects/Platforms.h:154 (alias, reviewed)
 - MapObjectPipe  - type 1001 handled (category 1)
 - MapObjectPipeBody  - game/states/LevelViewer.h:536 (name match 'PipeBody')
-- MapObjectPipeExit  - game/states/LevelViewer.cpp:2279 (name match 'PipeExit')
+- MapObjectPipeExit  - game/states/LevelViewer.cpp:2227 (name match 'PipeExit')
 - MapObjectPipeHorz  - game/states/LevelViewer.h:536 (name match 'PipeHorz')
 - MapObjectPoisonWater  - game/objects/MapObjectTiles.h:57 (alias, reviewed)
 - MapObjectRiver  - game/objects/MapObjectTiles.h:60 (alias, reviewed)
@@ -487,12 +481,13 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - Podoboo  - type 3007 handled (category 1)
 - PoisonMushroom  - type 2047 handled (category 1)
 - Pokey  - type 3080 handled (category 1)
-- PokeyBody  - game/objects/ExtendedEnemies.h:1179 (alias, reviewed)
+- PokeyBody  - game/objects/ExtendedEnemies.h:1205 (alias, reviewed)
 - PowBlock  - type 6026 handled (category 1)
 - Princess  - type 6007 handled (category 1)
 - PropellerMushroom  - type 2027 handled (category 1)
 - Rain  - type 6039 handled (category 1)
 - RedCheepCheep  - game/objects/CustomEnemy.h:41 (name match 'RedCheepCheep')
+- RedCheepCheepFly  - type 3014 handled (category 1)
 - RedKoopa  - type 3004 handled (category 1)
 - RedPowBlock  - game/objects/PowBlock.h:18 (alias, reviewed)
 - Rex  - type 3083 handled (category 1)
@@ -558,15 +553,15 @@ Source: 2.1 `Mario.exe` RTTI `.?AV<name>@@`, minus MFC/STL/CRT/library names and
 - WeirdMushroom  - type 2026 handled (category 1)
 - Wiggler  - type 3039 handled (category 1)
 - Wind  - type 6038 handled (category 1)
-- Wrench  - game/objects/ExtendedEnemies.h:199 (alias, reviewed)
+- Wrench  - game/objects/HitRules.h:25
 - YellowPowBlock  - game/objects/PowBlock.h:18 (alias, reviewed)
 - Yoshi  - type 8001 handled (category 1)
-- YoshiBlue  - game/states/LevelViewer.cpp:1289 (alias, reviewed)
+- YoshiBlue  - game/states/LevelViewer.cpp:1223 (alias, reviewed)
 - YoshiEgg  - type 2019 handled (category 1)
-- YoshiFire  - game/states/LevelViewerBatch3.cpp:1212
-- YoshiRed  - game/states/LevelViewer.cpp:1289 (alias, reviewed)
-- YoshiTongue  - game/states/LevelViewerBatch3.cpp:1225
-- YoshiYellow  - game/states/LevelViewer.cpp:1289 (alias, reviewed)
+- YoshiFire  - game/objects/HitRules.h:20
+- YoshiRed  - game/states/LevelViewer.cpp:1223 (alias, reviewed)
+- YoshiTongue  - game/objects/HitRules.h:78
+- YoshiYellow  - game/states/LevelViewer.cpp:1223 (alias, reviewed)
 
 </details>
 
@@ -829,7 +824,7 @@ Note: A sheet named only by a runtime-built string (e.g. `"Tile" + theme`) shows
 - E_CharginChuck  - game/objects/Enemy.cpp:177
 - Effect  - engine/assets/Theme.cpp:45
 - Enemy  - engine/assets/Level.cpp:150
-- Etc  - game/editor/EditorRibbon.cpp:162
+- Etc  - game/editor/EditorRibbon.cpp:164
 - FontPP  - engine/ui/BitmapFont.cpp:179
 - Helmet  - engine/assets/Level.cpp:150
 - Hud  - engine/assets/Theme.cpp:45
@@ -905,7 +900,7 @@ Note: A sheet named only by a runtime-built string (e.g. `"Tile" + theme`) shows
 - PeachIce  - game/player/Character.h:36 (character + suffix of "MarioIce")
 - PeachRaccoon  - game/player/Character.h:36 (character + suffix of "MarioRaccoon")
 - PeachShell  - game/player/Character.h:36 (character + suffix of "MarioShell")
-- PeachSmall  - game/screens/AppContext.cpp:1341
+- PeachSmall  - game/screens/AppContext.cpp:1368
 - PeachTanooki  - game/player/Character.h:36 (character + suffix of "MarioTanooki")
 - StageWorld  - game/states/LevelsHub.cpp:175
 - ToadBig  - game/player/Character.h:36 (character + suffix of "MarioBig")
@@ -924,10 +919,10 @@ Note: A sheet named only by a runtime-built string (e.g. `"Tile" + theme`) shows
 - ToadTanooki  - game/player/Character.h:36 (character + suffix of "MarioTanooki")
 - ToadWeird  - game/player/Character.h:36 (character + suffix of "MarioWeird")
 - UIElement  - engine/ui/UiKit.cpp:22
-- V_Yoshi  - game/states/LevelViewerBatch3.cpp:2773
-- V_YoshiBlue  - game/states/LevelViewerBatch3.cpp:2772
-- V_YoshiRed  - game/states/LevelViewerBatch3.cpp:2770
-- V_YoshiYellow  - game/states/LevelViewerBatch3.cpp:2771
+- V_Yoshi  - game/states/LevelViewerBatch3.cpp:2809
+- V_YoshiBlue  - game/states/LevelViewerBatch3.cpp:2808
+- V_YoshiRed  - game/states/LevelViewerBatch3.cpp:2806
+- V_YoshiYellow  - game/states/LevelViewerBatch3.cpp:2807
 - Vehicle  - engine/assets/Level.cpp:150
 
 </details>
@@ -1011,89 +1006,89 @@ Note: BGM picked by name from a level/theme setting plays without a literal: tho
 
 <details><summary>Have (114)</summary>
 
-- 1UP  - engine/ui/Kit.cpp:1363
-- BigCoin  - game/states/LevelViewerObjects.cpp:588
-- BoomerangSpin  - game/states/LevelViewerBatch1.cpp:400
+- 1UP  - engine/ui/Kit.cpp:1417
+- BigCoin  - game/states/LevelViewerObjects.cpp:595
+- BoomerangSpin  - game/states/LevelViewerBatch1.cpp:405
 - BowserFall  - game/states/LevelViewerBatch2.cpp:485
 - BowserFire  - game/objects/CustomEnemy.cpp:491
-- BreakBlock  - game/states/LevelViewer.cpp:1346
+- BreakBlock  - game/states/LevelViewer.cpp:1280
 - BreakBridge  - game/states/LevelViewerBatch2.cpp:480
 - BubbleBlow  - game/states/LevelViewerBubbles.cpp:83
 - BubblePop  - game/states/LevelViewerBubbles.cpp:164
 - Cannon  - game/states/LevelViewerAbilities.cpp:130
-- ChargingChuckClap  - game/states/LevelViewerBatch3.cpp:2144
-- ChargingChuckHit  - game/states/LevelViewerBatch3.cpp:1885
-- ChargingChuckRun  - game/states/LevelViewerBatch3.cpp:2143
-- CheckPoint  - game/states/LevelViewer.cpp:5095
+- ChargingChuckClap  - game/states/LevelViewerBatch3.cpp:2178
+- ChargingChuckHit  - game/states/LevelViewerBatch3.cpp:1914
+- ChargingChuckRun  - game/states/LevelViewerBatch3.cpp:2177
+- CheckPoint  - game/states/LevelViewer.cpp:5071
 - ClapLong  - game/screens/Play.cpp:171
-- Clock  - game/states/LevelViewer.cpp:1493
-- Coin  - engine/ui/Kit.cpp:1362
-- CrateBreakCrystal  - game/states/LevelViewerBatch3.cpp:986
-- CrateBreakIce  - game/states/LevelViewerBatch3.cpp:986
-- CrateBreakMetal  - game/states/LevelViewerBatch3.cpp:986
-- CrateBreakPumpkin  - game/states/LevelViewerBatch3.cpp:986
-- CrateBreakWooden  - game/states/LevelViewerBatch3.cpp:986
-- DesignToggleProperty  - engine/ui/Kit.cpp:1360
+- Clock  - game/states/LevelViewer.cpp:1427
+- Coin  - engine/ui/Kit.cpp:1416
+- CrateBreakCrystal  - game/states/LevelViewerBatch3.cpp:1003
+- CrateBreakIce  - game/states/LevelViewerBatch3.cpp:1003
+- CrateBreakMetal  - game/states/LevelViewerBatch3.cpp:1003
+- CrateBreakPumpkin  - game/states/LevelViewerBatch3.cpp:1003
+- CrateBreakWooden  - game/states/LevelViewerBatch3.cpp:1003
+- DesignToggleProperty  - engine/ui/Kit.cpp:1414
 - Die  - game/objects/Enemy.cpp:129
-- DoorKey  - game/states/LevelViewer.cpp:1483
+- DoorKey  - game/states/LevelViewer.cpp:1417
 - DoorLocked  - game/states/LevelViewerClearCondition.cpp:99
 - DoorOpen  - game/states/LevelViewerDoors.cpp:245
 - DoorUnlock  - game/states/LevelViewerDoors.cpp:207
-- FlagDown  - game/states/LevelViewer.cpp:5103
+- FlagDown  - game/states/LevelViewer.cpp:5079
 - Freeze  - game/objects/CustomEnemy.cpp:735
-- FrozenBlockBreak  - game/states/LevelViewer.cpp:4057
-- HPGet  - game/states/LevelViewerObjects.cpp:559
-- HPLose  - game/states/LevelViewer.cpp:1807
+- FrozenBlockBreak  - game/states/LevelViewer.cpp:4031
+- HPGet  - game/states/LevelViewerObjects.cpp:566
+- HPLose  - game/states/LevelViewer.cpp:1755
 - HPMaxGet  - game/states/LevelViewerClearCondition.cpp:122
 - HitBlock  - game/objects/CustomEnemy.cpp:659
 - HitGround  - game/states/LevelViewerBatch2.cpp:444
 - IceBallBreak  - game/objects/CustomEnemy.cpp:738
 - Item  - engine/assets/Level.cpp:150
-- ItemPop  - game/states/LevelViewer.cpp:1257
+- ItemPop  - game/states/LevelViewer.cpp:1191
 - ItemStackRelease  - game/states/LevelViewerAbilities.cpp:49
 - ItemStackStore  - game/states/LevelViewerAbilities.cpp:40
-- JumpBig  - game/states/LevelViewer.cpp:5020
-- JumpBumper  - game/states/LevelViewerObjects.cpp:397
+- JumpBig  - game/states/LevelViewer.cpp:4996
+- JumpBumper  - game/states/LevelViewerObjects.cpp:404
 - JumpSmall  - game/objects/CustomEnemy.cpp:439
-- JumpSpin  - game/states/LevelViewer.cpp:5063
-- JumpSpinOnce  - game/states/LevelViewer.cpp:5076
+- JumpSpin  - game/states/LevelViewer.cpp:5039
+- JumpSpinOnce  - game/states/LevelViewer.cpp:5052
 - Kicked  - game/objects/CustomEnemy.cpp:651
-- MenuTak  - engine/ui/Kit.cpp:1359
-- MenuTok  - engine/ui/Kit.cpp:1358
-- MessageBlock  - game/states/LevelViewerBatch3.cpp:2283
-- NotCorrect  - engine/ui/Kit.cpp:1361
+- MenuTak  - engine/ui/Kit.cpp:1413
+- MenuTok  - engine/ui/Kit.cpp:1412
+- MessageBlock  - game/states/LevelViewerBatch3.cpp:2319
+- NotCorrect  - engine/ui/Kit.cpp:1415
 - OnOffSwitch  - game/states/LevelViewerOnOff.cpp:21
 - Pause  - game/screens/PadScript.cpp:29
-- PipeEnter  - game/states/LevelViewer.cpp:2742
-- PowerDown  - game/states/LevelViewer.cpp:1816
-- PowerDownHelmet  - game/states/LevelViewer.cpp:1825
+- PipeEnter  - game/states/LevelViewer.cpp:2690
+- PowerDown  - game/states/LevelViewer.cpp:1764
+- PowerDownHelmet  - game/states/LevelViewer.cpp:1773
 - PowerUp  - game/objects/CustomEnemy.cpp:173
-- PowerUpMega  - game/states/LevelViewer.cpp:1509
-- PowerUpWeird  - game/states/LevelViewer.cpp:1509
+- PowerUpMega  - game/states/LevelViewer.cpp:1443
+- PowerUpWeird  - game/states/LevelViewer.cpp:1443
 - Pressed  - game/objects/CustomEnemy.cpp:715
-- PropellerFly  - game/states/LevelViewer.cpp:5055
+- PropellerFly  - game/states/LevelViewer.cpp:5031
 - Rain  - game/objects/NoteBlock.cpp:24
-- Score  - engine/ui/Kit.cpp:1364
+- Score  - engine/ui/Kit.cpp:1418
 - Scores  - game/states/HelpContent.cpp:112
-- SwimJump  - game/states/LevelViewer.cpp:5023
-- TailAttack  - game/states/LevelViewerPowerUps.cpp:179
+- SwimJump  - game/states/LevelViewer.cpp:4999
+- TailAttack  - game/states/LevelViewerPowerUps.cpp:180
 - Text  - engine/platform/Vfs.cpp:596
 - ThrowFireball  - game/objects/CustomEnemy.cpp:486
 - ThrowIceBall  - game/objects/CustomEnemy.cpp:490
 - Vine  - game/states/LevelViewerFinal.cpp:42
-- YoshiDamaged  - game/states/LevelViewerBatch3.cpp:1342
-- YoshiFire  - game/states/LevelViewerBatch3.cpp:1212
-- YoshiRide  - game/states/LevelViewerBatch3.cpp:1156
-- YoshiSpit  - game/states/LevelViewerBatch3.cpp:1220
-- YoshiStomp  - game/states/LevelViewer.cpp:4220
-- YoshiStompImmune  - game/states/LevelViewer.cpp:4223
-- YoshiSwallow  - game/states/LevelViewerBatch3.cpp:1273
-- YoshiTongue  - game/states/LevelViewerBatch3.cpp:1225
+- YoshiDamaged  - game/states/LevelViewerBatch3.cpp:1359
+- YoshiFire  - game/states/LevelViewerBatch3.cpp:1229
+- YoshiRide  - game/states/LevelViewerBatch3.cpp:1173
+- YoshiSpit  - game/states/LevelViewerBatch3.cpp:1237
+- YoshiStomp  - game/states/LevelViewer.cpp:4194
+- YoshiStompImmune  - game/states/LevelViewer.cpp:4197
+- YoshiSwallow  - game/states/LevelViewerBatch3.cpp:1290
+- YoshiTongue  - game/states/LevelViewerBatch3.cpp:1242
 - Airship  - engine/assets/Level.cpp:134
 - Athletic  - engine/assets/Level.cpp:134
 - Autumn  - game/levels/LevelLibrary.cpp:250
 - Beach  - engine/audio/SoundLibrary.cpp:80
-- Bonus  - game/screens/AppContext.cpp:637
+- Bonus  - game/screens/AppContext.cpp:650
 - Castle  - engine/assets/Level.cpp:133
 - CastleComplete  - engine/audio/SoundLibrary.cpp:105
 - CreditsMenu  - game/screens/Credits.cpp:29
@@ -1104,8 +1099,8 @@ Note: BGM picked by name from a level/theme setting plays without a literal: tho
 - GameOver  - engine/audio/SoundLibrary.cpp:105
 - GhostHouse  - engine/assets/Level.cpp:134
 - Giant  - engine/audio/SoundLibrary.cpp:106
-- HitGoalBox  - game/states/LevelViewerBatch3.cpp:1622
-- HitGoalOrb  - game/states/LevelViewerBatch3.cpp:1642
+- HitGoalBox  - game/states/LevelViewerBatch3.cpp:1644
+- HitGoalOrb  - game/states/LevelViewerBatch3.cpp:1664
 - HitGoalPost  - game/states/LevelViewerBatch2.cpp:282
 - HurryUp  - engine/audio/SoundLibrary.cpp:105
 - IceCave  - engine/audio/SoundLibrary.cpp:78
@@ -1219,107 +1214,107 @@ Note: A literal can also be a write or a table entry; a hit proves the key is ha
 - AIUpdateFrequency  - game/objects/CustomEnemy.cpp:128
 - AbilityFlag  - engine/assets/AbilityFlag.h:144
 - AbleToFlip  - game/objects/CustomEnemy.cpp:132
-- Action  - game/states/LevelViewerBatch3.cpp:598
-- ActionType  - game/states/LevelViewerObjects.cpp:145
+- Action  - game/states/LevelViewerBatch3.cpp:599
+- ActionType  - game/states/LevelViewerObjects.cpp:146
 - AnchorHeight  - game/states/LevelViewerPlatforms.cpp:179
 - Angle  - game/states/LevelViewerBatch2.cpp:144
-- AutoScroll  - game/states/LevelViewer.cpp:3880
-- AutoScrollXSpeed  - game/states/LevelViewer.cpp:3881
-- AutoScrollYSpeed  - game/states/LevelViewer.cpp:3882
+- AutoScroll  - game/states/LevelViewer.cpp:3828
+- AutoScrollXSpeed  - game/states/LevelViewer.cpp:3829
+- AutoScrollYSpeed  - game/states/LevelViewer.cpp:3830
 - BGM  - engine/assets/Theme.cpp:248
 - BackgroundColor  - engine/assets/Level.cpp:235
-- BackgroundTheme  - game/states/LevelViewer.cpp:552
-- BallFrequency  - game/states/LevelViewerBatch3.cpp:461
-- BallMaxCount  - game/states/LevelViewerBatch3.cpp:461
+- BackgroundTheme  - game/states/LevelViewer.cpp:553
+- BallFrequency  - game/states/LevelViewerBatch3.cpp:462
+- BallMaxCount  - game/states/LevelViewerBatch3.cpp:462
 - Behavior  - game/objects/CustomEnemy.cpp:125
 - BehaviorPreset  - game/objects/CustomEnemy.cpp:124
 - BridgeType  - game/states/LevelViewerPlatforms.cpp:175
 - Camera  - engine/assets/LevelWriter.cpp:161
 - CanBeEaten  - game/objects/CustomEnemy.cpp:153
 - CanFire  - game/states/LevelViewerBatch2.cpp:98
-- CanGoBack  - game/states/LevelViewer.cpp:3878
+- CanGoBack  - game/states/LevelViewer.cpp:3826
 - CanHurtPlayer  - game/objects/CustomBlock.h:63
 - CanInteractWithEnemies  - game/objects/CustomEnemy.cpp:154
 - CanPlayerStandOn  - game/objects/CustomEnemy.cpp:129
 - CanThrowHammer  - game/states/LevelViewerBatch2.cpp:98
-- Chain  - game/states/LevelViewerBatch2.cpp:116
+- Chain  - game/states/LevelViewerAttack.cpp:202
 - ChainedToStake  - game/states/LevelViewerBatch2.cpp:102
 - Chance  - game/states/LevelViewerBatch2.cpp:166
-- CirclingBuddies  - game/states/LevelViewerBatch3.cpp:448
+- CirclingBuddies  - game/states/LevelViewerBatch3.cpp:449
 - Color  - engine/assets/Theme.cpp:138
 - Creator  - engine/assets/Level.cpp:232
 - CustomEnemyTemplate  - engine/assets/LevelWriter.cpp:164
 - CustomThemeName  - engine/assets/Level.cpp:140
-- DamageState  - game/states/LevelViewerBatch3.cpp:677
+- DamageState  - game/states/LevelViewerBatch3.cpp:694
 - Data  - game/objects/PixelArt.cpp:12
 - Delay  - engine/assets/Sprite.cpp:66
-- DelayForEachCharacter  - game/states/LevelViewerObjects.cpp:140
+- DelayForEachCharacter  - game/states/LevelViewerObjects.cpp:141
 - Design  - engine/assets/LevelWriter.cpp:160
-- Direction  - game/states/LevelViewer.cpp:719
+- Direction  - game/states/LevelViewer.cpp:720
 - Enemy  - engine/assets/Level.cpp:150
-- EnemyType  - game/states/LevelViewerBatch3.cpp:556
-- EntranceType  - game/states/LevelViewer.h:1623
+- EnemyType  - game/states/LevelViewerBatch3.cpp:557
+- EntranceType  - game/states/LevelViewer.h:1625
 - Environment  - engine/assets/Theme.cpp:243
 - EventObject  - engine/assets/Level.cpp:150
-- ExitIndex  - game/states/LevelViewer.cpp:2063
+- ExitIndex  - game/states/LevelViewer.cpp:2011
 - FireType  - game/states/LevelViewerBatch2.cpp:165
-- FlipH  - game/states/LevelViewer.cpp:720
-- FlipV  - game/states/LevelViewer.cpp:720
+- FlipH  - game/states/LevelViewer.cpp:721
+- FlipV  - game/states/LevelViewer.cpp:721
 - FlyAngle  - game/objects/CustomEnemy.cpp:144
 - FlyDistance  - game/objects/CustomEnemy.cpp:146
-- FlyMode  - game/states/LevelViewer.cpp:732
+- FlyMode  - game/states/LevelViewer.cpp:733
 - FlySpeed  - game/objects/CustomEnemy.cpp:145
 - FlyStyle  - game/objects/CustomEnemy.cpp:143
 - GameTheme  - engine/assets/Level.cpp:173
-- GeneratePosition  - game/states/LevelViewerBatch3.cpp:562
-- GenerateType  - game/states/LevelViewerBatch3.cpp:557
-- Gravity  - game/states/LevelViewer.cpp:600
+- GeneratePosition  - game/states/LevelViewerBatch3.cpp:563
+- GenerateType  - game/states/LevelViewerBatch3.cpp:558
+- Gravity  - game/states/LevelViewer.cpp:601
 - HP  - game/objects/CustomEnemy.cpp:170
 - Height  - game/objects/PixelArt.cpp:16
 - Helmet  - engine/assets/Level.cpp:150
-- HideHUD  - game/states/LevelViewer.cpp:346
+- HideHUD  - game/states/LevelViewer.cpp:347
 - HitBoxHeight  - game/objects/CustomEnemy.cpp:127
 - HitBoxWidth  - game/objects/CustomEnemy.cpp:126
 - ID  - game/levels/StageService.cpp:73
-- Ignited  - game/states/LevelViewerBatch3.cpp:436
-- Index  - game/states/LevelViewer.cpp:789
+- Ignited  - game/states/LevelViewerBatch3.cpp:437
+- Index  - game/states/LevelViewer.cpp:790
 - InitialAngle  - game/states/LevelViewerBatch1.cpp:46
-- InitialLifeCount  - game/states/LevelViewer.cpp:353
+- InitialLifeCount  - game/states/LevelViewer.cpp:354
 - Interval  - game/states/LevelViewerBatch2.cpp:165
-- IsAnger  - game/states/LevelViewerBatch3.cpp:435
-- IsBigCastle  - game/states/LevelViewer.cpp:1943
+- IsAnger  - game/states/LevelViewerBatch3.cpp:436
+- IsBigCastle  - game/states/LevelViewer.cpp:1891
 - IsBodyPartOnly  - game/states/LevelViewerPlatforms.cpp:32
-- IsEndOfStage  - game/states/LevelViewerObjects.cpp:162
-- IsFront  - game/states/LevelViewer.cpp:2056
+- IsEndOfStage  - game/states/LevelViewerObjects.cpp:163
+- IsFront  - game/states/LevelViewer.cpp:2004
 - IsHorizontal  - game/states/LevelViewerBatch2.cpp:131
 - IsReal  - game/states/LevelViewerBatch2.cpp:124
 - IsShortSize  - game/states/LevelViewerPlatforms.cpp:176
-- IsSoftRain  - game/states/LevelViewer.cpp:4718
-- IsVertical  - game/states/LevelViewer.cpp:1955
+- IsSoftRain  - game/states/LevelViewer.cpp:4692
+- IsVertical  - game/states/LevelViewer.cpp:1903
 - Item  - engine/assets/Level.cpp:150
-- ItemAfterEvent  - game/states/LevelViewerBatch3.cpp:621
+- ItemAfterEvent  - game/states/LevelViewerBatch3.cpp:638
 - JumpSpeed  - game/objects/CustomEnemy.cpp:142
 - JumpStyle  - game/objects/CustomEnemy.cpp:141
-- Length  - game/states/LevelViewer.cpp:1978
-- LightingCycle  - game/states/LevelViewerBatch3.cpp:614
-- LiquidLayer  - game/states/LevelViewer.cpp:617
-- LiquidLayerHeight  - game/states/LevelViewer.cpp:622
+- Length  - game/states/LevelViewer.cpp:1926
+- LightingCycle  - game/states/LevelViewerBatch3.cpp:631
+- LiquidLayer  - game/states/LevelViewer.cpp:618
+- LiquidLayerHeight  - game/states/LevelViewer.cpp:623
 - Locked  - game/objects/Door.cpp:34
 - LookAt  - game/objects/NonPlayerCharacter.h:353
 - MapObject  - engine/assets/Level.cpp:150
 - MaxCount  - game/states/LevelViewerBatch2.cpp:166
-- MaxHP  - game/states/LevelViewerObjects.cpp:74
+- MaxHP  - game/states/LevelViewerObjects.cpp:75
 - MaxPage  - engine/assets/Level.cpp:237
 - MaxVerticalPage  - engine/assets/Level.cpp:238
 - Message  - game/objects/NonPlayerCharacter.h:346
-- MoveDistance  - game/states/LevelViewer.cpp:731
+- MoveDistance  - game/states/LevelViewer.cpp:732
 - MoveDuration  - game/states/LevelViewerPlatforms.cpp:178
-- MoveMode  - game/states/LevelViewerObjects.cpp:102
-- MoveType  - game/states/LevelViewerBatch3.cpp:453
+- MoveMode  - game/states/LevelViewerObjects.cpp:103
+- MoveType  - game/states/LevelViewerBatch3.cpp:454
 - Name  - engine/assets/Sprite.cpp:54
-- NextPage  - game/states/LevelViewerBatch3.cpp:578
-- NextStageName  - game/states/LevelViewer.cpp:4977
-- NpcType  - game/states/LevelViewerBatch3.cpp:620
+- NextPage  - game/states/LevelViewerBatch3.cpp:579
+- NextStageName  - game/states/LevelViewer.cpp:4951
+- NpcType  - game/states/LevelViewerBatch3.cpp:637
 - OnDie  - game/objects/CustomEnemy.cpp:163
 - OnHitBoomerang  - game/objects/CustomEnemy.cpp:160
 - OnHitFireBall  - game/objects/CustomEnemy.cpp:158
@@ -1331,39 +1326,39 @@ Note: A literal can also be a write or a table entry; a hit proves the key is ha
 - Opacity  - game/states/LevelViewerBatch2.cpp:142
 - PSwitchDoor  - game/objects/Door.cpp:36
 - PairIndex  - game/objects/Door.cpp:33
-- PauseGame  - game/states/LevelViewerObjects.cpp:140
-- PipeType  - game/states/LevelViewer.cpp:2090
+- PauseGame  - game/states/LevelViewerObjects.cpp:141
+- PipeType  - game/states/LevelViewer.cpp:2038
 - PixelArtDelay  - game/objects/CustomEnemy.cpp:135
 - PixelArtID  - game/objects/CustomBlock.h:68
-- PixelArtID-Talk  - game/states/LevelViewerBatch3.cpp:632
+- PixelArtID-Talk  - game/states/LevelViewerBatch3.cpp:649
 - PixelArtID-Walk  - game/objects/CustomEnemy.cpp:118
 - PlayBot  - engine/assets/LevelWriter.cpp:162
-- PlayableCharacters  - game/states/LevelViewer.cpp:2976
-- PlayerCanJumpOver  - game/states/LevelViewer.cpp:1941
+- PlayableCharacters  - game/states/LevelViewer.cpp:2924
+- PlayerCanJumpOver  - game/states/LevelViewer.cpp:1889
 - PowerUp  - game/objects/CustomEnemy.cpp:173
-- RandomSeed  - game/states/LevelViewer.cpp:361
-- Range  - game/states/LevelViewerBatch3.cpp:561
+- RandomSeed  - game/states/LevelViewer.cpp:362
+- Range  - game/states/LevelViewerBatch3.cpp:562
 - RealType  - game/states/LevelViewerBatch2.cpp:99
-- RequiredCorrectWayCount  - game/states/LevelViewerBatch3.cpp:578
+- RequiredCorrectWayCount  - game/states/LevelViewerBatch3.cpp:579
 - ResetStage  - game/objects/Door.cpp:35
-- RestartBGMMethod  - game/states/LevelViewer.cpp:347
+- RestartBGMMethod  - game/states/LevelViewer.cpp:348
 - Revision  - game/levels/StageService.cpp:75
 - RollingSpeed  - game/objects/CustomEnemy.cpp:138
 - RollingStyle  - game/objects/CustomEnemy.cpp:137
 - Scale  - game/states/LevelViewerBatch2.cpp:143
-- Shadow  - game/states/LevelViewerObjects.cpp:144
+- Shadow  - game/states/LevelViewerObjects.cpp:145
 - ShowHPBar  - game/objects/CustomEnemy.cpp:131
-- ShowHint  - game/states/LevelViewerObjects.cpp:139
+- ShowHint  - game/states/LevelViewerObjects.cpp:140
 - SignDirection  - game/states/LevelViewerBatch1.cpp:136
 - SkyStageName  - game/states/LevelViewerBatch1.cpp:180
-- SpeechType  - game/states/LevelViewerObjects.cpp:138
+- SpeechType  - game/states/LevelViewerObjects.cpp:139
 - Speed  - game/levels/RoadmapData.h:38
 - StageName  - game/objects/Door.cpp:37
 - SubStage  - engine/assets/LevelWriter.cpp:156
-- SubType  - game/states/LevelViewerBatch3.cpp:460
+- SubType  - game/states/LevelViewerBatch3.cpp:461
 - SwimStyle  - game/objects/CustomEnemy.cpp:149
 - Tags  - game/levels/StageService.cpp:87
-- TargetIndex  - game/states/LevelViewerObjects.cpp:160
+- TargetIndex  - game/states/LevelViewerObjects.cpp:161
 - TemplateID  - game/objects/CustomEnemy.cpp:114
 - Text  - game/levels/Tutorial.cpp:24
 - Texture  - engine/assets/LevelWriter.cpp:164
@@ -1377,10 +1372,10 @@ Note: A literal can also be a write or a table entry; a hit proves the key is ha
 - TransformConditionValue  - game/objects/CustomEnemy.cpp:165
 - TransformDelay  - game/objects/CustomEnemy.cpp:166
 - TransformID  - game/objects/CustomEnemy.cpp:167
-- Trigger  - game/states/LevelViewerBatch3.cpp:618
+- Trigger  - game/states/LevelViewerBatch3.cpp:635
 - Type  - engine/assets/Level.cpp:157
-- UnlockCondition  - game/states/LevelViewerBatch3.cpp:692
-- UseAsExitIndex  - game/states/LevelViewer.cpp:2079
+- UnlockCondition  - game/states/LevelViewerBatch3.cpp:709
+- UseAsExitIndex  - game/states/LevelViewer.cpp:2027
 - Vehicle  - engine/assets/Level.cpp:150
 - Version  - engine/assets/Level.cpp:211
 - WalkSpeed  - game/objects/CustomEnemy.cpp:139
@@ -1388,12 +1383,12 @@ Note: A literal can also be a write or a table entry; a hit proves the key is ha
 - Weapon  - game/objects/CustomEnemy.cpp:150
 - WeaponChance  - game/objects/CustomEnemy.cpp:152
 - WeaponInterval  - game/objects/CustomEnemy.cpp:151
-- WholeStage  - game/states/LevelViewerObjects.cpp:130
+- WholeStage  - game/states/LevelViewerObjects.cpp:131
 - Width  - game/levels/RoadmapData.h:38
 - WingPosition  - game/objects/CustomEnemy.cpp:134
 - Winged  - game/objects/CustomEnemy.cpp:133
-- WithDarkSky  - game/states/LevelViewer.cpp:4717
-- WordWrap  - game/states/LevelViewerBatch3.cpp:626
+- WithDarkSky  - game/states/LevelViewer.cpp:4691
+- WordWrap  - game/states/LevelViewerBatch3.cpp:643
 - X  - engine/assets/Level.cpp:158
 - Y  - engine/assets/Level.cpp:159
 
@@ -1464,16 +1459,16 @@ Note: Revival may store an option under its own key name: a missing row means no
 
 - AspectRatio  - game/states/GameConfig.cpp:106
 - BorderlessWindow  - game/states/GameConfig.cpp:102
-- InputJoyCode  - game/states/GameConfig.cpp:172
-- InputKeyCode  - game/states/GameConfig.cpp:164
-- Joypad.ButtonMap  - game/states/GameConfig.cpp:172 (Revival key "InputJoyCode")
-- Joypad.UseAxis  - game/states/GameConfig.cpp:173
-- Joypad.UseJoypad  - game/states/GameConfig.cpp:173
-- LanguageCode  - game/states/GameConfig.cpp:129 (Revival key "Language")
-- ScreenShakeStrength  - game/states/GameConfig.cpp:117
-- ShowRealtimeTimer  - game/states/GameConfig.cpp:116
-- SkipStageIntro  - game/states/GameConfig.cpp:108
-- SpriteEditor.LoadHDTexture  - game/states/GameConfig.cpp:110
+- InputJoyCode  - game/states/GameConfig.cpp:173
+- InputKeyCode  - game/states/GameConfig.cpp:165
+- Joypad.ButtonMap  - game/states/GameConfig.cpp:173 (Revival key "InputJoyCode")
+- Joypad.UseAxis  - game/states/GameConfig.cpp:174
+- Joypad.UseJoypad  - game/states/GameConfig.cpp:174
+- LanguageCode  - game/states/GameConfig.cpp:130 (Revival key "Language")
+- ScreenShakeStrength  - game/states/GameConfig.cpp:118
+- ShowRealtimeTimer  - game/states/GameConfig.cpp:117
+- SkipStageIntro  - game/states/GameConfig.cpp:109
+- SpriteEditor.LoadHDTexture  - game/states/GameConfig.cpp:111
 - VolumeBGM  - game/states/GameConfig.cpp:99
 - VolumeSE  - game/states/GameConfig.cpp:100
 - ZoomFactor  - game/states/GameConfig.cpp:101
