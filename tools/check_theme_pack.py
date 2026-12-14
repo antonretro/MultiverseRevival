@@ -59,7 +59,7 @@ def main():
                     help='the shrunk 3DS/Wii packs (packs/3ds): big PNGs only need the same picture at 1/2, 1/4...; no @2x files')
     a = ap.parse_args()
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from make_theme_packs import KEEP_EXT, plan_groups, walk
+    from make_theme_packs import KEEP_EXT, left_out, plan_groups, walk
     files = sorted(f for f in os.listdir(a.packs) if f.endswith('.mvrpack'))
     core_file = next((f for f in files if f.startswith('MarioCore-')), None)
     core = read_pak(os.path.join(a.packs, core_file)) if core_file else {}
@@ -109,6 +109,8 @@ def main():
         if g:
             for folder in g.folders:
                 for rel, _ in walk(os.path.join(a.play, folder), folder):
+                    if left_out(g.kind, rel):
+                        continue
                     if a.console and '@2x' in rel.lower():
                         continue
                     if os.path.splitext(rel)[1].lower() in KEEP_EXT and os.path.basename(rel).lower() not in ('thumbs.db', 'desktop.ini') \

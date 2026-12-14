@@ -37,10 +37,15 @@ bool Title::pad(const PadEvent& p) {
 
 void Title::update(const UiInput& in) {
     switch (const auto act = a.title->update(in); act) {
-        case mvr::TitleScreen::Action::NewGame:  // Classic Adventure (1.0 Beta 4): save slots over the Classic pack
+        case mvr::TitleScreen::Action::NewGame:
+#ifdef MVR_ADVENTURE  // Classic Adventure (1.0 Beta 4): save slots over the Classic pack. Hidden in Beta 7 (its levels are a stage pack)
             a.endRun();
             a.fromHub = false;
             a.irisThrough([&] { a.offerTutorial([&] { a.openSlots(); }); });
+#else  // Beta 7 (Anthony): the card is co-op multiplayer, coming in a later update; it only tells you so
+            a.askYesNo("Co-op multiplayer is coming in a future update!", "OK", "", [&](bool) { a.screen = ScreenId::Title; },
+                       mvr::kit::Icon::Friends);
+#endif
             break;
         case mvr::TitleScreen::Action::StagePack: a.endRun(); a.irisThrough([&] { a.openPackPicker(); }); break;
         case mvr::TitleScreen::Action::Challenge: a.endRun(); a.irisThrough([&] { a.openChallenge(); }); break;

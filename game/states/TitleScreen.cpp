@@ -34,7 +34,11 @@ constexpr TitleScreen::Item kModes[] = {TitleScreen::kNewGame, TitleScreen::kSta
 
 const char* modeName(int item) {
     switch (item) {
+#ifdef MVR_ADVENTURE
     case TitleScreen::kNewGame: return "ADVENTURE";
+#else
+    case TitleScreen::kNewGame: return "MULTIPLAYER";  // Beta 7 (Anthony): Adventure's card is co-op, "Coming soon"
+#endif
     case TitleScreen::kStageSelect: return "LEVELS";
     case TitleScreen::kStagePack: return "STAGE PACK";
     case TitleScreen::kChallenge: return "CHALLENGE";
@@ -68,7 +72,7 @@ kit::Icon topIcon(int top) {
 // The five modes are the picture tiles; CONTINUE stays a disabled stub (needs saves). OPTIONS / CREDITS / CLOSE GAME are
 // reached from the top bar and the footer (Help, Credits link, Exit), their items stay for the callers' enum.
 TitleScreen::TitleScreen() {
-    menu_.add("ADVENTURE");            // Classic Adventure (1.0 Beta 4, ours): was NEW GAME
+    menu_.add(modeName(kNewGame));     // Classic Adventure (1.0 Beta 4, ours; was NEW GAME); Beta 7: MULTIPLAYER, coming soon
     menu_.add("CONTINUE", -1, false);  // "CONTINUE (%s)": needs profiles / saves
     menu_.add("LEVELS");               // was "STAGE SELECT": opens the LEVELS hub (game/states/LevelsHub.h)
     menu_.add("STAGE PACK");           // "Select Stage Pack" (game/states/PlayModeScreens.h)
@@ -89,7 +93,11 @@ TitleScreen::~TitleScreen() {
 
 const char* TitleScreen::hint(int item) {
     switch (item) {  // ours
+#ifdef MVR_ADVENTURE
     case kNewGame: return "Classic Adventure: 1-1 to 8-4, 3 save slots";
+#else
+    case kNewGame: return "Co-op multiplayer: coming soon";
+#endif
     case kContinue: return "Carry on with a saved game";
     case kStageSelect: return "Your levels, game levels, online";
     case kStagePack: return "Play a pack of stages";
@@ -551,6 +559,18 @@ void TitleScreen::drawTile(SDL_Renderer* r, int item, FRect rc, float lit) const
         kit::text(r, "?", blk.cx(), blk.y + q * 0.08f, q * 0.8f, kit::argb(0x804000), kit::Align::Center, kit::Weight::Heavy);
         kit::roundFrame(r, blk.inset(-1.6f), 0.8f, 0.8f, kit::argb(0xFFFFFF));
     }
+#ifndef MVR_ADVENTURE
+    if (item == kNewGame) {  // Beta 7: the "Coming soon" ribbon across the top of the Multiplayer card (Anthony)
+        const float bh = std::max(5.0f, std::round(art.h * 0.17f));
+        const FRect band{art.x, art.y + std::round(art.h * 0.08f), art.w, bh};
+        kit::fill(r, {band.x, band.b(), band.w, 1.0f}, kit::argb(0x000000, 0x60));
+        kit::fill(r, band, kit::argb(0xF8D030));
+        const float ts = std::min(bh * 0.72f, 4.4f);
+        const float tw = kit::textW("COMING SOON", ts, kit::Weight::Heavy);
+        kit::textMid(r, "COMING SOON", band.cx(), band.y, bh, tw > band.w - 2 ? ts * (band.w - 2) / tw : ts, kit::argb(0x5A3000),
+                     kit::Align::Center, kit::Weight::Heavy);
+    }
+#endif
     // The name strip: solid in the mode's area colour, a darker 1 u lip under it, white heavy name (design pass).
     const float stripH = std::round(rc.h * 0.26f);
     const kit::Argb col = tileColour(item);

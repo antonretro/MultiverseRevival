@@ -111,6 +111,12 @@ def walk(root, rel_root):
     return out
 
 
+def left_out(kind, rel):
+    """Files a pack of this kind never carries: the costume sheets are one pack per costume (Anthony, Dec 14: "each
+    costume will be its separate thing. I don't want them bundled together"), never inside a style's shared Resources."""
+    return kind != 'costume' and '/resources/sprite/costumes/' in rel.lower()
+
+
 class Group:
     def __init__(self, pid, kind, name, folders, styles, credits, description=''):
         self.id, self.kind, self.name = pid, kind, name
@@ -230,6 +236,29 @@ def plan_groups(play, base_styles, stages=False):
         groups.append(Group('Music', 'music', FULL_NAMES['Music'], ['Music'], [], []))
     # Costumes (Anthony, Dec 14): one small pack per custom costume, Costumes tab on the site and the Theme Packs screen.
     # The game reads Ours/Resources/Sprite/Costumes/Costume<id> (or its Beta 5 name, see Costume.cpp oursStem).
+    names = costume_names()
+    seen_nums = set()
+    for f in NINTENDO_FOLDERS:  # the originals' costumes, newest copy of each number (2.1 wins)
+        sdir = f + '/Resources/Sprite'
+        cd = os.path.join(play, sdir, 'Costumes')
+        if not os.path.isdir(cd):
+            continue
+        for fn in sorted(os.listdir(cd)):
+            m = re.fullmatch(r'Costume(\d{3})\.png', fn)
+            if not m or int(m.group(1)) in seen_nums:
+                continue
+            num = int(m.group(1))
+            seen_nums.add(num)
+            files = [sdir + '/Costumes/' + fn]
+            if os.path.isfile(os.path.join(cd, 'Costume%03d@2x.png' % num)):
+                files.append(sdir + '/Costumes/Costume%03d@2x.png' % num)
+            if os.path.isfile(os.path.join(cd, 'Costume%03d.sprite' % num)):
+                files.append(sdir + '/Costumes/Costume%03d.sprite' % num)
+            if os.path.isfile(os.path.join(play, sdir, 'Costume.sprite')):
+                files.append(sdir + '/Costume.sprite')  # the shared layout, so the pack works alone
+            nm = names.get(num) or 'Costume %03d' % num
+            groups.append(Group('Costume%03d' % num, 'costume', 'Costume: ' + nm, files, [], ['neoarc'],
+                                'Mystery Mushroom costume #%d (%s).' % (num, f.split('/')[-1])))
     cdir = 'Ours/Resources/Sprite/Costumes'
     for pid, name, stems, creds, desc in COSTUME_PACKS:
         for st in stems:
@@ -239,6 +268,17 @@ def plan_groups(play, base_styles, stages=False):
                     groups.append(Group(pid, 'costume', name, files, [], creds, desc))
                 break
     return groups
+
+
+def costume_names():
+    """number -> name from game/player/Costume.cpp's table (its position is the number)."""
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'game', 'player', 'Costume.cpp')
+    try:
+        s = open(src, encoding='utf-8').read()
+        i = s.index('static const std::vector<Entry> t = {')
+        return {n: name for n, (_, name) in enumerate(re.findall(r'\{(-?\d+), "([^"]*)"', s[i:s.index('};', i)]))}
+    except (OSError, ValueError):
+        return {}
 
 
 # (pack id, name, file stems newest first, credits, description). Noob = #165 and Yumetaro = #166 in Beta 5 numbering.
@@ -289,11 +329,12 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def folder_bytes(play, folders):
+def folder_bytes(play, folders, kind='style'):
     n = 0
     for f in folders:
-        for _, absp in walk(os.path.join(play, f), f):
-            n += os.path.getsize(absp)
+        for rel, absp in walk(os.path.join(play, f), f):
+            if not left_out(kind, rel):
+                n += os.path.getsize(absp)
     return n
 
 
@@ -342,9 +383,11 @@ def make_icon(play, g, out_path, size=96):
         if bg is not None and player is not None:
             break
     if g.kind == 'costume':  # the costume's own first frame (os.walk above does not open single files)
-        pngs = [f for f in g.folders if f.lower().endswith('.png')]
-        if pngs:
-            player = _sprite_frame0(os.path.join(play, pngs[0]), os.path.join(play, pngs[0][:-4] + '.sprite'))
+        pngs = [f for f in g.folders if f.lower().endswith('.png') and '@2x' not in f]
+        sprites = [f for f in g.folders if f.lower().endswith('.sprite')]
+        if pngs and sprites:  # its own layout (CostumeNNN.sprite) first, else the shared Costume.sprite
+            own = pngs[0][:-4] + '.sprite'
+            player = _sprite_frame0(os.path.join(play, pngs[0]), os.path.join(play, own if own in sprites else sprites[-1]))
     if bg is None and player is None:
         h = int(hashlib.sha1(g.id.encode()).hexdigest()[:6], 16)
         icon = Image.new('RGBA', (size, size), ((h >> 16) & 255 | 64, (h >> 8) & 255 | 64, h & 255 | 64, 255))
@@ -383,6 +426,8 @@ def build(play, g, core_links, args, png_cache, out, console=False, stats=None):
     dropped, links, seen = [], 0, set()
     for rel_folder in g.folders:
         for rel, absp in walk(os.path.join(play, rel_folder), rel_folder):
+            if left_out(g.kind, rel):
+                continue
             ext = os.path.splitext(rel)[1].lower()
             base = os.path.basename(rel).lower()
             if ext not in KEEP_EXT or base in ('thumbs.db', 'desktop.ini'):
@@ -520,6 +565,7 @@ def main():
     ap.add_argument('--play', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--only', nargs='*', default=[])
+    ap.add_argument('--skip', nargs='*', default=[], help='leave these pack ids out (e.g. ones waiting for Anthony)')
     ap.add_argument('--base', nargs='*', default=['CandyArcade'])
     ap.add_argument('--version', default='1.0')
     # Link entries (method 2) need a Beta 7 game: an older one would read the link's path as the file. Version.h may
@@ -560,7 +606,7 @@ def main():
     core_links = {False: {}, True: {}}
     stats, report = {}, []
     for g in ordered:
-        write = not args.only or g.id in args.only
+        write = (not args.only or g.id in args.only) and g.id not in args.skip
         if g.id != 'MarioCore' and not write:
             continue
         icon = os.path.join(args.out, 'icons', g.id + '.png')
@@ -585,7 +631,7 @@ def main():
                 continue
             size, sha = os.path.getsize(out), sha256_file(out)
             if not console:
-                before = folder_bytes(args.play, g.folders)
+                before = folder_bytes(args.play, g.folders, g.kind)
                 entry = {k: man[k] for k in ('id', 'kind', 'name', 'version', 'gameVersion', 'requires', 'styles', 'credits', 'description')}
                 entry.update(size=size, sha256=sha, urls=['packs/' + name], sourceBytes=before)
                 if os.path.isfile(icon):

@@ -528,7 +528,7 @@ void ConfirmDialog::open(std::string question, std::string no, std::string yes, 
     menu_ = UiMenu{};
     menu_.columns = 2;
     menu_.add(std::move(no));
-    menu_.add(std::move(yes));
+    if (!yes_.empty()) menu_.add(std::move(yes));  // empty yes: a notice with one button ("OK"), answered as No
     menu_.setFocus(0);
     rim_.hide();
     chrome_.open();
@@ -578,8 +578,11 @@ void ConfirmDialog::draw(SDL_Renderer* r, const UiSkin& skin) const {
     float tw = 0;
     for (const std::string& l : lines) tw = std::max(tw, kit::textW(l, tsz, kit::Weight::Heavy));
     const float lh = kit::lineH(tsz) + 1.5f, textH = lh * static_cast<float>(lines.size());
-    const std::vector<pane::Btn> btns{{no_, kit::Icon::Close, false}, {yes_, kit::Icon::Check, false}};
-    const float rowW = gap + pane::buttonW(btns[0], bh) + pane::buttonW(btns[1], bh);
+    std::vector<pane::Btn> btns{{no_, yes_.empty() ? kit::Icon::Check : kit::Icon::Close, false}};
+    if (!yes_.empty()) btns.push_back({yes_, kit::Icon::Check, false});
+    const int nb = static_cast<int>(btns.size());
+    float rowW = gap * static_cast<float>(nb - 1);
+    for (const pane::Btn& b : btns) rowW += pane::buttonW(b, bh);
     const float contentW = (badge ? badgeD + 8 : 0) + tw;
     const float W = std::min(cv.w - 16, std::max({contentW, rowW, 120.0f}) + 2 * pad);
     const float btnH = pane::buttonsHeight(btns, W - 2 * pad, bh, gap);
@@ -610,7 +613,8 @@ void ConfirmDialog::draw(SDL_Renderer* r, const UiSkin& skin) const {
     }
     const kit::FRect area{f.win.x + pad, f.win.b() - pad - btnH, W - 2 * pad, btnH};
     const auto rects = pane::layoutButtons(btns, area, bh, gap, true);
-    for (int i = 0; i < 2; ++i) {
+    hit_[1] = {};
+    for (int i = 0; i < nb; ++i) {
         hit_[i] = rects[static_cast<size_t>(i)];
         const bool hov = hit_[i].contains(px_, py_);
         kit::button(r, anim::id("cfm.b", static_cast<uint32_t>(i) + 1), hit_[i], btns[static_cast<size_t>(i)].label, i == menu_.focus(),
