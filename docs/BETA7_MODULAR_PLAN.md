@@ -27,14 +27,45 @@ folder (`measure.py`, `packsizes.py`, `dupes.py`). "MB" = 10^6 bytes.
 Only **37 sprite files are Candy's own art**: tiles (Overworld, Underground, Castle, Desert, Forest, Snow, Sky), the
 Layer* backgrounds, MapObject*, the Enemy*/Item* sheets per theme, DesignPalette and ThemeIcon.
 
+The 292 copied sprites, by group:
+
+| Group | Files |
+|---|---|
+| Players | Mario, Luigi and Toad (16 forms each), Peach (11), NyleLuigiSmall |
+| Yoshi | 4 colours plus Vehicle |
+| Enemies | Bob-omb (3), Boom Boom, Chargin' Chuck, EnemyDark |
+| Items / blocks / objects | ItemCastle, Crate, Helmet (3), Bullet, Pipe, O_OneWayWall, Etc |
+| Other themes | 31 tile sheets (Airship, Athletic, Autumn, Beach, Bonus, caves...), 21 Layer backgrounds, 10 far backgrounds, 5 map-object sheets, 12 effect sheets |
+| Screens | HUD, Font, UIElement, StageWorld / StageTag, ChallengeMode, MiniGame1, Transition, Design, AbilityFlag, Background |
+
+**Candy is really "SMB with new tiles for 7 themes".**
+
+### CandyArcade: the blue cat with purple tiles
+
+That's **CandyArcade**, neoarc's own style, shipped in v7.8, v7.25 and the 2019 game (`GameThemes\CandyArcade`, plus
+YH2014_FR's Demo 2.1 port `CandyArcade DEMO2`). It is almost all its own files:
+
+| Copy | Its own files | Same as a Mario style |
+|---|---|---|
+| v7.8 | 179 sprites (blue cat player with Luigi-slot masks, purple tiles), 13 songs, 7 sounds: 6.6 MB | 4 small sprites |
+| Classic 2019 | 179 sprites, 4 songs: 1.2 MB | 4 small sprites |
+| Demo 2.1 port | 133 sprites, 13 songs, 7 sounds: 6.3 MB | Demo 2.1's soundfont (28.9 MB) + 3 sprites |
+
+Its 7 own sounds include Coin, Jump and Die. The other ~129 sound names fall back to the shared Mario sounds, so those
+would still need free replacements. Where its music originally came from can't be told from the files. Even so, it's a
+**much smaller job than Candy**: one cat, a full purple world and most of its own music already exist.
+
+Of the looks we have, **Stickman is the only one that is 100% ours** (made for Revival, in git). CandyArcade is the closest
+original Multiverse look.
+
 Stickman (`data/ours`, in git) is original. But its music is `.bgm` files that need a soundfont, and the only soundfont
 today is Demo 2.1's. The engine's last fallback for any missing picture is also Demo 2.1's shared `Resources\Sprite`,
 which is SMB art.
 
 So before the base game can be "Candy, no Mario", it needs **original replacements** for:
 
-1. **The player.** A Candy hero (and Luigi / Toad slots), or Stickman as Candy's player. *Anthony decides.* Per the
-   character-roster rule, never make Toad or Peach from Mario art.
+1. **The player.** CandyArcade's blue cat (already its own art), a new Candy hero, or Stickman. *Anthony decides.* Per
+   the character-roster rule, never make Toad or Peach from Mario art.
 2. **Sound effects** (~136 names the engine plays): a free set (CC0 / own), mapped by name.
 3. **Music**: a few original Candy tracks, or a free GM soundfont so the `.bgm` / MIDI songs play. **GeneralUser GS**
    (free to redistribute, ~30 MB) or a small CC0 SF2 (~1-5 MB). *Anthony picks.*
@@ -205,6 +236,14 @@ Classic 2019, its E add-on, its `<Style> DEMO2` twin pack, and folded fan copies
 bytes are stored once. That way the pack draws exactly as the full install does today (StyleCatalog's "newest wins,
 keep every theme" still runs over the same folders). The v3 copies are hidden, so they are dropped.
 
+**The best version wins (the fan pack authors' advice, Dec 14).** When a fan pack is basically a better version of an
+official style, the style's pack is **upgraded to the fan version** instead of carrying both. Examples: a `<Style> DEMO2`
+port, SML2 Up-To-Date for SML2, SMM for MegaSMM. The game already decides this per picker entry with
+`StyleCatalog::winnerOf` (a fan pack wins when it has every sprite and theme the official one has). `make_theme_packs.py`
+uses the same rule, so the download *is* the best version. The official files stay in only where the fan version lacks
+something. The fan authors are credited in the pack's `credits` and the picker's "Based on X". Fan packs that are new
+styles (Canvas, DELTARUNE, Construct SMW...) stay their own packs.
+
 **MarioCore** is the shared pack every Mario style needs. It holds SMB plus everything outside `GameThemes` in each data
 folder: Demo 2.1's Sprite (SMB art), Sound, BGM and Soundfont, v7.8's BGM and Sound, the Maps, and so on. Without it, 30+
 packs would each carry 60+ MB of the same files.
@@ -342,11 +381,17 @@ or manual install (below).
 5. **Verify**: sha256 of the whole file, streamed in 1 MB chunks (a small built-in SHA-256, no new library). It also
    checks the pak footer and index (`packs::pakEntries`) and that its manifest id matches. A failure deletes the .part and
    shows "Download damaged, try again".
-6. **Install**: rename `.part` → `<id>.pak` (atomic on the same folder), then rescan. Mounting is **at next start**
+6. **Install**: rename `.part` → `<id>.mvrpack` (atomic on the same folder), then rescan. **Nothing is unpacked**: the
+   game reads straight out of the .mvrpack, the same way the 3DS reads `MultiverseRevival.pak` today. Installing takes no
+   extra space and stays one file per pack (fast on SD cards). Mounting is **at next start**
    (Vfs mounts only on the boot thread before loaders start; see `Vfs.h`). The screen says **"Installed: restart to
    use"** with a Restart button (`engine/platform/Relaunch` on PC and Android). The consoles show "Restart the game".
    *A live mount without restart is a later nice-to-have: it needs the texture cache, StyleCatalog and sound library
    reloaded.*
+   **Downloaded in a browser instead?** The `.mvrpack` files on antonretro.com and Drive are the exact same files the
+   game downloads. Save one anywhere and then double-click it (PC, once the Options button is on), open it with the
+   game (Android), press **Import** and pick it, or drop it into ThemePacks. It's checked the same way (step 5), so it
+   ends up identical to an in-game download.
 7. **Update**: packs.json has a newer `version` → the pack shows **Update**. It is the same flow; the old pak is
    replaced only after the new one verifies.
 8. **Remove**: deletes the .pak after a Yes/No confirm (it's the player's own downloaded file, and it can be fetched
@@ -487,7 +532,7 @@ Xbox-style pad, launched from AntonOS → Games → Ports.**
 
 ## Decisions for Anthony
 
-1. **Candy's player**: a new Candy hero, or Stickman as Candy's player?
+1. **The default look**: CandyArcade (blue cat, purple; nearly all its own art, only sounds to replace) as the default instead of Candy, or keep Candy and redraw its player + 292 borrowed sprites?
 2. **Base music**: a free soundfont (GeneralUser GS ~30 MB, or a small CC0 one) for the `.bgm` songs, or a few original
    Candy tracks as ogg?
 3. **Wii downloads**: manual install only for Beta 7 (recommended), or a plain-http mirror?
